@@ -11,6 +11,8 @@
   or a client. Never for players.
 - `--adventure-dir <dir>`: where progress is saved instead of `user://adventure` (a check's folder).
 - `--journal`: opens the Journal on the Birds tab 1.5 s after boot (a screenshot).
+- `--story on|off` (#2445): the story missions on the server (on by default everywhere); `--story-test` adds the
+  checks' four-mission test chain round the spawn (`story-runtime`).
 
 ## Checks
 
@@ -31,6 +33,9 @@
   back: still at step 2, hands the apple over, gets CHF 25, the chocolate and the title; in a
   Battle Royale lobby (`/br open here`, `/br join`) a start is refused, out of it it works; B (its own
   `user://`, A's name) gets fresh progress. RESULT line; logs `test_output/adventurenet_*.log`.
+
+- **Story (#2445)**: `--storycheck --world fixture --chunks fixture:flat --systems ui,physics,adventure` (quick, offline);
+  `tools/storynetcheck.sh` (net, port 7945; party co-op, credit, the opt-in invite, the window with `/time set`).
 
 ## Places (#1224)
 

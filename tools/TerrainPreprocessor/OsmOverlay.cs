@@ -68,7 +68,8 @@ public static class OsmOverlay
         string SidewalkLeft, string SidewalkRight, string CyclewayLeft, string CyclewayRight,
         string TurnFwd, string TurnBwd, bool Roundabout, bool Tram, string MaxSpeedFwd = "", string MaxSpeedBwd = "",
         string BikeFwd = "", string BikeBwd = "", string DestFwd = "", string DestBwd = "", string DestLanesFwd = "", string DestLanesBwd = "",
-        string BusLeft = "", string BusRight = "", string TrolleyWire = "", string ParkingLeft = "", string ParkingRight = "");
+        string BusLeft = "", string BusRight = "", string TrolleyWire = "", string ParkingLeft = "", string ParkingRight = "",
+        string Profile = "");
 
     public sealed record Conflict(string Uuid, int Part, double From, double To, long Way, double E, double N, string Reason);
 
@@ -508,7 +509,7 @@ public static class OsmOverlay
                 + $"\t{Clean(r.SidewalkLeft)}\t{Clean(r.SidewalkRight)}\t{Clean(r.CyclewayLeft)}\t{Clean(r.CyclewayRight)}"
                 + $"\t{Clean(r.TurnFwd)}\t{Clean(r.TurnBwd)}\t{(r.Roundabout ? 1 : 0)}\t{(r.Tram ? 1 : 0)}\t{r.MaxSpeedFwd}\t{r.MaxSpeedBwd}\t{Clean(r.BikeFwd)}\t{Clean(r.BikeBwd)}"
                 + $"\t{Clean(r.DestFwd)}\t{Clean(r.DestBwd)}\t{Clean(r.DestLanesFwd)}\t{Clean(r.DestLanesBwd)}\t{r.BusLeft}\t{r.BusRight}\t{r.TrolleyWire}"
-                + $"\t\t{Clean(r.ParkingLeft)}\t{Clean(r.ParkingRight)}\n");   // (v7's profile column: designs only, empty here)
+                + $"\t{Clean(r.Profile)}\t{Clean(r.ParkingLeft)}\t{Clean(r.ParkingRight)}\n");   // v7's profile: a design's, or a merged dual carriageway's (#2439)
         return sb.ToString();
     }
 

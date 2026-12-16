@@ -26,11 +26,39 @@ public partial class TrainService : Node
     /// <summary>A taken trip: its driver's peer and name, the line's number for the logs.</summary>
     public readonly record struct Taken(long Peer, string Driver);
 
+    /// <summary>
+    /// A trip a relief card holds for its holder (#2394): the holder's peer and name, the card, the stops it is taken at and
+    /// handed back at, until when it waits (simulation s), and whether the holder took the service.
+    /// </summary>
+    public readonly record struct Reservation(long Peer, string Holder, string Card, int From, int Until, double HeldUntil, bool Taken);
+
     private readonly Dictionary<(int Line, long Trip), Taken> _taken = new();
+    private readonly Dictionary<(int Line, long Trip), Reservation> _reserved = new();
     private readonly Func<IEnumerable<FootPlayer>> _players;
 
-    /// <summary>Whether someone drives trip <paramref name="trip"/> of line <paramref name="line"/> (every peer).</summary>
-    public static bool IsTaken(int line, long trip) => Instance?._taken.ContainsKey((line, trip)) == true;
+    /// <summary>
+    /// Whether someone drives trip <paramref name="trip"/> of line <paramref name="line"/>, or a relief card holds it (every
+    /// peer): either way no AI train runs it and no other driver is offered it.
+    /// </summary>
+    public static bool IsTaken(int line, long trip) => Instance is { } s && (s._taken.ContainsKey((line, trip)) || s._reserved.ContainsKey((line, trip)));
+
+    /// <summary>The relief card's hold on a trip (#2394, every peer), or null.</summary>
+    public static Reservation? ReservationOf(int line, long trip) =>
+        Instance is { } s && s._reserved.TryGetValue((line, trip), out var r) ? r : null;
+
+    /// <summary>Every trip a relief card holds, as this peer knows them.</summary>
+    public static IEnumerable<((int Line, long Trip) Key, Reservation Hold)> Reservations =>
+        Instance?._reserved.Select(kv => (kv.Key, kv.Value)) ?? [];
+
+    /// <summary>Whether this peer holds the trip by a relief card and has not taken it yet (the cab offers it to it alone).</summary>
+    public static bool ReservedHere(int line, long trip) =>
+        Instance is { } s && s._reserved.TryGetValue((line, trip), out var r) && !r.Taken && r.Peer == s.Multiplayer.GetUniqueId();
+
+    /// <summary>
+    /// The server: a driven trip's sheet arrived (#2394): the driver's peer, the line, the trip, the sheet. The errands pay
+    /// a relief card from it. Static, so a listener made before this node hears it.
+    /// </summary>
+    public static event Action<long, int, long, ServiceSheet>? Driven;
 
     /// <summary>Every taken trip as this peer knows them.</summary>
     public static IEnumerable<((int Line, long Trip) Key, Taken Who)> All =>
@@ -124,6 +152,18 @@ public partial class TrainService : Node
     {
         if (!IsServer) return false;
         if (_taken.TryGetValue((line, trip), out var had)) return had.Peer == peer && had.Driver == driver;
+        // its own hold lapsed while the take was on its way: the substitute drives it, not an unpaid holder (#2394)
+        if (_lapses.Bars(line, trip, peer, Traffic.BusClock()))
+        {
+            GD.Print($"[trainservice] {driver} is refused line {line} trip {trip}: the hold lapsed");
+            return false;
+        }
+        // a trip a relief card holds is its holder's alone (#2394); taken, it waits no longer
+        if (_reserved.TryGetValue((line, trip), out var hold))
+        {
+            if (hold.Peer != peer) return false;
+            SetReservation(line, trip, hold with { Taken = true });
+        }
         foreach (var key in _taken.Where(kv => kv.Value.Peer == peer && kv.Value.Driver == driver).Select(kv => kv.Key).ToList())
             Free(peer, key.Line, key.Trip);
         _taken[(line, trip)] = new Taken(peer, driver);
@@ -141,11 +181,65 @@ public partial class TrainService : Node
         GD.Print($"[trainservice] {had.Driver} ends line {line} trip {trip}");
         if (Online) Rpc(MethodName.Gone, line, trip);
         Changed?.Invoke(line, trip, false);
+        // a relief card's trip left without a sheet (out of the cab, ended before a stop was rated): its hold ends too (#2394)
+        if (_reserved.TryGetValue((line, trip), out var hold) && hold.Taken && hold.Peer == peer) Unreserve(line, trip, "the driver left it");
     }
 
     private void FreePeer(long peer)
     {
         foreach (var key in _taken.Where(kv => kv.Value.Peer == peer).Select(kv => kv.Key).ToList()) Free(peer, key.Line, key.Trip);
+        foreach (var key in _reserved.Where(kv => kv.Value.Peer == peer).Select(kv => kv.Key).ToList()) Unreserve(key.Line, key.Trip, "its holder left");
+    }
+
+    // ---- the server: relief cards' holds (#2394) ----
+
+    /// <summary>
+    /// The server: a relief card holds the trip for <paramref name="peer"/> until <paramref name="heldUntil"/> (simulation s),
+    /// unless it is driven or held already. Every peer gets the record: their traffic drops the AI copy at once.
+    /// </summary>
+    public bool Reserve(long peer, string holder, string card, int line, long trip, int from, int until, double heldUntil)
+    {
+        if (!IsServer || _taken.ContainsKey((line, trip)) || _reserved.ContainsKey((line, trip))) return false;
+        SetReservation(line, trip, new Reservation(peer, holder, card, from, until, heldUntil, false));
+        GD.Print($"[trainservice] {holder} holds line {line} trip {trip} for {card} until {heldUntil:F0}");
+        return true;
+    }
+
+    /// <summary>The server: the hold ends (the card done, given up or lapsed); a trip not driven runs as the AI's again.</summary>
+    public void Unreserve(int line, long trip, string why)
+    {
+        if (!IsServer || !_reserved.Remove((line, trip), out var had)) return;
+        GD.Print($"[trainservice] {had.Holder}'s hold on line {line} trip {trip} ends: {why}");
+        if (Online) Rpc(MethodName.Unreserved, line, trip);
+        Changed?.Invoke(line, trip, IsTaken(line, trip));
+    }
+
+    private void SetReservation(int line, long trip, Reservation r)
+    {
+        _reserved[(line, trip)] = r;
+        if (Online) Rpc(MethodName.Reserved, line, trip, r.Peer, r.Holder, r.Card, r.From, r.Until, r.HeldUntil, r.Taken);
+        Changed?.Invoke(line, trip, true);
+    }
+
+    private double _holdsCheckedAt;
+    private readonly List<(int, long)> _lapsed = new();
+    private readonly Adventure.Errands.ReliefLapses _lapses = new();
+
+    /// <summary>The server, twice a second: a hold not taken by its departure plus the grace lapses: a substitute drives.</summary>
+    public override void _Process(double delta)
+    {
+        if (!IsServer || _reserved.Count == 0) return;
+        double now = Traffic.BusClock();
+        if (Math.Abs(now - _holdsCheckedAt) < 0.5) return;
+        _holdsCheckedAt = now;
+        _lapsed.Clear();
+        foreach (var (key, r) in _reserved)
+            if (!r.Taken && now > r.HeldUntil) _lapsed.Add(key);
+        foreach (var (line, trip) in _lapsed)
+        {
+            if (_reserved.TryGetValue((line, trip), out var r)) _lapses.Lapsed(line, trip, r.Peer, now);
+            Unreserve(line, trip, "the departure passed, a substitute drives");
+        }
     }
 
     [Rpc(MultiplayerApi.RpcMode.AnyPeer, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
@@ -154,6 +248,7 @@ public partial class TrainService : Node
         if (!Multiplayer.IsServer()) return;
         long peer = Multiplayer.GetRemoteSenderId();
         foreach (var (key, who) in _taken) RpcId(peer, MethodName.Record, key.Line, key.Trip, who.Peer, who.Driver);
+        foreach (var (key, r) in _reserved) RpcId(peer, MethodName.Reserved, key.Line, key.Trip, r.Peer, r.Holder, r.Card, r.From, r.Until, r.HeldUntil, r.Taken);
     }
 
     private FootPlayer? PlayerOf(long peer)
@@ -181,6 +276,9 @@ public partial class TrainService : Node
         catch (JsonException ex) { GD.PushWarning($"[trainservice] a sheet from {peer}: {ex.Message}"); return; }
         if (sheet is null) return;
         Kept.Add(sheet);
+        Driven?.Invoke(peer, sheet.LineIndex, sheet.Trip, sheet);
+        // a relief card's trip driven to its end, or given up: the hold is over either way (the errands settled the card above)
+        if (_reserved.TryGetValue((sheet.LineIndex, sheet.Trip), out var hold) && hold.Peer == peer) Unreserve(sheet.LineIndex, sheet.Trip, "driven");
         string id = Net.PlayerIds.Server?.IdOf(peer) ?? $"name:{sheet.Driver}";
         GD.Print($"[trainservice] sheet {sheet.Line} {sheet.Destination} by {sheet.Driver}: {sheet.Score} / 100, {sheet.Stops.Count} stops{(sheet.Completed ? "" : ", ended early")}");
         var records = Load();
@@ -220,6 +318,20 @@ public partial class TrainService : Node
     private void Gone(int line, long trip)
     {
         _taken.Remove((line, trip));
-        Changed?.Invoke(line, trip, false);
+        Changed?.Invoke(line, trip, IsTaken(line, trip));
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    private void Reserved(int line, long trip, long peer, string holder, string card, int from, int until, double heldUntil, bool taken)
+    {
+        _reserved[(line, trip)] = new Reservation(peer, holder, card, from, until, heldUntil, taken);
+        Changed?.Invoke(line, trip, true);
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    private void Unreserved(int line, long trip)
+    {
+        _reserved.Remove((line, trip));
+        Changed?.Invoke(line, trip, IsTaken(line, trip));
     }
 }

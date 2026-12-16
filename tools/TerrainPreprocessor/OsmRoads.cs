@@ -22,7 +22,7 @@ namespace UnitSport.Tools.Preprocessor;
 /// the header's <c>crs=</c>.</item>
 /// </list>
 /// </summary>
-public static class OsmRoads
+public static partial class OsmRoads
 {
     /// <summary>Metres above the ground a structure's open end is set at, the drape's offset (<c>RoadExtractor.DrapeOffset</c>).</summary>
     private const double EndLift = 0.35;
@@ -39,12 +39,12 @@ public static class OsmRoads
         public required long Id { get; init; }
         public required int Index { get; init; }
         public string Uuid => "w" + Id.ToString(CultureInfo.InvariantCulture);
-        public required double[] Lat { get; init; }
-        public required double[] Lon { get; init; }
-        public required double[] E { get; init; }
-        public required double[] N { get; init; }
-        public required long[] Refs { get; init; }
-        public required Dictionary<string, string> Tags { get; init; }
+        public required double[] Lat { get; set; }
+        public required double[] Lon { get; set; }
+        public required double[] E { get; set; }
+        public required double[] N { get; set; }
+        public required long[] Refs { get; set; }
+        public required Dictionary<string, string> Tags { get; set; }
         public bool Rail { get; init; }
         public RoadClass Cls { get; set; }
         public RoadSurface Surface { get; set; }
@@ -58,6 +58,15 @@ public static class OsmRoads
         /// <summary>A sidewalk mapped as its own <c>footway=sidewalk</c> way along the left / right of the drawing (<see cref="Sidewalks"/>).</summary>
         public bool WalkLeft { get; set; }
         public bool WalkRight { get; set; }
+        /// <summary>
+        /// A dual carriageway merged into this part (#2439, <see cref="MergeDualCarriageways"/>): its spans in metres along it, each
+        /// with the carriageway that ran the other way there; the part's own traffic is the forward one. Null for every other part.
+        /// </summary>
+        public List<MergedSpan>? Merged { get; set; }
+        /// <summary>For a merged part, its own carriageway's tags as OSM had them (<see cref="Tags"/> are the two-way road's).</summary>
+        public Dictionary<string, string>? OwnTags { get; set; }
+        /// <summary>A merged road's carriageway (#2439): its kerb side, read before its drawing turned with its traffic.</summary>
+        internal Kerb? Kerb { get; set; }
     }
 
     /// <summary>What <see cref="Load"/> read: the region's plane, the road and rail parts, the tagged nodes and the restrictions.</summary>
@@ -80,6 +89,8 @@ public static class OsmRoads
         public List<(string Kind, long Id, double E, double N)> Furniture { get; } = [];
         public readonly SortedDictionary<string, int> Skipped = new(StringComparer.Ordinal);
         public int Divided, Bridges, Tunnels;
+        /// <summary>What <see cref="MergeDualCarriageways"/> did (#2439).</summary>
+        public DualStats Dual { get; } = new();
     }
 
     private static readonly HashSet<string> ExtraWayKeys =
@@ -182,6 +193,7 @@ public static class OsmRoads
         region.Roads.RemoveAll(p => !Classify(p, region.Rules.Lanes, region.Skipped));
         Sidewalks(region.Roads, sidewalks);
         foreach (var p in region.Rails) ClassifyRail(p);
+        MergeDualCarriageways(region);   // #2439: before the divided marks, so a merged road is one two-way road
         MarkDivided(region);
         Structures(region, region.Roads);
         Structures(region, region.Rails);
@@ -568,6 +580,22 @@ public static class OsmRoads
         var rows = new List<OsmOverlay.Row>(lines.Count);
         for (int i = 0; i < lines.Count; i++)
         {
+            string fallback0 = OsmSpeed.Default(region.Rules, ways[i].Tags.GetValueOrDefault("maxspeed:type"), ways[i].Tags.GetValueOrDefault("highway"));
+            if (region.Roads[i] is { Merged: { } spans } merged)
+            {
+                // a merged dual carriageway (#2439): a row per span of the other side's ways, its explicit section in the profile column
+                foreach (var span in spans)
+                {
+                    var (fk, bk) = (merged.Kerb!.Value, span.Backward.Kerb!.Value);
+                    var tags = MergedTags(merged.OwnTags!, fk, span.Backward.Tags, bk);
+                    var x = MergedSection(merged.OwnTags!, fk, span.Backward.Tags, bk, span.GapM, region.Rules);
+                    var m = OsmOverlay.MakeRow(lines[i], ways[i] with { Tags = tags }, true, span.From, span.To, [false]) with { Profile = x.Text };
+                    if (m.MaxSpeedFwd == "") m = m with { MaxSpeedFwd = fallback0 };
+                    if (m.MaxSpeedBwd == "") m = m with { MaxSpeedBwd = fallback0 };
+                    rows.Add(m);
+                }
+                continue;
+            }
             var row = OsmOverlay.MakeRow(lines[i], ways[i], true, 0, region.Roads[i].Length, [false]);
             // a sidewalk mapped as its own footway (London maps nearly all of them so): the footway is not imported
             // (footway=sidewalk is skipped), so the road draws it, as the design import does (#2090)
@@ -579,7 +607,7 @@ public static class OsmRoads
             if (row.MaxSpeedBwd == "") row = row with { MaxSpeedBwd = fallback };
             rows.Add(row);
         }
-        rows.Sort((a, b) => { int c = string.CompareOrdinal(a.Uuid, b.Uuid); return c != 0 ? c : a.Part.CompareTo(b.Part); });
+        rows.Sort((a, b) => { int c = string.CompareOrdinal(a.Uuid, b.Uuid); return c != 0 ? c : a.Part != b.Part ? a.Part.CompareTo(b.Part) : a.From.CompareTo(b.From); });
         // the overlay's and the nodes' headers name the plane after the TLM file they would name: "tlm=none crs=..."
         string crsName = $"none crs={region.Crs}";
         string overlay = OsmOverlay.Format(rows, pbfName, crsName, minE, minN, maxE, maxN);
@@ -624,6 +652,7 @@ public static class OsmRoads
         sb.Append(inv, $"  road parts {region.Roads.Count:N0}, {region.Roads.Sum(p => p.Length) / 1000:N1} km; by class: ")
             .Append(string.Join(", ", region.Roads.GroupBy(p => p.Cls).OrderBy(g => g.Key).Select(g => string.Create(inv, $"{g.Key} {g.Count()} ({g.Sum(p => p.Length) / 1000:N1} km)"))))
             .Append('\n');
+        sb.Append(region.Dual.Format());
         sb.Append("  divided by highway: ").Append(string.Join(", ", region.Roads.Where(p => (p.Flags & RoadFlags.Divided) != 0)
             .GroupBy(p => p.Tags.GetValueOrDefault("highway", "")).OrderBy(g => g.Key, StringComparer.Ordinal).Select(g => $"{g.Key} {g.Count()}"))).Append('\n');
         sb.Append(inv, $"  divided carriageways {region.Divided:N0}, bridges {region.Bridges:N0}, tunnels {region.Tunnels:N0}; one-way parts {region.Roads.Count(p => p.Attr.OneWay != 0):N0}\n");
@@ -697,8 +726,14 @@ public static class OsmRoads
         Way(10, T("highway", "residential"), (2, 100, 0), (3, 200, 0));
         var south = Way(2, T("highway", "residential"), (4, 100, -100), (2, 100, 0));
         Way(3, T("highway", "footway", "footway", "sidewalk"), (20, 0, 8), (21, 200, 8));
-        var east = Way(4, T("highway", "secondary", "oneway", "yes", "lanes", "2"), (30, 0, 300), (31, 300, 300));
-        var westbound = Way(5, T("highway", "secondary", "oneway", "yes", "lanes", "2"), (32, 300, 315), (33, 0, 315));
+        var east = Way(4, T("highway", "secondary", "oneway", "yes", "lanes", "2", "sidewalk", "right"), (30, 0, 300), (34, 150, 300), (31, 300, 300));
+        var westbound = Way(5, T("highway", "secondary", "oneway", "yes", "lanes", "3", "turn:lanes", "left||", "cycleway:right", "lane"),
+            (32, 300, 315), (35, 150, 315), (33, 0, 315));
+        // a two-way street across both carriageways (#2439): its two nodes on them become one on the merged road's middle
+        var across = Way(12, T("highway", "residential"), (50, 150, 250), (34, 150, 300), (35, 150, 315), (51, 150, 380));
+        // a one-way pair of different names is no dual carriageway
+        var couplet1 = Way(13, T("highway", "tertiary", "oneway", "yes", "name", "King"), (60, 0, 600), (61, 300, 600));
+        var couplet2 = Way(14, T("highway", "tertiary", "oneway", "yes", "name", "Queens"), (62, 300, 612), (63, 0, 612));
         Way(6, T("highway", "tertiary"), (40, 500, 0), (41, 550, 0));
         var deck1 = Way(7, T("highway", "tertiary", "bridge", "yes", "layer", "1"), (41, 550, 0), (42, 600, 0));
         var deck2 = Way(8, T("highway", "tertiary", "bridge", "yes", "layer", "1"), (42, 600, 0), (43, 650, 0));
@@ -721,11 +756,23 @@ public static class OsmRoads
 
         Expect(region.Roads.All(p => p.Tags.GetValueOrDefault("footway") != "sidewalk"), "the sidewalk way is left out");
         Expect(west.WalkLeft && !west.WalkRight, $"the west street's mapped sidewalk is on its left (left {west.WalkLeft}, right {west.WalkRight})");
-        Expect((east.Flags & RoadFlags.Divided) != 0 && (westbound.Flags & RoadFlags.Divided) != 0, "the one-way pair 15 m apart is divided");
+        // #2439: the pair 15 m apart is one road with a median, kept as the eastbound way (the longer side; a tie keeps the first)
+        Expect(region.Roads.Contains(east) && !region.Roads.Contains(westbound), "the dual carriageway is merged into the eastbound way");
+        Expect(east.Attr.OneWay == 0 && (east.Flags & RoadFlags.Divided) == 0 && east.Merged is { Count: 1 }, "the merged road is two-way, not divided, one span");
+        Expect(east.N.All(y => Math.Abs(y - 307.5) < 0.01), $"the merged road runs on the middle ({string.Join(", ", east.N)})");
+        Expect(nodes[35] == (150, 307.5) && nodes[32] == (300, 307.5), $"the other side's nodes are on the merged road ({nodes[35]}, {nodes[32]})");
+        // 2 lanes east, 2 through lanes west (the left-turn lane is a pocket), a 1.5 m bike lane west, a 15 m gap less 2 x 3.3 and 3 x 3.3 halved
+        var x = MergedSection(east.OwnTags!, east.Kerb!.Value, westbound.Tags, westbound.Kerb!.Value, east.Merged![0].GapM, RulesProfile.Ontario);
+        Expect(x.Text == "bike:150:-|car:330:-|car:330:-|island:675|car:330:+|car:330:+|verge:200|walk:150",
+            $"the merged road's section ({x.Text})");
+        Expect(Math.Abs(east.Width - x.CarriagewayWidth) < 0.01, $"the merged road is its section's width ({east.Width})");
+        Expect(across.Refs.Length == 3 && Math.Abs(across.N[1] - 307.5) < 0.01 && Math.Abs(across.E[1] - 150) < 0.01,
+            $"the street across crosses the middle at one point ({string.Join(" ", across.E.Zip(across.N))})");
+        Expect(region.Roads.Contains(couplet1) && region.Roads.Contains(couplet2) && couplet1.Attr.OneWay == 1, "one-ways of two names stay apart");
+        Expect(region.Dual.Roads == 1, $"one dual carriageway merged ({region.Dual.Roads})");
         Expect((south.Flags & RoadFlags.Divided) == 0, "a two-way street is not divided");
-        Expect(Math.Abs(east.Width - 2 * 3.3) < 0.01, $"a divided carriageway of 2 lanes at 50 km/h is 6.6 m wide ({east.Width})");
         Expect(west.Attr.WidthCm == 660, $"a two-way residential street is 2 x 3.3 m ({west.Attr.WidthCm} cm)");
-        Expect(east.Attr.OneWay == 1, "a one-way keeps its direction");
+        Expect(couplet2.Attr.OneWay == 1, "a one-way keeps its direction");
         Expect(deck1.Ends is { Length: 2 } && deck1.Ends[0].Length == 2 && deck1.Ends[0][0].M < 0.01 && Math.Abs(deck1.Ends[0][1].M - 100) < 0.01,
             "the first deck's west end is open, the bridge's far end 100 m away");
         Expect(deck1.Ends is { Length: 2 } && deck1.Ends[1].Length == 2 && deck1.Ends[1].All(x => Math.Abs(x.M - 50) < 0.01), "the decks' join lies 50 m from both open ends");
@@ -751,7 +798,10 @@ public static class OsmRoads
                 && bans[0].Tags.GetValueOrDefault("conditional") == "Mo-Fr 07:00-09:00", "the conditional ban, its condition kept");
             var overlay = UnitSport.Tools.RoadGen.Import.OsmOverlayReader.TryLoad(Path.Combine(dir, OsmOverlay.FileName))!;
             Expect(overlay.Best("w1", 0, 0, 100)?.SidewalkLeft == "yes", "the overlay draws the mapped sidewalk");
-            Expect(overlay.Best("w4", 0, 0, 300)?.OneWay == "1", "the overlay's one-way");
+            Expect(overlay.Best("w13", 0, 0, 300)?.OneWay == "1", "the overlay's one-way");
+            var mergedRow = overlay.Best("w4", 0, 0, 300);
+            Expect(mergedRow?.OneWay == "0" && mergedRow.Explicit?.Text == x.Text && mergedRow.TurnLanesBwd.Length == 3 && mergedRow.TurnLanesFwd.Length == 0,
+                $"the merged road's overlay row: two-way, its section, the westbound turn lanes backward ({mergedRow?.OneWay} {mergedRow?.Explicit} {mergedRow?.TurnLanesBwd.Length})");
             Expect(overlay.Best("w11", 0, 0, 200)?.Busway == true, "the overlay's busway row, read as bus-only (#2317)");
         }
         finally { if (Directory.Exists(dir)) Directory.Delete(dir, true); }

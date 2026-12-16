@@ -292,7 +292,7 @@ public static class CubeWaterStage
             // every other leaf of the bundle keeps its heights as they are (a stage's kinds are replaced in every entry)
             var sections = heights.AllHeightSections(plan.Cell);
             foreach (var (k, list) in results) sections[k] = list;
-            var seams = writer.WriteFrame(plan.Cell, sections);
+            var seams = writer.WriteFrame(plan, sections);
             heights.Reload(plan.Cell);
             foreach (var st in seams) { seamSamples += st.Samples; seamCopied += st.Copied; }
             written += todo.Count;
