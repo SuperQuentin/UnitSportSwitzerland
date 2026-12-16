@@ -749,6 +749,7 @@ public static partial class TileRewriter
             }
         if (anchors.Count == 0) return;
         bool urban = jp.Arms.Any(a => a.Normal.KerbLeftCm > 0 || a.Normal.KerbRightCm > 0);
+        var rules = MarkingRules.For(home);
         float Height(Vec2 p) => cap is null ? HeightAt(anchors, p) : CapHeightAt(cap, home, p);
         // a roundabout's entries give way at the ring's edge (#854): whole teeth, centred, apexes toward the arriving driver
         foreach (var (left, right) in core.Teeth)
@@ -771,6 +772,8 @@ public static partial class TileRewriter
             if (line.Points.Count < 2 || ClipToRing(line.Points, core.Outline, core.Mouths).Count < 2) continue;
             bool centre = line.Kind == "centre";
             if (!centre && !line.Dashed && urban) continue;
+            // a profile's guides (#2441, OTM Book 11 s. 3.8 p. 80): Ontario's only between two lanes of one turn
+            if (!rules.PaintsGuide(line.Kind, line.Move)) { stats.CoreLinesLeftOut++; continue; }
             float dash = centre ? 3f : line.Dashed ? GuideDash : 0f, gap = centre ? (urban ? 3f : 6f) : line.Dashed ? GuideDash : 0f;
             Get(paint, home).Add(new RoadPaint
             {

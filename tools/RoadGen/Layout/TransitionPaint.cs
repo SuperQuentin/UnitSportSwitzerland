@@ -126,9 +126,11 @@ public static class TransitionPaint
                 // a profile's own centre line (#2223, OTM Book 11 s. 3.3): yellow, two lines where solid
                 var r = street.Marking;
                 bool solid = run.Style == Style.CentreSolid;
-                foreach (float d in r.CentreOffsets(solid))
-                    m.Lines.Add(new TransitionLine(key.Item1, key.Item2 + d, run.From, at, r.CentreType(solid), r.CentreRgba, r.LineWidth,
-                        solid ? 0 : street.Dash, solid ? 0 : street.Gap));
+                // no broken centre line (#2441): one solid line where the Swiss would break it
+                bool one = !solid && r.SolidCentre;
+                foreach (float d in one ? [0f] : r.CentreOffsets(solid))
+                    m.Lines.Add(new TransitionLine(key.Item1, key.Item2 + d, run.From, at, r.CentreType(solid || one), r.CentreRgba, r.LineWidth,
+                        solid || one ? 0 : street.Dash, solid || one ? 0 : street.Gap));
                 return;
             }
             m.Lines.Add(LineOf(key.Item1, key.Item2, run.From, at, run.Style, street));
@@ -165,6 +167,21 @@ public static class TransitionPaint
                 // a bike lane stopping at a box: its lines end at the box's back, the cars' line (the box draws its own sides)
                 if (t.Strips[here[j]].Strip.Stop == BikeStop.Box || t.Strips[here[j + 1]].Strip.Stop == BikeStop.Box) boxed.Add((boundary, 0));
             }
+            // a profile's coloured bus lanes (#2441: Ontario's red), in pieces about a metre long where the lane's width changes
+            if (street.Marking.BusLaneRgba != 0)
+                foreach (int k in here)
+                {
+                    if (!t.Strips[k].Strip.IsBusLane) continue;
+                    var wb = t.Strips[k].Widths;
+                    int pieces = Math.Abs(wb[i + 1] - wb[i]) < 0.05 ? 1 : Math.Max(1, (int)Math.Ceiling(s1 - s0));
+                    for (int q = 0; q < pieces; q++)
+                    {
+                        double f0 = (double)q / pieces, f1 = (double)(q + 1) / pieces;
+                        double w = Math.Min(wb[i] + (wb[i + 1] - wb[i]) * f0, wb[i] + (wb[i + 1] - wb[i]) * f1);
+                        if (MarkingRules.BusBand(w) is > 0 and var band)
+                            m.Lines.Add(new TransitionLine(k, w * 0.5, s0 + (s1 - s0) * f0, s0 + (s1 - s0) * f1, PaintType.BusSurface, street.Marking.BusLaneRgba, band, 0, 0));
+                    }
+                }
             static bool ArrivingBike(Strip x) => x is { Kind: StripKind.BikeLane, Way: StripWay.In };
             // an in-between bike lane (arriving, a car lane either side: the through riders' lane beside a right pocket, the user,
             // Oct 17): where the pocket on its right opens the cars cross it, crossing dashes and red; nearer the mouth its lines
@@ -253,7 +270,7 @@ public static class TransitionPaint
         foreach (var key in open.Keys.ToList()) Close(key, t.Length);
 
         foreach (var (first, last) in gores) Stripes(t, first, last, m.Stripes);
-        Marks(t, lights, m.Marks, nearStop);
+        Marks(t, lights, m.Marks, nearStop, street.Marking);
         return m;
     }
 
@@ -363,8 +380,16 @@ public static class TransitionPaint
     /// <see cref="ArrowApartShort"/> m on in a storage under 20 m); a bike symbol at each bike lane's mouth end (none in a
     /// pocket riders share). A far end's arriving lanes (departing here) likewise, pointing at its mouth.
     /// </summary>
-    private static void Marks(Transition t, bool lights, List<TransitionMark> into, double stop)
+    private static void Marks(Transition t, bool lights, List<TransitionMark> into, double stop, MarkingRules rules)
     {
+        // the arriving car lanes' outermost, left to right as seen driving in (#2441: the profile's arrows by a lane's place)
+        int leftmost = -1, rightmost = -1;
+        for (int k = 0; k < t.Strips.Count; k++)
+            if (t.Strips[k].Strip is { IsCarLane: true, Way: StripWay.In } s && s.Moves != SignalMoves.None)
+            {
+                if (leftmost < 0) leftmost = k;
+                rightmost = k;
+            }
         double storage = t.Arm.Openings.Count > 0 ? t.Arm.Openings.Max(o => o.Storage) : 0;
         bool arrows = lights || t.Arm.Openings.Count > 0;
         double apart = storage > 0 && storage < 20 + 1e-6 ? ArrowApartShort : ArrowApart;
@@ -377,7 +402,7 @@ public static class TransitionPaint
             if (x.IsBusLane && BusText(t, k) is { } bus) into.Add(bus);
             if (!arrows || !x.IsCarLane || x.Way != StripWay.In || x.Moves == SignalMoves.None) continue;
             var arrow = ArrowOf(x.Moves);
-            if (!PaintEmitter.HasArrow(arrow)) continue;
+            if (!PaintEmitter.HasArrow(arrow) || !rules.PaintsArrow(arrow, k == leftmost, k == rightmost)) continue;
             foreach (double tip in (ReadOnlySpan<double>)[stop + ArrowFirst, stop + ArrowFirst + apart])
             {
                 double tail = tip + PaintEmitter.ArrowLength;
