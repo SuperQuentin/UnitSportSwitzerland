@@ -3,7 +3,7 @@
 
 # Main story, major side arcs, collectibles and cinematics: a proposal
 
-Status: **planned** (Dec 15 2026), structure and the decisions below approved by the owner. Tracking #2392. First slice: the prologue (#2393). Relief driver errands, trains first: #2394. Nothing is built yet.
+Status: **planned** (Dec 15 2026), structure and the decisions below approved by the owner. Tracking #2392. First slice: the prologue (#2393). Relief driver errands, trains first: #2394. Work started Dec 15 2026: the prologue's steps run one after another (section 8).
 
 Decided with the owner (Dec 15 2026):
 - **Two registers.** A sincere main story, with the trailer films' friends and aliens as comic side arcs.
@@ -364,6 +364,9 @@ Decided by the owner:
 - **Real institutions keep their real names** (the Jungfraujoch station, Kantonspolizei Wallis, University of Bern, the Gotthard fortress museum, ESA). Every person is fictional and portrayed with respect.
 - **Voices are synthesised babble** per character, with subtitles.
 
+- **The story is on everywhere by default**, public servers included; a server owner can turn it off with a setting (a race or BR-only server, say).
+- **The prologue slice is built in sequence, one worker session per step**, each with its own issue and PR under #2393: (1) story runtime with co-op credit, (2) phasing and the story cast, (3) dialogue and babble voices, (4) the cutscene player in the shipped build, (5) rephotography, (6) the prologue's content. The relief driver errand (#2394) runs alongside in its own session.
+- **Content is reviewed in game**: the prologue's lines, shots and steps go straight into the game's data, and the owner reviews them by playing it.
+
 Still open:
-1. **Story on public servers:** on by default for everyone, or a server setting?
-2. **Facts to verify before writing lines:** the first Swiss woman mountain guide (1986), the Konkordia stairs' count, the wording on the Bern solar wind sail, the glacier inventory data's licence.
+1. **Facts to verify before writing lines** (step 6 checks them): the first Swiss woman mountain guide (1986), the Konkordia stairs' count, the wording on the Bern solar wind sail, the glacier inventory data's licence.

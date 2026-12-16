@@ -982,6 +982,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         if (Systems.On(Systems.Npcs) && World.NpcWatch.FromArgs() is { } npcWatch) AddChild(npcWatch);
         if (_traffic != null && World.TrafficProbe.ParseArgs() is { Requested: true } tcheck)
         {
+            World.Traffic.NoteLeaders = true;   // (#2299) the contact line's note of the car ahead
             var tcam = new Camera3D { Name = "TrafficCam", Far = GameSettings.Current.CameraFar };
             AddChild(tcam);
             tcam.MakeCurrent();
@@ -1578,6 +1579,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         // does; the Journal's Quests tab, the tracked quest on the HUD and the quest toasts
         if (Systems.On(Systems.Adventure))
         {
+            if (Adventure.Story.StoryCheck.Requested) Adventure.Story.StoryCheck.Wipe();   // before the service loads it
             var adventure = Adventure.AdventureService.Create(this, server: false, networked: Launch.Networked);
             adventure.GiveItems = items.Give;
             adventure.Pack = inventory;
@@ -1676,6 +1678,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
             AddTogether(adventure, items);   // #1266, ClientWorld.Together.cs
             AddAlcohol(adventure, items);    // #1271, ClientWorld.Alcohol.cs
             AddErrands(adventure, items);   // #1267, ClientWorld.Errands.cs
+            AddStory(adventure, items);     // #2445, ClientWorld.Story.cs
         }
         // Versteckis (#1268): World/Versteckis on every client (RPCs route by path): the games, the disguises of the bodies
         // met, its own game's HUD, decor and round kit; offline it draws only what a check gives it
@@ -2069,6 +2072,8 @@ public partial class ClientWorld : Node3D, IOriginContainer
             }
         }
 
+        // what loading left, compacted while the loading screen is still up (#2334)
+        HeapKeeper.AtWorldReady();
         Stage = LoadStage.Ready;
         LoadFraction = 1;
         GD.Print($"[world] ready after {_loadClock:F1} s ({done}/{total} tiles near, "

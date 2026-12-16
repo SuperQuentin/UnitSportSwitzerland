@@ -85,6 +85,12 @@ public enum CoverClass : byte
     Tundra = 44,
     /// <summary>The wet tropics' open ground, lush and dark.</summary>
     LushGround = 45,
+
+    /// <summary>
+    /// A village's gravel yard (#2388): never written by the preprocessor; the game turns a village's
+    /// <see cref="TownPaving"/> into yards of gravel, asphalt or grass at load (<c>VillageGround</c>).
+    /// </summary>
+    Gravel = 46,
 }
 
 /// <summary>

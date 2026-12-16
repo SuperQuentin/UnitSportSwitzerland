@@ -60,6 +60,8 @@ public partial class TrafficProbe : Node
         if (_feed) GameSettings.Current.TrafficCars = Math.Max(GameSettings.Current.TrafficCars, CmdArgs.Int("--traffic") ?? 300);
         // --lights (#1046, for a clip): the lit paths drawn all along (debug menu, Green paths), the wait points with them
         if (CmdArgs.Has("--lights")) _traffic.ShowLights = true;
+        // --drawpaths (#2436): every car's way drawn all along (debug menu, Vehicle paths), its cost reported at the end
+        if (CmdArgs.Has("--drawpaths")) _traffic.ShowPaths = true;
         // --mover walker|rider|tram (#1060): that mode chased and counted, at a density of its own if the settings ask for none
         // (this run only); --mode-graphs draws the modes' graphs all along
         var s = GameSettings.Current;
@@ -173,6 +175,8 @@ public partial class TrafficProbe : Node
             + (_feedTurns is null ? "" : $", moves taken L/T/R {_traffic.FedMoves[0]}/{_traffic.FedMoves[1]}/{_traffic.FedMoves[2]} ({_traffic.FedMovesMissed} not the one drawn)"));
         var (mean, p50, p99, ticks, cars) = _traffic.TickCost();
         GD.Print($"[trafficcheck] tick cost from {TickFrom:F0} s (perf-traffic-tick): mean {mean:F0} us, p50 {p50:F0} us, p99 {p99:F0} us over {ticks} ticks, {cars:F0} cars on average");
+        if (_traffic.ShowPaths && _traffic.DrawCost() is var (drawMean, drawMax, draws, drawVertices, shared))
+            GD.Print($"[trafficcheck] vehicle paths drawing (#2436): mean {drawMean:F0} us, worst {drawMax:F0} us a rebuild over {draws} rebuilds, most vertices {drawVertices}, ways' stretches shared {shared:P0}");
         // #2062 phase 1: what each mode costs a tick, and the whole tick with spawns and culls
         var whole = _traffic.ModeCost(MoverKind.Car);
         var (wUs, wN) = _traffic.ModeCost(MoverKind.Walker);
@@ -186,7 +190,7 @@ public partial class TrafficProbe : Node
         if (WorldEndpoints) modeFailure ??= WorldReport();
         // (#1134) two cars standing body on body for good
         GD.Print($"[trafficcheck] cars standing body on body: longest {_traffic.OverlapLongest:F1} s (fails over {Traffic.OverlapFails:F0} s); "
-            + $"lane changes {_traffic.LaneChanges} ({_traffic.LaneChanges / (float)Math.Max(1, _traffic.Generated):F2} a generated car), across more than one lane at once {_traffic.MultiLaneJumps}; bodies put down over 1 m further than they drove (#2299) {_traffic.BodyJumps}; passed one coming on a narrow road, moved over at a crawl (#1180) {_traffic.NarrowPasses}");
+            + $"lane changes {_traffic.LaneChanges} ({_traffic.LaneChanges / (float)Math.Max(1, _traffic.Generated):F2} a generated car), across more than one lane at once {_traffic.MultiLaneJumps}; bodies put down over 1 m further than they drove (#2299) {_traffic.BodyJumps}; stuck cars turned round {_traffic.TurnRounds}, waited for room to {_traffic.TurnRoundsHeld}; riders passed (#2381) {_traffic.CrosserPasses}; onto a merge's lanes (#2451) {_traffic.MergeEntries}, lane changes for a branch or a closing lane {_traffic.BranchSteps}; passed one coming on a narrow road, moved over at a crawl (#1180) {_traffic.NarrowPasses}");
         if (_traffic.MultiLaneJumps > 0) modeFailure ??= $"{_traffic.MultiLaneJumps} lane changes across more than one lane at once";
         if (_traffic.OverlapLongest > Traffic.OverlapFails) modeFailure ??= $"two cars stood body on body for {_traffic.OverlapLongest:F0} s";
         // (#1195) a generated car started where it could not stop behind the car ahead in its lane

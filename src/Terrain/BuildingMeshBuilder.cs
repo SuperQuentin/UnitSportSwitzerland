@@ -26,7 +26,7 @@ public static partial class BuildingMeshBuilder
 
     /// <summary>
     /// UV2.y flags read by <c>ps1_building.gdshader</c>: 0 plain, <see cref="SignFlag"/> a garage
-    /// sign's light face (lit at night), <see cref="GarageWallFlag"/> a garage wall, whose UV is
+    /// sign's light face (lit at night; no mesh sets it since #2422, the shader still reads it), <see cref="GarageWallFlag"/> a garage wall, whose UV is
     /// (metres along, metres above the base) and UV2.x the eave height the painted stripe runs under,
     /// <see cref="BlankWallFlag"/> a wall run too short for a window (bands and plinth only, #742).
     /// </summary>
@@ -178,24 +178,10 @@ public static partial class BuildingMeshBuilder
                 Quad(P(-hw, mid, 0.03f), P(hw, mid, 0.03f), P(hw, y1, 0.03f), P(-hw, y1, 0.03f), metal);
                 Quad(P(-hw, y0, 0.03f), P(hw, y0, 0.03f), P(hw, mid, 0.03f), P(-hw, mid, 0.03f), metal * 0.8f);
             }
-            // The sign: a workshop-blue board with a light face the shader lights at night. Only
-            // over the MAIN door — a works has one name over its entrance, not one over every
-            // loading bay (#528). A row of four lit shop signs along a warehouse wall read as a
-            // parade of garages.
-            if (d.Slot == 0)
-            {
-                Box(-hw - 0.35f, hw + 0.35f, h + 0.2f, h + 0.85f, 0, 0.12f, new Color(0.16f, 0.30f, 0.58f).SrgbToLinear());
-                int start = f.Count;
-                Quad(P(-hw - 0.22f, h + 0.3f, 0.13f), P(hw + 0.22f, h + 0.3f, 0.13f),
-                    P(hw + 0.22f, h + 0.75f, 0.13f), P(-hw - 0.22f, h + 0.75f, 0.13f), Colors.White);
-                for (int i = start; i < f.Count; i++) f[i] = SignFlag;
-            }
-            else
-            {
-                // a bay gets a painted lintel band instead, which is what numbers them in a real yard
-                Box(-hw - 0.2f, hw + 0.2f, h + 0.12f, h + 0.42f, 0, 0.1f,
-                    new Color(0.80f, 0.68f, 0.16f).SrgbToLinear());
-            }
+            // A painted lintel band, over the main door as over every bay: what numbers them in a real yard.
+            // No board: a board with no word on it read as a shop's blank sign (#2422). A shop's or a bank's
+            // name goes up on its own plate (Interiors.BankSigns), a venue's on its signs.
+            Box(-hw - 0.2f, hw + 0.2f, h + 0.12f, h + 0.42f, 0, 0.1f, new Color(0.80f, 0.68f, 0.16f).SrgbToLinear());
             // flush with the ground, or a car would hit a kerb
             Box(-hw - 0.2f, hw + 0.2f, -0.3f, 0.01f, 0, 0.45f, step);
             // a garage door of a block of flats reaches the road in front of it (#558)
