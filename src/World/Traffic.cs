@@ -278,6 +278,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         _rails?.Shift(shift, _origin.Frame, pass);
         ShiftModes(shift, pass);
         ShiftBusWays(shift, pass);
+        _wayShifts++;
         foreach (var v in _cars.Concat(_trains).Concat(_buses))
         {
             // a vehicle may still be on an edge of an older graph
@@ -3207,6 +3208,8 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         public int FromId;
         /// <summary>The destination a generated car is on its way to (#971), 0 none.</summary>
         public int ToId;
+        /// <summary>Its way ahead as the debug drawing last sampled it (#2436), while Vehicle paths are on.</summary>
+        public WayDrawing? Way;
         /// <summary>A fed car's move at one approach (#854, <c>--feed-turns</c>): the path it takes there; none, as the traffic picks.</summary>
         public (LaneApproach At, SignalMoves Move)? Wants;
         /// <summary>Placed on its lane at its first step.</summary>
