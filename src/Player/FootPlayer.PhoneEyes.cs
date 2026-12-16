@@ -38,30 +38,51 @@ public partial class FootPlayer
         get
         {
             if (!IsMultiplayerAuthority() || Npc || XR.XrSession.Active || string.IsNullOrEmpty(FursuitCode)) return false;
-            if (_walker is not Avatar.SkinnedFigure { HasHead: true, Skin: { } skin } figure) return false;
-            bool right = !Core.GameSettings.Current.LeftShoulder;
-            if (skin != _eyeSkin || FursuitCode != _eyeSuit || right != _eyeRight)
-            {
-                _eyeSkin = skin;
-                _eyeSuit = FursuitCode;
-                _eyeRight = right;
-                _eyeOk = false;
-                if (Avatar.Fursuit.Decode(FursuitCode) is { } suit && skin.Body.Shape.Fur > 0)
-                {
-                    var face = Avatar.Face.FaceGenome.Preset(Avatar.FursuitColours.FaceOf(suit));
-                    if (face.Eyes is Avatar.Face.EyeShape.KemonoRound or Avatar.Face.EyeShape.ToonPie)
-                    {
-                        (_eyeLocal, _eyeNormal, _eyeUnit) = Avatar.HumanMeshBuilder.FurEye(skin.Body.Shape, face, right);
-                        float size = 1f + 0.14f * Mathf.Clamp(face.EyeSize, 0, 3);
-                        bool pie = face.Eyes == Avatar.Face.EyeShape.ToonPie;
-                        _eyeRx = (pie ? 2.4f : 2.3f) * size;
-                        _eyeRy = (pie ? 2.8f : 2.5f) * size;
-                        _eyeOk = true;
-                    }
-                }
-            }
-            return _eyeOk && figure.IsInsideTree();
+            return FindEye() && _eyeOk;
         }
+    }
+
+    /// <summary>
+    /// Measures the shoulder side's eye of the figure as it is now, a suit's or a human's (#2400), once per figure; <c>_eyeOk</c> is the
+    /// suit's big eyes the open phone is seen in. False without a figure to aim at.
+    /// </summary>
+    private bool FindEye()
+    {
+        if (_walker is not Avatar.SkinnedFigure { HasHead: true, Skin: { } skin } figure) return false;
+        bool right = !Core.GameSettings.Current.LeftShoulder;
+        if (skin != _eyeSkin || FursuitCode != _eyeSuit || right != _eyeRight)
+        {
+            _eyeSkin = skin;
+            _eyeSuit = FursuitCode;
+            _eyeRight = right;
+            var suit = skin.Body.Shape.Fur > 0 ? Avatar.Fursuit.Decode(FursuitCode) : null;
+            var face = Avatar.Face.FaceGenome.Preset(suit != null ? Avatar.FursuitColours.FaceOf(suit) : _walkPalette.Appearance.Face);
+            (_eyeLocal, _eyeNormal, _eyeUnit) = Avatar.HumanMeshBuilder.FaceEye(skin.Body.Shape, face, right);
+            float size = 1f + 0.14f * Mathf.Clamp(face.EyeSize, 0, 3);
+            var half = EyeHalves[(int)face.Eyes];
+            _eyeRx = half.X * size;
+            _eyeRy = half.Y * size;
+            _eyeOk = suit != null && face.Eyes is Avatar.Face.EyeShape.KemonoRound or Avatar.Face.EyeShape.ToonPie;
+        }
+        return figure.IsInsideTree();
+    }
+
+    /// <summary>Half the width and height of each <see cref="Avatar.Face.EyeShape"/> in face units: the shader's <c>FACE_EYES</c>, change both together.</summary>
+    private static readonly Vector2[] EyeHalves =
+    {
+        new(1.45f, 1.75f), new(1.85f, 1.20f), new(1.70f, 1.40f), new(1.80f, 1.15f), new(0.95f, 0.95f), new(1.55f, 2.30f),
+        new(1.70f, 1.45f), new(1.85f, 1.95f), new(2.40f, 1.70f), new(2.30f, 2.50f), new(2.40f, 2.80f),
+    };
+
+    /// <summary>The head as a sphere in the world, a suit's with its ears (<see cref="SuitHead"/>) or a human's with its hair; null without a figure.</summary>
+    private (Vector3 Centre, float Radius)? HeadBall()
+    {
+        if (SuitHead() is { } suit) return suit;
+        if (_walker is not Avatar.SkinnedFigure { HasHead: true } figure) return null;
+        var head = figure.HeadPose;
+        // a human head's profile runs from -0.022 to 0.276 (the hair's top) of 0.19 along the bone, 0.1 m to the front and back
+        float scale = figure.Skin?.Body.Shape.Head ?? 1f;
+        return (_walker.GlobalTransform * (head.Origin + head.Basis.Y * (0.65f * scale)), 0.85f * scale * head.Basis.Y.Length() * _walker.GlobalBasis.Y.Length());
     }
 
     /// <summary>A suit's head (ears and all) as a sphere, world space, for the selfie lens: its middle and a radius that takes in the ears. Null without a suit.</summary>
@@ -172,7 +193,7 @@ public partial class FootPlayer
     private bool EyeGeometry(out EyeGeo eye)
     {
         eye = default;
-        if (!PhoneEyeFrame(out var centre, out var normal, out var outward, out _, out var front) || _walker is not Avatar.SkinnedFigure figure || SuitHead() is not { } head) return false;
+        if (!PhoneEyeFrame(out var centre, out var normal, out var outward, out _, out var front) || _walker is not Avatar.SkinnedFigure figure || HeadBall() is not { } head) return false;
         var g = _walker.GlobalTransform * figure.HeadPose;
         float unit = _eyeUnit * g.Basis.Y.Length();
         // the face's x runs to the viewer's right (the figure's left), y down
@@ -204,6 +225,9 @@ public partial class FootPlayer
         scr = default;
         return EyeGeometry(out eye) && ScreenGeometry(out scr);
     }
+
+    /// <summary>On a trip's way out (#2400) the phone is away: the eye reflects the world alone.</summary>
+    private bool EyeWithoutPhone => _flightLeg == FlightOut;
 
     private bool ScreenGeometry(out ScreenGeo scr)
     {
@@ -401,7 +425,7 @@ public partial class FootPlayer
     private float ClearHead(in EyeGeo eye, Vector3 dir, float want)
     {
         float dist = want;
-        if (SuitHead() is { } head)
+        if (HeadBall() is { } head)
         {
             var o = eye.Centre - head.Centre;
             float rad = head.Radius * EyeLensClear, b = o.Dot(dir), c = o.LengthSquared() - rad * rad;
@@ -498,8 +522,12 @@ public partial class FootPlayer
     /// </summary>
     private void StepEyeCam(bool on)
     {
-        if (!on || EyeCamForcedOff || !EyeScene(out var eye, out var scr))
+        bool alone = EyeWithoutPhone;
+        EyeGeo eye = default;
+        ScreenGeo scr = default;
+        if (!on || EyeCamForcedOff || !(alone ? EyeGeometry(out eye) : EyeScene(out eye, out scr)))
         {
+            if (_worldPort == null && _layerModel == null) return;
             foreach (var port in new[] { _worldPort, _nearPort })
                 if (port != null && GodotObject.IsInstanceValid(port))
                 {
@@ -561,13 +589,13 @@ public partial class FootPlayer
         {
             _worldCam.GlobalTransform = wxf;
             // accessories next to the eye (a dog's flat ears are meshes of their own, not the figure's) would fill the picture: the camera starts beyond the head
-            float worldNear = SuitHead() is { } wh ? wh.Radius + 0.05f : 0.05f;
+            float worldNear = HeadBall() is { } wh ? wh.Radius + 0.05f : 0.05f;
             if (!Mathf.IsEqualApprox(_worldCam.Near, worldNear)) _worldCam.Near = worldNear;
             RenderingServer.GlobalShaderParameterSet(WorldXfParam, new Projection(wxf.AffineInverse()));
             _worldPort!.RenderTargetUpdateMode = SubViewport.UpdateMode.Once;
         }
         // the near layer (the hands and the phone move every frame, but the film is as fast as the world's every other: the two take turns)
-        if ((EyeWorldEvery == 1 || phase % 2 == 1) && EyeSkip is not (2 or 3))
+        if (!alone && (EyeWorldEvery == 1 || phase % 2 == 1) && EyeSkip is not (2 or 3))
         {
             // the near layer: square onto the phone from its holder's side
             var nfrom = eye.Centre + eye.Normal * 0.02f;
@@ -589,10 +617,11 @@ public partial class FootPlayer
         RenderingServer.GlobalShaderParameterSet(DomeParam, new Projection(new Vector4(Sch.Lens.X, Sch.Lens.Y, Sch.Lens.Z, 0f), Vector4.Zero, Vector4.Zero, Vector4.Zero));
         RenderingServer.GlobalShaderParameterSet(IdealParam, new Projection(new Vector4(Sch.Centre.X, Sch.Centre.Y, Sch.Centre.Z, scr.HalfW * 100f),
             new Vector4(Sch.Right.X, Sch.Right.Y, Sch.Right.Z, scr.HalfH * 100f), new Vector4(Sch.Up.X, Sch.Up.Y, Sch.Up.Z, 0f),
-            new Vector4(Sch.Normal.X, Sch.Normal.Y, Sch.Normal.Z, 0f)));
+            // a phone with no normal is met by no ray: the shader leaves the near layer out
+            alone ? Vector4.Zero : new Vector4(Sch.Normal.X, Sch.Normal.Y, Sch.Normal.Z, 0f)));
         RenderingServer.GlobalShaderParameterSet(AxesParam, new Projection(new Vector4(eye.AxX.X, eye.AxX.Y, eye.AxX.Z, 0f),
             new Vector4(eye.AxY.X, eye.AxY.Y, eye.AxY.Z, 0f), new Vector4(eye.AxZ.X, eye.AxZ.Y, eye.AxZ.Z, 0f), new Vector4(0f, 0f, 0f, eye.Mirror)));
-        if (SuitHead() is { } head) RenderingServer.GlobalShaderParameterSet(HeadParam, new Vector4(head.Centre.X, head.Centre.Y, head.Centre.Z, head.Radius * EyeHeadCut));
+        if (HeadBall() is { } head) RenderingServer.GlobalShaderParameterSet(HeadParam, new Vector4(head.Centre.X, head.Centre.Y, head.Centre.Z, head.Radius * EyeHeadCut));
         var body = GlobalPosition + Vector3.Up * 0.9f;
         RenderingServer.GlobalShaderParameterSet(HideParam, new Vector4(body.X, body.Y, body.Z, 1.1f));
     }
@@ -645,6 +674,12 @@ public partial class FootPlayer
     /// </summary>
     private void ApplyPhoneEyes(float strength, float cover)
     {
+        if (_flightLeg == 0) ShowPhoneEyes(strength, cover, 0f);   // a trip's flight (FootPlayer.PhoneFlight.cs) has them meanwhile
+    }
+
+    /// <summary>The same, with <paramref name="hold"/> 0..1: the lids held open, on a trip's flight (any eye reflects then, a human's too); <paramref name="cover"/> over 1 is how far the pupil has opened over the eye.</summary>
+    private void ShowPhoneEyes(float strength, float cover, float hold)
+    {
         if (_camera != null)
         {
             bool on = strength > 0.01f;
@@ -674,7 +709,7 @@ public partial class FootPlayer
         }
         // the eye that reflects is the shoulder side's: +1 the viewer's right one (the figure's left), -1 the other
         float side = _eyeLocal.X >= 0f ? 1f : -1f;
-        SetFacePhone(_shotGlint > 0f ? new Vector4(_shotGlint, 0f, 1f, 0f) : PhoneEyeTexture == null || !open ? Vector4.Zero : new Vector4(strength, cover, 0f, side));
+        SetFacePhone(_shotGlint > 0f ? new Vector4(_shotGlint, 0f, 1f, 0f) : PhoneEyeTexture == null || !open ? new Vector4(0f, 0f, -hold, 0f) : new Vector4(strength, cover, -hold, side));
     }
 
     /// <summary>The figure's <c>face_phone</c>, written only when it moved (and again on a new figure node).</summary>
@@ -686,8 +721,8 @@ public partial class FootPlayer
             _facePhoneNode = _walker;
             _facePhoneSent = Unsent4;
         }
-        if (!float.IsNaN(_facePhoneSent.X) && Mathf.Abs(value.X - _facePhoneSent.X) < 0.01f && Mathf.Abs(value.Y - _facePhoneSent.Y) < 0.01f
-            && value.Z == _facePhoneSent.Z && value.W == _facePhoneSent.W && (value.X > 0f) == (_facePhoneSent.X > 0f)) return;
+        if (!float.IsNaN(_facePhoneSent.X) && Mathf.Abs(value.X - _facePhoneSent.X) < 0.01f && Mathf.Abs(value.Y - _facePhoneSent.Y) < 0.005f
+            && Mathf.Abs(value.Z - _facePhoneSent.Z) < 0.02f && value.W == _facePhoneSent.W && (value.X > 0f) == (_facePhoneSent.X > 0f)) return;
         _walker.SetInstanceShaderParameter(FacePhone, value);
         _facePhoneSent = value;
     }

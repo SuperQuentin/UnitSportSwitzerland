@@ -205,6 +205,13 @@ public partial class FootPlayer
     /// </summary>
     private void PhoneCamera(float dt)
     {
+        BeginPhoneFlight();
+        PhoneLens(dt);
+        StepPhoneFlight();   // a trip's flight through the eye (#2400) starts from that view, or ends on it
+    }
+
+    private void PhoneLens(float dt)
+    {
         StepPhone(dt);
         if (_camera == null) return;
         StepPhoneViewmodel(dt);
@@ -388,6 +395,8 @@ public partial class FootPlayer
         var at = coverAt.Lerp(openAt, open);
         // comes up from below as it comes out
         at.Y -= (1f - Mathf.SmoothStep(0f, 1f, PhoneLook)) * 1.3f;
+        // and goes down out of the picture as a trip's flight starts (#2400)
+        if (_flightLeg != 0) at.Y -= 1.6f * Mathf.SmoothStep(0f, 0.3f, _flightT);
         // a few degrees of tilt and a light sway with the walk
         float t = (float)GameClock.Now, speed = MathX.FlatLength(Velocity);
         var tilt = Basis.FromEuler(new Vector3(0.02f * Mathf.Sin(t * 0.9f), -0.07f + 0.012f * Mathf.Sin(t * 1.3f), 0.04f + 0.01f * Mathf.Sin(t * 0.7f)));

@@ -356,11 +356,12 @@ void fragment() {
         bool eye_pass = (CAMERA_VISIBLE_LAYERS & 50331648u) != 0u;
         vec4 phone = face_phone.x > 0.0 && !eye_pass
             ? face_phone_px(UV, v_face, normalize((INV_VIEW_MATRIX * vec4(VERTEX, 0.0)).xyz), INV_VIEW_MATRIX[3].xyz, TIME) : vec4(0.0);
-        if (face.a < 0.5 && phone.a <= 0.0) {
+        // a reflection that is only coming up shows on the drawn eye, not on the skin round it; under 0, a lid that is over the eye
+        if (phone.a < 0.0 || face.a < 0.5 && phone.a <= 0.5 * (1.0 - clamp(face_phone.x, 0.0, 1.0))) {
             discard;
         }
         // the held reflection (#2400) over a smooth dark iris, not the face's pixel grid (its iris and shine are hard-edged diamonds at this size)
-        vec3 under = face_phone.z < 0.5 && phone.a > 0.0 ? vec3(0.012, 0.010, 0.025) : face.rgb;
+        vec3 under = face_phone.z < 0.5 && phone.a > 0.0 ? mix(face.rgb, vec3(0.012, 0.010, 0.025), clamp(face_phone.x, 0.0, 1.0)) : face.rgb;
         ALBEDO = under * (1.0 - phone.a);
         EMISSION = phone.rgb;
     } else if (v_fx == 16) {

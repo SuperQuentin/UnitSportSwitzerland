@@ -322,11 +322,13 @@ const vec2 PHONE_EYE_HALF = vec2(4.7, 5.1);
 const float PHONE_EYE_STRENGTH = 0.9;   // over the iris
 
 // #2178, #2400: the phone in a fursuit's huge eye. rgb = what to add as light (emission), a = how much the eye's own colour gives
-// way. A remote's (face_phone.z) is a soft glint of the wallpaper. The owner's is a real reflection in one eye (face_phone.w): the
+// way, -1 = nothing here, the skin shows (above a smooth lid). A remote's (face_phone.z) is a soft glint of the wallpaper. The owner's is a real reflection in one eye (face_phone.w): the
 // view ray (ray, from cam) onto the eye's flat plane, the dome's normal there, the reflected ray; the phone's screen is that ray
 // against the screen's plane, drawn from the live screen (only its u flipped, so it reads) wherever the eye camera's picture has the
 // key colour (the screen), and the hands, arms and world in front of it or round it come from that picture, looked up by the
 // reflected ray's point in it. The lid of a blink covers it (face_lid). Sampled at the fragment, not on the face's pixel grid.
+// A trip's flight into the eye (face_phone.z under 0, face_phone.y over 1): the lids stay open, any eye reflects, a human's too, and
+// the pupil opens over the picture until it is all dark.
 vec4 face_phone_px(vec2 uv, vec2 code, vec3 ray, vec3 cam, float t) {
     int lo = int(round(code.x));
     int hi = int(round(code.y));
@@ -334,7 +336,8 @@ vec4 face_phone_px(vec2 uv, vec2 code, vec3 ray, vec3 cam, float t) {
     int special = int(face_mood.z + 0.5);
     // #2168: no reflection in eyes drawn as something else (crosses, hearts, spirals, arcs, > <, blanks, dots,
     // lines, stars)
-    if ((shape != 9 && shape != 10) || (special >= 1 && special <= 4) || special == 7 || (special >= 9 && special <= 11)
+    float hold = clamp(-face_phone.z, 0.0, 1.0);
+    if ((shape != 9 && shape != 10 && hold <= 0.0) || (special >= 1 && special <= 4) || special == 7 || (special >= 9 && special <= 11)
             || special == 13) {
         return vec4(0.0);
     }
@@ -342,12 +345,16 @@ vec4 face_phone_px(vec2 uv, vec2 code, vec3 ray, vec3 cam, float t) {
     float spacing = 3.3 + 0.35 * float((lo >> 5) & 3);
     float eye_y = 6.9 + 0.45 * float((lo >> 7) & 3);
     vec2 rr = FACE_EYES[shape].xy * size * face_eye_grow(special, shape);
+    if (shape != 9 && shape != 10 && (special == 6 || special == 12 || special == 17)) {
+        rr = max(rr, vec2(1.75, 2.0));   // as face_px draws them
+    }
     vec2 p = clamp(uv, 0.0, 1.0) * 16.0;
     bool right = p.x >= 8.0;
     if (special == 5 && !right) {
         return vec4(0.0);
     }
     vec2 d = vec2(p.x - (right ? 8.0 + spacing : 8.0 - spacing), p.y - eye_y);   // true left-right, not mirrored
+    d.y += FACE_EYES[shape].z * (right ? -d.x : d.x);   // a slanting eye (none of the suits')
     float r = length(d / rr);
     vec2 ei = d / rr.y;
     float s = face_phone.x;
@@ -365,10 +372,6 @@ vec4 face_phone_px(vec2 uv, vec2 code, vec3 ray, vec3 cam, float t) {
     float disk = 1.0 - smoothstep(0.96, 1.0, r);
     // held in the eye, the eye's black outline is a smooth ring, not the face's pixel steps
     float ring = (1.0 - smoothstep(1.06, 1.15, r)) * clamp(face_phone.y * 2.0 - 1.0, 0.0, 1.0) * s;
-    if (disk <= 0.0) {
-        return vec4(0.0, 0.0, 0.0, ring);
-    }
-
     // the lid: the eye face_px draws, below its lid and open; the lid's own line stays dark
     float res = 16.0 + 8.0 * float((hi >> 2) & 3);
     float seed = float((hi >> 4) & 255) / 255.0 + face_mood.w;
@@ -393,14 +396,44 @@ vec4 face_phone_px(vec2 uv, vec2 code, vec3 ray, vec3 cam, float t) {
     float rest = FACE_EYES[shape].w;
     float open = (right ? face_eyes.y : face_eyes.x) * mix(1.0, face_blink(seed, t), face_idle);
     open *= 1.0 - 0.45 * face_mood.y;
+    open = mix(open, max(open, 1.0), hold);
     open = clamp(open * (1.0 - rest), 0.0, 1.0);
-    float open_free = clamp(mix(1.0, face_blink(seed, t), face_idle) * (1.0 - rest), 0.0, 1.0);
-    if (open < 0.16) {
-        return vec4(0.0);   // shut: face_px draws the closing line
-    }
-    float lid = face_lid(open, open_free, cut, slope, e.x, rr.x, rr.y, hl, hr, half_px);
-    if (e.y < lid + half_px || e.y > under * rr.y) {
-        return vec4(0.0);   // above the lid (skin and the lid's line), or under a raised lower lid
+    float open_free = clamp(mix(1.0, face_blink(seed, t), face_idle * (1.0 - hold)) * (1.0 - rest), 0.0, 1.0);
+    // held in the eye (or on the way into it) a lid that comes down fills the picture: its edge is a smooth curve there, not the face's pixel steps
+    float lid_line = 0.0;
+    vec2 es = vec2(right ? -d.x : d.x, d.y);
+    float lid_s = face_lid(open, open_free, cut, slope, es.x, rr.x, rr.y, hl, hr, half_px);
+    if (face_phone.y > 0.5 && s > 0.5 && (open < 0.16 || lid_s > -0.96 * rr.y)) {
+        if (r > 1.15) {
+            return vec4(0.0);
+        }
+        float th = max(half_px * 0.8, 0.16);
+        if (open < 0.16) {
+            float f = 1.0 - clamp((es.x * es.x) / (rr.x * rr.x), 0.0, 1.0);
+            bool line = abs(es.x) < rr.x && abs(es.y - rr.y * (0.15 + 0.3 * f)) <= th * (0.35 + 0.65 * f);
+            return vec4(0.0, 0.0, 0.0, line ? 1.0 : -1.0);
+        }
+        if (es.y < lid_s - th) {
+            return vec4(0.0, 0.0, 0.0, -1.0);
+        }
+        lid_line = 1.0 - smoothstep(lid_s + th * 0.6, lid_s + th * 1.6, es.y);
+        if (es.y > under * rr.y) {
+            return vec4(0.0);
+        }
+        if (disk <= 0.0) {
+            return vec4(0.0, 0.0, 0.0, ring);
+        }
+    } else {
+        if (disk <= 0.0) {
+            return vec4(0.0, 0.0, 0.0, ring);
+        }
+        if (open < 0.16) {
+            return vec4(0.0);   // shut: face_px draws the closing line
+        }
+        float lid = face_lid(open, open_free, cut, slope, e.x, rr.x, rr.y, hl, hr, half_px);
+        if (e.y < lid + half_px || e.y > under * rr.y) {
+            return vec4(0.0);   // above the lid (skin and the lid's line), or under a raised lower lid
+        }
     }
 
     // the reflection: the schematic's maths in V, the ideal frame of the eye. A point of the drawn eye (q, cm, x outward, y up) bends the
@@ -473,7 +506,12 @@ vec4 face_phone_px(vec2 uv, vec2 code, vec3 ray, vec3 cam, float t) {
     float shine = 1.0 - smoothstep(0.12, 0.15, length(qn * PHONE_EYE_HALF / 5.1 - vec2(-0.62, 0.60)));
     float a = disk * s * PHONE_EYE_STRENGTH * (1.0 - 0.25 * smoothstep(0.8, 1.0, r));
     col = mix(col, vec3(1.0), shine * 0.9);
-    return vec4(col * disk * s, max(max(a, shine * 0.9 * disk * s), ring));
+    // the flight in: the picture sinks and the pupil opens from the middle until all is dark
+    float deep = clamp(face_phone.y - 1.0, 0.0, 1.0);
+    float pupil = 1.9 * deep;
+    float dark = max(lid_line, smoothstep(0.0, 0.08, deep) * (1.0 - smoothstep(pupil * 0.35, pupil + 0.02, r)));
+    col *= 1.0 - 0.65 * smoothstep(0.0, 0.7, deep);
+    return vec4(col * disk * s * (1.0 - dark), mix(max(max(a, shine * 0.9 * disk * s), ring), 1.0, dark * disk * s));
 }
 
 // rgb, and alpha 0 where the face leaves the skin showing
@@ -539,8 +577,10 @@ vec4 face_px(vec2 uv, vec2 code, vec3 iris_col, float t) {
     vec2 d = vec2(lx - ec.x, p.y - ec.y);
     vec2 e = vec2(d.x, d.y + sh.z * d.x);
     float idle = face_idle;
+    float hold = clamp(-face_phone.z, 0.0, 1.0);   // a trip's flight into the eye (#2400): no blink, the lids up
     float open = (right ? face_eyes.y : face_eyes.x) * mix(1.0, face_blink(seed, t), idle);
     open *= 1.0 - 0.45 * face_mood.y;
+    open = mix(open, max(open, 1.0), hold);
     open = clamp(open * (1.0 - sh.w), 0.0, 1.0);
     vec2 gaze = clamp(face_eyes.zw + idle * face_glance(seed, t), -1.0, 1.0);
     vec2 q = e / vec2(rx, ry);
@@ -655,7 +695,7 @@ vec4 face_px(vec2 uv, vec2 code, vec3 iris_col, float t) {
         // #2168: what an expression lowers (its cut, squint, narrowing) stops with the lid's edge just over
         // the catchlight, the whole lid lifted so its slant stays: a lidded eye on a narrow genome is still
         // an eye, not a slit. The blink and the shape's own rest lid are not held back.
-        float open_free = clamp(mix(1.0, face_blink(seed, t), idle) * (1.0 - sh.w), 0.0, 1.0);
+        float open_free = clamp(mix(1.0, face_blink(seed, t), idle * (1.0 - hold)) * (1.0 - sh.w), 0.0, 1.0);
         float lid = face_lid(open, open_free, cut, slope, e.x, rx, ry, hl, hr, half_px);
         float low = max(under * ry, ic.y + ir * 0.45 + half_px);   // a raised lower lid stops under the pupil
         if (r <= 1.0) {
