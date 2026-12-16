@@ -16,6 +16,9 @@ public static class PaintMeshes
 
     public static Color TeamColour(PaintTeam team) => team == PaintTeam.B ? Blue : Orange;
 
+    /// <summary>The light tint of a swimmer's ripples: the team's colour washed toward white.</summary>
+    public static Color RippleColour(PaintTeam team) => team == PaintTeam.B ? new Color(0.62f, 0.78f, 1f) : new Color(1f, 0.82f, 0.62f);
+
     private static Color C(string hex) { var c = new Color(hex); c.A = 0; return c; }
 
     private static readonly Color Slate = C("3a4658"), SlateLight = C("5a6a82"), Yellow = C("f0c020"), White = C("f2efe6"), Dark = C("1c2028"),

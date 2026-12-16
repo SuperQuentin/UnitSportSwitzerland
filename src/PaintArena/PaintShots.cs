@@ -147,7 +147,9 @@ public partial class PaintShots : Node3D
         bool player = false;
         if (!s.FromTarget)
         {
-            int d = _play.Dummies.SegmentHit(prev, pos, out float t);
+            int d = -1;
+            float t = 1f;
+            if (_play.Dummies != null) d = _play.Dummies.SegmentHit(prev, pos, out t);
             if (d >= 0 && t * len < best) { best = t * len; target = d; }
         }
         else if (_play.PlayerHit(prev, pos, out float tp) && tp * len < best) { best = tp * len; player = true; }
