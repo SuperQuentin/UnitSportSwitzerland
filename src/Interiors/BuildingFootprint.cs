@@ -4,7 +4,7 @@ using UnitSport.Terrain.Format;
 namespace UnitSport.Interiors;
 
 /// <summary>
-/// Where one of a building's front doors is, in tile-local metres (X east, Y altitude, Z south —
+/// Where one of a building's front doors is, in tile-local metres (X east, Y altitude, Z south â€”
 /// the frame the building triangles and the chunk node share). <see cref="Outward"/> is horizontal.
 /// </summary>
 public readonly record struct DoorSpot(int Index, Vector3 Position, Vector3 Outward, float Width, float Height)
@@ -113,7 +113,7 @@ public readonly record struct DoorSpot(int Index, Vector3 Position, Vector3 Outw
 /// <summary>
 /// A building's plan-view box and its door, derived from nothing but its wall triangles. The
 /// <c>.bldg</c> format carries no outline, no orientation and no entrance, so all three are
-/// reconstructed here — deterministically, because every client draws the door from this and
+/// reconstructed here â€” deterministically, because every client draws the door from this and
 /// the server checks entry requests against it.
 /// </summary>
 public sealed record Footprint(
@@ -144,7 +144,7 @@ public sealed record Footprint(
 
     /// <summary>
     /// Yaw of the interior frame: local +X maps to <see cref="AxisU"/>, local +Z to
-    /// <see cref="AxisV"/>, which is a proper rotation (X × Y = Z) by construction.
+    /// <see cref="AxisV"/>, which is a proper rotation (X Ã— Y = Z) by construction.
     /// </summary>
     public float Yaw => Mathf.Atan2(-AxisU.Y, AxisU.X);
 
@@ -194,7 +194,7 @@ public static class BuildingFootprint
     /// <summary>Rooms need somewhere to stand; a 1.5 m shed is still entered, as a 3 m box.</summary>
     public const float MinSide = 3.0f;
 
-    /// <summary>Beyond this the interior is clamped — a 300 m warehouse is one hall either way.</summary>
+    /// <summary>Beyond this the interior is clamped â€” a 300 m warehouse is one hall either way.</summary>
     public const float MaxSide = 120f;
 
     /// <summary>A landmark store's entrance (#501): the glass front, as wide as a trolley crowd.</summary>
@@ -312,7 +312,7 @@ public static class BuildingFootprint
     /// The door's height in a building whose ground floor has <paramref name="clear"/> metres of
     /// headroom: a barn's as tall as its hall allows, a garage's too up to its usual height, others
     /// as <see cref="DoorHeightFor(BuildingKind)"/>. What a door on a *wall* ends up as is this cut
-    /// down by <see cref="FitUnderEave"/> — every kind's, not just a barn's (#509) — and the
+    /// down by <see cref="FitUnderEave"/> â€” every kind's, not just a barn's (#509) â€” and the
     /// interior plan takes the height the footprint settled on (<see cref="DoorSpot.Height"/>), so
     /// the two openings are the same hole.
     /// </summary>
@@ -721,11 +721,11 @@ public static class BuildingFootprint
         // An industrial site's front wall is mostly bays, so they are placed before the generic
         // street-front rule and claim the budget first: a works with one pedestrian door and no way
         // to get a trailer inside is the thing this fixes. They go on the wall the MAIN door is on,
-        // which is the wall `SiteYards` lays the yard in front of (#516) — so the bays face their
+        // which is the wall `SiteYards` lays the yard in front of (#516) â€” so the bays face their
         // own fleet rather than the back hedge.
         var site = BuildingTypes.SiteFor(key.ToString(), b.Kind, box.Width, box.Depth, b.MaxY - b.MinY);
         // A showroom's front is glass, not a shutter. The building is GKLAS 1242 and so
-        // `BuildingKind.Garage`, whose main door defaults to a roll-up one — right for a workshop,
+        // `BuildingKind.Garage`, whose main door defaults to a roll-up one â€” right for a workshop,
         // wrong for the one site type whose front wall is meant to be looked through. Per door, as
         // #498 made possible.
         if (site == BuildingType.Dealership)
@@ -952,7 +952,7 @@ public static class BuildingFootprint
                     // not on stilts over a slope, not on the buried side of a hillside house, and
                     // not on a solid too low to take a door at all. An extra door is a fixed
                     // pedestrian size, so a wall with no room for one simply does not get one
-                    // (#509) — unlike the main door, which is cut down to fit.
+                    // (#509) â€” unlike the main door, which is cut down to fit.
                     if (ground < b.MinY - 0.6f || ground > b.MaxY - serviceH - 0.3f) continue;
                     if (box.Eave - baseY - DoorUnderEave < serviceH) continue;
                     var spot = new DoorSpot(index,
@@ -1306,7 +1306,7 @@ public static class BuildingFootprint
         }
 
         // every venue its own door, even where the building has the one: the planner puts the stair behind the main
-        // door, so the café beside it gets a door of its own rather than a lobby in front of it (owner, #1292)
+        // door, so the cafÃ© beside it gets a door of its own rather than a lobby in front of it (owner, #1292)
         foreach (int vi in dining)
         {
             var v = Venues.At(vi);
