@@ -59,13 +59,16 @@ public static class RangeClearing
         return (x0, x1, -Behind, z1);
     }
 
-    private static Zone[] Build() => ShootingRanges.List.Select(Of).ToArray();
+    private static Zone[] Build() => ShootingRanges.List.Select(r => Of(r)).ToArray();
 
     /// <summary>The zone of one row.</summary>
-    public static Zone Of(ShootingRangeRecord row)
+    public static Zone Of(ShootingRangeRecord row) => Of(row, 0);
+
+    private static Zone Of(ShootingRangeRecord row, double grow)
     {
         var l = RangeLayout.Of(row);
         var (x0, x1, z0, z1) = Rectangle(l);
+        (x0, x1, z0, z1) = (x0 - grow, x1 + grow, z0 - grow, z1 + grow);
         return Made([l.ToEcef(new(x0, 0, z0)), l.ToEcef(new(x1, 0, z0)), l.ToEcef(new(x1, 0, z1)), l.ToEcef(new(x0, 0, z1))]);
     }
 
@@ -103,10 +106,15 @@ public static class RangeClearing
     /// <summary>As <see cref="Near(EcefPos, double)"/> for the wall zones.</summary>
     public static List<Zone> WallsNear(EcefPos p, double radiusM) => Near(WallZones, p, radiusM);
 
-    /// <summary>Whether a point of a tile's frame (X, Z) lies on a range's ground, for the crops of its fields; null when no range touches the tile.</summary>
+    /// <summary>How far a field cell's centre keeps from a range's ground, m: a field is drawn into the cells beside its own too, so a cell and a half (4 m cells), corner to corner.</summary>
+    private const double CropMargin = 8.5;
+
+    private static readonly Lazy<Zone[]> LoadedCrops = new(() => ShootingRanges.List.Select(r => Of(r, CropMargin)).ToArray(), LazyThreadSafetyMode.ExecutionAndPublication);
+
+    /// <summary>Whether a field cell centred on a point of a tile's frame (X, Z) would grow onto a range's ground; null when no range is near the tile.</summary>
     public static Func<double, double, bool>? In(TileId id)
     {
-        var zones = Zones.Where(z => z.Touches(id)).Select(z => z.Local(id).Select(p => new Godot.Vector2((float)p.X, (float)p.Z)).ToArray()).ToList();
+        var zones = LoadedCrops.Value.Where(z => z.Touches(id)).Select(z => z.Local(id).Select(p => new Godot.Vector2((float)p.X, (float)p.Z)).ToArray()).ToList();
         return zones.Count == 0 ? null : (x, z) => zones.Any(q => UnitSport.Terrain.Stadiums.StadiumClip.Inside(q, new Godot.Vector2((float)x, (float)z)));
     }
 
