@@ -245,6 +245,61 @@ vec3 plinth_facade(vec3 col, float u, float d, float storey_h, float px, float l
     return c;
 }
 
+// --- a town block's dress (#2459) -------------------------------------------------------------
+// BuildingMeshBuilder.Relief: 1 modern (nothing on the walls, a slab edge at the roof), 2 interwar (flat window
+// surrounds, a plain string course over the ground floor), 3 historic (moulded surrounds under a keystone lintel, a
+// broad string course, a rusticated ground floor, quoins at the run's ends). The tones are the wall's own, lighter
+// (S22 colours the walls; a surround is the same render, raised). q = metres in the window cell, lo/hi its opening,
+// u metres along the run, run_len the run's length, y_m metres above the floor, px metres a pixel spans.
+varying float relief_dress;
+varying float relief_len;
+
+vec3 town_dress(vec3 col, int dress, vec2 q, vec2 lo, vec2 hi, float cell_y, float storey_h, float u, float run_len,
+        float y_m, bool windowed, bool opening, float px, float legible) {
+    vec3 raised = col * 1.15 + 0.06;
+    float k = legible;
+    if (dress == 3) {
+        // the quoins: long and short stones in turn up each end of the run, a sunk joint round each
+        float course = 0.42;
+        float ci = floor(y_m / course);
+        float qw = mod(ci, 2.0) < 1.0 ? 0.92 : 0.58;
+        float from_end = min(u, run_len - u);
+        if (run_len > 4.0 && from_end < qw && y_m > 0.0) {
+            float joint = min(fract(y_m / course) * course, qw - from_end);
+            col = mix(col, joint < 0.025 ? col * 0.78 : raised, k * fine_detail(0.05, px));
+        }
+        // the ground storey's rustication: sunk horizontal joints every course
+        if (cell_y < 0.5 && !opening && fract(y_m / course) * course < 0.03 && from_end >= qw)
+            col *= mix(1.0, 0.8, k * fine_detail(0.04, px));
+    }
+    if (dress >= 2) {
+        // the string course over the ground floor, and the shadow it casts on the wall under it
+        float sc = dress == 3 ? 0.30 : 0.18;
+        if (cell_y > 0.5 && cell_y < 1.5 && q.y < sc) {
+            float edge = q.y < 0.035 || q.y > sc - 0.03 ? 0.9 : 1.0; // its arrises
+            col = mix(col, raised * edge, k * fine_detail(0.06, px));
+        } else if (cell_y < 0.5 && q.y > storey_h - 0.09) {
+            col *= mix(1.0, mix(0.85, 0.66, (q.y - storey_h + 0.09) / 0.09), k * fine_detail(0.05, px));
+        }
+    }
+    if (dress >= 2 && windowed && !opening) {
+        // the surround: jambs and head round the opening, a keystone in the historic head
+        float w = dress == 3 ? 0.15 : 0.09;
+        float head = dress == 3 ? 0.24 : w;
+        float mid = (lo.x + hi.x) * 0.5;
+        bool key = dress == 3 && abs(q.x - mid) < 0.11 + (q.y - hi.y) * 0.25 && q.y < hi.y + head + 0.07;
+        bool jamb = q.x > lo.x - w && q.x < hi.x + w && q.y > lo.y && q.y < hi.y + head;
+        if (jamb || key && q.y > hi.y) {
+            // its outer arris a fine shadow line; the head's underside over the opening lighter, its top darker
+            float dx = min(abs(q.x - (lo.x - w)), abs(q.x - (hi.x + w)));
+            float dy = (key ? hi.y + head + 0.07 : hi.y + head) - q.y;
+            float line = min(key ? 1.0 : dx, dy) < 0.022 ? 0.8 : 1.0;
+            col = mix(col, raised * line * (key ? 1.04 : 1.0), k * fine_detail(0.05, px));
+        }
+    }
+    return col;
+}
+
 // --- roof relief -------------------------------------------------------------------------
 // BuildingMeshBuilder gives roofs a frame of their own in CUSTOM0.w (0 = none):
 // 1, a pitched roof: CUSTOM0.xyz the unit up-slope vector, UV.x metres along the eave, UV2 =
@@ -1075,6 +1130,10 @@ void vertex() {
     facade = UV;
     wall_frame = CUSTOM0.xyz;
     roof_kind = CUSTOM0.w;
+    // a dressed town wall's w is minus (its dress x 1000 + its run's length), #2459
+    float rw = max(-CUSTOM0.w, 0.0);
+    relief_dress = floor(rw / 1000.0 + 1e-4);
+    relief_len = rw - relief_dress * 1000.0;
     vec3 frame_dir = roof_kind > 1.5 ? vec3(cos(CUSTOM0.z), 0.0, sin(CUSTOM0.z))
         : roof_kind > 0.5 ? CUSTOM0.xyz : vec3(CUSTOM0.x, 0.0, CUSTOM0.y);
     wall_dir = (MODEL_MATRIX * vec4(frame_dir, 0.0)).xyz;
@@ -1342,6 +1401,9 @@ void fragment() {
             col *= mix(1.0, 0.8, bands); // the shadow line under it
         }
         float base_m = facade.y * storey_h;
+        if (relief_dress > 0.5 && reg == 0)
+            col = town_dress(col, int(relief_dress + 0.5), q, lo, hi, cell.y, storey_h, u, relief_len, base_m, windowed,
+                windowed && in_row && in_col, px, legible);
         if (base_m < plinth_height) {
             col *= mix(1.0, 0.82, bands); // a plinth of rougher, darker render
         } else if (base_m < plinth_height + 0.04) {

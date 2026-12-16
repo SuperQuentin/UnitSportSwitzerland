@@ -450,6 +450,10 @@ public static partial class BuildingMeshBuilder
             var semi = storey > 0f && !castle && uv2.Y == 0f && ground != null && b.FloorLift > 0f && part == BuildingPart.None
                 && TownBlocks.Town(RegionalLooks.PlaceOf(tile, b))
                 ? SemiBasements(tile, b, spireFrom, runs, ground) : null;
+            // a town block's dress by its era (#2459): the shader's string course, surrounds and quoins, the cornice
+            var relief = storey > 0f && !castle && uv2.Y == 0f && part == BuildingPart.None && type == BuildingType.None
+                && style == OntarioStyle.None && storeyCount >= 2 && b.Kind != BuildingKind.Garage
+                ? ReliefOf(b, kind, RegionalLooks.PlaceOf(tile, b)) : Relief.None;
 
             // first pass: where each pitched roof plane starts and ends up its slope, so every
             // triangle of it measures from the same eave
@@ -535,6 +539,12 @@ public static partial class BuildingMeshBuilder
                     AppendBalconies(planned, balconies, seed, overhangs);
                     Prof.Add(ref Prof.Cover, p0, p1); Prof.Add(ref Prof.BalconyPlan, p1, p2); Prof.Add(ref Prof.BalconyAppend, p2, Prof.Now);
                 }
+            }
+            // High: a town block's cornice along its flat roofs' open edges (#2459)
+            if (overhangs != null && !StreetDressOff && relief != Relief.None)
+            {
+                cover ??= new RoofCover(tile, i => Drawn(tile.Buildings[i]) && !rebuilt[i]);
+                AppendCornices(b, bi, relief, wall, cover, overhangs);
             }
             // High: a Valais granary's posts and stone slabs under its log box (#2283)
             if (overhangs != null && look == RegionalLook.Granary) AppendGranary(b, overhangs);
@@ -640,12 +650,16 @@ public static partial class BuildingMeshBuilder
                 // shader dresses with quoins), not a storey height: its v is metres already
                 float third = castle && !isRoof && storey > 0f
                     ? runs[t].Length * (runs[t].Scale > 0f ? runs[t].Scale : 1f) : storey;
+                // a dressed town block's wall: its dress and its run's length (the quoins' far corner), #2459
+                float dressed = relief != Relief.None && !isRoof && storey > 0f
+                    ? ReliefFrame(relief, runs[t].Length * (runs[t].Scale > 0f ? runs[t].Scale : 1f)) : 0f;
                 for (int k = 0; k < 3; k++)
                 {
                     int f = (v + k) * 4;
                     frames[f] = tangent.X;
                     frames[f + 1] = tangent.Z;
                     frames[f + 2] = third;
+                    frames[f + 3] = dressed;
                 }
 
                 vertices[v] = a; colors[v] = color; uvs[v] = uvA; uv2s[v++] = triUv2;
