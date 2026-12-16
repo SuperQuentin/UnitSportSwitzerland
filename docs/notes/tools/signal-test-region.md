@@ -141,7 +141,13 @@ The user: "ontario should be added as a region in the roads test world". `Signal
   ids prefixed `ON-`, every street with sidewalks; and four cases of its own on E 2914-2915. The far-side heads, the countdown
   under the walk head, STOP HERE ON RED, the yellow centre lines, ladders, ONE WAY, cobra lights and the furniture come from the
   profile.
-- **Not yet**: the cube twin (`--cube-test-region`) builds it under Swiss rules (its options have no `Rules`).
+- **On cube leaves** (the world picker under `--frame earth`): the cube twin stamps the zone's leaves Ontario's in their
+  heads (`LeafProfiles` with the zone's rectangle as a rules boundary, `CubeTestRegion.OntarioProfiles`) before its network
+  stage reads them, so the leaves' roads come out as the LV95 tiles'. Its `--compare` fails main's five kinds; the zone adds
+  mismatches at ON-J9's two carriageway nodes only (#2496).
+- **Known**: #2494 (a hatch by ON-J1, the hatch test checks the Swiss tiles), #2496 (ON-J32's kerb bus lane in no bus group,
+  ON-J9's left pocket without its lane). Swiss-rule tests (protected lefts, one cluster per arm, priority signs, near-side
+  main poles) run on `SignalTestRegionFixture.Swiss()`.
 
 | Junction | Where | What | Shows |
 |---|---|---|---|
