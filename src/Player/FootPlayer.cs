@@ -1320,7 +1320,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     public void BodyJolt(float strength = 1f) => _jolt = Mathf.Clamp(strength, 0f, 1.5f);
 
     /// <summary>Where the eyes are, world space: the origin of anything you fire (third person's camera is metres behind it).</summary>
-    public Vector3 EyePosition => GlobalPosition + Vector3.Up * EyeHeight;
+    public Vector3 EyePosition => GlobalPosition + Vector3.Up * EyeLevel;
     /// <summary>The view's pitch (radians, + up), clamped as the mouse would; for probes that aim.</summary>
     public float LookYaw { get => _viewYaw; set => _viewYaw = value; }
     public float LookPitch { get => _pitch; set => _pitch = ClampPitch(value); }
@@ -1985,6 +1985,9 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
             if (!_thirdPerson)
             {
                 Rotation = new Vector3(0, _viewYaw, 0);
+                // at a range's lane (#2407) no physics step places the eye: the body lies or stands still
+                if (AtRange && _camera != null && !XR.XrSession.Active)
+                    _camera.Transform = new Transform3D(new Basis(Vector3.Right, _pitch + _punch), new Vector3(0, EyeLevel, 0));
                 // the body the eye does not see: its shadow, the mirrors and the VR monitor do (#186, #833)
                 ApplyFootPose();
                 SeeBodyFromEye(true);
@@ -1994,7 +1997,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
                 // looking through something held to the eye: first person for as long as it lasts
                 Rotation = new Vector3(0, _viewYaw, 0);
                 _camera.Transform = new Transform3D(new Basis(Vector3.Right, _pitch + _punch),
-                    new Vector3(0, EyeHeight + _landingDip, 0));
+                    new Vector3(0, EyeLevel + _landingDip, 0));
                 ApplyFootPose();
                 SeeBodyFromEye(true);
                 _pivotY = float.NaN;
@@ -2287,6 +2290,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         // Remotes only ease out on what they receive.
         if (DanceId != 0 && !DanceAllowed()) DanceId = 0;
         if (Sitting) { DanceId = 0; PublishSitPose(); return; }
+        if (AtRange) { DanceId = 0; PublishRangePose(); return; }   // #2407
         if (_swimming) { PublishSwimPose(dt); return; }
         if (Floating) { PublishFloatPose(dt); return; }   // #1493
         if (_climbing) { PublishClimbPose(dt); return; }   // #1225
@@ -2586,6 +2590,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
                 PoseFly => Avatar.HumanMeshBuilder.MountsForFly(Anim.X, _flailClock, arm, blend),
                 PoseHang or PoseClimb => Avatar.HumanMeshBuilder.MountsForPose(CarriedFigure(), arm, blend),
                 PoseSit => Avatar.HumanMeshBuilder.MountsForPose(Avatar.HumanPose.Standing, arm, blend),
+                PoseProne => Avatar.HumanMeshBuilder.MountsForProne(),
                 _ => Avatar.HumanMeshBuilder.MountsFor(Anim.X, _stridePhase, arm, blend, dance, vr, hold),
             };
         }
@@ -2607,12 +2612,13 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
                 case PoseHang or PoseClimb: Avatar.HumanMeshBuilder.PosePosed(_walker, CarriedFigure(), arm, blend, wind); break;
                 // seated on a stand (#885): the figure round its hip, which BodyPose lifts
                 case PoseSit: Avatar.SeatedFigure.Pose(_walker, new Avatar.SeatAnchor(0, new Vector3(0, Anim.X, 0), Anim.Y, 0f)); break;
+                case PoseProne: Avatar.HumanMeshBuilder.PoseProne(_walker); break;   // a range's mat (#2407)
                 default: Avatar.HumanMeshBuilder.PoseStride(_walker, Anim.X, _stridePhase, arm, blend, dance, vr, point, wind, hold); break;
             }
         }
         var mounts = _poseMounts;
         _walker.Transform = BodyPose;
-        if (_jolt > 0.01f)
+        if (_jolt > 0.01f && pose != PoseProne)
         {
             // rock back about the hips (positive X turns the head toward +Z, behind a figure that faces -Z)
             var t = new Transform3D(new Basis(Vector3.Right, _jolt * 0.11f), Vector3.Zero);
@@ -2810,7 +2816,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         // shoulder offset goes, so the last metres close in on the face
         _zoom = Mathf.Lerp(_zoom, _zoomWant, MathX.Damp(10f, dt));
         float face = _borrowedThird ? 0f : Mathf.SmoothStep(0f, 1f, Mathf.Clamp((ArmLength - _zoom) / (ArmLength - ZoomFace), 0f, 1f));
-        float height = Mathf.Lerp(_borrowedThird ? EyeHeight : (Sitting ? _sitDrop + 0.55f : Mathf.Lerp(ShoulderHeight, 0.95f, _slideBlend))
+        float height = Mathf.Lerp(_borrowedThird ? EyeHeight : (Sitting ? _sitDrop + 0.55f : AtRange ? EyeLevel + 0.15f : Mathf.Lerp(ShoulderHeight, 0.95f, _slideBlend))
             + (EyeHeight - ShoulderHeight) * face, ThrowCamHeight, tb);
         float pivotTarget = GlobalPosition.Y + height;
         _pivotY = float.IsNaN(_pivotY) || Mathf.Abs(pivotTarget - _pivotY) > 6f
@@ -2973,6 +2979,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
             ExitVehicle();
             return true;
         }
+        // at a held lane of a shooting range (#2407): get up
+        if (AtRange && ShootingRange.RangeSession.TryInteract(this)) return true;
         // seated on a stand (#885): stand up; seated at a restaurant's table (#1385), E is the fondue there (start one,
         // or sit in at its pot) and standing up is walking or jumping off
         if (Sitting)
@@ -3070,6 +3078,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         if (Adventure.Places.PoiMarkers.TryInteract(this)) return true;
         // the stone of a festival's Steinstossen at hand (#1269): lift it
         if (Occasions.Festivals.SteinGame.TryInteract(this)) return true;
+        // a free lane of a shooting range at hand (#2407): take it
+        if (ShootingRange.RangeSession.TryInteract(this)) return true;
         // an errand giver at hand (#1267): talk to them
         if (Adventure.Errands.ErrandGivers.TryInteract(this)) return true;
         // a lost hiker at hand (#1339): talk to them, and they follow
@@ -4229,6 +4239,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         if (RidingWith != 0) { RideAlong(); return; }
         // seated on a stand (#885): the body stays put until it stands up
         if (SitPhysics()) return;
+        // at a range's lane (#2407), the same
+        if (RangePhysics((float)delta)) return;
         // aboard a walkable vehicle, or about to be (#162)
         using (Bots.BodyProfiler.Time(Bots.BodyProfiler.Slot.Deck, Bot))
             if (_ride == null && DeckPhysics((float)delta)) return;
