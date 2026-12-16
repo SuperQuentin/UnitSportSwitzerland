@@ -4,13 +4,15 @@
 # trains). A takes the relief card of the nearest station master (the server holds the trip for A), B beside it gets the hold
 # and runs no AI copy of the held trip, A gives the card up and the hold goes on both.
 #   tools/reliefnetcheck.sh     (GODOT = the editor executable, docs/notes/general/godot-exe.md)
-#   RELIEF_AT=E,N (Lausanne's platforms), RELIEF_CHUNKS, RELIEF_TRANSIT (a dir holding transit_lines.json)
+#   RELIEF_AT=E,N (Lausanne's platforms), RELIEF_CHUNKS, RELIEF_TRANSIT (a dir holding transit_lines.json),
+#   RELIEF_POIS (a pois.bin with the stations, when the chunk dir has none: the givers stand at its stations)
 . "$(dirname "$0")/lib/twoclient.sh" reliefnet
 PORT=${RELIEF_PORT:-7939}
 AT=${RELIEF_AT:-2537950,1152050}
 CHUNKS=${RELIEF_CHUNKS:-D:/UnitSportSwitzerland/terrain_chunks}
 TRANSIT=${RELIEF_TRANSIT:?a dir holding T1s transit_lines.json}
-WORLD="--frame flat --chunks $CHUNKS --globe off --date 2027-07-15 --time 12 --occasion none --weather clear --traffic 0 --transit-dir $TRANSIT"
+POIS=${RELIEF_POIS:+--pois $RELIEF_POIS}
+WORLD="--frame flat --chunks $CHUNKS --globe off --date 2027-07-15 --time 12 --occasion none --weather clear --traffic 0 --transit-dir $TRANSIT $POIS"
 # the clients: the tiles, the traffic with its train lines, the adventure's givers and cards, nothing else
 CLIENT="--systems terrain,traffic,trains,physics,network,adventure,ui --fixed-fps 60"
 : > "$OUT/reliefnet_A.log"; : > "$OUT/reliefnet_B.log"
