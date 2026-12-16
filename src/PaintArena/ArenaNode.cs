@@ -28,7 +28,7 @@ public partial class ArenaNode : Node3D
 
     public static ArenaNode Create(ArenaLayout layout)
     {
-        var node = new ArenaNode { Name = "PaintArena", Layout = layout, Grid = new PaintGrid(layout.Panels) };
+        var node = new ArenaNode { Name = "PaintArena", Layout = layout, Grid = new PaintGrid(layout) };
         node.Build();
         return node;
     }
