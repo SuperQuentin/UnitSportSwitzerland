@@ -879,10 +879,10 @@ public partial class ChatManager : Node
                 return;
 
             case "name" or "login" or "stream" or "race" or "fight" or "aura" or "say" or "admin" or "bring" or "tpall" or "kick" or "pvp" or "br" or "update"
-                or "invites" or "accept" or "decline" or "tpa" or "tphere" or "party" or "vs" or "versteckis"
+                or "invites" or "accept" or "decline" or "tpa" or "tphere" or "party" or "vs" or "versteckis" or "paint"
                 or "w" or "whisper" or "tell" or "msg" or "r" or "reply" or "report" or "mute" or "unmute":
                 // Versteckis has no offline game (#1268): its bots need a server; Host a game from the menu
-                Show(verb is "vs" or "versteckis" ? "Versteckis needs a multiplayer game: Host a game from the menu, and bots fill it." : $"'/{verb}' needs a multiplayer game.", ChatKind.Error);
+                Show(verb is "paint" ? "The paint arena needs a multiplayer game: Host a game from the menu." : verb is "vs" or "versteckis" ? "Versteckis needs a multiplayer game: Host a game from the menu, and bots fill it." : $"'/{verb}' needs a multiplayer game.", ChatKind.Error);
                 return;
 
             default:
@@ -1229,6 +1229,9 @@ public partial class ChatManager : Node
     /// <summary>Versteckis (#1268): <c>/vs …</c>, and the spectators' chat scope.</summary>
     public Adventure.Versteckis.VersteckisManager? Versteckis { get; set; }
 
+    /// <summary>The paint arena's lobby (#2408 phase 2): <c>/paint …</c>.</summary>
+    public PaintArena.PaintManager? Paint { get; set; }
+
     /// <summary>Server: the spawn and teleport rule (#799); <c>/city</c> asks it.</summary>
     public Arrival? Arrival { get; set; }
 
@@ -1406,6 +1409,10 @@ public partial class ChatManager : Node
             case "vs" or "versteckis":
                 if (Versteckis == null) ReplyTo(sender, "Versteckis is not available on this server.", ChatKind.Error);
                 else ReplyTo(sender, Versteckis.Command(sender, rest, IsAdmin(sender)), ChatKind.Private);
+                return;
+            case "paint":
+                if (Paint == null) ReplyTo(sender, "The paint arena is not available on this server.", ChatKind.Error);
+                else if (Paint.Command(sender, rest) is { } paintReply) ReplyTo(sender, paintReply, ChatKind.Private);
                 return;
             // a cinema hall's lights and film by its number (#1306), an admin's (checked inside); the films' words below
             case "cinema" when parts.Length > 1 && int.TryParse(parts[1], out _):

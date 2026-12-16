@@ -155,7 +155,9 @@ public partial class Handshake : Node
     /// 105 (#2168 B): FootPlayer.HeldFace (the face picked off the emote wheel's Faces pages, a FaceExpression, on change; it expires after its life).
     /// 106 (#2445): World/Story's RPCs (RequestStepDone, RequestResume, TellOn, Told, Called); the quests section's story flags
     /// and a helper's join (QuestsProgress.Flags, Joined), a story quest's checkpoint, step start and attempt choices; invite kind "story".
-    public const int Protocol = 106;
+    /// 107 (#2408 phase 2, step 9): World/Paint's SetGames (the paint arena's games and whether the server runs them), the invite kind "paint".
+    /// A placeholder: another branch may have taken 107 first, so re-check the number when merging.
+    public const int Protocol = 107;
 
     /// <summary>How long either side waits for the other's half of the check.</summary>
     public const double WaitSeconds = 10;

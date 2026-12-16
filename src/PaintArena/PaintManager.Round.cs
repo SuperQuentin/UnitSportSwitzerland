@@ -1,0 +1,80 @@
+using Godot;
+using UnitSport.Core;
+using UnitSport.Net;
+using UnitSport.Player;
+
+namespace UnitSport.PaintArena;
+
+/// <summary>The server's answers to the registry's questions, who may enter, and the clock of every game.</summary>
+public partial class PaintManager
+{
+    private PaintLobbies _lobbies = new();
+    private ChatManager? _chat;
+    private Node3D? _players;
+    private readonly Dictionary<int, PaintPhase> _told = new();
+
+    public static PaintManager CreateServer(ChatManager chat, Node3D players)
+    {
+        var m = new PaintManager { Name = NodeName, _server = true, _chat = chat, _players = players };
+        m._lobbies = new PaintLobbies { MinPlayers = Min, Barred = m.Barred };
+        chat.Invites?.Register(new InviteKind
+        {
+            Id = InviteId, Label = "Paint arena", Seconds = 120, TellAccepted = false,
+            Accept = (peer, invite) => m.Join(peer, (int)invite.Key),
+        });
+        return m;
+    }
+
+    /// <summary>Server: an entrant of a lobby or a game, until it leaves.</summary>
+    public bool InRound(long peer) => _lobbies.Has(peer);
+
+    /// <summary>Server: in a countdown or a running match: no teleporting, no admin tools on it.</summary>
+    public bool Playing(long peer) => _lobbies.GameOf(peer) is { Running: true };
+
+    /// <summary>Why a peer may not open or join a game now: in another mode, or riding. Null when it may.</summary>
+    private string? Barred(long peer)
+    {
+        if (!EnabledByFlag) return Off;
+        if (Rounds.InRound(peer)) return "You are in another game.";
+        var body = _players?.GetNodeOrNull<FootPlayer>(PlayerReplication.NodeName(peer));
+        if (body == null) return "Nowhere to join from yet.";
+        if (body.Ride != RideKind.OnFoot || body.RidingAlong) return "Get off your ride first: the paint arena is played on foot.";
+        return null;
+    }
+
+    private const string Off = "The paint arena match is off on this server (it is not finished: a test server starts it with --paintmatch).";
+
+    private void ServerTick()
+    {
+        if (!EnabledByFlag) return;
+        _lobbies.Tick(Now);
+        LogPhases();
+        if (_lobbies.TakeChanged()) Push();
+    }
+
+    /// <summary>The log line and the chat line of every phase a game enters (the checks read the order), and a game that closed.</summary>
+    private void LogPhases()
+    {
+        foreach (var g in _lobbies.Games)
+            if (!_told.TryGetValue(g.Id, out var was) || was != g.Phase)
+            {
+                _told[g.Id] = g.Phase;
+                GD.Print($"[paint] game {g.Id}: {g.Phase} ({g.PresentCount} players, {g.Count(PaintTeam.A)} : {g.Count(PaintTeam.B)}, opener {g.Opener})");
+                Tell(g, g.Phase switch
+                {
+                    PaintPhase.Countdown => $"Paint match #{g.Id}: starts in {PaintMatchState.CountdownSeconds:0} s.",
+                    PaintPhase.Playing => $"Paint match #{g.Id}: go.",
+                    PaintPhase.Reveal => $"Paint match #{g.Id}: the reveal.",
+                    PaintPhase.Results => $"Paint match #{g.Id}: results.",
+                    _ => "",
+                });
+            }
+        if (_told.Count == _lobbies.Games.Count) return;
+        foreach (int id in _told.Keys.ToList())
+            if (_lobbies.Games.All(g => g.Id != id))
+            {
+                _told.Remove(id);
+                GD.Print($"[paint] game {id}: closed");
+            }
+    }
+}

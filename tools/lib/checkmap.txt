@@ -1557,3 +1557,7 @@ src/Core/RegionTravelCheck full  --regiontravelcheck London
 # #2248: bot drivers obey junctions through the traffic's own step (offline: Geneva lights and yield, London all-way stop)
 src/Bots/BotJunctions          full  tools/botjunctioncheck.sh
 src/World/Traffic.Guests       full  tools/botjunctioncheck.sh
+# #2408 phase 2 step 9: the paint arena's lobby (three clients, a killed process, a flood, the clock)
+src/PaintArena/PaintManager   net  tools/paintcheck.sh
+src/PaintArena/PaintLobbies   net  tools/paintcheck.sh
+src/PaintArena/PaintNetProbe  net  tools/paintcheck.sh

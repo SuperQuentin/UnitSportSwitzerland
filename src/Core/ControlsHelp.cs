@@ -465,6 +465,11 @@ public partial class ControlsHelp : CanvasLayer
             new("Hold: ring the bell, light the fire; take or set down the milk can", PlayerInput.InteractMount),
             new("Caught: follow the next player", Keys: "← / →", Pad: "D-pad ← / →"),
         }),
+        ("Paint arena (lobby)", new Row[]
+        {
+            new("Open, join, start and leave a match (a server with --paintmatch)", Keys: "Activities > Paint arena, or /paint", Pad: "{quick_menu} › Activities › Paint arena"),
+            new("Change team in the lobby", Keys: "Activities > Paint arena, or /paint team a|b", Pad: "{quick_menu} › Activities › Paint arena"),
+        }),
         ("Game", new Row[]
         {
             new("Map: search a place and go", PlayerInput.Teleport),

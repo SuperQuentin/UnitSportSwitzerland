@@ -53,6 +53,7 @@ public partial class ServerWorld : Node3D, IOriginContainer
     private World.RaceNpcs? _npcs;
     private BattleRoyale.BrManager? _br;
     private Adventure.Versteckis.VersteckisManager? _vs;
+    private PaintArena.PaintManager? _paint;
     private Combat.FightManager? _fight;
     private Combat.SchwingManager? _schwing;
     private Combat.AuraManager? _aura;
@@ -483,6 +484,10 @@ public partial class ServerWorld : Node3D, IOriginContainer
         vs.GroundWorld = p => Ground is { } g && g.TryGetHeight(p, out float h) ? h : null;
         AddChild(vs);
         _chat.Versteckis = vs;
+        // the paint arena's lobby (#2408 phase 2): World/Paint, answers /paint only with --paintmatch
+        var paint = _paint = PaintArena.PaintManager.CreateServer(_chat, _players);
+        AddChild(paint);
+        _chat.Paint = paint;
         if (_interest != null)
         {
             _interest.Together = (a, b) => race.SameRace(a, b) || passengers.Together(a, b) || br.Together(a, b) || vs.Together(a, b);
@@ -910,6 +915,7 @@ public partial class ServerWorld : Node3D, IOriginContainer
         _structures?.SendTo(id);
         _br?.SendTo(id);
         _vs?.SendTo(id);
+        _paint?.SendTo(id);
         _brCrates?.SendTo(id);
         _invites?.SendTo(id);
         _chat?.SendWorldTimeTo(id);
@@ -936,6 +942,7 @@ public partial class ServerWorld : Node3D, IOriginContainer
         _passengers?.PeerLeft(id);
         _br?.PeerLeft(id);
         _vs?.PeerLeft(id);
+        _paint?.PeerLeft(id);
         _fight?.PeerLeft(id);
         _aura?.PeerLeft(id);
         _schwing?.PeerLeft(id);

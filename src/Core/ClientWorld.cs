@@ -1694,6 +1694,8 @@ public partial class ClientWorld : Node3D, IOriginContainer
         versteckis.Source = () => _chunks?.Source;
         versteckis.GroundAt = p => Ground is { } gr && gr.TryGetSurface(p, out float h) ? h : null;
         AddChild(versteckis);
+        AddChild(PaintArena.PaintManager.CreateClient());   // World/Paint: the lobby's games (#2408 phase 2)
+        if (PaintArena.PaintNetProbe.Role != null && _items != null) AddChild(new PaintArena.PaintNetProbe(_items));
         if (Adventure.Versteckis.VersteckisCheck.Requested && _items != null) AddChild(new Adventure.Versteckis.VersteckisCheck(_items, () => LocalPlayer));
         if (Adventure.Versteckis.VersteckisNetProbe.Role != null && _items != null) AddChild(new Adventure.Versteckis.VersteckisNetProbe(_items));
         if (Adventure.Versteckis.VersteckisBotProbe.Requested && _items != null) AddChild(new Adventure.Versteckis.VersteckisBotProbe(_items));
