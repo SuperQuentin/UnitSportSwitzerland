@@ -37,7 +37,8 @@ public static partial class SignalTestRegion
         [(PerlyTileE, PerlyTileN), (PerlyTileE, PerlyTileN + 1), (2911, 1317), (2912, 1317), (2912, 1318), (2911, 1319), (2912, 1319), (2913, 1319)];
 
     /// <summary>Whether a km tile of the area's rectangle is built: the junction rows' tiles, and the highway network's.</summary>
-    public static bool IsRegionTile(int e, int n) => n >= JunctionRowsN || HighwayTiles.Contains((e, n));
+    public static bool IsRegionTile(int e, int n) =>
+        n is >= JunctionRowsN and <= JunctionRowsLastN || IsOntarioTile(e, n) || HighwayTiles.Contains((e, n));
 
     /// <summary>
     /// Whether a km tile is one of Perly's (#2324): real data, its junctions as swissTLM3D and OSM have them, not designed to the
@@ -47,6 +48,9 @@ public static partial class SignalTestRegion
 
     /// <summary>The first tile row of the junction rows (the area before #2324).</summary>
     public const int JunctionRowsN = 1320;
+
+    /// <summary>The last tile row of the junction rows (the rail row, <see cref="RailN"/>); north of it, past two empty rows, the Ontario zone (#2482).</summary>
+    public const int JunctionRowsLastN = 1324;
 
     /// <summary>The motorway's centreline from the parclo's north end to Perly: straight south, a <see cref="CurveR"/> curve right, straight into Perly.</summary>
     private static List<(double E, double N)> HighwayCentre(out int arcFrom, out int arcTo)

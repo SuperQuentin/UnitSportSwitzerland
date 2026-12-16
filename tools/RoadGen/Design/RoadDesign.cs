@@ -359,12 +359,18 @@ public sealed class DesignBuilding
     public string? Use { get; set; }
 }
 
-/// <summary>A km tile of the area (east and north from its south-west tile, 0-based) in a canton's zone (<c>GE</c>, <c>VD</c>, <c>BL</c>, <c>BE</c>).</summary>
+/// <summary>
+/// A km tile of the area (east and north from its south-west tile, 0-based) in a canton's zone (<c>GE</c>, <c>VD</c>, <c>BL</c>,
+/// <c>BE</c>), or under another rules profile than the design's (#2482, <see cref="Rules"/>: the test region's Ontario zone).
+/// </summary>
 public sealed class DesignZone
 {
     public int TileE { get; set; }
     public int TileN { get; set; }
+    /// <summary>The canton's two letters; empty in a zone that only sets <see cref="Rules"/>.</summary>
     public string Canton { get; set; } = "";
+    /// <summary>The rules profile the tile is built under (#2482, <see cref="RulesProfile.Name"/>); null = the design's <see cref="RoadDesign.Rules"/>.</summary>
+    public string? Rules { get; set; }
 }
 
 /// <summary>A point, metres (east, north); JSON <c>[e, n]</c>.</summary>

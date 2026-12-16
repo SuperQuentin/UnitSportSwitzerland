@@ -324,6 +324,9 @@ public static partial class TileRewriter
             foreach (var tile in session.Block(block, loop.Wanted))
             {
                 options.Decorate?.Invoke(tile);
+                // an LV95 tile carries its rules profile (#2482: the test region's Ontario zone), written only when not Swiss; a
+                // leaf's is its leaf's (FrameUnits), never written in its bytes
+                if (options.Rules is { } tileRules && loop.Inputs.Units is not FrameUnits) tile.Profile = tileRules(tile.Id);
                 var bytes = Encode(tile);
                 Count(session.Net, tile, bytes);
 
