@@ -41,4 +41,16 @@ public class OntarioPlaytestSignalTests
             Assert.Equal(along > 0 ? OtmSignKind.OneWayRight : OtmSignKind.OneWayLeft, TileRewriter.OneWayArrow(fx, fz, tx, tz));
         }
     }
+
+    [Fact]
+    public void Stop_here_on_red_is_book_5s_rb_78()
+    {
+        byte v = (byte)OtmSignKind.StopHereOnRed;
+        Assert.Equal(OtmSignKind.StopHereOnRed, OtmSigns.KindOf(v));
+        Assert.Equal((0.60f, 0.90f), OtmSigns.Plate(v));
+        Assert.Equal(OtmSigns.LowerEdge + 0.90f, OtmSigns.Height(v), 3);
+        Assert.Contains("ON RED", OtmSigns.Words(v));
+        // a Swiss sign set never gets one: the kind exists only on Ontario's far-side approaches
+        Assert.Equal((PointPropType.OtmSign, v), OtmSigns.Translate(PointPropType.OtmSign, v, SignSet.OntarioOtm));
+    }
 }
