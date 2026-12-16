@@ -89,7 +89,8 @@ public partial class LiftNetProbe : Core.ChatProbe
         if (aboard) await CheckAboard();
         await Seconds(28);
         Say("done");
-        if (aboard) await CheckLeave();
+        // after B has judged the copy on its chair: a body let off there stays behind while the carrier goes on
+        if (aboard && await Heard("B", "sampled", 90)) await CheckLeave();
     }
 
     /// <summary>
@@ -167,5 +168,6 @@ public partial class LiftNetProbe : Core.ChatProbe
         Expect(samples >= 10, $"B saw A riding ({samples} samples)");
         Expect(onChair == samples, $"A's copy on its chair every time (worst {worst:F2} m)");
         Expect(seated == samples, "A's copy drawn sitting");
+        Say("sampled");
     }
 }
