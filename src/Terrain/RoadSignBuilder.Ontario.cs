@@ -268,8 +268,8 @@ public static partial class RoadSignBuilder
                 Add(At((top + bottom) * 0.5f), "NO\nRIGHT TURN\nON RED", w, Black, 1.25f);
                 break;
             case OtmSignKind.StopHereOnRed:
-                Add(At(top - h * 0.27f), "STOP\nHERE", w, Black, 1.9f);
-                Add(At(bottom + h * 0.27f, w * 0.20f), "ON\nRED", w * 0.45f, Black, 1.5f);
+                Add(At(top - h * 0.25f), "STOP\nHERE", w, Black, 1.45f);   // the top half: two lines that keep clear of the lower half (#2438)
+                Add(At(bottom + h * 0.24f, w * 0.20f), "ON\nRED", w * 0.45f, Black, 1.25f);
                 break;
             case OtmSignKind.PxoNoPassing:
                 Add(At(bottom + h * 0.42f), "NO PASSING\nHERE TO\nCROSSING", w * 0.9f, Black, 1.0f);
