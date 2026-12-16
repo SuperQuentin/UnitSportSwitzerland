@@ -344,8 +344,9 @@ public static class FurconStageModels
         for (int k = 0; k < 2; k++)
         {
             float f = k == 0 ? -0.33f : 0.33f;
-            if (alongX) Bunting(s, new Vector3(-hx, top, f * depth), new Vector3(hx, top, f * depth));
-            else Bunting(s, new Vector3(f * width, top, -hz), new Vector3(f * width, top, hz));
+            // the ends stop 0.5 m short of the walls: a string that met the wall's string put its pennants 3.5 mm from the wall string's (zfight)
+            if (alongX) Bunting(s, new Vector3(-hx + 0.5f, top, f * depth), new Vector3(hx - 0.5f, top, f * depth));
+            else Bunting(s, new Vector3(f * width, top, -hz + 0.5f), new Vector3(f * width, top, hz - 0.5f));
         }
         // the truss: two chords, zig-zag struts every half metre, a lamp can under it every metre
         float len = Math.Max(2f, (alongX ? width : depth) - 1.6f), h = len / 2;
