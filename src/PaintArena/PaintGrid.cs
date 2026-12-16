@@ -382,6 +382,12 @@ public sealed class PaintGrid
         return true;
     }
 
+    /// <summary>Sets one cell without touching the counters: for a grid that only shows paint (<see cref="PaintShownGrid"/>), whose counts are never read.</summary>
+    internal void Show(int index, byte value) => Cells[index] = value;
+
+    /// <summary>Says the cells changed (a texture upload watches <see cref="Version"/>).</summary>
+    internal void Touch() => Version++;
+
     /// <summary>
     /// Replaces every cell with <paramref name="cells"/> (one byte a cell, the atlas as <see cref="Cells"/> has it) and recounts the scores.
     /// False, and nothing changed, when its length is not the atlas's or a byte is not a team.

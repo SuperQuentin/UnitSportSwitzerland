@@ -65,6 +65,19 @@ public sealed class PaintVitals
         return true;
     }
 
+    /// <summary>
+    /// A shot of <paramref name="cost"/> leaves on the server, whose tank may be a little behind the shooter's: paid when the tank is within
+    /// <paramref name="slack"/> of it (the tank then goes to 0 at the least). False, nothing paid, when dead or further short.
+    /// </summary>
+    public bool TryPay(float cost, float slack)
+    {
+        if (!Alive || Tank + slack < cost) return false;
+        Tank = MathF.Max(0f, Tank - cost);
+        SinceFire = 0f;
+        Protected = 0f;
+        return true;
+    }
+
     /// <summary>Damage from a shot. True when it splatted the player (health reached 0). Nothing while protected or already splatted.</summary>
     public bool Hit(float damage)
     {
