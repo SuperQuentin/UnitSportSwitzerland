@@ -1935,6 +1935,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
             NetTime = Time.GetTicksUsec() / 1e6
                 - Engine.GetPhysicsInterpolationFraction() / Engine.PhysicsTicksPerSecond / Math.Max(Engine.TimeScale, 1e-3);
             float dt = (float)delta;
+            PlaceOnLiftNow();
             UpdateLiftSeat();
             // an NPC or a bot reads no keys (#837): a server has no look actions at all
             if (!Npc) ApplyStickLook(dt);

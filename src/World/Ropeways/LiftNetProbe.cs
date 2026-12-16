@@ -83,8 +83,49 @@ public partial class LiftNetProbe : Core.ChatProbe
         if (!boarded) return;
         GD.Print($"{Log} on {Me?.Lift?.Kind} {Me?.LiftLine}, carrier {Me?.LiftCarrier}, leaving in {Me?.LiftWait:F1} s");
         Say("boarded");
-        await Seconds(35);
+        await Seconds(1);
+        bool aboard = await Until(() => Me?.LiftExpected() is { Aboard: true }, 120);
+        Expect(aboard, "A is aboard its carrier");
+        if (aboard) await CheckAboard();
+        await Seconds(28);
         Say("done");
+    }
+
+    /// <summary>
+    /// What a rider feels aboard (#2342 playtest): no walking sounds, no change of vehicle out of the cabin, and a body on its
+    /// carrier every rendered frame, not only every physics tick (the carrier is drawn per frame from the clock; a body that moves
+    /// per tick steps back and forth against it, the view shaking as the cabin goes by). A screen that draws faster than the game
+    /// steps its physics is made by slowing the ticks down: the headless loop runs at about the tick rate.
+    /// </summary>
+    private async Task CheckAboard()
+    {
+        var me = Me!;
+        var feel = me.GetChildren().OfType<PlayerFeel>().FirstOrDefault();
+        Expect(feel != null, "the rider has its feel");
+        int steps = feel?.Steps ?? 0, frames = 0, off = 0;
+        double worst = 0;
+        ulong last = Time.GetTicksUsec();
+        int ticks = Engine.PhysicsTicksPerSecond;
+        Engine.PhysicsTicksPerSecond = 15;
+        for (int i = 0; i < 12 * 60 && frames < 200; i++)
+        {
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            ulong now = Time.GetTicksUsec();
+            if (me.LiftExpected() is not { Aboard: true } want) continue;
+            // the clock has moved on since the last frame drew the rider: that much travel is not a lag
+            double slack = 2 * me.Lift!.Speed * (now - last) / 1e6 + 0.01;
+            last = now;
+            frames++;
+            double d = me.GlobalPosition.DistanceTo(want.At);
+            worst = System.Math.Max(worst, d);
+            if (d > slack) off++;
+        }
+        Engine.PhysicsTicksPerSecond = ticks;
+        int played = (feel?.Steps ?? 0) - steps;
+        GD.Print($"{Log} aboard: {frames} frames, {off} with the rider off its carrier (worst {worst:F2} m), {played} footsteps (floor {me.IsOnFloor()}, speed {me.GroundSpeed:F1}, viewing {me.IsViewing}, sliding {me.IsSliding})");
+        Expect(frames >= 100, $"enough frames aboard to judge ({frames})");
+        Expect(off == 0, $"the rider is on its carrier every frame ({off} of {frames} off, worst {worst:F2} m)");
+        Expect(played == 0, $"no footsteps aboard ({played})");
     }
 
     private async Task RunB()
