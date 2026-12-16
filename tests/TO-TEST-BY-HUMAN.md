@@ -7,7 +7,7 @@ Something to retest over and over belongs in the playtest suite instead (`tools/
 
 Format: `- [ ] what to do → what should happen` under the feature's heading, with its PR.
 
-## Vehicle paths debug drawing (PR #2436 pending, [#2436](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2436))
+## Vehicle paths debug drawing (PR [#2447](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2447), [#2436](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2436))
 
 In a window, a busy town with traffic at 150 or more (Geneva, `--at 2499901,1118599`), debug menu Traffic > Vehicle paths on:
 - [ ] Look at a queue at a red → its lane drawn once, as solid as a lone car's way, not darker or brighter where cars queue; every car's way still starts at its front
