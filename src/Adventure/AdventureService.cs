@@ -129,6 +129,8 @@ public partial class AdventureService : Node
             || Occasions.Festivals.Escalade.EscaladeCheck.Requested || Occasions.Festivals.Zibelemaerit.ZibeleCheck.Requested || Occasions.Festivals.MontreuxJazz.JazzCheck.Requested
             || Occasions.Festivals.Fasnacht.FasnachtCheck.Requested || Occasions.Festivals.Chalanda.ChalandaCheck.Requested
             || Occasions.Festivals.Sechselaeuten.SechselaeutenCheck.Requested
+            || Occasions.Festivals.Furcon.FurconCheck.Requested || Occasions.Festivals.Furcon.FurconOutsideProbe.Requested || Occasions.Festivals.Furcon.FurconStageProbe.Requested   // each run starts from no stamps or Batzen
+            || Occasions.Festivals.Furcon.FurconBotsProbe.Requested || Occasions.Festivals.Furcon.FurconDealersProbe.Requested
             || Occasions.Festivals.August1.August1Check.Requested) AdventureCheck.ClearScratch();
         if (!_server)
         {
