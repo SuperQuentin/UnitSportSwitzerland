@@ -97,8 +97,15 @@ public partial class TrailerDirector : Node
     private readonly int _defaultTraffic = GameSettings.Current.TrafficCars;
     private List<CanvasLayer>? _hud;
 
-    /// <summary>Wall seconds a shot may take to stage or place before it is filmed as it is.</summary>
-    private const double StageTimeout = 150, PlaceTimeout = 60;
+    /// <summary>
+    /// Wall seconds a shot may take to stage or place before it is filmed as it is. Staging's is
+    /// <c>--trailer-stage-timeout S</c> (150 by default): a film abroad's first shot builds its whole
+    /// region's traffic and trees first (#2294: London's shot 8 took 154 s and was filmed with its far
+    /// stand-in trees and an unsettled sky).
+    /// </summary>
+    private static readonly double StageTimeout =
+        double.TryParse(CmdArgs.Value("--trailer-stage-timeout"), NumberStyles.Float, CultureInfo.InvariantCulture, out double st) && st > 0 ? st : 150;
+    private const double PlaceTimeout = 60;
     /// <summary>
     /// Tile rings round the camera that must be complete (<see cref="ChunkManager.CompleteNear"/>: each
     /// tile at its wanted detail, with its roads, buildings and collision), and for how long, before
@@ -659,7 +666,8 @@ public partial class TrailerDirector : Node
             GD.PrintErr($"[trailer] shot {shot.Number}: the ground was drawn but never complete in {CompleteGrace:F0} s; filming it as it is");
         else if (_settledFor < SettleHold)
         {
-            GD.PrintErr($"[trailer] shot {shot.Number}: the ground never settled in {StageTimeout:F0} s; filming it as it is");
+            GD.PrintErr($"[trailer] shot {shot.Number}: the ground never settled in {StageTimeout:F0} s; filming it as it is"
+                + (GroundStatus?.Invoke() is { } status ? $" (still loading: {status})" : ""));
             _failures++;
         }
         GD.Print($"[trailer] shot {shot.Number}: ground in after {Wall():F1} s, placing {shot.Cast.Count} actor(s)");
@@ -1021,6 +1029,9 @@ public partial class TrailerDirector : Node
 
     /// <summary>True once the earth world has nothing left to load (#2294); null in the flat world, which settles by its rings.</summary>
     public Func<bool>? GroundIdle { get; init; }
+
+    /// <summary>What the earth world is still loading, for the timeout's warning; null in the flat world.</summary>
+    public Func<string?>? GroundStatus { get; init; }
 
     internal IWorldGround Ground => WorldGround ?? _chunks.Ground;
 

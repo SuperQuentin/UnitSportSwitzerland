@@ -85,7 +85,8 @@ film=()
 if [ "$FILM" = london ]; then
   LEAVES=${LEAVES:-D:/UnitSportSwitzerland/terrain_chunks_cube/regions/london}
   CHUNKS=${CHUNKS:-E:/UnitSportSwitzerland/ontario/terrain_chunks}
-  film=(--frame earth --leaves "$LEAVES" --sun real --weather clear)
+  # a long stage timeout: the first shot builds the region's traffic and trees before its ground is idle
+  film=(--frame earth --leaves "$LEAVES" --sun real --weather clear --trailer-stage-timeout 600)
 fi
 if [ -z "${CHUNKS:-}" ]; then
   if [ -f terrain_chunks/manifest.json ]; then CHUNKS=terrain_chunks

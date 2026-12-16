@@ -1180,6 +1180,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
                     Leaves = _earth?.Store,
                     WorldGround = _earth?.Ground,
                     GroundIdle = _earth != null ? () => EarthIdle : null,
+                    GroundStatus = _earth != null ? () => EarthStatus : null,
                 };
             }),
 #endif
