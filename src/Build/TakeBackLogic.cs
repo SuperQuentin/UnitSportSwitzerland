@@ -12,11 +12,12 @@ public static class TakeBackLogic
     public const string LocalOwner = "local";
 
     /// <summary>
-    /// Whether a piece's owner as the client sees it (the player's name now, "local" offline) is the player. An empty own name
-    /// counts as yours: the server decides, this only spares a wasted press.
+    /// Whether a piece's owner as the client sees it (the name the server calls its builder, "local" offline) is <paramref name="me"/>,
+    /// the same for this player (<c>Structures.MyName</c>). Not known yet (null or empty) counts as yours: the server decides,
+    /// this only spares a wasted press.
     /// </summary>
     public static bool Mine(string owner, string? me) =>
-        owner == LocalOwner || string.IsNullOrEmpty(me) || owner.Equals(me, StringComparison.OrdinalIgnoreCase);
+        string.IsNullOrEmpty(me) || owner.Equals(me, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Why the piece cannot be taken back, in the server's words (<c>Structures.ServeRemove</c>), or null.</summary>
     public static string? Refusal(bool mine, bool inReach) =>

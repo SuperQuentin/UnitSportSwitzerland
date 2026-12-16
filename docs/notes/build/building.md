@@ -51,7 +51,8 @@
   Cartoon, PS1 and Realistic, day and night) and a red tint on its own mesh, with BuildGhost's world-space tag over it saying
   "Take back" and what comes back ("+5 Wood planks": the full refund). A piece that cannot be taken gets a thin grey frame, a hatched
   grey tint and the cross with the reason, from the server's own rules (`Structures.ServeRemove`: "That is not yours." from the
-  owner name against `GameSettings.PlayerName`, "Too far away." past `Structures.Reach`; an empty own name leaves it to the server).
+  owner name on the piece against `Structures.MyName`, the name the server gave you (the chat's tag names; "local" offline), "Too far
+  away." past `Structures.Reach`; a name not known yet leaves it to the server).
   **What falls**: `BuildGrid.Fallen` of the structure without the piece (`TakeBackLogic.Falling`), worked out only when the structure's
   `Rev`, the aimed slot or the answer changes (`BuildTool.FallRuns`), marked with thin orange frames and tint (the first 24; the tag
   still counts them all) and said as "3 pieces will fall, lost". **Truth about their materials** (`Structures.Break`, unchanged): a

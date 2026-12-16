@@ -177,7 +177,7 @@ public partial class BuildTool : Node
             // the server's own rules (Structures.ServeRemove): yours, within reach; the piece is returned either way, to be outlined
             if (onPiece is not { } op || !structures.All.TryGetValue(op.Structure, out var os) || !os.Pieces.TryGetValue(op.Slot, out var placed))
                 return Fail("Aim at a piece you built to take it back.");
-            string? no = TakeBackLogic.Refusal(TakeBackLogic.Mine(placed.Owner, GameSettings.Current.PlayerName),
+            string? no = TakeBackLogic.Refusal(TakeBackLogic.Mine(placed.Owner, structures.MyName),
                 structures.Centre(os, placed.Piece).DistanceTo(player.GlobalPosition) <= Structures.Reach);
             return new BuildAim(no == null, no ?? "", op.Structure, default, placed.Piece, default, true, op.Slot);
         }

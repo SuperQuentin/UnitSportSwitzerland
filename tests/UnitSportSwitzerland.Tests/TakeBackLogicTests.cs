@@ -13,11 +13,13 @@ public class TakeBackLogicTests
     [Fact]
     public void Only_your_own_pieces_are_yours()
     {
-        Assert.True(TakeBackLogic.Mine("local", "Anna"));        // offline
+        Assert.True(TakeBackLogic.Mine("local", "local"));       // offline
         Assert.True(TakeBackLogic.Mine("Anna", "anna"));         // the name as the server shows it
         Assert.False(TakeBackLogic.Mine("Ben", "Anna"));
         Assert.False(TakeBackLogic.Mine("(match)", "Anna"));     // a match's prefab
-        Assert.True(TakeBackLogic.Mine("Ben", ""));              // own name unknown: the server decides
+        Assert.False(TakeBackLogic.Mine("(match)", "local"));    // and offline
+        Assert.True(TakeBackLogic.Mine("Ben", null));            // own name not known yet: the server decides
+        Assert.True(TakeBackLogic.Mine("Ben", ""));
     }
 
     [Fact]

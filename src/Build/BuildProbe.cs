@@ -751,8 +751,6 @@ public partial class BuildProbe : Node
 
         // another player's piece: refused, marked differently, with the server's own words
         var placed = s.Pieces[wallSlot];
-        string myName = GameSettings.Current.PlayerName;
-        GameSettings.Current.PlayerName = "Probe";   // an empty name leaves the decision to the server
         placed.Owner = "Someone else";
         await Frames(3);
         aim = tool.Last;
@@ -767,7 +765,6 @@ public partial class BuildProbe : Node
         await Seconds(0.5);
         Expect(Pieces().SetEquals(before) && inv.CountPlain(ItemId.WoodPlanks) == planks, "take back: Use on another player's piece takes nothing and refunds nothing");
         placed.Owner = TakeBackLogic.LocalOwner;
-        GameSettings.Current.PlayerName = myName;
         await Frames(3);
 
         // Use takes the piece back: its full cost returns, what falls with it is not refunded
