@@ -178,6 +178,7 @@ public partial class PaintCheck : Node3D
             if (On("climb")) await Climbs();
             if (On("climb") || On("climbcam")) await ClimbCamera();
             if (only != null && On("hands")) await Hands();
+            if (only != null && On("diveframes")) await DiveFrames();
             if (On("camera")) await Camera();
             if (On("dive")) await DiveNeedsPaint();
             if (On("wall")) await JumpAndWall();
@@ -508,6 +509,52 @@ public partial class PaintCheck : Node3D
         _jump = false;
         await Wait(0.25);
         await HandsShots("jump");
+        Idle();
+    }
+
+    // ---- the dive's pictures as frame sequences (windowed, `--fixed-fps 60 --paintonly diveframes`) -----------------------
+
+    private async Task Frames(string name, int count, Func<(Vector3 At, Vector3 Look)> cam, Action? each = null)
+    {
+        for (int i = 0; i < count; i++)
+        {
+            var (at, look) = cam();
+            await ShotFrom($"{name}_{i:00}", at, look, 50f);
+            each?.Invoke();
+        }
+    }
+
+    private async Task DiveFrames()
+    {
+        if (_shotDir == null || _headless) { Log("diveframes: needs a window and a picture directory"); return; }
+        _arena.Grid.Clear();
+        _arena.Paint(Splat.At(new Vector3(16.5f, 0f, -4f), 3.2f, PaintTeam.A, 3));
+        Strip(new Vector3(16.5f, 0f, -8f), new Vector3(16.5f, 0f, 1f), 1.4f, PaintTeam.A);
+        (Vector3, Vector3) Side() { var f = Local; return (f + new Vector3(2.4f, 0.9f, 0f), f + Vector3.Up * 0.25f); }
+        // 1. going under: a standing player dives
+        await Place(new Vector3(16.5f, 0f, -6f), MathF.PI);
+        await Wait(0.5);
+        await Frames("dive_enter_a", 1, Side);
+        _dive = true;
+        await Frames("dive_enter", 7, Side);
+        // 2. swimming straight, then turning, in sight of a camera that follows at a distance
+        _move = new Vector2(0, -1);
+        await Wait(0.15);
+        await Frames("dive_swim", 6, () => { var f = Local; return (f + new Vector3(2.6f, 1.2f, 0.8f), f + Vector3.Up * 0.15f); });
+        // a long turn: the view yaw sweeps while the stick stays forward
+        for (int i = 0; i < 6; i++)
+        {
+            _yaw += 0.25f;
+            await Frames($"dive_turn{i}", 1, () => { var f = Local; return (f + new Vector3(0.1f, 2.6f, 2.4f), f); });
+            if (i == 0) await Tick();
+        }
+        // 3. standing still under the paint: nothing at all
+        _move = Vector2.Zero;
+        await Until(() => Speed < 0.3f, 2);
+        await Frames("dive_idle", 1, Side);
+        // 4. coming up
+        _dive = false;
+        await Frames("dive_leave", 7, Side);
         Idle();
     }
 

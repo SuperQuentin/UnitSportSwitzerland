@@ -40,7 +40,9 @@ public static class PaintTuning
     public const float JumpStand = 6.5f, JumpLeap = 7.5f, JumpEnemy = 3.8f;
     /// <summary>Under this speed (m/s) a swimmer in paint shows nothing at all; above it a bump and ripples.</summary>
     public const float BumpSpeed = 3f;
-    public const float RippleInterval = 0.14f;
+    public const float RippleIntervalSlow = 0.22f, RippleIntervalFast = 0.08f;
+    /// <summary>Seconds of the squash going under, and of the stretch flash coming up.</summary>
+    public const float DiveSquashSeconds = 0.16f, DivePopSeconds = 0.14f;
     /// <summary>The standing body is the player's; the marmot's capsule is this radius and height.</summary>
     public const float MarmotRadius = 0.26f, MarmotHeight = 0.52f;
     /// <summary>A shot is ready this long after popping up.</summary>

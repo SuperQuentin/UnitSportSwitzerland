@@ -68,10 +68,14 @@ public partial class PaintPlay : Node3D
     private MeshInstance3D _glow = null!;
     private MeshInstance3D _liquid = null!, _bump = null!, _marmotLiquid = null!;
     private Node3D[] _legs = new Node3D[4];
-    private MeshInstance3D[] _ripples = new MeshInstance3D[6];
-    private StandardMaterial3D[] _rippleMats = new StandardMaterial3D[6];
-    private float[] _rippleAge = new float[6];
+    private MeshInstance3D[] _ripples = new MeshInstance3D[10];
+    private StandardMaterial3D[] _rippleMats = new StandardMaterial3D[10];
+    private float[] _rippleAge = new float[10];
+    private float[] _rippleEnd = new float[10], _rippleLife = new float[10];
     private float _rippleNext, _legPhase, _tankShown = -1f;
+    // the dive's pictures: seconds since going under and since popping up, the marmot's ease in off paint, the bump's lean into a turn
+    private float _enterT = 9f, _popT = 9f, _marmotShow, _lean, _velYaw, _leanSign = 1f;
+    private MeshInstance3D[] _eyes = new MeshInstance3D[2];
     private bool _figureHidden;
     private AudioStreamPlayer[] _voices = new AudioStreamPlayer[8];
     private AudioStreamPlayer? _swim;
@@ -130,6 +134,17 @@ public partial class PaintPlay : Node3D
         // what a swimmer in paint shows: a bump, and ripples behind it
         _bump = new MeshInstance3D { Name = "Bump", Mesh = PaintMeshes.Bump(), MaterialOverride = PaintShots.Material(Team), Visible = false, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
         AddChild(_bump);
+        // two eyes peeking out of the bump (it is the marmot, under the paint)
+        foreach (int side in new[] { -1, 1 })
+        {
+            var eye = new MeshInstance3D { Name = side < 0 ? "EyeL" : "EyeR", Mesh = PaintMeshes.Blob(), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+                Position = new Vector3(side * 0.19f, 0.34f, -0.38f), Scale = Vector3.One * 0.22f,
+                MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(1f, 1f, 0.95f), ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded } };
+            eye.AddChild(new MeshInstance3D { Mesh = PaintMeshes.Blob(), Position = new Vector3(0f, 0f, -0.34f), Scale = Vector3.One * 0.5f, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+                MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.05f, 0.05f, 0.08f), ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded } });
+            _bump.AddChild(eye);
+            _eyes[side < 0 ? 0 : 1] = eye;
+        }
         for (int i = 0; i < _ripples.Length; i++)
         {
             _rippleMats[i] = new StandardMaterial3D
@@ -247,10 +262,10 @@ public partial class PaintPlay : Node3D
     {
         switch (e)
         {
-            case PaintBodyEvent.Dive: Play(PaintSounds.Dive, -4f); break;
-            case PaintBodyEvent.Grab: Play(PaintSounds.Dive, -8f); break;
-            case PaintBodyEvent.Pop: Play(PaintSounds.Pop, -2f); _readyAt = GameClock.Now + PaintTuning.PopUpReady; break;
-            case PaintBodyEvent.Lip: Play(PaintSounds.Pop, -6f); break;
+            case PaintBodyEvent.Dive: Play(PaintSounds.Dive, -4f); _enterT = 0f; Splash(PlayerLocal, 1f); break;
+            case PaintBodyEvent.Grab: Play(PaintSounds.Dive, -8f); Splash(PlayerLocal + Vector3.Up * 0.25f, 0.6f); break;
+            case PaintBodyEvent.Pop: Play(PaintSounds.Pop, -2f); _popT = 0f; Splash(PlayerLocal, 1.2f); _readyAt = GameClock.Now + PaintTuning.PopUpReady; break;
+            case PaintBodyEvent.Lip: Play(PaintSounds.Pop, -6f); Splash(PlayerLocal + Vector3.Up * 0.3f, 0.7f); break;
             case PaintBodyEvent.Jump: Play(PaintSounds.Jump, -6f); break;
             case PaintBodyEvent.Hop: Play(PaintSounds.Jump, -3f); break;
             case PaintBodyEvent.Refuse: DiveRefusals++; Play(PaintSounds.Refuse, -9f); Hud?.Hint("Not enough paint to dive"); break;
@@ -415,7 +430,7 @@ public partial class PaintPlay : Node3D
         }
         _marker.Visible = alive && !diving;
         _tank.Visible = alive && !diving;
-        _marmot.Visible = alive && diving && !inPaint;
+        PaintDivePictures(dt, alive, diving, inPaint);
         if (_marker.Visible)
         {
             PlaceMarker();
@@ -501,45 +516,111 @@ public partial class PaintPlay : Node3D
             _legs[i].Rotation = new Vector3(MathF.Sin(_legPhase + (i is 0 or 3 ? 0f : MathF.PI)) * swing, 0, 0);
     }
 
-    /// <summary>Above ~3 m/s a swimmer in paint is a bump with ripples; below that, nothing at all.</summary>
+    /// <summary>
+    /// What the dive looks like (a node turned and scaled, never a mesh rebuilt): going under, the marmot squashes flat into the floor in
+    /// 0.16 s under a ring and a spray; off paint it is eased in and out by scale rather than switched; coming up, it flashes tall and thin
+    /// as the figure takes its place, with a ring and a spray again. Under the paint, standing still shows nothing at all.
+    /// </summary>
+    private void PaintDivePictures(float dt, bool alive, bool diving, bool inPaint)
+    {
+        _enterT += dt;
+        _popT += dt;
+        float enterK = Mathf.Clamp(_enterT / PaintTuning.DiveSquashSeconds, 0f, 1f);
+        float offTarget = alive && diving && !inPaint ? 1f : 0f;
+        _marmotShow = Mathf.MoveToward(_marmotShow, offTarget, dt / 0.12f);
+        bool squashing = alive && diving && inPaint && enterK < 1f;
+        bool popping = alive && !diving && _popT < PaintTuning.DivePopSeconds;
+        float sq = squashing ? enterK : 0f;
+        float uni = squashing ? 1f : Mathf.SmoothStep(0f, 1f, _marmotShow);
+        var scale = new Vector3(1f + 0.45f * sq, 1f - 0.9f * sq, 1f + 0.45f * sq);
+        if (popping)
+        {
+            // tall and thin, going up and out
+            float k = _popT / PaintTuning.DivePopSeconds;
+            scale = new Vector3(1f - 0.4f * k, 1f + 0.7f * k, 1f - 0.4f * k);
+            uni = 1f - k;
+        }
+        _marmot.Visible = alive && (squashing || popping || _marmotShow > 0.01f) && uni > 0.02f;
+        if (_marmot.Visible) _marmot.Scale = scale * (1.35f * uni);
+    }
+
+    /// <summary>A ring on the surface and a spray of droplets at <paramref name="feet"/> (arena-local): the dive going under, the pop coming up.</summary>
+    private void Splash(Vector3 feet, float size)
+    {
+        var up = Vector3.Up;
+        SpawnRipple(feet + up * 0.04f, Basis.Identity, 0.4f * size, 2.4f * size, 0.42f);
+        SpawnRipple(feet + up * 0.05f, Basis.Identity, 0.2f * size, 1.5f * size, 0.3f);
+        Shots.Debris(feet + up * 0.25f, Team, (int)(7 * size));
+    }
+
+    private void SpawnRipple(Vector3 at, Basis basis, float from, float to, float life)
+    {
+        for (int i = 0; i < _ripples.Length; i++)
+        {
+            if (_ripples[i].Visible) continue;
+            _rippleAge[i] = 0f;
+            _rippleEnd[i] = to;
+            _rippleLife[i] = life;
+            _ripples[i].Visible = true;
+            _ripples[i].Position = at;
+            _ripples[i].Basis = basis.Scaled(new Vector3(from, 0.12f, from));
+            _rippleBasis[i] = basis;
+            _rippleFrom[i] = from;
+            return;
+        }
+    }
+    private Basis[] _rippleBasis = new Basis[10];
+    private float[] _rippleFrom = new float[10];
+
+    /// <summary>
+    /// Above ~3 m/s a swimmer in paint is a smooth bump with two eyes and a wake of ripples; below that, nothing at all (still means hidden). The bump
+    /// stretches and slims with speed, leans into a turn, and grows in over the dive's squash.
+    /// </summary>
     private void SwimPictures(float dt, bool inPaint, float speed)
     {
         float show = inPaint ? Mathf.SmoothStep(PaintTuning.BumpSpeed, PaintTuning.BumpSpeed + 1.5f, speed) : 0f;
+        show *= Mathf.SmoothStep(0.4f, 1f, Mathf.Clamp(_enterT / PaintTuning.DiveSquashSeconds, 0f, 1f));
         _bump.Visible = show > 0.01f;
         var feet = PlayerLocal;
-        var up = Player.PaintClimbing ? Player.PaintWall : Vector3.Up;
+        bool climbing = Player.PaintClimbing;
+        var up = climbing ? Player.PaintWall : Vector3.Up;
         var vel = Player.Velocity;
-        var fwd = Player.PaintClimbing ? Vector3.Up : MathX.Flat(vel).LengthSquared() > 0.01f ? MathX.Flat(vel).Normalized() : Vector3.Forward;
+        var flatV = MathX.Flat(vel);
+        var fwd = climbing ? Vector3.Up : flatV.LengthSquared() > 0.01f ? flatV.Normalized() : Vector3.Forward;
         var basis = SurfaceBasis(up, fwd);
-        var surface = Player.PaintClimbing ? feet + Vector3.Up * 0.25f - Player.PaintWall * 0.1f : feet + Vector3.Up * 0.0f;
+        var surface = climbing ? feet + Vector3.Up * 0.25f - Player.PaintWall * 0.1f : feet;
+
+        // the lean: the turn rate of the direction of travel, eased, banked about the way it goes
+        if (!climbing && flatV.LengthSquared() > 4f)
+        {
+            float yaw = MathF.Atan2(flatV.X, flatV.Z);
+            float rate = Mathf.Clamp(Mathf.AngleDifference(_velYaw, yaw) / Math.Max(dt, 1e-3f), -6f, 6f);
+            _velYaw = yaw;
+            _lean = Mathf.Lerp(_lean, Mathf.Clamp(rate * 0.09f, -0.55f, 0.55f), MathX.Damp(9f, dt));
+        }
+        else _lean = Mathf.Lerp(_lean, 0f, MathX.Damp(9f, dt));
+        float k = Mathf.Clamp(speed / PaintTuning.SwimSpeed, 0f, 1f);
         if (_bump.Visible)
         {
-            float k = 0.6f + 0.4f * Mathf.Clamp(speed / PaintTuning.SwimSpeed, 0f, 1f);
-            _bump.Transform = new Transform3D(basis.Scaled(new Vector3(0.62f, 0.42f, 0.95f) * k * show), surface);
+            var banked = basis * new Basis(Vector3.Back, _lean);
+            _bump.Transform = new Transform3D(banked.Scaled(new Vector3(0.62f - 0.1f * k, 0.4f + 0.04f * k, 0.8f + 0.5f * k) * (0.9f * show + 0.1f)), surface);
         }
+        // the wake: more rings the faster it goes, each one a ring that grows and fades where it was left
         _rippleNext -= dt;
+        if (show > 0.5f && _rippleNext <= 0f)
+        {
+            _rippleNext = Mathf.Lerp(PaintTuning.RippleIntervalSlow, PaintTuning.RippleIntervalFast, k);
+            SpawnRipple(surface + up * 0.03f, basis, 0.3f, 1.6f, 0.55f);
+        }
         for (int i = 0; i < _ripples.Length; i++)
         {
-            if (!_ripples[i].Visible)
-            {
-                if (show > 0.5f && _rippleNext <= 0f)
-                {
-                    _rippleNext = PaintTuning.RippleInterval;
-                    _rippleAge[i] = 0f;
-                    _ripples[i].Visible = true;
-                    _ripples[i].Transform = new Transform3D(basis.Scaled(new Vector3(0.3f, 0.1f, 0.3f)), surface + up * 0.03f);
-                    _ripples[i].Basis = basis.Scaled(new Vector3(0.3f, 0.1f, 0.3f));
-                    _ripples[i].Position = surface + up * 0.03f;
-                    _rippleNext = PaintTuning.RippleInterval;
-                }
-                continue;
-            }
+            if (!_ripples[i].Visible) continue;
             float age = _rippleAge[i] += dt;
-            float life = 0.55f;
+            float life = _rippleLife[i];
             if (age >= life) { _ripples[i].Visible = false; continue; }
             float t = age / life;
-            float s = 0.3f + 1.5f * t;
-            _ripples[i].Basis = basis.Scaled(new Vector3(s, 0.12f, s));
+            float s = _rippleFrom[i] + (_rippleEnd[i] - _rippleFrom[i]) * (1f - (1f - t) * (1f - t));
+            _ripples[i].Basis = _rippleBasis[i].Scaled(new Vector3(s, 0.12f, s));
             _rippleMats[i].AlbedoColor = new Color(1f, 0.82f, 0.62f, 0.75f * (1f - t));
         }
     }
