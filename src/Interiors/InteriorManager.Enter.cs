@@ -37,7 +37,7 @@ public partial class InteriorManager
             var tile = key.Tile;
             return tile.Centre;
         }
-        return FindVenue(t) is { } v ? (Venues.At(v).E, Venues.At(v).N) : null;
+        return FindVenue(t) is { } v ? Venues.Lv95Of(Venues.At(v)) : null;
     }
 
     /// <summary>The venue whose OSM id is <paramref name="text"/> or whose name holds it (whole name first, then the biggest kind).</summary>
@@ -172,7 +172,7 @@ public partial class InteriorManager
         if (BuildingKey.TryParse(target, out var key)) return key;
         if (FindVenue(target) is not { } v) return null;
         var venue = Venues.At(v);
-        var id = TileId.FromLv95(venue.E, venue.N);
+        var id = Venues.TileOf(venue);
         var tile = await Source!.LoadBuildingsAsync(id);
         if (tile == null) return null;
         foreach (var (venueIndex, building) in Venues.Contained(tile))

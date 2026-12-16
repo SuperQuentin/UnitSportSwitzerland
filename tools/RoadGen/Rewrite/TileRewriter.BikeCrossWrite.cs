@@ -68,6 +68,7 @@ public static partial class TileRewriter
         // its edges white elephant's feet, 0.5 m squares 0.5 m apart, in place of the yellow dashes; #2323: at every junction of a
         // profile whose markings take crossrides (Ontario's all-way stops and minor roads too, not the Swiss red)
         bool crossride = plan is { FarSide: true } || MarkingRules.For(home).Crossrides;
+        bool marks = MarkingRules.For(home).BikeJunctionMarks;
         float edge = crossride ? Crossride.Foot : BikePlanner.LineWidth;
         PaintType EdgeType = crossride ? PaintType.WhiteDashed : PaintType.YellowDashed;
         uint EdgeRgba = crossride ? PaintEmitter.White : PaintEmitter.Yellow;
@@ -76,6 +77,8 @@ public static partial class TileRewriter
         {
             if (pts.Count < 2) return;
             if (crossride && type == PaintType.BikeCrossing) return;
+            // a profile marking no riders' way through a junction (#2441, OTM Book 11 s. 3.9 p. 89): the way stays, unpainted
+            if (!marks) { stats.BikeMarksLeftOut++; return; }
             Get(paint, home).Add(new RoadPaint
             {
                 Shape = PaintShape.Polyline, Type = type, Rgba = rgba, Width = width, Dash = dash, Gap = dash,

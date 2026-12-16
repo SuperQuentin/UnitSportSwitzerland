@@ -224,12 +224,13 @@ public partial class ServerWorld : Node3D, IOriginContainer
             MakeBodyGround = _earth != null ? World.Bodies.ServerBodies.Ground : null,
         });
         // the server's traffic round its regions' players and bots (#2062 P2; opt-in until it is sent, P3): on leaves only
-        if (_earth is { } trafficEarth && World.ServerTraffic.Requested)
+        // without --servertraffic, rules only: the junctions' rules round its bots at the wheel, nothing sent (#2248)
+        if (_earth is { } trafficEarth)
         {
             var players = _players;
             AddChild(new World.ServerTraffic(trafficEarth.Leaves.RoadsOf, () => players.GetChildren().OfType<Player.FootPlayer>()));
             // and sent to the players near it (#2062 P3)
-            World.TrafficNet.Create(this, () => players.GetChildren().OfType<Player.FootPlayer>());
+            if (World.ServerTraffic.Requested) World.TrafficNet.Create(this, () => players.GetChildren().OfType<Player.FootPlayer>());
         }
         // who may see whom: decided here for everyone, before any player node exists (each
         // player's synchronizer looks it up in _Ready). Line of sight from the 100 m horizon lattice.
@@ -596,6 +597,7 @@ public partial class ServerWorld : Node3D, IOriginContainer
             AddTogether(adventure);   // #1266, ServerWorld.Together.cs
             AddAlcohol(adventure);    // #1271, ServerWorld.Alcohol.cs
             AddErrands(adventure);   // #1267, ServerWorld.Errands.cs
+            AddStory(adventure);     // #2445, ServerWorld.Story.cs
         }
         // pallets a forklift has moved (#583): which of the plan's have gone, and where they were put
         _pallets = Items.PalletService.Create(this, origin, server: true);
@@ -698,6 +700,8 @@ public partial class ServerWorld : Node3D, IOriginContainer
 
         Multiplayer.PeerConnected += OnPeerConnected;
         Multiplayer.PeerDisconnected += OnPeerDisconnected;
+        // the heap compacted only while nobody is connected: a pause would stall every client (#2334)
+        HeapKeeper.NobodyWatching = () => Multiplayer.MultiplayerPeer != null && Multiplayer.GetPeers().Length == 0;
 
         string name = QueryResponder.ParseServerName();
         string version = (string)ProjectSettings.GetSetting("application/config/version", "");
@@ -798,6 +802,7 @@ public partial class ServerWorld : Node3D, IOriginContainer
 
     public override void _ExitTree()
     {
+        HeapKeeper.NobodyWatching = null;
         World.WorldClock.Save();
         // the modes registered by this world go with it (#1268)
         Rounds.Clear();

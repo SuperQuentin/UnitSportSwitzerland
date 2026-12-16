@@ -146,6 +146,12 @@ public static class PaintEmitter
         void Centre(float offset, bool dashed)
         {
             if (rules.IsSwiss) { Line(offset, dashed); return; }
+            // no broken centre line (#2441): one solid line where the Swiss would break it
+            if (dashed && rules.SolidCentre)
+            {
+                Add(into, RoadPaint.AlongSegment(seg, rules.CentreType(true), rules.CentreRgba, rules.LineWidth, 0, 0, offset));
+                return;
+            }
             if (dashed)
             {
                 var (dash, gap) = Leitlinie(seg, rules);
@@ -196,7 +202,7 @@ public static class PaintEmitter
         }
 
         if (bikeLanes) BikeLanes(seg, station, into, startsAtJunction, endsAtJunction, tile: tile);
-        BusLanes(seg, into, startsAtJunction, endsAtJunction);
+        BusLanes(seg, into, startsAtJunction, endsAtJunction, rules);
     }
 
     // ---- bus lanes (#1107) ---------------------------------------------------------------------
@@ -221,7 +227,7 @@ public static class PaintEmitter
     /// yellow "BUS" across its middle, read by the buses coming along it: one near the end they come in at where that is a
     /// junction or a dead end, then one every <see cref="BusTextEvery"/> m.
     /// </summary>
-    public static void BusLanes(RoadSegment seg, List<RoadPaint> into, bool startsAtJunction, bool endsAtJunction)
+    public static void BusLanes(RoadSegment seg, List<RoadPaint> into, bool startsAtJunction, bool endsAtJunction, MarkingRules? rules = null)
     {
         if (seg.Surface != RoadSurface.Paved || seg.Class > RoadClass.Minor || seg.PointCount < 2) return;
         var a = seg.Attributes;
@@ -232,6 +238,9 @@ public static class PaintEmitter
             if (!side.HasBusLane || side.ShiftStartCm != side.ShiftEndCm) continue;
             float sign = right ? 1f : -1f, edge = half + side.ShiftStartCm / 100f - (side.HasLane ? side.BikeDm / 10f : 0f);
             float bus = side.BusDm / 10f;
+            // a profile's coloured bus lane (#2441: Ontario's red), under its line and letters
+            if (rules is { BusLaneRgba: not 0 } && MarkingRules.BusBand(bus) is > 0 and var band)
+                Add(into, RoadPaint.AlongSegment(seg, PaintType.BusSurface, rules.BusLaneRgba, band, 0, 0, sign * (edge - bus * 0.5f)));
             Add(into, RoadPaint.AlongSegment(seg, PaintType.YellowSolid, Yellow, BusLineWidth, 0, 0, sign * (edge - bus)));
             float mid = sign * (edge - bus * 0.5f);
             double length = RoadPaintGeometry.Length(RoadPaintGeometry.Offset(seg, RoadPaint.FileOffset(mid)));
@@ -425,6 +434,23 @@ public static class PaintEmitter
     /// proportional layout, when the direction is unknown or the lanes do not fit the width
     /// (v1/v2 widths).
     /// </summary>
+    /// <summary>
+    /// A one-way high-speed road's two Randlinien (#2381), offsets from its centreline in its travel frame (left of travel
+    /// negative), as <see cref="CrossSectionLines"/> lays them; null for any other road or where its lanes do not fit.
+    /// </summary>
+    public static (float Left, float Right)? OneWayEdgeLines(RoadSegment seg)
+    {
+        var c = seg.Class;
+        if (!RoadCrossSection.IsHighSpeed(c) || seg.Attributes.OneWay == 0) return null;
+        float half = seg.Width * 0.5f, lane = RoadCrossSection.LaneWidth(c), edgeW = HighSpeedEdge(c);
+        int lanes = Math.Max(seg.Attributes.LanesForward, seg.Attributes.LanesBackward);
+        if (lanes <= 0) lanes = RoadCrossSection.DefaultLanes(c, true);
+        float block = lanes * lane;
+        if (block > seg.Width + 0.01f) return null;
+        float left = -half + Math.Min(RoadCrossSection.InnerMargin(c), seg.Width - block);
+        return (left - Math.Min(edgeW * 0.5f, left + half), left + block + Math.Min(edgeW * 0.5f, half - left - block));
+    }
+
     private static bool CrossSectionLines(RoadSegment seg, Action<float, bool> line)
     {
         var c = seg.Class;

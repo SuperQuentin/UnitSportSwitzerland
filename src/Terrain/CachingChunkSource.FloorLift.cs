@@ -24,6 +24,12 @@ public sealed partial class CachingChunkSource
         return p;
     }
 
+    // a generated tile's houses are the generator's own kinds: no town block to re-read
+    partial void ReadTownBlocks(TileId id, BuildingTile tile)
+    {
+        if (!(_inner is FallbackChunkSource fill && fill.Covers(id))) TownBlocks.Apply(tile);
+    }
+
     partial void KnownLifts(TileId id, BuildingTile tile, ref bool known)
     {
         // a generated tile is not lifted: its roads are staged from its neighbours' buildings, read through this cache, so

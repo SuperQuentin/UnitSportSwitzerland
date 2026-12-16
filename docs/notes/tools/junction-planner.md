@@ -108,6 +108,8 @@ off, `--junctions new` plans and reports without writing.
   `CoreCorner` (arc, vertex, chord, gore), `CoreMouth`, `CoreLine`. Plans only: nothing is written to tiles yet.
 - **Which lanes join**: every allowed move of every arriving lane (`ArmPlan.Toward`): left into the lane by the centre line,
   right into the kerb lane (counted from the kerb), same-turn lanes lane to lane, through lanes from the centre line out;
+  a merge (#2381, `JoinsOnTheRight`: a one-way road into a one-way exit, right of every other road feeding it, a ramp onto a
+  motorway) into the kerb lanes whatever its move reads (its "through" sent the ramp's cars straight to the left lane);
   bike lanes into the exit's bike lane, else the kerb side of its kerb lane.
 - **Radii** (the user, Oct 13): every turn **as wide as fits** between the mouths; the mouths come from each turn's least
   radius (car 6 m on the inner edge; a **truck's 10 m only between two Major (or bigger) roads, and only where it fits
@@ -147,7 +149,19 @@ off, `--junctions new` plans and reports without writing.
 - **Lines through the core** are connector edges, chosen by `JunctionRules`: the main road's centre line (between its two
   outer-left connectors) where the priority plan carries it; edge guides without lights (the rightmost connector's right
   edge, dashed where a road joins on that side); at the lights the left-turn guide (inner edge) toward an exit island or beside
-  a left-turn bike lane, and the line between them; same-turn pair lines; the through guide past an exit island.
+  a left-turn bike lane, and the line between them; same-turn pair lines; the through guide past an exit island. None at a
+  motorway or ramp node (`JunctionPlan.HighSpeed`, #2381): the ramp and fork planners carry the carriageway's own lines across its
+  cap, and a pair line between two through connectors stood in the middle of a lane. A **free right turn** without lights
+  (`Diverge`, #2381, from the user's sketch): a one-way road leaving a two-way street within 40 degrees of it, on its right, gets
+  the street's edge line dashed across its mouth, its own outer edge line solid from the kerb, its inner edge line solid from
+  the nose (where it has left the through lanes), the lane and centre lines carried through, and no left turn into it (a U-turn
+  in all but name). Edge lines stand 0.25 m in from the lane's edge, or the outline clips them. The gore (the user's sketch): the
+  street's edge line is dashed up to an apex `GoreLead` (4 m, or 6x its offset) before the nose and solid from there, and a solid
+  leg runs from the apex out to the turn's inner edge line. Where the turn's road paints its own Randlinien (a ramp,
+  `ArmPlan.EdgeLines` from `PaintEmitter.OneWayEdgeLines`), both the turn's outer edge line and the gore's leg ease onto them
+  over their last 25 m and end on them at the mouth (#2381, the user: "the edge line doesn't connect to the ramp edge line").
+  A core failing its checks is
+  laid again as a fallback (`Fallback`), which keeps the failed core's lines: where those are none, `Diverge` runs on it again.
 - **Multi-node cores** (phase 5): a junction whose street to another car-road junction is under 30 m is left out of the
   checks (Sion: 565 of 1,017 junctions; TLM splits many crossings into nodes metres apart).
 - **Checks** (`--junctions new` prints `junction cores`): kerbs starting outside their mouth, connectors leaving the outline
@@ -175,6 +189,12 @@ off, `--junctions new` plans and reports without writing.
   an exit hatch closes over 30 m; an added bike lane is held 20 m (and beside a kerb-side pocket while it lasts), going at 1:6;
   every other width change at 1:6 (6 m at least) just beyond its side's last opening. **A split lead-in's centre line moves with
   the pocket's taper** (not at 1:6 after it: the through lane would jog left then right; it is the pocket's own displacement).
+  **A one-way approach** (no departing lanes: a motorway exit at its terminal, #2381) has no centre line to open from, so no
+  lead-in hatch: its pockets open from both kerbs, the road widening evenly about its middle (the user's sketch). Two stages where
+  a left pocket meets others: by the stop line all lanes, then over one taper every pocket but the left lane beside the approach's
+  own, `TwoLaneHold` (25 m, at least a taper) of two lanes, then that lane closing while the own lane goes back to the street's
+  width (a wide ramp lane squeezed at the mouth parts into two; no neck). Its edge lines stay (`StreetPaint.Of`: one way, edge
+  lines on a motorway, expressway, divided carriageway or ramp, as `PaintEmitter`).
 - **Both ends as one** where the street between two planned mouths is shorter than both transitions (or a #325 merge): every strip
   sums both ends' changes on a base easing from one end's normal to the other's; the median (exit hatch 130, lead-in hatch 131,
   swapped when mirrored) is the wider of the two ends'. The far end's added strips get id + 1000. Normals not matching strip for
@@ -188,7 +208,11 @@ off, `--junctions new` plans and reports without writing.
   edge with its pocket is the angled closing line, no rule of its own); a hatch under 1.5 x 20 m is no hatch (its centre-line
   side alone); bike lanes yellow dashed; Randlinien where the street has them, none beside a bike lane; stripes at 45 deg every
   2.5 m leaning with the traffic; arrows two per arriving car lane (5 m and 15 m on, 8 m in a short storage; no SSV arrow for
-  L+R or all three); a bike symbol at each bike lane's mouth end.
+  L+R or all three); a bike symbol at each bike lane's mouth end. A one-way approach (an exit ramp at its lights, #2381, "the
+  edge lines don't connect. and the dashed transition isn't needed"): no line between two car lanes while either still opens
+  (the lane line starts where both are whole), and its Randlinien start on the road's own (`StreetPaint.OwnInsets`, a ramp's
+  inside its shoulders) and ease over the nearest flare onto the transition's inset (`TransitionLine.OffsetTo`, written as a free
+  polyline).
 - **Written** behind `--junctions write` (`new` plans and reports only, keeping the comparison with the pocket layout):
   `TileRewriter.LayoutWrite`. Writable: a core whose checks pass, every arm a car road of the block, no internal street, every
   street a transition runs on in the block and at grade, the junction beyond a shared transition written too. The core is the

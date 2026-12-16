@@ -82,6 +82,8 @@ public sealed partial class CachingChunkSource : IChunkSource
         GetAsync(AssetSlot.Buildings, id, async () =>
             {
                 var tile = await _inner.LoadBuildingsAsync(id, ct).ConfigureAwait(false);
+                // a town block the cadastre files as a shed, garage or works is read as one (#2385), before the lift reads its storeys
+                if (tile != null) ReadTownBlocks(id, tile);
                 bool lift = false;
                 LiftsFloors(ref lift);
                 if (tile == null || !lift) return tile;
@@ -97,6 +99,7 @@ public sealed partial class CachingChunkSource : IChunkSource
 
     // In CachingChunkSource.FloorLift.cs, which the unit tests leave out (FloorLift needs the mesh builders): without it
     // the tests' cache loads buildings as stored.
+    partial void ReadTownBlocks(TileId id, BuildingTile tile);
     static partial void LiftsFloors(ref bool on);
     partial void KnownLifts(TileId id, BuildingTile tile, ref bool known);
     partial void LiftFloors(TileId id, BuildingTile tile, ChunkGrid? grid, RoadTile? roads);
