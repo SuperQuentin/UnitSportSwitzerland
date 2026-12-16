@@ -1235,13 +1235,14 @@ public partial class ItemController : Node
     private static void Recoil(FootPlayer player, WeaponDef weapon)
     {
         bool shotgun = weapon.Id == ItemId.Shotgun;
+        var family = Fass90.Family(weapon.Id);   // a Fass 90 kicks like its family's gun
         if (player.GetNodeOrNull<HeldItemVisual>("HeldItem") is { } v)
         {
             v.Kick = 1f;
-            v.Recoil = shotgun || weapon.Id == ItemId.HuntingRifle ? 1f : 0.45f;
+            v.Recoil = shotgun || family == ItemId.HuntingRifle ? 1f : 0.45f;
             if (shotgun) v.Pump();
         }
-        player.Punch(Mathf.DegToRad(weapon.Id switch { ItemId.Shotgun => 4.5f, ItemId.HuntingRifle => 5f, ItemId.Pistol => 2.5f, _ => 1.4f }));
+        player.Punch(Mathf.DegToRad(family switch { ItemId.Shotgun => 4.5f, ItemId.HuntingRifle => 5f, ItemId.Pistol => 2.5f, _ => 1.4f }));
     }
 
     /// <summary>The crosshair's and the photo's view rays: one query, reused (#221).</summary>
@@ -1280,7 +1281,7 @@ public partial class ItemController : Node
     {
         var (eye, aim) = AimFrom(player, weapon.Range);
         if (ItemEvents.Instance is { } events)
-            events.Send(ItemEventKind.Shot, ItemEvents.MuzzleOf(player, aim), aim, ((int)weapon.Id).ToString(System.Globalization.CultureInfo.InvariantCulture));
+            events.Send(ItemEventKind.Shot, ItemEvents.MuzzleOf(player, aim, weapon.Id), aim, ((int)weapon.Id).ToString(System.Globalization.CultureInfo.InvariantCulture));
         else
         {
             // a probe world without the event node: a plain sound

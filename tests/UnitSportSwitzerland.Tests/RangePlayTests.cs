@@ -29,7 +29,8 @@ public class RangePlayTests(ITestOutputHelper output)
     private static RangeBook Held(RangeLayout l, long who = 1, int lane = 1, double now = 0)
     {
         var b = new RangeBook();
-        Assert.Equal(RangeTake.Ok, b.Take(who, l, lane, own: false, ItemId.None, At(l, lane), now));
+        // with one's own hunting rifle: what these tests time and shoot is that gun (the lent one is the army's rifle from 100 m)
+        Assert.Equal(RangeTake.Ok, b.Take(who, l, lane, own: true, Rifle, At(l, lane), now));
         return b;
     }
 
@@ -209,6 +210,7 @@ public class RangePlayTests(ITestOutputHelper output)
         foreach (int d in new[] { 25, 30, 40, 50, 100, 300 }) Assert.True(RangeBook.Fits(RangeBook.Lent(d), d));
         Assert.Equal(ItemId.Pistol, RangeBook.Lent(25));
         Assert.Equal(ItemId.HuntingRifle, RangeBook.Lent(50));
+        foreach (int far in new[] { 100, 200, 300 }) Assert.Equal(ItemId.Rifle, RangeBook.Lent(far));   // the olive Fass 90 (#2489)
         var l = Made(300);
         var b = new RangeBook();
         Assert.Equal(RangeTake.WrongGun, b.Take(1, l, 1, own: true, ItemId.Pistol, At(l, 1), 0));
@@ -218,7 +220,7 @@ public class RangePlayTests(ITestOutputHelper output)
         // out of rounds: the range lends one, the shooting goes on
         b.Shoot(1, ItemId.Rifle, 0.16f, 0, 0, 1, 1);
         Assert.Equal(RangeTake.Ok, b.Take(1, l, 1, own: false, ItemId.Rifle, At(l, 1), 2));
-        Assert.Equal((true, ItemId.HuntingRifle, 1), (b.Of(1)!.Borrowed, b.Of(1)!.Gun, b.Of(1)!.Series.Marks.Count));
+        Assert.Equal((true, ItemId.Rifle, 1), (b.Of(1)!.Borrowed, b.Of(1)!.Gun, b.Of(1)!.Series.Marks.Count));   // lent at 300 m: the olive Fass 90
     }
 
     [Fact]
@@ -226,9 +228,10 @@ public class RangePlayTests(ITestOutputHelper output)
     {
         var l = Made(300);
         // a disconnect, a death, a walk off: the server lets the hold go whatever the reason, and nothing of it is left for the same player coming back
-        var b = Held(l);
+        var b = new RangeBook();
+        Assert.Equal(RangeTake.Ok, b.Take(1, l, 1, own: false, ItemId.None, At(l, 1), 0));
         Assert.True(b.Of(1)!.Borrowed);
-        b.Shoot(1, Rifle, Interval, 0, 0, 1, 1);
+        b.Shoot(1, RangeBook.Lent(300), 0.16f, 0, 0, 1, 1);
         Assert.NotNull(b.Release(1));
         Assert.Null(b.Of(1));
         Assert.Equal(RangeShot.NoLane, b.Shoot(1, Rifle, Interval, 0, 0, 1, 5));

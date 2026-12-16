@@ -424,7 +424,7 @@ public partial class RangeSession : Node
         if (XR.XrSession.Active) (yaw, pitch) = (_axisYaw - _handAim.X + _swayYaw, _axisPitch + _handAim.Y + _swayPitch);
         var aim = new Basis(Vector3.Up, yaw - (float)strayX * Ring) * new Basis(Vector3.Right, pitch + (float)strayY * Ring) * Vector3.Forward;
         var eye = p.EyePosition;
-        ItemEvents.Instance?.Send(ItemEventKind.Shot, ItemEvents.MuzzleOf(p, aim), aim, ((int)weapon.Id).ToString(CultureInfo.InvariantCulture));
+        ItemEvents.Instance?.Send(ItemEventKind.Shot, ItemEvents.MuzzleOf(p, aim, weapon.Id), aim, ((int)weapon.Id).ToString(CultureInfo.InvariantCulture));
         // the player's own gun stays a gun; the range's hurts nobody
         if (!state.Borrowed)
         {

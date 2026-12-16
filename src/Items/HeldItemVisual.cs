@@ -217,6 +217,8 @@ void fragment() {{
         return pose switch
         {
             // shotgun shouldered: the barrel line (y +0.025 above the grip) sits on the screen centre line
+            // the Fass 90's diopter and front ring are centred on the sight line, level: that line goes through the screen centre (#2489)
+            ViewPose.Aim when Fass90.Of(_shown) is { Precision: false } => (new Vector3(0f, -Fass90Mesh.SightHeight, -0.42f), Vector3.Zero),
             ViewPose.Aim when use == ItemUse.Shoot => (new Vector3(0.0f, -0.105f, -0.42f), new Vector3(0.085f, 0f, 0f)),
             ViewPose.Aim => (new Vector3(0.05f, -0.16f, -0.50f), new Vector3(0, 0.05f, 0)),
             // camera raised in front of the eye, slightly below centre; binoculars right at the eyes
@@ -280,7 +282,7 @@ void fragment() {{
         _print = null;
     }
     /// <summary>Seconds a shot takes to cycle: the pump starts this long after the shot (see <see cref="Pump"/>) and lasts <see cref="PumpTime"/>.</summary>
-    public const float PumpDelay = 0.35f, PumpTime = 0.30f;
+    public const float PumpDelay = Weapons.PumpDelay, PumpTime = Weapons.PumpTime;
 
     /// <summary>How far the slide handle travels back toward the shooter, m.</summary>
     private const float PumpTravel = 0.11f;

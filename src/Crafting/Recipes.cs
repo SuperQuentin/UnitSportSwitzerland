@@ -173,7 +173,7 @@ public static class Recipes
     /// </summary>
     public static readonly HashSet<ItemId> NeverCrafted = new HashSet<ItemId>
     {
-        ItemId.Shotgun, ItemId.Shells, ItemId.Pistol, ItemId.Rifle, ItemId.HuntingRifle, ItemId.Knife,
+        ItemId.Shotgun, ItemId.Shells, ItemId.Pistol, ItemId.Rifle, ItemId.HuntingRifle, ItemId.Knife,   // and every Fass 90 (below)
         ItemId.Ammo9mm, ItemId.Ammo75, ItemId.ArmorVest, ItemId.FlareGun,
         ItemId.Camera, ItemId.HikingPack, ItemId.Francs, ItemId.Photo,
         ItemId.Candy, ItemId.Pumpkin, ItemId.Biberli, ItemId.Mandarin,
@@ -196,7 +196,7 @@ public static class Recipes
         // a player's birthday (#1423): only in the birthday gift
         ItemId.PartyHat, ItemId.BirthdayCrown, ItemId.CandleHat, ItemId.CakeHat, ItemId.PropellerCap, ItemId.BalloonHat,
         ItemId.BirthdayGift, ItemId.BirthdayCake, ItemId.BirthdayRocket,
-    }.Concat(FishCatalog.Items).ToHashSet();   // fish are caught (#493)
+    }.Concat(FishCatalog.Items).Concat(Fass90.Ids).ToHashSet();   // fish are caught (#493); the Fass 90 in every colour is found or bought (#2489)
 
     /// <summary>Everything a recipe gives, the main output first.</summary>
     public static IEnumerable<Ingredient> Outputs(Recipe r)
