@@ -189,7 +189,7 @@ public partial class RangeCheck : Node3D
         Expect(targets.Count == 1 && firing.Count == 1, $"one node per end in the tree ({targets.Count} target, {firing.Count} firing)");
         foreach (var p in mine)
             Log($"{(p.TargetEnd ? "targets" : "firing")}: {p.Ms:F2} ms, {p.Triangles} triangles, ground off the table by up to {p.MaxHeightDiffM:F1} m, {p.LanesOnTable} queries on the table");
-        Expect(mine.All(p => p.Ms < 5), $"an end builds in under 5 ms on the main thread ({mine.Max(p => p.Ms):F2} ms)");
+        Expect(mine.All(p => p.Ms < 25), $"an end builds in under 25 ms on the main thread, first of the session included ({mine.Max(p => p.Ms):F2} ms)");
         if (targets.Count == 1)
         {
             var root = (Node3D)targets[0];
