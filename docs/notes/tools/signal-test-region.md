@@ -100,7 +100,9 @@ the network's 8 tiles (`IsRegionTile`; the design's `area.omit` leaves out the r
   off at 12 degrees on natural curves (#2381, drawn from arcs by `Curve`): the loop (the street's left onto the motorway) 91 m
   out off the lane beside the kerb, a 120 m curve tightening onto a 65 m ring and under the deck; the diagonal right-turn
   entrance 330 m out, a 150 m curve, a straight and a 350 m curve onto the carriageway. Ramps meet the carriageways 500 m
-  from the street, the loops 160 m past it.
+  from the street, the loops 160 m past it. Every ramp runs level with the motorway over its last `RampLevelHold` (100 m) and
+  climbs once apart: graded to the node, the 40 m core of its shallow split rose 0.5 m to the ramp's side and buried the lane
+  lines (#2381, the user: "lines are not drawn", "paving holes").
 - **Drawn as swissTLM3D draws**: the carriageways 2.3 m apart (`TlmHalfSeparation`; the cross-section planner spreads them),
   meeting the gantry stub's 24 m over 150 m; a ramp's node is the physical nose, the ramp already 10-15 degrees off there.
   Drawn gentler, its end stayed inside the carriageway after the spread and `RampPlanner` gave it no added lane ("no room").

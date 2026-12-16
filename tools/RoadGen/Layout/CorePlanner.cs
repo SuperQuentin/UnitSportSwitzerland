@@ -1161,10 +1161,27 @@ public static class CorePlanner
         var back = cars.Where(c => c.FromArm == to && c.ToArm == from).OrderBy(c => c.FromOffset).ToList();
         if (through.Count == 0) return false;
         core.Connectors.RemoveAll(c => c.ToArm == side.Arm && c.Kind == ConnectorKind.Car && c.FromArm == to);
+        // where the turn's road paints Randlinien of its own (a ramp): the turn's edge lines end on them at its mouth, eased over
+        // their last stretch (the user, #2381: "the edge line doesn't connect to the ramp edge line")
+        Vec2? ownLeft = null, ownRight = null;
+        if (side.EdgeLines is var (el, er) && core.Mouths.FirstOrDefault(m => m.Arm == side.Arm) is { } sm)
+        {
+            var mid = (sm.Left + sm.Right) * 0.5;
+            var across = sm.Right - sm.Left;
+            double w = across.Length;
+            if (w > 1e-6)
+            {
+                across = across * (1 / w);
+                // (the mouth's Left/Right are the arm's section sides; which is left of travel: the one nearer the turn's left edge)
+                var lp = mid + across * el;
+                if (lp.DistanceTo(turn[0].Left[^1]) > (mid - across * el).DistanceTo(turn[0].Left[^1])) across = across * -1;
+                (ownLeft, ownRight) = (mid + across * el, mid + across * er);
+            }
+        }
         // (edge lines stand EdgeInset in from the lane's outer edge, as the street's own Randlinie: on the kerb they were clipped away)
         var edge = through[^1].Right;
         var street = Shifted(edge, EdgeInset);
-        core.Lines.Add(new CoreLine("edge", Shifted(turn[^1].Right, EdgeInset), Dashed: false));
+        core.Lines.Add(new CoreLine("edge", EndOn(Shifted(turn[^1].Right, EdgeInset), ownRight), Dashed: false));
         // the nose: where the turn's left edge has left the through lanes, right of their edge; the gore (the user's sketch, #2381):
         // the street's edge line dashed across the mouth up to its apex GoreLead before the nose, solid on from there, and from the
         // apex a solid line out to the turn's inner edge line
@@ -1176,7 +1193,7 @@ public static class CorePlanner
             var (dashed, solid) = CutAt(street, apex);
             if (dashed.Count >= 2) core.Lines.Add(new CoreLine("edge", dashed, Dashed: true));
             if (solid.Count >= 2) core.Lines.Add(new CoreLine("edge", solid, Dashed: false));
-            core.Lines.Add(new CoreLine("edge", [solid.Count > 0 ? solid[0] : street[^1], .. inner], Dashed: false));
+            core.Lines.Add(new CoreLine("edge", EndOn([solid.Count > 0 ? solid[0] : street[^1], .. inner], ownLeft), Dashed: false));
         }
         else core.Lines.Add(new CoreLine("edge", street, Dashed: true));
         foreach (var way in (ReadOnlySpan<List<Connector>>)[through, back])
@@ -1188,6 +1205,27 @@ public static class CorePlanner
         }
         return true;
     }
+
+    /// <summary>
+    /// <paramref name="line"/> eased onto <paramref name="target"/> (none: as it is): its end moved there, the points before it by a
+    /// share growing smoothly from nothing <see cref="EaseOver"/> m back.
+    /// </summary>
+    private static List<Vec2> EndOn(List<Vec2> line, Vec2? target)
+    {
+        if (target is not { } t || line.Count < 2) return line;
+        var shift = t - line[^1];
+        var run = new double[line.Count];
+        for (int i = line.Count - 2; i >= 0; i--) run[i] = run[i + 1] + line[i].DistanceTo(line[i + 1]);
+        double over = Math.Min(EaseOver, run[0]);
+        return line.Select((p, i) =>
+        {
+            double f = over < 1e-9 ? 1 : Math.Clamp(1 - run[i] / over, 0, 1);
+            return p + shift * (f * f * (3 - 2 * f));
+        }).ToList();
+    }
+
+    /// <summary>A free turn's edge line eases onto its road's own over this many metres before the mouth (#2381).</summary>
+    private const double EaseOver = 25;
 
     /// <summary>How far a free right turn's edge lines stand in from the lanes' outer edges (m): the street's Randlinie's.</summary>
     private const double EdgeInset = 0.25;

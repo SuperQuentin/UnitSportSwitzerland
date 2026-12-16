@@ -157,7 +157,10 @@ off, `--junctions new` plans and reports without writing.
   the nose (where it has left the through lanes), the lane and centre lines carried through, and no left turn into it (a U-turn
   in all but name). Edge lines stand 0.25 m in from the lane's edge, or the outline clips them. The gore (the user's sketch): the
   street's edge line is dashed up to an apex `GoreLead` (4 m, or 6x its offset) before the nose and solid from there, and a solid
-  leg runs from the apex out to the turn's inner edge line. A core failing its checks is
+  leg runs from the apex out to the turn's inner edge line. Where the turn's road paints its own Randlinien (a ramp,
+  `ArmPlan.EdgeLines` from `PaintEmitter.OneWayEdgeLines`), both the turn's outer edge line and the gore's leg ease onto them
+  over their last 25 m and end on them at the mouth (#2381, the user: "the edge line doesn't connect to the ramp edge line").
+  A core failing its checks is
   laid again as a fallback (`Fallback`), which keeps the failed core's lines: where those are none, `Diverge` runs on it again.
 - **Multi-node cores** (phase 5): a junction whose street to another car-road junction is under 30 m is left out of the
   checks (Sion: 565 of 1,017 junctions; TLM splits many crossings into nodes metres apart).

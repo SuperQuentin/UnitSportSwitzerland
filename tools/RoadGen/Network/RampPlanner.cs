@@ -893,8 +893,9 @@ public static class RampPlanner
         // the outline itself (the ramp's left edge line carried to G)
         Line(c, paint, Math.Min(a.G, a.End), Math.Max(a.G, a.End), OutlineAt, (float)PaintEmitter.HighSpeedEdge(a.Ramp.Class), 0, 0);
 
-        // chevrons: a V every ChevronStep from the nose toward G, its point on the gore's middle, pointing to the nose, its arms opening
-        // toward G (#2381, the user: "chevrons are reversed")
+        // chevrons: a V every ChevronStep between the nose and G, its point on the gore's middle, ALWAYS pointing against the
+        // carriageway's travel (toward the traffic coming at it), its arms opening downstream: at an exit toward the nose, at an
+        // entrance toward G (#2381, the user: "chevrons should ALWAYS point toward traffic"; s runs with travel)
         double inner = MainEdgeLine(c) + c.EdgeWidth * 0.5;
         double gLo = Math.Min(a.G, pS), gHi = Math.Max(a.G, pS), dir = a.Exit ? -1 : 1;   // toward G
         var cv = new List<float>();
@@ -912,10 +913,10 @@ public static class RampPlanner
             double outer = OutlineAt(s) - PaintEmitter.HighSpeedEdge(a.Ramp.Class) * 0.5;
             double w = outer - inner;
             if (w < 1.0) continue;   // where the gore is still a sliver near G
-            double mid = (inner + outer) * 0.5, back = Math.Min(w * 0.6, ChevronStep * 0.8), sEnd = s + dir * back;
+            double mid = (inner + outer) * 0.5, back = Math.Min(w * 0.6, ChevronStep * 0.8), sEnd = s + back;
             double outerEnd = OutlineAt(sEnd) - PaintEmitter.HighSpeedEdge(a.Ramp.Class) * 0.5;
             if (outerEnd - inner < 0.6) continue;
-            // the arms go on from the point (toward G) to each edge
+            // the arms go on from the point, downstream, to each edge
             Stroke(c, cv, ci, (s, mid), (sEnd, inner + 0.1), ChevronStroke);
             Stroke(c, cv, ci, (s, mid), (sEnd, outerEnd - 0.1), ChevronStroke);
             stats.Chevrons++;

@@ -13,6 +13,9 @@ public sealed class ArmPlan
 {
     public required int Arm { get; init; }
     public required int LinkId { get; init; }
+    /// <summary>The arm's road's own Randlinien where it is a one-way high-speed road (#2381, <c>PaintEmitter.OneWayEdgeLines</c>):
+    /// offsets in its travel frame, left negative; a free turn's edge lines end on them.</summary>
+    public (float Left, float Right)? EdgeLines { get; init; }
     /// <summary>The junction is at the link's last point (traffic arriving drives along its drawing).</summary>
     public bool AtEnd { get; init; }
     /// <summary>The arm's outward heading (radians, 0 east, counter-clockwise), as <c>SignalArm.Heading</c>.</summary>

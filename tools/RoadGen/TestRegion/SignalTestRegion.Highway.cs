@@ -21,6 +21,8 @@ public static partial class SignalTestRegion
     /// terminal from the bridge) and where its right-turn entrances do (free, before the terminal from outside), m from the axis.
     /// </summary>
     public const double TerminalX = 230, LoopX = 91, RightTurnX = 330;
+    /// <summary>A ramp runs level with the motorway over this many metres from its node there (#2381): along the junction core and the gore.</summary>
+    public const double RampLevelHold = 100;
     /// <summary>Perly's south-west km tile here, and the real one it comes from (the place moves by whole km: tiles keep their coordinates).</summary>
     public const int PerlyTileE = 2910, PerlyTileN = 1316, PerlyRealE = 2496, PerlyRealN = 1112;
     /// <summary>Where the A1 leaves Perly east (real LV95): its two carriageways' ends on the place's edge, out-bound and in-bound, and its heading in.</summary>
@@ -168,7 +170,9 @@ public static partial class SignalTestRegion
             Rows: [Four(foot + 320 - rx)], Rise: [rise, rise, 0, 0]));
 
         // ---- the ramps (TLM Ausfahrt / Einfahrt, one-way, drawn in their traffic's direction), each from the motorway's level to the
-        // street's: level with it over its 20 m there, an even grade down to the motorway's level <c>graded</c> m from it; an exit
+        // street's: level with it over its 20 m there, an even grade down to the motorway's level <c>graded</c> m from it, level with
+        // the motorway over its last RampLevelHold m (a ramp keeps the carriageway's level along the gore and climbs once apart: graded
+        // to the node, the core 40 m long at its shallow split rose 0.5 m to the ramp's side and buried the lane lines, #2381); an exit
         // arrives at its terminal in four lanes, two left and two right (#2381: pockets opening beside its one lane)
         void Ramp(string id, string cls, (double X, double Y)[] pts, bool exit, double graded = 0)
         {
@@ -177,6 +181,7 @@ public static partial class SignalTestRegion
             var along = new double[at.Length];
             for (int i = 1; i < at.Length; i++) along[i] = total += Dist(at[i - 1], at[i]);
             if (graded <= 0) graded = total;
+            graded = Math.Min(graded, total - RampLevelHold);
             double Rise(double d) => rise * Math.Clamp(1 - (d - 20) / Math.Max(1, graded - 20), 0, 1);
             double[] r = along.Select(s => Rise(exit ? total - s : s)).ToArray();
             DesignStretch[] rows = exit

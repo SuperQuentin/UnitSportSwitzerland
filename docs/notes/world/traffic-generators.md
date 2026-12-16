@@ -35,7 +35,10 @@
   stretch between two lights carries each junction's own endpoint, each taking the other's traffic: no double feeding), or 15 m
   short of the next unlit junction or dead end; lights closer than 150 m (`ClusterReach`: J5a/J5b, the staggered J9) are one
   junction for the traffic: no endpoint between them, the cars carry on through both by the next lights' shares from the arm
-  they arrive on. Walkers: on either sidewalk of each arm with a crossing, 40 m out, each over the crossing to the other (the
+  they arrive on. **Free turns** (#2381, the parclo's loops and right turns, "noone takes this loop ramp"): an arm's walk
+  passes an unlit node where only one-way roads leave beside its own road; each such road gets a car destination 80 m along it
+  (`FreeTurnOut`), and `FreeTurnShare` (0.3) of the cars passing it take it: those coming in on top of the lights' demand
+  (the arm's generator), those going out split off before the arm's destination (or the paired lights beyond). Walkers: on either sidewalk of each arm with a crossing, 40 m out, each over the crossing to the other (the
   region's walk graph has no way round a corner: its corners are riders' paths). Trams: 60 m in from each tram track end, a
   generator where the trams keep right (a double track both ways), a tram every 6 min each way (`TramHeadwayMinutes`).
 - **Rates** (`SignalCapacity`, tools/TerrainFormat, one formula for every junction): per movement (`SignalPlan.Movements`),
