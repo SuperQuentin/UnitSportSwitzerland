@@ -338,8 +338,8 @@ public static class FurconStageModels
         float hx = width / 2 - 0.15f, hz = depth / 2 - 0.15f, top = -0.12f;
         Bunting(s, new Vector3(-hx, top, -hz), new Vector3(hx, top, -hz));
         Bunting(s, new Vector3(-hx, top, hz), new Vector3(hx, top, hz));
-        Bunting(s, new Vector3(-hx, top, -hz + 0.4f), new Vector3(-hx, top, hz - 0.4f));   // the side strings stop short of the corners: where two strings met their pennants sat 3.5 mm apart (zfight)
-        Bunting(s, new Vector3(hx, top, -hz + 0.4f), new Vector3(hx, top, hz - 0.4f));
+        Bunting(s, new Vector3(-hx, top, -hz + 0.62f), new Vector3(-hx, top, hz - 0.55f));   // the side strings stop short of the corners: where two strings met their pennants sat 3.5 mm apart (zfight)
+        Bunting(s, new Vector3(hx, top, -hz + 0.62f), new Vector3(hx, top, hz - 0.55f));
         bool alongX = width >= depth;
         for (int k = 0; k < 2; k++)
         {
@@ -384,10 +384,10 @@ public static class FurconStageModels
         {
             var at = At((k + 0.5f) / n);
             var c = colours[k % 3];
-            // three blocks stepping down and in: a pennant
-            s.Box(at + Vector3.Down * 0.062f, new Vector3(0.15f, 0.1f, 0.02f) * flat, c);
-            s.Box(at + Vector3.Down * 0.142f, new Vector3(0.1f, 0.07f, 0.02f) * flat, c);
-            s.Box(at + Vector3.Down * 0.202f, new Vector3(0.05f, 0.05f, 0.02f) * flat, c);
+            // three blocks stepping down and in: a pennant (they touch, never overlap, and the first hangs 1 cm clear of the cord: overlapping blocks shared faces and z-fought)
+            s.Box(at + Vector3.Down * 0.074f, new Vector3(0.15f, 0.1f, 0.02f) * flat, c);
+            s.Box(at + Vector3.Down * 0.1565f, new Vector3(0.1f, 0.065f, 0.02f) * flat, c);
+            s.Box(at + Vector3.Down * 0.214f, new Vector3(0.05f, 0.05f, 0.02f) * flat, c);
         }
     }
 
