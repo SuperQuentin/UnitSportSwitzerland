@@ -1239,14 +1239,29 @@ public static class BuildingFootprint
                     var p = fp.Center + fp.AxisU * mx + fp.AxisV * mz;
                     var dir = fp.AxisU * fx + fp.AxisV * fz;
                     var half = (alongX ? fp.AxisU : fp.AxisV) * ((alongX ? u.X1 - u.X0 : u.Z1 - u.Z0) / 2);
+                    // the facing run's overlap with the unit along it, m
+                    float Over(Cand c)
+                    {
+                        var t = new Vector2(-c.Normal.Y, c.Normal.X);
+                        float a0 = t.Dot(p - half), a1 = t.Dot(p + half);
+                        return Math.Min(Math.Max(a0, a1), c.S1) - Math.Max(Math.Min(a0, a1), c.S0);
+                    }
+                    // the street's facade across the unit (#2432): the front-most run facing its way in its half of the building
+                    float front = float.MaxValue;
+                    foreach (var c in ranked)
+                    {
+                        float r = c.Normal.Dot(p) - c.Offset;
+                        if (c.Normal.Dot(dir) >= UnitTurn && r >= -1.5f && r < front && c.Offset > c.Normal.Dot(fp.Center)
+                            && Over(c) >= UnitDoorWidth + 0.8f) front = r;
+                    }
                     foreach (var c in ranked)
                     {
                         // the plan box is a rectangle round the outline (#2386): an old town's crooked street facade stands up to
                         // UnitRecess inside the box's edge, so a unit's wall is the facing run behind its edge, not only the one on it;
                         // along a long crooked row (Lutry's Grand-Rue, #2432) the facade bends up to UnitTurn off the box's side and
-                        // stands further in, anywhere in the outer half of the building on the unit's side
-                        float recess = c.Normal.Dot(p) - c.Offset, outward = c.Offset - c.Normal.Dot(fp.Center);
-                        bool own = recess <= UnitRecess || outward >= (fx != 0 ? fp.Width : fp.Depth) / 4;
+                        // stands further in: the front-most facing run across the unit is its facade, however far in
+                        float recess = c.Normal.Dot(p) - c.Offset;
+                        bool own = recess <= UnitRecess || (recess <= front + 0.5f && c.Offset > c.Normal.Dot(fp.Center));
                         if (c.Normal.Dot(dir) < UnitTurn || !own || recess < -1.5f) { if (StreetShops.Why != null) tally[0]++; continue; }
                         var t = new Vector2(-c.Normal.Y, c.Normal.X);
                         float a0 = t.Dot(p - half), a1 = t.Dot(p + half);

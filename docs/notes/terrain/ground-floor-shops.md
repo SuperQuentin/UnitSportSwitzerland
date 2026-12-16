@@ -73,9 +73,10 @@ shopfront; an old town's blocks of flats showed blank ground floors.
   point (a cored block's shops sit inside the outline). The roof test is on the wall, not 1.2 m past the point. A refused
   spot slides along the run in 0.6 m steps (`UnitSlides`).
 - **Crooked rows (#2432)**: a long old-town row's facade bends and stands well inside its plan box (Lutry's block #9, about
-  70 m: its runs 9-15 m in). A unit also takes a run turned up to `UnitTurn` (35°) off its side whose plane lies in the outer
-  half of the building on that side (a quarter of the box's extent out from its centre); `At`'s courtyard and roof tests still
-  keep inner walls out. `--why` names the nearest run of a unit that finds none (turn, how far in, overlap).
+  70 m: its runs 9-15 m in). A unit also takes a run turned up to `UnitTurn` (35°) off its side that is the front-most run
+  facing that way across the unit (within 0.5 m), in the unit's half of the building, however far in: the wall the street
+  sees. A fixed bound (12 m, or the outer quarter of the box) left most of #9's units out. `At`'s courtyard and roof tests
+  still keep inner walls out. `--why` names the nearest run of a unit that finds none (turn, how far in, overlap).
 - **Narrow fronts (#2432)**: `VenueFront.MinSpan` (3.2 m: the door and a full bay each side) is a venue's front. A shop's main
   door or a unit takes `VenueFront.Fit`: all the wall round it where a `MinBay` (0.45 m) pane fits each side (about 2 m), else
   the door alone under its fascia (`DoorOnly`: no plinth, sill rail or bays; the word, sign and goods stay) on a street wall of
