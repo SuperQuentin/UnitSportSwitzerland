@@ -63,8 +63,9 @@ public static class RangeParts
             if (lift > 0.02)
             {
                 double low = Math.Min(Math.Min(ground(x - p / 2, ButtFrontZ), ground(x + p / 2, ButtFrontZ)), Math.Min(ground(x - p / 2, WallFront), ground(x + p / 2, WallFront))) - 0.2;
-                var c = new Vector3((float)x, (float)((low + yg) / 2), (float)((ButtFrontZ + WallFront) / 2));
-                var size = new Vector3((float)p, (float)(yg - low), (float)(WallFront - ButtFrontZ));
+                const float back = ButtFrontZ - 0.02f;   // a little into the bank: flush with its timber face the two flicker
+                var c = new Vector3((float)x, (float)((low + yg) / 2), (back + WallFront) / 2);
+                var size = new Vector3((float)p, (float)(yg - low), WallFront - back);
                 m.Box(c, size, Concrete);
                 body.Add((c, size));
             }
@@ -270,6 +271,9 @@ public static class RangeParts
     /// <summary>Which lanes get a mat (rifle and 50 m pistol) and which a table (25 m and shorter): the same rule as the face.</summary>
     public static bool HasMat(int distanceM) => distanceM >= 50 || distanceM == 0;
 
+    /// <summary>A closed lane's barrier, m in front of the pad's rear: clear of the canopy's posts there.</summary>
+    private const float BarrierIn = 0.2f;
+
     /// <summary>The steps up to a raised platform rise at most this much each, m.</summary>
     public const double StepRise = 0.18;
 
@@ -314,9 +318,9 @@ public static class RangeParts
                 {
                     // closed: a red and a white rail across the back of the pad, where one comes on to it (a shorter range may fire from it: nothing in front)
                     foreach (var (h, c) in new[] { (0.85f, Red), (0.6f, Plate) })
-                        m.Box(new Vector3(x, top + h, z0 - 0.12f), new Vector3((float)pw - 0.1f, 0.12f, 0.04f), c);
+                        m.Box(new Vector3(x, top + h, z0 - BarrierIn), new Vector3((float)pw - 0.1f, 0.12f, 0.04f), c);
                     foreach (float sx in new[] { -1f, 1f })
-                        m.Box(new Vector3(x + sx * ((float)pw / 2 - 0.08f), top + 0.45f, z0 - 0.12f), new Vector3(0.05f, 0.9f, 0.05f), Pole);
+                        m.Box(new Vector3(x + sx * ((float)pw / 2 - 0.09f), top + 0.45f, z0 - BarrierIn), new Vector3(0.05f, 0.94f, 0.07f), Pole);
                 }
                 else if (mats)
                     m.Box(new Vector3(x, top + 0.015f, (float)f.Z), new Vector3(Math.Min(0.8f, (float)pw - 0.1f), 0.03f, 2.0f), Mat);

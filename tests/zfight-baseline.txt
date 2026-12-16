@@ -608,6 +608,7 @@
 382.9	Figures / Skinned - Dancing
 1277	Figures / Skinned - Dress, seated
 382.8	Figures / Skinned - Driving
+385.3	Figures / Skinned - Lying behind a rifle
 200.8	Figures / Skinned - Robe, running
 3454.2	Figures / Skinned - Ruffle, running
 382.9	Figures / Skinned - Sprinting
