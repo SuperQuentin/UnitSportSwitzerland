@@ -256,7 +256,9 @@ varying float relief_len;
 
 vec3 town_dress(vec3 col, int dress, vec2 q, vec2 lo, vec2 hi, float cell_y, float storey_h, float u, float run_len,
         float y_m, bool windowed, bool opening, float px, float legible) {
-    vec3 raised = col * 1.15 + 0.06;
+    // a moulding a shade lighter than its wall; on a pale wall (where lighter clips to white) a shade darker
+    float lum = max(col.r, max(col.g, col.b));
+    vec3 raised = mix(col * 1.15 + 0.06, col * 0.88, smoothstep(0.62, 0.82, lum));
     float k = legible;
     if (dress == 3) {
         // the quoins: long and short stones in turn up each end of the run, a sunk joint round each
