@@ -191,14 +191,15 @@ public static partial class BuildingMeshBuilder
     private sealed record PlinthFront(List<WallRun> Runs, float Storey, int Count, Color Wall, HashSet<(float, float, float)>? Semi);
 
     /// <summary>
-    /// The facade a lifted building's footings continue (#2423), or null where they stay plain footings: a building with a
-    /// window grid of its own storeys (not a castle, a church's part, a garage, a big box or a hall venue), lifted, in a town
-    /// (<see cref="TownBlocks.Town"/>): there no regional look recolours its walls, so <see cref="WallColor"/> is theirs.
+    /// The facade a building's footings continue (#2423), or null where they stay plain footings: a building with a window
+    /// grid of its own storeys (not a castle, a church's part, a garage, a big box or a hall venue), in a town. Lifted or not:
+    /// a base standing over a street that falls away (Lausanne's Madeleine) showed the same blank band as a lifted floor's.
+    /// In a town (<see cref="TownBlocks.Town"/>) no regional look recolours the walls, so <see cref="WallColor"/> is theirs.
     /// </summary>
     private static PlinthFront? PlinthFrontOf(BuildingTile tile, BuildingTypeMap types, int bi, ChunkGrid ground)
     {
         var b = tile.Buildings[bi];
-        if (b.FloorLift <= 0f || b.Kind == BuildingKind.Garage || types.PartOf(bi) != BuildingPart.None || types.CastleOf(bi) >= 0
+        if (b.Kind == BuildingKind.Garage || types.PartOf(bi) != BuildingPart.None || types.CastleOf(bi) >= 0
             || RebuiltRuin(tile, types, bi)) return null;
         var type = types.TypeOf(bi);
         if (type == BuildingType.Ikea || Venues.Planned(Venues.HallOf(types, bi))) return null;
