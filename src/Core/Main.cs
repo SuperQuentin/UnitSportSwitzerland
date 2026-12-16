@@ -64,7 +64,6 @@ public partial class Main : Node
 		SetWindowTitle(GetWindow());
 		MouseCapture.PassTestWindowThrough();
 		GameSettings.LowerTestPriority();
-		GameSettings.RaiseMainThread();
 		// a test run's peak memory as it grows (#1702): a killed server never reaches _ExitTree
 		if (GameSettings.TestRun)
 		{
