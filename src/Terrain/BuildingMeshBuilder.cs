@@ -39,7 +39,7 @@ public static partial class BuildingMeshBuilder
     public const float BlindGroundFlag = 0.25f;
 
     /// <summary>
-    /// UV2.y of a wall run with a semi-basement (#2423): in an old town or a centre, where the street falls at least
+    /// UV2.y of a wall run with a semi-basement (#2423): in a town (<see cref="TownBlocks.Town"/>: an old town, a centre or a city's residential streets), where the street falls at least
     /// <see cref="SemiBasementDrop"/> under the lifted ground floor along the run's foot, the plinth under the floor
     /// (facade v &lt; 0) gets a storey of windows of its own over its stone base, as a sloped old town's houses have.
     /// Every other test in the shader reads it as plain (0).
@@ -457,7 +457,7 @@ public static partial class BuildingMeshBuilder
             if (storey > 0f) WallRuns(b, spireFrom, runs);
             // a sloped town street's semi-basements (#2423): the wall runs whose foot falls far under the lifted floor
             var semi = storey > 0f && !castle && uv2.Y == 0f && ground != null && b.FloorLift > 0f && part == BuildingPart.None
-                && RegionalLooks.PlaceOf(tile, b) is SettlementClass.OldTown or SettlementClass.CityCentre
+                && TownBlocks.Town(RegionalLooks.PlaceOf(tile, b))
                 ? SemiBasements(tile, b, spireFrom, runs, ground) : null;
 
             // first pass: where each pitched roof plane starts and ends up its slope, so every
