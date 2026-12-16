@@ -140,13 +140,14 @@ The hotel and hostel plans, the lounges' fans and suit heat, the dining hall's m
 
 - **Layout** (`ConRules = 2`, so stored plans regenerate: `GroupPrint`): `LodgingRules.cs` (plain C#, `LodgingRulesTests`) plans the whole building in one frame
   from `PlanOutline.Wings`; `InteriorGenerator.Lodging.cs` turns that into rooms, flights, toilets, street doorways and windows. Never the cored plan or its
-  treemap, which put bedrooms behind bedrooms. Each wing is a 2.4 m corridor along its long axis with a row of rooms each side (one side under 10.4 m wide: two
-  rows would be under 4 m deep; a wing under 5.2 m is left out); the wings' corridors meet through 2.4 m passages **on every floor**, so a small wing needs no stair
+  treemap, which put bedrooms behind bedrooms. Each wing is a 2.4 m corridor along its long axis with a row of rooms each side (one side under 11.4 m wide: two
+  rows would be under 4.5 m deep; a wing under 6.9 m is left out); the wings' corridors meet through 2.4 m passages **on every floor**, so a small wing needs no stair
   (a wing from 24 m long has one). A bedroom or dorm has one door, onto the corridor, and a window; a stretch with no facade is a store.
-  Widths: public doors, flights and landings 1.8 m, arches 2.0 m, bedroom doors 1.0 m, risers at most 0.18 m.
+  Sizes: a room someone sleeps or sits in is at least 4.5 m a side (a 2.05 m bed, 1.8 m for two fursuits to pass, a 0.6 m wardrobe); bedrooms are made for 32 m2,
+  dorms for 32 to 50 (7 m2 a bunk): fewer, larger rooms. Flights and landings 1.9 m, so 1.8 clear of the handrails; public doors 1.8 m, arches 2.0 m, bedroom doors 1.0 m, risers at most 0.18 m.
   `Build` tries each side for a narrow wing's corridor and each wing end for the big room, and keeps the cheapest layout.
   Hotel ground floor: lobby 60 m2 behind the main door, ballroom 250 across a wing's end (two storeys high from three floors up), dining 150 with the kitchen
-  beside it through a hatch, den, conference 48, bar 48, lounge 42, washrooms. Hostel: lobby, canteen 90 (`ConDining`) and kitchen with the hatch, common room 60,
+  beside it through a hatch, den, conference 60, bar 56, lounge 54, washrooms. Hostel: lobby, canteen 90 (`ConDining`) and kitchen with the hatch, common room 70,
   conference, washrooms, no dorm there. Too small: conference, bar, lounge, den go in that order (`DropOrder`), never the lobby, dining room, washrooms or stair;
   then the biggest wing alone, the box, and last one hall.
   The rooms stay rectangles (no `FitOutline`): the real hotel's facades stand about 30 degrees off its box, so its wings cover 66 % of the outline, the hostel's 81 %;

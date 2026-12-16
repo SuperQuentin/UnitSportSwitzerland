@@ -169,10 +169,10 @@ public static partial class InteriorGenerator
         for (int i = 0; i < 2; i++) TryPlace(l, f, r, new Piece(FurnitureType.Plant, 0.5f, 0.5f, 1.4f, true), placed, blocked, rng);
     }
 
-    /// <summary>A dorm: its bunks by area (2 to 10, 5.2 m2 a bunk) along the walls, a wardrobe.</summary>
+    /// <summary>A dorm: its bunks by area (2 to 8, 7 m2 a bunk, so that a larger room is roomier and not fuller) along the walls, a wardrobe.</summary>
     private static void ConDorm(InteriorLayout l, int f, RoomPlan r, List<RectPlan> placed, List<RectPlan> blocked, Random rng)
     {
-        int bunks = Math.Clamp((int)MathF.Round(r.Area / 5.2f), 2, 10);   // a dorm of 2 to 10 bunks
+        int bunks = Math.Clamp((int)MathF.Round(r.Area / 7f), 2, 8);
         for (int i = 0; i < bunks; i++) TryPlace(l, f, r, new Piece(FurnitureType.BunkBed, 0.9f, 2.0f, 1.7f, true), placed, blocked, rng);
         TryPlace(l, f, r, new Piece(FurnitureType.Wardrobe, 1.2f, 0.6f, 1.9f, true), placed, blocked, rng);
     }

@@ -69,6 +69,7 @@ public class LodgingRulesTests
                 var u = fl.Rooms[r].Use;
                 if (u != LodgeUse.Washroom) Assert.True(seen.Contains(r), $"{name} floor {f}: {u} {fl.Rooms[r].R} is not reached by the corridors");
                 if (!Sleeps(u)) continue;
+                Assert.True(fl.Rooms[r].R.Area >= 20, $"{name} floor {f}: a {u} of {fl.Rooms[r].R.Area:F0} m2");
                 var ways = fl.Doors.Where(d => d.A == r || d.B == r).ToList();
                 Assert.Single(ways);
                 Assert.Equal(LodgeUse.Corridor, fl.Rooms[ways[0].A == r ? ways[0].B : ways[0].A].Use);
@@ -88,7 +89,7 @@ public class LodgingRulesTests
             foreach (var r in fl.Rooms)
             {
                 float least = Math.Min(r.R.W, r.R.D);
-                Assert.True(least >= (r.Use switch { LodgeUse.Storage => 1.0f, LodgeUse.Corridor or LodgeUse.Passage => 2.4f, LodgeUse.Washroom => 2.0f, _ => 3.0f }) - 0.01f, $"{name}: a {r.Use} {r.R.W:F2} x {r.R.D:F2} m");
+                Assert.True(least >= (r.Use switch { LodgeUse.Storage => 1.0f, LodgeUse.Corridor or LodgeUse.Passage => 2.4f, LodgeUse.Washroom => 2.0f, LodgeUse.Office or LodgeUse.Kitchen or LodgeUse.Showers => 3.2f, LodgeUse.Stair => 4.0f, _ => 4.5f }) - 0.01f, $"{name}: a {r.Use} {r.R.W:F2} x {r.R.D:F2} m");
             }
             foreach (var d in fl.Doors)
             {
@@ -104,12 +105,12 @@ public class LodgingRulesTests
         }
         foreach (var s in p.Stairs)
         {
-            Assert.True(Math.Min(s.A1 - s.A0, s.B1 - s.B0) >= 1.8f - 0.01f, $"{name}: flights {s.A1 - s.A0:F2} and {s.B1 - s.B0:F2} m wide");
-            Assert.Equal(1.8f, Math.Abs(s.End - s.Turn), 0.01f);
+            Assert.True(Math.Min(s.A1 - s.A0, s.B1 - s.B0) - 0.03f >= 1.8f, $"{name}: flights {s.A1 - s.A0:F2} and {s.B1 - s.B0:F2} m wide");
+            Assert.True(Math.Abs(s.End - s.Turn) >= 1.8f, $"{name}: a half landing {Math.Abs(s.End - s.Turn):F2} m deep");
             float half = (hostel ? 4.18f : 3.46f) / 2;
             Assert.True(half / MathF.Round(Math.Abs(s.Turn - s.Foot) / LodgingRules.Tread) <= 0.1801f, $"{name}: steep");
             float foot = s.AlongX ? Math.Min(Math.Abs(s.Foot - s.Well.X0), Math.Abs(s.Foot - s.Well.X1)) : Math.Min(Math.Abs(s.Foot - s.Well.Z0), Math.Abs(s.Foot - s.Well.Z1));
-            Assert.True(foot >= 1.8f - 0.01f, $"{name}: {foot:F2} m before the stair");
+            Assert.True(foot - LodgingRules.Finish - 0.06f >= 1.8f - 0.001f, $"{name}: {foot:F2} m before the stair");
         }
         Assert.NotEmpty(p.Stairs);
     }
@@ -155,8 +156,8 @@ public class LodgingRulesTests
         Assert.Equal(2, hotel.Floors[0].Rooms.First(r => r.Use == LodgeUse.Ballroom).Span);
         var hostel = Plan(true, RealHostel, new LodgeStreetDoor(0, -13.1f, -10.9f, 0, -1, 1.8f));
         Assert.Empty(hostel.Dropped);
-        Assert.InRange(hostel.Floors[0].Rooms.First(r => r.Use == LodgeUse.Dining).R.Area, 75, 110);
-        Assert.Contains(hostel.Floors[0].Rooms, r => r.Use == LodgeUse.Conference && r.R.Area >= 28);
+        Assert.InRange(hostel.Floors[0].Rooms.First(r => r.Use == LodgeUse.Dining).R.Area, 75, 115);
+        Assert.Contains(hostel.Floors[0].Rooms, r => r.Use == LodgeUse.Conference && r.R.Area >= 36);
     }
 
     [Fact]

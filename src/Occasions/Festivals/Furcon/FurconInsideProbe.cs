@@ -138,6 +138,7 @@ public partial class FurconInsideProbe : Node
             {
                 var ways = r.Openings.Where(o => o.Kind is OpeningKind.Door or OpeningKind.Arch or OpeningKind.Entry).ToList();
                 if (r.Type is RoomType.Bedroom or RoomType.Dorm && !(ways.Count == 1 && ways[0].Other >= 0 && rooms[ways[0].Other].Type == RoomType.Corridor)) wrong.Add($"floor {f}: a {r.Type} with {ways.Count} ways, not one off a corridor");
+                if (r.Type is RoomType.Bedroom or RoomType.Dorm or RoomType.ConDining or RoomType.ConBar or RoomType.FurLounge or RoomType.Conference && Math.Min(r.Width, r.Depth) < 4.49f) wrong.Add(FormattableString.Invariant($"floor {f}: a {r.Type} {r.Width:F2} x {r.Depth:F2} m"));
                 if (r.Type is RoomType.Corridor && Math.Min(r.Width, r.Depth) < 2.39f) wrong.Add(FormattableString.Invariant($"floor {f}: a corridor {r.Width:F2} x {r.Depth:F2} m"));
                 if (r.Type is RoomType.Lobby or RoomType.ConDining or RoomType.Ballroom or RoomType.ConBar or RoomType.DealersHall or RoomType.FurLounge or RoomType.Conference or RoomType.Corridor or RoomType.Stairwell)
                     foreach (var o in ways.Where(o => o.Other >= 0 && o.Width < 1.79f && rooms[o.Other].Type is RoomType.Corridor && r.Type != RoomType.Corridor)) wrong.Add(FormattableString.Invariant($"floor {f}: a {o.Width:F2} m way into the {r.Type}"));
@@ -154,7 +155,7 @@ public partial class FurconInsideProbe : Node
                     }
                 }
             }
-            foreach (var fl in l.Floors[f].AllFlights().Where(fl => fl.X1 - fl.X0 < 1.79f)) wrong.Add(FormattableString.Invariant($"floor {f}: a flight {fl.X1 - fl.X0:F2} m wide"));
+            foreach (var fl in l.Floors[f].AllFlights().Where(fl => fl.X1 - fl.X0 < 1.83f)) wrong.Add(FormattableString.Invariant($"floor {f}: a flight {fl.X1 - fl.X0:F2} m wide"));
         }
         Check(wrong.Count == 0, $"{what}: one door a bedroom, room to pass, room at the desks{(wrong.Count == 0 ? "" : ": " + string.Join("; ", wrong.Take(6)))}");
     }

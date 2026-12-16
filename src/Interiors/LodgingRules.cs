@@ -69,18 +69,23 @@ public static class LodgingRules
 {
     /// <summary>Clear widths, m: a corridor or passage, a public door or a stair flight, an arch between corridors, a private room's door.</summary>
     public const float Corridor = 2.4f, Public = 1.8f, Arch = 2.0f, Private = 1.0f;
-    /// <summary>A stair: a flight's and a landing's least clear size, the well between the flights, the highest riser, a tread.</summary>
-    public const float Flight = 1.8f, StairEye = 0.15f, RiserMax = 0.18f, Tread = 0.28f;
+    /// <summary>A stair: a flight's and a landing's least size (1.8 m and what the handrails take: 3 cm in a flight, 6 on the top landing), the well between the flights, the highest riser, a tread.</summary>
+    public const float Flight = 1.9f, StairEye = 0.15f, RiserMax = 0.18f, Tread = 0.28f;
     /// <summary>The finish of a wall: a room's clear size is its rectangle less this on each side (<c>InteriorGenerator.WallInset</c>).</summary>
     public const float Finish = 0.06f;
-    /// <summary>The narrowest wing used, and the least depth of a row of rooms: a wing without room for two rows of it has one.</summary>
-    public const float MinWing = 5.2f, MinRow = 4.0f;
-    /// <summary>The least width of a room along its corridor.</summary>
-    public const float MinRoom = 3.2f;
+    /// <summary>
+    /// The least side of a room someone sleeps or sits in, m: a bed 2.05 m long, 1.8 m for two to pass at its foot, a wardrobe 0.6 m deep. It is the
+    /// least depth of a row of rooms (a wing without room for two such rows has one) and the least width of a room along its corridor.
+    /// </summary>
+    public const float MinRoom = 4.5f, MinRow = MinRoom;
+    /// <summary>The narrowest wing used, and the least width of an office or a kitchen.</summary>
+    public const float MinWing = Corridor + MinRow, MinService = 3.2f;
+    /// <summary>What a bedroom is made for, and the least and most of a dorm, m2: fewer, larger rooms rather than many small ones.</summary>
+    public const float BedroomArea = 32, DormLeast = 32, DormMost = 50;
 
     /// <summary>The ground floor's public rooms' target areas, m2.</summary>
-    public const float LobbyArea = 60, DiningArea = 150, CanteenArea = 90, KitchenArea = 32, BallroomArea = 250, BarArea = 48, LoungeArea = 42,
-        CommonArea = 60, ConferenceArea = 48, OfficeArea = 18;
+    public const float LobbyArea = 60, DiningArea = 150, CanteenArea = 90, KitchenArea = 32, BallroomArea = 250, BarArea = 56, LoungeArea = 54,
+        CommonArea = 70, ConferenceArea = 60, OfficeArea = 20;
 
     /// <summary>What a footprint too small gives up, first to last.</summary>
     public static readonly LodgeUse[] DropOrder = [LodgeUse.Conference, LodgeUse.Bar, LodgeUse.Lounge, LodgeUse.Den, LodgeUse.Ballroom];
@@ -388,7 +393,7 @@ public static class LodgingRules
             if (w.A1 - w.A0 - room - _zones.Where(z => z.W == w).Sum(z => z.A1 - z.A0) < 6f) return false;
             _zones.Add(new Zone(w, a0, a1, use, e, !hostel && floors >= 3 ? 2 : 1));
             float aspect = Math.Max(w.Wide / room, room / w.Wide);
-            _p.Cost += 3 * Math.Max(0, 1 - w.Wide * room / target) + Math.Max(0, aspect - 1.8f) + 0.02f * Far(w, (a0 + a1) / 2, w.Mid);
+            _p.Cost += 15 * Math.Max(0, 1 - w.Wide * room / target) + Math.Max(0, aspect - 1.8f) + 0.02f * Far(w, (a0 + a1) / 2, w.Mid);
             return true;
         }
 
@@ -535,7 +540,7 @@ public static class LodgingRules
                     float target = hostel ? CanteenArea : DiningArea;
                     if (!Put(LodgeUse.Dining, target + KitchenArea, (target + KitchenArea) * 0.4f)) return false;
                     var both = _cuts[^1];
-                    float k = Math.Max(MinRoom, (both.A1 - both.A0) * KitchenArea / (target + KitchenArea));
+                    float k = Math.Max(MinService, (both.A1 - both.A0) * KitchenArea / (target + KitchenArea));
                     bool far = Far(both.Row.W, both.A0, both.Row.W.Mid) > Far(both.Row.W, both.A1, both.Row.W.Mid);
                     _cuts[^1] = far ? both with { A0 = both.A0 + k } : both with { A1 = both.A1 - k };
                     _cuts.Add(far ? new Cut(both.Row, both.A0, both.A0 + k, LodgeUse.Kitchen) : new Cut(both.Row, both.A1 - k, both.A1, LodgeUse.Kitchen));
@@ -543,9 +548,9 @@ public static class LodgingRules
                 }
                 case LodgeUse.Den: return Put(use, 0, 0);   // as long as its desks need
                 case LodgeUse.Washroom: return Put(use, 0, 0);
-                case LodgeUse.Conference: return Put(use, ConferenceArea, 28);
-                case LodgeUse.Bar: return Put(use, BarArea, 26);
-                case LodgeUse.Lounge: return Put(use, hostel ? CommonArea : LoungeArea, 24);
+                case LodgeUse.Conference: return Put(use, ConferenceArea, 36);
+                case LodgeUse.Bar: return Put(use, BarArea, 34);
+                case LodgeUse.Lounge: return Put(use, hostel ? CommonArea : LoungeArea, 32);
                 default: Put(use, OfficeArea, 10); return true;   // nice to have
             }
         }
@@ -579,8 +584,9 @@ public static class LodgingRules
                     }
                     else
                     {
-                        len = Math.Min(g.Len, Math.Max(target / depth, use is LodgeUse.Office or LodgeUse.Kitchen ? MinRoom : 4.4f));
-                        if (len * depth < min || len < MinRoom) continue;
+                        float least = use is LodgeUse.Office or LodgeUse.Kitchen or LodgeUse.Showers ? MinService : MinRoom;
+                        len = Math.Min(g.Len, Math.Max(target / depth, least));
+                        if (len * depth < min || len < least) continue;
                         cost = 2 * Math.Abs(len * depth - target) / target + 0.6f * Math.Max(0, Math.Max(len / depth, depth / len) - 1.8f);
                     }
                     if (!Leaves(g, len, start)) { cost += 0.15f * (g.Len - len); len = g.Len; }
@@ -631,7 +637,7 @@ public static class LodgingRules
                 else
                 {
                     Put(LodgeUse.Washroom, 0, 0, null, f, extra);
-                    if (f == 1) Put(LodgeUse.Lounge, LoungeArea, 24, null, f, extra);
+                    if (f == 1) Put(LodgeUse.Lounge, LoungeArea, 32, null, f, extra);
                 }
             }
             cells.AddRange(extra);
@@ -712,19 +718,18 @@ public static class LodgingRules
             var widths = new List<float>();
             if (hostel && sleeps)
             {
-                // dorms of 20 to 45 m2
                 for (float left = len; left > 0.01f;)
                 {
-                    float want = Math.Max(MinRoom + 0.2f, (20 + 25 * (float)rng.NextDouble()) / depth);
-                    if (left - want < MinRoom + 0.2f) want = left > 2 * (MinRoom + 0.2f) && left > 60 / depth ? left / 2 : left;
+                    float want = Math.Max(MinRoom, (DormLeast + (DormMost - DormLeast) * (float)rng.NextDouble()) / depth);
+                    if (left - want < Math.Max(MinRoom, DormLeast / depth)) want = left >= 2 * Math.Max(MinRoom, DormLeast / depth) ? left / 2 : left;
                     widths.Add(want);
                     left -= want;
                 }
             }
             else
             {
-                float want = sleeps ? Math.Clamp(28 / depth, 3.7f, 5.2f) : Math.Clamp(24 / depth, MinRoom, 6f);
-                int n = Math.Max(1, (int)(len / want + 0.15f));
+                float want = Math.Clamp((sleeps ? BedroomArea : 24) / depth, MinRoom, 7.2f);
+                int n = Math.Max(1, (int)(len / want + 1e-3f));
                 for (int i = 0; i < n; i++) widths.Add(len / n);
             }
             float at = a0;
