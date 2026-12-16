@@ -325,13 +325,39 @@ public static class OntarioFurniture
             if (PieceOf(p) is not { } piece || piece is not (OntarioPiece.WoodPoleLight or OntarioPiece.LightSingle or OntarioPiece.LightTwin)) continue;
             var (foot, front, right) = Frame(p);
             var kind = piece == OntarioPiece.WoodPoleLight ? StreetLightPiece.CobraDavit : StreetLightPiece.CobraSteel;
+            // a local street's lamps light their stretch only, with dark gaps between them; an arterial's light it all
+            bool local = !Arterial(tile, foot);
             Add(front);
             if (piece == OntarioPiece.LightTwin) Add(-front);
 
             void Add(Vector3 way) =>
-                lights.Add(new StreetLight(kind, foot, way, 0, StreetLights.PoolCentre(kind, foot, way), right, 0f));
+                lights.Add(new StreetLight(kind, foot, way, 0, StreetLights.PoolCentre(kind, foot, way), right, 0f, Narrow: local));
         }
         return lights;
+    }
+
+    /// <summary>
+    /// Whether the car road nearest a pole's foot (within 20 m) is an arterial, by the rule RoadGen placed the poles by
+    /// (<c>TileRewriter.IsArterial</c>: a major road or wider than 11 m). No road near: not one.
+    /// </summary>
+    private static bool Arterial(RoadTile tile, Vector3 foot)
+    {
+        RoadSegment? best = null;
+        float bestD = 20f * 20f;
+        foreach (var seg in tile.Segments)
+        {
+            if (seg.Class > RoadClass.Square || seg.Class is RoadClass.Track or RoadClass.Path) continue;
+            var pts = seg.Points;
+            for (int i = 0; i + 5 < pts.Length; i += 3)
+            {
+                float ax = pts[i], az = pts[i + 2], dx = pts[i + 3] - ax, dz = pts[i + 5] - az;
+                float len = dx * dx + dz * dz;
+                float t = len > 1e-6f ? Math.Clamp(((foot.X - ax) * dx + (foot.Z - az) * dz) / len, 0f, 1f) : 0f;
+                float ex = ax + dx * t - foot.X, ez = az + dz * t - foot.Z, d = ex * ex + ez * ez;
+                if (d < bestD) { bestD = d; best = seg; }
+            }
+        }
+        return best != null && (best.Class <= RoadClass.Major || best.Width >= 11f);
     }
 
     private static void Hydrant(List<Part> p)
