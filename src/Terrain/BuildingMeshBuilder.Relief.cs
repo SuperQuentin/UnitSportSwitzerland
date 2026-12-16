@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 using UnitSport.Terrain.Format;
 
@@ -11,8 +12,9 @@ namespace UnitSport.Terrain;
 // call of its own). Built once with the tile, never per frame.
 public static partial class BuildingMeshBuilder
 {
-    /// <summary>Builds without the town dress (no cornices, plain walls): `--balconycheck --relief` measures its cost.</summary>
-    public static bool ReliefOff { get; set; }
+    /// <summary>Builds without the town dress (no cornices, plain walls): `--no-relief` for before/after shots,
+    /// `--balconycheck --relief` measures its cost.</summary>
+    public static bool ReliefOff { get; set; } = System.Environment.GetCommandLineArgs().Contains("--no-relief");
 
     /// <summary>A cornice's profile by dress (metres): the crown's height and reach, the bed moulding's under it.</summary>
     public readonly record struct CorniceProfile(float CrownH, float CrownOut, float BedH, float BedOut);
