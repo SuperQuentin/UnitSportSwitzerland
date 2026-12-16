@@ -292,11 +292,32 @@ public partial class FootPlayer
         Rotation = new Vector3(0, Mathf.LerpAngle(Rotation.Y, want, MathX.Damp(_pDive ? 16f : 14f, dt)), 0);
     }
 
-    /// <summary>The third-person camera's pivot sinks while a marmot (eased), so the view is at its height.</summary>
+    private float _pCamClimb, _pCamArm, _pCamDt;
+
+    /// <summary>The third-person camera's pivot sinks while a marmot (eased), so the view is at its height; it rises again while climbing.</summary>
     private float PaintCameraDrop(float dt)
     {
-        _pCamDrop = Mathf.Lerp(_pCamDrop, PaintMode != null && _pDive ? 0.7f : 0f, MathX.Damp(7f, dt));
+        bool on = PaintMode != null;
+        _pCamDt = dt;
+        _pCamClimb = Mathf.Lerp(_pCamClimb, on && _pClimb ? 1f : 0f, MathX.Damp(3.2f, dt));
+        float target = !on || !_pDive ? 0f : Mathf.Lerp(0.7f, -0.1f, _pCamClimb);
+        _pCamDrop = Mathf.Lerp(_pCamDrop, target, MathX.Damp(7f, dt));
         return _pCamDrop;
+    }
+
+    // While climbing the camera backs off the wall: out along its normal (the pivot would otherwise sit a body's width
+    // from it), a longer arm, a little looking down, all eased by one blend that rises on the grab and falls over the lip.
+    // The arm still shortens at cover behind (ArmReach, snap in and ease out), so nothing pops.
+    private Vector3 PaintCameraPivot => _pCamClimb > 0.001f ? _pWall * (0.9f * _pCamClimb) : Vector3.Zero;
+    // looking down with room behind; with cover close behind (a short arm) it looks up instead, to show the wall's top edge
+    private float PaintCameraPitch => _pCamClimb * Mathf.Lerp(0.32f, -0.22f, Mathf.Clamp((DebugArm.Blend * _pCamArm - 1.5f) / 2f, 0f, 1f));
+    private float PaintCameraArm(float distance)
+    {
+        if (PaintMode == null) return distance;
+        float target = _pCamClimb > 0.001f ? Mathf.Lerp(distance, Mathf.Max(distance, 3.9f), _pCamClimb) : distance;
+        // the arm's speed term (a swimmer at 9 m/s pulls it back by a metre) would collapse in one frame at a wall: smoothed here
+        _pCamArm = _pCamArm <= 0f ? target : Mathf.Lerp(_pCamArm, target, MathX.Damp(5f, _pCamDt));
+        return _pCamArm;
     }
 
     /// <summary>The figure's arms while the marker is up: hanging ready, or raised and aiming while the trigger is held.</summary>

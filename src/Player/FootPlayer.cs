@@ -2818,9 +2818,9 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         _pivotY = float.IsNaN(_pivotY) || Mathf.Abs(pivotTarget - _pivotY) > 6f
             ? pivotTarget
             : Mathf.Lerp(_pivotY, pivotTarget, MathX.Damp(10f, dt));
-        var pivot = new Vector3(GlobalPosition.X, _pivotY, GlobalPosition.Z);
+        var pivot = new Vector3(GlobalPosition.X, _pivotY, GlobalPosition.Z) + PaintCameraPivot;
 
-        var view = new Basis(Vector3.Up, _viewYaw) * new Basis(Vector3.Right, _pitch + _punch);
+        var view = new Basis(Vector3.Up, _viewYaw) * new Basis(Vector3.Right, _pitch + _punch + PaintCameraPitch);
         float shake = CameraShake + SwordShake * GameSettings.Current.ScreenShake;   // a landed blow (#1371) adds to it
         if (shake > 0f)
         {
@@ -2834,6 +2834,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         float speed = MathX.FlatLength(Velocity);
         float distance = Mathf.Lerp(_borrowedThird ? 0f : _zoom + Mathf.Clamp(speed / RunSpeed, 0f, 1.6f) * 0.6f * (1f - face),
             GunAim ? GunCamDistance : ThrowCamDistance, tb);
+        distance = PaintCameraArm(distance);   // longer while climbing in the paint arena (#2408)
 
         // over the right shoulder, or the left once swapped (#460): the swap slides across in an eighth of a second
         float offset = Mathf.Lerp(_borrowedThird ? 0f : ShoulderOffset * (1f - face), GunAim ? GunCamOffset : ThrowCamOffset, tb);

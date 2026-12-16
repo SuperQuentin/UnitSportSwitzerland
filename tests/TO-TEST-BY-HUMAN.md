@@ -9,7 +9,7 @@ Format: `- [ ] what to do → what should happen` under the feature's heading, w
 
 ## Paint arena, phase 1 (issue [#2408](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2408))
 
-`tools/probe.sh -- --world flat --paintarena` (a window), Cartoon:
+`tools/wt.ps1 2408 play -Scratch -- --world flat --paintarena` (a real window, mouse and sound; not `tools/probe.sh`, which is for checks), Cartoon:
 - [ ] Hold fire and walk, paint a path, dive into it, swim, pop up and shoot, dive to refill → is the loop fun, are the speeds right (`PaintTuning`)?
 - [ ] Swim into the painted west end wall of the high lane (paint it first) and climb → smooth over the lip, no jerk, the camera never inside the wall
 - [ ] Camera comfort while diving and climbing (third person) → no nausea, no clipping, no hunting at the lip

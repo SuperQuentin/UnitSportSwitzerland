@@ -65,7 +65,7 @@ public static class PaintMeshes
 
     /// <summary>The swimmer's bump: a half ball 1 m across, flat underneath (its origin on the surface).</summary>
     [Showcase("Paint", "Swimmer bump")]
-    public static Mesh Bump() => _bump ??= new SphereMesh { Radius = 0.5f, Height = 1f, RadialSegments = 10, Rings = 5, IsHemisphere = true };
+    public static Mesh Bump() => _bump ??= new SphereMesh { Radius = 0.5f, Height = 1f, RadialSegments = 32, Rings = 12, IsHemisphere = true };
 
     /// <summary>A ripple: a thin ring lying flat, 1 m across, grown and faded by its user.</summary>
     [Showcase("Paint", "Ripple")]

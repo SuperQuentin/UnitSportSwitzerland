@@ -176,6 +176,7 @@ public partial class PaintCheck : Node3D
             if (On("swim")) await RunsAndSwims();
             if (On("refill")) await Refills();
             if (On("climb")) await Climbs();
+            if (On("climb") || On("climbcam")) await ClimbCamera();
             if (On("enemy")) await EnemyPaint();
             if (On("dummies")) await Dummies();
             if (On("shooter")) await ShooterSplatsAndRespawn();
@@ -312,8 +313,9 @@ public partial class PaintCheck : Node3D
         Expect(grabbed, "swimming into a painted wall climbs it");
         if (grabbed)
         {
-            await Until(() => Local.Y > 1.5f, 2);
-            await Shot("climb", 0.0f);
+            await Until(() => Local.Y > 1.2f, 2);
+            await Shot("climb_cover_behind", 0.0f);
+            Expect(CamDistance() is > 0f and < 2.6f, $"with cover 2 m behind the camera shortens ({F(CamDistance())} m), not through it");
             double maxSide = 0, minX = 99;
             float lastY = Local.Y;
             bool regressed = false;
@@ -360,6 +362,66 @@ public partial class PaintCheck : Node3D
         _move = Vector2.Zero;
         _dive = false;
         await Until(() => !_me.PaintDiving, 3);
+    }
+
+    private float CamDistance() => _me.CameraOrNull is { } c && c.IsInsideTree() ? (c.GlobalPosition - (_me.GlobalPosition + Vector3.Up * 0.3f)).Length() : -1f;
+
+    /// <summary>A wall with open ground behind it (a stall's west face): the camera backs off, shows the top, and never jumps.</summary>
+    private async Task ClimbCamera()
+    {
+        for (float y = 0.4f; y <= 2.0f; y += 0.8f)
+            _arena.Paint(Splat.At(new Vector3(-13.55f, y, -10.2f), 1.6f, PaintTeam.A, (ushort)(90 + (int)(y * 10))));
+        Strip(new Vector3(-17f, 0f, -10.2f), new Vector3(-13.6f, 0f, -10.2f), 1.2f, PaintTeam.A);
+        await Place(new Vector3(-16.5f, 0f, -10.2f), -MathF.PI / 2);
+        _dive = true;
+        await Tick(3);
+        _move = new Vector2(0, -1);
+        bool grabbed = await Until(() => _me.PaintClimbing, 3) >= 0;
+        Expect(grabbed, "the stall's painted west face can be climbed");
+        if (!grabbed || _me.CameraOrNull == null || !_me.CameraOrNull.IsInsideTree())
+        {
+            Log("no camera in this run: the camera checks are skipped");
+            _move = Vector2.Zero; _dive = false;
+            return;
+        }
+        float maxJump = 0f, maxDist = 0f;
+        // the camera's step relative to the body's own (the body snaps to the wall on the grab; the camera must not add to it)
+        var last = _me.CameraOrNull.GlobalPosition - _me.GlobalPosition;
+        void Track()
+        {
+            var c = _me.CameraOrNull!.GlobalPosition - _me.GlobalPosition;
+            float step = (c - last).Length();
+            if (step > 0.2f) Log($"  camera moved {F(step)} m against the body at {Local}, climbing {_me.PaintClimbing}, dist {F(CamDistance())}, arm {_me.DebugArm}");
+            maxJump = MathF.Max(maxJump, step);
+            last = c;
+            if (_me.PaintClimbing && Local.Y > 0.9f) maxDist = MathF.Max(maxDist, CamDistance());
+        }
+        await Until(() => { Track(); return Local.Y > 0.9f; }, 3);
+        Log($"mid: {Local} climbing {_me.PaintClimbing}");
+        await Shot("climb_mid", 0.0f);
+        last = _me.CameraOrNull.GlobalPosition - _me.GlobalPosition;
+        await Until(() => { Track(); return Local.Y > 1.55f; }, 3);
+        await Shot("climb_lip", 0.0f);
+        last = _me.CameraOrNull.GlobalPosition - _me.GlobalPosition;
+        double done = await Until(() => { Track(); return _me.IsOnFloor() && Local.Y > 1.9f; }, 4);
+        Log($"end: {Local} climbing {_me.PaintClimbing} floor {_me.IsOnFloor()} vel {_me.Velocity}");
+        Expect(done > 0, $"climbs onto the stall ({F((float)done)} s)");
+        Expect(maxDist > 3.3f, $"camera backs off the wall while climbing with room behind (up to {F(maxDist)} m from the body)");
+        Expect(maxJump < 0.3f, $"no camera jump from the grab to the landing (largest step against the body {F(maxJump)} m in a physics frame)");
+        // after landing the camera eases back, still without a jump
+        float after = 0f;
+        _move = Vector2.Zero;
+        double t0 = GameClock.Now;
+        while (GameClock.Now - t0 < 1.5)
+        {
+            await Tick();
+            var c = _me.CameraOrNull!.GlobalPosition - _me.GlobalPosition;
+            after = MathF.Max(after, (c - last).Length());
+            last = c;
+        }
+        Expect(after < 0.45f, $"and eases back after the lip (largest step {F(after)} m)");
+        _dive = false;
+        await Until(() => !_me.PaintDiving, 2);
     }
 
     private async Task EnemyPaint()

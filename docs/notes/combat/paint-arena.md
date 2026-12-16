@@ -48,7 +48,7 @@ tests `tests/UnitSportSwitzerland.Tests/PaintArenaTests.cs` (tier 0). The player
 
 ## Sandbox and pictures
 
-- `tools/probe.sh -- --world flat --paintarena [--paintdemo]` opens the arena (100 m up, clear of the flat plane) with the player on spawn A; `--paintarena,<dir>` takes
+- `tools/wt.ps1 2408 play -Scratch -- --world flat --paintarena` to play it (`tools/probe.sh` for pictures and checks); it opens the arena (100 m up, clear of the flat plane) with the player on spawn A; `--paintarena,<dir>` takes
   four pictures `<dir>/<renderer>_{overhead,spawn,wall,middle}.png` and quits (`--rendering-method forward_plus|mobile`, `--resolution 1280x720 --render-scale 1`);
   `--paintbench` paints a 2.5 m splat a frame for 300 frames and reports the cost.
 - **Measured** (RTX 2080 Ti, Windows, Godot 4.7.2): `Apply` of a 2.5 m splat 58-63 us (including JIT warm-up), 12 us for the unit test's mixed scatter; a texture

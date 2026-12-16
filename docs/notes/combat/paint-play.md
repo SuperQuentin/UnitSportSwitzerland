@@ -3,7 +3,7 @@
 
 # Paint arena: playing it (#2408, phase 1, offline)
 
-Play: `tools/probe.sh -- --world flat --paintarena` (a window; `--rendering-method mobile` for the phone path). Code in `src/PaintArena/`
+**Play** (a real window with the mouse and sound): `tools/wt.ps1 2408 play -Scratch -- --world flat --paintarena` (builds, then starts Godot from the worktree; `-Scratch` keeps settings and saves out of the real ones; the game arguments reach the game unchanged, plus `--chunks` to the main checkout's terrain, which the flat world ignores). `tools/probe.sh` is for checks only: its window never takes the mouse and has no sound. Code in `src/PaintArena/`
 (`PaintPlay`, `PaintShots`, `PaintDummies`, `PaintHud`, `PaintMeshes`, `PaintSounds`) and `src/Player/FootPlayer.Paint.cs`. **All numbers are in `PaintTuning.cs`.**
 
 ## Controls (inside the arena only; elsewhere nothing changes)
@@ -24,6 +24,10 @@ Gameplay acts on `PaintIntent` (wish, yaw, pitch, jump, dive, fire); `PaintPlay.
 - `PaintDummies`: five practice dummies (two slide, one shoots slow B shots that paint and can splat you). `ArenaNode` has an invisible lid above the outer walls.
 - Cover on the raised middle (two low walls, two 2 m stalls, twins by `Pair`) and eight 2 m stalls on the ground cut the long eye-height views; the unit test only
   lets the count of clear 25 m lines shrink (50,488 originally, about 2,700 now; zero would need a wall every few metres).
+
+## Camera while climbing
+
+The fault was the arm, not the pivot: horizontal view, an arm of about 3.3 m minus a speed term (a 9 m/s swimmer pulls it back a metre, which vanished in one frame at the wall, a 0.55 m camera jump), looking straight at a wall the 3 m lane filled the screen. Now one blend (rises on the grab, falls over the lip, Damp 3.2) pushes the pivot 0.9 m out along the wall normal, lifts it, lengthens the arm to 3.9 m when there is room, and tilts the view down (up when cover leaves a short arm, to show the top edge); in the arena the arm is smoothed so nothing pops, and `ArmReach` still shortens it at cover (snap in, ease out). The mouse stays free. Outside the arena `PaintMode` is null and nothing changes. Check: 4.16 m from the body on a stall wall, largest camera step against the body 0.09 m from grab to landing; 1.5 m in the 2 m corridor behind the lane's west wall.
 
 ## `--paintcheck`
 
