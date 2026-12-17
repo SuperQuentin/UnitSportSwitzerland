@@ -70,10 +70,28 @@ public partial class PhoneProbe
         if (float.TryParse(CmdArgs.Value("--pnear"), System.Globalization.CultureInfo.InvariantCulture, out float pn)) FootPlayer.NearBefore = pn;
         if (float.TryParse(CmdArgs.Value("--pout"), System.Globalization.CultureInfo.InvariantCulture, out float po)) Avatar.HumanMeshBuilder.PhoneDownOut = po;
         if (float.TryParse(CmdArgs.Value("--plow"), System.Globalization.CultureInfo.InvariantCulture, out float pl)) Avatar.HumanMeshBuilder.PhoneDownLow = pl;
+        if (float.TryParse(CmdArgs.Value("--pblur"), System.Globalization.CultureInfo.InvariantCulture, out float pbl)) FootPlayer.EyeBlur = pbl;
+        if (float.TryParse(CmdArgs.Value("--pturn"), System.Globalization.CultureInfo.InvariantCulture, out float ptu)) FootPlayer.EyeNearTurn = ptu;
         if (int.TryParse(CmdArgs.Value("--pevery"), out int pev)) FootPlayer.EyeWorldEvery = Math.Max(1, pev);
         FootPlayer.LensTest = CmdArgs.Has("--plens0");
         if (float.TryParse(CmdArgs.Value("--pyaw"), System.Globalization.CultureInfo.InvariantCulture, out float pyaw)) { me.LookYaw = -Mathf.DegToRad(pyaw); await Wait(0.8); }
         if (!CmdArgs.Has("--pnoshots")) Shot($"{EyeDir}{tag}_direct.png");
+        if (CmdArgs.Has("--pfilm"))
+        {
+            // for --clip: the phone opens, the cursor goes over the tiles and back, long enough for a blink, and the phone is put away
+            await OpenInEyes(me, phone);
+            var stops = new[] { new Vector2(0.5f, 0.45f), new Vector2(0.17f, 0.62f), new Vector2(0.5f, 0.62f), new Vector2(0.83f, 0.62f), new Vector2(0.83f, 0.86f), new Vector2(0.5f, 0.86f), new Vector2(0.17f, 0.86f) };
+            for (int i = 1; i < 2 * stops.Length; i++)
+                for (int k = 1; k <= 5; k++)
+                {
+                    var uv = stops[(i - 1) % stops.Length].Lerp(stops[i % stops.Length], k / 5f);
+                    var to = WindowAt(me, uv, false);
+                    Input.ParseInputEvent(new InputEventMouseMotion { Position = to, GlobalPosition = to });
+                    await Wait(0.1);
+                }
+            await Press(PlayerInput.Phone, 1.0);
+            return;
+        }
         await OpenInEyes(me, phone);
         Log($"eyes: {me.EyeReport()}");
         if (me.CameraOrNull is { } cam0 && me.PhoneEyeCentre is { } ec) Log($"main camera: near {cam0.Near:F3} fov {cam0.Fov:F1} {(cam0.GlobalPosition - ec).Length() * 100f:F0} cm from the eye, forward dot {(-cam0.GlobalBasis.Z).Dot((ec - cam0.GlobalPosition).Normalized()):F3}");
@@ -103,31 +121,29 @@ public partial class PhoneProbe
         Shot($"{EyeDir}{tag}_contacts_cursor.png");
         if (CmdArgs.Has("--pcost"))
         {
-            // the eye cameras' cost: with them forced off and on, alternating blocks, the median of every frame; and each viewport's CPU and GPU render time
-            // each setting of the world camera against the effect off, in blocks that alternate (size px, far m, field degrees, every n frames)
-            var settings = new (string Name, int Px, float Far, float Fov, int Every, int Skip)[]
+            // the effect's cost: the whole frame with the eye cameras and the reflection as they are, against none, in blocks that alternate
+            var settings = new (string Name, bool Off, int Every, float Scale, int Skip)[]
             {
-                ("effect off", 512, 4000f, 140f, 4, 4),
-                ("512 px, far 4000, 140 deg, every 2nd frame", 512, 4000f, 140f, 2, 0),
-                ("no world camera (near layer + shader only)", 512, 4000f, 140f, 2, 1),
-                ("shader only (nothing filmed)", 512, 4000f, 140f, 2, 3),
-                ("512 px, every 4th frame", 512, 4000f, 140f, 4, 0),
-                ("512 px, every 6th frame", 512, 4000f, 140f, 6, 0),
-                ("512 px, every 6th frame, far 1500", 512, 1500f, 140f, 6, 0),
-                ("384 px, every 6th frame", 384, 4000f, 140f, 6, 0),
-                ("512 px, every 8th frame", 512, 4000f, 140f, 8, 0),
+                ("effect off", true, 1, 1f, 0),
+                ("as it is", false, 1, 1f, 0),
+                ("near layer every 2nd frame", false, 2, 1f, 0),
+                ("near layer at 0.75", false, 1, 0.75f, 0),
+                ("near layer not filmed", false, 1, 1f, 2),
+                ("world not filmed", false, 1, 1f, 1),
             };
+            DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled);
+            Engine.MaxFps = 0;
             var times = new List<double>[settings.Length];
             for (int i = 0; i < settings.Length; i++) times[i] = new();
-            for (int round = 0; round < 3; round++)
+            for (int round = 0; round < 5; round++)
                 for (int k = 0; k < settings.Length; k++)
                 {
                     var st = settings[k];
-                    me.EyeCamForcedOff = st.Skip == 4;
-                    FootPlayer.EyeSkip = st.Skip is 1 or 3 ? st.Skip : 0;
-                    FootPlayer.EyeWorldPixels = st.Px; FootPlayer.EyeFarCap = st.Far; FootPlayer.EyeWorldFov = st.Fov; FootPlayer.EyeWorldEvery = st.Every;
+                    me.EyeCamForcedOff = st.Off;
+                    FootPlayer.EyeSkip = st.Skip;
+                    FootPlayer.EyeNearEvery = st.Every; FootPlayer.EyeNearScale = st.Scale;
                     await Wait(0.8);
-                    for (int i = 0; i < 100; i++)
+                    for (int i = 0; i < 150; i++)
                     {
                         ulong t0 = Time.GetTicksUsec();
                         await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
@@ -135,11 +151,11 @@ public partial class PhoneProbe
                     }
                 }
             me.EyeCamForcedOff = false;
-            FootPlayer.EyeSkip = 0; FootPlayer.EyeWorldPixels = 512; FootPlayer.EyeFarCap = 4000f; FootPlayer.EyeWorldFov = 140f; FootPlayer.EyeWorldEvery = 4;
+            FootPlayer.EyeSkip = 0;
+            FootPlayer.EyeNearEvery = 1; FootPlayer.EyeNearScale = 1f;
             static double Median(List<double> v) { v.Sort(); return v.Count == 0 ? 0 : v[v.Count / 2]; }
-            double off = Median(times[0]), offMean = times[0].Average();
-            for (int k = 1; k < settings.Length; k++)
-                Log($"eye cameras cost (median of {times[k].Count} frames, {GetViewport().GetVisibleRect().Size} window, effect off {off:F2} ms): {settings[k].Name}: {Median(times[k]) - off:+0.00;-0.00} ms median, {times[k].Average() - offMean:+0.00;-0.00} ms mean");
+            for (int k = 0; k < settings.Length; k++)
+                Log($"eye cost ({times[k].Count} frames, {GetWindow().Size} window): {settings[k].Name}: median {Median(times[k]):F2} ms, mean {times[k].Average():F2} ms; over off {Median(times[k]) - Median(times[0]):+0.00;-0.00} median, {times[k].Average() - times[0].Average():+0.00;-0.00} mean");
         }
     }
 
@@ -157,6 +173,21 @@ public partial class PhoneProbe
         var view = GetViewport().GetVisibleRect();
         var (share, covTiles, covNote) = me.EyeCoverage();
         Check(share <= 0.05f && covTiles == 0, $"suit eye: the arms leave the screen free ({share:P1} hidden, limit 5 %; {covTiles} of 6 tile centres covered; {covNote})");
+        // the picture of the hands and the phone: as fine as the window, its edges anti-aliased in its alpha, and no key colour in it (the screen
+        // was once painted magenta there, and left a purple fringe)
+        if (DisplayServer.GetName() != "headless" && me.EyePort is { } near && near.GetTexture().GetImage() is { } film)
+        {
+            int purple = 0, part = 0;
+            for (int y = 0; y < film.GetHeight(); y++)
+                for (int x = 0; x < film.GetWidth(); x++)
+                {
+                    var c = film.GetPixel(x, y);
+                    if (Mathf.Min(c.R, c.B) - c.G > 0.05f) purple++;
+                    if (c.A is > 0.1f and < 0.9f) part++;
+                }
+            Check(purple == 0, $"suit eye: no key colour in the picture of the hands and the phone ({purple} purple pixels of {film.GetSize()})");
+            Check(part > 100 && film.GetHeight() >= GetWindow().Size.Y, $"suit eye: it is as fine as the window and its edges are smooth ({film.GetSize()} for {GetWindow().Size}, {part} part-covered pixels)");
+        }
         foreach (var c in new[] { new Vector2(0.02f, 0.02f), new Vector2(0.98f, 0.02f), new Vector2(0.02f, 0.98f), new Vector2(0.98f, 0.98f) })
         {
             var w = me.PhoneEyeWindowOf(c);

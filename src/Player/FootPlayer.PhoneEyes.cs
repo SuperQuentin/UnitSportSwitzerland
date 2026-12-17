@@ -118,19 +118,26 @@ public partial class FootPlayer
     /// <summary>The two cameras' picture sides (px), the world one's view (wide: the rim of the dome throws the rays far off), the near one's half size (m) and its distance from the phone.</summary>
     /// <summary>The cameras cut the own head's pieces within this many head radii (an ear's tip or a tuft stands beyond the radius itself).</summary>
     private const float EyeHeadCut = 1.12f;
-    private const int EyeNearPixels = 512;
-    /// <summary>The world camera's size (px), how far it sees (m) and its field (degrees): what the frame cost is traded against.</summary>
-    internal static int EyeWorldPixels = 512;
+    /// <summary>The near picture's height for each pixel of the window's, and its shape: it films only what the eye shows of the phone's plane, so a texel is about a pixel.</summary>
+    internal static float EyeNearScale = 1f;
+    private const float EyeNearAspect = 1.5f;
+    /// <summary>How far the near camera turns from looking at the phone to facing its glass squarely (1 is half way).</summary>
+    internal static float EyeNearTurn = 4f;
+    /// <summary>The world camera's size (px) behind a held phone, where it is only seen blurred, and alone in the eye on a trip's way out; how far it sees (m) and its field (degrees).</summary>
+    internal static int EyeWorldPixels = 256, EyeWorldAlonePixels = 1024;
+    /// <summary>The blurred landscape's size (px, the whole eye) and how far it spreads (one sigma, in the eye's half width).</summary>
+    private const int EyeBlurPixels = 96;
+    internal static float EyeBlur = 0.07f;
     internal static float EyeFarCap = 4000f, EyeWorldFov = 140f;
-    /// <summary>The world camera films every this many frames (the near layer, with the hands, every frame).</summary>
-    internal static int EyeWorldEvery = 4;
+    /// <summary>The world camera films every this many frames; the near layer, with the hands, every <see cref="EyeNearEvery"/>.</summary>
+    internal static int EyeWorldEvery = 4, EyeNearEvery = 1;
     /// <summary>For measuring only: 1 never films the world, 2 never films the near layer.</summary>
     internal static int EyeSkip;
     private int _eyeFrame;
-    private const float NearFov = 100f, NearFar = 1.0f;
+    private const float NearTan = 4f, NearBehind = 0.2f;
 
     /// <summary>
-    /// Visual-layer bits no object is on: the near camera has <see cref="EyeCamBit"/> (the phone's screen shows its key colour to it, the
+    /// Visual-layer bits no object is on: the near camera has <see cref="EyeCamBit"/> (the phone's screen is a hole to it, the
     /// own head is left out), the world camera <see cref="EyeWorldBit"/> (the own head and body are left out). <see cref="PhoneLayer"/> is
     /// the phone model's alone: the world camera does not see it, every other camera does. Keep these the same in <c>avatar.gdshaderinc</c> and <c>PhoneModel</c>.
     /// </summary>
@@ -457,7 +464,8 @@ public partial class FootPlayer
 
     // ------------------------------------------------------------------ the two eye cameras (#2400)
 
-    private SubViewport? _worldPort, _nearPort;
+    private SubViewport? _worldPort, _nearPort, _blurPort;
+    private bool _worldSharp;
     private Camera3D? _worldCam, _nearCam;
     private static readonly StringName EyeCamParam = "phone_eye_cam", EyeWorldParam = "phone_eye_world", EyeCamXfParam = "phone_eye_cam_xf", WorldXfParam = "phone_world_xf",
         EyeFrameParam = "phone_eye_frame", DomeParam = "phone_eye_dome", IdealParam = "phone_ideal", AxesParam = "phone_v_axes", HeadParam = "phone_eye_head",
@@ -500,14 +508,70 @@ public partial class FootPlayer
         foreach (var c in n.GetChildren()) SetLayersDeep(c, layers);
     }
 
-    private SubViewport NewEyePort(string name, int pixels, bool transparent) => new()
+    private static readonly StringName BlurTexParam = "world_tex", BlurSigmaParam = "sigma";
+    private static ShaderMaterial? _blurMat;
+
+    /// <summary>The landscape behind a held phone (<c>phone_eye_blur.gdshader</c>): a small picture of the whole eye, the world camera's blurred evenly over it.</summary>
+    private static SubViewport NewBlurPort()
+    {
+        _blurMat ??= new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/body/phone_eye_blur.gdshader") };
+        _blurMat.SetShaderParameter(BlurSigmaParam, EyeBlur);
+        var port = new SubViewport
+        {
+            Name = "PhoneEyeBlur", Size = new Vector2I(EyeBlurPixels, EyeBlurPixels), RenderTargetUpdateMode = SubViewport.UpdateMode.Once,
+            HandleInputLocally = false, GuiDisableInput = true, Disable3D = true, UseHdr2D = true,
+        };
+        port.AddChild(new ColorRect { Size = new Vector2(EyeBlurPixels, EyeBlurPixels), Material = _blurMat });
+        return port;
+    }
+
+    /// <summary>The near picture's size: about a texel for each pixel of the window, in steps so a resize does not make a new one every frame.</summary>
+    private Vector2I NearSize()
+    {
+        int h = Mathf.Clamp(Mathf.CeilToInt(GetWindow().Size.Y * EyeNearScale / 64f) * 64, 384, 1600);
+        return new Vector2I(Mathf.RoundToInt(h * EyeNearAspect), h);
+    }
+
+    /// <summary>
+    /// The part of the phone's plane the held eye shows in the window, as the near camera sees it (tangents: middle and half size): the rays of the
+    /// window's edge, reflected, on the real phone's plane. Never wider than <see cref="NearTan"/>.
+    /// </summary>
+    private static (Vector2 Mid, Vector2 Half) NearCrop(in Transform3D view, in ScreenGeo scr, float mirror)
+    {
+        Vector2 lo = new(float.MaxValue, float.MaxValue), hi = new(float.MinValue, float.MinValue);
+        for (int i = 0; i < 24; i++)
+        {
+            float a = Mathf.Tau * i / 24f;
+            var qn = new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * EyeNearCols;
+            qn.Y = Mathf.Clamp(qn.Y, -EyeNearRows, EyeNearRows);
+            if (!IdealReflect(qn, scr.HalfW * 100f, scr.HalfH * 100f, mirror, out var su, out _)) continue;
+            su = su.Clamp(new Vector2(-EyeNearSide, -EyeNearSide), new Vector2(EyeNearSide, EyeNearTop));
+            var p = view * (scr.Centre + scr.Right * (su.X * scr.HalfW) + scr.Up * (su.Y * scr.HalfH));
+            var t = new Vector2(p.X, p.Y) / Mathf.Max(-p.Z, 0.02f);
+            lo = lo.Min(t);
+            hi = hi.Max(t);
+        }
+        lo = lo.Clamp(new Vector2(-NearTan, -NearTan), new Vector2(0f, 0f));
+        hi = hi.Clamp(new Vector2(0f, 0f), new Vector2(NearTan, NearTan));
+        var half = (hi - lo) * 0.5f;
+        half = new Vector2(Mathf.Max(half.X, half.Y * EyeNearAspect), Mathf.Max(half.Y, half.X / EyeNearAspect));
+        return ((lo + hi) * 0.5f, half);
+    }
+
+    /// <summary>How far up and down the eye the window shows it (a share of its half height; 34 degrees at 10 cm is 0.6).</summary>
+    private const float EyeNearRows = 0.62f, EyeNearCols = 0.75f;
+
+    /// <summary>How far above the phone's middle hands are filmed (its half heights): they come from below.</summary>
+    private const float EyeNearTop = 1.6f, EyeNearSide = 3.6f;
+
+    private SubViewport NewEyePort(string name, Vector2I size, bool transparent) => new()
     {
         Name = name,
-        Size = new Vector2I(pixels, pixels),
+        Size = size,
         RenderTargetUpdateMode = SubViewport.UpdateMode.Once,
         HandleInputLocally = false,
         GuiDisableInput = true,
-        Msaa3D = transparent ? Viewport.Msaa.Msaa2X : Viewport.Msaa.Disabled,   // the near layer's outline (sleeves, body) is smooth; the world is blurry anyway
+        Msaa3D = transparent ? Viewport.Msaa.Msaa4X : Viewport.Msaa.Disabled,   // the near layer's outlines (hands, sleeves, phone) are smooth; the world is seen blurred
         PositionalShadowAtlasSize = 0,
         TransparentBg = transparent,
         MeshLodThreshold = transparent ? 0f : 6f,   // the world seen in an eye does not need the finest meshes
@@ -516,8 +580,8 @@ public partial class FootPlayer
 
     /// <summary>
     /// Two small cameras film what the eye mirrors, in two layers: the world (at the eye, level along the heading, very wide, no own body and no
-    /// phone), and the near layer (orthographic, square onto the phone, transparent: the own body, head left out, and the phone, whose screen is a
-    /// flat key colour). They exist, and render, only for the owner while the phone is open in the suit's eyes (or a trip goes through them),
+    /// phone; behind a held phone only a small blurred copy of it is shown), and the near layer (from the eye, cropped to what it shows of the phone's
+    /// plane, transparent: the own body, head left out, and the phone, whose screen is a hole). They exist, and render, only for the owner while the phone is open in the suit's eyes (or a trip goes through them),
     /// and are freed when it is not.
     /// </summary>
     private void StepEyeCam(bool on)
@@ -528,13 +592,13 @@ public partial class FootPlayer
         if (!on || EyeCamForcedOff || !(alone ? EyeGeometry(out eye) : EyeScene(out eye, out scr)))
         {
             if (_worldPort == null && _layerModel == null) return;
-            foreach (var port in new[] { _worldPort, _nearPort })
+            foreach (var port in new[] { _worldPort, _nearPort, _blurPort })
                 if (port != null && GodotObject.IsInstanceValid(port))
                 {
                     port.RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled;
                     port.QueueFree();
                 }
-            _worldPort = _nearPort = null;
+            _worldPort = _nearPort = _blurPort = null;
             _worldCam = _nearCam = null;
             if (_layerModel != null && GodotObject.IsInstanceValid(_layerModel)) SetLayersDeep(_layerModel, 1u);
             _layerModel = null;
@@ -549,8 +613,10 @@ public partial class FootPlayer
         uint nearMask = (0xFFFFFu & ~Items.HeldItemVisual.ViewmodelLayer & ~Interiors.DoorPortals.AllQuadLayers) | Avatar.OwnBody.Layer;
         if (_worldPort == null)
         {
-            _worldPort = NewEyePort("PhoneEyeWorld", EyeWorldPixels, false);
-            AddChild(_worldPort);
+            _blurPort = NewBlurPort();
+            AddChild(_blurPort);
+            _worldPort = NewEyePort("PhoneEyeWorld", new Vector2I(EyeWorldPixels, EyeWorldPixels), false);
+            _blurPort.AddChild(_worldPort);   // inside it: a viewport is drawn after those in it, so the copy is of this frame's picture
             _worldCam = new Camera3D { Name = "Camera", Fov = EyeWorldFov, Near = 0.05f, Far = _camera?.Far ?? 4000f, CullMask = worldMask | EyeWorldBit };
             // the same sky, haze and light as the player's own view, but linear (no tone map): the eye's surface is tone mapped once, with the rest of the picture
             if ((_camera?.Environment ?? _camera?.GetWorld3D()?.Environment) is { } sceneEnv && sceneEnv.Duplicate() is Godot.Environment linear)
@@ -563,13 +629,15 @@ public partial class FootPlayer
             }
             _worldPort.AddChild(_worldCam);
             _worldCam.MakeCurrent();
-            RenderingServer.GlobalShaderParameterSet(EyeWorldParam, _worldPort.GetTexture());
-            _nearPort = NewEyePort("PhoneEyeNear", EyeNearPixels, true);
+            _blurMat!.SetShaderParameter(BlurTexParam, _worldPort.GetTexture());
+            RenderingServer.GlobalShaderParameterSet(EyeWorldParam, _blurPort.GetTexture());
+            _worldSharp = false;
+            _nearPort = NewEyePort("PhoneEyeNear", NearSize(), true);
             AddChild(_nearPort);
             _nearCam = new Camera3D
             {
-                Name = "Camera", Fov = NearFov, KeepAspect = Camera3D.KeepAspectEnum.Height,
-                Near = 0.05f, Far = NearFar, CullMask = nearMask | EyeCamBit,
+                Name = "Camera", KeepAspect = Camera3D.KeepAspectEnum.Height,
+                Near = 0.05f, Far = 1f, CullMask = nearMask | EyeCamBit,
                 // nothing behind the near layer: transparent, no sky
                 Environment = new Godot.Environment { BackgroundMode = Godot.Environment.BGMode.Color, BackgroundColor = new Color(0, 0, 0, 0), AmbientLightSource = Godot.Environment.AmbientSource.Color, AmbientLightColor = new Color(0.72f, 0.74f, 0.78f), AmbientLightEnergy = 1f },
             };
@@ -583,7 +651,19 @@ public partial class FootPlayer
         // the world is far and changes slowly: filmed every EyeWorldEvery frames, its pose and the shader's copy of it moving together
         _worldCam!.Far = Mathf.Min(_camera?.Far ?? 4000f, EyeFarCap);
         if (_worldCam.Fov != EyeWorldFov) _worldCam.Fov = EyeWorldFov;
-        if (_worldPort!.Size.X != EyeWorldPixels) _worldPort.Size = new Vector2I(EyeWorldPixels, EyeWorldPixels);
+        int worldPx = alone ? EyeWorldAlonePixels : EyeWorldPixels;
+        if (_worldPort!.Size.X != worldPx)
+        {
+            _worldPort.Size = new Vector2I(worldPx, worldPx);
+            _worldPort.MeshLodThreshold = alone ? 2f : 6f;
+            _worldPort.Msaa3D = alone ? Viewport.Msaa.Msaa2X : Viewport.Msaa.Disabled;
+            _eyeFrame = 0;   // filmed now, not in a few frames
+        }
+        if (alone != _worldSharp)
+        {
+            _worldSharp = alone;
+            RenderingServer.GlobalShaderParameterSet(EyeWorldParam, (alone ? _worldPort : _blurPort!).GetTexture());
+        }
         int phase = _eyeFrame++ % EyeWorldEvery;
         if (phase == 0 && EyeSkip is not (1 or 3))
         {
@@ -594,17 +674,26 @@ public partial class FootPlayer
             RenderingServer.GlobalShaderParameterSet(WorldXfParam, new Projection(wxf.AffineInverse()));
             _worldPort!.RenderTargetUpdateMode = SubViewport.UpdateMode.Once;
         }
-        // the near layer (the hands and the phone move every frame, but the film is as fast as the world's every other: the two take turns)
-        if (!alone && (EyeWorldEvery == 1 || phase % 2 == 1) && EyeSkip is not (2 or 3))
+        if (!alone) _blurPort!.RenderTargetUpdateMode = SubViewport.UpdateMode.Once;   // as the head turns, from the world as last filmed
+        // the near layer: the hands move every frame
+        if (!alone && _eyeFrame % EyeNearEvery == 0 && EyeSkip is not (2 or 3))
         {
-            // the near layer: square onto the phone from its holder's side
+            // from the eye, turned a good way to face the phone squarely: seen at its slant, the screen would be a few texels wide
             var nfrom = eye.Centre + eye.Normal * 0.02f;
-            var nxf = new Transform3D(Basis.LookingAt((scr.Centre - nfrom).Normalized(), Vector3.Up), nfrom);
+            var toPhone = (scr.Centre - nfrom).Normalized();
+            var nxf = new Transform3D(Basis.LookingAt((toPhone - scr.Normal * EyeNearTurn).Normalized(), scr.Up), nfrom);
+            float tilt = toPhone.Dot(-nxf.Basis.Z);
             _nearCam!.GlobalTransform = nxf;
             // nothing nearer than the head's own pieces (an ear's tip, a tuft) is filmed: the arms and the phone are further away
-            float nearPlane = 0.03f + 0.07f * Mathf.Min(eye.Scale, 2f);
-            if (!Mathf.IsEqualApprox(_nearCam.Near, nearPlane)) _nearCam.Near = nearPlane;
-            RenderingServer.GlobalShaderParameterSet(EyeCamXfParam, new Projection(nxf.AffineInverse()));
+            float nearPlane = (0.03f + 0.07f * Mathf.Min(eye.Scale, 2f)) * tilt;
+            var nearSize = NearSize();
+            if (_nearPort!.Size != nearSize) _nearPort.Size = nearSize;
+            var view = nxf.AffineInverse();
+            var (mid, half) = NearCrop(view, scr, eye.Mirror);
+            _nearCam.SetFrustum(2f * half.Y * nearPlane, mid * nearPlane, nearPlane, nxf.Origin.DistanceTo(scr.Centre) * tilt + NearBehind);   // the hands behind the phone, not the ground
+            // a point in the near camera's space, its x and y over the depth now -1..1 across the crop
+            RenderingServer.GlobalShaderParameterSet(EyeCamXfParam, new Projection(new Vector4(1f / half.X, 0f, 0f, 0f), new Vector4(0f, 1f / half.Y, 0f, 0f),
+                new Vector4(mid.X / half.X, mid.Y / half.Y, 1f, 0f), new Vector4(0f, 0f, 0f, 1f)) * new Projection(view));
             RenderingServer.GlobalShaderParameterSet(ScrParam, new Projection(new Vector4(scr.Centre.X, scr.Centre.Y, scr.Centre.Z, scr.HalfW),
                 new Vector4(scr.Right.X, scr.Right.Y, scr.Right.Z, scr.HalfH), new Vector4(scr.Up.X, scr.Up.Y, scr.Up.Z, 0f),
                 new Vector4(scr.Normal.X, scr.Normal.Y, scr.Normal.Z, 0f)));
@@ -614,7 +703,7 @@ public partial class FootPlayer
         RenderingServer.GlobalShaderParameterSet(EyeFrameParam, new Projection(new Vector4(eye.Centre.X, eye.Centre.Y, eye.Centre.Z, 0f),
             new Vector4(eye.Vx.X, eye.Vx.Y, eye.Vx.Z, 1f / eye.HalfW), new Vector4(eye.Vy.X, eye.Vy.Y, eye.Vy.Z, 1f / eye.HalfH),
             new Vector4(eye.Normal.X, eye.Normal.Y, eye.Normal.Z, 0f)));
-        RenderingServer.GlobalShaderParameterSet(DomeParam, new Projection(new Vector4(Sch.Lens.X, Sch.Lens.Y, Sch.Lens.Z, 0f), Vector4.Zero, Vector4.Zero, Vector4.Zero));
+        RenderingServer.GlobalShaderParameterSet(DomeParam, new Projection(new Vector4(Sch.Lens.X, Sch.Lens.Y, Sch.Lens.Z, 0f), new Vector4(alone ? 0f : 1f, 0f, 0f, 0f), Vector4.Zero, Vector4.Zero));
         RenderingServer.GlobalShaderParameterSet(IdealParam, new Projection(new Vector4(Sch.Centre.X, Sch.Centre.Y, Sch.Centre.Z, scr.HalfW * 100f),
             new Vector4(Sch.Right.X, Sch.Right.Y, Sch.Right.Z, scr.HalfH * 100f), new Vector4(Sch.Up.X, Sch.Up.Y, Sch.Up.Z, 0f),
             // a phone with no normal is met by no ray: the shader leaves the near layer out
@@ -628,7 +717,7 @@ public partial class FootPlayer
 
     /// <summary>
     /// How much of the phone's screen the near layer hides from the eye (#2400): the share of the screen's area where the near camera sees
-    /// something other than the screen's key colour (arms, hands, a thumb), and how many of the Home's six tile centres that is. Read back from the
+    /// something over the screen's hole (arms, hands, a thumb), and how many of the Home's six tile centres that is. Read back from the
     /// near camera's picture, so it is the arms as the eye will mirror them.
     /// </summary>
     internal (float Share, int Tiles, string Note) EyeCoverage()
@@ -636,26 +725,25 @@ public partial class FootPlayer
         if (_nearPort == null || _nearCam == null || !EyeScene(out _, out var scr)) return (0f, 0, "no near layer");
         var img = _nearPort.GetTexture().GetImage();
         if (img == null) return (0f, 0, "no picture");
-        bool Key(Vector2 uv)
+        bool Free(Vector2 uv)
         {
             // uv 0..1 across and down the screen
             var p = scr.Centre + scr.Right * ((uv.X * 2f - 1f) * scr.HalfW) + scr.Up * ((1f - uv.Y * 2f) * scr.HalfH);
             var px = _nearCam.UnprojectPosition(p);
             int x = Mathf.Clamp((int)px.X, 0, img.GetWidth() - 1), y = Mathf.Clamp((int)px.Y, 0, img.GetHeight() - 1);
-            var c = img.GetPixel(x, y);
-            return c.A > 0.5f && c.R > 0.5f && c.B > 0.5f && c.G < 0.4f;
+            return img.GetPixel(x, y).A < 0.5f;
         }
         int total = 0, covered = 0;
         for (int j = 0; j < 24; j++)
             for (int i = 0; i < 40; i++)
             {
                 total++;
-                if (!Key(new Vector2((i + 0.5f) / 40f, (j + 0.5f) / 24f))) covered++;
+                if (!Free(new Vector2((i + 0.5f) / 40f, (j + 0.5f) / 24f))) covered++;
             }
         // the Home's 3 x 2 big tiles (the eyes layout): their centres, a third across and a half up and down
         int tiles = 0;
         foreach (var uv in new[] { new Vector2(1f / 6f, 0.62f), new Vector2(0.5f, 0.62f), new Vector2(5f / 6f, 0.62f), new Vector2(1f / 6f, 0.86f), new Vector2(0.5f, 0.86f), new Vector2(5f / 6f, 0.86f) })
-            if (!Key(uv)) tiles++;
+            if (!Free(uv)) tiles++;
         return ((float)covered / total, tiles, $"{covered} of {total} samples");
     }
 
@@ -700,7 +788,7 @@ public partial class FootPlayer
                 RenderingServer.GlobalShaderParameterSet(EyeTexParam, tex);
                 _eyeTexSent = tex;
             }
-            var v = new Vector4(1f / Mathf.Tan(Mathf.DegToRad(EyeWorldFov) * 0.5f), 1f / Mathf.Tan(Mathf.DegToRad(NearFov) * 0.5f), Phone.PhoneModel.InnerW / Phone.PhoneModel.InnerH, 0f);
+            var v = new Vector4(1f / Mathf.Tan(Mathf.DegToRad(EyeWorldFov) * 0.5f), 1f, Phone.PhoneModel.InnerW / Phone.PhoneModel.InnerH, 0f);
             if (v != _eyeFitSent)
             {
                 RenderingServer.GlobalShaderParameterSet(EyeFitParam, v);

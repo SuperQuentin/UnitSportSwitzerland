@@ -113,10 +113,10 @@ public partial class PhoneModel : Node3D
     public override void _Ready()
     {
         Name = "Phone";
-        var body = _bodyKeyed ??= KeyedBody();
+        var body = _bodyForEye ??= BodyForEye();
         AddChild(new MeshInstance3D { Name = "Back", Mesh = _backMesh ??= BackMesh(), MaterialOverride = body });
         _innerMat = ScreenMaterial();
-        _innerMat.NextPass = EyeKeyPass();
+        _innerMat.NextPass = EyeHolePass();
         _innerRight = Screen("InnerRight", _innerRightMesh ??= InnerRightMesh(), _innerMat);
         AddChild(_innerRight);
         _innerFull = Screen("InnerFull", _innerFullMesh ??= InnerFullMesh(), _innerMat);
@@ -170,38 +170,43 @@ public partial class PhoneModel : Node3D
         CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
     };
 
-    private static ShaderMaterial? _eyeKey;
+    private static ShaderMaterial? _eyeHole, _eyeBody;
 
     /// <summary>
-    /// #2400: the open screen as the suit's eye camera sees it, a flat key colour (magenta) laid over it: the camera films the hands,
-    /// the arms and the world, the shader of the eye draws the live screen where it finds the key, so a thumb in front of the screen
-    /// still covers it (the key is in the camera's depth). Only a camera whose cull mask has <see cref="Player.FootPlayer.EyeCamBit"/>
-    /// draws it; every other pass discards.
+    /// #2400: the open screen as the suit's eye camera sees it: a hole. A multiply by nothing over the glass leaves the picture's colour and
+    /// alpha at 0 there, so the eye's shader shows the live screen through it by the picture's own (anti-aliased) alpha: no key colour, no
+    /// fringe. A thumb in front of the glass is nearer and stays. Only a camera whose cull mask has
+    /// <see cref="Player.FootPlayer.EyeCamBit"/> draws it; every other pass discards.
     /// </summary>
-    private static Material? _bodyKeyed;
+    private static ShaderMaterial EyeHolePass() => _eyeHole ??= EyePass("unshaded, fog_disabled, blend_mul, depth_draw_never, skip_vertex_transform", "0.025", "ALBEDO = vec3(0.0); ALPHA = 0.0;");
 
-    /// <summary>The phone's frame and back as they always look, with the eye key over them for the near eye camera: its whole body is key there, so the eye's analytic phone (screen and bezel) is the only edge.</summary>
-    private static Material KeyedBody()
+    private static Material? _bodyForEye;
+
+    /// <summary>The phone's frame and back as they always look, and flat in the bezel's colour for the near eye camera, so no lit rim or lens shows round the screen in the eye.</summary>
+    private static Material BodyForEye()
     {
         var m = (Material)HumanMeshBuilder.Material().Duplicate();
-        m.NextPass = EyeKeyPass();
+        m.NextPass = _eyeBody ??= EyePass("unshaded, fog_disabled, depth_draw_opaque, skip_vertex_transform", "0.023", "ALBEDO = vec3(0.03);");
         return m;
     }
 
-    private static ShaderMaterial EyeKeyPass() => _eyeKey ??= new ShaderMaterial
+    private static ShaderMaterial EyePass(string mode, string lift, string draw) => new()
     {
         Shader = new Shader
         {
-            Code = """
+            Code = $$"""
                 shader_type spatial;
-                render_mode unshaded, fog_disabled, depth_draw_opaque, skip_vertex_transform;
+                render_mode {{mode}};
                 void vertex() {
                     VERTEX = (MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
-                    VERTEX.z += 0.0004;   // a hair toward the camera, over the glass it is laid on
+                    // in its place, at the depth of {{lift}} m nearer: over the glass it is laid on, and over the holding fingers' slivers that cross it
+                    POSITION = PROJECTION_MATRIX * vec4(VERTEX, 1.0);
+                    vec4 near = PROJECTION_MATRIX * vec4(VERTEX.xy, VERTEX.z + {{lift}}, 1.0);
+                    POSITION.z = near.z / near.w * POSITION.w;
                 }
                 void fragment() {
                     if ((CAMERA_VISIBLE_LAYERS & 16777216u) == 0u) { discard; }
-                    ALBEDO = vec3(1.0, 0.0, 1.0);
+                    {{draw}}
                 }
                 """,
         },

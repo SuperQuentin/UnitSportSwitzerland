@@ -51,7 +51,7 @@ public partial class PhoneProbe : Node
         var phone = PhoneController.Instance;
         if (me == null || phone == null) { Log("RESULT: FAIL no local player or no phone"); GetTree().Quit(1); return; }
         // windowed, a 16:9 view of 1280 x 720 (not the test profile's 640 x 360), so the screenshots can be read
-        if (Rendered && !Platform.IsTouch) GetWindow().Size = new Vector2I(1280, 720);
+        if (Rendered && !Platform.IsTouch) GetWindow().Size = CmdArgs.Has("--pfull") ? new Vector2I(1920, 1080) : new Vector2I(1280, 720);
         await Wait(1.0);
         Shot("phone_0_before.png");
         if (CmdArgs.Has("--mapshots"))
