@@ -146,7 +146,15 @@ public static class Plane
     public static bool Inside(TileId id, double x, double z) => Units.Inside(id, x, z);
     public static bool OnAnyEdge(double x, double y, double eps) => Units.OnAnyEdge(x, y, eps);
     public static IEnumerable<TileId> Around(TileId id, int ring) => Units.Around(id, ring);
-    public static RulesProfile Rules(TileId id) => _rules is { } r ? RulesProfile.Of(r(id)) : Units.Rules(id);
+    /// <remarks>
+    /// A block's whole lines (<see cref="BlockFrame.IsWhole"/>) on its frame take the frame's profile, the most of its tiles' under
+    /// the override too (#2482: a test region whose zone is Ontario's builds that zone's lines under it, the rest under Swiss).
+    /// </remarks>
+    public static RulesProfile Rules(TileId id) =>
+        _rules is { } r && !(BlockFrame.IsWhole(id) && Units is BlockFrame) ? RulesProfile.Of(r(id)) : Units.Rules(id);
+
+    /// <summary>A tile's profile under the run's override (<see cref="UseRules"/>), null without one.</summary>
+    public static RulesProfile? Overridden(TileId id) => _rules is { } r ? RulesProfile.Of(r(id)) : null;
 
     [ThreadStatic] private static Func<TileId, RulesProfileId>? _rules;
 

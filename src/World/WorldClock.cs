@@ -198,8 +198,10 @@ public static class WorldClock
     /// <summary>
     /// Server: starts the clock. A dedicated server picks up at the environment time it stopped at,
     /// so a restart does not jump the sky back to the morning and nothing mid-growth resets. From
-    /// the settings instead: a server hosted from the menu (<c>--parent-pid</c>, the player's own
-    /// start time), a fixed <c>--time</c>, a test run (<c>--world</c>, <c>--systems</c>).
+    /// the settings instead (the code defaults and the server's own command line, never a player's
+    /// settings file: <c>GameSettings.LoadServer</c>, #2478): a server hosted from the menu
+    /// (<c>--parent-pid</c>: 10:00, 24 min a day, since the host passes no start time), a fixed
+    /// <c>--time</c>, a test run (<c>--world</c>, <c>--systems</c>).
     /// </summary>
     public static void StartServer()
     {

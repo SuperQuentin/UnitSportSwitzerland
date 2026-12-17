@@ -26,6 +26,15 @@ In a window, Cartoon, `--date 2027-07-15 --occasion none`, the test chain (`--wo
 - [ ] Two players in a party on a server, the second behind in its chain, helping the first's Lost and found → an invite "Count this mission for you too?": answer it on the pad (quick menu, Start) and in VR (wrist menu › Invites) → yes counts it, no or waiting 2 min does not
 - [ ] Night walk before 21:00 → the line and the marker say "from 21:00", walking in tells you once and nothing starts; `/time set 21:30` → it starts
 
+## Story cast and phasing (PR [#2484](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2484), [#2483](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2483))
+
+In a window, Cartoon, `--date 2027-07-15 --occasion none`, the test chain (`--world fixture --chunks fixture:flat --story-test`):
+- [ ] Walk to Edith at the first marker → she stands there, turns to you within a few metres, blinks; no collision when you walk into her
+- [ ] Arrival's second step → the red RUPPEN helicopter circles over B high up, rotor turning, the name readable on the boom with binoculars
+- [ ] Night walk at 21:30 → Sepp walks after you from the start, runs when you are far, stays beside you; no foot sliding that looks wrong
+- [ ] Two players, not in a party, the second standing at B while the first plays Arrival → the second sees no helicopter; in a party and joined to Lost and found → both see Corinne and the tin at C
+- [ ] Bettmeralp with the region built (step 6 builds it on E:), 15:00 (`--time 15`) → Anna on her bench on the Beiz's terrace with jackdaws pecking at her feet; the bench and Anna on the ground, not floating or sunk; Edith at the door
+
 ## Vehicle paths debug drawing (PR [#2447](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2447), [#2436](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2436))
 
 In a window, a busy town with traffic at 150 or more (Geneva, `--at 2499901,1118599`), debug menu Traffic > Vehicle paths on:
@@ -40,6 +49,14 @@ In a window, Cartoon, summer (`--date 2027-07-15 --occasion none`), walkers at t
 - [ ] A village (Jussy, `--at 2509685,1121198`) → a person on a bench or at the stop now and then, no crowd at the shop windows
 - [ ] Sit-on-bench look: the figure sits on the slats, not in the air or through them; a stop's seated waiters on the shelter bench
 - [ ] A phone (Low, walkers 20) → a few; frame rate as before
+
+## Narrow shopfronts and crooked old-town rows (PR [#2452](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2452), [#2432](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2432))
+
+In a window, Cartoon, `--date 2027-07-15 --occasion none`, interiors on:
+- [ ] Lutry's Grand-Rue (`--at 2542230,1150470`), walking its length → most ground floors are shops, one after the other, each with its fascia and name; no door floats or stands half in a wall
+- [ ] A narrow house's front (Lutry #287, a door between two slim windows, or the door alone under its fascia) → the fascia, the word and the head rail show proud of the wall, nothing hidden inside it
+- [ ] Walk into one of block #9's new units on the bend and out again → you come out at its own door on the street
+- [ ] Lausanne's old town (`--at 2537420,1152960`, the long row facing south-west) → a run of shopfronts along it, few "à louer"; none on a courtyard or lane back
 
 ## Shop units stepped down sloped streets (PR [#2421](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2421), [#2418](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2418))
 
@@ -2046,3 +2063,49 @@ The London store republished after #2443, Cartoon, `--date 2027-07-15 --time 13`
 - [ ] Drive Wonderland Road through Southdale, Oxford and Sarnia both ways: one junction each, the median a kerbed island you cannot drive through, traffic keeping to its own side and turning left from the pockets.
 - [ ] Walk across a merged arm: one crosswalk per arm, the median's kerb no wall to step over.
 - [ ] Ride a bike along Upper Queen Street or Pond Mills Road: painted bike lanes; elsewhere no bike path that OSM does not map.
+
+## Ontario 400-series interchange ([#2488](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2488))
+
+In a window on the test region (`--frame flat --chunks <region> --origin 2912000,1331000`), Cartoon, `--date 2027-07-15 --time 12`:
+- [ ] Drive the freeway east from E 2910100 → the guide sign (401, EXIT n) on the right well before the parclo's exit; the left edge line yellow, the lane dashes short with long gaps; a single broken 20 cm line along the exit lane; no chevrons in the gore; the green EXIT sign at the gore
+- [ ] Take the exit to the parclo's south terminal → far-side heads at the lights, the two left and two right lanes; turn onto the arterial and look back: DO NOT ENTER at the ramp's mouth and further in, ONE WAY on its right
+- [ ] Drive the wrong way up an off-ramp (from the arterial) → a WRONG WAY sign facing you at the gore
+- [ ] The diamond at E 2914000 → both terminals at lights; entrances leave the terminal, no free loop
+- [ ] Vehicle paths on → no car spawns or vanishes on the arterial's bridge or on a ramp; generators stand out on the freeway
+
+## Plot edges along village streets (PR [#2465](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2465), [#2461](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2461))
+
+In a window, Cartoon, `--date 2027-07-15 --occasion none`, at Chéserex (`--at 2502840,1140197`) or Bretigny (`--at 2539081,1160631`):
+- [ ] Walk along the street → hedges, fences and low walls line the gardens 1.6 m off the road, with a gate at each front door and an opening at each garage; walk into a fence → it stops you, walk through a gate → it does not
+- [ ] Drive a car along the street and into a hedge → it collides; drive up a gravel drive → no bump at its edge
+- [ ] Compare with `--noplotedges` at the same spot → only the plot edges, drives, paths and letterboxes differ
+
+## Vineyards: vine rows and terrace walls (PR [#2539](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2539), [#2530](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2530))
+
+In a window, Cartoon, `--date 2027-07-15 --time 11 --occasion none`, on the Corniche above Epesses (`--at 2546522,1149226`):
+- [ ] Walk off the road into the vines and along a terrace → you pass between the rows; the stone wall at the terrace's foot blocks you, and you can stand on its top
+- [ ] Drive a car off a track onto a terrace and toward a wall's face → it stops against the wall; driven over a wall's edge from above, it drops to the next terrace
+- [ ] Walk up a steep footpath through the vines → the concrete steps sit on the path, without floating or sinking
+- [ ] Fly at 30-80 m over Lavaux and Saillon → the rows end at about 62-66 m from the camera, a ring that reads as acceptable against the painted rows past it
+- [ ] With a pad and in VR, walk the same terrace → nothing new to press; the walls block as they do on foot
+
+## Zone and speed signs at zone boundaries (PR [#2534](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2534), [#2523](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2523))
+
+Needs road tiles rebuilt with the v9 OSM overlay (the D: tiles have no zones yet: no zone signs there). On the E: copy of Nyon
+(`--chunks E:/UnitSportSwitzerland/scratch/s4/2523/chunks`), in a window, Cartoon, `--date 2027-07-15 --occasion none`:
+- [ ] Drive from the 50 road into a Zone 30 side street (`--at 2505377,1138280`) → the "ZONE 30" panel stands on your right as you turn in; drive back out → "end of zone" on your right, struck through
+- [ ] Walk the old town's Begegnungszone (`--at 2506439,1138352`) → the "ZONE DE RENCONTRE" 20 panel at its entries, in French; nothing at junctions inside the zone
+- [ ] Read a panel from 10 m → its words and number are legible and not mirrored; drive past it → it does not block the lane
+- [ ] Compare with `--no-zone-signs` at the same spot → only the zone panels differ
+
+## Engadin houses and kerbless lanes (PR #2541, #2533)
+
+Needs Guarda's and Ardez' tiles: built on E: in `E:/UnitSportSwitzerland/scratch/s4/2533/chunks` (2806-2810 x 1183-1184);
+D: has no Engadin tiles. Launch with `--chunks` there, `--date 2027-07-15`.
+- Walk Guarda's lanes from `--at 2807143,1184012`: white or ochre houses, sgraffito round the windows and over the ground
+  storey, small windows deep in their splays, arched barn gates; no log walls; setts with no kerbs or sidewalks.
+- Walk and drive a car along a lane and across its junctions: nothing to trip on where the kerbs were, no invisible step.
+- Ardez (`--at 2810896,1184066`): the same; the main road below keeps its kerbs.
+- `--no-engadin` brings back the chalets and kerbs (the before state).
+- The oriels (PR #2544): about half the old houses have a bay over the door on the first floor; it sits flush on its wall
+  (no gap, no wall showing through), and never collides with a balcony or a sign.

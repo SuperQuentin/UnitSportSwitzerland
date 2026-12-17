@@ -80,6 +80,13 @@ public static class RoadCodec
     /// <summary>#2196: motorway signs round the interchanges (<see cref="MotorwaySign"/>).</summary>
     public static readonly uint TagMotorwaySigns = FourCC("MWSG");
 
+    /// <summary>
+    /// #2482: the rules profile an LV95 tile was built under (<see cref="RoadTile.Profile"/>), written only in a .road file
+    /// (<see cref="Encode"/>) and only when it is not Switzerland, so a Swiss tile keeps its bytes; a leaf's profile is its
+    /// leaf's (<see cref="CubeLeaf.Profile"/>), never this. Payload: version u8 (1), profile u8 (<see cref="RulesProfileId"/>).
+    /// </summary>
+    public static readonly uint TagProfile = FourCC("RPRF");
+
     private static uint FourCC(string s) => BitConverter.ToUInt32(Encoding.ASCII.GetBytes(s));
 
     /// <param name="legacySections">Write the pre-#116b ATTR and PANT payloads (format self-check only).</param>
@@ -93,7 +100,7 @@ public static class RoadCodec
             w.Write(tile.Id.E);
             w.Write(tile.Id.N);
         }
-        EncodeBody(tile, output, legacySections);
+        EncodeBody(tile, output, legacySections, profile: true);
     }
 
     /// <summary>
@@ -104,7 +111,8 @@ public static class RoadCodec
     /// the leaf's anchor frame (<see cref="CubeKey.Anchor"/>: x east, y up, z south, metres from the
     /// cell centre on the ellipsoid, y ENU up and not altitude), not tile-local from the NW corner.
     /// </summary>
-    public static void EncodeBody(RoadTile tile, Stream output, bool legacySections = false)
+    /// <param name="profile">Write the tile's rules profile when not Swiss (<see cref="TagProfile"/>): a .road file's, never a leaf's.</param>
+    public static void EncodeBody(RoadTile tile, Stream output, bool legacySections = false, bool profile = false)
     {
         using var w = new BinaryWriter(output, Encoding.ASCII, leaveOpen: true);
         w.Write((uint)tile.Segments.Count);
@@ -230,6 +238,8 @@ public static class RoadCodec
             sections.Add((TagMotorwaySigns, Section(s => MotorwaySign.Write(s, tile.MotorwaySigns))));
         if (tile.Names.Count > 0)
             sections.Add((TagNames, Section(s => WriteNames(s, tile.Names))));
+        if (profile && tile.Profile != RulesProfileId.Switzerland)
+            sections.Add((TagProfile, Section(s => { s.Write((byte)1); s.Write((byte)tile.Profile); })));
 
         w.Write((uint)sections.Count);
         foreach (var (tag, payload) in sections)
@@ -465,6 +475,11 @@ public static class RoadCodec
                 {
                     if (RoadPlatform.Read(r, (int)count) is { } platforms) tile.Platforms.AddRange(platforms);
                     else input.Position = end;   // a newer section version: skipped whole
+                }
+                else if (tag == TagProfile)
+                {
+                    if (r.ReadByte() == 1) tile.Profile = (RulesProfileId)r.ReadByte();
+                    input.Position = end;   // a newer version: skipped whole (the tile reads as Swiss)
                 }
                 else if (tag == TagMotorwaySigns)
                 {
@@ -808,7 +823,7 @@ public static class RoadCodec
         return (int)(u >> 1) ^ -(int)(u & 1);
     }
 
-    private static void WriteAttributes(BinaryWriter w, RoadAttributes a)
+    public static void WriteAttributes(BinaryWriter w, RoadAttributes a)
     {
         // #1107: a bus lane's travel as two flag bits (only where it is not the side's usual way), its width in the pad word
         var flags = a.Flags & ~(RoadAttrFlags.BusLeftAlong | RoadAttrFlags.BusRightAgainst);
@@ -829,6 +844,8 @@ public static class RoadCodec
         // #120: each side's shift off the ribbon's edge, after the 24 B older readers stop at
         w.Write(a.Left.ShiftStartCm); w.Write(a.Left.ShiftEndCm);
         w.Write(a.Right.ShiftStartCm); w.Write(a.Right.ShiftEndCm);
+        // #2523: the zone and the limits, after the 32 B older readers stop at
+        w.Write((byte)a.Zone); w.Write(a.SpeedForward); w.Write(a.SpeedBackward); w.Write((byte)0);
     }
 
     private static void WriteSide(BinaryWriter w, RoadSide s)
@@ -842,7 +859,7 @@ public static class RoadCodec
     }
 
     /// <summary>One record of <paramref name="recordSize"/> bytes: the base 24, the side shifts when present, the rest skipped.</summary>
-    private static RoadAttributes ReadAttributes(BinaryReader r, int recordSize)
+    public static RoadAttributes ReadAttributes(BinaryReader r, int recordSize)
     {
         var flags = (RoadAttrFlags)r.ReadUInt16();
         sbyte oneWay = r.ReadSByte(), layer = r.ReadSByte();
@@ -860,14 +877,24 @@ public static class RoadCodec
         }
         flags &= ~(RoadAttrFlags.BusLeftAlong | RoadAttrFlags.BusRightAgainst);
         int read = RoadAttributes.BaseRecordSize;
-        if (recordSize >= RoadAttributes.RecordSize)
+        if (recordSize >= RoadAttributes.ShiftRecordSize)
         {
             left = left with { ShiftStartCm = r.ReadUInt16(), ShiftEndCm = r.ReadUInt16() };
             right = right with { ShiftStartCm = r.ReadUInt16(), ShiftEndCm = r.ReadUInt16() };
+            read = RoadAttributes.ShiftRecordSize;
+        }
+        var zone = RoadZone.None;
+        byte speedFwd = 0, speedBwd = 0;
+        if (recordSize >= RoadAttributes.RecordSize)
+        {
+            zone = (RoadZone)r.ReadByte();
+            if (zone > RoadZone.Pedestrian) zone = RoadZone.None;
+            speedFwd = r.ReadByte(); speedBwd = r.ReadByte(); r.ReadByte();
             read = RoadAttributes.RecordSize;
         }
         Skip(r, recordSize - read);
-        return new RoadAttributes(flags, oneWay, layer, fwd, bwd, priority, width, left, right, more);
+        return new RoadAttributes(flags, oneWay, layer, fwd, bwd, priority, width, left, right, more,
+            Zone: zone, SpeedForward: speedFwd, SpeedBackward: speedBwd);
     }
 
     /// <summary>A record from before #120: OSM's cycleway tags, never planned, are not drawn (<see cref="RoadTileFlags.Bikes"/>).</summary>

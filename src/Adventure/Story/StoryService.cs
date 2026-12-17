@@ -24,6 +24,8 @@ public partial class StoryService : Node
 {
     public const string NodeName = "Story";
     private const double WatchEvery = 0.5;
+    /// <summary>The watch's period: a follower's moves come this often (the drawer eases over it).</summary>
+    public const double WatchSeconds = WatchEvery;
 
     public static StoryService? Instance { get; private set; }
 
@@ -102,6 +104,11 @@ public partial class StoryService : Node
     public override void _ExitTree()
     {
         if (Instance == this) Instance = null;
+        if (_server && _networked)
+        {
+            Multiplayer.PeerConnected -= OnPeerConnected;
+            Multiplayer.PeerDisconnected -= OnPeerDisconnected;
+        }
         if (_adventure != null && IsInstanceValid(_adventure))
         {
             _adventure.SectionChanged -= OnSection;
@@ -123,6 +130,14 @@ public partial class StoryService : Node
             SetOn(StoryRules.ParseOn(CmdArgs.Value("--story")));
             _adventure.Events.Raised += OnEvent;
             _adventure.Loaded += OnLoaded;
+            EscortWith ??= CastWithin;
+            if (_server && _networked)
+            {
+                // who is connected, kept from the signals: Connected() is asked per RPC, GetPeers() allocates an array
+                if (Multiplayer.MultiplayerPeer != null) foreach (int id in Multiplayer.GetPeers()) _connected.Add(id);
+                Multiplayer.PeerConnected += OnPeerConnected;
+                Multiplayer.PeerDisconnected += OnPeerDisconnected;
+            }
             if (Net.InviteService.Server is { } invites)
                 invites.Register(new Net.InviteKind
                 {
@@ -148,6 +163,7 @@ public partial class StoryService : Node
         if (on) _adventure.Provides(StoryMission.Plan);
         else _adventure.Withdraws(StoryMission.Plan);
         RefreshNext();
+        if (!on && Authority) ClearPhases();
         // a story mission saved as running is paused while the story is off (QuestEngine.Paused): the tracker and target follow
         Version++;
         Changed?.Invoke();
@@ -157,8 +173,8 @@ public partial class StoryService : Node
     // ---- server API (players' requests, checks; a companion's later) ---------------------------------------
 
     /// <summary>The attempt a peer plays in: as its host or as a helper. Null when in none.</summary>
-    private Attempt? AttemptOf(long peer) => _byHost.TryGetValue(peer, out var a) ? a
-        : _hostOf.TryGetValue(peer, out long host) && _byHost.TryGetValue(host, out var h) ? h : null;
+    private Attempt? AttemptOf(long peer) =>
+        StoryPhasing.PhaseHost(peer, _hostOf, _byHost) is { } host ? _byHost[host] : null;
 
     /// <summary>
     /// The phase a peer sees (the phasing seam for step 2 of #2393): the story mission it plays in, its step, the host, and
@@ -230,6 +246,14 @@ public partial class StoryService : Node
                 if (!host) return Refuse(peer, "The host has this talk.");
                 // the one refusal worth playing the step again for: the client cues the talk again a little later
                 if (talk.At != null && !Near(peer, talk.At)) return RefuseStep(peer, missionId, step, $"Go and see {StoryRules.CastName(talk.Cast)}.");
+                // a cast member the mission placed: the host stands by it, where the server has it (a follower walked)
+                // (the client cues it only within TalkCueM of its copy; the escort's walker follows the host, so only a snap's reach)
+                if (talk.At == null && TalkReach(peer, talk.Cast) is var (cast, reach) && _adventure.PositionOf?.Invoke(peer) is { } me
+                    && me.HorizontalDistanceTo(cast.WithAlt(me.Alt)) is var far && far > reach)
+                {
+                    GD.Print($"[story] {talk.Cast} is {far:F1} m from the host, talks within {reach} m");
+                    return RefuseStep(peer, missionId, step, $"Go and see {StoryRules.CastName(talk.Cast)}.");
+                }
                 _adventure.Events.Raise(new Talked(peer, hp.Key, talk.Cast, talk.Scene));
                 return null;
             case ChoiceStep choice:
@@ -355,6 +379,7 @@ public partial class StoryService : Node
             }
             else if (!_hostOf.ContainsKey(peer) && peer > 0) WatchStart(peer, p, q);
         }
+        WatchPhases();
     }
 
     /// <summary>A peer with no story mission: walking into its next mission's start starts it, when its hour has come.</summary>
@@ -746,7 +771,11 @@ public partial class StoryService : Node
 
     private static long Now => DateTimeOffset.UtcNow.ToUnixTimeSeconds();
 
-    private bool Connected(long peer) => peer > 0 && _networked && Multiplayer.MultiplayerPeer != null && Multiplayer.GetPeers().Contains((int)peer);
+    private readonly HashSet<long> _connected = new();
+    private void OnPeerConnected(long id) => _connected.Add(id);
+    private void OnPeerDisconnected(long id) => _connected.Remove(id);
+
+    private bool Connected(long peer) => peer > 0 && _server && _networked && Multiplayer.MultiplayerPeer != null && _connected.Contains(peer);
 
     private static string Short(string key) => key.Length > 13 ? key[..13] : key;
 }

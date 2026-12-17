@@ -64,6 +64,13 @@ TerrainPreprocessor --cube-network --cube-out <region>
   - **crossing roads**: a car way through a node of either carriageway has the node moved onto the middle. A run of such
     nodes (a street across both carriageways) becomes one point, so the crossing is one junction. A way left with no length
     goes: a median crossing, a U-turn link. Restrictions on a removed way are counted, not mapped.
+  - **two merged roads crossing** (#2472, `CrossMergedRoads`): the four nodes where the carriageways crossed are shared by
+    both roads, but each road's merge put them on its own middle, so the two roads kept two points ~12 m apart each and
+    crossed between them with no node in common. RoadGen then built the junction from four short pieces, and its cap's
+    heights missed its arms by up to 0.4 m, so the ground showed through (Wonderland at Southdale, Oxford, Sarnia). The
+    nodes two merged roads share near one another (each road counting the other side's nodes it put on its points) now go
+    to the one point where the two middles cross, under the least id; the run between becomes that point on each way, and
+    the spans follow the new drawing. `--osm-check` builds such a crossing.
 - **Divided carriageways** (what is left): a one-way car way (not a link or a ring) with a one-way of its highway family
   2-40 m away, running the other way, over half its length. Every motorway carriageway is divided too. These are TLM's
   `richtungsgetrennt` lines.

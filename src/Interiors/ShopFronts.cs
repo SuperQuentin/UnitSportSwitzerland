@@ -356,6 +356,22 @@ public static partial class ShopSignAtlas
 
     public readonly record struct Cell(float U0, float V0, float U1, float V1, float Aspect);
 
+    /// <summary>
+    /// One character's cell (#2462: street names and house numbers are set glyph by glyph, so any name can be written):
+    /// <see cref="Advance"/> and <see cref="Pad"/> in heights of the cell's band, the pen moving by the advance, the glyph's
+    /// origin <see cref="Pad"/> in from the cell's left.
+    /// </summary>
+    public readonly record struct GlyphCell(Cell Cell, float Advance, float Pad);
+
+    /// <summary>The characters set glyph by glyph: printable ASCII, the Latin-1 letters and the typographer's apostrophe.</summary>
+    public static readonly string Glyphs = new string(Enumerable.Range(33, 94).Concat(Enumerable.Range(0xC0, 0x40))
+        .Where(c => c != 0xD7 && c != 0xF7).Select(c => (char)c).ToArray()) + "\u2019\u0152\u0153";
+
+    /// <summary>A glyph's key in the layout: never a word's (no word starts with a control character).</summary>
+    private const char GlyphKey = '\u0001';
+
+    private static readonly Dictionary<char, float> Advances = new();
+
     private static Dictionary<string, (Rect2I Px, float Aspect)>? _layout;
     private static int _height;
     private static ShaderMaterial? _material;
@@ -370,6 +386,28 @@ public static partial class ShopSignAtlas
         return new Cell(e.Px.Position.X / (float)Width, e.Px.Position.Y / (float)_height, e.Px.End.X / (float)Width,
             e.Px.End.Y / (float)_height, e.Aspect);
     }
+
+    /// <summary>A character's cell, or null for one not in <see cref="Glyphs"/> (a space has none: the pen just moves).</summary>
+    public static GlyphCell? Glyph(char c)
+    {
+        var layout = Layout();
+        if (!layout.TryGetValue(string.Concat(GlyphKey, c), out var e)) return null;
+        float band = e.Px.Size.Y;
+        return new GlyphCell(new Cell(e.Px.Position.X / (float)Width, e.Px.Position.Y / (float)_height, e.Px.End.X / (float)Width,
+            e.Px.End.Y / (float)_height, e.Aspect), Advances[c] / band, 4f / band);
+    }
+
+    /// <summary>A space's advance in band heights.</summary>
+    public static float SpaceAdvance
+    {
+        get
+        {
+            Layout();
+            return Advances.TryGetValue(' ', out var a) ? a / BandH : 0.25f;
+        }
+    }
+
+    private static int BandH = CellH;
 
     private static Dictionary<string, (Rect2I Px, float Aspect)> Layout()
     {
@@ -392,6 +430,18 @@ public static partial class ShopSignAtlas
                 layout[w] = (new Rect2I(x, y + bandTop, pw, bandH), pw / (float)bandH);
                 x += pw;
             }
+            // the glyphs (#2462), each in its own cell like a word of one letter, with the advance the pen moves by
+            foreach (char c in Glyphs)
+            {
+                float adv = font != null ? font.GetStringSize(c.ToString(), HorizontalAlignment.Left, -1, FontSize).X : FontSize * 0.55f;
+                int pw = (int)MathF.Ceiling(adv) + 8;
+                if (x + pw > Width) { x = 0; y += CellH; }
+                layout[string.Concat(GlyphKey, c)] = (new Rect2I(x, y + bandTop, pw, bandH), pw / (float)bandH);
+                Advances[c] = adv;
+                x += pw;
+            }
+            Advances[' '] = font != null ? font.GetStringSize(" ", HorizontalAlignment.Left, -1, FontSize).X : FontSize * 0.25f;
+            BandH = bandH;
             _height = (int)System.Numerics.BitOperations.RoundUpToPowerOf2((uint)(y + CellH));
             return _layout = layout;
         }
@@ -472,7 +522,8 @@ public static partial class ShopSignAtlas
                 {
                     // the line centred in its cell
                     float baseline = px.Position.Y + (px.Size.Y - (ascent + descent)) / 2 + ascent;
-                    DrawString(font, new Vector2(px.Position.X + 4, baseline), word, HorizontalAlignment.Left, -1, FontSize, Colors.White);
+                    var text = word.Length == 2 && word[0] == GlyphKey ? word[1..] : word;
+                    DrawString(font, new Vector2(px.Position.X + 4, baseline), text, HorizontalAlignment.Left, -1, FontSize, Colors.White);
                 }
             }
         }

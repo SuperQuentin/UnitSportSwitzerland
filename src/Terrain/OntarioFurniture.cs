@@ -104,7 +104,7 @@ public static class OntarioFurniture
         {
             if (PieceOf(p) is not { } piece) continue;
             var (foot, front, right) = Frame(p);
-            StopFurniture.AppendParts(All[(int)piece], foot, front, right, Sink, vertices, colors, uvs, uv2s, indices);
+            StopFurniture.AppendParts(Placed[(int)piece], foot, front, right, Sink, vertices, colors, uvs, uv2s, indices);
             if (!StreetPieces.IsWoodPole(p.Variant)) continue;
             if (StreetPieces.IsWired(p.Variant) && last is { } a && SameLine(a, p))
             {
@@ -186,6 +186,9 @@ public static class OntarioFurniture
     }
 
     private static readonly Part[][] All = Enum.GetValues<OntarioPiece>().Select(Build).ToArray();
+
+    /// <summary>The pieces as placed in the world: the cobra heads' lenses left out, lit by <see cref="Lights"/> instead (#2470).</summary>
+    private static readonly Part[][] Placed = All.Select(parts => parts.Where(q => q.Colour != Lens).ToArray()).ToArray();
     private static readonly ArrayMesh?[] Meshes = new ArrayMesh?[All.Length];
 
     /// <summary>The parts of a piece (shared, never changed).</summary>
@@ -201,6 +204,14 @@ public static class OntarioFurniture
     public static MeshInstance3D Node(OntarioPiece piece)
     {
         var node = new MeshInstance3D { Name = piece.ToString(), Mesh = Mesh(piece) };
+        StopFurniture.Paint(node);
+        return node;
+    }
+
+    /// <summary>A piece as placed in the world, its cobra lens left out (the viewer's lit cobra lights, #2470); not cached.</summary>
+    public static MeshInstance3D PlacedNode(OntarioPiece piece)
+    {
+        var node = new MeshInstance3D { Name = piece.ToString(), Mesh = StopFurniture.Build(Placed[(int)piece]) };
         StopFurniture.Paint(node);
         return node;
     }
@@ -280,10 +291,73 @@ public static class OntarioFurniture
         float pitch = -side * MathF.Atan2(rise, reach * 0.6f);   // a turn about x tips +Z down: the arm rises away from the pole
         p.Add(new Part(new Vector3(0, baseY + rise * 0.5f, side * reach * 0.3f), new Vector3(0.06f, 0.06f, len), Galvanised, Pitch: pitch));
         p.Add(new Part(new Vector3(0, baseY + rise, side * reach * 0.8f), new Vector3(0.06f, 0.06f, reach * 0.4f), Galvanised));
-        // the head: a flat grey shell, its lens underneath
+        // the head: a flat grey shell, its lens underneath (#2470: lit in the world as a street light's, LensCentre)
         float z = side * (reach + 0.25f);
         p.Add(new Part(new Vector3(0, baseY + rise, z), new Vector3(0.32f, 0.11f, 0.70f), Grey));
-        p.Add(new Part(new Vector3(0, baseY + rise - 0.065f, z + side * 0.05f), new Vector3(0.26f, 0.02f, 0.46f), Lens));
+        var lens = LensCentre(davit);
+        p.Add(new Part(lens with { Z = side * lens.Z }, LensSize, Lens));
+    }
+
+    // ---- lit at night (#2470) --------------------------------------------------------------------
+
+    /// <summary>A cobra head's lens: its size, and its middle in its pole's frame (towards +Z) on a wooden pole's davit or a steel arm.</summary>
+    public static readonly Vector3 LensSize = new(0.26f, 0.02f, 0.46f);
+
+    /// <inheritdoc cref="LensSize"/>
+    public static Vector3 LensCentre(bool davit)
+    {
+        const float rise = 0.6f;
+        float baseY = davit ? DavitHeight - rise : SteelHeight - 0.25f;
+        return new Vector3(0, baseY + rise - 0.065f, ArmReach + 0.30f);
+    }
+
+    /// <summary>
+    /// The tile's placed cobra heads as street lights (#2470): a lit lens and its pool each (<see cref="StreetLightPiece.CobraDavit"/>,
+    /// <see cref="StreetLightPiece.CobraSteel"/>), a twin's two back to back. Their poles stay this furniture's (mesh and
+    /// collision); <see cref="Append"/> leaves their unlit lenses out. Empty with none.
+    /// </summary>
+    public static List<StreetLight> Lights(RoadTile? tile)
+    {
+        var lights = new List<StreetLight>();
+        if (tile == null) return lights;
+        foreach (var p in tile.PointProps)
+        {
+            if (PieceOf(p) is not { } piece || piece is not (OntarioPiece.WoodPoleLight or OntarioPiece.LightSingle or OntarioPiece.LightTwin)) continue;
+            var (foot, front, right) = Frame(p);
+            var kind = piece == OntarioPiece.WoodPoleLight ? StreetLightPiece.CobraDavit : StreetLightPiece.CobraSteel;
+            // a local street's lamps light their stretch only, with dark gaps between them; an arterial's light it all
+            bool local = !Arterial(tile, foot);
+            Add(front);
+            if (piece == OntarioPiece.LightTwin) Add(-front);
+
+            void Add(Vector3 way) =>
+                lights.Add(new StreetLight(kind, foot, way, 0, StreetLights.PoolCentre(kind, foot, way), right, 0f, Narrow: local));
+        }
+        return lights;
+    }
+
+    /// <summary>
+    /// Whether the car road nearest a pole's foot (within 20 m) is an arterial, by the rule RoadGen placed the poles by
+    /// (<c>TileRewriter.IsArterial</c>: a major road or wider than 11 m). No road near: not one.
+    /// </summary>
+    private static bool Arterial(RoadTile tile, Vector3 foot)
+    {
+        RoadSegment? best = null;
+        float bestD = 20f * 20f;
+        foreach (var seg in tile.Segments)
+        {
+            if (seg.Class > RoadClass.Square || seg.Class is RoadClass.Track or RoadClass.Path) continue;
+            var pts = seg.Points;
+            for (int i = 0; i + 5 < pts.Length; i += 3)
+            {
+                float ax = pts[i], az = pts[i + 2], dx = pts[i + 3] - ax, dz = pts[i + 5] - az;
+                float len = dx * dx + dz * dz;
+                float t = len > 1e-6f ? Math.Clamp(((foot.X - ax) * dx + (foot.Z - az) * dz) / len, 0f, 1f) : 0f;
+                float ex = ax + dx * t - foot.X, ez = az + dz * t - foot.Z, d = ex * ex + ez * ez;
+                if (d < bestD) { bestD = d; best = seg; }
+            }
+        }
+        return best != null && (best.Class <= RoadClass.Major || best.Width >= 11f);
     }
 
     private static void Hydrant(List<Part> p)
