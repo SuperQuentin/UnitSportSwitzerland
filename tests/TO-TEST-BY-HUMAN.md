@@ -2073,3 +2073,13 @@ The London store republished after #2443, Cartoon, `--date 2027-07-15 --time 13`
 - [ ] Drive Wonderland Road through Southdale, Oxford and Sarnia both ways: one junction each, the median a kerbed island you cannot drive through, traffic keeping to its own side and turning left from the pockets.
 - [ ] Walk across a merged arm: one crosswalk per arm, the median's kerb no wall to step over.
 - [ ] Ride a bike along Upper Queen Street or Pond Mills Road: painted bike lanes; elsewhere no bike path that OSM does not map.
+
+## Paint arena match: other bodies, HUD, reveal, results (#2408 phase 2 steps 13 and 15)
+
+Three players on a `--paintmatch` server (or a real one).
+- [ ] Can you tell the two teams apart at 25 m from the front and from the back (colour and the triangle or disc), and does the kit go back to normal after the match?
+- [ ] Does a swimmer who keeps still in its paint vanish completely (no figure, name, steps, shadow, pip on the compass), and does it show as a bump when it swims fast and on a wall when it climbs?
+- [ ] Are the arena's greys as clear as in the sandbox (paint and cover read), and is the splatted edge in the colour of the team that hit you, with the text readable?
+- [ ] Does the clock (four figures a side), countdown, "Go!" and the last-10-seconds tick feel right; does the controls hint show for a moment, clear of everything, for keyboard and for a pad?
+- [ ] Reveal: does the bar fill from both sides and the winner read well (try a draw); results: Again and Leave with the mouse, the keyboard and a pad.
+- [ ] Is an invite card gone once you are in a match?

@@ -143,9 +143,16 @@ void fragment() {
         _team = team;
         _game = game;
         _alive = alive;
+        if (IsNodeReady()) ApplyMatch(); else Ready += ApplyMatch;   // made before it is in the tree: its parts are built on entering it
+    }
+
+    private void ApplyMatch()
+    {
+        Ready -= ApplyMatch;
         _clock.Visible = true;
         // above the bottom edge, where a hotbar or a prompt would sit in free roam
         _strip.OffsetTop = -96f; _strip.OffsetBottom = -72f;
+        SetTeam(_team);
         ControlsText();
     }
 
@@ -153,6 +160,14 @@ void fragment() {
     public void SetTeam(PaintTeam team)
     {
         _team = team;
+        if (!IsNodeReady()) { Ready += ApplyTeam; return; }
+        ApplyTeam();
+    }
+
+    private void ApplyTeam()
+    {
+        Ready -= ApplyTeam;
+        var team = _team;
         var c = PaintMeshes.TeamColour(team == PaintTeam.A ? PaintTeam.B : PaintTeam.A);
         _edgeMat.SetShaderParameter("tint", new Vector3(c.R, c.G, c.B));
     }
