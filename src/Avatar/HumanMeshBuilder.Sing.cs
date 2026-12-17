@@ -21,7 +21,7 @@ public static partial class HumanMeshBuilder
     {
         float mic = DSm(ch.Mic * we), low = DSm(ch.MicLow);
         // the item hand is the rig's -X one (the figure's right once the mesh faces -Z); the grip sits under the chin, to its side
-        var up = headBase + new Vector3(-0.085f, -0.10f, 0.15f);
+        var up = headBase + new Vector3(-0.10f, -0.19f, 0.17f);
         var down = chest + new Vector3(-0.13f, 0.03f, 0.27f);
         var w = ClearOfBody(wristL.Lerp(up.Lerp(down, low), mic), hip, neck, headBase, headTop);
         var reach = w - shoulderL;
