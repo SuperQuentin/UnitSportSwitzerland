@@ -30,16 +30,16 @@ public static class TunnelCarver
     /// reaches past the headwall, which stands <c>RoadMeshBuilder.PortalExtension</c> = 1 m out):
     /// the hole stays behind the face and no sky shows beside the approach road.
     /// </summary>
-    public const double Outside = 0.0;
+    public const double Outside = RoadTunnels.MouthOutside;
 
     /// <summary>... and runs this far in: past the lattice quad that rises to the ground over the bore.</summary>
-    public const double Inside = 1.5;
+    public const double Inside = RoadTunnels.MouthInside;
 
     /// <summary>Beyond the bore's half width on each side.</summary>
-    private const double SideMargin = 0.3;
+    private const double SideMargin = RoadTunnels.MouthSide;
 
     /// <summary>The mouth's direction is taken over this much of the line, as the runtime does.</summary>
-    private const double Aim = 3.0;
+    private const double Aim = RoadTunnels.MouthAim;
 
     /// <summary>
     /// Adds hole quads for one tunnel centreline (plane coordinates of <paramref name="space"/>) at each of its
