@@ -39,6 +39,8 @@ public static class PaintRules
     // ---- the dive and paint --------------------------------------------------------------------------------------
     /// <summary>Seconds a dive stays backed after the paint under it is gone, and how long standing in enemy paint goes unpunished.</summary>
     public const double DiveGrace = PaintTuning.DiveGraceSeconds;
+    /// <summary>Seconds a pose may say "hidden in paint" over bare floor before the others draw and shoot it as a marmot.</summary>
+    public const double ExposedAfter = 0.4;
     public const double EnemyPaintDelay = 0.2;
     /// <summary>A climb needs own paint on a wall this near (m).</summary>
     public const float ClimbReach = 0.8f;

@@ -37,6 +37,9 @@ public sealed partial class PaintBodyView : Node3D
     /// <summary>Where the spray of a splash goes (the player's shots pool draws it); null draws none.</summary>
     public Action<Vector3, PaintTeam, int>? Debris { get; set; }
 
+    /// <summary>Another player's body: going under in paint shows no squashed marmot (a hidden swimmer gives nothing away).</summary>
+    public bool Remote { get; set; }
+
     public bool BumpVisible => _bump.Visible;
     public Node3D MarkerNode => _marker;
     public PaintTeam Team => _team;
@@ -263,7 +266,7 @@ public sealed partial class PaintBodyView : Node3D
         float enterK = Mathf.Clamp(_enterT / PaintTuning.DiveSquashSeconds, 0f, 1f);
         float offTarget = alive && diving && !inPaint ? 1f : 0f;
         _marmotShow = Mathf.MoveToward(_marmotShow, offTarget, dt / 0.12f);
-        bool squashing = alive && diving && inPaint && enterK < 1f;
+        bool squashing = !Remote && alive && diving && inPaint && enterK < 1f;
         bool popping = alive && !diving && _popT < PaintTuning.DivePopSeconds;
         float sq = squashing ? enterK : 0f;
         float uni = squashing ? 1f : Mathf.SmoothStep(0f, 1f, _marmotShow);

@@ -82,6 +82,12 @@ public partial class PaintManager
         live.SplatAcc += dt; live.VitalsAcc += dt; live.CheckAcc += dt;
         var match = live.Match;
         bool splats = live.SplatAcc >= SplatEvery, vitals = live.VitalsAcc >= VitalsEvery, check = live.CheckAcc >= CheckEvery;
+        // the paint is final when the reveal starts: one last batch and a checksum at once, so every copy shows the same ground
+        var phase = match.State.Phase;
+        if (phase != live.Phase) { if (phase is PaintPhase.Reveal or PaintPhase.Results) { splats = true; check = true; } live.Phase = phase; }
+        // the seats whose hidden bit the server does not back: told on change, and again with each checksum
+        int cloak = match.ExposedMask(now);
+        if (cloak != live.Cloak || check) { live.Cloak = cloak; ToGame(id, MEvents, new byte[] { 4, (byte)cloak }); }
         if (splats) live.SplatAcc = 0;
         if (vitals) live.VitalsAcc = 0;
         if (check) live.CheckAcc = 0;

@@ -60,6 +60,7 @@ public partial class PaintManager
         _gapTold = false;
         Array.Fill(_alive, true);
         Array.Clear(_protectUntil);
+        _exposed = 0;
         ShotsSent = ClaimsSent = HitsTold = DownsSeen = UpsSeen = ShotsDrawn = ChecksSame = ChecksDiffered = 0;
         DifferedAt = RepairedAt = 0;
         LastDownSlot = LastUpSlot = LastDownBy = -1;
@@ -67,6 +68,7 @@ public partial class PaintManager
 
     private void FightEnd()
     {
+        OthersEnd();
         Sync = null;
         Array.Clear(_bodies);
     }
@@ -131,7 +133,7 @@ public partial class PaintManager
         {
             if (i == MySlot || _teamAt[i] == PaintTeam.None || _teamAt[i] == _myTeam || !_alive[i] || _protectUntil[i] > now) continue;
             if (_bodies[i] is not { } body || !IsInstanceValid(body) || !PaintPose.TryUnpack(body.PaintPoseBits, out var pose)) continue;
-            if (!pose.Alive || (pose.Dive && pose.InPaint)) continue;   // splatted, or hidden swimming in paint
+            if (!pose.Alive || (pose.Dive && pose.InPaint && !Exposed(i))) continue;   // splatted, or hidden swimming in paint (the server's word: not a liar)
             var feet = arena.ToLocal(body.GlobalPosition);
             if (PaintBallistics.SegmentHitsCapsule(a, b, feet, pose.Dive ? PaintTuning.MarmotHeight : 1.7f, pose.Dive ? PaintTuning.MarmotRadius : 0.32f, out float ti) && ti < best)
             {
@@ -162,6 +164,7 @@ public partial class PaintManager
         sync.Grid.Expire(now);
         if (_unacked.Count > 0 && now - _unacked[0].At > 3.0) _unacked.RemoveAt(0);
         if (now >= _rosterAt) { _rosterAt = now + 0.25; RefreshRoster(); }
+        OthersTick((float)delta, now);
         if (sync.TakeResync(now))
         {
             var bytes = new byte[PaintWire.ResyncSize];
@@ -241,12 +244,14 @@ public partial class PaintManager
         while (i < data.Length)
         {
             byte tag = data[i++];
-            int size = tag switch { 1 => PaintWire.DownSize, 2 => PaintWire.UpSize, 3 => PaintWire.HitSize, _ => -1 };
+            int size = tag switch { 1 => PaintWire.DownSize, 2 => PaintWire.UpSize, 3 => PaintWire.HitSize, 4 => 1, _ => -1 };
             if (size < 0 || i + size > data.Length) return;
             var body = new ReadOnlySpan<byte>(data, i, size);
             i += size;
-            if (tag == 1 && PaintWire.TryUnpack(body, out DownMsg d) && d.Victim < _alive.Length)
+            if (tag == 4) _exposed = body[0];
+            else if (tag == 1 && PaintWire.TryUnpack(body, out DownMsg d) && d.Victim < _alive.Length)
             {
+                OtherDown(d.Victim, d.Attacker);
                 _alive[d.Victim] = false;
                 DownsSeen++;
                 LastDownSlot = d.Victim; LastDownBy = d.Attacker; LastDownAt = now;
@@ -256,6 +261,7 @@ public partial class PaintManager
             {
                 _alive[u.Victim] = true;
                 _protectUntil[u.Victim] = now + PaintTuning.ProtectSeconds;
+                OtherUp(u.Victim, u.Spawn);
                 UpsSeen++;
                 LastUpSlot = u.Victim; LastUpAt = now;
                 if (u.Victim == MySlot && Play != null && Arena != null)

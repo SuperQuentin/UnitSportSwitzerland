@@ -68,6 +68,7 @@ public sealed class PaintMatch
         public float EnemyFor;
         public PaintPose Pose;
         public bool Hidden, Gone;
+        public double LyingSince = double.MaxValue;   // since when the pose says hidden in paint and the server's grid says no
         public readonly Shot[] Ring = new Shot[RingSize];
         public int RingNext, Spawn, SpawnTurn, StrikeNext;
         public readonly double[] Strikes = new double[PaintRules.StrikesAllowed];
@@ -323,6 +324,8 @@ public sealed class PaintMatch
             p.LastLieAt = now;   // it says it is hiding in paint and the server's grid has none there: an exposed marmot, told once a second
             Events.Add(new PaintEvent { Kind = PaintEventKind.Note, Slot = slot, Time = now, Value = (int)PaintNote.DiveNoPaint });
         }
+        bool lying = pose.Dive && pose.InPaint && !p.Hidden && p.Vitals.Alive;
+        p.LyingSince = !lying ? double.MaxValue : p.LyingSince == double.MaxValue ? now : p.LyingSince;
         p.History.Add(now, feet, dive, p.Hidden);
         p.Pose = pose;
         return verdict;
@@ -398,6 +401,18 @@ public sealed class PaintMatch
         msg = new VitalsMsg(last, (byte)Math.Clamp((int)MathF.Round(p.Vitals.Health), 0, 100), (byte)Math.Clamp((int)MathF.Round(p.Vitals.Tank), 0, 100),
             (byte)Math.Clamp((int)MathF.Round(p.Vitals.Protected * 10f), 0, 255), p.Vitals.Alive);
         return true;
+    }
+
+    /// <summary>
+    /// The seats (bit per slot) whose pose says "hidden in paint" while this server's grid has no paint of theirs there, for more than <see cref="PaintRules.ExposedAfter"/> seconds:
+    /// the others draw and shoot them as the marmot they are, so a forged hidden bit buys nothing (phase 2 step 13).
+    /// </summary>
+    public int ExposedMask(double now)
+    {
+        int mask = 0;
+        for (int i = 0; i < _p.Length; i++)
+            if (_p[i] is { } p && now - p.LyingSince >= PaintRules.ExposedAfter) mask |= 1 << i;
+        return mask;
     }
 
     public bool IsHidden(int slot) => (uint)slot < (uint)_p.Length && _p[slot] is { } p && p.Hidden;

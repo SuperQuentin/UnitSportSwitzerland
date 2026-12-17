@@ -22,6 +22,8 @@ public partial class PaintManager
         public GlobalPos Anchor;
         public FrameAxes Axes = null!;
         public double SplatAcc, VitalsAcc, CheckAcc, PeakMs, OpenedAt;
+        public int Cloak = -1;
+        public PaintPhase Phase;
         public long CostTicks, Bytes;
         public int Ticks;
     }

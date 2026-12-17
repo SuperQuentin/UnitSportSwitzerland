@@ -389,7 +389,7 @@ public partial class PaintPlay : Node3D
         bool inPaint = diving && Player.PaintInPaint;
         var vel = Player.PaintVelocity;
         float speed = vel.Length();
-        _view.Show(new PaintLook(alive, diving, inPaint, Player.PaintClimbing, PlayerLocal, vel, Player.PaintWall, Player.PaintView.Pitch, Vitals.TankFraction, Charging, _charge), dt);
+        _view.Show(new PaintLook(alive, diving, inPaint, Player.PaintClimbing, PlayerLocal, vel, Player.PaintWall, Player.PaintView.Pitch, Vitals.TankFraction, Charging, _charge, Vitals.Protected > 0f), dt);
 
         if (_swim != null)
         {
