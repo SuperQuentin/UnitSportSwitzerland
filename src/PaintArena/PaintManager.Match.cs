@@ -52,6 +52,7 @@ public partial class PaintManager
     public void UseSleepers(Sleepers sleepers, Func<double, double, double?> groundAt)
     {
         _sleepers = sleepers;
+        sleepers.Away = _inside.ContainsKey;
         _groundAt = groundAt;
         RestoreReturns();
     }
@@ -192,7 +193,7 @@ public partial class PaintManager
     {
         if (!_inside.Remove(peer, out var inside)) return;
         if (inside.Key.Length > 0 && _returns.Remove(inside.Key)) SaveReturns();
-        if (Connected(peer)) RpcId(peer, MethodName.Release);
+        if (Connected(peer)) { RpcId(peer, MethodName.Release); _sleepers?.SendList(peer); }   // the sleepers it was not sent while it played
         GD.Print($"[paint] match {inside.GameId}: peer {peer} released");
     }
 

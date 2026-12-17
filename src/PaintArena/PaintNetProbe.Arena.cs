@@ -146,6 +146,8 @@ public partial class PaintNetProbe
         Expect(Me!.Global.Alt is > 5500 and < 6500, $"{what} stands in the sky ({Me.Global.Alt:F0} m)");
         Expect(PackTotal() == _items.Inventory.Cash, $"{what}'s pack is lent: only the cash is left ({PackTotal()} = {_items.Inventory.Cash})");
         Expect(Pm.ReturnPlace is { } back && Near(back, _home, 4), $"{what}'s return place is where it stood");
+        // nobody asleep lies in the arena (#2408): the sleepers of the ground are not drawn for a body in a match, whatever the frame
+        Expect(Sleepers.Instance is not { DrawnCount: > 0 }, $"{what}: no body asleep is drawn in the arena ({Sleepers.Instance?.DrawnCount} drawn of {Sleepers.Instance?.Count})");
     }
 
     private async Task SayPlace()
@@ -255,9 +257,13 @@ public partial class PaintNetProbe
         await InSky("L");
         Expect(await Heard("K", "in", 60), "K is in the sky");
         Expect(await Until(() => S is { PresentCount: 1 }, 120), "the server dropped K from the match");
+        // K's sleeper lies at its return place on the ground and is sent to nobody who is in a match
+        await Until(() => false, 1.5);
+        Expect(Sleepers.Instance is { } asleep && !asleep.Shows("PaintK") && asleep.DrawnCount == 0, "K's sleeper was not sent to L, who is in the arena, and none is drawn there");
         Say("kgone");
         // the match goes on without K and ends: L is sent back with its pack
         await Back("L");
+        Expect(await Until(() => Sleepers.Instance?.Shows("PaintK") == true && Sleepers.Instance.DrawnCount > 0, 20), "back on the ground, L is told K lies asleep and sees it");
     }
 
     /// <summary>The identity of a killed process, connected again: it lies at the place it started from, awake, on the ground, with its pack and cash.</summary>

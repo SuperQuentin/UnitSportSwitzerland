@@ -78,6 +78,7 @@ public partial class PaintManager
         if (me.Ride != RideKind.OnFoot) me.ExitVehicle();
         if (me.Indoors) Interiors.InteriorManager.Instance?.Leave(me);
         InMatch = true;
+        if (Sleepers.Instance is { } asleep) asleep.Hidden = true;   // nobody lies in the arena (a flat world has no height between it and the ground)
         Inventory()?.BeginMatch();
         Permissions.SetInMatch(true);
         // the origin to the arena first, so every number below is small and "up" is exact there; then the arena in the world as the anchor frame sees it
@@ -129,6 +130,7 @@ public partial class PaintManager
         _entering = false;
         if (!InMatch) return;
         InMatch = false;
+        if (Sleepers.Instance is { } asleep) asleep.Hidden = false;
         CloseScreen();
         var me = LocalPlayer();
         if (me != null && IsInstanceValid(me)) { me.PaintLeave(); if (me.CameraOrNull is { } cam) cam.Environment = null; }
