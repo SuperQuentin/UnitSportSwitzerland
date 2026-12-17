@@ -194,6 +194,20 @@ public partial class FurconInsideProbe : Node
                 if (way.Length == 0 || way[^1].DistanceTo(to) > 0.5f) cut.Add(FormattableString.Invariant($"floor {f} {r.Type} ({(way.Length == 0 ? "no floor" : $"ends at {way[^1]} for {to}")})"));
                 else if (NavigationServer3D.MapGetPath(map, from, to, true) is var old && (old.Length == 0 || old[^1].DistanceTo(to) > 0.5f)) capped++;
             }
+        // where bots are sent, for every place and 60 bots: the walkable point nearest to it is in the place's own room, not across a wall
+        var off = new List<string>();
+        int spots = 0;
+        foreach (string place in ConPlaces.Of(l).Select(s => s.Place).Distinct())
+            foreach (float spread in new[] { 0f, 0.4f, 3f, 5f })
+                for (int n = 0; n < 60; n++)
+                {
+                    if (FurconBrain.PlanSpot(l, place, n, n % 7, spread) is not { } g) continue;
+                    spots++;
+                    var p = NavigationServer3D.MapGetClosestPoint(map, new Vector3(g.X, l.FloorY(g.Floor), g.Z));
+                    int want = InteriorNav.RoomAt(l.Floors[g.Floor], new Vector2(g.X, g.Z)), got = InteriorNav.RoomAt(l.Floors[g.Floor], new Vector2(p.X, p.Z));
+                    if (got != want) off.Add(FormattableString.Invariant($"{place} spread {spread}: ({g.X:F1}, {g.Z:F1}) leads to {(got < 0 ? "no room" : l.Floors[g.Floor].Rooms[got].Type)}"));
+                }
+        Check(off.Count == 0, $"{what}: {spots - off.Count} of {spots} spots bots are sent to are in their place's room{(off.Count == 0 ? "" : ": " + string.Join("; ", off.Take(8)))}");
         NavigationServer3D.FreeRid(region);
         NavigationServer3D.FreeRid(map);
         Check(cut.Count == 0, $"{what}: the walkable surface joins the main door to all {rooms} rooms ({mesh.GetPolygonCount()} polygons; {capped} of them past the engine's default search){(cut.Count == 0 ? "" : ": " + string.Join("; ", cut.Take(12)) + $" ({cut.Count})")}");

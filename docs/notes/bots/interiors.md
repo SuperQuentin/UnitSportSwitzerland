@@ -27,6 +27,8 @@ walk the ground floor and come back out. Bowling's partners on real bodies are p
   - **A bot standing still at a corner for minutes, the way beside it free** (#2342): Godot's `WallMinSlideAngle` (15 degrees) stops a grounded body instead of sliding it, at the corner of a wall or a sofa for good,
     and a player who keeps walking the same. 0 indoors (`FootPlayer.InteriorKey`), Godot's own outdoors (`player/steep-ground`). Reproduced without the game by `--furconinside --real`: 1490 bodies on the bots'
     ways of both con buildings, 7 stuck with `--wallstop`, none without. It needs the bots' five thoughts a second: steered every frame, none ever stuck. `FloorBlockOnWall`, the safe margin and more slides made no difference.
+  - A goal on a piece of furniture leads to the walkable point nearest to it, which can be across the wall: lobby guests walked to the washroom behind the reception desk (#2342).
+    `FurconBrain.PlanSpot` keeps off walls and furniture; `--furconinside --real` checks 5760 such spots.
   - The agent's radius: at 0.3 m a path pulled tight round a doorway's jamb let the 0.32 m body catch on it (pressed
     against the wall 7 cm past the jamb, `no headway` logged forever: the same way asked again from the same spot); at
     0.1 m cells 0.35 m rounds up to 0.4 m, which shuts a 0.8 m door, hence 0.05 m cells.

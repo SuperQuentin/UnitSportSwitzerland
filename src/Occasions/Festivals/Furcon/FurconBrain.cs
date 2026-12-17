@@ -198,15 +198,22 @@ public sealed class FurconBrain : IBotBrain
         return new Vector3(at.X + dx, at.Y, at.Z + dz);
     }
 
-    private (float, float) Offset(float spread, int salt)
+    private (float, float) Offset(float spread, int salt) => Offset(_n, _round, spread, salt);
+
+    private static (float, float) Offset(int n, int round, float spread, int salt)
     {
-        var r = new Random(_n * 104729 + _round * 31 + salt);
+        var r = new Random(n * 104729 + round * 31 + salt);
         double a = r.NextDouble() * Math.Tau, d = spread * Math.Sqrt(r.NextDouble());
         return ((float)(Math.Cos(a) * d), (float)(Math.Sin(a) * d));
     }
 
-    /// <summary>The plan point of a place with an offset that stays in the place's room (the place's own point when no offset fits).</summary>
-    private (int Floor, float X, float Z)? PlanSpot(InteriorLayout l, string place, float spread, int salt = 0)
+    /// <summary>
+    /// The plan point of a place with an offset that stays in the place's room and off its furniture (the place's own point when no offset fits). The bots' way goes to the
+    /// walkable point nearest to it: from a spot on the reception desk that was across the wall, in the washroom (#2342).
+    /// </summary>
+    private (int Floor, float X, float Z)? PlanSpot(InteriorLayout l, string place, float spread, int salt = 0) => PlanSpot(l, place, _n, _round, spread, salt);
+
+    internal static (int Floor, float X, float Z)? PlanSpot(InteriorLayout l, string place, int n, int round, float spread, int salt = 0)
     {
         foreach (var spot in ConPlaces.Of(l))
         {
@@ -214,15 +221,34 @@ public sealed class FurconBrain : IBotBrain
             var s = ConPlaces.FrontOf(l, spot);   // a stall's customer side
             var floor = l.Floors[s.Floor];
             int room = InteriorNav.RoomAt(floor, new Vector2(s.X, s.Z));
-            for (int k = 0; k < 8 && spread > 0.01f; k++)
+            for (int k = 0; k < 24 && spread > 0.01f; k++)
             {
-                var (dx, dz) = Offset(spread, salt + k * 17);
+                var (dx, dz) = Offset(n, round, spread, salt + k * 17);
                 float x = s.X + dx, z = s.Z + dz;
-                if (room >= 0 && InteriorNav.RoomAt(floor, new Vector2(x, z)) == room && floor.Rooms[room].Holds(x, z)) return (s.Floor, x, z);
+                if (room >= 0 && InteriorNav.RoomAt(floor, new Vector2(x, z)) == room && OffWalls(floor.Rooms[room], x, z) && !Furnished(l, s.Floor, x, z)) return (s.Floor, x, z);
             }
             return (s.Floor, s.X, s.Z);
         }
         return null;
+    }
+
+    /// <summary>A body's width inside the room on every side.</summary>
+    private static bool OffWalls(RoomPlan r, float x, float z)
+    {
+        const float b = Player.FootPlayer.BodyRadius + 0.1f;
+        return r.Holds(x - b, z - b) && r.Holds(x + b, z - b) && r.Holds(x - b, z + b) && r.Holds(x + b, z + b);
+    }
+
+    /// <summary>Whether a piece too high to stand on takes the point, or the body's width round it.</summary>
+    private static bool Furnished(InteriorLayout l, int floor, float x, float z)
+    {
+        foreach (var p in l.Furniture)
+        {
+            if (p.Floor != floor || p.Lift + p.H < 0.15f || p.Lift > 1.9f) continue;
+            float hw = (p.Turns % 2 == 0 ? p.W : p.D) / 2 + Player.FootPlayer.BodyRadius, hd = (p.Turns % 2 == 0 ? p.D : p.W) / 2 + Player.FootPlayer.BodyRadius;
+            if (Math.Abs(x - p.X) < hw && Math.Abs(z - p.Z) < hd) return true;
+        }
+        return false;
     }
 
     private Dest PlaceDest(string place, float spread, int salt = 0) => new()
