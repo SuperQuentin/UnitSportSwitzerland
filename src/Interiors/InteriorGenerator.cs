@@ -1794,7 +1794,7 @@ public static partial class InteriorGenerator
                         && Math.Abs(o.Center - c) < (o.Width + p.W) / 2)) continue;
                     int turns = side switch { Side.Front => 0, Side.Left => 1, Side.Back => 2, _ => 3 };
                     Add(l, f, p, rect, turns, placed);
-                    if (use > 0) blocked.Add(UseStrip(rect, side, use));
+                    if (use > 0) blocked.Add(UseAisle(UseStrip(rect, side, use)));
                     return;
                 }
             }
@@ -1829,11 +1829,17 @@ public static partial class InteriorGenerator
         _ => new RectPlan(rect.X0 - use, rect.Z0, rect.X0, rect.Z1),
     };
 
+    /// <summary>The floors pieces are used from (#2342): they keep pieces out, never each other, so two facing rows or two neighbours on one wall share one aisle.</summary>
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<RectPlan, object> UseAisles = new();
+
+    /// <summary>Marks <paramref name="strip"/> as an aisle: a floor to keep clear of pieces that other pieces' aisles may overlap.</summary>
+    private static RectPlan UseAisle(RectPlan strip) { UseAisles.AddOrUpdate(strip, strip); return strip; }
+
     private static bool UseFree(RoomPlan r, RectPlan rect, Side side, float use, List<RectPlan> placed, List<RectPlan> blocked)
     {
         var strip = UseStrip(rect, side, use);
         if (strip.X0 < r.X0 || strip.X1 > r.X1 || strip.Z0 < r.Z0 || strip.Z1 > r.Z1) return false;
-        return !placed.Any(q => q.Overlaps(strip, 0.02f)) && !blocked.Any(q => q.Overlaps(strip, 0.02f));
+        return !placed.Any(q => q.Overlaps(strip, 0.02f)) && !blocked.Any(q => !UseAisles.TryGetValue(q, out _) && q.Overlaps(strip, 0.02f));
     }
 
     private static void Add(InteriorLayout l, int f, Piece p, RectPlan rect, int turns, List<RectPlan> placed)

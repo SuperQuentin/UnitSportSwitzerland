@@ -234,7 +234,7 @@ public static partial class InteriorGenerator
         int turns = WallTurns(h.Side);
         Put(l, f, FurnitureType.ServingCounter, x, z, turns, width, depth, 0.95f, placed);
         var lanes = FootRect(wx - ox * (wall + depth + lane / 2), wz - oz * (wall + depth + lane / 2), turns, width + 0.8f, lane);
-        blocked.Add(lanes);
+        blocked.Add(UseAisle(lanes));
     }
 
     // ---- the rooms ---------------------------------------------------------------------------------------
@@ -242,8 +242,9 @@ public static partial class InteriorGenerator
     /// <summary>The kitchen: a counter at the hatch with the cook's way before it, then what a kitchen has (cook line, fridges, sink) round the walls.</summary>
     private static void ConKitchen(InteriorLayout l, int f, RoomPlan r, List<RectPlan> placed, List<RectPlan> blocked, Random rng)
     {
-        ServeAtHatch(l, f, r, placed, blocked, 1.0f);
-        foreach (var p in Pieces(r.Type, r, rng, l.Kind, false)) TryPlace(l, f, r, p, placed, blocked, rng);
+        ServeAtHatch(l, f, r, placed, blocked, 1.2f);
+        // the ordinary kitchen's own layout (cook line, sink, fridges, counter, shelf), which TryPlace now keeps every fixture's front free for
+        DiningLayout(l, f, r, placed, blocked, rng);
     }
 
     /// <summary>The dining hall: a counter at the hatch with floor to queue on, then rows of 2.4 m tables with chairs on both sides.</summary>

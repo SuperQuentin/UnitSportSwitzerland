@@ -217,10 +217,40 @@ public partial class FurconInsideProbe : Node
             if (through) wrong.Add(FormattableString.Invariant($"a seated {name} ({forward:F2} m ahead, {y:F2} m up) is in a tabletop"));
         }
         _seatedPrinted++;
+        Essentials(what, l);
         Check(wrong.Count == 0, $"{what}: furnished (tables, hatch, till, lamps, backdrops, seated hands){(wrong.Count == 0 ? "" : ": " + string.Join("; ", wrong.Distinct().Take(8)))}");
     }
 
     private int _seatedPrinted;
+
+    /// <summary>
+    /// Every room of the convention has what makes it that room (#2342): a kitchen its cook line, a fridge, a sink, a work counter and the counter at the hatch; a dorm bunks and a wardrobe;
+    /// a bedroom a bed and a wardrobe; the lobby the desk; the dining hall tables and its counter; a lounge somewhere to sit; a conference room a table and chairs. A piece the generator could not
+    /// place is silent, so this reads the plan.
+    /// </summary>
+    private void Essentials(string what, InteriorLayout l)
+    {
+        var missing = new List<string>();
+        for (int f = 0; f < l.Floors.Count; f++)
+            foreach (var r in l.Floors[f].Rooms)
+            {
+                var have = l.Furniture.Where(p => p.Floor == f && r.Holds(p.X, p.Z)).Select(p => p.Type).ToHashSet();
+                string[] need = r.Type switch
+                {
+                    RoomType.GastroKitchen => ["CookLine", "Fridge", "Sink", "Counter", .. (f == l.Below && r.Openings.Any(o => o.Kind == OpeningKind.Window && o.Open) ? new[] { "ServingCounter" } : [])],
+                    RoomType.Dorm => ["BunkBed", "Wardrobe"],
+                    RoomType.Bedroom => ["Bed", "Wardrobe"],
+                    RoomType.Lobby => ["ConDesk"],
+                    RoomType.ConDining => ["Table", "ConChair", "ServingCounter"],
+                    RoomType.Conference => ["Table", "ConChair"],
+                    _ => [],
+                };
+                foreach (var n in need)
+                    if (!have.Contains(Enum.Parse<FurnitureType>(n)) && !(n == "Bed" && have.Contains(FurnitureType.SingleBed))) missing.Add($"floor {f} {r.Type} ({r.Area:F0} m2, {r.Width:F1} x {r.Depth:F1}): no {n}");
+                if (r.Type == RoomType.FurLounge && !have.Overlaps([FurnitureType.Sofa, FurnitureType.Armchair, FurnitureType.Bench, FurnitureType.ConChair])) missing.Add($"floor {f} lounge: nothing to sit on");
+            }
+        Check(missing.Count == 0, $"{what}: every room has its essential pieces{(missing.Count == 0 ? "" : ": " + string.Join("; ", missing.Take(12)) + (missing.Count > 12 ? $" (+{missing.Count - 12})" : ""))}");
+    }
 
     /// <summary>
     /// The fixture rule fails what it should and passes what it should (#2342, step 4): a wardrobe with its back to the room (and its front to a wall), a desk with another piece in

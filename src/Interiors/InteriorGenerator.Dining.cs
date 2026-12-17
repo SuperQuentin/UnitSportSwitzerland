@@ -654,7 +654,7 @@ public static partial class InteriorGenerator
             TryPlace(l, f, r, new Piece(FurnitureType.Fridge, 0.7f, 0.75f, 2.0f, true), placed, blocked, rng, line);
             TryPlace(l, f, r, new Piece(FurnitureType.Counter, 1.6f, 0.7f, 0.9f, true), placed, blocked, rng, line);
             if (r.Area >= 12f) TryPlace(l, f, r, new Piece(FurnitureType.Fridge, 0.7f, 0.75f, 2.0f, true), placed, blocked, rng, line);
-            if (r.Area >= 16f) TryPlace(l, f, r, new Piece(FurnitureType.Counter, 1.6f, 0.7f, 0.9f, false), placed, blocked, rng);
+            if (r.Area >= 16f && !IsCon(l.Type)) TryPlace(l, f, r, new Piece(FurnitureType.Counter, 1.6f, 0.7f, 0.9f, false), placed, blocked, rng);
             TryPlace(l, f, r, new Piece(FurnitureType.Shelf, 1.2f, 0.45f, 1.9f, true), placed, blocked, rng, line);
             return;
         }
