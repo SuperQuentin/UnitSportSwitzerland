@@ -86,7 +86,7 @@ public static class SongMoodMath
         float conf = Math.Clamp(f.VoicedSeconds / KeySeconds, 0f, 1f) * Math.Clamp((strength - 0.25f) / 0.45f, 0f, 1f);
         float modeV = Math.Clamp(mode / 0.35f, -1f, 1f);
         float brightV = Math.Clamp((f.Bright - 0.5f) * 2.5f, -1f, 1f);
-        float tempoV = Math.Clamp((f.Bpm - 95f) / 50f, -1f, 1f);
+        float tempoV = Math.Clamp((f.Bpm - 105f) / 50f, -1f, 1f);
         float kindV = f.Kind switch { 0 => -0.2f, 2 => 0.3f, 3 => 0.4f, _ => 0f };
         float riseV = Math.Clamp((f.RiseRate - f.FallRate) * 15f, -1f, 1f);
         // without a trusted key the mood rests on the sound alone, a little less sure of itself

@@ -29,3 +29,5 @@
   (`DanceFaceMoodTests`). `DancePick` weights the moves by feel (`DancePick.FeelWeight`: the happy ones the big moves, the soft ones
   the gentle ones); the artists' body energy (`DanceParams.Level`, 3 steps so the pose cache holds) comes from it too.
 - **Not done**: the lead turning to a player on stage, spotlights (#2501 part C); real-CD retuning of the thresholds.
+
+- **Real library table** (`--cdtable <copy of the cds folder>`, read only): 257 sections of 31 CDs read Dreamy 55, Neutral 71, Joyful 42, Tender 44, Melancholic 18, Euphoric 15, Intense 12; tempo reads slow below 105 bpm (was 95: the slow Chess beat and the 92 mashup read bright).
