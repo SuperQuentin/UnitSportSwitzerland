@@ -714,8 +714,11 @@ public static partial class VillagePlan
             return -1;
         }
 
-        /// <summary>The main building (a house, a block, a farm; not a garage or a shed) whose middle is nearest the point within <paramref name="reach"/>, or -1.</summary>
-        public int Owner(Vector2 p, float reach)
+        /// <summary>
+        /// The main building nearest the point by its middle within <paramref name="reach"/>, among those whose middle lies
+        /// <paramref name="outward"/> of it (one side of a street), or -1.
+        /// </summary>
+        public int OwnerOnSide(Vector2 p, Vector2 outward, float reach)
         {
             int best = -1;
             float bestD = reach * reach;
@@ -726,15 +729,18 @@ public static partial class VillagePlan
                     if (_cells[z * N + x] is { } list)
                         foreach (int j in list)
                         {
-                            if (!_plot[j] || _hw[j] < 0) continue;
+                            if (!_plot[j] || _hw[j] < 0 || (Centres[j] - p).Dot(outward) <= 0) continue;
                             float d = p.DistanceSquaredTo(Centres[j]);
                             if (d < bestD || (d == bestD && j < best)) { bestD = d; best = j; }
                         }
             return best;
         }
 
-        /// <summary>Whether a building of a kind <paramref name="kind"/> accepts has its box within <paramref name="margin"/> of the point.</summary>
-        public bool AnyWithin(Vector2 p, float margin, Func<BuildingKind, bool> kind, BuildingTile tile)
+        /// <summary>A building's plan area (its box's), square metres; 0 for one with no box.</summary>
+        public float Area(int i) => _hw[i] < 0 ? 0 : 4f * _hw[i] * _hd[i];
+
+        /// <summary>Whether a building <paramref name="accept"/> takes has its box within <paramref name="margin"/> of the point.</summary>
+        public bool AnyWithin(Vector2 p, float margin, Func<int, bool> accept)
         {
             int x0 = Math.Clamp((int)((p.X - margin) / Cell), 0, N - 1), x1 = Math.Clamp((int)((p.X + margin) / Cell), 0, N - 1);
             int z0 = Math.Clamp((int)((p.Y - margin) / Cell), 0, N - 1), z1 = Math.Clamp((int)((p.Y + margin) / Cell), 0, N - 1);
@@ -742,7 +748,7 @@ public static partial class VillagePlan
                 for (int x = x0; x <= x1; x++)
                     if (_cells[z * N + x] is { } list)
                         foreach (int j in list)
-                            if (_hw[j] >= 0 && kind(tile.Buildings[j].Kind) && Distance(j, p) <= margin) return true;
+                            if (_hw[j] >= 0 && accept(j) && Distance(j, p) <= margin) return true;
             return false;
         }
 

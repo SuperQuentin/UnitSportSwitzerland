@@ -18,7 +18,7 @@ public readonly record struct EdgeDoor(int Building, Vector2 At, Vector2 Out, fl
 public static partial class VillagePlan
 {
     /// <summary>A stretch of street is a plot's frontage when the plot's building stands within this of it (its box), metres.</summary>
-    public const float EdgeOwnerReach = 22f;
+    public const float EdgeOwnerReach = 30f;
 
     /// <summary>The walk along a street's side samples every this many metres.</summary>
     public const float EdgeStep = 0.5f;
@@ -49,6 +49,20 @@ public static partial class VillagePlan
 
     private sealed partial class Ctx
     {
+        /// <summary>
+        /// Whether building <paramref name="i"/>'s plot gets an edge: a house or a block of flats, or a building the register did
+        /// not match (<see cref="BuildingKind.Other"/>) of a house's size, which in a village is nearly always one.
+        /// </summary>
+        private bool Edged(int i)
+        {
+            if (i < 0 || i >= input.Tile.Buildings.Count) return false;
+            var k = input.Tile.Buildings[i].Kind;
+            return EdgedKind(k) || (k == BuildingKind.Other && boxes.Area(i) is >= OtherHouseMin and <= OtherHouseMax);
+        }
+
+        /// <summary>The plan area an unmatched building has to be a house's, square metres (not a shed, not a hall).</summary>
+        private const float OtherHouseMin = 60f, OtherHouseMax = 400f;
+
         /// <summary>
         /// The frontage pieces already laid (S10's, a mountain lane's walls), sampled every half metre on a 4 m lattice: a street's
         /// side within <see cref="CoverReach"/> of one is taken.
@@ -125,8 +139,7 @@ public static partial class VillagePlan
                 // a drive from a garage's or a barn's door to the street's edge, unless the garage already has its own link (#558);
                 // a front door of a house or a block of flats gets a garden path
                 bool drive = d.Vehicle && !d.Linked;
-                bool path = !d.Vehicle && d.Main && d.Building >= 0 && d.Building < input.Tile.Buildings.Count
-                    && EdgedKind(input.Tile.Buildings[d.Building].Kind);
+                bool path = !d.Vehicle && d.Main && Edged(d.Building);
                 if (!drive && !path) continue;
                 if (Trace(d.At, o, 0f) is not { } reach || reach < 1f) continue;
                 Strip(d, o, reach, drive ? DriveWidth : PathWidth, drive && U(d.Building, SaltDrive) < 0.45f);
@@ -172,7 +185,7 @@ public static partial class VillagePlan
                     var dir = (b - a) / len;
                     var n = new Vector2(-dir.Y, dir.X);
                     // a piece with no house or block near it (fields, woods) is skipped whole
-                    if (!boxes.AnyWithin((a + b) * 0.5f, len * 0.5f + off + EdgeOwnerReach, EdgedKind, input.Tile)) continue;
+                    if (!boxes.AnyWithin((a + b) * 0.5f, len * 0.5f + off + EdgeOwnerReach, Edged)) continue;
                     foreach (float side in (ReadOnlySpan<float>)[-1f, 1f])
                     {
                         var outward = n * side;
@@ -217,7 +230,7 @@ public static partial class VillagePlan
                 if (roads.Direction(at) is { } sd) { var no = new Vector2(sd.Y, -sd.X); o = no.Dot(o) >= 0 ? no : -no; }
                 var kind = FrontKind(input.Region, U(owner, SaltFront)) ?? DressKind.Hedge;
                 items.Add(new DressItem(DressKind.GatePosts, at, G(at), YawOf(o), half * 2f, (int)kind | (FrontVariant(owner, kind) & 0xFF) << 8));
-                if (!d.Vehicle && EdgedKind(input.Tile.Buildings[owner].Kind) && U(owner, SaltLetterbox) < LetterboxShare)
+                if (!d.Vehicle && Edged(owner) && U(owner, SaltLetterbox) < LetterboxShare)
                 {
                     // on the street side of the fence, beside the right-hand post as one walks in
                     var along = new Vector2(-o.Y, o.X);
@@ -251,8 +264,9 @@ public static partial class VillagePlan
         /// </summary>
         private int EdgeOwner(Vector2 p, Vector2 outward)
         {
-            int owner = boxes.Owner(p, 40f);
-            if (owner < 0 || !EdgedKind(input.Tile.Buildings[owner].Kind) || boxes.Distance(owner, p) > EdgeOwnerReach) return -1;
+            // the nearest main building on this side (a barn or a church there is its own plot, not a house's)
+            int owner = boxes.OwnerOnSide(p, outward, 40f);
+            if (!Edged(owner) || boxes.Distance(owner, p) > EdgeOwnerReach) return -1;
             if (FrontKind(input.Region, U(owner, SaltFront)) is null) return -1;
             // the plot lies on this side of the street, with no street between it and the edge (a house across the road is not it)
             var to = boxes.Centres[owner] - p;

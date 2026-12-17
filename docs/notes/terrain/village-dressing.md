@@ -128,9 +128,10 @@ squares and mountain alleys:
 
 - Streets: major, road, minor and lane, not tracks, paths, bridges or tunnels. Each side is sampled every 0.5 m on the line
   1.6 m past the street's outer edge (`FenceToRoad`: the mown verge), the same line S10's frontage stands on.
-- A sample belongs to a plot when the nearest main building (Voronoi, as S10's plots) is a house or a block of flats, its box
-  within 22 m (`EdgeOwnerReach`), on that side of the street with no street between, and its front at least `FrontMin` back
-  from the line (a house at the street has none). Nothing in a town (the settlement vote), over another street's edge (junctions,
+- A sample belongs to a plot when the nearest main building on its side of the street (by its middle; the nearest overall
+  was often the house across the street, which left most of the audit spots bare) is a house, a block of flats, or an
+  unmatched building (`Other`, 60-400 m², nearly always a house in a village); its box within 30 m (`EdgeOwnerReach`), no
+  street between, and its front at least `FrontMin` back from the line (a house at the street has none). Nothing in a town (the settlement vote), over another street's edge (junctions,
   the inside of a bend), within `BuildingClear` of a building, or within 1.3 m of a frontage already laid (S10's pieces and gate
   posts, mountain retaining walls, the pass's own earlier runs).
 - Runs of one plot get that plot's own frontage: the kind and colour S10 gives the house (same hash), so they meet; the

@@ -216,13 +216,13 @@ public sealed class VillageDressingTests
     // ---- the plot edges along the streets (#2461) -----------------------------------------------------------------------------
 
     /// <summary>Fourteen houses 20 m apart along a street at z 500, their doors on the back, away from it: S10 gives them no frontage.</summary>
-    private static List<(Building B, Plot Fp)> BackDoors()
+    private static List<(Building B, Plot Fp)> BackDoors(float z = 485f, BuildingKind kind = BuildingKind.House, float w = 10, float d = 8)
     {
         var list = new List<(Building B, Plot Fp)>();
         for (int i = 0; i < 14; i++)
         {
-            var (b, fp) = House(i, 300 + i * 20, 485f);
-            list.Add((b, fp with { DoorAt = new Vector3(fp.Center.X, 0, 481f), DoorOut = new Vector3(0, 0, -1), AxisU = new Vector2(1, 0) }));
+            var (b, fp) = House(i, 300 + i * 20, z, kind, w, d);
+            list.Add((b, fp with { DoorAt = new Vector3(fp.Center.X, 0, z - d / 2), DoorOut = new Vector3(0, 0, -1), AxisU = new Vector2(1, 0) }));
         }
         return list;
     }
@@ -245,6 +245,26 @@ public sealed class VillageDressingTests
         Assert.True(edged > 0.6f * 14 * 20, $"only {edged:F0} m edged");
         // each piece is its own plot's kind: the nearest house's
         Assert.Equal(fences.Count, fences.Select(f => (f.Kind, f.Variant, Owner: houses.MinBy(h => Math.Abs(h.Fp.Center.X - f.At.X)))).Count());
+    }
+
+    [Fact]
+    public void AHouseSetBackStillOwnsItsEdgeWithHousesNearerAcrossTheStreet()
+    {
+        // the row set back 22 m from the street's middle; a row across it, whose middles are nearer the north side's fence line
+        var houses = BackDoors(478f);
+        for (int i = 0; i < 14; i++) houses.Add(House(14 + i, 300 + i * 20, 508f));
+        var north = Edged(houses, Street(500)).Where(i => Fronts.Contains(i.Kind) && i.At.Y < 500).ToList();
+        Assert.All(north, f => Assert.InRange(f.At.Y, 495.2f, 495.6f));
+        float edged = north.Sum(f => f.Length);
+        Assert.True(edged > 0.6f * 14 * 20, $"only {edged:F0} m edged on the north side");
+    }
+
+    [Fact]
+    public void AnUnmatchedBuildingOfAHousesSizeGetsAnEdgeAHallDoesNot()
+    {
+        float House(List<(Building B, Plot Fp)> row) => Edged(row, Street(500)).Where(i => Fronts.Contains(i.Kind)).Sum(i => i.Length);
+        Assert.True(House(BackDoors(kind: BuildingKind.Other)) > 0.6f * 14 * 20);
+        Assert.Equal(0f, House(BackDoors(476f, BuildingKind.Other, w: 19, d: 24)));
     }
 
     [Fact]
