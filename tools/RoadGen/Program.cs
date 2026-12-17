@@ -28,6 +28,7 @@ if (args.Length == 0 || args.Contains("--help") || args.Contains("-h"))
               --divided-scale F  width multiplier for direction-separated lines (default 1.0)
 
           --rewrite             the road network stage: raw extractor output -> .road v3 tiles
+                                [--block-size N] tiles per side planned together (default 6; #2510: the same tiles cut into other blocks)
           --diff-builds A B --box minE,minN,maxE,maxN [--verbose]
                                 (#1660) two LV95 builds' .road tiles compared record by record (as --tiling-check compares tilings)
           --tiling-check --box minE,minN,maxE,maxN [--tilings "x,y,angle,cell;..."] [--block-m 4000] [--halo-m 1000] [--verbose]
@@ -147,6 +148,27 @@ else if (ArgValue("--dump-street") is { } dumpAt)
     var en = dumpAt.Split(',');
     return StreetView.Dump(ArgValue("--chunks") ?? "terrain_chunks",
         double.Parse(en[0], CultureInfo.InvariantCulture), double.Parse(en[1], CultureInfo.InvariantCulture), Console.WriteLine);
+}
+else if (ArgValue("--tile-diff") is { } tileDiffA)
+{
+    // #2515: what two chunk directories' road tiles disagree on (a branch's region build against main's), tile by tile
+    string tileDiffB = ArgValue("--against") ?? throw new ArgumentException("--tile-diff A --against B");
+    int differ = 0;
+    foreach (string pa in Directory.EnumerateFiles(tileDiffA, "roads_*.road").Order(StringComparer.Ordinal))
+    {
+        string pb = Path.Combine(tileDiffB, Path.GetFileName(pa));
+        if (!File.Exists(pb)) { Console.WriteLine($"{Path.GetFileName(pa)}: only in {tileDiffA}"); differ++; continue; }
+        if (File.ReadAllBytes(pa).AsSpan().SequenceEqual(File.ReadAllBytes(pb))) continue;
+        differ++;
+        RoadTile ta, tb;
+        using (var fa = File.OpenRead(pa)) ta = RoadCodec.Decode(fa);
+        using (var fb = File.OpenRead(pb)) tb = RoadCodec.Decode(fb);
+        Console.WriteLine($"{Path.GetFileName(pa)}: {UnitSport.Tools.RoadGen.Design.TileDiff.Describe(ta, tb)}");
+    }
+    foreach (string pb in Directory.EnumerateFiles(tileDiffB, "roads_*.road").Order(StringComparer.Ordinal))
+        if (!File.Exists(Path.Combine(tileDiffA, Path.GetFileName(pb)))) { Console.WriteLine($"{Path.GetFileName(pb)}: only in {tileDiffB}"); differ++; }
+    Console.WriteLine($"[tile-diff] {differ} road tiles differ");
+    return 0;
 }
 else if (args.Contains("--format-check"))
 {
@@ -362,6 +384,7 @@ else if (args.Contains("--rewrite"))
         GantryFacts: Path.Combine(temp, "gantry_facts.tsv"), Gantries: !args.Contains("--no-gantries"),
         NewJunctions: ArgValue("--junctions") != "old", WriteJunctions: ArgValue("--junctions") is null or "write",
         KeepPlans: !args.Contains("--drop-plans"),
+        BlockSize: int.Parse(ArgValue("--block-size") ?? "6", CultureInfo.InvariantCulture),   // #2510: the same tiles cut into other blocks
         MotorwaySigns: args.Contains("--no-motorway-signs") ? null : Path.Combine(temp, UnitSport.Tools.RoadGen.Import.MotorwaySitesReader.FileName)), Console.WriteLine);   // #1425: --drop-plans = the nationwide memory bound
     }
     catch (TileRewriter.AlreadyRewrittenException e)

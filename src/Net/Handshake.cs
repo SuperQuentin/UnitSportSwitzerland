@@ -155,13 +155,14 @@ public partial class Handshake : Node
     /// 105 (#2168 B): FootPlayer.HeldFace (the face picked off the emote wheel's Faces pages, a FaceExpression, on change; it expires after its life).
     /// 106 (#2445): World/Story's RPCs (RequestStepDone, RequestResume, TellOn, Told, Called); the quests section's story flags
     /// and a helper's join (QuestsProgress.Flags, Joined), a story quest's checkpoint, step start and attempt choices; invite kind "story".
-    /// 107 (#2342): World/Adventure/Festivals/Furcon TellProgramme (the furry convention's programme: day, Halloween, the items now, the next).
-    /// 108 (#2342 phase 3): FootPlayer.Soaked (a wet fursuit, replicated on change) and Furcon's outdoors: TellSoaked, TellWalk, AskJoinWalk, AskPhoto.
-    /// 109 (#2342 phase 4): Furcon's stage: TellContest, TellShow, AskSignUpRpc, AskCheerRpc (the dance contest and the puppet show), the Rosette items 530-533.
-    /// 110 (#2342 phase 5): Furcon's dealers' den and meet board: TellDen, TellDenResult, AskDenRpc, TellMeets, AskMeetRpc (NPC stalls, player tables, the meet board), the items 534-538, the furcon progress section.
-    /// 111 (#2342): the convention's hotel and hostel: their street doors (1.8 x 2.3 m, only those the plan opens) are computed on both sides; three places more in the meet board's list (an index travels).
-    /// 112 (#2342): AskRegisterRpc at the convention (the con desk).
-    public const int Protocol = 112;
+    /// 107 (#2483): World/Story's phasing RPCs (TellActors: a peer's own set of story actors; TellActorAt: a follower's walk).
+    /// 108 (#2342): World/Adventure/Festivals/Furcon TellProgramme (the furry convention's programme: day, Halloween, the items now, the next).
+    /// 109 (#2342 phase 3): FootPlayer.Soaked (a wet fursuit, replicated on change) and Furcon's outdoors: TellSoaked, TellWalk, AskJoinWalk, AskPhoto.
+    /// 110 (#2342 phase 4): Furcon's stage: TellContest, TellShow, AskSignUpRpc, AskCheerRpc (the dance contest and the puppet show), the Rosette items 530-533.
+    /// 111 (#2342 phase 5): Furcon's dealers' den and meet board: TellDen, TellDenResult, AskDenRpc, TellMeets, AskMeetRpc (NPC stalls, player tables, the meet board), the items 534-538, the furcon progress section.
+    /// 112 (#2342): the convention's hotel and hostel: their street doors (1.8 x 2.3 m, only those the plan opens) are computed on both sides; three places more in the meet board's list (an index travels).
+    /// 113 (#2342): AskRegisterRpc at the convention (the con desk).
+    public const int Protocol = 113;
 
     /// <summary>How long either side waits for the other's half of the check.</summary>
     public const double WaitSeconds = 10;

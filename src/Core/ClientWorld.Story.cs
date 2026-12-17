@@ -16,6 +16,9 @@ public partial class ClientWorld
         story.HourAt = World.WorldClock.LocalHourAt;
         story.RideOf = _ => LocalPlayer is { } me ? StoryRides.Of(me, _ => null) : null;
         StoryMapOverlay.Register(story);
+        // phasing (#2483): the story actors the server sent this player, as figures and props
+        AddChild(new StoryActors(() => LocalPlayer, () => _worldOrigin,
+            p => Ground is { } ground && ground.TryGetHeight(p, out float h) ? h : null));
         if (StoryCheck.Requested) AddChild(new StoryCheck(items, () => LocalPlayer));
         if (StoryNetProbe.Role != null) AddChild(new StoryNetProbe(items));
     }

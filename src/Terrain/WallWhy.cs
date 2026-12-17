@@ -40,7 +40,7 @@ public static class WallWhy
         TownBlocks.Apply(tile);
         FloorLift.Apply(tile, grid, roads);
         var doors = BuildingFootprint.ComputeDoors(tile, roads, grid);
-        var mesh = BuildingMeshBuilder.Build(tile, Styles.MeshDetail.High, doors);
+        var mesh = BuildingMeshBuilder.Build(tile, Styles.MeshDetail.High, doors, grid);
         if (mesh == null) { sb.AppendLine("no mesh"); return Finish(sb, outPath, 1); }
         var types = BuildingTypes.For(tile);
         // the walked ground (the terrain with the roads blended in, as the floor lift reads it)
@@ -93,7 +93,8 @@ public static class WallWhy
             if (walls.Count == 0) continue;
             var (h, count) = BuildingMeshBuilder.Storeys(b);
             sb.AppendLine($"#{bi} {b.Kind}, egid {b.Egid}, {b.Floors} floors on record, {b.MaxY - b.MinY:F1} m solid, lift {b.FloorLift:F2} m, " +
-                          $"part {types.PartOf(bi)}, type {types.TypeOf(bi)}, castle {types.CastleOf(bi) >= 0}, Storeys() {count} x {h:F2} m");
+                          $"part {types.PartOf(bi)}, type {types.TypeOf(bi)}, castle {types.CastleOf(bi) >= 0}, Storeys() {count} x {h:F2} m, place {RegionalLooks.PlaceOf(tile, b)}, " +
+                          $"built {b.YearBuilt}, dress {TownBlocks.DressOf(b.YearBuilt, b.Kind, RegionalLooks.PlaceOf(tile, b))}");
             if (above.Count > 0)
             {
                 above.Sort();

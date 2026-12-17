@@ -171,6 +171,8 @@ public partial class ClientWorld : Node3D, IOriginContainer
         (() => Player.WheelProbe.CheckRequested, () => Player.WheelProbe.Check(GetParent())),
         // the news packs synced from a loopback server into a scratch folder (#2347)
         (() => Npc.News.NewsCheck.Requested, Npc.News.NewsCheck.Run),
+        // one request to the model the settings name; needs the real llama-server and model, so tools/npc-local-check.sh, never the quick tier (#2377)
+        (() => Npc.Check.NpcModelCheck.Requested, Npc.Check.NpcModelCheck.Run),
         // the network rules' own self-checks: vision interest and remote interpolation
         (() => Has("--interestcheck"), () => Verdict("interestcheck", Interest.SelfCheck() & RemoteInterpolator.SelfCheck())),
         // --frame earth's line of sight on the real cube pyramid (#1513): Mont Blanc from La Dôle, valley floors hidden
@@ -402,6 +404,13 @@ public partial class ClientWorld : Node3D, IOriginContainer
         {
             MouseCapture.Disabled = true;
             AddChild(new Interiors.IkeaProbe { Name = "IkeaProbe" });
+            return;
+        }
+        // the street signs' plan on real tiles (#2462): no world, no server
+        if (Terrain.StreetSignCheck.ParseArgs())
+        {
+            MouseCapture.Disabled = true;
+            AddChild(new Terrain.StreetSignCheck { Name = "StreetSignCheck" });
             return;
         }
         // what balconies and regional looks cost on real tiles (#2255): no world, no server
@@ -864,6 +873,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         if (Systems.On(Systems.Interiors)) AddChild(new Interiors.VenueSigns(Ground!));   // neon over every venue (#1232)
         if (Systems.On(Systems.Interiors)) AddChild(new Interiors.VenueFronts(_chunks));   // glazed fronts of shop units and venues (#1292)
         if (Systems.On(Systems.Interiors)) AddChild(new Interiors.ShopFronts(_chunks!.Ground));   // shop signs, awnings and goods on the fronts (#2261): the tiles VenueFronts dresses
+        if (Systems.On(Systems.Interiors)) AddChild(new Terrain.StreetSigns(_chunks!.Ground));   // street names, house numbers, one-way signs (#2462)
         if (Systems.On(Systems.Interiors)) AddChild(new Interiors.VenueTerraces(Ground!, WorldSource!));   // tables out front (#1243)
         if (Systems.On(Systems.Interiors)) AddChild(new World.StreetDwellers(Ground!));   // people on benches, at stops and windows (#2318)
         // the IKEA totem out by the road (#501), the same tile hook as the door signs
@@ -999,6 +1009,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         if (Systems.On(Systems.Npcs) && World.NpcWatch.FromArgs() is { } npcWatch) AddChild(npcWatch);
         if (_traffic != null && World.TrafficProbe.ParseArgs() is { Requested: true } tcheck)
         {
+            World.Traffic.NoteLeaders = true;   // (#2299) the contact line's note of the car ahead
             var tcam = new Camera3D { Name = "TrafficCam", Far = GameSettings.Current.CameraFar };
             AddChild(tcam);
             tcam.MakeCurrent();
@@ -1446,6 +1457,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         if (Bots.BotProbe.Role != null) AddChild(new Bots.BotProbe(items));
         if (Bots.BotIndoorProbe.Role != null) AddChild(new Bots.BotIndoorProbe(items));
         if (Bots.BotIndoorSolo.Requested) AddChild(new Bots.BotIndoorSolo(() => _onFoot ? LocalPlayer : null, () => { if (!_onFoot) ToggleMode(); }));
+        if (Bots.BotJunctionSolo.Requested) AddChild(new Bots.BotJunctionSolo(() => _onFoot ? LocalPlayer : null, () => { if (!_onFoot) ToggleMode(); }));
         if (Bots.ShuttleBotCheck.Requested) AddChild(new Bots.ShuttleBotCheck(() => _onFoot ? LocalPlayer : null, () => { if (!_onFoot) ToggleMode(); }, () => { if (_onFoot) ToggleMode(); }));
         if (Build.BuildProbe.Requested) AddChild(new Build.BuildProbe(items));
         if (Build.BuildNetProbe.Role != null) AddChild(new Build.BuildNetProbe(items));
@@ -1851,7 +1863,15 @@ public partial class ClientWorld : Node3D, IOriginContainer
         };
 
         // says so when the ground in view is generated rather than surveyed
-        AddChild(new GeneratedTerrainNote(_chunks, origin));
+        AddChild(new GeneratedTerrainNote(_chunks, origin, _earth is { } earthWorld
+            // a fixture course's leaves are all there is: never the fill's
+            ? at =>
+            {
+                if (earthWorld.Leaves.IsFixture) return false;
+                var g = origin.ToGlobal(at).Geodetic;
+                return !earthWorld.IsReal(Terrain.Leaves.LeafFrames.LeafAt(g.LatDeg, g.LonDeg));
+            }
+            : null));
         // "--inventory" opens the panel once the player exists, for screenshotting it
         if (Array.IndexOf(OS.GetCmdlineUserArgs(), "--inventory") >= 0)
             GetTree().CreateTimer(1.5).Timeout += () => items.Ui.Open();
@@ -2377,6 +2397,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         StyleCommand.RebuildRequested -= OnRebuildRequested;
         StyleKit.Chosen -= OnStyleChosen;
         NearTrees.Forget();
+        Terrain.Vineyard.NearVines.Forget();
         Vehicles.VehicleManager.Refused -= Toast;
         Trainer.FtpWatch.Said -= Toast;
         Movie.MovieSession.Said -= Toast;

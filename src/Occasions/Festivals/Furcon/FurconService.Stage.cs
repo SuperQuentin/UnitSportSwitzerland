@@ -271,7 +271,7 @@ public partial class FurconService
     /// <summary>Authority: seconds a peer has watched the running show from the ballroom (checks).</summary>
     public int WatchedOf(long peer) => _watched.GetValueOrDefault(peer);
 
-    // ---- wire (protocol 109) -------------------------------------------------------------------------
+    // ---- wire (protocol 110) -------------------------------------------------------------------------
 
     private void SendContest()
     {

@@ -4863,6 +4863,27 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     /// Every rescue is a teleport (<see cref="RequestReplacement"/>): stopped, no fall charged, and
     /// put down on the ground by the placement pass. True when it moved the player.
     /// </summary>
+    private string? _floorPlan;
+    private WorldOrigin? _floorOrigin;
+    private float _floorY = Interiors.InteriorManager.InteriorBaseY;
+    private int _floorAge;
+
+    /// <summary>
+    /// The ground floor of the interior this body is in, as a world Y in its own frame (#2503). InteriorBaseY is a height
+    /// over sea level, and a world Y is one only in the flat frame: a server region's ENU frame on the Earth (#1513) has
+    /// its zero at its anchor's height, so a London bot stood 370 m "under" -3000 m and was rescued in place every frame.
+    /// Worked out when the plan or the frame changes, and every 60 physics frames (a frame re-anchors in place);
+    /// InteriorBaseY while the plan is not known here.
+    /// </summary>
+    private float InteriorFloorY()
+    {
+        var origin = Origin;
+        if (InteriorKey == _floorPlan && ReferenceEquals(origin, _floorOrigin) && ++_floorAge < 60) return _floorY;
+        (_floorPlan, _floorOrigin, _floorAge) = (InteriorKey, origin, 0);
+        _floorY = Interiors.InteriorManager.Instance?.FloorYOf(this) ?? Interiors.InteriorManager.InteriorBaseY;
+        return _floorY;
+    }
+
     private bool RescueFromVoid(double delta)
     {
         _sinceSnapWarning += delta;
@@ -4875,7 +4896,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         Vector3 to;
         if (Indoors)
         {
-            if (GlobalPosition.Y > Interiors.InteriorManager.InteriorBaseY - InteriorFallDepth) return false;
+            if (GlobalPosition.Y > InteriorFloorY() - InteriorFallDepth) return false;
             if (HasSafeHere) to = _lastSafe + Vector3.Up * 0.5f;
             else
             {

@@ -16,6 +16,7 @@ public partial class ClientWorld
         var errands = ErrandService.Create(adventure, server: false, networked: Launch.Networked);
         errands.Toast = Toast;
         errands.NameOf = peer => Net.Parties.Client?.Members.FirstOrDefault(m => m.Peer == peer).Name is { Length: > 0 } n ? n : $"#{peer}";
+        errands.IsBot = peer => _players?.GetNodeOrNull<FootPlayer>(peer.ToString()) is { Bot: true };
         var events = WorldEvents.Create(adventure, server: false, networked: Launch.Networked);
         events.Toast = Toast;
         events.Origin = () => _worldOrigin;
@@ -33,5 +34,6 @@ public partial class ClientWorld
         if (WorldEventCheck.Requested) AddChild(new WorldEventCheck(items, () => LocalPlayer));
         if (ErrandCheck.Requested) AddChild(new ErrandCheck(items, () => LocalPlayer));
         if (ErrandNetProbe.Role != null) AddChild(new ErrandNetProbe(items));
+        if (ReliefNetProbe.Role != null) AddChild(new ReliefNetProbe(items));
     }
 }

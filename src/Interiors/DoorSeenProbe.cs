@@ -74,7 +74,8 @@ public partial class DoorSeenProbe : ChatProbe
         if (shifter == null) { Fail("no origin shifter"); return; }
         foreach (var (dE, dN) in new[] { (1000, 1000), (-2000, -2000), (1000, 1000) })
         {
-            Expect(shifter.ShiftTo(_origin.E + dE, _origin.N + dN, exact: true), $"the origin moves by {dE}, {dN}");
+            var (toE, toN, _) = _origin.ToGlobal(Vector3.Zero).Moved(dE, dN).Lv95;
+            Expect(shifter.ShiftTo(toE, toN, exact: true), $"the origin moves by {dE}, {dN}");
             await Seconds(0.5);
             await Round(im, door!, $"shift{dE}", few: true);
         }

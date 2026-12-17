@@ -220,6 +220,14 @@ public partial class InteriorManager
         finally { room.Building = false; }
     }
 
+    /// <summary>
+    /// The ground floor's world Y of the plan a body is in, in the body's own frame (a far region's on the server, #1456);
+    /// null outdoors or while the plan is not known here (#2503).
+    /// </summary>
+    public float? FloorYOf(FootPlayer body) =>
+        Origin != null && body.InteriorKey is { } plan && _cache.TryGetValue(plan, out var layout)
+            ? PlacementFor(layout, OriginOf(body)).Origin.Y : null;
+
     /// <summary>Server: the plan a bot is inside, and where it stands in the bot's frame; null outdoors or unknown.</summary>
     public (InteriorLayout Layout, Transform3D Placement)? BotInterior(FootPlayer bot)
     {

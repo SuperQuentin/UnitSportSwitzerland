@@ -160,7 +160,7 @@ public static class FurconBotRules
     /// </summary>
     public static BotErrand ErrandFor(ErrandContext c)
     {
-        var opts = new List<(double W, BotErrand E)>(16);
+        var opts = new List<(double W, BotErrand Errand)>(16);
         void Add(double w, BotErrandKind kind, string place, int index = 0, double seconds = 60, string key = "")
         {
             if (key.Length > 0 && c.Done.Contains(key)) return;
@@ -237,6 +237,6 @@ public static class FurconBotRules
             r -= w;
             if (r <= 0) return e;
         }
-        return opts[^1].E;
+        return opts[^1].Errand;
     }
 }

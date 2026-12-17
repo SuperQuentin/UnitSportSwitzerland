@@ -57,6 +57,8 @@ shopfront; an old town's blocks of flats showed blank ground floors.
   (#2367, `RulesProfile.Speech`, `SpeechRule` in `tools/TerrainFormat/StreetSpeech.cs`): Switzerland by its language regions
   (`SpeechRule.Regions`, the venues' radio rule), Ontario English in Canadian usage (Variety, Jeweller, For Lease). A new
   region's profile names its language there, never a Swiss region by position (London read as French before).
+- `VenueFront` builds its frames and glass in the same 128 m cells, drawn to 400 m plus the half diagonal (#2425). Its one
+  tile-wide mesh hid the glass of every front 400 m from the tile's middle, leaving a door and a floating word.
 - `BankSigns` leaves a door with a shop front to it (no plate over a glazed shop).
 - Model viewer: `Interiors / Shop front` (every kind, a vacant unit in French, a pharmacy in Italian, a variety in English).
 
@@ -72,6 +74,17 @@ shopfront; an old town's blocks of flats showed blank ground floors.
 - **Unit doors on recessed walls**: `OwnDoors` takes a wall run whose plane is up to `UnitRecess` (6 m) behind the unit's
   point (a cored block's shops sit inside the outline). The roof test is on the wall, not 1.2 m past the point. A refused
   spot slides along the run in 0.6 m steps (`UnitSlides`).
+- **Crooked rows (#2432)**: a long old-town row's facade bends and stands well inside its plan box (Lutry's block #9, about
+  70 m: its runs 9-15 m in). A unit also takes a run turned up to `UnitTurn` (35°) off its side that is the front-most run
+  facing that way across the unit (within 0.5 m), in the unit's half of the building, however far in: the wall the street
+  sees. A fixed bound (12 m, or the outer quarter of the box) left most of #9's units out. `At`'s courtyard and roof tests
+  still keep inner walls out, and a run only this rule takes (turned past 18° or over 6 m in) must face a street or lane
+  within `StreetShops.FacingM` (14 m): a square's or a courtyard's wall does not. `--why` names the nearest run of a unit
+  that finds none (turn, how far in, overlap).
+- **Narrow fronts (#2432)**: `VenueFront.MinSpan` (3.2 m: the door and a full bay each side) is a venue's front. A shop's main
+  door or a unit takes `VenueFront.Fit`: all the wall round it where a `MinBay` (0.45 m) pane fits each side (about 2 m), else
+  the door alone under its fascia (`DoorOnly`: no plinth, sill rail or bays; the word, sign and goods stay) on a street wall of
+  at least `NarrowWall` (3 m). An old town's terraced houses are 3-5 m wide. Model viewer: "Narrow shop", "Door-only shop".
 - **Stoop**: a unit door takes the main door's stoop (up to 3 x 0.3 m) when the walk is at most `MaxStoopDrop` (0.9 m)
   under its sill. A bigger drop refuses the door: stepped ground floors on sloped streets are S19 (#2418).
 - `--why` gives each building's unit tally: planned, placed, runs off side, short, roofed, units with no run, and the
@@ -81,9 +94,11 @@ shopfront; an old town's blocks of flats showed blank ground floors.
 
 - `--shopfrontsurvey[,out] --chunks <dir> [--tiles E_N,...]` (`ShopFrontSurvey`): per tile the places, the fronts off and on,
   units and main doors, kinds, how many show a mapped shop, the doors' build time off and on; FAIL when a town tile has none
-  or a front breaks a rule.
+  or a front breaks a rule. Every pass runs on the game's tile (`TownBlocks`, `FloorLift` over the stride-1 grid), as
+  `CachingChunkSource` gives every peer: on a raw tile a lifted floor's units count that the game never draws. A second pass
+  with `CrookedRows` off lists the units that rule adds, each with its street in front.
 - `StreetShopFormatTests` (unit): tags to kinds, the file byte-identical through a round trip, kind numbers.
-- Plan version 41.
+- Plan version 45 (#2432: narrow fronts and crooked rows add unit doors).
 
 - `--why E,N` (with the survey): every building within 60 m of the point, its doors (units, fronts, outward) and the rule that
   gave its ground floor shops or not (`StreetShops.Why`, null outside the probe: the rules cost nothing extra).
@@ -98,9 +113,8 @@ shopfront; an old town's blocks of flats showed blank ground floors.
 - No fallback Beiz: villages' restaurants come from OSM (18,642 mapped), as venues.
 - Older, not S7: on sloped streets (Lausanne centre, Ovronnaz) the pavement runs above a building's base and the ground
   floor sinks in a dark band, with or without shops (`tests/TO-TEST-BY-HUMAN.md`).
-- Not fronted (S15): Annexes holding venues (`OwnDoors` skips Annexes, Carouge), a front with under 3.2 m of wall round
-  its door (narrow town houses, Lutry #287), interior units with no outside wall run (correct), doors more than 0.9 m above
+- Not fronted (S15): Annexes holding venues (`OwnDoors` skips Annexes, Carouge), a door on a street wall under 3 m
+  (narrow fronts since #2432), interior units with no outside wall run (correct), doors more than 0.9 m above
   the walk (S19, #2418).
 - Jussy's "blank kiosk sign" was a garage's wordless works board over its roll-up door, not a shop: #2422.
-- `VenueFront`'s tile-wide glass mesh (400 m) has the same AABB-centre range issue; `VenueSigns`/`VenueTerraces` subscribe to
-  the earth ground and may not dress LV95 tiles.
+- `VenueSigns`/`VenueTerraces` subscribe to the earth ground and may not dress LV95 tiles.

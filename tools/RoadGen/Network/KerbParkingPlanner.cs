@@ -125,7 +125,7 @@ public static class KerbParkingPlanner
     /// <paramref name="osmLeft"/>/<paramref name="osmRight"/> OSM's parking on each side of the drawing (empty: unmapped).
     /// <paramref name="key"/> a stable number of the street, for its ties.
     /// </summary>
-    public static Choice? Plan(RoadSegment seg, float width, Room room, string? osmLeft, string? osmRight)
+    public static Choice? Plan(RoadSegment seg, float width, Room room, string? osmLeft, string? osmRight, (double E, double N)? start = null)
     {
         var a = seg.Attributes;
         int n = room.Along.Length;
@@ -163,7 +163,7 @@ public static class KerbParkingPlanner
         {
             // a village: its core only, one side, well fronted; a town: any side a row of facades fronts
             bool town = room.Town >= UrbanField.TownAt;
-            if (!town && (room.Density < VillageCoreAt || StreetHash(seg) % VillageOneIn != 0)) return null;
+            if (!town && (room.Density < VillageCoreAt || (start is { } at ? StreetHash(at.E, at.N) : StreetHash(seg)) % VillageOneIn != 0)) return null;
             double front = town ? FrontShare : VillageFrontShare;
             bool Fits(double room, Layout layout) => room >= extra + DepthOf(layout) + StreetPlanner.MinSidewalk;
             bool lOk = Fits(left, Layout.Parallel) && Fronted(room, room.Left) >= front;
@@ -218,7 +218,19 @@ public static class KerbParkingPlanner
         return new Choice(new ExplicitSection(strips), l, r, fromOsm);
     }
 
-    /// <summary>A street's own number, from its first point (tile-local cm): the same street rolls the same on every rebuild.</summary>
+    /// <summary>
+    /// A street's own number, from its first point on the plane (LV95, to the decimetre; #2514): the same street rolls the same on
+    /// every rebuild and in every block that plans it, whatever frame the block keeps its lines in.
+    /// </summary>
+    internal static uint StreetHash(double e, double n)
+    {
+        uint h = 2166136261;
+        foreach (long v in new[] { (long)Math.Round(e * 10), (long)Math.Round(n * 10) })
+            for (int b = 0; b < 8; b++) { h ^= (byte)(v >> (b * 8)); h *= 16777619; }
+        return h;
+    }
+
+    /// <summary>A street's own number from its first point in its own frame (tile-local cm): for a street with no place on the plane.</summary>
     internal static uint StreetHash(RoadSegment seg)
     {
         uint h = 2166136261;
