@@ -91,6 +91,12 @@ public partial class PaintManager
         _source = new PaintMatchSource(this, _myTeam, spawn, MySlot);
         _source.Vitals.Mirrored = true;
         Play = PaintPlay.Attach(me, arena, true, _source, spawn);
+        if (Play.Hud is { } hud)
+        {
+            var play = Play;
+            hud.UseMatch(_myTeam, () => Mine, i => (uint)i < (uint)_alive.Length && _alive[i]);
+            hud.Cue = k => play.Play(k == 1 ? PaintSounds.Beep : k == 2 ? PaintSounds.Go : PaintSounds.Tick, k == 3 ? -8f : -5f);
+        }
         _entering = false;
         GD.Print($"[paint] entered match {_matchId}: team {_myTeam}, arena at {anchorE:F0}/{anchorN:F0} alt {anchor.Alt:F0}, back to {back.Lv95.ToString()}");
         FadeTo(0f, 0.4f);

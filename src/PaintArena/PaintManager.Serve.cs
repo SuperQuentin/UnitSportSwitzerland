@@ -58,6 +58,7 @@ public partial class PaintManager
             if (_lobbies.GameOf(sender) is { } g && g.PresentCount == 1) InviteNear(g, sender);
         }
         if (_lobbies.TakeChanged()) Push();
+        if (_lobbies.Has(sender)) _chat?.Invites?.DismissAll(InviteId, sender);   // whoever joined by any road no longer needs a card
     }
 
     private GlobalPos? PositionOf(long peer) => _players?.GetNodeOrNull<FootPlayer>(PlayerReplication.NodeName(peer)) is { } b ? b.Global : null;
@@ -85,6 +86,7 @@ public partial class PaintManager
         long peer = _chat.PeerByName(name);
         if (peer <= 0) return $"No player matching '{name}'.";
         if (g.Find(peer) is { Present: true }) return $"{_chat.NameOfPeer(peer)} is already in.";
+        if (_lobbies.Has(peer)) return $"{_chat.NameOfPeer(peer)} is in another paint game.";
         return _chat.Invites?.Send(InviteId, sender, peer, $"{_chat.NameOfPeer(sender)} invites you to the paint arena", $"Match #{g.Id} · {g.PresentCount} joined", out _, key: g.Id)
             ?? "Invites are not running.";
     }

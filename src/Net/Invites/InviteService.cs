@@ -128,6 +128,12 @@ public partial class InviteService : Node
         }
     }
 
+    /// <summary>Server: every open <paramref name="kind"/> invite asking <paramref name="peer"/> is void (they are in that very thing now), whatever its key.</summary>
+    public void DismissAll(string kind, long peer)
+    {
+        foreach (var i in FindAll(peer, kind)) Dismiss(kind, i.Key, peer);
+    }
+
     /// <summary>Server: the thing <paramref name="kind"/>'s invites for <paramref name="key"/> pointed at is gone (a lobby closed, a race started).</summary>
     public void Withdraw(string kind, long key)
     {

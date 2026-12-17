@@ -252,6 +252,7 @@ public partial class PaintManager
             else if (tag == 1 && PaintWire.TryUnpack(body, out DownMsg d) && d.Victim < _alive.Length)
             {
                 OtherDown(d.Victim, d.Attacker);
+                Feed(d.Attacker, d.Victim);
                 _alive[d.Victim] = false;
                 DownsSeen++;
                 LastDownSlot = d.Victim; LastDownBy = d.Attacker; LastDownAt = now;
@@ -277,6 +278,15 @@ public partial class PaintManager
                 else Play?.Play(PaintSounds.Hit, 0f);          // one it took: the server's damage shows on the next vitals
             }
         }
+    }
+
+    /// <summary>"A splatted B" under the clock, from the roster's names: the line every player of the match sees.</summary>
+    private void Feed(int attacker, int victim)
+    {
+        if (Play?.Hud is not { } hud || Mine == null) return;
+        string who = Mine.Slot(attacker) is { } a ? a.Name : "Someone";
+        string whom = victim == MySlot ? "you" : Mine.Slot(victim)?.Name ?? "someone";
+        hud.Feed($"{(attacker == MySlot ? "You" : who)} splatted {whom}");
     }
 
     private void TookShots(byte[] data)

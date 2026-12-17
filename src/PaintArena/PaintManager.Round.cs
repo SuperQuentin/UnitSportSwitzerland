@@ -52,6 +52,21 @@ public partial class PaintManager
         MatchTick((float)GetProcessDeltaTime());
         LogPhases();
         if (_lobbies.TakeChanged()) Push();
+        DismissInvites(Now);
+    }
+
+    private double _sweepAt;
+
+    /// <summary>
+    /// A paint invite is for someone who is in no paint game (#2408): once a peer is in a lobby or a match every invite it holds is dismissed (a card that stays up over the
+    /// match is a bug of its own), and none is sent to a peer already in one. Once a second, so a join by any road is covered.
+    /// </summary>
+    private void DismissInvites(double now)
+    {
+        if (now < _sweepAt || _chat?.Invites is not { } invites) return;
+        _sweepAt = now + 1.0;
+        foreach (long peer in _chat.OnlinePeers)
+            if (_lobbies.Has(peer)) invites.DismissAll(InviteId, peer);
     }
 
     /// <summary>The log line and the chat line of every phase a game enters (the checks read the order), and a game that closed.</summary>

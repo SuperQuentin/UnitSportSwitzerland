@@ -3198,8 +3198,11 @@ public partial class ClientWorld : Node3D, IOriginContainer
                     if (at is { HasDoor: true, DoorOpen: true }) yield return (PlayerInput.CarDoor, "Close the door");
                 }
                 if (!Permissions.InMatch) yield return (PlayerInput.RideMenu, "Travel");
-                yield return (PlayerInput.Inventory, "Inventory");
-                yield return (PlayerInput.Teleport, "Map");
+                if (!PaintArena.PaintManager.InArena)   // the arena has no pack, map or quick menu to point at (#2408)
+                {
+                    yield return (PlayerInput.Inventory, "Inventory");
+                    yield return (PlayerInput.Teleport, "Map");
+                }
                 if (!Permissions.InMatch)
                 {
                     // a pad's spectator is a hold of the same button
@@ -3210,7 +3213,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
             }
         }
         // the quick menu (#840): activities, invites and the rest, from anywhere
-        yield return (PlayerInput.QuickMenu, "Quick menu");
+        if (!PaintArena.PaintManager.InArena) yield return (PlayerInput.QuickMenu, "Quick menu");
         yield return (PlayerInput.Help, "All controls");
     }
 

@@ -115,6 +115,7 @@ public partial class PaintPlay : Node3D
             var layer = new CanvasLayer { Name = "PaintHudLayer", Layer = 5 };
             Hud = new PaintHud();
             layer.AddChild(Hud);
+            Hud.SetTeam(Team);
             AddChild(layer);
         }
     }

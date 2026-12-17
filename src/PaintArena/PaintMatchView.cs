@@ -121,11 +121,17 @@ public static class PaintMatchHud
     public static void SeatsOf(PaintMatchState g, PaintTeam team, Func<int, bool> alive, Span<PaintSeat> into)
     {
         into.Clear();
-        int n = 0;
-        foreach (var m in g.Members.OrderBy(m => m.Slot))
+        // in slot order without a sort or an allocation: the HUD asks every few frames
+        int n = 0, last = -1;
+        var members = g.Members;
+        while (n < into.Length)
         {
-            if (m.Team != team || n >= into.Length) continue;
-            into[n++] = !m.Present ? PaintSeat.Empty : alive(m.Slot) ? PaintSeat.Up : PaintSeat.Down;
+            PaintMember? next = null;
+            for (int j = 0; j < members.Count; j++)
+                if (members[j].Team == team && members[j].Slot > last && (next == null || members[j].Slot < next.Slot)) next = members[j];
+            if (next == null) break;
+            last = next.Slot;
+            into[n++] = !next.Present ? PaintSeat.Empty : alive(next.Slot) ? PaintSeat.Up : PaintSeat.Down;
         }
     }
 }
