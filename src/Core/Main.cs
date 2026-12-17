@@ -73,6 +73,8 @@ public partial class Main : Node
 		}
 		// the memory once a second (--memtrace); the heap compacted where a pause is hidden (on unless --gcquiet off, #2334)
 		if (MemTrace.Requested) AddChild(new MemTrace { Name = "MemTrace" });
+		// Godot's C# glue from workers against a busy main thread, one suspect at a time (#2519)
+		if (InteropStressCheck.Requested) { AddChild(new InteropStressCheck { Name = "InteropStress" }); return; }
 		if (HeapKeeper.Requested) AddChild(new HeapKeeper { Name = "HeapKeeper" });
 		// --clip name,delay,seconds: films whatever follows, a probe or a shot queue (#487)
 		ClipRecorder.StartFromArgs(GetTree());
