@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using Godot;
 using UnitSport.Interiors;
 using UnitSport.Terrain.Format;
@@ -10,6 +11,9 @@ namespace UnitSport.Terrain;
 // at High detail (no draw call of its own), built once with the tile, never per frame.
 public static partial class BuildingMeshBuilder
 {
+    /// <summary>Builds without the oriels: `--no-oriel` for before/after shots.</summary>
+    public static bool OrielOff { get; set; } = System.Environment.GetCommandLineArgs().Contains("--no-oriel");
+
     /// <summary>An oriel's size: its width along the wall, its depth out of it, the corbel's height under it, metres.</summary>
     public const float OrielWidth = 1.9f, OrielDepth = 0.7f, OrielCorbel = 0.6f;
 
@@ -20,7 +24,7 @@ public static partial class BuildingMeshBuilder
     /// </summary>
     public static (Vector3 At, Vector3 Out)? OrielOf(RegionalLook look, int year, int index, uint seed, DoorSpot[]? doors)
     {
-        if (doors == null || !EngadinHouses.HasOriel(look, year, seed)) return null;
+        if (OrielOff || doors == null || !EngadinHouses.HasOriel(look, year, seed)) return null;
         foreach (var d in doors)
         {
             if (d.Index != index || d.Slot != 0) continue;

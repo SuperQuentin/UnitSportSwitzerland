@@ -53,3 +53,10 @@ Graubünden village the timber chalet. The Engadin builds in masonry.
 - `EngadinHousesTests`: the region by tile, the looks, no log chalet, barns and city centres.
 - Model viewer: `Terrain / Village house`, the two Engadin entries.
 - Pairs: Guarda and Ardez built on E: (`MapSetup --tiles-file`, 2806-2810 x 1183-1184), `--no-engadin` before.
+
+## The oriel (#2544)
+
+About half the old Engadin houses (`EngadinHouses.HasOriel`: before 1950 or undated, by seed) carry an oriel (Erker)
+on the first floor over their main door: `BuildingMeshBuilder.Oriel.cs`, a 1.9 m bay 0.7 m deep on a corbel, under a
+little sloped roof, windows on three faces, appended to the building's own mesh at High detail. A newer house hangs its
+balconies there instead, so it has none. Not collided (it hangs a storey up). `--no-oriel` for before/after shots.
