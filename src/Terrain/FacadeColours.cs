@@ -99,9 +99,9 @@ public static class FacadeColours
         return new Color(Mathf.Min(c.R * l, 1f), Mathf.Min(c.G * l, 1f), Mathf.Min(c.B * l, 1f));
     }
 
-    /// <summary>A building's own seed: its tile and its first vertex, not its index (a rebuild keeps its colour).</summary>
+    /// <summary>A building's own seed: its tile's id (hashed, no LV95 maths: #1443) and its first vertex, not its index (a rebuild keeps its colour).</summary>
     public static uint Seed(TileId tile, float x, float z) =>
-        (uint)tile.E * 73856093u ^ (uint)tile.N * 19349663u
+        (uint)tile.GetHashCode() * 73856093u
         ^ (uint)(int)MathF.Floor(x * 4f) * 40503u ^ (uint)(int)MathF.Floor(z * 4f) * 9973u;
 
     /// <summary>0..1 from a seed and a salt.</summary>
