@@ -293,7 +293,9 @@ public static class DesignCompiler
             {
                 if ((r.Flags & (RoadFlags.Bridge | RoadFlags.Tunnel)) != 0) continue;
                 var rise = r.Road.Rise is { } rs && rs.Count == r.Points.Length ? rs : null;
-                terrain.Cutting(r.Points, rise, r.Template.Width * 0.5, tunnelEnds.Contains(r.Points[0]), tunnelEnds.Contains(r.Points[^1]));
+                // at least as wide as the class's tunnel: a mouth opens onto the cutting's floor, its slopes past the portal's face
+                double half = Math.Max(r.Template.Width, RoadFormat.TunnelWidth(r.Template.Class, r.Template.Flags)) * 0.5;
+                terrain.Cutting(r.Points, rise, half, tunnelEnds.Contains(r.Points[0]), tunnelEnds.Contains(r.Points[^1]));
             }
             terrain.LayHills();
         }

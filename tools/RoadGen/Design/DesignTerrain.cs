@@ -133,7 +133,8 @@ public sealed class DesignTerrain
     /// The cutting of an at-grade line (#2515) through the hills: the ground level with the line (its <paramref name="rise"/>, null on
     /// the ground) out to <paramref name="halfWidth"/> + <see cref="Berm"/>, rising <see cref="CutSlope"/> beyond. An end at a
     /// tunnel's mouth (<paramref name="squareStart"/>, <paramref name="squareEnd"/>) stops square, so the hill stands over the bore
-    /// from its mouth on; any other end is rounded.
+    /// from its mouth on: nothing past the plane square to the line there is cut, by any of its pieces (a short last piece left the
+    /// one before it to round its own end through the mouth, a cone into the hill over the bore). Any other end is rounded.
     /// </summary>
     public void Cutting(IReadOnlyList<(double E, double N)> points, IReadOnlyList<double>? rise, double halfWidth, bool squareStart, bool squareEnd)
     {
@@ -141,11 +142,20 @@ public sealed class DesignTerrain
         highest ??= hills.Values.Max(l => l.Max());   // cuttings only lower the hills: their highest stays a bound
         double top = halfWidth + Berm, reach = top + highest.Value / CutSlope;
         int size = ChunkFormat.GridSize;
+        // a square end's plane: its point and the line's direction out of it there
+        (double E, double N, double Ue, double Un)? Plane((double E, double N) end, (double E, double N) inner)
+        {
+            double ue = end.E - inner.E, un = end.N - inner.N, l = Math.Sqrt(ue * ue + un * un);
+            return l < 1e-9 ? null : (end.E, end.N, ue / l, un / l);
+        }
+        var startPlane = squareStart ? Plane(points[0], points[1]) : null;
+        var endPlane = squareEnd ? Plane(points[^1], points[^2]) : null;
+        static bool Past((double E, double N, double Ue, double Un)? plane, double pe, double pn) =>
+            plane is { } q && (pe - q.E) * q.Ue + (pn - q.N) * q.Un > 0;
         for (int i = 1; i < points.Count; i++)
         {
             var (a, b) = (points[i - 1], points[i]);
             double ha = rise?[i - 1] ?? 0, hb = rise?[i] ?? 0;
-            bool clampStart = !(squareStart && i == 1), clampEnd = !(squareEnd && i == points.Count - 1);
             foreach (var (id, c0, c1, r0, r1) in Cells(Math.Min(a.E, b.E) - reach, Math.Max(a.E, b.E) + reach, Math.Min(a.N, b.N) - reach, Math.Max(a.N, b.N) + reach))
             {
                 if (!hills.TryGetValue(id, out var layer)) continue;
@@ -157,7 +167,7 @@ public sealed class DesignTerrain
                         if (layer[k] <= 0) continue;
                         var (pe, pn) = CellAt(id, c, r);
                         double t = len2 < 1e-9 ? 0 : ((pe - a.E) * dx + (pn - a.N) * dz) / len2;
-                        if (t < 0 && !clampStart || t > 1 && !clampEnd) continue;
+                        if (Past(startPlane, pe, pn) || Past(endPlane, pe, pn)) continue;
                         double d = SegmentDistance(a, b, pe, pn, true, true);
                         double allowed = ha + (hb - ha) * Math.Clamp(t, 0, 1) + Math.Max(0, d - top) * CutSlope;
                         if (layer[k] > allowed) layer[k] = (float)Math.Max(0, allowed);
