@@ -12,7 +12,9 @@ namespace UnitSport.Adventure.Story;
 /// into it starts Arrival; the talk through the hook; a failure back to the checkpoint; the cutscene stub; the rewards and the
 /// phone's call. Lost and found: leaving its area ends the attempt (the warning, then the marker back); again, the choice
 /// "forget" skips the talk for the credits; the chain at its ending, then "Start the story anyway". Night walk waits for
-/// 21:00; the escort, the talk; Drive's ride. The save file holds the flags. Progress in <c>test_output/storycheck</c>; windowed it saves
+/// 21:00; the escort, the talk; Drive's ride. Phasing (#2483): the actors this player was sent and drawn on each step (Edith
+/// waiting, the circling helicopter, Corinne and the tin at C, Sepp walked to D by the server), gone when their step range or
+/// the attempt ends. The save file holds the flags. Progress in <c>test_output/storycheck</c>; windowed it saves
 /// <c>test_output/story_*.png</c> (the tracker and compass at the next point, the map).
 /// </summary>
 public partial class StoryCheck : ChatProbe
@@ -75,6 +77,11 @@ public partial class StoryCheck : ChatProbe
         Expect(await Until(() => Svc.TrackedIsStory && Svc.TrackedTarget?.Label == Story.Next?.Line, 5), $"it is the tracked target, the story's ({Svc.TrackedTarget})");
         Expect(await Until(() => tracker?.Shown.Contains("Next: Arrival") == true, 5), $"the tracker shows it ({tracker?.Shown})");
         Expect(Story.ActorsFor(Local).Any(a => a.Cast == "edith"), "Edith waits at the start (phasing seam)");
+        // phasing (#2483): the set this player was sent, its copy, the figure drawn
+        Expect(await Until(() => Has("story-test-1/edith"), 5), $"Edith waits at the start for this player ({Keys})");
+        Expect(await Until(() => StoryActors.Instance?.Drawn.Contains("story-test-1/edith") == true && StoryActors.Instance.FigureOf("edith") != null, 5),
+            "her figure is drawn, a skinned figure the steps to come can reach");
+        Expect(!Has("story-test-1/heli"), "the helicopter of Arrival's later steps is not there yet");
         if (Windowed)
         {
             // 30 m south of the start, the camera north: the marker ahead, the compass, the tracker's line
@@ -104,6 +111,9 @@ public partial class StoryCheck : ChatProbe
         Expect(await Until(() => talks == 1 && Q.Active.TryGetValue(StoryTestChain.Arrival, out var s) && s.Step == 1, 5), "the talk hook ran and the talk counted");
         Expect(Story.Next == null, "no next point during a mission");
         Expect(Story.PhaseOf(Local) is { Mission: StoryTestChain.Arrival, Step: 1 }, "the phase is Arrival, step 2");
+        Expect(await Until(() => Has("story-test-1/heli") && !Has("story-test-1/edith"), 5), $"step 2: the RUPPEN helicopter circles B, Edith's part is over ({Keys})");
+        Expect(await Until(() => StoryActors.Instance?.NodeOf("ruppen-heli") is { } heli && heli.Position.Y > 100, 5),
+            $"it flies its circle up high ({StoryActors.Instance?.NodeOf("ruppen-heli")?.Position})");
         Expect(Svc.Quests.Start(Q, StoryTestChain.Lost, 0, given: true) != null, "a second story mission does not start alongside");
         Expect(Story.Fail(Local, "a test"), "a failure");
         Expect(Q.Active[StoryTestChain.Arrival].Step == 1, "restarts at the checkpoint (the reach of B)");
@@ -113,6 +123,7 @@ public partial class StoryCheck : ChatProbe
         Expect(Story.Fail(Local, "a cutscene interrupted"), "a failure during the cutscene");
         Expect(await Until(() => cuts == 2, 5), $"back at the checkpoint (B, where the player stands) the cutscene plays again ({cuts})");
         Expect(await Until(() => Q.Done.ContainsKey(StoryTestChain.Arrival), 5), "the cutscene's end completes Arrival");
+        Expect(await Until(() => !Has("story-test-1/heli"), 5), "the mission over, its helicopter is gone");
         Expect(await Until(() => Bank.Instance?.Balance == balance + 20, 5), $"CHF 20 ({balance} -> {Bank.Instance?.Balance})");
         Expect(Q.Titles.Contains("Newcomer"), "the title");
         Expect(await Until(() => Story.LastCall?.Cast == "edith", 5), $"Edith calls once about the next point ({Story.LastCall})");
@@ -122,6 +133,7 @@ public partial class StoryCheck : ChatProbe
         var t2 = StoryTestChain.T2(e0, n0);
         await GoTo(t2);
         Expect(await Until(() => Q.Active.ContainsKey(StoryTestChain.Lost), 5), "Lost and found starts");
+        Expect(await Until(() => Has("story-test-2/corinne") && Has("story-test-2/tin"), 5), $"Corinne and the tin at C ({Keys})");
         await GoTo(t2, 200);
         Expect(await Until(() => Q.Active.TryGetValue(StoryTestChain.Lost, out var s) && s.Outside, 5), "outside its area: warned");
         Expect(await Until(() => tracker?.Shown.Contains("Back to the mission area") == true, 5), $"the tracker warns ({tracker?.Shown})");
@@ -130,6 +142,7 @@ public partial class StoryCheck : ChatProbe
         Expect(await Until(() => !Q.Done.ContainsKey(StoryTestChain.Lost) && Story.Next?.Mission.Id == StoryTestChain.Lost, 5),
             $"and its start is marked again ({Story.Next?.Line})");
         Expect(Story.LastTold.Contains("left its area"), $"the player is told ({Story.LastTold})");
+        Expect(await Until(() => !Has("story-test-2/corinne"), 5), "the attempt over, Corinne is gone from C");
 
         // again: the choice "forget" takes the credits' branch
         StoryHooks.Choice = cue => cue.Done("forget");
@@ -157,7 +170,13 @@ public partial class StoryCheck : ChatProbe
         Expect(await Until(() => Q.Active.ContainsKey(StoryTestChain.Night), 5), "at 21:30 it starts");
         var d = StoryTestChain.D(e0, n0);
         await GoTo(d);
-        Expect(await Until(() => Q.Done.ContainsKey(StoryTestChain.Night), 5), "Sepp brought to D (no cast yet: taken to follow), the talk there");
+        Expect(await Until(() => Has("story-test-3/sepp") && Story.PhasedFor(Local).Any(a => a.Cast == "sepp" && a.Follows), 5), "Sepp follows the host");
+        GlobalPos? sepp = null;   // his last place while the mission ran (the set drops him once it is done)
+        Expect(await Until(() => { if (Story.CastAt(Local, "sepp", missionOnly: true) is { } s) sepp = s; return Q.Done.ContainsKey(StoryTestChain.Night); }, 15),
+            "Sepp walked to D by the server, the talk there");
+        Expect(sepp is { } at && Svc.Quests.Locate(d) is (var de, var dn, var dr)
+            && at.HorizontalDistanceTo(GlobalPos.FromLv95(de, dn, 0)) < dr + StoryRules.SlackM,
+            $"his server place was at D ({sepp?.Lv95})");
         Expect(await Until(() => Q.Active.ContainsKey(StoryTestChain.Drive), 5), "standing at D, Drive starts");
         Story.RideOf = _ => "car/Test";
         Expect(await Until(() => Q.Done.ContainsKey(StoryTestChain.Drive), 5), "in a car: the ride, and the chain is done");
@@ -176,6 +195,9 @@ public partial class StoryCheck : ChatProbe
         StoryHooks.Reset();
         await Finish(0);
     }
+
+    private static bool Has(string key) => Story.PhasedFor(Local).Any(a => a.Key == key) && Story.Shown.ContainsKey(key);
+    private static string Keys => string.Join(", ", Story.Shown.Keys);
 
     /// <summary>Puts the body at an area's centre (and <paramref name="east"/> metres east), on the flat ground, and lets the physics settle.</summary>
     private async Task GoTo(AreaTarget at, double east = 0)
