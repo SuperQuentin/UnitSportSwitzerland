@@ -304,23 +304,7 @@ public partial class BotDirector : Node
     /// The bot called <paramref name="name"/>, case, accents and spaces ignored ("mar" finds Märta): the whole name, else a unique start of one. Its id and name, for a command naming it
     /// (<c>/movespeed</c>, #1485; <c>/tp</c>, #2342).
     /// </summary>
-    public (long Id, string Name)? Named(string name)
-    {
-        string want = Terrain.Stadiums.StadiumLookup.Fold(name);
-        if (want.Length == 0) return null;
-        (long, string)? start = null;
-        bool several = false;
-        foreach (var bot in _bots.Values)
-        {
-            string called = Terrain.Stadiums.StadiumLookup.Fold(bot.Profile.Name);
-            if (called == want) return (bot.Id, bot.Profile.Name);
-            if (!called.StartsWith(want, StringComparison.Ordinal)) continue;
-            several = start != null;
-            start ??= (bot.Id, bot.Profile.Name);
-            if (several) break;
-        }
-        return several ? null : start;
-    }
+    public (long Id, string Name)? Named(string name) => BotProfile.Pick(_bots.Values.Select(b => (b.Id, b.Profile.Name)), name);
 
     // ---- /bot (admin): bots in free roam, for trying them out and for the checks ----
 
