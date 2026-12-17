@@ -39,7 +39,9 @@ public sealed class ExplicitSectionTests
         var read = DesignJson.Read(json);
         Assert.Equal(RoadDesign.CurrentSchema, read.Schema);
         Assert.Equal(DesignJson.Write(SignalTestRegion.Design()), DesignJson.Write(read));
-        Assert.False(DesignProfiles.Any(read));
+        // no explicit sections but the Ontario zone's median arterial (#2482, #2443: one road with its raised median)
+        Assert.All(read.Roads.Where(r => r.Profile is not null || r.Stretches?.Any(s => s.Profile is not null) == true),
+            r => Assert.StartsWith("ON-MD", r.Id));
     }
 
     [Fact]

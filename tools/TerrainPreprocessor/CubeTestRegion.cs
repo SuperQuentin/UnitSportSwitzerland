@@ -174,6 +174,10 @@ public static partial class CubeTestRegion
             coverWriter.WriteFrame(plan, new(cover));
         }
         log(string.Create(CultureInfo.InvariantCulture, $"  heights {SignalTestRegion.Ground} m above sea level, cover: {borderVertices:N0} border vertices; {sw.Elapsed.TotalSeconds:F1} s"));
+        // the Ontario zone's leaves under Ontario's rules (#2482): in their heads before the network stage reads them
+        var ontario = OntarioProfiles();
+        var stamped = ontario.Stamp(region, Environment.ProcessorCount);
+        log($"  rules: {stamped.PerProfile.GetValueOrDefault(RulesProfileId.Ontario)} leaves of the Ontario zone under Ontario's");
 
         // ---- buildings: the design's boxes (the floats the LV95 build writes), each in the leaf holding its middle, every vertex rigorous
         var byLeaf = new Dictionary<CubeKey, List<Building>>();
@@ -306,6 +310,7 @@ public static partial class CubeTestRegion
         log($"  network: {totals.Tiles} leaves with roads, {totals.Segments:N0} segments, {totals.Junctions} junction records, {totals.Signals} signals, {totals.Approaches} approaches");
 
         // ---- the region files in Earth positions (places, traffic endpoints), then the manifest
+        ontario.Stamp(region, Environment.ProcessorCount);   // any leaf the later stages added
         int files = WriteRegionFiles(region, heightsRead, log);
         LeafWriter.WriteManifest(region, LeafLevel, frameLevel, [
             "the traffic-lights test region (#386, #1647): flat at 500 m above sea level, RoadGen's design through the cube stages",
@@ -317,6 +322,24 @@ public static partial class CubeTestRegion
         }
         log(string.Create(CultureInfo.InvariantCulture, $"cube test region: {sw.Elapsed.TotalSeconds:F1} s, leaves in {region}"));
         return files == 0 ? 0 : 2;
+    }
+
+    /// <summary>
+    /// The signal test region's Ontario zone (#2482, <see cref="SignalTestRegion.IsOntarioTile"/>) as a rules boundary: its LV95
+    /// rectangle's corners in WGS84; a leaf whose centre is inside it is Ontario's (the zone lies 2 km clear of every Swiss tile).
+    /// </summary>
+    private static LeafProfiles OntarioProfiles()
+    {
+        double e0 = SignalTestRegion.OntarioMinTileE * 1000.0, e1 = (SignalTestRegion.OntarioMaxTileE + 1) * 1000.0;
+        double n0 = SignalTestRegion.OntarioMinTileN * 1000.0, n1 = (SignalTestRegion.OntarioMaxTileN + 1) * 1000.0;
+        var ring = new List<double>();
+        foreach (var (e, n) in new[] { (e0, n0), (e1, n0), (e1, n1), (e0, n1), (e0, n0) })
+        {
+            var g = SwissGeodesy.ToWgs84(e, n, SignalTestRegion.Ground);
+            ring.Add(g.LatDeg);
+            ring.Add(g.LonDeg);
+        }
+        return new LeafProfiles([new RulesBoundary(RulesProfileId.Ontario, "the signal test region's Ontario zone (#2482)", [ring.ToArray()])]);
     }
 
     /// <summary>

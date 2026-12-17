@@ -9,7 +9,7 @@
   "area": {
     "origin": [2910000, 1316000],
     "tilesE": 8,
-    "tilesN": 9,
+    "tilesN": 16,
     "ground": 500,
     "spawn": [3000, 6500],
     "omit": [
@@ -22,23 +22,47 @@
         "tileN": 3
       },
       {
+        "tileE": 0,
+        "tileN": 9
+      },
+      {
+        "tileE": 0,
+        "tileN": 10
+      },
+      {
         "tileE": 1,
         "tileN": 0
       },
       {
         "tileE": 1,
         "tileN": 2
+      },
+      {
+        "tileE": 1,
+        "tileN": 9
+      },
+      {
+        "tileE": 1,
+        "tileN": 10
       },
       {
         "tileE": 2,
         "tileN": 0
       },
       {
-        "tileE": 3,
-        "tileN": 0
+        "tileE": 2,
+        "tileN": 9
+      },
+      {
+        "tileE": 2,
+        "tileN": 10
       },
       {
         "tileE": 3,
+        "tileN": 0
+      },
+      {
+        "tileE": 3,
         "tileN": 1
       },
       {
@@ -46,6 +70,14 @@
         "tileN": 2
       },
       {
+        "tileE": 3,
+        "tileN": 9
+      },
+      {
+        "tileE": 3,
+        "tileN": 10
+      },
+      {
         "tileE": 4,
         "tileN": 0
       },
@@ -60,6 +92,14 @@
       {
         "tileE": 4,
         "tileN": 3
+      },
+      {
+        "tileE": 4,
+        "tileN": 9
+      },
+      {
+        "tileE": 4,
+        "tileN": 10
       },
       {
         "tileE": 5,
@@ -78,6 +118,14 @@
         "tileN": 3
       },
       {
+        "tileE": 5,
+        "tileN": 9
+      },
+      {
+        "tileE": 5,
+        "tileN": 10
+      },
+      {
         "tileE": 6,
         "tileN": 0
       },
@@ -94,6 +142,34 @@
         "tileN": 3
       },
       {
+        "tileE": 6,
+        "tileN": 9
+      },
+      {
+        "tileE": 6,
+        "tileN": 10
+      },
+      {
+        "tileE": 6,
+        "tileN": 11
+      },
+      {
+        "tileE": 6,
+        "tileN": 12
+      },
+      {
+        "tileE": 6,
+        "tileN": 13
+      },
+      {
+        "tileE": 6,
+        "tileN": 14
+      },
+      {
+        "tileE": 6,
+        "tileN": 15
+      },
+      {
         "tileE": 7,
         "tileN": 0
       },
@@ -108,6 +184,34 @@
       {
         "tileE": 7,
         "tileN": 3
+      },
+      {
+        "tileE": 7,
+        "tileN": 9
+      },
+      {
+        "tileE": 7,
+        "tileN": 10
+      },
+      {
+        "tileE": 7,
+        "tileN": 11
+      },
+      {
+        "tileE": 7,
+        "tileN": 12
+      },
+      {
+        "tileE": 7,
+        "tileN": 13
+      },
+      {
+        "tileE": 7,
+        "tileN": 14
+      },
+      {
+        "tileE": 7,
+        "tileN": 15
       }
     ]
   },
@@ -3366,6 +3470,1948 @@
           "lanes": 1
         }
       ]
+    },
+    {
+      "id": "ON-H0",
+      "points": [[100, 11500], [500, 11500]],
+      "class": "6m Strasse",
+      "importance": "Verbindungsstrasse",
+      "owner": "Gemeinde",
+      "highway": "tertiary",
+      "sidewalk": "both"
+    },
+    {
+      "id": "ON-H1",
+      "points": [[500, 11500], [1500, 11500]],
+      "class": "6m Strasse",
+      "importance": "Verbindungsstrasse",
+      "owner": "Gemeinde",
+      "highway": "tertiary",
+      "sidewalk": "both"
+    },
+    {
+      "id": "ON-H2",
+      "points": [[1500, 11500], [2500, 11500]],
+      "class": "6m Strasse",
+      "importance": "Verbindungsstrasse",
+      "owner": "Gemeinde",
+      "highway": "tertiary",
+      "sidewalk": "both"
+    },
+    {
+      "id": "ON-H3",
+      "points": [[2500, 11500], [2900, 11500]],
+      "class": "6m Strasse",
+      "importance": "Verbindungsstrasse",
+      "owner": "Gemeinde",
+      "highway": "tertiary",
+      "sidewalk": "both"
+    },
+    {
+      "id": "ON-V10",
+      "points": [[500, 11100], [500, 11500]],
+      "class": "4m Strasse",
+      "importance": "k_W",
+      "owner": "Gemeinde",
+      "highway": "residential",
+      "sidewalk": "both"
+    },
+    {
+      "id": "ON-V11",
+      "points": [[500, 11500], [500, 11900]],
+      "class": "4m Strasse",
+      "importance": "k_W",
+      "owner": "Gemeinde",
+      "highway": "residential",
+      "sidewalk": "both"
+    },
+    {
+      "id": "ON-V20",
+      "points": [[1500, 11500], [1500, 11900]],
+      "class": "4m Strasse",
+      "importance": "k_W",
+      "owner": "Gemeinde",
+      "highway": "residential",
+      "sidewalk": "both"
+    },
+    {
+      "id": "ON-V30",
+      "points": [[2500, 11100], [2500, 11500]],
+      "class": "4m Strasse",
+      "importance": "k_W",
+      "owner": "Gemeinde",
+      "highway": "residential",
+      "sidewalk": "both"
+    },
+    {
+      "id": "ON-V31",
+      "points": [[2500, 11500], [2500, 11900]],
+      "class": "4m Strasse",
+      "importance": "k_W",
+      "owner": "Gemeinde",
+      "highway": "residential",
+      "sidewalk": "both"
+    },
+    {
+      "id": "ON-G0",
+      "points": [[100, 12500], [500, 12500]],
+      "class": "6m Strasse",
+      "importance": "Verbindungsstrasse",
+      "owner": "Gemeinde",
+      "highway": "tertiary",
+      "sidewalk": "both"
+    },
+    {
+      "id": "ON-G1",
+      "points": [[500, 12500], [900, 12500]],
+      "class": "6m Strasse",
+      "importance": "Verbindungsstrasse",
+      "owner": "Gemeinde",
+      "highway": "tertiary",
+      "sidewalk": "both"
+    },
+    {
+      "id": "ON-K0",
+      "points": [[1100, 12500], [1500, 12500]],
+      "class": "4m Strasse",
+      "importance": "k_W",
+      "owner": "Gemeinde",
+      "highway": "residential",
+      "sidewalk": "both"
+    },
+    {
+      "id": "ON-K1",
+      "points": [[1500, 12500], [1900, 12500]],
+      "class": "4m Strasse",
+      "importance": "k_W",
+      "owner": "Gemeinde",
+      "highway": "residential",
+      "sidewalk": "both"
+    },
+    {
+      "id": "ON-W10",
+      "points": [[500, 12100], [500, 12500]],
+      "class": "4m Strasse",
+      "importance": "k_W",
+      "owner": "Gemeinde",
+      "highway": "residential",
+      "sidewalk": "both"
+    },
+    {
+      "id": "ON-W11",
+      "points": [[500, 12500], [500, 12900]],
+      "class": "4m Strasse",
+      "importance": "k_W",
+      "owner": "Gemeinde",
+      "highway": "residential",
+      "sidewalk": "both"
+    },
+    {
+      "id": "ON-W20",
+      "points": [[1500, 12100], [1500, 12500]],
+      "class": "4m Strasse",
+      "importance": "k_W",
+      "owner": "Gemeinde",
+      "highway": "residential",
+      "sidewalk": "both"
+    },
+    {
+      "id": "ON-W21",
+      "points": [[1500, 12500], [1500, 12900]],
+      "class": "4m Strasse",
+      "importance": "k_W",
+      "owner": "Gemeinde",
+      "highway": "residential",
+      "sidewalk": "both"
+    },
+    {
+      "id": "ON-L0",
+      "points": [[2100, 12500], [2500, 12500]],
+      "class": "8m Strasse",
+      "importance": "Durchgangsstrasse",
+      "owner": "Gemeinde",
+      "highway": "secondary",
+      "sidewalk": "both"
+    },
+    {
+      "id": "ON-L1",
+      "points": [[2500, 12500], [2900, 12500]],
+      "class": "8m Strasse",
+      "importance": "Durchgangsstrasse",
+      "owner": "Gemeinde",
+      "highway": "secondary",
+      "sidewalk": "both"
+    },
+    {
+      "id": "ON-W30",
+      "points": [[2500, 12100], [2500, 12500]],
+      "class": "8m Strasse",
+      "importance": "Durchgangsstrasse",
+      "owner": "Gemeinde",
+      "highway": "secondary",
+      "sidewalk": "both"
+    },
+    {
+      "id": "ON-W31",
+      "points": [[2500, 12500], [2500, 12900]],
+      "class": "8m Strasse",
+      "importance": "Durchgangsstrasse",
+      "owner": "Gemeinde",
+      "highway": "secondary",
+      "sidewalk": "both"
+    },
+    {
+      "id": "ON-OE0",
+      "points": [[3100, 12300], [3500, 12300]],
+      "class": "8m Strasse",
+      "importance": "Durchgangsstrasse",
+      "owner": "Gemeinde",
+      "highway": "secondary",
+      "oneWay": "yes",
+      "sidewalk": "both"
+    },
+    {
+      "id": "ON-OE1",
+      "points": [[3500, 12300], [3900, 12300]],
+      "class": "8m Strasse",
+      "importance": "Durchgangsstrasse",
+      "owner": "Gemeinde",
+      "highway": "secondary",
+      "oneWay": "yes",
+      "sidewalk": "both"
+    },
+    {
+      "id": "ON-ON0",
+      "points": [[3500, 11900], [3500, 12300]],
+      "class": "8m Strasse",
+      "importance": "Durchgangsstrasse",
+      "owner": "Gemeinde",
+      "highway": "secondary",
+      "oneWay": "yes",
+      "sidewalk": "both"
+    },
+    {
+      "id": "ON-ON1",
+      "points": [[3500, 12300], [3500, 12700]],
+      "class": "8m Strasse",
+      "importance": "Durchgangsstrasse",
+      "owner": "Gemeinde",
+      "highway": "secondary",
+      "oneWay": "yes",
+      "sidewalk": "both"
+    },
+    {
+      "id": "ON-BW",
+      "points": [[100, 13500], [1000, 13500]],
+      "class": "10m Strasse",
+      "importance": "Durchgangsstrasse",
+      "owner": "Gemeinde",
+      "highway": "primary",
+      "sidewalk": "both",
+      "stretches": [
+        {
+          "from": 0,
+          "to": 900,
+          "lanes": 6,
+          "turnForward": [["left"], ["through"], ["through", "right"]],
+          "turnBackward": [["left"], ["through"], ["through", "right"]]
+        }
+      ]
+    },
+    {
+      "id": "ON-BE",
+      "points": [[1000, 13500], [1900, 13500]],
+      "class": "10m Strasse",
+      "importance": "Durchgangsstrasse",
+      "owner": "Gemeinde",
+      "highway": "primary",
+      "sidewalk": "both",
+      "stretches": [
+        {
+          "from": 0,
+          "to": 900,
+          "lanes": 6,
+          "turnForward": [["left"], ["through"], ["through", "right"]],
+          "turnBackward": [["left"], ["through"], ["through", "right"]]
+        }
+      ]
+    },
+    {
+      "id": "ON-BS",
+      "points": [[1000, 13100], [1000, 13500]],
+      "class": "10m Strasse",
+      "importance": "Durchgangsstrasse",
+      "owner": "Gemeinde",
+      "highway": "primary",
+      "sidewalk": "both",
+      "stretches": [
+        {
+          "from": 0,
+          "to": 400,
+          "lanes": 6,
+          "turnForward": [["left"], ["through"], ["through", "right"]],
+          "turnBackward": [["left"], ["through"], ["through", "right"]]
+        }
+      ]
+    },
+    {
+      "id": "ON-BN",
+      "points": [[1000, 13500], [1000, 13900]],
+      "class": "10m Strasse",
+      "importance": "Durchgangsstrasse",
+      "owner": "Gemeinde",
+      "highway": "primary",
+      "sidewalk": "both",
+      "stretches": [
+        {
+          "from": 0,
+          "to": 400,
+          "lanes": 6,
+          "turnForward": [["left"], ["through"], ["through", "right"]],
+          "turnBackward": [["left"], ["through"], ["through", "right"]]
+        }
+      ]
+    },
+    {
+      "id": "ON-TNs",
+      "points": [[3007, 13100], [3007, 13500]],
+      "class": "10m Strasse",
+      "importance": "Durchgangsstrasse",
+      "owner": "Gemeinde",
+      "highway": "primary",
+      "oneWay": "yes",
+      "sidewalk": "both",
+      "divided": true,
+      "stretches": [
+        {
+          "from": 0,
+          "to": 400,
+          "lanesForward": 4,
+          "turnForward": [[], ["left"], ["through"], ["through", "right"]],
+          "width": 12.25,
+          "busLeft": "+"
+        }
+      ]
+    },
+    {
+      "id": "ON-TNn",
+      "points": [[3007, 13500], [3007, 13900]],
+      "class": "10m Strasse",
+      "importance": "Durchgangsstrasse",
+      "owner": "Gemeinde",
+      "highway": "primary",
+      "oneWay": "yes",
+      "sidewalk": "both",
+      "divided": true,
+      "stretches": [
+        {
+          "from": 0,
+          "to": 400,
+          "lanesForward": 4,
+          "turnForward": [[], ["left"], ["through"], ["through", "right"]],
+          "width": 12.25,
+          "busLeft": "+"
+        }
+      ]
+    },
+    {
+      "id": "ON-TSn",
+      "points": [[2993, 13900], [2993, 13500]],
+      "class": "10m Strasse",
+      "importance": "Durchgangsstrasse",
+      "owner": "Gemeinde",
+      "highway": "primary",
+      "oneWay": "yes",
+      "sidewalk": "both",
+      "divided": true,
+      "stretches": [
+        {
+          "from": 0,
+          "to": 400,
+          "lanesForward": 4,
+          "turnForward": [[], ["left"], ["through"], ["through", "right"]],
+          "width": 12.25,
+          "busLeft": "+"
+        }
+      ]
+    },
+    {
+      "id": "ON-TSs",
+      "points": [[2993, 13500], [2993, 13100]],
+      "class": "10m Strasse",
+      "importance": "Durchgangsstrasse",
+      "owner": "Gemeinde",
+      "highway": "primary",
+      "oneWay": "yes",
+      "sidewalk": "both",
+      "divided": true,
+      "stretches": [
+        {
+          "from": 0,
+          "to": 400,
+          "lanesForward": 4,
+          "turnForward": [[], ["left"], ["through"], ["through", "right"]],
+          "width": 12.25,
+          "busLeft": "+"
+        }
+      ]
+    },
+    {
+      "id": "ON-XW",
+      "points": [[2100, 13500], [2993, 13500]],
+      "class": "8m Strasse",
+      "importance": "Durchgangsstrasse",
+      "owner": "Gemeinde",
+      "highway": "secondary",
+      "sidewalk": "both",
+      "stretches": [
+        {
+          "from": 0,
+          "to": 893,
+          "turnForward": [["left"], ["through", "right"]]
+        }
+      ]
+    },
+    {
+      "id": "ON-XM",
+      "points": [[2993, 13500], [3007, 13500]],
+      "class": "8m Strasse",
+      "importance": "Durchgangsstrasse",
+      "owner": "Gemeinde",
+      "highway": "secondary",
+      "sidewalk": "both"
+    },
+    {
+      "id": "ON-XE",
+      "points": [[3007, 13500], [3900, 13500]],
+      "class": "8m Strasse",
+      "importance": "Durchgangsstrasse",
+      "owner": "Gemeinde",
+      "highway": "secondary",
+      "sidewalk": "both",
+      "stretches": [
+        {
+          "from": 0,
+          "to": 893,
+          "turnBackward": [["left"], ["through", "right"]]
+        }
+      ]
+    },
+    {
+      "id": "ON-ADW",
+      "points": [[4100, 11500], [4500, 11500]],
+      "class": "10m Strasse",
+      "importance": "Durchgangsstrasse",
+      "owner": "Kanton",
+      "highway": "primary",
+      "sidewalk": "yes",
+      "stretches": [
+        {
+          "from": 0,
+          "to": 400,
+          "lanes": 5,
+          "lanesForward": 2,
+          "lanesBackward": 3,
+          "turnForward": [["through"], ["through", "right"]]
+        }
+      ]
+    },
+    {
+      "id": "ON-ADE",
+      "points": [[4500, 11500], [4900, 11500]],
+      "class": "10m Strasse",
+      "importance": "Durchgangsstrasse",
+      "owner": "Kanton",
+      "highway": "primary",
+      "sidewalk": "yes",
+      "stretches": [
+        {
+          "from": 0,
+          "to": 400,
+          "lanes": 5,
+          "lanesForward": 2,
+          "lanesBackward": 3,
+          "turnBackward": [["left"], ["through"], ["through"]]
+        }
+      ]
+    },
+    {
+      "id": "ON-ADS",
+      "points": [[4500, 11100], [4500, 11500]],
+      "class": "8m Strasse",
+      "importance": "Verbindungsstrasse",
+      "owner": "Gemeinde",
+      "highway": "secondary",
+      "sidewalk": "yes",
+      "stretches": [
+        {
+          "from": 0,
+          "to": 400,
+          "lanes": 3,
+          "lanesForward": 2,
+          "lanesBackward": 1,
+          "turnForward": [["left"], ["right"]]
+        }
+      ]
+    },
+    {
+      "id": "ON-MDW",
+      "points": [[4100, 12500], [4500, 12500]],
+      "class": "10m Strasse",
+      "importance": "Durchgangsstrasse",
+      "owner": "Kanton",
+      "highway": "primary",
+      "profile": [
+        {
+          "kind": "sidewalk",
+          "width": 2
+        },
+        {
+          "kind": "lane",
+          "width": 3.5,
+          "travel": "backward"
+        },
+        {
+          "kind": "lane",
+          "width": 3.5,
+          "travel": "backward"
+        },
+        {
+          "kind": "island",
+          "width": 4
+        },
+        {
+          "kind": "lane",
+          "width": 3.5,
+          "travel": "forward"
+        },
+        {
+          "kind": "lane",
+          "width": 3.5,
+          "travel": "forward"
+        },
+        {
+          "kind": "sidewalk",
+          "width": 2
+        }
+      ]
+    },
+    {
+      "id": "ON-MDE",
+      "points": [[4500, 12500], [4900, 12500]],
+      "class": "10m Strasse",
+      "importance": "Durchgangsstrasse",
+      "owner": "Kanton",
+      "highway": "primary",
+      "profile": [
+        {
+          "kind": "sidewalk",
+          "width": 2
+        },
+        {
+          "kind": "lane",
+          "width": 3.5,
+          "travel": "backward"
+        },
+        {
+          "kind": "lane",
+          "width": 3.5,
+          "travel": "backward"
+        },
+        {
+          "kind": "island",
+          "width": 4
+        },
+        {
+          "kind": "lane",
+          "width": 3.5,
+          "travel": "forward"
+        },
+        {
+          "kind": "lane",
+          "width": 3.5,
+          "travel": "forward"
+        },
+        {
+          "kind": "sidewalk",
+          "width": 2
+        }
+      ]
+    },
+    {
+      "id": "ON-MDS",
+      "points": [[4500, 12100], [4500, 12500]],
+      "class": "8m Strasse",
+      "importance": "Verbindungsstrasse",
+      "owner": "Gemeinde",
+      "highway": "secondary",
+      "sidewalk": "yes"
+    },
+    {
+      "id": "ON-MDN",
+      "points": [[4500, 12500], [4500, 12900]],
+      "class": "8m Strasse",
+      "importance": "Verbindungsstrasse",
+      "owner": "Gemeinde",
+      "highway": "secondary",
+      "sidewalk": "yes"
+    },
+    {
+      "id": "ON-BLW",
+      "points": [[5100, 11500], [5500, 11500]],
+      "class": "10m Strasse",
+      "importance": "Durchgangsstrasse",
+      "owner": "Kanton",
+      "highway": "primary",
+      "sidewalk": "yes",
+      "stretches": [
+        {
+          "from": 0,
+          "to": 400,
+          "lanes": 5,
+          "lanesForward": 3,
+          "lanesBackward": 2,
+          "turnForward": [["left"], ["through"], ["through", "right"]],
+          "busRight": "+"
+        }
+      ]
+    },
+    {
+      "id": "ON-BLE",
+      "points": [[5500, 11500], [5900, 11500]],
+      "class": "10m Strasse",
+      "importance": "Durchgangsstrasse",
+      "owner": "Kanton",
+      "highway": "primary",
+      "sidewalk": "yes",
+      "stretches": [
+        {
+          "from": 0,
+          "to": 400,
+          "lanes": 5,
+          "lanesForward": 3,
+          "lanesBackward": 2,
+          "busRight": "+"
+        }
+      ]
+    },
+    {
+      "id": "ON-BLS",
+      "points": [[5500, 11100], [5500, 11500]],
+      "class": "8m Strasse",
+      "importance": "Verbindungsstrasse",
+      "owner": "Gemeinde",
+      "highway": "secondary",
+      "sidewalk": "yes"
+    },
+    {
+      "id": "ON-BLN",
+      "points": [[5500, 11500], [5500, 11900]],
+      "class": "8m Strasse",
+      "importance": "Verbindungsstrasse",
+      "owner": "Gemeinde",
+      "highway": "secondary",
+      "sidewalk": "yes"
+    },
+    {
+      "id": "ON-DLW",
+      "points": [[5100, 12500], [5500, 12500]],
+      "class": "10m Strasse",
+      "importance": "Durchgangsstrasse",
+      "owner": "Kanton",
+      "highway": "primary",
+      "sidewalk": "yes",
+      "stretches": [
+        {
+          "from": 0,
+          "to": 400,
+          "lanes": 8,
+          "turnForward": [["left"], ["left"], ["through"], ["through", "right"]],
+          "turnBackward": [["through"], ["through"], ["through"]]
+        }
+      ]
+    },
+    {
+      "id": "ON-DLE",
+      "points": [[5500, 12500], [5900, 12500]],
+      "class": "10m Strasse",
+      "importance": "Durchgangsstrasse",
+      "owner": "Kanton",
+      "highway": "primary",
+      "sidewalk": "yes",
+      "stretches": [
+        {
+          "from": 0,
+          "to": 400,
+          "lanes": 8,
+          "turnForward": [["through"], ["through"], ["through"]],
+          "turnBackward": [["left"], ["left"], ["through"], ["through", "right"]]
+        }
+      ]
+    },
+    {
+      "id": "ON-DLS",
+      "points": [[5500, 12100], [5500, 12500]],
+      "class": "10m Strasse",
+      "importance": "Durchgangsstrasse",
+      "owner": "Kanton",
+      "highway": "primary",
+      "sidewalk": "yes",
+      "stretches": [
+        {
+          "from": 0,
+          "to": 400,
+          "lanes": 6,
+          "turnForward": [["left"], ["through"], ["through", "right"]],
+          "turnBackward": [["through"], ["through"]]
+        }
+      ]
+    },
+    {
+      "id": "ON-DLN",
+      "points": [[5500, 12500], [5500, 12900]],
+      "class": "10m Strasse",
+      "importance": "Durchgangsstrasse",
+      "owner": "Kanton",
+      "highway": "primary",
+      "sidewalk": "yes",
+      "stretches": [
+        {
+          "from": 0,
+          "to": 400,
+          "lanes": 6,
+          "turnForward": [["through"], ["through"]],
+          "turnBackward": [["left"], ["through"], ["through", "right"]]
+        }
+      ]
+    },
+    {
+      "id": "ON-FE0",
+      "points": [
+        [20, 14998.850000000093],
+        [69, 14998.850000000093],
+        [118, 14998.850000000093],
+        [167, 14998.850000000093],
+        [216, 14998.850000000093],
+        [265, 14998.850000000093],
+        [314, 14998.850000000093],
+        [363, 14998.850000000093],
+        [412, 14998.850000000093],
+        [461, 14998.850000000093],
+        [510, 14998.850000000093],
+        [559, 14998.850000000093],
+        [608, 14998.850000000093],
+        [657, 14998.850000000093],
+        [706, 14998.850000000093],
+        [755, 14998.850000000093],
+        [804, 14998.850000000093],
+        [853, 14998.850000000093],
+        [902, 14998.850000000093],
+        [951, 14998.850000000093],
+        [1000, 14998.850000000093]
+      ],
+      "class": "Autobahn",
+      "importance": "Hochleistungsstrasse",
+      "owner": "Bund",
+      "highway": "motorway",
+      "divided": true
+    },
+    {
+      "id": "ON-FE1",
+      "points": [
+        [1000, 14998.850000000093],
+        [1047.142857142724, 14998.850000000093],
+        [1094.2857142859139, 14998.850000000093],
+        [1141.428571428638, 14998.850000000093],
+        [1188.571428571362, 14998.850000000093],
+        [1235.7142857140861, 14998.850000000093],
+        [1282.857142857276, 14998.850000000093],
+        [1330, 14998.850000000093],
+        [1377.142857142724, 14998.850000000093],
+        [1424.2857142859139, 14998.850000000093],
+        [1471.428571428638, 14998.850000000093],
+        [1518.571428571362, 14998.850000000093],
+        [1565.7142857140861, 14998.850000000093],
+        [1612.857142857276, 14998.850000000093],
+        [1660, 14998.850000000093]
+      ],
+      "class": "Autobahn",
+      "importance": "Hochleistungsstrasse",
+      "owner": "Bund",
+      "highway": "motorway",
+      "divided": true
+    },
+    {
+      "id": "ON-FE2",
+      "points": [
+        [1660, 14998.850000000093],
+        [1708.571428571362, 14998.850000000093],
+        [1757.142857142724, 14998.850000000093],
+        [1805.7142857140861, 14998.850000000093],
+        [1854.2857142859139, 14998.850000000093],
+        [1902.857142857276, 14998.850000000093],
+        [1951.428571428638, 14998.850000000093],
+        [2000, 14998.850000000093]
+      ],
+      "class": "Autobahn",
+      "importance": "Hochleistungsstrasse",
+      "owner": "Bund",
+      "highway": "motorway",
+      "divided": true
+    },
+    {
+      "id": "ON-FE3",
+      "points": [
+        [2000, 14998.850000000093],
+        [2050, 14998.850000000093],
+        [2100, 14998.850000000093],
+        [2150, 14998.850000000093],
+        [2200, 14998.850000000093],
+        [2250, 14998.850000000093],
+        [2300, 14998.850000000093],
+        [2350, 14998.850000000093],
+        [2400, 14998.850000000093],
+        [2450, 14998.850000000093],
+        [2500, 14998.850000000093],
+        [2550, 14998.850000000093],
+        [2600, 14998.850000000093],
+        [2650, 14998.850000000093],
+        [2700, 14998.850000000093],
+        [2750, 14998.850000000093],
+        [2800, 14998.850000000093],
+        [2850, 14998.850000000093],
+        [2900, 14998.850000000093],
+        [2950, 14998.850000000093],
+        [3000, 14998.850000000093],
+        [3050, 14998.850000000093],
+        [3100, 14998.850000000093],
+        [3150, 14998.850000000093],
+        [3200, 14998.850000000093],
+        [3250, 14998.850000000093],
+        [3300, 14998.850000000093],
+        [3350, 14998.850000000093],
+        [3400, 14998.850000000093],
+        [3450, 14998.850000000093],
+        [3500, 14998.850000000093]
+      ],
+      "class": "Autobahn",
+      "importance": "Hochleistungsstrasse",
+      "owner": "Bund",
+      "highway": "motorway",
+      "divided": true
+    },
+    {
+      "id": "ON-FE4",
+      "points": [
+        [3500, 14998.850000000093],
+        [3550, 14998.850000000093],
+        [3600, 14998.850000000093],
+        [3650, 14998.850000000093],
+        [3700, 14998.850000000093],
+        [3750, 14998.850000000093],
+        [3800, 14998.850000000093],
+        [3850, 14998.850000000093],
+        [3900, 14998.850000000093],
+        [3950, 14998.850000000093],
+        [4000, 14998.850000000093],
+        [4050, 14998.850000000093],
+        [4100, 14998.850000000093],
+        [4150, 14998.850000000093],
+        [4200, 14998.850000000093],
+        [4250, 14998.850000000093],
+        [4300, 14998.850000000093],
+        [4350, 14998.850000000093],
+        [4400, 14998.850000000093],
+        [4450, 14998.850000000093],
+        [4500, 14998.850000000093]
+      ],
+      "class": "Autobahn",
+      "importance": "Hochleistungsstrasse",
+      "owner": "Bund",
+      "highway": "motorway",
+      "divided": true
+    },
+    {
+      "id": "ON-FE5",
+      "points": [
+        [4500, 14998.850000000093],
+        [4549.333333333489, 14998.850000000093],
+        [4598.666666666511, 14998.850000000093],
+        [4648, 14998.850000000093],
+        [4697.333333333489, 14998.850000000093],
+        [4746.666666666511, 14998.850000000093],
+        [4796, 14998.850000000093],
+        [4845.333333333489, 14998.850000000093],
+        [4894.666666666511, 14998.850000000093],
+        [4944, 14998.850000000093],
+        [4993.333333333489, 14998.850000000093],
+        [5042.666666666511, 14998.850000000093],
+        [5092, 14998.850000000093],
+        [5141.333333333489, 14998.850000000093],
+        [5190.666666666511, 14998.850000000093],
+        [5240, 14998.850000000093],
+        [5289.333333333489, 14998.850000000093],
+        [5338.666666666511, 14998.850000000093],
+        [5388, 14998.850000000093],
+        [5437.333333333489, 14998.850000000093],
+        [5486.666666666511, 14998.850000000093],
+        [5536, 14998.850000000093],
+        [5585.333333333489, 14998.850000000093],
+        [5634.666666666511, 14998.850000000093],
+        [5684, 14998.850000000093],
+        [5733.333333333489, 14998.850000000093],
+        [5782.666666666511, 14998.850000000093],
+        [5832, 14998.850000000093],
+        [5881.333333333489, 14998.850000000093],
+        [5930.666666666511, 14998.850000000093],
+        [5980, 14998.850000000093]
+      ],
+      "class": "Autobahn",
+      "importance": "Hochleistungsstrasse",
+      "owner": "Bund",
+      "highway": "motorway",
+      "divided": true
+    },
+    {
+      "id": "ON-FW0",
+      "points": [
+        [5980, 15001.149999999907],
+        [5930.666666666511, 15001.149999999907],
+        [5881.333333333489, 15001.149999999907],
+        [5832, 15001.149999999907],
+        [5782.666666666511, 15001.149999999907],
+        [5733.333333333489, 15001.149999999907],
+        [5684, 15001.149999999907],
+        [5634.666666666511, 15001.149999999907],
+        [5585.333333333489, 15001.149999999907],
+        [5536, 15001.149999999907],
+        [5486.666666666511, 15001.149999999907],
+        [5437.333333333489, 15001.149999999907],
+        [5388, 15001.149999999907],
+        [5338.666666666511, 15001.149999999907],
+        [5289.333333333489, 15001.149999999907],
+        [5240, 15001.149999999907],
+        [5190.666666666511, 15001.149999999907],
+        [5141.333333333489, 15001.149999999907],
+        [5092, 15001.149999999907],
+        [5042.666666666511, 15001.149999999907],
+        [4993.333333333489, 15001.149999999907],
+        [4944, 15001.149999999907],
+        [4894.666666666511, 15001.149999999907],
+        [4845.333333333489, 15001.149999999907],
+        [4796, 15001.149999999907],
+        [4746.666666666511, 15001.149999999907],
+        [4697.333333333489, 15001.149999999907],
+        [4648, 15001.149999999907],
+        [4598.666666666511, 15001.149999999907],
+        [4549.333333333489, 15001.149999999907],
+        [4500, 15001.149999999907]
+      ],
+      "class": "Autobahn",
+      "importance": "Hochleistungsstrasse",
+      "owner": "Bund",
+      "highway": "motorway",
+      "divided": true
+    },
+    {
+      "id": "ON-FW1",
+      "points": [
+        [4500, 15001.149999999907],
+        [4450, 15001.149999999907],
+        [4400, 15001.149999999907],
+        [4350, 15001.149999999907],
+        [4300, 15001.149999999907],
+        [4250, 15001.149999999907],
+        [4200, 15001.149999999907],
+        [4150, 15001.149999999907],
+        [4100, 15001.149999999907],
+        [4050, 15001.149999999907],
+        [4000, 15001.149999999907],
+        [3950, 15001.149999999907],
+        [3900, 15001.149999999907],
+        [3850, 15001.149999999907],
+        [3800, 15001.149999999907],
+        [3750, 15001.149999999907],
+        [3700, 15001.149999999907],
+        [3650, 15001.149999999907],
+        [3600, 15001.149999999907],
+        [3550, 15001.149999999907],
+        [3500, 15001.149999999907]
+      ],
+      "class": "Autobahn",
+      "importance": "Hochleistungsstrasse",
+      "owner": "Bund",
+      "highway": "motorway",
+      "divided": true
+    },
+    {
+      "id": "ON-FW2",
+      "points": [
+        [3500, 15001.149999999907],
+        [3450, 15001.149999999907],
+        [3400, 15001.149999999907],
+        [3350, 15001.149999999907],
+        [3300, 15001.149999999907],
+        [3250, 15001.149999999907],
+        [3200, 15001.149999999907],
+        [3150, 15001.149999999907],
+        [3100, 15001.149999999907],
+        [3050, 15001.149999999907],
+        [3000, 15001.149999999907],
+        [2950, 15001.149999999907],
+        [2900, 15001.149999999907],
+        [2850, 15001.149999999907],
+        [2800, 15001.149999999907],
+        [2750, 15001.149999999907],
+        [2700, 15001.149999999907],
+        [2650, 15001.149999999907],
+        [2600, 15001.149999999907],
+        [2550, 15001.149999999907],
+        [2500, 15001.149999999907],
+        [2450, 15001.149999999907],
+        [2400, 15001.149999999907],
+        [2350, 15001.149999999907],
+        [2300, 15001.149999999907],
+        [2250, 15001.149999999907],
+        [2200, 15001.149999999907],
+        [2150, 15001.149999999907],
+        [2100, 15001.149999999907],
+        [2050, 15001.149999999907],
+        [2000, 15001.149999999907]
+      ],
+      "class": "Autobahn",
+      "importance": "Hochleistungsstrasse",
+      "owner": "Bund",
+      "highway": "motorway",
+      "divided": true
+    },
+    {
+      "id": "ON-FW3",
+      "points": [
+        [2000, 15001.149999999907],
+        [1952.857142857276, 15001.149999999907],
+        [1905.7142857140861, 15001.149999999907],
+        [1858.571428571362, 15001.149999999907],
+        [1811.428571428638, 15001.149999999907],
+        [1764.2857142859139, 15001.149999999907],
+        [1717.142857142724, 15001.149999999907],
+        [1670, 15001.149999999907],
+        [1622.857142857276, 15001.149999999907],
+        [1575.7142857140861, 15001.149999999907],
+        [1528.571428571362, 15001.149999999907],
+        [1481.428571428638, 15001.149999999907],
+        [1434.2857142859139, 15001.149999999907],
+        [1387.142857142724, 15001.149999999907],
+        [1340, 15001.149999999907]
+      ],
+      "class": "Autobahn",
+      "importance": "Hochleistungsstrasse",
+      "owner": "Bund",
+      "highway": "motorway",
+      "divided": true
+    },
+    {
+      "id": "ON-FW4",
+      "points": [
+        [1340, 15001.149999999907],
+        [1291.428571428638, 15001.149999999907],
+        [1242.857142857276, 15001.149999999907],
+        [1194.2857142859139, 15001.149999999907],
+        [1145.7142857140861, 15001.149999999907],
+        [1097.142857142724, 15001.149999999907],
+        [1048.571428571362, 15001.149999999907],
+        [1000, 15001.149999999907]
+      ],
+      "class": "Autobahn",
+      "importance": "Hochleistungsstrasse",
+      "owner": "Bund",
+      "highway": "motorway",
+      "divided": true
+    },
+    {
+      "id": "ON-FW5",
+      "points": [
+        [1000, 15001.149999999907],
+        [951, 15001.149999999907],
+        [902, 15001.149999999907],
+        [853, 15001.149999999907],
+        [804, 15001.149999999907],
+        [755, 15001.149999999907],
+        [706, 15001.149999999907],
+        [657, 15001.149999999907],
+        [608, 15001.149999999907],
+        [559, 15001.149999999907],
+        [510, 15001.149999999907],
+        [461, 15001.149999999907],
+        [412, 15001.149999999907],
+        [363, 15001.149999999907],
+        [314, 15001.149999999907],
+        [265, 15001.149999999907],
+        [216, 15001.149999999907],
+        [167, 15001.149999999907],
+        [118, 15001.149999999907],
+        [69, 15001.149999999907],
+        [20, 15001.149999999907]
+      ],
+      "class": "Autobahn",
+      "importance": "Hochleistungsstrasse",
+      "owner": "Bund",
+      "highway": "motorway",
+      "divided": true
+    },
+    {
+      "id": "ON-PAN",
+      "points": [[1500, 15850], [1500, 15530], [1500, 15380], [1500, 15330]],
+      "class": "10m Strasse",
+      "importance": "Durchgangsstrasse",
+      "owner": "Kanton",
+      "highway": "primary",
+      "rise": [0, 0, 7, 7],
+      "stretches": [
+        {
+          "from": 0,
+          "to": 520,
+          "lanes": 4
+        }
+      ]
+    },
+    {
+      "id": "ON-PA0",
+      "points": [[1500, 15330], [1500, 15230]],
+      "class": "10m Strasse",
+      "importance": "Durchgangsstrasse",
+      "owner": "Kanton",
+      "highway": "primary",
+      "rise": [7, 7],
+      "stretches": [
+        {
+          "from": 0,
+          "to": 100,
+          "lanes": 4
+        }
+      ]
+    },
+    {
+      "id": "ON-PA1",
+      "points": [[1500, 15230], [1500, 15091]],
+      "class": "10m Strasse",
+      "importance": "Durchgangsstrasse",
+      "owner": "Kanton",
+      "highway": "primary",
+      "rise": [7, 7],
+      "stretches": [
+        {
+          "from": 0,
+          "to": 139,
+          "lanes": 4
+        }
+      ]
+    },
+    {
+      "id": "ON-PA2",
+      "points": [[1500, 15091], [1500, 15050]],
+      "class": "10m Strasse",
+      "importance": "Durchgangsstrasse",
+      "owner": "Kanton",
+      "highway": "primary",
+      "rise": [7, 7],
+      "stretches": [
+        {
+          "from": 0,
+          "to": 41,
+          "lanes": 4
+        }
+      ]
+    },
+    {
+      "id": "ON-PA3",
+      "points": [[1500, 15050], [1500, 14950]],
+      "class": "10m Strasse",
+      "importance": "Durchgangsstrasse",
+      "owner": "Kanton",
+      "highway": "primary",
+      "structure": "Bruecke",
+      "rise": [7, 7],
+      "stretches": [
+        {
+          "from": 0,
+          "to": 100,
+          "lanes": 4
+        }
+      ]
+    },
+    {
+      "id": "ON-PA4",
+      "points": [[1500, 14950], [1500, 14909]],
+      "class": "10m Strasse",
+      "importance": "Durchgangsstrasse",
+      "owner": "Kanton",
+      "highway": "primary",
+      "rise": [7, 7],
+      "stretches": [
+        {
+          "from": 0,
+          "to": 41,
+          "lanes": 4
+        }
+      ]
+    },
+    {
+      "id": "ON-PA5",
+      "points": [[1500, 14909], [1500, 14770]],
+      "class": "10m Strasse",
+      "importance": "Durchgangsstrasse",
+      "owner": "Kanton",
+      "highway": "primary",
+      "rise": [7, 7],
+      "stretches": [
+        {
+          "from": 0,
+          "to": 139,
+          "lanes": 4
+        }
+      ]
+    },
+    {
+      "id": "ON-PA6",
+      "points": [[1500, 14770], [1500, 14670]],
+      "class": "10m Strasse",
+      "importance": "Durchgangsstrasse",
+      "owner": "Kanton",
+      "highway": "primary",
+      "rise": [7, 7],
+      "stretches": [
+        {
+          "from": 0,
+          "to": 100,
+          "lanes": 4
+        }
+      ]
+    },
+    {
+      "id": "ON-PAS",
+      "points": [[1500, 14670], [1500, 14620], [1500, 14470], [1500, 14150]],
+      "class": "10m Strasse",
+      "importance": "Durchgangsstrasse",
+      "owner": "Kanton",
+      "highway": "primary",
+      "rise": [7, 7, 0, 0],
+      "stretches": [
+        {
+          "from": 0,
+          "to": 520,
+          "lanes": 4
+        }
+      ]
+    },
+    {
+      "id": "ON-PXE",
+      "points": [
+        [1000, 14998.850000000093],
+        [1050, 14988],
+        [1100, 14972],
+        [1170, 14940],
+        [1240, 14880],
+        [1305, 14815],
+        [1380, 14778],
+        [1450, 14766],
+        [1500, 14770]
+      ],
+      "class": "Ausfahrt",
+      "importance": "Hochleistungsstrasse",
+      "owner": "Bund",
+      "highway": "motorway_link",
+      "oneWay": "1",
+      "divided": true,
+      "rise": [0, 0, 0.05700944182894163, 1.2554561123575616, 2.691013806292715, 4.122343044227067, 5.424531983845965, 6.5303883622645555, 7],
+      "stretches": [
+        {
+          "from": 0,
+          "to": 489.5591606920498,
+          "lanes": 1
+        },
+        {
+          "from": 489.5591606920498,
+          "to": 569.5591606920498,
+          "lanes": 1,
+          "turnForward": [["left"], ["left"], ["right"], ["right"]]
+        }
+      ]
+    },
+    {
+      "id": "ON-PLE",
+      "points": [
+        [1500, 14909],
+        [1497.9012552751228, 14900.621341392398],
+        [1495.2052482226864, 14892.415356048848],
+        [1491.9259469024837, 14884.42455932172],
+        [1488.0803414313123, 14876.690351666883],
+        [1483.6883559580892, 14869.25280414871],
+        [1478.7727454346605, 14862.15045082965],
+        [1473.3589777257293, 14855.420089125168],
+        [1467.4751016544178, 14849.096589155728],
+        [1464.141706568189, 14845.989118969766],
+        [1460.598771811463, 14843.122848384548],
+        [1456.8637126018293, 14840.511866489658],
+        [1452.9548885389231, 14838.169007508783],
+        [1448.8915133615956, 14836.10578771308],
+        [1444.6935605001636, 14834.332348813768],
+        [1440.3816648987122, 14832.857408110285],
+        [1435.9770215842873, 14831.688215641072],
+        [1431.5012814835645, 14830.830518545583],
+        [1426.9764449978247, 14830.288532815175],
+        [1422.4247538596392, 14830.064922568388],
+        [1417.8685818067752, 14830.160786956782],
+        [1413.330324601382, 14830.575654760702],
+        [1408.8322899462655, 14831.307486706646],
+        [1404.3965878305025, 14832.352685491322],
+        [1400.04502185015, 14833.706113462802],
+        [1395.798982030712, 14835.361117876368],
+        [1391.6793396868743, 14837.309563594172],
+        [1387.706344828941, 14839.541873074835],
+        [1383.899526625406, 14842.047073450405],
+        [1380.2775974064134, 14844.812850464368],
+        [1376.8583606849425, 14847.825609000633],
+        [1373.6586236427538, 14851.070539911976],
+        [1370.6941145169549, 14854.531692811986],
+        [1367.979405285325, 14858.192054481013],
+        [1365.5278400420211, 14862.033632491948],
+        [1363.3514694012702, 14866.03754365351],
+        [1361.4609912638552, 14870.18410682911],
+        [1359.8656982341781, 14874.452939679613],
+        [1358.5734319393523, 14878.823058851995],
+        [1357.590544485487, 14883.272983122151],
+        [1356.9218672341667, 14887.78083898616],
+        [1356.5706870537251, 14892.324468178442],
+        [1356.5387301621959, 14896.881536590867],
+        [1356.8261536434293, 14901.429644054268],
+        [1357.431544673629, 14905.946434447775],
+        [1358.3519274662249, 14910.409705587896],
+        [1359.5827779001556, 14914.797518365085],
+        [1361.1180457575247, 14919.088304582285],
+        [1362.9501844635233, 14923.26097297552],
+        [1365.0701881805435, 14927.295012885705],
+        [1367.4676360776648, 14931.170595079195],
+        [1370.130743552465, 14934.868669217685],
+        [1373.0464201597497, 14938.371057499666],
+        [1376.2003339556977, 14941.660544013605],
+        [1379.576981946826, 14944.720959361177],
+        [1383.1597662954591, 14947.537260138895],
+        [1386.931075903587, 14950.095602882793],
+        [1390.8723729834892, 14952.383412115509],
+        [1394.9642841764726, 14954.38944216189],
+        [1399.186695783399, 14956.10383242555],
+        [1403.5188526343554, 14957.518155859318],
+        [1407.9394601085223, 14958.625460387673],
+        [1412.426788807381, 14959.420303079765],
+        [1416.9587813667022, 14959.898776903981],
+        [1421.5131608773954, 14960.058529932983],
+        [1465, 14961],
+        [1500, 14963],
+        [1540, 14970],
+        [1580, 14978],
+        [1620, 14990],
+        [1660, 14998.850000000093]
+      ],
+      "class": "Einfahrt",
+      "importance": "Hochleistungsstrasse",
+      "owner": "Bund",
+      "highway": "motorway_link",
+      "oneWay": "1",
+      "divided": true,
+      "rise": [
+        7,
+        7,
+        7,
+        6.863991147059838,
+        6.665298548414171,
+        6.466605949776445,
+        6.267913351132435,
+        6.069220752498261,
+        5.870528153855252,
+        5.765697293963644,
+        5.660866434070596,
+        5.556035574185609,
+        5.4512047142902444,
+        5.346373854399738,
+        5.241542994510997,
+        5.13671213462173,
+        5.031881274730531,
+        4.927050414840707,
+        4.822219554956385,
+        4.717388695058795,
+        4.612557835170403,
+        4.507726975280063,
+        4.402896115392999,
+        4.298065255497009,
+        4.193234395610925,
+        4.088403535720225,
+        3.983572675831555,
+        3.8787418159371967,
+        3.773910956048147,
+        3.6690800961544596,
+        3.5642492362685196,
+        3.459418376374358,
+        3.354587516491178,
+        3.249756656592404,
+        3.144925796703971,
+        3.040094936817228,
+        2.9352640769262486,
+        2.830433217038342,
+        2.7256023571466788,
+        2.620771497256178,
+        2.5159406373656354,
+        2.4111097774776797,
+        2.3062789175837928,
+        2.2014480576955373,
+        2.0966171978019363,
+        1.9917863379163658,
+        1.8869554780226367,
+        1.7821246181359602,
+        1.6772937582433636,
+        1.572462898352757,
+        1.4676320384602046,
+        1.3628011785721954,
+        1.2579703186844062,
+        1.153139458792491,
+        1.0483085989056473,
+        0.9434777390093623,
+        0.8386468791226058,
+        0.733816019231481,
+        0.6289851593380767,
+        0.524154299454282,
+        0.4193234395650496,
+        0.3144925796692968,
+        0.2096617197796128,
+        0.10483085988631813,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "stretches": [
+        {
+          "from": 0,
+          "to": 566.9849415878202,
+          "lanes": 1
+        }
+      ]
+    },
+    {
+      "id": "ON-PRE",
+      "points": [
+        [1500, 14670],
+        [1502.7313230684958, 14680.844718011096],
+        [1506.2630305131897, 14691.455800753552],
+        [1510.5754910581745, 14701.774265682558],
+        [1515.6447335495614, 14711.742756792344],
+        [1521.4425802007318, 14721.305863434682],
+        [1527.9368032217026, 14730.410428322619],
+        [1535.0913039585575, 14739.005843010265],
+        [1542.866313551087, 14747.044329203432],
+        [1551.2186139919795, 14754.48120433907],
+        [1560.1017783577554, 14761.275129956892],
+        [1569.4664288735949, 14767.388341482729],
+        [1879.7609917279333, 14953.832124600187],
+        [1902.2171787051484, 14966.228605812648],
+        [1925.5209550154395, 14976.947145343991],
+        [1949.547155014705, 14985.930173429893],
+        [1974.1667328886688, 14993.129441817757],
+        [2000, 14998.850000000093]
+      ],
+      "class": "Einfahrt",
+      "importance": "Hochleistungsstrasse",
+      "owner": "Bund",
+      "highway": "motorway_link",
+      "oneWay": "1",
+      "divided": true,
+      "rise": [
+        7,
+        7,
+        6.966468195631963,
+        6.808024447722418,
+        6.649580699813368,
+        6.491136951903792,
+        6.332693203993229,
+        6.174249456081714,
+        6.015805708173118,
+        5.857361960266839,
+        5.698918212353035,
+        5.540474464443313,
+        0.4117364491708675,
+        0.04832432954506383,
+        0,
+        0,
+        0,
+        0
+      ],
+      "stretches": [
+        {
+          "from": 0,
+          "to": 614.07865881535,
+          "lanes": 1
+        }
+      ]
+    },
+    {
+      "id": "ON-PXW",
+      "points": [
+        [2000, 15001.149999999907],
+        [1950, 15012],
+        [1900, 15028],
+        [1830, 15060],
+        [1760, 15120],
+        [1695, 15185],
+        [1620, 15222],
+        [1550, 15234],
+        [1500, 15230]
+      ],
+      "class": "Ausfahrt",
+      "importance": "Hochleistungsstrasse",
+      "owner": "Bund",
+      "highway": "motorway_link",
+      "oneWay": "1",
+      "divided": true,
+      "rise": [0, 0, 0.05700944182894163, 1.2554561123575616, 2.691013806292715, 4.122343044227067, 5.424531983845965, 6.5303883622645555, 7],
+      "stretches": [
+        {
+          "from": 0,
+          "to": 489.5591606920498,
+          "lanes": 1
+        },
+        {
+          "from": 489.5591606920498,
+          "to": 569.5591606920498,
+          "lanes": 1,
+          "turnForward": [["left"], ["left"], ["right"], ["right"]]
+        }
+      ]
+    },
+    {
+      "id": "ON-PLW",
+      "points": [
+        [1500, 15091],
+        [1502.0987447248772, 15099.378658607602],
+        [1504.7947517773136, 15107.584643951152],
+        [1508.0740530975163, 15115.57544067828],
+        [1511.9196585686877, 15123.309648333117],
+        [1516.3116440419108, 15130.74719585129],
+        [1521.2272545653395, 15137.84954917035],
+        [1526.6410222742707, 15144.579910874832],
+        [1532.5248983455822, 15150.903410844272],
+        [1535.858293431811, 15154.010881030234],
+        [1539.401228188537, 15156.877151615452],
+        [1543.1362873981707, 15159.488133510342],
+        [1547.0451114610769, 15161.830992491217],
+        [1551.1084866384044, 15163.89421228692],
+        [1555.3064394998364, 15165.667651186232],
+        [1559.6183351012878, 15167.142591889715],
+        [1564.0229784157127, 15168.311784358928],
+        [1568.4987185164355, 15169.169481454417],
+        [1573.0235550021753, 15169.711467184825],
+        [1577.5752461403608, 15169.935077431612],
+        [1582.1314181932248, 15169.839213043218],
+        [1586.669675398618, 15169.424345239298],
+        [1591.1677100537345, 15168.692513293354],
+        [1595.6034121694975, 15167.647314508678],
+        [1599.95497814985, 15166.293886537198],
+        [1604.201017969288, 15164.638882123632],
+        [1608.3206603131257, 15162.690436405828],
+        [1612.293655171059, 15160.458126925165],
+        [1616.100473374594, 15157.952926549595],
+        [1619.7224025935866, 15155.187149535632],
+        [1623.1416393150575, 15152.174390999367],
+        [1626.3413763572462, 15148.929460088024],
+        [1629.3058854830451, 15145.468307188014],
+        [1632.020594714675, 15141.807945518987],
+        [1634.4721599579789, 15137.966367508052],
+        [1636.6485305987298, 15133.96245634649],
+        [1638.5390087361448, 15129.81589317089],
+        [1640.1343017658219, 15125.547060320387],
+        [1641.4265680606477, 15121.176941148005],
+        [1642.409455514513, 15116.727016877849],
+        [1643.0781327658333, 15112.21916101384],
+        [1643.4293129462749, 15107.675531821558],
+        [1643.4612698378041, 15103.118463409133],
+        [1643.1738463565707, 15098.570355945732],
+        [1642.568455326371, 15094.053565552225],
+        [1641.6480725337751, 15089.590294412104],
+        [1640.4172220998444, 15085.202481634915],
+        [1638.8819542424753, 15080.911695417715],
+        [1637.0498155364767, 15076.73902702448],
+        [1634.9298118194565, 15072.704987114295],
+        [1632.5323639223352, 15068.829404920805],
+        [1629.869256447535, 15065.131330782315],
+        [1626.9535798402503, 15061.628942500334],
+        [1623.7996660443023, 15058.339455986395],
+        [1620.423018053174, 15055.279040638823],
+        [1616.8402337045409, 15052.462739861105],
+        [1613.068924096413, 15049.904397117207],
+        [1609.1276270165108, 15047.616587884491],
+        [1605.0357158235274, 15045.61055783811],
+        [1600.813304216601, 15043.89616757445],
+        [1596.4811473656446, 15042.481844140682],
+        [1592.0605398914777, 15041.374539612327],
+        [1587.573211192619, 15040.579696920235],
+        [1583.0412186332978, 15040.101223096019],
+        [1578.4868391226046, 15039.941470067017],
+        [1535, 15039],
+        [1500, 15037],
+        [1460, 15030],
+        [1420, 15022],
+        [1380, 15010],
+        [1340, 15001.149999999907]
+      ],
+      "class": "Einfahrt",
+      "importance": "Hochleistungsstrasse",
+      "owner": "Bund",
+      "highway": "motorway_link",
+      "oneWay": "1",
+      "divided": true,
+      "rise": [
+        7,
+        7,
+        7,
+        6.863991147059838,
+        6.665298548414171,
+        6.466605949776445,
+        6.267913351132435,
+        6.069220752498261,
+        5.870528153855252,
+        5.765697293963644,
+        5.660866434070596,
+        5.556035574185609,
+        5.4512047142902444,
+        5.346373854399738,
+        5.241542994510997,
+        5.13671213462173,
+        5.031881274730531,
+        4.927050414840707,
+        4.822219554956385,
+        4.717388695058795,
+        4.612557835170403,
+        4.507726975280063,
+        4.402896115392999,
+        4.298065255497009,
+        4.193234395610925,
+        4.088403535720225,
+        3.983572675831555,
+        3.8787418159371967,
+        3.773910956048147,
+        3.6690800961544596,
+        3.5642492362685196,
+        3.459418376374358,
+        3.354587516491178,
+        3.249756656592404,
+        3.144925796703971,
+        3.040094936817228,
+        2.9352640769262486,
+        2.830433217038342,
+        2.7256023571466788,
+        2.620771497256178,
+        2.5159406373656354,
+        2.4111097774776797,
+        2.3062789175837928,
+        2.2014480576955373,
+        2.0966171978019363,
+        1.9917863379163658,
+        1.8869554780226367,
+        1.7821246181359602,
+        1.6772937582433636,
+        1.572462898352757,
+        1.4676320384602046,
+        1.3628011785721954,
+        1.2579703186844062,
+        1.153139458792491,
+        1.0483085989056473,
+        0.9434777390093623,
+        0.8386468791226058,
+        0.733816019231481,
+        0.6289851593380767,
+        0.524154299454282,
+        0.4193234395650496,
+        0.3144925796692968,
+        0.2096617197796128,
+        0.10483085988631813,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "stretches": [
+        {
+          "from": 0,
+          "to": 566.9849415878202,
+          "lanes": 1
+        }
+      ]
+    },
+    {
+      "id": "ON-PRW",
+      "points": [
+        [1500, 15330],
+        [1497.2686769315042, 15319.155281988904],
+        [1493.7369694868103, 15308.544199246448],
+        [1489.4245089418255, 15298.225734317442],
+        [1484.3552664504386, 15288.257243207656],
+        [1478.5574197992682, 15278.694136565318],
+        [1472.0631967782974, 15269.589571677381],
+        [1464.9086960414425, 15260.994156989735],
+        [1457.133686448913, 15252.955670796568],
+        [1448.7813860080205, 15245.51879566093],
+        [1439.8982216422446, 15238.724870043108],
+        [1430.5335711264051, 15232.611658517271],
+        [1120.2390082720667, 15046.167875399813],
+        [1097.7828212948516, 15033.771394187352],
+        [1074.4790449845605, 15023.052854656009],
+        [1050.452844985295, 15014.069826570107],
+        [1025.8332671113312, 15006.870558182243],
+        [1000, 15001.149999999907]
+      ],
+      "class": "Einfahrt",
+      "importance": "Hochleistungsstrasse",
+      "owner": "Bund",
+      "highway": "motorway_link",
+      "oneWay": "1",
+      "divided": true,
+      "rise": [
+        7,
+        7,
+        6.966468195631963,
+        6.808024447722418,
+        6.649580699813368,
+        6.491136951903792,
+        6.332693203993229,
+        6.174249456081714,
+        6.015805708173118,
+        5.857361960266839,
+        5.698918212353035,
+        5.540474464443313,
+        0.4117364491708675,
+        0.04832432954506383,
+        0,
+        0,
+        0,
+        0
+      ],
+      "stretches": [
+        {
+          "from": 0,
+          "to": 614.07865881535,
+          "lanes": 1
+        }
+      ]
+    },
+    {
+      "id": "ON-DAN",
+      "points": [[4000, 15750], [4000, 15430], [4000, 15280], [4000, 15230]],
+      "class": "10m Strasse",
+      "importance": "Durchgangsstrasse",
+      "owner": "Kanton",
+      "highway": "primary",
+      "rise": [0, 0, 7, 7],
+      "stretches": [
+        {
+          "from": 0,
+          "to": 520,
+          "lanes": 4
+        }
+      ]
+    },
+    {
+      "id": "ON-DA0",
+      "points": [[4000, 15230], [4000, 15050]],
+      "class": "10m Strasse",
+      "importance": "Durchgangsstrasse",
+      "owner": "Kanton",
+      "highway": "primary",
+      "rise": [7, 7],
+      "stretches": [
+        {
+          "from": 0,
+          "to": 180,
+          "lanes": 4
+        }
+      ]
+    },
+    {
+      "id": "ON-DA1",
+      "points": [[4000, 15050], [4000, 14950]],
+      "class": "10m Strasse",
+      "importance": "Durchgangsstrasse",
+      "owner": "Kanton",
+      "highway": "primary",
+      "structure": "Bruecke",
+      "rise": [7, 7],
+      "stretches": [
+        {
+          "from": 0,
+          "to": 100,
+          "lanes": 4
+        }
+      ]
+    },
+    {
+      "id": "ON-DA2",
+      "points": [[4000, 14950], [4000, 14770]],
+      "class": "10m Strasse",
+      "importance": "Durchgangsstrasse",
+      "owner": "Kanton",
+      "highway": "primary",
+      "rise": [7, 7],
+      "stretches": [
+        {
+          "from": 0,
+          "to": 180,
+          "lanes": 4
+        }
+      ]
+    },
+    {
+      "id": "ON-DAS",
+      "points": [[4000, 14770], [4000, 14720], [4000, 14570], [4000, 14250]],
+      "class": "10m Strasse",
+      "importance": "Durchgangsstrasse",
+      "owner": "Kanton",
+      "highway": "primary",
+      "rise": [7, 7, 0, 0],
+      "stretches": [
+        {
+          "from": 0,
+          "to": 520,
+          "lanes": 4
+        }
+      ]
+    },
+    {
+      "id": "ON-DXE",
+      "points": [
+        [3500, 14998.850000000093],
+        [3550, 14988],
+        [3600, 14972],
+        [3670, 14940],
+        [3740, 14880],
+        [3805, 14815],
+        [3880, 14778],
+        [3950, 14766],
+        [4000, 14770]
+      ],
+      "class": "Ausfahrt",
+      "importance": "Hochleistungsstrasse",
+      "owner": "Bund",
+      "highway": "motorway_link",
+      "oneWay": "1",
+      "divided": true,
+      "rise": [0, 0, 0.05700944182894163, 1.2554561123575616, 2.691013806292715, 4.122343044227067, 5.424531983845965, 6.5303883622645555, 7],
+      "stretches": [
+        {
+          "from": 0,
+          "to": 489.5591606920498,
+          "lanes": 1
+        },
+        {
+          "from": 489.5591606920498,
+          "to": 569.5591606920498,
+          "lanes": 1,
+          "turnForward": [["left"], ["left"], ["right"], ["right"]]
+        }
+      ]
+    },
+    {
+      "id": "ON-DEE",
+      "points": [
+        [4000, 14770],
+        [4050, 14766],
+        [4120, 14778],
+        [4195, 14815],
+        [4260, 14880],
+        [4330, 14940],
+        [4400, 14972],
+        [4450, 14988],
+        [4500, 14998.850000000093]
+      ],
+      "class": "Einfahrt",
+      "importance": "Hochleistungsstrasse",
+      "owner": "Bund",
+      "highway": "motorway_link",
+      "oneWay": "1",
+      "divided": true,
+      "rise": [7, 6.530388362264556, 5.424531983845966, 4.122343044227067, 2.691013806292715, 1.255456112357561, 0.057009441828940854, 0, 0],
+      "stretches": [
+        {
+          "from": 0,
+          "to": 569.5591606920497,
+          "lanes": 1
+        }
+      ]
+    },
+    {
+      "id": "ON-DXW",
+      "points": [
+        [4500, 15001.149999999907],
+        [4450, 15012],
+        [4400, 15028],
+        [4330, 15060],
+        [4260, 15120],
+        [4195, 15185],
+        [4120, 15222],
+        [4050, 15234],
+        [4000, 15230]
+      ],
+      "class": "Ausfahrt",
+      "importance": "Hochleistungsstrasse",
+      "owner": "Bund",
+      "highway": "motorway_link",
+      "oneWay": "1",
+      "divided": true,
+      "rise": [0, 0, 0.05700944182894163, 1.2554561123575616, 2.691013806292715, 4.122343044227067, 5.424531983845965, 6.5303883622645555, 7],
+      "stretches": [
+        {
+          "from": 0,
+          "to": 489.5591606920498,
+          "lanes": 1
+        },
+        {
+          "from": 489.5591606920498,
+          "to": 569.5591606920498,
+          "lanes": 1,
+          "turnForward": [["left"], ["left"], ["right"], ["right"]]
+        }
+      ]
+    },
+    {
+      "id": "ON-DEW",
+      "points": [
+        [4000, 15230],
+        [3950, 15234],
+        [3880, 15222],
+        [3805, 15185],
+        [3740, 15120],
+        [3670, 15060],
+        [3600, 15028],
+        [3550, 15012],
+        [3500, 15001.149999999907]
+      ],
+      "class": "Einfahrt",
+      "importance": "Hochleistungsstrasse",
+      "owner": "Bund",
+      "highway": "motorway_link",
+      "oneWay": "1",
+      "divided": true,
+      "rise": [7, 6.530388362264556, 5.424531983845966, 4.122343044227067, 2.691013806292715, 1.255456112357561, 0.057009441828940854, 0, 0],
+      "stretches": [
+        {
+          "from": 0,
+          "to": 569.5591606920497,
+          "lanes": 1
+        }
+      ]
     }
   ],
   "signals": [
@@ -3736,6 +5782,118 @@
         "S": null,
         "N": null
       }
+    },
+    {
+      "id": "ON-J6-lights",
+      "at": [2500, 12500],
+      "note": "Ontario lights: right on red, permissive lefts",
+      "expect": {}
+    },
+    {
+      "id": "ON-J7-oneway-lights",
+      "at": [3500, 12300],
+      "note": "one-way into one-way: left on red",
+      "expect": {}
+    },
+    {
+      "id": "ON-J8-big-dual-left",
+      "at": [1000, 13500],
+      "note": "#2246 big junction: every approach two through lanes and a left lane, so both roads get a leading dual left, then the ball with the arrow dark",
+      "expect": {}
+    },
+    {
+      "id": "ON-J9-brt",
+      "at": [2993, 13500],
+      "note": "#2246 BRT: a divided road with its bus lanes at the centre (Highbury Ave N), its carriageways 14 m apart; its lefts protected only on heads of their own, the buses on a transit group (#2292)",
+      "expect": {}
+    },
+    {
+      "id": "ON-J30-advance-tee",
+      "at": [4500, 11500],
+      "note": "#2246 a tee's advance: the westbound left leads alone (green ball and arrow, the eastbound red), then the ball",
+      "expect": {
+        "W": null,
+        "E": null,
+        "S": null,
+        "N": null
+      }
+    },
+    {
+      "id": "ON-J31-median-arterial",
+      "at": [4500, 12500],
+      "note": "#2443 a 2+2 arterial with a 4 m raised median (one road, as London's dual carriageways are merged) across a 2-lane street",
+      "expect": {
+        "W": null,
+        "E": null,
+        "S": null,
+        "N": null
+      }
+    },
+    {
+      "id": "ON-J32-red-bus-lane",
+      "at": [5500, 11500],
+      "note": "#2441 a kerb-side bus lane, red under Ontario's markings, on the buses' own group",
+      "expect": {
+        "W": null,
+        "E": null,
+        "S": null,
+        "N": null
+      }
+    },
+    {
+      "id": "ON-J33-two-left-lanes",
+      "at": [5500, 12500],
+      "note": "#2441 two left lanes: guide lines through the junction between them only; a dual left on every road",
+      "expect": {
+        "W": null,
+        "E": null,
+        "S": null,
+        "N": null
+      }
+    },
+    {
+      "id": "ON-J-parclo-south",
+      "at": [1500, 14770],
+      "note": "an Ontario parclo A4's south terminal: the eastbound exit in at lights (left and right); the loop and the right turn leave the arterial before it, free",
+      "expect": {
+        "W": null,
+        "E": null,
+        "S": null,
+        "N": null
+      }
+    },
+    {
+      "id": "ON-J-parclo-north",
+      "at": [1500, 15230],
+      "note": "the Ontario parclo's north terminal: the westbound exit in at lights",
+      "expect": {
+        "W": null,
+        "E": null,
+        "S": null,
+        "N": null
+      }
+    },
+    {
+      "id": "ON-J-diamond-south",
+      "at": [4000, 14770],
+      "note": "an Ontario diamond's south terminal: the eastbound exit in, the eastbound entrance out, the arterial through, at lights",
+      "expect": {
+        "W": null,
+        "E": null,
+        "S": null,
+        "N": null
+      }
+    },
+    {
+      "id": "ON-J-diamond-north",
+      "at": [4000, 15230],
+      "note": "the Ontario diamond's north terminal: the westbound exit in, the westbound entrance out",
+      "expect": {
+        "W": null,
+        "E": null,
+        "S": null,
+        "N": null
+      }
     }
   ],
   "crossings": [
@@ -3794,6 +5952,52 @@
         "railway": "tram_crossing",
         "crossing": "uncontrolled"
       }
+    },
+    {
+      "id": "X9",
+      "road": "ON-G1",
+      "along": 60,
+      "kind": "zebra",
+      "tags": {
+        "highway": "crossing",
+        "crossing": "uncontrolled",
+        "crossing_ref": "pxo:B"
+      }
+    }
+  ],
+  "stops": [
+    {
+      "id": "ON-J1-allway-cross",
+      "at": [500, 11500],
+      "all": true
+    },
+    {
+      "id": "ON-J2-allway-t",
+      "at": [1500, 11500],
+      "all": true
+    },
+    {
+      "id": "ON-J3-twoway-tagged",
+      "at": [2500, 11500],
+      "all": false,
+      "roads": ["ON-V30", "ON-V31"]
+    }
+  ],
+  "restrictions": [
+    {
+      "id": "ON-J6-east-no-rtor",
+      "at": [2500, 12500],
+      "from": "ON-L1",
+      "to": "ON-W31",
+      "kind": "no_right_turn_on_red"
+    },
+    {
+      "id": "ON-J6-north-rush-no-left",
+      "at": [2500, 12500],
+      "from": "ON-W30",
+      "to": "ON-L0",
+      "kind": "no_left_turn",
+      "conditional": "Mo-Fr 07:00-09:00"
     }
   ],
   "tramStops": [
@@ -3912,6 +6116,186 @@
       "tileE": 6,
       "tileN": 7,
       "canton": "BE"
+    },
+    {
+      "tileE": 0,
+      "tileN": 11,
+      "canton": "",
+      "rules": "ontario"
+    },
+    {
+      "tileE": 0,
+      "tileN": 12,
+      "canton": "",
+      "rules": "ontario"
+    },
+    {
+      "tileE": 0,
+      "tileN": 13,
+      "canton": "",
+      "rules": "ontario"
+    },
+    {
+      "tileE": 0,
+      "tileN": 14,
+      "canton": "",
+      "rules": "ontario"
+    },
+    {
+      "tileE": 0,
+      "tileN": 15,
+      "canton": "",
+      "rules": "ontario"
+    },
+    {
+      "tileE": 1,
+      "tileN": 11,
+      "canton": "",
+      "rules": "ontario"
+    },
+    {
+      "tileE": 1,
+      "tileN": 12,
+      "canton": "",
+      "rules": "ontario"
+    },
+    {
+      "tileE": 1,
+      "tileN": 13,
+      "canton": "",
+      "rules": "ontario"
+    },
+    {
+      "tileE": 1,
+      "tileN": 14,
+      "canton": "",
+      "rules": "ontario"
+    },
+    {
+      "tileE": 1,
+      "tileN": 15,
+      "canton": "",
+      "rules": "ontario"
+    },
+    {
+      "tileE": 2,
+      "tileN": 11,
+      "canton": "",
+      "rules": "ontario"
+    },
+    {
+      "tileE": 2,
+      "tileN": 12,
+      "canton": "",
+      "rules": "ontario"
+    },
+    {
+      "tileE": 2,
+      "tileN": 13,
+      "canton": "",
+      "rules": "ontario"
+    },
+    {
+      "tileE": 2,
+      "tileN": 14,
+      "canton": "",
+      "rules": "ontario"
+    },
+    {
+      "tileE": 2,
+      "tileN": 15,
+      "canton": "",
+      "rules": "ontario"
+    },
+    {
+      "tileE": 3,
+      "tileN": 11,
+      "canton": "",
+      "rules": "ontario"
+    },
+    {
+      "tileE": 3,
+      "tileN": 12,
+      "canton": "",
+      "rules": "ontario"
+    },
+    {
+      "tileE": 3,
+      "tileN": 13,
+      "canton": "",
+      "rules": "ontario"
+    },
+    {
+      "tileE": 3,
+      "tileN": 14,
+      "canton": "",
+      "rules": "ontario"
+    },
+    {
+      "tileE": 3,
+      "tileN": 15,
+      "canton": "",
+      "rules": "ontario"
+    },
+    {
+      "tileE": 4,
+      "tileN": 11,
+      "canton": "",
+      "rules": "ontario"
+    },
+    {
+      "tileE": 4,
+      "tileN": 12,
+      "canton": "",
+      "rules": "ontario"
+    },
+    {
+      "tileE": 4,
+      "tileN": 13,
+      "canton": "",
+      "rules": "ontario"
+    },
+    {
+      "tileE": 4,
+      "tileN": 14,
+      "canton": "",
+      "rules": "ontario"
+    },
+    {
+      "tileE": 4,
+      "tileN": 15,
+      "canton": "",
+      "rules": "ontario"
+    },
+    {
+      "tileE": 5,
+      "tileN": 11,
+      "canton": "",
+      "rules": "ontario"
+    },
+    {
+      "tileE": 5,
+      "tileN": 12,
+      "canton": "",
+      "rules": "ontario"
+    },
+    {
+      "tileE": 5,
+      "tileN": 13,
+      "canton": "",
+      "rules": "ontario"
+    },
+    {
+      "tileE": 5,
+      "tileN": 14,
+      "canton": "",
+      "rules": "ontario"
+    },
+    {
+      "tileE": 5,
+      "tileN": 15,
+      "canton": "",
+      "rules": "ontario"
     }
   ]
 }
