@@ -1,4 +1,5 @@
 using Godot;
+using UnitSport.Audio.Cd;
 using UnitSport.Avatar;
 
 namespace UnitSport.Concert;
@@ -83,6 +84,7 @@ public partial class ConcertCameras : Node3D
         (_program, _programCam) = Port("Program", new Vector2I(1280, 720));
         (_finder, _finderCam) = Port("Viewfinder", new Vector2I(1280, 720));
         BuildKit();
+        BuildShotRigs();
     }
 
     private (SubViewport, Camera3D) Port(string name, Vector2I size)
@@ -254,39 +256,150 @@ public partial class ConcertCameras : Node3D
 
     // ---- who is on air -------------------------------------------------------------------------------
 
-    private static int BarsPerCut(ShowSection s) => s switch
-    {
-        ShowSection.Calm => 8, ShowSection.Groove => 4, ShowSection.Chorus => 2, ShowSection.Peak => 1, _ => 8,
-    };
+    /// <summary>The song, for the director: which part is sung, how it feels (set by <see cref="ConcertRig"/>).</summary>
+    public ConcertMusic? Music { get; set; }
 
-    /// <summary>The auto-director's camera at a beat: the same on every peer; an operated camera gets every other cut.</summary>
-    private int AutoCamera(float beat, ShowSection section)
+    /// <summary>A guest on the stage and how much the show has picked them out, 0..1 (#2501, <see cref="ConcertGuest"/>); where they stand, stadium frame, their feet.</summary>
+    public Vector3? GuestAt { get; set; }
+    public float GuestAttention { get; set; }
+
+    /// <summary>The shot on air, and whether the singer leads it (the lead is singing through this cut).</summary>
+    public Shot OnAirShot { get; private set; }
+    public bool SingerLed { get; private set; }
+    /// <summary>A shot held on air whatever the director says (a check's: <c>--concertstagecheck</c>); null lets it direct.</summary>
+    internal Shot? Forced { get; set; }
+
+    private ShotRigs _shotRigs = new();
+    private Vector3 _leadMark;
+    private Vector3 _stageRight = Vector3.Right;
+
+    /// <summary>The lead's smoothed place, or their mark on the deck before they are posed.</summary>
+    public Vector3 LeadAt => _artistAt ?? _leadMark;
+
+    /// <summary>What each rig can do for the director: how close it can frame the lead with its tightest shot lens (from where it stands, about), which are wides.</summary>
+    private void BuildShotRigs()
     {
-        int bars = BarsPerCut(section);
-        int cut = (int)MathF.Floor(beat / 4f / bars);
-        uint Hash(int c)
-        {
-            uint h = (uint)(c * 2654435761u ^ (uint)_plan.Event.Seed);
-            return h ^ (h >> 15);
-        }
         int n = _rigs.Count;
-        int cam = (int)(Hash(cut) % (uint)n);
-        if (cam == (int)(Hash(cut - 1) % (uint)n)) cam = (cam + 1) % n;
-        // the wides and the drone breathe in a calm verse, not at a peak
-        if (section is ShowSection.Chorus or ShowSection.Peak && (cam is 7 or 8 or 9)) cam = (cam + 4) % n;
-        // the crew's shots: every other cut goes to a camera somebody operates
-        if ((cut & 1) == 0)
+        _shotRigs = new ShotRigs { Count = n, MinView = new float[n], Operated = new bool[n], Wide = new bool[n] };
+        _leadMark = _rigs.FirstOrDefault(r => r.OnArtist)?.Target(0) ?? Vector3.Zero;
+        _stageRight = _plan.StagePoint(1, 0, 0) - _plan.StagePoint(0, 0, 0);
+        float tan = MathF.Tan(Mathf.DegToRad(CameraRig.ShotMinFov) / 2f);
+        for (int i = 0; i < n; i++)
         {
-            int operated = 0;
-            foreach (var r in _rigs) if (r.Operator != 0) operated++;
-            if (operated > 0)
+            var r = _rigs[i];
+            _shotRigs.Wide[i] = i is 7 or 8 or 9;
+            if (!r.OnArtist) { _shotRigs.MinView[i] = float.PositiveInfinity; continue; }
+            // from where it stands: a track's farther end, a jib's reach out, the middle of a wire cam's box
+            float d = r.Kind switch
             {
-                int pick = (int)(Hash(cut + 7919) % (uint)operated);
-                for (int i = 0; i < n; i++)
-                    if (_rigs[i].Operator != 0 && pick-- == 0) return i;
-            }
+                RigKind.Rail => MathF.Max(r.A.DistanceTo(_leadMark), r.B.DistanceTo(_leadMark)),
+                RigKind.Jib => r.A.DistanceTo(_leadMark) + r.Arm * 0.5f,
+                _ => r.Position.DistanceTo(_leadMark),
+            };
+            _shotRigs.MinView[i] = 2f * d * tan;
         }
-        return cam;
+    }
+
+    /// <summary>Whether the lead is singing through the cut that holds <paramref name="beat"/> + <paramref name="ahead"/> (beats): the song is sung enough and a 2-bar block of it mostly.</summary>
+    private bool Led(VocalMap map, CdInfo? song, double songT, float beat, float ahead)
+    {
+        if (song == null || songT < 0 || song.Bpm < 1f || _desk.Section is ShowSection.Blackout or ShowSection.WalkIn) return false;
+        double spb = 60.0 / song.Bpm;
+        float block = MathF.Floor((beat + ahead) / 8f) * 8f;
+        double t0 = songT + (block - beat) * spb;
+        return ShotPicker.IsSingerLed(map.SongShare, map.Share(t0, t0 + 8 * spb));
+    }
+
+    /// <summary>Where a shot looks and how tall a view it keeps there, <paramref name="progress"/> 0..1 through its cut: a slow drift to one side and a slow push in.</summary>
+    private Vector3 Subject(in Shot s, float progress, out float view)
+    {
+        var lead = LeadAt;
+        var drift = _stageRight.Normalized() * (s.Side * 0.4f * (progress - 0.5f));
+        view = s.View;
+        switch (s.Kind)
+        {
+            case ShotKind.Guest when GuestAt is { } g:
+                view *= 1f - 0.12f * progress;
+                return g + new Vector3(0, 1.3f, 0) + drift;
+            case ShotKind.TwoShot when GuestAt is { } g:
+                var mid = (lead + g + new Vector3(0, 1.3f, 0)) * 0.5f + new Vector3(0, 0.1f, 0);
+                float sep = new Vector2(lead.X - g.X, lead.Z - g.Z).Length();
+                view = Math.Clamp((sep + 2.6f) / 1.78f, s.View, 7f);
+                return mid + drift;
+            case ShotKind.Face:
+                view *= 1f - 0.18f * progress;
+                return lead + new Vector3(0, 0.27f, 0) + drift * 0.5f;
+            case ShotKind.Full:
+                view *= 1f - 0.08f * progress;
+                return lead + new Vector3(0, -0.25f, 0) + drift;
+            default:
+                // a guest who left between the pick and the shot: the lead from the chest up
+                view = s.Kind is ShotKind.Guest or ShotKind.TwoShot ? ShotRigsBust : s.View;
+                view *= 1f - 0.15f * progress;
+                return lead + new Vector3(0, 0.1f, 0) + drift;
+        }
+    }
+
+    private const float ShotRigsBust = 1.25f;
+
+    private void Ease(CameraRig r, in Shot shot, float progress, float dt, bool on, bool snap)
+    {
+        if (on)
+        {
+            r.ShotAt = Subject(shot, progress, out float view);
+            r.ShotView = view;
+        }
+        r.ShotBlend = snap ? (on ? 1f : 0f) : Math.Clamp(r.ShotBlend + (on ? dt * 2.5f : -dt * 1.2f), 0f, 1f);
+    }
+
+    /// <summary>
+    /// The auto-director (#885, #2501): the camera and the framing on air, the same on every peer from the shared beat, the song's own time
+    /// and its vocal lane. While the lead sings (<see cref="ShotPicker"/>) the cuts are on them, closer and steadier for a tender song, and a
+    /// guest on the stage takes a share; otherwise the old rota. The cut after is prepared while this one runs: its camera eases to the next
+    /// framing before it is on air. A camera somebody operates is never reframed or taken.
+    /// </summary>
+    private void Direct(float dt)
+    {
+        int n = _rigs.Count;
+        for (int i = 0; i < n; i++) _shotRigs.Operated[i] = _rigs[i].Operator != 0;
+        Shot now, next = new Shot(-1, ShotKind.Default, 0f);
+        float progress = 0f;
+        bool led = false, snap = false;
+        if (Forced is { } forced)
+        {
+            now = forced;
+            led = snap = true;
+        }
+        else if (_desk.Camera >= 0)
+            now = new Shot(Math.Min(_desk.Camera, n - 1), ShotKind.Default, 0f);
+        else
+        {
+            var song = Music?.Song;
+            var map = song != null ? VocalMaps.For(song) : VocalMap.None;
+            double songT = Music?.SongTime ?? -1.0;
+            var feel = song != null && songT >= 0 ? SongMoodReader.SectionFeel(song, songT) : SongFeel.Neutral;
+            float beat = _desk.Beat;
+            var section = _desk.Section;
+            led = Led(map, song, songT, beat, 0f);
+            int bars = ShotPicker.Bars(section, feel, led);
+            int cut = (int)MathF.Floor(beat / 4f / bars);
+            progress = beat / 4f / bars - cut;
+            uint seed = (uint)_plan.Event.Seed;
+            now = ShotPicker.Pick(cut, seed, section, led, feel, led ? GuestAttention : 0f, _shotRigs);
+            bool ledNext = Led(map, song, songT, beat, (cut + 1) * bars * 4f - beat);
+            next = ShotPicker.Pick(cut + 1, seed, section, ledNext, feel, ledNext ? GuestAttention : 0f, _shotRigs);
+        }
+        SingerLed = led;
+        OnAirShot = now;
+        OnAir = Math.Clamp(now.Cam, 0, n - 1);
+        for (int i = 0; i < n; i++)
+        {
+            var r = _rigs[i];
+            if (r.Operator != 0 || r.Kind == RigKind.Head) { r.ShotBlend = 0f; continue; }
+            if (i == OnAir && now.Kind != ShotKind.Default) Ease(r, now, progress, dt, on: true, snap);
+            else if (i == next.Cam && next.Kind != ShotKind.Default) Ease(r, next, 0f, dt, on: true, snap: false);
+            else Ease(r, default, 0f, dt, on: false, snap);
+        }
     }
 
     /// <summary>A player took or left a camera (<see cref="ConcertService"/>).</summary>
@@ -307,10 +420,10 @@ public partial class ConcertCameras : Node3D
         float dt = double.IsNaN(_lastT) ? 0f : (float)Math.Clamp(t - _lastT, 0.0, 0.1);
         _lastT = t;
         FollowLead(dt);
+        Direct(dt);
         foreach (var r in _rigs)
             if (r.Operator == 0) r.Auto(t);
         PlaceKit();
-        OnAir = _desk.Camera >= 0 ? Math.Min(_desk.Camera, _rigs.Count - 1) : AutoCamera(_desk.Beat, _desk.Section);
         var program = Pose(_rigs[OnAir]);
         bool imag = ImagWanted, prog = ProgramWanted > 0, finder = Operating >= 0;
         if (imag) Aim(_imagCam, program, _rigs[OnAir].Fov);

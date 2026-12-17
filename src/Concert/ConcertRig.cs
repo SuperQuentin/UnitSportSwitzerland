@@ -169,6 +169,7 @@ public partial class ConcertRig : Node3D
         // the music from the PA: the setlist on the shared clock, read for the desk
         _music = new ConcertMusic(Event, _plan);
         AddChild(_music);
+        _cameras.Music = _music;
         // the stadium round the PA and the crowd's voice, for this machine's ears (#984)
         AddChild(new ConcertSound(Event, _music));
         _pa = new ConcertPa(_plan);
