@@ -376,15 +376,21 @@ public static class TerrainShowcase
             foreach (var kind in new[] { PaintArrow.Straight, PaintArrow.Left, PaintArrow.Right,
                          PaintArrow.Straight | PaintArrow.Left, PaintArrow.Straight | PaintArrow.Right })
             {
-                string moves = kind.ToString().Replace(", ", "+").ToLowerInvariant();
+                string moves = kind switch
+                {
+                    PaintArrow.Straight | PaintArrow.Left => "straight+left",
+                    PaintArrow.Straight | PaintArrow.Right => "straight+right",
+                    _ => kind.ToString().ToLowerInvariant(),
+                };
                 yield return ($"{(ontario ? "Ontario (OTM Fig. 53)" : "Swiss (SSV 6.06)")} {moves}", () => LaneArrow(kind, ontario));
             }
     }
 
     private static Node3D LaneArrow(PaintArrow kind, bool ontario)
     {
-        // the tail at z = 5, pointing north (-Z), over a lane of asphalt a little under it
-        const float half = 1.75f, near = 6f, far = -6f, under = -0.05f;
+        // the tail at z = 5, pointing north (-Z), over a lane of asphalt a little under it: the SSV front 6.5 m on, an OTM
+        // through+turn's tail 3.2 m back
+        const float half = 1.75f, near = 9.5f, far = -2.5f, under = -0.05f;
         var tile = new RoadTile { Id = new TileId(0, 0), Segments = new() };
         tile.Paint.Add(new RoadPaint
         {
