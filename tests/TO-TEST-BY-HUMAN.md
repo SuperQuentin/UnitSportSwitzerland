@@ -11,6 +11,7 @@ Format: `- [ ] what to do → what should happen` under the feature's heading, w
 
 In a window, first person, a Faces page of the emote wheel (hold B):
 - [ ] Pick a face → a small mirror slides up at the bottom left showing your face (and hearts, zzz... over it); it stays while the face lasts, about 2 s after, then slides down; picking another during that brings it back up smoothly
+- [ ] Walk, run, jump and turn with the mirror up → the face stays still in it, only the shoulders move
 - [ ] With the chat open and the hotbar showing, the health bar low → the mirror covers none of them (a chat line may pass over its corner)
 - [ ] At night and against a wall, in snow → the face still reads; switch to third person (V) with the mirror up → it is gone at once; get in a car → gone
 - [ ] On a phone (or `--mobile`): the window sits above the left stick, inside the notch's safe area, and the stick still works under the thumb; try the left-handed layout (its action keys are at that corner too)

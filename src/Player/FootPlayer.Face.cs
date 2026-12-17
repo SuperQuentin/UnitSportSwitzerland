@@ -98,15 +98,19 @@ public partial class FootPlayer
     public FaceMirror? FaceMirrorNode => _faceMirror is { } m && IsInstanceValid(m) ? m : null;
 
     /// <summary>
-    /// The head's frame in the world (its mount on the posed figure), the face mirror's camera's anchor, and how far the figure's
-    /// mesh rises over that mount, m (a big fursuit head, ears or a hat make it more).
+    /// The drawn head's frame in the world, at its middle, turning and bobbing with its bone, so the face mirror's camera held to it
+    /// sees a face that stays still while the body walks; and how far the figure's mesh rises over it at rest, m (a big fursuit
+    /// head, ears or a hat make it more): one number per look, never the stride's.
     /// </summary>
     public bool TryFaceHeadFrame(out Transform3D frame, out float rise)
     {
-        if (_walker is { } w && w.IsInsideTree())
+        if (_walker is { HasHead: true, Skin: { } skin } w && w.IsInsideTree())
         {
-            frame = w.GlobalTransform.Orthonormalized() * new Transform3D(Basis.Identity, _poseMounts.Head);
-            rise = w.Mesh is { } mesh ? mesh.GetAabb().End.Y - _poseMounts.Head.Y : 0.2f;
+            // the bone's origin is the head's base, its Y as long as the head
+            var middle = new Vector3(0f, 0.5f, 0f);
+            frame = w.GlobalTransform * w.HeadPose;
+            frame = new Transform3D(frame.Basis.Orthonormalized(), frame * middle);
+            rise = skin.Mesh.GetAabb().End.Y - (skin.BindInverse[Avatar.HumanMeshBuilder.BoneHead].AffineInverse() * middle).Y;
             return true;
         }
         frame = default;

@@ -46,6 +46,7 @@ public partial class OwnBodyCheck : Node3D
 
     public override void _Process(double delta)
     {
+        if (_frameEnd is { } end) Callable.From(end).CallDeferred();
         if (_wait > 0) { _wait--; return; }
         switch (_step++)
         {
@@ -229,6 +230,9 @@ public partial class OwnBodyCheck : Node3D
 
     // --- the face mirror (#2495) ---------------------------------------------------------------
 
+    /// <summary>Run once every node has had its frame, while set.</summary>
+    private Action? _frameEnd;
+
     private async Task Frames(int n)
     {
         for (int i = 0; i < n; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
@@ -288,6 +292,7 @@ public partial class OwnBodyCheck : Node3D
                 await Frames(40);
                 MirrorShot($"3_up_{next.ToString().ToLowerInvariant()}");
             }
+        await WalkStill(p, mirror);
         p.SetHeldFace(love);
         await Frames(10);
 
@@ -338,6 +343,43 @@ public partial class OwnBodyCheck : Node3D
         p.SetHeldFace(FaceExpression.Joy);
         await Frames(40);
         Check(mirror.Position == 1f, "up once more, before the ride");
+    }
+
+    /// <summary>Walking, the head stays where it is in the picture: its middle and a point at its side, as each frame ends, everything posed (a draw signal never comes headless).</summary>
+    private async Task WalkStill(FootPlayer p, FaceMirror mirror)
+    {
+        p.SetHeldFace(FaceExpression.Happy);
+        await Frames(120);   // the effects of the face before are gone and the view has eased back in
+        var from = p.GlobalPosition;
+        Vector2 min = Vector2.Inf, max = -Vector2.Inf;
+        float spread = 0f, side0 = 0f, headMin = float.MaxValue, headMax = float.MinValue;
+        bool first = true;
+        void Measure()
+        {
+            if (!p.TryFaceHeadFrame(out var head, out _) || mirror.PictureCamera is not { } cam) return;
+            var at = cam.UnprojectPosition(head.Origin);
+            float side = cam.UnprojectPosition(head * new Vector3(0.1f, 0f, 0f)).DistanceTo(at);
+            if (first) side0 = side;
+            first = false;
+            spread = Mathf.Max(spread, Mathf.Abs(side - side0));
+            min = min.Min(at);
+            max = max.Max(at);
+            float y = head.Origin.Y - p.GlobalPosition.Y;
+            (headMin, headMax) = (Mathf.Min(headMin, y), Mathf.Max(headMax, y));
+        }
+        Input.ActionPress(PlayerInput.MoveForward);
+        _frameEnd = Measure;
+        for (int i = 0; i < 4; i++)
+        {
+            await Frames(25);
+            MirrorShot($"6_walk_{i}");
+        }
+        _frameEnd = null;
+        Input.ActionRelease(PlayerInput.MoveForward);
+        float walked = p.GlobalPosition.DistanceTo(from), moved = first ? float.MaxValue : (max - min).Length();
+        Check(walked > 1f && headMax - headMin > 0.005f && moved < 1f && spread < 0.5f,
+            $"walking {walked:F1} m, the head bobbing {(headMax - headMin) * 100f:F1} cm, the face stays still in the mirror (moved {moved:F2} px, grew {spread:F2} px)");
+        await Frames(20);
     }
 
     private static bool AllOnLayer(Node n, uint layer)

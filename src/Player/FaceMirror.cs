@@ -162,7 +162,6 @@ public partial class FaceMirror : CanvasLayer
             Texture = _port.GetTexture(),
             ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
             StretchMode = TextureRect.StretchModeEnum.Scale,
-            FlipH = true,   // a mirror: your right is the picture's right
             MouseFilter = Control.MouseFilterEnum.Ignore,
             Material = _glass = Glass(),
         };

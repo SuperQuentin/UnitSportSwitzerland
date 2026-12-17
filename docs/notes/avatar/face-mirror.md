@@ -17,10 +17,12 @@
   but the figure), a `Camera3D` with `CullMask = OwnBody.Layer` only, `Far` 4 m and its own `Environment` (a plain
   soft blue-grey backdrop, its own ambient so the face reads at night). `RenderTargetUpdateMode` is Always only while
   the window is up and its layer is visible (a hidden HUD for a shot or a photo stops it), Disabled otherwise. The texture
-  is a `TextureRect` with `FlipH` (a mirror) and a small rounded-glass shader (rim, faint sheen). 2x supersampled.
-- **Camera**: in front of the head, looking back at it, anchored on the real head mount (`_poseMounts.Head`
-  on the posed figure, so crouching, sitting, the stride's bob follow; also swimming and climbing, whose mounts are
-  set). Framed from how far the figure's mesh rises over the mount (`Mesh.GetAabb`: big fursuit head, ears, a hat),
+  is a `TextureRect`, **not flipped** (the owner's call after playing it: you as others see you, not a mirror's left for right), and a small rounded-glass shader (rim, faint sheen). 2x supersampled.
+- **Camera**: in front of the head, looking back at it, held to the **drawn head bone** (`SkinnedFigure.HeadPose`, place
+  and turn, in every pose), so the face stays still in the window while the body walks and only the shoulders move. Not
+  to `_poseMounts.Head`: that has no turn, so the head rocked in the picture. Framed from how far the figure's mesh rises
+  over the head's middle **at rest** (`Mesh.GetAabb`: big fursuit head, ears, a hat): taken from the posed mount it
+  changed with the stride's bob and the picture zoomed at every step,
   and it eases out (5/s) to take in the effects while there are some, back in when there are none. Nothing is allocated per
   frame: one `Transform3D` for the camera and one for the window's position, set only when it changes.
 - **Gaze and effects**: while it is up the face's gaze target is the mirror's lens (`FaceMirror.LookTarget`), and the
@@ -42,5 +44,5 @@
 - **Not fixed**: head effects sit inside a big fursuit head (see `head-fx`, "Tall heads").
 - **Check**: `--ownbodycheck[,dir] --world flat [--nosuit]` (the player is in the last fursuit preset, `--nosuit` for
   a plain figure; `--style ps1`, `--time 23`): the window's slide, linger, re-pick, hidden HUD, third person and a
-  ride, the cull masks and layers; in a window the pictures `1_rest`, `2_slide_in`, `3_up_<face>`, `4_slide_out`,
-  `5_gone` (each with `_view`, the picture alone) in `dir`.
+  ride, the cull masks and layers, the face still in the picture while walking; in a window the pictures `1_rest`, `2_slide_in`, `3_up_<face>`, `4_slide_out`,
+  `5_gone`, `6_walk_<n>` (each with `_view`, the picture alone) in `dir`.
