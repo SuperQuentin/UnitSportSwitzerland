@@ -2625,17 +2625,20 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
                         // own trees, the same on every peer
                         var planTrees = treeList ?? await source.LoadTreesAsync(id, ct);
                         ct.ThrowIfCancellationRequested();
-                        if (StreetLightPlan.For(doorRoads, bTile, rawDoors, planTrees) is { } lightPlan
-                            && (lightPlan.Lights.Count > 0 || lightPlan.Trees.Count > 0))
+                        var lightPlan = StreetLightPlan.For(doorRoads, bTile, rawDoors, planTrees);
+                        // the lamps by the tile's street look, Ontario's cobra heads lit (#2470)
+                        var tileLights = StreetLightPlan.Lit(lightPlan, doorRoads);
+                        var planStreetTrees = lightPlan?.Trees ?? [];
+                        if (tileLights.Count > 0 || planStreetTrees.Count > 0)
                         {
-                            streetTrees = lightPlan.Trees;
-                            if (cells && lightMaterials is { } lm && StreetLights.Build(lightPlan.Lights, lightPlan.Trees) is { } lightCells)
+                            streetTrees = planStreetTrees;
+                            if (cells && lightMaterials is { } lm && StreetLights.Build(tileLights, planStreetTrees) is { } lightCells)
                             {
                                 streetLightCells = new ArrayMesh?[lightCells.Lights.Length];
                                 for (int c = 0; c < streetLightCells.Length; c++)
                                     streetLightCells[c] = StreetLights.CellMesh(lightCells.Lights[c], lightCells.Pools[c], lm.Lamp, lm.Pool);
                             }
-                            if (wantCollision) streetLightFaces = [.. StreetLights.CollisionFaces(lightPlan.Lights), .. StreetLights.TrunkFaces(lightPlan.Trees)];
+                            if (wantCollision) streetLightFaces = [.. StreetLights.CollisionFaces(tileLights), .. StreetLights.TrunkFaces(planStreetTrees)];
                         }
                         // the sidewalk clutter (#2297): on the kerb slots the lights left, from the same raw doors
                         if (StreetClutterPlan.For(doorRoads, bTile, rawDoors, planTrees) is { } clutter)
@@ -2692,7 +2695,7 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
                             var linkTrees = await source.LoadTreesAsync(id, ct);
                             ct.ThrowIfCancellationRequested();
                             if (StreetLightPlan.For(linkRoads, bTile, rawLinks, linkTrees) is { } linkPlan)
-                                streetLightFaces = [.. StreetLights.CollisionFaces(linkPlan.Lights), .. StreetLights.TrunkFaces(linkPlan.Trees)];
+                                streetLightFaces = [.. StreetLights.CollisionFaces(StreetLightPlan.Lit(linkPlan, linkRoads)), .. StreetLights.TrunkFaces(linkPlan.Trees)];
                             // and the solid clutter (#2297)
                             if (StreetClutterPlan.For(linkRoads, bTile, rawLinks, linkTrees) is { } linkClutter)
                                 clutterFaces = StreetClutterPlan.CollisionFaces(linkClutter);

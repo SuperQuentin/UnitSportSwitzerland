@@ -139,6 +139,7 @@ Placed on whole lines in the block frame (`CollectStreetLines`, `PlaceStreetLook
 |---|---|---|
 | Wooden poles | 40 m apart on the drawing's left of local straight ("grid") streets (straightness 0.985 over 80 m: the stand-in for pre-1970, ODB has no years), every other with a cobra head, wired to the previous one (`StreetPieces.Wired`) | London's older districts; spacing unverified |
 | Steel lights | right side, 40 m on arterials (class Major and up, or 11 m wide), 55 m on locals; staggered on the left too on two-way arterials 13 m wide | TAC lighting practice, unverified |
+| Light colour (#2470) | the cobra heads lit at night in 4000 K neutral white (`StreetLights.Led`), lens and pool, the Swiss lamps left out | Oakville's street-lighting standard (4000 K ± 250 K), Barrie's spec R300C (4000 K), the MTO's draft DEB-EED-2025-01 (new LED highway lighting at most 4000 K); no London source found |
 | Hydrants | 150 m on the right | London DSRM ch. 7 |
 | Offset | 0.6 m behind the kerb | Book 12 s. 5.6 |
 | MAXIMUM | 35 m after a junction where the street is posted (arterials, or a limit unlike the profile's urban one), 100 m streets at least | Book 5 s. 7 |

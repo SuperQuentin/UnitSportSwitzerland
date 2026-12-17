@@ -33,7 +33,7 @@ public partial class BalconyCheck : Node
         var tiles = CmdArgs.Value("--tiles") is { } list
             ? list.Split(';').Select(p => p.Split(',')).Select(p => (int.Parse(p[0]), int.Parse(p[1]))).ToArray()
             : Defaults;
-        long before = 0, after = 0;
+        long before = 0, after = 0, reliefBefore = 0, reliefAfter = 0;
         double msBefore = 0, msAfter = 0;
         int read = 0;
         foreach (var (e, n) in ok ? tiles : [])
@@ -50,6 +50,17 @@ public partial class BalconyCheck : Node
             int t1 = Count(tile, false, out double ms1);
             Prof.On = false;
             before += t0; after += t1; msBefore += ms0; msAfter += ms1;
+            // --relief: the town dress's own share (#2459), the full build against one without it
+            if (CmdArgs.Has("--relief"))
+            {
+                BuildingMeshBuilder.ReliefOff = true;
+                int tr = Count(tile, false, out _);
+                BuildingMeshBuilder.ReliefOff = false;
+                int dressed = Enumerable.Range(0, tile.Buildings.Count).Count(i => TownBlocks.DressOf(tile.Buildings[i].YearBuilt,
+                    tile.Buildings[i].Kind, RegionalLooks.PlaceOf(tile, tile.Buildings[i])) != FacadeDress.None);
+                reliefBefore += tr; reliefAfter += t1;
+                GD.Print($"[balcony] {e}_{n}: relief triangles {tr} -> {t1} (+{Pct(tr, t1)} %), {dressed} of {tile.Buildings.Count} buildings in a town dress");
+            }
             var kinds = Enumerable.Range(0, tile.Buildings.Count).Select(i => BuildingMeshBuilder.DressOf(tile, i))
                 .GroupBy(d => $"{d.Look}/{d.Style.Kind}").OrderByDescending(g => g.Count()).Select(g => $"{g.Key} {g.Count()}");
             GD.Print($"[balcony] {e}_{n}: {tile.Buildings.Count} buildings, triangles {t0} -> {t1} (+{Pct(t0, t1)} %), "
@@ -84,6 +95,7 @@ public partial class BalconyCheck : Node
         if (read > 0)
             if (CmdArgs.Has("--profile")) GD.Print($"[balcony] profile, both builds summed: {Prof.Line()}; mesh hash {Hash:x16}");
             GD.Print($"[balcony] all {read} tiles: triangles {before} -> {after} (+{Pct(before, after)} %), build {msBefore:F0} -> {msAfter:F0} ms");
+        if (reliefAfter > 0) GD.Print($"[balcony] all tiles, relief: triangles {reliefBefore} -> {reliefAfter} (+{Pct(reliefBefore, reliefAfter)} %)");
         GD.Print($"[balcony] RESULT: {(ok && read > 0 ? "ok" : "FAILED")}");
         GetTree().Quit(ok && read > 0 ? 0 : 1);
     }

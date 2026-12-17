@@ -23,7 +23,9 @@ public static partial class SignalTestRegion
     /// Lights further apart that are still one junction for the traffic (#2381): the parclo's two terminals, the street between
     /// them over the motorway (the user: "the cars disappear when they reach the bridge", the stretch's endpoints at its middle).
     /// </summary>
-    private static readonly (string A, string B)[] TrafficPairs = [("J25", "J26")];
+    // (#2488: the Ontario zone's 400-series interchange, its parclo's and its diamond's terminals likewise)
+    private static readonly (string A, string B)[] TrafficPairs =
+        [("J25", "J26"), ("ON-J-parclo-south", "ON-J-parclo-north"), ("ON-J-diamond-south", "ON-J-diamond-north")];
 
     private static bool Paired(Lights a, Lights b) =>
         TrafficPairs.Any(p => a.Name.StartsWith(p.A, StringComparison.Ordinal) && b.Name.StartsWith(p.B, StringComparison.Ordinal)

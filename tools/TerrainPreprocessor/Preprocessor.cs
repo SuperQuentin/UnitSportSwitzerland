@@ -98,7 +98,8 @@ public static partial class Preprocessor
                 case "--no-hash" or "--manifest-hash" or "--osm-check" or "--fields-check" or "--export-route-keys"
                     or "--dem-check" or "--rgealti-check" or "--dem-probe"
                     or "--osm-overlay" or "--motorway-signs" or "--landings-file" or "--airports-file" or "--sitg-signs"
-                    or "--pois" or "--pois-file" or "--poisstats" or "--wikidata" or "--venues" or "--shooting-ranges" or "--givers" or "--npc-areas" or "--transit" or "--transit-check":
+                    or "--pois" or "--pois-file" or "--poisstats" or "--wikidata" or "--venues" or "--shooting-ranges" or "--givers" or "--npc-areas" or "--transit" or "--transit-check"
+                    or "--addresses":
                     return false;
             }
         }
@@ -198,6 +199,7 @@ public static partial class Preprocessor
         string? shopsFile = null;
         string? streetTreesFile = null;
         // errand givers (#1339): post offices, dairies, Beizen and farms from OSM and the built tiles, into givers.tsv.gz the game embeds
+        bool addresses = false;
         string? giversFile = null;
         // neighbourhoods and localities for NPCs (#2346): GWR + BFS hectare data into npc_areas.tsv.gz the game embeds
         string? npcAreasFile = null, npcData = null, npcBox = null, npcModel = null, npcModelName = null, npcTexts = null;
@@ -273,6 +275,7 @@ public static partial class Preprocessor
                 case "--shops": shopsFile = args[++i]; break;
                 case "--streettrees": streetTreesFile = args[++i]; break;
                 case "--givers": giversFile = args[++i]; break;
+                case "--addresses": addresses = true; break;
                 case "--npc-areas": npcAreasFile = args[++i]; break;
                 case "--npc-data": npcData = args[++i]; break;
                 case "--npc-box": npcBox = args[++i]; break;
@@ -454,6 +457,17 @@ public static partial class Preprocessor
                 return 2;
             }
             return NpcAreaStage.Run(new NpcAreaStage.Options(npcAreasFile, npcData, gwrPath, box == null ? null : (box[0], box[1], box[2], box[3]), poisFile, npcModel, npcModelName, npcTexts));
+        }
+
+        // ---- addresses (#2462): the GWR entrances' numbers and streets, per tile, for the street signs
+        if (addresses)
+        {
+            if (outDir == null || gwrPath == null)
+            {
+                Console.Error.WriteLine("--addresses requires --gwr <data.sqlite> and --out <chunk dir>");
+                return 2;
+            }
+            return AddressStage.Run(outDir, gwrPath);
         }
 
         // ---- errand givers (#1339): OSM post offices, dairies, Beizen and farms, and the farms of the built tiles
