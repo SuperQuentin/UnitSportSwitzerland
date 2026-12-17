@@ -701,6 +701,21 @@ public static partial class InteriorGenerator
                 if (mp is { } sf && sf.Role == HRole.Sofa) commitCushions(sf, 0.8f, 0.28f, 0.2f, 0.42f, sf.D / 2 - 0.3f, sf.W / 2 - 0.55f);
             }
 
+            // a big office or study uses its empty part: a reading corner (an armchair, a lamp and shelves) where the floor is emptiest
+            if (_kind == HKind.Office && _room.Area >= 18)
+            {
+                float Empty(HPiece c) => MathF.Min(3f, _hp.Where(q => q.OnFloor).Select(q => q.Centre.DistanceTo(c.Centre)).DefaultIfEmpty(3f).Min());
+                var chair = Main(FurnitureType.Armchair, 0.8f, 0.8f, 0.9f, HFamily.Wall, [0f], 0.05f, 0, 0, Empty, c => Empty(c) > 1.5f);
+                if (chair != null)
+                {
+                    var cp = HPieceOf(chair);
+                    var side = new HVec(-cp.Front.Y, cp.Front.X);
+                    foreach (int sign in new[] { 1, -1 })
+                        if (At(FurnitureType.FloorLamp, cp.Centre + side * (sign * 0.65f) + cp.Back * 0.2f, 0, 0.35f, 0.35f, 1.55f, gap: 0f) != null) break;
+                    Main(FurnitureType.Bookcase, 1.0f, 0.35f, 1.8f, HFamily.Wall, [0f], 0.05f, 0, 0, c => -c.Centre.DistanceTo(cp.Centre), c => c.Centre.DistanceTo(cp.Centre) < 2.5f);
+                }
+            }
+
             // a hall: a runner on the way in, a mirror on a side wall
             if (_kind == HKind.Hall && _room.Main is { } door)
             {
@@ -724,7 +739,7 @@ public static partial class InteriorGenerator
                 if (done) continue;
                 // a plant stands by a wall, near the line: never in the open floor
                 var from = a; var to = b;
-                Main(FurnitureType.Plant, 0.4f, 0.4f, 1.1f, HFamily.Wall, [0f], 0.05f, 0, 0,
+                Main(FurnitureType.PlantBig, 0.5f, 0.5f, 1.35f, HFamily.Wall, [0f], 0.05f, DecorLook.Make(0, Roll(9, DecorLook.Plants)), 0,
                     c => -c.Centre.DistanceTo(mid), c => HGeo.SegDistance(from, to, c.Centre) is > 0.2f and < 1.3f);
             }
 
@@ -736,10 +751,8 @@ public static partial class InteriorGenerator
                 {
                     if (planted >= (_room.Area >= 18 ? 2 : 1) || Load >= CapLoad + 2) break;
                     if (_hp.Any(q => q.Role == HRole.Plant && q.Centre.DistanceTo(corner) < 1.2f)) continue;
-                    var spot = corner + HVec.Normalize(_room.FreeCentre() - corner) * 0.42f;
-                    var got = Roll(10 + planted, 2) == 0
-                        ? At(FurnitureType.PlantBig, spot, 0, 0.6f, 0.6f, 1.45f + 0.1f * Roll(11, 3), 0, DecorLook.Make(0, Roll(12 + planted, DecorLook.Plants)), 0f)
-                        : At(FurnitureType.Plant, spot, 0, 0.4f, 0.4f, 1.1f, gap: 0f);
+                    var spot = corner + HVec.Normalize(_room.FreeCentre() - corner) * 0.6f;
+                    var got = At(FurnitureType.PlantBig, spot, 0, 0.5f, 0.5f, 1.35f + 0.15f * Roll(11, 3), 0, DecorLook.Make(0, Roll(12 + planted, DecorLook.Plants)), 0f);
                     if (got != null) planted++;
                 }
             }

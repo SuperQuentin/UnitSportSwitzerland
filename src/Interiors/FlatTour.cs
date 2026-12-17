@@ -215,7 +215,8 @@ public partial class FlatTour : Node3D
                 if (r.Piece && _l.Floors[f].Rooms.Any(q => q.Piece && q.Type == r.Type && q.Area > r.Area)) continue;
                 int k = seen[r.Type] = seen.GetValueOrDefault(r.Type) + 1;
                 var (name, eye, at) = FromDoor($"floor{f - _l.Below}_{r.Type.ToString().ToLowerInvariant()}{(k > 1 ? k : "")}", f, r, toMiddle: true);
-                _views.Add((name, ClearEye(f, r, eye, at), at));
+                var from = ClearEye(f, r, eye, at);
+                _views.Add((name, from, new Vector3(at.X, from.Y - 0.5f, at.Z)));
             }
         }
     }
@@ -239,18 +240,23 @@ public partial class FlatTour : Node3D
             }
             return best;
         }
-        bool Ok(float x, float z) => r.Holds(x, z) && Clearance(x, z) > 0.7f && MathF.Min(MathF.Min(x - r.X0, r.X1 - x), MathF.Min(z - r.Z0, r.Z1 - z)) > 0.45f;
-        if (Ok(eye.X, eye.Z)) return eye;
-        Vector3 bestEye = eye;
-        float bestScore = float.MinValue;
-        for (float x = r.X0 + 0.45f; x <= r.X1 - 0.45f; x += 0.3f)
-            for (float z = r.Z0 + 0.45f; z <= r.Z1 - 0.45f; z += 0.3f)
-            {
-                if (!Ok(x, z)) continue;
-                float score = MathF.Min(new Vector2(x - at.X, z - at.Z).Length(), 4f) - 0.2f * new Vector2(x - eye.X, z - eye.Z).Length();
-                if (score > bestScore) { bestScore = score; bestEye = new Vector3(x, eye.Y, z); }
-            }
-        return bestEye;
+        // the clear spot far from what it looks at; in a small room the clearance shrinks until there is one
+        Vector3? best = null;
+        foreach (float need in new[] { 1.0f, 0.8f, 0.6f, 0.45f })
+        {
+            bool Ok(float x, float z) => r.Holds(x, z) && Clearance(x, z) > need && MathF.Min(MathF.Min(x - r.X0, r.X1 - x), MathF.Min(z - r.Z0, r.Z1 - z)) > 0.4f;
+            if (Ok(eye.X, eye.Z)) return eye;
+            float bestScore = float.MinValue;
+            for (float x = r.X0 + 0.4f; x <= r.X1 - 0.4f; x += 0.25f)
+                for (float z = r.Z0 + 0.4f; z <= r.Z1 - 0.4f; z += 0.25f)
+                {
+                    if (!Ok(x, z)) continue;
+                    float score = MathF.Min(new Vector2(x - at.X, z - at.Z).Length(), 4f) - 0.2f * new Vector2(x - eye.X, z - eye.Z).Length();
+                    if (score > bestScore) { bestScore = score; best = new Vector3(x, eye.Y, z); }
+                }
+            if (best != null) break;
+        }
+        return best ?? eye;
     }
 
     /// <summary>Standing in a room's first doorway, looking at its far corner.</summary>
