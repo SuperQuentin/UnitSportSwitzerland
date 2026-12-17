@@ -2368,7 +2368,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         }
         _danceWeight = Mathf.MoveToward(_danceWeight, want ? 1f : 0f, dt * 4f);
         if (music != null) _danceMusic = music;
-        if (DanceId == 1) _emoteDrawn = -1;
+        // singing along to music near is the radio's dance with a microphone over it (#2501): the music's own moves
+        if (DanceId == 1 || SingingAlong && music != null) _emoteDrawn = -1;
         if (_emoteDrawn >= 0) return StepEmote(music);
         if (_danceWeight <= 0.001f || _danceMusic is not { } m || !IsInstanceValid(m.Source) || !m.Source.IsInsideTree()
             || !m.BeatAt(m.Now(Net.ClockSync.ServerNow), out float phase, out int beat, out int bar, out var style))
@@ -2393,7 +2394,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         int slot = Mathf.FloorToInt(bar / (float)per);
         var section = m.SectionOfBar(bar, slot * per, out int sectionStart);
         int start = System.Math.Max(slot * per, sectionStart);
-        int move = DanceMoveAt(m, bar, style), prev = DanceMoveAt(m, start - 1, style);
+        int move = SingMove(style, DanceMoveAt(m, bar, style), bar), prev = SingMove(style, DanceMoveAt(m, start - 1, style), start - 1);
         if (DanceMoveOverride >= 0) move = prev = DanceMoveOverride;
         // beats into this move: the first one flows out of the last move instead of cutting to the next
         float into = (bar - start) * 4 + (beat - bar * 4) + phase;
@@ -2402,6 +2403,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         // every peer works out the same body with nothing on the wire.
         double serverNow = m.Now(Net.ClockSync.ServerNow);   // as heard: a concert's PA is late (#2501)
         var groove = Items.RadioGroove.Of(m.CdId, m.StartedAt, serverNow);
+        HearVoice(groove.Voice);
         var cd = Audio.Cd.CdLibrary.Instance?.Find(m.CdId);
         float rise = 0f, hold = 0f;
         if (cd != null) Audio.Cd.CdAnalysisRuntime.MelodyAt(cd, serverNow - m.StartedAt, out rise, out hold, out _);
@@ -2409,7 +2411,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         float scale = DanceClockScale(style, move, section.Bpm, cd?.Bpm ?? 0f);
         Avatar.DanceClock.At(beat + (double)phase, scale, out float movePhase, out float barPhase, out int moveBar);
         return new Avatar.DanceParams(style, move, movePhase, barPhase, moveBar, _danceWeight, prev,
-            Mathf.Clamp(into / 0.9f, 0f, 1f), groove.Level, groove.Kick, (int)groove.Section, (cd?.Bpm ?? 0f) * scale, rise, hold);
+            Mathf.Clamp(into / 0.9f, 0f, 1f), groove.Level, groove.Kick, (int)groove.Section, (cd?.Bpm ?? 0f) * scale, rise, hold, _mic, _micLow);
     }
 
     /// <summary>
@@ -2439,7 +2441,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         int move = Avatar.HumanMeshBuilder.EmoteMoveAt(_emoteDrawn, bar);
         int prev = _emotePrev >= 0 ? Avatar.HumanMeshBuilder.EmoteMoveAt(_emotePrev, bar) : -1;
         float blend = Mathf.Clamp((float)(Time.GetTicksMsec() / 1000.0 - _emoteSince) / 0.25f, 0f, 1f);
-        return new Avatar.DanceParams(style, move, phase, barPhase, bar, _danceWeight, prev, blend);
+        HearVoice(-1f);
+        return new Avatar.DanceParams(style, move, phase, barPhase, bar, _danceWeight, prev, blend, Mic: _mic, MicLow: _micLow);
     }
 
     /// <summary>A move forced on every dancer on this machine (a probe's screenshot), -1 for none.</summary>
@@ -2467,7 +2470,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         int n = 0;
         float r = Items.RadioManager.DanceRadius * 1.3f;
         foreach (var node in GetTree().GetNodesInGroup(Group))
-            if (node is FootPlayer p && p.DanceId == 1 && p.Ride == RideKind.OnFoot && p.GlobalPosition.DistanceTo(at) < r)
+            if (node is FootPlayer p && (p.DanceId == 1 || p.SingingAlong) && p.Ride == RideKind.OnFoot && p.GlobalPosition.DistanceTo(at) < r)
                 n++;
         return n;
     }
@@ -2483,7 +2486,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     /// <summary>The owner's figure from its eye or not (<see cref="Avatar.OwnBody"/>), after the pose: its shadow takes the mesh.</summary>
     private void SeeBodyFromEye(bool fromEye)
     {
-        if (_walker != null) Avatar.OwnBody.See(_walker, fromEye && !SeenFromOutside, ref _bodyShadow);
+        if (_walker != null) Avatar.OwnBody.See(_walker, fromEye && !SeenFromOutside, ref _bodyShadow, MirrorLayers);
     }
 
     /// <summary>
@@ -2523,6 +2526,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         if (pose == PoseSwim) { ApplySwimFigure(); StepFace(dt, posed: false); return; }
         if (pose == PoseWallClimb) { ApplyClimbFigure(); StepFace(dt, posed: false); return; }   // #1225
         StepArmPose(dt);
+        StepMic(dt);
         var danced = StepDance(dt);
         // a fighter's pose (#495) over any dance, which eases out underneath
         var dance = DrawnDance = StepSwordPose(dt) ?? StepFightPose(dt) ?? StepAuraPose(dt) ?? StepSchwingPose(dt) ?? danced;
@@ -2601,11 +2605,14 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         }
         // hit by a thrown thing (#261): rocked away from the blow, then a wobble home
         _walker.Transform *= FlinchPose(dt);
+        // a special spin jump turns the whole figure (#2501)
+        _walker.Transform *= SpinPose(dance);
         // stood on a slope, the capsule's round bottom holds the body r(1/cos - 1) over the ground under
         // its origin (#883): the figure goes down by that, so its feet are on the slope, not over it
         _footDrop = Mathf.Lerp(_footDrop, pose is PoseStride or PoseTucked ? SlopeDrop() : 0f, MathX.Damp(12f, dt));
         if (_footDrop > 0.002f) _walker.Position += Vector3.Down * _footDrop;
         PlaceHand(mounts);
+        PlaceMic(mounts);
         PlaceBack(mounts);
         if (!Net.NetworkManager.DedicatedServer) StepFace(dt);   // a face nobody sees (#842)
     }

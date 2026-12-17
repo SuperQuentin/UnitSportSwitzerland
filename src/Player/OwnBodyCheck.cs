@@ -269,7 +269,7 @@ public partial class OwnBodyCheck : Node3D
         await Frames(40);
         mirror = p.FaceMirrorNode!;
         Check(mirror.Position == 1f && mirror.Rendering, $"fully up and rendering (position {mirror.Position:F2})");
-        Check(mirror.PictureCamera is { CullMask: Avatar.OwnBody.Layer }, $"its camera draws the own-body layer only (cull mask {mirror.PictureCamera?.CullMask:X})");
+        Check(mirror.PictureCamera is { CullMask: Avatar.OwnBody.Layer | Avatar.OwnBody.MirrorLayer }, $"its camera draws the own-body layers only (cull mask {mirror.PictureCamera?.CullMask:X})");
         Check(mirror.Picture is { OwnWorld3D: false }, "it shares the player's world: no second render of it");
         Check((p.Camera.CullMask & Avatar.OwnBody.Layer) == 0, "the eye's camera still leaves the own-body layer out");
         Check(p.HeadFxShown == HeldFaces.HeadFxOf(love) && p.HeadFxShown != HeadFx.None, $"the hearts are over the head for the mirror ({p.HeadFxShown})");

@@ -22,8 +22,19 @@ public static class EmoteCheck
         }
 
         int count = HumanMeshBuilder.EmoteCount;
-        if (count > HumanMeshBuilder.EmotePages.Length * HumanMeshBuilder.EmotesPerPage)
-            Fail($"{count} emotes do not fit on {HumanMeshBuilder.EmotePages.Length} pages");
+        // every emote has one slot on the wheel (#2501: the layout is its own, the catalog is append only)
+        var placed = new int[count];
+        for (int page = 0; page < HumanMeshBuilder.EmotePages.Length; page++)
+        {
+            if (HumanMeshBuilder.EmoteSlots(page) > HumanMeshBuilder.EmotesPerPage) Fail($"page {page} has more than {HumanMeshBuilder.EmotesPerPage} slots");
+            for (int slot = 0; slot < HumanMeshBuilder.EmoteSlots(page); slot++)
+                if (HumanMeshBuilder.EmoteAt(page, slot) is var at && (uint)at < (uint)count) placed[at]++;
+                else Fail($"page {page} slot {slot} holds {at}, not an emote");
+        }
+        for (int i = 0; i < count; i++)
+            if (placed[i] != 1) Fail($"emote {i} {HumanMeshBuilder.EmoteName(i)} is on {placed[i]} wheel slots, not one");
+        if (HumanMeshBuilder.EmoteIndex("Sing") != 39) Fail("Sing is no longer emote 39: the table is append only, a DanceId on the wire");
+        if (HumanMeshBuilder.EmotePageOf(HumanMeshBuilder.EmoteIndex("Sing")) != 0) Fail("Sing is not on the wheel's first page");
         var names = new HashSet<string>();
         for (int i = 0; i < count; i++)
             if (!names.Add(HumanMeshBuilder.EmoteName(i))) Fail($"emote {i}: no name, or a name used twice");

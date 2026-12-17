@@ -597,3 +597,7 @@ Authored like the others, numbers against the bone lengths; joint values are in 
 - Sourced from pages read: Twerking, Dab, Floss, Orange Justice, Sprinkler, Running man, Robot, Headbanging, Air guitar, Melbourne Shuffle, Fist pump, Gangnam Style, Moonwalk, Macarena (song), the Carlton tutorial (steezy.co) and the Macarena/Griddy/Fortnite/moonwalk tutorial summaries returned by web search. Wikipedia pages on the dances are thin on joint-level detail, so joint numbers are authored against the bone lengths above, not measured.
 - **Not sourced beyond general knowledge:** the DiscoPoint pose (the Saturday Night Fever article does not describe it), ArmWave (Wikipedia page unreachable), the exact Macarena hand-to-hip and turn phase (omitted on purpose: no body yaw), the Griddy (only SEO-style tutorials found: counts and arm positions reconstructed), air-guitar windmill detail, and all generic base moves (SideStepClap, HipSway, ClapBackbeat, Bounce, ShoulderLean, Sway, FolkClap, HandsOnHipsSkip).
 - Not implementable in this rig with channels alone: body turns (Macarena quarter turn, sprinkler's full sweep), palm orientation, head yaw. Floor moves are, since #728, as whole rigs (`Posed`, `Spun`: see Breakdance); the worm is not done yet.
+
+## Sing along and the specials (#2501)
+
+`HumanMeshBuilder.Sing.cs`: `DanceParams.Mic`/`MicLow` lay the microphone arm over any dance (`MicArms`), `SingFits` lists the moves that take it, the moves `Sing`, `SpinJump`, `StarJump`, `KneeSlide`. See `concert/sing-along`.

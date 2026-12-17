@@ -29,6 +29,8 @@ public partial class FaceMirror : CanvasLayer
     private const float FxTop = 0.5f, FxSide = 0.34f;
     /// <summary>How fast the view eases out to take in the effects and back in to the face.</summary>
     private const float ZoomRate = 5f;
+    /// <summary>While the singer holds the microphone the picture reaches this far under the head's middle and is this wide, m: the grille and the hand under the chin.</summary>
+    private const float MicDrop = 0.27f, MicWidth = 0.44f;
     private static readonly Color Backdrop = new(0.46f, 0.53f, 0.63f);
 
     private static Shader? _shader;
@@ -41,8 +43,10 @@ public partial class FaceMirror : CanvasLayer
     private ShaderMaterial? _glass;
     private Vector2 _home;
     private float _canvasHeight, _shownAt = -1f;
+    /// <summary>The camera does not see the singer's face (third person, #2501), with the hysteresis of <see cref="FaceMirrorWindow.FaceHidden"/>.</summary>
+    private bool _faceHidden;
     private Vector2I _canvas;
-    private float _aspect = 0.88f, _fxMix;
+    private float _aspect = 0.88f, _fxMix, _micMix;
 
     public FaceMirror(FootPlayer owner)
     {
@@ -74,8 +78,13 @@ public partial class FaceMirror : CanvasLayer
 
     public override void _Process(double delta)
     {
-        bool allowed = _owner.FaceMirrorAllowed;
-        _window.Step(delta, allowed && _owner.HeldExpression != FaceExpression.Neutral, allowed);
+        bool firstPerson = _owner.FaceMirrorAllowed;
+        // singing along (#2501): the mirror shows the singer's face when it is not visible to them: always from the eye,
+        // from third person while the camera is round the back of the head
+        bool sing = _owner.SingingAlong && _owner.FaceMirrorSingAllowed;
+        _faceHidden = sing && !firstPerson && FaceMirrorWindow.FaceHidden(_owner.FaceCameraDegrees(), _faceHidden);
+        bool allowed = firstPerson || sing;
+        _window.Step(delta, firstPerson && _owner.HeldExpression != FaceExpression.Neutral || sing && (firstPerson || _faceHidden), allowed);
         if (!_window.Active)
         {
             if (_frame is { Visible: true }) Away();
@@ -108,9 +117,11 @@ public partial class FaceMirror : CanvasLayer
     {
         _fxMix = Mathf.Lerp(_fxMix, _owner.HeadFxShown != HeadFx.None ? 1f : 0f, MathX.Damp(ZoomRate, dt));
         float half = Mathf.Clamp(rise, 0.12f, 0.8f);
-        float lo = -half * 1.15f;
+        _micMix = Mathf.Lerp(_micMix, _owner.SingingAlong ? 1f : 0f, MathX.Damp(ZoomRate, dt));
+        float lo = Mathf.Lerp(-half * 1.15f, Mathf.Min(-half * 1.15f, -MicDrop), _micMix);   // the microphone's grille is under the lips
         float hi = Mathf.Lerp(half * 1.1f, Mathf.Max(half * 1.1f, FxTop), _fxMix);
         float width = Mathf.Lerp(half * 2.6f, Mathf.Max(half * 2.6f, 2f * FxSide), _fxMix);
+        width = Mathf.Lerp(width, Mathf.Max(width, MicWidth), _micMix);
         float height = Mathf.Max(hi - lo, width / _aspect);
         float distance = height * 0.5f / Mathf.Tan(Mathf.DegToRad(FovDegrees) * 0.5f);
         _camera!.GlobalTransform = head * new Transform3D(new Basis(Vector3.Up, Mathf.Pi), new Vector3(0f, (hi + lo) * 0.5f, -distance));
@@ -141,7 +152,8 @@ public partial class FaceMirror : CanvasLayer
         _camera = new Camera3D
         {
             Name = "Camera",
-            CullMask = OwnBody.Layer,
+            // the own-body layer (first person), and the extra one the figure takes while the mirror shows it from third person (#2501)
+            CullMask = OwnBody.Layer | OwnBody.MirrorLayer,
             Fov = FovDegrees,
             Near = 0.1f,
             Far = 4f,

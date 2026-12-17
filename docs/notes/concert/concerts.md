@@ -123,6 +123,7 @@
   still wins. No CDs: the desk makes its songs up as before.
 - Anyone within 160 m of the stadium dances to it (E): `ConcertRig.MusicNear` in `RadioManager.NearestMusic`.
 - **Pogo QTE** (#1150, `PogoQte` HUD, `PogoBeat` judge, tier 0 `PogoBeatTests`): while dancing at a
+  (Since [#2501](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2501): the middle-screen ring is gone, a discreet corner cue shows once the player taps in rhythm, and a new best combo triggers a special move: `concert/sing-along`.)
   concert a ring closes on each beat **as heard** (the loudest hang's `Heard.Delay` plus
   `AudioServer.GetOutputLatency()` off the song clock). `{jump}` within 70 ms is Perfect, 140 ms Good
   (never more than 0.4 beat a side), else Miss; twice on one beat is a Miss. A hit sets `DanceId` to

@@ -91,6 +91,24 @@ public partial class FootPlayer
     public bool FaceMirrorAllowed => _camera != null && _walker is { Visible: true } && BodyFromEye && !XR.XrSession.Active
         && IsInsideTree() && !Net.NetworkManager.DedicatedServer;
 
+    /// <summary>
+    /// The face mirror may be shown while singing along (#2501): the local owner's figure is drawn (first person or third),
+    /// on foot, not in VR (whose eye is the headset), not the dedicated server.
+    /// </summary>
+    public bool FaceMirrorSingAllowed => _camera != null && _walker is { Visible: true } && !XR.XrSession.Active
+        && IsInsideTree() && !Net.NetworkManager.DedicatedServer && Ride == RideKind.OnFoot;
+
+    /// <summary>
+    /// How far round from the face's direction the camera is, degrees: 0 looking straight at the face, 180 right behind the
+    /// head (#2501: the mirror comes up for a singer whose face the camera does not see). 0 when it cannot be told.
+    /// </summary>
+    public float FaceCameraDegrees()
+    {
+        if (_walker is not { } w || !w.IsInsideTree() || GetViewport()?.GetCamera3D() is not { } cam || !TryFaceHeadFrame(out var head, out _)) return 0f;
+        var to = cam.GlobalPosition - head.Origin;
+        return to.LengthSquared() < 1e-4f ? 0f : Mathf.RadToDeg((-w.GlobalBasis.Z).AngleTo(to));
+    }
+
     /// <summary>The face mirror is on screen, in any part of its slide, for probes.</summary>
     public bool FaceMirrorUp => _faceMirror is { Active: true };
 
@@ -126,7 +144,7 @@ public partial class FootPlayer
     private void StepFace(float dt, bool posed = true)
     {
         // the first time a face is picked in first person: the mirror that shows it (#2495)
-        if (_faceMirror == null && HeldFace != 0 && FaceMirrorAllowed) AddChild(_faceMirror = new FaceMirror(this));
+        if (_faceMirror == null && (HeldFace != 0 && FaceMirrorAllowed || SingingAlong && FaceMirrorSingAllowed)) AddChild(_faceMirror = new FaceMirror(this));
         if (_walker is not { Visible: true } walker) return;
         Vector3? look = null;
         if (GetViewport()?.GetCamera3D() is { } cam)
@@ -167,7 +185,7 @@ public partial class FootPlayer
             walker.AddChild(node = _headFx = new HeadFxNode());
         }
         // seen from its own eye the figure is on the own-body layer, and so are the effects over its head: only the mirror draws them
-        uint layers = BodyFromEye ? Avatar.OwnBody.Layer : Avatar.OwnBody.World;
+        uint layers = BodyFromEye ? Avatar.OwnBody.Layer : Avatar.OwnBody.World | MirrorLayers;
         if (node.DrawLayers != layers)
         {
             node.DrawLayers = layers;
@@ -204,6 +222,7 @@ public partial class FootPlayer
             hearing = hearing with { Mood = Audio.Cd.SongMoodReader.At(cd, heard - m.StartedAt), Hold = hold, Phrase = g.Beat >> 3 };
         }
         _singing = g.Voice >= 0f;
-        return DanceFace.Target(hearing, DanceSeed());
+        // singing along: the lips sing the line in full, as a singer's do (the seed's low two bits are the personality, 0 the singer)
+        return DanceFace.Target(hearing, SingingAlong ? DanceSeed() & ~3u : DanceSeed());
     }
 }
