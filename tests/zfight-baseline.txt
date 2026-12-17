@@ -539,6 +539,7 @@
 2.8	Emotes / Running man
 381.4	Emotes / Salute
 100.4	Emotes / Shoulder lean
+115.4	Emotes / Sing
 2.8	Emotes / Skank
 115.4	Emotes / Spin jump
 33.1	Emotes / Sprinkler
