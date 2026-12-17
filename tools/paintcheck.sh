@@ -26,7 +26,7 @@ if [ -n "${SHOTS:-}" ]; then
   echo "[paintcheck] RESULT: FAILED"; exit 1
 fi
 
-want() { case " ${PHASES:-lobby arena kill crash} " in *" $1 "*) return 0;; esac; return 1; }
+want() { case " ${PHASES:-lobby arena kill crash fight} " in *" $1 "*) return 0;; esac; return 1; }
 fail=0
 if want lobby; then
 # 1. off by default
@@ -128,6 +128,50 @@ if tc_ok 3 "$OUT/paintcheck_M.log" "$OUT/paintcheck_N.log" "$OUT/paintcheck_Q.lo
   echo "[paintcheck] server killed in the sky: ok"
 else
   echo "[paintcheck] server killed in the sky: FAILED"; fail=1
+fi
+fi
+
+if want fight; then
+# 7. the fight (design scenarios 2, 4, 5, 6, 7, 10): two matches at once. P (team A) and U (B) play match 1: P shoots a wall (the same splat number and
+# sum on P, U and the server), hits U until it is down (burst, respawn, protection on both), forges every message the design lists (the server refuses
+# each and says so), one cell of U's grid is changed (the server's check finds it, a snapshot repairs it within 5 s); X joins late and has the same sum;
+# /tp, /goto and /city are refused in a match. I and J play match 2 at full rate: nothing crosses, and the cost is measured.
+# LAG=40,15 runs every client with --paintlag (about 80 ms more of round trip, jittered); PICS=1 makes U a window that takes two pictures.
+A7="$OUT/paintcheck_fight_server.log"
+P7=$((PORT + 6))
+mkdir -p "$OUT/paint_fight"
+tc_server 900 120 "$A7" --server --port $P7 $WORLD --systems network --admin-password ptpw --paintmatch --paintmin 2
+LAGARG=(); [ -n "${LAG:-}" ] && LAGARG=(--paintlag "$LAG")
+fight() { tc_client 780 "$OUT/paintcheck_$1.log" --connect 127.0.0.1:$P7 --name "Paint$1" $WORLD $CLIENT ${LAGARG[@]+"${LAGARG[@]}"} --paintnet "$1"; }
+fight P & FP=$!
+if [ -n "${PICS:-}" ]; then
+  tc_client 780 "$OUT/paintcheck_U.log" --windowed --connect 127.0.0.1:$P7 --name PaintU --resolution 1280x720 $WORLD --systems network,physics,ui,sky ${LAGARG[@]+"${LAGARG[@]}"} --paintnet U --paintshots & FU=$!
+else
+  fight U & FU=$!
+fi
+fight X & FX=$!
+fight I & FI=$!
+fight J & FJ=$!
+wait $FP $FU $FX $FI $FJ
+tc_stop
+grep -ah "FAIL" "$OUT"/paintcheck_[PUXIJ].log || true
+pid=$(grep -ao "\[paintnet P\] peer [0-9]*" "$OUT/paintcheck_P.log" | head -1 | sed 's/.*peer //')
+echo "[paintcheck] P is peer $pid"
+grep -ah "\[paint\] \(refused\|match [0-9]*: server cost\)" "$A7" | head -40
+missing=""
+for what in fire:Rate note:ChargeClamped claim:Path claim:VictimFar claim:UnknownShot claim:BadVictim flood note:DiveNoPaint note:MoveTooHigh note:PutBackStrikes note:MoveOutOfBounds; do
+  grep -aq "refused: peer $pid $what" "$A7" || missing="$missing $what"
+done
+[ -z "$missing" ] && echo "[paintcheck] the server refused and logged every forgery" || echo "[paintcheck] NOT in the server log:$missing"
+s1=$(grep -ah "\[paintnet P\] final " "$OUT/paintcheck_P.log" | head -1 | sed 's/.*final //')
+s2=$(grep -ah "\[paintnet I\] sum2 " "$OUT/paintcheck_I.log" | head -1 | sed 's/.*sum2 //')
+echo "[paintcheck] match 1 ends on splat/sum $s1; match 2 on $s2"
+grep -ah "\[paintnet [PUXIJ]\] \(cost\|paint bytes\|repair took\)" "$OUT"/paintcheck_[PUXIJ].log
+if tc_ok 5 "$OUT/paintcheck_P.log" "$OUT/paintcheck_U.log" "$OUT/paintcheck_X.log" "$OUT/paintcheck_I.log" "$OUT/paintcheck_J.log" \
+   && [ -z "$missing" ] && [ -n "$s1" ] && [ -n "$s2" ] && [ "$s1" != "$s2" ]; then
+  echo "[paintcheck] fight${LAG:+ with lag $LAG}: ok"
+else
+  echo "[paintcheck] fight${LAG:+ with lag $LAG}: FAILED"; fail=1
 fi
 fi
 
