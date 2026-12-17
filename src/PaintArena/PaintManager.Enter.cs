@@ -42,6 +42,7 @@ public partial class PaintManager
     private ColorRect? _fade;
     private Tween? _fadeTween;
     private double _ghostTick;
+    private int _warm;
 
     private PaintMatchSource? _source;
 
@@ -52,7 +53,9 @@ public partial class PaintManager
         float spx, float spy, float spz, float spyaw, double playingAt, double endsAt)
     {
         if (_server || InMatch || _entering) return;
+        long r0 = System.Diagnostics.Stopwatch.GetTimestamp();
         var lay = ArenaLayout.ById(layout);
+        long r1 = System.Diagnostics.Stopwatch.GetTimestamp();
         if (lay == null || team is not (1 or 2) || slot is < 0 or >= PaintSite.Slots || Origin == null || LocalPlayer() is not { } me
             || !Finite(ax, ay, az, rx, ry, rz, spx, spy, spz, spyaw, returnYaw) || !PlausibleOnEarth(ax, ay, az) || !PlausibleOnEarth(rx, ry, rz))
         {
@@ -63,6 +66,8 @@ public partial class PaintManager
         _myTeam = (PaintTeam)team;
         _matchId = id;
         FightBegin(lay, id, slot);
+        long r2 = System.Diagnostics.Stopwatch.GetTimestamp();
+        GD.Print($"[paint] Enter received: layout {(r1 - r0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency:F0} ms, the client's grids {(r2 - r1) * 1000.0 / System.Diagnostics.Stopwatch.Frequency:F0} ms");
         var anchor = GlobalPos.FromWire(ax, ay, az);
         var back = GlobalPos.FromWire(rx, ry, rz);
         var spawn = new ArenaSpawn(new Vector3(spx, spy, spz), spyaw);
@@ -81,6 +86,7 @@ public partial class PaintManager
         if (me.Ride != RideKind.OnFoot) me.ExitVehicle();
         if (me.Indoors) Interiors.InteriorManager.Instance?.Leave(me);
         long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+        _warm = 0;
         InMatch = true;
         if (Sleepers.Instance is { } asleep) asleep.Hidden = true;   // nobody lies in the arena (a flat world has no height between it and the ground)
         Inventory()?.BeginMatch();
@@ -213,6 +219,7 @@ public partial class PaintManager
     private void ClientTick(double delta)
     {
         FightTick(delta);
+        if (InMatch && _warm < 64 && !PaintSounds.Warm(ref _warm)) _warm = 64;   // one sound bank a frame while the countdown runs, never one in the middle of Playing
         if (InMatch) ScreenTick(Now);
         if (!InMatch || Mine == null || (_ghostTick -= delta) > 0) return;
         _ghostTick = 0.25;

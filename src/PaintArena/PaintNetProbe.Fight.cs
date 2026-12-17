@@ -315,10 +315,18 @@ public partial class PaintNetProbe
         for (int i = 0; i < 30; i++) { Pm.Forge(FireMsg.Make(seq++, muzzle, Vector3.Forward, 0f, edge)); await Until(() => false, 0.033); }
         await Until(() => false, 0.5);
 
-        // a full charge a tenth of a second after a shot: the server flies what the time allows
+        // a full charge right after a shot: the server flies what the time allows. The shot comes first and is waited for until the server says it took it (the bucket the flood
+        // above emptied may still refuse a few), so the charge always follows an accepted shot by about the link's round trip, never by a time the machine decides
         Said("charge");
-        Pm.Forge(FireMsg.Make(seq++, muzzle, Vector3.Forward, 0f, edge));
-        await Until(() => false, 0.1);
+        bool taken = false;
+        for (int tries = 0; tries < 12 && !taken; tries++)
+        {
+            ushort shot = seq++;
+            Pm.Forge(FireMsg.Make(shot, muzzle, Vector3.Forward, 0f, edge));
+            taken = await Until(() => (ushort)(Pm.LastAckedSeq - shot) < 0x8000, 1.5);
+            if (!taken) await Until(() => false, 0.3);
+        }
+        Expect(taken, "the server took a plain shot in before the charge");
         Pm.Forge(FireMsg.Make(seq++, muzzle, Vector3.Forward, 1f, edge));
         await Until(() => false, 1.0);
 

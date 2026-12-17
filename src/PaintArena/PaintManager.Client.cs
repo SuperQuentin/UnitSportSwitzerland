@@ -28,6 +28,7 @@ public partial class PaintManager
     private void SetGames(string json, bool enabled)
     {
         if (_server) return;
+        if (enabled && !Enabled) ArenaLayout.Prebuild();   // the arena is built off the main thread now, not in the frame the countdown starts
         Enabled = enabled;
         Apply(PaintLobbies.FromListJson(json));
     }

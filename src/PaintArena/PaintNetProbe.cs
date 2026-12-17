@@ -23,8 +23,8 @@ public partial class PaintNetProbe : ChatProbe
 
     private static PaintManager Pm => PaintManager.Instance!;
     private PaintMatchState? S => Pm.Mine;
-    /// <summary>Every phase this client was told of, per game, in order, with the simulated time it arrived.</summary>
-    private readonly List<(int Id, PaintPhase Phase, double At)> _told = new();
+    /// <summary>Every phase this client was told of, per game, in order, with the simulated time it arrived and the stamps the state carried then.</summary>
+    private readonly List<(int Id, PaintPhase Phase, double At, double PlayingAt, double EndsAt, double RevealEnds)> _told = new();
 
     public override async void _Ready()
     {
@@ -55,7 +55,7 @@ public partial class PaintNetProbe : ChatProbe
         foreach (var g in Pm.Games)
         {
             var last = _told.LastOrDefault(t => t.Id == g.Id);
-            if (last.Id != g.Id || last.Phase != g.Phase) _told.Add((g.Id, g.Phase, ClockSync.SimNow));
+            if (last.Id != g.Id || last.Phase != g.Phase) _told.Add((g.Id, g.Phase, ClockSync.SimNow, g.PlayingAt, g.EndsAt, g.RevealEnds));
         }
     }
 
@@ -109,17 +109,27 @@ public partial class PaintNetProbe : ChatProbe
         Say("left");
     }
 
-    /// <summary>The times the phases arrived match the stamps the state carries, in simulated seconds.</summary>
+    /// <summary>
+    /// Each phase arrives when ITS stamp says (simulated seconds): the countdown at <c>PlayingAt</c> minus its length, play at <c>PlayingAt</c>, the reveal at <c>EndsAt</c>, the
+    /// results at <c>RevealEnds</c>, never before it and not later than a frame hitch explains. Every arrival is compared with its own stamp, not with the arrival before it: a
+    /// difference of two arrival times carries the lateness of both, so one frozen frame at the countdown failed the countdown and the play, in opposite directions, and said
+    /// nothing about which clock was wrong (#2408). The stamps themselves must also be the game's lengths apart.
+    /// </summary>
     private void CheckStamps(int id)
     {
-        double At(PaintPhase p) => _told.First(t => t.Id == id && t.Phase == p).At;
-        // --stampslack <s> widens it on a machine so busy that a frame stands seconds (the tolerance is simulated seconds: 3, and 6 for the long play)
+        var told = _told.Where(t => t.Id == id).ToList();
+        var count = told.First(t => t.Phase == PaintPhase.Countdown);
+        var play = told.First(t => t.Phase == PaintPhase.Playing);
+        var reveal = told.First(t => t.Phase == PaintPhase.Reveal);
+        var results = told.First(t => t.Phase == PaintPhase.Results);
+        // --stampslack <s> widens the lateness on a machine so busy that a frame stands seconds (simulated seconds: 3 by default)
         double slack = CmdArgs.Double("--stampslack") ?? 3;
-        bool ok = Math.Abs(At(PaintPhase.Playing) - At(PaintPhase.Countdown) - PaintMatchState.CountdownSeconds) < slack
-            && Math.Abs(At(PaintPhase.Reveal) - At(PaintPhase.Playing) - PaintMatchState.PlaySeconds) < slack * 2
-            && Math.Abs(At(PaintPhase.Results) - At(PaintPhase.Reveal) - PaintMatchState.RevealSeconds) < slack;
-        Expect(ok, $"the phases arrived on the stamps' clock (countdown {At(PaintPhase.Playing) - At(PaintPhase.Countdown):F1} s, play {At(PaintPhase.Reveal) - At(PaintPhase.Playing):F1} s, "
-            + $"reveal {At(PaintPhase.Results) - At(PaintPhase.Reveal):F1} s of simulated time)");
+        double c = count.At - (count.PlayingAt - PaintMatchState.CountdownSeconds), p = play.At - play.PlayingAt, r = reveal.At - reveal.EndsAt, e = results.At - results.RevealEnds;
+        bool Fine(double late) => late > -0.5 && late < slack;
+        Expect(Math.Abs(play.EndsAt - play.PlayingAt - PaintMatchState.PlaySeconds) < 1e-6, $"the stamps are the game's lengths apart (play {play.EndsAt - play.PlayingAt:F1} s)");
+        Expect(Fine(c) && Fine(p) && Fine(r) && Fine(e),
+            $"the phases arrived on the stamps' clock (late by {c:F1} s at the countdown, {p:F1} s at play, {r:F1} s at the reveal, {e:F1} s at the results, of simulated time; the lengths between arrivals: "
+            + $"{play.At - count.At:F1}, {reveal.At - play.At:F1}, {results.At - reveal.At:F1} s)");
     }
 
     private async Task B()

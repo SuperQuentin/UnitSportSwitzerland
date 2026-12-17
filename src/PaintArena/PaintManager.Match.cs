@@ -123,16 +123,19 @@ public partial class PaintManager
 
     private void Open(PaintMatchState g, double now)
     {
+        long o0 = System.Diagnostics.Stopwatch.GetTimestamp();
         int slot = PaintSite.FreeSlot(_sites);
         if (slot < 0) { GD.PushWarning($"[paint] game {g.Id}: no arena slot free"); return; }
         var layout = ArenaLayout.ById(g.Layout);
         if (layout == null) return;
+        long o1 = System.Diagnostics.Stopwatch.GetTimestamp();
         var anchor = GlobalPos.FromLv95(SpawnPoint.DefaultLv95E, SpawnPoint.DefaultLv95N, PaintSite.AltitudeM).Moved(PaintSite.EastOf(slot), 0);
         var live = new Live { Match = new PaintMatch(g, layout), Slot = slot, Anchor = anchor, Axes = FrameAxes.Enu(anchor.Ecef), OpenedAt = now };
         live.Match.Observe(now);
         _sites[slot] = true;
         _live[g.Id] = live;
-        GD.Print($"[paint] match {g.Id}: arena slot {slot} at {anchor}");
+        long o2 = System.Diagnostics.Stopwatch.GetTimestamp();
+        GD.Print($"[paint] match {g.Id}: arena slot {slot} at {anchor} (layout {(o1 - o0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency:F0} ms, match {(o2 - o1) * 1000.0 / System.Diagnostics.Stopwatch.Frequency:F0} ms)");
     }
 
     /// <summary>Sends one member in: the return place kept, then <c>Enter</c>. Waits for a body that has sent its first state; refuses a rider.</summary>

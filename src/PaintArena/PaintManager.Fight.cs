@@ -31,6 +31,8 @@ public partial class PaintManager
     public int ShotsSent { get; private set; }
     public int ClaimsSent { get; private set; }
     public int HitsTold { get; private set; }
+    /// <summary>The number of the last shot the server took in, as its vitals said (a check forging shots waits for it instead of a time).</summary>
+    public ushort LastAckedSeq { get; private set; }
     public int DownsSeen { get; private set; }
     public int UpsSeen { get; private set; }
     public int ShotsDrawn { get; private set; }
@@ -216,6 +218,7 @@ public partial class PaintManager
         if (Play is not { } play || data == null || !PaintWire.TryUnpack(data, out VitalsMsg v)) return;
         PaintBytes += data.Length;
         double now = Now;
+        LastAckedSeq = v.LastSeq;
         // the shots the server has taken in are no longer owed: what is left in the tank is its word minus the ones still on their way
         float owed = 0f;
         for (int i = _unacked.Count - 1; i >= 0; i--)

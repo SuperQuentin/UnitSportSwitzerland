@@ -183,6 +183,7 @@ public partial class PaintNetProbe
         Say("swim");
         // at the wall it stays on it (a slow watcher would see a body that has gone over the top)
         await Until(() => PaintPose.TryUnpack(Me!.PaintPoseBits, out var cp) && cp.Climbing, 20);
+        if (PaintPose.TryUnpack(Me!.PaintPoseBits, out var wallPose)) GD.Print($"{Log} climbing at {LocalNow()} on a wall facing {PaintRemote.WallNormal(wallPose.WallDir)}");
         Hold(East, true);
         Expect(await Heard("Z", "swum", 90) && await Heard("D", "swum", 90), "Z and D saw the bump and the climb");
         Hold(East, false);
@@ -241,7 +242,7 @@ public partial class PaintNetProbe
         // the bump while swimming, then the climb
         Expect(await Heard("Y", "swim", 60), "Y swims");
         bool bump = false, climb = false, climbBump = false, swimPic = false;
-        double until = ClockSync.SimNow + 14;
+        double until = ClockSync.SimNow + 90;   // Y holds the wall until this says "swum": the loop ends on what it saw, the time is only a cap for a run where it never comes
         // the camera looks at the bump itself (a hidden body is not where it shows: on a wall the bump stands off it)
         if (z) Track(() => yBody, () => Pm.ViewOf(ySlot) is { BumpVisible: true } v ? v.BumpWorld : null);
         while (ClockSync.SimNow < until && !(bump && climbBump && (swimPic || !z || DisplayServer.GetName() == "headless")))

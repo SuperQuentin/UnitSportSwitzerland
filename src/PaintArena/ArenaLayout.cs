@@ -312,7 +312,13 @@ public sealed class ArenaLayout
     /// against long sight lines; 4 m outer walls; raised spawn platforms (1.5 m, a drop and no way back, cannot be painted).
     /// </summary>
     /// <summary>The layout a match names (<see cref="PaintMatchState.Layout"/>), or null for one this build does not know.</summary>
-    public static ArenaLayout? ById(string id) => id == "dorfplatz" ? Dorfplatz() : null;
+    public static ArenaLayout? ById(string id) => id == "dorfplatz" ? _dorfplatz.Value : null;
+
+    // built once (it is immutable): the first build is about 0.8 s, which froze the server and every client for that long at the countdown (#2408)
+    private static readonly System.Lazy<ArenaLayout> _dorfplatz = new(Dorfplatz);
+
+    /// <summary>Builds the named layouts on a worker thread, so the first match finds them ready: a server at start, a client when it learns the arena is on.</summary>
+    public static void Prebuild() => System.Threading.Tasks.Task.Run(() => _dorfplatz.Value);
 
     public static ArenaLayout Dorfplatz()
     {

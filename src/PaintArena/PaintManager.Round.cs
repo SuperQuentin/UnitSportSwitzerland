@@ -16,6 +16,7 @@ public partial class PaintManager
     public static PaintManager CreateServer(ChatManager chat, Node3D players)
     {
         var m = new PaintManager { Name = NodeName, _server = true, _chat = chat, _players = players };
+        if (EnabledByFlag) ArenaLayout.Prebuild();
         m._lobbies = new PaintLobbies { MinPlayers = Min, Barred = m.Barred, Counts = m.CountsOf, Stats = m.StatsOf };
         chat.Invites?.Register(new InviteKind
         {

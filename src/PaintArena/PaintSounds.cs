@@ -15,6 +15,40 @@ namespace UnitSport.PaintArena;
 /// </summary>
 public static class PaintSounds
 {
+    /// <summary>
+    /// Builds one sound bank a call, in the order a match needs them, and says whether there are more: the countdown warms them a frame at a time, so the first shot, hit, dive or splat of a
+    /// match never synthesises its own sound in the middle of a frame (a 100 ms frame in Playing, #2408).
+    /// </summary>
+    public static bool Warm(ref int step)
+    {
+        switch (step++)
+        {
+            case 0: _ = Beep; break;
+            case 1: _ = Go; break;
+            case 2: _ = Tick; break;
+            case 3: _ = Shot; break;
+            case 4: _ = Splash; break;
+            case 5: _ = Hit; break;
+            case 6: _ = Dive; break;
+            case 7: _ = Pop; break;
+            case 8: _ = Splat; break;
+            case 9: _ = Respawn; break;
+            case 10: _ = Jump; break;
+            case 11: _ = Empty; break;
+            case 12: _ = Refuse; break;
+            case 13: _ = Fizzle; break;
+            case 14: _ = Release; break;
+            case 15: _ = ChargeLoop; break;
+            case 16: _ = SwimLoop; break;
+            case 17: _ = Whistle; break;
+            case 18: _ = Fill; break;
+            case 19: _ = Win; break;
+            case 20: _ = Draw; break;
+            default: return false;
+        }
+        return true;
+    }
+
     private static float Env(float t, float attack, float decay) => t < attack ? t / attack : MathF.Exp(-(t - attack) * decay);
 
     private static SfxBank Bank(string name, int count, float seconds, int seed, Func<Random, int, float[]> make, float pitchJitter = 0.04f, float volumeJitterDb = 1.5f) =>
