@@ -2039,10 +2039,11 @@ The London leaves rebuilt with #2242 (`--cube-roads --cube-osm ...`, then `--cub
 
 In a fursuit with big round or pie eyes (fox, dog, bear, bunny), by day, desktop:
 - [ ] Open the phone on Home, third and first person → the phone, both forearms and the landscape in the shoulder-side eye, the phone upright and ~15 % of the eye, no sleeve over a tile; the screen reads the right way round
-- [ ] Open it in a place with mountains in front (Lavaux, Rigi viewpoints) → horizon and mountains bent round the upper rim; colours like the direct view
+- [ ] Look at the hands, sleeves and the phone's rim in the eye → as crisp as the screen's text, no purple edge; the landscape behind is softly blurred, no rings at the rim
+- [ ] Open it in a place with mountains in front (Lavaux, Rigi viewpoints) → sky, mountains and ground still told apart in the blur round the upper rim; colours like the direct view
 - [ ] Watch the eye for 30 s → it blinks, the lid covers the reflection; a click during a blink still works; the hands rise and sink a few millimetres, calmer with the cursor on the screen; nothing moves with Reduce motion on
 - [ ] Walk and turn with the phone open → the hands glide; does the landscape in the eye step (it is filmed at 15 Hz)?
-- [ ] Travel from the phone in a suit, third person → the lens goes slowly on into the eye, the pupil closes over the picture, black; at the new place it comes out of the eye with the new landscape in it, round the head and back behind you, no phone in hand; does it feel smooth, is any part too fast?
+- [ ] Travel from the phone in a suit, third person → the lens goes slowly on into the eye, the pupil closes over the picture, black; at the new place it comes out of the eye with the new landscape in it, sharp (no phone, no blur), round the head and back behind you, no phone in hand; does it feel smooth, is any part too fast?
 - [ ] The same without a suit, from Home (camera over the shoulder) and from the Map → the lens first swings round to the face, then into the eye; out as above
 - [ ] First person without a suit → your lids close to black and open on the new place; in a suit it goes into the eye and the lids open at the end
 - [ ] With dark glasses, a Fasnacht mask → it stops just before the face and goes black
