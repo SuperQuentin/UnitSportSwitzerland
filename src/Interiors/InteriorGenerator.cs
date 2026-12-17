@@ -1469,8 +1469,8 @@ public static partial class InteriorGenerator
                 rooms.Add((f, r, placed, blocked));
                 foreach (var o in r.Openings)
                     if (o.Kind != OpeningKind.Window) blocked.Add(Clearance(r, o));
-                // a convention crowd comes in by the lounge's and the lobby's own street doors: no sofa across the way in (#2342)
-                if (IsCon(l.Type) && r.Type is RoomType.FurLounge or RoomType.Lobby)
+                // a convention crowd comes in by the lounge's own street door (in a small lobby the lane would push the reception desk out): no sofa across the way in (#2342)
+                if (IsCon(l.Type) && r.Type == RoomType.FurLounge)
                     foreach (var o in r.Openings)
                         if (o.Kind == OpeningKind.Entry && o.Edge == null) blocked.Add(Walk(r, o, ConWayIn));
                 if (r.Type == RoomType.Shelter)

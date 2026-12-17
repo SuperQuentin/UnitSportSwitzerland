@@ -320,7 +320,7 @@ Server-run guests (`FurconBrain`, an `IBotBrain` on the bot framework, `bots/bot
   a walk of any length inside; and every errand picking the same nearest door it had just failed to reach (`FurconBrain._badDoors`, 10 minutes); and the bots' surface
   never joined the floors (a half flight facing down, the engine's path search limit). Result: 40 of 40 rooms in the hotel (6 floors, 1103 m) and 19 of 19 in the hostel (3 floors, 397 m) on foot.
   `--furconinside --real` asks the same of the walkable surface for every room in seconds.
-- **The way in stays clear** (`ConWayIn`, 4.5 m): no furniture in front of a street door of the lobby and the lounge. A sofa 1.7 m inside the hotel's lounge door stopped anyone walking straight in (`--botdoor`).
+- **The way in stays clear** (`ConWayIn`, 4.5 m): no furniture in front of a street door that opens into a lounge (in a small lobby it would push the reception desk out). A sofa 1.7 m inside the hotel's lounge door stopped anyone walking straight in (`--botdoor`).
 - **Pictures at the real buildings**: `--furconshots <dir> --real` through `tools/probe.sh`, `--style cartoon`, `--chunks X:/UnitSportSwitzerland/terrain_chunks`: lobby from the door, corridor, stairs and each room of both plans.
 - **Hands and tables**: `--furconinside` prints them. Standing still against a 0.78 m top the figure reaches 0.08 m ahead at that height and the body stops 0.32 m off the edge, so the hands stay 0.24 m clear
   (0.12 m in a walking step pressed against it); seated, the wrists rest 0.67 m up, under the top.
