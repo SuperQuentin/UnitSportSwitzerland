@@ -141,6 +141,8 @@ The user: "ontario should be added as a region in the roads test world". `Signal
   ids prefixed `ON-`, every street with sidewalks; and four cases of its own on E 2914-2915. The far-side heads, the countdown
   under the walk head, STOP HERE ON RED, the yellow centre lines, ladders, ONE WAY, cobra lights and the furniture come from the
   profile.
+- **Its 400-series interchange** (#2488, rows N 1330-1331): a freeway at N 1331000 with a parclo A4 (E 2911500) and a
+  diamond (E 2914000), OTM freeway lines and ramp/guide signs: `ontario-motorway`.
 - **On cube leaves** (the world picker under `--frame earth`): the cube twin stamps the zone's leaves Ontario's in their
   heads (`LeafProfiles` with the zone's rectangle as a rules boundary, `CubeTestRegion.OntarioProfiles`) before its network
   stage reads them, so the leaves' roads come out as the LV95 tiles'. Its `--compare` fails main's five kinds; the zone adds

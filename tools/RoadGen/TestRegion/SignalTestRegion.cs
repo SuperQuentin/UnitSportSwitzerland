@@ -716,6 +716,7 @@ public static partial class SignalTestRegion
         var stops = new List<DesignStop>();
         var restrictions = new List<DesignRestriction>();
         Ontario(lines, junctions, crossings, stops, restrictions);
+        OntarioMotorway(lines, junctions);   // its 400-series interchange (#2488): SignalTestRegion.OntarioMotorway.cs
 
         var design = ToDesign(lines, boxes, junctions, crossings);
         design.Stops = stops;
