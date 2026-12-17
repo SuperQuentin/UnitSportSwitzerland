@@ -105,6 +105,8 @@ internal sealed class XrPad
 
         // --- triggers and grips ---
         float lt = uiActive && uiLeft ? 0f : _left.GetFloat(XrPad.Inputs.Trigger), rt = uiActive && !uiLeft ? 0f : _right.GetFloat(XrPad.Inputs.Trigger);
+        LeftPull = lt;
+        RightPull = rt;
         float lg = LeftGripBusy ? 0f : _left.GetFloat(XrPad.Inputs.Grip), rg = RightGripBusy ? 0f : _right.GetFloat(XrPad.Inputs.Grip);
         if (shoulders)
         {
@@ -179,6 +181,10 @@ internal sealed class XrPad
     /// (mounted). Read by <see cref="Control"/>, which names what the prompts show.
     /// </summary>
     public static bool TriggersAsShoulders { get; private set; } = true;
+
+    /// <summary>The two triggers' pulls, 0..1, whatever role they play (a pad's shoulders on foot): for a mode that gives them its own meaning (the paint arena's fire and dive, #2408).</summary>
+    public static float LeftPull { get; private set; }
+    public static float RightPull { get; private set; }
 
     /// <summary>
     /// The head is down in a real crouch (it also sends B). A fist fight (#495) crouches on it and

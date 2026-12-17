@@ -2083,3 +2083,12 @@ Three players on a `--paintmatch` server (or a real one).
 - [ ] Does the clock (four figures a side), countdown, "Go!" and the last-10-seconds tick feel right; does the controls hint show for a moment, clear of everything, for keyboard and for a pad?
 - [ ] Reveal: does the bar fill from both sides and the winner read well (try a draw); results: Again and Leave with the mouse, the keyboard and a pad.
 - [ ] Is an invite card gone once you are in a match?
+
+## Paint arena in VR (#2408 phase 2 step 16)
+
+Nobody had a headset: `--vrposecheck` and the unit tier ran, nothing below did. A Quest, `--paintmatch` server.
+- [ ] Right trigger fires from the hand that holds the marker, along that hand (not the head); the left trigger dives and a short blink hides the change of size; A jumps or hops out of the paint.
+- [ ] B held charges a shot, let go fires it; a dive cancels a charge. Does the left trigger as the dive feel right against the right trigger as the fire?
+- [ ] The wrist menu has "Paint match: clock and score" in a match, and it floats the clock.
+- [ ] The reveal moves no camera (no sickness) and the bar and the results are readable on the panel; A stays for another round, B leaves, and the pointer still works on the buttons.
+- [ ] The controls overlay (F1 or the wrist) lists the in-match group with the VR column.

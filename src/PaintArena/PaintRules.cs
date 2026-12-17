@@ -115,3 +115,12 @@ public static class PaintCharge
 
     private static float Lerp(float a, float b, float t) => a + (b - a) * t;
 }
+
+/// <summary>The VR controllers as the marker's intent (#2408 step 16): right trigger fires, left trigger dives, A jumps, B held charges and let go fires. Pure, so a unit test holds the table.</summary>
+public static class PaintVrKeys
+{
+    public const float Pull = 0.5f;
+
+    public static PaintIntent Read(Godot.Vector2 move, float yaw, float pitch, bool jump, float leftPull, float rightPull, bool b) =>
+        new(move, yaw, pitch, jump, leftPull > Pull, rightPull > Pull, b);
+}

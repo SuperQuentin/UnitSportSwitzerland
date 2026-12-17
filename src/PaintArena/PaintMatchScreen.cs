@@ -60,6 +60,10 @@ public sealed partial class PaintMatchScreen : CanvasLayer
         var centre = b.GetCenter() with { Y = b.Position.Y };
         float reach = Math.Max(b.Size.X, b.Size.Z);
         var at = centre + new Vector3(0f, Math.Max(b.Size.Y, 4f) + reach * 0.75f, reach * 0.55f);
+        // in VR nothing moves the camera (a view that is taken away is sickness): the player stays where the head is and the reveal is the panel in front of it
+        if (XR.XrSession.Active) { _before = null; _cam = null!; }
+        else
+        {
         _cam = new Camera3D { Name = "RevealCamera", Fov = 62f, Far = 600f, Environment = ArenaNode.Sky() };
         _arena.AddChild(_cam);
         // a pale floor a little under the arena: from above, the valley 6000 m below would be the backdrop
@@ -72,6 +76,7 @@ public sealed partial class PaintMatchScreen : CanvasLayer
         _cam.Position = at;   // in the arena's frame; the look-at is in the world's, whatever the arena's height and turn
         _cam.LookAt(_arena.ToGlobal(centre), _arena.GlobalBasis * Vector3.Up);
         _cam.MakeCurrent();
+        }
         // the player's own HUD (cross-hair, clock, seats) is not for this
         if (_pm.Play?.Hud is { } hud) { _hudWas = hud.Visible; hud.Visible = false; _hudHidden = true; }
         _mouse = MouseCapture.Mode;
@@ -119,8 +124,9 @@ public sealed partial class PaintMatchScreen : CanvasLayer
         box.AddChild(_again);
         var row = UiKit.HBox(14);
         row.Alignment = BoxContainer.AlignmentMode.Center;
-        _againButton = UiKit.Button("Again", true, 140);
-        _leaveButton = UiKit.Button("Leave", false, 140);
+        // VR: the pad's A and B answer, as well as the pointer (Tick)
+        _againButton = UiKit.Button(XR.XrSession.Active ? InputHints.Format("Again  [{jump}]") : "Again", true, 140);
+        _leaveButton = UiKit.Button(XR.XrSession.Active ? InputHints.Format("Leave  [{crouch_slide}]") : "Leave", false, 140);
         _againButton.Pressed += OnAgain;
         _leaveButton.Pressed += OnLeave;
         row.AddChild(_againButton);
@@ -195,6 +201,12 @@ public sealed partial class PaintMatchScreen : CanvasLayer
                 _panel.Visible = true;
                 MouseCapture.Mode = Input.MouseModeEnum.Visible;
                 _againButton.CallDeferred(Control.MethodName.GrabFocus);
+            }
+            else if (XR.XrSession.Active)
+            {
+                // by XrPad: A stays for the rematch, B leaves
+                if (Input.IsActionJustPressed(PlayerInput.Jump) && !_stay) OnAgain();
+                else if (Input.IsActionJustPressed(PlayerInput.CrouchSlide)) OnLeave();
             }
         }
     }

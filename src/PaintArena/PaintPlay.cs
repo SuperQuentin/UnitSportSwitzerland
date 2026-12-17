@@ -127,15 +127,23 @@ public partial class PaintPlay : Node3D
     {
         var intent = Controls?.Invoke() ?? ReadKeys();
         if (!Vitals.Alive || _over || !Source.CanControl) intent = intent with { Move = Vector2.Zero, Jump = false, Dive = false, Fire = false, Charge = false };
+        // the dive swaps a person's size and height in one step: a short fade hides the jump from the headset (VR only)
+        if (XR.XrSession.Active && intent.Dive && !_wasDive) XR.XrSession.Blink();
+        _wasDive = intent.Dive;
         _intent = intent;
         Firing = intent.Fire && !intent.Charge && !Player.PaintDiving && Vitals.Alive;
         if (Player.PaintDiving || !Vitals.Alive) _charge = 0f;   // a dive cancels a charge, for free
         return intent;
     }
 
+    private bool _wasDive;
+
     private PaintIntent ReadKeys()
     {
         var (yaw, pitch) = Player.PaintView;
+        // VR (docs/notes/xr/vr-action-map.md): right trigger fires, left trigger dives, A jumps (the pad's), B held charges the shot and releasing it fires; the aim is the marker hand's
+        if (XR.XrSession.Active)
+            return PaintVrKeys.Read(PlayerInput.Move, yaw, pitch, PlayerInput.Held(PlayerInput.Jump), XR.XrPad.LeftPull, XR.XrPad.RightPull, XR.XrPad.RightB);
         return new PaintIntent(
             PlayerInput.Move, yaw, pitch,
             PlayerInput.Held(PlayerInput.Jump),

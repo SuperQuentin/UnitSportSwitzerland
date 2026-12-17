@@ -131,6 +131,13 @@ void fragment() {
         string fire = pad ? InputHints.Label(PlayerInput.TriggerRight) : InputHints.Label(PlayerInput.UseItem);
         string charge = InputHints.Label(PlayerInput.AimItem);
         string dive = pad ? $"{InputHints.Label(PlayerInput.TriggerLeft)} / {InputHints.Label(PlayerInput.CrouchSlide)}" : InputHints.Label(PlayerInput.CrouchSlide);
+        if (InputHints.Vr)
+        {
+            // the controllers' own table (step 16): the triggers fire and dive, B charges, whatever the pad's bindings say
+            fire = XR.XrProfile.Name(XR.XrControl.RightTrigger) ?? "Right trigger";
+            dive = XR.XrProfile.Name(XR.XrControl.LeftTrigger) ?? "Left trigger";
+            charge = XR.XrProfile.Name(XR.XrControl.B) ?? "B";
+        }
         _strip.Text = $"[{fire}] shoot   [{charge}] hold to charge, let go to fire   [{dive}] hold to dive in your paint   [{InputHints.Label(PlayerInput.Jump)}] jump"
             + (_matchHud ? "" : $"   [{InputHints.Label(PlayerInput.PaintReset)}] reset   [{InputHints.Label(PlayerInput.PaintTimer)}] timer");
     }

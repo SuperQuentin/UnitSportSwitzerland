@@ -170,6 +170,9 @@ public partial class FootPlayer
     {
         var arena = PaintMode!.Arena;
         var pivot = GlobalPosition + Vector3.Up * (_pDive ? 0.4f : 1.45f);
+        // VR: the shot leaves the hand that holds the marker, along it (the gun's own rule, #460)
+        if (PaintMode?.Controls == null && XR.XrSession.ItemHand is { } hand)
+            return (arena.ToLocal(hand.Origin), PaintB.Transposed() * -hand.Basis.Z);
         // a person aims with the cross-hair, the camera's ray; an intent from a check or a bot aims from the body along its look
         if ((PaintMode?.Controls == null || PaintMode.ForceCameraAim) && _camera != null && _camera.IsInsideTree() && _thirdPerson && DisplayServer.GetName() != "headless")
         {

@@ -22,6 +22,9 @@ public partial class PaintManager
     /// <summary>The local player is inside an arena in the sky: what belongs to the valley under it (ambient sound) is off.</summary>
     public static bool InArena => Instance?.InMatch == true;
 
+    /// <summary>The clock and the score line as the HUD shows them (a match keeps the score hidden until the reveal): the VR wrist's panel.</summary>
+    public string WristLine() => Play?.Hud is { } hud ? (hud.ClockText + (hud.ScoreText.Length > 0 ? "   " + hud.ScoreText : "   score hidden until the reveal")).Trim() : "";
+
     /// <summary>This client is lent to an arena and not yet given back.</summary>
     public bool InMatch { get; private set; }
     /// <summary>The place the player goes back to; null outside a match. What the map shows meanwhile.</summary>

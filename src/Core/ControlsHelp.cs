@@ -22,7 +22,7 @@ public partial class ControlsHelp : CanvasLayer
     public static ControlsHelp Create() => new() { Name = "ControlsHelp" };
 
     /// <summary>A row: what it does, and either an action or fixed labels (keyboard, pad) for things that are not one.</summary>
-    internal readonly record struct Row(string What, string? Action = null, string? Keys = null, string? Pad = null);
+    internal readonly record struct Row(string What, string? Action = null, string? Keys = null, string? Pad = null, string? Vr = null);
 
     /// <summary>The four movement keys, as printed on this keyboard (Z Q S D on AZERTY).</summary>
     private const string Wasd = "{move_forward} {move_left} {move_back} {move_right}";
@@ -465,6 +465,16 @@ public partial class ControlsHelp : CanvasLayer
             new("Hold: ring the bell, light the fire; take or set down the milk can", PlayerInput.InteractMount),
             new("Caught: follow the next player", Keys: "← / →", Pad: "D-pad ← / →"),
         }),
+        ("Paint arena (in a match)", new Row[]
+        {
+            new("Fire the marker (hold)", PlayerInput.UseItem, Pad: "RT", Vr: "Right trigger"),
+            new("Dive into your own paint, swim, climb a painted wall (hold)", Keys: "{crouch_slide}", Pad: "LT", Vr: "Left trigger"),
+            new("Charge a shot (hold), let go to fire; a dive cancels it", PlayerInput.AimItem, Pad: "LB", Vr: "B (hold)"),
+            new("Jump, or hop out of the paint", PlayerInput.Jump),
+            new("Aim", Keys: "Mouse", Pad: "Right stick", Vr: "The hand with the marker"),
+            new("Clock and score line", Keys: "On the screen", Pad: "On the screen", Vr: "Wrist menu"),
+            new("Results: stay for another round / leave", Keys: "Buttons", Pad: "Buttons", Vr: "A / B"),
+        }),
         ("Paint arena (lobby)", new Row[]
         {
             new("Open, join, start and leave a match (a server with --paintmatch)", Keys: "Activities > Paint arena, or /paint", Pad: "{quick_menu} › Activities › Paint arena"),
@@ -606,7 +616,7 @@ public partial class ControlsHelp : CanvasLayer
         {
             string keys = row.Keys != null ? InputHints.Format(row.Keys, InputDevice.KeyboardMouse)
                 : row.Action != null ? InputHints.Label(row.Action, InputDevice.KeyboardMouse) : "—";
-            string pad = row.Pad != null ? InputHints.Format(row.Pad, PadDevice) : row.Action != null ? PadOrDash(row.Action) : "—";
+            string pad = PadDevice == InputDevice.VR && row.Vr != null ? row.Vr : row.Pad != null ? InputHints.Format(row.Pad, PadDevice) : row.Action != null ? PadOrDash(row.Action) : "—";
             var line = Ui.UiKit.HBox(6);
             var what = Ui.UiKit.Text(row.What, Ui.UiTheme.FontSmall, Ui.UiTheme.Text, wrap: true);
             what.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
