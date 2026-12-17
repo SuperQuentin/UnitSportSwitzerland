@@ -2371,7 +2371,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         if (DanceId == 1) _emoteDrawn = -1;
         if (_emoteDrawn >= 0) return StepEmote(music);
         if (_danceWeight <= 0.001f || _danceMusic is not { } m || !IsInstanceValid(m.Source) || !m.Source.IsInsideTree()
-            || !m.BeatAt(Net.ClockSync.ServerNow, out float phase, out int beat, out int bar, out var style))
+            || !m.BeatAt(m.Now(Net.ClockSync.ServerNow), out float phase, out int beat, out int bar, out var style))
         {
             _danceMusic = null;
             _danceWeight = 0f;
@@ -2391,23 +2391,25 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         // in a big part of a HipHop or Electronic song, someone breaks.
         const int per = Avatar.HumanMeshBuilder.BarsPerMove;
         int slot = Mathf.FloorToInt(bar / (float)per);
-        m.SectionOfBar(bar, slot * per, out int sectionStart);
+        var section = m.SectionOfBar(bar, slot * per, out int sectionStart);
         int start = System.Math.Max(slot * per, sectionStart);
         int move = DanceMoveAt(m, bar, style), prev = DanceMoveAt(m, start - 1, style);
         if (DanceMoveOverride >= 0) move = prev = DanceMoveOverride;
-        float barPhase = (beat - bar * 4 + phase) / 4f;
         // beats into this move: the first one flows out of the last move instead of cutting to the next
         float into = (bar - start) * 4 + (beat - bar * 4) + phase;
         // the music's dynamics (#728): level, the analysed kick and section, the tempo, and the
         // melody's climb and long note. All of it from the shared clock and the burnt analysis, so
         // every peer works out the same body with nothing on the wire.
-        double serverNow = Net.ClockSync.ServerNow;
+        double serverNow = m.Now(Net.ClockSync.ServerNow);   // as heard: a concert's PA is late (#2501)
         var groove = Items.RadioGroove.Of(m.CdId, m.StartedAt, serverNow);
         var cd = Audio.Cd.CdLibrary.Instance?.Find(m.CdId);
         float rise = 0f, hold = 0f;
         if (cd != null) Audio.Cd.CdAnalysisRuntime.MelodyAt(cd, serverNow - m.StartedAt, out rise, out hold, out _);
-        return new Avatar.DanceParams(style, move, phase, barPhase, bar, _danceWeight, prev,
-            Mathf.Clamp(into / 0.9f, 0f, 1f), groove.Level, groove.Kick, (int)groove.Section, cd?.Bpm ?? 0f, rise, hold);
+        // the move's own clock (#2501): at x0.5, x1 or x2 so it runs inside the tempo it is authored for, on the beat and the bar
+        float scale = DanceClockScale(style, move, section.Bpm, cd?.Bpm ?? 0f);
+        Avatar.DanceClock.At(beat + (double)phase, scale, out float movePhase, out float barPhase, out int moveBar);
+        return new Avatar.DanceParams(style, move, movePhase, barPhase, moveBar, _danceWeight, prev,
+            Mathf.Clamp(into / 0.9f, 0f, 1f), groove.Level, groove.Kick, (int)groove.Section, (cd?.Bpm ?? 0f) * scale, rise, hold);
     }
 
     /// <summary>
@@ -2426,7 +2428,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         double now = Net.ClockSync.ServerNow;
         float phase; int beat, bar;
         var style = Audio.Cd.MusicStyle.Pop;
-        if (music is not { } m || !IsInstanceValid(m.Source) || !m.BeatAt(now, out phase, out beat, out bar, out style))
+        if (music is not { } m || !IsInstanceValid(m.Source) || !m.BeatAt(m.Now(now), out phase, out beat, out bar, out style))
         {
             double beats = now * FreeBpm / 60.0;
             beat = (int)System.Math.Floor(beats);
@@ -2443,29 +2445,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     /// <summary>A move forced on every dancer on this machine (a probe's screenshot), -1 for none.</summary>
     internal static int DanceMoveOverride = -1;
 
-    /// <summary>This dancer's move for a bar slot: its own, or the crowd's when the slot is a crowd one.</summary>
-    /// <summary>The move this dancer does at <paramref name="bar"/> of <paramref name="m"/> (#728, <see cref="Avatar.DancePick"/>).</summary>
-    private int DanceMoveAt(Items.RadioManager.Music m, int bar, Audio.Cd.MusicStyle style)
-    {
-        const int per = Avatar.HumanMeshBuilder.BarsPerMove;
-        int slot = Mathf.FloorToInt(bar / (float)per);
-        var now = m.SectionOfBar(bar, slot * per, out _);
-        var prev = m.SectionOfBar((slot - 1) * per, (slot - 1) * per, out _);
-        var prev2 = m.SectionOfBar((slot - 2) * per, (slot - 2) * per, out _);
-        var (kind, index) = Avatar.DancePick.Pick(slot, (int)style, DanceSeed(), _danceCrowd >= 2, now, prev, prev2,
-            Avatar.HumanMeshBuilder.MoveEnergy(style));
-        bool rat = style == Audio.Cd.MusicStyle.RatDance;
-        return kind switch
-        {
-            // to the chess type beat the crowd's move is the rat's swing, the first of its moves (#370)
-            Avatar.DanceSlotKind.CrowdPogo => rat ? 0 : Avatar.HumanMeshBuilder.GroupPogo,
-            Avatar.DanceSlotKind.CrowdJump => rat ? 0 : Avatar.HumanMeshBuilder.GroupJump,
-            Avatar.DanceSlotKind.BreakDown => Avatar.HumanMeshBuilder.BreakDown,
-            Avatar.DanceSlotKind.BreakWindmill => Avatar.HumanMeshBuilder.BreakPowerWindmill,
-            Avatar.DanceSlotKind.BreakHeadspin => Avatar.HumanMeshBuilder.BreakPowerHeadspin,
-            _ => index,
-        };
-    }
+    // DanceMoveAt (the move this dancer does at a bar, #728) and DanceClockScale (#2501): FootPlayer.Dance.cs
 
     /// <summary>A number of this player's own, the same on every peer (FNV-1a of the node name; string.GetHashCode differs per process).</summary>
     private uint DanceSeed()

@@ -1763,6 +1763,36 @@ public static partial class HumanMeshBuilder
     /// <summary>The energy of each move of a style's table, in table order (<see cref="DancePick"/>).</summary>
     public static ReadOnlySpan<byte> MoveEnergy(Audio.Cd.MusicStyle style) => DanceEnergy[DanceStyleIndex(style)];
 
+    /// <summary>
+    /// The bpm range each table move is authored for (#2501, <see cref="DanceTempo"/>), beside the energy table: the pick
+    /// keeps to the moves that fit the song and the move's clock runs at x0.5, x1 or x2 to land inside it. The rat dance's
+    /// moves have none (the chess type beat is set by hand).
+    /// </summary>
+    private static readonly DanceTempo.Range[][] DanceRanges = Array.ConvertAll(DanceTable, t =>
+        Array.ConvertAll(t, m => m is DanceMove.RatSwing or DanceMove.RatArmPump or DanceMove.RatHeadBob or DanceMove.RatHop
+            ? DanceTempo.Any : DanceTempo.Of(m.ToString())));
+
+    /// <summary>The tempo range of each move of a style's table, in table order.</summary>
+    public static ReadOnlySpan<DanceTempo.Range> MoveTempo(Audio.Cd.MusicStyle style) => DanceRanges[DanceStyleIndex(style)];
+
+    /// <summary>The tempo range of a <see cref="DanceParams.Move"/>: its table row, else none (crowd, floor and fight moves, emotes).</summary>
+    public static DanceTempo.Range TempoOf(Audio.Cd.MusicStyle style, int move)
+    {
+        var row = DanceRanges[DanceStyleIndex(style)];
+        return (uint)move < (uint)GroupMoves ? row[move % row.Length] : DanceTempo.Any;
+    }
+
+    /// <summary>Table moves with no entry in <see cref="DanceTempo"/> (they would run at any tempo): for the check.</summary>
+    public static string[] MovesWithoutTempo()
+    {
+        var names = new List<string>();
+        foreach (var row in DanceTable)
+            foreach (var m in row)
+                if (m is not (DanceMove.RatSwing or DanceMove.RatArmPump or DanceMove.RatHeadBob or DanceMove.RatHop)
+                    && !DanceTempo.Has(m.ToString()) && !names.Contains(m.ToString())) names.Add(m.ToString());
+        return names.ToArray();
+    }
+
     /// <summary>The name of the move a <see cref="DanceParams.Move"/> stands for (the dance sheet's labels, #728).</summary>
     public static string MoveName(Audio.Cd.MusicStyle style, int move) => Resolve(style, move).ToString();
 

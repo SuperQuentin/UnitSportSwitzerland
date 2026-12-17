@@ -532,26 +532,48 @@ public partial class ConcertPerformers : Node3D
     }
 
     /// <summary>
-    /// The singer's lips on the CD's vocal at <paramref name="heardT"/> (the listener's delayed song
-    /// time): the jaw on the voice and its syllables, the lips' "oo" and "ee". Without a vocal
-    /// analysis, or between songs, a closed-mouthed smile.
+    /// The singer's face (#1153, #2501) at <paramref name="heardT"/> (the listener's delayed song time): the song's mood on the
+    /// brows, eyes and smile, then the lips on the CD's vocal, the jaw on the voice and its syllables, the lips' "oo" and "ee".
+    /// Without a vocal analysis, or between songs, a closed-mouthed smile.
     /// </summary>
     private void Sing(Audio.Cd.CdInfo? song, double heardT, float dt)
     {
         if (_people.Count <= Singer || dt <= 0f) return;
         var face = Avatar.Face.FaceState.Neutral;
         face.Smile = 0.3f;
-        if (song != null && heardT >= 0
-            && Audio.Cd.CdAnalysisRuntime.SampleVocal(song, heardT + Audio.Cd.CdAnalysisRuntime.LipLead,
-                out float voice, out float syllable, out float vowel, out _, out float aperture, out float consonant))
-            Avatar.Face.DanceFace.Sing(ref face, voice, syllable, vowel, 1f, aperture, consonant);
+        if (song != null && heardT >= 0)
+        {
+            Audio.Cd.CdAnalysisRuntime.Sample(song, heardT, out _, out float kick);
+            Audio.Cd.CdAnalysisRuntime.MelodyAt(song, heardT, out _, out float hold, out _);
+            int phrase = (int)Math.Floor(GridBeats(song, heardT) / 8.0);
+            Avatar.Face.DanceFace.Mood(ref face, Audio.Cd.SongMoodReader.At(song, heardT), kick, hold, phrase, SeedOf(Singer));
+            if (Audio.Cd.CdAnalysisRuntime.SampleVocal(song, heardT + Audio.Cd.CdAnalysisRuntime.LipLead,
+                    out float voice, out float syllable, out float vowel, out _, out float aperture, out float consonant))
+                Avatar.Face.DanceFace.Sing(ref face, voice, syllable, vowel, 1f, aperture, consonant);
+        }
         _singerFace.Step(_people[Singer].Node, face, null, dt, ease: Avatar.Face.FaceAnimator.LipEase);
     }
 
+    /// <summary>The song's beat count from its real bar one, at <paramref name="songT"/> seconds into it (<c>RadioBody.BeatOf</c>'s count).</summary>
+    private static double GridBeats(Audio.Cd.CdInfo song, double songT) =>
+        (songT - song.BeatOffset) * song.Bpm / 60.0 - (song.Analysis?.Downbeat ?? 0);
+
+    /// <summary>An artist's own number for the move picks and the faces: the same on every peer, from the show's seed.</summary>
+    private uint SeedOf(int person) => Avatar.DancePick.Hash((uint)_plan.Event.Seed ^ (uint)(person + 1) * 0x9E3779B1u) | 1u;
+
+    /// <summary>What an artist's move was picked from: the same key, the same move.</summary>
+    private readonly record struct PickKey(int Cd, int Slot, int Section, float Bpm);
+    private readonly List<PickKey> _pickKeys = new();
+    private readonly List<int> _picks = new();
+
     /// <summary>
-    /// One frame: each artist's move, on the beat; still between songs. Under a fast strobe
-    /// (<paramref name="strobeHz"/>, on the rig's clock <paramref name="strobeT"/>) each flash shows a
-    /// new pose, a move's hit picked at random, held until the next: the freeze-frame dance of a strobe.
+    /// One frame: each artist's move, on the beat. With a song, the dance is the song's (#2501): its own style (not the event's
+    /// genre), the moves picked as a dancer picks them (<see cref="Avatar.DancePick"/>, by the section's feel, the tempo, no
+    /// repeat of the last two), each on its own clock (x0.5, x1 or x2 to stay in the move's tempo range) and at the song as this
+    /// listener hears it (<paramref name="heardT"/>, the PA's delay, eased), the energy from the song's mood. Without one, the desk's
+    /// beat and the genre's style. Still between songs. Under a fast strobe (<paramref name="strobeHz"/>, on the rig's clock
+    /// <paramref name="strobeT"/>) each flash shows a new pose, a move's hit picked at random, held until the next: the
+    /// freeze-frame dance of a strobe.
     /// </summary>
     public void Step(float strobeHz = 0f, float strobeT = 0f, Audio.Cd.CdInfo? song = null, double heardT = -1, float dt = 0f)
     {
@@ -561,37 +583,72 @@ public partial class ConcertPerformers : Node3D
             StepJazz();
             return;
         }
-        float beat = _desk.Beat, phase = beat - MathF.Floor(beat);
-        int bar = (int)MathF.Floor(beat / 4f);
-        float barPhase = beat / 4f - bar;
         bool dancing = _desk.Section is not (ShowSection.Blackout or ShowSection.WalkIn);
-        int moves = HumanMeshBuilder.MoveCount(_style);
-        // the frame within the move's two bars, snapped
-        int frame = (int)MathF.Floor(((bar & 1) * 4f + barPhase * 4f) * PerBeat) % (8 * PerBeat);
+        var cd = dancing && song is { Bpm: >= 1f } && heardT >= 0 && heardT <= song.Duration ? song : null;
+        var style = cd?.Style ?? _style;
+        double gridBeats = cd != null ? GridBeats(cd, heardT) : _desk.Beat;
+        int bar = (int)Math.Floor(gridBeats / 4.0);
+        int slot = (int)Math.Floor(bar / (double)HumanMeshBuilder.BarsPerMove);
+        var mood = cd != null ? Audio.Cd.SongMoodReader.At(cd, heardT) : Audio.Cd.SongMood.Neutral;
+        int energyStep = Math.Clamp((int)(mood.Energy * 2.999f), 0, 2);
+        int moves = HumanMeshBuilder.MoveCount(style);
         uint flashHash = 0;
+        int flashFrame = 0;
         if (dancing && strobeHz > 0f)
         {
             // a flash's pose: one of each move's eight hits (on the beats), so few poses to build
             flashHash = (uint)(int)MathF.Floor(strobeT * strobeHz) * 2654435761u;
             flashHash ^= flashHash >> 15;
-            frame = (int)(flashHash % 8u) * PerBeat;
-            bar = (int)(flashHash >> 8);
+            flashFrame = (int)(flashHash % 8u) * PerBeat;
         }
-        float fBeats = (frame + 0.5f) / PerBeat;
-        int fBar = (int)(fBeats / 4f);
-        float fBarPhase = fBeats / 4f - fBar, fPhase = fBeats - MathF.Floor(fBeats);
+        var section = cd != null ? Items.RadioBody.SectionOfBar(cd.Id, bar, slot * HumanMeshBuilder.BarsPerMove, out _) : new DanceSlotMusic(1, 0, false);
         for (int p = 0; p < _people.Count; p++)
         {
             var (node, palette, offset) = _people[p];
-            int move = dancing ? ((bar / 2) + offset) % moves : -1;
-            if (flashHash != 0) move = (int)((flashHash >> 4) + (uint)offset * 7u) % moves;
-            long key = ((long)(move + 1) << 20) | (long)(dancing ? frame : 0);
+            int move = -1, frame = 0;
+            float scale = 1f;
+            if (dancing)
+            {
+                move = PickMove(p, style, slot, cd, section);
+                if (flashHash != 0) move = (int)((flashHash >> 4) + (uint)offset * 7u) % moves;
+                else if (cd != null)
+                {
+                    float danceBpm = section.Bpm > 0f ? section.Bpm : cd.Bpm;   // a hard drop's kicks are at twice its grid
+                    scale = DanceTempo.Scale(danceBpm, HumanMeshBuilder.TempoOf(style, move)) * (danceBpm / cd.Bpm);
+                }
+            }
+            DanceClock.At(gridBeats, scale, out _, out float barPhase, out int moveBar);
+            // the frame within the move's two bars, snapped
+            frame = flashHash != 0 ? flashFrame : (int)MathF.Floor(((moveBar & 1) * 4f + barPhase * 4f) * PerBeat) % (8 * PerBeat);
+            long key = ((long)style << 40) | ((long)(move + 1) << 24) | ((long)(section.SectionKind & 3) << 22) | ((long)energyStep << 20) | (long)(dancing ? frame : 0);
             if (_showing[p] == key) continue;
+            float fBeats = (frame + 0.5f) / PerBeat;
+            int fBar = (int)(fBeats / 4f);
+            float fBarPhase = fBeats / 4f - fBar, fPhase = fBeats - MathF.Floor(fBeats);
             // a restyle to or from a lit style (#311) is a new look; a pose only moves the bones
             node.Show(new FigureLook(palette));
-            var dance = dancing ? new DanceParams(_style, move, fPhase, fBarPhase, fBar, 1f) : (DanceParams?)null;
+            var dance = dancing
+                ? new DanceParams(style, move, fPhase, fBarPhase, fBar, 1f, Level: cd != null ? 0.65f + 0.15f * energyStep : 0.8f, Section: section.SectionKind)
+                : (DanceParams?)null;
             HumanMeshBuilder.PoseStride(node, 0f, 0f, dance: dance);
             _showing[p] = key;
         }
+    }
+
+    /// <summary>
+    /// The table move artist <paramref name="person"/> does in move slot <paramref name="slot"/>: with a song, picked by what the
+    /// song is there (section, feel, tempo) and never the last two again; without, by the slot alone. Kept while the music is the same.
+    /// </summary>
+    private int PickMove(int person, Audio.Cd.MusicStyle style, int slot, Audio.Cd.CdInfo? cd, in DanceSlotMusic section)
+    {
+        var key = new PickKey(cd?.Id ?? 0, slot, section.SectionIndex, section.Bpm);
+        while (_picks.Count <= person) { _pickKeys.Add(default); _picks.Add(-1); }
+        if (_picks[person] >= 0 && _pickKeys[person] == key) return _picks[person];
+        var energy = HumanMeshBuilder.MoveEnergy(style);
+        int move = cd != null
+            ? DancePick.Pick(slot, (int)style, SeedOf(person), false, section, new Items.RadioBody.Slots(cd.Id), energy, HumanMeshBuilder.MoveTempo(style), breaks: false).Index
+            : DancePick.Pick(slot, (int)style, SeedOf(person), false, section, section, section, energy).Index;
+        _pickKeys[person] = key;
+        return _picks[person] = move;
     }
 }

@@ -390,16 +390,11 @@ public partial class ConcertRig : Node3D
     }
 
     /// <summary>
-    /// The song's time as this listener hears it (#1153): the nearest hang's sound is late by its
-    /// distance, and the singer's lips must match what is heard, not what the desk reads. -1 between songs.
+    /// The song's time as this listener hears it (#1153, #2501): the PA is late by the loudest hang's distance (eased, so a switch
+    /// never jumps a pose), and the singer's lips and the artists' bodies must match what is heard, not what the desk reads.
+    /// -1 between songs.
     /// </summary>
-    private double HeardSongTime()
-    {
-        if (_music.SongTime < 0) return -1;
-        float delay = float.MaxValue;
-        foreach (var s in _music.Speakers) delay = MathF.Min(delay, s.Heard.Delay);
-        return _music.SongTime - (delay == float.MaxValue ? 0f : delay);
-    }
+    private double HeardSongTime() => _music.SongTime < 0 ? -1 : Avatar.HeardClock.Time(_music.SongTime, _music.HeardDelay);
 
     public override void _Process(double delta)
     {

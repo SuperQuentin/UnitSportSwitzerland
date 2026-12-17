@@ -69,6 +69,27 @@ public static class EmoteCheck
             signatures.Add((i, sig));
         }
 
+        // #2501: every table move has a tempo range, and every style has a move that fits (at x0.5, x1 or x2) at every tempo 60..200
+        foreach (string name in HumanMeshBuilder.MovesWithoutTempo()) Fail($"{name} has no tempo range (DanceTempo)");
+        foreach (var style in System.Enum.GetValues<Audio.Cd.MusicStyle>())
+        {
+            if (style == Audio.Cd.MusicStyle.RatDance) continue;
+            int fewest = int.MaxValue, fewestAtOne = int.MaxValue;
+            for (int bpm = 60; bpm <= 200; bpm++)
+            {
+                int fit = 0, one = 0;
+                foreach (var r in HumanMeshBuilder.MoveTempo(style))
+                {
+                    if (DanceTempo.Fits(bpm, r)) fit++;
+                    if (DanceTempo.FitsAtOne(bpm, r)) one++;
+                }
+                fewest = Mathf.Min(fewest, fit);
+                fewestAtOne = Mathf.Min(fewestAtOne, one);
+                if (fit == 0) Fail($"{style}: no move fits {bpm} bpm");
+            }
+            GD.Print($"[emotecheck] {style}: at every tempo 60..200 at least {fewest} moves fit, {fewestAtOne} at x1");
+        }
+
         // #728: every style's moves and both halves of a break set, standing and walking, and the
         // floor moves flowing in and out: no vertex lost, none through the floor (a floor move may
         // reach further out: the windmill's legs sweep round the shoulders)
