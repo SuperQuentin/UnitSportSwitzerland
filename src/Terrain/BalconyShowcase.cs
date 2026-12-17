@@ -55,7 +55,25 @@ public static class BalconyShowcase
         yield return ("Ticino rustico", () => Farm(Maggia, 650f, 6f, 7f, 5f, 7f, true));
     }
 
-    private static Node3D Farm(TileId tileId, float ground, float w, float d, float eave, float ridge, bool alongZ)
+    /// <summary>
+    /// The lowland barns (#2531, S27): a Vaud and a Geneva barn (grey-weathered boards over a stone stable), an Emmental barn
+    /// under its great hipped-low roof, a Mittelland barn, each with its wagon door and the stone ramp up to it, and a
+    /// Plateau village's old remise filed as a garage, read as a barn.
+    /// </summary>
+    [Showcase("Terrain", "Lowland barn")]
+    private static IEnumerable<(string, Func<Node3D>)> LowlandBarns()
+    {
+        yield return ("Vaud barn (Coinsins)", () => Farm(Coinsins, 470f, 18f, 13f, 6f, 11.5f, false, door: true));
+        yield return ("Geneva barn (Gy)", () => Farm(Gy, 470f, 22f, 12f, 6.5f, 11f, false, door: true));
+        yield return ("Emmental barn (Trub)", () => Farm(Trub, 760f, 20f, 16f, 5f, 12.5f, true, door: true));
+        yield return ("Mittelland shed", () => Farm(Trub, 760f, 9f, 6f, 3.2f, 5.5f, false, door: false));
+        yield return ("Old remise filed as a garage", () => Farm(Coinsins, 470f, 8f, 6f, 4.2f, 6.4f, false, door: true, BuildingKind.Garage, 1850));
+    }
+
+    private static readonly TileId Gy = new(2508, 1122), Coinsins = new(2507, 1142), Trub = new(2633, 1199);
+
+    private static Node3D Farm(TileId tileId, float ground, float w, float d, float eave, float ridge, bool alongZ,
+        bool door = false, BuildingKind kind = BuildingKind.Agricultural, ushort year = 0)
     {
         var tile = new BuildingTile
         {
@@ -64,17 +82,28 @@ public static class BalconyShowcase
             {
                 new()
                 {
-                    Kind = BuildingKind.Agricultural, YearBuilt = 0, Floors = 0, MinY = ground, MaxY = ground + ridge,
+                    Kind = kind, YearBuilt = year, Floors = 0, MinY = ground, MaxY = ground + ridge,
                     Triangles = Solid(0f, ground, w, d, eave, ridge, alongZ),
                 },
             },
         };
+        // as the game loads it: a village's barn filed as a garage is read as a barn (#2531)
+        TownBlocks.Apply(tile);
+        kind = tile.Buildings[0].Kind;
+        // the wagon door on the south front (the viewer's side), as ComputeDoors hangs a barn's main door
+        var doors = door
+            ? new[]
+            {
+                new DoorSpot(0, new Vector3(0f, ground, d / 2 + 0.03f), new Vector3(0, 0, 1), 3.6f, 3.6f)
+                    { Kind = kind, Hang = DoorBudget.HangFor(kind), Vehicle = DoorBudget.VehicleFor(kind) },
+            }
+            : Array.Empty<DoorSpot>();
         var material = StyleKit.Material(MaterialRole.Building);
         FogUniforms.Apply(material);
         var node = new Node3D();
         node.AddChild(new MeshInstance3D
         {
-            Mesh = ChunkNode.ToArrayMesh(BuildingMeshBuilder.Build(tile, Array.Empty<DoorSpot>(), StyleKit.Detail)!, material),
+            Mesh = ChunkNode.ToArrayMesh(BuildingMeshBuilder.Build(tile, doors, StyleKit.Detail)!, material),
             Position = new Vector3(0f, -ground, 0f),
         });
         return node;
