@@ -84,7 +84,7 @@ public static class TransitionPaint
     /// <summary>A lane line's 3/3 dashes in a pocket's storage and lead-in (#123).</summary>
     public const float LaneDash = 3f, LaneGap = 3f;
 
-    private enum Style { None, Solid, Dashed, LaneChange, Bike, BikePocket, BikeSolid, BikeCross, Bus, CentreSolid, CentreDashed }
+    private enum Style { None, Solid, Dashed, LaneChange, Bike, BikePocket, BikeSolid, BikeCross, Bus, CentreSolid, CentreDashed, TurnLaneLeft, TurnLaneRight }
 
     /// <param name="nearStop">Where the arriving traffic stops at the mouth end (m out from the mouth, its stop line or bar): the solid
     /// stretches and the arrows count from there (the exterior, phase 4); <paramref name="farStop"/> the same at a shared transition's far end.</param>
@@ -154,6 +154,17 @@ public static class TransitionPaint
                 foreach (float d in one ? [0f] : r.CentreOffsets(solid))
                     m.Lines.Add(new TransitionLine(key.Item1, key.Item2 + d, run.From, at, r.CentreType(solid || one), r.CentreRgba, r.LineWidth,
                         solid || one ? 0 : street.Dash, solid || one ? 0 : street.Gap));
+                return;
+            }
+            if (run.Style is Style.TurnLaneLeft or Style.TurnLaneRight)
+            {
+                // a two-way left-turn lane's edge (#2516, OTM Book 11 Fig. 34): broken on its side, solid on the lane's beside it
+                var r = street.Marking;
+                float d = r.CentreOffsets(true) is [var o, _] ? Math.Abs(o) : r.LineWidth;
+                float toTurn = run.Style == Style.TurnLaneLeft ? -d : d;
+                m.Lines.Add(new TransitionLine(key.Item1, key.Item2 + toTurn, run.From, at, r.CentreType(false), r.CentreRgba, r.LineWidth,
+                    Rewrite.TileRewriter.TurnLaneDash, Rewrite.TileRewriter.TurnLaneGap));
+                m.Lines.Add(new TransitionLine(key.Item1, key.Item2 - toTurn, run.From, at, r.CentreType(true), r.CentreRgba, r.LineWidth, 0, 0));
                 return;
             }
             m.Lines.Add(LineOf(key.Item1, key.Item2, run.From, at, run.Style, street));
@@ -390,6 +401,9 @@ public static class TransitionPaint
         if (a.Kind == StripKind.BikeLane || b.Kind == StripKind.BikeLane) return Style.Bike;
         // a bus lane's solid yellow line (#1107, SSV 6.20), as the plain pieces paint it
         if (a.IsBusLane && (b.IsCarLane || b.IsBusLane) || b.IsBusLane && a.IsCarLane) return Style.Bus;
+        // a two-way left-turn lane beside a car lane (#2516): its yellow edge pair
+        if (a.Kind == StripKind.TurnLane && b.IsCarLane) return Style.TurnLaneLeft;
+        if (b.Kind == StripKind.TurnLane && a.IsCarLane) return Style.TurnLaneRight;
         if (!a.IsCarLane || !b.IsCarLane) return Style.Solid;
         if (a.Way == b.Way) return a.Way == StripWay.In || Pocket(a.Id) || Pocket(b.Id) ? Style.LaneChange : Style.Dashed;
         // the centre line

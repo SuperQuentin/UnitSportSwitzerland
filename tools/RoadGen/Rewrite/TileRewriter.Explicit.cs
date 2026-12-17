@@ -124,6 +124,14 @@ public static partial class TileRewriter
             int boundary = k + 1;
             bool aCar = a.Kind == StripKind.CarLane, bCar = b.Kind == StripKind.CarLane;
             if (a.Kind == StripKind.Hatch || b.Kind == StripKind.Hatch) Solid(boundary);
+            // a two-way left-turn lane's edges (#2516, OTM Book 11 Fig. 34): a broken line on its side, a solid one on the through lane's
+            else if (a.Kind == StripKind.TurnLane || b.Kind == StripKind.TurnLane)
+            {
+                float d = rules.CentreOffsets(true) is [var o, _] ? Math.Abs(o) : rules.LineWidth;
+                float toTurn = a.Kind == StripKind.TurnLane ? -d : d;
+                Line(boundary, toTurn, rules.CentreType(false), rules.CentreRgba, rules.LineWidth, TurnLaneDash, TurnLaneGap);
+                Line(boundary, -toTurn, rules.CentreType(true), rules.CentreRgba, rules.LineWidth, 0, 0);
+            }
             // a bus lane beside a car lane or another bus lane: the solid yellow bus line (#1107, #2181)
             else if (a.Kind == StripKind.BusLane && b.Kind is StripKind.CarLane or StripKind.BusLane || b.Kind == StripKind.BusLane && a.Kind == StripKind.CarLane)
                 Line(boundary, 0, PaintType.YellowSolid, PaintEmitter.Yellow, PaintEmitter.BusLineWidth, 0, 0);
@@ -151,6 +159,48 @@ public static partial class TileRewriter
             if (x.Strips[k].Kind == StripKind.Hatch && x.Strips[k].WidthCm >= 100) Stripes(rt, piece, k, into, stats);
         for (int k = first; k <= last; k++)
             if (x.Strips[k].Kind == StripKind.BusLane) BusText(rt, piece, k, x.Strips[k].Travel > 0, into, stats);
+        for (int k = first; k <= last; k++)
+            if (x.Strips[k].Kind == StripKind.TurnLane) TurnLaneArrows(rt, piece, k, into, stats);
+    }
+
+    /// <summary>A two-way left-turn lane's broken edge (#2516, OTM Book 11 Fig. 34): 3 m line, 3 m gap.</summary>
+    internal const float TurnLaneDash = 3f, TurnLaneGap = 3f;
+
+    /// <summary>
+    /// Pieces shorter than this get no arrow pair; longer ones one at their middle and more about every
+    /// <see cref="TurnLaneArrowEvery"/> m (OTM Book 11 Fig. 34 gives the pair, not the spacing).
+    /// </summary>
+    internal const double TurnLaneArrowMinLength = 40, TurnLaneArrowEvery = 75;
+
+    /// <summary>The gap between the two arrows' tails in a pair (Fig. 34's 3 m).</summary>
+    internal const double TurnLanePairGap = 3;
+
+    /// <summary>
+    /// A two-way left-turn lane's arrow pairs (#2516, OTM Book 11 Fig. 34): two left-turn arrows tail to tail with
+    /// <see cref="TurnLanePairGap"/> between them, each read by one direction's drivers. They are plain <see cref="PaintArrow.Left"/>
+    /// arrows; a profile that redraws its turn arrows (Ontario's OTM shape) redraws these too.
+    /// </summary>
+    private static void TurnLaneArrows(RoadTransition rt, RoadSegment piece, int strip, List<RoadPaint> into, ExplicitStats stats)
+    {
+        double length = rt.Stations[^1];
+        if (length < TurnLaneArrowMinLength) return;
+        var (o0, o1) = rt.SpanAt(strip, 0);
+        double mid = (o0 + o1) * 0.5;
+        double reach = PaintEmitter.ArrowLength + TurnLanePairGap * 0.5;   // from a pair's middle to a head
+        int pairs = Math.Max(1, (int)Math.Floor((length - 2 * reach) / TurnLaneArrowEvery) + 1);
+        double step = pairs > 1 ? (length - 2 * reach - 10) / (pairs - 1) : 0;
+        for (int i = 0; i < pairs; i++)
+        {
+            double c = pairs > 1 ? reach + 5 + i * step : length * 0.5;
+            foreach (int dir in (int[])[1, -1])
+            {
+                double tail = c + dir * TurnLanePairGap * 0.5, tip = tail + dir * PaintEmitter.ArrowLength;
+                var (tx, ty, tz) = PointAt(piece, tail, mid);
+                var (hx, hy, hz) = PointAt(piece, tip, mid);
+                into.Add(PaintEmitter.Arrow(tx, ty, tz, hx - tx, hz - tz, PaintArrow.Left, hy));
+                stats.Lines++;
+            }
+        }
     }
 
     /// <summary>
