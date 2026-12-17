@@ -25,8 +25,8 @@ public partial class FaceMirror : CanvasLayer
     private const float TouchWidthMm = 14f, TouchBottomMm = 35f;
 
     private const float FovDegrees = 30f;
-    /// <summary>The effects over the head reach this high over its mount and this far to a side, m (<c>head_fx.gdshader</c>), whatever the head's size.</summary>
-    private const float FxTop = 0.5f, FxSide = 0.34f;
+    /// <summary>How much of the effects over the head the view takes in, over its mount and to a side, m: not all of their reach (0.5, 0.34), so the face stays large.</summary>
+    private const float FxTop = 0.38f, FxSide = 0.24f;
     /// <summary>How fast the view eases out to take in the effects and back in to the face.</summary>
     private const float ZoomRate = 5f;
     private static readonly Color Backdrop = new(0.46f, 0.53f, 0.63f);
@@ -187,7 +187,6 @@ public partial class FaceMirror : CanvasLayer
             left = safe.Position.X + 2f * ppm;
             bottom = canvas.Y - safe.End.Y + TouchBottomMm * ppm;
         }
-        _aspect = w / h;
         _aspect = w / h;
         _home = new Vector2(left, canvas.Y - bottom - h);
         _frame!.Size = new Vector2(w, h);
