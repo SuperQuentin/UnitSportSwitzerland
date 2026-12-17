@@ -17,6 +17,49 @@ public static class PaintBallistics
         pos += vel * dt;
     }
 
+    /// <summary>
+    /// The launch direction that makes a shot of <paramref name="speed"/> and <paramref name="floatTime"/> pass through <paramref name="target"/> from
+    /// <paramref name="from"/>: the straight line lifted by the angle its drop needs, at most <see cref="PaintTuning.AimMaxLift"/>. The same
+    /// <see cref="Step"/> the shot flies with, at the physics step, a few secant iterations, nothing allocated. A target too close or the shot
+    /// never getting there: the straight line.
+    /// </summary>
+    public static Vector3 SolveLaunch(Vector3 from, Vector3 target, float speed, float floatTime, float dt)
+    {
+        var delta = target - from;
+        float run = MathF.Sqrt(delta.X * delta.X + delta.Z * delta.Z);
+        if (run < PaintTuning.AimSolveMin || dt <= 0f) return delta.LengthSquared() > 1e-6f ? delta.Normalized() : Vector3.Forward;
+        float basePitch = MathF.Atan2(delta.Y, run);
+        float lift = 0f, prevLift = 0f, prevErr = 0f;
+        for (int i = 0; i < 6; i++)
+        {
+            float err = HeightAt(basePitch + lift, run, speed, floatTime, dt) - delta.Y;
+            if (float.IsNaN(err)) { lift = 0f; break; }   // it never gets that far
+            if (MathF.Abs(err) < 0.005f) break;
+            float next = i == 0 || MathF.Abs(err - prevErr) < 1e-5f ? lift - err / run : lift - err * (lift - prevLift) / (err - prevErr);
+            prevLift = lift; prevErr = err;
+            lift = Math.Clamp(next, -PaintTuning.AimMaxLift, PaintTuning.AimMaxLift);
+            if (lift == prevLift) break;
+        }
+        float pitch = basePitch + Math.Clamp(lift, -PaintTuning.AimMaxLift, PaintTuning.AimMaxLift);
+        var flat = new Vector3(delta.X, 0f, delta.Z) / run;
+        return flat * MathF.Cos(pitch) + Vector3.Up * MathF.Sin(pitch);
+    }
+
+    /// <summary>Height (relative to the muzzle) at which a shot launched at <paramref name="pitch"/> has flown <paramref name="run"/> metres along the ground, or NaN if it never does.</summary>
+    private static float HeightAt(float pitch, float run, float speed, float floatTime, float dt)
+    {
+        var pos = Vector3.Zero;
+        var vel = new Vector3(0f, speed * MathF.Sin(pitch), speed * MathF.Cos(pitch));   // Z is the run, Y up: Step only touches Y for gravity
+        for (float age = 0f; age < PaintTuning.ShotLifetime; age += dt)
+        {
+            var prev = pos;
+            Step(ref pos, ref vel, age, dt, floatTime);
+            if (pos.Z >= run) return prev.Y + (pos.Y - prev.Y) * ((run - prev.Z) / MathF.Max(pos.Z - prev.Z, 1e-6f));
+            if (pos.Z <= prev.Z) break;
+        }
+        return float.NaN;
+    }
+
     /// <summary>Damage of a hit from <paramref name="distance"/> metres: the near value up close, the far one past the far distance, linear between.</summary>
     public static float DamageAt(float distance)
     {

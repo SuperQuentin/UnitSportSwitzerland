@@ -2004,7 +2004,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
                 // borrowed from first person for a throw: the body only shows once the lens is out of the head
                 using var pose = Bots.BodyProfiler.Time(Bots.BodyProfiler.Slot.Pose, Bot);
                 ApplyFootPose();
-                SeeBodyFromEye(_borrowedThird && _throwBlend <= 0.3f);
+                SeeBodyFromEye(_borrowedThird && _throwBlend <= 0.3f || _pLensInBody);
+                PaintFaceFrame();   // the arena's body turns with the view at the render rate, not the physics tick (#2408)
                 UpdateThirdPersonCamera(dt);
             }
             BlendOutCrashCamera(dt);
@@ -2307,7 +2308,12 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         // a fighter (#495) is drawn by the dance layer, which lays over the stride only, in the air too
         PoseKind = InDuel ? PoseStride : _sliding ? PoseTucked
             : _airTime > 0.12f ? (_fallSpeed > FlailFallSpeed ? PoseFall : PoseAir) : PoseStride;
-        if (PoseKind == PoseStride) _stridePhase = Avatar.HumanMeshBuilder.AdvancePhase(_stridePhase, speed, dt);
+        if (PoseKind == PoseStride)
+        {
+            float before = _stridePhase;
+            _stridePhase = Avatar.HumanMeshBuilder.AdvancePhase(before, speed, dt);
+            if (PaintBackpedal()) _stridePhase = Mathf.PosMod(2f * before - _stridePhase, 1f);   // backpedalling in the paint arena: the cycle runs the other way (#2408)
+        }
         Anim = new Vector4(speed, _stridePhase, 0f, 0f);
 
         // Landing squash: the same spring that dips the first-person eye, spent on the body's
@@ -2822,7 +2828,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
             : Mathf.Lerp(_pivotY, pivotTarget, MathX.Damp(10f, dt));
         var pivot = new Vector3(GlobalPosition.X, _pivotY, GlobalPosition.Z) + PaintCameraPivot;
 
-        var view = new Basis(Vector3.Up, _viewYaw) * new Basis(Vector3.Right, _pitch + _punch + PaintCameraPitch);
+        var view = PaintViewBasis();
         float shake = CameraShake + SwordShake * GameSettings.Current.ScreenShake;   // a landed blow (#1371) adds to it
         if (shake > 0f)
         {
@@ -2854,9 +2860,11 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         else if (want > _armBlend) _armBlend = Mathf.Lerp(_armBlend, want, MathX.Damp(3f, dt));
 
         DebugArm = (want, _armBlend, through);
-        var position = pivot.Lerp(wanted, _armBlend) + Vector3.Up * _landingDip * 0.5f;
+        PaintLensKeep(offset * _shoulderSide, distance);
+        var position = PaintLens(pivot, view, offset * _shoulderSide, distance, _armBlend) + Vector3.Up * _landingDip * 0.5f;
         var lens = new Transform3D(view, position);
         _camera.GlobalTransform = _armBlend > through ? across * lens : lens;
+        PaintLensClose(position);
     }
 
     /// <summary>Whether the player's zoom drives the camera now (#1149): on foot in third person, nothing borrowed, not in VR.</summary>

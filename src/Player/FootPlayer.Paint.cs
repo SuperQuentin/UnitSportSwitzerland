@@ -57,19 +57,43 @@ public partial class FootPlayer
     /// <summary>The view yaw (what the intent is relative to) and pitch: the keys and the pad turn them.</summary>
     public (float Yaw, float Pitch) PaintView => (_viewYaw, _pitch);
 
-    /// <summary>The camera's ray for aiming: from the lens to where the cross-hair points, starting level with the player.</summary>
+    /// <summary>
+    /// The cross-hair's ray of this instant: from the lens (as the camera places it from the view yaw and pitch now, not from the last rendered frame), advanced to the
+    /// body's depth, along the view. An intent from a check or a bot (no camera) aims from the body along its look.
+    /// </summary>
     public (Vector3 Origin, Vector3 Dir) PaintAimRay(PaintIntent intent)
     {
         var pivot = GlobalPosition + Vector3.Up * (_pDive ? 0.4f : 1.45f);
         // a person aims with the cross-hair, the camera's ray; an intent from a check or a bot aims from the body along its look
         if ((PaintMode?.Controls == null || PaintMode.ForceCameraAim) && _camera != null && _camera.IsInsideTree() && _thirdPerson && DisplayServer.GetName() != "headless")
         {
-            var dir = -_camera.GlobalBasis.Z;
-            float t = Mathf.Max(0f, (pivot - _camera.GlobalPosition).Dot(dir));
-            return (_camera.GlobalPosition + dir * t, dir);
+            var view = PaintViewBasis();
+            var lens = PaintLens(PaintCameraPivotNow(), view, _pLensOffset, _pLensDistance, _armBlend);
+            var dir = -view.Z;
+            float t = Mathf.Max(0f, (pivot - lens).Dot(dir));
+            return (lens + dir * t, dir);
         }
         return (pivot, intent.Look);
     }
+
+    /// <summary>The camera's orientation from the view now (yaw, pitch, recoil, the climb's tilt): the one the lens is placed with and the shots are aimed along.</summary>
+    private Basis PaintViewBasis() => new Basis(Vector3.Up, _viewYaw) * new Basis(Vector3.Right, _pitch + _punch + PaintCameraPitch);
+
+    /// <summary>The lens: the pivot, moved the shoulder's offset sideways and the arm's length back along the view, by the share the arm has not been pulled in.</summary>
+    private static Vector3 PaintLens(Vector3 pivot, Basis view, float sideOffset, float distance, float armBlend) =>
+        pivot + (view.X * sideOffset + view.Z * distance) * armBlend;
+
+    // the offset and arm the camera used last (kept for the aim ray, which must place the lens the same way between two frames)
+    private float _pLensOffset, _pLensDistance;
+    /// <summary>Backed against a wall the arm is pulled in to the head: the figure then shows as a shadow only (the lens would sit in its head), with a margin so it never flickers.</summary>
+    private bool _pLensInBody;
+    private void PaintLensClose(Vector3 lens) =>
+        _pLensInBody = PaintMode != null && !_pDive && (lens - (GlobalPosition + Vector3.Up * 1.5f)).Length() < (_pLensInBody ? 0.85f : 0.65f);
+
+    private void PaintLensKeep(float sideOffset, float distance) { _pLensOffset = sideOffset; _pLensDistance = distance; }
+
+    /// <summary>The camera's pivot with the body where it is now (the pivot's own height is the camera's eased one).</summary>
+    private Vector3 PaintCameraPivotNow() => new Vector3(GlobalPosition.X, float.IsNaN(_pivotY) ? GlobalPosition.Y + PaintTuning.CameraHeight : _pivotY, GlobalPosition.Z) + PaintCameraPivot;
 
     /// <summary>One step of the arena body. False (and nothing done) outside a paint match.</summary>
     private bool PaintPhysics(float dt, bool onFloor)
@@ -334,25 +358,43 @@ public partial class FootPlayer
 
     // ---- facing and the camera ------------------------------------------------------------------------------
 
-    /// <summary>The body faces the view when shooting, else where it goes; the third-person camera orbits on its own.</summary>
+    /// <summary>
+    /// Standing, the body always faces the view, at once (the gun points where the cross-hair does whatever the feet do: it strafes and backpedals);
+    /// a marmot turns toward its travel, a climber to its wall.
+    /// </summary>
     private void PaintFace(float dt, PaintPlay play, PaintIntent intent, Vector3 velocity)
     {
-        float want = Rotation.Y;
-        if (_pClimb) want = Mathf.Atan2(_pWall.X, _pWall.Z);
-        else if ((intent.Fire || intent.Charge) && !_pDive) want = _viewYaw;
-        else if (MathX.FlatLength(velocity) > 0.6f) want = Mathf.Atan2(-velocity.X, -velocity.Z);
-        Rotation = new Vector3(0, Mathf.LerpAngle(Rotation.Y, want, MathX.Damp(_pDive ? 16f : 14f, dt)), 0);
+        if (_pClimb) { Rotation = new Vector3(0, Mathf.LerpAngle(Rotation.Y, Mathf.Atan2(_pWall.X, _pWall.Z), MathX.Damp(14f, dt)), 0); return; }
+        if (!_pDive) { Rotation = new Vector3(0, _viewYaw, 0); return; }
+        float want = MathX.FlatLength(velocity) > 0.6f ? Mathf.Atan2(-velocity.X, -velocity.Z) : Rotation.Y;
+        Rotation = new Vector3(0, Mathf.LerpAngle(Rotation.Y, want, MathX.Damp(16f, dt)), 0);
     }
 
-    private float _pCamClimb, _pCamArm, _pCamDt;
+    /// <summary>The render frame's share of facing the view (the keys and the mouse turn the view between two physics ticks): standing and alive, the body turns with the view at once.</summary>
+    private void PaintFaceFrame()
+    {
+        if (PaintMode is { } p && !_pDive && !_pClimb && p.Vitals.Alive) Rotation = new Vector3(0, _viewYaw, 0);
+    }
 
-    /// <summary>The third-person camera's pivot sinks while a marmot (eased), so the view is at its height; it rises again while climbing.</summary>
+    /// <summary>Moving against where the body faces (backpedalling): the legs' cycle runs backwards.</summary>
+    private bool PaintBackpedal()
+    {
+        if (PaintMode == null || _pDive) return false;
+        var fwd = new Vector3(-Mathf.Sin(Rotation.Y), 0f, -Mathf.Cos(Rotation.Y));
+        return Velocity.Dot(fwd) < -0.3f * MathX.FlatLength(Velocity) && MathX.FlatLength(Velocity) > 0.5f;
+    }
+
+    private float _pCamClimb, _pCamArm, _pCamDt, _pCamDive;
+
+    /// <summary>The third-person camera's pivot sinks while a marmot (eased), so the view is at its height; it rises again while climbing. Standing it is at <see cref="PaintTuning.CameraHeight"/>.</summary>
     private float PaintCameraDrop(float dt)
     {
         bool on = PaintMode != null;
         _pCamDt = dt;
         _pCamClimb = Mathf.Lerp(_pCamClimb, on && _pClimb ? 1f : 0f, MathX.Damp(3.2f, dt));
-        float target = !on || !_pDive ? 0f : Mathf.Lerp(0.7f, -0.1f, _pCamClimb);
+        _pCamDive = Mathf.Lerp(_pCamDive, on && _pDive ? 1f : 0f, MathX.Damp(5f, dt));
+        float rise = on ? PaintTuning.CameraHeight - ShoulderHeight : 0f;
+        float target = !on ? 0f : Mathf.Lerp(-rise, Mathf.Lerp(0.7f, -0.1f, _pCamClimb), _pCamDive);
         _pCamDrop = Mathf.Lerp(_pCamDrop, target, MathX.Damp(7f, dt));
         return _pCamDrop;
     }
@@ -363,18 +405,18 @@ public partial class FootPlayer
     private Vector3 PaintCameraPivot => _pCamClimb > 0.001f ? _pWall * (0.9f * _pCamClimb) : Vector3.Zero;
     // looking down with room behind; with cover close behind (a short arm) it looks up instead, to show the wall's top edge
     private float PaintCameraPitch => _pCamClimb * Mathf.Lerp(0.32f, -0.22f, Mathf.Clamp((DebugArm.Blend * _pCamArm - 1.5f) / 2f, 0f, 1f));
-    // In the arena the camera is fixed (#2408 tuning): close over the shoulder, no zoom (the player's own zoom is never read nor written there,
-    // so it is as they left it), and no speed term; only the climb backs it off the wall. A short arm shortens at cover behind (ArmReach).
+    // In the arena the camera is fixed (#2408 tuning): a shoulder camera rigid to the view (the same arm whatever the speed), no zoom (the player's
+    // own zoom is never read nor written there, so it is as they left it). Standing it is close; diving and climbing back off, eased.
     private float PaintCameraArm(float distance)
     {
         if (PaintMode == null) { _pCamArm = 0f; return distance; }
-        float target = Mathf.Lerp(PaintTuning.CameraArm, PaintTuning.CameraArmClimb, _pCamClimb);
+        float target = Mathf.Lerp(Mathf.Lerp(PaintTuning.CameraArm, PaintTuning.CameraArmDive, _pCamDive), PaintTuning.CameraArmClimb, _pCamClimb);
         _pCamArm = _pCamArm <= 0f ? target : Mathf.Lerp(_pCamArm, target, MathX.Damp(5f, _pCamDt));
         return _pCamArm;
     }
 
-    /// <summary>The lens' offset off the body toward the shoulder side: wider than the walking game's, so the figure stands left of the cross-hair.</summary>
-    private float PaintCameraShoulder(float offset) => PaintMode == null ? offset : PaintTuning.CameraShoulder;
+    /// <summary>The lens' offset off the body toward the shoulder side: the figure stands left of the cross-hair, cut off at the hips; wider as a marmot.</summary>
+    private float PaintCameraShoulder(float offset) => PaintMode == null ? offset : Mathf.Lerp(PaintTuning.CameraShoulder, PaintTuning.CameraShoulderDive, _pCamDive);
 
     /// <summary>The figure's arms while the marker is up: both hands on it at the ready, whatever the figure does (#2408 tuning).</summary>
     private Avatar.ItemArmPose? PaintArmPose() =>

@@ -302,17 +302,25 @@ public partial class PaintPlay : Node3D
         var dir = aim - muzzle;
         // up close, the muzzle is far to the side of the aim point (a wall 0.5 m away): the paint still goes straight at what the cross-hair touches
         bool close = dir.LengthSquared() < 2.25f;
-        dir = dir.LengthSquared() > 0.0004f && (close || dir.Normalized().Dot(look) > 0.5f) ? dir.Normalized() : look;
+        bool toAim = dir.LengthSquared() > 0.0004f && (close || dir.Normalized().Dot(look) > 0.5f);
+        dir = toAim ? dir.Normalized() : look;
+        // the arc drops: the launch is lifted so the path passes through the cross-hair's point (within what a small lift can reach), whatever the body does
+        float step = 1f / Engine.PhysicsTicksPerSecond;
+        Shots.ProbeAim = Shots.LastAim = aim;
         if (charge > 0f)
         {
-            Shots.Fire(muzzle, dir, Team, PaintCharge.Speed(charge), PaintTuning.ChargeSpreadMax, floatTime: PaintCharge.FloatTime(charge), charge: charge);
+            float speed = PaintCharge.Speed(charge), floatTime = PaintCharge.FloatTime(charge);
+            if (toAim) dir = PaintBallistics.SolveLaunch(muzzle, aim, speed, floatTime, step);
+            Shots.Fire(muzzle, dir, Team, speed, PaintTuning.ChargeSpreadMax, floatTime: floatTime, charge: charge);
             Play(PaintSounds.Release, -3f * (1f - PaintCharge.Power(charge)));
         }
         else
         {
+            if (toAim) dir = PaintBallistics.SolveLaunch(muzzle, aim, PaintTuning.ShotSpeed, PaintTuning.ShotFloatTime, step);
             Shots.Fire(muzzle, dir, Team, PaintTuning.ShotSpeed, PaintTuning.Spread);
             Play(PaintSounds.Shot, -5f);
         }
+        Shots.ProbeAim = null;
         ShotsFired++;
     }
 

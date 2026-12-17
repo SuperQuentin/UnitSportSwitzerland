@@ -15,8 +15,8 @@ public static class PaintTuning
     public const float ShotSpeed = 30f;
     public const float ShotFloatTime = 0.4f;
     public const float ShotFloatGravity = 2f, ShotDropGravity = 34f;
-    /// <summary>Half angle of the cone a shot is spread into, radians.</summary>
-    public const float Spread = 0.03f;
+    /// <summary>Half angle of the cone a plain shot is spread into, radians (about 0.6 degrees: a hair, never felt as a miss).</summary>
+    public const float Spread = 0.01f;
     public const float ShotLifetime = 1.6f;
     /// <summary>A drip lands every this many metres of path, when a floor is within <see cref="DripReach"/> under the shot.</summary>
     public const float DripSpacing = 0.7f;
@@ -52,11 +52,21 @@ public static class PaintTuning
     /// <summary>Seconds a wall cannot be grabbed again after letting go or hopping off its top.</summary>
     public const float RegrabDelay = 0.25f;
 
-    // ---- the camera (#2408 tuning): fixed, close over the right shoulder, no zoom ------------------------------------------
-    /// <summary>Metres from the shoulder pivot back to the lens, and the lens' offset to the right of the body (the figure is left of the cross-hair).</summary>
-    public const float CameraArm = 2.3f, CameraShoulder = 0.85f;
+    // ---- the camera (#2408 tuning): a shoulder camera, rigid to the view ------------------------------------------------
+    /// <summary>Standing: metres from the shoulder pivot back to the lens, the lens' offset to the shoulder's side, and the pivot's height over the feet.
+    /// The figure is cut off about the hips at the left of the picture, its head and shoulder clear of the cross-hair.</summary>
+    public const float CameraArm = 1.3f, CameraShoulder = 0.55f, CameraHeight = 1.6f;
+    /// <summary>The same two while diving as a marmot (it needs to see the surroundings): a longer arm, a wider offset, eased in and out.</summary>
+    public const float CameraArmDive = 2.3f, CameraShoulderDive = 0.85f;
     /// <summary>The arm while climbing (the wall's face is a body's width away; this backs off it).</summary>
     public const float CameraArmClimb = 3.9f;
+
+    // ---- aiming (#2408 tuning): the paint lands on the cross-hair ---------------------------------------------------
+    /// <summary>The most a shot's launch is lifted above the straight line to the cross-hair's point (rad) to make up for its drop; it is as effective as a lift
+    /// of this size reaches (about 20 m for the plain shot), past that it drops as before.</summary>
+    public const float AimMaxLift = 0.1f;
+    /// <summary>Distance (m) under which the launch is not solved (the straight line is already right).</summary>
+    public const float AimSolveMin = 1.5f;
 
     // ---- the marker in the hands (#2408 tuning) ----------------------------------------------------------------------
     /// <summary>The most the marker tips with the view (rad); the middle of its two sockets in the figure's frame (x right, y up, -z ahead, from the feet),
