@@ -26,6 +26,15 @@ In a window, Cartoon, `--date 2027-07-15 --occasion none`, the test chain (`--wo
 - [ ] Two players in a party on a server, the second behind in its chain, helping the first's Lost and found → an invite "Count this mission for you too?": answer it on the pad (quick menu, Start) and in VR (wrist menu › Invites) → yes counts it, no or waiting 2 min does not
 - [ ] Night walk before 21:00 → the line and the marker say "from 21:00", walking in tells you once and nothing starts; `/time set 21:30` → it starts
 
+## Story cast and phasing (PR [#2484](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2484), [#2483](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2483))
+
+In a window, Cartoon, `--date 2027-07-15 --occasion none`, the test chain (`--world fixture --chunks fixture:flat --story-test`):
+- [ ] Walk to Edith at the first marker → she stands there, turns to you within a few metres, blinks; no collision when you walk into her
+- [ ] Arrival's second step → the red RUPPEN helicopter circles over B high up, rotor turning, the name readable on the boom with binoculars
+- [ ] Night walk at 21:30 → Sepp walks after you from the start, runs when you are far, stays beside you; no foot sliding that looks wrong
+- [ ] Two players, not in a party, the second standing at B while the first plays Arrival → the second sees no helicopter; in a party and joined to Lost and found → both see Corinne and the tin at C
+- [ ] Bettmeralp with the region built (step 6 builds it on E:), 15:00 (`--time 15`) → Anna on her bench on the Beiz's terrace with jackdaws pecking at her feet; the bench and Anna on the ground, not floating or sunk; Edith at the door
+
 ## Vehicle paths debug drawing (PR [#2447](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2447), [#2436](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2436))
 
 In a window, a busy town with traffic at 150 or more (Geneva, `--at 2499901,1118599`), debug menu Traffic > Vehicle paths on:

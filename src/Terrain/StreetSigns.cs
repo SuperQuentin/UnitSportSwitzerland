@@ -117,6 +117,20 @@ public static class StreetSignBuilder
         Text(Frame(p), p.Text, band, 0.012f, style.Ink, ink);
     }
 
+    /// <summary>
+    /// The buildings' window grids for the plan (#2525), each worked out once and kept: names and numbers both ask.
+    /// One plan's own: not shared between threads.
+    /// </summary>
+    public static Func<int, IReadOnlyList<StreetSignPlan.FacadeGrid>> GridsOf(IReadOnlyList<Building> buildings)
+    {
+        var memo = new Dictionary<int, IReadOnlyList<StreetSignPlan.FacadeGrid>>();
+        return i =>
+        {
+            if (!memo.TryGetValue(i, out var g)) memo[i] = g = i >= 0 && i < buildings.Count ? BuildingMeshBuilder.WindowGrids(buildings[i]) : [];
+            return g;
+        };
+    }
+
     /// <summary>A plate's edge, frame and field in front of the wall, <paramref name="w"/> by <paramref name="h"/>.</summary>
     private static void Plate(Transform3D f, float w, float h, PlateStyle style, SignMesh body)
     {
@@ -460,8 +474,9 @@ public partial class StreetSigns : Node
             if (buildings == null || buildings.Profile != RulesProfileId.Switzerland) return;
             var plan = await Task.Run(() =>
             {
-                var names = roads != null ? StreetSignPlan.Names(roads, buildings.Buildings, addresses) : new();
-                var numbers = StreetSignPlan.Numbers(buildings.Buildings, addresses, doors);
+                var grids = StreetSignBuilder.GridsOf(buildings.Buildings);
+                var names = roads != null ? StreetSignPlan.Names(roads, buildings.Buildings, addresses, doors, grids) : new();
+                var numbers = StreetSignPlan.Numbers(buildings.Buildings, addresses, doors, grids);
                 var posts = roads != null ? StreetSignPlan.OneWays(roads) : new();
                 if (roads != null && !StreetSignBuilder.ZonesOff) posts.AddRange(StreetSignPlan.Zones(roads));   // #2523
                 return (names, numbers, posts, style: PlateStyle.Of(BuildingMeshBuilder.CantonOf(buildings)));
@@ -487,5 +502,9 @@ public partial class StreetSigns : Node
             GD.Print($"[signs] {id}: {names.Count} name plates, {numbers.Count} house numbers, {posts.Count(p => p.Kind == StreetSignKind.OneWay)} one-way, " +
                 $"{posts.Count(p => p.Kind == StreetSignKind.NoEntry)} no-entry, {posts.Count(p => p.Kind >= StreetSignKind.Zone30)} zone signs");
         }
+        // --signname <text>: where this tile's plates of that street went (as --signcheck prints them, tile-local)
+        if (CmdArgs.Value("--signname") is { } only)
+            foreach (var p in names.Where(n => n.Text.Contains(only, StringComparison.OrdinalIgnoreCase)))
+                GD.Print($"[signs]   {id} name '{p.Text}' at {p.Position.X:F1},{p.Position.Y:F1},{p.Position.Z:F1} facing {p.Outward.X:F2},{p.Outward.Z:F2}");
     }
 }

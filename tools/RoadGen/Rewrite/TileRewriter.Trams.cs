@@ -670,7 +670,7 @@ public static partial class TileRewriter
     /// per platform) give one sign per track: the nearer.
     /// </summary>
     private static void EmitTramStops(List<(string Name, Vec2 At)> stops, TramNet net, HashSet<TileId> block, Dictionary<TileId, List<RoadPointProp>> signs, LayoutWriteStats stats,
-        Dictionary<TileId, List<RoadAreaProp>>? platforms = null, Func<Vec2, bool>? platformClear = null)
+        Dictionary<TileId, List<RoadAreaProp>>? platforms = null, Func<Vec2, bool>? platformClear = null, List<Vec2>? feet = null)
     {
         var best = new Dictionary<(int Line, int Stop), (double Distance, Vec2 At, Vec2 Dir, float Y)>();
         var placed = new List<(Vec2 At, Vec2 Dir)>();
@@ -702,6 +702,7 @@ public static partial class TileRewriter
             if (placed.Any(x => x.At.DistanceTo(q) < 40 && x.Dir.Dot(dir) > 0.7)) continue;
             placed.Add((q, dir));
             var foot = q - dir.Perp * TramStopAside;
+            feet?.Add(foot);   // every sign's foot, in the block or not: the kerb's clear sites (#2514)
             var home = Plane.TileAt(foot.X, foot.Y);
             if (!block.Contains(home)) continue;
             // facing the arriving trams: its front the way they come from (a prop's heading: 0 faces -Z, north)
