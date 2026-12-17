@@ -313,6 +313,77 @@ public sealed class KerbParkingTests
         Assert.DoesNotContain(Assert.Single(plain.RoadTiles).Parking, b => (b.Flags & ParkingBayFlags.Kerbside) != 0);
     }
 
+    /// <summary>
+    /// The residential street of <see cref="Residential"/> drawn across the seam of two tiles (x 700 to 1300 m of a 2 x 1 design),
+    /// in a town quarter over both: with a block a tile, each block writes the whole street and keeps its own tile's half (#1660).
+    /// </summary>
+    private static RoadDesign AcrossSeam()
+    {
+        var buildings = new List<DesignBuilding>();
+        for (int x = 10; x < 2000; x += 40)
+            for (int y = 10; y < 1000; y += 40)
+                if (Math.Abs(y + 6 - 500) > 40 && Math.Abs(x + 6 - 700) > 25 && Math.Abs(x + 6 - 1300) > 25)
+                    buildings.Add(new DesignBuilding { Id = $"Q{x}_{y}", Min = new(x, y), Max = new(x + 12, y + 12), Height = 12 });
+        for (int i = 0; i < 28; i++)
+        {
+            double x = 730 + i * 20;
+            buildings.Add(new DesignBuilding { Id = $"N{i}", Min = new(x, 509), Max = new(x + 14, 521), Height = 12 });
+            buildings.Add(new DesignBuilding { Id = $"S{i}", Min = new(x, 479), Max = new(x + 14, 491), Height = 12 });
+        }
+        return new RoadDesign
+        {
+            Name = "kerb-seam",
+            Area = new DesignArea { Origin = new(2930000, 1330000), TilesE = 2, TilesN = 1 },
+            Roads =
+            [
+                new DesignRoad { Id = "R", Points = [new(700, 500), new(1300, 500)], Class = "4m Strasse", Importance = "k_W", Owner = "Gemeinde", Highway = "residential" },
+                new DesignRoad { Id = "W", Points = [new(700, 200), new(700, 800)], Class = "6m Strasse", Importance = "Verbindungsstrasse", Owner = "Gemeinde", Highway = "tertiary" },
+                new DesignRoad { Id = "E", Points = [new(1300, 200), new(1300, 800)], Class = "6m Strasse", Importance = "Verbindungsstrasse", Owner = "Gemeinde", Highway = "tertiary" },
+            ],
+            Buildings = buildings,
+        };
+    }
+
+    [Fact]
+    public void Every_bay_the_report_counts_lands_once_whatever_the_blocks()
+    {
+        // the D: rebuild for #2374 counted 11,043 kerbside bays and wrote 10,277 (#2510): a street across a block's edge is cut
+        // into bays by each block that writes it, and each keeps only its own tiles' bays
+        (List<(float E, float N, float Heading)> Bays, int Counted, int Corrals, int CorralsCounted) Of(int blockSize)
+        {
+            var build = DesignBuild.Run(AcrossSeam(), new DesignBuildOptions(BlockSize: blockSize));
+            var bays = new List<(float, float, float)>();
+            int corrals = 0;
+            foreach (var t in build.RoadTiles)
+                foreach (var b in t.Parking.Where(b => (b.Flags & ParkingBayFlags.Kerbside) != 0))
+                {
+                    // to the plane: x east, z south off the tile's north-west corner
+                    bays.Add(((float)Math.Round(t.Id.E * 1000.0 + b.X, 2), (float)Math.Round(t.Id.N * 1000.0 + 1000 - b.Z, 2), b.Heading));
+                    if (b.Kind == ParkingBayKind.Bicycle) corrals++;
+                }
+            var k = build.Stats.Network.Kerb;
+            return (bays.OrderBy(b => b.Item1).ThenBy(b => b.Item2).ToList(), k.Bays, corrals, k.Corrals);
+        }
+        var whole = Of(2);
+        var halves = Of(1);
+        // the street's bays in both tiles, so the seam is crossed
+        Assert.Contains(whole.Bays, b => b.E % 1000 < 500);
+        Assert.Contains(whole.Bays, b => b.E % 1000 > 500);
+        Assert.True(whole.Bays.Count >= 30, $"{whole.Bays.Count} bays");
+        // the report counts what lands, each bay once
+        Assert.Equal(whole.Bays.Count, whole.Counted);
+        Assert.Equal(halves.Bays.Count, halves.Counted);
+        Assert.Equal(whole.Corrals, whole.CorralsCounted);
+        Assert.Equal(halves.Corrals, halves.CorralsCounted);
+        // and the same bays land whether one block or two wrote the street
+        Assert.Equal(whole.Bays.Count, halves.Bays.Count);
+        for (int i = 0; i < whole.Bays.Count; i++)
+        {
+            Assert.InRange(Math.Abs(whole.Bays[i].E - halves.Bays[i].E) + Math.Abs(whole.Bays[i].N - halves.Bays[i].N), 0, 0.02);
+            Assert.Equal(whole.Bays[i].Heading, halves.Bays[i].Heading, 3);
+        }
+    }
+
     [Fact]
     public void Houses_at_the_kerb_leave_no_room_for_a_strip()
     {

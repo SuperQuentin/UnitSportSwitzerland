@@ -126,7 +126,9 @@ public sealed class LeafStand
             var ownTrees = leaf.Trees is { Count: > 0 } lt ? LeafStandIn.Trees(lt) : null;
             if (StreetLightPlan.For(roads, buildings, rawDoors, ownTrees) is { } plan)
             {
-                if (plan.Lights.Count > 0)
+                // the Swiss families only on a Swiss leaf (#2470; the leaf's profile: a stand-in road tile's copy has none); an
+                // Ontario leaf's lights are its furniture's, added below
+                if (StreetLightPlan.Swiss(leaf.Profile) && plan.Lights.Count > 0)
                 {
                     lights = plan.Lights;
                     extra.AddRange(Terrain.StreetLights.CollisionFaces(lights));
@@ -148,6 +150,8 @@ public sealed class LeafStand
             extra.AddRange(BuildingMeshBuilder.StoopFaces(doors));
             extra.AddRange(BuildingMeshBuilder.PorchFaces(buildings, doors));
         }
+        // the placed Ontario cobra heads lit, with or without buildings (#2470): lenses and pools, their poles the furniture's
+        if (OntarioFurniture.Lights(roads) is { Count: > 0 } cobras) lights = [.. lights ?? [], .. cobras];
         return new LeafStand
         {
             Leaf = leaf.Key, Id = id, Grid = grid, Nearest = nearest, Roads = roads, Buildings = buildings,

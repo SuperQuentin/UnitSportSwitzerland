@@ -710,7 +710,10 @@ public static partial class SignalTestRegion
         }
 
         // 25. the highway test network (#2324): SignalTestRegion.Highway.cs
-        Highway(lines, junctions);
+        var hills = new List<DesignHill>();
+        var places = new List<DesignPlace>();
+        var tunnelPieces = new List<DesignRoad>();
+        Highway(lines, junctions, hills, places, tunnelPieces);
 
         // 26. the Ontario zone (#2482): SignalTestRegion.Ontario.cs, its own block under Ontario's rules
         var stops = new List<DesignStop>();
@@ -718,9 +721,15 @@ public static partial class SignalTestRegion
         Ontario(lines, junctions, crossings, stops, restrictions);
         OntarioMotorway(lines, junctions);   // its 400-series interchange (#2488): SignalTestRegion.OntarioMotorway.cs
 
+        // 27. tunnels (#2515): SignalTestRegion.Tunnels.cs; last, with the motorway's tunnel pieces, so every line before keeps its place
+        Tunnels(lines, junctions, hills, places);
+        lines.AddRange(tunnelPieces);
+
         var design = ToDesign(lines, boxes, junctions, crossings);
         design.Stops = stops;
         design.Restrictions = restrictions;
+        design.Hills = hills;
+        design.Places = places;
         return design;
 
         // a main road of two one-way carriageways (TLM richtungsgetrennt) 2 x half apart, east and west of (e, n), node at each
@@ -756,6 +765,7 @@ public static partial class SignalTestRegion
             road.Tracks = (flags & RoadFlags.DoubleTrack) != 0 ? 2 : null;
             road.NarrowGauge = (flags & RoadFlags.NarrowGauge) != 0;
             road.OnStreet = OnStreet;
+            road.Structure = Structure;
             return road;
         }
         road.Class = objektart;
