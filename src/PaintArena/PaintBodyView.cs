@@ -41,6 +41,8 @@ public sealed partial class PaintBodyView : Node3D
     public bool Remote { get; set; }
 
     public bool BumpVisible => _bump.Visible;
+    public bool MarmotVisible => _marmot.Visible;
+    public bool ShieldVisible => _shield.Visible;
     public Node3D MarkerNode => _marker;
     public PaintTeam Team => _team;
 

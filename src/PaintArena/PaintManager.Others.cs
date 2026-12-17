@@ -31,6 +31,8 @@ public partial class PaintManager
 
     /// <summary>What the last frame drew of a seat, for the probes: null while there is no view of it.</summary>
     public PaintShown? ShownOf(int slot) => (uint)slot < (uint)_others.Length ? _otherShown[slot] : null;
+    /// <summary>The view of another seat (for the probes), null while it has none.</summary>
+    public PaintBodyView? ViewOf(int slot) => (uint)slot < (uint)_others.Length ? _others[slot]?.View : null;
     private readonly PaintShown?[] _otherShown = new PaintShown?[PaintWire.MaxPlayers];
 
     private void OtherDown(int victim, int attacker)

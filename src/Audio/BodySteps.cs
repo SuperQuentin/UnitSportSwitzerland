@@ -19,6 +19,8 @@ public partial class BodySteps : Node
     private Vector3 _last;
     private float _speed, _accum = 0.6f;
     private bool _have;
+    /// <summary>Steps played so far (a check counts them).</summary>
+    public int Played { get; private set; }
 
     public BodySteps(FootPlayer body) => _body = body;
 
@@ -71,5 +73,6 @@ public partial class BodySteps : Node
         _voice.PitchScale = pitch * (0.92f + 0.16f * (float)_rng.NextDouble());
         _voice.VolumeDb = db + Mathf.LinearToDb(wet ? (0.3f + 0.3f * run) * Wading.StrideVolume(wade) + 0.08f : 0.3f + 0.4f * run);
         _voice.Play();
+        Played++;
     }
 }

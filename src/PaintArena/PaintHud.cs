@@ -39,6 +39,14 @@ public partial class PaintHud : Control
     private Func<PaintMatchState?>? _game;
     private Func<int, bool>? _alive;
 
+    /// <summary>What a check reads of the HUD: the clock, the countdown figure, the score line (empty in a match), the controls strip and its text.</summary>
+    public string ClockText => _clock.Text;
+    public string CountText => _count.Visible ? _count.Text : "";
+    public string ScoreText => _score.Text;
+    public string StripText => _strip.Visible ? _strip.Text : "";
+    public string FeedText => _feed.Visible ? _feed.Text : "";
+    public int SeatsShown => _seatSig;
+
     /// <summary>Raised for the match's cues: 1 a countdown beep, 2 go, 3 the last seconds' tick (the player plays the sound).</summary>
     public Action<int>? Cue;
 

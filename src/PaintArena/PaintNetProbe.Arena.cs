@@ -19,7 +19,7 @@ public partial class PaintNetProbe
     private GlobalPos _home;
     private int _packBefore;
 
-    private static bool IsArenaRole(string role) => role is "E" or "F" or "G" or "H" or "K" or "L" or "R" or "M" or "N" or "Q" or "V" or "W" or "P" or "U" or "X" or "I" or "J";
+    private static bool IsArenaRole(string role) => role is "E" or "F" or "G" or "H" or "K" or "L" or "R" or "M" or "N" or "Q" or "V" or "W" or "P" or "U" or "X" or "I" or "J" or "Y" or "Z" or "D";
 
     private async Task ArenaRole()
     {
@@ -28,6 +28,7 @@ public partial class PaintNetProbe
         else if (_role is "K" or "L" or "R") await Killed();
         else if (_role is "V" or "W") await Shots();
         else if (IsFightRole(_role)) await FightRole();
+        else if (IsMatchRole(_role)) await MatchRole();
         else await Crashed();
     }
 

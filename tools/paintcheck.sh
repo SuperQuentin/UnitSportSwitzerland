@@ -26,7 +26,7 @@ if [ -n "${SHOTS:-}" ]; then
   echo "[paintcheck] RESULT: FAILED"; exit 1
 fi
 
-want() { case " ${PHASES:-lobby arena kill crash fight} " in *" $1 "*) return 0;; esac; return 1; }
+want() { case " ${PHASES:-lobby arena kill crash fight match} " in *" $1 "*) return 0;; esac; return 1; }
 fail=0
 if want lobby; then
 # 1. off by default
@@ -176,6 +176,35 @@ if tc_ok ${#logs[@]} "${logs[@]}" \
   echo "[paintcheck] fight${LAG:+ with lag $LAG}: ok"
 else
   echo "[paintcheck] fight${LAG:+ with lag $LAG}: FAILED"; fail=1
+fi
+fi
+
+if want match; then
+# 8. the others' bodies and the match's end (design scenarios 3 and 11; src/PaintArena/PaintNetProbe.Match.cs): Y (team A) stands, dives off paint (the marmot), dives in its paint
+# (nothing of it on Z and D: no figure, tag, shadow, steps or compass pip), swims fast (the bump), climbs a wall (the bump on it) and splats Z (hidden until Up, no glide, a shield on
+# Up). At the reveal every client says the same percentages; Z leaves in the reveal and D from the results, Y presses Again and leaves. PICS=1 makes Z a window taking the
+# pictures of test_output/paint_match (and runs the match at normal speed, so the reveal can be photographed).
+A8="$OUT/paintcheck_match_server.log"
+P8=$((PORT + 7))
+mkdir -p "$OUT/paint_match"
+tc_server 1500 120 "$A8" --server --port $P8 $WORLD --systems network --admin-password ptpw --paintmatch --paintmin 2
+LAGARG=(); [ -n "${LAG:-}" ] && LAGARG=(--paintlag "$LAG")
+if [ -n "${PICS:-}" ]; then PIC_ARG="--paintshots"; SPEED=(); else PIC_ARG=""; SPEED=(--checkspeed ${CHECKSPEED:-4}); fi
+mclient() { tc_client 1400 "$OUT/paintcheck_$1.log" --connect 127.0.0.1:$P8 --name "Paint$1" $WORLD $CLIENT ${LAGARG[@]+"${LAGARG[@]}"} ${SPEED[@]+"${SPEED[@]}"} $PIC_ARG ${STAMP_SLACK:+--stampslack $STAMP_SLACK} --paintnet "$1"; }
+mclient Y & MY=$!
+if [ -n "${PICS:-}" ]; then
+  tc_client 1400 "$OUT/paintcheck_Z.log" --windowed --connect 127.0.0.1:$P8 --name PaintZ --resolution 1280x720 $WORLD --systems network,physics,ui,sky ${LAGARG[@]+"${LAGARG[@]}"} --paintshots --paintnet Z & MZ=$!
+else
+  mclient Z & MZ=$!
+fi
+mclient D & MD=$!
+wait $MY $MZ $MD
+tc_stop
+grep -ah "FAIL" "$OUT/paintcheck_Y.log" "$OUT/paintcheck_Z.log" "$OUT/paintcheck_D.log" || true
+if tc_ok 3 "$OUT/paintcheck_Y.log" "$OUT/paintcheck_Z.log" "$OUT/paintcheck_D.log"; then
+  echo "[paintcheck] match (others' bodies, reveal, results${PICS:+, pictures in $OUT/paint_match}): ok"
+else
+  echo "[paintcheck] match: FAILED"; fail=1
 fi
 fi
 
