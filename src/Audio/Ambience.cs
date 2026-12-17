@@ -213,7 +213,8 @@ public partial class Ambience : Node, IOriginShiftAware
         PollPlaces();
 
         var ears = _listener();
-        if (ears == null || Volume < 0.001f || ResolveOrigin() == null)
+        // in a paint arena (6000 m up, #2408) the valley under it is not heard: no cows, bells, brooks or valley air
+        if (ears == null || Volume < 0.001f || ResolveOrigin() == null || PaintArena.PaintManager.InArena)
         {
             _queue.Clear();
             _brookGoal = 0;

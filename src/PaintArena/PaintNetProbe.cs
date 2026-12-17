@@ -35,6 +35,7 @@ public partial class PaintNetProbe : ChatProbe
         if (_role == "O") await Off();
         else if (_role == "S") await Pictures();
         else if (_role == "T") await Partner();
+        else if (IsArenaRole(_role)) await ArenaRole();
         else
         {
             Say("ready");
@@ -123,7 +124,7 @@ public partial class PaintNetProbe : ChatProbe
         Expect(await Heard("A", "open", 120), "A opened");
         var invites = InviteService.Client;
         Expect(await Until(() => invites?.Incoming.Any(v => v.Kind == PaintManager.InviteId) == true, 30), "B is invited");
-        invites!.Accept(invites.Incoming.First(v => v.Kind == PaintManager.InviteId).Id);
+        invites!.Accept(invites.Incoming.Where(v => v.Kind == PaintManager.InviteId).OrderBy(v => v.Id).First().Id);   // the oldest: A opened first, C's invite is the newest
         Expect(await Until(() => S is { PresentCount: 2 } && S.Find(Pm.Me) != null, 30), "B accepted and is in A's match");
         int id = S!.Id;
         var was = Pm.MyEntry!.Team;
@@ -234,7 +235,7 @@ public partial class PaintNetProbe : ChatProbe
         Expect(await Heard("S", "open", 120), "S opened");
         var invites = InviteService.Client;
         Expect(await Until(() => invites?.Incoming.Any(v => v.Kind == PaintManager.InviteId) == true, 30), "T is invited");
-        invites!.Accept(invites.Incoming.First(v => v.Kind == PaintManager.InviteId).Id);
+        invites!.Accept(invites.Incoming.Where(v => v.Kind == PaintManager.InviteId).OrderBy(v => v.Id).First().Id);   // the oldest: A opened first, C's invite is the newest
         Expect(await Until(() => S is { PresentCount: 2 }, 30), "T is in");
         Expect(await Heard("S", "done", 200), "S has its pictures");
     }

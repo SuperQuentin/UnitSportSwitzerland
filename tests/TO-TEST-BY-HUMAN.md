@@ -23,6 +23,16 @@ Format: `- [ ] what to do → what should happen` under the feature's heading, w
 - [ ] Backspace resets, Delete starts the 3 minute timer and shows the result at zero → as described
 - [ ] Hearing: shot, splash, dive, swim loop, pop, empty click, splat and whistle → none harsh or too loud
 
+## Paint arena, phase 2 step 10: the arena in the sky (PR [#2490](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2490))
+
+Server with `--paintmatch --paintmin 2`, two clients (`/paint open`, `/paint join`, `/paint start`).
+- [ ] At the countdown the screen fades, you stand on your team's spawn platform in the arena high above the valley, the other player's marmot/figure is where they stand; the sky and horizon look right (no valley sounds, no markers on the compass).
+- [ ] Walk, jump, dive and swim exactly as in the sandbox; the other player's body is not solid (walk through them) and moves smoothly; shots are locked until the countdown ends (and do nothing yet: the next task).
+- [ ] `/paint leave` in the match, and the end of a match: fade, back at the place you left, pack and cash as they were; from inside a building you come back outside it.
+- [ ] Open the map during a match: your marker is at the place you will return to, not in the sky.
+- [ ] `/tp`, `/goto`, `/fly` and the ride menu are refused in the arena.
+- [ ] Kill a client in the arena and start it again: you lie where you started. Pad and VR: the HUD and the fade in a headset.
+
 ## Relief driver errands, trains (PR [#2449](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2449), [#2394](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2394))
 
 In a window on a server with the train lines (or offline with `--transit-dir` T1's lines), Lausanne (`--at 2537950,1152050 --date 2027-07-15 --time 12 --occasion none`):

@@ -29,7 +29,7 @@ public partial class PaintManager
     public bool InRound(long peer) => _lobbies.Has(peer);
 
     /// <summary>Server: in a countdown or a running match: no teleporting, no admin tools on it.</summary>
-    public bool Playing(long peer) => _lobbies.GameOf(peer) is { Running: true };
+    public bool Playing(long peer) => _lobbies.GameOf(peer) is { Running: true } || _inside.ContainsKey(peer);   // in the arena until it is left: no /tp, /goto, /fly, no admin tools
 
     /// <summary>Why a peer may not open or join a game now: in another mode, or riding. Null when it may.</summary>
     private string? Barred(long peer)

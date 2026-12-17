@@ -26,6 +26,9 @@ if [ -n "${SHOTS:-}" ]; then
   echo "[paintcheck] RESULT: FAILED"; exit 1
 fi
 
+want() { case " ${PHASES:-lobby arena kill crash} " in *" $1 "*) return 0;; esac; return 1; }
+fail=0
+if want lobby; then
 # 1. off by default
 tc_server 200 120 "$OUT/paintcheck_off_server.log" --server --port $((PORT + 1)) $WORLD --systems network
 tc_client 150 "$OUT/paintcheck_O.log" --connect 127.0.0.1:$((PORT + 1)) --name PaintO $WORLD $CLIENT --paintnet o
@@ -46,6 +49,100 @@ echo "[paintcheck] server phases of game 1: $phases"
 if tc_ok 4 "$OUT/paintcheck_O.log" "$OUT/paintcheck_A.log" "$OUT/paintcheck_B.log" "$OUT/paintcheck_C.log" \
    && [ "$phases" = "Lobby Countdown Playing Reveal Results Lobby closed " ] && grep -q "\[paint\] dropped" "$S" \
    && grep -q "\[paint\] game 2: closed" "$S"; then
-  echo "[paintcheck] RESULT: ok"; exit 0
+  echo "[paintcheck] lobby: ok"
+else
+  echo "[paintcheck] lobby: FAILED"; fail=1
 fi
+fi
+
+if want arena; then
+# 3. the arena in the sky (design scenarios 1, 8, 11): two matches at once, E+F and G+H. Each pair sees the other at its arena place within
+# 0.3 m and nothing else; H leaves mid-match and, back on the ground, receives neither; G leaves after it; E and F play to the end. All four
+# come back to their start place with pack and cash. Slots 0 and 1 of the sky site are both used.
+A3="$OUT/paintcheck_arena_server.log"
+tc_server 700 120 "$A3" --server --port $((PORT + 2)) $WORLD --systems network --admin-password ptpw --paintmatch --paintmin 2
+arena() { tc_client 600 "$OUT/paintcheck_$1.log" --connect 127.0.0.1:$((PORT + 2)) --name "Paint$1" $WORLD $CLIENT --paintnet "$1" --checkspeed 4; }
+arena E & E=$!
+arena F & F=$!
+arena G & G=$!
+arena H & H=$!
+wait $E $F $G $H
+tc_stop
+grep -ah "\[paintnet [EFGH]\] \(ok\|FAIL\)\|\[paint\] \(entered\|left\)" "$OUT"/paintcheck_[EFGH].log | grep -a "FAIL" || true
+grep -ah "\[paint\] match" "$A3" | head -20
+if tc_ok 4 "$OUT/paintcheck_E.log" "$OUT/paintcheck_F.log" "$OUT/paintcheck_G.log" "$OUT/paintcheck_H.log" \
+   && grep -q "arena slot 0 at" "$A3" && grep -q "arena slot 1 at" "$A3" && grep -q "arena slot [01] freed" "$A3"; then
+  echo "[paintcheck] arena (two matches at once, leave mid-match, normal end): ok"
+else
+  echo "[paintcheck] arena: FAILED"; fail=1
+fi
+fi
+
+if want kill; then
+# 4. a process killed in the sky: K (its own user:// to keep its identity), L stays. The server lays K down at its start place (never in the
+# sky) and K's identity, connected again as R, wakes there with its pack and cash.
+A4="$OUT/paintcheck_kill_server.log"
+tc_server 700 120 "$A4" --server --port $((PORT + 3)) $WORLD --systems network --paintmatch --paintmin 2
+P4=$((PORT + 3))
+mkdir -p "$OUT/userdata_paintcheck_K"; rm -f "$OUT/paintcheck_K.log" "$OUT/paintcheck_R.log"
+( tc_userdata "$OUT/userdata_paintcheck_K"; tc_client 400 "$OUT/paintcheck_K.log" --connect 127.0.0.1:$P4 --name PaintK $WORLD $CLIENT --paintnet K ) & K=$!
+tc_client 600 "$OUT/paintcheck_L.log" --connect 127.0.0.1:$P4 --name PaintL $WORLD $CLIENT --paintnet L & L=$!
+wait $K
+HOME_K=$(grep -ao "\[paintnet K\] home [-0-9.,]*" "$OUT/paintcheck_K.log" | head -1 | sed 's/.*home //')
+echo "[paintcheck] K was killed in the sky; it started at $HOME_K"
+until grep -aq "PN L kgone" "$OUT/paintcheck_L.log" || ! kill -0 $L 2>/dev/null; do sleep 2; done
+( tc_userdata "$OUT/userdata_paintcheck_K"; tc_client 300 "$OUT/paintcheck_R.log" --connect 127.0.0.1:$P4 --name PaintK $WORLD $CLIENT --paintnet R --painthome "$HOME_K" ) & R=$!
+wait $L $R
+tc_stop
+grep -ah "FAIL" "$OUT/paintcheck_L.log" "$OUT/paintcheck_R.log" || true
+grep -ah "\[sleepers\].*\(paint\|asleep\)" "$A4" | tail -3
+# K prints its result and dies: three results (K, L, R)
+if tc_ok 3 "$OUT/paintcheck_K.log" "$OUT/paintcheck_L.log" "$OUT/paintcheck_R.log" && grep -q "returned to\|return place\|falls asleep at" "$A4"; then
+  echo "[paintcheck] killed process: ok"
+else
+  echo "[paintcheck] killed process: FAILED"; fail=1
+fi
+fi
+
+if want crash; then
+# 5. the server killed in the sky (user://paint_returns.json) and started again: M's identity wakes at its start place with pack and cash
+A5="$OUT/paintcheck_crash_server.log"
+tc_server 400 120 "$A5" --server --port $((PORT + 4)) $WORLD --systems network --paintmatch --paintmin 2
+P5=$((PORT + 4))
+mkdir -p "$OUT/userdata_paintcheck_M"; rm -f "$OUT/paintcheck_M.log" "$OUT/paintcheck_N.log" "$OUT/paintcheck_Q.log"
+( tc_userdata "$OUT/userdata_paintcheck_M"; tc_client 300 "$OUT/paintcheck_M.log" --connect 127.0.0.1:$P5 --name PaintM $WORLD $CLIENT --paintnet M ) & M=$!
+tc_client 300 "$OUT/paintcheck_N.log" --connect 127.0.0.1:$P5 --name PaintN $WORLD $CLIENT --paintnet N & N=$!
+until { grep -aq "PN M in the sky\|in the sky" "$OUT/paintcheck_M.log" && grep -aq "in the sky" "$OUT/paintcheck_N.log"; } || ! kill -0 $M 2>/dev/null; do sleep 2; done
+find "$OUT/userdata_paintcheck" -name paint_returns.json | head -2
+tc_stop
+wait $M $N
+HOME_M=$(grep -ao "\[paintnet M\] home [-0-9.,]*" "$OUT/paintcheck_M.log" | head -1 | sed 's/.*home //')
+echo "[paintcheck] the server was killed in the sky; M started at $HOME_M; the file: $(find "$OUT/userdata_paintcheck" -name paint_returns.json | head -1)"
+tc_server 300 120 "$A5.2" --server --port $P5 $WORLD --systems network --paintmatch --paintmin 2
+( tc_userdata "$OUT/userdata_paintcheck_M"; tc_client 300 "$OUT/paintcheck_Q.log" --connect 127.0.0.1:$P5 --name PaintM $WORLD $CLIENT --paintnet Q --painthome "$HOME_M" )
+tc_stop
+grep -ah "FAIL" "$OUT/paintcheck_Q.log" || true
+grep -ah "lie down at their return place" "$A5.2"
+if tc_ok 3 "$OUT/paintcheck_M.log" "$OUT/paintcheck_N.log" "$OUT/paintcheck_Q.log" && grep -q "lie down at their return place" "$A5.2" \
+   && ! find "$OUT/userdata_paintcheck" -name paint_returns.json | grep -q .; then
+  echo "[paintcheck] server killed in the sky: ok"
+else
+  echo "[paintcheck] server killed in the sky: FAILED"; fail=1
+fi
+fi
+
+# 6. pictures (PICS=1 PHASES=pics): V (windowed) and W: the arena from a spawn with the other in view, the horizon, the sky, the way back
+if want pics; then
+  mkdir -p "$OUT/paint_enter"
+  A6="$OUT/paintcheck_pics_server.log"
+  tc_server 400 120 "$A6" --server --port $((PORT + 5)) $WORLD --systems network --paintmatch --paintmin 2
+  tc_client 360 "$OUT/paintcheck_W.log" --connect 127.0.0.1:$((PORT + 5)) --name PaintW $WORLD $CLIENT --paintnet W & W=$!
+  tc_client 360 "$OUT/paintcheck_V.log" --windowed --connect 127.0.0.1:$((PORT + 5)) --name PaintV --resolution 1280x720 $WORLD $CLIENT --paintnet V & V=$!
+  wait $V $W
+  tc_stop
+  grep -ah "FAIL" "$OUT/paintcheck_V.log" "$OUT/paintcheck_W.log" || true
+  if tc_ok 2 "$OUT/paintcheck_V.log" "$OUT/paintcheck_W.log"; then echo "[paintcheck] pictures: ok ($OUT/paint_enter)"; else echo "[paintcheck] pictures: FAILED"; fail=1; fi
+fi
+
+if [ $fail = 0 ]; then echo "[paintcheck] RESULT: ok"; exit 0; fi
 echo "[paintcheck] RESULT: FAILED (see $OUT/paintcheck_*.log)"; exit 1

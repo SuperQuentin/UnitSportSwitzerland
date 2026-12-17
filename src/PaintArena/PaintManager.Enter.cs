@@ -19,6 +19,9 @@ public partial class PaintManager
     /// <summary>Puts the local player on the ground at a place (<c>Teleporter</c>): false when it cannot.</summary>
     public Func<GlobalPos, bool> Teleport { get; set; } = _ => false;
 
+    /// <summary>The local player is inside an arena in the sky: what belongs to the valley under it (ambient sound) is off.</summary>
+    public static bool InArena => Instance?.InMatch == true;
+
     /// <summary>This client is lent to an arena and not yet given back.</summary>
     public bool InMatch { get; private set; }
     /// <summary>The place the player goes back to; null outside a match. What the map shows meanwhile.</summary>
