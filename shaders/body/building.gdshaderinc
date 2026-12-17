@@ -1007,6 +1007,69 @@ vec3 barn_boards(vec3 col, float u, float y, float px) {
     return mix(c, col * 0.12, gap * fine_detail(0.02, px));
 }
 
+// --- lowland and valley villages' houses (#2529, docs/notes/terrain/village-houses.md) ----------------------------------
+// They ride in the wall dress channel (relief_dress 100 + the look, VillageHouses.Frame), not the alpha: 7 a Vaud and Geneva
+// farmhouse, 8 a Bernese one, 9 a Valais valley stone house, 10 an old village house. On a farmhouse relief_len is where the
+// barn is along the run in facade u: under 499 past it, 500 + s short of s, 499 nowhere, 999 the whole run.
+// smooth value noise, 0..1, a cell a unit
+float lowland_noise(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+
+bool lowland_barn(float place, float u) {
+    return place > 998.5 || (place < 498.5 ? place > 0.0 && u > place : place > 499.5 && u < place - 500.0);
+}
+
+// A farmhouse barn's big door by the dwelling, on a long wall (its barn place a split, not a whole run): x the door's
+// shape across (0 outside, else 1), y its timber's u. A Vaud barn's door is arched in a stone surround, a Bernese one's square.
+vec2 lowland_door(int reg, float place, float u, float y) {
+    if (place > 998.5 || (place > 498.5 && place < 499.5) || place <= 0.0) return vec2(0.0);
+    float s = place < 498.5 ? place : place - 500.0;
+    float near_ = place < 498.5 ? u - s : s - u;   // metres into the barn from the split
+    float mid = 2.9, half_w = 1.8;
+    float x = near_ - mid;
+    if (abs(x) > half_w + 0.25) return vec2(0.0);
+    float top = reg == 7 ? 2.6 + sqrt(max(half_w * half_w - x * x, 0.0)) * 0.9 : 3.8;
+    if (y > top + 0.25) return vec2(0.0);
+    bool inside = abs(x) < half_w && y < top;
+    return vec2(inside ? 1.0 : (reg == 7 ? 0.5 : 0.0), near_);
+}
+
+// A lowland village's wall: col the wall colour (render, timber or rubble), u metres along, y metres up, storey_h the storey.
+vec3 lowland_wall(int reg, vec3 col, bool barn, float place, float u, float y, float px, float storey_h) {
+    if (reg == 9) {
+        // a Valais valley house: rubble under a lime wash, worn off in soft-edged patches, most of all low on the wall
+        vec3 stone = rubble_stone(col, u, y, px);
+        float wash = 0.65 * lowland_noise(vec2(u, y) / 2.4) + 0.35 * lowland_noise(vec2(u, y) / 0.8 + 7.3) + 0.04 * min(y, 4.0);
+        return mix(stone, mix(stone, vec3(0.84, 0.82, 0.77), 0.72), smoothstep(0.46, 0.54, wash));
+    }
+    if (reg == 10) {
+        return col;   // an old village house: its render (small windows, no bands)
+    }
+    vec3 white = vec3(0.86, 0.84, 0.79);   // whitewashed masonry
+    if (!barn) {
+        // the dwelling: render (Vaud), or a Bernese house's timber storeys over its whitewashed ground storey
+        if (reg == 8) {
+            return y < storey_h ? white : chalet_logs(col, u, y, px);
+        }
+        return col;
+    }
+    // the barn: a Vaud barn's masonry to the hay floor, a Bernese one's low stone footing; boards above; its big door
+    vec3 wood = reg == 8 ? col * 0.92 : vec3(0.46, 0.37, 0.28);
+    vec3 masonry = reg == 8 ? white : col * 0.95;
+    vec3 c = y < (reg == 8 ? 1.0 : 2.8) ? masonry : barn_boards(wood, u, y, px);
+    vec2 door = lowland_door(reg, place, u, y);
+    if (door.x > 0.75) {
+        c = barn_boards(reg == 8 ? col * 0.7 : vec3(0.30, 0.22, 0.15), door.y, y, px);
+    } else if (door.x > 0.25) {
+        c = vec3(0.80, 0.78, 0.72);   // a Vaud door's limestone surround
+    }
+    return c;
+}
+
 // A granary's stilts (#2283): the dark gap under its log box, darkest at the back; the posts and their round stone
 // slabs are geometry in front of it (BuildingMeshBuilder.AppendGranary). y metres up from the foot.
 const float GRANARY_STILTS = 1.0;   // metres: the gap under the box, to the slabs' tops (Granaries.Stilts)
@@ -1204,19 +1267,32 @@ void fragment() {
     ont = ont >= 31 ? 0 : ont;
     // a mountain village's look (#2255): a chalet's masonry ground storey under log storeys, or rubble stone
     int reg = castle || garage_wall || roof_kind > 0.5 || ont > 0 || facade.y < 0.0 ? 0 : regional_look(COLOR.a);
+    // a lowland village's look (#2529): from the wall dress channel, and where a farmhouse's barn is
+    float barn_at = 0.0;
+    if (!castle && !garage_wall && roof_kind < 0.5 && ont == 0 && facade.y >= 0.0 && relief_dress > 99.5) {
+        reg = int(relief_dress + 0.5) - 100;
+        barn_at = relief_len;
+    }
+    bool barn_part = (reg == 7 || reg == 8) && lowland_barn(barn_at, facade.x);
     if (reg > 0) {
         float rpx = max(fwidth(facade.x), detail * max(wall_frame.z, 0.5));
         float y_m = facade.y * max(wall_frame.z, 0.5);
         // a chalet's ground storey; a barn's stable (its facade in metres: the first 2.4 m)
         bool base = reg < 3 ? facade.y < 1.0 && storey_count > 1.5 : reg == 5 && y_m < 2.4 && storey_count > 4.5;
 #ifdef STANDALONE
-        if (base) {
+        if (reg >= 7) {
+            // a lowland house (#2529): the barn's boards and the Bernese house's white ground storey, flat
+            col = barn_part && y_m >= (reg == 8 ? 1.0 : 2.8) ? (reg == 8 ? col * 0.92 : vec3(0.46, 0.37, 0.28))
+                : reg == 8 && (barn_part || y_m < max(wall_frame.z, 0.5)) ? vec3(0.86, 0.84, 0.79) : col;
+        } else if (base) {
             col = vec3(0.70, 0.68, 0.62);
         } else if (reg == 4 && y_m < GRANARY_STILTS) {
             col = vec3(0.05);
         }
 #else
-        if (reg == 3 || reg == 6) {
+        if (reg >= 7) {
+            col = lowland_wall(reg, col, barn_part, barn_at, facade.x, y_m, rpx, max(wall_frame.z, 0.5));
+        } else if (reg == 3 || reg == 6) {
             col = rubble_stone(col, facade.x, y_m, rpx);
         } else if (reg == 4) {
             // a granary: its log box over the stilts' dark gap
@@ -1281,6 +1357,16 @@ void fragment() {
         // a chalet's and a stone house's windows are smaller (#2255)
         vec2 wlo = reg > 0 ? vec2(0.36, 0.36) : vec2(0.30, 0.32);
         vec2 whi = reg > 0 ? vec2(0.64, 0.72) : vec2(0.70, 0.76);
+        if (reg == 8 && facade.y >= 1.0) {
+            // a Bernese farmhouse's timber storeys: a band of windows, mullion to mullion (#2529)
+            wlo = vec2(0.08, 0.40);
+            whi = vec2(0.92, 0.72);
+        } else if (reg == 9) {
+            // a Valais stone house's small openings, each a little off the grid
+            float j = hash(vec2(floor(facade.x / window_spacing), floor(facade.y)) + 5.3) * 0.08 - 0.04;
+            wlo = vec2(0.40 + j, 0.40);
+            whi = vec2(0.60 + j, 0.66);
+        }
         bool in_row = wall_v > wlo.y && wall_v < whi.y;
         bool in_col = col_u > wlo.x && col_u < whi.x;
         vec2 cell = vec2(floor(u / window_spacing), floor(facade.y));
@@ -1303,11 +1389,13 @@ void fragment() {
         vec2 q = vec2(col_u * window_spacing, wall_v * storey_h);
         // a hall venue's ground storey (BlindGroundFlag, #1250) has no windows; the storeys above keep theirs
         bool windowed = facade.y > 0.35 && garage_flag < 2.5 && !(garage_flag > 0.1 && garage_flag < 0.5 && facade.y < 1.0)
-            && reg < 4; // a granary, barn or rustico has none (#2283)
+            && (reg < 4 || reg >= 7 && !barn_part); // a granary, barn or rustico has none (#2283), nor a farmhouse's barn (#2529)
 
         // shutters on some houses, not on blocks of flats or a church: one paint a house
         float house = hash(floor(pattern_xz(world_pos) / 24.0) + 0.37);
-        bool shuttered = reg == 1 || reg == 2 || reg == 3 && house < 0.7 || house < 0.55 && storey_h < 3.6 && storey_count < 5.5;
+        bool shuttered = reg == 8 ? false   // a Bernese window band has none
+            : reg == 1 || reg == 2 || reg == 3 && house < 0.7 || (reg == 7 || reg == 10) && house < 0.85 || reg == 9 && house < 0.5
+            || house < 0.55 && storey_h < 3.6 && storey_count < 5.5;
         vec3 paint = house < 0.2 ? vec3(0.17, 0.34, 0.21) : house < 0.32 ? vec3(0.46, 0.12, 0.10)
                    : house < 0.44 ? vec3(0.36, 0.24, 0.14) : vec3(0.36, 0.43, 0.47);
         float leaf_w = (hi.x - lo.x) * 0.5;
@@ -1347,7 +1435,8 @@ void fragment() {
             vec3 ray = normalize(world_pos - CAMERA_POSITION_WORLD);
             vec3 d = vec3(dot(ray, along), ray.y, -dot(ray, out_n));
             int side;
-            float th = recess_trace(q, d, lo, hi, window_recess * legible, side);
+            // an old house's walls are thicker (#2529): its glass sits deeper
+            float th = recess_trace(q, d, lo, hi, window_recess * (reg == 7 || reg == 9 || reg == 10 ? 1.6 : 1.0) * legible, side);
             vec2 gq = q + d.xy * th;
             float shade = mix(0.55, 1.0, recess_sun(gq, d.z * th, sun_f, lo, hi));
 
