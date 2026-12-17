@@ -94,6 +94,9 @@ public partial class BotDirector : Node
         if (CmdArgs.Int("--bots") is int n && n > 0)
             GetTree().CreateTimer(1.0).Timeout += () => AddAround(SpawnPoint.ParseLv95("--botsat") ?? (SpawnPoint.DefaultLv95E, SpawnPoint.DefaultLv95N), n);
         _log = CmdArgs.Has("--botlog");
+        if (!BodyProfiler.Main) return;
+        AddChild(new BodyProfiler.PhaseMark(true));
+        AddChild(new BodyProfiler.PhaseMark(false));
     }
 
     private bool _log;
@@ -214,11 +217,11 @@ public partial class BotDirector : Node
     public override void _PhysicsProcess(double delta)
     {
         Clock += delta;
+        BodyProfiler.Report(Now);
         if (_bots.Count == 0) return;
         long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
         using (BodyProfiler.Time(BodyProfiler.Slot.Brains, true)) RunBots();
         ServerStats.Ran("bots", t0);
-        BodyProfiler.Report(Now);
     }
 
     private void RunBots()
