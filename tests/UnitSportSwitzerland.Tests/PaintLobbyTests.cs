@@ -47,6 +47,18 @@ public class PaintLobbyTests
     }
 
     [Fact]
+    public void A_server_with_one_as_the_minimum_starts_and_plays_a_one_player_match()
+    {
+        var l = new PaintLobbies { MinPlayers = 1 };
+        Run(l, 10, "open", 0);
+        Assert.Equal("Starting.", Run(l, 10, "start", 1));
+        l.Tick(1 + PaintMatchState.CountdownSeconds + 0.1);
+        Assert.Equal(PaintPhase.Playing, l.Games[0].Phase);
+        l.Tick(1 + PaintMatchState.CountdownSeconds + PaintMatchState.PlaySeconds + 0.2);
+        Assert.Equal(PaintPhase.Reveal, l.Games[0].Phase);
+    }
+
+    [Fact]
     public void The_opener_role_passes_on_and_an_empty_lobby_closes()
     {
         var l = new PaintLobbies();

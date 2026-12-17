@@ -191,7 +191,7 @@ public sealed class PaintMatchState
                 }
                 break;
             case PaintPhase.Countdown:
-                if (now >= PlayingAt) { Phase = PaintPhase.Playing; CheckEmptyTeam(now); }
+                if (now >= PlayingAt) { Phase = PaintPhase.Playing; if (MinPlayers > 1) CheckEmptyTeam(now); }   // a server that allows one player (--paintmin 1, a test flag) plays against nobody
                 break;
             case PaintPhase.Playing:
                 if (now >= EndsAt) EnterReveal(now);
