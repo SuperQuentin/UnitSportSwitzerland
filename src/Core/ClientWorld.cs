@@ -2878,6 +2878,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         }
         if (@event.IsActionPressed(PlayerInput.InteractMount))
         {
+            if (PaintArena.PaintManager.InArena) return;   // the arena has nothing to interact with, and no travel menu (#2408)
             if (_onFoot && LocalPlayer is { } lp && lp.TryInteract()) return;
             // A pad has no spare face button for the picker, so Y still opens it when there is
             // nothing to act on. A keyboard player is told where it went instead of being

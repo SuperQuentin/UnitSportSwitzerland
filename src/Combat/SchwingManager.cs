@@ -191,6 +191,7 @@ public partial class SchwingManager : Node
     /// <summary>Why these two cannot wrestle now, or null: both on foot, up, close, and on ground that is not a roof or a wall.</summary>
     private string? Refusal(long a, long b)
     {
+        if (Core.Rounds.Playing(a) || Core.Rounds.Playing(b)) return "[schwing] Not during a match: everyone there plays on equal terms.";
         var pa = Body(a);
         var pb = Body(b);
         if (pa == null || pb == null) return "[schwing] That player is not here.";

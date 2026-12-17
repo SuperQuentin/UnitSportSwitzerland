@@ -488,6 +488,7 @@ public partial class ServerWorld : Node3D, IOriginContainer
         var paint = _paint = PaintArena.PaintManager.CreateServer(_chat, _players);
         AddChild(paint);
         _chat.Paint = paint;
+        invites.Playing = Rounds.Playing;   // nobody in a match sends or gets an invite (a fight challenge, a trade-like ask...)
         if (_interest != null)
         {
             _interest.Together = (a, b) => race.SameRace(a, b) || passengers.Together(a, b) || br.Together(a, b) || vs.Together(a, b) || paint.Together(a, b);

@@ -173,6 +173,7 @@ public partial class FightManager : Node
     /// <summary>Why these two cannot fight now, or null: both on foot, up, and close.</summary>
     private string? Refusal(long a, long b)
     {
+        if (Core.Rounds.Playing(a) || Core.Rounds.Playing(b)) return "[fight] Not during a match: everyone there plays on equal terms.";   // a paint match, a Battle Royale, Versteckis
         if (Aura?.InMatch(a) == true || Aura?.InMatch(b) == true) return "[fight] Not during an aura battle.";
         if (Schwing?.InMatch(a) == true || Schwing?.InMatch(b) == true) return "[fight] Not during a Schwingen bout.";
         var pa = Body(a);

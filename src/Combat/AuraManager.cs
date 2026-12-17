@@ -210,6 +210,7 @@ public partial class AuraManager : Node
     /// <summary>Why these two cannot battle now, or null: both on foot, up, and close.</summary>
     private string? Refusal(long a, long b)
     {
+        if (Core.Rounds.Playing(a) || Core.Rounds.Playing(b)) return "[aura] Not during a match: everyone there plays on equal terms.";
         var pa = Body(a);
         var pb = Body(b);
         if (pa == null || pb == null) return "[aura] That player is not here.";

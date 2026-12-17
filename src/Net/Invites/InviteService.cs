@@ -103,6 +103,8 @@ public partial class InviteService : Node
     {
         sent = null;
         if (!_kinds.TryGetValue(kind, out var k)) return $"No invites for '{kind}' here.";
+        // nobody playing a match (a paint arena, a Battle Royale, Versteckis) sends or gets an invite: they play on equal terms (#2408)
+        if (Playing != null && (Playing(from) || to != Invite.Everyone && Playing(to))) return "Not during a match.";
         if (to < 0) return "Bots are not invited: they join by themselves.";
         if (to != Invite.Everyone && !Peers.Contains(to)) return "That player is not online.";
         if (k.Mutual && to != Invite.Everyone && _book.Reverse(kind, from, to) is { } theirs)
@@ -127,6 +129,9 @@ public partial class InviteService : Node
             else if (Connected(peer)) RpcId(peer, MethodName.Gone, i.Id);
         }
     }
+
+    /// <summary>Server: whether a peer plays a round right now (<c>Rounds.Playing</c>): no invite goes to it or from it.</summary>
+    public Func<long, bool>? Playing { get; set; }
 
     /// <summary>Server: every open <paramref name="kind"/> invite asking <paramref name="peer"/> is void (they are in that very thing now), whatever its key.</summary>
     public void DismissAll(string kind, long peer)

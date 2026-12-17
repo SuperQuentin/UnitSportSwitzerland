@@ -2346,7 +2346,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
 
     /// <summary>On foot and free to move the body: what an emote (#404), or any dance, needs.</summary>
     public bool CanEmote => Ride == RideKind.OnFoot && !KnockedOut && !Downed && !_sliding && !_swimming && !_carried && _deadTimer <= 0 && !InDuel
-        && PropWalk?.Invoke(this) == null;
+        && PaintMode == null && PropWalk?.Invoke(this) == null;   // no dance or gesture in a paint match: it moves the body
 
     /// <summary>Indoors, the chess type beat heard here (#370): E dances, as outdoors to any music.</summary>
     public bool RatBeatHere(bool heard) =>
@@ -2978,6 +2978,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         if (Ragdolled || Downed) return true;
         // in a fist fight (#495) or an aura battle (#907) the hands are busy
         if (InDuel) return true;
+        // a paint match (#2408): the marker is all there is; no free-roam interaction (a player, a pickup, a seat, a door, a radio, a dance) works in the arena
+        if (PaintMode != null) return true;
         // a ski lift (#912): board at its bottom station, on foot or on skis; let go of a drag lift
         if (TryLift()) return true;
         // on a crane's ladder nothing; at its controls, let go of them (#618)
