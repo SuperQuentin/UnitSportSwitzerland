@@ -10,8 +10,17 @@ namespace UnitSport.Terrain;
 /// (S11) adds the mountain villages' farm buildings: a Valais granary (Stadel, Mazot, Raccard: a log box lifted off the
 /// ground on posts capped by round stone slabs, the "mushrooms" that keep the mice out), a barn (larch boards with air
 /// between them over a rubble stable storey), and a Ticino rustico (a windowless stone barn or stall).
+/// #2529 (S25) adds the lowland and valley villages' houses (<see cref="VillageHouses"/>): a Vaud and Geneva farmhouse (dwelling
+/// and barn under one long roof, the barn's big door, its boarded upper storey), a Bernese farmhouse (whitewashed ground
+/// storey, timber storeys with a band of windows, the barn behind under the same huge roof), a Valais valley stone house
+/// (rubble, half lime-washed, small windows), and an old village house (thick walls, small windows, no bands). These ride
+/// to the shader in the wall dress channel, not the alpha (<see cref="RegionalLooks.Dressed"/>).
 /// </summary>
-public enum RegionalLook : byte { None = 0, Chalet = 1, DarkChalet = 2, TicinoStone = 3, Granary = 4, Barn = 5, Rustico = 6 }
+public enum RegionalLook : byte
+{
+    None = 0, Chalet = 1, DarkChalet = 2, TicinoStone = 3, Granary = 4, Barn = 5, Rustico = 6,
+    VaudFarm = 7, BerneseFarm = 8, ValaisStone = 9, OldVillage = 10,
+}
 
 /// <summary>
 /// Which buildings wear a <see cref="RegionalLook"/>, and how it is carried to the shader: the wall colour's alpha holds
@@ -61,6 +70,31 @@ public static class RegionalLooks
             ? RegionalLook.Chalet : RegionalLook.None;
     }
 
+    /// <summary>
+    /// A building's look wherever it stands: a mountain village's (<see cref="MountainVillage"/>, <see cref="Of"/>), else a
+    /// lowland or valley village's (<see cref="VillageHouses"/>, #2529). The one entry the mesh builder, the far stand-in and
+    /// the balconies ask.
+    /// </summary>
+    public static RegionalLook Pick(string canton, float altitude, SettlementClass place, Building b, bool pitched, uint seed, out RegionalLook village)
+    {
+        village = canton.Length == 0 ? RegionalLook.None : MountainVillage(canton, altitude, place);
+        if (village != RegionalLook.None) return Of(village, b, pitched, seed);
+        var region = VillageHouses.Region(canton, altitude, place);
+        if (region == LowlandRegion.None || !pitched) return RegionalLook.None;
+        var (_, length, width) = VillageHouses.Extent(b);
+        return VillageHouses.Of(region, b, pitched, length, width, place == SettlementClass.CityResidential);
+    }
+
+    /// <summary>The first dress code of a look carried in the wall dress channel (CUSTOM0.w, as S21's town dress, #2459).</summary>
+    public const int DressBase = 100;
+
+    /// <summary>
+    /// Whether a look rides in the wall dress channel (<see cref="VillageHouses.Frame"/>: dress <see cref="DressBase"/> + the
+    /// look) rather than the wall colour's alpha: S25's and every later look. The alpha has room for seven looks (bytes 248-254,
+    /// the S3 and S11 ones); the dress channel for any number.
+    /// </summary>
+    public static bool Dressed(RegionalLook look) => look >= RegionalLook.VaudFarm;
+
     /// <summary>S1's settlement class at a building's footprint middle (the tile's map, computed once per tile).</summary>
     public static SettlementClass PlaceOf(BuildingTile tile, Building b)
     {
@@ -95,6 +129,42 @@ public static class RegionalLooks
 
     /// <summary>A farm building: a barn, stable or granary (GWR 1271/1276-1278) or a minor building with no dwelling (1274).</summary>
     public static bool Farm(Building b) => b.Kind is BuildingKind.Agricultural or BuildingKind.Annex;
+
+    /// <summary>
+    /// <c>--no-lowland-barns</c> (#2531, S27): the farm buildings below the mountains as before, the kind's flat timber or the
+    /// garage's band (with <see cref="TownBlocks"/>' village barns off too), for before/after shots.
+    /// </summary>
+    public static bool LowlandOff { get; set; } = System.Environment.GetCommandLineArgs().Contains("--no-lowland-barns");
+
+    /// <summary>
+    /// A farm building below the mountains (#2531, S27): a barn, shed or stable of a Plateau, Jura or Emmental village or
+    /// farm, where <see cref="MountainVillage"/> gives no look. It wears <see cref="RegionalLook.Barn"/>'s boards over a stone
+    /// stable storey (the shader's barn), under a tiled roof (<see cref="LowlandRoof"/>) and in its region's timber
+    /// (<see cref="LowlandWall"/>). Built before 1980 or of no known year (a new farm shed is a steel hall), pitched, and no
+    /// taller than a barn; never in a town (a town block filed as a barn is <see cref="TownBlocks"/>' building).
+    /// </summary>
+    public static bool LowlandBarn(SettlementClass place, Building b, bool pitched) =>
+        !LowlandOff && pitched && Farm(b) && !TownBlocks.Town(place)
+        && (b.YearBuilt == 0 || b.YearBuilt < 1980) && b.MaxY - b.MinY is >= 2.5f and < 16f;
+
+    /// <summary>The cantons whose lowland barns are the Bernese and central kind: warm brown boards (the rest weather grey).</summary>
+    private static readonly HashSet<string> BrownBarnCantons = new(StringComparer.OrdinalIgnoreCase)
+        { "BE", "LU", "SO", "AG", "ZG", "OW", "NW", "UR", "SZ", "ZH", "TG", "SG", "AR", "AI", "GL", "SH", "BL", "BS" };
+
+    /// <summary>
+    /// A lowland barn's boards (sRGB): the Emmental's and the Mittelland's warm brown, or the Vaud, Geneva, Fribourg and Jura
+    /// barns' boards weathered silver-grey over their stone ground storey.
+    /// </summary>
+    public static Color LowlandWall(string canton, uint seed) => BrownBarnCantons.Contains(canton)
+        ? ((seed & 1) == 0 ? new Color(0.50f, 0.35f, 0.21f) : new Color(0.44f, 0.31f, 0.19f))
+        : ((seed & 1) == 0 ? new Color(0.55f, 0.49f, 0.42f) : new Color(0.49f, 0.43f, 0.36f));
+
+    /// <summary>A lowland barn's roof (sRGB): old red-brown clay tiles, darker than a house's.</summary>
+    public static Color LowlandRoof(uint seed) =>
+        (seed & 2) == 0 ? new Color(0.55f, 0.30f, 0.22f) : new Color(0.48f, 0.27f, 0.21f);
+
+    /// <summary>A lowland barn's eaves: a long, low roof far past its walls over the threshing floor's door.</summary>
+    public static readonly RoofOverhangs.Reach LowlandReach = new(1.0f, 0.8f);
 
     /// <summary>
     /// A Valais farm building this small or smaller in plan is a granary (Stadel, Mazot, Raccard: 4 x 4 m to 6 x 8 m); a
@@ -139,17 +209,18 @@ public static class RegionalLooks
     /// village's big blocks of flats and hotels: plaster walls, wooden balconies).
     /// </summary>
     public static RegionalLook BalconyLook(RegionalLook place, RegionalLook look, Building b, bool pitched) =>
-        look != RegionalLook.None ? look
+        look != RegionalLook.None && !Dressed(look) ? look
+        : Dressed(look) ? RegionalLook.None
         : place is RegionalLook.Chalet or RegionalLook.DarkChalet && pitched && Big(b)
           && b.Kind is BuildingKind.Apartment or BuildingKind.Commercial ? place : RegionalLook.None;
 
     /// <summary>Whether a look's roof is laid in stone slabs (Ticino's piode, old Valais chalets').</summary>
     public static bool StoneRoof(RegionalLook look, ushort year) =>
         look is RegionalLook.TicinoStone or RegionalLook.Rustico
-        || look is RegionalLook.DarkChalet or RegionalLook.Granary or RegionalLook.Barn && (year == 0 || year < 1960);
+        || look is RegionalLook.DarkChalet or RegionalLook.Granary or RegionalLook.Barn or RegionalLook.ValaisStone && (year == 0 || year < 1960);
 
     /// <summary>The wall alpha that carries a look to the shader (1 for none).</summary>
-    public static float Alpha(RegionalLook look) => look == RegionalLook.None ? 1f : (255 - (int)look) / 255f;
+    public static float Alpha(RegionalLook look) => look == RegionalLook.None || Dressed(look) ? 1f : (255 - (int)look) / 255f;
 
     /// <summary>The roof alpha of a stone-slab roof (1 for tiles).</summary>
     public const float StoneRoofAlpha = 254f / 255f;
@@ -170,13 +241,42 @@ public static class RegionalLooks
             1 => new Color(0.58f, 0.57f, 0.55f),
             _ => new Color(0.66f, 0.62f, 0.55f),
         },
+        // S25 (#2529): a Vaud farmhouse's lime render, cream to ochre; a Bernese one's honey timber (the shader whitewashes
+        // its ground storey); a Valais house's rubble, warmer than Ticino's gneiss; an old village house's lime render
+        RegionalLook.VaudFarm => (seed % 3) switch
+        {
+            0 => new Color(0.87f, 0.81f, 0.67f),
+            1 => new Color(0.84f, 0.77f, 0.62f),
+            _ => new Color(0.89f, 0.85f, 0.75f),
+        },
+        RegionalLook.BerneseFarm => (seed & 1) == 0 ? new Color(0.56f, 0.38f, 0.22f) : new Color(0.49f, 0.33f, 0.19f),
+        RegionalLook.ValaisStone => (seed % 3) switch
+        {
+            0 => new Color(0.62f, 0.58f, 0.52f),
+            1 => new Color(0.57f, 0.54f, 0.50f),
+            _ => new Color(0.65f, 0.59f, 0.50f),
+        },
+        RegionalLook.OldVillage => (seed % 4) switch
+        {
+            0 => new Color(0.88f, 0.85f, 0.78f),
+            1 => new Color(0.85f, 0.80f, 0.71f),
+            2 => new Color(0.81f, 0.79f, 0.75f),
+            _ => new Color(0.87f, 0.82f, 0.70f),
+        },
         _ => Colors.White,
     };
 
     /// <summary>A look's roof colour (sRGB): grey stone slabs, or a chalet's dark brown tiles and shingles.</summary>
     public static Color Roof(RegionalLook look, ushort year) => StoneRoof(look, year)
         ? new Color(0.47f, 0.46f, 0.44f)
-        : new Color(0.38f, 0.31f, 0.27f);
+        : look switch
+        {
+            // old hand-made tiles, weathered: a farmhouse's and an old village house's; a Valais house's newer roof
+            RegionalLook.VaudFarm or RegionalLook.OldVillage => new Color(0.53f, 0.31f, 0.23f),
+            RegionalLook.BerneseFarm => new Color(0.46f, 0.28f, 0.21f),
+            RegionalLook.ValaisStone => new Color(0.42f, 0.34f, 0.30f),
+            _ => new Color(0.38f, 0.31f, 0.27f),
+        };
 
     /// <summary>
     /// A chalet's eaves: far past the walls, the gable's verges most of all (Bernese chalets carry 1.5 m and more over the
@@ -189,6 +289,12 @@ public static class RegionalLooks
         RegionalLook.Granary => new RoofOverhangs.Reach(0.8f, 0.7f),
         RegionalLook.Barn => new RoofOverhangs.Reach(0.9f, 0.9f),
         RegionalLook.TicinoStone or RegionalLook.Rustico => new RoofOverhangs.Reach(0.35f, 0.25f),
+        // S25: a Vaud farmhouse's wide eave over its barn door (the avant-toit), a Bernese one's roof reaching far over
+        // every wall, a Valais stone house's close roof, an old village house's modest eaves
+        RegionalLook.VaudFarm => new RoofOverhangs.Reach(1.2f, 0.6f),
+        RegionalLook.BerneseFarm => new RoofOverhangs.Reach(1.5f, 1.2f),
+        RegionalLook.ValaisStone => new RoofOverhangs.Reach(0.4f, 0.3f),
+        RegionalLook.OldVillage => new RoofOverhangs.Reach(0.6f, 0.4f),
         _ => null,
     };
 }

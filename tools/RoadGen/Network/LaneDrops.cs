@@ -41,8 +41,10 @@ public static class LaneDrops
     }
 
     /// <summary>The lane changes' transitions; their lines go into <paramref name="lines"/> (the block's own paint).</summary>
-    public static List<RoadTransition> Plan(List<RoadSegment> segments, List<RoadPaint> lines, IEnumerable<List<RoadPaint>> allPaint, Stats stats)
+    public static List<RoadTransition> Plan(List<RoadSegment> segments, List<RoadPaint> lines, IEnumerable<List<RoadPaint>> allPaint, Stats stats,
+        MarkingRules? rules = null)
     {
+        var fw = rules?.Freeway;   // a country's own freeway lines (#2488); null: the Swiss ones
         var result = new List<RoadTransition>();
         // every piece end by its node, to see that nothing else meets there
         var at = new Dictionary<(long, long), int>();
@@ -146,7 +148,7 @@ public static class LaneDrops
                     };
                 }
         }
-        foreach (var t in result) lines.AddRange(Lines(t));
+        foreach (var t in result) lines.AddRange(Lines(t, fw));
         return result;
     }
 
@@ -242,21 +244,23 @@ public static class LaneDrops
         new(ReferenceEqualityComparer.Instance);
 
     /// <summary>The transition's Randlinien and lane lines (<see cref="PaintEmitter.CrossSectionLines"/>'s, along its lanes).</summary>
-    private static IEnumerable<RoadPaint> Lines(RoadTransition t)
+    private static IEnumerable<RoadPaint> Lines(RoadTransition t, FreewayMarkings? fw)
     {
         if (!_lineRanges.Remove(t, out var r)) yield break;
         var w = t.Segment;
         bool forward = w.Attributes.OneWay > 0;
-        float edge = PaintEmitter.HighSpeedEdge(w.Class);
-        var (dash, gap) = PaintEmitter.Leitlinie(w);
+        float edge = fw?.Line ?? PaintEmitter.HighSpeedEdge(w.Class), line = fw?.Line ?? PaintEmitter.LineWidth;
+        var (dash, gap) = fw is null ? PaintEmitter.Leitlinie(w) : (fw.Dash, fw.Gap);
+        uint leftRgba = fw?.LeftEdgeRgba ?? PaintEmitter.White;
         int Index(int id) => t.Strips.FindIndex(x => x.Id == id);
         double scale = r.Own / Math.Max(1e-6, r.Length);
         // a travel range to the drawing's stations
         (double From, double To) Drawn(double a, double b) => forward ? (a * scale, b * scale) : ((r.Length - b) * scale, (r.Length - a) * scale);
-        RoadPaint Solid(int boundary, double offset) => RoadPaint.AlongTransition(t, boundary, PaintType.WhiteSolid, PaintEmitter.White, edge, 0, 0, offset, 0, double.PositiveInfinity);
+        RoadPaint Solid(int boundary, double offset, uint rgba = PaintEmitter.White) => RoadPaint.AlongTransition(t, boundary,
+            rgba == PaintEmitter.White ? PaintType.WhiteSolid : PaintType.YellowSolid, rgba, edge, 0, 0, offset, 0, double.PositiveInfinity);
         int first = Index(10), last = Index(10 + r.N - 1);
         // the left Randlinie just outside the first lane, the right one outside the last (following its taper)
-        yield return forward ? Solid(first, -edge * 0.5) : Solid(first + 1, edge * 0.5);
+        yield return forward ? Solid(first, -edge * 0.5, leftRgba) : Solid(first + 1, edge * 0.5, leftRgba);
         yield return forward ? Solid(last + 1, edge * 0.5) : Solid(last, -edge * 0.5);
         for (int j = 0; j + 1 < r.N; j++)
         {
@@ -265,7 +269,7 @@ public static class LaneDrops
             if (b - a < 1) continue;
             var (from, to) = Drawn(a, b);
             int boundary = forward ? Index(10 + j + 1) : Index(10 + j);
-            yield return RoadPaint.AlongTransition(t, boundary, PaintType.WhiteDashed, PaintEmitter.White, PaintEmitter.LineWidth, dash, gap, 0, from, to);
+            yield return RoadPaint.AlongTransition(t, boundary, PaintType.WhiteDashed, PaintEmitter.White, line, dash, gap, 0, from, to);
         }
     }
 }

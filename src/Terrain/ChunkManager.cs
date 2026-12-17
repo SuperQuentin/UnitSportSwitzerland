@@ -485,7 +485,8 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
         List<Construction.PitCut>? Pits = null, RoadSignBuilder.Label[]? SignNames = null,
         ArrayMesh?[]? BuildingProxies = null, ArrayMesh?[]? RoadCells = null, ArrayMesh?[]? RoadPaintCells = null,
         StopBuilder.Spot[]? StopSpots = null, ArrayMesh?[]? StreetLightCells = null, ArrayMesh?[]? Village = null,
-        ArrayMesh?[]? ClutterCells = null, StreetLife? StreetLife = null);
+        ArrayMesh?[]? ClutterCells = null, StreetLife? StreetLife = null,
+        ArrayMesh?[]? VineyardWalls = null, ArrayMesh?[]? VineyardStones = null, Vineyard.VineyardBuilder.VineCell?[]? VineRows = null);
 
     private Material? _roadMaterial;
     private Material? _buildingMaterial;
@@ -1695,6 +1696,9 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
                 // the village dressing (#2267), or none, likewise
                 if (result.Village != null || state.HasBuildings)
                     EnsureNode(result.Id, state).SetVillage(result.Village);
+                // the vineyards' walls and rows (#2530), or none, likewise
+                if (result.VineyardWalls != null || result.VineRows != null || state.HasBuildings)
+                    EnsureNode(result.Id, state).SetVineyard(result.VineyardWalls, result.VineyardStones, result.VineRows, PierMaterial);
                 // what was asked for, not what came back: a tile with no buildings at all (the lake)
                 // has no cells to show, and recording that as "not cells" rebuilt it forever
                 state.BuildingCells = state.PendingCells;
@@ -2272,6 +2276,11 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
         r.Sites?.Dispose();
         if (r.Village != null)
             foreach (var cell in r.Village) cell?.Dispose();
+        if (r.VineyardWalls != null)
+            foreach (var cell in r.VineyardWalls) cell?.Dispose();
+        if (r.VineyardStones != null)
+            foreach (var cell in r.VineyardStones) cell?.Dispose();
+
         if (r.Cranes != null)
             foreach (var crane in r.Cranes) crane.Dispose();
         if (r.BuildingCells != null)
@@ -2554,6 +2563,8 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
                 Interiors.DoorSpot[]? doors = null;
                 ArrayMesh? siteMesh = null;
                 ArrayMesh?[]? villageMesh = null;
+                ArrayMesh?[]? vineyardWalls = null, vineyardStones = null;
+                Vineyard.VineyardBuilder.VineCell?[]? vineRows = null;
                 Construction.CraneRig[]? craneRigs = null;
                 Vector3[]? siteFaces = null;
                 Vector3[]? officeFaces = null;
@@ -2625,17 +2636,20 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
                         // own trees, the same on every peer
                         var planTrees = treeList ?? await source.LoadTreesAsync(id, ct);
                         ct.ThrowIfCancellationRequested();
-                        if (StreetLightPlan.For(doorRoads, bTile, rawDoors, planTrees) is { } lightPlan
-                            && (lightPlan.Lights.Count > 0 || lightPlan.Trees.Count > 0))
+                        var lightPlan = StreetLightPlan.For(doorRoads, bTile, rawDoors, planTrees);
+                        // the lamps by the tile's street look, Ontario's cobra heads lit (#2470)
+                        var tileLights = StreetLightPlan.Lit(lightPlan, doorRoads);
+                        var planStreetTrees = lightPlan?.Trees ?? [];
+                        if (tileLights.Count > 0 || planStreetTrees.Count > 0)
                         {
-                            streetTrees = lightPlan.Trees;
-                            if (cells && lightMaterials is { } lm && StreetLights.Build(lightPlan.Lights, lightPlan.Trees) is { } lightCells)
+                            streetTrees = planStreetTrees;
+                            if (cells && lightMaterials is { } lm && StreetLights.Build(tileLights, planStreetTrees) is { } lightCells)
                             {
                                 streetLightCells = new ArrayMesh?[lightCells.Lights.Length];
                                 for (int c = 0; c < streetLightCells.Length; c++)
                                     streetLightCells[c] = StreetLights.CellMesh(lightCells.Lights[c], lightCells.Pools[c], lm.Lamp, lm.Pool);
                             }
-                            if (wantCollision) streetLightFaces = [.. StreetLights.CollisionFaces(lightPlan.Lights), .. StreetLights.TrunkFaces(lightPlan.Trees)];
+                            if (wantCollision) streetLightFaces = [.. StreetLights.CollisionFaces(tileLights), .. StreetLights.TrunkFaces(planStreetTrees)];
                         }
                         // the sidewalk clutter (#2297): on the kerb slots the lights left, from the same raw doors
                         if (StreetClutterPlan.For(doorRoads, bTile, rawDoors, planTrees) is { } clutter)
@@ -2692,7 +2706,7 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
                             var linkTrees = await source.LoadTreesAsync(id, ct);
                             ct.ThrowIfCancellationRequested();
                             if (StreetLightPlan.For(linkRoads, bTile, rawLinks, linkTrees) is { } linkPlan)
-                                streetLightFaces = [.. StreetLights.CollisionFaces(linkPlan.Lights), .. StreetLights.TrunkFaces(linkPlan.Trees)];
+                                streetLightFaces = [.. StreetLights.CollisionFaces(StreetLightPlan.Lit(linkPlan, linkRoads)), .. StreetLights.TrunkFaces(linkPlan.Trees)];
                             // and the solid clutter (#2297)
                             if (StreetClutterPlan.For(linkRoads, bTile, rawLinks, linkTrees) is { } linkClutter)
                                 clutterFaces = StreetClutterPlan.CollisionFaces(linkClutter);
@@ -2718,6 +2732,31 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
                                 villageMesh = villageCells.Select(c => c is { } d ? ChunkNode.ToPropMesh(d, pierMaterial!) : null).ToArray();
                             if (wantCollision && village.Faces.Length > 0)
                                 siteFaces = siteFaces is { Length: > 0 } ? [.. siteFaces, .. village.Faces] : village.Faces;
+                        }
+                    }
+
+                    // the vineyards (#2530): terrace walls traced off the lattice's risers, the steps up their steep paths and the
+                    // vine rows along the contour, from the land cover; the walls collide wherever collision is built (the server
+                    // reads the cover for them), the rows are scenery drawn near
+                    bool vineyardMeshWanted = wantBuildings && pierMaterial != null && nearField && grid.Stride == 1;
+                    if ((vineyardMeshWanted || wantCollision) && grid.Stride == 1)
+                    {
+                        var vineCover = cover ?? (wantCollision ? await source.LoadCoverAsync(id, ct) : null);
+                        if (Vineyard.VineyardBuilder.HasVineyard(vineCover))
+                        {
+                            var vineRoads = roadTile ?? await source.LoadRoadsAsync(id, ct);
+                            ct.ThrowIfCancellationRequested();
+                            if (Vineyard.VineyardBuilder.Build(id, grid, vineCover, vineRoads, bTile, vineyardMeshWanted, wantCollision) is { } vineyard)
+                            {
+                                ct.ThrowIfCancellationRequested();
+                                if (vineyard.WallCells is { } wallData)
+                                    vineyardWalls = wallData.Select(c => c is { } d ? ChunkNode.ToPropMesh(d, pierMaterial!) : null).ToArray();
+                                if (vineyard.StoneCells is { } stoneData)
+                                    vineyardStones = stoneData.Select(c => c is { } d ? ChunkNode.ToPropMesh(d, pierMaterial!) : null).ToArray();
+                                vineRows = vineyard.Vines;
+                                if (wantCollision && vineyard.Faces.Length > 0)
+                                    siteFaces = siteFaces is { Length: > 0 } ? [.. siteFaces, .. vineyard.Faces] : vineyard.Faces;
+                            }
                         }
                     }
                     Lap(StVillage, stageMs, clock);
@@ -2884,7 +2923,8 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
                     bridgeCollision, stageMs, doors, bores, waterLayer, lamps,
                     buildingCells, occluders?.Vertices, occluders?.Indices, siteMesh, craneRigs, plannedPits, signNames,
                     BuildingProxies: buildingProxies, RoadCells: roadCellMeshes, RoadPaintCells: roadPaintCells, StopSpots: stopSpots,
-                    StreetLightCells: streetLightCells, Village: villageMesh, ClutterCells: clutterCells, StreetLife: streetLife));
+                    StreetLightCells: streetLightCells, Village: villageMesh, ClutterCells: clutterCells, StreetLife: streetLife,
+                    VineyardWalls: vineyardWalls, VineyardStones: vineyardStones, VineRows: vineRows));
             }
             catch (OperationCanceledException)
             {

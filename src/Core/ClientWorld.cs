@@ -392,6 +392,13 @@ public partial class ClientWorld : Node3D, IOriginContainer
             AddChild(new Interiors.IkeaProbe { Name = "IkeaProbe" });
             return;
         }
+        // the street signs' plan on real tiles (#2462): no world, no server
+        if (Terrain.StreetSignCheck.ParseArgs())
+        {
+            MouseCapture.Disabled = true;
+            AddChild(new Terrain.StreetSignCheck { Name = "StreetSignCheck" });
+            return;
+        }
         // what balconies and regional looks cost on real tiles (#2255): no world, no server
         if (Terrain.BalconyCheck.ParseArgs())
         {
@@ -851,6 +858,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         if (Systems.On(Systems.Interiors)) AddChild(new Interiors.VenueSigns(Ground!));   // neon over every venue (#1232)
         if (Systems.On(Systems.Interiors)) AddChild(new Interiors.VenueFronts(_chunks));   // glazed fronts of shop units and venues (#1292)
         if (Systems.On(Systems.Interiors)) AddChild(new Interiors.ShopFronts(_chunks!.Ground));   // shop signs, awnings and goods on the fronts (#2261): the tiles VenueFronts dresses
+        if (Systems.On(Systems.Interiors)) AddChild(new Terrain.StreetSigns(_chunks!.Ground));   // street names, house numbers, one-way signs (#2462)
         if (Systems.On(Systems.Interiors)) AddChild(new Interiors.VenueTerraces(Ground!, WorldSource!));   // tables out front (#1243)
         if (Systems.On(Systems.Interiors)) AddChild(new World.StreetDwellers(Ground!));   // people on benches, at stops and windows (#2318)
         // the IKEA totem out by the road (#501), the same tile hook as the door signs
@@ -2355,6 +2363,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         StyleCommand.RebuildRequested -= OnRebuildRequested;
         StyleKit.Chosen -= OnStyleChosen;
         NearTrees.Forget();
+        Terrain.Vineyard.NearVines.Forget();
         Vehicles.VehicleManager.Refused -= Toast;
         Trainer.FtpWatch.Said -= Toast;
         Movie.MovieSession.Said -= Toast;
