@@ -171,6 +171,8 @@ public partial class PaintNetProbe
             Expect(GameClock.Now - released <= 1.0, $"within about a second of the last shot ({GameClock.Now - released:F2} s)");
             Say($"dsdone {Pm.ShotsSent - shots0}");
             GD.Print($"{Log} dive-shoot: {Pm.ShotsSent - shots0} shots, {Play.BodySounds - sounds0} pop/dive sounds, {Pm.HitsTold} confirmed hits");
+            // it stays under until U has looked: U's frames can be late and a P that walks off meanwhile shows no hidden shooter to look at
+            Expect(await Heard("U", "dshidseen", 120), "U has seen P hidden again");
             Hold(East, false);
             Expect(await Until(() => !Me!.PaintDiving, 5), "P stands up");
             await Walk(new[] { new Vector2(-8f, 1f) }, East);   // off its own paint: the forged dive below needs a floor with none
@@ -288,6 +290,7 @@ public partial class PaintNetProbe
         int n = done == null ? -1 : int.Parse(done.Split(' ')[1], CultureInfo.InvariantCulture);
         Expect(await Until(() => Pm.ShotsDrawn - shots0 >= n, 10) && Pm.ShotsDrawn - shots0 == n, $"every one of P's {n} shots from the dive reached U ({Pm.ShotsDrawn - shots0}): none refused");
         Expect(await Until(() => Pm.ShownOf(shooter) is { Figure: false }, 30), "and P is hidden again");   // P hides within a second of its own time: the wait is for the event, and a cap
+        Say("dshidseen");
     }
 
     /// <summary>What P forges, each said in the server's log as <c>refused: peer N what</c>: the script reads them.</summary>
