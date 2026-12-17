@@ -256,8 +256,8 @@ public static class LondonScript
             // From the west sidewalk of the south leg on a long lens (68 mm, 20° high), aimed from the stills (the sign stood
             // 28° right of the old aim at 36 mm): the northbound STOP + ALL-WAY sign a third in from the frame's right, the car at its line
             // left of it
-            new(0, OldNorth.Ahead(GridS, 28).Ahead(GridW, 6).Up(1.6f), OldNorth.Ahead(GridS, 2.7f).Ahead(GridE, 10.1f).Up(2f), 68),
-            new(3.9, OldNorth.Ahead(GridS, 26).Ahead(GridW, 6).Up(1.6f), OldNorth.Ahead(GridS, 0.7f).Ahead(GridE, 10.1f).Up(2f), 68),
+            new(0, OldNorth.Ahead(GridS, 28).Ahead(GridW, 6).Up(1.6f), OldNorth.Ahead(GridS, 4.45f).Ahead(GridE, 12.9f).Up(2f), 68),
+            new(3.9, OldNorth.Ahead(GridS, 26).Ahead(GridW, 6).Up(1.6f), OldNorth.Ahead(GridS, 2.45f).Ahead(GridE, 12.9f).Up(2f), 68),
         ]) with
         {
             Supers = [new(0.3, 3.3, "ALL-WAY STOP · OLD NORTH · 12:30")],
@@ -265,7 +265,7 @@ public static class LondonScript
             // it from the north has gone first; the one at the west line waits its turn
             Cast =
             [
-                StopAndGo(OldNorth, GridN, -24, 1.75f, Prius, 0.25f, 3.5, 5.0, 93),
+                StopAndGo(OldNorth, GridN, -27, 1.75f, Prius, 0.25f, 3.5, 5.0, 93),
                 Waiting(OldNorth, GridE, -14, 1.75f, Yaris, 5.4, 0.3f, 0f, 92),
                 Waiting(OldNorth, GridS, -13, 1.75f, Pickup, 2.4, 0.3f, 0f, 94),
             ],
