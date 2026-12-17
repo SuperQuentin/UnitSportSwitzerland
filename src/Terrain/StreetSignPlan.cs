@@ -77,11 +77,11 @@ public static class StreetSignPlan
             uint egid = buildings[index].Egid;
             if (egid == 0 || !byEgid.TryGetValue(egid, out var entrances)) continue;
             // nearest pairs first, each door and each entrance once
-            var pairs = new List<(float D, int E, int Door)>();
+            var pairs = new List<(float D, int Entrance, int Door)>();
             for (int i = 0; i < entrances.Count; i++)
                 for (int j = 0; j < list.Count; j++)
                     pairs.Add((Flat(list[j].Position).DistanceTo(new Vector2(entrances[i].X, entrances[i].Z)), i, j));
-            pairs.Sort((a, b) => a.D != b.D ? a.D.CompareTo(b.D) : a.E != b.E ? a.E.CompareTo(b.E) : a.Door.CompareTo(b.Door));
+            pairs.Sort((a, b) => a.D != b.D ? a.D.CompareTo(b.D) : a.Entrance != b.Entrance ? a.Entrance.CompareTo(b.Entrance) : a.Door.CompareTo(b.Door));
             var usedE = new HashSet<int>();
             var usedD = new HashSet<int>();
             foreach (var (dist, ei, di) in pairs)
