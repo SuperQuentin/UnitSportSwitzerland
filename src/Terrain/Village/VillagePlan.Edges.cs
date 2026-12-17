@@ -323,11 +323,32 @@ public static partial class VillagePlan
             var to = boxes.Centres[owner] - p;
             if (to.Dot(outward) <= 0) return -1;
             // a house at the street (its front within FrontMin of the fence line) has no garden in front, as S10 has it
-            if (to.Dot(outward) - boxes.Extent(owner, outward) < FrontMin) return -1;
+            if (FrontAt(owner, p, outward) < FrontMin) return -1;
             for (int k = 1; k <= 3; k++)
                 if (roads.Edge(p + to * (k * 0.25f)) < 0) return -1;
             return owner;
         }
+
+        /// <summary>
+        /// How far behind the point, <paramref name="outward"/>, building <paramref name="i"/>'s own walls stand opposite it (its
+        /// footprint's corners within <see cref="FrontBand"/> to either side): an L-shaped house's wing does not count in front of
+        /// its recessed part. Its box's front where no corner stands opposite.
+        /// </summary>
+        private float FrontAt(int i, Vector2 p, Vector2 outward)
+        {
+            var t = input.Tile.Buildings[i].Triangles;
+            var along = new Vector2(-outward.Y, outward.X);
+            float best = float.MaxValue;
+            for (int k = 0; k + 2 < t.Length; k += 3)
+            {
+                var d = new Vector2(t[k], t[k + 2]) - p;
+                if (MathF.Abs(d.Dot(along)) <= FrontBand) best = MathF.Min(best, d.Dot(outward));
+            }
+            return best < float.MaxValue ? best : (boxes.Centres[i] - p).Dot(outward) - boxes.Extent(i, outward);
+        }
+
+        /// <summary>The band to either side of a point a building's front is read in, metres.</summary>
+        private const float FrontBand = 6f;
 
         private int FrontVariant(int owner, DressKind k)
         {
