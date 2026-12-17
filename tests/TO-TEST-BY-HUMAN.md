@@ -2076,3 +2076,12 @@ In a window with a pad and in VR, at a show:
 - [ ] Pad: the beat-jump feel with the corner cue only (no ring) is judgeable
 - [ ] Beat your best combo from x8 → a spin jump, star jump, knee slide or a break move on the next bar with sparkles, then back to what you were doing, combo kept; another player sees it
 - [ ] A touch screen: the mirror and the microphone arm do not hide the on-screen buttons
+
+## Concerts: the stage guest, the singer's cameras and key light ([#2501](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2501), part C)
+
+At a concert, a song that is mostly sung, in Cartoon and in PS1:
+- [ ] Watch the program camera (the screens) through a sung verse and a chorus → many shots on the singer (face, bust, full figure), never the same shot twice in a row, cuts on bars; an instrumental part goes wide again.
+- [ ] The singer's face is readable on the screens (eyes, mouth) while they sing, the LED wall is not washed out.
+- [ ] Walk onto the deck during a sung part and hold the Sing emote → over a few seconds a follow spot finds you, some (not all) cameras frame you alone or with the lead; step off or stop singing and it lets go gradually, no flicker when you do a special move.
+- [ ] The lead singer turns to you: eyes first, then the head, then the body, with now and then a look back at the crowd; no twisted neck. Check it from the other side of the deck and from a second player's window: the same shots, same turn.
+- [ ] Two players singing on the deck at once → the spot and cameras do not jump between them every second.

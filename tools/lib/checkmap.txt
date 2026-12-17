@@ -1564,3 +1564,4 @@ src/Core/RegionTravelCheck full  --regiontravelcheck London
 # #2248: bot drivers obey junctions through the traffic's own step (offline: Geneva lights and yield, London all-way stop)
 src/Bots/BotJunctions          full  tools/botjunctioncheck.sh
 src/World/Traffic.Guests       full  tools/botjunctioncheck.sh
+# #2501 part C (windowed, needs a COPY of the cds folder, so run by hand): src/Concert/ConcertStageProbe: tools/probe.sh -- --chunks <main>/terrain_chunks --at 2498751,1114890 --origin 2498751,1114890 --concert 5 --concertstagecheck <cds copy> --stagecd 39 --style cartoon|ps1
