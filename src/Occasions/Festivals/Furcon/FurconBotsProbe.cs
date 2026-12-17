@@ -34,7 +34,7 @@ public partial class FurconBotsProbe : ChatProbe
         await Until(() => GetViewport().GetCamera3D() != null, 60);
         if (Me == null) GetParent<ClientWorld>().ToggleMode();
         await Until(() => Me is { } me && me.IsOnFloor(), 120);
-        try { if (CmdArgs.Has("--botphoto")) await Photo(); else if (CmdArgs.Has("--botdoor")) await Door(); else if (CmdArgs.Has("--botwalk")) await WalkThrough(); else if (CmdArgs.Has("--botreal")) await Real(); else await Check(); }
+        try { if (CmdArgs.Has("--botsoak")) await Soak(); else if (CmdArgs.Has("--botphoto")) await Photo(); else if (CmdArgs.Has("--botdoor")) await Door(); else if (CmdArgs.Has("--botwalk")) await WalkThrough(); else if (CmdArgs.Has("--botreal")) await Real(); else await Check(); }
         catch (Exception e) { Expect(false, $"threw: {e.Message}\n{e.StackTrace}"); }
         FurconInteriors.Override = null;
         FurconBots.Synthetic = null;

@@ -464,6 +464,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     public bool Puppet { get; init; }
 
     private readonly Net.RemoteInterpolator _interp = new();
+    /// <summary>Whose space (<see cref="Interiors.InteriorManager.SpaceOf"/>) a bot's copy is in: its own id; 0 = not read yet.</summary>
+    private long _spaceId;
 
     /// <summary>A copy's stream as a probe logs it (#1869).</summary>
     public string InterpState => _interp.Describe(Time.GetTicksUsec() / 1e6);
@@ -2029,7 +2031,9 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
 
         // someone in another building (or out while we are in) is not here: hidden, and their
         // last replicated position must not stand in a doorway as an invisible wall
-        bool here = !Stowed && Interiors.InteriorManager.Instance?.SameSpaceAsLocal(GetMultiplayerAuthority()) != false;
+        // (a bot's own space, not that of the server that moves it: with the doors shut, every bot in the local player's building vanished, #2342)
+        if (_spaceId == 0) _spaceId = Bot && NetId(Name) is { } own ? own : GetMultiplayerAuthority();
+        bool here = !Stowed && Interiors.InteriorManager.Instance?.SameSpaceAsLocal(Bot ? _spaceId : GetMultiplayerAuthority()) != false;
         if (Visible != here)
         {
             Visible = here;

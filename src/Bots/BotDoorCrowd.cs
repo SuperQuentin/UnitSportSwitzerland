@@ -78,6 +78,46 @@ public sealed class BotDoorCrowd
 
     public override string ToString() => $"{In} in, {Out} out, at most {Most} in the doorway at once, the longest {LongestInDoorway:F0} s, {Fell} fell";
 
+    // ---- no bot jumps at the door (#2342) ----
+
+    /// <summary>The farthest a bot near the door went between two frames beyond what a runner can, m: the two sides of a door are one place, so a walk through it has none.</summary>
+    public float Jump { get; private set; }
+    /// <summary>Bots that went over the sill while this peer's leaf was not open.</summary>
+    public int ThroughShut { get; private set; }
+    private readonly Dictionary<FootPlayer, (Vector3 At, bool Inside)> _seen = new();
+    private const float Runner = 6f;
+    private DoorLink? _linkSeen;
+    private double _linkSince;
+
+    /// <summary>Every frame: each bot's place in the door's own frame (the same on both sides of the sill) against the last one.</summary>
+    private void Track()
+    {
+        if (Link() is not { } link) { _seen.Clear(); _linkSeen = null; return; }
+        if (!ReferenceEquals(link, _linkSeen)) (_linkSeen, _linkSince) = (link, GameClock.Now);
+        float reach = Runner * (float)_me.GetProcessDeltaTime();
+        foreach (var b in _bots())
+        {
+            bool inside = InteriorManager.InInteriorSpace(b.GlobalPosition);
+            var p = (inside ? link.Inside : link.Outside).AffineInverse() * b.GlobalPosition;
+            bool near = Mathf.Abs(p.X) < 2f && Mathf.Abs(p.Z) < 2.5f && Mathf.Abs(p.Y) < 2f;
+            if (_seen.TryGetValue(b, out var last) && (near || last.Inside != inside))
+            {
+                float jump = new Vector2(p.X - last.At.X, p.Z - last.At.Z).Length() - reach;
+                if (jump > Jump)
+                {
+                    Jump = jump;
+                    if (jump > 0.3f) GD.Print($"[doorcrowd] {b.Name} jumps {jump + reach:F2} m in a frame: {last.At} {(last.Inside ? "inside" : "outside")} -> {p} {(inside ? "inside" : "outside")}");
+                }
+                if (last.Inside != inside && !link.Passable && GameClock.Now - _linkSince > 2)
+                {
+                    ThroughShut++;
+                    GD.Print($"[doorcrowd] {b.Name} goes {(inside ? "in" : "out")} through the leaf, open {link.Open}, swung {link.Swing:F2}");
+                }
+            }
+            if (near) _seen[b] = (p, inside); else _seen.Remove(b);
+        }
+    }
+
     /// <summary>How many bots stand in the doorway now (1.5 m either side of the sill); counts crossings, stays and falls. Call it every poll.</summary>
     public int Poll()
     {
@@ -171,6 +211,14 @@ public sealed class BotDoorCrowd
     /// </summary>
     public async Task Rounds(Action<bool, string> expect, int rounds, float beyond, int crossings, double longest = 20)
     {
+        var tree = _me.GetTree();
+        tree.ProcessFrame += Track;
+        try { await Rounds2(expect, rounds, beyond, crossings, longest); }
+        finally { tree.ProcessFrame -= Track; }
+    }
+
+    private async Task Rounds2(Action<bool, string> expect, int rounds, float beyond, int crossings, double longest)
+    {
         Reset();
         expect(PutBefore(6f) && await Ready(90), "the door is open, its inside built and the player before it");
         for (int r = 1; r <= rounds; r++)
@@ -190,5 +238,7 @@ public sealed class BotDoorCrowd
         expect(busy, $"bots go in and out meanwhile ({this})");
         expect(LongestInDoorway < longest, $"no bot stays stuck in the doorway (the longest {LongestInDoorway:F0} s)");
         expect(Fell == 0, $"no bot fell out of the building ({Fell})");
+        expect(Jump < 0.3f, $"every bot walks over the sill, none jumps (at most {Jump:F2} m more than a step in a frame)");
+        expect(ThroughShut == 0, $"and only through an open leaf ({ThroughShut} through a shut one)");
     }
 }

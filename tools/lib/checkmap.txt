@@ -1100,6 +1100,8 @@ src/Bots/BotDoorCrowd    quick  --botindoorsolo --botdoorcrowd --bots 30 --botsi
 src/Bots/BotDoorCrowd    net    tools/botdoorcrowdcheck.sh
 src/Bots/BotVisit        quick  --botindoorsolo --botdoorcrowd --bots 30 --botsindoors --botssamedoor --world fixture --chunks fixture:town --traffic 0
 src/Bots/BotVisit        net    tools/botdoorcrowdcheck.sh
+src/Interiors/InteriorManager.BotPass quick  --botindoorsolo --botdoorcrowd --bots 30 --botsindoors --botssamedoor --world fixture --chunks fixture:town --traffic 0
+src/Interiors/InteriorManager.BotPass net tools/botdoorcrowdcheck.sh
 src/Player/FootPlayer.Overlap quick  --botindoorsolo --botdoorcrowd --bots 30 --botsindoors --botssamedoor --world fixture --chunks fixture:town --traffic 0
 src/Player/FootPlayer.Overlap net tools/botdoorcrowdcheck.sh
 src/Interiors/InteriorManager.Bots quick  --botindoorsolo --botdoorcrowd --bots 30 --botsindoors --botssamedoor --world fixture --chunks fixture:town --traffic 0

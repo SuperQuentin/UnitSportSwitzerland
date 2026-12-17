@@ -35,10 +35,15 @@ walk the ground floor and come back out. Bowling's partners on real bodies are p
   - Why not the room graph alone: the first version routed on `InteriorNav` with straight legs, and a bot walked
     over a stairwell's hole into the cellar (y −3003.9) and was lost; another one jumped onto a cupboard (MoveTo's
     mantle) and stayed on it.
-- **`BotCross(bot, id, door)`**: within 1 m of the sill and the door's passable width, the bot goes through the door's
-  own map (`DoorLink.Create` in the bot's frame: `ToInside`/`ToOutside`), position, heading and momentum carried, 0.4 m
-  past the sill, and its space is broadcast as a player's crossing is (`Broadcast(id, plan)`), so every client knows
-  where it is. Both frames' Z point out of the building: outside a bot stands at +Z, inside at −Z.
+- **`BotPass(bot, door)`** (`InteriorManager.BotPass.cs`, #2342): within 1 m of the sill and the door's passable width, and once the leaf has swung (`BotDoorWide`), the bot is walked
+  over the sill: each physics step `StepBot` (from `AfterMove`) replaces its own move by one of walking pace, and on the sill it changes sides by the door's own map
+  (`DoorLink.ToInside`/`ToOutside`, heading and momentum carried), then 0.5 m on. Its space is broadcast as a player's crossing is (`Broadcast(id, plan)`). Both frames' Z point out of the
+  building: outside a bot stands at +Z, inside at −Z. It replaced `BotCross`, which put the bot 0.4 m past the sill from up to 1 m before it, in one frame and through a leaf still shut:
+  players saw bots teleport in and out. `BotDoorCrowd` measures both in the door's own frame (the same place on either side): no step longer than a runner's, none through a shut leaf.
+- **The last resort** (`BotVisit.LetOut`, #2342): a bot that gives up its way *back* used to start that way again, for hours. Now it is walked out along the walkable surface whatever
+  holds it (`BotGlideOut`, at walking pace: no jump to see), and one the surface does not lead out from within 2.5 m is put at the door only when no human sees it there or at the door
+  (`BotDirector.Unseen`, rays from every human's eyes, through the door too). `BotVisit.Rescues` counts them. The outdoor hops of a wedged bot (`BotSkills`) wait for `Unseen` as well.
+- **A client sees the bots in its building with every door shut** (#2342): `FootPlayer` asked for the space of a body's multiplayer authority, and a bot's is the server, which is in none.
 - **`BotDoorsNear(bot, radius)`**: the server's `DoorIndex` is empty (it builds no building meshes, and one static
   index cannot hold every region's frame), so the doors come from the tiles' own data, `ComputeDoors` on the terrain
   grid as a client's tile build makes them, once a tile, on a worker. Flat-world tiles only; building sites are left
@@ -77,7 +82,11 @@ client A in a window keeps 5 m behind the bot and saves its last frames before i
 
 `--botindoorsolo --botdoorcrowd` (quick, offline, thirty bots) and `tools/botdoorcrowdcheck.sh` (net, #2342): twelve bots (`--botssamedoor`) go in and out by one door of the town fixture and the player walks in and out among them, as a
 client among remote copies (`BotDoorCrowd`). A bot on a visit passes through other bodies (`FootPlayer.PassingDoor`), and the local player through a bot at a street door
-(`InteriorManager.BotGivesWay`): solid, a crowd at a doorway one body wide held for ever. `BeforeMove`/`AfterMove` are the local player's only; a bot crosses by `BotCross`.
+(`InteriorManager.BotGivesWay`): solid, a crowd at a doorway one body wide held for ever. `BeforeMove` is the local player's only; a bot crosses by `BotPass`.
+The quick one ends with `--botstuck` (alone with that flag): a bot walled in inside is walked out without a jump, and one on a ledge no way leads to stays while the player looks and is put at the door once they are gone.
+
+`--furconbots --botsoak` (real tiles, by hand, headless with `--fixed-fps 60`: the game's own 1/60 s steps as fast as the machine goes): the convention's crowd of 30 for `--botsoak-seconds` (7200)
+of game time while the programme goes round; fails on a bot inside that keeps within 1.5 m for over a minute away from its goal (`JAM`) or is over 300 s on one way (`SLOW`).
 
 ## Not yet
 

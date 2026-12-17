@@ -367,6 +367,7 @@ public partial class InteriorManager : Node3D, Core.IOriginContainer, Core.IOrig
     {
         bool was = _doors.ContainsKey(door);
         if (open) _doors[door] = plan; else _doors.Remove(door);
+        if (open && !was) _openedAt[door] = Bots.BotDirector.Clock;
         // a door opening again gives an interior that failed to build another try
         if (open && !was) _failed.Remove(plan);
         _quiet.Remove(door);
@@ -820,7 +821,7 @@ public partial class InteriorManager : Node3D, Core.IOriginContainer, Core.IOrig
     public void BeforeMove(FootPlayer p)
     {
         // the state here (the bodies let through, the interior stood in) is the local player's: offline the bots' bodies move on
-        // this peer too, and one in the doorway kept the player out of it (#2342). A bot goes through by BotCross
+        // this peer too, and one in the doorway kept the player out of it (#2342). A bot goes through by BotPass
         if (p.Bot || p.Npc) return;
         // moved out by the game and not through a door (a reset, a placement): still "inside" 3 km up, no door let them in again (#2342)
         if (p.Indoors && !InInteriorSpace(p.GlobalPosition))
@@ -889,7 +890,8 @@ public partial class InteriorManager : Node3D, Core.IOriginContainer, Core.IOrig
     /// <summary>After the local player moved from <paramref name="before"/>: across a sill, into the other side.</summary>
     public void AfterMove(FootPlayer p, Vector3 before)
     {
-        if (p.Bot || p.Npc) return;   // as BeforeMove
+        if (p.Bot) { StepBot(p, before); return; }   // over a sill, or let out of where it was stuck (#2342)
+        if (p.Npc) return;   // as BeforeMove
         foreach (var link in _links.Values)
         {
             bool inside = p.Indoors;
@@ -1610,8 +1612,12 @@ public partial class InteriorNode : Node3D
         return node;
     }
 
+    /// <summary>Its collision is in: a body may be put inside.</summary>
+    public bool Solid { get; private set; }
+
     public void AddBody(Vector3[] collision)
     {
+        Solid = true;
         // BackfaceCollision: every wall here is a single face, approached from whichever side the
         // player is on; one-sided, half of them would be walked straight through
         var body = new StaticBody3D { Name = "Body" };

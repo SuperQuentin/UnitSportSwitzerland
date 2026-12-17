@@ -95,7 +95,34 @@ public partial class BotIndoorProbe : ChatProbe
         List<FootPlayer> Bots() => GetTree().GetNodesInGroup(FootPlayer.Group).OfType<FootPlayer>().Where(p => GodotObject.IsInstanceValid(p) && FootPlayer.NetId(p.Name) is long id && PlayerReplication.IsBotId(id)).ToList();
         if (await BotDoorCrowd.FirstDoor(Bots, Seconds, 300) is not { } door) { Fail("no bot went in by a door"); return; }
         GD.Print($"{Log} {Bots().Count} remote bots, the door is {door}");
-        await new BotDoorCrowd(Me!, door, Bots, Seconds).Rounds(Expect, 4, 1.2f, 6);
+        if (!CmdArgs.Has("--botshut")) await new BotDoorCrowd(Me!, door, Bots, Seconds).Rounds(Expect, 4, 1.2f, 6);   // --botshut: only what follows
+        await Shut(door, Bots);
+    }
+
+    /// <summary>Inside with the door shut, the bots in the same building are still there to see (#2342: they all vanished with the last open door, and came back with it).</summary>
+    private async Task Shut(string door, Func<List<FootPlayer>> bots)
+    {
+        var im = InteriorManager.Instance!;
+        var crowd = new BotDoorCrowd(Me!, door, bots, Seconds);
+        crowd.PutBefore(5f);
+        string? why = await crowd.Ready(60) ? await crowd.Walk(true, 1.2f) : "no open door";
+        Expect(why == null, $"the player goes in to shut the door ({why ?? "inside"})");
+        if (why != null) return;
+        // frame by frame: the bots have it open again within a thought or two
+        int here = 0, hidden = 0, shut = 0;
+        double asked = 0;
+        for (double t0 = GameClock.Now; here < 20 && GameClock.Now - t0 < 180;)
+        {
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            bool open = im.Links.Values.Any(l => l.Plan == im.Current?.Key && im.IsOpen(l.Door));
+            shut = open ? 0 : shut + 1;
+            var inside = bots().Where(b => im.SpaceOf(IdOf(b)) is { Length: > 0 } space && space == im.Current?.Key).ToList();
+            if (open && inside.Count > 0 && GameClock.Now - asked > 1) { asked = GameClock.Now; im.TryDoor(Me!); }
+            if (shut < 3) continue;
+            here += inside.Count;
+            hidden += inside.Count(b => !b.Visible);
+        }
+        Expect(here > 0 && hidden == 0, $"with every door shut the bots in the same building are seen in {here} looks ({hidden} hidden)");
     }
 
     private static float Flat(Vector3 v) => new Vector2(v.X, v.Z).Length();

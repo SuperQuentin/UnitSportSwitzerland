@@ -260,6 +260,31 @@ public partial class BotDirector : Node
             _bots.Remove(gone);
     }
 
+    /// <summary>
+    /// Whether no human can see <paramref name="bot"/> where it stands nor a body at <paramref name="to"/> (its frame): nothing but walls between either and
+    /// any human's eyes, so it may be moved there at once (#2342). Through <paramref name="door"/>, a human on the other side of it looks as from where they would stand on this one.
+    /// </summary>
+    public bool Unseen(Bot bot, Vector3 to, string? door = null)
+    {
+        const float sight = 150f;
+        var body = bot.Body;
+        bool inside = Interiors.InteriorManager.InInteriorSpace(to);
+        foreach (var human in Humans())
+        {
+            var at = body.WhereIs(human);
+            if (Interiors.InteriorManager.InInteriorSpace(at) != inside)
+            {
+                if (door == null || Interiors.InteriorManager.Instance?.BotDoor(body, door) is not { } link) continue;
+                at = (inside ? link.ToInside : link.ToOutside) * at;
+            }
+            var eye = at + Vector3.Up * 1.6f;
+            foreach (var spot in (ReadOnlySpan<Vector3>)[body.GlobalPosition, to])
+                if (eye.DistanceTo(spot) < sight && (BotRays.Clear(bot.World.Space, eye, spot + Vector3.Up * 1.5f, body.GetRid())
+                    || BotRays.Clear(bot.World.Space, eye, spot + Vector3.Up * 0.7f, body.GetRid()))) return false;
+        }
+        return true;
+    }
+
     /// <summary>Which bots a human is near (players' proxies, never other bots or race NPCs).</summary>
     private void UpdateWatched()
     {
@@ -275,13 +300,26 @@ public partial class BotDirector : Node
         }
     }
 
-    /// <summary>The bot called <paramref name="name"/> (case ignored, else a unique prefix): its id and name, for an admin command naming it (<c>/movespeed</c>, #1485).</summary>
+    /// <summary>
+    /// The bot called <paramref name="name"/>, case, accents and spaces ignored ("mar" finds Märta): the whole name, else a unique start of one. Its id and name, for a command naming it
+    /// (<c>/movespeed</c>, #1485; <c>/tp</c>, #2342).
+    /// </summary>
     public (long Id, string Name)? Named(string name)
     {
-        var exact = _bots.Values.FirstOrDefault(b => b.Profile.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
-        if (exact != null) return (exact.Id, exact.Profile.Name);
-        var matches = _bots.Values.Where(b => b.Profile.Name.StartsWith(name, StringComparison.OrdinalIgnoreCase)).Take(2).ToList();
-        return matches.Count == 1 ? (matches[0].Id, matches[0].Profile.Name) : null;
+        string want = Terrain.Stadiums.StadiumLookup.Fold(name);
+        if (want.Length == 0) return null;
+        (long, string)? start = null;
+        bool several = false;
+        foreach (var bot in _bots.Values)
+        {
+            string called = Terrain.Stadiums.StadiumLookup.Fold(bot.Profile.Name);
+            if (called == want) return (bot.Id, bot.Profile.Name);
+            if (!called.StartsWith(want, StringComparison.Ordinal)) continue;
+            several = start != null;
+            start ??= (bot.Id, bot.Profile.Name);
+            if (several) break;
+        }
+        return several ? null : start;
     }
 
     // ---- /bot (admin): bots in free roam, for trying them out and for the checks ----

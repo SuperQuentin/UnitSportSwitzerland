@@ -11,7 +11,7 @@ namespace UnitSport.Bots;
 /// (the server opens it and builds the interior's collision in the bot's region, <see cref="InteriorManager.BotWantIn"/>),
 /// to a room as far in as the ground floor goes (<see cref="InteriorNav"/>, rooms and doorways as a graph), a pause
 /// there, and back out by the same door. Everything on the bot's own seams: <see cref="BotSkills.MoveTo"/> for the
-/// walking, the door's map for the crossing (<see cref="InteriorManager.BotCross"/>). A locked door (#1766), a plan that
+/// walking, the door's map for the crossing (<see cref="InteriorManager.BotPass"/>). A locked door (#1766), a plan that
 /// will not come, or a walk that makes no headway gives up: <see cref="Think"/> answers done, outside again if it can.
 /// </summary>
 public sealed class BotVisit
@@ -22,6 +22,9 @@ public sealed class BotVisit
     public const float FindRadius = 150f;
     /// <summary>Any one phase taking longer than this gives the visit up.</summary>
     private const double PhaseSeconds = 45;
+
+    /// <summary>How often the last resort let a hopelessly stuck bot out of a building (checks).</summary>
+    public static int Rescues { get; private set; }
 
     private Phase _phase;
     private double _phaseAt = double.NaN;
@@ -37,7 +40,7 @@ public sealed class BotVisit
     private double _bestAt;
     /// <summary>Times it made no headway since the last leg reached; every fourth it steps aside a moment, and a walk in is given up at the twelfth (#2342).</summary>
     private int _noHeadway;
-    private const int StepAside = 4, GiveUpWalk = 12;
+    private const int StepAside = 4, GiveUpWalk = 12, GiveUpBack = 6;
     private double _asideUntil;
     private Vector3 _aside;
     /// <summary>It keeps to the right of a doorway wide enough, so the ones going in and the ones coming out pass.</summary>
@@ -184,6 +187,8 @@ public sealed class BotVisit
         bot.Intent = BotIntent.Stand;
         if (im == null || _phase == Phase.Done) return true;
         if (double.IsNaN(_phaseAt)) _phaseAt = now;
+        // over a sill, or let out: it walks by itself (InteriorManager.StepBot), the mind only looks where it goes
+        if (im.BotStepping(body, out var stride)) { bot.Intent.Wish = stride; _phaseAt = _bestAt = now; return false; }
         // the walk to the door gets time for its length too (walking pace, round gardens and fences), and so does the one inside:
         // from the hostel's door to its canteen is more than 45 s, and the bots were called back three points short of it (#2342)
         double allowed = PhaseSeconds + (_phase == Phase.ToDoor ? _toDoorMetres / (Hold ? 0.6 : 1.2) : _phase is Phase.Walk or Phase.Back ? _routeMetres / 0.6 : 0);
@@ -221,7 +226,7 @@ public sealed class BotVisit
             GD.Print($"[bots] {body.Name} \"{bot.Profile.Name}\" gives up its visit in {_phase} ({_door}): {where}, {leg}, wish {bot.Intent.Wish}, v {body.Velocity.Length():F1}");
             if (_door != null) _tried.Add(_door);
             // inside, the way out is still the point: a last go at the door, then done
-            if (body.Indoors) { Go(Phase.Back, now); return false; }
+            if (body.Indoors) { if (_phase is Phase.Back or Phase.Out) LetOut(bot, im, now); else Go(Phase.Back, now); return false; }
             return true;
         }
         switch (_phase)
@@ -283,12 +288,13 @@ public sealed class BotVisit
             case Phase.In:
             {
                 im.BotWantIn(body, _door!);
-                if (im.BotCross(body, bot.Id, _door!) || body.Indoors)
+                if (body.Indoors)
                 {
                     Entered = true;
                     Go(Phase.Walk, now);
                     return false;
                 }
+                if (im.BotPass(body, _door!)) return false;
                 // the last metre straight at the sill: MoveTo would take the facade beside the doorway for a wall and follow it
                 if (im.BotDoor(body, _door!) is { } link)
                 {
@@ -307,8 +313,12 @@ public sealed class BotVisit
             case Phase.Back:
             {
                 // over the sill without meaning to (shoved, or stepping aside): out it is, never down the void beyond it
-                if (body.Indoors && im.BotDoor(body, _door!) is { } sill && (sill.Inside.AffineInverse() * body.GlobalPosition).Z > -0.05f
-                    && im.BotCross(body, bot.Id, _door!)) { _tried.Add(_door!); Go(Phase.Done, now); return true; }
+                if (body.Indoors && im.BotDoor(body, _door!) is { } sill)
+                {
+                    float off = (sill.Inside.AffineInverse() * body.GlobalPosition).Z;
+                    if (_phase == Phase.Back && off > -4f || off > -0.05f) im.BotWantIn(body, _door!);   // open before it is there
+                    if (off > -0.05f && im.BotPass(body, _door!)) { Go(Phase.Out, now); return false; }
+                }
                 if (now < _asideUntil) { bot.Intent.Wish = _aside; return false; }
                 // the way from the walkable surface (stairs, holes and furniture in it): a map takes a sync or two to know
                 // the interior after it was placed, so it is asked again for a few seconds
@@ -352,6 +362,7 @@ public sealed class BotVisit
                     (_routed, _best, _bestAt) = (false, float.MaxValue, now);
                     _noHeadway++;
                     if (_noHeadway >= GiveUpWalk && _phase == Phase.Walk) { Go(Phase.Back, now); return false; }
+                    if (_noHeadway >= GiveUpBack && _phase == Phase.Back) { LetOut(bot, im, now); return false; }
                     if (_noHeadway % StepAside == 0)
                     {
                         // not for ever at the same thing: a few seconds to one side, then the way from there
@@ -373,13 +384,32 @@ public sealed class BotVisit
                 // a building visited is not visited again at once: the next visit is another door
                 if (!body.Indoors) { _tried.Add(_door!); Go(Phase.Done, now); return true; }
                 im.BotWantIn(body, _door!);   // the door open, the interior kept, until it is out
-                if (im.BotCross(body, bot.Id, _door!)) { _tried.Add(_door!); Go(Phase.Done, now); return true; }
+                // a leaf still swinging is waited for, a step before it
+                if (im.BotPass(body, _door!) || !im.BotDoorWide(body, _door!)) return false;
                 if (im.BotDoor(body, _door!) is { } link) Straight(bot, link.Inside * new Vector3(-Lane(link), 0, 0.3f));
                 return false;
             }
             default:
                 return true;
         }
+    }
+
+    /// <summary>
+    /// The last resort of a bot that cannot get back to the door (#2342: a dozen stood in a corner of the hostel for hours, each giving up its way back and starting it
+    /// again): walked out along the walkable surface whatever holds it, at walking pace, so nobody sees it jump. Off that surface altogether, it is put at the door
+    /// once no human can see it there or here.
+    /// </summary>
+    private void LetOut(Bot bot, InteriorManager im, double now)
+    {
+        var body = bot.Body;
+        Go(Phase.Back, now);
+        if (im.BotDoor(body, _door!) is not { } link) return;
+        string how;
+        if (im.BotGlideOut(body, _door!)) how = "walked out through it";
+        else if (BotDirector.Instance?.Unseen(bot, link.Inside * new Vector3(0, 0, -0.8f), _door!) == true) { im.BotPutAtDoor(body, _door!); how = "put at the door, unseen"; }
+        else return;
+        Rescues++;
+        GD.Print($"[bots] {body.Name} \"{bot.Profile.Name}\" cannot get back to {_door}: {how}");
     }
 
     /// <summary>A plain wish at a point, flat: the step through a doorway, where any wall in the way is the doorway's own jamb.</summary>

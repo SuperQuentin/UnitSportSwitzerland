@@ -72,6 +72,9 @@ public sealed class FurconBrain : IBotBrain
     /// <summary>The door its visit goes in by (logs).</summary>
     public string? VisitDoor => _visit?.Door;
 
+    /// <summary>Inside and standing where its errand is, or with no visit under way (a soak: not one on its way).</summary>
+    public bool VisitAtGoal => _visit is null or { Arrived: true };
+
     /// <summary>Walking home to be freed out of sight (the crowd is to shrink): no errand any more.</summary>
     public bool Leaving { get; private set; }
 

@@ -220,36 +220,6 @@ public partial class InteriorManager
         finally { room.Building = false; }
     }
 
-    /// <summary>
-    /// Server: puts a bot through <paramref name="door"/> if it stands at its sill, in or out, as a player's crossing
-    /// does (<see cref="Cross"/>): the door's map carries position, heading and momentum. True when it crossed.
-    /// </summary>
-    public bool BotCross(FootPlayer bot, long id, string door)
-    {
-        if (Origin == null || !_planKeys.TryGetValue(door, out var plan) || !_cache.TryGetValue(plan, out var layout)
-            || layout.EntranceOf(door) is not { } e || !_doors.ContainsKey(door)) return false;
-        bool inward = !bot.Indoors;
-        if (!inward && bot.InteriorKey != plan) return false;
-        if (inward && !Keep(bot, layout)) return false;
-        var link = DoorLink.Create(layout, e, OriginOf(bot), null);
-        var frame = (inward ? link.Outside : link.Inside).AffineInverse();
-        var local = frame * bot.GlobalPosition;
-        float half = inward ? link.HalfPass : link.InsideWidth / 2;
-        // both frames' Z points out of the building: outside a bot stands at +Z (the street), inside at −Z (the room)
-        float z = inward ? local.Z : -local.Z;
-        // out, also one shoved past the sill: beyond it is only the void
-        if (z < (inward ? -0.3f : -1f) || z > BotCrossReach || Mathf.Abs(local.X) > Mathf.Max(half, 0.2f) || Mathf.Abs(local.Y) > 1.2f) return false;
-        // just over the sill on the other side, on its floor, never in the slab: into the room (−Z), or onto the street (+Z)
-        var to = inward ? link.Inside : link.Outside;
-        var at = to * new Vector3(local.X, 0.05f, inward ? -0.4f : 0.4f);
-        var map = inward ? link.ToInside : link.ToOutside;
-        var x = map.Basis.X;
-        bot.CrossDoor(inward ? plan : null, at, Mathf.Atan2(-x.Z, x.X), map.Basis);
-        Broadcast(id, inward ? plan : "");
-        GD.Print($"[interior] bots: {bot.Name} went {(inward ? "in" : "out")} through {door}");
-        return true;
-    }
-
     /// <summary>Server: the plan a bot is inside, and where it stands in the bot's frame; null outdoors or unknown.</summary>
     public (InteriorLayout Layout, Transform3D Placement)? BotInterior(FootPlayer bot)
     {
@@ -266,6 +236,7 @@ public partial class InteriorManager
     /// <summary>Server: the interiors bots are in stay; the others are freed after <see cref="BotRoomKeepSeconds"/>.</summary>
     private void TickBotRooms(double delta)
     {
+        TickBotSteps();
         if (_botRooms.Count == 0) return;
         if (Players != null)
             foreach (var n in Players.GetChildren())
