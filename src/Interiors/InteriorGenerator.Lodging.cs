@@ -43,7 +43,7 @@ public static partial class InteriorGenerator
 
     /// <summary>
     /// The street doors (<see cref="DoorSpot.Slot"/>) a convention building's plan has a doorway for, null when it is not planned as a lodging. The plan of
-    /// <see cref="TryLodging"/>, which no door but the main one shapes: a door it leaves out opened on a bedroom or a toilet, or on a piece of the outline no
+    /// <see cref="TryLodging"/>, which no door but the main one shapes: a door it leaves out opened on a staff or sleeping room, or on a piece of the outline no
     /// wing covers, so <see cref="BuildingFootprint"/> does not make it and neither a bot nor a person finds it locked.
     /// </summary>
     internal static HashSet<int>? LodgeServes(Footprint fp, Building b, BuildingType type)

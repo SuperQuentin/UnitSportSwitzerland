@@ -56,7 +56,7 @@ public partial class FurconInsideProbe : Node
     /// </summary>
     private void Real(Landmark row)
     {
-        var src = new UnitSport.Terrain.LocalChunkSource(CmdArgs.Value("--chunks") ?? "terrain_chunks");
+        var src = GameSource();
         var id = row.Tile;
         if (src.LoadBuildingsAsync(id).GetAwaiter().GetResult() is not { } tile) { Check(false, $"{row.Name}: no tile {id} under --chunks"); return; }
         var roads = src.LoadRoadsAsync(id).GetAwaiter().GetResult();
@@ -82,7 +82,8 @@ public partial class FurconInsideProbe : Node
         {
             var q = new Vector2(d.Position.X, d.Position.Z) - fp.Center;
             var o = new Vector2(d.Outward.X, d.Outward.Z);
-            Say(FormattableString.Invariant($"door {d.Slot} at ({q.Dot(fp.AxisU):F1}, {q.Dot(fp.AxisV):F1}) out ({o.Dot(fp.AxisU):F2}, {o.Dot(fp.AxisV):F2}), {d.Width:F2} x {d.Height:F2} m, run {d.Run:F1} m, sill {d.Position.Y - b.FloorY:F2} m over the floor"));
+            Say(FormattableString.Invariant($"door {d.Slot} at ({q.Dot(fp.AxisU):F1}, {q.Dot(fp.AxisV):F1}) out ({o.Dot(fp.AxisU):F2}, {o.Dot(fp.AxisV):F2}), {d.Width:F2} x {d.Height:F2} m, run {d.Run:F1} m, sill {d.Position.Y - b.FloorY:F2} m over the floor, {d.Steps} steps of {d.Rise:F2} m"));
+            Check(d.Steps == 0 || d.Rise <= LodgingRules.RiserMax + 0.001f, $"{row.Name}: a body walks up the steps of street door {d.Slot}");
         }
         if (InteriorGenerator.Generate(tile, index, roads, terrain) is not { } l) { Check(false, $"{row.Name}: an interior was planned"); return; }
         foreach (var d in fp.Doors)
@@ -144,12 +145,17 @@ public partial class FurconInsideProbe : Node
     /// <summary>The plan of the real building of a row, read from its tile under <c>--chunks</c> (pictures); null when it is not there.</summary>
     public static InteriorLayout? RealPlan(Landmark row)
     {
-        var src = new UnitSport.Terrain.LocalChunkSource(CmdArgs.Value("--chunks") ?? "terrain_chunks");
+        var src = GameSource();
         if (src.LoadBuildingsAsync(row.Tile).GetAwaiter().GetResult() is not { } tile) return null;
         var map = BuildingTypes.For(tile);
         int index = Enumerable.Range(0, tile.Buildings.Count).FirstOrDefault(i => map.TypeOf(i) == row.Type, -1);
         return index < 0 ? null : InteriorGenerator.Generate(tile, index, src.LoadRoadsAsync(row.Tile).GetAwaiter().GetResult(), src.LoadChunkAsync(row.Tile).GetAwaiter().GetResult());
     }
+
+    /// <summary>The tiles as the game reads them: every building's floor lifted to its street (#2271), which moves the sills, the steps and which doors fit. Read without it this check
+    /// listed other street doors than the game made.</summary>
+    private static UnitSport.Terrain.IChunkSource GameSource() =>
+        new UnitSport.Terrain.CachingChunkSource(new UnitSport.Terrain.LocalChunkSource(CmdArgs.Value("--chunks") ?? "terrain_chunks"));
 
     private readonly HashSet<string> _placed = new(StringComparer.Ordinal);
 

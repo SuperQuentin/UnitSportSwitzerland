@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using Godot;
 using UnitSport.Net.Regions;
@@ -276,6 +277,10 @@ public partial class InteriorManager
 
     private readonly Dictionary<TileId, Task<(DoorSpot Spot, bool Public, BuildingType Type)[]>> _botTileDoors = new();
     private readonly Dictionary<string, BuildingType> _botDoorTypes = new();
+    private readonly Dictionary<string, float> _botDoorStoops = new();
+
+    /// <summary>How far the steps of a street door found by <see cref="BotDoorsNear"/> stand out from its wall (#1417), m; 0 for a level door: a bot comes to their foot first (#2342).</summary>
+    public float BotDoorStoop(string door) => _botDoorStoops.GetValueOrDefault(door);
 
     /// <summary>The kind of building a street door found by <see cref="BotDoorsNear"/> belongs to (None when unknown): a brain looks for the convention's hotel or hostel by it (#2342).</summary>
     public BuildingType BotDoorType(string door) => _botDoorTypes.GetValueOrDefault(door);
@@ -339,6 +344,7 @@ public partial class InteriorManager
             if (new Vector2(at.X - pos.X, at.Z - pos.Z).Length() > radius) continue;
             string key = new DoorKey(id.E, id.N, d.Index, d.Slot).ToString();
             _botDoorTypes[key] = type;
+            if (d.Steps > 0) _botDoorStoops[key] = Terrain.BuildingMeshBuilder.StoopBoxes(d).Max(s => s.O1);
             found.Add((key, at, outward, isPublic));
         }
     }

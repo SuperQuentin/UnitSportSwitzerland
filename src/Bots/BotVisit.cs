@@ -30,7 +30,7 @@ public sealed class BotVisit
     private readonly List<Vector3> _route = new();
     private int _leg;
     private double _lingerUntil;
-    private float _toDoorMetres;
+    private float _toDoorMetres, _routeMetres;
     private Vector3 _lastWish;
     private bool _routed;
     private float _best = float.MaxValue;
@@ -45,10 +45,13 @@ public sealed class BotVisit
     /// <summary>On the way to a door, nearer than this it passes through other bodies (<see cref="FootPlayer.PassingDoor"/>), m.</summary>
     private const float PassReach = 5f;
 
+    /// <summary>How far before the door it turns in, m: past the foot of its steps.</summary>
+    private float Front(InteriorManager im) => Math.Max(1.2f, im.BotDoorStoop(_door!) + 0.7f);
+
     private static float Flat(Vector3 v) => new Vector2(v.X, v.Z).Length();
 
     /// <summary>Where it stands and the leg are in the plan, and what rays at four heights towards the leg meet (a stuck walk's log).</summary>
-    private static string Diagnose(Bot bot, InteriorManager im, PhysicsDirectSpaceState3D space, Vector3 leg)
+    private string Diagnose(Bot bot, InteriorManager im, PhysicsDirectSpaceState3D space, Vector3 leg)
     {
         var body = bot.Body;
         var pos = body.GlobalPosition;
@@ -69,7 +72,24 @@ public sealed class BotVisit
                 sb.Append($"; {h:F1} m hits at {from.DistanceTo(hit["position"].AsVector3()):F2} m, plan ({at.X:F2}, {at.Y:F2}, {at.Z:F2}) normal ({n.X:F1}, {n.Y:F1}, {n.Z:F1})");
             }
         }
-        sb.Append($"; v {body.Velocity.Length():F2}, floor {body.IsOnFloor()}, wish {bot.Intent.Wish}");
+        sb.Append($"; v {body.Velocity.Length():F2}, floor {body.IsOnFloor()}, wish {_lastWish}");
+        if (body.Sitting || body.DanceId != 0) sb.Append($", sitting {body.Sitting} dance {body.DanceId}");
+        var frame = im.BotInterior(body)?.Placement ?? Transform3D.Identity;
+        for (int i = 0; i < body.GetSlideCollisionCount(); i++)
+        {
+            var c = body.GetSlideCollision(i);
+            var at = frame.AffineInverse() * c.GetPosition();
+            var n = frame.Basis.Inverse() * c.GetNormal();
+            sb.Append($"; touches {(c.GetCollider() as Node)?.Name} at ({at.X:F2}, {at.Y:F2}, {at.Z:F2}) normal ({n.X:F2}, {n.Y:F2}, {n.Z:F2})");
+        }
+        // which way it could go at all: a tenth of a metre each way in the plan's frame
+        sb.Append("; free");
+        for (int i = 0; i < 8; i++)
+        {
+            var way = new Vector3(Mathf.Cos(i * Mathf.Pi / 4), 0, Mathf.Sin(i * Mathf.Pi / 4));
+            var hit = body.MoveAndCollide(frame.Basis * way * 0.1f, testOnly: true);
+            sb.Append(FormattableString.Invariant($" ({way.X:F1},{way.Z:F1}) {(hit == null ? 0.1f : hit.GetTravel().Length()):F3}{(hit == null ? "" : $" {(hit.GetCollider() as Node)?.Name}")}"));
+        }
         return sb.ToString();
     }
     private readonly Random _rng;
@@ -106,6 +126,9 @@ public sealed class BotVisit
 
     /// <summary>Standing at its goal inside, ready for the next thing.</summary>
     public bool Arrived => _phase == Phase.Linger;
+
+    /// <summary>It has been through the door.</summary>
+    public bool Entered { get; private set; }
 
     /// <summary>The visit is over (back outside, or given up).</summary>
     public bool Finished => _phase == Phase.Done;
@@ -158,13 +181,23 @@ public sealed class BotVisit
         var body = bot.Body;
         var im = InteriorManager.Instance;
         bot.Intent = BotIntent.Stand;
-        if (im == null) return true;
+        if (im == null || _phase == Phase.Done) return true;
         if (double.IsNaN(_phaseAt)) _phaseAt = now;
-        // the walk to the door gets time for its length too (walking pace, round gardens and fences)
-        double allowed = PhaseSeconds + (_phase == Phase.ToDoor ? _toDoorMetres / (Hold ? 0.6 : 1.2) : 0);
+        // the walk to the door gets time for its length too (walking pace, round gardens and fences), and so does the one inside:
+        // from the hostel's door to its canteen is more than 45 s, and the bots were called back three points short of it (#2342)
+        double allowed = PhaseSeconds + (_phase == Phase.ToDoor ? _toDoorMetres / (Hold ? 0.6 : 1.2) : _phase is Phase.Walk or Phase.Back ? _routeMetres / 0.6 : 0);
         if (now - _phaseAt > allowed && _phase != Phase.Linger)
         {
             string where = im.BotInterior(body) is var (gl, gp) ? $"plan ({PlanPoint(gp, body.GlobalPosition).X:F1}, {PlanPoint(gp, body.GlobalPosition).Y:F1}) room {InteriorNav.RoomAt(gl.GroundFloor, PlanPoint(gp, body.GlobalPosition))}" : "outside";
+            if (!body.Indoors && _door != null && im.BotDoor(body, _door) is { } front)
+            {
+                // before the door: where it stands in the door's frame (the street at +Z), and the first thing between it and the sill
+                var at = front.Outside.AffineInverse() * body.GlobalPosition;
+                var from = body.GlobalPosition + Vector3.Up * 0.45f;
+                var hit = BotRays.Cast(space, from, (front.Outside * new Vector3(0, 0, 0.05f)) with { Y = from.Y }, body.GetRid());
+                where += FormattableString.Invariant($" at ({at.X:F2}, {at.Y:F2}, {at.Z:F2}) of the door, half pass {front.HalfPass:F2}, ")
+                    + (hit.Count == 0 ? "the way clear" : FormattableString.Invariant($"blocked at {from.DistanceTo(hit["position"].AsVector3()):F2} m by {(hit["collider"].AsGodotObject() as Node)?.GetPath()}"));
+            }
             string leg = _leg < _route.Count ? $"leg {_leg}/{_route.Count} {body.GlobalPosition.DistanceTo(_route[_leg]):F1} m off" : $"{_route.Count} legs";
             if (_leg < _route.Count)
             {
@@ -201,7 +234,7 @@ public sealed class BotVisit
                     Go(Phase.Done, now);
                     return true;
                 }
-                (_door, _doorAt) = (chosen.Door, chosen.At + chosen.Out * 1.5f);
+                (_door, _doorAt) = (chosen.Door, chosen.At + chosen.Out * Math.Max(1.5f, im.BotDoorStoop(chosen.Door) + 0.7f));
                 _toDoorMetres = Flat(chosen.At - body.GlobalPosition);
                 Go(Phase.ToDoor, now);
                 return false;
@@ -226,7 +259,7 @@ public sealed class BotVisit
                     GD.Print($"[bots] {body.Name} \"{bot.Profile.Name}\" finds no door to visit within {FindRadius:F0} m");
                     return true;
                 }
-                (_door, _doorAt) = (b.Door, b.At + b.Out * 1.5f);
+                (_door, _doorAt) = (b.Door, b.At + b.Out * Math.Max(1.5f, im.BotDoorStoop(b.Door) + 0.7f));
                 if (b.Public) GD.Print($"[bots] {body.Name} \"{bot.Profile.Name}\" heads for a shop or venue ({b.Door}, {bestD:F0} m)");
                 _toDoorMetres = bestD;
                 Go(Phase.ToDoor, now);
@@ -242,7 +275,7 @@ public sealed class BotVisit
                     return false;
                 }
                 // ready: the doorstep from the door's own frame (on the facade, the street at +Z)
-                var step = state == BotDoorState.Ready && im.BotDoor(body, _door!) is { } link ? link.Outside * new Vector3(Lane(link), 0, 1.2f) : _doorAt;
+                var step = state == BotDoorState.Ready && im.BotDoor(body, _door!) is { } link ? link.Outside * new Vector3(Lane(link), 0, Front(im)) : _doorAt;
                 if (BotSkills.MoveTo(bot, step, run: false, 0.9f, space, now) && state == BotDoorState.Ready) Go(Phase.In, now);
                 return false;
             }
@@ -251,11 +284,22 @@ public sealed class BotVisit
                 im.BotWantIn(body, _door!);
                 if (im.BotCross(body, bot.Id, _door!) || body.Indoors)
                 {
+                    Entered = true;
                     Go(Phase.Walk, now);
                     return false;
                 }
                 // the last metre straight at the sill: MoveTo would take the facade beside the doorway for a wall and follow it
-                if (im.BotDoor(body, _door!) is { } link) Straight(bot, link.Outside * new Vector3(Lane(link), 0, -0.3f));
+                if (im.BotDoor(body, _door!) is { } link)
+                {
+                    // beside the doorway, or beside its steps: out along the wall's normal first, then before it, then in. Straight at the
+                    // sill from there it pressed against the steps' end till the visit ran out (#2342)
+                    var at = link.Outside.AffineInverse() * body.GlobalPosition;
+                    float front = Front(im), aside = link.HalfPass + 0.6f;
+                    bool before = Math.Abs(at.X) < link.HalfPass - 0.05f;
+                    Straight(bot, link.Outside * (before ? new Vector3(Lane(link), 0, -0.3f)
+                        : at.Z < front - 0.25f ? new Vector3(Math.Sign(at.X) * Math.Max(Math.Abs(at.X), aside), 0, front)
+                        : new Vector3(Lane(link), 0, front)));
+                }
                 return false;
             }
             case Phase.Walk:
@@ -273,6 +317,10 @@ public sealed class BotVisit
                     _routed = _phase == Phase.Walk ? PlanRoute(bot, im) : RouteBack(bot, im);
                     if (!_routed && now - _phaseAt < 5) return false;
                     _routed = true;
+                    // the phase's first way: one asked again from further on is shorter, and the time already spent counts
+                    float metres = 0;
+                    for (int i = 0; i < _route.Count; i++) metres += (_route[i] - (i == 0 ? body.GlobalPosition : _route[i - 1])).Length();
+                    _routeMetres = Math.Max(_routeMetres, metres);
                     if (_route.Count == 0)
                     {
                         if (_phase == Phase.Walk) { _lingerUntil = Hold ? double.MaxValue : now + 3; Go(Phase.Linger, now); }
@@ -346,9 +394,9 @@ public sealed class BotVisit
     {
         _phase = phase;
         _phaseAt = now;
-        (_noHeadway, _asideUntil) = (0, 0);
+        (_noHeadway, _asideUntil, _best, _bestAt) = (0, 0, float.MaxValue, now);
         _leg = 0;
-        _routed = false;
+        (_routed, _routeMetres) = (false, 0);
         _route.Clear();
     }
 

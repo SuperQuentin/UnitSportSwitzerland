@@ -42,12 +42,14 @@ walk the ground floor and come back out. Bowling's partners on real bodies are p
   go. A room's neighbour through an opening is the room half a metre past its centre, so a cut whose `Other` was never
   set still links. Windows and street entries are no ways. `Reachable` (nearest first), `RoomAt`, `Middle`.
 - **`BotVisit`** (a skill any brain can run): Find (the nearest door within 150 m not tried) → ToDoor (`MoveTo` the
-  doorstep 1.2 m out, from the door's frame once Ready; arrive 0.9 m, a stoop stops a body short) → In (a plain wish
-  at the sill: `MoveTo` takes the facade beside a doorway for a wall and follows it away) → Walk (to a room as far in as
+  doorstep 1.2 m out, or 0.7 m past the foot of its steps (`BotDoorStoop`), from the door's frame once Ready; arrive 0.9 m, a stoop stops a body short) → In (a plain wish
+  at the sill: `MoveTo` takes the facade beside a doorway for a wall and follows it away; a body beside the doorway or its steps goes out and round first: straight at the sill it
+  pressed against the steps' end until the visit ran out, and every guest for the convention hotel's side door did, #2342) → Walk (to a room as far in as
   the doorways go that the surface reaches, along `BotPath`'s points straight, never `MoveTo`: its 2.2 m wall ray met a
   wall before nearly every corner of a path and followed it off the path, and its jump at a ledge mantled onto tables;
   no headway in 2 s asks the way again from where it stands) → Linger (4-10 s) → Back (`BotPath` to 0.8 m inside the
-  door, from any floor) → Out. A phase over 45 s (the walk to the door gets its length at 1.2 m/s on top)
+  door, from any floor) → Out. A phase over 45 s (the walk to the door gets its length at 1.2 m/s on top, the ones inside their way's at 0.6 m/s: the
+  convention hostel's canteen is further than 45 s from its door, #2342)
   gives up: the door is not tried again, and a bot inside goes back out. The give-up line prints the plan point, the
   room, the leg and what a knee-high ray meets.
 - **`WanderBrain`**: one goal in six, after a pause, is a visit in play; every goal with `--botsindoors`; never in a

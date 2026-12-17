@@ -349,8 +349,14 @@ public partial class FurconBotsProbe : ChatProbe
                     if (room.Type is RoomType.ToiletStall or RoomType.Storage or RoomType.Office or RoomType.GastroKitchen || sleeps && bed) continue;
                     // the free point of the surface nearest the room's middle (a table stands on the middle of many)
                     var mid = new Vector3((room.X0 + room.X1) / 2, l.FloorY(f), (room.Z0 + room.Z1) / 2);
-                    var on = NavigationServer3D.MapGetClosestPoint(map, mid);
-                    if (!room.Holds(on.X, on.Z) || Math.Abs(on.Y - mid.Y) > 0.6f) { Expect(false, $"{type} floor {f}: {room.Type} has no floor to stand on (nearest {on})"); continue; }
+                    var on = new Vector3(float.NaN, 0, 0);
+                    for (float x = room.X0 + 0.4f; x < room.X1; x += 0.4f)
+                        for (float z = room.Z0 + 0.4f; z < room.Z1; z += 0.4f)
+                        {
+                            var p = NavigationServer3D.MapGetClosestPoint(map, new Vector3(x, mid.Y, z));
+                            if (room.Holds(p.X, p.Z) && Math.Abs(p.Y - mid.Y) < 0.25f && !(p.DistanceTo(mid) >= on.DistanceTo(mid))) on = p;
+                        }
+                    if (float.IsNaN(on.X)) { Expect(false, $"{type} floor {f}: {room.Type} has no floor to stand on"); continue; }
                     if (sleeps) bed = true;
                     goals.Add(($"{room.Type} {r}", f, r, on));
                 }

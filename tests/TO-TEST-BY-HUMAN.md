@@ -2009,12 +2009,26 @@ The London leaves rebuilt with #2242 (`--cube-roads --cube-osm ...`, then `--cub
 
 `X:/UnitSportSwitzerland/terrain_chunks` with `--frame flat`, `--furcon --date 2027-10-28` (or another convention day), walk into the hotel at Reuti.
 
-- [ ] The hotel's ground floor has the lobby with the con desk, a dining hall of fondue tables, the ballroom with its raised stage, the bar, a lounge and the dealers' hall; the stairs work and every room has a doorway.
+- [ ] The hotel's ground floor has the lobby with the con desk, a dining hall of long tables with a kitchen behind it, the ballroom with its raised stage, the bar, a lounge and the dealers' hall; the stairs work and every room has a doorway.
 - [ ] In a fursuit in the sun the "Suit:" line top left warms from cool to hot over minutes; dancing is faster; sitting on a lounge sofa by a standing fan cools it (the fan's blades turn) and a few sparkles show while cool; the first long rest in the lounge gives the stamp toast.
 - [ ] Sitting at a dining table in a meal window gives the meal (the stamina buff); on Halloween the dinner is pumpkin soup and pumpkins and cobwebs show in the lounges and hall.
 - [ ] At the bar counter in a bar window: E orders the drink picked, Use (mouse button, pad RB) steps through the list (alcohol-free first); a second order within 20 minutes is refused.
 - [ ] The hostel has dorms of 2 to 10 bunks and a common room; on a pad and in VR the same E, Y and grip reach the bar and the seats.
 - [ ] Which rooms the real footprints made (the ballroom, the dining hall's seat count, the dealers' hall's stalls) read right for the convention: send a top view.
+
+## Furcon rooms at their real size (#2342, the new interiors)
+
+Same flags (`--frame flat --chunks X:/UnitSportSwitzerland/terrain_chunks --at 2658804,1176024 --furcon --date 2027-10-28`), `--furconbotcount 30` for the crowd.
+
+- [ ] Walk in by the hotel's main door, then by each other street door you find (three more; the hostel has three): every one opens, is wide enough for two in suits side by side and leads into the lobby, a corridor or the room it belongs to. No door on the facade stays locked.
+- [ ] Walk the hotel: lobby, corridor, bar, dealers' den, ballroom, conference room, dining hall with the kitchen behind its hatch, lounge, toilets, up both stairs to the top floor, into a bedroom a floor. Are the corridors wide enough with the crowd in, the rooms of a believable size, the signs right, and can you find your way back out?
+- [ ] The hostel: canteen with its hatch and kitchen, common room, conference room, stairs, a dorm.
+- [ ] Dealers' den: a dealer stands behind each stall's desk, guests stop on the aisle side; does the dealer look right with its head under the stall's board? Can you get behind a desk, and should you?
+- [ ] Meals: sit in the canteen as well as in the dining hall in a meal window; both serve. Bots eat in both.
+- [ ] Stand against a dining table and look down: the hands stay clear of its top (measured 0.12 m off it at worst).
+- [ ] Gamepad: the same walk on the sticks alone, doors and stairs without catching on a jamb; sit and stand up with the pad's button at a table packed with chairs.
+- [ ] VR: the corridors, the stairs and the chairs at scale 1 (no nausea on the stairs, the table top at the right height when seated, the chair beside you not inside you); grip a seat to sit; the hatch and the stall desks at a natural height.
+- [ ] The frame rate in the ballroom, the den and the dining hall with 30 bots, on the desktop, the headset and the phone.
 
 ## Furcon stage (#2342, phase 4)
 

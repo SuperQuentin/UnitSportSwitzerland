@@ -627,10 +627,13 @@ public static class BuildingFootprint
             float drop = sill - low;
             if (drop > FloatTolerance)
             {
-                int steps = Math.Min(MaxStoopSteps, (int)Math.Ceiling(drop / MaxStoopRise - 1e-4f));
+                // the convention's doors take a stair's risers: a body (0.32 m round, floor up to 66 degrees) walks up 0.19 m at most and has to
+                // jump a 0.3 m one, which a guest does not, so none got in by a door with steps (#2342)
+                float rise = con ? LodgingRules.RiserMax : MaxStoopRise;
+                int steps = Math.Min((int)Math.Ceiling(MaxStoopSteps * MaxStoopRise / rise - 1e-4f), (int)Math.Ceiling(drop / rise - 1e-4f));
                 if (drop > MaxStoopDrop) penalty += 4f;    // more than a stoop: a climb
                 penalty += 0.2f * steps;                   // a level door wins a tie
-                d = d with { Steps = steps, Rise = Math.Min(MaxStoopRise, drop / steps) };
+                d = d with { Steps = steps, Rise = Math.Min(rise, drop / steps) };
             }
             return d;
         }

@@ -158,7 +158,8 @@ The hotel and hostel plans, the lounges' fans and suit heat, the dining hall's m
   what does not fit is not placed, so there is no `stall-6` and a small den has fewer `table-N`); lounge sofas, benches, two standing fans, a hand dryer 1.05 m up, rug, armchairs; dorms bunks and a wardrobe.
   New pieces in `InteriorMeshBuilder.Con.cs`; `[Showcase("Furcon")]` for the fan (with its blades), pumpkin and cobweb in `FurconModels`.
 - **Places** (`ConPlaces.Of(layout)`, `FurconInteriors`): a pure reading of a plan gives `hotel-lobby, dining, ballroom, stage` (3 m before the stage),
-  `bar` (1 m before the counter), `lounge-hotel, dealers-hall, stall-1..5, table-1..8, hostel-common`. `InteriorManager` calls `FurconInteriors.Planned`
+  `bar` (1 m before the counter), `lounge-hotel, dealers-hall, stall-1..5, table-1..8, conference`, and for the hostel `hostel-common, hostel-canteen, hostel-conference`; no id is in both buildings
+  (`ConPlaces.FrontOf` is where a visitor stands to a stall or table: 0.8 m before it, on the aisle). `InteriorManager` calls `FurconInteriors.Planned`
   wherever it caches a plan (server, client, `--enter`), which registers them with `FurconService.RegisterPlace(place, GlobalPos, plan key, radius)`;
   `Clear()` on teardown. Until a plan exists a place stands at its building's point (the phase 1 default). `FurconPlace` gained `Stage`, `Stall(i)`, `Table(i)`.
 - **Fans**: the cage is in the merged mesh, the three blades are a node (`InteriorNode.Con.cs`, `FanSpin`, one rotation a frame); Halloween pumpkins and
@@ -169,7 +170,13 @@ The hotel and hostel plans, the lounges' fans and suit heat, the dining hall's m
   replicated to other players). `FurconInside` (client): a floating line under the programme's (`Suit: cool |....`) and a six-particle sparkle node on the
   body while cool (<= 2 tenths).
 - **Lounge stamp**: seated in a lounge, in a suit, cool, during that lounge's window for 20 s: `Award(..., 5, "lounge", lounge)` once per peer and window.
-- **Meals**: seated in the dining hall in a meal window (`MealRules.Window`: breakfast, lunch, dinner, the fondue and raclette evenings) for 6 s:
+- **Street doors** (`BuildingFootprint`, `ConDoorWidth/Height`): every street door of both buildings is 1.8 x 2.3 m, and only a door the plan opens exists: `InteriorGenerator.LodgeServes` plans the
+  lodging for the footprint and `Compute` drops the rest (as a block's garage door without a ramp is dropped), on the server and the client alike. Left out at the real buildings: the hotel's 3
+  and 4 (staff office; a piece of the outline no wing of the plan covers) and the hostel's 3. Kept: hotel 0 and 1 (lobby), 2 (conference room), 5 (lounge); hostel 0 and 1 (lobby), 2 (corridor). Their steps have a stair's
+  risers (`LodgingRules.RiserMax`, 0.18 m, more of them than the ordinary three of 0.3 m): a body is 0.32 m round on a floor of at most 66 degrees, so it walks up 0.19 m and must jump 0.3 m, which no
+  bot does. `--furconinside --real` prints the table and fails on
+  a door the plan does not open; it reads the tiles through `CachingChunkSource`, as the game does: without its floor lift (#2271) the sills, the steps and the list of doors were others. Protocol 111, `ConRules` 4.
+- **Meals**: served in the hotel's dining hall and in the hostel's canteen (both `ConDining`; one programme row, read as "dining room and hostel canteen", `ProgrammeItem.Where`); seated there in a meal window (`MealRules.Window`: breakfast, lunch, dinner, the fondue and raclette evenings) for 6 s:
   `Eat(peer)` gives the `meal` stamp (6 Batzen), a `TellMeal` with the `Fed` buff (240 s) and the dish's name; Halloween dinner is pumpkin soup.
   Fondue pots start at the hall's tables (`PotTables` knows `ConDining`, `TogetherService` accepts `FurconService.InDining`); they are not limited to the Thursday
   and Saturday evenings, the programme only lists them.
@@ -296,7 +303,7 @@ The ballroom's main stage (`FurconPlace.Stage`), the Saturday dance contest, the
   the Halloween corner, a claim, a listing, take-back, give-up, a refused listing returned, the meet board with a bot, the table cleared at closing time; with `--furconphoto` in a window it also writes
   `test_output/furcon/den_stalls.png` and `den_table.png`); `tools/furcondealersnetcheck.sh` (net: a server with `--furcondealersroom`, a synthetic hall round the origin and 100 check Batzen a peer; A sells and B
   buys: a stale price refused, the new price taken, the last unit, a third buy refused, A cannot buy from A, wallets and packs agree, a stall, a meet opened by one and joined by the other).
-- **Gaps**: the dealers are not bodies (no NPC dealer figure or idle); bots browse and join meets but never trade or propose; one unit per press; the net check's hall is synthetic (the dedicated server builds no
+- **Gaps**: the dealers are not bodies (a still figure behind each stall's desk, `FurconDenDress.DealerZ`, in the seller's strip; no idle, no server body); bots browse and join meets but never trade or propose; one unit per press; the net check's hall is synthetic (the dedicated server builds no
   interiors); a meet does not start anything at its place (it is a notice board); real-size look of the hall is in `tests/TO-TEST-BY-HUMAN.md`.
 
 ## Bots (phase 6)
@@ -305,7 +312,7 @@ Server-run guests (`FurconBrain`, an `IBotBrain` on the bot framework, `bots/bot
 
 - **Head count** (`Population`): 30 at the dance contest, the puppet show and the parties, 26 dealers, 22 walks/campfire/bar, 20 meals, 14 lounges/hike/pool/meet, 6 at night. **Capped at 16 by default** (`FurconBotRules.DefaultCap`, see the cost below); `--furconbotcount 30` brings the whole table, `--nofurconbots` turns it off. 4 in 5 wear a fursuit (`Fursuits.ForSeed`), the fifth plain clothes; no aliens.
 - **Only while seen**: bots exist only while a human is within 120 m of the site. They appear 2 a second at a hidden spot (terrace or station square, never the village: its spot is inside a building) at least 70 m from every visitor, and a surplus or a leaving crowd walks home (`Leaving`) and is freed only beyond 90 m of every visitor. Nobody pops in or out in sight.
-- **Errands** (weights by the programme, `ErrandFor`): stroll and photo pose, rest, drink and eat (`ServeDrink`/`Eat`, seated from `ChairSeats`), stall browse (`ServeBrowse`), join a meet (`ServeJoinMeet`), dance at parties, contest sign-up/dance/cheer, audience at the puppet show, campfire (seated round the fire), the bot-led night walk when no human leads, lounge in the hotel or hostel. Heat sends them indoors or to the lounge. **Pool: never** (no safe water path for a server body; documented default).
+- **Errands** (weights by the programme, `ErrandFor`): stroll and photo pose, rest (in a conference room: seated at its table), drink and eat (`ServeDrink`/`Eat`, seated from `ChairSeats`; one in three eats in the hostel's canteen, `MealAt`), stall browse (`ServeBrowse`, from the aisle, looking at the desk), join a meet (`ServeJoinMeet`), dance at parties, contest sign-up/dance/cheer, audience at the puppet show, campfire (seated round the fire), the bot-led night walk when no human leads, lounge in the hotel or hostel. Heat sends them indoors or to the lounge. **Pool: never** (no safe water path for a server body; documented default).
 - **Rules, each with a unit test** (`FurconBotTests`, `FurconStageTests`, `FurconDenTests`): a bot is never paid Batzen (`Award` returns 0 for peer <= 0, the wallet never moves), never wins or earns a rosette (`ContestRun.Standings` never places a bot), its cheer weighs 0.5, never opens a meet or claims a table, and leaves a reserve for humans: at most 4 bot contestants and always 2 of the 6 places free, 2 meet places free (`BotReserve`).
 - **Interiors, plainly**: on the real hotel and hostel (tiles `X:`, `--furconbots --botreal`, 500 s game time) bots enter through the street doors, walk and linger in the lobby, hall, dining room, ballroom, dealers' hall and the hostel common room (first one inside after 44 s; 20 inside at once). Ground floor only, the 4.2 m ballroom walk takes a while, doors are found by `PickDoor` with a tried-door list, and a bot that cannot open one gives up the errand. Village streets are slow (`BotSkills.MoveTo` is a straight walk with wall following); a wedged bot is rescued by the director's short hop.
 - **Checks**: `--furconbots` (quick tier, synthetic hotel from `FurconBotsRoom`), `tools/furconbotsnetcheck.sh` (net: a remote client sees suited bots at 2+ activities, a bot contestant performs and the human wins, no bot wallet changes, the crowd leaves with the human), `--furconbots --botreal --frame flat --chunks X:/...` (real interiors, by hand), pictures `--furconbots --botphoto ballroom|terrace` into `test_output/furcon/bots_*.png`, cost `tools/furconbotsperf.sh N`.
@@ -340,7 +347,7 @@ Server-run guests (`FurconBrain`, an `IBotBrain` on the bot framework, `bots/bot
      for the remote copies on a client). Players stay solid to each other. Each bot keeps to its right in the doorway, steps aside after four tries without headway and gives a walk in up after twelve.
   4. A bot just out went straight in again. It walks 6-11 m off the door and waits 15-30 s (`FurconBrain.VisitOver`).
   The falls "through the world indoors" beside the door were the same crowd shoving bots out through the hole: one past the sill is now crossed out.
-  The real hotel's side door `2658_1176_185_4` has no doorway in the plan: it is always locked, bots try it, are refused and take the main door `2658_1176_185`.
+  The side door `2658_1176_185_4` that was always locked is gone: see "Street doors" above.
   Checks: `tools/botdoorcrowdcheck.sh` (net tier: a client among 12 remote bots at a shop door of the town fixture), `--botindoorsolo --botdoorcrowd` (quick tier, offline, 30 bots), and by hand on the `X:` tiles `--furconbots --botdoor` (all four events).
 - **Gaps**: ground floor only; no pool; bots never trade; real-tile checks are by hand, not in the tiers; the pictures show bots queueing along walls at the edge of the lit area.
 

@@ -27,6 +27,9 @@ public sealed class FurconBrain : IBotBrain
     private readonly Random _rng;
     private readonly HashSet<string> _done = new(StringComparer.Ordinal);
     private readonly HashSet<string> _tried = new(StringComparer.Ordinal);
+    /// <summary>The street doors it could not get to, and until when it leaves them alone.</summary>
+    private readonly Dictionary<string, double> _badDoors = new(StringComparer.Ordinal);
+    private const double BadDoorSeconds = 600;
 
     private int _round;
     private BotErrand _errand = BotErrand.None;
@@ -120,7 +123,8 @@ public sealed class FurconBrain : IBotBrain
     private void NewErrand(double now)
     {
         EndErrand();
-        _tried.Clear();   // a door that failed once is tried again by the next errand
+        _tried.Clear();   // a door that failed once is tried again by the next errand, one it never reached after a while
+        foreach (var (door, until) in _badDoors) if (until > now) _tried.Add(door);
         _round++;
         var ctx = new ErrandContext(_svc.NowItems(), _svc.State.Halloween, _svc.HourNow, _n, _round, _suit, _svc.HeatOf(_bot.Id), _done,
             _svc.OpenMeetIds(_bot.Id), _svc.BotContestEntries());
@@ -257,9 +261,13 @@ public sealed class FurconBrain : IBotBrain
             if (_visit.Think(bot, now, space))
             {
                 // over: it gave up (no door, a locked one, a stuck walk), or it is out again
-                bool failed = !_visit.Arrived;
+                string? door = _visit.Door;
+                bool was = _visit.Entered;
                 VisitOver(bot, now);
-                if (failed) _arrivedAt = now - 1e6;   // this errand is done with
+                // a door it never got to is left alone for a while, by the next errands too, and another one tried in this errand (#2342: the nearest
+                // side door, over a bank it cannot climb, was picked by every errand and no bot ever got in)
+                if (!was && door != null) _badDoors[door] = now + BadDoorSeconds;
+                else _arrivedAt = now - 1e6;   // this errand is done with
                 return false;
             }
             return _visit.Arrived;
@@ -283,7 +291,7 @@ public sealed class FurconBrain : IBotBrain
     /// <summary>A visit ended: from its door to a spot off it, and no door for a while.</summary>
     private void VisitOver(Bot bot, double now)
     {
-        if (_visit?.Door is { } door && !bot.Body.Indoors && InteriorManager.Instance?.BotDoor(bot.Body, door) is { } link)
+        if (_visit is { Entered: true, Door: { } door } && !bot.Body.Indoors && InteriorManager.Instance?.BotDoor(bot.Body, door) is { } link)
         {
             _reenterAt = now + 15 + _rng.NextDouble() * 15;
             _offDoor = link.Outside * new Vector3((float)(_rng.NextDouble() - 0.5) * 12f, 0, 6f + (float)_rng.NextDouble() * 5f);
