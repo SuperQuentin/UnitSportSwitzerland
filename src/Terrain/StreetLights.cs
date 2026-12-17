@@ -31,6 +31,13 @@ public enum StreetLightPiece : byte
     /// reaches (#2307, a centre's 1.2 m sidewalks).
     /// </summary>
     CityWall,
+    /// <summary>
+    /// Ontario (#2470): the lit lens of a cobra head on a wooden pole's davit (<see cref="OntarioFurniture"/>'s
+    /// <c>WoodPoleLight</c>, 8 m), and its pool. The pole is the furniture's, placed by the build; this piece is its lens alone.
+    /// </summary>
+    CobraDavit,
+    /// <summary>Ontario (#2470): the lit lens of a cobra head on a galvanised steel arm (9.1 m), and its pool; the pole is the furniture's.</summary>
+    CobraSteel,
 }
 
 /// <summary>
@@ -69,6 +76,15 @@ public static class StreetLights
     /// <summary>The lamps' warm white (2700-3000 K, Bern's rule), as a lens (alpha 1).</summary>
     public static readonly Color Warm = new(1.0f, 0.83f, 0.58f, 1f);
 
+    /// <summary>
+    /// Ontario's LED cobra heads' neutral white (#2470): 4000 K, the province's municipal standard (Oakville's and Barrie's
+    /// street-lighting specs; the MTO's draft caps LED highway lighting at 4000 K), as a lens (alpha 1).
+    /// </summary>
+    public static readonly Color Led = new(1.0f, 0.93f, 0.84f, 1f);
+
+    /// <summary>The colour a piece's lens and pool light in.</summary>
+    public static Color Lamp(StreetLightPiece piece) => piece is StreetLightPiece.CobraDavit or StreetLightPiece.CobraSteel ? Led : Warm;
+
     // ---- dimensions (m) ---------------------------------------------------------------------------
 
     /// <summary>Light-point heights: a main street's head (Bern: at most 8 m), a residential street's (at most 6 m), a suburb's post top.</summary>
@@ -92,6 +108,7 @@ public static class StreetLights
         StreetLightPiece.MountainWood => 1.0f,
         StreetLightPiece.OldTownBracket => 1.0f,
         StreetLightPiece.CityWall => 1.3f,
+        StreetLightPiece.CobraDavit or StreetLightPiece.CobraSteel => OntarioFurniture.LensCentre(davit: false).Z,
         _ => 0f,
     };
 
@@ -106,6 +123,8 @@ public static class StreetLights
         StreetLightPiece.OldTownBracket => 5.5f,
         StreetLightPiece.OldTownCandelabra => 5f,
         StreetLightPiece.CityWall => 6.5f,
+        StreetLightPiece.CobraDavit => 9f,
+        StreetLightPiece.CobraSteel => 10f,
         _ => 7f,
     };
 
@@ -132,7 +151,7 @@ public static class StreetLights
 
     /// <summary>Whether a piece stands on the ground on a pole (collided), not on a wall or a cable.</summary>
     public static bool OnPole(StreetLightPiece piece) => piece is not (StreetLightPiece.OldTownBracket or StreetLightPiece.OldTownCable
-        or StreetLightPiece.CityWall);
+        or StreetLightPiece.CityWall or StreetLightPiece.CobraDavit or StreetLightPiece.CobraSteel);
 
     /// <summary>A pole's collision column: its side at the foot and its height.</summary>
     public static (float Side, float Height) Column(StreetLightPiece piece) => piece switch
@@ -170,6 +189,8 @@ public static class StreetLights
             case StreetLightPiece.OldTownCandelabra: Candelabra(p); break;
             case StreetLightPiece.OldTownCable: CableSpan(p, span); break;
             case StreetLightPiece.CityWall: Wall(p); break;
+            case StreetLightPiece.CobraDavit: p.Add(new Part(OntarioFurniture.LensCentre(davit: true), OntarioFurniture.LensSize, Led)); break;
+            case StreetLightPiece.CobraSteel: p.Add(new Part(OntarioFurniture.LensCentre(davit: false), OntarioFurniture.LensSize, Led)); break;
         }
         return p.ToArray();
     }
@@ -448,7 +469,7 @@ public static class StreetLights
         {
             v.Add(l.Pool + along * (a * rAlong) + up * a + across * (b * rAcross));
             // alpha: 0 a narrow pool, 1 a wide one; a deck's a quarter in from either (the shader reads both)
-            c.Add((Warm.SrgbToLinear() * (l.Narrow ? NarrowStrength : 1f)) with { A = (l.Narrow ? 0f : 1f) + (l.Deck ? (l.Narrow ? 0.25f : -0.25f) : 0f) });
+            c.Add((Lamp(l.Piece).SrgbToLinear() * (l.Narrow ? NarrowStrength : 1f)) with { A = (l.Narrow ? 0f : 1f) + (l.Deck ? (l.Narrow ? 0.25f : -0.25f) : 0f) });
             uv.Add(new Vector2(a, b));
         }
         ix.Add(start); ix.Add(start + 1); ix.Add(start + 2);
@@ -561,11 +582,22 @@ public static class StreetLights
         };
     }
 
+    /// <summary>A cobra head's lit lens and pool on the Ontario furniture pole that carries it (the viewer).</summary>
+    private static Node3D Cobra(StreetLightPiece piece)
+    {
+        var root = new Node3D { Name = piece.ToString() };
+        root.AddChild(OntarioFurniture.PlacedNode(piece == StreetLightPiece.CobraDavit ? OntarioPiece.WoodPoleLight : OntarioPiece.LightSingle));
+        root.AddChild(Node(piece));
+        return root;
+    }
+
     [Showcase("World", "Street lights")]
     public static IEnumerable<(string Name, Func<Node3D> Make)> Showcase()
     {
         foreach (var piece in Enum.GetValues<StreetLightPiece>())
-            if (piece != StreetLightPiece.OldTownCable) yield return (piece.ToString(), () => Node(piece));
+            if (piece is StreetLightPiece.CobraDavit or StreetLightPiece.CobraSteel)
+                yield return (piece.ToString(), () => Cobra(piece));   // the lens and pool on their Ontario pole
+            else if (piece != StreetLightPiece.OldTownCable) yield return (piece.ToString(), () => Node(piece));
         yield return ("OldTownCable (8 m lane)", () => Node(StreetLightPiece.OldTownCable, 8f));
         yield return ("OldTownCable (14 m street)", () => Node(StreetLightPiece.OldTownCable, 14f));
         // a lane between two walls: two brackets staggered and a cable across

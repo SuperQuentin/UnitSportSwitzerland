@@ -216,17 +216,17 @@ public partial class Traffic
                 if (DrawPerson(g.People[i], m.Speed, d, dt)) skinned++;
         }
         _skinnedCount = skinned;
-        if (WalkerLog && _now - _walkerLogAt > 5.0) LogWalkers(eye);
+        if (WalkerLog && _now - _walkerLogAt > 5.0) LogWalkers(eye, camera);
     }
 
     /// <summary><c>--walkerlog</c>: every 5 s how many walkers there are, how many people are drawn near and far, and the nearest.</summary>
     private static readonly bool WalkerLog = CmdArgs.Has("--walkerlog");
     private double _walkerLogAt = double.NegativeInfinity;
 
-    private void LogWalkers(Vector3 eye)
+    private void LogWalkers(Vector3 eye, Camera3D camera)
     {
         _walkerLogAt = _now;
-        int people = 0, near = 0, far = 0, within50 = 0;
+        int people = 0, near = 0, far = 0, within50 = 0, close = 0, closeSeen = 0;
         float nearest = float.MaxValue;
         foreach (var m in _walkers)
         {
@@ -238,11 +238,19 @@ public partial class Traffic
             {
                 people++;
                 if (!g.People[i].Root.Visible) continue;
+                // (#2458) the audit's measure: people within 40 m of the eye, and those in the camera's view
+                if (d < 40f)
+                {
+                    close++;
+                    if (camera.IsPositionInFrustum(g.People[i].Root.GlobalPosition + new Vector3(0f, 1f, 0f))) closeSeen++;
+                }
                 if (g.People[i].Skinned) near++;
                 else if (g.People[i].Far.Visible) far++;
             }
         }
-        GD.Print(FormattableString.Invariant($"[walkers] {_walkers.Count} walkers ({people} people), {within50} within 50 m, nearest {nearest:0} m; drawn {near} skinned, {far} far; busy {_wantBusy:0.00}, near range {_skinnedRange:0} m"));
+        var (dwell, dwellSeen) = StreetDwellers.Within(eye, 40f, camera);
+        GD.Print(FormattableString.Invariant($"[walkers] {_walkers.Count} walkers ({people} people), {within50} within 50 m, nearest {nearest:0} m; drawn {near} skinned, {far} far; busy {_wantBusy:0.00}, near range {_skinnedRange:0} m; want {_wantNear} near (staying {_dwellersNear}), {CrowdRecycled} recycled"));
+        GD.Print(FormattableString.Invariant($"[crowd] within 40 m: {close} walking ({closeSeen} in view), {dwell} staying ({dwellSeen} in view); {close + dwell} people, {closeSeen + dwellSeen} in view"));
     }
 
     /// <summary>A person stepping over to its place in the pair (0.7 m/s), its node set only while it moves.</summary>
@@ -329,67 +337,119 @@ public partial class Traffic
         g.Count = 0;
     }
 
-    // ---- density by place and hour (#2253) -----------------------------------------------------------------------------
+    // ---- the crowd: density by place and hour, kept where the view is (#2253, #2458) -------------------------------------
 
     /// <summary>
-    /// How many walkers the view wants now: the setting (a city centre's count at its busiest hour) times how busy the place round
-    /// the view is (<see cref="WalkerPlaces.BusyAround"/>, 300 m) and the hour (<see cref="WalkerPlaces.AtHour"/>). With no places
-    /// (a graph built without them) the setting as it was, fewer at night.
+    /// A walkway's walkers at full busy-ness (a city centre or an old town at its busiest hour, the default setting): one per this
+    /// many metres within <see cref="CrowdNear"/> m of the view (#2458: about 30 people in a centre's 40 m, as on a Swiss street at
+    /// noon; 18 m gave 11-15 at Nyon Grand-Rue and Pâquis, a third of main's flat 120). Each walker is one person or two.
+    /// </summary>
+    private const float MetresPerWalker = 5f;
+    /// <summary>The ring where the crowd is full (m); past it, to <see cref="CrowdFar"/>, it thins to <see cref="FarShare"/>.</summary>
+    private const float CrowdNear = 60f, CrowdFar = 130f, FarShare = 0.3f;
+    /// <summary>A walker never appears or vanishes in the camera's view closer than this (m), once the place has filled.</summary>
+    private const float PopInView = 70f;
+    /// <summary>For this long (s) after a new walk graph or a jump of the view, walkers may appear anywhere: the place is loading.</summary>
+    private const double FillWindow = 8.0;
+    /// <summary>The density's crowd falls off with distance from the view (1 near, <see cref="FarShare"/> in the far ring, none past it).</summary>
+    private static float CrowdFalloff(float d) => d <= CrowdNear ? 1f : d <= CrowdFar ? FarShare : 0f;
+
+    /// <summary>
+    /// How many walkers the view wants now (#2458): the walkways round it, each metre weighed by how busy its place is (S1's class,
+    /// <see cref="WalkerPlaces"/>) and by distance (<see cref="CrowdFalloff"/>), at one walker per <see cref="MetresPerWalker"/> m,
+    /// times the hour (<see cref="WalkerPlaces.AtHour"/>) and the setting (120: the default), less the street's staying people
+    /// near (S13's dwellers count toward the crowd). At most the setting. With no places (a graph built without them) the setting
+    /// as it was, fewer at night.
     /// </summary>
     private int WantWalkers(Vector3 focus, float night)
     {
         int setting = GameSettings.Current.TrafficWalkers;
         if (WalkerPlaces.For(_walks) is not { } places) return Want(MoverKind.Walker, night);
-        if (setting <= 0) return 0;
-        if ((focus - _wantAt).LengthSquared() > 25f * 25f || _now - _wantTime > 2.0)
+        if (setting <= 0 || _walks is null) return 0;
+        Crowd(_walks, places, focus);
+        if (_now - _wantTime > 2.0)
         {
-            _wantAt = focus;
             _wantTime = _now;
-            _wantBusy = places.BusyAround(focus, 160f);
+            _dwellersNear = StreetDwellers.Within(focus, CrowdNear, null).Near;
         }
-        float hour = WalkerPlaces.AtHour(WorldClock.LocalHour);
-        return Mathf.RoundToInt(setting * _wantBusy * hour);
+        float scale = setting / (float)GameSettings.DefaultWalkers * WalkerPlaces.AtHour(WorldClock.LocalHour);
+        // a walker is 1.4 people on average: the staying people near stand in for some of the near ring's walkers (at most half)
+        float near = _crowdNear * scale, stay = Mathf.Min(near * 0.5f, _dwellersNear / 1.4f);
+        _wantNear = Mathf.RoundToInt(near - stay);
+        return Math.Min(setting, Mathf.RoundToInt(near - stay + _crowdFar * scale));
     }
 
-    private Vector3 _wantAt = new(float.MaxValue, 0f, 0f);
     private double _wantTime = double.NegativeInfinity;
+    private int _dwellersNear, _wantNear;
+    /// <summary>For the log: the near ring's mean busy-ness (0..1).</summary>
     private float _wantBusy;
 
-    // where walkers spawn: the walkways near the view, weighed by class and place, picked by length (rebuilt as the view moves)
+    // the crowd's walkways near the view: edges weighed by class, place and distance, picked by that weight (rebuilt as the view
+    // moves), and the walkers they want near and far (at the setting's full count, the busiest hour)
     private readonly List<LaneEdge> _spawnEdges = new();
     private readonly List<float> _spawnCum = new();
     private Vector3 _spawnAt = new(float.MaxValue, 0f, 0f);
     private LaneGraph? _spawnGraph;
+    private float _crowdNear, _crowdFar;
+    private double _fillUntil;
+
+    /// <summary>The crowd's walkways and numbers about <paramref name="focus"/>, rebuilt when the view has moved 25 m or the graph changed.</summary>
+    private void Crowd(LaneGraph graph, WalkerPlaces places, Vector3 focus)
+    {
+        if (_spawnGraph == graph && (focus - _spawnAt).LengthSquared() < 25f * 25f) return;
+        // a new graph or a jump (a teleport, a fast drive): the place is (re)loading, walkers may fill it anywhere for a moment
+        if (_spawnGraph != graph || (focus - _spawnAt).LengthSquared() > 150f * 150f) _fillUntil = _now + FillWindow;
+        _spawnGraph = graph;
+        _spawnAt = focus;
+        _spawnEdges.Clear();
+        _spawnCum.Clear();
+        float total = 0f, near = 0f, far = 0f, nearLen = 0f, nearBusy = 0f;
+        float reach = CrowdFar + 40f;
+        foreach (var e in graph.Edges)
+        {
+            float w = WalkerWeight(e);
+            if (w <= 0f) continue;
+            var pts = e.Points;
+            if (MathX.FlatDistance(pts[0], focus) > reach && MathX.FlatDistance(pts[^1], focus) > reach
+                && MathX.FlatDistance(pts[pts.Length / 2], focus) > reach) continue;
+            float busy = places.Busy(pts[pts.Length / 2]);
+            if (busy <= 0f) continue;
+            // its metres near and far, segment by segment
+            float n = 0f, f = 0f;
+            for (int i = 1; i < pts.Length; i++)
+            {
+                float len = MathX.FlatDistance(pts[i - 1], pts[i]);
+                float d = MathX.FlatDistance((pts[i - 1] + pts[i]) * 0.5f, focus);
+                if (d <= CrowdNear) n += len;
+                else if (d <= CrowdFar) f += len;
+            }
+            if (n + f <= 0f) continue;
+            float weight = w * busy;
+            near += n * weight / MetresPerWalker;
+            far += f * FarShare * weight / MetresPerWalker;
+            nearLen += n * w;
+            nearBusy += n * w * busy;
+            total += (n + f * FarShare) * weight;
+            _spawnEdges.Add(e);
+            _spawnCum.Add(total);
+        }
+        _crowdNear = near;
+        _crowdFar = far;
+        _wantBusy = nearLen > 0f ? nearBusy / nearLen : 0f;
+    }
 
     /// <summary>
-    /// A spot for a new walker <paramref name="minDist"/>-<paramref name="maxDist"/> m from <paramref name="focus"/>: an edge near
-    /// the view picked by its length times its class's weight (<see cref="WalkerWeight"/>) and how busy its place is (a quiet
-    /// one keeps a little), then a point on it in range. Null when none is found in a few tries.
+    /// A spot for a new walker <paramref name="minDist"/>-<paramref name="maxDist"/> m from <paramref name="focus"/> (#2458): an edge
+    /// of the crowd's (<see cref="Crowd"/>) picked by its weight, then a point on it weighed by distance the same way; never in the
+    /// camera's view nearer than <see cref="PopInView"/> once the place has filled. Null when none is found in a few tries.
     /// </summary>
     private (LaneEdge Edge, float Arc)? PickWalkerSpot(LaneGraph graph, WalkerPlaces places, Vector3 focus, float minDist, float maxDist)
     {
-        if (_spawnGraph != graph || (focus - _spawnAt).LengthSquared() > 40f * 40f)
-        {
-            _spawnGraph = graph;
-            _spawnAt = focus;
-            _spawnEdges.Clear();
-            _spawnCum.Clear();
-            float reach = maxDist + 60f, total = 0f;
-            foreach (var e in graph.Edges)
-            {
-                float w = WalkerWeight(e);
-                if (w <= 0f) continue;
-                if (MathX.FlatDistance(e.Points[0], focus) > reach && MathX.FlatDistance(e.Points[^1], focus) > reach) continue;
-                w *= e.Length * (0.03f + places.Busy(e.Points[e.Points.Length / 2]));
-                if (w <= 0f) continue;
-                total += w;
-                _spawnEdges.Add(e);
-                _spawnCum.Add(total);
-            }
-        }
+        Crowd(graph, places, focus);
         if (_spawnEdges.Count == 0) return null;
+        var camera = _now < _fillUntil ? null : GetViewport()?.GetCamera3D();
         float all = _spawnCum[^1];
-        for (int attempt = 0; attempt < 12; attempt++)
+        for (int attempt = 0; attempt < 16; attempt++)
         {
             int i = _spawnCum.BinarySearch((float)_rng.NextDouble() * all);
             if (i < 0) i = ~i;
@@ -397,8 +457,45 @@ public partial class Traffic
             float arc = (float)_rng.NextDouble() * e.Length;
             var (p, _) = e.Sample(arc);
             float d = MathX.FlatDistance(p, focus);
-            if (d >= minDist && d <= maxDist) return (e, arc);
+            if (d < minDist || d > maxDist) continue;
+            if (camera != null && d < PopInView && InView(camera, p)) continue;
+            return (e, arc);
         }
         return null;
     }
+
+    /// <summary>Whether a person standing at <paramref name="p"/> is in <paramref name="camera"/>'s view (its frustum, its middle).</summary>
+    private static bool InView(Camera3D camera, Vector3 p) => camera.IsPositionInFrustum(p + new Vector3(0f, 1f, 0f));
+
+    /// <summary>
+    /// (#2458) Keeps the crowd at the view: the walkers drift off along the walkways and spread over the whole ring, so while the
+    /// near ring holds fewer than it wants and the count is full, one far walker out of view (past <see cref="CrowdNear"/> + 30 m)
+    /// is dropped a tick, and the spawns put one back near (out of view). Four times a second at most.
+    /// </summary>
+    private void KeepCrowdNear(Vector3 focus, int want)
+    {
+        if (_walkers.Count < want || _now - _crowdTrimAt < 0.25) return;
+        _crowdTrimAt = _now;
+        int near = 0;
+        foreach (var m in _walkers)
+            if (MathX.FlatDistance(m.Head, focus) <= CrowdNear) near++;
+        if (near >= _wantNear * 0.85f) return;
+        var camera = GetViewport()?.GetCamera3D();
+        SlowMover? drop = null;
+        float farthest = CrowdNear + 30f;
+        foreach (var m in _walkers)
+        {
+            float d = MathX.FlatDistance(m.Head, focus);
+            if (d <= farthest || (camera != null && d < PopInView * 2f && InView(camera, m.Head))) continue;
+            (drop, farthest) = (m, d);
+        }
+        if (drop is null) return;
+        _walkers.Remove(drop);
+        DropMover(drop);
+        CrowdRecycled++;
+    }
+
+    private double _crowdTrimAt = double.NegativeInfinity;
+    /// <summary>Far walkers dropped so a near one could spawn (#2458, for the log).</summary>
+    public int CrowdRecycled;
 }

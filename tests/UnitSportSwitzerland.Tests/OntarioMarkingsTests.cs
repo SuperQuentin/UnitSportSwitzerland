@@ -19,7 +19,9 @@ public class OntarioMarkingsTests
         foreach (string path in Directory.EnumerateFiles(build.Dir, "roads_*.road"))
         {
             using var fs = File.OpenRead(path);
-            tiles.Add(RoadCodec.Decode(fs));
+            var tile = RoadCodec.Decode(fs);
+            // the region's Ontario zone (#2482) is Ontario's, not Swiss
+            if (!UnitSport.Tools.RoadGen.TestRegion.SignalTestRegion.IsOntarioTile(tile.Id.E, tile.Id.N)) tiles.Add(tile);
         }
         Assert.NotEmpty(tiles);
         return tiles;
