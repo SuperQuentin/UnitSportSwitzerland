@@ -547,6 +547,7 @@ public static class StreetSignPlan
             {
                 if (used[i]) continue;
                 var (n, off, lo, hi) = pieces[i];
+                float front = off;   // the plate goes on the outermost piece's plane, never behind a facade
                 used[i] = true;
                 // the plane's other pieces that touch the run, until none does
                 for (bool grew = true; grew;)
@@ -554,15 +555,16 @@ public static class StreetSignPlan
                     grew = false;
                     for (int k = 0; k < pieces.Count; k++)
                     {
-                        // the builder's own tolerance for one wall (WallRuns: 0.9986), and a TIN's facade a little off plane
-                        if (used[k] || pieces[k].N.Dot(n) < 0.998f || MathF.Abs(pieces[k].Offset - off) > 0.3f) continue;
+                        // about the builder's own tolerance for one wall (WallRuns: 0.9986); a step deeper than 0.12 m is another run
+                        if (used[k] || pieces[k].N.Dot(n) < 0.998f || MathF.Abs(pieces[k].Offset - off) > 0.12f) continue;
                         if (pieces[k].U0 > hi + 0.05f || pieces[k].U1 < lo - 0.05f) continue;
                         lo = MathF.Min(lo, pieces[k].U0); hi = MathF.Max(hi, pieces[k].U1);
+                        front = MathF.Max(front, pieces[k].Offset);
                         used[k] = true; grew = true;
                     }
                 }
                 var t = new Vector2(-n.Y, n.X);
-                runs.Add(new WallRun(n * off + t * lo, n * off + t * hi, n, b));
+                runs.Add(new WallRun(n * front + t * lo, n * front + t * hi, n, b));
             }
             return _runs[key] = runs;
         }

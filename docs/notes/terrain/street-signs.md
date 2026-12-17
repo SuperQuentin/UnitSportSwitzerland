@@ -39,11 +39,14 @@ Everything is placed from data, never at random.
   - **Only at a corner of the block** (#2525): just past the wall's end, 1.5 m behind the facade line, no building may
     stand (`OpenCorner`). A step in the facade, or a party wall with the next house, ends a wall run without being a
     corner. Before this, a Pâquis plate sat mid-wall where a step ended a run.
+  - **Wall runs:** pieces of one plane merge within 0.12 m (a deeper step is a run of its own), and the plate goes on
+    the outermost piece, never behind a facade. A wall is as long as the builder's run of it where that is longer:
+    the cut at plate height can end a run early (Lausanne's Avenue de Cour corner gave 2.1 m of a 12.5 m wall).
   - **Clear of openings** (#2525): the building shader's window grid comes from `BuildingMeshBuilder.WindowGrids`
     (each wall run's columns of `WindowSpacing`, stretched to fit, and its storeys from the lifted floor). A window is
     0.30–0.70 of a column and 0.32–0.76 of a storey; a chalet's smaller ones fall inside that. The plate, plus a
     0.12 m margin, must miss every window and door. Otherwise it moves along the wall (up to one 3.2 m column) or up and down
-    (down first), to the cheapest clear spot. With none, the street's next corner is tried. Only the plain storey grid
+    (down first, up to 0.9 m either way), to the cheapest clear spot. With none, the street's next corner is tried. Only the plain storey grid
     is known: a church's, a castle's, a hall's or an Ontario front's openings are not.
   - The same name is not repeated within 25 m.
   - A second street on the same corner moves off the first, usually under it.
@@ -75,8 +78,13 @@ Everything is placed from data, never at random.
 
 ## Checks
 
-- `--signcheck --chunks <dir> [--tiles E,N;...]` prints, per tile, the entrances, the plates, numbers and signs, the
-  triangles and the time, the first plates in LV95 notation, and a camera spot aimed at each.
+- `--signcheck --chunks <dir> [--tiles E,N;...] [--signname text]` plans through the game's own chain
+  (`CachingChunkSource`: floors lifted to the street, #2271, which moves the window grid; doors seated on the ground and
+  filtered by `DoorWarden`). Read raw, the tiles gave plates the game never draws. It prints, per tile, the entrances, the plates, numbers and signs, the
+  triangles and the time, the first plates in LV95 notation, and a camera spot aimed at each. With `--signname` it
+  prints every plate of the streets whose name holds the text, and traces their placement: each corner, why a wall end
+  is not a corner, and why each spot was refused (a window, a door, another plate). The game prints the same plates
+  with `--signname`.
 - `StreetSignPlanTests` covers the format round trip, numbers by doors, names on a corner, and one-way signs at a
   street's start and end.
 - `tools/signstreamcheck.sh` (#2525): a server on the built tiles, and a client with no tiles and an empty cache at a
