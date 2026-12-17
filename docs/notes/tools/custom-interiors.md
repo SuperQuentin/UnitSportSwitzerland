@@ -111,4 +111,9 @@ Generated and approved interiors are furnished as before (their plan JSON and th
   viewer under Furniture > Decor.
 - **Hash:** a custom plan's `House` is `layout.Hash() + ".f" + HouseLayouts.FurnishingRules`; bump the constant when rules change
   so stored plans go stale. `HouseLayouts.PlanHash` / `RulesOf` read it.
-- **Check:** `--houselayoutcheck <file>` prints `feng shui:` lines per room, a WARNING for a broken main rule, and the decor triangles.
+- **Hard rules** (never traded for a score): `walk.reach` (a path from every door to every other door and to each main piece) and
+  `decor.wall-clear` (no wall piece overlaps a window, a door, tall furniture, another wall piece or a curtain). The placer drops
+  the candidate, decor and extras are taken out first (`Enforce`, `Prune`, and `HarmonyFinish` after the gun locker pass), and
+  `--houselayoutcheck` FAILS when either is broken. `chi.path` only counts lines from the main door to windows, and from door to door.
+- **Check:** `--houselayoutcheck <file>` prints `feng shui:` lines per room, a WARNING for a broken main rule, a FAIL for a broken
+  hard rule, and the decor triangles. Tour pictures: add `--resolution 1280x720` before `--` for full size; the eye keeps clear of furniture.
