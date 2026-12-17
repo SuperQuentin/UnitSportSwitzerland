@@ -30,7 +30,7 @@ a house or a block of unknown use (`Other`, #2385) is
   capped at open ends, each face one winding facing out (as `RoofOverhangs`). Its tone is the wall's own, lighter. Pitched roofs keep their eaves (`RoofOverhangs`, #1067).
 - Built once with the tile; nothing moves.
 - **Pale walls:** a moulding is `col * 1.15 + 0.06`, which clips to white on the pale Cartoon renders, so above a
-  luminance of ~0.7 it blends to `col * 0.88` (a shade darker) instead.
+  luminance of ~0.7 it blends to `col * 0.80` (a shade darker, arris 0.72) instead: 0.88 was barely legible at street distance.
 
 ## Cost (Dec 16, `--balconycheck --relief`, nine default tiles)
 
