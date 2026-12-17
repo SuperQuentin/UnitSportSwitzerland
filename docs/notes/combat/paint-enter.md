@@ -30,3 +30,9 @@ Behind `--paintmatch`. The server runs one `PaintMatch` per game from its countd
   Chunk streaming still loads the real terrain 5500 m below.
 - **Tests**: `PaintSiteTests` (slots, returns file, `Observe`, `Counts`), `--paintcheck --paintturn 37`, and `tools/paintcheck.sh` (lobby; two matches at once with a leave mid-match and a
   normal end; a process killed in the sky; the server killed in the sky and restarted). Run it with `TEST_FRAME=flat` and `earth`.
+- **Lessons**: `ServerTick` runs `_lobbies.Tick` BEFORE `MatchTick`: `PaintMatch.Tick` advances the phase clock too, and a phase it moved first never set the lobbies' changed flag, so no client ever heard of the
+  Reveal, the Results or the way back to Lobby. The arena takes no shadows from the world's lights (`ArenaNode.SetShadowShare(0)`; the sandbox keeps its tuned sun): the world's cascades striped its thin
+  boxes black. A probe that waits for a peer's word and then reads its own copy must wait for the copy (`Until`), not read it once. The pictures need `--systems ...,sky` to show the sky.
+- **Verified** (Windows, one heavy job at a time, retried on RAM-floor stops): `tools/paintcheck.sh` lobby, arena, kill, crash and pictures in the flat frame; kill, crash, arena and lobby in `--frame earth`
+  (the first earth lobby run failed one probe race and passed after the fix). `--paintcheck`, `--paintturn 37`, `--voidcheck`, `--ownbodycheck`, `versteckisnetcheck.sh`, `adventurenetcheck.sh`.
+  Not run: the pictures in the earth frame, `moonnetcheck`/`orbitnetcheck`.
