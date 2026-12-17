@@ -108,15 +108,16 @@ public static partial class InteriorMeshBuilder
         {
             case FurnitureType.Painting:
             {
-                // four bars for the frame, the picture recessed 14 mm behind its front, then each layer of the motif 2 mm nearer
-                float f = MathF.Min(0.05f, H * 0.12f);   // (D is 0.06: the frame stands 30 mm out, the layers fill the last 14)
+                // four bars for the frame, the picture recessed behind its front; the motif is flat plates 10 mm apart, back to front
+                // (never two faces within 8 mm of each other: docs/notes/general/zfight.md), no plate hiding the back of another
+                float f = MathF.Min(0.05f, H * 0.12f);
                 var frame = shape % 2 == 0 ? darkWood : metal;
                 B(-w, 0, -d, w, f, d, frame); B(-w, H - f, -d, w, H, d, frame);
                 B(-w, f, -d, -w + f, H - f, d, frame); B(w - f, f, -d, w, H - f, d, frame);
-                float x0 = -w + f, x1 = w - f, y0 = f, y1 = H - f, z = d - 0.014f;
+                float x0 = -w + f, x1 = w - f, y0 = f, y1 = H - f, zb = d - 0.034f;
                 float iw = x1 - x0, ih = y1 - y0;
-                B(x0, y0, -d, x1, y1, z, light);
-                float L(int k) => z + 0.002f * (k + 1);
+                float L(int k) => zb + 0.01f * k;
+                void Q(float xa, float ya, float xb, float yb, float z, Color col) => s.Quad(P(xa, ya, z), P(xb, ya, z), P(xb, yb, z), P(xa, yb, z), col, false);
                 var snow = C(0.96f, 0.97f, 0.98f);
                 var rock = C(0.46f, 0.52f, 0.62f);
                 var meadow = C(0.36f, 0.58f, 0.30f);
@@ -124,45 +125,45 @@ public static partial class InteriorMeshBuilder
                 switch (shape % DecorLook.Motifs)
                 {
                     case 0: // the Alps: two peaks with their caps over a meadow
-                        B(x0, y0, -d, x1, y1, L(0), sky);
+                        Q(x0, y0, x1, y1, L(0), sky);
                         Tri(x0, y0 + ih * 0.2f, x0 + iw * 0.55f, y1 - ih * 0.1f, x0 + iw * 1.0f, y0 + ih * 0.2f, L(1), rock);
                         Tri(x0 + iw * 0.3f, y0 + ih * 0.2f, x0 + iw * 0.72f, y1 - ih * 0.32f, x1, y0 + ih * 0.2f, L(2), rock * 0.85f);
                         Tri(x0 + iw * 0.47f, y1 - ih * 0.3f, x0 + iw * 0.55f, y1 - ih * 0.1f, x0 + iw * 0.63f, y1 - ih * 0.3f, L(3), snow);
-                        B(x0, y0, -d, x1, y0 + ih * 0.22f, L(4), meadow);
+                        Q(x0, y0, x1, y0 + ih * 0.2f, L(3), meadow);
                         break;
                     case 1: // a lake under a sun
-                        B(x0, y0, -d, x1, y1, L(0), light);
+                        Q(x0, y0 + ih * 0.4f, x1, y1, L(0), light);
                         Fan(x0 + iw * 0.7f, y1 - ih * 0.28f, ih * 0.16f, L(1), accent);
-                        Tri(x0, y0 + ih * 0.4f, x0 + iw * 0.3f, y0 + ih * 0.72f, x0 + iw * 0.6f, y0 + ih * 0.4f, L(2), rock);
-                        B(x0, y0, -d, x1, y0 + ih * 0.4f, L(3), main);
+                        Tri(x0, y0 + ih * 0.4f, x0 + iw * 0.3f, y0 + ih * 0.72f, x0 + iw * 0.6f, y0 + ih * 0.4f, L(1), rock);
+                        Q(x0, y0, x1, y0 + ih * 0.4f, L(0), main);
                         break;
                     case 2: // abstract blocks
-                        B(x0, y0, -d, x1, y1, L(0), light);
-                        B(x0 + iw * 0.10f, y0 + ih * 0.10f, -d, x0 + iw * 0.38f, y0 + ih * 0.70f, L(1), main);
-                        B(x0 + iw * 0.42f, y0 + ih * 0.10f, -d, x0 + iw * 0.68f, y0 + ih * 0.45f, L(1), accent);
-                        B(x0 + iw * 0.42f, y0 + ih * 0.50f, -d, x0 + iw * 0.90f, y0 + ih * 0.90f, L(2), main * 0.8f);
+                        Q(x0, y0, x1, y1, L(0), light);
+                        Q(x0 + iw * 0.10f, y0 + ih * 0.10f, x0 + iw * 0.38f, y0 + ih * 0.70f, L(1), main);
+                        Q(x0 + iw * 0.42f, y0 + ih * 0.10f, x0 + iw * 0.68f, y0 + ih * 0.45f, L(1), accent);
+                        Q(x0 + iw * 0.42f, y0 + ih * 0.50f, x0 + iw * 0.90f, y0 + ih * 0.90f, L(1), main * 0.8f);
                         break;
                     case 3: // circles
-                        B(x0, y0, -d, x1, y1, L(0), light);
+                        Q(x0, y0, x1, y1, L(0), light);
                         Fan(x0 + iw * 0.32f, y0 + ih * 0.5f, ih * 0.30f, L(1), main);
                         Fan(x0 + iw * 0.62f, y0 + ih * 0.42f, ih * 0.20f, L(2), accent);
                         Fan(x0 + iw * 0.78f, y0 + ih * 0.72f, ih * 0.11f, L(3), main * 0.7f);
                         break;
                     case 4: // hills with a tree
-                        B(x0, y0, -d, x1, y1, L(0), sky);
-                        B(x0, y0, -d, x1, y0 + ih * 0.42f, L(1), meadow * 1.15f);
-                        Tri(x0, y0 + ih * 0.4f, x0 + iw * 0.5f, y0 + ih * 0.62f, x1, y0 + ih * 0.4f, L(2), meadow);
-                        B(x0 + iw * 0.66f, y0 + ih * 0.30f, -d, x0 + iw * 0.70f, y0 + ih * 0.52f, L(3), darkWood);
-                        Tri(x0 + iw * 0.58f, y0 + ih * 0.48f, x0 + iw * 0.68f, y0 + ih * 0.82f, x0 + iw * 0.78f, y0 + ih * 0.48f, L(4), C(0.18f, 0.40f, 0.22f));
+                        Q(x0, y0 + ih * 0.42f, x1, y1, L(0), sky);
+                        Q(x0, y0, x1, y0 + ih * 0.42f, L(1), meadow * 1.15f);
+                        Tri(x0, y0 + ih * 0.42f, x0 + iw * 0.5f, y0 + ih * 0.62f, x1, y0 + ih * 0.42f, L(1), meadow);
+                        Q(x0 + iw * 0.66f, y0 + ih * 0.30f, x0 + iw * 0.70f, y0 + ih * 0.48f, L(2), darkWood);
+                        Tri(x0 + iw * 0.58f, y0 + ih * 0.48f, x0 + iw * 0.68f, y0 + ih * 0.82f, x0 + iw * 0.78f, y0 + ih * 0.48f, L(2), C(0.18f, 0.40f, 0.22f));
                         break;
                     case 5: // a single sharp peak against the evening
-                        B(x0, y0, -d, x1, y1, L(0), accent);
+                        Q(x0, y0, x1, y1, L(0), accent);
                         Tri(x0 + iw * 0.12f, y0, x0 + iw * 0.5f, y1 - ih * 0.06f, x0 + iw * 0.88f, y0, L(1), main * 0.75f);
                         Tri(x0 + iw * 0.40f, y1 - ih * 0.30f, x0 + iw * 0.5f, y1 - ih * 0.06f, x0 + iw * 0.6f, y1 - ih * 0.30f, L(2), snow);
                         break;
                     default: // stripes
                         for (int i = 0; i < 6; i++)
-                            B(x0 + iw * i / 6, y0, -d, x0 + iw * (i + 1) / 6, y1, L(i % 2), i % 2 == 0 ? main : i % 4 == 1 ? accent : light);
+                            Q(x0 + iw * i / 6, y0, x0 + iw * (i + 1) / 6, y1, L(0), i % 2 == 0 ? main : i % 4 == 1 ? accent : light);
                         break;
                 }
                 break;
@@ -176,7 +177,7 @@ public static partial class InteriorMeshBuilder
                 {
                     float xa = sx < 0 ? -w : w - panel, xb = sx < 0 ? -w + panel : w;
                     B(xa, 0, -d, xb, H - 0.04f, d, main);
-                    for (int k = 1; k < 3; k++) B(xa + panel * k / 3 - 0.012f, 0, d - 0.002f, xa + panel * k / 3 + 0.012f, H - 0.04f, d + 0.012f, main * 0.8f);
+                    for (int k = 1; k < 3; k++) B(xa + panel * k / 3 - 0.012f, 0.05f, d, xa + panel * k / 3 + 0.012f, H - 0.04f, d + 0.012f, main * 0.8f);
                     B(xa, 0, d, xb, 0.05f, d + 0.012f, accent);
                 }
                 break;
@@ -285,7 +286,6 @@ public static partial class InteriorMeshBuilder
                     float lean = (i % 2 == 0 ? 1 : -1) * 0.04f;
                     var col = i % 3 == 0 ? main : i % 3 == 1 ? accent : main * 1.2f;
                     B(cx - cw, 0, -d + 0.02f + lean * 0.5f, cx + cw, H, -d + 0.02f + d * 1.05f, col);
-                    B(cx - cw * 0.55f, H, -d + 0.1f + lean, cx + cw * 0.55f, H + 0.012f, -d + 0.05f + d * 0.95f, col * 0.9f);
                 }
                 break;
             }
@@ -331,21 +331,20 @@ public static partial class InteriorMeshBuilder
             }
             case FurnitureType.RoundRug:
             {
-                // two rings of the room's colours round a middle, no thicker than a mat: layers 1 mm apart, the dearest first
+                // two rings of the room's colours round a middle, no thicker than a mat: layers 10 mm apart
                 float r = MathF.Min(w, d);
-                Cyl(0, 0, r, r, 0.001f, 0.012f, 12, main);
-                Disc(0, 0, r * 0.78f, 0.013f, 12, light);
-                Disc(0, 0, r * 0.55f, 0.0145f, 12, accent);
-                Disc(0, 0, r * 0.3f, 0.016f, 12, main * 0.9f);
+                Cyl(0, 0, r, r, 0.001f, 0.010f, 12, main);
+                Cyl(0, 0, r * 0.78f, r * 0.78f, 0.010f, 0.020f, 12, light);
+                Cyl(0, 0, r * 0.5f, r * 0.5f, 0.020f, 0.030f, 12, accent);
                 break;
             }
             case FurnitureType.Rug:
             case FurnitureType.RunnerRug:
             {
                 // a mat with a border and a stripe down the middle, along its length (local Z); the room's plain rug in its colours
-                B(-w, 0.001f, -d, w, 0.012f, d, main);
-                B(-w * 0.78f, 0.012f, -d + 0.08f, w * 0.78f, 0.0135f, d - 0.08f, light);
-                B(-w * 0.26f, 0.0135f, -d + 0.14f, w * 0.26f, 0.015f, d - 0.14f, accent);
+                B(-w, 0.001f, -d, w, 0.010f, d, main);
+                B(-w * 0.78f, 0.010f, -d + 0.08f, w * 0.78f, 0.020f, d - 0.08f, light);
+                B(-w * 0.26f, 0.020f, -d + 0.14f, w * 0.26f, 0.030f, d - 0.14f, accent);
                 break;
             }
         }
