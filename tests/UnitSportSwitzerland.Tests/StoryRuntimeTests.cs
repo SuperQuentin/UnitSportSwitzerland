@@ -351,7 +351,7 @@ public class StoryRuntimeTests
         var (_, chain) = TestChain();
         var night = chain.Resolve(StoryTestChain.Night)!;
         Assert.Equal(["sepp"], StoryRules.ActorsAt(night, StoryActor.WaitingAtStart).Select(a => a.Id));
-        Assert.Equal(["sepp-walk"], StoryRules.ActorsAt(night, 1).Select(a => a.Id));
+        Assert.Equal(["sepp"], StoryRules.ActorsAt(night, 1).Select(a => a.Id));   // one actor from the start to the talk (#2483)
         Assert.Empty(StoryRules.ActorsAt(night, 2));
     }
 

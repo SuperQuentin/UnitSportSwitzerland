@@ -229,6 +229,7 @@ public static partial class BuildingMeshBuilder
         var types = BuildingTypes.For(tile);
         var ontario = OntarioStyles(tile);
         string canton = ontario == null && !StreetDressOff ? CantonOf(tile) : "";
+        string townCanton = ontario == null ? CantonOf(tile) : "";
         var verts = new List<Vector3>();
         var colors = new List<Color>();
         // an Ontario tower's walls keep their facade (#2328): u metres along, v storeys, its storey count and frame
@@ -243,7 +244,7 @@ public static partial class BuildingMeshBuilder
             var (storey, storeyCount) = (0f, 0);
             var type = types.TypeOf(bi);
             var kind = KindOf(b, type);
-            var wall = WallColor(kind, b.YearBuilt, type).SrgbToLinear();
+            var wall = (TownWall(tile, b, kind, type, townCanton) ?? WallColor(kind, b.YearBuilt, type)).SrgbToLinear();
             var roof = RoofColor(kind, type).SrgbToLinear();
             if (ontario?[bi] is { } os && os != OntarioStyle.None)
             {
@@ -389,6 +390,7 @@ public static partial class BuildingMeshBuilder
         RoofCover? cover = null;
         // the mountain villages' chalets and stone houses (#2255): the tile's canton, once
         string canton = ontario == null && !StreetDressOff ? CantonOf(tile) : "";
+        string townCanton = ontario == null ? CantonOf(tile) : "";
 
         for (int bi = 0; bi < tile.Buildings.Count; bi++)
         {
@@ -414,6 +416,9 @@ public static partial class BuildingMeshBuilder
                 wall.A = OntarioHouses.Alpha(style);
                 roof = OntarioHouses.Roof(style, StyleRoofPitched(b), oseed).SrgbToLinear();
             }
+            // a town building's render by its region and era (#2460, S22)
+            if (!castle && style == OntarioStyle.None && part == BuildingPart.None && TownWall(tile, b, kind, type, townCanton) is { } town)
+                wall = town.SrgbToLinear();
             var (storey, storeyCount) = part switch
             {
                 // facade v in metres; the slits, windows and corbels are the shader's, per wall run
@@ -1012,6 +1017,15 @@ public static partial class BuildingMeshBuilder
         };
         return ApplyAge(baseColor, year);
     }
+
+    /// <summary>
+    /// A town building's render colour (sRGB) by its canton, era and own seed (#2460, S22, <see cref="FacadeColours"/>), or null
+    /// where it keeps <see cref="WallColor"/>: a typed building (a church, a venue hall, a brand), or not a town's.
+    /// </summary>
+    internal static Color? TownWall(BuildingTile tile, Building b, BuildingKind kind, BuildingType type, string canton) =>
+        type != BuildingType.None || canton.Length == 0 || b.Triangles.Length < 3 || !FacadeColours.Applies(SettlementClass.OldTown, kind)
+            ? null
+            : FacadeColours.Of(canton, RegionalLooks.PlaceOf(tile, b), kind, b.YearBuilt, FacadeColours.Seed(tile.Id, b.Triangles[0], b.Triangles[2]));
 
     /// <summary>IKEA blue, Pantone 294 C (#0051BA): what makes the box recognisable (#501).</summary>
     public static readonly Color IkeaBlue = new(0.00f, 0.32f, 0.73f);
