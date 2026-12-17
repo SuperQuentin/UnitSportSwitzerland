@@ -150,7 +150,7 @@ public partial class PaintPlay : Node3D
         bool respawned = Vitals.Tick(dt, Player.PaintOnEnemy, diving && Player.PaintInPaint, Firing);
         if (respawned) { Respawn(); return; }
         var local = PlayerLocal;
-        if (local.Y < -4f || !Arena.Layout.Bounds.Grow(1.5f).HasPoint(local with { Y = Mathf.Clamp(local.Y, 0f, 3f) })) { Respawn(); return; }
+        if (local.Y < -4f || !Arena.Layout.Bounds.Grow(1.5f).HasPoint(local with { Y = Mathf.Clamp(local.Y, 0f, 3f) })) { if (Source.Offline) Respawn(); return; }   // a match: the server puts it back
 
         if (TimerOn)
         {
@@ -236,6 +236,7 @@ public partial class PaintPlay : Node3D
         float td = 1f;
         if (Dummies != null) d = Dummies.SegmentHit(from, from + look * dist, out td);
         if (d >= 0) dist *= td;
+        else if (!Source.Offline && Source.EnemyHit(from, from + look * dist, out _, out float te)) dist *= te;   // the cross-hair rests on an enemy body too: the shot is solved to it, not to the wall behind
         var aim = from + look * Math.Min(dist, 40f);
 
         var feet = PlayerLocal;
@@ -286,6 +287,27 @@ public partial class PaintPlay : Node3D
         else Play(PaintSounds.Hit, 0f);
     }
 
+    // ---- what the server decides in a match -----------------------------------------------------------------
+
+    /// <summary>The server splatted this player: it lies down for the countdown the vitals show, its burst of drops flies (the paint of it comes with the server's splats).</summary>
+    public void NetDown()
+    {
+        if (!Vitals.Alive) return;
+        Vitals.Down();
+        Hud?.Hurt();
+        OnSplat(paint: false);
+    }
+
+    /// <summary>The server brings this player back at <paramref name="at"/>, protected.</summary>
+    public void NetUp(ArenaSpawn at) => Respawn(false, at);
+
+    /// <summary>The server confirmed one of this player's shots hit: the marker and the sound, a round trip after the shot.</summary>
+    public void NetHit(bool kill)
+    {
+        Hud?.Hit(kill);
+        Play(kill ? PaintSounds.Splat : PaintSounds.Hit, kill ? -3f : -2f);
+    }
+
     public void OnSplash(Vector3 at, bool big = false)
     {
         double now = GameClock.Now;
@@ -296,13 +318,13 @@ public partial class PaintPlay : Node3D
     }
 
     /// <summary>The player burst: a big splat of the attacker's colour where it stood, the marmot's whistle.</summary>
-    private void OnSplat()
+    private void OnSplat(bool paint = true)
     {
         var feet = PlayerLocal;
         var p = feet;
         var other = Team == PaintTeam.A ? PaintTeam.B : PaintTeam.A;
         if (Arena.Layout.Raycast(feet + Vector3.Up * 0.6f, feet + Vector3.Down * 1.5f, out var floor, out var n, out _)) p = floor + n * 0.02f;
-        Arena.Paint(Splat.At(p, PaintTuning.SplatBurstRadius, other, (ushort)(0x7700 + Vitals.Splats)));
+        if (paint) Arena.Paint(Splat.At(p, PaintTuning.SplatBurstRadius, other, (ushort)(0x7700 + Vitals.Splats)));   // a match's burst is a splat of the server's log
         Shots.Debris(feet + Vector3.Up * 0.9f, other, 14);
         Play(PaintSounds.Splat, -1f);
         Play(PaintSounds.Whistle, -5f);

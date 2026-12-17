@@ -37,6 +37,13 @@ public partial class ArenaNode : Node3D
         return node;
     }
 
+    /// <summary>Draws and reads another grid of the same layout (a match's shown grid: the server's paint and the player's own predictions); the texture follows on the next frame.</summary>
+    public void UseGrid(PaintGrid grid)
+    {
+        Grid = grid;
+        _uploaded = -1;
+    }
+
     /// <summary>Paints a splat (arena-local); the texture follows on the next frame.</summary>
     public void Paint(in Splat s) => Grid.Apply(s);
 

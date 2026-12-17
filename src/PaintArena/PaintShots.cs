@@ -14,7 +14,8 @@ public partial class PaintShots : Node3D
 {
     private struct Shot
     {
-        public bool Live, Debris, FromTarget;
+        public bool Live, Debris, FromTarget, DrawOnly;
+        public ushort Seq;
         public Vector3 Pos, Vel, Origin, Aim;
         public float Age, Life, Carry, Miss;
         public bool HasAim;
@@ -66,6 +67,22 @@ public partial class PaintShots : Node3D
             Aim = ProbeAim ?? default, HasAim = ProbeAim.HasValue && !fromTarget, Miss = float.MaxValue,
         };
         Show(i, charge > 0f ? PaintCharge.BlobSize(charge) : 0.17f);
+        Live++;
+    }
+
+    /// <summary>
+    /// Launches a flight that is already made (#2408 phase 2): the player's own networked shot (<paramref name="seq"/> names it for a claim; it is predicted, so its
+    /// paint goes through the source) or another player's (<paramref name="drawOnly"/>: seen, never painting and never hitting).
+    /// </summary>
+    public void Launch(in PaintArc arc, ushort seq = 0, bool drawOnly = false)
+    {
+        int i = Free();
+        _shots[i] = new Shot
+        {
+            Live = true, DrawOnly = drawOnly, Seq = seq, Pos = arc.Pos, Origin = arc.Pos, Team = arc.Team, Arc = arc,
+            Aim = ProbeAim ?? default, HasAim = ProbeAim.HasValue && !drawOnly, Miss = float.MaxValue,
+        };
+        Show(i, arc.Charge > 0f ? PaintCharge.BlobSize(arc.Charge) : 0.17f);
         Live++;
     }
 
@@ -149,12 +166,17 @@ public partial class PaintShots : Node3D
     private void StepShot(int i, ref Shot s)
     {
         _drips.Clear();
-        bool world = s.Arc.Step(_play.Arena.Layout, _drips, out var impact);
+        bool world = s.Arc.Step(_play.Arena.Layout, s.DrawOnly ? null : _drips, out var impact);
         var prev = s.Arc.Prev;
         var pos = s.Arc.Pos;
+        if (s.DrawOnly)
+        {
+            if (world || s.Arc.Ended) Kill(i);
+            return;
+        }
         float len = (pos - prev).Length();
         float best = world ? (impact.Point - prev).Length() : float.MaxValue;
-        int target = -1;
+        int target = -1, victim = -1;
         bool player = false;
         if (!s.FromTarget)
         {
@@ -162,6 +184,7 @@ public partial class PaintShots : Node3D
             float t = 1f;
             if (_play.Dummies != null) d = _play.Dummies.SegmentHit(prev, pos, out t);
             if (d >= 0 && t * len < best) { best = t * len; target = d; }
+            else if (_play.Source.EnemyHit(prev, pos, out int vs, out float tv) && tv * len < best) { best = tv * len; victim = vs; }
         }
         else if (_play.PlayerHit(prev, pos, out float tp) && tp * len < best) { best = tp * len; player = true; }
 
@@ -173,6 +196,15 @@ public partial class PaintShots : Node3D
         }
 
         float charge = s.Arc.Charge;
+        if (victim >= 0)
+        {
+            // a body of the other team: the claim goes to the server, which judges it against its own arc and its history of the victim
+            var at = prev + (pos - prev).Normalized() * best;
+            _play.Source.Claim(s.Seq, victim, at, s.Arc.Steps);
+            Splash(at, Vector3.Up, -1);
+            Kill(i);
+            return;
+        }
         if (target >= 0 || player)
         {
             var at = prev + (pos - prev).Normalized() * best;
@@ -192,7 +224,7 @@ public partial class PaintShots : Node3D
             Kill(i);
             return;
         }
-        foreach (var d in _drips) _play.Arena.Paint(d.ToSplat());
+        foreach (var d in _drips) _play.Source.Paint(_play, d);
         if (s.Arc.Ended) Kill(i);
     }
 
@@ -222,7 +254,7 @@ public partial class PaintShots : Node3D
     private void Splash(Vector3 at, Vector3 normal, int panel, PaintTeam team = PaintTeam.None, float radius = PaintTuning.ImpactRadius, PackedSplat splat = default)
     {
         // the centre a hair out of the face (the arc's splat), so the paint is on the side it hit
-        if (team != PaintTeam.None) _play.Arena.Paint(splat.ToSplat());
+        if (team != PaintTeam.None) _play.Source.Paint(_play, splat);
         _play.OnSplash(at, radius > PaintTuning.ImpactRadius);
     }
 }
