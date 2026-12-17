@@ -121,7 +121,20 @@ public partial class FootPlayer
     private bool MicDrawn => _walker != null && !Net.NetworkManager.DedicatedServer && PoseKind is PoseStride or PoseAir && _mic >= HumanMeshBuilder.MicInHand && DrawnDance != null;
 
     /// <summary>Where the grille is held for the head this figure wears (<see cref="HumanMeshBuilder.MicAtFor"/>): the suit's muzzle, a hat or a beard moves it out.</summary>
-    private Vector3 MicAimed => HumanMeshBuilder.MicAtFor(_walker?.Skin);
+    internal Vector3 MicAim => MicAimed;
+
+    private Vector3 MicAimed
+    {
+        get
+        {
+            var skin = _walker?.Skin;
+            if (skin != _micAimSkin) { _micAimSkin = skin; _micAim = HumanMeshBuilder.MicAtFor(skin); }   // looked up when the look changes, not every frame
+            return _micAim;
+        }
+    }
+
+    private Avatar.FigureSkin? _micAimSkin;
+    private Vector3 _micAim = HumanMeshBuilder.MicAtMouth;
 
     /// <summary>The grip the figure's hands are built closed on: a sword's, the microphone's, or none.</summary>
     internal GripId HeldGrip => SwordDrawn ? GripId.Sword : MicDrawn ? GripId.Microphone : GripId.None;

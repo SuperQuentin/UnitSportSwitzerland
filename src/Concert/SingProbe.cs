@@ -108,6 +108,18 @@ public partial class SingProbe : Node
     /// </summary>
     private async Task GripShots(FootPlayer me, string tag)
     {
+        if (tag.Contains("pawgloves"))
+        {
+            // the pink paw gloves garment on the item hand (#2546): worn by the figure
+            var inv = FindItems(GetTree().Root)?.Inventory;
+            if (inv != null)
+            {
+                int slot = UnitSport.Items.Inventory.HotbarSize;
+                inv.Put(slot, new UnitSport.Items.ItemStack(UnitSport.Items.ItemId.PawGloves, 1));
+                Log($"pink paw gloves worn: {inv.Wear(slot)}");
+            }
+            await Frames(30);
+        }
         var views = new (string Name, float Distance, float Side, float Rise)[]
         {
             ("front", 0.42f, 0f, 0.04f), ("thumb", 0.36f, Mathf.DegToRad(40f), -0.10f), ("inside", 0.36f, Mathf.DegToRad(80f), 0.0f), ("back", 0.42f, Mathf.DegToRad(-85f), 0.08f), ("whole", 2.4f, 0f, 0.1f),
@@ -146,7 +158,7 @@ public partial class SingProbe : Node
                 FootPlayer.MicOverride = 0.08f + 0.17f * k;
                 for (int f = 0; f < 5; f++)
                 {
-                    BodyCamera(me, 1.7f, Mathf.DegToRad(angle));
+                    BodyCamera(me, 3.2f, Mathf.DegToRad(angle));
                     await Frame();
                 }
                 Shot($"grip_{tag}_out_{view}_{k}");
@@ -167,6 +179,14 @@ public partial class SingProbe : Node
         _free.GlobalPosition = focus + dir * distance;
         _free.LookAt(focus, Vector3.Up);
         _free.MakeCurrent();
+    }
+
+    private static UnitSport.Items.ItemController? FindItems(Node n)
+    {
+        if (n is UnitSport.Items.ItemController c) return c;
+        foreach (var child in n.GetChildren())
+            if (FindItems(child) is { } found) return found;
+        return null;
     }
 
     private void OwnCamera()
@@ -237,7 +257,9 @@ public partial class SingProbe : Node
         {
             var tip = mic.GlobalTransform * new Vector3(0f, Avatar.MicModel.HeadAt, 0f);
             float away = tip.DistanceTo(me.MouthPoint);
-            Check(away < 0.13f, $"its grille is at the mouth ({away * 100f:F0} cm away)");
+            // (a suit's muzzle, a mask's nose puts the lips further out: the grille is held to them, #2546)
+            float reach = 0.13f + (me.MicAim - Avatar.HumanMeshBuilder.MicAtMouth).Length();
+            Check(away < reach, $"its grille is at the mouth ({away * 100f:F0} cm away, at most {reach * 100f:F0})");
             Check(mic.GlobalTransform.Basis.Y.Length() > 0.95f, "at full size");
         }
         // with music near the body dances as the radio's dance does (the music's own pick, one the microphone arm can take), not the Sing sway
