@@ -99,9 +99,8 @@ public partial class ServerWorld : Node3D, IOriginContainer
         // would hand every client an origin of 0/0 and a world with nothing in it — unless it
         // is asked to serve a generated world, which is then all there is (and says so). Under --frame earth built leaves
         // are terrain enough (#1655): they are what it serves, and the wire carries Earth positions, not its origin.
-        // (--frame is taken into the settings below)
-        var askedFrame = Enum.TryParse<WorldFrame>(CmdArgs.Value("--frame"), true, out var argFrame) ? argFrame : GameSettings.Current.Frame;
-        bool earthLeaves = askedFrame == WorldFrame.Earth && Directory.Exists(TerrainPaths.FindLeafDir())
+        // The frame is the settings' (GameSettings.LoadServer, #2478): the last --frame on the command line, as the world is built
+        bool earthLeaves = GameSettings.Current.Frame == WorldFrame.Earth && Directory.Exists(TerrainPaths.FindLeafDir())
             && Directory.EnumerateFiles(TerrainPaths.FindLeafDir(), "*.cubl").Any();
         if (manifest.Tiles.Count == 0 && !generatedWorld && !earthLeaves)
         {
