@@ -2008,3 +2008,10 @@ The London leaves rebuilt with #2242 (`--cube-roads --cube-osm ...`, then `--cub
 In a window on the test region (`--frame flat --chunks <region> --origin 2912500,1319300`), Vehicle paths on:
 - [ ] The parclo's motorway exits and entrances → exiting cars move into the added lane before the ramp, entering cars run on in it and move left before it closes; no path cutting across the gore
 - [ ] The Perly A1 branch bridge (`--origin 2910650,1317300`) → the right lane's edge line closes in over ~95 m, cars leave it before it ends, the one-lane road goes on in line
+
+## Plot edges along village streets (PR [#2465](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2465), [#2461](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2461))
+
+In a window, Cartoon, `--date 2027-07-15 --occasion none`, at Chéserex (`--at 2502840,1140197`) or Bretigny (`--at 2539081,1160631`):
+- [ ] Walk along the street → hedges, fences and low walls line the gardens 1.6 m off the road, with a gate at each front door and an opening at each garage; walk into a fence → it stops you, walk through a gate → it does not
+- [ ] Drive a car along the street and into a hedge → it collides; drive up a gravel drive → no bump at its edge
+- [ ] Compare with `--noplotedges` at the same spot → only the plot edges, drives, paths and letterboxes differ
