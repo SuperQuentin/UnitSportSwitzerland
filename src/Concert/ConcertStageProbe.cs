@@ -96,23 +96,35 @@ public partial class ConcertStageProbe : Node
         float leadZ = plan.Round ? 0f : -plan.Event.Depth * 0.35f, gx = 1.8f, gz = leadZ + 2.4f;
         var feet = plan.StagePoint(gx, plan.Event.DeckHeight, gz);
         var ahead = plan.StagePoint(gx, plan.Event.DeckHeight, gz + 10f) - feet;
-        var figure = new SkinnedFigure { Name = "StandInGuest", Position = feet, MaterialOverride = HumanMeshBuilder.FigureMaterial(), Basis = new Basis(Vector3.Up, Mathf.Atan2(-ahead.X, -ahead.Z)) };
-        figure.Show(new FigureLook(HumanPalette.ForRider(4242)));
-        HumanMeshBuilder.PoseStride(figure, 0f, 0f);
-        _rig.AddChild(figure);
         var guest = _rig.Guest;
-        guest.Script = new[] { new GuestCandidate(99, gx, gz, 0f, false) };
+        // the guest is the local player, taken up onto the deck in the third person, singing (DanceId = the Sing emote): read as any player is
+        me!.GlobalPosition = _rig.ToGlobal(feet) + Vector3.Up * 0.05f;
+        me.Velocity = Vector3.Zero;
+        me.LookYaw = Mathf.Atan2(-ahead.X, -ahead.Z);
+        me.DebugThirdPerson(true);
+        me.DanceId = 0;
+        await Wait(1.0);
+        GD.Print(string.Create(CultureInfo.InvariantCulture, $"[concertstage] the player stands {me.GlobalPosition.DistanceTo(_rig.ToGlobal(feet)):F2} m from the guest's mark"));
         await Wait(0.5);
         await Take(cams, new Shot(1, ShotKind.TwoShot, 1f), $"{_style}_guest_a0.00_two");
         await Take(cams, new Shot(7, ShotKind.Default, 0f), $"{_style}_guest_a0.00_wide");
-        guest.Script = new[] { new GuestCandidate(99, gx, gz, 0f, true) };
+        me.DanceId = FootPlayer.SingDanceId;
+        await Wait(0.5);
+        Check(me.SingingAlong, "the player sings along (DanceId stays the Sing emote)");
         foreach (float want in new[] { 0.3f, 0.7f, 1f })
         {
             guest.Freeze = false;
             for (int i = 0; i < 400 && guest.Attention < want - 0.005f; i++) await Wait(0.05);
             // held there while the lead settles into the turn and the pictures are taken
             guest.Freeze = true;
-            await Wait(3.5);
+            // wait for a stare (not a glance back to the crowd), then the turn's settling
+            for (int i = 0; i < 200; i++)
+            {
+                var g0 = _rig.Cameras.Performers?.Gaze;
+                if (g0 != null && (MathF.Abs(g0.Head) > 0.03f || MathF.Abs(g0.Eyes) > 0.1f)) break;
+                await Wait(0.1);
+            }
+            await Wait(2.5);
             float a = guest.Attention;
             string tag = string.Create(CultureInfo.InvariantCulture, $"{_style}_guest_a{a:F2}");
             var gz2 = _rig.Cameras.Performers?.Gaze;
@@ -122,14 +134,23 @@ public partial class ConcertStageProbe : Node
         }
         guest.Freeze = false;
         // the guest steps off: the attention lets go gradually
-        guest.Script = Array.Empty<GuestCandidate>();
+        me.DanceId = 0;
+        me.GlobalPosition = _rig.ToGlobal(plan.StagePoint(0f, plan.Event.DeckHeight, leadZ + 30f));
         await Wait(1.0);
         GD.Print(string.Create(CultureInfo.InvariantCulture, $"[concertstage] guest gone 1 s: attention {guest.Attention:F2}"));
         await Wait(8.0);
         GD.Print(string.Create(CultureInfo.InvariantCulture, $"[concertstage] guest gone 9 s: attention {guest.Attention:F2}, lead body {Mathf.RadToDeg(_rig.Cameras.Performers?.Gaze.Body ?? 0f):F1} deg"));
         _rig.Cameras.Forced = null;
-        Finish("ok");
+        Finish(_failed ? "a check failed" : "ok");
     }
+
+    private void Check(bool ok, string what)
+    {
+        GD.Print($"[concertstage] {(ok ? "ok" : "FAIL")}: {what}");
+        if (!ok) _failed = true;
+    }
+
+    private bool _failed;
 
     private async Task Take(ConcertCameras cams, Shot shot, string name)
     {

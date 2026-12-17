@@ -33,12 +33,27 @@ public sealed class ConcertGuest
     /// <summary>Where they stand, in the rig's frame, their feet, eased; null when nobody is picked out.</summary>
     public Vector3? At => Active ? _at : null;
 
+    private readonly Dictionary<ulong, double> _sangAt = new();
+    private readonly List<ulong> _stale = new();
+    /// <summary>How long after singing a player doing another emote (a special move, a few bars) still counts as singing along, s.</summary>
+    private const double MoveBridge = 10.0;
+
     /// <summary>
-    /// THE seam with the Sing emote (part B of #2501): whether this player is singing along on every peer. <c>FootPlayer.SingingAlong</c>
-    /// (true while the player does the Sing emote, replicated through <c>DanceId</c>) is not in this branch yet; until it is, nobody sings.
-    /// The line to change once it lands: <c>return p.SingingAlong;</c>
+    /// THE seam with the Sing emote (part B of #2501): whether this player is singing along, from <see cref="FootPlayer.SingingAlong"/> (the
+    /// Sing emote, replicated through <c>DanceId</c>, the same on every peer). A special move after a new best swaps <c>DanceId</c> for a
+    /// few bars: another emote within <see cref="MoveBridge"/> seconds of singing is still singing along, so the spotlight keeps its guest.
     /// </summary>
-    private static bool Singing(FootPlayer p) => false;
+    private bool Singing(FootPlayer p)
+    {
+        ulong id = p.GetInstanceId();
+        double now = Core.GameClock.Now;
+        if (p.SingingAlong)
+        {
+            _sangAt[id] = now;
+            return true;
+        }
+        return p.DanceId >= FootPlayer.EmoteDanceBase && _sangAt.TryGetValue(id, out double was) && now - was < MoveBridge;
+    }
 
     /// <summary>The deck, in the stage's frame (a round stage's is square about its centre).</summary>
     public DeckArea Deck
@@ -76,6 +91,13 @@ public sealed class ConcertGuest
                 if (d.LengthSquared() > 60f * 60f) continue;
                 _scratch[n++] = new GuestCandidate((long)p.GetInstanceId(), d.Dot(right), d.Dot(fwd), local.Y - e.DeckHeight, Singing(p));
             }
+        }
+        if (_sangAt.Count > 32)
+        {
+            _stale.Clear();
+            double now = Core.GameClock.Now;
+            foreach (var kv in _sangAt) if (now - kv.Value > MoveBridge) _stale.Add(kv.Key);
+            foreach (var k in _stale) _sangAt.Remove(k);
         }
         _guest.Step(_scratch.AsSpan(0, n), Deck, leadX, leadZ, leadSings, Freeze ? 0f : dt);
         if (!Active) { _placed = false; return; }
