@@ -5914,8 +5914,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
             _camera.Rotation = new Vector3(_pitch + _punch, 0, roll + lean);
         }
 
-        // a phone trip's lens is set each frame (#2400): no easing on top of it
-        if (_flightLeg != 0) return;
+        // the open phone's and a trip's lens is set each frame from the saved field of view (#2400): no easing on top of it
+        if (_flightLeg != 0 || !float.IsNaN(_phoneNear)) return;
 
         // slight FOV widening while running reads as effort without inducing sickness;
         // a slide pushes it further, because the speed is the whole reward
