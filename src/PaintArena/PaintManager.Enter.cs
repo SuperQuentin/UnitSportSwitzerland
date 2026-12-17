@@ -29,6 +29,8 @@ public partial class PaintManager
     /// <summary>The arena node and the match on it, while inside.</summary>
     public ArenaNode? Arena { get; private set; }
     public PaintPlay? Play { get; private set; }
+    /// <summary>How many times the server put this body back (a check counts them).</summary>
+    public int PutBacks { get; private set; }
 
     private GlobalPos _returnAt;
     private bool _entering;
@@ -57,6 +59,7 @@ public partial class PaintManager
         _entering = true;
         _myTeam = (PaintTeam)team;
         _matchId = id;
+        FightBegin(lay, id, slot);
         var anchor = GlobalPos.FromWire(ax, ay, az);
         var back = GlobalPos.FromWire(rx, ry, rz);
         var spawn = new ArenaSpawn(new Vector3(spx, spy, spz), spyaw);
@@ -82,9 +85,11 @@ public partial class PaintManager
         OriginShifter.Instance?.ShiftTo(anchorE, anchorN);
         var arena = Arena = ArenaNode.Create(layout);
         arena.SetShadowShare(0f);   // the world's lights, not the sandbox's tuned sun
+        if (Sync != null) arena.UseGrid(Sync.Grid.Shown);   // the server's paint and the player's own predictions
         (GetParent() ?? this).AddChild(arena);
         arena.GlobalTransform = origin.SinceAnchor(anchor.Ecef).Apply(Transform3D.Identity);
-        _source = new PaintMatchSource(this, _myTeam, spawn);
+        _source = new PaintMatchSource(this, _myTeam, spawn, MySlot);
+        _source.Vitals.Mirrored = true;
         Play = PaintPlay.Attach(me, arena, true, _source, spawn);
         _entering = false;
         GD.Print($"[paint] entered match {_matchId}: team {_myTeam}, arena at {anchorE:F0}/{anchorN:F0} alt {anchor.Alt:F0}, back to {back.Lv95.ToString()}");
@@ -96,6 +101,7 @@ public partial class PaintManager
     {
         if (_server || !InMatch || Arena == null || LocalPlayer() is not { } me || !Finite(x, y, z)) return;
         me.PaintEnter(Arena.ToWorld(new Vector3(x, y, z)) + Vector3.Up * 0.05f, me.PaintView.Yaw);
+        PutBacks++;
         GD.Print("[paint] put back");
     }
 
@@ -122,6 +128,7 @@ public partial class PaintManager
         if (Play != null && IsInstanceValid(Play)) Play.QueueFree();
         Play = null;
         _source = null;
+        FightEnd();
         Inventory()?.EndMatch();
         Permissions.SetInMatch(false);
         var arena = Arena;
@@ -186,6 +193,7 @@ public partial class PaintManager
 
     private void ClientTick(double delta)
     {
+        FightTick(delta);
         if (!InMatch || Mine == null || (_ghostTick -= delta) > 0) return;
         _ghostTick = 0.25;
         foreach (var m in Mine.Present)
@@ -200,20 +208,22 @@ public partial class PaintManager
     }
 }
 
-/// <summary>The networked source of a <see cref="PaintPlay"/> (#2408 phase 2): the roster's team, its own vitals, shots locked until the match's <c>PlayingAt</c>.</summary>
+/// <summary>The networked source of a <see cref="PaintPlay"/> (#2408 phase 2): the roster's team, the server's vitals, shots locked until the match's <c>PlayingAt</c>, every shot sent.</summary>
 public sealed class PaintMatchSource : IPaintSource
 {
     private readonly PaintManager _pm;
     private readonly ArenaSpawn _first;
 
-    public PaintMatchSource(PaintManager pm, PaintTeam team, ArenaSpawn first)
+    public PaintMatchSource(PaintManager pm, PaintTeam team, ArenaSpawn first, int slot)
     {
         _pm = pm;
         Team = team;
         _first = first;
+        Slot = slot;
     }
 
     public PaintTeam Team { get; }
+    public int Slot { get; }
     public PaintVitals Vitals { get; } = new();
     public bool Offline => false;
     public bool CanControl => _pm.Mine is { Phase: PaintPhase.Countdown or PaintPhase.Playing };
@@ -228,6 +238,10 @@ public sealed class PaintMatchSource : IPaintSource
         return list[turn % list.Count];
     }
 
-    /// <summary>The shots of a match are the next task's: the trigger is read, the paint is not yet shared.</summary>
-    public void Fire(PaintPlay play, Vector3 muzzle, Vector3 dir, float charge) { }
+    /// <summary>The shot is launched from the quantised message and sent; the server flies the same one.</summary>
+    public void Fire(PaintPlay play, Vector3 muzzle, Vector3 dir, float charge) => _pm.FireShot(play, Team, muzzle, dir, charge);
+
+    public void Paint(PaintPlay play, in PackedSplat splat) => _pm.Predict(splat);
+    public bool EnemyHit(Vector3 a, Vector3 b, out int slot, out float t) => _pm.EnemyAt(a, b, out slot, out t);
+    public void Claim(ushort seq, int victim, Vector3 point, int ageSteps) => _pm.ClaimHit(seq, victim, point, ageSteps);
 }

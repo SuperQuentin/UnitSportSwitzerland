@@ -25,6 +25,23 @@ public partial class FootPlayer
     private float _pDiveFraction;
     private CapsuleShape3D? _pProbe;
 
+    /// <summary>
+    /// The body's state in a match as <see cref="PaintArena.PaintPose"/> packed into one int, replicated on change (#2408 phase 2): the server reads it for its
+    /// dive, hit and fire rules, a remote client for what it shows of this body. 0 outside a match.
+    /// </summary>
+    [Export] public int PaintPoseBits { get; set; }
+
+    /// <summary>A check's forgery: this value goes out in place of the true pose (null: the true one).</summary>
+    public int? PaintPoseOverride { get; set; }
+
+    private void PaintPublishPose(PaintPlay play)
+    {
+        if (play.Source.Offline) return;
+        int wall = MathF.Abs(_pWall.X) > MathF.Abs(_pWall.Z) ? (_pWall.X < 0f ? 0 : 1) : (_pWall.Z < 0f ? 2 : 3);   // 0..3: +x, -x, +z, -z side of the wall the body is on
+        int bits = PaintPoseOverride ?? new PaintArena.PaintPose(play.Team, _pDive, _pInPaint, _pClimb, wall, play.Firing, play.Charging, play.Vitals.Alive, play.Source.Slot).Pack();
+        if (bits != PaintPoseBits) PaintPoseBits = bits;
+    }
+
     /// <summary>A remote body of the match the local player is in is not solid: a swimmer hidden in paint must not be found by walking into it.</summary>
     public bool PaintGhost { get; set; }
 
@@ -39,6 +56,8 @@ public partial class FootPlayer
         _pDiveState = default;
         _pCamDrop = _pCamClimb = _pCamArm = 0f;
         PaintMode = null;
+        PaintPoseBits = 0;
+        PaintPoseOverride = null;
     }
 
     /// <summary>Diving: a marmot (in paint hidden, off it small and slow).</summary>
@@ -146,6 +165,7 @@ public partial class FootPlayer
     {
         if (PaintMode is not { } play) return false;
         var intent = play.Begin(dt);
+        PaintPublishPose(play);
         if (!play.Vitals.Alive)
         {
             // splatted: the burst is the picture; the body waits for its respawn

@@ -21,6 +21,9 @@ public partial class PaintManager
         public int Slot;
         public GlobalPos Anchor;
         public FrameAxes Axes = null!;
+        public double SplatAcc, VitalsAcc, CheckAcc, PeakMs, OpenedAt;
+        public long CostTicks, Bytes;
+        public int Ticks;
     }
 
     /// <summary>One entrant: its game, where it goes back to, and the last state of its body the match took in.</summary>
@@ -30,8 +33,11 @@ public partial class PaintManager
         public GlobalPos Return;
         public float ReturnYaw;
         public string Key = "";
-        public double LastState;
-        public bool Arrived;
+        public double LastState, LastSnap = -99;
+        public bool Arrived, SnapSent, SnapDue;
+        /// <summary>Splats of the match's log this entrant was sent (the number of the next one).</summary>
+        public int Sent;
+        public PaintMsgBucket Bucket;
     }
 
     private readonly Dictionary<int, Live> _live = new();
@@ -67,6 +73,7 @@ public partial class PaintManager
     private void MatchTick(float dt)
     {
         double now = Now;
+        _lag.Pump(now);
         foreach (var live in _live.Values) live.Match.Tick(dt, now);
         foreach (var g in _lobbies.Games)
         {
@@ -84,6 +91,7 @@ public partial class PaintManager
             if (over)
             {
                 ReleaseGame(id);
+                ReportCost(id, live);
                 _sites[live.Slot] = false;
                 _live.Remove(id);
                 GD.Print($"[paint] match {id}: arena slot {live.Slot} freed");
@@ -98,8 +106,10 @@ public partial class PaintManager
             _peers.Clear();
             foreach (var (peer, inside) in _inside) if (inside.GameId == id && g.Find(peer) is not { Present: true }) _peers.Add(peer);
             foreach (long peer in _peers) Release(peer);
-            Told(live);
+            Traffic(live, id, dt, now);
         }
+        _told2.Clear();
+        if (_refusals.Drain(now, _told2)) GD.Print($"[paint] refused again within {PaintRefusals.Every:F0} s: {_told2}");
     }
 
     /// <summary>The Reveal's counts: what the match's own grid holds (zero for a game with no match: until the next task shares the paint, the grid stays empty).</summary>
@@ -113,7 +123,7 @@ public partial class PaintManager
         var layout = ArenaLayout.ById(g.Layout);
         if (layout == null) return;
         var anchor = GlobalPos.FromLv95(SpawnPoint.DefaultLv95E, SpawnPoint.DefaultLv95N, PaintSite.AltitudeM).Moved(PaintSite.EastOf(slot), 0);
-        var live = new Live { Match = new PaintMatch(g, layout), Slot = slot, Anchor = anchor, Axes = FrameAxes.Enu(anchor.Ecef) };
+        var live = new Live { Match = new PaintMatch(g, layout), Slot = slot, Anchor = anchor, Axes = FrameAxes.Enu(anchor.Ecef), OpenedAt = now };
         live.Match.Observe(now);
         _sites[slot] = true;
         _live[g.Id] = live;
@@ -164,21 +174,11 @@ public partial class PaintManager
         bool near = Math.Abs(x) < 200 && Math.Abs(z) < 200 && Math.Abs(y) < 200;
         inside.Arrived |= near;
         if (!inside.Arrived) return;
-        var pose = new PaintPose(m.Team, false, false, false, 0, false, false, true, m.Slot);
+        // the pose the body says (dive, climb, trigger): its own bits and nothing else; the team, the seat and whether it lives are the server's
+        if (!PaintPose.TryUnpack(body.PaintPoseBits, out var said)) said = default;
+        bool alive = live.Match.TryVitals(m.Slot, out var vitals) && vitals.Alive;
+        var pose = said with { Team = m.Team, Slot = m.Slot, Alive = alive };
         live.Match.Moved(m.Slot, new Vector3((float)x, (float)y, (float)z), pose, now);
-    }
-
-    /// <summary>Tells every entrant what the match decided for it: a put back at a place.</summary>
-    private void Told(Live live)
-    {
-        var events = live.Match.Events;
-        for (int i = 0; i < events.Count; i++)
-        {
-            var e = events[i];
-            if (e.Kind != PaintEventKind.PutBack || live.Match.State.Slot(e.Slot) is not { Present: true } m) continue;
-            if (Connected(m.Peer)) RpcId(m.Peer, MethodName.PutBack, e.Pos.X, e.Pos.Y, e.Pos.Z);
-        }
-        events.Clear();
     }
 
     // ---- going back --------------------------------------------------------------------------------------------------

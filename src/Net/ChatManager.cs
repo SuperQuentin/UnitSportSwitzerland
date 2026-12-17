@@ -1527,7 +1527,7 @@ public partial class ChatManager : Node
                 return;
             // the admin's fly camera to any body (#1852, C3b): the client moves its camera; stepping in there publishes the body
             case "goto":
-                if (!RequiresAvatar(sender, verb)) return;
+                if (!RequiresAvatar(sender, verb) || RefusedInMatch(sender, sender)) return;   // a round's entrant stays where the game has it (#2408: a paint match too)
                 if (!BodyGoto.TryParse(rest, out _, out _, out _, out _, out string gotoError)) ReplyTo(sender, gotoError, ChatKind.Error);
                 else RpcId(sender, MethodName.SentToBody, rest);
                 return;
