@@ -2079,3 +2079,13 @@ In a window, Cartoon, `--date 2027-07-15 --occasion none`, at Chéserex (`--at 2
 - [ ] Walk along the street → hedges, fences and low walls line the gardens 1.6 m off the road, with a gate at each front door and an opening at each garage; walk into a fence → it stops you, walk through a gate → it does not
 - [ ] Drive a car along the street and into a hedge → it collides; drive up a gravel drive → no bump at its edge
 - [ ] Compare with `--noplotedges` at the same spot → only the plot edges, drives, paths and letterboxes differ
+
+## Engadin houses and kerbless lanes (PR #2541, #2533)
+
+Needs Guarda's and Ardez' tiles: built on E: in `E:/UnitSportSwitzerland/scratch/s4/2533/chunks` (2806-2810 x 1183-1184);
+D: has no Engadin tiles. Launch with `--chunks` there, `--date 2027-07-15`.
+- Walk Guarda's lanes from `--at 2807143,1184012`: white or ochre houses, sgraffito round the windows and over the ground
+  storey, small windows deep in their splays, arched barn gates; no log walls; setts with no kerbs or sidewalks.
+- Walk and drive a car along a lane and across its junctions: nothing to trip on where the kerbs were, no invisible step.
+- Ardez (`--at 2810896,1184066`): the same; the main road below keeps its kerbs.
+- `--no-engadin` brings back the chalets and kerbs (the before state).
