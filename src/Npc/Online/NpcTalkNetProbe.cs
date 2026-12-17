@@ -66,6 +66,7 @@ public partial class NpcTalkNetProbe : ChatProbe
         Say("here");
         Expect(await Heard("FOLLOW", "here", 60), "Tom stands at the post office too");
         Talk.OpenChat(Post.Id);
+        Say("opened");   // Tom opens after her: the one who opens first leads the talk, and the lead's model writes it
         var t0 = await TurnAt(0, 60);
         Expect(t0 != null, "the first line arrives");
         if (t0 == null) return;
@@ -108,6 +109,7 @@ public partial class NpcTalkNetProbe : ChatProbe
         await Jump(Post.E + 2, Post.N - 2);
         await Seconds(0.5);
         Say("here");
+        Expect(await Heard("LEAD", "opened", 120), "Lea opened first");
         Talk.OpenChat(Post.Id);
         var t0 = await TurnAt(0, 60);
         Expect(t0 != null, "the first line arrives");

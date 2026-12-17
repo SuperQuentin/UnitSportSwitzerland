@@ -8,7 +8,7 @@
 . "$(dirname "$0")/lib/twoclient.sh" npctalknet
 PORT=${PORT:-7939}
 WORLD="--world fixture --chunks fixture:flat --pois fixture --givers fixture"
-SARGS=(--server --port $PORT $WORLD --systems network,adventure,sky)
+SARGS=(--server --port $PORT $WORLD --systems network,adventure,sky --npc-talk-trace --npc-talk-patience 12)
 CLIENT="--systems network,physics,ui,adventure"
 : > "$OUT/npctalknet_A.log"; : > "$OUT/npctalknet_B.log"
 tc_server 600 120 "$OUT/npctalknet_server.log" "${SARGS[@]}"

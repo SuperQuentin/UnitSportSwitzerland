@@ -32,6 +32,8 @@ public sealed class TalkHost
     /// <summary>Chat mutes the peer: its model's text is not taken.</summary>
     public Func<long, bool> IsMuted { get; init; } = _ => false;
     public Func<long, string> NameOf { get; init; } = _ => "";
+    /// <summary>A line of the engine's reasoning for a log (<c>--npc-talk-trace</c>); null: none.</summary>
+    public Action<string>? Trace { get; init; }
     public TalkWritten Written { get; init; } = TalkWritten.Empty;
     /// <summary>How long a player waits for the model before the written line speaks, s.</summary>
     public double Patience { get; init; } = 3.5;
@@ -198,7 +200,7 @@ public sealed class TalkEngine : IDisposable
         {
             if (_disposed || !AnyModel(peer)) return;
             var s = SessionOf(npcId);
-            if (s.Greeting != null || s.Turn != null) return;
+            if (s.Greeting != null || s.Turn != null || s.Viewers.Count > 0) return;   // someone is talking to it: its conversation is not for a passer-by to take over
             if (_h.Context(npcId) == null) return;
             s.Lead = peer;
             StartGreeting(s, foreground: false);
@@ -267,6 +269,7 @@ public sealed class TalkEngine : IDisposable
             if (s.Lead != 0 && _h.HasModel(s.Lead) && _h.AskPeer != null && !_h.IsMuted(s.Lead)) sources.Add(new Source(first, retry, s.Lead, TalkBy.PlayerModel));
             if (_h.ServerModel is { Available: true } && _h.Now() >= _modelDownUntil) sources.Add(new Source(first, retry, 0, TalkBy.ServerModel));
         }
+        _h.Trace?.Invoke($"plan {s.NpcId} turn {turnNo}: code {code != null}, sources {string.Join('+', sources.Select(x => x.By))}, lead {s.Lead}");
         return new Plan(code, written, sources, memory.Asked.ToList(), greeting);
     }
 
@@ -331,6 +334,7 @@ public sealed class TalkEngine : IDisposable
                     ct.ThrowIfCancellationRequested();
                     Stats.Ask();
                     string? text = await AskAsync(src, attempt == 0 ? src.First : src.Retry, s.NpcId, turnNo, ct).ConfigureAwait(false);
+                    _h.Trace?.Invoke($"turn {turnNo} of {s.NpcId} from {src.By}: {(text == null ? "nothing" : text.Length + " chars")}");
                     if (text == null) break;   // nothing came: the next source
                     var parse = TalkValidator.Parse(text);
                     string? problem = parse.Ok ? TalkQuality.Problem(parse.Turn!, plan.Asked) : parse.Why;
@@ -348,7 +352,7 @@ public sealed class TalkEngine : IDisposable
             return Done(plan.Written, 0);
         }
         catch (OperationCanceledException) { throw; }
-        catch (Exception) { Stats.Fell(); return Done(plan.Written, 0); }
+        catch (Exception e) { _h.Trace?.Invoke($"turn {turnNo} of {s.NpcId} failed: {e}"); Stats.Fell(); return Done(plan.Written, 0); }
     }
 
     private static TalkTurn Greet(TalkTurn t, string greeting)

@@ -726,6 +726,40 @@ public class NpcTalkTests
     }
 
     [Fact]
+    public void ALineFromTheLeadsModelIsUsedForEveryTurnWhileAnotherPlayerWatches()
+    {
+        using var rig = new Rig(patience: 3);
+        int asked = 0;
+        rig.Peers[1] = (_, _, turn) => { Interlocked.Increment(ref asked); return TurnJson("LEA" + turn); };
+        rig.Engine.Open(1, "npc:5");
+        Assert.True(rig.WaitFor(() => rig.Count(1) == 1));
+        rig.Engine.Open(2, "npc:5");                                       // Tom has no model and joins
+        Assert.True(rig.WaitFor(() => rig.Count(2) == 1));
+        for (int t = 1; t <= 3; t++)
+        {
+            Thread.Sleep(300);
+            Assert.Equal(TalkAnswer.Ok, rig.Engine.Answer(1, "npc:5", t - 1, t % 3));
+            Assert.True(rig.WaitFor(() => rig.Count(2) == t + 1), $"turn {t}");
+            Assert.Equal(TalkBy.PlayerModel, rig.Last(2).Turn.By);
+            Assert.Contains("LEA" + t, rig.Last(2).Turn.Line);
+        }
+    }
+
+    [Fact]
+    public void APasserByNearbyDoesNotTakeOverAConversationGoingOn()
+    {
+        using var rig = new Rig(patience: 3);
+        rig.Peers[1] = (_, _, turn) => TurnJson("LEA" + turn);
+        rig.Engine.Open(1, "npc:5");
+        Assert.True(rig.WaitFor(() => rig.Count(1) == 1));
+        Thread.Sleep(300);
+        rig.Engine.Answer(1, "npc:5", 0, 0);                 // the next turn is on its way: nothing is shown for a moment
+        rig.Engine.Prepare(2, "npc:5");                      // someone with no model of his own walks past
+        Assert.True(rig.WaitFor(() => rig.Count(1) == 2));
+        Assert.Contains("LEA1", rig.Last(1).Turn.Line);
+    }
+
+    [Fact]
     public void ASlowModelGivesWayToTheWrittenLineAfterThePatience()
     {
         var server = new FakeModel { Delay = TimeSpan.FromSeconds(30) };

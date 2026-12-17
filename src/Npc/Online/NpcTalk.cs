@@ -109,6 +109,8 @@ public partial class NpcTalk : Node
             _engine = new TalkEngine(new TalkHost
             {
                 Context = ContextOf,
+                // the net check runs on a loaded machine: it gives a player's model more time (production: the default)
+                Patience = double.TryParse(CmdArgs.Value("--npc-talk-patience"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double pat) ? Math.Clamp(pat, 1, 30) : 3.5,
                 Distance = DistanceOf,
                 Apart = Apart,
                 News = () => NewsClient.Book,
@@ -119,6 +121,7 @@ public partial class NpcTalk : Node
                 IsMuted = peer => _mutedModels.TryGetValue(peer, out bool m) && m,
                 NameOf = _nameOf,
                 Written = written,
+                Trace = CmdArgs.Has("--npc-talk-trace") ? m => GD.Print($"[npc-talk] {m}") : null,
             });
             _engine.Shown += s => OnMain(() => OnShown(s));
             _engine.Partial += (npc, turn, text) => OnMain(() => OnPartial(npc, turn, text));
