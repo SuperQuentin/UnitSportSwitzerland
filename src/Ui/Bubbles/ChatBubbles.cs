@@ -215,7 +215,7 @@ public partial class ChatBubbles : CanvasLayer
             var head = e.Body!.HeadTop;
             float distance = eye.DistanceTo(head);
             // in range, in front, and not one's own head seen from inside it (first person)
-            bool near = distance <= Range && distance > 1.2f && !camera.IsPositionBehind(head);
+            bool near = distance <= Range && distance > 1.2f && !camera.IsPositionBehind(head) && !e.Body.PaintConcealed;   // a swimmer hidden in paint says nothing over its head (#2408)
             double age = now - e.Born;
             float pop = BubbleGeometry.Pop(age), alpha = BubbleGeometry.Fade(age, e.Seconds);
             e.View.Reveal(BubbleGeometry.Typed(e.View.Letters, age - 0.12, e.Shape));

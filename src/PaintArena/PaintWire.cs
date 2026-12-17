@@ -79,17 +79,26 @@ public sealed record PaintFinal(int CellsA, int CellsB, PaintPlayerStat[] Player
 
 /// <summary>
 /// The body's replicated state as one int, on change (team 2 bits, dive, in paint, climbing, wall direction 2 bits, trigger held, charging,
-/// alive, match slot 3 bits). <see cref="TryUnpack"/> refuses a value that sets any other bit or names no team.
+/// alive, match slot 3 bits), and above them the view's pitch in 6 bits (<see cref="PaintRemote.EncodeAim"/>: the others' copy of the figure aims its arms
+/// with it; a steady aim changes nothing). <see cref="TryUnpack"/> refuses a value that sets any other bit or names no team.
 /// </summary>
 public readonly record struct PaintPose(PaintTeam Team, bool Dive, bool InPaint, bool Climbing, int WallDir, bool Trigger, bool Charging, bool Alive, int Slot)
 {
+    public const int AimShift = 13, AimBits = 6;
+
+    /// <summary>The pose's own 13 bits with the view's pitch step <paramref name="aim"/> (0..63) above them.</summary>
+    public static int WithAim(int bits, int aim) => (bits & ((1 << AimShift) - 1)) | (Math.Clamp(aim, 0, (1 << AimBits) - 1) << AimShift);
+
+    /// <summary>The pitch step carried above the pose (see <see cref="PaintRemote.DecodeAim"/>).</summary>
+    public static int AimOf(int bits) => (bits >> AimShift) & ((1 << AimBits) - 1);
+
     public int Pack() => (int)Team | (Dive ? 1 << 2 : 0) | (InPaint ? 1 << 3 : 0) | (Climbing ? 1 << 4 : 0) | (WallDir & 3) << 5
         | (Trigger ? 1 << 7 : 0) | (Charging ? 1 << 8 : 0) | (Alive ? 1 << 9 : 0) | (Slot & 7) << 10;
 
     public static bool TryUnpack(int bits, out PaintPose pose)
     {
         pose = default;
-        if ((uint)bits >= 1u << 13 || (bits & 3) == 3) return false;
+        if ((uint)bits >= 1u << AimShift + AimBits || (bits & 3) == 3) return false;
         pose = new((PaintTeam)(bits & 3), (bits & 1 << 2) != 0, (bits & 1 << 3) != 0, (bits & 1 << 4) != 0, (bits >> 5) & 3,
             (bits & 1 << 7) != 0, (bits & 1 << 8) != 0, (bits & 1 << 9) != 0, (bits >> 10) & 7);
         return true;

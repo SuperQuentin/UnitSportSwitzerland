@@ -7,7 +7,7 @@ namespace UnitSport.PaintArena;
 
 /// <summary>What a body looks like this frame, all arena-local (#2408 phase 2): the state a <see cref="PaintBodyView"/> draws, whoever the body is.</summary>
 public readonly record struct PaintLook(
-    bool Alive, bool Diving, bool InPaint, bool Climbing, Vector3 Feet, Vector3 Velocity, Vector3 Wall, float Pitch, float TankFraction, bool Charging, float Charge);
+    bool Alive, bool Diving, bool InPaint, bool Climbing, Vector3 Feet, Vector3 Velocity, Vector3 Wall, float Pitch, float TankFraction, bool Charging, float Charge, bool Protected = false);
 
 /// <summary>
 /// What is drawn for one body of a paint match (#2408): the marker in the hands and its charge glow, the tank on the back, the marmot, the swimmer's bump
@@ -21,6 +21,7 @@ public sealed partial class PaintBodyView : Node3D
     private PaintTeam _team = PaintTeam.A;
 
     private Node3D _marker = null!, _tank = null!, _marmot = null!;
+    private MeshInstance3D _shield = null!, _badgeFront = null!, _badgeBack = null!;
     private MeshInstance3D _glow = null!, _liquid = null!, _bump = null!, _marmotLiquid = null!;
     private readonly Node3D[] _legs = new Node3D[4];
     private readonly MeshInstance3D[] _ripples = new MeshInstance3D[10];
@@ -31,7 +32,7 @@ public sealed partial class PaintBodyView : Node3D
     private float _rippleNext, _legPhase, _tankShown = -1f;
     // the dive's pictures: seconds since going under and since popping up, the marmot's ease in off paint, the bump's lean into a turn
     private float _enterT = 9f, _popT = 9f, _marmotShow, _lean, _velYaw;
-    private bool _figureHidden;
+    private bool _figureHidden, _shieldDiving;
 
     /// <summary>Where the spray of a splash goes (the player's shots pool draws it); null draws none.</summary>
     public Action<Vector3, PaintTeam, int>? Debris { get; set; }
@@ -59,12 +60,14 @@ public sealed partial class PaintBodyView : Node3D
         _liquid.MaterialOverride = mat;
         _marmotLiquid.MaterialOverride = mat;
         _bump.MaterialOverride = mat;
+        _shield.MaterialOverride = PaintMeshes.ShieldMaterial(team);
+        foreach (var b in new[] { _badgeFront, _badgeBack }) { b.Mesh = PaintMeshes.Badge(team); b.MaterialOverride = mat; }
     }
 
     public override void _ExitTree()
     {
         // the parts on the body go with the view
-        foreach (var n in new Node?[] { _marker, _tank, _marmot })
+        foreach (var n in new Node?[] { _marker, _tank, _marmot, _shield, _badgeFront, _badgeBack })
             if (n != null && IsInstanceValid(n) && n.GetParent() == _body) n.QueueFree();
         if (_body != null && IsInstanceValid(_body) && _figureHidden && _body.Visual is { } v) v.Visible = true;
     }
@@ -86,6 +89,12 @@ public sealed partial class PaintBodyView : Node3D
         _liquid = new MeshInstance3D { Name = "Paint", Mesh = PaintMeshes.Liquid(), MaterialOverride = team };
         _tank.AddChild(_liquid);
         _body.AddChild(_tank);
+        // the team's shape on the chest and over the tank (colour alone is not a team): a triangle for A, a disc for B, on a white plate so it reads on any jersey
+        _badgeFront = Badge("BadgeFront", _team);
+        _badgeBack = Badge("BadgeBack", _team);
+        // the protected spawn: a bubble round the body (its shader pulses by itself), hidden unless protected
+        _shield = new MeshInstance3D { Name = "Shield", Mesh = PaintMeshes.Shield(), MaterialOverride = PaintMeshes.ShieldMaterial(_team), Visible = false, Position = new Vector3(0f, 0.95f, 0f), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+        _body.AddChild(_shield);
 
         // the marmot, with goggles and a tiny tank
         _marmot = Adventure.Rewards.MarmotMeshBuilder.Assemble();
@@ -127,10 +136,31 @@ public sealed partial class PaintBodyView : Node3D
         }
     }
 
+    private MeshInstance3D Badge(string name, PaintTeam team)
+    {
+        var plate = new MeshInstance3D { Name = name, Mesh = PaintMeshes.Badge(team), MaterialOverride = PaintShots.Material(team), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+        // the white backing, a little larger and just behind it
+        plate.AddChild(new MeshInstance3D
+        {
+            Name = "Rim", Mesh = PaintMeshes.Badge(team), Scale = new Vector3(1.28f, 1.28f, 1f), Position = new Vector3(0f, 0f, -0.012f), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.97f, 0.97f, 0.95f), ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded },
+        });
+        _body.AddChild(plate);
+        return plate;
+    }
+
     // ---- events ----------------------------------------------------------------------------------------------------
 
     /// <summary>Going under: the squash runs from now, a ring and a spray.</summary>
     public void Dived(Vector3 feet) { _enterT = 0f; Splash(feet, 1f); }
+    /// <summary>Another body goes under: the squash picture only, with no ring or spray (a swimmer in paint gives nothing away).</summary>
+    public void BeginDive() => _enterT = 0f;
+    /// <summary>A body was splatted at <paramref name="feet"/>: the burst of its attacker's colour, a ring on the floor.</summary>
+    public void Burst(Vector3 feet, PaintTeam attacker)
+    {
+        SpawnRipple(feet + Vector3.Up * 0.04f, Basis.Identity, 0.5f, 3.2f, 0.5f);
+        Debris?.Invoke(feet + Vector3.Up * 0.9f, attacker, 14);
+    }
     /// <summary>Grabbing a wall: a smaller spray at the body's middle.</summary>
     public void Grabbed(Vector3 feet) => Splash(feet + Vector3.Up * 0.25f, 0.6f);
     /// <summary>Coming up: the stretch pop.</summary>
@@ -163,6 +193,15 @@ public sealed partial class PaintBodyView : Node3D
         }
         _marker.Visible = alive && !diving;
         _tank.Visible = alive && !diving;
+        _badgeFront.Visible = _badgeBack.Visible = alive && !diving;
+        bool shield = alive && look.Protected;
+        if (shield != _shield.Visible) _shield.Visible = shield;
+        if (shield && diving != _shieldDiving)
+        {
+            _shieldDiving = diving;
+            _shield.Scale = diving ? new Vector3(0.9f, 0.4f, 0.9f) : Vector3.One;
+            _shield.Position = new Vector3(0f, diving ? 0.3f : 0.95f, 0f);
+        }
         PaintDivePictures(dt, alive, diving, look.InPaint);
         if (_marker.Visible)
         {
@@ -200,6 +239,8 @@ public sealed partial class PaintBodyView : Node3D
         var body = _body.Visual?.Transform ?? Transform3D.Identity;
         _marker.Transform = body * PaintGrip.Marker(pitch);
         _tank.Transform = body * new Transform3D(new Basis(Vector3.Right, 0f).Scaled(Vector3.One * PaintTuning.TankScale), PaintTuning.TankOnBack);
+        _badgeFront.Transform = body * new Transform3D(new Basis(Vector3.Up, Mathf.Pi), new Vector3(0f, 1.22f, -0.2f));   // on the chest, facing forward (-Z)
+        _badgeBack.Transform = body * new Transform3D(Basis.Identity.Scaled(new Vector3(1.1f, 1.1f, 1f)), new Vector3(0f, 1.34f, 0.33f));   // behind the tank, facing back (+Z)
     }
 
     private void AnimateMarmot(float dt, float speed)

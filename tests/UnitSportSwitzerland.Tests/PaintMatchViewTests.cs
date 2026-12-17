@@ -71,9 +71,13 @@ public class PaintMatchViewTests
         foreach (var n in new[] { new Vector3(-1, 0, 0), new Vector3(1, 0, 0), new Vector3(0, 0, -1), new Vector3(0, 0, 1) })
             Assert.Equal(n, PaintRemote.WallNormal(PaintRemote.WallDir(n)));
         foreach (float p in new[] { -1.2f, -0.5f, 0f, 0.3f, 1.2f })
-            Assert.InRange(PaintRemote.DecodeAim(PaintRemote.EncodeAim(p)), p - 0.01f, p + 0.01f);
+            Assert.InRange(PaintRemote.DecodeAim(PaintRemote.EncodeAim(p)), p - 0.03f, p + 0.03f);
         Assert.Equal(0, PaintRemote.EncodeAim(-9f));
-        Assert.Equal(255, PaintRemote.EncodeAim(9f));
+        Assert.Equal(63, PaintRemote.EncodeAim(9f));
+        int bits = PaintPose.WithAim(Pose(dive: true, inPaint: true).Pack(), 40);
+        Assert.True(PaintPose.TryUnpack(bits, out var back) && back.Dive && back.InPaint && back.Slot == 1);   // the aim rides above the pose
+        Assert.Equal(40, PaintPose.AimOf(bits));
+        Assert.False(PaintPose.TryUnpack(1 << 19, out _));
     }
 
     private static PaintMatchState Game(PaintPhase phase, double now = 100)

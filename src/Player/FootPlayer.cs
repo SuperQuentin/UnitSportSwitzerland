@@ -678,7 +678,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     public int DrawnAppearance => _visualAppearance;
 
     /// <summary>The figure's colours with what it wears: the jersey of whoever owns it, the clothes it has on.</summary>
-    private Avatar.HumanPalette FigurePalette(int rider) => Avatar.HumanPalette.ForRider(rider) with { Outfit = new(OutfitBits) };
+    private Avatar.HumanPalette FigurePalette(int rider) => PaintKit(Avatar.HumanPalette.ForRider(rider) with { Outfit = new(OutfitBits) });
 
     /// <summary>The suit as a part of the keys that decide when a figure is drawn again (never null).</summary>
     private string FursuitKey => FursuitCode ?? "";
@@ -825,6 +825,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     private long _visualTuning;
     // the clothes a ride's rider was drawn in (#251): a change redraws the ride
     private long _visualOutfit;
+    private PaintArena.PaintTeam _visualKit;   // the team kit the figure was built in (#2408)
     private readonly Avatar.FigureWind _walkWind = new();
     /// <summary>Owner: seconds until every door open while getting in (the driver's, any left open) shuts.</summary>
     private float _shutDriverIn;
@@ -1745,7 +1746,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         var kind = (RideKind)RideKindId;
         // a car is redrawn when its preset or garage parts change too (the garage's live preview, a remote tune)
         if (!force && _visual != null && kind == _visualKind && TuningBits == _visualTuning && CarSetupId == _visualSetup && TrailerCode == _visualTrailer
-            && OutfitBits == _visualOutfit && AppearanceBits == _visualAppearance && FursuitKey == _visualFursuit) return;
+            && OutfitBits == _visualOutfit && AppearanceBits == _visualAppearance && FursuitKey == _visualFursuit && PaintKitTeam == _visualKit) return;
 
         _visual?.QueueFree();
         _visual = null;
@@ -1755,6 +1756,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         _visualSetup = CarSetupId;
         _visualTuning = TuningBits;
         _visualOutfit = OutfitBits;
+        _visualKit = PaintKitTeam;
         _visualAppearance = AppearanceBits;
         _visualFursuit = FursuitKey;
         if (!IsMultiplayerAuthority()) FitRemoteBody(kind);
@@ -2538,7 +2540,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     {
         int pose = ShownPose;   // a crevasse's figure is what its Anim.W names (#1372)
         // the figure chosen in the Character menu reaches the owner after the body was built (PublishAppearance): draw it again
-        if (AppearanceBits != _visualAppearance || FursuitKey != _visualFursuit) RefreshVisual();
+        if (AppearanceBits != _visualAppearance || FursuitKey != _visualFursuit || PaintKitTeam != _visualKit) RefreshVisual();
         if (_walker == null) return;
         // clothes put on or taken off (#251) are a new look
         if (_poseOutfit != OutfitBits)
@@ -2582,7 +2584,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         var hold = pose == PoseStride && dance == null && vr == null ? HoldPose(armed) : null;
         // both fists on the paint marker (#2408): bones only, from the view pitch
         var grip = pose is PoseStride or PoseAir && dance == null ? PaintGripArms() : null;
-        var key = new FootPoseKey(_walker, pose, Mathf.Round(Anim.X * 100f), phase, arm, blend, dance, Hat, _walkPalette, smooth, vr, point, wind, hold, SwordDrawn || PaintMode != null, grip);
+        var key = new FootPoseKey(_walker, pose, Mathf.Round(Anim.X * 100f), phase, arm, blend, dance, Hat, _walkPalette, smooth, vr, point, wind, hold, SwordDrawn || PaintFist, grip);
         // the hand is placed from fresh mounts every time the pose changes, even while a throttled
         // mesh waits: what carries or aims an item stays exact (cheap: joint math, no mesh)
         if (key != _mountsKey)
@@ -2607,7 +2609,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
             _poseKey = key;
             _poseWait = 0f;
             // a new look (clothes, hat, style, a finger out to point) is the only thing that builds a mesh
-            _walker.Show(new Avatar.FigureLook(_walkPalette, Hat: Hat, Point: point != null, Fist: SwordDrawn || PaintMode != null) { Smooth = smooth });
+            _walker.Show(new Avatar.FigureLook(_walkPalette, Hat: Hat, Point: point != null, Fist: SwordDrawn || PaintFist) { Smooth = smooth });
             switch (pose)
             {
                 case PoseTucked: Avatar.HumanMeshBuilder.PosePosed(_walker, Avatar.HumanPose.Tucked, arm, blend, wind); break;

@@ -217,7 +217,7 @@ public class PaintWireTests
                 Assert.Equal(p, back);
                 Assert.InRange(p.Pack(), 0, (1 << 13) - 1);
             }
-        Assert.False(PaintPose.TryUnpack(1 << 13, out _));
+        Assert.False(PaintPose.TryUnpack(1 << 19, out _));
         Assert.False(PaintPose.TryUnpack(-1, out _));
         Assert.False(PaintPose.TryUnpack(3, out _));
     }

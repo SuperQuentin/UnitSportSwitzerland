@@ -19,6 +19,7 @@ public partial class NameTag : Label3D
     private ChatManager? _chat;
     private string _name = "";
     private int _device = -1;
+    private bool _hidden;
 
     public NameTag(FootPlayer body)
     {
@@ -67,13 +68,16 @@ public partial class NameTag : Label3D
             _device = _body.DeviceKind;
             Refresh();
         }
+        // a paint match hides an enemy's tag all match and a hidden or splatted body's at all times (#2408)
+        bool hide = _body.PaintTagHidden || _body.PaintConcealed;
+        if (hide != _hidden) { _hidden = hide; Visible = !hide && Text.Length > 0; }
         if (Visible) GlobalPosition = _body.HeadTop + Vector3.Up * Lift;
     }
 
     private void Refresh()
     {
         Text = Label(_name, _device);
-        Visible = Text.Length > 0;
+        Visible = Text.Length > 0 && !_hidden;
     }
 
     /// <summary>The tag's text: the name, and the device under it when it is not a computer.</summary>

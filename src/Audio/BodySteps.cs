@@ -50,6 +50,7 @@ public partial class BodySteps : Node
 
         bool walking = _body.Ride == RideKind.OnFoot && _body.RidingWith == 0 && !_body.Ragdolled
                        && !_body.IsSwimming && !_body.IsClimbing && Mathf.Abs(move.Y / dt) < 2.5f && _speed > 0.5f;
+        if (_body.PaintSilent || _body.PaintConcealed) walking = false;   // a swimmer in paint, a marmot and a splatted body make no sound (#2408)
         if (!walking || Ears.Of(this) is not { } ear || ear.DistanceSquaredTo(at) > Reach * Reach)
         {
             _accum = 0.6f;

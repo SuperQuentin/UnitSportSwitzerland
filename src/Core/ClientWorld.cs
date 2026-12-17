@@ -2306,7 +2306,8 @@ public partial class ClientWorld : Node3D, IOriginContainer
         travel.Refused += why => Toast(why);
         Adventure.Navigation.NavTarget.GroundAt = ground;
         Adventure.Navigation.AdventureCompass.Me = () => _onFoot && LocalPlayer is { } me ? me.Global : null;
-        Adventure.Navigation.AdventureCompass.PeerAt = peer => _players?.GetNodeOrNull<FootPlayer>(peer.ToString()) is { } body ? body.Global : null;
+        // no party member's pip inside a paint match: a hidden swimmer would show on it (#2408)
+        Adventure.Navigation.AdventureCompass.PeerAt = peer => !PaintArena.PaintManager.InArena && _players?.GetNodeOrNull<FootPlayer>(peer.ToString()) is { } body ? body.Global : null;
         Adventure.Navigation.TargetMarker.Origin = () => _worldOrigin;
         Avatar.AircraftCockpit.Origin = () => _worldOrigin;
         Adventure.Navigation.GuidingWind.Body = () => _onFoot ? LocalPlayer : null;

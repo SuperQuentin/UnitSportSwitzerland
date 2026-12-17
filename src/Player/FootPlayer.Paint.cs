@@ -37,13 +37,54 @@ public partial class FootPlayer
     private void PaintPublishPose(PaintPlay play)
     {
         if (play.Source.Offline) return;
-        int wall = MathF.Abs(_pWall.X) > MathF.Abs(_pWall.Z) ? (_pWall.X < 0f ? 0 : 1) : (_pWall.Z < 0f ? 2 : 3);   // 0..3: +x, -x, +z, -z side of the wall the body is on
-        int bits = PaintPoseOverride ?? new PaintArena.PaintPose(play.Team, _pDive, _pInPaint, _pClimb, wall, play.Firing, play.Charging, play.Vitals.Alive, play.Source.Slot).Pack();
+        int wall = PaintRemote.WallDir(_pWall);   // 0..3: the side of its wall the body is on
+        int bits = PaintPoseOverride ?? PaintArena.PaintPose.WithAim(new PaintArena.PaintPose(play.Team, _pDive, _pInPaint, _pClimb, wall, play.Firing, play.Charging, play.Vitals.Alive, play.Source.Slot).Pack(),
+            PaintRemote.EncodeAim(_pitch));
         if (bits != PaintPoseBits) PaintPoseBits = bits;
     }
 
     /// <summary>A remote body of the match the local player is in is not solid: a swimmer hidden in paint must not be found by walking into it.</summary>
     public bool PaintGhost { get; set; }
+
+    /// <summary>
+    /// What the local player's client hides of this body (#2408 phase 2, step 13), set every frame by <c>PaintManager</c> from the pose and the server's word: a swimmer hidden in paint or a
+    /// splatted body is <see cref="PaintConcealed"/> (no name tag, bubble, footsteps, party marker or compass pip), an enemy's tag is never shown (<see cref="PaintTagHidden"/>), a marmot is silent.
+    /// </summary>
+    public bool PaintConcealed { get; set; }
+    public bool PaintTagHidden { get; set; }
+    public bool PaintSilent { get; set; }
+
+    /// <summary>The view pitch of a remote body, smoothed from the pose's steps (<c>PaintRemoteViews</c>): what its arms aim by.</summary>
+    public float PaintAimShown { get; set; }
+
+    /// <summary>The team this body plays for in the match the local client is in: its own, or the pose's of a remote body (None outside a match).</summary>
+    public PaintArena.PaintTeam PaintKitTeam =>
+        PaintMode?.Team ?? (PaintGhost && PaintArena.PaintPose.TryUnpack(PaintPoseBits, out var pose) ? pose.Team : PaintArena.PaintTeam.None);
+
+    /// <summary>
+    /// The team kit (#2408): in a match the jersey, shorts and helmet are the team's colours (orange for A, blue for B) over whatever the player chose, so a team reads at a glance from the
+    /// front and the back; the shape (triangle or disc) is on the chest and the tank (<c>PaintBodyView</c>). The figure is rebuilt once when the kit changes, and again on leaving.
+    /// </summary>
+    private Avatar.HumanPalette PaintKit(Avatar.HumanPalette p)
+    {
+        var team = PaintKitTeam;
+        if (team == PaintArena.PaintTeam.None) return p;
+        var c = PaintArena.PaintMeshes.TeamColour(team);
+        return p with { Jersey = c, Shorts = c.Darkened(0.6f), Helmet = c.Lightened(0.35f), TopTint = c, BottomTint = c.Darkened(0.6f) };
+    }
+
+    /// <summary>The figure is in a match, so both fists close on the marker (own or another's).</summary>
+    private bool PaintFist => PaintMode != null || (PaintGhost && PaintKitTeam != PaintArena.PaintTeam.None);
+
+    /// <summary>The marker is up in this body's hands (alive, not diving) and the pitch its arms aim by: the own view's, or the remote pose's.</summary>
+    private bool PaintHolding(out float pitch)
+    {
+        pitch = _pitch;
+        if (PaintMode is { } p) return !_pDive && p.Vitals.Alive;
+        if (!PaintGhost || !PaintArena.PaintPose.TryUnpack(PaintPoseBits, out var pose) || pose.Team == PaintArena.PaintTeam.None) return false;
+        pitch = PaintAimShown;
+        return pose.Alive && !pose.Dive;
+    }
 
     /// <summary>
     /// Leaves the match (#2408 phase 2): the body is the walking game's again, standing, with no dive, no climb and its capsule back. The pictures are
@@ -489,8 +530,7 @@ public partial class FootPlayer
     private float PaintCameraShoulder(float offset) => PaintMode == null ? offset : Mathf.Lerp(PaintTuning.CameraShoulder, PaintTuning.CameraShoulderDive, _pCamDive);
 
     /// <summary>The figure's arms while the marker is up: both hands on it at the ready, whatever the figure does (#2408 tuning).</summary>
-    private Avatar.ItemArmPose? PaintArmPose() =>
-        PaintMode is { } p && !_pDive && p.Vitals.Alive ? Avatar.ItemArmPose.TwoHandReady : null;
+    private Avatar.ItemArmPose? PaintArmPose() => PaintHolding(out _) ? Avatar.ItemArmPose.TwoHandReady : null;
 
     /// <summary>The fists' real centres against the marker's sockets in the figure's current pose (the check's proof that both palms hold it), or null.</summary>
     public (float Miss, Vector3 Right, Vector3 Left)? PaintFistReport()
@@ -506,8 +546,8 @@ public partial class FootPlayer
     /// </summary>
     private Avatar.HumanMeshBuilder.GripArms? PaintGripArms()
     {
-        if (PaintMode is not { } p || _pDive || !p.Vitals.Alive) return null;
-        var (grip, fore) = PaintArena.PaintGrip.Sockets(_pitch);
+        if (!PaintHolding(out float pitch)) return null;
+        var (grip, fore) = PaintArena.PaintGrip.Sockets(pitch);
         return new Avatar.HumanMeshBuilder.GripArms(PaintArena.PaintGrip.Snap(grip), PaintArena.PaintGrip.Snap(fore));
     }
 }

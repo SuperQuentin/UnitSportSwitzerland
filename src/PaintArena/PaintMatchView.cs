@@ -62,14 +62,15 @@ public static class PaintRemote
         _ => new Vector3(0f, 0f, 1f),
     };
 
-    // ---- the aim pitch, which the pose does not carry (it would change every tick): one byte, on change ----
+    // ---- the aim pitch, 6 bits above the pose (about 2.4 degrees a step, so a steady aim sends nothing) ----
 
     public const float AimRange = 1.3f;
+    private const int AimMax = (1 << PaintPose.AimBits) - 1;
 
-    /// <summary>The view pitch (rad, + up) as one byte, 0 and 255 the ends of <see cref="AimRange"/>.</summary>
-    public static int EncodeAim(float pitch) => (int)MathF.Round((Math.Clamp(pitch, -AimRange, AimRange) + AimRange) / (2f * AimRange) * 255f);
+    /// <summary>The view pitch (rad, + up) as a step 0..63, the ends of <see cref="AimRange"/>.</summary>
+    public static int EncodeAim(float pitch) => (int)MathF.Round((Math.Clamp(pitch, -AimRange, AimRange) + AimRange) / (2f * AimRange) * AimMax);
 
-    public static float DecodeAim(int bits) => Math.Clamp(bits, 0, 255) / 255f * (2f * AimRange) - AimRange;
+    public static float DecodeAim(int bits) => Math.Clamp(bits, 0, AimMax) / (float)AimMax * (2f * AimRange) - AimRange;
 
     /// <summary>Whether a swimmer's pose shows it hidden to the others when the server said nothing against it: what a shooter's client may skip when it aims.</summary>
     public static bool HidesInPaint(in PaintPose pose, bool exposed) => pose.Dive && pose.InPaint && !exposed;
