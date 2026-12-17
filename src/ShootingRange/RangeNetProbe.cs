@@ -233,7 +233,7 @@ public partial class RangeNetProbe : ChatProbe
         me.TryInteract();
         if (!await Until(() => _session.State is { Borrowed: true }, 5) || _session.Zero is not { } zero) { Fail("no lent gun at the lane"); return; }
         string number = GunSerial.Fixed($"{Key.Row}:{Lane}");
-        Expect(_session.GunNumber == number && _session.MonitorText.Contains("Lent gun No. " + number), $"the lent gun's number is the lane's fixed one: {_session.GunNumber}");
+        Expect(_session.GunNumber == number && _session.MonitorText.Contains("Lent No. " + number), $"the lent gun's number is the lane's fixed one: {_session.GunNumber}");
         double error = Math.Sqrt(zero.ErrRight * zero.ErrRight + zero.ErrUp * zero.ErrUp);
         Expect(GameSettings.Current.SightDrift && zero.Rolled && !zero.Corrected && error is >= 6 and <= 9, $"new to me: {error:F1} rings off");
         Expect(zero.ClicksRight == 0 && zero.ClicksUp == 0 && _session.MonitorText.Contains("Sights: not clicked"), "no clicks: " + _session.MonitorText);

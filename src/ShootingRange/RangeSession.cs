@@ -572,7 +572,7 @@ public partial class RangeSession : Node
     private void UpdateSights()
     {
         if (_zero == null || State == null) return;
-        string number = (State.Borrowed ? "Lent gun No. " : "Gun No. ") + _zeroGun;
+        string number = (State.Borrowed ? "Lent No. " : "No. ") + _zeroGun;
         string clicks = Way(_zero.ClicksRight, _zero.ClicksUp, "right", "left", "up", "down");
         string sights = "Sights: " + (clicks.Length > 0 ? clicks : "not clicked");
         string group = "";
@@ -586,7 +586,7 @@ public partial class RangeSession : Node
                 group = "Group: " + (way.Length > 0 ? way + " of centre" : "centred");
             }
         }
-        _monitor.Sights(number, sights, group, _moved ? "Your sights may have moved: fire a few sighting shots." : "");
+        _monitor.Sights(number, sights, group, _moved ? "Sights may have moved" : "");
     }
 
     /// <summary>Which way a shot that missed the card went: "high right", "low", "left".</summary>

@@ -2073,7 +2073,7 @@ At a real range (a window, Cartoon, then PS1), with the lent gun and with a pist
 - [ ] Take a lane and fire a few sighting shots with no clicks → the group is 6 to 9 rings off the middle and the monitor says which way ("Group: 7 right, 4 down of centre"); the first shot may miss the card: "Last shot off the card, high right"
 - [ ] Click the other way with the arrows (pad: the D-pad; VR: the right stick) → one ring a click, a small tick and a short rumble, "Sights: 7 left, 4 up", the group centres; the phone does not come out on Up, the emote wheel does not open on D-pad up
 - [ ] Get up, walk away, take the same lane again → the sights are as you left them; take it with another gun → that one is fully out again
-- [ ] Come back after 10 minutes, or from another range → "Your sights may have moved: fire a few sighting shots." and the group is 1 to 2 rings off; stay 20 minutes at a lane → about a ring; a scored series is never changed under you
+- [ ] Come back after 10 minutes, or from another range → "Sights may have moved" in amber on the group line and the group is 1 to 2 rings off; stay 20 minutes at a lane → about a ring; a scored series is never changed under you
 - [ ] Settings > Gameplay > Sight drift: Off → a new gun hits where you aim, the clicks still work
 - [ ] The 4 key rows in the lane's key list read well on the pad and in the headset; the monitor's extra lines fit the panel on a small window and in VR
 

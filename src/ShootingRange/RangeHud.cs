@@ -13,7 +13,7 @@ namespace UnitSport.ShootingRange;
 /// </summary>
 public partial class RangeMonitor : Control
 {
-    private const float PanelWidth = 264, Pad = 16, FaceR = 112;
+    private const float PanelWidth = 264, Pad = 16, FaceR = 80;
 
     private static readonly Color Paper = new(0.93f, 0.90f, 0.78f), Ink = new(0.07f, 0.07f, 0.08f), Line = new(0.45f, 0.43f, 0.36f), LineOnBlack = new(0.55f, 0.55f, 0.55f);
 
@@ -80,11 +80,12 @@ public partial class RangeMonitor : Control
     public override void _Draw()
     {
         if (_state == null || _layout == null) return;
-        float height = 24 + 20 + 10 + FaceR * 2 + 28 + (_last.Length > 0 ? 22 : 0) + (_best.Length > 0 ? 18 : 0) + (_sights.Length > 0 ? 18 : 0) + (_group.Length > 0 ? 18 : 0) + (_gun.Length > 0 ? 18 : 0) + (_notice.Length > 0 ? 40 : 0) + 14;
+        float height = 24 + 20 + 10 + FaceR * 2 + 28 + (_last.Length > 0 ? 22 : 0) + (_best.Length > 0 ? 18 : 0) + (_sights.Length > 0 ? 18 : 0) + (_group.Length > 0 || _notice.Length > 0 ? 18 : 0) + 14;
         var box = new Rect2(Size.X - PanelWidth - 16, 56, PanelWidth, height);
         DrawStyleBox(_glass, box);
         float x = box.Position.X + Pad, y = box.Position.Y + 24, w = PanelWidth - 2 * Pad;
         DrawString(UiTheme.Bold, new Vector2(x, y), _title, HorizontalAlignment.Left, w, UiTheme.FontBody, UiTheme.Text);
+        if (_gun.Length > 0) DrawString(UiTheme.Font, new Vector2(x, y), _gun, HorizontalAlignment.Right, w, UiTheme.FontTiny, UiTheme.TextDim);
         DrawString(UiTheme.Font, new Vector2(x, y += 20), _phase, HorizontalAlignment.Left, w, UiTheme.FontSmall, _state.Phase == RangePhase.Series ? UiTheme.Amber : UiTheme.TextDim);
         var c = new Vector2(box.Position.X + PanelWidth / 2, y + 10 + FaceR);
         DrawFace(c);
@@ -99,13 +100,9 @@ public partial class RangeMonitor : Control
         }
         if (_best.Length > 0) DrawString(UiTheme.Font, new Vector2(x, y += 18), _best, HorizontalAlignment.Left, w, UiTheme.FontSmall, UiTheme.TextDim);
         if (_sights.Length > 0) DrawString(UiTheme.Font, new Vector2(x, y += 18), _sights, HorizontalAlignment.Left, w, UiTheme.FontSmall, UiTheme.Text);
-        if (_group.Length > 0) DrawString(UiTheme.Font, new Vector2(x, y += 18), _group, HorizontalAlignment.Left, w, UiTheme.FontSmall, UiTheme.Text);
-        if (_notice.Length > 0)
-        {
-            DrawMultilineString(UiTheme.Font, new Vector2(x, y += 20), _notice, HorizontalAlignment.Left, w, UiTheme.FontSmall, 2, UiTheme.Amber);
-            y += 20;
-        }
-        if (_gun.Length > 0) DrawString(UiTheme.Font, new Vector2(x, y += 18), _gun, HorizontalAlignment.Left, w, UiTheme.FontTiny, UiTheme.TextDim);
+        // the notice that the sights moved takes the group's line: the group is empty then (#2498)
+        if (_notice.Length > 0) DrawString(UiTheme.Font, new Vector2(x, y += 18), _notice, HorizontalAlignment.Left, w, UiTheme.FontSmall, UiTheme.Amber);
+        else if (_group.Length > 0) DrawString(UiTheme.Font, new Vector2(x, y += 18), _group, HorizontalAlignment.Left, w, UiTheme.FontSmall, UiTheme.Text);
     }
 
     private void DrawFace(Vector2 c)
