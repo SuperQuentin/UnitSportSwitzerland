@@ -15,8 +15,9 @@ public partial class PaintShots : Node3D
     private struct Shot
     {
         public bool Live, Debris, FromTarget;
-        public Vector3 Pos, Vel, Origin;
-        public float Age, Life, Carry;
+        public Vector3 Pos, Vel, Origin, Aim;
+        public float Age, Life, Carry, Miss;
+        public bool HasAim;
         public PaintTeam Team;
         public PaintArc Arc;
     }
@@ -29,6 +30,14 @@ public partial class PaintShots : Node3D
     private static StandardMaterial3D? _matA, _matB;
 
     public int Live { get; private set; }
+
+    /// <summary>The cross-hair's point the next shot is aimed at (set by <see cref="PaintPlay"/> before each <see cref="Fire"/>), kept by the shot to measure its miss.</summary>
+    public Vector3? ProbeAim { get; set; }
+    /// <summary>The closest the last finished aimed shot's path came to its cross-hair point (m), and how many have finished: what the check reads.</summary>
+    public float LastMiss { get; private set; } = -1f;
+    public int Finished { get; private set; }
+    /// <summary>The cross-hair's point of the last shot fired (local), for the check.</summary>
+    public Vector3 LastAim { get; set; }
 
     public static StandardMaterial3D Material(PaintTeam team) => team == PaintTeam.B
         ? _matB ??= Make(PaintMeshes.Blue) : _matA ??= Make(PaintMeshes.Orange);
@@ -54,6 +63,7 @@ public partial class PaintShots : Node3D
         {
             Live = true, FromTarget = fromTarget, Pos = from, Origin = from, Team = team,
             Arc = PaintArc.Launch(from, PaintBallistics.Spread(dir, spread, ref _rng), team, charge, speed, floatTime),
+            Aim = ProbeAim ?? default, HasAim = ProbeAim.HasValue && !fromTarget, Miss = float.MaxValue,
         };
         Show(i, charge > 0f ? PaintCharge.BlobSize(charge) : 0.17f);
         Live++;
@@ -102,6 +112,7 @@ public partial class PaintShots : Node3D
     private void Kill(int i)
     {
         if (!_shots[i].Live) return;
+        if (_shots[i].HasAim) { LastMiss = _shots[i].Miss; Finished++; }
         _shots[i].Live = false;
         _nodes[i].Visible = false;
         Live--;
@@ -154,6 +165,13 @@ public partial class PaintShots : Node3D
         }
         else if (_play.PlayerHit(prev, pos, out float tp) && tp * len < best) { best = tp * len; player = true; }
 
+        if (s.HasAim && len > 1e-5f)
+        {
+            s.Miss = MathF.Min(s.Miss, SegmentDistance(prev, prev + (pos - prev) * (MathF.Min(best, len) / len), s.Aim));
+            // a shot that ends on a face short of its point (a floor met at a grazing angle) is measured where it would have crossed the plane of the point
+            if (world || target >= 0 || player) s.Miss = MathF.Min(s.Miss, PlaneMiss(pos, s.Arc.Vel, s.Arc.Age, s.Arc.FloatTime, PaintArc.StepSeconds, s.Origin, s.Aim));
+        }
+
         float charge = s.Arc.Charge;
         if (target >= 0 || player)
         {
@@ -176,6 +194,29 @@ public partial class PaintShots : Node3D
         }
         foreach (var d in _drips) _play.Arena.Paint(d.ToSplat());
         if (s.Arc.Ended) Kill(i);
+    }
+
+    /// <summary>Flies the shot on, through everything, to the plane through <paramref name="aim"/> square to the way from <paramref name="origin"/>: its distance to <paramref name="aim"/> there.</summary>
+    private static float PlaneMiss(Vector3 pos, Vector3 vel, float age, float floatTime, float dt, Vector3 origin, Vector3 aim)
+    {
+        var n = (aim - origin).Normalized();
+        float side = (pos - aim).Dot(n);
+        for (int k = 0; k < 120 && side < 0f; k++)
+        {
+            var prev = pos; float was = side;
+            PaintBallistics.Step(ref pos, ref vel, age, dt, floatTime);
+            age += dt;
+            side = (pos - aim).Dot(n);
+            if (side >= 0f) return (prev.Lerp(pos, was / (was - side)) - aim).Length();
+        }
+        return side >= 0f ? (pos - aim).Length() : float.MaxValue;
+    }
+
+    private static float SegmentDistance(Vector3 a, Vector3 b, Vector3 p)
+    {
+        var ab = b - a;
+        float t = ab.LengthSquared() > 1e-10f ? Math.Clamp((p - a).Dot(ab) / ab.LengthSquared(), 0f, 1f) : 0f;
+        return (a + ab * t - p).Length();
     }
 
     private void Splash(Vector3 at, Vector3 normal, int panel, PaintTeam team = PaintTeam.None, float radius = PaintTuning.ImpactRadius, PackedSplat splat = default)

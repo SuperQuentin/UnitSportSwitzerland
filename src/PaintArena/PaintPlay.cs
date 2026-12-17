@@ -246,8 +246,17 @@ public partial class PaintPlay : Node3D
         var dir = aim - muzzle;
         // up close, the muzzle is far to the side of the aim point (a wall 0.5 m away): the paint still goes straight at what the cross-hair touches
         bool close = dir.LengthSquared() < 2.25f;
-        dir = dir.LengthSquared() > 0.0004f && (close || dir.Normalized().Dot(look) > 0.5f) ? dir.Normalized() : look;
+        bool toAim = dir.LengthSquared() > 0.0004f && (close || dir.Normalized().Dot(look) > 0.5f);
+        dir = toAim ? dir.Normalized() : look;
+        // the arc drops: the launch is lifted so the path passes through the cross-hair's point (within what a small lift can reach), whatever the body does
+        if (toAim)
+        {
+            if (charge > 0f) dir = PaintBallistics.SolveLaunch(muzzle, aim, PaintCharge.Speed(charge), PaintCharge.FloatTime(charge), PaintArc.StepSeconds);
+            else dir = PaintBallistics.SolveLaunch(muzzle, aim, PaintTuning.ShotSpeed, PaintTuning.ShotFloatTime, PaintArc.StepSeconds);
+        }
+        Shots.ProbeAim = Shots.LastAim = aim;
         Source.Fire(this, muzzle, dir, charge);
+        Shots.ProbeAim = null;
         if (charge > 0f) Play(PaintSounds.Release, -3f * (1f - PaintCharge.Power(charge)));
         else Play(PaintSounds.Shot, -5f);
         ShotsFired++;

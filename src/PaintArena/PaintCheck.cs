@@ -182,6 +182,8 @@ public partial class PaintCheck : Node3D
             if (only != null && On("hands")) await Hands();
             if (only != null && On("diveframes")) await DiveFrames();
             if (On("camera")) await Camera();
+            if (On("aim")) await Aim();
+            if (only != null && On("shoulder")) await ShoulderPictures();
             if (On("dive")) await DiveNeedsPaint();
             if (On("wall")) await JumpAndWall();
             if (On("enemy")) await EnemyPaint();
@@ -677,9 +679,16 @@ public partial class PaintCheck : Node3D
             return;
         }
         float dist = CamDistance();
-        Expect(dist is > 1.8f and < 3.1f, $"the lens is close, {F(dist)} m from the body (was 3.3 m behind the shoulder)");
+        Expect(dist is > 1.1f and < 2.0f, $"the lens is a shoulder camera's distance, {F(dist)} m from the body (arm {F(PaintTuning.CameraArm)} m, was 2.3 m)");
         var body = cam.GlobalTransform.AffineInverse() * (_me.GlobalPosition + Vector3.Up * 1.0f);
-        Expect(body.X < -0.5f && MathF.Abs(body.X) < 1.4f, $"the figure stands left of the cross-hair ({F(body.X)} m left of the view's axis)");
+        Expect(body.X < -0.3f && MathF.Abs(body.X) < 1.0f, $"the figure stands left of the cross-hair ({F(body.X)} m left of the view's axis)");
+        // the aim ray places the lens from the view now with the camera's own maths: at rest it is the camera's centre line
+        _play.ForceCameraAim = true;
+        var rest = _me.PaintAimRay(new PaintIntent(Vector2.Zero, _yaw, _pitch, false, false, false));
+        _play.ForceCameraAim = false;
+        float restAngle = rest.Dir.AngleTo(-cam.GlobalBasis.Z);
+        float restOff = (cam.GlobalPosition - rest.Origin).Cross(rest.Dir).Length();   // distance of the camera's position from the ray's line
+        Expect(restAngle < 0.002f && restOff < 0.02f, $"the aim ray is the camera's centre line (off by {F(Mathf.RadToDeg(restAngle))} deg and {F(restOff)} m)");
         await Shot("shoulder_idle", 0.2f);
 
         // shots land on the cross-hair, close to a wall and far from it; the lens stays out of the wall
@@ -722,6 +731,123 @@ public partial class PaintCheck : Node3D
         Expect(MathF.Abs(_me.ViewZoom - zoom) < 0.02f, $"the player's zoom is as they left it ({F(zoom)} then {F(_me.ViewZoom)})");
         _me.PaintMode = _play;
         await Tick(3);
+    }
+
+    // ---- the cross-hair is where the paint goes (#2408 tuning) ----------------------------------------------------
+
+    /// <summary>
+    /// Shots fired while running every way, jumping and turning fast land on the cross-hair's point of the instant they leave: the closest the path
+    /// came to it, at about 4, 10 and 15 m (the pitch sets the floor point the cross-hair touches), and the body faces the view within 2 degrees.
+    /// With a window the aim ray is the camera's, on both shoulders.
+    /// </summary>
+    private async Task Aim()
+    {
+        bool cam = !_headless && _me.CameraOrNull is { } c && c.IsInsideTree();
+        var sides = cam ? new[] { false, true } : new[] { false };
+        _play.ForceCameraAim = cam;
+        float worst = 0f, worstYaw = 0f;
+        int shots = 0, unsettled = 0;
+        foreach (bool left in sides)
+        {
+            GameSettings.Current.LeftShoulder = left;
+            foreach (var move in new[] { "idle", "forward", "backward", "left", "right", "jump", "turn" })
+            {
+                foreach (float d in new[] { 4f, 10f, 15f })
+                {
+                    _arena.Grid.Clear();
+                    await Place(new Vector3(17f, 0f, 10.5f), 0f, -MathF.Atan2(1.55f, d));   // facing -Z down the open lane x = 17 (18 m clear)
+                    await Wait(0.6);
+                    switch (move)
+                    {
+                        case "forward": _move = new Vector2(0, -1); break;
+                        case "backward": _move = new Vector2(0, 1); break;
+                        case "left": _move = new Vector2(-1, 0); break;
+                        case "right": _move = new Vector2(1, 0); break;
+                        case "jump": _move = new Vector2(0, -1); break;
+                    }
+                    if (move != "idle" && move != "turn") await Until(() => Speed > PaintTuning.RunSpeedFiring - 0.3f, 1);
+                    if (move == "jump") { _jump = true; await Tick(); _jump = false; await Tick(4); }
+                    int finished = _play.Shots.Finished;
+                    long before = _play.ShotsFired;
+                    _fire = true;
+                    double t0 = GameClock.Now;
+                    float yawErr = 0f;
+                    while (_play.ShotsFired == before && GameClock.Now - t0 < 1.0)
+                    {
+                        if (move == "turn") _yaw += MathF.PI / 60f;   // 180 degrees a second
+                        await Tick();
+                    }
+                    _fire = false;
+                    bool fired = _play.ShotsFired > before;
+                    yawErr = MathF.Abs(Mathf.Wrap(_me.PaintBodyYaw - _me.PaintView.Yaw, -MathF.PI, MathF.PI));
+                    var local = Local;
+                    float distance = new Vector2(_play.Shots.LastAim.X - local.X, _play.Shots.LastAim.Z - local.Z).Length();
+                    bool landed = await Until(() => _play.Shots.Finished > finished, 2.0) >= 0;
+                    float miss = _play.Shots.LastMiss;
+                    Idle();
+                    if (!fired || !landed) { unsettled++; Expect(false, $"{move} {(left ? "left" : "right")} shoulder, {F(d)} m: a shot left ({fired}) and finished ({landed})"); continue; }
+                    shots++;
+                    worst = MathF.Max(worst, miss);
+                    worstYaw = MathF.Max(worstYaw, yawErr);
+                    Log($"  {(left ? "left " : "right")} {move,-8} aim {F(distance)} m away: path misses the cross-hair's point by {F(miss)} m, body yaw off the view by {F(Mathf.RadToDeg(yawErr))} deg");
+                    Expect(miss < 0.3f, $"{move} ({(left ? "left" : "right")} shoulder), cross-hair {F(distance)} m away: the paint lands {F(miss)} m from it");
+                    Expect(yawErr < Mathf.DegToRad(2f), $"{move} ({(left ? "left" : "right")} shoulder): the body faces the view ({F(Mathf.RadToDeg(yawErr))} deg off)");
+                }
+            }
+        }
+        GameSettings.Current.LeftShoulder = false;
+        _play.ForceCameraAim = false;
+        _play.Dummies.Reset();   // the lane has a dummy in it: the shots may have hurt it
+        Log($"aim: {shots} shots, worst miss {F(worst)} m, worst body yaw error {F(Mathf.RadToDeg(worstYaw))} deg{(cam ? " (camera aim, both shoulders)" : " (no camera in this run)")}");
+        Idle();
+    }
+
+    /// <summary>Windowed, <c>--paintonly shoulder</c>: the pictures of the shoulder camera, judged by eye (idle, firing and strafing, running backward, up, down, at a wall, the left shoulder, swimming).</summary>
+    private async Task ShoulderPictures()
+    {
+        if (_shotDir == null || _headless) return;
+        _arena.Grid.Clear();
+        Strip(new Vector3(17f, 0f, 11f), new Vector3(17f, 0f, -8f), 1.5f, PaintTeam.A);
+        await Place(new Vector3(17f, 0f, 10.5f), 0f, 0f);
+        await Wait(0.8);
+        await Shot("shoulder_idle", 0.3f);
+        _pitch = Mathf.DegToRad(35); await Wait(0.5); await Shot("shoulder_up", 0.1f);
+        _pitch = -Mathf.DegToRad(35); await Wait(0.5); await Shot("shoulder_down", 0.1f);
+        _pitch = -0.05f;
+        _fire = true;
+        _move = new Vector2(-1, 0); await Until(() => Speed > 3.3f, 1); await Wait(0.2); await Shot("shoulder_fire_strafe_left", 0.0f);
+        _move = new Vector2(1, 0); await Wait(0.3); await Until(() => Speed > 3.3f, 1); await Wait(0.2); await Shot("shoulder_fire_strafe_right", 0.0f);
+        Idle();
+        await Wait(0.3);
+        _move = new Vector2(0, -1); await Until(() => Speed > 4.5f, 1); await Shot("shoulder_run_forward", 0.0f);
+        Idle();
+        await Place(new Vector3(17f, 0f, -2.5f), MathF.PI, 0f);   // facing +Z with open lane behind
+        _move = new Vector2(0, 1); await Until(() => Speed > 4.5f, 1); await Wait(0.1); await Shot("shoulder_run_back", 0.0f);
+        Idle();
+        // the stall's west face at close range
+        await Place(new Vector3(-14.1f, 0f, -10.2f), -MathF.PI / 2, 0f);
+        await Wait(1.0);
+        await Shot("shoulder_wall", 0.2f);
+        await Place(new Vector3(-14.1f, 0f, -10.2f), MathF.PI / 2, 0f);   // the same face, the wall now behind the player
+        await Wait(1.0);
+        await Shot("shoulder_back_to_wall", 0.2f);
+        await Place(new Vector3(17f, 0f, 10.5f), 0f, 0f);
+        GameSettings.Current.LeftShoulder = true;
+        await Wait(0.8);
+        await Shot("shoulder_left", 0.2f);
+        _move = new Vector2(-1, 0); _fire = true; await Until(() => Speed > 3.3f, 1); await Wait(0.2); await Shot("shoulder_left_fire_strafe", 0.0f);
+        Idle();
+        GameSettings.Current.LeftShoulder = false;
+        // swimming in own paint
+        await Place(new Vector3(17f, 0f, 10.5f), 0f, 0f);
+        _dive = true;
+        await Wait(0.4);
+        _move = new Vector2(0, -1);
+        await Until(() => Speed > 7f, 2);
+        await Wait(0.3);
+        await Shot("shoulder_swim", 0.0f);
+        Idle();
+        await Until(() => !_me.PaintDiving, 2);
     }
 
     // ---- diving needs paint (#2408 tuning) ---------------------------------------------------------------------
@@ -977,6 +1103,7 @@ public partial class PaintCheck : Node3D
             await Tick();
             _fire = false;
             double got = await Until(() => _play.Dummies.HealthOf(i) < h || !_play.Dummies.IsAlive(i), 1.0);
+            Log($"  shot {n}: health {F(h)} -> {F(_play.Dummies.HealthOf(i))}, waited {F((float)got)}");
             if (got >= 0) hits++;
             await Wait(0.18);
         }

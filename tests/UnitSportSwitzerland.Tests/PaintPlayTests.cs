@@ -60,4 +60,30 @@ public class PaintPlayTests
         Assert.True(atReach > -1f, $"still flying near level at 12 m ({atReach})");
         Assert.True(pos.Y < -5f, "then it falls steeply");
     }
+
+    [Theory]
+    [InlineData(4f, 1.2f)]
+    [InlineData(10f, -0.5f)]
+    [InlineData(15f, 0.8f)]
+    [InlineData(20f, 1.0f)]
+    public void A_solved_launch_passes_through_the_crosshair_point(float run, float rise)
+    {
+        var from = new Vector3(0.3f, 1.25f, 0f);
+        var target = from + new Vector3(0.4f, rise, -run);
+        float dt = 1f / 60f;
+        var dir = PaintBallistics.SolveLaunch(from, target, PaintTuning.ShotSpeed, PaintTuning.ShotFloatTime, dt);
+        var pos = from;
+        var vel = dir * PaintTuning.ShotSpeed;
+        float age = 0f, best = float.MaxValue;
+        for (int i = 0; i < 120; i++)
+        {
+            var prev = pos;
+            PaintBallistics.Step(ref pos, ref vel, age, dt);
+            age += dt;
+            var ab = pos - prev;
+            float t = Math.Clamp((target - prev).Dot(ab) / ab.LengthSquared(), 0f, 1f);
+            best = Math.Min(best, (prev + ab * t - target).Length());
+        }
+        Assert.True(best < 0.05f, $"the arc comes within {best} m of the point {run} m away");
+    }
 }

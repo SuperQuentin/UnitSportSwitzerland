@@ -14,7 +14,8 @@ Format: `- [ ] what to do → what should happen` under the feature's heading, w
 - [ ] Swim into the painted west end wall of the high lane (paint it first) and climb → smooth over the lip, no jerk, the camera never inside the wall
 - [ ] Camera comfort while diving and climbing (third person) → no nausea, no clipping, no hunting at the lip
 - [ ] A gamepad: right trigger fires, left trigger dives, A jumps, stick turns 360 degrees while swimming → natural, dead zones fine
-- [ ] The tuned prototype: shoulder camera (figure left of the cross-hair, no zoom with wheel or pad, nothing clips at walls) and the marker in both hands while idle, running, jumping, firing, aiming up and down → feels right, hands hold the gun
+- [ ] The shoulder camera (figure cut off at the hips left of the cross-hair, no zoom with wheel or pad, backing into a wall never shows the inside of the head) and the marker in both hands while idle, running, jumping, firing, aiming up and down → feels right, hands hold the gun; swap the shoulder in the settings → the figure goes to the right
+- [ ] Strafe left and right, run backward, turn fast, all while firing, at a wall 5, 10 and 15 m away, with the mouse and with a pad → the paint lands on the cross-hair every time, the body and marker always point where the camera does, the legs read right going backward (sideways keeps the forward stride)
 - [ ] Dive into sparse dots → refused with a cue; into a solid patch → squash and splash, swim as an eyed bump leaning into turns, still when stopped, pop out with a stretch
 - [ ] Jump at a painted wall while diving → grab; jump while climbing → hop up; jump while pulling away → kick off; release dive → drop
 - [ ] Hold right mouse (pad left bumper) → ring and glow charge to full in 0.9 s, walking slows, release fires 35 to 70 damage, diving cancels; never one-hit splat at full health

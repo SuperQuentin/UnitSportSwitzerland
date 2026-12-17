@@ -44,6 +44,8 @@ public struct PaintArc
         _dripLeft = (charge > 0f ? PaintTuning.ChargeDripSpacing : PaintTuning.DripSpacing) * 0.5f,
     };
 
+    public readonly float FloatTime => _floatTime;
+
     /// <summary>Seconds of flight so far.</summary>
     public readonly float Age => Steps * StepSeconds;
 
