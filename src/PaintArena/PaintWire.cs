@@ -45,12 +45,13 @@ public readonly record struct PaintPoint(int X, int Y, int Z)
 }
 
 /// <summary>A shot leaves a muzzle (client to server): <c>Dir</c> is the direction after spread, <c>Charge</c> 0 for the marker, else 1..255 of the full charge.</summary>
-public readonly record struct FireMsg(ushort Seq, PaintPoint Muzzle, short DirX, short DirY, byte Charge)
+/// <summary><c>Edge</c> is the shooter's dive-edge counter at the shot (<see cref="PaintPose.Edge"/>): it orders the shot with the replicated pose, see <see cref="PaintRules.ShotEdge"/>.</summary>
+public readonly record struct FireMsg(ushort Seq, PaintPoint Muzzle, short DirX, short DirY, byte Charge, byte Edge = 0)
 {
-    public static FireMsg Make(ushort seq, Vector3 muzzle, Vector3 dir, float charge)
+    public static FireMsg Make(ushort seq, Vector3 muzzle, Vector3 dir, float charge, byte edge = 0)
     {
         PaintWire.EncodeDir(dir, out short a, out short b);
-        return new(seq, PaintPoint.At(muzzle), a, b, PaintWire.ChargeByte(charge));
+        return new(seq, PaintPoint.At(muzzle), a, b, PaintWire.ChargeByte(charge), edge);
     }
 
     public Vector3 Dir => PaintWire.DecodeDir(DirX, DirY);
@@ -82,25 +83,28 @@ public sealed record PaintFinal(int CellsA, int CellsB, PaintPlayerStat[] Player
 /// alive, match slot 3 bits), and above them the view's pitch in 6 bits (<see cref="PaintRemote.EncodeAim"/>: the others' copy of the figure aims its arms
 /// with it; a steady aim changes nothing). <see cref="TryUnpack"/> refuses a value that sets any other bit or names no team.
 /// </summary>
-public readonly record struct PaintPose(PaintTeam Team, bool Dive, bool InPaint, bool Climbing, int WallDir, bool Trigger, bool Charging, bool Alive, int Slot)
+public readonly record struct PaintPose(PaintTeam Team, bool Dive, bool InPaint, bool Climbing, int WallDir, bool Trigger, bool Charging, bool Alive, int Slot, int Edge = 0)
 {
-    public const int AimShift = 13, AimBits = 6;
+    public const int AimShift = 13, AimBits = 6, EdgeShift = AimShift + AimBits, EdgeBits = 4;
+
+    /// <summary>The dive-edge counter carried above the aim: one more each time the body goes under or comes up (mod 16), 0 on entering a match.</summary>
+    public static int EdgeOf(int bits) => (bits >> EdgeShift) & ((1 << EdgeBits) - 1);
 
     /// <summary>The pose's own 13 bits with the view's pitch step <paramref name="aim"/> (0..63) above them.</summary>
-    public static int WithAim(int bits, int aim) => (bits & ((1 << AimShift) - 1)) | (Math.Clamp(aim, 0, (1 << AimBits) - 1) << AimShift);
+    public static int WithAim(int bits, int aim) => (bits & ~(((1 << AimBits) - 1) << AimShift)) | (Math.Clamp(aim, 0, (1 << AimBits) - 1) << AimShift);
 
     /// <summary>The pitch step carried above the pose (see <see cref="PaintRemote.DecodeAim"/>).</summary>
     public static int AimOf(int bits) => (bits >> AimShift) & ((1 << AimBits) - 1);
 
     public int Pack() => (int)Team | (Dive ? 1 << 2 : 0) | (InPaint ? 1 << 3 : 0) | (Climbing ? 1 << 4 : 0) | (WallDir & 3) << 5
-        | (Trigger ? 1 << 7 : 0) | (Charging ? 1 << 8 : 0) | (Alive ? 1 << 9 : 0) | (Slot & 7) << 10;
+        | (Trigger ? 1 << 7 : 0) | (Charging ? 1 << 8 : 0) | (Alive ? 1 << 9 : 0) | (Slot & 7) << 10 | (Edge & ((1 << EdgeBits) - 1)) << EdgeShift;
 
     public static bool TryUnpack(int bits, out PaintPose pose)
     {
         pose = default;
-        if ((uint)bits >= 1u << AimShift + AimBits || (bits & 3) == 3) return false;
+        if ((uint)bits >= 1u << EdgeShift + EdgeBits || (bits & 3) == 3) return false;
         pose = new((PaintTeam)(bits & 3), (bits & 1 << 2) != 0, (bits & 1 << 3) != 0, (bits & 1 << 4) != 0, (bits >> 5) & 3,
-            (bits & 1 << 7) != 0, (bits & 1 << 8) != 0, (bits & 1 << 9) != 0, (bits >> 10) & 7);
+            (bits & 1 << 7) != 0, (bits & 1 << 8) != 0, (bits & 1 << 9) != 0, (bits >> 10) & 7, EdgeOf(bits));
         return true;
     }
 }
@@ -113,7 +117,7 @@ public readonly record struct PaintPose(PaintTeam Team, bool Dive, bool InPaint,
 public static class PaintWire
 {
     public const int MaxPlayers = 8;
-    public const int SplatSize = 5, FireSize = 12, ShotSize = 11, ClaimSize = 9, VitalsSize = 6, ResyncSize = 5, CheckSize = 8, DownSize = 6, UpSize = 6, HitSize = 4;
+    public const int SplatSize = 5, FireSize = 13, ShotSize = 11, ClaimSize = 9, VitalsSize = 6, ResyncSize = 5, CheckSize = 8, DownSize = 6, UpSize = 6, HitSize = 4;
     public const int SplatHeader = 5, FinalHeader = 9, FinalPlayerSize = 10;
     /// <summary>The most splats one batch holds (about 20 KB): a longer one is refused, not allocated.</summary>
     public const int MaxBatch = 4096;
@@ -233,14 +237,15 @@ public static class PaintWire
         BinaryPrimitives.WriteInt16LittleEndian(dst[7..], m.DirX);
         BinaryPrimitives.WriteInt16LittleEndian(dst[9..], m.DirY);
         dst[11] = m.Charge;
+        dst[12] = m.Edge;
         return FireSize;
     }
 
     public static bool TryUnpack(ReadOnlySpan<byte> src, out FireMsg m)
     {
         m = default;
-        if (src.Length != FireSize || !TryPoint(src[2..], out var p)) return false;
-        m = new(BinaryPrimitives.ReadUInt16LittleEndian(src), p, BinaryPrimitives.ReadInt16LittleEndian(src[7..]), BinaryPrimitives.ReadInt16LittleEndian(src[9..]), src[11]);
+        if (src.Length != FireSize || src[12] >= 1 << PaintPose.EdgeBits || !TryPoint(src[2..], out var p)) return false;
+        m = new(BinaryPrimitives.ReadUInt16LittleEndian(src), p, BinaryPrimitives.ReadInt16LittleEndian(src[7..]), BinaryPrimitives.ReadInt16LittleEndian(src[9..]), src[11], src[12]);
         return true;
     }
 

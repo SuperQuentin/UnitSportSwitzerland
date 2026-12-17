@@ -21,6 +21,8 @@ public static class PaintRemote
     public const double HoldAtLeast = 0.35;
     /// <summary>A body this close to its spawn (m) has arrived.</summary>
     public const float Arrived = 1.5f;
+    /// <summary>A body that just shot is drawn up for this long (s): the stay-up after its last shot and the pose that confirms it.</summary>
+    public const double ShotShowSeconds = PaintTuning.ShootStayUp + 0.2;
 
     /// <summary>
     /// What is shown of a body. <paramref name="alive"/>: the pose says so, the server's events say so, and it is no longer gliding to its spawn.

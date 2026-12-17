@@ -81,7 +81,7 @@ public partial class PaintManager
         if (Sync == null) return;
         dir = PaintBallistics.Spread(dir, charge > 0f ? PaintTuning.ChargeSpreadMax : PaintTuning.Spread, ref _rng);
         ushort seq = _seq++;
-        var msg = FireMsg.Make(seq, muzzle, dir, charge);
+        var msg = FireMsg.Make(seq, muzzle, dir, charge, (byte)play.Player.PaintEdge);
         play.Shots.Launch(PaintArc.Launch(msg, team, msg.ChargeValue), seq);
         if (_unacked.Count >= 32) _unacked.RemoveAt(0);
         _unacked.Add((seq, charge > 0f ? PaintCharge.TankCost(msg.ChargeValue) : PaintTuning.TankPerShot, Now));
@@ -300,6 +300,7 @@ public partial class PaintManager
             if (team == PaintTeam.None) continue;
             play.Shots.Launch(PaintArc.Launch(s.Muzzle.ToVector(), PaintWire.DecodeDir(s.DirX, s.DirY), team, s.Charge / 255f), 0, drawOnly: true);
             ShotsDrawn++;
+            if (_others[s.Shooter] is { } shooter) shooter.ShotAt = Now;   // a shot comes from a body in plain view, whatever the pose has said so far
         }
     }
 }

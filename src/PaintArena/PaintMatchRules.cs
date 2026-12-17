@@ -9,6 +9,9 @@ namespace UnitSport.PaintArena;
 /// <summary>What <see cref="PaintRules.CheckMove"/> says about a new pose.</summary>
 public enum PaintMoveVerdict { Ok, TooFast, TooHigh, ThroughWall, OutOfBounds }
 
+/// <summary>What <see cref="PaintRules.ShotEdge"/> says about a shot's dive edge.</summary>
+public enum PaintEdgeCall { Ok, Hold, Diving }
+
 /// <summary>
 /// The server's rules for one match, each a pure function so a unit test can pass and fail it (section 3 of the phase 2 design). Every
 /// tolerance is a named constant here: a client that is honest on a bad link must pass, a forged one must not gain much.
@@ -25,8 +28,11 @@ public static class PaintRules
     /// <summary>The muzzle must be this near the body (m) in the last <see cref="MuzzleLookback"/> seconds, plus the distance of <see cref="MuzzleSpeedSeconds"/> at top speed.</summary>
     public const float MuzzleReach = 1.3f, ChestHeight = 1.2f;
     public const double MuzzleLookback = 0.4, MuzzleSpeedSeconds = 0.1;
-    /// <summary>A shot is refused when the dive bit was set within this many seconds.</summary>
-    public const double DiveFireBlock = 0.25;
+    /// <summary>
+    /// How long a shot waits for the replicated pose to catch up with it (the pose and the shot ride different channels), and how long after the pose moved on
+    /// (the marmot went back under) a shot made before that is still told apart from one claimed while hidden.
+    /// </summary>
+    public const double ShotHoldMax = 0.4, EdgeGrace = 0.5;
 
     // ---- hits ----------------------------------------------------------------------------------------------------
     /// <summary>A claim may arrive this long (s) after the shot's own lifetime (the link's delay).</summary>
@@ -93,8 +99,23 @@ public static class PaintRules
         return !layout.Raycast(last, muzzle, out _, out _, out _);
     }
 
-    /// <summary>No dive bit within <see cref="DiveFireBlock"/> seconds: a marmot does not shoot.</summary>
-    public static bool NotDiving(PaintHistory history, double now) => !history.DiveWithin(now - DiveFireBlock, now);
+    /// <summary>
+    /// A shot ordered with the replicated pose (#2408): the shooter's message says how many dive edges (goes under, comes up; mod 16) its body had made when the shot left.
+    /// <see cref="PaintEdgeCall.Ok"/>: the pose of that edge is up (not diving), and still the latest or just left. <see cref="PaintEdgeCall.Hold"/>: the pose has not reached
+    /// that edge yet, the shot waits for it. <see cref="PaintEdgeCall.Diving"/>: the pose of that edge dives, or the edge is long gone: a marmot does not shoot, and a shot that
+    /// claims an edge the replicated pose never showed up is never accepted. <paramref name="dive"/> and <paramref name="seen"/> are indexed by edge (16).
+    /// </summary>
+    public static PaintEdgeCall ShotEdge(int edge, int last, ReadOnlySpan<bool> dive, ReadOnlySpan<double> seen, double now)
+    {
+        if ((uint)edge >= 16u || (uint)last >= 16u) return PaintEdgeCall.Diving;
+        int ahead = (edge - last) & 15;
+        if (ahead == 0) return dive[edge] ? PaintEdgeCall.Diving : PaintEdgeCall.Ok;
+        if (ahead <= 3) return PaintEdgeCall.Hold;
+        // the pose has moved on since the shot left: fine when the shot's own edge was up and the pose left it only just now
+        int behind = 16 - ahead;
+        if (behind > 2 || dive[edge]) return PaintEdgeCall.Diving;
+        return now - seen[(edge + 1) & 15] <= EdgeGrace ? PaintEdgeCall.Ok : PaintEdgeCall.Diving;
+    }
 
     /// <summary>Whether a claim for a shot accepted at <paramref name="acceptedAt"/> can still be made at <paramref name="now"/>.</summary>
     public static bool ClaimInTime(double acceptedAt, double now, int ageSteps) =>

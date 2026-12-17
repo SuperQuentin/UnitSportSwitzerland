@@ -68,15 +68,22 @@ public class PaintMatchRulesTests
     }
 
     [Fact]
-    public void A_dive_in_the_last_quarter_second_blocks_a_shot()
+    public void A_shot_is_judged_on_the_pose_of_the_dive_edge_it_left_from()
     {
-        Assert.True(PaintRules.NotDiving(At(Vector3.Zero, 0, 1, dive: false), 1.0));          // pass
-        var h = At(Vector3.Zero, 0, 1, dive: false);
-        h.Add(1.1, Vector3.Zero, true, true);
-        Assert.False(PaintRules.NotDiving(h, 1.2));                                            // fail: dived 0.1 s ago
-        h.Add(1.2, Vector3.Zero, false, false);
-        Assert.False(PaintRules.NotDiving(h, 1.3));                                            // still within 0.25 s
-        Assert.True(PaintRules.NotDiving(h, 1.6));
+        var dive = new bool[16];
+        var seen = new double[16];
+        Array.Fill(seen, -99.0);
+        Assert.Equal(PaintEdgeCall.Ok, PaintRules.ShotEdge(0, 0, dive, seen, 1.0));            // pass: up, the pose is at its edge
+        dive[1] = true; seen[1] = 2.0;
+        Assert.Equal(PaintEdgeCall.Diving, PaintRules.ShotEdge(1, 1, dive, seen, 2.1));        // fail: diving at that edge
+        Assert.Equal(PaintEdgeCall.Hold, PaintRules.ShotEdge(2, 1, dive, seen, 2.1));          // the pose has not shown the pop yet
+        Assert.Equal(PaintEdgeCall.Ok, PaintRules.ShotEdge(0, 1, dive, seen, 2.3));            // it went under 0.3 s ago: the shot left before
+        Assert.Equal(PaintEdgeCall.Diving, PaintRules.ShotEdge(0, 1, dive, seen, 2.7));        // 0.7 s ago: too late to be told apart from a hidden one
+        dive[15] = true;
+        Assert.Equal(PaintEdgeCall.Diving, PaintRules.ShotEdge(15, 1, dive, seen, 2.1));       // behind by two, but diving there
+        Assert.Equal(PaintEdgeCall.Diving, PaintRules.ShotEdge(5, 1, dive, seen, 2.1));        // far behind: gone
+        Assert.Equal(PaintEdgeCall.Hold, PaintRules.ShotEdge(0, 14, dive, seen, 2.1));         // the counter wraps (14 -> 0 is two ahead)
+        Assert.Equal(PaintEdgeCall.Diving, PaintRules.ShotEdge(16, 0, dive, seen, 2.1));
     }
 
     // ---- hits --------------------------------------------------------------------------------------------------

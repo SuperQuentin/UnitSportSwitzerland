@@ -34,11 +34,14 @@ public partial class FootPlayer
     /// <summary>A check's forgery: this value goes out in place of the true pose (null: the true one).</summary>
     public int? PaintPoseOverride { get; set; }
 
+    /// <summary>One more (mod 16) each time the body goes under or comes up, 0 on entering a match: it rides in <see cref="PaintPoseBits"/> and in each fire message, so the server orders a shot with the pose (<c>PaintRules.ShotEdge</c>).</summary>
+    public int PaintEdge { get; set; }
+
     private void PaintPublishPose(PaintPlay play)
     {
         if (play.Source.Offline) return;
         int wall = PaintRemote.WallDir(_pWall);   // 0..3: the side of its wall the body is on
-        int bits = PaintPoseOverride ?? PaintArena.PaintPose.WithAim(new PaintArena.PaintPose(play.Team, _pDive, _pInPaint, _pClimb, wall, play.Firing, play.Charging, play.Vitals.Alive, play.Source.Slot).Pack(),
+        int bits = PaintPoseOverride ?? PaintArena.PaintPose.WithAim(new PaintArena.PaintPose(play.Team, _pDive, _pInPaint, _pClimb, wall, play.Firing, play.Charging, play.Vitals.Alive, play.Source.Slot, PaintEdge).Pack(),
             PaintRemote.EncodeAim(_pitch));
         if (bits != PaintPoseBits) PaintPoseBits = bits;
     }
@@ -97,6 +100,7 @@ public partial class FootPlayer
         _pDiveState = default;
         _pCamDrop = _pCamClimb = _pCamArm = 0f;
         PaintMode = null;
+        PaintEdge = 0;
         PaintPoseBits = 0;
         PaintPoseOverride = null;
     }
@@ -238,7 +242,7 @@ public partial class FootPlayer
 
         // ---- dive and pop up ---------------------------------------------------------------------------------
         // going under needs a share of own paint over a small disc under the feet, staying under needs less (a wall counts as full)
-        bool wantDive = intent.Dive;   // a dive cancels a charge (PaintPlay.Begin), for free
+        bool wantDive = intent.Dive;   // PaintPlay.Begin already held it back for a shot (PaintShootDive); a plain dive cancels a charge, for free
         _pDiveFraction = _pClimb ? 1f : wantDive || _pDive ? PaintDiveRules.OwnFraction(grid, local, team) : 0f;
         var diveEvent = PaintDiveRules.Step(ref _pDiveState, _pDiveFraction, wantDive, dt);
         _pRefuseCue = Mathf.Max(0f, _pRefuseCue - dt);
@@ -311,7 +315,13 @@ public partial class FootPlayer
             else
             {
                 float cap = enemyFloor ? PaintTuning.EnemyPaintSpeed : intent.Charge ? PaintTuning.ChargeWalkSpeed : intent.Fire ? PaintTuning.RunSpeedFiring : PaintTuning.RunSpeed;
-                if (speed > cap + 0.05f && amount < 0.05f) flat = flat.MoveToward(Vector3.Zero, PaintTuning.WalkAccel * dt);
+                if (speed > cap + 0.05f && play.ShootingFromDive)
+                {
+                    // popped out of a swim to shoot: the speed eases down to the run, steering on, never a sudden stop
+                    var dir = amount > 0.05f ? (flat / speed + wishDir * Mathf.Min(1f, 2.5f * dt)).Normalized() : flat / speed;
+                    flat = dir * Mathf.Max(cap, speed - PaintTuning.ShootPopDecel * dt);
+                }
+                else if (speed > cap + 0.05f && amount < 0.05f) flat = flat.MoveToward(Vector3.Zero, PaintTuning.WalkAccel * dt);
                 else flat = flat.MoveToward(wish * cap, PaintTuning.WalkAccel * dt);
             }
         }
@@ -346,6 +356,7 @@ public partial class FootPlayer
 
     private void PaintEnterDive(PaintPlay play)
     {
+        if (!_pDive) PaintEdge = (PaintEdge + 1) & 15;
         _pDive = true;
         _sliding = false;
         _capsule.Radius = PaintTuning.MarmotRadius;
@@ -371,6 +382,7 @@ public partial class FootPlayer
 
     private void PaintLeaveDive()
     {
+        if (_pDive) PaintEdge = (PaintEdge + 1) & 15;
         _pDive = _pClimb = _pInPaint = false;
         _pDiveState.Submerged = false;
         _pDiveState.Grace = 0f;

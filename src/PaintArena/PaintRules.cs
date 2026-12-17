@@ -75,6 +75,53 @@ public static class PaintDiveRules
     public static float SpeedCap(float blend) => PaintTuning.MarmotBareSpeed + (PaintTuning.SwimSpeed - PaintTuning.MarmotBareSpeed) * Math.Clamp(blend, 0f, 1f);
 }
 
+/// <summary>The shoot-from-the-dive rule's memory (<see cref="PaintShootDive"/>).</summary>
+public struct PaintShootDiveState
+{
+    public bool Shooting, Suppress, Locked, Pending;
+    /// <summary>Seconds left of staying up after the last shot.</summary>
+    public float Up;
+    /// <summary>The dive is being held back: the marmot pops and stays up to shoot.</summary>
+    public readonly bool Active => Suppress || Up > 0f;
+}
+
+/// <summary>What <see cref="PaintShootDive.Step"/> hands the body instead of the raw keys. <c>Empty</c> is true once, on the tick the tank locks a shot out.</summary>
+public readonly record struct PaintShootDiveOut(bool Dive, bool Fire, bool Charge, bool Empty);
+
+/// <summary>
+/// Shooting with the dive key held (#2408, owner's call): the dive is suppressed, so the marmot pops out of the paint and fires, and goes
+/// back under <see cref="PaintTuning.ShootStayUp"/> seconds after the last shot or the charge's release (which always gets out first). One rule at the
+/// intent level, so a bot and the network match get it for free. The shot rule is "dive held when the trigger went down": a dive pressed after
+/// the trigger went down is a plain dive, which ends the shooting as it always did (and cancels a charge). An empty tank does not pop; if it runs
+/// dry while up, the body goes back under and the shots stay locked out until the trigger is let go and pressed afresh (no oscillation).
+/// </summary>
+public static class PaintShootDive
+{
+    /// <summary>One tick. <paramref name="tankOk"/>: the tank pays for the shot being asked for (a charge's least, or a plain shot).</summary>
+    public static PaintShootDiveOut Step(ref PaintShootDiveState s, bool dive, bool fire, bool charge, bool tankOk, float dt)
+    {
+        bool shooting = fire || charge;
+        bool rising = shooting && !s.Shooting;
+        s.Shooting = shooting;
+        if (!shooting)
+        {
+            s.Locked = s.Suppress = false;
+            s.Up = MathF.Max(0f, s.Up - dt);
+            bool owed = s.Pending;
+            if (s.Up <= 0f) s.Pending = false;
+            return new(dive && s.Up <= 0f, owed, false, false);
+        }
+        if (rising) { s.Suppress = dive; s.Locked = false; s.Pending = fire && !charge && dive; }
+        else if (!dive) s.Suppress = false;
+        if (!s.Suppress) return new(dive, fire, charge, false);
+        bool empty = false;
+        if (!s.Locked && !tankOk) { s.Locked = true; s.Pending = false; s.Up = 0f; empty = true; }
+        if (s.Locked) return new(dive, false, false, empty);
+        s.Up = PaintTuning.ShootStayUp;
+        return new(false, fire || s.Pending, charge, false);
+    }
+}
+
 /// <summary>What <see cref="PaintCharge.Step"/> says happened this tick.</summary>
 public enum PaintChargeEvent { None, Charging, Fire, Fizzle }
 

@@ -49,7 +49,7 @@ public partial class PaintManager
         if (!inside.Bucket.TryTake(now)) { Refuse(peer, "flood"); return; }
         if (data == null || !PaintWire.TryUnpack(data, out FireMsg m)) { Refuse(peer, "fire:Malformed"); return; }
         var verdict = live.Match.Fire(inside.Slot, m, now);
-        if (verdict != PaintFireVerdict.Ok) Refuse(peer, FireNames[(int)verdict]);
+        if (verdict is not (PaintFireVerdict.Ok or PaintFireVerdict.Held)) Refuse(peer, FireNames[(int)verdict]);
     }
 
     private void JudgeClaim(long peer, byte[] data)
@@ -59,7 +59,7 @@ public partial class PaintManager
         if (!inside.Bucket.TryTake(now)) { Refuse(peer, "flood"); return; }
         if (data == null || !PaintWire.TryUnpack(data, out ClaimMsg c)) { Refuse(peer, "claim:Malformed"); return; }
         var verdict = live.Match.Claim(inside.Slot, c, now);
-        if (verdict != PaintClaimVerdict.Ok) Refuse(peer, ClaimNames[(int)verdict]);
+        if (verdict is not (PaintClaimVerdict.Ok or PaintClaimVerdict.Held)) Refuse(peer, ClaimNames[(int)verdict]);
     }
 
     private void JudgeResync(long peer, byte[] data)
@@ -157,6 +157,9 @@ public partial class PaintManager
                     break;
                 case PaintEventKind.Note:
                     Refuse(who.Peer, NoteNames[Math.Clamp(e.Value, 0, NoteNames.Length - 1)]);
+                    break;
+                case PaintEventKind.Refused:
+                    Refuse(who.Peer, e.Other == 1 ? ClaimNames[Math.Clamp(e.Value, 0, ClaimNames.Length - 1)] : FireNames[Math.Clamp(e.Value, 0, FireNames.Length - 1)]);
                     break;
                 case PaintEventKind.Shot:
                     shots++;

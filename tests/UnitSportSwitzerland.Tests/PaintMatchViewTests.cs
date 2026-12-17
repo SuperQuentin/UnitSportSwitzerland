@@ -77,7 +77,7 @@ public class PaintMatchViewTests
         int bits = PaintPose.WithAim(Pose(dive: true, inPaint: true).Pack(), 40);
         Assert.True(PaintPose.TryUnpack(bits, out var back) && back.Dive && back.InPaint && back.Slot == 1);   // the aim rides above the pose
         Assert.Equal(40, PaintPose.AimOf(bits));
-        Assert.False(PaintPose.TryUnpack(1 << 19, out _));
+        Assert.False(PaintPose.TryUnpack(1 << 23, out _));
     }
 
     private static PaintMatchState Game(PaintPhase phase, double now = 100)

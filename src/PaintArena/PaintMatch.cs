@@ -6,9 +6,13 @@ namespace UnitSport.PaintArena;
 
 // Plain C#, no Godot nodes: linked into the unit tests (docs/plans/paint-arena-phase2.md sections 3 and 6).
 
-public enum PaintFireVerdict { Ok, NotPlaying, NoSuchPlayer, Dead, Duplicate, Rate, Charge, Diving, Muzzle, Tank }
+public enum PaintFireVerdict { Ok, NotPlaying, NoSuchPlayer, Dead, Duplicate, Rate, Charge, Diving, Muzzle, Tank,
+    /// <summary>Not a refusal: the replicated pose has not reached the shot's dive edge yet, the shot waits for it (<see cref="PaintRules.ShotHoldMax"/>).</summary>
+    Held }
 
-public enum PaintClaimVerdict { Ok, NotPlaying, NoSuchPlayer, Dead, BadVictim, UnknownShot, UsedShot, TooLate, Path, VictimFar, Hidden, Protected }
+public enum PaintClaimVerdict { Ok, NotPlaying, NoSuchPlayer, Dead, BadVictim, UnknownShot, UsedShot, TooLate, Path, VictimFar, Hidden, Protected,
+    /// <summary>Not a refusal: the shot this claim is about is still held for the pose, the claim waits with it.</summary>
+    Held }
 
 /// <summary>What the manager must tell its peers, in the order it happened.</summary>
 public enum PaintEventKind : byte
@@ -25,6 +29,8 @@ public enum PaintEventKind : byte
     PutBack,
     /// <summary>Something the server decided about <c>Slot</c> that is no event for anyone but the log: <c>Value</c> is a <see cref="PaintNote"/>.</summary>
     Note,
+    /// <summary>A shot or claim that was held for the pose ended in a refusal: <c>Slot</c> the player, <c>Value</c> a <see cref="PaintFireVerdict"/> (<c>Seq</c> set) or, with <c>Other</c> = 1, a <see cref="PaintClaimVerdict"/>.</summary>
+    Refused,
 }
 
 /// <summary>What a <see cref="PaintEventKind.Note"/> says: a decision on a message that was not a refusal, or a refusal of a pose.</summary>
@@ -73,6 +79,24 @@ public sealed class PaintMatch
         public int RingNext, Spawn, SpawnTurn, StrikeNext;
         public readonly double[] Strikes = new double[PaintRules.StrikesAllowed];
         public int Painted, Hits, Downs;
+        // the dive edges the replicated pose showed: whether each was diving, when its successor first showed (#2408, PaintRules.ShotEdge)
+        public Player() => Array.Fill(EdgeSeen, -99.0);
+        public int LastEdge;
+        public readonly bool[] EdgeDive = new bool[16];
+        public readonly double[] EdgeSeen = new double[16];
+        public readonly Held[] Waiting = new Held[HeldMax];
+        public int WaitingCount;
+    }
+
+    private const int HeldMax = 4;
+
+    /// <summary>A shot (or the claim for one) waiting for the pose to reach its dive edge, in the order it came.</summary>
+    private struct Held
+    {
+        public bool Claim;
+        public FireMsg Fire;
+        public ClaimMsg Hit;
+        public double At;
     }
 
     private struct Flight
@@ -216,13 +240,23 @@ public sealed class PaintMatch
 
     // ---- the messages --------------------------------------------------------------------------------------------
 
-    public PaintFireVerdict Fire(int slot, in FireMsg m, double now)
+    public PaintFireVerdict Fire(int slot, in FireMsg m, double now) => Fire(slot, m, now, false);
+
+    private PaintFireVerdict Fire(int slot, in FireMsg m, double now, bool replay)
     {
         if (!Playing) return PaintFireVerdict.NotPlaying;
         if ((uint)slot >= (uint)_p.Length || _p[slot] is not { Gone: false } p || State.Slot(slot) is not { } member) return PaintFireVerdict.NoSuchPlayer;
         if (!p.Vitals.Alive) return PaintFireVerdict.Dead;
         for (int i = 0; i < RingSize; i++)
             if (p.Ring[i].Valid && p.Ring[i].Seq == m.Seq) return PaintFireVerdict.Duplicate;
+        var call = PaintRules.ShotEdge(m.Edge, p.LastEdge, p.EdgeDive, p.EdgeSeen, now);
+        if (call == PaintEdgeCall.Diving) return PaintFireVerdict.Diving;
+        if (call == PaintEdgeCall.Hold)
+        {
+            if (p.WaitingCount >= HeldMax) return PaintFireVerdict.Rate;
+            if (!replay) p.Waiting[p.WaitingCount++] = new Held { Fire = m, At = now };
+            return PaintFireVerdict.Held;
+        }
         if (!p.Bucket.TryTake(now)) return PaintFireVerdict.Rate;
         float charge = 0f;
         if (m.Charge > 0)
@@ -230,7 +264,6 @@ public sealed class PaintMatch
             charge = PaintRules.ClampCharge(m.ChargeValue, now - p.LastShotAt);
             if (charge < PaintTuning.ChargeMin) return PaintFireVerdict.Charge;
         }
-        if (!PaintRules.NotDiving(p.History, now)) return PaintFireVerdict.Diving;
         if (!PaintRules.MuzzleOk(Layout, p.History, m.Muzzle.ToVector(), now)) return PaintFireVerdict.Muzzle;
         float cost = charge > 0f ? PaintCharge.TankCost(charge) : PaintTuning.TankPerShot;
         if (!p.Vitals.TryPay(cost, PaintRules.TankSlack)) return PaintFireVerdict.Tank;
@@ -247,7 +280,9 @@ public sealed class PaintMatch
         return PaintFireVerdict.Ok;
     }
 
-    public PaintClaimVerdict Claim(int slot, in ClaimMsg c, double now)
+    public PaintClaimVerdict Claim(int slot, in ClaimMsg c, double now) => Claim(slot, c, now, false);
+
+    private PaintClaimVerdict Claim(int slot, in ClaimMsg c, double now, bool replay)
     {
         if (!Playing) return PaintClaimVerdict.NotPlaying;
         if ((uint)slot >= (uint)_p.Length || _p[slot] is not { Gone: false } p || State.Slot(slot) is not { } member) return PaintClaimVerdict.NoSuchPlayer;
@@ -257,7 +292,15 @@ public sealed class PaintMatch
         int k = -1;
         for (int i = 0; i < RingSize; i++)
             if (p.Ring[i].Valid && p.Ring[i].Seq == c.Seq) { k = i; break; }
-        if (k < 0) return PaintClaimVerdict.UnknownShot;
+        if (k < 0)
+        {
+            // the shot this is about may still be waiting for the pose: the claim waits behind it
+            bool waiting = false;
+            for (int i = 0; i < p.WaitingCount && !waiting; i++) waiting = !p.Waiting[i].Claim && p.Waiting[i].Fire.Seq == c.Seq;
+            if (!waiting || replay || p.WaitingCount >= HeldMax) return PaintClaimVerdict.UnknownShot;
+            p.Waiting[p.WaitingCount++] = new Held { Claim = true, Hit = c, At = now };
+            return PaintClaimVerdict.Held;
+        }
         ref var shot = ref p.Ring[k];
         if (shot.Used) return PaintClaimVerdict.UsedShot;
         if (!PaintRules.ClaimInTime(shot.At, now, c.Age)) return PaintClaimVerdict.TooLate;
@@ -328,6 +371,9 @@ public sealed class PaintMatch
         p.LyingSince = !lying ? double.MaxValue : p.LyingSince == double.MaxValue ? now : p.LyingSince;
         p.History.Add(now, feet, dive, p.Hidden);
         p.Pose = pose;
+        int edge = pose.Edge & 15;
+        if (edge != p.LastEdge) { p.LastEdge = edge; p.EdgeSeen[edge] = now; }
+        p.EdgeDive[edge] = pose.Dive;
         return verdict;
     }
 
@@ -362,6 +408,7 @@ public sealed class PaintMatch
 
         for (int i = 0; i < _p.Length; i++)
         {
+            if (_p[i] is { WaitingCount: > 0 } w) Replay(i, w, now);
             if (_p[i] is not { Gone: false } p || State.Slot(i) is not { } member) continue;
             var feet = p.History.Count > 0 ? p.History.Last.Feet : Vector3.Zero;
             bool hidden = p.Hidden && now - p.PaintAt <= PaintRules.DiveGrace;
@@ -371,6 +418,32 @@ public sealed class PaintMatch
             p.EnemyFor = onEnemy ? p.EnemyFor + dt : 0f;
             if (p.Vitals.Tick(dt, p.EnemyFor >= PaintRules.EnemyPaintDelay, hidden, p.Pose.Trigger)) Respawned(i, p, now);
         }
+    }
+
+    /// <summary>The shots and claims that waited for the pose: each judged again in its order once the pose reached its edge, refused when it never did in <see cref="PaintRules.ShotHoldMax"/>.</summary>
+    private void Replay(int slot, Player p, double now)
+    {
+        int n = p.WaitingCount, kept = 0;
+        bool stop = false;
+        for (int i = 0; i < n; i++)
+        {
+            var h = p.Waiting[i];
+            if (stop) { p.Waiting[kept++] = h; continue; }
+            if (h.Claim)
+            {
+                var v = Claim(slot, h.Hit, now, true);
+                if (v != PaintClaimVerdict.Ok) Events.Add(new PaintEvent { Kind = PaintEventKind.Refused, Slot = slot, Other = 1, Value = (int)v, Time = now });
+                continue;
+            }
+            var r = Fire(slot, h.Fire, now, true);
+            if (r == PaintFireVerdict.Held)
+            {
+                if (now - h.At <= PaintRules.ShotHoldMax) { p.Waiting[kept++] = h; stop = true; continue; }
+                r = PaintFireVerdict.Diving;
+            }
+            if (r != PaintFireVerdict.Ok) Events.Add(new PaintEvent { Kind = PaintEventKind.Refused, Slot = slot, Value = (int)r, Time = now });
+        }
+        p.WaitingCount = kept;
     }
 
     private void Respawned(int slot, Player p, double now)

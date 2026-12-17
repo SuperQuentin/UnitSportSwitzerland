@@ -143,7 +143,7 @@ public class PaintWireTests
     public void Every_fixed_message_round_trips_and_refuses_each_wrong_length()
     {
         var muzzle = PaintPoint.At(new Vector3(-12.34f, 1.5f, 7.89f));
-        var fire = new FireMsg(65535, muzzle, -32767, 32767, 255);
+        var fire = new FireMsg(65535, muzzle, -32767, 32767, 255, 15);
         var shot = new ShotMsg(7, muzzle, 5, -5, 9);
         var claim = new ClaimMsg(40000, 3, muzzle, 90);
         var vitals = new VitalsMsg(12, 100, 0, 255, true);
@@ -154,7 +154,7 @@ public class PaintWireTests
         var hit = new HitTold(1, 70, 999);
         var buf = new byte[32];
 
-        Assert.Equal(PaintWire.FireSize, PaintWire.Pack(fire, buf)); Assert.True(PaintWire.TryUnpack(buf.AsSpan(0, 12), out FireMsg f)); Assert.Equal(fire, f);
+        Assert.Equal(PaintWire.FireSize, PaintWire.Pack(fire, buf)); Assert.True(PaintWire.TryUnpack(buf.AsSpan(0, 13), out FireMsg f)); Assert.Equal(fire, f);
         Assert.Equal(PaintWire.ShotSize, PaintWire.Pack(shot, buf)); Assert.True(PaintWire.TryUnpack(buf.AsSpan(0, 11), out ShotMsg sh)); Assert.Equal(shot, sh);
         Assert.Equal(PaintWire.ClaimSize, PaintWire.Pack(claim, buf)); Assert.True(PaintWire.TryUnpack(buf.AsSpan(0, 9), out ClaimMsg cl)); Assert.Equal(claim, cl);
         Assert.Equal(PaintWire.VitalsSize, PaintWire.Pack(vitals, buf)); Assert.True(PaintWire.TryUnpack(buf.AsSpan(0, 6), out VitalsMsg v)); Assert.Equal(vitals, v);
@@ -167,7 +167,7 @@ public class PaintWireTests
         for (int n = 0; n < 24; n++)
         {
             var z = new byte[n];
-            if (n != 12) Assert.False(PaintWire.TryUnpack(z, out FireMsg _));
+            if (n != 13) Assert.False(PaintWire.TryUnpack(z, out FireMsg _));
             if (n != 11) Assert.False(PaintWire.TryUnpack(z, out ShotMsg _));
             if (n != 9) Assert.False(PaintWire.TryUnpack(z, out ClaimMsg _));
             if (n != 6) Assert.False(PaintWire.TryUnpack(z, out VitalsMsg _));
@@ -183,7 +183,7 @@ public class PaintWireTests
     [Fact]
     public void Messages_that_name_a_player_that_cannot_exist_or_set_a_spare_bit_are_refused()
     {
-        var b = new byte[12];
+        var b = new byte[13];
         PaintWire.Pack(new ShotMsg(7, default, 0, 0, 0), b);
         b[0] = 8;
         Assert.False(PaintWire.TryUnpack(b.AsSpan(0, 11), out ShotMsg _));
@@ -197,7 +197,10 @@ public class PaintWireTests
         // a muzzle whose spare bits are set, a vitals byte over 100, a flag that is not 0 or 1
         PaintWire.Pack(new FireMsg(1, default, 0, 0, 0), b);
         b[6] = 0xFF;
-        Assert.False(PaintWire.TryUnpack(b.AsSpan(0, 12), out FireMsg _));
+        Assert.False(PaintWire.TryUnpack(b.AsSpan(0, 13), out FireMsg _));
+        PaintWire.Pack(new FireMsg(1, default, 0, 0, 0), b);
+        b[12] = 16;   // an edge counter has 4 bits
+        Assert.False(PaintWire.TryUnpack(b.AsSpan(0, 13), out FireMsg _));
         PaintWire.Pack(new VitalsMsg(0, 50, 50, 0, true), b);
         b[2] = 101;
         Assert.False(PaintWire.TryUnpack(b.AsSpan(0, 6), out VitalsMsg _));
@@ -217,7 +220,12 @@ public class PaintWireTests
                 Assert.Equal(p, back);
                 Assert.InRange(p.Pack(), 0, (1 << 13) - 1);
             }
-        Assert.False(PaintPose.TryUnpack(1 << 19, out _));
+        // the dive-edge counter rides above the aim and survives the aim being replaced
+        var edged = new PaintPose(PaintTeam.B, true, true, false, 0, false, false, true, 3, 11);
+        int withAim = PaintPose.WithAim(edged.Pack(), 40);
+        Assert.True(PaintPose.TryUnpack(withAim, out var e2));
+        Assert.Equal((11, 40), (e2.Edge, PaintPose.AimOf(withAim)));
+        Assert.False(PaintPose.TryUnpack(1 << 23, out _));
         Assert.False(PaintPose.TryUnpack(-1, out _));
         Assert.False(PaintPose.TryUnpack(3, out _));
     }

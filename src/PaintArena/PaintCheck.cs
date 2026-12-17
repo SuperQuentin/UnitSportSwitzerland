@@ -185,6 +185,7 @@ public partial class PaintCheck : Node3D
             if (On("aim")) await Aim();
             if (only != null && On("shoulder")) await ShoulderPictures();
             if (On("dive")) await DiveNeedsPaint();
+            if (On("shootdive")) await ShootFromDive();
             if (On("wall")) await JumpAndWall();
             if (On("enemy")) await EnemyPaint();
             if (On("dummies")) await Dummies();
@@ -917,6 +918,148 @@ public partial class PaintCheck : Node3D
         Expect(!_me.PaintInPaint && Speed < 2.4f, $"past the paint it eases down to a marmot's walk ({F(Speed)} m/s)");
         Idle();
         await Until(() => !_me.PaintDiving, 2);
+    }
+
+    // ---- shooting with the dive key held (#2408) -----------------------------------------------------------------
+
+    /// <summary>
+    /// Dive held and fire pressed in own paint: the marmot pops out and shoots within 0.25 s, the paint lands on the cross-hair, it is back under within
+    /// 0.5 s of the release, and no shot ever leaves while diving. Taps do not flicker; a swimmer keeps its speed through the pop; a wall climber
+    /// is shot off the wall keeping its velocity; an empty tank never pops and never oscillates.
+    /// </summary>
+    private async Task ShootFromDive()
+    {
+        _arena.Grid.Clear();
+        Strip(new Vector3(17f, 0f, 11f), new Vector3(17f, 0f, -2f), 1.5f, PaintTeam.A);
+        float pitch = -MathF.Atan2(1.55f, 10f);
+        int whileDiving = 0;
+        long seen = _play.ShotsFired;
+        bool Watch() { if (_play.ShotsFired != seen) { seen = _play.ShotsFired; if (_me.PaintDiving) whileDiving++; } return false; }
+        async Task<double> UntilW(Func<bool> cond, double max) => await Until(() => { Watch(); return cond(); }, max);
+
+        // 1. held: hidden, fire pressed, first shot
+        await Place(new Vector3(17f, 0f, 10.5f), 0f, pitch);
+        _dive = true;
+        await UntilW(() => _me.PaintDiving && _me.PaintInPaint, 1);
+        await Wait(0.2);
+        Expect(_me.PaintDiving && _me.PaintInPaint, "in paint with the dive key held: hidden");
+        long before = _play.ShotsFired;
+        int finished = _play.Shots.Finished;
+        _fire = true;
+        double popped = await UntilW(() => !_me.PaintDiving, 0.5);
+        double first = await UntilW(() => _play.ShotsFired > before, 0.5);
+        Expect(popped >= 0 && first >= 0 && first < 0.25, $"hidden to first shot in {F((float)first)} s (pop after {F((float)popped)} s; limit 0.25)");
+        bool landed = await UntilW(() => _play.Shots.Finished > finished, 2.0) >= 0;
+        Expect(landed && _play.Shots.LastMiss < 0.3f, $"the first shot lands {F(_play.Shots.LastMiss)} m from the cross-hair (limit 0.3)");
+        await Wait(0.6);
+        Watch();
+        Expect(_play.ShotsFired - before >= 3 && !_me.PaintDiving, $"holding fire stays up and keeps shooting ({_play.ShotsFired - before} shots)");
+        _fire = false;
+        double under = await UntilW(() => _me.PaintDiving && _me.PaintInPaint, 1.0);
+        Expect(under >= 0 && under < 0.5, $"back under {F((float)under)} s after the release (limit 0.5)");
+
+        // 2. taps: one shot each, no flicker between figure and marmot
+        await Wait(0.3);
+        before = _play.ShotsFired;
+        int changes = 0;
+        bool last = _me.PaintDiving;
+        async Task Hold(double seconds) { double u = GameClock.Now + seconds; while (GameClock.Now < u) { await Tick(); Watch(); if (_me.PaintDiving != last) { changes++; last = _me.PaintDiving; } } }
+        for (int i = 0; i < 3; i++) { _fire = true; await Hold(0.04); _fire = false; await Hold(0.2); }
+        await Hold(0.8);
+        Expect(_play.ShotsFired - before >= 2 && _play.ShotsFired - before <= 3, $"three taps shoot ({_play.ShotsFired - before} shots)");
+        Expect(changes == 2 && _me.PaintDiving, $"taps pop once and dive once ({changes} changes of figure and marmot)");
+
+        // 3. a charge fills standing and fires on the release before going back under
+        await Wait(0.3);
+        before = _play.ShotsFired;
+        int charged = _play.ChargedShots;
+        _charge = true;
+        await UntilW(() => !_me.PaintDiving, 0.5);
+        await UntilW(() => _play.Charge > 0.5f, 1.5);
+        Expect(!_me.PaintDiving && _play.Charge > 0.5f, $"a charge with dive held fills standing ({F(_play.Charge)})");
+        _charge = false;
+        double got = await UntilW(() => _play.ChargedShots > charged, 0.3);
+        Expect(got >= 0, $"the release shot gets out ({F((float)got)} s)");
+        under = await UntilW(() => _me.PaintDiving, 1.0);
+        Expect(under >= 0, $"and then back under ({F((float)under)} s)");
+
+        // 4. a swimmer keeps its speed through the pop: eased, never a stop
+        _arena.Grid.Clear();
+        Strip(new Vector3(17f, 0f, 11f), new Vector3(17f, 0f, -8f), 1.5f, PaintTeam.A);
+        await Place(new Vector3(17f, 0f, 10.5f), 0f, pitch);
+        _dive = true;
+        await Wait(0.3);
+        _move = new Vector2(0, -1);
+        await UntilW(() => Speed > 8.5f, 2);
+        float entry = Speed;
+        _fire = true;
+        float lastSpeed = Speed, worstStep = 0f, minSpeed = 99f;
+        double u2 = GameClock.Now + 0.15;
+        while (GameClock.Now < u2) { await Tick(); Watch(); worstStep = MathF.Max(worstStep, MathF.Abs(Speed - lastSpeed)); lastSpeed = Speed; minSpeed = MathF.Min(minSpeed, Speed); }
+        Expect(entry > 8.5f && minSpeed > PaintTuning.RunSpeedFiring + 0.3f && worstStep < 0.6f,
+            $"swimming {F(entry)} m/s then shooting: eases down ({F(minSpeed)} m/s lowest in 0.15 s, largest step {F(worstStep)})");
+        Idle();
+        await UntilW(() => _me.PaintDiving, 1.5);
+
+        // 5. a wall: fire pops off it, keeping the velocity, with the shot
+        _arena.Grid.Clear();
+        foreach (float y in new[] { 0.4f, 1.5f, 2.6f })
+            _arena.Paint(Splat.At(new Vector3(-22.05f, y, -14f), 2.4f, PaintTeam.A, (ushort)(60 + (int)(y * 10))));
+        Strip(new Vector3(-24f, 0f, -14f), new Vector3(-22.2f, 0f, -14f), 0.9f, PaintTeam.A);
+        await Place(new Vector3(-23.2f, 0f, -14f), -MathF.PI / 2, 0f);
+        _dive = true;
+        await Tick(3);
+        _move = new Vector2(0, -1);
+        await UntilW(() => _me.PaintClimbing && Local.Y > 1.0f, 3);
+        Expect(_me.PaintClimbing, "on the wall");
+        before = _play.ShotsFired;
+        _fire = true;
+        _move = Vector2.Zero;
+        double off = await UntilW(() => !_me.PaintClimbing, 0.3);
+        float vy = _me.Velocity.Y;
+        double shot = await UntilW(() => _play.ShotsFired > before, 0.4);
+        Expect(off >= 0 && !_me.PaintDiving && vy > 1f, $"fire pops off the wall ({F((float)off)} s) keeping its climb speed ({F(vy)} m/s up)");
+        Expect(shot >= 0, $"with a shot ({F((float)shot)} s)");
+        _fire = false;
+        double regrab = await UntilW(() => _me.PaintDiving, 2.5);
+        Expect(regrab >= 0, $"released, it dives again ({F((float)regrab)} s) and can re-grab as before");
+        Idle();
+        await UntilW(() => !_me.PaintDiving, 2);
+
+        // 6. an empty tank never pops
+        _arena.Grid.Clear();
+        Strip(new Vector3(17f, 0f, 11f), new Vector3(17f, 0f, -2f), 1.5f, PaintTeam.A);
+        await Place(new Vector3(17f, 0f, 10.5f), 0f, pitch);
+        _dive = true;
+        await UntilW(() => _me.PaintDiving && _me.PaintInPaint, 1);
+        before = _play.ShotsFired;
+        _play.Vitals.Drain(100f);
+        _fire = true;
+        changes = 0; last = _me.PaintDiving;
+        await Hold(0.8);
+        Expect(_me.PaintDiving && changes == 0 && _play.ShotsFired == before, $"an empty tank stays under ({changes} changes, {_play.ShotsFired - before} shots, tank {F(_play.Vitals.Tank)} refilling)");
+        _fire = false;
+        await Hold(0.3);
+        _fire = true;
+        double again = await UntilW(() => _play.ShotsFired > before, 0.6);
+        Expect(again >= 0, $"let go and pressed afresh, it pops and shoots ({F((float)again)} s)");
+        _fire = false;
+
+        // 7. the tank runs dry while up: back under, no oscillation while the trigger stays down
+        await UntilW(() => _me.PaintDiving, 1.0);
+        await Wait(0.3);
+        _play.Vitals.Drain(_play.Vitals.Tank - 2.5f);
+        before = _play.ShotsFired;
+        _fire = true;
+        changes = 0; last = _me.PaintDiving;
+        await Hold(2.0);
+        Expect(_play.ShotsFired - before is >= 1 and <= 4 && _me.PaintDiving && changes <= 2, $"a tank that runs dry goes back under and stays ({_play.ShotsFired - before} shots, {changes} changes)");
+        _fire = false;
+        Idle();
+        await UntilW(() => _me.PaintDiving, 1.5);
+        Expect(whileDiving == 0, $"no shot was ever fired while diving ({whileDiving})");
+        _dive = false;
+        await UntilW(() => !_me.PaintDiving, 1.5);
     }
 
     // ---- jumping at and on a wall (#2408 tuning) ----------------------------------------------------------------

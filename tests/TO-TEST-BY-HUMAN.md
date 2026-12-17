@@ -11,6 +11,7 @@ Format: `- [ ] what to do → what should happen` under the feature's heading, w
 
 `tools/wt.ps1 2408 play -Scratch -- --world flat --paintarena` (a real window, mouse and sound; not `tools/probe.sh`, which is for checks), Cartoon:
 - [ ] Hold fire and walk, paint a path, dive into it, swim, pop up and shoot, dive to refill → is the loop fun, are the speeds right (`PaintTuning`)?
+- [ ] Swim in own paint and press fire with dive held: you pop out and shoot, let go and you are under again after 0.2 s; tap fire, hold the charge button, empty the tank, shoot while climbing a wall → no flicker, no sound rattle, shots land on the cross-hair, the camera blend never throws a shot
 - [ ] Swim into the painted west end wall of the high lane (paint it first) and climb → smooth over the lip, no jerk, the camera never inside the wall
 - [ ] Camera comfort while diving and climbing (third person) → no nausea, no clipping, no hunting at the lip
 - [ ] A gamepad: right trigger fires, left trigger dives, A jumps, stick turns 360 degrees while swimming → natural, dead zones fine

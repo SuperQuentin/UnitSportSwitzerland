@@ -20,7 +20,7 @@ public class PaintMatchTests
     [new ArenaSpawn(new Vector3(20, 0, 3), 0), new ArenaSpawn(new Vector3(20, 0, -3), 0), new ArenaSpawn(new Vector3(18, 0, 1.5f), 0), new ArenaSpawn(new Vector3(18, 0, -1.5f), 0)],
     new Aabb(new Vector3(-24, 0, -16), new Vector3(48, 4, 32)));
 
-    private static PaintPose Pose(PaintTeam team, bool dive = false, bool trigger = false) => new(team, dive, dive, false, 0, trigger, false, true, 0);
+    private static PaintPose Pose(PaintTeam team, bool dive = false, bool trigger = false, int edge = 0) => new(team, dive, dive, false, 0, trigger, false, true, 0, edge);
 
     // ---- the roster and phases ---------------------------------------------------------------------------------
 
@@ -184,9 +184,9 @@ public class PaintMatchTests
     private static readonly Vector3 AFeet = new(-10, 0, 0);
 
     /// <summary>The shot A fires: its message, and where its flight is after <paramref name="steps"/> steps.</summary>
-    private static (FireMsg Msg, Vector3 Point) Shot(ushort seq, int steps = 18)
+    private static (FireMsg Msg, Vector3 Point) Shot(ushort seq, int steps = 18, byte edge = 0)
     {
-        var msg = FireMsg.Make(seq, AFeet + new Vector3(0.5f, 1.4f, 0), Vector3.Right, 0f);
+        var msg = FireMsg.Make(seq, AFeet + new Vector3(0.5f, 1.4f, 0), Vector3.Right, 0f, edge);
         PaintArc.PointAfter(Flat(), msg.Muzzle.ToVector(), msg.Dir, PaintTeam.A, 0f, steps, out _, out var p);
         return (msg, p);
     }
@@ -337,13 +337,32 @@ public class PaintMatchTests
         var wall = Started(new Vector3(-0.6f, 0, 8), new Vector3(10, 0, -8));
         var through = FireMsg.Make(1, new Vector3(0.9f, 1.4f, 8), Vector3.Right, 0f);
         Assert.Equal(PaintFireVerdict.Muzzle, wall.Fire(0, through, 6.0));
-        // a diver does not shoot
+        // a diver does not shoot, and a shot ordered with the pose: it is judged on the pose of the edge it says it left from
         var dive = Started(AFeet, new Vector3(10, 0, 0));
-        dive.Moved(0, AFeet, Pose(PaintTeam.A, dive: true), 6.0);
-        Assert.Equal(PaintFireVerdict.Diving, dive.Fire(0, Shot(1).Msg, 6.05));
-        dive.Moved(0, AFeet, Pose(PaintTeam.A), 6.1);
-        Assert.Equal(PaintFireVerdict.Diving, dive.Fire(0, Shot(2).Msg, 6.2));                    // the bit was set 0.1 s ago
-        Assert.Equal(PaintFireVerdict.Ok, dive.Fire(0, Shot(3).Msg, 6.5));
+        dive.Moved(0, AFeet, Pose(PaintTeam.A, dive: true, edge: 1), 6.0);
+        Assert.Equal(PaintFireVerdict.Diving, dive.Fire(0, Shot(1, edge: 1).Msg, 6.05));          // diving at its own edge
+        Assert.Equal(PaintFireVerdict.Held, dive.Fire(0, Shot(2, edge: 2).Msg, 6.06));            // says it popped, the pose has not shown it: it waits
+        Assert.Empty(dive.Events.Where(e => e.Kind == PaintEventKind.Shot));
+        dive.Moved(0, AFeet, Pose(PaintTeam.A, edge: 2), 6.1);                                    // the pop arrives: the held shot goes out at the next tick
+        dive.Tick(0.016f, 6.1);
+        Assert.Single(dive.Events, e => e.Kind == PaintEventKind.Shot);
+        Assert.Equal(PaintFireVerdict.Ok, dive.Fire(0, Shot(3, edge: 2).Msg, 6.3));              // up at its own edge, 0.2 s after the pop
+        dive.Moved(0, AFeet, Pose(PaintTeam.A, dive: true, edge: 3), 6.4);
+        Assert.Equal(PaintFireVerdict.Ok, dive.Fire(0, Shot(4, edge: 2).Msg, 6.5));              // left before it went back under: the shot is late, not hidden
+        Assert.Equal(PaintFireVerdict.Diving, dive.Fire(0, Shot(5, edge: 3).Msg, 6.6));
+        Assert.Equal(PaintFireVerdict.Diving, dive.Fire(0, Shot(6, edge: 2).Msg, 7.2));          // an edge the pose left long ago is gone
+        // a shot that claims a pop the pose never shows is refused when the wait runs out, and the log says so
+        var liar = Started(AFeet, new Vector3(10, 0, 0));
+        liar.Moved(0, AFeet, Pose(PaintTeam.A, dive: true, edge: 1), 6.0);
+        liar.Events.Clear();
+        Assert.Equal(PaintFireVerdict.Held, liar.Fire(0, Shot(1, edge: 2).Msg, 6.1));
+        liar.Moved(0, AFeet, Pose(PaintTeam.A, dive: true, edge: 1), 6.3);
+        liar.Tick(0.016f, 6.3);
+        Assert.Empty(liar.Events.Where(e => e.Kind == PaintEventKind.Refused));
+        liar.Moved(0, AFeet, Pose(PaintTeam.A, dive: true, edge: 1), 6.6);
+        liar.Tick(0.016f, 6.6);
+        Assert.Single(liar.Events, e => e.Kind == PaintEventKind.Refused && e.Value == (int)PaintFireVerdict.Diving);
+        Assert.Empty(liar.Events.Where(e => e.Kind == PaintEventKind.Shot));
         // the tank: 100 shots at the weapon's pace empty it, three more are the slack, then no
         var tank = Started(AFeet, new Vector3(10, 0, 0));
         double t = 6.0;

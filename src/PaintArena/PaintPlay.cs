@@ -55,10 +55,14 @@ public partial class PaintPlay : Node3D
     public Vector3 PlayerLocal => Arena.ToLocal(Player.GlobalPosition);
     public Vector3 PlayerVelocity => Player.PaintVelocity;
     public bool PlayerDiving => Player.PaintDiving;
+    /// <summary>The dive key is being held back to shoot (popped out, or staying up after the last shot).</summary>
+    public bool ShootingFromDive => _fd.Active;
     /// <summary>Hidden in own paint: shots and the targets' eyes do not find a swimmer there.</summary>
     public bool PlayerHidden => Player.PaintDiving && Player.PaintInPaint;
 
     private PaintIntent _intent;
+    private PaintShootDiveState _fd;
+    private double _nextBodySound;
     private double _nextFire, _readyAt, _nextEmpty, _nextSplashSound;
     private int _spawnIndex;
     private uint _rng = 77u;
@@ -80,6 +84,7 @@ public partial class PaintPlay : Node3D
         var play = new PaintPlay { Name = "PaintPlay", Arena = arena, Player = player, Source = source ?? new OfflinePaintSource() };
         arena.AddChild(play);
         play.Build(hud);
+        player.PaintEdge = 0;
         player.PaintMode = play;
         play.Respawn(initial: true, spawn);
         return play;
@@ -127,12 +132,17 @@ public partial class PaintPlay : Node3D
     {
         var intent = Controls?.Invoke() ?? ReadKeys();
         if (!Vitals.Alive || _over || !Source.CanControl) intent = intent with { Move = Vector2.Zero, Jump = false, Dive = false, Fire = false, Charge = false };
+        // shooting with the dive key held pops out and shoots (PaintShootDive); the body and the shots then act on what it says
+        bool tankOk = intent.Charge ? Vitals.Tank >= PaintCharge.TankCost(PaintTuning.ChargeMin) : Vitals.Tank >= PaintTuning.TankPerShot;
+        var sd = PaintShootDive.Step(ref _fd, intent.Dive, intent.Fire, intent.Charge, tankOk, dt);
+        intent = intent with { Dive = sd.Dive, Fire = sd.Fire, Charge = sd.Charge };
+        if (sd.Empty) Play(PaintSounds.Empty, -6f);
         // the dive swaps a person's size and height in one step: a short fade hides the jump from the headset (VR only)
         if (XR.XrSession.Active && intent.Dive && !_wasDive) XR.XrSession.Blink();
         _wasDive = intent.Dive;
         _intent = intent;
         Firing = intent.Fire && !intent.Charge && !Player.PaintDiving && Vitals.Alive;
-        if (Player.PaintDiving || !Vitals.Alive) _charge = 0f;   // a dive cancels a charge, for free
+        if (Player.PaintDiving || !Vitals.Alive) _charge = 0f;   // a plain dive cancels a charge, for free
         return intent;
     }
 
@@ -168,9 +178,11 @@ public partial class PaintPlay : Node3D
         }
         if (!Vitals.Alive) return;
         double now = GameClock.Now;
-        if (!diving && StepCharge(dt, intent, now)) return;
+        if (diving) return;   // never a shot from the paint
+        if (StepCharge(dt, intent, now)) return;
         if (!Firing || !Source.CanFire) return;
         if (now < _nextFire || now < _readyAt) return;
+        _fd.Pending = false;
         if (Vitals.TryFire())
         {
             _nextFire = now + PaintTuning.FireInterval;
@@ -215,14 +227,23 @@ public partial class PaintPlay : Node3D
     {
         switch (e)
         {
-            case PaintBodyEvent.Dive: Play(PaintSounds.Dive, -4f); _view.Dived(PlayerLocal); break;
+            case PaintBodyEvent.Dive: if (BodyLoud()) Play(PaintSounds.Dive, -4f); _view.Dived(PlayerLocal); break;
             case PaintBodyEvent.Grab: Play(PaintSounds.Dive, -8f); _view.Grabbed(PlayerLocal); break;
-            case PaintBodyEvent.Pop: Play(PaintSounds.Pop, -2f); _view.Popped(PlayerLocal); _readyAt = GameClock.Now + PaintTuning.PopUpReady; break;
+            case PaintBodyEvent.Pop: if (BodyLoud()) Play(PaintSounds.Pop, -2f); _view.Popped(PlayerLocal); _readyAt = GameClock.Now + PaintTuning.PopUpReady; break;
             case PaintBodyEvent.Lip: Play(PaintSounds.Pop, -6f); _view.Lipped(PlayerLocal); break;
             case PaintBodyEvent.Jump: Play(PaintSounds.Jump, -6f); break;
             case PaintBodyEvent.Hop: Play(PaintSounds.Jump, -3f); break;
             case PaintBodyEvent.Refuse: DiveRefusals++; Play(PaintSounds.Refuse, -9f); Hud?.Hint("Not enough paint to dive"); break;
         }
+    }
+
+    /// <summary>Pop and dive sounds and splashes while shooting from the dive: at most one pair every 0.35 s, so tapping fire is not a rattle.</summary>
+    private bool BodyLoud()
+    {
+        double now = GameClock.Now;
+        if (_fd.Active && now < _nextBodySound) return false;
+        _nextBodySound = now + 0.35;
+        return true;
     }
 
     // ---- the marker -------------------------------------------------------------------------------------------
@@ -346,6 +367,7 @@ public partial class PaintPlay : Node3D
         Player.PaintEnter(Arena.ToWorld(s.Position) + Vector3.Up * 0.05f, s.Yaw);
         if (initial) Vitals.Reset(); else { Vitals.Respawn(); Respawns++; Play(PaintSounds.Respawn, -4f); }
         _charge = 0f;
+        _fd = default;
         _readyAt = GameClock.Now + PaintTuning.PopUpReady;
     }
 

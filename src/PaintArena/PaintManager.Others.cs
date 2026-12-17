@@ -18,6 +18,8 @@ public partial class PaintManager
         public Vector3 Last, Velocity;
         public bool HasLast, WasDiving, WasSwimming, WasAlive = true;
         public double UpAt = -99;
+        /// <summary>When a shot of this body last arrived: it is shown up (not hidden in paint) for <see cref="PaintRemote.ShotShowSeconds"/> after it, as the pose that says so may be on its way.</summary>
+        public double ShotAt = -99;
         public Vector3 Spawn;
         public bool Waiting;   // splatted or just brought back, and still to be settled at its spawn
         public float Aim;
@@ -96,6 +98,7 @@ public partial class PaintManager
                 if (alive && o.UpAt < double.MaxValue && PaintRemote.Settled(now, o.UpAt, feet.DistanceTo(o.Spawn))) o.Waiting = false;
                 else alive = false;
             }
+            if (pose.Dive && now - o.ShotAt < PaintRemote.ShotShowSeconds) pose = pose with { Dive = false, InPaint = false, Climbing = false };   // a shot out of nothing is never seen
             bool teammate = pose.Team == _myTeam;
             var shown = PaintRemote.Of(pose, alive, exposed, speed, teammate);
             _otherShown[i] = shown;
