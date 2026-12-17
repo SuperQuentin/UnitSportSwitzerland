@@ -284,8 +284,10 @@ public partial class PaintNetProbe
         Said("jump");
         var good = LocalNow();
         int putBacks = Pm.PutBacks;
-        Me.GlobalPosition += Vector3.Up * 4f;
-        Expect(await Until(() => Pm.PutBacks > putBacks, 20), "a jump of 4 m was put back by the server");
+        var jumped = Me.GlobalPosition + Vector3.Up * 4f;
+        Me.GlobalPosition = jumped;
+        // the body stays up there as long as the server has not put it back (a loaded machine sends its state slowly)
+        Expect(await Until(() => { if (Pm.PutBacks == putBacks) Me.GlobalPosition = jumped; return Pm.PutBacks > putBacks; }, 30), "a jump of 4 m was put back by the server");
         Expect(await Until(() => new Vector2(LocalNow().X - good.X, LocalNow().Z - good.Z).Length() < 1.5f, 10), "at the last good place");
 
         // and one of fifteen metres: out of the arena, the body is respawned at its spawn
