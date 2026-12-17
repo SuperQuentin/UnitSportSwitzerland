@@ -200,7 +200,7 @@ public partial class PaintNetProbe
         await SayPlace();
         if (!await SeesPartnerAt(partner)) return;
         Expect(await UntilHeld(() => OtherBodies().Count == 1, 1.5, 30), $"{_role} is sent the partner's body and nobody else's ({OtherBodies().Count} bodies)");
-        Expect(await UntilHeld(() => OtherBodies().All(b => b.PaintGhost), 0.5, 20), "the partner's body is not solid");
+        Expect(await UntilHeld(() => OtherBodies().All(b => b.PaintGhost), 0.5, 20), $"the partner's body is not solid ({string.Join("; ", OtherBodies().Select(b => b.Name + " ghost " + b.PaintGhost))}; members {string.Join(", ", S!.Present.Select(m => PlayerReplication.NodeName(m.Peer)))}; in match {Pm.InMatch})");
 
         if (_role == "H")
         {
