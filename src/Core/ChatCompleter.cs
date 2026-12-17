@@ -38,6 +38,9 @@ public sealed class ChatCompleter
     /// <summary>Players online, as last reported by the server.</summary>
     public Func<IEnumerable<string>> Players { get; init; } = () => [];
 
+    /// <summary>The bots in the world, for <c>/tp</c> (#2342).</summary>
+    public Func<IEnumerable<string>> Bots { get; init; } = () => [];
+
     /// <summary>Asked for when a player name is about to be completed, so the list is fresh.</summary>
     public Action? PlayersWanted { get; init; }
 
@@ -86,7 +89,7 @@ public sealed class ChatCompleter
         ("stadium", false, true, "[list [stadium | arena | openair] | <name | town | #n>]", "Travel", "the venues: what plays there, go to one"),
         ("tpa", false, false, "<player>", "Travel", "ask to go to a player"),
         ("tphere", false, false, "<player>", "Travel", "ask a player over"),
-        ("tp", true, true, "<player> | <E> <N> | <lat> <lon>", "Travel", "go to a player, an LV95 point or a latitude and longitude"),
+        ("tp", true, true, "<player or bot> | <E> <N> | <lat> <lon>", "Travel", "go to a player, a bot, an LV95 point or a latitude and longitude"),
         ("bring", true, false, "<player>", "Travel", "bring a player to you"),
         ("tpall", true, false, "<town>", "Travel", "send everyone to a town"),
         ("orbit", true, true, "<km>", "Travel", "your UFO onto a circular orbit, 100 km up and more"),
@@ -307,7 +310,13 @@ public sealed class ChatCompleter
                 options = argIndex == 0 ? VisibleCommands() : [];
                 break;
 
-            case "tp" or "bring" or "tpa" or "tphere" or "accept" or "decline":
+            // the bots too (#2342); the rest of a name of several words is typed or picked whole
+            case "tp":
+                if (argIndex != 0) return [];
+                options = PlayerNames().Concat(Bots());
+                break;
+
+            case "bring" or "tpa" or "tphere" or "accept" or "decline":
                 if (argIndex != 0) return [];
                 options = PlayerNames();
                 break;

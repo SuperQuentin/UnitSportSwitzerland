@@ -2060,6 +2060,10 @@ Real tiles on this machine: `--frame flat --chunks X:/UnitSportSwitzerland/terra
 - [ ] Dinner: bots sit at the dining hall's tables and eat; the lounges hold a few in hot suits near the fans; the puppet show has a crowd on the floor; the campfire has four seated and others standing round it; a bot is never in the pool.
 - [ ] Join the night walk with no one leading: a bot leads it when it is the first to join; the walk runs to its end.
 - [ ] Leave the site (go a kilometre away) and come back: the crowd is gone and comes again; nobody pops in in front of you.
+- [ ] Stand across the street from the hotel's main door for five minutes, then in its lobby: every bot walks in through the open door and out of it; none appears, vanishes or jumps, offline and as a client on a server.
+- [ ] Inside as a client, shut the main door: the bots in the building stay in sight.
+- [ ] Register at the con desk of the hotel: the prompt is clear, the welcome and the badge read as "it worked"; at the hostel's desk it says you are registered already. The same with the pad and in VR (Y).
+- [ ] `/tp` and a bot's name (in the pad's and VR's "/" picker the names are buttons): you stand beside it, inside its building when it is inside, and can walk out of the door.
 - [ ] The hostel's common room, the dealers' den stalls (a bot looks, never buys) and a meet you open (a few bots join, two places always stay free).
 - [ ] The frame time with the full crowd of 30 in sight on the headset and the phone (the desktop numbers are in `docs/notes/occasions/festival-furcon.md`).
 

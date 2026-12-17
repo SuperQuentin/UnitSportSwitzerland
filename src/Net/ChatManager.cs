@@ -705,8 +705,7 @@ public partial class ChatManager : Node
                 return;
 
             case "tp":
-                if (!AdminArgs.TryPlace(rest, out double tpE, out double tpN))
-                    Show("Offline: /tp <E> <N> (LV95, e.g. /tp 2600000 1200000) or /tp <lat> <lon> (e.g. /tp 42.9849 -81.2453); '/tp <player>' needs a multiplayer game.", ChatKind.Error);
+                if (!AdminArgs.TryPlace(rest, out double tpE, out double tpN)) TeleportToBotHere(rest);
                 else if (Teleporter?.TeleportTo(tpE, tpN) == true) Show($"Teleported to {tpE:F0} {tpN:F0}", ChatKind.System);
                 else Show("Nothing to teleport here.", ChatKind.Error);
                 return;
@@ -1927,7 +1926,7 @@ public partial class ChatManager : Node
     {
         if (name.Length == 0)
         {
-            ReplyTo(sender, "Usage: /tp <player> | <E> <N> | <lat> <lon>", ChatKind.Error);
+            ReplyTo(sender, "Usage: /tp <player or bot> | <E> <N> | <lat> <lon>", ChatKind.Error);
             return;
         }
 
@@ -1936,6 +1935,14 @@ public partial class ChatManager : Node
         {
             if (RefusedInMatch(sender, sender)) return;
             SendTeleport(sender, toE, toN, $"{toE:F0} {toN:F0}");
+            return;
+        }
+
+        // a player first, then a bot (#2342): the same command, the same rights
+        if (_registry?.FindByName(name) is null)
+        {
+            if (Bots.BotDirector.Instance?.Named(name) is var (bot, called)) TeleportToBot(sender, bot, called);
+            else ReplyTo(sender, $"No player or bot matching '{name}'.", ChatKind.Error);
             return;
         }
 

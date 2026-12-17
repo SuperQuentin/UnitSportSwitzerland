@@ -59,7 +59,9 @@
   Battle Royale, not on a `--no-teleport` server unless you're an admin), to the centre spot. `/concert` acts on the venue
   nearest you, so `/stadium <name>` then `/concert host` hosts there. **`/concert join`** (#1173, anyone, offline too)
   goes to the venue where a set is hosted now (`ConcertService.HostedVenues`, the nearest if several, the others named),
-  on the same terms. `/tp <E> <N>` (admin; offline anyone) jumps to
+  on the same terms. **`/tp <name>`** goes to a player, else to a bot of that name (#2342, `ChatManager.Bots.cs`; `BotDirector.Named`: case, accents and spaces ignored, the whole name or a unique start):
+  admin only online, as for a player, and not out of or into a round; offline anyone, to the bots there. A bot inside a building is met there: the plan is sent, the interior built, and the player put on the floor beside it
+  (`InteriorManager.EnterBeside`), or before the building's door, told so, when they ride, drive or fly. `/tpa`, `/tphere` and `/bring` stay for players. `/tp <E> <N>` (admin; offline anyone) jumps to
   an LV95 point (`AdminArgs.TryLv95`: space or comma, apostrophes allowed, only round Switzerland).
 - **`/help` is read off the completer's table** (`ChatCompleter.Help`, the same `Commands` rows as Tab): a new command
   gets its row there and shows in Tab, its usage line and `/help` together, so it can't be forgotten in one of them.
