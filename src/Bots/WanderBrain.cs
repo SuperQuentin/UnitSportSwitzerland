@@ -27,7 +27,7 @@ public sealed class WanderBrain : IBotBrain
 
     /// <summary><c>--botsindoors</c> (checks): every new goal is a visit to the nearest building with a way in.</summary>
     public static readonly bool AlwaysVisit = Core.CmdArgs.Has("--botsindoors");
-    /// <summary><c>--botssamedoor</c> (checks, with the above): a door visited is taken again, so a whole crowd goes in and out by one door (#2342).</summary>
+    /// <summary><c>--botssamedoor</c> (checks, with the above): a door visited is taken again, and only main doors, so a whole crowd goes in and out by one door (#2342).</summary>
     private static readonly bool SameDoor = Core.CmdArgs.Has("--botssamedoor");
     /// <summary>Otherwise one goal in this many, after a pause, is a visit (#1330); never in a test run, whose checks count on a stroll.</summary>
     private const int VisitOneIn = 6;
@@ -78,7 +78,7 @@ public sealed class WanderBrain : IBotBrain
             }
             if (Interiors.InteriorManager.Instance != null && now >= _strollUntil && (AlwaysVisit || !Core.GameSettings.TestRun && _rng.Next(VisitOneIn) == 0))
             {
-                _visit = new BotVisit(_rng, _triedDoors);
+                _visit = new BotVisit(_rng, _triedDoors) { MainDoors = SameDoor };
                 _goal = null;
                 return 0.2;
             }

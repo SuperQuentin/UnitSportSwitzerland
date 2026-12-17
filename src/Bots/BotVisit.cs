@@ -98,6 +98,9 @@ public sealed class BotVisit
     /// <summary>Where inside it walks: a floor and a point of the plan's frame, from the plan once it is known; null = a room as far in as the doorways go.</summary>
     public Func<InteriorLayout, (int Floor, float X, float Z)?>? Goal { get; set; }
 
+    /// <summary>Only a building's main door (checks: a side door can have a wall or furniture right behind its sill, where no player gets in).</summary>
+    public bool MainDoors { get; init; }
+
     /// <summary>Stay at the goal (never the timed linger) until <see cref="Leave"/>.</summary>
     public bool Hold { get; set; }
 
@@ -211,7 +214,7 @@ public sealed class BotVisit
                 float bestD = float.MaxValue;
                 foreach (var d in im.BotDoorsNear(body, FindRadius))
                 {
-                    if (_tried.Contains(d.Door)) continue;
+                    if (_tried.Contains(d.Door) || MainDoors && DoorKey.TryParse(d.Door, out var key) && key.Slot != 0) continue;
                     float dist = body.GlobalPosition.DistanceTo(d.At);
                     bool better = best is not { } cur ? true : d.Public != cur.Public ? d.Public : dist < bestD;
                     if (better) (best, bestD) = (d, dist);
