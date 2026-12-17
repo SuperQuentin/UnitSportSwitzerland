@@ -36,7 +36,7 @@ public static partial class VillagePieces
         g.Box(new Vector3(0, 1.16f, 0), new Vector3(0.42f, 0.32f, 0.36f), col);
         g.Box(new Vector3(0, 1.38f, 0), new Vector3(0.44f, 0.04f, 0.38f), Shade(col, 0.85f));
         // the slot, a dark band on the street face, and the tube for papers
-        g.Quad(new Vector3(-0.15f, 1.22f, 0.181f), new Vector3(0.15f, 1.22f, 0.181f), new Vector3(0.15f, 1.25f, 0.181f), new Vector3(-0.15f, 1.25f, 0.181f), Railing);
+        g.Quad(new Vector3(-0.15f, 1.22f, 0.19f), new Vector3(0.15f, 1.22f, 0.19f), new Vector3(0.15f, 1.25f, 0.19f), new Vector3(-0.15f, 1.25f, 0.19f), Railing);
         g.Box(new Vector3(0, 0.94f, 0), new Vector3(0.36f, 0.09f, 0.10f), Shade(col, 0.9f));
         g.Solid(new Vector3(0, 0.6f, 0), new Vector3(0.12f, 1.2f, 0.12f));
     }
