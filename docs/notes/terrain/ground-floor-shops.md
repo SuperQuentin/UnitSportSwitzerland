@@ -78,7 +78,9 @@ shopfront; an old town's blocks of flats showed blank ground floors.
   70 m: its runs 9-15 m in). A unit also takes a run turned up to `UnitTurn` (35°) off its side that is the front-most run
   facing that way across the unit (within 0.5 m), in the unit's half of the building, however far in: the wall the street
   sees. A fixed bound (12 m, or the outer quarter of the box) left most of #9's units out. `At`'s courtyard and roof tests
-  still keep inner walls out. `--why` names the nearest run of a unit that finds none (turn, how far in, overlap).
+  still keep inner walls out, and a run only this rule takes (turned past 18° or over 6 m in) must face a street or lane
+  within `StreetShops.FacingM` (14 m): a square's or a courtyard's wall does not. `--why` names the nearest run of a unit
+  that finds none (turn, how far in, overlap).
 - **Narrow fronts (#2432)**: `VenueFront.MinSpan` (3.2 m: the door and a full bay each side) is a venue's front. A shop's main
   door or a unit takes `VenueFront.Fit`: all the wall round it where a `MinBay` (0.45 m) pane fits each side (about 2 m), else
   the door alone under its fascia (`DoorOnly`: no plinth, sill rail or bays; the word, sign and goods stay) on a street wall of
@@ -92,9 +94,11 @@ shopfront; an old town's blocks of flats showed blank ground floors.
 
 - `--shopfrontsurvey[,out] --chunks <dir> [--tiles E_N,...]` (`ShopFrontSurvey`): per tile the places, the fronts off and on,
   units and main doors, kinds, how many show a mapped shop, the doors' build time off and on; FAIL when a town tile has none
-  or a front breaks a rule.
+  or a front breaks a rule. Every pass runs on the game's tile (`TownBlocks`, `FloorLift` over the stride-1 grid), as
+  `CachingChunkSource` gives every peer: on a raw tile a lifted floor's units count that the game never draws. A second pass
+  with `CrookedRows` off lists the units that rule adds, each with its street in front.
 - `StreetShopFormatTests` (unit): tags to kinds, the file byte-identical through a round trip, kind numbers.
-- Plan version 41.
+- Plan version 45 (#2432: narrow fronts and crooked rows add unit doors).
 
 - `--why E,N` (with the survey): every building within 60 m of the point, its doors (units, fronts, outward) and the rule that
   gave its ground floor shops or not (`StreetShops.Why`, null outside the probe: the rules cost nothing extra).

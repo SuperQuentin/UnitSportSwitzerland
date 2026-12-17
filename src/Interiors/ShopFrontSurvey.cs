@@ -94,16 +94,27 @@ public static class ShopFrontSurvey
             var roads = src.LoadRoadsAsync(id).GetAwaiter().GetResult();
             if (src.LoadBuildingsAsync(id).GetAwaiter().GetResult() == null) { sb.AppendLine($"{name}: no buildings"); continue; }
 
+            // every pass on the game's tile: its town blocks and floor lift over the stride-1 grid, as CachingChunkSource
+            // gives every peer (#2432: without them a lifted floor's stepped units counted here that the game never draws)
+            var grid = src.LoadChunkAsync(id).GetAwaiter().GetResult();
+            BuildingTile GameTile()
+            {
+                var t = src.LoadBuildingsAsync(id).GetAwaiter().GetResult()!;
+                Terrain.TownBlocks.Apply(t);
+                Terrain.FloorLift.Apply(t, grid, roads);
+                return t;
+            }
+
             // off: as main (a fresh tile object, so no cache is shared)
             StreetShops.Off = true;
-            var offTile = src.LoadBuildingsAsync(id).GetAwaiter().GetResult()!;
+            var offTile = GameTile();
             var sw = Stopwatch.StartNew();
-            var off = BuildingFootprint.ComputeDoors(offTile, roads, null);
+            var off = BuildingFootprint.ComputeDoors(offTile, roads, grid);
             double offMs = sw.Elapsed.TotalMilliseconds;
             StreetShops.Off = false;
-            var tile = src.LoadBuildingsAsync(id).GetAwaiter().GetResult()!;
+            var tile = GameTile();
             sw.Restart();
-            var on = BuildingFootprint.ComputeDoors(tile, roads, null);
+            var on = BuildingFootprint.ComputeDoors(tile, roads, grid);
             double onMs = sw.Elapsed.TotalMilliseconds;
 
             var places = new Dictionary<SettlementClass, int>();
@@ -154,8 +165,7 @@ public static class ShopFrontSurvey
             // the units crooked rows add (#2432): the doors again without them; each unit front's street in front, old and new
             {
                 BuildingFootprint.CrookedRows = false;
-                var oldTile = src.LoadBuildingsAsync(id).GetAwaiter().GetResult()!;
-                var old = BuildingFootprint.ComputeDoors(oldTile, roads, null);
+                var old = BuildingFootprint.ComputeDoors(GameTile(), roads, grid);
                 BuildingFootprint.CrookedRows = true;
                 var street = BuildingFootprint.StreetInFront(roads);
                 var oldUnits = old.Where(d => d.Unit && ShopDress.Has(d)).ToList();

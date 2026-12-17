@@ -1011,7 +1011,8 @@ public static class BuildingFootprint
         float GroundOf(Vector2 xz) => grid != null
             ? (float)MeshHeight(grid, tile.Id, xz)
             : b.MinY + 0.8f;
-        var own = OwnDoors(tile, index, map, built, ranked, Covered, Under, Courtyard, GroundOf, box.Eave, d => Settle(d, out _));
+        var own = OwnDoors(tile, index, map, built, ranked, Covered, Under, Courtyard, GroundOf, box.Eave, d => Settle(d, out _),
+            (at, o) => StreetAhead(roads.Streets, roads.Paths, at, o));
         return own.Count == 0 ? built : built with { Extra = extras.Concat(own).ToList() };
     }
 
@@ -1109,18 +1110,21 @@ public static class BuildingFootprint
     {
         var streets = RoadPoints.Build(roads);
         var paths = RoadPoints.Build(roads, paths: true);
-        return (pos, outward) =>
+        return (pos, outward) => StreetAhead(streets, paths, new Vector2(pos.X, pos.Z), new Vector2(outward.X, outward.Z));
+    }
+
+    /// <summary>How far the nearest street or lane stands in front of a wall point facing <paramref name="outward"/>, m; 99 where
+    /// none is within 40 m in front (#2432).</summary>
+    private static float StreetAhead(RoadPoints streets, RoadPoints paths, Vector2 p, Vector2 outward)
+    {
+        var o = outward.Normalized();
+        float best = 99f;
+        foreach (var r in new[] { streets, paths })
         {
-            var o = new Vector2(outward.X, outward.Z).Normalized();
-            var p = new Vector2(pos.X, pos.Z);
-            float best = 99f;
-            foreach (var r in new[] { streets, paths })
-            {
-                float a = r.NearestStreet(p + o * 1.5f, 40f)?.Distance ?? 99f, b = r.NearestStreet(p - o * 1.5f, 40f)?.Distance ?? 99f;
-                if (a < b) best = Math.Min(best, a);
-            }
-            return best;
-        };
+            float a = r.NearestStreet(p + o * 1.5f, 40f)?.Distance ?? 99f, b = r.NearestStreet(p - o * 1.5f, 40f)?.Distance ?? 99f;
+            if (a < b) best = Math.Min(best, a);
+        }
+        return best;
     }
 
     /// <summary>How far a unit's door slides along its wall off a door already there (#2386): steps, each side, and the step, m.</summary>
@@ -1144,7 +1148,7 @@ public static class BuildingFootprint
     /// </summary>
     private static List<DoorSpot> OwnDoors(BuildingTile tile, int index, BuildingTypeMap map, Footprint fp,
         List<Cand> ranked, Func<Vector2, bool> covered, Func<Vector2, bool> under, Func<Vector2, Vector2, bool> courtyard,
-        Func<Vector2, float> groundAt, float eave, Func<DoorSpot, DoorSpot> settle)
+        Func<Vector2, float> groundAt, float eave, Func<DoorSpot, DoorSpot> settle, Func<Vector2, Vector2, float> streetAhead)
     {
         var b = tile.Buildings[index];
         var extra = new List<DoorSpot>();
@@ -1295,6 +1299,11 @@ public static class BuildingFootprint
                         if (hi - lo < UnitDoorWidth + 0.8f) { if (StreetShops.Why != null) tally[1]++; continue; }
                         // the street side has no roof outside it, measured at the wall itself
                         if (under(c.Normal * c.Offset + t * ((lo + hi) / 2) + c.Normal * 1.2f)) { if (StreetShops.Why != null) tally[2]++; continue; }
+                        // a run only crooked rows take (turned past the box's side or deep inside it) faces a street or lane: a bend
+                        // of an old town's row does, a square's or a courtyard's wall does not (#2432)
+                        if ((recess > UnitRecess || c.Normal.Dot(dir) < 0.95f)
+                            && streetAhead(c.Normal * c.Offset + t * ((lo + hi) / 2), c.Normal) > StreetShops.FacingM)
+                        { if (StreetShops.Why != null) tally[0]++; continue; }
                         options.Add((c, t.Dot(p), lo, hi, dir.Dot(mainOut) * 100f + (hi - lo) - Math.Max(0f, recess)));
                     }
                 }
