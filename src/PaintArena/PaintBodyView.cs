@@ -204,7 +204,7 @@ public sealed partial class PaintBodyView : Node3D
         }
         _marker.Visible = alive && !diving;
         _tank.Visible = alive && !diving;
-        _badgeFront.Visible = _badgeBack.Visible = alive && !diving;
+        _badgeFront.Visible = _badgeBack.Visible = _remote && alive && !diving;   // the own back needs none and would fill its own view
         bool shield = alive && look.Protected;
         if (shield != _shield.Visible) _shield.Visible = shield;
         if (shield && diving != _shieldDiving)

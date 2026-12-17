@@ -31,8 +31,8 @@ uniform float shadow_share = 1.0;   // 1: the arena receives the sun's shadows (
 uniform float toon_edge = 0.08;
 uniform float toon_rim = 0.22;
 uniform vec3 sun_dir = vec3(0.45, 0.78, 0.43);   // arena-local, towards the sun (IN_WORLD)
-uniform float sun_energy = 0.8;
-uniform float ambient_level = 0.6;
+uniform float sun_energy = 0.5;
+uniform float ambient_level = 0.42;
 
 varying vec2 atlas_cell;
 varying flat vec4 panel_rect;

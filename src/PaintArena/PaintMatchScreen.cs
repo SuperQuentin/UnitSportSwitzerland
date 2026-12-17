@@ -23,6 +23,7 @@ public sealed partial class PaintMatchScreen : CanvasLayer
     private long _me;
     private Camera3D _cam = null!;
     private Camera3D? _before;
+    private MeshInstance3D? _backdrop;
     private FootPlayer? _player;
     private Input.MouseModeEnum _mouse;
     private bool _hudWas, _hudHidden;
@@ -61,7 +62,15 @@ public sealed partial class PaintMatchScreen : CanvasLayer
         var at = centre + new Vector3(0f, Math.Max(b.Size.Y, 4f) + reach * 0.75f, reach * 0.55f);
         _cam = new Camera3D { Name = "RevealCamera", Fov = 62f, Far = 600f, Environment = ArenaNode.Sky() };
         _arena.AddChild(_cam);
-        _cam.LookAtFromPosition(at, centre, Vector3.Up);
+        // a pale floor a little under the arena: from above, the valley 6000 m below would be the backdrop
+        _backdrop = new MeshInstance3D
+        {
+            Name = "RevealBackdrop", Mesh = new PlaneMesh { Size = new Vector2(1200f, 1200f) }, Position = new Vector3(0f, b.Position.Y - 3f, 0f), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.66f, 0.72f, 0.82f), ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded },
+        };
+        _arena.AddChild(_backdrop);
+        _cam.Position = at;   // in the arena's frame; the look-at is in the world's, whatever the arena's height and turn
+        _cam.LookAt(_arena.ToGlobal(centre), _arena.GlobalBasis * Vector3.Up);
         _cam.MakeCurrent();
         // the player's own HUD (cross-hair, clock, seats) is not for this
         if (_pm.Play?.Hud is { } hud) { _hudWas = hud.Visible; hud.Visible = false; _hudHidden = true; }
@@ -216,6 +225,7 @@ public sealed partial class PaintMatchScreen : CanvasLayer
             else if (_before != null && IsInstanceValid(_before)) _before.MakeCurrent();
             _ = wasCurrent;
         }
+        if (_backdrop != null && IsInstanceValid(_backdrop)) _backdrop.QueueFree();
         if (_hudHidden && _pm.Play?.Hud is { } hud && IsInstanceValid(hud)) hud.Visible = _hudWas;
         _hudHidden = false;
         if (_resultsBuilt) MouseCapture.Mode = _mouse;

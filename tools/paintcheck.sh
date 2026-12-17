@@ -191,7 +191,11 @@ tc_server 1500 120 "$A8" --server --port $P8 $WORLD --systems network --admin-pa
 LAGARG=(); [ -n "${LAG:-}" ] && LAGARG=(--paintlag "$LAG")
 if [ -n "${PICS:-}" ]; then PIC_ARG="--paintshots"; SPEED=(); else PIC_ARG=""; SPEED=(--checkspeed ${CHECKSPEED:-4}); fi
 mclient() { tc_client 1400 "$OUT/paintcheck_$1.log" --connect 127.0.0.1:$P8 --name "Paint$1" $WORLD $CLIENT ${LAGARG[@]+"${LAGARG[@]}"} ${SPEED[@]+"${SPEED[@]}"} $PIC_ARG ${STAMP_SLACK:+--stampslack $STAMP_SLACK} --paintnet "$1"; }
-mclient Y & MY=$!
+if [ -n "${PICS:-}" ]; then
+  tc_client 1400 "$OUT/paintcheck_Y.log" --windowed --connect 127.0.0.1:$P8 --name PaintY --resolution 1280x720 $WORLD --systems network,physics,ui,sky ${LAGARG[@]+"${LAGARG[@]}"} --paintshots --paintnet Y & MY=$!
+else
+  mclient Y & MY=$!
+fi
 if [ -n "${PICS:-}" ]; then
   tc_client 1400 "$OUT/paintcheck_Z.log" --windowed --connect 127.0.0.1:$P8 --name PaintZ --resolution 1280x720 $WORLD --systems network,physics,ui,sky ${LAGARG[@]+"${LAGARG[@]}"} --paintshots --paintnet Z & MZ=$!
 else

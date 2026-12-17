@@ -14,13 +14,13 @@ bump and ripples in the team colour); splatted = nothing. What a swimmer hides i
 spawn, at least 0.35 s, at most 1.2 s): no glide from the place it fell. Protection (`_protectUntil`) shows as a pulsing shell (`paint_shield.gdshader`).
 
 **Team kit.** In a match `FootPlayer.PaintKit` tints the jersey, shorts and helmet orange (A) or blue (B) and rebuilds once (`_visualKit`), undone on leaving; a triangle (A) or disc (B)
-badge on a white plate is on the chest and over the tank (`PaintMeshes.BadgeA/BadgeB`, in the model viewer).
+badge on a white plate is on the chest and over the tank (`PaintMeshes.BadgeA/BadgeB`, in the model viewer); a remote body only, the player's own back would fill its own third-person view.
 
 **HUD.** `PaintHud.UseMatch`: a clock top-centre with four seats a side (own team left, grey while splatted), the countdown figure and "Go!", the last ten seconds red with a tick,
 "X splatted Y" under the clock, the controls strip (no reset or timer) for the countdown and ten seconds. No score in a match. The splat edge is the colour of the hitting team.
 Free-roam HUD (hotbar, cash, held name, inventory/map/quick-menu hints) is hidden while `PaintManager.InArena`. Cues play `PaintSounds.Beep/Go/Tick/Fill/Win/Draw`.
 
-**Look.** A match's arena uses `ArenaNode.Create(layout, inWorld: true)`: the same shader with `IN_WORLD`, which ignores the valley's sun, ambient and sky and lights itself as the
+**Look.** The cameras in a match (the player's and the reveal's) use `ArenaNode.Sky()`: a plain light-blue background and an even ambient, since the valley's sky is near black at 6000 m. A match's arena uses `ArenaNode.Create(layout, inWorld: true)`: the same shader with `IN_WORLD`, which ignores the valley's sun, ambient and sky and lights itself as the
 sandbox does (a fixed sun in the arena's frame, ambient 0.6).
 
 **Reveal and results.** At the Reveal the server flushes the last splats and a checksum at once; `PaintMatchScreen` (made and ended from `Mine.Phase` alone, so a leave, a lobby that

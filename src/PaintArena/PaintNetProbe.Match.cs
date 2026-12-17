@@ -19,8 +19,8 @@ public partial class PaintNetProbe
     private static bool IsMatchRole(string role) => role is "Y" or "Z" or "D";
 
     private static readonly Vector2[] RouteY = { new(-21, -1), new(-12.5f, -1), new(-12, -4.5f) };
-    private static readonly Vector2[] RouteZ = { new(21, 1), new(12.5f, 0.8f), new(8, 0.8f), new(6, 2.4f), new(-2, 2.4f), new(-8, 2.4f), new(-12, 2.4f), new(-12, 4.5f) };
-    private static readonly Vector2[] RouteD = { new(21, 1), new(12.5f, 0.8f), new(8, 0.8f), new(6, 2.4f), new(-2, 2.4f), new(-8, 2.4f), new(-12, 2.4f), new(-12, 0.8f) };
+    private static readonly Vector2[] RouteZ = { new(21, 1), new(12.5f, 0.8f), new(8, 0.8f), new(6, 2.4f), new(-2, 2.4f), new(-8, 2.4f), new(-12, 2.4f), new(-12, 1f) };
+    private static readonly Vector2[] RouteD = { new(21, 1), new(12.5f, 0.8f), new(8, 0.8f), new(6, 2.4f), new(-2, 2.4f), new(-8, 2.4f), new(-10, -1.5f) };
     private const float South = MathF.PI;
 
     private FootPlayer? BodyOf(long peer) => Pm.GetNodeOrNull<FootPlayer>("../Players/" + PlayerReplication.NodeName(peer));
@@ -28,6 +28,16 @@ public partial class PaintNetProbe
     private long PeerOf(string role) => _peerOf.TryGetValue(role, out long p) ? p : S!.Present.First(m => m.Name == "Paint" + role).Peer;
 
     /// <summary>Remembers who plays which role as soon as the lobby names them (the list is rewritten on every push, so a lookup later can fall in a gap).</summary>
+    /// <summary>The controls turn to <paramref name="who"/> each tick (the picture's camera follows the diver).</summary>
+    private void Track(Func<FootPlayer?> who) => Play.Controls = () =>
+    {
+        var b = who();
+        if (b == null || !IsInstanceValid(b) || Pm.Arena == null) return new PaintIntent(Vector2.Zero, 0f, 0f, false, false, false);
+        var d = Pm.Arena.ToLocal(b.GlobalPosition) - LocalNow();
+        float flat = new Vector2(d.X, d.Z).Length();
+        return new PaintIntent(Vector2.Zero, MathF.Atan2(-d.X, -d.Z), MathF.Atan2(d.Y - 0.6f, Math.Max(flat, 0.5f)), false, false, false);
+    };
+
     private bool Learned()
     {
         foreach (var r in new[] { "Y", "Z", "D" })
@@ -35,10 +45,10 @@ public partial class PaintNetProbe
         return _peerOf.Count == 3;
     }
 
-    private async Task MPic(string name)
+    private async Task MPic(string name, int settle = 16)
     {
         if (!_pictures) return;
-        await Frames2(16);
+        await Frames2(settle);
         var cam = GetViewport().GetCamera3D();
         GD.Print($"{Log} picture {name}: camera {cam?.GetPath()} environment {(cam?.Environment != null ? "own" : "world")} size {GetViewport().GetVisibleRect().Size}");
         string dir = ProjectSettings.GlobalizePath("res://test_output/paint_match");
@@ -123,7 +133,7 @@ public partial class PaintNetProbe
             Expect(Pm.ShownOf(ySlot)!.Value.Tag == false, "and its name tag stays hidden (an enemy's)");
             Expect(!yBody!.GetChildren().OfType<Player.NameTag>().Any(t => t.Visible), "no enemy tag over its head");
             Expect(Pm.ViewOf(ySlot) is { } v && v.MarkerNode.Visible, "with its marker in hand");
-            if (z) Aim(0f, pitch: 0.02f);
+            if (z) Track(() => BodyOf(yPeer));
             if (z) await MPic("3_enemy_and_teammate_standing");
             string mate = "Paint" + (z ? "D" : "Z");
             if (!await Until(() => S!.Present.Any(m => m.Name == mate), 30)) GD.Print($"{Log} members: {string.Join(", ", S!.Present.Select(m => m.Name))}");
@@ -234,7 +244,7 @@ public partial class PaintNetProbe
         {
             var sh = Pm.ShownOf(ySlot);
             bool onWall = PaintPose.TryUnpack(yBody.PaintPoseBits, out var pose) && pose.Climbing;
-            if (sh is { Bump: true } && Pm.ViewOf(ySlot)!.BumpVisible) { bump = true; if (!(climbBump) && onWall) { climbBump = true; if (z) await MPic("6_climbing_bump"); } else if (z && !fig) { fig = true; await MPic("5_bump_swimming"); } }
+            if (sh is { Bump: true } && Pm.ViewOf(ySlot)!.BumpVisible) { bump = true; if (!(climbBump) && onWall) { climbBump = true; if (z) await MPic("6_climbing_bump"); } else if (z && !fig) { fig = true; await MPic("5_bump_swimming", 1); } }
             climb |= onWall;
             if (sh is { Figure: true }) fig |= false;
             await Frames2(2);
