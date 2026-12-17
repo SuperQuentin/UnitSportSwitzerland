@@ -21,7 +21,8 @@
 #   tc_server <timeout_s> <wait_s> <log> args...   a headless server ($GODOT --headless --path . -- args)
 #                                    in the background, its PID in SERVER; returns once its log says
 #                                    "server listening" (or after wait_s, or when it died)
-#   tc_client <timeout_s> <log> [--windowed] args...  a client, headless unless --windowed or WINDOWED=1;
+#   tc_client <timeout_s> <log> [--windowed] args...  a client, headless unless --windowed or WINDOWED=1; TC_ENGINE_ARGS="--resolution 1280x720"
+#                                    puts engine flags before "--" (the window's size: after "--" the engine never sees them);
 #                                    runs in the foreground: add & (and $!) for a background one
 #   tc_godot <timeout_s> <log> godot-args...  any other Godot run (a self-test), under guard_run
 #   tc_userdata <dir>                the Godots started after it in this shell use <dir> as user://:
@@ -158,7 +159,7 @@ tc_client() {
   [ -n "${WINDOWED:-}" ] && headless=
   _tc_register "$log" "$@"
   _tc_ports "$@"; set -- ${_tc_args[@]+"${_tc_args[@]}"}
-  guard_run "$timeout_s" "$log" ${_tc_env[@]+"${_tc_env[@]}"} "$GODOT" ${TC_MAX_FPS:+--max-fps $TC_MAX_FPS} $headless --path . -- "$@"
+  guard_run "$timeout_s" "$log" ${_tc_env[@]+"${_tc_env[@]}"} "$GODOT" ${TC_MAX_FPS:+--max-fps $TC_MAX_FPS} ${TC_ENGINE_ARGS:-} $headless --path . -- "$@"
 }
 
 tc_godot() {

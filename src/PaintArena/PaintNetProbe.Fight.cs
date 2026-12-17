@@ -1,5 +1,6 @@
 using System.Globalization;
 using Godot;
+using UnitSport.Combat;
 using UnitSport.Core;
 using UnitSport.Net;
 using UnitSport.Player;
@@ -281,8 +282,13 @@ public partial class PaintNetProbe
 
         // a dive with no paint under it: the server sees a body that is not hidden
         Said("dive");
-        Me!.PaintPoseOverride = new PaintPose(PaintTeam.A, true, true, false, 0, false, false, true, Pm.MySlot).Pack();
-        await Until(() => false, 1.6);
+        float own = PaintDiveRules.OwnFraction(Pm.Arena!.Grid, Pm.Arena.ToLocal(Me!.GlobalPosition), PaintTeam.A);
+        Me.PaintPoseOverride = new PaintPose(PaintTeam.A, true, true, false, 0, false, false, true, Pm.MySlot).Pack();
+        // the server judges the pose on each state it gets, and tells the match a swimmer its grid does not back: hold the forgery until it has said so (a fixed 1.6 s
+        // let a slow machine drop the pose before one state carried it, and no note was ever logged)
+        bool called = await Until(() => Pm.Exposed(Pm.MySlot), 30);
+        GD.Print($"{Log} dive: own paint under the feet {own:F2} (stay at {PaintTuning.DiveStayFraction:F2}); the server {(called ? "called it exposed" : "never called it exposed")}");
+        Expect(called, $"the server called a dive with no paint under it exposed (own paint under the feet {own:F2})");
         Me.PaintPoseOverride = null;
 
         // a jump of four metres three times in two seconds: three strikes, and the body is put back
@@ -319,6 +325,17 @@ public partial class PaintNetProbe
         await Refused("/tp 2600000 1200000");
         await Refused("/goto earth 46.9 7.4");
         await Refused("/city bern");
+        // nothing of free roaming works in a match (#2408): a fist fight asked of the match's other player, an aura, a bout, the prompt, E, a dance
+        foreach (var verb in new[] { "/fight", "/aura", "/schwing" })
+        {
+            int before = _heard.Count;
+            Command($"{verb} PaintP");
+            Expect(await Until(() => _heard.Skip(before).Any(l => l.Contains("Not during a match")), 20), $"{verb} at a player of the match is refused");
+        }
+        Expect(FightManager.Client is not { } fc || fc.Outgoing.Target <= 0, "no challenge went out");
+        Expect(Me!.FighterInteraction() == null, "no \"Challenge to a fight\" prompt in a match");
+        Expect(Me.TryInteract(), "E is taken by the match and acts on nothing");
+        Expect(!Me.CanEmote, "no dance or gesture moves the body in a match");
         var cw = GetParent<ClientWorld>();
         cw.ToggleCreative();
         Expect(!Me.Creative, "no creative mode (no flying) in a match");

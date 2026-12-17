@@ -17,7 +17,7 @@ if [ -n "${SHOTS:-}" ]; then
   tc_server 300 120 "$S" --server --port $PORT $WORLD --systems network --paintmatch --paintmin 2
   tc_client 240 "$OUT/paintcheck_T.log" --connect 127.0.0.1:$PORT --name PaintT $WORLD $CLIENT --paintnet t &
   T=$!
-  tc_client 240 "$OUT/paintcheck_S.log" --windowed --connect 127.0.0.1:$PORT --name PaintS --resolution 1280x720 $WORLD --systems network,physics,ui --paintnet s &
+  TC_ENGINE_ARGS="--resolution 1280x720" tc_client 240 "$OUT/paintcheck_S.log" --windowed --connect 127.0.0.1:$PORT --name PaintS --render-scale 1 $WORLD --systems network,physics,ui --paintnet s &
   SC=$!
   wait $T $SC
   tc_stop
@@ -147,7 +147,7 @@ if [ -n "${PICS:-}" ]; then PIC_ARG="--paintshots"; else PIC_ARG=""; fi
 fight() { tc_client 780 "$OUT/paintcheck_$1.log" --connect 127.0.0.1:$P7 --name "Paint$1" $WORLD $CLIENT ${LAGARG[@]+"${LAGARG[@]}"} $PIC_ARG --paintnet "$1"; }
 fight P & FP=$!
 if [ -n "${PICS:-}" ]; then
-  tc_client 780 "$OUT/paintcheck_U.log" --windowed --connect 127.0.0.1:$P7 --name PaintU --resolution 1280x720 $WORLD --systems network,physics,ui,sky ${LAGARG[@]+"${LAGARG[@]}"} --paintnet U --paintshots & FU=$!
+  TC_ENGINE_ARGS="--resolution 1280x720" tc_client 780 "$OUT/paintcheck_U.log" --windowed --connect 127.0.0.1:$P7 --name PaintU --render-scale 1 $WORLD --systems network,physics,ui,sky ${LAGARG[@]+"${LAGARG[@]}"} --paintnet U --paintshots & FU=$!
 else
   fight U & FU=$!
 fi
@@ -192,12 +192,12 @@ LAGARG=(); [ -n "${LAG:-}" ] && LAGARG=(--paintlag "$LAG")
 if [ -n "${PICS:-}" ]; then PIC_ARG="--paintshots"; SPEED=(); else PIC_ARG=""; SPEED=(--checkspeed ${CHECKSPEED:-4}); fi
 mclient() { tc_client 1400 "$OUT/paintcheck_$1.log" --connect 127.0.0.1:$P8 --name "Paint$1" $WORLD $CLIENT ${LAGARG[@]+"${LAGARG[@]}"} ${SPEED[@]+"${SPEED[@]}"} $PIC_ARG ${STAMP_SLACK:+--stampslack $STAMP_SLACK} --paintnet "$1"; }
 if [ -n "${PICS:-}" ]; then
-  tc_client 1400 "$OUT/paintcheck_Y.log" --windowed --connect 127.0.0.1:$P8 --name PaintY --resolution 1280x720 $WORLD --systems network,physics,ui,sky ${LAGARG[@]+"${LAGARG[@]}"} --paintshots --paintnet Y & MY=$!
+  TC_ENGINE_ARGS="--resolution 1280x720" tc_client 1400 "$OUT/paintcheck_Y.log" --windowed --connect 127.0.0.1:$P8 --name PaintY --render-scale 1 $WORLD --systems network,physics,ui,sky ${LAGARG[@]+"${LAGARG[@]}"} --paintshots --paintnet Y & MY=$!
 else
   mclient Y & MY=$!
 fi
 if [ -n "${PICS:-}" ]; then
-  tc_client 1400 "$OUT/paintcheck_Z.log" --windowed --connect 127.0.0.1:$P8 --name PaintZ --resolution 1280x720 $WORLD --systems network,physics,ui,sky ${LAGARG[@]+"${LAGARG[@]}"} --paintshots --paintnet Z & MZ=$!
+  TC_ENGINE_ARGS="--resolution 1280x720" tc_client 1400 "$OUT/paintcheck_Z.log" --windowed --connect 127.0.0.1:$P8 --name PaintZ --render-scale 1 $WORLD --systems network,physics,ui,sky ${LAGARG[@]+"${LAGARG[@]}"} --paintshots --paintnet Z & MZ=$!
 else
   mclient Z & MZ=$!
 fi
@@ -218,7 +218,7 @@ if want pics; then
   A6="$OUT/paintcheck_pics_server.log"
   tc_server 400 120 "$A6" --server --port $((PORT + 5)) $WORLD --systems network --paintmatch --paintmin 2
   tc_client 360 "$OUT/paintcheck_W.log" --connect 127.0.0.1:$((PORT + 5)) --name PaintW $WORLD $CLIENT ${PICS_ARGS:-} --paintnet W & W=$!
-  tc_client 360 "$OUT/paintcheck_V.log" --windowed --connect 127.0.0.1:$((PORT + 5)) --name PaintV --resolution 1280x720 $WORLD --systems ${PICS_SYSTEMS:-network,physics,ui} ${PICS_ARGS:-} --paintnet V & V=$!
+  TC_ENGINE_ARGS="--resolution 1280x720" tc_client 360 "$OUT/paintcheck_V.log" --windowed --connect 127.0.0.1:$((PORT + 5)) --name PaintV --render-scale 1 $WORLD --systems ${PICS_SYSTEMS:-network,physics,ui} ${PICS_ARGS:-} --paintnet V & V=$!
   wait $V $W
   tc_stop
   grep -ah "FAIL" "$OUT/paintcheck_V.log" "$OUT/paintcheck_W.log" || true
