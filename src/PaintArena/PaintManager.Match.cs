@@ -116,6 +116,8 @@ public partial class PaintManager
     private (int A, int B) CountsOf(PaintMatchState g) =>
         _live.TryGetValue(g.Id, out var l) ? (l.Match.Grid.Count(PaintTeam.A), l.Match.Grid.Count(PaintTeam.B)) : (0, 0);
 
+    private PaintPlayerStat[]? StatsOf(PaintMatchState g) => _live.TryGetValue(g.Id, out var l) ? l.Match.Final().Players : null;
+
     private void Open(PaintMatchState g, double now)
     {
         int slot = PaintSite.FreeSlot(_sites);

@@ -24,6 +24,10 @@ public sealed class PaintMember
     public PaintTeam Team { get; set; }
     /// <summary>False once they left a running match: their paint stays, they play no more.</summary>
     public bool Present { get; set; } = true;
+    /// <summary>Set at the Reveal with the rest of the score: scoring cells this player painted, hits it landed, times it went down.</summary>
+    public int Painted { get; set; }
+    public int Hits { get; set; }
+    public int Downs { get; set; }
 }
 
 /// <summary>
@@ -159,6 +163,13 @@ public sealed class PaintMatchState
         Concluded = true;
         CellsA = cellsA; CellsB = cellsB;
         if (!Forfeit) Winner = cellsA > cellsB ? PaintTeam.A : cellsB > cellsA ? PaintTeam.B : PaintTeam.None;
+    }
+
+    /// <summary>Puts each player's tally on the roster at the Reveal (the results table reads them from the state a client already has).</summary>
+    public void ApplyStats(IEnumerable<PaintPlayerStat> stats)
+    {
+        foreach (var s in stats)
+            if (Slot(s.Slot) is { } m) { m.Painted = s.Painted; m.Hits = s.Hits; m.Downs = s.Downs; }
     }
 
     private void EnterReveal(double now)

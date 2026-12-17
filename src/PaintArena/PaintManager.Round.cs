@@ -16,7 +16,7 @@ public partial class PaintManager
     public static PaintManager CreateServer(ChatManager chat, Node3D players)
     {
         var m = new PaintManager { Name = NodeName, _server = true, _chat = chat, _players = players };
-        m._lobbies = new PaintLobbies { MinPlayers = Min, Barred = m.Barred, Counts = m.CountsOf };
+        m._lobbies = new PaintLobbies { MinPlayers = Min, Barred = m.Barred, Counts = m.CountsOf, Stats = m.StatsOf };
         chat.Invites?.Register(new InviteKind
         {
             Id = InviteId, Label = "Paint arena", Seconds = 120, TellAccepted = false,
