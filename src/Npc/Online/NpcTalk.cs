@@ -33,7 +33,7 @@ public partial class NpcTalk : Node
     /// <summary>Players this near an NPC (not in its conversation) see its line over its head, m.</summary>
     public const double HearM = 40;
     private const double ContextLife = 90;
-    private const int MaxClientAsks = 3;
+    private const int MaxClientAsks = TalkAsks.MaxOpenPerPeer;
     /// <summary>The seconds a client has to answer an ask of the server.</summary>
     private const double AskTtl = 16;
 
@@ -238,15 +238,22 @@ public partial class NpcTalk : Node
         });
     }
 
+    /// <summary>
+    /// Tells the server whether this client has a model: when it changes and every few seconds besides, since the first message can reach
+    /// the server before its node is in the tree (a lost RPC is not sent again).
+    /// </summary>
     private void TellModelState()
     {
         bool has = _model.Available;
-        if (_sentModel == has && !_firstTell) return;
+        double now = Now();
+        if (_sentModel == has && !_firstTell && now - _lastTell < 5) return;
         _firstTell = false;
         _sentModel = has;
+        _lastTell = now;
         RpcId(1, MethodName.RequestModel, has);
     }
 
+    private double _lastTell;
     private bool _firstTell = true;
 
     private IEnumerable<long> Peers()
@@ -293,7 +300,9 @@ public partial class NpcTalk : Node
     {
         if (!_server) return;
         long peer = Multiplayer.GetRemoteSenderId();
+        bool changed = !_modelPeers.TryGetValue(peer, out bool was) || was != has;
         _modelPeers[peer] = has;
+        if (changed) GD.Print($"[npc-talk] peer {peer} ({_nameOf(peer)}) {(has ? "has" : "has no")} model");
         _mutedModels[peer] = has && _isMuted(peer);
     }
 
@@ -471,12 +480,18 @@ public partial class NpcTalk : Node
 
     public void AnswerChat(int choice)
     {
+        if (Current is { } v) AnswerChatAt(v.TurnNo, choice);
+    }
+
+    /// <summary>Answers a given turn of the conversation on show; the server refuses one that is not the turn on show (a check's way to answer late).</summary>
+    public void AnswerChatAt(int turnNo, int choice)
+    {
         if (Current is not { } v) return;
         if (Authority)
         {
-            if (WhyNot(_engine!.Answer(AdventureService.LocalPeer, v.NpcId, v.TurnNo, choice)) is { } why) Refused?.Invoke(why);
+            if (WhyNot(_engine!.Answer(AdventureService.LocalPeer, v.NpcId, turnNo, choice)) is { } why) Refused?.Invoke(why);
         }
-        else RpcId(1, MethodName.RequestAnswer, v.NpcId, v.TurnNo, choice);
+        else RpcId(1, MethodName.RequestAnswer, v.NpcId, turnNo, choice);
         // the answer is on its way: the next turn replaces this one
     }
 
@@ -496,6 +511,7 @@ public partial class NpcTalk : Node
     private async void AskModel(int askId, string npcId, int turnNo, string requestJson)
     {
         var request = TalkWire.Decode(requestJson);
+        GD.Print($"[npc-talk] asked for turn {turnNo} of {npcId}: {(request == null ? "unreadable" : _model.Available ? "running" : "no model")}");
         if (request == null || _clientAsks >= MaxClientAsks || !_model.Available)
         {
             RpcId(1, MethodName.Wrote, askId, npcId, turnNo, "");
@@ -522,7 +538,7 @@ public partial class NpcTalk : Node
         OnMain(() =>
         {
             double now = Now();
-            if (!_asks.MayAsk(peer, now) || Multiplayer.GetPeers().All(p => p != peer)) { tcs.TrySetResult(null); return; }
+            if (!_asks.MayAsk(peer, now) || Multiplayer.GetPeers().All(p => p != peer)) { GD.Print($"[npc-talk] not asking peer {peer}"); tcs.TrySetResult(null); return; }
             var (id, text) = _asks.Ask(peer, npcId, turnNo, now, AskTtl);
             _ = text.ContinueWith(t => tcs.TrySetResult(t.IsCompletedSuccessfully ? t.Result : null), TaskScheduler.Default);
             ct.Register(() => OnMain(() => _asks.Cancel(id)));

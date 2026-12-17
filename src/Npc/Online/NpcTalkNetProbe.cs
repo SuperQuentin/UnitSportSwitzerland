@@ -47,7 +47,8 @@ public partial class NpcTalkNetProbe : ChatProbe
     private static Giver Post => GiverHost.Current.All.First(g => g.Kind == GiverKind.Postmaster);
     private static Giver Senn => GiverHost.Current.All.First(g => g.Kind == GiverKind.Senn);
     private static string Hash(string s) => (ErrandHash.Of(s) & 0xFFFFFF).ToString("x");
-    private TalkView? Turn(int no) => _turns.LastOrDefault(t => t.TurnNo == no && t.NpcId == Post.Id);
+    // a struct: LastOrDefault would be a default value that is not null
+    private TalkView? Turn(int no) => _turns.Any(t => t.TurnNo == no && t.NpcId == Post.Id) ? _turns.Last(t => t.TurnNo == no && t.NpcId == Post.Id) : null;
 
     private async Task<TalkView?> TurnAt(int no, double seconds)
     {
@@ -74,6 +75,7 @@ public partial class NpcTalkNetProbe : ChatProbe
 
         // both answer: Lea's goes first (a chat line apart), Tom's is the late one
         Say("go");
+        await WallSeconds(0.4);
         Talk.AnswerChat(0);
         var t1 = await TurnAt(1, 30);
         Expect(t1 != null && t1.Value.Chose == t0.Value.Turn.Options[0] && t1.Value.ChosenBy != 0, "Lea's answer counts");
@@ -84,7 +86,7 @@ public partial class NpcTalkNetProbe : ChatProbe
         Expect(t1.Value.Turn.By == TalkBy.PlayerModel, "turn 1 is Lea's model's too");
 
         // her model turns bad: the server refuses the text and a written line goes out
-        await Until(() => false, 0.5);
+        await WallSeconds(0.4);
         Talk.AnswerChat(1);
         var t2 = await TurnAt(2, 30);
         Expect(t2 != null && t2.Value.Turn.By == TalkBy.Written, $"a bad text is not used: a written line ({t2?.Turn.By})");
@@ -118,7 +120,7 @@ public partial class NpcTalkNetProbe : ChatProbe
 
         Expect(await Heard("LEAD", "go", 60), "Lea answers");
         await Until(() => Turn(1) != null, 30);
-        Talk.AnswerChat(2);   // the late one: that question is already answered
+        Talk.AnswerChatAt(0, 2);   // the late one: that question is already answered
         var t1 = Turn(1);
         string chose = (await HeardStarting("LEAD", "chose ", 60)) ?? "";
         bool choseSame = t1 != null && chose.StartsWith("chose ") && chose["chose ".Length..] == Hash(t1.Value.Chose);
@@ -148,11 +150,18 @@ public partial class NpcTalkNetProbe : ChatProbe
             if (!got) { allWritten = false; break; }
             var v = _turns.Last(x => x.NpcId == Senn.Id && x.TurnNo == t);
             allWritten &= v.Turn.By == TalkBy.Written;
+            await WallSeconds(0.4);   // nobody answers a quarter of a second after the line: the server's rate gap
             Talk.AnswerChat(t % 3);
         }
         Expect(allWritten, "all of them written");
         Expect(_refusals.Count == 0, $"no error shown ('{string.Join("; ", _refusals)}')");
         Say(allWritten && _refusals.Count == 0 ? "written" : "notwritten");
+    }
+
+    private async Task WallSeconds(double s)
+    {
+        double end = RealClock.Now + s;
+        while (RealClock.Now < end) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
     }
 
     private async Task Jump(double e, double n)

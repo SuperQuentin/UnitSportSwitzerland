@@ -7,6 +7,20 @@ Something to retest over and over belongs in the playtest suite instead (`tools/
 
 Format: `- [ ] what to do → what should happen` under the feature's heading, with its PR.
 
+## Conversations with errand givers (PR [#2506](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2506), [#2345](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2345))
+
+In a window, Cartoon, `--world fixture --pois fixture --givers fixture` (offline or a server with the same flags), then on a real region:
+- [ ] Talk to a giver, pick Chat (3 or C) → "Hmm." only for a moment, the line written out word by word, a question about the same thing, three answers that read as a friendly, a curious and a blunt person; 1-3 answer, 0 / Esc / B go back to the errands
+- [ ] On a pad: D-pad moves between the answers, A picks, B goes back to the errands and then leaves; the hints read A and B, not keys
+- [ ] In VR: laser and trigger on the same panel's buttons; the text is readable at arm's length
+- [ ] On a phone: touch the answers; the panel does not hide the thumbsticks
+- [ ] Walk up to a giver and wait 3 s, then talk → the first line is there at once (a model, not the written line)
+- [ ] Two players at one giver: the second sees the same line; both answer at once → one is told "Somebody else answered first."
+- [ ] A second player, minutes later, at a giver somebody chatted to → its first line is another one and the model has been told what was said before
+- [ ] With the model set to `local` and downloaded: the first talk after the game start is not stalled, and no error shows while the model loads
+- [ ] A giver of a news-following kind in a canton with news: it brings the news up as a lead-in with no figures, and the full line only when you ask
+- [ ] Another player near the giver (not in the chat) sees its line over its head, and not with the player on the chat's ignore list
+
 ## Relief driver errands, trains (PR [#2449](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2449), [#2394](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2394))
 
 In a window on a server with the train lines (or offline with `--transit-dir` T1's lines), Lausanne (`--at 2537950,1152050 --date 2027-07-15 --time 12 --occasion none`):
