@@ -501,6 +501,9 @@ public static partial class BuildingMeshBuilder
             {
                 look = RegionalLooks.Pick(canton, b.MinY, RegionalLooks.PlaceOf(tile, b), b, roofSpans.Count > 0, seed, out var place, engadin);
                 balconyLook = RegionalLooks.BalconyLook(place, look, b, roofSpans.Count > 0);
+                // an Engadin house (#2533) wears its own render and sgraffito, not a town block's dress: S1 reads Guarda's
+                // dense core as a town, and the dress would take the wall frame
+                if (look is RegionalLook.Engadin or RegionalLook.EngadinFarm) relief = FacadeDress.None;
             }
             // a farm building's look (#2283) is drawn on a facade in metres, like a garage's: Storeys gives a barn none
             if (look is RegionalLook.Granary or RegionalLook.Barn or RegionalLook.Rustico && storey <= 0f)

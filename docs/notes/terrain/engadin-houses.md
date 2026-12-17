@@ -18,8 +18,12 @@ Graubünden village the timber chalet. The Engadin builds in masonry.
 - `RegionalLook.Engadin` (15) and `EngadinFarm` (16, house and barn under one roof). They ride in S25's wall dress channel
   (`VillageHouses.Frame`, dress 100 + look). `EngadinFarm` is a `VillageHouses.Farmhouse`: S25's split puts the dwelling at
   its door's end, the barn behind.
-- Old (before 1950 or no year): every house, flat block or shop-house up to five GWR storeys (the attic counts) and 40 m
-  long. Long (15 m+, 140 m²+, 1.15 x its width): house and barn.
+- Old (before 1950 or no year): every house, flat block, shop-house or civic building up to five GWR storeys (the attic
+  counts). Long (15-32 m, 140 m²+, 1.15 x its width): house and barn. Longer: a terrace the survey merged into one solid,
+  the house look without a barn split.
+- GWR files most old Guarda and Ardez houses as farm buildings (house and barn are one): an old one 10 m tall or more is an
+  Engadin house and barn; a lower shed keeps S11's barn.
+- S21's town-block dress does not apply to them (Guarda's core reads as a town to S1).
 - Newer: up to three storeys, half of them by seed (the villages' building rules keep the style).
 - A city centre (St. Moritz's), blocks and hotels: plain render. A farm building on its own: S11's barn. No house in the
   Engadin gets the log chalet any more.

@@ -76,6 +76,12 @@ public static class EngadinHouses
     /// <summary>A house and barn under one roof is at least this long along its roof, metres.</summary>
     public const float FarmLength = 15f;
 
+    /// <summary>
+    /// A solid longer than this (metres) is a row of houses the survey merged (Guarda's terraces), not one house and barn:
+    /// it takes the house look, with no barn split.
+    /// </summary>
+    public const float RowFrom = 32f;
+
     /// <summary>An old farm building this tall or taller (metres, ground to ridge) is a house and barn, not a shed.</summary>
     public const float FarmTallFrom = 10f;
 
@@ -93,15 +99,16 @@ public static class EngadinHouses
         // GWR files most of Guarda's and Ardez' old houses as farm buildings: house and barn are one building. An old one as
         // tall as a house is that; a low shed keeps S11's barn
         if (b.Kind == BuildingKind.Agricultural)
-            return old && tall >= FarmTallFrom && length <= 40f
-                ? length >= 12f ? RegionalLook.EngadinFarm : RegionalLook.Engadin : RegionalLook.None;
+            return old && tall >= FarmTallFrom
+                ? length >= 12f && length <= RowFrom ? RegionalLook.EngadinFarm : RegionalLook.Engadin : RegionalLook.None;
         if (b.Kind is not (BuildingKind.House or BuildingKind.Apartment or BuildingKind.Commercial or BuildingKind.Other or BuildingKind.Civic))
             return RegionalLook.None;
         if (old)
         {
-            // an old Engadin house has up to four storeys and its attic (GWR counts the attic: five), never a block
-            if (storeys > 5 || storeys == 0 && tall >= 20f || length > 40f) return RegionalLook.None;
-            bool farm = length >= FarmLength && length * width >= FarmArea && length >= 1.15f * width;
+            // an old Engadin house has up to four storeys and its attic (GWR counts the attic: five), never a block; a row of
+            // them is one solid in the survey (Guarda's terraces, 40 m and more), the house look without one barn's split
+            if (storeys > 5 || storeys == 0 && tall >= 20f) return RegionalLook.None;
+            bool farm = length <= RowFrom && length >= FarmLength && length * width >= FarmArea && length >= 1.15f * width;
             return farm ? RegionalLook.EngadinFarm : RegionalLook.Engadin;
         }
         // a newer house built to the village's rules, about half; blocks and hotels keep their render

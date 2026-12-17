@@ -55,6 +55,9 @@ public sealed class EngadinHousesTests
         Assert.Equal(RegionalLook.Engadin, Pick(House(13, 11, 1600, floors: 5, h: 17f)));
         Assert.Equal(RegionalLook.EngadinFarm, Pick(House(24, 12, 1650)));
         Assert.True(VillageHouses.Farmhouse(RegionalLook.EngadinFarm));
+        // a terrace the survey merged into one solid: Engadin houses, no barn split
+        Assert.Equal(RegionalLook.Engadin, Pick(House(46, 15, 0, floors: 3, h: 16f, kind: BuildingKind.Apartment)));
+        Assert.Equal(RegionalLook.Engadin, Pick(House(41, 23, 0, floors: 2, h: 18.8f)));
         Assert.True(RegionalLooks.Dressed(RegionalLook.Engadin));
     }
 
