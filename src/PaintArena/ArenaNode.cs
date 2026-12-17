@@ -15,6 +15,10 @@ public partial class ArenaNode : Node3D
 {
     private static readonly Shader PaintShader = GD.Load<Shader>("res://shaders/paint_arena.gdshader");
 
+    private static Shader? _worldShader;
+    /// <summary>The same shader with <c>IN_WORLD</c> defined: it lights itself as the sandbox's sun does, whatever lights the world around it has.</summary>
+    private static Shader WorldShader => _worldShader ??= new Shader { Code = PaintShader.Code.Replace("shader_type spatial;", "shader_type spatial;\n#define IN_WORLD") };
+
     public ArenaLayout Layout { get; private set; } = null!;
     public PaintGrid Grid { get; private set; } = null!;
 
@@ -22,15 +26,43 @@ public partial class ArenaNode : Node3D
     public int Uploads { get; private set; }
     public double UploadMs { get; private set; }
 
+    /// <summary>How much of the lights' shadows the arena takes (1: all, the sandbox; 0: none): the world's own lights are not tuned for its thin boxes and striped it black.</summary>
+    public void SetShadowShare(float share) => _material?.SetShaderParameter("shadow_share", share);
+
+    private ShaderMaterial? _material;
+    private bool _inWorld;
     private Image _image = null!;
     private ImageTexture _texture = null!;
     private int _uploaded = -1;
 
-    public static ArenaNode Create(ArenaLayout layout)
+    private static Godot.Environment? _sky;
+
+    /// <summary>
+    /// The arena's own sky for the cameras in a match: a plain light blue like the sandbox's, whatever the valley's sky is at 6000 m (near black), with an even ambient
+    /// for the figures. One shared resource.
+    /// </summary>
+    public static Godot.Environment Sky() => _sky ??= new Godot.Environment
     {
-        var node = new ArenaNode { Name = "PaintArena", Layout = layout, Grid = new PaintGrid(layout.Panels) };
+        BackgroundMode = Godot.Environment.BGMode.Color,
+        BackgroundColor = new Color(0.71f, 0.78f, 0.88f),
+        AmbientLightSource = Godot.Environment.AmbientSource.Color,
+        AmbientLightColor = new Color(0.85f, 0.88f, 0.95f),
+        AmbientLightEnergy = 0.7f,
+        TonemapMode = Godot.Environment.ToneMapper.Linear,
+    };
+
+    public static ArenaNode Create(ArenaLayout layout, bool inWorld = false)
+    {
+        var node = new ArenaNode { Name = "PaintArena", Layout = layout, Grid = new PaintGrid(layout), _inWorld = inWorld };
         node.Build();
         return node;
+    }
+
+    /// <summary>Draws and reads another grid of the same layout (a match's shown grid: the server's paint and the player's own predictions); the texture follows on the next frame.</summary>
+    public void UseGrid(PaintGrid grid)
+    {
+        Grid = grid;
+        _uploaded = -1;
     }
 
     /// <summary>Paints a splat (arena-local); the texture follows on the next frame.</summary>
@@ -44,7 +76,13 @@ public partial class ArenaNode : Node3D
         _image = Image.CreateFromData(grid.Width, grid.Height, false, Image.Format.R8, grid.Cells);
         _texture = ImageTexture.CreateFromImage(_image);
         _uploaded = grid.Version;
-        var material = new ShaderMaterial { Shader = PaintShader };
+        var material = _material = new ShaderMaterial { Shader = _inWorld ? WorldShader : PaintShader };
+        if (_inWorld)
+        {
+            // the sandbox's sun (rotation -52, -35 degrees) as a direction towards it, in the arena's own frame
+            var toSun = -(Basis.FromEuler(new Vector3(Mathf.DegToRad(-52f), Mathf.DegToRad(-35f), 0f)) * Vector3.Forward);
+            material.SetShaderParameter("sun_dir", toSun);
+        }
         material.SetShaderParameter("paint_atlas", _texture);
         AddChild(new MeshInstance3D { Name = "Boxes", Mesh = BuildMesh(material), CastShadow = GeometryInstance3D.ShadowCastingSetting.On });
         AddChild(BuildCollision());

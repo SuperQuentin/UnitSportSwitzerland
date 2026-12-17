@@ -171,6 +171,8 @@ public partial class ClientWorld : Node3D, IOriginContainer
         (() => Player.WheelProbe.CheckRequested, () => Player.WheelProbe.Check(GetParent())),
         // the news packs synced from a loopback server into a scratch folder (#2347)
         (() => Npc.News.NewsCheck.Requested, Npc.News.NewsCheck.Run),
+        // one request to the model the settings name; needs the real llama-server and model, so tools/npc-local-check.sh, never the quick tier (#2377)
+        (() => Npc.Check.NpcModelCheck.Requested, Npc.Check.NpcModelCheck.Run),
         // the network rules' own self-checks: vision interest and remote interpolation
         (() => Has("--interestcheck"), () => Verdict("interestcheck", Interest.SelfCheck() & RemoteInterpolator.SelfCheck())),
         // --frame earth's line of sight on the real cube pyramid (#1513): Mont Blanc from La Dôle, valley floors hidden
@@ -1599,7 +1601,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
                 p => Ground is { } gr && gr.TryGetHeight(p, out float h) ? h : null));
             Adventure.Places.AtlasPage.Register();
             Adventure.Places.AdventureMap.Me = () => LocalPlayer is { } me
-                ? (me.Global, _worldOrigin is { } o ? o.TrueYaw(me.GlobalPosition, me.GlobalRotation.Y) : me.GlobalRotation.Y) : null;
+                ? (PaintArena.PaintManager.Instance?.ReturnPlace ?? me.Global, _worldOrigin is { } o ? o.TrueYaw(me.GlobalPosition, me.GlobalRotation.Y) : me.GlobalRotation.Y) : null;
             Adventure.Places.AdventureMap.PlaceSearch = () => _places?.SetOpen(true);
             if (Adventure.Places.PlacesCheck.Requested) AddChild(new Adventure.Places.PlacesCheck(items, () => LocalPlayer));
             if (Adventure.Places.PlacesNetProbe.Role != null) AddChild(new Adventure.Places.PlacesNetProbe(items));
@@ -1692,6 +1694,13 @@ public partial class ClientWorld : Node3D, IOriginContainer
         versteckis.Source = () => _chunks?.Source;
         versteckis.GroundAt = p => Ground is { } gr && gr.TryGetSurface(p, out float h) ? h : null;
         AddChild(versteckis);
+        var paintClient = PaintArena.PaintManager.CreateClient();   // World/Paint: the lobby's games and the arena the player is sent into (#2408 phase 2)
+        paintClient.Origin = origin;
+        paintClient.LocalPlayer = () => _onFoot ? LocalPlayer : null;
+        paintClient.Inventory = () => _items?.Inventory;
+        paintClient.Teleport = at => _teleporter?.TeleportTo(at, "back from the paint arena") == true;
+        AddChild(paintClient);
+        if (PaintArena.PaintNetProbe.Role != null && _items != null) AddChild(new PaintArena.PaintNetProbe(_items));
         if (Adventure.Versteckis.VersteckisCheck.Requested && _items != null) AddChild(new Adventure.Versteckis.VersteckisCheck(_items, () => LocalPlayer));
         if (Adventure.Versteckis.VersteckisNetProbe.Role != null && _items != null) AddChild(new Adventure.Versteckis.VersteckisNetProbe(_items));
         if (Adventure.Versteckis.VersteckisBotProbe.Requested && _items != null) AddChild(new Adventure.Versteckis.VersteckisBotProbe(_items));
@@ -2297,7 +2306,8 @@ public partial class ClientWorld : Node3D, IOriginContainer
         travel.Refused += why => Toast(why);
         Adventure.Navigation.NavTarget.GroundAt = ground;
         Adventure.Navigation.AdventureCompass.Me = () => _onFoot && LocalPlayer is { } me ? me.Global : null;
-        Adventure.Navigation.AdventureCompass.PeerAt = peer => _players?.GetNodeOrNull<FootPlayer>(peer.ToString()) is { } body ? body.Global : null;
+        // no party member's pip inside a paint match: a hidden swimmer would show on it (#2408)
+        Adventure.Navigation.AdventureCompass.PeerAt = peer => !PaintArena.PaintManager.InArena && _players?.GetNodeOrNull<FootPlayer>(peer.ToString()) is { } body ? body.Global : null;
         Adventure.Navigation.TargetMarker.Origin = () => _worldOrigin;
         Avatar.AircraftCockpit.Origin = () => _worldOrigin;
         Adventure.Navigation.GuidingWind.Body = () => _onFoot ? LocalPlayer : null;
@@ -2868,6 +2878,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         }
         if (@event.IsActionPressed(PlayerInput.InteractMount))
         {
+            if (PaintArena.PaintManager.InArena) return;   // the arena has nothing to interact with, and no travel menu (#2408)
             if (_onFoot && LocalPlayer is { } lp && lp.TryInteract()) return;
             // A pad has no spare face button for the picker, so Y still opens it when there is
             // nothing to act on. A keyboard player is told where it went instead of being
@@ -3188,8 +3199,11 @@ public partial class ClientWorld : Node3D, IOriginContainer
                     if (at is { HasDoor: true, DoorOpen: true }) yield return (PlayerInput.CarDoor, "Close the door");
                 }
                 if (!Permissions.InMatch) yield return (PlayerInput.RideMenu, "Travel");
-                yield return (PlayerInput.Inventory, "Inventory");
-                yield return (PlayerInput.Teleport, "Map");
+                if (!PaintArena.PaintManager.InArena)   // the arena has no pack, map or quick menu to point at (#2408)
+                {
+                    yield return (PlayerInput.Inventory, "Inventory");
+                    yield return (PlayerInput.Teleport, "Map");
+                }
                 if (!Permissions.InMatch)
                 {
                     // a pad's spectator is a hold of the same button
@@ -3200,7 +3214,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
             }
         }
         // the quick menu (#840): activities, invites and the rest, from anywhere
-        yield return (PlayerInput.QuickMenu, "Quick menu");
+        if (!PaintArena.PaintManager.InArena) yield return (PlayerInput.QuickMenu, "Quick menu");
         yield return (PlayerInput.Help, "All controls");
     }
 

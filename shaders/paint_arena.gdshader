@@ -1,4 +1,10 @@
 shader_type spatial;
+// IN_WORLD (#2408, a networked match): the arena hangs in the world's sky, whose sun, ambient and sky reflections are the valley's, not the sandbox's tuned set, and washed the
+// faces to white. The variant ignores the world's lights and ambient and lights itself as the sandbox does (a fixed sun in the arena's own frame, a fixed ambient), so a
+// face reads the same grey in a match and in the sandbox. ArenaNode.Create(layout, inWorld: true) defines it.
+#ifdef IN_WORLD
+render_mode ambient_light_disabled;
+#endif
 // The paint arena's one material (#2408, docs/notes/combat/paint-arena.md). The mesh is built once; the paint is a
 // texture: one R8 texel per 0.25 m cell (0 none, 1 team A, 2 team B), a panel's cells a rectangle of the atlas.
 // Inputs per vertex: UV2 = atlas position in cells, CUSTOM0 = (x, y, width, height) of the panel's rectangle in
@@ -21,8 +27,12 @@ uniform vec3 colour_b : source_color = vec3(0.08, 0.38, 1.0);
 uniform float edge_noise = 0.55;     // how far the noise moves the edge, in coverage
 uniform float rim_strength = 0.34;  // the raised rim's normal tilt
 uniform float wetness = 1.0;         // 0 dry .. 1 wet gloss
+uniform float shadow_share = 1.0;   // 1: the arena receives the sun's shadows (the sandbox); 0: lit flat (an arena in the world's own lights, whose bias is not tuned for thin boxes)
 uniform float toon_edge = 0.08;
 uniform float toon_rim = 0.22;
+uniform vec3 sun_dir = vec3(0.45, 0.78, 0.43);   // arena-local, towards the sun (IN_WORLD)
+uniform float sun_energy = 0.5;
+uniform float ambient_level = 0.2;   // a face away from the sun reads about 0.3 of a lit one, as the sandbox's do (a floor 184, its shaded side 104 of 255), never near white
 
 varying vec2 atlas_cell;
 varying flat vec4 panel_rect;
@@ -106,14 +116,31 @@ void fragment() {
 	ALBEDO = albedo;
 	ROUGHNESS = rough;
 	SPECULAR = 0.5;
+#ifdef IN_WORLD
+	// the sandbox's lighting by hand: ambient, one toon sun band, the rim and the wet highlight, all as emission over a black diffuse
+	vec3 sun = normalize((VIEW_MATRIX * MODEL_MATRIX * vec4(sun_dir, 0.0)).xyz);
+	float ndl_w = dot(NORMAL, sun);
+	float lit_w = smoothstep(0.0, toon_edge, ndl_w);
+	float rim_w = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 4.0);
+	float gloss_w = smoothstep(0.5, 0.7, 1.0 - rough);
+	float spec_w = pow(max(dot(NORMAL, normalize(sun + VIEW)), 0.0), 22.0);
+	vec3 glow = albedo * (ambient_level + sun_energy * lit_w);
+	glow += albedo * smoothstep(0.45, 0.55, rim_w) * lit_w * toon_rim * sun_energy;
+	glow += vec3(sun_energy * 0.75) * gloss_w * smoothstep(0.34, 0.46, spec_w) * lit_w;
+	ALBEDO = vec3(0.0);
+	SPECULAR = 0.0;
+	EMISSION = glow;
+#endif
 }
 
+#ifndef IN_WORLD
 void light() {
 	float ndl = dot(NORMAL, LIGHT);
 	// near the terminator the shadow term fades out: a face edge-on to the sun self-shadows in stripes
 	float shadow = LIGHT_IS_DIRECTIONAL
 		? mix(1.0, smoothstep(0.3, 0.6, ATTENUATION), smoothstep(0.1, 0.35, ndl))
 		: ATTENUATION;
+	shadow = mix(1.0, shadow, shadow_share);
 	float lit = smoothstep(0.0, toon_edge, ndl) * shadow;
 	DIFFUSE_LIGHT += lit * LIGHT_COLOR / PI;
 	float rim = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 4.0);
@@ -125,3 +152,4 @@ void light() {
 	float slide = 0.5 + 0.5 * sin(dot(NORMAL.xz, vec2(7.0, 5.0)) + dot(VIEW.xz, vec2(3.0, 2.0)) + TIME * 0.9);
 	SPECULAR_LIGHT += gloss * smoothstep(0.34, 0.46, spec * (0.75 + 0.5 * slide)) * lit * LIGHT_COLOR * 0.75 / PI;
 }
+#endif

@@ -1176,9 +1176,10 @@ public partial class InventoryUi : CanvasLayer
         ProcessCrafting(dt);
         PlaceForTouch();
         StepHotbar();
-        _hotbar.Visible = ItemsActive && !IsOpen && Scope == null && _hotbarOn;
+        bool arena = PaintArena.PaintManager.InArena;   // a paint match has no item slot, cash or held-item name: the marker is the only thing carried (#2408)
+        _hotbar.Visible = ItemsActive && !IsOpen && Scope == null && _hotbarOn && !arena;
         _cashHud.Visible = _hotbar.Visible;
-        _chip.Visible = ItemsActive && !IsOpen && Scope == null && !_alwaysBar;
+        _chip.Visible = ItemsActive && !IsOpen && Scope == null && !_alwaysBar && !arena;
         _readoutPanel.Visible = Readout != null && !IsOpen;
         if (Readout != null) _readout.Text = Readout;
 
@@ -1193,7 +1194,7 @@ public partial class InventoryUi : CanvasLayer
         }
 
         _heldNameTimer -= dt;
-        _heldName.Visible = ItemsActive && !IsOpen && _hotbarOn;
+        _heldName.Visible = ItemsActive && !IsOpen && _hotbarOn && !arena;
         _heldName.Modulate = new Color(1, 1, 1, Mathf.Clamp(_heldNameTimer / 0.4f, 0f, 1f));
         _toastTimer -= dt;
         _toast.Visible = PlayerPresent;

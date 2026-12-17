@@ -24,10 +24,12 @@ in VR, **new** planned VR-native way. The work is tracked in #440 (prompts #435,
 
 | Action | Kb / Pad | VR now | VR target |
 |---|---|---|---|
-| paint arena (#2408, only inside `--paintarena`): fire the marker | left mouse / right trigger (hold) | gap: not built | the marker gripped, the trigger fires |
-| paint arena: charged shot (hold to charge to 0.9 s, let go to fire; dive cancels it) | right mouse (`AimItem`) / left bumper | gap: not built | the off-hand grip held on the marker, released to fire |
-| paint arena: dive into own paint, swim, climb a painted wall | Ctrl or C / left trigger (hold); Jump hops out | gap: not built | the grip button, held |
-| paint arena: reset the arena, start or stop the 3 minute timer | Backspace, Delete / D-pad up, D-pad right | gap: not built | wrist menu entries |
+| paint arena (#2408, inside a match or the sandbox): fire the marker | left mouse / right trigger (hold) | ok (step 16): the right trigger (`XrPad.RightPull`, read by `PaintVrKeys`); the shot leaves the hand that holds the marker, along it (`FootPlayer.PaintAimRay` through `XrSession.ItemHand`, the gun rule of #460) | keep |
+| paint arena: charged shot (hold to charge to 0.9 s, let go to fire; dive cancels it) | right mouse (`AimItem`) / left bumper | ok (step 16): B held, let go fires (the left trigger is the dive here, so the charge is not the pad's left bumper) | keep |
+| paint arena: dive into own paint, swim, climb a painted wall | Ctrl or C / left trigger (hold); Jump hops out | ok (step 16): the left trigger held, with a short blink (`XrSession.Blink`) as the body changes size; A hops out | keep |
+| paint arena: reset the arena, start or stop the 3 minute timer | Backspace, Delete / D-pad up, D-pad right | gap: sandbox only, a match has no reset | wrist menu entries |
+| paint arena match (#2408 step 16): the clock and the score line (hidden until the reveal) | on the screen | ok: the wrist menu entry "Paint match: clock and score" floats it as a notice (`PaintManager.WristLine`) | keep |
+| paint arena match: reveal and results, Again / Leave | the buttons (mouse, keys, pad focus) | ok: the reveal moves no camera in VR (the player stays where the head is; the bar and the table are the panel in front); A stays for another round, B leaves, the buttons are labelled with them | keep |
 | move_* / sprint | WASD, L stick / Shift, L3 | ok: L stick head-relative, L3, or arc teleport (setting, #439) | room-scale walking |
 | look / turn | mouse, R stick | ok: head + snap 15/30/45° or smooth (setting, #439) | keep |
 | jump | Space / A | ok: A | keep |

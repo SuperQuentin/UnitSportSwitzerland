@@ -256,6 +256,7 @@ public partial class ItemEvents : Node
     {
         if (PlayerHits.Hit.Parse(extra) is not { } hit || hit.Victim == sender) return;
         if (!Combat.PvpRules.Allows(sender, hit.Victim)) return;
+        if (PaintArena.PaintManager.Server is { } paint && (paint.InsideOf(sender) != 0 || paint.InsideOf(hit.Victim) != 0)) return;   // a paint match has its own hits (#2408)
         if (Weapons.Get(hit.Weapon) is not { } weapon || hit.Damage > weapon.MaxHit + 0.5f) return;
         var shooter = GetNodeOrNull<FootPlayer>("../Players/" + Net.PlayerReplication.NodeName(sender));
         // a bot's body is npc_1_n (#837), a player's its peer id

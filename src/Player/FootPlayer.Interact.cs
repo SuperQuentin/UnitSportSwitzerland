@@ -46,7 +46,7 @@ public partial class FootPlayer
     /// <summary>Another player looked at, online (#495): challenge them or take their challenge, their body outlined.</summary>
     public Interaction? FighterInteraction()
     {
-        if (UnitSport.Vehicles.VehicleReach.Current != null || UnitSport.Combat.FightManager.Client is not { } fights || !UnitSport.Net.NetLink.Online(this)) return null;
+        if (PaintMode != null || UnitSport.Vehicles.VehicleReach.Current != null || UnitSport.Combat.FightManager.Client is not { } fights || !UnitSport.Net.NetLink.Online(this)) return null;
         // the Älplerfest's ring (#1269) before another player: the queue for a bout
         if (RingInteraction() is { } ring) return ring;
         if (PointedFighter() is not { } rival || NetId(rival.Name) is not { } id) return null;

@@ -60,6 +60,29 @@ public static class RampCheck
             Expect("apart", gore > 0.2 && gore < 12, string.Create(inv, $"widening: the exit's gore, up to {gore:F2} m left of the ramp"));
         }
 
+        // 1b. the gore's outline and the added lane's edges ease from G into the ramp's heading (#2480): level at G, the ramp's
+        // slope where its ribbon starts, never swinging back past either end; an entrance's (G after the ramp's end) the same
+        {
+            static double Slope(double s, double s0, double t0, double s1, double t1, double m1) =>
+                (RampPlanner.Ease(s + 0.01, s0, t0, s1, t1, m1) - RampPlanner.Ease(s - 0.01, s0, t0, s1, t1, m1)) / 0.02;
+            bool ends = Math.Abs(RampPlanner.Ease(100, 100, 4, 140, 6, 0.1) - 4) < 1e-9 && Math.Abs(RampPlanner.Ease(140, 100, 4, 140, 6, 0.1) - 6) < 1e-9;
+            double atG = Slope(100.02, 100, 4, 140, 6, 0.1), atEnd = Slope(139.98, 100, 4, 140, 6, 0.1);
+            Expect("ease", ends && Math.Abs(atG) < 0.01 && Math.Abs(atEnd - 0.1) < 0.01,
+                string.Create(inv, $"exit: from G level (slope {atG:F3}) into the ramp's 0.100 (slope {atEnd:F3}), ends kept"));
+            double entG = Slope(139.98, 140, 4, 100, 6, -0.1), entEnd = Slope(100.02, 140, 4, 100, 6, -0.1);
+            Expect("ease", Math.Abs(entG) < 0.01 && Math.Abs(entEnd + 0.1) < 0.01,
+                string.Create(inv, $"entrance: level at G (slope {entG:F3}), the ramp's -0.100 at its end (slope {entEnd:F3})"));
+            bool monotone = true;
+            double prev = 4;
+            for (double x = 100; x <= 140; x += 0.5)
+            {
+                double t = RampPlanner.Ease(x, 100, 4, 140, 6, 2.0);   // a ramp leaving far steeper than the chord
+                if (t < prev - 1e-9 || t > 6 + 1e-9) monotone = false;
+                prev = t;
+            }
+            Expect("ease", monotone, "a steep ramp: the line never swings back past G's offset or the ramp's");
+        }
+
         // 2. an entrance at x 300 and an exit at x 420: one weaving lane
         {
             var (stats, _, _, _, _) = Scene(

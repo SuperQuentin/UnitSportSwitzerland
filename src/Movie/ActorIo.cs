@@ -18,7 +18,7 @@ public static class ActorIo
         "RideKindId", "CarSetupId", "TuningBits", "DoorsOpen", "TrailerCode", "RidingWith", "SeatIndex", "DeckOn",
         "DeckSection", "HeldItemId", "ItemAction", "PoseKind", "HeadwearId", "OutfitBits", "AppearanceBits", "DanceId",
         "FightPose", "HeldRadio", "BackItemId", "CarRadio", "CarCd", "Down", "RadioVolume", "PhoneState",
-        "AuraPose", "LiftLine", "LiftCarrier", "DeviceKind", "SchwingPose", "FursuitCode", "HeldFace",
+        "AuraPose", "LiftLine", "LiftCarrier", "DeviceKind", "SchwingPose", "FursuitCode", "HeldFace", "PaintPoseBits",
     };
 
     public const int RideKind = 0, RidingWith = 5;
@@ -67,6 +67,7 @@ public static class ActorIo
         n[25] = p.LiftLine; n[26] = p.LiftCarrier;
         n[27] = p.DeviceKind;
         n[28] = p.SchwingPose;
+        n[31] = p.PaintPoseBits;
         n[30] = p.HeldFace;   // #2168; slot 29 is FursuitCode's string (#2178)
         s.Str[7] = p.DeckOn; s.Str[17] = p.HeldRadio; s.Str[20] = p.CarCd;
         s.Str[29] = p.FursuitCode ?? "";
@@ -93,6 +94,7 @@ public static class ActorIo
         p.DeviceKind = n.Length > 27 ? (int)n[27] : 0;
         p.SchwingPose = n.Length > 28 ? (int)n[28] : 0;
         p.HeldFace = n.Length > 30 ? (int)n[30] : 0;
+        p.PaintPoseBits = n.Length > 31 ? (int)n[31] : 0;
         if (p.DeckOn != s.Str[7]) p.DeckOn = s.Str[7];
         if (p.HeldRadio != s.Str[17]) p.HeldRadio = s.Str[17];
         if (p.CarCd != s.Str[20]) p.CarCd = s.Str[20];

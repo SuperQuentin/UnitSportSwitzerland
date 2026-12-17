@@ -36,7 +36,22 @@ public sealed class PaintGrid
         public bool Paintable, Scoring;
     }
 
+    /// <summary>A solid that stops paint, in millimetres: an axis-aligned box and, for a wedge, its slope plane <c>N.p &lt;= D</c>.</summary>
+    private struct Solid
+    {
+        public int MinX, MinY, MinZ, MaxX, MaxY, MaxZ;
+        public bool Ramp;
+        public long Nx, Ny, Nz, D;
+    }
+
+    /// <summary>How far (mm) a cell's end of the line of sight is lifted off its surface.</summary>
+    private const int LiftMm = 10;
+
     private readonly Rt[] _rt;
+    private readonly Solid[]? _solids;
+    private readonly int[]? _panelSolid;   // the solid each panel belongs to
+    private int[] _near = [];              // scratch: the solids that can stop the splat being applied
+    private int _nearCount;
     private readonly PaintPanel[] _panels;
     private readonly Vector3[] _unitNormal;
     private readonly int[] _scoring = new int[3];   // per team (0 = unpainted) over scoring cells
@@ -50,8 +65,28 @@ public sealed class PaintGrid
     /// <summary>Bumped whenever a cell changed: what a texture upload watches.</summary>
     public int Version { get; private set; }
 
-    public PaintGrid(IReadOnlyList<PaintPanel> panels)
+    /// <summary>
+    /// A grid whose paint is stopped by the layout's solids: a cell is painted only when a straight line from the splat to it
+    /// (the cell's end lifted 1 cm off its surface) crosses no solid other than the one the cell is on. Every peer must build its grid
+    /// this way, or the checksums differ. (The panels-only constructor paints through walls: the plain geometry tests use it.)
+    /// </summary>
+    public PaintGrid(ArenaLayout layout) : this(layout.Panels, layout)
     {
+    }
+
+    public PaintGrid(IReadOnlyList<PaintPanel> panels) : this(panels, null)
+    {
+    }
+
+    private PaintGrid(IReadOnlyList<PaintPanel> panels, ArenaLayout? layout)
+    {
+        if (layout != null)
+        {
+            _solids = new Solid[layout.Boxes.Count];
+            for (int i = 0; i < _solids.Length; i++) _solids[i] = MakeSolid(layout.Boxes[i]);
+            _panelSolid = [.. layout.PanelBox];
+            _near = new int[_solids.Length];
+        }
         int n = panels.Count;
         _rt = new Rt[n];
         _panels = new PaintPanel[n];
@@ -87,6 +122,23 @@ public sealed class PaintGrid
             if (_rt[i].Paintable && _rt[i].Scoring) ScoringCells += _rt[i].Cu * _rt[i].Cv;
         }
         _scoring[0] = ScoringCells;
+    }
+
+    private static Solid MakeSolid(ArenaBox b)
+    {
+        var mn = b.MinMm; var mx = b.MaxMm;
+        var s = new Solid { MinX = mn.X, MinY = mn.Y, MinZ = mn.Z, MaxX = mx.X, MaxY = mx.Y, MaxZ = mx.Z, Ramp = b.Ramp != ArenaRamp.None };
+        if (!s.Ramp) return s;
+        // the slope plane: through the low edge, normal (run up, rise toward the low end), as ArenaLayout's float planes
+        long rise = mx.Y - mn.Y;
+        switch (b.Ramp)
+        {
+            case ArenaRamp.PosX: (s.Nx, s.Ny, s.Nz) = (-rise, mx.X - mn.X, 0); s.D = s.Nx * mn.X + s.Ny * mn.Y; break;
+            case ArenaRamp.NegX: (s.Nx, s.Ny, s.Nz) = (rise, mx.X - mn.X, 0); s.D = s.Nx * mx.X + s.Ny * mn.Y; break;
+            case ArenaRamp.PosZ: (s.Nx, s.Ny, s.Nz) = (0, mx.Z - mn.Z, -rise); s.D = s.Nz * mn.Z + s.Ny * mn.Y; break;
+            default: (s.Nx, s.Ny, s.Nz) = (0, mx.Z - mn.Z, rise); s.D = s.Nz * mx.Z + s.Ny * mn.Y; break;
+        }
+        return s;
     }
 
     private static Rt Prepare(PaintPanel p, int index)
@@ -205,7 +257,12 @@ public sealed class PaintGrid
     /// <c>s.Team</c> (new or taken from the other team); their atlas indices are added to <paramref name="changed"/>.
     /// Allocates nothing (the outline lives on the stack).
     /// </summary>
-    public int Apply(in Splat s, List<int>? changed = null)
+    public int Apply(in Splat s, List<int>? changed = null) => Paint(s, changed, true);
+
+    /// <summary>The cells <see cref="Apply"/> would change, added to <paramref name="cells"/> as atlas indices; nothing is painted. Returns how many.</summary>
+    public int Cover(in Splat s, List<int> cells) => Paint(s, cells, false);
+
+    private int Paint(in Splat s, List<int>? changed, bool apply)
     {
         if (s.Team == PaintTeam.None || s.Radius <= 0) return 0;
         int radiusCm = Math.Min(s.Radius, MaxRadiusCm);
@@ -215,6 +272,7 @@ public sealed class PaintGrid
         Span<int> disc = stackalloc int[Discs * 4];   // x, y, z, radius^2 of each disc
         BuildOutline(disc, cx, cy, cz, rad, s.Seed);
         long core2 = disc[3];
+        if (_solids != null) Gather(cx, cy, cz, rad);
 
         byte team = (byte)s.Team;
         int gained = 0;
@@ -252,15 +310,104 @@ public sealed class PaintGrid
                     int idx = row + i;
                     byte old = Cells[idx];
                     if (old == team) continue;
-                    Cells[idx] = team;
-                    if (r.Scoring) { _scoring[old]--; _scoring[team]++; }
+                    if (_nearCount > 0 && Shadowed(p, in r, cx, cy, cz, (int)(r.Ox + ux + vx), (int)(r.Oy + uy + vy), (int)(r.Oz + uz + vz))) continue;
                     gained++;
                     changed?.Add(idx);
+                    if (!apply) continue;
+                    Cells[idx] = team;
+                    if (r.Scoring) { _scoring[old]--; _scoring[team]++; }
                 }
             }
         }
-        if (gained > 0) Version++;
+        if (apply && gained > 0) Version++;
         return gained;
+    }
+
+    /// <summary>Collects into <see cref="_near"/> the solids that touch the splat's sphere and do not hold its centre (one that does cannot hide it).</summary>
+    private void Gather(int cx, int cy, int cz, int rad)
+    {
+        _nearCount = 0;
+        var solids = _solids!;
+        for (int k = 0; k < solids.Length; k++)
+        {
+            ref readonly var b = ref solids[k];
+            if (b.MaxX < cx - rad || b.MinX > cx + rad || b.MaxY < cy - rad || b.MinY > cy + rad || b.MaxZ < cz - rad || b.MinZ > cz + rad) continue;
+            bool inside = cx > b.MinX && cx < b.MaxX && cy > b.MinY && cy < b.MaxY && cz > b.MinZ && cz < b.MaxZ
+                && (!b.Ramp || b.Nx * cx + b.Ny * cy + b.Nz * cz < b.D);
+            if (!inside) _near[_nearCount++] = k;
+        }
+    }
+
+    /// <summary>Whether a solid (not the one panel <paramref name="p"/> is on) lies across the line from the splat's centre to the cell at (x, y, z), lifted off its surface.</summary>
+    private bool Shadowed(int p, in Rt r, int cx, int cy, int cz, int x, int y, int z)
+    {
+        x += (int)(r.Nx * LiftMm / r.NLen); y += (int)(r.Ny * LiftMm / r.NLen); z += (int)(r.Nz * LiftMm / r.NLen);
+        int own = _panelSolid![p];
+        for (int n = 0; n < _nearCount; n++)
+        {
+            int k = _near[n];
+            if (k != own && Crosses(in _solids![k], cx, cy, cz, x, y, z)) return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// Whether the segment (ax, ay, az) to (bx, by, bz) passes through the solid's inside: clips the parameter range [0, 1] by each slab,
+    /// every bound a fraction of two longs compared by cross-multiplying (exact, no float). Touching a face or an edge is not crossing.
+    /// </summary>
+    private static bool Crosses(in Solid b, int ax, int ay, int az, int bx, int by, int bz)
+    {
+        long n0 = 0, d0 = 1, n1 = 1, d1 = 1;   // t0 = n0/d0, t1 = n1/d1
+        for (int axis = 0; axis < 3; axis++)
+        {
+            long a = axis == 0 ? ax : axis == 1 ? ay : az, e = (axis == 0 ? bx : axis == 1 ? by : bz) - a;
+            long lo = axis == 0 ? b.MinX : axis == 1 ? b.MinY : b.MinZ, hi = axis == 0 ? b.MaxX : axis == 1 ? b.MaxY : b.MaxZ;
+            if (e == 0) { if (a <= lo || a >= hi) return false; continue; }
+            long enter, exit, den;
+            if (e > 0) { enter = lo - a; exit = hi - a; den = e; }
+            else { enter = a - hi; exit = a - lo; den = -e; }
+            if (enter * d0 > n0 * den) { n0 = enter; d0 = den; }
+            if (exit * d1 < n1 * den) { n1 = exit; d1 = den; }
+            if (n0 * d1 >= n1 * d0) return false;
+        }
+        if (b.Ramp)
+        {
+            long dist = b.D - (b.Nx * ax + b.Ny * ay + b.Nz * az), den = b.Nx * (bx - ax) + b.Ny * (by - ay) + b.Nz * (bz - az);
+            long num = dist;
+            if (den == 0) { if (dist <= 0) return false; }
+            else if (den < 0) { num = -dist; den = -den; if (num * d0 > n0 * den) { n0 = num; d0 = den; } }
+            else if (num * d1 < n1 * den) { n1 = num; d1 = den; }
+            if (n0 * d1 >= n1 * d0) return false;
+        }
+        return true;
+    }
+
+    /// <summary>Sets one cell without touching the counters: for a grid that only shows paint (<see cref="PaintShownGrid"/>), whose counts are never read.</summary>
+    internal void Show(int index, byte value) => Cells[index] = value;
+
+    /// <summary>Says the cells changed (a texture upload watches <see cref="Version"/>).</summary>
+    internal void Touch() => Version++;
+
+    /// <summary>
+    /// Replaces every cell with <paramref name="cells"/> (one byte a cell, the atlas as <see cref="Cells"/> has it) and recounts the scores.
+    /// False, and nothing changed, when its length is not the atlas's or a byte is not a team.
+    /// </summary>
+    public bool Load(ReadOnlySpan<byte> cells)
+    {
+        if (cells.Length != Cells.Length) return false;
+        foreach (byte c in cells) if (c > (byte)PaintTeam.B) return false;
+        cells.CopyTo(Cells);
+        _scoring[0] = _scoring[1] = _scoring[2] = 0;
+        for (int p = 0; p < _rt.Length; p++)
+        {
+            ref readonly var r = ref _rt[p];
+            if (!r.Paintable || !r.Scoring) continue;
+            for (int j = 0; j < r.Cv; j++)
+                for (int i = 0; i < r.Cu; i++)
+                    _scoring[Cells[(r.CellY + j) * Width + r.CellX + i]]++;
+        }
+        Version++;
+        return true;
     }
 
     /// <summary>The cell indices along <paramref name="axis"/> whose centre lies within <paramref name="rad"/> of the splat's centre.</summary>

@@ -150,6 +150,17 @@ public class PaintRulesTests
         Assert.Equal(PaintGrip.Tilt(-1.4f), -PaintTuning.MarkerTiltMax);
         Assert.Equal(0.3f, PaintGrip.Tilt(0.3f));
     }
+    [Fact]
+    public void The_vr_controllers_make_the_markers_intent()
+    {
+        var none = PaintVrKeys.Read(Vector2.Zero, 0f, 0f, false, 0f, 0f, false);
+        Assert.False(none.Fire || none.Dive || none.Charge || none.Jump);
+        Assert.True(PaintVrKeys.Read(Vector2.Zero, 0f, 0f, false, 0f, 0.9f, false).Fire);      // right trigger fires
+        Assert.True(PaintVrKeys.Read(Vector2.Zero, 0f, 0f, false, 0.9f, 0f, false).Dive);      // left trigger dives
+        Assert.False(PaintVrKeys.Read(Vector2.Zero, 0f, 0f, false, 0.9f, 0f, false).Fire);
+        Assert.True(PaintVrKeys.Read(Vector2.Zero, 0f, 0f, false, 0f, 0f, true).Charge);       // B charges
+        Assert.False(PaintVrKeys.Read(Vector2.Zero, 0f, 0f, false, 0.3f, 0.3f, false).Dive);   // a light touch is nothing
+    }
 
     // ---- shooting with the dive key held (#2408) ---------------------------------------------------------------
 

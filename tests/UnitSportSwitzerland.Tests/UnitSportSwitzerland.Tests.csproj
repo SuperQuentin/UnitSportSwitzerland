@@ -57,6 +57,7 @@
     <!-- whose rules hold at a place (#2216): the leaf lookup LocalHours reads the zone through -->
     <Compile Include="..\..\src\World\Rules\PlaceRules.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\World\Rules\JunctionTurns.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Player\DeckCarry.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Player\SpectatorSpeed.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Player\SpectatorFrame.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Player\TargetList.cs" Link="Game\%(Filename)%(Extension)" />
@@ -248,7 +249,7 @@
     <Compile Include="..\..\src\Combat\AuraRules.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Combat\AuraMatch.cs" Link="Game\%(Filename)%(Extension)" />
     <!-- the paint arena (#2408): the cell grid, the panels and boxes of an arena, rays against them; pure -->
-    <Compile Include="..\..\src\PaintArena\PaintTypes.cs;..\..\src\PaintArena\PaintGrid.cs;..\..\src\PaintArena\ArenaLayout.cs;..\..\src\PaintArena\PaintTuning.cs;..\..\src\PaintArena\PaintVitals.cs;..\..\src\PaintArena\PaintBallistics.cs;..\..\src\PaintArena\PaintRules.cs;..\..\src\PaintArena\PaintGrip.cs" Link="Game\PaintArena\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\PaintArena\PaintTypes.cs;..\..\src\PaintArena\PaintGrid.cs;..\..\src\PaintArena\ArenaLayout.cs;..\..\src\PaintArena\PaintTuning.cs;..\..\src\PaintArena\PaintVitals.cs;..\..\src\PaintArena\PaintBallistics.cs;..\..\src\PaintArena\PaintRules.cs;..\..\src\PaintArena\PaintWire.cs;..\..\src\PaintArena\PaintArc.cs;..\..\src\PaintArena\PaintHistory.cs;..\..\src\PaintArena\PaintMatchRules.cs;..\..\src\PaintArena\PaintMatchState.cs;..\..\src\PaintArena\PaintMatch.cs;..\..\src\PaintArena\PaintShownGrid.cs;..\..\src\PaintArena\PaintLobbies.cs;..\..\src\PaintArena\PaintGrip.cs;..\..\src\PaintArena\PaintSite.cs;..\..\src\PaintArena\PaintNetState.cs;..\..\src\PaintArena\PaintMatchView.cs" Link="Game\PaintArena\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Combat\AuraBody.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\BattleRoyale\BrStats.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Trainer\FtpDetector.cs" Link="Game\%(Filename)%(Extension)" />

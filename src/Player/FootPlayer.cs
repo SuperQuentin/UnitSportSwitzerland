@@ -678,7 +678,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     public int DrawnAppearance => _visualAppearance;
 
     /// <summary>The figure's colours with what it wears: the jersey of whoever owns it, the clothes it has on.</summary>
-    private Avatar.HumanPalette FigurePalette(int rider) => Avatar.HumanPalette.ForRider(rider) with { Outfit = new(OutfitBits) };
+    private Avatar.HumanPalette FigurePalette(int rider) => PaintKit(Avatar.HumanPalette.ForRider(rider) with { Outfit = new(OutfitBits) });
 
     /// <summary>The suit as a part of the keys that decide when a figure is drawn again (never null).</summary>
     private string FursuitKey => FursuitCode ?? "";
@@ -825,6 +825,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     private long _visualTuning;
     // the clothes a ride's rider was drawn in (#251): a change redraws the ride
     private long _visualOutfit;
+    private PaintArena.PaintTeam _visualKit;   // the team kit the figure was built in (#2408)
     private readonly Avatar.FigureWind _walkWind = new();
     /// <summary>Owner: seconds until every door open while getting in (the driver's, any left open) shuts.</summary>
     private float _shutDriverIn;
@@ -844,7 +845,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     /// The replicated properties sent only when they change (ride, seat, items, clothes, …). The movie
     /// recorder (#638) keeps the same set as events: <c>--moviecheck</c> fails if the two drift apart.
     /// </summary>
-    public static readonly string[] OnChangeProperties = { ".:RideKindId", ".:CarSetupId", ".:TuningBits", ".:DoorsOpen", ".:TrailerCode", ".:RidingWith", ".:SeatIndex", ".:DeckOn", ".:DeckSection", ".:HeldItemId", ".:ItemAction", ".:PoseKind", ".:HeadwearId", ".:OutfitBits", ".:AppearanceBits", ".:FursuitCode", ".:DeviceKind", ".:DanceId", ".:FightPose", ".:AuraPose", ".:SchwingPose", ".:HeldRadio", ".:BackItemId", ".:CarRadio", ".:CarCd", ".:Down", ".:RadioVolume", ".:PhoneState", ".:LiftLine", ".:LiftCarrier", ".:TrackLegs", ".:HeldFace" };
+    public static readonly string[] OnChangeProperties = { ".:RideKindId", ".:CarSetupId", ".:TuningBits", ".:DoorsOpen", ".:TrailerCode", ".:RidingWith", ".:SeatIndex", ".:DeckOn", ".:DeckSection", ".:HeldItemId", ".:ItemAction", ".:PoseKind", ".:HeadwearId", ".:OutfitBits", ".:AppearanceBits", ".:FursuitCode", ".:DeviceKind", ".:DanceId", ".:FightPose", ".:AuraPose", ".:SchwingPose", ".:PaintPoseBits", ".:HeldRadio", ".:BackItemId", ".:CarRadio", ".:CarCd", ".:Down", ".:RadioVolume", ".:PhoneState", ".:LiftLine", ".:LiftCarrier", ".:TrackLegs", ".:HeldFace" };
 
     // --- figure animation ---
     private Avatar.SkinnedFigure? _walker;
@@ -1515,6 +1516,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         replication.AddProperty(".:FightPose");
         replication.AddProperty(".:AuraPose");
         replication.AddProperty(".:SchwingPose");
+        replication.AddProperty(".:PaintPoseBits");
         replication.AddProperty(".:HeldRadio");
         replication.AddProperty(".:BackItemId");
         replication.AddProperty(".:Down");
@@ -1744,7 +1746,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         var kind = (RideKind)RideKindId;
         // a car is redrawn when its preset or garage parts change too (the garage's live preview, a remote tune)
         if (!force && _visual != null && kind == _visualKind && TuningBits == _visualTuning && CarSetupId == _visualSetup && TrailerCode == _visualTrailer
-            && OutfitBits == _visualOutfit && AppearanceBits == _visualAppearance && FursuitKey == _visualFursuit) return;
+            && OutfitBits == _visualOutfit && AppearanceBits == _visualAppearance && FursuitKey == _visualFursuit && PaintKitTeam == _visualKit) return;
 
         _visual?.QueueFree();
         _visual = null;
@@ -1754,6 +1756,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         _visualSetup = CarSetupId;
         _visualTuning = TuningBits;
         _visualOutfit = OutfitBits;
+        _visualKit = PaintKitTeam;
         _visualAppearance = AppearanceBits;
         _visualFursuit = FursuitKey;
         if (!IsMultiplayerAuthority()) FitRemoteBody(kind);
@@ -2028,7 +2031,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         bool silent = Core.RealClock.Now - LastNetState > SilentSeconds;
         // a passenger has no body of its own: it is in the vehicle; one walking about in it must not
         // be a wall the vehicle runs into on its driver's peer
-        bool off = silent || RidingWith != 0 || DeckOn != "" || Puppet;
+        bool off = silent || RidingWith != 0 || DeckOn != "" || Puppet || PaintGhost;   // another body of a paint match is not solid (#2408)
         if (_body.Disabled != off) _body.Disabled = off;
 
         // off a deck, the spot it last stood on one is forgotten: the next is taken as it comes
@@ -2343,7 +2346,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
 
     /// <summary>On foot and free to move the body: what an emote (#404), or any dance, needs.</summary>
     public bool CanEmote => Ride == RideKind.OnFoot && !KnockedOut && !Downed && !_sliding && !_swimming && !_carried && _deadTimer <= 0 && !InDuel
-        && PropWalk?.Invoke(this) == null;
+        && PaintMode == null && PropWalk?.Invoke(this) == null;   // no dance or gesture in a paint match: it moves the body
 
     /// <summary>Indoors, the chess type beat heard here (#370): E dances, as outdoors to any music.</summary>
     public bool RatBeatHere(bool heard) =>
@@ -2537,7 +2540,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     {
         int pose = ShownPose;   // a crevasse's figure is what its Anim.W names (#1372)
         // the figure chosen in the Character menu reaches the owner after the body was built (PublishAppearance): draw it again
-        if (AppearanceBits != _visualAppearance || FursuitKey != _visualFursuit) RefreshVisual();
+        if (AppearanceBits != _visualAppearance || FursuitKey != _visualFursuit || PaintKitTeam != _visualKit) RefreshVisual();
         if (_walker == null) return;
         // clothes put on or taken off (#251) are a new look
         if (_poseOutfit != OutfitBits)
@@ -2581,7 +2584,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         var hold = pose == PoseStride && dance == null && vr == null ? HoldPose(armed) : null;
         // both fists on the paint marker (#2408): bones only, from the view pitch
         var grip = pose is PoseStride or PoseAir && dance == null ? PaintGripArms() : null;
-        var key = new FootPoseKey(_walker, pose, Mathf.Round(Anim.X * 100f), phase, arm, blend, dance, Hat, _walkPalette, smooth, vr, point, wind, hold, SwordDrawn || PaintMode != null, grip);
+        var key = new FootPoseKey(_walker, pose, Mathf.Round(Anim.X * 100f), phase, arm, blend, dance, Hat, _walkPalette, smooth, vr, point, wind, hold, SwordDrawn || PaintFist, grip);
         // the hand is placed from fresh mounts every time the pose changes, even while a throttled
         // mesh waits: what carries or aims an item stays exact (cheap: joint math, no mesh)
         if (key != _mountsKey)
@@ -2606,7 +2609,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
             _poseKey = key;
             _poseWait = 0f;
             // a new look (clothes, hat, style, a finger out to point) is the only thing that builds a mesh
-            _walker.Show(new Avatar.FigureLook(_walkPalette, Hat: Hat, Point: point != null, Fist: SwordDrawn || PaintMode != null) { Smooth = smooth });
+            _walker.Show(new Avatar.FigureLook(_walkPalette, Hat: Hat, Point: point != null, Fist: SwordDrawn || PaintFist) { Smooth = smooth });
             switch (pose)
             {
                 case PoseTucked: Avatar.HumanMeshBuilder.PosePosed(_walker, Avatar.HumanPose.Tucked, arm, blend, wind); break;
@@ -2975,6 +2978,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         if (Ragdolled || Downed) return true;
         // in a fist fight (#495) or an aura battle (#907) the hands are busy
         if (InDuel) return true;
+        // a paint match (#2408): the marker is all there is; no free-roam interaction (a player, a pickup, a seat, a door, a radio, a dance) works in the arena
+        if (PaintMode != null) return true;
         // a ski lift (#912): board at its bottom station, on foot or on skis; let go of a drag lift
         if (TryLift()) return true;
         // on a crane's ladder nothing; at its controls, let go of them (#618)
@@ -4830,6 +4835,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     private bool RescueFromVoid(double delta)
     {
         _sinceSnapWarning += delta;
+        // in a paint match (#2408) the arena stands in the sky on purpose, and the body has no terrain to wait for
+        if (PaintMode != null) return false;
         // down a hidden crevasse (#1372): ten metres under the ground on purpose, the slot's own collision holds the body
         if (InCrevasse) return false;
         // creative flight through walls (#1002) goes into hills on purpose: back up once it lands

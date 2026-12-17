@@ -46,6 +46,12 @@ public partial class Sleepers : Node
     /// </summary>
     public event Action<long, string>? Proven;
 
+    /// <summary>
+    /// Server: true for a peer inside a paint arena (#2408): it is sent no sleeper while it plays (a body asleep on the ground would show in or under the arena
+    /// of a flat world) and gets the whole list again when it leaves (<see cref="SendList"/>).
+    /// </summary>
+    public Func<long, bool>? Away { get; set; }
+
     /// <summary>Server: the proven key (<see cref="PlayerKey.Fingerprint"/>) of a peer, or null (not proven, a bot).</summary>
     public string? KeyOf(long peer) => _keyOf.GetValueOrDefault(peer);
 
@@ -95,6 +101,15 @@ public partial class Sleepers : Node
     /// <summary>Server: a joining peer gets everyone asleep, and the challenge that proves who it is.</summary>
     public void SendTo(long peer)
     {
+        SendList(peer);
+        var nonce = PlayerKey.NewNonce();
+        _nonces[peer] = nonce;
+        RpcId(peer, MethodName.Challenge, nonce);
+    }
+
+    /// <summary>Server: <paramref name="peer"/> is told everyone asleep, replacing what it showed (a peer back from a paint arena).</summary>
+    public void SendList(long peer)
+    {
         var list = _book.All.OrderBy(s => s.Id).ToList();
         RpcId(peer, MethodName.Snapshot,
             list.Select(s => s.Id).ToArray(),
@@ -106,9 +121,6 @@ public partial class Sleepers : Node
             list.Select(s => s.Outfit).ToArray(),
             list.Select(s => s.Appearance).ToArray(),
             list.Select(s => s.Headwear).ToArray());
-        var nonce = PlayerKey.NewNonce();
-        _nonces[peer] = nonce;
-        RpcId(peer, MethodName.Challenge, nonce);
     }
 
     [Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
@@ -157,11 +169,17 @@ public partial class Sleepers : Node
     /// Server: a peer left; <paramref name="body"/> is its player (before it is freed), <paramref name="name"/>
     /// its display name (before the registry forgets it). A proven peer lies down where it was.
     /// </summary>
-    public void PeerLeft(long peer, Player.FootPlayer? body, string name)
+    public void PeerLeft(long peer, Player.FootPlayer? body, string name, (GlobalPos At, float Yaw)? returnPlace = null)
     {
         _nonces.Remove(peer);
         if (!_keyOf.Remove(peer, out var key) || body is null || body.Npc) return;
 
+        // a body in a paint match (#2408) stands in the sky: it lies down at the place it came from, which the match kept
+        if (returnPlace is { } back)
+        {
+            Lay(key, name, back.At, back.Yaw, body);
+            return;
+        }
         // a body that never sent a state has no place: its default is no ground anywhere (#1547)
         if (body.NetTime <= 0 || SleeperBook.Placeholder(body.NetGlobal))
         {
@@ -189,10 +207,27 @@ public partial class Sleepers : Node
         GD.Print($"[sleepers] {name} falls asleep at {s.At}");
     }
 
+    private void Lay(string key, string name, GlobalPos at, float yaw, Player.FootPlayer body) =>
+        Lay(key, name, at, yaw, body.OutfitBits, body.AppearanceBits, body.HeadwearId);
+
+    /// <summary>
+    /// Server: lays <paramref name="key"/>'s player down at <paramref name="at"/> (a paint match's return place, from the match or, after a crash, from
+    /// <c>user://paint_returns.json</c>): they wake there when that key proves again.
+    /// </summary>
+    public void Lay(string key, string name, GlobalPos at, float yaw, long outfit, int appearance, int headwear)
+    {
+        var s = _book.Lay(new Sleeper(0, key, name, at, yaw, 0, outfit, appearance, headwear), out var replaced);
+        if (replaced != null) Unshow(replaced.Id);
+        Show(s);
+        Save();
+        GD.Print($"[sleepers] {name} falls asleep at {s.At} (a paint match's return place)");
+    }
+
     private void Show(Sleeper s)
     {
         foreach (int p in Multiplayer.GetPeers())
         {
+            if (Away?.Invoke(p) == true) continue;
             var (x, y, z) = s.At.ToWire();
             RpcId(p, MethodName.Add, s.Id, s.NameShown(PlayerIds.Server), x, y, z, Lv95Grid.TrueYaw(s.At, s.Yaw), s.Rider, s.Outfit, s.Appearance, s.Headwear);
         }
@@ -200,7 +235,8 @@ public partial class Sleepers : Node
 
     private void Unshow(long id)
     {
-        foreach (int p in Multiplayer.GetPeers()) RpcId(p, MethodName.Remove, id);
+        foreach (int p in Multiplayer.GetPeers())
+            if (Away?.Invoke(p) != true) RpcId(p, MethodName.Remove, id);
     }
 
     private void Save()
@@ -259,6 +295,26 @@ public partial class Sleepers : Node
     /// <summary>Client: how many sleepers this client shows (checks).</summary>
     public int Count => _shown.Count;
 
+    private bool _hidden;
+
+    /// <summary>
+    /// Client: no sleeper is drawn while the player is in a paint arena (#2408). A flat world has no height between the sky and the ground, so a body asleep at the
+    /// spawn would lie in the arena; the server sends none while the player is in a match, this hides what it had sent before.
+    /// </summary>
+    public bool Hidden
+    {
+        get => _hidden;
+        set
+        {
+            if (_hidden == value) return;
+            _hidden = value;
+            foreach (var node in _visuals.Values) if (IsInstanceValid(node)) node.Visible = !value;
+        }
+    }
+
+    /// <summary>Client: how many sleepers are drawn now (checks): none while <see cref="Hidden"/>.</summary>
+    public int DrawnCount => _visuals.Values.Count(n => IsInstanceValid(n) && n.Visible);
+
     /// <summary>Client: whether a sleeper of this name is shown (checks).</summary>
     public bool Shows(string name) => _shown.Values.Any(s => s.Name == name);
 
@@ -275,6 +331,7 @@ public partial class Sleepers : Node
         var node = Draw(s);
         node.Position = _origin.ToWorld(s.At);
         node.Rotation = new Vector3(0, _origin.Frame.WorldYawOfGrid(s.At, s.Yaw), 0);
+        node.Visible = !_hidden;
         AddChild(node);
         _visuals[s.Id] = node;
     }

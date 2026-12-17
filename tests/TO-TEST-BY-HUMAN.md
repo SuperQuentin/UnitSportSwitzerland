@@ -25,6 +25,16 @@ Format: `- [ ] what to do → what should happen` under the feature's heading, w
 - [ ] Backspace resets, Delete starts the 3 minute timer and shows the result at zero → as described
 - [ ] Hearing: shot, splash, dive, swim loop, pop, empty click, splat and whistle → none harsh or too loud
 
+## Paint arena, phase 2 step 10: the arena in the sky (PR [#2490](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2490))
+
+Server with `--paintmatch --paintmin 2`, two clients (`/paint open`, `/paint join`, `/paint start`).
+- [ ] At the countdown the screen fades, you stand on your team's spawn platform in the arena high above the valley, the other player's marmot/figure is where they stand; the sky and horizon look right (no valley sounds, no markers on the compass).
+- [ ] Walk, jump, dive and swim exactly as in the sandbox; the other player's body is not solid (walk through them) and moves smoothly; shots are locked until the countdown ends (and do nothing yet: the next task).
+- [ ] `/paint leave` in the match, and the end of a match: fade, back at the place you left, pack and cash as they were; from inside a building you come back outside it.
+- [ ] Open the map during a match: your marker is at the place you will return to, not in the sky.
+- [ ] `/tp`, `/goto`, `/fly` and the ride menu are refused in the arena.
+- [ ] Kill a client in the arena and start it again: you lie where you started. Pad and VR: the HUD and the fade in a headset.
+
 ## Relief driver errands, trains (PR [#2449](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2449), [#2394](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2394))
 
 In a window on a server with the train lines (or offline with `--transit-dir` T1's lines), Lausanne (`--at 2537950,1152050 --date 2027-07-15 --time 12 --occasion none`):
@@ -2031,6 +2041,16 @@ The London leaves rebuilt with #2242 (`--cube-roads --cube-osm ...`, then `--cub
 - [ ] Start the game once that is up, then look in `user://news` → the index and the cantons' packs are there; start again offline → no error, same packs
 - [ ] With a free `NEWS_OTD_KEY` → the log says "siri ok" with some facts; compare three lines with the real disruptions
 
+## NPC language model download (PR [#2378](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2378), [#2377](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2377))
+
+Not offered to players until [#2345](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2345): run with `--npc-model-row` and a llama-server (`--npc-llama-server`) to see Settings > Data > NPC language model.
+
+- [ ] Download the real 2.1 GB model from Hugging Face; cancel at 30 %, start again, quit the game at 50 %, start again → the bar restarts after a cancel, resumes after the quit; at the end "Checking", then "Use it" is on and the file is in `user://models/npc`
+- [ ] With a full disk or a cut network → the row says why, "Try again" resumes
+- [ ] Delete → frees the file, the toggle goes back to the server's lines
+- [ ] Reach every button of the row with a gamepad (D-pad, A, B for the popups) and on the VR panel with the pad or the laser → focus never lost after a state change
+- [ ] On a Mac with Apple Silicon (macOS PR): the row's text names the Mac and 16 GB; the model answers
+
 ## London playtest's signals and signs ([#2438](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2438))
 
 London's leaves rebuilt from `--cube-network` with #2438, Cartoon, `--date 2027-07-15`.
@@ -2044,9 +2064,38 @@ In a window on the test region (`--frame flat --chunks <region> --origin 2912500
 - [ ] The parclo's motorway exits and entrances → exiting cars move into the added lane before the ramp, entering cars run on in it and move left before it closes; no path cutting across the gore
 - [ ] The Perly A1 branch bridge (`--origin 2910650,1317300`) → the right lane's edge line closes in over ~95 m, cars leave it before it ends, the one-lane road goes on in line
 
+## Motorway exit gore follows the turn path ([#2480](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2480))
+
+- [ ] Any motorway exit, best a sharp one (Perly's, or the test region's at `--origin 2912500,1319300`) → from the nose G, the ramp's edge line on the gore side and the added lane's outer edge curve into the ramp with no corner where the ramp starts; the gore's chevrons still sit between them
+
 ## London, Ontario's dual carriageways as one road with a median (PR [#2443](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2443), [#2439](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2439))
 
 The London store republished after #2443, Cartoon, `--date 2027-07-15 --time 13`.
 - [ ] Drive Wonderland Road through Southdale, Oxford and Sarnia both ways: one junction each, the median a kerbed island you cannot drive through, traffic keeping to its own side and turning left from the pockets.
 - [ ] Walk across a merged arm: one crosswalk per arm, the median's kerb no wall to step over.
 - [ ] Ride a bike along Upper Queen Street or Pond Mills Road: painted bike lanes; elsewhere no bike path that OSM does not map.
+
+## Paint arena match: other bodies, HUD, reveal, results (#2408 phase 2 steps 13 and 15)
+
+Three players on a `--paintmatch` server (or a real one).
+- [ ] Can you tell the two teams apart at 25 m from the front and from the back (colour and the triangle or disc), and does the kit go back to normal after the match?
+- [ ] Does a swimmer who keeps still in its paint vanish completely (no figure, name, steps, shadow, pip on the compass), and does it show as a bump when it swims fast and on a wall when it climbs?
+- [ ] Are the arena's greys as clear as in the sandbox (paint and cover read), and is the splatted edge in the colour of the team that hit you, with the text readable?
+- [ ] Does the clock (four figures a side), countdown, "Go!" and the last-10-seconds tick feel right; does the controls hint show for a moment, clear of everything, for keyboard and for a pad?
+- [ ] Reveal: does the bar fill from both sides and the winner read well (try a draw); results: Again and Leave with the mouse, the keyboard and a pad.
+- [ ] Is an invite card gone once you are in a match?
+
+## Paint arena: shooting from the dive, alone in a networked match (#2408 phase 2)
+
+`powershell tools/wt.ps1 2408-match net -Scratch -- --paintmatch --paintmin 1 --world fixture --chunks fixture:flat` (a headless server and one window), then Activities > Paint arena > open, start:
+- [ ] Hold the dive key and fire in your own paint, on a real link (a phone hotspot, 80 ms) → you pop out, shoot, and are back under; no shot is refused (the server log has no `refused ... fire:Diving`), and a friend on another PC sees you appear with the first shot and hide again, without flicker or a rattle of sounds.
+- [ ] The countdown of a real arena start (not a check) → no stutter at the "3, 2, 1", no hitch when the arena appears or when the reveal starts (a long frame is told in the client log as `[paint] long frame`).
+
+## Paint arena in VR (#2408 phase 2 step 16)
+
+Nobody had a headset: `--vrposecheck` and the unit tier ran, nothing below did. A Quest, `--paintmatch` server.
+- [ ] Right trigger fires from the hand that holds the marker, along that hand (not the head); the left trigger dives and a short blink hides the change of size; A jumps or hops out of the paint.
+- [ ] B held charges a shot, let go fires it; a dive cancels a charge. Does the left trigger as the dive feel right against the right trigger as the fire?
+- [ ] The wrist menu has "Paint match: clock and score" in a match, and it floats the clock.
+- [ ] The reveal moves no camera (no sickness) and the bar and the results are readable on the panel; A stays for another round, B leaves, and the pointer still works on the buttons.
+- [ ] The controls overlay (F1 or the wrist) lists the in-match group with the VR column.

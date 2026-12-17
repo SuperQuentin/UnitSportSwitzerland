@@ -96,6 +96,8 @@ public partial class XrWristMenu : CanvasLayer
             Entry(waiting > 0 ? $"Invites ({waiting})" : "Invites", null, () => Ui.ActivitiesScreen.Open(Ui.ActivitiesScreen.Tab.Invites));
             Entry("Activities: Battle Royale, races", null, () => Ui.ActivitiesScreen.Open(Ui.ActivitiesScreen.Tab.BattleRoyale));
         }
+        // a paint match (#2408): the controllers are the marker's, so its clock and the score line are here
+        if (PaintArena.PaintManager.InArena) Entry("Paint match: clock and score", null, () => _rig.Notice.Show(PaintArena.PaintManager.Instance?.WristLine() ?? ""));
         Entry("Inventory", PlayerInput.Inventory);
         Entry("Map and place search", PlayerInput.Teleport);
         if (onFoot) Entry("Map in your hand", null, () => _rig.ToggleHandMap());

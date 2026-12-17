@@ -15,6 +15,40 @@ namespace UnitSport.PaintArena;
 /// </summary>
 public static class PaintSounds
 {
+    /// <summary>
+    /// Builds one sound bank a call, in the order a match needs them, and says whether there are more: the countdown warms them a frame at a time, so the first shot, hit, dive or splat of a
+    /// match never synthesises its own sound in the middle of a frame (a 100 ms frame in Playing, #2408).
+    /// </summary>
+    public static bool Warm(ref int step)
+    {
+        switch (step++)
+        {
+            case 0: _ = Beep; break;
+            case 1: _ = Go; break;
+            case 2: _ = Tick; break;
+            case 3: _ = Shot; break;
+            case 4: _ = Splash; break;
+            case 5: _ = Hit; break;
+            case 6: _ = Dive; break;
+            case 7: _ = Pop; break;
+            case 8: _ = Splat; break;
+            case 9: _ = Respawn; break;
+            case 10: _ = Jump; break;
+            case 11: _ = Empty; break;
+            case 12: _ = Refuse; break;
+            case 13: _ = Fizzle; break;
+            case 14: _ = Release; break;
+            case 15: _ = ChargeLoop; break;
+            case 16: _ = SwimLoop; break;
+            case 17: _ = Whistle; break;
+            case 18: _ = Fill; break;
+            case 19: _ = Win; break;
+            case 20: _ = Draw; break;
+            default: return false;
+        }
+        return true;
+    }
+
     private static float Env(float t, float attack, float decay) => t < attack ? t / attack : MathF.Exp(-(t - attack) * decay);
 
     private static SfxBank Bank(string name, int count, float seconds, int seed, Func<Random, int, float[]> make, float pitchJitter = 0.04f, float volumeJitterDb = 1.5f) =>
@@ -272,6 +306,64 @@ public static class PaintSounds
         return s;
     });
 
-    private static SfxBank? _shot, _splash, _dive, _pop, _hit, _splat, _whistle, _respawn, _jump, _empty, _refuse, _fizzle, _release;
+    /// <summary>The countdown's beep, 5 to 1: one round bubble, a touch lower each variant.</summary>
+    public static SfxBank Beep => _beep ??= Bank("paint countdown beep", 3, 0.22f, 21096, (rng, n) =>
+    {
+        var s = new float[n];
+        Bubble(s, 0, 520f + 40f * (float)rng.NextDouble(), 700f, 0.05f, 11f, 0.7f);
+        return s;
+    }, pitchJitter: 0.01f);
+
+    /// <summary>"Go": a bubble that climbs a fifth, with a pop on top.</summary>
+    public static SfxBank Go => _go ??= Bank("paint go", 2, 0.5f, 21097, (rng, n) =>
+    {
+        var s = new float[n];
+        Bubble(s, 0, 520f, 1040f, 0.06f, 7f, 0.55f);
+        Bubble(s, (int)(0.07f * Rate), 780f, 1560f, 0.05f, 9f, 0.45f);
+        Bubble(s, (int)(0.15f * Rate), 1040f, 2080f, 0.04f, 12f, 0.3f);
+        return s;
+    }, pitchJitter: 0.01f);
+
+    /// <summary>The last ten seconds' tick: a short dry plop, once a second.</summary>
+    public static SfxBank Tick => _tick ??= Bank("paint last seconds tick", 2, 0.1f, 21098, (rng, n) =>
+    {
+        var s = new float[n];
+        Bubble(s, 0, 900f, 1100f, 0.008f, 55f, 0.8f);
+        return s;
+    }, pitchJitter: 0.01f);
+
+    /// <summary>The reveal's bar filling: a bubble run that climbs while the two colours meet.</summary>
+    public static SfxBank Fill => _fill ??= Bank("paint reveal fill", 1, 2.6f, 21099, (rng, n) =>
+    {
+        var s = new float[n];
+        for (int k = 0; k < 28; k++)
+        {
+            float at = 0.06f + k * 0.085f * (1f - 0.012f * k);
+            float f = 260f * MathF.Pow(2f, k / 9f) * (0.97f + 0.06f * (float)rng.NextDouble());
+            Bubble(s, (int)(at * Rate), f, f * 1.7f, 0.012f, 50f, 0.2f + 0.2f * k / 28f);
+        }
+        return s;
+    }, pitchJitter: 0f, volumeJitterDb: 0f);
+
+    /// <summary>The winner is named: a bright run of bubbles up, ending on a held chirp.</summary>
+    public static SfxBank Win => _win ??= Bank("paint winner", 1, 1.4f, 21100, (rng, n) =>
+    {
+        var s = new float[n];
+        float[] notes = { 523f, 659f, 784f, 1047f };
+        for (int k = 0; k < notes.Length; k++) Bubble(s, (int)(k * 0.12f * Rate), notes[k], notes[k] * 1.5f, 0.03f, 5f - k * 0.6f, 0.45f);
+        Bubble(s, (int)(0.5f * Rate), 1047f, 2090f, 0.1f, 3f, 0.5f);
+        return s;
+    }, pitchJitter: 0f, volumeJitterDb: 0f);
+
+    /// <summary>A draw: two soft wobbling notes that meet in the middle.</summary>
+    public static SfxBank Draw => _draw ??= Bank("paint draw", 1, 1.0f, 21101, (rng, n) =>
+    {
+        var s = new float[n];
+        Bubble(s, 0, 392f, 440f, 0.1f, 4f, 0.5f);
+        Bubble(s, (int)(0.2f * Rate), 494f, 440f, 0.1f, 4f, 0.5f);
+        return s;
+    }, pitchJitter: 0f, volumeJitterDb: 0f);
+
+    private static SfxBank? _shot, _splash, _dive, _pop, _hit, _splat, _whistle, _respawn, _jump, _empty, _refuse, _fizzle, _release, _beep, _go, _tick, _fill, _win, _draw;
     private static AudioStreamWav? _swim, _chargeLoop;
 }

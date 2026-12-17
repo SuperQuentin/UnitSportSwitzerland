@@ -16,13 +16,16 @@ public static class PaintMeshes
 
     public static Color TeamColour(PaintTeam team) => team == PaintTeam.B ? Blue : Orange;
 
+    /// <summary>The light tint of a swimmer's ripples: the team's colour washed toward white.</summary>
+    public static Color RippleColour(PaintTeam team) => team == PaintTeam.B ? new Color(0.62f, 0.78f, 1f) : new Color(1f, 0.82f, 0.62f);
+
     private static Color C(string hex) { var c = new Color(hex); c.A = 0; return c; }
 
     private static readonly Color Slate = C("3a4658"), SlateLight = C("5a6a82"), Yellow = C("f0c020"), White = C("f2efe6"), Dark = C("1c2028"),
         Glass = C("9fb6c8"), Wood = C("a9814f"), WoodDark = C("6e5230"), Strap = C("22262e");
 
     private static ArrayMesh? _marker, _tank, _liquid, _goggles, _dummy;
-    private static Mesh? _blob, _bump, _ripple;
+    private static Mesh? _blob, _bump, _ripple, _badgeA, _badgeB, _shield;
 
     /// <summary>
     /// The marker: a chunky paint gun, muzzle toward -Z. Its origin is the grip hand's socket, the fist's centre; the fore-end hand's is 0.2 m ahead on the barrel
@@ -85,6 +88,41 @@ public static class PaintMeshes
     /// <summary>A ripple: a thin ring lying flat, 1 m across, grown and faded by its user.</summary>
     [Showcase("Paint", "Ripple")]
     public static Mesh Ripple() => _ripple ??= new TorusMesh { InnerRadius = 0.44f, OuterRadius = 0.5f, Rings = 20, RingSegments = 4 };
+
+    /// <summary>
+    /// A team's shape (#2408), the one the lobby tab already draws: a triangle for team A, a disc for team B, a flat badge 0.5 m across facing +Z (the author's front), wearing the team's colour.
+    /// Worn on the chest and over the tank so a body reads as its team by shape as well as colour from the front and the back.
+    /// </summary>
+    [Showcase("Paint", "Team badge A")]
+    public static Mesh BadgeA() => _badgeA ??= new PrismMesh { Size = new Vector3(0.5f, 0.46f, 0.04f), LeftToRight = 0.5f };
+
+    [Showcase("Paint", "Team badge B")]
+    public static Mesh BadgeB()
+    {
+        if (_badgeB != null) return _badgeB;
+        // a cylinder lies along Y; the badge faces +Z, so it is built turned (the mesh holds the turned vertices)
+        var cyl = new CylinderMesh { TopRadius = 0.25f, BottomRadius = 0.25f, Height = 0.04f, RadialSegments = 24, Rings = 1 };
+        var st = new SurfaceTool();
+        st.AppendFrom(cyl, 0, new Transform3D(new Basis(Vector3.Right, Mathf.Pi / 2f), Vector3.Zero));
+        return _badgeB = st.Commit();
+    }
+
+    public static Mesh Badge(PaintTeam team) => team == PaintTeam.B ? BadgeB() : BadgeA();
+
+    /// <summary>The bubble round a body that is protected: a capsule 1.9 m tall, drawn by <c>paint_shield.gdshader</c>.</summary>
+    [Showcase("Paint", "Spawn shield")]
+    public static Mesh Shield() => _shield ??= new CapsuleMesh { Radius = 0.62f, Height = 1.95f, RadialSegments = 16, Rings = 6 };
+
+    private static ShaderMaterial? _shieldA, _shieldB;
+    private static Shader? _shieldShader;
+
+    /// <summary>The shield's material in a team's colour, made once (it pulses on the clock in its own shader).</summary>
+    public static ShaderMaterial ShieldMaterial(PaintTeam team)
+    {
+        _shieldShader ??= GD.Load<Shader>("res://shaders/paint_shield.gdshader");
+        ShaderMaterial Make(Color c) { var m = new ShaderMaterial { Shader = _shieldShader }; m.SetShaderParameter("tint", c); return m; }
+        return team == PaintTeam.B ? _shieldB ??= Make(Blue) : _shieldA ??= Make(Orange);
+    }
 
     /// <summary>The practice dummy: a round foot, a post, a padded body with a target on its chest and a round head. 1.75 m, in team B's blue.</summary>
     [Showcase("Paint", "Practice dummy")]

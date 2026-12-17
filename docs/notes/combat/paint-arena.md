@@ -22,8 +22,12 @@ tests `tests/UnitSportSwitzerland.Tests/PaintArenaTests.cs` (tier 0). The player
   `Apply` returns the cells that *became* the team's (new or taken), allocates nothing (the outline is on the stack) and bumps `Version` on change.
   `Count(team)` is over scoring cells only and kept incrementally (`Recount` is the test's check); `Checksum()` is FNV-1a over the atlas;
   `Near(local, normal, maxDistance, out panel)` and `At(panel, u, v)` read the paint under feet or on a wall (float: a read, never a decision paint depends on).
-- **Known gap**: a splat paints the floor on the far side of a thin wall within its radius (the wall's own far face stays clean). Closing it needs the
-  boxes in `Apply`; the server's shot ray (`ArenaLayout.Raycast`) already puts the impact on the near side.
+- **Walls stop paint** (phase 2): `new PaintGrid(layout)` (not `new PaintGrid(layout.Panels)`, which keeps the old behaviour for the plain geometry tests) paints a cell only if the
+  straight line from the splat's centre to the cell's centre, lifted 1 cm off its surface, crosses no solid except the one the cell is on. Integer maths (each slab bound a
+  fraction of two longs compared by cross-multiplying; a ramp adds its slope plane); solids that do not touch the splat's sphere or that hold its centre are dropped once per
+  splat, and the test runs last, only for cells the outline would change. Paint still wraps round a convex corner because a cell's own box never blocks it. Every peer must build
+  its grid this way or the checksums differ. Cost on Dorfplatz (unit test, Debug, 6,000 drips and impacts): about 1-5 us more a splat; bursts of 2.5 m about 4 us more.
+  `Cover(splat, list)` lists the cells `Apply` would change without painting; `Load(cells)` replaces the atlas and recounts (refuses a wrong length or a byte over 2).
 - **`ArenaLayout`**: `ArenaBox` solids (axis-aligned, or a wedge `ArenaRamp`), their panels, `SpawnsA/B` (position, yaw), `Bounds`. **Panels come from the boxes**:
   for every built face each 0.25 m cell is tested 1 cm out from its centre against the other solids (integer mm), a covered cell has no panel (the floor under a box
   is not a cell, so it cannot score), and a face another earlier solid already has in the same plane is skipped; the open cells are merged into rectangles greedily.
@@ -53,3 +57,21 @@ tests `tests/UnitSportSwitzerland.Tests/PaintArenaTests.cs` (tier 0). The player
   `--paintbench` paints a 2.5 m splat a frame for 300 frames and reports the cost.
 - **Measured** (RTX 2080 Ti, Windows, Godot 4.7.2): `Apply` of a 2.5 m splat 58-63 us (including JIT warm-up), 12 us for the unit test's mixed scatter; a texture
   upload (`Image.SetData` of 81,664 bytes + `ImageTexture.Update`) 0.06-0.07 ms. Phone and Quest numbers are not measured.
+
+## Phase 2 core: the networked match, engine-free (#2408, PR for steps 2-7 of `docs/plans/paint-arena-phase2.md`)
+
+All pure, linked into the unit tests (`PaintWireTests`, `PaintArcTests`, `PaintMatchRulesTests`, `PaintMatchTests`, `PaintNetGridTests`, `PaintMatchSimTests`). No node, RPC or UI uses it yet.
+
+- **`PaintWire`**: every pack and unpack. `PackedSplat(X, Y, Z, Kind, Team)` is 5 bytes (x 13, y 10, z 12 bits of arena-local cm offset to -40.96/-2.56/-20.48 m, kind 3, team 1, one spare that must be 0);
+  its **seed is a hash of those bits** (`SeedOf`) and its radius comes from the kind (`RadiusCm`: drip 35, impact 80, burst 250, charged splash 130-230 in four steps, charged drip 57), so a predicted splat and the confirmed
+  one are the same cells. Directions are an octahedral map into two int16 (pure arithmetic, no trigonometry). Messages: `FireMsg` 12 B, `ShotMsg` 11, `ClaimMsg` 9, `VitalsMsg` 6, `ResyncMsg` 5, `CheckMsg` 8, `DownMsg`/`UpMsg` 6,
+  `HitTold` 4, `PaintFinal` 9 + 10 a player, `PaintPose` as one int. `Pack` returns the length (0 if it does not fit); `TryUnpack` is exact-length and never throws; a splat batch is `PackSplats` / `TrySplats` + `SplatAt`
+  (at most 4096, length checked against the data, no allocation); the snapshot is the grid at 2 bits a cell, deflated, `PackSnapshot` / `TryLoadSnapshot` (the inflated size is the grid's own, one byte over is refused, so a bomb
+  costs nothing; the grid is untouched on any failure).
+- **`PaintArc`**: one shot's flight in fixed 1/60 s steps (`Advance(dt)` runs the whole steps and keeps the remainder, at most 12 per call), shared by the shooter's client, the server and `PaintShots`. It drips (kind `Drip` or `ChargeDrip`)
+  and ends on the first face (`ImpactSplat`). The shooter must launch from the **quantised** message (`PaintArc.Launch(in FireMsg, team, charge)`), as the server does. `PointAfter(steps)` is where the server's own arc is for a claim.
+- **`PaintRules`** (file `PaintMatchRules.cs`, the dive rules stay in `PaintRules.cs`): section 3 as pure functions with named constants, `PaintHistory` the 1 s ring of validated poses.
+- **`PaintMatchState`** (roster, phases, JSON like `VsState`) and **`PaintMatch`** (server: grid, vitals, history, fire budget, arcs, the numbered splat log, `Events`): `Join`, `Leave`, `Start`, `Fire`, `Claim`, `Moved`, `Tick(dt, now)`.
+  A player is its **slot** (0-7), not its peer. Time is always passed in. The manager sends `Log` from the number each client has, `Events` as they come, `TryVitals` at 10 Hz, `Snapshot()` to a late joiner or a `Resync`.
+- **`PaintShownGrid`**: `Confirmed` (numbered splats only, checksummed) and `Shown` (confirmed plus predictions that expire; read it for the texture, dive and climb). `Predict`, `Confirm`, `Expire`, `LoadSnapshot`.
+- **Measured** (`PaintMatchSimTests`, eight scripted players on Dorfplatz boxes, 180 s, Debug build): see the PR; the numbers are printed by the test.
