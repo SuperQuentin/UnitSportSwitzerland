@@ -69,4 +69,38 @@ public static class TownBlocks
     /// <summary>The places whose street walls always have windows and doors.</summary>
     public static bool Town(SettlementClass place) =>
         place is SettlementClass.CityResidential or SettlementClass.CityCentre or SettlementClass.OldTown;
+    /// <summary>The years a town block's dress changes at (<see cref="FacadeDress"/>, #2459).</summary>
+    public const int HistoricBefore = 1920, InterwarBefore = 1960;
+
+    /// <summary>
+    /// A building's facade dress (<see cref="FacadeDress"/>, #2459): a town block (<see cref="Town"/>) of flats, shops,
+    /// offices, a public building, a house or a block of unknown use (<see cref="Reads"/>) by its year; anything else none.
+    /// A block of no known year is historic in an old town and interwar elsewhere in town.
+    /// </summary>
+    public static FacadeDress DressOf(int year, BuildingKind kind, SettlementClass place)
+    {
+        if (!Town(place)) return FacadeDress.None;
+        if (kind is not (BuildingKind.Apartment or BuildingKind.Commercial or BuildingKind.Civic or BuildingKind.House or BuildingKind.Other))
+            return FacadeDress.None;
+        if (year == 0) return place == SettlementClass.OldTown ? FacadeDress.Historic : FacadeDress.Interwar;
+        return year < HistoricBefore ? FacadeDress.Historic : year < InterwarBefore ? FacadeDress.Interwar : FacadeDress.Modern;
+    }
+
+    /// <summary>
+    /// A wall triangle's CUSTOM0.w for the shader: 0 without a dress, else minus (the dress x 1000 plus the run's length
+    /// in facade u, at most 999), so the shader finds the run's far corner for its quoins. A wall's w was always 0 and a
+    /// roof's frame kind is positive, so every test of a roof's kind still reads a dressed wall as a wall.
+    /// </summary>
+    public static float DressFrame(FacadeDress dress, float lengthU) =>
+        dress == FacadeDress.None ? 0f : -((int)dress * 1000f + System.Math.Clamp(lengthU, 0f, 999f));
 }
+
+/// <summary>
+/// How a town block's facade is dressed (#2459), by its era. <see cref="Historic"/>: a 19th-century block (built before
+/// <see cref="TownBlocks.HistoricBefore"/>, or an old town's of no known year), with moulded window surrounds, keystone
+/// lintels, a broad string course over the ground floor, quoins at its corners and a deep moulded cornice.
+/// <see cref="Interwar"/> (before <see cref="TownBlocks.InterwarBefore"/>): flat surrounds, a plain string course, a
+/// plainer cornice. <see cref="Modern"/>: a thin slab edge at the roof, nothing on the walls. <see cref="None"/>: not a
+/// town block (a village, a chalet, a works, a church), whose walls keep their own look.
+/// </summary>
+public enum FacadeDress { None = 0, Modern = 1, Interwar = 2, Historic = 3 }

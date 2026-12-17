@@ -50,6 +50,14 @@ In a window, Cartoon, summer (`--date 2027-07-15 --occasion none`), walkers at t
 - [ ] Sit-on-bench look: the figure sits on the slats, not in the air or through them; a stop's seated waiters on the shelter bench
 - [ ] A phone (Low, walkers 20) → a few; frame rate as before
 
+## Narrow shopfronts and crooked old-town rows (PR [#2452](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2452), [#2432](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2432))
+
+In a window, Cartoon, `--date 2027-07-15 --occasion none`, interiors on:
+- [ ] Lutry's Grand-Rue (`--at 2542230,1150470`), walking its length → most ground floors are shops, one after the other, each with its fascia and name; no door floats or stands half in a wall
+- [ ] A narrow house's front (Lutry #287, a door between two slim windows, or the door alone under its fascia) → the fascia, the word and the head rail show proud of the wall, nothing hidden inside it
+- [ ] Walk into one of block #9's new units on the bend and out again → you come out at its own door on the street
+- [ ] Lausanne's old town (`--at 2537420,1152960`, the long row facing south-west) → a run of shopfronts along it, few "à louer"; none on a courtyard or lane back
+
 ## Shop units stepped down sloped streets (PR [#2421](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2421), [#2418](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2418))
 
 In a window, Cartoon, `--date 2027-07-15 --occasion none`, interiors on:
@@ -2074,3 +2082,12 @@ The London store republished after #2443, Cartoon, `--date 2027-07-15 --time 13`
 - [ ] Drive Wonderland Road through Southdale, Oxford and Sarnia both ways: one junction each, the median a kerbed island you cannot drive through, traffic keeping to its own side and turning left from the pockets.
 - [ ] Walk across a merged arm: one crosswalk per arm, the median's kerb no wall to step over.
 - [ ] Ride a bike along Upper Queen Street or Pond Mills Road: painted bike lanes; elsewhere no bike path that OSM does not map.
+
+## Ontario 400-series interchange ([#2488](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2488))
+
+In a window on the test region (`--frame flat --chunks <region> --origin 2912000,1331000`), Cartoon, `--date 2027-07-15 --time 12`:
+- [ ] Drive the freeway east from E 2910100 → the guide sign (401, EXIT n) on the right well before the parclo's exit; the left edge line yellow, the lane dashes short with long gaps; a single broken 20 cm line along the exit lane; no chevrons in the gore; the green EXIT sign at the gore
+- [ ] Take the exit to the parclo's south terminal → far-side heads at the lights, the two left and two right lanes; turn onto the arterial and look back: DO NOT ENTER at the ramp's mouth and further in, ONE WAY on its right
+- [ ] Drive the wrong way up an off-ramp (from the arterial) → a WRONG WAY sign facing you at the gore
+- [ ] The diamond at E 2914000 → both terminals at lights; entrances leave the terminal, no free loop
+- [ ] Vehicle paths on → no car spawns or vanishes on the arterial's bridge or on a ramp; generators stand out on the freeway

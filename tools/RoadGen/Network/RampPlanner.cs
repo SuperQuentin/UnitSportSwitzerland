@@ -109,6 +109,8 @@ public static class RampPlanner
         public readonly List<(double From, double To)> PieceRange = new();
         public RoadClass Class;
         public double Half, LaneRight, Lane, Shoulder, EdgeWidth;
+        /// <summary>The block's freeway lines (#2488, <see cref="MarkingRules.Freeway"/>); null: the Swiss ones.</summary>
+        public FreewayMarkings? Fw;
         /// <summary>The added lanes' lengths along this carriageway.</summary>
         public Lengths L = CarriagewayLane;
         public double Length => S[^1];
@@ -676,11 +678,14 @@ public static class RampPlanner
     }
 
     public static Widening Plan(List<RoadSegment> segments, List<RoadPaint> paint, List<RoadAreaProp> areas, IEnumerable<List<RoadPaint>> allPaint, Stats stats,
-        List<ExitLane>? exits = null)
+        List<ExitLane>? exits = null, MarkingRules? rules = null)
     {
         var widening = new Widening();
         var carriageways = segments.Where(IsCarriageway).ToList();
         var chains = Chains(carriageways);
+        // a country's own freeway lines (#2488): its widths on the whole plan
+        if (rules?.Freeway is { } fw)
+            foreach (var c in chains) { c.Fw = fw; c.EdgeWidth = fw.Line; }
         var byChain = chains.ToDictionary(c => c, _ => new List<Attachment>());
         var attached = new HashSet<(RoadSegment, bool)>(new EndComparer());
         double cosAttach = Math.Cos(AttachTurnDeg * Math.PI / 180);
@@ -984,25 +989,36 @@ public static class RampPlanner
         Line(c, paint, cutFrom, from, _ => MainEdgeLine(c), edgeW, 0, 0);
         Line(c, paint, to, cutTo, _ => MainEdgeLine(c), edgeW, 0, 0);
         // along the gores: the Randlinie is the gore's inner outline
+        // (a freeway's gore lines and the lines along its merge or diverge are wide where its rules say so: OTM Book 11 Figs 10, 13)
+        float wideW = c.Fw?.Wide ?? edgeW;
         foreach (var a in span)
         {
-            if (a.Exit) Line(c, paint, a.G, a.To, _ => MainEdgeLine(c), edgeW, 0, 0);
-            else Line(c, paint, a.From, a.G, _ => MainEdgeLine(c), edgeW, 0, 0);
+            if (a.Exit) Line(c, paint, a.G, a.To, _ => MainEdgeLine(c), wideW, 0, 0);
+            else Line(c, paint, a.From, a.G, _ => MainEdgeLine(c), wideW, 0, 0);
         }
         // between the through lane and the added one
         double lineFrom = first.Exit ? first.From : first.G + c.L.EntrySolid, lineTo = last.Exit ? last.G : last.FullTo;
-        if (!first.Exit) Line(c, paint, first.G, first.G + c.L.EntrySolid, _ => MainEdgeLine(c), edgeW, 0, 0);   // the acceleration area: no lane change yet
-        if (weave)
-            Line(c, paint, lineFrom, lineTo, _ => c.LaneRight + DoubleStroke * 0.5 + DoubleGap * 0.5, DoubleStroke, PaintEmitter.HighSpeedDash, PaintEmitter.HighSpeedGap);   // a weaving lane: a Leitlinie
+        if (c.Fw is { } fw)
+        {
+            // one continuity line along the whole merge or diverge (OTM Book 11 s. 3.5 p. 50, 53: 20 cm, 3 m / 3 m), in the
+            // middle of the band the Swiss double line takes, so the lanes keep their places
+            Line(c, paint, first.Exit ? first.From : first.G, lineTo, _ => c.LaneRight + DoubleStroke + DoubleGap * 0.5, fw.Wide, fw.ContinuityDash, fw.ContinuityGap);
+        }
         else
         {
-            // a double line: broken on the side that may cross it (an exit's through lane, an entrance's added lane)
-            bool brokenInside = first.Exit;
-            Line(c, paint, lineFrom, lineTo, _ => InnerStroke(c), DoubleStroke, brokenInside ? DoubleDash : 0, brokenInside ? DoubleGapLength : 0);
-            Line(c, paint, lineFrom, lineTo, _ => OuterStroke(c), DoubleStroke, brokenInside ? 0 : DoubleDash, brokenInside ? 0 : DoubleGapLength);
+            if (!first.Exit) Line(c, paint, first.G, first.G + c.L.EntrySolid, _ => MainEdgeLine(c), edgeW, 0, 0);   // the acceleration area: no lane change yet
+            if (weave)
+                Line(c, paint, lineFrom, lineTo, _ => c.LaneRight + DoubleStroke * 0.5 + DoubleGap * 0.5, DoubleStroke, PaintEmitter.HighSpeedDash, PaintEmitter.HighSpeedGap);   // a weaving lane: a Leitlinie
+            else
+            {
+                // a double line: broken on the side that may cross it (an exit's through lane, an entrance's added lane)
+                bool brokenInside = first.Exit;
+                Line(c, paint, lineFrom, lineTo, _ => InnerStroke(c), DoubleStroke, brokenInside ? DoubleDash : 0, brokenInside ? DoubleGapLength : 0);
+                Line(c, paint, lineFrom, lineTo, _ => OuterStroke(c), DoubleStroke, brokenInside ? 0 : DoubleDash, brokenInside ? 0 : DoubleGapLength);
+            }
         }
-        // the added lane's own Randlinie, from the ramp's right edge line round the strip
-        Line(c, paint, from, to, EdgeLine, edgeW, 0, 0);
+        // the added lane's own Randlinie, from the ramp's right edge line round the strip (wide along a freeway's merge or diverge)
+        Line(c, paint, from, to, EdgeLine, wideW, 0, 0);
 
         // 4. across the junction caps inside the span: the carriageway's other lines carry on
         CrossCaps(c, from, to, paint, stats);
@@ -1053,7 +1069,9 @@ public static class RampPlanner
         }
 
         // the outline itself (the ramp's left edge line carried to G)
-        Line(c, paint, Math.Min(a.G, a.End), Math.Max(a.G, a.End), OutlineAt, (float)PaintEmitter.HighSpeedEdge(a.Ramp.Class), 0, 0);
+        Line(c, paint, Math.Min(a.G, a.End), Math.Max(a.G, a.End), OutlineAt, c.Fw?.Wide ?? (float)PaintEmitter.HighSpeedEdge(a.Ramp.Class), 0, 0);
+        // a freeway gore left plain between its two lines (#2488: OTM Book 11 Figs 10-13 draw no chevrons)
+        if (c.Fw is { GoreChevrons: false }) return;
 
         // chevrons: a V every ChevronStep between the nose and G, its point on the gore's middle, ALWAYS pointing against the
         // carriageway's travel (toward the traffic coming at it), its arms opening downstream: at an exit toward the nose, at an
@@ -1105,7 +1123,8 @@ public static class RampPlanner
     }
 
     /// <summary>A painted line along the chain from station <paramref name="s0"/> to <paramref name="s1"/>, offset by a function of the station.</summary>
-    private static void Line(Chain c, List<RoadPaint> paint, double s0, double s1, Func<double, double> offset, float width, float dash, float gap)
+    private static void Line(Chain c, List<RoadPaint> paint, double s0, double s1, Func<double, double> offset, float width, float dash, float gap,
+        uint rgba = PaintEmitter.White)
     {
         s0 = Math.Max(0, s0);
         s1 = Math.Min(c.Length, s1);
@@ -1114,8 +1133,8 @@ public static class RampPlanner
         foreach (double s in Stations(s0, s1)) Add(v, c.Off(s, offset(s)));
         paint.Add(new RoadPaint
         {
-            Shape = PaintShape.Polyline, Type = dash > 0 ? PaintType.WhiteDashed : PaintType.WhiteSolid, Rgba = PaintEmitter.White,
-            Width = width, Dash = dash, Gap = gap, Vertices = v.ToArray(),
+            Shape = PaintShape.Polyline, Rgba = rgba, Width = width, Dash = dash, Gap = gap, Vertices = v.ToArray(),
+            Type = rgba == PaintEmitter.White ? dash > 0 ? PaintType.WhiteDashed : PaintType.WhiteSolid : dash > 0 ? PaintType.YellowDashed : PaintType.YellowSolid,
         });
     }
 
@@ -1177,11 +1196,12 @@ public static class RampPlanner
             double a = c.S[e], b = c.S[e + 1];
             if (b < s0 || a > s1 || b - a < 0.5) continue;
             stats.CapsCrossed++;
-            Line(c, paint, a, b, _ => laneLeft - c.EdgeWidth * 0.5, edgeW, 0, 0);
+            Line(c, paint, a, b, _ => laneLeft - c.EdgeWidth * 0.5, edgeW, 0, 0, c.Fw?.LeftEdgeRgba ?? PaintEmitter.White);
             for (int k = 1; k < lanes; k++)
             {
                 double off = laneLeft + k * lane;
-                Line(c, paint, a, b, _ => off, PaintEmitter.LineWidth, PaintEmitter.HighSpeedDash, PaintEmitter.HighSpeedGap);
+                if (c.Fw is { } fw) Line(c, paint, a, b, _ => off, fw.Line, fw.Dash, fw.Gap);
+                else Line(c, paint, a, b, _ => off, PaintEmitter.LineWidth, PaintEmitter.HighSpeedDash, PaintEmitter.HighSpeedGap);
             }
         }
     }

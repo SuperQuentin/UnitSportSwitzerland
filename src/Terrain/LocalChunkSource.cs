@@ -171,6 +171,16 @@ public sealed class LocalChunkSource : IChunkSource
             return null;
         }
     }, ct);
+    /// <summary>The preprocessor's <c>addr_E_N.adr</c> (#2462); null where the tile has no addressed entrance.</summary>
+    public Task<AddressTile?> LoadAddressesAsync(TileId id, CancellationToken ct = default)
+    {
+        return Task.Run(() =>
+        {
+            string path = Path.Combine(_dir, AddressFormat.FileName(id));
+            return File.Exists(path) ? AddressFormat.Read(path) : null;
+        }, ct);
+    }
+
     /// <summary>The preprocessor's <c>fields_E_N.fld</c> (#494); null where the tile has no fields.</summary>
     public Task<List<FieldPolygon>?> LoadFieldsAsync(TileId id, CancellationToken ct = default)
     {

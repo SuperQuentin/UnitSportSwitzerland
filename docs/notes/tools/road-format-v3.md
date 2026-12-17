@@ -30,6 +30,10 @@
   decided by the network stage: rules in `road-widths-lanes-oneway`; lanes lie inside it by
   `RoadCrossSection`), left and right side 6 B each: `sidewalkDm, bikeKind, bikeDm, kerbCm,
   vergeDm, pad`, pad u16.
+- **`RPRF`** rules profile (#2482): written only by `RoadCodec.Encode` (a whole `.road` file, never a leaf's body: a leaf has
+  its profile) and only when the tile's `Profile` is not Switzerland: version u8 (1), `RulesProfileId` u8. Read into
+  `RoadTile.Profile`, so a tile built under other rules (the signal test region's Ontario zone, `signal-test-region`; any
+  `--rules` run) tells the game, on every peer, which rules hold there. Swiss tiles carry none: their bytes are unchanged.
 - **`PNT2`** paint (#116b; replaces `PANT`, still read): `styleCount varint`, styles of 19 B
   (`shape, type, variant u8, rgba u32, width, dash, gap f32`), `count varint`, per primitive a
   varint `style * 2 + kind`. Kind 1, a line **along a segment** of the tile: `segment varint,
