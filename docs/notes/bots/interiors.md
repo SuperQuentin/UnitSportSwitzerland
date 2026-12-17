@@ -42,7 +42,10 @@ walk the ground floor and come back out. Bowling's partners on real bodies are p
   players saw bots teleport in and out. `BotDoorCrowd` measures both in the door's own frame (the same place on either side): no step longer than a runner's, none through a shut leaf.
 - **The last resort** (`BotVisit.LetOut`, #2342): a bot that gives up its way *back* used to start that way again, for hours. Now it is walked out along the walkable surface whatever
   holds it (`BotGlideOut`, at walking pace: no jump to see), and one the surface does not lead out from within 2.5 m is put at the door only when no human sees it there or at the door
-  (`BotDirector.Unseen`, rays from every human's eyes, through the door too). `BotVisit.Rescues` counts them. The outdoor hops of a wedged bot (`BotSkills`) wait for `Unseen` as well.
+  (`BotDirector.Unseen`, rays from every human's eyes, through the door too). `BotVisit.Rescues` counts them. The outdoor hops of a wedged bot (`BotSkills`) wait for `Unseen` as well,
+  but for bots playing a round (`Rounds.PlayingIn`: battle royale keeps its own pace).
+- **A pass ends in a crowd** (#2342): bodies that walked through each other at the door turned solid again while still pressed together, and the next move threw one 0.4 m aside in a frame.
+  `GiveWay` hands such a pair to the easing apart (`FootPlayer.Overlap.cs`).
 - **A client sees the bots in its building with every door shut** (#2342): `FootPlayer` asked for the space of a body's multiplayer authority, and a bot's is the server, which is in none.
 - **`BotDoorsNear(bot, radius)`**: the server's `DoorIndex` is empty (it builds no building meshes, and one static
   index cannot hold every region's frame), so the doors come from the tiles' own data, `ComputeDoors` on the terrain

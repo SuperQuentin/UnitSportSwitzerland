@@ -104,6 +104,8 @@ public partial class FootPlayer
             if (IsInstanceValid(other))
             {
                 if (other.IsInsideTree() && other.GlobalPosition.DistanceSquaredTo(GlobalPosition) <= near * near && GivesWay(other)) continue;
+                // solid again while still pressed into it, the next move would throw this body clear in one frame, 0.4 m aside: eased apart instead
+                if (_overlapHits.Contains(other) && !_overlapping.Contains(other)) _overlapping.Add(other);
                 if (!_overlapping.Contains(other)) RemoveCollisionExceptionWith(other);
             }
             _givingWay.RemoveAt(i);

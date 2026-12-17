@@ -232,8 +232,11 @@ public static class BotSkills
         nav.StillSince = now;
     }
 
-    /// <summary>Such a hop is for when nobody looks (#2342: players saw bots jump by the buildings); until then it keeps trying on foot.</summary>
-    private static bool Unseen(Bot bot, Vector3 to) => BotDirector.Instance?.Unseen(bot, to) != false;
+    /// <summary>
+    /// Such a hop is for when nobody looks (#2342: players saw bots jump by the buildings); until then it keeps trying on foot. Not in a round: a bot held in a courtyard
+    /// there is one the zone kills.
+    /// </summary>
+    private static bool Unseen(Bot bot, Vector3 to) => Core.Rounds.PlayingIn(bot.Id) != null || BotDirector.Instance?.Unseen(bot, to) != false;
 
     /// <summary>Something solid over the head (a roof, a ceiling) within 30 m.</summary>
     private static bool Roofed(PhysicsDirectSpaceState3D space, Player.FootPlayer body, Vector3 pos)

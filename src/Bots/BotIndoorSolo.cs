@@ -136,8 +136,9 @@ public partial class BotIndoorSolo : Node
 
         crowd.PutBefore(3f);
         if (!await crowd.Ready(60) || !await Until(() => (bot = Inside()) != null, 120)) { Expect(false, "another bot is inside"); return; }
-        // a ledge of its own 60 m beside the building, in the interiors' space: no way leads there
-        var ledge = bot!.GlobalPosition + new Vector3(60, 0, 0);
+        // a ledge of its own 60 m over the building, in the interiors' space: no way leads there. Not beside it: a neighbour's interior built round the ledge
+        // meanwhile put its wall between the two, and the bot was rightly unseen
+        var ledge = bot!.GlobalPosition + new Vector3(0, 60, 0);
         cage = Cage(ledge, 1.5f, floor: true);
         await Seconds(0.2);
         string plan = bot.InteriorKey!;
