@@ -23,6 +23,9 @@ public class LondonMarkingsTests
         var tiles = new List<RoadTile>();
         foreach (string path in Directory.EnumerateFiles(build.Dir, "roads_*.road"))
         {
+            // (#2482) the region's Ontario zone is painted by Ontario's rules even in this build: the Swiss tiles only
+            var en = Path.GetFileNameWithoutExtension(path).Split('_');
+            if (UnitSport.Tools.RoadGen.TestRegion.SignalTestRegion.IsOntarioTile(int.Parse(en[1]), int.Parse(en[2]))) continue;
             using var fs = File.OpenRead(path);
             tiles.Add(RoadCodec.Decode(fs));
         }

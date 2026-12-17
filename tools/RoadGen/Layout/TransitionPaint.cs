@@ -27,8 +27,9 @@ public sealed record TransitionMark(int Strip, double Station, PaintArrow Arrow,
 /// <param name="Rules">The marking rules of its tile's profile (#2223); null: the Swiss.</param>
 /// <param name="OwnInsets">A one-way high-speed road's own Randlinien (#2381): how far in from its carriageway's left and right
 /// edges they stand, seen driving along it; null: the transition's (<see cref="PaintEmitter.EdgeLineInset"/>).</param>
+/// <param name="Freeway">A one-way motorway's, expressway's or ramp's (#2488): its rules' <see cref="MarkingRules.Freeway"/> lines apply.</param>
 public readonly record struct StreetPaint(bool CentreLine, bool SolidCentre, bool EdgeLines, float Dash, float Gap, MarkingRules? Rules = null,
-    (double Left, double Right)? OwnInsets = null)
+    (double Left, double Right)? OwnInsets = null, bool Freeway = false)
 {
     /// <summary>The marking rules, the Swiss where none were given.</summary>
     public MarkingRules Marking => Rules ?? MarkingRules.Swiss;
@@ -50,7 +51,7 @@ public readonly record struct StreetPaint(bool CentreLine, bool SolidCentre, boo
         bool edges = oneWay ? RoadCrossSection.IsHighSpeed(seg.Class) || (seg.Flags & RoadFlags.Divided) != 0 || seg.Class == RoadClass.Ramp : centre && !urban;
         (double, double)? own = PaintEmitter.OneWayEdgeLines(seg) is var (el, er) ? (el + seg.Width * 0.5, seg.Width * 0.5 - er) : null;
         return new StreetPaint(centre, centre && Math.Max(1, (int)a.LanesBackward) + Math.Max(1, (int)a.LanesForward) >= 4, edges, dash, gap,
-            rules.IsSwiss ? null : rules, own);
+            rules.IsSwiss ? null : rules, own, oneWay && (RoadCrossSection.IsHighSpeed(seg.Class) || seg.Class == RoadClass.Ramp));
     }
 }
 
@@ -295,10 +296,40 @@ public static class TransitionPaint
         }
         foreach (var key in open.Keys.ToList()) Close(key, t.Length);
         if (oneWayIn && street.EdgeLines && street.OwnInsets is var (ownLeft, ownRight)) OwnEdges(t, m, ownLeft, ownRight);
+        if (street.Freeway && street.Rules?.Freeway is { } fw) FreewayLines(t, m, fw, street);
 
         foreach (var (first, last) in gores) Stripes(t, first, last, m.Stripes);
         Marks(t, lights, m.Marks, nearStop, street.Marking);
         return m;
+    }
+
+    /// <summary>
+    /// A one-way freeway's or ramp's lines under its country's <see cref="FreewayMarkings"/> (#2488), as the plain pieces paint
+    /// them: the left edge line (the travel left: an arriving approach's first boundary, a departing one's last) in its colour,
+    /// the white lines at its width, the lane lines at its dash. Nothing on a two-way piece.
+    /// </summary>
+    private static void FreewayLines(Transition t, TransitionMarkings m, FreewayMarkings fw, StreetPaint street)
+    {
+        var ways = t.Strips.Where(x => x.Strip.InCarriageway && x.Strip.IsCarLane).Select(x => x.Strip.Way).Distinct().ToList();
+        if (ways.Count != 1 || ways[0] == StripWay.None) return;
+        bool arriving = ways[0] == StripWay.In;
+        var edges = m.Lines.Where(l => l.Type == PaintType.WhiteSolid).ToList();
+        int leftBoundary = edges.Count == 0 ? -1 : arriving ? edges.Min(l => l.Boundary) : edges.Max(l => l.Boundary);
+        for (int q = 0; q < m.Lines.Count; q++)
+        {
+            var l = m.Lines[q];
+            if (l.Rgba != PaintEmitter.White) continue;
+            bool left = l.Type == PaintType.WhiteSolid && l.Boundary == leftBoundary && (arriving ? l.Offset > 0 : l.Offset < 0);
+            bool lane = l.Type == PaintType.WhiteDashed && l.Dash == street.Dash && l.Gap == street.Gap;
+            m.Lines[q] = l with
+            {
+                Width = fw.Line,
+                Type = left && fw.LeftEdgeRgba != PaintEmitter.White ? PaintType.YellowSolid : l.Type,
+                Rgba = left ? fw.LeftEdgeRgba : l.Rgba,
+                Dash = lane ? fw.Dash : l.Dash,
+                Gap = lane ? fw.Gap : l.Gap,
+            };
+        }
     }
 
     /// <summary>
