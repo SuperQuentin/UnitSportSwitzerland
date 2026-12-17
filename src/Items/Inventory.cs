@@ -315,7 +315,7 @@ public sealed class Inventory
     /// <summary>Rewrites a stack's per-instance data (a radio's CD). False if the slot is empty.</summary>
     public bool SetData(int slot, string? data)
     {
-        if (_slots[slot].IsEmpty) return false;
+        if (_slots[slot].IsEmpty || Guns.IsGun(_slots[slot].Id)) return false;   // a gun's data is its number: never rewritten (#2498)
         _slots[slot] = _slots[slot] with { Data = data };
         Notify();
         return true;

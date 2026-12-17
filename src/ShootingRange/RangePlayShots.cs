@@ -31,7 +31,8 @@ public partial class RangePlayShots : ChatProbe
         (_session, _service) = (RangeSession.Instance!, RangeService.Instance!);
         try
         {
-            foreach (var part in (CmdArgs.Value("--rangerows") ?? "").Split(','))
+            if (_role == "S") await Sights(Me!);
+            else foreach (var part in (CmdArgs.Value("--rangerows") ?? "").Split(','))
                 if (part.Split(':') is [var row, var lane]) await (_role == "A" ? Shooter(Me!, row, int.Parse(lane)) : Watcher(Me!, row, int.Parse(lane)));
         }
         catch (Exception e) { Expect(false, $"threw: {e}"); }
@@ -118,6 +119,48 @@ public partial class RangePlayShots : ChatProbe
         me.TryInteract();
         await Until(() => _session.State == null, 3);
         await Seconds(1);
+    }
+
+    /// <summary>
+    /// <c>--rangeplay S</c> on the fixture ranges (<c>tools/rangesights.sh</c>, #2498): the sights, Cartoon and PS1. The key list and the monitor on taking the lane; the monitor after five sighting shots
+    /// with a known error (4 right, 3 low) where the group sits off centre; the same after clicking it out.
+    /// </summary>
+    private async Task Sights(FootPlayer me)
+    {
+        var row = RangePlacement.Source(me.Global.Ecef, 400).First(r => r.Id == RangeFixture.Row100);
+        var l = _service.LayoutOf(row);
+        var pad = _session.PadOf(l, l.Lanes[2]);
+        await Until(() => RangePlacement.FaceOf(row.Id, 3) != null, 60);
+        await Stand(me, pad.Origin + pad.Basis.Z * 0.6f + Vector3.Up * 0.3f, pad.Origin - pad.Basis.Z * 2f);
+        Expect(await Until(() => _session.Offered?.Lane == 3, 5), "lane 3 offered");
+        _session.Rested = true;
+        Expect(me.TryInteract() && await Until(() => _session.State?.Key.Lane == 3, 20), "taken");
+        if (_session.State == null) return;
+        await Seconds(1);
+        await Pictures("hints");
+        var rng = new Random(3);
+        float step = (float)RangeAim.Ring(l.Face);
+        async Task Group(string name)
+        {
+            _session.ForceAim = true;
+            for (int i = 0; i < 5; i++)
+            {
+                var before = _session.State;
+                _session.Point((float)(rng.NextDouble() - 0.5) * step * 1.2f, (float)(rng.NextDouble() - 0.5) * step * 1.2f);
+                await Until(() => _session.Fire(), 8);
+                await Until(() => !ReferenceEquals(_session.State, before), 5);
+            }
+            _session.ForceAim = false;
+            await Seconds(0.5);
+            await Pictures(name);
+        }
+        _session.ForcedError = (4, -3);
+        await Group("off_centre");
+        Expect(_session.ClickSights(-4, 3), "clicked");
+        await Group("centred");
+        Say("done");
+        _session.ForceAim = false;
+        me.TryInteract();
     }
 
     private async Task Watcher(FootPlayer me, string id, int lane)
