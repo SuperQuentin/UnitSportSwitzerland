@@ -31,3 +31,12 @@ pointer and the HUD in `Close`. Stats per player come from `PaintLobbies.Stats` 
 **Invites.** A peer in a paint game has its paint invites dismissed (`InviteService.DismissAll`, a 1 Hz sweep and after a command); none is sent to one.
 
 Check: `tools/paintcheck.sh` phase `match` (roles Y, Z, D; `PICS=1` for `test_output/paint_match/*.png`); pure tests `PaintMatchViewTests`.
+
+**No free-roam in a match (step 16 follow-up).** `FootPlayer.TryInteract`, `FighterInteraction` and `CanEmote` do nothing while `PaintMode` is set; the E handler in `ClientWorld` returns in the arena; the server refuses `/fight`, `/aura`, `/schwing` (`Rounds.Playing`, "Not during a match") and `InviteService.Playing` refuses an invite to or from a player. Probe: `PaintNetProbe.Fight` `Refusals`.
+
+**Sleepers.** A player in a match is away from the sleepers: `SleeperBook.Away` (server, `PaintManager.UseSleepers`) never sends or shows one to it, the client's `Sleepers.Hidden` hides the drawn ones while in the arena (the flat frame has no height separation: a body at the spawn's ground E/N is inside an arena that stands 6000 m up), and `Release` sends the list again. Check: `Killed()` and `InSky` in `PaintNetProbe.Arena`.
+
+**VR input (step 16).** `PaintVrKeys.Read` (pure, `PaintRulesTests`): right trigger fires, left trigger dives (`XrPad.LeftPull/RightPull`, raw), A jumps, B held charges and let go fires; `PaintAimRay` leaves from `XrSession.ItemHand` along it; a dive blinks (`XrSession.Blink`); the reveal makes no camera in VR; A is Again and B is Leave in the results; the wrist menu has "Paint match: clock and score". Not tried with a headset: `tests/TO-TEST-BY-HUMAN.md`.
+
+**Pictures.** `tools/paintcheck.sh` windows are 1280x720 (`TC_ENGINE_ARGS="--resolution 1280x720"`: an engine flag after `--` is never seen by the engine). The arena's own lighting (`paint_arena.gdshader`, `ambient_level` 0.2) keeps floor and walls in distinct greys; the reveal hides name tags.
+

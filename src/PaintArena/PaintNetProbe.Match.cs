@@ -165,9 +165,9 @@ public partial class PaintNetProbe
         Me.PaintPoseOverride = null;
         await Until(() => false, 1.0);
         // paint: straight down under its feet (a disc of own paint), then a strip toward the wall's face
-        Hold(East, false, pitch: -1.2f, fire: true);
+        Hold(East, false, pitch: -1.45f, fire: true);   // nearly straight down: a shot at -1.2 lands half a metre ahead and covers the feet's disc by luck (0.38 to 0.62 of it)
         // until the disc under the feet is own paint (what a dive asks), not a count of shots: how many land there depends on the frames a slow window drops
-        Expect(await Until(() => Pm.ShotsSent >= 12 && PaintDiveRules.OwnFraction(Pm.Arena!.Grid, Pm.Arena.ToLocal(Me!.GlobalPosition), PaintTeam.A) >= 0.8f, 40), "Y painted under its feet");
+        Expect(await Until(() => Pm.ShotsSent >= 12 && PaintDiveRules.OwnFraction(Pm.Arena!.Grid, Pm.Arena.ToLocal(Me!.GlobalPosition), PaintTeam.A) >= PaintTuning.DiveEnterFraction + 0.1f, 40), $"Y painted under its feet (shots {Pm.ShotsSent}, tank {Play.Vitals.Tank:F0}, alive {Play.Vitals.Alive}, own under feet {PaintDiveRules.OwnFraction(Pm.Arena!.Grid, Pm.Arena.ToLocal(Me!.GlobalPosition), PaintTeam.A):F2}, canfire {Play.Source.CanFire}, diving {Me.PaintDiving}, at {Pm.Arena.ToLocal(Me.GlobalPosition)})");
         Hold(East, false);
         Expect(await Quiet(), "the paint is quiet");
         Hold(East, false, pitch: -0.18f, fire: true);
@@ -244,7 +244,7 @@ public partial class PaintNetProbe
         double until = ClockSync.SimNow + 14;
         // the camera looks at the bump itself (a hidden body is not where it shows: on a wall the bump stands off it)
         if (z) Track(() => yBody, () => Pm.ViewOf(ySlot) is { BumpVisible: true } v ? v.BumpWorld : null);
-        while (ClockSync.SimNow < until && !(bump && climbBump && (swimPic || !z)))
+        while (ClockSync.SimNow < until && !(bump && climbBump && (swimPic || !z || DisplayServer.GetName() == "headless")))
         {
             var sh = Pm.ShownOf(ySlot);
             bool onWall = PaintPose.TryUnpack(yBody.PaintPoseBits, out var pose) && pose.Climbing;
@@ -257,7 +257,7 @@ public partial class PaintNetProbe
             climb |= onWall;
             await Frames2(2);
         }
-        if (z) Expect(swimPic, "a picture of the bump while swimming was taken");
+        if (z && DisplayServer.GetName() != "headless") Expect(swimPic, "a picture of the bump while swimming was taken");   // the pictures are a windowed run's
         Expect(bump, "a bump and its ripples are drawn while Y swims fast");
         Expect(climb, "Y climbs the painted wall");
         Expect(climbBump, "and its bump is on the wall");
