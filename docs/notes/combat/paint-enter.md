@@ -1,7 +1,7 @@
 # Paint arena: the arena in the sky, entering and leaving (#2408 phase 2, step 10)
 
 Behind `--paintmatch`. The server runs one `PaintMatch` per game from its countdown (`PaintManager.Match.cs`), the client is sent in and out
-(`PaintManager.Enter.cs`). The player's own body plays, as in the sandbox; nothing about shots, shared paint or hits is here yet (the next task).
+(`PaintManager.Enter.cs`). The player's own body plays, as in the sandbox; shots, shared paint and hits are in `paint-fight`.
 
 - **Site** (`PaintSite`, pure): the anchor is the server's default spawn (`SpawnPoint.DefaultLv95E/N`) at **6000 m**, slot `n` is `400 m * n` east of it,
   8 slots, the lowest free one per match, freed when the match ends. The arena's axes are the ENU frame at the anchor (`FrameAxes.Enu`), so "up" is exact

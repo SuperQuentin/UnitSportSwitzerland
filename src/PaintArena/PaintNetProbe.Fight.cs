@@ -289,6 +289,7 @@ public partial class PaintNetProbe
         Expect(await Until(() => new Vector2(LocalNow().X - good.X, LocalNow().Z - good.Z).Length() < 1.5f, 10), "at the last good place");
 
         // and one of fifteen metres: out of the arena, the body is respawned at its spawn
+        await Until(() => false, 3.0);   // the checks rest for a moment after a put-back
         Said("far jump");
         putBacks = Pm.PutBacks;
         Me.GlobalPosition += Vector3.Up * 15f;
@@ -334,6 +335,7 @@ public partial class PaintNetProbe
         Say("in");
         await Agree("P", "final");
         Expect(Pm.Sync.Differs == 0 && Pm.Sync.Gaps == 0, "with no wrong sum and no gap since");
+        await Declare("final");
         Say("tested");
         Expect(await Heard("P", "tested", 200), "P is through");
         Command("/paint leave");
