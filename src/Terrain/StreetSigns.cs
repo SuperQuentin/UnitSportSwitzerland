@@ -110,6 +110,20 @@ public static class StreetSignBuilder
         Text(Frame(p), p.Text, band, 0.012f, style.Ink, ink);
     }
 
+    /// <summary>
+    /// The buildings' window grids for the plan (#2525), each worked out once and kept: names and numbers both ask.
+    /// One plan's own: not shared between threads.
+    /// </summary>
+    public static Func<int, IReadOnlyList<StreetSignPlan.FacadeGrid>> GridsOf(IReadOnlyList<Building> buildings)
+    {
+        var memo = new Dictionary<int, IReadOnlyList<StreetSignPlan.FacadeGrid>>();
+        return i =>
+        {
+            if (!memo.TryGetValue(i, out var g)) memo[i] = g = i >= 0 && i < buildings.Count ? BuildingMeshBuilder.WindowGrids(buildings[i]) : [];
+            return g;
+        };
+    }
+
     /// <summary>A plate's edge, frame and field in front of the wall, <paramref name="w"/> by <paramref name="h"/>.</summary>
     private static void Plate(Transform3D f, float w, float h, PlateStyle style, SignMesh body)
     {
@@ -352,8 +366,9 @@ public partial class StreetSigns : Node
             if (buildings == null || buildings.Profile != RulesProfileId.Switzerland) return;
             var plan = await Task.Run(() =>
             {
-                var names = roads != null ? StreetSignPlan.Names(roads, buildings.Buildings, addresses) : new();
-                var numbers = StreetSignPlan.Numbers(buildings.Buildings, addresses, doors);
+                var grids = StreetSignBuilder.GridsOf(buildings.Buildings);
+                var names = roads != null ? StreetSignPlan.Names(roads, buildings.Buildings, addresses, doors, grids) : new();
+                var numbers = StreetSignPlan.Numbers(buildings.Buildings, addresses, doors, grids);
                 var posts = roads != null ? StreetSignPlan.OneWays(roads) : new();
                 return (names, numbers, posts, style: PlateStyle.Of(BuildingMeshBuilder.CantonOf(buildings)));
             }).ConfigureAwait(false);

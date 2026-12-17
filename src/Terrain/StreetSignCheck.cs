@@ -44,8 +44,9 @@ public partial class StreetSignCheck : Node
                 .Select(d => new SignDoor(d.Index, d.Position, d.Outward, d.Width, d.Height, d.Slot == 0, d.Vehicle)).ToArray();
             double doorsMs = clock.Elapsed.TotalMilliseconds;
             clock.Restart();
-            var names = roads != null ? StreetSignPlan.Names(roads, b.Buildings, addr) : new();
-            var numbers = StreetSignPlan.Numbers(b.Buildings, addr, doors);
+            var grids = StreetSignBuilder.GridsOf(b.Buildings);
+            var names = roads != null ? StreetSignPlan.Names(roads, b.Buildings, addr, doors, grids) : new();
+            var numbers = StreetSignPlan.Numbers(b.Buildings, addr, doors, grids);
             var posts = roads != null ? StreetSignPlan.OneWays(roads) : new();
             double planMs = clock.Elapsed.TotalMilliseconds;
             var addressed = addr?.Entrances.Select(x => x.Egid).ToHashSet() ?? new();
