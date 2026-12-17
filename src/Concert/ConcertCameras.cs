@@ -543,6 +543,37 @@ public partial class ConcertPerformers : Node3D
 
     public ConcertPerformers() : this(null!, null!) { }
 
+    /// <summary>
+    /// A guest on the stage and how much the show has picked them out (#2501, <see cref="ConcertGuest"/>): the lead turns to them, the eyes first, then
+    /// the head, then the body (<see cref="LeadGaze"/>), now and then back to the crowd. Rig frame, their feet; null with nobody.
+    /// </summary>
+    public Vector3? GuestAt { get; set; }
+    public float GuestAttention { get; set; }
+    private readonly LeadGaze _gaze = new();
+    private Basis _leadRest = Basis.Identity;
+    /// <summary>How the lead is turned now: for the checks.</summary>
+    public LeadGaze Gaze => _gaze;
+
+    /// <summary>The lead's turn to the guest for this frame: the body about its mark, the head on its neck, the eyes in <see cref="Sing"/>'s face.</summary>
+    private void Turn(float dt)
+    {
+        if (_people.Count <= Singer || _band.Count > 0 || dt <= 0f) return;
+        var lead = _people[Singer].Node;
+        float bearing = 0f;
+        if (GuestAt is { } g)
+        {
+            var d = new Vector2(g.X - lead.Position.X, g.Z - lead.Position.Z);
+            if (d.LengthSquared() > 0.04f)
+            {
+                var f = new Vector2(-_leadRest.Z.X, -_leadRest.Z.Z);
+                bearing = MathF.Atan2(f.Y * d.X - f.X * d.Y, f.X * d.X + f.Y * d.Y);
+            }
+        }
+        _gaze.Step(dt, bearing, GuestAt != null ? GuestAttention : 0f, Net.ClockSync.ServerNow, SeedOf(Singer));
+        lead.Basis = new Basis(Vector3.Up, _gaze.Body) * _leadRest;
+        lead.SetGaze(_gaze.Head);
+    }
+
     public override void _Ready()
     {
         var e = _plan.Event;
@@ -581,6 +612,7 @@ public partial class ConcertPerformers : Node3D
             _people.Add((node, palette, i * 3));
             _showing.Add(long.MinValue);
         }
+        if (_people.Count > Singer) _leadRest = _people[Singer].Node.Basis;
     }
 
     // ---- the jazz quartet (#1394) -------------------------------------------------------------------------
@@ -664,6 +696,8 @@ public partial class ConcertPerformers : Node3D
                     out float voice, out float syllable, out float vowel, out _, out float aperture, out float consonant))
                 Avatar.Face.DanceFace.Sing(ref face, voice, syllable, vowel, 1f, aperture, consonant);
         }
+        // the eyes make up the turn the head and body have not yet made (the lead looking at a guest)
+        face.GazeX = Math.Clamp(face.GazeX + _gaze.Eyes, -1f, 1f);
         _singerFace.Step(_people[Singer].Node, face, null, dt, ease: Avatar.Face.FaceAnimator.LipEase);
     }
 
@@ -690,6 +724,7 @@ public partial class ConcertPerformers : Node3D
     /// </summary>
     public void Step(float strobeHz = 0f, float strobeT = 0f, Audio.Cd.CdInfo? song = null, double heardT = -1, float dt = 0f)
     {
+        Turn(dt);
         Sing(song, heardT, dt);
         if (_band.Count > 0)
         {

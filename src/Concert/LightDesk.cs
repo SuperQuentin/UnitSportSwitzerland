@@ -286,6 +286,7 @@ public sealed class LightDesk
         }
         if (bands is { } m && Section is not (ShowSection.Blackout or ShowSection.WalkIn) && _e.Genre != Genre.Jazz) Accents(m, beat);
         if (melody.Has && Section is not (ShowSection.Blackout or ShowSection.WalkIn)) Singer(melody, beat);
+        Follows();
         StrobeBursts();
         Effects(beat);
         Bands(beat);
@@ -509,6 +510,68 @@ public sealed class LightDesk
         if (OnSinger) Spots(on, new Color(1f, 0.92f, 0.8f), aimCentre: true, beat, zoom: 0.12f);
     }
 
+    // ---- the key light and the follow spot (#2501) ---------------------------------------------------------
+
+    /// <summary>
+    /// A guest on the stage (<see cref="ConcertGuest"/>): where they stand, stadium frame, their feet, and how much the show has picked
+    /// them out, 0..1. The desk slides a follow spot to them and fades it in; the lead's key light stays.
+    /// </summary>
+    public Vector3? GuestAt { get; set; }
+    public float GuestAttention { get; set; }
+
+    /// <summary>
+    /// The front-truss spot that keys the lead while they sing: the lead's face lit as a singer's is, through the desk and the rig's real
+    /// lamp (<see cref="ConcertRig"/>); null with no front spots. <see cref="KeyLevel"/> 0..1 how much it is on.
+    /// </summary>
+    public Fixture? KeyHead { get; private set; }
+    public float KeyLevel { get; private set; }
+    /// <summary>The front-truss spot that follows the guest, a different one from <see cref="KeyHead"/>; null when the truss has fewer than two.</summary>
+    public Fixture? GuestHead { get; private set; }
+    /// <summary>How much the guest's spot is on, 0..1.</summary>
+    public float GuestLevel { get; private set; }
+    private double _keyAt = double.NaN;
+
+    /// <summary>The key light's warm white, and the follow spot's a little cooler: two lights are two lights.</summary>
+    private static readonly Color KeyColour = new(1f, 0.93f, 0.82f), FollowColour = new(0.9f, 0.95f, 1f);
+
+    /// <summary>
+    /// While the lead sings (the vocal lane over its gate, held 1.5 s past the last syllable) one front spot is on their chest and head, full
+    /// and narrow, whatever the section's look does with the rest: the face a camera frames is a lit one. A guest the show has picked out gets
+    /// another, sliding to them from the lead as the attention rises and fading in over its first half; the lead's stays.
+    /// </summary>
+    private void Follows()
+    {
+        var front = G(RigGroup.FrontTruss);
+        KeyHead = front.Length > 0 ? front[(front.Length - 1) / 2] : null;
+        GuestHead = front.Length > 1 ? front[front.Length - 1] : null;
+        double dt = double.IsNaN(_keyAt) ? 0.0 : Math.Clamp(_now - _keyAt, 0.0, 0.25);
+        _keyAt = _now;
+        bool live = Section is not (ShowSection.Blackout or ShowSection.WalkIn);
+        bool sung = live && Music is { Melody: { Has: true, Vocal: > 0.1f } };
+        KeyLevel = Math.Clamp(KeyLevel + (sung ? (float)dt * 4f : -(float)dt / 1.5f), 0f, 1f);
+        var lead = _plan.StagePoint(0f, _e.DeckHeight + 1.25f, _plan.Round ? 0f : -_e.Depth * 0.35f);
+        if (KeyHead is { } key && KeyLevel > 0f)
+        {
+            IrSpot(key, lead, KeyColour, 0.22f);
+            Open(key, 0.95f * KeyLevel, 0.22f);
+        }
+        float a = live ? Math.Clamp(GuestAttention, 0f, 1f) : 0f;
+        GuestLevel = GuestAt != null ? Smooth(0.03f, 0.5f, a) : 0f;
+        if (GuestHead is { } follow && GuestAt is { } at && GuestLevel > 0f)
+        {
+            // from the lead to the guest as the attention builds, the light fading in on its way
+            var chest = at + new Vector3(0f, 1.25f, 0f);
+            IrSpot(follow, lead.Lerp(chest, Smooth(0f, 0.6f, a)), FollowColour, 0.2f);
+            Open(follow, 0.95f * GuestLevel, 0.2f);
+        }
+    }
+
+    private static float Smooth(float a, float b, float x)
+    {
+        float t = Math.Clamp((x - a) / (b - a), 0f, 1f);
+        return t * t * (3f - 2f * t);
+    }
+
     /// <summary><paramref name="c"/> leaned towards the melody's colour: warm up a run, cool down one.</summary>
     private Color Tinted(Color c) => _melodyTint switch
     {
@@ -538,7 +601,7 @@ public sealed class LightDesk
         var p = _plan.Patch;
         foreach (var grp in new[] { RigGroup.FrontTruss, RigGroup.MidTruss, RigGroup.Floor })
             foreach (var f in G(grp))
-                if (f.Type.Offset(Attr.Shutter) is int o and >= 0 && p.Get01(f, Attr.Dimmer) > 0.05f) p.Set(f, o, BurstShutter);
+                if (f.Type.Offset(Attr.Shutter) is int o and >= 0 && p.Get01(f, Attr.Dimmer) > 0.05f && !(ReferenceEquals(f, KeyHead) && KeyLevel > 0f) && !(ReferenceEquals(f, GuestHead) && GuestLevel > 0f)) p.Set(f, o, BurstShutter);
     }
 
     /// <summary>

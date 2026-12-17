@@ -66,6 +66,13 @@ public partial class ConcertRig : Node3D
     private int _glowCount;
     private readonly List<SpotLight3D> _lamps = new();
     private OmniLight3D? _crowdLight;
+    /// <summary>The lead's key light and the guest's follow spot as real lights (#2501): they read the desk's two front-truss heads.</summary>
+    private SpotLight3D? _keyLamp, _followLamp;
+    private Fixture? _keyOf, _followOf;
+    private int _keyHead = -1, _followHead = -1;
+    private ConcertGuest _guest = null!;
+    /// <summary>Who is picked out on the stage, for the checks (#2501).</summary>
+    internal ConcertGuest Guest => _guest;
     private float _haze;
     private ConcertCrowd? _crowd;
     /// <summary>The audience, for the hard-crowd probe (#2130); null without one.</summary>
@@ -159,6 +166,7 @@ public partial class ConcertRig : Node3D
         // the artists, and the cameras that film them for the screens, this screen and NDI
         _performers = new ConcertPerformers(_plan, _desk);
         AddChild(_performers);
+        _guest = new ConcertGuest(_plan);
         // on the floor the crowd stands on: a stadium's protection floor, an arena's, an open air's slope (#2059)
         float floorTop = FloorTop;
         _cameras = new ConcertCameras(_plan, _desk) { Floor = Ground ?? (Event.Stadium.Kind == VenueKind.Stadium ? _ => floorTop : null), Performers = _performers };
@@ -340,6 +348,11 @@ public partial class ConcertRig : Node3D
         }
         _crowdLight = new OmniLight3D { Position = _plan.Patch.Fixtures.FirstOrDefault()?.Position + Vector3.Down * 4f ?? Vector3.Up * 10f, OmniRange = 40f, LightEnergy = 0f, ShadowEnabled = false };
         AddChild(_crowdLight);
+        // the lead's key and the guest's follow spot (#2501): real lights on the desk's two heads; the three wide ones above only wash the stage
+        _keyLamp = new SpotLight3D { Name = "KeyLamp", SpotRange = KeyRange, SpotAngle = 12f, SpotAttenuation = 0.6f, LightEnergy = 0f, ShadowEnabled = false };
+        _followLamp = new SpotLight3D { Name = "FollowLamp", SpotRange = KeyRange, SpotAngle = 12f, SpotAttenuation = 0.6f, LightEnergy = 0f, ShadowEnabled = false };
+        AddChild(_keyLamp);
+        AddChild(_followLamp);
     }
 
     private static int CellsOf(Fixture f) => f.Type.Cells;
@@ -449,7 +462,17 @@ public partial class ConcertRig : Node3D
             if (near && !camera && !video) PaintScreen(_screens[s], _pixels[s], t);
         }
         // the artists dance and the cameras film only while someone can see it
-        if (near && (ShowOn() || ExternalLive)) _performers.Step(_strobeHz, _strobeT, CrowdSong?.Song ?? _music.Song, CrowdSong?.Time ?? HeardSongTime(), dt);
+        if (near && (ShowOn() || ExternalLive))
+        {
+            // the guest on the stage (#2501): who sings along on it, from the players every peer sees; the lights, cameras and the lead follow
+            var voiceOf = CrowdSong?.Song ?? _music.Song;
+            double voiceT = CrowdSong?.Time ?? _music.SongTime;
+            _guest.Step(this, voiceOf != null && voiceT >= 0 && VocalMaps.For(voiceOf).SungAt(voiceT), dt);
+            _desk.GuestAt = _cameras.GuestAt = _performers.GuestAt = _guest.At;
+            _desk.GuestAttention = _cameras.GuestAttention = _performers.GuestAttention = _guest.Attention;
+            _performers.Step(_strobeHz, _strobeT, CrowdSong?.Song ?? _music.Song, CrowdSong?.Time ?? HeardSongTime(), dt);
+        }
+        else if (_guest.Active) _guest.Reset();
         _cameras.ImagWanted = imag && near;
         _cameras.Step(now % 86400.0);
         if (near) _crew.Step(ShowOn() || ExternalLive, dt);
@@ -472,6 +495,8 @@ public partial class ConcertRig : Node3D
                 lamp.LightColor = new Color(Math.Min(1f, wash.R), Math.Min(1f, wash.G), Math.Min(1f, wash.B));
                 lamp.LightEnergy = 3f * Math.Min(1f, (wash.R + wash.G + wash.B) / 2f);
             }
+            DriveKey(_keyLamp, _desk.KeyHead, _desk.KeyLevel, master, ref _keyOf, ref _keyHead);
+            DriveKey(_followLamp, _desk.GuestHead, _desk.GuestLevel, master, ref _followOf, ref _followHead);
             if (_crowdLight != null)
             {
                 var b = beamSum / Math.Max(1, _heads.Length);
@@ -486,6 +511,40 @@ public partial class ConcertRig : Node3D
             }
         }
         else if (_crowd is { Visible: true } && !(ShowOn() || ExternalLive)) _crowd.Visible = false;   // a show that ended out of range
+    }
+
+    /// <summary>How far a key light carries, m: from the front truss to the lead and a little past.</summary>
+    private const float KeyRange = 60f;
+    /// <summary>A key light's energy at full dimmer: the lead's face lit, the stage's black and the LED wall's saturation left as they were.</summary>
+    private const float KeyEnergy = 14f;
+
+    /// <summary>
+    /// A real spot light carrying a desk head (<paramref name="f"/>: the lead's key, the guest's follow spot) onto what it is aimed at: its place and its
+    /// aim from the head's motors, its colour, level and cone from the head's DMX. Off while the head is not on.
+    /// </summary>
+    private void DriveKey(SpotLight3D? lamp, Fixture? f, float level, float master, ref Fixture? of, ref int head)
+    {
+        if (lamp == null) return;
+        if (!ReferenceEquals(f, of))
+        {
+            of = f;
+            head = f == null ? -1 : Array.FindIndex(_heads, h => ReferenceEquals(h, f));
+        }
+        if (head < 0 || level <= 0f)
+        {
+            if (lamp.LightEnergy != 0f) lamp.LightEnergy = 0f;
+            return;
+        }
+        var fix = _heads[head];
+        var p = _plan.Patch;
+        float dim = (fix.Type.Offset(Attr.Dimmer) >= 0 ? p.Get01(fix, Attr.Dimmer) : 1f) * master;
+        float angle = Mathf.Lerp(fix.Type.BeamMin, fix.Type.BeamMax, p.Get01(fix, Attr.Zoom));
+        var dir = Direction(head);
+        lamp.Position = fix.Position;
+        lamp.Basis = Facing(dir);   // a spot light shines down its -Z
+        lamp.SpotAngle = Math.Clamp(angle * 0.75f, 6f, 30f);
+        lamp.LightColor = ColorOf(fix);
+        lamp.LightEnergy = KeyEnergy * dim;
     }
 
     /// <summary>The moving heads' motors and beams, the fixtures' glows and the pixel cells for this frame, and the strobe they set: the work <see cref="_Process"/> does only in range.</summary>
