@@ -150,4 +150,109 @@ public class PaintRulesTests
         Assert.Equal(PaintGrip.Tilt(-1.4f), -PaintTuning.MarkerTiltMax);
         Assert.Equal(0.3f, PaintGrip.Tilt(0.3f));
     }
+
+    // ---- shooting with the dive key held (#2408) ---------------------------------------------------------------
+
+    private const float Dt = 1f / 60f;
+
+    private static PaintShootDiveOut Tick(ref PaintShootDiveState s, bool dive, bool fire, bool charge = false, bool tank = true, int n = 1)
+    {
+        var o = default(PaintShootDiveOut);
+        for (int i = 0; i < n; i++) o = PaintShootDive.Step(ref s, dive, fire, charge, tank, Dt);
+        return o;
+    }
+
+    [Fact]
+    public void Without_a_trigger_the_dive_key_is_the_dive()
+    {
+        var s = default(PaintShootDiveState);
+        Assert.True(Tick(ref s, true, false).Dive);
+        Assert.False(Tick(ref s, false, false).Dive);
+    }
+
+    [Fact]
+    public void Holding_fire_in_the_paint_pops_out_and_keeps_firing_then_goes_back_under_after_the_release()
+    {
+        var s = default(PaintShootDiveState);
+        Tick(ref s, true, false, n: 10);
+        var o = Tick(ref s, true, true, n: 30);
+        Assert.False(o.Dive);
+        Assert.True(o.Fire);
+        o = Tick(ref s, true, false);
+        Assert.False(o.Dive);   // stays up a moment after the last shot
+        Tick(ref s, true, false, n: (int)(PaintTuning.ShootStayUp / Dt) - 3);
+        Assert.False(Tick(ref s, true, false).Dive);
+        Assert.True(Tick(ref s, true, false, n: 6).Dive);
+    }
+
+    [Fact]
+    public void A_tap_of_fire_still_owes_its_shot_and_does_not_flicker()
+    {
+        var s = default(PaintShootDiveState);
+        Tick(ref s, true, false, n: 5);
+        Assert.True(Tick(ref s, true, true).Fire);
+        var o = Tick(ref s, true, false);   // released before the shot was ready
+        Assert.True(o.Fire);
+        Assert.False(o.Dive);
+        s.Pending = false;   // the caller shot it
+        Assert.False(Tick(ref s, true, false).Fire);
+        int upTicks = 0;
+        while (!Tick(ref s, true, false).Dive && upTicks < 100) upTicks++;
+        Assert.InRange(upTicks * Dt, PaintTuning.ShootStayUp - 0.05f, PaintTuning.ShootStayUp + 0.05f);
+    }
+
+    [Fact]
+    public void A_charge_started_with_dive_held_fills_standing_and_its_release_gets_out_before_the_dive()
+    {
+        var s = default(PaintShootDiveState);
+        Tick(ref s, true, false, n: 5);
+        var o = Tick(ref s, true, false, charge: true, n: 40);
+        Assert.False(o.Dive);
+        Assert.True(o.Charge);
+        o = Tick(ref s, true, false);   // the release tick: still up, so the shot leaves
+        Assert.False(o.Dive);
+    }
+
+    [Fact]
+    public void A_dive_pressed_after_the_trigger_went_down_is_a_plain_dive_that_cancels_a_charge()
+    {
+        var s = default(PaintShootDiveState);
+        Tick(ref s, false, false, charge: true, n: 20);
+        var o = Tick(ref s, true, false, charge: true);
+        Assert.True(o.Dive);
+        Assert.True(o.Charge);   // the body then cancels it (it is diving)
+    }
+
+    [Fact]
+    public void An_empty_tank_does_not_pop()
+    {
+        var s = default(PaintShootDiveState);
+        Tick(ref s, true, false, n: 5);
+        var o = Tick(ref s, true, true, tank: false);
+        Assert.True(o.Empty);
+        Assert.True(o.Dive);
+        Assert.False(o.Fire);
+        Assert.False(Tick(ref s, true, true, tank: false).Empty);   // the cue is once
+    }
+
+    [Fact]
+    public void A_tank_that_runs_dry_while_up_goes_back_under_and_stays_locked_until_the_trigger_is_pressed_afresh()
+    {
+        var s = default(PaintShootDiveState);
+        Tick(ref s, true, false, n: 5);
+        Assert.False(Tick(ref s, true, true, n: 20).Dive);
+        var o = Tick(ref s, true, true, tank: false);
+        Assert.True(o.Dive);
+        Assert.True(o.Empty);
+        // refilled under the paint, the trigger still held: no oscillation
+        for (int i = 0; i < 120; i++)
+        {
+            o = Tick(ref s, true, true);
+            Assert.True(o.Dive);
+            Assert.False(o.Fire);
+        }
+        // let go: back under for good (no stay-up from the last shot), then a fresh press pops again
+        Assert.True(Tick(ref s, true, false).Dive);
+        Assert.False(Tick(ref s, true, true).Dive);
+    }
 }

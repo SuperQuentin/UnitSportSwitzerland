@@ -47,6 +47,8 @@ public static class PaintTuning
     public const float MarmotRadius = 0.26f, MarmotHeight = 0.52f;
     /// <summary>A shot is ready this long after popping up.</summary>
     public const float PopUpReady = 0.1f;
+    /// <summary>Shooting with the dive key held pops the marmot out; after the last shot it stays up this long (a tap of fire does not flicker figure and marmot), and the swim speed it brings eases down at this rate (m/s^2) to the firing run.</summary>
+    public const float ShootStayUp = 0.2f, ShootPopDecel = 14f;
     /// <summary>A wall must be this far in front, along the wish, to be grabbed; the grab ray is this long from the body's centre.</summary>
     public const float WallGrabReach = 0.55f;
     /// <summary>Seconds a wall cannot be grabbed again after letting go or hopping off its top.</summary>

@@ -125,7 +125,7 @@ public partial class FootPlayer
 
         // ---- dive and pop up ---------------------------------------------------------------------------------
         // going under needs a share of own paint over a small disc under the feet, staying under needs less (a wall counts as full)
-        bool wantDive = intent.Dive;   // a dive cancels a charge (PaintPlay.Begin), for free
+        bool wantDive = intent.Dive;   // PaintPlay.Begin already held it back for a shot (PaintShootDive); a plain dive cancels a charge, for free
         _pDiveFraction = _pClimb ? 1f : wantDive || _pDive ? PaintDiveRules.OwnFraction(grid, local, team) : 0f;
         var diveEvent = PaintDiveRules.Step(ref _pDiveState, _pDiveFraction, wantDive, dt);
         _pRefuseCue = Mathf.Max(0f, _pRefuseCue - dt);
@@ -198,7 +198,13 @@ public partial class FootPlayer
             else
             {
                 float cap = enemyFloor ? PaintTuning.EnemyPaintSpeed : intent.Charge ? PaintTuning.ChargeWalkSpeed : intent.Fire ? PaintTuning.RunSpeedFiring : PaintTuning.RunSpeed;
-                if (speed > cap + 0.05f && amount < 0.05f) flat = flat.MoveToward(Vector3.Zero, PaintTuning.WalkAccel * dt);
+                if (speed > cap + 0.05f && play.ShootingFromDive)
+                {
+                    // popped out of a swim to shoot: the speed eases down to the run, steering on, never a sudden stop
+                    var dir = amount > 0.05f ? (flat / speed + wishDir * Mathf.Min(1f, 2.5f * dt)).Normalized() : flat / speed;
+                    flat = dir * Mathf.Max(cap, speed - PaintTuning.ShootPopDecel * dt);
+                }
+                else if (speed > cap + 0.05f && amount < 0.05f) flat = flat.MoveToward(Vector3.Zero, PaintTuning.WalkAccel * dt);
                 else flat = flat.MoveToward(wish * cap, PaintTuning.WalkAccel * dt);
             }
         }
