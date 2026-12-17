@@ -8,9 +8,9 @@ namespace UnitSport.Player;
 
 /// <summary>
 /// The first-person face mirror (#2495, docs/notes/avatar/face-mirror.md): a small window at the bottom left that slides
-/// up from the screen's edge while the player's own picked face (<see cref="FootPlayer.HeldFace"/>) is held, lingers
-/// a couple of seconds after it, then slides back down. It shows the player's own figure's face and the effects over
-/// the head, which the eye itself never sees (the figure is on <see cref="OwnBody.Layer"/>), through a small
+/// up from the screen's edge while the player's own picked face (<see cref="FootPlayer.HeldFace"/>) is held or an emote or a
+/// dance plays (<see cref="FootPlayer.DanceId"/>), lingers a couple of seconds after it, then slides back down. It shows the
+/// player's own figure, the face close up or the body further out (<see cref="Subject"/>), and the effects over the head, which the eye itself never sees (the figure is on <see cref="OwnBody.Layer"/>), through a small
 /// <see cref="SubViewport"/> sharing the world with a camera that draws that layer only: no second render of the world.
 /// Local only, built the first time a face is picked, rendering only while it is on screen. The timing is
 /// <see cref="FaceMirrorWindow"/>.
@@ -29,7 +29,15 @@ public partial class FaceMirror : CanvasLayer
     private const float FxTop = 0.38f, FxSide = 0.24f;
     /// <summary>How fast the view eases out to take in the effects and back in to the face.</summary>
     private const float ZoomRate = 5f;
+    /// <summary>The view of the body: from the waist for a gesture, from under the feet for a dance, to this far over the head for raised arms, m.</summary>
+    private const float GestureFrom = 0.75f, DanceFrom = -0.12f, ArmsOver = 0.3f;
     private static readonly Color Backdrop = new(0.46f, 0.53f, 0.63f);
+
+    /// <summary>What the window shows: the face close up, a gesture from the waist up, a dance whole.</summary>
+    public enum Subject { None, Face, Gesture, Dance }
+
+    /// <summary>What it shows, or showed last, for probes.</summary>
+    public Subject Showing => _subject;
 
     private static Shader? _shader;
 
@@ -42,7 +50,9 @@ public partial class FaceMirror : CanvasLayer
     private Vector2 _home;
     private float _canvasHeight, _shownAt = -1f;
     private Vector2I _canvas;
-    private float _aspect = 0.88f, _fxMix;
+    private float _aspect = 0.88f, _fxMix, _bodyMix, _bodyFrom;
+    private Subject _subject = Subject.Face;
+    private bool _framed;
 
     public FaceMirror(FootPlayer owner)
     {
@@ -75,7 +85,9 @@ public partial class FaceMirror : CanvasLayer
     public override void _Process(double delta)
     {
         bool allowed = _owner.FaceMirrorAllowed;
-        _window.Step(delta, allowed && _owner.HeldExpression != FaceExpression.Neutral, allowed);
+        var subject = _owner.FaceMirrorSubject;
+        if (subject != Subject.None) _subject = subject;   // lingering, it goes on showing what it showed
+        _window.Step(delta, allowed && subject != Subject.None, allowed);
         if (!_window.Active)
         {
             if (_frame is { Visible: true }) Away();
@@ -97,23 +109,42 @@ public partial class FaceMirror : CanvasLayer
         // a HUD hidden for a shot or a photo draws nothing: nor does the picture render
         var mode = Visible && _frame.IsVisibleInTree() ? SubViewport.UpdateMode.Always : SubViewport.UpdateMode.Disabled;
         if (_port.RenderTargetUpdateMode != mode) _port.RenderTargetUpdateMode = mode;
-        if (_owner.TryFaceHeadFrame(out var head, out float rise)) Aim(head, rise, (float)delta);
+        if (_owner.TryFaceHeadFrame(out var head, out float rise) && _owner.TryBodyFrame(out var body, out float top)) Aim(head, rise, body, top, (float)delta);
     }
 
     /// <summary>
-    /// The camera in front of the face, looking back at it: the head fills the window (its half height is how far the figure's
-    /// mesh rises over the head's mount: ears, a hat, a big fursuit head), and eases out to take in the effects over it while there are some.
+    /// The camera in front of its subject, looking back at it. The face: held to the head, which fills the window (its half height is how
+    /// far the figure's mesh rises over the head's middle: ears, a hat, a big fursuit head), easing out to take in the effects over it.
+    /// A gesture or a dance: held to the body's place, not the head, so the move shows; from the waist up, or the whole figure.
     /// </summary>
-    private void Aim(Transform3D head, float rise, float dt)
+    private void Aim(Transform3D head, float rise, Transform3D body, float top, float dt)
     {
-        _fxMix = Mathf.Lerp(_fxMix, _owner.HeadFxShown != HeadFx.None ? 1f : 0f, MathX.Damp(ZoomRate, dt));
+        float ease = _framed ? MathX.Damp(ZoomRate, dt) : 1f;   // the window's first frame is framed at once
+        _framed = true;
+        _fxMix = Mathf.Lerp(_fxMix, _owner.HeadFxShown != HeadFx.None ? 1f : 0f, ease);
+        bool face = _subject == Subject.Face;
+        _bodyMix = Mathf.Lerp(_bodyMix, face ? 0f : 1f, ease);
+        if (!face)
+        {
+            float from = _subject == Subject.Gesture ? GestureFrom : DanceFrom;
+            _bodyFrom = _bodyMix < 0.05f ? from : Mathf.Lerp(_bodyFrom, from, ease);
+        }
+
         float half = Mathf.Clamp(rise, 0.12f, 0.8f);
         float lo = -half * 1.15f;
         float hi = Mathf.Lerp(half * 1.1f, Mathf.Max(half * 1.1f, FxTop), _fxMix);
         float width = Mathf.Lerp(half * 2.6f, Mathf.Max(half * 2.6f, 2f * FxSide), _fxMix);
-        float height = Mathf.Max(hi - lo, width / _aspect);
+        float faceHeight = Mathf.Max(hi - lo, width / _aspect);
+        var faceAt = head * new Vector3(0f, (hi + lo) * 0.5f, 0f);
+
+        float bodyTo = top + ArmsOver;
+        var bodyAt = body * new Vector3(0f, (bodyTo + _bodyFrom) * 0.5f, 0f);
+
+        float height = Mathf.Lerp(faceHeight, bodyTo - _bodyFrom, _bodyMix);
+        var turn = head.Basis.GetRotationQuaternion().Slerp(body.Basis.GetRotationQuaternion(), _bodyMix);
         float distance = height * 0.5f / Mathf.Tan(Mathf.DegToRad(FovDegrees) * 0.5f);
-        _camera!.GlobalTransform = head * new Transform3D(new Basis(Vector3.Up, Mathf.Pi), new Vector3(0f, (hi + lo) * 0.5f, -distance));
+        _camera!.GlobalTransform = new Transform3D(new Basis(turn), faceAt.Lerp(bodyAt, _bodyMix))
+                                   * new Transform3D(new Basis(Vector3.Up, Mathf.Pi), new Vector3(0f, 0f, -distance));
     }
 
     private void Away()
@@ -121,6 +152,7 @@ public partial class FaceMirror : CanvasLayer
         if (_frame != null) _frame.Visible = false;
         if (_port != null) _port.RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled;
         _shownAt = -1f;
+        _framed = false;
     }
 
     /// <summary>Built the first time it is needed: the picture's world view, its camera and light, the glass.</summary>
@@ -144,7 +176,7 @@ public partial class FaceMirror : CanvasLayer
             CullMask = OwnBody.Layer,
             Fov = FovDegrees,
             Near = 0.1f,
-            Far = 4f,
+            Far = 8f,
             Environment = new Godot.Environment
             {
                 BackgroundMode = Godot.Environment.BGMode.Color,

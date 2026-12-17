@@ -91,6 +91,30 @@ public partial class FootPlayer
     public bool FaceMirrorAllowed => _camera != null && _walker is { Visible: true } && BodyFromEye && !XR.XrSession.Active
         && IsInsideTree() && !Net.NetworkManager.DedicatedServer;
 
+    /// <summary>
+    /// What the face mirror is wanted for now: a face picked on the wheel, close up for its life, else the body: a gesture of the
+    /// wheel's, a dance of the wheel's or the radio's.
+    /// </summary>
+    public FaceMirror.Subject FaceMirrorSubject =>
+        HeldExpression != FaceExpression.Neutral ? FaceMirror.Subject.Face
+        : DanceId == 0 ? FaceMirror.Subject.None
+        : Emote is >= 0 and < FaceExpressions.FirstDanceEmote ? FaceMirror.Subject.Gesture
+        : FaceMirror.Subject.Dance;
+
+    /// <summary>The figure's frame in the world, at its feet, for the face mirror's view of the body, and how tall its mesh stands at rest, m.</summary>
+    public bool TryBodyFrame(out Transform3D frame, out float top)
+    {
+        if (_walker is { Skin: { } skin } w && w.IsInsideTree())
+        {
+            frame = w.GlobalTransform.Orthonormalized();
+            top = skin.Mesh.GetAabb().End.Y;
+            return true;
+        }
+        frame = default;
+        top = 1.8f;
+        return false;
+    }
+
     /// <summary>The face mirror is on screen, in any part of its slide, for probes.</summary>
     public bool FaceMirrorUp => _faceMirror is { Active: true };
 
@@ -129,8 +153,8 @@ public partial class FootPlayer
     /// (not swimming or climbing, whose figures are posed apart): the head's effects show only then.</param>
     private void StepFace(float dt, bool posed = true)
     {
-        // the first time a face is picked in first person: the mirror that shows it (#2495)
-        if (_faceMirror == null && HeldFace != 0 && FaceMirrorAllowed) AddChild(_faceMirror = new FaceMirror(this));
+        // the first face, emote or dance in first person: the mirror that shows it (#2495)
+        if (_faceMirror == null && FaceMirrorSubject != FaceMirror.Subject.None && FaceMirrorAllowed) AddChild(_faceMirror = new FaceMirror(this));
         if (_walker is not { Visible: true } walker) return;
         Vector3? look = null;
         if (GetViewport()?.GetCamera3D() is { } cam)

@@ -11,6 +11,7 @@ Format: `- [ ] what to do → what should happen` under the feature's heading, w
 
 In a window, first person, a Faces page of the emote wheel (hold B):
 - [ ] Pick a face → a small mirror slides up at the bottom left showing your face (and hearts, zzz... over it); it stays while the face lasts, about 2 s after, then slides down; picking another during that brings it back up smoothly
+- [ ] Wave, then a dance off the wheel, then E by a playing radio → the mirror shows the gesture from the waist up, the dances head to feet, for as long as they play; pick a face while dancing → it zooms in on the face, then back out
 - [ ] Walk, run, jump and turn with the mirror up → the face stays still in it, only the shoulders move
 - [ ] With the chat open and the hotbar showing, the health bar low → the mirror covers none of them (a chat line may pass over its corner)
 - [ ] At night and against a wall, in snow → the face still reads; switch to third person (V) with the mirror up → it is gone at once; get in a car → gone

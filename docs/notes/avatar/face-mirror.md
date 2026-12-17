@@ -1,9 +1,9 @@
-# Face mirror: your own picked face in first person (#2495)
+# Face mirror: your own face, emotes and dances in first person (#2495)
 
 - **What**: in first person you cannot see the face you pick on the emote wheel's Faces pages
   (`FootPlayer.HeldFace`, `player/emote-wheel`). A small mirror window slides up from the bottom edge, at the bottom
-  left, showing your own figure's face live with the effects over its head (`head-fx`). Only the wheel's faces:
-  not gestures, not dances, not another peer's face. Local display only: nothing new on the network, nothing to
+  left, showing your own figure's face live with the effects over its head (`head-fx`). Emotes and dances
+  (`DanceId`: the wheel's and the radio's) open it too, for as long as they play. Never another peer's. Local display only: nothing new on the network, nothing to
   add for bots (`bots/bot-capability-map`: a bot has no screen).
 - **When** (`Player/FaceMirror`, a `CanvasLayer` child of the `FootPlayer`, built the first time a face is picked
   in first person; timing in `Avatar/Face/FaceMirrorWindow`, plain C#, `FaceMirrorWindowTests`): up while the face is
@@ -25,6 +25,10 @@
   changed with the stride's bob and the picture zoomed at every step,
   and it eases out (5/s) to take in the effects while there are some, back in when there are none. Nothing is allocated per
   frame: one `Transform3D` for the camera and one for the window's position, set only when it changes.
+- **Emotes and dances: further out** (`FaceMirror.Subject`, `FootPlayer.FaceMirrorSubject`): a gesture (the wheel's first
+  page) from the waist up, a dance head to feet, both with room for raised arms. Held to the body's place, **not the head**,
+  which would cancel the move out. A face picked meanwhile is close up for its life, then the body again; the view eases
+  between them (5/s), but is framed at once when the window opens. Lingering, it goes on showing what it showed.
 - **Gaze and effects**: while it is up the face's gaze target is the mirror's lens (`FaceMirror.LookTarget`), and the
   head effects, hidden in the owner's eye view before, are shown and put on `OwnBody.Layer` (`HeadFxNode.DrawLayers`):
   the eye's camera culls them (they never show in the first-person view), they cast no shadow (quads with shadows
@@ -44,5 +48,5 @@
 - **Not fixed**: head effects sit inside a big fursuit head (see `head-fx`, "Tall heads").
 - **Check**: `--ownbodycheck[,dir] --world flat [--nosuit]` (the player is in the last fursuit preset, `--nosuit` for
   a plain figure; `--style ps1`, `--time 23`): the window's slide, linger, re-pick, hidden HUD, third person and a
-  ride, the cull masks and layers, the face still in the picture while walking; in a window the pictures `1_rest`, `2_slide_in`, `3_up_<face>`, `4_slide_out`,
-  `5_gone`, `6_walk_<n>` (each with `_view`, the picture alone) in `dir`.
+  ride, the cull masks and layers, the face still in the picture while walking, gestures and dances framed; in a window the pictures `1_rest`, `2_slide_in`, `3_up_<face>`, `4_slide_out`,
+  `5_gone`, `6_walk_<n>`, `7_<emote>` (each with `_view`, the picture alone) in `dir`.

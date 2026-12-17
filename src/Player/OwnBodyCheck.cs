@@ -293,6 +293,7 @@ public partial class OwnBodyCheck : Node3D
                 MirrorShot($"3_up_{next.ToString().ToLowerInvariant()}");
             }
         await WalkStill(p, mirror);
+        await BodyViews(p, mirror);
         p.SetHeldFace(love);
         await Frames(10);
 
@@ -380,6 +381,39 @@ public partial class OwnBodyCheck : Node3D
         Check(walked > 1f && headMax - headMin > 0.005f && moved < 1f && spread < 0.5f,
             $"walking {walked:F1} m, the head bobbing {(headMax - headMin) * 100f:F1} cm, the face stays still in the mirror (moved {moved:F2} px, grew {spread:F2} px)");
         await Frames(20);
+    }
+
+    /// <summary>Emotes and dances open it too, further out: a gesture from the waist up with the hands in the picture, a dance to the feet; a face picked meanwhile is close up.</summary>
+    private async Task BodyViews(FootPlayer p, FaceMirror mirror)
+    {
+        p.SetHeldFace(FaceExpression.Neutral);
+        await Frames((int)((FaceMirrorWindow.LingerSeconds + FaceMirrorWindow.SlideOutSeconds) * 60) + 10);
+        Check(!mirror.Active, "no face and no emote: away");
+        // wave, cheer, air guitar; floss, YMCA, windmill
+        foreach (int emote in new[] { 0, 1, 8, 10, 12, 37 })
+        {
+            p.DanceId = FootPlayer.EmoteDanceBase + emote;
+            await Frames(90);
+            bool dance = emote >= FaceExpressions.FirstDanceEmote;
+            string name = Avatar.HumanMeshBuilder.EmoteName(emote);
+            Check(mirror.Position == 1f && mirror.Rendering && mirror.Showing == (dance ? FaceMirror.Subject.Dance : FaceMirror.Subject.Gesture), $"{name} in first person is in the mirror ({mirror.Showing})");
+            p.TryBodyFrame(out var body, out float top);
+            var size = (Vector2)mirror.Picture!.Size;
+            var feet = mirror.PictureCamera!.UnprojectPosition(body.Origin);
+            var crown = mirror.PictureCamera.UnprojectPosition(body * new Vector3(0f, top, 0f));
+            Check(crown.Y > 0f && crown.Y < size.Y && feet.Y < size.Y == dance, $"{name}: {(dance ? "head to feet" : "from the waist up")} (head {crown.Y:F0}, feet {feet.Y:F0} of {size.Y:F0} px)");
+            MirrorShot($"7_{name.ToLowerInvariant().Replace(' ', '_')}");
+        }
+        p.SetHeldFace(FaceExpression.Furious);
+        await Frames(60);
+        Check(mirror.Showing == FaceMirror.Subject.Face, "a face picked while dancing is close up");
+        MirrorShot("7_face_while_dancing");
+        p.SetHeldFace(FaceExpression.Neutral);
+        await Frames(60);
+        Check(mirror.Showing == FaceMirror.Subject.Dance, "and the dance is back after it");
+        p.DanceId = 0;
+        await Frames(30);
+        Check(mirror is { Position: 1f, Showing: FaceMirror.Subject.Dance }, "the dance over, it lingers on the body");
     }
 
     private static bool AllOnLayer(Node n, uint layer)
