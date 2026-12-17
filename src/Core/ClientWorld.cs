@@ -392,6 +392,13 @@ public partial class ClientWorld : Node3D, IOriginContainer
             AddChild(new Interiors.IkeaProbe { Name = "IkeaProbe" });
             return;
         }
+        // the street signs' plan on real tiles (#2462): no world, no server
+        if (Terrain.StreetSignCheck.ParseArgs())
+        {
+            MouseCapture.Disabled = true;
+            AddChild(new Terrain.StreetSignCheck { Name = "StreetSignCheck" });
+            return;
+        }
         // what balconies and regional looks cost on real tiles (#2255): no world, no server
         if (Terrain.BalconyCheck.ParseArgs())
         {

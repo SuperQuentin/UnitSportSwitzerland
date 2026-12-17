@@ -184,42 +184,80 @@ public static class StreetSignPlan
     public readonly record struct WallRun(Vector2 A, Vector2 B, Vector2 Normal, int Building);
 
     /// <summary>
-    /// One name plate per named arm, on the wall nearest the junction that faces the arm's street, at the corner end of that
-    /// wall; the same name is not put up twice within 15 m. An arm with no such wall within <see cref="CornerReach"/> gets none.
+    /// One name plate per street at each junction where two streets or more meet, on the wall nearest the junction that
+    /// faces one of that street's arms, at the corner end of that wall; the same name is not put up twice within 25 m.
+    /// A street with no such wall within <see cref="CornerReach"/> gets none there.
     /// </summary>
     public static List<WallPlate> Names(RoadTile roads, IReadOnlyList<Building> buildings, AddressTile? addresses)
     {
         var plates = new List<WallPlate>();
         if (addresses == null || addresses.Entrances.Length == 0) return plates;
-        var bounds = buildings.Select(Bounds).ToArray();
+        var walls = new WallCache(buildings);
         foreach (var j in Junctions(roads))
         {
-            float y = j.Centre.Y + NameUp;
+            var named = new List<(Arm Arm, string Name)>();
             foreach (var arm in j.Arms)
+                if (NameOf(j, arm, addresses) is { } n) named.Add((arm, n));
+            if (named.Select(x => x.Name).Distinct().Count() < 2) continue;
+            float y = j.Centre.Y + NameUp;
+            foreach (var g in named.GroupBy(x => x.Name))
             {
-                if (NameOf(j, arm, addresses) is not { } name) continue;
-                if (Corner(j, arm, buildings, bounds, y) is not { } spot) continue;
-                if (plates.Any(p => p.Text == name && Flat(p.Position).DistanceTo(Flat(spot.Position)) < 15f)) continue;
-                plates.Add(spot with { Text = name });
+                (WallPlate Plate, float Score)? best = null;
+                foreach (var (arm, _) in g)
+                    if (Corner(j, arm, walls, y) is { } c && (best == null || c.Score < best.Value.Score)) best = c;
+                if (best is not { } b) continue;
+                var text = Display(g.Key);
+                if (plates.Any(p => p.Text == text && Flat(p.Position).DistanceTo(Flat(b.Plate.Position)) < 25f)) continue;
+                // two streets' plates on one corner: the second under the first, as a corner stacks them; a third is left out
+                var plate = b.Plate with { Text = text };
+                for (int stack = 0; stack < 2 && plates.Any(p => Clash(p, plate)); stack++) plate = plate with { Position = plate.Position + Vector3.Down * StackStep };
+                if (plates.Any(p => Clash(p, plate))) continue;
+                plates.Add(plate);
             }
         }
         return plates;
     }
 
-    /// <summary>The corner wall for an arm's plate at height <paramref name="y"/>, its text still empty.</summary>
-    public static WallPlate? Corner(Junction j, Arm arm, IReadOnlyList<Building> buildings, (Vector2 Min, Vector2 Max)[] bounds, float y)
+    /// <summary>How far under the first a second street's plate hangs on a shared corner.</summary>
+    public const float StackStep = 0.38f;
+
+    /// <summary>Whether two plates would overlap: on the same wall (same facing) within a plate's reach of each other.</summary>
+    private static bool Clash(WallPlate a, WallPlate b) =>
+        a.Outward.Dot(b.Outward) > 0.9f && Flat(a.Position).DistanceTo(Flat(b.Position)) < 1.6f && MathF.Abs(a.Position.Y - b.Position.Y) < StackStep - 0.02f;
+
+    /// <summary>
+    /// A register's street name as its plate writes it: a word in capitals of four letters or more (the register's
+    /// "Place De-GRENUS") set in capital and small letters; everything else as written.
+    /// </summary>
+    public static string Display(string name)
+    {
+        var chars = name.ToCharArray();
+        int i = 0;
+        while (i < chars.Length)
+        {
+            if (!char.IsLetter(chars[i])) { i++; continue; }
+            int j = i;
+            while (j < chars.Length && char.IsLetter(chars[j])) j++;
+            bool caps = j - i >= 4;
+            for (int k = i; k < j && caps; k++) caps = char.IsUpper(chars[k]);
+            if (caps) for (int k = i + 1; k < j; k++) chars[k] = char.ToLowerInvariant(chars[k]);
+            i = j;
+        }
+        return new string(chars);
+    }
+
+    /// <summary>The corner wall for an arm's plate at height <paramref name="y"/> and how good it is (lower is nearer), its text still empty.</summary>
+    public static (WallPlate Plate, float Score)? Corner(Junction j, Arm arm, WallCache walls, float y)
     {
         var o = Flat(j.Centre);
-        var reach = new Vector2(CornerReach + j.Radius, CornerReach + j.Radius);
-        WallPlate? best = null;
+        float reach = CornerReach + j.Radius;
+        (WallPlate, float)? best = null;
         float bestScore = float.MaxValue;
-        for (int b = 0; b < buildings.Count; b++)
+        foreach (int b in walls.Near(o, reach))
         {
-            var (min, max) = bounds[b];
-            if (max.X < o.X - reach.X || min.X > o.X + reach.X || max.Y < o.Y - reach.Y || min.Y > o.Y + reach.Y) continue;
-            var bd = buildings[b];
+            var bd = walls.Buildings[b];
             if (y < bd.MinY + 1.2f || y > bd.MaxY - 0.4f) continue;
-            foreach (var w in Walls(bd, b, y))
+            foreach (var w in walls.Runs(b, y))
             {
                 float len = w.A.DistanceTo(w.B);
                 if (len < NameInFromCorner * 2 + 0.6f) continue;
@@ -229,42 +267,113 @@ public static class StreetSignPlan
                 var toward = side > 0 ? new Vector2(arm.Along.Y, -arm.Along.X) : new Vector2(-arm.Along.Y, arm.Along.X);
                 if (w.Normal.Dot(toward) < 0.75f) continue;
                 // its end nearer the junction, along the arm
-                var near = (w.A - o).Dot(arm.Along) < (w.B - o).Dot(arm.Along) ? w.A : w.B;
-                var far = near == w.A ? w.B : w.A;
+                bool aNear = (w.A - o).Dot(arm.Along) < (w.B - o).Dot(arm.Along);
+                var near = aNear ? w.A : w.B;
+                var far = aNear ? w.B : w.A;
                 float t = (near - o).Dot(arm.Along), lateral = MathF.Abs(arm.Along.Cross(near - o));
-                if (t < j.Radius * 0.3f - 3f || t > CornerReach + j.Radius || lateral < arm.HalfWidth || lateral > arm.HalfWidth + 16f) continue;
+                if (t < j.Radius * 0.3f - 3f || t > reach || lateral < arm.HalfWidth || lateral > arm.HalfWidth + 16f) continue;
                 float score = t + 0.6f * lateral;
                 if (score >= bestScore) continue;
                 bestScore = score;
                 var p = near + (far - near).Normalized() * NameInFromCorner + w.Normal * 0.04f;
-                best = new WallPlate(new Vector3(p.X, y, p.Y), new Vector3(w.Normal.X, 0, w.Normal.Y), "");
+                best = (new WallPlate(new Vector3(p.X, y, p.Y), new Vector3(w.Normal.X, 0, w.Normal.Y), ""), score);
             }
         }
         return best;
     }
 
-    /// <summary>A building's walls cut at height <paramref name="y"/>: each wall triangle's crossing of that plane, facing out.</summary>
-    public static IEnumerable<WallRun> Walls(Building b, int index, float y)
+    /// <summary>
+    /// A tile's buildings' walls for the plates: each wall triangle turned to face out once (the TIN's winding is not
+    /// consistent: outward is where the footprint is not, else away from the building's middle), and cut at a height into
+    /// runs, the pieces of one plane merged, so a facade the TIN splits on its diagonals is one wall end to end.
+    /// </summary>
+    public sealed class WallCache
     {
-        var t = b.Triangles;
-        var (lo, hi) = Bounds(b);
-        var centre = (lo + hi) / 2;
-        for (int i = 0; i + 8 < t.Length; i += 9)
+        public IReadOnlyList<Building> Buildings { get; }
+        private readonly (Vector2 Min, Vector2 Max)[] _bounds;
+        private readonly Dictionary<int, List<(Vector3 A, Vector3 B, Vector3 C, Vector2 N)>> _walls = new();
+        private readonly Dictionary<(int, int), List<WallRun>> _runs = new();
+
+        public WallCache(IReadOnlyList<Building> buildings)
         {
-            var a = new Vector3(t[i], t[i + 1], t[i + 2]);
-            var bb = new Vector3(t[i + 3], t[i + 4], t[i + 5]);
-            var c = new Vector3(t[i + 6], t[i + 7], t[i + 8]);
-            var n = (bb - a).Cross(c - a);
-            if (n.LengthSquared() < 1e-6f) continue;
-            n = n.Normalized();
-            if (MathF.Abs(n.Y) > 0.3f) continue;
-            if (!CutAt(a, bb, c, y, out var p0, out var p1)) continue;
-            // the TIN's winding is not consistent: outward is where the footprint is not, else away from the middle
-            var normal = new Vector2(n.X, n.Z).Normalized();
-            var mid = (p0 + p1) / 2;
-            bool ahead = b.Covers(mid.X + normal.X * 0.6f, mid.Y + normal.Y * 0.6f), behind = b.Covers(mid.X - normal.X * 0.6f, mid.Y - normal.Y * 0.6f);
-            if (ahead && !behind || ahead == behind && normal.Dot(mid - centre) < 0) normal = -normal;
-            yield return new WallRun(p0, p1, normal, index);
+            Buildings = buildings;
+            _bounds = buildings.Select(Bounds).ToArray();
+        }
+
+        /// <summary>The buildings whose box comes within <paramref name="reach"/> of a point.</summary>
+        public IEnumerable<int> Near(Vector2 o, float reach)
+        {
+            for (int b = 0; b < _bounds.Length; b++)
+            {
+                var (min, max) = _bounds[b];
+                if (max.X < o.X - reach || min.X > o.X + reach || max.Y < o.Y - reach || min.Y > o.Y + reach) continue;
+                yield return b;
+            }
+        }
+
+        /// <summary>A building's walls cut at <paramref name="y"/> (to the half metre), merged into runs.</summary>
+        public List<WallRun> Runs(int b, float y)
+        {
+            var key = (b, (int)MathF.Round(y * 2));
+            if (_runs.TryGetValue(key, out var runs)) return runs;
+            float cutY = key.Item2 / 2f;
+            var pieces = new List<(Vector2 N, float Offset, float U0, float U1)>();
+            foreach (var (a, bb, c, n) in Walls(b))
+            {
+                if (!CutAt(a, bb, c, cutY, out var p0, out var p1)) continue;
+                var tangent = new Vector2(-n.Y, n.X);
+                float u0 = tangent.Dot(p0), u1 = tangent.Dot(p1);
+                pieces.Add((n, n.Dot((p0 + p1) / 2), MathF.Min(u0, u1), MathF.Max(u0, u1)));
+            }
+            runs = new List<WallRun>();
+            var used = new bool[pieces.Count];
+            for (int i = 0; i < pieces.Count; i++)
+            {
+                if (used[i]) continue;
+                var (n, off, lo, hi) = pieces[i];
+                used[i] = true;
+                // the plane's other pieces that touch the run, until none does
+                for (bool grew = true; grew;)
+                {
+                    grew = false;
+                    for (int k = 0; k < pieces.Count; k++)
+                    {
+                        if (used[k] || pieces[k].N.Dot(n) < 0.999f || MathF.Abs(pieces[k].Offset - off) > 0.12f) continue;
+                        if (pieces[k].U0 > hi + 0.05f || pieces[k].U1 < lo - 0.05f) continue;
+                        lo = MathF.Min(lo, pieces[k].U0); hi = MathF.Max(hi, pieces[k].U1);
+                        used[k] = true; grew = true;
+                    }
+                }
+                var t = new Vector2(-n.Y, n.X);
+                runs.Add(new WallRun(n * off + t * lo, n * off + t * hi, n, b));
+            }
+            return _runs[key] = runs;
+        }
+
+        private List<(Vector3 A, Vector3 B, Vector3 C, Vector2 N)> Walls(int index)
+        {
+            if (_walls.TryGetValue(index, out var list)) return list;
+            list = new();
+            var bd = Buildings[index];
+            var t = bd.Triangles;
+            var (lo, hi) = _bounds[index];
+            var centre = (lo + hi) / 2;
+            for (int i = 0; i + 8 < t.Length; i += 9)
+            {
+                var a = new Vector3(t[i], t[i + 1], t[i + 2]);
+                var b = new Vector3(t[i + 3], t[i + 4], t[i + 5]);
+                var c = new Vector3(t[i + 6], t[i + 7], t[i + 8]);
+                var n = (b - a).Cross(c - a);
+                if (n.LengthSquared() < 1e-6f) continue;
+                n = n.Normalized();
+                if (MathF.Abs(n.Y) > 0.3f) continue;
+                var normal = new Vector2(n.X, n.Z).Normalized();
+                var mid = new Vector2((a.X + b.X + c.X) / 3, (a.Z + b.Z + c.Z) / 3);
+                bool ahead = bd.Covers(mid.X + normal.X * 0.6f, mid.Y + normal.Y * 0.6f), behind = bd.Covers(mid.X - normal.X * 0.6f, mid.Y - normal.Y * 0.6f);
+                if (ahead && !behind || ahead == behind && normal.Dot(mid - centre) < 0) normal = -normal;
+                list.Add((a, b, c, normal));
+            }
+            return _walls[index] = list;
         }
     }
 
@@ -302,17 +411,26 @@ public static class StreetSignPlan
                 var a = arm.Segment.Attributes;
                 if (a.OneWay == 0 || arm.Segment.Class is RoadClass.Major or RoadClass.Square) continue;
                 if ((a.Flags & (RoadAttrFlags.Roundabout | RoadAttrFlags.BusOnly)) != 0) continue;
-                bool leaves = arm.StartsHere ? a.OneWay > 0 : a.OneWay < 0;
+                bool leaves = Leaves(arm);
+                // a one-way street that goes on through the junction (an arm across from it leaving the same way) does not end
+                // here: no "no entry" at its mouth, the drivers turning in see the one-way signs of the arm that leaves
+                if (!leaves && j.Arms.Any(o => !ReferenceEquals(o.Segment, arm.Segment) && o.Segment.Attributes.OneWay != 0 && Leaves(o)
+                    && o.Along.Dot(arm.Along) < -0.7f)) continue;
                 var kind = leaves ? StreetSignKind.OneWay : StreetSignKind.NoEntry;
                 // a driver turning in runs along the arm: their right is the arm's direction turned clockwise in plan
                 var along = new Vector3(arm.Along.X, 0, arm.Along.Y);
                 var right = new Vector3(-arm.Along.Y, 0, arm.Along.X);
                 var foot = arm.Mouth + along * 2.5f + right * (arm.HalfWidth + 0.7f);
-                if (signs.Any(s => s.Kind == kind && Flat(s.Foot).DistanceTo(Flat(foot)) < 4f)) continue;
+                // one sign of a kind for drivers going one way within 20 m: a run of small junctions along one street gets one
+                if (signs.Any(s => s.Kind == kind && (Flat(s.Foot).DistanceTo(Flat(foot)) < 4f
+                    || s.Facing.Dot(-along) > 0.86f && Flat(s.Foot).DistanceTo(Flat(foot)) < 20f))) continue;
                 signs.Add(new PostSign(kind, foot, -along));
             }
         return signs;
     }
+
+    /// <summary>Whether an arm's one-way traffic leaves the junction (false: it runs into it).</summary>
+    public static bool Leaves(Arm arm) => arm.StartsHere ? arm.Segment.Attributes.OneWay > 0 : arm.Segment.Attributes.OneWay < 0;
 
     // ---- helpers ---------------------------------------------------------------------------------------------------
 
