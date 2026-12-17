@@ -26,26 +26,36 @@ public partial class MicModel : Node3D
         AddChild(new MeshInstance3D { Name = "Body", Mesh = MeshFor(HumanMeshBuilder.SmoothFigures), MaterialOverride = HumanMeshBuilder.Material() });
     }
 
+    /// <summary>
+    /// The microphone's stacked tubes, bottom up (#2546): y from, y to, radius at each end, colour, sides. One table for the mesh and for <c>--gripcheck</c>,
+    /// which measures against this silhouette (a body of revolution) rather than the facets.
+    /// </summary>
+    internal static readonly (float Y0, float Y1, float R0, float R1, Color Colour, int Sides)[] Profile =
+    [
+        (-0.075f, 0.045f, 0.0138f, 0.0152f, Grip, 10),   // the grip, a little fatter toward the head: 29 mm across where the fingers close (HandGrip.Microphone)
+        (0.045f, 0.060f, 0.0215f, 0.0215f, Collar, 12),   // the collar
+        (0.060f, 0.076f, 0.0165f, 0.0165f, Grip, 10),     // the neck
+        (HeadAt - 0.029f, HeadAt - 0.021f, 0.014f, HeadRadius * 0.72f, Silver, 12),   // the ball, from its foot up:
+        (HeadAt - 0.021f, HeadAt - 0.011f, HeadRadius * 0.72f, HeadRadius * 0.96f, Silver, 12),
+        (HeadAt - 0.011f, HeadAt - 0.005f, HeadRadius * 0.96f, HeadRadius, Grille, 12),
+        (HeadAt - 0.005f, HeadAt + 0.005f, HeadRadius, HeadRadius, Band, 12),   // a darker band round its middle
+        (HeadAt + 0.005f, HeadAt + 0.011f, HeadRadius, HeadRadius * 0.96f, Grille, 12),
+        (HeadAt + 0.011f, HeadAt + 0.021f, HeadRadius * 0.96f, HeadRadius * 0.72f, Silver, 12),
+        (HeadAt + 0.021f, HeadAt + 0.027f, HeadRadius * 0.72f, 0.006f, Silver, 12),
+    ];
+
+    /// <summary>Where the grille starts up the axis: nothing of a hand may be on or above it (rule 6, the working part stays free).</summary>
+    internal const float GrilleFrom = HeadAt - 0.032f;
+
     internal static ArrayMesh MeshFor(bool smooth)
     {
         int k = smooth ? 1 : 0;
         if (_mesh[k] != null) return _mesh[k]!;
         var s = new MeshScratch();
         using (s.Smoothing(smooth))
-        {
             // stacked tubes: each part has its own surface, none overlapping another (a band across a box made shards)
-            s.Tube(new Vector3(0f, -0.075f, 0f), new Vector3(0f, 0.045f, 0f), 0.0138f, 0.0152f, Grip, 10);   // the grip, a little fatter toward the head: 29 mm across where the fingers close (HandGrip.Microphone)
-            s.Tube(new Vector3(0f, 0.045f, 0f), new Vector3(0f, 0.060f, 0f), 0.0215f, Collar, 12);            // the collar
-            s.Tube(new Vector3(0f, 0.060f, 0f), new Vector3(0f, 0.076f, 0f), 0.0165f, Grip, 10);              // the neck
-            float h = HeadAt, r = HeadRadius;
-            s.Tube(new Vector3(0f, h - 0.029f, 0f), new Vector3(0f, h - 0.021f, 0f), 0.014f, r * 0.72f, Silver, 12);   // the ball, from its foot up:
-            s.Tube(new Vector3(0f, h - 0.021f, 0f), new Vector3(0f, h - 0.011f, 0f), r * 0.72f, r * 0.96f, Silver, 12);
-            s.Tube(new Vector3(0f, h - 0.011f, 0f), new Vector3(0f, h - 0.005f, 0f), r * 0.96f, r, Grille, 12);
-            s.Tube(new Vector3(0f, h - 0.005f, 0f), new Vector3(0f, h + 0.005f, 0f), r, Band, 12);                     // a darker band round its middle
-            s.Tube(new Vector3(0f, h + 0.005f, 0f), new Vector3(0f, h + 0.011f, 0f), r, r * 0.96f, Grille, 12);
-            s.Tube(new Vector3(0f, h + 0.011f, 0f), new Vector3(0f, h + 0.021f, 0f), r * 0.96f, r * 0.72f, Silver, 12);
-            s.Tube(new Vector3(0f, h + 0.021f, 0f), new Vector3(0f, h + 0.027f, 0f), r * 0.72f, 0.006f, Silver, 12);
-        }
+            foreach (var (y0, y1, r0, r1, colour, sides) in Profile)
+                s.Tube(new Vector3(0f, y0, 0f), new Vector3(0f, y1, 0f), r0, r1, colour, sides);
         return _mesh[k] = s.Build();
     }
 

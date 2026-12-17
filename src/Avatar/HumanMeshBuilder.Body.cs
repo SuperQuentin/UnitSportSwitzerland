@@ -530,6 +530,7 @@ public static partial class HumanMeshBuilder
                 bool point = !left && r.PointDirR != Vector3.Zero;
                 // a held thing's fist (#1371, #2546): built into the look, on the hands its grip closes
                 var grip = HandGrip.Closes(r.Grip, left) ? r.Grip : ForceFist ? GripId.Sword : GripId.None;
+                HandPartLog?.Add((left ? "hand-L" : "hand-R", s.BodyTriangleCount, s.BodyTriangleCount));
                 if (look.FurHands && look.Suit is { } paws && look.HandSkin is { } handSkin)
                 {
                     // under a suit's paw, the wearer's own hand on the same hand bone (the paw rides on a bone of its own, so it can come off)
@@ -881,7 +882,7 @@ public static partial class HumanMeshBuilder
         Span<System.Numerics.Vector3> pts = stackalloc System.Numerics.Vector3[HandGrip.Segments + 1];
         for (int i = 0; i < 4; i++)
         {
-            int from = s.TriangleCount;
+            int from = s.BodyTriangleCount;
             grip.RingPoints(i, pts, thick);
             for (int k = 0; k < HandGrip.Segments; k++)
             {
@@ -897,7 +898,7 @@ public static partial class HumanMeshBuilder
         }
         Span<System.Numerics.Vector3> th = stackalloc System.Numerics.Vector3[3];
         grip.ThumbPoints(th);
-        int thumbFrom = s.TriangleCount;
+        int thumbFrom = s.BodyTriangleCount;
         s.Tube(At(th[0]), At(th[1]), HandGrip.ThumbRadius * 1.1f * thumb, HandGrip.ThumbRadius * thumb, colour, 5);
         s.Tube(At(th[1]), At(th[2]), HandGrip.ThumbRadius * thumb, HandGrip.ThumbRadius * 0.9f * thumb, colour, 5);
         LogPart(s, "thumb", thumbFrom);
@@ -911,17 +912,17 @@ public static partial class HumanMeshBuilder
     {
         var h = HandFrameOf(elbow, wrist, side, 1f);
         var (dir, thumbSide, n) = (h.Along, h.Thumb, h.Inward);
-        int from = s.TriangleCount;
-        s.RoundedBox(h.Palm, new Vector3(0.080f, 0.074f, 0.032f), fur, new Basis(thumbSide, dir, thumbSide.Cross(dir)), 4, 8);
+        int from = s.BodyTriangleCount;
+        s.RoundedBox(h.Palm, new Vector3(0.080f, 0.074f, 0.024f), fur, new Basis(thumbSide, dir, thumbSide.Cross(dir)), 4, 8);
         LogPart(s, "palm", from);
-        FistGrip(s, wrist, thumbSide, dir, n, fur, grip, HandGrip.PawFingerThick, HandGrip.FingerWide * 1.1f, 1.3f);
+        FistGrip(s, wrist, thumbSide, dir, n, fur, grip, HandGrip.PawFingerThick, HandGrip.FingerWide * 1.1f, 1.15f);
     }
 
     /// <summary>The parts of a hand a check tells apart (<see cref="GripCheck"/>): the triangle range each primitive group was built in, while a log is set.</summary>
     private static readonly string[] HandPartNames = ["index", "middle", "ring", "little"];
     [ThreadStatic] internal static List<(string Part, int From, int To)>? HandPartLog;
 
-    private static void LogPart(MeshScratch s, string part, int from) => HandPartLog?.Add((part, from, s.TriangleCount));
+    private static void LogPart(MeshScratch s, string part, int from) => HandPartLog?.Add((part, from, s.BodyTriangleCount));
 
     /// <summary>
     /// A hand: palm, four fingers curled a little toward the palm, and a thumb on the side facing
@@ -939,7 +940,7 @@ public static partial class HumanMeshBuilder
         var h = HandFrameOf(elbow, wrist, side, scale);
         var (dir, thumbSide, n, k) = (h.Along, h.Thumb, h.Inward, scale);
         var basis = new Basis(thumbSide, dir, thumbSide.Cross(dir));
-        int palmFrom = s.TriangleCount;
+        int palmFrom = s.BodyTriangleCount;
         s.Box(h.Palm, new Vector3(0.068f, 0.072f, 0.028f) * k, palm, basis);
         LogPart(s, "palm", palmFrom);
         if (fist)
@@ -973,7 +974,7 @@ public static partial class HumanMeshBuilder
                 len = Mathf.Max(0.03f, FingerReach - (0.042f + 0.036f) * k);
             }
             var size = point && i == 0 ? new Vector3(0.0145f * k, len, 0.019f * k) : new Vector3(0.0145f, len, 0.019f) * k;
-            int fingerFrom = s.TriangleCount;
+            int fingerFrom = s.BodyTriangleCount;
             s.Box(knuckles + thumbSide * across + curl * len * 0.5f, size, fingers, fingerBasis);
             LogPart(s, HandPartNames[i], fingerFrom);
         }
@@ -982,7 +983,7 @@ public static partial class HumanMeshBuilder
         var thumbDir = fist ? (dir * 0.45f + n * 0.55f - thumbSide * 0.40f).Normalized()   // over the curled fingers
             : snug ? (dir * 0.75f + thumbSide * 0.55f + n * 0.12f).Normalized()   // lying along the side, inside a paw's thumb
             : (dir * 0.65f + thumbSide * 0.5f + n * 0.45f).Normalized();
-        int thumbFrom = s.TriangleCount;
+        int thumbFrom = s.BodyTriangleCount;
         s.Tube(thumbRoot, thumbRoot + thumbDir * 0.055f * k, 0.013f * k, 0.009f * k, fingers, 5);
         LogPart(s, "thumb", thumbFrom);
     }

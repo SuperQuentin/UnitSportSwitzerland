@@ -346,16 +346,37 @@ public static partial class HumanMeshBuilder
     private static readonly (float Gap, string Where)[] _boneWorst = new (float, string)[MaxBones];
 
     /// <summary>Triangles bucketed in a grid, for the distance from a point to the nearest one.</summary>
-    private sealed class TriangleGrid
+    internal sealed class TriangleGrid
     {
         private readonly Vector3[] _v;
         private readonly int[] _t;
         private readonly float _cell;
         private readonly Dictionary<(int, int, int), List<int>> _cells = new();
 
-        public TriangleGrid(Vector3[] v, int[] t, float cell)
+        /// <summary>Cells (of <c>reach</c>) within reach of some triangle's box: a point outside them has nothing nearer than <c>reach</c> (see <see cref="Nearest"/>).</summary>
+        private readonly HashSet<(int, int, int)>? _within;
+        private readonly float _reach;
+
+        /// <param name="reach">When over 0, <see cref="Nearest"/> answers false at once for a point farther than it from every triangle's box.</param>
+        public TriangleGrid(Vector3[] v, int[] t, float cell, float reach = 0f)
         {
-            _v = v; _t = t; _cell = cell;
+            _v = v; _t = t; _cell = cell; _reach = reach;
+            if (reach > 0f)
+            {
+                _within = new HashSet<(int, int, int)>();
+                for (int i = 0; i < t.Length; i += 3)
+                {
+                    var lo = v[t[i]].Min(v[t[i + 1]]).Min(v[t[i + 2]]) - Vector3.One * reach;
+                    var hi = v[t[i]].Max(v[t[i + 1]]).Max(v[t[i + 2]]) + Vector3.One * reach;
+                    int x0 = (int)Mathf.Floor(lo.X / reach), x1 = (int)Mathf.Floor(hi.X / reach);
+                    int y0 = (int)Mathf.Floor(lo.Y / reach), y1 = (int)Mathf.Floor(hi.Y / reach);
+                    int z0 = (int)Mathf.Floor(lo.Z / reach), z1 = (int)Mathf.Floor(hi.Z / reach);
+                    for (int x = x0; x <= x1; x++)
+                        for (int y = y0; y <= y1; y++)
+                            for (int z = z0; z <= z1; z++)
+                                _within.Add((x, y, z));
+                }
+            }
             for (int i = 0; i < t.Length; i += 3)
             {
                 var lo = v[t[i]].Min(v[t[i + 1]]).Min(v[t[i + 2]]);
@@ -385,6 +406,46 @@ public static partial class HumanMeshBuilder
                             foreach (int i in list)
                                 best = Mathf.Min(best, p.DistanceTo(Closest(p, _v[_t[i]], _v[_t[i + 1]], _v[_t[i + 2]])));
             return best;
+        }
+
+        /// <summary>The geometric normal of the triangle starting at index <paramref name="tri"/>, turned by <paramref name="orient"/> (-1 for a surface wound the other way).</summary>
+        public Vector3 Normal(int tri, float orient) => (_v[_t[tri + 1]] - _v[_t[tri]]).Cross(_v[_t[tri + 2]] - _v[_t[tri]]).Normalized() * orient;
+
+        /// <summary>The nearest triangle (its first index) and the point of it nearest to <paramref name="p"/>, within <paramref name="limit"/>; false when none is.</summary>
+        public bool Nearest(Vector3 p, float limit, out int tri, out Vector3 at)
+        {
+            float best = limit;
+            tri = -1;
+            at = p;
+            if (_within != null && limit <= _reach && !_within.Contains(((int)Mathf.Floor(p.X / _reach), (int)Mathf.Floor(p.Y / _reach), (int)Mathf.Floor(p.Z / _reach)))) return false;
+            var c = Key(p);
+            int rings = (int)Mathf.Ceil(limit / _cell);
+            var inCell = new Vector3(p.X / _cell - c.Item1, p.Y / _cell - c.Item2, p.Z / _cell - c.Item3);
+            for (int r = 0; r <= rings; r++)
+            {
+                // the cells r rings out lie beyond the block of the rings before them: at least as far as p is from that block's faces
+                if (r > 0)
+                {
+                    float room = r - 1 + Mathf.Min(Mathf.Min(inCell.X, 1f - inCell.X), Mathf.Min(Mathf.Min(inCell.Y, 1f - inCell.Y), Mathf.Min(inCell.Z, 1f - inCell.Z)));
+                    if (best <= room * _cell) break;
+                }
+                for (int x = -r; x <= r; x++)
+                    for (int y = -r; y <= r; y++)
+                    {
+                        bool edge = Mathf.Abs(x) == r || Mathf.Abs(y) == r;
+                        for (int z = -r; z <= r; z += edge || r == 0 ? 1 : 2 * r)
+                        {
+                            if (!_cells.TryGetValue((c.Item1 + x, c.Item2 + y, c.Item3 + z), out var list)) continue;
+                            foreach (int i in list)
+                            {
+                                var q = Closest(p, _v[_t[i]], _v[_t[i + 1]], _v[_t[i + 2]]);
+                                float d = p.DistanceTo(q);
+                                if (d < best) { best = d; tri = i; at = q; }
+                            }
+                        }
+                    }
+            }
+            return tri >= 0;
         }
 
         // the closest point of triangle abc to p (Ericson, Real-Time Collision Detection 5.1.5)

@@ -50,10 +50,7 @@ public partial class FootPlayer
     public Node3D? MicNode => _micNode is { } m && IsInstanceValid(m) ? m : null;
 
     /// <summary>Where the mouth is in the world while the figure is drawn (the head's mount, down and forward of its middle): what a light aims at.</summary>
-    public Vector3 MouthPoint => _walker is { } w && w.IsInsideTree() ? w.GlobalTransform * MouthMount(_poseMounts) : GlobalPosition + Vector3.Up * 1.55f;
-
-    /// <summary>The mouth in the figure's own frame (mounts face -Z).</summary>
-    private static Vector3 MouthMount(HumanMeshBuilder.GaitMounts m) => m.Head + new Vector3(0f, -0.045f, -0.10f);
+    public Vector3 MouthPoint => _walker is { } w && w.IsInsideTree() ? w.GlobalTransform * HumanMeshBuilder.MouthMount(_poseMounts) : GlobalPosition + Vector3.Up * 1.55f;
 
     private Node3D? _micNode;
     /// <summary>0..1 the microphone's way up (taken out at 1), and 0..1 how far it is lowered between the phrases.</summary>
@@ -110,11 +107,7 @@ public partial class FootPlayer
         if (_micNode == null || !IsInstanceValid(_micNode) || _micNode.GetParent() != _walker)
             _walker!.AddChild(_micNode = new MicModel());
         var node = _micNode;
-        var grip = HumanMeshBuilder.GripFrame(HandGrip.Microphone, mounts.HandL, mounts.BoneBasisItem);
-        var finger = grip.Basis.X;
-        var axis = grip.Basis.Z;
-        float grow = Mathf.SmoothStep(0f, 1f, _mic);
-        node.Transform = new Transform3D(new Basis(finger, axis, finger.Cross(axis)) * Basis.FromScale(Vector3.One * grow), grip.Origin - axis * (HandGrip.Microphone.AtHandle * grow));
+        node.Transform = HumanMeshBuilder.MicNodeAt(mounts, Mathf.SmoothStep(0f, 1f, _mic));
         node.Visible = true;
         uint layers = BodyFromEye ? OwnBody.Layer : OwnBody.World | MirrorLayers;
         if (node.GetChildCount() > 0 && node.GetChild(0) is VisualInstance3D v && v.Layers != layers) OwnBody.SetLayers(node, layers);

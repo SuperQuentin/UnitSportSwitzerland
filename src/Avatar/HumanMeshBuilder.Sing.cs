@@ -82,6 +82,21 @@ public static partial class HumanMeshBuilder
         return rig with { ElbowL = elbowL, WristL = wristL, ElbowR = elbowR, WristR = wristR, HandDir = (wristL - elbowL).Normalized() };
     }
 
+    /// <summary>The mouth in mount space (mounts face -Z): the head's middle, down and forward of it. What a light aims at and the microphone is held to.</summary>
+    public static Vector3 MouthMount(in GaitMounts m) => m.Head + new Vector3(0f, -0.045f, -0.10f);
+
+    /// <summary>
+    /// The microphone node's transform in mount space, from the item hand's grip frame and nothing else (rule 2 of the hand and object rules): its axis
+    /// along the handle, the point the fingers close on at the ring centre, scaled by <paramref name="grow"/> about it (taken out and put away).
+    /// </summary>
+    public static Transform3D MicNodeAt(in GaitMounts m, float grow)
+    {
+        var grip = GripFrame(HandGrip.Microphone, m.HandL, m.BoneBasisItem);
+        var finger = grip.Basis.X;
+        var axis = grip.Basis.Z;
+        return new Transform3D(new Basis(finger, axis, finger.Cross(axis)) * Basis.FromScale(Vector3.One * grow), grip.Origin - axis * (HandGrip.Microphone.AtHandle * grow));
+    }
+
     /// <summary>The frame of a grip held in the hand whose skinned bone is <paramref name="bone"/> at <paramref name="wrist"/> (any one space): where the handle's axis meets the fingers' middle, X the way the fingers leave, Z along the handle towards its working end.</summary>
     public static Transform3D GripFrame(in HandGrip grip, Vector3 wrist, Basis bone)
     {
