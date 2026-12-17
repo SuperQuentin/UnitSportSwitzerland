@@ -124,6 +124,15 @@ All under `src/Occasions/Festivals/Furcon/` unless named; the first four files a
 - `FurconHud`: one now / next line (top left, 24,132) inside the site radius; text rebuilt only when the state changes.
 - `FurconJournal`: on the Festival tab's furcon card, "Travel to FursPaws" (free teleport where `Permissions.CanTeleport`, else
   disabled with the reason) and today's programme (now green, next amber).
+- `FurconTrack` (the Journal's "Find your way", at the card's head): **Track** for the place of the event on now and for any place picked from
+  a list (all but the dealers' numbered stalls and tables); the same button stops it. It moves the one tracked place
+  (`AdventureService.TrackPlace` with a `TrackMark`), so the compass, marker, watch and gust all follow. Outdoors a room is its
+  building's **main street door** (`DoorIndex.Entry.Landmark`, lowest slot; the building's point until that tile's doors are drawn); inside
+  that building it is the room (`ConPlaces`), inside any other the nearest way out, never the world 3 km above. It ends with a toast in
+  the room, within 2.5 m of a spot (bar, stage), within 12 m outdoors, when the plan has no such room or the convention is over;
+  tracking anything else takes over. Checks: `--furconcheck` (fixture: positions, buttons, stop, take-over, arrival) and
+  `tools/probe.sh -- --furcontrack --furcon --frame flat --chunks <X: tiles> --at 2658829,1176011 --time 13` (the real hotel, D-pad focus, through the door).
+- `FestivalPage`: a focused scroll area keeps the D-pad, so with the convention's buttons on the page it takes no focus (before, a pad could not reach the meet form).
 - `FurconModels` (`[Showcase("Furcon")]` banner arch and logo flag) and `FurconSite` (builds them on the square while the Decorations
   facet runs; the generic red pole ring is skipped for furcon in `FestivalOccasion.Decorate`).
 - `Landmarks` (`src/Interiors/`): several landmarks per tile, each row with its own `LandmarkBand`; `ConHotel = 14`, `ConHostel = 15`

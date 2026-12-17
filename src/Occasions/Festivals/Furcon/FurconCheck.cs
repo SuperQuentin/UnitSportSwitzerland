@@ -107,6 +107,7 @@ public partial class FurconCheck : ChatProbe
             "the tab lists today's programme with the walk now");
         Expect(lines.Contains("next · 12:00-13:30 · Lunch"), "and lunch next");
         Expect(lines.Contains("Halloween edition"), "it says the Halloween edition runs");
+        await Ways(svc, page);
         page.QueueFree();
         if (DisplayServer.GetName() != "headless")
         {
@@ -158,6 +159,65 @@ public partial class FurconCheck : ChatProbe
         AdventureService.Instance!.SaveAll();
         SaveQueue.Flush();
         await Finish(0);
+    }
+
+    /// <summary>
+    /// "Find your way" (the owner's "unclear where to go"): the Journal's buttons track the place of the event on now and a picked one, the marker's
+    /// foot stands on the place outdoors and on the sill of the building's main street door for a room, the beacon is high from far, the same
+    /// button stops, another track takes over, and arriving ends it. The way inside a real plan is <c>--furcontrack</c>'s.
+    /// </summary>
+    private async Task Ways(FurconService svc, FestivalPage page)
+    {
+        var adv = AdventureService.Instance!;
+        var track = FurconTrack.Instance!;
+        var marker = Adventure.Navigation.TargetMarker.Instance!;
+        var me = Me!;
+        var site = svc.Site!;
+        var start = me.GlobalPosition;
+        me.GlobalPosition += new Vector3(0, 5, 450);
+        await Seconds(0.5);
+        Button B(string name) => (Button)page.FindChild(name, true, false);
+        Vector3 World(GlobalPos p) => me.Origin!.ToWorld(p);
+        static float Flat(Vector3 a, Vector3 b) => new Vector2(a.X - b.X, a.Z - b.Z).Length();
+
+        B("TrackNow").EmitSignal(BaseButton.SignalName.Pressed);
+        var square = svc.PlaceOf(FurconPlace.StationSquare)!.Value.At;
+        Expect(adv.TrackedPlace?.Label == "Station square" && track.Place == FurconPlace.StationSquare && B("TrackNow").Text == "Stop tracking", $"the walk is on: its button tracks the station square ({adv.TrackedPlace})");
+        Expect(await Until(() => Flat(marker.Foot, World(square)) < 0.1f, 5), $"the marker stands on the square ({marker.Foot} for {World(square)})");
+        float ground = Adventure.Navigation.NavTarget.GroundUnder(square) is { } g ? me.Origin!.ToWorld(square.Lv95.E, square.Lv95.N, g).Y : float.NaN;
+        Expect(Math.Abs(marker.Foot.Y - ground) < 0.5f && marker.Height > 30, $"on its ground, the beacon high from far (foot {marker.Foot.Y:F1}, ground {ground:F1}, {marker.Height:F0} m up)");
+        B("TrackNow").EmitSignal(BaseButton.SignalName.Pressed);
+        Expect(adv.TrackedPlace == null && track.Place == null && B("TrackNow").Text == "Track", "the same button stops it");
+
+        // a room: the list, the hotel's point while its door is not drawn, then the main door's sill
+        var pick = (OptionButton)page.FindChild("TrackPick", true, false);
+        int bar = Array.IndexOf(FurconTrack.Offered, FurconPlace.Bar);
+        Expect(pick.ItemCount == FurconTrack.Offered.Length && FurconPlace.All.Count(p => !p.StartsWith(FurconPlace.StallPrefix) && !p.StartsWith(FurconPlace.TablePrefix)) == pick.ItemCount, $"the list offers every place but the numbered stalls and tables ({pick.ItemCount})");
+        pick.Select(bar);
+        pick.EmitSignal(OptionButton.SignalName.ItemSelected, bar);
+        B("TrackPlace").EmitSignal(BaseButton.SignalName.Pressed);
+        Expect(await Until(() => adv.TrackedPlace?.Label == "Hotel bar · hotel" && Flat(marker.Foot, World(site.Pos)) < 0.1f, 5), $"the bar: the hotel's point while no door is drawn ({adv.TrackedPlace})");
+        var tile = new Terrain.Format.TileId(1, 1);   // no tile of the fixture
+        var sill = World(site.Pos) + new Vector3(14, 1.2f, -9);
+        DoorSpot Door(int slot, Vector3 at, BuildingType type) => new(0, at, Vector3.Forward, 1.6f, 2.2f) { Slot = slot, Landmark = type };
+        DoorIndex.SetTile(tile, Vector3.Zero, [Door(1, sill + new Vector3(20, 0, 0), BuildingType.ConHotel), Door(0, sill, BuildingType.ConHotel), Door(0, sill + new Vector3(5, 0, 5), BuildingType.ConHostel)]);
+        Expect(await Until(() => adv.TrackedPlace?.Label == "Hotel bar · hotel door" && marker.Foot.DistanceTo(sill) < 0.1f, 5), $"its main street door once drawn, at the sill ({marker.Foot} for {sill})");
+        me.GlobalPosition = sill + new Vector3(0, 1, 6);
+        await Seconds(1.2);
+        Expect(track.Place == FurconPlace.Bar && marker.Height < 3, $"at the door it stays (the room is not reached yet), low over it ({marker.Height:F1} m)");
+        DoorIndex.ClearTile(tile);
+
+        // something else tracked takes over for good
+        adv.TrackPlace("Elsewhere", site.Pos.Moved(500, 0), 0);
+        Expect(await Until(() => track.Place == null, 5) && adv.TrackedPlace?.Label == "Elsewhere", "another place tracked takes over, and stays");
+        adv.UntrackPlace();
+
+        // arrival
+        track.Follow(FurconPlace.StationSquare);
+        me.GlobalPosition = World(square) with { Y = start.Y + 1 };
+        Expect(await Until(() => adv.TrackedPlace == null && track.Place == null, 5), "arriving at the square ends it");
+        me.GlobalPosition = start + new Vector3(0, 0.5f, 0);
+        await Until(() => me.IsOnFloor(), 10);
     }
 
     /// <summary>

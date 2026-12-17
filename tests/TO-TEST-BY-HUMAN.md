@@ -13,6 +13,8 @@ Start with `--furcon` (or a date in the last week of October) on the X: tiles at
 - [ ] Walk round the hotel and the station square → the banner arch and the eight logo flags stand on the ground, clear of the hotel, the hostel and the cable car; say if any stands in a wall or a road.
 - [ ] Within 200 m of the hotel → the "FursPaws · now ..." line shows top left, does not overlap other HUD parts; it goes away further off.
 - [ ] Journal, Festival tab, by mouse, pad (D-pad to the button, A) and VR laser → "Travel to FursPaws" jumps to the square; online without free travel it is greyed with its reason.
+- [ ] Same tab, "Find your way", by mouse, pad, touch and VR laser → Track on the event on now and on a room from the list: the amber marker leads from the station square to the hotel's or hostel's door, then inside to the room, and ends there with a line; easy to see from 300 m and more, and the line under it does not bother.
+- [ ] In the headset the tracked marker indoors (a `Label3D`) sits at the room and reads well.
 - [ ] Change any setting (it turns the culling on), then walk round the hotel's and the hostel's doors from 2 to 15 m while bots go in and out → the open doorway always shows the room behind it and the signs keep their letters; on foot and in a vehicle, day and night.
 - [ ] The logo on the flags and the arch reads as an edelweiss paw at a few metres.
 

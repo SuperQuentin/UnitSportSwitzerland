@@ -1644,6 +1644,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
                 ? LocalPlayer : _players?.GetNodeOrNull<FootPlayer>(PlayerReplication.NodeName(peer));
             furcon.Toast = Toast;
             AddChild(new Occasions.Festivals.Furcon.FurconHud(() => LocalPlayer));
+            AddChild(new Occasions.Festivals.Furcon.FurconTrack(() => _onFoot ? LocalPlayer : null));
             AddChild(new Occasions.Festivals.Furcon.FurconInside(() => _onFoot ? LocalPlayer : null));
             AddChild(new Occasions.Festivals.Furcon.FurconDen(() => _onFoot ? LocalPlayer : null, items));   // the dealers' stalls and player tables (#2342, phase 5)
             AddChild(new Occasions.Festivals.Furcon.FurconStageHud(() => LocalPlayer));   // the ballroom's contest line, results card and the puppets' subtitle (#2342, phase 4)
@@ -1657,6 +1658,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
             if (Occasions.Festivals.Furcon.FurconDealersNetProbe.Role != null) AddChild(new Occasions.Festivals.Furcon.FurconDealersNetProbe(items));
             if (Occasions.Festivals.Furcon.FurconBotsProbe.Requested) AddChild(new Occasions.Festivals.Furcon.FurconBotsProbe(items, () => LocalPlayer));
             if (Interiors.DoorSeenProbe.Requested && _worldOrigin is { } seenOrigin) AddChild(new Interiors.DoorSeenProbe(items, () => _onFoot ? LocalPlayer : null, seenOrigin));
+            if (Occasions.Festivals.Furcon.FurconTrackProbe.Requested) AddChild(new Occasions.Festivals.Furcon.FurconTrackProbe(items, () => _onFoot ? LocalPlayer : null));
             if (Occasions.Festivals.Furcon.FurconDeskProbe.Requested) AddChild(new Occasions.Festivals.Furcon.FurconDeskProbe(items, () => _onFoot ? LocalPlayer : null));
             if (Occasions.Festivals.Furcon.FurconBotsNetProbe.Role != null) AddChild(new Occasions.Festivals.Furcon.FurconBotsNetProbe(items));
             // Steinstossen (#1269 part 3): the attempt's wire, the stone, its arc and its stakes

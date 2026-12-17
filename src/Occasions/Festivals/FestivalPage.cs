@@ -10,8 +10,8 @@ namespace UnitSport.Occasions.Festivals;
 /// day table (what is open, what opens tomorrow, the closing show), the party score with its milestones, and this
 /// player's Batzen with what they are worth in francs; below, the festivals that are over (a card for what was converted).
 /// Shown while a festival runs or the player has a festival record. Built when the Journal opens and when the service or the
-/// section changes, never per frame. Read-only: there is nothing to press yet (the stall comes with a later part), so a pad
-/// scrolls it with the stick and the D-pad like any page.
+/// section changes, never per frame. Read-only but for the convention's part (#2342), whose buttons take the focus; any other
+/// festival's page has nothing to press, so a pad scrolls it with the stick and the D-pad.
 /// </summary>
 public partial class FestivalPage : Control
 {
@@ -42,7 +42,15 @@ public partial class FestivalPage : Control
         if (Furcon.FurconService.Instance is { } con) { con.Changed += Build; con.MeetsChanged += Build; }   // the convention's now / next and its meet board (#2342)
         if (AdventureService.Instance is { } a) a.SectionChanged += OnSection;
         Build();
-        _scroll.CallDeferred(Control.MethodName.GrabFocus);
+        if (_scroll.FocusMode == FocusModeEnum.All) _scroll.CallDeferred(Control.MethodName.GrabFocus);
+    }
+
+    /// <summary>A named button of the page as it is built now, when it can take the focus.</summary>
+    private Control? Focusable(string name)
+    {
+        foreach (var c in _rows.GetChildren())
+            if (!c.IsQueuedForDeletion() && c.FindChild(name, true, false) is Control { FocusMode: FocusModeEnum.All } b && b is not BaseButton { Disabled: true }) return b;
+        return null;
     }
 
     public override void _ExitTree()
@@ -67,6 +75,12 @@ public partial class FestivalPage : Control
 
     private void Build()
     {
+        // a pad on a named button keeps its place when the programme or a meet changes under it
+        if (GetViewport().GuiGetFocusOwner() is { } held && _rows.IsAncestorOf(held))
+        {
+            string name = held.Name;
+            Callable.From(() => { if (IsInsideTree()) (Focusable(name) ?? Focusable("TrackPlace"))?.GrabFocus(); }).CallDeferred();
+        }
         foreach (var c in _rows.GetChildren()) c.QueueFree();
         Lines.Clear();
         if (FestivalService.Instance is not { } svc) return;
@@ -80,6 +94,8 @@ public partial class FestivalPage : Control
             foreach (var (instance, inst) in past) AddPast(instance, inst);
         }
         if (svc.Running.Count == 0 && past.Count == 0) Line("No festival now.", UiTheme.TextDim);
+        // a focused scroll area keeps the D-pad for itself: with buttons on the page (the convention's, #2342) they take the focus instead
+        _scroll.FocusMode = Focusable("TrackPlace") != null ? FocusModeEnum.None : FocusModeEnum.All;
     }
 
     private void AddRunning(FestivalService svc, FestivalBook book, RunningFestival run)
@@ -96,6 +112,9 @@ public partial class FestivalPage : Control
             return;
         }
 
+        bool furcon = string.Equals(run.Id, FestivalCatalog.FurconId, StringComparison.OrdinalIgnoreCase);
+        // the furry convention (#2342): travel there and the marker to its places first, then today's programme with what runs now and next
+        if (furcon) Furcon.FurconJournal.AddWay(card, run, (text, color) => Line(text, color, card), Lines);
         card.AddChild(UiKit.Section("Days"));
         Lines.Add("-- Days");
         foreach (var row in def.Days)
@@ -108,8 +127,7 @@ public partial class FestivalPage : Control
         }
         if (def.Show != ClosingShow.None)
             Line($"Day {run.Length} evening · closing show: {Show(def.Show)}", run.Day >= run.Length ? UiTheme.Good : UiTheme.TextDim, card);
-        // the furry convention (#2342): travel there, and today's programme with what runs now and next
-        if (string.Equals(run.Id, FestivalCatalog.FurconId, StringComparison.OrdinalIgnoreCase))
+        if (furcon)
             Furcon.FurconJournal.Add(card, run, (text, color) => Line(text, color, card), Lines);
 
         card.AddChild(UiKit.Section("Party score"));
