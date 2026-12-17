@@ -53,4 +53,15 @@ public sealed class FaceMirrorWindow
         double rate = Up ? dt / SlideInSeconds : -dt / SlideOutSeconds;
         Slide = System.Math.Clamp(Slide + rate, 0.0, 1.0);
     }
+
+    /// <summary>
+    /// Singing along in third person (#2501): the camera is this far round from the face's direction (0 deg looking at the
+    /// face, 180 deg right behind the head) when the face is hidden from it, and back under <see cref="SeenBelowDegrees"/>
+    /// it sees the face again: two limits, so the edge does not flicker.
+    /// </summary>
+    public const double HiddenAboveDegrees = 100.0, SeenBelowDegrees = 80.0;
+
+    /// <summary>Whether the camera, <paramref name="degrees"/> round from the face's direction, cannot see the face: the new state from the old one (<paramref name="hidden"/>).</summary>
+    public static bool FaceHidden(double degrees, bool hidden) =>
+        hidden ? degrees >= SeenBelowDegrees : degrees > HiddenAboveDegrees;
 }
