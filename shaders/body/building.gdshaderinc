@@ -1041,13 +1041,21 @@ vec2 lowland_door(int reg, float place, float u, float y) {
 // A lowland village's wall: col the wall colour (render, timber or rubble), u metres along, y metres up, storey_h the storey.
 vec3 lowland_wall(int reg, vec3 col, bool barn, float place, float u, float y, float px, float storey_h) {
     if (reg == 9) {
-        // a Valais valley house: rubble under a lime wash, worn off in soft-edged patches, most of all low on the wall
+        // a Valais valley house: rubble under a lime wash, worn through in a few soft-edged patches, most of all low on
+        // the wall; about a fifth of it shows its stones
         vec3 stone = rubble_stone(col, u, y, px);
-        float wash = 0.65 * lowland_noise(vec2(u, y) / 2.4) + 0.35 * lowland_noise(vec2(u, y) / 0.8 + 7.3) + 0.04 * min(y, 4.0);
-        return mix(stone, mix(stone, vec3(0.84, 0.82, 0.77), 0.72), smoothstep(0.46, 0.54, wash));
+        float wash = 0.65 * lowland_noise(vec2(u, y) / 2.4) + 0.35 * lowland_noise(vec2(u, y) / 0.8 + 7.3) + 0.05 * min(y, 4.0);
+        return mix(stone, mix(stone, vec3(0.84, 0.82, 0.77), 0.80), smoothstep(0.30, 0.36, wash));
     }
     if (reg == 10) {
-        return col;   // an old village house: its render (small windows, no bands)
+        // an old village house: its render over a stone plinth, and dressed stone quoins up its corners, long and short
+        // in turn course by course (place: the wall run's length, u at its far corner)
+        vec3 stone = vec3(0.72, 0.69, 0.61) * (0.92 + 0.08 * hash(vec2(floor(u / 0.9), floor(y / 0.3) + 1.7)));
+        float bed = 1.0 - 0.18 * (1.0 - smoothstep(0.0, max(px, 0.02), min(fract(y / 0.30), 1.0 - fract(y / 0.30)) * 0.30 - 0.015));
+        if (y < 0.55) return stone * 0.88 * bed;
+        float w = mod(floor(y / 0.30), 2.0) < 0.5 ? 0.55 : 0.32;
+        bool quoin = place > 2.0 && (u < w || u > place - w);
+        return quoin ? stone * bed : col;
     }
     vec3 white = vec3(0.86, 0.84, 0.79);   // whitewashed masonry
     if (!barn) {

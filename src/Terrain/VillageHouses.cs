@@ -45,11 +45,21 @@ public static class VillageHouses
     /// <summary>A farmhouse is at least this long along its roof (the dwelling's 7 m and a barn), metres.</summary>
     public const float FarmLength = 16f;
 
-    /// <summary>A lowland village's region, or <see cref="LowlandRegion.None"/> for a town class or a suburb (they keep the town facade).</summary>
+    /// <summary>A farmhouse's ridge may stand this high over its ground (an Emmental roof reaches 18-20 m over two storeys), metres.</summary>
+    public const float FarmTallest = 22f;
+
+    /// <summary>An old village or Valais stone house is no longer than this (a longer one is a row or a block), metres.</summary>
+    public const float OldLongest = 30f;
+
+    /// <summary>
+    /// A lowland place's region, or <see cref="LowlandRegion.None"/> for a town's centre or old town (they keep the town facade).
+    /// A suburb or a quarter of flats keeps its region too: a village's old core often reads as one (Grens, Riddes), and
+    /// <see cref="Of"/> gives a quarter of flats its farmhouses only.
+    /// </summary>
     public static LowlandRegion Region(string canton, float altitude, SettlementClass place)
     {
         if (Off || canton.Length == 0) return LowlandRegion.None;
-        if (place is not (SettlementClass.Village or SettlementClass.Hamlet or SettlementClass.OpenCountry or SettlementClass.MountainVillage))
+        if (place is SettlementClass.CityCentre or SettlementClass.OldTown)
             return LowlandRegion.None;
         return canton.ToUpperInvariant() switch
         {
@@ -64,15 +74,18 @@ public static class VillageHouses
     /// <summary>
     /// A building's look in its lowland region: a farmhouse, a Valais stone house, an old village house, or none (newer,
     /// bigger, flat-roofed, or not a dwelling: barns are S27's). <paramref name="length"/> and <paramref name="width"/> are its
-    /// footprint along and across its longest wall (<see cref="Extent"/>).
+    /// footprint along and across its longest wall (<see cref="Extent"/>). <paramref name="farmOnly"/> (a town's quarter of flats):
+    /// a farmhouse or nothing, since an old house there is a town's.
     /// </summary>
-    public static RegionalLook Of(LowlandRegion region, Building b, bool pitched, float length, float width)
+    public static RegionalLook Of(LowlandRegion region, Building b, bool pitched, float length, float width, bool farmOnly = false)
     {
         if (region == LowlandRegion.None || !pitched) return RegionalLook.None;
         if (b.Kind is not (BuildingKind.House or BuildingKind.Apartment or BuildingKind.Other)) return RegionalLook.None;
-        if (b.YearBuilt != 0 && b.YearBuilt >= FarmBefore || RegionalLooks.Big(b) || b.MaxY - b.MinY >= 16f) return RegionalLook.None;
-        if (region is LowlandRegion.Romand or LowlandRegion.Bernese && IsFarmhouse(b, length, width))
+        if (b.YearBuilt != 0 && b.YearBuilt >= FarmBefore) return RegionalLook.None;
+        // a farmhouse's roof makes it tall: its storeys count, not its ridge
+        if (region is LowlandRegion.Romand or LowlandRegion.Bernese && IsFarmhouse(b, length, width) && b.MaxY - b.MinY < FarmTallest)
             return region == LowlandRegion.Romand ? RegionalLook.VaudFarm : RegionalLook.BerneseFarm;
+        if (farmOnly || RegionalLooks.Big(b) || b.Floors > 3 || b.MaxY - b.MinY >= 16f || length > OldLongest) return RegionalLook.None;
         if (region == LowlandRegion.ValaisValley) return RegionalLook.ValaisStone;
         return b.YearBuilt == 0 || b.YearBuilt < OldBefore ? RegionalLook.OldVillage : RegionalLook.None;
     }
@@ -108,13 +121,20 @@ public static class VillageHouses
             }
         }
         var across = new Vector3(-axis.Z, 0f, axis.X);
-        float a0 = float.MaxValue, a1 = float.MinValue, c0 = float.MaxValue, c1 = float.MinValue;
+        var (along, alongL, acrossL) = (axis, Span(t, axis), Span(t, across));
+        // a long wall drawn in pieces can leave a gable's edge the longest: the axis is the footprint's longer side
+        return t.Length < 9 ? (axis, 0f, 0f) : alongL >= acrossL ? (along, alongL, acrossL) : (across, acrossL, alongL);
+    }
+
+    private static float Span(float[] t, Vector3 axis)
+    {
+        float a0 = float.MaxValue, a1 = float.MinValue;
         for (int i = 0; i + 2 < t.Length; i += 3)
         {
-            float a = t[i] * axis.X + t[i + 2] * axis.Z, c = t[i] * across.X + t[i + 2] * across.Z;
-            a0 = MathF.Min(a0, a); a1 = MathF.Max(a1, a); c0 = MathF.Min(c0, c); c1 = MathF.Max(c1, c);
+            float a = t[i] * axis.X + t[i + 2] * axis.Z;
+            a0 = MathF.Min(a0, a); a1 = MathF.Max(a1, a);
         }
-        return t.Length < 9 ? (axis, 0f, 0f) : (axis, a1 - a0, c1 - c0);
+        return a1 - a0;
     }
 
     /// <summary>
@@ -143,11 +163,12 @@ public static class VillageHouses
     /// <summary>
     /// A lowland look's wall frame, CUSTOM0.w: minus (its dress x 1000 + the barn's place on this wall run). The barn's place
     /// is in facade u: under 499, the barn is where u is past it; 500 + s, where u is short of s; 499 nowhere (the dwelling's
-    /// gable); 999 the whole run (the barn's gable). 0 for a look with no barn. The shader's <c>lowland_barn</c> reads it.
+    /// gable); 999 the whole run (the barn's gable). The shader's <c>lowland_barn</c> reads it. A look with no barn carries
+    /// the run's <paramref name="length"/> in facade u instead (up to 998), where an old house's corner stones go.
     /// </summary>
-    public static float Frame(RegionalLook look, FarmSplit? split, Vector3 tangent, float start, float scale, Vector3 centroid)
+    public static float Frame(RegionalLook look, FarmSplit? split, Vector3 tangent, float start, float scale, Vector3 centroid, float length = 0f)
     {
-        float place = 0f;
+        float place = Farmhouse(look) ? 0f : Math.Clamp(length * (scale > 0f ? scale : 1f), 0f, 998f);
         if (split is { } s && Farmhouse(look))
         {
             float along = tangent.X * s.Axis.X + tangent.Z * s.Axis.Z;

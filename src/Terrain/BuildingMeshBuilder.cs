@@ -512,16 +512,18 @@ public static partial class BuildingMeshBuilder
             VillageHouses.FarmSplit? farm = null;
             if (VillageHouses.Farmhouse(look))
             {
+                // along the footprint's longer side (the roof's ridge), as the farmhouse rule measured it
+                var (ridge, _, _) = VillageHouses.Extent(b);
                 float a0 = float.MaxValue, a1 = float.MinValue;
                 for (int i = 0; i + 2 < b.Triangles.Length; i += 3)
                 {
-                    float at = b.Triangles[i] * axis.X + b.Triangles[i + 2] * axis.Z;
+                    float at = b.Triangles[i] * ridge.X + b.Triangles[i + 2] * ridge.Z;
                     a0 = Mathf.Min(a0, at); a1 = Mathf.Max(a1, at);
                 }
                 float? door = null;
                 foreach (var d in doors ?? Array.Empty<DoorSpot>())
-                    if (d.Index == bi) { door = d.Position.X * axis.X + d.Position.Z * axis.Z; break; }
-                farm = VillageHouses.Split(axis, a0, a1, door);
+                    if (d.Index == bi) { door = d.Position.X * ridge.X + d.Position.Z * ridge.Z; break; }
+                farm = VillageHouses.Split(ridge, a0, a1, door);
             }
             if (look != RegionalLook.None)
             {
@@ -675,7 +677,7 @@ public static partial class BuildingMeshBuilder
                     ? TownBlocks.DressFrame(relief, runs[t].Length * (runs[t].Scale > 0f ? runs[t].Scale : 1f))
                     // a lowland village's look (#2529) and, on a farmhouse, where its barn is along this wall run
                     : RegionalLooks.Dressed(look) && !isRoof && storey > 0f
-                    ? VillageHouses.Frame(look, farm, runs[t].Tangent, runs[t].Start, runs[t].Scale, (a + c + d) / 3f) : 0f;
+                    ? VillageHouses.Frame(look, farm, runs[t].Tangent, runs[t].Start, runs[t].Scale, (a + c + d) / 3f, runs[t].Length) : 0f;
                 for (int k = 0; k < 3; k++)
                 {
                     int f = (v + k) * 4;

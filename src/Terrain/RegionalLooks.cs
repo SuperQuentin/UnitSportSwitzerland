@@ -82,7 +82,7 @@ public static class RegionalLooks
         var region = VillageHouses.Region(canton, altitude, place);
         if (region == LowlandRegion.None || !pitched) return RegionalLook.None;
         var (_, length, width) = VillageHouses.Extent(b);
-        return VillageHouses.Of(region, b, pitched, length, width);
+        return VillageHouses.Of(region, b, pitched, length, width, place == SettlementClass.CityResidential);
     }
 
     /// <summary>The first dress code of a look carried in the wall dress channel (CUSTOM0.w, as S21's town dress, #2459).</summary>

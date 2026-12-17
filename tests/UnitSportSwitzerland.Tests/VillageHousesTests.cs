@@ -41,9 +41,12 @@ public sealed class VillageHousesTests
         Assert.Equal(LowlandRegion.Bernese, VillageHouses.Region("BE", 760f, SettlementClass.OpenCountry));
         Assert.Equal(LowlandRegion.ValaisValley, VillageHouses.Region("VS", 480f, SettlementClass.Village));
         Assert.Equal(LowlandRegion.Plateau, VillageHouses.Region("ZH", 450f, SettlementClass.Village));
-        // a town class or a suburb keeps the town facade; so does Ticino, and the Valais above its chalet line
+        // a village's old core can read as a suburb or as flats (Grens, Riddes): they keep their region
+        Assert.Equal(LowlandRegion.Romand, VillageHouses.Region("VD", 500f, SettlementClass.Suburb));
+        Assert.Equal(LowlandRegion.ValaisValley, VillageHouses.Region("VS", 490f, SettlementClass.CityResidential));
+        // a town's centre or old town keeps the town facade; so does Ticino, and the Valais above its chalet line
         Assert.Equal(LowlandRegion.None, VillageHouses.Region("VD", 450f, SettlementClass.OldTown));
-        Assert.Equal(LowlandRegion.None, VillageHouses.Region("GE", 450f, SettlementClass.Suburb));
+        Assert.Equal(LowlandRegion.None, VillageHouses.Region("GE", 450f, SettlementClass.CityCentre));
         Assert.Equal(LowlandRegion.None, VillageHouses.Region("TI", 300f, SettlementClass.Village));
         Assert.Equal(LowlandRegion.None, VillageHouses.Region("VS", 1200f, SettlementClass.Village));
         Assert.Equal(LowlandRegion.None, VillageHouses.Region("", 450f, SettlementClass.Village));
@@ -59,8 +62,23 @@ public sealed class VillageHousesTests
         Assert.Equal(RegionalLook.OldVillage, Look(LowlandRegion.Bernese, House(18, 17, 1850)));
         // the Plateau elsewhere has no farmhouse yet
         Assert.Equal(RegionalLook.OldVillage, Look(LowlandRegion.Plateau, House(30, 14, 1850)));
-        // four storeys is not a farmhouse
-        Assert.Equal(RegionalLook.OldVillage, Look(LowlandRegion.Romand, House(30, 14, 1850, floors: 4, h: 14f)));
+        // four storeys is neither a farmhouse nor an old village house
+        Assert.Equal(RegionalLook.None, Look(LowlandRegion.Romand, House(30, 14, 1850, floors: 4, h: 14f)));
+        // an Emmental roof stands 18 m over two storeys: still a farmhouse, not past 22 m
+        Assert.Equal(RegionalLook.BerneseFarm, Look(LowlandRegion.Bernese, House(30, 21, 0, floors: 2, h: 18f)));
+        Assert.Equal(RegionalLook.None, Look(LowlandRegion.Bernese, House(30, 21, 0, floors: 2, h: 23f)));
+    }
+
+    [Fact]
+    public void A_quarter_of_flats_gets_its_farmhouses_only()
+    {
+        var farm = House(30, 14, 1850);
+        var (_, l, w) = VillageHouses.Extent(farm);
+        Assert.Equal(RegionalLook.VaudFarm, VillageHouses.Of(LowlandRegion.Romand, farm, true, l, w, farmOnly: true));
+        var old = House(12, 10, 1850);
+        (_, l, w) = VillageHouses.Extent(old);
+        Assert.Equal(RegionalLook.None, VillageHouses.Of(LowlandRegion.Romand, old, true, l, w, farmOnly: true));
+        Assert.Equal(RegionalLook.None, VillageHouses.Of(LowlandRegion.ValaisValley, old, true, l, w, farmOnly: true));
     }
 
     [Fact]
@@ -139,6 +157,9 @@ public sealed class VillageHousesTests
         (dress, place) = Decode(VillageHouses.Frame(RegionalLook.OldVillage, null, Vector3.Right, 0f, 1f, Vector3.Zero));
         Assert.Equal(RegionalLooks.DressBase + 10, dress);
         Assert.False(VillageHouses.Barn(place, 3f));
+        // ... or the run's length, for its corner stones
+        (_, place) = Decode(VillageHouses.Frame(RegionalLook.OldVillage, null, Vector3.Right, 0f, 1f, Vector3.Zero, 12.5f));
+        Assert.Equal(12.5f, place, 0.01f);
     }
 
     [Fact]
