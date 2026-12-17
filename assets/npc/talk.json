@@ -1,0 +1,1447 @@
+{
+ "beats": [
+  {
+   "id": "hut-soup",
+   "if": [
+    "giver:hut"
+   ],
+   "not": [],
+   "w": 4,
+   "topic": "hut",
+   "line": "The soup is the one thing up here that never changes, and people still carry their own sandwiches up the hill. I will never understand it.",
+   "question": "Do you carry your own lunch, or do you trust the soup?",
+   "options": [
+    "I trust the soup, always.",
+    "What is in the soup today?",
+    "I carry my own, sorry."
+   ],
+   "replies": [
+    "Good. That is how it should be.",
+    "Lentils, mostly. Do not tell the cook I said so.",
+    "Then you are one of them. I forgive you."
+   ]
+  },
+  {
+   "id": "hut-water",
+   "if": [
+    "giver:hut"
+   ],
+   "not": [],
+   "w": 3,
+   "topic": "hut",
+   "line": "Everything up here comes on somebody's back or by helicopter. Water, flour, even the toilet paper. You learn to respect a roll of paper.",
+   "question": "Would you carry a sack up the hill for a bed?",
+   "options": [
+    "Gladly, for a bed.",
+    "How heavy is a sack?",
+    "Only if the sack is small."
+   ],
+   "replies": [
+    "Hah, a volunteer. Rare as a clear day in November.",
+    "Twenty kilos. Twenty-five on a bad day.",
+    "Small sacks do not exist up here."
+   ]
+  },
+  {
+   "id": "hut-weather",
+   "if": [
+    "giver:hut"
+   ],
+   "not": [],
+   "w": 3,
+   "topic": "hut",
+   "line": "I watch the sky more than the clock. A hut keeper who misses a change of weather spends the night shovelling.",
+   "question": "Do you read the sky as well, or only the app?",
+   "options": [
+    "A bit of both.",
+    "What does the sky say today?",
+    "I mostly look at the app."
+   ],
+   "replies": [
+    "Sensible. The app lies, the sky only exaggerates.",
+    "That we should all be home early. It usually does.",
+    "Everybody does. The mountain does not read it."
+   ]
+  },
+  {
+   "id": "station-late",
+   "if": [
+    "giver:station"
+   ],
+   "not": [],
+   "w": 4,
+   "topic": "station",
+   "line": "Three minutes late is late. The rest of the country says five, but a timetable is a promise.",
+   "question": "Are you the sort of person who runs for a train?",
+   "options": [
+    "I run, every time.",
+    "What was the worst delay you saw?",
+    "I stroll, they wait."
+   ],
+   "replies": [
+    "Good. They hold the doors for a runner, but not for long.",
+    "A cow on the line once. Forty minutes, and the cow was calm.",
+    "Not at my station. Not for long."
+   ]
+  },
+  {
+   "id": "station-lost",
+   "if": [
+    "giver:station"
+   ],
+   "not": [],
+   "w": 3,
+   "topic": "station",
+   "line": "People leave things on the platform. Umbrellas, a violin once, a whole fondue set. The fondue set was claimed the next morning.",
+   "question": "What is the strangest thing you ever forgot on a train?",
+   "options": [
+    "A scarf, nothing strange.",
+    "Did anyone claim the violin?",
+    "I never forget anything."
+   ],
+   "replies": [
+    "A scarf is a classic. It gets cold in the lost property.",
+    "A student, three days later. Very pale and very grateful.",
+    "Then you are a rare traveller. Keep it up."
+   ]
+  },
+  {
+   "id": "ship-wind",
+   "if": [
+    "giver:ship"
+   ],
+   "not": [],
+   "w": 3,
+   "topic": "ship",
+   "line": "The lake looks calm from the shore. Out there it is another animal. The mooring ropes know it before I do.",
+   "question": "Do you trust a lake when it looks calm?",
+   "options": [
+    "Not completely, no.",
+    "What does a rough day look like?",
+    "It is only water."
+   ],
+   "replies": [
+    "Wise. Respect it and it behaves.",
+    "White caps by noon, and the ferry dances like a duck.",
+    "Only water, he says. Come out with me on a foehn day."
+   ]
+  },
+  {
+   "id": "farm-animals",
+   "if": [
+    "giver:farm"
+   ],
+   "not": [],
+   "w": 4,
+   "topic": "farm",
+   "line": "The animals do not care if it is Sunday or Christmas. Milking is at five, and at five it is milking.",
+   "question": "Would you get up at five for a cow?",
+   "options": [
+    "For the right cow, yes.",
+    "What time do you go to bed?",
+    "Not for anything, honestly."
+   ],
+   "replies": [
+    "The right cow, he says. They are all the right cow after a week.",
+    "Half past eight, if the evening goes well. Do not ask about the evening.",
+    "Honest, at least. Most people say yes and then do not come."
+   ]
+  },
+  {
+   "id": "farm-hay",
+   "if": [
+    "giver:farm",
+    "season:summer|season:spring"
+   ],
+   "not": [],
+   "w": 3,
+   "topic": "farm",
+   "line": "Hay needs three dry days in a row, and the forecast promises two. I am not used to being promised things.",
+   "question": "Are you the kind of person who trusts a forecast?",
+   "options": [
+    "I trust it a little.",
+    "How do you know when hay is dry?",
+    "Never, they are always wrong."
+   ],
+   "replies": [
+    "A little is the right amount.",
+    "You rub a handful and listen. If it rustles, it is ready.",
+    "Then you will understand why I have a barometer in the barn."
+   ]
+  },
+  {
+   "id": "senn-cheese",
+   "if": [
+    "giver:senn|giver:dairy"
+   ],
+   "not": [],
+   "w": 4,
+   "topic": "cheese",
+   "line": "A cheese does not hurry. I turn it, I salt it, I talk to it a bit, and in a year somebody says it is good.",
+   "question": "Do you taste a cheese before you sell it?",
+   "options": [
+    "Surely, a little.",
+    "What makes a good cheese?",
+    "I would love a piece, please."
+   ],
+   "replies": [
+    "Of course. A baker who never eats bread is a liar.",
+    "Patience, clean hands and a cellar that is not too warm.",
+    "Ha. Ask nicely and maybe at the end of the week."
+   ]
+  },
+  {
+   "id": "post-parcels",
+   "if": [
+    "giver:post"
+   ],
+   "not": [],
+   "w": 4,
+   "topic": "post",
+   "line": "I know who orders what in this place. I will not say names, but somebody here buys a lot of socks.",
+   "question": "Do you ever guess what is inside a parcel?",
+   "options": [
+    "A little, yes.",
+    "What is the heaviest one you carried?",
+    "No, that is private."
+   ],
+   "replies": [
+    "Everyone does. Do not let them tell you otherwise.",
+    "A grandfather clock. It arrived in its own cardboard coffin.",
+    "Good. That is exactly what I say."
+   ]
+  },
+  {
+   "id": "host-regulars",
+   "if": [
+    "giver:host"
+   ],
+   "not": [],
+   "w": 4,
+   "topic": "beiz",
+   "line": "I have regulars who order before they sit down. I put the beer on the counter, and they are sad if I am quick.",
+   "question": "Would you like to be a regular somewhere?",
+   "options": [
+    "Yes, a corner table.",
+    "What does a regular order here?",
+    "I prefer to be a stranger."
+   ],
+   "replies": [
+    "A corner table is a life plan.",
+    "A coffee, a schnapps, and an opinion about the government.",
+    "Strangers pay the same, so that is fine with me."
+   ]
+  },
+  {
+   "id": "snow",
+   "if": [
+    "topic~snow",
+    "season:winter"
+   ],
+   "not": [],
+   "w": 4,
+   "topic": "snow",
+   "line": "Everybody has a theory about how much snow we get. Mine is that it is exactly as much as the lifts do not need.",
+   "question": "How much snow does a proper winter need, for you?",
+   "options": [
+    "Lots, I love it.",
+    "Is there more snow than last year?",
+    "Just enough for the lift to run."
+   ],
+   "replies": [
+    "A romantic. I like romantics, they buy soup.",
+    "Less in the valley, more up high. Like every year, and every year people are surprised.",
+    "A pragmatist. We will get along."
+   ]
+  },
+  {
+   "id": "skiraces",
+   "if": [
+    "topic~ski races"
+   ],
+   "not": [],
+   "w": 3,
+   "topic": "ski",
+   "line": "The ski races are on the radio all weekend, and my whole kitchen goes quiet. It is not a sport, it is a religion.",
+   "question": "Do you ski, or do you only watch?",
+   "options": [
+    "Both, and I love both.",
+    "Who do you cheer for?",
+    "I do not follow sport."
+   ],
+   "replies": [
+    "Both is the right answer.",
+    "The one with the worst luck, always. It builds character.",
+    "Then you never had a living room full of neighbours on a Sunday."
+   ]
+  },
+  {
+   "id": "hockey",
+   "if": [
+    "topic~hockey"
+   ],
+   "not": [],
+   "w": 3,
+   "topic": "hockey",
+   "line": "Ice hockey is the one thing the whole village argues about. Nobody speaks to anybody for a day after a lost match.",
+   "question": "Do you have a team?",
+   "options": [
+    "Of course I do.",
+    "Which team is yours?",
+    "I am no good at loyalty."
+   ],
+   "replies": [
+    "Of course you do. Do not tell my brother-in-law who it is.",
+    "The one that loses at home. Do not ask me why.",
+    "A free man. I envy you a little."
+   ]
+  },
+  {
+   "id": "football",
+   "if": [
+    "topic~football club"
+   ],
+   "not": [],
+   "w": 3,
+   "topic": "football",
+   "line": "The local club lost again on Sunday. We lose with style, in the rain, in front of eleven dedicated fans.",
+   "question": "Would you stand in the rain for a team?",
+   "options": [
+    "Yes, for a good team.",
+    "What do you shout when they lose?",
+    "No, I would stay home."
+   ],
+   "replies": [
+    "That is the spirit. Bring a hat.",
+    "Nothing printable. It is mostly sighing.",
+    "A sensible person. Also a boring one."
+   ]
+  },
+  {
+   "id": "schwingen",
+   "if": [
+    "topic~Schwingen"
+   ],
+   "not": [],
+   "w": 3,
+   "topic": "schwingen",
+   "line": "Schwingen is two grown men in short jute trousers trying to throw each other onto sawdust. It is wonderful, and I will not explain it again.",
+   "question": "Would you wrestle in sawdust for a prize bull?",
+   "options": [
+    "For the bull, I would.",
+    "What does the winner get?",
+    "Not in a thousand years."
+   ],
+   "replies": [
+    "Ha, you have the right attitude.",
+    "A bull, a wreath, and a bad back for a month.",
+    "Then you are as clever as my back."
+   ]
+  },
+  {
+   "id": "hiking",
+   "if": [
+    "topic~hiking"
+   ],
+   "not": [],
+   "w": 3,
+   "topic": "hiking",
+   "line": "Everybody goes to the same three peaks, and the nicest walk is the one nobody mentions. I will not tell you where it is.",
+   "question": "Do you walk to the top, or to the view?",
+   "options": [
+    "To the view, always.",
+    "Please, which walk is it?",
+    "To the top, no excuses."
+   ],
+   "replies": [
+    "The view is the point. People forget.",
+    "Ha. Nice try. Ask me again when I know you better.",
+    "A summit collector. Do not forget to eat."
+   ]
+  },
+  {
+   "id": "pass",
+   "if": [
+    "topic~road over"
+   ],
+   "not": [],
+   "w": 3,
+   "topic": "pass",
+   "line": "The pass road closes on the first day of snow, and the whole valley acts surprised. It has been the same for a few hundred years.",
+   "question": "Would you drive the pass in bad weather?",
+   "options": [
+    "Not in bad weather, no.",
+    "What happens when it is closed?",
+    "If the chains are on, yes."
+   ],
+   "replies": [
+    "A wise person. The valley agrees.",
+    "Everybody stays in the valley, eats too much and complains.",
+    "Chains are a good start, and a good coat."
+   ]
+  },
+  {
+   "id": "lake",
+   "if": [
+    "topic~water temperature"
+   ],
+   "not": [],
+   "w": 3,
+   "topic": "lake",
+   "line": "The lake is never as warm as the visitors hope. We have a saying: it is fine once you are in. The saying is a lie.",
+   "question": "Do you swim in a cold lake?",
+   "options": [
+    "Yes, I love it.",
+    "How cold is cold here?",
+    "Not on your life."
+   ],
+   "replies": [
+    "A brave one. Good. The cold tells you that you are alive.",
+    "Cold enough that you forget your name for a second.",
+    "The sensible side of the village. I am with you."
+   ]
+  },
+  {
+   "id": "castle",
+   "if": [
+    "topic~history of"
+   ],
+   "not": [],
+   "w": 3,
+   "topic": "castle",
+   "line": "There is a castle round here, and every family claims to be related to the old lord. Funny how nobody claims the servants.",
+   "question": "Would you rather have been the lord or the cook?",
+   "options": [
+    "The cook, they ate well.",
+    "Who lived there, really?",
+    "Neither, I prefer a cottage."
+   ],
+   "replies": [
+    "A clever answer. Lords had gout, cooks had dinner.",
+    "A tired family with too many stairs, as far as I know.",
+    "A cottage is all I could afford to heat."
+   ]
+  },
+  {
+   "id": "trains",
+   "if": [
+    "topic~trains from"
+   ],
+   "not": [],
+   "w": 3,
+   "topic": "trains",
+   "line": "The trains from here are better than the weather, and I mean that kindly. If one is late, I want to know whom to blame.",
+   "question": "Do you take the train, or do you drive?",
+   "options": [
+    "The train, every time.",
+    "Do they run on time here?",
+    "I drive, I am sorry."
+   ],
+   "replies": [
+    "A person of taste. A window seat, a book, and a delay.",
+    "Mostly. Mostly is a very Swiss word.",
+    "Do not be sorry. Just do not park on my street."
+   ]
+  },
+  {
+   "id": "neighbours",
+   "if": [
+    "topic~neighbours"
+   ],
+   "not": [],
+   "w": 3,
+   "topic": "neighbours",
+   "line": "My neighbours know everything about me, including the day I put the bins out. It is a village. We call it community.",
+   "question": "Would you like to be known by everybody?",
+   "options": [
+    "I think I would.",
+    "What do they know about you?",
+    "Not for a minute."
+   ],
+   "replies": [
+    "Good. It is lovely until you buy something embarrassing.",
+    "Everything. I will not tell you what everything includes.",
+    "Many people say that, and then move here, and love it."
+   ]
+  },
+  {
+   "id": "life-here",
+   "if": [
+    "topic~life in",
+    "status:local"
+   ],
+   "not": [],
+   "w": 3,
+   "topic": "quiet",
+   "line": "Life in {place} is quiet. People say that as if it were a flaw. I say it like a compliment.",
+   "question": "Is quiet a good thing, for you?",
+   "options": [
+    "Yes, very much.",
+    "What do people do for fun?",
+    "It would drive me mad."
+   ],
+   "replies": [
+    "It is a gift. People pay for it in the city.",
+    "Sing, grumble and walk. Not always in that order.",
+    "Honest. Some people it does."
+   ]
+  },
+  {
+   "id": "rosti",
+   "if": [
+    "topic~recipe for a good"
+   ],
+   "not": [],
+   "w": 3,
+   "topic": "rosti",
+   "line": "A real Rösti is potatoes, butter and patience. With an egg on top I will tolerate it. With cheese, we need to talk.",
+   "question": "Do you put anything on a Rösti?",
+   "options": [
+    "An egg, why not.",
+    "What is the secret of the crust?",
+    "Never. It is perfect."
+   ],
+   "replies": [
+    "Reasonable. I like you already.",
+    "Cold boiled potatoes from yesterday and a heavy pan.",
+    "A purist. Good. We are few."
+   ]
+  },
+  {
+   "id": "raclette",
+   "if": [
+    "topic~raclette"
+   ],
+   "not": [],
+   "w": 3,
+   "topic": "raclette",
+   "line": "Raclette is not a dish, it is a long evening. There is a rule: you stop when you cannot see the potatoes any more.",
+   "question": "How many plates of raclette are too many?",
+   "options": [
+    "There is no such thing.",
+    "What do you serve with it?",
+    "Two, then I am done."
+   ],
+   "replies": [
+    "A person of vision.",
+    "Potatoes, pickles and silence. A little white wine.",
+    "Two. I hope you meant it, you have no idea what you are missing."
+   ]
+  },
+  {
+   "id": "harvest",
+   "if": [
+    "topic~grape harvest"
+   ],
+   "not": [],
+   "w": 3,
+   "topic": "grapes",
+   "line": "The grape harvest means your back hurts for a week and your hands smell of juice for another. It is the best week of the year.",
+   "question": "Would you pick grapes for a day?",
+   "options": [
+    "Gladly, I would.",
+    "What does a good grape look like?",
+    "With my back? No."
+   ],
+   "replies": [
+    "Then come in October. Bring boots.",
+    "Small, tight, a little frosted, and quiet when you cut it.",
+    "Nobody's back is up to it. We do it anyway."
+   ]
+  },
+  {
+   "id": "cows",
+   "if": [
+    "topic~cows coming down"
+   ],
+   "not": [],
+   "w": 3,
+   "topic": "cows",
+   "line": "When the cows come down from the alp, the whole village stands in the street as if the Queen were coming. Flowers on their heads. Even the cows are proud.",
+   "question": "Have you ever seen the cows come down?",
+   "options": [
+    "Yes, it is wonderful.",
+    "Why do they wear flowers?",
+    "No, never, sadly."
+   ],
+   "replies": [
+    "It is. I get a lump in my throat every time, and I tell nobody.",
+    "It means a good summer and nobody got hurt. They earned the flowers.",
+    "Then you are welcome next autumn."
+   ]
+  },
+  {
+   "id": "marmots",
+   "if": [
+    "topic~chamois"
+   ],
+   "not": [],
+   "w": 3,
+   "topic": "marmots",
+   "line": "The marmots whistle at me when I pass, as if I owed them money. I have stopped taking it personally.",
+   "question": "Have you ever seen a marmot up close?",
+   "options": [
+    "Yes, and it was adorable.",
+    "What does a marmot whistle mean?",
+    "No, are they that cute?"
+   ],
+   "replies": [
+    "They are fat and clever. A good combination.",
+    "A stranger, or an eagle. For them there is not much difference.",
+    "Cuter than a lawyer and more honest."
+   ]
+  },
+  {
+   "id": "icecream",
+   "if": [
+    "topic~ice cream"
+   ],
+   "not": [],
+   "w": 3,
+   "topic": "icecream",
+   "line": "There is one place for ice cream round here, and they sell out by two. People arrive at half past one. I admire that.",
+   "question": "Do you eat ice cream in the cold, or only in summer?",
+   "options": [
+    "Always, in any weather.",
+    "Which flavour do you pick?",
+    "Only in summer."
+   ],
+   "replies": [
+    "A rebel. I admire that too.",
+    "Pistachio, always. I am a traditionalist.",
+    "A reasonable person. Winter ice cream belongs in a museum."
+   ]
+  },
+  {
+   "id": "clean",
+   "if": [
+    "topic~how clean",
+    "status:tourist"
+   ],
+   "not": [],
+   "w": 3,
+   "topic": "clean",
+   "line": "Everything here is so clean that I felt bad dropping a sandwich wrapper. The bin was spotless. It felt like a crime.",
+   "question": "Is your own town as tidy as this?",
+   "options": [
+    "Not nearly, to be honest.",
+    "Why is it so clean here?",
+    "About the same, sadly."
+   ],
+   "replies": [
+    "Then you must feel like a guest of honour.",
+    "Habit, I think. And the neighbours watch.",
+    "You will survive. It is a clean country, not a holy one."
+   ]
+  },
+  {
+   "id": "trip",
+   "if": [
+    "topic~trip so far",
+    "status:tourist"
+   ],
+   "not": [],
+   "w": 3,
+   "topic": "trip",
+   "line": "The trip so far has been wonderful and tiring. I took a picture of every cow I saw, and now my phone is full.",
+   "question": "Do you take pictures, or do you just remember things?",
+   "options": [
+    "Both, mostly pictures.",
+    "Which cow was the best?",
+    "I just look and walk."
+   ],
+   "replies": [
+    "That is how I do it too. Never delete anything.",
+    "The brown one on the second day, with the very serious face.",
+    "A rare gift. Hold onto it."
+   ]
+  },
+  {
+   "id": "grandchildren",
+   "if": [
+    "topic~grandchildren"
+   ],
+   "not": [],
+   "w": 3,
+   "topic": "grandchildren",
+   "line": "My grandchildren call me and ask for money, and then they send me a picture of a dog. It works every time.",
+   "question": "Do you spoil somebody too?",
+   "options": [
+    "A little, maybe.",
+    "How old are they?",
+    "No, I am strict."
+   ],
+   "replies": [
+    "Everyone does it, and everyone lies about it.",
+    "Fourteen and nine. The nine-year-old is the dangerous one.",
+    "Strict is a gift. They will thank you later, maybe."
+   ]
+  },
+  {
+   "id": "xmas-market",
+   "if": [
+    "topic~Christmas market"
+   ],
+   "not": [],
+   "w": 3,
+   "topic": "market",
+   "line": "The Christmas market means mulled wine and people stepping on my feet. I love every minute and I will deny it in public.",
+   "question": "Do you drink the mulled wine, or only watch?",
+   "options": [
+    "I drink, naturally.",
+    "Which stall is the best?",
+    "I just watch."
+   ],
+   "replies": [
+    "The right choice. Cold fingers, warm hands.",
+    "The one at the end with the long queue. That is how you know.",
+    "A watcher, then. Also a wise one."
+   ]
+  },
+  {
+   "id": "august1",
+   "if": [
+    "topic~First of August"
+   ],
+   "not": [],
+   "w": 3,
+   "topic": "august1",
+   "line": "On the first of August the whole village climbs the hill with a fire and a sausage. Nobody cares what the speech says.",
+   "question": "Do you celebrate, or hide from the noise?",
+   "options": [
+    "I celebrate, with a sausage.",
+    "Who lights the big fire?",
+    "I hide with a book."
+   ],
+   "replies": [
+    "Of course you do. Sausage first, patriotism later.",
+    "The fire brigade. It is the one night they are allowed to like fire.",
+    "Understood. Earplugs are a good friend."
+   ]
+  },
+  {
+   "id": "fasnacht",
+   "if": [
+    "topic~Fasnacht"
+   ],
+   "not": [],
+   "w": 3,
+   "topic": "fasnacht",
+   "line": "For Fasnacht I made a costume and nobody guessed what it was. I will not tell you either. It was a vegetable.",
+   "question": "What would you be at Fasnacht?",
+   "options": [
+    "A pirate, obviously.",
+    "What did your last costume look like?",
+    "Nothing, I am a boring person."
+   ],
+   "replies": [
+    "A pirate. A good choice, nobody ever complains.",
+    "A cabbage with feelings. Do not ask more.",
+    "Nobody is boring in a mask. Give it a try."
+   ]
+  },
+  {
+   "id": "rain",
+   "if": [
+    "weather:rain"
+   ],
+   "not": [],
+   "w": 3,
+   "topic": "rain",
+   "line": "Rain on the roof is nice, rain on my head is less nice. I try to be grateful, but my socks have an opinion.",
+   "question": "Do you mind the rain?",
+   "options": [
+    "Not really, I like it.",
+    "Does it rain a lot here?",
+    "Yes, I hate it."
+   ],
+   "replies": [
+    "A friend of the weather. Rare.",
+    "In spring, plenty. The cows do not mind either.",
+    "Wet socks are a universal enemy."
+   ]
+  },
+  {
+   "id": "clear",
+   "if": [
+    "weather:clear"
+   ],
+   "not": [],
+   "w": 3,
+   "topic": "sunny",
+   "line": "A day like this is a gift. If you have work, do it early, because afterwards everybody will be outside.",
+   "question": "What would you do with a day like this?",
+   "options": [
+    "Walk somewhere high.",
+    "What are you doing with it?",
+    "Work, sadly."
+   ],
+   "replies": [
+    "A good plan. Take a sandwich.",
+    "Pretending to work, and looking at the sky.",
+    "Then you and I are alike. Do not tell anybody."
+   ]
+  },
+  {
+   "id": "overcast",
+   "if": [
+    "weather:overcast|weather:cloudy"
+   ],
+   "not": [],
+   "w": 3,
+   "topic": "grey",
+   "line": "Grey sky, grey mood. I try to treat it as a rest day for the mountains. They have been showing off.",
+   "question": "Do you like a grey day?",
+   "options": [
+    "Sometimes, yes.",
+    "Will the weather change soon?",
+    "Not at all."
+   ],
+   "replies": [
+    "It has its charm. Soup tastes better.",
+    "By evening, I would bet. A grumpy bet, but a bet.",
+    "A sunny person. I envy you."
+   ]
+  },
+  {
+   "id": "snowing",
+   "if": [
+    "weather:snow"
+   ],
+   "not": [],
+   "w": 4,
+   "topic": "snowing",
+   "line": "It is snowing, and the whole place has gone quiet, the way a person does when they are reading a good letter.",
+   "question": "Do you like it when it snows?",
+   "options": [
+    "Yes, it is beautiful.",
+    "Does it snow a lot here?",
+    "Only from indoors."
+   ],
+   "replies": [
+    "It is. I will not pretend I am immune.",
+    "Enough that we own more shovels than books.",
+    "A fair answer. Warm socks help."
+   ]
+  },
+  {
+   "id": "morning",
+   "if": [
+    "time:morning"
+   ],
+   "not": [],
+   "w": 3,
+   "topic": "morning",
+   "line": "Mornings are for coffee and for people who do not talk. Forgive me if I am slow, I am still arriving.",
+   "question": "Are you a morning person?",
+   "options": [
+    "Always, I love mornings.",
+    "How many coffees did you have?",
+    "Not at all, no."
+   ],
+   "replies": [
+    "You are in the minority. Good for you.",
+    "Two so far. Count them like a doctor.",
+    "A sane human being. Welcome."
+   ]
+  },
+  {
+   "id": "midday",
+   "if": [
+    "time:midday"
+   ],
+   "not": [],
+   "w": 3,
+   "topic": "lunch",
+   "line": "It is nearly lunch and I can think of nothing else. If I say something strange, blame the hunger.",
+   "question": "What is your favourite lunch?",
+   "options": [
+    "Soup and bread, always.",
+    "What are you having?",
+    "A sandwich, in a hurry."
+   ],
+   "replies": [
+    "Soup and bread. A classic never fails.",
+    "Something warm, hopefully, and with potatoes.",
+    "A sandwich eaten while walking is a sad thing."
+   ]
+  },
+  {
+   "id": "evening",
+   "if": [
+    "time:evening"
+   ],
+   "not": [],
+   "w": 3,
+   "topic": "evening",
+   "line": "Evenings are the best time of day here. The light goes pink on the peaks and people finally speak quietly.",
+   "question": "Do you stay out to see the sunset?",
+   "options": [
+    "Yes, I never miss it.",
+    "Where is the best view?",
+    "Not usually, no."
+   ],
+   "replies": [
+    "A good habit. I will not disturb you.",
+    "From the bench behind the church. Do not tell the tourists.",
+    "A sensible rest, also."
+   ]
+  },
+  {
+   "id": "night",
+   "if": [
+    "time:night"
+   ],
+   "not": [],
+   "w": 3,
+   "topic": "night",
+   "line": "It is late and I am up. Do not worry, I am not in trouble. I only think better in the dark, and it is quiet.",
+   "question": "What keeps you up at night?",
+   "options": [
+    "Nothing, I sleep well.",
+    "What are you thinking about?",
+    "Mostly my phone, I admit."
+   ],
+   "replies": [
+    "Lucky you. I hope you know it.",
+    "Small things. Tomorrow, mostly. The bread.",
+    "A common illness. I hope you recover."
+   ]
+  },
+  {
+   "id": "grumpy",
+   "if": [
+    "mood~grumpy"
+   ],
+   "not": [],
+   "w": 5,
+   "topic": "grumpy",
+   "line": "I am not in a good mood, so if I sound sharp, it is not you. It is the day, and my left knee.",
+   "question": "Is there anything I can do about it?",
+   "options": [
+    "Tell me, I will listen.",
+    "What is wrong with the knee?",
+    "Then I will leave you."
+   ],
+   "replies": [
+    "Kind of you. I will accept the kindness and say no more.",
+    "It predicts the weather better than the radio, and hurts more.",
+    "A very reasonable decision. Thank you."
+   ]
+  },
+  {
+   "id": "tired",
+   "if": [
+    "mood~tired"
+   ],
+   "not": [],
+   "w": 4,
+   "topic": "tired",
+   "line": "I did not sleep well, and my coffee is not helping. I am working at about forty percent today.",
+   "question": "What do you do when you cannot sleep?",
+   "options": [
+    "I read until I fall asleep.",
+    "Do you want some quiet?",
+    "I scroll on my phone, sorry."
+   ],
+   "replies": [
+    "A good method. My book is too good, that is the problem.",
+    "If you would be so kind. I will remember it.",
+    "Everybody does. We pretend we do not."
+   ]
+  },
+  {
+   "id": "hurry",
+   "if": [
+    "mood~hurry"
+   ],
+   "not": [],
+   "w": 4,
+   "topic": "hurry",
+   "line": "I am in a hurry, so I will talk fast. You get a quick conversation, which is better than none.",
+   "question": "What are you late for, usually?",
+   "options": [
+    "Everything, always.",
+    "Where do you have to go?",
+    "Not my problem."
+   ],
+   "replies": [
+    "A kindred spirit. Do not tell the punctual.",
+    "The next appointment, and the one after that.",
+    "A fair answer. I will remember it."
+   ]
+  },
+  {
+   "id": "cheerful",
+   "if": [
+    "mood~excited|mood~cheerful"
+   ],
+   "not": [],
+   "w": 3,
+   "topic": "cheerful",
+   "line": "I am in a ridiculously good mood and I have no real reason. The coffee was nice, I think. Or the dog next door.",
+   "question": "Have you got a good day too?",
+   "options": [
+    "Yes, a good one.",
+    "What made it so good?",
+    "It could be better."
+   ],
+   "replies": [
+    "Wonderful. May it spread.",
+    "The little things. A warm bun, a clean window.",
+    "Then let me lend you a bit of mine."
+   ]
+  },
+  {
+   "id": "festive",
+   "if": [
+    "mood~festive"
+   ],
+   "not": [],
+   "w": 3,
+   "topic": "festive",
+   "line": "It is a festive time and I cannot stop humming. My family asked me to stop. I told them it is a free country.",
+   "question": "Do you hum along?",
+   "options": [
+    "Of course, always.",
+    "What are you humming?",
+    "Not in public."
+   ],
+   "replies": [
+    "Good. Nothing improves a day like an out-of-tune hum.",
+    "Something from childhood. Nobody has the name any more.",
+    "A very sensible rule. I break it daily."
+   ]
+  },
+  {
+   "id": "weekend",
+   "if": [
+    "mood~week is over|day:weekend"
+   ],
+   "not": [],
+   "w": 2,
+   "topic": "weekend",
+   "line": "It is the weekend, and I have no plan. For once in my life I feel I deserve it.",
+   "question": "What does a perfect weekend look like?",
+   "options": [
+    "A long walk and a long nap.",
+    "What do you have planned?",
+    "I work, to be honest."
+   ],
+   "replies": [
+    "The same as mine, with a better pie.",
+    "Nothing. I plan to practise nothing with great dedication.",
+    "Ah. I am sorry. I hope you get a day soon."
+   ]
+  },
+  {
+   "id": "gruff",
+   "if": [
+    "trait~gruff"
+   ],
+   "not": [],
+   "w": 4,
+   "topic": "gruff",
+   "line": "I am told I sound unfriendly. I am not. I only do not like to waste words, and most words are wasted.",
+   "question": "Should I keep my words short, then?",
+   "options": [
+    "No, say what you like.",
+    "Which words are not wasted?",
+    "Fine with me."
+   ],
+   "replies": [
+    "Good. Then I will not hold back, but I might sulk.",
+    "The ones that make somebody laugh, or somebody useful.",
+    "A clever visitor. Rare."
+   ]
+  },
+  {
+   "id": "chatty",
+   "if": [
+    "trait~chatty"
+   ],
+   "not": [],
+   "w": 4,
+   "topic": "chatty",
+   "line": "I am told I talk too much. I say people listen too little. Between us, we have a perfect system.",
+   "question": "Do you mind if I go on?",
+   "options": [
+    "Not at all, go on.",
+    "What is your best story?",
+    "Only for a minute, sorry."
+   ],
+   "replies": [
+    "Wonderful. I will not stop, you were warned.",
+    "The time the goat got into the post office. It is a long one.",
+    "Understood. I will speak at the speed of a hurricane."
+   ]
+  },
+  {
+   "id": "funny",
+   "if": [
+    "trait~funny|trait~joking"
+   ],
+   "not": [],
+   "w": 4,
+   "topic": "jokes",
+   "line": "People say I joke too much. I say life is a joke and I only tell it better. Still, my wife does not laugh.",
+   "question": "Do you tell a good joke yourself?",
+   "options": [
+    "Please, tell me one.",
+    "What is your worst one?",
+    "Only if it is short."
+   ],
+   "replies": [
+    "Why did the cow cross the road? To get to the udder side. I will see myself out.",
+    "I will not repeat it. It ended in an apology.",
+    "Short is the only honest kind."
+   ]
+  },
+  {
+   "id": "retired",
+   "if": [
+    "job~retired"
+   ],
+   "not": [],
+   "w": 3,
+   "topic": "retired",
+   "line": "I am retired, which means I have the same work as before, only nobody thanks me for it. I do it more calmly.",
+   "question": "What would you do with all that free time?",
+   "options": [
+    "Travel and read.",
+    "What was your work, really?",
+    "I would work even more."
+   ],
+   "replies": [
+    "A good list. Do not forget the naps.",
+    "Forty years of the same thing. I rarely think about it now, which is the best sign.",
+    "A tragic answer. I admire the effort."
+   ]
+  },
+  {
+   "id": "student",
+   "if": [
+    "job~student|job~apprentice"
+   ],
+   "not": [],
+   "w": 3,
+   "topic": "student",
+   "line": "I am studying, which means I am tired and broke and very sure about everything. I will be less sure in ten years.",
+   "question": "What would you do if you were sure about your own life?",
+   "options": [
+    "Something kind, I think.",
+    "What do you study, exactly?",
+    "Sleep, mostly."
+   ],
+   "replies": [
+    "Kindness is a good plan. It is also cheap.",
+    "Things that will, in theory, pay one day.",
+    "A scientific approach. Valid."
+   ]
+  },
+  {
+   "id": "nurse",
+   "if": [
+    "job~nurse|job~pharmacist"
+   ],
+   "not": [],
+   "w": 3,
+   "topic": "nurse",
+   "line": "After twelve hours on my feet I could sleep standing like a horse. People do not see that part of the job.",
+   "question": "Do you think it is a hard job?",
+   "options": [
+    "I think you are great.",
+    "What is the hardest part?",
+    "It sounds exhausting."
+   ],
+   "replies": [
+    "Thank you. It helps more than coffee.",
+    "The nights, and the paperwork. Not always in that order.",
+    "It is. And it is the reason I do it, I think."
+   ]
+  },
+  {
+   "id": "baker",
+   "if": [
+    "job~baker|job~cook"
+   ],
+   "not": [],
+   "w": 3,
+   "topic": "bread",
+   "line": "I start before the sun. By the time you eat your roll, I have done a full day. That is not a complaint, it is a fact I like.",
+   "question": "When did you last eat a fresh roll?",
+   "options": [
+    "This morning, of course.",
+    "What time do you start?",
+    "I do not eat bread."
+   ],
+   "replies": [
+    "Of course. The only right way to start the day.",
+    "Three in the morning. Four if the oven is nice.",
+    "A tragedy. I will pretend I did not hear it."
+   ]
+  },
+  {
+   "id": "office",
+   "if": [
+    "job~accountant|job~clerk|job~developer|job~engineer|job~technician"
+   ],
+   "not": [],
+   "w": 3,
+   "topic": "office",
+   "line": "I spend all day behind a screen, and in the evening I am surprised that I do not know what the weather was.",
+   "question": "Do you take your breaks outdoors?",
+   "options": [
+    "Always, for the air.",
+    "Does your work ever feel real?",
+    "Rarely, I confess."
+   ],
+   "replies": [
+    "A wise habit. It is how I survive.",
+    "Only when something breaks. Then it is very real.",
+    "Then we are two. Let us both try more fresh air."
+   ]
+  },
+  {
+   "id": "trades",
+   "if": [
+    "job~carpenter|job~electrician|job~construction|job~hairdresser"
+   ],
+   "not": [],
+   "w": 3,
+   "topic": "hands",
+   "line": "I work with my hands, and at the end of the day I can point at something and say: I did that. Not everyone can.",
+   "question": "Do you like to make things yourself?",
+   "options": [
+    "Yes, it is rewarding.",
+    "What is the best thing you built?",
+    "Not really, I am clumsy."
+   ],
+   "replies": [
+    "It is a good feeling. Hold onto it.",
+    "A staircase. People walk it every day without knowing it was me. That is the best praise.",
+    "We are all clumsy at first. It stops being a problem."
+   ]
+  },
+  {
+   "id": "driver",
+   "if": [
+    "job~driver|job~operator|job~guide|job~instructor|job~captain"
+   ],
+   "not": [],
+   "w": 3,
+   "topic": "driver",
+   "line": "My job is to bring people safely from somewhere to somewhere. The better I do it, the less anybody notices me.",
+   "question": "Do you ever want to be noticed?",
+   "options": [
+    "A little, yes.",
+    "What was the strangest passenger?",
+    "No, I like to be quiet."
+   ],
+   "replies": [
+    "Everybody does, a bit. We never say it.",
+    "A man with a very large cheese. He insisted on his own seat.",
+    "A very good answer. We are alike."
+   ]
+  },
+  {
+   "id": "opinion",
+   "if": [],
+   "not": [],
+   "w": 2,
+   "topic": "opinion",
+   "line": "People say I am stubborn, but I only have a few firm beliefs. The main one: {opinion}.",
+   "question": "Do you agree with me on that?",
+   "options": [
+    "Honestly, yes, I do.",
+    "Why do you think so?",
+    "Not really, no."
+   ],
+   "replies": [
+    "Good. I will remember it, and be kind to you in future.",
+    "Years of watching, mostly. And a good cup of coffee.",
+    "Honest. I respect it, and I still think I am right."
+   ]
+  },
+  {
+   "id": "goal",
+   "if": [],
+   "not": [],
+   "w": 2,
+   "topic": "goal",
+   "line": "My plan: {goal}. Whether it works out is another question, but a plan is nice to have.",
+   "question": "Do you make plans, or do you just see what happens?",
+   "options": [
+    "I make plans, always.",
+    "What would stop you?",
+    "I improvise, mostly."
+   ],
+   "replies": [
+    "Good. We will both fail and learn something.",
+    "The weather, my knee, and a neighbour with a bad idea.",
+    "A relaxed approach. I envy it a little."
+   ]
+  },
+  {
+   "id": "activity",
+   "if": [],
+   "not": [],
+   "w": 1,
+   "topic": "activity",
+   "line": "Forgive me if I look distracted. I am {activity}, and I should not be talking, but a conversation is nicer.",
+   "question": "Am I interrupting you?",
+   "options": [
+    "Not at all, it is nice.",
+    "Do you want me to leave you alone?",
+    "Maybe a little, sorry."
+   ],
+   "replies": [
+    "You are kind. Stay a moment.",
+    "No, no. I need a break from myself.",
+    "Honest. A good trait, in a stranger."
+   ]
+  },
+  {
+   "id": "topic",
+   "if": [],
+   "not": [],
+   "w": 1,
+   "topic": "topic",
+   "line": "Somebody once told me I talk too much about {topic}. I told them it is a free country and carried on.",
+   "question": "Are you the kind of person who minds that?",
+   "options": [
+    "Not at all, go on.",
+    "What do you like about it?",
+    "A little, if I am honest."
+   ],
+   "replies": [
+    "Kind of you. Do not regret it.",
+    "Where to begin. It would take until the evening.",
+    "Fair. I will keep it short, I promise."
+   ]
+  },
+  {
+   "id": "place",
+   "if": [
+    "status:local"
+   ],
+   "not": [],
+   "w": 2,
+   "topic": "home",
+   "line": "I have lived in {place} a long time, and I still notice something new each month. Last week it was a crooked chimney.",
+   "question": "What would you notice first in a place like this?",
+   "options": [
+    "The people, I think.",
+    "What is the best spot here?",
+    "The prices, mostly."
+   ],
+   "replies": [
+    "The right answer. People make a place.",
+    "Behind the church, where the light falls late. A quiet bench.",
+    "Everyone says that. They are right, and I pay them too."
+   ]
+  },
+  {
+   "id": "tourist-ask",
+   "if": [
+    "status:tourist"
+   ],
+   "not": [],
+   "w": 2,
+   "topic": "tourist",
+   "line": "I am only visiting, so I ask silly questions. Last night I asked a waiter why the tap water was free. He looked hurt.",
+   "question": "What is the best advice you ever got from a local?",
+   "options": [
+    "Always take the early train.",
+    "What should I ask you?",
+    "Do not ask a local anything."
+   ],
+   "replies": [
+    "Good advice. I will follow it tomorrow.",
+    "Where I can get a decent breakfast. I will not stop asking.",
+    "Ha, a joke, I am sure. I will try not to ask."
+   ]
+  },
+  {
+   "id": "commute",
+   "if": [
+    "status:commuter"
+   ],
+   "not": [],
+   "w": 2,
+   "topic": "commute",
+   "line": "I live elsewhere and come here for work, so I know the timetable better than my own family. They do not like that.",
+   "question": "How far do you travel for work?",
+   "options": [
+    "Not far at all.",
+    "Is the commute worth it?",
+    "Too far, honestly."
+   ],
+   "replies": [
+    "Lucky. A short commute is a fortune.",
+    "It is, for the pay and for the book I read on the train.",
+    "Everyone says so, and we all do it anyway."
+   ]
+  }
+ ],
+ "closers": [
+  {
+   "if": [],
+   "line": "Anyway, I have talked long enough, and the work will not do itself. It was good to meet you.",
+   "question": "Shall we leave it there?",
+   "options": [
+    "Yes, take care.",
+    "I enjoyed it, thank you.",
+    "Good, I have to go."
+   ]
+  },
+  {
+   "if": [
+    "time:morning|time:midday"
+   ],
+   "line": "I must get back to it before the day runs off without me. Thank you for the chat.",
+   "question": "Will you pass by again?",
+   "options": [
+    "I will, gladly.",
+    "If I find the time.",
+    "Probably not, sorry."
+   ]
+  },
+  {
+   "if": [
+    "time:afternoon|time:evening|time:night"
+   ],
+   "line": "It is getting late and I should be moving. This was nicer than most of my day.",
+   "question": "Would you like to carry on another time?",
+   "options": [
+    "Yes, gladly.",
+    "Why not, one day.",
+    "Maybe, no promise."
+   ]
+  },
+  {
+   "if": [
+    "trait~gruff|mood~grumpy"
+   ],
+   "line": "Right. That is enough talking for one day. You were fine company, as far as these things go.",
+   "question": "Did you expect more?",
+   "options": [
+    "No, that was lovely.",
+    "Not at all, honestly.",
+    "Never, I am used to it."
+   ]
+  },
+  {
+   "if": [
+    "trait~chatty|trait~funny|trait~joking"
+   ],
+   "line": "And that is why I never want to stop, but I must. Duty calls, and she is loud.",
+   "question": "Will you come back for the rest of the story?",
+   "options": [
+    "Yes, definitely.",
+    "Is there more?",
+    "I will think about it."
+   ]
+  }
+ ]
+}

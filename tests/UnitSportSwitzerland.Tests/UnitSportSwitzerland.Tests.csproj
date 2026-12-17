@@ -409,6 +409,8 @@
     <!-- smart NPCs (#2344): sheets, groups and the model connection; NpcPeople and NpcModelHost are Godot's -->
     <Compile Include="..\..\src\Npc\*.cs" Exclude="..\..\src\Npc\NpcPeople.cs" Link="Game\Npc\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Npc\Model\*.cs" Exclude="..\..\src\Npc\Model\NpcModelHost.cs" Link="Game\Npc\%(Filename)%(Extension)" />
+    <!-- conversations (#2345): the engine, the prompt, the validator, the written small talk, the news lead-ins -->
+    <Compile Include="..\..\src\Npc\Talk\*.cs" Link="Game\Npc\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Adventure\Errands\ErrandClock.cs" Link="Game\Adventure\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Adventure\Errands\Specialties.cs" Link="Game\Adventure\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Adventure\Errands\ErrandsProgress.cs" Link="Game\Adventure\%(Filename)%(Extension)" />
