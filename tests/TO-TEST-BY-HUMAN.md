@@ -2063,3 +2063,10 @@ In a window on the test region (`--frame flat --chunks <region> --origin 2912000
 - [ ] Drive the wrong way up an off-ramp (from the arterial) → a WRONG WAY sign facing you at the gore
 - [ ] The diamond at E 2914000 → both terminals at lights; entrances leave the terminal, no free loop
 - [ ] Vehicle paths on → no car spawns or vanishes on the arterial's bridge or on a ramp; generators stand out on the freeway
+
+## Plot edges along village streets (PR [#2465](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2465), [#2461](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2461))
+
+In a window, Cartoon, `--date 2027-07-15 --occasion none`, at Chéserex (`--at 2502840,1140197`) or Bretigny (`--at 2539081,1160631`):
+- [ ] Walk along the street → hedges, fences and low walls line the gardens 1.6 m off the road, with a gate at each front door and an opening at each garage; walk into a fence → it stops you, walk through a gate → it does not
+- [ ] Drive a car along the street and into a hedge → it collides; drive up a gravel drive → no bump at its edge
+- [ ] Compare with `--noplotedges` at the same spot → only the plot edges, drives, paths and letterboxes differ
