@@ -148,6 +148,24 @@ public enum RoadAttrFlags2 : byte
     RailSiding = 1 << 1,   // railway: TLM anschlussgleis, a siding (#2063: the track's role where OSM gives none)
 }
 
+/// <summary>
+/// The signed zone a segment lies in (#2523, OSM <c>zone:maxspeed</c>, <c>maxspeed:type</c>, <c>highway</c>): what a Swiss
+/// zone sign announces where a street enters it (SSV Art. 22a-22c, 2.59.1-2.59.5) and ends it on the way out.
+/// </summary>
+public enum RoadZone : byte
+{
+    /// <summary>No zone known (every tile before #2523): no zone sign.</summary>
+    None = 0,
+    /// <summary>The general built-up limit, 50 (SSV 2.30.1 "Höchstgeschwindigkeit 50 generell" at a town's edge).</summary>
+    Urban50 = 1,
+    /// <summary>A Zone 30 (SSV 2.59.1 "Tempo-30-Zone").</summary>
+    Zone30 = 2,
+    /// <summary>A Begegnungszone / zone de rencontre, 20 (SSV 2.59.5; OSM <c>highway=living_street</c> in Switzerland).</summary>
+    Encounter = 3,
+    /// <summary>A Fussgängerzone / zone piétonne (SSV 2.59.3; OSM <c>highway=pedestrian</c>).</summary>
+    Pedestrian = 4,
+}
+
 /// <summary>Bike provision on one side of a carriageway (#120).</summary>
 public enum BikeKind : byte
 {
@@ -226,10 +244,17 @@ public readonly record struct RoadAttributes(
     // #2231: the control where traffic leaves the segment at its first / last point (stops, first to arrive, turn on red,
     // timed bans); never in ATTR (a file holds it in JCTL)
     RoadEndControl? StartControl = null,
-    RoadEndControl? EndControl = null)
+    RoadEndControl? EndControl = null,
+    // #2523: the signed zone the segment lies in, and its posted limit per direction (km/h, in drawing order and against it;
+    // 0 unknown), after the #120 shifts
+    RoadZone Zone = RoadZone.None,
+    byte SpeedForward = 0,
+    byte SpeedBackward = 0)
 {
-    /// <summary>Bytes written per record: the v3 24 and each side's shift (#120: 2 x 2 ushort).</summary>
-    public const int RecordSize = 32;
+    /// <summary>Bytes written per record: the v3 24, each side's shift (#120: 2 x 2 ushort), the zone and limits (#2523: 4 B).</summary>
+    public const int RecordSize = 36;
+    /// <summary>The record before #2523's zone and limits (older readers skip what follows).</summary>
+    public const int ShiftRecordSize = 32;
     /// <summary>The shortest record a reader accepts (before #120's shifts).</summary>
     public const int BaseRecordSize = 24;
     public bool Has(RoadAttrFlags f) => (Flags & f) != 0;

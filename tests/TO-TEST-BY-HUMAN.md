@@ -2088,3 +2088,12 @@ In a window, Cartoon, `--date 2027-07-15 --time 11 --occasion none`, on the Corn
 - [ ] Walk up a steep footpath through the vines → the concrete steps sit on the path, without floating or sinking
 - [ ] Fly at 30-80 m over Lavaux and Saillon → the rows end at about 62-66 m from the camera, a ring that reads as acceptable against the painted rows past it
 - [ ] With a pad and in VR, walk the same terrace → nothing new to press; the walls block as they do on foot
+
+## Zone and speed signs at zone boundaries (PR [#2534](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2534), [#2523](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2523))
+
+Needs road tiles rebuilt with the v9 OSM overlay (the D: tiles have no zones yet: no zone signs there). On the E: copy of Nyon
+(`--chunks E:/UnitSportSwitzerland/scratch/s4/2523/chunks`), in a window, Cartoon, `--date 2027-07-15 --occasion none`:
+- [ ] Drive from the 50 road into a Zone 30 side street (`--at 2505377,1138280`) → the "ZONE 30" panel stands on your right as you turn in; drive back out → "end of zone" on your right, struck through
+- [ ] Walk the old town's Begegnungszone (`--at 2506439,1138352`) → the "ZONE DE RENCONTRE" 20 panel at its entries, in French; nothing at junctions inside the zone
+- [ ] Read a panel from 10 m → its words and number are legible and not mirrored; drive past it → it does not block the lane
+- [ ] Compare with `--no-zone-signs` at the same spot → only the zone panels differ
