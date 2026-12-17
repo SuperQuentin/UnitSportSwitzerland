@@ -59,14 +59,20 @@ director along a straight line (`Coach`).
 7. **Rapid transit** · bars 14–16 · 11:00. Highbury Ave N from the south, a crane rising from 5 m to 13 m to the
    arrow heads over the rapid-transit lanes; a scripted LTC 4 (*4B Fanshawe College via Downtown*) comes up under
    the camera and slows for the line at Oxford, cars beside it. *HIGHBURY AVE N · RAPID TRANSIT*.
-8. **Right on red** · bars 17–18 · 11:30. Adelaide at Kipps from the corner at eye height, aimed at the mouth of
-   Kipps Lane: a car stands at Kipps' line, then turns right onto Adelaide's kerb lane while Adelaide's traffic
-   passes. *RIGHT ON RED*.
-9. **All-way stop** · bars 19–20 · 12:30. Waterloo at Grosvenor from the south leg's sidewalk, the northbound STOP sign
-   facing the camera,
-   cars stopping and going in turn: the car at the south line goes, then the one facing it from the north, the one at
-   the west line waits, a fourth rolls up.
+8. **Right on red** · bars 17–18 · 11:30. Adelaide at Kipps from across Adelaide on a long lens (100 mm), aimed at
+   the mouth of Kipps Lane: a car waits at Kipps' line, then turns right onto Adelaide's kerb lane while Adelaide's
+   traffic passes. *RIGHT TURN ON RED, AFTER A STOP*: the signals run on the game's clock from its start
+   (`SignalLamps.Clock`), whose phase at a shot depends on load times, so no framing can promise a red head in frame;
+   the title says what the car does instead.
+9. **All-way stop** · bars 19–20 · 12:30. Waterloo at Grosvenor from the south leg's west sidewalk on a 68 mm lens,
+   the northbound STOP + ALL-WAY sign a third in from the right, readable at 1080p: a car rolls up the south leg,
+   stops fully at the line before the crosswalk, then goes; the one at the west line waits its turn.
    *ALL-WAY STOP · OLD NORTH · 12:30*.
+
+The scripted cars hold on the handbrake alone: the brake held at a standstill selects reverse, and the car backs away.
+Every shot waits for the earth ground to be idle before its actors come (`--trailer-stage-timeout`, 600 s for London):
+a first shot that has to build the region's traffic and trees took 154 s, and the old 150 s limit filmed it with far
+stand-in trees and an unsettled sky.
 10. **Old North** · bars 21–22 · 13:00. A dolly up Waterloo St, looking west at the brick houses and their porches.
     *OLD NORTH*.
 11. **Old East** · bars 23–24 · 13:30. A dolly along Lorne Ave, Old East Village's cottages on its north side.
