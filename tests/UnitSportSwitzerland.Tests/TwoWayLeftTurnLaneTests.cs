@@ -1,5 +1,6 @@
 using UnitSport.Terrain.Format;
 using UnitSport.Tools.RoadGen.Design;
+using UnitSport.Tools.RoadGen.Layout;
 using Xunit;
 
 namespace UnitSport.Tests;
@@ -30,6 +31,7 @@ public sealed class TwoWayLeftTurnLaneTests
             new DesignRoad { Id = "W", Points = [new(50, 500), new(500, 500)], Class = "8m Strasse", Importance = "Durchgangsstrasse", Owner = "Kanton", Highway = "secondary", Profile = Stroad() },
             new DesignRoad { Id = "E", Points = [new(500, 500), new(950, 500)], Class = "8m Strasse", Importance = "Durchgangsstrasse", Owner = "Kanton", Highway = "secondary", Profile = Stroad() },
             new DesignRoad { Id = "S", Points = [new(500, 100), new(500, 500)], Class = "6m Strasse", Importance = "Verbindungsstrasse", Owner = "Gemeinde", Highway = "tertiary" },
+            new DesignRoad { Id = "N", Points = [new(500, 500), new(500, 900)], Class = "6m Strasse", Importance = "Verbindungsstrasse", Owner = "Gemeinde", Highway = "tertiary" },
         ],
         Signals = [new DesignSignal { Id = "J", At = new(500, 500) }],
     };
@@ -66,5 +68,28 @@ public sealed class TwoWayLeftTurnLaneTests
         // the arrow pairs: left-turn arrows, as many pointing each way
         var arrows = tile.Paint.Where(p => p.Type == PaintType.Arrow && p.Variant == (byte)PaintArrow.Left && p.Transition is null).ToList();
         Assert.True(arrows.Count >= 4 && arrows.Count % 2 == 0, $"{arrows.Count} left-turn arrows along the two streets");
+    }
+
+    [Fact]
+    public void At_the_lights_the_centre_lane_becomes_the_left_pocket()
+    {
+        var tile = Assert.Single(DesignBuild.Run(Design("ontario")).RoadTiles);
+        // the two stroad arms' approaches: the centre lane narrows to nothing as the left pocket opens in its place, with no lead-in hatch
+        var approaches = tile.Transitions.Where(t => t.Stations.Length > 2 && t.Strips.Any(s => s.Kind == StripKind.TurnLane)).ToList();
+        Assert.True(approaches.Count == 2, string.Join(" || ", tile.Transitions.Where(t => t.Strips.Any(s => s.Kind == StripKind.TurnLane) || t.Strips.Any(s => s.Id == MouthPlanner.LeftPocketId))
+            .Select(t => $"{t.Stations.Length} st {t.Stations[^1]:0} m: " + string.Join(",", t.Strips.Select(s => $"{s.Kind}#{s.Id}[{s.Widths[0]:0.0}-{s.Widths[^1]:0.0}]")))));
+        foreach (var t in approaches)
+        {
+            Assert.True(t.Strips.Any(s => s.Kind == StripKind.CarLane && s.Id == MouthPlanner.LeftPocketId && s.Moves.HasFlag(SignalMoves.Left)),
+                $"{t.Stations.Length} st {t.Stations[^1]:0} m: " + string.Join(",", t.Strips.Select(s => $"{s.Kind}#{s.Id}/{s.Moves}[{s.Widths[0]:0.0}-{s.Widths[^1]:0.0}]")));
+            Assert.DoesNotContain(t.Strips, s => s.Kind == StripKind.Hatch);
+            int k = t.Strips.ToList().FindIndex(s => s.Kind == StripKind.TurnLane);
+            float atMouth = t.Strips[k].Widths[0] + t.Strips[k].Widths[^1];
+            Assert.True(t.Strips[k].Widths.Min() < 0.01f && t.Strips[k].Widths.Max() > 3f,
+                $"the centre lane from nothing to its width ({string.Join(" ", t.Strips[k].Widths.Select(w => w.ToString("0.0")))})");
+            var (l0, r0) = t.CarriagewayAt(0);
+            var (l1, r1) = t.CarriagewayAt(t.Stations[^1]);
+            Assert.True(Math.Abs((r0 - l0) - (r1 - l1)) < 0.05f, $"the carriageway keeps its width ({r0 - l0:0.00} at one end, {r1 - l1:0.00} at the other)");
+        }
     }
 }
