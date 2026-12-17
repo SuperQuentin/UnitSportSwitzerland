@@ -138,7 +138,11 @@ The user: "add some road and rail tunnels to the test world". `SignalTestRegion.
 
 - **Mouths**: each portal stands where its hill is `MouthCoverM` (1.5 m) over the bore's crown (`DesignHill.DistanceAt`), so the end is a
   mouth (`RoadTunnels.AtSurface`); the design build writes its `.holes` (`CompiledDesign.MouthHoles`). The approaches lie in cuttings
-  that stop square at the mouth.
+  (`DesignTerrain.Cutting`) at least as wide as their class's tunnel plus a 2 m berm, so the mouth opens onto the floor and the portal
+  block covers the hill's face; a cutting stops square at a mouth on a half-plane for every piece of its line (a round cap of the
+  piece before a short last one cut a cone into the hill, a wall across the exit).
+- **Look audit** (#2515, the user: "this will allow us to finally fix the broken look"): the shots and what they found are in the PR;
+  the runtime faults it found (portal acne, `OverBore` past a mouth, the approach's disc) are in `tunnels`.
 - **Byte identity**: the tunnels fill empty tiles inside their blocks' extents (2913_1318 in the highway block's E 2910-2913 N 1316-1319;
   2916-2917_1324). A new tile row (N 1325, tried first) widened the junction rows' block, its frame's centre moved and two bike paths in
   2913_1323 came out 2^-10 m off: put new cases where a block's extent stays. Against `main`: every junction-row and Ontario tile
