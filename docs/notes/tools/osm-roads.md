@@ -38,9 +38,39 @@ TerrainPreprocessor --cube-network --cube-out <region>
 - **Priority** from the table's importance (`RoadFormat.PriorityFor`); **owner** and **roundabout** as TLM's attribute flags.
 - **One-way** in the attributes (`oneway=yes|-1`, a ring, a motorway), as BD TOPO sets it: the network stage keeps a
   source's own direction.
-- **Divided carriageways**: a one-way car way (not a link or a ring) with a one-way of its highway family 2-40 m away,
-  running the other way, over half its length. Every motorway carriageway is divided too. These are TLM's
+- **Dual carriageways merged** (#2439, the user's London playtest of 2026-12-16; `OsmRoads.Dual.cs`): OSM maps an arterial
+  with a median as two one-way ways, and RoadGen built every crossing of two such roads from four carriageways (a sprawl
+  of a junction where two big roads cross). Before the network stage they become one two-way road with a median:
+  - **pairs**: an ordinary one-way car way (trunk, primary, secondary, tertiary, unclassified, residential; no ring, link,
+    ramp, motorway or expressway class, busway) whose 15 evenly spaced inner stations find, at half of them or more, a one-way
+    of the same `highway`, `name`, layer and structure running the other way (within 30°) 2-30 m away. These are the
+    Cities: Skylines London import's rules (15 interior samples, half matching). Pairs chain into one road, and so do a
+    side's pieces in a row (a way going on from the node where the last ends), so a road split at its junctions is one
+    road. Its two sides are coloured across the pairings, and the longer side is kept.
+  - **left divided**: a road with a partner that is no pair itself (beside it for under half its length: it would be drawn
+    twice), a road whose pairings do not split into two sides, and a carriageway with a bus lane (London's BRT is found from
+    its divided carriageways, #2246). The report counts each.
+  - **the road**: each kept point moves to the middle between it and the other side, each point of the other side is put on
+    that middle (its node keeps its signal, crossing or stop), and the other side's ways go. The kept way is two-way, its
+    own traffic forward.
+  - **its cross section** is explicit (#2113: the overlay's `profile` column, one row per span of the other side's ways). Each
+    side's through lanes at the profile's lane width (`turn:lanes` left-only and right-only lanes are left out: the junction
+    planner builds them as pockets in the median from the turn columns). Between them, the median: the gap less the two
+    carriageways, always raised (`island`, OSM maps a dual carriageway where something parts the directions), 1.2-12 m; RoadGen
+    lays every explicit `island` strip as a kerbed 15 cm island along its piece (`TileRewriter.ExplicitIslands`: grassed from 2 m,
+    paved below; it stops where the junction's transitions take over). A painted bike lane or a path only where OSM tags
+    one on that carriageway. A sidewalk where mapped, behind an Ontario boulevard. The other columns (lanes, turn lanes,
+    limits, destinations) come from each direction's own carriageway as `:forward` / `:backward` keys.
+  - **crossing roads**: a car way through a node of either carriageway has the node moved onto the middle. A run of such
+    nodes (a street across both carriageways) becomes one point, so the crossing is one junction. A way left with no length
+    goes: a median crossing, a U-turn link. Restrictions on a removed way are counted, not mapped.
+- **Divided carriageways** (what is left): a one-way car way (not a link or a ring) with a one-way of its highway family
+  2-40 m away, running the other way, over half its length. Every motorway carriageway is divided too. These are TLM's
   `richtungsgetrennt` lines.
+- **Bike lanes and paths only where OSM tags them** (#2439): the Ontario profile's `BikesByRule` is off, so
+  `BikePlanner.PlanLines` gives no line a lane or path by rule. Only the overlay's `cycleway*` sides and `highway=cycleway`
+  ways have them. Switzerland keeps inferring them (#120: swissTLM3D records none). The cube network log's `bikes` line
+  gives the lane and path sides (km).
 - **Width**: OSM `width` (1-40 m) when mapped. Otherwise, with the Ontario lanes, an ordinary car road is lanes × lane width
   in `WidthCm`: its OSM `lanes`, else 2 (1 on a one-way). A divided one gets this as its segment width, at least the
   class's 0.55 ×. Motorways, expressways and ramps are sized by the network stage from their lanes.

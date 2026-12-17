@@ -35,6 +35,7 @@ public static class VillageSurvey
                 if (parts.Length == 3 && int.TryParse(parts[1], out int e) && int.TryParse(parts[2], out int n)) ids.Add(new TileId(e, n));
             }
         GD.Print($"[villagesurvey] {ids.Count} building tiles in {dir}");
+        if (VillageBench.Requested) return VillageBench.Run(src, ids);
 
         var rows = new ConcurrentBag<(TileId Id, string Canton, DressRegion Region, int Open, int Village, int Town, int Items, Dictionary<DressKind, int> Kinds,
             double PlanMs, double DrawMs, int Vertices, int Faces)>();

@@ -224,12 +224,13 @@ public partial class ServerWorld : Node3D, IOriginContainer
             MakeBodyGround = _earth != null ? World.Bodies.ServerBodies.Ground : null,
         });
         // the server's traffic round its regions' players and bots (#2062 P2; opt-in until it is sent, P3): on leaves only
-        if (_earth is { } trafficEarth && World.ServerTraffic.Requested)
+        // without --servertraffic, rules only: the junctions' rules round its bots at the wheel, nothing sent (#2248)
+        if (_earth is { } trafficEarth)
         {
             var players = _players;
             AddChild(new World.ServerTraffic(trafficEarth.Leaves.RoadsOf, () => players.GetChildren().OfType<Player.FootPlayer>()));
             // and sent to the players near it (#2062 P3)
-            World.TrafficNet.Create(this, () => players.GetChildren().OfType<Player.FootPlayer>());
+            if (World.ServerTraffic.Requested) World.TrafficNet.Create(this, () => players.GetChildren().OfType<Player.FootPlayer>());
         }
         // who may see whom: decided here for everyone, before any player node exists (each
         // player's synchronizer looks it up in _Ready). Line of sight from the 100 m horizon lattice.

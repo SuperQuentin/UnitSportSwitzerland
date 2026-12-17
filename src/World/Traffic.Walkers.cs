@@ -19,12 +19,12 @@ public partial class Traffic
     public static bool WalkersReady => true;
 
     /// <summary>
-    /// A walker: a 0.5 × 1.7 × 0.4 m collision box at 1.35 m/s ± 25 % (times its people's pace, #2253), spawned 20 m out while
-    /// filling, then 30-120 m (a tight ring: the same count reads as a street, not a district); dropped past 170 m.
-    /// Its people are drawn to <see cref="PeopleDrawn"/> (the colour is the debug paths').
+    /// A walker: a 0.5 × 1.7 × 0.4 m collision box at 1.35 m/s ± 25 % (times its people's pace, #2253), spawned 15-130 m out,
+    /// most within 60 m and never in view nearer than 70 m once the place has filled (#2458, <see cref="PickWalkerSpot"/>);
+    /// dropped past 150 m. Its people are drawn to <see cref="PeopleDrawn"/> (the colour is the debug paths').
     /// </summary>
     private static readonly MoverLook WalkerLook = new(new Vector3(0.5f, 1.7f, 0.4f), new Color(0.95f, 0.55f, 0.15f),
-        Cruise: 1.35f, Spread: 0.25f, Near: 20f, SpawnMin: 30f, SpawnMax: 120f, Despawn: 170f, Drawn: 180f);
+        Cruise: 1.35f, Spread: 0.25f, Near: 15f, SpawnMin: 15f, SpawnMax: 130f, Despawn: 150f, Drawn: 180f);
 
     /// <summary>The walk graph covers this far from the middle of the view's kilometre tile (m): 3 × 3 km, past every walker's 170 m.</summary>
     private const float WalkReach = 1500f;

@@ -248,6 +248,8 @@ public sealed partial class ErrandDialog : CanvasLayer
         box.AddChild(top);
         box.AddChild(UiKit.Text(card.Quest.Blurb, UiTheme.FontSmall, UiTheme.Text, wrap: true));
         string carry = card.Cargo is { } c && card.CargoCount > 0 ? $"You carry {card.CargoCount} {ItemName(c)}.  " : "";
+        // a relief card's train (#2394): when it leaves, relative only (the timetable's clock is not the sky's)
+        if (card.Trip is { } trip) carry = $"The {Relief.Service(trip)} {Relief.LeavesIn(trip.DepartAt - World.Traffic.BusClock())}.  " + carry;
         box.AddChild(UiKit.Text(carry + ErrandLines.Reward(card), UiTheme.FontSmall, UiTheme.TextDim));
         return UiKit.Card(box, 0.45f);
     }
