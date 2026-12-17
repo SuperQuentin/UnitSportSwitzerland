@@ -76,6 +76,29 @@ public sealed class KerbParkingTests
     }
 
     [Fact]
+    public void A_village_street_rolls_the_same_in_every_block_frame()
+    {
+        // #2514: the one-in-three pick hashed the street's tile-local first point, which moves with the frame a block keeps its
+        // lines in (#1660): the same street parked in one block and not in the next. Hashed on the plane, the frame does not matter.
+        var core = Room(4, 4, density: KerbParkingPlanner.VillageCoreAt, town: UrbanField.TownAt - 0.1);
+        int differ = 0;
+        for (int k = 0; k < 60; k++)
+        {
+            var seg = Street();
+            var (e, n) = (2600000.0 + k * 37.3, 1200000.0 + k * 11.9);
+            RoadSegment In(double west, double north) => new()
+            {
+                Class = seg.Class, Surface = seg.Surface, Width = seg.Width, Attributes = seg.Attributes,
+                Points = [(float)(e - west), 0, (float)(north - n), (float)(e - west), 0, (float)(north - n + 100)],
+            };
+            var a = KerbParkingPlanner.Plan(In(2599000, 1201000), 6f, core, null, null, (e, n));
+            var b = KerbParkingPlanner.Plan(In(2595000, 1205000), 6f, core, null, null, (e, n));
+            if ((a is null) != (b is null)) differ++;
+        }
+        Assert.Equal(0, differ);
+    }
+
+    [Fact]
     public void Kerbside_fill_averages_its_zones_mean_and_comes_in_runs()
     {
         // along a 20 km line every 5 m: the mean holds; bays 5 m apart agree far more often than bays 500 m apart
@@ -380,6 +403,64 @@ public sealed class KerbParkingTests
         for (int i = 0; i < whole.Bays.Count; i++)
         {
             Assert.InRange(Math.Abs(whole.Bays[i].E - halves.Bays[i].E) + Math.Abs(whole.Bays[i].N - halves.Bays[i].N), 0, 0.02);
+            Assert.Equal(whole.Bays[i].Heading, halves.Bays[i].Heading, 3);
+        }
+    }
+
+    /// <summary>
+    /// <see cref="AcrossSeam"/>'s street split by a side street 30 m past the seam (x 1030), a zebra on its west arm 12 m from that
+    /// junction and a bus stop on the street's south kerb 15 m short of the seam: the junction is the east tile's, the stop the west
+    /// tile's, and each keeps the kerb clear on both sides of the seam (#2514).
+    /// </summary>
+    private static RoadDesign SeamWithCrossingAndStop()
+    {
+        var d = AcrossSeam();
+        d.Name = "kerb-seam-stops";
+        d.Buildings.RemoveAll(b => b.Max.E > 1030 - 8 && b.Min.E < 1030 + 8 && b.Min.N > 500);
+        d.Roads.RemoveAll(r => r.Id == "R");
+        d.Roads.AddRange(
+        [
+            new DesignRoad { Id = "RW", Points = [new(700, 500), new(1030, 500)], Class = "4m Strasse", Importance = "k_W", Owner = "Gemeinde", Highway = "residential" },
+            new DesignRoad { Id = "RE", Points = [new(1030, 500), new(1300, 500)], Class = "4m Strasse", Importance = "k_W", Owner = "Gemeinde", Highway = "residential" },
+            new DesignRoad { Id = "S", Points = [new(1030, 500), new(1030, 800)], Class = "4m Strasse", Importance = "k_W", Owner = "Gemeinde", Highway = "residential" },
+        ]);
+        d.Crossings = [new DesignCrossing { Id = "Z", Road = "RW", Along = 318 }];
+        d.BusStops = [new DesignBusStop { Id = "B", At = new(985, 500), Toward = new(1000, 500), Side = 1 }];
+        return d;
+    }
+
+    /// <summary>A design's kerbside bays in the plane (x east, y north off the area's origin), sorted, and what the report counted.</summary>
+    private static (List<(float X, float Y, float Heading)> Bays, int Counted) KerbBaysOf(RoadDesign design, int blockSize)
+    {
+        var build = DesignBuild.Run(design, new DesignBuildOptions(BlockSize: blockSize));
+        var bays = new List<(float, float, float)>();
+        foreach (var t in build.RoadTiles)
+            foreach (var b in t.Parking.Where(b => (b.Flags & ParkingBayFlags.Kerbside) != 0))
+                bays.Add(((float)Math.Round(t.Id.E * 1000.0 + b.X - design.Area.Origin.E, 2), (float)Math.Round(t.Id.N * 1000.0 + 1000 - b.Z - design.Area.Origin.N, 2), b.Heading));
+        return (bays.OrderBy(b => b.Item1).ThenBy(b => b.Item2).ToList(), build.Stats.Network.Kerb.Bays);
+    }
+
+    [Fact]
+    public void A_crosswalk_or_stop_across_a_block_edge_cuts_the_same_bays_whatever_the_blocks()
+    {
+        // #2514: a block cut its strips clear of only the zebras and stops it wrote itself, so a stretch across a block's edge was cut
+        // and centred two ways (the Lausanne patch: about 1,400 of 3,850 bays moved between blocks of 6 and 1 km)
+        var design = SeamWithCrossingAndStop();
+        var whole = KerbBaysOf(design, 2);
+        var halves = KerbBaysOf(design, 1);
+        // bays on the split street west and east of the seam
+        Assert.Contains(whole.Bays, b => b.X < 960 && Math.Abs(b.Y - 500) < 9);
+        Assert.Contains(whole.Bays, b => b.X > 1040 && Math.Abs(b.Y - 500) < 9);
+        // none on the zebra or the 5 m before it, none within the stop's 15 m
+        Assert.DoesNotContain(whole.Bays, b => Math.Abs(b.X - 1018) < 1.5 + TileRewriter.KerbZebraClear && Math.Abs(b.Y - 500) < 9);
+        Assert.DoesNotContain(whole.Bays, b => Math.Abs(b.X - 985) < TileRewriter.KerbStopClear && b.Y < 500 && b.Y > 491);
+        // the same bays, each counted once, with a block a tile
+        Assert.Equal(whole.Bays.Count, whole.Counted);
+        Assert.Equal(halves.Bays.Count, halves.Counted);
+        Assert.Equal(whole.Bays.Count, halves.Bays.Count);
+        for (int i = 0; i < whole.Bays.Count; i++)
+        {
+            Assert.InRange(Math.Abs(whole.Bays[i].X - halves.Bays[i].X) + Math.Abs(whole.Bays[i].Y - halves.Bays[i].Y), 0, 0.02);
             Assert.Equal(whole.Bays[i].Heading, halves.Bays[i].Heading, 3);
         }
     }

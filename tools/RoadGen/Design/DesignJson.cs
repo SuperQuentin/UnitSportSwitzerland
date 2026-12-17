@@ -127,6 +127,7 @@ public static class DesignJson
 [JsonSerializable(typeof(DesignStop))]
 [JsonSerializable(typeof(DesignRestriction))]
 [JsonSerializable(typeof(DesignTramStop))]
+[JsonSerializable(typeof(DesignBusStop))]
 [JsonSerializable(typeof(DesignBuilding))]
 [JsonSerializable(typeof(List<DesignZone>))]
 [JsonSerializable(typeof(List<DesignError>))]
