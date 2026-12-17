@@ -2097,3 +2097,13 @@ Needs road tiles rebuilt with the v9 OSM overlay (the D: tiles have no zones yet
 - [ ] Walk the old town's Begegnungszone (`--at 2506439,1138352`) → the "ZONE DE RENCONTRE" 20 panel at its entries, in French; nothing at junctions inside the zone
 - [ ] Read a panel from 10 m → its words and number are legible and not mirrored; drive past it → it does not block the lane
 - [ ] Compare with `--no-zone-signs` at the same spot → only the zone panels differ
+
+## Engadin houses and kerbless lanes (PR #2541, #2533)
+
+Needs Guarda's and Ardez' tiles: built on E: in `E:/UnitSportSwitzerland/scratch/s4/2533/chunks` (2806-2810 x 1183-1184);
+D: has no Engadin tiles. Launch with `--chunks` there, `--date 2027-07-15`.
+- Walk Guarda's lanes from `--at 2807143,1184012`: white or ochre houses, sgraffito round the windows and over the ground
+  storey, small windows deep in their splays, arched barn gates; no log walls; setts with no kerbs or sidewalks.
+- Walk and drive a car along a lane and across its junctions: nothing to trip on where the kerbs were, no invisible step.
+- Ardez (`--at 2810896,1184066`): the same; the main road below keeps its kerbs.
+- `--no-engadin` brings back the chalets and kerbs (the before state).

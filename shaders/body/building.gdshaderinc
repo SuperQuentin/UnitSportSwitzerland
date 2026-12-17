@@ -1029,13 +1029,73 @@ vec2 lowland_door(int reg, float place, float u, float y) {
     if (place > 998.5 || (place > 498.5 && place < 499.5) || place <= 0.0) return vec2(0.0);
     float s = place < 498.5 ? place : place - 500.0;
     float near_ = place < 498.5 ? u - s : s - u;   // metres into the barn from the split
-    float mid = 2.9, half_w = 1.8;
+    // an Engadin gate (#2533): a full round arch right by the house, its springing at 2.2 m
+    float mid = reg == 16 ? 2.0 : 2.9, half_w = reg == 16 ? 1.5 : 1.8;
     float x = near_ - mid;
-    if (abs(x) > half_w + 0.25) return vec2(0.0);
-    float top = reg == 7 ? 2.6 + sqrt(max(half_w * half_w - x * x, 0.0)) * 0.9 : 3.8;
+    float rim = reg == 16 ? 0.35 : 0.25;
+    if (abs(x) > half_w + rim) return vec2(0.0);
+    float arch = sqrt(max(half_w * half_w - x * x, 0.0));
+    float top = reg == 7 ? 2.6 + arch * 0.9 : reg == 16 ? 2.2 + arch : 3.8;
+    if (reg == 16) {
+        float r = length(vec2(x, max(y - 2.2, 0.0)));
+        if (y > 2.2 ? r > half_w + rim : abs(x) > half_w + rim) return vec2(0.0);
+        bool inside = y > 2.2 ? r < half_w : abs(x) < half_w;
+        return vec2(inside ? 1.0 : 0.5, inside ? near_ : (y > 2.2 ? atan(x, y - 2.2) * 3.0 : y * 2.0));
+    }
     if (y > top + 0.25) return vec2(0.0);
     bool inside = abs(x) < half_w && y < top;
     return vec2(inside ? 1.0 : (reg == 7 ? 0.5 : 0.0), near_);
+}
+
+// sgraffito (#2533): the grey under-render scratched through the white lime, a pattern a unit across at p
+vec3 sgraffito(vec3 col, float on, float px) {
+    return mix(col, col * vec3(0.50, 0.51, 0.53), on * fine_detail(0.03, px));
+}
+
+// An Engadin house's wall (#2533): thick lime render over rubble, uneven, a sgraffito frieze over the ground storey and
+// sgraffito quoins up a house's corners (place: the run's length); the barn's end of a house and barn (barn) its masonry
+// piers round tall openings filled with boards, and the round-arched gate beside the house.
+vec3 engadin_wall(int reg, vec3 col, bool barn, float place, float u, float y, float px, float storey_h) {
+    // the render: hand-laid over rubble, soft swells and a little grime low down
+    float swell = lowland_noise(vec2(u, y) / 1.7) * 0.6 + lowland_noise(vec2(u, y) / 0.45 + 3.1) * 0.4;
+    vec3 c = col * (0.95 + 0.07 * swell) * mix(0.86, 1.0, smoothstep(0.0, 0.9, y));
+    if (y < 0.5) c = mix(c, vec3(0.62, 0.60, 0.56) * (0.9 + 0.1 * swell), 0.6);   // the footing, rougher and grey
+    // the frieze over the ground storey: a running band of diamonds between two lines
+    float fy = y - storey_h - 0.15;
+    if (fy > 0.0 && fy < 0.34) {
+        float line = step(fy, 0.04) + step(0.30, fy);
+        float d = abs(fract(u / 0.52) - 0.5) * 0.52 + abs(fy - 0.17);
+        float diamond = step(d, 0.11) * (1.0 - step(d, 0.07)) + step(d, 0.035);
+        c = sgraffito(c, clamp(line + diamond, 0.0, 1.0), px);
+    }
+    if (reg == 15 && place > 2.0) {
+        // the quoins: painted long and short blocks, each split by a diagonal, up both corners
+        float course = floor(y / 0.42);
+        float w = mod(course, 2.0) < 0.5 ? 0.62 : 0.38;
+        float e = min(u, place - u);
+        if (e < w && y > 0.5) {
+            float fyq = fract(y / 0.42);
+            float edge = step(fyq, 0.07) + step(w - 0.05, e);
+            float diag = step(abs(fyq * 0.42 - e * 0.42 / w), 0.035);
+            c = sgraffito(c, clamp(edge + diag * 0.7, 0.0, 1.0) + 0.25, px);
+        }
+    }
+    if (reg == 16 && barn) {
+        // the barn: masonry piers, tall openings filled with boards above the stable storey
+        if (y > 3.6) {
+            float cu = fract(u / 2.6) * 2.6;
+            bool opening = cu > 0.6 && cu < 2.0 && fract((y - 3.6) / 3.2) * 3.2 < 2.4;
+            if (opening) c = barn_boards(vec3(0.40, 0.31, 0.22), u, y, px);
+        }
+    }
+    vec2 door = lowland_door(reg, place, u, y);
+    if (door.x > 0.75) {
+        c = barn_boards(vec3(0.33, 0.24, 0.16), door.y, y, px);   // the gate's larch leaves
+    } else if (door.x > 0.25) {
+        // the arch's sgraffito rim: voussoirs in grey and white
+        c = sgraffito(c, step(0.5, fract(door.y)) * 0.8 + 0.2, px);
+    }
+    return c;
 }
 
 // A lowland village's wall: col the wall colour (render, timber or rubble), u metres along, y metres up, storey_h the storey.
@@ -1056,6 +1116,9 @@ vec3 lowland_wall(int reg, vec3 col, bool barn, float place, float u, float y, f
         float w = mod(floor(y / 0.30), 2.0) < 0.5 ? 0.55 : 0.32;
         bool quoin = place > 2.0 && (u < w || u > place - w);
         return quoin ? stone * bed : col;
+    }
+    if (reg == 15 || reg == 16) {
+        return engadin_wall(reg, col, barn, place, u, y, px, storey_h);
     }
     vec3 white = vec3(0.86, 0.84, 0.79);   // whitewashed masonry
     if (!barn) {
@@ -1281,14 +1344,17 @@ void fragment() {
         reg = int(relief_dress + 0.5) - 100;
         barn_at = relief_len;
     }
-    bool barn_part = (reg == 7 || reg == 8) && lowland_barn(barn_at, facade.x);
+    bool barn_part = (reg == 7 || reg == 8 || reg == 16) && lowland_barn(barn_at, facade.x);
     if (reg > 0) {
         float rpx = max(fwidth(facade.x), detail * max(wall_frame.z, 0.5));
         float y_m = facade.y * max(wall_frame.z, 0.5);
         // a chalet's ground storey; a barn's stable (its facade in metres: the first 2.4 m)
         bool base = reg < 3 ? facade.y < 1.0 && storey_count > 1.5 : reg == 5 && y_m < 2.4 && storey_count > 4.5;
 #ifdef STANDALONE
-        if (reg >= 7) {
+        if (reg >= 15) {
+            // an Engadin house (#2533): its render, the barn's boards and gate dark, flat
+            col = reg == 16 && barn_part && (y_m > 3.6 || lowland_door(reg, barn_at, facade.x, y_m).x > 0.75) ? vec3(0.37, 0.28, 0.19) : col;
+        } else if (reg >= 7) {
             // a lowland house (#2529): the barn's boards and the Bernese house's white ground storey, flat
             col = barn_part && y_m >= (reg == 8 ? 1.0 : 2.8) ? (reg == 8 ? col * 0.92 : vec3(0.46, 0.37, 0.28))
                 : reg == 8 && (barn_part || y_m < max(wall_frame.z, 0.5)) ? vec3(0.86, 0.84, 0.79) : col;
@@ -1369,6 +1435,11 @@ void fragment() {
             // a Bernese farmhouse's timber storeys: a band of windows, mullion to mullion (#2529)
             wlo = vec2(0.08, 0.40);
             whi = vec2(0.92, 0.72);
+        } else if (reg == 15 || reg == 16) {
+            // an Engadin house's openings (#2533): the splay's outer edge; the glass is much smaller, deep inside it
+            float j = hash(vec2(floor(facade.x / window_spacing), floor(facade.y)) + 2.9) * 0.06 - 0.03;
+            wlo = vec2(0.33 + j, 0.30);
+            whi = vec2(0.67 + j, 0.74);
         } else if (reg == 9) {
             // a Valais stone house's small openings, each a little off the grid
             float j = hash(vec2(floor(facade.x / window_spacing), floor(facade.y)) + 5.3) * 0.08 - 0.04;
@@ -1402,6 +1473,7 @@ void fragment() {
         // shutters on some houses, not on blocks of flats or a church: one paint a house
         float house = hash(floor(pattern_xz(world_pos) / 24.0) + 0.37);
         bool shuttered = reg == 8 ? false   // a Bernese window band has none
+            : reg == 15 || reg == 16 ? house < 0.3   // an Engadin window seldom has any
             : reg == 1 || reg == 2 || reg == 3 && house < 0.7 || (reg == 7 || reg == 10) && house < 0.85 || reg == 9 && house < 0.5
             || house < 0.55 && storey_h < 3.6 && storey_count < 5.5;
         vec3 paint = house < 0.2 ? vec3(0.17, 0.34, 0.21) : house < 0.32 ? vec3(0.46, 0.12, 0.10)
@@ -1443,12 +1515,27 @@ void fragment() {
             vec3 ray = normalize(world_pos - CAMERA_POSITION_WORLD);
             vec3 d = vec3(dot(ray, along), ray.y, -dot(ray, out_n));
             int side;
+            // an Engadin window (#2533): the splay, white render slanting in to a small glass set deep in the wall
+            bool engadin = reg == 15 || reg == 16;
+            float splay = engadin ? min(0.2, 0.3 * min(hi.x - lo.x, hi.y - lo.y)) : 0.0;
+            float inset = min(min(q.x - lo.x, hi.x - q.x), min(q.y - lo.y, hi.y - q.y));
             // an old house's walls are thicker (#2529): its glass sits deeper
-            float th = recess_trace(q, d, lo, hi, window_recess * (reg == 7 || reg == 9 || reg == 10 ? 1.6 : 1.0) * legible, side);
-            vec2 gq = q + d.xy * th;
-            float shade = mix(0.55, 1.0, recess_sun(gq, d.z * th, sun_f, lo, hi));
+            float th = recess_trace(q, d, lo + splay, hi - splay, window_recess * (reg == 7 || reg == 9 || reg == 10 ? 1.6 : engadin ? 2.4 : 1.0) * legible, side);
+            if (engadin && inset < splay) {
+                // the splay itself: which face of the funnel, lit by the sun on its slant
+                float ex = min(q.x - lo.x, hi.x - q.x), ey = min(q.y - lo.y, hi.y - q.y);
+                vec3 fn = ex < ey ? normalize(out_n + along * (q.x - lo.x < hi.x - q.x ? 1.0 : -1.0))
+                    : normalize(out_n + vec3(0.0, q.y - lo.y < hi.y - q.y ? 1.0 : -1.0, 0.0));
+                n = normalize(mix(n, fn, legible));
+                col *= mix(1.0, 0.92 + 0.08 * inset / splay, legible);
+                th = -1.0;
+            }
+            vec2 gq = q + d.xy * max(th, 0.0);
+            float shade = mix(0.55, 1.0, recess_sun(gq, d.z * max(th, 0.0), sun_f, lo + splay, hi - splay));
 
-            if (side == 0) {
+            if (th < 0.0) {
+                // the splay, drawn above
+            } else if (side == 0) {
                 // close enough to see into: a room behind it (a church's tall storey gets coloured glass)
                 if (closed) {
                     float lx = gq.x - lo.x;
@@ -1477,7 +1564,12 @@ void fragment() {
             // --- around the opening: shutters folded back, the sill and its shadow ---------
             float sill_lo = lo.y - 0.07;
             bool beside = in_row && col_u > wlo.x - leaf_w / window_spacing && col_u < whi.x + leaf_w / window_spacing;
-            if (shuttered && beside) {
+            float ring = max(max(lo.x - q.x, q.x - hi.x), max(lo.y - q.y, q.y - hi.y));
+            if ((reg == 15 || reg == 16) && ring < 0.16 && !(shuttered && beside)) {
+                // an Engadin window's sgraffito surround: a frame and, over it, a little pediment of scrolls
+                float scroll = q.y > hi.y ? step(0.5, fract((q.x - lo.x) / 0.18 + q.y * 3.0)) * 0.6 : 0.0;
+                col = mix(col, sgraffito(col, step(0.08, ring) * (1.0 - step(0.12, ring)) + scroll + 0.15, px), legible);
+            } else if (shuttered && beside) {
                 float lx = q.x < lo.x ? q.x - (lo.x - leaf_w) : q.x - hi.x;
                 col = mix(col, shutter(vec2(lx, q.y - lo.y), leaf_w, hi.y - lo.y, paint, slats), legible);
             } else if (q.x > lo.x - 0.06 && q.x < hi.x + 0.06 && q.y < lo.y && q.y > sill_lo) {
