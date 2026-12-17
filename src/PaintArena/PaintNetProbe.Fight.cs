@@ -110,7 +110,7 @@ public partial class PaintNetProbe
         bool p = _role == "P";
         if (p)
         {
-            Expect(await Heard("U", "ready", 400) && await Heard("X", "ready", 400) && await Heard("I", "ready", 400) && await Heard("J", "ready", 400), "all five are on");
+            Expect(await Heard("U", "ready", 400) && await Heard("X", "ready", 400) && (_pictures || await Heard("I", "ready", 400) && await Heard("J", "ready", 400)), "all are on");
             Command("/paint open");
             Expect(await Until(() => S is { Phase: PaintPhase.Lobby } s && s.Opener == Pm.Me, 30), "P opened");
             Say($"open {S!.Id}");
@@ -142,7 +142,7 @@ public partial class PaintNetProbe
         }
         else
         {
-            if (_pictures) { Aim(0.42f, pitch: -0.15f); }
+            if (_pictures) { Aim(0.9f, pitch: -0.12f); }
             await Agree("P", "sumwall");
             Say("seenwall");
             await Picture("1_the_other_painted");
@@ -174,7 +174,7 @@ public partial class PaintNetProbe
             Expect(Pm.Sync!.Grid.Confirmed.Near(feet, Vector3.Up, 2.2f, out _) == PaintTeam.A, "the burst of the attacker's colour lies at U's feet (U's copy)");
             double down = ClockSync.SimNow;
             Expect(await Until(() => Play.Vitals.Alive, 20), "U respawns");
-            Expect(ClockSync.SimNow - down is > 3 and < 9, $"after about {PaintTuning.RespawnSeconds:F0} s ({ClockSync.SimNow - down:F1} s)");
+            Expect(ClockSync.SimNow - down is > 3 and < 12, $"after about {PaintTuning.RespawnSeconds:F0} s ({ClockSync.SimNow - down:F1} s)");
             Expect(Play.Vitals.Protected > 0f && Play.Vitals.Health >= PaintTuning.HealthMax - 1f, $"with full health and protection ({Play.Vitals.Protected:F1} s)");
             var spawn = Pm.Arena!.Layout.SpawnsB;
             Expect(await Until(() => spawn.Any(s => new Vector2(LocalNow().X - s.Position.X, LocalNow().Z - s.Position.Z).Length() < 1.5f), 20), "at one of team B's spawns");

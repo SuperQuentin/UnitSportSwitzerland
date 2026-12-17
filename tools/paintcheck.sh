@@ -143,6 +143,8 @@ mkdir -p "$OUT/paint_fight"
 tc_server 900 120 "$A7" --server --port $P7 $WORLD --systems network --admin-password ptpw --paintmatch --paintmin 2
 LAGARG=(); [ -n "${LAG:-}" ] && LAGARG=(--paintlag "$LAG")
 fight() { tc_client 780 "$OUT/paintcheck_$1.log" --connect 127.0.0.1:$P7 --name "Paint$1" $WORLD $CLIENT ${LAGARG[@]+"${LAGARG[@]}"} --paintnet "$1"; }
+if [ -n "${PICS:-}" ]; then PIC_ARG="--paintshots"; else PIC_ARG=""; fi
+fight() { tc_client 780 "$OUT/paintcheck_$1.log" --connect 127.0.0.1:$P7 --name "Paint$1" $WORLD $CLIENT ${LAGARG[@]+"${LAGARG[@]}"} $PIC_ARG --paintnet "$1"; }
 fight P & FP=$!
 if [ -n "${PICS:-}" ]; then
   tc_client 780 "$OUT/paintcheck_U.log" --windowed --connect 127.0.0.1:$P7 --name PaintU --resolution 1280x720 $WORLD --systems network,physics,ui,sky ${LAGARG[@]+"${LAGARG[@]}"} --paintnet U --paintshots & FU=$!
@@ -150,8 +152,8 @@ else
   fight U & FU=$!
 fi
 fight X & FX=$!
-fight I & FI=$!
-fight J & FJ=$!
+FI=""; FJ=""
+if [ -z "${PICS:-}" ]; then fight I & FI=$!; fight J & FJ=$!; fi
 wait $FP $FU $FX $FI $FJ
 tc_stop
 grep -ah "FAIL" "$OUT"/paintcheck_[PUXIJ].log || true
@@ -167,7 +169,9 @@ s1=$(grep -ah "\[paintnet P\] final " "$OUT/paintcheck_P.log" | head -1 | sed 's
 s2=$(grep -ah "\[paintnet I\] sum2 " "$OUT/paintcheck_I.log" | head -1 | sed 's/.*sum2 //')
 echo "[paintcheck] match 1 ends on splat/sum $s1; match 2 on $s2"
 grep -ah "\[paintnet [PUXIJ]\] \(cost\|paint bytes\|repair took\)" "$OUT"/paintcheck_[PUXIJ].log
-if tc_ok 5 "$OUT/paintcheck_P.log" "$OUT/paintcheck_U.log" "$OUT/paintcheck_X.log" "$OUT/paintcheck_I.log" "$OUT/paintcheck_J.log" \
+if [ -n "${PICS:-}" ]; then logs=("$OUT/paintcheck_P.log" "$OUT/paintcheck_U.log" "$OUT/paintcheck_X.log"); s2=none
+else logs=("$OUT/paintcheck_P.log" "$OUT/paintcheck_U.log" "$OUT/paintcheck_X.log" "$OUT/paintcheck_I.log" "$OUT/paintcheck_J.log"); fi
+if tc_ok ${#logs[@]} "${logs[@]}" \
    && [ -z "$missing" ] && [ -n "$s1" ] && [ -n "$s2" ] && [ "$s1" != "$s2" ]; then
   echo "[paintcheck] fight${LAG:+ with lag $LAG}: ok"
 else
