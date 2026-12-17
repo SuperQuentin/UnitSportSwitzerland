@@ -13,6 +13,22 @@ public enum StreetSignKind : byte
     OneWay = 0,
     /// <summary>SSV 2.02 "Einfahrt verboten": a red disc with a white bar, where a one-way street ends.</summary>
     NoEntry = 1,
+    /// <summary>SSV 2.59.1 "Zone mit Höchstgeschwindigkeit" (#2523): "ZONE" over the red-ringed 30 on a white panel.</summary>
+    Zone30 = 2,
+    /// <summary>SSV 2.59.2 "Ende der Zone": the same panel in grey, struck through.</summary>
+    Zone30End = 3,
+    /// <summary>SSV 2.59.5 "Begegnungszone" / "zone de rencontre": the 20, the walkers and the house on a white panel.</summary>
+    Encounter = 4,
+    /// <summary>SSV 2.59.6 "Ende der Begegnungszone".</summary>
+    EncounterEnd = 5,
+    /// <summary>SSV 2.59.3 "Fussgängerzone" / "zone piétonne": the blue walker disc on a white panel.</summary>
+    Pedestrian = 6,
+    /// <summary>SSV 2.59.4 "Ende der Fussgängerzone".</summary>
+    PedestrianEnd = 7,
+    /// <summary>SSV 2.30.1 "Höchstgeschwindigkeit 50 generell": the 50 over "generell" where a road enters the built-up area.</summary>
+    Urban50 = 8,
+    /// <summary>SSV 2.53.1 "Ende der Höchstgeschwindigkeit 50 generell", where it leaves it.</summary>
+    Urban50End = 9,
 }
 
 /// <summary>A sign on its post: the post's foot and the way the plate faces (horizontal, toward the drivers it is for).</summary>
@@ -119,7 +135,11 @@ public static class StreetSignPlan
     public sealed record Junction(Vector3 Centre, float Radius, List<Arm> Arms);
 
     /// <summary>The tile's ground-level junctions and the town streets that leave them.</summary>
-    public static List<Junction> Junctions(RoadTile roads)
+    public static List<Junction> Junctions(RoadTile roads) =>
+        Junctions(roads, arms => arms.Count >= 3 || arms.Count >= 2 && arms.Any(a => a.Segment.Attributes.OneWay != 0));
+
+    /// <summary>The tile's ground-level junctions whose arms <paramref name="keep"/> takes.</summary>
+    public static List<Junction> Junctions(RoadTile roads, Func<List<Arm>, bool> keep)
     {
         var result = new List<Junction>();
         foreach (var j in roads.Junctions)
@@ -146,7 +166,7 @@ public static class StreetSignPlan
                     arms.Add(new Arm(p, dir.Normalized(), s, start, s.Width / 2));
                 }
             }
-            if (arms.Count >= 3 || arms.Count >= 2 && arms.Any(a => a.Segment.Attributes.OneWay != 0))
+            if (arms.Count >= 1 && keep(arms))
                 result.Add(new Junction(c, r, arms));
         }
         return result;
@@ -427,6 +447,175 @@ public static class StreetSignPlan
                 signs.Add(new PostSign(kind, foot, -along));
             }
         return signs;
+    }
+
+    // ---- zones (#2523) ----------------------------------------------------------------------------------------------
+
+    /// <summary>How far into the street a zone sign stands from the junction's mouth (SSV art. 103: at the zone's start).</summary>
+    public const float ZoneIn = 4f;
+
+    /// <summary>A road's limit at or above this (km/h) outside any zone is out of town: entering the built-up area posts its 50.</summary>
+    public const int RuralKmh = 60;
+
+    /// <summary>
+    /// The zone signs where a street's zone changes (#2523; SSV art. 22a-22c and 4a; <c>docs/notes/terrain/street-signs.md</c>):
+    /// at each junction, and at each joint of two pieces whose zones differ, for the drivers passing from one arm into another:
+    /// the zone they enter's sign (Zone 30, Begegnungszone, Fussgängerzone; the 50 generell only coming from a road known to be
+    /// out of town) on their right as they go in, <see cref="ZoneIn"/> along, facing them; for those coming out of a zone
+    /// into one with no sign of its own, its end at the arm's mouth on their right. Two-way arms get both. The end of the
+    /// built-up area's 50 ("Ende 50 generell") stands only where every way on is a road known to be out of town. Tiles from before #2523 carry no zones: no signs.
+    /// </summary>
+    public static List<PostSign> Zones(RoadTile roads)
+    {
+        var signs = new List<PostSign>();
+        if (!roads.Segments.Any(s => s.Attributes.Zone != RoadZone.None)) return signs;
+        foreach (var arms in Joints(roads))
+            foreach (var arm in arms)
+            {
+                if (!Signed(arm.Segment)) continue;
+                var zone = arm.Segment.Attributes.Zone;
+                bool rural = false, other = false;
+                foreach (var o in arms)
+                {
+                    if (ReferenceEquals(o.Segment, arm.Segment) || !Signed(o.Segment) || !Enters(o)) continue;
+                    var from = o.Segment.Attributes.Zone;
+                    if (from == zone) continue;
+                    other = true;
+                    if (from == RoadZone.None && SpeedInto(o) >= RuralKmh) rural = true;
+                }
+                if (!other || !Exits(arm)) continue;
+                // the drivers leaving the joint into this arm see the zone they enter's sign
+                StreetSignKind? kind = zone switch
+                {
+                    RoadZone.Zone30 => StreetSignKind.Zone30,
+                    RoadZone.Encounter => StreetSignKind.Encounter,
+                    RoadZone.Pedestrian => StreetSignKind.Pedestrian,
+                    RoadZone.Urban50 when rural => StreetSignKind.Urban50,
+                    _ => null,
+                };
+                if (kind is { } k) Place(signs, k, arm, outward: true);
+            }
+        // the drivers coming out of a zone along an arm see its end at the arm's mouth, when no way on keeps them in it and none
+        // enters another zone with a sign of its own (which then stands for both)
+        foreach (var arms in Joints(roads))
+            foreach (var arm in arms)
+            {
+                if (!Signed(arm.Segment) || !Enters(arm)) continue;
+                var zone = arm.Segment.Attributes.Zone;
+                if (zone == RoadZone.None) continue;
+                // every way out of the joint goes into another zone whose own entry sign is not one of ours; out of the built-up
+                // area's 50, every way out is a road known to be out of town
+                bool anyOut = false, allUnsigned = true, allRural = true;
+                foreach (var o in arms)
+                {
+                    if (ReferenceEquals(o.Segment, arm.Segment) || !Signed(o.Segment) || !Exits(o)) continue;
+                    var to = o.Segment.Attributes.Zone;
+                    if (to == zone) { allUnsigned = false; break; }
+                    anyOut = true;
+                    if (to is RoadZone.Zone30 or RoadZone.Encounter or RoadZone.Pedestrian) allUnsigned = false;
+                    if (to != RoadZone.None || SpeedOut(o) < RuralKmh) allRural = false;
+                }
+                var end = zone == RoadZone.Urban50 ? (allRural ? StreetSignKind.Urban50End : (StreetSignKind?)null) : EndOf(zone);
+                if (anyOut && allUnsigned && end is { } e) Place(signs, e, arm, outward: false);
+            }
+        return signs;
+    }
+
+    /// <summary>The end sign of a signed zone, null for none (no zone; the built-up area's 50 ends only onto a road out of town).</summary>
+    public static StreetSignKind? EndOf(RoadZone z) => z switch
+    {
+        RoadZone.Zone30 => StreetSignKind.Zone30End,
+        RoadZone.Encounter => StreetSignKind.EncounterEnd,
+        RoadZone.Pedestrian => StreetSignKind.PedestrianEnd,
+        _ => null,
+    };
+
+    /// <summary>The pieces whose zones are signed: town streets at ground level, not roundabouts or bus-only pieces.</summary>
+    private static bool Signed(RoadSegment s) => Street(s.Class) && s.Attributes.Layer == 0
+        && (s.Attributes.Flags & (RoadAttrFlags.Roundabout | RoadAttrFlags.BusOnly)) == 0;
+
+    /// <summary>Whether traffic on an arm may run into its joint.</summary>
+    private static bool Enters(Arm arm) => arm.Segment.Attributes.OneWay == 0 || !Leaves(arm);
+
+    /// <summary>Whether traffic on an arm may leave its joint along it.</summary>
+    private static bool Exits(Arm arm) => arm.Segment.Attributes.OneWay == 0 || Leaves(arm);
+
+    /// <summary>The limit (km/h) for the traffic on an arm running into its joint, 0 unknown.</summary>
+    private static int SpeedInto(Arm arm)
+    {
+        var a = arm.Segment.Attributes;
+        // running into the joint at the piece's start is against its drawing
+        return arm.StartsHere ? a.SpeedBackward : a.SpeedForward;
+    }
+
+    /// <summary>The limit (km/h) for the traffic leaving its joint along an arm, 0 unknown.</summary>
+    private static int SpeedOut(Arm arm)
+    {
+        var a = arm.Segment.Attributes;
+        return arm.StartsHere ? a.SpeedForward : a.SpeedBackward;
+    }
+
+    /// <summary>
+    /// A zone sign on an arm: <paramref name="outward"/> for the drivers leaving the joint along it (on their right,
+    /// <see cref="ZoneIn"/> in, facing them), else for those coming in along it (on their right, at the mouth, facing them).
+    /// One sign of a kind for one direction within 20 m, as the one-way signs.
+    /// </summary>
+    private static void Place(List<PostSign> signs, StreetSignKind kind, Arm arm, bool outward)
+    {
+        var along = new Vector3(arm.Along.X, 0, arm.Along.Y);
+        var dir = outward ? along : -along;
+        var right = new Vector3(-dir.Z, 0, dir.X);
+        var foot = arm.Mouth + along * (outward ? ZoneIn : ZoneIn + 2f) + right * (arm.HalfWidth + 0.7f);
+        if (signs.Any(s => s.Kind == kind && (Flat(s.Foot).DistanceTo(Flat(foot)) < 4f
+            || s.Facing.Dot(-dir) > 0.86f && Flat(s.Foot).DistanceTo(Flat(foot)) < 20f))) return;
+        signs.Add(new PostSign(kind, foot, -dir));
+    }
+
+    /// <summary>
+    /// The tile's joints of town streets: every ground-level junction's arms (any count), and each point where pieces meet
+    /// outside a junction (a node of two lines, where a zone often starts), as arms.
+    /// </summary>
+    public static List<List<Arm>> Joints(RoadTile roads)
+    {
+        var result = Junctions(roads, _ => true).Select(j => j.Arms).ToList();
+        var taken = new HashSet<(RoadSegment, bool)>(result.SelectMany(a => a).Select(a => (a.Segment, a.StartsHere)), ReferenceTupleComparer.Instance);
+        var ends = new List<Arm>();
+        foreach (var s in roads.Segments)
+        {
+            if (!Street(s.Class) || s.Attributes.Layer != 0 || s.Points.Length < 6) continue;
+            int n = s.Points.Length / 3;
+            for (int end = 0; end < 2; end++)
+            {
+                bool start = end == 0;
+                if (taken.Contains((s, start))) continue;
+                var p = Point(s, start ? 0 : n - 1);
+                var dir = Flat(Along(s, start, 6f)) - Flat(p);
+                if (dir.LengthSquared() < 0.01f) continue;
+                ends.Add(new Arm(p, dir.Normalized(), s, start, s.Width / 2));
+            }
+        }
+        var used = new bool[ends.Count];
+        for (int i = 0; i < ends.Count; i++)
+        {
+            if (used[i]) continue;
+            var group = new List<Arm> { ends[i] };
+            for (int k = i + 1; k < ends.Count; k++)
+                if (!used[k] && !ReferenceEquals(ends[k].Segment, ends[i].Segment) && Flat(ends[k].Mouth).DistanceTo(Flat(ends[i].Mouth)) < 0.5f)
+                {
+                    group.Add(ends[k]);
+                    used[k] = true;
+                }
+            if (group.Count >= 2) result.Add(group);
+        }
+        return result;
+    }
+
+    /// <summary>Compares (segment, end) pairs by the segment's identity.</summary>
+    private sealed class ReferenceTupleComparer : IEqualityComparer<(RoadSegment, bool)>
+    {
+        public static readonly ReferenceTupleComparer Instance = new();
+        public bool Equals((RoadSegment, bool) a, (RoadSegment, bool) b) => ReferenceEquals(a.Item1, b.Item1) && a.Item2 == b.Item2;
+        public int GetHashCode((RoadSegment, bool) k) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(k.Item1) * 2 + (k.Item2 ? 1 : 0);
     }
 
     /// <summary>Whether an arm's one-way traffic leaves the junction (false: it runs into it).</summary>

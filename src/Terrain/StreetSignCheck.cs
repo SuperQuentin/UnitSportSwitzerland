@@ -47,6 +47,8 @@ public partial class StreetSignCheck : Node
             var names = roads != null ? StreetSignPlan.Names(roads, b.Buildings, addr) : new();
             var numbers = StreetSignPlan.Numbers(b.Buildings, addr, doors);
             var posts = roads != null ? StreetSignPlan.OneWays(roads) : new();
+            var zones = roads != null ? StreetSignPlan.Zones(roads) : new();   // #2523
+            posts.AddRange(zones);
             double planMs = clock.Elapsed.TotalMilliseconds;
             var addressed = addr?.Entrances.Select(x => x.Egid).ToHashSet() ?? new();
             int buildingsAddressed = b.Buildings.Count(x => addressed.Contains(x.Egid));
@@ -56,10 +58,11 @@ public partial class StreetSignCheck : Node
             var style = PlateStyle.Of(BuildingMeshBuilder.CantonOf(b));
             foreach (var p in names) StreetSignBuilder.NamePlate(p, style, body, ink);
             foreach (var p in numbers) StreetSignBuilder.NumberPlate(p, style, body, ink);
-            foreach (var p in posts) StreetSignBuilder.PostPlate(p, body);
+            foreach (var p in posts) StreetSignBuilder.PostPlate(p, body, ink, style);
             GD.Print($"[signs] {id} ({BuildingMeshBuilder.CantonOf(b)}): {addr?.Entrances.Length ?? 0} entrances on {addr?.Streets.Length ?? 0} streets, " +
                 $"{buildingsAddressed}/{b.Buildings.Count} buildings addressed, {junctions} junctions -> {names.Count} name plates, " +
-                $"{numbers.Count} numbers, {posts.Count(p => p.Kind == StreetSignKind.OneWay)} one-way, {posts.Count(p => p.Kind == StreetSignKind.NoEntry)} no-entry; " +
+                $"{numbers.Count} numbers, {posts.Count(p => p.Kind == StreetSignKind.OneWay)} one-way, {posts.Count(p => p.Kind == StreetSignKind.NoEntry)} no-entry, " +
+                $"{zones.Count} zone signs ({string.Join(" ", zones.GroupBy(z => z.Kind).OrderBy(g => g.Key).Select(g => $"{g.Key} {g.Count()}"))}); " +
                 $"{body.Triangles} + {ink.Triangles} letter triangles; doors {doorsMs:F0} ms, plan {planMs:F0} ms");
             foreach (var p in names.Take(6))
             {
@@ -68,7 +71,13 @@ public partial class StreetSignCheck : Node
                 GD.Print($"[signs]   name '{p.Text}' at {Lv95(id, p.Position)} facing {Heading(p.Outward)}; aim --at {Lv95(id, cam)} yaw {Heading(p.Position - cam)}");
             }
             foreach (var p in numbers.Take(3)) GD.Print($"[signs]   number '{p.Text}' at {Lv95(id, p.Position)} facing {Heading(p.Outward)}");
-            foreach (var p in posts.Take(4)) GD.Print($"[signs]   {p.Kind} at {Lv95(id, p.Foot)} facing {Heading(p.Facing)}");
+            foreach (var p in posts.Where(p => p.Kind <= StreetSignKind.NoEntry).Take(4)) GD.Print($"[signs]   {p.Kind} at {Lv95(id, p.Foot)} facing {Heading(p.Facing)}");
+            foreach (var p in zones.Take(8))
+            {
+                // a driver's eye 14 m before the sign, 1.5 m in from the kerb: where a before/after shot stands (#2523)
+                var cam = p.Foot + p.Facing * 14f + StreetSignPlan.RightOf(p.Facing) * 2.5f;
+                GD.Print($"[signs]   {p.Kind} at {Lv95(id, p.Foot)} facing {Heading(p.Facing)}; aim --at {Lv95(id, cam)} yaw {Heading(p.Foot - cam)}");
+            }
             if (addr != null && addr.Entrances.Length > 50)
             {
                 towns++;

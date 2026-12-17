@@ -71,6 +71,11 @@
 - **Profile** (v7, #2113, `roadgen-design-model`): `profile` after `trolley_wire`, an explicit cross section's strips
   (`ExplicitSection.Text`, e.g. `walk:200|car:300:-|car:325:+|bike:150:+|walk:200`, cm), empty none. Only RoadGen's design compiler
   writes it, and only for a design with a profile; the reader's `Row.Explicit` (sides, width and lanes from it).
+- **Zone** (v9, #2523, `street-signs`): `zone` after `parking_right`, the signed zone (`OsmSpeed.Zone`): `20` Begegnungszone
+  (`highway=living_street`, `zone:maxspeed=CH:20`), `ped` Fussgängerzone (`highway=pedestrian`), `30` Tempo-30-Zone
+  (`zone:maxspeed=CH:30`, older `source:maxspeed`/`maxspeed:type=CH:zone30`), `50` the built-up area (`CH:urban` there or in
+  `zone:traffic`), empty none. The reader's `Row.Zone` goes into the road record's `Zone`, beside the limits per direction
+  (`SpeedForward/Backward`, from `maxspeed_fwd/bwd`), both in ATTR's 36-byte record (older tiles: none).
 - **Kerbside parking** (v8, #2258, `kerbside-parking`): `parking_left parking_right` after `profile` (which the preprocessor
   now writes, empty), in TLM drawing order: one word per side (`OsmOverlay.Parking`: `parking:<side>` with its `:orientation`,
   else the older `parking:lane:<side>`), empty unmapped; the reader's `Row.ParkingLeft/Right`.

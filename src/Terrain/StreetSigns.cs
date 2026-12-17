@@ -10,7 +10,7 @@ namespace UnitSport.Terrain;
 /// A canton's enamel plates (#2462): the field, the letters and the frame. Blue with white letters across Switzerland;
 /// Geneva and Vaud frame theirs with a broad white band, the other cantons with a thin one.
 /// </summary>
-public readonly record struct PlateStyle(Color Field, Color Ink, Color Frame, float FrameW)
+public readonly record struct PlateStyle(Color Field, Color Ink, Color Frame, float FrameW, bool French = false)
 {
     private static Color Srgb(float r, float g, float b) => new Color(r, g, b).SrgbToLinear() with { A = 0f };
 
@@ -19,8 +19,10 @@ public readonly record struct PlateStyle(Color Field, Color Ink, Color Frame, fl
     /// <summary>The style of a canton by its code ("GE", "VD"...); the Swiss default for any other.</summary>
     public static PlateStyle Of(string canton) => canton switch
     {
-        "GE" => Swiss with { Field = Srgb(0.05f, 0.20f, 0.50f), FrameW = 0.022f },
-        "VD" => Swiss with { Field = Srgb(0.06f, 0.26f, 0.60f), FrameW = 0.022f },
+        "GE" => Swiss with { Field = Srgb(0.05f, 0.20f, 0.50f), FrameW = 0.022f, French = true },
+        "VD" => Swiss with { Field = Srgb(0.06f, 0.26f, 0.60f), FrameW = 0.022f, French = true },
+        // the zone signs' words (#2523) in the canton's language: French in the French-speaking cantons
+        "NE" or "JU" => Swiss with { French = true },
         _ => Swiss,
     };
 }
@@ -47,6 +49,8 @@ public static class StreetSignBuilder
     private static readonly Color SignBlue = new Color(0.0f, 0.33f, 0.65f).SrgbToLinear() with { A = 0f };
     private static readonly Color SignRed = new Color(0.80f, 0.10f, 0.12f).SrgbToLinear() with { A = 0f };
     private static readonly Color White = new Color(0.97f, 0.97f, 0.95f).SrgbToLinear() with { A = 0f };
+    private static readonly Color Black = new Color(0.08f, 0.08f, 0.09f).SrgbToLinear() with { A = 0f };
+    private static readonly Color Grey = new Color(0.55f, 0.56f, 0.57f).SrgbToLinear() with { A = 0f };
 
     /// <summary>
     /// The plates, numbers and signs of one tile as two meshes a <see cref="ShopDress.CellM"/> cell (the plates and posts,
@@ -66,7 +70,7 @@ public static class StreetSignBuilder
         }
         foreach (var n in names) { var c = Cell(n.Position); NamePlate(n, style, c.Body, c.Ink); }
         foreach (var n in numbers) { var c = Cell(n.Position); NumberPlate(n, style, c.Body, c.Ink); }
-        foreach (var p in posts) PostPlate(p, Cell(p.Foot).Body);
+        foreach (var p in posts) { var c = Cell(p.Foot); PostPlate(p, c.Body, c.Ink, style); }
         var root = new Node3D { Name = "StreetSigns" };
         float half = ShopDress.CellM * 0.7072f;
         foreach (var ((cx, cz), (body, ink)) in cells)
@@ -118,9 +122,10 @@ public static class StreetSignBuilder
         body.Rect(f, -hw + style.FrameW, -hh + style.FrameW, hw - style.FrameW, hh - style.FrameW, 0.0015f, style.Field);
     }
 
-    /// <summary>A sign on its post (SSV 4.08 one-way, 2.02 no entry), the plate's lower edge 2.1 m up.</summary>
-    public static void PostPlate(PostSign s, SignMesh body)
+    /// <summary>A sign on its post (SSV 4.08 one-way, 2.02 no entry, the zone panels of #2523), the plate's lower edge 2.1 m up.</summary>
+    public static void PostPlate(PostSign s, SignMesh body, SignMesh ink, PlateStyle style)
     {
+        if (s.Kind >= StreetSignKind.Zone30) { ZonePlate(s, body, ink, style.French); return; }
         const float size = 0.6f, lower = 2.1f, postW = 0.06f;
         var z = s.Facing.Normalized();
         var x = StreetSignPlan.RightOf(z);
@@ -147,6 +152,92 @@ public static class StreetSignBuilder
             body.Disc(f, size / 2 - 0.015f, 0.002f, SignRed, 24);
             body.Rect(f, -0.21f, -0.05f, 0.21f, 0.05f, 0.004f, White);
         }
+    }
+
+    /// <summary>A zone panel's width and height (SSV annex 2: the zone signals are upright white panels), its lower edge's height.</summary>
+    public const float ZoneW = 0.6f, ZoneH = 0.85f, ZoneLower = 1.9f;
+
+    /// <summary>
+    /// A zone's panel on its post (#2523, SSV 2.59.1-2.59.6, 2.30.1, 2.53.1): white with a black edge, its words in the
+    /// canton's language and its symbol (the red-ringed limit, the Begegnungszone's walkers and car, the blue walker disc);
+    /// an end sign in grey, struck through with black bands.
+    /// </summary>
+    public static void ZonePlate(PostSign s, SignMesh body, SignMesh ink, bool french)
+    {
+        const float postW = 0.06f;
+        var z = s.Facing.Normalized();
+        var x = StreetSignPlan.RightOf(z);
+        var basis = new Basis(x, Vector3.Up, z);
+        float top = ZoneLower + ZoneH;
+        body.Box(new Transform3D(basis, s.Foot), new Vector3(0, (top - 0.4f) / 2, -0.05f), new Vector3(postW, top + 0.4f, postW), Post);
+        var f = new Transform3D(basis, s.Foot + Vector3.Up * (ZoneLower + ZoneH / 2));
+        bool end = s.Kind is StreetSignKind.Zone30End or StreetSignKind.EncounterEnd or StreetSignKind.PedestrianEnd or StreetSignKind.Urban50End;
+        Color ring = end ? Grey : SignRed, mark = end ? Grey : Black, blue = end ? Grey : SignBlue;
+        float hw = ZoneW / 2, hh = ZoneH / 2;
+        body.Box(f, new Vector3(0, 0, -0.012f), new Vector3(ZoneW, ZoneH, 0.012f), Back);
+        body.Rect(f, -hw, -hh, hw, hh, 0.0f, mark);
+        body.Rect(f, -hw + 0.015f, -hh + 0.015f, hw - 0.015f, hh - 0.015f, 0.001f, White);
+        switch (s.Kind)
+        {
+            case StreetSignKind.Zone30 or StreetSignKind.Zone30End:
+                Words(f, "ZONE", 0.24f, 0.13f, mark, ink);
+                Limit(f, body, ink, "30", -0.09f, 0.22f, ring, mark);
+                break;
+            case StreetSignKind.Encounter or StreetSignKind.EncounterEnd:
+                Words(f, french ? "ZONE DE" : "BEGEGNUNGS-", 0.33f, 0.065f, mark, ink);
+                Words(f, french ? "RENCONTRE" : "ZONE", 0.255f, 0.065f, mark, ink);
+                Limit(f, body, ink, "20", 0.05f, 0.14f, ring, mark);
+                // the walkers, a child and a grown-up, and a car behind them
+                Walker(f, body, -0.16f, -0.25f, 0.2f, mark);
+                Walker(f, body, -0.06f, -0.27f, 0.14f, mark);
+                body.Rect(f, 0.04f, -0.31f, 0.24f, -0.22f, 0.003f, mark);
+                body.Poly(f, 0.003f, mark, new Vector2(0.08f, -0.22f), new Vector2(0.11f, -0.16f), new Vector2(0.19f, -0.16f), new Vector2(0.22f, -0.22f));
+                break;
+            case StreetSignKind.Pedestrian or StreetSignKind.PedestrianEnd:
+                Words(f, french ? "ZONE" : "FUSSGÄNGER-", 0.32f, 0.07f, mark, ink);
+                Words(f, french ? "PIÉTONNE" : "ZONE", 0.24f, 0.07f, mark, ink);
+                body.Disc(f, 0.22f, 0.002f, blue, 28);
+                Walker(f, body, 0f, -0.1f, 0.3f, White, 0.004f);
+                break;
+            default:   // Urban50, Urban50End
+                Limit(f, body, ink, "50", 0.1f, 0.22f, ring, mark);
+                Words(f, french ? "GÉNÉRAL" : "GENERELL", -0.26f, 0.09f, mark, ink);
+                break;
+        }
+        if (end)   // struck through: three black bands from the lower left to the upper right
+            for (int i = -1; i <= 1; i++)
+            {
+                float o = i * 0.07f, d = 0.012f;
+                body.Poly(f, 0.006f, Black, new Vector2(-hw + 0.03f, -hh + 0.06f + o - d), new Vector2(hw - 0.03f, hh - 0.06f + o - d),
+                    new Vector2(hw - 0.03f, hh - 0.06f + o + d), new Vector2(-hw + 0.03f, -hh + 0.06f + o + d));
+            }
+    }
+
+    /// <summary>A limit's disc: a red ring, white inside, the number in black, its middle <paramref name="y"/> up the panel.</summary>
+    private static void Limit(Transform3D f, SignMesh body, SignMesh ink, string kmh, float y, float r, Color ring, Color mark)
+    {
+        var at = f.TranslatedLocal(new Vector3(0, y, 0));
+        body.Disc(at, r, 0.002f, ring, 28);
+        body.Disc(at, r * 0.78f, 0.003f, White, 28);
+        Text(at, kmh, r * 0.85f, 0.006f, mark, ink);
+    }
+
+    /// <summary>A line of words across the panel at <paramref name="y"/>, shrunk to fit inside its edge.</summary>
+    private static void Words(Transform3D f, string text, float y, float band, Color colour, SignMesh ink)
+    {
+        float w = TextWidth(text, band);
+        if (w > ZoneW - 0.08f) band *= (ZoneW - 0.08f) / w;
+        Text(f.TranslatedLocal(new Vector3(0, y, 0)), text, band, 0.006f, colour, ink);
+    }
+
+    /// <summary>A walking figure <paramref name="h"/> tall standing at (<paramref name="x"/>, <paramref name="y"/>): head, body, legs apart.</summary>
+    private static void Walker(Transform3D f, SignMesh body, float x, float y, float h, Color col, float z = 0.003f)
+    {
+        var at = f.TranslatedLocal(new Vector3(x, y, 0));
+        body.Disc(at.TranslatedLocal(new Vector3(0.02f * h, 0.9f * h, 0)), 0.1f * h, z, col, 12);
+        body.Rect(at, -0.08f * h, 0.38f * h, 0.1f * h, 0.78f * h, z, col);
+        body.Poly(at, z, col, new Vector2(-0.06f * h, 0.4f * h), new Vector2(0.02f * h, 0.4f * h), new Vector2(-0.16f * h, 0), new Vector2(-0.26f * h, 0));
+        body.Poly(at, z, col, new Vector2(0.0f, 0.4f * h), new Vector2(0.09f * h, 0.4f * h), new Vector2(0.28f * h, 0), new Vector2(0.18f * h, 0));
     }
 
     // ---- text ----------------------------------------------------------------------------------------------------
@@ -355,6 +446,7 @@ public partial class StreetSigns : Node
                 var names = roads != null ? StreetSignPlan.Names(roads, buildings.Buildings, addresses) : new();
                 var numbers = StreetSignPlan.Numbers(buildings.Buildings, addresses, doors);
                 var posts = roads != null ? StreetSignPlan.OneWays(roads) : new();
+                if (roads != null) posts.AddRange(StreetSignPlan.Zones(roads));   // #2523
                 return (names, numbers, posts, style: PlateStyle.Of(BuildingMeshBuilder.CantonOf(buildings)));
             }).ConfigureAwait(false);
             Callable.From(() => Attach(id, node, generation, plan.names, plan.numbers, plan.posts, plan.style)).CallDeferred();
@@ -376,7 +468,7 @@ public partial class StreetSigns : Node
         {
             _told++;
             GD.Print($"[signs] {id}: {names.Count} name plates, {numbers.Count} house numbers, {posts.Count(p => p.Kind == StreetSignKind.OneWay)} one-way, " +
-                $"{posts.Count(p => p.Kind == StreetSignKind.NoEntry)} no-entry");
+                $"{posts.Count(p => p.Kind == StreetSignKind.NoEntry)} no-entry, {posts.Count(p => p.Kind >= StreetSignKind.Zone30)} zone signs");
         }
     }
 }
