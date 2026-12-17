@@ -69,16 +69,20 @@ public partial class FurconShotsProbe : Node3D
     /// <summary>The eye in a room's corner (inset 0.6 m) at <paramref name="eyeY"/> over its floor, looking at its middle at <paramref name="lookY"/>.</summary>
     private Task Corner(string name, InteriorLayout l, int f, RoomPlan r, int corner, float eyeY = 1.6f, float lookY = 0.9f)
     {
-        // the asked corner, else the next one with nothing within 0.8 m of the eye (never a camera inside a wardrobe), else the room's middle
+        // the free floor (nothing taller than a knee within 0.7 m of the eye, so never in a wardrobe or a counter) nearest the asked corner; the room's middle when there is none
         float fy = l.FloorY(f);
         float x = (r.X0 + r.X1) / 2, z = (r.Z0 + r.Z1) / 2;
-        for (int k = 0; k < 4; k++)
-        {
-            int c = (corner + k) % 4;
-            float cx = c % 2 == 0 ? r.X0 + 0.6f : r.X1 - 0.6f, cz = c < 2 ? r.Z0 + 0.6f : r.Z1 - 0.6f;
-            bool clear = !l.Furniture.Any(p => p.Floor == f && p.H > 0.3f && Math.Abs(p.X - cx) < Math.Max(p.W, p.D) / 2 + 0.8f && Math.Abs(p.Z - cz) < Math.Max(p.W, p.D) / 2 + 0.8f);
-            if (clear) { x = cx; z = cz; break; }
-        }
+        float wantX = corner % 2 == 0 ? r.X0 + 0.6f : r.X1 - 0.6f, wantZ = corner < 2 ? r.Z0 + 0.6f : r.Z1 - 0.6f;
+        float best = float.MaxValue;
+        var solids = l.Furniture.Where(p => p.Floor == f && p.H > 0.3f && r.Holds(p.X, p.Z)).ToList();
+        for (float cx = r.X0 + 0.6f; cx <= r.X1 - 0.6f; cx += 0.2f)
+            for (float cz = r.Z0 + 0.6f; cz <= r.Z1 - 0.6f; cz += 0.2f)
+            {
+                float score = (cx - wantX) * (cx - wantX) + (cz - wantZ) * (cz - wantZ);
+                if (score >= best || !r.Holds(cx, cz)) continue;
+                if (solids.Any(p => { float hx = (p.Turns % 2 == 0 ? p.W : p.D) / 2 + 0.7f, hz = (p.Turns % 2 == 0 ? p.D : p.W) / 2 + 0.7f; return Math.Abs(p.X - cx) < hx && Math.Abs(p.Z - cz) < hz; })) continue;
+                best = score; x = cx; z = cz;
+            }
         return Shot(name, new Vector3(x, fy + eyeY, z), new Vector3((r.X0 + r.X1) / 2, fy + lookY, (r.Z0 + r.Z1) / 2));
     }
 
