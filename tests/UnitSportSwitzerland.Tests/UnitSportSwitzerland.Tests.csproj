@@ -48,6 +48,7 @@
     <Compile Include="..\..\src\Terrain\Village\VillagePlan.Edges.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\Village\VillagePieces.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\Village\VillagePieces.Edges.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Terrain\Vineyard\VineyardPlan.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\StreetClutter.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\VillageGround.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\BikeCorrals.cs" Link="Game\%(Filename)%(Extension)" />

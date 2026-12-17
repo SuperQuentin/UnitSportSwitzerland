@@ -202,10 +202,36 @@ public static partial class BuildingMeshBuilder
             float hx = -hw * 0.7f;
             Box(hx - 0.04f, hx + 0.04f, 1.0f, 1.08f, 0.03f, 0.08f, BuildingFootprint.DoorHandleColor);
         }
+        // a barn's wagon door (#2531): a timber lintel over it, and a stone ramp down from its sill in place of a step
+        if (kind == BuildingKind.Agricultural && d.Vehicle && Interiors.DoorLeaf.SwingsOut(hang))
+        {
+            Box(-hw - 0.35f, hw + 0.35f, h + 0.12f, h + 0.4f, 0, 0.16f, new Color(0.30f, 0.21f, 0.13f).SrgbToLinear());
+            foreach (var (a0, a1, u0, u1, o0, o1) in BarnRamp(hw)) Box(a0, a1, u0, u1, o0, o1, step);
+            return;
+        }
         // a stoop down to the ground in front (#1417), or the doorstep: the cue that says "this is a way in" from across the street
         if (d.Steps > 0)
             foreach (var (a0, a1, u0, u1, o0, o1) in StoopBoxes(d)) Box(a0, a1, u0, u1, o0, o1, step);
         else Box(-hw - 0.2f, hw + 0.2f, -0.3f, 0.12f, 0, 0.45f, step);
+    }
+
+    /// <summary>The ramp's run out from a barn door, m, and how far its far end sinks under the sill (into the ground).</summary>
+    public const float BarnRampRun = 2.8f, BarnRampDrop = 0.45f;
+
+    /// <summary>
+    /// A barn's ramp (#2531, S27) in the door's frame (along, up, out): the cobbled apron a wagon climbs to the threshing
+    /// floor, a door and a half wide, in five courses that step down from the sill until the last is under the ground.
+    /// Boxes, not a slope: the flat-shaded courses read as laid stone, and a car's wheels ride steps this low.
+    /// </summary>
+    internal static IEnumerable<(float A0, float A1, float U0, float U1, float O0, float O1)> BarnRamp(float hw)
+    {
+        const int courses = 5;
+        float w = hw + 0.5f, run = BarnRampRun / courses;
+        for (int k = 0; k < courses; k++)
+        {
+            float top = 0.08f - BarnRampDrop * k / (courses - 1);
+            yield return (-w, w, -0.6f, top, k * run, (k + 1) * run);
+        }
     }
 
     /// <summary>
@@ -265,6 +291,13 @@ public static partial class BuildingMeshBuilder
             {
                 wall = ApplyAge(RegionalLooks.Wall(look, OntarioSeed(b, bi)), b.YearBuilt).SrgbToLinear();
                 roof = RegionalLooks.Roof(look, b.YearBuilt).SrgbToLinear();
+            }
+            // a lowland barn (#2531): its region's boards under old red tiles
+            else if (canton.Length > 0 && type == BuildingType.None && types.PartOf(bi) == BuildingPart.None && types.CastleOf(bi) < 0
+                && RegionalLooks.LowlandBarn(RegionalLooks.PlaceOf(tile, b), b, StyleRoofPitched(b)))
+            {
+                wall = ApplyAge(RegionalLooks.LowlandWall(canton, OntarioSeed(b, bi)), b.YearBuilt).SrgbToLinear();
+                roof = RegionalLooks.LowlandRoof(OntarioSeed(b, bi)).SrgbToLinear();
             }
             float bottom = b.MinY;
             // the roof: every triangle with an area seen from above that is not the floor
@@ -496,11 +529,17 @@ public static partial class BuildingMeshBuilder
             // a mountain village's chalet or Ticino stone house (#2255): its colours, and its look in the wall's alpha
             var look = RegionalLook.None;
             var balconyLook = RegionalLook.None;
+            bool lowland = false;
             uint seed = OntarioSeed(b, bi);
             if (canton.Length > 0 && !castle && part == BuildingPart.None && type == BuildingType.None && style == OntarioStyle.None)
             {
-                look = RegionalLooks.Pick(canton, b.MinY, RegionalLooks.PlaceOf(tile, b), b, roofSpans.Count > 0, seed, out var place, engadin);
+                var settlement = RegionalLooks.PlaceOf(tile, b);
+                look = RegionalLooks.Pick(canton, b.MinY, settlement, b, roofSpans.Count > 0, seed, out var place, engadin);
                 balconyLook = RegionalLooks.BalconyLook(place, look, b, roofSpans.Count > 0);
+                // below the mountains a farm building is a lowland barn (#2531): the mountain barn's boards and stone
+                // stable in the shader, its own region's timber and a tiled roof here
+                lowland = place == RegionalLook.None && look == RegionalLook.None && RegionalLooks.LowlandBarn(settlement, b, roofSpans.Count > 0);
+                if (lowland) look = RegionalLook.Barn;
                 // an Engadin house (#2533) wears its own render and sgraffito, not a town block's dress: S1 reads Guarda's
                 // dense core as a town, and the dress would take the wall frame
                 if (look is RegionalLook.Engadin or RegionalLook.EngadinFarm) relief = FacadeDress.None;
@@ -532,10 +571,10 @@ public static partial class BuildingMeshBuilder
             }
             if (look != RegionalLook.None)
             {
-                wall = ApplyAge(RegionalLooks.Wall(look, seed), b.YearBuilt).SrgbToLinear();
+                wall = ApplyAge(lowland ? RegionalLooks.LowlandWall(canton, seed) : RegionalLooks.Wall(look, seed), b.YearBuilt).SrgbToLinear();
                 wall.A = RegionalLooks.Alpha(look);
-                roof = RegionalLooks.Roof(look, b.YearBuilt).SrgbToLinear();
-                roof.A = RegionalLooks.StoneRoof(look, b.YearBuilt) ? RegionalLooks.StoneRoofAlpha : 1f;
+                roof = (lowland ? RegionalLooks.LowlandRoof(seed) : RegionalLooks.Roof(look, b.YearBuilt)).SrgbToLinear();
+                roof.A = !lowland && RegionalLooks.StoneRoof(look, b.YearBuilt) ? RegionalLooks.StoneRoofAlpha : 1f;
             }
             // High: the pitched roofs carried past the walls; each plane's tile courses (and its
             // gutter) then measure from the overhang's edge. A castle, a tower's spire and a
@@ -545,7 +584,7 @@ public static partial class BuildingMeshBuilder
                 long p0 = Prof.Now;
                 cover ??= new RoofCover(tile, i => Drawn(tile.Buildings[i]) && !rebuilt[i]);
                 long p1 = Prof.Now;
-                var strips = RoofOverhangs.Plan(b, bi, RegionalLooks.Reach(look) ?? RoofOverhangs.For(kind), cover);
+                var strips = RoofOverhangs.Plan(b, bi, (lowland ? RegionalLooks.LowlandReach : RegionalLooks.Reach(look)) ?? RoofOverhangs.For(kind), cover);
                 long p2 = Prof.Now;
                 AppendOverhangs(strips, roofSpans, roof, wall, kind, overhangs);
                 Prof.Add(ref Prof.Cover, p0, p1); Prof.Add(ref Prof.Overhangs, p1, p2); Prof.Add(ref Prof.OverhangAppend, p2, Prof.Now);

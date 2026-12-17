@@ -59,9 +59,24 @@ Everything is placed from data, never at random.
   - A one-way street going on through a junction gets no "no entry".
   - One sign of a kind per direction within 20 m.
   - Roundabouts, bus-only pieces and Major roads (often split carriageways) are skipped.
-- **Not placed:** zone signs (30, meeting zone, pedestrian zone). The road tiles carry no zones or speeds, so a road
-  rebuild with OSM `maxspeed` / `zone:maxspeed` comes first. Parking signs were already there (`ParkingSign` props,
-  RoadGen).
+- **Zone signs (#2523, `StreetSignPlan.Zones`):**
+  - Data: each road record carries its signed zone (`RoadZone`: Zone 30, Begegnungszone, Fussgängerzone, the built-up
+    area's 50) and its limit per direction, from the OSM overlay's `zone` and `maxspeed` columns (`tools/osm-overlay`).
+    Tiles built before #2523 have none: no zone signs, nothing else changes.
+  - Where: at every joint of town streets, a junction (any number of arms) or two pieces meeting outside one, where an arm's
+    zone differs from that of an arm traffic comes from. An arm with no zone and no known limit (a lane OSM says nothing
+    of), or with a limit of 30 or less, tells a driver nothing new and counts for neither side: counting them put 25
+    entries against 2 ends on one Nyon tile.
+  - Entry: the zone's sign for the drivers leaving the joint along the arm, on their right (SSV art. 103), 4 m in, facing
+    them. The 50 generell (2.30.1) only coming from a road known to be out of town (no zone, limit 60 or more); an
+    untagged street is not.
+  - End: for the drivers coming out along a zone's arm, at its mouth on their right, when no way on stays in the zone
+    and none enters another zone with a sign of its own (that sign then stands for both). The 50 generell's end
+    (2.53.1) only where every way on is out of town.
+  - Roundabouts, bus-only pieces and bridges are skipped; one sign of a kind per direction within 20 m.
+  - Not handled: a zone that changes in the middle of a TLM line (a piece takes the OSM row covering most of it), and a
+    change exactly on a tile edge.
+- Parking signs were already there (`ParkingSign` props, RoadGen).
 
 ## Drawing (`src/Terrain/StreetSigns.cs`)
 
@@ -72,8 +87,12 @@ Everything is placed from data, never at random.
   layout, so the atlas is drawn once and any name can be set.
 - **Plate styles (`PlateStyle`):** enamel blue with white letters. Geneva and Vaud get a broad white frame, other
   cantons a thin one.
+- **Zone panels (`ZonePlate`):** upright white panels, 0.6 by 0.85 m, lower edge 1.9 m: "ZONE" over the red-ringed 30;
+  the Begegnungszone's words, its 20, two walkers and a car; the Fussgängerzone's words and the blue walker disc; the 50
+  over "generell". The words are French in GE, VD, NE and JU (`PlateStyle.French`). An end sign is the same panel in
+  grey, struck through with three black bands.
 - **When built:** off the main thread when the tile is furnished (`IWorldGround.TileFurnished`), never per frame.
-  `--no-street-signs` turns it off.
+  `--no-street-signs` turns it off; `--no-zone-signs` leaves out only the zone signs (#2523's before/after pairs).
 - **Draw distance:** plates at 160 m, letters at 90 m, each plus half a cell's diagonal.
 
 ## Checks
@@ -87,6 +106,8 @@ Everything is placed from data, never at random.
   with `--signname`.
 - `StreetSignPlanTests` covers the format round trip, numbers by doors, names on a corner, and one-way signs at a
   street's start and end.
+- `ZoneSignTests` covers the OSM tags, the record round trip and an older record, and the placement rules.
+- `--signcheck` also counts the zone signs by kind and prints a driver's camera spot (`aim --at ... yaw ...`) for each.
 - `tools/signstreamcheck.sh` (#2525): a server on the built tiles, and a client with no tiles and an empty cache at a
   Lausanne corner. The client must stream address files, plan plates and write a shot of the plate.
-- Model viewer: `Terrain / Street signs`.
+- Model viewer: `Terrain / Street signs` (the zone panels in German and French, and three zone junctions).
