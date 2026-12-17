@@ -183,4 +183,38 @@ public class HarmonyTests
         Assert.Equal((0, 2), farLeft);
         Assert.Equal((2, 2), farRight);
     }
+
+    [Fact]
+    public void The_walk_is_a_hard_rule_a_piece_in_front_of_a_door_shuts_it_and_the_rule_says_so()
+    {
+        var r = Room(HKind.Living, 4f, 4f, Door(2f, 0, 0, 1, 1.0f), Door(0, 2f, 1, 0, 1.0f));
+        var open = new List<HPiece>();
+        Assert.True(HarmonyWalk.Reaches(r, open));
+        var wall = new HPiece(HRole.Other, 2f, 0.9f, 3.4f, 0.6f, 1.0f, 0, 0);   // a long shelf across the first door's inside
+        var shut = new List<HPiece> { wall, new(HRole.Other, 0.9f, 2f, 0.6f, 3.4f, 1.0f, 0, 0) };
+        Assert.False(HarmonyWalk.Reaches(r, shut));
+        Assert.False(Met(HarmonyRules.Score(r, shut), "walk.reach"));
+        // the placer never offers a spot that shuts the way: every candidate it ranks keeps the room walkable once the placed pieces stand
+        var placed = new List<HPiece>();
+        foreach (var role in new[] { HRole.Sofa, HRole.Armchair, HRole.Plant })
+            Put(r, placed, role, 1.8f, 0.9f, 0.9f, HFamily.Wall | HFamily.Grid);
+        Assert.True(HarmonyWalk.Reaches(r, placed));
+    }
+
+    [Fact]
+    public void Wall_pieces_never_overlap_each_other_a_window_a_door_or_tall_furniture()
+    {
+        var r = Room(HKind.Living, 5f, 4f, Door(1f, 0, 0, 1), Win(3.5f, 4f, 0, -1, 1.2f));
+        var painting = new HPiece(HRole.Painting, 2.5f, 0.07f, 1.0f, 0.06f, 0.6f, 1.2f, 2);   // on the back wall z = 0.. in the front wall
+        var clock = painting with { Role = HRole.Clock, X = 2.7f, W = 0.4f, H = 0.4f };
+        Assert.False(HarmonyRules.WallClear(r, new[] { painting, clock }, painting));
+        var apart = clock with { X = 4.0f };
+        Assert.True(HarmonyRules.WallClear(r, new[] { painting, apart }, painting));
+        // over the window and over a door
+        Assert.False(HarmonyRules.WallClear(r, new[] { painting with { X = 3.5f, Z = 3.93f, Turns = 0 } }, painting with { X = 3.5f, Z = 3.93f, Turns = 0 }));
+        // behind a wardrobe
+        var wardrobe = new HPiece(HRole.Other, 4.2f, 0.35f, 1.0f, 0.6f, 1.9f, 0, 0);
+        var behind = painting with { X = 4.2f, Z = 0.07f, Lift = 1.2f };
+        Assert.False(HarmonyRules.WallClear(r, new[] { wardrobe, behind }, behind));
+    }
 }

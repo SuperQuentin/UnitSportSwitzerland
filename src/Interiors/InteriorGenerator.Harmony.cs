@@ -153,6 +153,44 @@ public static partial class InteriorGenerator
         return HarmonyRules.Score(room, pieces);
     }
 
+    /// <summary>
+    /// After everything else is placed (a gun locker or a safe comes last, from its own pass): a custom interior's rooms are looked at
+    /// once more. A wall piece that something now stands in front of is taken down, and a piece that shuts the way is taken out.
+    /// </summary>
+    private static void HarmonyFinish(InteriorLayout l)
+    {
+        for (int f = 0; f < l.Floors.Count; f++)
+            for (int ri = 0; ri < l.Floors[f].Rooms.Count; ri++)
+            {
+                if (HKindOf(l.Floors[f].Rooms[ri].Type) == HKind.Other) continue;
+                var room = HRoomOf(l, f, ri);
+                bool In(FurniturePlan p) => p.Floor == f && p.X > room.X0 && p.X < room.X1 && p.Z > room.Z0 && p.Z < room.Z1;
+                for (int guard = 0; guard < 40; guard++)
+                {
+                    var mine = l.Furniture.Where(In).ToList();
+                    var pieces = mine.Select(HPieceOf).ToList();
+                    int bad = pieces.FindIndex(q => HarmonyRules.IsWallPiece(q) && q.Role != HRole.Curtain && !HarmonyRules.WallClear(room, pieces, q));
+                    if (bad >= 0) { l.Furniture.Remove(mine[bad]); continue; }
+                    if (!HarmonyWalk.Reaches(room, pieces))
+                    {
+                        int k = pieces.FindLastIndex(q => q.OnFloor && q.Role is not (HRole.Bed or HRole.Sofa or HRole.Desk or HRole.Stove or HRole.Toilet or HRole.Table));
+                        if (k >= 0) { l.Furniture.Remove(mine[k]); continue; }
+                    }
+                    break;
+                }
+            }
+    }
+
+    /// <summary>The wall pieces of a finished room that are not clear (for a message): what they are, where, and what they hit.</summary>
+    public static string HarmonyWhyWall(InteriorLayout l, int f, int ri)
+    {
+        var room = HRoomOf(l, f, ri);
+        var pieces = l.Furniture.Where(p => p.Floor == f && p.X > room.X0 && p.X < room.X1 && p.Z > room.Z0 && p.Z < room.Z1).Select(HPieceOf).ToList();
+        return string.Join("; ", pieces.Where(HarmonyRules.IsWallPiece).Where(q => q.Role != HRole.Curtain && !HarmonyRules.WallClear(room, pieces, q))
+            .Select(q => string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0} at ({1:F2}, {2:F2}) lift {3:F2} hits {4}", q.Role, q.X, q.Z, q.Lift,
+                string.Join(",", pieces.Where(t => t != q && t.Rect.Overlaps(q.Rect.Grow(0.04f))).Select(t => $"{t.Role}@{t.X:F2},{t.Z:F2} lift {t.Lift:F2} h {t.H:F2}")))));
+    }
+
     /// <summary>Quarter turns of a piece whose front faces <paramref name="dir"/>.</summary>
     private static int TurnsFacing(HVec dir) =>
         Math.Abs(dir.X) > Math.Abs(dir.Y) ? (dir.X > 0 ? 1 : 3) : (dir.Y > 0 ? 0 : 2);
@@ -210,14 +248,89 @@ public static partial class InteriorGenerator
         private float CapLoad => 3 + 0.6f * _room.Area - 1.2f;
         private HPiece? MainPiece => _main == null ? null : HPieceOf(_main);
 
+        // what was added, in order: the walk can be given back by taking the last of it away (decor and extras first)
+        private readonly List<(FurniturePlan Plan, HPiece Piece, List<RectPlan> Rects)> _log = new();
+
         private FurniturePlan Commit(FurnitureType type, HPiece p, int look = 0, bool track = true)
         {
             var fp = new FurniturePlan { Type = type, Floor = _f, X = p.X, Z = p.Z, Turns = p.Turns, W = p.W, D = p.D, H = p.H, Lift = p.Lift, Look = look };
             _l.Furniture.Add(fp);
-            _hp.Add(p with { Element = DecorLook.ElementOf(type, look) | p.Element });
-            if (track && p.OnFloor) _placed.Add(Plan(p.Rect));
+            var hpiece = p with { Element = DecorLook.ElementOf(type, look) | p.Element };
+            _hp.Add(hpiece);
+            var rects = new List<RectPlan>();
+            if (track && p.OnFloor) { var rc = Plan(p.Rect); _placed.Add(rc); rects.Add(rc); }
+            _log.Add((fp, hpiece, rects));
             return fp;
         }
+
+        private static bool IsMainRole(HRole r) => r is HRole.Bed or HRole.Sofa or HRole.Desk or HRole.Stove or HRole.Toilet or HRole.Table;
+
+        /// <summary>The walk from door to door and to each main piece is a hard rule: the last floor pieces that are not a main piece go until it holds.</summary>
+        private void Enforce()
+        {
+            while (!HarmonyWalk.Reaches(_room, _hp))
+            {
+                int k = _log.FindLastIndex(e => e.Piece.OnFloor && !IsMainRole(e.Piece.Role));
+                if (k < 0) return;
+                var (fp, piece, rects) = _log[k];
+                _log.RemoveAt(k);
+                _l.Furniture.Remove(fp);
+                _hp.Remove(piece);
+                foreach (var rc in rects) _placed.Remove(rc);
+                // what stood on it goes with it
+                foreach (var e in _log.Where(e => !e.Piece.OnFloor && e.Piece.Lift >= piece.Lift + piece.H - 0.02f && e.Piece.Role is HRole.Lamp or HRole.Vase or HRole.Bowl or HRole.Candles or HRole.Cushions && e.Piece.Rect.Overlaps(piece.Rect)).ToList())
+                {
+                    _log.Remove(e);
+                    _l.Furniture.Remove(e.Plan);
+                    _hp.Remove(e.Piece);
+                }
+            }
+        }
+
+        /// <summary>Whether a floor piece would stand in front of something hung on the wall.</summary>
+        private bool ClearsWalls(HPiece p)
+        {
+            if (!p.OnFloor || p.H <= 0.5f) return true;
+            var after = _hp.Append(p).ToList();
+            return _hp.Where(q => HarmonyRules.IsWallPiece(q) && q.Role != HRole.Curtain).All(q => HarmonyRules.WallClear(_room, after, q));
+        }
+
+        /// <summary>Wall pieces that ended up covering an opening, tall furniture or each other are taken down: skipped, not squeezed in.</summary>
+        private void Prune()
+        {
+            for (bool again = true; again;)
+            {
+                again = false;
+                foreach (var e in _log.Where(e => HarmonyRules.IsWallPiece(e.Piece) && e.Piece.Role != HRole.Curtain).Reverse().ToList())
+                    if (!HarmonyRules.WallClear(_room, _hp, e.Piece))
+                    {
+                        _log.Remove(e); _l.Furniture.Remove(e.Plan); _hp.Remove(e.Piece);
+                        again = true;
+                        break;
+                    }
+            }
+        }
+
+        /// <summary>Where the bedside tables stand: flush with the head, one each side of a double bed, one at the left of a single.</summary>
+        private static IEnumerable<HPiece> Stands(HPiece bed)
+        {
+            var side = new HVec(-bed.Front.Y, bed.Front.X);
+            int sides = bed.W >= 1.3f ? 2 : 1;
+            foreach (int sign in new[] { 1, -1 }.Take(sides))
+            {
+                var spot = bed.Centre + side * (sign * (bed.W / 2 + 0.05f + 0.225f)) + bed.Back * (bed.D / 2 - 0.22f);
+                yield return new HPiece(HRole.Nightstand, spot.X, spot.Y, 0.45f, 0.4f, 0.5f, 0, bed.Turns);
+            }
+        }
+
+        private bool StandsFit(HPiece bed)
+        {
+            var with = _hp.Append(bed).ToList();
+            return Stands(bed).All(n => HarmonyPlacer.Valid(_room, with, Blocked(), n, 0f));
+        }
+
+        /// <summary>A tall piece across a line from a door to a door or a window shuts the path.</summary>
+        private bool Crosses(HPiece c) => c.H > 0.95f && c.Role != HRole.Plant && HarmonyRules.PathLines(_room).Any(l => c.Rect.Grow(0.15f).Crosses(l.A, l.B));
 
         /// <summary>The best candidate by the rules that the plan's own checks (Free, KeepsWay) and the room's walk also take.</summary>
         private FurniturePlan? Main(FurnitureType type, float w, float d, float h, HFamily fam, float[] gaps, float gap = 0.05f, int look = 0, float lift = 0,
@@ -229,7 +342,7 @@ public static partial class InteriorGenerator
                 var rc = Plan(c.Piece.Rect);
                 bool solid = c.Piece.OnFloor;
                 if (solid && (!Free(_r, rc, _placed, _blocked, gap) || !KeepsWay(_r, _placed, rc))) continue;
-                if (solid && !HarmonyWalk.Reaches(_room, _hp.Append(c.Piece).ToList())) continue;
+                if (solid && (!HarmonyWalk.Reaches(_room, _hp.Append(c.Piece).ToList()) || !ClearsWalls(c.Piece))) continue;
                 return Commit(type, c.Piece, look);
             }
             return null;
@@ -242,6 +355,7 @@ public static partial class InteriorGenerator
             if (!HarmonyPlacer.Valid(_room, _hp, Blocked(), p, gap)) return null;
             var rc = Plan(p.Rect);
             if (p.OnFloor && (!Free(_r, rc, _placed, _blocked, gap) || !KeepsWay(_r, _placed, rc))) return null;
+            if (p.OnFloor && (!HarmonyWalk.Reaches(_room, _hp.Append(p).ToList()) || !ClearsWalls(p))) return null;
             return Commit(type, p, look);
         }
 
@@ -301,14 +415,20 @@ public static partial class InteriorGenerator
         /// <summary>The plain placement, for what the rules found no room for: a wall piece the room still needs.</summary>
         private void Plain(Piece pc)
         {
-            int before = _l.Furniture.Count;
+            int before = _l.Furniture.Count, placedBefore = _placed.Count;
             TryPlace(_l, _f, _r, pc, _placed, _blocked, _rng);
-            for (int i = before; i < _l.Furniture.Count; i++) _hp.Add(HPieceOf(_l.Furniture[i]));
+            for (int i = before; i < _l.Furniture.Count; i++)
+            {
+                var hpiece = HPieceOf(_l.Furniture[i]);
+                _hp.Add(hpiece);
+                _log.Add((_l.Furniture[i], hpiece, _placed.Skip(placedBefore).ToList()));
+            }
         }
 
         private void Wall(Piece pc, Func<HPiece, float>? bonus = null)
         {
-            if (Main(pc.Type, pc.W, pc.D, pc.H, HFamily.Wall, [0f], 0.05f, 0, 0, bonus) == null) Plain(pc);
+            if (Main(pc.Type, pc.W, pc.D, pc.H, HFamily.Wall, [0f], 0.05f, 0, 0, bonus, c => !Crosses(c)) == null
+                && Main(pc.Type, pc.W, pc.D, pc.H, HFamily.Wall, [0f], 0.05f, 0, 0, bonus) == null) Plain(pc);
         }
 
         // ---- the program of each room ------------------------------------------------------------------------------------------
@@ -336,7 +456,7 @@ public static partial class InteriorGenerator
                         // on the wall the sofa faces, as near its middle as it fits
                         FurniturePlan? t = s == null ? null : Main(tv.Type, tv.W, tv.D, tv.H, HFamily.Wall, [0f],
                             bonus: c => (HGeo.AngleBetween(c.Front, -s.Front) < 20f ? 4f : -4f) - Math.Abs((c.Centre - s.Centre).Dot(new HVec(-s.Front.Y, s.Front.X))) * 0.5f,
-                            accept: c => HGeo.AngleBetween(c.Front, -s.Front) < 20f || s.Centre.DistanceTo(c.Centre) > 0);
+                            accept: c => !Crosses(c));
                         if (t == null) Wall(tv);
                     }
                     if (MainPiece is { } sf)
@@ -364,8 +484,13 @@ public static partial class InteriorGenerator
                     if (bed != null)
                     {
                         handled.Add(bed);
-                        _main = Main(bed.Type, bed.W, bed.D, bed.H, HFamily.Wall, [0f])
+                        // the spot along the wall where a table fits at each side of the head, else any
+                        _main = Main(bed.Type, bed.W, bed.D, bed.H, HFamily.Wall, [0f], accept: c => StandsFit(c))
+                            ?? Main(bed.Type, bed.W, bed.D, bed.H, HFamily.Wall, [0f])
                             ?? Main(bed.Type, bed.W, bed.D, bed.H, HFamily.Wall | HFamily.Grid, [0f, 0.6f]);
+                        // the bedside tables first: nothing else may take their place at the head
+                        if (MainPiece is { } placedBed)
+                            foreach (var n in Stands(placedBed)) At(FurnitureType.Nightstand, n.Centre, _main!.Turns, 0.45f, 0.4f, 0.5f, gap: 0f);
                     }
                     break;
                 }
@@ -420,7 +545,9 @@ public static partial class InteriorGenerator
                     if (table != null)
                     {
                         handled.Add(table);
-                        _main = Main(table.Type, table.W, table.D, table.H, HFamily.Grid, [0f], 0.45f, maxTurns: 2)
+                        // the spot where the most chairs fit round it (at least four), else any
+                        _main = Main(table.Type, table.W, table.D, table.H, HFamily.Grid, [0f], 0.45f, accept: c => ChairPairs(c).Count >= 2, maxTurns: 2)
+                            ?? Main(table.Type, table.W, table.D, table.H, HFamily.Grid, [0f], 0.45f, maxTurns: 2)
                             ?? Main(table.Type, 1.4f, 0.8f, table.H, HFamily.Grid, [0f], 0.3f, maxTurns: 2);
                         if (_main != null) Chairs(HPieceOf(_main));
                     }
@@ -441,10 +568,24 @@ public static partial class InteriorGenerator
                 Wall(pc);
             }
             Decorate(mainB);
+            Enforce();
+            Prune();
         }
 
         /// <summary>Chairs in pairs round a table: two on each long side, and one at each end when it is long.</summary>
         private void Chairs(HPiece t)
+        {
+            foreach (var (a, b) in ChairPairs(t))
+            {
+                var ra = Plan(a.Rect);
+                if (!Free(_r, ra, _placed, _blocked, 0f) || !Free(_r, Plan(b.Rect), _placed.Append(ra).ToList(), _blocked, 0f)) continue;
+                Commit(FurnitureType.Chair, a);
+                Commit(FurnitureType.Chair, b);
+            }
+        }
+
+        /// <summary>The pairs of chairs that fit round a table: two on each long side, one at each end when it is long.</summary>
+        private List<(HPiece, HPiece)> ChairPairs(HPiece t)
         {
             var side = new HVec(-t.Front.Y, t.Front.X);
             var pairs = new List<((HVec, int), (HVec, int))>();
@@ -455,7 +596,7 @@ public static partial class InteriorGenerator
                         (t.Centre - side * (s * k) + t.Front * (sign * (t.D / 2 + 0.28f)), TurnsFacing(-t.Front * sign))));
             if (t.W >= 1.7f)
                 pairs.Add(((t.Centre + side * (t.W / 2 + 0.28f), TurnsFacing(-side)), (t.Centre - side * (t.W / 2 + 0.28f), TurnsFacing(side))));
-            // a pair stands or goes together: the first of each is enough (the side pairs repeat), so the count stays even
+            var fit = new List<(HPiece, HPiece)>();
             var done = new HashSet<(int, int)>();
             foreach (var ((pa, ta), (pb, tb)) in pairs)
             {
@@ -463,12 +604,10 @@ public static partial class InteriorGenerator
                 if (!done.Add(key)) continue;
                 var a = new HPiece(HRole.Chair, pa.X, pa.Y, 0.5f, 0.5f, 0.9f, 0, ta);
                 var b = new HPiece(HRole.Chair, pb.X, pb.Y, 0.5f, 0.5f, 0.9f, 0, tb);
-                if (!HarmonyPlacer.Valid(_room, _hp, Blocked(), a, 0f) || !HarmonyPlacer.Valid(_room, _hp.Append(a).ToList(), Blocked(), b, 0f)) continue;
-                var ra = Plan(a.Rect);
-                if (!Free(_r, ra, _placed, _blocked, 0f) || !Free(_r, Plan(b.Rect), _placed.Append(ra).ToList(), _blocked, 0f)) continue;
-                Commit(FurnitureType.Chair, a);
-                Commit(FurnitureType.Chair, b);
+                if (!HarmonyPlacer.Valid(_room, _hp.Append(t).ToList(), Blocked(), a, 0f) || !HarmonyPlacer.Valid(_room, _hp.Append(t).Append(a).ToList(), Blocked(), b, 0f)) continue;
+                fit.Add((a, b));
             }
+            return fit;
         }
 
         // ---- what the room gets beyond its furniture -----------------------------------------------------------------------------
@@ -491,16 +630,8 @@ public static partial class InteriorGenerator
                 if (Mat(FurnitureType.Rug, c, main!.Turns, bed.W + 0.9f, bed.D * 0.62f + 0.4f, Look()) == null)
                     Mat(FurnitureType.Rug, c, main.Turns, bed.W + 0.5f, bed.D * 0.5f, Look());
                 // bedside tables flush with the head, a lamp on each: a pair
-                var side = new HVec(-bed.Front.Y, bed.Front.X);
                 int sides = bed.W >= 1.3f ? 2 : 1;
-                var stands = new List<FurniturePlan>();
-                foreach (int sign in new[] { 1, -1 })
-                {
-                    if (stands.Count >= sides) break;
-                    var spot = bed.Centre + side * (sign * (bed.W / 2 + 0.05f + 0.225f)) + bed.Back * (bed.D / 2 - 0.22f);
-                    var ns = At(FurnitureType.Nightstand, spot, main.Turns, 0.45f, 0.4f, 0.5f, gap: 0f);
-                    if (ns != null) stands.Add(ns);
-                }
+                var stands = _l.Furniture.Where(q => q.Floor == _f && q.Type == FurnitureType.Nightstand && q.X > _room.X0 && q.X < _room.X1 && q.Z > _room.Z0 && q.Z < _room.Z1).ToList();
                 if (stands.Count == sides) foreach (var ns in stands) OnTop(ns, FurnitureType.TableLamp, 0.22f, 0.22f, 0.4f, 0, 0, Look());
                 commitCushions(bed, 0.78f, 0.3f, 0.14f, 0.5f, bed.D / 2 - 0.45f, 0);
             }
@@ -591,10 +722,10 @@ public static partial class InteriorGenerator
                     ? Mat(FurnitureType.RunnerRug, mid, alongZ ? 0 : 1, 0.8f, Math.Max(1.0f, Math.Min(2.4f, (b - a).Length() - 1.2f)), Look()) != null
                     : Mat(FurnitureType.RoundRug, mid, 0, 1.5f, 1.5f, Look()) != null;
                 if (done) continue;
-                var dir = b - a;
-                var side = dir.LengthSquared() < 1e-6f ? new HVec(1, 0) : HVec.Normalize(new HVec(-dir.Y, dir.X));
-                foreach (int sign in new[] { 1, -1 })
-                    if (At(FurnitureType.Plant, mid + side * (sign * 0.75f), 0, 0.4f, 0.4f, 1.1f, gap: 0f) != null) break;
+                // a plant stands by a wall, near the line: never in the open floor
+                var from = a; var to = b;
+                Main(FurnitureType.Plant, 0.4f, 0.4f, 1.1f, HFamily.Wall, [0f], 0.05f, 0, 0,
+                    c => -c.Centre.DistanceTo(mid), c => HGeo.SegDistance(from, to, c.Centre) is > 0.2f and < 1.3f);
             }
 
             // plants in empty corners: a tall one or a small one, up to two in a big room
@@ -605,7 +736,7 @@ public static partial class InteriorGenerator
                 {
                     if (planted >= (_room.Area >= 18 ? 2 : 1) || Load >= CapLoad + 2) break;
                     if (_hp.Any(q => q.Role == HRole.Plant && q.Centre.DistanceTo(corner) < 1.2f)) continue;
-                    var spot = corner + HVec.Normalize(_room.FreeCentre() - corner) * 0.12f;
+                    var spot = corner + HVec.Normalize(_room.FreeCentre() - corner) * 0.42f;
                     var got = Roll(10 + planted, 2) == 0
                         ? At(FurnitureType.PlantBig, spot, 0, 0.6f, 0.6f, 1.45f + 0.1f * Roll(11, 3), 0, DecorLook.Make(0, Roll(12 + planted, DecorLook.Plants)), 0f)
                         : At(FurnitureType.Plant, spot, 0, 0.4f, 0.4f, 1.1f, gap: 0f);

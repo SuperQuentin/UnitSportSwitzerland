@@ -221,7 +221,7 @@ public partial class HouseLayoutCheck : Node
     /// entry landed in, then any room that should be furnished and is bare. WARNING lines, never a failure: they are
     /// for the author to read.
     /// </summary>
-    private static void Report(InteriorLayout l, HouseLayout h, BuildingTile tile, int index, TileId id, RoadTile? roads)
+    private void Report(InteriorLayout l, HouseLayout h, BuildingTile tile, int index, TileId id, RoadTile? roads)
     {
         var fp = BuildingFootprint.Compute(tile, index, roads, null);
         foreach (var line in DoorLines(fp, id, h.ToLocal)) GD.Print("[houselayout] " + line);
@@ -263,6 +263,7 @@ public partial class HouseLayoutCheck : Node
                     if (InteriorGenerator.HKindOf(room.Type) == HKind.Other || room.Piece && l.Floors[f].Rooms.FindIndex(q => q.Piece && q.Type == room.Type) != ri) continue;
                     var hr = InteriorGenerator.HarmonyReport(l, f, ri);
                     GD.Print($"[houselayout] floor {f - l.Below}: " + hr.Line(room.Type.ToString()));
+                    foreach (var b in hr.Broken.Where(x => x.Id is "walk.reach" or "decor.wall-clear")) Check(false, $"the {room.Type} on floor {f - l.Below}: {b.Id}: {b.Reason} {(b.Id == "decor.wall-clear" ? InteriorGenerator.HarmonyWhyWall(l, f, ri) : "")}");
                     foreach (var b in hr.BrokenMain) GD.Print($"[houselayout] WARNING: the {room.Type} on floor {f - l.Below} breaks {b.Id}: {b.Detail}");
                 }
         // what the decor costs: triangles of the whole plan, without it, and per piece type (built once, not per frame)

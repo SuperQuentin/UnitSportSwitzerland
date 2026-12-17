@@ -57,7 +57,7 @@ public static class HarmonyWalk
             var side = new Vector2(-f.Y, f.X);
             bool ok = p.Role == HRole.Bed
                 ? Near(p.Centre + side * (p.W / 2 + 0.45f), 0.6f) || Near(p.Centre - side * (p.W / 2 + 0.45f), 0.6f) || Near(p.Centre + f * (p.D / 2 + 0.45f), 0.6f)
-                : Near(p.Centre + f * (p.D / 2 + 0.45f), p.Role == HRole.Desk ? 1.0f : 0.7f);
+                : Near(p.Centre + f * (p.D / 2 + 0.45f), p.Role is HRole.Desk or HRole.Sofa ? 1.1f : 0.7f);
             if (!ok) return false;
         }
         return true;

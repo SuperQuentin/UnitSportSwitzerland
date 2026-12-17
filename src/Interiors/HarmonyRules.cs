@@ -116,7 +116,7 @@ public static class HarmonyRules
         new("window.clear", false, true, 2, "nothing taller than the sill stands in front of a window", null, null,
             (r, a, p) => r.Windows.Any() ? !r.Windows.Any(w => a.Any(q => q.OnFloor && q.H > w.Sill - 0.02f && WindowFront(w, 0.35f).Overlaps(q.Rect))) : null),
         new("chi.path", false, true, 2, "the line door to door and door to window stays open", null, null,
-            (r, a, p) => PathLines(r).Any() ? !PathLines(r).Any(l => a.Any(q => q.OnFloor && q.H > 0.85f && q.Role != HRole.Plant && q.Rect.Grow(0.15f).Crosses(l.A, l.B))) : null),
+            (r, a, p) => PathLines(r).Any() ? !PathLines(r).Any(l => a.Any(q => q.OnFloor && q.H > 0.95f && q.Role != HRole.Plant && q.Rect.Grow(0.15f).Crosses(l.A, l.B))) : null),
         new("chi.soften", false, false, 1, "where a door faces a window or door straight on, a rug or a plant breaks the line", null, null,
             (r, a, p) => StraightOn(r).ToList() is { Count: > 0 } s ? s.All(l => a.Any(q => q.Role == HRole.Rug && q.Rect.Contains((l.A + l.B) / 2) || q.Role == HRole.Plant && SegDist(l.A, l.B, q.Centre) is > 0.2f and < 1.3f)) : null),
         new("corner.plant", false, false, 1, "an empty corner holds a plant", null, [HKind.Living, HKind.Bedroom, HKind.Office, HKind.Dining, HKind.Hall],
@@ -126,7 +126,7 @@ public static class HarmonyRules
         new("clutter.cap", false, false, 1, "no clutter: the pieces are capped by the floor area", null, null,
             (r, a, p) => Load(a) <= 3 + 0.6f * r.Area),
         new("decor.wall-clear", false, false, 2, "wall pieces never cover a window or a door, nor hang through tall furniture", null, null,
-            (r, a, p) => a.Where(q => q.Role is HRole.Painting or HRole.Clock || q.Role == HRole.Shelf && q.Lift > 0.5f).All(q => WallClear(r, a, q))),
+            (r, a, p) => a.Where(IsWallPiece).Where(q => q.Role != HRole.Curtain).All(q => WallClear(r, a, q))),
 
         // Bagua: a 3x3 grid laid from the main door (far left wealth, far centre fame, far right relationships, left family,
         // centre, right children, near left knowledge, near centre career, near right helpful people)
@@ -294,14 +294,14 @@ public static class HarmonyRules
         return new HRect(MathF.Min(p0.X, p1.X), MathF.Min(p0.Y, p1.Y), MathF.Max(p0.X, p1.X), MathF.Max(p0.Y, p1.Y));
     }
 
-    /// <summary>Segments from a door (a step inside) to every other door and window of the room.</summary>
+    /// <summary>Segments from a door (a step inside) to every other door, and from the main door to every window of the room.</summary>
     public static IEnumerable<(Vector2 A, Vector2 B)> PathLines(HRoom r)
     {
         var doors = r.Doors.ToList();
         for (int i = 0; i < doors.Count; i++)
         {
             for (int j = i + 1; j < doors.Count; j++) yield return (doors[i].Inside(0.3f), doors[j].Inside(0.3f));
-            foreach (var w in r.Windows) yield return (doors[i].Inside(0.3f), w.Inside(0.3f));
+            if (doors[i] == r.Main) foreach (var w in r.Windows) yield return (doors[i].Inside(0.3f), w.Inside(0.3f));   // what the main door sees
         }
     }
 
@@ -352,7 +352,17 @@ public static class HarmonyRules
             if (span.Overlaps(rect) && q.Lift < o.Top + 0.05f && q.Lift + q.H > o.Sill - 0.05f) return false;
         }
         foreach (var t in a)
-            if (t != q && t.OnFloor && t.Rect.Overlaps(rect) && q.Lift < t.H + t.Lift + 0.15f) return false;
+        {
+            if (t == q) continue;
+            if (t.OnFloor && t.Rect.Overlaps(rect) && q.Lift < t.H + t.Lift + 0.15f) return false;
+            // two things on the wall never share a spot: a painting, a clock, a mirror, a shelf, a curtain
+            if (IsWallPiece(t) && t.Rect.Overlaps(rect) && q.Lift < t.Lift + t.H + 0.05f && t.Lift < q.Lift + q.H + 0.05f) return false;
+        }
         return true;
     }
+
+    /// <summary>A piece that hangs on a wall: a painting, a clock, a mirror, a shelf above the floor, a curtain.</summary>
+    public static bool IsWallPiece(HPiece q) =>
+        !q.OnFloor && q.Role switch { HRole.Painting or HRole.Clock or HRole.Mirror or HRole.Curtain => true, HRole.Shelf => q.Lift > 0.5f, _ => false }
+        || q.Role == HRole.Mirror;
 }

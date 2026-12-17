@@ -113,7 +113,7 @@ public static partial class InteriorMeshBuilder
                 float f = MathF.Min(0.05f, H * 0.12f);
                 var frame = shape % 2 == 0 ? darkWood : metal;
                 B(-w, 0, -d, w, f, d, frame); B(-w, H - f, -d, w, H, d, frame);
-                B(-w, f, -d, -w + f, H - f, d, frame); B(w - f, f, -d, w, H - f, d, frame);
+                B(-w, f - 0.012f, -d, -w + f, H - f + 0.012f, d, frame); B(w - f, f - 0.012f, -d, w, H - f + 0.012f, d, frame);   // sunk into the bars
                 float x0 = -w + f, x1 = w - f, y0 = f, y1 = H - f, zb = d - 0.034f;
                 float iw = x1 - x0, ih = y1 - y0;
                 float L(int k) => zb + 0.01f * k;
@@ -170,15 +170,16 @@ public static partial class InteriorMeshBuilder
             }
             case FurnitureType.Curtains:
             {
-                // a rod at the top, and a panel either side of the window, gathered in two folds; the glass between stays clear
+                // a rod at the top, and a panel either side of the window, gathered in folds and tied back; the glass between stays clear.
+                // Parts that meet are sunk 10 mm into each other, never face to face (docs/notes/general/zfight.md)
                 float panel = MathF.Min(0.34f, w * 0.45f);
                 B(-w, H - 0.04f, -0.03f, w, H, 0.03f, darkWood);
                 foreach (float sx in new[] { -1f, 1f })
                 {
                     float xa = sx < 0 ? -w : w - panel, xb = sx < 0 ? -w + panel : w;
-                    B(xa, 0, -d, xb, H - 0.04f, d, main);
-                    for (int k = 1; k < 3; k++) B(xa + panel * k / 3 - 0.012f, 0.05f, d, xa + panel * k / 3 + 0.012f, H - 0.04f, d + 0.012f, main * 0.8f);
-                    B(xa, 0, d, xb, 0.05f, d + 0.012f, accent);
+                    B(xa, 0, -d, xb, H - 0.03f, d, main);
+                    for (int k = 1; k < 3; k++) B(xa + panel * k / 3 - 0.012f, 0.1f, d - 0.01f, xa + panel * k / 3 + 0.012f, H - 0.09f, d + 0.012f, main * 0.8f);
+                    B(xa + 0.012f, 0.9f, d - 0.01f, xb - 0.012f, 0.96f, d + 0.012f, accent);
                 }
                 break;
             }
@@ -220,17 +221,16 @@ public static partial class InteriorMeshBuilder
             }
             case FurnitureType.WallClock:
             {
-                // a round plate on the wall: a metal rim, a pale face, two hands and the four hours
+                // a round plate on the wall: a metal rim, a pale face 20 mm out of it, two hands and the four hours sunk into the face
                 float r = w, cy = H / 2;
-                B(-r * 0.7f, cy - r * 0.7f, -d, r * 0.7f, cy + r * 0.7f, d - 0.022f, metal * 0.8f);
-                Fan(0, cy, r, d - 0.02f, metal, 12);
-                Fan(0, cy, r * 0.85f, d - 0.012f, light, 12);
-                B(-0.008f, cy - 0.005f, d - 0.009f, 0.008f, cy + r * 0.55f, d - 0.004f, darkWood);
-                B(-0.006f, cy - 0.005f, d - 0.006f, r * 0.4f, cy + 0.006f, d - 0.001f, darkWood);
-                B(-r * 0.04f, cy - r * 0.78f, d - 0.009f, r * 0.04f, cy - r * 0.62f, d - 0.004f, darkWood);
-                B(-r * 0.04f, cy + r * 0.62f, d - 0.009f, r * 0.04f, cy + r * 0.78f, d - 0.004f, darkWood);
-                B(-r * 0.78f, cy - r * 0.04f, d - 0.009f, -r * 0.62f, cy + r * 0.04f, d - 0.004f, darkWood);
-                B(r * 0.62f, cy - r * 0.04f, d - 0.009f, r * 0.78f, cy + r * 0.04f, d - 0.004f, darkWood);
+                Fan(0, cy, r, -0.02f, metal, 12);
+                Fan(0, cy, r * 0.85f, 0.0f, light, 12);
+                B(-0.008f, cy - 0.005f, -0.009f, 0.008f, cy + r * 0.55f, 0.012f, darkWood);
+                B(-0.006f, cy - 0.007f, -0.009f, r * 0.4f, cy + 0.007f, 0.024f, darkWood);
+                B(-r * 0.04f, cy - r * 0.78f, -0.009f, r * 0.04f, cy - r * 0.62f, 0.012f, darkWood);
+                B(-r * 0.04f, cy + r * 0.62f, -0.009f, r * 0.04f, cy + r * 0.78f, 0.012f, darkWood);
+                B(-r * 0.78f, cy - r * 0.04f, -0.009f, -r * 0.62f, cy + r * 0.04f, 0.012f, darkWood);
+                B(r * 0.62f, cy - r * 0.04f, -0.009f, r * 0.78f, cy + r * 0.04f, 0.012f, darkWood);
                 break;
             }
             case FurnitureType.WallShelf:
@@ -243,10 +243,10 @@ public static partial class InteriorMeshBuilder
                 for (int i = 0; x < w * 0.45f; i++)
                 {
                     float bw = 0.035f + 0.02f * (i % 3), bh = 0.16f + 0.05f * ((i * 5) % 4);
-                    B(x, 0.03f, -d + 0.03f, x + bw, 0.03f + MathF.Min(bh, H - 0.03f), d - 0.03f, cols[i % cols.Length]);
+                    B(x, 0.02f, -d + 0.03f, x + bw, 0.03f + MathF.Min(bh, H - 0.03f), d - 0.03f, cols[i % cols.Length]);
                     x += bw + 0.004f;
                 }
-                Cyl(w * 0.72f, 0, 0.07f, 0.05f, 0.03f, 0.11f, 8, accent);
+                Cyl(w * 0.72f, 0, 0.07f, 0.05f, 0.02f, 0.11f, 8, accent);
                 Cyl(w * 0.72f, 0, 0.07f, 0.01f, 0.11f, 0.24f, 6, C(0.28f, 0.52f, 0.26f));
                 break;
             }
@@ -258,15 +258,14 @@ public static partial class InteriorMeshBuilder
                 break;
             case FurnitureType.Aquarium:
             {
-                // a cabinet under a glass tank: water lit from within, a plant, a few fish and gravel, a lid with the light on it
+                // a cabinet under a glass tank: gravel, a plant, a few fish, a lid. The water is glass; boxes that meet are sunk 10 mm
                 float cab = H * 0.42f;
                 B(-w, 0, -d, w, cab, d, darkWood);
-                B(-w, cab, -d, w, cab + 0.03f, d, wood);
-                var water = Lit(C(0.30f, 0.62f, 0.78f));
-                B(-w + 0.03f, cab + 0.03f, -d + 0.02f, w - 0.03f, H - 0.06f, d - 0.02f, water);
-                B(-w + 0.03f, cab + 0.03f, -d + 0.02f, w - 0.03f, cab + 0.07f, d - 0.02f, Lit(C(0.84f, 0.76f, 0.56f)));
-                B(-w, H - 0.06f, -d, w, H, d, darkWood);
-                B(-w * 0.9f, H - 0.07f, -0.04f, w * 0.9f, H - 0.06f, 0.04f, Lit(C(0.95f, 0.97f, 0.85f)));
+                B(-w - 0.01f, cab - 0.01f, -d - 0.01f, w + 0.01f, cab + 0.03f, d + 0.01f, wood);
+                var water = Lit(C(0.30f, 0.62f, 0.78f)) with { A = 0.15f };
+                B(-w + 0.04f, cab + 0.06f, -d + 0.04f, w - 0.04f, H - 0.08f, d - 0.04f, water);
+                B(-w + 0.03f, cab + 0.02f, -d + 0.03f, w - 0.03f, cab + 0.07f, d - 0.03f, Lit(C(0.84f, 0.76f, 0.56f)));
+                B(-w - 0.01f, H - 0.07f, -d - 0.01f, w + 0.01f, H, d + 0.01f, darkWood);
                 Cyl(-w * 0.55f, -d * 0.2f, 0.05f, 0.02f, cab + 0.07f, cab + 0.34f, 5, C(0.20f, 0.52f, 0.28f));
                 Cyl(w * 0.4f, d * 0.2f, 0.04f, 0.015f, cab + 0.07f, cab + 0.26f, 5, C(0.24f, 0.56f, 0.30f));
                 for (int i = 0; i < 3; i++)
@@ -310,12 +309,17 @@ public static partial class InteriorMeshBuilder
                             T(P(0, H - 0.04f, 0), P(tip.X, tip.Y, tip.Z), P(-e0.X, e0.Y + 0.03f, -e0.Z), i % 2 == 0 ? leaf * 0.9f : leaf2 * 0.9f);
                         }
                         break;
-                    case 1: // a rubber plant: a stem and stacked rounded crowns
-                        B(-0.02f, potH, -0.02f, 0.02f, H * 0.7f, 0.02f, darkWood);
-                        Cyl(0, 0, w * 0.15f, w * 0.62f, H * 0.4f, H * 0.52f, 8, leaf);
-                        Cyl(0, 0, w * 0.62f, w * 0.2f, H * 0.52f, H * 0.64f, 8, leaf2);
-                        Cyl(0, 0, w * 0.1f, w * 0.5f, H * 0.62f, H * 0.74f, 8, leaf);
-                        Cyl(0, 0, w * 0.5f, w * 0.0f, H * 0.74f, H, 8, leaf2);
+                    case 1: // a rubber plant: a stem and leaf clusters at different heights, each a pair of cones
+                        B(-0.02f, potH, -0.02f, 0.02f, H * 0.88f, 0.02f, darkWood);
+                        for (int k = 0; k < 5; k++)
+                        {
+                            float a = k * 2.4f, y = H * (0.4f + 0.11f * k), rr = w * (0.3f + 0.08f * (k % 2));
+                            float cx = MathF.Cos(a) * rr, cz = MathF.Sin(a) * rr, lr = w * 0.3f;
+                            Cyl(cx, cz, 0.01f, lr, y, y + H * 0.05f, 5, k % 2 == 0 ? leaf : leaf2);
+                            Cyl(cx, cz, lr, 0.0f, y + H * 0.05f, y + H * 0.13f, 5, k % 2 == 0 ? leaf2 : leaf);
+                        }
+                        Cyl(0, 0, 0.01f, w * 0.26f, H * 0.86f, H * 0.91f, 5, leaf);
+                        Cyl(0, 0, w * 0.26f, 0.0f, H * 0.91f, H, 5, leaf2);
                         break;
                     default: // a fern: a bush of upright blades
                         for (int i = 0; i < 9; i++)
