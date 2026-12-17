@@ -1096,6 +1096,15 @@ src/Bots/BotVisit        net    tools/botindoorcheck.sh
 # bots offline (single-player): the same visit with no server
 src/Bots/BotDirector     net    tools/botindoorsolo.sh
 src/Bots/BotIndoorSolo   net    tools/botindoorsolo.sh
+src/Bots/BotDoorCrowd    quick  --botindoorsolo --botdoorcrowd --bots 30 --botsindoors --botssamedoor --world fixture --chunks fixture:town --traffic 0
+src/Bots/BotDoorCrowd    net    tools/botdoorcrowdcheck.sh
+src/Bots/BotVisit        quick  --botindoorsolo --botdoorcrowd --bots 30 --botsindoors --botssamedoor --world fixture --chunks fixture:town --traffic 0
+src/Bots/BotVisit        net    tools/botdoorcrowdcheck.sh
+src/Player/FootPlayer.Overlap quick  --botindoorsolo --botdoorcrowd --bots 30 --botsindoors --botssamedoor --world fixture --chunks fixture:town --traffic 0
+src/Player/FootPlayer.Overlap net tools/botdoorcrowdcheck.sh
+src/Interiors/InteriorManager.Bots quick  --botindoorsolo --botdoorcrowd --bots 30 --botsindoors --botssamedoor --world fixture --chunks fixture:town --traffic 0
+src/Interiors/InteriorManager.Bots net tools/botdoorcrowdcheck.sh
+tools/botdoorcrowdcheck.sh net  tools/botdoorcrowdcheck.sh
 src/Bots/Bot.cs          net    tools/botindoorsolo.sh
 src/Bots/WanderBrain     net    tools/botindoorcheck.sh
 src/Interiors/InteriorManager.Bots net tools/botindoorcheck.sh

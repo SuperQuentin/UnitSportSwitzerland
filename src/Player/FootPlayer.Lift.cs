@@ -112,6 +112,18 @@ public partial class FootPlayer
     }
 
     /// <summary>
+    /// This rider on its carrier at the frame's own clock. The carrier is drawn every frame from the clock, the body only moved on a
+    /// physics tick: a screen drawing more or less often than the ticks saw the view step back and forth against the cabin, up to a
+    /// tick's travel (8 cm at 5 m/s), a shake that comes and goes with the speed and not at the station. Rendering only: the physics
+    /// step still carries the body (<see cref="LiftFrame"/>).
+    /// </summary>
+    private void PlaceOnLiftNow()
+    {
+        if (!_carried || _lift is not { } line || Terrain?.Origin is not { } origin) return;
+        GlobalPosition = LiftPose(line, LiftCarrier, origin).At;
+    }
+
+    /// <summary>
     /// Another peer's rider (#915): on its carrier from the clock, not where the position stream
     /// would put it a moment late. Called after the remote copy's interpolation.
     /// </summary>
@@ -218,6 +230,18 @@ public partial class FootPlayer
 
     /// <summary>The yaw that faces a flat direction (east, north).</summary>
     private static float Yaw(float de, float dn) => Mathf.Atan2(-de, dn);
+
+    /// <summary>
+    /// Out of any lift wherever the body is, for a move the game makes (a teleport, a playtest reset), never a player's own:
+    /// <see cref="TryLift"/> still lets nobody off a chair or a cabin half way. Without it <see cref="LiftFrame"/> takes the body
+    /// back to its carrier. The body is set down at <paramref name="at"/>, else where it is.
+    /// </summary>
+    public void LeaveLift(Vector3? at = null)
+    {
+        if (_lift == null) return;
+        ClearLift();
+        Release(at ?? GlobalPosition, Vector3.Zero);
+    }
 
     private void ClearLift()
     {

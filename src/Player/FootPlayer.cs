@@ -1935,6 +1935,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
             NetTime = Time.GetTicksUsec() / 1e6
                 - Engine.GetPhysicsInterpolationFraction() / Engine.PhysicsTicksPerSecond / Math.Max(Engine.TimeScale, 1e-3);
             float dt = (float)delta;
+            PlaceOnLiftNow();
             UpdateLiftSeat();
             // an NPC or a bot reads no keys (#837): a server has no look actions at all
             if (!Npc) ApplyStickLook(dt);
@@ -2927,6 +2928,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     public bool SetRide(RideKind kind)
     {
         if (kind == (RideKind)RideKindId) return true;
+        // aboard a lift (or waiting for its carrier) the body is the carrier's: no bike out of a cabin
+        if (_lift != null) return false;
         // a swimmer may take a boat (#1777): it starts afloat at the surface where they are
         // (BeginBoat); anything else needs the floor under it. The same rule for a bot's server body.
         bool afloat = _swimming && Boat.IsBoat(kind);

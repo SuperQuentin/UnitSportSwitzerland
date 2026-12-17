@@ -330,6 +330,18 @@ Server-run guests (`FurconBrain`, an `IBotBrain` on the bot framework, `bots/bot
   the thread's CPU time (`GetThreadTimes`) before looking for slow code.
 - **Dancers stand on the dance floor**: `FurconBotRules.DanceSpot` gives each bot a grid spot inside the plan's `DanceFloor` (turned with it, 1.2 m apart, 0.7 m from the edge), by
   door or in the synthetic room alike; a plan without one falls back to a spot about the room. Before, a 7 m disc round the room's centre put many beside it.
+- **The hotel's door with a crowd** (the owner could not get in, playtest of 16 December 2026). Four causes:
+  1. A playtest reset made from inside the hotel put the body on the square but left its `InteriorKey`, so no street door let the player in again for the rest of the session.
+     `InteriorManager.BeforeMove` now drops the indoor state of a player who is no longer in the interiors' space, whoever moved them.
+  2. Offline the bots' bodies move on the player's peer, and `BeforeMove`/`AfterMove` ran for them on the local player's state (the bodies let through, the interior stood in): a bot in the
+     doorway kept the player out. They are the local player's alone now; a bot goes through by `BotCross`.
+  3. Bots were solid to each other and all came back to one point 0.8 m inside the sill, where the arrivals appear. A bot on a visit (`FootPlayer.PassingDoor`, set by `BotVisit`) and any
+     other body now pass through each other; the local player passes through every bot at a street door and anywhere in a convention building (`InteriorManager.BotGivesWay`, by place, so it holds
+     for the remote copies on a client). Players stay solid to each other. Each bot keeps to its right in the doorway, steps aside after four tries without headway and gives a walk in up after twelve.
+  4. A bot just out went straight in again. It walks 6-11 m off the door and waits 15-30 s (`FurconBrain.VisitOver`).
+  The falls "through the world indoors" beside the door were the same crowd shoving bots out through the hole: one past the sill is now crossed out.
+  The real hotel's side door `2658_1176_185_4` has no doorway in the plan: it is always locked, bots try it, are refused and take the main door `2658_1176_185`.
+  Checks: `tools/botdoorcrowdcheck.sh` (net tier: a client among 12 remote bots at a shop door of the town fixture), `--botindoorsolo --botdoorcrowd` (quick tier, offline, 30 bots), and by hand on the `X:` tiles `--furconbots --botdoor` (all four events).
 - **Gaps**: ground floor only; no pool; bots never trade; real-tile checks are by hand, not in the tiers; the pictures show bots queueing along walls at the edge of the lit area.
 
 ## Phase 7a: what was sound and what was not
@@ -375,3 +387,7 @@ Server-run guests (`FurconBrain`, an `IBotBrain` on the bot framework, `bots/bot
   machine or that it is not ours**. The branch touches the pot-table helper (`TogetherService.Pots`) and `FootPlayer`; both failing steps are the party and fire flows, not the dining-hall path
   it changed. The counts alone (13/16 against 12/16) show no difference between the trees. Logs: `test_output/furcon/tn_logs` (gitignored).
 - **MeshScratch draws turned half way round** (`Build()` emits `(-x, y, -z)`): a mesh built from a scratch is shown with `FurconStageModels.Mount` (a half turn back) or its authored X and Z are read as negated. The flag pole's arm, the arch and the lounge fan showcase had skipped it (the cloth hung on the side away from the arm); the cobwebs spread out of their corners. All mounted now. The arch carries the event's name (`FurconBrand.Name`, one `Label3D` a face, the back turned half way round and its logo moved and its texture turned so nothing reads mirrored).
+
+## Playtest starts on the real tiles (#2342)
+
+The `furcon-real-*` scenarios start on the station square (`FurconPlaces.SquareOf`, about 2658854 / 1176029), facing the hotel (the hostel one: the hostel), never at `StationOf`: that point is inside the cable car station's shell. Checked headless on `X:` tiles (`--playtest --playtest-smoke --playtest-only furcon-real`, with a temporary raycast probe): all seven on the ground (within 1 cm of the terrain, a floor under the feet), open sky above, no wall within 6 m. The check-only festival (`--festival test`) puts the site elsewhere, so the real scenarios launch without it.

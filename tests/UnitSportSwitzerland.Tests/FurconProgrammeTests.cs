@@ -162,6 +162,20 @@ public class FurconProgrammeTests
     }
 
     [Fact]
+    public void The_square_the_scenarios_start_on_is_clear_of_the_stations_shell()
+    {
+        // the cable car's station is a shell on the real tiles (a playtest started inside it): the real scenarios stand on the
+        // square, in the open, tens of metres from it and between it and the hotel; checked on the real tiles at 2658854,1176029
+        var site = GlobalPos.FromLv95(2658804.5, 1176024.4, 1061);
+        var square = FurconPlaces.SquareOf(site);
+        var station = FurconPlaces.StationOf(site);
+        Assert.InRange(square.HorizontalDistanceTo(station), 35, 60);
+        Assert.True(square.HorizontalDistanceTo(site) < station.HorizontalDistanceTo(site));
+        // and inside the flag ring (10 m), so the arch and the flags are all round the start
+        foreach (var flag in FurconPlaces.FlagsOf(site)) Assert.True(flag.HorizontalDistanceTo(square) > 9);
+    }
+
+    [Fact]
     public void The_flags_ring_the_square_and_leave_the_way_through_open()
     {
         var site = GlobalPos.FromLv95(2658804.5, 1176024.4, 1061);

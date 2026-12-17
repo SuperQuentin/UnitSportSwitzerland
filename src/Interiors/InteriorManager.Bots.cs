@@ -224,7 +224,8 @@ public partial class InteriorManager
         float half = inward ? link.HalfPass : link.InsideWidth / 2;
         // both frames' Z points out of the building: outside a bot stands at +Z (the street), inside at −Z (the room)
         float z = inward ? local.Z : -local.Z;
-        if (z < -0.3f || z > BotCrossReach || Mathf.Abs(local.X) > Mathf.Max(half, 0.2f) || Mathf.Abs(local.Y) > 1.2f) return false;
+        // out, also one shoved past the sill: beyond it is only the void
+        if (z < (inward ? -0.3f : -1f) || z > BotCrossReach || Mathf.Abs(local.X) > Mathf.Max(half, 0.2f) || Mathf.Abs(local.Y) > 1.2f) return false;
         // just over the sill on the other side, on its floor, never in the slab: into the room (−Z), or onto the street (+Z)
         var to = inward ? link.Inside : link.Outside;
         var at = to * new Vector3(local.X, 0.05f, inward ? -0.4f : 0.4f);

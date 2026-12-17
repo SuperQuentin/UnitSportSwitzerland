@@ -50,6 +50,7 @@ public partial class BotIndoorSolo : Node
         // the bot on its ground first (the tiles round --at in), then the player onto it, out of the free camera
         if (!await Until(() => BotDirector.Instance?.All.FirstOrDefault() is { } b && b.Body.IsOnFloor(), 300)) { Expect(false, "a bot stands on the ground"); return; }
         _onFoot();
+        if (CmdArgs.Has("--botdoorcrowd")) { await Crowd(); return; }
         if (!await Until(() => _me() is { } me && me.IsOnFloor(), 60)) { Expect(false, "the player stands on the ground"); return; }
         var bot = BotDirector.Instance!.All.First();
         var body = bot.Body;
@@ -84,6 +85,19 @@ public partial class BotIndoorSolo : Node
                 && Mathf.Abs(body.GlobalPosition.Y - g) < 2f, 4);
             Expect(grounded, $"it stands on the street ({body.GlobalPosition.Y:F1} m)");
         }
+    }
+
+    /// <summary>
+    /// <c>--botdoorcrowd</c> with <c>--bots 30 --botsindoors --botssamedoor</c> on the town fixture (#2342, quick tier): thirty bots go in and out by one street door, and the player
+    /// walks in and out by it among them, again and again, once after a game-made move from inside (a playtest's reset). No bot stays stuck in the doorway.
+    /// </summary>
+    private async Task Crowd()
+    {
+        if (!await Until(() => _me() is { } m && m.IsOnFloor(), 60)) { Expect(false, "the player stands on the ground"); return; }
+        var bots = () => BotDirector.Instance!.All.Select(b => b.Body).Where(GodotObject.IsInstanceValid).ToList();
+        if (await BotDoorCrowd.FirstDoor(bots, Seconds, 300) is not { } door) { Expect(false, "a bot went in by a door"); return; }
+        GD.Print($"{Log} {bots().Count} bots, the door is {door}");
+        await new BotDoorCrowd(_me()!, door, bots, Seconds).Rounds(Expect, 4, 1.2f, 8);
     }
 
     // ---- pictures (as BotIndoorProbe's) ----

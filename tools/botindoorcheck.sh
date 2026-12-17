@@ -5,6 +5,8 @@
 # building's, its body indoors and standing, walking inside, then the street again.
 #   GODOT=<exe> tools/botindoorcheck.sh
 #   EARTH=1 LEAVES=<dir> CHUNKS=<dir> AT=<E,N or LAT,LON> tools/botindoorcheck.sh   on built leaves (London: tools/botlondoncheck.sh)
+# CROWD=12: the other check (#2342): so many bots go in and out by one door, and client A's player walks in and out by it
+# among their remote copies (no client B), on the shops of the town fixture.
 # SHOTS=<dir>: client A in a window, behind the bot, saves its last frames before it steps through the door as PNG
 # (bot_in_NN.png); everyone on a summer noon without occasions, as shots are taken.
 . "$(dirname "$0")/lib/twoclient.sh" botindoor
@@ -20,24 +22,35 @@ AT=${AT:-2586561,1115543}   # a generated village with houses, a church and a bu
 # B stands beside A: 12 m east in LV95, or 0.0001 deg north (11 m) for a lat,lon AT (#2239)
 AT_B=$(awk -v a="$AT" 'BEGIN { split(a, p, ","); if (index(a, ".")) printf "%.6f,%s", p[1] + 0.0001, p[2]; else printf "%d,%s", p[1] + 12, p[2] }')
 PORT=7838
+BOTS_AT=(--botsat "$AT")
+CROWD_ARGS=()
+if [ -n "${CROWD:-}" ]; then
+  WORLD=(--world fixture --chunks fixture:town)
+  CWORLD=("${WORLD[@]}")
+  BOTS_AT=(--botssamedoor)   # round the default spawn, where the course is
+  CROWD_ARGS=(--botdoorcrowd)
+fi
 SHOT_TIME=()
 [ -n "${SHOTS:-}" ] && SHOT_TIME=(--date 2027-07-15 --time 12 --occasion off)
 tc_server 600 120 "$OUT/botindoor_server.log" --server "${WORLD[@]}" --port $PORT --no-query --admin-password botindoor \
-    --bots 1 --botsat "$AT" --botsindoors --botlog ${SHOT_TIME[@]+"${SHOT_TIME[@]}"}
+    --bots "${CROWD:-1}" "${BOTS_AT[@]}" --botsindoors --botlog ${SHOT_TIME[@]+"${SHOT_TIME[@]}"}
 client() {
-  local win=() shot=()
+  local win=() shot=() at=(--at "$2")
+  [ -n "${CROWD:-}" ] && at=()
   if [ -n "${SHOTS:-}" ] && [ "$1" = A ]; then win=(--windowed); shot=(--botindoorshot "$SHOTS"); fi
   tc_client 540 "$OUT/botindoor_$1.log" ${win[@]+"${win[@]}"} --connect 127.0.0.1:$PORT --name "Bi$1" \
-    --cache "$OUT/botindoor_cache_$1" ${CWORLD[@]+"${CWORLD[@]}"} --at "$2" --view first --botindoorcheck "$1" \
+    --cache "$OUT/botindoor_cache_$1" ${CWORLD[@]+"${CWORLD[@]}"} ${at[@]+"${at[@]}"} --view first --botindoorcheck "$1" ${CROWD_ARGS[@]+"${CROWD_ARGS[@]}"} \
     ${shot[@]+"${shot[@]}"} ${SHOT_TIME[@]+"${SHOT_TIME[@]}"} ${CLIENT_ARGS:-}
 }
 client A "$AT" & A=$!
-client B "$AT_B"
+[ -n "${CROWD:-}" ] || client B "$AT_B"
 wait $A
 tc_stop
-grep -ha "\[botindoor [AB]\]" "$OUT/botindoor_A.log" "$OUT/botindoor_B.log"
+grep -hsa "\[botindoor [AB]\]" "$OUT/botindoor_A.log" "$OUT/botindoor_B.log"
 grep -h "\[interior\] bots:\|visit\|shop or venue" "$OUT/botindoor_server.log" | head -20
-if tc_ok 2 "$OUT"/botindoor_A.log "$OUT"/botindoor_B.log; then
+logs=("$OUT"/botindoor_A.log)
+[ -n "${CROWD:-}" ] || logs+=("$OUT"/botindoor_B.log)
+if tc_ok ${#logs[@]} "${logs[@]}"; then
     echo "[botindoorcheck] RESULT: ok"; exit 0
 fi
 echo "[botindoorcheck] RESULT: FAILED (see $OUT/botindoor_*.log)"; exit 1
