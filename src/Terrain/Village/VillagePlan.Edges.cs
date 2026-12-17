@@ -252,6 +252,33 @@ public static partial class VillagePlan
 
         private readonly List<int> _near = new();
 
+        /// <summary>A building's footprint in plan, built once: its distinct corners and its triangles that are not flat in plan.</summary>
+        private readonly Dictionary<int, (Vector2[] Corners, Vector2[] Tris)> _footprints = new();
+
+        private (Vector2[] Corners, Vector2[] Tris) Footprint(int i)
+        {
+            if (_footprints.TryGetValue(i, out var f)) return f;
+            var t = input.Tile.Buildings[i].Triangles;
+            var corners = new HashSet<(int, int)>();
+            var cs = new List<Vector2>();
+            var tris = new List<Vector2>();
+            var seen = new HashSet<(int, int, int, int, int, int)>();
+            static (int, int) Key(Vector2 v) => ((int)MathF.Round(v.X * 10f), (int)MathF.Round(v.Y * 10f));
+            for (int k = 0; k + 8 < t.Length; k += 9)
+            {
+                var a = new Vector2(t[k], t[k + 2]);
+                var b = new Vector2(t[k + 3], t[k + 5]);
+                var c = new Vector2(t[k + 6], t[k + 8]);
+                foreach (var v in (ReadOnlySpan<Vector2>)[a, b, c])
+                    if (corners.Add(Key(v))) cs.Add(v);
+                // a wall is flat in plan: the roof's edges stand where it does
+                if (MathF.Abs(Cross(b - a, c - a)) < 0.01f) continue;
+                var (ka, kb, kc) = (Key(a), Key(b), Key(c));
+                if (seen.Add((ka.Item1, ka.Item2, kb.Item1, kb.Item2, kc.Item1, kc.Item2))) tris.AddRange([a, b, c]);
+            }
+            return _footprints[i] = (cs.ToArray(), tris.ToArray());
+        }
+
         /// <summary>
         /// Whether a building stands within <see cref="BuildingClear"/> of the point: by its box first, then by its own footprint
         /// (its triangles in plan), since an L-shaped block's box fills its open corner, the lawn in front of it.
@@ -262,11 +289,10 @@ public static partial class VillagePlan
             boxes.NearAll(p, BuildingClear, _near);
             foreach (int i in _near)
             {
-                var t = input.Tile.Buildings[i].Triangles;
-                if (t.Length < 9) return true;
-                for (int k = 0; k + 8 < t.Length; k += 9)
-                    if (TriangleDistance(p, new Vector2(t[k], t[k + 2]), new Vector2(t[k + 3], t[k + 5]), new Vector2(t[k + 6], t[k + 8])) < BuildingClear)
-                        return true;
+                var tris = Footprint(i).Tris;
+                if (tris.Length < 3) return true;
+                for (int k = 0; k + 2 < tris.Length; k += 3)
+                    if (TriangleDistance(p, tris[k], tris[k + 1], tris[k + 2]) < BuildingClear) return true;
             }
             return false;
         }
@@ -336,12 +362,11 @@ public static partial class VillagePlan
         /// </summary>
         private float FrontAt(int i, Vector2 p, Vector2 outward)
         {
-            var t = input.Tile.Buildings[i].Triangles;
             var along = new Vector2(-outward.Y, outward.X);
             float best = float.MaxValue;
-            for (int k = 0; k + 2 < t.Length; k += 3)
+            foreach (var c in Footprint(i).Corners)
             {
-                var d = new Vector2(t[k], t[k + 2]) - p;
+                var d = c - p;
                 if (MathF.Abs(d.Dot(along)) <= FrontBand) best = MathF.Min(best, d.Dot(outward));
             }
             return best < float.MaxValue ? best : (boxes.Centres[i] - p).Dot(outward) - boxes.Extent(i, outward);
