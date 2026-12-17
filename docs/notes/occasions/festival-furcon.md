@@ -321,6 +321,8 @@ Server-run guests (`FurconBrain`, an `IBotBrain` on the bot framework, `bots/bot
   never joined the floors (a half flight facing down, the engine's path search limit). Result: 40 of 40 rooms in the hotel (6 floors, 1103 m) and 19 of 19 in the hostel (3 floors, 397 m) on foot.
   `--furconinside --real` asks the same of the walkable surface for every room in seconds.
 - **The way in stays clear** (`ConWayIn`, 4.5 m): no furniture in front of a street door that opens into a lounge (in a small lobby it would push the reception desk out). A sofa 1.7 m inside the hotel's lounge door stopped anyone walking straight in (`--botdoor`).
+- **The real runs, 30 bots** (Dec 17 2026): contest hour 24 entries by 6 doors, ballroom, conference, den, lounges, lobby and common room visited; dinner (`--botreal-day 2 --botreal-hour 19`) 3 ate in the canteen, 2 in the dining
+  hall; bar (`-day 1 -hour 21.5`) drinks served. At those two hours `--botreal` ends FAILED on "a bot stood in the real ballroom": it expects one at any hour and nothing is on there then. Door crowds (`--botdoor`) den, party and contest: ok.
 - **Pictures at the real buildings**: `--furconshots <dir> --real` through `tools/probe.sh`, `--style cartoon`, `--chunks X:/UnitSportSwitzerland/terrain_chunks`: lobby from the door, corridor, stairs and each room of both plans.
 - **Hands and tables**: `--furconinside` prints them. Standing still against a 0.78 m top the figure reaches 0.08 m ahead at that height and the body stops 0.32 m off the edge, so the hands stay 0.24 m clear
   (0.12 m in a walking step pressed against it); seated, the wrists rest 0.67 m up, under the top.
@@ -372,7 +374,7 @@ Server-run guests (`FurconBrain`, an `IBotBrain` on the bot framework, `bots/bot
 - **"Failed even alone" was the RAM guard**: the phase 6 logs of botcheck, botindoorcheck, botindoorsolo, brbotcheck and brsquadcheck all read `only 1.1-1.5 GB free: killing`: they had
   not run. Read the `[guard]` lines of a log before calling a failure a regression. Run alone with the memory free, all pass on both trees.
 - **`botindoorsolo.sh` is flaky in real time**: "the bot went into a building" failed 2 of 9 runs on the branch and 0 of 9 on main, while ten seeds each in fixed game time passed 20 of 20; the
-  seed that failed passed its three repeats with the same build. A bot that gives up its first two doors runs out of the check's time; our code is not on an ordinary bot's way to a door.
+  seed that failed passed its three repeats with the same build. A bot that gives up its first two doors runs out of the check's time; our code is not on an ordinary bot's way to a door. Seen again Dec 17 2026 (1 of 4 in fixed time): the same seeds with the doorstep targets of before gave the same results, the failing seed included; it is `BotSkills.MoveTo`'s wall following outdoors.
 - **`togethernetcheck.sh` is flaky on `main` too**, in two ways nothing of ours is in: Lea's campfire is "too steep" when Tom spawned 0.65 m to her right (the third-person camera
   looks past her shoulder and the aim hits him), and the hand slips to an 8 m rope during the walk ("8,0 m from Lea"). Both were seen on both sides.
 - **Failing on `main` as well** (Dec 15 2026): `--setupcheck` (two lunar rovers), `--moviecheck` (TrackLegs), the four `--zfightcheck` shards (94 models, the same 94).
