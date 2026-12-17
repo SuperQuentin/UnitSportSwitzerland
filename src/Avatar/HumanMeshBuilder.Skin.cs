@@ -306,8 +306,8 @@ public static partial class HumanMeshBuilder
     }
 
     /// <summary>A fixed pose with the item arm override on top (<see cref="BuildPosed"/>'s).</summary>
-    public static void PosePosed(SkinnedFigure f, HumanPose pose, ItemArmPose arm = ItemArmPose.None, float armBlend = 0f, Vector3 wind = default, float mic = 0f, float micLow = 0f) =>
-        PoseRig(f, ApplyMic(ApplyArms(RigFor(pose), arm, armBlend), mic, micLow), wind);
+    public static void PosePosed(SkinnedFigure f, HumanPose pose, ItemArmPose arm = ItemArmPose.None, float armBlend = 0f, Vector3 wind = default, float mic = 0f, float micLow = 0f, Vector3 micAt = default) =>
+        PoseRig(f, ApplyMic(ApplyArms(RigFor(pose), arm, armBlend), mic, micLow, micAt), wind);
 
     /// <summary>A fall's windmill at <paramref name="t"/> seconds (<see cref="BuildFalling"/>'s).</summary>
     public static void PoseFalling(SkinnedFigure f, float t, ItemArmPose arm = ItemArmPose.None, float armBlend = 0f, Vector3 wind = default) =>

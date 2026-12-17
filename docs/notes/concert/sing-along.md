@@ -11,11 +11,11 @@
   The hand is a fist closed round the handle (`FigureLook.Grip` = `GripId.Microphone`, built when the look is, like the sword's;
   `HandGrip.Microphone`, `docs/notes/avatar/hand-object-rules.md`). The microphone is its own node under the figure (`MicModel`,
   a procedural mesh built once per style family, `[Showcase("Items", "Microphone")]`), placed from the hand's grip frame only
-  (`PlaceMic` -> `HumanMeshBuilder.MicNodeAt`, never aimed at the mouth); scaled in and out as it is taken and put away; nothing is
+  (`PlaceMic` -> `HumanMeshBuilder.MicNodeAt`, never aimed at the mouth); taken out of and put away in the back pocket at full size (never scaled; `HumanMeshBuilder.MicInHand`, #2546); nothing is
   rebuilt. A jump on the beat keeps the arm (`ApplyMic` over the air pose). `FootPlayer.MouthPoint` (world) and `FootPlayer.MicNode` are what the next part's lights aim at.
 - **Body**: with music near, a singer dances **as `DanceId == 1` does** (`StepDance`'s music path: the music's own moves,
   section, crowd, break picks), with `SingMove`: a move the microphone arm can take (`HumanMeshBuilder.SingFits`, a stand-up
-  list: sways, steps, bounces, head moves) or else one of five standing ones by bar (`SingFallback`): clapping, arm shapes
+  list: sways, steps, bounces, head moves) or else one of four standing ones by bar (not the shoulder lean: its head over the shoulder is out of the grille's reach) (`SingFallback`): clapping, arm shapes
   (YMCA, Macarena), air instruments, floor and break moves, the crowd jump stay off. With no music near, the Sing move
   itself: a gentle sway (`DanceMove.Sing`) at the free 120 bpm clock. It counts as a dancer in `DancersAround`.
 - **Phrases**: between sung phrases (the CD's vocal silent for 0.6 s, `RadioGroove.Voice`, no analysis = never) the microphone

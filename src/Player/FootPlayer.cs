@@ -2414,7 +2414,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         float scale = DanceClockScale(style, move, section.Bpm, cd?.Bpm ?? 0f);
         Avatar.DanceClock.At(beat + (double)phase, scale, out float movePhase, out float barPhase, out int moveBar);
         return new Avatar.DanceParams(style, move, movePhase, barPhase, moveBar, _danceWeight, prev,
-            Mathf.Clamp(into / 0.9f, 0f, 1f), groove.Level, groove.Kick, (int)groove.Section, (cd?.Bpm ?? 0f) * scale, rise, hold, _mic, _micLow);
+            Mathf.Clamp(into / 0.9f, 0f, 1f), groove.Level, groove.Kick, (int)groove.Section, (cd?.Bpm ?? 0f) * scale, rise, hold, _mic, _micLow, MicAimed);
     }
 
     /// <summary>
@@ -2445,7 +2445,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         int prev = _emotePrev >= 0 ? Avatar.HumanMeshBuilder.EmoteMoveAt(_emotePrev, bar) : -1;
         float blend = Mathf.Clamp((float)(Time.GetTicksMsec() / 1000.0 - _emoteSince) / 0.25f, 0f, 1f);
         HearVoice(-1f);
-        return new Avatar.DanceParams(style, move, phase, barPhase, bar, _danceWeight, prev, blend, Mic: _mic, MicLow: _micLow);
+        return new Avatar.DanceParams(style, move, phase, barPhase, bar, _danceWeight, prev, blend, Mic: _mic, MicLow: _micLow, MicAt: MicAimed);
     }
 
     /// <summary>A move forced on every dancer on this machine (a probe's screenshot), -1 for none.</summary>
@@ -2568,7 +2568,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
             _poseMounts = pose switch
             {
                 PoseTucked => Avatar.HumanMeshBuilder.MountsForPose(Avatar.HumanPose.Tucked, arm, blend),
-                PoseAir => Avatar.HumanMeshBuilder.MountsForPose(Avatar.HumanPose.Running, arm, blend, dance?.Mic ?? 0f, dance?.MicLow ?? 0f),
+                PoseAir => Avatar.HumanMeshBuilder.MountsForPose(Avatar.HumanPose.Running, arm, blend, dance?.Mic ?? 0f, dance?.MicLow ?? 0f, dance?.MicAt ?? default),
                 PoseFall => Avatar.HumanMeshBuilder.MountsForFall(_flailClock, arm, blend),
                 PoseFly => Avatar.HumanMeshBuilder.MountsForFly(Anim.X, _flailClock, arm, blend),
                 PoseHang or PoseClimb => Avatar.HumanMeshBuilder.MountsForPose(CarriedFigure(), arm, blend),
@@ -2588,7 +2588,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
             switch (pose)
             {
                 case PoseTucked: Avatar.HumanMeshBuilder.PosePosed(_walker, Avatar.HumanPose.Tucked, arm, blend, wind); break;
-                case PoseAir: Avatar.HumanMeshBuilder.PosePosed(_walker, Avatar.HumanPose.Running, arm, blend, wind, dance?.Mic ?? 0f, dance?.MicLow ?? 0f); break;
+                case PoseAir: Avatar.HumanMeshBuilder.PosePosed(_walker, Avatar.HumanPose.Running, arm, blend, wind, dance?.Mic ?? 0f, dance?.MicLow ?? 0f, dance?.MicAt ?? default); break;
                 case PoseFall: Avatar.HumanMeshBuilder.PoseFalling(_walker, _flailClock, arm, blend, wind); break;
                 case PoseFly: Avatar.HumanMeshBuilder.PoseFlying(_walker, Anim.X, _flailClock, arm, blend, wind); break;
                 case PoseHang or PoseClimb: Avatar.HumanMeshBuilder.PosePosed(_walker, CarriedFigure(), arm, blend, wind); break;

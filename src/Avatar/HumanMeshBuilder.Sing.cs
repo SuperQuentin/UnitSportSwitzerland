@@ -52,19 +52,35 @@ public static partial class HumanMeshBuilder
     /// to the chest between phrases (<c>MicLow</c>), and gestures with the free hand while it is down. Both wrists are
     /// kept off the body (<see cref="ClearOfBody"/>) and in reach, the elbows re-solved.
     /// </summary>
-    private static void MicArms(float micIn, float lowIn, float wave, in Spine sp, Vector3 shoulderL, Vector3 shoulderR, Vector3 hip, Vector3 neck, Vector3 chest,
+    private static void MicArms(float micIn, float lowIn, Vector3 micAt, float wave, in Spine sp, Vector3 shoulderL, Vector3 shoulderR, Vector3 hip, Vector3 neck, Vector3 chest,
         Vector3 headBase, Vector3 headTop, ref Vector3 elbowL, ref Vector3 wristL, ref Vector3 elbowR, ref Vector3 wristR)
     {
-        float mic = DSm(micIn), low = DSm(lowIn);
-        var raised = MouthOf(headBase, headTop) + RigOf(MicAtMouth);
-        var lowered = chest + RigOf(MicAtChest);
-        var w = ClearOfBody(wristL.Lerp(MicWrist(shoulderL, raised.Lerp(lowered, low)), mic), hip, neck, headBase, headTop);
+        float mic = Mathf.Clamp(micIn, 0f, 1f), low = DSm(lowIn);
+        // the aim turns with the head (a head banged forward takes the mouth, and the grille held to it, with it)
+        // (the head's frame is the shoulder line and its own up, as the figure's head is built)
+        var headY = (headTop - headBase).Normalized();
+        var fwd = (shoulderR - shoulderL).Normalized().Cross(headY).Normalized();
+        var turn = new Basis(headY.Cross(fwd), headY, fwd);
+        var raised = (headBase + headTop) * 0.5f + turn * (new Vector3(0f, -0.045f, 0.10f) + RigOf(micAt == Vector3.Zero ? MicAtMouth : micAt));
+        // lowered, a head with more in front of the mouth (a muzzle, a mask's nose) is cleared by as much: the same push, forward and down
+        var push = micAt == Vector3.Zero ? Vector3.Zero : micAt - MicAtMouth;
+        var lowered = chest + RigOf(MicAtChest + new Vector3(0f, Mathf.Min(push.Y, 0f), push.Z));
+        // taking it out and putting it away (rules 5 and 9): the hand goes down to the back of the hip, the fist and the microphone are there (at
+        // MicInHand, drawn by whoever draws them, hidden from the front by the hip), and it comes up from there; the one eased value both ways
+        var pocket = MicPocket(shoulderL, hip);
+        var target = MicWrist(shoulderL, raised.Lerp(lowered, low));
+        // coming up it swings out from the hip so the handle clears it (a bulge to the side, nothing at either end)
+        float up = DSm(Mathf.Max(0f, mic - MicInHand) / (1f - MicInHand));
+        float side = pocket.X >= hip.X ? 1f : -1f;
+        float down = DSm(mic / MicInHand);
+        var w0 = mic < MicInHand ? wristL.Lerp(pocket, down) + new Vector3(side * MicDipOut * Mathf.Sin(down * Mathf.Pi), 0f, 0f) : pocket.Lerp(target, up) + new Vector3(side * MicSwing * Mathf.Sin(up * Mathf.Pi), 0f, 0f);
+        var w = ClearOfBody(w0, hip, neck, headBase, headTop);
         var reach = w - shoulderL;
         if (reach.Length() > 0.50f) w = shoulderL + reach.Normalized() * 0.50f;
         wristL = w;
         elbowL = Limb.Solve(shoulderL, w, UpperArmLength, ForearmLength, MicBend);
         // between phrases the free hand opens out to the side and forward, a little up and down with the beat
-        float gesture = DSm(low * mic);
+        float gesture = DSm(low * DSm(Mathf.Max(0f, mic - MicInHand) / (1f - MicInHand)));
         if (gesture <= 0.001f) return;
         var open = shoulderR + sp.Rot(new Vector3(0.30f, 0.08f + 0.07f * wave, 0.22f));
         var g = ClearOfBody(wristR.Lerp(open, gesture), hip, neck, headBase, headTop);
@@ -73,12 +89,12 @@ public static partial class HumanMeshBuilder
     }
 
     /// <summary>The microphone arm over a fixed pose (a jump on the beat is the running pose in the air): the same arm as the dance's, with the grip unchanged.</summary>
-    private static Rig ApplyMic(in Rig rig, float mic, float low)
+    private static Rig ApplyMic(in Rig rig, float mic, float low, Vector3 micAt = default)
     {
         if (mic <= 0.001f) return rig;
         var sp = new Spine(rig.TorsoLean, 0f, 0f);
         var (elbowL, wristL, elbowR, wristR) = (rig.ElbowL, rig.WristL, rig.ElbowR, rig.WristR);
-        MicArms(mic, low, 0f, sp, rig.ShoulderL, rig.ShoulderR, rig.Hip, rig.Neck, rig.Chest, rig.HeadBase, rig.HeadTop, ref elbowL, ref wristL, ref elbowR, ref wristR);
+        MicArms(mic, low, micAt, 0f, sp, rig.ShoulderL, rig.ShoulderR, rig.Hip, rig.Neck, rig.Chest, rig.HeadBase, rig.HeadTop, ref elbowL, ref wristL, ref elbowR, ref wristR);
         return rig with { ElbowL = elbowL, WristL = wristL, ElbowR = elbowR, WristR = wristR, HandDir = (wristL - elbowL).Normalized() };
     }
 
@@ -89,12 +105,28 @@ public static partial class HumanMeshBuilder
     /// The microphone node's transform in mount space, from the item hand's grip frame and nothing else (rule 2 of the hand and object rules): its axis
     /// along the handle, the point the fingers close on at the ring centre, scaled by <paramref name="grow"/> about it (taken out and put away).
     /// </summary>
-    public static Transform3D MicNodeAt(in GaitMounts m, float grow)
+    public static Transform3D MicNodeAt(in GaitMounts m)
     {
         var grip = GripFrame(HandGrip.Microphone, m.HandL, m.BoneBasisItem);
         var finger = grip.Basis.X;
         var axis = grip.Basis.Z;
-        return new Transform3D(new Basis(finger, axis, finger.Cross(axis)) * Basis.FromScale(Vector3.One * grow), grip.Origin - axis * (HandGrip.Microphone.AtHandle * grow));
+        return new Transform3D(new Basis(finger, axis, finger.Cross(axis)), grip.Origin - axis * HandGrip.Microphone.AtHandle);
+    }
+
+    /// <summary>
+    /// The eased microphone value (<c>DanceParams.Mic</c>, 0..1) at which it is in the hand: below it the hand is on its way down to the pocket with an
+    /// open hand and no microphone, from it up the fist is closed on the microphone, at full size. The swap happens at the pocket.
+    /// </summary>
+    public const float MicInHand = 0.5f;
+
+    /// <summary>How far the hand swings out to the side on its way up from the pocket, m.</summary>
+    private const float MicSwing = 0.16f, MicDipOut = 0.06f;
+
+    /// <summary>The back of the item hand's hip, where the microphone comes from and goes to: behind the trunk's side, hidden from the front by the hip.</summary>
+    private static Vector3 MicPocket(Vector3 shoulderL, Vector3 hip)
+    {
+        float side = shoulderL.X >= hip.X ? 1f : -1f;
+        return hip + new Vector3(side * 0.24f, 0.04f, -0.10f);
     }
 
     /// <summary>The frame of a grip held in the hand whose skinned bone is <paramref name="bone"/> at <paramref name="wrist"/> (any one space): where the handle's axis meets the fingers' middle, X the way the fingers leave, Z along the handle towards its working end.</summary>
@@ -220,14 +252,15 @@ public static partial class HumanMeshBuilder
     /// along: a stand-up move whose body does the work. Floor and break moves, clapping, arm shapes (YMCA, the
     /// Macarena), air instruments and the like fight the arm and stay off.
     /// </summary>
+    // (not the shoulder lean: it lays the head over the item shoulder, and the arm cannot keep the grille within reach of the lips there, #2546)
     public static bool SingFits(Audio.Cd.MusicStyle style, int move) => Resolve(style, move) is
-        DanceMove.HipSway or DanceMove.Bounce or DanceMove.Sway or DanceMove.ShoulderLean or DanceMove.Twerk or DanceMove.Griddy
+        DanceMove.HipSway or DanceMove.Bounce or DanceMove.Sway or DanceMove.Twerk or DanceMove.Griddy
         or DanceMove.Moonwalk or DanceMove.RunningMan or DanceMove.TStep or DanceMove.Skank or DanceMove.Shuffle or DanceMove.Wop
         or DanceMove.Charleston or DanceMove.BodyRoll or DanceMove.HandsOnHipsSkip or DanceMove.Headbang or DanceMove.Pogo
         or DanceMove.Carlton or DanceMove.OrangeJustice or DanceMove.GangnamStyle or DanceMove.RatSwing or DanceMove.RatHeadBob
         or DanceMove.RatHop;
 
-    private static readonly string[] SingFallbacks = { "Shoulder lean", "Skank", "Shuffle", "Wop", "Charleston" };
+    private static readonly string[] SingFallbacks = { "Skank", "Shuffle", "Wop", "Charleston" };
     private static int[]? _singFallback;
 
     /// <summary>A move that takes the microphone arm, for a bar, when the pick does not (<see cref="SingFits"/>): off the emote table, one after the other.</summary>

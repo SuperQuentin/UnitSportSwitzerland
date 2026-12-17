@@ -69,10 +69,14 @@ public partial class FootPlayer
     private const double PhraseGap = 0.6;
 
     /// <summary>The microphone's way up and its lowering, eased every frame on every peer (<see cref="DanceParams.Mic"/>).</summary>
+    /// <summary>A probe's pinned microphone value (0 to 1; -1 for none): the take-out strip's frames.</summary>
+    internal static float MicOverride = -1f;
+
     private void StepMic(float dt)
     {
         bool out_ = SingingAlong && DanceId != 0 && Ride == RideKind.OnFoot;
-        _mic = Mathf.MoveToward(_mic, out_ ? 1f : 0f, dt * 3f);
+        // 0.5 s out or away (the hand goes down to the pocket and comes up: HumanMeshBuilder.MicInHand), quicker when another move takes over (a special)
+        _mic = MicOverride >= 0f ? MicOverride : Mathf.MoveToward(_mic, out_ ? 1f : 0f, dt * (out_ || DanceId == 0 ? 2f : 3.5f));
         bool low = _voiceNow >= 0f && GameClock.Now - _voiceAt > PhraseGap;
         _micLow = Mathf.MoveToward(_micLow, MicLowOverride >= 0f ? MicLowOverride : low ? 1f : 0f, dt / 0.35f);
     }
@@ -95,7 +99,7 @@ public partial class FootPlayer
     /// The microphone in the hand, after the figure is posed (<paramref name="mounts"/> are the mounts it was posed from) (#2546): placed from the
     /// item hand's grip frame and nothing else (<see cref="HandGrip.Microphone"/>, the one description the fist was built from, rule 2 of the hand
     /// and object rules); the pose put the grille at the mouth or at the chest by solving the arm backwards (<c>HumanMeshBuilder.MicArms</c>).
-    /// Scaled in and out about the fingers as it is taken and put away.
+    /// Never scaled: it is out of the pocket at full size (<see cref="HumanMeshBuilder.MicInHand"/>).
     /// </summary>
     private void PlaceMic(HumanMeshBuilder.GaitMounts mounts)
     {
@@ -107,14 +111,17 @@ public partial class FootPlayer
         if (_micNode == null || !IsInstanceValid(_micNode) || _micNode.GetParent() != _walker)
             _walker!.AddChild(_micNode = new MicModel());
         var node = _micNode;
-        node.Transform = HumanMeshBuilder.MicNodeAt(mounts, Mathf.SmoothStep(0f, 1f, _mic));
+        node.Transform = HumanMeshBuilder.MicNodeAt(mounts);
         node.Visible = true;
         uint layers = BodyFromEye ? OwnBody.Layer : OwnBody.World | MirrorLayers;
         if (node.GetChildCount() > 0 && node.GetChild(0) is VisualInstance3D v && v.Layers != layers) OwnBody.SetLayers(node, layers);
     }
 
     /// <summary>The microphone is drawn, and the item hand closed on it (<see cref="HeldGrip"/>): out, on foot or in the air (a jump on the beat keeps it in hand).</summary>
-    private bool MicDrawn => _walker != null && !Net.NetworkManager.DedicatedServer && PoseKind is PoseStride or PoseAir && _mic > 0.02f && DrawnDance != null;
+    private bool MicDrawn => _walker != null && !Net.NetworkManager.DedicatedServer && PoseKind is PoseStride or PoseAir && _mic >= HumanMeshBuilder.MicInHand && DrawnDance != null;
+
+    /// <summary>Where the grille is held for the head this figure wears (<see cref="HumanMeshBuilder.MicAtFor"/>): the suit's muzzle, a hat or a beard moves it out.</summary>
+    private Vector3 MicAimed => HumanMeshBuilder.MicAtFor(_walker?.Skin);
 
     /// <summary>The grip the figure's hands are built closed on: a sword's, the microphone's, or none.</summary>
     internal GripId HeldGrip => SwordDrawn ? GripId.Sword : MicDrawn ? GripId.Microphone : GripId.None;

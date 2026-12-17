@@ -212,7 +212,7 @@ public enum Headwear
 /// </summary>
 public readonly record struct DanceParams(Audio.Cd.MusicStyle Style, int Move, float BeatPhase, float BarPhase, int Bar, float Weight,
     int PrevMove = -1, float MoveBlend = 1f, float Level = 0.8f, float Kick = 0f, int Section = 1, float Bpm = 0f,
-    float Rise = 0f, float Hold = 0f, float Mic = 0f, float MicLow = 0f);
+    float Rise = 0f, float Hold = 0f, float Mic = 0f, float MicLow = 0f, Vector3 MicAt = default);
 
 /// <summary>
 /// A low-poly human, built from tubes and boxes at roughly 1.78 m.
@@ -533,8 +533,8 @@ public static partial class HumanMeshBuilder
     /// <see cref="MountsFor"/> uses, so a static pose's camera points are correct by construction
     /// rather than duplicated by hand into whichever caller needed them next.
     /// </summary>
-    public static GaitMounts MountsForPose(HumanPose pose, ItemArmPose arm = ItemArmPose.None, float armBlend = 0f, float mic = 0f, float micLow = 0f) =>
-        MountsForRig(ApplyMic(ApplyArms(RigFor(pose), arm, armBlend), mic, micLow));
+    public static GaitMounts MountsForPose(HumanPose pose, ItemArmPose arm = ItemArmPose.None, float armBlend = 0f, float mic = 0f, float micLow = 0f, Vector3 micAt = default) =>
+        MountsForRig(ApplyMic(ApplyArms(RigFor(pose), arm, armBlend), mic, micLow, micAt));
 
     /// <summary>
     /// A seated rider (a motorbike) posed from the machine's three contact points, author space
@@ -1895,7 +1895,7 @@ public static partial class HumanMeshBuilder
         var ch = Channels(move, t, mv, d.Bpm);
         if (flow < 1f) ch = Mix(Channels(prev, t, mv, d.Bpm), ch, flow);
         Feel(ref ch, d);
-        ch.Mic = d.Mic; ch.MicLow = d.MicLow; ch.Wave = t.D;
+        ch.Mic = d.Mic; ch.MicLow = d.MicLow; ch.MicAt = d.MicAt; ch.Wave = t.D;
         return Compose(rig, ch, we, mv);
     }
 
@@ -2018,6 +2018,8 @@ public static partial class HumanMeshBuilder
         public float ArmBlend;
         /// <summary>The microphone laid over the item hand (<see cref="DanceParams.Mic"/>, #2501), its lowering, and the free hand's wave.</summary>
         public float Mic, MicLow, Wave;
+        /// <summary>Where the grille is held from the human mouth for the head worn (<see cref="HumanMeshBuilder.MicAtFor"/>); zero is the default aim.</summary>
+        public Vector3 MicAt;
         public ArmAim ArmL, ArmR;
         public Vector3 AnkleL, AnkleR, ToeL, ToeR;
     }
@@ -2031,7 +2033,7 @@ public static partial class HumanMeshBuilder
         r.Psi = Mathf.Lerp(a.Psi, b.Psi, t); r.ThN = Mathf.Lerp(a.ThN, b.ThN, t);
         r.PhH = Mathf.Lerp(a.PhH, b.PhH, t); r.ShL = Mathf.Lerp(a.ShL, b.ShL, t);
         r.ShR = Mathf.Lerp(a.ShR, b.ShR, t); r.ArmBlend = Mathf.Lerp(a.ArmBlend, b.ArmBlend, t);
-        r.Mic = Mathf.Lerp(a.Mic, b.Mic, t); r.MicLow = Mathf.Lerp(a.MicLow, b.MicLow, t); r.Wave = Mathf.Lerp(a.Wave, b.Wave, t);
+        r.MicAt = b.MicAt; r.Mic = Mathf.Lerp(a.Mic, b.Mic, t); r.MicLow = Mathf.Lerp(a.MicLow, b.MicLow, t); r.Wave = Mathf.Lerp(a.Wave, b.Wave, t);
         r.ArmL = MixArm(a.ArmL, b.ArmL, t); r.ArmR = MixArm(a.ArmR, b.ArmR, t);
         r.AnkleL = a.AnkleL.Lerp(b.AnkleL, t); r.AnkleR = a.AnkleR.Lerp(b.AnkleR, t);
         r.ToeL = a.ToeL.Lerp(b.ToeL, t); r.ToeR = a.ToeR.Lerp(b.ToeR, t);
@@ -2228,7 +2230,7 @@ public static partial class HumanMeshBuilder
         SolveArm(ch.ArmR, 1f, sp, shoulderR, kneeR, hip, neck, headBase, headTop,
             rig.ShoulderR, rig.ElbowR, rig.WristR, bl, out var elbowR, out var wristR);
 
-        if (ch.Mic > 0.001f) MicArms(ch.Mic * we, ch.MicLow, ch.Wave, sp, shoulderL, shoulderR, hip, neck, chest, headBase, headTop, ref elbowL, ref wristL, ref elbowR, ref wristR);
+        if (ch.Mic > 0.001f) MicArms(ch.Mic * we, ch.MicLow, ch.MicAt, ch.Wave, sp, shoulderL, shoulderR, hip, neck, chest, headBase, headTop, ref elbowL, ref wristL, ref elbowR, ref wristR);
 
         return new Rig(
             HeadTop: headTop, HeadBase: headBase, Neck: neck,
@@ -2301,12 +2303,14 @@ public static partial class HumanMeshBuilder
         }
         if (wrist.Y < headTop.Y - 0.01f && wrist.Y > headBase.Y - 0.08f)
         {
-            var h = new Vector2(wrist.X, wrist.Z);
+            // round the head wherever the dance has put it (a head leant over a shoulder is not on the vertical through the origin)
+            var c = new Vector2((headBase.X + headTop.X) * 0.5f, (headBase.Z + headTop.Z) * 0.5f);
+            var h = new Vector2(wrist.X, wrist.Z) - c;
             float len = h.Length();
             if (len < 0.15f)
             {
                 h = len < 1e-3f ? new Vector2(0f, 0.15f) : h / len * 0.15f;
-                wrist = new Vector3(h.X, wrist.Y, h.Y);
+                wrist = new Vector3(c.X + h.X, wrist.Y, c.Y + h.Y);
             }
         }
         return wrist;

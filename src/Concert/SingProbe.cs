@@ -138,7 +138,35 @@ public partial class SingProbe : Node
             }
             Shot($"grip_{tag}_dance{i}");
         }
+        // taken out: six frames of the one eased value, from the front, the side and behind
+        FootPlayer.MicLowOverride = 0f;
+        foreach (var (view, angle) in new[] { ("front", 0f), ("side", 90f), ("behind", 180f) })
+            for (int k = 0; k < 6; k++)
+            {
+                FootPlayer.MicOverride = 0.08f + 0.17f * k;
+                for (int f = 0; f < 5; f++)
+                {
+                    BodyCamera(me, 1.7f, Mathf.DegToRad(angle));
+                    await Frame();
+                }
+                Shot($"grip_{tag}_out_{view}_{k}");
+            }
+        FootPlayer.MicOverride = -1f;
+        FootPlayer.MicLowOverride = -1f;
         OwnCamera();
+    }
+
+    /// <summary>A free camera <paramref name="distance"/> from the singer's middle, <paramref name="side"/> radians round from the front, level.</summary>
+    private void BodyCamera(FootPlayer me, float distance, float side)
+    {
+        me.TryFaceHeadFrame(out var head, out _);
+        var dir = (-head.Basis.Z).Rotated(Vector3.Up, side);
+        var focus = me.GlobalPosition + Vector3.Up * 1.0f;
+        _free ??= new Camera3D { Name = "SingShotCamera", Fov = 30f, Near = 0.03f, Far = 60f };
+        if (_free.GetParent() == null) GetTree().Root.AddChild(_free);
+        _free.GlobalPosition = focus + dir * distance;
+        _free.LookAt(focus, Vector3.Up);
+        _free.MakeCurrent();
     }
 
     private void OwnCamera()

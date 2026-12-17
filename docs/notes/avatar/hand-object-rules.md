@@ -88,6 +88,19 @@ direction of the force and the thumb's place.
   catches the bug. The microphone is measured as its exact body of revolution (`MicModel.Profile`), other things on their meshes.
 - **`tests/grip-known-gaps.txt`**: one line per held item that breaks a rule today, worst first. It may only shrink: an item that now passes must
   leave it, a new item that fails must be fixed instead of joining it. `--gripcheck update` rewrites it. Fix them in their own changes.
-- **What it does not measure**: wrist flexion and side bend are 0 by construction (the hand is the forearm's own, there is no wrist joint); items
+- **Rule 7's wrist numbers are NOT measured**: the hand is rigid with the forearm (the rig has no wrist joint), so flexion and side bend are 0 by
+  construction. That is not a pass, and the check says so in its output ("not measured (rigid hand)"). They start to count the day a wrist joint exists.
+- **The head the grille is held to is the head drawn** (`HumanMeshBuilder.MicAt.cs`): the lips are the front of the skin's head-bone triangles at the
+  human mouth's height (a suit's muzzle, a Larve's nose, a helmet are in front of it), and the grille's aim is the human default
+  (`MicAtMouth`) moved out from the drawn surface until it is 20 mm clear, from those lips, not from a per-species table. Worked out once per look
+  (`MicAtFor(skin)`), carried in `DanceParams.MicAt`, turned with the head's own frame (shoulder line and its up). `--gripcheck` measures the grille
+  and handle against the posed head triangles, the lips as a point of the posed skin, 30 to 80 mm from the grille's surface. `--gripcheck noaim`
+  runs the check with the human aim on every head: it fails for every suit (grille 41 to 93 mm inside the head).
+- **Taken out and put away** (rules 5 and 9): one eased value (`DanceParams.Mic`, 0 to 1, about 0.5 s, from the local `_mic`, nothing on the wire).
+  Below 0.5 (`MicInHand`) the hand is open and goes down to the back of the hip (`MicPocket`); from 0.5 the fist is closed on the microphone at full
+  size (never scaled; `MicDrawn` is `_mic >= MicInHand`) and the hand comes up to the mouth swinging out from the hip. Position is continuous in the
+  value, so turning round half way never jumps. The check sweeps 0 to 1 in 51 steps: wrist step at most 40 mm, the swap at least 50 mm behind the
+  hip, the forearm, hand and microphone clear of the trunk.
+- **What it does not measure**: items
   are measured in their idle `Hold` pose only (aim and use poses are not); penetration is the hand's surface sampled inside the object (an
   approximation, clamped at 20 mm for meshed objects).
