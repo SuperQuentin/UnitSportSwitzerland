@@ -160,7 +160,8 @@ public partial class Handshake : Node
     /// 109 (#2342 phase 4): Furcon's stage: TellContest, TellShow, AskSignUpRpc, AskCheerRpc (the dance contest and the puppet show), the Rosette items 530-533.
     /// 110 (#2342 phase 5): Furcon's dealers' den and meet board: TellDen, TellDenResult, AskDenRpc, TellMeets, AskMeetRpc (NPC stalls, player tables, the meet board), the items 534-538, the furcon progress section.
     /// 111 (#2342): the convention's hotel and hostel: their street doors (1.8 x 2.3 m, only those the plan opens) are computed on both sides; three places more in the meet board's list (an index travels).
-    public const int Protocol = 111;
+    /// 112 (#2342): AskRegisterRpc at the convention (the con desk).
+    public const int Protocol = 112;
 
     /// <summary>How long either side waits for the other's half of the check.</summary>
     public const double WaitSeconds = 10;

@@ -8,7 +8,7 @@ using UnitSport.Ui;
 namespace UnitSport.Occasions.Festivals.Furcon;
 
 /// <summary>
-/// The local player's side of the convention's insides (#2342, phase 2): E at the bar counter orders the drink picked (Use steps to the next one,
+/// The local player's side of the convention's insides (#2342, phase 2): E at the con desk registers (<c>FurconService.Desk</c>); E at the bar counter orders the drink picked (Use steps to the next one,
 /// the alcohol-free three first; a pad's Y and Use, a VR hand reaching the counter, like every interaction), with a small list of the menu while
 /// at the counter; the suit's heat as one floating line top left for a suit wearer on site (text rebuilt only when the tenth changes); and, while
 /// the suit is cool, a few sparkles round it (a particle node made once, switched on and off). Everything the server decides: the order is a request.
@@ -117,11 +117,25 @@ public partial class FurconInside : CanvasLayer
         return Loot.LootService.NearestOf(p, layout, node, t => t == FurnitureType.BarCounter, Reach);
     }
 
+    /// <summary>The lobby's con desk in reach (#2342: registration), an index into the plan's furniture, or -1. A dealer's stall is the same piece: not this one's.</summary>
+    private static int DeskAt(FootPlayer p)
+    {
+        if (!p.Indoors || InteriorManager.Instance is not { Current: { } layout, CurrentNode: { } node } || !InteriorGenerator.IsCon(layout.Type)) return -1;
+        return Loot.LootService.NearestOf(p, layout, node, t => t == FurnitureType.ConDesk, Reach, skip: i =>
+        {
+            var f = layout.Furniture[i];
+            int room = InteriorNav.RoomAt(layout.Floors[f.Floor], new Vector2(f.X, f.Z));
+            return room < 0 || layout.Floors[f.Floor].Rooms[room].Type != RoomType.Lobby;
+        });
+    }
+
     public static Interaction? InteractionFor(FootPlayer p)
     {
         if (Instance == null || FurconService.Instance is not { State.On: true }) return null;
         int i = BarAt(p);
-        if (i < 0) return null;
+        if (i < 0) return DeskAt(p) is >= 0 and var desk
+            ? new Interaction(InputHints.Prompt(PlayerInput.InteractMount, FurconService.Instance.MyBadge ? "Con desk: you are registered, ask what is on" : "Register at the con desk"),
+                Outline.Piece(InteriorManager.Instance!.CurrentNode!, desk)) : null;
         var node = InteriorManager.Instance!.CurrentNode!;
         var drink = DrinkRules.Menu[Instance._sel];
         string text = InputHints.Prompt(PlayerInput.InteractMount, $"Order {drink.Name}") + $"   {InputHints.Tag(PlayerInput.UseItem)} next drink";
@@ -130,8 +144,10 @@ public partial class FurconInside : CanvasLayer
 
     public static bool TryUse(FootPlayer p)
     {
-        if (Instance == null || FurconService.Instance is not { } svc || BarAt(p) < 0) return false;
-        svc.AskDrink(Instance._sel);
+        if (Instance == null || FurconService.Instance is not { } svc) return false;
+        if (BarAt(p) >= 0) svc.AskDrink(Instance._sel);
+        else if (svc.State.On && DeskAt(p) >= 0) svc.AskRegister();
+        else return false;
         return true;
     }
 

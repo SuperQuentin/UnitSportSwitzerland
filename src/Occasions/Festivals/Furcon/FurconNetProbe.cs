@@ -57,6 +57,11 @@ public partial class FurconNetProbe : ChatProbe
         string answer = _toasts.Count > seen ? _toasts[seen] : "";
         Expect(answer.StartsWith("The bar is closed"), $"the bar is shut at lunch ({answer})");
 
+        // the con desk from the grass: the request crosses the wire, the server sees where he stands
+        seen = _toasts.Count;
+        Svc.AskRegister();
+        Expect(await Until(() => _toasts.Count > seen, 20) && _toasts[seen] == "Come to the con desk." && !Svc.MyBadge, $"nobody registers from the grass ({(_toasts.Count > seen ? _toasts[seen] : "no answer")})");
+
         // back to cool: stop dancing and take the suit off; the server cools it and tells again
         Me.DanceId = 0;
         GameSettings.Current.FursuitCode = "";

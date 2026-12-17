@@ -82,12 +82,17 @@ public static class FurconInteriors
     }
 
     /// <summary>Whether a point is within <paramref name="reach"/> m of the bar's counter (the counter's near face, so its half width and depth count).</summary>
-    public static bool AtBar(InsideAt at, float reach)
+    public static bool AtBar(InsideAt at, float reach) => AtCounter(at, RoomType.ConBar, FurnitureType.BarCounter, reach);
+
+    /// <summary>Whether a point is within <paramref name="reach"/> m of a lobby's con desk (the dealers' stalls are the same piece, in their hall).</summary>
+    public static bool AtDesk(InsideAt at, float reach) => AtCounter(at, RoomType.Lobby, FurnitureType.ConDesk, reach);
+
+    private static bool AtCounter(InsideAt at, RoomType room, FurnitureType type, float reach)
     {
-        if (at.Room.Type != RoomType.ConBar) return false;
+        if (at.Room.Type != room) return false;
         foreach (var p in at.Layout.Furniture)
         {
-            if (p.Type != FurnitureType.BarCounter || p.Floor != at.Floor || !at.Room.Holds(p.X, p.Z)) continue;
+            if (p.Type != type || p.Floor != at.Floor || !at.Room.Holds(p.X, p.Z)) continue;
             // in the counter's own frame the front is +Z: how far the point is from the counter's rectangle
             var local = new Basis(Vector3.Up, p.Turns * Mathf.Pi / 2).Inverse() * new Vector3(at.Local.X - p.X, 0, at.Local.Z - p.Z);
             float dx = Mathf.Max(Mathf.Abs(local.X) - p.W / 2, 0), dz = Mathf.Max(Mathf.Abs(local.Z) - p.D / 2, 0);

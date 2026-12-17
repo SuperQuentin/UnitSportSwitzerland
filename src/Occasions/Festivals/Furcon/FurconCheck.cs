@@ -298,6 +298,36 @@ public partial class FurconCheck : ChatProbe
         FurconInteriors.Override = _ => Put(hotel, hotel.Below, loungeIdx = hotel.Floors[hotel.Below].Rooms.FindIndex(r => r.Type == Interiors.RoomType.FurLounge), 0, 0);
         Expect(svc.ServeDrink(Peer, 1) != null, "away from the counter nothing is served");
 
+        // ---- the con desk: registration -----------------------------------------------------------------------------
+        var toasts = new List<string>();
+        var toastBefore = svc.Toast;
+        svc.Toast = t => { toasts.Add(t); toastBefore?.Invoke(t); };
+        int Badges() => Enumerable.Range(0, Items.Inventory.Size).Where(i => _items.Inventory[i].Id == Items.ItemId.ConBadge).Sum(i => _items.Inventory[i].Count);
+        Expect(svc.ServeRegister(Peer) == "Come to the con desk." && !svc.MyBadge, "away from a con desk nobody is registered");
+        var stall = hotel.Furniture.First(f => f.Type == FurnitureType.ConDesk && hotel.Floors[f.Floor].Rooms.Any(r => r.Type == Interiors.RoomType.DealersHall && r.Holds(f.X, f.Z)));
+        FurconInteriors.Override = _ => Before(hotel, stall);
+        Expect(svc.ServeRegister(Peer) == "Come to the con desk.", "a dealer's stall, the same piece, is no con desk");
+        int badges = Badges();
+        foreach (var (l, name) in new[] { (hotel, "hotel"), (hostel, "hostel") })
+        {
+            var desk = l.Furniture.FirstOrDefault(f => f.Type == FurnitureType.ConDesk && l.Floors[f.Floor].Rooms.Any(r => r.Type == Interiors.RoomType.Lobby && r.Holds(f.X, f.Z)));
+            Expect(desk != null, $"the {name}'s lobby has a con desk");
+            if (desk == null) continue;
+            FurconInteriors.Override = _ => Before(l, desk);
+            toasts.Clear();
+            string? no = svc.ServeRegister(Peer);
+            string said = toasts.LastOrDefault() ?? "(nothing)";
+            Expect(no == null && said.StartsWith(l == hotel ? "Welcome to" : "You are registered already"), $"the {name}'s desk {(l == hotel ? "registers" : "knows a registered visitor")} ({no ?? said})");
+        }
+        Expect(svc.Registrations == 1 && Badges() == badges + 1 && svc.MyBadge, $"one registration, one badge ({svc.Registrations}, {Badges() - badges})");
+        svc.Toast = toastBefore;
+
+        InsideAt Before(InteriorLayout l, FurniturePlan f)
+        {
+            var at = new Vector3(f.X, 0, f.Z) + new Basis(Vector3.Up, f.Turns * Mathf.Pi / 2) * new Vector3(0, 0, f.D / 2 + 0.7f);
+            return Put(l, f.Floor, l.Floors[f.Floor].Rooms.FindIndex(r => r.Holds(f.X, f.Z)), at.X, at.Z);
+        }
+
         FurconInteriors.Override = null;
         FurconInteriors.Clear();
         Expect(svc.PlaceOf(FurconPlace.Dining)?.Interior == null, "the places are forgotten with the interiors");

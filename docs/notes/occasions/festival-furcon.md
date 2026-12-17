@@ -353,7 +353,7 @@ Server-run guests (`FurconBrain`, an `IBotBrain` on the bot framework, `bots/bot
   1. A playtest reset made from inside the hotel put the body on the square but left its `InteriorKey`, so no street door let the player in again for the rest of the session.
      `InteriorManager.BeforeMove` now drops the indoor state of a player who is no longer in the interiors' space, whoever moved them.
   2. Offline the bots' bodies move on the player's peer, and `BeforeMove`/`AfterMove` ran for them on the local player's state (the bodies let through, the interior stood in): a bot in the
-     doorway kept the player out. They are the local player's alone now; a bot goes through by `BotCross`.
+     doorway kept the player out. They are the local player's alone now; a bot goes through by `BotPass` (`bots/interiors`).
   3. Bots were solid to each other and all came back to one point 0.8 m inside the sill, where the arrivals appear. A bot on a visit (`FootPlayer.PassingDoor`, set by `BotVisit`) and any
      other body now pass through each other; the local player passes through every bot at a street door and anywhere in a convention building (`InteriorManager.BotGivesWay`, by place, so it holds
      for the remote copies on a client). Players stay solid to each other. Each bot keeps to its right in the doorway, steps aside after four tries without headway and gives a walk in up after twelve.
@@ -361,6 +361,10 @@ Server-run guests (`FurconBrain`, an `IBotBrain` on the bot framework, `bots/bot
   The falls "through the world indoors" beside the door were the same crowd shoving bots out through the hole: one past the sill is now crossed out.
   The side door `2658_1176_185_4` that was always locked is gone: see "Street doors" above.
   Checks: `tools/botdoorcrowdcheck.sh` (net tier: a client among 12 remote bots at a shop door of the town fixture), `--botindoorsolo --botdoorcrowd` (quick tier, offline, 30 bots), and by hand on the `X:` tiles `--furconbots --botdoor` (all four events).
+- **The con desk registers** (`FurconService.Desk.cs`, #2342): until then the desk was furniture with no prompt and nothing behind it. E at the desk of either lobby: a toast of welcome with what is on now, the
+  convention badge in the pack, once an edition (the mark `conbadge` in the festival record on the server, as the Jazz pass); asked again, at either desk, "You are registered already". The server judges the place
+  (`FurconInteriors.AtDesk`, 2.6 m, a lobby's desk only: a dealer's stall is the same piece). The prompt says which of the two it is. Checks: `--furconcheck`, `tools/furconnetcheck.sh` (refused from the grass), and by
+  hand on the `X:` tiles `tools/furcondeskcheck.sh` (a client, or `MODE=offline`): the door, the walk to both desks, the key, the answer, and `/tp` to bots inside and outside.
 - **Gaps**: ground floor only; no pool; bots never trade; real-tile checks are by hand, not in the tiers; the pictures show bots queueing along walls at the edge of the lit area.
 
 ## Phase 7a: what was sound and what was not
