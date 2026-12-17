@@ -2079,3 +2079,12 @@ In a window, Cartoon, `--date 2027-07-15 --occasion none`, at Chéserex (`--at 2
 - [ ] Walk along the street → hedges, fences and low walls line the gardens 1.6 m off the road, with a gate at each front door and an opening at each garage; walk into a fence → it stops you, walk through a gate → it does not
 - [ ] Drive a car along the street and into a hedge → it collides; drive up a gravel drive → no bump at its edge
 - [ ] Compare with `--noplotedges` at the same spot → only the plot edges, drives, paths and letterboxes differ
+
+## Zone and speed signs at zone boundaries (PR [#2534](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2534), [#2523](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2523))
+
+Needs road tiles rebuilt with the v9 OSM overlay (the D: tiles have no zones yet: no zone signs there). On the E: copy of Nyon
+(`--chunks E:/UnitSportSwitzerland/scratch/s4/2523/chunks`), in a window, Cartoon, `--date 2027-07-15 --occasion none`:
+- [ ] Drive from the 50 road into a Zone 30 side street (`--at 2505377,1138280`) → the "ZONE 30" panel stands on your right as you turn in; drive back out → "end of zone" on your right, struck through
+- [ ] Walk the old town's Begegnungszone (`--at 2506439,1138352`) → the "ZONE DE RENCONTRE" 20 panel at its entries, in French; nothing at junctions inside the zone
+- [ ] Read a panel from 10 m → its words and number are legible and not mirrored; drive past it → it does not block the lane
+- [ ] Compare with `--no-zone-signs` at the same spot → only the zone panels differ
