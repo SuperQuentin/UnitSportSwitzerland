@@ -45,13 +45,13 @@ public static partial class HumanMeshBuilder
     /// </summary>
     private static void Sing(ref DanceCh ch, in Beat t, bool mv)
     {
-        float dip = DDip(t.B);
-        ch.Px = 0.04f * t.E; ch.Py = -0.025f - 0.015f * dip; ch.Tilt = 0.012f * t.E;
-        ch.Phi = -0.05f * t.E; ch.Psi = 0.07f * t.D; ch.PhH = 0.06f * t.E; ch.ThN = -0.06f + 0.04f * dip;
+        float dip = DDip(t.B), sway = DCos(t.C * 0.5f);
+        ch.Px = 0.04f * sway; ch.Py = -0.025f - 0.015f * dip; ch.Tilt = 0.012f * sway;
+        ch.Phi = -0.05f * sway; ch.Psi = 0.07f * t.D; ch.PhH = 0.06f * sway; ch.ThN = -0.06f + 0.04f * dip;
         Aim(ref ch, -1f, 0.20f, -0.30f, 0.12f, HLow(-1f));
         Aim(ref ch, 1f, 0.22f, -0.28f - 0.04f * dip, 0.14f, HLow(1f));
         Planted(ref ch, 0.11f, 0.15f);
-        HeelUp(ref ch, -1f, 0.02f * Mathf.Max(0f, t.E)); HeelUp(ref ch, 1f, 0.02f * Mathf.Max(0f, -t.E));
+        HeelUp(ref ch, -1f, 0.02f * Mathf.Max(0f, sway)); HeelUp(ref ch, 1f, 0.02f * Mathf.Max(0f, -sway));
         if (mv) MovingScale(ref ch, 0.5f, 0.4f);
     }
 
