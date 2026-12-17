@@ -74,8 +74,9 @@ public partial class StreetSignCheck : Node
             foreach (var p in posts.Where(p => p.Kind <= StreetSignKind.NoEntry).Take(4)) GD.Print($"[signs]   {p.Kind} at {Lv95(id, p.Foot)} facing {Heading(p.Facing)}");
             foreach (var p in zones.Take(8))
             {
-                // a driver's eye 14 m before the sign, 1.5 m in from the kerb: where a before/after shot stands (#2523)
-                var cam = p.Foot + p.Facing * 14f + StreetSignPlan.RightOf(p.Facing) * 2.5f;
+                // a driver's eye 12 m before the sign, on the road 3 m to its left (RightOf(facing) is the drivers' right):
+                // where a before/after shot stands (#2523)
+                var cam = p.Foot + p.Facing * 12f - StreetSignPlan.RightOf(p.Facing) * 3f;
                 GD.Print($"[signs]   {p.Kind} at {Lv95(id, p.Foot)} facing {Heading(p.Facing)}; aim --at {Lv95(id, cam)} yaw {Heading(p.Foot - cam)}");
             }
             if (addr != null && addr.Entrances.Length > 50)

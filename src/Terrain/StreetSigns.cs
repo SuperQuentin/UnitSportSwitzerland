@@ -199,8 +199,8 @@ public static class StreetSignBuilder
             case StreetSignKind.Pedestrian or StreetSignKind.PedestrianEnd:
                 Words(f, french ? "ZONE" : "FUSSGÄNGER-", 0.32f, 0.07f, mark, ink);
                 Words(f, french ? "PIÉTONNE" : "ZONE", 0.24f, 0.07f, mark, ink);
-                body.Disc(f, 0.22f, 0.002f, blue, 28);
-                Walker(f, body, 0f, -0.1f, 0.3f, White, 0.004f);
+                body.Disc(f.TranslatedLocal(new Vector3(0, -0.08f, 0)), 0.2f, 0.002f, blue, 28);
+                Walker(f, body, -0.02f, -0.23f, 0.3f, White, 0.004f);
                 break;
             default:   // Urban50, Urban50End
                 Limit(f, body, ink, "50", 0.1f, 0.22f, ring, mark);
@@ -233,14 +233,28 @@ public static class StreetSignBuilder
         Text(f.TranslatedLocal(new Vector3(0, y, 0)), text, band, 0.006f, colour, ink);
     }
 
-    /// <summary>A walking figure <paramref name="h"/> tall standing at (<paramref name="x"/>, <paramref name="y"/>): head, body, legs apart.</summary>
+    /// <summary>
+    /// A walking figure <paramref name="h"/> tall, its feet at (<paramref name="x"/>, <paramref name="y"/>), as the signs draw
+    /// a pedestrian (SSV 2.61's walker): the head, a torso leaning into the stride, an arm swung each way, the legs apart.
+    /// </summary>
     private static void Walker(Transform3D f, SignMesh body, float x, float y, float h, Color col, float z = 0.003f)
     {
         var at = f.TranslatedLocal(new Vector3(x, y, 0));
-        body.Disc(at.TranslatedLocal(new Vector3(0.02f * h, 0.9f * h, 0)), 0.1f * h, z, col, 12);
-        body.Rect(at, -0.08f * h, 0.38f * h, 0.1f * h, 0.78f * h, z, col);
-        body.Poly(at, z, col, new Vector2(-0.06f * h, 0.4f * h), new Vector2(0.02f * h, 0.4f * h), new Vector2(-0.16f * h, 0), new Vector2(-0.26f * h, 0));
-        body.Poly(at, z, col, new Vector2(0.0f, 0.4f * h), new Vector2(0.09f * h, 0.4f * h), new Vector2(0.28f * h, 0), new Vector2(0.18f * h, 0));
+        Vector2 P(float u, float v) => new(u * h, v * h);
+        body.Disc(at.TranslatedLocal(new Vector3(0.05f * h, 0.9f * h, 0)), 0.085f * h, z, col, 14);
+        Limb(at, body, P(0.0f, 0.46f), P(0.05f, 0.76f), 0.15f * h, col, z);    // torso
+        Limb(at, body, P(0.04f, 0.72f), P(0.2f, 0.5f), 0.07f * h, col, z);     // the arm swung forward
+        Limb(at, body, P(0.02f, 0.72f), P(-0.14f, 0.52f), 0.07f * h, col, z);  // and back
+        Limb(at, body, P(0.0f, 0.46f), P(0.17f, 0.02f), 0.09f * h, col, z);    // the leading leg
+        Limb(at, body, P(0.0f, 0.46f), P(-0.15f, 0.03f), 0.09f * h, col, z);   // the trailing leg
+    }
+
+    /// <summary>A limb: a bar <paramref name="w"/> wide from <paramref name="a"/> to <paramref name="b"/> in the frame's plane.</summary>
+    private static void Limb(Transform3D f, SignMesh body, Vector2 a, Vector2 b, float w, Color col, float z)
+    {
+        var n = (b - a).Normalized();
+        var side = new Vector2(-n.Y, n.X) * (w / 2);
+        body.Poly(f, z, col, a - side, b - side, b + side, a + side);
     }
 
     // ---- text ----------------------------------------------------------------------------------------------------
