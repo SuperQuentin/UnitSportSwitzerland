@@ -73,13 +73,12 @@ public static partial class InteriorGenerator
         return (layout, InteriorMeshBuilder.Build(layout));
     }
 
-    /// <summary>The convention's dining table: 2.4 x 0.9 m, a chair every 0.6 m on both sides, in a small hall under a ceiling lamp (#2342).</summary>
-    [Showcase("Furcon", "Banquet table and lamp")]
+    /// <summary>The convention's dining table: 2.4 x 0.9 m, a chair every 0.6 m on both sides, in the open (a room's walls and ceiling would hide it from the viewer's camera; the lamp is in --furconshots' ballroom and dining pictures) (#2342).</summary>
+    [Showcase("Furcon", "Banquet table")]
     private static Node3D ShowcaseBanquet()
     {
         var layout = new InteriorLayout { StoreyHeight = 3f, Type = BuildingType.ConHotel };
         var room = new RoomPlan { Type = RoomType.ConDining, X0 = -3.5f, Z0 = -3f, X1 = 3.5f, Z1 = 3f };
-        layout.Floors.Add(new FloorPlan { Rooms = { room } });
         var (_, parts) = TableGroup(ConTableLen, ConTableDep, true, true);
         PutGroup(layout, 0, room, parts, 0, 0, 0, new List<RectPlan>());
         var node = InteriorNode.Create(layout, InteriorMeshBuilder.Build(layout), Styles.StyleKit.Material(Styles.MaterialRole.Interior), Transform3D.Identity);
