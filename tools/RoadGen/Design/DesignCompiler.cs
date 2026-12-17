@@ -143,8 +143,22 @@ public sealed class CompiledDesign
         Cantons: Cantons, Decorate: Zones.MarkBorders, GantryFacts: Path.Combine(tempDir, "gantry_facts.tsv"),
         Rules: Rules);
 
-    /// <summary>The rules the design's tiles are built under (#2265: its <c>rules</c>); null = Switzerland's, the units' own.</summary>
-    public Func<TileId, RulesProfileId>? Rules => Design.RulesId is var rules and not RulesProfileId.Switzerland ? _ => rules : null;
+    /// <summary>
+    /// The rules the design's tiles are built under (#2265: its <c>rules</c>; #2482: a zone's own, <see cref="DesignZone.Rules"/>);
+    /// null = Switzerland's everywhere, the units' own.
+    /// </summary>
+    public Func<TileId, RulesProfileId>? Rules
+    {
+        get
+        {
+            var rules = Design.RulesId;
+            var zoned = new Dictionary<TileId, RulesProfileId>();
+            foreach (var z in Design.Zones)
+                if (z.Rules is { } name && RulesProfile.TryParse(name, out var id)) zoned[new TileId(MinTileE + z.TileE, MinTileN + z.TileN)] = id;
+            if (zoned.Count == 0) return rules is not RulesProfileId.Switzerland ? _ => rules : null;
+            return tile => zoned.TryGetValue(tile, out var id) ? id : rules;
+        }
+    }
 
     /// <summary>The km tiles a road's pieces lie in, as the build cuts it.</summary>
     public IEnumerable<TileId> TilesOf(CompiledRoad road) => DesignCompiler.SplitAtTiles(road.Points).Select(p => p.Tile).Distinct();
@@ -176,7 +190,8 @@ public static class DesignCompiler
         for (int e = e0; e <= e1; e++)
             for (int n = n0; n <= n1; n++)
                 if (!omit.Contains((e, n))) tiles.Add(new TileId(e, n));
-        var zones = new DesignZones(e0, e1, n0, n1, design.Zones.ToDictionary(z => (e0 + z.TileE, n0 + z.TileN), z => z.Canton));
+        var zones = new DesignZones(e0, e1, n0, n1, design.Zones.Where(z => z.Canton.Length > 0)
+            .ToDictionary(z => (e0 + z.TileE, n0 + z.TileN), z => z.Canton));
         (double E, double N) Lv95(DesignPoint p) => (p.E + oe, p.N + on);
 
         var roads = design.Roads.Select(r =>

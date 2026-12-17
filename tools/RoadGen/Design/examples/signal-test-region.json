@@ -9,7 +9,7 @@
   "area": {
     "origin": [2910000, 1316000],
     "tilesE": 8,
-    "tilesN": 9,
+    "tilesN": 16,
     "ground": 500,
     "spawn": [3000, 6500],
     "omit": [
@@ -22,23 +22,47 @@
         "tileN": 3
       },
       {
+        "tileE": 0,
+        "tileN": 9
+      },
+      {
+        "tileE": 0,
+        "tileN": 10
+      },
+      {
         "tileE": 1,
         "tileN": 0
       },
       {
         "tileE": 1,
         "tileN": 2
+      },
+      {
+        "tileE": 1,
+        "tileN": 9
+      },
+      {
+        "tileE": 1,
+        "tileN": 10
       },
       {
         "tileE": 2,
         "tileN": 0
       },
       {
-        "tileE": 3,
-        "tileN": 0
+        "tileE": 2,
+        "tileN": 9
+      },
+      {
+        "tileE": 2,
+        "tileN": 10
       },
       {
         "tileE": 3,
+        "tileN": 0
+      },
+      {
+        "tileE": 3,
         "tileN": 1
       },
       {
@@ -46,6 +70,14 @@
         "tileN": 2
       },
       {
+        "tileE": 3,
+        "tileN": 9
+      },
+      {
+        "tileE": 3,
+        "tileN": 10
+      },
+      {
         "tileE": 4,
         "tileN": 0
       },
@@ -60,6 +92,14 @@
       {
         "tileE": 4,
         "tileN": 3
+      },
+      {
+        "tileE": 4,
+        "tileN": 9
+      },
+      {
+        "tileE": 4,
+        "tileN": 10
       },
       {
         "tileE": 5,
@@ -78,6 +118,14 @@
         "tileN": 3
       },
       {
+        "tileE": 5,
+        "tileN": 9
+      },
+      {
+        "tileE": 5,
+        "tileN": 10
+      },
+      {
         "tileE": 6,
         "tileN": 0
       },
@@ -94,6 +142,34 @@
         "tileN": 3
       },
       {
+        "tileE": 6,
+        "tileN": 9
+      },
+      {
+        "tileE": 6,
+        "tileN": 10
+      },
+      {
+        "tileE": 6,
+        "tileN": 11
+      },
+      {
+        "tileE": 6,
+        "tileN": 12
+      },
+      {
+        "tileE": 6,
+        "tileN": 13
+      },
+      {
+        "tileE": 6,
+        "tileN": 14
+      },
+      {
+        "tileE": 6,
+        "tileN": 15
+      },
+      {
         "tileE": 7,
         "tileN": 0
       },
@@ -108,6 +184,34 @@
       {
         "tileE": 7,
         "tileN": 3
+      },
+      {
+        "tileE": 7,
+        "tileN": 9
+      },
+      {
+        "tileE": 7,
+        "tileN": 10
+      },
+      {
+        "tileE": 7,
+        "tileN": 11
+      },
+      {
+        "tileE": 7,
+        "tileN": 12
+      },
+      {
+        "tileE": 7,
+        "tileN": 13
+      },
+      {
+        "tileE": 7,
+        "tileN": 14
+      },
+      {
+        "tileE": 7,
+        "tileN": 15
       }
     ]
   },
@@ -3366,6 +3470,720 @@
           "lanes": 1
         }
       ]
+    },
+    {
+      "id": "ON-H0",
+      "points": [[100, 11500], [500, 11500]],
+      "class": "6m Strasse",
+      "importance": "Verbindungsstrasse",
+      "owner": "Gemeinde",
+      "highway": "tertiary",
+      "sidewalk": "both"
+    },
+    {
+      "id": "ON-H1",
+      "points": [[500, 11500], [1500, 11500]],
+      "class": "6m Strasse",
+      "importance": "Verbindungsstrasse",
+      "owner": "Gemeinde",
+      "highway": "tertiary",
+      "sidewalk": "both"
+    },
+    {
+      "id": "ON-H2",
+      "points": [[1500, 11500], [2500, 11500]],
+      "class": "6m Strasse",
+      "importance": "Verbindungsstrasse",
+      "owner": "Gemeinde",
+      "highway": "tertiary",
+      "sidewalk": "both"
+    },
+    {
+      "id": "ON-H3",
+      "points": [[2500, 11500], [2900, 11500]],
+      "class": "6m Strasse",
+      "importance": "Verbindungsstrasse",
+      "owner": "Gemeinde",
+      "highway": "tertiary",
+      "sidewalk": "both"
+    },
+    {
+      "id": "ON-V10",
+      "points": [[500, 11100], [500, 11500]],
+      "class": "4m Strasse",
+      "importance": "k_W",
+      "owner": "Gemeinde",
+      "highway": "residential",
+      "sidewalk": "both"
+    },
+    {
+      "id": "ON-V11",
+      "points": [[500, 11500], [500, 11900]],
+      "class": "4m Strasse",
+      "importance": "k_W",
+      "owner": "Gemeinde",
+      "highway": "residential",
+      "sidewalk": "both"
+    },
+    {
+      "id": "ON-V20",
+      "points": [[1500, 11500], [1500, 11900]],
+      "class": "4m Strasse",
+      "importance": "k_W",
+      "owner": "Gemeinde",
+      "highway": "residential",
+      "sidewalk": "both"
+    },
+    {
+      "id": "ON-V30",
+      "points": [[2500, 11100], [2500, 11500]],
+      "class": "4m Strasse",
+      "importance": "k_W",
+      "owner": "Gemeinde",
+      "highway": "residential",
+      "sidewalk": "both"
+    },
+    {
+      "id": "ON-V31",
+      "points": [[2500, 11500], [2500, 11900]],
+      "class": "4m Strasse",
+      "importance": "k_W",
+      "owner": "Gemeinde",
+      "highway": "residential",
+      "sidewalk": "both"
+    },
+    {
+      "id": "ON-G0",
+      "points": [[100, 12500], [500, 12500]],
+      "class": "6m Strasse",
+      "importance": "Verbindungsstrasse",
+      "owner": "Gemeinde",
+      "highway": "tertiary",
+      "sidewalk": "both"
+    },
+    {
+      "id": "ON-G1",
+      "points": [[500, 12500], [900, 12500]],
+      "class": "6m Strasse",
+      "importance": "Verbindungsstrasse",
+      "owner": "Gemeinde",
+      "highway": "tertiary",
+      "sidewalk": "both"
+    },
+    {
+      "id": "ON-K0",
+      "points": [[1100, 12500], [1500, 12500]],
+      "class": "4m Strasse",
+      "importance": "k_W",
+      "owner": "Gemeinde",
+      "highway": "residential",
+      "sidewalk": "both"
+    },
+    {
+      "id": "ON-K1",
+      "points": [[1500, 12500], [1900, 12500]],
+      "class": "4m Strasse",
+      "importance": "k_W",
+      "owner": "Gemeinde",
+      "highway": "residential",
+      "sidewalk": "both"
+    },
+    {
+      "id": "ON-W10",
+      "points": [[500, 12100], [500, 12500]],
+      "class": "4m Strasse",
+      "importance": "k_W",
+      "owner": "Gemeinde",
+      "highway": "residential",
+      "sidewalk": "both"
+    },
+    {
+      "id": "ON-W11",
+      "points": [[500, 12500], [500, 12900]],
+      "class": "4m Strasse",
+      "importance": "k_W",
+      "owner": "Gemeinde",
+      "highway": "residential",
+      "sidewalk": "both"
+    },
+    {
+      "id": "ON-W20",
+      "points": [[1500, 12100], [1500, 12500]],
+      "class": "4m Strasse",
+      "importance": "k_W",
+      "owner": "Gemeinde",
+      "highway": "residential",
+      "sidewalk": "both"
+    },
+    {
+      "id": "ON-W21",
+      "points": [[1500, 12500], [1500, 12900]],
+      "class": "4m Strasse",
+      "importance": "k_W",
+      "owner": "Gemeinde",
+      "highway": "residential",
+      "sidewalk": "both"
+    },
+    {
+      "id": "ON-L0",
+      "points": [[2100, 12500], [2500, 12500]],
+      "class": "8m Strasse",
+      "importance": "Durchgangsstrasse",
+      "owner": "Gemeinde",
+      "highway": "secondary",
+      "sidewalk": "both"
+    },
+    {
+      "id": "ON-L1",
+      "points": [[2500, 12500], [2900, 12500]],
+      "class": "8m Strasse",
+      "importance": "Durchgangsstrasse",
+      "owner": "Gemeinde",
+      "highway": "secondary",
+      "sidewalk": "both"
+    },
+    {
+      "id": "ON-W30",
+      "points": [[2500, 12100], [2500, 12500]],
+      "class": "8m Strasse",
+      "importance": "Durchgangsstrasse",
+      "owner": "Gemeinde",
+      "highway": "secondary",
+      "sidewalk": "both"
+    },
+    {
+      "id": "ON-W31",
+      "points": [[2500, 12500], [2500, 12900]],
+      "class": "8m Strasse",
+      "importance": "Durchgangsstrasse",
+      "owner": "Gemeinde",
+      "highway": "secondary",
+      "sidewalk": "both"
+    },
+    {
+      "id": "ON-OE0",
+      "points": [[3100, 12300], [3500, 12300]],
+      "class": "8m Strasse",
+      "importance": "Durchgangsstrasse",
+      "owner": "Gemeinde",
+      "highway": "secondary",
+      "oneWay": "yes",
+      "sidewalk": "both"
+    },
+    {
+      "id": "ON-OE1",
+      "points": [[3500, 12300], [3900, 12300]],
+      "class": "8m Strasse",
+      "importance": "Durchgangsstrasse",
+      "owner": "Gemeinde",
+      "highway": "secondary",
+      "oneWay": "yes",
+      "sidewalk": "both"
+    },
+    {
+      "id": "ON-ON0",
+      "points": [[3500, 11900], [3500, 12300]],
+      "class": "8m Strasse",
+      "importance": "Durchgangsstrasse",
+      "owner": "Gemeinde",
+      "highway": "secondary",
+      "oneWay": "yes",
+      "sidewalk": "both"
+    },
+    {
+      "id": "ON-ON1",
+      "points": [[3500, 12300], [3500, 12700]],
+      "class": "8m Strasse",
+      "importance": "Durchgangsstrasse",
+      "owner": "Gemeinde",
+      "highway": "secondary",
+      "oneWay": "yes",
+      "sidewalk": "both"
+    },
+    {
+      "id": "ON-BW",
+      "points": [[100, 13500], [1000, 13500]],
+      "class": "10m Strasse",
+      "importance": "Durchgangsstrasse",
+      "owner": "Gemeinde",
+      "highway": "primary",
+      "sidewalk": "both",
+      "stretches": [
+        {
+          "from": 0,
+          "to": 900,
+          "lanes": 6,
+          "turnForward": [["left"], ["through"], ["through", "right"]],
+          "turnBackward": [["left"], ["through"], ["through", "right"]]
+        }
+      ]
+    },
+    {
+      "id": "ON-BE",
+      "points": [[1000, 13500], [1900, 13500]],
+      "class": "10m Strasse",
+      "importance": "Durchgangsstrasse",
+      "owner": "Gemeinde",
+      "highway": "primary",
+      "sidewalk": "both",
+      "stretches": [
+        {
+          "from": 0,
+          "to": 900,
+          "lanes": 6,
+          "turnForward": [["left"], ["through"], ["through", "right"]],
+          "turnBackward": [["left"], ["through"], ["through", "right"]]
+        }
+      ]
+    },
+    {
+      "id": "ON-BS",
+      "points": [[1000, 13100], [1000, 13500]],
+      "class": "10m Strasse",
+      "importance": "Durchgangsstrasse",
+      "owner": "Gemeinde",
+      "highway": "primary",
+      "sidewalk": "both",
+      "stretches": [
+        {
+          "from": 0,
+          "to": 400,
+          "lanes": 6,
+          "turnForward": [["left"], ["through"], ["through", "right"]],
+          "turnBackward": [["left"], ["through"], ["through", "right"]]
+        }
+      ]
+    },
+    {
+      "id": "ON-BN",
+      "points": [[1000, 13500], [1000, 13900]],
+      "class": "10m Strasse",
+      "importance": "Durchgangsstrasse",
+      "owner": "Gemeinde",
+      "highway": "primary",
+      "sidewalk": "both",
+      "stretches": [
+        {
+          "from": 0,
+          "to": 400,
+          "lanes": 6,
+          "turnForward": [["left"], ["through"], ["through", "right"]],
+          "turnBackward": [["left"], ["through"], ["through", "right"]]
+        }
+      ]
+    },
+    {
+      "id": "ON-TNs",
+      "points": [[3007, 13100], [3007, 13500]],
+      "class": "10m Strasse",
+      "importance": "Durchgangsstrasse",
+      "owner": "Gemeinde",
+      "highway": "primary",
+      "oneWay": "yes",
+      "sidewalk": "both",
+      "divided": true,
+      "stretches": [
+        {
+          "from": 0,
+          "to": 400,
+          "lanesForward": 4,
+          "turnForward": [[], ["left"], ["through"], ["through", "right"]],
+          "width": 12.25,
+          "busLeft": "+"
+        }
+      ]
+    },
+    {
+      "id": "ON-TNn",
+      "points": [[3007, 13500], [3007, 13900]],
+      "class": "10m Strasse",
+      "importance": "Durchgangsstrasse",
+      "owner": "Gemeinde",
+      "highway": "primary",
+      "oneWay": "yes",
+      "sidewalk": "both",
+      "divided": true,
+      "stretches": [
+        {
+          "from": 0,
+          "to": 400,
+          "lanesForward": 4,
+          "turnForward": [[], ["left"], ["through"], ["through", "right"]],
+          "width": 12.25,
+          "busLeft": "+"
+        }
+      ]
+    },
+    {
+      "id": "ON-TSn",
+      "points": [[2993, 13900], [2993, 13500]],
+      "class": "10m Strasse",
+      "importance": "Durchgangsstrasse",
+      "owner": "Gemeinde",
+      "highway": "primary",
+      "oneWay": "yes",
+      "sidewalk": "both",
+      "divided": true,
+      "stretches": [
+        {
+          "from": 0,
+          "to": 400,
+          "lanesForward": 4,
+          "turnForward": [[], ["left"], ["through"], ["through", "right"]],
+          "width": 12.25,
+          "busLeft": "+"
+        }
+      ]
+    },
+    {
+      "id": "ON-TSs",
+      "points": [[2993, 13500], [2993, 13100]],
+      "class": "10m Strasse",
+      "importance": "Durchgangsstrasse",
+      "owner": "Gemeinde",
+      "highway": "primary",
+      "oneWay": "yes",
+      "sidewalk": "both",
+      "divided": true,
+      "stretches": [
+        {
+          "from": 0,
+          "to": 400,
+          "lanesForward": 4,
+          "turnForward": [[], ["left"], ["through"], ["through", "right"]],
+          "width": 12.25,
+          "busLeft": "+"
+        }
+      ]
+    },
+    {
+      "id": "ON-XW",
+      "points": [[2100, 13500], [2993, 13500]],
+      "class": "8m Strasse",
+      "importance": "Durchgangsstrasse",
+      "owner": "Gemeinde",
+      "highway": "secondary",
+      "sidewalk": "both",
+      "stretches": [
+        {
+          "from": 0,
+          "to": 893,
+          "turnForward": [["left"], ["through", "right"]]
+        }
+      ]
+    },
+    {
+      "id": "ON-XM",
+      "points": [[2993, 13500], [3007, 13500]],
+      "class": "8m Strasse",
+      "importance": "Durchgangsstrasse",
+      "owner": "Gemeinde",
+      "highway": "secondary",
+      "sidewalk": "both"
+    },
+    {
+      "id": "ON-XE",
+      "points": [[3007, 13500], [3900, 13500]],
+      "class": "8m Strasse",
+      "importance": "Durchgangsstrasse",
+      "owner": "Gemeinde",
+      "highway": "secondary",
+      "sidewalk": "both",
+      "stretches": [
+        {
+          "from": 0,
+          "to": 893,
+          "turnBackward": [["left"], ["through", "right"]]
+        }
+      ]
+    },
+    {
+      "id": "ON-ADW",
+      "points": [[4100, 11500], [4500, 11500]],
+      "class": "10m Strasse",
+      "importance": "Durchgangsstrasse",
+      "owner": "Kanton",
+      "highway": "primary",
+      "sidewalk": "yes",
+      "stretches": [
+        {
+          "from": 0,
+          "to": 400,
+          "lanes": 5,
+          "lanesForward": 2,
+          "lanesBackward": 3,
+          "turnForward": [["through"], ["through", "right"]]
+        }
+      ]
+    },
+    {
+      "id": "ON-ADE",
+      "points": [[4500, 11500], [4900, 11500]],
+      "class": "10m Strasse",
+      "importance": "Durchgangsstrasse",
+      "owner": "Kanton",
+      "highway": "primary",
+      "sidewalk": "yes",
+      "stretches": [
+        {
+          "from": 0,
+          "to": 400,
+          "lanes": 5,
+          "lanesForward": 2,
+          "lanesBackward": 3,
+          "turnBackward": [["left"], ["through"], ["through"]]
+        }
+      ]
+    },
+    {
+      "id": "ON-ADS",
+      "points": [[4500, 11100], [4500, 11500]],
+      "class": "8m Strasse",
+      "importance": "Verbindungsstrasse",
+      "owner": "Gemeinde",
+      "highway": "secondary",
+      "sidewalk": "yes",
+      "stretches": [
+        {
+          "from": 0,
+          "to": 400,
+          "lanes": 3,
+          "lanesForward": 2,
+          "lanesBackward": 1,
+          "turnForward": [["left"], ["right"]]
+        }
+      ]
+    },
+    {
+      "id": "ON-MDW",
+      "points": [[4100, 12500], [4500, 12500]],
+      "class": "10m Strasse",
+      "importance": "Durchgangsstrasse",
+      "owner": "Kanton",
+      "highway": "primary",
+      "profile": [
+        {
+          "kind": "sidewalk",
+          "width": 2
+        },
+        {
+          "kind": "lane",
+          "width": 3.5,
+          "travel": "backward"
+        },
+        {
+          "kind": "lane",
+          "width": 3.5,
+          "travel": "backward"
+        },
+        {
+          "kind": "island",
+          "width": 4
+        },
+        {
+          "kind": "lane",
+          "width": 3.5,
+          "travel": "forward"
+        },
+        {
+          "kind": "lane",
+          "width": 3.5,
+          "travel": "forward"
+        },
+        {
+          "kind": "sidewalk",
+          "width": 2
+        }
+      ]
+    },
+    {
+      "id": "ON-MDE",
+      "points": [[4500, 12500], [4900, 12500]],
+      "class": "10m Strasse",
+      "importance": "Durchgangsstrasse",
+      "owner": "Kanton",
+      "highway": "primary",
+      "profile": [
+        {
+          "kind": "sidewalk",
+          "width": 2
+        },
+        {
+          "kind": "lane",
+          "width": 3.5,
+          "travel": "backward"
+        },
+        {
+          "kind": "lane",
+          "width": 3.5,
+          "travel": "backward"
+        },
+        {
+          "kind": "island",
+          "width": 4
+        },
+        {
+          "kind": "lane",
+          "width": 3.5,
+          "travel": "forward"
+        },
+        {
+          "kind": "lane",
+          "width": 3.5,
+          "travel": "forward"
+        },
+        {
+          "kind": "sidewalk",
+          "width": 2
+        }
+      ]
+    },
+    {
+      "id": "ON-MDS",
+      "points": [[4500, 12100], [4500, 12500]],
+      "class": "8m Strasse",
+      "importance": "Verbindungsstrasse",
+      "owner": "Gemeinde",
+      "highway": "secondary",
+      "sidewalk": "yes"
+    },
+    {
+      "id": "ON-MDN",
+      "points": [[4500, 12500], [4500, 12900]],
+      "class": "8m Strasse",
+      "importance": "Verbindungsstrasse",
+      "owner": "Gemeinde",
+      "highway": "secondary",
+      "sidewalk": "yes"
+    },
+    {
+      "id": "ON-BLW",
+      "points": [[5100, 11500], [5500, 11500]],
+      "class": "10m Strasse",
+      "importance": "Durchgangsstrasse",
+      "owner": "Kanton",
+      "highway": "primary",
+      "sidewalk": "yes",
+      "stretches": [
+        {
+          "from": 0,
+          "to": 400,
+          "lanes": 5,
+          "lanesForward": 3,
+          "lanesBackward": 2,
+          "turnForward": [["left"], ["through"], ["through", "right"]],
+          "busRight": "+"
+        }
+      ]
+    },
+    {
+      "id": "ON-BLE",
+      "points": [[5500, 11500], [5900, 11500]],
+      "class": "10m Strasse",
+      "importance": "Durchgangsstrasse",
+      "owner": "Kanton",
+      "highway": "primary",
+      "sidewalk": "yes",
+      "stretches": [
+        {
+          "from": 0,
+          "to": 400,
+          "lanes": 5,
+          "lanesForward": 3,
+          "lanesBackward": 2,
+          "busRight": "+"
+        }
+      ]
+    },
+    {
+      "id": "ON-BLS",
+      "points": [[5500, 11100], [5500, 11500]],
+      "class": "8m Strasse",
+      "importance": "Verbindungsstrasse",
+      "owner": "Gemeinde",
+      "highway": "secondary",
+      "sidewalk": "yes"
+    },
+    {
+      "id": "ON-BLN",
+      "points": [[5500, 11500], [5500, 11900]],
+      "class": "8m Strasse",
+      "importance": "Verbindungsstrasse",
+      "owner": "Gemeinde",
+      "highway": "secondary",
+      "sidewalk": "yes"
+    },
+    {
+      "id": "ON-DLW",
+      "points": [[5100, 12500], [5500, 12500]],
+      "class": "10m Strasse",
+      "importance": "Durchgangsstrasse",
+      "owner": "Kanton",
+      "highway": "primary",
+      "sidewalk": "yes",
+      "stretches": [
+        {
+          "from": 0,
+          "to": 400,
+          "lanes": 8,
+          "turnForward": [["left"], ["left"], ["through"], ["through", "right"]],
+          "turnBackward": [["through"], ["through"], ["through"]]
+        }
+      ]
+    },
+    {
+      "id": "ON-DLE",
+      "points": [[5500, 12500], [5900, 12500]],
+      "class": "10m Strasse",
+      "importance": "Durchgangsstrasse",
+      "owner": "Kanton",
+      "highway": "primary",
+      "sidewalk": "yes",
+      "stretches": [
+        {
+          "from": 0,
+          "to": 400,
+          "lanes": 8,
+          "turnForward": [["through"], ["through"], ["through"]],
+          "turnBackward": [["left"], ["left"], ["through"], ["through", "right"]]
+        }
+      ]
+    },
+    {
+      "id": "ON-DLS",
+      "points": [[5500, 12100], [5500, 12500]],
+      "class": "10m Strasse",
+      "importance": "Durchgangsstrasse",
+      "owner": "Kanton",
+      "highway": "primary",
+      "sidewalk": "yes",
+      "stretches": [
+        {
+          "from": 0,
+          "to": 400,
+          "lanes": 6,
+          "turnForward": [["left"], ["through"], ["through", "right"]],
+          "turnBackward": [["through"], ["through"]]
+        }
+      ]
+    },
+    {
+      "id": "ON-DLN",
+      "points": [[5500, 12500], [5500, 12900]],
+      "class": "10m Strasse",
+      "importance": "Durchgangsstrasse",
+      "owner": "Kanton",
+      "highway": "primary",
+      "sidewalk": "yes",
+      "stretches": [
+        {
+          "from": 0,
+          "to": 400,
+          "lanes": 6,
+          "turnForward": [["through"], ["through"]],
+          "turnBackward": [["left"], ["through"], ["through", "right"]]
+        }
+      ]
     }
   ],
   "signals": [
@@ -3736,6 +4554,74 @@
         "S": null,
         "N": null
       }
+    },
+    {
+      "id": "ON-J6-lights",
+      "at": [2500, 12500],
+      "note": "Ontario lights: right on red, permissive lefts",
+      "expect": {}
+    },
+    {
+      "id": "ON-J7-oneway-lights",
+      "at": [3500, 12300],
+      "note": "one-way into one-way: left on red",
+      "expect": {}
+    },
+    {
+      "id": "ON-J8-big-dual-left",
+      "at": [1000, 13500],
+      "note": "#2246 big junction: every approach two through lanes and a left lane, so both roads get a leading dual left, then the ball with the arrow dark",
+      "expect": {}
+    },
+    {
+      "id": "ON-J9-brt",
+      "at": [2993, 13500],
+      "note": "#2246 BRT: a divided road with its bus lanes at the centre (Highbury Ave N), its carriageways 14 m apart; its lefts protected only on heads of their own, the buses on a transit group (#2292)",
+      "expect": {}
+    },
+    {
+      "id": "ON-J30-advance-tee",
+      "at": [4500, 11500],
+      "note": "#2246 a tee's advance: the westbound left leads alone (green ball and arrow, the eastbound red), then the ball",
+      "expect": {
+        "W": null,
+        "E": null,
+        "S": null,
+        "N": null
+      }
+    },
+    {
+      "id": "ON-J31-median-arterial",
+      "at": [4500, 12500],
+      "note": "#2443 a 2+2 arterial with a 4 m raised median (one road, as London's dual carriageways are merged) across a 2-lane street",
+      "expect": {
+        "W": null,
+        "E": null,
+        "S": null,
+        "N": null
+      }
+    },
+    {
+      "id": "ON-J32-red-bus-lane",
+      "at": [5500, 11500],
+      "note": "#2441 a kerb-side bus lane, red under Ontario's markings, on the buses' own group",
+      "expect": {
+        "W": null,
+        "E": null,
+        "S": null,
+        "N": null
+      }
+    },
+    {
+      "id": "ON-J33-two-left-lanes",
+      "at": [5500, 12500],
+      "note": "#2441 two left lanes: guide lines through the junction between them only; a dual left on every road",
+      "expect": {
+        "W": null,
+        "E": null,
+        "S": null,
+        "N": null
+      }
     }
   ],
   "crossings": [
@@ -3794,6 +4680,52 @@
         "railway": "tram_crossing",
         "crossing": "uncontrolled"
       }
+    },
+    {
+      "id": "X9",
+      "road": "ON-G1",
+      "along": 60,
+      "kind": "zebra",
+      "tags": {
+        "highway": "crossing",
+        "crossing": "uncontrolled",
+        "crossing_ref": "pxo:B"
+      }
+    }
+  ],
+  "stops": [
+    {
+      "id": "ON-J1-allway-cross",
+      "at": [500, 11500],
+      "all": true
+    },
+    {
+      "id": "ON-J2-allway-t",
+      "at": [1500, 11500],
+      "all": true
+    },
+    {
+      "id": "ON-J3-twoway-tagged",
+      "at": [2500, 11500],
+      "all": false,
+      "roads": ["ON-V30", "ON-V31"]
+    }
+  ],
+  "restrictions": [
+    {
+      "id": "ON-J6-east-no-rtor",
+      "at": [2500, 12500],
+      "from": "ON-L1",
+      "to": "ON-W31",
+      "kind": "no_right_turn_on_red"
+    },
+    {
+      "id": "ON-J6-north-rush-no-left",
+      "at": [2500, 12500],
+      "from": "ON-W30",
+      "to": "ON-L0",
+      "kind": "no_left_turn",
+      "conditional": "Mo-Fr 07:00-09:00"
     }
   ],
   "tramStops": [
@@ -3912,6 +4844,186 @@
       "tileE": 6,
       "tileN": 7,
       "canton": "BE"
+    },
+    {
+      "tileE": 0,
+      "tileN": 11,
+      "canton": "",
+      "rules": "ontario"
+    },
+    {
+      "tileE": 0,
+      "tileN": 12,
+      "canton": "",
+      "rules": "ontario"
+    },
+    {
+      "tileE": 0,
+      "tileN": 13,
+      "canton": "",
+      "rules": "ontario"
+    },
+    {
+      "tileE": 0,
+      "tileN": 14,
+      "canton": "",
+      "rules": "ontario"
+    },
+    {
+      "tileE": 0,
+      "tileN": 15,
+      "canton": "",
+      "rules": "ontario"
+    },
+    {
+      "tileE": 1,
+      "tileN": 11,
+      "canton": "",
+      "rules": "ontario"
+    },
+    {
+      "tileE": 1,
+      "tileN": 12,
+      "canton": "",
+      "rules": "ontario"
+    },
+    {
+      "tileE": 1,
+      "tileN": 13,
+      "canton": "",
+      "rules": "ontario"
+    },
+    {
+      "tileE": 1,
+      "tileN": 14,
+      "canton": "",
+      "rules": "ontario"
+    },
+    {
+      "tileE": 1,
+      "tileN": 15,
+      "canton": "",
+      "rules": "ontario"
+    },
+    {
+      "tileE": 2,
+      "tileN": 11,
+      "canton": "",
+      "rules": "ontario"
+    },
+    {
+      "tileE": 2,
+      "tileN": 12,
+      "canton": "",
+      "rules": "ontario"
+    },
+    {
+      "tileE": 2,
+      "tileN": 13,
+      "canton": "",
+      "rules": "ontario"
+    },
+    {
+      "tileE": 2,
+      "tileN": 14,
+      "canton": "",
+      "rules": "ontario"
+    },
+    {
+      "tileE": 2,
+      "tileN": 15,
+      "canton": "",
+      "rules": "ontario"
+    },
+    {
+      "tileE": 3,
+      "tileN": 11,
+      "canton": "",
+      "rules": "ontario"
+    },
+    {
+      "tileE": 3,
+      "tileN": 12,
+      "canton": "",
+      "rules": "ontario"
+    },
+    {
+      "tileE": 3,
+      "tileN": 13,
+      "canton": "",
+      "rules": "ontario"
+    },
+    {
+      "tileE": 3,
+      "tileN": 14,
+      "canton": "",
+      "rules": "ontario"
+    },
+    {
+      "tileE": 3,
+      "tileN": 15,
+      "canton": "",
+      "rules": "ontario"
+    },
+    {
+      "tileE": 4,
+      "tileN": 11,
+      "canton": "",
+      "rules": "ontario"
+    },
+    {
+      "tileE": 4,
+      "tileN": 12,
+      "canton": "",
+      "rules": "ontario"
+    },
+    {
+      "tileE": 4,
+      "tileN": 13,
+      "canton": "",
+      "rules": "ontario"
+    },
+    {
+      "tileE": 4,
+      "tileN": 14,
+      "canton": "",
+      "rules": "ontario"
+    },
+    {
+      "tileE": 4,
+      "tileN": 15,
+      "canton": "",
+      "rules": "ontario"
+    },
+    {
+      "tileE": 5,
+      "tileN": 11,
+      "canton": "",
+      "rules": "ontario"
+    },
+    {
+      "tileE": 5,
+      "tileN": 12,
+      "canton": "",
+      "rules": "ontario"
+    },
+    {
+      "tileE": 5,
+      "tileN": 13,
+      "canton": "",
+      "rules": "ontario"
+    },
+    {
+      "tileE": 5,
+      "tileN": 14,
+      "canton": "",
+      "rules": "ontario"
+    },
+    {
+      "tileE": 5,
+      "tileN": 15,
+      "canton": "",
+      "rules": "ontario"
     }
   ]
 }
