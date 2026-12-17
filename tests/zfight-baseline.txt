@@ -540,7 +540,9 @@
 381.4	Emotes / Salute
 100.4	Emotes / Shoulder lean
 2.8	Emotes / Skank
+115.4	Emotes / Spin jump
 33.1	Emotes / Sprinkler
+115.4	Emotes / Star jump
 96.1	Emotes / Swim
 117.6	Emotes / Toprock
 96.1	Emotes / Twerk
