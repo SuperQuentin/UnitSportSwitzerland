@@ -59,19 +59,12 @@ public static class RoomLights
                 // the lamps hang a little under the ceiling. One in the middle of an ordinary room;
                 // a works hall gets the grid of high bays it really has, because one lamp with a 30 m
                 // reach lights the middle of a shed and leaves its corners black (#497)
-                int cols = Math.Clamp((int)(r.Width / HighBaySpacing), 1, MaxHighBays);
-                int rows = Math.Clamp((int)(r.Depth / HighBaySpacing), 1, MaxHighBays);
+                var lamps = LampsOf(l, f, r, out int cols, out int rows);
                 float reach = cols * rows > 1
                     ? HighBaySpacing * 0.85f
                     : Mathf.Max(3.5f, 0.75f * Mathf.Max(box.Width, box.Depth));
-                for (int cx = 0; cx < cols; cx++)
-                    for (int cz = 0; cz < rows; cz++)
-                    {
-                        var lamp = new Vector3(
-                            r.X0 + r.Width * (cx + 0.5f) / cols, top - 0.3f,
-                            r.Z0 + r.Depth * (cz + 0.5f) / rows);
-                        lights.Add(Light(lamp, 1, reach, windows ? 0 : 1, Tint(r.Type), 0, box, y0, top));
-                    }
+                foreach (var lamp in lamps)
+                    lights.Add(Light(lamp, 1, reach, windows ? 0 : 1, Tint(r.Type), 0, box, y0, top));
                 for (int s = 0; s < Math.Max(1, r.Span) && f + s < floors; s++)
                     byFloor[f + s].AddRange(lights);
             }
@@ -92,6 +85,43 @@ public static class RoomLights
             }
         }
         return new Table(ImageTexture.CreateFromImage(image), l.FloorY(0), l.StoreyHeight, floors);
+    }
+
+    /// <summary>
+    /// Where a room's lamps hang, 0.3 m under its ceiling: one in the middle, or a grid of high bays in a hall (<paramref name="cols"/> by <paramref name="rows"/>). In the convention's
+    /// buildings (#2342) a lamp is moved out of any opening in the ceiling (a stairwell's), because it is drawn as a fitting hung from the ceiling and a fitting needs one.
+    /// </summary>
+    public static List<Vector3> LampsOf(InteriorLayout l, int f, RoomPlan r, out int cols, out int rows)
+    {
+        float top = l.FloorY(f) + l.ClearOf(r);
+        cols = Math.Clamp((int)(r.Width / HighBaySpacing), 1, MaxHighBays);
+        rows = Math.Clamp((int)(r.Depth / HighBaySpacing), 1, MaxHighBays);
+        var lamps = new List<Vector3>();
+        var holes = InteriorGenerator.IsCon(l.Type) && f + Math.Max(1, r.Span) < l.Floors.Count ? l.Floors[f + Math.Max(1, r.Span)].Holes : null;
+        for (int cx = 0; cx < cols; cx++)
+            for (int cz = 0; cz < rows; cz++)
+            {
+                var lamp = new Vector3(r.X0 + r.Width * (cx + 0.5f) / cols, top - 0.3f, r.Z0 + r.Depth * (cz + 0.5f) / rows);
+                if (holes != null && holes.Count > 0) lamp = OutOfHoles(r, lamp, holes);
+                lamps.Add(lamp);
+            }
+        return lamps;
+    }
+
+    /// <summary>The point nearest <paramref name="lamp"/> in the room that is 0.4 m clear of every hole; the lamp itself when it is, or when nowhere is.</summary>
+    private static Vector3 OutOfHoles(RoomPlan r, Vector3 lamp, List<RectPlan> holes)
+    {
+        bool Clear(float x, float z) => !holes.Any(h => x > h.X0 - 0.4f && x < h.X1 + 0.4f && z > h.Z0 - 0.4f && z < h.Z1 + 0.4f);
+        if (Clear(lamp.X, lamp.Z)) return lamp;
+        float best = float.MaxValue;
+        var at = lamp;
+        for (float x = r.X0 + 0.5f; x < r.X1 - 0.4f; x += 0.25f)
+            for (float z = r.Z0 + 0.5f; z < r.Z1 - 0.4f; z += 0.25f)
+            {
+                float d = (x - lamp.X) * (x - lamp.X) + (z - lamp.Z) * (z - lamp.Z);
+                if (d < best && Clear(x, z)) { best = d; at = new Vector3(x, lamp.Y, z); }
+            }
+        return at;
     }
 
     /// <summary>A room's rectangle grown over the toilet stalls opening off it (#1285), which its lamp lights.</summary>

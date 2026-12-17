@@ -395,6 +395,8 @@ public enum FurnitureType
     ColonyLamp, ColonyScreen, Solid,
     // #2342: the convention's lounge fan (its blades are a node the interior adds, so they turn) and its hotel's con desk
     StandingFan, ConDesk,
+    // #2342 step 4: a dining chair with legs (a seat to sit on, drawn with the convention's pieces) and the pass-through counter of a kitchen hatch
+    ConChair, ServingCounter,
 }
 
 public sealed class FurniturePlan

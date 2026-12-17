@@ -188,7 +188,11 @@ public static partial class InteriorMeshBuilder
             float y0 = l.FloorY(f);
             var above = HolesOf(f + 1);
             foreach (var room in floor.Rooms)
+            {
                 Room(s, room, y0, l.ClearOf(room), floor.Holes, HolesOf(f + room.Span));
+                // the convention's lights are lamps, hung from the ceiling over them (#2342)
+                if (InteriorGenerator.IsCon(l.Type)) ConLamps(s, l, f, room);
+            }
             foreach (var flight in floor.AllFlights())
             {
                 if (flight.Ramp) Ramp(s, flight, floor, y0, h);
