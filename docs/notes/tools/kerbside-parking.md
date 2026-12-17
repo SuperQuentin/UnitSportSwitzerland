@@ -114,6 +114,15 @@ A kerbside bay given to bicycles: racks across it, bikes parked, no car.
 - A bot drives round the cars (their `DormantBody` on the server near an anchor) and a car may stop in an empty bay (the strip is
   carriageway asphalt), but no brain parks in one or wakes a kerbside car (`DormantVehicles.Wake` is the seam).
 
+## The report counts what lands (#2510)
+
+A street across a block's edge is planned whole by every block it reaches (#1660), so each cuts the same bays and `TileCut`
+keeps only its own tiles' part. Until #2510 the region report counted every block's cut: the D: rebuild for #2374 reported
+11,043 bays and 88 corrals and wrote 10,277 and 84, each once, none lost (no two bays across a seam within 2 m). `KerbStats`
+now counts a street, a piece, a bay and a line only where it lands in a tile the block writes (`Writes`, `TileCut`'s rule),
+so the report equals the `PARK` count. `RoadGen --rewrite --block-size N` cuts the same tiles into other blocks: the bays
+come out the same (`KerbParkingTests`: a street across a tile seam, one block or two).
+
 ## Tuning
 
 `KERB_DUMP=1` on `RoadGen --rewrite` prints one `[kerbdump]` line per measured candidate street: tile, middle point, density,

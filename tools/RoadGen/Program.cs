@@ -28,6 +28,7 @@ if (args.Length == 0 || args.Contains("--help") || args.Contains("-h"))
               --divided-scale F  width multiplier for direction-separated lines (default 1.0)
 
           --rewrite             the road network stage: raw extractor output -> .road v3 tiles
+                                [--block-size N] tiles per side planned together (default 6; #2510: the same tiles cut into other blocks)
           --diff-builds A B --box minE,minN,maxE,maxN [--verbose]
                                 (#1660) two LV95 builds' .road tiles compared record by record (as --tiling-check compares tilings)
           --tiling-check --box minE,minN,maxE,maxN [--tilings "x,y,angle,cell;..."] [--block-m 4000] [--halo-m 1000] [--verbose]
@@ -383,6 +384,7 @@ else if (args.Contains("--rewrite"))
         GantryFacts: Path.Combine(temp, "gantry_facts.tsv"), Gantries: !args.Contains("--no-gantries"),
         NewJunctions: ArgValue("--junctions") != "old", WriteJunctions: ArgValue("--junctions") is null or "write",
         KeepPlans: !args.Contains("--drop-plans"),
+        BlockSize: int.Parse(ArgValue("--block-size") ?? "6", CultureInfo.InvariantCulture),   // #2510: the same tiles cut into other blocks
         MotorwaySigns: args.Contains("--no-motorway-signs") ? null : Path.Combine(temp, UnitSport.Tools.RoadGen.Import.MotorwaySitesReader.FileName)), Console.WriteLine);   // #1425: --drop-plans = the nationwide memory bound
     }
     catch (TileRewriter.AlreadyRewrittenException e)
