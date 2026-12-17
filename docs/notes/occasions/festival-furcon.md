@@ -342,6 +342,7 @@ Server-run guests (`FurconBrain`, an `IBotBrain` on the bot framework, `bots/bot
   the poll dear is not known: the on-change properties of the body's main synchronizer are not it (checked at 10 Hz instead of every frame: 11.8 / 24.4 ms, no change).
   So the lever is the head count: 16 is the most that keeps p99 under 16 ms. With 30 suited bots the client holds 60 fps (p50 16.1, p99 31.6 ms, 204 draws, GPU 4.4-4.6 ms).
   To measure again: `tools/furconbotsperf.sh N`, with nothing else running.
+  **Offline** the player's own process runs the bots, so the same 30 cost it three times the main thread's time of none: causes, fixes and numbers in `bots/server-cost` (Offline).
 - **The freezes of the 14:43 run (p99 68 ms, 214 frames over 50 ms) were the machine, not the server**: its bursts at t = 160-180 and 200-220 s are the seconds in which another
   worktree's `dotnet` builds ran. Seven clean runs of 30 bots never repeated them (p99 24.2-25.9 ms, 20-37 slow frames). What is left:
   the first join and the first bots (300-500 ms, once, on `main` too), and a few frames of 50-130 ms in which the main thread got only a fraction of the time as CPU: it waited, on

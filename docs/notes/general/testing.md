@@ -149,6 +149,9 @@ row uses `--car 4` (BNR32, grip). `narrow` puts the AE86 out against the trunks 
   static `Lazy` (`TestRegionBuilds`), never an `IClassFixture` per class: seven classes built that region seven times.
   Profile with `dotnet test ... --logger "trx;LogFileName=x.trx"`: each test's start and end show what waits on what.
 
+- The game's own Debug build is optimized too (#2342): its C# took a third more of the main thread. To step through it with every local: `dotnet build --no-incremental -p:Optimize=false`
+  (an incremental build does not notice the change).
+
 ## Path-to-check map: `tools/lib/checkmap.txt`
 
 - `<path prefix> <tier> <check>`: a prefix matched against the files changed since
