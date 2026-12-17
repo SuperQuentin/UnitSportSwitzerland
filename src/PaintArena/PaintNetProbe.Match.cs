@@ -230,7 +230,11 @@ public partial class PaintNetProbe
         Say("hidden");
         Expect(await Heard("Z", "hiddenseen", 90) && await Heard("D", "hiddenseen", 90), "on Z and D: no figure, tag, shadow, steps or compass pip");
         // swim fast, then into the wall: the bump, then the climb
-        Hold(East, true, new Vector2(0, -1));
+        // it stops pressing forward on the very frame the pose says it climbs (decided in the intent, not by a wait that a slow frame stretches: Y went on over the lip, across the
+        // middle and against a stall 16 m on, and the watchers saw no climb)
+        Play.Controls = () => PaintPose.TryUnpack(Me!.PaintPoseBits, out var onWall) && onWall.Climbing
+            ? new PaintIntent(Vector2.Zero, East, 0f, false, true, false)
+            : new PaintIntent(new Vector2(0, -1), East, 0f, false, true, false);
         Say("swim");
         // at the wall it stays on it (a slow watcher would see a body that has gone over the top)
         await Until(() => PaintPose.TryUnpack(Me!.PaintPoseBits, out var cp) && cp.Climbing, 20);
