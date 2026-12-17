@@ -91,12 +91,15 @@ public static partial class OsmRoads
         public int Divided, Bridges, Tunnels;
         /// <summary>What <see cref="MergeDualCarriageways"/> did (#2439).</summary>
         public DualStats Dual { get; } = new();
+        public TurnLaneStats TurnLanes { get; } = new();
     }
 
     private static readonly HashSet<string> ExtraWayKeys =
     [
         "bridge", "tunnel", "layer", "surface", "motorroad", "service", "footway", "access", "motor_vehicle", "maxspeed:type",
         "bicycle", "embedded", "name", "covered",
+        // a two-way left-turn lane (#2516)
+        "lanes:both_ways", "turn:lanes:both_ways", "centre_turn_lane", "center_turn_lane",
     ];
 
     /// <summary>
@@ -605,6 +608,14 @@ public static partial class OsmRoads
             string fallback = OsmSpeed.Default(region.Rules, ways[i].Tags.GetValueOrDefault("maxspeed:type"), ways[i].Tags.GetValueOrDefault("highway"));
             if (row.MaxSpeedFwd == "") row = row with { MaxSpeedFwd = fallback };
             if (row.MaxSpeedBwd == "") row = row with { MaxSpeedBwd = fallback };
+            // a two-way left-turn lane down the middle (#2516, Ontario): its explicit section in the profile column
+            if (TurnLaneSection(region.Roads[i], region.Rules) is { } turn)
+            {
+                row = row with { Profile = turn.Text };
+                bool tagged = TurnLaneLanes(region.Roads[i].Tags, region.Roads[i].Attr.OneWay, region.Roads[i].Flags, region.Rules)!.Value.Tagged;
+                if (tagged) { region.TurnLanes.Tagged++; region.TurnLanes.TaggedM += region.Roads[i].Length; }
+                else { region.TurnLanes.Inferred++; region.TurnLanes.InferredM += region.Roads[i].Length; }
+            }
             rows.Add(row);
         }
         rows.Sort((a, b) => { int c = string.CompareOrdinal(a.Uuid, b.Uuid); return c != 0 ? c : a.Part != b.Part ? a.Part.CompareTo(b.Part) : a.From.CompareTo(b.From); });
@@ -653,6 +664,7 @@ public static partial class OsmRoads
             .Append(string.Join(", ", region.Roads.GroupBy(p => p.Cls).OrderBy(g => g.Key).Select(g => string.Create(inv, $"{g.Key} {g.Count()} ({g.Sum(p => p.Length) / 1000:N1} km)"))))
             .Append('\n');
         sb.Append(region.Dual.Format());
+        sb.Append(region.TurnLanes.Format());
         sb.Append("  divided by highway: ").Append(string.Join(", ", region.Roads.Where(p => (p.Flags & RoadFlags.Divided) != 0)
             .GroupBy(p => p.Tags.GetValueOrDefault("highway", "")).OrderBy(g => g.Key, StringComparer.Ordinal).Select(g => $"{g.Key} {g.Count()}"))).Append('\n');
         sb.Append(inv, $"  divided carriageways {region.Divided:N0}, bridges {region.Bridges:N0}, tunnels {region.Tunnels:N0}; one-way parts {region.Roads.Count(p => p.Attr.OneWay != 0):N0}\n");

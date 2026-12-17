@@ -30,6 +30,7 @@ public static class DesignProfiles
         ["tram"] = new(StripKind.Tram, 2.8, 7, "a tram strip"),
         ["median"] = new(StripKind.Hatch, 0.5, 10, "a striped median"),
         ["island"] = new(StripKind.Island, 1.0, 10, "a raised island"),
+        ["turnLane"] = new(StripKind.TurnLane, 3.0, 5, "a two-way left-turn lane"),
     };
 
     /// <summary>The design kind of a strip kind (the inverse of <see cref="Kinds"/>).</summary>
