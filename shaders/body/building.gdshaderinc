@@ -1050,7 +1050,7 @@ vec3 lowland_wall(int reg, vec3 col, bool barn, float place, float u, float y, f
     if (reg == 10) {
         // an old village house: its render over a stone plinth, and dressed stone quoins up its corners, long and short
         // in turn course by course (place: the wall run's length, u at its far corner)
-        vec3 stone = vec3(0.72, 0.69, 0.61) * (0.92 + 0.08 * hash(vec2(floor(u / 0.9), floor(y / 0.3) + 1.7)));
+        vec3 stone = vec3(0.60, 0.59, 0.56) * (0.90 + 0.10 * hash(vec2(floor(u / 0.9), floor(y / 0.3) + 1.7)));   // grey, against the render
         float bed = 1.0 - 0.18 * (1.0 - smoothstep(0.0, max(px, 0.02), min(fract(y / 0.30), 1.0 - fract(y / 0.30)) * 0.30 - 0.015));
         if (y < 0.55) return stone * 0.88 * bed;
         float w = mod(floor(y / 0.30), 2.0) < 0.5 ? 0.55 : 0.32;
