@@ -85,6 +85,8 @@ public partial class FurconStage : Node3D
     /// <summary>The subtitle the show says now ("" none): what the HUD draws.</summary>
     public string Subtitle => ShowSeconds >= 0 && PuppetTimeline.Subtitle((float)ShowSeconds) is { } c ? $"{c.Who}: {c.Line}" : "";
 
+    private readonly float _ceilingY;
+
     private FurconStage(InteriorLayout layout, StageGeo geo, int floor, RoomPlan room)
     {
         Name = NodeName;
@@ -93,7 +95,9 @@ public partial class FurconStage : Node3D
         _floor = floor;
         _room = room;
         _deckY = layout.FloorY(floor) + geo.Height;
-        _hangY = layout.FloorY(floor) + Math.Max(layout.StoreyHeight - 0.45f, geo.Height + 2.4f);
+        // the rig hangs 0.5 m under the ceiling the room really has (a two-storey ballroom's is about 6.7 m up, not a storey's) and not more than 4.5 m over the deck: rods take it up to the ceiling
+        _ceilingY = layout.FloorY(floor) + layout.ClearOf(room);
+        _hangY = layout.FloorY(floor) + Math.Max(geo.Height + 2.4f, Math.Min(layout.ClearOf(room) - 0.5f, geo.Height + 4.5f));
     }
 
     /// <summary>Hangs a stage in an interior's node when the plan has a ballroom with a stage; null otherwise.</summary>
@@ -132,6 +136,8 @@ public partial class FurconStage : Node3D
         // the light heads on a bar along the stage's front edge, over the apron
         var xs = StageGeo.HeadXs(_geo.Across);
         float hy = _hangY - _deckY;
+        // the bar they stand on, and a rod from each to the ceiling: nothing hangs in the air
+        _frame.AddChild(FurconStageModels.Mount("LightBar", FurconStageModels.LightBar(xs, hy, _ceilingY - _deckY), FurconModels.FrameMaterial(), new Vector3(0, 0, _geo.Depth / 2 - 0.3f)));
         for (int i = 0; i < xs.Length; i++)
         {
             var head = FurconStageModels.LightHead();
@@ -156,6 +162,7 @@ public partial class FurconStage : Node3D
         // the mirror ball over the dance floor (the room's middle)
         _ball = FurconStageModels.MirrorBall();
         _ball.Position = new Vector3((_room.X0 + _room.X1) / 2, _hangY - 0.2f, (_room.Z0 + _room.Z1) / 2);
+        if (_ceilingY - _ball.Position.Y > 0.8f) _ball.AddChild(FurconStageModels.Mount("Rod", FurconStageModels.Hanger(0.74f, _ceilingY - _ball.Position.Y + 0.01f), FurconModels.FrameMaterial(), Vector3.Zero));
         AddChild(_ball);
 
         _spot = new SpotLight3D
@@ -164,6 +171,11 @@ public partial class FurconStage : Node3D
             Visible = false, Position = new Vector3(_geo.X, _hangY, _geo.Z) + new Basis(Vector3.Up, _geo.Turns * Mathf.Pi / 2) * new Vector3(0, 0, _geo.Depth / 2 + 1.5f),
         };
         AddChild(_spot);
+        // the spotlight's own lamp on a rod from the ceiling (the light is the SpotLight3D, which turns to its dancer)
+        var spotHead = FurconStageModels.LightHead();
+        spotHead.Position = _spot.Position;
+        spotHead.AddChild(FurconStageModels.Mount("Rod", FurconStageModels.Hanger(0.09f, _ceilingY - _spot.Position.Y + 0.01f), FurconModels.FrameMaterial(), Vector3.Zero));
+        AddChild(spotHead);
 
         // the sign-up stand beside the apron, turned like the stage
         var (sx, sz) = _geo.Stand(_room.X0, _room.Z0, _room.X1, _room.Z1);

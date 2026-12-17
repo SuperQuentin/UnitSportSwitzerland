@@ -261,6 +261,28 @@ public static class FurconStageModels
 
     private static ArrayMesh? _head;
 
+    /// <summary>A rod straight up from <paramref name="from"/> to <paramref name="to"/> metres over its node's origin: what a lamp or a ball hangs from.</summary>
+    public static ArrayMesh Hanger(float from, float to)
+    {
+        var s = new MeshScratch();
+        s.Tube(new Vector3(0, from, 0), new Vector3(0, to, 0), 0.012f, Metal, 4);
+        return s.Build();
+    }
+
+    /// <summary>
+    /// The bar the stage's light heads stand on: a tube along X over the heads at <paramref name="xs"/>, at <paramref name="hy"/> over the deck (the heads' own origin), and a rod from
+    /// each head up to <paramref name="ceiling"/> metres over the deck. Authored in the frame the heads are in, its z at the heads'.
+    /// </summary>
+    public static ArrayMesh LightBar(float[] xs, float hy, float ceiling)
+    {
+        var s = new MeshScratch();
+        float bar = hy + 0.09f;
+        s.Tube(new Vector3(xs.Min() - 0.3f, bar, 0), new Vector3(xs.Max() + 0.3f, bar, 0), 0.025f, Metal, 6);
+        foreach (float x in xs.Concat([xs.Min() - 0.3f, xs.Max() + 0.3f]).Distinct())
+            s.Tube(new Vector3(x, bar, 0), new Vector3(x, ceiling + 0.01f, 0), 0.012f, Metal, 4);
+        return s.Build();
+    }
+
     /// <summary>One light head as a node: the body mesh (the beam and the real light are added by the stage, coloured over time).</summary>
     public static Node3D LightHead()
     {
@@ -359,6 +381,9 @@ public static class FurconStageModels
             float a = -h + len * c / cells, b = -h + len * (c + 1) / cells;
             s.Tube(Along(a, c % 2 == 0 ? -0.42f : -0.14f), Along(b, c % 2 == 0 ? -0.14f : -0.42f), 0.012f, TrussGrey, 4);
         }
+        // hangers from the ceiling to the truss's top chord: it is hung, not floating
+        for (float t = -h + 0.25f; t <= h - 0.2f; t += 2f)
+            s.Tube(Along(t, -0.14f), Along(t, 0.01f), 0.012f, TrussGrey, 4);
         for (float t = -h + 0.5f; t < h - 0.4f; t += 1f)
         {
             if (Math.Abs(t) < 0.7f) continue;   // the mirror ball's place

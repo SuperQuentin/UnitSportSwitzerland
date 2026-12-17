@@ -44,7 +44,7 @@ public partial class FurconInsideProbe : Node
     {
         FurconBots.Cap = 0;   // the convention's own checks run without the crowd (its bots have their own: --furconbots)
         if (CmdArgs.Has("--real")) { foreach (var row in Landmarks.Con) Real(row); }
-        else foreach (var c in Cases) Plan(c);
+        else { FixtureRule(); foreach (var c in Cases) Plan(c); }
         GD.Print($"[furconinside] RESULT: {(_ok ? "ok" : "FAILED")}");
         GetTree().Quit(_ok ? 0 : 1);
     }
@@ -88,8 +88,10 @@ public partial class FurconInsideProbe : Node
         var problems = InteriorValidator.Validate(l);
         Check(problems.Count == 0, $"{row.Name}: the plan validates{(problems.Count == 0 ? "" : ": " + string.Join("; ", problems.Take(8)))}");
         Comfort(row.Name, l);
+        Furnished(row.Name, l);
         if (row.Type == BuildingType.ConHotel)
-            Check(ConPlaces.DiningSeats(l) >= 100 && ConPlaces.StageOf(l) != null && ConPlaces.DanceFloorOf(l) != null, $"{row.Name}: {ConPlaces.DiningSeats(l)} seats in the dining hall, a stage and a dance floor");
+            // seats per m2 of the hall, no longer a flat 100 (#2342 step 4): 2.4 x 0.9 m tables with real chairs and 1.2 m aisles seat one in 2.6 m2 at best; the number is printed
+            Check(ConPlaces.DiningSeats(l) >= 0.38f * l.Floors.SelectMany(fl => fl.Rooms).Where(r => r.Type == RoomType.ConDining).Sum(r => r.FloorArea) && ConPlaces.StageOf(l) != null && ConPlaces.DanceFloorOf(l) != null, $"{row.Name}: {ConPlaces.DiningSeats(l)} seats in the dining hall, a stage and a dance floor");
         foreach (var (fl, f) in l.Floors.Select((x, i) => (x, i)))
             Say(FormattableString.Invariant($"floor {f}: {fl.Rooms.Sum(r => r.FloorArea):F0} m2, ") + string.Join(", ", fl.Rooms.GroupBy(r => r.Type).Select(g => FormattableString.Invariant($"{g.Key} x{g.Count()} {g.Sum(r => r.FloorArea):F0} m2"))));
         Say("places: " + string.Join(" ", ConPlaces.Of(l).Select(s => s.Place)));
@@ -160,6 +162,95 @@ public partial class FurconInsideProbe : Node
         Check(wrong.Count == 0, $"{what}: one door a bedroom, room to pass, room at the desks{(wrong.Count == 0 ? "" : ": " + string.Join("; ", wrong.Take(6)))}");
     }
 
+    /// <summary>
+    /// The furnishing of step 4, read off the finished plan: tables of 2.4 x 0.9 m at 0.75 m with chairs a hand off them every 0.6 m; a counter at each side of the kitchen's hatch with floor
+    /// before it; the till (when the building is a shop) in the lobby and in no other room; a lamp hung from a ceiling that is there over every light; the dealers' backdrops out of
+    /// the seller's strip; and that no seated hand or knee is in a tabletop. The fixture and bunk rules are <see cref="InteriorValidator.Fixtures"/>'s, run by the validator above.
+    /// </summary>
+    private void Furnished(string what, InteriorLayout l)
+    {
+        var wrong = new List<string>();
+        GD.Print("[furconinside]      pieces: " + string.Join(" ", l.Furniture.GroupBy(p => p.Type).OrderByDescending(g => g.Count()).Take(14).Select(g => g.Key + "=" + g.Count())));
+        for (int f = 0; f < l.Floors.Count; f++)
+            foreach (var r in l.Floors[f].Rooms)
+            {
+                var here = l.Furniture.Where(p => p.Floor == f && r.Holds(p.X, p.Z)).ToList();
+                if (r.Type is RoomType.ConDining or RoomType.Conference)
+                {
+                    var tables = here.Where(p => p.Type == FurnitureType.Table).ToList();
+                    foreach (var t in tables)
+                    {
+                        if (t.W < InteriorGenerator.ConTableLen - 0.01f || t.D < InteriorGenerator.ConTableDep - 0.01f || Math.Abs(t.H - InteriorGenerator.ConTableH) > 0.011f) wrong.Add(FormattableString.Invariant($"floor {f} {r.Type}: a table {t.W:F2} x {t.D:F2} x {t.H:F2} m"));
+                        var rect = new RectPlan(t.X - (t.Turns % 2 == 0 ? t.W : t.D) / 2, t.Z - (t.Turns % 2 == 0 ? t.D : t.W) / 2, t.X + (t.Turns % 2 == 0 ? t.W : t.D) / 2, t.Z + (t.Turns % 2 == 0 ? t.D : t.W) / 2);
+                        int chairs = here.Count(c => c.Type == FurnitureType.ConChair && c.X > rect.X0 - 0.8f && c.X < rect.X1 + 0.8f && c.Z > rect.Z0 - 0.8f && c.Z < rect.Z1 + 0.8f);
+                        if (chairs < (int)(Math.Max(t.W, t.D) / InteriorGenerator.ConSeatPitch)) wrong.Add($"floor {f} {r.Type}: a table with {chairs} chairs");
+                    }
+                    if (tables.Count == 0) wrong.Add($"floor {f}: a {r.Type} without a table");
+                    if (r.Type == RoomType.ConDining && !here.Any(p => p.Type == FurnitureType.ServingCounter)) wrong.Add("the dining hall has no counter at the hatch");
+                }
+                if (r.Type == RoomType.GastroKitchen && f == l.Below && r.Openings.Any(o => o.Kind == OpeningKind.Window && o.Open) && !here.Any(p => p.Type == FurnitureType.ServingCounter)) wrong.Add("the kitchen has no counter at the hatch");
+                if (r.Type is RoomType.Bedroom && r.Area >= 24 && here.Count < 6) wrong.Add(FormattableString.Invariant($"floor {f}: a {r.Area:F0} m2 bedroom with {here.Count} pieces"));
+                if (r.Type == RoomType.FurLounge && !here.Any(p => p.Type == FurnitureType.CoffeeTable)) wrong.Add($"floor {f}: a lounge without a low table to sit round");
+                if (r.Type != RoomType.Lobby && f == l.Below && here.Any(p => p.Type == FurnitureType.ShopCounter)) wrong.Add($"a till in the {r.Type}");
+                // every light is a lamp on a ceiling: under the room's, clear of the holes in it
+                var holes = f + Math.Max(1, r.Span) < l.Floors.Count ? l.Floors[f + Math.Max(1, r.Span)].Holes : [];
+                if (r.Type != RoomType.ToiletStall)
+                    foreach (var at in RoomLights.LampsOf(l, f, r, out _, out _))
+                    {
+                        float ceiling = l.FloorY(f) + l.ClearOf(r);
+                        if (!r.Holds(at.X, at.Z) || Math.Abs(at.Y + 0.3f - ceiling) > 0.001f || holes.Any(h => at.X > h.X0 && at.X < h.X1 && at.Z > h.Z0 && at.Z < h.Z1)) wrong.Add(FormattableString.Invariant($"floor {f} {r.Type}: a lamp at {at.X:F1}, {at.Z:F1} with no ceiling over it"));
+                    }
+            }
+        // the dealers' backdrop (a board on posts at 0.4 m behind the desk's middle, 1.8 m wide) stands on the desk, not in the seller's 1.0 m strip behind it
+        var board = FurconDenModels.Board().GetAabb();
+        const float deskBack = -LodgeDen.DeskDepth / 2;
+        if (board.Position.Z - 0.38f < deskBack - 0.001f || board.End.Z - 0.38f > 0.001f || board.End.X > LodgeDen.Desk / 2 + 0.11f) wrong.Add(FormattableString.Invariant($"a stall's backdrop reaches z {board.Position.Z - 0.38f:F2}, past the desk's back at {deskBack:F2}: into the seller's strip"));
+        // seated, a hand rests on the thigh and a knee is bent over the front of the seat: neither is in a tabletop (0.05 m thick, its top at the table's height)
+        var rig = Avatar.SeatedFigure.Joints(new Avatar.SeatAnchor(0, new Vector3(0, 0.46f, 0), 0.12f, 0f));
+        foreach (var (name, j) in new[] { ("left wrist", Avatar.HumanMeshBuilder.Joint.WristL), ("right wrist", Avatar.HumanMeshBuilder.Joint.WristR), ("left knee", Avatar.HumanMeshBuilder.Joint.KneeL), ("right knee", Avatar.HumanMeshBuilder.Joint.KneeR) })
+        {
+            var q = rig[(int)j];
+            float forward = Math.Abs(q.Z), y = 0.46f + q.Y;   // in front of the hip, over the floor
+            float past = forward - InteriorGenerator.ChairStandoff;   // beyond the table's edge
+            bool through = past > 0 && y + 0.04f > InteriorGenerator.ConTableH - 0.05f && y - 0.04f < InteriorGenerator.ConTableH;
+            if (_seatedPrinted == 0) GD.Print(FormattableString.Invariant($"[furconinside]      seated {name}: {forward:F2} m ahead of the hip, {y:F2} m over the floor; the table's edge is {InteriorGenerator.ChairStandoff:F2} m ahead, its top at {InteriorGenerator.ConTableH:F2}"));
+            if (through) wrong.Add(FormattableString.Invariant($"a seated {name} ({forward:F2} m ahead, {y:F2} m up) is in a tabletop"));
+        }
+        _seatedPrinted++;
+        Check(wrong.Count == 0, $"{what}: furnished (tables, hatch, till, lamps, backdrops, seated hands){(wrong.Count == 0 ? "" : ": " + string.Join("; ", wrong.Distinct().Take(8)))}");
+    }
+
+    private int _seatedPrinted;
+
+    /// <summary>
+    /// The fixture rule fails what it should and passes what it should (#2342, step 4): a wardrobe with its back to the room (and its front to a wall), a desk with another piece in
+    /// front of it, a hatch counter away from a hatch, and bunks with no way in each fail; the same pieces the right way round, with room before them, and bunks with a way in pass.
+    /// </summary>
+    private void FixtureRule()
+    {
+        InteriorLayout Make(params FurniturePlan[] pieces)
+        {
+            var l = new InteriorLayout { StoreyHeight = 3f, Type = BuildingType.ConHotel };
+            l.Floors.Add(new FloorPlan { Rooms = { new RoomPlan { Type = RoomType.Bedroom, X0 = 0, Z0 = 0, X1 = 6, Z1 = 6 } } });
+            l.Furniture.AddRange(pieces);
+            return l;
+        }
+        FurniturePlan P(FurnitureType t, float x, float z, int turns, float w, float d, float h) => new() { Type = t, X = x, Z = z, Turns = turns, W = w, D = d, H = h };
+        var ward = P(FurnitureType.Wardrobe, 3, 6 - 0.08f - 0.3f, 0, 1.4f, 0.6f, 2.0f);   // faces +Z, back to the room, front to the Z1 wall
+        Check(InteriorValidator.Fixtures(Make(ward)).Any(e => e.Contains("wall behind it")), "fixture rule: a wardrobe with its back to the room fails");
+        var wardOk = P(FurnitureType.Wardrobe, 3, 6 - 0.08f - 0.3f, 2, 1.4f, 0.6f, 2.0f);
+        Check(InteriorValidator.Fixtures(Make(wardOk)).Count == 0, "fixture rule: a wardrobe with its back to the wall and floor before it passes");
+        var crate = P(FurnitureType.Crate, 3, 6 - 0.08f - 0.3f - 0.9f, 0, 0.8f, 0.8f, 0.8f);
+        Check(InteriorValidator.Fixtures(Make(wardOk, crate)).Any(e => e.Contains("before it")), "fixture rule: a crate in the 0.7 m before a wardrobe fails");
+        var bunkA = P(FurnitureType.BunkBed, 1.0f, 2.0f, 0, 0.9f, 2.0f, 1.7f);
+        var bunkB = P(FurnitureType.BunkBed, 2.05f, 2.0f, 0, 0.9f, 2.0f, 1.7f);
+        Check(InteriorValidator.Fixtures(Make(P(FurnitureType.BunkBed, 0.55f, 2.0f, 0, 0.9f, 2.0f, 1.7f), bunkB)).Any(e => e.Contains("way in")), "fixture rule: bunks 0.15 m apart against a wall fail");
+        Check(InteriorValidator.Fixtures(Make(P(FurnitureType.BunkBed, 0.55f, 2.0f, 0, 0.9f, 2.0f, 1.7f), P(FurnitureType.BunkBed, 2.2f, 2.0f, 0, 0.9f, 2.0f, 1.7f))).Count == 0, "fixture rule: bunks with 0.8 m between them pass");
+        _ = bunkA;
+        var counter = P(FurnitureType.ServingCounter, 3, 6 - 0.08f - 0.3f, 2, 3.0f, 0.6f, 0.95f);
+        Check(InteriorValidator.Fixtures(Make(counter)).Any(e => e.Contains("not at a hatch")), "fixture rule: a serving counter away from a hatch fails");
+    }
+
     private void Plan(Case c)
     {
         var id = c.Row.Tile;
@@ -180,6 +271,7 @@ public partial class FurconInsideProbe : Node
         Check(problems.Count == 0, $"{what}: the plan validates{(problems.Count == 0 ? "" : ": " + string.Join("; ", problems.Take(8)))}");
         Write(c.Name, l);
         Comfort(what, l);
+        Furnished(what, l);
         if (problems.Count > 0)
             foreach (var fl in l.Floors[0].AllFlights())
                 GD.Print($"[furconinside]      flight {fl.Area().X0:F2},{fl.Area().Z0:F2}..{fl.Area().X1:F2},{fl.Area().Z1:F2}; rooms " + string.Join(" | ", l.Floors[0].Rooms.Take(3).Select(r => $"{r.Type} {r.X0:F2},{r.Z0:F2}..{r.X1:F2},{r.Z1:F2}")) + $" building {l.Width:F1}x{l.Depth:F1}");
@@ -205,7 +297,7 @@ public partial class FurconInsideProbe : Node
             if (big)
             {
                 int seats = ConPlaces.DiningSeats(l);
-                Check(seats >= 70, $"{what}: seats in the dining hall ({seats}; the real one is held to 100 by --real)");
+                Check(seats >= 0.38f * Area(RoomType.ConDining), $"{what}: seats in the dining hall ({seats} in {Area(RoomType.ConDining):F0} m2: one in 2.6 m2 at the most, with 1.2 m aisles)");
                 Check(Count(RoomType.Ballroom) == 1, $"{what}: a ballroom ({Area(RoomType.Ballroom):F0} m2)");
                 var stage = l.Furniture.FirstOrDefault(f => f.Type == FurnitureType.Stage);
                 Check(stage != null && stage.H >= 0.4f, $"{what}: a raised main stage ({stage?.W:F1}x{stage?.D:F1}x{stage?.H:F1})");

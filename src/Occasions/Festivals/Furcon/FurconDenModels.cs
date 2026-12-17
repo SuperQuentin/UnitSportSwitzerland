@@ -117,11 +117,11 @@ public static class FurconDenModels
     {
         var n = new Node3D { Name = "DenStall" };
         var frame = FurconModels.FrameMaterial();
-        n.AddChild(FurconStageModels.Mount("Board", Board(), frame, new Vector3(0, 0, -0.4f)));
+        n.AddChild(FurconStageModels.Mount("Board", Board(), frame, new Vector3(0, 0, -0.38f)));
         n.AddChild(new Label3D
         {
             Name = "Sign", Text = sign, FontSize = 56, PixelSize = 0.0027f, Modulate = new Color(0.98f, 0.94f, 0.85f), OutlineSize = 6, OutlineModulate = new Color(0.05f, 0.30f, 0.33f),
-            Position = new Vector3(0, 1.82f, -0.4f + 0.062f), NoDepthTest = false, Shaded = false,
+            Position = new Vector3(0, 1.82f, -0.38f + 0.062f), NoDepthTest = false, Shaded = false,
         });
         var list = wares.ToList();
         for (int i = 0; i < list.Count; i++)
