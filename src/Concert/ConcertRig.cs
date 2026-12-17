@@ -516,7 +516,7 @@ public partial class ConcertRig : Node3D
     /// <summary>How far a key light carries, m: from the front truss to the lead and a little past.</summary>
     private const float KeyRange = 60f;
     /// <summary>A key light's energy at full dimmer: the lead's face lit, the stage's black and the LED wall's saturation left as they were.</summary>
-    private const float KeyEnergy = 14f;
+    private const float KeyEnergy = 7f;
 
     /// <summary>
     /// A real spot light carrying a desk head (<paramref name="f"/>: the lead's key, the guest's follow spot) onto what it is aimed at: its place and its

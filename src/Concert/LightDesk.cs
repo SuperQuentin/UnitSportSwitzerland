@@ -530,6 +530,8 @@ public sealed class LightDesk
     /// <summary>How much the guest's spot is on, 0..1.</summary>
     public float GuestLevel { get; private set; }
     private double _keyAt = double.NaN;
+    /// <summary>The key light off, as the desk was before it (a check's before and after, <c>--concertstagecheck</c>).</summary>
+    internal static bool NoKey;
 
     /// <summary>The key light's warm white, and the follow spot's a little cooler: two lights are two lights.</summary>
     private static readonly Color KeyColour = new(1f, 0.93f, 0.82f), FollowColour = new(0.9f, 0.95f, 1f);
@@ -547,7 +549,7 @@ public sealed class LightDesk
         double dt = double.IsNaN(_keyAt) ? 0.0 : Math.Clamp(_now - _keyAt, 0.0, 0.25);
         _keyAt = _now;
         bool live = Section is not (ShowSection.Blackout or ShowSection.WalkIn);
-        bool sung = live && Music is { Melody: { Has: true, Vocal: > 0.1f } };
+        bool sung = live && !NoKey && Music is { Melody: { Has: true, Vocal: > 0.1f } };
         KeyLevel = Math.Clamp(KeyLevel + (sung ? (float)dt * 4f : -(float)dt / 1.5f), 0f, 1f);
         var lead = _plan.StagePoint(0f, _e.DeckHeight + 1.25f, _plan.Round ? 0f : -_e.Depth * 0.35f);
         if (KeyHead is { } key && KeyLevel > 0f)

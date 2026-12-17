@@ -297,7 +297,48 @@ public partial class ConcertCameras : Node3D
                 _ => r.Position.DistanceTo(_leadMark),
             };
             _shotRigs.MinView[i] = 2f * d * tan;
+            // a camera on the deck's own level whose view of the lead is mostly through another artist's back (the steadicam at the deck's
+            // corner, a dolly at the track's end) takes no close shots of them: it would film a backing singer
+            if (r.Kind is RigKind.Fixed or RigKind.Steadicam or RigKind.Rail or RigKind.Jib && Blocked(r) > 0.5f) _shotRigs.MinView[i] = float.PositiveInfinity;
         }
+    }
+
+    /// <summary>The share, 0..1, of the places a rig works from from which another artist stands in the way of the lead (a flat check over the deck).</summary>
+    private float Blocked(CameraRig r)
+    {
+        var marks = Performers?.Marks();
+        if (marks == null || marks.Count < 2) return 0f;
+        float[] samples = r.Kind == RigKind.Rail ? new[] { 0f, 0.25f, 0.5f, 0.75f, 1f } : r.Kind == RigKind.Jib ? new[] { -0.8f, -0.4f, 0f, 0.4f, 0.8f } : new[] { 0f };
+        int blocked = 0, n = 0;
+        float s0 = r.S;
+        foreach (float s in samples)
+        {
+            var places = new List<Vector3>();
+            if (r.Kind is RigKind.Rail or RigKind.Jib) { r.S = s; places.Add(r.Position); }
+            else if (r.Kind == RigKind.Steadicam)
+            {
+                float rad = r.BoxMax.X;
+                foreach (var o in new[] { new Vector3(rad, 0, 0), new Vector3(-rad, 0, 0), new Vector3(0, 0, rad), new Vector3(0, 0, -rad), Vector3.Zero }) places.Add(r.A + o);
+            }
+            else places.Add(r.A);
+            foreach (var from in places)
+            {
+                n++;
+                var a = new Vector2(from.X, from.Z);
+                var b = new Vector2(_leadMark.X, _leadMark.Z);
+                var ab = b - a;
+                float len2 = Math.Max(1e-4f, ab.LengthSquared());
+                for (int k = 1; k < marks.Count; k++)
+                {
+                    var m = new Vector2(marks[k].X, marks[k].Z);
+                    if (m.DistanceTo(b) < 1f) continue;
+                    float t = Math.Clamp((m - a).Dot(ab) / len2, 0f, 1f);
+                    if (m.DistanceTo(a + ab * t) < 0.6f && t < 1f) { blocked++; break; }
+                }
+            }
+        }
+        r.S = s0;
+        return n == 0 ? 0f : blocked / (float)n;
     }
 
     /// <summary>Whether the lead is singing through the cut that holds <paramref name="beat"/> + <paramref name="ahead"/> (beats): the song is sung enough and a 2-bar block of it mostly.</summary>
@@ -529,6 +570,14 @@ public partial class ConcertPerformers : Node3D
 
     /// <summary>The lead artist (centre stage, the first) sings the song's vocal (#1153); the others keep the shader's idle face.</summary>
     private const int Singer = 0;
+
+    /// <summary>Where the artists stand on the deck (rig frame), the lead first: what stands between a camera and the lead.</summary>
+    public List<Vector3> Marks()
+    {
+        var marks = new List<Vector3>(_people.Count);
+        foreach (var p in _people) marks.Add(p.Node.Position);
+        return marks;
+    }
 
     /// <summary>The lead artist's figure (the singer, the DJ, the saxophonist): its head carries the artist POV (#2059).</summary>
     public SkinnedFigure? Lead => _people.Count > Singer ? _people[Singer].Node : null;

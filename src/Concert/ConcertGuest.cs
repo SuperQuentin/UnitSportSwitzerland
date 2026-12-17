@@ -20,6 +20,8 @@ public sealed class ConcertGuest
 
     /// <summary>A check's players, in the stage's frame, in place of the ones in the tree (<c>--concertstagecheck</c>); null: the real ones.</summary>
     internal GuestCandidate[]? Script { get; set; }
+    /// <summary>A check holds the attention where it is for a picture (the guest and the lead go on being drawn).</summary>
+    internal bool Freeze { get; set; }
 
     public ConcertGuest(StagePlan plan) => _plan = plan;
 
@@ -75,7 +77,7 @@ public sealed class ConcertGuest
                 _scratch[n++] = new GuestCandidate((long)p.GetInstanceId(), d.Dot(right), d.Dot(fwd), local.Y - e.DeckHeight, Singing(p));
             }
         }
-        _guest.Step(_scratch.AsSpan(0, n), Deck, leadX, leadZ, leadSings, dt);
+        _guest.Step(_scratch.AsSpan(0, n), Deck, leadX, leadZ, leadSings, Freeze ? 0f : dt);
         if (!Active) { _placed = false; return; }
         var feet = _plan.StagePoint(_guest.X, e.DeckHeight + _guest.Up, _guest.Z);
         _at = !_placed ? feet : _at.Lerp(feet, 1f - MathF.Exp(-dt * 4f));

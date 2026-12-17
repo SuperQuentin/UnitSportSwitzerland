@@ -174,6 +174,39 @@ public partial class ConcertMusic : Node3D
     /// <summary>What the last <see cref="Step"/> told the desk.</summary>
     public MusicMoment? Moment { get; private set; }
 
+    /// <summary>
+    /// A song held at one moment of itself whatever the setlist says (<c>--concertstagecheck</c>, #2501): the desk reads it as if it played there
+    /// (its section, grid, vocal), the PA stays silent. Null: the music.
+    /// </summary>
+    internal (CdInfo Song, double Time)? Forced { get; set; }
+
+    private MusicMoment ForcedMoment(CdInfo song, double t, double serverNow)
+    {
+        Song = song;
+        SongStartedAt = serverNow - t;
+        SongTime = t;
+        SongIndex = 0;
+        TimeLeft = Math.Max(0.0, song.Duration - t);
+        Finale = false;
+        foreach (var s in _speakers) s.On = false;
+        var kind = CdAnalysisRuntime.SectionAt(song, t, out int index);
+        var starts = song.Analysis?.SectionStarts ?? Array.Empty<float>();
+        float sectionStart = index >= 0 && index < starts.Length ? starts[index] : 0f;
+        int bar = (int)Math.Max(0, Math.Floor((t - sectionStart) * song.Bpm / 60.0 / 4.0));
+        var section = kind switch
+        {
+            SectionKind.Calm => ShowSection.Calm, SectionKind.Peak => ShowSection.Peak, SectionKind.Chorus => ShowSection.Chorus, _ => ShowSection.Groove,
+        };
+        float beat = (float)((t - song.BeatOffset) * song.Bpm / 60.0 - (song.Analysis?.Downbeat ?? 0));
+        CdAnalysisRuntime.Sample(song, t, out float level, out float kick);
+        var melody = MelodyMoment.Of(song, t);
+        bool bands = CdAnalysisRuntime.SampleBands(song, t, out float snare, out float hat, out float bass, out float bright);
+        bool last = starts.Length == 0 || index >= starts.Length - 1;
+        return bands
+            ? new MusicMoment(section, beat, kick, level, bar, last, 0f, snare, hat, bass, bright, 0f, float.PositiveInfinity, true, Melody: melody)
+            : new MusicMoment(section, beat, kick, level, bar, last, 0f, Melody: melody);
+    }
+
     public ConcertMusic(ConcertEvent e, StagePlan plan)
     {
         _e = e;
@@ -318,6 +351,7 @@ public partial class ConcertMusic : Node3D
         SongIndex = -1;
         TimeLeft = 0;
         foreach (var s in _speakers) s.Level = PaLevel;
+        if (on && Forced is { } held) return Moment = ForcedMoment(held.Song, held.Time, serverNow);
         if (!on || _setlist.Length == 0 || _held is { Cue.Off: true })
         {
             Song = null;
