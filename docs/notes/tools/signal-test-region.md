@@ -134,7 +134,7 @@ The user: "add some road and rail tunnels to the test world". `SignalTestRegion.
 |---|---|---|
 | `T1-motorway-tunnel-north` / `-south` | 2912500, N 1318420 / 1318020 | the motorway's twin tubes (400 m, 30 m apart, `TubeHalf`) under a 30 m hill (ridge N 1318220) between the parclo and the curve into Perly: ASTRA tubes, portals and lighting (`motorway-tunnels`). The carriageways part to the tubes over 180 m outside each portal (drawn every 10 m there) |
 | `T2-road-tunnel-south` / `-north` | 2913500, N 1318220 / 1318372 | a two-way 6 m road (152 m bore, an 18 m hill) 70 m north of a lit T on an 8 m cantonal road, **J27-tunnel-tee** (2913500,1318150, tile 2913_1318): its N endpoint stands 28 m past the north mouth, so its cars and bikes drive through |
-| `T3-rail-tunnels-west` / `-east` | E 2916560 / 2916840, N 1324500 | a double-track line (one line, `DoubleTrack`: a 10.9 m bore) at N 1324470 and a single track at N 1324530, 280 m bores under a 25 m hill (ridge E 2916700), on the rail row's empty tiles 2916-2917_1324 |
+| `T3-rail-tunnels-west` / `-east` | E 2916560 / 2916840, N 1324500 | a double-track line (one line, `DoubleTrack`: a 10.9 m bore) at N 1324440 and a single track at N 1324560 (120 m apart: a parallel rail within `RailTracks.FarReach`, 60 m, would make the double line one track of a pair), 280 m bores under a 25 m hill (ridge E 2916700), on the rail row's empty tiles 2916-2917_1324 |
 
 - **Mouths**: each portal stands where its hill is `MouthCoverM` (1.5 m) over the bore's crown (`DesignHill.DistanceAt`), so the end is a
   mouth (`RoadTunnels.AtSurface`); the design build writes its `.holes` (`CompiledDesign.MouthHoles`). The approaches lie in cuttings

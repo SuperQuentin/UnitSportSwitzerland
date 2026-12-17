@@ -79,8 +79,9 @@ public static partial class SignalTestRegion
 
     /// <summary>The rail tunnels' hill: its ridge runs south-north at this E across the rail row's empty east tiles.</summary>
     public const double RailHillE = 2916700;
-    /// <summary>The rail tunnels' lines run west-east on these N: the double track (one line), the single track.</summary>
-    public const double RailDoubleN = 1324470, RailSingleN = 1324530;
+    /// <summary>The rail tunnels' lines run west-east on these N: the double track (one line), the single track. 120 m apart: a
+    /// parallel rail within <see cref="Network.RailTracks.FarReach"/> (60 m) would make the double line one track of a pair.</summary>
+    public const double RailDoubleN = 1324440, RailSingleN = 1324560;
 
     private static DesignHill RailHill() => new()
     {
