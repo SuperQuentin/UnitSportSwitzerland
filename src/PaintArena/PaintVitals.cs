@@ -41,6 +41,11 @@ public sealed class PaintVitals
     public float SinceHurt { get; private set; } = 99f;
     public float SinceFire { get; private set; } = 99f;
     public bool Alive => SplatLeft <= 0f;
+    /// <summary>
+    /// A networked player's own copy (#2408 phase 2): the server owns health, protection and the splat / respawn cycle, so <see cref="Tick"/> neither hurts nor heals,
+    /// and never brings a splatted player back by itself (<see cref="Down"/> and <see cref="Respawn"/> from the server's events do). The tank is predicted.
+    /// </summary>
+    public bool Mirrored { get; set; }
     public int Splats { get; private set; }
 
     public float HealthFraction => Health / PaintTuning.HealthMax;
@@ -101,6 +106,7 @@ public sealed class PaintVitals
     {
         SinceFire += dt;
         SinceHurt += dt;
+        if (Mirrored) return MirrorTick(dt, swimming, firing);
         if (!Alive)
         {
             SplatLeft = MathF.Max(0f, SplatLeft - dt);
@@ -124,6 +130,36 @@ public sealed class PaintVitals
             _overdraft = 0f;
         }
         return false;
+    }
+
+    private bool MirrorTick(float dt, bool swimming, bool firing)
+    {
+        if (!Alive) { SplatLeft = MathF.Max(SplatLeft - dt, 0.001f); return false; }   // the countdown is shown, but only the server's Up ends it
+        if (Protected > 0f) Protected = MathF.Max(0f, Protected - dt);
+        if (!firing && SinceFire >= PaintTuning.TankRefillAfterFire && Tank < PaintTuning.TankMax)
+        {
+            float seconds = swimming ? PaintTuning.TankRefillSwimSeconds : PaintTuning.TankRefillStandSeconds;
+            Tank = MathF.Min(PaintTuning.TankMax, Tank + PaintTuning.TankMax / seconds * dt);
+        }
+        return false;
+    }
+
+    /// <summary>The server's word on this player: its health and protection (seconds), and the tank when it differs from the prediction.</summary>
+    public void Take(float health, float protectedSeconds, float? tank)
+    {
+        if (!Alive) return;
+        Health = Math.Clamp(health, 0f, PaintTuning.HealthMax);
+        Protected = MathF.Max(0f, protectedSeconds);
+        if (tank is float t) Tank = Math.Clamp(t, 0f, PaintTuning.TankMax);
+    }
+
+    /// <summary>The server splatted this player: health gone, the countdown shown (the server's <c>Up</c> ends it).</summary>
+    public void Down()
+    {
+        if (!Alive) return;
+        Health = 0f;
+        SplatLeft = PaintTuning.RespawnSeconds;
+        Splats++;
     }
 
     /// <summary>Back with full health and tank and the protection of <see cref="PaintTuning.ProtectSeconds"/>.</summary>

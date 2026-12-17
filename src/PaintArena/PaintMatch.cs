@@ -23,7 +23,12 @@ public enum PaintEventKind : byte
     Up,
     /// <summary><c>Slot</c> is put back at <c>Pos</c> (it broke a movement rule three times, or left the arena).</summary>
     PutBack,
+    /// <summary>Something the server decided about <c>Slot</c> that is no event for anyone but the log: <c>Value</c> is a <see cref="PaintNote"/>.</summary>
+    Note,
 }
+
+/// <summary>What a <see cref="PaintEventKind.Note"/> says: a decision on a message that was not a refusal, or a refusal of a pose.</summary>
+public enum PaintNote { ChargeClamped, DiveNoPaint, MoveTooFast, MoveTooHigh, MoveThroughWall, MoveOutOfBounds, PutBackStrikes }
 
 public struct PaintEvent
 {
@@ -59,7 +64,7 @@ public sealed class PaintMatch
         public readonly PaintVitals Vitals = new();
         public readonly PaintHistory History = new();
         public PaintRules.FireBucket Bucket;
-        public double LastShotAt = -99, NoCheckUntil, PaintAt = -99;
+        public double LastShotAt = -99, NoCheckUntil, PaintAt = -99, LastLieAt = -99;
         public float EnemyFor;
         public PaintPose Pose;
         public bool Hidden, Gone;
@@ -232,6 +237,7 @@ public sealed class PaintMatch
         // the quantised charge the shooter's own arc is made from, as far as the server let it
         byte sent = charge > 0f ? (byte)Math.Min((int)m.Charge, (int)MathF.Round(charge * 255f)) : (byte)0;
         charge = sent / 255f;
+        if (m.Charge > sent) Events.Add(new PaintEvent { Kind = PaintEventKind.Note, Slot = slot, Value = (int)PaintNote.ChargeClamped, Time = now });
         p.LastShotAt = now;
         p.Ring[p.RingNext] = new Shot { Seq = m.Seq, Valid = true, At = now, Muzzle = m.Muzzle.ToVector(), Dir = m.Dir, Charge = charge };
         p.RingNext = (p.RingNext + 1) % RingSize;
@@ -284,6 +290,12 @@ public sealed class PaintMatch
     {
         if ((uint)slot >= (uint)_p.Length || _p[slot] is not { Gone: false } p || State.Slot(slot) is not { } member) return PaintMoveVerdict.Ok;
         var verdict = Playing && now >= p.NoCheckUntil ? PaintRules.CheckMove(Layout, p.History, feet, now) : PaintMoveVerdict.Ok;
+        if (verdict != PaintMoveVerdict.Ok)
+            Events.Add(new PaintEvent { Kind = PaintEventKind.Note, Slot = slot, Time = now, Value = (int)(verdict switch
+            {
+                PaintMoveVerdict.TooFast => PaintNote.MoveTooFast, PaintMoveVerdict.TooHigh => PaintNote.MoveTooHigh,
+                PaintMoveVerdict.ThroughWall => PaintNote.MoveThroughWall, _ => PaintNote.MoveOutOfBounds,
+            }) });
         if (verdict == PaintMoveVerdict.OutOfBounds)
         {
             PutBack(slot, p, NextSpawn(slot), now);
@@ -298,6 +310,7 @@ public sealed class PaintMatch
             if (now - oldest <= PaintRules.StrikeWindow)
             {
                 Array.Fill(p.Strikes, -99.0);
+                Events.Add(new PaintEvent { Kind = PaintEventKind.Note, Slot = slot, Time = now, Value = (int)PaintNote.PutBackStrikes });
                 PutBack(slot, p, p.History.Count > 0 ? p.History.Last.Feet : NextSpawn(slot), now);
             }
             return verdict;
@@ -305,6 +318,11 @@ public sealed class PaintMatch
         bool dive = pose.Dive && pose.Team == member.Team && p.Vitals.Alive;
         if (dive && PaintRules.DivePainted(Grid, feet, member.Team, pose.Climbing, pose.WallDir)) p.PaintAt = now;
         p.Hidden = dive && now - p.PaintAt <= PaintRules.DiveGrace;
+        if (pose.Dive && pose.InPaint && !p.Hidden && now - p.LastLieAt > 1.0)
+        {
+            p.LastLieAt = now;   // it says it is hiding in paint and the server's grid has none there: an exposed marmot, told once a second
+            Events.Add(new PaintEvent { Kind = PaintEventKind.Note, Slot = slot, Time = now, Value = (int)PaintNote.DiveNoPaint });
+        }
         p.History.Add(now, feet, dive, p.Hidden);
         p.Pose = pose;
         return verdict;
