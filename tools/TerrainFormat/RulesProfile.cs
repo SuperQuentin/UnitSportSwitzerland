@@ -155,7 +155,8 @@ public readonly record struct LaneWidths(double SlowM, double FastM, int FastFro
 /// <param name="BikesByRule">
 /// Whether the network stage gives roads bike lanes and paths by rule where the source maps none (#120: swissTLM3D records none,
 /// so Switzerland infers them); false lays them only where OSM tags one (<c>cycleway*</c>, <c>highway=cycleway</c>; #2439, the
-/// user's London playtest: Ontario is not bike-friendly by default).
+/// user's London playtest: Ontario is not bike-friendly by default). False also adds no riders' lane at a lit mouth and no
+/// bike box or advanced stop line (#2505: the junction layout's "at the lights" rule).
 /// </param>
 public sealed record RulesProfile(
     RulesProfileId Id,

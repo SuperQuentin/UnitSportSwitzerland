@@ -38,7 +38,7 @@ public static class RoadMeshBuilder
         // which 25 m cells are old town (S1's map): setts in its narrow streets, paving on its sidewalks (#2276, #2296)
         var oldTown = StreetGround.OldTownCells(places);
         foreach (var junction in tile.Junctions)
-            AppendJunction(junction, StreetGround.Of(junction, oldTown), vertices, colors, uvs, uv2s, indices);
+            AppendJunction(junction, StreetGround.Flush(tile.Id, junction) && junction.VertexCount >= 3 ? StreetGround.Ground.Setts : StreetGround.Of(junction, oldTown), vertices, colors, uvs, uv2s, indices);
 
         var joins = FindTypeJoins(tile);
         // which ends of each tunnel piece are mouths (#2193: a motorway tube's entrance zone, no fans near a portal)
@@ -70,7 +70,7 @@ public static class RoadMeshBuilder
             if (seg.Class == RoadClass.Railway && seg.Attributes.Has(RoadAttrFlags.Embedded)) continue;
             var sections = transitions[i] is { } tr ? SegmentSections.Of(seg, tr) : null;
             AppendSegment(seg, sections is null ? joins[i] : default, sections,
-                painted, StreetGround.Of(seg, oldTown), vertices, colors, uvs, uv2s, indices);
+                painted, StreetGround.Flush(tile.Id, seg) ? StreetGround.Ground.Setts : StreetGround.Of(seg, oldTown), vertices, colors, uvs, uv2s, indices);
             // a town tram's track lies in paving (#119): its grooves are paint, no raised rails
             if (seg.Class == RoadClass.Railway && !seg.Attributes.Has(RoadAttrFlags.PavedBed))
                 AppendRails(seg, vertices, colors, uvs, uv2s, indices);

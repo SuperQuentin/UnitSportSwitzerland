@@ -16,23 +16,40 @@ Everything is placed from data, never at random.
   region has 165,017 entrances in 622 tiles (4.2 MB).
 - **Keys:** entrances are keyed by EGID, which the building tiles carry in both builds. Positions are tile-local and
   pass through the build's space (`IFeatureSpace`), so the stage is generic. Only the LV95 entry point is wired.
-- **Runtime:** `IChunkSource.LoadAddressesAsync`. Decorators forward it. A network client reads only its local files:
-  there is no streamed asset kind yet.
+- **Runtime:** `IChunkSource.LoadAddressesAsync`. Decorators forward it. A network client reads its local file, then
+  its cache, then streams it (`AssetKind.Addresses` 24, #2525), the way it streams fields. A tile without addresses, or
+  an older server, answers "missing", and that tile shows no plates. The HTTP mirror serves the files as they are.
+- **Shipping:** MapSetup's pipeline runs the stage ("Street addresses", after the place index, when the buildings layer
+  is on and the GWR is there). `tools/deploy-linux.sh --chunks` syncs every file of the chunk folder, the address
+  files included. `tools/release.sh` ships no tiles.
 
 ## Placement (`src/Terrain/StreetSignPlan.cs`, pure, unit-tested)
 
 - **Numbers:** each entrance goes to the nearest walk-in door of its building, within 9 m, one number per door. The
-  plate sits right of the door seen from the street, 2.05 m up.
+  plate sits right of the door seen from the street, 2.05 m up. If that spot is on a window, it moves a little further
+  right, then left of the door, then higher.
 - **Junctions:** a ground-level junction mesh of the road tile, with the town streets (Major to Lane, Square) whose
   ends lie in it. It must have 3 arms or more, or a one-way arm.
 - **Naming an arm:** an arm is named by the register's street that most entrances along it are on (within 60 m along
   and 28 m aside, nearer ones counting more). Roads carry no names in Swiss tiles.
 - **Name plates:**
   - One plate per street per junction, and only where two differently named streets meet.
-  - It goes on the wall nearest the junction that faces one of that street's arms, 0.65 m in from the corner,
-    2.75 m over the junction.
+  - It goes on the wall nearest the junction that faces one of that street's arms, 2.75 m over the junction. It sits
+    0.65 m in from the corner, or more for a long name, so the plate never overhangs the corner.
+  - **Only at a corner of the block** (#2525): just past the wall's end, 1.5 m behind the facade line, no building may
+    stand (`OpenCorner`). A step in the facade, or a party wall with the next house, ends a wall run without being a
+    corner. Before this, a Pâquis plate sat mid-wall where a step ended a run.
+  - **Wall runs:** pieces of one plane merge within 0.12 m (a deeper step is a run of its own), and the plate goes on
+    the outermost piece, never behind a facade. A wall is as long as the builder's run of it where that is longer:
+    the cut at plate height can end a run early (Lausanne's Avenue de Cour corner gave 2.1 m of a 12.5 m wall).
+  - **Clear of openings** (#2525): the building shader's window grid comes from `BuildingMeshBuilder.WindowGrids`
+    (each wall run's columns of `WindowSpacing`, stretched to fit, and its storeys from the lifted floor). A window is
+    0.30–0.70 of a column and 0.32–0.76 of a storey; a chalet's smaller ones fall inside that. The plate, plus a
+    0.12 m margin, must miss every window and door. Otherwise it moves along the wall (up to one 3.2 m column) or up and down
+    (down first, up to 0.9 m either way), to the cheapest clear spot. With none, the street's next corner is tried. Only the plain storey grid
+    is known: a church's, a castle's, a hall's or an Ontario front's openings are not.
   - The same name is not repeated within 25 m.
-  - A second street on the same corner hangs 0.38 m under the first; a third is left out.
+  - A second street on the same corner moves off the first, usually under it.
   - Walls come from cutting the building's wall triangles at plate height. Each triangle is oriented once (the TIN's
     winding is not consistent) and the pieces of a plane are merged into runs (`WallCache`).
 - **Spelling:** a word in capitals of 4 letters or more is set in capital and small letters (the register writes
@@ -42,9 +59,24 @@ Everything is placed from data, never at random.
   - A one-way street going on through a junction gets no "no entry".
   - One sign of a kind per direction within 20 m.
   - Roundabouts, bus-only pieces and Major roads (often split carriageways) are skipped.
-- **Not placed:** zone signs (30, meeting zone, pedestrian zone). The road tiles carry no zones or speeds, so a road
-  rebuild with OSM `maxspeed` / `zone:maxspeed` comes first. Parking signs were already there (`ParkingSign` props,
-  RoadGen).
+- **Zone signs (#2523, `StreetSignPlan.Zones`):**
+  - Data: each road record carries its signed zone (`RoadZone`: Zone 30, Begegnungszone, Fussgängerzone, the built-up
+    area's 50) and its limit per direction, from the OSM overlay's `zone` and `maxspeed` columns (`tools/osm-overlay`).
+    Tiles built before #2523 have none: no zone signs, nothing else changes.
+  - Where: at every joint of town streets, a junction (any number of arms) or two pieces meeting outside one, where an arm's
+    zone differs from that of an arm traffic comes from. An arm with no zone and no known limit (a lane OSM says nothing
+    of), or with a limit of 30 or less, tells a driver nothing new and counts for neither side: counting them put 25
+    entries against 2 ends on one Nyon tile.
+  - Entry: the zone's sign for the drivers leaving the joint along the arm, on their right (SSV art. 103), 4 m in, facing
+    them. The 50 generell (2.30.1) only coming from a road known to be out of town (no zone, limit 60 or more); an
+    untagged street is not.
+  - End: for the drivers coming out along a zone's arm, at its mouth on their right, when no way on stays in the zone
+    and none enters another zone with a sign of its own (that sign then stands for both). The 50 generell's end
+    (2.53.1) only where every way on is out of town.
+  - Roundabouts, bus-only pieces and bridges are skipped; one sign of a kind per direction within 20 m.
+  - Not handled: a zone that changes in the middle of a TLM line (a piece takes the OSM row covering most of it), and a
+    change exactly on a tile edge.
+- Parking signs were already there (`ParkingSign` props, RoadGen).
 
 ## Drawing (`src/Terrain/StreetSigns.cs`)
 
@@ -55,14 +87,27 @@ Everything is placed from data, never at random.
   layout, so the atlas is drawn once and any name can be set.
 - **Plate styles (`PlateStyle`):** enamel blue with white letters. Geneva and Vaud get a broad white frame, other
   cantons a thin one.
+- **Zone panels (`ZonePlate`):** upright white panels, 0.6 by 0.85 m, lower edge 1.9 m: "ZONE" over the red-ringed 30;
+  the Begegnungszone's words, its 20, two walkers and a car; the Fussgängerzone's words and the blue walker disc; the 50
+  over "generell". The words are French in GE, VD, NE and JU (`PlateStyle.French`). An end sign is the same panel in
+  grey, struck through with three black bands.
 - **When built:** off the main thread when the tile is furnished (`IWorldGround.TileFurnished`), never per frame.
-  `--no-street-signs` turns it off.
+  `--no-street-signs` turns it off; `--no-zone-signs` leaves out only the zone signs (#2523's before/after pairs).
 - **Draw distance:** plates at 160 m, letters at 90 m, each plus half a cell's diagonal.
 
 ## Checks
 
-- `--signcheck --chunks <dir> [--tiles E,N;...]` prints, per tile, the entrances, the plates, numbers and signs, the
-  triangles and the time, the first plates in LV95 notation, and a camera spot aimed at each.
+- `--signcheck --chunks <dir> [--tiles E,N;...] [--signname text]` plans through the game's own chain
+  (`CachingChunkSource`: floors lifted to the street, #2271, which moves the window grid; doors seated on the ground and
+  filtered by `DoorWarden`). Read raw, the tiles gave plates the game never draws. It prints, per tile, the entrances, the plates, numbers and signs, the
+  triangles and the time, the first plates in LV95 notation, and a camera spot aimed at each. With `--signname` it
+  prints every plate of the streets whose name holds the text, and traces their placement: each corner, why a wall end
+  is not a corner, and why each spot was refused (a window, a door, another plate). The game prints the same plates
+  with `--signname`.
 - `StreetSignPlanTests` covers the format round trip, numbers by doors, names on a corner, and one-way signs at a
   street's start and end.
-- Model viewer: `Terrain / Street signs`.
+- `ZoneSignTests` covers the OSM tags, the record round trip and an older record, and the placement rules.
+- `--signcheck` also counts the zone signs by kind and prints a driver's camera spot (`aim --at ... yaw ...`) for each.
+- `tools/signstreamcheck.sh` (#2525): a server on the built tiles, and a client with no tiles and an empty cache at a
+  Lausanne corner. The client must stream address files, plan plates and write a shot of the plate.
+- Model viewer: `Terrain / Street signs` (the zone panels in German and French, and three zone junctions).

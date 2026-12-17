@@ -95,7 +95,8 @@ public partial class EmoteWheelProbe : Node
         var want = Avatar.Face.FaceExpressions.Of(proud);
         Check(me.DrawnFace.Special == want.Special && me.DrawnFace.MouthKind == want.MouthKind,
             $"and is drawn so (eyes {me.DrawnFace.Special}, mouth {me.DrawnFace.MouthKind})");
-        var fx = me.BodyFromEye ? Avatar.Face.HeadFx.None : Avatar.Face.HeldFaces.HeadFxOf(proud);
+        // from its own eye the effects are for the face mirror only (#2495), which this held face has just brought up
+        var fx = me.BodyFromEye && !me.FaceMirrorUp ? Avatar.Face.HeadFx.None : Avatar.Face.HeldFaces.HeadFxOf(proud);
         Check(me.HeadFxShown == fx, $"over the head: {fx} (shows {me.HeadFxShown})");
         Shot("faces/phaseB/dance_held_face.png");
         // its time up, it goes by itself, and the dance goes on
