@@ -206,6 +206,9 @@ public partial class PaintNetProbe
 
         if (_role == "H")
         {
+            // mid-match means Playing: a leave in the countdown cancels the match (below its minimum) and sends G back to the ground with it, which then sees H 1 m away, rightly;
+            // on a quick machine (the earth frame) the checks above end inside the countdown's five seconds
+            Expect(await Until(() => S is { Phase: PaintPhase.Playing }, 60), "H leaves only once the match is playing");
             Command("/paint leave");
             await Back("H (left mid-match)");
             Expect(await UntilHeld(() => OtherBodies().Count == 0, 1.5, 30), $"H, back on the ground, receives none of the two matches' bodies ({Bodies()})");

@@ -237,6 +237,18 @@ public partial class PaintNetProbe
         ushort seq = 40000;
         void Said(string what) => GD.Print($"{Log} forged {what}");
 
+        // a dive with no paint under it: the server sees a body that is not hidden. First, while nothing of P's paint lies under it: the forged shots below paint around P, and a
+        // pose that claims paint over a floor that is 0.31 own (the stay threshold is 0.25) is no lie the server can call, which is what made the note come and go
+        Said("dive");
+        float own = PaintDiveRules.OwnFraction(Pm.Arena!.Grid, Pm.Arena.ToLocal(Me!.GlobalPosition), PaintTeam.A);
+        Me.PaintPoseOverride = new PaintPose(PaintTeam.A, true, true, false, 0, false, false, true, Pm.MySlot).Pack();
+        // the server judges the pose on each state it gets, and tells the match a swimmer its grid does not back: hold the forgery until it has said so (a fixed 1.6 s
+        // let a slow machine drop the pose before one state carried it, and no note was ever logged)
+        bool called = await Until(() => Pm.Exposed(Pm.MySlot), 30);
+        GD.Print($"{Log} dive: own paint under the feet {own:F2} (stay at {PaintTuning.DiveStayFraction:F2}); the server {(called ? "called it exposed" : "never called it exposed")}");
+        Expect(called, $"the server called a dive with no paint under it exposed (own paint under the feet {own:F2})");
+        Me.PaintPoseOverride = null;
+
         // 30 shots a second for a second: the bucket takes three and what refills
         Said("rate");
         for (int i = 0; i < 30; i++) { Pm.Forge(FireMsg.Make(seq++, muzzle, Vector3.Forward, 0f)); await Until(() => false, 0.033); }
@@ -279,17 +291,6 @@ public partial class PaintNetProbe
         Said("flood");
         for (int i = 0; i < 120; i++) Pm.Forge(FireMsg.Make(seq++, muzzle, Vector3.Forward, 0f));
         await Until(() => false, 1.0);
-
-        // a dive with no paint under it: the server sees a body that is not hidden
-        Said("dive");
-        float own = PaintDiveRules.OwnFraction(Pm.Arena!.Grid, Pm.Arena.ToLocal(Me!.GlobalPosition), PaintTeam.A);
-        Me.PaintPoseOverride = new PaintPose(PaintTeam.A, true, true, false, 0, false, false, true, Pm.MySlot).Pack();
-        // the server judges the pose on each state it gets, and tells the match a swimmer its grid does not back: hold the forgery until it has said so (a fixed 1.6 s
-        // let a slow machine drop the pose before one state carried it, and no note was ever logged)
-        bool called = await Until(() => Pm.Exposed(Pm.MySlot), 30);
-        GD.Print($"{Log} dive: own paint under the feet {own:F2} (stay at {PaintTuning.DiveStayFraction:F2}); the server {(called ? "called it exposed" : "never called it exposed")}");
-        Expect(called, $"the server called a dive with no paint under it exposed (own paint under the feet {own:F2})");
-        Me.PaintPoseOverride = null;
 
         // a jump of four metres three times in two seconds: three strikes, and the body is put back
         Said("jump");
