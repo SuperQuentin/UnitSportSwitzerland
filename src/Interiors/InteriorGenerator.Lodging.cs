@@ -41,6 +41,19 @@ public static partial class InteriorGenerator
         return false;
     }
 
+    /// <summary>
+    /// The street doors (<see cref="DoorSpot.Slot"/>) a convention building's plan has a doorway for, null when it is not planned as a lodging. The plan of
+    /// <see cref="TryLodging"/>, which no door but the main one shapes: a door it leaves out opened on a bedroom or a toilet, or on a piece of the outline no
+    /// wing covers, so <see cref="BuildingFootprint"/> does not make it and neither a bot nor a person finds it locked.
+    /// </summary>
+    internal static HashSet<int>? LodgeServes(Footprint fp, Building b, BuildingType type)
+    {
+        var (h, n) = Storeys(b);
+        var l = new InteriorLayout { Key = fp.Key.ToString(), Kind = b.Kind, Type = type, Width = fp.Width, Depth = fp.Depth, StoreyHeight = h, EntryX = fp.EntryX, DoorHeight = fp.Door.Height };
+        if (!TryLodging(l, fp, b, n)) return null;
+        return fp.Doors.Where(d => l.EntranceOf(new DoorKey(fp.Key, d.Slot).ToString()) != null).Select(d => d.Slot).ToHashSet();
+    }
+
     private static RoomType LodgeRoomType(LodgeUse u) => u switch
     {
         LodgeUse.Corridor or LodgeUse.Passage => RoomType.Corridor,

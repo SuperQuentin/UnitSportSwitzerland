@@ -85,6 +85,14 @@ public partial class FurconInsideProbe : Node
             Say(FormattableString.Invariant($"door {d.Slot} at ({q.Dot(fp.AxisU):F1}, {q.Dot(fp.AxisV):F1}) out ({o.Dot(fp.AxisU):F2}, {o.Dot(fp.AxisV):F2}), {d.Width:F2} x {d.Height:F2} m, run {d.Run:F1} m, sill {d.Position.Y - b.FloorY:F2} m over the floor"));
         }
         if (InteriorGenerator.Generate(tile, index, roads, terrain) is not { } l) { Check(false, $"{row.Name}: an interior was planned"); return; }
+        foreach (var d in fp.Doors)
+        {
+            var e = l.EntranceOf(new DoorKey(fp.Key, d.Slot).ToString());
+            var into = e == null ? null : l.GroundFloor.Rooms.Where(r => r.Openings.Any(o => o.Kind == OpeningKind.Entry && InteriorGenerator.WallPoint(r, o.Side, o.Center) is var (x, z) && Math.Abs(x - e.X) < 0.05f && Math.Abs(z - e.Z) < 0.05f)).Select(r => r.Type.ToString()).FirstOrDefault();
+            Say(FormattableString.Invariant($"door {d.Slot}: {(e == null ? "NOT SERVED (no doorway in the plan)" : $"into the {into}, {e.Width:F2} m wide at ({e.X:F1}, {e.Z:F1})")}"));
+            Check(e != null && into != null, $"{row.Name}: street door {d.Slot} opens into the plan");
+            Check(d.Width >= 1.79f && d.Height >= 2.29f, FormattableString.Invariant($"{row.Name}: street door {d.Slot} is {d.Width:F2} x {d.Height:F2} m"));
+        }
         var problems = InteriorValidator.Validate(l);
         Check(problems.Count == 0, $"{row.Name}: the plan validates{(problems.Count == 0 ? "" : ": " + string.Join("; ", problems.Take(8)))}");
         Comfort(row.Name, l);

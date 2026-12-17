@@ -16,7 +16,7 @@ namespace UnitSport.Interiors;
 public static partial class InteriorGenerator
 {
     /// <summary>Bumped when these rules change, so stored plans of the convention's buildings are planned again.</summary>
-    public const int ConRules = 3;
+    public const int ConRules = 4;
 
     /// <summary>Whether a building type is one of the convention's.</summary>
     public static bool IsCon(BuildingType t) => t is BuildingType.ConHotel or BuildingType.ConHostel;

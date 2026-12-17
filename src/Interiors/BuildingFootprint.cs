@@ -201,6 +201,8 @@ public static class BuildingFootprint
     public const float StoreDoorWidth = 7.0f, StoreDoorHeight = 3.4f;
     /// <summary>A hall venue's double glass door (#1235).</summary>
     public const float VenueDoorWidth = 2.4f;
+    /// <summary>Every public door of the convention's hotel and hostel (#2342).</summary>
+    public const float ConDoorWidth = 1.8f, ConDoorHeight = 2.3f;
 
     public static float DoorWidthFor(BuildingKind kind) => kind switch
     {
@@ -464,12 +466,16 @@ public static class BuildingFootprint
     /// The doors of a building. An underground garage door (#694) is kept only when the generator plans a ramp behind it
     /// (<see cref="InteriorGenerator.PlansGarageRamp"/>, which runs the planner itself, so the two cannot disagree: a block planned wing by
     /// wing, a stairwell where a joined wing's door stands...): the other end of the facade is tried, then none, so no door reads as locked.
+    /// The convention's buildings likewise keep only the street doors their plan opens (#2342, <see cref="InteriorGenerator.LodgeServes"/>).
     /// </summary>
     private static Footprint? Compute(BuildingTile tile, int index, (RoadPoints Streets, RoadPoints Paths) roads, ChunkGrid? grid)
     {
         for (int skip = 0; ; skip++)
         {
             var fp = Compute(tile, index, roads, grid, skip);
+            if (fp is { Extra.Count: > 0 } && BuildingTypes.For(tile).GroupOf(index) is { } g && InteriorGenerator.IsCon(g.Type)
+                && InteriorGenerator.LodgeServes(fp, tile.Buildings[index], g.Type) is { } served)
+                return fp with { Extra = fp.Extra.Where(d => served.Contains(d.Slot)).ToList() };
             if (fp == null || !fp.Extra.Any(d => d.Ramp != GarageRule.RampKind.None)) return fp;
             if (InteriorGenerator.PlansGarageRamp(fp, tile.Buildings[index], BuildingTypes.For(tile).GroupOf(index)?.Type ?? BuildingType.None)) return fp;
         }
@@ -581,6 +587,9 @@ public static class BuildingFootprint
         // a bowling centre's or a cinema's way in is a pair of glass doors (#1235, #1238), not a shop's single one
         else if (Venues.Planned(Venues.HallOf(map, index)))
             doorW = Math.Min(VenueDoorWidth, w * 0.3f);
+        // the convention's hotel and hostel: two in fursuits pass in every public door, the head of one under its top (#2342)
+        bool con = group is { } conGroup && InteriorGenerator.IsCon(conGroup.Type);
+        if (con) (doorW, doorH) = (ConDoorWidth, Math.Min(ConDoorHeight, InteriorGenerator.Storeys(b).Height - InteriorGenerator.Slab - 0.15f));
         // a door's worth of height, for judging a wall and for the odd doors that are no barn gate
         float plainH = Math.Min(doorH, DoorHeightFor(kind));
         bool barn = DoorLeaf.SwingsOut(kind);
@@ -905,7 +914,7 @@ public static class BuildingFootprint
         int pedBudget = budget + (garage != null ? 1 : 0);   // the garage door has a slot of its own (#694)
         if (found && door.Width > 0 && pedBudget > 1 + extras.Count)
         {
-            var (serviceW, serviceH) = ServiceDoorFor(kind);
+            var (serviceW, serviceH) = con ? (doorW, doorH) : ServiceDoorFor(kind);
             // a block of flats (#1304) is entered by the stairwells its planner builds behind the doors on each
             // wing's front: one facade a wing (the main door's for a block in one piece; a wing of an L, a U or a
             // courtyard block, planned apart, #577, the facade of its first door), as TryWings gives them out
