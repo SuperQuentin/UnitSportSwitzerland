@@ -52,7 +52,7 @@ public static partial class InteriorMeshBuilder
             case FurnitureType.ServingCounter:
             {
                 // a pass-through counter at a hatch: a teal body with a rose lip, a cream front panel, and a stack of trays at one end
-                B(-w, 0, -d, w, H - 0.03f, d, teal);
+                B(-w, 0, -d + 0.012f, w, H - 0.03f, d, teal);   // behind the lip's back, so no two faces share a plane
                 B(-w - 0.02f, H - 0.05f, -d, w + 0.02f, H, d + 0.03f, rose);
                 B(-w + 0.06f, 0.08f, d - 0.012f, w - 0.06f, H - 0.2f, d + 0.012f, cream);
                 for (int i = 0; i < 3; i++) B(w - 0.55f, H + i * 0.025f, -0.15f, w - 0.1f, H + 0.025f + i * 0.025f - 0.003f, 0.2f, cream);

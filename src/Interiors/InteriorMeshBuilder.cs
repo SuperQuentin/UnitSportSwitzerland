@@ -1206,7 +1206,7 @@ public static partial class InteriorMeshBuilder
                     : p.Type == FurnitureType.Desk ? C(0.78f, 0.74f, 0.68f) : wood;
                 B(-w, H - 0.05f, -d, w, H, d, top);
                 foreach (var (lx, lz) in new[] { (-w + 0.05f, -d + 0.05f), (w - 0.1f, -d + 0.05f), (-w + 0.05f, d - 0.1f), (w - 0.1f, d - 0.1f) })
-                    B(lx, 0, lz, lx + 0.05f, H - 0.05f, lz + 0.05f, darkWood);
+                    B(lx, 0, lz, lx + 0.05f, H - 0.038f, lz + 0.05f, darkWood);   // into the top, so no two faces share a plane
                 if (p.Type == FurnitureType.Desk && p.W > 1.3f)
                     B(-0.25f, H, -d + 0.05f, 0.25f, H + 0.35f, -d + 0.1f, dark); // a monitor
                 break;

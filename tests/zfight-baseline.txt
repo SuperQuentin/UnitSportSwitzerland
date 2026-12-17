@@ -653,7 +653,6 @@
 18000	Furniture / Counter
 5000	Furniture / Dais
 1595.9	Furniture / DartBoard
-100	Furniture / Desk
 17280	Furniture / DeskCounter
 57	Furniture / DjBooth
 3185.2	Furniture / DrumKit
@@ -689,7 +688,6 @@
 4625.8	Furniture / StorageCage
 1936	Furniture / Stove
 400	Furniture / SuitRack
-100	Furniture / Table
 28800	Furniture / TellerDesk
 6949.2	Furniture / ToolChest
 4000	Furniture / ToyBox
@@ -699,7 +697,6 @@
 1514.3	Furniture / VendingMachine
 20	Furniture / WashingMachine
 144	Furniture / WaterTank
-100	Furniture / Workbench
 6095.4	Interiors / Arcade
 6643.1	Interiors / Bowling centre - Bowl bar
 12989.1	Interiors / Bowling centre - Two levels
