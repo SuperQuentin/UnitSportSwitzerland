@@ -50,6 +50,7 @@ public partial class InteropStressCheck : Node
             int seed = w;
             _workers[w] = Task.Factory.StartNew(() => Work(seed, token), TaskCreationOptions.LongRunning);
         }
+        GD.Print($"[interopstress] GodotSharp from {typeof(GodotObject).Assembly.Location}");
         GD.Print($"[interopstress] mode {_mode}, {n} workers, {_seconds:F0} s, main thread reads {_readMain} (disposed {_dispose}), churn {_churn}");
     }
 
