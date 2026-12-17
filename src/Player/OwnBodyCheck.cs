@@ -36,6 +36,7 @@ public partial class OwnBodyCheck : Node3D
     {
         // first person for this run only: the player's view is taken from it as it is made
         GameSettings.Current.ThirdPerson = false;
+        GameSettings.Current.FaceMirror = true;
     }
 
     private void Check(bool ok, string what)
@@ -296,6 +297,14 @@ public partial class OwnBodyCheck : Node3D
         await BodyViews(p, mirror);
         p.SetHeldFace(love);
         await Frames(10);
+
+        // the setting off: away at once, no effects drawn for it; on again, back
+        GameSettings.Current.FaceMirror = false;
+        await Frames(3);
+        Check(!mirror.Active && !mirror.Rendering && p.HeadFxShown == HeadFx.None, "the setting off, a held face shows no window and renders nothing");
+        GameSettings.Current.FaceMirror = true;
+        await Frames(40);
+        Check(mirror.Position == 1f && mirror.Rendering, "the setting on again, it is back");
 
         // the HUD hidden (a shot, a photo): nothing renders
         mirror.Visible = false;

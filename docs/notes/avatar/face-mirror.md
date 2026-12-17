@@ -13,6 +13,8 @@
   from its own eye (`BodyFromEye`), visible, not in VR. Anything else (third person, a ride or a cockpit where the
   walker's figure is hidden, VR, the dedicated server) sends it away **at once**: an empty backdrop sliding down
   would only show a window with nothing in it.
+- **Setting**: `GameSettings.FaceMirror`, Settings › Gameplay › *Emote window*, on by default; off sends it away at once and
+  nothing renders.
 - **Picture**: a `SubViewport` with `OwnWorld3D = false` (the player's world: no second world, no second render of it
   but the figure), a `Camera3D` with `CullMask = OwnBody.Layer` only, `Far` 4 m and its own `Environment` (a plain
   soft blue-grey backdrop, its own ambient so the face reads at night). `RenderTargetUpdateMode` is Always only while

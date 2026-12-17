@@ -425,6 +425,9 @@ public sealed class GameSettings
     /// </summary>
     public bool SoundOcclusion { get; set; } = true;
 
+    /// <summary>First person: a small window shows your own faces, emotes and dances (#2495, <see cref="Player.FaceMirror"/>).</summary>
+    public bool FaceMirror { get; set; } = true;
+
     /// <summary>A comic speech bubble over a player who talks in the chat near you (#862, <see cref="Ui.Bubbles.ChatBubbles"/>).</summary>
     public bool ChatBubbles { get; set; } = true;
 
