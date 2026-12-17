@@ -34,7 +34,7 @@ Fix size: S = an hour or two, M = a day, L = a phase.
 | all | Not one parked car on a street (only a car park at Pâquis). | The D: tiles predate S4 (`PARK` bays): rebuild the tiles. | S (rebuild) |
 | nyon-grandrue, carouge, lutry, la-oldtown, ge-oldtown | Old towns and Carouge show no shopfront, door or sign at street level, though S7 gives old towns a 95% shop share on main streets. | S7 `StreetShops`: the spots' cells, the "main street" test or the facade side; to investigate. | M |
 | jussy | A small box with a roller door and a blank white plate over it. The red sign with a white cross on the house behind is a Swiss flag (S10), which is right. | Not S7: the plate colours are a #273 play shop's sign (`BankSigns`, blue for Sport), its `Label3D` letters showing as a white block; #2386. | S |
-| ge-oldtown, ge-paquis, nyon-grandrue, carouge, lutry, la-oldtown | Long street-facing walls with no window or door, two to five storeys high (the largest "game" tell). | Fixed by #2385: no party-wall rule. They were whole blocks matched to a minor GWR record (annex, garage, works), which gave them no storeys or a garage stripe. In towns they are now read as buildings (`terrain/town-blocks`). Left: on a sloping street, a blank plinth band under the ground floor (Nyon), #2423. | M |
+| ge-oldtown, ge-paquis, nyon-grandrue, carouge, lutry, la-oldtown | Long street-facing walls with no window or door, two to five storeys high (the largest "game" tell). | Fixed by #2385: no party-wall rule. They were whole blocks matched to a minor GWR record (annex, garage, works), which gave them no storeys or a garage stripe. In towns they are now read as buildings (`terrain/town-blocks`). The blank plinth band under the ground floor on a sloping street (Nyon) is now a stone base with cellar vents, or semi-basement windows in towns (#2423, `terrain/floor-lift`). | M |
 | la-flon | ~~The right-hand building's ground and first floors are missing over a passage.~~ No passage (#2387): the building is closed in the data and from 1.5 m off. The eye stood 0.75 m beside the facade, and the shot camera's 1 m near plane (the spectator's) cut the wall within a metre ahead, so the next street showed through. Eye-level shots now take a player's 5 cm near plane (`ShotRunner.StreetNear`). | Shot runner, not the world. | fixed |
 | la-flon | About 300 m of one identical facade (window rhythm, colour, height) along the street. Confirmed (#2387): one building in the data, EGID 2118554, two storeys and about 210 m along the street, drawn in one style; no facade is copied. | Facades: one style per long building; no bays, breaks or colour steps (with #2385). | M |
 | cheserex, jussy, bretigny (old), iserables (old), ovronnaz-chalets (old), nyon-grandrue, ge-paquis | Grey lumpy paving covers yards, slopes and verges where grass, gravel or a narrow footway should be. Village lanes carry 2 m pavements. | RoadGen sidewalk and plaza fill, by settlement class (village: none or a verge). | M |
@@ -74,3 +74,34 @@ Filed:
 - #2396: the sky dots and the streak.
 
 Plan rows S14-S18 are in `docs/plans/street-life.md`.
+
+## Round 3, Dec 17 2026 (main e57619d9f): villages first
+
+Shots: `E:/UnitSportSwitzerland/streetlook/r3-real/` (day 11:00 and dusk 21:15, real sun) and `r3-e57619d9f/` (the same with the fixed sun).
+
+Spots (20):
+- 5 cities and towns from the table;
+- 7 Geneva, Vaud and Lavaux villages: hermance, jussy, plus Gy, Coinsins, Grens, Grandvaux and Epesses;
+- 6 Valais villages: iserables, ovronnaz-chalets, plus Saillon, Chamoson, Riddes and La Tzoumaz;
+- Guarda (GR) and Trub (BE).
+
+The new spots were picked from GWR entrances: the densest 100 m cell of the locality and its main street there.
+
+Guarda and Trub are not on D:. They were built on E: for the round, with `MapSetup --bbox ... --download` and a `terrain_location.json` that kept the source data on D:. Their tiles were deleted after the round.
+
+MapSetup gave them no buildings at first: `--buildings` points at the old `mapsetup_selection.gpkg` from October, which doesn't cover them. The fix was a second `--features-only` pass with `--buildings-gdb <sheet zip>` per new sheet.
+
+**Dusk needs `--sun real`.** Screenshot runs (`--shot`, `--shot-queue`) default to the fixed sun, which sets at 18:00 (`SunPath.DefaultModel`). A 21:15 shot is then deep night. The real sun gives the July sunset, which reads right. The table's 21:30 "night" is fine either way.
+
+Top gaps, villages first. S22 colours, S23 plot edges and S24 signs were already in flight and are left out.
+
+1. #2529 (S25): lowland and valley villages are built from the town block, with no farmhouse. Regional looks reach only mountain places.
+2. #2530 (S26): vineyards are painted ground, with no vines or stone terraces (Lavaux Corniche).
+3. #2531 (S27): lowland barns wear the industrial facade (red band, roller door, "GARAGE").
+4. #2532 (S28): on sloping village plots, doors stand off the wall, one window is tilted, grey pads show under houses and a tractor hangs on a bank.
+5. #2533 (S29): Guarda gets five-storey log chalets instead of Engadin houses.
+
+Runners-up:
+- building sites in village cores (scaffolding in a Grandvaux lane, a crane over Trub);
+- the day-sky dots, still at Isérables (#2396);
+- walkers walking into the camera at spots on a pavement.

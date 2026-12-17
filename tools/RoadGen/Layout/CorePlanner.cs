@@ -1120,7 +1120,7 @@ public static class CorePlanner
                 var same = mine.Where(c => c.Move == move).OrderBy(c => c.FromOffset).ToList();
                 for (int k = 0; k + 1 < same.Count; k++)
                     if (same[k].ToId != same[k + 1].ToId && same[k].ToArm == same[k + 1].ToArm)
-                        core.Lines.Add(new CoreLine("pair", Middle(same[k].Right, same[k + 1].Left), Dashed: true));
+                        core.Lines.Add(new CoreLine("pair", Middle(same[k].Right, same[k + 1].Left), Dashed: true, move));
             }
         }
         if (rules.Has(JunctionRule.ExitIslands))

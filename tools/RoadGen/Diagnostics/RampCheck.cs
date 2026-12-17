@@ -3,6 +3,7 @@ namespace UnitSport.Tools.RoadGen.Diagnostics;
 using System.Globalization;
 using UnitSport.Terrain.Format;
 using UnitSport.Tools.RoadGen.Network;
+using UnitSport.Tools.RoadGen.Meshing;
 
 /// <summary>
 /// Motorway entrances and exits self-check (#2192): <c>RoadGen --ramp-check</c>. Synthetic scenes, no tiles: a straight
@@ -58,6 +59,44 @@ public static class RampCheck
                 gore = Math.Max(gore, widening.Extra(exitRamp, right: false, x, z));
             }
             Expect("apart", gore > 0.2 && gore < 12, string.Create(inv, $"widening: the exit's gore, up to {gore:F2} m left of the ramp"));
+        }
+
+        // 1b. the gore's outline and the added lane's edges ease from G into the ramp's heading (#2480): level at G, the ramp's
+        // slope where its ribbon starts, never swinging back past either end; an entrance's (G after the ramp's end) the same
+        {
+            static double Slope(double s, double s0, double t0, double s1, double t1, double m1) =>
+                (RampPlanner.Ease(s + 0.01, s0, t0, s1, t1, m1) - RampPlanner.Ease(s - 0.01, s0, t0, s1, t1, m1)) / 0.02;
+            bool ends = Math.Abs(RampPlanner.Ease(100, 100, 4, 140, 6, 0.1) - 4) < 1e-9 && Math.Abs(RampPlanner.Ease(140, 100, 4, 140, 6, 0.1) - 6) < 1e-9;
+            double atG = Slope(100.02, 100, 4, 140, 6, 0.1), atEnd = Slope(139.98, 100, 4, 140, 6, 0.1);
+            Expect("ease", ends && Math.Abs(atG) < 0.01 && Math.Abs(atEnd - 0.1) < 0.01,
+                string.Create(inv, $"exit: from G level (slope {atG:F3}) into the ramp's 0.100 (slope {atEnd:F3}), ends kept"));
+            double entG = Slope(139.98, 140, 4, 100, 6, -0.1), entEnd = Slope(100.02, 140, 4, 100, 6, -0.1);
+            Expect("ease", Math.Abs(entG) < 0.01 && Math.Abs(entEnd + 0.1) < 0.01,
+                string.Create(inv, $"entrance: level at G (slope {entG:F3}), the ramp's -0.100 at its end (slope {entEnd:F3})"));
+            bool monotone = true;
+            double prev = 4;
+            for (double x = 100; x <= 140; x += 0.5)
+            {
+                double t = RampPlanner.Ease(x, 100, 4, 140, 6, 2.0);   // a ramp leaving far steeper than the chord
+                if (t < prev - 1e-9 || t > 6 + 1e-9) monotone = false;
+                prev = t;
+            }
+            Expect("ease", monotone, "a steep ramp: the line never swings back past G's offset or the ramp's");
+        }
+
+        // 1c. the same exit and entrance under Ontario's freeway lines (#2488, OTM Book 11 Figs 10, 13): a 20 cm continuity line
+        // 3 m / 3 m in place of the double line, plain gores, 20 cm gore lines, nothing of the Swiss double line's strokes
+        {
+            var (stats, paint, _, _, _) = Scene(MarkingRules.Ontario, Ramp([(400, 508), (440, 512), (500, 530), (600, 580)]),
+                Ramp([(650, 590), (750, 540), (810, 513), (850, 508)]));
+            var fw = MarkingRules.Ontario.Freeway!;
+            int continuity = paint.Count(p => p.Shape == PaintShape.Polyline && Math.Abs(p.Width - fw.Wide) < 0.001f && p.Dash == fw.ContinuityDash && p.Gap == fw.ContinuityGap);
+            bool swissStrokes = paint.Any(p => Math.Abs(p.Width - RampPlanner.DoubleStroke) < 0.001f);
+            Expect("ontario", stats.Exits == 1 && stats.Entrances == 1 && continuity == 2 && !swissStrokes,
+                string.Create(inv, $"an exit and an entrance, {continuity} continuity lines (2), no double-line stroke"));
+            Expect("ontario", stats.Chevrons == 0 && !paint.Any(p => p.Type == PaintType.Hatch), $"plain gores: {stats.Chevrons} chevrons (0)");
+            int goreLines = paint.Count(p => p.Shape == PaintShape.Polyline && p.Dash == 0 && Math.Abs(p.Width - fw.Wide) < 0.001f);
+            Expect("ontario", goreLines >= 4, $"{goreLines} solid 20 cm gore and merge lines (4 or more)");
         }
 
         // 2. an entrance at x 300 and an exit at x 420: one weaving lane
@@ -163,7 +202,10 @@ public static class RampCheck
         return failed == 0 ? 0 : 1;
     }
 
-    private static (RampPlanner.Stats, List<RoadPaint>, List<RoadAreaProp>, RampPlanner.Widening, RoadSegment) Scene(params RoadSegment[] ramps)
+    private static (RampPlanner.Stats, List<RoadPaint>, List<RoadAreaProp>, RampPlanner.Widening, RoadSegment) Scene(params RoadSegment[] ramps) =>
+        Scene(null, ramps);
+
+    private static (RampPlanner.Stats, List<RoadPaint>, List<RoadAreaProp>, RampPlanner.Widening, RoadSegment) Scene(MarkingRules? rules, params RoadSegment[] ramps)
     {
         var main = new RoadSegment
         {
@@ -176,7 +218,7 @@ public static class RampCheck
         var stats = new RampPlanner.Stats();
         var paint = new List<RoadPaint>();
         var areas = new List<RoadAreaProp>();
-        var widening = RampPlanner.Plan(segments, paint, areas, [paint], stats);
+        var widening = RampPlanner.Plan(segments, paint, areas, [paint], stats, rules: rules);
         return (stats, paint, areas, widening, main);
     }
 

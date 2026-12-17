@@ -290,6 +290,8 @@ public enum PaintType : byte
     DisabledBay = 13,
     /// <summary>The yellow "BUS" written in a bus lane (#1107): triangles, read by the buses coming along it.</summary>
     BusText = 14,
+    /// <summary>A bus lane's coloured surface between its lines (#2441: Ontario's red), a polyline as wide as the band.</summary>
+    BusSurface = 15,
 }
 
 /// <summary><see cref="PaintType.Arrow"/> variant bits; combine for a combined arrow.</summary>
@@ -787,6 +789,13 @@ public static class RoadFormat
 
     /// <summary>Clear width of a tunnel bore in metres (wider than the carriageway).</summary>
     public static float TunnelWidth(RoadClass c) => Math.Max(DefaultWidth(c) + 2.0f, 4.0f);
+
+    /// <summary>
+    /// Clear width of a line's tunnel bore (m): its class's, and for a double-track railway (one line for both tracks, TLM's axis with
+    /// no partner) the two tracks' spacing more (#2515: a single track's 6.5 m bore put the trains' outer sides in its walls).
+    /// </summary>
+    public static float TunnelWidth(RoadClass c, RoadFlags flags) =>
+        TunnelWidth(c) + (c == RoadClass.Railway ? 2 * TrackOffset(flags) : 0f);
 
     /// <summary>Clear height from road surface to the crown of the bore, in metres.</summary>
     public static float TunnelHeight(RoadClass c) => c switch

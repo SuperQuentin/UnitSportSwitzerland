@@ -25,6 +25,16 @@ using UnitSport.Tools.RoadGen.Geometry;
 /// <param name="BikeConflictRgba">The surface where cars cross the riders' way outside a junction's crossings (#2323): a bike
 /// lane's opening beside a right pocket, a bike box. The Swiss red (<see cref="PaintEmitter.Red"/>, no box surface: the user,
 /// Oct 17), Ontario's green (<see cref="ConflictGreen"/>).</param>
+/// <param name="BusLaneRgba">A bus lane's surface between its lines (#2441); 0 paints none (the Swiss: a yellow line and "BUS").</param>
+/// <param name="TurnGuidesOnly">Dashed guide lines through a junction only between two lanes of one turn (#2441, OTM Book 11 s. 3.8
+/// "Guide Lines" p. 80: where more than one lane serves a single turning movement); else every guide the junction rules draw.</param>
+/// <param name="BikeJunctionMarks">A bike lane's or path's way is marked through a junction (lines, feet, surface); Ontario's are not
+/// (#2441, OTM Book 11 s. 3.9 "Bicycles" p. 89: the bike lane's line is discontinued before the cross street).</param>
+/// <param name="SolidCentre">A broken centre line is painted as one solid line (#2441: no broken yellow, the user's London playtest).</param>
+/// <param name="ArrowsWhereUnexpected">Lane-use arrows only where a lane's use is not what its place says (#2441, OTM Book 11 s. 3.12
+/// "Symbols" p. 104: turn bays, a through lane becoming a turn lane): none on a through lane, on through and right in the
+/// rightmost lane, or on through and left in the leftmost.</param>
+/// <param name="Freeway">A motorway's, expressway's and ramp's own lines (#2488); null keeps the Swiss ones (ASTRA, <see cref="PaintEmitter"/>).</param>
 public sealed record MarkingRules(
     float LineWidth,
     uint CentreRgba,
@@ -36,8 +46,28 @@ public sealed record MarkingRules(
     bool LadderCrosswalk,
     float GiveWayStopBar,
     float CrossingBar, float CrossingGap,
-    bool Crossrides, uint BikeConflictRgba)
+    bool Crossrides, uint BikeConflictRgba,
+    uint BusLaneRgba = 0, bool TurnGuidesOnly = false, bool BikeJunctionMarks = true, bool SolidCentre = false,
+    bool ArrowsWhereUnexpected = false, FreewayMarkings? Freeway = null)
 {
+    /// <summary>
+    /// A reserved bus lane's red (#2441): the user's London playtest, as Toronto's RapidTO and the US MUTCD 11th edition's red
+    /// transit-lane pavement (s. 3H.07, from FHWA Interim Approval IA-22; not read here). OTM Book 11 (2000) has no red: its
+    /// reserved lanes carry a white diamond (s. 3.9, Fig. 38) and its coloured pavements are yellow or white (s. 3.12 p. 103).
+    /// The Swiss bike red's value, toned for the Cartoon palette.
+    /// </summary>
+    public const uint BusRed = PaintEmitter.Red;
+
+    /// <summary>
+    /// A bus lane's surface band across a lane <paramref name="laneWidth"/> wide, centred on it: clear of the bus line on its
+    /// side (<see cref="PaintEmitter.BusLineWidth"/>) and of a bike lane's or the kerb's on the other, 0.1 m past each; 0 under 0.5 m.
+    /// </summary>
+    public static float BusBand(double laneWidth)
+    {
+        float band = (float)laneWidth - PaintEmitter.BusLineWidth - 0.2f;
+        return band >= 0.5f ? band : 0f;
+    }
+
     /// <summary>
     /// Ontario's green surface (#2323) for bike boxes and the stretch where cars cross a bike lane into a turn lane: the uses US
     /// MUTCD 11th edition s. 3H.06 para. 02 allows green for (C, E), which Ontario practice follows (OTM Book 18 itself was not
@@ -92,7 +122,14 @@ public sealed record MarkingRules(
         LadderCrosswalk: true,
         GiveWayStopBar: 0.45f,
         CrossingBar: 0.6f, CrossingGap: 0.6f,
-        Crossrides: true, BikeConflictRgba: ConflictGreen);
+        Crossrides: true, BikeConflictRgba: ConflictGreen,
+        // the user's London playtest corrections (#2441, 2026-12-16)
+        BusLaneRgba: BusRed, TurnGuidesOnly: true, BikeJunctionMarks: false, SolidCentre: true, ArrowsWhereUnexpected: true,
+        // OTM Book 11 freeways and ramps (#2488): 10 cm lines (s. 3.4 p. 41), the left edge yellow (s. 3.4 p. 41-42, Figs 10, 13),
+        // lane lines 3 m / 9 m (p. 40), 20 cm continuity lines 3 m / 3 m along a merge or diverge and 20 cm gore lines (s. 3.5
+        // p. 50, 53; Fig 10 p. 45, Fig 13 p. 48), no chevrons in a freeway gore (Figs 10-13; Fig 60 p. 129 is non-freeway)
+        Freeway: new FreewayMarkings(Line: 0.10f, Wide: 0.20f, LeftEdgeRgba: CentreYellow, Dash: 3f, Gap: 9f, ContinuityDash: 3f, ContinuityGap: 3f,
+            GoreChevrons: false));
 
     /// <summary>The row of a marking set.</summary>
     public static MarkingRules Of(MarkingSet set) => set == MarkingSet.OntarioOtm ? Ontario : Swiss;
@@ -105,6 +142,22 @@ public sealed record MarkingRules(
 
     /// <summary>A broken line's dash and gap on a road in or out of a built-up area.</summary>
     public (float Dash, float Gap) Broken(bool urban) => urban ? (UrbanDash, UrbanGap) : (RuralDash, RuralGap);
+
+    /// <summary>
+    /// Whether a lane's arrow is painted (#2441): every arrow under the Swiss rules; under <see cref="ArrowsWhereUnexpected"/>
+    /// none on a through-only lane, nor on through and right in the rightmost lane or through and left in the leftmost.
+    /// </summary>
+    public bool PaintsArrow(PaintArrow arrow, bool leftmost, bool rightmost) => !ArrowsWhereUnexpected || arrow switch
+    {
+        PaintArrow.Straight => false,
+        PaintArrow.Straight | PaintArrow.Right => !rightmost,
+        PaintArrow.Straight | PaintArrow.Left => !leftmost,
+        _ => true,
+    };
+
+    /// <summary>Whether a guide line through a junction is painted (#2441): every one, or only one between two lanes of one turn.</summary>
+    public bool PaintsGuide(string kind, SignalMoves move) =>
+        !TurnGuidesOnly || kind == "pair" && (move == SignalMoves.Left || move == SignalMoves.Right);
 
     /// <summary>The centre line's paint type: solid or broken, yellow or white.</summary>
     public PaintType CentreType(bool solid) => CentreRgba == PaintEmitter.White
@@ -191,3 +244,18 @@ public sealed record MarkingRules(
             });
     }
 }
+
+/// <summary>
+/// A country's freeway lines (#2488) where they differ from the Swiss ASTRA ones <see cref="PaintEmitter"/>,
+/// <c>RampPlanner</c> and <c>ForkPlanner</c> were written for: on a motorway's, an expressway's and a ramp's one-way
+/// carriageway.
+/// </summary>
+/// <param name="Line">Edge and lane lines.</param>
+/// <param name="Wide">Edge and gore lines along a merge or diverge, and the continuity line.</param>
+/// <param name="LeftEdgeRgba">The edge line on the travel left (the median's side, a ramp's left).</param>
+/// <param name="Dash">A lane line's dash; <paramref name="Gap"/> its gap.</param>
+/// <param name="ContinuityDash">The continuity line between the through lanes and an added lane, in place of the Swiss
+/// double line; <paramref name="ContinuityGap"/> its gap.</param>
+/// <param name="GoreChevrons">Chevrons in a gore between the two lines; else the gore is left plain.</param>
+public sealed record FreewayMarkings(float Line, float Wide, uint LeftEdgeRgba, float Dash, float Gap, float ContinuityDash, float ContinuityGap,
+    bool GoreChevrons);

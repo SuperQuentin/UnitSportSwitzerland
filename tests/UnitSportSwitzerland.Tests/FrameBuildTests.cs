@@ -295,7 +295,7 @@ public class FrameBuildTests
             foreach (var plan in driver.Frames)
             {
                 var sections = plan.Core.ToDictionary(k => k, k => new List<LeafSection> { LeafCover.Encode((byte[])original[k].Clone(), bits) });
-                foreach (var st in writer.WriteFrame(plan.Cell, sections))
+                foreach (var st in writer.WriteFrame(plan, sections))
                 {
                     copied += st.Copied;
                     across += st.CopiedAcrossFrames;
@@ -342,7 +342,7 @@ public class FrameBuildTests
             // a rerun of one frame alone keeps the seam: its earlier neighbours' values are on disk
             var last = driver.Frames[^1];
             var again = last.Core.ToDictionary(k => k, k => new List<LeafSection> { LeafCover.Encode((byte[])original[k].Clone(), bits) });
-            writer.WriteFrame(last.Cell, again);
+            writer.WriteFrame(last, again);
             foreach (var key in last.Core)
             {
                 var path = writer.PathOf(last.Cell);
@@ -368,10 +368,12 @@ public class FrameBuildTests
         {
             // a cover stage first, then the heights stage: the cover must survive bit for bit
             int bits = CubeKey.LatticeBits(Level), side = (1 << bits) + 1;
+            var plan = new FrameDriver(keys, 0, SwissSeaLevel.Instance).Frames.Single();
+            Assert.Equal(cell, plan.Cell);
             var cover = new LeafWriter(dir, WorkFrame.Level, new[] { LeafKind.Cover });
-            cover.WriteFrame(cell, keys.ToDictionary(k => k, k => new List<LeafSection> { LeafCover.Encode(new byte[side * side], bits) }));
+            cover.WriteFrame(plan, keys.ToDictionary(k => k, k => new List<LeafSection> { LeafCover.Encode(new byte[side * side], bits) }));
             var heights = new LeafWriter(dir, WorkFrame.Level, new[] { LeafKind.Heights }, new[] { LatticeKind.Heights });
-            var st = heights.WriteFrame(cell, keys.ToDictionary(k => k, k => new List<LeafSection> { LeafHeights.Encode(tiles[k]) })).Single();
+            var st = heights.WriteFrame(plan, keys.ToDictionary(k => k, k => new List<LeafSection> { LeafHeights.Encode(tiles[k]) })).Single();
             Assert.True(st.Samples > 0);
             Assert.Equal(0, st.Copied);
             var manifest = LeafWriter.WriteManifest(dir, Level, WorkFrame.Level, Array.Empty<string>());
@@ -383,6 +385,51 @@ public class FrameBuildTests
                 Assert.Equal(tiles[key].Heights, LeafHeights.Decode(leaf.Find(LeafKind.Heights)!).Heights.Select(h => (float)h).ToArray(), new ToleranceComparer(0.006f));
                 Assert.NotNull(leaf.Find(LeafKind.Cover));
             }
+        }
+        finally
+        {
+            if (Directory.Exists(dir)) Directory.Delete(dir, true);
+        }
+    }
+
+    [Fact]
+    public void A_boxed_run_rewrites_only_its_own_leaves_and_keeps_the_frames_others_byte_for_byte()
+    {
+        // (#2468) a --cube-box run's frame plan holds the leaves in the box; the bundle's other leaves kept
+        // nothing of the stage's kind (their roads were wiped)
+        var inBox = Geneva;
+        var outside = Geneva.EdgeNeighbour(0);
+        var cell = inBox.AncestorAt(WorkFrame.Level);
+        Assert.Equal(cell, outside.AncestorAt(WorkFrame.Level));
+        int bits = CubeKey.LatticeBits(Level), side = (1 << bits) + 1;
+        string dir = Path.Combine(Path.GetTempPath(), "unitsport-box-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            // a whole build: cover and roads in both leaves
+            var both = new FrameDriver(new[] { inBox, outside }, 0, SwissSeaLevel.Instance).Frames.Single();
+            var cover = new LeafWriter(dir, WorkFrame.Level, new[] { LeafKind.Cover });
+            cover.WriteFrame(both, both.Core.ToDictionary(k => k, k => new List<LeafSection> { LeafCover.Encode(new byte[side * side], bits) }));
+            var roads = new LeafWriter(dir, WorkFrame.Level, new[] { LeafKind.Roads });
+            roads.WriteFrame(both, both.Core.ToDictionary(k => k, k => new List<LeafSection> { LeafRoads.Encode(CubeLeafSamples.Road()) }));
+            string path = roads.PathOf(cell);
+            byte[] outsideBefore = CubeBundle.ReadBytes(path, outside, CubeBundle.LeafMagic)!;
+
+            // a box round one leaf, where the rerun finds no roads (listed, empty: none)
+            var box = new FrameDriver(new[] { inBox }, 0, SwissSeaLevel.Instance).Frames.Single();
+            Assert.Equal(new[] { inBox }, box.Core);
+            roads.WriteFrame(box, new Dictionary<CubeKey, List<LeafSection>> { [inBox] = [] });
+
+            Assert.Equal(outsideBefore, CubeBundle.ReadBytes(path, outside, CubeBundle.LeafMagic));
+            var boxed = CubeBundle.ReadLeaf(path, inBox)!;
+            Assert.Null(boxed.Find(LeafKind.Roads));
+            Assert.NotNull(boxed.Find(LeafKind.Cover));
+
+            // and a stage that lists only the leaves it found something in (buildings, heights) still clears
+            // its kind from a leaf of the box that has none now
+            roads.WriteFrame(box, new Dictionary<CubeKey, List<LeafSection>> { [inBox] = [LeafRoads.Encode(CubeLeafSamples.Road())] });
+            roads.WriteFrame(box, new Dictionary<CubeKey, List<LeafSection>>());
+            Assert.Null(CubeBundle.ReadLeaf(path, inBox)!.Find(LeafKind.Roads));
+            Assert.Equal(outsideBefore, CubeBundle.ReadBytes(path, outside, CubeBundle.LeafMagic));
         }
         finally
         {

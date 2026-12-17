@@ -1,0 +1,156 @@
+using Godot;
+using UnitSport.Terrain;
+using UnitSport.Terrain.Format;
+using Xunit;
+
+namespace UnitSportSwitzerland.Tests;
+
+/// <summary>#2462: street signs placed from the data: numbers by their doors, names on corners, one-way signs at the ends.</summary>
+public class StreetSignPlanTests
+{
+    [Fact]
+    public void An_address_file_reads_back_as_written()
+    {
+        var tile = new AddressTile
+        {
+            Id = new TileId(2500, 1118),
+            Streets = ["Rue de Berne", "Rue de la Navigation"],
+            Entrances = [new Entrance(1011589, 1, "9", 418.4f, 349.6f), new Entrance(1011592, 1, "3bis", 476.7f, 376.6f)],
+        };
+        using var ms = new MemoryStream();
+        AddressFormat.Write(ms, tile);
+        ms.Position = 0;
+        var back = AddressFormat.Read(ms);
+        Assert.Equal(tile.Id, back.Id);
+        Assert.Equal(tile.Streets, back.Streets);
+        Assert.Equal(tile.Entrances, back.Entrances);
+        Assert.Equal("Rue de la Navigation", back.StreetOf(back.Entrances[1]));
+    }
+
+    [Fact]
+    public void Each_number_goes_by_the_door_its_entrance_is_at()
+    {
+        var b = Box(0, 0, 20, 10, 12, 1234);
+        var addr = new AddressTile
+        {
+            Streets = ["Rue du Levant"],
+            Entrances = [new Entrance(1234, 0, "4", 3, 10.2f), new Entrance(1234, 0, "6", 15, 10.2f)],
+        };
+        // two doors on the south front (z = 10 faces +z)
+        var doors = new[]
+        {
+            new SignDoor(0, new Vector3(15.5f, 0, 10), Vector3.Back, 1.2f, 2.3f, Main: true, Vehicle: false),
+            new SignDoor(0, new Vector3(2.5f, 0, 10), Vector3.Back, 1.2f, 2.3f, Main: false, Vehicle: false),
+            new SignDoor(0, new Vector3(9f, 0, 10), Vector3.Back, 3f, 2.5f, Main: false, Vehicle: true),
+        };
+        var plates = StreetSignPlan.Numbers([b], addr, doors);
+        Assert.Equal(2, plates.Count);
+        var four = plates.Single(p => p.Text == "4");
+        var six = plates.Single(p => p.Text == "6");
+        // right of its own door seen from the street: +x on a front facing +z
+        Assert.InRange(four.Position.X, 2.5f - 1.5f, 2.5f + 1.5f);
+        Assert.InRange(six.Position.X, 15.5f - 1.5f, 15.5f + 1.5f);
+        Assert.True(four.Position.Z > 10f, "the plate stands out of the wall");
+        Assert.Equal(Vector3.Back, four.Outward);
+        Assert.InRange(four.Position.Y, 1.9f, 2.4f);
+    }
+
+    [Fact]
+    public void A_building_with_no_entrance_shows_no_number()
+    {
+        var b = Box(0, 0, 10, 10, 9, 99);
+        var addr = new AddressTile { Streets = ["Rue X"], Entrances = [new Entrance(1234, 0, "1", 0, 0)] };
+        var doors = new[] { new SignDoor(0, new Vector3(5, 0, 10), Vector3.Back, 1.2f, 2.3f, true, false) };
+        Assert.Empty(StreetSignPlan.Numbers([b], addr, doors));
+        Assert.Empty(StreetSignPlan.Numbers([b], null, doors));
+    }
+
+    [Fact]
+    public void A_registers_capitals_are_set_in_small_letters()
+    {
+        Assert.Equal("Place De-Grenus", StreetSignPlan.Display("Place De-GRENUS"));
+        Assert.Equal("Rue des CFF", StreetSignPlan.Display("Rue des CFF"));
+        Assert.Equal("Quai de l'Ile", StreetSignPlan.Display("Quai de l'Ile"));
+    }
+
+    [Fact]
+    public void A_one_way_street_is_signed_where_it_starts_and_ends()
+    {
+        // a junction at the origin: a two-way street west, a one-way leaving east, a one-way coming in from the north
+        var roads = Junction(
+            Seg(new(0, 0), new(-40, 0), 0),
+            Seg(new(0, 0), new(40, 0), +1),        // drawn from the junction, traffic along: leaves it
+            Seg(new(0, -40), new(0, 0), +1));      // drawn into the junction, traffic along: runs into it
+        var signs = StreetSignPlan.OneWays(roads);
+        var one = Assert.Single(signs, s => s.Kind == StreetSignKind.OneWay);
+        var none = Assert.Single(signs, s => s.Kind == StreetSignKind.NoEntry);
+        // the one-way sign by the east arm, facing back at the junction (west); the no-entry by the north arm, facing south
+        Assert.True(one.Foot.X > 0 && one.Facing.X < -0.9f);
+        Assert.True(none.Foot.Z < 0 && none.Facing.Z > 0.9f);
+        // drivers turning in have it on their right: east-bound, right is south (+z)
+        Assert.True(one.Foot.Z > 0);
+    }
+
+    [Fact]
+    public void A_one_way_street_going_on_through_a_junction_gets_no_no_entry_sign()
+    {
+        var roads = Junction(
+            Seg(new(-40, 0), new(0, 0), +1),       // runs in from the west
+            Seg(new(0, 0), new(40, 0), +1),        // and on to the east
+            Seg(new(0, 0), new(0, 40), 0));        // a side street south
+        var signs = StreetSignPlan.OneWays(roads);
+        Assert.DoesNotContain(signs, s => s.Kind == StreetSignKind.NoEntry);
+        Assert.Contains(signs, s => s.Kind == StreetSignKind.OneWay);
+    }
+
+    [Fact]
+    public void A_corner_building_carries_both_streets_names()
+    {
+        // streets east-west along z = 0 and north-south along x = 0; a block in the south-east corner
+        var roads = Junction(Seg(new(0, 0), new(60, 0), 0), Seg(new(0, 0), new(0, 60), 0), Seg(new(0, 0), new(-60, 0), 0));
+        var block = Box(6, 6, 30, 30, 15, 7);
+        var addr = new AddressTile
+        {
+            Streets = ["Rue de Lyon", "Avenue Wendt"],
+            // along the east arm: Rue de Lyon; along the south arm: Avenue Wendt
+            Entrances = [new Entrance(7, 0, "1", 20, 6), new Entrance(8, 0, "3", 40, 6), new Entrance(9, 1, "2", 6, 20), new Entrance(10, 1, "4", 6, 45)],
+        };
+        var plates = StreetSignPlan.Names(roads, [block], addr);
+        var lyon = Assert.Single(plates, p => p.Text == "Rue de Lyon");
+        var wendt = Assert.Single(plates, p => p.Text == "Avenue Wendt");
+        // Lyon on the north wall (z = 6, facing -z) near the corner, Wendt on the west wall (x = 6, facing -x)
+        Assert.True(lyon.Outward.Z < -0.9f && lyon.Position.X < 8f);
+        Assert.True(wendt.Outward.X < -0.9f && wendt.Position.Z < 8f);
+        Assert.InRange(lyon.Position.Y, StreetSignPlan.NameUp - 0.5f, StreetSignPlan.NameUp + 0.1f);
+    }
+
+    // ---- helpers -------------------------------------------------------------------------------------------------
+
+    private static RoadSegment Seg(Vector2 a, Vector2 b, sbyte oneWay) => new()
+    {
+        Class = RoadClass.Minor, Width = 6f, Points = [a.X, 0, a.Y, b.X, 0, b.Y],
+        Attributes = new RoadAttributes(Flags: RoadAttrFlags.Urban, OneWay: oneWay),
+    };
+
+    private static RoadTile Junction(params RoadSegment[] segs) => new()
+    {
+        Segments = segs.ToList(),
+        Junctions = [new RoadJunction { Vertices = [-3, 0, -3, 3, 0, -3, 3, 0, 3, -3, 0, 3], Indices = [0, 1, 2, 0, 2, 3] }],
+    };
+
+    /// <summary>A flat-roofed box from (x0, z0) to (x1, z1), <paramref name="h"/> high, standing on y = 0: walls, roof, floor.</summary>
+    private static Building Box(float x0, float z0, float x1, float z1, float h, uint egid)
+    {
+        var t = new List<float>();
+        void Tri(Vector3 a, Vector3 b, Vector3 c) => t.AddRange([a.X, a.Y, a.Z, b.X, b.Y, b.Z, c.X, c.Y, c.Z]);
+        void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d) { Tri(a, b, c); Tri(a, c, d); }
+        Vector3 P(float x, float y, float z) => new(x, y, z);
+        Quad(P(x0, 0, z0), P(x1, 0, z0), P(x1, h, z0), P(x0, h, z0));
+        Quad(P(x1, 0, z0), P(x1, 0, z1), P(x1, h, z1), P(x1, h, z0));
+        Quad(P(x1, 0, z1), P(x0, 0, z1), P(x0, h, z1), P(x1, h, z1));
+        Quad(P(x0, 0, z1), P(x0, 0, z0), P(x0, h, z0), P(x0, h, z1));
+        Quad(P(x0, h, z0), P(x1, h, z0), P(x1, h, z1), P(x0, h, z1));
+        Quad(P(x0, 0, z0), P(x0, 0, z1), P(x1, 0, z1), P(x1, 0, z0));
+        return new Building { Kind = BuildingKind.Apartment, Egid = egid, MinY = 0, MaxY = h, Triangles = t.ToArray() };
+    }
+}

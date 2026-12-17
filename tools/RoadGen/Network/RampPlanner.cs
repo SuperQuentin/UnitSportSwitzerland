@@ -109,6 +109,8 @@ public static class RampPlanner
         public readonly List<(double From, double To)> PieceRange = new();
         public RoadClass Class;
         public double Half, LaneRight, Lane, Shoulder, EdgeWidth;
+        /// <summary>The block's freeway lines (#2488, <see cref="MarkingRules.Freeway"/>); null: the Swiss ones.</summary>
+        public FreewayMarkings? Fw;
         /// <summary>The added lanes' lengths along this carriageway.</summary>
         public Lengths L = CarriagewayLane;
         public double Length => S[^1];
@@ -467,6 +469,11 @@ public static class RampPlanner
         public readonly List<(double S, double T)> Outline = new(), PavedLeft = new();
         /// <summary>The ramp's right edge line and paved right edge where its ribbon starts (ends), as offsets on the chain.</summary>
         public double RampRightLine, RampRightEdge, RampLeftLine;
+        /// <summary>
+        /// The ramp's heading off the carriageway where its ribbon starts (ends): dt/ds on the chain. The gore's outline and the
+        /// added lane's outer edge ease into it from G (<see cref="Ease"/>), so both follow the turn path, not a chord (#2480).
+        /// </summary>
+        public double Slope;
         /// <summary>The added lane: where its taper starts, where it is full, where it stops being full, where its taper ends.</summary>
         public double From, Full, FullTo, To;
     }
@@ -671,11 +678,14 @@ public static class RampPlanner
     }
 
     public static Widening Plan(List<RoadSegment> segments, List<RoadPaint> paint, List<RoadAreaProp> areas, IEnumerable<List<RoadPaint>> allPaint, Stats stats,
-        List<ExitLane>? exits = null)
+        List<ExitLane>? exits = null, MarkingRules? rules = null)
     {
         var widening = new Widening();
         var carriageways = segments.Where(IsCarriageway).ToList();
         var chains = Chains(carriageways);
+        // a country's own freeway lines (#2488): its widths on the whole plan
+        if (rules?.Freeway is { } fw)
+            foreach (var c in chains) { c.Fw = fw; c.EdgeWidth = fw.Line; }
         var byChain = chains.ToDictionary(c => c, _ => new List<Attachment>());
         var attached = new HashSet<(RoadSegment, bool)>(new EndComparer());
         double cosAttach = Math.Cos(AttachTurnDeg * Math.PI / 180);
@@ -801,6 +811,12 @@ public static class RampPlanner
 
         var start = On(0, 0);
         a.End = start.S;
+        if (walk.Count > 1)
+        {
+            var next = On(1, 0);
+            double ds = next.S - start.S;
+            a.Slope = Math.Abs(ds) > 1e-6 ? (next.T - start.T) / ds : 0;
+        }
         a.RampLeftLine = On(0, rLeftLane - rEdge * 0.5).T;
         a.RampRightLine = On(0, rLaneRight + rEdge * 0.5).T;
         a.RampRightEdge = On(0, rHalf).T;
@@ -813,7 +829,8 @@ public static class RampPlanner
 
         // the outline from G to the ramp's first metre, then the ramp's left edge line to the physical nose
         a.Outline.Add((a.G, OuterStroke(c)));
-        a.Outline.Add((a.End, a.RampLeftLine));
+        foreach (double s in Stations(Math.Min(a.G, a.End), Math.Max(a.G, a.End)))
+            if (Math.Abs(s - a.G) > 1e-6) a.Outline.Add((s, Ease(s, a.G, OuterStroke(c), a.End, a.RampLeftLine, a.Slope)));
         double walked = 0;
         for (int i = 0; i < walk.Count; i++)
         {
@@ -911,12 +928,13 @@ public static class RampPlanner
         double Outer(double s)
         {
             if (first.Exit && s < first.Full) return c.Half + (full - c.Half) * Math.Clamp((s - first.From) / (first.Full - first.From), 0, 1);
-            if (!first.Exit && s < first.G) return Lerp(first.RampRightEdge, full, (s - first.End) / (first.G - first.End));
+            if (!first.Exit && s < first.G) return Ease(s, first.G, full, first.End, first.RampRightEdge, first.Slope);
             if (!last.Exit && s > last.FullTo) return c.Half + (full - c.Half) * Math.Clamp((last.To - s) / (last.To - last.FullTo), 0, 1);
-            if (last.Exit && s > last.G) return Lerp(full, last.RampRightEdge, (s - last.G) / (last.End - last.G));
+            if (last.Exit && s > last.G) return Ease(s, last.G, full, last.End, last.RampRightEdge, last.Slope);
             return full;
         }
-        widening.AddLane(c, from, to, Outer, span.SelectMany(a => new[] { a.From, a.Full, a.FullTo, a.To, a.G, a.End }));
+        widening.AddLane(c, from, to, Outer, span.SelectMany(a => new[] { a.From, a.Full, a.FullTo, a.To, a.G, a.End }
+            .Concat(Stations(Math.Min(a.G, a.End), Math.Max(a.G, a.End)))));
         foreach (var a in span)
             if (a.PavedLeft.Count > 0)
                 widening.AddGore(a.Ramp, c, a.PavedLeft.Min(p => p.S), a.PavedLeft.Max(p => p.S), a.Ramp.Width * 0.5);
@@ -925,9 +943,9 @@ public static class RampPlanner
         {
             double line = AddedEdgeLine(c), main = MainEdgeLine(c);
             if (first.Exit && s < first.Full) return main + (line - main) * Math.Clamp((s - first.From) / (first.Full - first.From), 0, 1);
-            if (!first.Exit && s < first.G) return Lerp(first.RampRightLine, line, (s - first.End) / (first.G - first.End));
+            if (!first.Exit && s < first.G) return Ease(s, first.G, line, first.End, first.RampRightLine, first.Slope);
             if (!last.Exit && s > last.FullTo) return main + (line - main) * Math.Clamp((last.To - s) / (last.To - last.FullTo), 0, 1);
-            if (last.Exit && s > last.G) return Lerp(line, last.RampRightLine, (s - last.G) / (last.End - last.G));
+            if (last.Exit && s > last.G) return Ease(s, last.G, line, last.End, last.RampRightLine, last.Slope);
             return line;
         }
 
@@ -971,25 +989,36 @@ public static class RampPlanner
         Line(c, paint, cutFrom, from, _ => MainEdgeLine(c), edgeW, 0, 0);
         Line(c, paint, to, cutTo, _ => MainEdgeLine(c), edgeW, 0, 0);
         // along the gores: the Randlinie is the gore's inner outline
+        // (a freeway's gore lines and the lines along its merge or diverge are wide where its rules say so: OTM Book 11 Figs 10, 13)
+        float wideW = c.Fw?.Wide ?? edgeW;
         foreach (var a in span)
         {
-            if (a.Exit) Line(c, paint, a.G, a.To, _ => MainEdgeLine(c), edgeW, 0, 0);
-            else Line(c, paint, a.From, a.G, _ => MainEdgeLine(c), edgeW, 0, 0);
+            if (a.Exit) Line(c, paint, a.G, a.To, _ => MainEdgeLine(c), wideW, 0, 0);
+            else Line(c, paint, a.From, a.G, _ => MainEdgeLine(c), wideW, 0, 0);
         }
         // between the through lane and the added one
         double lineFrom = first.Exit ? first.From : first.G + c.L.EntrySolid, lineTo = last.Exit ? last.G : last.FullTo;
-        if (!first.Exit) Line(c, paint, first.G, first.G + c.L.EntrySolid, _ => MainEdgeLine(c), edgeW, 0, 0);   // the acceleration area: no lane change yet
-        if (weave)
-            Line(c, paint, lineFrom, lineTo, _ => c.LaneRight + DoubleStroke * 0.5 + DoubleGap * 0.5, DoubleStroke, PaintEmitter.HighSpeedDash, PaintEmitter.HighSpeedGap);   // a weaving lane: a Leitlinie
+        if (c.Fw is { } fw)
+        {
+            // one continuity line along the whole merge or diverge (OTM Book 11 s. 3.5 p. 50, 53: 20 cm, 3 m / 3 m), in the
+            // middle of the band the Swiss double line takes, so the lanes keep their places
+            Line(c, paint, first.Exit ? first.From : first.G, lineTo, _ => c.LaneRight + DoubleStroke + DoubleGap * 0.5, fw.Wide, fw.ContinuityDash, fw.ContinuityGap);
+        }
         else
         {
-            // a double line: broken on the side that may cross it (an exit's through lane, an entrance's added lane)
-            bool brokenInside = first.Exit;
-            Line(c, paint, lineFrom, lineTo, _ => InnerStroke(c), DoubleStroke, brokenInside ? DoubleDash : 0, brokenInside ? DoubleGapLength : 0);
-            Line(c, paint, lineFrom, lineTo, _ => OuterStroke(c), DoubleStroke, brokenInside ? 0 : DoubleDash, brokenInside ? 0 : DoubleGapLength);
+            if (!first.Exit) Line(c, paint, first.G, first.G + c.L.EntrySolid, _ => MainEdgeLine(c), edgeW, 0, 0);   // the acceleration area: no lane change yet
+            if (weave)
+                Line(c, paint, lineFrom, lineTo, _ => c.LaneRight + DoubleStroke * 0.5 + DoubleGap * 0.5, DoubleStroke, PaintEmitter.HighSpeedDash, PaintEmitter.HighSpeedGap);   // a weaving lane: a Leitlinie
+            else
+            {
+                // a double line: broken on the side that may cross it (an exit's through lane, an entrance's added lane)
+                bool brokenInside = first.Exit;
+                Line(c, paint, lineFrom, lineTo, _ => InnerStroke(c), DoubleStroke, brokenInside ? DoubleDash : 0, brokenInside ? DoubleGapLength : 0);
+                Line(c, paint, lineFrom, lineTo, _ => OuterStroke(c), DoubleStroke, brokenInside ? 0 : DoubleDash, brokenInside ? 0 : DoubleGapLength);
+            }
         }
-        // the added lane's own Randlinie, from the ramp's right edge line round the strip
-        Line(c, paint, from, to, EdgeLine, edgeW, 0, 0);
+        // the added lane's own Randlinie, from the ramp's right edge line round the strip (wide along a freeway's merge or diverge)
+        Line(c, paint, from, to, EdgeLine, wideW, 0, 0);
 
         // 4. across the junction caps inside the span: the carriageway's other lines carry on
         CrossCaps(c, from, to, paint, stats);
@@ -1040,7 +1069,9 @@ public static class RampPlanner
         }
 
         // the outline itself (the ramp's left edge line carried to G)
-        Line(c, paint, Math.Min(a.G, a.End), Math.Max(a.G, a.End), OutlineAt, (float)PaintEmitter.HighSpeedEdge(a.Ramp.Class), 0, 0);
+        Line(c, paint, Math.Min(a.G, a.End), Math.Max(a.G, a.End), OutlineAt, c.Fw?.Wide ?? (float)PaintEmitter.HighSpeedEdge(a.Ramp.Class), 0, 0);
+        // a freeway gore left plain between its two lines (#2488: OTM Book 11 Figs 10-13 draw no chevrons)
+        if (c.Fw is { GoreChevrons: false }) return;
 
         // chevrons: a V every ChevronStep between the nose and G, its point on the gore's middle, ALWAYS pointing against the
         // carriageway's travel (toward the traffic coming at it), its arms opening downstream: at an exit toward the nose, at an
@@ -1092,7 +1123,8 @@ public static class RampPlanner
     }
 
     /// <summary>A painted line along the chain from station <paramref name="s0"/> to <paramref name="s1"/>, offset by a function of the station.</summary>
-    private static void Line(Chain c, List<RoadPaint> paint, double s0, double s1, Func<double, double> offset, float width, float dash, float gap)
+    private static void Line(Chain c, List<RoadPaint> paint, double s0, double s1, Func<double, double> offset, float width, float dash, float gap,
+        uint rgba = PaintEmitter.White)
     {
         s0 = Math.Max(0, s0);
         s1 = Math.Min(c.Length, s1);
@@ -1101,8 +1133,8 @@ public static class RampPlanner
         foreach (double s in Stations(s0, s1)) Add(v, c.Off(s, offset(s)));
         paint.Add(new RoadPaint
         {
-            Shape = PaintShape.Polyline, Type = dash > 0 ? PaintType.WhiteDashed : PaintType.WhiteSolid, Rgba = PaintEmitter.White,
-            Width = width, Dash = dash, Gap = gap, Vertices = v.ToArray(),
+            Shape = PaintShape.Polyline, Rgba = rgba, Width = width, Dash = dash, Gap = gap, Vertices = v.ToArray(),
+            Type = rgba == PaintEmitter.White ? dash > 0 ? PaintType.WhiteDashed : PaintType.WhiteSolid : dash > 0 ? PaintType.YellowDashed : PaintType.YellowSolid,
         });
     }
 
@@ -1164,11 +1196,12 @@ public static class RampPlanner
             double a = c.S[e], b = c.S[e + 1];
             if (b < s0 || a > s1 || b - a < 0.5) continue;
             stats.CapsCrossed++;
-            Line(c, paint, a, b, _ => laneLeft - c.EdgeWidth * 0.5, edgeW, 0, 0);
+            Line(c, paint, a, b, _ => laneLeft - c.EdgeWidth * 0.5, edgeW, 0, 0, c.Fw?.LeftEdgeRgba ?? PaintEmitter.White);
             for (int k = 1; k < lanes; k++)
             {
                 double off = laneLeft + k * lane;
-                Line(c, paint, a, b, _ => off, PaintEmitter.LineWidth, PaintEmitter.HighSpeedDash, PaintEmitter.HighSpeedGap);
+                if (c.Fw is { } fw) Line(c, paint, a, b, _ => off, fw.Line, fw.Dash, fw.Gap);
+                else Line(c, paint, a, b, _ => off, PaintEmitter.LineWidth, PaintEmitter.HighSpeedDash, PaintEmitter.HighSpeedGap);
             }
         }
     }
@@ -1190,5 +1223,22 @@ public static class RampPlanner
     }
 
     private static double Lerp(double a, double b, double t) => a + (b - a) * Math.Clamp(double.IsFinite(t) ? t : 1, 0, 1);
+
+    /// <summary>
+    /// An offset at station <paramref name="s"/> on the way from (<paramref name="s0"/>, <paramref name="t0"/>), level with the
+    /// carriageway at G, to (<paramref name="s1"/>, <paramref name="t1"/>) where the ramp's ribbon starts, arriving with its
+    /// heading <paramref name="m1"/> (dt/ds): a cubic Hermite (#2480, the user: "the split gore outside doesn't follow the
+    /// turn path like the inside one does"). Its end slope is held within 3 times the chord's, so the line never swings back
+    /// toward the carriageway (Fritsch-Carlson).
+    /// </summary>
+    internal static double Ease(double s, double s0, double t0, double s1, double t1, double m1)
+    {
+        double l = s1 - s0;
+        if (Math.Abs(l) < 1e-9 || !double.IsFinite(m1)) return Lerp(t0, t1, Math.Abs(l) < 1e-9 ? 1 : (s - s0) / l);
+        double u = Math.Clamp((s - s0) / l, 0, 1), d = t1 - t0, m = m1 * l;   // m: dt/du at the end
+        m = d >= 0 ? Math.Clamp(m, 0, 3 * d) : Math.Clamp(m, 3 * d, 0);
+        double u2 = u * u, u3 = u2 * u;
+        return t0 + d * (3 * u2 - 2 * u3) + m * (u3 - u2);
+    }
     private static double Sq(double x) => x * x;
 }

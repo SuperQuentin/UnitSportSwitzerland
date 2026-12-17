@@ -126,7 +126,7 @@ public static class BalconyShowcase
     /// along z: the gable faces south, a chalet's front), or flat when the ridge is the eave; wound clockwise seen from
     /// outside (Godot's front face).
     /// </summary>
-    private static float[] Solid(float cx, float y0, float w, float d, float eave, float ridge, bool alongZ)
+    internal static float[] Solid(float cx, float y0, float w, float d, float eave, float ridge, bool alongZ)
     {
         float x0 = cx - w / 2, x1 = cx + w / 2, z0 = -d / 2, z1 = d / 2, e = y0 + eave, r = y0 + ridge;
         var t = new List<float>();

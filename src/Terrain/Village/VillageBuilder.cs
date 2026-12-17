@@ -30,7 +30,7 @@ public static class VillageBuilder
         ChunkGrid grid, IReadOnlyList<DoorSpot>? doors, bool mesh, bool collision)
     {
         if (!Enabled || tile == null || doors == null || tile.Buildings.Count == 0 || grid.Stride != 1 || !(mesh || collision)) return null;
-        var items = Plan(id, tile, roads, grid, doors, out string? canton);
+        var (items, canton) = Planned(id, tile, roads, grid, doors);
         if (items.Count == 0) return null;
         // one mesh per cell, so each is drawn by its own distance (a whole tile's box middle is up to 700 m off a piece)
         var cells = new VillagePieces.Geo[Cells * Cells];
@@ -50,6 +50,23 @@ public static class VillageBuilder
                     data[c] = new PierMeshBuilder.MeshData(g.Vertices.ToArray(), g.Colors.ToArray(), g.Indices.ToArray());
         }
         return (data, faces.Faces.ToArray(), items.Count);
+    }
+
+    // a tile's plan, kept while its decoded buildings are (#2405): its LOD and collision rebuilds read the same buildings, roads and
+    // grid from the caching source, and plan the same pieces; anything else (another grid, the dev flags) plans again
+    private sealed record PlanMemo(RoadTile? Roads, ChunkGrid Grid, int Doors, bool Overhead, bool MountainOff, List<DressItem> Items, string? Canton);
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<BuildingTile, PlanMemo> Plans = new();
+
+    private static (List<DressItem> Items, string? Canton) Planned(TileId id, BuildingTile tile, RoadTile? roads, ChunkGrid grid,
+        IReadOnlyList<DoorSpot> doors)
+    {
+        bool mountainOff = RegionalLooks.MountainOff;
+        if (Plans.TryGetValue(tile, out var memo) && ReferenceEquals(memo.Roads, roads) && ReferenceEquals(memo.Grid, grid)
+            && memo.Doors == doors.Count && memo.Overhead == Overhead && memo.MountainOff == mountainOff)
+            return (memo.Items, memo.Canton);
+        var items = Plan(id, tile, roads, grid, doors, out string? canton);
+        Plans.AddOrUpdate(tile, new PlanMemo(roads, grid, doors.Count, Overhead, mountainOff, items, canton));
+        return (items, canton);
     }
 
     /// <summary>The dressing's mesh cells: <see cref="Cells"/>² of <see cref="CellM"/> m, by where each piece stands.</summary>

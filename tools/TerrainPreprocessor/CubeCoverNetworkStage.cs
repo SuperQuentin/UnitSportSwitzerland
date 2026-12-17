@@ -160,7 +160,7 @@ public static class CubeCoverNetworkStage
                 Interlocked.Increment(ref done);
             });
             if (sections.IsEmpty) continue;
-            var seams = writer.WriteFrame(plan.Cell, new Dictionary<CubeKey, List<LeafSection>>(sections));
+            var seams = writer.WriteFrame(plan, new Dictionary<CubeKey, List<LeafSection>>(sections));
             heights.Reload(plan.Cell);   // its entries moved: the urban field reads the buildings from it
             Console.WriteLine($"  frame {plan.Cell.Describe()}: {done} leaves with network roads so far; "
                 + string.Join(", ", seams.Select(st => $"seam {st.Copied} of {st.Samples} copied ({st.CopiedAcrossFrames} across frames)")) + $"; {clock.Elapsed.TotalSeconds:F0} s");

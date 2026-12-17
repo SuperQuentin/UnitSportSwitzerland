@@ -17,7 +17,11 @@ using UnitSport.Tools.RoadGen.Network;
 /// </summary>
 public static partial class TileRewriter
 {
-    /// <summary>What kerbside parking did, for the region report.</summary>
+    /// <summary>
+    /// What kerbside parking did, for the region report: what lands in the tiles each block writes (#2510). A street across a block's
+    /// edge is planned and cut into bays by every block it reaches (#1660), each keeping its own tiles' part: counted where it lands,
+    /// each bay once.
+    /// </summary>
     public sealed class KerbStats
     {
         public int Streets, Both, Osm, Angled, Perpendicular, Pieces, Bays, Blue, White, Private, Gaps, Lines, Corrals;
@@ -30,7 +34,7 @@ public static partial class TileRewriter
 
     /// <summary>The street with its parking strips (<see cref="KerbParkingPlanner"/>), or null where it gets none.</summary>
     private static RoadSegment? KerbStreet(RoadSegment segment, Import.OsmOverlayReader.Row? row, StreetPlanner streets, TileId tile, int self,
-        KerbStats? stats)
+        KerbStats? stats, Func<TileId, bool>? keeps = null)
     {
         if (Plane.Rules(tile).Markings != MarkingSet.SwissSsv) return null;   // bays marked to the SSV (Art. 79): Swiss streets only so far
         if (!KerbParkingPlanner.Candidate(segment, row)) return null;
@@ -42,7 +46,9 @@ public static partial class TileRewriter
                 $"[kerbdump] {tile.E}_{tile.N} {Plane.West(tile) + segment.Points[segment.Points.Length / 6 * 3]:F0} {Plane.North(tile) - segment.Points[segment.Points.Length / 6 * 3 + 2]:F0} d={room.Density:F2} t={room.Town:F2} fl={KerbParkingPlanner.Fronted(room, room.Left):F2} fr={KerbParkingPlanner.Fronted(room, room.Right):F2} len={room.Along[^1]:F0} -> {kerb?.Left}/{kerb?.Right}"));
         if (kerb is null) return null;
         var x = kerb.Section;
-        if (stats is not null)
+        // counted by the block whose tiles hold its middle (#2510)
+        int mid = segment.PointCount / 2;
+        if (stats is not null && Lands(keeps, tile, new Vec2(Plane.West(tile) + segment.Points[mid * 3], Plane.North(tile) - segment.Points[mid * 3 + 2])))
         {
             stats.Streets++;
             stats.Km += room.Along[^1] / 1000;
@@ -131,12 +137,20 @@ public static partial class TileRewriter
     }
 
     /// <summary>
+    /// Whether what stands at <paramref name="at"/> (the plane), filed under <paramref name="key"/>, lands in a tile the block writes:
+    /// <see cref="TileCut"/>'s rule, a lines-frame record by the tile under it, a real tile's in that tile (#2510). Null keeps all.
+    /// </summary>
+    private static bool Lands(Func<TileId, bool>? keeps, TileId key, Vec2 at) =>
+        keeps is null || keeps(key == BlockFrame.Lines ? Plane.TileAt(at.X, at.Y) : key);
+
+    /// <summary>
     /// Cuts every parking strip of the written explicit pieces into bays (see the class): bays into <paramref name="bays"/> under the
-    /// piece's key (the block's frame for its lines), lines into <paramref name="paint"/>.
+    /// piece's key (the block's frame for its lines), lines into <paramref name="paint"/>. <paramref name="stats"/> counts only what
+    /// lands in a tile <paramref name="keeps"/> holds (#2510): the rest is another block's, which cuts the same bays and keeps them.
     /// </summary>
     private static void CutKerbBays(List<(TileId Key, RoadTransition T, RoadSegment Piece, ExplicitSection X)> pieces,
         Dictionary<TileId, List<RoadPaint>> paint, Dictionary<TileId, List<RoadPointProp>> signs, UrbanField field,
-        Dictionary<TileId, List<ParkingBay>> bays, KerbStats stats, CorralSites? corrals = null)
+        Dictionary<TileId, List<ParkingBay>> bays, KerbStats stats, CorralSites? corrals = null, Func<TileId, bool>? keeps = null)
     {
         if (pieces.Count == 0) return;
         var stops = new List<Vec2>();   // the stops' signs, which draw riders to a corral (#2374)
@@ -183,8 +197,9 @@ public static partial class TileRewriter
                 gaps.Add((along - reach, along + reach));
             }
             var free = KerbFree(length, gaps);
-            stats.Gaps += gaps.Count;
             var mid = line[line.Count / 2];
+            bool pieceLands = Lands(keeps, key, mid);
+            if (pieceLands) stats.Gaps += gaps.Count;
             double density = field.Density(mid.X, mid.Y), town = field.Town(mid.X, mid.Y);
 
             for (int k = x.FirstCarriageway; k <= x.LastCarriageway; k++)
@@ -201,8 +216,11 @@ public static partial class TileRewriter
                 // the strip's edge on the lane's side and on the kerb's
                 double laneEdge = rightSide ? o0 : o1, kerbEdge = rightSide ? o1 : o0, middle = (o0 + o1) * 0.5;
                 double pitch = KerbPitch(layout);
-                stats.Pieces++;
-                stats.StripKm += length / 1000;
+                if (pieceLands)
+                {
+                    stats.Pieces++;
+                    stats.StripKm += length / 1000;
+                }
                 uint rgba = zone switch { ParkingZone.Blue => PaintEmitter.Blue, ParkingZone.Private => PaintEmitter.Yellow, _ => PaintEmitter.White };
                 var type = zone == ParkingZone.Private ? PaintType.YellowSolid : PaintType.WhiteSolid;
                 var flags = ParkingBayFlags.Kerbside | layout switch
@@ -241,13 +259,17 @@ public static partial class TileRewriter
                         };
                         Get(bays, key).Add(new ParkingBay(bx, by, bz, (float)Math.Atan2(-hx, -hz),
                             corral ? ParkingBayKind.Bicycle : ParkingBayKind.Car, corral ? flags | ParkingBayFlags.Blocked : flags, zone));
-                        stats.Bays++;
-                        if (corral) { stats.Corrals++; corralAt.Add(s0); }
-                        switch (zone)
+                        if (corral) corralAt.Add(s0);
+                        if (Lands(keeps, key, new Vec2(Plane.West(key) + bx, Plane.North(key) - bz)))
                         {
-                            case ParkingZone.Blue: stats.Blue++; break;
-                            case ParkingZone.Private: stats.Private++; break;
-                            default: stats.White++; break;
+                            stats.Bays++;
+                            if (corral) stats.Corrals++;
+                            switch (zone)
+                            {
+                                case ParkingZone.Blue: stats.Blue++; break;
+                                case ParkingZone.Private: stats.Private++; break;
+                                default: stats.White++; break;
+                            }
                         }
                     }
                     // the lines: the edge along the lane over the run, a divider across the strip at every bay's end
@@ -261,7 +283,7 @@ public static partial class TileRewriter
                             (v[i * 3], v[i * 3 + 1], v[i * 3 + 2]) = (px, py, pz);
                         }
                         list.Add(new RoadPaint { Shape = PaintShape.Polyline, Type = type, Rgba = rgba, Width = KerbLineWidth, Vertices = v, Indices = [] });
-                        stats.Lines++;
+                        if (Lands(keeps, key, new Vec2(Plane.West(key) + v[0], Plane.North(key) - v[2]))) stats.Lines++;
                     }
                     var edge = new List<(double, double)>();
                     for (double s = runFrom; s < runTo; s += 4.0) edge.Add((s, laneEdge));
@@ -302,7 +324,7 @@ public static partial class TileRewriter
                             Shape = PaintShape.Polyline, Type = PaintType.BikeSymbol, Rgba = PaintEmitter.Yellow, Width = Network.BikePlanner.SymbolSize,
                             Vertices = [p0.X, p0.Y, p0.Z, p1.X, p1.Y, p1.Z], Indices = [],
                         });
-                        stats.Lines += 2;
+                        if (Lands(keeps, key, new Vec2(Plane.West(key) + p0.X, Plane.North(key) - p0.Z))) stats.Lines += 2;
                     }
                 }
             }

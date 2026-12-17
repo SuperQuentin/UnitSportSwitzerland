@@ -39,6 +39,17 @@ public static partial class BuildingMeshBuilder
     public const float BlindGroundFlag = 0.25f;
 
     /// <summary>
+    /// UV2.y of a wall run with a semi-basement (#2423): in a town (<see cref="TownBlocks.Town"/>: an old town, a centre or a city's residential streets), where the street falls at least
+    /// <see cref="SemiBasementDrop"/> under the lifted ground floor along the run's foot, the plinth under the floor
+    /// (facade v &lt; 0) gets a storey of windows of its own over its stone base, as a sloped old town's houses have.
+    /// Every other test in the shader reads it as plain (0).
+    /// </summary>
+    public const float SemiBasementFlag = 0.05f;
+
+    /// <summary>Metres the street falls under the ground floor along a wall run before it gets a semi-basement (#2423).</summary>
+    public const float SemiBasementDrop = 1.5f;
+
+    /// <summary>
     /// A castle's wall (#859): UV is (metres along, metres above the wall run's foot), UV2.x the
     /// run's height and CUSTOM0.z its length; UV2.y is <see cref="CastleWallFlag"/>, +1 when its head is
     /// level (not a gable: it gets the corbel table), +2 when its foot is on the ground (within
@@ -59,7 +70,7 @@ public static partial class BuildingMeshBuilder
         Styles.MeshDetail detail = Styles.MeshDetail.Low, ChunkGrid? ground = null, int ringStride = 1)
     {
         Core.ShowcaseTrace.Mark();
-        var data = Build(tile, detail, doors);
+        var data = Build(tile, detail, doors, ground == null ? null : RingGround(ground, ringStride));
         if (data == null) return null;
         var types = BuildingTypes.For(tile);
         bool castles = types.HasCastles;
@@ -78,9 +89,14 @@ public static partial class BuildingMeshBuilder
         // a castle's crenellations, oriels, flags and finials, and its ruins' broken walls (#859)
         var ruins = new FacadeSink();
         if (castles) AppendCastles(tile, types, v, c, f, ruins);
-        // a base a little above the ground carried down to it
-        AppendFootings(tile, types, FootingsForRing(tile, ground, ringStride), v, c, f);
+        // a base a little above the ground carried down to it; under a lifted wall, its facade's plinth (#2423)
+        var faced = new FacadeSink();
+        AppendFootings(tile, types, FootingsForRing(tile, ground, ringStride), v, c, f,
+            ontario == null && OntarioStyles(tile) == null ? RingGround(ground, ringStride) : null, faced);
 
+        // the faced footings join the ruins: both carry facade frames of their own
+        ruins.V.AddRange(faced.V); ruins.C.AddRange(faced.C); ruins.Uv.AddRange(faced.Uv);
+        ruins.Uv2.AddRange(faced.Uv2); ruins.Frames.AddRange(faced.Frames);
         int n = data.Vertices.Length, r = ruins.V.Count;
         var vertices = new Vector3[n + v.Count + r];
         var colors = new Color[n + v.Count + r];
@@ -339,7 +355,9 @@ public static partial class BuildingMeshBuilder
     /// facades (#2255, <c>PlanBalconies</c>),
     /// clear of <paramref name="doors"/>' signs.
     /// </summary>
-    public static MeshData? Build(BuildingTile tile, Styles.MeshDetail detail = Styles.MeshDetail.Low, DoorSpot[]? doors = null)
+    /// <param name="ground">The ground the ring draws: given, a sloped town street's wall runs get their semi-basements (#2423).</param>
+    public static MeshData? Build(BuildingTile tile, Styles.MeshDetail detail = Styles.MeshDetail.Low, DoorSpot[]? doors = null,
+        ChunkGrid? ground = null)
     {
         var types = BuildingTypes.For(tile);
         // Ontario's catalogue (#2226): each building's style, null outside it (Switzerland: nothing changes)
@@ -428,6 +446,14 @@ public static partial class BuildingMeshBuilder
             // the window grid's frame on each wall triangle: its wall run's outward axis, and
             // the column grid fitted to the run's ends
             if (storey > 0f) WallRuns(b, spireFrom, runs);
+            // a sloped town street's semi-basements (#2423): the wall runs whose foot falls far under the lifted floor
+            var semi = storey > 0f && !castle && uv2.Y == 0f && ground != null && b.FloorLift > 0f && part == BuildingPart.None
+                && TownBlocks.Town(RegionalLooks.PlaceOf(tile, b))
+                ? SemiBasements(tile, b, spireFrom, runs, ground) : null;
+            // a town block's dress by its era (#2459): the shader's string course, surrounds and quoins, the cornice
+            var relief = !ReliefOff && storey > 0f && !castle && uv2.Y == 0f && part == BuildingPart.None && type == BuildingType.None
+                && style == OntarioStyle.None && storeyCount >= 2 && b.Kind != BuildingKind.Garage
+                ? TownBlocks.DressOf(b.YearBuilt, kind, RegionalLooks.PlaceOf(tile, b)) : FacadeDress.None;
 
             // first pass: where each pitched roof plane starts and ends up its slope, so every
             // triangle of it measures from the same eave
@@ -513,6 +539,12 @@ public static partial class BuildingMeshBuilder
                     AppendBalconies(planned, balconies, seed, overhangs);
                     Prof.Add(ref Prof.Cover, p0, p1); Prof.Add(ref Prof.BalconyPlan, p1, p2); Prof.Add(ref Prof.BalconyAppend, p2, Prof.Now);
                 }
+            }
+            // High: a town block's cornice along its flat roofs' open edges (#2459)
+            if (overhangs != null && !StreetDressOff && relief != FacadeDress.None)
+            {
+                cover ??= new RoofCover(tile, i => Drawn(tile.Buildings[i]) && !rebuilt[i]);
+                AppendCornices(b, bi, relief, wall, cover, overhangs);
             }
             // High: a Valais granary's posts and stone slabs under its log box (#2283)
             if (overhangs != null && look == RegionalLook.Granary) AppendGranary(b, overhangs);
@@ -612,17 +644,22 @@ public static partial class BuildingMeshBuilder
                         + (run.Level ? 1f : 0f) + (run.Bottom < b.MinY + CastleFootReach ? 2f : 0f));
                     // too short for one window: the wall's bands and plinth, no glass
                     else if (run.Scale == 0f && uv2.Y == 0f) triUv2 = new Vector2(uv2.X, BlankWallFlag);
+                    else if (semi != null && semi.Contains((run.Tangent.X, run.Tangent.Z, run.Start))) triUv2 = new Vector2(uv2.X, SemiBasementFlag);
                 }
                 // a castle wall's third frame float is its run's length in facade u (the corners the
                 // shader dresses with quoins), not a storey height: its v is metres already
                 float third = castle && !isRoof && storey > 0f
                     ? runs[t].Length * (runs[t].Scale > 0f ? runs[t].Scale : 1f) : storey;
+                // a dressed town block's wall: its dress and its run's length (the quoins' far corner), #2459
+                float dressed = relief != FacadeDress.None && !isRoof && storey > 0f
+                    ? TownBlocks.DressFrame(relief, runs[t].Length * (runs[t].Scale > 0f ? runs[t].Scale : 1f)) : 0f;
                 for (int k = 0; k < 3; k++)
                 {
                     int f = (v + k) * 4;
                     frames[f] = tangent.X;
                     frames[f + 1] = tangent.Z;
                     frames[f + 2] = third;
+                    frames[f + 3] = dressed;
                 }
 
                 vertices[v] = a; colors[v] = color; uvs[v] = uvA; uv2s[v++] = triUv2;
@@ -696,6 +733,42 @@ public static partial class BuildingMeshBuilder
     /// <see cref="Level"/> whether it is a rectangle (its top a level wall head, not a gable): a
     /// castle's wall measures its slits and its corbel band from them (#859).
     /// </remarks>
+    /// <summary>
+    /// The wall runs of a lifted building with a semi-basement (#2423), by their frame (tangent, start): those along
+    /// whose foot the ground, a metre out from the wall, lies <see cref="SemiBasementDrop"/> or more under the ground
+    /// floor somewhere. The whole run gets it: up the slope its windows go into the ground, as a semi-basement's do.
+    /// </summary>
+    private static HashSet<(float, float, float)>? SemiBasements(BuildingTile tile, Building b, float spireFrom,
+        List<WallRun> runs, ChunkGrid ground)
+    {
+        HashSet<(float, float, float)>? semi = null;
+        float floor = b.FloorY;
+        for (int t = 0; t < b.TriangleCount; t++)
+        {
+            var run = runs[t];
+            if (run.Scale == 0f) continue;
+            var key = (run.Tangent.X, run.Tangent.Z, run.Start);
+            if (semi != null && semi.Contains(key)) continue;
+            var (a, c, d) = b.Tri(t);
+            if (IsRoof(a, c, d, spireFrom)) continue;
+            // out of the wall: the run's tangent turned a quarter (WallRuns turns it away from the plan's centre)
+            var o = new Vector3(run.Tangent.Z, 0f, -run.Tangent.X);
+            for (int k = 0; k < 4; k++)
+            {
+                // the triangle's corners on its foot, and its centre (a point along a long wall between them)
+                var p = k == 0 ? a : k == 1 ? c : k == 2 ? d : (a + c + d) / 3f;
+                if (k < 3 && p.Y > b.MinY + 0.3f) continue;
+                if (k == 3 && Mathf.Min(a.Y, Mathf.Min(c.Y, d.Y)) > b.MinY + 0.3f) continue;
+                var q = p + o * 1f;
+                var (e, n) = tile.Id.Global(q.X, q.Z);
+                if (floor - (float)ground.SampleMeshHeight(e, n) < SemiBasementDrop) continue;
+                (semi ??= new()).Add(key);
+                break;
+            }
+        }
+        return semi;
+    }
+
     private readonly record struct WallRun(Vector3 Tangent, float Start, float Scale, float Bottom = 0f, float Top = 0f, bool Level = false, float Length = 0f);
 
     /// <summary>

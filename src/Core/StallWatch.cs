@@ -26,9 +26,10 @@ public partial class StallWatch : Node
 
     // the collections and their pause time at the last frame's start
     private int _collections;
-    // the main thread's own CPU time at the frame's start, microseconds (Android and Linux; -1 elsewhere): far less
+    // the main thread's own CPU time at the frame's start, microseconds (Android, Linux and Windows; -1 elsewhere): far less
     // than the wall time means it waited (a lock, a garbage collection stopping it), as much means it worked
-    private long _cpu;
+    private long _cpu, _processCpu;
+    private (long Idle, long Total) _machine;
     private TimeSpan _paused;
 
     // the longest wait this frame between two nodes entering the tree (or the physics step's start and the first,
@@ -110,6 +111,8 @@ public partial class StallWatch : Node
         _physicsSeen = false;
         _collections = GC.CollectionCount(0);
         _cpu = ThreadCpuUs();
+        _processCpu = ProcessCpuUs();
+        _machine = MachineTimes();
         _paused = GC.GetTotalPauseDuration();
     }
 
@@ -122,6 +125,13 @@ public partial class StallWatch : Node
         ulong p0 = physics ? _physicsSignal : post, p1 = physics ? _physicsStart : post, p2 = physics && _physicsEnd >= p1 ? _physicsEnd : p1;
         ulong signal = _processSignal >= p2 ? _processSignal : now;
         string cpu = _cpu >= 0 ? string.Create(CultureInfo.InvariantCulture, $"on the CPU {(ThreadCpuUs() - _cpu) / 1000.0:F0} ms of it; ") : "";
+        // the whole process and the machine over the same span (#2455): a main thread off the CPU while the process
+        // or the machine is busy is a starved one, not a waiting one
+        if (_processCpu >= 0)
+            cpu += string.Create(CultureInfo.InvariantCulture, $"the process {(ProcessCpuUs() - _processCpu) / 1000.0:F0} ms of CPU; ");
+        if (_machine.Total > 0 && MachineTimes() is { Total: > 0 } m && m.Total > _machine.Total)
+            cpu += string.Create(CultureInfo.InvariantCulture,
+                $"the machine {100.0 * (1 - (double)(m.Idle - _machine.Idle) / (m.Total - _machine.Total)):F0} % busy; ");
         GD.Print(string.Create(CultureInfo.InvariantCulture,
             $"[stall] the main thread stood {ms:F0} ms between two frames: process {Ms(_start, _end)}, deferred calls {Ms(_end, pre)}, "
             + $"draw {Ms(pre, post)}, script frame (awaits) and audio {Ms(post, p0)}, physics_frame awaits {Ms(p0, p1)}, "
@@ -144,9 +154,45 @@ public partial class StallWatch : Node
     /// <summary>This thread's CPU time, microseconds, or -1 where there is no such clock.</summary>
     private static long ThreadCpuUs()
     {
+        if (OperatingSystem.IsWindows()) return WindowsThreadCpuUs();
         if (!HasThreadClock) return -1;
         try { return ClockGetTime(ThreadCpuClock, out var t) == 0 ? t.Seconds * 1_000_000 + t.Nanoseconds / 1000 : -1; }
         catch (Exception) { return -1; }
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct FileTime { public uint Low, High; public readonly long Value => ((long)High << 32) | Low; }
+
+    [DllImport("kernel32")] private static extern IntPtr GetCurrentThread();
+    [DllImport("kernel32")] private static extern IntPtr GetCurrentProcess();
+    [DllImport("kernel32")]
+    private static extern bool GetThreadTimes(IntPtr thread, out FileTime created, out FileTime exited, out FileTime kernel, out FileTime user);
+    [DllImport("kernel32")]
+    private static extern bool GetProcessTimes(IntPtr process, out FileTime created, out FileTime exited, out FileTime kernel, out FileTime user);
+    [DllImport("kernel32")]
+    private static extern bool GetSystemTimes(out FileTime idle, out FileTime kernel, out FileTime user);
+
+    /// <summary>The main thread's CPU time on Windows (100 ns units to microseconds), -1 elsewhere or on failure.</summary>
+    private static long WindowsThreadCpuUs()
+    {
+        try { return GetThreadTimes(GetCurrentThread(), out _, out _, out var k, out var u) ? (k.Value + u.Value) / 10 : -1; }
+        catch (Exception) { return -1; }
+    }
+
+    /// <summary>The whole process's CPU time, microseconds; -1 off Windows.</summary>
+    private static long ProcessCpuUs()
+    {
+        if (!OperatingSystem.IsWindows()) return -1;
+        try { return GetProcessTimes(GetCurrentProcess(), out _, out _, out var k, out var u) ? (k.Value + u.Value) / 10 : -1; }
+        catch (Exception) { return -1; }
+    }
+
+    /// <summary>The machine's idle and total CPU time so far (all cores); zero off Windows. Kernel time includes idle.</summary>
+    private static (long Idle, long Total) MachineTimes()
+    {
+        if (!OperatingSystem.IsWindows()) return default;
+        try { return GetSystemTimes(out var i, out var k, out var u) ? (i.Value, k.Value + u.Value) : default; }
+        catch (Exception) { return default; }
     }
 
     private static string Said(Node? node, string none) =>
