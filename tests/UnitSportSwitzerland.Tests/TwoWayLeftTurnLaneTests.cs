@@ -92,4 +92,14 @@ public sealed class TwoWayLeftTurnLaneTests
             Assert.True(Math.Abs((r0 - l0) - (r1 - l1)) < 0.05f, $"the carriageway keeps its width ({r0 - l0:0.00} at one end, {r1 - l1:0.00} at the other)");
         }
     }
+
+    [Fact]
+    public void The_test_regions_Ontario_zone_has_the_case()
+    {
+        // ON-J34 (E 2913 N 1327): the stroad's two approaches turn the centre lane into their left pockets, its pieces carry the yellow pair
+        var tiles = OntarioBikePaintTests.OntarioTiles();
+        var approaches = tiles.SelectMany(t => t.Transitions).Where(t => t.Stations.Length > 2 && t.Strips.Any(s => s.Kind == StripKind.TurnLane)).ToList();
+        Assert.Equal(2, approaches.Count(t => t.Strips.Any(s => s.Id == MouthPlanner.LeftPocketId) && t.Strips.All(s => s.Kind != StripKind.Hatch)));
+        Assert.True(tiles.SelectMany(t => t.Paint).Count(p => p.Type == PaintType.YellowDashed && p.Dash == 3f && p.Gap == 3f) >= 4);
+    }
 }
