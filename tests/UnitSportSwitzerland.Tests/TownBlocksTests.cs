@@ -32,11 +32,15 @@ public class TownBlocksTests
     {
         // #2531: Gy's 10 m barn and Coinsins' 6 m remise of 1850, both filed as 1242
         Assert.True(TownBlocks.ReadsBarn(BuildingKind.Garage, 10.1f, SettlementClass.Village));
+        Assert.True(TownBlocks.ReadsBarn(BuildingKind.Garage, 5.98f, SettlementClass.Village, 1850));
+        Assert.True(TownBlocks.ReadsBarn(BuildingKind.Garage, 4.6f, SettlementClass.Hamlet, 1730));
         Assert.True(TownBlocks.ReadsBarn(BuildingKind.Garage, 6f, SettlementClass.Hamlet));
         Assert.True(TownBlocks.ReadsBarn(BuildingKind.Garage, 7.5f, SettlementClass.OpenCountry));
         Assert.True(TownBlocks.ReadsBarn(BuildingKind.Garage, 8f, SettlementClass.MountainVillage));
         // a real garage, even a double one under a pitched roof, stays a garage
         Assert.False(TownBlocks.ReadsBarn(BuildingKind.Garage, 4.5f, SettlementClass.Village));
+        Assert.False(TownBlocks.ReadsBarn(BuildingKind.Garage, 5.2f, SettlementClass.Village, 1966));
+        Assert.False(TownBlocks.ReadsBarn(BuildingKind.Garage, 3.5f, SettlementClass.Village, 1850));
         // a suburb's or a town's tall garage is not a barn
         Assert.False(TownBlocks.ReadsBarn(BuildingKind.Garage, 9f, SettlementClass.Suburb));
         Assert.False(TownBlocks.ReadsBarn(BuildingKind.Garage, 9f, SettlementClass.OldTown));
