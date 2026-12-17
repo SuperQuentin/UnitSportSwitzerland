@@ -743,7 +743,7 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
         ViewDirection = shift.Direction(ViewDirection);
         Interiors.DoorIndex.Shift(shift);
         if (_occupancy is { } o) SetOccupancy(ShiftBoxes(o.Boxes, shift), ShiftAxes(o.Axes, shift), o.Count);
-        if (_openDoors is { } d) SetOpenDoors(ShiftBoxes(d.Boxes, shift), ShiftAxes(d.Axes, shift), d.Count);
+        if (_openDoors is { } d) SetOpenDoors(ShiftDoors(d.Boxes, shift), ShiftAxes(d.Axes, shift), d.Count);
     }
 
     /// <summary>Boxes of (world x, world z, half width, half depth), moved by a shift.</summary>
@@ -752,6 +752,14 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
         {
             var p = shift.Point(new Vector3(b.X, 0, b.Y));
             return new Vector4(p.X, p.Z, b.Z, b.W);
+        }).ToArray();
+
+    /// <summary>Open doors' boxes of (world x, y, z, half width), moved by a shift (#2342): read as the ones above, a shift put every open door's baked leaf back.</summary>
+    private static Vector4[] ShiftDoors(Vector4[] boxes, OriginShift shift) =>
+        boxes.Select(b =>
+        {
+            var p = shift.Point(new Vector3(b.X, b.Y, b.Z));
+            return new Vector4(p.X, p.Y, p.Z, b.W);
         }).ToArray();
 
     /// <summary>Axes of (cos, sin, ...) in the XZ plane, turned by a shift.</summary>
