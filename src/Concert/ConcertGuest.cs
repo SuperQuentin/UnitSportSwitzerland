@@ -52,7 +52,7 @@ public sealed class ConcertGuest
             _sangAt[id] = now;
             return true;
         }
-        return p.DanceId >= FootPlayer.EmoteDanceBase && _sangAt.TryGetValue(id, out double was) && now - was < MoveBridge;
+        return p.HandsOnShow && _sangAt.TryGetValue(id, out double was) && now - was < MoveBridge;
     }
 
     /// <summary>The deck, in the stage's frame (a round stage's is square about its centre).</summary>
