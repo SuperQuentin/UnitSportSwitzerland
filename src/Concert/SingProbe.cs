@@ -237,7 +237,7 @@ public partial class SingProbe : Node
             await Frames(10);
             Check(me.FaceCameraDegrees() < 60f, $"a camera in front sees the face ({me.FaceCameraDegrees():F0} deg)");
             await Frames(200);   // past its linger
-            Check(!me.FaceMirrorUp, "the mirror is gone while the camera sees the face");
+            Check(!me.FaceMirrorUp, $"the mirror is gone while the camera sees the face ({me.FaceMirrorUp}, {me.FaceCameraDegrees():F0} deg)");
             Shot("front_sing");
             FrontCamera(me, 0.85f, 0.35f, 0.02f, 0.10f);
             await Frames(8);
@@ -299,7 +299,7 @@ public partial class SingProbe : Node
         await Frames(40);
         FrontCamera(me, 2.2f, 0.2f);
         await Frames(8);
-        Check(me.DrawnDance is { MicLow: > 0.95f }, "between phrases the microphone is lowered");
+        Check(me.DrawnDance is { MicLow: > 0.95f }, $"between phrases the microphone is lowered ({me.DrawnDance?.MicLow:F2}, node {me.MicLowered:F2})");
         Shot("front_lowered");
         FootPlayer.MicLowOverride = -1f;
         OwnCamera();
