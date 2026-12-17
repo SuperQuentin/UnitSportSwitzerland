@@ -2393,7 +2393,7 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
                 // a village's town paving becomes yards and verges (#2388, S1's settlement map; the buildings are read again,
                 // cached, by the building stage); a cached cover is the remapped one already
                 if (GroundByClass && !coverLoaded && cover != null && Array.IndexOf(cover, (byte)CoverClass.TownPaving) >= 0)
-                    cover = VillageGround.Apply(cover, await source.LoadBuildingsAsync(id, ct), id);
+                    cover = VillageGround.Apply(cover, await source.LoadBuildingsAsync(id, ct), id, grid);
                 // still water (#299): the source's layer, else the legacy one from the cover
                 var waterLayer = cachedWater ?? await LoadWaterLayerAsync(source, id, grid, cover, ct);
                 Lap(StAux, stageMs, clock);
