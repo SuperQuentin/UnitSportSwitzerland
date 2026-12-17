@@ -37,6 +37,8 @@ public partial class ClientWorld
         if (WorldEventCheck.Requested) AddChild(new WorldEventCheck(items, () => LocalPlayer));
         if (ErrandCheck.Requested) AddChild(new ErrandCheck(items, () => LocalPlayer));
         if (ErrandNetProbe.Role != null) AddChild(new ErrandNetProbe(items));
+        if (Npc.Talk.NpcTalkCheck.Requested) AddChild(new Npc.Talk.NpcTalkCheck(items, () => LocalPlayer));
+        if (Npc.Talk.NpcTalkNetProbe.Role != null) AddChild(new Npc.Talk.NpcTalkNetProbe(items));
         if (ReliefNetProbe.Role != null) AddChild(new ReliefNetProbe(items));
     }
 }

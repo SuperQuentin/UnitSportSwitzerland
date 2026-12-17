@@ -115,7 +115,7 @@ public partial class NpcTalk : Node
                 ServerModel = new LiveModel(() => _model),
                 HasModel = peer => _modelPeers.TryGetValue(peer, out bool has) && has,
                 AskPeer = _server && _networked ? AskPeer : null,
-                PeerRefused = peer => OnMain(() => _asks.Refused(peer, Now())),
+                PeerRefused = peer => OnMain(() => { _asks.Refused(peer, Now()); GD.Print($"[npc-talk] refused text from peer {peer}"); }),
                 IsMuted = peer => _mutedModels.TryGetValue(peer, out bool m) && m,
                 NameOf = _nameOf,
                 Written = written,
@@ -373,6 +373,7 @@ public partial class NpcTalk : Node
 
     private void OnShown(TalkShown s)
     {
+        GD.Print($"[npc-talk] turn {s.TurnNo} of {s.NpcId} by {s.Turn.By}{(s.Writer != 0 ? " (" + _nameOf(s.Writer) + ")" : "")} to {s.Viewers.Count}");
         string writer = s.Writer != 0 ? _nameOf(s.Writer) : "";
         foreach (long peer in s.Viewers)
         {

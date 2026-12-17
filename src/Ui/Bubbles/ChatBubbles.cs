@@ -72,6 +72,9 @@ public partial class ChatBubbles : CanvasLayer
 
     public static ChatBubbles? Instance { get; private set; }
 
+    /// <summary>Bubbles up now (checks).</summary>
+    public int Showing => _entries.Count;
+
     public override void _Ready()
     {
         Instance = this;

@@ -36,6 +36,12 @@ public static class NpcModelHost
 
     private static INpcModel Make(GameSettings s, bool dedicated)
     {
+        // the checks' model that is not one (#2345)
+        if (CmdArgs.Has("--npc-fake-model"))
+        {
+            FakeNpcModel.Hostile = CmdArgs.Value("--npc-fake-model", notFlag: true) == "hostile";
+            return new FakeNpcModel();
+        }
         if (!NpcModelChoice.TryParse(s.NpcModel, out var choice))
             GD.PushWarning($"[npc] npcModel '{s.NpcModel}' is not off, server, local or an http(s) URL: server is used");
         return choice.Mode switch
