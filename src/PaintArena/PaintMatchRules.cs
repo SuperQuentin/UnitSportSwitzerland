@@ -112,9 +112,11 @@ public static class PaintRules
         if (ahead == 0) return dive[edge] ? PaintEdgeCall.Diving : PaintEdgeCall.Ok;
         if (ahead <= 3) return PaintEdgeCall.Hold;
         // the pose has moved on since the shot left: fine when the shot's own edge was up and the pose left it only just now
+        // (the pose is sent at 30 Hz and a stalled frame sends fewer: the edge of a short pop may never have been seen, so its state is the one of the latest pose flipped once per
+        // edge since, every edge being a flip, and the time it was left is bounded by when the latest pose came)
         int behind = 16 - ahead;
-        if (behind > 2 || dive[edge]) return PaintEdgeCall.Diving;
-        return now - seen[(edge + 1) & 15] <= EdgeGrace ? PaintEdgeCall.Ok : PaintEdgeCall.Diving;
+        if (behind > 2 || dive[last] ^ ((behind & 1) == 1)) return PaintEdgeCall.Diving;
+        return now - seen[last] <= EdgeGrace ? PaintEdgeCall.Ok : PaintEdgeCall.Diving;
     }
 
     /// <summary>Whether a claim for a shot accepted at <paramref name="acceptedAt"/> can still be made at <paramref name="now"/>.</summary>

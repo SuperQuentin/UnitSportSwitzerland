@@ -68,6 +68,20 @@ public class PaintMatchRulesTests
     }
 
     [Fact]
+    public void A_pop_the_pose_never_showed_is_judged_by_the_flips_since()
+    {
+        // a stalled client sent no pose between its pop (edge 3) and its dive (edge 4): the server saw edge 2 (diving) and now edge 4 (diving)
+        var dive = new bool[16];
+        var seen = new double[16];
+        Array.Fill(seen, -99.0);
+        dive[2] = true; dive[4] = true; seen[2] = 1.0; seen[4] = 2.0;
+        dive[3] = true;                                                                       // a stale value from sixteen flips ago must not decide
+        Assert.Equal(PaintEdgeCall.Ok, PaintRules.ShotEdge(3, 4, dive, seen, 2.2));           // one flip behind a dive: it was up
+        Assert.Equal(PaintEdgeCall.Diving, PaintRules.ShotEdge(3, 4, dive, seen, 2.7));       // the pose has stood there too long for it to be a shot that left before
+        Assert.Equal(PaintEdgeCall.Diving, PaintRules.ShotEdge(2, 4, dive, seen, 2.2));       // two flips behind a dive: diving as well
+    }
+
+    [Fact]
     public void A_shot_is_judged_on_the_pose_of_the_dive_edge_it_left_from()
     {
         var dive = new bool[16];
