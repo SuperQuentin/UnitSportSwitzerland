@@ -48,6 +48,15 @@ public static class RangeScenery
         return _flag;
     }
 
+    private static readonly Dictionary<(TargetType, TargetType), ArrayMesh> Hung = new();
+
+    /// <summary>A programme's card (#2499) hung over a lane's own while it is shot, its middle at the origin: one node, its mesh built once for the game.</summary>
+    public static MeshInstance3D HungCard(TargetType type, TargetType lane, Material? material)
+    {
+        if (!Hung.TryGetValue((type, lane), out var mesh)) Hung[(type, lane)] = mesh = Build(RangeParts.HungCard(type, lane));
+        return new MeshInstance3D { Name = "ProgrammeCard", Mesh = mesh, MaterialOverride = material ?? NewMaterial(), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+    }
+
     // ---- shared parts -------------------------------------------------------------------------------------------------------------------------
 
     private static RangeBuilt Finish(Node3D root, RangePartList parts, Material? material)
@@ -148,8 +157,21 @@ public static class RangeScenery
             yield return ($"Face {t}", () =>
             {
                 var parts = new RangePartList(new RangeMesh(), [], []);
-                RangeParts.AddFrame(parts.Mesh, parts.Solids, t, 0, 0, RangeLayout.FaceHeightFor(t == TargetType.Rifle300 ? 300 : 50), both: false, detail: true);
+                RangeParts.AddFrame(parts.Mesh, parts.Solids, t, 0, 0, RangeLayout.FaceHeightFor(TargetFace.Of(t).HalfWidth > 0.5 ? 300 : 50), both: false, detail: true);
                 return Finish(new Node3D(), parts, null).Root;
+            });
+        // the programmes' cards as they hang on a lane (#2499)
+        foreach (var (type, lane) in new[] { (TargetType.A5, TargetType.Rifle300), (TargetType.B4, TargetType.Rifle300), (TargetType.RapidPistol, TargetType.Pistol) })
+            yield return ($"Hung {type}", () =>
+            {
+                double height = RangeLayout.FaceHeightFor(lane == TargetType.Rifle300 ? 300 : 25);
+                var parts = new RangePartList(new RangeMesh(), [], []);
+                RangeParts.AddFrame(parts.Mesh, parts.Solids, lane, 0, 0, height, both: false, detail: true);
+                var root = Finish(new Node3D(), parts, null).Root;
+                var card = HungCard(type, lane, null);
+                card.Position = new Vector3(0, (float)height, 0.004f);
+                root.AddChild(card);
+                return root;
             });
     }
 }

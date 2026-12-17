@@ -22,6 +22,15 @@ public sealed record ProgrammeStage(TargetType Target, bool Rapid, int Sighting,
 {
     public int Shots { get; } = Strings.Sum(s => s.Shots);
     public int Most => Shots * TargetFace.Of(Target).Best;
+
+    /// <summary>"Target B4, 2 + 3 shots, 20 s each".</summary>
+    public string Describe()
+    {
+        string card = Target switch { TargetType.A5 => "Target A5", TargetType.B4 => "Target B4", _ => "Rapid target" };
+        string shots = Strings.Length > 1 && Strings.All(s => s.Shots == 1) ? $"{Strings.Length} x 1 shot" : string.Join(" + ", Strings.Select(s => s.Shots)) + " shots";
+        double limit = Strings[0].Seconds;
+        return $"{card}, {shots}, {(limit <= 0 ? "no time limit" : limit >= 120 ? $"{limit / 60:0} min" : $"{limit:0} s")}{(Strings.Length > 1 ? " each" : "")}";
+    }
 }
 
 /// <summary>

@@ -9,16 +9,51 @@ using UnitSport.Terrain.Format;
 
 namespace UnitSport.ShootingRange;
 
-/// <summary>A player's best series at each distance (#2407), in the adventure store: the key is the distance in metres.</summary>
+/// <summary>A player's best series at each distance (#2407), in the adventure store: the key is the distance in metres; and the best result of each programme (#2499), by <see cref="RangeProgramme.Key"/>.</summary>
 public sealed class RangeBests
 {
     public Dictionary<string, int> Best { get; set; } = new();
+    public Dictionary<string, int> Programmes { get; set; } = new();
+}
+
+/// <summary>The programmes' clock (#2499): real time, or <c>--rangeclock n</c> times as fast for the checks, given to the server and its clients alike. The gun's own pace stays real.</summary>
+public static class RangeClock
+{
+    private static readonly double Pace = CmdArgs.Value("--rangeclock") is { } v && double.TryParse(v, System.Globalization.CultureInfo.InvariantCulture, out double n) && n > 0 ? n : 1;
+    public static double Now => RealClock.Now * Pace;
+}
+
+/// <summary>
+/// What a peer was told of a programme being shot (#2499): where it stands, how many shots of the string are gone (never where they went, before its end), the points shown so far per stage,
+/// the zeros and the shots on the bust. <see cref="Since"/> is when the phase began on this process's <see cref="RangeClock"/>.
+/// </summary>
+public sealed record RunState(RangeProgramme Programme, int Stage, int Round, int Fired, double Since, int Zeros, int Figures, int[] Points)
+{
+    public ProgrammeStage Exercise => Programme.Stages[Stage];
+    public TargetFace Face => TargetFace.Of(Exercise.Target);
+
+    /// <summary>The string being shot or coming; the stage's last once all are shot.</summary>
+    public ProgrammeString Now => Exercise.Strings[Math.Min(Round, Exercise.Strings.Length - 1)];
+
+    /// <summary>The stage is shot: only its result stands.</summary>
+    public bool StageOver => Round >= Exercise.Strings.Length;
+
+    public int Total { get; } = Points.Sum();
+    public double Elapsed => RangeClock.Now - Since;
+
+    // over the wire: the numbers in one array, the time gone in milliseconds
+    internal static int[] Pack(ProgrammeRun r) =>
+        [(int)r.Programme.Id, r.Stage, r.Round, r.Fired, (int)Math.Min(int.MaxValue, (RangeClock.Now - r.Since) * 1000), r.Zeros, r.Figures, .. r.Points];
+
+    internal static RunState? Unpack(int[] v) =>
+        v.Length > 7 && v[0] is > 0 and < 256 && RangeProgramme.Of((ProgrammeId)v[0]) is { } p && v.Length == 7 + p.Stages.Length && v[1] >= 0 && v[1] < p.Stages.Length && v[2] >= 0
+            ? new RunState(p, v[1], v[2], v[3], RangeClock.Now - v[4] / 1000.0, v[5], v[6], v[7..]) : null;
 }
 
 /// <summary>What a peer was told of a lane: who shoots there, with what, and what they have hit. <see cref="Holder"/> 0 is a lane let go of.</summary>
-public sealed record LaneState(LaneKey Key, long Holder, RangePhase Phase, ItemId Gun, bool Borrowed, IReadOnlyList<RangeMark> Marks)
+public sealed record LaneState(LaneKey Key, long Holder, RangePhase Phase, ItemId Gun, bool Borrowed, IReadOnlyList<RangeMark> Marks, RunState? Run = null)
 {
-    public int Total { get; } = RangeSeries.Sum(Marks);
+    public int Total { get; } = Run?.Total ?? RangeSeries.Sum(Marks);
 }
 
 /// <summary>
@@ -26,7 +61,8 @@ public sealed record LaneState(LaneKey Key, long Holder, RangePhase Phase, ItemI
 /// RPCs route by path, like <c>World/Sword</c>. The server owns who holds a lane, the series and the scores (<see cref="RangeBook"/>); a client asks for a
 /// lane, tells where its shot met which card (it traces its own shots, as in PvP) and is told the result, never the other way round. A lane's whole
 /// state goes in one message, on every change and when a peer first comes near, to the peers near the range only. Offline the same methods run here.
-/// A bot calls <see cref="ServerTake"/>, <see cref="ServerNext"/>, <see cref="ServerShoot"/> and <see cref="ServerLeave"/>: the same checks, no RPC.
+/// A programme (#2499) is run here too: its commands, its clock and its points (<see cref="ProgrammeRun"/>), advanced every frame.
+/// A bot calls <see cref="ServerTake"/>, <see cref="ServerStart"/>, <see cref="ServerNext"/>, <see cref="ServerShoot"/> and <see cref="ServerLeave"/>: the same checks, no RPC.
 /// </summary>
 public partial class RangeService : Node
 {
@@ -49,6 +85,8 @@ public partial class RangeService : Node
     public event Action<LaneState>? Changed;
     /// <summary>Client: a lane asked for was not given.</summary>
     public event Action<RangeTake>? Refused;
+    /// <summary>Client: a programme asked for did not start (#2499).</summary>
+    public event Action<RangeStart>? NotStarted;
     /// <summary>Client: the lane held was taken back.</summary>
     public event Action<RangeRelease>? Released;
 
@@ -60,6 +98,7 @@ public partial class RangeService : Node
     private readonly Dictionary<LaneKey, HashSet<long>> _told = new();
     private readonly Dictionary<long, HitGuard> _asks = new();
     private readonly List<(long Who, RangeRelease Why)> _going = new();
+    private readonly List<LaneHold> _moved = new();
     private double _tickAt;
 
     // what this client was told
@@ -188,10 +227,47 @@ public partial class RangeService : Node
     /// <summary>Server: the lane <paramref name="who"/> holds is let go of, and a bot's body gets up.</summary>
     public bool ServerLeave(long who) => Authority && Release(who, RangeRelease.Left);
 
-    /// <summary>Server: from the sighting shots to the series, from a finished series to sighting shots.</summary>
+    /// <summary>Server: <paramref name="who"/> begins a programme on the lane it holds (#2499), with the gun in its hand.</summary>
+    public RangeStart ServerStart(long who, ProgrammeId programme)
+    {
+        if (!Authority || BodyOf(who) is not { } body) return RangeStart.NoLane;
+        var (now, clock) = AdvanceClock();
+        var verdict = _book.Start(who, programme, (ItemId)body.HeldItemId, now, clock);
+        if (verdict != RangeStart.Ok) return verdict;
+        GD.Print($"[ranges] {who} begins {programme}");
+        Tell(_book.Of(who)!);
+        return verdict;
+    }
+
+    /// <summary>The programmes' clock: commands follow each other, strings end. Nothing to do with no lane held; no allocation with nothing changed. The moment it was moved to, for what comes next:
+    /// read again, a string could end in between and nobody would be told.</summary>
+    private (double Now, double Clock) AdvanceClock()
+    {
+        double now = RealClock.Now, clock = RangeClock.Now;
+        if (_book.Holds.Count == 0) return (now, clock);
+        _moved.Clear();
+        _book.Advance(now, clock, _moved);
+        foreach (var h in _moved)
+        {
+            if (h.Phase == RangePhase.Done) Finished(h);
+            Tell(h);
+        }
+        return (now, clock);
+    }
+
+    /// <summary>A series or a programme is shot to its end: logged, and kept when it is the shooter's best.</summary>
+    private static void Finished(LaneHold hold)
+    {
+        GD.Print(hold.Run is { } run ? $"[ranges] {hold.Holder} shot {run.Total} of {run.Programme.Most} in {run.Programme.Id} ({run.Zeros} zeros)" : $"[ranges] {hold.Holder} shot {hold.Series.Total} at {hold.Layout.Row.DistanceM} m");
+        KeepBest(hold.Holder, hold);
+    }
+
+    /// <summary>Server: the shooter's go: from the sighting shots to the series, from a finished series to sighting shots; in a programme to the next string or stage.</summary>
     public bool ServerNext(long who)
     {
-        if (!Authority || !_book.Next(who, RealClock.Now)) return false;
+        if (!Authority) return false;
+        var (now, clock) = AdvanceClock();
+        if (!_book.Next(who, now, clock)) return false;
         Tell(_book.Of(who)!);
         return true;
     }
@@ -204,14 +280,16 @@ public partial class RangeService : Node
     {
         if (!Authority || BodyOf(who) is not { } body) return RangeShot.NoLane;
         var gun = (ItemId)body.HeldItemId;
-        var verdict = _book.Shoot(who, gun, Weapons.Get(gun)?.Interval ?? 1f, right, up, target, RealClock.Now);
-        if (verdict != RangeShot.Ok) return verdict;   // no log line: a client could fill the disk with them
-        var hold = _book.Of(who)!;
-        if (hold.Series.Phase == RangePhase.Done)
+        var (now, clock) = AdvanceClock();   // a string whose time is over ends first, and everybody hears of it: the shot came too late
+        var run = _book.Of(who)?.Run;
+        var verdict = _book.Shoot(who, gun, Weapons.Get(gun)?.Interval ?? 1f, right, up, target, now, clock);
+        if (verdict != RangeShot.Ok)
         {
-            GD.Print($"[ranges] {who} shot {hold.Series.Total} at {hold.Layout.Row.DistanceM} m");
-            KeepBest(who, hold);
+            if (_book.Of(who) is { } left && !ReferenceEquals(left.Run, run)) Tell(left);   // another gun in the hand ended the programme
+            return verdict;   // no log line: a client could fill the disk with them
         }
+        var hold = _book.Of(who)!;
+        if (hold.Phase == RangePhase.Done) Finished(hold);
         Tell(hold);
         return verdict;
     }
@@ -219,10 +297,10 @@ public partial class RangeService : Node
     private static void KeepBest(long who, LaneHold hold)
     {
         if (AdventureService.Instance is not { } store || store.Progress(who) is not { } progress) return;
-        var bests = progress.Get(Bests).Best;
-        string key = hold.Layout.Row.DistanceM.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        if (bests.GetValueOrDefault(key) >= hold.Series.Total) return;
-        bests[key] = hold.Series.Total;
+        var bests = hold.Run != null ? progress.Get(Bests).Programmes : progress.Get(Bests).Best;
+        string key = hold.Run?.Programme.Key ?? hold.Layout.Row.DistanceM.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        if (bests.GetValueOrDefault(key) >= hold.Total) return;
+        bests[key] = hold.Total;
         progress.Touch(Bests);
     }
 
@@ -248,7 +326,9 @@ public partial class RangeService : Node
 
     public override void _Process(double delta)
     {
-        if (!Authority || RealClock.Now < _tickAt) return;
+        if (!Authority) return;
+        AdvanceClock();
+        if (RealClock.Now < _tickAt) return;
         _tickAt = RealClock.Now + TickSeconds;
         if (_book.Holds.Count == 0) return;
         _going.Clear();
@@ -261,7 +341,7 @@ public partial class RangeService : Node
     private void Tell(LaneHold h)
     {
         if (Online) TellNear(h, changed: true);
-        else Apply(new LaneState(h.Key, h.Holder, h.Series.Phase, h.Gun, h.Borrowed, h.Series.Marks.ToArray()));
+        else Apply(new LaneState(h.Key, h.Holder, h.Phase, h.Gun, h.Borrowed, h.Marks.ToArray(), h.Run == null ? null : RunState.Unpack(RunState.Pack(h.Run))));
     }
 
     /// <summary>Tells the peers near a lane how it stands: those who know it only when it changed, those who came near at once, those who went away that it is gone.</summary>
@@ -282,19 +362,19 @@ public partial class RangeService : Node
             }
             if (knows && !changed) continue;
             told.Add(peer);
-            var marks = h.Series.Marks;
+            var marks = h.Marks;
             var places = new float[marks.Count * 2];
             var rings = new byte[marks.Count];
             for (int i = 0; i < marks.Count; i++)
                 (places[i * 2], places[i * 2 + 1], rings[i]) = (marks[i].OnCard ? marks[i].Right : float.NaN, marks[i].Up, marks[i].Rings);
-            RpcId(peer, MethodName.Lane, h.Key.Row, h.Key.Lane, h.Holder, (int)h.Series.Phase, (int)h.Gun, h.Borrowed, places, rings);
+            RpcId(peer, MethodName.Lane, h.Key.Row, h.Key.Lane, h.Holder, (int)h.Phase, (int)h.Gun, h.Borrowed, places, rings, h.Run == null ? [] : RunState.Pack(h.Run));
         }
     }
 
     private void SendFree(long peer, LaneKey key)
     {
         if (Multiplayer.GetPeers().Contains((int)peer))
-            RpcId(peer, MethodName.Lane, key.Row, key.Lane, 0L, 0, 0, false, Array.Empty<float>(), Array.Empty<byte>());
+            RpcId(peer, MethodName.Lane, key.Row, key.Lane, 0L, 0, 0, false, Array.Empty<float>(), Array.Empty<byte>(), Array.Empty<int>());
     }
 
     // ---- what a client asks ------------------------------------------------------------------------------------------
@@ -313,6 +393,12 @@ public partial class RangeService : Node
     public void SendNext()
     {
         if (Online) RpcId(1, MethodName.AskNext); else ServerNext(1);
+    }
+
+    public void SendStart(ProgrammeId programme)
+    {
+        if (Online) RpcId(1, MethodName.AskStart, (int)programme);
+        else if (ServerStart(1, programme) is var v and not RangeStart.Ok) NotStarted?.Invoke(v);
     }
 
     public void SendShot(float right, float up, int target)
@@ -347,16 +433,25 @@ public partial class RangeService : Node
         if (_server) ServerShoot(Multiplayer.GetRemoteSenderId(), right, up, target);
     }
 
+    [Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    private void AskStart(int programme)
+    {
+        if (!_server) return;
+        long who = Multiplayer.GetRemoteSenderId();
+        var verdict = !MayAsk(who) ? RangeStart.Busy : programme is > 0 and < 256 ? ServerStart(who, (ProgrammeId)programme) : RangeStart.NotHere;
+        if (verdict != RangeStart.Ok) RpcId(who, MethodName.Unstarted, (int)verdict);
+    }
+
     // ---- what a client is told ---------------------------------------------------------------------------------------
 
     [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
-    private void Lane(string row, int lane, long holder, int phase, int gun, bool borrowed, float[] places, byte[] rings)
+    private void Lane(string row, int lane, long holder, int phase, int gun, bool borrowed, float[] places, byte[] rings, int[] run)
     {
         if (_server || places.Length != rings.Length * 2) return;
         var marks = new RangeMark[rings.Length];
         for (int i = 0; i < marks.Length; i++)
             marks[i] = float.IsFinite(places[i * 2]) ? new RangeMark(places[i * 2], places[i * 2 + 1], rings[i], true) : new RangeMark(0, 0, rings[i], false);
-        Apply(new LaneState(new LaneKey(row, lane), holder, (RangePhase)phase, (ItemId)gun, borrowed, marks));
+        Apply(new LaneState(new LaneKey(row, lane), holder, (RangePhase)phase, (ItemId)gun, borrowed, marks, RunState.Unpack(run)));
     }
 
     private void Apply(LaneState state)
@@ -368,6 +463,9 @@ public partial class RangeService : Node
 
     [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
     private void NotGiven(int why) => Refused?.Invoke((RangeTake)why);
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    private void Unstarted(int why) => NotStarted?.Invoke((RangeStart)why);
 
     [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
     private void TakenBack(int why) => Released?.Invoke((RangeRelease)why);

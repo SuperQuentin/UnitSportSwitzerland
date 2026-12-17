@@ -1,6 +1,7 @@
 # Shooting at a range: lanes, aim, scores (#2407, stage 3)
 
 Where the ranges stand, their models and their sight lines: `terrain/shooting-ranges`. This note is what a player does there.
+The official Swiss programmes shot on the same lanes: `combat/shooting-programmes`.
 
 ## Who does what
 
@@ -49,16 +50,16 @@ can claim hits in PvP.
 
 ## Wire
 
-Protocol 107. Asks: `AskTake`, `AskNext` (limited per peer), `AskLeave`, `ToldShot`. Told: `Lane`, one lane's whole state, on change and when a peer comes within 500 m of either end (600 m to forget), so a late joiner
+Protocol 107 (108 with the programmes). Asks: `AskTake`, `AskNext` (limited per peer), `AskLeave`, `ToldShot`. Told: `Lane`, one lane's whole state, on change and when a peer comes within 500 m of either end (600 m to forget), so a late joiner
 needs nothing else. Best series per distance: the adventure store's `ranges` section.
 
 ## Bots
 
-`ServerTake`, `ServerNext`, `ServerShoot`, `ServerLeave`: the same checks. No brain uses them.
+`ServerTake`, `ServerStart` (a programme), `ServerNext`, `ServerShoot`, `ServerLeave`: the same checks. No brain uses them.
 
 ## Checks
 
-- `RangePlayTests`, `RangeZeroTests` (unit); `tools/rangecheck.sh` (net): three clients on the flat fixture with made-up ranges (`--rangefixture`).
+- `RangePlayTests`, `RangeZeroTests` (unit); `tools/rangecheck.sh` (net): three clients, then three more for the programmes, on the flat fixture with made-up ranges (`--rangefixture`).
 - `CHUNKS=<real tiles> tools/rangeshots.sh` (`RangePlayShots`): the pictures, Cartoon and PS1, of a shooter and of a second client beside it, on real ranges.
 
 ## Known gaps

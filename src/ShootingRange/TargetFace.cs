@@ -83,6 +83,20 @@ public sealed class TargetFace
     public static readonly IReadOnlyList<(double X, double Y)> Bust =
         [(-0.225, -0.200), (0.225, -0.200), (0.225, 0.180), (0.100, 0.200), (0.100, 0.300), (-0.100, 0.300), (-0.100, 0.200), (-0.225, 0.180)];
 
+    /// <summary>The olive patches of the camouflage round the bust (the rest of its 1000 x 1000 mm is grey), each convex, m: the ordinance gives the size and the colours, the shapes are ours.</summary>
+    public static readonly IReadOnlyList<(double X, double Y)[]> Camouflage =
+    [
+        [(-0.50, 0.22), (-0.30, 0.16), (-0.17, 0.30), (-0.22, 0.50), (-0.50, 0.50)],
+        [(0.10, 0.36), (0.32, 0.30), (0.50, 0.40), (0.50, 0.50), (0.06, 0.50)],
+        [(0.24, -0.02), (0.36, -0.16), (0.50, -0.12), (0.50, 0.18), (0.28, 0.12)],
+        [(-0.50, -0.34), (-0.31, -0.30), (-0.20, -0.10), (-0.34, 0.04), (-0.50, -0.05)],
+        [(-0.26, -0.50), (0.20, -0.50), (0.12, -0.26), (-0.16, -0.23)],
+        [(0.36, -0.50), (0.50, -0.50), (0.50, -0.24), (0.30, -0.28)],
+    ];
+
+    /// <summary>Half the width of the camouflage's square, m.</summary>
+    public const double CamouflageHalf = 0.5;
+
     /// <summary>How far a point is from the bust, m; 0 on it.</summary>
     private static double OffBust(double x, double y)
     {
@@ -110,6 +124,20 @@ public sealed class TargetFace
     /// 100 mm wide and 150 mm high; each lower one is 100 mm wider, 150 mm higher and of the same shape, cut off at the black's edge.
     /// </summary>
     public static (double HalfLine, double Radius) RapidZone(int value) => (0.025 * (11 - value), 0.050 * (11 - value));
+
+    /// <summary>The outline of a zone as drawn, counter-clockwise, cut off at the black's edge, m.</summary>
+    public static (double X, double Y)[] RapidOutline(int value, int perHalf = 16)
+    {
+        var (line, radius) = RapidZone(value);
+        var points = new (double X, double Y)[2 * (perHalf + 1)];
+        for (int i = 0; i < points.Length; i++)
+        {
+            bool top = i <= perHalf;
+            double a = Math.PI * (top ? i : i - 1) / perHalf;
+            points[i] = (Math.Clamp(radius * Math.Cos(a), -RapidWidth / 2, RapidWidth / 2), Math.Clamp(radius * Math.Sin(a) + (top ? line : -line), -RapidHeight / 2, RapidHeight / 2));
+        }
+        return points;
+    }
 
     private static int ScoreRapid(double x, double y, double hole)
     {
@@ -140,6 +168,14 @@ public sealed class TargetFace
             if (edge <= RingRadii[i]) return Best - i;
         return 0;
     }
+
+    /// <summary>Whether a place is on the dark of the card (the black, the bust and its camouflage): a mark there is drawn bright, elsewhere dark.</summary>
+    public bool OnDark(double right, double up) => Type switch
+    {
+        TargetType.B4 => Math.Abs(right) <= CamouflageHalf && Math.Abs(up) <= CamouflageHalf,
+        TargetType.RapidPistol => Math.Abs(right) <= RapidWidth / 2 && Math.Abs(up) <= RapidHeight / 2,
+        _ => right * right + up * up <= BlackRadius * BlackRadius,
+    };
 
     /// <summary>The value of a hole at an offset (right, up) from the middle, m: its ring, or its zone on the cards that have no round ones.</summary>
     public int Score(double right, double up, double calibre)

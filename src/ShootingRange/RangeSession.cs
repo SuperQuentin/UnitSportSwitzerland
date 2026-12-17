@@ -27,6 +27,10 @@ namespace UnitSport.ShootingRange;
 /// (<see cref="RangeZero"/>, kept in <see cref="RangeZeroBook"/> on this machine). Its error plus the clicks is added in <see cref="Fire"/> where the stray is, never to the
 /// sight picture: the player sees where the group sits on the monitor and clicks until it is centred. Combat anywhere else has no such error.
 /// </para>
+/// <para>
+/// <b>The programmes</b> (#2499, <c>docs/notes/combat/shooting-programmes.md</c>): <c>range_programme</c> chooses one that is shot at the lane's distance, <c>jump</c> starts it and calls each
+/// next string. The server runs it; this node shows its card over the lane's own, calls the commands and the time, and stops firing when its own clock says the string is over.
+/// </para>
 /// </summary>
 public partial class RangeSession : Node
 {
@@ -49,6 +53,8 @@ public partial class RangeSession : Node
     private readonly IWorldGround _ground;
     private readonly RangeMonitor _monitor = new();
     private readonly RangeSight _sight = new();
+    private readonly RangeCallBoard _calls = new();
+    private readonly RangeResultSheet _sheet = new();
     /// <summary>The eye is at the sight's tube: the compass makes way.</summary>
     public bool Sighting => _sight.Visible;
     private readonly Random _rng = new();
@@ -83,6 +89,22 @@ public partial class RangeSession : Node
     private bool _moved, _driftSeen = true, _sightsStale;
     private string _offWay = "";
     private AudioStreamPlayer? _click;
+
+    // the programmes (#2499)
+    private ProgrammeId _chosen;
+    private StreetLanguage _language = StreetLanguage.English;
+    private int _firedHere;
+    private double _firedAt;
+
+    /// <summary>The programme the shooter's go would start; none: the free series.</summary>
+    public ProgrammeId Chosen => _chosen;
+
+    /// <summary>The card the shots are scored on now: the programme's, else the lane's own. The aim's and the sights' unit stays the lane's own ring.</summary>
+    private TargetFace FaceNow => State?.Run?.Face ?? _layout!.Face;
+
+    /// <summary>What is called out and what the result sheet says (checks).</summary>
+    public string CallText => _calls.Text;
+    public string SheetText => _sheet.Text;
 
     /// <summary>The lane this player holds, as the server last told it; null when none.</summary>
     public LaneState? State { get; private set; }
@@ -157,6 +179,8 @@ public partial class RangeSession : Node
         var layer = new CanvasLayer { Name = "RangeHud", Layer = 7 };
         layer.AddChild(_sight);
         layer.AddChild(_monitor);
+        layer.AddChild(_calls);
+        layer.AddChild(_sheet);
         AddChild(layer);
         _click = new AudioStreamPlayer { Name = "SightClick", Stream = SfxSynth.Tick, VolumeDb = -4 };
         AddChild(_click);
@@ -165,6 +189,7 @@ public partial class RangeSession : Node
         _service.Changed += OnChanged;
         _service.Refused += OnRefused;
         _service.Released += OnReleased;
+        _service.NotStarted += OnNotStarted;
     }
 
     public override void _ExitTree()
@@ -175,6 +200,7 @@ public partial class RangeSession : Node
             _service.Changed -= OnChanged;
             _service.Refused -= OnRefused;
             _service.Released -= OnReleased;
+            _service.NotStarted -= OnNotStarted;
         }
         if (Instance == this) Instance = null;
     }
@@ -307,14 +333,25 @@ public partial class RangeSession : Node
         else if (state.Holder == _service.MyPeer && State!.Key == state.Key)
         {
             // new sighting shots after a series: a fresh group to read (#2498)
-            if (state.Phase == RangePhase.Sighting && State.Phase != RangePhase.Sighting) ResetGroup();
+            if (state.Phase == RangePhase.Sighting && (State.Phase != RangePhase.Sighting || state.Run?.Programme != State.Run?.Programme)) ResetGroup();
+            if (state.Run is not { } run || State.Run is not { } before || run.Stage != before.Stage || run.Round != before.Round || state.Phase != State.Phase) _firedHere = 0;
+            if (State.Run != null && State.Phase != RangePhase.Done && state.Run == null) Toast("The programme ended without a result.");
             State = state;
-            _scored = RangeSeries.Scores(state.Phase);
-            _monitor.Show(_layout!, state);
+            _scored = Scored(state);
+            ShowMonitor();
             UpdateSights();
         }
         else if (State?.Key == state.Key) End(tell: false);
         ShowWorld();
+    }
+
+    /// <summary>Whether a scored shot is under way, when the sights do not drift: in a series, and from a programme's first sighting shot to its end (#2499).</summary>
+    private static bool Scored(LaneState state) => RangeSeries.Scores(state.Phase) || state.Run != null && state.Phase != RangePhase.Done;
+
+    private void ShowMonitor()
+    {
+        _monitor.Show(_layout!, State!, _chosen, _language);
+        _sheet.Show(State is { Phase: RangePhase.Done, Run: { } run } ? run : null, _language);
     }
 
     private void Begin(LaneState state)
@@ -346,9 +383,10 @@ public partial class RangeSession : Node
         p.LookPitch = _axisPitch + off * Mathf.Sin(a);
         _handFrom = null;
         _near = null;
-        _monitor.Show(_layout, state);
+        (_chosen, _language, _firedHere) = (ProgrammeId.None, World.Rules.PlaceRules.LanguageAt(p.Global), 0);
+        ShowMonitor();
         // the gun's sights: its number, its zero here, a shift if it has been away (#2498)
-        (_zero, _zeroGun, _moved, _scored) = (null, null, false, RangeSeries.Scores(state.Phase));
+        (_zero, _zeroGun, _moved, _scored) = (null, null, false, Scored(state));
         _lentGun = GunSerial.Fixed($"{state.Key.Row}:{state.Key.Lane}");
         ResetGroup();
         _driftSeen = GameSettings.Current.SightDrift;
@@ -386,6 +424,8 @@ public partial class RangeSession : Node
         }
         _body = null;
         _monitor.Close();
+        _calls.Close();
+        _sheet.Show(null, _language);
         _sight.Visible = false;
     }
 
@@ -423,9 +463,33 @@ public partial class RangeSession : Node
             p.LookYaw = _axisYaw + yaw + _swayYaw;
             p.LookPitch = _axisPitch + pitch + _swayPitch;
         }
-        _sight.Show(_aiming && !vr, SightFov, _layout!.Face, _distance, (float)_aim.Breath, _aim.Held);
+        _sight.Show(_aiming && !vr, SightFov, FaceNow, _distance, (float)_aim.Breath, _aim.Held);
+        Call();
+        _sheet.Aside(_aiming && !vr);
         // VR: no telescope over the player's eyes; the monitor's target shows where the gun points
         _monitor.Aim(vr && _aiming ? (_handAim + new Vector2(-_swayYaw, _swayPitch)) * _distance : null);
+    }
+
+    /// <summary>The commands and the time of a programme (#2499), from the phase and the clock: nothing made while nothing changes.</summary>
+    private void Call()
+    {
+        if (State is not { Run: { } run } state)
+        {
+            _calls.Close();
+            _monitor.Clock(-1);
+            return;
+        }
+        double elapsed = run.Elapsed, limit = run.Now.Seconds;
+        bool timed = state.Phase == RangePhase.Fire && limit > 0;
+        _monitor.Clock(timed ? (int)Math.Ceiling(Math.Max(0, limit - elapsed)) : -1);
+        if (state.Phase == RangePhase.Fire && (!timed || elapsed >= RangeCalls.CallStands))
+        {
+            var (seconds, count) = RangeCalls.Time(limit, elapsed);
+            _calls.Time(seconds, count);
+        }
+        // the end is called for a moment, the others until the next comes
+        else if (state.Phase is RangePhase.Command or RangePhase.Attention or RangePhase.Fire || run.Now.Timed && elapsed < RangeCalls.CallStands) _calls.Command(RangeCalls.Command(state.Phase, run.Programme.Pistol, _language));
+        else _calls.Close();
     }
 
     /// <summary>Checks: points at a place on the own target's card, m right and up of its middle.</summary>
@@ -609,7 +673,89 @@ public partial class RangeSession : Node
                 group = "Group: " + (way.Length > 0 ? way + " of centre" : "centred");
             }
         }
-        _monitor.Sights(number, sights, group, _moved ? "Sights may have moved" : "");
+        _monitor.Sights(number, sights, group, _moved ? "Sights may have moved" : Warning());
+    }
+
+    /// <summary>
+    /// What to know before the chosen programme starts (#2499): a gun that has never been clicked in hits rings off its sight, and a programme takes no more shots to find that out than its
+    /// own; with fewer rounds than shots the range's gun takes over in the middle of it, with other sights.
+    /// </summary>
+    private string Warning()
+    {
+        if (!MayChoose || RangeProgramme.Of(_chosen) is not { } programme) return "";
+        if (State is { Borrowed: false } state && programme.Allows(state.Gun) && Weapons.Get(state.Gun) is { } weapon && Rounds(weapon) is var rounds && rounds < programme.Shots + programme.Stages.Sum(s => s.Sighting))
+            return $"Only {rounds} rounds for {programme.Shots} shots";
+        return GameSettings.Current.SightDrift && _zero is { Corrected: false } ? "Gun not sighted in: set the sights" : "";
+    }
+
+    /// <summary>The rounds in the pack for a gun.</summary>
+    private static int Rounds(WeaponDef weapon)
+    {
+        int n = 0;
+        if (ItemController.Instance?.Inventory is { } pack)
+            for (int i = 0; i < Inventory.Size; i++) if (pack[i].Id == weapon.Ammo) n += pack[i].Count;
+        return n;
+    }
+
+    // ---- the programmes (#2499) ---------------------------------------------------------------------------------------------
+
+    /// <summary>A programme may be chosen: at the free sighting shots, or after a finished series or programme.</summary>
+    private bool MayChoose => State is { } s && (s.Phase == RangePhase.Done || s.Phase == RangePhase.Sighting && s.Run == null);
+
+    /// <summary>Whether the lane's distance has programmes and one may be chosen now (the key's prompt).</summary>
+    public bool OffersProgramme => MayChoose && RangeProgramme.After(ProgrammeId.None, _layout!.Row.DistanceM) != ProgrammeId.None;
+
+    /// <summary>The next programme of the lane's distance is chosen, after the last the free series again. False where there is none.</summary>
+    public bool ChooseProgramme()
+    {
+        if (!OffersProgramme) return false;
+        _chosen = RangeProgramme.After(_chosen, _layout!.Row.DistanceM);
+        ShowMonitor();
+        UpdateSights();
+        return true;
+    }
+
+    /// <summary>The chosen programme starts; with a gun it does not allow the range lends the service weapon first, and the next go starts it.</summary>
+    private void StartProgramme(RangeProgramme programme)
+    {
+        if (GameClock.Now < _askUntil) return;
+        _askUntil = GameClock.Now + 0.5;
+        if (programme.Allows(State!.Gun)) _service!.SendStart(programme.Id);
+        else
+        {
+            _service!.SendTake(State.Key, own: false);
+            Toast(programme.Pistol ? "It is shot with the service pistol: the range lends you one." : "It is shot with the normal Fass 90: the range lends you one.");
+        }
+    }
+
+    private void OnNotStarted(RangeStart why)
+    {
+        _askUntil = 0;
+        Toast(why == RangeStart.WrongGun ? "That gun is not allowed in this programme." : "The programme cannot start now.");
+    }
+
+    /// <summary>What the shooter's go does now, for the key list; empty when it does nothing.</summary>
+    public string NextText => State switch
+    {
+        null or { Phase: RangePhase.Series or RangePhase.Command or RangePhase.Attention or RangePhase.Fire } => "",
+        { Run: { } run, Phase: RangePhase.Sighting } => run.Now.Timed ? "Start the stage, on command" : "Start the stage",
+        { Run: { } run, Phase: RangePhase.Ready } => run.StageOver ? "Next stage" : "Next string, on command",
+        _ when _chosen != ProgrammeId.None => "Start the programme",
+        { Phase: RangePhase.Done } => "New sighting shots",
+        _ => "Start the series of 10",
+    };
+
+    /// <summary>Whether the shooter's own clock and count still allow a shot in a programme: after the string's time nothing is fired, and no more than it takes.</summary>
+    private bool MayFire(RunState run, RangePhase phase)
+    {
+        // what the server has not answered yet counts too, for a moment: a shot it refused is fired again
+        int fired = GameClock.Now < _firedAt + 1 ? Math.Max(_firedHere, run.Fired) : run.Fired;
+        return phase switch
+        {
+            RangePhase.Sighting => fired < run.Exercise.Sighting,
+            RangePhase.Fire => fired < run.Now.Shots && (!run.Now.Timed || run.Elapsed <= run.Now.Seconds),
+            _ => false,
+        };
     }
 
     /// <summary>Which way a shot that missed the card went: "high right", "low", "left".</summary>
@@ -627,6 +773,7 @@ public partial class RangeSession : Node
         if (e is InputEventMouseButton && MouseCapture.Mode != Input.MouseModeEnum.Captured) return;
         if (e.IsActionPressed(PlayerInput.UseItem)) Fire();
         else if (e.IsActionPressed(PlayerInput.Jump)) Next();
+        else if (e.IsActionPressed(PlayerInput.RangeProgramme)) ChooseProgramme();
         else if (e.IsActionPressed(PlayerInput.SightRight)) ClickSights(1, 0);
         else if (e.IsActionPressed(PlayerInput.SightLeft)) ClickSights(-1, 0);
         else if (e.IsActionPressed(PlayerInput.SightUp)) ClickSights(0, 1);
@@ -635,16 +782,18 @@ public partial class RangeSession : Node
         GetViewport().SetInputAsHandled();
     }
 
-    /// <summary>Starts the series, or new sighting shots after one.</summary>
+    /// <summary>The shooter's go: the chosen programme, its next string or stage, the series, or new sighting shots after one.</summary>
     public void Next()
     {
-        if (State is { Phase: not RangePhase.Series }) _service!.SendNext();
+        if (MayChoose && RangeProgramme.Of(_chosen) is { } programme) StartProgramme(programme);
+        else if (State is { Phase: RangePhase.Sighting or RangePhase.Ready or RangePhase.Done }) _service!.SendNext();
     }
 
     /// <summary>Shoots, when the sight is up, the gun is ready and the series takes a shot. True when a shot went off.</summary>
     public bool Fire()
     {
         if (State is not { Phase: not RangePhase.Done } state || _body is not { AtRange: true } p || !_aiming || GameClock.Now < _nextShotAt || Weapons.Get(state.Gun) is not { } weapon) return false;
+        if (state.Run is { } run && !MayFire(run, state.Phase)) return false;
         if (!state.Borrowed && !SpendOwn(weapon)) return false;
         _nextShotAt = GameClock.Now + weapon.Interval;
 
@@ -666,6 +815,7 @@ public partial class RangeSession : Node
         _aim!.Fired();
         PlayerInput.Rumble(0.5f, 0.7f, 0.15f);
         LastTrace = Trace(p, eye, aim);
+        (_firedHere, _firedAt) = (Math.Max(_firedHere, state.Run?.Fired ?? 0) + 1, GameClock.Now);
         _service!.SendShot(LastTrace.Right, LastTrace.Up, LastTrace.Target);
         NoteShot();
         return true;
@@ -702,12 +852,13 @@ public partial class RangeSession : Node
         // where it met the card's plane even when it missed the card, in rings: the monitor says which way it went (#2498)
         double ringM = RangeAim.Ring(_layout!.Face);
         LastPlace = (Math.Clamp((at.X - own.Local.X) / ringM, -30, 30), Math.Clamp((at.Y - own.Local.Y) / ringM, -30, 30));
-        float reach = (float)(_layout!.Face.CardHalf + RangeBook.Calibre(_layout.Row.DistanceM) / 2);
+        float hole = (float)RangeBook.Calibre(_layout.Row.DistanceM) / 2;
         foreach (var lane in _layout.Lanes)
         {
             if (RangePlacement.FaceOf(State.Key.Row, lane.Number) is not { } face) continue;
             var off = at - face.Local;
-            if (Mathf.Abs(off.X) > reach || Mathf.Abs(off.Y) > reach) continue;
+            var card = lane.Number == State.Key.Lane ? FaceNow : _layout.Face;
+            if (Mathf.Abs(off.X) > card.HalfWidth + hole || Mathf.Abs(off.Y) > card.HalfHeight + hole) continue;
             // a hand short of the card, which is solid
             var query = PhysicsRayQueryParameters3D.Create(eye, own.Frame * at - aim * 0.1f, uint.MaxValue, p.SelfExclude);
             return p.GetWorld3D().DirectSpaceState.IntersectRay(query).Count > 0 ? default : (lane.Number, off.X, off.Y);
@@ -723,7 +874,8 @@ public partial class RangeSession : Node
         public MultiMeshInstance3D? Marks;
         public FootPlayer? Tagged;
         public LaneState? OnTarget, OnTag;
-        public float BlackM;
+        public MeshInstance3D? Card;
+        public TargetType? CardType;
     }
 
     private readonly Dictionary<LaneKey, Shown> _shown = new();
@@ -750,6 +902,7 @@ public partial class RangeSession : Node
         {
             _shown.Remove(key, out var gone);
             if (gone!.Marks is { } marks && IsInstanceValid(marks)) marks.QueueFree();
+            if (gone.Card is { } card && IsInstanceValid(card)) card.QueueFree();
             if (gone.Tagged is { } p && IsInstanceValid(p)) p.TagNote = "";
         }
         foreach (var (key, state) in _service.Lanes)
@@ -767,7 +920,9 @@ public partial class RangeSession : Node
         if (!there) s.Tagged = GetNodeOrNull<FootPlayer>("../Players/" + PlayerReplication.NodeName(state.Holder));
         if (s.Tagged == null) return;
         s.OnTag = state;
-        s.Tagged.TagNote = state.Phase == RangePhase.Sighting ? $"Lane {state.Key.Lane}: sighting shots"
+        s.Tagged.TagNote = state.Run is { } run
+            ? $"Lane {state.Key.Lane}, {run.Programme.English}: {(state.Phase == RangePhase.Sighting ? "sighting shots" : $"{run.Total} of {run.Programme.Most}")}"
+            : state.Phase == RangePhase.Sighting ? $"Lane {state.Key.Lane}: sighting shots"
             : $"Lane {state.Key.Lane}: {state.Total} of 100 after {state.Marks.Count} shots";
     }
 
@@ -781,7 +936,6 @@ public partial class RangeSession : Node
             _markMaterial ??= new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, VertexColorUseAsAlbedo = true };
             // a disc over half a ring across: a real 8 mm hole could not be seen from anywhere
             float r = (float)(face.RingM * 0.3);
-            s.BlackM = (float)face.BlackM;
             s.Marks = new MultiMeshInstance3D
             {
                 Name = $"Marks{key.Lane}",
@@ -791,7 +945,7 @@ public partial class RangeSession : Node
                     Mesh = new CylinderMesh { TopRadius = r, BottomRadius = r, Height = 0.004f, RadialSegments = 10, Rings = 0 },
                 },
                 MaterialOverride = _markMaterial, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-                Transform = new Transform3D(Basis.Identity, face.Local + new Vector3(0, 0, 0.012f)),
+                Transform = new Transform3D(Basis.Identity, face.Local + new Vector3(0, 0, MarksZ)),
             };
             // the black as a round disc: a long range's faces are drawn with eight corners, which the sight shows
             _blackMaterial ??= new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = new Color(0.07f, 0.07f, 0.08f) };
@@ -803,6 +957,8 @@ public partial class RangeSession : Node
             face.Root.AddChild(s.Marks);
         }
         s.OnTarget = state;
+        HangCard(key, state, s);
+        var card = state.Run?.Face ?? TargetFace.Of(RangePlacement.FaceOf(key.Row, key.Lane)?.Type ?? TargetType.Rifle300);
         int shown = 0;
         var flat = new Basis(Vector3.Right, Mathf.Pi / 2);
         for (int i = 0; i < state.Marks.Count; i++)
@@ -811,8 +967,36 @@ public partial class RangeSession : Node
             if (!m.OnCard) continue;
             bool last = i == state.Marks.Count - 1;
             s.Marks!.Multimesh.SetInstanceTransform(shown, new Transform3D(flat, new Vector3(m.Right, m.Up, last ? 0.004f : 0)));
-            s.Marks.Multimesh.SetInstanceColor(shown++, MathF.Sqrt(m.Right * m.Right + m.Up * m.Up) > s.BlackM ? last ? LastOnCard : MarkOnCard : last ? LastColour : MarkColour);
+            s.Marks.Multimesh.SetInstanceColor(shown++, !card.OnDark(m.Right, m.Up) ? last ? LastOnCard : MarkOnCard : last ? LastColour : MarkColour);
         }
         s.Marks!.Multimesh.VisibleInstanceCount = shown;
     }
+
+    /// <summary>The marks' place in front of the lane's own face, m.</summary>
+    private const float MarksZ = 0.012f;
+
+    /// <summary>
+    /// Hangs the programme's card over the lane's own (#2499), or takes it away: only when the card is another one (a programme's start, its next target, its end), never in between. The
+    /// marks and the lane's round black move out of its way.
+    /// </summary>
+    private static void HangCard(LaneKey key, LaneState state, Shown s)
+    {
+        var want = state.Run?.Face.Type;
+        if (want == s.CardType && (want == null || s.Card != null && IsInstanceValid(s.Card) && s.Card.IsInsideTree())) return;
+        if (s.Card is { } old && IsInstanceValid(old)) old.QueueFree();
+        (s.Card, s.CardType) = (null, null);
+        if (RangePlacement.FaceOf(key.Row, key.Lane) is not { } face || s.Marks is not { } marks) return;
+        if (want is { } type)
+        {
+            s.Card = RangeScenery.HungCard(type, face.Type, face.Root.GetNodeOrNull<MeshInstance3D>("Structure")?.MaterialOverride);
+            s.Card.Position = face.Local + new Vector3(0, 0, 0.004f);
+            face.Root.AddChild(s.Card);
+            s.CardType = type;
+        }
+        marks.Position = face.Local + new Vector3(0, 0, want == null ? MarksZ : RangeParts.HungMarks + 0.006f);
+        marks.GetChild<MeshInstance3D>(0).Visible = want == null;
+    }
+
+    /// <summary>The programme's card hanging on a lane's target (checks); null for the lane's own.</summary>
+    public TargetType? CardOn(LaneKey key) => _shown.TryGetValue(key, out var s) && s.Card is { } c && IsInstanceValid(c) && c.IsInsideTree() ? s.CardType : null;
 }

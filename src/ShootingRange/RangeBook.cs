@@ -196,7 +196,7 @@ public sealed class RangeBook
         h.Run?.Advance(clock ?? now);   // a string whose time is over is closed before the shot is looked at: its missing shots are zeros already
         if (h.Run is { Phase: not RangePhase.Done, Open: false }) return RangeShot.NotNow;
         if (!(h.Run?.Open ?? h.Series.Open)) return RangeShot.SeriesOver;
-        var face = h.Face;
+        var face = target == h.Lane.Number ? h.Face : h.Layout.Face;   // a neighbour's card is the lane's own
         double calibre = Calibre(h.Layout.Row.DistanceM);
         if (!float.IsFinite(right) || !float.IsFinite(up) || Math.Abs(right) > face.HalfWidth + calibre || Math.Abs(up) > face.HalfHeight + calibre) return RangeShot.BadNumbers;
         if (target != 0 && (target < 0 || target > h.Layout.Lanes.Count || !h.Layout.Lanes[target - 1].HasTarget)) return RangeShot.BadTarget;
