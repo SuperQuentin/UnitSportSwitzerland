@@ -100,7 +100,7 @@ public partial class PaintManager
             var shown = PaintRemote.Of(pose, alive, exposed, speed, teammate);
             _otherShown[i] = shown;
             body.PaintConcealed = shown.Concealed;
-            body.PaintTagHidden = !shown.Tag;
+            body.PaintTagHidden = !shown.Tag || Screen != null;   // the reveal looks from above: a tag there is a smudge over the arena
             body.PaintSilent = !shown.Steps;
             o.Aim = Mathf.Lerp(o.Aim, PaintRemote.DecodeAim(PaintPose.AimOf(body.PaintPoseBits)), MathX.Damp(18f, dt));
             body.PaintAimShown = o.Aim;

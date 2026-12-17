@@ -32,7 +32,7 @@ uniform float toon_edge = 0.08;
 uniform float toon_rim = 0.22;
 uniform vec3 sun_dir = vec3(0.45, 0.78, 0.43);   // arena-local, towards the sun (IN_WORLD)
 uniform float sun_energy = 0.5;
-uniform float ambient_level = 0.42;
+uniform float ambient_level = 0.2;   // a face away from the sun reads about 0.3 of a lit one, as the sandbox's do (a floor 184, its shaded side 104 of 255), never near white
 
 varying vec2 atlas_cell;
 varying flat vec4 panel_rect;

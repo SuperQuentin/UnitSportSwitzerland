@@ -29,11 +29,12 @@ public partial class PaintNetProbe
 
     /// <summary>Remembers who plays which role as soon as the lobby names them (the list is rewritten on every push, so a lookup later can fall in a gap).</summary>
     /// <summary>The controls turn to <paramref name="who"/> each tick (the picture's camera follows the diver).</summary>
-    private void Track(Func<FootPlayer?> who) => Play.Controls = () =>
+    private void Track(Func<FootPlayer?> who, Func<Vector3?>? at = null) => Play.Controls = () =>
     {
         var b = who();
         if (b == null || !IsInstanceValid(b) || Pm.Arena == null) return new PaintIntent(Vector2.Zero, 0f, 0f, false, false, false);
-        var d = Pm.Arena.ToLocal(b.GlobalPosition) - LocalNow();
+        // the camera looks at a given world point (the swimmer's bump, which is not where its hidden body is on a wall), else at the body
+        var d = Pm.Arena.ToLocal(at?.Invoke() ?? b.GlobalPosition) - LocalNow();
         float flat = new Vector2(d.X, d.Z).Length();
         return new PaintIntent(Vector2.Zero, MathF.Atan2(-d.X, -d.Z), MathF.Atan2(d.Y - 0.6f, Math.Max(flat, 0.5f)), false, false, false);
     };
@@ -238,17 +239,24 @@ public partial class PaintNetProbe
         Say("hiddenseen");
         // the bump while swimming, then the climb
         Expect(await Heard("Y", "swim", 60), "Y swims");
-        bool bump = false, climb = false, climbBump = false, fig = false;
+        bool bump = false, climb = false, climbBump = false, swimPic = false;
         double until = ClockSync.SimNow + 14;
-        while (ClockSync.SimNow < until && !(bump && climbBump))
+        // the camera looks at the bump itself (a hidden body is not where it shows: on a wall the bump stands off it)
+        if (z) Track(() => yBody, () => Pm.ViewOf(ySlot) is { BumpVisible: true } v ? v.BumpWorld : null);
+        while (ClockSync.SimNow < until && !(bump && climbBump && (swimPic || !z)))
         {
             var sh = Pm.ShownOf(ySlot);
             bool onWall = PaintPose.TryUnpack(yBody.PaintPoseBits, out var pose) && pose.Climbing;
-            if (sh is { Bump: true } && Pm.ViewOf(ySlot)!.BumpVisible) { bump = true; if (!(climbBump) && onWall) { climbBump = true; if (z) await MPic("6_climbing_bump"); } else if (z && !fig) { fig = true; await MPic("5_bump_swimming", 1); } }
+            if (sh is { Bump: true } && Pm.ViewOf(ySlot) is { BumpVisible: true } view)
+            {
+                bump = true;
+                if (!onWall && z && !swimPic) { swimPic = true; await MPic("5_bump_swimming", 2); Expect(view.BumpVisible, "the swimming bump was on screen in its picture"); }
+                else if (onWall && !climbBump) { climbBump = true; if (z) { await MPic("6_climbing_bump", 10); Expect(view.BumpVisible && PaintPose.TryUnpack(yBody.PaintPoseBits, out var held) && held.Climbing, "the climbing bump was on screen in its picture"); } }
+            }
             climb |= onWall;
-            if (sh is { Figure: true }) fig |= false;
             await Frames2(2);
         }
+        if (z) Expect(swimPic, "a picture of the bump while swimming was taken");
         Expect(bump, "a bump and its ripples are drawn while Y swims fast");
         Expect(climb, "Y climbs the painted wall");
         Expect(climbBump, "and its bump is on the wall");

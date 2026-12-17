@@ -46,6 +46,8 @@ public sealed partial class PaintBodyView : Node3D
     }
 
     public bool BumpVisible => _bump.Visible;
+    /// <summary>Where the swimmer's bump is in the world (a check's camera looks at it).</summary>
+    public Vector3 BumpWorld => _bump.GlobalPosition;
     public bool MarmotVisible => _marmot.Visible;
     public bool ShieldVisible => _shield.Visible;
     public Node3D MarkerNode => _marker;
