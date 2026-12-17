@@ -64,3 +64,30 @@ direction of the force and the thumb's place.
 - [ ] `--gripcheck` passes for it. Its list of known gaps holds only things older than this rule and may only shrink.
 - [ ] Looked at close, from the front, the thumb's side and behind, in Cartoon and PS1: no finger through it, no gap.
 - [ ] Looked at while it moves: taken out, used, put away, and while walking, jumping and dancing.
+
+## In the code
+
+- **`HandGrip`** (`src/Avatar/HandGrip.cs`, plain C#, no Godot): a grip is a value. `GripKind` (`Wrap`, `WrapThumbAlong`), the handle's radius, the
+  axis' angle across the palm, `AtHandle` (where on the object the fingers sit, from its origin along the axis) and the thumb. Everything is in
+  the hand's own coordinates (thumb side, along the forearm, towards the palm); `RingPoints` and `ThumbPoints` are the fist's fingers and thumb.
+  `HandGrip.Sword` and `HandGrip.Microphone` are the two declared so far; `GripId` names them (`None`, `Sword`, `Microphone`) and travels in
+  `FigureLook.Grip`, `Rig.Grip` and `FootPoseKey`.
+- **The fist is part of the look**, not of the pose: `FigureLook.Grip` builds the closed hand when the look is built (a figure rebuilt when WHAT is
+  held changes, never per frame); the pose only moves the hand's bone. Paws get `PawFist` (fur, wider rings), gloves close with the hand.
+- **The object is placed from the hand**: `HumanMeshBuilder.GripFrame(grip, wrist, bone)` gives its frame, `MicNodeAt` / `SwordBlade.NodeFor` put
+  the node. Nothing aims an object at a target; the arm is solved to the object instead (`MicArms`, `MicWrist`).
+- **To declare a grip**: add a `GripId`, a `static readonly HandGrip` with the numbers measured on the object, a row in `HandGrip.Of` and
+  `Closes` (which hand), set `FigureLook.Grip` where it is held, place the node with `GripFrame`, add its row to `--gripcheck`.
+- **To add a kind**: a `GripKind` value, its fingers and thumb in `HandGrip` (`RingPoints`, `ThumbPoints`), its parts in `FistGrip`, a unit test in
+  `HandGripTests` (the Theory over `Grips`), and `--gripcheck` cases for it.
+- **`--gripcheck`** (`HumanMeshBuilder.GripCheck.cs`, windowless, builds no world, about a minute): builds the real skinned look, deforms it with the
+  rig and measures the hand's surface against the object's: gap at most 5 mm, penetration at most 2 mm, thumb and two fingers on opposite sides,
+  nothing on the working part (5 mm), wrist flexion and side bend, the object and forearm clear of the head and trunk (2 mm). The microphone over
+  every move Sing allows, raised and lowered, in the air, taken out and put away, every build, every paw, gloves, Cartoon and PS1; the sword over
+  every move; every `ItemDefs` item in its idle pose. A group of the OLD microphone placement runs too and **must fail**: the check proves it
+  catches the bug. The microphone is measured as its exact body of revolution (`MicModel.Profile`), other things on their meshes.
+- **`tests/grip-known-gaps.txt`**: one line per held item that breaks a rule today, worst first. It may only shrink: an item that now passes must
+  leave it, a new item that fails must be fixed instead of joining it. `--gripcheck update` rewrites it. Fix them in their own changes.
+- **What it does not measure**: wrist flexion and side bend are 0 by construction (the hand is the forearm's own, there is no wrist joint); items
+  are measured in their idle `Hold` pose only (aim and use poses are not); penetration is the hand's surface sampled inside the object (an
+  approximation, clamped at 20 mm for meshed objects).

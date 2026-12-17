@@ -89,6 +89,58 @@ public partial class SingProbe : Node
         }
     }
 
+    /// <summary>A free camera <paramref name="distance"/> from the microphone's hand, <paramref name="side"/> radians round the singer from the front (negative: from the singer's right), looking at it.</summary>
+    private void HandCamera(FootPlayer me, float distance, float side, float rise)
+    {
+        me.TryFaceHeadFrame(out var head, out _);
+        var dir = (-head.Basis.Z).Rotated(Vector3.Up, side);
+        var focus = me.MicNode!.GlobalTransform * new Vector3(0f, 0.0f, 0f);
+        _free ??= new Camera3D { Name = "SingShotCamera", Fov = 30f, Near = 0.03f, Far = 60f };
+        if (_free.GetParent() == null) GetTree().Root.AddChild(_free);
+        _free.GlobalPosition = focus + dir * distance + Vector3.Up * rise;
+        _free.LookAt(focus, Vector3.Up);
+        _free.MakeCurrent();
+    }
+
+    /// <summary>
+    /// <c>--gripshots tag</c> (#2546): close pictures of the hand round the microphone, to look at: from the front, the thumb's side, the back of the
+    /// hand and the whole singer; raised, lowered and in the middle of the dance. Each is saved as <c>grip_&lt;tag&gt;_&lt;view&gt;_&lt;state&gt;.png</c>.
+    /// </summary>
+    private async Task GripShots(FootPlayer me, string tag)
+    {
+        var views = new (string Name, float Distance, float Side, float Rise)[]
+        {
+            ("front", 0.42f, 0f, 0.04f), ("thumb", 0.36f, Mathf.DegToRad(40f), -0.10f), ("inside", 0.36f, Mathf.DegToRad(80f), 0.0f), ("back", 0.42f, Mathf.DegToRad(-85f), 0.08f), ("whole", 2.4f, 0f, 0.1f),
+        };
+        foreach (var (state, low) in new[] { ("raised", -1f), ("lowered", 1f) })
+        {
+            FootPlayer.MicLowOverride = low;
+            await Frames(50);
+            foreach (var (name, dist, side, rise) in views)
+            {
+                for (int f = 0; f < 6; f++)
+                {
+                    HandCamera(me, dist, side, rise);   // the hand moves with the dance: the camera follows it
+                    await Frame();
+                }
+                Shot($"grip_{tag}_{name}_{state}");
+            }
+        }
+        FootPlayer.MicLowOverride = -1f;
+        // mid-dance: the figure follows the music, a few moments apart
+        for (int i = 0; i < 4; i++)
+        {
+            await Frames(37);
+            for (int f = 0; f < 2; f++)
+            {
+                HandCamera(me, 0.6f, Mathf.DegToRad(25f), 0.1f);
+                await Frame();
+            }
+            Shot($"grip_{tag}_dance{i}");
+        }
+        OwnCamera();
+    }
+
     private void OwnCamera()
     {
         if (_own != null && IsInstanceValid(_own)) _own.MakeCurrent();
@@ -190,6 +242,12 @@ public partial class SingProbe : Node
             FrontCamera(me, 0.85f, 0.35f, 0.02f, 0.10f);
             await Frames(8);
             Shot("front_close");
+            if (CmdArgs.Value("--gripshots") is { } gripTag)
+            {
+                await GripShots(me, gripTag);
+                Finish();
+                return;
+            }
             await MouthInSight(me);
             // the same dance with no microphone, for a look at the free arm's sleeve (it is the figure's, not the Sing arm's)
             me.DanceId = 1;

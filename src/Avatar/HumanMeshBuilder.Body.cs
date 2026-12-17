@@ -913,7 +913,8 @@ public static partial class HumanMeshBuilder
         var h = HandFrameOf(elbow, wrist, side, 1f);
         var (dir, thumbSide, n) = (h.Along, h.Thumb, h.Inward);
         int from = s.BodyTriangleCount;
-        s.RoundedBox(h.Palm, new Vector3(0.080f, 0.074f, 0.024f), fur, new Basis(thumbSide, dir, thumbSide.Cross(dir)), 4, 8);
+        // the inner face stays 16 mm from the palm's middle (where the handle's underside is); the block is thicker on the back, over the wearer's own hand under it
+        s.RoundedBox(h.Palm - n * 0.012f, new Vector3(0.086f, 0.078f, 0.056f), fur, new Basis(thumbSide, dir, thumbSide.Cross(dir)), 4, 8);
         LogPart(s, "palm", from);
         FistGrip(s, wrist, thumbSide, dir, n, fur, grip, HandGrip.PawFingerThick, HandGrip.FingerWide * 1.1f, 1.15f);
     }
