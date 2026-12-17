@@ -47,7 +47,9 @@ Everything is placed from data, never at random.
     area's 50) and its limit per direction, from the OSM overlay's `zone` and `maxspeed` columns (`tools/osm-overlay`).
     Tiles built before #2523 have none: no zone signs, nothing else changes.
   - Where: at every joint of town streets, a junction (any number of arms) or two pieces meeting outside one, where an arm's
-    zone differs from that of an arm traffic comes from.
+    zone differs from that of an arm traffic comes from. An arm with no zone and no known limit (a lane OSM says nothing
+    of), or with a limit of 30 or less, tells a driver nothing new and counts for neither side: counting them put 25
+    entries against 2 ends on one Nyon tile.
   - Entry: the zone's sign for the drivers leaving the joint along the arm, on their right (SSV art. 103), 4 m in, facing
     them. The 50 generell (2.30.1) only coming from a road known to be out of town (no zone, limit 60 or more); an
     untagged street is not.
@@ -73,7 +75,7 @@ Everything is placed from data, never at random.
   over "generell". The words are French in GE, VD, NE and JU (`PlateStyle.French`). An end sign is the same panel in
   grey, struck through with three black bands.
 - **When built:** off the main thread when the tile is furnished (`IWorldGround.TileFurnished`), never per frame.
-  `--no-street-signs` turns it off.
+  `--no-street-signs` turns it off; `--no-zone-signs` leaves out only the zone signs (#2523's before/after pairs).
 - **Draw distance:** plates at 160 m, letters at 90 m, each plus half a cell's diagonal.
 
 ## Checks

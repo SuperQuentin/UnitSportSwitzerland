@@ -11,18 +11,25 @@ namespace UnitSport.Tests;
 public class ZoneSignTests
 {
     [Theory]
-    [InlineData("living_street", null, null, null, "20")]
-    [InlineData("pedestrian", null, null, null, "ped")]
-    [InlineData("residential", "CH:30", null, null, "30")]
-    [InlineData("residential", null, "CH:zone30", null, "30")]
-    [InlineData("residential", "CH:20", null, null, "20")]
-    [InlineData("tertiary", null, null, "CH:urban", "50")]
-    [InlineData("tertiary", null, "CH:urban", null, "50")]
-    [InlineData("residential", null, null, null, "")]
-    [InlineData("secondary", null, null, "CH:rural", "")]
-    public void OSM_zone_tags_name_the_zone(string highway, string? zoneMaxspeed, string? sourceMaxspeed, string? zoneTraffic, string zone)
+    [InlineData("living_street", null, null, null, "20", "20")]
+    [InlineData("pedestrian", null, null, null, "", "ped")]
+    [InlineData("residential", "CH:30", null, null, "30", "30")]
+    [InlineData("tertiary", "CH:30", null, null, "30", "30")]
+    [InlineData("residential", null, "CH:zone30", null, "30", "30")]
+    [InlineData("residential", "CH:20", null, null, "20", "20")]
+    [InlineData("tertiary", null, null, "CH:urban", "50", "50")]
+    [InlineData("tertiary", null, "CH:urban", null, "50", "50")]
+    // a town street's plain 30 is a zone; a main road's, or one signed alone, is a posted limit
+    [InlineData("residential", null, null, null, "30", "30")]
+    [InlineData("unclassified", null, null, null, "30", "30")]
+    [InlineData("tertiary", null, null, null, "30", "")]
+    [InlineData("residential", null, "sign", null, "30", "")]
+    [InlineData("residential", null, null, null, "50", "")]
+    [InlineData("secondary", null, null, "CH:rural", "80", "")]
+    public void OSM_zone_tags_name_the_zone(string highway, string? zoneMaxspeed, string? sourceMaxspeed, string? zoneTraffic, string maxspeed, string zone)
     {
-        var t = new Dictionary<string, string> { ["highway"] = highway, ["maxspeed"] = "30" };
+        var t = new Dictionary<string, string> { ["highway"] = highway };
+        if (maxspeed != "") t["maxspeed"] = maxspeed;
         if (zoneMaxspeed != null) t["zone:maxspeed"] = zoneMaxspeed;
         if (sourceMaxspeed != null) t["source:maxspeed"] = sourceMaxspeed;
         if (zoneTraffic != null) t["zone:traffic"] = zoneTraffic;
@@ -77,6 +84,25 @@ public class ZoneSignTests
         Assert.Empty(StreetSignPlan.Zones(same));
         var old = Junction(Seg(new(-40, 0), new(0, 0), RoadZone.None, 0), Seg(new(0, 0), new(40, 0), RoadZone.None, 0), Seg(new(0, 0), new(0, 40), RoadZone.None, 0));
         Assert.Empty(StreetSignPlan.Zones(old));
+    }
+
+    [Fact]
+    public void A_street_OSM_says_nothing_of_neither_calls_for_a_sign_nor_ends_a_zone()
+    {
+        // a Zone 30 street with an untagged lane off it (no zone, no limit): no entry from the lane, no end into it
+        var roads = Junction(
+            Seg(new(-40, 0), new(0, 0), RoadZone.Zone30, 30),
+            Seg(new(0, 0), new(40, 0), RoadZone.Zone30, 30),
+            Seg(new(0, 0), new(0, 40), RoadZone.None, 0));
+        Assert.Empty(StreetSignPlan.Zones(roads));
+        // and where the zone meets a known 50 road with the lane beside it, the end still stands for the 50 road's way out
+        var gate = Junction(
+            Seg(new(-40, 0), new(0, 0), RoadZone.Zone30, 30),
+            Seg(new(0, 0), new(40, 0), RoadZone.None, 50),
+            Seg(new(0, 0), new(0, 40), RoadZone.None, 0));
+        var signs = StreetSignPlan.Zones(gate);
+        Assert.Single(signs, s => s.Kind == StreetSignKind.Zone30);
+        Assert.Single(signs, s => s.Kind == StreetSignKind.Zone30End);
     }
 
     [Fact]

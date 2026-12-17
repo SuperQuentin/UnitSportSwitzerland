@@ -38,6 +38,9 @@ public static class StreetSignBuilder
 {
     public static bool Off { get; set; } = System.Environment.GetCommandLineArgs().Contains("--no-street-signs");
 
+    /// <summary><c>--no-zone-signs</c> (#2523): every street sign but the zone signs, for before/after shots from one build.</summary>
+    public static bool ZonesOff { get; set; } = System.Environment.GetCommandLineArgs().Contains("--no-zone-signs");
+
     /// <summary>The letters' band height on a name plate and a number plate, and the widest a name plate grows.</summary>
     public const float NameBand = 0.15f, NumberBand = 0.14f, NameMaxW = 1.5f;
 
@@ -446,7 +449,7 @@ public partial class StreetSigns : Node
                 var names = roads != null ? StreetSignPlan.Names(roads, buildings.Buildings, addresses) : new();
                 var numbers = StreetSignPlan.Numbers(buildings.Buildings, addresses, doors);
                 var posts = roads != null ? StreetSignPlan.OneWays(roads) : new();
-                if (roads != null) posts.AddRange(StreetSignPlan.Zones(roads));   // #2523
+                if (roads != null && !StreetSignBuilder.ZonesOff) posts.AddRange(StreetSignPlan.Zones(roads));   // #2523
                 return (names, numbers, posts, style: PlateStyle.Of(BuildingMeshBuilder.CantonOf(buildings)));
             }).ConfigureAwait(false);
             Callable.From(() => Attach(id, node, generation, plan.names, plan.numbers, plan.posts, plan.style)).CallDeferred();

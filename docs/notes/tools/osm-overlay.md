@@ -73,7 +73,8 @@
   writes it, and only for a design with a profile; the reader's `Row.Explicit` (sides, width and lanes from it).
 - **Zone** (v9, #2523, `street-signs`): `zone` after `parking_right`, the signed zone (`OsmSpeed.Zone`): `20` Begegnungszone
   (`highway=living_street`, `zone:maxspeed=CH:20`), `ped` Fussgängerzone (`highway=pedestrian`), `30` Tempo-30-Zone
-  (`zone:maxspeed=CH:30`, older `source:maxspeed`/`maxspeed:type=CH:zone30`), `50` the built-up area (`CH:urban` there or in
+  (`zone:maxspeed=CH:30`, older `source:maxspeed`/`maxspeed:type=CH:zone30`, and a plain `maxspeed=30` on a residential or
+  unclassified street unless `source:maxspeed=sign`: mappers seldom tag the zone), `50` the built-up area (`CH:urban` there or in
   `zone:traffic`), empty none. The reader's `Row.Zone` goes into the road record's `Zone`, beside the limits per direction
   (`SpeedForward/Backward`, from `maxspeed_fwd/bwd`), both in ATTR's 36-byte record (older tiles: none).
 - **Kerbside parking** (v8, #2258, `kerbside-parking`): `parking_left parking_right` after `profile` (which the preprocessor

@@ -459,7 +459,8 @@ public static class StreetSignPlan
 
     /// <summary>
     /// The zone signs where a street's zone changes (#2523; SSV art. 22a-22c and 4a; <c>docs/notes/terrain/street-signs.md</c>):
-    /// at each junction, and at each joint of two pieces whose zones differ, for the drivers passing from one arm into another:
+    /// at each junction, and at each joint of two pieces whose zones differ, for the drivers passing from one arm into another
+    /// (an arm with no zone and no limit over 30 tells them nothing new, and counts for neither side):
     /// the zone they enter's sign (Zone 30, Begegnungszone, Fussgängerzone; the 50 generell only coming from a road known to be
     /// out of town) on their right as they go in, <see cref="ZoneIn"/> along, facing them; for those coming out of a zone
     /// into one with no sign of its own, its end at the arm's mouth on their right. Two-way arms get both. The end of the
@@ -479,7 +480,7 @@ public static class StreetSignPlan
                 {
                     if (ReferenceEquals(o.Segment, arm.Segment) || !Signed(o.Segment) || !Enters(o)) continue;
                     var from = o.Segment.Attributes.Zone;
-                    if (from == zone) continue;
+                    if (from == zone || Unknown(o, SpeedInto(o))) continue;
                     other = true;
                     if (from == RoadZone.None && SpeedInto(o) >= RuralKmh) rural = true;
                 }
@@ -511,6 +512,7 @@ public static class StreetSignPlan
                     if (ReferenceEquals(o.Segment, arm.Segment) || !Signed(o.Segment) || !Exits(o)) continue;
                     var to = o.Segment.Attributes.Zone;
                     if (to == zone) { allUnsigned = false; break; }
+                    if (Unknown(o, SpeedOut(o))) continue;
                     anyOut = true;
                     if (to is RoadZone.Zone30 or RoadZone.Encounter or RoadZone.Pedestrian) allUnsigned = false;
                     if (to != RoadZone.None || SpeedOut(o) < RuralKmh) allRural = false;
@@ -529,6 +531,13 @@ public static class StreetSignPlan
         RoadZone.Pedestrian => StreetSignKind.PedestrianEnd,
         _ => null,
     };
+
+    /// <summary>
+    /// An arm outside any zone that tells a driver nothing new: OSM gives it no limit (a lane or a yard road, inside a zone as
+    /// often as outside it), or a limit of 30 or less (a posted 30, a lane at 20). It neither calls for a sign nor stands in
+    /// for the world outside: counting them, a Nyon tile got 25 Zone 30 entries against 2 ends.
+    /// </summary>
+    private static bool Unknown(Arm arm, int kmh) => arm.Segment.Attributes.Zone == RoadZone.None && kmh <= 30;
 
     /// <summary>The pieces whose zones are signed: town streets at ground level, not roundabouts or bus-only pieces.</summary>
     private static bool Signed(RoadSegment s) => Street(s.Class) && s.Attributes.Layer == 0
