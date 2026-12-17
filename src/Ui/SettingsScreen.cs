@@ -133,7 +133,7 @@ public partial class SettingsScreen : Screen
             UiKit.ToggleRow(rows, "Auto holster", s.AutoHolster, on => GameSettings.Current.AutoHolster = on,
                 "The item in hand is put away after 8 seconds of not using it (the key beside M holsters or draws it)");
             UiKit.OptionRow(rows, "Sight drift", new[] { "Light", "Off" }, s.SightDrift ? 0 : 1, i => GameSettings.Current.SightDrift = i == 0,
-                "At a shooting range a gun new to you is out of adjustment and its sights shift a little with time; click them centred. Off keeps every gun centred");
+                "At a shooting range a gun new to you is out of adjustment and its sights shift a little with time; click them centred. Off: every gun always shoots centred and the sight keys do nothing; your clicks are kept for when you turn it on again");
             UiKit.ToggleRow(rows, "Speech bubbles", s.ChatBubbles, on => GameSettings.Current.ChatBubbles = on,
                 "What players near you say in the chat, in a comic bubble over their head");
             // the chat itself: readable at any distance, and a place to get a nuisance out of the way

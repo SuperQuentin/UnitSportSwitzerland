@@ -80,7 +80,7 @@ public partial class RangeSession : Node
     private bool _zeroDirty, _scored;
     private double _zeroFlushAt, _groupRight, _groupUp;
     private int _groupN;
-    private bool _moved;
+    private bool _moved, _driftSeen = true, _sightsStale;
     private string _offWay = "";
     private AudioStreamPlayer? _click;
 
@@ -351,6 +351,7 @@ public partial class RangeSession : Node
         (_zero, _zeroGun, _moved, _scored) = (null, null, false, RangeSeries.Scores(state.Phase));
         _lentGun = GunSerial.Fixed($"{state.Key.Row}:{state.Key.Lane}");
         ResetGroup();
+        _driftSeen = GameSettings.Current.SightDrift;
         ResolveZero();
     }
 
@@ -493,14 +494,35 @@ public partial class RangeSession : Node
     private RangeZero ResolveZero()
     {
         string gun = SerialNow();
-        if (_zero != null && gun == _zeroGun) return _zero;
+        bool drift = GameSettings.Current.SightDrift;
+        if (drift != _driftSeen)
+        {
+            // the setting changed at the lane: the monitor says so, and a gun never rolled while it was off is rolled now (below)
+            _driftSeen = drift;
+            _sightsStale = true;
+        }
+        if (_zero != null && gun == _zeroGun)
+        {
+            if (_zero.Rolled || !drift)
+            {
+                if (_sightsStale) { _sightsStale = false; ResetGroup(); UpdateSights(); }
+                return _zero;
+            }
+            // switched on: the gun is new to the player now. Rolled and kept at once; no arrival, it never left
+            _zero = Book.Of(gun, _layout!.Row.DistanceM, true, _rng, Now, _layout.Row.Id, out _);
+            _sightsStale = false;
+            Flush();
+            ResetGroup();
+            UpdateSights();
+            return _zero;
+        }
         if (_zero != null)
         {
             _zero.Leave(Now);
             Flush();
         }
         var row = _layout!.Row;
-        bool drift = GameSettings.Current.SightDrift;
+        _sightsStale = false;
         _zero = Book.Of(gun, row.DistanceM, drift, _rng, Now, row.Id, out bool isNew);
         _zeroGun = gun;
         bool shifted = _zero.Arrive(Now, row.Id, _rng, drift);
@@ -516,6 +538,7 @@ public partial class RangeSession : Node
     private (double Right, double Up) SightOffset()
     {
         var zero = ResolveZero();
+        if (!GameSettings.Current.SightDrift) return (0, 0);   // the setting off: always centred, the stored zero untouched
         if (ForcedError is { } forced) return (forced.Right + zero.ClicksRight, forced.Up + zero.ClicksUp);
         return Rested ? (0, 0) : zero.Offset(GameSettings.Current.SightDrift);
     }
@@ -523,7 +546,7 @@ public partial class RangeSession : Node
     /// <summary>Clicks the sights: right and up are +1, left and down -1. False when they are at their limit or no lane is held.</summary>
     public bool ClickSights(int right, int up)
     {
-        if (State == null || _body == null || UiFocus.TextEntryActive) return false;
+        if (State == null || _body == null || UiFocus.TextEntryActive || !GameSettings.Current.SightDrift) return false;   // off: nothing stored
         var zero = ResolveZero();
         if (!zero.Click(right, up))
         {
@@ -574,7 +597,7 @@ public partial class RangeSession : Node
         if (_zero == null || State == null) return;
         string number = (State.Borrowed ? "Lent No. " : "No. ") + _zeroGun;
         string clicks = Way(_zero.ClicksRight, _zero.ClicksUp, "right", "left", "up", "down");
-        string sights = "Sights: " + (clicks.Length > 0 ? clicks : "not clicked");
+        string sights = !GameSettings.Current.SightDrift ? "Sights: centred (drift off)" : "Sights: " + (clicks.Length > 0 ? clicks : "not clicked");
         string group = "";
         if (State.Phase == RangePhase.Sighting)
         {

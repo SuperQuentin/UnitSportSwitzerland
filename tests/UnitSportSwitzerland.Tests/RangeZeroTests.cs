@@ -234,7 +234,7 @@ public class RangeZeroTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void With_the_setting_off_the_gun_is_centred_with_the_clicks_still_there_and_it_never_shifts()
+    public void With_the_setting_off_the_gun_is_always_centred_and_never_shifts()
     {
         var rng = new Random(4);
         var book = new RangeZeroBook();
@@ -242,8 +242,6 @@ public class RangeZeroTests(ITestOutputHelper output)
         Assert.False(isNew);
         Assert.False(z.Rolled);
         Assert.Equal((0.0, 0.0), z.Offset(false));
-        Assert.True(z.Click(2, -1));
-        Assert.Equal((2.0, -1.0), z.Offset(false));
         Assert.False(z.Arrive(T0 + 99999, "{other}", rng, drift: false));
         // switched on later: the gun is new to the player then, and rolled once
         var again = book.Of(Gun, 300, drift: true, rng, T0 + 5, Range, out bool rolled);
@@ -251,6 +249,22 @@ public class RangeZeroTests(ITestOutputHelper output)
         Assert.Same(z, again);
         Assert.InRange(Math.Sqrt(again.ErrRight * again.ErrRight + again.ErrUp * again.ErrUp), 6, 9);
         Assert.Equal((0, 0), (again.ClicksRight, again.ClicksUp));
+    }
+
+    [Fact]
+    public void A_corrected_gun_with_the_setting_off_is_centred_and_on_again_it_is_as_before()
+    {
+        var rng = new Random(9);
+        var z = new RangeZero();
+        z.Roll(rng, T0, Range);
+        var (er, eu) = (z.ErrRight, z.ErrUp);
+        Assert.True(z.Click(-4, 3));
+        var before = z.Offset(true);
+        Assert.Equal((0.0, 0.0), z.Offset(false));      // off: nothing of the error or the clicks reaches a shot
+        Assert.Equal((0.0, 0.0), z.Error(false));
+        Assert.Equal((-4, 3), (z.ClicksRight, z.ClicksUp));   // and nothing of them is lost
+        Assert.Equal((er, eu), (z.ErrRight, z.ErrUp));
+        Assert.Equal(before, z.Offset(true));
     }
 
     // ---- the book and its file --------------------------------------------------------------------------------------------

@@ -255,6 +255,18 @@ public partial class RangeNetProbe : ChatProbe
         Expect(zero.ClicksRight == RangeZero.MaxClicks, $"fifteen clicks at most ({zero.ClicksRight})");
         _session.ClickSights(-RangeZero.MaxClicks, 0);
         Expect(zero.ClicksRight == 0, $"and back to none ({zero.ClicksRight})");
+        // the setting off, at the lane: always centred, the keys do nothing, the stored clicks stay; on again, they are as they were
+        var (kr, ku) = (zero.ClicksRight, zero.ClicksUp);
+        _session.ForcedError = (4, -3);
+        GameSettings.Current.SightDrift = false;
+        await Seconds(0.3);
+        Expect(await ShootAt(me, 0, 0) && _session.LastPlace is { } off && Math.Abs(off.Right) < Tolerance && Math.Abs(off.Up) < Tolerance, $"setting off: centred ({_session.LastPlace?.Right:F2}, {_session.LastPlace?.Up:F2})");
+        Expect(!_session.ClickSights(1, 0) && zero.ClicksRight == kr && zero.ClicksUp == ku, "setting off: the keys do nothing, the clicks are kept");
+        Expect(_session.MonitorText.Contains("centred (drift off)"), "setting off: the monitor says so: " + _session.MonitorText);
+        GameSettings.Current.SightDrift = true;
+        await Seconds(0.3);
+        Expect(await ShootAt(me, 0, 0) && _session.LastPlace is { } on && Math.Abs(on.Right - (4 + kr)) < Tolerance && Math.Abs(on.Up - (-3 + ku)) < Tolerance && zero.ClicksRight == kr, "setting on again: the same error and clicks as before");
+        _session.ForcedError = null;
         // a shot off the card says which way it went
         _session.ForcedError = (40, 30);
         Expect(await ShootAt(me, 0, 0) && _session.LastTrace.Target == 0 && _session.MonitorText.Contains("off the card, high right"), "off the card, high right: " + _session.MonitorText);

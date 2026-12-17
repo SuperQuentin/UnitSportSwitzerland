@@ -158,6 +158,11 @@ public partial class RangePlayShots : ChatProbe
         await Group("off_centre");
         Expect(_session.ClickSights(-4, 3), "clicked");
         await Group("centred");
+        Input.ParseInputEvent(new InputEventJoypadMotion { Axis = JoyAxis.RightX, AxisValue = 0.9f });   // a pad's touch: the prompts name its buttons
+        await Seconds(0.5);
+        await Pictures("hints_pad");
+        Input.ParseInputEvent(new InputEventKey { Keycode = Key.Shift, Pressed = false });
+        await Seconds(0.3);
         Say("done");
         _session.ForceAim = false;
         me.TryInteract();

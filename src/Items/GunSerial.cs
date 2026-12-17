@@ -3,7 +3,7 @@ using System.Text;
 
 namespace UnitSport.Items;
 
-// Plain C#, no Godot: linked into the unit tests (docs/notes/combat/gun-serials.md).
+// Plain C#, no Godot: linked into the unit tests (docs/notes/items/gun-serials.md).
 
 /// <summary>
 /// A firearm's serial number (#2498): 60 random bits from the operating system's cryptographic generator, written as twelve characters of an

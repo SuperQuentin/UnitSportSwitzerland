@@ -48,8 +48,8 @@ public sealed class RangeZero
     public long LastSeen { get; private set; }
     public string LastRange { get; private set; } = "";
 
-    /// <summary>The hits' offset from the sight now, rings right and up: error plus clicks. <paramref name="drift"/> false (the setting off) is centred before the clicks.</summary>
-    public (double Right, double Up) Offset(bool drift) => drift ? (ErrRight + ClicksRight, ErrUp + ClicksUp) : (ClicksRight, ClicksUp);
+    /// <summary>The hits' offset from the sight now, rings right and up: error plus clicks. <paramref name="drift"/> false (the setting off) is always centred, (0, 0): the stored error and clicks are kept untouched for when it goes on again.</summary>
+    public (double Right, double Up) Offset(bool drift) => drift ? (ErrRight + ClicksRight, ErrUp + ClicksUp) : (0, 0);
 
     /// <summary>The same with only the error, no clicks (what a check sets to know where a shot should land).</summary>
     public (double Right, double Up) Error(bool drift) => drift ? (ErrRight, ErrUp) : (0, 0);
