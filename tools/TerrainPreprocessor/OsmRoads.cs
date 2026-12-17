@@ -612,9 +612,8 @@ public static partial class OsmRoads
             if (TurnLaneSection(region.Roads[i], region.Rules) is { } turn)
             {
                 row = row with { Profile = turn.Text };
-                bool tagged = TurnLaneLanes(region.Roads[i].Tags, region.Roads[i].Attr.OneWay, region.Roads[i].Flags, region.Rules)!.Value.Tagged;
-                if (tagged) { region.TurnLanes.Tagged++; region.TurnLanes.TaggedM += region.Roads[i].Length; }
-                else { region.TurnLanes.Inferred++; region.TurnLanes.InferredM += region.Roads[i].Length; }
+                region.TurnLanes.Ways++;
+                region.TurnLanes.Metres += region.Roads[i].Length;
             }
             rows.Add(row);
         }
@@ -763,11 +762,11 @@ public static partial class OsmRoads
         Way(16, dualTags("Wonder"), (712, 1200, 1007), (704, 1007, 1007), (703, 993, 1007), (713, 800, 1007));
         Way(17, dualTags("South"), (720, 993, 800), (701, 993, 993), (703, 993, 1007), (721, 993, 1200));
         Way(18, dualTags("South"), (722, 1007, 1200), (704, 1007, 1007), (702, 1007, 993), (723, 1007, 800));
-        // two-way left-turn lanes (#2516): one inferred from an odd lane count, one tagged, none on four lanes or on a residential street
-        Way(19, T("highway", "secondary", "lanes", "5", "sidewalk", "both"), (801, 1500, 0), (802, 1700, 0));
+        // two-way left-turn lanes (#2516): one tagged with its split, one tagged with lanes alone, none untagged on five lanes or four
+        Way(19, T("highway", "secondary", "lanes", "5", "lanes:both_ways", "1", "sidewalk", "both"), (801, 1500, 0), (802, 1700, 0));
         Way(20, T("highway", "secondary", "lanes", "6", "lanes:forward", "2", "lanes:backward", "3", "turn:lanes:both_ways", "left"), (803, 1500, 100), (804, 1700, 100));
         Way(21, T("highway", "secondary", "lanes", "4"), (805, 1500, 200), (806, 1700, 200));
-        Way(22, T("highway", "residential", "lanes", "3"), (807, 1500, 300), (808, 1700, 300));
+        Way(22, T("highway", "secondary", "lanes", "5"), (807, 1500, 300), (808, 1700, 300));
         var (lat1, lon1) = plane.ToLatLon(1800, 1300);
         var region = new Region
         {
@@ -843,10 +842,10 @@ public static partial class OsmRoads
                 ? $"{e.LanesBackward}|{e.Strips.Count(k => k.Kind == StripKind.TurnLane)}|{e.LanesForward}" : "none";
             var (inferred, tagged, four, residential) = (overlay.Best("w19", 0, 0, 200), overlay.Best("w20", 0, 0, 200), overlay.Best("w21", 0, 0, 200), overlay.Best("w22", 0, 0, 200));
             Expect(Turn(inferred) == "2|1|2" && inferred!.Explicit!.Strips.Any(k => k.Kind == StripKind.Sidewalk),
-                $"five lanes, no split: two each way and a two-way left-turn lane, the sidewalks kept (#2516; {Turn(inferred)} {inferred?.Explicit})");
+                $"lanes:both_ways=1 on five lanes, no split: two each way and the centre lane, the sidewalks kept (#2516; {Turn(inferred)} {inferred?.Explicit})");
             Expect(Turn(tagged) == "3|1|2", $"turn:lanes:both_ways=left: the tagged split around the centre lane ({Turn(tagged)})");
-            Expect(Turn(four) == "none" && Turn(residential) == "none", $"no centre lane on four lanes or on a residential street ({Turn(four)}, {Turn(residential)})");
-            Expect(region.TurnLanes is { Tagged: 1, Inferred: 1 }, $"one tagged and one inferred ({region.TurnLanes.Tagged}, {region.TurnLanes.Inferred})");
+            Expect(Turn(four) == "none" && Turn(residential) == "none", $"no centre lane where OSM tags none, on four lanes or five ({Turn(four)}, {Turn(residential)})");
+            Expect(region.TurnLanes.Ways == 2, $"two tagged ways ({region.TurnLanes.Ways})");
         }
         finally { if (Directory.Exists(dir)) Directory.Delete(dir, true); }
 
