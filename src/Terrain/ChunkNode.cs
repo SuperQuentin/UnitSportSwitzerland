@@ -61,6 +61,12 @@ public partial class ChunkNode : Node3D
             foreach (var cell in _streetLights) cell.Visible = Shows(TileLayers.Buildings);
         if (_streetClutter != null)
             foreach (var cell in _streetClutter) cell.Visible = Shows(TileLayers.Buildings);
+        if (_vineyardWalls != null)
+            foreach (var cell in _vineyardWalls)
+                if (cell != null) cell.Visible = Shows(TileLayers.Buildings);
+        if (_vineRows != null)
+            foreach (var cell in _vineRows)
+                if (cell != null) cell.Visible = Shows(TileLayers.Trees);
         if (_waterInstance != null) _waterInstance.Visible = Shows(TileLayers.Water);
         ApplyTreeDensity();
     }
@@ -526,6 +532,71 @@ public partial class ChunkNode : Node3D
         }
     }
 
+    private MeshInstance3D?[]? _vineyardWalls;
+    private MultiMeshInstance3D?[]? _vineRows;
+
+    /// <summary>
+    /// The tile's vineyards (#2530): the terrace walls' and steps' prop mesh per 250 m cell, drawn to
+    /// <see cref="Vineyard.VineyardBuilder.WallsToM"/> past each cell's half diagonal, and the vine rows' MultiMesh per 50 m cell, to
+    /// <see cref="Vineyard.VineyardBuilder.VinesToM"/> past its half diagonal (shown with the trees). Null clears them. A row's
+    /// MultiMesh is this tile's own, its module mesh is shared: only the MultiMesh is freed.
+    /// </summary>
+    public void SetVineyard(ArrayMesh?[]? walls, MultiMesh?[]? rows)
+    {
+        if (_vineyardWalls != null)
+            foreach (var old in _vineyardWalls)
+            {
+                if (old == null) continue;
+                var mesh = old.Mesh;
+                old.Mesh = null;
+                mesh?.Dispose();
+                old.QueueFree();
+            }
+        _vineyardWalls = null;
+        if (_vineRows != null)
+            foreach (var old in _vineRows)
+            {
+                if (old == null) continue;
+                var multi = old.Multimesh;
+                old.Multimesh = null;
+                multi?.Dispose();
+                old.QueueFree();
+            }
+        _vineRows = null;
+        if (walls != null)
+        {
+            _vineyardWalls = new MeshInstance3D?[walls.Length];
+            float range = Vineyard.VineyardBuilder.WallsToM + Vineyard.VineyardBuilder.CellM * 0.71f;
+            for (int c = 0; c < walls.Length; c++)
+            {
+                if (walls[c] is not { } mesh) continue;
+                var instance = new MeshInstance3D
+                {
+                    Name = $"VineyardWalls{c}", Mesh = mesh, Visible = Shows(TileLayers.Buildings),
+                    VisibilityRangeEnd = range, VisibilityRangeEndMargin = 20f,
+                };
+                AddChild(instance);
+                _vineyardWalls[c] = instance;
+            }
+        }
+        if (rows != null)
+        {
+            _vineRows = new MultiMeshInstance3D?[rows.Length];
+            float range = Vineyard.VineyardBuilder.VinesToM + Vineyard.VineyardBuilder.VineCellM * 0.71f;
+            for (int c = 0; c < rows.Length; c++)
+            {
+                if (rows[c] is not { } multi) continue;
+                var instance = new MultiMeshInstance3D
+                {
+                    Name = $"Vines{c}", Multimesh = multi, Visible = Shows(TileLayers.Trees),
+                    VisibilityRangeEnd = range, VisibilityRangeEndMargin = 10f,
+                };
+                AddChild(instance);
+                _vineRows[c] = instance;
+            }
+        }
+    }
+
     /// <summary>
     /// The tile has left the building ring (#553): its building mesh goes. The trees and the water,
     /// committed with the buildings, stay: they are drawn far past it.
@@ -538,6 +609,7 @@ public partial class ChunkNode : Node3D
         SetStreetClutter(null, 0f);
         StreetLife = null;
         SetVillage(null);
+        SetVineyard(null, null);
         if (_buildingInstance?.Mesh is not { } mesh) return;
         _buildingInstance.Mesh = null;
         mesh.Dispose();
