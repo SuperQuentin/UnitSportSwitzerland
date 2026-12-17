@@ -236,7 +236,8 @@ public partial class ServerTraffic : Node
                 h.Seen.Clear();
                 foreach (var b in h.Bodies)
                     // a rider aboard a traffic bus (#2105 B1b) is in it, not in its way
-                    if (IsInstanceValid(b) && !b.DeckOn.StartsWith(DeckHosts.Prefix)) h.Seen.Add((h.Region.Origin.ToWorld(b.Global), b.WorldVelocity));
+                    // nor one inside a building, whose room lies under the map (#2342)
+                    if (IsInstanceValid(b) && !b.DeckOn.StartsWith(DeckHosts.Prefix) && !Interiors.InteriorManager.InInteriorSpace(b.Position)) h.Seen.Add((h.Region.Origin.ToWorld(b.Global), b.WorldVelocity));
                 // a vehicle as its middle and its four corners: the sims' obstacles are points (made for people), which a car
                 // stands short of or pulls round; for the middle alone it closed to it and pulled past through its body
                 foreach (var v in h.Parked)

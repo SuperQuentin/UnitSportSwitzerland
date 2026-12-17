@@ -17,7 +17,7 @@
   remote hand to 0.25 m of the owner's (`FootPlayer.ApplyFootPose`, `FootPoseKey`).
 - **Remote figures are throttled:** beyond 40 m or outside the main camera's view cone, at most
   15 Hz (`FootPlayer.HoldRemoteFigure`). Never freeze them completely: mirrors (`CabMirrors`),
-  door portals and photos render other cameras.
+  door portals and photos render other cameras. A bot run by this very peer (offline) is throttled the same, and not posed at all while hidden in another building (#2342).
 - **A pose that is a function of one quantised value is cached, not rebuilt:** cyclist cranks and
   legs by crank step (`Cyclist.Steps`, shared by every rider with the same palette and outfit), a seated
   driver by (wheel /0.03 rad, throttle /8, brake /8) through `HumanMeshBuilder.DriverBody(cache, ...)`

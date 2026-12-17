@@ -960,7 +960,9 @@ public partial class ClientWorld : Node3D, IOriginContainer
                 Obstacles = () =>
                 {
                     obstacles.Clear();
-                    foreach (var s in PlayerSnapshot.Of(GetTree())) obstacles.Add((s.Pos, s.Vel));
+                    // not one inside a building: its room lies under the map, at the road's own east and north (#2342)
+                    foreach (var s in PlayerSnapshot.Of(GetTree()))
+                        if (!Interiors.InteriorManager.InInteriorSpace(s.Pos)) obstacles.Add((s.Pos, s.Vel));
                     return obstacles;
                 },
             };

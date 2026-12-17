@@ -65,3 +65,30 @@
 - **After both fixes**, a whole 100-bot match (22 min, windowed client): it ends, with 70 bot kills; the client stays
   at 3.7-3.9 GB with ~700 orphan nodes; 32 fps on average (p50 20 ms, p99 140 ms). The server's busy p50 is 16 ms
   over the match, its 5 s windows have a median of 18 ms and a 90th percentile of 47 ms; 9 s of GC pauses in all.
+
+## Offline: the player's own process runs every bot (#2342, Dec 2026)
+
+- **Why the convention was slow** (three recorded sessions: 32, 72 and 78 ms a frame; ten hours without any growth in time, memory or nodes): the physics tick took 16-25 ms. Over
+  16.7 ms the engine runs several ticks a frame (up to 8, the frame capped at 150 ms), so a frame costs (process + draw) / (1 - 0.06 x tick ms): **every ms of a tick counts several times**.
+- **Where 30 bots' ~18 ms went** (processor time a tick and frame, Debug build, real tiles): their bodies 60 % (pose and process 29, physics 23 of which `MoveAndSlide` 9-11, overlap scan 5),
+  the traffic 20 (every car sampled its road against every walker within 450 m). Not the cause: brains, paths and rays (0.2-0.4 ms for all 30), Jolt's own step (1.6 ms), allocations
+  (70 KB a tick), the interiors' collision (built once a building, never freed while bots are in), logs.
+- **Rules now**: a bot this peer runs is drawn and posed as a remote copy is: not drawn in another building (`HideBotElsewhere`: only `Visible`, never its collision; an open door shows it),
+  15 Hz when far or out of view (`HoldRemoteFigure`). Traffic ignores who is indoors (their rooms lie under the map at the road's own east and north) and samples its road only for someone in
+  reach (`world/perf-traffic-tick`). Two on foot are tested for overlap from 4 m. The Debug build is optimized (`UnitSportSwitzerland.csproj`): playing from the project folder runs it.
+- **Measured** (`--headless --fixed-fps 60`: one tick a frame; median of 5 s windows, three alternating runs, other games running on the PC):
+
+  | bots | before | rules | rules and optimized |
+  |---|---|---|---|
+  | 0 | 5.3 / 4.9 ms | | 3.4 / 3.8 ms |
+  | 12 | 13.9 ms | | 7.6 ms |
+  | 30 | 23.0 / 23.0 / 22.3 ms | 17.8 / 17.0 / 17.0 ms | 13.7 / 14.1 / 12.4 ms |
+
+  Drawn (1280 x 720 at the hotel's corner, real time, 30 bots, three alternating pairs, 70 s each, RTX 2080 Ti, occlusion culling off on both sides): median frame 57 / 61 / 101 ms before,
+  16.7 / 19.1 / 16.7 ms after (60 Hz), p95 92-140 to 21-45. A tick (scripts and physics) went from 11-13 ms to 6.5-7; the frame fell far more, because the engine no longer catches up ticks.
+  Occlusion culling forced on, two runs: 285 draws for 655, 2.8 M triangles for 3.8, GPU 4.2 ms either way: no gain in that view, where the processor is the limit.
+  (It was off after the start in every run: `ChunkManager.ApplyOcclusion` returns while the manager is not in the tree yet. Not changed here.)
+- **Two builds compared by swapping the DLL**: log its hash in each run. A swap that failed silently made one whole series compare a build with itself.
+- **`--tickprofile`**: every 5 s the main thread's processor time per tick, allocations and collections, and its wall time split into tick scripts, physics step, frame scripts and the rest, with bots
+  or none; also whether the view culls behind buildings. `--botprofile` adds the blocks of a body, whose clocks cost ~1.6 ms a tick themselves with 30 bots.
+- **Left**: `MoveAndSlide` (~15 % of what remains), the poses of those in view, Godot's C# method dispatch (~5 %: each callback of `FootPlayer` is found by a walk over its methods' names).

@@ -17,6 +17,13 @@
     <ErrorOnDuplicatePublishOutputFiles>false</ErrorOnDuplicatePublishOutputFiles>
   </PropertyGroup>
 
+  <!-- optimized in Debug too (#2342), as the tests and RoadGen are (#1716): a game started from the project folder (the editor, a
+       playtest, every probe) runs the Debug build, whose C# took about a third more of the main thread's time. DEBUG and its asserts stay.
+       To step through code with every local in view: dotnet build -p:Optimize=false -->
+  <PropertyGroup Condition=" '$(Configuration)' == 'Debug' ">
+    <Optimize>true</Optimize>
+  </PropertyGroup>
+
   <!-- Android APK (tools/release.sh, #544): Godot's prebuilt Android template only runs net9.0 -->
   <PropertyGroup Condition=" '$(GodotTargetPlatform)' == 'android' ">
     <TargetFramework>net9.0</TargetFramework>

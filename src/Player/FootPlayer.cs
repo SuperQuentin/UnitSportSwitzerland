@@ -1955,6 +1955,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
             // an NPC or a bot reads no keys (#837): a server has no look actions at all
             if (!Npc) ApplyStickLook(dt);
             TickHeldFace();   // #2168: a picked face's time, mounted or not
+            HideBotElsewhere();   // mounted or not: a bot hidden on foot must show again at a wheel
             // walkable vehicles nearby: their decks where they are drawn, and this player with one it stands on
             using (Bots.BodyProfiler.Time(Bots.BodyProfiler.Slot.Deck2, Bot)) CarryOnDeck(dt);
             if (RidingWith != 0)
@@ -2032,8 +2033,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         // someone in another building (or out while we are in) is not here: hidden, and their
         // last replicated position must not stand in a doorway as an invisible wall
         // (a bot's own space, not that of the server that moves it: with the doors shut, every bot in the local player's building vanished, #2342)
-        if (_spaceId == 0) _spaceId = Bot && NetId(Name) is { } own ? own : GetMultiplayerAuthority();
-        bool here = !Stowed && Interiors.InteriorManager.Instance?.SameSpaceAsLocal(Bot ? _spaceId : GetMultiplayerAuthority()) != false;
+        bool here = !Stowed && InLocalSpace();
         if (Visible != here)
         {
             Visible = here;
@@ -2612,7 +2612,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         // the dedicated server draws nothing (#842): a bot it runs walks without its figure being posed;
         // clients pose their copy from the replicated pose, and the hand's mounts above stay exact for
         // what it holds. The own figure in VR needs no hold (#1112's): its arms are bones (#1202)
-        if (key != _poseKey && !HoldRemoteFigure() && !Net.NetworkManager.DedicatedServer)
+        if (key != _poseKey && !Undrawn && !HoldRemoteFigure())
         {
             _poseKey = key;
             _poseWait = 0f;
@@ -2647,8 +2647,33 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         if (_footDrop > 0.002f) _walker.Position += Vector3.Down * _footDrop;
         PlaceHand(mounts);
         PlaceBack(mounts);
-        if (!Net.NetworkManager.DedicatedServer) StepFace(dt);   // a face nobody sees (#842)
+        if (!Undrawn) StepFace(dt);   // a face nobody sees (#842)
     }
+
+    /// <summary>Whether this body (a remote copy, or any bot's) is where the local player can see it: in the same building or outside, or through an open door.</summary>
+    private bool InLocalSpace()
+    {
+        if (_spaceId == 0) _spaceId = Bot && NetId(Name) is { } own ? own : GetMultiplayerAuthority();
+        return Interiors.InteriorManager.Instance?.SameSpaceAsLocal(Bot ? _spaceId : GetMultiplayerAuthority()) != false;
+    }
+
+    /// <summary>
+    /// A bot this peer runs (offline, or a hosting player's) that is in another building, or out while the player is in: not drawn, as a client does not draw its
+    /// remote copy, and its figure not posed (#2342: thirty were, at every frame). It walks on all the same: only what is drawn changes, never its collision.
+    /// </summary>
+    private void HideBotElsewhere()
+    {
+        if (!Bot || _carried || Net.NetworkManager.DedicatedServer) return;
+        bool away = !InLocalSpace();
+        if (_botAway == away) return;
+        _botAway = away;
+        Visible = !away;
+    }
+
+    private bool _botAway;
+
+    /// <summary>Whether nobody here can see this figure: a dedicated server's (#842), or a bot's in another building (<see cref="HideBotElsewhere"/>).</summary>
+    private bool Undrawn => Net.NetworkManager.DedicatedServer || _botAway;
 
     /// <summary>What the figure was last built from: the same key, the same mesh (#221).</summary>
     private readonly record struct FootPoseKey(MeshInstance3D Walker, int Kind, float Speed, float Phase,
@@ -2661,14 +2686,14 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     private float _poseWait;
 
     /// <summary>
-    /// Whether a remote figure keeps last frame's pose: beyond 40 m or outside the camera's view
+    /// Whether a remote figure (or a bot's, run here or not) keeps last frame's pose: beyond 40 m or outside the camera's view
     /// cone it is posed at 15 Hz, not every frame. Not frozen: mirrors, portals and photos see
     /// what the main camera does not. The cone holds the whole screen and the figure's size, so a
     /// figure at the edge of the picture still counts as in view.
     /// </summary>
     private bool HoldRemoteFigure()
     {
-        if (IsMultiplayerAuthority() || _poseWait >= 1f / 15f || XR.XrSession.Active) return false;
+        if (_poseWait >= 1f / 15f || !Bot && IsMultiplayerAuthority() || XR.XrSession.Active) return false;
         var cam = GetViewport().GetCamera3D();
         if (cam == null || _walker == null) return false;
         var to = _walker.GlobalPosition + new Vector3(0, 0.9f, 0) - cam.GlobalPosition;

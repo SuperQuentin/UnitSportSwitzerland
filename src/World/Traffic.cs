@@ -1104,7 +1104,15 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         {
             var rel = oPos - pos;
             // a racer 9 s from a junction at 50 m/s is 450 m away
-            if (new Vector2(rel.X, rel.Z).LengthSquared() > 450f * 450f) continue;
+            float flat2 = rel.X * rel.X + rel.Z * rel.Z;
+            if (flat2 > 450f * 450f) continue;
+            // further than any rule below looks for one this slow (#2342: thirty people on foot cost every car its road sampled against each of them).
+            // Standing or at a stroll: 35 m ahead, 40 m behind, or the nose's stopping distance. Faster: 7 s to a meeting, 9 s to a junction at most 60 m on
+            float oSpeed = new Vector2(oVel.X, oVel.Z).Length();
+            float shed = car.Speed + oSpeed;
+            float reach = Mathf.Max(6f + car.Extra + Mathf.Max(shed, shed * shed / (2f * BodyBrake)),
+                oSpeed < 2f ? 40f : Mathf.Max(75f + 9f * oSpeed, 7f * Mathf.Max(shed, 1f))) + edge.Width + 10f;
+            if (flat2 > reach * reach) continue;
             // the road is sampled only for a car with someone that near: the local player alone is
             // an obstacle, and sampling for every car every tick was most of the traffic's cost (#221)
             if (!sampled)
@@ -1112,7 +1120,6 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
                 for (int k = 0; k < _roadPos.Length; k++) (_roadPos[k], _roadDir[k]) = car.Route.At(4f * (Behind - k));
                 sampled = true;
             }
-            float oSpeed = new Vector2(oVel.X, oVel.Z).Length();
 
             // where it is on this car's road (bends and all): metres ahead (- behind), and right of the centreline
             int best = 0;
