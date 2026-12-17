@@ -37,4 +37,42 @@ public class TownBlocksTests
         Assert.Equal(0, TownBlocks.Apply(tile));
         Assert.Same(shed, tile.Buildings[0]);
     }
+    [Fact]
+    public void A_town_blocks_dress_follows_its_era()
+    {
+        // #2459: 19th-century blocks dressed in full, interwar plainer, post-war blocks only a roof edge
+        Assert.Equal(FacadeDress.Historic, TownBlocks.DressOf(1890, BuildingKind.Apartment, SettlementClass.CityResidential));
+        Assert.Equal(FacadeDress.Historic, TownBlocks.DressOf(1919, BuildingKind.Commercial, SettlementClass.CityCentre));
+        Assert.Equal(FacadeDress.Interwar, TownBlocks.DressOf(1920, BuildingKind.Apartment, SettlementClass.CityCentre));
+        Assert.Equal(FacadeDress.Interwar, TownBlocks.DressOf(1959, BuildingKind.Civic, SettlementClass.CityResidential));
+        Assert.Equal(FacadeDress.Modern, TownBlocks.DressOf(1960, BuildingKind.Apartment, SettlementClass.CityResidential));
+        // a block of unknown use (#2385) is dressed like its neighbours
+        Assert.Equal(FacadeDress.Historic, TownBlocks.DressOf(1880, BuildingKind.Other, SettlementClass.OldTown));
+        // no known year: an old town's block is historic, elsewhere in town interwar
+        Assert.Equal(FacadeDress.Historic, TownBlocks.DressOf(0, BuildingKind.Apartment, SettlementClass.OldTown));
+        Assert.Equal(FacadeDress.Interwar, TownBlocks.DressOf(0, BuildingKind.Apartment, SettlementClass.CityResidential));
+        // villages, suburbs, works and churches keep their own look
+        Assert.Equal(FacadeDress.None, TownBlocks.DressOf(1890, BuildingKind.Apartment, SettlementClass.Village));
+        Assert.Equal(FacadeDress.None, TownBlocks.DressOf(1890, BuildingKind.Apartment, SettlementClass.Suburb));
+        Assert.Equal(FacadeDress.None, TownBlocks.DressOf(1890, BuildingKind.Industrial, SettlementClass.OldTown));
+        Assert.Equal(FacadeDress.None, TownBlocks.DressOf(1890, BuildingKind.Sacral, SettlementClass.OldTown));
+    }
+
+    [Fact]
+    public void A_dressed_walls_frame_reads_as_a_wall_and_decodes()
+    {
+        Assert.Equal(0f, TownBlocks.DressFrame(FacadeDress.None, 12f));
+        foreach (var dress in new[] { FacadeDress.Modern, FacadeDress.Interwar, FacadeDress.Historic })
+            foreach (float len in new[] { 0f, 3.7f, 18.84f, 998.5f, 2400f })
+            {
+                float w = TownBlocks.DressFrame(dress, len);
+                // every roof-kind test is w > 0.5 or w < 0.5: a dressed wall must stay below
+                Assert.True(w < 0.5f);
+                // the shader's decoding
+                float rw = System.Math.Max(-w, 0f);
+                float d = System.MathF.Floor(rw / 1000f + 1e-4f);
+                Assert.Equal((int)dress, (int)d);
+                Assert.Equal(System.Math.Min(len, 999f), rw - d * 1000f, 2);
+            }
+    }
 }

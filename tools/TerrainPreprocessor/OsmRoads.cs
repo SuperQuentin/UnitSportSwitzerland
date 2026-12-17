@@ -745,7 +745,13 @@ public static partial class OsmRoads
         var noRed = new PbfReader.Relation(101, [new(PbfReader.MemberType.Way, 2, "from"), new(PbfReader.MemberType.Node, 2, "via"), new(PbfReader.MemberType.Way, 1, "to")],
             T("type", "restriction", "restriction", "no_right_turn_on_red"));
         var (lat0, lon0) = plane.ToLatLon(-50, -150);
-        var (lat1, lon1) = plane.ToLatLon(750, 350);
+        // two dual carriageways crossing (#2472), 14 m apart each way, sharing the four nodes where the carriageways cross
+        var dualTags = (string name) => T("highway", "secondary", "oneway", "yes", "lanes", "2", "name", name);
+        Way(15, dualTags("Wonder"), (710, 800, 993), (701, 993, 993), (702, 1007, 993), (711, 1200, 993));
+        Way(16, dualTags("Wonder"), (712, 1200, 1007), (704, 1007, 1007), (703, 993, 1007), (713, 800, 1007));
+        Way(17, dualTags("South"), (720, 993, 800), (701, 993, 993), (703, 993, 1007), (721, 993, 1200));
+        Way(18, dualTags("South"), (722, 1007, 1200), (704, 1007, 1007), (702, 1007, 993), (723, 1007, 800));
+        var (lat1, lon1) = plane.ToLatLon(1300, 1300);
         var region = new Region
         {
             Pbf = "selfcheck.osm.pbf", Crs = "tm:43,-81,1,0,0:wgs84", Plane = plane, Box = (lat0, lon0, lat1, lon1), Roads = roads, Rails = [],
@@ -769,7 +775,20 @@ public static partial class OsmRoads
         Expect(across.Refs.Length == 3 && Math.Abs(across.N[1] - 307.5) < 0.01 && Math.Abs(across.E[1] - 150) < 0.01,
             $"the street across crosses the middle at one point ({string.Join(" ", across.E.Zip(across.N))})");
         Expect(region.Roads.Contains(couplet1) && region.Roads.Contains(couplet2) && couplet1.Attr.OneWay == 1, "one-ways of two names stay apart");
-        Expect(region.Dual.Roads == 1, $"one dual carriageway merged ({region.Dual.Roads})");
+        Expect(region.Dual.Roads == 3, $"three dual carriageways merged ({region.Dual.Roads})");
+        // #2472: the two merged roads cross at one node, where their middles cross, and nowhere else near it
+        var wonder = region.Roads.Where(p => p.Merged is not null && p.Tags.GetValueOrDefault("name") == "Wonder").ToList();
+        var southRd = region.Roads.Where(p => p.Merged is not null && p.Tags.GetValueOrDefault("name") == "South").ToList();
+        static List<(long Id, double E, double N)> Near(List<Part> ways) => ways.SelectMany(p => p.Refs.Select((id, i) => (id, p.E[i], p.N[i])))
+            .Where(q => Math.Abs(q.Item2 - 1000) < 20 && Math.Abs(q.Item3 - 1000) < 20).Distinct().ToList();
+        var wNear = Near(wonder);
+        var sNear = Near(southRd);
+        Expect(wNear.Count == 1 && sNear.Count == 1 && wNear[0] == sNear[0] && Math.Abs(wNear[0].E - 1000) < 0.01 && Math.Abs(wNear[0].N - 1000) < 0.01,
+            $"two merged roads cross at one shared node on both middles (Wonder {string.Join(" ", wNear)}; South {string.Join(" ", sNear)})");
+        Expect(region.Dual.Crossings == 1, $"one crossing of two merged roads ({region.Dual.Crossings})");
+        Expect(wonder.Concat(southRd).All(p => p.Length >= 1 && p.Merged!.All(s => s.From >= -1e-6 && s.To <= p.Length + 1e-6)),
+            "the crossing roads' ways keep their length and their spans inside them");
+        Expect(new long[] { 701, 702, 703, 704 }.All(id => region.Nodes[id] == (1000, 1000)), "the four carriageway crossings' nodes are on the crossing");
         Expect((south.Flags & RoadFlags.Divided) == 0, "a two-way street is not divided");
         Expect(west.Attr.WidthCm == 660, $"a two-way residential street is 2 x 3.3 m ({west.Attr.WidthCm} cm)");
         Expect(couplet2.Attr.OneWay == 1, "a one-way keeps its direction");
