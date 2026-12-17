@@ -46,7 +46,7 @@ blocky, **off by default**), Ontario street furniture and lights (`OntarioFurnit
 | S21 | Facade relief on city blocks ([#2459](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2459), PR [#2466](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2466)) | Audit round 2, gap 2: city blocks are flat planes with window rectangles. String course over the ground floor, sills and lintels, a top cornice or eaves, built once into the mesh. |
 | S22 | Facade colours by region and era ([#2460](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2460)) | Audit round 2, gap 3: Geneva, Lausanne and Nyon blocks are all one pale blue-grey. Render and shutter colours by region, era and building, neighbours never identical. |
 | S23 | Plot edges along village roads ([#2461](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2461)) | Audit round 2, gap 4: since S17 village roads run straight into lawn. Fences, hedges, low walls and verges along plots, gravel drives through them. |
-| S24 | Street signs at eye level ([#2462](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2462), in progress) | Audit round 2, gap 5: no street name plates, house numbers or zone/one-way/parking signs at any town spot. Plates on corner buildings by canton, numbers by doors, signs from the road design. |
+| S24 | Street signs at eye level ([#2462](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2462), in review (PR #2504)) | Audit round 2, gap 5: no street name plates, house numbers or zone/one-way/parking signs at any town spot. Plates on corner buildings by canton, numbers by doors, signs from the road design. |
 
 ## Decided without the user (Dec 13, the user may revise)
 
