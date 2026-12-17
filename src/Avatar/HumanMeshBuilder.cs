@@ -124,6 +124,12 @@ public sealed record HumanPalette(
     public Color? HatTint { get; init; }
 
     /// <summary>
+    /// A face of its own instead of <see cref="Appearance"/>'s preset (#2483, the story cast: a seeded face, tuned, the same on
+    /// every peer); null the preset's. Only NPC looks set it (a player's face is the preset they chose).
+    /// </summary>
+    public Face.FaceGenome? Genome { get; init; }
+
+    /// <summary>
     /// The air streaming past the figure, m/s in its author space (+Z forward): riding forward at
     /// v is (0, 0, −v), falling is up. Skirts and robes stream with it and flutter
     /// (<see cref="FigureWind"/> measures it from a node's motion). Zero: they hang still.

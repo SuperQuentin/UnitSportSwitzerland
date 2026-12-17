@@ -110,7 +110,7 @@ public sealed class DesignBuild
         var stage = StageOptions(compiled, options) with { Halo = (int)Math.Ceiling(1000 / cellM), Decorate = null };
         var region = compiled.Region;
         var data = RegionData.From(OsmOverlayReader.Parse(MemoryRegion.Lines(region.OsmOverlay)), OsmNodesReader.Parse(MemoryRegion.Lines(region.OsmNodes)),
-            region.Cantons, TileRewriter.ParseTramStops(MemoryRegion.Lines(region.TramStops)), Log);
+            region.Cantons, TileRewriter.ParseTramStops(MemoryRegion.Lines(region.TramStops)), Log, TileRewriter.ParseBusStops(region.TransitLines));
         var inputs = data.On(grid.Units, (e, n) => (e, n), (_, _, deg) => deg, (x, y) => (x, y), grid.RoadsOf, grid.GroundOver, grid.BuildingsOf,
             null, data.LoadGantries(stage, Log), buildings.Caches);
         var loop = new CellTileLoop(grid, targets, Math.Max(1, (int)Math.Round(options.BlockSize * 1000 / cellM)), wanted, inputs);
@@ -327,6 +327,7 @@ public sealed class DesignBuild
             return [TileAt(DesignCompiler.PointAlong(road.Points, x.Along)), TileAt(road.Points[0]), TileAt(road.Points[^1])];
         }, ctx.DesignCrossing);
         Diff(before.Design.TramStops, after.Design.TramStops, t => t.Id, (c, t) => [TileAt(c.Lv95(t.At))], ctx.DesignTramStop);
+        Diff(before.Design.BusStops ?? [], after.Design.BusStops ?? [], b => b.Id, (c, b) => [TileAt(c.Lv95(b.At))], ctx.DesignBusStop);
         var zonesBefore = before.Zones.Tiles;
         var zonesAfter = after.Zones.Tiles;
         foreach (var key in zonesBefore.Keys.Union(zonesAfter.Keys))

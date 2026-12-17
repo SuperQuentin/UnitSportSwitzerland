@@ -21,10 +21,12 @@ public static class StoryCatalog
 /// the runtime. Not the prologue: never offered to players (only a server or offline client started with the flag adds it).
 /// <list type="number">
 /// <item><b>Arrival</b> at T1: talk to Edith there, reach B (a checkpoint, 90 s to get there), a cutscene. Pays CHF 20 and a
-/// title. Edith waits at the start.</item>
+/// title. Edith waits at the start; the RUPPEN helicopter circles B from the reach on (a phased prop).</item>
 /// <item><b>Lost and found</b> at T2, in a 120 m area, canton VS: reach C (a checkpoint), decide <c>test.tin</c> (keep or
-/// forget); keep: talk to Corinne; forget: the credits' cutscene. Pays CHF 40 and a notebook. Edith calls after Arrival.</item>
-/// <item><b>Night walk</b> at T3 from 21:00, only when the tin was kept: bring Sepp to D (a checkpoint), talk to him there.
+/// forget); keep: talk to Corinne; forget: the credits' cutscene. Pays CHF 40 and a notebook. Edith calls after Arrival.
+/// Corinne stands at C for the whole mission, the tin lies there until the choice.</item>
+/// <item><b>Night walk</b> at T3 from 21:00, only when the tin was kept: bring Sepp to D (a checkpoint; he waits at T3 and the
+/// server walks him after the host), talk to him there.
 /// The ending "forgotten" holds when the tin was forgotten, and "Start the story anyway" sets it kept. Sepp calls after
 /// Lost and found.</item>
 /// <item><b>Drive</b> at D, on the same branch as Night walk: take a car (the ride step; the quick check rides, the net check
@@ -42,6 +44,8 @@ public static class StoryTestChain
     public static AreaTarget T2(double e, double n) => new("story start 2", e - 30, n + 30, 6);
     public static AreaTarget Area2(double e, double n) => new("story area 2", e - 30, n + 30, 120);
     public static AreaTarget C(double e, double n) => new("story C", e - 30, n + 70, 6);
+    /// <summary>Where Corinne stands at C: a few metres east of its centre.</summary>
+    public static AreaTarget C2(double e, double n) => new("story C, Corinne", e - 26, n + 70, 1);
     public static AreaTarget T3(double e, double n) => new("story start 3", e, n - 40, 6);
     public static AreaTarget D(double e, double n) => new("story D", e + 20, n - 60, 8);
 
@@ -53,7 +57,14 @@ public static class StoryTestChain
                 new CutsceneStep("test-arrival"),
             ],
             [new Cash(20), new Title("Newcomer")],
-            s => s with { Actors = [new StoryActor("edith", "edith", T1(e, n), StoryActor.WaitingAtStart, 0)] }),
+            s => s with
+            {
+                Actors =
+                [
+                    new StoryActor("edith", "edith", T1(e, n), StoryActor.WaitingAtStart, 0) { Heading = 180 },
+                    new StoryActor("heli", "ruppen-heli", B(e, n), 1, 2),
+                ],
+            }),
         StoryChain.M(Lost, "Lost and found", "A tin at C. Keep it, or forget it.", Id, "the meadow", T2(e, n),
             [
                 new ReachStep(C(e, n)) { Checkpoint = true },
@@ -65,6 +76,7 @@ public static class StoryTestChain
             s => s with
             {
                 Area = Area2(e, n), Call = new StoryCall("edith", "Somebody left a tin in the meadow. Have a look when you can."),
+                Actors = [new StoryActor("corinne", "corinne", C2(e, n), 0, 3) { Heading = 270 }, new StoryActor("tin", "tin", C(e, n), 0, 1)],
             }) with { Canton = "VS" },
         StoryChain.M(Night, "Night walk", "Bring Sepp to D.", Id, "the south", T3(e, n),
             [
@@ -76,7 +88,7 @@ public static class StoryTestChain
             {
                 Window = new HourWindow(21), When = [new FlagCond(Flag, Not: "forget")],
                 Call = new StoryCall("sepp", "Come by tonight, after nine."),
-                Actors = [new StoryActor("sepp", "sepp", T3(e, n), StoryActor.WaitingAtStart, StoryActor.WaitingAtStart), new StoryActor("sepp-walk", "sepp", D(e, n), 0, 1)],
+                Actors = [new StoryActor("sepp", "sepp", T3(e, n), StoryActor.WaitingAtStart, 1)],
             }),
         StoryChain.M(Drive, "Drive", "Take a car from D.", Id, "D", D(e, n),
             [new RideStep("car")],
