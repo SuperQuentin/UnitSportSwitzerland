@@ -35,6 +35,9 @@ public partial class ChunkNode : Node3D
 
     private bool Shows(TileLayers layer) => (_hidden & layer) == 0;
 
+    /// <summary>Whether the tile's trees' layer is shown (the vines ride with it, #2530).</summary>
+    public bool ShowsTrees => Shows(TileLayers.Trees);
+
     /// <summary>
     /// Hides the selected layers of this tile and shows the others, now and for the meshes it
     /// builds later. Trees go through their instance count, which their own visibility already
@@ -61,6 +64,13 @@ public partial class ChunkNode : Node3D
             foreach (var cell in _streetLights) cell.Visible = Shows(TileLayers.Buildings);
         if (_streetClutter != null)
             foreach (var cell in _streetClutter) cell.Visible = Shows(TileLayers.Buildings);
+        if (_vineyardWalls != null)
+            foreach (var cell in _vineyardWalls)
+                if (cell != null) cell.Visible = Shows(TileLayers.Buildings);
+        if (_vineyardStones != null)
+            foreach (var cell in _vineyardStones)
+                if (cell != null) cell.Visible = Shows(TileLayers.Buildings);
+        Vineyard.NearVines.Touch();
         if (_waterInstance != null) _waterInstance.Visible = Shows(TileLayers.Water);
         ApplyTreeDensity();
     }
@@ -526,6 +536,75 @@ public partial class ChunkNode : Node3D
         }
     }
 
+    private MeshInstance3D?[]? _vineyardWalls, _vineyardStones;
+
+    /// <summary>
+    /// The tile's vineyards (#2530): the terrace walls' plain faces and the steps' prop mesh per 250 m cell, drawn to
+    /// <see cref="Vineyard.VineyardBuilder.WallsToM"/> past each cell's half diagonal, the walls' stones per 125 m cell to
+    /// <see cref="Vineyard.VineyardBuilder.StonesToM"/>; the vine rows' instance buffers (per 50 m cell) go to
+    /// <see cref="Vineyard.NearVines"/>, which draws those within <see cref="Vineyard.VineyardBuilder.VinesToM"/> of the camera (with
+    /// the trees' layer). Null clears them.
+    /// </summary>
+    public void SetVineyard(ArrayMesh?[]? walls, ArrayMesh?[]? stones, Vineyard.VineyardBuilder.VineCell?[]? rows, Material? material)
+    {
+        if (_vineyardWalls != null)
+            foreach (var old in _vineyardWalls)
+            {
+                if (old == null) continue;
+                var mesh = old.Mesh;
+                old.Mesh = null;
+                mesh?.Dispose();
+                old.QueueFree();
+            }
+        _vineyardWalls = null;
+        if (_vineyardStones != null)
+            foreach (var old in _vineyardStones)
+            {
+                if (old == null) continue;
+                var mesh = old.Mesh;
+                old.Mesh = null;
+                mesh?.Dispose();
+                old.QueueFree();
+            }
+        _vineyardStones = null;
+        if (rows != null && material != null) Vineyard.NearVines.Register(this, rows, material);
+        else Vineyard.NearVines.Unregister(this);
+        if (walls != null)
+        {
+            _vineyardWalls = new MeshInstance3D?[walls.Length];
+            float range = Vineyard.VineyardBuilder.WallsToM + Vineyard.VineyardBuilder.CellM * 0.71f;
+            for (int c = 0; c < walls.Length; c++)
+            {
+                if (walls[c] is not { } mesh) continue;
+                var instance = new MeshInstance3D
+                {
+                    Name = $"VineyardWalls{c}", Mesh = mesh, Visible = Shows(TileLayers.Buildings),
+                    VisibilityRangeEnd = range, VisibilityRangeEndMargin = 20f,
+                };
+                AddChild(instance);
+                _vineyardWalls[c] = instance;
+            }
+        }
+        if (stones != null)
+        {
+            _vineyardStones = new MeshInstance3D?[stones.Length];
+            float range = Vineyard.VineyardBuilder.StonesToM + Vineyard.VineyardBuilder.StoneCellM * 0.71f;
+            for (int c = 0; c < stones.Length; c++)
+            {
+                if (stones[c] is not { } mesh) continue;
+                var instance = new MeshInstance3D
+                {
+                    Name = $"VineyardStones{c}", Mesh = mesh, Visible = Shows(TileLayers.Buildings),
+                    VisibilityRangeEnd = range, VisibilityRangeEndMargin = 10f,
+                    // a stone 2 cm proud of its face casts nothing worth a cascade
+                    CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+                };
+                AddChild(instance);
+                _vineyardStones[c] = instance;
+            }
+        }
+    }
+
     /// <summary>
     /// The tile has left the building ring (#553): its building mesh goes. The trees and the water,
     /// committed with the buildings, stay: they are drawn far past it.
@@ -538,6 +617,7 @@ public partial class ChunkNode : Node3D
         SetStreetClutter(null, 0f);
         StreetLife = null;
         SetVillage(null);
+        SetVineyard(null, null, null, null);
         if (_buildingInstance?.Mesh is not { } mesh) return;
         _buildingInstance.Mesh = null;
         mesh.Dispose();
@@ -1251,6 +1331,7 @@ public partial class ChunkNode : Node3D
         ClearCells();
         ClearRoadCells();
         SetVillage(null);
+        SetVineyard(null, null, null, null);
         NearTrees.Unregister(this);
         foreach (var instance in new[] { _meshInstance, _roadInstance, _buildingInstance, _siteInstance, _waterInstance })
         {

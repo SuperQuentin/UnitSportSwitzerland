@@ -229,6 +229,7 @@ public static partial class BuildingMeshBuilder
         var types = BuildingTypes.For(tile);
         var ontario = OntarioStyles(tile);
         string canton = ontario == null && !StreetDressOff ? CantonOf(tile) : "";
+        string townCanton = ontario == null ? CantonOf(tile) : "";
         var verts = new List<Vector3>();
         var colors = new List<Color>();
         // an Ontario tower's walls keep their facade (#2328): u metres along, v storeys, its storey count and frame
@@ -243,7 +244,7 @@ public static partial class BuildingMeshBuilder
             var (storey, storeyCount) = (0f, 0);
             var type = types.TypeOf(bi);
             var kind = KindOf(b, type);
-            var wall = WallColor(kind, b.YearBuilt, type).SrgbToLinear();
+            var wall = (TownWall(tile, b, kind, type, townCanton) ?? WallColor(kind, b.YearBuilt, type)).SrgbToLinear();
             var roof = RoofColor(kind, type).SrgbToLinear();
             if (ontario?[bi] is { } os && os != OntarioStyle.None)
             {
@@ -255,10 +256,10 @@ public static partial class BuildingMeshBuilder
                     if (storeyCount > 0) wall.A = OntarioHouses.Alpha(os);
                 }
             }
-            // a mountain village's chalet or stone house (#2255): its timber or stone, its slab roof
+            // a mountain village's chalet or stone house (#2255), a lowland village's farmhouse or old house (#2529): its
+            // timber, stone or render, its roof
             else if (canton.Length > 0 && type == BuildingType.None && types.PartOf(bi) == BuildingPart.None && types.CastleOf(bi) < 0
-                && RegionalLooks.MountainVillage(canton, b.MinY, RegionalLooks.PlaceOf(tile, b)) is var village and not RegionalLook.None
-                && RegionalLooks.Of(village, b, StyleRoofPitched(b), OntarioSeed(b, bi)) is var look
+                && RegionalLooks.Pick(canton, b.MinY, RegionalLooks.PlaceOf(tile, b), b, StyleRoofPitched(b), OntarioSeed(b, bi), out _) is var look
                 and not RegionalLook.None)
             {
                 wall = ApplyAge(RegionalLooks.Wall(look, OntarioSeed(b, bi)), b.YearBuilt).SrgbToLinear();
@@ -389,6 +390,7 @@ public static partial class BuildingMeshBuilder
         RoofCover? cover = null;
         // the mountain villages' chalets and stone houses (#2255): the tile's canton, once
         string canton = ontario == null && !StreetDressOff ? CantonOf(tile) : "";
+        string townCanton = ontario == null ? CantonOf(tile) : "";
 
         for (int bi = 0; bi < tile.Buildings.Count; bi++)
         {
@@ -414,6 +416,9 @@ public static partial class BuildingMeshBuilder
                 wall.A = OntarioHouses.Alpha(style);
                 roof = OntarioHouses.Roof(style, StyleRoofPitched(b), oseed).SrgbToLinear();
             }
+            // a town building's render by its region and era (#2460, S22)
+            if (!castle && style == OntarioStyle.None && part == BuildingPart.None && TownWall(tile, b, kind, type, townCanton) is { } town)
+                wall = town.SrgbToLinear();
             var (storey, storeyCount) = part switch
             {
                 // facade v in metres; the slits, windows and corbels are the shader's, per wall run
@@ -492,8 +497,7 @@ public static partial class BuildingMeshBuilder
             uint seed = OntarioSeed(b, bi);
             if (canton.Length > 0 && !castle && part == BuildingPart.None && type == BuildingType.None && style == OntarioStyle.None)
             {
-                var place = RegionalLooks.MountainVillage(canton, b.MinY, RegionalLooks.PlaceOf(tile, b));
-                look = RegionalLooks.Of(place, b, roofSpans.Count > 0, seed);
+                look = RegionalLooks.Pick(canton, b.MinY, RegionalLooks.PlaceOf(tile, b), b, roofSpans.Count > 0, seed, out var place);
                 balconyLook = RegionalLooks.BalconyLook(place, look, b, roofSpans.Count > 0);
             }
             // a farm building's look (#2283) is drawn on a facade in metres, like a garage's: Storeys gives a barn none
@@ -503,6 +507,23 @@ public static partial class BuildingMeshBuilder
                 storeyCount = Math.Max(1, (int)(b.MaxY - b.MinY));
                 uv2 = new Vector2(storeyCount, 0f);
                 WallRuns(b, spireFrom, runs);
+            }
+            // a lowland farmhouse's dwelling and barn under one roof (#2529): where along its axis the one ends
+            VillageHouses.FarmSplit? farm = null;
+            if (VillageHouses.Farmhouse(look))
+            {
+                // along the footprint's longer side (the roof's ridge), as the farmhouse rule measured it
+                var (ridge, _, _) = VillageHouses.Extent(b);
+                float a0 = float.MaxValue, a1 = float.MinValue;
+                for (int i = 0; i + 2 < b.Triangles.Length; i += 3)
+                {
+                    float at = b.Triangles[i] * ridge.X + b.Triangles[i + 2] * ridge.Z;
+                    a0 = Mathf.Min(a0, at); a1 = Mathf.Max(a1, at);
+                }
+                float? door = null;
+                foreach (var d in doors ?? Array.Empty<DoorSpot>())
+                    if (d.Index == bi) { door = d.Position.X * ridge.X + d.Position.Z * ridge.Z; break; }
+                farm = VillageHouses.Split(ridge, a0, a1, door);
             }
             if (look != RegionalLook.None)
             {
@@ -526,7 +547,8 @@ public static partial class BuildingMeshBuilder
             }
             // High: balconies, French rails and flower boxes by the building's era and look (#2255)
             if (overhangs != null && !StreetDressOff && storey > 0f && storeyCount >= 2 && !castle && part == BuildingPart.None
-                && type == BuildingType.None && style == OntarioStyle.None && uv2.Y == 0f)
+                && type == BuildingType.None && style == OntarioStyle.None && uv2.Y == 0f
+                && !VillageHouses.Farmhouse(look))   // no flower boxes on a barn's boards (#2529)
             {
                 var balconies = Balconies.StyleOf(b, balconyLook, roofSpans.Count > 0, seed, storeyCount);
                 if (balconies.Kind != Balconies.BalconyKind.None)
@@ -652,7 +674,10 @@ public static partial class BuildingMeshBuilder
                     ? runs[t].Length * (runs[t].Scale > 0f ? runs[t].Scale : 1f) : storey;
                 // a dressed town block's wall: its dress and its run's length (the quoins' far corner), #2459
                 float dressed = relief != FacadeDress.None && !isRoof && storey > 0f
-                    ? TownBlocks.DressFrame(relief, runs[t].Length * (runs[t].Scale > 0f ? runs[t].Scale : 1f)) : 0f;
+                    ? TownBlocks.DressFrame(relief, runs[t].Length * (runs[t].Scale > 0f ? runs[t].Scale : 1f))
+                    // a lowland village's look (#2529) and, on a farmhouse, where its barn is along this wall run
+                    : RegionalLooks.Dressed(look) && !isRoof && storey > 0f
+                    ? VillageHouses.Frame(look, farm, runs[t].Tangent, runs[t].Start, runs[t].Scale, (a + c + d) / 3f, runs[t].Length) : 0f;
                 for (int k = 0; k < 3; k++)
                 {
                     int f = (v + k) * 4;
@@ -884,6 +909,33 @@ public static partial class BuildingMeshBuilder
         }
     }
 
+    /// <summary>
+    /// A plain building's window grids as the shader draws them (#2525): one a wall run that has windows, its tangent and
+    /// plane, its columns' start and stretch, and the storeys from the (lifted) ground floor. The street signs keep their
+    /// plates off these openings. Only the plain storey grid: a castle's, a church's, a hall's or an Ontario front's
+    /// openings are not in it (their signs are rare; a plate may sit on one).
+    /// </summary>
+    public static List<StreetSignPlan.FacadeGrid> WindowGrids(Building b)
+    {
+        var grids = new List<StreetSignPlan.FacadeGrid>();
+        var (storey, count) = Storeys(b);
+        if (storey <= 0f || count <= 0) return grids;
+        var runs = new List<WallRun>(b.TriangleCount);
+        WallRuns(b, float.MaxValue, runs);
+        var seen = new HashSet<(float, float, float)>();
+        for (int t = 0; t < runs.Count; t++)
+        {
+            var r = runs[t];
+            if (r.Scale == 0f || !seen.Add((r.Tangent.X, r.Tangent.Z, r.Start))) continue;
+            var (a, _, _) = b.Tri(t);
+            var tangent = new Vector2(r.Tangent.X, r.Tangent.Z);
+            var outward = new Vector2(tangent.Y, -tangent.X);
+            grids.Add(new StreetSignPlan.FacadeGrid(tangent, outward.Dot(new Vector2(a.X, a.Z)), r.Start, r.Scale, r.Length,
+                b.FloorY, storey, count));
+        }
+        return grids;
+    }
+
     /// <summary>Flat triangle list for ConcavePolygonShape3D.</summary>
     public static Vector3[] BuildCollisionFaces(BuildingTile tile, ChunkGrid? ground = null)
     {
@@ -985,6 +1037,15 @@ public static partial class BuildingMeshBuilder
         };
         return ApplyAge(baseColor, year);
     }
+
+    /// <summary>
+    /// A town building's render colour (sRGB) by its canton, era and own seed (#2460, S22, <see cref="FacadeColours"/>), or null
+    /// where it keeps <see cref="WallColor"/>: a typed building (a church, a venue hall, a brand), or not a town's.
+    /// </summary>
+    internal static Color? TownWall(BuildingTile tile, Building b, BuildingKind kind, BuildingType type, string canton) =>
+        type != BuildingType.None || canton.Length == 0 || b.Triangles.Length < 3 || !FacadeColours.Applies(SettlementClass.OldTown, kind)
+            ? null
+            : FacadeColours.Of(canton, RegionalLooks.PlaceOf(tile, b), kind, b.YearBuilt, FacadeColours.Seed(tile.Id, b.Triangles[0], b.Triangles[2]));
 
     /// <summary>IKEA blue, Pantone 294 C (#0051BA): what makes the box recognisable (#501).</summary>
     public static readonly Color IkeaBlue = new(0.00f, 0.32f, 0.73f);

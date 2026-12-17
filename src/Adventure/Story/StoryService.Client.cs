@@ -130,6 +130,9 @@ public partial class StoryService
         {
             case TalkStep talk when host:
                 if (talk.At != null && !(_adventure.PositionOf?.Invoke(AdventureService.LocalPeer) is { } me && Within(me, talk.At, 0))) return;
+                // a cast member the mission placed (or the escort walking with the host): once beside this client's copy of it
+                if (talk.At == null && ShownMissionCast(talk.Cast) is { } with
+                    && !(_adventure.PositionOf?.Invoke(AdventureService.LocalPeer) is { } me2 && me2.HorizontalDistanceTo(with.At.WithAlt(me2.Alt)) <= TalkCueM)) return;
                 hook = StoryHooks.Talk ?? StubTalk;
                 break;
             case ChoiceStep when host:

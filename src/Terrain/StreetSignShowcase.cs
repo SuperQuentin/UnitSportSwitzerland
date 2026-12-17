@@ -23,7 +23,49 @@ public static class StreetSignShowcase
         yield return ("Vaud corner, a long name", () => Corner("VD", "Avenue de la Confédération", "Chemin des Bruyères", "3", "5"));
         yield return ("Zürich corner", () => Corner("ZH", "Seefeldstrasse", "Kreuzstrasse", "41", "43"));
         yield return ("One-way street starts, another ends", OneWays);
+        // the zone signs (#2523): each panel, then a junction where a side street enters a zone
+        yield return ("Zone panels, German", () => Panels(""));
+        yield return ("Zone panels, French (Vaud)", () => Panels("VD"));
+        yield return ("Zone 30 entry at a side street", () => ZoneJunction(RoadZone.Zone30, ""));
+        yield return ("Begegnungszone at a side street (Geneva)", () => ZoneJunction(RoadZone.Encounter, "GE"));
+        yield return ("Fussgängerzone at a side street", () => ZoneJunction(RoadZone.Pedestrian, ""));
     }
+
+    /// <summary>Every zone sign side by side, entries in front, ends behind them.</summary>
+    private static Node3D Panels(string canton)
+    {
+        var posts = new List<PostSign>();
+        for (int k = (int)StreetSignKind.Zone30; k <= (int)StreetSignKind.Urban50End; k++)
+        {
+            int i = k - (int)StreetSignKind.Zone30;
+            posts.Add(new PostSign((StreetSignKind)k, new Vector3(Middle + (i / 2 - 2) * 1.2f, Ground, Middle + (i % 2) * 1.5f), new Vector3(0, 0, -1)));
+        }
+        var node = new Node3D();
+        var plates = StyleKit.Material(MaterialRole.Prop);
+        plates.SetShaderParameter("flicker", 0f);
+        FogUniforms.Apply(plates);
+        if (StreetSignBuilder.Build([], [], posts, PlateStyle.Of(canton), plates, ShopSignAtlas.Material(node)) is { } signs)
+        {
+            signs.Position = new Vector3(-Middle, -Ground, -Middle);
+            node.AddChild(signs);
+        }
+        return node;
+    }
+
+    /// <summary>A main road east-west (no zone, 50) and a side street going south into a zone: its entry and its end.</summary>
+    private static Node3D ZoneJunction(RoadZone zone, string canton)
+    {
+        var side = Seg(new(0, 0), new(0, 24), 0);
+        side = Zoned(side, zone, 30);
+        var roads = Roads(Zoned(Seg(new(-24, 0), new(0, 0), 0), RoadZone.None, 50), Zoned(Seg(new(0, 0), new(24, 0), 0), RoadZone.None, 50), side);
+        return Scene(canton, roads, [], null, []);
+    }
+
+    private static RoadSegment Zoned(RoadSegment s, RoadZone zone, byte kmh) => new()
+    {
+        Class = s.Class, Width = s.Width, Points = s.Points,
+        Attributes = s.Attributes with { Zone = zone, SpeedForward = kmh, SpeedBackward = kmh },
+    };
 
     /// <summary>A block in the corner of two streets, a door on each front, the names on the walls by the corner.</summary>
     private static Node3D Corner(string canton, string east, string south, string numberEast, string numberSouth)
@@ -66,9 +108,11 @@ public static class StreetSignShowcase
             node.AddChild(new MeshInstance3D { Mesh = ChunkNode.ToArrayMesh(BuildingMeshBuilder.Build(tile, doors, StyleKit.Detail)!, material), Position = shift });
         }
         var signDoors = doors.Select(d => new SignDoor(d.Index, d.Position, d.Outward, d.Width, d.Height, d.Slot == 0, d.Vehicle)).ToArray();
-        var names = StreetSignPlan.Names(roads, buildings, addresses);
-        var numbers = StreetSignPlan.Numbers(buildings, addresses, signDoors);
+        var grids = StreetSignBuilder.GridsOf(buildings);
+        var names = StreetSignPlan.Names(roads, buildings, addresses, signDoors, grids);
+        var numbers = StreetSignPlan.Numbers(buildings, addresses, signDoors, grids);
         var posts = StreetSignPlan.OneWays(roads);
+        posts.AddRange(StreetSignPlan.Zones(roads));
         var plates = StyleKit.Material(MaterialRole.Prop);
         plates.SetShaderParameter("flicker", 0f);
         FogUniforms.Apply(plates);

@@ -32,6 +32,7 @@ touches its topic; search with `grep -ril <word> docs/notes/adventure`.
 - `fondue` — the shared pot: spots, ingredients, la huit, dips, the lost bread and its forfeit, `--forfeits`, `--fondueseed`
 - `mentors` — milestones, newcomer and veteran, the eight `GarmentStyle.Together` cosmetics, titles
 - `story-runtime` — the main story on the quest engine (#2445): `StoryChain` (missions in order, `Next`, endings and resume), `StoryMission` (start point, hour window, area, flag conditions, actors, the phone's call), Talk / Cutscene / Choice / Ride / EscortNpc steps, checkpoints and `When` on any step, flags in the quests section, the next point (tracked target, glacier blue), co-op credit (full, helped, opt-in invite), `StoryHooks` for dialogue and cutscenes, `PhaseOf` / `ActorsFor` for phasing, `--story off`
+- `story-cast` — the story cast (#2483): `StoryCast` (who, ages, homes, voice slots, idles, where between missions by story and hour), phasing (`StoryPhasing.Fill`/`PhaseHost`: an attempt's actors for its host and joined members only, sent per player by the server, no collision), the escort walked by the server, the talk's place, `StoryActors.NodeOf`/`FigureOf` for dialogue and cutscenes, props as cast rows, looks and the viewer's "Story cast"
 - `alcohol` — a real blood alcohol level (#1271): `Bac` (grams, absorption, Widmark, elimination), the `alcohol` section, effects on the intents (lag, drift, stumbles, no climbing, passing out), the electronic and single-use breathalyzers, `--alcohol off|mild|real`, protocol 61
 
 ## Commands
