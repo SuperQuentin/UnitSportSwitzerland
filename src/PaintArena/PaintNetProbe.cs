@@ -84,8 +84,9 @@ public partial class PaintNetProbe : ChatProbe
         Say("open");
         Expect(await Until(() => S is { PresentCount: 2 }, 60), "B joined from the invite");
         var bPeer = S!.Present.First(m => m.Peer != Pm.Me).Peer;
-        var team0 = S.Find(bPeer)!.Team;
-        Expect(await Heard("B", "teamed", 60) && await Until(() => S.Find(bPeer)!.Team != team0, 20), $"B changed team and A sees it ({team0} -> {S.Find(bPeer)!.Team})");
+        // B says the team it is in after its change (it checked itself that it moved); A's own read of B's team before that is a race on a busy machine, B may have moved already
+        var said = await HeardStarting("B", "teamed ", 60);
+        Expect(said != null && await Until(() => $"teamed {S!.Find(bPeer)?.Team}" == said, 20), $"B changed team and A sees it ({said} -> {S!.Find(bPeer)?.Team})");
         Expect(await Heard("B", "forged", 60) && S.Phase == PaintPhase.Lobby && !Told(id, PaintPhase.Countdown), "B's start, forged as a non-opener, changed nothing");
         Expect(await Heard("C", "flooded", 90), "C's flood is over");
         Expect(await Until(() => Pm.Games.Count == 2, 30) && Pm.Games.All(g => g.PresentCount >= 1), "two matches run at once");
@@ -132,7 +133,7 @@ public partial class PaintNetProbe : ChatProbe
         var was = Pm.MyEntry!.Team;
         Command("/paint team " + (was == PaintTeam.A ? "b" : "a"));
         Expect(await Until(() => Pm.MyEntry is { } e && e.Team != was, 20), "B changed team");
-        Say("teamed");
+        Say($"teamed {Pm.MyEntry!.Team}");
         Command("/paint start");
         Expect(await Until(() => Replied("The opener starts the match."), 20) && S.Phase == PaintPhase.Lobby, "B's own start is refused: only the opener starts");
         Say("forged");
