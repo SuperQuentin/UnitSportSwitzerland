@@ -1,0 +1,122 @@
+using Godot;
+using UnitSport.Core;
+using UnitSport.Interiors;
+using UnitSport.Styles;
+using UnitSport.Terrain.Format;
+
+namespace UnitSport.Terrain;
+
+/// <summary>
+/// The street signs (#2462) in the model viewer: a corner block where two streets meet, each street's name on its wall
+/// and the house numbers by the doors, in Geneva's, Vaud's and the Swiss plates; and a junction where a one-way street
+/// starts and another ends. Placed by the game's own plan (<see cref="StreetSignPlan"/>) from a made-up junction and
+/// addresses, drawn by its builder. The block stands in the south-east corner of the junction at the origin.
+/// </summary>
+public static class StreetSignShowcase
+{
+    private const float Ground = 500f, Middle = 500f;
+
+    [Showcase("Terrain", "Street signs")]
+    private static IEnumerable<(string, Func<Node3D>)> Samples()
+    {
+        yield return ("Geneva corner, two streets and numbers", () => Corner("GE", "Rue de la Navigation", "Rue de Berne", "12", "14bis"));
+        yield return ("Vaud corner, a long name", () => Corner("VD", "Avenue de la Confédération", "Chemin des Bruyères", "3", "5"));
+        yield return ("Zürich corner", () => Corner("ZH", "Seefeldstrasse", "Kreuzstrasse", "41", "43"));
+        yield return ("One-way street starts, another ends", OneWays);
+    }
+
+    /// <summary>A block in the corner of two streets, a door on each front, the names on the walls by the corner.</summary>
+    private static Node3D Corner(string canton, string east, string south, string numberEast, string numberSouth)
+    {
+        var roads = Roads(Seg(new(0, 0), new(16, 0), 0), Seg(new(0, 0), new(0, 16), 0), Seg(new(0, 0), new(-16, 0), 0));
+        var block = Box(5, 5, 15, 15, 8, 7);
+        var addresses = new AddressTile
+        {
+            Streets = [east, south],
+            Entrances =
+            [
+                new Entrance(7, 0, numberEast, Middle + 10, Middle + 5),
+                new Entrance(7, 1, numberSouth, Middle + 5, Middle + 11),
+            ],
+        };
+        var doors = new[]
+        {
+            new DoorSpot(0, new Vector3(Middle + 10, Ground, Middle + 4.97f), new Vector3(0, 0, -1), 1.2f, 2.3f) { Kind = BuildingKind.Apartment },
+            new DoorSpot(0, new Vector3(Middle + 4.97f, Ground, Middle + 11), new Vector3(-1, 0, 0), 1.2f, 2.3f) { Kind = BuildingKind.Apartment, Slot = 1 },
+        };
+        return Scene(canton, roads, [block], addresses, doors);
+    }
+
+    /// <summary>A junction: a one-way street leaving east (its sign), one coming in from the north and ending (no entry).</summary>
+    private static Node3D OneWays()
+    {
+        var roads = Roads(Seg(new(0, 0), new(16, 0), +1), Seg(new(0, -16), new(0, 0), +1), Seg(new(0, 0), new(-16, 0), 0));
+        return Scene("", roads, [], null, []);
+    }
+
+    private static Node3D Scene(string canton, RoadTile roads, List<Building> buildings, AddressTile? addresses, DoorSpot[] doors)
+    {
+        var node = new Node3D();
+        var shift = new Vector3(-Middle, -Ground, -Middle);
+        if (buildings.Count > 0)
+        {
+            var tile = new BuildingTile { Id = new TileId(2500, 1118), Buildings = buildings };
+            var material = StyleKit.Material(MaterialRole.Building);
+            FogUniforms.Apply(material);
+            node.AddChild(new MeshInstance3D { Mesh = ChunkNode.ToArrayMesh(BuildingMeshBuilder.Build(tile, doors, StyleKit.Detail)!, material), Position = shift });
+        }
+        var signDoors = doors.Select(d => new SignDoor(d.Index, d.Position, d.Outward, d.Width, d.Height, d.Slot == 0, d.Vehicle)).ToArray();
+        var names = StreetSignPlan.Names(roads, buildings, addresses);
+        var numbers = StreetSignPlan.Numbers(buildings, addresses, signDoors);
+        var posts = StreetSignPlan.OneWays(roads);
+        var plates = StyleKit.Material(MaterialRole.Prop);
+        plates.SetShaderParameter("flicker", 0f);
+        FogUniforms.Apply(plates);
+        if (StreetSignBuilder.Build(names, numbers, posts, PlateStyle.Of(canton), plates, ShopSignAtlas.Material(node)) is { } signs)
+        {
+            signs.Position = shift;
+            node.AddChild(signs);
+        }
+        // the carriageways, flat grey, so the corner reads as one
+        var road = new StandardMaterial3D { AlbedoColor = new Color(0.42f, 0.43f, 0.45f) };
+        node.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(32, 0.05f, 7f) }, MaterialOverride = road, Position = new Vector3(0, -0.03f, 0) });
+        node.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(7f, 0.05f, 32) }, MaterialOverride = road, Position = new Vector3(0, -0.03f, 0) });
+        return node;
+    }
+
+    private static RoadSegment Seg(Vector2 a, Vector2 b, sbyte oneWay) => new()
+    {
+        Class = RoadClass.Minor, Width = 7f,
+        Points = [Middle + a.X, Ground, Middle + a.Y, Middle + b.X, Ground, Middle + b.Y],
+        Attributes = new RoadAttributes(Flags: RoadAttrFlags.Urban, OneWay: oneWay),
+    };
+
+    private static RoadTile Roads(params RoadSegment[] segs) => new()
+    {
+        Segments = segs.ToList(),
+        Junctions =
+        [
+            new RoadJunction
+            {
+                Vertices = [Middle - 3.5f, Ground, Middle - 3.5f, Middle + 3.5f, Ground, Middle - 3.5f, Middle + 3.5f, Ground, Middle + 3.5f, Middle - 3.5f, Ground, Middle + 3.5f],
+                Indices = [0, 1, 2, 0, 2, 3],
+            },
+        ],
+    };
+
+    /// <summary>A flat-roofed block from (x0, z0) to (x1, z1) off the junction, <paramref name="h"/> high.</summary>
+    private static Building Box(float x0, float z0, float x1, float z1, float h, uint egid)
+    {
+        x0 += Middle; x1 += Middle; z0 += Middle; z1 += Middle;
+        var t = new List<float>();
+        void Tri(Vector3 a, Vector3 b, Vector3 c) => t.AddRange([a.X, a.Y, a.Z, b.X, b.Y, b.Z, c.X, c.Y, c.Z]);
+        void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d) { Tri(a, b, c); Tri(a, c, d); }
+        Vector3 P(float x, float y, float z) => new(x, Ground + y, z);
+        Quad(P(x0, 0, z0), P(x1, 0, z0), P(x1, h, z0), P(x0, h, z0));
+        Quad(P(x1, 0, z0), P(x1, 0, z1), P(x1, h, z1), P(x1, h, z0));
+        Quad(P(x1, 0, z1), P(x0, 0, z1), P(x0, h, z1), P(x1, h, z1));
+        Quad(P(x0, 0, z1), P(x0, 0, z0), P(x0, h, z0), P(x0, h, z1));
+        Quad(P(x0, h, z0), P(x1, h, z0), P(x1, h, z1), P(x0, h, z1));
+        return new Building { Kind = BuildingKind.Apartment, Egid = egid, YearBuilt = 1905, Floors = 5, MinY = Ground, MaxY = Ground + h, Triangles = t.ToArray() };
+    }
+}
