@@ -129,8 +129,8 @@ public partial class FootPlayer
     private const int EyeBlurPixels = 96;
     internal static float EyeBlur = 0.07f;
     internal static float EyeFarCap = 4000f, EyeWorldFov = 140f;
-    /// <summary>The world camera films every this many frames; the near layer, with the hands, every <see cref="EyeNearEvery"/>.</summary>
-    internal static int EyeWorldEvery = 4, EyeNearEvery = 1;
+    /// <summary>The world camera films every this many frames; the near layer, with the hands, every <see cref="EyeNearEvery"/>, on the frames between (looked up by the phone's place as filmed: nothing slides).</summary>
+    internal static int EyeWorldEvery = 4, EyeNearEvery = 2;
     /// <summary>For measuring only: 1 never films the world, 2 never films the near layer.</summary>
     internal static int EyeSkip;
     private int _eyeFrame;
@@ -674,9 +674,8 @@ public partial class FootPlayer
             RenderingServer.GlobalShaderParameterSet(WorldXfParam, new Projection(wxf.AffineInverse()));
             _worldPort!.RenderTargetUpdateMode = SubViewport.UpdateMode.Once;
         }
-        if (!alone) _blurPort!.RenderTargetUpdateMode = SubViewport.UpdateMode.Once;   // as the head turns, from the world as last filmed
-        // the near layer: the hands move every frame
-        if (!alone && _eyeFrame % EyeNearEvery == 0 && EyeSkip is not (2 or 3))
+        if (!alone && phase % 2 == 0) _blurPort!.RenderTargetUpdateMode = SubViewport.UpdateMode.Once;   // as the head turns, from the world as last filmed
+        if (!alone && phase % EyeNearEvery == EyeNearEvery - 1 && EyeSkip is not (2 or 3))
         {
             // from the eye, turned a good way to face the phone squarely: seen at its slant, the screen would be a few texels wide
             var nfrom = eye.Centre + eye.Normal * 0.02f;

@@ -124,12 +124,12 @@ public partial class PhoneProbe
             // the effect's cost: the whole frame with the eye cameras and the reflection as they are, against none, in blocks that alternate
             var settings = new (string Name, bool Off, int Every, float Scale, int Skip)[]
             {
-                ("effect off", true, 1, 1f, 0),
-                ("as it is", false, 1, 1f, 0),
-                ("near layer every 2nd frame", false, 2, 1f, 0),
-                ("near layer at 0.75", false, 1, 0.75f, 0),
-                ("near layer not filmed", false, 1, 1f, 2),
-                ("world not filmed", false, 1, 1f, 1),
+                ("effect off", true, 2, 1f, 0),
+                ("as it is", false, 2, 1f, 0),
+                ("near layer every frame", false, 1, 1f, 0),
+                ("near layer at 0.75", false, 2, 0.75f, 0),
+                ("near layer not filmed", false, 2, 1f, 2),
+                ("world not filmed", false, 2, 1f, 1),
             };
             DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled);
             Engine.MaxFps = 0;
@@ -152,7 +152,7 @@ public partial class PhoneProbe
                 }
             me.EyeCamForcedOff = false;
             FootPlayer.EyeSkip = 0;
-            FootPlayer.EyeNearEvery = 1; FootPlayer.EyeNearScale = 1f;
+            FootPlayer.EyeNearEvery = 2; FootPlayer.EyeNearScale = 1f;
             static double Median(List<double> v) { v.Sort(); return v.Count == 0 ? 0 : v[v.Count / 2]; }
             for (int k = 0; k < settings.Length; k++)
                 Log($"eye cost ({times[k].Count} frames, {GetWindow().Size} window): {settings[k].Name}: median {Median(times[k]):F2} ms, mean {times[k].Average():F2} ms; over off {Median(times[k]) - Median(times[0]):+0.00;-0.00} median, {times[k].Average() - times[0].Average():+0.00;-0.00} mean");
