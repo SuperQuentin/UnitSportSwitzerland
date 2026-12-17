@@ -2109,3 +2109,11 @@ D: has no Engadin tiles. Launch with `--chunks` there, `--date 2027-07-15`.
 - `--no-engadin` brings back the chalets and kerbs (the before state).
 - The oriels (PR #2544): about half the old houses have a bay over the door on the first floor; it sits flush on its wall
   (no gap, no wall showing through), and never collides with a balcony or a sign.
+
+## Custom interiors (PR [#2487](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2487), [#2486](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2486))
+
+With a layout file of your own (`/building`, or `tools/building.sh edit <egid> <e> <n>`):
+- [ ] The local editor for a whole house: draw, drag, undo, change floors, save, reload → the file in `assets/custom_interiors/` matches what was drawn
+- [ ] On a server whose folder holds the file, two players enter the building → both see the same rooms, furniture and decor, and nobody walks through a wall
+- [ ] An exported build with the file in its pack → the custom interior, not the generated one
+- [ ] In VR and in the PS1 and Realistic styles, look at the decor (curtains, paintings, rugs, aquarium, plants) → no flicker, nothing floating or sunk into a wall
