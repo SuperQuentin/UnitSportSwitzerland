@@ -15,7 +15,7 @@ Graubünden village the timber chalet. The Engadin builds in masonry.
 
 ## The houses (`EngadinHouses.Of`, through `RegionalLooks.Pick(..., engadin)`)
 
-- `RegionalLook.Engadin` (11) and `EngadinFarm` (12, house and barn under one roof). They ride in S25's wall dress channel
+- `RegionalLook.Engadin` (15) and `EngadinFarm` (16, house and barn under one roof). They ride in S25's wall dress channel
   (`VillageHouses.Frame`, dress 100 + look). `EngadinFarm` is a `VillageHouses.Farmhouse`: S25's split puts the dwelling at
   its door's end, the barn behind.
 - Old (before 1950 or no year): every house, flat block or shop-house up to five GWR storeys (the attic counts) and 40 m

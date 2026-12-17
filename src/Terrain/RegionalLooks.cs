@@ -21,7 +21,8 @@ public enum RegionalLook : byte
     None = 0, Chalet = 1, DarkChalet = 2, TicinoStone = 3, Granary = 4, Barn = 5, Rustico = 6,
     VaudFarm = 7, BerneseFarm = 8, ValaisStone = 9, OldVillage = 10,
     // #2533 (S29): the Engadin house, and the Engadin house with its barn under the same roof (EngadinHouses)
-    Engadin = 11, EngadinFarm = 12,
+    // 11-14 left free (S25 kept them for S27, which needed none)
+    Engadin = 15, EngadinFarm = 16,
 }
 
 /// <summary>
@@ -86,7 +87,7 @@ public static class RegionalLooks
         {
             var (_, elong, ewide) = VillageHouses.Extent(b);
             var e = EngadinHouses.Of(place, b, pitched, elong, ewide, seed);
-            if (e != RegionalLook.None) return e;
+            if (e != RegionalLook.None) { village = RegionalLook.None; return e; }
             if (village == RegionalLook.None || !Farm(b)) { village = RegionalLook.None; return RegionalLook.None; }
             return Of(village, b, pitched, seed);
         }
