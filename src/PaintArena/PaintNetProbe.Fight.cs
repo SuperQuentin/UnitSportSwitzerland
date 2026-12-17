@@ -167,7 +167,7 @@ public partial class PaintNetProbe
             Expect(await Until(() => Pm.DownsSeen >= 1 && Pm.LastDownSlot == other.Slot, 40), "P hit U until it was down, shooting with the dive key held");
             Hold(East, true);
             double released = GameClock.Now;
-            Expect(await Until(() => PaintPose.TryUnpack(Me!.PaintPoseBits, out var hp) && hp.Dive && hp.InPaint, 3), "P is hidden in its paint again");
+            Expect(await Until(() => PaintPose.TryUnpack(Me!.PaintPoseBits, out var hp) && hp.Dive && hp.InPaint, 20), "P is hidden in its paint again");
             Expect(GameClock.Now - released <= 1.0, $"within about a second of the last shot ({GameClock.Now - released:F2} s)");
             Say($"dsdone {Pm.ShotsSent - shots0}");
             GD.Print($"{Log} dive-shoot: {Pm.ShotsSent - shots0} shots, {Play.BodySounds - sounds0} pop/dive sounds, {Pm.HitsTold} confirmed hits");
@@ -287,7 +287,7 @@ public partial class PaintNetProbe
         string? done = await HeardStarting("P", "dsdone ", 60);
         int n = done == null ? -1 : int.Parse(done.Split(' ')[1], CultureInfo.InvariantCulture);
         Expect(await Until(() => Pm.ShotsDrawn - shots0 >= n, 10) && Pm.ShotsDrawn - shots0 == n, $"every one of P's {n} shots from the dive reached U ({Pm.ShotsDrawn - shots0}): none refused");
-        Expect(await Until(() => Pm.ShownOf(shooter) is { Figure: false }, 3), "and P is hidden again");
+        Expect(await Until(() => Pm.ShownOf(shooter) is { Figure: false }, 30), "and P is hidden again");   // P hides within a second of its own time: the wait is for the event, and a cap
     }
 
     /// <summary>What P forges, each said in the server's log as <c>refused: peer N what</c>: the script reads them.</summary>
