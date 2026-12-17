@@ -179,7 +179,7 @@ public static partial class InteriorMeshBuilder
                     float xa = sx < 0 ? -w : w - panel, xb = sx < 0 ? -w + panel : w;
                     B(xa, 0, -d, xb, H - 0.03f, d, main);
                     for (int k = 1; k < 3; k++) B(xa + panel * k / 3 - 0.012f, 0.1f, d - 0.01f, xa + panel * k / 3 + 0.012f, H - 0.09f, d + 0.012f, main * 0.8f);
-                    B(xa + 0.012f, 0.9f, d - 0.01f, xb - 0.012f, 0.96f, d + 0.012f, accent);
+                    B(xa + 0.012f, 0.9f, d - 0.01f, xb - 0.012f, 0.96f, d + 0.026f, accent);
                 }
                 break;
             }

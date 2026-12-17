@@ -698,13 +698,6 @@
 20	Furniture / WashingMachine
 144	Furniture / WaterTank
 100	Furniture / Workbench
-58.5	Furniture / Decor - Painting 0 (sea)
-58.5	Furniture / Decor - Painting 1 (terracotta)
-58.5	Furniture / Decor - Painting 2 (forest)
-58.5	Furniture / Decor - Painting 3 (plum)
-58.5	Furniture / Decor - Painting 4 (sand)
-58.5	Furniture / Decor - Painting 5 (slate)
-58.5	Furniture / Decor - Painting 6 (sea)
 25	Furniture / Decor - Plant 0
 16	Furniture / Decor - Plant 1
 11.5	Furniture / Decor - Vase sea
@@ -713,13 +706,15 @@
 11.5	Furniture / Decor - Vase plum
 11.5	Furniture / Decor - Vase sand
 11.5	Furniture / Decor - Vase slate
-58.5	Furniture / Painting
-751.6	Furniture / Curtains
+10.5	Furniture / Curtains
 11.5	Furniture / Vase
-651.4	Furniture / WallClock
-934.6	Furniture / WallShelf
-5040	Furniture / Aquarium
 25	Furniture / PlantBig
+10.5	Furniture / Decor - Curtains forest
+10.5	Furniture / Decor - Curtains plum
+10.5	Furniture / Decor - Curtains sand
+10.5	Furniture / Decor - Curtains sea
+10.5	Furniture / Decor - Curtains slate
+10.5	Furniture / Decor - Curtains terracotta
 6095.4	Interiors / Arcade
 6643.1	Interiors / Bowling centre - Bowl bar
 12989.1	Interiors / Bowling centre - Two levels
