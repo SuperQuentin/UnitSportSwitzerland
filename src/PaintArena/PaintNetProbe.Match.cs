@@ -145,7 +145,58 @@ public partial class PaintNetProbe
         if (y) { Expect(await Heard("Z", "saw1", 120) && await Heard("D", "saw1", 120), "the others saw it standing"); await DiverScript(); }
         else await WatchScript(yPeer, ySlot, yBody!);
 
+        if (_pictures) await Lineup(yPeer);
         await EndScript(yPeer, mouse);
+    }
+
+    /// <summary>
+    /// One picture of both teams as a stranger sees them at 8 m and at 25 m, from the front and from the back (#2408): Z stands at the west end of the row z 14.5 under the arcade roof, Y (team A) and D
+    /// (team B) stand side by side at 8 m, then at 25 m, facing D and then facing away. D's four shots are put in one file, 2 x 2: front 8 m, front 25 m, back 8 m, back 25 m.
+    /// </summary>
+    private async Task Lineup(long yPeer)
+    {
+        bool cam = _role == "Z", y = _role == "Y";   // Z is the windowed client, so Z takes the pictures; Y (team A) and D (team B) stand
+        const float row = 14.5f, x0 = -22f;
+        float zOf = y ? row - 0.8f : row + 0.8f;
+        // Walk steers straight at its point, so the first leg goes round the stalls by a corridor at x -15.6 (free of every box; the row z 14.5 lies under the arcade roof of the north-west corner, between its columns at z 12.5)
+        var around = new[] { new Vector2(-12.5f, -0.3f), new Vector2(-15.6f, -0.3f), new Vector2(-15.6f, 14.5f) };
+        // Z was splatted and came back on the east spawn platform, from where the way west is the one it walked at the start
+        var fromEast = new[] { new Vector2(16.2f, 0.8f), new Vector2(12.5f, 0.8f), new Vector2(8f, 0.8f), new Vector2(6f, 2.4f), new Vector2(-2f, 2.4f), new Vector2(-8f, 2.4f), new Vector2(-12f, 2.4f) };
+        IEnumerable<Vector2> Start() => Pm.Arena!.ToLocal(Me!.GlobalPosition).X > 5f ? fromEast.Concat(around) : around;
+        async Task To(float dx, float yaw, bool first = false) { await Walk((first ? Start() : Array.Empty<Vector2>()).Append(new Vector2(x0 + dx, zOf)).ToArray(), yaw); }
+        var shots = new List<Image>();
+        async Task Shot(string stage, string who)
+        {
+            Expect(await Heard("Y", stage, 90) && await Heard("D", stage, 90), $"Y and D stand for {stage}");
+            await Frames2(20);
+            Expect(Pm.ShownOf(S!.Find(yPeer)!.Slot) is { Figure: true } && Pm.ShownOf(S.Find(PeerOf("D"))!.Slot) is { Figure: true }, $"both figures are drawn at {stage}");
+            shots.Add(GetViewport().GetTexture().GetImage());
+            Say(who);
+        }
+        if (cam)
+        {
+            await Walk(Start().Append(new Vector2(x0, row)).ToArray(), East);
+            Say("lu_there");
+            await Shot("lu_front8", "lu_next1");
+            await Shot("lu_front25", "lu_next2");
+            await Shot("lu_back25", "lu_next3");
+            await Shot("lu_back8", "lu_done");
+            int w = shots[0].GetWidth(), h = shots[0].GetHeight();
+            var all = Image.CreateEmpty(w * 2, h * 2, false, shots[0].GetFormat());
+            for (int i = 0; i < 4; i++) all.BlitRect(shots[i], new Rect2I(0, 0, w, h), new Vector2I(i % 2 * w, i / 2 * h));
+            string dir = ProjectSettings.GlobalizePath("res://test_output/paint_match");
+            Expect(all.SavePng($"{dir}/11_teams_8m_25m_front_back.png") == Error.Ok, "the line-up picture is saved");
+            return;
+        }
+        Expect(await Heard("Z", "lu_there", 90), "Z is in place for the line-up");
+        await To(8f, West, first: true); Say("lu_front8");
+        Expect(await Heard("Z", "lu_next1", 90), "Z has the first shot");
+        await To(25f, West); Say("lu_front25");
+        Expect(await Heard("Z", "lu_next2", 90), "Z has the second shot");
+        Aim(East); Say("lu_back25");
+        Expect(await Heard("Z", "lu_next3", 90), "Z has the third shot");
+        await To(8f, East); Say("lu_back8");
+        Expect(await Heard("Z", "lu_done", 90), "Z has the four shots");
     }
 
     // ==== Y: the diver and the shooter ==============================================================================
@@ -238,6 +289,8 @@ public partial class PaintNetProbe
         Expect(await UntilHeld(() => NothingOf(yPeer, ySlot, out why), 1.5, 30), $"nothing of Y shows: no figure, shadow, tag, steps or pip ({why})");
         Expect(StepsOf(yBody) == steps0, "and no step was played");
         Expect(Pm.ViewOf(ySlot)!.MarkerNode.Visible == false, "no marker floats in the air either");
+        // the pictures: the wall Y climbs faces west (x = -7.5 at z = -4.3), and from the ramp's foot D stood in the line of sight; the camera stands west of it, off D's line
+        if (z && _pictures) await Walk(new[] { new Vector2(-12.5f, -2.2f) }, East);
         Say("hiddenseen");
         // the bump while swimming, then the climb
         Expect(await Heard("Y", "swim", 60), "Y swims");

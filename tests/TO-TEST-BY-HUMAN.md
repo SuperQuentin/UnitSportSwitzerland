@@ -2085,6 +2085,12 @@ Three players on a `--paintmatch` server (or a real one).
 - [ ] Reveal: does the bar fill from both sides and the winner read well (try a draw); results: Again and Leave with the mouse, the keyboard and a pad.
 - [ ] Is an invite card gone once you are in a match?
 
+## Paint arena: shooting from the dive, alone in a networked match (#2408 phase 2)
+
+`powershell tools/wt.ps1 2408-match net -Scratch -- --paintmatch --paintmin 1 --world fixture --chunks fixture:flat` (a headless server and one window), then Activities > Paint arena > open, start:
+- [ ] Hold the dive key and fire in your own paint, on a real link (a phone hotspot, 80 ms) → you pop out, shoot, and are back under; no shot is refused (the server log has no `refused ... fire:Diving`), and a friend on another PC sees you appear with the first shot and hide again, without flicker or a rattle of sounds.
+- [ ] The countdown of a real arena start (not a check) → no stutter at the "3, 2, 1", no hitch when the arena appears or when the reveal starts (a long frame is told in the client log as `[paint] long frame`).
+
 ## Paint arena in VR (#2408 phase 2 step 16)
 
 Nobody had a headset: `--vrposecheck` and the unit tier ran, nothing below did. A Quest, `--paintmatch` server.
