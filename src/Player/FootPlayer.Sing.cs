@@ -100,7 +100,7 @@ public partial class FootPlayer
     /// </summary>
     private void PlaceMic(HumanMeshBuilder.GaitMounts mounts)
     {
-        if (_walker == null || PoseKind != PoseStride || _mic <= 0.02f || DrawnDance == null)
+        if (_walker == null || PoseKind is not (PoseStride or PoseAir) || _mic <= 0.02f || DrawnDance == null)   // a jump on the beat keeps it in hand
         {
             if (_micNode is { } gone && IsInstanceValid(gone) && gone.Visible) gone.Visible = false;
             return;

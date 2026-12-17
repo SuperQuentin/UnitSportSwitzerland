@@ -340,8 +340,26 @@ public partial class ConcertStageProbe : Node
             Log($"real music, {name}: concert music {(near is { } m ? $"cd {m.CdId}" : "none")}, figure drawn {drawn}, mic up {F(me.MicUp)}, mic node visible {mic}");
             Check(me.MicUp > 0.99f && drawn && mic, $"the microphone is out with {name}");
         }
-        _rig.Music.Forced = null;
+        // a jump on the beat: the figure is in the air for most of a second, the microphone stays in hand
         _cd = real;
+        me.DanceId = FootPlayer.SingDanceId;
+        await Wait(1.5);
+        int air = 0, shown = 0;
+        for (int jump = 0; jump < 3; jump++)
+        {
+            me.Velocity = new Vector3(0f, 6f, 0f);
+            for (int i = 0; i < 70; i++)
+            {
+                await Frame();
+                if (me.PoseKind != FootPlayer.PoseAir) continue;
+                air++;
+                if (me.MicNode is { Visible: true }) shown++;
+            }
+            await Wait(0.6);
+        }
+        Log($"real music, in the air: {air} frames in the air, microphone drawn in {shown}");
+        Check(air > 20 && shown == air, $"the microphone stays out through a jump ({shown}/{air} frames)");
+        _rig.Music.Forced = null;
         me.DanceId = 0;
     }
 
