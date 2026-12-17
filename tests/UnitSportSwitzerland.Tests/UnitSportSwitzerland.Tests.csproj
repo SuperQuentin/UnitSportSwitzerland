@@ -633,6 +633,7 @@
     <Compile Include="..\..\src\ShootingRange\TargetFace.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\ShootingRange\RangeParts.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\ShootingRange\RangeSeries.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\ShootingRange\RangeProgramme.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\ShootingRange\RangeBook.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\ShootingRange\RangeAim.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\ShootingRange\RangeZero.cs" Link="Game\%(Filename)%(Extension)" />
