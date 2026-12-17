@@ -9,7 +9,7 @@ namespace UnitSport.Interiors;
 /// front door, a flight between every pair of floors, furniture inside its room and out of the
 /// doorways. The generator is built to satisfy all of these; this is how that claim is tested.
 /// </summary>
-public static class InteriorValidator
+public static partial class InteriorValidator
 {
     public static List<string> Validate(InteriorLayout l)
     {
@@ -186,6 +186,8 @@ public static class InteriorValidator
                 }
             }
         }
+        // the convention's own buildings are held to the fixture rule too (#2342, step 4); the rest of the world is not (stored plans)
+        if (InteriorGenerator.IsCon(l.Type)) errors.AddRange(Fixtures(l));
         return errors;
     }
 
