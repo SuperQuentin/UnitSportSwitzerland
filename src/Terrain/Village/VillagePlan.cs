@@ -158,6 +158,13 @@ public static partial class VillagePlan
 
         /// <summary>The plot edges (#2461). Off for a before/after (<c>--noplotedges</c>).</summary>
         public bool Edges { get; init; } = true;
+
+        /// <summary>
+        /// Every building's oriented box in plan (index-aligned, null where none): what keeps a building without a plot clear.
+        /// Without it such a building is its triangles' axis-aligned bounds, which for a block set across the grid reach far
+        /// past its walls (a 1657 m² block at Chéserex reached 20 m into its own street, #2461).
+        /// </summary>
+        public IReadOnlyList<(Vector2 Center, Vector2 AxisU, float Width, float Depth)?> Shapes { get; init; } = [];
     }
 
     /// <summary>
@@ -186,7 +193,7 @@ public static partial class VillagePlan
         var fps = input.Plots;
         if (tile.Buildings.Count == 0) return items;
         var candidates = Candidates(tile, out var map);
-        var boxes = new BoxIndex(tile, fps);
+        var boxes = new BoxIndex(tile, fps, input.Shapes);
         var centres = boxes.Centres;
         var roads = new RoadReach(input.Roads);
         var ctx = new Ctx(input, boxes, roads, centres, items);
@@ -659,7 +666,7 @@ public static partial class VillagePlan
         private readonly bool[] _plot;
         public readonly Vector2[] Centres;
 
-        public BoxIndex(BuildingTile tile, IReadOnlyList<Plot?> fps)
+        public BoxIndex(BuildingTile tile, IReadOnlyList<Plot?> fps, IReadOnlyList<(Vector2 Center, Vector2 AxisU, float Width, float Depth)?>? shapes = null)
         {
             int count = tile.Buildings.Count;
             Centres = new Vector2[count]; _u = new Vector2[count]; _hw = new float[count]; _hd = new float[count]; _plot = new bool[count];
@@ -668,6 +675,10 @@ public static partial class VillagePlan
                 if (i < fps.Count && fps[i] is { Width: > 0 } fp)
                 {
                     Centres[i] = fp.Center; _u[i] = fp.AxisU; _hw[i] = fp.Width * 0.5f; _hd[i] = fp.Depth * 0.5f;
+                }
+                else if (shapes != null && i < shapes.Count && shapes[i] is { Width: > 0 } sh)
+                {
+                    Centres[i] = sh.Center; _u[i] = sh.AxisU; _hw[i] = sh.Width * 0.5f; _hd[i] = sh.Depth * 0.5f;
                 }
                 else
                 {

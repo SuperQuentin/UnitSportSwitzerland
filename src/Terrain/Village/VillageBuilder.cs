@@ -90,7 +90,8 @@ public static class VillageBuilder
         var edgeDoors = farmsOnly ? [] : doors.Where(d => d.Width > 0).Select(d => new EdgeDoor(d.Index, new Vector2(d.Position.X, d.Position.Z),
             new Vector2(d.Outward.X, d.Outward.Z), d.Position.Y, d.Width, d.Vehicle, d.Slot == 0, d.Link.Kind != LinkKind.None)).ToList();
         return VillagePlan.Plan(new VillagePlan.VillageInput(id, tile, plots, roads, Ground, canton, region)
-            { FarmsOnly = farmsOnly, Fronts = fronts, Overhead = Overhead, Doors = edgeDoors, Edges = PlotEdges });
+            { FarmsOnly = farmsOnly, Fronts = fronts, Overhead = Overhead, Doors = edgeDoors, Edges = PlotEdges,
+                Shapes = boxes.Select(b => b is { } x ? (x.Center, x.AxisU, x.Width, x.Depth) : ((Vector2, Vector2, float, float)?)null).ToList() });
     }
 
     /// <summary>S7's place stand-in as the town pass reads it.</summary>
