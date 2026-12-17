@@ -7,13 +7,17 @@ namespace UnitSport.Terrain.Vineyard;
 /// <summary>
 /// A tile's vineyards for the chunk build (#2530, Street life S26): plans them (<see cref="VineyardPlan"/>), draws the terrace walls
 /// and path steps into a prop mesh per 250 m cell (like the village dressing), collects the walls' collision faces for the tile's site
-/// collision (the server builds them too: a wall stops a walker, a car and a round bot), and packs the vine rows into one MultiMesh
-/// per <see cref="VineCellM"/> m cell, drawn to <see cref="VinesToM"/> from the camera. Near field only (the 1 m lattice).
+/// collision (the server builds them too: a wall stops a walker, a car and a round bot), and packs the vine rows' instances by
+/// <see cref="VineCellM"/> m cell for <see cref="NearVines"/>, which draws those within <see cref="VinesToM"/> of the camera. Near field
+/// only (the 1 m lattice).
 /// </summary>
 public static class VineyardBuilder
 {
     /// <summary>Off for a before/after comparison (<c>--novineyards</c>).</summary>
     public static bool Enabled = !Core.CmdArgs.Has("--novineyards");
+
+    /// <summary>The vine rows alone off (<c>--novinerows</c>), the walls' stones alone off (<c>--nowallstones</c>): what each costs.</summary>
+    public static bool Rows = !Core.CmdArgs.Has("--novinerows"), Stones = !Core.CmdArgs.Has("--nowallstones");
 
     /// <summary>The walls' plain faces and tops and the steps: <see cref="Cells"/>² cells of <see cref="CellM"/> m, drawn to
     /// <see cref="WallsToM"/> past their half diagonal.</summary>
@@ -27,8 +31,8 @@ public static class VineyardBuilder
     public const float StoneCellM = 125f;
     public const float StonesToM = 60f;
 
-    /// <summary>The vines' cells: <see cref="VineCells"/>² of <see cref="VineCellM"/> m, each drawn to <see cref="VinesToM"/> past its
-    /// half diagonal (so every row within that reach is drawn); past them the ground's own painted rows carry on.</summary>
+    /// <summary>The vines' cells: <see cref="VineCells"/>² of <see cref="VineCellM"/> m, what <see cref="NearVines"/> looks through; it
+    /// draws every module within <see cref="VinesToM"/> of the camera, and past them the ground's own painted rows carry on.</summary>
     public const int VineCells = 20;
     public const float VineCellM = 50f;
     public const float VinesToM = 62f;
@@ -76,7 +80,7 @@ public static class VineyardBuilder
 
         var faces = new VillagePieces.Geo { Mesh = false, Collision = collision };
         var cells = mesh ? new VillagePieces.Geo?[Cells * Cells] : null;
-        var stoneCells = mesh ? new VillagePieces.Geo?[StoneCells * StoneCells] : null;
+        var stoneCells = mesh && Stones ? new VillagePieces.Geo?[StoneCells * StoneCells] : null;
         int CellOf(Vector2 p) => Math.Clamp((int)(p.Y / CellM), 0, Cells - 1) * Cells + Math.Clamp((int)(p.X / CellM), 0, Cells - 1);
         int StoneCellOf(Vector2 p) =>
             Math.Clamp((int)(p.Y / StoneCellM), 0, StoneCells - 1) * StoneCells + Math.Clamp((int)(p.X / StoneCellM), 0, StoneCells - 1);
@@ -95,8 +99,8 @@ public static class VineyardBuilder
             foreach (var s in layout.Steps)
                 VineyardPieces.Steps(cells[CellOf(s.At)] ??= new VillagePieces.Geo { Collision = false }, s);
             wallCells = Data(cells);
-            stoneData = Data(stoneCells!);
-            vines = Pack(layout.Rows);
+            stoneData = stoneCells != null ? Data(stoneCells) : null;
+            vines = Rows ? Pack(layout.Rows) : null;
         }
         return new Result(wallCells, stoneData, faces.Faces.ToArray(), vines, layout);
     }
@@ -186,7 +190,7 @@ public static class VineyardBuilder
         }
     }
 
-    /// <summary>The cells' MultiMeshes, built on the worker.</summary>
+    /// <summary>The cells' MultiMeshes (the model viewer's: the game draws its rows through <see cref="NearVines"/>).</summary>
     public static MultiMesh?[] MultiMeshes(VineCell?[] cells, Material material)
     {
         var mesh = ModuleMesh(material);

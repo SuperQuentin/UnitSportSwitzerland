@@ -2086,5 +2086,5 @@ In a window, Cartoon, `--date 2027-07-15 --time 11 --occasion none`, on the Corn
 - [ ] Walk off the road into the vines and along a terrace → you pass between the rows; the stone wall at the terrace's foot blocks you, and you can stand on its top
 - [ ] Drive a car off a track onto a terrace and toward a wall's face → it stops against the wall; driven over a wall's edge from above, it drops to the next terrace
 - [ ] Walk up a steep footpath through the vines → the concrete steps sit on the path, without floating or sinking
-- [ ] Fly at 30-80 m over Lavaux and Saillon → the rows end at about 75-110 m from the camera, a ring that reads as acceptable against the painted rows past it
+- [ ] Fly at 30-80 m over Lavaux and Saillon → the rows end at about 62-66 m from the camera, a ring that reads as acceptable against the painted rows past it
 - [ ] With a pad and in VR, walk the same terrace → nothing new to press; the walls block as they do on foot

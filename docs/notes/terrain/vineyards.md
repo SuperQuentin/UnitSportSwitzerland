@@ -16,7 +16,8 @@ the steps on them, near the player.
   and clears it with them.
 - It is a pure function of the tile's lattice, cover, roads and buildings' plan boxes, so every peer lays the same walls. There is
   no new format and no region rebuild.
-- `--novineyards` turns it off, for before/after shots and frame times from one build.
+- `--novineyards` turns it off, for before/after shots and frame times from one build. `--novinerows` and `--nowallstones` turn
+  off just the rows or the walls' stones, to see what each costs.
 - It is not on earth leaves (like the village dressing): a follow-up.
 
 ## Terrace walls
@@ -40,7 +41,9 @@ the steps on them, near the player.
   - joints, with stones laid over them in courses (Lavaux limestone, Valais schist by canton);
   - a 0.45 m coping, then earth back to the upper terrace, covering the riser the lattice draws behind it;
   - closed ends.
-- **Cells.** One prop mesh per 250 m cell, drawn to 350 m past the cell's half diagonal.
+- **Cells.** The faces, tops and ends: one prop mesh per 250 m cell, drawn to 300 m past the cell's half diagonal. The stones:
+  their own mesh per 125 m cell, drawn to 60 m past its half diagonal, with no sun shadow. A Lavaux tile's stones are about 200,000
+  triangles, and from farther the plain face reads the same.
 - **Collision.** The face and the top go into the tile's site faces. A walker and a car stop at the face and stand on the top.
   The server builds them round bots too: it reads the cover for this (`LoadCoverAsync`, only when collision is wanted and the
   tile has vineyard).
@@ -52,14 +55,21 @@ the steps on them, near the player.
   - are 1.5-1.9 m apart, with a hashed phase;
   - are clipped to the vineyard cover, a metre off every riser, 0.7 m off every way's edge and off buildings;
   - are cut into modules of about 6 m (runs under 4.5 m are dropped).
-- **The module.** One shared module mesh (`VineyardPieces.ModuleData`, about 250 triangles): six plants on trunks and stakes,
+- **The module.** One shared module mesh (`VineyardPieces.ModuleData`, about 150 triangles): six plants on trunks and stakes,
   under one lumpy hedge of leaves 0.55-1.4 m up. The instance scales it from A to B, so it follows the row's grade. It is a hashed
   mirror, with each parcel's tint in the instance colour.
-- **Drawing.** One MultiMesh per 50 m cell, drawn to 75 m past the cell's half diagonal (so every row within 75 m is drawn).
-  Past that, the shader's painted rows carry on. Shown with the trees' layer.
+- **Drawing.** The tiles keep their rows' instance buffers by 50 m cell and hand them to `NearVines`, a pool like `NearTrees`:
+  one MultiMesh holding every module within 62 m of the camera (`VinesToM`, by the module's middle plus 4.5 m), refilled when the
+  camera has moved 3 m. Past that, the shader's painted rows carry on. Shown with the trees' layer, casting no sun shadow.
+- **Why a pool.** A first cut drew one MultiMesh per 50 m cell. That drew whole cells to about 100 m, and over Lavaux held about
+  130 MB more of Godot's own memory (`--novinerows` against all on, `MemoryStatic`): the rendering server keeps CPU copies of every
+  instance buffer. Shadows on, it also added 1.2M primitives a frame.
 - **Not collided.** A walker passes between the rows; a car would only be snagged by them.
 - **Cost.** The plan takes about 220 ms a Lavaux tile on the build worker (memoised on the decoded grid, so a collision or LOD
   rebuild does not plan again). A Corniche tile has about 57,000 modules: 3.7 MB of instance buffers.
+- **Frame time** (Dec 17 2026, Corniche road view, 1600x900, High, before/after runs interleaved on one build): 3.8-3.9 ms
+  without, 4.2 ms with (+0.35 ms, +270k primitives, +13 draws, +9 MB). Without the rows 4.0 ms, without the stones 4.2 ms. Separate
+  runs drift by 1-2 ms, so compare interleaved runs.
 
 ## Steps
 
