@@ -2107,3 +2107,5 @@ D: has no Engadin tiles. Launch with `--chunks` there, `--date 2027-07-15`.
 - Walk and drive a car along a lane and across its junctions: nothing to trip on where the kerbs were, no invisible step.
 - Ardez (`--at 2810896,1184066`): the same; the main road below keeps its kerbs.
 - `--no-engadin` brings back the chalets and kerbs (the before state).
+- The oriels (PR #2544): about half the old houses have a bay over the door on the first floor; it sits flush on its wall
+  (no gap, no wall showing through), and never collides with a balcony or a sign.

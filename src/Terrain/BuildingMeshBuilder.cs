@@ -614,6 +614,9 @@ public static partial class BuildingMeshBuilder
             }
             // High: a Valais granary's posts and stone slabs under its log box (#2283)
             if (overhangs != null && look == RegionalLook.Granary) AppendGranary(b, overhangs);
+            // High: an Engadin house's oriel over its door, on about half of them (#2544)
+            if (overhangs != null && OrielOf(look, b.YearBuilt, bi, seed, doors) is var (orielAt, orielOut))
+                AppendOriel(orielAt, orielOut, storey > 1.5f ? storey : 2.9f, wall, roof, overhangs);
             // the flat roof's extent in the axis frame (along, across); most large flat roofs
             // have panels, a church never
             var across = new Vector3(-axis.Z, 0f, axis.X);
