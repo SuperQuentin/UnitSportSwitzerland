@@ -21,9 +21,10 @@ public static class LeafLods
 
     /// <summary>
     /// Whether the drawn ground casts into the sun's cascade (<c>--groundshadow on|off</c>): every near leaf in the cascade's volume
-    /// went into the shadow pass whole (#2176). Trees, buildings and props still cast onto it.
+    /// went into the shadow pass whole (#2176), 5.6 ms of a 37 ms GPU frame on a Mi 8, so it is off on a phone (not on a Quest).
+    /// Trees, buildings and props still cast onto it.
     /// </summary>
-    public static bool GroundCastsShadow { get; } = CmdArgs.Value("--groundshadow") is { } v ? v != "off" : true;
+    public static bool GroundCastsShadow { get; } = CmdArgs.Value("--groundshadow") is { } v ? v != "off" : !(Platform.IsMobile && !Platform.IsStandaloneVr);
 
     private static readonly int[] Steps = [2, 4, 8];
 

@@ -91,8 +91,8 @@
     pixels drawn, with no per-frame code. A coarse quad is left out where a hole quad or a no-data corner lies under it; a leaf with
     building pits (re-meshed by `PitTerrain.CutMesh`) keeps its one buffer. **Phone default 1** (desktop 0 = off, not measured there).
     `--leaflod <x>` scales the errors (less is coarser; 0 off), `--meshlod <px>` sets Godot's threshold.
-  - Flags kept for measuring: `--groundlod <x|render|off>` (the globe's split pixels; off), `--groundshadow off` (near leaves out of
-    the sun's cascade), `--shadowdist <m>` (the sun's max distance, 120 m at Very low), `--farshadows` (far boxed buildings cast; none on
+  - Flags kept for measuring: `--groundlod <x|render|off>` (the globe's split pixels; off), `--groundshadow on|off` (near leaves in
+    the sun's cascade; off on a phone), `--shadowdist <m>` (the sun's max distance, 120 m at Very low), `--farshadows` (far boxed buildings cast; none on
     Very low, whose far band is 0). `tools/phone-frames.py <run dirs>` prints the table's columns from `frames.csv`.
   - Scenes: A = `--at 2500300,1118450 --heading 207` (the table above), B = `--at 2600000,1199700 --heading 0`; both `--seat kart --perflog 100
     --horizon 25 --detail verylow --rings 6 --render-scale 0.5` (`--seat kart` stays at "Getting into the kart" offline, the frames are on foot).
@@ -120,9 +120,15 @@
     the same triangles (the floor is the globe's 1.2 M, the rest of the leaf at its nearest, props) and the painted rivers and lakes (vertex colours) step a little more (visible at the right edge of the shots at 1 and 0.25), so 1 it is.
   - **Did nothing:** the globe's split factor (the globe's tiles were never the bulk), the shadow distance (60 m saves triangles on the
     plain baseline, nothing once the leaves have LODs), far buildings' shadows (no far band at Very low, so not measured).
-  - **Left off by default:** `--groundshadow off` cuts a further 1 M triangles and 3-5 ms of GPU, but the frame is then ~45 ms of CPU
-    with the GPU at 33 ms: +0 to +2 fps within the noise, for a look change (the ground stops shadowing itself). The next lever is CPU:
-    the process step, not triangles.
+  - **The ground out of the sun's shadow is the phone default** (`LeafLods.GroundCastsShadow`; not on a Quest or a desktop;
+    `--groundshadow on` brings it back). A look change: the ground no longer shadows itself, trees, buildings and props still shadow it.
+    Per-pass timings on scene A: the shadow pass 6.7 to 1.1 ms, the GPU 36.4 to 33.2 ms, 2.72 M to 1.58 M triangles. The frame rate
+    barely moves (20.3 to 20.8 fps, noise ~1): most frames last exactly 3 screen refreshes (50 ms), and few fit in 2 before the GPU is
+    near 27 ms. What it is for is heat: in a 420 s run the old default fell from 22 to 17.7 fps after ~4 min (GPU 37 to 50 ms); with
+    the ground shadow off, the flash fix below **and** render scale 0.4 together it held 22.5 (GPU 30-33 ms). The ground shadow alone
+    was not run that long.
+  - **A full-screen quad at alpha 0 is still drawn:** the inventory's photo flash blended over the whole screen every frame. It is now
+    `Visible` only while it flashes: the canvas pass 5.7 to 4.4 ms, the GPU total within the noise.
   - Screenshots (generated plain, fly camera at the start; the plain has little relief, so **real mountains are not judged**: see
     `tests/TO-TEST-BY-HUMAN.md`): `test_output/phone/shot_l0_310.png` (no LODs), `shot_l1_310.png` (the default 1; the lake at the right edge is a little blockier), `shot_l025gs0_310.png` (0.25, ground shadow off).
 - **Measured on the emulator before these:** 1.4 GB PSS a minute after joining a generated-world server at the desktop defaults (15 rings, 60 km horizon). Not yet measured on a phone.
