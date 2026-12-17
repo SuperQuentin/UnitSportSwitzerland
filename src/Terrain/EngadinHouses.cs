@@ -76,6 +76,9 @@ public static class EngadinHouses
     /// <summary>A house and barn under one roof is at least this long along its roof, metres.</summary>
     public const float FarmLength = 15f;
 
+    /// <summary>An old farm building this tall or taller (metres, ground to ridge) is a house and barn, not a shed.</summary>
+    public const float FarmTallFrom = 10f;
+
     /// <summary>
     /// A building's look in the Engadin (<paramref name="place"/>: S1's class at it): a house and barn
     /// (<see cref="RegionalLook.EngadinFarm"/>), a house (<see cref="RegionalLook.Engadin"/>), or none (a big block, a hotel
@@ -84,11 +87,16 @@ public static class EngadinHouses
     public static RegionalLook Of(SettlementClass place, Building b, bool pitched, float length, float width, uint seed)
     {
         if (!pitched || place == SettlementClass.CityCentre) return RegionalLook.None;
-        if (b.Kind is not (BuildingKind.House or BuildingKind.Apartment or BuildingKind.Commercial or BuildingKind.Other))
-            return RegionalLook.None;
         int storeys = b.Floors;
         float tall = b.MaxY - b.MinY;
         bool old = b.YearBuilt == 0 || b.YearBuilt < OldBefore;
+        // GWR files most of Guarda's and Ardez' old houses as farm buildings: house and barn are one building. An old one as
+        // tall as a house is that; a low shed keeps S11's barn
+        if (b.Kind == BuildingKind.Agricultural)
+            return old && tall >= FarmTallFrom && length <= 40f
+                ? length >= 12f ? RegionalLook.EngadinFarm : RegionalLook.Engadin : RegionalLook.None;
+        if (b.Kind is not (BuildingKind.House or BuildingKind.Apartment or BuildingKind.Commercial or BuildingKind.Other or BuildingKind.Civic))
+            return RegionalLook.None;
         if (old)
         {
             // an old Engadin house has up to four storeys and its attic (GWR counts the attic: five), never a block

@@ -81,8 +81,11 @@ public sealed class EngadinHousesTests
     [Fact]
     public void A_barn_on_its_own_keeps_its_boards_and_a_city_centre_its_render()
     {
-        var barn = House(14, 10, 1900, floors: 0, h: 9f, kind: BuildingKind.Agricultural);
+        var barn = House(14, 10, 1900, floors: 0, h: 8f, kind: BuildingKind.Agricultural);
         Assert.Equal(RegionalLook.Barn, Pick(barn));
+        // GWR files Guarda's old houses with their barns as farm buildings: tall and old, a house and barn
+        Assert.Equal(RegionalLook.EngadinFarm, Pick(House(20, 13, 1650, floors: 0, h: 16f, kind: BuildingKind.Agricultural)));
+        Assert.Equal(RegionalLook.Engadin, Pick(House(11, 10, 0, floors: 2, h: 14f, kind: BuildingKind.Agricultural)));
         Assert.Equal(RegionalLook.None, Pick(House(12, 10, 1700), place: SettlementClass.CityCentre));
     }
 
