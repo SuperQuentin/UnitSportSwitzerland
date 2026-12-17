@@ -205,7 +205,8 @@ public partial class FootPlayer
     {
         if (DanceId == 0 || (Emote >= 0 && !FaceExpressions.FollowsMusic(Emote)) || Down == 1 || Downed || DrawnDance is not { Weight: > 0.5f } d
             || _danceMusic is not { } m || !IsInstanceValid(m.Source)) return null;
-        var g = Items.RadioGroove.Of(m.CdId, m.StartedAt, Net.ClockSync.ServerNow);
+        double heard = m.Now(Net.ClockSync.ServerNow);   // the song as the listener hears it (#2501)
+        var g = Items.RadioGroove.Of(m.CdId, m.StartedAt, heard);
         if (!g.Beating) return null;
         // where a break set is: footwork and power moves concentrate, the freeze is cool
         float beats = (d.Bar & 1) * 4f + (d.BarPhase - Mathf.Floor(d.BarPhase)) * 4f;
@@ -214,6 +215,12 @@ public partial class FootPlayer
             : 0;
         var hearing = new DanceHearing((int)d.Style, (int)g.Section, g.Level, g.Kick, g.BarKick, g.Burst, g.Beat, d.Bar, floor,
             g.Voice, g.Syllable, g.Vowel, g.Aperture, g.Consonant);
+        // how the song feels (#2501): the expression follows it, a new one every two bars
+        if (Audio.Cd.CdLibrary.Instance?.Find(m.CdId) is { } cd)
+        {
+            Audio.Cd.CdAnalysisRuntime.MelodyAt(cd, heard - m.StartedAt, out _, out float hold, out _);
+            hearing = hearing with { Mood = Audio.Cd.SongMoodReader.At(cd, heard - m.StartedAt), Hold = hold, Phrase = g.Beat >> 3 };
+        }
         _singing = g.Voice >= 0f;
         // singing along: the lips sing the line in full, as a singer's do (the seed's low two bits are the personality, 0 the singer)
         return DanceFace.Target(hearing, SingingAlong ? DanceSeed() & ~3u : DanceSeed());

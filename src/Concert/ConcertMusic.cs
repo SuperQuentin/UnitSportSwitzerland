@@ -123,6 +123,33 @@ public partial class ConcertMusic : Node3D
     public IReadOnlyList<ConcertSpeaker> Speakers => _speakers;
     public IReadOnlyList<PaSource> Hangs => _hangs;
 
+    /// <summary>
+    /// How late the PA is at this listener's ears, s (#2501): the delay of the hang heard loudest, as the pogo judge reads it
+    /// (<see cref="PogoQte.Heard"/>), without the sound card's latency. Dancers and artists are posed on the song's clock less
+    /// <see cref="HeardDelay"/> (<see cref="Avatar.HeardClock"/>), so a body moves on the beat the player hears.
+    /// </summary>
+    public float LoudestDelay()
+    {
+        float db = float.NegativeInfinity, delay = 0f;
+        foreach (var s in _speakers)
+            if (s.Heard.Db > db) { db = s.Heard.Db; delay = s.Heard.Delay; }
+        return delay;
+    }
+
+    /// <summary>
+    /// <see cref="LoudestDelay"/> eased (<see cref="Avatar.HeardClock.Ease"/>): the loudest hang switching, or the listener running, moves
+    /// it at most <see cref="Avatar.HeardClock.MaxSlew"/> s per s, so no pose jumps. The clock to pose bodies on, with the song's start.
+    /// </summary>
+    public double HeardDelay { get; private set; }
+    private bool _heardSet;
+
+    public override void _Process(double delta)
+    {
+        float target = LoudestDelay();
+        HeardDelay = _heardSet ? Avatar.HeardClock.Ease(HeardDelay, target, delta) : target;
+        _heardSet = true;
+    }
+
     /// <summary>For the crowd (#984): the show is on, how far into the song or the gap after it (s, -1 when not), the gap's length left, the set's end.</summary>
     public bool ShowOn { get; private set; }
     public double SongTime { get; private set; } = -1;

@@ -78,6 +78,7 @@
 (`docs/notes/items/church-radio.md`), and its crowd slot is `RatSwing`, not Pogo/JumpTogether.
 
 `MoveCount`: Pop 12, Rock 9, Electronic 10, HipHop 12, Chill 8, Folk 9, RatDance 4 (tables are append only: a move's index never changes). Tempo coverage: Sway/HipSway 60-110, ArmWave 60-130, Bounce 70-200, Headbang 90-200, FistPump 110-200, everything else inside 70-170, so 60-200 BPM is covered.
+The ranges are **enforced** since #2501 (`DanceTempo`, `src/Avatar/DanceTempo.cs`, a table by move name beside the energy table, `HumanMeshBuilder.MoveTempo`; the #404 and #728 moves, which have no "Tempo range" line, got the values in the table: Ymca 100-140, ChickenDance 100-140, CabbagePatch 80-130, SwimDance 70-120, Toprock 85-130, BodyRoll 70-115, Charleston 100-170, Skank 120-200, AirDrums 100-200, Shuffle 120-160, Wop 80-120, Pogo 80-200; crowd, floor and rat moves have none). See "Tempo" below.
 
 Crowd moves (#261), outside the tables: `Move = HumanMeshBuilder.GroupPogo` (1000) is **Pogo**,
 `GroupJump` (1001) is **JumpTogether**.
@@ -132,6 +133,30 @@ the highest range first.
   snapping down on the landing and up at the apex, and the two fists taking turns overhead (rig-L on
   even beats, rig-R on odd) instead of one hanging at the chest. **JumpTogether**: beats 1-3 bounce deeper (3.5, 6, 8.5 cm) with the arms swinging back,
   beat 4 crouches 13 cm and jumps 34 cm with both arms thrown up, landing on the next bar's one.
+- **Tempo (#2501)**: a move runs inside its range or not at all. `DanceTempo.Scale(bpm, range)` is x1 when the song's tempo is in
+  the range, else x2 or x0.5 (whichever lands inside; the nearest in octaves when none does). The move's clock is
+  `DanceClock.At(gridBeats, scale)`: the beat count from the song's real bar one times the scale, so a move stays on the beat and its two
+  bars alternate on the bar's parity (at x0.5 the move's bar lasts two song bars, so a slot shows half of the eight counts; the other
+  half comes with another slot), counted from the song's start (not the slot's): at x1 it is exactly the old clock, and nothing pops
+  while a move stays. A new slot's new move flows in over `MoveBlend` as before. **Picking**: the pick (`DancePick.TableIndex`) keeps to the
+  moves that fit the tempo at x1 when at least `DanceTempo.MinAtOne` (3) do, else to those that fit at x0.5/x2. `--emotecheck`
+  proves every style has a move at every tempo 60..200; `DanceTempoTests`. The tempo is `DanceSlotMusic.Bpm`
+  (`RadioBody.SectionOfBar`): the CD's, or on a **hard drop** (`HardDance.At`) `HardDance.Tempo`, twice a half-time grid, so the
+  clock is also doubled there (`DanceClockScale`: scale x dance tempo / grid) and the move steps on every kick, not every other.
+  Break sets keep the grid. Emotes keep x1 (a player's own choice).
+- **Heard time (#2501)**: at a concert the PA is late by its distance (343 m/s). A dancer or an artist is posed on the song's clock less
+  that delay (`Music.Now(serverNow)` = `HeardClock.Time(serverNow, ConcertMusic.HeardDelay)`): the **loudest** hang's delay (the one the pogo
+  judge uses, `PogoQte.Heard`, which adds the sound card's latency on top; the dancers do not, since the speaker already plays that
+  much early), eased at 0.1 s per s (`HeardClock.Ease`) so a switch of loudest hang never jumps a pose. Used by `FootPlayer`
+  (`StepDance`, `StepEmote`, `DanceFaceNow`: the Pogo emote is on the judge's beat) and `ConcertPerformers` (body and face). The lights
+  and the desk stay on the song's own clock. A radio has no delay (its speaker is on the shared clock), so it is unchanged.
+- **Variety (#2501)**: a dancer never repeats either of its last two table moves while another is left, with no history kept: each
+  move is the hash of (slot, section, style, dancer) and the pick walks from the song's start (at most 512 slots back) taking the last
+  two it made, so a late joiner agrees (`DancePick.Pick<TSlots>`, `DancePickVarietyTests`; `FootPlayer` keeps the result per slot).
+  A section starting part way into a slot is a new move that is not the slot's first one either. Crowd and break slots are not counted.
+  The song's **feel** (`SongMood`, `audio/song-mood`) weights the moves by their energy (`DancePick.FeelWeight`); the artists on stage
+  pick the same way (`breaks: false`) from the **song's own style**, not the event's genre (before: moves cycled in order from the
+  genre's style), and take `DanceParams.Level` from the mood's energy.
 - **Music to dance to** (`RadioManager.NearestMusic`): a playing radio in the world, or a player
   carrying one that plays (hand or back); the beat from `RadioBody.BeatOf(cd, startedAt, clock)`.
 

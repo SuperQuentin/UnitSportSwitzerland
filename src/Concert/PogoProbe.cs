@@ -56,7 +56,7 @@ public partial class PogoProbe : Node
     private async Task Run()
     {
         // the body on the floor and the bundled beat burnt, on the wall clock (threaded work)
-        ulong until = Time.GetTicksMsec() + 60_000;
+        ulong until = Time.GetTicksMsec() + 420_000;
         FootPlayer? me = null;
         int cd = -1;
         while (Time.GetTicksMsec() < until)

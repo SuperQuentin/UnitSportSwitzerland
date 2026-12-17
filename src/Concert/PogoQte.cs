@@ -113,7 +113,7 @@ public partial class PogoQte : CanvasLayer
 
     /// <summary>The bar of the song's own clock, as the figure is drawn on it (not as it is heard, late).</summary>
     private static bool DrawnBar(Items.RadioManager.Music m, out int bar) =>
-        m.BeatAt(Net.ClockSync.ServerNow, out _, out _, out bar, out _);
+        m.BeatAt(m.Now(Net.ClockSync.ServerNow), out _, out _, out bar, out _);
 
     /// <summary>A new best: picks the special move and waits for the next bar to start it on (a break set needs one that is a fourth).</summary>
     private void BeginSpecial(Items.RadioManager.Music m)
@@ -156,19 +156,13 @@ public partial class PogoQte : CanvasLayer
 
     /// <summary>
     /// The beat count where this player's ears are in the song, and the beat's length: the song's
-    /// clock less the loudest hang's delay and the output latency.
+    /// clock less the loudest hang's delay. Not the output latency: RadioSpeaker seeks until what the ear hears (its playback position less that latency) is the clock, so taking it off again counted it twice.
     /// </summary>
     internal static bool Heard(Items.RadioManager.Music m, out double beats, out double secondsPerBeat)
     {
         beats = secondsPerBeat = 0;
-        double late = AudioServer.GetOutputLatency();
-        if (m.Source.GetParent() is ConcertMusic music)
-        {
-            float db = float.NegativeInfinity;
-            foreach (var s in music.Speakers)
-                if (s.Heard.Db > db) { db = s.Heard.Db; late = s.Heard.Delay + AudioServer.GetOutputLatency(); }
-        }
-        double t = Net.ClockSync.ServerNow - late;
+        // the clock as the ear hears it: the PA's delay (eased) and not the output latency, which the speaker takes off itself (#2501)
+        double t = m.Now(Net.ClockSync.ServerNow);
         if (!m.BeatAt(t, out float phase, out int beat, out _, out _) || !m.BeatAt(t - 0.25, out float phase0, out int beat0, out _, out _))
             return false;
         beats = beat + phase;

@@ -91,7 +91,7 @@ public partial class SingProbe : Node
 
     private async Task Run()
     {
-        ulong until = Time.GetTicksMsec() + 240_000;
+        ulong until = Time.GetTicksMsec() + 420_000;
         FootPlayer? me = null;
         int cd = -1;
         while (Time.GetTicksMsec() < until)
@@ -246,7 +246,7 @@ public partial class SingProbe : Node
         Shot("cue_0_rest");
         await PressOnBeat();
         await PressOnBeat();
-        await Frames(2);
+        await Frames(24);   // the fade in is 0.35 s
         Shot("cue_1_on_beat");
         for (int i = 0; i < 4; i++) await PressOnBeat();
         // a shot a little after a beat: the pulse is fading
