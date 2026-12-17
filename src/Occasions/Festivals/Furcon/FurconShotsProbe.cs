@@ -69,8 +69,16 @@ public partial class FurconShotsProbe : Node3D
     /// <summary>The eye in a room's corner (inset 0.6 m) at <paramref name="eyeY"/> over its floor, looking at its middle at <paramref name="lookY"/>.</summary>
     private Task Corner(string name, InteriorLayout l, int f, RoomPlan r, int corner, float eyeY = 1.6f, float lookY = 0.9f)
     {
-        float x = corner % 2 == 0 ? r.X0 + 0.6f : r.X1 - 0.6f, z = corner < 2 ? r.Z0 + 0.6f : r.Z1 - 0.6f;
+        // the asked corner, else the next one with nothing within 0.8 m of the eye (never a camera inside a wardrobe), else the room's middle
         float fy = l.FloorY(f);
+        float x = (r.X0 + r.X1) / 2, z = (r.Z0 + r.Z1) / 2;
+        for (int k = 0; k < 4; k++)
+        {
+            int c = (corner + k) % 4;
+            float cx = c % 2 == 0 ? r.X0 + 0.6f : r.X1 - 0.6f, cz = c < 2 ? r.Z0 + 0.6f : r.Z1 - 0.6f;
+            bool clear = !l.Furniture.Any(p => p.Floor == f && p.H > 0.3f && Math.Abs(p.X - cx) < Math.Max(p.W, p.D) / 2 + 0.8f && Math.Abs(p.Z - cz) < Math.Max(p.W, p.D) / 2 + 0.8f);
+            if (clear) { x = cx; z = cz; break; }
+        }
         return Shot(name, new Vector3(x, fy + eyeY, z), new Vector3((r.X0 + r.X1) / 2, fy + lookY, (r.Z0 + r.Z1) / 2));
     }
 
@@ -79,7 +87,7 @@ public partial class FurconShotsProbe : Node3D
 
     private async Task Hotel()
     {
-        var l = FurconInsideProbe.Synthetic(Interiors.Landmarks.Con[0], 50, 32, 21) ?? throw new Exception("no hotel");
+        var l = FurconInsideProbe.Synthetic(Interiors.Landmarks.Con[0], 61.4f, 57.2f, 20.8f) ?? throw new Exception("no hotel");
         var node = Show(l);
 
         // the dining hall: a figure on the chair nearest the middle, the hall from two corners, the hatch counter from before it
@@ -109,6 +117,9 @@ public partial class FurconShotsProbe : Node3D
             await Shot("step4_dining_hatch", new Vector3(counter.X, fy + 1.6f, counter.Z) + cf * 3.5f, new Vector3(counter.X, fy + 1.1f, counter.Z));
         }
 
+        var (kf, kitchen) = Biggest(l, RoomType.GastroKitchen);
+        await Corner("step4_hotel_kitchen_a", l, kf, kitchen, 0, 1.7f, 0.9f);
+        await Corner("step4_hotel_kitchen_b", l, kf, kitchen, 3, 1.7f, 0.9f);
         var (cf2, conf) = Biggest(l, RoomType.Conference);
         await Corner("step4_conference_a", l, cf2, conf, 0);
         await Corner("step4_conference_b", l, cf2, conf, 3);
@@ -121,6 +132,13 @@ public partial class FurconShotsProbe : Node3D
         var (of, lobby) = Biggest(l, RoomType.Lobby);
         await Corner("step4_lobby_a", l, of, lobby, 0);
         await Corner("step4_lobby_b", l, of, lobby, 3);
+        // the till from 2.5 m, across its top (a dark slab at the counter's height: it is what shows black from a corner)
+        var till = l.Furniture.FirstOrDefault(p => p.Floor == of && p.Type == FurnitureType.ShopCounter);
+        if (till != null)
+        {
+            var tf = new Vector3(MathF.Sin(till.Turns * Mathf.Pi / 2), 0, MathF.Cos(till.Turns * Mathf.Pi / 2));
+            await Shot("step4_shop_close", new Vector3(till.X, l.FloorY(of) + 1.6f, till.Z) + tf * 2.5f, new Vector3(till.X, l.FloorY(of) + 0.9f, till.Z));
+        }
 
         // the ballroom: its lamps, and the stage's rig under the high ceiling
         var (gf, ball) = Biggest(l, RoomType.Ballroom);
@@ -158,11 +176,14 @@ public partial class FurconShotsProbe : Node3D
 
     private async Task Hostel()
     {
-        var l = FurconInsideProbe.Synthetic(Interiors.Landmarks.Con[1], 32, 22, 12) ?? throw new Exception("no hostel");
+        var l = FurconInsideProbe.Synthetic(Interiors.Landmarks.Con[1], 33.5f, 42.8f, 12.5f) ?? throw new Exception("no hostel");
         Show(l);
         var (f, dorm) = Biggest(l, RoomType.Dorm);
         await Corner("step4_dorm_a", l, f, dorm, 0, 1.7f, 0.8f);
         await Corner("step4_dorm_b", l, f, dorm, 3, 1.7f, 0.8f);
+        var (kf, kitchen) = Biggest(l, RoomType.GastroKitchen);
+        await Corner("step4_hostel_kitchen_a", l, kf, kitchen, 0, 1.7f, 0.9f);
+        await Corner("step4_hostel_kitchen_b", l, kf, kitchen, 3, 1.7f, 0.9f);
         var (df, dining) = Biggest(l, RoomType.ConDining);
         await Corner("step4_canteen_a", l, df, dining, 0);
         var (cf, conf) = Biggest(l, RoomType.Conference);

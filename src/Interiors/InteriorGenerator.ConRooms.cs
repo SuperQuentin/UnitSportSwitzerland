@@ -300,7 +300,11 @@ public static partial class InteriorGenerator
                 if (l.Furniture.Count > n) break;
             }
         for (int i = 0; i < 2; i++) TryPlace(l, f, r, new Piece(FurnitureType.Plant, 0.5f, 0.5f, 1.4f, true), placed, blocked, rng);
-        Island(l, f, r, r.Area >= 45 ? SofaGroup : Nook, placed, blocked, (r.X0 + r.X1) / 2, (r.Z0 + r.Z1) / 2);
+        // somewhere to wait: the big group, else the nook, else the same with a narrower way round, else a sofa on a wall
+        float mx = (r.X0 + r.X1) / 2, mz = (r.Z0 + r.Z1) / 2;
+        if (r.Area >= 45 && Island(l, f, r, SofaGroup, placed, blocked, mx, mz)) return;
+        if (Island(l, f, r, Nook, placed, blocked, mx, mz) || Island(l, f, r, Nook, placed, blocked, mx, mz, 0.5f)) return;
+        TryPlace(l, f, r, new Piece(FurnitureType.Sofa, 1.8f, 0.9f, 0.85f, true), placed, blocked, rng, [Side.Back, Side.Left, Side.Right, Side.Front]);
     }
 
     /// <summary>

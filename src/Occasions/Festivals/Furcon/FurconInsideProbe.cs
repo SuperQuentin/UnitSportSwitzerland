@@ -247,6 +247,7 @@ public partial class FurconInsideProbe : Node
                 };
                 foreach (var n in need)
                     if (!have.Contains(Enum.Parse<FurnitureType>(n)) && !(n == "Bed" && have.Contains(FurnitureType.SingleBed))) missing.Add($"floor {f} {r.Type} ({r.Area:F0} m2, {r.Width:F1} x {r.Depth:F1}): no {n}");
+                if (r.Type == RoomType.Lobby && r.Area >= 20 && !have.Overlaps([FurnitureType.Sofa, FurnitureType.Armchair, FurnitureType.Bench])) missing.Add($"floor {f} lobby ({r.Area:F0} m2): nowhere to wait");
                 if (r.Type == RoomType.FurLounge && !have.Overlaps([FurnitureType.Sofa, FurnitureType.Armchair, FurnitureType.Bench, FurnitureType.ConChair])) missing.Add($"floor {f} lounge: nothing to sit on");
             }
         Check(missing.Count == 0, $"{what}: every room has its essential pieces{(missing.Count == 0 ? "" : ": " + string.Join("; ", missing.Take(12)) + (missing.Count > 12 ? $" (+{missing.Count - 12})" : ""))}");
