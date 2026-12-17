@@ -28,7 +28,7 @@ public readonly record struct PlateStyle(Color Field, Color Ink, Color Frame, fl
 /// <summary>
 /// The street signs of a tile (#2462, S24 of the street life epic #2250, <c>docs/notes/terrain/street-signs.md</c>): house
 /// numbers by the doors, the streets' names on the corner buildings, one-way and no-entry signs at the junctions, as
-/// <see cref="StreetSignPlan"/> places them. Two meshes a tile: the plates and posts (the prop material) and every letter
+/// <see cref="StreetSignPlan"/> places them. Two meshes a 128 m cell: the plates and posts (the prop material) and every letter
 /// (glyph quads cut from the shop signs' atlas, <see cref="ShopSignAtlas"/>, drawn once a session). Built once when the tile
 /// is furnished, never per frame. <c>--no-street-signs</c> leaves them out (before/after shots from one build).
 /// </summary>
@@ -48,25 +48,38 @@ public static class StreetSignBuilder
     private static readonly Color SignRed = new Color(0.80f, 0.10f, 0.12f).SrgbToLinear() with { A = 0f };
     private static readonly Color White = new Color(0.97f, 0.97f, 0.95f).SrgbToLinear() with { A = 0f };
 
-    /// <summary>The plates, numbers and signs of one tile as their two meshes; null when it has none.</summary>
+    /// <summary>
+    /// The plates, numbers and signs of one tile as two meshes a <see cref="ShopDress.CellM"/> cell (the plates and posts,
+    /// the letters), so each cell is culled by its own distance: a visibility range is measured to a mesh's middle, and one
+    /// mesh across the tile would be out of range wherever the camera stands. Null when the tile has none.
+    /// </summary>
     public static Node3D? Build(List<WallPlate> names, List<WallPlate> numbers, List<PostSign> posts, PlateStyle style,
         Material plates, Material letters)
     {
         if (names.Count + numbers.Count + posts.Count == 0) return null;
-        var body = new SignMesh();
-        var ink = new SignMesh();
-        foreach (var n in names) NamePlate(n, style, body, ink);
-        foreach (var n in numbers) NumberPlate(n, style, body, ink);
-        foreach (var p in posts) PostPlate(p, body);
+        var cells = new SortedDictionary<(int, int), (SignMesh Body, SignMesh Ink)>();
+        (SignMesh Body, SignMesh Ink) Cell(Vector3 p)
+        {
+            var key = ((int)MathF.Floor(p.X / ShopDress.CellM), (int)MathF.Floor(p.Z / ShopDress.CellM));
+            if (!cells.TryGetValue(key, out var c)) cells[key] = c = (new SignMesh(), new SignMesh());
+            return c;
+        }
+        foreach (var n in names) { var c = Cell(n.Position); NamePlate(n, style, c.Body, c.Ink); }
+        foreach (var n in numbers) { var c = Cell(n.Position); NumberPlate(n, style, c.Body, c.Ink); }
+        foreach (var p in posts) PostPlate(p, Cell(p.Foot).Body);
         var root = new Node3D { Name = "StreetSigns" };
-        if (body.Commit() is { } bodyMesh)
-            root.AddChild(new MeshInstance3D { Name = "Plates", Mesh = bodyMesh, MaterialOverride = plates, VisibilityRangeEnd = PlatesRangeM });
-        if (ink.Commit(uvs: true) is { } inkMesh)
-            root.AddChild(new MeshInstance3D
-            {
-                Name = "Letters", Mesh = inkMesh, MaterialOverride = letters, VisibilityRangeEnd = LettersRangeM,
-                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-            });
+        float half = ShopDress.CellM * 0.7072f;
+        foreach (var ((cx, cz), (body, ink)) in cells)
+        {
+            if (body.Commit() is { } bodyMesh)
+                root.AddChild(new MeshInstance3D { Name = $"Plates_{cx}_{cz}", Mesh = bodyMesh, MaterialOverride = plates, VisibilityRangeEnd = PlatesRangeM + half });
+            if (ink.Commit(uvs: true) is { } inkMesh)
+                root.AddChild(new MeshInstance3D
+                {
+                    Name = $"Letters_{cx}_{cz}", Mesh = inkMesh, MaterialOverride = letters, VisibilityRangeEnd = LettersRangeM + half,
+                    CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+                });
+        }
         return root.GetChildCount() == 0 ? null : Styles.ZoomRanges.TrackTree(root);
     }
 
