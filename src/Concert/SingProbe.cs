@@ -75,6 +75,20 @@ public partial class SingProbe : Node
         _free.MakeCurrent();
     }
 
+    /// <summary>From the front, a little above and a little below: the microphone's grille is lower on the screen than the mouth, which stays in sight.</summary>
+    private async Task MouthInSight(FootPlayer me)
+    {
+        foreach (var (name, rise, drop) in new[] { ("level", 0.05f, 0.05f), ("above", 0.45f, 0.20f), ("below", -0.30f, 0.0f) })
+        {
+            FrontCamera(me, 1.4f, 0.12f, rise, drop);
+            await Frames(6);
+            var tip = me.MicNode!.GlobalTransform * new Vector3(0f, Avatar.MicModel.HeadAt, 0f);
+            float gap = _free!.UnprojectPosition(tip).Y - _free.UnprojectPosition(me.MouthPoint).Y;
+            Check(gap > 8f, $"from the front, {name}: the grille is lower on the screen than the mouth ({gap:F0} px)");
+            Shot("front_mouth_" + name);
+        }
+    }
+
     private void OwnCamera()
     {
         if (_own != null && IsInstanceValid(_own)) _own.MakeCurrent();
@@ -176,6 +190,24 @@ public partial class SingProbe : Node
             FrontCamera(me, 0.85f, 0.35f, 0.02f, 0.10f);
             await Frames(8);
             Shot("front_close");
+            await MouthInSight(me);
+            // the same dance with no microphone, for a look at the free arm's sleeve (it is the figure's, not the Sing arm's)
+            me.DanceId = 1;
+            await Frames(60);
+            FrontCamera(me, 0.85f, 0.35f, 0.02f, 0.10f);
+            await Frames(8);
+            Shot("front_close_nosing");
+            // an arm held out sideways by a move that is not Sing's: does its sleeve meet the torso there too?
+            me.DanceId = FootPlayer.EmoteDanceBase + Avatar.HumanMeshBuilder.EmoteIndex("Sprinkler");
+            for (int t = 0; t < 4; t++)
+            {
+                await Frames(50);
+                FrontCamera(me, 1.4f, 0.12f, 0.45f, 0.20f);
+                await Frames(4);
+                Shot($"front_armout_sprinkler_{t}");
+            }
+            me.DanceId = FootPlayer.SingDanceId;
+            await Frames(60);
             int changes = 0;
             bool was = me.FaceMirrorNode?.Active ?? false;
             for (int i = 0; i < 12; i++)
@@ -199,6 +231,7 @@ public partial class SingProbe : Node
             FrontCamera(me, 0.85f, 0.35f, 0.02f, 0.10f);
             await Frames(8);
             Shot("front_close");
+            await MouthInSight(me);
             OwnCamera();
             await Frames(10);
         }

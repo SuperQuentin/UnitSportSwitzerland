@@ -22,6 +22,30 @@ public partial class FootPlayer
     /// </summary>
     public bool SingingAlong => DanceId == SingDanceId;
 
+    private static int _spin = -1, _knee, _star, _windmill, _headspin;
+
+    /// <summary>
+    /// A special move of a new best combo is on (<see cref="Concert.PogoQte"/>), told from the replicated state alone: the three
+    /// show-page emotes, or a break move with the special's Starstruck sparkles held. A wheel pick of the same ones looks the same.
+    /// </summary>
+    public bool ShowMoveOn
+    {
+        get
+        {
+            if (DanceId < EmoteDanceBase) return false;
+            if (_spin < 0)
+            {
+                _spin = HumanMeshBuilder.EmoteIndex("Spin jump"); _knee = HumanMeshBuilder.EmoteIndex("Knee slide"); _star = HumanMeshBuilder.EmoteIndex("Star jump");
+                _windmill = HumanMeshBuilder.EmoteIndex("Windmill"); _headspin = HumanMeshBuilder.EmoteIndex("Headspin");
+            }
+            int e = DanceId - EmoteDanceBase;
+            return e == _spin || e == _knee || e == _star || (e == _windmill || e == _headspin) && HeldExpression == Avatar.Face.FaceExpression.Starstruck;
+        }
+    }
+
+    /// <summary>The hands are the show's, not an item's: a held item is not drawn while singing along or through a special move (#2501).</summary>
+    public bool HandsOnShow => SingingAlong || ShowMoveOn;
+
     /// <summary>The microphone's node on the figure's hand while it is out, for the lights and the probes (null before it was first taken out).</summary>
     public Node3D? MicNode => _micNode is { } m && IsInstanceValid(m) ? m : null;
 
@@ -81,13 +105,14 @@ public partial class FootPlayer
         var node = _micNode;
         // the item hand is the figure's right: the +X one of the mounts
         var hand = mounts.HandL.X > mounts.HandR.X ? mounts.HandL : mounts.HandR;
-        var raised = MouthMount(mounts) + new Vector3(0.012f, -0.055f, -0.02f);
+        // the grille just under the lips and a little in front of the chin, the microphone tilted up to it: the mouth stays in sight
+        var raised = MouthMount(mounts) + new Vector3(0.012f, -0.078f, -0.04f);
         var lowered = mounts.Chest + new Vector3(0.09f, 0.04f, -0.30f);
         var head = raised.Lerp(lowered, Mathf.SmoothStep(0f, 1f, _micLow));
         var axis = (head - hand).Normalized();
-        // the palm is a little way along the arm from the wrist, the grille's centre MicModel.HeadAt up the grip
-        node.Transform = new Transform3D(new Basis(new Quaternion(Vector3.Up, axis)) * Basis.FromScale(Vector3.One * Mathf.SmoothStep(0f, 1f, _mic)),
-            hand + axis * 0.04f);
+        // the grille's centre (MicModel.HeadAt up the grip) is the point aimed at: the grip's middle is that far back along the axis
+        float grow = Mathf.SmoothStep(0f, 1f, _mic);
+        node.Transform = new Transform3D(new Basis(new Quaternion(Vector3.Up, axis)) * Basis.FromScale(Vector3.One * grow), head - axis * (MicModel.HeadAt * grow));
         node.Visible = true;
         uint layers = BodyFromEye ? OwnBody.Layer : OwnBody.World | MirrorLayers;
         if (node.GetChildCount() > 0 && node.GetChild(0) is VisualInstance3D v && v.Layers != layers) OwnBody.SetLayers(node, layers);
