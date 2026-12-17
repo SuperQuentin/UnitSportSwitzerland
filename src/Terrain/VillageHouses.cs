@@ -95,7 +95,7 @@ public static class VillageHouses
         b.Floors <= 3 && length >= FarmLength && length >= 1.25f * width && length * width >= FarmArea;
 
     /// <summary>Whether a look is S25's farmhouse: a dwelling at one end of the roof, the barn at the other.</summary>
-    public static bool Farmhouse(RegionalLook look) => look is RegionalLook.VaudFarm or RegionalLook.BerneseFarm;
+    public static bool Farmhouse(RegionalLook look) => look is RegionalLook.VaudFarm or RegionalLook.BerneseFarm or RegionalLook.EngadinFarm;
 
     /// <summary>
     /// A footprint's axis (its longest level wall edge, as the mesh builder's) and its extent along it and across, metres.

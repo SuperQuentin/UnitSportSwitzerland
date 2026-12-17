@@ -20,6 +20,8 @@ public enum RegionalLook : byte
 {
     None = 0, Chalet = 1, DarkChalet = 2, TicinoStone = 3, Granary = 4, Barn = 5, Rustico = 6,
     VaudFarm = 7, BerneseFarm = 8, ValaisStone = 9, OldVillage = 10,
+    // #2533 (S29): the Engadin house, and the Engadin house with its barn under the same roof (EngadinHouses)
+    Engadin = 11, EngadinFarm = 12,
 }
 
 /// <summary>
@@ -75,9 +77,19 @@ public static class RegionalLooks
     /// lowland or valley village's (<see cref="VillageHouses"/>, #2529). The one entry the mesh builder, the far stand-in and
     /// the balconies ask.
     /// </summary>
-    public static RegionalLook Pick(string canton, float altitude, SettlementClass place, Building b, bool pitched, uint seed, out RegionalLook village)
+    public static RegionalLook Pick(string canton, float altitude, SettlementClass place, Building b, bool pitched, uint seed, out RegionalLook village,
+        bool engadin = false)
     {
         village = canton.Length == 0 ? RegionalLook.None : MountainVillage(canton, altitude, place);
+        // the Engadin (#2533): its masonry houses, never a log chalet; a farm building on its own keeps S11's barn
+        if (engadin && canton.Equals("GR", StringComparison.OrdinalIgnoreCase) && !EngadinHouses.Off)
+        {
+            var (_, elong, ewide) = VillageHouses.Extent(b);
+            var e = EngadinHouses.Of(place, b, pitched, elong, ewide, seed);
+            if (e != RegionalLook.None) return e;
+            if (village == RegionalLook.None || !Farm(b)) { village = RegionalLook.None; return RegionalLook.None; }
+            return Of(village, b, pitched, seed);
+        }
         if (village != RegionalLook.None) return Of(village, b, pitched, seed);
         var region = VillageHouses.Region(canton, altitude, place);
         if (region == LowlandRegion.None || !pitched) return RegionalLook.None;
@@ -227,6 +239,15 @@ public static class RegionalLooks
             2 => new Color(0.81f, 0.79f, 0.75f),
             _ => new Color(0.87f, 0.82f, 0.70f),
         },
+        // S29 (#2533): an Engadin house's lime render, white or a warm ochre, some greyed by age
+        RegionalLook.Engadin or RegionalLook.EngadinFarm => (seed % 5) switch
+        {
+            0 => new Color(0.91f, 0.89f, 0.84f),
+            1 => new Color(0.88f, 0.86f, 0.80f),
+            2 => new Color(0.89f, 0.78f, 0.57f),
+            3 => new Color(0.84f, 0.80f, 0.70f),
+            _ => new Color(0.92f, 0.90f, 0.86f),
+        },
         _ => Colors.White,
     };
 
@@ -239,6 +260,8 @@ public static class RegionalLooks
             RegionalLook.VaudFarm or RegionalLook.OldVillage => new Color(0.53f, 0.31f, 0.23f),
             RegionalLook.BerneseFarm => new Color(0.46f, 0.28f, 0.21f),
             RegionalLook.ValaisStone => new Color(0.42f, 0.34f, 0.30f),
+            // an Engadin roof: grey slate and sheet over the old larch shingles
+            RegionalLook.Engadin or RegionalLook.EngadinFarm => new Color(0.40f, 0.40f, 0.40f),
             _ => new Color(0.38f, 0.31f, 0.27f),
         };
 
@@ -258,6 +281,8 @@ public static class RegionalLooks
         RegionalLook.VaudFarm => new RoofOverhangs.Reach(1.2f, 0.6f),
         RegionalLook.BerneseFarm => new RoofOverhangs.Reach(1.5f, 1.2f),
         RegionalLook.ValaisStone => new RoofOverhangs.Reach(0.4f, 0.3f),
+        // S29: an Engadin roof sits low and close over its thick walls
+        RegionalLook.Engadin or RegionalLook.EngadinFarm => new RoofOverhangs.Reach(0.5f, 0.35f),
         RegionalLook.OldVillage => new RoofOverhangs.Reach(0.6f, 0.4f),
         _ => null,
     };

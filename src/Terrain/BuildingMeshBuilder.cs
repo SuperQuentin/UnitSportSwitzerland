@@ -229,6 +229,7 @@ public static partial class BuildingMeshBuilder
         var types = BuildingTypes.For(tile);
         var ontario = OntarioStyles(tile);
         string canton = ontario == null && !StreetDressOff ? CantonOf(tile) : "";
+        bool engadin = canton.Length > 0 && EngadinHouses.At(tile.Id);   // #2533
         string townCanton = ontario == null ? CantonOf(tile) : "";
         var verts = new List<Vector3>();
         var colors = new List<Color>();
@@ -259,7 +260,7 @@ public static partial class BuildingMeshBuilder
             // a mountain village's chalet or stone house (#2255), a lowland village's farmhouse or old house (#2529): its
             // timber, stone or render, its roof
             else if (canton.Length > 0 && type == BuildingType.None && types.PartOf(bi) == BuildingPart.None && types.CastleOf(bi) < 0
-                && RegionalLooks.Pick(canton, b.MinY, RegionalLooks.PlaceOf(tile, b), b, StyleRoofPitched(b), OntarioSeed(b, bi), out _) is var look
+                && RegionalLooks.Pick(canton, b.MinY, RegionalLooks.PlaceOf(tile, b), b, StyleRoofPitched(b), OntarioSeed(b, bi), out _, engadin) is var look
                 and not RegionalLook.None)
             {
                 wall = ApplyAge(RegionalLooks.Wall(look, OntarioSeed(b, bi)), b.YearBuilt).SrgbToLinear();
@@ -390,6 +391,7 @@ public static partial class BuildingMeshBuilder
         RoofCover? cover = null;
         // the mountain villages' chalets and stone houses (#2255): the tile's canton, once
         string canton = ontario == null && !StreetDressOff ? CantonOf(tile) : "";
+        bool engadin = canton.Length > 0 && EngadinHouses.At(tile.Id);   // #2533
         string townCanton = ontario == null ? CantonOf(tile) : "";
 
         for (int bi = 0; bi < tile.Buildings.Count; bi++)
@@ -497,7 +499,7 @@ public static partial class BuildingMeshBuilder
             uint seed = OntarioSeed(b, bi);
             if (canton.Length > 0 && !castle && part == BuildingPart.None && type == BuildingType.None && style == OntarioStyle.None)
             {
-                look = RegionalLooks.Pick(canton, b.MinY, RegionalLooks.PlaceOf(tile, b), b, roofSpans.Count > 0, seed, out var place);
+                look = RegionalLooks.Pick(canton, b.MinY, RegionalLooks.PlaceOf(tile, b), b, roofSpans.Count > 0, seed, out var place, engadin);
                 balconyLook = RegionalLooks.BalconyLook(place, look, b, roofSpans.Count > 0);
             }
             // a farm building's look (#2283) is drawn on a facade in metres, like a garage's: Storeys gives a barn none
