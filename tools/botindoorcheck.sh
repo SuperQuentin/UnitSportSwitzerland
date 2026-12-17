@@ -25,7 +25,8 @@ PORT=7838
 BOTS_AT=(--botsat "$AT")
 CROWD_ARGS=()
 if [ -n "${CROWD:-}" ]; then
-  WORLD=(--world fixture --chunks fixture:town)
+  # no cars, as in the offline crowd: the player waits 5 m before the door, on the road, and one pushed them 150 m along the street
+  WORLD=(--world fixture --chunks fixture:town --traffic 0)
   CWORLD=("${WORLD[@]}")
   BOTS_AT=(--botssamedoor)   # round the default spawn, where the course is
   CROWD_ARGS=(--botdoorcrowd)
