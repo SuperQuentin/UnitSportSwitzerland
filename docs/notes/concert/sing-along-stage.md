@@ -8,3 +8,8 @@
 - **Part B seam**: `FootPlayer.SingingAlong`, read in the one method `ConcertGuest.Singing`.
 - **Check**: `--concertstagecheck <cds copy> --stagecd 39 --style cartoon|ps1` (windowed, `--concert 5`, `ConcertStageProbe`): holds a real song's sung moment (`ConcertMusic.Forced`), takes the program camera's pictures of the singer with and without the key (`NoKey`), then walks the real local player onto the deck singing and shoots at attention 0, 0.3, 0.7, 1: `test_output/concert/stage/`.
 - Limits: no orbit of the singer by the wire cam or drone; peers compute the guest's attention locally, so a cut near a threshold can differ between peers for a cut.
+
+- **Frontal shots (#2501)**: `ShotPicker` takes Face/Bust only from rigs that can be placed within 35 deg of the lead's facing (`ShotRigs.Frontal`), Full within 65 deg and not from a far fixed lens (`FullOk`); `ConcertCameras.Place` steers rail/jib/wire rigs onto the lead's front (`CameraRigs.ShotMove/ShotS/ShotBoom/ShotP`) and `Read` measures angle, head position and occlusion for the check.
+- **PS1 figures and lamps**: the figure meshes carry no normals, so no `SpotLight3D` ever lit a PS1 figure (black at night). `shaders/body/avatar.gdshaderinc` now sets a facet normal from derivatives in PS1 (PS1 has no sun, so daylight is unchanged; only lamps show).
+- **Missing microphone in early guest pictures**: the probe gave the player no music; with `ConcertRig.ProbeMusic` the mic is up in every frame, as `--singcheck` already proved.
+- `--concertstagecheck` (night, `--concert 5 --time 22`) asserts shot angle, head position, occlusion, mic visible/at mouth/jaw moving, beam on chest, key energy rising, turn error per guest side.
