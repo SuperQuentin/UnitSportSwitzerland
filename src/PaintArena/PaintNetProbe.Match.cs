@@ -316,6 +316,9 @@ public partial class PaintNetProbe
         bool y = _role == "Y", z = _role == "Z";
         var me = Me!;
         Expect(await Until(() => S is { Phase: PaintPhase.Reveal }, 400), "the reveal");
+        // the reveal is eight seconds of game time: at x4 that is two real seconds, and Z's leave "in the reveal" lands after the results began on a busy machine, so the table has no
+        // "(left)" and Z is still there for the rematch. From here on the game runs at its own pace (the speed was Y's to set, so it is Y's to take back)
+        if (_role == "Y" && !_pictures) await SpeedBack();
         // scenario 11: the same percentages on every client, equal to its own grid's
         int scoring = Pm.Arena!.Grid.ScoringCells;
         int a = S!.CellsA, b = S.CellsB;
