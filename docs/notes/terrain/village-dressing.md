@@ -133,7 +133,10 @@ squares and mountain alleys:
   unmatched building (`Other`, 60-400 m², nearly always a house in a village); its box within 30 m (`EdgeOwnerReach`), no
   street between, and its front at least `FrontMin` back from the line (a house at the street has none). Nothing in a town (the settlement vote), over another street's edge (junctions,
   the inside of a bend), within `BuildingClear` of a building, or within 1.3 m of a frontage already laid (S10's pieces and gate
-  posts, mountain retaining walls, the pass's own earlier runs).
+  posts, mountain retaining walls, the pass's own earlier runs). A run goes on from the previous piece of its street side
+  (a bend is many short pieces: without that each piece's own cover cut the next one's start, a dashed hedge). A building
+  is near by its box first, then by its own footprint triangles (an L-shaped block's box fills the lawn in its open corner);
+  a building with no plot is boxed by `VillageInput.Shapes`, the chunk build's oriented boxes, never its axis-aligned bounds.
 - Runs of one plot get that plot's own frontage: the kind and colour S10 gives the house (same hash), so they meet; the
   region's 10-25 % of plots with none stay open. Runs under 1 m are dropped.
 - Gaps: every door of the tile (`VillageInput.Doors`, the chunk build's doors) whose way out reaches the line within

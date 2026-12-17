@@ -747,6 +747,26 @@ public static partial class VillagePlan
             return best;
         }
 
+        /// <summary>Every building whose box comes within <paramref name="margin"/> of the point, into <paramref name="into"/> (once each).</summary>
+        public void NearAll(Vector2 p, float margin, List<int> into)
+        {
+            int cx = (int)MathF.Floor(p.X / Cell), cz = (int)MathF.Floor(p.Y / Cell);
+            int reach = (int)Math.Ceiling(margin / Cell);
+            for (int z = cz - reach; z <= cz + reach; z++)
+                for (int x = cx - reach; x <= cx + reach; x++)
+                {
+                    if (x < 0 || z < 0 || x >= N || z >= N || _cells[z * N + x] is not { } list) continue;
+                    foreach (int i in list)
+                    {
+                        if (_hw[i] < 0 || into.Contains(i)) continue;
+                        var d = p - Centres[i];
+                        var u = _u[i];
+                        var v = new Vector2(-u.Y, u.X);
+                        if (Math.Abs(d.Dot(u)) - _hw[i] < margin && Math.Abs(d.Dot(v)) - _hd[i] < margin) into.Add(i);
+                    }
+                }
+        }
+
         /// <summary>A building's plan area (its box's), square metres; 0 for one with no box.</summary>
         public float Area(int i) => _hw[i] < 0 ? 0 : 4f * _hw[i] * _hd[i];
 

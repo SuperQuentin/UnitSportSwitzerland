@@ -260,6 +260,22 @@ public sealed class VillageDressingTests
     }
 
     [Fact]
+    public void AStreetDrawnInShortPiecesGetsAWholeEdgeNotADashedOne()
+    {
+        // a bend's polyline is many short pieces: the same street at z 500 in 1.5 m pieces
+        var points = new List<float>();
+        for (float x = 0; x <= 1000; x += 1.5f) points.AddRange([x, 0, 500]);
+        var roads = new RoadTile
+        {
+            Id = Tile,
+            Segments = [new RoadSegment { Class = RoadClass.Minor, Surface = RoadSurface.Paved, Width = 6f, Points = points.ToArray() }],
+        };
+        var fences = Edged(BackDoors(), roads).Where(i => Fronts.Contains(i.Kind)).ToList();
+        float edged = fences.Sum(f => f.Length);
+        Assert.True(edged > 0.6f * 14 * 20, $"only {edged:F0} m edged");
+    }
+
+    [Fact]
     public void AnUnmatchedBuildingOfAHousesSizeGetsAnEdgeAHallDoesNot()
     {
         float House(List<(Building B, Plot Fp)> row) => Edged(row, Street(500)).Where(i => Fronts.Contains(i.Kind)).Sum(i => i.Length);

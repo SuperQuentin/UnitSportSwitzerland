@@ -176,6 +176,8 @@ public static partial class VillagePlan
             {
                 if (!EdgedClass(s.Class) || (s.Flags & (RoadFlags.Tunnel | RoadFlags.Bridge)) != 0) continue;
                 float off = s.Width * 0.5f + Math.Max(s.Attributes.Left.Reach, s.Attributes.Right.Reach) + FenceToRoad;
+                // where each side's last run ended, for the next piece to go on from
+                Vector2? endedLeft = null, endedRight = null;
                 for (int k = 0; k + 1 < s.PointCount; k++)
                 {
                     var a = new Vector2(s.Points[k * 3], s.Points[k * 3 + 2]);
@@ -185,10 +187,12 @@ public static partial class VillagePlan
                     var dir = (b - a) / len;
                     var n = new Vector2(-dir.Y, dir.X);
                     // a piece with no house or block near it (fields, woods) is skipped whole
-                    if (!boxes.AnyWithin((a + b) * 0.5f, len * 0.5f + off + EdgeOwnerReach, Edged)) continue;
+                    if (!boxes.AnyWithin((a + b) * 0.5f, len * 0.5f + off + EdgeOwnerReach, Edged)) { endedLeft = endedRight = null; continue; }
                     foreach (float side in (ReadOnlySpan<float>)[-1f, 1f])
                     {
                         var outward = n * side;
+                        var goesOn = side < 0 ? endedLeft : endedRight;
+                        Vector2? ends = null;
                         int owner = -1, looked = -1, lookedAt = -100;
                         float from = 0, to = 0;
                         int steps = (int)(len / EdgeStep);
@@ -199,7 +203,7 @@ public static partial class VillagePlan
                             if (q <= steps)
                             {
                                 var p = a + dir * t + outward * off;
-                                if (Open(p, PlaceOf, InGap))
+                                if (Open(p, PlaceOf, InGap, goesOn))
                                 {
                                     // the plot's owner, looked up every OwnerEvery samples and after every break
                                     if (q - lookedAt >= OwnerEvery || looked < 0) { looked = EdgeOwner(p, outward); lookedAt = q; }
@@ -208,10 +212,15 @@ public static partial class VillagePlan
                                 else lookedAt = -100;
                             }
                             if (who == owner && who >= 0) { to = t; continue; }
-                            if (owner >= 0 && to - from >= EdgeMinRun)
+                            // a run may be short where it goes on from the previous piece's (a bend's pieces are short)
+                            if (owner >= 0 && (to - from >= EdgeMinRun || (goesOn != null && from == 0 && to > 0)))
+                            {
                                 EdgeRun(owner, a + outward * off, dir, from, to, outward, runEnds);
+                                if (q > steps) ends = a + outward * off + dir * to;
+                            }
                             owner = who; from = to = t;
                         }
+                        if (side < 0) endedLeft = ends; else endedRight = ends;
                     }
                 }
             }
@@ -241,6 +250,46 @@ public static partial class VillagePlan
             }
         }
 
+        private readonly List<int> _near = new();
+
+        /// <summary>
+        /// Whether a building stands within <see cref="BuildingClear"/> of the point: by its box first, then by its own footprint
+        /// (its triangles in plan), since an L-shaped block's box fills its open corner, the lawn in front of it.
+        /// </summary>
+        private bool Blocked(Vector2 p)
+        {
+            _near.Clear();
+            boxes.NearAll(p, BuildingClear, _near);
+            foreach (int i in _near)
+            {
+                var t = input.Tile.Buildings[i].Triangles;
+                if (t.Length < 9) return true;
+                for (int k = 0; k + 8 < t.Length; k += 9)
+                    if (TriangleDistance(p, new Vector2(t[k], t[k + 2]), new Vector2(t[k + 3], t[k + 5]), new Vector2(t[k + 6], t[k + 8])) < BuildingClear)
+                        return true;
+            }
+            return false;
+        }
+
+        /// <summary>The plan distance from a point to a triangle (0 inside it; a wall's flat triangle is its edges).</summary>
+        private static float TriangleDistance(Vector2 p, Vector2 a, Vector2 b, Vector2 c)
+        {
+            float d1 = Cross(b - a, p - a), d2 = Cross(c - b, p - b), d3 = Cross(a - c, p - c);
+            if ((d1 >= 0 && d2 >= 0 && d3 >= 0) || (d1 <= 0 && d2 <= 0 && d3 <= 0))
+                if (MathF.Abs(Cross(b - a, c - a)) > 1e-6f) return 0;
+            return MathF.Min(SegmentDistance(p, a, b), MathF.Min(SegmentDistance(p, b, c), SegmentDistance(p, c, a)));
+        }
+
+        private static float Cross(Vector2 u, Vector2 v) => u.X * v.Y - u.Y * v.X;
+
+        private static float SegmentDistance(Vector2 p, Vector2 a, Vector2 b)
+        {
+            var ab = b - a;
+            float l = ab.LengthSquared();
+            float t = l < 1e-9f ? 0 : Math.Clamp((p - a).Dot(ab) / l, 0, 1);
+            return (a + ab * t).DistanceTo(p);
+        }
+
         /// <summary>Samples between two owner lookups along a street's side (the owner is carried between them).</summary>
         private const int OwnerEvery = 4;
 
@@ -248,13 +297,15 @@ public static partial class VillagePlan
         /// Whether a point on a street's side may take a plot edge at all, by the cheap tests: inside the tile, no town, clear of
         /// buildings, other streets' edges (a junction, the inside of a bend, a parallel lane), gaps and what is already laid.
         /// </summary>
-        private bool Open(Vector2 p, Func<Vector2, Settlement> placeOf, Func<Vector2, bool> inGap)
+        private bool Open(Vector2 p, Func<Vector2, Settlement> placeOf, Func<Vector2, bool> inGap, Vector2? goesOn = null)
         {
             if (p.X < 0.3f || p.Y < 0.3f || p.X > ChunkFormat.TileSizeM - 0.3f || p.Y > ChunkFormat.TileSizeM - 0.3f) return false;
             // cheapest and most telling first: another street's edge, a building, a gap, what is laid; the settlement last
             if (roads.Edge(p) < FenceToRoad - 0.3f) return false;
-            if (boxes.Near(p, BuildingClear) >= 0) return false;
-            if (inGap(p) || Covered(p)) return false;
+            if (Blocked(p)) return false;
+            if (inGap(p)) return false;
+            // the run this street side's previous piece ended here goes on (a bend is many short pieces): its own cover does not stop it
+            if (!(goesOn is { } g && g.DistanceSquaredTo(p) < (CoverReach + 0.3f) * (CoverReach + 0.3f)) && Covered(p)) return false;
             return placeOf(p) != Settlement.Town;
         }
 
