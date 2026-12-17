@@ -101,4 +101,19 @@ public sealed class EngadinHousesTests
         try { Assert.NotEqual(RegionalLook.Engadin, Pick(House(12, 10, 1700))); }
         finally { EngadinHouses.Off = false; }
     }
+
+    [Fact]
+    public void About_half_the_old_engadin_houses_have_an_oriel_and_no_newer_one()
+    {
+        int old = 0;
+        for (uint seed = 0; seed < 400; seed++) if (EngadinHouses.HasOriel(RegionalLook.Engadin, 1650, seed)) old++;
+        Assert.InRange(old, 160, 240);
+        // undated counts as old; a farmhouse has one too
+        Assert.Contains(true, Enumerable.Range(0, 20).Select(i => EngadinHouses.HasOriel(RegionalLook.EngadinFarm, 0, (uint)i)));
+        for (uint seed = 0; seed < 100; seed++)
+        {
+            Assert.False(EngadinHouses.HasOriel(RegionalLook.Engadin, 1990, seed));
+            Assert.False(EngadinHouses.HasOriel(RegionalLook.Chalet, 1650, seed));
+        }
+    }
 }

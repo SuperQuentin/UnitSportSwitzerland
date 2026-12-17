@@ -115,4 +115,15 @@ public static class EngadinHouses
         if (storeys > NewStoreys || storeys == 0 && tall >= 13f || length > 25f) return RegionalLook.None;
         return ((seed * 2246822519u) >> 8) / 16777216f < 0.5f ? RegionalLook.Engadin : RegionalLook.None;
     }
+
+    /// <summary>The share of old Engadin houses with an oriel over the door (#2544; Guarda: about half its old houses).</summary>
+    public const float OrielShare = 0.5f;
+
+    /// <summary>
+    /// Whether an Engadin house has an oriel (Erker) over its door (#2544): an old one (before <see cref="OldBefore"/>, or
+    /// undated), by its seed, <see cref="OrielShare"/> of them. A newer house hangs its balconies there instead.
+    /// </summary>
+    public static bool HasOriel(RegionalLook look, int year, uint seed) =>
+        look is RegionalLook.Engadin or RegionalLook.EngadinFarm && year < OldBefore
+        && ((seed * 3266489917u) >> 8) / 16777216f < OrielShare;
 }
