@@ -1582,7 +1582,8 @@ public static partial class InteriorGenerator
     private static void ShopCounter(InteriorLayout l, List<(int Floor, RoomPlan Room, List<RectPlan> Placed, List<RectPlan> Blocked)> rooms, Random rng)
     {
         if (l.Furniture.Any(f => f.Type == FurnitureType.ShopCounter && f.Floor == l.Below)) return;
-        var ground = rooms.Where(x => x.Floor == l.Below)
+        // the convention's hotel keeps its till in the lobby (ConLobby); where that was full it goes in no other room, a ballroom is not a shop (#2342)
+        var ground = rooms.Where(x => x.Floor == l.Below && (!IsCon(l.Type) || x.Room.Type == RoomType.Lobby))
             .OrderByDescending(x => x.Room.Type is RoomType.Shop or RoomType.Garage).ThenByDescending(x => x.Room.Area).ToList();
         foreach (float width in new[] { 2.0f, 1.5f, 1.1f })
             foreach (var c in ground)
@@ -1750,12 +1751,15 @@ public static partial class InteriorGenerator
 
     /// <param name="sides">The walls to try, in order (default: back, left, right, front).</param>
     /// <param name="near">With <paramref name="sides"/>: the spot along the wall to stand nearest to.</param>
+    /// <param name="use">The convention's fixtures (#2342): the floor in front of the piece, this deep, must be free too (inside the room, off every piece and lane); 0 for any other.</param>
     private static void TryPlace(InteriorLayout l, int f, RoomPlan r, Piece p,
-        List<RectPlan> placed, List<RectPlan> blocked, Random rng, Side[]? sides = null, float near = float.NaN)
+        List<RectPlan> placed, List<RectPlan> blocked, Random rng, Side[]? sides = null, float near = float.NaN, float use = 0f)
     {
         const float inset = WallInset + 0.02f;
         // a floor decal is walked over; everything else must leave a way through (#680)
         bool solid = p.H > 0.05f;
+        // the convention's fixtures are used from their front: that floor is free, and kept free (#2342, InteriorValidator.Fixtures)
+        if (use == 0 && p.Wall && IsCon(l.Type)) use = InteriorValidator.Use(p.Type) ?? 0f;
         if (p.Wall)
         {
             // back wall first, then the sides, the front (door) wall last
@@ -1784,11 +1788,13 @@ public static partial class InteriorGenerator
                         _ => new RectPlan(r.X1 - inset - p.D, c - p.W / 2, r.X1 - inset, c + p.W / 2),
                     };
                     if (!Free(r, rect, placed, blocked, 0.05f) || solid && !KeepsWay(r, placed, rect)) continue;
+                    if (use > 0 && !UseFree(r, rect, side, use, placed, blocked)) continue;
                     // tall pieces stay out of windows
                     if (p.H > 1.0f && r.Openings.Any(o => o.Kind == OpeningKind.Window && o.Side == side && o.Edge == null
                         && Math.Abs(o.Center - c) < (o.Width + p.W) / 2)) continue;
                     int turns = side switch { Side.Front => 0, Side.Left => 1, Side.Back => 2, _ => 3 };
                     Add(l, f, p, rect, turns, placed);
+                    if (use > 0) blocked.Add(UseStrip(rect, side, use));
                     return;
                 }
             }
@@ -1812,6 +1818,22 @@ public static partial class InteriorGenerator
                         return;
                     }
         }
+    }
+
+    /// <summary>Whether the floor <paramref name="use"/> m in front of a piece against wall <paramref name="side"/> is in the room and free of pieces and lanes (<see cref="TryPlace"/>'s <c>use</c>).</summary>
+    private static RectPlan UseStrip(RectPlan rect, Side side, float use) => side switch
+    {
+        Side.Back => new RectPlan(rect.X0, rect.Z0 - use, rect.X1, rect.Z0),
+        Side.Front => new RectPlan(rect.X0, rect.Z1, rect.X1, rect.Z1 + use),
+        Side.Left => new RectPlan(rect.X1, rect.Z0, rect.X1 + use, rect.Z1),
+        _ => new RectPlan(rect.X0 - use, rect.Z0, rect.X0, rect.Z1),
+    };
+
+    private static bool UseFree(RoomPlan r, RectPlan rect, Side side, float use, List<RectPlan> placed, List<RectPlan> blocked)
+    {
+        var strip = UseStrip(rect, side, use);
+        if (strip.X0 < r.X0 || strip.X1 > r.X1 || strip.Z0 < r.Z0 || strip.Z1 > r.Z1) return false;
+        return !placed.Any(q => q.Overlaps(strip, 0.02f)) && !blocked.Any(q => q.Overlaps(strip, 0.02f));
     }
 
     private static void Add(InteriorLayout l, int f, Piece p, RectPlan rect, int turns, List<RectPlan> placed)

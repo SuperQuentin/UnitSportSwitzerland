@@ -16,7 +16,7 @@ namespace UnitSport.Interiors;
 public static partial class InteriorGenerator
 {
     /// <summary>Bumped when these rules change, so stored plans of the convention's buildings are planned again.</summary>
-    public const int ConRules = 2;
+    public const int ConRules = 3;
 
     /// <summary>Whether a building type is one of the convention's.</summary>
     public static bool IsCon(BuildingType t) => t is BuildingType.ConHotel or BuildingType.ConHostel;
@@ -34,36 +34,12 @@ public static partial class InteriorGenerator
             case RoomType.ConBar: ConBar(l, f, r, placed, blocked, rng); return true;
             case RoomType.DealersHall: ConDealers(l, f, r, placed, blocked, rng); return true;
             case RoomType.FurLounge: ConLounge(l, f, r, placed, blocked, rng); return true;
-            case RoomType.Conference: Tables(l, f, r, placed, blocked, 2.0f, 1.0f, 3.4f, 2.6f, plain: true); return true;
+            case RoomType.Conference: ConConference(l, f, r, placed, blocked, rng); return true;
             case RoomType.Dorm: ConDorm(l, f, r, placed, blocked, rng); return true;
+            case RoomType.Bedroom: ConBedroom(l, f, r, placed, blocked, rng); return true;
+            case RoomType.GastroKitchen: ConKitchen(l, f, r, placed, blocked, rng); return true;
             default: return false;
         }
-    }
-
-    /// <summary>The con desk by the door, a sofa and plants to wait on.</summary>
-    private static void ConLobby(InteriorLayout l, int f, RoomPlan r, List<RectPlan> placed, List<RectPlan> blocked, Random rng)
-    {
-        int before = l.Furniture.Count;
-        foreach (float w in new[] { Math.Clamp(r.Width * 0.5f, 2.4f, 4.0f), 3.0f, 2.4f })
-        {
-            TryPlace(l, f, r, new Piece(FurnitureType.ConDesk, w, 0.9f, 1.1f, true), placed, blocked, rng);
-            if (l.Furniture.Count > before) break;
-        }
-        TryPlace(l, f, r, new Piece(FurnitureType.Sofa, 2.0f, 0.9f, 0.8f, true), placed, blocked, rng);
-        TryPlace(l, f, r, new Piece(FurnitureType.Armchair, 0.9f, 0.9f, 0.8f, false), placed, blocked, rng);
-        for (int i = 0; i < 2; i++) TryPlace(l, f, r, new Piece(FurnitureType.Plant, 0.5f, 0.5f, 1.4f, true), placed, blocked, rng);
-    }
-
-    /// <summary>
-    /// The dining hall: a buffet counter on a wall and the tables across the floor, each a <see cref="FurnitureType.TableSet"/> (two long
-    /// tables to a row seat eight each), so a fondue or a raclette stands on any of them (<c>PotTables</c> reads a hall of this type
-    /// like a venue's guest room).
-    /// </summary>
-    private static void ConDining(InteriorLayout l, int f, RoomPlan r, List<RectPlan> placed, List<RectPlan> blocked, Random rng)
-    {
-        TryPlace(l, f, r, new Piece(FurnitureType.Counter, Math.Clamp(r.Width * 0.3f, 2.4f, 4.0f), 0.55f, 0.95f, true), placed, blocked, rng);
-        Tables(l, f, r, placed, blocked, 2.0f, 1.0f, 3.4f, 2.6f, plain: true);   // rows of one table, 1.4 m to walk between them
-        for (int i = 0; i < 2; i++) TryPlace(l, f, r, new Piece(FurnitureType.Plant, 0.5f, 0.5f, 1.4f, true), placed, blocked, rng);
     }
 
     /// <summary>The raised main stage on the far wall with its apron kept clear, the dance floor before it, the DJ booth and speakers, benches along the sides.</summary>
@@ -150,40 +126,14 @@ public static partial class InteriorGenerator
         }
     }
 
-    /// <summary>
-    /// A fursuit lounge: sofas and benches round the walls to rest on, armchairs and a low table, two standing fans (their blades are nodes that
-    /// turn), a hand dryer on the wall for a damp suit, plants and a rug.
-    /// </summary>
-    private static void ConLounge(InteriorLayout l, int f, RoomPlan r, List<RectPlan> placed, List<RectPlan> blocked, Random rng)
-    {
-        int sofas = Math.Clamp((int)(r.Area / 14f), 1, 4);
-        for (int i = 0; i < sofas; i++) TryPlace(l, f, r, new Piece(FurnitureType.Sofa, 2.0f, 0.9f, 0.8f, true), placed, blocked, rng);
-        for (int i = 0; i < 2; i++) TryPlace(l, f, r, new Piece(FurnitureType.Bench, 1.6f, 0.5f, 0.45f, true), placed, blocked, rng);
-        for (int i = 0; i < 2; i++) TryPlace(l, f, r, new Piece(FurnitureType.StandingFan, 0.5f, 0.5f, 1.5f, true), placed, blocked, rng);
-        int dryer = l.Furniture.Count;
-        TryPlace(l, f, r, new Piece(FurnitureType.HandDryer, 0.3f, 0.2f, 0.32f, true), placed, blocked, rng, [Side.Left, Side.Right, Side.Back]);
-        if (l.Furniture.Count > dryer) l.Furniture[^1].Lift = 1.05f;
-        TryPlace(l, f, r, new Piece(FurnitureType.Rug, Math.Min(3.0f, r.Width - 1.2f), Math.Min(2.0f, r.Depth - 1.2f), 0.02f, false), placed, blocked, rng);
-        for (int i = 0; i < 2; i++) TryPlace(l, f, r, new Piece(FurnitureType.Armchair, 0.9f, 0.9f, 0.8f, false), placed, blocked, rng);
-        TryPlace(l, f, r, new Piece(FurnitureType.CoffeeTable, 1.0f, 0.6f, 0.4f, false), placed, blocked, rng);
-        for (int i = 0; i < 2; i++) TryPlace(l, f, r, new Piece(FurnitureType.Plant, 0.5f, 0.5f, 1.4f, true), placed, blocked, rng);
-    }
-
-    /// <summary>A dorm: its bunks by area (2 to 8, 7 m2 a bunk, so that a larger room is roomier and not fuller) along the walls, a wardrobe.</summary>
-    private static void ConDorm(InteriorLayout l, int f, RoomPlan r, List<RectPlan> placed, List<RectPlan> blocked, Random rng)
-    {
-        int bunks = Math.Clamp((int)MathF.Round(r.Area / 7f), 2, 8);
-        for (int i = 0; i < bunks; i++) TryPlace(l, f, r, new Piece(FurnitureType.BunkBed, 0.9f, 2.0f, 1.7f, true), placed, blocked, rng);
-        TryPlace(l, f, r, new Piece(FurnitureType.Wardrobe, 1.2f, 0.6f, 1.9f, true), placed, blocked, rng);
-    }
-
     /// <summary>The way a piece faces, from its quarter turns (a piece's back is -Z at 0 turns, so its front is +Z).</summary>
     private static (float X, float Z) Facing(int turns) => (MathF.Sin(turns * MathF.PI / 2), MathF.Cos(turns * MathF.PI / 2));
 
     /// <summary>The convention pieces at the sizes this file places them, for the model viewer.</summary>
-    internal static readonly (FurnitureType Type, float W, float D, float H)[] ConPieces =
+    private static readonly Piece[] ConPieces =
     {
-        (FurnitureType.ConDesk, 3.2f, 0.9f, 1.1f), (FurnitureType.StandingFan, 0.5f, 0.5f, 1.5f),
+        new(FurnitureType.ConDesk, 3.2f, 0.9f, 1.1f, true), new(FurnitureType.StandingFan, 0.5f, 0.5f, 1.5f, true),
+        new(FurnitureType.ConChair, ChairSize, ChairSize, ChairH, false), new(FurnitureType.ServingCounter, 3.4f, 0.6f, 0.95f, true),
     };
 }
 
@@ -290,7 +240,7 @@ public static class ConPlaces
         int n = 0;
         foreach (var p in l.Furniture)
         {
-            if (p.Floor < 0 || p.Floor >= l.Floors.Count || p.Type is not (FurnitureType.TableSet or FurnitureType.BanquetteSet or FurnitureType.HighTable)) continue;
+            if (p.Floor < 0 || p.Floor >= l.Floors.Count || p.Type is not (FurnitureType.TableSet or FurnitureType.BanquetteSet or FurnitureType.HighTable or FurnitureType.ConChair)) continue;
             if (l.Floors[p.Floor].Rooms.Any(r => r.Type == RoomType.ConDining && r.Holds(p.X, p.Z))) n += ChairSeats.Of(p).Count();
         }
         return n;

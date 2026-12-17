@@ -34,6 +34,9 @@ public static class ChairSeats
         {
             case FurnitureType.Chair:
                 return [new Local(0, 0, 0.46f, 0, 1)];
+            case FurnitureType.ConChair:
+                // the convention's dining chair: its seat top at 0.46, its back to -Z, so that it faces +Z
+                return [new Local(0, 0, 0.46f, 0, 1)];
             case FurnitureType.Armchair:
                 return [new Local(0, 0.05f, 0.42f, 0, 1)];
             case FurnitureType.Sofa:

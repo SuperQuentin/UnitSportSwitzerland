@@ -36,9 +36,10 @@ public static class PotTables
         if (InteriorManager.Instance is { Current: { } l, CurrentNode: { } node })
             foreach (var p in l.Furniture)
             {
-                if (p.Type is not (FurnitureType.TableSet or FurnitureType.BanquetteSet or FurnitureType.HighTable)) continue;
+                // the convention's dining hall has plain tables with chairs round them (#2342)
+                if (p.Type is not (FurnitureType.TableSet or FurnitureType.BanquetteSet or FurnitureType.HighTable or FurnitureType.Table)) continue;
                 if (p.Floor < 0 || p.Floor >= l.Floors.Count) continue;
-                if (!l.Floors[p.Floor].Rooms.Any(r => (InteriorGenerator.DiningRoom(r.Type) || r.Type == RoomType.ConDining) && r.Holds(p.X, p.Z))) continue;
+                if (!l.Floors[p.Floor].Rooms.Any(r => (p.Type == FurnitureType.Table ? r.Type == RoomType.ConDining : InteriorGenerator.DiningRoom(r.Type) || r.Type == RoomType.ConDining) && r.Holds(p.X, p.Z))) continue;
                 Consider(node.ToGlobal(new Vector3(p.X, l.FloorY(p.Floor) + Math.Min(p.H, 1.1f), p.Z)));
             }
         Terrace.RemoveAll(t => !GodotObject.IsInstanceValid(t.Node) || !t.Node.IsInsideTree());
