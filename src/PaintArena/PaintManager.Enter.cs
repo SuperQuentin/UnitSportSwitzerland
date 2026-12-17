@@ -83,8 +83,7 @@ public partial class PaintManager
         // the origin to the arena first, so every number below is small and "up" is exact there; then the arena in the world as the anchor frame sees it
         var (anchorE, anchorN, _) = anchor.Lv95;
         OriginShifter.Instance?.ShiftTo(anchorE, anchorN);
-        var arena = Arena = ArenaNode.Create(layout);
-        arena.SetShadowShare(0f);   // the world's lights, not the sandbox's tuned sun
+        var arena = Arena = ArenaNode.Create(layout, inWorld: true);   // lit as the sandbox is, not by the valley's sun and sky
         if (Sync != null) arena.UseGrid(Sync.Grid.Shown);   // the server's paint and the player's own predictions
         (GetParent() ?? this).AddChild(arena);
         arena.GlobalTransform = origin.SinceAnchor(anchor.Ecef).Apply(Transform3D.Identity);
@@ -129,6 +128,7 @@ public partial class PaintManager
         _entering = false;
         if (!InMatch) return;
         InMatch = false;
+        CloseScreen();
         var me = LocalPlayer();
         if (me != null && IsInstanceValid(me)) me.PaintLeave();
         if (Play != null && IsInstanceValid(Play)) Play.QueueFree();
@@ -200,6 +200,7 @@ public partial class PaintManager
     private void ClientTick(double delta)
     {
         FightTick(delta);
+        if (InMatch) ScreenTick(Now);
         if (!InMatch || Mine == null || (_ghostTick -= delta) > 0) return;
         _ghostTick = 0.25;
         foreach (var m in Mine.Present)
