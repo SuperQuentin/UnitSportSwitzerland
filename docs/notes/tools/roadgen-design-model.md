@@ -30,6 +30,13 @@ file system, and a rebuild of only what an edit touches. `tools/RoadGen/Design/`
   - a track: `tracks` 1 or 2, `narrowGauge`, `onStreet` (TLM `auf_strasse`).
   The cross section is this **profile**: the class sizes it, the counts and toggles say what it holds, Swiss rules lay it out.
   Or it is **explicit** (#2113, below): a `profile` of strips on the road or a stretch, built as given.
+- **Hills** (#2515, `DesignHill`, null = none): a `ridge` line (one point: a round hill), `height`, a level `crest` (m either side of
+  the ridge) and a cosine `flank` to the foot, laid into the terrain (`DesignTerrain.Hill`, the higher of two). Every at-grade road and
+  track through one lies in its cutting (`Cutting`: level to 2 m past its edge, 1:1 above), square at a tunnel's end, so the hill stands
+  over the bore from its mouth. The foot must lie on built tiles (validated). The build writes each mouth's `.holes`
+  (`CompiledDesign.MouthHoles`: a tunnel end no other tunnel carries on, where the ground meets the bore; `TunnelCarver`'s punch, its
+  constants in `RoadTunnels`). A track's `structure` reaches its flags (a rail tunnel).
+- **Places** (#2515, `DesignPlace`, null = none): named points written into `places.json` after the signals (Tab finds them).
 - **Signals**: a lit junction, a `highway=traffic_signals` node at `at` or at each of `nodes` (a divided road's two
   carriageways); every node must be a road's end. `expect` (per compass arm, `L|T|R`) is a check, not an input.
 - **Crossings** (road, metres along, `kind` = OSM `crossing=*`, optional ordered `tags`), **tramStops**, **buildings**

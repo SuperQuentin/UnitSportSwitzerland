@@ -109,7 +109,73 @@ public sealed class CompiledDesign
         using (var fs = File.Create(Path.Combine(dir, HorizonFormat.FileName))) HorizonFormat.Encode(horizon, fs);
         File.WriteAllText(Path.Combine(dir, "manifest.json"), manifest.ToJson());
         foreach (var (id, bytes) in Region.Buildings) File.WriteAllBytes(Path.Combine(dir, BuildingFormat.FileName(id)), bytes);
+        foreach (var (id, cells) in MouthHoles())
+            using (var fs = File.Create(Path.Combine(dir, HoleFormat.FileName(id)))) HoleFormat.Encode(id, cells, fs);
         File.WriteAllText(Path.Combine(dir, PlaceIndex.FileName), Places.ToJson());
+    }
+
+    /// <summary>
+    /// The terrain quads each tunnel mouth opens (#2515, <c>TunnelCarver</c>'s punch in the real build): at a tunnel road's end that
+    /// carries on into no other tunnel, where the ground meets the bore (<see cref="RoadTunnels.AtSurface"/>), from half a quad in front
+    /// of it to <see cref="RoadTunnels.MouthInside"/> in, as wide as the bore. Per tile, its quads in order; none where no mouth is.
+    /// </summary>
+    public SortedDictionary<TileId, List<int>> MouthHoles()
+    {
+        var holes = new Dictionary<TileId, HashSet<int>>();
+        var ends = new Dictionary<(double, double), int>();
+        foreach (var r in Roads)
+            if ((r.Flags & RoadFlags.Tunnel) != 0)
+                foreach (var p in new[] { r.Points[0], r.Points[^1] }) ends[p] = ends.GetValueOrDefault(p) + 1;
+        var area = new HashSet<TileId>(Tiles);
+        foreach (var r in Roads)
+        {
+            if ((r.Flags & RoadFlags.Tunnel) == 0 || r.Points.Length < 2) continue;
+            double half = RoadFormat.TunnelWidth(r.Template.Class, r.Template.Flags) * 0.5;
+            float clear = RoadFormat.TunnelHeight(r.Template.Class);
+            double length = 0;
+            for (int i = 1; i < r.Points.Length; i++) length += DesignCompiler.Dist(r.Points[i - 1], r.Points[i]);
+            foreach (bool atStart in new[] { true, false })
+            {
+                var end = atStart ? r.Points[0] : r.Points[^1];
+                if (ends[end] != 1) continue;
+                double y = r.Height + r.RiseAt(atStart ? 0 : length);
+                if (!RoadTunnels.AtSurface(GroundAt(end.E, end.N), y, clear)) continue;
+                // inward, over the first metres of the line
+                var aim = end;
+                for (int k = 1; k < r.Points.Length; k++)
+                {
+                    aim = atStart ? r.Points[k] : r.Points[r.Points.Length - 1 - k];
+                    if (DesignCompiler.Dist(aim, end) >= RoadTunnels.MouthAim) break;
+                }
+                double d = DesignCompiler.Dist(aim, end);
+                if (d < 1e-9) continue;
+                double fx = (aim.E - end.E) / d, fy = (aim.N - end.N) / d, reach = Math.Max(half + RoadTunnels.MouthSide, RoadTunnels.MouthInside) + ChunkFormat.SpacingM;
+                const int quads = HoleFormat.QuadsPerSide;
+                for (int te = (int)Math.Floor((end.E - reach) / 1000); te <= (int)Math.Floor((end.E + reach) / 1000); te++)
+                    for (int tn = (int)Math.Floor((end.N - reach) / 1000); tn <= (int)Math.Floor((end.N + reach) / 1000); tn++)
+                    {
+                        var id = new TileId(te, tn);
+                        if (!area.Contains(id)) continue;
+                        for (int row = 0; row < quads; row++)
+                        {
+                            double cn = (tn + 1) * 1000.0 - (row + 0.5) * ChunkFormat.SpacingM;
+                            if (Math.Abs(cn - end.N) > reach) continue;
+                            for (int col = 0; col < quads; col++)
+                            {
+                                double ce = te * 1000.0 + (col + 0.5) * ChunkFormat.SpacingM;
+                                if (Math.Abs(ce - end.E) > reach) continue;
+                                double along = (ce - end.E) * fx + (cn - end.N) * fy, across = -(ce - end.E) * fy + (cn - end.N) * fx;
+                                if (!RoadTunnels.InMouth(along, across, half, ChunkFormat.SpacingM)) continue;
+                                if (!holes.TryGetValue(id, out var set)) holes[id] = set = new HashSet<int>();
+                                set.Add(HoleFormat.CellIndex(col, row));
+                            }
+                        }
+                    }
+            }
+        }
+        var sorted = new SortedDictionary<TileId, List<int>>(Comparer<TileId>.Create((a, b) => a.E != b.E ? a.E.CompareTo(b.E) : a.N.CompareTo(b.N)));
+        foreach (var (id, set) in holes) sorted[id] = set.Order().ToList();
+        return sorted;
     }
 
     /// <summary>The raw roads into <c>TEMP/roads_raw</c> (<see cref="RawRoads"/>) and the region's sources beside them.</summary>
@@ -215,6 +281,24 @@ public static class DesignCompiler
             if (r.IsTrack || r.Road.Rise is not { } rise || rise.Count != r.Points.Length || (r.Flags & (RoadFlags.Bridge | RoadFlags.Tunnel)) != 0) continue;
             terrain.Embankment(r.Points, rise, r.Template.Width * 0.5);
         }
+        // hills (#2515), every at-grade road and track through them in its cutting, square at a tunnel's mouth
+        if (design.Hills is { Count: > 0 } hills)
+        {
+            var built = new HashSet<TileId>(tiles);
+            foreach (var hill in hills) terrain.Hill(hill, hill.Ridge.Select(Lv95).ToList(), built.Contains);
+            var tunnelEnds = new HashSet<(double, double)>();
+            foreach (var r in roads)
+                if ((r.Flags & RoadFlags.Tunnel) != 0) { tunnelEnds.Add(r.Points[0]); tunnelEnds.Add(r.Points[^1]); }
+            foreach (var r in roads)
+            {
+                if ((r.Flags & (RoadFlags.Bridge | RoadFlags.Tunnel)) != 0) continue;
+                var rise = r.Road.Rise is { } rs && rs.Count == r.Points.Length ? rs : null;
+                // at least as wide as the class's tunnel: a mouth opens onto the cutting's floor, its slopes past the portal's face
+                double half = Math.Max(r.Template.Width, RoadFormat.TunnelWidth(r.Template.Class, r.Template.Flags)) * 0.5;
+                terrain.Cutting(r.Points, rise, half, tunnelEnds.Contains(r.Points[0]), tunnelEnds.Contains(r.Points[^1]));
+            }
+            terrain.LayHills();
+        }
 
         var buildingTiles = BuildingTilesOf(tiles, design.Buildings.Select(b => (Lv95(b.Min), Lv95(b.Max), b.Height, KindOf(b.Use))).ToList(), area.Ground);
         foreach (var tile in buildingTiles)
@@ -249,6 +333,11 @@ public static class DesignCompiler
             var (e, n) = Lv95(s.At);
             places.Places.Add(new Place { Name = s.Id, Canton = zones.CantonAt(e, n) ?? "", E = e, N = n, Kind = PlaceKind.Town });
         }
+        foreach (var p in design.Places ?? [])   // named places (#2515), after the signals
+        {
+            var (e, n) = Lv95(p.At);
+            places.Places.Add(new Place { Name = p.Id, Canton = zones.CantonAt(e, n) ?? "", E = e, N = n, Kind = PlaceKind.Town });
+        }
 
         return new CompiledDesign
         {
@@ -262,7 +351,9 @@ public static class DesignCompiler
     {
         bool track = road.Kind != DesignRoadKind.Road;
         var trackFlags = (road.Kind == DesignRoadKind.Tram ? RoadFlags.Tramway : RoadFlags.None)
-            | (road.Tracks == 2 ? RoadFlags.DoubleTrack : RoadFlags.None) | (road.NarrowGauge ? RoadFlags.NarrowGauge : RoadFlags.None);
+            | (road.Tracks == 2 ? RoadFlags.DoubleTrack : RoadFlags.None) | (road.NarrowGauge ? RoadFlags.NarrowGauge : RoadFlags.None)
+            // a track's structure (#2515: a rail tunnel), as the extractor reads kunstbaute for both
+            | (road.Structure is { } st ? RoadFormat.ParseFlags(null, st, null, "Falsch") : RoadFlags.None);
         var cls = track ? RoadClass.Railway : RoadFormat.ParseClass(road.Class);
         var surface = track ? RoadSurface.Unknown : RoadFormat.ParseSurface("Hart");
         var flags = track ? trackFlags : RoadFormat.ParseFlags(null, road.Structure, null, road.Divided ? "Wahr" : "Falsch");
