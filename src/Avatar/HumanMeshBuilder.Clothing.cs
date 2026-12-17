@@ -118,7 +118,7 @@ public static partial class HumanMeshBuilder
                 bool left = side < 0;
                 var (shoulder, elbow, wrist) = left ? (r.ShoulderL, r.ElbowL, r.WristL) : (r.ShoulderR, r.ElbowR, r.WristR);
                 using (s.Resting(ArmRest(r, left)))
-                    ArmDetail(s, fit.Shape, fit.Side * side, shoulder, elbow, wrist, side, top, o[WearSlot.Hands]);
+                    ArmDetail(s, fit.Shape, fit.Side * side, shoulder, elbow, wrist, side, top, o[WearSlot.Hands], HandGrip.Closes(r.Grip, left) ? r.Grip : GripId.None);
                 if (includeLegs)
                 {
                     var (hip, knee, ankle, toe) = left ? (r.HipL, r.KneeL, r.AnkleL, r.ToeL) : (r.HipR, r.KneeR, r.AnkleR, r.ToeR);
@@ -536,7 +536,7 @@ public static partial class HumanMeshBuilder
 
     /// <summary>What an arm has besides its colours: puffed or bell sleeves, a jacket's sleeve, cuffs, stripes, paw pads.</summary>
     private static void ArmDetail(MeshScratch s, Physique p, Vector3 outward, Vector3 shoulder, Vector3 elbow, Vector3 wrist,
-        float side, Garment? top, Garment? hands)
+        float side, Garment? top, Garment? hands, GripId grip = GripId.None)
     {
         var down = (elbow - shoulder).Normalized();
         if (top != null)
@@ -590,6 +590,11 @@ public static partial class HumanMeshBuilder
                 break;
             case GarmentShape.Fingerless:
                 LimbBand(s, shoulder, elbow, wrist, 1.70f, 1.78f, p, arm: true, 0.008f, h.B);
+                break;
+            case GarmentShape.Paws when grip != GripId.None:
+                // closed on a handle (#2546): the paw is a fist round it, as a suit's is, not a box that swallows the handle
+                HandPartLog?.Add((side < 0f ? "hand-L" : "hand-R", s.BodyTriangleCount, s.BodyTriangleCount));   // (its parts are this hand's, over the fist under it)
+                PawFist(s, elbow, wrist, side, h.A, HandGrip.Of(grip));
                 break;
             case GarmentShape.Paws:
             {

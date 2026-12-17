@@ -534,7 +534,9 @@ public static partial class HumanMeshBuilder
                 if (look.FurHands && look.Suit is { } paws && look.HandSkin is { } handSkin)
                 {
                     // under a suit's paw, the wearer's own hand on the same hand bone (the paw rides on a bone of its own, so it can come off)
-                    Hand(s, point ? wrist - r.PointDirR : elbow, wrist, side, Physique.Of(look.Build).Hand, handSkin, handSkin, point, grip, null, snug: true);
+                    // (not under a paw closed on a handle: that one is the hand, and the wearer's own would only show through it, #2546)
+                    if (point || grip == GripId.None)
+                        Hand(s, point ? wrist - r.PointDirR : elbow, wrist, side, Physique.Of(look.Build).Hand, handSkin, handSkin, point, grip, null, snug: true);
                     if (!point)
                         using (FurOf(s, look, FursuitRegion.HandsPaws))
                         using (s.Resting(ArmRest(r, left) with { Part = left ? PartGloveL : PartGloveR }))
