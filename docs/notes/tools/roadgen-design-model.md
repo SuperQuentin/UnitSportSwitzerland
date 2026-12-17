@@ -39,7 +39,9 @@ file system, and a rebuild of only what an edit touches. `tools/RoadGen/Design/`
 - **Places** (#2515, `DesignPlace`, null = none): named points written into `places.json` after the signals (Tab finds them).
 - **Signals**: a lit junction, a `highway=traffic_signals` node at `at` or at each of `nodes` (a divided road's two
   carriageways); every node must be a road's end. `expect` (per compass arm, `L|T|R`) is a check, not an input.
-- **Crossings** (road, metres along, `kind` = OSM `crossing=*`, optional ordered `tags`), **tramStops**, **buildings**
+- **Crossings** (road, metres along, `kind` = OSM `crossing=*`, optional ordered `tags`), **tramStops**, **busStops** (#2514:
+  `at`, `toward` the way the buses drive, `side` 1 right / -1 left; compiled to `transit_lines.json`, one stop-only line each,
+  no trip), **buildings**
   (axis-aligned boxes and a height), **zones** (km tile, canton: the heads, plates and poles differ per canton, #1038).
 - **Source** (#2090): an imported design's `source` (OSM: the attribution and link the ODbL asks a page to show, the box, the
   projection and how to map back; `osm-design-import`). Null for a drawn design.
