@@ -49,6 +49,9 @@ public readonly record struct DoorSpot(int Index, Vector3 Position, Vector3 Outw
     /// <summary>What it sells, if it is a shop (#273, <see cref="BuildingFootprint.ShopOf"/>): a sign over the door, a counter inside.</summary>
     public Loot.ShopType Shop { get; init; }
 
+    /// <summary>The convention building the door is on (#2342, <see cref="InteriorGenerator.IsCon"/>), so its street door can be found; none elsewhere.</summary>
+    public BuildingType Landmark { get; init; }
+
     /// <summary>
     /// The entertainment venue the building is (#1232): one more than its index for <see cref="Venues.At"/>,
     /// 0 for none (so a default spot is none). On the main door, like <see cref="Shop"/>: its neon sign hangs there;
@@ -408,10 +411,11 @@ public static class BuildingFootprint
             // its main door only, or a long shop front would grow a sign per entrance
             // the venue the building is hangs its sign on the main door, unless it has a door of its own (#1292)
             int venue = types.VenueOf(i) + 1;
+            var landmark = InteriorGenerator.IsCon(types.TypeOf(i)) ? types.TypeOf(i) : BuildingType.None;
             if (fp != null && fp.Door.Venue != venue && fp.Extra.Any(e => e.Venue == venue)) venue = 0;
             doors.Add((fp?.Door ?? new DoorSpot(i, Vector3.Zero, Vector3.Forward, 0f, 0f)) with
             {
-                Kind = kind, Bank = fp != null && IsBank(fp), Shop = shop, Venue = venue,
+                Kind = kind, Landmark = landmark, Bank = fp != null && IsBank(fp), Shop = shop, Venue = venue,
                 Top = types.VenueOf(i) >= 0 ? tile.Buildings[i].MaxY : 0f,
                 Place = fp != null ? StreetShops.PlaceAt(tile, fp.Door.Position.X, fp.Door.Position.Z) : default,
                 BuildingTop = tile.Buildings[i].MaxY,
@@ -419,7 +423,7 @@ public static class BuildingFootprint
             });
             if (fp == null) continue;
             foreach (var extra in fp.Extra)
-                doors.Add(extra with { Kind = kind, Place = StreetShops.PlaceAt(tile, extra.Position.X, extra.Position.Z), BuildingTop = tile.Buildings[i].MaxY });
+                doors.Add(extra with { Kind = kind, Landmark = landmark, Place = StreetShops.PlaceAt(tile, extra.Position.X, extra.Position.Z), BuildingTop = tile.Buildings[i].MaxY });
         }
         return doors.ToArray();
     }

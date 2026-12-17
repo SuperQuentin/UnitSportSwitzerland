@@ -141,6 +141,7 @@ in VR, **new** planned VR-native way. The work is tracked in #440 (prompts #435,
 | track a place, pin, travel point (#1226) | the card's Track / A on it | ok: laser + trigger on Track | keep |
 | travel from the map or the Journal (#1226) | the card's / board's Travel / A | ok: laser + trigger | keep; the phone's map app does not list network points yet |
 | furry convention: "Travel to FursPaws" on the Journal's Festival tab (#2342) | J › Festival tab, click / D-pad to the button, A | ok: wrist menu › Journal, laser + trigger | keep |
+| furry convention: "Find your way" on the same tab: Track / Stop tracking for the event on now or a picked place (#2342) | J › Festival tab, click / D-pad to the button, A | ok: wrist menu › Journal, laser + trigger; the marker is the `Label3D` of `TargetMarker` | keep |
 | compass (#1226) | the HUD strip (free roam) | new: the watch's bezel turns its N north, an amber notch toward the target, the distance on the dial; the target as a billboard, a tick within 100 m | keep (headset playtest: open question 6) |
 | place card: Track / Show on map / Show in Atlas (#1224) | the card's buttons / A on them | ok: laser + trigger | keep |
 | character_menu (the figure editor, #1127) | P on foot / quick menu › Character, Start › Character | ok: the quick menu ring aimed by the hand, the pause menu; the page by pointer | keep |

@@ -1143,7 +1143,11 @@ public partial class InteriorManager : Node3D, Core.IOriginContainer, Core.IOrig
     /// </summary>
     public void OnOriginShifted(Core.OriginShift shift)
     {
-        foreach (var link in _links.Values) link.Shift(shift);
+        foreach (var link in _links.Values)
+        {
+            link.Shift(shift);
+            DoorPortals.Moved(link);
+        }
         foreach (var plan in _boxes.Keys.ToList())
             if (_boxes[plan] is { } box) _boxes[plan] = box with { Center = shift.Point(box.Center) };
     }

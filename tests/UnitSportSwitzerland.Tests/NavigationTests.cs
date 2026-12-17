@@ -394,6 +394,11 @@ public class CompassMathTests
         Assert.True(d.X < 0);
         Assert.Equal(Vector2.Down, NavMath.OffscreenDir(screen / 2, screen, behind: true));
         Assert.True(NavMath.Size(5000) > NavMath.Size(10));
+        // a beacon (#2342): low at the door, high from far, never lower as one goes away
+        Assert.Equal(2.8f, NavMath.BeaconHeight(10, 2.8f), 3);
+        Assert.Equal(40f, NavMath.BeaconHeight(400, 2.8f), 3);
+        Assert.Equal(40f, NavMath.BeaconHeight(5000, 2.8f), 3);
+        Assert.True(NavMath.BeaconHeight(100, 2.8f) < NavMath.BeaconHeight(200, 2.8f));
         // straight behind: down; behind and to the right: down and right
         Assert.Equal(Vector2.Down, NavMath.BehindDir(0, 50));
         var br = NavMath.BehindDir(30, 50);

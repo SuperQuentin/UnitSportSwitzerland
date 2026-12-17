@@ -20,15 +20,6 @@ public static class BuildingOcclusion
     /// <summary>Cells per tile side: 125 m, about a city block and the streets round it.</summary>
     public const int Cells = 8;
 
-    /// <summary>A building is an occluder when its roof covers at least this share of its plan box.</summary>
-    public const float MinFill = 0.85f;
-
-    /// <summary>
-    /// How far inside its walls an occluder stands, m: never in front of anything standing against
-    /// the wall (a parked car, a sign, a door's leaf), and clear of the PS1 vertex snap.
-    /// </summary>
-    public const float Inset = 0.5f;
-
     /// <summary>
     /// The mesh's triangles sorted into <see cref="Cells"/>² cells by centroid (x east, z south,
     /// tile-local). A building across a cell edge is split between two instances, which draw it
@@ -71,10 +62,9 @@ public static class BuildingOcclusion
     }
 
     /// <summary>
-    /// The tile's buildings as occluders, tile-local: for each one whose roof covers most of its
-    /// plan box, that box shrunk by <see cref="Inset"/>, from its floor to its eave (walls and a
-    /// flat top). An L or a U is left out rather than drawn as the box round it, which would hide
-    /// whatever stands in its courtyard. Null when no building qualifies.
+    /// The tile's buildings as occluders, tile-local: for each one the box inside it that hides the most
+    /// (<see cref="OccluderBox"/>; walls and a flat top). Never the box round an L, a U or a building of diagonal
+    /// wings, which would hide whatever stands in its courtyard or before its walls. Null when no building qualifies.
     /// </summary>
     public static (Vector3[] Vertices, int[] Indices)? Occluders(BuildingTile tile)
     {
@@ -90,14 +80,10 @@ public static class BuildingOcclusion
             if (!BuildingMeshBuilder.Drawn(b)) continue;
             // nor is a ruin, drawn as its broken walls (#859)
             if (types.HasCastles && BuildingMeshBuilder.RebuiltRuin(tile, types, i)) continue;
-            float w = box.Width - 2 * Inset, d = box.Depth - 2 * Inset;
-            float bottom = b.MinY + Inset, top = box.Eave - Inset;
-            if (w < 3f || d < 3f || top - bottom < 2.5f) continue;
-            if (RoofArea(b) < MinFill * box.Area) continue;
+            if (OccluderBox.Of(b, box) is not var (c, halfW, halfD, bottom, top)) continue;
 
-            var u = box.AxisU * (w / 2);
-            var vAxis = box.AxisV * (d / 2);
-            var c = box.Center;
+            var u = box.AxisU * halfW;
+            var vAxis = box.AxisV * halfD;
             Vector2[] corners = { c - u - vAxis, c + u - vAxis, c + u + vAxis, c - u + vAxis };
             int b0 = verts.Count;
             foreach (var p in corners) verts.Add(new Vector3(p.X, bottom, p.Y));
@@ -111,21 +97,5 @@ public static class BuildingOcclusion
             idx.AddRange(new[] { b0 + 4, b0 + 5, b0 + 6, b0 + 4, b0 + 6, b0 + 7 });
         }
         return verts.Count == 0 ? null : (verts.ToArray(), idx.ToArray());
-    }
-
-    /// <summary>The plan area of a building's upward-facing triangles: its roofs, seen from above.</summary>
-    private static float RoofArea(Building b)
-    {
-        var t = b.Triangles;
-        float area = 0f;
-        for (int i = 0; i + 8 < t.Length; i += 9)
-        {
-            var p0 = new Vector3(t[i], t[i + 1], t[i + 2]);
-            var n = (new Vector3(t[i + 3], t[i + 4], t[i + 5]) - p0).Cross(new Vector3(t[i + 6], t[i + 7], t[i + 8]) - p0);
-            float len = n.Length();
-            if (len < 1e-6f || Math.Abs(n.Y) / len < BuildingTriangles.RoofNormalY) continue;
-            area += Math.Abs(n.Y) * 0.5f;
-        }
-        return area;
     }
 }
