@@ -156,6 +156,16 @@ public sealed class GameSettings
     /// <summary>No hover tilts, pops or ambient animation in the menus (#1135): plain fades only.</summary>
     public bool ReduceMotion { get; set; }
 
+    /// <summary>The best concert pogo combo, kept between sessions (#2501): a new best plays a special move (<c>concert/sing-along</c>).</summary>
+    public int PogoBest { get; set; }
+
+    /// <summary>Keeps a new best pogo combo: written alone into the file (a command-line run's other values stay out), never in a test run (#1411).</summary>
+    public static void SavePogoBest(int best)
+    {
+        Current.PogoBest = best;
+        if (!TestRun) SaveOnly(nameof(PogoBest), System.Text.Json.Nodes.JsonValue.Create(best)!);
+    }
+
     /// <summary>
     /// Generate the terrain there is no data for, blended into the real tiles beside it
     /// (<see cref="Terrain.FallbackChunkSource"/>). Off leaves void past the real region; offline on a
