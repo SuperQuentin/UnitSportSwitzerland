@@ -6,7 +6,7 @@ using Godot;
 namespace UnitSport.Core;
 
 /// <summary>
-/// <c>--interopstress &lt;mode&gt; [seconds]</c> (#2519): Godot's C# glue from worker threads, hard, while the main thread
+/// <c>--interopstress &lt;mode&gt; [seconds] [workers] [busy|idle|reads|disposed|getonly|plain|churn]</c> (#2519): Godot's C# glue from worker threads, hard, while the main thread
 /// reads and reshapes a node with hundreds of children as <c>InterestService</c> does. One crash class (0xC0000005 in
 /// <c>godotsharp_array_size</c>, <c>ArrayMesh..ctor</c>, <c>MultiMesh..ctor</c>, <c>Label3D..ctor</c>, a
 /// <c>StringName</c>'s finalizer) came once in 5-10 London runs; this asks for it in minutes, one suspect at a time:
@@ -29,6 +29,7 @@ public partial class InteropStressCheck : Node
     private Task[] _workers = [];
     private long _arrays, _objects, _names, _reads;
     private int _turn;
+    private bool _readMain = true, _churn = true, _dispose, _getOnly, _plain;
 
     public override void _Ready()
     {
@@ -37,7 +38,10 @@ public partial class InteropStressCheck : Node
         _holder = new Node { Name = "StressHolder" };
         AddChild(_holder);
         for (int i = 0; i < 400; i++) _holder.AddChild(new Node3D { Name = $"c{i}" });
-        int n = Math.Max(2, System.Environment.ProcessorCount - 2);
+        int n = (int)(CmdArgs.Double("--interopstress", 3) ?? Math.Max(2, System.Environment.ProcessorCount - 2));
+        var main = CmdArgs.Value("--interopstress", 4, notFlag: true) ?? "busy";
+        (_readMain, _churn, _dispose) = (main is "busy" or "reads" or "disposed" or "getonly", main is "busy" or "churn", main == "disposed");
+        (_getOnly, _plain) = (main == "getonly", main == "plain");
         _started = Time.GetTicksMsec() / 1000.0;
         var token = _stop.Token;
         _workers = new Task[n];
@@ -46,7 +50,7 @@ public partial class InteropStressCheck : Node
             int seed = w;
             _workers[w] = Task.Factory.StartNew(() => Work(seed, token), TaskCreationOptions.LongRunning);
         }
-        GD.Print($"[interopstress] mode {_mode}, {n} workers, {_seconds:F0} s");
+        GD.Print($"[interopstress] mode {_mode}, {n} workers, {_seconds:F0} s, main thread reads {_readMain} (disposed {_dispose}), churn {_churn}");
     }
 
     private void Work(int seed, CancellationToken token)
@@ -88,16 +92,31 @@ public partial class InteropStressCheck : Node
     public override void _Process(double delta)
     {
         // InterestService's read, many times a frame, and a few children in and out so the array changes
-        for (int k = 0; k < 20; k++)
+        for (int k = 0; k < (_readMain ? 20 : 0); k++)
         {
             int count = 0;
-            foreach (var child in _holder.GetChildren()) if (child is Node3D) count++;
+            var children = _holder.GetChildren();
+            if (_getOnly) { _reads++; continue; }
+            foreach (var child in children) if (child is Node3D) count++;
+            // disposed here, on the main thread, or left to the finalizer thread as most callers do
+            if (_dispose) ((Godot.Collections.Array)children).Dispose();
             _reads += count;
         }
-        var last = _holder.GetChild(_holder.GetChildCount() - 1);
-        _holder.RemoveChild(last);
-        last.Free();
-        _holder.AddChild(new Node3D { Name = $"n{_turn++}" });
+        // the worker's own kind of work on the main thread: untyped arrays, no nodes
+        for (int k = 0; k < (_plain ? 200 : 0); k++)
+        {
+            using var a = new Godot.Collections.Array();
+            a.Resize((int)Mesh.ArrayType.Max);
+            a[(int)Mesh.ArrayType.Vertex] = new Vector3[64];
+            _reads += a[(int)Mesh.ArrayType.Vertex].AsVector3Array().Length;
+        }
+        if (_churn)
+        {
+            var last = _holder.GetChild(_holder.GetChildCount() - 1);
+            _holder.RemoveChild(last);
+            last.Free();
+            _holder.AddChild(new Node3D { Name = $"n{_turn++}" });
+        }
 
         double now = Time.GetTicksMsec() / 1000.0;
         if (now - _started < _seconds) return;
