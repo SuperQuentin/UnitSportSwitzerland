@@ -46,7 +46,7 @@ public partial class PaintNetProbe
         GD.Print($"{Log} arena at {arena.GlobalPosition} visible {arena.IsVisibleInTree()}, mesh {(mi == null ? "none" : $"{mi.GetAabb()} layers {mi.Layers} visible {mi.IsVisibleInTree()} material {mi.Mesh?.SurfaceGetMaterial(0)}")}; camera {cam?.GlobalPosition} cull {cam?.CullMask}");
     }
 
-    private async Task Shot(string name)
+    private new async Task Shot(string name)
     {
         await Frames2(12);
         string dir = ProjectSettings.GlobalizePath("res://test_output/paint_enter");

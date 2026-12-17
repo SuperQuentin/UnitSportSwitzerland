@@ -58,7 +58,7 @@ public partial class PaintShots : Node3D
     /// <summary>Launches a shot from <paramref name="from"/> along <paramref name="dir"/> (arena-local). Drops the oldest when the pool is full.</summary>
     public void Fire(Vector3 from, Vector3 dir, PaintTeam team, float speed, float spread, bool fromTarget = false, float floatTime = PaintTuning.ShotFloatTime, float charge = 0f)
     {
-        int i = Free();
+        int i = FreeSlot();
         ref var s = ref _shots[i];
         s = new Shot
         {
@@ -76,7 +76,7 @@ public partial class PaintShots : Node3D
     /// </summary>
     public void Launch(in PaintArc arc, ushort seq = 0, bool drawOnly = false)
     {
-        int i = Free();
+        int i = FreeSlot();
         _shots[i] = new Shot
         {
             Live = true, DrawOnly = drawOnly, Seq = seq, Pos = arc.Pos, Origin = arc.Pos, Team = arc.Team, Arc = arc,
@@ -91,7 +91,7 @@ public partial class PaintShots : Node3D
     {
         for (int k = 0; k < count; k++)
         {
-            int i = Free();
+            int i = FreeSlot();
             float a = (PaintBallistics.Next(ref _rng) % 1000) / 1000f * MathF.Tau, up = 3f + (PaintBallistics.Next(ref _rng) % 1000) / 250f;
             float out_ = 1.5f + (PaintBallistics.Next(ref _rng) % 1000) / 330f;
             _shots[i] = new Shot { Live = true, Debris = true, Pos = at, Origin = at, Team = team, Life = 0.9f, Vel = new Vector3(MathF.Cos(a) * out_, up, MathF.Sin(a) * out_) };
@@ -105,7 +105,7 @@ public partial class PaintShots : Node3D
         for (int i = 0; i < _shots.Length; i++) Kill(i);
     }
 
-    private int Free()
+    private int FreeSlot()
     {
         int oldest = 0;
         for (int i = 0; i < _shots.Length; i++)
