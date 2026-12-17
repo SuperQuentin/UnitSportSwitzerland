@@ -77,7 +77,9 @@ public static partial class TileRewriter
             double best = FarStraight;
             for (int j = 0; j < jp.Arms.Count; j++)
             {
-                if (j == k || jp.Arms[j].Axis is not { } ja) continue;
+                // (#2505) an exit carries lanes away: where carriageways are split (Highbury Ave N at Oxford St E, 7 arms) the
+                // opposite carriageway, arriving only, lies as straight ahead, and its kerb put the pole on the median
+                if (j == k || jp.Arms[j].Axis is not { } ja || j < arms.Count && !arms[j].Out) continue;
                 double mj = jp.Core.Mouths.First(m => m.Arm == jp.Arms[j].Arm).Station;
                 if (ja.DirAt(mj).Dot(travel) is var d && d > best) (best, exit) = (d, j);
             }

@@ -612,13 +612,112 @@ public static class PaintEmitter
     /// (#639): one height for the whole arrow put the head of one on a climbing approach under the
     /// road, where it vanished up close. Across the arrow the road is level.
     /// </summary>
-    public static RoadPaint Arrow(double x, double y, double z, double fx, double fz, PaintArrow kind, double tipY)
+    public static RoadPaint Arrow(double x, double y, double z, double fx, double fz, PaintArrow kind, double tipY) =>
+        Arrow(x, y, z, fx, fz, kind, tipY, ArrowShapes[kind]);
+
+    /// <summary>
+    /// OTM Book 11 Fig. 53's turn arrow (#2505), turning right, read off the figure's grid (15 cm across, 30 cm along): (across from
+    /// its left edge, along from its tail) in metres, round the outline. A 0.27 m shaft rises 3.3 m and bends a quarter round into a
+    /// head pointing square to the side, its tip 1.34 m from the shaft's outer edge; 6.0 m long. The Swiss left arrow's head turns
+    /// 45 degrees forward and reads as straight on from a driver's eye (the user's London trailer, shot 7).
+    /// </summary>
+    private static readonly double[] OtmTurnOutline =
+    [
+        0.025, 0, 0.025, 3.31, 0.067, 3.72, 0.123, 3.92, 0.228, 4.14, 0.350, 4.30, 0.473, 4.41, 0.613, 4.44, 0.817, 4.41,
+        0.697, 5.99, 1.342, 3.89, 0.754, 1.61, 0.831, 2.98, 0.683, 3.03, 0.578, 3.00, 0.456, 2.87, 0.350, 2.66, 0.291, 2.44,
+        0.291, 0,
+    ];
+
+    /// <summary>The OTM turn arrows (#2505): <see cref="OtmTurnOutline"/> centred across the lane, the left one its mirror.</summary>
+    private static readonly Dictionary<PaintArrow, (Vec2[] Points, int[] Triangles)> OtmTurnShapes = new()
+    {
+        [PaintArrow.Right] = OtmTurnShape(mirror: false),
+        [PaintArrow.Left] = OtmTurnShape(mirror: true),
+    };
+
+    /// <summary>The OTM outline as (forward, left) from the tail's middle, wound as <see cref="ArrowShapes"/>' turn of the same way.</summary>
+    private static (Vec2[] Points, int[] Triangles) OtmTurnShape(bool mirror)
+    {
+        int n = OtmTurnOutline.Length / 2;
+        double lo = double.MaxValue, hi = double.MinValue;
+        for (int i = 0; i < n; i++) (lo, hi) = (Math.Min(lo, OtmTurnOutline[i * 2]), Math.Max(hi, OtmTurnOutline[i * 2]));
+        var pts = new Vec2[n];
+        for (int i = 0; i < n; i++)
+        {
+            double across = OtmTurnOutline[i * 2] - (lo + hi) * 0.5;   // to the right of the middle
+            pts[i] = new Vec2(OtmTurnOutline[i * 2 + 1], mirror ? across : -across);
+        }
+        // the same winding as the Swiss arrow of this way, so the two draw alike
+        var swiss = ArrowShapes[mirror ? PaintArrow.Left : PaintArrow.Right].Points;
+        if (Math.Sign(SignedArea(pts)) != Math.Sign(SignedArea(swiss))) Array.Reverse(pts);
+        return (pts, Junctions.EarClip.Triangulate(pts).ToArray());
+    }
+
+    private static double SignedArea(IReadOnlyList<Vec2> p)
+    {
+        double a = 0;
+        for (int i = 0; i < p.Count; i++) a += p[i].X * p[(i + 1) % p.Count].Y - p[(i + 1) % p.Count].X * p[i].Y;
+        return a * 0.5;
+    }
+
+    /// <summary>
+    /// A turn-only arrow (left or right) as OTM Book 11 Fig. 53 draws it (#2505, <c>MarkingRules.OtmTurnArrows</c>): the
+    /// <see cref="Arrow"/> it replaces read back off its vertices (its tail, its way and its heights, a turn and a shift of the
+    /// shape) and redrawn there in <see cref="OtmTurnShapes"/>' outline. Null for any other paint, or one that is not such an arrow.
+    /// </summary>
+    public static RoadPaint? OtmTurnArrow(RoadPaint arrow)
+    {
+        if (arrow.Type != PaintType.Arrow || arrow.Shape != PaintShape.Triangles) return null;
+        var kind = (PaintArrow)arrow.Variant;
+        if (!OtmTurnShapes.TryGetValue(kind, out var otm) || !ArrowShapes.TryGetValue(kind, out var swiss)) return null;
+        var v = arrow.Vertices;
+        var pts = swiss.Points;
+        int n = pts.Length;
+        if (v.Length != n * 3) return null;
+        // the shape's (forward, left) onto the tile's (x, z): x = tx + fx·F + fz·L, z = tz + fz·F - fx·L
+        double pf = 0, pl = 0, wx = 0, wz = 0;
+        for (int i = 0; i < n; i++) { pf += pts[i].X; pl += pts[i].Y; wx += v[i * 3]; wz += v[i * 3 + 2]; }
+        pf /= n; pl /= n; wx /= n; wz /= n;
+        double sx = 0, sz = 0;
+        for (int i = 0; i < n; i++)
+        {
+            double af = pts[i].X - pf, al = pts[i].Y - pl, bx = v[i * 3] - wx, bz = v[i * 3 + 2] - wz;
+            sx += af * bx - al * bz;
+            sz += al * bx + af * bz;
+        }
+        double len = Math.Sqrt(sx * sx + sz * sz);
+        if (len < 1e-9) return null;
+        double fx = sx / len, fz = sz / len;
+        double tx = wx - (fx * pf + fz * pl), tz = wz - (fz * pf - fx * pl);
+        // the heights run from the tail's to the tip's along the arrow: the line through them
+        double mf = 0, my = 0, sff = 0, sfy = 0;
+        for (int i = 0; i < n; i++) { mf += pts[i].X; my += v[i * 3 + 1]; }
+        mf /= n; my /= n;
+        for (int i = 0; i < n; i++) { sff += (pts[i].X - mf) * (pts[i].X - mf); sfy += (pts[i].X - mf) * (v[i * 3 + 1] - my); }
+        double slope = sff > 1e-9 ? sfy / sff : 0, y0 = my - slope * mf;
+        // not an arrow drawn by Arrow (moved, scaled or bent since): left as it is
+        for (int i = 0; i < n; i++)
+        {
+            double ex = tx + fx * pts[i].X + fz * pts[i].Y - v[i * 3], ez = tz + fz * pts[i].X - fx * pts[i].Y - v[i * 3 + 2];
+            if (ex * ex + ez * ez > 0.05 * 0.05) return null;
+        }
+        var redrawn = Arrow(tx, y0, tz, fx, fz, kind, y0 + slope * ArrowLength, otm);
+        return new RoadPaint
+        {
+            Shape = redrawn.Shape, Type = redrawn.Type, Variant = redrawn.Variant, Rgba = arrow.Rgba, Width = arrow.Width, Dash = arrow.Dash,
+            Gap = arrow.Gap, Vertices = redrawn.Vertices, Indices = redrawn.Indices, Segment = arrow.Segment, Offset = arrow.Offset,
+            From = arrow.From, To = arrow.To, Transition = arrow.Transition, Boundary = arrow.Boundary,
+        };
+    }
+
+    private static RoadPaint Arrow(double x, double y, double z, double fx, double fz, PaintArrow kind, double tipY,
+        (Vec2[] Points, int[] Triangles) shape)
     {
         double len = Math.Sqrt(fx * fx + fz * fz);
         fx /= len; fz /= len;
         // the driver's left, X east and Z south: forward (fx, fz) turned a quarter to the left
         double lx = fz, lz = -fx;
-        var (pts, tris) = ArrowShapes[kind];
+        var (pts, tris) = shape;
         var v = new float[pts.Length * 3];
         for (int i = 0; i < pts.Length; i++)
         {

@@ -146,8 +146,10 @@ public static class TransitionPaint
                 // a profile's own centre line (#2223, OTM Book 11 s. 3.3): yellow, two lines where solid
                 var r = street.Marking;
                 bool solid = run.Style == Style.CentreSolid;
-                // no broken centre line (#2441): one solid line where the Swiss would break it
-                bool one = !solid && r.SolidCentre;
+                // no broken centre line (#2441): one solid line where the Swiss would break it; and (#2505, OTM Book 11 Fig. 8 (b): a
+                // two-way low-speed urban street has one yellow line, solid or broken) one line too where it turns solid before a stop
+                // line or beside a pocket on a street whose own line is one: the street keeps one line up to its junction
+                bool one = r.SolidCentre && (!solid || !street.SolidCentre);
                 foreach (float d in one ? [0f] : r.CentreOffsets(solid))
                     m.Lines.Add(new TransitionLine(key.Item1, key.Item2 + d, run.From, at, r.CentreType(solid || one), r.CentreRgba, r.LineWidth,
                         solid || one ? 0 : street.Dash, solid || one ? 0 : street.Gap));
