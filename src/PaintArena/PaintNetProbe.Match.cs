@@ -335,10 +335,15 @@ public partial class PaintNetProbe
         Expect(Pm.Play!.Hud is { Visible: false }, "its own HUD is out of the way");
         if (z)
         {
-            await Until(() => Pm.Screen!.BarFill > 0.3f && Pm.Screen.BarFill < 0.95f && !Pm.Screen.WinnerNamed, 8);
-            await MPic("8_reveal_midway");
-            Expect(await Until(() => Pm.Screen!.WinnerNamed, 20), "the winner is named");
-            await MPic("9_winner");
+            if (_pictures)
+            {
+                // the pictures are taken in real time, where the reveal's eight seconds leave room for them; a quick run leaves at once (a leave that lands after the results began
+                // leaves no "(left)" in the others' table), and the others check the winner is named at the results
+                await Until(() => Pm.Screen!.BarFill > 0.3f && Pm.Screen.BarFill < 0.95f && !Pm.Screen.WinnerNamed, 8);
+                await MPic("8_reveal_midway");
+                Expect(await Until(() => Pm.Screen!.WinnerNamed, 20), "the winner is named");
+                await MPic("9_winner");
+            }
             // Z leaves in the reveal: the camera, the pointer and the HUD are back, nothing is left up
             Command("/paint leave");
             Expect(await Until(() => !Pm.InMatch, 60), "Z left in the reveal");
@@ -350,6 +355,7 @@ public partial class PaintNetProbe
         }
         Expect(await Until(() => S is { Phase: PaintPhase.Results }, 60), "the results");
         Expect(await Until(() => Pm.Screen is { ResultsShown: true }, 20), "the results screen is up");
+        Expect(Pm.Screen is { WinnerNamed: true }, "the winner is named");
         var screen = Pm.Screen!;
         Expect(await Until(() => GetViewport().GuiGetFocusOwner() == screen.AgainButton, 10), "Again has the focus (keyboard and pad)");
         Expect(MouseCapture.Mode == Input.MouseModeEnum.Visible, "the pointer is free for the mouse");
