@@ -1,0 +1,170 @@
+// Plain C#, no Godot: linked into the unit tests (tests/UnitSportSwitzerland.Tests, SingAlongTests).
+
+using System;
+using UnitSport.Audio.Cd;
+
+namespace UnitSport.Concert;
+
+/// <summary>What a camera frames (#2501). <see cref="Default"/> is the rig's own framing; the rest are on the singer or a guest.</summary>
+public enum ShotKind : byte { Default, Face, Bust, Full, Guest, TwoShot }
+
+/// <summary>A shot of the program: which camera, what it frames, and the side (-1..1) its slow move drifts to.</summary>
+public readonly record struct Shot(int Cam, ShotKind Kind, float Side)
+{
+    /// <summary>Whether it is a close shot of the lead.</summary>
+    public bool OnLead => Kind is ShotKind.Face or ShotKind.Bust or ShotKind.Full;
+
+    /// <summary>How tall a view the shot keeps at its subject, m; 0 for the rig's own framing.</summary>
+    public float View => Kind switch
+    {
+        ShotKind.Face => 0.55f, ShotKind.Bust => 1.25f, ShotKind.Full => 2.5f, ShotKind.Guest => 1.6f, ShotKind.TwoShot => 3.4f, _ => 0f,
+    };
+}
+
+/// <summary>What the director knows of the rigs: how many, which a person works, which are wides, how close each can frame the lead.</summary>
+public sealed class ShotRigs
+{
+    public int Count;
+    /// <summary>The smallest view, m, the camera can keep at the lead with its tightest lens; infinity when it cannot film them (a wide, the crowd).</summary>
+    public float[] MinView = Array.Empty<float>();
+    /// <summary>A crew member operates it: a person's camera is never taken over (#2501).</summary>
+    public bool[] Operated = Array.Empty<bool>();
+    /// <summary>A wide: it breathes in a calm verse, never at a chorus or a peak.</summary>
+    public bool[] Wide = Array.Empty<bool>();
+}
+
+/// <summary>
+/// The auto-director's choice of shot (#2501), pure and the same on every peer: a function of the cut's number, the show's seed and what the
+/// song is doing there. While the lead sings (<see cref="IsSingerLed"/>) nearly every cut is on them, closer when the mood is tender and
+/// wider when it is wild, each cut on the other half of the cameras from the one before (so a shot never follows itself), with a wide
+/// now and then for air; a guest on the stage takes a share of the cuts that grows with the attention they have (never more than half).
+/// A song with little or no vocal, and the instrumental parts of one, keep the old rota (<see cref="Legacy"/>). A camera somebody
+/// operates keeps its cuts (<see cref="CrewCut"/>) and is never reframed.
+/// </summary>
+public static class ShotPicker
+{
+    /// <summary>A song needs at least this much sung to be led by its singer.</summary>
+    public const float MinSongShare = 0.2f;
+    /// <summary>...and a cut this much of it sung.</summary>
+    public const float MinCutShare = 0.5f;
+    /// <summary>The most of the cuts a guest takes, at full attention.</summary>
+    public const float MaxGuestShare = 0.5f;
+    /// <summary>One cut in this many is a wide for air while the lead sings.</summary>
+    public const float WideShare = 0.12f;
+
+    /// <summary>Whether a cut is led by the singer: the song is sung enough and the cut mostly sung.</summary>
+    public static bool IsSingerLed(float songShare, float cutShare) => songShare >= MinSongShare && cutShare >= MinCutShare;
+
+    /// <summary>Bars a cut lasts: the old rota by section (calm 8, groove 4, chorus 2, peak 1), longer and steadier for a tender song, faster for an intense one when sung.</summary>
+    public static int Bars(ShowSection s, SongFeel feel, bool singerLed)
+    {
+        int bars = s switch { ShowSection.Calm => 8, ShowSection.Groove => 4, ShowSection.Chorus => 2, ShowSection.Peak => 1, _ => 8 };
+        if (!singerLed) return bars;
+        // a close shot of a face wants a few seconds; calm and tender hold longest, a wild song cuts quickest
+        return feel switch
+        {
+            SongFeel.Tender or SongFeel.Dreamy or SongFeel.Melancholic => s switch { ShowSection.Calm => 8, ShowSection.Groove => 4, ShowSection.Chorus => 4, _ => 2 },
+            SongFeel.Euphoric or SongFeel.Intense => s switch { ShowSection.Calm => 4, ShowSection.Groove => 2, _ => 1 },
+            _ => s switch { ShowSection.Calm => 4, ShowSection.Groove => 4, _ => 2 },
+        };
+    }
+
+    private static uint Hash(int cut, uint seed, int salt)
+    {
+        uint h = (uint)cut * 2654435761u ^ seed * 0x9E3779B1u ^ (uint)salt * 0x85EBCA6Bu;
+        h ^= h >> 15; h *= 0x2C1B3C6Du; h ^= h >> 12; h *= 0x297A2D39u; h ^= h >> 15;
+        return h;
+    }
+
+    private static float Frac(uint h) => (h & 0xFFFFFF) / 16777216f;
+
+    /// <summary>The camera a crew member's cut goes to: <paramref name="pick"/> of the operated ones, or -1 when nobody operates any.</summary>
+    private static int Operated(ShotRigs rigs, uint pick)
+    {
+        int n = 0;
+        for (int i = 0; i < rigs.Count; i++) if (rigs.Operated[i]) n++;
+        if (n == 0) return -1;
+        int k = (int)(pick % (uint)n);
+        for (int i = 0; i < rigs.Count; i++)
+            if (rigs.Operated[i] && k-- == 0) return i;
+        return -1;
+    }
+
+    /// <summary>Whether a cut is the crew's: every other cut in the old rota, one in four while the singer leads (the singer needs the screen).</summary>
+    public static bool CrewCut(int cut, bool singerLed) => singerLed ? (cut & 3) == 0 : (cut & 1) == 0;
+
+    /// <summary>
+    /// The old rota, as it was before the singer led (#885): a hashed camera of the cut, not the one the cut before hashed to, the wides kept
+    /// out of a chorus and a peak, every other cut on a camera somebody operates.
+    /// </summary>
+    public static int Legacy(int cut, uint seed, ShowSection section, ShotRigs rigs)
+    {
+        int n = rigs.Count;
+        uint L(int c) { uint h = (uint)(c * 2654435761u ^ seed); return h ^ (h >> 15); }
+        int cam = (int)(L(cut) % (uint)n);
+        if (cam == (int)(L(cut - 1) % (uint)n)) cam = (cam + 1) % n;
+        if (section is ShowSection.Chorus or ShowSection.Peak && rigs.Wide[cam]) cam = (cam + 4) % n;
+        if ((cut & 1) == 0 && Operated(rigs, L(cut + 7919)) is >= 0 and var op) return op;
+        return cam;
+    }
+
+    /// <summary>
+    /// The shot of <paramref name="cut"/>. <paramref name="guest"/> is a guest's attention 0..1 (0 none). Deterministic in its arguments.
+    /// </summary>
+    public static Shot Pick(int cut, uint seed, ShowSection section, bool singerLed, SongFeel feel, float guest, ShotRigs rigs)
+    {
+        if (!singerLed) return new Shot(Legacy(cut, seed, section, rigs), ShotKind.Default, 0f);
+        if (CrewCut(cut, true) && Operated(rigs, Hash(cut, seed, 1)) is >= 0 and var op) return new Shot(op, ShotKind.Default, 0f);
+
+        float side = Frac(Hash(cut, seed, 2)) < 0.5f ? -1f : 1f;
+        int parity = cut & 1;
+        guest = Math.Clamp(guest, 0f, 1f);
+        // a guest on the stage takes a share of the cuts, growing with their attention
+        if (guest > 0.05f && Frac(Hash(cut, seed, 3)) < MaxGuestShare * guest)
+        {
+            var kind = Frac(Hash(cut, seed, 4)) < 0.5f ? ShotKind.Guest : ShotKind.TwoShot;
+            int cam = Cam(rigs, parity, Hash(cut, seed, 5), kind == ShotKind.Guest ? 1.6f : 3.4f, wide: false);
+            if (cam >= 0) return new Shot(cam, kind, side);
+        }
+        // a wide now and then for air: the band, the lights, the crowd
+        if (Frac(Hash(cut, seed, 6)) < WideShare)
+        {
+            int cam = Cam(rigs, parity, Hash(cut, seed, 7), 0f, wide: true);
+            if (cam >= 0) return new Shot(cam, ShotKind.Default, side);
+        }
+        // the singer: a camera that can get close enough, the closeness by the mood
+        int c = Cam(rigs, parity, Hash(cut, seed, 8), 2.5f, wide: false);
+        if (c < 0) return new Shot(Legacy(cut, seed, section, rigs), ShotKind.Default, 0f);
+        float reach = rigs.MinView[c], r = Frac(Hash(cut, seed, 9));
+        var (face, bust) = feel switch
+        {
+            SongFeel.Tender or SongFeel.Dreamy or SongFeel.Melancholic => (0.45f, 0.85f),
+            SongFeel.Euphoric or SongFeel.Intense => (0.25f, 0.6f),
+            _ => (0.3f, 0.7f),
+        };
+        // a lens that cannot frame a face gives the closest it can
+        var k = r < face && reach <= 0.55f ? ShotKind.Face : r < bust && reach <= 1.25f ? ShotKind.Bust : ShotKind.Full;
+        return new Shot(c, k, side);
+    }
+
+    /// <summary>
+    /// A camera on the half of the rigs <paramref name="parity"/> (so the cut after is on the other half), one that is not operated, that
+    /// can frame the lead within <paramref name="view"/> metres (or, for <paramref name="wide"/>, a wide); -1 when there is none.
+    /// </summary>
+    private static int Cam(ShotRigs rigs, int parity, uint pick, float view, bool wide)
+    {
+        for (int pass = 0; pass < 2; pass++)
+        {
+            int n = 0;
+            for (int i = 0; i < rigs.Count; i++) if (Fits(rigs, i, parity, pass, view, wide)) n++;
+            if (n == 0) continue;
+            int k = (int)(pick % (uint)n);
+            for (int i = 0; i < rigs.Count; i++)
+                if (Fits(rigs, i, parity, pass, view, wide) && k-- == 0) return i;
+        }
+        return -1;
+    }
+
+    private static bool Fits(ShotRigs rigs, int i, int parity, int pass, float view, bool wide) =>
+        !rigs.Operated[i] && (pass == 1 || (i & 1) == parity) && (wide ? rigs.Wide[i] : rigs.MinView[i] <= view);
+}
