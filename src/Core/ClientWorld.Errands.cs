@@ -17,6 +17,9 @@ public partial class ClientWorld
         errands.Toast = Toast;
         errands.NameOf = peer => Net.Parties.Client?.Members.FirstOrDefault(m => m.Peer == peer).Name is { Length: > 0 } n ? n : $"#{peer}";
         errands.IsBot = peer => _players?.GetNodeOrNull<FootPlayer>(peer.ToString()) is { Bot: true };
+        // conversations with the givers (#2345); offline this client plays the server's part
+        Npc.Talk.NpcTalk.Create(errands.GetParent(), server: false, networked: Launch.Networked, _ => _onFoot ? LocalPlayer?.Global : null,
+            peer => errands.NameOf?.Invoke(peer) ?? $"#{peer}", _ => false);
         var events = WorldEvents.Create(adventure, server: false, networked: Launch.Networked);
         events.Toast = Toast;
         events.Origin = () => _worldOrigin;

@@ -470,6 +470,28 @@ public class NpcTalkTests
         Assert.False(asks.MayAsk(1, 10));
     }
 
+    // ---- the request as sent to a player's model -----------------------------------------------------------------
+
+    [Fact]
+    public void ARequestSurvivesTheWireAndAHostileOneIsNotRun()
+    {
+        var c = Ctx(3, "hut");
+        var req = TalkPrompt.Build(c, new TalkMemory(), []);
+        var back = TalkWire.Decode(TalkWire.Encode(req))!;
+        Assert.Equal(req.System, back.System);
+        Assert.Equal(req.Messages, back.Messages);
+        Assert.Equal(req.Schema, back.Schema);
+        Assert.Equal(req.MaxTokens, back.MaxTokens);
+        Assert.Null(TalkWire.Decode(""));
+        Assert.Null(TalkWire.Decode("{}"));
+        Assert.Null(TalkWire.Decode(new string('x', TalkWire.MaxChars + 1)));
+        Assert.Null(TalkWire.Decode("{\"system\":\"s\",\"messages\":[{\"role\":\"system\",\"text\":\"x\"}]}"));
+        Assert.Null(TalkWire.Decode("{\"system\":\"s\",\"messages\":[]}"));
+        var big = TalkWire.Decode("{\"system\":\"s\",\"messages\":[{\"role\":\"user\",\"text\":\"x\"}],\"maxTokens\":900000,\"timeout\":9999}")!;
+        Assert.Equal(TalkWire.MaxTokens, big.MaxTokens);
+        Assert.Equal(TalkWire.MaxTimeout, big.Timeout);
+    }
+
     // ---- the engine ---------------------------------------------------------------------------------------------
 
     private sealed class FakeModel : INpcModel
