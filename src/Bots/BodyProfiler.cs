@@ -99,6 +99,8 @@ public static partial class BodyProfiler
                 line.Append(FormattableString.Invariant($" {names[i]} {_phase[i] * 1000.0 / Stopwatch.Frequency / n:F2}ms"));
                 _phase[i] = 0;
             }
+            // whether the view culls behind buildings: two runs that draw are only comparable with the same (#553)
+            line.Append(FormattableString.Invariant($", occlusion culling {(BotDirector.Instance?.GetViewport().UseOcclusionCulling == true ? "on" : "off")}"));
             GD.Print(line.ToString());
         }
         (_cpuAt, _wallAt, _bytesAt, _ticksAt, _framesAt) = (cpu, wall, bytes, ticks, frames);
