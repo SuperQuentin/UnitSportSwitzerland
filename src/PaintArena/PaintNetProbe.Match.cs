@@ -166,7 +166,8 @@ public partial class PaintNetProbe
         await Until(() => false, 1.0);
         // paint: straight down under its feet (a disc of own paint), then a strip toward the wall's face
         Hold(East, false, pitch: -1.2f, fire: true);
-        Expect(await Until(() => Pm.ShotsSent >= 12, 40), "Y painted under its feet");
+        // until the disc under the feet is own paint (what a dive asks), not a count of shots: how many land there depends on the frames a slow window drops
+        Expect(await Until(() => Pm.ShotsSent >= 12 && PaintDiveRules.OwnFraction(Pm.Arena!.Grid, Pm.Arena.ToLocal(Me!.GlobalPosition), PaintTeam.A) >= 0.8f, 40), "Y painted under its feet");
         Hold(East, false);
         Expect(await Quiet(), "the paint is quiet");
         Hold(East, false, pitch: -0.18f, fire: true);
@@ -174,7 +175,7 @@ public partial class PaintNetProbe
         Hold(East, false);
         Expect(await Quiet(), "the paint is quiet again");
         Hold(East, true);
-        Expect(await Until(() => PaintPose.TryUnpack(Me!.PaintPoseBits, out var p) && p.Dive && p.InPaint, 10), "Y dives in its own paint");
+        Expect(await Until(() => PaintPose.TryUnpack(Me!.PaintPoseBits, out var p) && p.Dive && p.InPaint, 10), $"Y dives in its own paint (own fraction under the feet {Me!.PaintDiveFraction:F2}, diving {Me.PaintDiving}, in paint {Me.PaintInPaint}, at {Pm.Arena!.ToLocal(Me.GlobalPosition)}, tank {Play.Vitals.Tank:F0})");
         Say("hidden");
         Expect(await Heard("Z", "hiddenseen", 90) && await Heard("D", "hiddenseen", 90), "on Z and D: no figure, tag, shadow, steps or compass pip");
         // swim fast, then into the wall: the bump, then the climb
