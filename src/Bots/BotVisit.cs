@@ -144,7 +144,8 @@ public sealed class BotVisit
     {
         Goal = goal;
         Hold = true;
-        if (_phase == Phase.Linger) Go(Phase.Walk, now);
+        // also while it still walks to the old one: it went on there and counted as arrived (a drink ordered from the lobby, #2342)
+        if (_phase is Phase.Linger or Phase.Walk) Go(Phase.Walk, now);
     }
 
     /// <summary>Done here: walks back to the door and out.</summary>
