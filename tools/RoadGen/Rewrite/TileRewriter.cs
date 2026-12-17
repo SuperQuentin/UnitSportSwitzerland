@@ -493,6 +493,8 @@ public static partial class TileRewriter
             var net = new RoadNetwork();
             var lines = new List<CrossSectionPlanner.Line>();
             var loaded = new Dictionary<TileId, RoadTile>();
+            // the tiles this block writes (TileCut keeps only them): what the region report counts lands there (#2510)
+            bool Writes(TileId t) => block.Contains(t) && wanted.Contains(t) && loaded.ContainsKey(t);
             // cableways, watercourses and walls: carried through as they came, written where they lie in the block
             var passthrough = new List<(RoadSegment Segment, bool Write)>();
 
@@ -790,7 +792,7 @@ public static partial class TileRewriter
                     // kerbside parking (#2258): an urban street with room at its kerbs gets its parking strips as an explicit section,
                     // so its mouths, its TRNS, its paint and its bays come from them (band streets alike, as their own block plans them)
                     if (options.KerbParking && KerbStreet(segment, row ?? source.Line.Osm, band ? bandStreets : streets, source.Tile, k,
-                            band ? null : netStats.Kerb) is { } kerbSegment)
+                            band ? null : netStats.Kerb, Writes) is { } kerbSegment)
                     {
                         segment = kerbSegment;
                         attributes = segment.Attributes;
@@ -1092,7 +1094,7 @@ public static partial class TileRewriter
                 // the motorway signs round the interchanges (#2196), where the preprocessor found sites (motorway_signs.tsv)
                 EmitMotorwaySigns(motorwaySites, result, block, motorwaySigns, cantons, netStats.MotorwaySigns, exitSigns);
                 // kerbside parking (#2258): every parking strip of the explicit streets cut into bays, clear of the crosswalks and stops
-                CutKerbBays(explicitPieces, paint, signs, field, kerbBays, netStats.Kerb, corralSites);
+                CutKerbBays(explicitPieces, paint, signs, field, kerbBays, netStats.Kerb, corralSites, Writes);
                 // the tram beds the walkers' crossings at lights cross, paved under them (#1179)
                 PaveTrackCrossings(output, signalRecords, paint, rails, netStats.LayoutWrite);
 
@@ -1248,7 +1250,7 @@ public static partial class TileRewriter
                     MotorwaySigns = motorwaySigns.GetValueOrDefault(key) ?? [],   // #2196
                 };
             }
-            var finished = TileCut.Cut(sources, frame, t => block.Contains(t) && wanted.Contains(t) && loaded.ContainsKey(t), netStats.Cut);
+            var finished = TileCut.Cut(sources, frame, Writes, netStats.Cut);
             foreach (var t in finished.Values) KerbBaysLast(t);   // #2258: the lots' bays first, so their slot ordinals never move
             foreach (var t in finished.Values) ResolveSwitchLegs(t);   // #2063 phase 4: each leg's segment in its tile
             foreach (var t in finished.Values) ResolveRailSignals(t);   // #2063 phase 6: each signal's segment, metres along it and facing
