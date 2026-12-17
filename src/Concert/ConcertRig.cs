@@ -448,7 +448,7 @@ public partial class ConcertRig : Node3D
             if (near && !camera && !video) PaintScreen(_screens[s], _pixels[s], t);
         }
         // the artists dance and the cameras film only while someone can see it
-        if (near && (ShowOn() || ExternalLive)) _performers.Step(_strobeHz, _strobeT, _music.Song, HeardSongTime(), dt);
+        if (near && (ShowOn() || ExternalLive)) _performers.Step(_strobeHz, _strobeT, CrowdSong?.Song ?? _music.Song, CrowdSong?.Time ?? HeardSongTime(), dt);
         _cameras.ImagWanted = imag && near;
         _cameras.Step(now % 86400.0);
         if (near) _crew.Step(ShowOn() || ExternalLive, dt);

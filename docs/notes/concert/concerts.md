@@ -250,6 +250,8 @@
   break, build, build end, drop, wave, after; the hybrid (`HardDance.HybridCd`, 80 grid): hard at 160 beats
   in its hardstyle drop, today's crowd in its half-time drop; shots `test_output/concert/hard_*.png`; the
   GPU table above.
+- `--concertdancecheck <copy of the cds folder> --dancecds 39,21` (windowed, same tiles): `ConcertRig.CrowdSong` also drives the artists; a bar of a real CD's
+  last chorus at its four beats and off-beats, shots `test_output/concert/dance/<id>_bar_beat*.png` (#2501).
 
 ## The desk screen (`ConcertDeskUi`)
 
