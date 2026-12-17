@@ -528,18 +528,23 @@ public static partial class HumanMeshBuilder
                 // pointing (#889), the hand bends at the wrist along its own way: it is drawn as from an
                 // elbow straight behind it on that line
                 bool point = !left && r.PointDirR != Vector3.Zero;
+                // a held thing's fist (#1371, #2546): built into the look, on the hands its grip closes
+                var grip = HandGrip.Closes(r.Grip, left) ? r.Grip : ForceFist ? GripId.Sword : GripId.None;
                 if (look.FurHands && look.Suit is { } paws && look.HandSkin is { } handSkin)
                 {
                     // under a suit's paw, the wearer's own hand on the same hand bone (the paw rides on a bone of its own, so it can come off)
-                    Hand(s, point ? wrist - r.PointDirR : elbow, wrist, side, Physique.Of(look.Build).Hand, handSkin, handSkin, point, r.Fist, null, snug: true);
-                    if (!point && !r.Fist && !ForceFist)
+                    Hand(s, point ? wrist - r.PointDirR : elbow, wrist, side, Physique.Of(look.Build).Hand, handSkin, handSkin, point, grip, null, snug: true);
+                    if (!point)
                         using (FurOf(s, look, FursuitRegion.HandsPaws))
                         using (s.Resting(ArmRest(r, left) with { Part = left ? PartGloveL : PartGloveR }))
-                            Mitten(s, HandFrameOf(elbow, wrist, side, shape.Hand), wrist, fingers, paws, left);
+                        {
+                            if (grip == GripId.None) Mitten(s, HandFrameOf(elbow, wrist, side, shape.Hand), wrist, fingers, paws, left);
+                            else PawFist(s, elbow, wrist, side, fingers, HandGrip.Of(grip));   // the paw closes round the handle: the same axis, a wider radius (#2546)
+                        }
                 }
                 else
                     using (FurOf(s, look, FursuitRegion.HandsPaws))
-                        Hand(s, point ? wrist - r.PointDirR : elbow, wrist, side, shape.Hand, palm, fingers, point, r.Fist, look.FurHands ? look.Suit : null);
+                        Hand(s, point ? wrist - r.PointDirR : elbow, wrist, side, shape.Hand, palm, fingers, point, grip, look.FurHands ? look.Suit : null);
             }
         }
         if (!head) return fit;
@@ -868,15 +873,16 @@ public static partial class HumanMeshBuilder
     /// The closed fist of a sword's grip (#1371), from <see cref="HandGrip"/>: each finger a ring of straight boxes round the handle (the flat sides
     /// tangent to its circle), stacked along the handle's axis, the thumb over the index and middle fingers. Built once, when the sword is equipped.
     /// </summary>
-    private static void FistGrip(MeshScratch s, Vector3 wrist, Vector3 t, Vector3 d, Vector3 n, Color colour)
+    private static void FistGrip(MeshScratch s, Vector3 wrist, Vector3 t, Vector3 d, Vector3 n, Color colour, in HandGrip grip, float thick = HandGrip.FingerThick, float wide = HandGrip.FingerWide, float thumb = 1f)
     {
         Vector3 At(System.Numerics.Vector3 v) => wrist + t * v.X + d * v.Y + n * v.Z;
-        var axis = HandGrip.Axis;
+        var axis = grip.Axis;
         var axisW = (t * axis.X + d * axis.Y).Normalized();
         Span<System.Numerics.Vector3> pts = stackalloc System.Numerics.Vector3[HandGrip.Segments + 1];
         for (int i = 0; i < 4; i++)
         {
-            HandGrip.RingPoints(i, pts);
+            int from = s.TriangleCount;
+            grip.RingPoints(i, pts, thick);
             for (int k = 0; k < HandGrip.Segments; k++)
             {
                 var a = At(pts[k]);
@@ -885,14 +891,37 @@ public static partial class HumanMeshBuilder
                 float len = along.Length();
                 var y = along / len;
                 var z = axisW.Cross(y).Normalized();
-                s.Box((a + b) * 0.5f, new Vector3(HandGrip.FingerWide, len + 0.003f, HandGrip.FingerThick), colour, new Basis(axisW, y, z));
+                s.Box((a + b) * 0.5f, new Vector3(wide, len + 0.003f, thick), colour, new Basis(axisW, y, z));
             }
+            LogPart(s, HandPartNames[i], from);
         }
         Span<System.Numerics.Vector3> th = stackalloc System.Numerics.Vector3[3];
-        HandGrip.ThumbPoints(th);
-        s.Tube(At(th[0]), At(th[1]), HandGrip.ThumbRadius * 1.1f, HandGrip.ThumbRadius, colour, 5);
-        s.Tube(At(th[1]), At(th[2]), HandGrip.ThumbRadius, HandGrip.ThumbRadius * 0.9f, colour, 5);
+        grip.ThumbPoints(th);
+        int thumbFrom = s.TriangleCount;
+        s.Tube(At(th[0]), At(th[1]), HandGrip.ThumbRadius * 1.1f * thumb, HandGrip.ThumbRadius * thumb, colour, 5);
+        s.Tube(At(th[1]), At(th[2]), HandGrip.ThumbRadius * thumb, HandGrip.ThumbRadius * 0.9f * thumb, colour, 5);
+        LogPart(s, "thumb", thumbFrom);
     }
+
+    /// <summary>
+    /// A fursuit's paw closed round a handle (#2546, rule 11): the same axis and finger rings as the hand's fist, a wider radius (fatter toes, a thicker
+    /// thumb, a slimmer pad of a palm than the open mitten's, which would sink into the handle).
+    /// </summary>
+    private static void PawFist(MeshScratch s, Vector3 elbow, Vector3 wrist, float side, Color fur, in HandGrip grip)
+    {
+        var h = HandFrameOf(elbow, wrist, side, 1f);
+        var (dir, thumbSide, n) = (h.Along, h.Thumb, h.Inward);
+        int from = s.TriangleCount;
+        s.RoundedBox(h.Palm, new Vector3(0.080f, 0.074f, 0.032f), fur, new Basis(thumbSide, dir, thumbSide.Cross(dir)), 4, 8);
+        LogPart(s, "palm", from);
+        FistGrip(s, wrist, thumbSide, dir, n, fur, grip, HandGrip.PawFingerThick, HandGrip.FingerWide * 1.1f, 1.3f);
+    }
+
+    /// <summary>The parts of a hand a check tells apart (<see cref="GripCheck"/>): the triangle range each primitive group was built in, while a log is set.</summary>
+    private static readonly string[] HandPartNames = ["index", "middle", "ring", "little"];
+    [ThreadStatic] internal static List<(string Part, int From, int To)>? HandPartLog;
+
+    private static void LogPart(MeshScratch s, string part, int from) => HandPartLog?.Add((part, from, s.TriangleCount));
 
     /// <summary>
     /// A hand: palm, four fingers curled a little toward the palm, and a thumb on the side facing
@@ -902,17 +931,20 @@ public static partial class HumanMeshBuilder
     /// <summary>The viewer's close-ups of the grip build the unposed figure with closed fists (the game's is <c>FigureLook.Fist</c>).</summary>
     [ThreadStatic] private static bool ForceFist;
 
-    private static void Hand(MeshScratch s, Vector3 elbow, Vector3 wrist, float side, float scale, Color palm, Color fingers, bool point = false, bool fist = false, Fursuit? suit = null, bool snug = false)
+    private static void Hand(MeshScratch s, Vector3 elbow, Vector3 wrist, float side, float scale, Color palm, Color fingers, bool point = false, GripId held = GripId.None, Fursuit? suit = null, bool snug = false)
     {
-        fist |= ForceFist;
+        if (held == GripId.None && ForceFist) held = GripId.Sword;
+        bool fist = held != GripId.None;
         if (fist) scale = 1f;   // the grip is described at one hand size (HandGrip), so the sword sits in it whatever the build
         var h = HandFrameOf(elbow, wrist, side, scale);
         var (dir, thumbSide, n, k) = (h.Along, h.Thumb, h.Inward, scale);
         var basis = new Basis(thumbSide, dir, thumbSide.Cross(dir));
+        int palmFrom = s.TriangleCount;
         s.Box(h.Palm, new Vector3(0.068f, 0.072f, 0.028f) * k, palm, basis);
+        LogPart(s, "palm", palmFrom);
         if (fist)
         {
-            FistGrip(s, wrist, thumbSide, dir, n, fingers);
+            FistGrip(s, wrist, thumbSide, dir, n, fingers, HandGrip.Of(held));
             return;
         }
         if (suit != null && !point)
@@ -941,14 +973,18 @@ public static partial class HumanMeshBuilder
                 len = Mathf.Max(0.03f, FingerReach - (0.042f + 0.036f) * k);
             }
             var size = point && i == 0 ? new Vector3(0.0145f * k, len, 0.019f * k) : new Vector3(0.0145f, len, 0.019f) * k;
+            int fingerFrom = s.TriangleCount;
             s.Box(knuckles + thumbSide * across + curl * len * 0.5f, size, fingers, fingerBasis);
+            LogPart(s, HandPartNames[i], fingerFrom);
         }
 
         var thumbRoot = wrist + dir * 0.022f * k + thumbSide * 0.028f * k;
         var thumbDir = fist ? (dir * 0.45f + n * 0.55f - thumbSide * 0.40f).Normalized()   // over the curled fingers
             : snug ? (dir * 0.75f + thumbSide * 0.55f + n * 0.12f).Normalized()   // lying along the side, inside a paw's thumb
             : (dir * 0.65f + thumbSide * 0.5f + n * 0.45f).Normalized();
+        int thumbFrom = s.TriangleCount;
         s.Tube(thumbRoot, thumbRoot + thumbDir * 0.055f * k, 0.013f * k, 0.009f * k, fingers, 5);
+        LogPart(s, "thumb", thumbFrom);
     }
 
     /// <summary>

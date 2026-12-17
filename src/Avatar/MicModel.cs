@@ -26,7 +26,7 @@ public partial class MicModel : Node3D
         AddChild(new MeshInstance3D { Name = "Body", Mesh = MeshFor(HumanMeshBuilder.SmoothFigures), MaterialOverride = HumanMeshBuilder.Material() });
     }
 
-    private static ArrayMesh MeshFor(bool smooth)
+    internal static ArrayMesh MeshFor(bool smooth)
     {
         int k = smooth ? 1 : 0;
         if (_mesh[k] != null) return _mesh[k]!;
@@ -34,7 +34,7 @@ public partial class MicModel : Node3D
         using (s.Smoothing(smooth))
         {
             // stacked tubes: each part has its own surface, none overlapping another (a band across a box made shards)
-            s.Tube(new Vector3(0f, -0.075f, 0f), new Vector3(0f, 0.045f, 0f), 0.0125f, 0.0165f, Grip, 10);   // the grip, a little fatter toward the head
+            s.Tube(new Vector3(0f, -0.075f, 0f), new Vector3(0f, 0.045f, 0f), 0.0138f, 0.0152f, Grip, 10);   // the grip, a little fatter toward the head: 29 mm across where the fingers close (HandGrip.Microphone)
             s.Tube(new Vector3(0f, 0.045f, 0f), new Vector3(0f, 0.060f, 0f), 0.0215f, Collar, 12);            // the collar
             s.Tube(new Vector3(0f, 0.060f, 0f), new Vector3(0f, 0.076f, 0f), 0.0165f, Grip, 10);              // the neck
             float h = HeadAt, r = HeadRadius;

@@ -12,29 +12,84 @@ public static partial class HumanMeshBuilder
     // ---- the microphone arm --------------------------------------------------------------------
 
     /// <summary>
-    /// Lays the item hand over the move, up at the mouth with the microphone's grip under the chin, or lowered a little
+    /// Where the grille's centre is held relative to the mouth (<see cref="MouthOf"/>), in the figure's own frame (mounts face -Z, +X its right):
+    /// 7 cm away, a little to the side and under the lips, so the mouth stays in sight (#2546); and relative to the chest, lowered between phrases.
+    /// </summary>
+    public static readonly Vector3 MicAtMouth = new(0.05f, -0.025f, -0.045f), MicAtChest = new(0.09f, 0.04f, -0.30f);
+
+    /// <summary>The mouth in the rig's own space (+Z forward): the head's middle, down and forward (<c>FootPlayer.MouthPoint</c> is the same in mount space).</summary>
+    internal static Vector3 MouthOf(Vector3 headBase, Vector3 headTop) => (headBase + headTop) * 0.5f + new Vector3(0f, -0.045f, 0.10f);
+
+    /// <summary>A mount-space (facing -Z) offset in the rig's space (facing +Z): the half turn about the vertical.</summary>
+    private static Vector3 RigOf(Vector3 mount) => new(-mount.X, mount.Y, -mount.Z);
+
+    /// <summary>
+    /// Solves the item arm backwards from the grille (#2546, rule 3 of the hand and object rules): the grille's place at the mouth gives the handle,
+    /// the handle (its grip, <see cref="HandGrip.Microphone"/>, in the hand's frame) the wrist AND the hand's direction, the wrist the elbow. The hand's frame
+    /// turns with the forearm, so the wrist is found by iterating wrist = grille - (grille's offset from the wrist in the frame of the arm that reaches it),
+    /// a few passes of the same two-bone solve the pose uses.
+    /// </summary>
+    private static Vector3 MicWrist(Vector3 shoulder, Vector3 grille)
+    {
+        var grip = HandGrip.Microphone;
+        var inGrip = ToGodot(grip.Centre + grip.Axis * (MicModel.HeadAt - grip.AtHandle));
+        var w = grille - new Vector3(0f, 0.10f, -0.04f);
+        for (int i = 0; i < 10; i++)
+        {
+            var elbow = Limb.Solve(shoulder, w, UpperArmLength, ForearmLength, MicBend);
+            var bone = HandBone(elbow, w, -1f).Basis;
+            w = grille - bone * inGrip;
+        }
+        return w;
+    }
+
+    private static readonly Vector3 MicBend = new(-0.6f, -0.7f, -0.2f);
+
+    private static Vector3 ToGodot(System.Numerics.Vector3 v) => new(v.X, v.Y, v.Z);
+
+    /// <summary>
+    /// Lays the item hand over the move, closed on the microphone with the grille at the mouth (<see cref="MicAtMouth"/>), or lowered a little
     /// to the chest between phrases (<c>MicLow</c>), and gestures with the free hand while it is down. Both wrists are
     /// kept off the body (<see cref="ClearOfBody"/>) and in reach, the elbows re-solved.
     /// </summary>
-    private static void MicArms(in DanceCh ch, float we, in Spine sp, Vector3 shoulderL, Vector3 shoulderR, Vector3 hip, Vector3 neck, Vector3 chest,
+    private static void MicArms(float micIn, float lowIn, float wave, in Spine sp, Vector3 shoulderL, Vector3 shoulderR, Vector3 hip, Vector3 neck, Vector3 chest,
         Vector3 headBase, Vector3 headTop, ref Vector3 elbowL, ref Vector3 wristL, ref Vector3 elbowR, ref Vector3 wristR)
     {
-        float mic = DSm(ch.Mic * we), low = DSm(ch.MicLow);
-        // the item hand is the rig's -X one (the figure's right once the mesh faces -Z); the grip sits under the chin, to its side
-        var up = headBase + new Vector3(-0.10f, -0.19f, 0.17f);
-        var down = chest + new Vector3(-0.13f, 0.03f, 0.27f);
-        var w = ClearOfBody(wristL.Lerp(up.Lerp(down, low), mic), hip, neck, headBase, headTop);
+        float mic = DSm(micIn), low = DSm(lowIn);
+        var raised = MouthOf(headBase, headTop) + RigOf(MicAtMouth);
+        var lowered = chest + RigOf(MicAtChest);
+        var w = ClearOfBody(wristL.Lerp(MicWrist(shoulderL, raised.Lerp(lowered, low)), mic), hip, neck, headBase, headTop);
         var reach = w - shoulderL;
         if (reach.Length() > 0.50f) w = shoulderL + reach.Normalized() * 0.50f;
         wristL = w;
-        elbowL = Limb.Solve(shoulderL, w, UpperArmLength, ForearmLength, new Vector3(-0.6f, -0.7f, -0.2f));
+        elbowL = Limb.Solve(shoulderL, w, UpperArmLength, ForearmLength, MicBend);
         // between phrases the free hand opens out to the side and forward, a little up and down with the beat
         float gesture = DSm(low * mic);
         if (gesture <= 0.001f) return;
-        var open = shoulderR + sp.Rot(new Vector3(0.30f, 0.08f + 0.07f * ch.Wave, 0.22f));
+        var open = shoulderR + sp.Rot(new Vector3(0.30f, 0.08f + 0.07f * wave, 0.22f));
         var g = ClearOfBody(wristR.Lerp(open, gesture), hip, neck, headBase, headTop);
         wristR = g;
         elbowR = Limb.Solve(shoulderR, g, UpperArmLength, ForearmLength, new Vector3(0.7f, -0.5f, -0.2f));
+    }
+
+    /// <summary>The microphone arm over a fixed pose (a jump on the beat is the running pose in the air): the same arm as the dance's, with the grip unchanged.</summary>
+    private static Rig ApplyMic(in Rig rig, float mic, float low)
+    {
+        if (mic <= 0.001f) return rig;
+        var sp = new Spine(rig.TorsoLean, 0f, 0f);
+        var (elbowL, wristL, elbowR, wristR) = (rig.ElbowL, rig.WristL, rig.ElbowR, rig.WristR);
+        MicArms(mic, low, 0f, sp, rig.ShoulderL, rig.ShoulderR, rig.Hip, rig.Neck, rig.Chest, rig.HeadBase, rig.HeadTop, ref elbowL, ref wristL, ref elbowR, ref wristR);
+        return rig with { ElbowL = elbowL, WristL = wristL, ElbowR = elbowR, WristR = wristR, HandDir = (wristL - elbowL).Normalized() };
+    }
+
+    /// <summary>The frame of a grip held in the hand whose skinned bone is <paramref name="bone"/> at <paramref name="wrist"/> (any one space): where the handle's axis meets the fingers' middle, X the way the fingers leave, Z along the handle towards its working end.</summary>
+    public static Transform3D GripFrame(in HandGrip grip, Vector3 wrist, Basis bone)
+    {
+        var c = ToGodot(grip.Centre);
+        var origin = wrist + bone * c;
+        var basis = new Basis(bone * ToGodot(grip.Finger), bone * new Vector3(0f, 0f, 1f), bone * ToGodot(grip.Axis));
+        if (basis.Determinant() < 0f) basis = new Basis(-basis.X, basis.Y, basis.Z);
+        return new Transform3D(basis, origin);
     }
 
     // ---- the moves -----------------------------------------------------------------------------
