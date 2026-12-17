@@ -48,6 +48,10 @@ src/Player/SpectatorCamera quick --spectatorturncheck --frame earth --chunks fix
 src/Player/SpectatorTurnCheck quick --spectatorturncheck --frame earth --chunks fixture:straight
 src/Player/FootPlayer.Fight quick --ownbodycheck --world flat
 src/Player/OwnBodyCheck   quick  --ownbodycheck --world flat
+src/Player/FaceMirror     quick  --ownbodycheck --world flat
+src/Player/FootPlayer.Face quick --ownbodycheck --world flat
+src/Avatar/Face/FaceMirrorWindow quick --ownbodycheck --world flat
+src/Avatar/Face/HeadFxNode quick --ownbodycheck --world flat
 src/Avatar/OwnBody       quick  --ownbodycheck --world flat
 src/Avatar/CarRig        quick  --ownbodycheck --world flat
 src/Avatar/HeavyRig      quick  --ownbodycheck --world flat

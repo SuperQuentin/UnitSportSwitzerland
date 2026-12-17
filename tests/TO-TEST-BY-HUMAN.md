@@ -7,6 +7,19 @@ Something to retest over and over belongs in the playtest suite instead (`tools/
 
 Format: `- [ ] what to do → what should happen` under the feature's heading, with its PR.
 
+## First person: the face mirror (PR [#2497](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2497), [#2495](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2495))
+
+In a window, first person, a Faces page of the emote wheel (hold B):
+- [ ] Pick a face → a small mirror slides up at the bottom left showing your face (and hearts, zzz... over it); it stays while the face lasts, about 2 s after, then slides down; picking another during that brings it back up smoothly
+- [ ] Wave, then a dance off the wheel, then E by a playing radio → the mirror shows the gesture from the waist up, the dances head to feet, for as long as they play; pick a face while dancing → it zooms in on the face, then back out
+- [ ] Settings › Gameplay › Emote window off → no window for a face, an emote or a dance; on again → it is back, and the choice survives a restart
+- [ ] Walk, run, jump and turn with the mirror up → the face stays still in it, only the shoulders move
+- [ ] With the chat open and the hotbar showing, the health bar low → the mirror covers none of them (a chat line may pass over its corner)
+- [ ] At night and against a wall, in snow → the face still reads; switch to third person (V) with the mirror up → it is gone at once; get in a car → gone
+- [ ] On a phone (or `--mobile`): the window sits above the left stick, inside the notch's safe area, and the stick still works under the thumb; try the left-handed layout (its action keys are at that corner too)
+- [ ] On a big-eared or big-headed fursuit and with a hat → the head fits, nothing cut off (the effects hide inside a big suit head: known, `avatar/head-fx`)
+- [ ] In VR → nothing appears and the face effects do not show over your own head
+
 ## Relief driver errands, trains (PR [#2449](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2449), [#2394](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2394))
 
 In a window on a server with the train lines (or offline with `--transit-dir` T1's lines), Lausanne (`--at 2537950,1152050 --date 2027-07-15 --time 12 --occasion none`):
