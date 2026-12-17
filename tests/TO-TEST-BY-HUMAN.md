@@ -2056,3 +2056,15 @@ The London store republished after #2443, Cartoon, `--date 2027-07-15 --time 13`
 - [ ] Drive Wonderland Road through Southdale, Oxford and Sarnia both ways: one junction each, the median a kerbed island you cannot drive through, traffic keeping to its own side and turning left from the pockets.
 - [ ] Walk across a merged arm: one crosswalk per arm, the median's kerb no wall to step over.
 - [ ] Ride a bike along Upper Queen Street or Pond Mills Road: painted bike lanes; elsewhere no bike path that OSM does not map.
+
+## Sing along, the corner cue, special moves (PR to come, [#2501](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2501))
+
+In a window with a pad and in VR, at a show:
+
+- [ ] Pick Sing on the emote wheel's first page, with the song on → the microphone comes to the mouth, the body dances to the music, the lips sing the CD's line, the mic lowers between phrases
+- [ ] In VR the same wheel starts it → the microphone in the right hand looks right from the eye (not through the face), no mirror
+- [ ] Third person, camera behind the singer → the face mirror is up with the microphone in it; swing the camera round the front → it goes (no flicker)
+- [ ] Jump on the beat twice → a soft glow in the top right corner pulses with the beat, gold or green; stop → gone within about 2 s; first jump alone shows nothing; with Reduce motion it does not pulse
+- [ ] Pad: the beat-jump feel with the corner cue only (no ring) is judgeable
+- [ ] Beat your best combo from x8 → a spin jump, star jump, knee slide or a break move on the next bar with sparkles, then back to what you were doing, combo kept; another player sees it
+- [ ] A touch screen: the mirror and the microphone arm do not hide the on-screen buttons
