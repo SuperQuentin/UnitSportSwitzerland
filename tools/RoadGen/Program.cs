@@ -148,6 +148,27 @@ else if (ArgValue("--dump-street") is { } dumpAt)
     return StreetView.Dump(ArgValue("--chunks") ?? "terrain_chunks",
         double.Parse(en[0], CultureInfo.InvariantCulture), double.Parse(en[1], CultureInfo.InvariantCulture), Console.WriteLine);
 }
+else if (ArgValue("--tile-diff") is { } tileDiffA)
+{
+    // #2515: what two chunk directories' road tiles disagree on (a branch's region build against main's), tile by tile
+    string tileDiffB = ArgValue("--against") ?? throw new ArgumentException("--tile-diff A --against B");
+    int differ = 0;
+    foreach (string pa in Directory.EnumerateFiles(tileDiffA, "roads_*.road").Order(StringComparer.Ordinal))
+    {
+        string pb = Path.Combine(tileDiffB, Path.GetFileName(pa));
+        if (!File.Exists(pb)) { Console.WriteLine($"{Path.GetFileName(pa)}: only in {tileDiffA}"); differ++; continue; }
+        if (File.ReadAllBytes(pa).AsSpan().SequenceEqual(File.ReadAllBytes(pb))) continue;
+        differ++;
+        RoadTile ta, tb;
+        using (var fa = File.OpenRead(pa)) ta = RoadCodec.Decode(fa);
+        using (var fb = File.OpenRead(pb)) tb = RoadCodec.Decode(fb);
+        Console.WriteLine($"{Path.GetFileName(pa)}: {UnitSport.Tools.RoadGen.Design.TileDiff.Describe(ta, tb)}");
+    }
+    foreach (string pb in Directory.EnumerateFiles(tileDiffB, "roads_*.road").Order(StringComparer.Ordinal))
+        if (!File.Exists(Path.Combine(tileDiffA, Path.GetFileName(pb)))) { Console.WriteLine($"{Path.GetFileName(pb)}: only in {tileDiffB}"); differ++; }
+    Console.WriteLine($"[tile-diff] {differ} road tiles differ");
+    return 0;
+}
 else if (args.Contains("--format-check"))
 {
     return FormatCheck.Run(Console.WriteLine) ? 0 : 2;

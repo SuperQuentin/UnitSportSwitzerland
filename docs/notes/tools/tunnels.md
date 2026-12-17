@@ -22,3 +22,14 @@
   and bores have floor and wall collision.
 - **Motorway tubes (#2193)**: motorway, expressway and ramp bores are drawn after ASTRA by `TunnelBoreBuilder`
   (`motorway-tunnels`): walkways, coated walls, lights, niches, exits, signs, portal collar and wing walls.
+- **Mouth look (#2515, found on the test region's tunnels)**: (1) the portal blocks (`AppendPortalWall`, `AppendNationalPortal`) carry
+  their faces' normals: with Up on the vertical face Godot's shadow normal bias (along the interpolated vertex normal) had nothing to
+  push and every portal drew diagonal shadow acne. (2) `OverBore` lifts nothing past the planes square to a tunnel line at its two
+  ends: a short first piece (2-5 m, as a portal cut leaves it) let the next piece round its start out through the mouth, and the
+  approach's shoulders stood at the crown, a wall across the exit seen from inside. (3) An at-grade end running on into a tunnel is
+  carried on (`CarriedOn`, within 25 degrees): no round disc, whose cut slopes scooped a bowl out of the hill round the portal.
+  `TunnelMouthBlendTests` holds (2) and (3).
+- **Double-track rail bores (#2515)**: a railway line flagged `DoubleTrack` (one line for both tracks: a TLM axis with no partner,
+  `railways`) gets a bore as wide as its two tracks need, `RoadFormat.TunnelWidth(class, flags)` = the class's 6.5 m + 2 x the track
+  offset (10.9 m standard gauge); before, a 6.5 m bore put the trains' outer sides in its walls. Used by the runtime bore
+  (`RoadTunnels.HalfWidth`), the carve and the tunnel-roof cover; tiles built before keep their narrower holes until rebuilt.
