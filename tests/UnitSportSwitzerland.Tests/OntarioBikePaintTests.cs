@@ -57,7 +57,7 @@ public class OntarioBikePaintTests
     }
 
     /// <summary>
-    /// Where a right pocket opens beside a tagged bike lane the cars cross it: green under Ontario's rules, red under the Swiss.
+    /// Where a right pocket opens beside a tagged bike lane (between it and the through lane) the cars cross it: green under Ontario's rules, red under the Swiss.
     /// (#2505: the Ontario test region has none any more: its riders' lanes were all the Swiss rule's, which Ontario does not add.)
     /// </summary>
     [Fact]
@@ -70,7 +70,7 @@ public class OntarioBikePaintTests
         {
             var normal = Section.Normal(at, 8.5f, junctionAtEnd: true);
             var wants = new ArmWants(false, SignalMoves.Left | SignalMoves.Through | SignalMoves.Right, SignalMoves.None, [], null,
-                [SignalMoves.Right], false, false);
+                [SignalMoves.Right], BikeBetween: true, LeftTurnBikeLane: false);
             var mouth = MouthPlanner.Wanted(normal, wants);
             var a = new ArmPlan { Arm = 0, LinkId = 1, AtEnd = true, Heading = 0, Normal = normal, Wants = wants, Wanted = mouth, Mouth = mouth, Length = 200, TransitionRoom = 200 };
             a.Openings.Add(new Opening(MouthPlanner.RightPocketId, 30, 40));
