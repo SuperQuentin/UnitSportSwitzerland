@@ -83,7 +83,7 @@ public static class ShopTables
     /// A building's shop, from nothing but what every peer knows about it: every shop or office
     /// building that is not a bank is a shop (its ground floor has a counter), its type drawn from
     /// <see cref="Weights"/> by the key's hash (a gun shop only in the countryside); about one garage
-    /// or shed in four big enough to hold a car and a bench is a mechanic's.
+    /// in four big enough to hold a car and a bench is a mechanic's (a shed never, #2531).
     /// </summary>
     public static ShopType TypeFor(string key, BuildingKind kind, float area, bool bank, bool rural)
     {
@@ -101,7 +101,9 @@ public static class ShopTables
         }
         if (rural && kind == BuildingKind.Agricultural && area >= CoopMinArea && Fnv.Unit(key + "|coop") < CoopShare)
             return ShopType.FarmCoop;
-        if (kind is BuildingKind.Garage or BuildingKind.Annex && area >= 30f && Fnv.Unit(key + "|garage") < 0.25)
+        // a workshop is a garage (GKLAS 1242), never a shed or a barn's annex (1274): its "GARAGE" plate read as a company
+        // sign on a farm's outbuildings (#2531)
+        if (kind == BuildingKind.Garage && area >= 30f && Fnv.Unit(key + "|garage") < 0.25)
             return ShopType.Garage;
         return ShopType.None;
     }
