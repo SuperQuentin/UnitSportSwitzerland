@@ -77,7 +77,7 @@ public sealed partial class PaintBodyView : Node3D
     public override void _ExitTree()
     {
         // the parts on the body go with the view
-        foreach (var n in new Node?[] { _marker, _tank, _marmot, _shield, _badgeFront, _badgeBack })
+        foreach (var n in new Node?[] { _marker, _tank, _marmot, _shield, _badgeFront })
             if (n != null && IsInstanceValid(n) && n.GetParent() == _body) n.QueueFree();
         if (_body != null && IsInstanceValid(_body) && _figureHidden && _body.Visual is { } v) v.Visible = true;
     }
@@ -100,9 +100,11 @@ public sealed partial class PaintBodyView : Node3D
         _tank.AddChild(_liquid);
         _body.AddChild(_tank);
         // the team's shape on the chest and over the tank (colour alone is not a team): a triangle for A, a disc for B, on a white plate so it reads on any jersey
-        _badgeFront = Badge("BadgeFront", _team);
-        _badgeBack = Badge("BadgeBack", _team);
+        _badgeFront = Badge("BadgeFront", _team, _body);
+        _badgeBack = Badge("BadgeBack", _team, _tank);
         _badgeFront.Visible = _badgeBack.Visible = _remote;
+        // flat on the tank's rear face, small: the tank's own colour carries the team at a distance, the shape settles it up close
+        _badgeBack.Transform = new Transform3D(Basis.Identity.Scaled(new Vector3(BackBadgeSize, BackBadgeSize, 1f)), new Vector3(0f, 0.27f, 0.152f));
         // the protected spawn: a bubble round the body (its shader pulses by itself), hidden unless protected
         _shield = new MeshInstance3D { Name = "Shield", Mesh = PaintMeshes.Shield(), MaterialOverride = PaintMeshes.ShieldMaterial(_team), Visible = false, Position = new Vector3(0f, 0.95f, 0f), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
         _body.AddChild(_shield);
@@ -147,16 +149,19 @@ public sealed partial class PaintBodyView : Node3D
         }
     }
 
-    private MeshInstance3D Badge(string name, PaintTeam team)
+    /// <summary>The chest badge's width in metres (the mesh is 0.5 m wide), and the back badge's, in the tank's frame (the tank is drawn at <see cref="PaintTuning.TankScale"/>).</summary>
+    private const float ChestBadgeSize = 0.2f / 0.5f, BackBadgeSize = 0.17f / 0.5f / PaintTuning.TankScale;
+
+    private MeshInstance3D Badge(string name, PaintTeam team, Node parent)
     {
         var plate = new MeshInstance3D { Name = name, Mesh = PaintMeshes.Badge(team), MaterialOverride = PaintShots.Material(team), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
-        // the white backing, a little larger and just behind it
+        // a thin white edge behind it, so the shape reads on any jersey
         plate.AddChild(new MeshInstance3D
         {
-            Name = "Rim", Mesh = PaintMeshes.Badge(team), Scale = new Vector3(1.28f, 1.28f, 1f), Position = new Vector3(0f, 0f, -0.012f), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            Name = "Rim", Mesh = PaintMeshes.Badge(team), Scale = new Vector3(1.14f, 1.14f, 1f), Position = new Vector3(0f, 0f, -0.012f), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
             MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.97f, 0.97f, 0.95f), ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded },
         });
-        _body.AddChild(plate);
+        parent.AddChild(plate);
         return plate;
     }
 
@@ -204,7 +209,7 @@ public sealed partial class PaintBodyView : Node3D
         }
         _marker.Visible = alive && !diving;
         _tank.Visible = alive && !diving;
-        _badgeFront.Visible = _badgeBack.Visible = _remote && alive && !diving;   // the own back needs none and would fill its own view
+        _badgeFront.Visible = _remote && alive && !diving;   // the own back needs none and would fill its own view; the back badge rides the tank, which is hidden with the body
         bool shield = alive && look.Protected;
         if (shield != _shield.Visible) _shield.Visible = shield;
         if (shield && diving != _shieldDiving)
@@ -250,8 +255,7 @@ public sealed partial class PaintBodyView : Node3D
         var body = _body.Visual?.Transform ?? Transform3D.Identity;
         _marker.Transform = body * PaintGrip.Marker(pitch);
         _tank.Transform = body * new Transform3D(new Basis(Vector3.Right, 0f).Scaled(Vector3.One * PaintTuning.TankScale), PaintTuning.TankOnBack);
-        _badgeFront.Transform = body * new Transform3D(new Basis(Vector3.Up, Mathf.Pi), new Vector3(0f, 1.22f, -0.2f));   // on the chest, facing forward (-Z)
-        _badgeBack.Transform = body * new Transform3D(Basis.Identity.Scaled(new Vector3(1.1f, 1.1f, 1f)), new Vector3(0f, 1.34f, 0.33f));   // behind the tank, facing back (+Z)
+        _badgeFront.Transform = body * new Transform3D(new Basis(Vector3.Up, Mathf.Pi).Scaled(new Vector3(ChestBadgeSize, ChestBadgeSize, 1f)), new Vector3(0f, 1.2f, -0.17f));   // on the chest, facing forward (-Z)
     }
 
     private void AnimateMarmot(float dt, float speed)
