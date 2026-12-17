@@ -169,7 +169,7 @@ public static class RangeScenery
                 RangeParts.AddFrame(parts.Mesh, parts.Solids, lane, 0, 0, height, both: false, detail: true);
                 var root = Finish(new Node3D(), parts, null).Root;
                 var card = HungCard(type, lane, null);
-                card.Position = new Vector3(0, (float)height, 0.004f);
+                card.Position = new Vector3(0, (float)height, RangeParts.HungAt);
                 root.AddChild(card);
                 return root;
             });

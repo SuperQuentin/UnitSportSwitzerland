@@ -166,8 +166,8 @@ public static class RangeParts
     private static readonly Color White = Matte(1.00f, 0.95f, 0.72f), FieldGround = Matte(0.88f, 0.83f, 0.62f), CamoGrey = Matte(0.66f, 0.63f, 0.46f), CamoOlive = Matte(0.50f, 0.49f, 0.24f),
         BustGreen = Matte(0.10f, 0.20f, 0.07f), FieldLine = Matte(0.32f, 0.34f, 0.30f), RapidLine = Matte(0.55f, 0.55f, 0.55f);
 
-    /// <summary>What lies on a card lies this far in front of what is under it, m: apart enough not to flicker at the end of a lane.</summary>
-    private const float Layer = 0.004f;
+    /// <summary>What lies on a card lies this far in front of what is under it, m: past what <c>--zfightcheck</c> calls a flicker (8 mm).</summary>
+    private const float Layer = 0.009f;
 
     private static void Sheet(RangeMesh g, double halfWidth, double halfHeight, int layer, Color c)
     {
@@ -243,7 +243,7 @@ public static class RangeParts
         var (f, under) = (TargetFace.Of(type), TargetFace.Of(lane));
         var g = new RangeMesh();
         float z = 0;
-        if (f.HalfWidth < under.HalfWidth || f.HalfHeight < under.HalfHeight)
+        if (NeedsBoard(type, lane))
         {
             // a hair narrower than the lane's board, so that no two sides lie in one plane
             g.Box(new Vector3(0, 0, Layer * 2), new Vector3((float)Math.Max(f.HalfWidth, under.HalfWidth) * 2 + 0.05f, (float)Math.Max(f.HalfHeight, under.HalfHeight) * 2 + 0.06f, Layer * 4), Timber);
@@ -253,8 +253,13 @@ public static class RangeParts
         return g;
     }
 
-    /// <summary>How far in front of the lane's own face the marks of a hung card lie, m: past its board and everything on it.</summary>
-    public const float HungMarks = Layer * 11;
+    private static bool NeedsBoard(TargetType type, TargetType lane) => TargetFace.Of(type).HalfWidth < TargetFace.Of(lane).HalfWidth || TargetFace.Of(type).HalfHeight < TargetFace.Of(lane).HalfHeight;
+
+    /// <summary>How far in front of the lane's own face a programme's card hangs, m.</summary>
+    public const float HungAt = 0.012f;
+
+    /// <summary>How far in front of the lane's own face the marks on a hung card lie, m: past its board and everything on it.</summary>
+    public static float HungMarks(TargetType type, TargetType lane) => HungAt + Layer * ((NeedsBoard(type, lane) ? 5 : 0) + type switch { TargetType.B4 => 5, TargetType.RapidPistol => 3, _ => 1 });
 
     private static Vector3 Pt(double r, double a) => new((float)(r * Math.Cos(a)), (float)(r * Math.Sin(a)), 0);
 

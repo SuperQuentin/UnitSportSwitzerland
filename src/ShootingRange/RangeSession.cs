@@ -989,11 +989,11 @@ public partial class RangeSession : Node
         if (want is { } type)
         {
             s.Card = RangeScenery.HungCard(type, face.Type, face.Root.GetNodeOrNull<MeshInstance3D>("Structure")?.MaterialOverride);
-            s.Card.Position = face.Local + new Vector3(0, 0, 0.004f);
+            s.Card.Position = face.Local + new Vector3(0, 0, RangeParts.HungAt);
             face.Root.AddChild(s.Card);
             s.CardType = type;
         }
-        marks.Position = face.Local + new Vector3(0, 0, want == null ? MarksZ : RangeParts.HungMarks + 0.006f);
+        marks.Position = face.Local + new Vector3(0, 0, want is { } on ? RangeParts.HungMarks(on, face.Type) : MarksZ);
         marks.GetChild<MeshInstance3D>(0).Visible = want == null;
     }
 

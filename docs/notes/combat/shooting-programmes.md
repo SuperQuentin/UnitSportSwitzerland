@@ -42,7 +42,7 @@ rifle string, so none is called.
 - **Calls** (`RangeCalls`), text only, in the language of the place (`PlaceRules.LanguageAt`) with English beside it: the commands; the seconds gone every 10 s, in single fire every 60 s and every 10 s after 5 min;
   the last 5 s counted.
 - **Best result** per programme: `RangeBests.Programmes` in the store's `ranges` section, by `RangeProgramme.Key`.
-- **The card** hangs as one node over the lane's own while the programme runs, changed only when the target changes; built once per kind. Its layers lie 4 mm apart, the marks in front of them.
+- **The card** hangs as one node over the lane's own while the programme runs, changed only when the target changes; built once per kind. Its layers lie 9 mm apart (`--zfightcheck` calls up to 8 mm a flicker), the marks in front of them.
 
 ## Controls
 
