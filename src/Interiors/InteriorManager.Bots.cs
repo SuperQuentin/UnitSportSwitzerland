@@ -186,7 +186,19 @@ public partial class InteriorManager
         int id = bot.Region is { IsMain: false } r ? r.Id : 0;
         // a map knows a region after its next sync (a physics frame or two)
         if (!room.Bodies.TryGetValue(id, out var p) || p.Frames < 3 || room.Nav == null) return [];
-        return NavigationServer3D.MapGetPath(p.Map, from, to, true);
+        return WayOn(p.Map, from, to);
+    }
+
+    /// <summary>
+    /// A path on a baked interior's map with the whole surface searched. <c>MapGetPath</c> stops after 4096 polygons and answers with the nearest point found so far: in the convention's hotel
+    /// (6 floors, over 1500 m2 each) that was half way up the first flight for every room upstairs (#2342).
+    /// </summary>
+    internal static Vector3[] WayOn(Rid map, Vector3 from, Vector3 to)
+    {
+        using var ask = new NavigationPathQueryParameters3D { Map = map, StartPosition = from, TargetPosition = to, PathSearchMaxPolygons = 0 };
+        using var answer = new NavigationPathQueryResult3D();
+        NavigationServer3D.QueryPath(ask, answer);
+        return answer.Path;
     }
 
     private async Task BuildBotRoom(BotRoom room)

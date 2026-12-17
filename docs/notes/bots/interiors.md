@@ -21,6 +21,9 @@ walk the ground floor and come back out. Bowling's partners on real bodies are p
   then goes round furniture, over stairs and past holes, on every floor the stairs join. The first navigation use in the
   project: only the server's bots read those maps. A map knows a region a sync or two after it was placed, so a path
   asked at once comes back empty and is asked again.
+  - `WayOn` asks for the path with no polygon limit: `MapGetPath` gives up after 4096 and answers with the nearest point so far, half way up a stair in a big hotel (#2342).
+  - The bake takes a triangle as floor only from the side it faces, while bodies collide with both: every second half flight of a stairwell (#571) faced down, so no way
+    led past the first landing in flats and hotels. `InteriorMeshBuilder.Flight` now turns its ramp up whichever way it runs (#2342); a new sloped or turned floor must too.
   - The agent's radius: at 0.3 m a path pulled tight round a doorway's jamb let the 0.32 m body catch on it (pressed
     against the wall 7 cm past the jamb, `no headway` logged forever: the same way asked again from the same spot); at
     0.1 m cells 0.35 m rounds up to 0.4 m, which shuts a 0.8 m door, hence 0.05 m cells.
@@ -73,7 +76,7 @@ client among remote copies (`BotDoorCrowd`). A bot on a visit passes through oth
 
 ## Not yet
 
-- Upper floors and cellars as goals: the surface goes there by the stairs, but a visit picks ground-floor rooms. Lifts no.
+- Upper floors and cellars as goals: the surface goes there by the stairs (checked for every room of both convention buildings, `--furconinside --real`), but a visit picks ground-floor rooms. Lifts no.
 - Inner doors: the server's interior has no leaves, so a bot walks through a shut flat or washroom door; nav takes
   every doorway as open.
 - Earth leaves' buildings (stand-in tiles) are not found by `BotDoorsNear`.

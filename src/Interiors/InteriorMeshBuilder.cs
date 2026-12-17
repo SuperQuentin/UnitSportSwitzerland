@@ -638,6 +638,9 @@ public static partial class InteriorMeshBuilder
         var b = V(f.X1, ya, zs);
         var c = V(f.X1, yb, f.ZTop);
         var d = V(f.X0, yb, f.ZTop);
+        // facing up whichever way it runs: a body collides with both sides, but the bots' surface is baked from the side it faces, and
+        // every second half flight faced down, so no way led past the first landing (#2342)
+        if (new Plane(a, b, c).Normal.Y < 0) (b, d) = (d, b);
         s.Col.Add(a); s.Col.Add(b); s.Col.Add(c);
         s.Col.Add(a); s.Col.Add(c); s.Col.Add(d);
     }

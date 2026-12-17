@@ -94,6 +94,7 @@ public partial class FurconInsideProbe : Node
             Check(e != null && into != null, $"{row.Name}: street door {d.Slot} opens into the plan");
             Check(d.Width >= 1.79f && d.Height >= 2.29f, FormattableString.Invariant($"{row.Name}: street door {d.Slot} is {d.Width:F2} x {d.Height:F2} m"));
         }
+        Floors(row.Name, l);
         var problems = InteriorValidator.Validate(l);
         Check(problems.Count == 0, $"{row.Name}: the plan validates{(problems.Count == 0 ? "" : ": " + string.Join("; ", problems.Take(8)))}");
         Comfort(row.Name, l);
@@ -158,6 +159,42 @@ public partial class FurconInsideProbe : Node
         new UnitSport.Terrain.CachingChunkSource(new UnitSport.Terrain.LocalChunkSource(CmdArgs.Value("--chunks") ?? "terrain_chunks"));
 
     private readonly HashSet<string> _placed = new(StringComparer.Ordinal);
+
+    /// <summary>From the main door's sill the walkable surface (the bots', baked from the collision) leads into every room of every floor but the closets: stairs, doorways and furniture included.</summary>
+    private void Floors(string what, InteriorLayout l)
+    {
+        var mesh = InteriorManager.Bake(InteriorMeshBuilder.Build(l).Collision);
+        var map = NavigationServer3D.MapCreate();
+        NavigationServer3D.MapSetCellSize(map, mesh.CellSize);
+        NavigationServer3D.MapSetCellHeight(map, mesh.CellHeight);
+        NavigationServer3D.MapSetActive(map, true);
+        NavigationServer3D.MapSetUseAsyncIterations(map, false);   // ready at the forced update below, not a few frames on
+        var region = NavigationServer3D.RegionCreate();
+        NavigationServer3D.RegionSetUseAsyncIterations(region, false);
+        NavigationServer3D.RegionSetMap(region, map);
+        NavigationServer3D.RegionSetNavigationMesh(region, mesh);
+        NavigationServer3D.MapForceUpdate(map);
+        var e = l.Entrances[0];
+        var from = new Vector3(e.X + e.InX, l.EntranceY(e), e.Z + e.InZ);
+        var cut = new List<string>();
+        int rooms = 0, capped = 0;
+        for (int f = 0; f < l.Floors.Count; f++)
+            foreach (var r in l.Floors[f].Rooms)
+            {
+                if (r.Type is RoomType.ToiletStall or RoomType.Storage) continue;
+                rooms++;
+                var to = new Vector3(float.NaN, 0, 0);
+                for (float x = r.X0 + 0.4f; x < r.X1 && float.IsNaN(to.X); x += 0.4f)
+                    for (float z = r.Z0 + 0.4f; z < r.Z1; z += 0.4f)
+                        if (NavigationServer3D.MapGetClosestPoint(map, new Vector3(x, l.FloorY(f), z)) is var p && r.Holds(p.X, p.Z) && Math.Abs(p.Y - l.FloorY(f)) < 0.25f) { to = p; break; }
+                var way = float.IsNaN(to.X) ? [] : InteriorManager.WayOn(map, from, to);
+                if (way.Length == 0 || way[^1].DistanceTo(to) > 0.5f) cut.Add(FormattableString.Invariant($"floor {f} {r.Type} ({(way.Length == 0 ? "no floor" : $"ends at {way[^1]} for {to}")})"));
+                else if (NavigationServer3D.MapGetPath(map, from, to, true) is var old && (old.Length == 0 || old[^1].DistanceTo(to) > 0.5f)) capped++;
+            }
+        NavigationServer3D.FreeRid(region);
+        NavigationServer3D.FreeRid(map);
+        Check(cut.Count == 0, $"{what}: the walkable surface joins the main door to all {rooms} rooms ({mesh.GetPolygonCount()} polygons; {capped} of them past the engine's default search){(cut.Count == 0 ? "" : ": " + string.Join("; ", cut.Take(12)) + $" ({cut.Count})")}");
+    }
 
     /// <summary>The den's desks from both sides: the dealer in the seller's strip behind the desk, the customer's point on free floor before it, in the hall and in reach of the desk.</summary>
     private void Fronts(string what, InteriorLayout l)

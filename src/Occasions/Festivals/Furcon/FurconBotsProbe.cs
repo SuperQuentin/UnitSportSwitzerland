@@ -342,10 +342,13 @@ public partial class FurconBotsProbe : ChatProbe
             for (int f = 0; f < l.Floors.Count; f++)
             {
                 bool bed = false;
+                // the public rooms, each stair on each floor, one corridor and one washroom a floor (the way to the rest leads through the others)
+                var seen = new HashSet<RoomType>();
                 for (int r = 0; r < l.Floors[f].Rooms.Count; r++)
                 {
                     var room = l.Floors[f].Rooms[r];
                     bool sleeps = room.Type is RoomType.Bedroom or RoomType.Dorm;
+                    if ((room.Type is RoomType.Corridor or RoomType.Bathroom or RoomType.ToiletLobby or RoomType.WomensToilet or RoomType.MensToilet) && !seen.Add(room.Type)) continue;
                     if (room.Type is RoomType.ToiletStall or RoomType.Storage or RoomType.Office or RoomType.GastroKitchen || sleeps && bed) continue;
                     // the free point of the surface nearest the room's middle (a table stands on the middle of many)
                     var mid = new Vector3((room.X0 + room.X1) / 2, l.FloorY(f), (room.Z0 + room.Z1) / 2);
@@ -369,7 +372,7 @@ public partial class FurconBotsProbe : ChatProbe
                 for (int go = 0; go < 4; go++)
                 {
                     var from = Local();
-                    var way = NavigationServer3D.MapGetPath(map, from, g.At, true);
+                    var way = InteriorManager.WayOn(map, from, g.At);
                     if (way.Length == 0 || way[^1].DistanceTo(g.At) > 1f) { stopped = $"no way from {from} (ends at {(way.Length > 0 ? way[^1] : from)})"; break; }
                     stopped = null;
                     for (int i = 1; i < way.Length && stopped == null; i++)
@@ -394,6 +397,8 @@ public partial class FurconBotsProbe : ChatProbe
                     me.WalkControls = null;
                     me.Velocity = Vector3.Zero;
                     if (stopped == null) break;
+                    // a shut inner door: E, as a player
+                    if (im.TryInnerDoor(me, Local())) { GD.Print($"{Log} {type} floor {g.Floor} {g.What}: opens the door in the way"); await Seconds(1.5); continue; }
                     GD.Print($"{Log} {type} floor {g.Floor} {g.What}: {stopped}, the way again");
                 }
                 var end = Local();
@@ -407,7 +412,7 @@ public partial class FurconBotsProbe : ChatProbe
             if (im.BuiltLink(door) is { } link)
             {
                 var sill = InteriorManager.PlacementFor(l, me.Origin!).AffineInverse() * (link.Inside * new Vector3(0, 0, -1f));
-                foreach (var leg in NavigationServer3D.MapGetPath(map, Local(), sill, true))
+                foreach (var leg in InteriorManager.WayOn(map, Local(), sill))
                     for (double t = GameClock.Now; GameClock.Now - t < 60;)
                     {
                         var to = leg - Local();
