@@ -123,6 +123,9 @@ public partial class InventoryUi : CanvasLayer
 
     /// <summary>Breathing drift of the binocular overlay, in screen fractions.</summary>
     public Vector2 OpticSway { get; set; }
+    /// <summary>With <see cref="Scope"/> = Optic: one round rifle-scope picture with a crosshair instead of the binoculars' two circles (a scoped gun, #2489).</summary>
+    public bool RifleScope { get; set; }
+    private bool _rifleShown;
 
     /// <summary>The camera's 35 mm-equivalent focal length, shown in the viewfinder.</summary>
     public float PhotoFocalMm { get => _viewfinder.FocalMm; set => _viewfinder.FocalMm = value; }
@@ -1193,6 +1196,7 @@ public partial class InventoryUi : CanvasLayer
         {
             sm.SetShaderParameter("aspect", _root.Size.X / Mathf.Max(1f, _root.Size.Y));
             sm.SetShaderParameter("sway", OpticSway);
+            if (_rifleShown != RifleScope) { _rifleShown = RifleScope; sm.SetShaderParameter("rifle", RifleScope ? 1f : 0f); }   // on change only
         }
 
         _heldNameTimer -= dt;
@@ -1238,7 +1242,27 @@ public partial class InventoryUi : CanvasLayer
 shader_type canvas_item;
 uniform float aspect = 1.777;
 uniform vec2 sway = vec2(0.0);
+uniform float rifle = 0.0;
 void fragment() {
+    if (rifle > 0.5) {
+        // a rifle scope: one round picture about 88 % of the height (never wider than the screen), the crosshair dead on the screen centre,
+        // where the shot goes. The reticle is black with a thin light halo, so it reads on sky and on forest alike.
+        vec2 q = (UV - 0.5) * vec2(aspect, 1.0);
+        float px = SCREEN_PIXEL_SIZE.y;
+        float R = min(0.44, aspect * 0.46);
+        float dd = length(q);
+        float a2 = smoothstep(R - 0.012, R + 0.003, dd);
+        a2 = max(a2, smoothstep(R - 0.09, R, dd) * 0.5);   // the soft dark edge
+        vec2 aq = abs(q);
+        float along = max(aq.x, aq.y), across = min(aq.x, aq.y);
+        float inner = 0.16 * R;
+        float w = mix(0.75 * px, 3.0 * px, step(inner, along));
+        float core = (1.0 - smoothstep(w, w + px, across)) * (1.0 - smoothstep(R, R + px, along));
+        float halo = (1.0 - smoothstep(w + 2.0 * px, w + 3.0 * px, across)) * (1.0 - smoothstep(R, R + px, along)) * 0.55;
+        vec3 col = mix(vec3(0.0), vec3(0.85), halo * (1.0 - core));
+        float al = max(a2, max(core, halo * (1.0 - a2)));
+        COLOR = vec4(col, al);
+    } else {
     vec2 p = (UV - 0.5 - sway) * vec2(aspect, 1.0);
     float r = 0.42;
     float d = min(length(p - vec2(-0.24, 0.0)), length(p - vec2(0.24, 0.0)));
@@ -1246,6 +1270,7 @@ void fragment() {
     // a faint dark rim just inside the glass
     a = max(a, smoothstep(r - 0.06, r, d) * 0.35);
     COLOR = vec4(0.0, 0.0, 0.0, a);
+    }
 }";
 }
 

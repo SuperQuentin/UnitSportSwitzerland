@@ -45,7 +45,7 @@ public sealed class BotSenses
     private static readonly System.Random Blur = new();
 
     /// <summary>The earshot of a shot, m: guns carry far, a pistol less than a rifle.</summary>
-    public static float HearShot(Items.ItemId weapon) => weapon switch
+    public static float HearShot(Items.ItemId weapon) => Items.Fass90.Family(weapon) switch
     {
         Items.ItemId.Pistol => 250f,
         Items.ItemId.Shotgun => 300f,

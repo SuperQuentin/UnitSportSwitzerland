@@ -14,7 +14,7 @@ Where the ranges stand, their models and their sight lines: `terrain/shooting-ra
 
 - **One shooter a lane, one lane a shooter.** Firing points within 1 m of each other (two ranges sharing a pad) count as one. Taken within 4 m, lost beyond 3 m, on death,
   a vehicle, a disconnect or 180 s without a shot (`RangeBook.Check`, four times a second). A closed lane gives no prompt and is refused.
-- **The gun**: the own one when a fitting gun with a round is in the hand (hunting or assault rifle when lying, pistol when standing; it spends its own rounds and stays a gun that
+- **The gun**: the own one when a fitting gun with a round is in the hand (hunting rifle or any Fass 90 when lying, pistol when standing, `RangeBook.Fits` through `Fass90.Family`; a lent one is the olive Fass 90 from 100 m, the hunting rifle at 50 m, `RangeBook.Lent`; it spends its own rounds and stays a gun that
   hurts), else the range lends one, free of rounds. Out of rounds: the range lends one and the series goes on.
 - **The lent gun is never an item.** It is a field of the lane's hold on the server and `HeldItemId` on the body, set by `RangeSession.Present` in place of the inventory's. Nothing to
   drop, store, trade, save or make room for; `The_lent_gun_never_touches_an_inventory` pins that. Its shots send no hit and `ItemEvents.RelayHit` refuses a forged one.

@@ -450,6 +450,14 @@ public static class InventoryCheck
         });
 
         // ---- gun serial numbers (#2498) ----
+        Case("every Fass 90, both versions and all nine colours, is a gun with a number of its own (#2489)", inv =>
+        {
+            Expect(Fass90.All.All(v => Guns.IsGun(v.Id)), "all 18 are guns by the tables");
+            foreach (var v in Fass90.All.Where((_, i) => i % 3 == 0)) Expect(inv.Add(v.Id, 1) == 0, $"{v.Name} added");
+            var numbers = Enumerable.Range(0, Inventory.Size).Select(i => inv[i]).Where(x => Fass90.Is(x.Id)).Select(x => x.Data).ToList();
+            Expect(numbers.Count == 6 && numbers.All(GunSerial.IsValid) && numbers.Distinct().Count() == 6, "six of them, six numbers");
+        });
+
         Case("a gun gets a serial when it enters a pack, and never loses or changes it", inv =>
         {
             Expect(Guns.IsGun(ItemId.Pistol) && Guns.IsGun(ItemId.Rifle) && Guns.IsGun(ItemId.HuntingRifle) && Guns.IsGun(ItemId.Shotgun) && Guns.IsGun(ItemId.FlareGun), "every firearm is a gun by the tables");

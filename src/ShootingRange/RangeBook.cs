@@ -67,10 +67,14 @@ public sealed class RangeBook
 
     /// <summary>The guns a distance is shot with.</summary>
     public static bool Fits(ItemId gun, int distanceM) =>
-        Prone(distanceM) ? gun is ItemId.HuntingRifle or ItemId.Rifle : gun == ItemId.Pistol;
+        Prone(distanceM) ? Fass90.Family(gun) is ItemId.HuntingRifle or ItemId.Rifle : gun == ItemId.Pistol;
 
-    /// <summary>The gun the range lends.</summary>
-    public static ItemId Lent(int distanceM) => Prone(distanceM) ? ItemId.HuntingRifle : ItemId.Pistol;
+    /// <summary>The distance from which the range lends the army's rifle (the olive Fass 90) instead of the hunting rifle, m (#2489).</summary>
+    public const int LentFassFrom = 100;
+
+    /// <summary>The gun the range lends: a pistol, the hunting rifle at 50 m, the olive Fass 90 from 100 m.</summary>
+    public static ItemId Lent(int distanceM) =>
+        !Prone(distanceM) ? ItemId.Pistol : distanceM >= LentFassFrom ? ItemId.Rifle : ItemId.HuntingRifle;
 
     /// <summary>The hole a distance's shot makes, m (the ISSF gauges).</summary>
     public static double Calibre(int distanceM) =>

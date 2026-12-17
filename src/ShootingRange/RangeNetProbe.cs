@@ -17,6 +17,9 @@ public partial class RangeNetProbe : ChatProbe
     public static string? Role => RoleArg("--rangenet");
 
     private const int Lane = 3;
+
+    /// <summary>B's own gun: every Fass 90 shoots at a range, and its colour is what replicates.</summary>
+    private const ItemId Own = ItemId.Fass90PrecisionBlue;
     private static readonly LaneKey Key = new(RangeFixture.Row100, Lane);
 
     private RangeSession _session = null!;
@@ -82,13 +85,13 @@ public partial class RangeNetProbe : ChatProbe
         _session.Rested = true;
         Expect(me.TryInteract(), "E takes it");
         if (!await Until(() => _session.State != null, 5)) { Fail("the lane was never given"); return; }
-        Expect(_session.State is { Borrowed: true, Gun: ItemId.HuntingRifle, Phase: RangePhase.Sighting }, "lent a rifle, sighting shots first");
-        Expect(await Until(() => me is { AtRange: true, PoseKind: FootPlayer.PoseProne, HeldItemId: (int)ItemId.HuntingRifle }, 2), "lying behind the rifle");
+        Expect(_session.State is { Borrowed: true, Gun: ItemId.Rifle, Phase: RangePhase.Sighting }, "lent the army's Fass 90 at 100 m, sighting shots first");
+        Expect(await Until(() => me is { AtRange: true, PoseKind: FootPlayer.PoseProne, HeldItemId: (int)ItemId.Rifle }, 2), "lying behind the rifle");
         Expect(Pack(pack) == full, "the full pack is as it was");
         // the drop key with the lent gun in hand drops nothing
         Input.ParseInputEvent(new InputEventAction { Action = PlayerInput.DropItem, Pressed = true });
         await Seconds(0.3);
-        Expect(Pack(pack) == full && me.HeldItemId == (int)ItemId.HuntingRifle, "the lent rifle cannot be dropped");
+        Expect(Pack(pack) == full && me.HeldItemId == (int)ItemId.Rifle, "the lent rifle cannot be dropped");
         Say("lying");
         Expect(await Heard("B", "refused", 60), "B was refused the lane");
         // PvP is on: B, with no lane, can hurt us; we, with the range's gun, cannot hurt B whatever we send
@@ -136,7 +139,7 @@ public partial class RangeNetProbe : ChatProbe
         if (!_service.Lanes.TryGetValue(Key, out var lane)) return;
         Expect(lane.Total == total && lane.Marks.Count == RangeSeries.Shots, $"the same total: {lane.Total} of {lane.Marks.Count} shots (A said {total})");
         var a = GetNodeOrNull<FootPlayer>("../Players/" + PlayerReplication.NodeName(lane.Holder));
-        Expect(a != null && await Until(() => a is { PoseKind: FootPlayer.PoseProne, HeldItemId: (int)ItemId.HuntingRifle }, 10), $"A lies there with a rifle (pose {a?.PoseKind}, item {a?.HeldItemId})");
+        Expect(a != null && await Until(() => a is { PoseKind: FootPlayer.PoseProne, HeldItemId: (int)ItemId.Rifle }, 10), $"A lies there with a rifle (pose {a?.PoseKind}, item {a?.HeldItemId})");
         int cards = lane.Marks.Count(m => m.OnCard);
         Expect(await Until(() => _session.MarksShown(Key) == cards, 10), $"{_session.MarksShown(Key)} marks on the real target (want {cards})");
         Expect(await Until(() => _session.TagOf(Key).Contains($"{total} of 100"), 5), $"A's tag: {_session.TagOf(Key)}");
@@ -180,40 +183,45 @@ public partial class RangeNetProbe : ChatProbe
         Expect(await Until(() => !_service.Lanes.ContainsKey(Key), 20), "A's connection drops: the lane is free");
         Expect(await Until(() => _session.MarksShown(Key) == 0, 5), "its marks are gone");
 
-        // the own gun: one round, then a lent one
+        // the own gun, a blue precision Fass 90 (the range takes every colour and version): one round, then a lent one
         var pack = _items.Inventory;
-        pack.Add(ItemId.HuntingRifle, 1);
-        pack.Add(Weapons.Get(ItemId.HuntingRifle)!.Ammo, 1);
+        pack.Add(Own, 1);
+        pack.Add(Weapons.Get(Own)!.Ammo, 1);
         pack.SetHolstered(false);
-        if (SlotOf(ItemId.HuntingRifle) is > 0 and var slot) pack.Move(slot, 0);
+        if (SlotOf(Own) is > 0 and var slot) pack.Move(slot, 0);
         pack.Select(0);
-        Expect(await Until(() => me.HeldItemId == (int)ItemId.HuntingRifle, 5), $"my own rifle in hand ({me.HeldItemId})");
+        Expect(await Until(() => me.HeldItemId == (int)Own, 5), $"my own rifle in hand ({me.HeldItemId})");
         await StandAt(me, Lane);
         Expect(await Until(() => _session.Offered == Key, 10), $"the lane is offered again ({_session.Offered})");
         _session.Rested = _session.ForceAim = true;
         me.TryInteract();
         if (!await Until(() => _session.State != null, 5)) { Fail("the freed lane was not given"); return; }
-        Expect(_session.State is { Borrowed: false, Gun: ItemId.HuntingRifle }, "with my own rifle");
+        Expect(_session.State is { Borrowed: false, Gun: Own }, "with my own rifle");
         await Seconds(0.3);
+        // its own number (a precision Fass 90 is a gun like any other, #2498), a known error seen through its round sight and the clicks that cancel it; the monitor stays in view beside the sight
+        Expect(_session.GunNumber == pack[SlotOf(Own)].Data && GunSerial.IsValid(_session.GunNumber), $"its own serial number ({_session.GunNumber})");
+        _session.ForcedError = (4, -3);
+        Expect(_session.ClickSights(-4, 3) && _session.Sighting && _session.MonitorText.Contains("Sights: 4 left, 3 up"), "clicked with the sight up, the monitor says so: " + _session.MonitorText);
         Expect(await ShootAt(me, 0, 0) && _session.State!.Marks[^1].Rings == 10, "a ten with it");
-        Expect(CountOf(Weapons.Get(ItemId.HuntingRifle)!.Ammo) == 0, "for my one round");
+        _session.ForcedError = null;
+        Expect(CountOf(Weapons.Get(Own)!.Ammo) == 0, "for my one round");
         await Until(() => _session.Fire() || _session.State is { Borrowed: true }, 8);
         Expect(await Until(() => _session.State is { Borrowed: true }, 5), "no round left: the range lends one");
-        Expect(CountOf(ItemId.HuntingRifle) == 1, $"one rifle in the pack, mine ({CountOf(ItemId.HuntingRifle)})");
+        Expect(CountOf(Own) == 1, $"one rifle in the pack, mine ({CountOf(Own)})");
         // too fast, off the card, nonsense: of a flood the server counts no more than the rifle could have shot
-        await Seconds(Weapons.Get(ItemId.HuntingRifle)!.Interval * 4);
+        await Seconds(Weapons.Get(Own)!.Interval * 4);
         int marks = _session.State!.Marks.Count;
         for (int i = 0; i < 12; i++) _service.SendShot(0, 0, Lane);
         _service.SendShot(float.NaN, 0, Lane);
         _service.SendShot(99, 0, Lane);
         _service.SendShot(0, 0, 77);
-        Expect(_session.State is { Borrowed: true }, "with the lent rifle");
+        Expect(_session.State is { Borrowed: true, Gun: ItemId.Rifle }, "with the lent rifle");
         await Seconds(1);
         int added = _session.State!.Marks.Count - marks;
         Expect(added is >= 1 and <= HitBurst, $"a flood of 15 shots counts {added}");
         Expect(me.TryInteract() && _session.State == null && !me.AtRange, "E gets me up");
         Expect(await Until(() => !_service.Lanes.ContainsKey(Key), 5), "and the lane is free");
-        Expect(await Until(() => me.HeldItemId == (int)ItemId.HuntingRifle, 3) && CountOf(ItemId.HuntingRifle) == 1, "my own rifle in hand, the lent one gone");
+        Expect(await Until(() => me.HeldItemId == (int)Own, 3) && CountOf(Own) == 1, "my own rifle in hand, the lent one gone");
         await Correction(me);
     }
 
@@ -226,7 +234,7 @@ public partial class RangeNetProbe : ChatProbe
     {
         const double Tolerance = 0.06;   // rings: the aim's own rounding
         var pack = _items.Inventory;
-        while (pack.Contains(ItemId.HuntingRifle)) pack.TakeOne(SlotOf(ItemId.HuntingRifle));   // no own gun: the range's, with its fixed number
+        while (pack.Contains(Own)) pack.TakeOne(SlotOf(Own));   // no own gun: the range's, with its fixed number
         await StandAt(me, Lane);
         Expect(await Until(() => _session.Offered == Key, 10), "the lane is offered for the sights");
         _session.Rested = _session.ForceAim = true;
