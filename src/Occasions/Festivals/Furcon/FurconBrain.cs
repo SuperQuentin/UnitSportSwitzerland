@@ -35,6 +35,8 @@ public sealed class FurconBrain : IBotBrain
     private Dest? _dest;
     private BotVisit? _visit;
     private BuildingType _visitType;
+    private double _reenterAt;   // out of a building, it keeps off the doors until then (#2342: the ones just out turned round in the doorway)
+    private Vector3 _offDoor;
     private string _visitDest = "";
     private Seat? _seat;
     private string? _seatKey;
@@ -240,6 +242,7 @@ public sealed class FurconBrain : IBotBrain
             }
             if (_visit == null || _visit.Finished)
             {
+                if (now < _reenterAt) { BotSkills.MoveTo(bot, _offDoor, run: false, 2f, space, now); return false; }
                 _visit = new BotVisit(_rng, _tried, (m, body) => PickDoor(m, body, d.Building, _tried)) { Goal = d.Plan };
                 _visitType = d.Building;
                 _visitDest = d.Id;
@@ -253,7 +256,7 @@ public sealed class FurconBrain : IBotBrain
             {
                 // over: it gave up (no door, a locked one, a stuck walk), or it is out again
                 bool failed = !_visit.Arrived;
-                _visit = null;
+                VisitOver(bot, now);
                 if (failed) _arrivedAt = now - 1e6;   // this errand is done with
                 return false;
             }
@@ -271,8 +274,19 @@ public sealed class FurconBrain : IBotBrain
         if (_visit == null) return true;
         _visit.Leave(now);
         if (!_visit.Think(bot, now, space)) return false;
-        _visit = null;
+        VisitOver(bot, now);
         return true;
+    }
+
+    /// <summary>A visit ended: from its door to a spot off it, and no door for a while.</summary>
+    private void VisitOver(Bot bot, double now)
+    {
+        if (_visit?.Door is { } door && !bot.Body.Indoors && InteriorManager.Instance?.BotDoor(bot.Body, door) is { } link)
+        {
+            _reenterAt = now + 15 + _rng.NextDouble() * 15;
+            _offDoor = link.Outside * new Vector3((float)(_rng.NextDouble() - 0.5) * 12f, 0, 6f + (float)_rng.NextDouble() * 5f);
+        }
+        _visit = null;
     }
 
     private static (string Door, Vector3 At, Vector3 Out)? PickDoor(InteriorManager im, FootPlayer body, BuildingType type, HashSet<string> tried)

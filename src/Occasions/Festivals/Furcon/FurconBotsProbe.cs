@@ -34,7 +34,7 @@ public partial class FurconBotsProbe : ChatProbe
         await Until(() => GetViewport().GetCamera3D() != null, 60);
         if (Me == null) GetParent<ClientWorld>().ToggleMode();
         await Until(() => Me is { } me && me.IsOnFloor(), 120);
-        try { if (CmdArgs.Has("--botphoto")) await Photo(); else if (CmdArgs.Has("--botreal")) await Real(); else await Check(); }
+        try { if (CmdArgs.Has("--botphoto")) await Photo(); else if (CmdArgs.Has("--botdoor")) await Door(); else if (CmdArgs.Has("--botreal")) await Real(); else await Check(); }
         catch (Exception e) { Expect(false, $"threw: {e.Message}\n{e.StackTrace}"); }
         FurconInteriors.Override = null;
         FurconBots.Synthetic = null;
@@ -262,6 +262,53 @@ public partial class FurconBotsProbe : ChatProbe
         Expect(inside.Keys.Any(k => k.StartsWith("ConHotel")), "a bot walked into the real hotel through its street door");
         Expect(inside.Keys.Any(k => k.EndsWith("/Ballroom")), "a bot stood in the real ballroom");
         Expect(inside.Keys.Any(k => k.StartsWith("ConHostel")), "a bot stood in the real hostel's common room");
+    }
+
+    /// <summary>
+    /// <c>--botdoor [puppets,party,contest,den]</c> with <c>--furconbotcount 30</c> (real tiles on this machine only, as <c>--botreal</c>): the hotel's street door at each of
+    /// the four events. After <c>--botdoor-seconds</c> (120) of crowd the player walks in and out by it among the bots, once after a game-made move from inside (a
+    /// playtest's reset), and no bot stays stuck in the doorway (<see cref="BotDoorCrowd"/>). In a window each event leaves <c>test_output/furcon/bots_door_*.png</c>.
+    /// </summary>
+    private async Task Door()
+    {
+        if (!await Until(() => FurconService.Instance is { } s && s.Running != null && FurconSite.Instance is { Built: true }, 240)) { Fail("no convention on the real site"); return; }
+        var svc = FurconService.Instance!;
+        var im = Interiors.InteriorManager.Instance!;
+        var me = Me!;
+        string asked = CmdArgs.Value("--botdoor") ?? "";
+        List<FootPlayer> Bots() => svc.BotIds.Select(id => BotDirector.Instance?.Get(id)?.Body).OfType<FootPlayer>().ToList();
+        foreach (var (name, day, hour) in new[] { ("den", 2, 14.5), ("party", 2, 22.0), ("puppets", 3, 20.25), ("contest", 4, 15.5) })
+        {
+            if (asked.Length > 0 && !asked.StartsWith('-') && !asked.Contains(name)) continue;
+            if (!await Hour(svc, new DateOnly(2027, 10, 26 + day), day, hour, name)) continue;
+            // the hotel's door the bots go in by, not the one they head for: its other doors can be locked (no doorway in the plan)
+            string? door = null;
+            for (double t0 = GameClock.Now; GameClock.Now - t0 < 400;)
+            {
+                door = await BotDoorCrowd.FirstDoor(Bots, Seconds, 400);
+                if (door != null && im.BotDoorType(door) == BuildingType.ConHotel) break;
+                door = null;
+            }
+            bool found = door != null;
+            Expect(found, $"{name}: bots go in by the hotel's door ({door})");
+            if (!found) continue;
+            var crowd = new BotDoorCrowd(me, door!, Bots, Seconds);
+            Expect(crowd.PutBefore(9f, 3f) && await crowd.Ready(120), $"{name}: the hotel's door is open and its inside built");
+            bool came = await crowd.Watch(_ => svc.BotIds.Count >= Math.Min(svc.BotWanted, FurconBots.Cap) - 2 && crowd.In > 0, 300);
+            Expect(came, $"{name}: the crowd is there ({svc.BotIds.Count} of {svc.BotWanted})");
+            double until = GameClock.Now + CmdDouble("--botdoor-seconds", 120);
+            await crowd.Watch(_ => GameClock.Now >= until, 100000);
+            GD.Print($"{Log} {name}: {svc.BotIds.Count} bots, {crowd}; {Doing(svc)}");
+            if (DisplayServer.GetName() != "headless")
+            {
+                crowd.PutBefore(7f, 2f);
+                await Until(() => me.IsOnFloor(), 10);
+                me.LookPitch = -0.08f;
+                await Seconds(0.5);
+                GD.Print($"{Log} shot {Shot("door_" + name)}");
+            }
+            await crowd.Rounds((ok, what) => Expect(ok, $"{name}: {what}"), 4, 4f, 4);
+        }
     }
 
     /// <summary>
