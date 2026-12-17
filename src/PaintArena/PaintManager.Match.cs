@@ -133,7 +133,8 @@ public partial class PaintManager
         }
         var at = body.NetGlobal;
         // inside a building the body is under the ground: it goes back to the ground there, outside (as a sleeper's does)
-        if (body.Indoors && _groundAt(at.Lv95.E, at.Lv95.N) is { } ground) at = at.WithAlt(ground);
+        var (ae, an, _) = at.Lv95;
+        if (body.Indoors && _groundAt(ae, an) is { } ground) at = at.WithAlt(ground);
         var inside = new Inside { GameId = id, Slot = m.Slot, Return = at, ReturnYaw = body.GlobalYaw, Key = _sleepers?.KeyOf(m.Peer) ?? "" };
         _inside[m.Peer] = inside;
         if (inside.Key.Length > 0)

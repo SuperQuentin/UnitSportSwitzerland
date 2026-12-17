@@ -78,7 +78,8 @@ public partial class PaintManager
         Inventory()?.BeginMatch();
         Permissions.SetInMatch(true);
         // the origin to the arena first, so every number below is small and "up" is exact there; then the arena in the world as the anchor frame sees it
-        OriginShifter.Instance?.ShiftTo(anchor.Lv95.E, anchor.Lv95.N);
+        var (anchorE, anchorN, _) = anchor.Lv95;
+        OriginShifter.Instance?.ShiftTo(anchorE, anchorN);
         var arena = Arena = ArenaNode.Create(layout);
         arena.SetShadowShare(0f);   // the world's lights, not the sandbox's tuned sun
         (GetParent() ?? this).AddChild(arena);
@@ -86,7 +87,7 @@ public partial class PaintManager
         _source = new PaintMatchSource(this, _myTeam, spawn);
         Play = PaintPlay.Attach(me, arena, true, _source, spawn);
         _entering = false;
-        GD.Print($"[paint] entered match {_matchId}: team {_myTeam}, arena at {anchor.Lv95.E:F0}/{anchor.Lv95.N:F0} alt {anchor.Alt:F0}, back to {back.Lv95.E:F0}/{back.Lv95.N:F0}");
+        GD.Print($"[paint] entered match {_matchId}: team {_myTeam}, arena at {anchorE:F0}/{anchorN:F0} alt {anchor.Alt:F0}, back to {back.Lv95.ToString()}");
         FadeTo(0f, 0.4f);
     }
 
@@ -126,7 +127,7 @@ public partial class PaintManager
         var arena = Arena;
         Arena = null;
         if (me != null) ClearGhosts();
-        GD.Print($"[paint] left match {_matchId}{(teleport ? ", back to " + _returnAt.Lv95.E.ToString("F0") + "/" + _returnAt.Lv95.N.ToString("F0") : " (link lost)")}");
+        GD.Print($"[paint] left match {_matchId}{(teleport ? ", back to " + _returnAt.Lv95 : " (link lost)")}");
         if (!teleport || me == null || !IsInsideTree())
         {
             arena?.QueueFree();

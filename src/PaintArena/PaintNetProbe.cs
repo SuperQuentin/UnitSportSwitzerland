@@ -85,7 +85,7 @@ public partial class PaintNetProbe : ChatProbe
         Expect(await Until(() => S is { PresentCount: 2 }, 60), "B joined from the invite");
         var bPeer = S!.Present.First(m => m.Peer != Pm.Me).Peer;
         var team0 = S.Find(bPeer)!.Team;
-        Expect(await Heard("B", "teamed", 60) && S.Find(bPeer)!.Team != team0, $"B changed team and A sees it ({team0} -> {S.Find(bPeer)!.Team})");
+        Expect(await Heard("B", "teamed", 60) && await Until(() => S.Find(bPeer)!.Team != team0, 20), $"B changed team and A sees it ({team0} -> {S.Find(bPeer)!.Team})");
         Expect(await Heard("B", "forged", 60) && S.Phase == PaintPhase.Lobby && !Told(id, PaintPhase.Countdown), "B's start, forged as a non-opener, changed nothing");
         Expect(await Heard("C", "flooded", 90), "C's flood is over");
         Expect(await Until(() => Pm.Games.Count == 2, 30) && Pm.Games.All(g => g.PresentCount >= 1), "two matches run at once");

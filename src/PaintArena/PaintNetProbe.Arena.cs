@@ -109,7 +109,7 @@ public partial class PaintNetProbe
     }
 
     private static bool Near(GlobalPos a, GlobalPos b, double metres) =>
-        Math.Abs(a.Lv95.E - b.Lv95.E) < metres && Math.Abs(a.Lv95.N - b.Lv95.N) < metres;
+        a.HorizontalDistanceTo(b) < metres;
 
     /// <summary>A pack to lend (shells and francs): what must be the same when the match is over.</summary>
     private void Prepare()
@@ -118,7 +118,8 @@ public partial class PaintNetProbe
         _items.Inventory.Add(ItemId.Francs, 25);
         _packBefore = PackTotal();
         _home = Me!.Global;
-        GD.Print($"{Log} home {_home.Lv95.E.ToString("F2", CultureInfo.InvariantCulture)},{_home.Lv95.N.ToString("F2", CultureInfo.InvariantCulture)} pack {_packBefore}");
+        var (e, n, _) = _home.Lv95;
+        GD.Print($"{Log} home {e.ToString("F2", CultureInfo.InvariantCulture)},{n.ToString("F2", CultureInfo.InvariantCulture)} pack {_packBefore}");
     }
 
 
@@ -290,6 +291,5 @@ public partial class PaintNetProbe
         // the script kills the server now: the client lets the arena go on the lost link, with nobody to teleport it
         Expect(await Until(() => !Multiplayer.HasMultiplayerPeer() || Multiplayer.MultiplayerPeer.GetConnectionStatus() != MultiplayerPeer.ConnectionStatus.Connected, 120), $"{_role} lost the server");
         Expect(await Until(() => !Pm.InMatch && Me!.PaintMode == null, 20), $"{_role} let the arena go on the lost link");
-        await Finish(0);
     }
 }
