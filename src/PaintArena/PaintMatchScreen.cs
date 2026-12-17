@@ -92,6 +92,8 @@ public sealed partial class PaintMatchScreen : CanvasLayer
         _panel = BuildPanel();
         _panel.Visible = false;
         root.AddChild(_panel);
+        _againButton.FocusNeighborRight = _againButton.GetPathTo(_leaveButton);
+        _leaveButton.FocusNeighborLeft = _leaveButton.GetPathTo(_againButton);
         _pm.Play?.Play(PaintSounds.Fill, -4f);
     }
 
@@ -115,7 +117,6 @@ public sealed partial class PaintMatchScreen : CanvasLayer
         row.AddChild(_againButton);
         row.AddChild(_leaveButton);
         // pad and keyboard: the two buttons are each other's neighbours
-        _againButton.FocusNeighborRight = _leaveButton.GetPath();
         box.AddChild(row);
         var card = UiKit.Card(box, 0.85f, 22);
         card.SetAnchorsPreset(Control.LayoutPreset.Center);

@@ -33,6 +33,7 @@ public partial class PaintNetProbe
         else await Heavy();
     }
 
+    private double _walkLogAt;
     private PaintPlay Play => Pm.Play!;
 
     private void Aim(float yaw, bool fire = false, float pitch = 0f) => Play.Controls = () => new PaintIntent(Vector2.Zero, yaw, pitch, false, false, fire);
@@ -44,12 +45,16 @@ public partial class PaintNetProbe
         Play.Controls = () =>
         {
             var l = Pm.Arena!.ToLocal(Me!.GlobalPosition);
+            int was = i;
+            if (GameClock.Now - _walkLogAt > 2.0) { _walkLogAt = GameClock.Now; GD.Print($"{Log} walk at {l} vel {Me!.Velocity} floor {Me.IsOnFloor()} alive {Play.Vitals.Alive}"); }
             while (i < route.Length && new Vector2(route[i].X - l.X, route[i].Y - l.Z).Length() < 0.5f) i++;
+            if (i != was) GD.Print($"{Log} walk: point {i - 1} reached at {l}");
             if (i >= route.Length) return new PaintIntent(Vector2.Zero, yaw, 0, false, false, false);
             var d = new Vector2(route[i].X - l.X, route[i].Y - l.Z);
             return new PaintIntent(new Vector2(0, -1), MathF.Atan2(-d.X, -d.Y), 0, false, false, false);
         };
         Expect(await Until(() => i >= route.Length, 60), $"{_role} walked to {route[^1]}");
+        if (i < route.Length) GD.Print($"{Log} stuck at {LocalNow()} heading for {route[i]} (point {i} of {route.Length})");
         Aim(yaw);
     }
 

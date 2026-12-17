@@ -43,6 +43,8 @@ public partial class PaintHud : Control
     public string ClockText => _clock.Text;
     public string CountText => _count.Visible ? _count.Text : "";
     public string ScoreText => _score.Text;
+    public int CountsSeen { get; private set; }
+    public string ControlsLine => _strip.Text;
     public string StripText => _strip.Visible ? _strip.Text : "";
     public string FeedText => _feed.Visible ? _feed.Text : "";
     public int SeatsShown => _seatSig;
@@ -143,12 +145,11 @@ void fragment() {
         _team = team;
         _game = game;
         _alive = alive;
-        if (IsNodeReady()) ApplyMatch(); else Ready += ApplyMatch;   // made before it is in the tree: its parts are built on entering it
+        if (IsNodeReady()) ApplyMatch(); else Connect(Node.SignalName.Ready, Callable.From(ApplyMatch), (uint)ConnectFlags.OneShot);   // made before it is in the tree: its parts are built on entering it
     }
 
     private void ApplyMatch()
     {
-        Ready -= ApplyMatch;
         _clock.Visible = true;
         // above the bottom edge, where a hotbar or a prompt would sit in free roam
         _strip.OffsetTop = -96f; _strip.OffsetBottom = -72f;
@@ -160,13 +161,12 @@ void fragment() {
     public void SetTeam(PaintTeam team)
     {
         _team = team;
-        if (!IsNodeReady()) { Ready += ApplyTeam; return; }
+        if (!IsNodeReady()) { Connect(Node.SignalName.Ready, Callable.From(ApplyTeam), (uint)ConnectFlags.OneShot); return; }
         ApplyTeam();
     }
 
     private void ApplyTeam()
     {
-        Ready -= ApplyTeam;
         var team = _team;
         var c = PaintMeshes.TeamColour(team == PaintTeam.A ? PaintTeam.B : PaintTeam.A);
         _edgeMat.SetShaderParameter("tint", new Vector3(c.R, c.G, c.B));
@@ -206,6 +206,7 @@ void fragment() {
             _countShown = shown;
             _count.Visible = big != null;
             _count.Text = big ?? "";
+            if (shown > 0) CountsSeen++;
             if (shown > 0) Cue?.Invoke(1); else if (shown == 0) Cue?.Invoke(2);
         }
         // the controls, from the countdown to ten seconds in

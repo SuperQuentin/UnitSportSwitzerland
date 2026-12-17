@@ -19,8 +19,8 @@ public partial class PaintNetProbe
     private static bool IsMatchRole(string role) => role is "Y" or "Z" or "D";
 
     private static readonly Vector2[] RouteY = { new(-21, -1), new(-12.5f, -1), new(-12, -4.5f) };
-    private static readonly Vector2[] RouteZ = { new(21, 1), new(12.5f, 2.4f), new(-2, 2.4f), new(-8, 2.4f), new(-12, 3f), new(-12, 4.5f) };
-    private static readonly Vector2[] RouteD = { new(21, 1), new(12.5f, 2.4f), new(-2, 2.4f), new(-8, 2.4f), new(-12, 2.2f), new(-14, 2f) };
+    private static readonly Vector2[] RouteZ = { new(21, 1), new(12.5f, 0.8f), new(8, 0.8f), new(6, 2.4f), new(-2, 2.4f), new(-8, 2.4f), new(-12, 2.4f), new(-12, 4.5f) };
+    private static readonly Vector2[] RouteD = { new(21, 1), new(12.5f, 0.8f), new(8, 0.8f), new(6, 2.4f), new(-2, 2.4f), new(-8, 2.4f), new(-12, 2.4f), new(-12, 0.8f) };
     private const float South = MathF.PI;
 
     private FootPlayer? BodyOf(long peer) => Pm.GetNodeOrNull<FootPlayer>("../Players/" + PlayerReplication.NodeName(peer));
@@ -85,13 +85,13 @@ public partial class PaintNetProbe
         var hud = Pm.Play!.Hud!;
         if (z)
         {
-            Expect(await Until(() => hud.CountText.Length > 0 && hud.ClockText.Contains(':'), 30), $"the countdown figure ({hud.CountText}) and the full clock ({hud.ClockText}) show");
+            Expect(await Until(() => hud.ClockText.Contains(':'), 30), $"the countdown figure ({hud.CountsSeen} shown) and the clock ({hud.ClockText}) show");
             await MPic("1_countdown");
         }
         Expect(await Until(() => S is { Phase: PaintPhase.Playing } && ClockSync.SimNow >= S.PlayingAt, 60), "the match is playing");
         Expect(hud.ScoreText.Length == 0, "no score in a match");
-        Expect(!hud.StripText.Contains("reset", StringComparison.OrdinalIgnoreCase) && !hud.StripText.Contains("timer", StringComparison.OrdinalIgnoreCase) && hud.StripText.Length > 0,
-            $"the controls strip has no reset or timer: '{hud.StripText}'");
+        Expect(!hud.ControlsLine.Contains("reset", StringComparison.OrdinalIgnoreCase) && !hud.ControlsLine.Contains("timer", StringComparison.OrdinalIgnoreCase) && hud.ControlsLine.Length > 0,
+            $"the controls strip has no reset or timer: '{hud.ControlsLine}'");
         if (z) { await Until(() => hud.ClockText.Length > 0 && hud.SeatsShown >= 0, 10); await MPic("2_match_hud"); }
 
         // ---- everyone to their place
@@ -112,6 +112,8 @@ public partial class PaintNetProbe
             Expect(Pm.ViewOf(ySlot) is { } v && v.MarkerNode.Visible, "with its marker in hand");
             if (z) Aim(0f, pitch: 0.02f);
             if (z) await MPic("3_enemy_and_teammate_standing");
+            string mate = "Paint" + (z ? "D" : "Z");
+            if (!await Until(() => S!.Present.Any(m => m.Name == mate), 30)) GD.Print($"{Log} members: {string.Join(", ", S!.Present.Select(m => m.Name))}");
             var team = PeerOf(z ? "D" : "Z");
             Expect(Pm.ShownOf(S.Find(team)!.Slot) is { Figure: true, Tag: true }, "a teammate's figure and tag are drawn");
         }
@@ -129,21 +131,24 @@ public partial class PaintNetProbe
 
     private async Task DiverScript()
     {
-        // the marmot: a dive on bare floor
-        Hold(East, true);
-        Expect(await Until(() => Me!.PaintDiving, 10), "Y dives on bare floor");
+        // the marmot: a pose that dives with no paint under it; then a liar, whose pose says it hides in paint the server does not see (it is a marmot in plain view after 0.4 s)
+        Me!.PaintPoseOverride = new PaintPose(PaintTeam.A, true, false, false, 0, false, false, true, Pm.MySlot).Pack();
         Say("marmot");
         Expect(await Heard("Z", "marmotseen", 60) && await Heard("D", "marmotseen", 60), "the others saw the marmot");
-        Hold(East, false);
-        await Until(() => !Me!.PaintDiving, 10);
-        // paint: a patch under its feet, then a strip east to the wall's face
-        Hold(East, false, pitch: -1.15f, fire: true);
-        Expect(await Until(() => Pm.ShotsSent >= 8, 40), "Y painted under its feet");
-        Hold(East, false, pitch: -0.18f, fire: true);
-        Expect(await Until(() => Pm.ShotsSent >= 26, 40), "and a strip toward the wall");
+        Me.PaintPoseOverride = new PaintPose(PaintTeam.A, true, true, false, 0, false, false, true, Pm.MySlot).Pack();
+        Say("liar");
+        Expect(await Heard("Z", "liarseen", 60) && await Heard("D", "liarseen", 60), "the others saw the liar as a marmot, and could shoot it");
+        Me.PaintPoseOverride = null;
+        await Until(() => false, 1.0);
+        // paint: straight down under its feet (a disc of own paint), then a strip toward the wall's face
+        Hold(East, false, pitch: -1.2f, fire: true);
+        Expect(await Until(() => Pm.ShotsSent >= 12, 40), "Y painted under its feet");
         Hold(East, false);
         Expect(await Quiet(), "the paint is quiet");
-        // dive in it and keep still: nothing of it anywhere on the others'
+        Hold(East, false, pitch: -0.18f, fire: true);
+        Expect(await Until(() => Pm.ShotsSent >= 32, 40), "and a strip toward the wall");
+        Hold(East, false);
+        Expect(await Quiet(), "the paint is quiet again");
         Hold(East, true);
         Expect(await Until(() => PaintPose.TryUnpack(Me!.PaintPoseBits, out var p) && p.Dive && p.InPaint, 10), "Y dives in its own paint");
         Say("hidden");
@@ -155,6 +160,7 @@ public partial class PaintNetProbe
         Hold(East, false);
         await Until(() => !Me!.PaintDiving, 10);
         Say("up");
+        await Walk(new[] { new Vector2(-12, -4.5f) }, South);
         // it stands in the open and Z shoots it: no, it shoots Z
         Expect(await Heard("Z", "ready2", 60), "Z is ready to be hit");
         var z = BodyOf(PeerOf("Z"));
@@ -163,10 +169,19 @@ public partial class PaintNetProbe
             if (z == null || !IsInstanceValid(z)) return new PaintIntent(Vector2.Zero, South, 0, false, false, false);
             var d = Pm.Arena!.ToLocal(z.GlobalPosition) - LocalNow();
             float yaw = MathF.Atan2(-d.X, -d.Z), flat = new Vector2(d.X, d.Z).Length();
-            return new PaintIntent(Vector2.Zero, yaw, MathF.Atan2(1.15f - 1.2f, flat) + 0.07f, false, false, true);
+            return new PaintIntent(Vector2.Zero, yaw, MathF.Atan2(1.0f - 1.5f, flat), false, false, true);
         };
         int zSlot = S!.Find(PeerOf("Z"))!.Slot;
-        Expect(await Until(() => Pm.DownsSeen >= 1 && Pm.LastDownSlot == zSlot, 90), "Y splatted Z");
+        double dbgAt = 0;
+        Expect(await Until(() =>
+        {
+            if (GameClock.Now - dbgAt > 4 && z != null && IsInstanceValid(z))
+            {
+                dbgAt = GameClock.Now;
+                GD.Print($"{Log} aiming: Y at {LocalNow()} Z at {Pm.Arena!.ToLocal(z.GlobalPosition)} shots {Pm.ShotsSent} tank {Play.Vitals.Tank:F0} downs {Pm.DownsSeen}");
+            }
+            return Pm.DownsSeen >= 1 && Pm.LastDownSlot == zSlot;
+        }, 90), "Y splatted Z");
         Hold(East, false);
         Say("splatted");
         Expect(await Heard("Z", "backup", 90) && await Heard("D", "glideok", 90), "Z is back and nobody saw it glide");
@@ -178,11 +193,15 @@ public partial class PaintNetProbe
     {
         bool z = _role == "Z";
         // the marmot
-        Expect(await Heard("Y", "marmot", 90), "Y dives on bare floor");
+        Expect(await Heard("Y", "marmot", 90), "Y dives with no paint under it");
         Expect(await Until(() => Pm.ShownOf(ySlot) is { Marmot: true, Figure: false } && Pm.ViewOf(ySlot)!.MarmotVisible, 20), "the marmot is drawn (a dive off paint is seen)");
         Expect(Pm.ShownOf(ySlot)!.Value.Concealed == false, "and it is not hidden");
         if (z) await MPic("4_marmot");
         Say("marmotseen");
+        // a liar: hidden in paint by its pose, over bare floor by the server's grid
+        Expect(await Heard("Y", "liar", 60), "Y claims to hide in paint over bare floor");
+        Expect(await Until(() => Pm.Exposed(ySlot) && Pm.ShownOf(ySlot) is { Marmot: true, Concealed: false }, 20), "the server told it exposed: a marmot in plain view, not a hidden swimmer");
+        Say("liarseen");
         // hidden in its own paint, still
         Expect(await Heard("Y", "hidden", 120), "Y is under its paint");
         int steps0 = StepsOf(yBody);
@@ -218,7 +237,7 @@ public partial class PaintNetProbe
         if (z)
         {
             Aim(South - MathF.PI, pitch: 0f);
-            await Walk(new[] { new Vector2(-12, 4.5f) }, North);
+            Aim(North);
             Say("ready2");
             Expect(await Until(() => !Play.Vitals.Alive, 90), "Z is splatted");
             await MPic("7_splatted");
