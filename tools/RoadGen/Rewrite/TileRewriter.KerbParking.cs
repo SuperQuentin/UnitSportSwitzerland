@@ -3,6 +3,7 @@ namespace UnitSport.Tools.RoadGen.Rewrite;
 using System.Globalization;
 using UnitSport.Terrain.Format;
 using UnitSport.Tools.RoadGen.Geometry;
+using UnitSport.Tools.RoadGen.Junctions;
 using UnitSport.Tools.RoadGen.Layout;
 using UnitSport.Tools.RoadGen.Meshing;
 using UnitSport.Tools.RoadGen.Network;
@@ -199,14 +200,14 @@ public static partial class TileRewriter
     }
 
     /// <summary>
-    /// The kerb's clear sites round the explicit <paramref name="pieces"/> (#2514): the planned crosswalks (with no junction planner, the
-    /// zebras painted), every bus stop's kerb point (<see cref="Kerb"/>) with <see cref="KerbStopClear"/> and <see cref="KerbStopSlide"/>,
+    /// The kerb's clear sites round the explicit <paramref name="pieces"/> (#2514): the planned crosswalks and those the old layout
+    /// would lay at every junction (<see cref="JunctionCrossingSites"/>; with no junction planner, the zebras painted), every bus stop's kerb point (<see cref="Kerb"/>) with <see cref="KerbStopClear"/> and <see cref="KerbStopSlide"/>,
     /// every tram stop's sign (<paramref name="tramFeet"/>, wherever it stands). <paramref name="stats"/> counts the zebras the block
     /// painted where it writes that no planned crosswalk covers: the gaps miss those.
     /// </summary>
     private static KerbClear KerbClearSites(List<(TileId Key, RoadTransition T, RoadSegment Piece, ExplicitSection X)> pieces,
-        List<JunctionPlan>? plans, Dictionary<TileId, List<RoadPaint>> paint, List<BusStop> busStops, RoadGenResult result,
-        List<Vec2> tramFeet, KerbStats stats, Func<TileId, bool>? keeps = null)
+        List<JunctionPlan>? plans, PriorityResult priority, CrossingNodes? crossings, Dictionary<TileId, List<RoadPaint>> paint,
+        List<BusStop> busStops, RoadGenResult result, List<Vec2> tramFeet, KerbStats stats, Func<TileId, bool>? keeps = null)
     {
         var sites = new List<(Vec2 At, double Reach)>();
         var stops = new List<Vec2>();
@@ -227,6 +228,8 @@ public static partial class TileRewriter
         else
         {
             sites.AddRange(PlannedCrosswalks(plans).Where(c => Near(c.At)));
+            sites.AddRange(JunctionCrossingSites(priority, result.Network, crossings).Where(c => Near(c.At))
+                .Select(c => (c.At, c.Reach + KerbZebraClear)));
             foreach (var (at, radius) in zebras)
                 if (Lands(keeps, Plane.TileAt(at.X, at.Y), at) && !sites.Any(c => c.At.DistanceTo(at) < c.Reach - KerbZebraClear + 1.0))
                 {

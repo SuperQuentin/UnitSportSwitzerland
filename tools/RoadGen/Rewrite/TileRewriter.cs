@@ -1096,7 +1096,7 @@ public static partial class TileRewriter
                 EmitMotorwaySigns(motorwaySites, result, block, motorwaySigns, cantons, netStats.MotorwaySigns, exitSigns);
                 // kerbside parking (#2258): every parking strip of the explicit streets cut into bays, clear of the crosswalks and stops
                 // (#2514) clear of what every block plans alike round the strips, never only of what this one wrote
-                var kerbClear = KerbClearSites(explicitPieces, layouts, paint, busStops, result, tramFeet, netStats.Kerb, Writes);
+                var kerbClear = KerbClearSites(explicitPieces, layouts, priority, crossingNodes, paint, busStops, result, tramFeet, netStats.Kerb, Writes);
                 CutKerbBays(explicitPieces, kerbClear, paint, field, kerbBays, netStats.Kerb, corralSites, Writes);
                 // the tram beds the walkers' crossings at lights cross, paved under them (#1179)
                 PaveTrackCrossings(output, signalRecords, paint, rails, netStats.LayoutWrite);
