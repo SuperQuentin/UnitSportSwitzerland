@@ -117,9 +117,12 @@ public static class TalkQuality
     ];
 
     /// <summary>Null when the turn is good, else why not. <paramref name="asked"/> are the questions of this conversation so far.</summary>
-    public static string? Problem(TalkTurn turn, IEnumerable<string> asked)
+    public static string? Problem(TalkTurn turn, IEnumerable<string> asked, IEnumerable<string>? said = null, IEnumerable<string>? offered = null)
     {
+        if (offered != null && turn.Options.Count(o => offered.Contains(o, StringComparer.OrdinalIgnoreCase)) >= 2) return "the same answers again";
+        if (said != null) foreach (string l in said) if (string.Equals(l, turn.Line, StringComparison.OrdinalIgnoreCase)) return "a line said before";
         string q = turn.Question.ToLowerInvariant();
+        if (turn.Line.Contains('?')) return "a question inside the line";
         foreach (string g in Generic) if (q.Contains(g, StringComparison.Ordinal)) return "a generic question";
         foreach (string a in asked) if (string.Equals(a, turn.Question, StringComparison.OrdinalIgnoreCase)) return "a question asked before";
         foreach (string o in turn.Options)

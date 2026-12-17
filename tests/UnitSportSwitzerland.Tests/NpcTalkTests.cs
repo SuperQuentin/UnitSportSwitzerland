@@ -159,7 +159,7 @@ public class NpcTalkTests
     [Fact]
     public void ThePromptTellsTheModelToAskAboutTheTopicAndToSpeakAsThePlayer()
     {
-        Assert.Contains("about that same subject", TalkPrompt.Rules);
+        Assert.Contains("subject of your line", TalkPrompt.Rules);
         Assert.Contains("visitor's own voice", TalkPrompt.Rules);
         Assert.Contains("warm and open", TalkPrompt.Rules);
         Assert.Contains("blunt", TalkPrompt.Rules);
@@ -757,6 +757,16 @@ public class NpcTalkTests
         rig.Engine.Prepare(2, "npc:5");                      // someone with no model of his own walks past
         Assert.True(rig.WaitFor(() => rig.Count(1) == 2));
         Assert.Contains("LEA1", rig.Last(1).Turn.Line);
+    }
+
+    [Fact]
+    public void TheQualityGateRefusesRepeatsAndAQuestionInsideTheLine()
+    {
+        var t = new TalkTurn("I turn cheeses all day.", "Which cheese do you like?", ["Aged.", "Creamy.", "Blue."]);
+        Assert.Null(TalkQuality.Problem(t, ["Which tea?"], ["Something else."], ["Hard.", "Soft.", "Old."]));
+        Assert.Equal("a line said before", TalkQuality.Problem(t, [], ["i turn cheeses all day."]));
+        Assert.Equal("the same answers again", TalkQuality.Problem(t, [], [], ["aged.", "CREAMY.", "Other."]));
+        Assert.Equal("a question inside the line", TalkQuality.Problem(t with { Line = "Do you like cheese?" }, []));
     }
 
     [Fact]

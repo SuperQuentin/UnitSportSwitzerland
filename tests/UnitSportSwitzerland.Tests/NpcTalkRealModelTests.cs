@@ -88,7 +88,7 @@ public class NpcTalkRealModelTests(ITestOutputHelper output)
         var written = TalkWritten.Parse(File.ReadAllText(Path.Combine(Root(), "assets", "npc", "talk.json")));
         var pois = PoiCatalogue.Fixture();
 
-        using var local = LocalNpcModel.Create(program, file, (l, w) => output.WriteLine((w ? "WARN " : "") + l), new GpuAdapter("test", AdapterKind.Discrete));
+        using var local = LocalNpcModel.Create(program, file, (l, w) => output.WriteLine((w ? "WARN " : "") + l), new GpuAdapter("NVIDIA GeForce RTX 2080 Ti", AdapterKind.Discrete));
         Assert.True(local is LocalNpcModel, "the local model could not be made");
         var model = new Recording(local, rawPath);
 
@@ -111,7 +111,7 @@ public class NpcTalkRealModelTests(ITestOutputHelper output)
             using var engine = new TalkEngine(new TalkHost
             {
                 Context = _ => ctx, Distance = (_, _) => 2, ServerModel = model, Written = written, Now = () => Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency,
-                Patience = 8, MinAnswerGap = 0, MaxParallel = 3, NameOf = _ => "Visitor",
+                Patience = 3.5, MinAnswerGap = 0, MaxParallel = 3, Trace = m => { if (m.Contains("rejected") || m.Contains("failed")) lock (text) text.AppendLine("    [trace] " + m); }, NameOf = _ => "Visitor",
             });
             var shown = new List<(TalkShown S, long At)>();
             var clock = Stopwatch.StartNew();

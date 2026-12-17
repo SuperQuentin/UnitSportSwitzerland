@@ -19,9 +19,9 @@ public static class TalkPrompt
         "You write what this person says to a visitor in an open-world game set in Switzerland. Stay in character and talk like a real person: " +
         "short, natural, never stage directions, never emojis. Everybody speaks English. Never mention news, events, dates or numbers that you were not given.\n" +
         "Reply with one JSON object: {\"line\": ..., \"question\": ..., \"options\": [..., ..., ...]}.\n" +
-        "- line: what you say now, one or two short sentences, at most 25 words. Do not say hello. Talk about your own life: your work, what you are doing, your goal or your opinion.\n" +
-        "- question: one short question to the visitor about that same subject. Never small talk such as \"How's your day\", \"How are you\" or \"What brings you here\".\n" +
-        "- options: three things the visitor can answer, each in the visitor's own voice (\"I ...\", \"Is it ...?\"), at most 10 words, never in your words. " +
+        "- line: what you say now, one or two short sentences, at most 25 words, with no question mark in it. Do not say hello. Talk about your own life: your work, what you are doing, your goal or your opinion. Never say how you feel by name (\"I am annoyed\"): let the words show it.\n" +
+        "- question: one short question to the visitor, about their own taste, life or opinion on the subject of your line (your goal and plans are yours, never ask the visitor about them as if they were theirs); never a repeat of the line, and never say the same line twice. Ask about the subject itself, never about the visitor's day, mood or reason for being here.\n" +
+        "- options: three things the visitor can answer to that question, each in the visitor's own voice (\"I ...\", \"Is it ...?\"), at most 10 words, never in your words. " +
         "Three different attitudes, in this order: 1 warm and open, 2 curious, asks you for more, 3 blunt, dry or in a hurry.";
 
     /// <summary>The schema the reply is held to: the same limits the validator enforces.</summary>
@@ -71,7 +71,7 @@ public static class TalkPrompt
             s.Append("You have talked with visitors before; you remember: ")
                 .Append(string.Join(" ", earlier.Select(e => $"you said \"{e.Line}\" and {(e.Who.Length > 0 ? e.Who : "they")} answered \"{e.Chose}\".")))
                 .Append(' ');
-        s.Append("Start with something about yourself, then ask your question.");
+        s.Append("Start with something about yourself, then ask your question about your work or something you like to talk about, not about why the visitor is here.");
         return s.ToString();
     }
 

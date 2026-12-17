@@ -27,6 +27,7 @@ public sealed class TalkMemory
 
     /// <summary>The questions asked so far, for a model not to ask one twice.</summary>
     public IEnumerable<string> Asked => _exchanges.Select(e => e.Question);
+    public IEnumerable<string> Said => _exchanges.Select(e => e.Line);
 
     public void Add(TalkExchange e)
     {

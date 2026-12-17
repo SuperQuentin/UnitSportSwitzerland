@@ -86,7 +86,7 @@ public sealed class TalkEngine : IDisposable
 
     private sealed record Source(NpcRequest First, NpcRequest Retry, long Peer, TalkBy By);
 
-    private sealed record Plan(TalkTurn? Code, TalkTurn Written, List<Source> Sources, List<string> Asked, string Greeting);
+    private sealed record Plan(TalkTurn? Code, TalkTurn Written, List<Source> Sources, List<string> Asked, List<string> Said, List<string> Offered, string Greeting);
 
     private readonly TalkHost _h;
     private readonly object _gate = new();
@@ -270,7 +270,7 @@ public sealed class TalkEngine : IDisposable
             if (_h.ServerModel is { Available: true } && _h.Now() >= _modelDownUntil) sources.Add(new Source(first, retry, 0, TalkBy.ServerModel));
         }
         _h.Trace?.Invoke($"plan {s.NpcId} turn {turnNo}: code {code != null}, sources {string.Join('+', sources.Select(x => x.By))}, lead {s.Lead}");
-        return new Plan(code, written, sources, memory.Asked.ToList(), greeting);
+        return new Plan(code, written, sources, memory.Asked.Concat(steps.Select(x => x.Turn.Question)).ToList(), memory.Said.Concat(steps.Select(x => x.Turn.Line)).ToList(), steps.SelectMany(x => x.Turn.Options).ToList(), greeting);
     }
 
     private TalkTurn WrittenTurn(TalkContext ctx, TalkMemory memory, List<TalkStep> steps, int turnNo, ulong salt)
@@ -337,10 +337,11 @@ public sealed class TalkEngine : IDisposable
                     _h.Trace?.Invoke($"turn {turnNo} of {s.NpcId} from {src.By}: {(text == null ? "nothing" : text.Length + " chars")}");
                     if (text == null) break;   // nothing came: the next source
                     var parse = TalkValidator.Parse(text);
-                    string? problem = parse.Ok ? TalkQuality.Problem(parse.Turn!, plan.Asked) : parse.Why;
+                    string? problem = parse.Ok ? TalkQuality.Problem(parse.Turn!, plan.Asked, plan.Said, plan.Offered) : parse.Why;
                     if (problem != null)
                     {
                         Stats.Reject(problem);
+                        _h.Trace?.Invoke($"turn {turnNo} of {s.NpcId} from {src.By} rejected: {problem}");
                         if (src.By == TalkBy.PlayerModel && !parse.Ok) _h.PeerRefused(src.Peer);
                         continue;
                     }
