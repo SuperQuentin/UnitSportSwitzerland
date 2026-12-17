@@ -35,6 +35,22 @@ public partial class ArenaNode : Node3D
     private ImageTexture _texture = null!;
     private int _uploaded = -1;
 
+    private static Godot.Environment? _sky;
+
+    /// <summary>
+    /// The arena's own sky for the cameras in a match: a plain light blue like the sandbox's, whatever the valley's sky is at 6000 m (near black), with an even ambient
+    /// for the figures. One shared resource.
+    /// </summary>
+    public static Godot.Environment Sky() => _sky ??= new Godot.Environment
+    {
+        BackgroundMode = Godot.Environment.BGMode.Color,
+        BackgroundColor = new Color(0.71f, 0.78f, 0.88f),
+        AmbientLightSource = Godot.Environment.AmbientSource.Color,
+        AmbientLightColor = new Color(0.85f, 0.88f, 0.95f),
+        AmbientLightEnergy = 0.7f,
+        TonemapMode = Godot.Environment.ToneMapper.Linear,
+    };
+
     public static ArenaNode Create(ArenaLayout layout, bool inWorld = false)
     {
         var node = new ArenaNode { Name = "PaintArena", Layout = layout, Grid = new PaintGrid(layout), _inWorld = inWorld };

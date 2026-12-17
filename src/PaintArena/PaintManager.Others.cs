@@ -40,6 +40,7 @@ public partial class PaintManager
         if ((uint)victim >= (uint)_others.Length || _others[victim] is not { } o) return;
         o.Waiting = true;
         o.UpAt = double.MaxValue;
+        _otherShown[victim] = null;   // nothing is shown from this very moment, not from the next tick
         var team = (uint)attacker < (uint)_teamAt.Length && _teamAt[attacker] != PaintTeam.None ? _teamAt[attacker] : (_teamAt[victim] == PaintTeam.A ? PaintTeam.B : PaintTeam.A);
         if (Arena != null) o.View.Burst(Arena.ToLocal(o.Body.GlobalPosition), team);
     }

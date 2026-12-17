@@ -24,12 +24,23 @@ public partial class PaintNetProbe
     private const float South = MathF.PI;
 
     private FootPlayer? BodyOf(long peer) => Pm.GetNodeOrNull<FootPlayer>("../Players/" + PlayerReplication.NodeName(peer));
-    private long PeerOf(string role) => S!.Present.First(m => m.Name == "Paint" + role).Peer;
+    private readonly System.Collections.Generic.Dictionary<string, long> _peerOf = new();
+    private long PeerOf(string role) => _peerOf.TryGetValue(role, out long p) ? p : S!.Present.First(m => m.Name == "Paint" + role).Peer;
+
+    /// <summary>Remembers who plays which role as soon as the lobby names them (the list is rewritten on every push, so a lookup later can fall in a gap).</summary>
+    private bool Learned()
+    {
+        foreach (var r in new[] { "Y", "Z", "D" })
+            if (!_peerOf.ContainsKey(r) && S!.Present.FirstOrDefault(m => m.Name == "Paint" + r) is { } m) _peerOf[r] = m.Peer;
+        return _peerOf.Count == 3;
+    }
 
     private async Task MPic(string name)
     {
         if (!_pictures) return;
         await Frames2(16);
+        var cam = GetViewport().GetCamera3D();
+        GD.Print($"{Log} picture {name}: camera {cam?.GetPath()} environment {(cam?.Environment != null ? "own" : "world")} size {GetViewport().GetVisibleRect().Size}");
         string dir = ProjectSettings.GlobalizePath("res://test_output/paint_match");
         System.IO.Directory.CreateDirectory(dir);
         var err = GetViewport().GetTexture().GetImage().SavePng($"{dir}/{name}.png");
@@ -89,6 +100,7 @@ public partial class PaintNetProbe
             await MPic("1_countdown");
         }
         Expect(await Until(() => S is { Phase: PaintPhase.Playing } && ClockSync.SimNow >= S.PlayingAt, 60), "the match is playing");
+        await Until(Learned, 30);
         Expect(hud.ScoreText.Length == 0, "no score in a match");
         Expect(!hud.ControlsLine.Contains("reset", StringComparison.OrdinalIgnoreCase) && !hud.ControlsLine.Contains("timer", StringComparison.OrdinalIgnoreCase) && hud.ControlsLine.Length > 0,
             $"the controls strip has no reset or timer: '{hud.ControlsLine}'");
@@ -97,6 +109,7 @@ public partial class PaintNetProbe
         // ---- everyone to their place
         await Walk(y ? RouteY : z ? RouteZ : RouteD, y ? East : North);
         Say("placed");
+        await Until(Learned, 30);
         Expect(await Heard(y ? "Z" : "Y", "placed", 120) && await Heard(y ? "D" : z ? "D" : "Z", "placed", 120), "all are in place");
         long yPeer = y ? Pm.Me : PeerOf("Y");
         int ySlot = S!.Find(yPeer)!.Slot;
@@ -156,6 +169,9 @@ public partial class PaintNetProbe
         // swim fast, then into the wall: the bump, then the climb
         Hold(East, true, new Vector2(0, -1));
         Say("swim");
+        // at the wall it stays on it (a slow watcher would see a body that has gone over the top)
+        await Until(() => PaintPose.TryUnpack(Me!.PaintPoseBits, out var cp) && cp.Climbing, 20);
+        Hold(East, true);
         Expect(await Heard("Z", "swum", 90) && await Heard("D", "swum", 90), "Z and D saw the bump and the climb");
         Hold(East, false);
         await Until(() => !Me!.PaintDiving, 10);
@@ -262,7 +278,7 @@ public partial class PaintNetProbe
                 {
                     frames++;
                     var l = Pm.Arena!.ToLocal(zBody!.GlobalPosition);
-                    if (Pm.Arena.Layout.SpawnsB.Min(s => new Vector2(s.Position.X - l.X, s.Position.Z - l.Z).Length()) > 2.2f) glides++;
+                    if (Pm.Arena.Layout.SpawnsB.Min(s => new Vector2(s.Position.X - l.X, s.Position.Z - l.Z).Length()) > 2.2f) { glides++; GD.Print($"{Log} glide frame at {l}, up {ClockSync.SimNow - Pm.LastUpAt:F2} s ago, alive {Pm.IsAlive(zSlot)}"); }
                 }
                 await Frames2(1);
             }

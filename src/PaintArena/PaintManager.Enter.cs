@@ -90,6 +90,7 @@ public partial class PaintManager
         _source = new PaintMatchSource(this, _myTeam, spawn, MySlot);
         _source.Vitals.Mirrored = true;
         Play = PaintPlay.Attach(me, arena, true, _source, spawn);
+        if (me.CameraOrNull is { } cam) cam.Environment = ArenaNode.Sky();   // not the valley's sky, black at 6000 m
         if (Play.Hud is { } hud)
         {
             var play = Play;
@@ -130,7 +131,7 @@ public partial class PaintManager
         InMatch = false;
         CloseScreen();
         var me = LocalPlayer();
-        if (me != null && IsInstanceValid(me)) me.PaintLeave();
+        if (me != null && IsInstanceValid(me)) { me.PaintLeave(); if (me.CameraOrNull is { } cam) cam.Environment = null; }
         if (Play != null && IsInstanceValid(Play)) Play.QueueFree();
         Play = null;
         _source = null;

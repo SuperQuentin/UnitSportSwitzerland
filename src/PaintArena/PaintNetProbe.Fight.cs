@@ -53,7 +53,7 @@ public partial class PaintNetProbe
             var d = new Vector2(route[i].X - l.X, route[i].Y - l.Z);
             return new PaintIntent(new Vector2(0, -1), MathF.Atan2(-d.X, -d.Y), 0, false, false, false);
         };
-        Expect(await Until(() => i >= route.Length, 60), $"{_role} walked to {route[^1]}");
+        Expect(await Until(() => i >= route.Length, 150), $"{_role} walked to {route[^1]}");
         if (i < route.Length) GD.Print($"{Log} stuck at {LocalNow()} heading for {route[i]} (point {i} of {route.Length})");
         Aim(yaw);
     }

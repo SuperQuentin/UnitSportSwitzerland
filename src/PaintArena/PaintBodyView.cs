@@ -38,7 +38,12 @@ public sealed partial class PaintBodyView : Node3D
     public Action<Vector3, PaintTeam, int>? Debris { get; set; }
 
     /// <summary>Another player's body: going under in paint shows no squashed marmot (a hidden swimmer gives nothing away).</summary>
-    public bool Remote { get; set; }
+    private bool _remote;
+    public bool Remote
+    {
+        get => _remote;
+        set { _remote = value; if (_badgeFront != null) _badgeFront.Visible = _badgeBack.Visible = value; }   // the player's own back needs no team shape, and would fill its own view
+    }
 
     public bool BumpVisible => _bump.Visible;
     public bool MarmotVisible => _marmot.Visible;
@@ -97,6 +102,7 @@ public sealed partial class PaintBodyView : Node3D
         // the team's shape on the chest and over the tank (colour alone is not a team): a triangle for A, a disc for B, on a white plate so it reads on any jersey
         _badgeFront = Badge("BadgeFront", _team);
         _badgeBack = Badge("BadgeBack", _team);
+        _badgeFront.Visible = _badgeBack.Visible = _remote;
         // the protected spawn: a bubble round the body (its shader pulses by itself), hidden unless protected
         _shield = new MeshInstance3D { Name = "Shield", Mesh = PaintMeshes.Shield(), MaterialOverride = PaintMeshes.ShieldMaterial(_team), Visible = false, Position = new Vector3(0f, 0.95f, 0f), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
         _body.AddChild(_shield);

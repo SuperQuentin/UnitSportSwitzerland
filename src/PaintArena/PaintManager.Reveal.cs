@@ -17,6 +17,7 @@ public partial class PaintManager
 
     private void ScreenTick(double now)
     {
+        if (LocalPlayer()?.CameraOrNull is { } eye && eye.Environment != ArenaNode.Sky()) eye.Environment = ArenaNode.Sky();   // whatever sets a camera's own environment (doors, portals) is put right
         var g = Mine;
         bool want = InMatch && Arena != null && g is { Phase: PaintPhase.Reveal or PaintPhase.Results };
         if (want && Screen == null) _screen = PaintMatchScreen.Begin(this, Arena!, _myTeam, Me, LocalPlayer());

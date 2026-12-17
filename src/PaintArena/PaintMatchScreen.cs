@@ -59,7 +59,7 @@ public sealed partial class PaintMatchScreen : CanvasLayer
         var centre = b.GetCenter() with { Y = b.Position.Y };
         float reach = Math.Max(b.Size.X, b.Size.Z);
         var at = centre + new Vector3(0f, Math.Max(b.Size.Y, 4f) + reach * 0.75f, reach * 0.55f);
-        _cam = new Camera3D { Name = "RevealCamera", Fov = 62f, Far = 600f };
+        _cam = new Camera3D { Name = "RevealCamera", Fov = 62f, Far = 600f, Environment = ArenaNode.Sky() };
         _arena.AddChild(_cam);
         _cam.LookAtFromPosition(at, centre, Vector3.Up);
         _cam.MakeCurrent();
