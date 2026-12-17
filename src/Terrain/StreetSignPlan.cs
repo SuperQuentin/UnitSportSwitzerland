@@ -233,16 +233,25 @@ public static class StreetSignPlan
             foreach (var g in named.GroupBy(x => x.Name))
             {
                 var text = Display(g.Key);
+                bool traced = Trace != null && TraceName != null && text.Contains(TraceName, StringComparison.OrdinalIgnoreCase);
                 // the arms' corners, best first; the first with a clear spot carries it
                 var corners = new List<CornerWall>();
                 foreach (var (arm, _) in g)
-                    if (Corner(j, arm, walls, y) is { } c) corners.Add(c);
+                    if (Corner(j, arm, walls, y, traced) is { } c) corners.Add(c);
+                if (traced) Trace!($"junction {j.Centre.X:F1},{j.Centre.Y:F1},{j.Centre.Z:F1} '{text}': {g.Count()} arms, {corners.Count} corners");
                 foreach (var c in corners.OrderBy(c => c.Score))
                 {
-                    if (plates.Any(p => p.Text == text && Flat(p.Position).DistanceTo(c.Near) < 25f)) break;
+                    if (plates.Any(p => p.Text == text && Flat(p.Position).DistanceTo(c.Near) < 25f)) { if (traced) Trace!("  same name within 25 m"); break; }
                     // a second street's plate on a shared corner goes under the first, as a corner stacks them
-                    if (Place(c, y, text, walls, doors, plates) is not { } plate) continue;
-                    plates.Add(plate);
+                    var plate = Place(c, y, text, walls, doors, plates);
+                    if (traced) Trace!($"  corner {c.Near.X:F1},{c.Near.Y:F1} building {c.Building} wall {c.Length:F1} m, floor {walls.Buildings[c.Building].FloorY:F2}, " +
+                        $"{walls.Grids(c.Building).Count} grids -> {(plate is { } pp ? $"plate at {pp.Position.X:F1},{pp.Position.Y:F2},{pp.Position.Z:F1}" : "no clear spot")}");
+                    if (traced && plate == null)
+                        foreach (var gr in walls.Grids(c.Building))
+                            Trace!($"    grid t {gr.Tangent.X:F2},{gr.Tangent.Y:F2} plane {gr.Offset:F2} (wall {-c.Normal.Dot(c.Near):F2}... n {c.Normal.X:F2},{c.Normal.Y:F2}) start {gr.Start:F2} scale {gr.Scale:F3} " +
+                                $"len {gr.Length:F2} base {gr.BaseY:F2} storey {gr.Storey:F2} x{gr.Count}");
+                    if (plate is not { } placed) continue;
+                    plates.Add(placed);
                     break;
                 }
             }
@@ -259,14 +268,24 @@ public static class StreetSignPlan
         List<WallPlate> plates)
     {
         float hw = NameWidth(text) / 2, hh = NameHeight / 2;
-        float inset = MathF.Max(NameInFromCorner, hw + 0.15f), most = MathF.Min(c.Length - hw - 0.15f, inset + NameSlide);
-        if (most < inset) return null;
         var bd = walls.Buildings[c.Building];
         var grids = walls.Grids(c.Building);
+        // the wall as long as the builder's run of it when that is longer (a TIN cut can end a run of ours early)
+        float length = c.Length;
+        foreach (var g in grids)
+        {
+            var go = new Vector2(g.Tangent.Y, -g.Tangent.X);
+            if (go.Dot(c.Normal) < 0.99f || MathF.Abs(go.Dot(c.Near) - g.Offset) > 0.3f) continue;
+            float m0 = g.Tangent.Dot(c.Near) - g.Start;
+            if (m0 < -0.3f || m0 > g.Length + 0.3f) continue;
+            length = MathF.Max(length, c.Dir.Dot(g.Tangent) > 0 ? g.Length - m0 : m0);
+        }
+        float inset = MathF.Max(NameInFromCorner, hw + 0.15f), most = MathF.Min(length - hw - 0.15f, inset + NameSlide);
+        if (most < inset) { TraceSpot(text, inset, y, $"the wall is too short ({length:F1} m for a {2 * hw:F2} m plate)"); return null; }
         WallPlate? best = null;
         float bestCost = float.MaxValue;
         for (float d = inset; d <= most + 0.01f; d += 0.25f)
-            for (int k = -6; k <= 4; k++)
+            for (int k = -6; k <= 6; k++)
             {
                 float dy = k * 0.15f, cost = (d - inset) + (k < 0 ? -dy * 1.2f : dy * 1.6f);
                 if (cost >= bestCost) continue;
@@ -275,12 +294,23 @@ public static class StreetSignPlan
                 var at = c.Near + c.Dir * d;
                 var plate = new WallPlate(new Vector3(at.X, py, at.Y) + new Vector3(c.Normal.X, 0, c.Normal.Y) * 0.04f,
                     new Vector3(c.Normal.X, 0, c.Normal.Y), text);
-                if (plates.Any(p => Clash(p, plate, hw))) continue;
-                if (!Clear(grids, doors, c.Building, c.Normal, at, c.Dir, py, hw, hh)) continue;
+                if (plates.Any(p => Clash(p, plate, hw))) { TraceSpot(text, d, py, "another plate"); continue; }
+                if (!Clear(grids, doors, c.Building, c.Normal, at, c.Dir, py, hw, hh))
+                {
+                    if (Trace != null && TraceName != null && text.Contains(TraceName, StringComparison.OrdinalIgnoreCase))
+                        TraceSpot(text, d, py, Clear(grids, null, c.Building, c.Normal, at, c.Dir, py, hw, hh) ? "a door" : "a window");
+                    continue;
+                }
                 best = plate;
                 bestCost = cost;
             }
         return best;
+    }
+
+    private static void TraceSpot(string text, float d, float y, string why)
+    {
+        if (Trace != null && TraceName != null && text.Contains(TraceName, StringComparison.OrdinalIgnoreCase))
+            Trace($"    {d:F2} m in, y {y:F2}: on {why}");
     }
 
     /// <summary>How far along its wall past the corner inset a name plate may move to clear an opening: one window column, so the gap between two is always in reach.</summary>
@@ -363,6 +393,12 @@ public static class StreetSignPlan
 
     private static float Frac(float x) => x - MathF.Floor(x);
 
+    /// <summary>Diagnostics (the --signcheck probe's --signname): each step of the plates of the streets whose name holds <see cref="TraceName"/>.</summary>
+    public static Action<string>? Trace;
+
+    /// <summary>The street names <see cref="Trace"/> follows.</summary>
+    public static string? TraceName;
+
     /// <summary>How far under the first a second street's plate hangs on a shared corner.</summary>
     public const float StackStep = 0.38f;
 
@@ -402,7 +438,7 @@ public static class StreetSignPlan
     /// The corner wall for an arm's plate at height <paramref name="y"/>: a wall facing the arm's street whose end nearer
     /// the junction is the building's corner, open ground round it (<see cref="OpenCorner"/>), not a step in the facade.
     /// </summary>
-    public static CornerWall? Corner(Junction j, Arm arm, WallCache walls, float y)
+    public static CornerWall? Corner(Junction j, Arm arm, WallCache walls, float y, bool traced = false)
     {
         var o = Flat(j.Centre);
         float reach = CornerReach + j.Radius;
@@ -429,7 +465,7 @@ public static class StreetSignPlan
                 float score = t + 0.6f * lateral;
                 if (best is { } bb && score >= bb.Score) continue;
                 var dir = (far - near).Normalized();
-                if (!OpenCorner(walls, near, dir, w.Normal)) continue;
+                if (!OpenCorner(walls, near, dir, w.Normal)) { if (traced) Trace!($"  not a corner: {near.X:F1},{near.Y:F1} building {b}"); continue; }
                 best = new CornerWall(near, dir, w.Normal, len, b, score);
             }
         }
@@ -518,7 +554,8 @@ public static class StreetSignPlan
                     grew = false;
                     for (int k = 0; k < pieces.Count; k++)
                     {
-                        if (used[k] || pieces[k].N.Dot(n) < 0.999f || MathF.Abs(pieces[k].Offset - off) > 0.12f) continue;
+                        // the builder's own tolerance for one wall (WallRuns: 0.9986), and a TIN's facade a little off plane
+                        if (used[k] || pieces[k].N.Dot(n) < 0.998f || MathF.Abs(pieces[k].Offset - off) > 0.3f) continue;
                         if (pieces[k].U0 > hi + 0.05f || pieces[k].U1 < lo - 0.05f) continue;
                         lo = MathF.Min(lo, pieces[k].U0); hi = MathF.Max(hi, pieces[k].U1);
                         used[k] = true; grew = true;

@@ -393,5 +393,9 @@ public partial class StreetSigns : Node
             GD.Print($"[signs] {id}: {names.Count} name plates, {numbers.Count} house numbers, {posts.Count(p => p.Kind == StreetSignKind.OneWay)} one-way, " +
                 $"{posts.Count(p => p.Kind == StreetSignKind.NoEntry)} no-entry");
         }
+        // --signname <text>: where this tile's plates of that street went (as --signcheck prints them, tile-local)
+        if (CmdArgs.Value("--signname") is { } only)
+            foreach (var p in names.Where(n => n.Text.Contains(only, StringComparison.OrdinalIgnoreCase)))
+                GD.Print($"[signs]   {id} name '{p.Text}' at {p.Position.X:F1},{p.Position.Y:F1},{p.Position.Z:F1} facing {p.Outward.X:F2},{p.Outward.Z:F2}");
     }
 }
