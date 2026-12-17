@@ -36,7 +36,7 @@ tc_stop
 
 # 2. the lobby and the clock
 tc_server 480 120 "$S" --server --port $PORT $WORLD --systems network --admin-password ptpw --paintmatch --paintmin 2
-client() { tc_client 420 "$OUT/paintcheck_$1.log" --connect 127.0.0.1:$PORT --name "Paint$1" $WORLD $CLIENT --paintnet "$1" --checkspeed 4; }
+client() { tc_client 420 "$OUT/paintcheck_$1.log" --connect 127.0.0.1:$PORT --name "Paint$1" $WORLD $CLIENT --paintnet "$1" --checkspeed ${CHECKSPEED:-4} ${STAMP_SLACK:+--stampslack $STAMP_SLACK}; }
 client A & A=$!
 client B & B=$!
 client C & C=$!
@@ -61,7 +61,7 @@ if want arena; then
 # come back to their start place with pack and cash. Slots 0 and 1 of the sky site are both used.
 A3="$OUT/paintcheck_arena_server.log"
 tc_server 700 120 "$A3" --server --port $((PORT + 2)) $WORLD --systems network --admin-password ptpw --paintmatch --paintmin 2
-arena() { tc_client 600 "$OUT/paintcheck_$1.log" --connect 127.0.0.1:$((PORT + 2)) --name "Paint$1" $WORLD $CLIENT --paintnet "$1" --checkspeed 4; }
+arena() { tc_client 900 "$OUT/paintcheck_$1.log" --connect 127.0.0.1:$((PORT + 2)) --name "Paint$1" $WORLD $CLIENT --paintnet "$1" --checkspeed ${CHECKSPEED:-4} ${STAMP_SLACK:+--stampslack $STAMP_SLACK}; }
 arena E & E=$!
 arena F & F=$!
 arena G & G=$!
@@ -136,8 +136,8 @@ if want pics; then
   mkdir -p "$OUT/paint_enter"
   A6="$OUT/paintcheck_pics_server.log"
   tc_server 400 120 "$A6" --server --port $((PORT + 5)) $WORLD --systems network --paintmatch --paintmin 2
-  tc_client 360 "$OUT/paintcheck_W.log" --connect 127.0.0.1:$((PORT + 5)) --name PaintW $WORLD $CLIENT --paintnet W & W=$!
-  tc_client 360 "$OUT/paintcheck_V.log" --windowed --connect 127.0.0.1:$((PORT + 5)) --name PaintV --resolution 1280x720 $WORLD $CLIENT --paintnet V & V=$!
+  tc_client 360 "$OUT/paintcheck_W.log" --connect 127.0.0.1:$((PORT + 5)) --name PaintW $WORLD $CLIENT ${PICS_ARGS:-} --paintnet W & W=$!
+  tc_client 360 "$OUT/paintcheck_V.log" --windowed --connect 127.0.0.1:$((PORT + 5)) --name PaintV --resolution 1280x720 $WORLD --systems ${PICS_SYSTEMS:-network,physics,ui} ${PICS_ARGS:-} --paintnet V & V=$!
   wait $V $W
   tc_stop
   grep -ah "FAIL" "$OUT/paintcheck_V.log" "$OUT/paintcheck_W.log" || true

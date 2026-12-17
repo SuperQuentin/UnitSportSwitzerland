@@ -16,7 +16,7 @@ public partial class PaintManager
     public static PaintManager CreateServer(ChatManager chat, Node3D players)
     {
         var m = new PaintManager { Name = NodeName, _server = true, _chat = chat, _players = players };
-        m._lobbies = new PaintLobbies { MinPlayers = Min, Barred = m.Barred };
+        m._lobbies = new PaintLobbies { MinPlayers = Min, Barred = m.Barred, Counts = m.CountsOf };
         chat.Invites?.Register(new InviteKind
         {
             Id = InviteId, Label = "Paint arena", Seconds = 120, TellAccepted = false,
@@ -47,8 +47,9 @@ public partial class PaintManager
     private void ServerTick()
     {
         if (!EnabledByFlag) return;
-        MatchTick((float)GetProcessDeltaTime());
+        // the lobbies run the clock first and flag what changed (a phase the matches moved on their own would never be pushed to the clients)
         _lobbies.Tick(Now);
+        MatchTick((float)GetProcessDeltaTime());
         LogPhases();
         if (_lobbies.TakeChanged()) Push();
     }

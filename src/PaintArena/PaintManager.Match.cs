@@ -68,21 +68,22 @@ public partial class PaintManager
     {
         double now = Now;
         foreach (var live in _live.Values) live.Match.Tick(dt, now);
-        // a game that ran: its Reveal counts are the real ones from here on
-        _lobbies.Counts = g => _live.TryGetValue(g.Id, out var l) ? (l.Match.Grid.Count(PaintTeam.A), l.Match.Grid.Count(PaintTeam.B)) : (0, 0);
         foreach (var g in _lobbies.Games)
         {
             if (g.Phase is not (PaintPhase.Countdown or PaintPhase.Playing) || _live.ContainsKey(g.Id)) continue;
             Open(g, now);
         }
         // who is in, who is out
-        foreach (var (id, live) in _live.ToList())
+        _ids.Clear();
+        foreach (int key in _live.Keys) _ids.Add(key);
+        foreach (int id in _ids)
         {
+            var live = _live[id];
             var g = live.Match.State;
             bool over = !_lobbies.Games.Contains(g) || g.Phase is PaintPhase.Lobby or PaintPhase.Closed;
             if (over)
             {
-                foreach (long peer in _inside.Where(p => p.Value.GameId == id).Select(p => p.Key).ToList()) Release(peer);
+                ReleaseGame(id);
                 _sites[live.Slot] = false;
                 _live.Remove(id);
                 GD.Print($"[paint] match {id}: arena slot {live.Slot} freed");
@@ -94,11 +95,16 @@ public partial class PaintManager
                 if (!_inside.ContainsKey(m.Peer)) TryEnter(live, id, m);
                 else Follow(live, m, now);
             }
-            foreach (long peer in _inside.Where(p => p.Value.GameId == id).Select(p => p.Key).ToList())
-                if (g.Find(peer) is not { Present: true }) Release(peer);
+            _peers.Clear();
+            foreach (var (peer, inside) in _inside) if (inside.GameId == id && g.Find(peer) is not { Present: true }) _peers.Add(peer);
+            foreach (long peer in _peers) Release(peer);
             Told(live);
         }
     }
+
+    /// <summary>The Reveal's counts: what the match's own grid holds (zero for a game with no match: until the next task shares the paint, the grid stays empty).</summary>
+    private (int A, int B) CountsOf(PaintMatchState g) =>
+        _live.TryGetValue(g.Id, out var l) ? (l.Match.Grid.Count(PaintTeam.A), l.Match.Grid.Count(PaintTeam.B)) : (0, 0);
 
     private void Open(PaintMatchState g, double now)
     {
@@ -210,7 +216,19 @@ public partial class PaintManager
     /// <summary>Server: the sleepers' book and the returns are the only things a restart keeps; the matches are lost.</summary>
     private void CloseMatches()
     {
-        foreach (long peer in _inside.Keys.ToList()) Release(peer);
+        _peers.Clear();
+        _peers.AddRange(_inside.Keys);
+        foreach (long peer in _peers) Release(peer);
         _live.Clear();
     }
+
+    private void ReleaseGame(int id)
+    {
+        _peers.Clear();
+        foreach (var (peer, inside) in _inside) if (inside.GameId == id) _peers.Add(peer);
+        foreach (long peer in _peers) Release(peer);
+    }
+
+    private readonly List<int> _ids = new();
+    private readonly List<long> _peers = new();
 }

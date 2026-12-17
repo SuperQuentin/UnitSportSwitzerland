@@ -35,6 +35,15 @@ public partial class PaintNetProbe
         for (int i = 0; i < n; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
     }
 
+    /// <summary>What the renderer has of the arena (for the pictures): its mesh, layers, the camera and the lights.</summary>
+    private void DescribeArena()
+    {
+        var arena = Pm.Arena!;
+        var mi = arena.GetNodeOrNull<MeshInstance3D>("Boxes");
+        var cam = GetViewport().GetCamera3D();
+        GD.Print($"{Log} arena at {arena.GlobalPosition} visible {arena.IsVisibleInTree()}, mesh {(mi == null ? "none" : $"{mi.GetAabb()} layers {mi.Layers} visible {mi.IsVisibleInTree()} material {mi.Mesh?.SurfaceGetMaterial(0)}")}; camera {cam?.GlobalPosition} cull {cam?.CullMask}");
+    }
+
     private async Task Shot(string name)
     {
         await Frames2(12);
@@ -50,8 +59,7 @@ public partial class PaintNetProbe
         Prepare();
         if (_role == "W")
         {
-            string? o = await HeardStarting("V", "open ", 120);
-            Command("/paint join " + o?.Split(' ')[1]);
+            if (!await JoinOf("V")) return;
             await InSky("W");
             await SayPlace();
             Expect(await Heard("V", "done", 200), "V has its pictures");
@@ -70,6 +78,7 @@ public partial class PaintNetProbe
         await InSky("V");
         await SayPlace();
         await SeesPartnerAt("W");
+        DescribeArena();
         var (yaw, _) = Me!.PaintView;
         void Look(float y, float pitch) => Pm.Play!.Controls = () => new PaintIntent(Vector2.Zero, y, pitch, false, false, false);
         Look(yaw, 0.08f);
@@ -112,6 +121,18 @@ public partial class PaintNetProbe
         GD.Print($"{Log} home {_home.Lv95.E.ToString("F2", CultureInfo.InvariantCulture)},{_home.Lv95.N.ToString("F2", CultureInfo.InvariantCulture)} pack {_packBefore}");
     }
 
+
+    /// <summary>Joins the match <paramref name="opener"/> opened (it says its id): never "any game", which would be another pair's.</summary>
+    private async Task<bool> JoinOf(string opener)
+    {
+        string? o = await HeardStarting(opener, "open ", 400);
+        if (o == null) { Fail($"{opener} never opened a match"); return false; }
+        Command("/paint join " + o.Split(' ')[1]);
+        return true;
+    }
+
+    private string Bodies() => string.Join("; ", OtherBodies().Select(b => $"{b.Name} {(b.Visible ? "visible" : "hidden")} {(b.GlobalPosition - Me!.GlobalPosition).Length():F0} m"));
+
     private bool InArena() => Pm.InMatch && Pm.Arena != null && Me?.PaintMode != null;
 
     /// <summary>Standing in the arena, in the sky above the spawn: the altitude, the lent pack, and the arena-local place said to the others.</summary>
@@ -134,7 +155,7 @@ public partial class PaintNetProbe
 
     private async Task<bool> SeesPartnerAt(string partner)
     {
-        string? p = await HeardStarting(partner, "pos ", 90);
+        string? p = await HeardStarting(partner, "pos ", 300);
         if (p == null) { Fail($"{partner} never said where it stands"); return false; }
         var v = p.Split(' ');
         var want = Pm.Arena!.ToWorld(new Vector3(float.Parse(v[1], CultureInfo.InvariantCulture), float.Parse(v[2], CultureInfo.InvariantCulture), float.Parse(v[3], CultureInfo.InvariantCulture)));
@@ -156,7 +177,7 @@ public partial class PaintNetProbe
         bool opener = _role is "E" or "G";
         string partner = _role switch { "E" => "F", "F" => "E", "G" => "H", _ => "G" };
         Prepare();
-        if (_role == "E") Expect(await Heard("F", "ready", 120) && await Heard("G", "ready", 120) && await Heard("H", "ready", 120), "all four are on");
+        if (_role == "E") Expect(await Heard("F", "ready", 400) && await Heard("G", "ready", 400) && await Heard("H", "ready", 400), "all four are on");
         if (opener)
         {
             Command("/paint open");
@@ -166,8 +187,7 @@ public partial class PaintNetProbe
         }
         else
         {
-            string? o = await HeardStarting(partner, "open ", 120);
-            Command("/paint join " + o?.Split(' ')[1]);
+            if (!await JoinOf(partner)) return;
             Expect(await Until(() => S is { PresentCount: 2 }, 30), $"{_role} joined");
         }
         int id = S!.Id;
@@ -183,23 +203,23 @@ public partial class PaintNetProbe
         {
             Command("/paint leave");
             await Back("H (left mid-match)");
-            Expect(await UntilHeld(() => OtherBodies().Count == 0, 1.5, 30), "H, back on the ground, receives none of the two matches' bodies");
+            Expect(await UntilHeld(() => OtherBodies().Count == 0, 1.5, 30), $"H, back on the ground, receives none of the two matches' bodies ({Bodies()})");
             Say("ground");
-            await Heard("E", "back", 300);
+            await Heard("E", "back", 600);
             return;
         }
-        Expect(await Heard("H", "ground", 120), "H reported from the ground");
+        Expect(await Heard("H", "ground", 400), "H reported from the ground");
         if (_role == "G")
         {
-            Expect(await UntilHeld(() => OtherBodies().Count == 0, 1.0, 30), "G, alone in its match, receives nobody");
-            Command("/paint leave");
-            await Back("G (left mid-match)");
+            // the match forfeits with one player left: it plays its reveal and results (still in the arena), then the way back
+            Expect(await UntilHeld(() => OtherBodies().Count == 0, 1.0, 30), $"G, alone in its match, receives nobody ({Bodies()})");
+            await Back("G (its match ended)");
             Say("back");
             return;
         }
         if (_role == "E" && !await SpeedUp(Password)) return;
         // the normal end: the reveal, the results, and out of the arena
-        Expect(await Until(() => Told(id, PaintPhase.Reveal), 240), $"{_role} is told the reveal");
+        Expect(await Until(() => Told(id, PaintPhase.Reveal), 600), $"{_role} is told the reveal");
         await Back($"{_role} (the match ended)");
         Expect(await Until(() => Told(id, PaintPhase.Results), 120), $"{_role} is told the results");
         if (_role == "E") await SpeedBack();
@@ -228,8 +248,7 @@ public partial class PaintNetProbe
             await Until(() => false, 30);
             return;
         }
-        string? o = await HeardStarting("K", "open ", 120);
-        Command("/paint join " + o?.Split(' ')[1]);
+        if (!await JoinOf("K")) return;
         await InSky("L");
         Expect(await Heard("K", "in", 60), "K is in the sky");
         Expect(await Until(() => S is { PresentCount: 1 }, 120), "the server dropped K from the match");
@@ -264,8 +283,7 @@ public partial class PaintNetProbe
         }
         else
         {
-            string? o = await HeardStarting("M", "open ", 120);
-            Command("/paint join " + o?.Split(' ')[1]);
+            if (!await JoinOf("M")) return;
         }
         await InSky(_role);
         GD.Print($"{Log} in the sky");

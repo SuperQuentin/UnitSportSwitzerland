@@ -112,9 +112,11 @@ public partial class PaintNetProbe : ChatProbe
     private void CheckStamps(int id)
     {
         double At(PaintPhase p) => _told.First(t => t.Id == id && t.Phase == p).At;
-        bool ok = Math.Abs(At(PaintPhase.Playing) - At(PaintPhase.Countdown) - PaintMatchState.CountdownSeconds) < 3
-            && Math.Abs(At(PaintPhase.Reveal) - At(PaintPhase.Playing) - PaintMatchState.PlaySeconds) < 6
-            && Math.Abs(At(PaintPhase.Results) - At(PaintPhase.Reveal) - PaintMatchState.RevealSeconds) < 3;
+        // --stampslack <s> widens it on a machine so busy that a frame stands seconds (the tolerance is simulated seconds: 3, and 6 for the long play)
+        double slack = CmdArgs.Double("--stampslack") ?? 3;
+        bool ok = Math.Abs(At(PaintPhase.Playing) - At(PaintPhase.Countdown) - PaintMatchState.CountdownSeconds) < slack
+            && Math.Abs(At(PaintPhase.Reveal) - At(PaintPhase.Playing) - PaintMatchState.PlaySeconds) < slack * 2
+            && Math.Abs(At(PaintPhase.Results) - At(PaintPhase.Reveal) - PaintMatchState.RevealSeconds) < slack;
         Expect(ok, $"the phases arrived on the stamps' clock (countdown {At(PaintPhase.Playing) - At(PaintPhase.Countdown):F1} s, play {At(PaintPhase.Reveal) - At(PaintPhase.Playing):F1} s, "
             + $"reveal {At(PaintPhase.Results) - At(PaintPhase.Reveal):F1} s of simulated time)");
     }

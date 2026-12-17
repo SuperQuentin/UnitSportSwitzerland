@@ -80,6 +80,7 @@ public partial class PaintManager
         // the origin to the arena first, so every number below is small and "up" is exact there; then the arena in the world as the anchor frame sees it
         OriginShifter.Instance?.ShiftTo(anchor.Lv95.E, anchor.Lv95.N);
         var arena = Arena = ArenaNode.Create(layout);
+        arena.SetShadowShare(0f);   // the world's lights, not the sandbox's tuned sun
         (GetParent() ?? this).AddChild(arena);
         arena.GlobalTransform = origin.SinceAnchor(anchor.Ecef).Apply(Transform3D.Identity);
         _source = new PaintMatchSource(this, _myTeam, spawn);

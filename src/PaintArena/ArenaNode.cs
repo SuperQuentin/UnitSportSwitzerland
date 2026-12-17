@@ -22,6 +22,10 @@ public partial class ArenaNode : Node3D
     public int Uploads { get; private set; }
     public double UploadMs { get; private set; }
 
+    /// <summary>How much of the lights' shadows the arena takes (1: all, the sandbox; 0: none): the world's own lights are not tuned for its thin boxes and striped it black.</summary>
+    public void SetShadowShare(float share) => _material?.SetShaderParameter("shadow_share", share);
+
+    private ShaderMaterial? _material;
     private Image _image = null!;
     private ImageTexture _texture = null!;
     private int _uploaded = -1;
@@ -44,7 +48,7 @@ public partial class ArenaNode : Node3D
         _image = Image.CreateFromData(grid.Width, grid.Height, false, Image.Format.R8, grid.Cells);
         _texture = ImageTexture.CreateFromImage(_image);
         _uploaded = grid.Version;
-        var material = new ShaderMaterial { Shader = PaintShader };
+        var material = _material = new ShaderMaterial { Shader = PaintShader };
         material.SetShaderParameter("paint_atlas", _texture);
         AddChild(new MeshInstance3D { Name = "Boxes", Mesh = BuildMesh(material), CastShadow = GeometryInstance3D.ShadowCastingSetting.On });
         AddChild(BuildCollision());

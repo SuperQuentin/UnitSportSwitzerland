@@ -21,6 +21,7 @@ uniform vec3 colour_b : source_color = vec3(0.08, 0.38, 1.0);
 uniform float edge_noise = 0.55;     // how far the noise moves the edge, in coverage
 uniform float rim_strength = 0.34;  // the raised rim's normal tilt
 uniform float wetness = 1.0;         // 0 dry .. 1 wet gloss
+uniform float shadow_share = 1.0;   // 1: the arena receives the sun's shadows (the sandbox); 0: lit flat (an arena in the world's own lights, whose bias is not tuned for thin boxes)
 uniform float toon_edge = 0.08;
 uniform float toon_rim = 0.22;
 
@@ -114,6 +115,7 @@ void light() {
 	float shadow = LIGHT_IS_DIRECTIONAL
 		? mix(1.0, smoothstep(0.3, 0.6, ATTENUATION), smoothstep(0.1, 0.35, ndl))
 		: ATTENUATION;
+	shadow = mix(1.0, shadow, shadow_share);
 	float lit = smoothstep(0.0, toon_edge, ndl) * shadow;
 	DIFFUSE_LIGHT += lit * LIGHT_COLOR / PI;
 	float rim = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 4.0);
