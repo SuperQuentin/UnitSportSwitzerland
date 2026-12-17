@@ -38,6 +38,12 @@ public enum OtmSignKind : byte
     /// profile, the user's playtest rule, snow hides the line; Book 5 Dec 2021 s. 3 p. 207-210), its arrow pointing down to the left.
     /// </summary>
     StopHereOnRed = 15,
+    /// <summary>G121 EXIT (#2488): white on green, 3 m past a freeway exit's physical gore, in the gore (OTM Book 8 p. 35-37).</summary>
+    ExitGore = 16,
+    /// <summary>Rb-19 DO NOT ENTER, 900 mm at a freeway ramp: a red disc with a white bar on white (OTM Book 5 Dec 2021 p. 97-98).</summary>
+    DoNotEnter = 17,
+    /// <summary>Rb-20 DO NOT ENTER over WRONG WAY: on the back of an exit gore's sign, facing wrong-way traffic (Book 5 p. 100-101).</summary>
+    WrongWay = 18,
 }
 
 /// <summary>
@@ -89,6 +95,9 @@ public static class OtmSigns
 
     /// <summary>A 400-series guide sign's panel on two posts (Book 8: white legend on green), 2.1 m clear under it.</summary>
     public const float GuideWidth = 4.2f, GuideHeight = 2.4f, GuideClear = 2.1f;
+
+    /// <summary>G121 EXIT (1200 x 1500 mm), Rb-19 DO NOT ENTER at a freeway ramp (900 mm), Rb-20 (600 x 1200 mm): OTM Books 8 and 5 (#2488).</summary>
+    public const float ExitWidth = 1.2f, ExitHeight = 1.5f, DoNotEnterSide = 0.9f, WrongWayWidth = 0.6f, WrongWayHeight = 1.2f;
 
     /// <summary>
     /// Ra-4 PEDESTRIAN X and Ra-5L/R PEDESTRIAN CROSSWALK: 600 x 750 mm; the Ra-4t STOP FOR PEDESTRIANS tab under them 450 x 600 mm
@@ -175,6 +184,9 @@ public static class OtmSigns
             var k when IsPxo(k) => (PxoWidth, PxoHeight + PxoTabGap + PxoTabHeight + (HasBeacons(k) ? BeaconGap + BeaconHeight : 0)),
             OtmSignKind.PxoNoPassing => (NoPassingWidth, NoPassingHeight),
             OtmSignKind.StopHereOnRed => (StopHereWidth, StopHereHeight),
+            OtmSignKind.ExitGore => (ExitWidth, ExitHeight),
+            OtmSignKind.DoNotEnter => (DoNotEnterSide, DoNotEnterSide),
+            OtmSignKind.WrongWay => (WrongWayWidth, WrongWayHeight),
             _ => (StopSide, StopSide),
         };
     }
@@ -211,6 +223,8 @@ public static class OtmSigns
         OtmSignKind.PxoNoPassing => "NO\nPASSING\nHERE TO\nCROSSING",
         OtmSignKind.OneWayRight or OtmSignKind.OneWayLeft => "ONE WAY",
         OtmSignKind.StopHereOnRed => "STOP\nHERE\nON RED",
+        OtmSignKind.ExitGore => "EXIT",
+        OtmSignKind.WrongWay => "WRONG\nWAY",
         _ => null,
     };
 }

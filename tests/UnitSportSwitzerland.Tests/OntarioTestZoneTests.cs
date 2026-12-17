@@ -45,7 +45,7 @@ public class OntarioTestZoneTests
     {
         var junctions = SignalTestRegion.Junctions;
         var zone = junctions.Where(j => j.Name.StartsWith(SignalTestRegion.OntarioPrefix)).ToList();
-        Assert.Equal(8, zone.Count);
+        Assert.Equal(12, zone.Count);   // 8 street junctions, and the 400-series interchange's 4 ramp terminals (#2488)
         Assert.All(junctions, j =>
         {
             var id = TileId.FromLv95(j.E, j.N);
