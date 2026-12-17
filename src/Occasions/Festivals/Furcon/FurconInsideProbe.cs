@@ -44,7 +44,7 @@ public partial class FurconInsideProbe : Node
     {
         FurconBots.Cap = 0;   // the convention's own checks run without the crowd (its bots have their own: --furconbots)
         if (CmdArgs.Has("--real")) { foreach (var row in Landmarks.Con) Real(row); }
-        else { FixtureRule(); foreach (var c in Cases) Plan(c); }
+        else { StandingHands(); FixtureRule(); foreach (var c in Cases) Plan(c); }
         GD.Print($"[furconinside] RESULT: {(_ok ? "ok" : "FAILED")}");
         GetTree().Quit(_ok ? 0 : 1);
     }
@@ -102,13 +102,79 @@ public partial class FurconInsideProbe : Node
             Check(ConPlaces.DiningSeats(l) >= 0.38f * l.Floors.SelectMany(fl => fl.Rooms).Where(r => r.Type == RoomType.ConDining).Sum(r => r.FloorArea) && ConPlaces.StageOf(l) != null && ConPlaces.DanceFloorOf(l) != null, $"{row.Name}: {ConPlaces.DiningSeats(l)} seats in the dining hall, a stage and a dance floor");
         foreach (var (fl, f) in l.Floors.Select((x, i) => (x, i)))
             Say(FormattableString.Invariant($"floor {f}: {fl.Rooms.Sum(r => r.FloorArea):F0} m2, ") + string.Join(", ", fl.Rooms.GroupBy(r => r.Type).Select(g => FormattableString.Invariant($"{g.Key} x{g.Count()} {g.Sum(r => r.FloorArea):F0} m2"))));
-        Say("places: " + string.Join(" ", ConPlaces.Of(l).Select(s => s.Place)));
+        var spots = ConPlaces.Of(l);
+        Say("places: " + string.Join(" ", spots.Select(s => s.Place)));
+        foreach (var s in spots) Check(_placed.Add(s.Place), $"{row.Name}: the place {s.Place} is in one building only");
+        string[] want = row.Type == BuildingType.ConHotel ? FurconPlace.InHotel : FurconPlace.InHostel;
+        Check(want.All(p => spots.Any(s => s.Place == p)) && spots.All(s => want.Contains(s.Place)), $"{row.Name}: every place of the building is in its plan ({string.Join(" ", want.Where(p => spots.All(s => s.Place != p)))})");
+        Fronts(row.Name, l);
         var fine = PlanOutline.FineGrid(b, fp.Center, fp.AxisU, fp.Width, fp.Depth);
         string dir = ProjectSettings.GlobalizePath("res://test_output/furcon/interiors");
         Directory.CreateDirectory(dir);
         string name = (CmdArgs.Value("--plans") ?? "plan") + (row.Type == BuildingType.ConHotel ? "_hotel" : "_hostel");
         for (int f = 0; f < l.Floors.Count; f++)
             File.WriteAllText(Path.Combine(dir, $"{name}_{f}.svg"), InteriorValidator.ToSvg(l, fine == null ? null : PlanOutline.Rings(fine, fp.Width, fp.Depth), null, f));
+    }
+
+    /// <summary>
+    /// How far a body standing against a con table has its hands into the top (measured, not judged): the body stops its radius from the edge, and what of the figure at the top's height
+    /// reaches past that, ahead and to each side; standing still, and through a walking step pressed against it.
+    /// </summary>
+    private static void StandingHands()
+    {
+        const float top = InteriorGenerator.ConTableH, under = top - 0.05f;
+        float radius = Player.FootPlayer.BodyRadius;
+        foreach (float speed in new[] { 0f, 1.4f })
+        {
+            float ahead = 0, aside = 0;
+            for (int i = 0; i < (speed > 0 ? 16 : 1); i++)
+            {
+                var j = Avatar.HumanMeshBuilder.StrideJoints(speed, i * Mathf.Tau / 16);
+                foreach (var w in new[] { (int)Avatar.HumanMeshBuilder.Joint.WristL, (int)Avatar.HumanMeshBuilder.Joint.WristR })
+                    if (i == 0) GD.Print(FormattableString.Invariant($"[furconinside]      standing, speed {speed:F1}: wrist at {j[w].X:F2} aside, {-j[w].Z:F2} ahead, {j[w].Y:F2} up"));
+                var s = new Avatar.MeshScratch();
+                Avatar.HumanMeshBuilder.AppendJoints(s, Avatar.HumanPalette.ForRider(3), j, false);
+                foreach (var v in s.Build().SurfaceGetArrays(0)[(int)Mesh.ArrayType.Vertex].AsVector3Array())
+                    if (v.Y > under && v.Y < top) { ahead = Math.Max(ahead, -v.Z); aside = Math.Max(aside, Math.Abs(v.X)); }
+            }
+            GD.Print(FormattableString.Invariant($"[furconinside]      standing, speed {speed:F1}, at the top's height ({under:F2}..{top:F2} m): {ahead:F2} m ahead, {aside:F2} m aside; the body stops {radius:F2} m off the edge, so {ahead - radius:F2} m into the top facing it, {aside - radius:F2} m side on"));
+        }
+    }
+
+    /// <summary>The plan of the real building of a row, read from its tile under <c>--chunks</c> (pictures); null when it is not there.</summary>
+    public static InteriorLayout? RealPlan(Landmark row)
+    {
+        var src = new UnitSport.Terrain.LocalChunkSource(CmdArgs.Value("--chunks") ?? "terrain_chunks");
+        if (src.LoadBuildingsAsync(row.Tile).GetAwaiter().GetResult() is not { } tile) return null;
+        var map = BuildingTypes.For(tile);
+        int index = Enumerable.Range(0, tile.Buildings.Count).FirstOrDefault(i => map.TypeOf(i) == row.Type, -1);
+        return index < 0 ? null : InteriorGenerator.Generate(tile, index, src.LoadRoadsAsync(row.Tile).GetAwaiter().GetResult(), src.LoadChunkAsync(row.Tile).GetAwaiter().GetResult());
+    }
+
+    private readonly HashSet<string> _placed = new(StringComparer.Ordinal);
+
+    /// <summary>The den's desks from both sides: the dealer in the seller's strip behind the desk, the customer's point on free floor before it, in the hall and in reach of the desk.</summary>
+    private void Fronts(string what, InteriorLayout l)
+    {
+        var wrong = new List<string>();
+        int n = 0;
+        foreach (var s in ConPlaces.Of(l))
+        {
+            if (!s.Place.StartsWith(FurconPlace.StallPrefix) && !s.Place.StartsWith(FurconPlace.TablePrefix)) continue;
+            n++;
+            var hall = l.Floors[s.Floor].Rooms.First(r => r.Holds(s.X, s.Z));
+            var desk = l.Furniture.First(p => p.Floor == s.Floor && p.X == s.X && p.Z == s.Z);
+            var face = new Vector2(MathF.Sin(desk.Turns * MathF.PI / 2), MathF.Cos(desk.Turns * MathF.PI / 2));
+            var front = ConPlaces.FrontOf(l, s);
+            var dealer = new Vector2(s.X, s.Z) + face * FurconDenDress.DealerZ(desk.D);
+            foreach (var (who, at, side) in new[] { ("customer", new Vector2(front.X, front.Z), 1f), ("dealer", dealer, -1f) })
+            {
+                float off = (at - new Vector2(s.X, s.Z)).Dot(face) * side;
+                if (off < desk.D / 2 + 0.3f || off > DenRules.Reach || !hall.Holds(at.X, at.Y)) wrong.Add(FormattableString.Invariant($"{s.Place}: the {who} {off:F2} m from its middle"));
+                if (l.Furniture.Any(p => p.Floor == s.Floor && p.H > 0.3f && Math.Abs(p.X - at.X) < (p.Turns % 2 == 0 ? p.W : p.D) / 2 + 0.3f && Math.Abs(p.Z - at.Y) < (p.Turns % 2 == 0 ? p.D : p.W) / 2 + 0.3f)) wrong.Add($"{s.Place}: the {who} stands in a piece");
+            }
+        }
+        Check(wrong.Count == 0, $"{what}: at the den's {n} desks the dealer stands behind and the customer before{(wrong.Count == 0 ? "" : ": " + string.Join("; ", wrong.Take(6)))}");
     }
 
     /// <summary>A convention building planned in a box on its landmark's point (the probe's and <c>--furconcheck</c>'s synthetic plans).</summary>
@@ -347,7 +413,7 @@ public partial class FurconInsideProbe : Node
                 Check(Count(RoomType.DealersHall) == 1, $"{what}: a dealers' hall ({Area(RoomType.DealersHall):F0} m2)");
                 Check(spots.Count(s => s.Place.StartsWith(FurconPlace.StallPrefix)) >= DenGoods.Stalls.Length, $"{what}: a desk for every dealer ({spots.Count(s => s.Place.StartsWith(FurconPlace.StallPrefix))})");
                 Check(spots.Count(s => s.Place.StartsWith(FurconPlace.TablePrefix)) >= 4, $"{what}: player tables ({spots.Count(s => s.Place.StartsWith(FurconPlace.TablePrefix))})");
-                foreach (string p in new[] { FurconPlace.HotelLobby, FurconPlace.Dining, FurconPlace.Ballroom, FurconPlace.LoungeHotel, FurconPlace.DealersHall, FurconPlace.Bar })
+                foreach (string p in new[] { FurconPlace.HotelLobby, FurconPlace.Dining, FurconPlace.Ballroom, FurconPlace.LoungeHotel, FurconPlace.DealersHall, FurconPlace.Bar, FurconPlace.Conference })
                     Check(spots.Any(s => s.Place == p), $"{what}: place {p}");
                 Check(Count(RoomType.Bedroom) >= 8, $"{what}: guest rooms ({Count(RoomType.Bedroom)})");
             }
@@ -357,6 +423,8 @@ public partial class FurconInsideProbe : Node
             bool big = c.Name == "hostel";
             Check(Count(RoomType.Dorm) >= 2, $"{what}: dorm rooms ({Count(RoomType.Dorm)})");
             Check(Count(RoomType.ConDining) == 1 && Count(RoomType.Conference) == 1 || !big, $"{what}: a canteen ({Area(RoomType.ConDining):F0} m2) and a conference room ({Area(RoomType.Conference):F0} m2)");
+            Check(spots.Any(s => s.Place == FurconPlace.HostelCanteen) == (Count(RoomType.ConDining) > 0) && spots.Any(s => s.Place == FurconPlace.HostelConference) == (Count(RoomType.Conference) > 0), $"{what}: the canteen and the conference room are places of the hostel");
+            Check(spots.All(s => s.Place != FurconPlace.Dining), $"{what}: the canteen is not the hotel's dining place");
             Check(Count(RoomType.FurLounge) >= 1 && spots.Any(s => s.Place == FurconPlace.HostelCommon), $"{what}: a common room that is a place");
             var bunkRooms = rooms.Where(x => x.Room.Type == RoomType.Dorm).Select(x => l.Furniture.Count(f => f.Floor == x.Floor && f.Type == FurnitureType.BunkBed && x.Room.Holds(f.X, f.Z))).ToList();
             Check(bunkRooms.All(b => b >= 1) || !big, $"{what}: every dorm has bunks ({string.Join(",", bunkRooms)})");
@@ -365,6 +433,8 @@ public partial class FurconInsideProbe : Node
         Check(ConPlaces.Fans(l).Count() >= 1, $"{what}: a standing fan in a lounge ({ConPlaces.Fans(l).Count()})");
         Check(l.Furniture.Any(f => f.Type == FurnitureType.HandDryer) || !c.Name.EndsWith("small"), $"{what}: a hand dryer");
         Check(l.Furniture.Any(f => f.Type is FurnitureType.Sofa or FurnitureType.Bench), $"{what}: somewhere to sit in a lounge");
+
+        Fronts(what, l);
 
         var mesh = InteriorMeshBuilder.Build(l);
         Check(mesh.Vertices.Length > 0 && mesh.Collision.Length > 0, $"{what}: meshes ({mesh.Vertices.Length} vertices) with collision");

@@ -133,9 +133,11 @@ public partial class FurconService
         _told.Remove(peer);
     }
 
-    /// <summary>Whether a point is inside the dining hall, once the hotel's plan has registered it: its tables are restaurant tables.</summary>
-    public bool InDining(GlobalPos at) =>
-        _registered.TryGetValue(FurconPlace.Dining, out var spot) && spot.Interior != null && spot.At.HorizontalDistanceTo(at) <= Math.Max(spot.Radius, 1);
+    /// <summary>Whether a point is inside the hotel's dining hall or the hostel's canteen, once that building's plan has registered it: its tables are restaurant tables.</summary>
+    public bool InDining(GlobalPos at) => InRoomOf(FurconPlace.Dining, at) || InRoomOf(FurconPlace.HostelCanteen, at);
+
+    private bool InRoomOf(string place, GlobalPos at) =>
+        _registered.TryGetValue(place, out var spot) && spot.Interior != null && spot.At.HorizontalDistanceTo(at) <= Math.Max(spot.Radius, 1);
 
     /// <summary><see cref="InDining(GlobalPos)"/> for an LV95 point (the fondue's tables are named by one).</summary>
     public bool InDining(double e, double n) => InDining(GlobalPos.FromLv95(e, n, 0));
@@ -146,7 +148,7 @@ public partial class FurconService
     // ---- meals -------------------------------------------------------------------------------------
 
     /// <summary>
-    /// Authority: serves the meal of the window running now to a peer sitting in the dining hall: the <c>meal</c> stamp and the fed buff,
+    /// Authority: serves the meal of the window running now to a peer sitting in the dining hall or the hostel's canteen: the <c>meal</c> stamp and the fed buff,
     /// once per peer and window. Null when served, else why not. Bots may call it too (no stamp for them, the buff on their body).
     /// </summary>
     public string? Eat(long peer)
@@ -155,7 +157,7 @@ public partial class FurconService
         if (MealRules.Window(State.Now) is not { } win) return "No meal is served now.";
         if (BodyOf?.Invoke(peer) is not { } body) return "No one there.";
         if (FurconInteriors.Where(peer) is not { } at || at.Room.Type != RoomType.ConDining || body.PoseKind != FootPlayer.PoseSit)
-            return "Sit down at a table of the dining hall.";
+            return "Sit down at a table of the dining hall or the canteen.";
         if (!_stamped.Add($"{peer}|meal|{win.Key}")) return "You have had this one.";
         int got = body.Bot ? 0 : _festivals.Award(peer, FurconBrand.Id, MealRules.Batzen, "meal", FestivalCatalog.FurconMealGame);
         Meals++;

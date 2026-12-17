@@ -101,7 +101,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     // --- body dimensions ---
     private const float StandHeight = 1.78f;
     private const float SlideHeight = 0.90f;
-    private const float BodyRadius = 0.32f;
+    internal const float BodyRadius = 0.32f;
     private const float SlideEyeHeight = 0.72f;
 
     // --- slide tuning ---

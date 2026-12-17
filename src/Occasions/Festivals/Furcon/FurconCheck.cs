@@ -182,6 +182,10 @@ public partial class FurconCheck : ChatProbe
         Expect(FurconPlace.StallIds.Concat(FurconPlace.TableIds).Append(FurconPlace.Stage).Append(FurconPlace.Bar).All(p => svc.PlaceOf(p) is { Interior: not null }),
             "so are the bar, the stage's front and the dealers' stalls and tables");
         Expect(svc.PlaceOf(FurconPlace.HostelCommon)?.Interior == hostel.Key, "and the hostel's common room");
+        if (ConPlaces.Of(hostel).Any(s => s.Place == FurconPlace.HostelCanteen))
+            Expect(svc.PlaceOf(FurconPlace.HostelCanteen) is { } ct && ct.Interior == hostel.Key && svc.InDining(ct.At) && svc.PlaceOf(FurconPlace.Dining)?.Interior == hotel.Key,
+                "the hostel's canteen is a place of its own, its tables restaurant tables, beside the hotel's dining hall");
+        else Fail("the hostel's plan holds a canteen");
         var ballroom = svc.PlaceOf(FurconPlace.Ballroom)!.Value.At;
         Expect(svc.PlaceOf(FurconPlace.Dining)!.Value.At.HorizontalDistanceTo(ballroom) is > 3 and < 60, "the rooms stand apart inside the hotel's footprint");
         var dining = svc.PlaceOf(FurconPlace.Dining)!.Value;

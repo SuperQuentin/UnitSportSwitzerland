@@ -150,6 +150,7 @@ public sealed class FurconBrain : IBotBrain
         switch (_errand.Kind)
         {
             case BotErrandKind.Stroll: return Stand(bot, now, space, _errand.Place, 5f, _errand.Index == 1);
+            case BotErrandKind.Rest when _errand.Place is FurconPlace.Conference or FurconPlace.HostelConference: return Sit(bot, now, space, RoomType.Conference, false, _ => false);
             case BotErrandKind.Rest: return Stand(bot, now, space, _errand.Place, 3.5f, false);
             case BotErrandKind.Dance: return Dance(bot, now, space);
             case BotErrandKind.Drink: return Drink(bot, now, space);
@@ -203,9 +204,10 @@ public sealed class FurconBrain : IBotBrain
     /// <summary>The plan point of a place with an offset that stays in the place's room (the place's own point when no offset fits).</summary>
     private (int Floor, float X, float Z)? PlanSpot(InteriorLayout l, string place, float spread, int salt = 0)
     {
-        foreach (var s in ConPlaces.Of(l))
+        foreach (var spot in ConPlaces.Of(l))
         {
-            if (s.Place != place) continue;
+            if (spot.Place != place) continue;
+            var s = ConPlaces.FrontOf(l, spot);   // a stall's customer side
             var floor = l.Floors[s.Floor];
             int room = InteriorNav.RoomAt(floor, new Vector2(s.X, s.Z));
             for (int k = 0; k < 8 && spread > 0.01f; k++)
@@ -224,7 +226,7 @@ public sealed class FurconBrain : IBotBrain
         Id = $"{place}|{spread}|{salt}|{_round}",
         Building = BuildingOf(place),
         Plan = l => PlanSpot(l, place, spread, salt),
-        World = b => GroundSpot(b, place, spread, salt),
+        World = b => BuildingOf(place) != BuildingType.None && Frame(b) is { } f && PlanSpot(f.Layout, place, spread, salt) is { } p ? f.World(p.Floor, p.X, p.Z) : GroundSpot(b, place, spread, salt),
         Arrive = place == FurconPlace.Village ? 14f : 1.2f,   // the shop's point can lie inside a building: near it will do
     };
 
@@ -315,6 +317,7 @@ public sealed class FurconBrain : IBotBrain
     {
         public InteriorLayout Layout => layout;
         public Vector3 World(int floor, float x, float z) => placement is { } p ? p * new Vector3(x, layout.FloorY(floor), z) : new Vector3(x - refX, feetY, z - refZ);
+        public int Floor(Vector3 w) => placement is { } p ? InteriorManager.FloorAt(layout, (p.AffineInverse() * w).Y) : layout.Below;
         public Vector2 Plan(Vector3 w)
         {
             if (placement is { } p) { var l = p.AffineInverse() * w; return new Vector2(l.X, l.Z); }
@@ -424,7 +427,7 @@ public sealed class FurconBrain : IBotBrain
     {
         if (double.IsNaN(_arrivedAt))
         {
-            if (!Travel(bot, PlaceDest(_errand.Place, 0.2f), now, space)) return GaveUp(now) ? 0.2 : 0.25;
+            if (!Travel(bot, PlaceDest(_errand.Place, 0.4f), now, space)) return GaveUp(now) ? 0.2 : 0.25;
             Arrived(now);
         }
         if (_stage == 1)
@@ -434,6 +437,10 @@ public sealed class FurconBrain : IBotBrain
             if (ok) _svc.Acted("browse");
             _stage = 2;
         }
+        // it looks at the desk, not about the room
+        if (Frame(bot) is { } f)
+            foreach (var s in ConPlaces.Of(f.Layout))
+                if (s.Place == _errand.Place) bot.Intent.FaceYaw = YawOf(f.Dir(new Vector2(s.X, s.Z) - f.Plan(bot.Body.GlobalPosition)));
         return 1;
     }
 
@@ -459,15 +466,18 @@ public sealed class FurconBrain : IBotBrain
 
     private readonly record struct Seat(string Key, int Floor, Vector2 Hip, float Height, Vector2 Face, Vector2 Approach, bool NearFan);
 
-    private List<Seat> SeatsNear(RoomFrame f, Vector2 at, RoomType roomType)
+    /// <summary>The seats of the room it stands in, on its own floor.</summary>
+    private List<Seat> SeatsNear(RoomFrame f, Vector3 world, RoomType roomType)
     {
         var l = f.Layout;
         var list = new List<Seat>();
-        for (int fl = 0; fl < l.Floors.Count; fl++)
+        var at = f.Plan(world);
+        int fl = f.Floor(world);
+        if (fl >= 0 && fl < l.Floors.Count)
         {
             var floor = l.Floors[fl];
             int ri = InteriorNav.RoomAt(floor, at);
-            if (ri < 0 || floor.Rooms[ri].Type != roomType) continue;
+            if (ri < 0 || floor.Rooms[ri].Type != roomType) return list;
             var room = floor.Rooms[ri];
             var fans = ConPlaces.Fans(l).Where(p => p.Floor == fl).ToList();
             for (int i = 0; i < l.Furniture.Count; i++)
@@ -506,7 +516,7 @@ public sealed class FurconBrain : IBotBrain
         {
             if (!Travel(bot, PlaceDest(_errand.Place, 2.5f), now, space)) return GaveUp(now) ? 0.2 : 0.25;
             if (Frame(bot) is not { } frame) { Arrived(now); return Fallback(bot, now, space, 1); }   // no plan to read seats from: it stands about
-            var seats = SeatsNear(frame, frame.Plan(body.GlobalPosition), roomType)
+            var seats = SeatsNear(frame, body.GlobalPosition, roomType)
                 .Where(s => !_svc.SeatTaken(s.Key)).OrderBy(s => preferFan && s.NearFan ? 0 : 1)
                 .ThenBy(s => (s.Hip - frame.Plan(body.GlobalPosition)).LengthSquared()).ToList();
             if (seats.Count == 0) { Arrived(now); return Fallback(bot, now, space, 1); }

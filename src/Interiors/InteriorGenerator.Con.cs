@@ -143,7 +143,7 @@ public readonly record struct ConSpot(string Place, int Floor, float X, float Z,
 /// <summary>
 /// The rooms and spots a convention building's plan holds that the programme names (<c>FurconPlace</c>): a pure reading of the stored plan, so
 /// every peer and the server agree. The hotel: the lobby, dining hall, ballroom, the stage's front, the first lounge, the dealers' hall with its
-/// stalls and tables, the bar; the hostel: its common room. A room the footprint could not hold has no spot.
+/// stalls and tables, the bar, the conference room; the hostel: its common room, its canteen and its conference room. A room the footprint could not hold has no spot.
 /// </summary>
 public static class ConPlaces
 {
@@ -164,7 +164,8 @@ public static class ConPlaces
                 switch (r.Type)
                 {
                     case RoomType.Lobby when hotel && ground: Once(spots, "hotel-lobby", f, cx, cz, rad); break;
-                    case RoomType.ConDining when hotel && ground: Once(spots, "dining", f, cx, cz, rad); break;
+                    case RoomType.ConDining when ground: Once(spots, hotel ? "dining" : "hostel-canteen", f, cx, cz, rad); break;
+                    case RoomType.Conference when ground: Once(spots, hotel ? "conference" : "hostel-conference", f, cx, cz, rad); break;
                     case RoomType.Ballroom when ground:
                         Once(spots, "ballroom", f, cx, cz, rad);
                         if (l.Furniture.LastOrDefault(p => p.Floor == f && p.Type == FurnitureType.Stage && r.Holds(p.X, p.Z)) is { } stage)
@@ -201,6 +202,17 @@ public static class ConPlaces
             }
         }
         return spots;
+    }
+
+    /// <summary>How far before a desk of the den its customer stands, m.</summary>
+    private const float CustomerAt = 0.8f;
+
+    /// <summary>Where a visitor stands to a spot: before a stall or a table of the den, on the aisle and never in the seller's strip behind it; any other spot itself.</summary>
+    public static ConSpot FrontOf(InteriorLayout l, ConSpot s)
+    {
+        if (l.Furniture.FirstOrDefault(p => p.Floor == s.Floor && p.Type is FurnitureType.ConDesk or FurnitureType.Table && p.X == s.X && p.Z == s.Z) is not { } desk) return s;
+        float a = desk.Turns * MathF.PI / 2, d = desk.D / 2 + CustomerAt;
+        return s with { X = s.X + MathF.Sin(a) * d, Z = s.Z + MathF.Cos(a) * d };
     }
 
     private static void Once(List<ConSpot> spots, string place, int floor, float x, float z, float radius = 0)

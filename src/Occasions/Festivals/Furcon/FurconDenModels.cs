@@ -95,17 +95,20 @@ public static class FurconDenModels
     private static ArrayMesh? _board;
     private static readonly Dictionary<ItemId, ArrayMesh> Wares = new();
 
-    /// <summary>The sign board: two posts and a teal board with a cream border, 1.7 m wide and standing 2.1 m, its face towards +Z.</summary>
+    /// <summary>The middle of a stall's sign over the floor, m: its foot is over the head of the dealer who stands behind the desk, its top under a 2.6 m ceiling.</summary>
+    private const float SignY = 2.2f;
+
+    /// <summary>The sign board: two posts and a teal board with a cream border, 1.7 m wide and standing 2.45 m, its face towards +Z.</summary>
     public static ArrayMesh Board()
     {
         if (_board != null) return _board;
         var s = new MeshScratch();
         foreach (float x in new[] { -0.82f, 0.82f })
-            s.Box(new Vector3(x, 0.7775f, 0), new Vector3(0.07f, 1.555f, 0.07f), Wood);   // up to the rose strip, not through it
-        s.Box(new Vector3(0, 1.82f, 0), new Vector3(1.74f, 0.5f, 0.05f), Cream);
-        s.Box(new Vector3(0, 1.82f, 0.04f), new Vector3(1.64f, 0.4f, 0.03f), Teal);
-        s.Box(new Vector3(0, 1.82f, -0.04f), new Vector3(1.64f, 0.4f, 0.03f), Teal);
-        s.Box(new Vector3(0, 1.575f, 0.0f), new Vector3(1.80f, 0.04f, 0.075f), Rose);
+            s.Box(new Vector3(x, (SignY - 0.265f) / 2, 0), new Vector3(0.07f, SignY - 0.265f, 0.07f), Wood);   // up to the rose strip, not through it
+        s.Box(new Vector3(0, SignY, 0), new Vector3(1.74f, 0.5f, 0.05f), Cream);
+        s.Box(new Vector3(0, SignY, 0.04f), new Vector3(1.64f, 0.4f, 0.03f), Teal);
+        s.Box(new Vector3(0, SignY, -0.04f), new Vector3(1.64f, 0.4f, 0.03f), Teal);
+        s.Box(new Vector3(0, SignY - 0.245f, 0.0f), new Vector3(1.80f, 0.04f, 0.075f), Rose);
         return _board = s.Build();
     }
 
@@ -121,7 +124,7 @@ public static class FurconDenModels
         n.AddChild(new Label3D
         {
             Name = "Sign", Text = sign, FontSize = 56, PixelSize = 0.0027f, Modulate = new Color(0.98f, 0.94f, 0.85f), OutlineSize = 6, OutlineModulate = new Color(0.05f, 0.30f, 0.33f),
-            Position = new Vector3(0, 1.82f, -0.38f + 0.062f), NoDepthTest = false, Shaded = false,
+            Position = new Vector3(0, SignY, -0.38f + 0.062f), NoDepthTest = false, Shaded = false,
         });
         var list = wares.ToList();
         for (int i = 0; i < list.Count; i++)

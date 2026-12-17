@@ -33,7 +33,7 @@ public static class FurconPlace
 {
     // inside the hotel
     public const string HotelLobby = "hotel-lobby", Dining = "dining", Ballroom = "ballroom", LoungeHotel = "lounge-hotel";
-    public const string DealersHall = "dealers-hall", Bar = "bar";
+    public const string DealersHall = "dealers-hall", Bar = "bar", Conference = "conference";
     /// <summary>The ballroom's raised main stage: its front, where the contest and the show are watched from (phase 2 registers it, phase 4 fills it).</summary>
     public const string Stage = "stage";
     /// <summary>The dealers' hall's spots: a stall for each NPC dealer (<see cref="DenGoods.Stalls"/>) and the tables players rent; a small hall has fewer tables.</summary>
@@ -46,7 +46,9 @@ public static class FurconPlace
     /// <summary>The id of the dealers' hall's rentable table <paramref name="i"/> (0..7).</summary>
     public static string Table(int i) => TablePrefix + (i + 1);
     // inside the hostel
-    public const string HostelCommon = "hostel-common";
+    public const string HostelCommon = "hostel-common", HostelConference = "hostel-conference";
+    /// <summary>The hostel's own tables and hatch: every meal of the programme is served here as in the hotel's <see cref="Dining"/>.</summary>
+    public const string HostelCanteen = "hostel-canteen";
     // outside
     public const string Terrace = "terrace", Pool = "pool", Campfire = "campfire", StationSquare = "station-square", Village = "village";
 
@@ -56,14 +58,14 @@ public static class FurconPlace
 
     public static readonly string[] All =
     [
-        HotelLobby, Dining, Ballroom, LoungeHotel, DealersHall, Bar, Stage, .. StallIds, .. TableIds, HostelCommon, Terrace, Pool, Campfire, StationSquare, Village,
+        HotelLobby, Dining, Ballroom, LoungeHotel, DealersHall, Bar, Conference, Stage, .. StallIds, .. TableIds, HostelCommon, HostelCanteen, HostelConference, Terrace, Pool, Campfire, StationSquare, Village,
     ];
 
     /// <summary>The rooms and spots of the hotel (the interiors place them; until then the hotel's point).</summary>
-    public static readonly string[] InHotel = [HotelLobby, Dining, Ballroom, LoungeHotel, DealersHall, Bar, Stage, .. StallIds, .. TableIds];
+    public static readonly string[] InHotel = [HotelLobby, Dining, Ballroom, LoungeHotel, DealersHall, Bar, Conference, Stage, .. StallIds, .. TableIds];
 
     /// <summary>The rooms of the hostel.</summary>
-    public static readonly string[] InHostel = [HostelCommon];
+    public static readonly string[] InHostel = [HostelCommon, HostelCanteen, HostelConference];
 
     public static bool Indoor(string place) => Array.IndexOf(InHotel, place) >= 0 || Array.IndexOf(InHostel, place) >= 0;
 
@@ -77,7 +79,10 @@ public static class FurconPlace
         DealersHall => "dealers' hall",
         Bar => "hotel bar",
         Stage => "main stage",
+        Conference => "hotel conference room",
         HostelCommon => "hostel common room",
+        HostelCanteen => "hostel canteen",
+        HostelConference => "hostel conference room",
         Terrace => "hostel terrace",
         Pool => "heated pool",
         Campfire => "campfire",
@@ -107,6 +112,10 @@ public sealed record ProgrammeItem(int Day, double From, double To, string Activ
         int minutes = (int)Math.Round(h * 60);
         return FormattableString.Invariant($"{minutes / 60 % 24:00}:{minutes % 60:00}");
     }
+
+    /// <summary>Where it is held, as the programme reads it: a meal is served in both houses.</summary>
+    public string Where => MealRules.IsMeal(Activity) && Place == FurconPlace.Dining
+        ? $"{FurconPlace.Title(FurconPlace.Dining)} and {FurconPlace.Title(FurconPlace.HostelCanteen)}" : FurconPlace.Title(Place);
 
     /// <summary>"14:30-17:00".</summary>
     public string Hours => $"{Clock(From)}-{Clock(To)}";

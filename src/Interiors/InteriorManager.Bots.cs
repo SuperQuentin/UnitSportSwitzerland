@@ -160,7 +160,7 @@ public partial class InteriorManager
     /// Bakes where a body can walk from an interior's collision faces (on a worker): a body <see cref="NavRadius"/> round and 1.7 m tall,
     /// steps of 0.3 m (a stair's), slopes to 50°. Up to ~2 s for a block; a house is a few hundred milliseconds.
     /// </summary>
-    private static NavigationMesh Bake(Vector3[] faces)
+    internal static NavigationMesh Bake(Vector3[] faces)
     {
         var source = new NavigationMeshSourceGeometryData3D();
         source.AddFaces(faces, Transform3D.Identity);

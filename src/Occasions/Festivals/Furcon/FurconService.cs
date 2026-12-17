@@ -147,7 +147,7 @@ public partial class FurconService : Node
         var next = Compute(Running, (Hour ?? _festivals.Hour)(), OccasionManager.Instance?.IsActive(OccasionIds.Halloween) == true);
         if (next.SameAs(State)) return;
         Apply(next);
-        if (State.Headline is { } h) GD.Print($"[furcon] day {State.Day}: now {h.Title} ({h.Hours}, {FurconPlace.Title(h.Place)}){(State.Next is { } n ? $", next {n.Title} at {ProgrammeItem.Clock(n.From)}" : "")}{(State.Halloween ? " [halloween]" : "")}");
+        if (State.Headline is { } h) GD.Print($"[furcon] day {State.Day}: now {h.Title} ({h.Hours}, {h.Where}){(State.Next is { } n ? $", next {n.Title} at {ProgrammeItem.Clock(n.From)}" : "")}{(State.Halloween ? " [halloween]" : "")}");
         else GD.Print($"[furcon] day {State.Day}: nothing on{(State.Next is { } n2 ? $", next {n2.Title} at {ProgrammeItem.Clock(n2.From)}" : "")}");
         if (_networked)
             foreach (long peer in _adventure.Peers)

@@ -100,7 +100,7 @@ public static class DrinkRules
     public static int Next(int kind) => (kind + 1) % Menu.Length;
 }
 
-/// <summary>What a meal at the dining room's table gives (#2342), and when: the meal windows of the programme.</summary>
+/// <summary>What a meal at a table of the dining room or the hostel's canteen gives (#2342), and when: the meal windows of the programme.</summary>
 public static class MealRules
 {
     /// <summary>The seconds the stamina buff <c>Fed</c> lasts after a meal.</summary>
@@ -113,7 +113,7 @@ public static class MealRules
     public static bool IsMeal(string activity) =>
         activity is FurconActivity.Breakfast or FurconActivity.Lunch or FurconActivity.Dinner or FurconActivity.Fondue or FurconActivity.Raclette;
 
-    /// <summary>The meal window running now, or null: the first running item that is a meal in the dining room.</summary>
+    /// <summary>The meal window running now, or null: the first running item that is a meal (served in the dining room and in the hostel's canteen).</summary>
     public static ProgrammeItem? Window(IEnumerable<ProgrammeItem> now)
     {
         foreach (var i in now)

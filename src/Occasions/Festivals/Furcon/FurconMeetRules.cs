@@ -32,6 +32,7 @@ public static class MeetRules
     [
         FurconPlace.HotelLobby, FurconPlace.Dining, FurconPlace.Ballroom, FurconPlace.Bar, FurconPlace.LoungeHotel, FurconPlace.DealersHall,
         FurconPlace.HostelCommon, FurconPlace.Terrace, FurconPlace.Pool, FurconPlace.Campfire, FurconPlace.StationSquare, FurconPlace.Village,
+        FurconPlace.HostelCanteen, FurconPlace.Conference, FurconPlace.HostelConference,
     ];
 
     public static string? OpenProblem(int theme, int place, int startIndex)

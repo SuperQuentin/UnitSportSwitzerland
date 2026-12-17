@@ -152,6 +152,13 @@ public class FurconProgrammeTests
         // the rooms stand at their building's point until the interiors place them
         Assert.True(spots[FurconPlace.Ballroom].At.HorizontalDistanceTo(site) < 0.01);
         Assert.InRange(spots[FurconPlace.HostelCommon].At.HorizontalDistanceTo(site), 89, 92);
+        // a meal is announced in both houses, and the canteen is the hostel's, not a second dining hall of the hotel
+        var lunch = FurconProgramme.Items.First(i => i.Activity == FurconActivity.Lunch);
+        Assert.Equal("dining room and hostel canteen", lunch.Where);
+        Assert.Equal("ballroom", FurconProgramme.Items.First(i => i.Activity == FurconActivity.Party).Where);
+        Assert.Contains(FurconPlace.HostelCanteen, FurconPlace.InHostel);
+        Assert.Empty(FurconPlace.InHotel.Intersect(FurconPlace.InHostel));
+        Assert.Contains(FurconPlace.HostelCanteen, MeetRules.Places);
         Assert.True(FurconPlace.Indoor(FurconPlace.Dining) && !FurconPlace.Indoor(FurconPlace.Pool));
         // the station square between the hotel and the cable car, the village shop (its OSM way) 266 m east-south-east
         Assert.InRange(FurconPlaces.SquareOf(site).HorizontalDistanceTo(site), 49, 52);

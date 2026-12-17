@@ -52,6 +52,7 @@ public partial class FurconDenDress : Node3D
         Name = NodeName;
         _layout = layout;
         var frame = FurconModels.FrameMaterial();
+        var figures = Avatar.HumanMeshBuilder.FigureMaterial();
         var stalls = new List<(int, Node3D)>();
         var tables = new List<(int, Node3D, Label3D, Node3D)>();
         for (int i = 0; i < DenRules.Stalls; i++)
@@ -61,6 +62,8 @@ public partial class FurconDenDress : Node3D
             var node = FurconDenModels.Stall(stall.Sign, stall.Wares.Select(w => w.Item), piece.Lift + piece.H);
             node.Position = new Vector3(sp.X, layout.FloorY(sp.Floor) + piece.Lift, sp.Z);
             node.Basis = new Basis(Vector3.Up, piece.Turns * Mathf.Pi / 2);
+            // the dealer, in the middle of the seller's strip, facing the aisle over the desk (the desk keeps everyone out: no body)
+            node.AddChild(InteriorNode.StaffFigure("Dealer", InteriorNode.StaffSeed(piece), figures, new Transform3D(Basis.Identity, new Vector3(0, 0, DealerZ(piece.D)))));
             AddChild(node);
             stalls.Add((i, node));
         }
@@ -83,6 +86,9 @@ public partial class FurconDenDress : Node3D
         _tables = tables.ToArray();
         _ = frame;
     }
+
+    /// <summary>Where the dealer of a desk <paramref name="deskDepth"/> deep stands, in the desk's frame (front +Z): a little off it, inside the strip <see cref="LodgeDen.Seller"/> deep.</summary>
+    public static float DealerZ(float deskDepth) => -(deskDepth / 2 + LodgeDen.Seller * 0.45f);
 
     private static ConSpot? Spot(List<ConSpot> spots, string place) => spots.Cast<ConSpot?>().FirstOrDefault(s => s!.Value.Place == place);
 

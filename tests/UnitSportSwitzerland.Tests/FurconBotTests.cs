@@ -94,6 +94,18 @@ public class FurconBotTests
     }
 
     [Fact]
+    public void One_bot_in_three_eats_in_the_hostels_canteen_and_some_sit_in_the_conference_rooms()
+    {
+        var meals = Enumerable.Range(1, 60).Select(n => (n, Errand(n, 1, At(2, 12.5)))).Where(x => x.Item2.Kind == BotErrandKind.Meal).ToList();
+        Assert.Contains(meals, m => m.Item2.Place == FurconPlace.HostelCanteen);
+        Assert.Contains(meals, m => m.Item2.Place == FurconPlace.Dining);
+        Assert.All(meals, m => Assert.Equal(FurconBotRules.MealAt(m.n), m.Item2.Place));
+        var rests = Enumerable.Range(1, 200).Select(n => Errand(n, 1, At(2, 11)).Place).ToHashSet();
+        Assert.Contains(FurconPlace.Conference, rests);
+        Assert.Contains(FurconPlace.HostelConference, rests);
+    }
+
+    [Fact]
     public void A_bot_only_orders_an_alcohol_free_drink()
     {
         foreach (int n in Enumerable.Range(1, 60))

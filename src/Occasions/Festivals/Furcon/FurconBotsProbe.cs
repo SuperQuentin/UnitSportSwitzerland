@@ -34,7 +34,7 @@ public partial class FurconBotsProbe : ChatProbe
         await Until(() => GetViewport().GetCamera3D() != null, 60);
         if (Me == null) GetParent<ClientWorld>().ToggleMode();
         await Until(() => Me is { } me && me.IsOnFloor(), 120);
-        try { if (CmdArgs.Has("--botphoto")) await Photo(); else if (CmdArgs.Has("--botdoor")) await Door(); else if (CmdArgs.Has("--botreal")) await Real(); else await Check(); }
+        try { if (CmdArgs.Has("--botphoto")) await Photo(); else if (CmdArgs.Has("--botdoor")) await Door(); else if (CmdArgs.Has("--botwalk")) await WalkThrough(); else if (CmdArgs.Has("--botreal")) await Real(); else await Check(); }
         catch (Exception e) { Expect(false, $"threw: {e.Message}\n{e.StackTrace}"); }
         FurconInteriors.Override = null;
         FurconBots.Synthetic = null;
@@ -228,7 +228,7 @@ public partial class FurconBotsProbe : ChatProbe
         var interiors = Interiors.InteriorManager.Instance;
         Expect(interiors != null, "the interior manager is on");
         var inside = new Dictionary<string, HashSet<string>>();   // room type -> bots seen in it
-        int maxIn = 0;
+        int maxIn = 0, behind = 0;
         double t0 = GameClock.Now, firstIn = -1;
         double limit = CmdDouble("--botreal-seconds", 420), nextTrace = GameClock.Now + 10;
         while (GameClock.Now - t0 < limit)
@@ -242,7 +242,9 @@ public partial class FurconBotsProbe : ChatProbe
                 string room = $"{at.Layout.Type}/{at.Layout.Floors[at.Floor].Rooms[at.RoomIndex].Type}";
                 if (!inside.TryGetValue(room, out var set)) inside[room] = set = [];
                 set.Add(b.Name);
+                if (BehindADesk(at)) { behind++; GD.Print($"{Log} {b.Name} stands in the seller's strip at plan {at.Local}"); }
             }
+            Fallen(svc);
             if (now > 0 && firstIn < 0) { firstIn = GameClock.Now - t0; GD.Print($"{Log} the first bot is inside after {firstIn:F0} s"); }
             maxIn = Math.Max(maxIn, now);
             if (CmdArgs.Has("--botreal-trace") && GameClock.Now >= nextTrace)
@@ -262,6 +264,160 @@ public partial class FurconBotsProbe : ChatProbe
         Expect(inside.Keys.Any(k => k.StartsWith("ConHotel")), "a bot walked into the real hotel through its street door");
         Expect(inside.Keys.Any(k => k.EndsWith("/Ballroom")), "a bot stood in the real ballroom");
         Expect(inside.Keys.Any(k => k.StartsWith("ConHostel")), "a bot stood in the real hostel's common room");
+        GD.Print($"{Log} did: " + string.Join(", ", new[] { "eat", "drink", "browse", "meet", "signup", "cheer", "walk" }.Select(a => $"{a} {svc.ActsOf(a)}")));
+        Expect(behind == 0, $"no guest stands in a dealer's strip ({behind})");
+        Expect(_fallen.Count == 0, $"no bot fell out of the world ({string.Join(", ", _fallen)})");
+    }
+
+    private readonly HashSet<string> _fallen = [];
+
+    /// <summary>Looks at every bot: one below its building's lowest floor, or under the ground outside, has fallen out of the world.</summary>
+    private void Fallen(FurconService svc)
+    {
+        foreach (long id in svc.BotIds)
+        {
+            if (BotDirector.Instance?.Get(id)?.Body is not { } b || _fallen.Contains(b.Name)) continue;
+            bool fell = InteriorManager.Instance?.BotInterior(b) is var (l, placement) ? (placement.AffineInverse() * b.GlobalPosition).Y < l.FloorY(0) - 2
+                : InteriorManager.InInteriorSpace(b.GlobalPosition) || b.Terrain?.TryGetSurface(b.GlobalPosition, out float g) == true && b.GlobalPosition.Y < g - 6;
+            if (!fell) continue;
+            _fallen.Add(b.Name);
+            GD.Print($"{Log} {b.Name} fell: {b.GlobalPosition}, indoor state {b.InteriorKey ?? "none"}");
+        }
+    }
+
+    /// <summary>Whether a body in the dealers' hall stands close behind one of its desks, where only the seller is.</summary>
+    private static bool BehindADesk(InsideAt at)
+    {
+        if (at.Room.Type != RoomType.DealersHall) return false;
+        foreach (var p in at.Layout.Furniture)
+        {
+            if (p.Type is not (FurnitureType.ConDesk or FurnitureType.Table) || p.Floor != at.Floor || !at.Room.Holds(p.X, p.Z)) continue;
+            var d = new Basis(Vector3.Up, p.Turns * Mathf.Pi / 2).Inverse() * new Vector3(at.Local.X - p.X, 0, at.Local.Z - p.Z);
+            if (Math.Abs(d.X) < p.W / 2 && d.Z < 0 && d.Z > -p.D / 2 - LodgeDen.Seller) return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// <c>--botwalk</c> (real tiles, as <c>--botreal</c>; <c>--furconbotcount 30</c> for the crowd): the player walks in by the main door of the hotel and of the hostel, then on foot to
+    /// every public room of the ground floor, up the stairs to a landing and one bedroom or dorm of every floor, and back out by the same door, among the bots. The way is
+    /// the walkable surface bots use; the walking is the player's own body against the interior's collision.
+    /// </summary>
+    private async Task WalkThrough()
+    {
+        if (!await Until(() => FurconService.Instance is { } s && s.Running != null && FurconSite.Instance is { Built: true }, 240)) { Fail("no convention on the real site"); return; }
+        var svc = FurconService.Instance!;
+        var im = InteriorManager.Instance!;
+        var me = Me!;
+        await Hour(svc, new DateOnly(2027, 10, 28), 2, CmdDouble("--botreal-hour", 14.5), "the walk");
+        List<FootPlayer> Bots() => svc.BotIds.Select(id => BotDirector.Instance?.Get(id)?.Body).OfType<FootPlayer>().ToList();
+        double gather = GameClock.Now + CmdDouble("--botwalk-gather", 120);
+        while (GameClock.Now < gather) { Fallen(svc); await Seconds(1); }
+        GD.Print($"{Log} {svc.BotIds.Count} bots; {Doing(svc)}");
+        foreach (var type in new[] { BuildingType.ConHotel, BuildingType.ConHostel })
+        {
+            string? door = null;
+            await Until(() => (door = im.BotDoorsNear(me, 400f).Select(d => d.Door).FirstOrDefault(d => im.BotDoorType(d) == type && DoorKey.TryParse(d, out var k) && k.Slot == 0)) != null, 60);
+            if (door == null) { Fail($"{type}: no main door"); continue; }
+            var crowd = new BotDoorCrowd(me, door, Bots, Seconds);
+            if (!crowd.PutBefore(6f) || !await crowd.Ready(120)) { Fail($"{type}: the main door's inside is not built"); continue; }
+            string? why = await crowd.Walk(true, 1.5f, 40);
+            Expect(why == null, $"{type}: the player walks in by the main door {door} ({why ?? "inside"})");
+            if (why != null || im.BuiltLink(door)?.Plan is not { } plan || im.Planned(plan) is not { } l) continue;
+
+            // the walkable surface on a map of its own, in the plan's frame
+            var faces = InteriorMeshBuilder.Build(l).Collision;
+            var mesh = await Task.Run(() => InteriorManager.Bake(faces));
+            var map = NavigationServer3D.MapCreate();
+            NavigationServer3D.MapSetCellSize(map, mesh.CellSize);
+            NavigationServer3D.MapSetCellHeight(map, mesh.CellHeight);
+            NavigationServer3D.MapSetActive(map, true);
+            var region = NavigationServer3D.RegionCreate();
+            NavigationServer3D.RegionSetMap(region, map);
+            NavigationServer3D.RegionSetNavigationMesh(region, mesh);
+            await Seconds(0.5);
+
+            Vector3 Local() => InteriorManager.PlacementFor(l, me.Origin!).AffineInverse() * me.GlobalPosition;
+            var goals = new List<(string What, int Floor, int Room, Vector3 At)>();
+            for (int f = 0; f < l.Floors.Count; f++)
+            {
+                bool bed = false;
+                for (int r = 0; r < l.Floors[f].Rooms.Count; r++)
+                {
+                    var room = l.Floors[f].Rooms[r];
+                    bool sleeps = room.Type is RoomType.Bedroom or RoomType.Dorm;
+                    if (room.Type is RoomType.ToiletStall or RoomType.Storage or RoomType.Office or RoomType.GastroKitchen || sleeps && bed) continue;
+                    // the free point of the surface nearest the room's middle (a table stands on the middle of many)
+                    var mid = new Vector3((room.X0 + room.X1) / 2, l.FloorY(f), (room.Z0 + room.Z1) / 2);
+                    var on = NavigationServer3D.MapGetClosestPoint(map, mid);
+                    if (!room.Holds(on.X, on.Z) || Math.Abs(on.Y - mid.Y) > 0.6f) { Expect(false, $"{type} floor {f}: {room.Type} has no floor to stand on (nearest {on})"); continue; }
+                    if (sleeps) bed = true;
+                    goals.Add(($"{room.Type} {r}", f, r, on));
+                }
+            }
+            int reached = 0;
+            double metres = 0;
+            foreach (var g in goals)
+            {
+                string? stopped = null;
+                for (int go = 0; go < 4; go++)
+                {
+                    var from = Local();
+                    var way = NavigationServer3D.MapGetPath(map, from, g.At, true);
+                    if (way.Length == 0 || way[^1].DistanceTo(g.At) > 1f) { stopped = $"no way from {from} (ends at {(way.Length > 0 ? way[^1] : from)})"; break; }
+                    stopped = null;
+                    for (int i = 1; i < way.Length && stopped == null; i++)
+                    {
+                        double best = double.MaxValue, bestAt = GameClock.Now;
+                        metres += way[i].DistanceTo(way[i - 1]);
+                        while (true)
+                        {
+                            var p = Local();
+                            var to = way[i] - p;
+                            double d = new Vector2(to.X, to.Z).Length();
+                            if (d < 0.25 && Math.Abs(to.Y) < 1.2) break;
+                            if (d < best - 0.1) (best, bestAt) = (d, GameClock.Now);
+                            else if (GameClock.Now - bestAt > 4) { stopped = $"stopped at {p} on floor {InteriorManager.FloorAt(l, p.Y)}, {d:F1} m before {way[i]}"; break; }
+                            var wish = (InteriorManager.PlacementFor(l, me.Origin!).Basis * (to with { Y = 0 })).Normalized();
+                            me.LookYaw = Mathf.Atan2(-wish.X, -wish.Z);
+                            me.WalkControls = () => (wish, false);
+                            Fallen(svc);
+                            await Seconds(0.05);
+                        }
+                    }
+                    me.WalkControls = null;
+                    me.Velocity = Vector3.Zero;
+                    if (stopped == null) break;
+                    GD.Print($"{Log} {type} floor {g.Floor} {g.What}: {stopped}, the way again");
+                }
+                var end = Local();
+                int floor = InteriorManager.FloorAt(l, end.Y);
+                bool there = stopped == null && floor == g.Floor && InteriorNav.RoomAt(l.Floors[floor], new Vector2(end.X, end.Z)) == g.Room;
+                if (there) reached++;
+                Expect(there, $"{type} floor {g.Floor}: the player walks to {g.What}{(there ? "" : $" ({stopped ?? "elsewhere"}; at {end}, floor {floor})")}");
+            }
+            GD.Print($"{Log} {type}: {reached} of {goals.Count} rooms reached on foot, {metres:F0} m walked, {l.Floors.Count} floors; {svc.BotIds.Count} bots, {Doing(svc)}");
+            // and out again
+            if (im.BuiltLink(door) is { } link)
+            {
+                var sill = InteriorManager.PlacementFor(l, me.Origin!).AffineInverse() * (link.Inside * new Vector3(0, 0, -1f));
+                foreach (var leg in NavigationServer3D.MapGetPath(map, Local(), sill, true))
+                    for (double t = GameClock.Now; GameClock.Now - t < 60;)
+                    {
+                        var to = leg - Local();
+                        if (new Vector2(to.X, to.Z).Length() < 0.3 && Math.Abs(to.Y) < 1.2) break;
+                        var wish = (InteriorManager.PlacementFor(l, me.Origin!).Basis * (to with { Y = 0 })).Normalized();
+                        me.LookYaw = Mathf.Atan2(-wish.X, -wish.Z);
+                        me.WalkControls = () => (wish, false);
+                        await Seconds(0.05);
+                    }
+                why = await crowd.Walk(false, 2.5f, 40);
+                Expect(why == null, $"{type}: and back out by the main door ({why ?? "on the street"})");
+            }
+            NavigationServer3D.FreeRid(region);
+            NavigationServer3D.FreeRid(map);
+        }
+        Expect(_fallen.Count == 0, $"no bot fell out of the world ({string.Join(", ", _fallen)})");
     }
 
     /// <summary>

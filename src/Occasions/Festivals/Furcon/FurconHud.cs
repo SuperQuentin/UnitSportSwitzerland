@@ -100,7 +100,7 @@ public partial class FurconHud : CanvasLayer
         _inside = true;
         _shown = state;
         _now.Text = state!.Headline is { } h
-            ? $"{FurconBrand.Name} · now: {h.Title}, {FurconPlace.Title(h.Place)}"
+            ? $"{FurconBrand.Name} · now: {h.Title}, {h.Where}"
             : $"{FurconBrand.Name} · nothing on right now";
         _next.Text = state.Next is { } n
             ? (n.Day == state.Day ? $"next {ProgrammeItem.Clock(n.From)}: {n.Title}" : $"tomorrow {ProgrammeItem.Clock(n.From)}: {n.Title}")

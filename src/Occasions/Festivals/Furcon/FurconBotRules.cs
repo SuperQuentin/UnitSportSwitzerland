@@ -148,6 +148,9 @@ public static class FurconBotRules
     /// <summary>Whether bot <paramref name="n"/> cheers the dancer of turn <paramref name="turn"/> (a seeded liking, two in three).</summary>
     public static bool Likes(int n, int turn) => (uint)(n * 2654435761u + (uint)turn * 40503u) % 3 != 0;
 
+    /// <summary>Where bot <paramref name="n"/> eats: one in three stays at the hostel and eats in its canteen.</summary>
+    public static string MealAt(int n) => n % 3 == 0 ? FurconPlace.HostelCanteen : FurconPlace.Dining;
+
     /// <summary>The stall a bot browses (the five with goods).</summary>
     public static int StallOf(int n, int round) => (n + round) % 5;
 
@@ -170,7 +173,7 @@ public static class FurconBotRules
             switch (i.Activity)
             {
                 case FurconActivity.Breakfast or FurconActivity.Lunch or FurconActivity.Dinner or FurconActivity.Fondue or FurconActivity.Raclette:
-                    Add(6, BotErrandKind.Meal, FurconPlace.Dining, 0, 50, "meal|" + key);
+                    Add(6, BotErrandKind.Meal, MealAt(c.Number), 0, 50, "meal|" + key);
                     break;
                 case FurconActivity.DanceContest:
                     if (Entrant(c.Number) && c.ContestEntries < ContestRules.MaxBotContestants) Add(8, BotErrandKind.Contest, FurconPlace.Stage, 0, 240, "contest|" + key);
@@ -222,6 +225,7 @@ public static class FurconBotRules
         Add(1.0, BotErrandKind.Stroll, FurconPlace.Terrace, 0, 40);
         Add(1.4, BotErrandKind.Rest, FurconPlace.HotelLobby, 0, 50);
         Add(0.9, BotErrandKind.Rest, FurconPlace.HostelCommon, 0, 50);
+        Add(0.9, BotErrandKind.Rest, c.Number % 3 == 0 ? FurconPlace.HostelConference : FurconPlace.Conference, 0, 70);   // sat at the table
         if (c.Now.Count == 0) Add(4, BotErrandKind.Rest, c.Number % 2 == 0 ? FurconPlace.HotelLobby : FurconPlace.HostelCommon, 0, 90);
 
         double total = 0;

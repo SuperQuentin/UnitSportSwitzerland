@@ -9,6 +9,7 @@ namespace UnitSport.Occasions.Festivals.Furcon;
 /// <c>--furconshots &lt;dir&gt;</c> (windowed, through <c>tools/probe.sh</c>, which never takes focus or the pointer): the convention's rooms as the player sees them, one PNG a view, from a
 /// synthetic hotel (a box of 50 x 32 m on its landmark) and hostel (#2342, step 4): the dining hall with a figure seated at a table and the counter at its hatch, the conference room,
 /// a dorm, a bedroom, a lounge, the lobby, the ballroom's lamps and rig, and a dealer's stall seen from the seller's side. In the style the run was given (<c>--style cartoon</c>).
+/// <c>--real --chunks X:/...</c>: the same eyes in the plans of the real hotel and hostel, every public room, named <c>real_*</c>.
 /// </summary>
 public partial class FurconShotsProbe : Node3D
 {
@@ -35,8 +36,12 @@ public partial class FurconShotsProbe : Node3D
         AddChild(_camera);
         try
         {
-            await Hotel();
-            await Hostel();
+            if (CmdArgs.Has("--real")) foreach (var row in Interiors.Landmarks.Con) await Tour(row);
+            else
+            {
+                await Hotel();
+                await Hostel();
+            }
             GD.Print("[furconshots] RESULT: ok");
         }
         catch (Exception e)
@@ -84,6 +89,51 @@ public partial class FurconShotsProbe : Node3D
                 best = score; x = cx; z = cz;
             }
         return Shot(name, new Vector3(x, fy + eyeY, z), new Vector3((r.X0 + r.X1) / 2, fy + lookY, (r.Z0 + r.Z1) / 2));
+    }
+
+    /// <summary>The real building of a row as someone going round it sees it: in at the main door, the corridor, the stairs, and every public room from two corners.</summary>
+    private async Task Tour(Landmark row)
+    {
+        var l = FurconInsideProbe.RealPlan(row) ?? throw new Exception($"{row.Name}: no plan under --chunks");
+        string n = row.Type == BuildingType.ConHotel ? "real_hotel_" : "real_hostel_";
+        var node = Show(l);
+        Vector3 At(float x, float y, float z, int f = 0) => new(x, l.FloorY(f) + y, z);
+        var e = l.AllEntrances()[0];
+        await Shot(n + "lobby_from_door", At(e.X + e.InX * 0.5f, 1.6f, e.Z + e.InZ * 0.5f), At(e.X + e.InX * 6, 1.25f, e.Z + e.InZ * 6));
+        foreach (int f in new[] { 0, 1 })
+        {
+            var c = l.Floors[f].Rooms.Where(r => r.Type == RoomType.Corridor).OrderByDescending(r => Math.Max(r.Width, r.Depth)).First();
+            bool alongX = c.Width > c.Depth;
+            float mx = (c.X0 + c.X1) / 2, mz = (c.Z0 + c.Z1) / 2;
+            await Shot(n + "corridor_" + f, alongX ? At(c.X0 + 0.8f, 1.6f, mz, f) : At(mx, 1.6f, c.Z0 + 0.8f, f), alongX ? At(c.X0 + 8, 1.3f, mz, f) : At(mx, 1.3f, c.Z0 + 8, f));
+            // the stair from its doorway, on the ground floor and the next
+            var s = l.Floors[f].Rooms.First(r => r.Type == RoomType.Stairwell);
+            var way = s.Openings.First(o => o.Kind is OpeningKind.Door or OpeningKind.Arch);
+            var (wx, wz) = InteriorGenerator.WallPoint(s, way.Side, way.Center);
+            var to = new Vector3((s.X0 + s.X1) / 2 - wx, 0, (s.Z0 + s.Z1) / 2 - wz);
+            var off = way.Side is Interiors.Side.Front or Interiors.Side.Back ? new Vector3(0, 0, Math.Sign(to.Z)) : new Vector3(Math.Sign(to.X), 0, 0);
+            await Shot(n + "stairs_" + f, At(wx - off.X * 0.8f, 1.6f, wz - off.Z * 0.8f, f), At(wx + to.X, 1.5f, wz + to.Z, f));
+        }
+        foreach (var t in new[] { RoomType.Lobby, RoomType.DealersHall, RoomType.Ballroom, RoomType.ConDining, RoomType.GastroKitchen, RoomType.Conference, RoomType.ConBar, RoomType.FurLounge, RoomType.Dorm, RoomType.Bedroom, RoomType.WomensToilet })
+        {
+            if (!l.Floors.Any(x => x.Rooms.Any(r => r.Type == t))) continue;
+            var (f, r) = Biggest(l, t);
+            foreach (int corner in new[] { 0, 3 }) await Corner($"{n}{t.ToString().ToLowerInvariant()}_{(corner == 0 ? 'a' : 'b')}", l, f, r, corner, 1.6f, t == RoomType.Ballroom ? 1.6f : 1.0f);
+        }
+        if (l.Furniture.FirstOrDefault(p => p.Type == FurnitureType.ServingCounter && l.Floors[p.Floor].Rooms.Any(r => r.Type == RoomType.ConDining && r.Holds(p.X, p.Z))) is { } hatch)
+        {
+            var d = new Vector3(MathF.Sin(hatch.Turns * Mathf.Pi / 2), 0, MathF.Cos(hatch.Turns * Mathf.Pi / 2));
+            await Shot(n + "hatch", At(hatch.X, 1.6f, hatch.Z, hatch.Floor) + d * 3f, At(hatch.X, 1.2f, hatch.Z, hatch.Floor));
+        }
+        if (ConPlaces.Of(l).Cast<ConSpot?>().FirstOrDefault(s => s!.Value.Place == FurconPlace.Stall(0)) is { } stall)
+        {
+            var front = ConPlaces.FrontOf(l, stall);
+            var d = new Vector3(front.X - stall.X, 0, front.Z - stall.Z).Normalized();
+            await Shot(n + "den_customer", At(front.X, 1.6f, front.Z, stall.Floor) + d * 0.9f, At(stall.X, 1.25f, stall.Z, stall.Floor));
+            await Shot(n + "den_seller", At(stall.X, 1.65f, stall.Z, stall.Floor) - d * 1.0f + new Vector3(d.Z, 0, -d.X) * 0.8f, At(stall.X, 1.1f, stall.Z, stall.Floor) + d * 2f);
+        }
+        node.QueueFree();
+        await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
     }
 
     private static (int F, RoomPlan R) Biggest(InteriorLayout l, RoomType t) =>

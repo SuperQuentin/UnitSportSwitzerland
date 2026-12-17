@@ -40,7 +40,7 @@ public static class FurconJournal
         {
             bool on = now.Contains(item), coming = ReferenceEquals(item, next);
             string mark = on ? "now · " : coming ? "next · " : "";
-            line($"{mark}{item.Hours} · {item.Title} · {FurconPlace.Title(item.Place)}", on ? UiTheme.Good : coming ? UiTheme.Amber : UiTheme.TextDim);
+            line($"{mark}{item.Hours} · {item.Title} · {item.Where}", on ? UiTheme.Good : coming ? UiTheme.Amber : UiTheme.TextDim);
         }
         if (next != null && next.Day != run.Day) line($"Tomorrow {ProgrammeItem.Clock(next.From)}: {next.Title}", UiTheme.Amber);
         if (svc != null && state.On) AddMeets(card, svc, line, lines);
