@@ -3,18 +3,19 @@ using System.IO;
 using System.Threading.Tasks;
 using Godot;
 using UnitSport.Audio.Cd;
-using UnitSport.Avatar;
 using UnitSport.Core;
 using UnitSport.Player;
 
 namespace UnitSport.Concert;
 
 /// <summary>
-/// <c>--concertstagecheck &lt;folder&gt;</c> (#2501), windowed, on the real tiles as <c>--concertdancecheck</c> (<c>--concert 5</c>, a pop end stage): the program
-/// camera's pictures while the lead sings a real CD's sung part (read from a COPY of a library, <c>--stagecd 39</c>, held at one moment of it): the singer's
-/// face, bust and full figure and a wide, with and without the key light (<see cref="LightDesk.NoKey"/>); then a scripted guest on the deck (a stand-in figure,
-/// <see cref="ConcertGuest.Script"/> in place of the players) singing, shot at attention about 0, 0.3, 0.7 and 1 with the follow spot, the cameras and the lead's turn.
-/// Pictures into <c>test_output/concert/stage/&lt;style&gt;_*.png</c>, the style from <c>--style</c>.
+/// <c>--concertstagecheck &lt;folder&gt;</c> (#2501), windowed, on the real tiles as <c>--concertdancecheck</c> (<c>--concert 5 --time 22</c>, a pop end stage at night):
+/// a real CD's sung part (read from a COPY of a library, the longest sung stretch of it unless <c>--stagecd</c>), played on the shared clock. First the director runs
+/// live for 44 s and every frame of every close shot of the singer is measured: the camera's angle to where the face looks, where the head falls in the frame, whether
+/// another artist covers them (the distribution by camera and frame is printed). Then the real local player walks onto the deck and sings (the Sing emote), and is
+/// checked: the microphone at the mouth and the lips moving, the follow spot's beam on them and its light rising with the attention, the lead turning to them
+/// (guests at the left, the right and upstage), the attention letting go. Pictures into <c>test_output/concert/stage/&lt;style&gt;_*.png</c> (the old ones are
+/// deleted first), the style from <c>--style</c>.
 /// </summary>
 public partial class ConcertStageProbe : Node
 {
@@ -23,6 +24,11 @@ public partial class ConcertStageProbe : Node
     private readonly Func<FootPlayer?> _local;
     private ConcertRig? _rig;
     private string _style = "cartoon";
+    private CdInfo? _cd;
+    private double _t0, _span = 40, _begin;
+    private FootPlayer? _me;
+    private int _failed;
+    private StagePlan? _plan;
 
     public ConcertStageProbe(Func<FootPlayer?> local)
     {
@@ -30,26 +36,56 @@ public partial class ConcertStageProbe : Node
         Name = "ConcertStageProbe";
     }
 
-    public override void _Ready() => _ = Run();
+    public override void _Ready() => _ = Guarded();
+
+    private async Task Guarded()
+    {
+        try { await Run(); }
+        catch (Exception e)
+        {
+            Check(false, "the probe ran to the end: " + e);
+            Finish();
+        }
+    }
 
     private async Task Wait(double s) => await ToSignal(GetTree().CreateTimer(s), SceneTreeTimer.SignalName.Timeout);
+    private async Task Frame() => await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 
-    private void Finish(string why)
+    /// <summary>The song's time now: the sung window, looped.</summary>
+    private double SongT() => _t0 + (Net.ClockSync.ServerNow - _begin) % _span;
+
+    public override void _Process(double delta)
     {
-        GD.Print($"[concertstage] RESULT: {(why == "ok" ? "ok" : "FAIL " + why)}");
-        GetTree().Quit(why == "ok" ? 0 : 1);
+        if (_cd == null || _rig == null) return;
+        double t = SongT();
+        _rig.Music.Forced = (_cd, t);
+        _rig.CrowdSong = (_cd, t);
+    }
+
+    private static string F(float v, int d = 2) => v.ToString("F" + d, CultureInfo.InvariantCulture);
+    private static void Log(string s) => GD.Print("[concertstage] " + s);
+
+    private void Check(bool ok, string what)
+    {
+        Log($"{(ok ? "ok" : "FAIL")}: {what}");
+        if (!ok) _failed++;
+    }
+
+    private void Finish()
+    {
+        Log(_failed == 0 ? "RESULT: ok" : $"RESULT: FAILED ({_failed})");
+        GetTree().Quit(_failed == 0 ? 0 : 1);
     }
 
     private async Task Run()
     {
-        FootPlayer? me = null;
-        for (int i = 0; i < 1200 && (me == null || !me.IsOnFloor()); i++)
+        for (int i = 0; i < 1200 && (_me == null || !_me.IsOnFloor()); i++)
         {
-            me = _local();
-            if (me == null && i % 50 == 25)
+            _me = _local();
+            if (_me == null && i % 50 == 25)
             {
                 Input.ParseInputEvent(new InputEventAction { Action = PlayerInput.ToggleMode, Pressed = true });
-                await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                await Frame();
                 Input.ParseInputEvent(new InputEventAction { Action = PlayerInput.ToggleMode, Pressed = false });
             }
             await Wait(0.1);
@@ -59,112 +95,314 @@ public partial class ConcertStageProbe : Node
             _rig = ConcertRig.Live.Values.FirstOrDefault();
             await Wait(0.1);
         }
-        if (_rig?.Plan is not { } plan) { Finish("no concert"); return; }
+        if (_me == null || _rig?.Plan is not { } plan) { Check(false, "a player and a concert"); Finish(); return; }
+        _plan = plan;
         _style = CmdArgs.Value("--style") ?? "cartoon";
         string dir = CmdArgs.Value("--concertstagecheck");
-        int id = int.TryParse(CmdArgs.Value("--stagecd"), out int cdId) ? cdId : 39;
-        if (CdInfo.FromJson(File.ReadAllText(Path.Combine(dir, id + ".json"))) is not { } cd) { Finish($"no CD {id}"); return; }
-        var map = VocalMaps.For(cd);
-        // a sung stretch of 10 s, at its widest-open mouth: a face that is singing
-        double from = -1;
-        for (double t = 15; t < cd.Duration - 12 && from < 0; t += 1)
-            if (map.Share(t, t + 10) >= 0.95f) from = t;
-        if (from < 0) { Finish($"CD {id} has no sung stretch of 10 s"); return; }
-        double best = from, bestAp = -1;
-        for (double t = from; t < from + 10; t += 0.05)
-            if (CdAnalysisRuntime.SampleVocal(cd, t + CdAnalysisRuntime.LipLead, out float lv, out _, out _, out _, out float ap, out _) && lv > 0.3f && ap > bestAp) (best, bestAp) = (t, ap);
-        GD.Print(string.Create(CultureInfo.InvariantCulture, $"[concertstage] CD {id} \"{cd.Title}\", sung {from:F1}..{from + 10:F1} s (song share {map.SongShare:F2}), held at {best:F2} s, mood {SongMoodReader.At(cd, best).Feel}"));
-        _rig.Music.Forced = (cd, best);
-        _rig.CrowdSong = (cd, best);
+        if (!ChooseSong(dir)) { Check(false, "a CD with a sung stretch of 40 s in " + dir); Finish(); return; }
+        CdLibrary.Instance?.AddForCheck(_cd!);
+        _begin = Net.ClockSync.ServerNow;
+        var me = _me;
+        ConcertRig.ProbeMusic = _ => new Items.RadioManager.Music(me, _cd!.Id, Net.ClockSync.ServerNow - SongT());
+        string stage = ProjectSettings.GlobalizePath("res://test_output/concert/stage");
+        DirAccess.MakeDirRecursiveAbsolute(stage);
+        foreach (var old in DirAccess.GetFilesAt(stage)) if (old.EndsWith(".png") && old.StartsWith(_style + "_")) DirAccess.RemoveAbsolute(Path.Combine(stage, old));
         var cams = _rig.Cameras;
         ConcertCameras.ProgramWanted++;
         await Wait(3.0);
+        await DirectorRun(cams);
+        await GuestRun(cams, plan);
+        ConcertCameras.ProgramWanted--;
+        ConcertRig.ProbeMusic = null;
+        Finish();
+    }
 
-        // the singer: face, bust, full figure, wide; without the key light and with it
-        foreach (bool noKey in new[] { true, false })
+    /// <summary>The CD (<c>--stagecd</c> or the best of the folder) and the 40 s of it most sung.</summary>
+    private bool ChooseSong(string dir)
+    {
+        double bestShare = 0.85;
+        string only = CmdArgs.Value("--stagecd") ?? "";
+        foreach (var file in Directory.GetFiles(dir, "*.json"))
         {
-            LightDesk.NoKey = noKey;
-            string key = noKey ? "nokey" : "key";
-            await Take(cams, new Shot(1, ShotKind.Face, 0f), $"{_style}_singer_face_{key}");
-            await Take(cams, new Shot(5, ShotKind.Bust, 0f), $"{_style}_singer_bust_{key}");
-            await Take(cams, new Shot(0, ShotKind.Full, 0f), $"{_style}_singer_full_{key}");
-            await Take(cams, new Shot(7, ShotKind.Default, 0f), $"{_style}_singer_wide_{key}");
+            if (only.Length > 0 && Path.GetFileNameWithoutExtension(file) != only) continue;
+            CdInfo? cd;
+            try { cd = CdInfo.FromJson(File.ReadAllText(file)); }
+            catch (Exception) { continue; }
+            if (cd == null) continue;
+            var map = VocalMaps.For(cd);
+            for (double t = 12; t < cd.Duration - 45; t += 2)
+            {
+                float share = map.Share(t, t + _span);
+                if (share > bestShare + 0.001) { bestShare = share; _cd = cd; _t0 = t; }
+            }
         }
-        LightDesk.NoKey = false;
+        if (_cd == null) return false;
+        Log($"CD {_cd.Id} \"{_cd.Title}\", sung window {F((float)_t0, 1)}..{F((float)(_t0 + _span), 1)} s (share {F((float)bestShare)}), mood {SongMoodReader.At(_cd, _t0 + 5).Feel}, {F(_cd.Bpm, 0)} bpm");
+        return true;
+    }
 
-        // the guest: a stand-in figure on the deck, singing through the adapter's script
-        float leadZ = plan.Round ? 0f : -plan.Event.Depth * 0.35f, gx = 1.8f, gz = leadZ + 2.4f;
-        var feet = plan.StagePoint(gx, plan.Event.DeckHeight, gz);
-        var ahead = plan.StagePoint(gx, plan.Event.DeckHeight, gz + 10f) - feet;
-        var guest = _rig.Guest;
-        // the guest is the local player, taken up onto the deck in the third person, singing (DanceId = the Sing emote): read as any player is
-        me!.GlobalPosition = _rig.ToGlobal(feet) + Vector3.Up * 0.05f;
-        me.Velocity = Vector3.Zero;
-        me.LookYaw = Mathf.Atan2(-ahead.X, -ahead.Z);
+    // ---- the director over a sung section ----------------------------------------------------------
+
+    private async Task DirectorRun(ConcertCameras cams)
+    {
+        var shots = new Dictionary<string, int>();
+        var seen = new HashSet<ShotKind>();
+        Shot last = default;
+        double shotStart = 0;
+        int cuts = 0, frames = 0, badAngle = 0, badFrame = 0, badCover = 0, repeats = 0;
+        float worstAngle = 0f, worstX = 0f, worstY = 0f;
+        int arc = 0;
+        double arcStart = -1;
+        double end = Net.ClockSync.ServerNow + 44;
+        while (Net.ClockSync.ServerNow < end)
+        {
+            await Frame();
+            double now = Net.ClockSync.ServerNow;
+            var shot = cams.OnAirShot;
+            if (shot != last)
+            {
+                if (shot.Cam == last.Cam && cuts > 0) repeats++;
+                last = shot;
+                shotStart = now;
+                cuts++;
+                string name = $"{CameraRig.Names[Math.Clamp(shot.Cam, 0, CameraRig.Names.Length - 1)]} {shot.Kind}";
+                shots[name] = shots.GetValueOrDefault(name) + 1;
+            }
+            if (!cams.SingerLed || !cams.Read(out var rd)) continue;
+            var rig = cams.Rigs[shot.Cam];
+            if (rig.ShotBlend < 0.99f) continue;
+            frames++;
+            float limit = shot.Kind == ShotKind.Full ? 70f : 50f;
+            if (rd.AngleDeg > limit) badAngle++;
+            if (MathF.Abs(rd.NdcX) > 0.45f || MathF.Abs(rd.NdcY) > 0.8f) badFrame++;
+            if (rd.Covered || rd.OtherSize > rd.LeadSize) badCover++;
+            worstAngle = MathF.Max(worstAngle, rd.AngleDeg);
+            worstX = MathF.Max(worstX, MathF.Abs(rd.NdcX));
+            worstY = MathF.Max(worstY, MathF.Abs(rd.NdcY));
+            double since = now - shotStart;
+            if (!seen.Contains(shot.Kind) && since > 0.8 && shot.OnLead)
+            {
+                seen.Add(shot.Kind);
+                Take(cams, $"{_style}_singer_{shot.Kind.ToString().ToLowerInvariant()}");
+            }
+            if (shot.Kind is ShotKind.Bust or ShotKind.Face && arc < 3)
+            {
+                if (arc == 0 && since > 0.5) { arcStart = shotStart; Take(cams, $"{_style}_singer_arc_0"); arc = 1; }
+                else if (arc == 1 && arcStart == shotStart && since > 1.8) { Take(cams, $"{_style}_singer_arc_1"); arc = 2; }
+                else if (arc == 2 && arcStart == shotStart && since > 3.0) { Take(cams, $"{_style}_singer_arc_2"); arc = 3; }
+                else if (arcStart != shotStart && arc > 0 && arc < 3) arc = 0;
+            }
+        }
+        Log($"director: {cuts} cuts in 44 s, {frames} close-shot frames measured, same camera twice running {repeats} time(s)");
+        foreach (var kv in shots.OrderBy(k => k.Key)) Log($"  {kv.Key}: {kv.Value} cut(s)");
+        Log($"worst angle {F(worstAngle, 0)} deg, worst head offset in frame x {F(worstX)} y {F(worstY)}; frames over the angle limit {badAngle}, off-centre {badFrame}, covered or out-sized {badCover}");
+        Check(cuts >= 6, $"the director cut at least 6 times over a sung section ({cuts})");
+        Check(frames > 100, $"close shots of the singer were on air ({frames} frames)");
+        Check(repeats == 0, "never the same camera twice running");
+        Check(badAngle == 0, $"every frame of every close shot is within 50 deg of the face (70 for a full figure): worst {F(worstAngle, 0)}");
+        Check(badFrame == 0, $"the singer's head stays in the middle of the frame: worst x {F(worstX)} y {F(worstY)}");
+        Check(badCover == 0, "no other artist covers the singer or is bigger than them in frame");
+        foreach (var kind in new[] { ShotKind.Face, ShotKind.Bust, ShotKind.Full })
+            if (!seen.Contains(kind)) await ForcedPicture(cams, kind);
+    }
+
+    /// <summary>A picture of a frame the director did not take in the run: its front camera, the same checks.</summary>
+    private async Task ForcedPicture(ConcertCameras cams, ShotKind kind)
+    {
+        int cam = kind == ShotKind.Full ? 0 : 1;
+        cams.Forced = new Shot(cam, kind, 0f);
+        await Wait(1.6);
+        if (cams.Read(out var rd)) Check(rd.AngleDeg <= (kind == ShotKind.Full ? 70f : 50f) && !rd.Covered, $"forced {kind} from {CameraRig.Names[cam]}: {F(rd.AngleDeg, 0)} deg, covered {rd.Covered}");
+        Take(cams, $"{_style}_singer_{kind.ToString().ToLowerInvariant()}");
+        cams.Forced = null;
+    }
+
+    // ---- the guest --------------------------------------------------------------------------------
+
+    private static float Yaw(Vector3 v) => MathF.Atan2(-v.X, -v.Z);
+
+    private async Task GuestRun(ConcertCameras cams, StagePlan plan)
+    {
+        var me = _me!;
+        var guest = _rig!.Guest;
+        var desk = _rig.Desk;
+        float deck = plan.Event.DeckHeight, leadZ = plan.Round ? 0f : -plan.Event.Depth * 0.35f;
+        float yaw = Yaw(plan.StagePoint(0, 0, 1) - plan.StagePoint(0, 0, 0));
         me.DebugThirdPerson(true);
         me.DanceId = 0;
-        await Wait(1.0);
-        GD.Print(string.Create(CultureInfo.InvariantCulture, $"[concertstage] the player stands {me.GlobalPosition.DistanceTo(_rig.ToGlobal(feet)):F2} m from the guest's mark"));
-        await Wait(0.5);
-        await Take(cams, new Shot(1, ShotKind.TwoShot, 1f), $"{_style}_guest_a0.00_two");
-        await Take(cams, new Shot(7, ShotKind.Default, 0f), $"{_style}_guest_a0.00_wide");
+        void Stand(float x, float z)
+        {
+            me.GlobalPosition = _rig.ToGlobal(plan.StagePoint(x, deck, z)) + Vector3.Up * 0.05f;
+            me.Velocity = Vector3.Zero;
+            me.LookYaw = yaw;
+        }
+        // a guest at the picture spot, not singing yet
+        float px = 3.0f, pz = leadZ + 0.8f;
+        Stand(px, pz);
+        await Wait(1.2);
+        Check(guest.Attention < 0.01f, "a player on the deck who is not singing is no guest");
+        Check(_rig.FollowLamp is { LightEnergy: 0f }, "no follow spot for them");
+        float off = await FrameMs();
+        await Take2(cams, "a0.00", false);
         me.DanceId = FootPlayer.SingDanceId;
         await Wait(0.5);
-        Check(me.SingingAlong, "the player sings along (DanceId stays the Sing emote)");
+        Check(me.SingingAlong, "the player sings along (the Sing emote)");
+        float lastEnergy = 0f;
         foreach (float want in new[] { 0.3f, 0.7f, 1f })
         {
             guest.Freeze = false;
             for (int i = 0; i < 400 && guest.Attention < want - 0.005f; i++) await Wait(0.05);
-            // held there while the lead settles into the turn and the pictures are taken
             guest.Freeze = true;
-            // wait for a stare (not a glance back to the crowd), then the turn's settling
+            // wait for a stare (not a glance back to the crowd), then the turn's settling and the spot's motors
             for (int i = 0; i < 200; i++)
             {
-                var g0 = _rig.Cameras.Performers?.Gaze;
-                if (g0 != null && (MathF.Abs(g0.Head) > 0.03f || MathF.Abs(g0.Eyes) > 0.1f)) break;
+                var g0 = cams.Performers?.Gaze;
+                if (g0 != null && (MathF.Abs(g0.Head) > 0.03f || MathF.Abs(g0.Eyes) > 0.1f) || want < 0.5f) break;
                 await Wait(0.1);
             }
             await Wait(2.5);
             float a = guest.Attention;
-            string tag = string.Create(CultureInfo.InvariantCulture, $"{_style}_guest_a{a:F2}");
-            var gz2 = _rig.Cameras.Performers?.Gaze;
-            GD.Print(string.Create(CultureInfo.InvariantCulture, $"[concertstage] attention {a:F2}: lead body {Mathf.RadToDeg(gz2?.Body ?? 0f):F0} deg, head {Mathf.RadToDeg(gz2?.Head ?? 0f):F0} deg, eyes {gz2?.Eyes ?? 0f:F2}, follow spot {_rig.Desk.GuestLevel:F2}"));
-            await Take(cams, new Shot(1, want < 1f ? ShotKind.TwoShot : ShotKind.Guest, 1f), tag + (want < 1f ? "_two" : "_guest"));
-            await Take(cams, new Shot(7, ShotKind.Default, 0f), tag + "_wide");
+            Log($"attention {F(a)}: lead body {F(Mathf.RadToDeg(cams.Performers!.Gaze.Body), 0)} deg, head {F(Mathf.RadToDeg(cams.Performers.Gaze.Head), 0)} deg, eyes {F(cams.Performers.Gaze.Eyes)}");
+            var lamp = _rig.FollowLamp!;
+            float energy = lamp.LightEnergy;
+            var chest = me.GlobalPosition + Vector3.Up * 1.25f;
+            var axis = -lamp.GlobalBasis.Z.Normalized();
+            float miss = (chest - lamp.GlobalPosition).Cross(axis).Length();
+            Log($"  follow spot: energy {F(energy)}, axis misses the guest's chest by {F(miss)} m, desk level {F(desk.GuestLevel)}");
+            Check(energy > lastEnergy + 0.05f, $"the guest's light rises with the attention ({F(lastEnergy)} -> {F(energy)})");
+            lastEnergy = energy;
+            if (a >= 0.65f) Check(miss <= 0.5f, $"the follow spot's beam is on the guest's chest ({F(miss)} m)");
+            if (want >= 0.99f)
+            {
+                Check(energy >= 4f, $"the guest's light at full attention is a real light ({F(energy)})");
+                await MicChecks(me);
+                float on = await FrameMs();
+                Log($"cost: {F(off, 1)} ms a frame with the follow spot off, {F(on, 1)} ms with it on (this machine is shared: a rough number)");
+            }
+            await Take2(cams, $"a{F(a)}", true);
         }
         guest.Freeze = false;
-        // the guest steps off: the attention lets go gradually
+        // the lead's turn: guests at the right, the left and upstage, no glancing back counted against it
+        foreach (var (name, x, z) in new[] { ("right", 3.0f, leadZ + 1.2f), ("left", -3.0f, leadZ + 1.2f), ("upstage", 1.0f, leadZ - 3.0f) })
+        {
+            Stand(x, z);
+            for (int i = 0; i < 300 && guest.Attention < 0.99f; i++) await Wait(0.05);
+            await TurnChecks(cams, me, name);
+        }
+        // the guest steps off the deck and stops singing: the attention lets go gradually
         me.DanceId = 0;
-        me.GlobalPosition = _rig.ToGlobal(plan.StagePoint(0f, plan.Event.DeckHeight, leadZ + 30f));
+        Stand(0f, leadZ + 30f);
         await Wait(1.0);
-        GD.Print(string.Create(CultureInfo.InvariantCulture, $"[concertstage] guest gone 1 s: attention {guest.Attention:F2}"));
+        float a1 = guest.Attention;
         await Wait(8.0);
-        GD.Print(string.Create(CultureInfo.InvariantCulture, $"[concertstage] guest gone 9 s: attention {guest.Attention:F2}, lead body {Mathf.RadToDeg(_rig.Cameras.Performers?.Gaze.Body ?? 0f):F1} deg"));
-        _rig.Cameras.Forced = null;
-        Finish(_failed ? "a check failed" : "ok");
+        Check(a1 > 0.5f && guest.Attention < 0.01f, $"the attention lets go gradually ({F(a1)} after 1 s, {F(guest.Attention)} after 9 s)");
+        Check(MathF.Abs(cams.Performers!.Gaze.Body) < 0.02f, "and the lead is facing the crowd again");
+        cams.Forced = null;
     }
 
-    private void Check(bool ok, string what)
+    private async Task<float> FrameMs()
     {
-        GD.Print($"[concertstage] {(ok ? "ok" : "FAIL")}: {what}");
-        if (!ok) _failed = true;
+        ulong t0 = Time.GetTicksUsec();
+        for (int i = 0; i < 90; i++) await Frame();
+        return (Time.GetTicksUsec() - t0) / 90000f;
     }
 
-    private bool _failed;
-
-    private async Task Take(ConcertCameras cams, Shot shot, string name)
+    private async Task MicChecks(FootPlayer me)
     {
-        cams.Forced = shot;
+        int sung = 0, near = 0, visible = 0, n = 0;
+        float jawMin = 9f, jawMax = -9f, worst = 0f;
+        for (int i = 0; i < 120; i++)
+        {
+            await Frame();
+            n++;
+            float t = (float)SongT();
+            bool voiced = CdAnalysisRuntime.SampleVocal(_cd!, t + CdAnalysisRuntime.LipLead, out float lv, out _, out _, out _, out _, out _) && lv > 0.3f;
+            if (me.MicNode is { Visible: true } mic)
+            {
+                visible++;
+                if (voiced)
+                {
+                    sung++;
+                    var tip = mic.GlobalTransform * new Vector3(0f, Avatar.MicModel.HeadAt, 0f);
+                    float away = tip.DistanceTo(me.MouthPoint);
+                    worst = MathF.Max(worst, away);
+                    if (away < 0.15f) near++;
+                }
+            }
+            jawMin = MathF.Min(jawMin, me.FaceJaw);
+            jawMax = MathF.Max(jawMax, me.FaceJaw);
+        }
+        Log($"microphone: visible {visible}/{n} frames, sung frames {sung}, grille within 15 cm of the mouth in {near}, worst {F(worst * 100f, 0)} cm; lips jaw {F(jawMin)}..{F(jawMax)}; mic up {F(me.MicUp)} lowered {F(me.MicLowered)}");
+        Check(visible >= n * 0.9f, $"the microphone node is visible ({visible}/{n} frames)");
+        Check(sung > 10 && near >= sung * 0.9f, $"the grille is at the mouth while the vocal is sung ({near}/{sung} frames, worst {F(worst * 100f, 0)} cm)");
+        Check(jawMax - jawMin > 0.15f, $"the lips move ({F(jawMin)}..{F(jawMax)})");
+    }
+
+    private async Task TurnChecks(ConcertCameras cams, FootPlayer me, string name)
+    {
+        var lead = cams.Performers!.Lead!;
+        int stared = 0, samples = 0;
+        float best = 9f, want = 0f;
+        float allowedFor = 15f;
+        for (int i = 0; i < 1000; i++)
+        {
+            await Frame();
+            var head = lead.GlobalTransform * lead.HeadPose;
+            var fwd = -head.Basis.Z;
+            var to = me.GlobalPosition + Vector3.Up * 1.4f - head.Origin;
+            var f2 = new Vector2(fwd.X, fwd.Z).Normalized();
+            var t2 = new Vector2(to.X, to.Z).Normalized();
+            float err = MathF.Abs(MathF.Acos(Math.Clamp(f2.Dot(t2), -1f, 1f)));
+            // the way to the guest from where the lead faces at rest: what the body and the head can reach
+            var rest = (_rig!.GlobalBasis * (_plan!.StagePoint(0, 0, 1) - _plan.StagePoint(0, 0, 0))).Normalized();
+            want = MathF.Acos(Math.Clamp(new Vector2(rest.X, rest.Z).Normalized().Dot(t2), -1f, 1f));
+            if (i < 120) continue;
+            allowedFor = 15f + Math.Max(0f, Mathf.RadToDeg(want) - Mathf.RadToDeg(LeadGaze.HeadMax + LeadGaze.BodyMax));
+            samples++;
+            best = MathF.Min(best, err);
+            if (err < Mathf.DegToRad(allowedFor + 0.001f)) stared++;
+            if (i % 60 == 0) Log($"  {name}: error {F(Mathf.RadToDeg(err), 0)} deg (body {F(Mathf.RadToDeg(cams.Performers.Gaze.Body), 0)}, head {F(Mathf.RadToDeg(cams.Performers.Gaze.Head), 0)}, eyes {F(cams.Performers.Gaze.Eyes)})");
+        }
+        // up to what the neck and the waist allow: the head 55 deg and the body 70 deg
+        float limit = Mathf.RadToDeg(LeadGaze.HeadMax + LeadGaze.BodyMax);
+        float reachable = Math.Min(Mathf.RadToDeg(want), limit);
+        Log($"turn to a guest at the {name}: {F(Mathf.RadToDeg(want), 0)} deg off the crowd, reachable {F(reachable, 0)}; best error {F(Mathf.RadToDeg(best), 0)} deg, within 15 deg for {stared}/{samples} frames");
+        float allowed = 15f + Math.Max(0f, Mathf.RadToDeg(want) - limit);
+        Check(Mathf.RadToDeg(best) <= allowed - 3f, $"the lead points at the guest at the {name} within {F(allowed, 0)} deg (best {F(Mathf.RadToDeg(best), 0)})");
+        Check(stared >= samples * 0.45f, $"and does so for most of the time, glances back to the crowd apart ({stared}/{samples})");
+    }
+
+    /// <summary>The pictures of the guest at one attention: a two-shot and (from a little attention on) the guest alone, and a wide.</summary>
+    private async Task Take2(ConcertCameras cams, string tag, bool alone)
+    {
+        cams.Forced = new Shot(1, ShotKind.TwoShot, 0f);
         await Wait(1.4);
+        if (alone && cams.Read(out var rd))
+        {
+            Log($"  two-shot {tag}: the lead's face is {F(rd.AngleDeg, 0)} deg off the camera, at x {F(rd.NdcX)} y {F(rd.NdcY)}, covered {rd.Covered}");
+            Check(!rd.Covered && MathF.Abs(rd.NdcX) < 0.95f && MathF.Abs(rd.NdcY) < 0.95f, $"the two-shot has the lead in frame and not hidden behind the guest ({tag})");
+        }
+        Take(cams, $"{_style}_guest_{tag}_two");
+        if (alone)
+        {
+            cams.Forced = new Shot(1, ShotKind.Guest, 0f);
+            await Wait(1.4);
+            Take(cams, $"{_style}_guest_{tag}_alone");
+        }
+        cams.Forced = new Shot(7, ShotKind.Default, 0f);
+        await Wait(1.2);
+        Take(cams, $"{_style}_guest_{tag}_wide");
+    }
+
+    private void Take(ConcertCameras cams, string name)
+    {
         var image = cams.ProgramTexture.GetImage();
         string path = ProjectSettings.GlobalizePath($"res://test_output/concert/stage/{name}.png");
-        DirAccess.MakeDirRecursiveAbsolute(path.GetBaseDir());
         image.SavePng(path);
-        // how bright the middle of the picture is: a face to read, not a dark shape
         double sum = 0;
         int n = 0, w = image.GetWidth(), h = image.GetHeight();
         for (int y = h * 3 / 10; y < h * 7 / 10; y += 4)
             for (int x = w * 4 / 10; x < w * 6 / 10; x += 4) { var c = image.GetPixel(x, y); sum += 0.2126 * c.R + 0.7152 * c.G + 0.0722 * c.B; n++; }
-        GD.Print(string.Create(CultureInfo.InvariantCulture, $"[concertstage] {name}.png cam {shot.Cam} {shot.Kind}, middle luma {sum / Math.Max(1, n):F3}, fov {cams.Rigs[shot.Cam].Fov:F1}"));
+        Log($"{name}.png: middle luma {F((float)(sum / Math.Max(1, n)), 3)}");
     }
 }

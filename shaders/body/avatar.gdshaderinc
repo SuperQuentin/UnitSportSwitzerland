@@ -328,6 +328,14 @@ void fragment() {
     }
     vec3 base = COLOR.rgb;
     ALBEDO = base;
+#if !defined(STYLE_CARTOON) && !defined(STYLE_REAL)
+    // PS1 (#2501): the figures' meshes carry no normals, so no lamp (a concert's key light, a headlight) ever reached them and they showed
+    // only the ambient: black on a night stage. A flat face's own normal, from the derivatives of its view-space position.
+    vec3 face_n = cross(dFdy(VERTEX), dFdx(VERTEX));
+    if (dot(face_n, face_n) > 1e-20) {
+        NORMAL = normalize(face_n);
+    }
+#endif
 #if defined(STYLE_CARTOON)
     // StyleKit.Figure's Cartoon shading, as on the plain figures: toon light and a rim
     ROUGHNESS = 0.9;

@@ -31,6 +31,13 @@ public sealed class ShotRigs
     public bool[] Operated = Array.Empty<bool>();
     /// <summary>A wide: it breathes in a calm verse, never at a chorus or a peak.</summary>
     public bool[] Wide = Array.Empty<bool>();
+    /// <summary>The camera can film the lead's face from the front (within about 35 degrees of the way they face): a face or a bust is taken only with such a camera. Empty: all can.</summary>
+    public bool[] Frontal = Array.Empty<bool>();
+    /// <summary>The camera can film the lead's whole figure from within about 70 degrees of the way they face. Empty: all can.</summary>
+    public bool[] FullOk = Array.Empty<bool>();
+
+    public bool CanFace(int i) => Frontal.Length == 0 || Frontal[i];
+    public bool CanFull(int i) => FullOk.Length == 0 || FullOk[i];
 }
 
 /// <summary>
@@ -123,48 +130,56 @@ public static class ShotPicker
         if (guest > 0.05f && Frac(Hash(cut, seed, 3)) < MaxGuestShare * guest)
         {
             var kind = Frac(Hash(cut, seed, 4)) < 0.5f ? ShotKind.Guest : ShotKind.TwoShot;
-            int cam = Cam(rigs, parity, Hash(cut, seed, 5), kind == ShotKind.Guest ? 1.6f : 3.4f, wide: false);
+            int cam = Cam(rigs, parity, Hash(cut, seed, 5), kind == ShotKind.Guest ? 1.6f : 3.4f, wide: false, front: true, full: false);
             if (cam >= 0) return new Shot(cam, kind, side);
         }
         // a wide now and then for air: the band, the lights, the crowd
         if (Frac(Hash(cut, seed, 6)) < WideShare)
         {
-            int cam = Cam(rigs, parity, Hash(cut, seed, 7), 0f, wide: true);
+            int cam = Cam(rigs, parity, Hash(cut, seed, 7), 0f, wide: true, front: false, full: false);
             if (cam >= 0) return new Shot(cam, ShotKind.Default, side);
         }
-        // the singer: a camera that can get close enough, the closeness by the mood
-        int c = Cam(rigs, parity, Hash(cut, seed, 8), 2.5f, wide: false);
-        if (c < 0) return new Shot(Legacy(cut, seed, section, rigs), ShotKind.Default, 0f);
-        float reach = rigs.MinView[c], r = Frac(Hash(cut, seed, 9));
+        // the singer: the closeness by the mood, then a camera that can take that from the front; none: a looser shot, never a side-on face
+        float r = Frac(Hash(cut, seed, 9));
         var (face, bust) = feel switch
         {
             SongFeel.Tender or SongFeel.Dreamy or SongFeel.Melancholic => (0.45f, 0.85f),
             SongFeel.Euphoric or SongFeel.Intense => (0.25f, 0.6f),
             _ => (0.3f, 0.7f),
         };
-        // a lens that cannot frame a face gives the closest it can
-        var k = r < face && reach <= 0.55f ? ShotKind.Face : r < bust && reach <= 1.25f ? ShotKind.Bust : ShotKind.Full;
-        return new Shot(c, k, side);
+        var k = r < face ? ShotKind.Face : r < bust ? ShotKind.Bust : ShotKind.Full;
+        for (; ; k++)
+        {
+            var shot = new Shot(0, k, side);
+            int c = Cam(rigs, parity, Hash(cut, seed, 8), shot.View, wide: false, front: k != ShotKind.Full, full: k == ShotKind.Full);
+            if (c >= 0) return shot with { Cam = c };
+            if (k == ShotKind.Full) break;
+        }
+        // no camera qualifies at that moment: the best front long lens, whatever the parity (a side-on shot would not do)
+        int best = -1;
+        for (int i = 0; i < rigs.Count; i++)
+            if (!rigs.Operated[i] && (rigs.CanFull(i) || rigs.CanFace(i)) && rigs.MinView[i] < float.PositiveInfinity && (best < 0 || rigs.MinView[i] < rigs.MinView[best] || (rigs.CanFace(i) && !rigs.CanFace(best)))) best = i;
+        return best >= 0 ? new Shot(best, rigs.CanFace(best) && rigs.MinView[best] <= 1.25f ? ShotKind.Bust : ShotKind.Full, side) : new Shot(Legacy(cut, seed, section, rigs), ShotKind.Default, 0f);
     }
 
     /// <summary>
     /// A camera on the half of the rigs <paramref name="parity"/> (so the cut after is on the other half), one that is not operated, that
     /// can frame the lead within <paramref name="view"/> metres (or, for <paramref name="wide"/>, a wide); -1 when there is none.
     /// </summary>
-    private static int Cam(ShotRigs rigs, int parity, uint pick, float view, bool wide)
+    private static int Cam(ShotRigs rigs, int parity, uint pick, float view, bool wide, bool front, bool full)
     {
         for (int pass = 0; pass < 2; pass++)
         {
             int n = 0;
-            for (int i = 0; i < rigs.Count; i++) if (Fits(rigs, i, parity, pass, view, wide)) n++;
+            for (int i = 0; i < rigs.Count; i++) if (Fits(rigs, i, parity, pass, view, wide, front, full)) n++;
             if (n == 0) continue;
             int k = (int)(pick % (uint)n);
             for (int i = 0; i < rigs.Count; i++)
-                if (Fits(rigs, i, parity, pass, view, wide) && k-- == 0) return i;
+                if (Fits(rigs, i, parity, pass, view, wide, front, full) && k-- == 0) return i;
         }
         return -1;
     }
 
-    private static bool Fits(ShotRigs rigs, int i, int parity, int pass, float view, bool wide) =>
-        !rigs.Operated[i] && (pass == 1 || (i & 1) == parity) && (wide ? rigs.Wide[i] : rigs.MinView[i] <= view);
+    private static bool Fits(ShotRigs rigs, int i, int parity, int pass, float view, bool wide, bool front, bool full) =>
+        !rigs.Operated[i] && (pass == 1 || (i & 1) == parity) && (wide ? rigs.Wide[i] : rigs.MinView[i] <= view && (!front || rigs.CanFace(i)) && (!full || rigs.CanFull(i)));
 }

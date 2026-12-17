@@ -558,7 +558,7 @@ public sealed class LightDesk
             Open(key, 0.95f * KeyLevel, 0.22f);
         }
         float a = live ? Math.Clamp(GuestAttention, 0f, 1f) : 0f;
-        GuestLevel = GuestAt != null ? Smooth(0.03f, 0.5f, a) : 0f;
+        GuestLevel = GuestAt != null ? Smooth(0.03f, 1f, a) : 0f;
         if (GuestHead is { } follow && GuestAt is { } at && GuestLevel > 0f)
         {
             // from the lead to the guest as the attention builds, the light fading in on its way

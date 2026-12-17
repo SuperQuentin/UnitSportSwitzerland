@@ -291,6 +291,71 @@ public class SingAlongTests
     // ---- the director ---------------------------------------------------------------------------------------
 
     /// <summary>The eleven rigs as the stage builds them: FOH long lens 0, pit dolly 1, side track 2, wire 3, jib 4, steadicam 5, crowd 6, three wides, the artist's own head-cam.</summary>
+    /// <summary>The real rigs' capabilities: the FOH lens, the pit dolly, the jib and the wire cam are frontal; the side track and the steadicam are not.</summary>
+    private static ShotRigs FrontRigs()
+    {
+        var r = Rigs();
+        r.Frontal = new[] { true, true, false, true, true, false, false, false, false, false, false };
+        r.FullOk = new[] { true, true, true, true, true, false, false, false, false, false, false };
+        return r;
+    }
+
+    [Fact]
+    public void A_face_or_a_bust_is_never_taken_from_a_side_camera_and_a_full_figure_from_a_back_one()
+    {
+        var rigs = FrontRigs();
+        var kinds = new Dictionary<ShotKind, int>();
+        for (int c = 0; c < 3000; c++)
+        {
+            var shot = ShotPicker.Pick(c, 77u, ShowSection.Groove, true, SongFeel.Neutral, 0f, rigs);
+            if (!shot.OnLead) continue;
+            kinds[shot.Kind] = kinds.GetValueOrDefault(shot.Kind) + 1;
+            if (shot.Kind != ShotKind.Full) Assert.True(rigs.CanFace(shot.Cam), $"{shot.Kind} from camera {shot.Cam}");
+            Assert.True(rigs.CanFull(shot.Cam), $"{shot.Kind} from camera {shot.Cam}");
+            Assert.True(rigs.MinView[shot.Cam] <= shot.View + 1e-4f || shot.Kind == ShotKind.Full, $"{shot.Kind} from camera {shot.Cam} with reach {rigs.MinView[shot.Cam]}");
+        }
+        Assert.True(kinds.GetValueOrDefault(ShotKind.Face) > 100 && kinds.GetValueOrDefault(ShotKind.Bust) > 100 && kinds.GetValueOrDefault(ShotKind.Full) > 100, string.Join(", ", kinds));
+    }
+
+    [Fact]
+    public void With_no_front_camera_free_the_best_front_long_lens_is_taken_not_a_side_one()
+    {
+        var rigs = FrontRigs();
+        // only the long lens (0) can face the lead, and it cannot frame a face: a looser shot from it
+        for (int i = 1; i < 11; i++) rigs.Frontal[i] = false;
+        for (int c = 0; c < 400; c++)
+        {
+            var shot = ShotPicker.Pick(c, 5u, ShowSection.Groove, true, SongFeel.Tender, 0f, rigs);
+            if (!shot.OnLead) continue;
+            Assert.True(rigs.CanFull(shot.Cam));
+            if (shot.Kind != ShotKind.Full) Assert.True(rigs.CanFace(shot.Cam));
+        }
+    }
+
+    [Theory]
+    [InlineData(0.9f)]
+    [InlineData(-0.9f)]
+    [InlineData(2.7f)]
+    public void At_full_attention_the_head_and_the_body_point_at_the_guest_up_to_their_limits(float bearing)
+    {
+        var gaze = new LeadGaze();
+        int total = 0, on = 0;
+        float since = 0f;
+        for (float t = 0; t < 40f; t += 0.02f)
+        {
+            gaze.Step(0.02f, bearing, 1f, t, 31u);
+            bool st = LeadGaze.Staring(t, 31u);
+            since = st ? since + 0.02f : 0f;
+            if (t < 12f || since < 3.0f || !LeadGaze.Staring(t + 0.3, 31u)) continue;
+            total++;
+            float reach = MathF.Min(MathF.Abs(bearing), LeadGaze.HeadMax + LeadGaze.BodyMax);
+            float got = (gaze.Body + gaze.Head) * MathF.Sign(bearing);
+            if (MathF.Abs(got - reach) < 0.26f) on++;
+        }
+        Assert.True(total > 100);
+        Assert.True(on > total * 0.9f, $"{on}/{total} (bearing {bearing})");
+    }
+
     private static ShotRigs Rigs(params int[] operated)
     {
         float inf = float.PositiveInfinity;

@@ -68,6 +68,9 @@ public partial class ConcertRig : Node3D
     private OmniLight3D? _crowdLight;
     /// <summary>The lead's key light and the guest's follow spot as real lights (#2501): they read the desk's two front-truss heads.</summary>
     private SpotLight3D? _keyLamp, _followLamp;
+    /// <summary>The real lamps of the lead's key and the guest's follow spot, for the checks.</summary>
+    internal SpotLight3D? KeyLamp => _keyLamp;
+    internal SpotLight3D? FollowLamp => _followLamp;
     private Fixture? _keyOf, _followOf;
     private int _keyHead = -1, _followHead = -1;
     private ConcertGuest _guest = null!;

@@ -58,6 +58,11 @@ public partial class FootPlayer
     private Node3D? _micNode;
     /// <summary>0..1 the microphone's way up (taken out at 1), and 0..1 how far it is lowered between the phrases.</summary>
     private float _mic, _micLow;
+    /// <summary>The microphone's way up and its lowering now, for the checks.</summary>
+    internal float MicUp => _mic;
+    internal float MicLowered => _micLow;
+    /// <summary>How far the lips are open now (the face's jaw), for the checks.</summary>
+    internal float FaceJaw => _face.State.Jaw;
     private double _voiceAt = double.NegativeInfinity;
 
     /// <summary>A probe's lowered microphone (0 or 1) whatever the song sings, -1 for none.</summary>

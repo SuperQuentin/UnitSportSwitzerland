@@ -271,36 +271,188 @@ public partial class ConcertCameras : Node3D
 
     private ShotRigs _shotRigs = new();
     private Vector3 _leadMark;
+    /// <summary>The way the lead faces now, flat, smoothed: what a shot of them is framed from the front of (for the checks).</summary>
+    internal Vector3 LeadFace => _leadFace;
     private Vector3 _stageRight = Vector3.Right;
 
     /// <summary>The lead's smoothed place, or their mark on the deck before they are posed.</summary>
     public Vector3 LeadAt => _artistAt ?? _leadMark;
 
-    /// <summary>What each rig can do for the director: how close it can frame the lead with its tightest shot lens (from where it stands, about), which are wides.</summary>
+    /// <summary>What each rig can do for the director: how close it can frame the lead with its tightest shot lens, from where it can stand, and whether it can do it from the front.</summary>
     private void BuildShotRigs()
     {
         int n = _rigs.Count;
-        _shotRigs = new ShotRigs { Count = n, MinView = new float[n], Operated = new bool[n], Wide = new bool[n] };
+        _shotRigs = new ShotRigs { Count = n, MinView = new float[n], Operated = new bool[n], Wide = new bool[n], Frontal = new bool[n], FullOk = new bool[n] };
         _leadMark = _rigs.FirstOrDefault(r => r.OnArtist)?.Target(0) ?? Vector3.Zero;
         _stageRight = _plan.StagePoint(1, 0, 0) - _plan.StagePoint(0, 0, 0);
+        var fwd0 = _plan.StagePoint(0, 0, 1) - _plan.StagePoint(0, 0, 0);
+        _leadFace0 = _leadFace = new Vector3(fwd0.X, 0f, fwd0.Z).Normalized();
         float tan = MathF.Tan(Mathf.DegToRad(CameraRig.ShotMinFov) / 2f);
         for (int i = 0; i < n; i++)
         {
             var r = _rigs[i];
             _shotRigs.Wide[i] = i is 7 or 8 or 9;
             if (!r.OnArtist) { _shotRigs.MinView[i] = float.PositiveInfinity; continue; }
-            // from where it stands: a track's farther end, a jib's reach out, the middle of a wire cam's box
+            // from where it stands: a track's or a jib's nearest useful place, a wire cam's front arc, a fixed lens where it is
             float d = r.Kind switch
             {
                 RigKind.Rail => MathF.Max(r.A.DistanceTo(_leadMark), r.B.DistanceTo(_leadMark)),
                 RigKind.Jib => r.A.DistanceTo(_leadMark) + r.Arm * 0.5f,
+                RigKind.Wire => WireReach,
                 _ => r.Position.DistanceTo(_leadMark),
             };
             _shotRigs.MinView[i] = 2f * d * tan;
-            // a camera on the deck's own level whose view of the lead is mostly through another artist's back (the steadicam at the deck's
-            // corner, a dolly at the track's end) takes no close shots of them: it would film a backing singer
-            if (r.Kind is RigKind.Fixed or RigKind.Steadicam or RigKind.Rail or RigKind.Jib && Blocked(r) > 0.5f) _shotRigs.MinView[i] = float.PositiveInfinity;
+            float best = BestAngle(r);
+            _shotRigs.Frontal[i] = best <= Mathf.DegToRad(35f);
+            // a lens out at the mixing desk films a whole figure through the crowd's heads: it keeps to the shots no one else can take
+            _shotRigs.FullOk[i] = best <= Mathf.DegToRad(65f) && !(r.Kind == RigKind.Fixed && r.Position.DistanceTo(_leadMark) > 25f);
+            // a camera whose view of the lead is mostly through another artist's back takes no close shots of them: it would film a backing singer
+            if (r.Kind is RigKind.Fixed or RigKind.Steadicam && Blocked(r) > 0.5f) _shotRigs.MinView[i] = float.PositiveInfinity;
         }
+    }
+
+    /// <summary>How far, m, a wire cam keeps from the lead for a shot of them (in front, over the crowd's heads).</summary>
+    private const float WireReach = 12f;
+
+    private Vector3 _leadFace0 = Vector3.Forward, _leadFace = Vector3.Forward;
+
+    /// <summary>The angle, rad, between the way the lead faces and the direction from them to <paramref name="from"/>, flat.</summary>
+    private static float AngleOff(Vector3 lead, Vector3 face, Vector3 from)
+    {
+        var d = new Vector3(from.X - lead.X, 0f, from.Z - lead.Z);
+        if (d.LengthSquared() < 1e-4f) return MathF.PI;
+        return MathF.Acos(Math.Clamp(d.Normalized().Dot(face), -1f, 1f));
+    }
+
+    /// <summary>The smallest angle off the lead's front from any place the rig can work from (about their rest facing).</summary>
+    private float BestAngle(CameraRig r)
+    {
+        float best = MathF.PI, s0 = r.S, b0 = r.Boom;
+        switch (r.Kind)
+        {
+            case RigKind.Rail:
+                for (int k = 0; k <= 20; k++) { r.S = k / 20f; best = MathF.Min(best, AngleOff(_leadMark, _leadFace0, r.Position)); }
+                break;
+            case RigKind.Jib:
+                for (int k = 0; k <= 20; k++) { r.S = -1f + k / 10f; best = MathF.Min(best, AngleOff(_leadMark, _leadFace0, r.Position)); }
+                break;
+            case RigKind.Wire:
+                best = 0f;
+                break;
+            case RigKind.Steadicam:
+                for (int k = 0; k < 8; k++)
+                {
+                    float a = k * MathF.PI / 4f;
+                    best = MathF.Min(best, AngleOff(_leadMark, _leadFace0, r.A + new Vector3(MathF.Sin(a), 0f, MathF.Cos(a)) * r.BoxMax.X));
+                }
+                break;
+            default:
+                best = AngleOff(_leadMark, _leadFace0, r.Position);
+                break;
+        }
+        r.S = s0; r.Boom = b0;
+        return best;
+    }
+
+    /// <summary>
+    /// Where a rig that can move for a shot should stand to film <paramref name="at"/> from the front of the lead: on the ray leaving them
+    /// <paramref name="arc"/> radians off the way they face. A track takes the point where the ray crosses it, a jib the swing that
+    /// comes nearest, a wire cam a place 12 m out on the ray; a fixed lens or a Steadicam stays (its capability decided the pick).
+    /// </summary>
+    private void Place(CameraRig r, Vector3 at, float arc, bool onLead)
+    {
+        // a shot of the lead is taken from where they face, but never from further round than 35 degrees off the stage's front (a camera on the
+        // rail or the wire could not follow a lead turned to a guest further, and from there a three-quarter face is still seen); a shot of the
+        // guest or of the two of them, from the front of the stage
+        var front = _leadFace0;
+        if (onLead)
+        {
+            float turn = MathF.Atan2(_leadFace0.X * _leadFace.Z - _leadFace0.Z * _leadFace.X, _leadFace0.Dot(_leadFace));
+            front = _leadFace0.Rotated(Vector3.Up, Math.Clamp(-turn, -0.61f, 0.61f));
+        }
+        var dir = front.Rotated(Vector3.Up, arc);
+        r.ShotMove = r.Kind is RigKind.Rail or RigKind.Jib or RigKind.Wire;
+        if (!r.ShotMove) return;
+        switch (r.Kind)
+        {
+            case RigKind.Rail:
+                {
+                    float ex = r.B.X - r.A.X, ez = r.B.Z - r.A.Z;
+                    float den = ex * dir.Z - ez * dir.X;
+                    float u = MathF.Abs(den) < 1e-4f ? 0.5f : ((at.X - r.A.X) * dir.Z - (at.Z - r.A.Z) * dir.X) / den;
+                    r.ShotS = Math.Clamp(u, 0f, 1f);
+                    break;
+                }
+            case RigKind.Jib:
+                {
+                    float s0 = r.S, b0 = r.Boom, bestErr = float.MaxValue, bestS = 0f;
+                    r.Boom = 0.4f;
+                    for (int k = 0; k <= 40; k++)
+                    {
+                        r.S = -1f + k / 20f;
+                        var p = r.Position;
+                        var d = new Vector3(p.X - at.X, 0f, p.Z - at.Z);
+                        if (d.LengthSquared() < 1f) continue;
+                        float err = MathF.Acos(Math.Clamp(d.Normalized().Dot(dir), -1f, 1f));
+                        if (err < bestErr) { bestErr = err; bestS = r.S; }
+                    }
+                    r.S = s0; r.Boom = b0;
+                    r.ShotS = bestS;
+                    r.ShotBoom = 0.4f;
+                    break;
+                }
+            case RigKind.Wire:
+                r.ShotP = new Vector3(at.X + dir.X * WireReach, at.Y + 0.8f, at.Z + dir.Z * WireReach);
+                break;
+        }
+    }
+
+    /// <summary>How a shot on the singer stands now, as a camera sees it: for <c>--concertstagecheck</c>, which asserts them.</summary>
+    internal readonly record struct ShotReading(float AngleDeg, float NdcX, float NdcY, float FovDeg, bool Covered, float LeadSize, float OtherSize);
+
+    /// <summary>
+    /// Reads the shot on air: the angle between the way the lead's face looks (the head bone) and the direction to the camera, where the lead's
+    /// head falls in the frame (-1..1 each way), whether another artist nearer the camera covers them, and how tall the lead's and the
+    /// biggest other artist's heads are on screen (fractions of the frame). False when no close shot of the lead is on air.
+    /// </summary>
+    internal bool Read(out ShotReading reading)
+    {
+        reading = default;
+        var shot = OnAirShot;
+        if (!(shot.OnLead || shot.Kind == ShotKind.TwoShot) || Performers?.Lead is not { HasHead: true } lead || !lead.IsInsideTree()) return false;
+        var r = _rigs[Math.Clamp(shot.Cam, 0, _rigs.Count - 1)];
+        var head = GlobalTransform.AffineInverse() * lead.GlobalTransform * lead.HeadPose;
+        float len = head.Basis.Y.Length();
+        var up = head.Basis.Y / Math.Max(1e-4f, len);
+        var fwd = -head.Basis.Z.Normalized();
+        var face = head.Origin + up * (len * 0.55f);
+        var cam = r.Position;
+        var toCam = new Vector3(cam.X - face.X, 0f, cam.Z - face.Z);
+        var flat = new Vector3(fwd.X, 0f, fwd.Z);
+        if (toCam.LengthSquared() < 1e-4f || flat.LengthSquared() < 1e-4f) return false;
+        float angle = Mathf.RadToDeg(MathF.Acos(Math.Clamp(toCam.Normalized().Dot(flat.Normalized()), -1f, 1f)));
+        float tanV = MathF.Tan(Mathf.DegToRad(r.Fov) / 2f), tanH = tanV * 16f / 9f;
+        var local = r.Basis.Inverse() * (face - cam);
+        if (local.Z >= -0.1f) return false;
+        float nx = local.X / -local.Z / tanH, ny = local.Y / -local.Z / tanV;
+        float dl = -local.Z, leadSize = 0.28f / (dl * tanV * 2f);
+        bool covered = false;
+        float biggest = 0f;
+        var marks = Performers.Marks();
+        for (int k = 1; k < marks.Count; k++)
+        {
+            var chest = marks[k] + new Vector3(0f, 1.3f, 0f);
+            var lo = r.Basis.Inverse() * (chest - cam);
+            if (lo.Z >= -0.1f) continue;
+            float d = -lo.Z, ox = lo.X / d / tanH, oy = lo.Y / d / tanV;
+            float size = 0.28f / (d * tanV * 2f);
+            bool inFrame = MathF.Abs(ox) < 1f && MathF.Abs(oy) < 1.2f;
+            if (inFrame) biggest = MathF.Max(biggest, size);
+            // nearer than the lead and across them: their body (0.35 m each side) meets the lead's head
+            if (d < dl && MathF.Abs(ox - nx) < (0.35f / (d * tanH) + 0.15f / (dl * tanH)) * 0.85f) covered = true;
+        }
+        reading = new ShotReading(angle, nx, ny, r.Fov, covered, leadSize, biggest);
+        return true;
     }
 
     /// <summary>The share, 0..1, of the places a rig works from from which another artist stands in the way of the lead (a flat check over the deck).</summary>
@@ -389,7 +541,12 @@ public partial class ConcertCameras : Node3D
         {
             r.ShotAt = Subject(shot, progress, out float view);
             r.ShotView = view;
+            // a slow arc across the front: a sweep of up to 20 degrees (12 for a face) over the cut, the way it starts by the shot's side
+            float sweep = Mathf.DegToRad(shot.Kind == ShotKind.Face ? 12f : 20f);
+            bool pair = shot.Kind is ShotKind.Guest or ShotKind.TwoShot && GuestAt != null;
+            Place(r, pair ? GuestAt!.Value + new Vector3(0, 1.3f, 0) : LeadAt, sweep * shot.Side * (1f - 2f * progress), onLead: !pair);
         }
+        else r.ShotMove = false;
         r.ShotBlend = snap ? (on ? 1f : 0f) : Math.Clamp(r.ShotBlend + (on ? dt * 2.5f : -dt * 1.2f), 0f, 1f);
     }
 
@@ -514,6 +671,9 @@ public partial class ConcertCameras : Node3D
                 : new Transform3D(new Basis(r.Mount.Basis.GetRotationQuaternion().Slerp(turn, 1f - MathF.Exp(-dt * 5f))), r.Mount.Origin.Lerp(eye, 1f - MathF.Exp(-dt * 15f)));
         }
         _artistAt = first || _artistAt is not { } was ? chest : was.Lerp(chest, 1f - MathF.Exp(-dt * 3f));
+        // the way the lead faces, flat and slow (a dancer's head snaps): the front the shots are taken from
+        var flat = new Vector3(fwd.X, 0f, fwd.Z);
+        if (flat.LengthSquared() > 0.04f) _leadFace = (first ? flat.Normalized() : _leadFace.Lerp(flat.Normalized(), 1f - MathF.Exp(-dt * 2f)).Normalized());
         _mounted = true;
     }
 

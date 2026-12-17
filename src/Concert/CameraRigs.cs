@@ -106,6 +106,13 @@ public sealed class CameraRig
     public float ShotBlend, ShotView;
     public Vector3 ShotAt;
     public const float ShotMinFov = 2.4f;
+    /// <summary>
+    /// Where the shot wants the camera itself (#2501): a track's <see cref="S"/>, a jib's swing and boom, a wire cam's place, so a shot of the singer is
+    /// taken from the front; <see cref="ShotMove"/> on while it does, and it eases from the rig's own place by the shot's blend.
+    /// </summary>
+    public bool ShotMove;
+    public float ShotS, ShotBoom;
+    public Vector3 ShotP;
 
     /// <summary>How far an operator may turn a head-cam from the way the head faces: yaw, pitch (radians).</summary>
     public const float HeadYaw = 0.6f, HeadPitch = 0.4f;
@@ -179,6 +186,16 @@ public sealed class CameraRig
                 float a = (float)(t * 0.05);
                 P = A + new Vector3(BoxMax.X * MathF.Cos(a), Mathf.Lerp(BoxMax.Y, BoxMax.Z, 0.5f + 0.5f * s(0.03)), BoxMax.X * MathF.Sin(a));
                 break;
+        }
+        if (ShotBlend > 0f && ShotMove)
+        {
+            float m = ShotBlend * ShotBlend * (3f - 2f * ShotBlend);
+            switch (Kind)
+            {
+                case RigKind.Rail: S = Mathf.Lerp(S, ShotS, m); break;
+                case RigKind.Jib: S = Mathf.Lerp(S, ShotS, m); Boom = Mathf.Lerp(Boom, ShotBoom, m); break;
+                case RigKind.Wire: P = Clear(P.Lerp(ShotP, m)); break;
+            }
         }
         if (Kind == RigKind.Head)
         {

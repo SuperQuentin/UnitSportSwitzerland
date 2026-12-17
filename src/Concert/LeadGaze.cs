@@ -70,7 +70,7 @@ public sealed class LeadGaze
         float want = Staring(t, seed) ? Math.Clamp(bearing, -3.1f, 3.1f) : 0f;
         float sign = want < 0f ? -1f : 1f;
         float excess = Math.Max(0f, MathF.Abs(want) - HeadEasy) * sign;
-        float bodyT = Math.Clamp(bodyAmt * (0.3f * want + 0.7f * excess), -BodyMax, BodyMax);
+        float bodyT = Math.Clamp(bodyAmt * (0.5f * want + 0.5f * excess), -BodyMax, BodyMax);
         float headT = Math.Clamp(want * headAmt - bodyT, -HeadMax, HeadMax);
         Body = Follow(Body, bodyT, BodyTau, BodyRate, dt);
         Head = Follow(Head, headT, HeadTau, HeadRate, dt);
