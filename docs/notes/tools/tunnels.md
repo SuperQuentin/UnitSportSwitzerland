@@ -22,3 +22,7 @@
   and bores have floor and wall collision.
 - **Motorway tubes (#2193)**: motorway, expressway and ramp bores are drawn after ASTRA by `TunnelBoreBuilder`
   (`motorway-tunnels`): walkways, coated walls, lights, niches, exits, signs, portal collar and wing walls.
+- **Double-track rail bores (#2515)**: a railway line flagged `DoubleTrack` (one line for both tracks: a TLM axis with no partner,
+  `railways`) gets a bore as wide as its two tracks need, `RoadFormat.TunnelWidth(class, flags)` = the class's 6.5 m + 2 x the track
+  offset (10.9 m standard gauge); before, a 6.5 m bore put the trains' outer sides in its walls. Used by the runtime bore
+  (`RoadTunnels.HalfWidth`), the carve and the tunnel-roof cover; tiles built before keep their narrower holes until rebuilt.

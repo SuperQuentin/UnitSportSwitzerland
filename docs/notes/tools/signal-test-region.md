@@ -125,6 +125,28 @@ the network's 8 tiles (`IsRegionTile`; the design's `area.omit` leaves out the r
   and lines (`RawLine.Above`, Perly's pieces with their source keys). Its five failing kinds are main's (poles and stop lines
   near 2913256,1323768, three signals' look near 2913500,1322500); one Perly junction on the seam between its two tiles stands 1.3 m apart in height.
 
+## Tunnels (#2515)
+
+The user: "add some road and rail tunnels to the test world". `SignalTestRegion.Tunnels.cs`. Each runs under a hill of its own
+(the design's `hills`, `roadgen-design-model`); Tab finds every mouth (the design's `places`).
+
+| Place | Where | What |
+|---|---|---|
+| `T1-motorway-tunnel-north` / `-south` | 2912500, N 1318420 / 1318020 | the motorway's twin tubes (400 m, 30 m apart, `TubeHalf`) under a 30 m hill (ridge N 1318220) between the parclo and the curve into Perly: ASTRA tubes, portals and lighting (`motorway-tunnels`). The carriageways part to the tubes over 180 m outside each portal (drawn every 10 m there) |
+| `T2-road-tunnel-south` / `-north` | 2913500, N 1318220 / 1318372 | a two-way 6 m road (152 m bore, an 18 m hill) 70 m north of a lit T on an 8 m cantonal road, **J27-tunnel-tee** (2913500,1318150, tile 2913_1318): its N endpoint stands 28 m past the north mouth, so its cars and bikes drive through |
+| `T3-rail-tunnels-west` / `-east` | E 2916560 / 2916840, N 1324500 | a double-track line (one line, `DoubleTrack`: a 10.9 m bore) at N 1324470 and a single track at N 1324530, 280 m bores under a 25 m hill (ridge E 2916700), on the rail row's empty tiles 2916-2917_1324 |
+
+- **Mouths**: each portal stands where its hill is `MouthCoverM` (1.5 m) over the bore's crown (`DesignHill.DistanceAt`), so the end is a
+  mouth (`RoadTunnels.AtSurface`); the design build writes its `.holes` (`CompiledDesign.MouthHoles`). The approaches lie in cuttings
+  that stop square at the mouth.
+- **Byte identity**: the tunnels fill empty tiles inside their blocks' extents (2913_1318 in the highway block's E 2910-2913 N 1316-1319;
+  2916-2917_1324). A new tile row (N 1325, tried first) widened the junction rows' block, its frame's centre moved and two bike paths in
+  2913_1323 came out 2^-10 m off: put new cases where a block's extent stays. Against `main`: every junction-row and Ontario tile
+  identical; the motorway's own tiles differ (2910-2912_1317, 2912_1318: the tunnel cuts its line), and the parclo tile 2912_1319 holds the
+  same records in another order (the northbound chain starts at the tunnel). `RoadGen --tile-diff A --against B` lists what differs.
+- **Traffic**: the parclo's motorway endpoints stand 150 m past its ramps (`InterchangeClear`), north of the motorway tunnel: no
+  region car drives the motorway tunnel; J27's drive the road tunnel.
+
 ## The Ontario zone (#2482)
 
 The user: "ontario should be added as a region in the roads test world". `SignalTestRegion.Ontario.cs`; `--at 2913000,1328000`.
