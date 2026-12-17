@@ -190,8 +190,15 @@ public sealed class NetworkChunkSource : IChunkSource
             .ConfigureAwait(false);
     }
 
-    /// <summary>The addresses (#2462): shipped only; not streamed yet, so a client without the region's files shows no numbers.</summary>
-    public Task<AddressTile?> LoadAddressesAsync(TileId id, CancellationToken ct = default) => _local.LoadAddressesAsync(id, ct);
+    /// <summary>The addresses (#2462, #2525): shipped, cached, else streamed like the fields. An older server answers "missing".</summary>
+    public async Task<AddressTile?> LoadAddressesAsync(TileId id, CancellationToken ct = default)
+    {
+        if (await _local.LoadAddressesAsync(id, ct).ConfigureAwait(false) is { } local) return local;
+
+        return await ObtainAsync(AssetKind.Addresses, id, ct,
+            bytes => { using var ms = new MemoryStream(bytes); return AddressFormat.Read(ms); })
+            .ConfigureAwait(false);
+    }
 
     /// <summary>The farm fields (#494): shipped, cached, else streamed like the trees. An older server answers "missing".</summary>
     public async Task<List<FieldPolygon>?> LoadFieldsAsync(TileId id, CancellationToken ct = default)

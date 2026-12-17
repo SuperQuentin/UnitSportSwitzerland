@@ -889,6 +889,33 @@ public static partial class BuildingMeshBuilder
         }
     }
 
+    /// <summary>
+    /// A plain building's window grids as the shader draws them (#2525): one a wall run that has windows, its tangent and
+    /// plane, its columns' start and stretch, and the storeys from the (lifted) ground floor. The street signs keep their
+    /// plates off these openings. Only the plain storey grid: a castle's, a church's, a hall's or an Ontario front's
+    /// openings are not in it (their signs are rare; a plate may sit on one).
+    /// </summary>
+    public static List<StreetSignPlan.FacadeGrid> WindowGrids(Building b)
+    {
+        var grids = new List<StreetSignPlan.FacadeGrid>();
+        var (storey, count) = Storeys(b);
+        if (storey <= 0f || count <= 0) return grids;
+        var runs = new List<WallRun>(b.TriangleCount);
+        WallRuns(b, float.MaxValue, runs);
+        var seen = new HashSet<(float, float, float)>();
+        for (int t = 0; t < runs.Count; t++)
+        {
+            var r = runs[t];
+            if (r.Scale == 0f || !seen.Add((r.Tangent.X, r.Tangent.Z, r.Start))) continue;
+            var (a, _, _) = b.Tri(t);
+            var tangent = new Vector2(r.Tangent.X, r.Tangent.Z);
+            var outward = new Vector2(tangent.Y, -tangent.X);
+            grids.Add(new StreetSignPlan.FacadeGrid(tangent, outward.Dot(new Vector2(a.X, a.Z)), r.Start, r.Scale, r.Length,
+                b.FloorY, storey, count));
+        }
+        return grids;
+    }
+
     /// <summary>Flat triangle list for ConcavePolygonShape3D.</summary>
     public static Vector3[] BuildCollisionFaces(BuildingTile tile, ChunkGrid? ground = null)
     {

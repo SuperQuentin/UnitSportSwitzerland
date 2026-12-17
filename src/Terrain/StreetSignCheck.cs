@@ -7,7 +7,7 @@ using UnitSport.Terrain.Format;
 namespace UnitSport.Terrain;
 
 /// <summary>
-/// <c>--signcheck --chunks &lt;dir&gt; [--tiles E,N;E,N]</c> (#2462): the street sign plan of real tiles, no world: per tile
+/// <c>--signcheck --chunks &lt;dir&gt; [--tiles E,N;E,N] [--signname text]</c> (#2462): the street sign plan of real tiles, no world: per tile
 /// the addresses read, the name plates, house numbers and one-way / no-entry signs placed, the share of addressed buildings
 /// with a number, and the first few plates in LV95 notation (where to aim a shot). RESULT ok when every town tile asked for
 /// has a name plate or a number.
@@ -28,24 +28,32 @@ public partial class StreetSignCheck : Node
             ? list.Split(';').Select(p => p.Split(',')).Select(p => (int.Parse(p[0]), int.Parse(p[1]))).ToArray()
             : Defaults;
         int towns = 0, shown = 0;
+        var source = new CachingChunkSource(new LocalChunkSource(dir ?? ""));
+        if (CmdArgs.Value("--signname") is { } traced)
+        {
+            StreetSignPlan.TraceName = traced;
+            StreetSignPlan.Trace = line => GD.Print($"[signs]   trace {line}");
+        }
         foreach (var (e, n) in ok ? tiles : [])
         {
             var id = new TileId(e, n);
             string bpath = Path.Combine(dir!, BuildingFormat.FileName(id)), rpath = Path.Combine(dir!, RoadFormat.FileName(id));
             string apath = Path.Combine(dir!, AddressFormat.FileName(id));
             if (!File.Exists(bpath)) { GD.Print($"[signs] skip {id}: no buildings"); continue; }
-            BuildingTile b;
-            using (var s = File.OpenRead(bpath)) b = BuildingCodec.Decode(s);
-            RoadTile? roads = null;
-            if (File.Exists(rpath)) using (var s = File.OpenRead(rpath)) roads = RoadCodec.Decode(s);
+            // through the game's own chain: the cache lifts each floor to the street (#2271), which moves the window grid
+            var b = source.LoadBuildingsAsync(id).GetAwaiter().GetResult()!;
+            var roads = source.LoadRoadsAsync(id).GetAwaiter().GetResult();
             var addr = File.Exists(apath) ? AddressFormat.Read(apath) : null;
             var clock = System.Diagnostics.Stopwatch.StartNew();
-            var doors = BuildingFootprint.ComputeDoors(b, roads, null)
+            // the game's doors: seated on the tile's ground and only those with a doorway (ChunkManager, DoorWarden)
+            var grid = source.LoadChunkAsync(id).GetAwaiter().GetResult();
+            var doors = DoorWarden.Openable(b, BuildingFootprint.ComputeDoors(b, roads, grid is { Stride: 1 } ? grid : null))
                 .Select(d => new SignDoor(d.Index, d.Position, d.Outward, d.Width, d.Height, d.Slot == 0, d.Vehicle)).ToArray();
             double doorsMs = clock.Elapsed.TotalMilliseconds;
             clock.Restart();
-            var names = roads != null ? StreetSignPlan.Names(roads, b.Buildings, addr) : new();
-            var numbers = StreetSignPlan.Numbers(b.Buildings, addr, doors);
+            var grids = StreetSignBuilder.GridsOf(b.Buildings);
+            var names = roads != null ? StreetSignPlan.Names(roads, b.Buildings, addr, doors, grids) : new();
+            var numbers = StreetSignPlan.Numbers(b.Buildings, addr, doors, grids);
             var posts = roads != null ? StreetSignPlan.OneWays(roads) : new();
             double planMs = clock.Elapsed.TotalMilliseconds;
             var addressed = addr?.Entrances.Select(x => x.Egid).ToHashSet() ?? new();
@@ -61,11 +69,13 @@ public partial class StreetSignCheck : Node
                 $"{buildingsAddressed}/{b.Buildings.Count} buildings addressed, {junctions} junctions -> {names.Count} name plates, " +
                 $"{numbers.Count} numbers, {posts.Count(p => p.Kind == StreetSignKind.OneWay)} one-way, {posts.Count(p => p.Kind == StreetSignKind.NoEntry)} no-entry; " +
                 $"{body.Triangles} + {ink.Triangles} letter triangles; doors {doorsMs:F0} ms, plan {planMs:F0} ms");
-            foreach (var p in names.Take(6))
+            // --signname <text>: every plate of the streets whose name holds it, else the first six
+            var only = CmdArgs.Value("--signname");
+            foreach (var p in only != null ? names.Where(n => n.Text.Contains(only, StringComparison.OrdinalIgnoreCase)) : names.Take(6))
             {
                 // a camera 8 m out from the plate and 2 m aside, looking back at it: where a before/after shot stands
                 var cam = p.Position + p.Outward * 8f + StreetSignPlan.RightOf(p.Outward) * 2f;
-                GD.Print($"[signs]   name '{p.Text}' at {Lv95(id, p.Position)} facing {Heading(p.Outward)}; aim --at {Lv95(id, cam)} yaw {Heading(p.Position - cam)}");
+                GD.Print($"[signs]   name '{p.Text}' at {Lv95(id, p.Position)} ({p.Position.X:F1},{p.Position.Y:F1},{p.Position.Z:F1}) facing {Heading(p.Outward)}; aim --at {Lv95(id, cam)} yaw {Heading(p.Position - cam)}");
             }
             foreach (var p in numbers.Take(3)) GD.Print($"[signs]   number '{p.Text}' at {Lv95(id, p.Position)} facing {Heading(p.Outward)}");
             foreach (var p in posts.Take(4)) GD.Print($"[signs]   {p.Kind} at {Lv95(id, p.Foot)} facing {Heading(p.Facing)}");

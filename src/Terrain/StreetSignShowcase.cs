@@ -66,8 +66,9 @@ public static class StreetSignShowcase
             node.AddChild(new MeshInstance3D { Mesh = ChunkNode.ToArrayMesh(BuildingMeshBuilder.Build(tile, doors, StyleKit.Detail)!, material), Position = shift });
         }
         var signDoors = doors.Select(d => new SignDoor(d.Index, d.Position, d.Outward, d.Width, d.Height, d.Slot == 0, d.Vehicle)).ToArray();
-        var names = StreetSignPlan.Names(roads, buildings, addresses);
-        var numbers = StreetSignPlan.Numbers(buildings, addresses, signDoors);
+        var grids = StreetSignBuilder.GridsOf(buildings);
+        var names = StreetSignPlan.Names(roads, buildings, addresses, signDoors, grids);
+        var numbers = StreetSignPlan.Numbers(buildings, addresses, signDoors, grids);
         var posts = StreetSignPlan.OneWays(roads);
         var plates = StyleKit.Material(MaterialRole.Prop);
         plates.SetShaderParameter("flicker", 0f);
