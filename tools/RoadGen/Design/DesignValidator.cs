@@ -238,7 +238,10 @@ public static class DesignValidator
         {
             var z = d.Zones[i];
             if (z.TileE < 0 || z.TileN < 0 || z.TileE >= a.TilesE || z.TileN >= a.TilesN) Error("", $"zones[{i}]", $"tile ({z.TileE}, {z.TileN}) is outside the area");
-            if (z.Canton.Length != 2 || !z.Canton.All(char.IsAsciiLetterUpper)) Error("", $"zones[{i}].canton", $"\"{z.Canton}\": a canton's two letters (GE, VD, BL, BE, ...)");
+            if ((z.Canton.Length > 0 || z.Rules is null) && (z.Canton.Length != 2 || !z.Canton.All(char.IsAsciiLetterUpper)))
+                Error("", $"zones[{i}].canton", $"\"{z.Canton}\": a canton's two letters (GE, VD, BL, BE, ...)");
+            if (z.Rules is { } zr && !RulesProfile.TryParse(zr, out _))
+                Error("", $"zones[{i}].rules", $"\"{zr}\": a rules profile ({string.Join(", ", RulesProfile.All.Select(p => p.Name))})");
             if (!zoned.Add((z.TileE, z.TileN))) Error("", $"zones[{i}]", $"tile ({z.TileE}, {z.TileN}) twice");
         }
         return errors;

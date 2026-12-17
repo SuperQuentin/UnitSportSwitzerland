@@ -154,19 +154,21 @@ public static partial class TileRewriter
     /// <summary>Counts of what the pass placed (the network report's line).</summary>
     public sealed class StreetLookStats
     {
-        public int Streets, WoodPoles, Lights, Hydrants, SpeedSigns, OneWaySigns, NamePoles, BusStopPoles, Bollards, Rejected;
+        public int Streets, WoodPoles, Lights, Hydrants, SpeedSigns, OneWaySigns, NamePoles, BusStopPoles, Bollards, Rejected, RampSigns, GuideSigns;
 
         /// <summary>Adds another run's counts (the cube stage's frames).</summary>
         public void Add(StreetLookStats o)
         {
             Streets += o.Streets; WoodPoles += o.WoodPoles; Lights += o.Lights; Hydrants += o.Hydrants; SpeedSigns += o.SpeedSigns;
             OneWaySigns += o.OneWaySigns; NamePoles += o.NamePoles; BusStopPoles += o.BusStopPoles; Bollards += o.Bollards; Rejected += o.Rejected;
+            RampSigns += o.RampSigns; GuideSigns += o.GuideSigns;
         }
 
         public override string ToString() => string.Create(CultureInfo.InvariantCulture,
             $"street look (#2242): {Streets:N0} streets, {WoodPoles:N0} wooden poles, {Lights:N0} steel lights, {Hydrants:N0} hydrants, "
             + $"{SpeedSigns:N0} MAXIMUM, {OneWaySigns:N0} ONE WAY, {NamePoles:N0} name poles, {BusStopPoles:N0} bus-stop poles, {Bollards:N0} bollards; "
-            + $"{Rejected:N0} spots refused (a carriageway or a building)");
+            + $"{Rejected:N0} spots refused (a carriageway or a building)")
+            + (RampSigns + GuideSigns > 0 ? string.Create(CultureInfo.InvariantCulture, $"; freeway (#2488): {RampSigns:N0} ramp signs, {GuideSigns:N0} guide signs") : "");
     }
 
     /// <summary>A point of a street's final pieces: where, which way the drawing runs there, the piece and how far along it.</summary>

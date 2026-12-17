@@ -162,6 +162,7 @@ public static class PaintEmitter
                 Add(into, RoadPaint.AlongSegment(seg, rules.CentreType(true), rules.CentreRgba, rules.LineWidth, 0, 0, offset + d));
         }
 
+        if (rules.Freeway is { } fw && FreewayLines(seg, into, station, tile, fw)) return;
         if (CrossSectionLines(seg, Line)) return;
 
         // bike lanes (#120) and bus lanes inside them (#1107) take their width off the carriageway's edges; the car lanes share the rest
@@ -449,6 +450,31 @@ public static class PaintEmitter
         if (block > seg.Width + 0.01f) return null;
         float left = -half + Math.Min(RoadCrossSection.InnerMargin(c), seg.Width - block);
         return (left - Math.Min(edgeW * 0.5f, left + half), left + block + Math.Min(edgeW * 0.5f, half - left - block));
+    }
+
+    /// <summary>
+    /// A one-way high-speed carriageway's lines under a country's <see cref="FreewayMarkings"/> (#2488): where
+    /// <see cref="CrossSectionLines"/> lays them, the left edge line in its colour, the lines at its widths and dashes. False
+    /// for any other road, or where the lanes do not fit (the proportional layout then, as for the Swiss).
+    /// </summary>
+    private static bool FreewayLines(RoadSegment seg, List<RoadPaint> into, double station, TileId? tile, FreewayMarkings fw)
+    {
+        var c = seg.Class;
+        var a = seg.Attributes;
+        if (!RoadCrossSection.IsHighSpeed(c) || a.OneWay == 0) return false;
+        float half = seg.Width * 0.5f, lane = RoadCrossSection.LaneWidth(c);
+        int lanes = Math.Max(a.LanesForward, a.LanesBackward);
+        if (lanes <= 0) lanes = RoadCrossSection.DefaultLanes(c, true);
+        float block = lanes * lane;
+        if (block > seg.Width + 0.01f) return false;
+        float left = -half + Math.Min(RoadCrossSection.InnerMargin(c), seg.Width - block);
+        float s = a.OneWay;
+        float leftEdge = left - Math.Min(fw.Line * 0.5f, left + half), rightEdge = left + block + Math.Min(fw.Line * 0.5f, half - left - block);
+        Add(into, RoadPaint.AlongSegment(seg, fw.LeftEdgeRgba == White ? PaintType.WhiteSolid : PaintType.YellowSolid, fw.LeftEdgeRgba, fw.Line, 0, 0, s * leftEdge));
+        Add(into, RoadPaint.AlongSegment(seg, PaintType.WhiteSolid, White, fw.Line, 0, 0, s * rightEdge));
+        for (int k = 1; k < lanes; k++)
+            AddDashed(seg, s * (left + k * lane), station, into, PaintType.WhiteDashed, White, fw.Line, fw.Dash, fw.Gap, tile);
+        return true;
     }
 
     private static bool CrossSectionLines(RoadSegment seg, Action<float, bool> line)

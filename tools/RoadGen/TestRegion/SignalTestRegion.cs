@@ -26,7 +26,7 @@ public static partial class SignalTestRegion
     /// test network's tiles (#2324, <see cref="IsRegionTile"/>; the rectangle's other tiles are left out). Outside Switzerland on purpose:
     /// no real tile, cached or not, shares an id.
     /// </summary>
-    public const int MinTileE = 2910, MaxTileE = 2917, MinTileN = 1316, MaxTileN = 1324;
+    public const int MinTileE = 2910, MaxTileE = 2917, MinTileN = 1316, MaxTileN = OntarioMaxTileN;
     /// <summary>
     /// The rail row (#1052), LV95 N <see cref="RailN"/>: a double-track tram in a town street (houses along its north side, none
     /// south), a reserved double tram track, the same as two single tracks mapped apart (Geneva, #1094), and a double-track main line with a 600 m curve, for their overhead lines.
@@ -712,7 +712,16 @@ public static partial class SignalTestRegion
         // 25. the highway test network (#2324): SignalTestRegion.Highway.cs
         Highway(lines, junctions);
 
-        return ToDesign(lines, boxes, junctions, crossings);
+        // 26. the Ontario zone (#2482): SignalTestRegion.Ontario.cs, its own block under Ontario's rules
+        var stops = new List<DesignStop>();
+        var restrictions = new List<DesignRestriction>();
+        Ontario(lines, junctions, crossings, stops, restrictions);
+        OntarioMotorway(lines, junctions);   // its 400-series interchange (#2488): SignalTestRegion.OntarioMotorway.cs
+
+        var design = ToDesign(lines, boxes, junctions, crossings);
+        design.Stops = stops;
+        design.Restrictions = restrictions;
+        return design;
 
         // a main road of two one-way carriageways (TLM richtungsgetrennt) 2 x half apart, east and west of (e, n), node at each
         // carriageway's crossing of the cross road (#1161)
@@ -818,7 +827,10 @@ public static partial class SignalTestRegion
             TramStops = [Stop("J14 west", OverheadE - 150, BetweenN), Stop("J14 east", OverheadE + 150, BetweenN),
                 Stop("J15 west", GenevaTramE - 100, GenevaTramN), Stop("J15 east", GenevaTramE + 100, GenevaTramN)],
             Buildings = boxes,
-            Zones = CantonTiles.Select(kv => new DesignZone { TileE = kv.Key.E - MinTileE, TileN = kv.Key.N - MinTileN, Canton = kv.Value }).ToList(),
+            Zones = CantonTiles.Select(kv => new DesignZone { TileE = kv.Key.E - MinTileE, TileN = kv.Key.N - MinTileN, Canton = kv.Value })
+                // the Ontario zone (#2482): no canton, Ontario's rules
+                .Concat(OntarioTiles().Select(t => new DesignZone { TileE = t.E - MinTileE, TileN = t.N - MinTileN, Rules = RulesProfile.Ontario.Name }))
+                .ToList(),
         };
     }
 

@@ -94,16 +94,27 @@ public static class ShopFrontSurvey
             var roads = src.LoadRoadsAsync(id).GetAwaiter().GetResult();
             if (src.LoadBuildingsAsync(id).GetAwaiter().GetResult() == null) { sb.AppendLine($"{name}: no buildings"); continue; }
 
+            // every pass on the game's tile: its town blocks and floor lift over the stride-1 grid, as CachingChunkSource
+            // gives every peer (#2432: without them a lifted floor's stepped units counted here that the game never draws)
+            var grid = src.LoadChunkAsync(id).GetAwaiter().GetResult();
+            BuildingTile GameTile()
+            {
+                var t = src.LoadBuildingsAsync(id).GetAwaiter().GetResult()!;
+                Terrain.TownBlocks.Apply(t);
+                Terrain.FloorLift.Apply(t, grid, roads);
+                return t;
+            }
+
             // off: as main (a fresh tile object, so no cache is shared)
             StreetShops.Off = true;
-            var offTile = src.LoadBuildingsAsync(id).GetAwaiter().GetResult()!;
+            var offTile = GameTile();
             var sw = Stopwatch.StartNew();
-            var off = BuildingFootprint.ComputeDoors(offTile, roads, null);
+            var off = BuildingFootprint.ComputeDoors(offTile, roads, grid);
             double offMs = sw.Elapsed.TotalMilliseconds;
             StreetShops.Off = false;
-            var tile = src.LoadBuildingsAsync(id).GetAwaiter().GetResult()!;
+            var tile = GameTile();
             sw.Restart();
-            var on = BuildingFootprint.ComputeDoors(tile, roads, null);
+            var on = BuildingFootprint.ComputeDoors(tile, roads, grid);
             double onMs = sw.Elapsed.TotalMilliseconds;
 
             var places = new Dictionary<SettlementClass, int>();
@@ -129,7 +140,7 @@ public static class ShopFrontSurvey
             sb.AppendLine($"  doors off {offMs:F0} ms, on {onMs:F0} ms");
             foreach (var d in on.Where(ShopDress.Has))
             {
-                if (d.Venue > 0 || d.Span < VenueFront.MinSpan || d.FrontTop <= d.Height) { ok = false; sb.AppendLine($"  BAD front {d.Index}/{d.Slot}: venue {d.Venue} span {d.Span:F1} top {d.FrontTop:F2}"); }
+                if (d.Venue > 0 || d.Span < VenueFront.DoorOnlySpan(d.Width) - 1e-3f || d.FrontTop <= d.Height) { ok = false; sb.AppendLine($"  BAD front {d.Index}/{d.Slot}: venue {d.Venue} span {d.Span:F1} top {d.FrontTop:F2}"); }
             }
             // a street-level view of the densest run of fronts: across the street from the front with most others within 40 m,
             // looking along the street at it (for --shot with --origin at the tile's NW corner: x = E - MinE, z = MaxN - N)
@@ -150,6 +161,24 @@ public static class ShopFrontSurvey
                 var at = best.Position + Vector3.Up * 1.5f - face;
                 float faceYaw = Mathf.RadToDeg(MathF.Atan2(-at.X, -at.Z));
                 sb.AppendLine($"  front: {face.X:F1},g1.7,{face.Z:F1},0,{faceYaw:F1}");
+            }
+            // the units crooked rows add (#2432): the doors again without them; each unit front's street in front, old and new
+            {
+                BuildingFootprint.CrookedRows = false;
+                var old = BuildingFootprint.ComputeDoors(GameTile(), roads, grid);
+                BuildingFootprint.CrookedRows = true;
+                var street = BuildingFootprint.StreetInFront(roads);
+                var oldUnits = old.Where(d => d.Unit && ShopDress.Has(d)).ToList();
+                var added = on.Where(d => d.Unit && ShopDress.Has(d) && !old.Any(o => o.Unit && o.Position.DistanceTo(d.Position) < 1.5f)).ToList();
+                string Facing(List<DoorSpot> ds) => ds.Count == 0 ? "none" :
+                    $"{ds.Count}: a street or lane within {StreetShops.FacingM:F0} m in front {ds.Count(d => street(d.Position, d.Outward) <= StreetShops.FacingM)}, " +
+                    $"within 6 m {ds.Count(d => street(d.Position, d.Outward) <= 6f)}, vacant {ds.Count(d => d.Front == ShopFrontKind.Vacant)}";
+                sb.AppendLine($"  unit fronts without crooked rows {Facing(oldUnits)}; added by them {Facing(added)}");
+                foreach (var d in added)
+                {
+                    var (ge, gn) = id.Global(d.Position.X, d.Position.Z);
+                    sb.AppendLine($"    added #{d.Index}/{d.Slot} E {ge:F1} N {gn:F1} out {d.Outward.X:F2},{-d.Outward.Z:F2} front {d.Span:F1} m {d.Front}, street {street(d.Position, d.Outward):F1} m");
+                }
             }
             bool town = places.Keys.Any(k => k is SettlementClass.OldTown or SettlementClass.CityCentre);
             if (town && units + mains == 0) { ok = false; sb.AppendLine("  BAD: a town tile with no shop front"); }

@@ -34,6 +34,7 @@ using UnitSport.Tools.RoadGen.Geometry;
 /// <param name="ArrowsWhereUnexpected">Lane-use arrows only where a lane's use is not what its place says (#2441, OTM Book 11 s. 3.12
 /// "Symbols" p. 104: turn bays, a through lane becoming a turn lane): none on a through lane, on through and right in the
 /// rightmost lane, or on through and left in the leftmost.</param>
+/// <param name="Freeway">A motorway's, expressway's and ramp's own lines (#2488); null keeps the Swiss ones (ASTRA, <see cref="PaintEmitter"/>).</param>
 /// <param name="OtmArrows">Lane arrows in OTM Book 11 Fig. 53's shapes (#2505, #2513): long narrow heads, a turn's square to the
 /// side (the SSV turn head points 45 degrees forward and read as straight on in the user's London trailer); else the SSV's.</param>
 public sealed record MarkingRules(
@@ -49,7 +50,7 @@ public sealed record MarkingRules(
     float CrossingBar, float CrossingGap,
     bool Crossrides, uint BikeConflictRgba,
     uint BusLaneRgba = 0, bool TurnGuidesOnly = false, bool BikeJunctionMarks = true, bool SolidCentre = false,
-    bool ArrowsWhereUnexpected = false, bool OtmArrows = false)
+    bool ArrowsWhereUnexpected = false, FreewayMarkings? Freeway = null, bool OtmArrows = false)
 {
     /// <summary>
     /// A reserved bus lane's red (#2441): the user's London playtest, as Toronto's RapidTO and the US MUTCD 11th edition's red
@@ -126,6 +127,11 @@ public sealed record MarkingRules(
         Crossrides: true, BikeConflictRgba: ConflictGreen,
         // the user's London playtest corrections (#2441, 2026-12-16)
         BusLaneRgba: BusRed, TurnGuidesOnly: true, BikeJunctionMarks: false, SolidCentre: true, ArrowsWhereUnexpected: true,
+        // OTM Book 11 freeways and ramps (#2488): 10 cm lines (s. 3.4 p. 41), the left edge yellow (s. 3.4 p. 41-42, Figs 10, 13),
+        // lane lines 3 m / 9 m (p. 40), 20 cm continuity lines 3 m / 3 m along a merge or diverge and 20 cm gore lines (s. 3.5
+        // p. 50, 53; Fig 10 p. 45, Fig 13 p. 48), no chevrons in a freeway gore (Figs 10-13; Fig 60 p. 129 is non-freeway)
+        Freeway: new FreewayMarkings(Line: 0.10f, Wide: 0.20f, LeftEdgeRgba: CentreYellow, Dash: 3f, Gap: 9f, ContinuityDash: 3f, ContinuityGap: 3f,
+            GoreChevrons: false),
         // the London trailer's stills (#2505)
         OtmArrows: true);
 
@@ -244,3 +250,18 @@ public sealed record MarkingRules(
             });
     }
 }
+
+/// <summary>
+/// A country's freeway lines (#2488) where they differ from the Swiss ASTRA ones <see cref="PaintEmitter"/>,
+/// <c>RampPlanner</c> and <c>ForkPlanner</c> were written for: on a motorway's, an expressway's and a ramp's one-way
+/// carriageway.
+/// </summary>
+/// <param name="Line">Edge and lane lines.</param>
+/// <param name="Wide">Edge and gore lines along a merge or diverge, and the continuity line.</param>
+/// <param name="LeftEdgeRgba">The edge line on the travel left (the median's side, a ramp's left).</param>
+/// <param name="Dash">A lane line's dash; <paramref name="Gap"/> its gap.</param>
+/// <param name="ContinuityDash">The continuity line between the through lanes and an added lane, in place of the Swiss
+/// double line; <paramref name="ContinuityGap"/> its gap.</param>
+/// <param name="GoreChevrons">Chevrons in a gore between the two lines; else the gore is left plain.</param>
+public sealed record FreewayMarkings(float Line, float Wide, uint LeftEdgeRgba, float Dash, float Gap, float ContinuityDash, float ContinuityGap,
+    bool GoreChevrons);
