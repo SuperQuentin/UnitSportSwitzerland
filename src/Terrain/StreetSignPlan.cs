@@ -283,8 +283,8 @@ public static class StreetSignPlan
         return best;
     }
 
-    /// <summary>How far along its wall past the corner inset a name plate may move to clear an opening.</summary>
-    public const float NameSlide = 2.4f;
+    /// <summary>How far along its wall past the corner inset a name plate may move to clear an opening: one window column, so the gap between two is always in reach.</summary>
+    public const float NameSlide = WindowPitch;
 
     /// <summary>A name plate's height, its band and margins (<see cref="StreetSignBuilder"/> draws it).</summary>
     public const float NameHeight = 0.26f;
@@ -295,8 +295,8 @@ public static class StreetSignPlan
     /// </summary>
     public static float NameWidth(string text) => MathF.Min(1.5f, text.Length * 0.083f + 0.16f);
 
-    /// <summary>The gap a plate keeps from a window's or a door's opening, for its frame and surround.</summary>
-    public const float OpeningMargin = 0.12f;
+    /// <summary>The gap a plate keeps from a window's or a door's opening: its frame and the surround drawn round it.</summary>
+    public const float OpeningMargin = 0.22f;
 
     /// <summary>
     /// Whether a plate <paramref name="hw"/> by <paramref name="hh"/> (half sizes) at <paramref name="at"/>,
@@ -437,13 +437,14 @@ public static class StreetSignPlan
     }
 
     /// <summary>
-    /// Whether a wall's end is a corner of the block: just past it, a step behind the facade line, no building stands.
+    /// Whether a wall's end is a corner of the block: 3 m on past it, a metre behind the facade line, no building stands.
     /// A facade step (the wall set forward or back a little, #2525's Pâquis plate) and a party wall (the next house on)
-    /// are not corners: past their end the block goes on.
+    /// are not corners: past their end the block goes on. A corner cut off or rounded (Geneva's old blocks) still is:
+    /// the cut leaves that point outside.
     /// </summary>
     public static bool OpenCorner(WallCache walls, Vector2 near, Vector2 dir, Vector2 normal)
     {
-        var p = near - dir * 0.8f - normal * 1.5f;
+        var p = near - dir * 3f - normal * 1f;
         foreach (int b in walls.Near(p, 0.5f))
             if (walls.Buildings[b].Covers(p.X, p.Y)) return false;
         return true;

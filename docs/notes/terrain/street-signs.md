@@ -42,7 +42,7 @@ Everything is placed from data, never at random.
   - **Clear of openings** (#2525): the building shader's window grid comes from `BuildingMeshBuilder.WindowGrids`
     (each wall run's columns of `WindowSpacing`, stretched to fit, and its storeys from the lifted floor). A window is
     0.30–0.70 of a column and 0.32–0.76 of a storey; a chalet's smaller ones fall inside that. The plate, plus a
-    0.12 m margin, must miss every window and door. Otherwise it moves along the wall (up to 2.4 m) or up and down
+    0.12 m margin, must miss every window and door. Otherwise it moves along the wall (up to one 3.2 m column) or up and down
     (down first), to the cheapest clear spot. With none, the street's next corner is tried. Only the plain storey grid
     is known: a church's, a castle's, a hall's or an Ontario front's openings are not.
   - The same name is not repeated within 25 m.

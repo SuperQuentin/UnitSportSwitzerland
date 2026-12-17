@@ -6,7 +6,7 @@
 #   GODOT=<exe> [CHUNKS=<dir>] [AT=E,N] [YAW=deg] [PORT=] tools/signstreamcheck.sh      logs: test_output/signstream_*.log
 . "$(dirname "$0")/lib/twoclient.sh" signstream
 CHUNKS=${CHUNKS:-D:/UnitSportSwitzerland/terrain_chunks}
-AT=${AT:-2537025,1151890}   # Lausanne, Avenue de Cour
+AT=${AT:-2537025,1151890}   # Lausanne, Avenue de Cour (the shot 4 m on toward the plate: 0.76,-3.93 at the default yaw)
 YAW=${YAW:--11}
 PORT=${PORT:-7914}
 if ! ls "$CHUNKS"/addr_*.adr > /dev/null 2>&1; then
@@ -14,7 +14,7 @@ if ! ls "$CHUNKS"/addr_*.adr > /dev/null 2>&1; then
 fi
 EMPTY="$OUT/signstream_no_tiles"; CACHE="$OUT/signstream_cache"; SHOTS="$OUT/signstream"
 rm -rf "$EMPTY" "$CACHE" "$SHOTS"; mkdir -p "$EMPTY" "$CACHE" "$SHOTS"
-printf '0,g1.7,0,6,%s,40,%s/plate.png\nquit\n' "$YAW" "$SHOTS" > "$SHOTS/queue.txt"
+printf '0.76,g1.7,-3.93,10,%s,40,%s/plate.png\nquit\n' "$YAW" "$SHOTS" > "$SHOTS/queue.txt"
 tc_server 600 180 "$OUT/signstream_server.log" --server --port $PORT --no-query --frame flat --chunks "$CHUNKS" --at "$AT" || exit 1
 tc_client 600 "$OUT/signstream_client.log" --windowed --connect 127.0.0.1:$PORT --name Streamer --frame flat --globe off \
   --chunks "$EMPTY" --cache "$CACHE" --at "$AT" --origin "$AT" --nohud --nocapture --style cartoon --date 2027-07-15 --time 11 \
