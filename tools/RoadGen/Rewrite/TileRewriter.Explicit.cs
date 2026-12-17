@@ -19,11 +19,11 @@ public static partial class TileRewriter
     /// <summary>What the explicit streets wrote, for the region report.</summary>
     public sealed class ExplicitStats
     {
-        public int Pieces, Lines, Stripes;
-        public double Km;
+        public int Pieces, Lines, Stripes, Medians;
+        public double Km, MedianKm;
 
         public string Format() => string.Create(System.Globalization.CultureInfo.InvariantCulture,
-            $"    explicit cross sections (#2113): {Pieces:N0} pieces ({Km:F2} km) as their own sections, {Lines:N0} lines, {Stripes:N0} median stripes");
+            $"    explicit cross sections (#2113): {Pieces:N0} pieces ({Km:F2} km) as their own sections, {Lines:N0} lines, {Stripes:N0} median stripes, {Medians:N0} raised medians ({MedianKm:F2} km)");
     }
 
     /// <summary>A piece of the street drawn by its explicit section: no rule paint for it.</summary>
@@ -54,7 +54,7 @@ public static partial class TileRewriter
                 replaced[seg] = flagged;
                 var rt = ExplicitTransition(flagged, x);
                 Get(transitions, tile).Add(rt);
-                ExplicitPaint(rt, flagged, x, Get(paint, tile), stats);
+                ExplicitPaint(rt, flagged, x, Get(paint, tile), stats, MarkingRules.For(tile));
                 written?.Add((tile, rt, flagged, x));   // its parking strips' bays (#2258)
                 stats.Pieces++;
                 stats.Km += rt.Stations[^1] / 1000.0;
@@ -98,7 +98,7 @@ public static partial class TileRewriter
     }
 
     /// <summary>The lines of an explicit piece, by strip pairs (see the class), and its medians' stripes.</summary>
-    private static void ExplicitPaint(RoadTransition rt, RoadSegment piece, ExplicitSection x, List<RoadPaint> into, ExplicitStats stats)
+    private static void ExplicitPaint(RoadTransition rt, RoadSegment piece, ExplicitSection x, List<RoadPaint> into, ExplicitStats stats, MarkingRules rules)
     {
         var (dash, gap) = PaintEmitter.Leitlinie(piece);
         bool urban = piece.Attributes.Has(RoadAttrFlags.Urban);
@@ -110,6 +110,11 @@ public static partial class TileRewriter
         }
         void Solid(int boundary, double offset = 0) => Line(boundary, offset, PaintType.WhiteSolid, PaintEmitter.White, PaintEmitter.LineWidth, 0, 0);
         int first = x.FirstCarriageway, last = x.LastCarriageway;
+        // a profile's coloured bus lanes (#2441: Ontario's red), first so their lines and letters lie over them
+        if (rules.BusLaneRgba != 0)
+            for (int k = first; k <= last; k++)
+                if (x.Strips[k].Kind == StripKind.BusLane && rt.SpanAt(k, 0) is var (b0, b1) && MarkingRules.BusBand(b1 - b0) is > 0 and var band)
+                    Line(k, (b1 - b0) * 0.5, PaintType.BusSurface, rules.BusLaneRgba, band, 0, 0);
         // the Randlinien: out of town, where a car lane meets the kerb
         if (!urban && x.Strips[first].Kind == StripKind.CarLane) Solid(first, PaintEmitter.EdgeLineInset);
         if (!urban && x.Strips[last].Kind == StripKind.CarLane) Solid(last + 1, -PaintEmitter.EdgeLineInset);
@@ -129,6 +134,13 @@ public static partial class TileRewriter
             else if (a.Kind == StripKind.Parking || b.Kind == StripKind.Parking) continue;
             else if (a.Kind == StripKind.Tram || b.Kind == StripKind.Tram) Solid(boundary);
             else if (aCar && bCar && a.Travel == b.Travel) Line(boundary, 0, PaintType.WhiteDashed, PaintEmitter.White, PaintEmitter.LineWidth, dash, gap);
+            else if (aCar && bCar && !rules.IsSwiss)
+            {
+                // a profile's own centre line (#2223, OTM Book 11 s. 3.4): yellow, two lines where solid; #2441: never broken
+                bool solid = solidCentre || rules.SolidCentre;
+                foreach (float d in solidCentre ? rules.CentreOffsets(true) : [0f])
+                    Line(boundary, d, rules.CentreType(solid), rules.CentreRgba, rules.LineWidth, solid ? 0 : dash, solid ? 0 : gap);
+            }
             else if (aCar && bCar)
             {
                 if (solidCentre) Solid(boundary);
@@ -187,6 +199,52 @@ public static partial class TileRewriter
         }
         if (indices.Count > 0)
             into.Add(new RoadPaint { Shape = PaintShape.Triangles, Type = PaintType.Hatch, Rgba = PaintEmitter.White, Vertices = mesh.ToArray(), Indices = indices.ToArray() });
+    }
+
+    /// <summary>A raised median's kerb, metres over the carriageway (#2439).</summary>
+    internal const float MedianKerb = 0.15f;
+
+    /// <summary>A raised median at least this wide is grassed; a narrower one is paved like its kerb (#2439).</summary>
+    internal const double GrassedMedianMin = 2.0;
+
+    /// <summary>
+    /// Every <see cref="StripKind.Island"/> strip of the explicit pieces as a raised, kerbed island along the piece (#2439: a dual
+    /// carriageway's median): a strip of quads between the strip's two edges at each point of the piece, an
+    /// <see cref="AreaPropType.Island"/> the game draws with its kerb and collision (<c>IslandBuilder</c>), grassed from
+    /// <see cref="GrassedMedianMin"/> m, paved below. Where the junction planner's transitions take the piece over, the median gives
+    /// way to the pockets and the island stops.
+    /// </summary>
+    private static void ExplicitIslands(List<(TileId Key, RoadTransition T, RoadSegment Piece, ExplicitSection X)> pieces,
+        Dictionary<TileId, List<RoadAreaProp>> islands, ExplicitStats stats)
+    {
+        foreach (var (key, rt, piece, x) in pieces)
+            for (int k = x.FirstCarriageway; k <= x.LastCarriageway; k++)
+            {
+                if (x.Strips[k].Kind != StripKind.Island || piece.PointCount < 2) continue;
+                var (o0, o1) = rt.SpanAt(k, 0);
+                if (o1 - o0 < 0.3) continue;
+                var stations = SegmentSections.Stations(piece);
+                if (stations[^1] < 1.0 || piece.PointCount * 2 > ushort.MaxValue) continue;
+                var vertices = new float[piece.PointCount * 6];
+                var indices = new List<ushort>((piece.PointCount - 1) * 6);
+                for (int i = 0; i < piece.PointCount; i++)
+                {
+                    var (ax, ay, az) = PointAt(piece, stations[i], o0);
+                    var (bx, by, bz) = PointAt(piece, stations[i], o1);
+                    vertices[i * 6] = ax; vertices[i * 6 + 1] = ay; vertices[i * 6 + 2] = az;
+                    vertices[i * 6 + 3] = bx; vertices[i * 6 + 4] = by; vertices[i * 6 + 5] = bz;
+                    if (i == 0) continue;
+                    ushort a0 = (ushort)(2 * i - 2), b0 = (ushort)(2 * i - 1), a1 = (ushort)(2 * i), b1 = (ushort)(2 * i + 1);
+                    indices.AddRange([a0, b0, b1, a0, b1, a1]);
+                }
+                Get(islands, key).Add(new RoadAreaProp
+                {
+                    Type = AreaPropType.Island, Variant = (byte)(o1 - o0 >= GrassedMedianMin ? 0 : 2), Flags = PropFlags.Solid,
+                    Height = MedianKerb, Vertices = vertices, Indices = indices.ToArray(),
+                });
+                stats.Medians++;
+                stats.MedianKm += stations[^1] / 1000.0;
+            }
     }
 
     /// <summary>The point <paramref name="s"/> m along a piece and <paramref name="o"/> m right of its drawing (x east, z south), at its height there.</summary>

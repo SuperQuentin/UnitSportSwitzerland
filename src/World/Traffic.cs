@@ -275,6 +275,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
     public void OnOriginShifted(Core.OriginShift shift)
     {
         int pass = LaneEdge.NewShiftPass();
+        _guestGridOf = null;   // (#2248: its cells are positions)
         _roads?.Shift(shift, _origin.Frame, pass);
         _rails?.Shift(shift, _origin.Frame, pass);
         ShiftModes(shift, pass);
@@ -504,6 +505,12 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
     public Func<int>? CarBudget { get; set; }
 
     /// <summary>
+    /// Only the junction rules for its guests (#2248: a server without <c>--servertraffic</c>, its bots at the wheel): no cars, trains,
+    /// walkers, riders, trams or buses of its own.
+    /// </summary>
+    public bool RulesOnly { get; set; }
+
+    /// <summary>
     /// The lane graphs are handed in (<see cref="UseGraphs"/>: the server builds them per region, <c>ServerTrafficGraphs</c>)
     /// instead of built round <see cref="Focus"/>.
     /// </summary>
@@ -612,8 +619,8 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
 
         var s = GameSettings.Current;
         float night = DayNight.Instance?.Night ?? 0f;
-        int wantCars = CarBudget?.Invoke() ?? Mathf.RoundToInt(s.TrafficCars * Mathf.Lerp(1f, 0.45f, night));
-        int wantTrains = TrainTarget ?? (s.Trains ? 3 : 0);
+        int wantCars = RulesOnly ? 0 : CarBudget?.Invoke() ?? Mathf.RoundToInt(s.TrafficCars * Mathf.Lerp(1f, 0.45f, night));
+        int wantTrains = RulesOnly ? 0 : TrainTarget ?? (s.Trains ? 3 : 0);
 
         if (_refill)
         {
@@ -649,6 +656,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         foreach (var car in _cars) StepCar(car, dt, obstacles);
         foreach (var bus in _buses) StepCar(bus, dt, obstacles);
         AuditTurns(dt);
+        StepGuests(dt, obstacles);   // #2248: bots at the wheel, through the same junction step
         DoubledMost = Math.Max(DoubledMost, DoubledNow);
         SignalTrains(dt);   // #2063 phase 6: each train's limit from the signal ahead
         foreach (var train in _trains) StepTrain(train, dt);
@@ -1095,23 +1103,14 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
             if (ttc < threatTtc) { threatTtc = ttc; threatBrake = brake; }
             return car.Alert >= car.Reaction;
         }
-        Cap(GiveWay(car, obstacles), "giveway");
-        // (#2228) stop signs, all-way stops and first-to-arrive junctions: its turn
-        Cap(TurnWait(car), "turnwait");
-        // its lane, and the traffic lights (#353)
-        float lights = Approach(car, obstacles: obstacles);
+        // the junction's rules: give way, its turn, its lane and the lights, a gap, a zebra (one step, shared with guests: #2248)
+        Cap(JunctionRules(car, dt, obstacles, out float lights, out string rule), rule);
         FollowTransition(car);
         PassCrossers(car, edge, car.Route.Forward, dir, rightOf);
         // a car just spawned starts on the lane it would be in (#818 phase 5: else one spawned close to a junction reaches its path
         // off its lane); after that it eases
         bool first = !car.Placed;
         if (first) (car.Lane, car.Placed) = (car.LaneWanted, true);
-        Cap(lights, car.RoomHeld ? "lights-room" : car.AtRed ? "lights-red" : "lights");
-        Cap(LitLimit(car, edge), "litlimit");
-        // a turn that gives way on its green: in to the conflict point, and wait there for a gap (#1046)
-        Cap(GapWait(car, dt, obstacles), "gapwait");
-        // a zebra without lights a walker stands at or crosses: stop short of it (#1033; +∞ without walkers)
-        Cap(ZebraWait(car, dt), "zebra");
         // a timetabled bus (#2064): its stops and its times
         if (car.Bus is { } ride) target = Mathf.Min(target, BusLimit(car, ride, dt));
 
@@ -1450,6 +1449,34 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         // slow to look; stop 2 m short of the end (the teeth stand at the main road's edge, past it)
         float look = 3f + remaining * 0.35f;
         return conflict ? Mathf.Max(0f, (remaining - 2f) * 0.7f) : look;
+    }
+
+    /// <summary>
+    /// The speed a car may still do under the junction rules ahead of it (+∞ none hold it), in this order: give way at a yield line
+    /// (<see cref="GiveWay"/>), its turn at a stop or an all-way stop (<see cref="TurnWait"/>), its lane and the lights, right on red
+    /// included (<see cref="Approach"/>, its own result in <paramref name="lights"/>), the lit junction's speed (<see cref="LitLimit"/>),
+    /// a gap on a path that gives way (<see cref="GapWait"/>), a zebra with a walker (<see cref="ZebraWait"/>). The traffic's cars and
+    /// the guests (#2248: bots driving players' cars) go through this one step; none of it reads the car's lane offset.
+    /// </summary>
+    private float JunctionRules(Vehicle car, float dt, List<(Vector3 Pos, Vector3 Vel)> obstacles, out float lights, out string rule)
+    {
+        // (#2381) which rule held it, for the stall log: constant strings, no allocation
+        float limit = float.PositiveInfinity;
+        string held = "cruise";
+        void Hold(float v, string why) { if (v < limit) (limit, held) = (v, why); }
+        Hold(GiveWay(car, obstacles), "giveway");
+        // (#2228) stop signs, all-way stops and first-to-arrive junctions: its turn
+        Hold(TurnWait(car), "turnwait");
+        // its lane, and the traffic lights (#353)
+        lights = Approach(car, obstacles: obstacles);
+        Hold(lights, car.RoomHeld ? "lights-room" : car.AtRed ? "lights-red" : "lights");
+        Hold(LitLimit(car, car.Route.Edge), "litlimit");
+        // a turn that gives way on its green: in to the conflict point, and wait there for a gap (#1046)
+        Hold(GapWait(car, dt, obstacles), "gapwait");
+        // a zebra without lights a walker stands at or crosses: stop short of it (#1033; +∞ without walkers)
+        Hold(ZebraWait(car, dt), "zebra");
+        rule = held;
+        return limit;
     }
 
     // ---- junctions drivers take turns at (#2228) -----------------------------------------------
@@ -2881,6 +2908,8 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
     {
         // a timetabled bus keeps to its line (#2064): its planned legs, its bus ways included (the graph knows none of those)
         if (car?.Bus is not null && PlannedAfter(car, leg) is { } onLine) return onLine;
+        // a guest (#2248) goes where its driver's route goes, and nowhere past it
+        if (car is { Guest: true }) return PlannedAfter(car, leg);
         long key = leg.Forward ? leg.Edge.KeyEnd : leg.Edge.KeyStart;
         var options = _roads!.Leaving(key).Where(o => o.Edge != leg.Edge).ToList();
         // at a junction with paths (#818 phase 5): a road arriving takes one of them, a path ends on its road (never on another
@@ -3480,6 +3509,8 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         /// <summary>The car's own roll: which lane it takes on a road with several in its direction (#700).</summary>
         public uint Habit;
         public bool StartleBrake;
+        /// <summary>A guest (#2248): a driver the traffic does not move, on its <see cref="Planned"/> legs only.</summary>
+        public bool Guest;
 
         /// <summary>A search key for <see cref="Traffic._byX"/>: a vehicle that is only a position east-west.</summary>
         public Vehicle(float x)

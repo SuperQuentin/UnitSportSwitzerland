@@ -128,6 +128,22 @@ public static partial class RoadSignBuilder
             Poly(OtmRed, Rect(Mid(top - 0.09f) + front * (2 * Layer), w * 0.5f - 0.03f, 0.06f));
             return;
         }
+        if (kind == OtmSignKind.StopHereOnRed)
+        {
+            // Rb-78 (#2438): black legend and border on white, STOP HERE over a thick arrow pointing down to the left (toward the
+            // line, the sign standing right of it) beside ON RED (Book 5 p. 207-210)
+            var c = Mid((top + bottom) * 0.5f);
+            Poly(Back, Rect(c - front * PlateThickness, w * 0.5f, h * 0.5f));
+            Poly(Black, Rect(c, w * 0.5f, h * 0.5f));
+            Poly(White, Rect(c + front * Layer, w * 0.5f - 0.015f, h * 0.5f - 0.015f));
+            // the arrow in the lower left quarter, from upper right down to lower left: a shaft and a head at its tip (two convex
+            // pieces: Polygon fans)
+            var o = Mid(bottom + h * 0.27f) + front * (2 * Layer) - right * (w * 0.20f);
+            Vector3 A(float x, float y) => o + right * x + Vector3.Up * y;
+            Poly(Black, [A(-0.034f, -0.070f), A(0.138f, 0.102f), A(0.102f, 0.138f), A(-0.070f, -0.034f)]);
+            Poly(Black, [A(-0.13f, -0.13f), A(-0.0025f, -0.1015f), A(-0.1015f, -0.0025f)]);
+            return;
+        }
         if (OtmSigns.SpeedOf(p.Variant) is not null || kind == OtmSignKind.NoRightTurnOnRed)
         {
             // Rb-1, Rb-79R: black legend and a thin black border on white (Book 5 s. 3.1)
@@ -250,6 +266,10 @@ public static partial class RoadSignBuilder
                 break;
             case OtmSignKind.NoRightTurnOnRed:
                 Add(At((top + bottom) * 0.5f), "NO\nRIGHT TURN\nON RED", w, Black, 1.25f);
+                break;
+            case OtmSignKind.StopHereOnRed:
+                Add(At(top - h * 0.25f), "STOP\nHERE", w, Black, 1.45f);   // the top half: two lines that keep clear of the lower half (#2438)
+                Add(At(bottom + h * 0.24f, w * 0.20f), "ON\nRED", w * 0.45f, Black, 1.25f);
                 break;
             case OtmSignKind.PxoNoPassing:
                 Add(At(bottom + h * 0.42f), "NO PASSING\nHERE TO\nCROSSING", w * 0.9f, Black, 1.0f);
