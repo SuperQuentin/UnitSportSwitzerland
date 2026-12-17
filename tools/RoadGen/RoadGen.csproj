@@ -30,6 +30,8 @@
     <!-- #2324: Perly (Geneva) moved into the signal test region's highway network; a trimmed host may drop it (feature
          UnitSport.Tools.RoadGen.EmbeddedPlaces.IsSupported=false, the browser's: its designs carry no places) -->
     <EmbeddedResource Include="TestRegion\places\perly.place" LogicalName="perly.place" WithCulture="false" />
+    <!-- #2482: the Ontario example design (#2228), laid into the signal test region's Ontario zone -->
+    <EmbeddedResource Include="Design\examples\ontario-junctions.json" LogicalName="ontario-junctions.json" WithCulture="false" />
   </ItemGroup>
 
 </Project>

@@ -167,6 +167,27 @@ public partial class VenuePatrons : Node3D
     }
 
     /// <summary>
+    /// (#2458) How many of the people shown stand within <paramref name="radius"/> m of <paramref name="eye"/> (flat, global), and
+    /// how many of those <paramref name="camera"/> sees (in its frustum, not occlusion-tested). Off the per-frame path: a few
+    /// times a second, for the walkers' density and the log.
+    /// </summary>
+    public (int Near, int InView) ShownWithin(Vector3 eye, float radius, Camera3D? camera)
+    {
+        if (!IsInsideTree()) return (0, 0);
+        int near = 0, seen = 0;
+        float r2 = radius * radius;
+        foreach (var p in _shown)
+        {
+            var at = ToGlobal(At(p));
+            float dx = at.X - eye.X, dz = at.Z - eye.Z;
+            if (dx * dx + dz * dz > r2) continue;
+            near++;
+            if (camera != null && camera.IsPositionInFrustum(at + new Vector3(0f, 1f, 0f))) seen++;
+        }
+        return (near, seen);
+    }
+
+    /// <summary>
     /// The street's stationary people (#2318, <c>World.StreetDwellers</c>): their spots in a tile node's frame and, per spot, how
     /// busy its place is (the settlement class: a city centre 1, a mountain village a little).
     /// </summary>
