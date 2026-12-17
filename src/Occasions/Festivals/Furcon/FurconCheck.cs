@@ -184,8 +184,9 @@ public partial class FurconCheck : ChatProbe
         var square = svc.PlaceOf(FurconPlace.StationSquare)!.Value.At;
         Expect(adv.TrackedPlace?.Label == "Station square" && track.Place == FurconPlace.StationSquare && B("TrackNow").Text == "Stop tracking", $"the walk is on: its button tracks the station square ({adv.TrackedPlace})");
         Expect(await Until(() => Flat(marker.Foot, World(square)) < 0.1f, 5), $"the marker stands on the square ({marker.Foot} for {World(square)})");
-        float ground = Adventure.Navigation.NavTarget.GroundUnder(square) is { } g ? me.Origin!.ToWorld(square.Lv95.E, square.Lv95.N, g).Y : float.NaN;
-        Expect(Math.Abs(marker.Foot.Y - ground) < 0.5f && marker.Height > 30, $"on its ground, the beacon high from far (foot {marker.Foot.Y:F1}, ground {ground:F1}, {marker.Height:F0} m up)");
+        float ground = Adventure.Navigation.NavTarget.GroundUnder(square) ?? float.NaN;
+        double foot = me.Origin!.ToGlobal(marker.Foot).Alt;
+        Expect(Math.Abs(foot - ground) < 0.5 && marker.Height > 30, $"on its ground, the beacon high from far (foot {foot:F1}, ground {ground:F1}, {marker.Height:F0} m up)");
         B("TrackNow").EmitSignal(BaseButton.SignalName.Pressed);
         Expect(adv.TrackedPlace == null && track.Place == null && B("TrackNow").Text == "Track", "the same button stops it");
 
