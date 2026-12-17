@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Godot;
@@ -42,6 +43,7 @@ public partial class BotIndoorProbe : ChatProbe
     private async Task Run()
     {
         var im = InteriorManager.Instance!;
+        if (CmdArgs.Has("--botdoorcrowd")) { await Crowd(); return; }
         if (!await Until(() => Bot() != null, 90)) { Fail("no bot came into view"); return; }
         var bot = Bot()!;
         long id = IdOf(bot);
@@ -82,6 +84,18 @@ public partial class BotIndoorProbe : ChatProbe
                 && Mathf.Abs(bot.GlobalPosition.Y - g) < 2f, 4);
             Expect(grounded, $"it stands on the street ({bot.GlobalPosition.Y:F1} m)");
         }
+    }
+
+    /// <summary>
+    /// <c>--botdoorcrowd</c> (#2342, <c>CROWD=12 tools/botindoorcheck.sh</c>): the server's bots go in and out by one street door and this client's own player walks in and
+    /// out by it among their remote copies, as <see cref="BotIndoorSolo"/> does offline.
+    /// </summary>
+    private async Task Crowd()
+    {
+        List<FootPlayer> Bots() => GetTree().GetNodesInGroup(FootPlayer.Group).OfType<FootPlayer>().Where(p => GodotObject.IsInstanceValid(p) && FootPlayer.NetId(p.Name) is long id && PlayerReplication.IsBotId(id)).ToList();
+        if (await BotDoorCrowd.FirstDoor(Bots, Seconds, 300) is not { } door) { Fail("no bot went in by a door"); return; }
+        GD.Print($"{Log} {Bots().Count} remote bots, the door is {door}");
+        await new BotDoorCrowd(Me!, door, Bots, Seconds).Rounds(Expect, 4, 1.2f, 6);
     }
 
     private static float Flat(Vector3 v) => new Vector2(v.X, v.Z).Length();

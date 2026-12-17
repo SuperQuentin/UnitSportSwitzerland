@@ -819,6 +819,15 @@ public partial class InteriorManager : Node3D, Core.IOriginContainer, Core.IOrig
     /// </summary>
     public void BeforeMove(FootPlayer p)
     {
+        // the state here (the bodies let through, the interior stood in) is the local player's: offline the bots' bodies move on
+        // this peer too, and one in the doorway kept the player out of it (#2342). A bot goes through by BotCross
+        if (p.Bot || p.Npc) return;
+        // moved out by the game and not through a door (a reset, a placement): still "inside" 3 km up, no door let them in again (#2342)
+        if (p.Indoors && !InInteriorSpace(p.GlobalPosition))
+        {
+            GD.Print($"[interior] the player was moved out of {p.InteriorKey}: outside again");
+            Leave(p);
+        }
         _pass.Clear();
         if (!p.Indoors)
             foreach (var link in _links.Values)
@@ -838,6 +847,25 @@ public partial class InteriorManager : Node3D, Core.IOriginContainer, Core.IOrig
             if (!_passing.Contains(body)) p.AddCollisionExceptionWith(body);
         _passing.Clear();
         _passing.AddRange(_pass);
+    }
+
+    /// <summary>How far from a street door's sill, along and across, a bot gives way to the local player, m.</summary>
+    private const float GiveWayDeep = 3.5f, GiveWayAside = 1.5f;
+
+    /// <summary>
+    /// Client: whether a bot standing at <paramref name="bot"/> gives way to the local player, who walks through it (#2342): at a street door, on
+    /// either side of the sill, and anywhere in a convention's building. By place alone, so it holds for the remote copy of a server's bot.
+    /// </summary>
+    public bool BotGivesWay(Vector3 bot)
+    {
+        bool inside = InInteriorSpace(bot);
+        if (inside && _current is { } here && InteriorGenerator.IsCon(here.Type)) return true;
+        foreach (var link in _links.Values)
+        {
+            var p = (inside ? link.Inside : link.Outside).AffineInverse() * bot;
+            if (Mathf.Abs(p.X) < link.OutsideWidth / 2 + GiveWayAside && Mathf.Abs(p.Z) < GiveWayDeep && Mathf.Abs(p.Y) < 2f) return true;
+        }
+        return false;
     }
 
     /// <summary>
@@ -861,6 +889,7 @@ public partial class InteriorManager : Node3D, Core.IOriginContainer, Core.IOrig
     /// <summary>After the local player moved from <paramref name="before"/>: across a sill, into the other side.</summary>
     public void AfterMove(FootPlayer p, Vector3 before)
     {
+        if (p.Bot || p.Npc) return;   // as BeforeMove
         foreach (var link in _links.Values)
         {
             bool inside = p.Indoors;
@@ -874,9 +903,11 @@ public partial class InteriorManager : Node3D, Core.IOriginContainer, Core.IOrig
             var frame = (inside ? link.Inside : link.Outside).AffineInverse();
             var a = frame * before;
             var b = frame * p.GlobalPosition;
-            bool crossed = inside ? a.Z < 0 && b.Z >= 0 : a.Z >= 0 && b.Z < 0;
+            // out counts just past the sill too: eased apart from another body (SeparateFromPlayers), a body is over it before its move
+            bool past = inside && a.Z >= 0 && b.Z >= 0 && b.Z < 0.6f;
+            bool crossed = past || (inside ? a.Z < 0 && b.Z >= 0 : a.Z >= 0 && b.Z < 0);
             if (!crossed) continue;
-            var at = a.Lerp(b, a.Z / (a.Z - b.Z));
+            var at = past ? b : a.Lerp(b, a.Z / (a.Z - b.Z));
             // out: anywhere through the hole, it has no other side
             float half = inside ? link.InsideWidth / 2 : link.HalfPass;
             if (Mathf.Abs(at.X) > half || at.Y < -1.2f || at.Y > 1.2f) continue;

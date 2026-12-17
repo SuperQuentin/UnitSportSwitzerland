@@ -95,6 +95,7 @@ public sealed class PlaytestContext
     {
         me.RideControls = null;
         // a reset mid-cabin: the carrier would take the body back, and a chair is no place to stay for the next scenario
+        if (me.Indoors) Interiors.InteriorManager.Instance?.Leave(me);   // out of a building by no door: nothing of it stays
         me.LeaveLift(_stageSet ? Stage with { Y = Ground(Stage) + 0.5f } : null);
         if (me.Ride == RideKind.OnFoot) return;
         var before = Vehicles?.GetChildren().OfType<VehicleBody>().ToHashSet() ?? [];

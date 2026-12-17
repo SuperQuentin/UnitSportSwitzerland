@@ -65,6 +65,10 @@ space standing (not falling), walking at least 2 m inside, then the street again
 client A in a window keeps 5 m behind the bot and saves its last frames before it steps through the door
 (`bot_in_NN.png`, `--botindoorshot`), everyone on 15 July at noon without occasions.
 
+`--botindoorsolo --botdoorcrowd` (quick, offline, thirty bots) and `tools/botdoorcrowdcheck.sh` (net, #2342): twelve bots (`--botssamedoor`) go in and out by one door of the town fixture and the player walks in and out among them, as a
+client among remote copies (`BotDoorCrowd`). A bot on a visit passes through other bodies (`FootPlayer.PassingDoor`), and the local player through a bot at a street door
+(`InteriorManager.BotGivesWay`): solid, a crowd at a doorway one body wide held for ever. `BeforeMove`/`AfterMove` are the local player's only; a bot crosses by `BotCross`.
+
 ## Not yet
 
 - Upper floors and cellars as goals: the surface goes there by the stairs, but a visit picks ground-floor rooms. Lifts no.
