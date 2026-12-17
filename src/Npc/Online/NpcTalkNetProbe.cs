@@ -60,7 +60,7 @@ public partial class NpcTalkNetProbe : ChatProbe
     {
         FakeNpcModel.HostileFrom = 5;   // turn 2's request: the model turns bad
         Expect(await Heard("FOLLOW", "ready", 150), "Tom is on");
-        await Jump(Post.E, Post.N - 2);
+        await Jump(Post.Pos.Moved(0, -2));
         // the server learns about Lea's model once a second, with the node's tick
         await Until(() => false, 2.5);
         Say("here");
@@ -106,7 +106,7 @@ public partial class NpcTalkNetProbe : ChatProbe
     private async Task Follow()
     {
         for (int i = 0; i < 40 && !await Heard("LEAD", "here", 3); i++) Say("ready");
-        await Jump(Post.E + 2, Post.N - 2);
+        await Jump(Post.Pos.Moved(2, -2));
         await Seconds(0.5);
         Say("here");
         Expect(await Heard("LEAD", "opened", 120), "Lea opened first");
@@ -139,7 +139,7 @@ public partial class NpcTalkNetProbe : ChatProbe
         // Lea's model is gone: the senn, on written lines alone
         Expect(await Heard("LEAD", "modeloff", 120), "Lea's model is off");
         Talk.LeaveChat();
-        await Jump(Senn.E, Senn.N - 2);
+        await Jump(Senn.Pos.Moved(0, -2));
         await Seconds(0.5);
         _turns.Clear();
         _refusals.Clear();
@@ -166,11 +166,11 @@ public partial class NpcTalkNetProbe : ChatProbe
         while (RealClock.Now < end) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
     }
 
-    private async Task Jump(double e, double n)
+    private async Task Jump(GlobalPos target)
     {
         var me = Me!;
         var g = me.Global;
-        var (toE, toN, _) = g.OffsetTo(GlobalPos.FromLv95(e, n, g.Alt));
+        var (toE, toN, _) = g.OffsetTo(target);
         me.GlobalPosition += me.Origin!.Frame.WorldOfEnu(g, new Vector3((float)toE, 0.2f, -(float)toN));
         me.Velocity = Vector3.Zero;
         await Seconds(0.5);

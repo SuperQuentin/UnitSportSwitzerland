@@ -52,7 +52,7 @@ public partial class NpcTalkCheck : ChatProbe
         Expect(NpcModelHost.Current.Available, "the fake model is there");
 
         // the dialogue and its Chat choice
-        await WalkTo(post.E, post.N - 2);
+        await WalkTo(post.Pos.Moved(0, -2));
         Expect(await Until(() => ErrandGivers.Instance?.InReach(Me!)?.Id == post.Id, 5), "the postmaster is within reach");
         Expect(Me!.TryInteract(), "E at the postmaster");
         var dialog = ErrandDialog.Instance!;
@@ -115,7 +115,7 @@ public partial class NpcTalkCheck : ChatProbe
         // the line over the NPC's head, for those near (the model turns hostile before the player walks up: the greeting is prepared from it)
         FakeNpcModel.Hostile = true;
         engine.DropPrepared();   // greetings prepared from the model as it was
-        await WalkTo(farmer.E, farmer.N - 2);
+        await WalkTo(farmer.Pos.Moved(0, -2));
         Expect(await Until(() => ErrandGivers.Instance?.HolderOf(farmer.Id) != null, 5), "the farmer's figure is shown");
         GameSettings.Current.ChatBubbles = true;
         var bubbles = Ui.Bubbles.ChatBubbles.Instance;
@@ -140,7 +140,7 @@ public partial class NpcTalkCheck : ChatProbe
 
         // no model at all: written lines, four turns, then the closing; no error anywhere
         FakeNpcModel.Up = false;
-        await WalkTo(senn.E, senn.N - 2);
+        await WalkTo(senn.Pos.Moved(0, -2));
         Expect(await Until(() => ErrandGivers.Instance?.InReach(Me!)?.Id == senn.Id, 5), "the senn is within reach");
         Expect(Me!.TryInteract(), "E at the senn");
         Expect(await Until(() => dialog.IsOpen && dialog.Giver?.Id == senn.Id, 2), "the dialogue opens at the senn");
@@ -174,13 +174,13 @@ public partial class NpcTalkCheck : ChatProbe
         while (RealClock.Now < end) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
     }
 
-    private async Task WalkTo(double e, double n)
+    private async Task WalkTo(GlobalPos target)
     {
         var me = Me!;
         while (true)
         {
             var g = me.Global;
-            var to = GlobalPos.FromLv95(e, n, g.Alt);
+            var to = target;
             var (de, dn, _) = g.OffsetTo(to);
             double d = g.HorizontalDistanceTo(to);
             if (d < 0.5) break;

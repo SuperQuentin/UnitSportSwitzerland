@@ -85,7 +85,14 @@ Chat; the pad's D-pad and A; touch and VR through the same panel's buttons (row 
 - Net `tools/npctalknetcheck.sh`: server with no model, Lea with a fake one, Tom with none: the same line on both, a client-made line relayed, the
   first answer counts and the late one is refused, a bad text refused by the server, written lines alone to the end. It cannot make two answers
   land in the same millisecond: the tie is the unit test's (`FirstAnswerWinsAndLateOrWrongTurnAnswersAreRefused`).
-- Real model: `test_output/npc-talk/` (the conversations and their timings), numbers in the PR.
+- Real model (`NpcTalkRealModelTests`, off unless `UNITSPORT_NPC_REAL=1`, `UNITSPORT_NPC_LLAMA`, `UNITSPORT_NPC_MODEL_FILE`; 14 givers of other kinds,
+  cantons, weather and hours, four turns each; output `test_output/npc-talk/<UNITSPORT_NPC_ROUND>.txt`, `.json`, `-raw.jsonl`). Raon-1-nano Q4_K_M on an
+  RTX 2080 Ti shared with other work: a request takes about 1.3-2.1 s (median), a greeting nobody prepared is shown after 1.3-2.1 s, a prepared one at once,
+  a reply prepared while reading at once. What it got wrong, and what the engine does about it: it asked "What brings you here" whatever the
+  prompt said (the prompt had quoted it: quoting a bad example teaches it), put its question in the line, repeated a question, a line or the same three
+  answers, and asked the visitor about the giver's own goal. `TalkQuality` refuses those (the retry, then the written turn), and the prefetch compares
+  against the turn on show too. It still names its mood now and then ("I'm annoyed by that") and its answers are often questions to the giver
+  rather than statements of the visitor: a bigger model would be better, nothing else is known to fix it.
 
 ## Not here
 
