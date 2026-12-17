@@ -142,6 +142,8 @@ public partial class InteriorManager : Node3D, Core.IOriginContainer, Core.IOrig
     /// <summary>This move's, to compare with <see cref="_passing"/> (kept: no list per frame).</summary>
     private readonly List<StaticBody3D> _pass = new();
     private bool _outsideShown = true;
+    /// <summary>Whether the world outside is drawn: always from the street, from inside only through an open door.</summary>
+    public bool OutsideShown => _outsideShown;
     private double _maintain;
     private string? _requestingDoor;
     private double _requestTimer;
@@ -694,7 +696,7 @@ public partial class InteriorManager : Node3D, Core.IOriginContainer, Core.IOrig
         }
 
         foreach (var (plan, node) in _built.ToList())
-            if (plan != inside && !_links.Values.Any(l => l.Plan == plan))
+            if (plan != inside && plan != _awaited && !_links.Values.Any(l => l.Plan == plan))
             {
                 node.QueueFree();
                 _built.Remove(plan);

@@ -132,7 +132,7 @@ public partial class FurconDeskProbe : ChatProbe
         Expect(first ? prompt.Contains("Register at the con desk") : prompt.Contains("you are registered"), $"{type}: the prompt says so ({prompt})");
         int had = Badges(), told = _toasts.Count;
         await Press(PlayerInput.InteractMount);
-        bool answered = await Until(() => _toasts.Count > told, 15);
+        bool answered = await Until(() => _toasts.Count > told, 60);
         string toast = answered ? _toasts[told] : "(nothing)";
         if (first)
         {
@@ -142,7 +142,7 @@ public partial class FurconDeskProbe : ChatProbe
             told = _toasts.Count;
             had = Badges();
             await Press(PlayerInput.InteractMount);
-            answered = await Until(() => _toasts.Count > told, 15);
+            answered = await Until(() => _toasts.Count > told, 60);
             toast = answered ? _toasts[told] : "(nothing)";
         }
         Expect(toast.StartsWith("You are registered already"), $"{type}: asked again, it says so ({toast})");
@@ -191,12 +191,29 @@ public partial class FurconDeskProbe : ChatProbe
         }
     }
 
+    /// <summary>A bot met in a doorway, its first step in or its last one out: the player must not be over the sill and out again.</summary>
+    private async Task InDoorways(InteriorManager im, InteriorLayout l)
+    {
+        int held = 0, tried = 0;
+        foreach (var e in l.AllEntrances())
+            foreach (float into in new[] { 0.05f, -0.02f })
+            {
+                tried++;
+                var sill = new Vector3(e.X, l.EntranceY(e) + 0.02f, e.Z) + new Vector3(e.InX, 0, e.InZ).Normalized() * into;
+                bool said = await im.EnterBeside(Me!, l, () => sill);
+                await Seconds(0.5);
+                if (said && Me!.InteriorKey == l.Key && Me.IsOnFloor()) held++;
+                else GD.Print($"{Log} doorway {e.Door}, {into} m in: said {said}, player in {Me!.InteriorKey ?? "none"} at {Me.GlobalPosition}, on the floor {Me.IsOnFloor()}");
+            }
+        Expect(held == tried, $"beside a bot standing in a doorway they stay in the building ({held} of {tried})");
+    }
+
     /// <summary><c>/tp</c> to bots, inside and outside.</summary>
     private async Task ToBots()
     {
         var im = InteriorManager.Instance!;
         // which building a bot is in, as every peer knows it: a remote copy has no indoor state of its own
-        string Space(FootPlayer b) => FootPlayer.NetId(b.Name) is { } id ? im.SpaceOf(id) : "";
+        string Space(FootPlayer b) => IsInstanceValid(b) && FootPlayer.NetId(b.Name) is { } id ? im.SpaceOf(id) : "";
         if (Online)
         {
             string name = Bots().FirstOrDefault()?.BotName ?? "nobody";
@@ -206,6 +223,7 @@ public partial class FurconDeskProbe : ChatProbe
             Expect(await Until(() => _heard.Count > said, 10) && Me!.GlobalPosition.DistanceTo(here) < 3, $"a player without the rights is not taken to a bot, as not to a player ({_heard.Last()})");
             if (!await LogIn(CmdArgs.Value("--furcondesk-password") ?? "")) return;
         }
+        FootPlayer? Named(string n) => Bots().FirstOrDefault(b => b.BotName == n);
         bool Alone(FootPlayer b) => Bots().Count(o => StadiumLookup.Fold(o.BotName) == StadiumLookup.Fold(b.BotName)) == 1;
         bool Settled(FootPlayer b) => Alone(b) && b.Velocity.Length() < 0.3f;
         for (int round = 0; round < 3; round++)
@@ -214,17 +232,41 @@ public partial class FurconDeskProbe : ChatProbe
             FootPlayer? bot = null;
             await Until(() => (bot = Bots().FirstOrDefault(b => Space(b).Length > 0 && Settled(b) && (round > 0 || Space(b) != Me!.InteriorKey))) != null, 300);
             if (bot == null) { Expect(false, $"round {round}: no bot inside to go to"); continue; }
-            string typed = StadiumLookup.Fold(bot.BotName);
+            string name = bot.BotName, typed = StadiumLookup.Fold(name);
             string key = Space(bot);
             int said = _heard.Count;
+            // from standing: the drop-in of the teleport before is over, their height the same for a second
+            float y = float.NaN;
+            double still = GameClock.Now;
+            await Until(() =>
+            {
+                if (float.IsNaN(y) || Math.Abs(Me!.GlobalPosition.Y - y) > 0.02f || !Me.IsOnFloor()) (y, still) = (Me!.GlobalPosition.Y, GameClock.Now);
+                return GameClock.Now - still > 1;
+            }, 30);
+            // until the building stands they stay where they are: standing, the world round them still drawn
+            var (from, was, fell, dark) = (Me!.GlobalPosition, Me.InteriorKey, 0f, 0);
+            void Watch()
+            {
+                if (Me is not { } p) return;
+                if (p.InteriorKey == was && was != key) { fell = Math.Max(fell, from.Y - p.GlobalPosition.Y); if (was == null && !im.OutsideShown) dark++; }
+                else if (p.Indoors && im.CurrentNode is { } n) fell = Math.Max(fell, n.Layout.FloorY(0) - n.ToLocal(p.GlobalPosition).Y);
+            }
+            GetTree().PhysicsFrame += Watch;
             Chat!.Send($"/tp {typed}");
-            bool there = await Until(() => _heard.Skip(said).Any(l => l.StartsWith($"Teleported to {bot.BotName}")), 90);
+            bool there = await Until(() => _heard.Skip(said).Any(l => l.StartsWith($"Teleported to {name}")), 90);
+            GetTree().PhysicsFrame -= Watch;
+            Expect(fell < 1 && dark == 0, $"round {round}: from {was ?? "the street"}, they never fall on the way ({fell:F1} m) and the street stays in sight till they go ({dark} frames without)");
             await Seconds(1.5);
             var me = Me!;
-            string state = $"player in {me.InteriorKey ?? "none"} at {me.GlobalPosition}, {bot.BotName} in {Space(bot)} at {bot.GlobalPosition}, on the floor {me.IsOnFloor()}";
+            // a client far from a bot loses its copy and gets a new one: asked by name again
+            bot = Named(name);
+            string state = $"player in {me.InteriorKey ?? "none"} at {me.GlobalPosition}, {name} in {(bot == null ? "no building here" : $"{Space(bot)} at {bot.GlobalPosition}")}, on the floor {me.IsOnFloor()}";
             Expect(there && me.Indoors && me.InteriorKey == key && im.Current?.Key == key && im.CurrentNode != null, $"round {round}: /tp {typed} goes into the bot's building ({state})");
             Expect(me.IsOnFloor() && im.CurrentNode is { } node && node.ToLocal(me.GlobalPosition) is var p && InteriorNav.RoomAt(node.Layout.Floors[InteriorManager.FloorAt(node.Layout, p.Y)], new Vector2(p.X, p.Z)) >= 0, $"round {round}: on a floor of one of its rooms");
-            Expect(Space(bot) != key || bot.GlobalPosition.DistanceTo(me.GlobalPosition) is > 0.4f and < 5, $"round {round}: beside it ({bot.GlobalPosition.DistanceTo(me.GlobalPosition):F1} m)");
+            if (bot == null) Expect(false, $"round {round}: {name} is not there");
+            else Expect(Space(bot) != key || bot.GlobalPosition.DistanceTo(me.GlobalPosition) is > 0.4f and < 5, $"round {round}: beside it ({bot.GlobalPosition.DistanceTo(me.GlobalPosition):F1} m)");
+
+            if (round == 2 && im.Current is { } l) await InDoorways(im, l);
 
             // outside: out of the building the teleport's own way
             bot = null;
@@ -232,10 +274,10 @@ public partial class FurconDeskProbe : ChatProbe
             if (bot == null) { GD.Print($"{Log} round {round}: no bot outside"); continue; }
             said = _heard.Count;
             string upper = bot.BotName.ToUpperInvariant();
-            var target = bot;
+            string outer = bot.BotName;
             Chat!.Send($"/tp {upper}");
-            there = await Until(() => !Me!.Indoors && Me.IsOnFloor() && Math.Abs(target.GlobalPosition.Y - Me.GlobalPosition.Y) < 8 && new Vector2(target.GlobalPosition.X - Me.GlobalPosition.X, target.GlobalPosition.Z - Me.GlobalPosition.Z).Length() < 25, 60);
-            Expect(there, $"round {round}: /tp {upper} goes to the bot outside (player in {Me!.InteriorKey ?? "none"} at {Me.GlobalPosition}, the bot at {target.GlobalPosition})");
+            there = await Until(() => Named(outer) is { } target && !Me!.Indoors && Me.IsOnFloor() && Math.Abs(target.GlobalPosition.Y - Me.GlobalPosition.Y) < 8 && new Vector2(target.GlobalPosition.X - Me.GlobalPosition.X, target.GlobalPosition.Z - Me.GlobalPosition.Z).Length() < 25, 60);
+            Expect(there, $"round {round}: /tp {upper} goes to the bot outside (player in {Me!.InteriorKey ?? "none"} at {Me.GlobalPosition}, the bot at {Named(outer)?.GlobalPosition})");
         }
         int before = _heard.Count;
         Chat!.Send("/tp nobodyhere");

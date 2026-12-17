@@ -22,59 +22,84 @@ public partial class InteriorManager
         return GlobalPos.OfTile(door.Tile, e.DoorX + e.DoorOutX * 3, e.DoorY, e.DoorZ + e.DoorOutZ * 3);
     }
 
+    /// <summary>The plan being built for a player on their way in (<see cref="EnterBeside"/>): kept though nobody is in it yet.</summary>
+    private string? _awaited;
+
     /// <summary>
-    /// This peer's player into <paramref name="layout"/>, beside <paramref name="where"/> (a point of the plan's frame, asked again once the interior stands). False when
-    /// it could not be built in time or the player is no longer there to move: nothing has moved them inside then.
+    /// This peer's player into <paramref name="layout"/>, beside <paramref name="where"/> (a point of the plan's frame, asked again once the interior stands). Until it stands
+    /// the player stays where they are, on the street or in another building, free to walk. False when it could not be built in time, or they are no longer there or on
+    /// foot (nothing has moved them then), or they did not stay in.
     /// </summary>
     public async Task<bool> EnterBeside(FootPlayer player, InteriorLayout layout, Func<Vector3> where)
     {
         if (_entering || Origin == null || !_presenting) return false;
         _entering = true;
+        _awaited = layout.Key;
         try
         {
-            string door = layout.AllEntrances()[0].Door;
-            ReceivePlan(layout, door);
-            if (player.Indoors && player.InteriorKey != layout.Key) Leave(player);
+            ReceivePlan(layout, layout.AllEntrances()[0].Door);
+            if (!_built.ContainsKey(layout.Key)) BuildInterior(layout);
+            double until = RealClock.Now + 60;
+            while (IsInsideTree() && IsInstanceValid(player) && RealClock.Now < until && !_failed.Contains(layout.Key) && !(_built.TryGetValue(layout.Key, out var made) && made.Solid))
+                await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
+            if (!IsInsideTree() || !IsInstanceValid(player) || player.Ride != RideKind.OnFoot || player.Down != 0
+                || !_built.TryGetValue(layout.Key, out var built) || !built.Solid) return false;
+
+            // in one frame: the origin to the building, the player to the body's spot. The floor is there from the next physics step on
             player.LeaveLift();
             // a spawn still settling would put the body back on the ground
             foreach (var node in GetParent().GetChildren()) if (node is SpawnPoint pending) pending.QueueFree();
             var (e, n, _) = BeforeDoor(layout).Lv95;
             OriginShifter.Instance?.ShiftTo(e, n);
-            _current = layout;   // kept while it is built
-            BuildInterior(layout);
-            double until = RealClock.Now + 60;
-            while (IsInsideTree() && IsInstanceValid(player) && RealClock.Now < until && !(_built.TryGetValue(layout.Key, out var made) && made.Solid))
-                await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
-            if (!IsInstanceValid(player) || !_built.TryGetValue(layout.Key, out var built) || !built.Solid)
-            {
-                if (_current == layout && (!IsInstanceValid(player) || player.InteriorKey != layout.Key)) _current = null;
-                return false;
-            }
-            // the shape is in the space from the next step on: a ray asks it for a free spot
+            var them = PlacementFor(layout, Origin) * OffTheSill(layout, where(), 1.2f);
+            player.Velocity = Vector3.Zero;
+            player.CrossDoor(layout.Key, them + Vector3.Up * 0.05f, 0, Basis.Identity);
+            _current = layout;
+            // named by the plan, which the server knows as long as a bot is in it
+            if (Online) RpcId(1, MethodName.RequestCross, layout.Key, true);
+            else SetPlayerSpace(MyId, layout.Key);
+            Maintain();
             await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
             await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
-            var them = built.ToGlobal(where());
-            var at = FreeBeside(player, them);
+            if (!IsInstanceValid(player) || player.InteriorKey != layout.Key) return false;
+
+            // the rays know the moved building now: a step aside, looking at them
+            them = PlacementFor(layout, Origin) * OffTheSill(layout, where(), 1.2f);
+            var at = FreeBeside(player, them, layout, built);
             if (at.DistanceTo(them) < 0.5f) GD.Print($"[enter] no free floor beside plan point {built.ToLocal(them)}");
             var look = (them - at) with { Y = 0 };
             float yaw = look.LengthSquared() > 0.01f ? Mathf.Atan2(-look.X, -look.Z) : player.Rotation.Y;
             player.Velocity = Vector3.Zero;
             player.CrossDoor(layout.Key, at, yaw - player.Rotation.Y, Basis.Identity);
-            _current = layout;
-            if (Online) RpcId(1, MethodName.RequestCross, door, true);
-            else SetPlayerSpace(MyId, layout.Key);
-            Maintain();
             GD.Print($"[enter] {player.Name} beside someone in {layout.Key} ({layout.Type}), plan point {built.ToLocal(at)}");
             return true;
         }
-        finally { _entering = false; }
+        finally { _entering = false; _awaited = null; }
+    }
+
+    /// <summary>
+    /// <paramref name="at"/> (the plan's frame), or the point straight in from it when it is nearer than <paramref name="deep"/> to the sill of one of the building's doors: a
+    /// bot that has just walked in stands in the doorway, and a player put there is over the sill and out on the street again with their first step.
+    /// </summary>
+    public static Vector3 OffTheSill(InteriorLayout layout, Vector3 at, float deep)
+    {
+        foreach (var e in layout.AllEntrances())
+        {
+            if (Math.Abs(at.Y - layout.EntranceY(e)) > 1.2f) continue;
+            var inward = new Vector2(e.InX, e.InZ).Normalized();
+            var rel = new Vector2(at.X - e.X, at.Z - e.Z);
+            float into = rel.Dot(inward), along = Math.Abs(rel.Dot(new Vector2(-inward.Y, inward.X)));
+            if (into >= deep || into < -1f || along > e.Width / 2 + 0.3f) continue;
+            return at + new Vector3(inward.X, 0, inward.Y) * (deep - into);
+        }
+        return at;
     }
 
     /// <summary>
     /// The nearest place beside a body where another can stand: floor at its level, room for a body, no wall between (over a table is fine: someone seated at one has
     /// little else round them). Its own spot when there is none (bodies inside each other are eased apart).
     /// </summary>
-    private static Vector3 FreeBeside(FootPlayer player, Vector3 them)
+    private static Vector3 FreeBeside(FootPlayer player, Vector3 them, InteriorLayout layout, InteriorNode built)
     {
         var space = player.Space;
         var fits = new PhysicsShapeQueryParameters3D { Shape = new CapsuleShape3D { Radius = 0.3f, Height = 1.5f }, Exclude = [player.GetRid()] };
@@ -82,6 +107,8 @@ public partial class InteriorManager
             for (int i = 0; i < 12; i++)
             {
                 var spot = them + new Vector3(Mathf.Cos(i * Mathf.Tau / 12), 0, Mathf.Sin(i * Mathf.Tau / 12)) * far;
+                var local = built.ToLocal(spot);
+                if (OffTheSill(layout, local, 0.8f) != local) continue;
                 if (!Bots.BotRays.Clear(space, them + Vector3.Up * 1.4f, spot + Vector3.Up * 1.4f, player.GetRid())) continue;
                 var floor = Bots.BotRays.Cast(space, spot + Vector3.Up * 0.5f, spot + Vector3.Down * 0.5f, player.GetRid());
                 if (floor.Count == 0 || floor["collider"].AsGodotObject() is FootPlayer) continue;
@@ -97,7 +124,6 @@ public partial class InteriorManager
     {
         if (!Multiplayer.IsServer() || BotInterior(bot) is not var (layout, placement)) return false;
         string door = layout.AllEntrances()[0].Door;
-        _planKeys[door] = layout.Key;   // the client's crossing names it
         SendPlan(peer, layout, door);
         RpcId(peer, MethodName.GoBeside, door, placement.AffineInverse() * bot.GlobalPosition, name);
         return true;
