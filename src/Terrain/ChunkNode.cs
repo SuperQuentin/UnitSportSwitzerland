@@ -64,6 +64,9 @@ public partial class ChunkNode : Node3D
         if (_vineyardWalls != null)
             foreach (var cell in _vineyardWalls)
                 if (cell != null) cell.Visible = Shows(TileLayers.Buildings);
+        if (_vineyardStones != null)
+            foreach (var cell in _vineyardStones)
+                if (cell != null) cell.Visible = Shows(TileLayers.Buildings);
         if (_vineRows != null)
             foreach (var cell in _vineRows)
                 if (cell != null) cell.Visible = Shows(TileLayers.Trees);
@@ -532,16 +535,17 @@ public partial class ChunkNode : Node3D
         }
     }
 
-    private MeshInstance3D?[]? _vineyardWalls;
+    private MeshInstance3D?[]? _vineyardWalls, _vineyardStones;
     private MultiMeshInstance3D?[]? _vineRows;
 
     /// <summary>
-    /// The tile's vineyards (#2530): the terrace walls' and steps' prop mesh per 250 m cell, drawn to
-    /// <see cref="Vineyard.VineyardBuilder.WallsToM"/> past each cell's half diagonal, and the vine rows' MultiMesh per 50 m cell, to
+    /// The tile's vineyards (#2530): the terrace walls' plain faces and the steps' prop mesh per 250 m cell, drawn to
+    /// <see cref="Vineyard.VineyardBuilder.WallsToM"/> past each cell's half diagonal, the walls' stones per 125 m cell to
+    /// <see cref="Vineyard.VineyardBuilder.StonesToM"/>, and the vine rows' MultiMesh per 50 m cell, to
     /// <see cref="Vineyard.VineyardBuilder.VinesToM"/> past its half diagonal (shown with the trees). Null clears them. A row's
     /// MultiMesh is this tile's own, its module mesh is shared: only the MultiMesh is freed.
     /// </summary>
-    public void SetVineyard(ArrayMesh?[]? walls, MultiMesh?[]? rows)
+    public void SetVineyard(ArrayMesh?[]? walls, ArrayMesh?[]? stones, MultiMesh?[]? rows)
     {
         if (_vineyardWalls != null)
             foreach (var old in _vineyardWalls)
@@ -553,6 +557,16 @@ public partial class ChunkNode : Node3D
                 old.QueueFree();
             }
         _vineyardWalls = null;
+        if (_vineyardStones != null)
+            foreach (var old in _vineyardStones)
+            {
+                if (old == null) continue;
+                var mesh = old.Mesh;
+                old.Mesh = null;
+                mesh?.Dispose();
+                old.QueueFree();
+            }
+        _vineyardStones = null;
         if (_vineRows != null)
             foreach (var old in _vineRows)
             {
@@ -579,6 +593,24 @@ public partial class ChunkNode : Node3D
                 _vineyardWalls[c] = instance;
             }
         }
+        if (stones != null)
+        {
+            _vineyardStones = new MeshInstance3D?[stones.Length];
+            float range = Vineyard.VineyardBuilder.StonesToM + Vineyard.VineyardBuilder.StoneCellM * 0.71f;
+            for (int c = 0; c < stones.Length; c++)
+            {
+                if (stones[c] is not { } mesh) continue;
+                var instance = new MeshInstance3D
+                {
+                    Name = $"VineyardStones{c}", Mesh = mesh, Visible = Shows(TileLayers.Buildings),
+                    VisibilityRangeEnd = range, VisibilityRangeEndMargin = 10f,
+                    // a stone 2 cm proud of its face casts nothing worth a cascade
+                    CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+                };
+                AddChild(instance);
+                _vineyardStones[c] = instance;
+            }
+        }
         if (rows != null)
         {
             _vineRows = new MultiMeshInstance3D?[rows.Length];
@@ -590,6 +622,8 @@ public partial class ChunkNode : Node3D
                 {
                     Name = $"Vines{c}", Multimesh = multi, Visible = Shows(TileLayers.Trees),
                     VisibilityRangeEnd = range, VisibilityRangeEndMargin = 10f,
+                    // a vine's shade under its row is the cel light's: casting into the sun's cascades doubled what the rows cost
+                    CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
                 };
                 AddChild(instance);
                 _vineRows[c] = instance;
@@ -609,7 +643,7 @@ public partial class ChunkNode : Node3D
         SetStreetClutter(null, 0f);
         StreetLife = null;
         SetVillage(null);
-        SetVineyard(null, null);
+        SetVineyard(null, null, null);
         if (_buildingInstance?.Mesh is not { } mesh) return;
         _buildingInstance.Mesh = null;
         mesh.Dispose();

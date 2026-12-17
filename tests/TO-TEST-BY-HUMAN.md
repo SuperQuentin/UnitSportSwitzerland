@@ -2079,3 +2079,12 @@ In a window, Cartoon, `--date 2027-07-15 --occasion none`, at Chéserex (`--at 2
 - [ ] Walk along the street → hedges, fences and low walls line the gardens 1.6 m off the road, with a gate at each front door and an opening at each garage; walk into a fence → it stops you, walk through a gate → it does not
 - [ ] Drive a car along the street and into a hedge → it collides; drive up a gravel drive → no bump at its edge
 - [ ] Compare with `--noplotedges` at the same spot → only the plot edges, drives, paths and letterboxes differ
+
+## Vineyards: vine rows and terrace walls (PR [#2539](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2539), [#2530](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2530))
+
+In a window, Cartoon, `--date 2027-07-15 --time 11 --occasion none`, on the Corniche above Epesses (`--at 2546522,1149226`):
+- [ ] Walk off the road into the vines and along a terrace → you pass between the rows; the stone wall at the terrace's foot blocks you, and you can stand on its top
+- [ ] Drive a car off a track onto a terrace and toward a wall's face → it stops against the wall; driven over a wall's edge from above, it drops to the next terrace
+- [ ] Walk up a steep footpath through the vines → the concrete steps sit on the path, without floating or sinking
+- [ ] Fly at 30-80 m over Lavaux and Saillon → the rows end at about 75-110 m from the camera, a ring that reads as acceptable against the painted rows past it
+- [ ] With a pad and in VR, walk the same terrace → nothing new to press; the walls block as they do on foot

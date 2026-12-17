@@ -13,11 +13,13 @@ public static class VineyardPieces
     private static Color Shade(Color c, float k) => new(c.R * k, c.G * k, c.B * k, 0f);
 
     /// <summary>Lavaux's pale limestone and molasse; the Valais' grey schist.</summary>
-    private static readonly Color StoneVaud = C(0.70f, 0.66f, 0.57f), StoneValais = C(0.52f, 0.49f, 0.45f);
-    private static readonly Color Coping = C(0.76f, 0.74f, 0.69f), Concrete = C(0.72f, 0.71f, 0.67f);
+    private static readonly Color StoneVaud = C(0.60f, 0.57f, 0.50f), StoneValais = C(0.52f, 0.49f, 0.45f);
+    private static readonly Color Coping = C(0.68f, 0.66f, 0.62f), Concrete = C(0.72f, 0.71f, 0.67f);
     /// <summary>The top behind the coping: the next terrace's earth, close to the ground's vineyard tone.</summary>
     private static readonly Color Tread = C(0.50f, 0.52f, 0.28f);
-    private static readonly Color Leaf = C(0.30f, 0.52f, 0.17f), Bark = C(0.36f, 0.27f, 0.19f), Stake = C(0.56f, 0.51f, 0.44f);
+    private static readonly Color Leaf = C(0.25f, 0.44f, 0.14f), Bark = C(0.36f, 0.27f, 0.19f), Stake = C(0.50f, 0.40f, 0.28f);
+    /// <summary>The canopy's foot over the ground, m.</summary>
+    private const float Foot = 0.42f;
 
     /// <summary>The face goes this far under the foot, so it meets the ground whatever the lattice does between its points.</summary>
     public const float Sink = 0.3f;
@@ -30,10 +32,13 @@ public static class VineyardPieces
     /// courses following the wall; the top from the face back to the upper terrace, a stone coping then earth; the ends closed.
     /// Collided as its face and its top, so a walker or a car meets the wall and stands on the terrace above it.
     /// </summary>
-    public static void Wall(VillagePieces.Geo g, TerraceWall w, bool valais)
+    /// <param name="body">The face, the top and the ends (drawn far, and collided).</param>
+    /// <param name="stones">The stones over the face (drawn near only).</param>
+    public static void Wall(VillagePieces.Geo g, TerraceWall w, bool valais, bool body = true, bool stones = true)
     {
         var stone = valais ? StoneValais : StoneVaud;
-        var joint = Shade(stone, 0.45f);
+        // the face's own colour: the joints' near, and the whole wall's from afar, where the stones are not drawn
+        var joint = Shade(stone, 0.62f);
         int n = w.Count;
         for (int i = 0; i + 1 < n; i++)
         {
@@ -42,6 +47,8 @@ public static class VineyardPieces
             var out0 = (f0 - k0).Normalized();
             var out1 = (f1 - k1).Normalized();
             Vector3 P(Vector2 p, float y) => new(p.X, y, p.Y);
+            if (body)
+            {
             // the face
             g.Quad(P(f0, b0), P(f1, b1), P(f1, t1), P(f0, t0), joint);
             if (g.Collision) Face(g, P(f0, b0), P(f1, b1), P(f1, t1 + CapLift), P(f0, t0 + CapLift));
@@ -52,7 +59,8 @@ public static class VineyardPieces
             g.Quad(P(c0, t0 + CapLift), P(c1, t1 + CapLift), P(k1, t1 + CapLift), P(k0, t0 + CapLift), Tread);
             g.Quad(P(f0, t0), P(f1, t1), P(f1, t1 + CapLift), P(f0, t0 + CapLift), Shade(Coping, 0.8f));
             if (g.Collision) Face(g, P(f0, t0 + CapLift), P(f1, t1 + CapLift), P(k1, t1 + CapLift), P(k0, t0 + CapLift));
-            if (!g.Mesh) continue;
+            }
+            if (!g.Mesh || !stones) continue;
             // the stones: courses about 0.4 m, stones 0.5-0.9 m, staggered, 2 cm proud of the face
             float len = f0.DistanceTo(f1);
             if (len < 0.2f) continue;
@@ -83,6 +91,7 @@ public static class VineyardPieces
             }
         }
         // the ends: the riser's ramp under the top, seen from the side
+        if (body)
         foreach (int i in (ReadOnlySpan<int>)[0, n - 1])
         {
             var f = w.Front[i];
@@ -125,8 +134,9 @@ public static class VineyardPieces
 
     /// <summary>
     /// The vine row module's geometry: <see cref="VineyardPlan.ModulePlants"/> plants trained on wires along +X from 0 to 1 (a unit
-    /// length the instance scales to its row's), each on a short trunk beside its stake, its canopy a leafy hedge 0.55-1.45 m up;
-    /// metres in Y and Z. Each plant varies a little in height, girth and green.
+    /// length the instance scales to its row's), each on a short trunk beside its stake; their canopy one leafy hedge 0.42-1.32 m up,
+    /// fuller and higher over each plant and pinched between them, varying a little in height, girth and green; metres in Y and Z.
+    /// About 150 triangles.
     /// </summary>
     public static PierMeshBuilder.MeshData ModuleData()
     {
@@ -135,50 +145,54 @@ public static class VineyardPieces
         int plants = VineyardPlan.ModulePlants;
         float pitch = L / plants;
         // the canopy's profile, (z, y), round from its foot
-        (float Z, float Y)[] profile = [(-0.11f, 0.55f), (-0.29f, 0.88f), (-0.24f, 1.28f), (0f, 1.45f), (0.24f, 1.28f), (0.29f, 0.88f), (0.11f, 0.55f)];
+        (float Z, float Y)[] profile = [(-0.09f, Foot), (-0.25f, 0.84f), (0f, 1.32f), (0.25f, 0.84f), (0.09f, Foot)];
         Vector3 U(float x, float y, float z) => new(x / L, y, z);
+        // the rings along the hedge: each plant's middle full, the gaps between plants pinched
+        int rings = plants * 2 + 1;
+        var rx = new float[rings];
+        var rh = new float[rings];
+        var rw = new float[rings];
+        var rc = new float[rings];
+        for (int k = 0; k < rings; k++)
+        {
+            uint hsh = (uint)(k * 2654435761u) ^ 0x9e3779b9u;
+            float j = (hsh & 255) / 255f, j2 = ((hsh >> 8) & 255) / 255f, j3 = ((hsh >> 16) & 255) / 255f;
+            rx[k] = k * pitch * 0.5f;
+            bool middle = (k & 1) == 1;
+            rh[k] = middle ? 0.92f + j * 0.16f : 0.78f + j * 0.08f;
+            rw[k] = middle ? 0.9f + j2 * 0.25f : 0.7f + j2 * 0.12f;
+            rc[k] = 0.86f + j3 * 0.2f;
+        }
+        Vector3 Ring(int k, int p) => U(rx[k], Foot + (profile[p].Y - Foot) * rh[k], profile[p].Z * rw[k]);
+        for (int k = 0; k + 1 < rings; k++)
+        {
+            var leaf = Shade(Leaf, (rc[k] + rc[k + 1]) * 0.5f);
+            for (int p = 0; p + 1 < profile.Length; p++)
+            {
+                float y = (profile[p].Y + profile[p + 1].Y) * 0.5f;
+                // lit from above: the top faces light, the underside dark
+                float up = y > 1.0f ? 1.15f : 0.7f;
+                g.Quad(Ring(k, p), Ring(k + 1, p), Ring(k + 1, p + 1), Ring(k, p + 1), Shade(leaf, up));
+            }
+        }
+        // the hedge's ends
+        foreach (int k in (ReadOnlySpan<int>)[0, rings - 1])
+            for (int p = 1; p + 1 < profile.Length; p++)
+                g.Tri(Ring(k, 0), Ring(k, p), Ring(k, p + 1), Shade(Leaf, 0.75f));
+        // the trunks and stakes
         for (int p = 0; p < plants; p++)
         {
             float x = (p + 0.5f) * pitch;
-            uint hsh = (uint)(p * 2654435761u) ^ 0x9e3779b9u;
-            float hk = 0.9f + (hsh & 255) / 255f * 0.2f, wk = 0.88f + ((hsh >> 8) & 255) / 255f * 0.24f, ck = 0.9f + ((hsh >> 16) & 255) / 255f * 0.18f;
-            // the trunk and the stake
-            Post(g, x, 0.035f, 0.62f, Bark, U);
-            Post(g, x + 0.14f, 0.022f, 1.55f, Stake, U);
-            // the canopy
-            float x0 = x - pitch * 0.48f, x1 = x + pitch * 0.48f;
-            var leaf = Shade(Leaf, ck);
-            for (int k = 0; k + 1 < profile.Length; k++)
-            {
-                var (za, ya) = profile[k];
-                var (zb, yb) = profile[k + 1];
-                za *= wk; zb *= wk;
-                ya = 0.55f + (ya - 0.55f) * hk;
-                yb = 0.55f + (yb - 0.55f) * hk;
-                // lit from above: the top faces light, the underside dark
-                float up = (yb + ya) * 0.5f > 1.2f ? 1.18f : (ya < 0.6f || yb < 0.6f) ? 0.62f : 0.92f;
-                g.Quad(U(x0, ya, za), U(x1, ya, za), U(x1, yb, zb), U(x0, yb, zb), Shade(leaf, up));
-            }
-            // the ends: a fan over the profile, closing the canopy where the plants meet
-            foreach (float xe in (ReadOnlySpan<float>)[x0, x1])
-                for (int k = 1; k + 1 < profile.Length; k++)
-                {
-                    Vector3 Q(int j) => U(xe, 0.55f + (profile[j].Y - 0.55f) * hk, profile[j].Z * wk);
-                    g.Tri(Q(0), Q(k), Q(k + 1), Shade(leaf, 0.8f));
-                }
+            Post(g, x, 0.04f, Foot + 0.05f, Bark, U);
+            Post(g, x + 0.14f, 0.03f, 1.45f, Stake, U);
         }
         return new PierMeshBuilder.MeshData(g.Vertices.ToArray(), g.Colors.ToArray(), g.Indices.ToArray());
     }
 
+    /// <summary>A post as two crossed quads (the prop material draws both faces): four triangles where a box is eight.</summary>
     private static void Post(VillagePieces.Geo g, float x, float half, float height, Color col, Func<float, float, float, Vector3> u)
     {
-        ReadOnlySpan<(float X, float Z)> corners = [(-1, -1), (1, -1), (1, 1), (-1, 1)];
-        for (int k = 0; k < 4; k++)
-        {
-            var (ax, az) = corners[k];
-            var (bx, bz) = corners[(k + 1) % 4];
-            g.Quad(u(x + ax * half, -0.15f, az * half), u(x + bx * half, -0.15f, bz * half), u(x + bx * half, height, bz * half),
-                u(x + ax * half, height, az * half), Shade(col, k % 2 == 0 ? 1f : 0.8f));
-        }
+        g.Quad(u(x - half, -0.15f, 0), u(x + half, -0.15f, 0), u(x + half, height, 0), u(x - half, height, 0), col);
+        g.Quad(u(x, -0.15f, -half), u(x, -0.15f, half), u(x, height, half), u(x, height, -half), Shade(col, 0.8f));
     }
 }

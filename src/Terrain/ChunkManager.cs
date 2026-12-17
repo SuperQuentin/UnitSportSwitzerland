@@ -486,7 +486,7 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
         ArrayMesh?[]? BuildingProxies = null, ArrayMesh?[]? RoadCells = null, ArrayMesh?[]? RoadPaintCells = null,
         StopBuilder.Spot[]? StopSpots = null, ArrayMesh?[]? StreetLightCells = null, ArrayMesh?[]? Village = null,
         ArrayMesh?[]? ClutterCells = null, StreetLife? StreetLife = null,
-        ArrayMesh?[]? VineyardWalls = null, MultiMesh?[]? VineRows = null);
+        ArrayMesh?[]? VineyardWalls = null, ArrayMesh?[]? VineyardStones = null, MultiMesh?[]? VineRows = null);
 
     private Material? _roadMaterial;
     private Material? _buildingMaterial;
@@ -1698,7 +1698,7 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
                     EnsureNode(result.Id, state).SetVillage(result.Village);
                 // the vineyards' walls and rows (#2530), or none, likewise
                 if (result.VineyardWalls != null || result.VineRows != null || state.HasBuildings)
-                    EnsureNode(result.Id, state).SetVineyard(result.VineyardWalls, result.VineRows);
+                    EnsureNode(result.Id, state).SetVineyard(result.VineyardWalls, result.VineyardStones, result.VineRows);
                 // what was asked for, not what came back: a tile with no buildings at all (the lake)
                 // has no cells to show, and recording that as "not cells" rebuilt it forever
                 state.BuildingCells = state.PendingCells;
@@ -2278,6 +2278,8 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
             foreach (var cell in r.Village) cell?.Dispose();
         if (r.VineyardWalls != null)
             foreach (var cell in r.VineyardWalls) cell?.Dispose();
+        if (r.VineyardStones != null)
+            foreach (var cell in r.VineyardStones) cell?.Dispose();
         if (r.VineRows != null)
             foreach (var cell in r.VineRows) cell?.Dispose();
         if (r.Cranes != null)
@@ -2562,7 +2564,7 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
                 Interiors.DoorSpot[]? doors = null;
                 ArrayMesh? siteMesh = null;
                 ArrayMesh?[]? villageMesh = null;
-                ArrayMesh?[]? vineyardWalls = null;
+                ArrayMesh?[]? vineyardWalls = null, vineyardStones = null;
                 MultiMesh?[]? vineRows = null;
                 Construction.CraneRig[]? craneRigs = null;
                 Vector3[]? siteFaces = null;
@@ -2750,6 +2752,8 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
                                 ct.ThrowIfCancellationRequested();
                                 if (vineyard.WallCells is { } wallData)
                                     vineyardWalls = wallData.Select(c => c is { } d ? ChunkNode.ToPropMesh(d, pierMaterial!) : null).ToArray();
+                                if (vineyard.StoneCells is { } stoneData)
+                                    vineyardStones = stoneData.Select(c => c is { } d ? ChunkNode.ToPropMesh(d, pierMaterial!) : null).ToArray();
                                 if (vineyard.Vines is { } vineCells)
                                     vineRows = Vineyard.VineyardBuilder.MultiMeshes(vineCells, pierMaterial!);
                                 if (wantCollision && vineyard.Faces.Length > 0)
@@ -2922,7 +2926,7 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
                     buildingCells, occluders?.Vertices, occluders?.Indices, siteMesh, craneRigs, plannedPits, signNames,
                     BuildingProxies: buildingProxies, RoadCells: roadCellMeshes, RoadPaintCells: roadPaintCells, StopSpots: stopSpots,
                     StreetLightCells: streetLightCells, Village: villageMesh, ClutterCells: clutterCells, StreetLife: streetLife,
-                    VineyardWalls: vineyardWalls, VineRows: vineRows));
+                    VineyardWalls: vineyardWalls, VineyardStones: vineyardStones, VineRows: vineRows));
             }
             catch (OperationCanceledException)
             {

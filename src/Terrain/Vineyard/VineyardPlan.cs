@@ -158,7 +158,8 @@ public static class VineyardPlan
             for (int c = 4; c < S - 4; c++)
             {
                 int i = r * S + c;
-                if ((f[i] & FNearVine) == 0 || (f[i] & (FWayWide | FBuilding)) != 0) continue;
+                // risers beside ways count too: the vines keep off them; only the walls leave a way's banks to the road
+                if ((f[i] & FNearVine) == 0) continue;
                 var g = Gradient(h, c, r);
                 float s = g.Length();
                 if (s < RiserSlope) continue;
@@ -263,7 +264,7 @@ public static class VineyardPlan
         var skel = new bool[S * S];
         int any = 0;
         for (int i = 0; i < f.Length; i++)
-            if ((f[i] & FRiser) != 0) { skel[i] = true; any++; }
+            if ((f[i] & (FRiser | FWayWide | FBuilding)) == FRiser) { skel[i] = true; any++; }
         var walls = new List<TerraceWall>();
         if (any == 0) return walls;
         Thin(skel);

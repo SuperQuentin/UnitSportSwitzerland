@@ -15,23 +15,31 @@ public static class VineyardBuilder
     /// <summary>Off for a before/after comparison (<c>--novineyards</c>).</summary>
     public static bool Enabled = !Core.CmdArgs.Has("--novineyards");
 
-    /// <summary>The walls' and steps' cells: <see cref="Cells"/>² of <see cref="CellM"/> m, drawn to <see cref="WallsToM"/>.</summary>
+    /// <summary>The walls' plain faces and tops and the steps: <see cref="Cells"/>² cells of <see cref="CellM"/> m, drawn to
+    /// <see cref="WallsToM"/> past their half diagonal.</summary>
     public const int Cells = 4;
     public const float CellM = 250f;
-    public const float WallsToM = 350f;
+    public const float WallsToM = 300f;
+
+    /// <summary>The walls' stones: <see cref="StoneCells"/>² cells of <see cref="StoneCellM"/> m, drawn to <see cref="StonesToM"/> past
+    /// their half diagonal (a Lavaux tile's stones are some 200,000 triangles; from farther the plain face reads the same).</summary>
+    public const int StoneCells = 8;
+    public const float StoneCellM = 125f;
+    public const float StonesToM = 60f;
 
     /// <summary>The vines' cells: <see cref="VineCells"/>² of <see cref="VineCellM"/> m, each drawn to <see cref="VinesToM"/> past its
     /// half diagonal (so every row within that reach is drawn); past them the ground's own painted rows carry on.</summary>
     public const int VineCells = 20;
     public const float VineCellM = 50f;
-    public const float VinesToM = 75f;
+    public const float VinesToM = 62f;
 
     private const int FloatsPerInstance = 16;
 
     /// <summary>One vine cell: its MultiMesh buffer (12 transform floats, 4 colour floats an instance), count and bounds.</summary>
     public sealed record VineCell(float[] Buffer, int Count, Aabb Bounds);
 
-    public sealed record Result(PierMeshBuilder.MeshData?[]? WallCells, Vector3[] Faces, VineCell?[]? Vines, VineyardLayout Layout);
+    public sealed record Result(PierMeshBuilder.MeshData?[]? WallCells, PierMeshBuilder.MeshData?[]? StoneCells, Vector3[] Faces,
+        VineCell?[]? Vines, VineyardLayout Layout);
 
     // a tile's plan, kept while its decoded grid is: the LOD and collision rebuilds read the same grid, cover and roads
     private sealed record Memo(byte[] Cover, RoadTile? Roads, bool WallsOnly, VineyardLayout Layout);
@@ -68,25 +76,38 @@ public static class VineyardBuilder
 
         var faces = new VillagePieces.Geo { Mesh = false, Collision = collision };
         var cells = mesh ? new VillagePieces.Geo?[Cells * Cells] : null;
+        var stoneCells = mesh ? new VillagePieces.Geo?[StoneCells * StoneCells] : null;
         int CellOf(Vector2 p) => Math.Clamp((int)(p.Y / CellM), 0, Cells - 1) * Cells + Math.Clamp((int)(p.X / CellM), 0, Cells - 1);
+        int StoneCellOf(Vector2 p) =>
+            Math.Clamp((int)(p.Y / StoneCellM), 0, StoneCells - 1) * StoneCells + Math.Clamp((int)(p.X / StoneCellM), 0, StoneCells - 1);
         foreach (var w in layout.Walls)
         {
-            if (cells != null) VineyardPieces.Wall(cells[CellOf(w.Front[w.Count / 2])] ??= new VillagePieces.Geo { Collision = false }, w, valais);
+            var mid = w.Front[w.Count / 2];
+            if (cells != null) VineyardPieces.Wall(cells[CellOf(mid)] ??= new VillagePieces.Geo { Collision = false }, w, valais, stones: false);
+            if (stoneCells != null)
+                VineyardPieces.Wall(stoneCells[StoneCellOf(mid)] ??= new VillagePieces.Geo { Collision = false }, w, valais, body: false);
             if (collision) VineyardPieces.Wall(faces, w, valais);
         }
-        PierMeshBuilder.MeshData?[]? wallCells = null;
+        PierMeshBuilder.MeshData?[]? wallCells = null, stoneData = null;
         VineCell?[]? vines = null;
         if (cells != null)
         {
             foreach (var s in layout.Steps)
                 VineyardPieces.Steps(cells[CellOf(s.At)] ??= new VillagePieces.Geo { Collision = false }, s);
-            wallCells = new PierMeshBuilder.MeshData?[cells.Length];
-            for (int c = 0; c < cells.Length; c++)
-                if (cells[c] is { Indices.Count: > 0 } g)
-                    wallCells[c] = new PierMeshBuilder.MeshData(g.Vertices.ToArray(), g.Colors.ToArray(), g.Indices.ToArray());
+            wallCells = Data(cells);
+            stoneData = Data(stoneCells!);
             vines = Pack(layout.Rows);
         }
-        return new Result(wallCells, faces.Faces.ToArray(), vines, layout);
+        return new Result(wallCells, stoneData, faces.Faces.ToArray(), vines, layout);
+    }
+
+    private static PierMeshBuilder.MeshData?[] Data(VillagePieces.Geo?[] cells)
+    {
+        var data = new PierMeshBuilder.MeshData?[cells.Length];
+        for (int c = 0; c < cells.Length; c++)
+            if (cells[c] is { Indices.Count: > 0 } g)
+                data[c] = new PierMeshBuilder.MeshData(g.Vertices.ToArray(), g.Colors.ToArray(), g.Indices.ToArray());
+        return data;
     }
 
     /// <summary>The rows' instances by cell, in Godot's packed MultiMesh layout.</summary>
