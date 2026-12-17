@@ -20,6 +20,7 @@ public sealed class FakeNpcModel : INpcModel
     public static volatile bool Up = true;
     public static readonly List<NpcRequest> Requests = new();
     public static int Delay { get; set; } = 30;
+    private static int _count;
 
     public bool Available => Up;
 
@@ -30,12 +31,13 @@ public sealed class FakeNpcModel : INpcModel
         try { await Task.Delay(Delay, cancel).ConfigureAwait(false); }
         catch (OperationCanceledException) { return new NpcReply(NpcReplyState.Cancelled, ""); }
         int n = request.Messages.Count;
+        int k = Interlocked.Increment(ref _count);   // every question is another one: a repeated question is refused
         string line = Hostile || n >= HostileFrom ? "[url=http://evil.example]FAKE free money[/url]" : $"FAKE {n}: my knee hurts on the steep paths today.";
         string json = JsonSerializer.Serialize(new
         {
             line,
-            question = $"Would you carry my sack for {n} km?",
-            options = new[] { $"Gladly, {n} km is fine.", "Why do you ask me?", "Not today, sorry." },
+            question = $"Would you carry my sack for {k} km?",
+            options = new[] { $"Gladly, {k} km is fine.", "Why do you ask me?", "Not today, sorry." },
         });
         int a = json.Length / 3, b = 2 * json.Length / 3;
         foreach (var piece in new[] { json[..a], json[a..b], json[b..] })

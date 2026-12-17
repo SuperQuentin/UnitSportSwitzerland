@@ -206,6 +206,7 @@ public partial class NpcTalk : Node
             _modelKey = key;
             _model = NpcModelHost.Current;
             _warmed = false;
+            _engine?.DropPrepared();   // what the old model wrote ahead is not used
         }
         if (!_warmed) WarmUp();
         if (_networked && !_server) TellModelState();

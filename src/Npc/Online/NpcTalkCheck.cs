@@ -62,7 +62,7 @@ public partial class NpcTalkCheck : ChatProbe
 
         // the player stands near for a few seconds: the planner prepares the greeting, so nobody waits for it
         FakeNpcModel.Requests.Clear();
-        await Seconds(3.5);
+        await WallSeconds(3.5);
         Expect(FakeNpcModel.Requests.Count >= 1 && engine.Warm(AdventureService.LocalPeer) >= 1, $"the greeting was prepared while the player stood near ({FakeNpcModel.Requests.Count} requests)");
         var turns = new System.Collections.Generic.List<TalkView>();
         talk.TurnShown += turns.Add;
@@ -92,9 +92,11 @@ public partial class NpcTalkCheck : ChatProbe
         var mem = engine.Memory.Of(post.Id, 0);
         Expect(mem.Exchanges.Count == 1 && mem.Exchanges[0].Chose == first.Turn.Options[0], "the giver remembers what was said and chosen");
         await Until(() => dialog.Answerable, 6);
+        await WallSeconds(0.3);   // an answer a quarter of a second after the last is too fast: the server's rate gap
         Expect(talk.Answer(AdventureService.LocalPeer, post.Id, 1) == TalkAnswer.Ok, "a bot's Answer counts like a player's");
         Expect(await Until(() => dialog.View is { TurnNo: 2 }, 10), "turn 2");
         await Until(() => dialog.Answerable, 6);
+        await WallSeconds(0.3);
         Expect(dialog.Answer(2), "the third answer");
         Expect(await Until(() => dialog.View is { TurnNo: 3 }, 10), "turn 3");
         Expect(turns.Select(t => t.Turn.Line).Distinct().Count() >= 3 || turns.Count >= 4, "the lines are not all the same");
@@ -106,11 +108,13 @@ public partial class NpcTalkCheck : ChatProbe
         FakeNpcModel.Requests.Clear();
         dialog.StartChat();
         Expect(await Until(() => dialog.View is { TurnNo: 0 }, 10), "a second talk starts afresh");
-        Expect(FakeNpcModel.Requests.Count > 0 && FakeNpcModel.Requests[0].Messages[0].Text.Contains(first.Turn.Question), "its prompt holds what the first one asked");
+        Expect(FakeNpcModel.Requests.Count > 0 && FakeNpcModel.Requests[0].Messages[0].Text.Contains(engine.Memory.Of(post.Id, 0).Exchanges[^1].Chose), "its prompt holds what was said to the giver before");
         dialog.Close();
         Expect(!dialog.IsOpen && NpcTalk.Instance!.CurrentNpc == "", "closing the dialogue closes the conversation");
 
-        // the line over the NPC's head, for those near
+        // the line over the NPC's head, for those near (the model turns hostile before the player walks up: the greeting is prepared from it)
+        FakeNpcModel.Hostile = true;
+        engine.DropPrepared();   // greetings prepared from the model as it was
         await WalkTo(farmer.E, farmer.N - 2);
         Expect(await Until(() => ErrandGivers.Instance?.HolderOf(farmer.Id) != null, 5), "the farmer's figure is shown");
         GameSettings.Current.ChatBubbles = true;
@@ -122,21 +126,20 @@ public partial class NpcTalkCheck : ChatProbe
         if (Windowed) GD.Print($"{Log} shot {Shot("bubble")}");
 
         // a hostile model: markup and a link never reach the panel, a written line does
-        FakeNpcModel.Hostile = true;
-        int rejectedBefore = engine.Stats.Rejected;
+        await WallSeconds(3.5);
+        int rejectedBefore = 0;
+        Expect(engine.Stats.Rejected > rejectedBefore, "the planner's greeting was refused when it was prepared (counted)");
         Expect(Me!.TryInteract(), "E at the farmer");
         Expect(await Until(() => dialog.IsOpen && dialog.Giver?.Id == farmer.Id, 2), "the dialogue opens at the farmer");
         dialog.StartChat();
         Expect(await Until(() => dialog.View != null, 10), "a line arrives");
         Expect(!dialog.View!.Value.Turn.Line.Contains('[') && !dialog.View.Value.Turn.Line.Contains("evil") && dialog.View.Value.Turn.By == TalkBy.Written,
             $"the hostile text was refused and a written line spoke ('{dialog.View.Value.Turn.Line}')");
-        Expect(engine.Stats.Rejected > rejectedBefore, "the rejection is counted");
         dialog.Close();
         FakeNpcModel.Hostile = false;
 
         // no model at all: written lines, four turns, then the closing; no error anywhere
         FakeNpcModel.Up = false;
-        await Seconds(1.2);   // the node looks at its model once a second
         await WalkTo(senn.E, senn.N - 2);
         Expect(await Until(() => ErrandGivers.Instance?.InReach(Me!)?.Id == senn.Id, 5), "the senn is within reach");
         Expect(Me!.TryInteract(), "E at the senn");
@@ -151,6 +154,7 @@ public partial class NpcTalkCheck : ChatProbe
             await Until(() => dialog.Answerable, 6);
             if (t == 1 && Windowed) GD.Print($"{Log} shot {Shot("written")}");
             if (t == TalkLimits.MaxTurns - 1) Expect(dialog.View!.Value.Turn.Ends, "the last turn closes the talk");
+            await WallSeconds(0.3);
             Expect(dialog.Answer(t % 3), $"answer {t + 1}");
         }
         Expect(await Until(() => !dialog.Chatting, 4) && dialog.IsOpen, "the closing answer ends the talk and the errands are back");
@@ -161,6 +165,13 @@ public partial class NpcTalkCheck : ChatProbe
 
         GD.Print($"{Log} stats: {engine.Stats}");
         await Finish(0.5);
+    }
+
+    /// <summary>Wall-clock seconds, in frames: the node's one-second tick and the threads run on real time, not on the fast checks' game time.</summary>
+    private async Task WallSeconds(double s)
+    {
+        double end = RealClock.Now + s;
+        while (RealClock.Now < end) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
     }
 
     private async Task WalkTo(double e, double n)

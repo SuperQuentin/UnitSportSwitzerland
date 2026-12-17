@@ -162,6 +162,18 @@ public sealed class TalkEngine : IDisposable
         foreach (var (peer, npc) in prepare) Prepare(peer, npc);
     }
 
+    /// <summary>The model changed (or went away): the greetings prepared from the old one are not used. Conversations going on are left alone.</summary>
+    public void DropPrepared()
+    {
+        lock (_gate)
+            foreach (var s in _sessions.Values.Where(x => x.Viewers.Count == 0 && x.Turn == null && x.Greeting != null))
+            {
+                Cancel(s);
+                s.Greeting = null;
+                s.Lead = 0;
+            }
+    }
+
     public void PeerGone(long peer)
     {
         string? npc;
