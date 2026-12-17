@@ -26,3 +26,16 @@ Plan: `docs/plans/paint-arena-phase2.md` sections 6, 7, 9. Code in `src/PaintAre
   is refused, C opens a second match and floods (answered 5 of 60), A starts and A and B are told every phase on the stamps' clock, A leaves, the opener
   passes to B, C joins B's match, B's process is killed (`OS.Kill`) and the role passes to C; a server without the flag refuses. `SHOTS=1` takes the tab's
   pictures into `test_output/paint_lobby/`.
+
+## Frame hitches at the countdown, and the stamps check (#2408)
+
+- **A freeze of 0.8 to 1 s at the countdown** (server and every client: `[paint] long frame: 866 ms in Countdown`) was `ArenaLayout.ById`, which rebuilt Dorfplatz (0.8 s, O(cells x boxes)) on every
+  call. The layout is immutable: it is built once (`Lazy`), and `ArenaLayout.Prebuild()` builds it on a worker thread at server start (`--paintmatch`) and when a client is told the arena is on.
+  Measured: the server's `layout` 840 ms became 0, the client's `Enter received: layout` 900 to 1000 ms became 0, the countdown frame 1032 ms became ~100 ms (the build of the body itself,
+  `built in 85 ms: shift 17, arena 16, tree 2, play 52`). The sound banks are synthesised one per frame during the countdown (`PaintSounds.Warm`), never in the middle of Playing.
+- **`[paint] long frame` lines** (a real frame over 100 ms in a match phase) say `busy` (the process used at least half the frame on a CPU: the game's own work) or `starved` (it did not:
+  the machine ran something else; probe runs only). Counters `Hitches`, `BusyHitches`, `PlayingHitches`, `BusyPlayingHitches`, `WorstFrameMs`, `WorstPlayingMs` are on `PaintManager`.
+  On this machine with other sessions' games running, almost every long frame in Playing is `starved`.
+- **Stamps check** (`PaintNetProbe.CheckStamps`): each phase's arrival is compared with ITS OWN stamp (`PlayingAt - countdown`, `PlayingAt`, `EndsAt`, `RevealEnds`), late by at most
+  `--stampslack` (3 simulated seconds), never early. It used to compare differences of arrival times, which double-count one hitch (late countdown arrival = a short play), and said nothing about
+  which clock was wrong.

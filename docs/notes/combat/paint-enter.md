@@ -36,3 +36,6 @@ Behind `--paintmatch`. The server runs one `PaintMatch` per game from its countd
 - **Verified** (Windows, one heavy job at a time, retried on RAM-floor stops): `tools/paintcheck.sh` lobby, arena, kill, crash and pictures in the flat frame; kill, crash, arena and lobby in `--frame earth`
   (the first earth lobby run failed one probe race and passed after the fix). `--paintcheck`, `--paintturn 37`, `--voidcheck`, `--ownbodycheck`, `versteckisnetcheck.sh`, `adventurenetcheck.sh`.
   Not run: the pictures in the earth frame, `moonnetcheck`/`orbitnetcheck`.
+
+- **Build cost of an entry** (#2408): `[paint] entered match N ... (built in 85 ms: shift, arena, into the tree, play)` in the client log; the layout is prebuilt off the main thread
+  (`ArenaLayout.Prebuild`, see `paint-lobby`). The Match probe's Z leaves in the reveal BEFORE it waits for the others' numbers: a leave after the results began shows no "(left)".

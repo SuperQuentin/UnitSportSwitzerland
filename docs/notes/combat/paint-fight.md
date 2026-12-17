@@ -24,3 +24,20 @@ The server owns the paint, the health, the tank and the respawn; a client only p
 - **Checks.** `tools/paintcheck.sh` phase `fight` (probe roles P U X I J in `PaintNetProbe.Fight.cs`; `LAG=40,15` for the lag; `PICS=1` for the pictures in `test_output/paint_fight/`);
   unit tests in `PaintNetStateTests`. Protocol 108 is a placeholder number: re-check it when merging.
 - **Bots.** Every action is on `PaintIntent`; a bot needs the server path `PaintMatch.Fire/Claim/Moved` driven from the server (row in `bots/bot-capability-map`).
+
+## Shooting from the dive, judged on the dive edge (#2408)
+
+Rule `PaintShootDive` (client, in `PaintPlay.Begin`, so a bot gets it through the intent too): fire with the dive key held pops out of the paint, shoots, and goes back under.
+- **The server cannot judge a shot against "the pose now"**: the pose rides `PaintPoseBits` at 30 Hz on another channel than the fire message and can land ~0.1 s after the pop, while
+  `PopUpReady` is 0.1 s. A loose time window either refuses a legitimate first shot or lets a hidden one through.
+- **Dive-edge counter** (`PaintPose.Edge`, 4 bits, mod 16, bits 19..22 of the pose): `FootPlayer.PaintEdge` is incremented on every dive flip, and each `FireMsg` carries the edge it
+  was fired from (`FireMsg.Edge`, size 13). `PaintRules.ShotEdge` gives Ok (that edge's pose says up), Diving (it says down, or the edge is stale/forged) or Hold (the edge is 1..3 ahead of
+  the last pose seen: the pose has not arrived). A held shot waits at most `ShotHoldMax` (0.4 s), at most 4 per player (claims for a held shot wait too), and is replayed by
+  `PaintMatch.Tick` when the pose lands; held out it is refused as `fire:Diving`. A shot from the edge BEFORE the successor's pose by up to `EdgeGrace` (0.5 s) is still Ok (the player dived back
+  under after shooting; the older edge was up).
+- **Remote peers**: a shooter is drawn up for `PaintRemote.ShotShowSeconds` after each shot it is told of (`Other.ShotAt`), so no shot comes out of nothing; pop and dive sounds are played
+  by the owner's own body only (`PaintPlay.BodySounds`), so there is no sound spam.
+- **Check**: `tools/paintcheck.sh` phase `fight`: P dives in its own paint, shoots with the dive held, hides again; U sees the figure by the frame of the first shot, no flicker, shots drawn ==
+  shots sent; the server logs no `fire:Diving` for it; two forged shots (the wrong edge, edge+1 over a pose that says diving) ARE refused. Also with `LAG=40,15`.
+- **Bots**: the server-run body passes its own `PaintEdge` to `PaintMatch.Fire`; the rule is on the intent, so nothing else is needed.
+- **`note:ChargeClamped` check**: the forged full charge follows a plain shot that the server acked (`PaintManager.LastAckedSeq`), never one the rate limit refused, else no `LastShotAt` exists to clamp against.

@@ -326,12 +326,18 @@ public partial class PaintNetProbe
         string mine = $"{PaintResults.Percent(PaintResults.Permille(a, scoring))} {PaintResults.Percent(PaintResults.Permille(b, scoring))}";
         Expect(await UntilHeld(() => Pm.Sync!.Grid.Confirmed.Count(PaintTeam.A) == a && Pm.Sync.Grid.Confirmed.Count(PaintTeam.B) == b, 0.6, 20), $"{_role}'s own grid holds the state's cells ({a} : {b})");
         Say($"pct {mine.Replace(' ', '_')}");
-        foreach (var other in new[] { "Y", "Z", "D" })
-            if (other != _role)
-            {
-                string? line = await HeardStarting(other, "pct ", 60);
-                Expect(line != null && line == $"pct {mine.Replace(' ', '_')}", $"{_role}'s {mine} is {other}'s ({line})");
-            }
+        // the others' numbers are heard after the leave for Z: its leave has to land in the reveal (a leave after the results began leaves no "(left)" in the others' table), and a wait
+        // on two peers' lines, each as slow as the frames of a busy machine, took the eight seconds of the reveal
+        async Task SamePercents()
+        {
+            foreach (var other in new[] { "Y", "Z", "D" })
+                if (other != _role)
+                {
+                    string? line = await HeardStarting(other, "pct ", 60);
+                    Expect(line != null && line == $"pct {mine.Replace(' ', '_')}", $"{_role}'s {mine} is {other}'s ({line})");
+                }
+        }
+        if (!z) await SamePercents();
         Expect(Pm.Screen != null && Pm.Screen.GetViewport().GetCamera3D() != me.CameraOrNull, $"{_role} looks at the arena from above");
         Expect(Pm.Play!.Hud is { Visible: false }, "its own HUD is out of the way");
         if (z)
@@ -346,11 +352,13 @@ public partial class PaintNetProbe
                 await MPic("9_winner");
             }
             // Z leaves in the reveal: the camera, the pointer and the HUD are back, nothing is left up
+            Expect(S is { Phase: PaintPhase.Reveal }, "Z is still in the reveal when it leaves (a leave after the results is no leave from a reveal)");
             Command("/paint leave");
             Expect(await Until(() => !Pm.InMatch, 60), "Z left in the reveal");
             Expect(Pm.Screen == null, "the reveal screen is gone");
             Expect(await Until(() => GetViewport().GetCamera3D() == me.CameraOrNull, 30), "its own camera is current again");
             Expect(MouseCapture.Mode == mouse, "the pointer is as it was");
+            await SamePercents();
             await Back("Z");
             return;
         }
