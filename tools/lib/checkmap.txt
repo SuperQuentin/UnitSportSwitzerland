@@ -153,6 +153,12 @@ src/Concert/SingProbe     quick --singcheck --world fixture
 src/Player/FootPlayer.Sing quick --singcheck --world fixture
 src/Avatar/MicModel       quick --singcheck --world fixture
 src/Avatar/HumanMeshBuilder.Sing quick --singcheck --world fixture
+# #2501: two real peers at a stage: the singer's microphone, the guest, the follow spot and the lead's turn, a late joiner too
+src/Concert/SingNetProbe net tools/singnetcheck.sh
+src/Concert/ConcertGuest net tools/singnetcheck.sh
+src/Concert/StageGuest net tools/singnetcheck.sh
+src/Concert/LeadGaze net tools/singnetcheck.sh
+src/Player/FootPlayer.Sing net tools/singnetcheck.sh
 src/Concert/             net   tools/concertnetcheck.sh
 # #2127, #2126: the setlist the server holds, on a late joiner too; each peer's PA against its desk
 src/Concert/ConcertService net tools/concertsongcheck.sh

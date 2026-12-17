@@ -71,6 +71,8 @@ public partial class ConcertRig : Node3D
     /// <summary>The real lamps of the lead's key and the guest's follow spot, for the checks.</summary>
     internal SpotLight3D? KeyLamp => _keyLamp;
     internal SpotLight3D? FollowLamp => _followLamp;
+    /// <summary>A check's switches for the cost of the two real lamps (<c>--concertstagecheck --stagecost</c>).</summary>
+    internal bool KeyOff, FollowOff;
     private Fixture? _keyOf, _followOf;
     private int _keyHead = -1, _followHead = -1;
     private ConcertGuest _guest = null!;
@@ -504,8 +506,8 @@ public partial class ConcertRig : Node3D
                 lamp.LightColor = new Color(Math.Min(1f, wash.R), Math.Min(1f, wash.G), Math.Min(1f, wash.B));
                 lamp.LightEnergy = 3f * Math.Min(1f, (wash.R + wash.G + wash.B) / 2f);
             }
-            DriveKey(_keyLamp, _desk.KeyHead, _desk.KeyLevel, master, ref _keyOf, ref _keyHead);
-            DriveKey(_followLamp, _desk.GuestHead, _desk.GuestLevel, master, ref _followOf, ref _followHead);
+            DriveKey(_keyLamp, KeyOff ? null : _desk.KeyHead, _desk.KeyLevel, master, ref _keyOf, ref _keyHead);
+            DriveKey(_followLamp, FollowOff ? null : _desk.GuestHead, _desk.GuestLevel, master, ref _followOf, ref _followHead);
             if (_crowdLight != null)
             {
                 var b = beamSum / Math.Max(1, _heads.Length);
@@ -541,9 +543,12 @@ public partial class ConcertRig : Node3D
         }
         if (head < 0 || level <= 0f)
         {
+            // a lamp that is off is not drawn with at all: the renderer skips an invisible light, not one at zero energy
             if (lamp.LightEnergy != 0f) lamp.LightEnergy = 0f;
+            if (lamp.Visible) lamp.Visible = false;
             return;
         }
+        if (!lamp.Visible) lamp.Visible = true;
         var fix = _heads[head];
         var p = _plan.Patch;
         float dim = (fix.Type.Offset(Attr.Dimmer) >= 0 ? p.Get01(fix, Attr.Dimmer) : 1f) * master;

@@ -104,6 +104,7 @@ public partial class ConcertStageProbe : Node
         _begin = Net.ClockSync.ServerNow;
         var me = _me;
         if (CmdArgs.Has("--stagereal")) { await RealRun(plan); Finish(); return; }
+        if (CmdArgs.Has("--stagecost")) { await CostRun(plan); Finish(); return; }
         // no stand-in music (#2501): the player hears the concert's own PA, as in a game (the first pictures were taken with a stand-in and hid a missing microphone)
         string stage = ProjectSettings.GlobalizePath("res://test_output/concert/stage");
         DirAccess.MakeDirRecursiveAbsolute(stage);
@@ -362,6 +363,85 @@ public partial class ConcertStageProbe : Node
         _rig.Music.Forced = null;
         me.DanceId = 0;
     }
+
+    /// <summary>
+    /// <c>--stagecost</c> (windowed, <c>--disable-vsync --resolution 1280x720 --render-scale 1</c>): what the key light and the follow spot cost. The guest sings at full
+    /// attention (both lamps lit), the program camera's view of the deck is the screen, and the four states (both lamps, the follow spot off, the key off, both off)
+    /// are taken in turn, six rounds in a rotating order so that no state owns the machine's quiet moments: per state the median of 150 frames' wall time, CPU
+    /// time and GPU time of the main viewport (<see cref="RenderingServer.ViewportGetMeasuredRenderTimeGpu"/>), then the median of the rounds.
+    /// </summary>
+    private async Task CostRun(StagePlan plan)
+    {
+        var me = _me!;
+        var rid = GetViewport().GetViewportRid();
+        DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled);
+        RenderingServer.ViewportSetMeasureRenderTime(rid, true);
+        Log($"vsync {DisplayServer.WindowGetVsyncMode()}, window {GetViewport().GetVisibleRect().Size}, renderer {RenderingServer.GetCurrentRenderingMethod()}, style {_style}, 3D scale {GetViewport().Scaling3DScale}");
+        float deck = plan.Event.DeckHeight, leadZ = plan.Round ? 0f : -plan.Event.Depth * 0.35f;
+        me.DebugThirdPerson(true);
+        me.GlobalPosition = _rig!.ToGlobal(plan.StagePoint(3f, deck + 0.05f, leadZ + 1.2f));
+        me.Velocity = Vector3.Zero;
+        me.LookYaw = Yaw(plan.StagePoint(0, 0, 1) - plan.StagePoint(0, 0, 0));
+        me.DanceId = FootPlayer.SingDanceId;
+        var guest = _rig.Guest;
+        for (int i = 0; i < 600 && guest.Attention < 0.99f; i++) await Wait(0.05);
+        guest.Freeze = true;
+        var eye = new Camera3D { Name = "CostCamera", Fov = 60f, Far = 600f };
+        GetTree().Root.AddChild(eye);
+        foreach (var (view, back, up) in new[] { ("far", 26f, 4f), ("near", 9f, 2.2f) })
+        {
+            eye.GlobalPosition = _rig.ToGlobal(plan.StagePoint(0f, deck + up, back));
+            eye.LookAt(_rig.ToGlobal(plan.StagePoint(0f, deck + 1.5f, leadZ)), Vector3.Up);
+            eye.MakeCurrent();
+            await Wait(2.0);
+            Log($"view {view} ({back} m from the deck): attention {F(guest.Attention)}, key lamp {F(_rig.KeyLamp!.LightEnergy)}, follow lamp {F(_rig.FollowLamp!.LightEnergy)}");
+            await CostRounds(rid, view);
+        }
+        eye.QueueFree();
+    }
+
+    private async Task CostRounds(Rid rid, string view)
+    {
+        var names = new[] { "both lamps", "follow off", "key off", "both off" };
+        var wall = new List<float>[4]; var cpu = new List<float>[4]; var gpu = new List<float>[4];
+        for (int c = 0; c < 4; c++) { wall[c] = new(); cpu[c] = new(); gpu[c] = new(); }
+        for (int round = 0; round < 6; round++)
+        {
+            for (int k = 0; k < 4; k++)
+            {
+                int c = (k + round) % 4;
+                _rig.KeyOff = c is 2 or 3;
+                _rig.FollowOff = c is 1 or 3;
+                await Frames(40);
+                var w = new List<float>(); var cp = new List<float>(); var gp = new List<float>();
+                ulong last = Time.GetTicksUsec();
+                for (int f = 0; f < 150; f++)
+                {
+                    await Frame();
+                    ulong now = Time.GetTicksUsec();
+                    w.Add((now - last) / 1000f);
+                    last = now;
+                    cp.Add((float)(RenderingServer.ViewportGetMeasuredRenderTimeCpu(rid) + RenderingServer.GetFrameSetupTimeCpu()));
+                    gp.Add((float)RenderingServer.ViewportGetMeasuredRenderTimeGpu(rid));
+                }
+                wall[c].Add(Median(w)); cpu[c].Add(Median(cp)); gpu[c].Add(Median(gp));
+            }
+        }
+        _rig.KeyOff = _rig.FollowOff = false;
+        for (int c = 0; c < 4; c++)
+            Log($"cost {view}: {names[c]}: wall {F(Median(wall[c]), 2)} ms (rounds {string.Join(" ", wall[c].Select(x => F(x, 2)))}), render CPU {F(Median(cpu[c]), 2)} ms, GPU {F(Median(gpu[c]), 2)} ms (rounds {string.Join(" ", gpu[c].Select(x => F(x, 2)))})");
+        float gpuBoth = Median(gpu[0]), gpuOff = Median(gpu[3]), gpuKey = Median(gpu[1]), gpuFollow = Median(gpu[2]);
+        Log($"cost {view}: summary: both lamps cost {F(gpuBoth - gpuOff, 2)} ms of GPU over none (key alone {F(gpuKey - gpuOff, 2)}, follow spot alone {F(gpuFollow - gpuOff, 2)}); wall {F(Median(wall[0]) - Median(wall[3]), 2)} ms");
+        Check(gpuBoth - gpuOff <= 1.0f, $"the key light and the follow spot cost at most 1 ms of GPU in the {view} view ({F(gpuBoth - gpuOff, 2)} ms)");
+    }
+
+    private static float Median(List<float> v)
+    {
+        var s = v.OrderBy(x => x).ToArray();
+        return s.Length == 0 ? 0f : s[s.Length / 2];
+    }
+
+    private async Task Frames(int n) { for (int i = 0; i < n; i++) await Frame(); }
 
     private async Task<float> FrameMs()
     {

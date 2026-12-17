@@ -61,3 +61,4 @@ are as before (70 / 140 ms, 0.4 beat at most) and a first jump on the beat still
 `--pogocheck --world fixture` (the cue, the special at x8, the song), `--emotecheck` (catalog, wheel layout, clearance of the new moves),
 `--emotewheelcheck`, `--ownbodycheck` (the mirror while singing, in first and third person, the layer), tiers 0 `PogoBeatTests`,
 `FaceMirrorWindowTests`. By eye: `test_output/concert/sing/` (`tools/probe.sh`, `--singshots`).
+On the stage and over the network: `tools/singnetcheck.sh` (two real peers and a late joiner), `--concertstagecheck --stagereal` (the microphone on the concert's own music), `--figurelampcheck` (PS1 figures and lamps): `concert/sing-along-stage`.
