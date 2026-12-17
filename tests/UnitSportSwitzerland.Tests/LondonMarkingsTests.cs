@@ -129,6 +129,34 @@ public class LondonMarkingsTests
         return TransitionPaint.Of(a.Transition!, street, lights: true);
     }
 
+    /// <summary>
+    /// (#2505) A lit approach whose lanes OSM already tags along the street (Highbury Ave N at Oxford St E) widens nothing: without the
+    /// riders' lane the Swiss rule adds, it had no transition and so no arrows. <see cref="ArmWants.ArrowsAlong"/> keeps a flat one.
+    /// </summary>
+    [Fact]
+    public void A_lit_approach_that_widens_nothing_keeps_a_flat_transition_for_its_arrows()
+    {
+        var at = new RoadAttributes(LanesForward: 1, LanesBackward: 1, WidthCm: 700, Left: Town, Right: Town);
+        foreach (bool along in (ReadOnlySpan<bool>)[false, true])
+        {
+            var normal = Section.Normal(at, 7f, junctionAtEnd: true);
+            var wants = new ArmWants(true, All, SignalMoves.None, [], [SignalMoves.Left], [], false, false, ArrowsAlong: along);
+            var mouth = MouthPlanner.Wanted(normal, wants);
+            var a = new ArmPlan { Arm = 0, LinkId = 1, AtEnd = true, Heading = 0, Normal = normal, Wants = wants, Wanted = mouth, Mouth = mouth, Length = 200, TransitionRoom = 200 };
+            Assert.Equal(SignalMoves.Left, mouth.CarLanes(StripWay.In).Single().Strip.Moves);
+            TransitionPlanner.PlanAll([new JunctionPlan { Node = 1, Centre = default, Lights = true, Arms = { a } }]);
+            if (!along)
+            {
+                Assert.Null(a.Transition);
+                continue;
+            }
+            var t = Assert.IsType<Transition>(a.Transition);
+            Assert.Equal(TransitionPlanner.FlatArrowsLength, t.Length, 6);
+            var paint = TransitionPaint.Of(t, new StreetPaint(true, false, false, 3f, 6f, MarkingRules.Ontario), lights: true);
+            Assert.Equal(2, paint.Marks.Count(m => m.Arrow == PaintArrow.Left));
+        }
+    }
+
     [Fact]
     public void An_ontario_street_with_one_centre_line_keeps_one_up_to_its_junction()
     {

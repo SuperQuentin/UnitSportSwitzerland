@@ -187,6 +187,7 @@ public static partial class TileRewriter
                 {
                     BikeBetween = between && riders, ThroughBike = added && (carriesOn || lights),
                     LeftTurnBikeLane = Carries(SignalMoves.Left), RightTurnBike = Carries(SignalMoves.Right),
+                    ArrowsAlong = lights && !bikesByRule,
                 };
                 a.Wanted = a.Mouth = MouthPlanner.Wanted(a.Normal, a.Wants);
             }
