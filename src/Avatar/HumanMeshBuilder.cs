@@ -393,13 +393,19 @@ public static partial class HumanMeshBuilder
     /// (the figure's right once the mesh is turned to face -Z). Targets hang off chest, neck and head
     /// so they follow the torso lean; none depends on view pitch (only yaw is replicated).
     /// </summary>
-    private static Rig ApplyArms(Rig rig, ItemArmPose arm, float blend) =>
+    private static Rig ApplyArms(Rig rig, ItemArmPose arm, float blend, float breath = 0f) =>
         // the raised phone (#889) is the open phone lifted: its blend runs 0..1 into the open pose, 1..2 up to the face
         arm is ItemArmPose.PhoneRaised or ItemArmPose.PhoneSelfie or ItemArmPose.PhoneSelfieFar
             ? ApplyArmsOnce(ApplyArmsOnce(rig, ItemArmPose.PhoneOpen, Mathf.Min(blend, 1f)), arm, blend - 1f)
-            : ApplyArmsOnce(rig, arm, blend);
+            : ApplyArmsOnce(rig, arm, blend, breath);
 
-    private static Rig ApplyArmsOnce(Rig rig, ItemArmPose arm, float blend)
+    /// <summary><paramref name="breath"/>: metres both wrists are up (#2400: the open phone breathes, arms, hands and phone together; the elbows follow).</summary>
+    /// <summary>The suit's reading pose (#2400): the hands this far below the head's base and out in front of it, the head bowed by this much at its crown, m. Tuned for the phone 26 cm from the face.</summary>
+    internal static float PhoneDownDrop = -0.05f, PhoneDownReach = 0.46f, PhoneDownBow = 0.03f;
+    /// <summary>The reading pose's grip: each wrist this far (m) outside the phone's middle line and this far below its middle (the hands hold the two short edges from outside and below, so the forearms stay off the screen).</summary>
+    internal static float PhoneDownOut = 0.10f, PhoneDownLow = 0.07f;
+
+    private static Rig ApplyArmsOnce(Rig rig, ItemArmPose arm, float blend, float breath = 0f)
     {
         blend = Mathf.Clamp(blend, 0f, 1f);
         if (arm == ItemArmPose.None || blend <= 0.001f) return rig;
@@ -435,16 +441,30 @@ public static partial class HumanMeshBuilder
                 item = new(s * 0.02f, rig.Waist.Y + 0.12f, rig.Chest.Z + 0.52f);
                 support = new(-s * 0.26f, rig.Hip.Y + 0.02f, rig.Hip.Z - 0.14f);
                 dir = new Vector3(0f, -0.4f, 1f); break;
+            case ItemArmPose.PhoneOpenDown:
+                // a suit reading the phone in its eye (#2400): held up close to the face, both hands on it, the head bowed to it, the screen
+                // to the face (the phone's 26 cm from the face, about 28 degrees below straight ahead: the owner's schematic)
+                item = new(s * (0.07f + PhoneDownOut - 0.076f), rig.HeadBase.Y - PhoneDownDrop - (PhoneDownLow - 0.02f), rig.HeadBase.Z + PhoneDownReach);
+                support = new(-s * (0.09f + PhoneDownOut - 0.081f), rig.HeadBase.Y - PhoneDownDrop - (PhoneDownLow - 0.02f), rig.HeadBase.Z + PhoneDownReach);
+                dir = new Vector3(0f, 0.9f, 0.4f);
+                item.Y += breath;
+                support.Y += breath;
+                break;
             case ItemArmPose.Phone:
             case ItemArmPose.PhoneOpen:
-            case ItemArmPose.PhoneOpenDown:
                 // the right hand grips the phone's right edge in front of the chest, the left its other
                 // edge: a hand's width across folded, the open phone's 17 cm once it has opened (#889)
                 item = new(s * 0.07f, rig.Chest.Y - 0.06f, rig.Chest.Z + 0.27f);
                 // folded, the left hand cups it from below, its thumb clear of the cover screen
                 support = arm == ItemArmPose.Phone ? new(-s * 0.01f, rig.Chest.Y - 0.15f, rig.Chest.Z + 0.22f)
                     : new(-s * 0.09f, rig.Chest.Y - 0.07f, rig.Chest.Z + 0.27f);
-                dir = new Vector3(0f, 0.75f, 0.65f); break;
+                dir = new Vector3(0f, 0.75f, 0.65f);
+                if (arm == ItemArmPose.PhoneOpen)
+                {
+                    item.Y += breath;
+                    support.Y += breath;
+                }
+                break;
             case ItemArmPose.PhoneRaised:
                 // held up before the face to take a picture, both ends gripped
                 item = new(s * 0.08f, rig.HeadBase.Y - 0.05f, rig.HeadBase.Z + 0.34f);
@@ -482,7 +502,7 @@ public static partial class HumanMeshBuilder
         var headTop = arm == ItemArmPose.ShoulderAim ? rig.HeadTop + new Vector3(0, -0.012f, 0.04f) * blend
             : arm == ItemArmPose.PhoneSelfie ? rig.HeadTop + new Vector3(s * 0.05f, -0.012f, 0.01f) * blend
             : arm == ItemArmPose.PhoneSelfieFar ? rig.HeadTop + new Vector3(s * 0.02f, 0.008f, -0.01f) * blend
-            : arm == ItemArmPose.PhoneOpenDown ? rig.HeadTop + new Vector3(0f, -0.015f, 0.035f) * blend
+            : arm == ItemArmPose.PhoneOpenDown ? rig.HeadTop + new Vector3(0f, -PhoneDownBow * 0.3f, PhoneDownBow) * blend
             : rig.HeadTop;
         return rig with
         {
@@ -517,8 +537,8 @@ public static partial class HumanMeshBuilder
     /// </para>
     /// </summary>
     public static GaitMounts MountsFor(float speed, float phase,
-        ItemArmPose arm = ItemArmPose.None, float armBlend = 0f, DanceParams? dance = null, VrArms? vr = null, HandHold? hold = null) =>
-        MountsForRig(ApplyVr(ApplyHold(ApplyArms(GaitWithDance(speed, phase, dance), arm, armBlend), hold), vr));
+        ItemArmPose arm = ItemArmPose.None, float armBlend = 0f, DanceParams? dance = null, VrArms? vr = null, HandHold? hold = null, float breath = 0f) =>
+        MountsForRig(ApplyVr(ApplyHold(ApplyArms(GaitWithDance(speed, phase, dance), arm, armBlend, breath), hold), vr));
 
     /// <summary>
     /// Mounts for a fixed (non-gait) pose — a cyclist, who does not run, still needs a head to
