@@ -24,6 +24,9 @@ walk the ground floor and come back out. Bowling's partners on real bodies are p
   - `WayOn` asks for the path with no polygon limit: `MapGetPath` gives up after 4096 and answers with the nearest point so far, half way up a stair in a big hotel (#2342).
   - The bake takes a triangle as floor only from the side it faces, while bodies collide with both: every second half flight of a stairwell (#571) faced down, so no way
     led past the first landing in flats and hotels. `InteriorMeshBuilder.Flight` now turns its ramp up whichever way it runs (#2342); a new sloped or turned floor must too.
+  - **A bot standing still at a corner for minutes, the way beside it free** (#2342): Godot's `WallMinSlideAngle` (15 degrees) stops a grounded body instead of sliding it, at the corner of a wall or a sofa for good,
+    and a player who keeps walking the same. 0 indoors (`FootPlayer.InteriorKey`), Godot's own outdoors (`player/steep-ground`). Reproduced without the game by `--furconinside --real`: 1490 bodies on the bots'
+    ways of both con buildings, 7 stuck with `--wallstop`, none without. It needs the bots' five thoughts a second: steered every frame, none ever stuck. `FloorBlockOnWall`, the safe margin and more slides made no difference.
   - The agent's radius: at 0.3 m a path pulled tight round a doorway's jamb let the 0.32 m body catch on it (pressed
     against the wall 7 cm past the jamb, `no headway` logged forever: the same way asked again from the same spot); at
     0.1 m cells 0.35 m rounds up to 0.4 m, which shuts a 0.8 m door, hence 0.05 m cells.

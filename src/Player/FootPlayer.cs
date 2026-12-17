@@ -976,7 +976,20 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     public bool IsViewing => _camera is { Current: true } || (_camera != null && XR.XrSession.Anchor == _camera);
 
     /// <summary>The building this player is inside (<see cref="Interiors.BuildingKey"/> text), or null outdoors.</summary>
-    public string? InteriorKey { get; private set; }
+    public string? InteriorKey
+    {
+        get => _interiorKey;
+        private set
+        {
+            _interiorKey = value;
+            // Under this angle to a wall Godot stops the body instead of sliding it. At the corner of a wall or a sofa it stood still for good, the way
+            // beside it free: bots, and a player who kept walking (#2342). Indoors there is no slope it could climb by sliding (#883), so it always slides.
+            WallMinSlideAngle = value != null ? 0f : OutdoorWallSlideAngle;
+        }
+    }
+    private string? _interiorKey;
+    /// <summary>Godot's own default, rad.</summary>
+    internal const float OutdoorWallSlideAngle = 15f * Mathf.Pi / 180f;
     public bool Indoors => InteriorKey != null;
 
     /// <summary>

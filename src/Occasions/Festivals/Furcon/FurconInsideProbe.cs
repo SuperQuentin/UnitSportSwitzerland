@@ -1,3 +1,5 @@
+using UnitSport.Player;
+using System.Threading.Tasks;
 using Godot;
 using UnitSport.Core;
 using UnitSport.Interiors;
@@ -40,10 +42,10 @@ public partial class FurconInsideProbe : Node
         new("hostel-bent", Landmarks.Con[1], 45, 28, 12, [(0, 0, 28, 12, 0), (20, 7, 22, 11, 30)]),
     ];
 
-    public override void _Ready()
+    public override async void _Ready()
     {
         FurconBots.Cap = 0;   // the convention's own checks run without the crowd (its bots have their own: --furconbots)
-        if (CmdArgs.Has("--real")) { foreach (var row in Landmarks.Con) Real(row); }
+        if (CmdArgs.Has("--real")) { foreach (var row in Landmarks.Con) if (Real(row) is { } l) await Walkers(row.Name, l); }
         else { StandingHands(); FixtureRule(); foreach (var c in Cases) Plan(c); }
         GD.Print($"[furconinside] RESULT: {(_ok ? "ok" : "FAILED")}");
         GetTree().Quit(_ok ? 0 : 1);
@@ -54,16 +56,16 @@ public partial class FurconInsideProbe : Node
     /// wings and pieces peeled from it, its doors and storeys, then its plan, one SVG a floor with the outline in, under
     /// <c>test_output/furcon/interiors/</c> (<c>--plans</c>: the file names' prefix).
     /// </summary>
-    private void Real(Landmark row)
+    private InteriorLayout? Real(Landmark row)
     {
         var src = GameSource();
         var id = row.Tile;
-        if (src.LoadBuildingsAsync(id).GetAwaiter().GetResult() is not { } tile) { Check(false, $"{row.Name}: no tile {id} under --chunks"); return; }
+        if (src.LoadBuildingsAsync(id).GetAwaiter().GetResult() is not { } tile) { Check(false, $"{row.Name}: no tile {id} under --chunks"); return null; }
         var roads = src.LoadRoadsAsync(id).GetAwaiter().GetResult();
         var terrain = src.LoadChunkAsync(id).GetAwaiter().GetResult();
         var map = BuildingTypes.For(tile);
         int index = Enumerable.Range(0, tile.Buildings.Count).FirstOrDefault(i => map.TypeOf(i) == row.Type, -1);
-        if (index < 0 || BuildingFootprint.Compute(tile, index, roads, terrain) is not { } fp) { Check(false, $"{row.Name}: not found on its tile"); return; }
+        if (index < 0 || BuildingFootprint.Compute(tile, index, roads, terrain) is not { } fp) { Check(false, $"{row.Name}: not found on its tile"); return null; }
         var b = tile.Buildings[index];
         var (h, n) = InteriorGenerator.Storeys(b);
         float area = 0;
@@ -85,7 +87,7 @@ public partial class FurconInsideProbe : Node
             Say(FormattableString.Invariant($"door {d.Slot} at ({q.Dot(fp.AxisU):F1}, {q.Dot(fp.AxisV):F1}) out ({o.Dot(fp.AxisU):F2}, {o.Dot(fp.AxisV):F2}), {d.Width:F2} x {d.Height:F2} m, run {d.Run:F1} m, sill {d.Position.Y - b.FloorY:F2} m over the floor, {d.Steps} steps of {d.Rise:F2} m"));
             Check(d.Steps == 0 || d.Rise <= LodgingRules.RiserMax + 0.001f, $"{row.Name}: a body walks up the steps of street door {d.Slot}");
         }
-        if (InteriorGenerator.Generate(tile, index, roads, terrain) is not { } l) { Check(false, $"{row.Name}: an interior was planned"); return; }
+        if (InteriorGenerator.Generate(tile, index, roads, terrain) is not { } l) { Check(false, $"{row.Name}: an interior was planned"); return null; }
         foreach (var d in fp.Doors)
         {
             var e = l.EntranceOf(new DoorKey(fp.Key, d.Slot).ToString());
@@ -116,6 +118,7 @@ public partial class FurconInsideProbe : Node
         string name = (CmdArgs.Value("--plans") ?? "plan") + (row.Type == BuildingType.ConHotel ? "_hotel" : "_hostel");
         for (int f = 0; f < l.Floors.Count; f++)
             File.WriteAllText(Path.Combine(dir, $"{name}_{f}.svg"), InteriorValidator.ToSvg(l, fine == null ? null : PlanOutline.Rings(fine, fp.Width, fp.Depth), null, f));
+        return l;
     }
 
     /// <summary>
@@ -194,6 +197,97 @@ public partial class FurconInsideProbe : Node
         NavigationServer3D.FreeRid(region);
         NavigationServer3D.FreeRid(map);
         Check(cut.Count == 0, $"{what}: the walkable surface joins the main door to all {rooms} rooms ({mesh.GetPolygonCount()} polygons; {capped} of them past the engine's default search){(cut.Count == 0 ? "" : ": " + string.Join("; ", cut.Take(12)) + $" ({cut.Count})")}");
+    }
+
+    /// <summary>
+    /// A body with the walker's size and settings on each way from the main door to a ground-floor room, as a bot walks it: straight from point to point, the next one
+    /// from 0.35 m, easing to its pace. Corners of walls and furniture are brushed, never stuck at (#2342: bots stood still at a sofa for minutes, the way beside it free).
+    /// </summary>
+    private async Task Walkers(string what, InteriorLayout l)
+    {
+        const float pace = 1.9f, dt = 1f / 60;
+        var data = InteriorMeshBuilder.Build(l).Collision;
+        var house = new StaticBody3D();
+        house.AddChild(new CollisionShape3D { Shape = new ConcavePolygonShape3D { Data = data, BackfaceCollision = true } });
+        AddChild(house);
+        // as deep and as turned as the game sets one: at the origin no step ever lost its floor
+        var placed = new Transform3D(new Basis(Vector3.Up, Mathf.DegToRad(-162)), new Vector3(-250, -3000, -100));
+        house.GlobalTransform = placed;
+        var mesh = InteriorManager.Bake(data);
+        var map = NavigationServer3D.MapCreate();
+        NavigationServer3D.MapSetCellSize(map, mesh.CellSize);
+        NavigationServer3D.MapSetCellHeight(map, mesh.CellHeight);
+        NavigationServer3D.MapSetActive(map, true);
+        NavigationServer3D.MapSetUseAsyncIterations(map, false);
+        var region = NavigationServer3D.RegionCreate();
+        NavigationServer3D.RegionSetUseAsyncIterations(region, false);
+        NavigationServer3D.RegionSetMap(region, map);
+        NavigationServer3D.RegionSetNavigationMesh(region, mesh);
+        NavigationServer3D.MapForceUpdate(map);
+        var walks = new List<(CharacterBody3D Body, Vector3[] Way, string Room)>();
+        foreach (var e in l.AllEntrances())
+        for (int f = 0; f < 1; f++)
+            foreach (var r in l.Floors[f].Rooms)
+                foreach (var (x, z) in new[] { (0.2f, 0.2f), (0.8f, 0.2f), (0.5f, 0.5f), (0.2f, 0.8f), (0.8f, 0.8f) })
+                {
+                    if (r.Type is RoomType.ToiletStall or RoomType.Storage) continue;
+                    var from = new Vector3(e.X + e.InX, l.EntranceY(e), e.Z + e.InZ);
+                    var to = NavigationServer3D.MapGetClosestPoint(map, new Vector3(Mathf.Lerp(r.X0, r.X1, x), l.FloorY(f), Mathf.Lerp(r.Z0, r.Z1, z)));
+                    var way = InteriorManager.WayOn(map, from, to);
+                    if (way.Length < 2) continue;
+                    foreach (var w in new[] { way, way.Reverse().ToArray() })
+                    {
+                        var b = new CharacterBody3D { FloorMaxAngle = Mathf.DegToRad(66), FloorSnapLength = 0.5f, FloorBlockOnWall = true, SlideOnCeiling = true, CollisionLayer = 0,
+                            WallMinSlideAngle = CmdArgs.Has("--wallstop") ? FootPlayer.OutdoorWallSlideAngle : 0f };   // --wallstop: as before #2342, to see them stand still
+                        b.AddChild(new CollisionShape3D { Shape = new CapsuleShape3D { Radius = FootPlayer.BodyRadius, Height = 1.75f }, Position = new Vector3(0, 0.875f, 0) });
+                        AddChild(b);
+                        b.GlobalPosition = placed * (w[0] with { Y = w[0].Y + 0.02f });
+                        walks.Add((b, w.Select(q => placed * q).ToArray(), $"{(w == way ? "to" : "from")} floor {f} {r.Type}"));
+                    }
+                }
+        var wish = new Vector3[walks.Count];
+        var leg = new int[walks.Count];
+        var still = new int[walks.Count];
+        var stuck = new List<string>();
+        int there = 0, again = 0;
+        var asked = new bool[walks.Count];
+        for (int t = 0; t < 60 * 240 && there + stuck.Count < walks.Count; t++)
+        {
+            await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
+            for (int i = 0; i < walks.Count; i++)
+            {
+                var (b, way, room) = walks[i];
+                if (leg[i] >= way.Length || still[i] > 120) continue;
+                // a bot thinks five times a second and keeps its wish between: it goes past a point a little
+                if ((t + i) % 12 == 0)
+                {
+                    var to = (way[leg[i]] - b.GlobalPosition) with { Y = 0 };
+                    if (to.Length() < 0.35f) { wish[i] = Vector3.Zero; if (++leg[i] >= way.Length) there++; still[i] = 0; continue; }
+                    wish[i] = to.Normalized() * pace;
+                }
+                if (wish[i] == Vector3.Zero) still[i] = 0;
+                var v = b.Velocity;
+                var was = b.GlobalPosition;
+                var d = wish[i];
+                b.Velocity = new Vector3(Mathf.MoveToward(v.X, d.X, 12 * dt), b.IsOnFloor() ? 0 : v.Y - 9.8f * dt, Mathf.MoveToward(v.Z, d.Z, 12 * dt));
+                b.MoveAndSlide();
+                still[i] = b.GlobalPosition.DistanceTo(was) < 0.002f ? still[i] + 1 : 0;
+                if (still[i] > 120 && !asked[i])
+                {
+                    // two seconds without headway: the way asked again from here, as BotVisit does
+                    var rest = InteriorManager.WayOn(map, placed.AffineInverse() * b.GlobalPosition, placed.AffineInverse() * way[^1]);
+                    walks[i] = (b, rest.Select(q => placed * q).ToArray(), room);
+                    (asked[i], still[i], leg[i], wish[i]) = (true, 0, 0, Vector3.Zero);
+                    again++;
+                }
+                if (still[i] > 120) stuck.Add(FormattableString.Invariant($"{room} at {placed.AffineInverse() * b.GlobalPosition:F2} for {placed.AffineInverse() * way[leg[i]]:F2}, wall {placed.Basis.Inverse() * (b.IsOnWall() ? b.GetWallNormal() : Vector3.Zero):F2}"));
+            }
+        }
+        Check(stuck.Count == 0 && there == walks.Count, $"{what}: {there} of {walks.Count} walks by the bots' ways arrive ({again} asked the way again), {stuck.Count} stand still at a corner{(stuck.Count == 0 ? "" : ": " + string.Join("; ", stuck.Take(6)))}");
+        foreach (var w in walks) w.Body.QueueFree();
+        house.QueueFree();
+        NavigationServer3D.FreeRid(region);
+        NavigationServer3D.FreeRid(map);
     }
 
     /// <summary>The den's desks from both sides: the dealer in the seller's strip behind the desk, the customer's point on free floor before it, in the hall and in reach of the desk.</summary>
