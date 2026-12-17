@@ -80,6 +80,11 @@ public sealed record StoryActor(string Id, string Cast, TargetRef At, int FromSt
 {
     public const int WaitingAtStart = -1;
 
+    /// <summary>Which way it faces at its place, degrees from true north clockwise (a person turns to a player within a few metres anyway).</summary>
+    public float Heading { get; init; }
+    /// <summary>Its idle here (null: the cast entry's own, <see cref="CastMember.Idle"/>): Anna standing for once, a prop circling.</summary>
+    public CastIdle? Idle { get; init; }
+
     public bool On(int step) => step >= FromStep && step <= ToStep;
 }
 

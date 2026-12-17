@@ -161,6 +161,9 @@ public sealed partial class CachingChunkSource : IChunkSource
 
     public Task<byte[]?> LoadPoisAsync(CancellationToken ct = default) => _inner.LoadPoisAsync(ct);
 
+    /// <summary>The tile's addresses (#2462): a few kilobytes, read when its buildings are furnished, not cached.</summary>
+    public Task<AddressTile?> LoadAddressesAsync(TileId id, CancellationToken ct = default) => _inner.LoadAddressesAsync(id, ct);
+
     /// <summary>The tile's farm fields (#494), cached like the trees (rings: 4 bytes a coordinate).</summary>
     public Task<List<FieldPolygon>?> LoadFieldsAsync(TileId id, CancellationToken ct = default) =>
         GetAsync(AssetSlot.Fields, id, () => _inner.LoadFieldsAsync(id, ct),
