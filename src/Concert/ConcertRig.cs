@@ -475,7 +475,13 @@ public partial class ConcertRig : Node3D
             _desk.GuestAttention = _cameras.GuestAttention = _performers.GuestAttention = _guest.Attention;
             _performers.Step(_strobeHz, _strobeT, CrowdSong?.Song ?? _music.Song, CrowdSong?.Time ?? HeardSongTime(), dt);
         }
-        else if (_guest.Active) _guest.Reset();
+        else if (_guest.Active || _desk.GuestAt != null)
+        {
+            // out of range or the show over: nobody is picked out, and the desk, the cameras and the lead stop reading the last guest
+            _guest.Reset();
+            _desk.GuestAt = _cameras.GuestAt = _performers.GuestAt = null;
+            _desk.GuestAttention = _cameras.GuestAttention = _performers.GuestAttention = 0f;
+        }
         _cameras.ImagWanted = imag && near;
         _cameras.Step(now % 86400.0);
         if (near) _crew.Step(ShowOn() || ExternalLive, dt);

@@ -2369,7 +2369,10 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         _danceWeight = Mathf.MoveToward(_danceWeight, want ? 1f : 0f, dt * 4f);
         if (music != null) _danceMusic = music;
         // singing along to music near is the radio's dance with a microphone over it (#2501): the music's own moves
-        if (DanceId == 1 || SingingAlong && music != null) _emoteDrawn = -1;
+        // only to music that has a beat to dance on: a CD with no tempo yet, or one that ran out, leaves the emote's own sway, so the
+        // microphone is still out (the music path below returns no pose for it and the hand would stay down)
+        if (DanceId == 1 || SingingAlong && music is { } sung && IsInstanceValid(sung.Source) && sung.BeatAt(sung.Now(Net.ClockSync.ServerNow), out _, out _, out _, out _))
+            _emoteDrawn = -1;
         if (_emoteDrawn >= 0) return StepEmote(music);
         if (_danceWeight <= 0.001f || _danceMusic is not { } m || !IsInstanceValid(m.Source) || !m.Source.IsInsideTree()
             || !m.BeatAt(m.Now(Net.ClockSync.ServerNow), out float phase, out int beat, out int bar, out var style))

@@ -266,6 +266,8 @@ public partial class ConcertCameras : Node3D
     /// <summary>The shot on air, and whether the singer leads it (the lead is singing through this cut).</summary>
     public Shot OnAirShot { get; private set; }
     public bool SingerLed { get; private set; }
+    /// <summary>Bars the cut on air lasts (it changes with the section and the singer's part: the cuts are numbered again when it does), for the checks.</summary>
+    internal int CutBars { get; private set; }
     /// <summary>A shot held on air whatever the director says (a check's: <c>--concertstagecheck</c>); null lets it direct.</summary>
     internal Shot? Forced { get; set; }
 
@@ -580,6 +582,7 @@ public partial class ConcertCameras : Node3D
             var section = _desk.Section;
             led = Led(map, song, songT, beat, 0f);
             int bars = ShotPicker.Bars(section, feel, led);
+            CutBars = bars;
             int cut = (int)MathF.Floor(beat / 4f / bars);
             progress = beat / 4f / bars - cut;
             uint seed = (uint)_plan.Event.Seed;

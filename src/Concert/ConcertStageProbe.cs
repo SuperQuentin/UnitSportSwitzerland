@@ -103,7 +103,8 @@ public partial class ConcertStageProbe : Node
         CdLibrary.Instance?.AddForCheck(_cd!);
         _begin = Net.ClockSync.ServerNow;
         var me = _me;
-        ConcertRig.ProbeMusic = _ => new Items.RadioManager.Music(me, _cd!.Id, Net.ClockSync.ServerNow - SongT());
+        if (CmdArgs.Has("--stagereal")) { await RealRun(plan); Finish(); return; }
+        // no stand-in music (#2501): the player hears the concert's own PA, as in a game (the first pictures were taken with a stand-in and hid a missing microphone)
         string stage = ProjectSettings.GlobalizePath("res://test_output/concert/stage");
         DirAccess.MakeDirRecursiveAbsolute(stage);
         foreach (var old in DirAccess.GetFilesAt(stage)) if (old.EndsWith(".png") && old.StartsWith(_style + "_")) DirAccess.RemoveAbsolute(Path.Combine(stage, old));
@@ -111,9 +112,9 @@ public partial class ConcertStageProbe : Node
         ConcertCameras.ProgramWanted++;
         await Wait(3.0);
         await DirectorRun(cams);
+        if (CmdArgs.Has("--stagedirector")) { ConcertCameras.ProgramWanted--; Finish(); return; }
         await GuestRun(cams, plan);
         ConcertCameras.ProgramWanted--;
-        ConcertRig.ProbeMusic = null;
         Finish();
     }
 
@@ -151,8 +152,8 @@ public partial class ConcertStageProbe : Node
         double shotStart = 0;
         int cuts = 0, frames = 0, badAngle = 0, badFrame = 0, badCover = 0, repeats = 0;
         float worstAngle = 0f, worstX = 0f, worstY = 0f;
-        int arc = 0;
-        double arcStart = -1;
+        int arc = 0, lastBars = 0;
+        double arcStart = -1, lastSong = 0;
         double end = Net.ClockSync.ServerNow + 44;
         while (Net.ClockSync.ServerNow < end)
         {
@@ -161,8 +162,13 @@ public partial class ConcertStageProbe : Node
             var shot = cams.OnAirShot;
             if (shot != last)
             {
-                if (shot.Cam == last.Cam && cuts > 0) repeats++;
+                // the cuts are numbered again when their length changes (a new section, the lead's part starting or ending) and the song loops
+                // in this probe: a camera may then come twice, only two cuts of the same length in a row never do
+                bool sameRun = cams.CutBars == lastBars && SongT() >= lastSong;
+                if (shot.Cam == last.Cam && cuts > 0 && sameRun) { repeats++; Log($"  repeat at song {F((float)SongT(), 1)} s (beat {F(_rig!.Desk.Beat, 1)}): {last} -> {shot}"); }
                 last = shot;
+                lastBars = cams.CutBars;
+                lastSong = SongT();
                 shotStart = now;
                 cuts++;
                 string name = $"{CameraRig.Names[Math.Clamp(shot.Cam, 0, CameraRig.Names.Length - 1)]} {shot.Kind}";
@@ -300,6 +306,45 @@ public partial class ConcertStageProbe : Node
         cams.Forced = null;
     }
 
+    /// <summary>
+    /// <c>--stagereal</c>: the Sing emote on the deck through the concert's own music (<see cref="ConcertRig.MusicNear"/>, no <see cref="ConcertRig.ProbeMusic"/>):
+    /// with no song, with a song, with a CD that has no analysis and one with no tempo. The microphone must be out and drawn in each.
+    /// </summary>
+    private async Task RealRun(StagePlan plan)
+    {
+        var me = _me!;
+        float deck = plan.Event.DeckHeight, leadZ = plan.Round ? 0f : -plan.Event.Depth * 0.35f;
+        me.DebugThirdPerson(true);
+        me.GlobalPosition = _rig!.ToGlobal(plan.StagePoint(3f, deck, leadZ + 0.8f)) + Vector3.Up * 0.05f;
+        me.LookYaw = Yaw(plan.StagePoint(0, 0, 1) - plan.StagePoint(0, 0, 0));
+        var real = _cd!;
+        var scenarios = new (string Name, CdInfo? Song)[]
+        {
+            ("no song on the desk", null),
+            ("an analysed CD", real),
+            ("a CD with no analysis", real with { Id = real.Id + 9000, Analysis = null }),
+            ("a CD with no tempo", real with { Id = real.Id + 9001, Bpm = 0f, Analysis = null }),
+        };
+        foreach (var (name, song) in scenarios)
+        {
+            me.DanceId = 0;
+            await Wait(0.6);
+            if (song != null) CdLibrary.Instance?.AddForCheck(song);
+            _cd = song;
+            _rig.Music.Forced = song == null ? null : (song, _t0 + 6);
+            me.DanceId = FootPlayer.SingDanceId;
+            await Wait(2.0);
+            var near = ConcertRig.MusicNear(me.GlobalPosition);
+            bool drawn = me.DrawnDance != null;
+            bool mic = me.MicNode is { Visible: true };
+            Log($"real music, {name}: concert music {(near is { } m ? $"cd {m.CdId}" : "none")}, figure drawn {drawn}, mic up {F(me.MicUp)}, mic node visible {mic}");
+            Check(me.MicUp > 0.99f && drawn && mic, $"the microphone is out with {name}");
+        }
+        _rig.Music.Forced = null;
+        _cd = real;
+        me.DanceId = 0;
+    }
+
     private async Task<float> FrameMs()
     {
         ulong t0 = Time.GetTicksUsec();
@@ -315,7 +360,7 @@ public partial class ConcertStageProbe : Node
         {
             await Frame();
             n++;
-            float t = (float)SongT();
+            float t = (float)(SongT() - _rig!.Music.HeardDelay);   // the lips follow the song as heard
             bool voiced = CdAnalysisRuntime.SampleVocal(_cd!, t + CdAnalysisRuntime.LipLead, out float lv, out _, out _, out _, out _, out _) && lv > 0.3f;
             if (me.MicNode is { Visible: true } mic)
             {
