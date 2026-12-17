@@ -125,10 +125,13 @@ public partial class PaintNetProbe : ChatProbe
         // --stampslack <s> widens the lateness on a machine so busy that a frame stands seconds (simulated seconds: 3 by default)
         double slack = CmdArgs.Double("--stampslack") ?? 3;
         double c = count.At - (count.PlayingAt - PaintMatchState.CountdownSeconds), p = play.At - play.PlayingAt, r = reveal.At - reveal.EndsAt, e = results.At - results.RevealEnds;
-        bool Fine(double late) => late > -0.5 && late < slack;
+        // a frame this client stood still for (the machine ran other jobs: the engine's own [stall] line says "the machine 100 % busy") delays every arrival after it by that much game time,
+        // which is the stall's to explain, not the clock's: the lateness may be that long on top of the slack. The stalls themselves are counted and told in the log ([paint] long frame)
+        double stall = Pm.WorstFrameMs / 1000.0 * Math.Max(1.0, CmdArgs.Double("--checkspeed") ?? 1.0);
+        bool Fine(double late) => late > -0.5 && late < slack + stall;
         Expect(Math.Abs(play.EndsAt - play.PlayingAt - PaintMatchState.PlaySeconds) < 1e-6, $"the stamps are the game's lengths apart (play {play.EndsAt - play.PlayingAt:F1} s)");
         Expect(Fine(c) && Fine(p) && Fine(r) && Fine(e),
-            $"the phases arrived on the stamps' clock (late by {c:F1} s at the countdown, {p:F1} s at play, {r:F1} s at the reveal, {e:F1} s at the results, of simulated time; the lengths between arrivals: "
+            $"the phases arrived on the stamps' clock (late by {c:F1} s at the countdown, {p:F1} s at play, {r:F1} s at the reveal, {e:F1} s at the results, of simulated time, the longest frame stood {Pm.WorstFrameMs:F0} ms; the lengths between arrivals: "
             + $"{play.At - count.At:F1}, {reveal.At - play.At:F1}, {results.At - reveal.At:F1} s)");
     }
 
