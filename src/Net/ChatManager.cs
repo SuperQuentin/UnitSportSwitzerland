@@ -1004,6 +1004,9 @@ public partial class ChatManager : Node
         Rpc(MethodName.Said, peer, text);
     }
 
+    /// <summary>Server: whether <paramref name="peer"/> is muted now (an NPC conversation takes no text from a muted player's model, #2345).</summary>
+    public bool IsMutedNow(long peer) => Muted(peer, out _);
+
     /// <summary>Server: whether <paramref name="peer"/> is muted now, and for how much longer.</summary>
     private bool Muted(long peer, out double seconds)
     {

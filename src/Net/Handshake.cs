@@ -155,7 +155,9 @@ public partial class Handshake : Node
     /// 105 (#2168 B): FootPlayer.HeldFace (the face picked off the emote wheel's Faces pages, a FaceExpression, on change; it expires after its life).
     /// 106 (#2445): World/Story's RPCs (RequestStepDone, RequestResume, TellOn, Told, Called); the quests section's story flags
     /// and a helper's join (QuestsProgress.Flags, Joined), a story quest's checkpoint, step start and attempt choices; invite kind "story".
-    public const int Protocol = 106;
+    /// 107 (#2345): World/NpcTalk's RPCs (RequestModel, RequestOpen, RequestAnswer, RequestLeave, Wrote, Turn, Said, Closed, Told, AskModel):
+    /// conversations with errand givers, the server asking a player's own model for the NPC's line and sending the validated turn on.
+    public const int Protocol = 107;
 
     /// <summary>How long either side waits for the other's half of the check.</summary>
     public const double WaitSeconds = 10;

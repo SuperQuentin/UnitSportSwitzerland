@@ -11,10 +11,9 @@ namespace UnitSport.Npc.Model;
 public static class NpcModelHost
 {
     /// <summary>
-    /// Whether the settings offer the language model download (#2377). Off until something talks through the model: #2345 turns it on, so
-    /// nobody is offered a 2 GB download for nothing. <c>--npc-model-row</c> shows the row anyway, for checks and screenshots.
+    /// Whether the settings offer the language model download (#2377). On since #2345: the errand givers talk through the model, so the download is worth offering. <c>--npc-model-row</c> shows the row anyway, for checks and screenshots.
     /// </summary>
-    public const bool Offered = false;
+    public const bool Offered = true;
 
     private static INpcModel? _current;
     private static NpcModelDownload? _download;
@@ -37,6 +36,12 @@ public static class NpcModelHost
 
     private static INpcModel Make(GameSettings s, bool dedicated)
     {
+        // the checks' model that is not one (#2345)
+        if (CmdArgs.Has("--npc-fake-model"))
+        {
+            FakeNpcModel.Hostile = CmdArgs.Value("--npc-fake-model", notFlag: true) == "hostile";
+            return new FakeNpcModel();
+        }
         if (!NpcModelChoice.TryParse(s.NpcModel, out var choice))
             GD.PushWarning($"[npc] npcModel '{s.NpcModel}' is not off, server, local or an http(s) URL: server is used");
         return choice.Mode switch
