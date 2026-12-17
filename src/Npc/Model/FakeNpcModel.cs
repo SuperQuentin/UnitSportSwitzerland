@@ -37,7 +37,7 @@ public sealed class FakeNpcModel : INpcModel
         {
             line,
             question = $"Would you carry my sack for {k} km?",
-            options = new[] { $"Gladly, {k} km is fine.", "Why do you ask me?", "Not today, sorry." },
+            options = new[] { $"Gladly, {k} km is fine.", $"Why do you ask me about {k} km?", $"Not today, sorry, not {k} km." },
         });
         int a = json.Length / 3, b = 2 * json.Length / 3;
         foreach (var piece in new[] { json[..a], json[a..b], json[b..] })
