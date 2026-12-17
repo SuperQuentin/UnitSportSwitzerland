@@ -123,8 +123,9 @@ tc_server 300 120 "$A5.2" --server --port $P5 $WORLD --systems network --paintma
 tc_stop
 grep -ah "FAIL" "$OUT/paintcheck_Q.log" || true
 grep -ah "lie down at their return place" "$A5.2"
+# the file is deleted at the restart and rewritten as "[]" (2 bytes) when a player who was inside is released: what matters is that no return is left in it
 if tc_ok 3 "$OUT/paintcheck_M.log" "$OUT/paintcheck_N.log" "$OUT/paintcheck_Q.log" && grep -q "lie down at their return place" "$A5.2" \
-   && ! find "$OUT/userdata_paintcheck" -name paint_returns.json | grep -q .; then
+   && ! find "$OUT/userdata_paintcheck" -name paint_returns.json -size +2c | grep -q .; then
   echo "[paintcheck] server killed in the sky: ok"
 else
   echo "[paintcheck] server killed in the sky: FAILED"; fail=1
