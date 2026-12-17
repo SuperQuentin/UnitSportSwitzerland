@@ -390,6 +390,13 @@ public partial class ClientWorld : Node3D, IOriginContainer
             AddChild(new Occasions.Festivals.Furcon.FurconInsideProbe { Name = "FurconInsideProbe" });
             return;
         }
+        // the convention's rooms as pictures (#2342): the same boxes, a camera in them
+        if (Occasions.Festivals.Furcon.FurconShotsProbe.ParseArgs())
+        {
+            MouseCapture.Disabled = true;
+            AddChild(new Occasions.Festivals.Furcon.FurconShotsProbe { Name = "FurconShotsProbe" });
+            return;
+        }
         // the nine IKEA stores and one store built in code (#501): no terrain, no server
         if (Interiors.IkeaProbe.ParseArgs())
         {

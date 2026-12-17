@@ -184,6 +184,19 @@ The hotel and hostel plans, the lounges' fans and suit heat, the dining hall's m
 - **Gaps**: the hostel's terrace stairs and door (phase 3 needs a door spot in the footprint code); the stage's apron is clear but has no stage lights;
   the real tiles were not planned here (no real-size run of the hotel: see `tests/TO-TEST-BY-HUMAN.md`).
 
+- **Furniture (step 4, `InteriorGenerator.ConRooms.cs`, `ConRules` 3)**: dining and conference tables are 2.4 x 0.9 m, top at 0.78 m (`ConTableLen/Dep/H`), with `ConChair`s
+  (a new piece: legs, seat top 0.46 m, `ChairSeats` knows it) every 0.6 m on both long sides, the seat 0.345 m from the table edge; the dining hall lays tables in rows 1.2 m apart
+  (`BanquetTables`, with or without a chair at the ends, whichever seats more), the conference room is one long table. Seated hands rest 0.33 m ahead of the hip and 0.67 m up (`SeatedFigure.Lap`):
+  the old `TableSet` drew a 0.16 m deep top with the chair 0.22 m from it, so they went into it; nothing shared was changed. Real hotel: seats are about one per 2.6 m2 of hall (1.2 m aisles), no longer 100
+  (`--furconinside` holds 0.38 seats a m2).
+  A `ServingCounter` stands before each kitchen-to-dining hatch (`ServeAtHatch`, 1.4 m of queue kept clear on the hall's side, the cook's way on the kitchen's); the lobby holds the shop till (`Shop != None`),
+  never the ballroom; lounges and the lobby have seating islands (`Island`: sofa, low table, armchairs turned to it, rug); bedrooms have bed, nightstands, wardrobe, desk with chair, a nook from 30 m2;
+  dorm bunks keep a 0.7 m way in beside each (`ConDorm`, kept free for good in `blocked`). **Fixture rule** (`InteriorValidator.Fixtures`, run by `Validate` for con buildings only):
+  back within 0.15 m of the wall behind, floor in front free (`Use`), not before a door or the stairs, a hatch counter only at a hatch, every bunk a way in. `TryPlace` applies `Use` to every wall piece of a con room.
+- **Lamps**: `RoomLights.LampsOf` is where each light is; the convention's buildings draw a pendant lamp there (`InteriorMeshBuilder.ConLamps`: canopy on the ceiling, rod, shade), out of any ceiling hole.
+  The stage rig hangs from the real ceiling (`FurconStage._ceilingY`: rods to the light bar, the ball, the spot, the truss), not a storey's height under a two-storey ballroom's roof.
+  `--furconshots <dir>` (windowed through `tools/probe.sh`) writes pictures of the rooms.
+
 ## Outdoors (phase 3)
 
 - **Where** (`TerraceLayout`, plain C#): read off the real tiles once with a survey probe (since removed, the LV95 ratchet counts its arithmetic) (a map of ground and solids
