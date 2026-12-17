@@ -18,6 +18,9 @@ public partial class FootPlayer
     /// <summary>Players further than this are not tested at all (a truck and its trailer fit inside), m.</summary>
     private const float SeparateRange = 30f;
 
+    /// <summary>The same for two on foot, whose capsules are under a metre across and two high: in a crowd everyone had someone within 30 m (#2342), m.</summary>
+    private const float WalkersRange = 4f;
+
     /// <summary>Players this body currently ignores because they are inside it.</summary>
     private readonly List<FootPlayer> _overlapping = new();
 
@@ -130,9 +133,13 @@ public partial class FootPlayer
     private bool AnyPlayerNear()
     {
         if (_overlapping.Count > 0) return true;
+        var at = GlobalPosition;
+        bool walks = Ride == RideKind.OnFoot;
         foreach (var s in PlayerSnapshot.Of(GetTree()))
-            if (s.Player != this && s.Pos.DistanceSquaredTo(GlobalPosition) < SeparateRange * SeparateRange)
-                return true;
+        {
+            float range = walks && s.Ride == RideKind.OnFoot ? WalkersRange : SeparateRange;
+            if (s.Player != this && s.Pos.DistanceSquaredTo(at) < range * range) return true;
+        }
         return false;
     }
 
