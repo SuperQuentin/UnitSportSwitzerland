@@ -14,8 +14,12 @@ namespace UnitSport.Adventure.Story;
 /// </summary>
 public partial class StoryService
 {
-    /// <summary>A talk with a cast member a mission placed needs the host this close to it (no <c>TalkStep.At</c>).</summary>
-    public const float TalkM = 8f;
+    /// <summary>
+    /// A talk with a cast member a mission placed (no <c>TalkStep.At</c>): the client cues it within <see cref="TalkCueM"/> of
+    /// its copy of the actor, the server takes it within <see cref="TalkM"/> plus the slack (a moving host, the 2 Hz walk); the
+    /// escort's walker follows the host by construction, so for it only <see cref="StoryPhasing.SnapM"/>.
+    /// </summary>
+    public const float TalkM = 8f, TalkCueM = TalkM - 1;
 
     private sealed class Seen
     {
@@ -55,9 +59,22 @@ public partial class StoryService
         return null;
     }
 
+    /// <summary>Where the mission's actor of a talk's cast stands on the server and how near the host must be, or null (none placed).</summary>
+    private (GlobalPos At, double Reach)? TalkReach(long peer, string cast)
+    {
+        if (!_seen.TryGetValue(peer, out var s)) return null;
+        foreach (var a in s.Sent)
+        {
+            if (a.Cast != cast || a.Home) continue;
+            if (AttemptOf(peer) is { } at && _walkers.TryGetValue((at.Host, a.Key), out var w)) return (w.At, StoryPhasing.SnapM);
+            return PlaceOf(a.At) is { } p ? (p, TalkM + StoryRules.SlackM) : null;
+        }
+        return null;
+    }
+
     /// <summary>Where an actor of a peer's set stands on the server: its walker's place when it has one, else its target's.</summary>
-    private GlobalPos PlaceFor(long peer, in PhasedActor a) =>
-        !a.Home && AttemptOf(peer) is { } at && _walkers.TryGetValue((at.Host, a.Key), out var w) ? w.At : PlaceOf(a.At) ?? default;
+    private GlobalPos? PlaceFor(long peer, in PhasedActor a) =>
+        !a.Home && AttemptOf(peer) is { } at && _walkers.TryGetValue((at.Host, a.Key), out var w) ? w.At : PlaceOf(a.At);
 
     private GlobalPos? PlaceOf(TargetRef at) =>
         _adventure.Quests.Locate(at) is (var e, var n, _) ? GlobalPos.FromLv95(e, n, 0) : null;
@@ -112,6 +129,9 @@ public partial class StoryService
                     if (chain.Next(q) is { } next) _nextScratch.Add(next);
                 StoryPhasing.Fill(now, null, null, _nextScratch, q, hour, _castUsed);
             }
+            // a place the map cannot find (a POI this map lacks): the actor is left out, never put at the Earth's centre
+            for (int i = now.Count - 1; i >= 0; i--)
+                if (PlaceOf(now[i].At) == null) now.RemoveAt(i);
         }
         if (!StoryPhasing.Same(now, seen.Sent))
         {
@@ -135,7 +155,8 @@ public partial class StoryService
         if (!_walkers.TryGetValue(key, out var w))
         {
             if (!actor.Follows) return;
-            _walkers[key] = w = new Walker { At = PlaceOf(actor.At) ?? default, Heading = actor.Heading };
+            if (PlaceOf(actor.At) is not { } start) return;   // a place the map cannot find: Phase left it out
+            _walkers[key] = w = new Walker { At = start, Heading = actor.Heading };
         }
         if (w.Used) return;
         w.Used = true;
@@ -172,7 +193,8 @@ public partial class StoryService
         _wKeys.Clear(); _wCasts.Clear(); _wPos.Clear(); _wHeadings.Clear(); _wFlags.Clear();
         foreach (var a in set)
         {
-            var (x, y, z) = PlaceFor(peer, a).ToWire();
+            if (PlaceFor(peer, a) is not { } place) continue;
+            var (x, y, z) = place.ToWire();
             _wKeys.Add(a.Key); _wCasts.Add(a.Cast); _wPos.Add(x); _wPos.Add(y); _wPos.Add(z);
             _wHeadings.Add(a.Heading);
             _wFlags.Add((int)a.Idle | (a.Follows ? FollowsBit : 0));
@@ -184,7 +206,9 @@ public partial class StoryService
     private void SendMove(long peer, string key, Walker w)
     {
         var (x, y, z) = w.At.ToWire();
-        if (Connected(peer)) RpcId(peer, MethodName.TellActorAt, key, x, y, z, w.Heading, w.Speed);
+        // the stop (speed 0) goes reliably: a lost one would leave the figure walking a step behind where it stands
+        if (Connected(peer) && w.Speed == 0) RpcId(peer, MethodName.TellActorStop, key, x, y, z, w.Heading);
+        else if (Connected(peer)) RpcId(peer, MethodName.TellActorAt, key, x, y, z, w.Heading, w.Speed);
         else if (!_networked) Moved(key, GlobalPos.FromWire(x, y, z), w.Heading, w.Speed);
     }
 
@@ -209,13 +233,17 @@ public partial class StoryService
     {
         public required string Key { get; init; }
         public required string Cast { get; init; }
+        /// <summary>The cast between missions (<c>home/…</c>), not a mission's actor.</summary>
+        public bool Home { get; init; }
         public GlobalPos At;
         public float Heading;
         public float Speed;
         public CastIdle Idle;
         public bool Follows;
-        /// <summary>Bumped on every move: the drawer eases toward the new place.</summary>
+        /// <summary>Bumped on every move or new place: the drawer eases toward it (a follower) or puts it there.</summary>
         public int Moves;
+        /// <summary>Bumped when the idle changes (sitting, still, circling): the drawer builds it again.</summary>
+        public int Looks;
     }
 
     private readonly Dictionary<string, ShownActor> _shown = new(StringComparer.Ordinal);
@@ -230,6 +258,13 @@ public partial class StoryService
     public ShownActor? ShownCast(string cast)
     {
         foreach (var a in _shown.Values) if (a.Cast == cast) return a;
+        return null;
+    }
+
+    /// <summary>The shown actor of a cast member that a mission placed (not its place between missions), or null: a talk's partner.</summary>
+    public ShownActor? ShownMissionCast(string cast)
+    {
+        foreach (var a in _shown.Values) if (a.Cast == cast && !a.Home) return a;
         return null;
     }
 
@@ -250,13 +285,18 @@ public partial class StoryService
         {
             _keep.Add(keys[i]);
             var at = GlobalPos.FromWire(pos[3 * i], pos[3 * i + 1], pos[3 * i + 2]);
-            if (!_shown.TryGetValue(keys[i], out var s) || s.Cast != casts[i]) _shown[keys[i]] = s = new ShownActor { Key = keys[i], Cast = casts[i] };
-            s.At = at;
-            s.Heading = i < headings.Length ? headings[i] : 0;
+            bool fresh = !_shown.TryGetValue(keys[i], out var s) || s.Cast != casts[i];
+            if (fresh) _shown[keys[i]] = s = new ShownActor { Key = keys[i], Cast = casts[i], Home = keys[i].StartsWith(StoryPhasing.HomeKey + "/", StringComparison.Ordinal) };
+            float heading = i < headings.Length ? headings[i] : 0;
             int f = i < flags.Length ? flags[i] : 0;
-            s.Idle = (CastIdle)(f & 0xFF);
+            var idle = (CastIdle)(f & 0xFF);
+            // the same key at a new place, heading or idle (a home place by the hour, step 6's moves): placed or built again
+            if (!fresh && s!.Idle != idle) s.Looks++;
+            if (fresh || s!.At.HorizontalDistanceSquaredTo(at) > 0.01 || s.Heading != heading) s!.Moves++;
+            s!.At = at;
+            s.Heading = heading;
+            s.Idle = idle;
             s.Follows = (f & FollowsBit) != 0;
-            s.Moves++;
         }
         _drop.Clear();
         foreach (var k in _shown.Keys) if (!_keep.Contains(k)) _drop.Add(k);
@@ -270,6 +310,13 @@ public partial class StoryService
     {
         if (_server) return;
         Moved(key, GlobalPos.FromWire(x, y, z), heading, speed);
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    private void TellActorStop(string key, double x, double y, double z, float heading)
+    {
+        if (_server) return;
+        Moved(key, GlobalPos.FromWire(x, y, z), heading, 0);
     }
 
     private void Moved(string key, GlobalPos at, float heading, float speed)

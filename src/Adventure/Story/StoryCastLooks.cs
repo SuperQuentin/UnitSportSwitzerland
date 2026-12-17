@@ -130,15 +130,16 @@ public static class StoryCastLooks
         var look = LookOf(cast);
         var figure = new SkinnedFigure { Name = "Figure", MaterialOverride = figureMaterial, Scale = Vector3.One * look.Scale };
         figure.Show(SkinOf(cast));
+        // posed standing first: a rigid part on the head is put on the standing head, then rides the head bone
+        HumanMeshBuilder.PosePosed(figure, HumanPose.Standing);
+        if (cast == "corinne") figure.AddChild(new StoryHeadRider(figure, PoliceCap()));
         if (idle == CastIdle.Sit)
         {
             root.AddChild(Bench());
             SeatedFigure.Pose(figure, Seat);
             figure.Position = new Vector3(0, Seat.Hip.Y * look.Scale + BenchSeatY - Seat.Hip.Y, 0);
         }
-        else HumanMeshBuilder.PosePosed(figure, HumanPose.Standing);
         root.AddChild(figure);
-        if (cast == "corinne") figure.AddChild(PoliceCap());
         if (cast == "anna") root.AddChild(new StoryJackdaws { Name = "Jackdaws" });
         return root;
     }
@@ -172,7 +173,7 @@ public static class StoryCastLooks
         return s.Build();
     }
 
-    /// <summary>The Kantonspolizei's dark blue peaked cap with its badge, a rigid part at the standing head's crown.</summary>
+    /// <summary>The Kantonspolizei's dark blue peaked cap with its badge, a rigid part at the standing head's crown (it rides the head: <see cref="StoryHeadRider"/>).</summary>
     private static MeshInstance3D PoliceCap()
     {
         _cap ??= BuildCap();

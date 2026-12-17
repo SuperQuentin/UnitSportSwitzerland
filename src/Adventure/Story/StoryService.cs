@@ -104,6 +104,11 @@ public partial class StoryService : Node
     public override void _ExitTree()
     {
         if (Instance == this) Instance = null;
+        if (_server && _networked)
+        {
+            Multiplayer.PeerConnected -= OnPeerConnected;
+            Multiplayer.PeerDisconnected -= OnPeerDisconnected;
+        }
         if (_adventure != null && IsInstanceValid(_adventure))
         {
             _adventure.SectionChanged -= OnSection;
@@ -126,6 +131,13 @@ public partial class StoryService : Node
             _adventure.Events.Raised += OnEvent;
             _adventure.Loaded += OnLoaded;
             EscortWith ??= CastWithin;
+            if (_server && _networked)
+            {
+                // who is connected, kept from the signals: Connected() is asked per RPC, GetPeers() allocates an array
+                if (Multiplayer.MultiplayerPeer != null) foreach (int id in Multiplayer.GetPeers()) _connected.Add(id);
+                Multiplayer.PeerConnected += OnPeerConnected;
+                Multiplayer.PeerDisconnected += OnPeerDisconnected;
+            }
             if (Net.InviteService.Server is { } invites)
                 invites.Register(new Net.InviteKind
                 {
@@ -235,10 +247,11 @@ public partial class StoryService : Node
                 // the one refusal worth playing the step again for: the client cues the talk again a little later
                 if (talk.At != null && !Near(peer, talk.At)) return RefuseStep(peer, missionId, step, $"Go and see {StoryRules.CastName(talk.Cast)}.");
                 // a cast member the mission placed: the host stands by it, where the server has it (a follower walked)
-                if (talk.At == null && CastAt(peer, talk.Cast, missionOnly: true) is { } cast && _adventure.PositionOf?.Invoke(peer) is { } me
-                    && me.HorizontalDistanceTo(cast.WithAlt(me.Alt)) is var far && far > TalkM)
+                // (the client cues it only within TalkCueM of its copy; the escort's walker follows the host, so only a snap's reach)
+                if (talk.At == null && TalkReach(peer, talk.Cast) is var (cast, reach) && _adventure.PositionOf?.Invoke(peer) is { } me
+                    && me.HorizontalDistanceTo(cast.WithAlt(me.Alt)) is var far && far > reach)
                 {
-                    GD.Print($"[story] {talk.Cast} is {far:F1} m from the host, talks within {TalkM} m");
+                    GD.Print($"[story] {talk.Cast} is {far:F1} m from the host, talks within {reach} m");
                     return RefuseStep(peer, missionId, step, $"Go and see {StoryRules.CastName(talk.Cast)}.");
                 }
                 _adventure.Events.Raise(new Talked(peer, hp.Key, talk.Cast, talk.Scene));
@@ -758,7 +771,11 @@ public partial class StoryService : Node
 
     private static long Now => DateTimeOffset.UtcNow.ToUnixTimeSeconds();
 
-    private bool Connected(long peer) => peer > 0 && _networked && Multiplayer.MultiplayerPeer != null && Multiplayer.GetPeers().Contains((int)peer);
+    private readonly HashSet<long> _connected = new();
+    private void OnPeerConnected(long id) => _connected.Add(id);
+    private void OnPeerDisconnected(long id) => _connected.Remove(id);
+
+    private bool Connected(long peer) => peer > 0 && _server && _networked && Multiplayer.MultiplayerPeer != null && _connected.Contains(peer);
 
     private static string Short(string key) => key.Length > 13 ? key[..13] : key;
 }

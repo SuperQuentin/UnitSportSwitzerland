@@ -63,7 +63,7 @@ public static class StoryPhasing
         foreach (var c in StoryCast.All)
         {
             if (used.Contains(c.Id)) continue;
-            if (StoryCast.PlaceOf(c.Id, owner.Done, f => QuestEngine.Flag(owner, state, f), hour) is not { } p) continue;
+            if (StoryCast.PlaceOf(c.Id, owner, state, hour) is not { } p) continue;
             used.Add(c.Id);
             into.Add(new PhasedActor(KeyOf(HomeKey, c.Id), c.Id, p.At, p.Idle ?? c.Idle, p.Heading, false, ""));
         }

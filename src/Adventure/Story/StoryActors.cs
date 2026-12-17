@@ -29,7 +29,7 @@ public partial class StoryActors : Node3D
         public Node3D? Rotor;
         public CastIdle Idle;
         public bool Grounded;
-        public int Moves = -1;
+        public int Moves = -1, Looks;
         public float Yaw;
         // a follower's ease, in this node's space (the origin shifter moves the node, not these)
         public Vector3 From, To;
@@ -43,6 +43,7 @@ public partial class StoryActors : Node3D
     private readonly Func<Vector3, float?> _ground;
     private readonly Dictionary<string, Entry> _entries = new(StringComparer.Ordinal);
     private readonly List<string> _drop = new();
+    private readonly HashSet<string> _pinned = new(StringComparer.Ordinal);
     private double _next, _nextTurn, _nextPose;
     private bool _dirty = true;
     private ShaderMaterial? _material;
@@ -73,13 +74,26 @@ public partial class StoryActors : Node3D
 
     /// <summary>
     /// The node of a cast member or prop this player sees (its root: turn it, hide it, put a camera on it), made now if it was
-    /// too far to be drawn (a cutscene's or a talk's way in, steps 3 and 4). Null when this player's story does not show it.
+    /// too far to be drawn (a cutscene's or a talk's way in, steps 3 and 4), and pinned: kept however far the player is until
+    /// <see cref="Release"/>. It goes when this player's story stops showing it (its step range is over), pinned or not. Null
+    /// when this player's story does not show it. A far one stays hidden until its tile's ground is there (<see cref="Grounded"/>).
     /// </summary>
     public Node3D? NodeOf(string cast)
     {
+        _pinned.Add(cast);
         foreach (var e in _entries.Values) if (e.Actor.Cast == cast) return e.Holder;
         if (_story?.ShownCast(cast) is not { } a || _origin() is not { } origin) return null;
         return Add(a, origin).Holder;
+    }
+
+    /// <summary>Unpins a cast member <see cref="NodeOf"/> pinned: drawn by distance again (freed past <see cref="FreeM"/>).</summary>
+    public void Release(string cast) => _pinned.Remove(cast);
+
+    /// <summary>Whether a cast member's node stands on the ground (its tile is loaded); until then a far pinned one is hidden.</summary>
+    public bool Grounded(string cast)
+    {
+        foreach (var e in _entries.Values) if (e.Actor.Cast == cast) return e.Grounded;
+        return false;
     }
 
     /// <summary>A person's skinned figure (its face's uniforms, its bones for a talk's gestures), or null.</summary>
@@ -117,21 +131,26 @@ public partial class StoryActors : Node3D
             return;
         }
         var at = me.Global;
-        foreach (var a in _story.Shown.Values)
-        {
-            if (_entries.ContainsKey(a.Key)) continue;
-            if (a.At.HorizontalDistanceSquaredTo(at) <= ShowM * ShowM) Add(a, origin);
-        }
+        // gone from the set, too far (unless a cutscene or talk pinned it), or another idle (built again below)
         _drop.Clear();
         foreach (var (key, e) in _entries)
-            if (!_story.Shown.TryGetValue(key, out var a) || a != e.Actor || a.At.HorizontalDistanceSquaredTo(at) > FreeM * FreeM) _drop.Add(key);
+            if (!_story.Shown.TryGetValue(key, out var a) || a != e.Actor || e.Looks != a.Looks
+                || (!_pinned.Contains(a.Cast) && a.At.HorizontalDistanceSquaredTo(at) > FreeM * FreeM)) _drop.Add(key);
         foreach (var key in _drop)
         {
             _entries[key].Holder.QueueFree();
             _entries.Remove(key);
         }
+        foreach (var a in _story.Shown.Values)
+        {
+            if (_entries.ContainsKey(a.Key)) continue;
+            if (_pinned.Contains(a.Cast) || a.At.HorizontalDistanceSquaredTo(at) <= ShowM * ShowM) Add(a, origin);
+        }
         foreach (var e in _entries.Values)
-            if (!e.Grounded) Place(e, origin);
+        {
+            // waiting for its ground, or the same key at a new place (a home place by the hour); a follower eases instead
+            if (!e.Grounded || (e.Moves != e.Actor.Moves && !Follows(e))) Place(e, origin);
+        }
     }
 
     private void Clear()
@@ -148,7 +167,7 @@ public partial class StoryActors : Node3D
         AddChild(holder);
         var e = new Entry
         {
-            Actor = a, Holder = holder, Idle = a.Idle,
+            Actor = a, Holder = holder, Idle = a.Idle, Looks = a.Looks,
             Figure = holder.GetNodeOrNull<SkinnedFigure>("Figure"),
             Rotor = holder.GetNodeOrNull<Node3D>("Heli/Body/Rotor"),
         };
@@ -170,6 +189,8 @@ public partial class StoryActors : Node3D
     {
         var a = e.Actor;
         var p = Spot(a, origin, out e.Grounded);
+        // no ground yet (a far pinned one): hidden rather than drawn at the ellipsoid
+        e.Holder.Visible = e.Grounded;
         e.From = e.To = p;
         e.Moves = a.Moves;
         e.MovedAt = GameClock.Now;
@@ -191,12 +212,15 @@ public partial class StoryActors : Node3D
                 case CastIdle.Circle:
                     Circle(e, origin);
                     break;
-                case CastIdle.Stand when a.Follows || e.Speed > 0 || e.Moves != a.Moves:
+                case CastIdle.Stand when Follows(e):
                     Follow(e, now, delta, pose, origin);
                     break;
             }
         }
     }
+
+    /// <summary>A follower (the escort's cast, walked by the server) eases to each move; everyone else is put at its place.</summary>
+    private static bool Follows(Entry e) => e.Idle == CastIdle.Stand && (e.Actor.Follows || e.Actor.Speed > 0 || e.Speed > 0);
 
     /// <summary>The escorted cast member: eases from where it was to where the server walked it, mid-stride while it moves.</summary>
     private void Follow(Entry e, double now, float delta, bool pose, WorldOrigin? origin)

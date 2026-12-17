@@ -23,11 +23,12 @@ Who the story's people and props are, where they stand, and who sees them. Build
   attempt, those of the next missions with `WaitingAtStart` in their range; then the cast between missions (`StoryCast.Places`) by
   the phase owner's story (the host's in an attempt) and the local hour at the viewer. A cast member shows once: a mission's actor
   hides its home place. Keys: `mission/actor` (`story-test-3/sepp`), `home/cast`. An actor whose cast id is not in the table shows
-  nothing.
+  nothing, nor one whose place the map cannot find (never put at the Earth's centre). A key keeps its node while it shows: the
+  same key at a new place or heading (a home place by the hour) is put there again, at a new idle built again.
 - **The server decides and sends**: at the 2 Hz watch (only while the story is on), per human peer, the set is worked out and sent
   to that peer only when it changed (`TellActors`, reliable: keys, casts, ECEF positions on the ground line, true-north headings,
   idle and follow flags). A stranger never receives another player's actors: nothing to draw, nothing to collide with. The story
-  off sends every set empty. Bots get none (#837).
+  off sends every set empty. Bots get none (#837). `TellActors`, `TellActorAt` and `TellActorStop` came with protocol 107.
 - **No collision on any peer** (as the errand givers): there is no body. A stranger walks through the spot where someone else's
   Anna sits because for him nothing is there.
 - **Server-side positions for logic** (`CastAt(peer, cast, missionOnly)`): a mission actor's place, or for the escort the walker's.
@@ -35,10 +36,13 @@ Who the story's people and props are, where they stand, and who sees them. Build
     (`StoryPhasing.Follow`: keeps 2.5 m behind, walks 1.5 m/s within 8 m, runs 4.5 m/s beyond, is put beside the host past 40 m: a
     ride or a trip), and keeps walking with the host for the rest of its step range. `EscortWith` (set by the service) counts the
     escort when the walker is inside the area (its radius plus 5 m). A mission with no actor of that cast is taken to follow, as
-    in step 1. The moves go to the attempt's players at each pass that moved it (`TellActorAt`, unreliable ordered); the client eases
-    over the 0.5 s between them and poses the stride by its bones at 15 Hz.
-  - **Talk**: a `TalkStep` without `At` whose cast member is a mission actor of the host's phase needs the host within
-    `StoryService.TalkM` (8 m) of where the server has it ("Go and see Sepp.", the client cues it again). With `At`, step 1's rule.
+    in step 1. The moves go to the attempt's players at each pass that moved it (`TellActorAt`, unreliable ordered; the stop,
+    speed 0, `TellActorStop` reliable); the client eases over the 0.5 s between them and poses the stride by its bones at 15 Hz.
+  - **Talk**: a `TalkStep` without `At` whose cast member is a mission actor of the host's phase is cued by the host's client only
+    within `StoryService.TalkCueM` (7 m) of its copy (`ShownMissionCast`), so a talk never plays far from its partner. The server
+    takes it within `TalkM` + `StoryRules.SlackM` (13 m) of where it has the actor, or for the escort's walker (it follows the host)
+    within `StoryPhasing.SnapM`; else "Go and see Sepp." and the client cues it again. With `At`, step 1's rule. A cast member with
+    no mission actor (only its home place, or none) never gates a talk.
 
 ## The cast table
 
@@ -64,7 +68,8 @@ Who the story's people and props are, where they stand, and who sees them. Build
 - Looks: a `FigureLook` per person fixed in code (`StoryCastLooks.Make`): build, hair, skin from `Appearance`'s tables, clothes from
   the garment catalogue with their own colours (`TopTint`, `BottomTint`, `HatTint`), and a face from `FaceGenome.ForSeed(fixed
   seed)` tuned per person (`HumanPalette.Genome`, new: a palette's own face over the preset; `BodyLook.Genome` from it). Height is
-  the node's scale (Anna 0.93). The police cap and Anna's bench are rigid meshes (authored +Z, as every avatar mesh); the jackdaws are
+  the node's scale (Anna 0.93). The police cap and Anna's bench are rigid meshes (authored +Z, as every avatar mesh); the cap rides
+  the head bone (`StoryHeadRider`: copies `SkinnedFigure.HeadPose` when the figure is posed, so a talk's head gestures carry it); the jackdaws are
   the birds system's Western Jackdaw meshes, each a node that pecks and hops on the clock (wings hidden unless hopping, as
   `BirdLife` hides a perched bird's), drawn for her viewer only, not in the shared bird simulation.
 - Skins are built once per look and kept (`StoryCastLooks.SkinOf`), never evicted: no figure rebuilds its mesh.
@@ -75,9 +80,12 @@ Who the story's people and props are, where they stand, and who sees them. Build
   is her `SkinnedFigure` (face uniforms through `FaceAnimator`, a pose by its bones), `NodeOf` her root (turn her to the player);
   `StoryService.Instance.ShownCast("anna")` the data (place, idle). `CastMember.VoiceId` is the babble voice's slot. Story lines
   name people with `StoryCast.Get(id).Name`; `StoryRules.CastName` is the first-name form step 1 used.
-- **A cutscene (step 4)** gets the cast's nodes with `StoryActors.Instance.NodeOf(cast)` (made on demand even past 400 m) for every
-  cast member the mission's actors put on that step; a cutscene that needs someone not on stage declares an actor for the cutscene's
-  step. Hide or move the node for the shot; the drawer puts it back on its next change.
+- **A cutscene (step 4)** gets the cast's nodes with `StoryActors.Instance.NodeOf(cast)` for every cast member the mission's actors
+  put on that step: made on demand even past 400 m and **pinned** (never freed for distance) until `StoryActors.Instance.Release(cast)`;
+  call it when the cutscene ends. A pinned node still goes when the player's set drops the actor, so a cutscene that needs someone
+  declares an actor for the cutscene's step. A far node is hidden until its tile's ground is loaded: wait for
+  `StoryActors.Instance.Grounded(cast)` before the shot. Hide or move the node for the shot; the drawer puts it back on its next
+  change.
 - **A prop** is a cast row with `CastKind.Prop`, its model in `StoryCastLooks.Prop`, and an actor like a person:
   `new StoryActor("tin", "tin", C, 0, 1)`, `new StoryActor("heli", "ruppen-heli", over, 1, 2) { Idle = CastIdle.Circle }`.
 - **A new person**: a row in `StoryCast.All`, a case in `StoryCastLooks.Make`, places in `StoryCast.Places`; the viewer's "Story

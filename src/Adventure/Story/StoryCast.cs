@@ -69,12 +69,21 @@ public sealed record CastPlace(string Cast, AreaTarget At, float Heading = 0)
     /// <summary>Whether it holds for a story at this hour (the flags read through <paramref name="flag"/>).</summary>
     public bool Holds(IReadOnlyDictionary<string, long> done, Func<string, string?> flag, double hour)
     {
-        if (After != null && !done.ContainsKey(After)) return false;
-        if (Before != null && done.ContainsKey(Before)) return false;
-        if (Hours is { } h && !h.Open(hour)) return false;
+        if (!Opens(done, hour)) return false;
         foreach (var c in When) if (!c.Holds(flag(c.Flag))) return false;
         return true;
     }
+
+    /// <summary>The same for a player's story and its attempt's choices, with no delegate (the server's 2 Hz watch).</summary>
+    public bool Holds(QuestsProgress owner, QuestState? state, double hour)
+    {
+        if (!Opens(owner.Done, hour)) return false;
+        foreach (var c in When) if (!c.Holds(QuestEngine.Flag(owner, state, c.Flag))) return false;
+        return true;
+    }
+
+    private bool Opens(IReadOnlyDictionary<string, long> done, double hour) =>
+        (After == null || done.ContainsKey(After)) && (Before == null || !done.ContainsKey(Before)) && (Hours is not { } h || h.Open(hour));
 }
 
 /// <summary>
@@ -165,6 +174,14 @@ public static class StoryCast
     {
         foreach (var p in Places)
             if (p.Cast == cast && p.Holds(done, flag, hour)) return p;
+        return null;
+    }
+
+    /// <summary>The same for a player's story (and its attempt's choices), with no delegate.</summary>
+    public static CastPlace? PlaceOf(string cast, QuestsProgress owner, QuestState? state, double hour)
+    {
+        foreach (var p in Places)
+            if (p.Cast == cast && p.Holds(owner, state, hour)) return p;
         return null;
     }
 
