@@ -365,6 +365,40 @@ public static class TerrainShowcase
         return node;
     }
 
+    /// <summary>
+    /// Lane arrows as RoadGen paints them (#123, #2513): each of the SSV 6.06 shapes the Swiss rules draw, and Ontario's from
+    /// OTM Book 11 Fig. 53 (<c>MarkingRules.OtmArrows</c>), on a 3.5 m strip of lane, its tail toward the viewer.
+    /// </summary>
+    [Showcase("Terrain", "Lane arrow")]
+    private static IEnumerable<(string, Func<Node3D>)> LaneArrows()
+    {
+        foreach (bool ontario in new[] { false, true })
+            foreach (var kind in new[] { PaintArrow.Straight, PaintArrow.Left, PaintArrow.Right,
+                         PaintArrow.Straight | PaintArrow.Left, PaintArrow.Straight | PaintArrow.Right })
+            {
+                string moves = kind.ToString().Replace(", ", "+").ToLowerInvariant();
+                yield return ($"{(ontario ? "Ontario (OTM Fig. 53)" : "Swiss (SSV 6.06)")} {moves}", () => LaneArrow(kind, ontario));
+            }
+    }
+
+    private static Node3D LaneArrow(PaintArrow kind, bool ontario)
+    {
+        // the tail at z = 5, pointing north (-Z), over a lane of asphalt a little under it
+        const float half = 1.75f, near = 6f, far = -6f, under = -0.05f;
+        var tile = new RoadTile { Id = new TileId(0, 0), Segments = new() };
+        tile.Paint.Add(new RoadPaint
+        {
+            Shape = PaintShape.Triangles, Type = PaintType.Arrow, Rgba = 0x3A3A3CFF,
+            Vertices = [-half, under, near, half, under, near, half, under, far, -half, under, far], Indices = [0, 1, 2, 0, 2, 3],
+        });
+        var paint = new List<RoadPaint> { Tools.RoadGen.Meshing.PaintEmitter.Arrow(0, 0, 5, 0, -1, kind, 0) };
+        if (ontario) Tools.RoadGen.Meshing.MarkingRules.Ontario.Finish(paint);
+        tile.Paint.AddRange(paint);
+        var material = StyleKit.Material(MaterialRole.Road);
+        FogUniforms.Apply(material);
+        return new MeshInstance3D { Mesh = ChunkNode.ToArrayMesh(RoadPaintBuilder.Build(tile)!, material) };
+    }
+
     /// <summary>Motorway tubes after ASTRA (#2193): the entrance zone, each fitting in a short piece, the cut-and-cover box.</summary>
     [Showcase("Terrain", "Motorway tunnel")]
     private static IEnumerable<(string, Func<Node3D>)> MotorwayTunnels() =>

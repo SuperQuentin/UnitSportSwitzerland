@@ -616,40 +616,64 @@ public static class PaintEmitter
         Arrow(x, y, z, fx, fz, kind, tipY, ArrowShapes[kind]);
 
     /// <summary>
-    /// OTM Book 11 Fig. 53's turn arrow (#2505), turning right, read off the figure's grid (15 cm across, 30 cm along): (across from
-    /// its left edge, along from its tail) in metres, round the outline. A 0.27 m shaft rises 3.3 m and bends a quarter round into a
-    /// head pointing square to the side, its tip 1.34 m from the shaft's outer edge; 6.0 m long. The Swiss left arrow's head turns
-    /// 45 degrees forward and reads as straight on from a driver's eye (the user's London trailer, shot 7).
+    /// OTM Book 11 "Markings and Delineation" (March 2000), s. 3.12 "Symbols" p. 104 and Figure 53 "Standard Pavement Markings
+    /// (Arrows)" p. 110 (#2505, #2513): Ontario's three lane-use arrows, their outlines taken from the figure's own vector paths
+    /// (the PDF's page 110) and scaled by its grid, 15 cm across and 30 cm along. (forward, left) in metres from the middle of the
+    /// tail, round the outline. TAC's MUTCDC draws the same family but is not free to read, so it is not used. Where the SSV head
+    /// is wide and short and a turn's turns 45 degrees forward (read as straight on from a driver's eye, the user's London trailer),
+    /// the OTM head is long and narrow, and a turn's points square to the side.
     /// </summary>
-    private static readonly double[] OtmTurnOutline =
+    /// <remarks>The through arrow: 6.90 m, a 0.27 m shaft 2.7 m long into a head 0.74 m wide.</remarks>
+    private static readonly double[] OtmThroughOutline =
     [
-        0.025, 0, 0.025, 3.31, 0.067, 3.72, 0.123, 3.92, 0.228, 4.14, 0.350, 4.30, 0.473, 4.41, 0.613, 4.44, 0.817, 4.41,
-        0.697, 5.99, 1.342, 3.89, 0.754, 1.61, 0.831, 2.98, 0.683, 3.03, 0.578, 3.00, 0.456, 2.87, 0.350, 2.66, 0.291, 2.44,
-        0.291, 0,
+        0.000, -0.137, 2.707, -0.137, 2.098, -0.368, 6.902, -0.007, 2.085, 0.368, 2.707, 0.130, 0.000, 0.130,
     ];
 
-    /// <summary>The OTM turn arrows (#2505): <see cref="OtmTurnOutline"/> centred across the lane, the left one its mirror.</summary>
-    private static readonly Dictionary<PaintArrow, (Vec2[] Points, int[] Triangles)> OtmTurnShapes = new()
+    /// <remarks>The right-turn arrow: 5.98 m, its 0.27 m shaft rising 2.2 m and bending a quarter round into a head square to the
+    /// right, its tip 3.9 m from the tail and 1.35 m from the shaft's outer edge.</remarks>
+    private static readonly double[] OtmRightOutline =
+    [
+        0.000, 0.410, 2.227, 0.410, 2.461, 0.398, 2.642, 0.346, 2.836, 0.236, 2.966, 0.120, 3.017, 0.003, 2.991, -0.152,
+        1.593, -0.074, 3.885, -0.676, 5.983, -0.010, 4.403, -0.146, 4.429, -0.010, 4.429, 0.094, 4.390, 0.217, 4.286, 0.359,
+        4.144, 0.475, 3.937, 0.579, 3.730, 0.637, 3.276, 0.676, 0.000, 0.676,
+    ];
+
+    /// <remarks>The through-and-right arrow: 9.71 m, the through head on a 0.27 m shaft, the right head branching off it 1.6 m up,
+    /// 1.60 m across.</remarks>
+    private static readonly double[] OtmThroughRightOutline =
+    [
+        0.000, 0.301, 0.894, 0.301, 1.101, 0.282, 1.295, 0.224, 1.437, 0.133, 1.580, -0.003, 1.632, -0.138, 1.645, -0.261,
+        0.298, -0.209, 2.512, -0.798, 4.623, -0.106, 3.043, -0.261, 3.056, -0.132, 3.056, -0.041, 3.017, 0.075, 2.953, 0.172,
+        2.797, 0.301, 5.387, 0.301, 4.856, 0.043, 6.449, 0.172, 7.032, 0.217, 9.052, 0.379, 9.713, 0.431, 8.210, 0.553,
+        4.856, 0.798, 5.374, 0.573, 0.000, 0.573,
+    ];
+
+    /// <summary>The OTM arrows (#2513) by their moves, a left one the mirror of its right.</summary>
+    private static readonly Dictionary<PaintArrow, (Vec2[] Points, int[] Triangles)> OtmShapes = new()
     {
-        [PaintArrow.Right] = OtmTurnShape(mirror: false),
-        [PaintArrow.Left] = OtmTurnShape(mirror: true),
+        [PaintArrow.Straight] = OtmShape(OtmThroughOutline, PaintArrow.Straight),
+        [PaintArrow.Right] = OtmShape(OtmRightOutline, PaintArrow.Right),
+        [PaintArrow.Left] = OtmShape(OtmRightOutline, PaintArrow.Left),
+        [PaintArrow.Straight | PaintArrow.Right] = OtmShape(OtmThroughRightOutline, PaintArrow.Straight | PaintArrow.Right),
+        [PaintArrow.Straight | PaintArrow.Left] = OtmShape(OtmThroughRightOutline, PaintArrow.Straight | PaintArrow.Left),
     };
 
-    /// <summary>The OTM outline as (forward, left) from the tail's middle, wound as <see cref="ArrowShapes"/>' turn of the same way.</summary>
-    private static (Vec2[] Points, int[] Triangles) OtmTurnShape(bool mirror)
+    /// <summary>
+    /// An OTM outline as drawn in place of the SSV arrow of the same moves: mirrored for a left one, and moved along so that its
+    /// front reaches <see cref="ArrowLength"/>, as the SSV arrow's does. The planner sets an arrow's front 5 m short of the stop
+    /// line (Bern Normalien C 2.10.17); OTM gives no distance, so a longer OTM arrow reaches further back and a shorter one starts
+    /// later. Wound as the SSV arrow, so the two draw alike.
+    /// </summary>
+    private static (Vec2[] Points, int[] Triangles) OtmShape(double[] outline, PaintArrow kind)
     {
-        int n = OtmTurnOutline.Length / 2;
-        double lo = double.MaxValue, hi = double.MinValue;
-        for (int i = 0; i < n; i++) (lo, hi) = (Math.Min(lo, OtmTurnOutline[i * 2]), Math.Max(hi, OtmTurnOutline[i * 2]));
+        bool mirror = (kind & PaintArrow.Left) != 0;
+        int n = outline.Length / 2;
+        double front = double.MinValue;
+        for (int i = 0; i < n; i++) front = Math.Max(front, outline[i * 2]);
         var pts = new Vec2[n];
         for (int i = 0; i < n; i++)
-        {
-            double across = OtmTurnOutline[i * 2] - (lo + hi) * 0.5;   // to the right of the middle
-            pts[i] = new Vec2(OtmTurnOutline[i * 2 + 1], mirror ? across : -across);
-        }
-        // the same winding as the Swiss arrow of this way, so the two draw alike
-        var swiss = ArrowShapes[mirror ? PaintArrow.Left : PaintArrow.Right].Points;
-        if (Math.Sign(SignedArea(pts)) != Math.Sign(SignedArea(swiss))) Array.Reverse(pts);
+            pts[i] = new Vec2(outline[i * 2] + ArrowLength - front, mirror ? -outline[i * 2 + 1] : outline[i * 2 + 1]);
+        if (Math.Sign(SignedArea(pts)) != Math.Sign(SignedArea(ArrowShapes[kind].Points))) Array.Reverse(pts);
         return (pts, Junctions.EarClip.Triangulate(pts).ToArray());
     }
 
@@ -661,15 +685,15 @@ public static class PaintEmitter
     }
 
     /// <summary>
-    /// A turn-only arrow (left or right) as OTM Book 11 Fig. 53 draws it (#2505, <c>MarkingRules.OtmTurnArrows</c>): the
-    /// <see cref="Arrow"/> it replaces read back off its vertices (its tail, its way and its heights, a turn and a shift of the
-    /// shape) and redrawn there in <see cref="OtmTurnShapes"/>' outline. Null for any other paint, or one that is not such an arrow.
+    /// A lane arrow as OTM Book 11 Fig. 53 draws it (#2505, #2513, <c>MarkingRules.OtmArrows</c>): the SSV <see cref="Arrow"/> it
+    /// replaces read back off its vertices (its tail, its way and its heights, a turn and a shift of the shape) and redrawn there in
+    /// <see cref="OtmShapes"/>' outline. Null for any other paint, or one that is not such an arrow.
     /// </summary>
-    public static RoadPaint? OtmTurnArrow(RoadPaint arrow)
+    public static RoadPaint? OtmArrow(RoadPaint arrow)
     {
         if (arrow.Type != PaintType.Arrow || arrow.Shape != PaintShape.Triangles) return null;
         var kind = (PaintArrow)arrow.Variant;
-        if (!OtmTurnShapes.TryGetValue(kind, out var otm) || !ArrowShapes.TryGetValue(kind, out var swiss)) return null;
+        if (!OtmShapes.TryGetValue(kind, out var otm) || !ArrowShapes.TryGetValue(kind, out var swiss)) return null;
         var v = arrow.Vertices;
         var pts = swiss.Points;
         int n = pts.Length;

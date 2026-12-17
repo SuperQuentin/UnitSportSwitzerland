@@ -54,7 +54,7 @@ public class LondonMarkingsTests
         // a left arrow drawn by the emitter, tail at (10, 20), heading north-east (tile X east, Z south), climbing 0.3 m
         double fx = Math.Sqrt(0.5), fz = -Math.Sqrt(0.5);
         var ssv = PaintEmitter.Arrow(10, 400, 20, fx, fz, PaintArrow.Left, 400.3);
-        var otm = PaintEmitter.OtmTurnArrow(ssv);
+        var otm = PaintEmitter.OtmArrow(ssv);
         Assert.NotNull(otm);
         Assert.Equal(PaintType.Arrow, otm!.Type);
         Assert.Equal((byte)PaintArrow.Left, otm.Variant);
@@ -66,31 +66,32 @@ public class LondonMarkingsTests
             double dx = otm.Vertices[i] - 10, dz = otm.Vertices[i + 2] - 20;
             local.Add((dx * fx + dz * fz, dx * fz - dz * fx, otm.Vertices[i + 1]));
         }
-        // 6.0 m long from the tail, 1.34 m across, centred on the lane
-        Assert.Equal(0, local.Min(p => p.F), 2);
-        Assert.Equal(5.99, local.Max(p => p.F), 2);
-        Assert.Equal(1.317, local.Max(p => p.L) - local.Min(p => p.L), 2);
+        // Fig. 53's 5.98 m, its front where the SSV arrow's was (6.5 m from the tail), 1.35 m across, centred on the lane
+        const double back = PaintEmitter.ArrowLength - 5.983;
+        Assert.Equal(back, local.Min(p => p.F), 2);
+        Assert.Equal(PaintEmitter.ArrowLength, local.Max(p => p.F), 2);
+        Assert.Equal(1.352, local.Max(p => p.L) - local.Min(p => p.L), 2);
         Assert.Equal(0, (local.Max(p => p.L) + local.Min(p => p.L)) * 0.5, 2);
         // the head points square to the left: its tip, the leftmost point, lies level with the bend, not ahead of it
         var tip = local.MaxBy(p => p.L);
-        Assert.Equal(3.89, tip.F, 2);
+        Assert.Equal(back + 3.885, tip.F, 2);
         Assert.True(tip.L > 0.6);
         // the shaft starts on the right of the lane's middle (the head is the arrow's left part)
-        Assert.All(local.Where(p => p.F < 0.01), p => Assert.True(p.L < 0));
+        Assert.All(local.Where(p => p.F < back + 0.01), p => Assert.True(p.L < 0));
         // the heights run as the emitter's: the tail's, rising toward the tip
-        Assert.Equal(400.0, local.Where(p => p.F < 0.01).Average(p => p.Y), 3);
-        Assert.Equal(400 + 0.3 * 3.89 / PaintEmitter.ArrowLength, tip.Y, 3);
+        Assert.Equal(400 + 0.3 * back / PaintEmitter.ArrowLength, local.Where(p => p.F < back + 0.01).Average(p => p.Y), 3);
+        Assert.Equal(400 + 0.3 * (back + 3.885) / PaintEmitter.ArrowLength, tip.Y, 3);
         // the triangles cover the outline: an area as the outline's
         Assert.Equal(0, otm.Indices.Length % 3);
         Assert.True(otm.Indices.Length / 3 == otm.Vertices.Length / 3 - 2);
 
-        // a right arrow is its mirror; a straight one and every other paint are not touched
-        var right = PaintEmitter.OtmTurnArrow(PaintEmitter.Arrow(0, 0, 0, 0, -1, PaintArrow.Right, 0))!;
-        // (heading north: the driver's right is east, +X) the head reaches 0.66 m right of the middle, the shaft 0.66 m left
-        Assert.Equal(0.659, Enumerable.Range(0, right.Vertices.Length / 3).Max(i => right.Vertices[i * 3]), 2);
-        Assert.Equal(-0.659, Enumerable.Range(0, right.Vertices.Length / 3).Min(i => right.Vertices[i * 3]), 2);
-        Assert.Null(PaintEmitter.OtmTurnArrow(PaintEmitter.Arrow(0, 0, 0, 0, -1, PaintArrow.Straight, 0)));
-        Assert.Null(PaintEmitter.OtmTurnArrow(PaintEmitter.Arrow(0, 0, 0, 0, -1, PaintArrow.Straight | PaintArrow.Left, 0)));
+        // a right arrow is its mirror
+        var right = PaintEmitter.OtmArrow(PaintEmitter.Arrow(0, 0, 0, 0, -1, PaintArrow.Right, 0))!;
+        // (heading north: the driver's right is east, +X) the head reaches 0.68 m right of the middle, the shaft 0.68 m left
+        Assert.Equal(0.676, Enumerable.Range(0, right.Vertices.Length / 3).Max(i => right.Vertices[i * 3]), 2);
+        Assert.Equal(-0.676, Enumerable.Range(0, right.Vertices.Length / 3).Min(i => right.Vertices[i * 3]), 2);
+        // every paint that is no arrow is not touched
+        Assert.Null(PaintEmitter.OtmArrow(PaintEmitter.BusText([0, 0, 0], [0, 0, -5])));
 
         // Finish: Ontario redraws it, the Swiss leave the list as it was
         var swissList = new List<RoadPaint> { ssv };
@@ -99,18 +100,17 @@ public class LondonMarkingsTests
         var ontarioList = new List<RoadPaint> { ssv };
         MarkingRules.Ontario.Finish(ontarioList);
         Assert.Equal(otm.Vertices, ontarioList[0].Vertices);
-        Assert.False(MarkingRules.Swiss.OtmTurnArrows);
-        Assert.True(MarkingRules.Ontario.OtmTurnArrows);
+        Assert.False(MarkingRules.Swiss.OtmArrows);
+        Assert.True(MarkingRules.Ontario.OtmArrows);
     }
 
     [Fact]
-    public void The_ontario_test_region_turn_arrows_are_otm_shaped()
+    public void The_ontario_test_region_arrows_are_otm_shaped()
     {
-        var arrows = OntarioBikePaintTests.OntarioTiles().SelectMany(t => t.Paint)
-            .Where(p => p.Type == PaintType.Arrow && p.Variant is (byte)PaintArrow.Left or (byte)PaintArrow.Right).ToList();
-        Assert.NotEmpty(arrows);
-        // every one redrawn: none left an SSV turn arrow (the OTM outline has 19 corners, the SSV's 11)
-        Assert.All(arrows, p => Assert.Equal(19 * 3, p.Vertices.Length));
+        var arrows = OntarioBikePaintTests.OntarioTiles().SelectMany(t => t.Paint).Where(p => p.Type == PaintType.Arrow).ToList();
+        Assert.Contains(arrows, p => p.Variant is (byte)PaintArrow.Left or (byte)PaintArrow.Right);
+        // every one redrawn: none left in an SSV outline (Fig. 53's have 7, 21 and 27 corners; the SSV's 11, 11 and 15 or so)
+        Assert.All(arrows, p => Assert.Equal(OtmArrowsTests.Corners((PaintArrow)p.Variant) * 3, p.Vertices.Length));
         var swiss = SwissTiles().SelectMany(t => t.Paint).Where(p => p.Type == PaintType.Arrow && p.Variant == (byte)PaintArrow.Left).ToList();
         Assert.NotEmpty(swiss);
         Assert.All(swiss, p => Assert.Equal(11 * 3, p.Vertices.Length));
