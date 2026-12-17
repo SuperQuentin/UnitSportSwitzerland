@@ -159,9 +159,21 @@ public partial class PaintNetProbe
         {
             Expect(await Heard("U", "seenwall", 90), "U has seen the wall paint");
             var u = S.Find(other.Peer)!;
-            Aim(East, fire: true);
-            Expect(await Until(() => Pm.DownsSeen >= 1 && Pm.LastDownSlot == other.Slot, 40), "P hit U until it was down");
-            Aim(East);
+            await HideInOwnPaint();
+            // shoots with the dive key held: pops out, fires and hits U until it is down
+            int shots0 = Pm.ShotsSent, sounds0 = Play.BodySounds;
+            Say("dsfire");
+            Hold(East, true, fire: true);
+            Expect(await Until(() => Pm.DownsSeen >= 1 && Pm.LastDownSlot == other.Slot, 40), "P hit U until it was down, shooting with the dive key held");
+            Hold(East, true);
+            double released = GameClock.Now;
+            Expect(await Until(() => PaintPose.TryUnpack(Me!.PaintPoseBits, out var hp) && hp.Dive && hp.InPaint, 3), "P is hidden in its paint again");
+            Expect(GameClock.Now - released <= 1.0, $"within about a second of the last shot ({GameClock.Now - released:F2} s)");
+            Say($"dsdone {Pm.ShotsSent - shots0}");
+            GD.Print($"{Log} dive-shoot: {Pm.ShotsSent - shots0} shots, {Play.BodySounds - sounds0} pop/dive sounds, {Pm.HitsTold} confirmed hits");
+            Hold(East, false);
+            Expect(await Until(() => !Me!.PaintDiving, 5), "P stands up");
+            await Walk(new[] { new Vector2(-8f, 1f) }, East);   // off its own paint: the forged dive below needs a floor with none
             Expect(Pm.ClaimsSent >= 3 && Pm.HitsTold is >= 3 and <= 5, $"in {Pm.HitsTold} confirmed hits ({Pm.ClaimsSent} claims, {Pm.ShotsSent} shots)");
             Expect(Pm.LastDownBy == mySlot, "the server named P as the one who splatted U");
             var feet = OtherBodies().FirstOrDefault() is { } ob ? Pm.Arena!.ToLocal(ob.GlobalPosition) : Vector3.Zero;
@@ -173,7 +185,7 @@ public partial class PaintNetProbe
         }
         else
         {
-            Expect(await Until(() => !Play.Vitals.Alive, 60), "U is splatted (the server's word, never its own)");
+            await WatchHiddenShooter(other.Slot);
             Expect(Play.Vitals.Splats >= 1 && Pm.DownsSeen >= 1, "and told it by the Down event");
             await Picture("2_the_other_hit_me");
             var feet = LocalNow();
@@ -230,18 +242,67 @@ public partial class PaintNetProbe
         await Back(_role);
     }
 
+    /// <summary>P paints the disc under its feet its own, dives into it and tells the server two lies about it: a shot from the dive, and a shot that claims a pop the pose never showed.</summary>
+    private async Task HideInOwnPaint()
+    {
+        var team = Pm.Play!.Team;
+        Play.Controls = () => new PaintIntent(Vector2.Zero, East, -1.45f, false, false, true);
+        Expect(await Until(() => PaintDiveRules.OwnFraction(Pm.Arena!.Grid, LocalNow(), team) >= PaintTuning.DiveEnterFraction + 0.1f, 40), "P painted the ground under its feet");
+        Hold(East, false);
+        Expect(await Quiet(), "the paint is quiet");
+        Hold(East, true);
+        Expect(await Until(() => PaintPose.TryUnpack(Me!.PaintPoseBits, out var p) && p.Dive && p.InPaint, 10), "P dives in its own paint");
+        var muzzle = LocalNow() + new Vector3(0.3f, 1.25f, 0);
+        int edge = Me!.PaintEdge;
+        Pm.Forge(FireMsg.Make(50000, muzzle, Vector3.Right, 0f, (byte)edge));               // from the edge it is diving at
+        Pm.Forge(FireMsg.Make(50001, muzzle, Vector3.Right, 0f, (byte)((edge + 1) & 15)));   // from a pop the pose never shows: held, then refused
+        Say("dshidden");
+        Expect(await Heard("U", "dssaw", 90), "U sees nothing of P");
+        await Until(() => false, 0.6);
+    }
+
+    /// <summary>U: P hidden in paint shows no figure; P's first shot makes it appear in the same frame (no shot out of nothing), it does not flicker while firing, and it hits U.</summary>
+    private async Task WatchHiddenShooter(int shooter)
+    {
+        Expect(await Heard("P", "dshidden", 90), "P is hiding");
+        Expect(await Until(() => Pm.ShownOf(shooter) is { Figure: false, Concealed: true }, 20), "P is hidden in its paint on U (no figure)");
+        Say("dssaw");
+        Expect(await Heard("P", "dsfire", 90), "P starts shooting");
+        int shots0 = Pm.ShotsDrawn;
+        long shotFrame = -1, figFrame = -1;
+        int hides = 0;
+        bool was = false;
+        Expect(await Until(() =>
+        {
+            long f = (long)Engine.GetProcessFrames();
+            bool fig = Pm.ShownOf(shooter) is { Figure: true };
+            if (fig && figFrame < 0) figFrame = f;
+            if (figFrame >= 0 && was && !fig) hides++;
+            was = fig;
+            if (Pm.ShotsDrawn > shots0 && shotFrame < 0) shotFrame = f;
+            return !Play.Vitals.Alive;
+        }, 60), "U is splatted (the server's word, never its own)");
+        Expect(shotFrame >= 0 && figFrame >= 0 && figFrame <= shotFrame + 1, $"P was on screen by the frame its first shot was ({figFrame} vs {shotFrame})");
+        Expect(hides == 0, $"P did not flicker while it fired ({hides} times hidden)");
+        string? done = await HeardStarting("P", "dsdone ", 60);
+        int n = done == null ? -1 : int.Parse(done.Split(' ')[1], CultureInfo.InvariantCulture);
+        Expect(await Until(() => Pm.ShotsDrawn - shots0 >= n, 10) && Pm.ShotsDrawn - shots0 == n, $"every one of P's {n} shots from the dive reached U ({Pm.ShotsDrawn - shots0}): none refused");
+        Expect(await Until(() => Pm.ShownOf(shooter) is { Figure: false }, 3), "and P is hidden again");
+    }
+
     /// <summary>What P forges, each said in the server's log as <c>refused: peer N what</c>: the script reads them.</summary>
     private async Task Forgeries(int victim)
     {
         var muzzle = Pm.Arena!.ToLocal(Me!.GlobalPosition) + new Vector3(0.3f, 1.25f, 0);
         ushort seq = 40000;
+        byte edge = (byte)Me!.PaintEdge;   // the forgeries are about the rate, the charge and the claims: they say the pose P really has
         void Said(string what) => GD.Print($"{Log} forged {what}");
 
         // a dive with no paint under it: the server sees a body that is not hidden. First, while nothing of P's paint lies under it: the forged shots below paint around P, and a
         // pose that claims paint over a floor that is 0.31 own (the stay threshold is 0.25) is no lie the server can call, which is what made the note come and go
         Said("dive");
         float own = PaintDiveRules.OwnFraction(Pm.Arena!.Grid, Pm.Arena.ToLocal(Me!.GlobalPosition), PaintTeam.A);
-        Me.PaintPoseOverride = new PaintPose(PaintTeam.A, true, true, false, 0, false, false, true, Pm.MySlot).Pack();
+        Me.PaintPoseOverride = new PaintPose(PaintTeam.A, true, true, false, 0, false, false, true, Pm.MySlot, edge).Pack();
         // the server judges the pose on each state it gets, and tells the match a swimmer its grid does not back: hold the forgery until it has said so (a fixed 1.6 s
         // let a slow machine drop the pose before one state carried it, and no note was ever logged)
         bool called = await Until(() => Pm.Exposed(Pm.MySlot), 30);
@@ -251,20 +312,20 @@ public partial class PaintNetProbe
 
         // 30 shots a second for a second: the bucket takes three and what refills
         Said("rate");
-        for (int i = 0; i < 30; i++) { Pm.Forge(FireMsg.Make(seq++, muzzle, Vector3.Forward, 0f)); await Until(() => false, 0.033); }
+        for (int i = 0; i < 30; i++) { Pm.Forge(FireMsg.Make(seq++, muzzle, Vector3.Forward, 0f, edge)); await Until(() => false, 0.033); }
         await Until(() => false, 0.5);
 
         // a full charge a tenth of a second after a shot: the server flies what the time allows
         Said("charge");
-        Pm.Forge(FireMsg.Make(seq++, muzzle, Vector3.Forward, 0f));
+        Pm.Forge(FireMsg.Make(seq++, muzzle, Vector3.Forward, 0f, edge));
         await Until(() => false, 0.1);
-        Pm.Forge(FireMsg.Make(seq++, muzzle, Vector3.Forward, 1f));
+        Pm.Forge(FireMsg.Make(seq++, muzzle, Vector3.Forward, 1f, edge));
         await Until(() => false, 1.0);
 
         // a hit through a wall: the arc ended on the north wall long before the step claimed
         Said("wall");
         ushort wall = seq++;
-        Pm.Forge(FireMsg.Make(wall, muzzle, Vector3.Forward, 0f));
+        Pm.Forge(FireMsg.Make(wall, muzzle, Vector3.Forward, 0f, edge));
         await Until(() => false, 0.5);
         Pm.Forge(new ClaimMsg(wall, (byte)victim, PaintPoint.At(new Vector3(4, 2.5f, 2)), 60));
 
@@ -272,7 +333,7 @@ public partial class PaintNetProbe
         Said("far");
         ushort far = seq++;
         var dir = Vector3.Right;
-        var msg = FireMsg.Make(far, muzzle, dir, 0f);
+        var msg = FireMsg.Make(far, muzzle, dir, 0f, edge);
         Pm.Forge(msg);
         PaintArc.PointAfter(Pm.Arena!.Layout, msg.Muzzle.ToVector(), msg.Dir, PaintTeam.A, 0f, 6, out _, out var onArc);
         await Until(() => false, 0.4);
@@ -289,7 +350,7 @@ public partial class PaintNetProbe
 
         // a flood of messages in one frame
         Said("flood");
-        for (int i = 0; i < 120; i++) Pm.Forge(FireMsg.Make(seq++, muzzle, Vector3.Forward, 0f));
+        for (int i = 0; i < 120; i++) Pm.Forge(FireMsg.Make(seq++, muzzle, Vector3.Forward, 0f, edge));
         await Until(() => false, 1.0);
 
         // a jump of four metres three times in two seconds: three strikes, and the body is put back

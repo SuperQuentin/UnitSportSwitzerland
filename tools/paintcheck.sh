@@ -161,7 +161,7 @@ pid=$(grep -ao "\[paintnet P\] peer [0-9]*" "$OUT/paintcheck_P.log" | head -1 | 
 echo "[paintcheck] P is peer $pid"
 grep -ah "\[paint\] \(refused\|match [0-9]*: server cost\)" "$A7" | head -40
 missing=""
-for what in fire:Rate "note:ChargeClamped|fire:Charge" claim:Path claim:VictimFar claim:UnknownShot claim:BadVictim flood note:DiveNoPaint note:MoveTooHigh note:PutBackStrikes note:MoveOutOfBounds; do
+for what in fire:Rate fire:Diving "note:ChargeClamped|fire:Charge" claim:Path claim:VictimFar claim:UnknownShot claim:BadVictim flood note:DiveNoPaint note:MoveTooHigh note:PutBackStrikes note:MoveOutOfBounds; do
   grep -aqE "refused: peer $pid ($what)" "$A7" || missing="$missing $what"
 done
 [ -z "$missing" ] && echo "[paintcheck] the server refused and logged every forgery" || echo "[paintcheck] NOT in the server log:$missing"

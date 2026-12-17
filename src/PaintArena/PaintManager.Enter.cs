@@ -80,6 +80,7 @@ public partial class PaintManager
         _returnAt = back;
         if (me.Ride != RideKind.OnFoot) me.ExitVehicle();
         if (me.Indoors) Interiors.InteriorManager.Instance?.Leave(me);
+        long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
         InMatch = true;
         if (Sleepers.Instance is { } asleep) asleep.Hidden = true;   // nobody lies in the arena (a flat world has no height between it and the ground)
         Inventory()?.BeginMatch();
@@ -87,10 +88,13 @@ public partial class PaintManager
         // the origin to the arena first, so every number below is small and "up" is exact there; then the arena in the world as the anchor frame sees it
         var (anchorE, anchorN, _) = anchor.Lv95;
         OriginShifter.Instance?.ShiftTo(anchorE, anchorN);
+        long t1 = System.Diagnostics.Stopwatch.GetTimestamp();
         var arena = Arena = ArenaNode.Create(layout, inWorld: true);   // lit as the sandbox is, not by the valley's sun and sky
         if (Sync != null) arena.UseGrid(Sync.Grid.Shown);   // the server's paint and the player's own predictions
+        long t2 = System.Diagnostics.Stopwatch.GetTimestamp();
         (GetParent() ?? this).AddChild(arena);
         arena.GlobalTransform = origin.SinceAnchor(anchor.Ecef).Apply(Transform3D.Identity);
+        long t3 = System.Diagnostics.Stopwatch.GetTimestamp();
         _source = new PaintMatchSource(this, _myTeam, spawn, MySlot);
         _source.Vitals.Mirrored = true;
         Play = PaintPlay.Attach(me, arena, true, _source, spawn);
@@ -102,7 +106,10 @@ public partial class PaintManager
             hud.Cue = k => play.Play(k == 1 ? PaintSounds.Beep : k == 2 ? PaintSounds.Go : PaintSounds.Tick, k == 3 ? -8f : -5f);
         }
         _entering = false;
-        GD.Print($"[paint] entered match {_matchId}: team {_myTeam}, arena at {anchorE:F0}/{anchorN:F0} alt {anchor.Alt:F0}, back to {back.Lv95.ToString()}");
+        long t4 = System.Diagnostics.Stopwatch.GetTimestamp();
+        double Ms(long a, long b) => (b - a) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+        GD.Print($"[paint] entered match {_matchId}: team {_myTeam}, arena at {anchorE:F0}/{anchorN:F0} alt {anchor.Alt:F0}, back to {back.Lv95.ToString()} "
+            + $"(built in {Ms(t0, t4):F0} ms: shift {Ms(t0, t1):F0}, arena {Ms(t1, t2):F0}, into the tree {Ms(t2, t3):F0}, play {Ms(t3, t4):F0})");
         FadeTo(0f, 0.4f);
     }
 

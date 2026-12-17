@@ -68,7 +68,34 @@ public partial class PaintManager : Node
 
     public override void _Process(double delta)
     {
+        WatchFrame();
         if (_server) ServerTick();
         else ClientTick(delta);
+    }
+
+    /// <summary>A frame this long (real ms) while a match runs is told in the log: a freeze at the countdown shows up as late phases on every clock that follows the stamps (#2408).</summary>
+    public const double HitchMs = 100;
+    /// <summary>The longest real frame seen during a match's phases (ms), and the number of frames over <see cref="HitchMs"/>, for the probes.</summary>
+    public double WorstFrameMs { get; private set; }
+    public int Hitches { get; private set; }
+    /// <summary>The longest real frame and the number of long ones while a match was Playing: never one.</summary>
+    public double WorstPlayingMs { get; private set; }
+    public int PlayingHitches { get; private set; }
+    private long _frameAt;
+
+    private void WatchFrame()
+    {
+        long now = System.Diagnostics.Stopwatch.GetTimestamp();
+        long was = _frameAt;
+        _frameAt = now;
+        var phase = _server ? (_lobbies.Games.Count > 0 ? _lobbies.Games[0].Phase : (PaintPhase?)null) : Mine?.Phase;
+        if (was == 0 || phase is null or PaintPhase.Lobby) return;
+        double ms = (now - was) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+        if (ms > WorstFrameMs) WorstFrameMs = ms;
+        if (phase == PaintPhase.Playing && ms > WorstPlayingMs) WorstPlayingMs = ms;
+        if (ms <= HitchMs) return;
+        Hitches++;
+        if (phase == PaintPhase.Playing) PlayingHitches++;
+        GD.Print($"[paint] long frame: {ms:F0} ms in {phase} ({(_server ? "server" : InMatch ? "inside" : _entering ? "entering" : "outside")})");
     }
 }

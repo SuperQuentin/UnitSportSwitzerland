@@ -63,6 +63,8 @@ public partial class PaintPlay : Node3D
     private PaintIntent _intent;
     private PaintShootDiveState _fd;
     private double _nextBodySound;
+    /// <summary>The pop and dive sounds played so far (a probe counts them: tapping fire from the dive must not rattle).</summary>
+    public int BodySounds { get; private set; }
     private double _nextFire, _readyAt, _nextEmpty, _nextSplashSound;
     private int _spawnIndex;
     private uint _rng = 77u;
@@ -243,6 +245,7 @@ public partial class PaintPlay : Node3D
         double now = GameClock.Now;
         if (_fd.Active && now < _nextBodySound) return false;
         _nextBodySound = now + 0.35;
+        BodySounds++;
         return true;
     }
 
