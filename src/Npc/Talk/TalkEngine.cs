@@ -332,7 +332,7 @@ public sealed class TalkEngine : IDisposable
                     return Done(parse.Turn! with { By = src.By }, src.By == TalkBy.PlayerModel ? src.Peer : 0);
                 }
             }
-            if (plan.Sources.Count > 0) Stats.Fell();
+            if (plan.Sources.Count > 0 && !ct.IsCancellationRequested) Stats.Fell();
             return Done(plan.Written, 0);
         }
         catch (OperationCanceledException) { throw; }
