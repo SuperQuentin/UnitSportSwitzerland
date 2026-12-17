@@ -91,4 +91,4 @@ Who the story's people and props are, where they stand, and who sees them. Build
   gone with the attempt, Sepp following and walked to D by the server, the talk there.
 - `tools/storynetcheck.sh` (net): Tom, a stranger standing at B, never gets Lea's helicopter; joined to Lea's Lost and found he gets
   Corinne and the tin; Lea joined to Tom's Arrival gets his helicopter; Tom's Sepp walks and his moves reach Lea.
-- Viewer: `--models,test_output/models --modelsonly "Story cast" --globe off` (the worktree's shipped globe base is a stub).
+- Viewer: `--models,test_output/models --modelsonly "Story cast"`. A worktree whose `assets/bodies/**` are unfetched LFS pointers fails with "not a cube bundle (CUBB)" (viewer, server): `git lfs pull -I "assets/bodies/**"`.
