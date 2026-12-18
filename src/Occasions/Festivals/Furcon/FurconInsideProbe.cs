@@ -442,6 +442,21 @@ public partial class FurconInsideProbe : Node
                         if (!r.Holds(at.X, at.Z) || Math.Abs(at.Y + 0.3f - ceiling) > 0.001f || holes.Any(h => at.X > h.X0 && at.X < h.X1 && at.Z > h.Z0 && at.Z < h.Z1)) wrong.Add(FormattableString.Invariant($"floor {f} {r.Type}: a lamp at {at.X:F1}, {at.Z:F1} with no ceiling over it"));
                     }
             }
+        // exit signs (playtest of 18 Dec 2026, note 7): over every street door, and in every public room of the ground floor over its way out, above the doorway
+        var ground = l.Floors[l.Below];
+        var signs = l.Furniture.Where(p => p.Floor == l.Below && p.Type == FurnitureType.ExitSign).ToList();
+        foreach (var r in ground.Rooms)
+        {
+            foreach (var o in r.Openings.Where(o => o.Kind == OpeningKind.Entry && o.Edge == null))
+            {
+                var (ex, ez) = InteriorGenerator.WallPoint(r, o.Side, o.Center);
+                if (!signs.Any(s => MathF.Abs(s.X - ex) + MathF.Abs(s.Z - ez) < 0.3f && s.Lift >= o.Top)) wrong.Add(FormattableString.Invariant($"no exit sign over the street door at ({ex:F1}, {ez:F1})"));
+            }
+            bool publicRoom = r.Type is RoomType.Lobby or RoomType.Corridor or RoomType.Ballroom or RoomType.ConDining or RoomType.ConBar or RoomType.DealersHall or RoomType.FurLounge or RoomType.Conference;
+            if (publicRoom && !signs.Any(s => r.Holds(s.X, s.Z))) wrong.Add($"the ground floor's {r.Type} has no exit sign");
+        }
+        GD.Print($"[furconinside]      {what}: {signs.Count} exit signs on the ground floor");
+
         // the dealers' backdrop (a board on posts at 0.4 m behind the desk's middle, 1.8 m wide) stands on the desk, not in the seller's 1.0 m strip behind it
         var board = FurconDenModels.Board().GetAabb();
         const float deskBack = -LodgeDen.DeskDepth / 2;

@@ -16,7 +16,7 @@ namespace UnitSport.Interiors;
 public static partial class InteriorGenerator
 {
     /// <summary>Bumped when these rules change, so stored plans of the convention's buildings are planned again.</summary>
-    public const int ConRules = 6;
+    public const int ConRules = 7;
 
     /// <summary>How far in from a street door a lounge is kept clear of furniture, m: people coming in spread out there.</summary>
     private const float ConWayIn = 4.5f;
@@ -99,6 +99,62 @@ public static partial class InteriorGenerator
         for (int i = 0; i < 6; i++) TryPlace(l, f, r, new Piece(FurnitureType.Bench, 1.6f, 0.5f, 0.45f, true), placed, blocked, rng, [Side.Left, Side.Right, Side.Front]);
         for (int i = 0; i < 3; i++) TryPlace(l, f, r, new Piece(FurnitureType.Plant, 0.5f, 0.5f, 1.4f, true), placed, blocked, rng);
     }
+
+    /// <summary>The ground floor's rooms the public walks, which show the way out with exit signs.</summary>
+    private static bool ConPublic(RoomType t) => t is RoomType.Lobby or RoomType.Corridor or RoomType.Ballroom or RoomType.ConDining or RoomType.ConBar
+        or RoomType.DealersHall or RoomType.FurLounge or RoomType.Conference;
+
+    /// <summary>
+    /// Exit signs (the green running man of <see cref="FurnitureType.ExitSign"/>) over the way out of every public room of the ground floor: over each
+    /// street door, and in a room without one over the doorway that is the fewest rooms from one, so a guest follows them to the nearest exit
+    /// (playtest of 18 Dec 2026, note 7: "you should put exit signs"). A doorway that leads only deeper in has none. Placed last, over the doorways,
+    /// so they take no floor and nothing else moves.
+    /// </summary>
+    private static void ConExitSigns(InteriorLayout l)
+    {
+        int f = l.Below;
+        if (f < 0 || f >= l.Floors.Count) return;
+        var rooms = l.Floors[f].Rooms;
+        var hops = Enumerable.Repeat(int.MaxValue, rooms.Count).ToArray();
+        var queue = new Queue<int>();
+        for (int i = 0; i < rooms.Count; i++)
+            if (rooms[i].Openings.Any(o => o.Kind == OpeningKind.Entry)) { hops[i] = 0; queue.Enqueue(i); }
+        while (queue.Count > 0)
+        {
+            int i = queue.Dequeue();
+            foreach (var o in rooms[i].Openings)
+                if (o.Kind is OpeningKind.Door or OpeningKind.Arch && o.Other >= 0 && o.Other < rooms.Count && hops[o.Other] == int.MaxValue)
+                {
+                    hops[o.Other] = hops[i] + 1;
+                    queue.Enqueue(o.Other);
+                }
+        }
+        var unused = new List<RectPlan>();
+        for (int i = 0; i < rooms.Count; i++)
+        {
+            var r = rooms[i];
+            if (!ConPublic(r.Type) || hops[i] == int.MaxValue) continue;
+            var ways = hops[i] == 0
+                ? r.Openings.Where(o => o.Kind == OpeningKind.Entry)
+                : r.Openings.Where(o => o.Kind is OpeningKind.Door or OpeningKind.Arch && o.Other >= 0 && o.Other < rooms.Count && hops[o.Other] == hops[i] - 1).OrderByDescending(o => o.Width).Take(1);
+            foreach (var o in ways)
+            {
+                if (o.Edge != null) continue;
+                // just over the doorway, under the ceiling (a hotel's ground floor leaves 0.23 m over a 2.3 m door: the sign fills it)
+                float lift = Math.Min(o.Top + 0.08f, l.ClearOf(r) - ExitSignH - 0.01f);
+                if (lift < o.Top - 0.01f) continue;
+                lift = Math.Max(lift, o.Top);
+                var (wx, wz) = WallPoint(r, o.Side, o.Center);
+                var (dx, dz) = Dir(o.Side);
+                float inset = WallInset + 0.05f;
+                int turns = o.Side switch { Side.Front => 0, Side.Left => 1, Side.Back => 2, _ => 3 };
+                Put(l, f, FurnitureType.ExitSign, wx - dx * inset, wz - dz * inset, turns, ExitSignW, ExitSignD, ExitSignH, unused, lift);
+            }
+        }
+    }
+
+    /// <summary>An exit sign's size, m (the cinema's).</summary>
+    public const float ExitSignW = 0.45f, ExitSignD = 0.08f, ExitSignH = 0.22f;
 
     /// <summary>The ring kept along a ballroom's walls round its dance floor, m: a bench (0.5) and a way past it (0.7).</summary>
     public const float DanceRing = 1.2f;
