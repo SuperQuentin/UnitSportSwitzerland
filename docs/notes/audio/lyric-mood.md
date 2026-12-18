@@ -1,0 +1,68 @@
+# Lyric mood: emotion from the words sung (#2552)
+
+Plan: `docs/plans/lyric-mood.md` (on `main`). This note holds what was measured and decided as it is built.
+
+## Phase A spike (Dec 18 2026, Windows, 12 threads, CPU only, machine not idle: times +-20 %)
+
+Three 60 s clips of separated vocal stems (FR sung, EN, FR rap). The local library has no DE or IT song:
+those languages are untested.
+
+- **ASR: the whisper.cpp executable, run like ffmpeg/yt-dlp** (argument list, from `bin/` or PATH), model
+  `ggml-small.bin` (fp16). Not Whisper on OnnxRuntime: exports exist (onnx-community/whisper-small, ~970 MB fp32)
+  but we would write the mel front end, the KV-cache decode loop, the timestamp token rules and the DTW ourselves.
+
+  | Model | RAM | 60 s at 4 threads | 60 s at 10 threads |
+  |---|---|---|---|
+  | small | 0.84 GB | 13-18 s | 10-13 s |
+  | small q5_1 | 0.55 GB | 21-23 s | 15.5 s |
+  | medium | 2.15 GB | 45-60 s | 38-45 s |
+  | medium q5_0 | 1.2 GB | 53-72 s | 35-61 s |
+
+  Small at 10 threads is ~0.2x real time (a 4 min song ~50 s, under the separation's ~110 s). Quantised models are
+  slower here and only save RAM. Medium gives no better timing. The language was detected right on all clips.
+- **Word timing**: `--max-len 1 --split-on-word -ojf`, the native word offsets. Against the stem's vocal onsets:
+  median error 40-60 ms on rap, 145-190 ms on sung lines (p90 ~400 ms). Plan for +-150 ms; ample for 3 s windows.
+  `--dtw` does nothing without `-nfa` (`t_dtw` stays -1, silently), and with `-nfa` it is 200-350 ms late: unused.
+- **Hallucination**: on an instrumental stem with leaked music, small wrote nothing and medium wrote 33 words in
+  language "nn" that the level gate cannot catch (the leak keeps the level up). So: small, and drop segments whose
+  language is not the song's. A gate at 5 % of the loud vocal dropped half the words of a soft song, real ones:
+  use ~1-2 %.
+- **Embedder: `paraphrase-multilingual-MiniLM-L12-v2`, fp32 ONNX** (470 MB, 4.2 ms a window at 4 threads, 0.93 GB
+  RAM; cosine 1.000000 to sentence-transformers with mean pooling on OnnxRuntime 1.30.0). Few threads: 10 threads
+  were slower on short windows. The quint8 file (118 MB) drifts (cosine 0.996): not used. mpnet-base separates the
+  poles better (below) but is 1.1 GB, 1.9 GB RAM and 3x slower: kept as the opt-in larger model.
+- **Tokenizer: no workaround.** `Microsoft.ML.Tokenizers` 3.0.0 `SentencePieceTokenizer.CreateFromTokenizerJson`
+  gives the Hugging Face ids on 10/10 sentences (FR/DE/IT/EN, accents, negation). The `.bpe.model` route also works
+  with `id + 1` and `<s>` 0, `</s>` 2. MiniLM and mpnet share one `tokenizer.json`.
+- **The scoring idea** (5 French anchors a pole, the plan's projection): "je suis heureux" +1.00, "je suis triste"
+  -0.65, "je ne suis pas content" -0.26 (MiniLM); mpnet -1.00 / -0.75, "I am not happy" -0.71, "non sono felice"
+  -0.74. Negation leans the right way. **Neutral text is not neutral**: "la table est en bois" +0.43, so the axis
+  midpoint must be calibrated on neutral sentences (or the score's mean over a song taken off) in phase B.
+- **Licences**: whisper.cpp MIT; Whisper weights MIT (openai/whisper); both embedders Apache-2.0. Classifier
+  candidate for the second scorer: `MilaNLProc/xlm-emo-t` (XLM-R base, anger/fear/joy/sadness, PyTorch only, no
+  licence on its card, its GitHub repo MIT): confirm before use; it has no love/surprise/calm labels.
+
+## Pinned downloads (for `tools/deploy/get-lyric-models.sh`, never shipped, into `user://models/`)
+
+whisper.cpp release `b5907` (a CI pre-release of 20 Nov 2026; v1.9.6 has no assets):
+- `https://github.com/ggml-org/whisper.cpp/releases/download/b5907/whisper-bin-x64.zip`
+  `ecca07b277d943e9b9f4712856a144b857271a6b333104e511e1988e80db582b`
+- `.../b5907/whisper-bin-ubuntu-x64.tar.gz` `a6199027fe5b4239c84171d2bca4c0ff44ec86a515494d5a39b237b212d429bd`
+  (**not run yet**: the Linux build is untested)
+
+`https://huggingface.co/ggerganov/whisper.cpp/resolve/main/`:
+- `ggml-small.bin` `1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b`
+- `ggml-medium.bin` `6c14d5adee5f86394037b4e4e8b59f1673b6cee10e3cf0b11bbdbee79c156208`
+
+`https://huggingface.co/sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2/resolve/main/`:
+- `onnx/model.onnx` `10f7a088420252b26caf819236ca2c9d2987afd0fc06fec7553b542a5655a05a`
+- `tokenizer.json` `2c3387be76557bd40970cec13153b3bbf80407865484b209e655e5e4729076b8`
+
+`https://huggingface.co/sentence-transformers/paraphrase-multilingual-mpnet-base-v2/resolve/main/` (opt-in):
+- `onnx/model.onnx` `253e00bb467fcdcac714a7b2443330c28ffbecb6d1f791c92caaf2af468bfbaa` (same `tokenizer.json`)
+
+## Open for phase B
+
+- Midpoint calibration (above); the vocal gate at 1-2 %; dropping wrong-language segments.
+- A DE and an IT song to test with (none in the local library).
+- Run the Linux whisper.cpp build on the server's CPU before trusting the server budget.
