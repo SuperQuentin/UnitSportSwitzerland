@@ -73,6 +73,11 @@ src/Avatar/              quick  --outfitcheck
 # #1202: every look's skinned figure posed as the rebuilt one, across poses (looks x poses, ~70 s)
 src/Avatar/              quick  --skincheck
 src/Avatar/MeshScratch   quick  --skincheck
+# #2546: every hand-held thing against the hand and object rules (real geometry, windowless, about a minute), against tests/grip-known-gaps.txt
+src/Avatar/              quick  --gripcheck
+src/Player/FootPlayer.Sing quick --gripcheck
+src/Items/SwordBlade     quick  --gripcheck
+tests/grip-known-gaps    quick  --gripcheck
 # #788: every model of the model viewer scanned for faces that z-fight, against tests/zfight-baseline.txt
 src/Avatar/              quick  --zfightcheck --zfightshard 1/4
 src/Avatar/              quick  --zfightcheck --zfightshard 2/4

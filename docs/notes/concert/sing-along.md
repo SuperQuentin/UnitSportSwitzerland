@@ -4,15 +4,18 @@
   append only), on the wheel's **first page**, last slot (next to the top one; Arm wave, which it displaces, is on the
   "Show" page: `HumanMeshBuilder.EmoteLayout`, the wheel's layout is its own, the catalog is not). Held (`DanceId` =
   `FootPlayer.SingDanceId`, `FootPlayer.SingingAlong` on any peer's copy) the player takes out a handheld microphone:
-  `DanceParams.Mic` (0..1, eased at 3/s on every peer) lays the figure's right hand over whatever the move does, up at the
-  mouth with the grip under the chin (`HumanMeshBuilder.MicArms` in `Compose`: a post-solve blend of the wrist, clear of the
-  body, the elbow re-solved, so it works over any arm aim kind). The microphone is its own node under the figure
-  (`MicModel`, a procedural mesh built once per style family, `[Showcase("Items", "Microphone")]`), placed from the hand's
-  mount each time the pose changes (`PlaceMic`, aimed at the mouth); scaled in and out as it is taken and put away; nothing is
-  rebuilt. `FootPlayer.MouthPoint` (world) and `FootPlayer.MicNode` are what the next part's lights aim at.
+  `DanceParams.Mic` (0..1, eased at 3/s on every peer) lays the figure's item hand (the rig's left, the figure's right) over whatever the move does:
+  `HumanMeshBuilder.MicArms` (in `Compose`, after the arm solve) solves backwards (#2546): the grille's place at the mouth (
+  `MicAtMouth`, 3 to 8 cm from the lips, a little to the side) gives the handle, the handle the wrist (`MicWrist`, a short fixed-point
+  solve, because the hand points along the forearm), the wrist the elbow, clear of the body, so it works over any arm aim kind.
+  The hand is a fist closed round the handle (`FigureLook.Grip` = `GripId.Microphone`, built when the look is, like the sword's;
+  `HandGrip.Microphone`, `docs/notes/avatar/hand-object-rules.md`). The microphone is its own node under the figure (`MicModel`,
+  a procedural mesh built once per style family, `[Showcase("Items", "Microphone")]`), placed from the hand's grip frame only
+  (`PlaceMic` -> `HumanMeshBuilder.MicNodeAt`, never aimed at the mouth); taken out of and put away in the back pocket at full size (never scaled; `HumanMeshBuilder.MicInHand`, #2546); nothing is
+  rebuilt. A jump on the beat keeps the arm (`ApplyMic` over the air pose). `FootPlayer.MouthPoint` (world) and `FootPlayer.MicNode` are what the next part's lights aim at.
 - **Body**: with music near, a singer dances **as `DanceId == 1` does** (`StepDance`'s music path: the music's own moves,
   section, crowd, break picks), with `SingMove`: a move the microphone arm can take (`HumanMeshBuilder.SingFits`, a stand-up
-  list: sways, steps, bounces, head moves) or else one of five standing ones by bar (`SingFallback`): clapping, arm shapes
+  list: sways, steps, bounces, head moves) or else one of four standing ones by bar (not the shoulder lean: its head over the shoulder is out of the grille's reach) (`SingFallback`): clapping, arm shapes
   (YMCA, Macarena), air instruments, floor and break moves, the crowd jump stay off. With no music near, the Sing move
   itself: a gentle sway (`DanceMove.Sing`) at the free 120 bpm clock. It counts as a dancer in `DancersAround`.
 - **Phrases**: between sung phrases (the CD's vocal silent for 0.6 s, `RadioGroove.Voice`, no analysis = never) the microphone

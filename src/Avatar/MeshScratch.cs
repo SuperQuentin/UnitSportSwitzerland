@@ -62,6 +62,9 @@ public sealed class MeshScratch
 
     public int TriangleCount => (_indices.Count + _glassIndices.Count) / 3;
 
+    /// <summary>How many triangles the body surface has so far (the order of its index array: <c>--gripcheck</c> labels a hand's parts by range).</summary>
+    public int BodyTriangleCount => _indices.Count / 3;
+
     /// <summary>
     /// While set, <see cref="Tube"/>, <see cref="Box"/> and <see cref="Skirt"/> draw for a lit
     /// style (#311): tubes get at least <see cref="SmoothSides"/> sides and smooth normals, boxes
