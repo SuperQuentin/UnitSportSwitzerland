@@ -97,7 +97,7 @@ public sealed class RemoteInterpolator
 
     /// <summary>A probe's one-line view of the stream (#1869): states held, send interval, delay, newest speed, clears.</summary>
     public string Describe(double localTime) => _count == 0 ? "no states" : System.FormattableString.Invariant(
-        $"{_count} states, interval {_interval * 1000:F0} ms, behind {Behind * 1000:F0} ms, newest {(localTime - _offset - _buf[_head].T) * 1000:F0} ms old, v {_buf[_head].V.Length():F0} m/s, {Clears} clears");
+        $"{_count} states, interval {_interval * 1000:F0} ms, behind {Behind * 1000:F0} ms, newest {(localTime - _offset - _buf[_head].T) * 1000:F0} ms old, v {_buf[_head].V.Length():F0} m/s, {Clears} clears{(_before > 0 ? $", a teleport drawn in {(_cutT - (localTime - _lag)) * 1000:F0} ms" : "")}");
 
     /// <summary>Records a state the owner sent, stamped with the owner's clock: its velocity in the local east-up-south there and its yaw from true north (the wire's).</summary>
     public void Push(double senderTime, double localTime, GlobalPos position, Vector3 velocity, float yaw)
@@ -111,7 +111,7 @@ public sealed class RemoteInterpolator
             if (senderTime <= newest.T) return;            // duplicate or out of order: unreliable channel
             double gap = senderTime - newest.T;
             if (gap < 1.0) _interval += (gap - _interval) * 0.1;
-            if (position.DistanceTo(newest.P) > TeleportAfter(newest.V, gap)) Clear();
+            if (position.DistanceTo(newest.P) > TeleportAfter(newest.V, gap)) Cut(senderTime);
         }
         // The lowest (local − sender) seen is the path with no queueing on it; letting it creep up
         // slowly follows a clock that drifts, or a route that got permanently slower.
@@ -121,11 +121,34 @@ public sealed class RemoteInterpolator
         _head = (_head + 1) % Capacity;
         _buf[_head] = new State { T = senderTime, P = position, V = velocity, Yaw = yaw };
         if (_count < Capacity) _count++;
+        else if (_before > 0 && --_before == 0) _cutT = double.NaN;   // the oldest written over was from before the cut
     }
+
+    /// <summary>
+    /// A teleport at the sender's <paramref name="senderTime"/>: a bot or a player through a street door changes space
+    /// (#2342: the interior lies far from the street), a respawn, a teleport. It is drawn when the render clock reaches it,
+    /// as every other state is: the states before it stay until then. Cleared at once, the body jumped to the newest state
+    /// the moment it arrived, a whole render delay ahead of where it was drawn (0.1-0.8 m on a walker going in by a door,
+    /// more after a stall, while the two sides of a door are one place), and the clock started over.
+    /// </summary>
+    private void Cut(double senderTime)
+    {
+        Clears++;
+        // a second one before the first is drawn: the first is let go (it is under a render delay old)
+        if (_before > 0) { _count -= _before; _before = 0; }
+        _before = _count;
+        _cutT = senderTime;
+    }
+
+    /// <summary>States from before the pending cut, the oldest of the ring (0: none pending).</summary>
+    private int _before;
+    private double _cutT = double.NaN;
 
     public void Clear()
     {
         Clears++;
+        _before = 0;
+        _cutT = double.NaN;
         _count = 0;
         _hasOut = false;
         _lag = double.NaN;
@@ -141,6 +164,8 @@ public sealed class RemoteInterpolator
     public void NewSender()
     {
         _count = 0;
+        _before = 0;
+        _cutT = double.NaN;
         _offset = double.NaN;
         _lag = double.NaN;
         _rebase = _hasOut;
@@ -153,6 +178,15 @@ public sealed class RemoteInterpolator
     {
         if (_count == 0) return (_lastOut, _lastYaw);
         double t = RenderTime(localTime, dt);
+        if (_before > 0 && t >= _cutT)
+        {
+            // the render clock has reached the teleport: from here on the body is where it went, with nothing to ease
+            _count -= _before;
+            _before = 0;
+            _cutT = double.NaN;
+            _error = Vector3.Zero;
+            _yawError = 0;
+        }
         var (p, yaw) = Raw(t);
         if (_rebase && _lastOut.DistanceTo(p) < Snap)
         {
@@ -219,9 +253,13 @@ public sealed class RemoteInterpolator
         return localTime - _lag;
     }
 
-    private (GlobalPos, float) Raw(double t)
+    /// <summary>Where the body is at render time <paramref name="t"/>: before a pending cut, from the states before it only.</summary>
+    private (GlobalPos, float) Raw(double t) =>
+        _before > 0 && t < _cutT ? Raw(t, (_head - (_count - _before) + Capacity) % Capacity, _before) : Raw(t, _head, _count - _before);
+
+    private (GlobalPos, float) Raw(double t, int head, int count)
     {
-        ref var newest = ref _buf[_head];
+        ref var newest = ref _buf[head];
         if (t >= newest.T)
         {
             if (newest.V.LengthSquared() > FastSpeed * FastSpeed)
@@ -233,8 +271,8 @@ public sealed class RemoteInterpolator
             return (newest.P + newest.V * ahead, newest.Yaw);
         }
         // walk back to the pair straddling t
-        int i = _head;
-        for (int n = 1; n < _count; n++)
+        int i = head;
+        for (int n = 1; n < count; n++)
         {
             int prev = (i - 1 + Capacity) % Capacity;
             ref var a = ref _buf[prev];

@@ -6,9 +6,15 @@
 - `Net/RemoteInterpolator`: ring of 32 timestamped states; renders `Delay` (1.6 × send interval +
   20 ms, 60–400 ms) behind the newest, Hermite with the sent velocities; past the newest it
   extrapolates on velocity for ≤ 250 ms; a state that changes "now" becomes an error offset eased
-  away in ~100 ms; > 25 m is a teleport and snaps. The states are `GlobalPos` and the Hermite works
+  away in ~100 ms; > 25 m is a teleport and snaps, **when the render clock reaches it** (a cut: the states before it are
+  drawn until then, #2342). Cleared on arrival, a body through a street door (interior far from the street) showed a render
+  delay ahead of where it was drawn, 0.1-1.5 m in a frame; `RemoteInterpolatorTests` walks one through.
+  The states are `GlobalPos` and the Hermite works
   on offsets between neighbouring states, mapped to world space only on output: the receiver's
   origin shifts while they sit in the ring, and that must never read as a 3 km teleport (#185).
+- Extrapolation is ≤ 250 ms, a race NPC's 1.6 s (`MaxAhead`, its handover, #159). **A bot is an `Npc` too but keeps
+  250 ms** (#2342): its silence is a loaded server's stall, and carried 1.6 s a walker went 3 m on through a facade
+  and was pulled back when its states came again, up to a metre a frame.
 - **The render clock must never jump**: the clock offset is the lowest (local − sender) seen,
   creeping up 0.2 ms per state, and the lag actually used moves ≤ 5 % of real time toward it. A
   faster creep made a sawtooth whose resets showed as 2× steps.
