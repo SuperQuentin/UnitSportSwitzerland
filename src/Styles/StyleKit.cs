@@ -267,6 +267,7 @@ public static class StyleKit
                 }
     }
     private static readonly StringName PlainWas = "plain_was";
+    private static readonly StringName WorldAmbient = "world_ambient";
 
     /// <summary>Every material handed out that is still alive, and its role.</summary>
     private static readonly List<(System.WeakReference<ShaderMaterial> Material, MaterialRole Role)> Live = new();
@@ -700,6 +701,12 @@ public static class StyleKit
             // light added up to lilac, red and blue with no green between. The same above 20°.
             env.AmbientLightColor = new Color(0.50f, 0.60f, 0.92f).Lerp(sky, 0.2f + DuskWarmth * dusk * Mathf.Clamp((sunElevationDeg + 2f) / 4f, 0f, 1f));
             env.AmbientLightEnergy = Mathf.Lerp(0.8f, 0.4f, night);
+            // the buildings' shade takes part of this hue out (shaders/common/style.gdshaderinc, #2460); its grey alone
+            // takes nothing out, the shade of before S22 for --no-facadecolours
+            var ambient = env.AmbientLightColor.SrgbToLinear() * env.AmbientLightEnergy;
+            var lit = new Vector3(ambient.R, ambient.G, ambient.B);
+            if (Terrain.FacadeColours.Off) lit = Vector3.One * lit.Dot(new Vector3(0.2126f, 0.7152f, 0.0722f));
+            RenderingServer.GlobalShaderParameterSet(WorldAmbient, lit);
             env.BackgroundColor = sky;
             return;
         }

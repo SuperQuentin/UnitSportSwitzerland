@@ -48,6 +48,10 @@ src/Player/SpectatorCamera quick --spectatorturncheck --frame earth --chunks fix
 src/Player/SpectatorTurnCheck quick --spectatorturncheck --frame earth --chunks fixture:straight
 src/Player/FootPlayer.Fight quick --ownbodycheck --world flat
 src/Player/OwnBodyCheck   quick  --ownbodycheck --world flat
+src/Player/FaceMirror     quick  --ownbodycheck --world flat
+src/Player/FootPlayer.Face quick --ownbodycheck --world flat
+src/Avatar/Face/FaceMirrorWindow quick --ownbodycheck --world flat
+src/Avatar/Face/HeadFxNode quick --ownbodycheck --world flat
 src/Avatar/OwnBody       quick  --ownbodycheck --world flat
 src/Avatar/CarRig        quick  --ownbodycheck --world flat
 src/Avatar/HeavyRig      quick  --ownbodycheck --world flat
@@ -210,6 +214,7 @@ src/Interiors/           quick  --flatcheck
 src/Interiors/           quick  --stairwalkcheck
 src/Interiors/           quick  --houselayoutcheck
 tools/TerrainFormat/HouseLayout quick --houselayoutcheck
+assets/custom_interiors/ quick --houselayoutcheck
 # #598: the generated world's shaped buildings: outline, doors, interiors that follow it
 src/Interiors/           quick  --shapedcheck --systems ui
 src/Interiors/Church     quick  --churchstagecheck
@@ -677,6 +682,10 @@ src/World/TimeCommand    net    tools/clocknetcheck.sh
 src/World/ClockNetProbe  net    tools/clocknetcheck.sh
 src/Net/ClockSync        net    tools/clocknetcheck.sh
 src/Net/ChatManager      net    tools/clocknetcheck.sh
+# #2478: a dedicated server takes --time (and every GameSettings flag) from its command line
+src/Core/GameSettings    net    tools/servertimecheck.sh
+src/Core/Main.cs         net    tools/servertimecheck.sh
+src/World/WorldClock     net    tools/servertimecheck.sh
 src/World/LocalHours       net    tools/localtimenetcheck.sh
 src/World/LocalTimeNetProbe net   tools/localtimenetcheck.sh
 src/World/TimeCommand      net    tools/localtimenetcheck.sh
@@ -1022,13 +1031,14 @@ src/Vehicles/DormantVehicles net tools/hallcarnetcheck.sh
 # collision matrix (#699, docs/notes/general/collision-matrix.md): the whole catalog where it is
 # built (in two halves, each under the per-check timeout), the slice a collider change touches elsewhere
 src/Core/Collision/      quick  --collidecheck --world flat --targets Cars/,Motorbikes/,Bicycles/
-src/Core/Collision/      quick  --collidecheck --world flat --targets Trucks/,Boats/,Aircraft/,Machines/,Placed/,Build/,Props/,Doors/
+src/Core/Collision/      quick  --collidecheck --world flat --targets Trucks/,Boats/,Aircraft/,Machines/,Placed/,Build/,Props/,Doors/,Village/
 src/Player/Rideable      quick  --collidecheck --world flat --targets Cars/,Motorbikes/,Bicycles/
-src/Player/Rideable      quick  --collidecheck --world flat --targets Trucks/,Boats/,Aircraft/,Machines/,Placed/,Build/,Props/,Doors/
+src/Player/Rideable      quick  --collidecheck --world flat --targets Trucks/,Boats/,Aircraft/,Machines/,Placed/,Build/,Props/,Doors/,Village/
 src/Vehicles/VehicleBody quick  --collidecheck --world flat --targets Cars/,Motorbikes/,Bicycles/
-src/Vehicles/VehicleBody quick  --collidecheck --world flat --targets Trucks/,Boats/,Aircraft/,Machines/,Placed/,Build/,Props/,Doors/
+src/Vehicles/VehicleBody quick  --collidecheck --world flat --targets Trucks/,Boats/,Aircraft/,Machines/,Placed/,Build/,Props/,Doors/,Village/
 src/Avatar/MeshBounds    quick  --collidecheck --world flat --targets Cars/,Motorbikes/,Bicycles/
-src/Avatar/MeshBounds    quick  --collidecheck --world flat --targets Trucks/,Boats/,Aircraft/,Machines/,Placed/,Build/,Props/,Doors/
+src/Terrain/Village/     quick  --collidecheck --world flat --targets Village/
+src/Avatar/MeshBounds    quick  --collidecheck --world flat --targets Trucks/,Boats/,Aircraft/,Machines/,Placed/,Build/,Props/,Doors/,Village/
 src/Player/Excavator     quick  --collidecheck --world flat --targets machines/
 src/Player/WheelLoader   quick  --collidecheck --world flat --targets machines/
 src/Player/Telehandler   quick  --collidecheck --world flat --targets machines/

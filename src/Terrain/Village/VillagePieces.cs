@@ -8,7 +8,7 @@ namespace UnitSport.Terrain.Village;
 /// authored at its foot's middle, +Z its front (the street, the open side), X along it; a running piece (fence, hedge, wall,
 /// woodpile) is <see cref="DressItem.Length"/> long along X. Any thread. Every piece is in the model viewer under "Village".
 /// </summary>
-public static class VillagePieces
+public static partial class VillagePieces
 {
     /// <summary>A piece reaches this far below its foot, so it meets the ground whatever the lattice does between its points.</summary>
     public const float Sink = 0.35f;
@@ -202,6 +202,8 @@ public static class VillagePieces
             case DressKind.Linden: Linden(g); break;
             case DressKind.Steps: Steps(g, it.Length, (it.Variant & 4095) / 100f, (it.Variant >> 12) / 100f); break;
             case DressKind.RetainingWall: RetainingWall(g, it.Length, (it.Variant & 4095) / 100f, ((it.Variant >> 12) - 2048) / 100f); break;
+            case DressKind.Drive: Drive(g, it.Length, it.Variant); break;
+            case DressKind.Letterbox: Letterbox(g, it.Variant); break;
             case DressKind.Tractor: break;   // a dormant vehicle, drawn by the fleet
         }
         g.T = Transform3D.Identity;

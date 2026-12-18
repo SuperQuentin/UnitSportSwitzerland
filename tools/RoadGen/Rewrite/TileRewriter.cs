@@ -1066,12 +1066,13 @@ public static partial class TileRewriter
                 WriteExplicitStreets(output, finalPieces, transitionsOf, paint, netStats.Explicit, explicitPieces);
                 ExplicitIslands(explicitPieces, islands, netStats.Explicit);   // their raised medians (#2439)
                 // the tram stops' signs beside their tracks (#1057), where the preprocessor found stops (--tram-stops)
+                var tramFeet = new List<Vec2>();
                 if (tramStops.Count > 0)
                 {
                     // their boarding platforms (#2071) clear of every car carriageway and junction core and of buildings
                     var cars = new PriorityPlanner.Clearance(result.Ribbons.Where(r => result.Network.Links[r.LinkId].Tag is Source src && PriorityPlanner.IsCarRoad(src.Segment.Class)),
                         result.Junctions);
-                    EmitTramStops(tramStops, new TramNet(result), block, signs, netStats.LayoutWrite, islands, q => cars.IsClear(q, 0.1) && !buildings.Contains(q));
+                    EmitTramStops(tramStops, new TramNet(result), block, signs, netStats.LayoutWrite, islands, q => cars.IsClear(q, 0.1) && !buildings.Contains(q), tramFeet);
                 }
                 // the timetabled lines' stops (#2064): their totems, shelters, benches and bins on the sidewalk (#2071), where the
                 // preprocessor wrote lines (--transit); the sidewalk read off the street's final piece at the stop
@@ -1094,7 +1095,9 @@ public static partial class TileRewriter
                 // the motorway signs round the interchanges (#2196), where the preprocessor found sites (motorway_signs.tsv)
                 EmitMotorwaySigns(motorwaySites, result, block, motorwaySigns, cantons, netStats.MotorwaySigns, exitSigns);
                 // kerbside parking (#2258): every parking strip of the explicit streets cut into bays, clear of the crosswalks and stops
-                CutKerbBays(explicitPieces, paint, signs, field, kerbBays, netStats.Kerb, corralSites, Writes);
+                // (#2514) clear of what every block plans alike round the strips, never only of what this one wrote
+                var kerbClear = KerbClearSites(explicitPieces, layouts, priority, crossingNodes, paint, busStops, result, tramFeet, netStats.Kerb, Writes);
+                CutKerbBays(explicitPieces, kerbClear, paint, field, kerbBays, netStats.Kerb, corralSites, Writes);
                 // the tram beds the walkers' crossings at lights cross, paved under them (#1179)
                 PaveTrackCrossings(output, signalRecords, paint, rails, netStats.LayoutWrite);
 

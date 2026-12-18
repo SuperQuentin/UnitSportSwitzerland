@@ -65,8 +65,8 @@ public partial class ServerWorld : Node3D, IOriginContainer
     public override async void _Ready()
     {
         if (ServerStats.Requested) AddChild(new ServerStats { Name = "ServerStats" });
-        // --frame from the command line alone: a server never reads the machine's settings file (a client's choice)
-        if (Enum.TryParse<WorldFrame>(CmdArgs.Value("--frame"), true, out var frame)) GameSettings.Current.Frame = frame;
+        // --frame, --time ... came from the command line alone (GameSettings.LoadServer, #2478): a server never reads the
+        // machine's settings file (a client's choice)
         // --test-world (#999, a game hosted from the menu on a test world): its tiles, course and saves
         if ((WorldChoice.Active = WorldChoice.FromArgs()) is { } testWorld)
         {
@@ -99,9 +99,8 @@ public partial class ServerWorld : Node3D, IOriginContainer
         // would hand every client an origin of 0/0 and a world with nothing in it — unless it
         // is asked to serve a generated world, which is then all there is (and says so). Under --frame earth built leaves
         // are terrain enough (#1655): they are what it serves, and the wire carries Earth positions, not its origin.
-        // (--frame is taken into the settings below)
-        var askedFrame = Enum.TryParse<WorldFrame>(CmdArgs.Value("--frame"), true, out var argFrame) ? argFrame : GameSettings.Current.Frame;
-        bool earthLeaves = askedFrame == WorldFrame.Earth && Directory.Exists(TerrainPaths.FindLeafDir())
+        // The frame is the settings' (GameSettings.LoadServer, #2478): the last --frame on the command line, as the world is built
+        bool earthLeaves = GameSettings.Current.Frame == WorldFrame.Earth && Directory.Exists(TerrainPaths.FindLeafDir())
             && Directory.EnumerateFiles(TerrainPaths.FindLeafDir(), "*.cubl").Any();
         if (manifest.Tiles.Count == 0 && !generatedWorld && !earthLeaves)
         {

@@ -199,12 +199,14 @@ public sealed class CompiledDesign
         File.WriteAllText(Path.Combine(tempDir, "osm_overlay.tsv"), Region.OsmOverlay);
         File.WriteAllText(Path.Combine(tempDir, "tram_stops.tsv"), Region.TramStops);
         File.WriteAllText(Path.Combine(tempDir, OsmNodesReader.FileName), Region.OsmNodes);
+        if (Region.TransitLines.Length > 0) File.WriteAllText(Path.Combine(tempDir, "transit_lines.json"), Region.TransitLines);
     }
 
     /// <summary>The stage's options for the file build of <see cref="WriteChunks"/> and <see cref="WriteSources"/>.</summary>
     public TileRewriter.Options FileOptions(string tempDir, bool newJunctions = true, bool writeJunctions = true, int blockSize = 6) => new(
         BlockSize: blockSize,
         RawDir: RawRoads.DirFor(tempDir), OsmOverlay: Path.Combine(tempDir, "osm_overlay.tsv"), TramStops: Path.Combine(tempDir, "tram_stops.tsv"),
+        TransitLines: Region.TransitLines.Length > 0 ? Path.Combine(tempDir, "transit_lines.json") : null,
         NewJunctions: newJunctions, WriteJunctions: writeJunctions,
         Cantons: Cantons, Decorate: Zones.MarkBorders, GantryFacts: Path.Combine(tempDir, "gantry_facts.tsv"),
         Rules: Rules);
@@ -271,6 +273,7 @@ public static class DesignCompiler
             OsmOverlay = Overlay(design, roads, e0, n0, e1, n1),
             OsmNodes = Nodes(design, roads, e0, n0, e1, n1, Lv95),
             TramStops = TramStops(design, Lv95),
+            TransitLines = TransitLines(design, Lv95),
         };
         WriteRawRoads(region, roads);
 
@@ -694,6 +697,28 @@ public static class DesignCompiler
     }
 
     /// <summary><c>tram_stops.tsv</c>: a point per stop, as swissTLM3D gives a stop.</summary>
+    /// <summary>
+    /// The bus stops (#2514) as the timetable's file has them: a line of its own per stop, its route a straight 40 m through the stop
+    /// the way the buses drive, no trip (no bus runs in a design). Empty without stops.
+    /// </summary>
+    private static string TransitLines(RoadDesign d, Func<DesignPoint, (double E, double N)> lv95)
+    {
+        if (d.BusStops is not { Count: > 0 } stops) return "";
+        const double half = 20;
+        var file = new TransitLineFile();
+        foreach (var s in stops)
+        {
+            var (e, n) = lv95(s.At);
+            var (te, tn) = lv95(s.Toward);
+            double len = Math.Sqrt((te - e) * (te - e) + (tn - n) * (tn - n));
+            if (len < 1e-6) continue;
+            var (ue, un) = ((te - e) / len, (tn - n) / len);
+            var route = new[] { SwissGeodesy.ToEcef(e - ue * half, n - un * half, 0), SwissGeodesy.ToEcef(e + ue * half, n + un * half, 0) };
+            file.Lines.Add(new TransitLineBuilder("design-" + s.Id, s.Id).Pattern(s.Name ?? s.Id, route).Stop(s.Name ?? s.Id, half, s.Side >= 0 ? 1 : -1, s.Id).Build());
+        }
+        return file.ToJson();
+    }
+
     private static string TramStops(RoadDesign d, Func<DesignPoint, (double E, double N)> lv95)
     {
         var sb = new StringBuilder("name\te\tn\n");

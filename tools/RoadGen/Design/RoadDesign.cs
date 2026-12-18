@@ -43,6 +43,8 @@ public sealed class RoadDesign
     /// <summary>#2228: turn restrictions at junction nodes (OSM <c>type=restriction</c>), e.g. <c>no_right_turn_on_red</c>.</summary>
     public List<DesignRestriction>? Restrictions { get; set; }
     public List<DesignTramStop> TramStops { get; set; } = [];
+    /// <summary>#2514: bus stops, each a line's stop as the timetable gives it (<c>transit_lines.json</c>). Null (not written) = none.</summary>
+    public List<DesignBusStop>? BusStops { get; set; }
     public List<DesignBuilding> Buildings { get; set; } = [];
     /// <summary>Canton zones by km tile (signal heads, plates and pole colours differ per canton); every other tile is the default zone.</summary>
     public List<DesignZone> Zones { get; set; } = [];
@@ -395,6 +397,22 @@ public sealed class DesignTramStop
     /// <summary>The stop's name on its sign; null = its id.</summary>
     public string? Name { get; set; }
     public DesignPoint At { get; set; }
+}
+
+/// <summary>
+/// A bus stop (#2514): where the buses' fronts stop on their route, <see cref="Toward"/> the way they drive on, its platform on
+/// their right (<see cref="Side"/> 1) or left (-1). RoadGen stands its totem, shelter or bench on that kerb and keeps the kerb
+/// clear of parking round it, as for a timetabled line's stop.
+/// </summary>
+public sealed class DesignBusStop
+{
+    public string Id { get; set; } = "";
+    /// <summary>The stop's name; null = its id.</summary>
+    public string? Name { get; set; }
+    public DesignPoint At { get; set; }
+    /// <summary>A point the buses drive toward from <see cref="At"/>.</summary>
+    public DesignPoint Toward { get; set; }
+    public int Side { get; set; } = 1;
 }
 
 /// <summary>A box building: an axis-aligned footprint (south-west and north-east corners) and a height; streets stop at its walls.</summary>
