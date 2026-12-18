@@ -7,14 +7,19 @@
   hand-held map (`XR/XrMap`, #439, deleted): the wrist ring's *3D map* and the wrist menu's *3D map over your phone*
   open the phone on the Map with the hologram.
 - **Heights are real, times one uniform factor**: `HologramRelief.DefaultVerticalFactor` = 3, everywhere and at every
-  zoom, no per-place exaggeration (the owner's decision). The strip says "heights ×3". At the closest band in the high
-  Alps that makes the relief stand taller than the disc is wide (Grindelwald's valley walls): that is the rule, not a bug.
+  zoom, no per-place exaggeration and no zoom-dependent factor (the owner's choice, confirmed after the first pictures).
+  The strip says "heights ×3". At the closest band in the high Alps that makes the relief stand taller than the disc is
+  wide (Grindelwald's valley walls): that is the rule, not a bug.
   Factor pictures (1, 3, 6): `--holoshots --holofactors`; the model viewer has the Alps at the three (`Phone › Hologram`).
 - **Where the heights come from** (`PhoneHologramRelief.cs`, kept a class of its own for #535's globe and table map):
-  the country's 500 m lattice (`ProceduralWorld.Relief`, Catmull-Rom, lakes flat at their level) everywhere; from the
-  fourth band in (about 8 km across and closer) the client's own ground near the player (`IWorldGround.TryGetHeight`,
-  an 81 × 81 grid of 40 m, sampled 9 rows a frame on the main thread) blended in between 1.1 and 1.55 km from the
-  player, as `XrMap` did for 3 km. 192 × 192 nodes over 1.5 times the disc's span, on the hologram's own oblique
+  the country's 500 m lattice (`ProceduralWorld.Relief`, Catmull-Rom, lakes flat at their level) everywhere; in the two
+  closest bands (about 11 and 4 km across) the terrain tiles' own heights over the disc (`IWorldGround.Content`'s coarse
+  companions, a node every 20 m; `HologramRelief.TilesOf` / `TileHeights`, some 270 and 36 tiles, asked on the main thread,
+  read on the terrain's build scheduler, awaited and built off it: 0.4 s for the first, 0.1 s the second); the lattice
+  where a tile is missing, its lakes kept flat. **Why**: at a few km across the 500 m lattice is a smooth bowl, and the
+  client's own ground (`TryGetHeight`) exists only on the near leaves, about 1.3 km round the player (`EarthWorld.NearM`);
+  the shipped globe pyramid is coarser still. The client's ground is still blended in near the player (an 81 × 81 grid of
+  40 m, sampled 9 rows a frame on the main thread, between 1.1 and 1.55 km), from the fourth band in. 192 × 192 nodes over 1.5 times the disc's span, on the hologram's own oblique
   stereographic projection (`MapProjection`, as the flat map): no flat LV95 arithmetic.
 - **Built only on change**: a build (a `Task.Run`, then `ToMesh` on the main thread, `Builds` counts them) runs when the
   zoom band changes (5 bands, 210 km shown at band 0, each 3 times closer), when the disc reaches past the built square,
@@ -22,8 +27,8 @@
   yaw, zooming the `Zoom` node's scale within a band (eased), panning the `Pan` node; the shader clips to the disc. The
   lowest ground on the disc sits on it. Off the Earth there is no hologram (the toggle says "The hologram shows the
   Earth only.").
-- **Markers** (`PhoneHologram.Marker.cs`, small nodes on stems, their size kept at any zoom): you (amber arrow, your
-  facing), friends (`PhoneMap.FindPeers`, as the flat map), and what `IMapOverlay.Markers` gives (`AdventureMap.CollectMarkers`):
+- **Markers** (`PhoneHologram.Marker.cs`, small nodes on stems, their size kept at any zoom, labels bottom-aligned above
+  the head): you (amber arrow, your facing), friends (`PhoneMap.FindPeers`, as the flat map), and what `IMapOverlay.Markers` gives (`AdventureMap.CollectMarkers`):
   pins (`/locate`, party and own nav pins), quests (`WorldEvents`), unlocked travel points. Refreshed every 0.2 s,
   placed again only when the view changes.
 - **Look**: Cartoon first: a cyan light, the relief read by a north-west sun in toon steps, contour lines (500, 250,
@@ -33,7 +38,10 @@
   **The shader writes `POSITION` for every vertex**: written in one branch only, Godot used it for all and drew nothing.
 - **Desktop**: the phone lies flat in the hands, the camera comes to the owner's shoulder angle (main's offsets, ahead
   0.2, at 1.35 times the distance, `PhoneFov` 32°) onto the relief in 0.3 s (0.1 s reduced), borrowing third person in
-  first; a suit gets the same view. The body walks (WASD); the HUD's corner list steps aside. Drag turns (a window's
+  first. In a suit (#2178) the relief stands 0.18 m ahead of the glass instead of 0.05, and the lens rises and moves out
+  (`HoloLensClearOfHead`, the hologram's own cousin of `PhoneLensClearOfHead`: the whole relief and 70 % of the picture's
+  half width clear a 0.32 m sphere round the head) with the view narrowed by the same ratio, so the relief keeps its size;
+  checked in fox, bear, dog and bunny. The body walks (WASD); the HUD's corner list steps aside. Drag turns (a window's
   width is 1.5 turns), the wheel zooms half a band a notch about the ground under the pointer, a click picks (snaps to a
   marker or place within 1.2 cm on the disc, else "A spot" and its height), arrows pan, `=` `-` zoom, Home centres on
   you, right button held looks, Esc: the card, then the flat map, then Home. The card (title, detail, Travel, ✕) follows
@@ -53,5 +61,9 @@
   view, the camera's angle, drag and stick turn, the wheel zooms with no build, the markers against the flat map's
   projection (tolerance 0.5 % of the half span), click, card, Esc, Travel. `--phonevrcheck --xrsim`: default in VR,
   20 cm over the glass, grab turn, two-hand zoom, fingertip pick, the glass's button. Pictures: `--holoshots [--holofactors]
-  [--holotag t] [--style s] [--fursuit fox]` into `test_output/hologram/`, on real tiles with `--chunks <tiles> --goto Grindelwald --pfull`.
+  [--holotag t] [--style s] [--fursuit fox]` into `test_output/hologram/` (open, turned, `_band3`, `_local` the closest band,
+  picked), on real tiles with `--chunks <tiles> --goto Grindelwald`; the build log line gives the band, the nodes from the
+  client's ground and from the tiles, and the ms. `--holofilm` plays the clip (`tools/record-clip.sh`), `--holoperf` times it.
+  A full `--phonecheck` run by hand needs the runner's user data folder (`APPDATA` of `tools/test.sh`): with the real one the
+  mouse-capture checks fail.
 - **Not in v1**: the globe (later, #535 reuses the relief class), a Pin button on the card.
