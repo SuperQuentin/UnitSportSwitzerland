@@ -16,6 +16,14 @@ In a window, Cartoon then PS1, `/give` any Fass 90 (or search "Fass 90" in the c
 - [ ] Aim a precision Fass 90 or the hunting rifle (mouse, pad, touch), at 16:9 and ultrawide and in a narrow window → one round scope picture, the crosshair on the spot the shot lands, readable on sky and on forest; binoculars still show two circles; in a headset nothing new appears
 - [ ] On a pad and in a headset → grabbing and holding it feels the same size as the other guns; the pink, orange and white ones read well outdoors
 
+## Concerts: dancing in time with what is heard, moods ([#2501](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2501), part A)
+
+At a concert with a CD that has a vocal analysis:
+- [ ] Stand 100 m from the PA, dance (E) and watch another dancer and the stage's artists → the bodies land on the beat you hear, not 0.3 s before it; walk towards the stage and back: nothing jumps.
+- [ ] Dance to a song whose tempo is under 70 or over 150 bpm → nobody runs a slow sway at double speed or a fast pump at half; moves do not repeat twice in a row.
+- [ ] A sad (minor, slow) verse then a loud chorus → faces go from sad brows and shut eyes on long notes to a grin; the lead singer's lips still follow the voice.
+- [ ] The artists on stage dance the song's own style (a rock song at an electronic night) and calm down in quiet parts.
+
 ## First person: the face mirror (PR [#2497](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2497), [#2495](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2495))
 
 In a window, first person, a Faces page of the emote wheel (hold B):
@@ -2158,3 +2166,24 @@ With a layout file of your own (`/building`, or `tools/building.sh edit <egid> <
 - [ ] On a server whose folder holds the file, two players enter the building → both see the same rooms, furniture and decor, and nobody walks through a wall
 - [ ] An exported build with the file in its pack → the custom interior, not the generated one
 - [ ] In VR and in the PS1 and Realistic styles, look at the decor (curtains, paintings, rugs, aquarium, plants) → no flicker, nothing floating or sunk into a wall
+
+## Sing along, the corner cue, special moves (PR [#2512](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2512), [#2501](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2501))
+
+In a window with a pad and in VR, at a show:
+
+- [ ] Pick Sing on the emote wheel's first page, with the song on → the microphone comes to the mouth, the body dances to the music, the lips sing the CD's line, the mic lowers between phrases
+- [ ] In VR the same wheel starts it → the microphone in the right hand looks right from the eye (not through the face), no mirror
+- [ ] Third person, camera behind the singer → the face mirror is up with the microphone in it; swing the camera round the front → it goes (no flicker)
+- [ ] Jump on the beat twice → a soft glow in the top right corner pulses with the beat, gold or green; stop → gone within about 2 s; first jump alone shows nothing; with Reduce motion it does not pulse
+- [ ] Pad: the beat-jump feel with the corner cue only (no ring) is judgeable
+- [ ] Beat your best combo from x8 → a spin jump, star jump, knee slide or a break move on the next bar with sparkles, then back to what you were doing, combo kept; another player sees it
+- [ ] A touch screen: the mirror and the microphone arm do not hide the on-screen buttons
+
+## Concerts: the stage guest, the singer's cameras and key light ([#2501](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2501), part C)
+
+At a concert, a song that is mostly sung, in Cartoon and in PS1:
+- [ ] Watch the program camera (the screens) through a sung verse and a chorus → many shots on the singer (face, bust, full figure), never the same shot twice in a row, cuts on bars; an instrumental part goes wide again.
+- [ ] The singer's face is readable on the screens (eyes, mouth) while they sing, the LED wall is not washed out.
+- [ ] Walk onto the deck during a sung part and hold the Sing emote → over a few seconds a follow spot finds you, some (not all) cameras frame you alone or with the lead; step off or stop singing and it lets go gradually, no flicker when you do a special move.
+- [ ] The lead singer turns to you: eyes first, then the head, then the body, with now and then a look back at the crowd; no twisted neck. Check it from the other side of the deck and from a second player's window: the same shots, same turn.
+- [ ] Two players singing on the deck at once → the spot and cameras do not jump between them every second.
