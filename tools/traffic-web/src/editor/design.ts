@@ -31,6 +31,10 @@ export interface Road {
   class?: string; importance?: string; owner?: string; highway?: string;
   oneWay?: string; sidewalk?: string; cycleway?: string;
   divided?: boolean; ring?: boolean;
+  /** TLM kunstbaute (#2324): "Bruecke" or "Tunnel"; unset = at grade. */
+  structure?: string;
+  /** Metres above the area's ground at each point (#2324), as many as the points; a raised road stands on an embankment. */
+  rise?: number[];
   stretches?: Stretch[];
   /** An explicit cross section over the road (#2113): its strips left to right along the drawing; unset = the rules'. */
   profile?: DesignStrip[];
@@ -47,7 +51,7 @@ export interface Zone { tileE: number; tileN: number; canton: string }
 export interface Design {
   schema: number; name: string; label: string;
   ids: { uuidPrefix: string; osmIdBase: number };
-  area: { origin: Pt; tilesE: number; tilesN: number; ground: number; spawn?: Pt };
+  area: { origin: Pt; tilesE: number; tilesN: number; ground: number; spawn?: Pt; omit?: { tileE: number; tileN: number }[] };
   roads: Road[]; signals: Signal[]; crossings: Crossing[]; tramStops: TramStop[]; buildings: Building[]; zones: Zone[];
   [more: string]: unknown;
 }
@@ -76,6 +80,7 @@ export const STRIP_KINDS: Record<string, { label: string; least: number; most: n
   parking: { label: "Parking", least: 1.8, most: 6, width: 2, carriageway: true },
   bikeLane: { label: "Bike lane", least: 1.25, most: 2.5, width: 1.5, carriageway: true },
   lane: { label: "Lane", least: 2.75, most: 4.5, width: 3, carriageway: true },
+  busLane: { label: "Bus lane", least: 2.75, most: 4.5, width: 3.25, carriageway: true },
   tram: { label: "Tram", least: 2.8, most: 7, width: 3, carriageway: true },
   median: { label: "Median (striped)", least: 0.5, most: 10, width: 1.5, carriageway: true },
   island: { label: "Island (raised)", least: 1, most: 10, width: 2, carriageway: true },
@@ -119,9 +124,9 @@ export function readDesign(text: string): Design {
 const ORDER: Record<string, string[]> = {
   design: ["schema", "name", "label", "ids", "area", "roads", "signals", "crossings", "tramStops", "buildings", "zones", "source"],
   ids: ["uuidPrefix", "osmIdBase"],
-  area: ["origin", "tilesE", "tilesN", "ground", "spawn"],
+  area: ["origin", "tilesE", "tilesN", "ground", "spawn", "omit"],
   road: ["id", "kind", "points", "class", "importance", "owner", "highway", "oneWay", "sidewalk", "cycleway", "divided", "ring",
-    "stretches", "profile", "tracks", "narrowGauge", "onStreet"],
+    "structure", "rise", "stretches", "profile", "tracks", "narrowGauge", "onStreet"],
   stretch: ["from", "to", "lanes", "lanesForward", "lanesBackward", "turnForward", "turnBackward", "bikeForward", "bikeBackward", "tram",
     "sidewalk", "sidewalkLeft", "sidewalkRight", "cycleway", "cyclewayLeft", "cyclewayRight", "width", "destinationForward", "destinationBackward", "destinationLanesForward", "destinationLanesBackward",
     "busLeft", "busRight", "profile"],

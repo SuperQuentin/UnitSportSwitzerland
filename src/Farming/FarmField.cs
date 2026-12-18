@@ -276,7 +276,7 @@ public partial class FarmField : Node
             try
             {
                 var fields = await source.LoadFieldsAsync(t.Id, token).ConfigureAwait(false);
-                if (fields is { Count: > 0 } && !token.IsCancellationRequested) data = FieldTile.Build(t.Id, fields);
+                if (fields is { Count: > 0 } && !token.IsCancellationRequested) data = FieldTile.Build(t.Id, fields, ShootingRange.RangeClearing.In(t.Id));
             }
             catch (OperationCanceledException) { return; }
             catch (Exception e) { GD.PushWarning($"[farm] fields {t.Id}: {e.Message}"); }

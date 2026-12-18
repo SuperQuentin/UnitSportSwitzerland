@@ -114,6 +114,10 @@ world_lamps={
 "type": "float",
 "value": 1.0
 }
+world_shops_open={
+"type": "float",
+"value": 1.0
+}
 world_origin_offset={
 "type": "vec2",
 "value": Vector2(0, 0)
@@ -202,6 +206,14 @@ world_flat_hide={
 "type": "float",
 "value": 0.0
 }
+phone_eye_fit={
+"type": "vec4",
+"value": Vector4(1, 1, 1.4, 0)
+}
+phone_eye_tex={
+"type": "sampler2D",
+"value": ""
+}
 world_real_mask={
 "type": "sampler2D",
 "value": ""
@@ -225,6 +237,10 @@ world_true_sun={
 world_globe_ambient={
 "type": "vec3",
 "value": Vector3(0.4, 0.48, 0.74)
+}
+world_ambient={
+"type": "vec3",
+"value": Vector3(0.17, 0.26, 0.67)
 }
 world_globe_sun={
 "type": "vec3",

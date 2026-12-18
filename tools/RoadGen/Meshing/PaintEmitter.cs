@@ -48,10 +48,19 @@ public static class PaintEmitter
     public const float LineWidth = 0.15f;
 
     /// <summary>
-    /// Randlinie of a motorway/expressway carriageway: 0.20 m (0.20-0.25 m, ASTRA 15002 (2023)
-    /// Abb. 5.4/6.2 after SN 640 854a; see the note).
+    /// Randlinie of an expressway carriageway and of a ramp: 0.20 m (ASTRA 15002 (2023) Abb. 5.4/6.2 after SN 640 854a: 0.20 / 0.25;
+    /// ASTRA 11001 (2022) section 6.2.3: 0.20 m at an Anschluss); see the note.
     /// </summary>
     public const float HighSpeedEdgeWidth = 0.20f;
+
+    /// <summary>Randlinie of a motorway (Nationalstrasse) carriageway: 0.25 m (ASTRA 11001 (2022) Abb. 7, the standard profile, #2192).</summary>
+    public const float MotorwayEdgeWidth = 0.25f;
+
+    /// <summary>A high-speed road's Randlinie width by class (#2192).</summary>
+    public static float HighSpeedEdge(RoadClass c) => c == RoadClass.Motorway ? MotorwayEdgeWidth : HighSpeedEdgeWidth;
+
+    /// <summary>A motorway's or expressway's Leitlinie: 6 m dash, 12 m gap (ASTRA 15002 Abb. 5.4).</summary>
+    public const float HighSpeedDash = 6f, HighSpeedGap = 12f;
 
     /// <summary>
     /// Leitlinie dash and gap: 3 m / 6 m, the SN 640 850a "Regelfall" in and out of built-up areas
@@ -59,7 +68,7 @@ public static class PaintEmitter
     /// cantonal variant); motorways and expressways 6 m / 12 m (ASTRA 15002 Abb. 5.4).
     /// </summary>
     public static (float Dash, float Gap) Leitlinie(RoadSegment seg) =>
-        RoadCrossSection.IsHighSpeed(seg.Class) ? (6f, 12f) : (3f, 6f);
+        RoadCrossSection.IsHighSpeed(seg.Class) ? (HighSpeedDash, HighSpeedGap) : (3f, 6f);
 
     /// <summary>
     /// A rural Randlinie's axis lies this far in from the carriageway edge: 0.15 m clear, then the
@@ -123,14 +132,37 @@ public static class PaintEmitter
         bool motorway = seg.Class is RoadClass.Motorway or RoadClass.Expressway;
         bool oneDirection = a.OneWay != 0 || divided || motorway || seg.Class == RoadClass.Ramp;
 
+        // the marking rules of the tile's profile (#2223): the Swiss rules change nothing below
+        var rules = MarkingRules.For(tile);
         // the only solid lines are edge lines (Randlinien): broad on motorways and expressways
-        float solid = RoadCrossSection.IsHighSpeed(seg.Class) ? HighSpeedEdgeWidth : LineWidth;
+        float solid = RoadCrossSection.IsHighSpeed(seg.Class) ? HighSpeedEdge(seg.Class) : rules.LineWidth;
         void Line(float offset, bool dashed)
         {
-            if (dashed) AddDashed(seg, offset, station, into, tile);
+            if (dashed) AddDashed(seg, offset, station, into, tile, rules);
             else Add(into, RoadPaint.AlongSegment(seg, PaintType.WhiteSolid, White, solid, 0, 0, offset));
         }
+        // the line between opposing directions: the Swiss one white like the rest, Ontario's yellow and double where solid
+        // (OTM Book 11 s. 3.3)
+        void Centre(float offset, bool dashed)
+        {
+            if (rules.IsSwiss) { Line(offset, dashed); return; }
+            // no broken centre line (#2441): one solid line where the Swiss would break it
+            if (dashed && rules.SolidCentre)
+            {
+                Add(into, RoadPaint.AlongSegment(seg, rules.CentreType(true), rules.CentreRgba, rules.LineWidth, 0, 0, offset));
+                return;
+            }
+            if (dashed)
+            {
+                var (dash, gap) = Leitlinie(seg, rules);
+                AddDashed(seg, offset, station, into, rules.CentreType(false), rules.CentreRgba, rules.LineWidth, dash, gap, tile);
+                return;
+            }
+            foreach (float d in rules.CentreOffsets(true))
+                Add(into, RoadPaint.AlongSegment(seg, rules.CentreType(true), rules.CentreRgba, rules.LineWidth, 0, 0, offset + d));
+        }
 
+        if (rules.Freeway is { } fw && FreewayLines(seg, into, station, tile, fw)) return;
         if (CrossSectionLines(seg, Line)) return;
 
         // bike lanes (#120) and bus lanes inside them (#1107) take their width off the carriageway's edges; the car lanes share the rest
@@ -155,7 +187,11 @@ public static class PaintEmitter
             // with four lanes or more the centre line is solid (a Sicherheitslinie: no crossing into the oncoming lanes, #700)
             bool solidCentre = back + fwd >= 4;
             for (int k = 1; k < back + fwd; k++)   // k == back is the centre
-                Line(RoadCrossSection.TwoWayLineOffset(seg.Width, leftBike, rightBike, back, fwd, k), !(solidCentre && k == back));
+            {
+                float at = RoadCrossSection.TwoWayLineOffset(seg.Width, leftBike, rightBike, back, fwd, k);
+                if (k == back) Centre(at, !solidCentre);
+                else Line(at, true);
+            }
             // Randlinien outside built-up areas, on roads wide enough for a centre line too (BE
             // Handbuch Markierung 1 p. 17, Stadt Bern C 2.10.11; inside a town only exceptionally);
             // none beside a bike lane
@@ -167,7 +203,7 @@ public static class PaintEmitter
         }
 
         if (bikeLanes) BikeLanes(seg, station, into, startsAtJunction, endsAtJunction, tile: tile);
-        BusLanes(seg, into, startsAtJunction, endsAtJunction);
+        BusLanes(seg, into, startsAtJunction, endsAtJunction, rules);
     }
 
     // ---- bus lanes (#1107) ---------------------------------------------------------------------
@@ -192,7 +228,7 @@ public static class PaintEmitter
     /// yellow "BUS" across its middle, read by the buses coming along it: one near the end they come in at where that is a
     /// junction or a dead end, then one every <see cref="BusTextEvery"/> m.
     /// </summary>
-    public static void BusLanes(RoadSegment seg, List<RoadPaint> into, bool startsAtJunction, bool endsAtJunction)
+    public static void BusLanes(RoadSegment seg, List<RoadPaint> into, bool startsAtJunction, bool endsAtJunction, MarkingRules? rules = null)
     {
         if (seg.Surface != RoadSurface.Paved || seg.Class > RoadClass.Minor || seg.PointCount < 2) return;
         var a = seg.Attributes;
@@ -203,6 +239,9 @@ public static class PaintEmitter
             if (!side.HasBusLane || side.ShiftStartCm != side.ShiftEndCm) continue;
             float sign = right ? 1f : -1f, edge = half + side.ShiftStartCm / 100f - (side.HasLane ? side.BikeDm / 10f : 0f);
             float bus = side.BusDm / 10f;
+            // a profile's coloured bus lane (#2441: Ontario's red), under its line and letters
+            if (rules is { BusLaneRgba: not 0 } && MarkingRules.BusBand(bus) is > 0 and var band)
+                Add(into, RoadPaint.AlongSegment(seg, PaintType.BusSurface, rules.BusLaneRgba, band, 0, 0, sign * (edge - bus * 0.5f)));
             Add(into, RoadPaint.AlongSegment(seg, PaintType.YellowSolid, Yellow, BusLineWidth, 0, 0, sign * (edge - bus)));
             float mid = sign * (edge - bus * 0.5f);
             double length = RoadPaintGeometry.Length(RoadPaintGeometry.Offset(seg, RoadPaint.FileOffset(mid)));
@@ -396,12 +435,54 @@ public static class PaintEmitter
     /// proportional layout, when the direction is unknown or the lanes do not fit the width
     /// (v1/v2 widths).
     /// </summary>
+    /// <summary>
+    /// A one-way high-speed road's two Randlinien (#2381), offsets from its centreline in its travel frame (left of travel
+    /// negative), as <see cref="CrossSectionLines"/> lays them; null for any other road or where its lanes do not fit.
+    /// </summary>
+    public static (float Left, float Right)? OneWayEdgeLines(RoadSegment seg)
+    {
+        var c = seg.Class;
+        if (!RoadCrossSection.IsHighSpeed(c) || seg.Attributes.OneWay == 0) return null;
+        float half = seg.Width * 0.5f, lane = RoadCrossSection.LaneWidth(c), edgeW = HighSpeedEdge(c);
+        int lanes = Math.Max(seg.Attributes.LanesForward, seg.Attributes.LanesBackward);
+        if (lanes <= 0) lanes = RoadCrossSection.DefaultLanes(c, true);
+        float block = lanes * lane;
+        if (block > seg.Width + 0.01f) return null;
+        float left = -half + Math.Min(RoadCrossSection.InnerMargin(c), seg.Width - block);
+        return (left - Math.Min(edgeW * 0.5f, left + half), left + block + Math.Min(edgeW * 0.5f, half - left - block));
+    }
+
+    /// <summary>
+    /// A one-way high-speed carriageway's lines under a country's <see cref="FreewayMarkings"/> (#2488): where
+    /// <see cref="CrossSectionLines"/> lays them, the left edge line in its colour, the lines at its widths and dashes. False
+    /// for any other road, or where the lanes do not fit (the proportional layout then, as for the Swiss).
+    /// </summary>
+    private static bool FreewayLines(RoadSegment seg, List<RoadPaint> into, double station, TileId? tile, FreewayMarkings fw)
+    {
+        var c = seg.Class;
+        var a = seg.Attributes;
+        if (!RoadCrossSection.IsHighSpeed(c) || a.OneWay == 0) return false;
+        float half = seg.Width * 0.5f, lane = RoadCrossSection.LaneWidth(c);
+        int lanes = Math.Max(a.LanesForward, a.LanesBackward);
+        if (lanes <= 0) lanes = RoadCrossSection.DefaultLanes(c, true);
+        float block = lanes * lane;
+        if (block > seg.Width + 0.01f) return false;
+        float left = -half + Math.Min(RoadCrossSection.InnerMargin(c), seg.Width - block);
+        float s = a.OneWay;
+        float leftEdge = left - Math.Min(fw.Line * 0.5f, left + half), rightEdge = left + block + Math.Min(fw.Line * 0.5f, half - left - block);
+        Add(into, RoadPaint.AlongSegment(seg, fw.LeftEdgeRgba == White ? PaintType.WhiteSolid : PaintType.YellowSolid, fw.LeftEdgeRgba, fw.Line, 0, 0, s * leftEdge));
+        Add(into, RoadPaint.AlongSegment(seg, PaintType.WhiteSolid, White, fw.Line, 0, 0, s * rightEdge));
+        for (int k = 1; k < lanes; k++)
+            AddDashed(seg, s * (left + k * lane), station, into, PaintType.WhiteDashed, White, fw.Line, fw.Dash, fw.Gap, tile);
+        return true;
+    }
+
     private static bool CrossSectionLines(RoadSegment seg, Action<float, bool> line)
     {
         var c = seg.Class;
         if (!RoadCrossSection.IsHighSpeed(c)) return false;
         var a = seg.Attributes;
-        float half = seg.Width * 0.5f, lane = RoadCrossSection.LaneWidth(c);
+        float half = seg.Width * 0.5f, lane = RoadCrossSection.LaneWidth(c), edgeW = HighSpeedEdge(c);
 
         if (a.OneWay != 0)
         {
@@ -412,8 +493,8 @@ public static class PaintEmitter
             float left = -half + Math.Min(RoadCrossSection.InnerMargin(c), seg.Width - block);
             float s = a.OneWay;   // travel frame to drawing frame: right of travel is left of the drawing when against it
             // a Randlinie is not part of the lane (ASTRA 11001): it lies just outside it
-            line(s * (left - Math.Min(HighSpeedEdgeWidth * 0.5f, left + half)), false);
-            line(s * (left + block + Math.Min(HighSpeedEdgeWidth * 0.5f, half - left - block)), false);
+            line(s * (left - Math.Min(edgeW * 0.5f, left + half)), false);
+            line(s * (left + block + Math.Min(edgeW * 0.5f, half - left - block)), false);
             for (int k = 1; k < lanes; k++) line(s * (left + k * lane), true);
             return true;
         }
@@ -423,18 +504,25 @@ public static class PaintEmitter
         float all = (back + fwd) * lane;
         if (all > seg.Width + 0.01f) return false;
         float edge = -all * 0.5f;   // the margins share what the lanes leave
-        float outside = Math.Min(HighSpeedEdgeWidth * 0.5f, half + edge);
+        float outside = Math.Min(edgeW * 0.5f, half + edge);
         line(edge - outside, false);
         line(-edge + outside, false);
         for (int k = 1; k < back + fwd; k++) line(edge + k * lane, !(back + fwd >= 4 && k == back));   // #700: solid centre with four lanes or more
         return true;
     }
 
-    private static void AddDashed(RoadSegment seg, float offset, double station, List<RoadPaint> into, TileId? tile)
+    private static void AddDashed(RoadSegment seg, float offset, double station, List<RoadPaint> into, TileId? tile, MarkingRules rules)
     {
-        var (dash, gap) = Leitlinie(seg);
-        AddDashed(seg, offset, station, into, PaintType.WhiteDashed, White, LineWidth, dash, gap, tile);
+        var (dash, gap) = Leitlinie(seg, rules);
+        AddDashed(seg, offset, station, into, PaintType.WhiteDashed, White, rules.LineWidth, dash, gap, tile);
     }
+
+    /// <summary>
+    /// A broken line's dash and gap under <paramref name="rules"/>: <see cref="Leitlinie(RoadSegment)"/> for the Swiss, the
+    /// set's town or country dashes otherwise (motorways keep their own).
+    /// </summary>
+    public static (float Dash, float Gap) Leitlinie(RoadSegment seg, MarkingRules rules) =>
+        rules.IsSwiss || RoadCrossSection.IsHighSpeed(seg.Class) ? Leitlinie(seg) : rules.Broken(seg.Attributes.Has(RoadAttrFlags.Urban));
 
     /// <summary>A dashed line along the segment, phased on its TLM line's metre so dashes run on across seams.</summary>
     public static void AddDashed(RoadSegment seg, float offset, double station, List<RoadPaint> into,
@@ -550,13 +638,112 @@ public static class PaintEmitter
     /// (#639): one height for the whole arrow put the head of one on a climbing approach under the
     /// road, where it vanished up close. Across the arrow the road is level.
     /// </summary>
-    public static RoadPaint Arrow(double x, double y, double z, double fx, double fz, PaintArrow kind, double tipY)
+    public static RoadPaint Arrow(double x, double y, double z, double fx, double fz, PaintArrow kind, double tipY) =>
+        Arrow(x, y, z, fx, fz, kind, tipY, ArrowShapes[kind]);
+
+    /// <summary>
+    /// OTM Book 11 Fig. 53's turn arrow (#2505), turning right, read off the figure's grid (15 cm across, 30 cm along): (across from
+    /// its left edge, along from its tail) in metres, round the outline. A 0.27 m shaft rises 3.3 m and bends a quarter round into a
+    /// head pointing square to the side, its tip 1.34 m from the shaft's outer edge; 6.0 m long. The Swiss left arrow's head turns
+    /// 45 degrees forward and reads as straight on from a driver's eye (the user's London trailer, shot 7).
+    /// </summary>
+    private static readonly double[] OtmTurnOutline =
+    [
+        0.025, 0, 0.025, 3.31, 0.067, 3.72, 0.123, 3.92, 0.228, 4.14, 0.350, 4.30, 0.473, 4.41, 0.613, 4.44, 0.817, 4.41,
+        0.697, 5.99, 1.342, 3.89, 0.754, 1.61, 0.831, 2.98, 0.683, 3.03, 0.578, 3.00, 0.456, 2.87, 0.350, 2.66, 0.291, 2.44,
+        0.291, 0,
+    ];
+
+    /// <summary>The OTM turn arrows (#2505): <see cref="OtmTurnOutline"/> centred across the lane, the left one its mirror.</summary>
+    private static readonly Dictionary<PaintArrow, (Vec2[] Points, int[] Triangles)> OtmTurnShapes = new()
+    {
+        [PaintArrow.Right] = OtmTurnShape(mirror: false),
+        [PaintArrow.Left] = OtmTurnShape(mirror: true),
+    };
+
+    /// <summary>The OTM outline as (forward, left) from the tail's middle, wound as <see cref="ArrowShapes"/>' turn of the same way.</summary>
+    private static (Vec2[] Points, int[] Triangles) OtmTurnShape(bool mirror)
+    {
+        int n = OtmTurnOutline.Length / 2;
+        double lo = double.MaxValue, hi = double.MinValue;
+        for (int i = 0; i < n; i++) (lo, hi) = (Math.Min(lo, OtmTurnOutline[i * 2]), Math.Max(hi, OtmTurnOutline[i * 2]));
+        var pts = new Vec2[n];
+        for (int i = 0; i < n; i++)
+        {
+            double across = OtmTurnOutline[i * 2] - (lo + hi) * 0.5;   // to the right of the middle
+            pts[i] = new Vec2(OtmTurnOutline[i * 2 + 1], mirror ? across : -across);
+        }
+        // the same winding as the Swiss arrow of this way, so the two draw alike
+        var swiss = ArrowShapes[mirror ? PaintArrow.Left : PaintArrow.Right].Points;
+        if (Math.Sign(SignedArea(pts)) != Math.Sign(SignedArea(swiss))) Array.Reverse(pts);
+        return (pts, Junctions.EarClip.Triangulate(pts).ToArray());
+    }
+
+    private static double SignedArea(IReadOnlyList<Vec2> p)
+    {
+        double a = 0;
+        for (int i = 0; i < p.Count; i++) a += p[i].X * p[(i + 1) % p.Count].Y - p[(i + 1) % p.Count].X * p[i].Y;
+        return a * 0.5;
+    }
+
+    /// <summary>
+    /// A turn-only arrow (left or right) as OTM Book 11 Fig. 53 draws it (#2505, <c>MarkingRules.OtmTurnArrows</c>): the
+    /// <see cref="Arrow"/> it replaces read back off its vertices (its tail, its way and its heights, a turn and a shift of the
+    /// shape) and redrawn there in <see cref="OtmTurnShapes"/>' outline. Null for any other paint, or one that is not such an arrow.
+    /// </summary>
+    public static RoadPaint? OtmTurnArrow(RoadPaint arrow)
+    {
+        if (arrow.Type != PaintType.Arrow || arrow.Shape != PaintShape.Triangles) return null;
+        var kind = (PaintArrow)arrow.Variant;
+        if (!OtmTurnShapes.TryGetValue(kind, out var otm) || !ArrowShapes.TryGetValue(kind, out var swiss)) return null;
+        var v = arrow.Vertices;
+        var pts = swiss.Points;
+        int n = pts.Length;
+        if (v.Length != n * 3) return null;
+        // the shape's (forward, left) onto the tile's (x, z): x = tx + fx·F + fz·L, z = tz + fz·F - fx·L
+        double pf = 0, pl = 0, wx = 0, wz = 0;
+        for (int i = 0; i < n; i++) { pf += pts[i].X; pl += pts[i].Y; wx += v[i * 3]; wz += v[i * 3 + 2]; }
+        pf /= n; pl /= n; wx /= n; wz /= n;
+        double sx = 0, sz = 0;
+        for (int i = 0; i < n; i++)
+        {
+            double af = pts[i].X - pf, al = pts[i].Y - pl, bx = v[i * 3] - wx, bz = v[i * 3 + 2] - wz;
+            sx += af * bx - al * bz;
+            sz += al * bx + af * bz;
+        }
+        double len = Math.Sqrt(sx * sx + sz * sz);
+        if (len < 1e-9) return null;
+        double fx = sx / len, fz = sz / len;
+        double tx = wx - (fx * pf + fz * pl), tz = wz - (fz * pf - fx * pl);
+        // the heights run from the tail's to the tip's along the arrow: the line through them
+        double mf = 0, my = 0, sff = 0, sfy = 0;
+        for (int i = 0; i < n; i++) { mf += pts[i].X; my += v[i * 3 + 1]; }
+        mf /= n; my /= n;
+        for (int i = 0; i < n; i++) { sff += (pts[i].X - mf) * (pts[i].X - mf); sfy += (pts[i].X - mf) * (v[i * 3 + 1] - my); }
+        double slope = sff > 1e-9 ? sfy / sff : 0, y0 = my - slope * mf;
+        // not an arrow drawn by Arrow (moved, scaled or bent since): left as it is
+        for (int i = 0; i < n; i++)
+        {
+            double ex = tx + fx * pts[i].X + fz * pts[i].Y - v[i * 3], ez = tz + fz * pts[i].X - fx * pts[i].Y - v[i * 3 + 2];
+            if (ex * ex + ez * ez > 0.05 * 0.05) return null;
+        }
+        var redrawn = Arrow(tx, y0, tz, fx, fz, kind, y0 + slope * ArrowLength, otm);
+        return new RoadPaint
+        {
+            Shape = redrawn.Shape, Type = redrawn.Type, Variant = redrawn.Variant, Rgba = arrow.Rgba, Width = arrow.Width, Dash = arrow.Dash,
+            Gap = arrow.Gap, Vertices = redrawn.Vertices, Indices = redrawn.Indices, Segment = arrow.Segment, Offset = arrow.Offset,
+            From = arrow.From, To = arrow.To, Transition = arrow.Transition, Boundary = arrow.Boundary,
+        };
+    }
+
+    private static RoadPaint Arrow(double x, double y, double z, double fx, double fz, PaintArrow kind, double tipY,
+        (Vec2[] Points, int[] Triangles) shape)
     {
         double len = Math.Sqrt(fx * fx + fz * fz);
         fx /= len; fz /= len;
         // the driver's left, X east and Z south: forward (fx, fz) turned a quarter to the left
         double lx = fz, lz = -fx;
-        var (pts, tris) = ArrowShapes[kind];
+        var (pts, tris) = shape;
         var v = new float[pts.Length * 3];
         for (int i = 0; i < pts.Length; i++)
         {

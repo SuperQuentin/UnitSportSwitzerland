@@ -123,6 +123,33 @@ public partial class ConcertMusic : Node3D
     public IReadOnlyList<ConcertSpeaker> Speakers => _speakers;
     public IReadOnlyList<PaSource> Hangs => _hangs;
 
+    /// <summary>
+    /// How late the PA is at this listener's ears, s (#2501): the delay of the hang heard loudest, as the pogo judge reads it
+    /// (<see cref="PogoQte.Heard"/>), without the sound card's latency. Dancers and artists are posed on the song's clock less
+    /// <see cref="HeardDelay"/> (<see cref="Avatar.HeardClock"/>), so a body moves on the beat the player hears.
+    /// </summary>
+    public float LoudestDelay()
+    {
+        float db = float.NegativeInfinity, delay = 0f;
+        foreach (var s in _speakers)
+            if (s.Heard.Db > db) { db = s.Heard.Db; delay = s.Heard.Delay; }
+        return delay;
+    }
+
+    /// <summary>
+    /// <see cref="LoudestDelay"/> eased (<see cref="Avatar.HeardClock.Ease"/>): the loudest hang switching, or the listener running, moves
+    /// it at most <see cref="Avatar.HeardClock.MaxSlew"/> s per s, so no pose jumps. The clock to pose bodies on, with the song's start.
+    /// </summary>
+    public double HeardDelay { get; private set; }
+    private bool _heardSet;
+
+    public override void _Process(double delta)
+    {
+        float target = LoudestDelay();
+        HeardDelay = _heardSet ? Avatar.HeardClock.Ease(HeardDelay, target, delta) : target;
+        _heardSet = true;
+    }
+
     /// <summary>For the crowd (#984): the show is on, how far into the song or the gap after it (s, -1 when not), the gap's length left, the set's end.</summary>
     public bool ShowOn { get; private set; }
     public double SongTime { get; private set; } = -1;
@@ -146,6 +173,39 @@ public partial class ConcertMusic : Node3D
 
     /// <summary>What the last <see cref="Step"/> told the desk.</summary>
     public MusicMoment? Moment { get; private set; }
+
+    /// <summary>
+    /// A song held at one moment of itself whatever the setlist says (<c>--concertstagecheck</c>, #2501): the desk reads it as if it played there
+    /// (its section, grid, vocal), the PA stays silent. Null: the music.
+    /// </summary>
+    internal (CdInfo Song, double Time)? Forced { get; set; }
+
+    private MusicMoment ForcedMoment(CdInfo song, double t, double serverNow)
+    {
+        Song = song;
+        SongStartedAt = serverNow - t;
+        SongTime = t;
+        SongIndex = 0;
+        TimeLeft = Math.Max(0.0, song.Duration - t);
+        Finale = false;
+        foreach (var s in _speakers) s.On = false;
+        var kind = CdAnalysisRuntime.SectionAt(song, t, out int index);
+        var starts = song.Analysis?.SectionStarts ?? Array.Empty<float>();
+        float sectionStart = index >= 0 && index < starts.Length ? starts[index] : 0f;
+        int bar = (int)Math.Max(0, Math.Floor((t - sectionStart) * song.Bpm / 60.0 / 4.0));
+        var section = kind switch
+        {
+            SectionKind.Calm => ShowSection.Calm, SectionKind.Peak => ShowSection.Peak, SectionKind.Chorus => ShowSection.Chorus, _ => ShowSection.Groove,
+        };
+        float beat = (float)((t - song.BeatOffset) * song.Bpm / 60.0 - (song.Analysis?.Downbeat ?? 0));
+        CdAnalysisRuntime.Sample(song, t, out float level, out float kick);
+        var melody = MelodyMoment.Of(song, t);
+        bool bands = CdAnalysisRuntime.SampleBands(song, t, out float snare, out float hat, out float bass, out float bright);
+        bool last = starts.Length == 0 || index >= starts.Length - 1;
+        return bands
+            ? new MusicMoment(section, beat, kick, level, bar, last, 0f, snare, hat, bass, bright, 0f, float.PositiveInfinity, true, Melody: melody)
+            : new MusicMoment(section, beat, kick, level, bar, last, 0f, Melody: melody);
+    }
 
     public ConcertMusic(ConcertEvent e, StagePlan plan)
     {
@@ -291,6 +351,7 @@ public partial class ConcertMusic : Node3D
         SongIndex = -1;
         TimeLeft = 0;
         foreach (var s in _speakers) s.Level = PaLevel;
+        if (on && Forced is { } held) return Moment = ForcedMoment(held.Song, held.Time, serverNow);
         if (!on || _setlist.Length == 0 || _held is { Cue.Off: true })
         {
             Song = null;

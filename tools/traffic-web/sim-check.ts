@@ -16,11 +16,12 @@
 // - the same seed gives the same positions (two runs of 2 minutes), another seed others.
 import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { CAR, MODE_NAMES, MODE_OF, RIDER, TRAM, WALKER, buildGraph, project } from "./src/sim/graph.ts";
+import { BUS, CAR, MODE_NAMES, MODE_OF, RIDER, TRAM, WALKER, buildGraph, driven, project, usable as usableBy } from "./src/sim/graph.ts";
 import type { Mode } from "./src/sim/graph.ts";
 import { Simulation } from "./src/sim/sim.ts";
 import type { Car } from "./src/sim/sim.ts";
 import type { Region } from "./src/region.ts";
+import { RULES_BY_NAME } from "./src/region.ts";
 
 const args = process.argv.slice(2);
 const opt = (name: string, def: number) => { const i = args.indexOf(name); return i >= 0 ? Number(args[i + 1]) : def; };
@@ -28,9 +29,30 @@ const path = args[0];
 if (!path) { console.error("usage: node sim-check.ts <dir|region.json> [--minutes N] [--seed N] [--rate X] [--still-limit S]"); process.exit(1); }
 const file = statSync(path).isDirectory() ? join(path, "region.json") : path;
 const region = JSON.parse(readFileSync(file, "utf8")) as Region;
+// --rules <profile> (#2228): the region driven under another profile's rules (a Swiss test region under Ontario's)
+{
+  const i = args.indexOf("--rules");
+  if (i >= 0) {
+    const r = RULES_BY_NAME[args[i + 1]];
+    if (!r) { console.error(`--rules ${args[i + 1]}: not a profile (${Object.keys(RULES_BY_NAME).join(", ")})`); process.exit(1); }
+    region.rules = r;
+  }
+}
 const minutes = opt("--minutes", 10), seed = opt("--seed", 1), rate = opt("--rate", 1);
+// --clock "We 14:30" (#2265): the local time the run starts at, which timed turn bans are read by (default Monday 08:00, a rush hour)
+const clock0 = (() => {
+  const i = args.indexOf("--clock");
+  if (i < 0) return undefined;
+  const m = /^(Mo|Tu|We|Th|Fr|Sa|Su) (\d{1,2}):(\d{2})$/.exec(args[i + 1] ?? "");
+  if (!m) { console.error(`--clock ${args[i + 1]}: want "Mo 08:00"`); process.exit(1); }
+  return { day: ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"].indexOf(m[1]), minute: Number(m[2]) * 60 + Number(m[3]) };
+})();
+// --bans N (#2265): fail unless at least N cars routed round one at a timed turn ban in force
+const bansWanted = opt("--bans", 0);
+// --arrows N (#2265): fail unless at least N cars turned on a dark arrow and N on an arrow's green (protected)
+const arrowsWanted = opt("--arrows", 0);
 const stillLimit = opt("--still-limit", 4 * Math.max(60, ...region.signals.map(s => s.cycle)));
-const MODES: Mode[] = [CAR, RIDER, WALKER, TRAM];
+const MODES: Mode[] = [CAR, RIDER, WALKER, TRAM, BUS];
 const name = (m: number) => MODE_NAMES[m];
 
 let clock = performance.now();
@@ -110,7 +132,7 @@ function overlaps(sim: Simulation): [number, number][] {
 
 // ---- the long run ----
 clock = performance.now();
-const sim = new Simulation(graph, seed, { rate });
+const sim = new Simulation(graph, seed, { rate, clock: clock0 });
 const steps = Math.round(minutes * 60 / sim.dt), perSecond = Math.round(1 / sim.dt);
 const pairCount = new Map<string, number>();
 // overlap samples per pair of lanes (the same few places make most of them)
@@ -165,15 +187,47 @@ if (overlapCount > 0) fail(`${overlapCount} overlapping pairs`);
 
 const runs = (m: Mode) => st.redRuns.filter(r => r.mode === m);
 console.log(`[sim-check] red runs: ${per(m => runs(m).length)}; crossings counted ${per(m => st.crossings.filter(c => c.mode === m).length)}`);
+// (#2228) turns on red where the rules allow them: some there, and none under rules that do not
+// (#2228) stop signs and turn-taking junctions: two crossing ways never inside together
+console.log(`[sim-check] stop signs: ${st.signStops} stops; turn-taking junctions: ${sim.turnSiteCount}, ${st.turnArrivals} arrivals, ${st.turnClashes} steps with crossing ways inside together`);
+if (sim.pxoCount > 0) {
+  // #2228: at a PXO the cars wait at the yield line until the walker has left the roadway (HTA s. 140(1)(c))
+  console.log(`[sim-check] pedestrian crossovers: ${sim.pxoCount}, ${st.pxoHolds} car steps held at a yield line, ${st.pxoPasses} car steps over one with a walker on it`);
+  if (st.pxoPasses > 0) fail(`${st.pxoPasses} car steps over a PXO with a walker on its crosswalk`);
+}
+if (st.turnClashes > 0) fail(`${st.turnClashes} steps with two crossing ways inside a turn-taking junction`);
+console.log(`[sim-check] turns on red (${graph.region.rules?.profile ?? "switzerland"}): ${st.redTurns}`);
+{
+  const c = sim.clock, days = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"];
+  const banned = graph.lanes.filter(l => l.src.control?.bans).length;
+  if (banned > 0 || bansWanted > 0)
+    console.log(`[sim-check] timed turn bans (#2265): ${banned} junction lanes under one, from ${days[c.day]} ${String(Math.floor(c.minute / 60)).padStart(2, "0")}:${String(c.minute % 60).padStart(2, "0")}, ${st.timedBanTurns} cars routed round one, ${st.timedBanClosed} set off for another destination while one closed the only way, ${st.timedBanRuns} banned turns taken`);
+  if (st.timedBanTurns + st.timedBanClosed < bansWanted) fail(`${st.timedBanTurns + st.timedBanClosed} cars routed round or away from a timed ban (want ${bansWanted})`);
+  if (st.timedBanRuns > 0) fail(`${st.timedBanRuns} cars took a turn a timed ban forbade while they had a lawful way`);
+}
+{
+  // #2265: turn arrows: protected on their green (a shared head's arrow, a BRT left's own head), permissive on a dark one
+  const arrowCrossings = (own: boolean) => st.crossings.filter(x => {
+    const gr = graph.signals[x.signal].groups[x.group];
+    return x.mode === CAR && (gr.kind === "leftArrow" || gr.kind === "rightArrow") && !!gr.ownHead === own && x.aspect === "green";
+  }).length;
+  const shared = arrowCrossings(false), own = arrowCrossings(true);
+  if (shared + own + st.darkTurns > 0 || arrowsWanted > 0)
+    console.log(`[sim-check] turn arrows (#2265): ${shared} turns on a shared arrow's green, ${own} on a BRT left's own head, ${st.darkTurns} on a dark arrow (permissive, giving way)`);
+  if (st.darkTurns < arrowsWanted) fail(`${st.darkTurns} turns on a dark arrow (want ${arrowsWanted})`);
+  if (shared + own < arrowsWanted) fail(`${shared + own} turns on an arrow's green (want ${arrowsWanted})`);
+}
+if (st.signedRedTurns > 0) fail(`${st.signedRedTurns} turns on red from an arm signed NO TURN ON RED`);
+if (!(graph.region.rules?.rightTurnOnRed ?? false) && st.redTurns > 0) fail(`${st.redTurns} turns on red under rules without them`);
 for (const r of st.redRuns.slice(0, 8)) console.log(`  ${name(r.mode)} ${r.car} at t=${r.t.toFixed(1)}: signal ${r.signal} (${graph.signals[r.signal].name}) group ${r.group} ${r.aspect}`);
 if (st.redRuns.length > 0) fail(`${st.redRuns.length} stop lines crossed on red`);
 if (st.lost > 0) fail(`${st.lost} movers lost (a lane with no way on)`);
 
 // every lit junction: its car phases pass cars, and every fed group of every mode its movers
-const kindsOf: Record<number, Set<string>> = { 1: new Set(["car", "leftArrow", "rightArrow"]), 2: new Set(["bike"]), 4: new Set(["pedestrian"]), 8: new Set(["tram"]) };
+const kindsOf: Record<number, Set<string>> = { 1: new Set(["car", "leftArrow", "rightArrow"]), 2: new Set(["bike"]), 4: new Set(["pedestrian"]), 8: new Set(["tram"]), 16: new Set(["bus"]) };
 let phases = 0, passed = 0, short = 0, shortPassed = 0;
 const missing: string[] = [];
-const groups: Record<number, [number, number]> = { 1: [0, 0], 2: [0, 0], 4: [0, 0], 8: [0, 0] };
+const groups: Record<number, [number, number]> = { 1: [0, 0], 2: [0, 0], 4: [0, 0], 8: [0, 0], 16: [0, 0] };
 const groupMissing: string[] = [];
 // a group is fed when one of its lanes is on a way a generator of the mode can take to one of its destinations: reachable from a
 // generator's spots (over the joins, and lane changes for cars) and with a way on to a destination (an imported area's edge has
@@ -187,11 +241,12 @@ for (const m of MODES) {
     if (seen.has(i)) continue;
     seen.add(i);
     const l = lanes[i];
-    for (const n of l.next) if (lanes[n].modes & m) stack.push(n);
-    if (m === CAR) { if (l.left >= 0) stack.push(l.left); if (l.right >= 0) stack.push(l.right); }
+    for (const n of l.next) if (usableBy(lanes[n].modes, m)) stack.push(n);
+    if (driven(m)) for (const s of [l.left, l.right]) if (s >= 0 && usableBy(lanes[s].modes, m)) stack.push(s);
   }
   usable[m] = new Set([...seen].filter(i => graph.destinations.some(d => d.mode === m && isFinite(d.cost[i]))));
 }
+const turnsOnRed = graph.region.rules?.rightTurnOnRed ?? false;
 const unusable: string[] = [];
 graph.signals.forEach((sg, k) => {
   // (a mid-block light's groups by the stop lanes reading them)
@@ -215,7 +270,9 @@ graph.signals.forEach((sg, k) => {
   for (const m of MODES)
     for (const gi of fed(m)) {
       groups[m][0]++;
-      if (st.crossings.some(c => c.mode === m && c.signal === k && c.group === gi && c.aspect !== "red" && c.aspect !== "redAmber")) groups[m][1]++;
+      // (#2228: where the rules allow turning on red, a right-turn group whose cars all went on red before its arrow has passed them)
+      if (st.crossings.some(c => c.mode === m && c.signal === k && c.group === gi
+        && (c.aspect !== "red" && c.aspect !== "redAmber" || turnsOnRed && m === CAR && c.aspect === "red"))) groups[m][1]++;
       else groupMissing.push(`${sg.name || "signal " + k} group ${gi} (${sg.groups[gi].kind}, ${name(m)})`);
     }
 });
@@ -250,6 +307,16 @@ if (has(TRAM)) {
   for (const t of late.slice(0, 4)) console.log(`  late: tram from generator ${t.gen} (${graph.generators[t.gen]?.endpoint.junction} ${graph.generators[t.gen]?.endpoint.arm}), made at ${t.born.toFixed(0)} s, ${(t.at - t.born).toFixed(0)} s for ${t.dist.toFixed(0)} m`);
   if (late.length > 0) fail(`${late.length} tram trips far behind their time`);
   if (sim.waiting(TRAM) > trams.length) fail(`${sim.waiting(TRAM)} trams waiting to start`);
+}
+
+// buses (#2181): made on their headway, along their bus lanes and through their own groups (checked with the fed groups above)
+if (has(BUS)) {
+  const buses = graph.generators.filter(g => g.mode === BUS);
+  const due = buses.reduce((a, g) => a + g.perSecond * minutes * 60, 0);
+  console.log(`[sim-check] buses: ${st.made[BUS]} made of ${due.toFixed(1)} due, ${st.done[BUS]} arrived, ${sim.waiting(BUS)} waiting to start at the end`);
+  // (a handful due: three standard deviations of their Poisson count below it, so chance alone does not fail a short run)
+  if (st.made[BUS] < Math.floor(Math.min(due * 0.6, due - 3 * Math.sqrt(due)))) fail(`buses made ${st.made[BUS]} of ${due.toFixed(1)} due`);
+  if (sim.waiting(BUS) > buses.length) fail(`${sim.waiting(BUS)} buses waiting to start`);
 }
 
 // no gridlock: each stander against the limit times its stop line's saturation (more coming than passing), when that line passes

@@ -92,7 +92,7 @@ public sealed class TravelRules
     {
         int now = (int)Num(e, "price", fallback.Now);
         int next = (int)Num(e, "nextPrice", now);
-        var from = e.TryGetProperty("nextFrom", out var f) && DateTime.TryParse(f.GetString(), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var day)
+        var from = e.TryGetProperty("nextFrom", out var f) && DateTime.TryParse(f.GetString(), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var day)
             ? day.Date : fallback.From;
         return (now, next, from);
     }

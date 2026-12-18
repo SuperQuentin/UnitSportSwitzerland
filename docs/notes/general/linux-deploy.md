@@ -99,6 +99,8 @@
   - `--check` adds a "Server" block. It shows whether `current` is a release (it updates itself, `net/server-update`) or a
     deploy build (it stays as deployed); the running server's `[frame]` and leaf count; and the `--leaves`/`--frame` in
     `start-server.sh`.
+- **Other regions** (#2236, `tools/region-publish`): each `REGIONS_SRC/<name>` (default `LEAVES_SRC/regions`) synced to
+  `DEPLOY_LEAVES_DIR/regions/<name>` in the same step. With `LEAVES_SRC` on the NAS, set `REGIONS_SRC=D:/UnitSportSwitzerland/terrain_chunks_cube/regions`.
 - **Not the `cube_global` pyramid.** The fill outside the leaves must stand on the same base on the server and every
   client (`GameLeaves`: a client and the server make the same fill leaf). A release has only the shipped levels 0-2
   (`res://assets/bodies/earth`), on which `PyramidBase.Open` gives null, so the fill stands on the generator's relief.

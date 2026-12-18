@@ -7,6 +7,283 @@ Something to retest over and over belongs in the playtest suite instead (`tools/
 
 Format: `- [ ] what to do → what should happen` under the feature's heading, with its PR.
 
+## Saved looks in the Character menu (PR [#2551](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2551), [#2550](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2550))
+
+Character menu (P on foot, or Start › Character), Look tab, scroll to "Saved looks":
+- [ ] On a pad: D-pad / stick down from the last option row reaches Apply, Delete and "Save current as..." in a sensible order, A presses them, B closes the name prompt and the confirms; after a delete focus lands on "Save current as..."
+- [ ] In VR: the laser presses Apply, Delete and Save, the name prompt takes text (keyboard or the VR keyboard) and its buttons are big enough to hit
+- [ ] Save a look, change the parts, Apply it → the option rows, the preview and your figure online all go back to it; restart → it is still listed
+- [ ] Run `tools/refsheet/.venv/Scripts/python tools/refsheet/refsheet.py <name> <photo> --install` with the menu closed, then open it → the installed look is listed and Apply works; with it open on another tab, switching back re-reads the file
+- [ ] A long name (24 characters) and a name that exists → the row does not overflow; saving over it asks first
+
+## Fass 90 (draft PR [#2493](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2493), [#2489](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2489))
+
+In a window, Cartoon then PS1, `/give` any Fass 90 (or search "Fass 90" in the catalogue):
+- [ ] Aim with the olive Fass 90 in first person → the rear ring and the front sight sit on the crosshair, the picture is not hidden by the gun
+- [ ] Aim with a precision one → the scope view as the hunting rifle's; fire, lie at a range lane → the muzzle flash and the shot start at the barrel's end
+- [ ] Third person, walking, aiming and lying at a lane → both hands on the grip and the handguard, nothing through the body
+- [ ] Aim a precision Fass 90 or the hunting rifle (mouse, pad, touch), at 16:9 and ultrawide and in a narrow window → one round scope picture, the crosshair on the spot the shot lands, readable on sky and on forest; binoculars still show two circles; in a headset nothing new appears
+- [ ] On a pad and in a headset → grabbing and holding it feels the same size as the other guns; the pink, orange and white ones read well outdoors
+
+## Concerts: dancing in time with what is heard, moods ([#2501](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2501), part A)
+
+At a concert with a CD that has a vocal analysis:
+- [ ] Stand 100 m from the PA, dance (E) and watch another dancer and the stage's artists → the bodies land on the beat you hear, not 0.3 s before it; walk towards the stage and back: nothing jumps.
+- [ ] Dance to a song whose tempo is under 70 or over 150 bpm → nobody runs a slow sway at double speed or a fast pump at half; moves do not repeat twice in a row.
+- [ ] A sad (minor, slow) verse then a loud chorus → faces go from sad brows and shut eyes on long notes to a grin; the lead singer's lips still follow the voice.
+- [ ] The artists on stage dance the song's own style (a rock song at an electronic night) and calm down in quiet parts.
+
+## First person: the face mirror (PR [#2497](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2497), [#2495](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2495))
+
+In a window, first person, a Faces page of the emote wheel (hold B):
+- [ ] Pick a face → a small mirror slides up at the bottom left showing your face (and hearts, zzz... over it); it stays while the face lasts, about 2 s after, then slides down; picking another during that brings it back up smoothly
+- [ ] Wave, then a dance off the wheel, then E by a playing radio → the mirror shows the gesture from the waist up, the dances head to feet, for as long as they play; pick a face while dancing → it zooms in on the face, then back out
+- [ ] Settings › Gameplay › Emote window off → no window for a face, an emote or a dance; on again → it is back, and the choice survives a restart
+- [ ] Walk, run, jump and turn with the mirror up → the face stays still in it, only the shoulders move
+- [ ] With the chat open and the hotbar showing, the health bar low → the mirror covers none of them (a chat line may pass over its corner)
+- [ ] At night and against a wall, in snow → the face still reads; switch to third person (V) with the mirror up → it is gone at once; get in a car → gone
+- [ ] On a phone (or `--mobile`): the window sits above the left stick, inside the notch's safe area, and the stick still works under the thumb; try the left-handed layout (its action keys are at that corner too)
+- [ ] On a big-eared or big-headed fursuit and with a hat → the head fits, nothing cut off (the effects hide inside a big suit head: known, `avatar/head-fx`)
+- [ ] In VR → nothing appears and the face effects do not show over your own head
+
+## Relief driver errands, trains (PR [#2449](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2449), [#2394](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2394))
+
+In a window on a server with the train lines (or offline with `--transit-dir` T1's lines), Lausanne (`--at 2537950,1152050 --date 2027-07-15 --time 12 --occasion none`):
+- [ ] Talk to the station master (E / pad Y / a VR hand) → beside the daily cards, "Relief driver: the <line> to <destination>", "The <line> to <destination> leaves in N min" (4-15, no clock time), the platform and track named, "Up to CHF ..." on the card
+- [ ] Take it → stamped; the tracker points to the platform; the train no longer comes in as an AI train
+- [ ] Put a train on the platform's track, stand in the cab → the HUD offers the held trip first; Z, the pad's D-pad up and the VR desk's service poke each take it
+- [ ] Drive it to the card's stop (the doors at each stop) → the trip ends there, the sheet shows, "Relief driver: N / 100, CHF ..." and +3 reputation in VD
+- [ ] Take another card and do not drive it → about 90 s after the departure: "a substitute drives it. The card lapsed.", no pay, the AI train runs again
+- [ ] On the full-map server, a station outside the Lemanic region (Zurich HB, Bern) → its station master offers relief cards on the real lines there
+
+## Story runtime: the next point and co-op (PR [#2453](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2453), [#2445](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2445))
+
+In a window, Cartoon, `--date 2027-07-15 --occasion none`, the test chain (`--world fixture --chunks fixture:flat --story-test`, offline or a server with the same flags):
+- [ ] At the spawn → the tracker reads "Next: Arrival · the spawn", the compass and the on-screen marker in glacier blue (not amber), a blue diamond on the map (M); track a normal quest → it turns amber and the story's marker stays on the compass in blue
+- [ ] Walk 40 m east into the marker → "Mission started", the talk and the cutscene complete by themselves (stubs), CHF 20, a toast "Edith calls"
+- [ ] Lost and found, then walk 150 m away → the tracker warns in the warning colour; 10 s later "Mission ended: you left its area", the marker back
+- [ ] Two players in a party on a server, the second behind in its chain, helping the first's Lost and found → an invite "Count this mission for you too?": answer it on the pad (quick menu, Start) and in VR (wrist menu › Invites) → yes counts it, no or waiting 2 min does not
+- [ ] Night walk before 21:00 → the line and the marker say "from 21:00", walking in tells you once and nothing starts; `/time set 21:30` → it starts
+
+## Story cast and phasing (PR [#2484](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2484), [#2483](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2483))
+
+In a window, Cartoon, `--date 2027-07-15 --occasion none`, the test chain (`--world fixture --chunks fixture:flat --story-test`):
+- [ ] Walk to Edith at the first marker → she stands there, turns to you within a few metres, blinks; no collision when you walk into her
+- [ ] Arrival's second step → the red RUPPEN helicopter circles over B high up, rotor turning, the name readable on the boom with binoculars
+- [ ] Night walk at 21:30 → Sepp walks after you from the start, runs when you are far, stays beside you; no foot sliding that looks wrong
+- [ ] Two players, not in a party, the second standing at B while the first plays Arrival → the second sees no helicopter; in a party and joined to Lost and found → both see Corinne and the tin at C
+- [ ] Bettmeralp with the region built (step 6 builds it on E:), 15:00 (`--time 15`) → Anna on her bench on the Beiz's terrace with jackdaws pecking at her feet; the bench and Anna on the ground, not floating or sunk; Edith at the door
+
+## Vehicle paths debug drawing (PR [#2447](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2447), [#2436](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2436))
+
+In a window, a busy town with traffic at 150 or more (Geneva, `--at 2499901,1118599`), debug menu Traffic > Vehicle paths on:
+- [ ] Look at a queue at a red → its lane drawn once, as solid as a lone car's way, not darker or brighter where cars queue; every car's way still starts at its front
+- [ ] Watch for a minute → no hitch five times a second as before; ways follow the cars through junctions and turns, none left behind a car
+
+## Street dwellers (PR [#2319](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2319), [#2318](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2318))
+
+In a window, Cartoon, summer (`--date 2027-07-15 --occasion none`), walkers at their default:
+- [ ] Lausanne's centre at 12:30 (`--at 2538130,1152630 --time 12.5`) → people on some benches, waiting at stops, looking in shop windows, a pair chatting here and there; nobody pops in or out while you look
+- [ ] The same at 18:15 and at 03:00 → busier stops at 18:15; nobody at 03:00
+- [ ] A village (Jussy, `--at 2509685,1121198`) → a person on a bench or at the stop now and then, no crowd at the shop windows
+- [ ] Sit-on-bench look: the figure sits on the slats, not in the air or through them; a stop's seated waiters on the shelter bench
+- [ ] A phone (Low, walkers 20) → a few; frame rate as before
+
+## Narrow shopfronts and crooked old-town rows (PR [#2452](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2452), [#2432](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2432))
+
+In a window, Cartoon, `--date 2027-07-15 --occasion none`, interiors on:
+- [ ] Lutry's Grand-Rue (`--at 2542230,1150470`), walking its length → most ground floors are shops, one after the other, each with its fascia and name; no door floats or stands half in a wall
+- [ ] A narrow house's front (Lutry #287, a door between two slim windows, or the door alone under its fascia) → the fascia, the word and the head rail show proud of the wall, nothing hidden inside it
+- [ ] Walk into one of block #9's new units on the bend and out again → you come out at its own door on the street
+- [ ] Lausanne's old town (`--at 2537420,1152960`, the long row facing south-west) → a run of shopfronts along it, few "à louer"; none on a courtyard or lane back
+
+## Shop units stepped down sloped streets (PR [#2421](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2421), [#2418](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2418))
+
+In a window, Cartoon, `--date 2027-07-15 --occasion none`, interiors on:
+- [ ] Lausanne's Cité below the cathedral (`--at 2537538,1152880`), facing the long block east-north-east → four shopfronts (grocery, pharmacy, butcher, boutique) at street level along the plinth, each on its own step down the street; their fascias stay under the ground floor's windows
+- [ ] Walk into one of the lower units and out again → you come out at its own door on the street, not floating or buried; the next unit's door, a step lower, works the same
+- [ ] A unit stepped less than about 2 m (the same block's uphill end, or Lausanne 2537_1152 #19) → its glass reaches up over the ground floor's windows, with no half-window showing over its fascia
+
+## Night streets: shop windows after closing, facade lamps (PR [#2309](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2309), [#2307](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2307))
+
+In a window, Cartoon, `--date 2027-07-15 --occasion none`, interiors on:
+- [ ] Lausanne's centre at 22:00 (`--at 2538130,1152630 --time 22`), walking past shop units → their glass is dim, about one in three keeps a softer lit display; bars and restaurants stay fully lit
+- [ ] The same street at 18:00 (`/time set 18:00`) → every shop's glass lit as by day; at 19:00 it dims, without a flicker
+- [ ] A narrow centre street with no kerb lamps (Lausanne, Rue Centrale side streets) at 22:00 → LED arms on the facades, about 6 m up, light the gaps; none inside an arcade or a passage, none hanging over a lamp that already lights the spot
+
+## Bridge lamps and street-sized pools (PR [#2379](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2379), [#2340](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2340), [#2389](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2389))
+
+In a window, Cartoon, `--date 2027-07-15 --occasion none --time 22`:
+- [ ] Walk across Lausanne's Grand-Pont (`--at 2538445,1152523`) → candelabras every ~14 m on alternating parapets, pools on the carriageway; none hanging over the edge
+- [ ] Walk the street under the Grand-Pont → the deck's underside stays dark, with no glow through it; pools on the bridge reappear once you climb onto it
+- [ ] Walk a steep Lausanne street uphill (e.g. Rue du Petit-Chêne) → the pools above you up the slope stay lit
+- [ ] Lutry's old-town lanes (`--at 2542174,1150446`) and Nyon station's arcade footway (`--at 2507560,1137702`) → small warm pools with dark gaps between them, not a lane flooded orange
+
+## Held faces and their head effects ([#2168](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2168), PR [#2172](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2172))
+
+A windowed client, Cartoon (then `/style ps1`), on foot, third person; for the last two a second client.
+- [ ] Hold B, page with the mouse wheel past the four emote pages → five "Faces" pages (ring dots), each slot that expression on a big-eyed face in your skin and eye colour, blinking now and then; the names readable
+- [ ] Pick a dance, then a face on a Faces page → the dance goes on, the face changes, its effect shows over the head (e.g. Proud: sparkles); opening the wheel again lands on that Faces page; after about 6 s it eases back to no face by itself (the effect fading with it), still dancing; picking it again restarts it; "No face" (top of the first) clears it at once
+- [ ] Same with a pad: D-pad up held, D-pad left / right pages, right stick aims, let go → as with the mouse; from the quick menu (latched) A picks a face
+- [ ] In VR: hold the right stick up, aim with the right hand, page → a face is held; in one's own eye view nothing floats over the head, a second player sees the effect
+- [ ] A second client looks at you from 5, 15 and 35 m while you hold Shocked, In love, Sleepy → the face and its effect read at 5 m, are still recognisable at 15 m, and are gone past 30 m; nothing in the way of the name tag
+- [ ] Get hit (a snowball) and knocked out while holding a face → the grimace for a moment, the crossed eyes and stars while down, then the held face again
+
+## Fursuit builder ([#2179](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2179), [#2178](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2178))
+
+Character menu (P on foot, or Character on the title), Fursuit tab; headless checks saw the replication and the page's screenshots, not the hands-on feel.
+- [ ] Pad: D-pad reaches every row, tabs included, down to Share; left/right on a slider steps it; A opens a dropdown, B closes it; the focus outline is always visible and the page scrolls to follow it. Add a paint layer, move it up and down, remove it, all by pad.
+- [ ] Sliders by mouse: drag a colour or tune slider → the preview recolours or stays put while dragging, and the figure in the world changes only on release; no hitch on a tune slider.
+- [ ] VR menu panel: the laser reaches every control; are the HSV sliders, swatches (26 px) and layer buttons big enough to hit? A slider drag works with the ray.
+- [ ] Copy → paste into a chat or file and back with Paste → the same suit; a junk clipboard says "That is not a suit code" and changes nothing. Typing a code in the field and Enter loads it.
+- [ ] Save as a name, restart the game → it is in the list; Load puts it on; Delete asks first. Damage `user://fursuits.json` by hand → the menu opens, the list is empty and `fursuits.json.bak` is there.
+- [ ] Online with two players: wear a suit, the other sees it (also on a bike or a seat); change a colour → they see it within a moment; Wear suit off → plain figure.
+- [ ] Bots (`/bot add` a dozen) → about one in ten wears a suit.
+- [ ] Phone out in a suit with a big head and ears (third person and first person; folded, then open) → the phone is not hidden by your own head (the paws are off the hands, see the next lines). Try the Toonie dog and a tall-eared suit.
+- [ ] Phone out in a suit (folded, open, tapping the screen) → the paws come off in about a quarter of a second and hang below the wrists from a short strap, a little outside; your own bare hands hold the phone, no paw through it. Put it away → the paws swing back on, no bare finger showing out of a closed paw. Judge how the hanging paw looks and moves (it does not swing on its own), in third and first person, and on a friend's suit online (their paws come off when their phone is out). VR hands are not covered: the owner's VR phone is in the real hand.
+- [ ] Camera app, Selfie in a suit → a telescoping stick comes out of your hand, slides out segment by segment (about half a second) while the phone travels to its tip, which looks back at you; the selfie shows the whole head and ears, never the phone. Leave the selfie (F, Esc, put away) → the stick slides in and vanishes, the phone returns to the hand. A friend online sees the same stick on your suit. Say whether the stick's length and the lens distance feel right with the biggest heads, and how it looks from the side. A plain (no suit) figure's selfie is unchanged.
+- [ ] Stand still in a suit (and look at a friend's suit online) → the tail sways slowly all the time, each suit a little differently; sit in a car, truck, bus, bike, moto, kart, chairlift, airliner seat → the tail is tucked up and short, never through the seat, door or floor.
+- [ ] A suit with big ears in a low car, a cockpit and under a bus roof → head and ears (seated they are about 20% shorter) clear the roof or canopy; none pokes out through it. Say which vehicles still poke.
+- [ ] Digitigrade suit in jeans, shorts, thigh-highs, knee socks, combat boots, cargo pants → the garment follows the bent leg, with no fur through it, side-on and from behind.
+- [ ] The Swiss presets (Bernese, St. Bernard, Alpine ibex, Chamois, Alpine marmot, Lynx, Golden eagle, Bern bear) in the Preset dropdown → each reads as its animal and is cute; the ibex horns are big and ridged, swept back, and do not poke through a hat.
+- [ ] Open the phone (any app but Camera) in a suit, mouse and desktop only → the lens swings round and down to a low angle looking up at the face, the head and eyes look down at the phone, both eyes show its screen reflected (text reads the right way round, bright, big), and the world stays visible behind (no black). Is the swing's feel right, its speed and ease, in and out? Is the reflection readable on your real screen at 1080p and 1440p, on a laptop?
+- [ ] In that view, the mouse: click Contacts, Map and a list row on the near eye's reflection (the eye on the left of the picture); scroll a list by dragging; a click outside the eye does nothing. Keyboard (arrows, Enter, Esc) and pad (D-pad, A, B) as without a suit. Does the cursor feel off against the warp near the eye's rim? Travel from the Map in a suit → the "Travelling" screen shows in the eyes, the jump runs once, the phone folds at the new place.
+- [ ] Others' view online: a friend in a suit opens the phone → you see a soft glint of the default wallpaper's colours in their eyes and nothing more; it fades when they fold it.
+- [ ] A selfie in a suit (Camera app, F) → the arm goes out straighter, the phone further, and the whole head with its ears (the Toonie dog, an ibex, a tall-eared suit) is in the selfie; without a suit it is as it was.
+
+## Sidewalk clutter (PR [#2298](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2298), [#2297](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2297))
+
+In a window, Cartoon, summer day (`--date 2027-07-15 --time 11 --occasion none`):
+- [ ] Walk Lausanne's centre (`--at 2538130,1152630`) → benches, green or grey bins, bike racks with a bike or two, poster columns, cabinets and post boxes on the wider sidewalks; nothing blocks a door, a crossing or a stop
+- [ ] Walk Geneva's Vieille-Ville (`--at 2500300,1117350`) → nothing on the narrow lanes; benches, bins and planters on the squares; bollards either side of each zebra
+- [ ] A village (Jussy, `--at 2509685,1121198`) → a bench, a bin, a cabinet or a Robidog here and there, no city pieces
+- [ ] Walk and drive a car into a bench, a bollard and a poster column → they stop you, on a server too; a Robidog and a post box let you brush past
+- [ ] A Quest or a phone (Very low) → no clutter drawn, frame rate unchanged; Low → it fades out at about 140 m
+
+## Street trees (PR [#2290](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2290), [#2289](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2289), Street life S5)
+
+In a window, Cartoon, on the western region (`--chunks D:/UnitSportSwitzerland/terrain_chunks`), `--date 2027-07-15`, your own settings.
+- [ ] Geneva's right-bank quays (`--at 2500751,1118697`) and Lausanne's centre (`--at 2538515,1152445`) → trees along the wide streets in iron grates, limes and planes, two or three between lamps; none in a doorway, on a zebra, a bus stop or a parking bay; no tree standing in the road or in a wall.
+- [ ] A residential street (`/tp 2499525 1118847`) and a median between two carriageways (`/tp 2537120 1152395`) → smaller trees in soil squares with a granite edge; a row down the median's middle; no tree on a tram track.
+- [ ] Walk and drive into a tree in a grate → the trunk stops you, on a server too; a tree in a park does not (as before).
+- [ ] Fly over a city centre at Low and High → street trees thin and turn to billboards far off like the other trees; no pop you find ugly; frame rate as before.
+
+## Street ground: setts, paving, covers and grates (PR [#2277](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2277), [#2276](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2276))
+
+In a window, Cartoon, summer day: Geneva's old town (`--at 2500230,1117420 --date 2027-07-15 --time 11`).
+- [ ] Walk the narrow lanes of the Vieille-Ville → small grey setts in courses on the carriageway, paving slabs on the sidewalks; no shimmer or moire when you look down the lane.
+- [ ] Walk a kerbed town street → a round manhole cover in a lane every 40-50 m or so, drain grates in the gutter by the kerb; none floating, flickering or cut by the road.
+- [ ] Drive a car down a lane at speed and look far ahead → covers and grates fade out in the distance without popping in late close up.
+- [ ] Lausanne's centre (`/tp 2538130,1152630`) → setts on the narrow streets round the Palud, paving stones on its squares.
+- [ ] A Quest or a phone in Geneva's old town → setts and covers draw, frame rate as before.
+
+## Swiss street lights by settlement class (PR [#2260](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2260), [#2252](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2252))
+
+In a window, Cartoon, on the western region (`--chunks D:/UnitSportSwitzerland/terrain_chunks`), `--date 2027-07-15`, your own settings.
+- [ ] Walk Geneva's Vieille Ville (`--at 2500390,1117428`) by day, then `/time set 23:00` → round lanterns on cables across the lanes and on black wall arms; candelabra on the wider streets; at night the lenses glow warm and lay soft pools on the ground; nothing floats or stands in a wall.
+- [ ] Servette (`/tp 2499525 1118847`), Jussy (`/tp 2509685 1121198`) and Ovronnaz (`/tp 2584151 1110455`) → grey LED poles on city streets, concrete poles in Jussy, wooden poles in Ovronnaz, none on the roads between villages; no pole in a doorway, a driveway, a zebra or a bus stop.
+- [ ] Walk and drive a car into a pole → it stops you, on a server too; a bot walks round it.
+- [ ] A phone (Very low) → no street lights drawn, nothing else changed; Low/High → lamps appear about 250 m / 450 m away, no pop you find ugly.
+- [ ] A Quest at night in the Vieille Ville → the pools of light look right in both eyes (no doubled or swimming pools).
+
+## Ground-floor shops (PR [#2262](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2262), [#2261](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2261))
+
+In a window, Cartoon, summer day (`--date 2027-07-15 --time 13`), on the Swiss tiles.
+- [ ] Walk Geneva's Rues Basses and old town (`/tp 2500790 1117647`) → most ground floors under the flats are shops: glazed fronts with a coloured sign band and a French word (Boulangerie, Pharmacie, Coiffure...), some striped awnings, fruit crates or flowers by a few doors; no brand names.
+- [ ] Open a shop unit's door → it opens onto a shop room (not a flat's hall), and the flats' own door still leads upstairs.
+- [ ] Lausanne (`/tp 2537285 1152946`) and a village (Ovronnaz, `/tp 2584306 1110321`) → fewer shops off the main streets; the village has a Dorfladen/Épicerie-style shop, a post and a souvenir or sports-rental shop.
+- [ ] `/time set 20:30` on the same street → sign words and the pharmacy's green cross glow; nothing flickers or z-fights on the sign band.
+- [ ] A Quest or phone in Geneva's old town → the same fronts, frame time steady (signs are one atlas and two meshes a tile).
+- [ ] Balconies (S3) on a block with a shop unit → none hangs over a shop's sign or awning.
+- [ ] #2271 ground floors lifted to the street: on a flat Geneva street (`--frame flat --at 2500084,1118425`), block #19's ground floor shows its shop fronts and doors at pavement level, with no band sunk under the walk; walk along it and through a door (the shop interior's floor should meet the sill). On a sloped street (Lausanne `--frame flat --at 2538862,1152561`, Ovronnaz `--at 2584320,1110317`) → note any ground floor still sunk under the pavement or doors floating over it (`terrain/floor-lift`; compare with `--no-floorlift`).
+
+## Walkers as people (PR [#2254](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2254), [#2253](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2253))
+
+In a window, Cartoon, summer day, your own settings (walkers now on by default): a Swiss town centre, e.g. Geneva's Rues Basses (`--at 2500200,1117750 --date 2027-07-15 --time 12`).
+- [ ] Walk the sidewalks → people walking, varied clothes, heights, some in pairs or with a child, some with bags; legs in step with their pace, no sliding.
+- [ ] Watch one walk away to 60-100 m → it turns into a simpler far figure without a visible pop of clothes or colour; no flicker at the switch.
+- [ ] A village (e.g. `/tp 2530500,1152500`) and open country → a handful in the village, none in fields.
+- [ ] `/time set 03:00` in the centre → next to nobody; `/time set 17:30` → busy.
+- [ ] Settings → World → Pedestrians at 0 → none; back to 60 → they come back. An old settings file that had 0 by the old default shows 60 once.
+- [ ] A Quest or a phone in a centre → a few walkers, frame rate as before.
+
+## London's downtown towers (PR [#2329](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2329), [#2328](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2328))
+
+In a window, Cartoon, summer day, on London's leaves as for the houses below, `--at 42.984,-81.249 --date 2027-07-15 --time 14`.
+- [ ] Back in Geneva → buildings as before, their windows fading at 500-700 m.
+
+## London's Ontario houses (PR [#2227](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2227), [#2226](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2226))
+
+In a window, Cartoon, summer day, on London's leaves stamped Ontario (`--cube-profiles`) and built with this branch's buildings stage: `--frame earth --leaves <london_cube> --chunks <an empty folder beside a cube_global junction> --at 43.006,-81.245 --date 2027-07-15 --time 14`.
+- [ ] A phone or a Quest in London → plain flat windows (no Ontario facade there), nothing broken.
+- [ ] Back in Switzerland (Geneva) → houses look as before, shutters included.
+
+## London, Ontario's bare ground (PR [#2198](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2198), [#2195](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2195))
+
+In a window, Cartoon, summer day: the London leaves built as in `docs/notes/tools/geo-sources.md`, `--frame earth --leaves <london_cube> --chunks <an empty folder beside a cube_global junction> --at 42.9849,-81.2453 --date 2027-07-15 --time 12`.
+- [ ] Walk round the start → bare rolling ground with the Thames valley's banks; no spikes, holes or steps at leaf edges.
+- [ ] `/tp 43.02 -81.20`, then drive a car north-east off the region (past 43.03 N or 81.19 W) → the ground hands over to the coarse global fill within a few hundred metres with no wall, step or jolt; drive back in the same way.
+- [ ] `/tp 42.9849 -81.2453` offline and on a server (`/tp <player> 42.9849 -81.2453` as admin) → you land on the ground at downtown London; `/tp 2600000 1200000` still lands in Bern.
+- [ ] Look from a height (fly) → the region's square of detailed ground sits in the coarser fill without a visible frame of cliffs at its edge.
+- [ ] Fly to about 800 m over the start with your own settings (High, horizon 150 km) and look round, and stay until the far band drops → the near leaves are the colour of the ground round them (no green square), and no water sheets or white lines lie round the region (the first check of PR #2198 showed both).
+
+## London, Ontario's buildings, water and cover (PR [#2220](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2220), [#2218](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2218))
+
+In a window, Cartoon, summer day: the London leaves with P3's stages (`docs/notes/tools/geo-buildings.md`, `geo-cover.md`), started as for the bare ground above (`--at 42.9849,-81.2453 --date 2027-07-15 --time 14`).
+- [ ] Look at a French village near Geneva (Annemasse) after a rebuild with this branch → its BD TOPO buildings have roofs from above (they were roofless before).
+
+## London, Ontario's roads from OSM (PR [#2221](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2221), [#2217](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2217))
+
+In a window, Cartoon, summer day: the London leaves with roads (`--cube-profiles`, `--cube-roads --cube-osm ...`, then `--cube-network`, as in `docs/notes/tools/osm-roads.md`), launched as for the bare ground above, `--at 42.9849,-81.2453 --date 2027-07-15 --time 12`, with traffic on.
+- [ ] Drive Highway 401 and an interchange ramp → both carriageways apart, the ramps join them; note anything a P4 profile must change (the Swiss paint and signs are expected until then).
+
+## Toronto time in London ([#2219](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2219), [#2216](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2216))
+
+In a window on London's stamped leaves (`--frame earth --leaves E:/UnitSportSwitzerland/scratch/ontario-p4/london_cube --chunks <an empty folder with a cube_global junction beside it> --at 42.9849,-81.2453 --date 2027-07-15 --time 18`; no `--sun`: play takes the real sun).
+- [ ] In VR, look at the watch → it reads the same Toronto hour as the phone.
+
+## London's junction control: stops, lights, PXOs ([#2232](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2232), [#2231](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2231))
+
+London's leaves built with P5a (`--cube-profiles`, `--cube-roads --cube-osm ...`, `--cube-network`, as in `docs/notes/tools/junction-control.md`), launched as for the roads above, `--date 2027-07-15 --time 12`. The stop rows look like give-way teeth until #2223, and no traffic obeys them until P5b (#2230).
+- [ ] At a residential street meeting a tertiary road (e.g. 43.0109,-81.3021), the residential arm has a row across its lane about 1.5 m short of the through road, and the through road has none.
+- [ ] Next to Street View: a few junctions the build marked as inferred two-way stops (`control` with `source: inferred` in the JSON export) do have a STOP on the minor arm.
+
+## London, Ontario's living city: shops, venues, places, traffic, buses (PR [#2233](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2233), [#2229](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2229))
+
+The London leaves with P7a's files (`docs/notes/tools/geo-living.md`), started as above, Cartoon, `--date 2027-07-15 --time 12`.
+- [ ] Watch traffic on Wellington Rd and a quiet street (Kensal Park) → the busy road clearly busier.
+- [ ] The same on a server with a second client → the same buses at the same places on both.
+
+## London, Ontario's playtest (PR [#2241](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2241), [#2239](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2239))
+
+The London set of the playtest suite, twelve scenarios in one recorded game, the batch that gates the server deploy: `tools/playtest.sh london`, on the published terrain (`D:/UnitSportSwitzerland/terrain_chunks`, London in `terrain_chunks_cube/regions/london`; `docs/notes/general/playtest.md`, "The London set"). The London lines above that a scenario covers moved into it.
+- [ ] Play the batch to the end and End session → every `london-*` scenario has a verdict in `tests/playtests/`; send Claude the session's `report.md`.
+- [ ] Bots on a server in London (`tools/botlondoncheck.sh` ran headless): join one with `--frame earth --leaves E:/UnitSportSwitzerland/ontario/london`, `/bot add 5` downtown → they walk the sidewalks, one drives a parked car along the roads, one goes into a shop on Dundas St.
+
+## London reachable from a normal launch ([#2237](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2237), [#2236](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2236))
+
+Once the coordinator has published London (`tools/publish-region.sh <london> D:/UnitSportSwitzerland/terrain_chunks_cube london`, `docs/notes/tools/region-publish.md`), start the game as usual from the menu, with no flags.
+- [ ] Pad: the quick menu's Map, then the adventure map's Town search with the D-pad and A; type with the on-screen keyboard or pick London from the list with the stick and A.
+- [ ] VR: the wrist menu's Map, point at Town search, then at London in the list and pull the trigger.
+- [ ] Online, on a server with London published (`deploy-linux.sh --leaves` with `REGIONS_SRC`): a player who never had London's files finds it in M and lands on streamed ground; `/city London` in chat does the same.
+- [ ] Back to Switzerland the same way (M, Town search, "Bern"): the Swiss world is as before.
+
+## Timetabled trains ([#76](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/76) T2)
+
+In a window at Lausanne station with the train lines (T1's `transit_lines.json` through `--transit-dir` until D:'s rebuild), on foot on a platform and flying beside the line east of the station; F9 → Traffic → Train lines on.
+- [ ] Wait on platform 3 or 4 → an R or RL FLIRT and an IR/RE InterCity come in on the timetable (the F9 label within a minute of time), brake smoothly to a stand with the head near the platform's end (a long train) or centred (a short one), stand at least half a minute, and leave on time; nothing pops in or out in sight.
+- [ ] Read a standing train's displays → `R2  Bex`-style line and destination on the cab over the windscreen and on both sides, readable from the platform; a random goods train shows none.
+- [ ] Watch the throat east of the station at speed → trains reach and leave their platform tracks through the crossovers without jumping or a bogie off the rail; on the open line each runs on the left track.
+- [ ] The F9 view → each line's way in its colour along the tracks it uses, the stop boards named with stop and track at each platform, red only where no piece covers the route; it reads as a map of the lines, not clutter.
+
+## Driving a timetabled trip ([#76](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/76) T3)
+
+In a window at Lausanne station with the train lines (`--transit-dir`), a train taken at platform 3 or 4 (`--seat foot`, then the train from the ride picker on the platform's track).
+- [ ] Standing at the platform → the HUD offers the next trip ("Z take R1 Grandson (dep. in 4:10)"); Z takes it; the line and its next stop show; no AI train of that trip turns up.
+- [ ] Drive to the next stop by hand → the board's distance counts down, stopping within 2 m and opening then shutting the doors rates the stop; a hard stop reads as rough braking, an overrun as missed.
+- [ ] The same on a pad (D-pad ↑) and in VR (the desk's service button) → takes and, pressed twice, ends the trip.
+- [ ] At the terminus → the sheet shows each stop's grades and the score, readable and not cluttered.
+
 ## Hardstyle crowd ([#2133](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2133), [#2130](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2130))
 
 In a window, a server with a real hardstyle CD burnt (a 150 BPM track with a break and a drop) in a concert's setlist (`--concert 11 --time 22` at Geneva, `/concert song` to skip to it), standing on the floor and from the stands.
@@ -52,6 +329,15 @@ A server with `--servertraffic` (the junction fixture, or real leaves with `--ch
 - [ ] Stand at a junction on both clients side by side → the same cars, in the same paints, at the same places; they turn, stop at the lights and pull away smoothly, never jumping or stuttering
 - [ ] Walk into a car's way, then drive a car next to the traffic → the cars are solid on the client (you bump into them); note what the server's cars do about you (stopping for a client's car is P5)
 - [ ] Fly 1 km away and come back → the cars there go and new ones come in without a pop at close range
+- [ ] With `--busline fixture` on all three (or a region with `transit_lines.json`), wait at a stop on both clients → the same bus, its line number and destination on its signs, pulls up at the same minute, opens its doors, and leaves with them shut; a trolleybus (`--busline trolley`) has its two sections following each other through the turn and its poles up
+
+## Rail signals and blocks ([#2163](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2163), [#2063](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2063))
+
+On a region rewritten with this PR (an E: copy until D: is), `--frame flat`, in a window, at Lausanne station (`--at 2537870,1152045`).
+
+- [ ] F9, Traffic → "Rail blocks" → coloured blocks along the tracks, a white or cyan arrow post beside the track at each station throat and platform end, labels like "D68 entry" / "C3 exit"; the arrows point the way the trains they stop run.
+- [ ] Watch a few minutes with trains on → a train comes to a stand about 20 m before a red-labelled signal while another train is ahead on its way, and moves off once that one has gone; no two trains ever run into each other.
+- [ ] Trains mostly keep to the left-hand track on the double-track lines and still use the station's platform tracks.
 
 ## Rail platforms debug view ([#2147](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2147), [#2063](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2063))
 
@@ -150,7 +436,8 @@ Build and serve as above (`AOT=1` for imports of a few seconds), then http://loc
 
 After the combined D: rewrite (overlay v6), in a window, Cartoon, `--date 2027-07-15 --time 12`, in Geneva.
 
-- [ ] Walk along line 10 from Rive to Cornavin → two wires over each direction's right lane (over the bus lane where there is one), hung from spans to the facades every ~30 m, none through a building; they stop at each junction (crossings are not built yet).
+- [ ] Walk along line 10 from Rive to Cornavin → two wires over each direction's right lane (over the bus lane where there is one), hung from spans to the facades every ~30 m, none through a building.
+- [ ] At junctions on line 10's way (Rive, Bel-Air, Cornavin; [#2180](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2180)) → the pairs go on across the core along the moves the trolleybuses make, a curve on a turn, a dark frog where a pair splits or two join, a square crossing piece where pairs cross each other or a tram wire; no pair hangs into a building or ends in mid-air over the core, and no mast stands in the core.
 
 ## Bus stop signs of TPG line 8 ([#2067](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2067), [#2064](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2064))
 
@@ -165,6 +452,7 @@ On a region rewritten with #2063 phase 5 (an E: copy until D: is), `--frame flat
 
 - [ ] Walk from the station's underpass stairs or a ramp onto a platform: you stand on its top, walk its length, step down its sloped end; never sink into it or float over it.
 - [ ] The white line runs 80 cm from the edge along the track, the coping along the edge; a train (#71 later) would not overlap the edge.
+- [ ] Each platform has one SBB clock over its middle line, near its middle: hung from the canopy on a covered one, on a grey post on an open one; its hands show the game's time and the red second hand sweeps, then waits at 12. None stands inside a building or a canopy column.
 
 [#2099](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2099), [#2087](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2087))
 
@@ -1685,3 +1973,267 @@ On the Mi 8 (or any phone) with a release APK of this PR, in the real Swiss regi
 - [ ] Climb a steep hillside and look across the valley → ridges keep their silhouette; no flat-shaded facets on cliffs a few hundred metres out.
 - [ ] Same spot as on the previous release → clearly higher frame rate (about 22 fps against 15 at Very low, 0.5 scale on a Mi 8, generated fill).
 - [ ] Optional: `--groundshadow off` (phones only matter if the frame rate is still short) → ground no longer shadows itself; trees and buildings still shadow the ground.
+
+## Timetabled CGN steamers (PR [#2108](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2108), [#379](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/379))
+
+In a window on the D: region with the N4 line (`--frame flat --steamer-lines <transit_boats.json>`, or a `transit_lines.json` holding it), on foot at Bellevue's landing (`--at 2501141,1123417 --time 10`), then a second client joining.
+- [ ] Wait for the steamer → it comes in slowly along the pier, ends a few metres off it, and is drawn in sideways onto the berth; nothing clips through the pier head; the board on its paddle box says "N4 → Corsier GE".
+- [ ] Walk over the gangway while it lies there, stay on the upper deck → it leaves on time, turns out onto the lake and berths at Corsier the same way; you stay aboard.
+- [ ] The second client on the Corsier pier → it sees the same steamer come in, with you standing on its deck.
+
+## Railway signals in game ([#2087](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2087))
+
+On a region rewritten with #2063 phase 6, `--frame flat`, Lausanne station:
+
+- [ ] Each station throat and platform end has a 6 m mast beside the track, its black screen facing the trains coming at it; none stands on a track or a platform.
+- [ ] With AI trains on (F9, Traffic → "Rail blocks" to see the blocks): a signal shows red while its block is held (red in the view) and green once it is free; a distant signal shows orange where its block is held.
+- [ ] With traffic off, every main signal shows red and every distant one orange.
+
+
+## Motorway tunnels after ASTRA (PR [#2201](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2201), [#2193](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2193))
+
+In a window on the Geneva region (`--frame flat --chunks D:/UnitSportSwitzerland/terrain_chunks --at 2496215,1119090 --date 2027-07-15 --time 13`), driving a car into the Vernier tunnel's north-east mouth and through it, then on foot.
+- [ ] Drive in at speed → the brighter entrance zone and the lamp rows read as a lit motorway tunnel, not a glowing box; the lane lines carry on inside; no flicker on the walls or the kerbs.
+- [ ] Brush the kerb and the wall → the car rides up the 18 cm kerb's chamfer onto the walkway and stops at the wall without snagging or launching; it never ends up inside the wall.
+- [ ] On foot, walk along the walkway → you pass an orange SOS niche on the right every 150 m and a green lit exit on the left every 300 m; the blue and green signs are readable and not floating.
+- [ ] At night (`--time 23`) → the tunnel looks the same as by day, and the portal collar and wing walls sit on the ground at both mouths of a covered cut (Bachet, tile 2498_1114).
+
+## Motorway bridges and overpasses (PR [#2200](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2200), [#2194](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2194))
+
+In a window on the D: tiles (`--chunks D:/UnitSportSwitzerland/terrain_chunks`), summer daytime: the A1 between Geneva and Nyon (the Nyon overpass at 2505483,1138967, the Versoix viaduct at 2500187,1126320).
+- [ ] Drive a car along an A1 viaduct, then against its outer edge → the car rides the deck without a bump at the deck joints or a tile cut, and stops at the edge beam and Leitmauer; it does not fall through between the two carriageways' decks.
+- [ ] Drive under the Nyon overpass on the A1 → the median pier stands between the carriageways without touching either, and nothing of the deck comes lower than a lorry's height.
+- [ ] Fly along a viaduct and under it → piers stand on the ground (none floating or sunk deep), spans look even, the deck ends close with an abutment; nothing flickers where the decks meet the roads.
+- [ ] Walk off a deck end in VR → the abutment and wing walls read as one structure, nothing is open underneath.
+
+## Motorway railings from ASTRA (PR [#2199](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2199), [#2197](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2197))
+
+On tiles rebuilt with this branch (`RoadGen --rewrite`), driving the A1 at the Nyon interchange (`--at 2505500,1139000`).
+- [ ] Drive along the outer box rail, then into it at a shallow angle → the car is stopped by the rail and slides along it, without passing through between the 2 m posts.
+- [ ] Drive onto a ramped terminal at a gore from its low end → the car climbs over or is stopped as with any low prop, with no snag or launch.
+- [ ] Look at the median from the driver's seat → one row of posts with a rail on each face reads as the Swiss double guardrail, not as two separate rails.
+
+## Traffic knocks a player on foot ([#2211](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2211))
+
+- [ ] Offline, step onto a road in front of a traffic car too fast to stop: you are knocked over ("RUN OVER!", ragdoll, damage), thrown ahead of it and up, not glitching inside the car.
+- [ ] Online with `--servertraffic` on the server, the same with a server car: knocked over as offline; the other player sees you go limp.
+- [ ] Online, leave a car standing in a lane: the server's cars stop short of it and wait; none drives through it.
+
+## Ontario driving rules: stops, turn order, right on red (PR [#2230](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2230), [#2228](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2228))
+
+In a window, Cartoon, summer day: the course built by `tools/ontario-course.sh` (`STAGES=build`), then `--chunks <OUT>/region --rules ontario --at 2940500,1320500 --date 2027-07-15 --time 12`.
+- [ ] Watch J1 (the all-way crossroads at the start) for a few minutes → every car stops at its bar; they go one at a time in the order they stopped, two opposite cars going straight together; none waits forever.
+- [ ] Drive a car to J6's lights (`/tp 2942500 1321450`, heading north) and stop at the red → the line "Right turn on red: stop, then yield…" shows under the middle of the screen while you wait; it goes when the light turns green or you drive off; the same on a pad, and on the VR panel with the wheel.
+- [ ] Watch J6 on red → cars turning right stop at the line first, then turn when nobody is crossing; with `--rules switzerland` none turns on red and the hint never shows.
+## Bus stops and doors ([#2105](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2105) B2)
+
+A server with `--servertraffic --busline fixture` on `--world fixture --chunks fixture:junction`, a client joining (and a second one), on foot at the line's second stop (`(480, 0, 500)`):
+- [ ] Wait by the pole → the bus stops for you; while its doors are open it leans down about 7 cm on the door side and rises again once they shut; three falling beeps just before they close.
+- [ ] Sit aboard: the hint shows "Request the stop" (G / pad X); with nobody asking, the bus drives past the next stop at about 25 km/h without opening.
+- [ ] Press G (pad X; in VR grip while seated) → "Stop requested.", a two-tone bell, a red STOP lamp at the front; the second client sees the lamp and hears the bell; the bus stops at the next stop.
+- [ ] Standing at a pole, E (pad Y; VR grip at the pole) asks for the stop the same way; away from the poles, E does nothing.
+- [ ] Stand in the middle doorway past the departure time → the doors stay open (up to 10 s); step out and they close.
+- [ ] The beeps and the bell are in the sound player (`--sounds`).
+
+## Bus next-stops display ([#2105](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2105) B3)
+
+The same setup as "Bus stops and doors":
+- [ ] Aboard, the screen behind the driver shows the line, its destination, the next three stops with minutes counting down and the terminus; it reads well from a seat (Cartoon).
+- [ ] As the bus stands at a stop: three rising notes as the doors open; the stop just served leaves the list.
+- [ ] A late bus (block it with a car for a minute): the screen's minutes and the stop's countdown board both run late, the second client's the same.
+- [ ] The gong is in the sound player (`--sounds`).
+
+## Kerbside parking ([#2258](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2258), Street life S4)
+
+On tiles rebuilt with the PR (`RoadGen --rewrite`, then `--cover-only`), Cartoon, `--date 2027-07-15`, daytime:
+- [ ] A residential street: cars along one built-up kerb in painted bays (none along a park, a wood or a field; a village only a few near its centre), facing the traffic on that side, none across a driveway you can see, none on a crosswalk.
+- [ ] A town residential street: blue zone bays (blue lines), cars in runs with empty stretches; a centre street: white bays. The junction's corner kerb coming out over the strip, no car in the corner.
+- [ ] Drive into an empty kerbside bay and park; walk into a parked kerbside car (it is solid), aim at it and get in (it wakes).
+- [ ] Online, a second client sees the same cars in the same bays.
+- [ ] Frame time in a dense centre street with both sides full: no worse than the same street on main.
+
+## Village dressing ([#2267](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2267), Street life S10)
+
+Cartoon, `--date 2027-07-15`, daytime, any village on the D: tiles (Riddes for the Valais):
+- [ ] Walk a village lane: garden fences, hedges and low walls along the street with a gate gap at each door, vegetable patches and fruit trees beside and behind houses, a woodpile against some walls, a bench by some doors, a few flags; nothing in a town centre.
+- [ ] Walk into a fence, a hedge, a woodpile, a bale and the fountain: each is solid; walk through a gate's gap and through a vegetable patch.
+- [ ] Drive a car slowly into a garden fence: it stops the car like a wall (no launch, no fall through).
+- [ ] A village church: a trough fountain and a big linden tree on its square, neither on the road.
+- [ ] Online with bots: a bot walking a village street does not pass through a fence (the server builds the dressing's collision).
+- [ ] VR: the pieces look right at standing height (fence 1 m, hedge 1.2-1.5 m, bench seat 45 cm).
+- [ ] Frame time walking through a village: no worse than with `--novillage`.
+
+## Overhead layer: flags and projecting signs ([#2278](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2278), Street life S8)
+
+Cartoon, `--date 2027-07-15`, daytime then night, Geneva's old town and the Rhône bridges, Lausanne's centre and Grand-Pont:
+- [ ] Walk an old town's main street: rows of Swiss, cantonal and communal flags out of the facades at the first floor, and projecting signs (iron bracket and board) over shop fronts, their words reading left to right from both sides.
+- [ ] A centre's shops: some lit sign boxes, glowing at night.
+- [ ] A town bridge: flagpoles on both parapets, staggered; walk and drive into one: it is solid.
+- [ ] A village church square: a flagpole beside the fountain.
+- [ ] VR: a facade flag's pole is well over head height (4 m), a sign's board over 4.5 m.
+- [ ] Frame time walking an old town: no worse than with `--nooverhead`.
+
+## London, Ontario's street look in town: furniture, names, PXOs, heads ([#2242](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2242))
+
+The London leaves rebuilt with #2242 (`--cube-roads --cube-osm ...`, then `--cube-network`, `docs/notes/tools/ontario-street-sources.md`), Cartoon, `--date 2027-07-15 --time 13`.
+- [ ] Walk up to a pedestrian crossover with flashers: its amber lamps start flashing in turn (ground bar, and on a Type A or B the overhead lamps) and stop about the walk line's length in seconds plus 5 s after you leave.
+- [ ] At a downtown light, watch a walkers' head through a cycle: white walking person, then the orange hand flashing with the seconds counting down beside it, then the steady hand.
+- [ ] On an older residential street, the wooden poles' lines run pole to pole with no line through a house or across the street; walking or driving into a pole, a light or a hydrant stops you.
+- [ ] A corner's green name blades read the real street names from both sides.
+
+## News service for NPCs ([#2358](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2358), [#2347](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2347))
+
+- [ ] Restart the host once → `tmux ls` has `unitsport-news` again and `/news/index.json` on the site has a new date (deployed Dec 15 2026 with `tools/deploy-linux.sh --news`)
+- [ ] Start the game once that is up, then look in `user://news` → the index and the cantons' packs are there; start again offline → no error, same packs
+- [ ] With a free `NEWS_OTD_KEY` → the log says "siri ok" with some facts; compare three lines with the real disruptions
+
+## Shooting ranges: targets, butts, aprons ([#2407](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2407), stage 2)
+
+- [ ] Walk to the 300 m / 50 m / 25 m facility at LV95 2559500,1186000 in Cartoon and PS1: a row of numbered target frames with a timber butt behind them stands at each range, and on the far side a pad with mats (300 m, 50 m) or tables (25 m), a canopy, numbers hung under it and a red flag
+- [ ] From the firing pad the lane numbers read the right way round, the faces are the ring faces, nothing floats and no part stands inside the ground
+- [ ] Walking into the posts, tables, butt and pole stops you; no trees stand on the pad, the butts or between pad and targets
+- [ ] On a hillside range the butt is missing where the slope already rises behind the faces
+- [ ] Where a longer range shoots over a nearer one (Jussy, LV95 2509770,1120823) the nearer butt is lower or gapped and some of its frames are missing: it still looks built that way, not broken
+- [ ] Petit-Lancy (2497509,1117037): the mapped wall ends cleanly either side of the 300 m lanes
+- [ ] Fly or drive past a range: it appears with its tile, once, and goes with it (no double butts where two tiles meet)
+
+## Shooting ranges: taking a lane and shooting a series ([#2407](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2407), stage 3)
+
+Petit-Lancy, `--at 2497509,1117037`: 300 m, 50 m and 25 m.
+- [ ] Mouse: take a 300 m lane, hold the aim, hold the breath and shoot ten with care; then ten as fast as the gun allows. About 85 to 95 against clearly less. The numbers so far are a simulation's
+- [ ] The same with a gamepad: the right stick is fine enough to hold the black through the sight
+- [ ] VR: lying at the lane the view is not sickening and not inside the mat; the hand's turn moves the cross on the monitor's target, slowly enough to aim, and the panel is readable
+- [ ] Two players side by side: each sees the other lying or standing, hears the shots, sees the marks appear and the score under the name
+- [ ] Take a lane with your own pistol or rifle and a few rounds: they are spent, then the range lends a gun, and your own is in your hand when you get up
+
+## NPC language model download (PR [#2378](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2378), [#2377](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2377))
+
+Not offered to players until [#2345](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2345): run with `--npc-model-row` and a llama-server (`--npc-llama-server`) to see Settings > Data > NPC language model.
+
+- [ ] Download the real 2.1 GB model from Hugging Face; cancel at 30 %, start again, quit the game at 50 %, start again → the bar restarts after a cancel, resumes after the quit; at the end "Checking", then "Use it" is on and the file is in `user://models/npc`
+- [ ] With a full disk or a cut network → the row says why, "Try again" resumes
+- [ ] Delete → frees the file, the toggle goes back to the server's lines
+- [ ] Reach every button of the row with a gamepad (D-pad, A, B for the popups) and on the VR panel with the pad or the laser → focus never lost after a state change
+- [ ] On a Mac with Apple Silicon (macOS PR): the row's text names the Mac and 16 GB; the model answers
+
+## London playtest's signals and signs ([#2438](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2438))
+
+London's leaves rebuilt from `--cube-network` with #2438, Cartoon, `--date 2027-07-15`.
+- [ ] Queens Ave at Colborne St (42.988 N 81.240 W): the ONE WAY arrows point west, the way the cars drive and the far-side heads face.
+- [ ] Drive up to a few lit junctions: a STOP HERE ON RED sign stands on your right at the stop line, its arrow pointing down at the line, and it never stands in a lane or a crosswalk.
+- [ ] A walkers' head through a cycle: the symbols in the upper section, the countdown in the one under it, both readable from the far kerb.
+
+## Motorway added lanes and lane drops as road pieces ([#2451](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2451))
+
+In a window on the test region (`--frame flat --chunks <region> --origin 2912500,1319300`), Vehicle paths on:
+- [ ] The parclo's motorway exits and entrances → exiting cars move into the added lane before the ramp, entering cars run on in it and move left before it closes; no path cutting across the gore
+- [ ] The Perly A1 branch bridge (`--origin 2910650,1317300`) → the right lane's edge line closes in over ~95 m, cars leave it before it ends, the one-lane road goes on in line
+
+## Motorway exit gore follows the turn path ([#2480](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2480))
+
+- [ ] Any motorway exit, best a sharp one (Perly's, or the test region's at `--origin 2912500,1319300`) → from the nose G, the ramp's edge line on the gore side and the added lane's outer edge curve into the ramp with no corner where the ramp starts; the gore's chevrons still sit between them
+
+## London, Ontario's dual carriageways as one road with a median (PR [#2443](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2443), [#2439](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2439))
+
+The London store republished after #2443, Cartoon, `--date 2027-07-15 --time 13`.
+- [ ] Drive Wonderland Road through Southdale, Oxford and Sarnia both ways: one junction each, the median a kerbed island you cannot drive through, traffic keeping to its own side and turning left from the pockets.
+- [ ] Walk across a merged arm: one crosswalk per arm, the median's kerb no wall to step over.
+- [ ] Ride a bike along Upper Queen Street or Pond Mills Road: painted bike lanes; elsewhere no bike path that OSM does not map.
+
+## Shooting ranges: gun serial numbers and sight correction (PR [#2500](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2500), [#2498](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2498))
+
+At a real range (a window, Cartoon, then PS1), with the lent gun and with a pistol or rifle of your own:
+- [ ] Open the inventory and hover a gun → its number ("No. XXXX-XXXX-XXXX") in the details and the tooltip; two pistols have two numbers; drop one, pick it up again → the same number
+- [ ] Take a lane and fire a few sighting shots with no clicks → the group is 6 to 9 rings off the middle and the monitor says which way ("Group: 7 right, 4 down of centre"); the first shot may miss the card: "Last shot off the card, high right"
+- [ ] Click the other way with the arrows (pad: the D-pad; VR: the right stick) → one ring a click, a small tick and a short rumble, "Sights: 7 left, 4 up", the group centres; the phone does not come out on Up, the emote wheel does not open on D-pad up
+- [ ] Get up, walk away, take the same lane again → the sights are as you left them; take it with another gun → that one is fully out again
+- [ ] Come back after 10 minutes, or from another range → "Sights may have moved" in amber on the group line and the group is 1 to 2 rings off; stay 20 minutes at a lane → about a ring; a scored series is never changed under you
+- [ ] Settings > Gameplay > Sight drift: Off → a new gun hits where you aim, the clicks still work
+- [ ] The 4 key rows in the lane's key list read well on the pad and in the headset; the monitor's extra lines fit the panel on a small window and in VR
+
+## Shooting ranges: the Swiss programmes (PR [#2517](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2517), [#2499](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2499))
+
+At a real 300 m range and a real 25 m one (Petit-Lancy, `--at 2497509,1117037`), a window, Cartoon, then PS1:
+- [ ] G (pad: X; VR: the left X; phone: the button) goes round "Obligatorisches Programm", "Feldschiessen" and the free series in the region's language; at 50 m there is nothing to choose
+- [ ] With a gun never sighted in the monitor says so before the start; with the hunting rifle the range lends a Fass 90 on the first go and starts on the second
+- [ ] Shoot the compulsory programme at 300 m with care, then the Feldschiessen → passed, with a card or a wreath; the target changes from the black A5 to the green bust on the lane, the neighbours keep theirs
+- [ ] A rapid string: "Anschlagen" (French or Italian in those regions, English beside it), "Feuer", the 10 s calls, the last 5 counted; time enough to aim each shot without hurry? The hits come up only at the end
+- [ ] The pistol: "Sind Sie bereit?", "Achtung", 7 s, "Feuer", "Halt"; shot standing, the sight sways more than lying and the breath helps less → with care a card is usually but not always earned; hurried, about 150 of 200
+- [ ] After each pistol shot the sight picture flips up and a little right and settles within a second or two → a player sees it and learns to wait; shooting fast visibly costs points (keyboard and mouse, pad; in VR the same jump on the monitor's dot)
+- [ ] The bust is easy to aim at through the sight in fog, at dusk and in PS1; nothing on the cards flickers
+- [ ] VR: the command at the top of the panel is seen while aiming, and the result sheet is readable
+
+## Ontario 400-series interchange ([#2488](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2488))
+
+In a window on the test region (`--frame flat --chunks <region> --origin 2912000,1331000`), Cartoon, `--date 2027-07-15 --time 12`:
+- [ ] Drive the freeway east from E 2910100 → the guide sign (401, EXIT n) on the right well before the parclo's exit; the left edge line yellow, the lane dashes short with long gaps; a single broken 20 cm line along the exit lane; no chevrons in the gore; the green EXIT sign at the gore
+- [ ] Take the exit to the parclo's south terminal → far-side heads at the lights, the two left and two right lanes; turn onto the arterial and look back: DO NOT ENTER at the ramp's mouth and further in, ONE WAY on its right
+- [ ] Drive the wrong way up an off-ramp (from the arterial) → a WRONG WAY sign facing you at the gore
+- [ ] The diamond at E 2914000 → both terminals at lights; entrances leave the terminal, no free loop
+- [ ] Vehicle paths on → no car spawns or vanishes on the arterial's bridge or on a ramp; generators stand out on the freeway
+
+## Plot edges along village streets (PR [#2465](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2465), [#2461](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2461))
+
+In a window, Cartoon, `--date 2027-07-15 --occasion none`, at Chéserex (`--at 2502840,1140197`) or Bretigny (`--at 2539081,1160631`):
+- [ ] Walk along the street → hedges, fences and low walls line the gardens 1.6 m off the road, with a gate at each front door and an opening at each garage; walk into a fence → it stops you, walk through a gate → it does not
+- [ ] Drive a car along the street and into a hedge → it collides; drive up a gravel drive → no bump at its edge
+- [ ] Compare with `--noplotedges` at the same spot → only the plot edges, drives, paths and letterboxes differ
+
+## Vineyards: vine rows and terrace walls (PR [#2539](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2539), [#2530](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2530))
+
+In a window, Cartoon, `--date 2027-07-15 --time 11 --occasion none`, on the Corniche above Epesses (`--at 2546522,1149226`):
+- [ ] Walk off the road into the vines and along a terrace → you pass between the rows; the stone wall at the terrace's foot blocks you, and you can stand on its top
+- [ ] Drive a car off a track onto a terrace and toward a wall's face → it stops against the wall; driven over a wall's edge from above, it drops to the next terrace
+- [ ] Walk up a steep footpath through the vines → the concrete steps sit on the path, without floating or sinking
+- [ ] Fly at 30-80 m over Lavaux and Saillon → the rows end at about 62-66 m from the camera, a ring that reads as acceptable against the painted rows past it
+- [ ] With a pad and in VR, walk the same terrace → nothing new to press; the walls block as they do on foot
+
+## Zone and speed signs at zone boundaries (PR [#2534](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2534), [#2523](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2523))
+
+Needs road tiles rebuilt with the v9 OSM overlay (the D: tiles have no zones yet: no zone signs there). On the E: copy of Nyon
+(`--chunks E:/UnitSportSwitzerland/scratch/s4/2523/chunks`), in a window, Cartoon, `--date 2027-07-15 --occasion none`:
+- [ ] Drive from the 50 road into a Zone 30 side street (`--at 2505377,1138280`) → the "ZONE 30" panel stands on your right as you turn in; drive back out → "end of zone" on your right, struck through
+- [ ] Walk the old town's Begegnungszone (`--at 2506439,1138352`) → the "ZONE DE RENCONTRE" 20 panel at its entries, in French; nothing at junctions inside the zone
+- [ ] Read a panel from 10 m → its words and number are legible and not mirrored; drive past it → it does not block the lane
+- [ ] Compare with `--no-zone-signs` at the same spot → only the zone panels differ
+
+## Engadin houses and kerbless lanes (PR #2541, #2533)
+
+Needs Guarda's and Ardez' tiles: built on E: in `E:/UnitSportSwitzerland/scratch/s4/2533/chunks` (2806-2810 x 1183-1184);
+D: has no Engadin tiles. Launch with `--chunks` there, `--date 2027-07-15`.
+- Walk Guarda's lanes from `--at 2807143,1184012`: white or ochre houses, sgraffito round the windows and over the ground
+  storey, small windows deep in their splays, arched barn gates; no log walls; setts with no kerbs or sidewalks.
+- Walk and drive a car along a lane and across its junctions: nothing to trip on where the kerbs were, no invisible step.
+- Ardez (`--at 2810896,1184066`): the same; the main road below keeps its kerbs.
+- `--no-engadin` brings back the chalets and kerbs (the before state).
+- The oriels (PR #2544): about half the old houses have a bay over the door on the first floor; it sits flush on its wall
+  (no gap, no wall showing through), and never collides with a balcony or a sign.
+
+## Custom interiors (PR [#2487](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2487), [#2486](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2486))
+
+With a layout file of your own (`/building`, or `tools/building.sh edit <egid> <e> <n>`):
+- [ ] The local editor for a whole house: draw, drag, undo, change floors, save, reload → the file in `assets/custom_interiors/` matches what was drawn
+- [ ] On a server whose folder holds the file, two players enter the building → both see the same rooms, furniture and decor, and nobody walks through a wall
+- [ ] An exported build with the file in its pack → the custom interior, not the generated one
+- [ ] In VR and in the PS1 and Realistic styles, look at the decor (curtains, paintings, rugs, aquarium, plants) → no flicker, nothing floating or sunk into a wall
+
+## Sing along, the corner cue, special moves (PR [#2512](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2512), [#2501](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2501))
+
+In a window with a pad and in VR, at a show:
+
+- [ ] Pick Sing on the emote wheel's first page, with the song on → the microphone comes to the mouth, the body dances to the music, the lips sing the CD's line, the mic lowers between phrases
+- [ ] In VR the same wheel starts it → the microphone in the right hand looks right from the eye (not through the face), no mirror
+- [ ] Third person, camera behind the singer → the face mirror is up with the microphone in it; swing the camera round the front → it goes (no flicker)
+- [ ] Jump on the beat twice → a soft glow in the top right corner pulses with the beat, gold or green; stop → gone within about 2 s; first jump alone shows nothing; with Reduce motion it does not pulse
+- [ ] Pad: the beat-jump feel with the corner cue only (no ring) is judgeable
+- [ ] Beat your best combo from x8 → a spin jump, star jump, knee slide or a break move on the next bar with sparkles, then back to what you were doing, combo kept; another player sees it
+- [ ] A touch screen: the mirror and the microphone arm do not hide the on-screen buttons
+
+## Concerts: the stage guest, the singer's cameras and key light ([#2501](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2501), part C)
+
+At a concert, a song that is mostly sung, in Cartoon and in PS1:
+- [ ] Watch the program camera (the screens) through a sung verse and a chorus → many shots on the singer (face, bust, full figure), never the same shot twice in a row, cuts on bars; an instrumental part goes wide again.
+- [ ] The singer's face is readable on the screens (eyes, mouth) while they sing, the LED wall is not washed out.
+- [ ] Walk onto the deck during a sung part and hold the Sing emote → over a few seconds a follow spot finds you, some (not all) cameras frame you alone or with the lead; step off or stop singing and it lets go gradually, no flicker when you do a special move.
+- [ ] The lead singer turns to you: eyes first, then the head, then the body, with now and then a look back at the crowd; no twisted neck. Check it from the other side of the deck and from a second player's window: the same shots, same turn.
+- [ ] Two players singing on the deck at once → the spot and cameras do not jump between them every second.

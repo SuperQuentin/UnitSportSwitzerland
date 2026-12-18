@@ -51,13 +51,15 @@ public sealed class BuildingTypeMap
     private readonly int[]? _castle;
     private readonly int[]? _venue;
     private readonly int[][]? _dining;
+    private readonly Loot.ShopType[]? _osmShop;
 
     public PlanBox?[] Boxes { get; }
     public IReadOnlyList<BuildingGroup> Groups { get; }
 
     internal BuildingTypeMap(PlanBox?[] boxes, List<BuildingGroup> groups, int[]? castles = null, int[]? venues = null,
-        int[][]? dining = null)
+        int[][]? dining = null, Loot.ShopType[]? osmShops = null)
     {
+        _osmShop = osmShops;
         Boxes = boxes;
         Groups = groups;
         _castle = castles;
@@ -105,6 +107,10 @@ public sealed class BuildingTypeMap
 
     /// <summary>Whether any solid of the tile is a venue.</summary>
     public bool HasVenues => _venue != null;
+
+    /// <summary>The shop the region's map names in a solid (#2229, <see cref="ShopPoints"/>), or <see cref="Loot.ShopType.None"/>.</summary>
+    public Loot.ShopType OsmShopOf(int index) =>
+        _osmShop != null && index >= 0 && index < _osmShop.Length ? _osmShop[index] : Loot.ShopType.None;
 }
 
 /// <summary>
@@ -224,7 +230,8 @@ public static class BuildingTypes
             groups.Add(new BuildingGroup(hit.Store.Type, new[] { hit.Index }, new[] { BuildingPart.Store }));
 
         var contained = Venues.Contained(tile);
-        return new BuildingTypeMap(boxes, groups, Castles.Match(tile), Venues.Match(tile, contained), Venues.Dining(tile, contained));
+        return new BuildingTypeMap(boxes, groups, Castles.Match(tile), Venues.Match(tile, contained), Venues.Dining(tile, contained),
+            ShopPoints.Match(tile) ?? StreetShops.PlayShops(tile));
     }
 
     /// <summary>

@@ -11,7 +11,9 @@ namespace UnitSport.Adventure.Errands;
 // Plain C#, no Godot: linked into the unit tests (docs/notes/adventure/errands.md).
 
 /// <summary>The card templates of the plan (4.2). The hiker and the postcard come with the world events and the photo spots.</summary>
-public enum CardTemplate : byte { AlpCheese = 1, MailRun = 2, LostHiker = 3, FerryRun = 4, Specialty = 5, HutSupplies = 6, FarmerRequest = 7, PostcardHome = 8 }
+public enum CardTemplate : byte { AlpCheese = 1, MailRun = 2, LostHiker = 3, FerryRun = 4, Specialty = 5, HutSupplies = 6, FarmerRequest = 7, PostcardHome = 8,
+    /// <summary>The relief driver (#2394): a station master's timetabled trip, not one of the daily lottery's (<see cref="Relief"/>).</summary>
+    ReliefDriver = 9 }
 
 /// <summary>One card of a day and a cell: its quest, who gives it, what it hands out when taken and what it pays.</summary>
 public sealed record Offer(string Id, int Day, int CellE, int CellN, int Slot, CardTemplate Template, Giver Giver, QuestDef Quest,
@@ -19,6 +21,9 @@ public sealed record Offer(string Id, int Day, int CellE, int CellN, int Slot, C
 {
     /// <summary>The lost hiker's card (#1339): where the hiker sits and where the hut is. Null for every other template.</summary>
     public HikerSpot? Hiker { get; init; }
+
+    /// <summary>The relief driver's card (#2394): the trip it reserves. Null for every other template.</summary>
+    public ReliefTrip? Trip { get; init; }
 }
 
 /// <summary>Where a card's hiker waits (<see cref="Near"/> names the peak, pass or cross they were last seen by) and where they are brought to.</summary>
@@ -80,7 +85,8 @@ public static class Postkarte
         return cell.Length == 2 && int.TryParse(cell[0], out cellE) && int.TryParse(cell[1], out cellN);
     }
 
-    public static int? DayOf(string id) => TryParse(id, out int d, out _, out _, out _) ? d : null;
+    public static int? DayOf(string id) =>
+        TryParse(id, out int d, out _, out _, out _) ? d : Relief.TryParse(id, out int r, out _, out _, out _, out _, out _) ? r : null;
 
     // ---- the day's cards ------------------------------------------------------------------------------
 

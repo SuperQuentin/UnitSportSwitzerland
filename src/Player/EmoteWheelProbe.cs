@@ -8,8 +8,9 @@ namespace UnitSport.Player;
 /// <c>--emotewheelcheck</c> (#404), offline, <c>--world fixture</c>: the emote wheel driven with real
 /// input events. Hold B, push the captured mouse up, let go: the first emote plays with no music
 /// anywhere. Again on the next page, aimed at its third slot. A tap stops it, a second tap plays it
-/// again, Esc closes the wheel without a change, E stops the emote. Windowed, it saves
-/// <c>test_output/emotewheel_*.png</c>. Read the <c>[emotewheel]</c> lines.
+/// again, Esc closes the wheel without a change, E stops the emote. A face off a Faces page (#2168) shows
+/// over the dance, with its head effects, goes by itself after its life, and the page's top slot lets it go at once. Windowed, it saves
+/// <c>test_output/emotewheel_*.png</c> and <c>test_output/faces/phaseB/*.png</c>. Read the <c>[emotewheel]</c> lines.
 /// </summary>
 public partial class EmoteWheelProbe : Node
 {
@@ -77,6 +78,52 @@ public partial class EmoteWheelProbe : Node
         Check(me.Emote == expect, $"page 2, third slot: {Avatar.HumanMeshBuilder.EmoteName(expect)}, got {me.Emote}");
         await Wait(1.6);
         Shot("emotewheel_dance.png");
+
+        // a face off the first Faces page (#2168), while the dance goes on: held, drawn, its sparkles over the head
+        var proud = Avatar.Face.FaceExpression.Proud;
+        var (facePage, faceSlot) = Avatar.Face.HeldFaces.Where(proud);
+        int toFaces = Avatar.HumanMeshBuilder.EmotePages.Length + facePage - 1;   // from page 2
+        await Hold(true);
+        for (int i = 0; i < toFaces; i++) await WheelDown();
+        await Aim(faceSlot * Mathf.Tau / Avatar.Face.HeldFaces.Pages[facePage].Length);
+        Shot("faces/phaseB/wheel_faces_page.png");
+        await Hold(false);
+        Check(me.HeldExpression == proud, $"a Faces page, slot {faceSlot}: {proud} held, got {me.HeldExpression}");
+        Check(me.Emote == expect, $"and the dance goes on ({me.Emote})");
+        await Wait(0.8);
+        Check(me.FaceMood == proud, $"the face shows {proud} over the dance's ({me.FaceMood})");
+        var want = Avatar.Face.FaceExpressions.Of(proud);
+        Check(me.DrawnFace.Special == want.Special && me.DrawnFace.MouthKind == want.MouthKind,
+            $"and is drawn so (eyes {me.DrawnFace.Special}, mouth {me.DrawnFace.MouthKind})");
+        // from its own eye the effects are for the face mirror only (#2495), which this held face has just brought up
+        var fx = me.BodyFromEye && !me.FaceMirrorUp ? Avatar.Face.HeadFx.None : Avatar.Face.HeldFaces.HeadFxOf(proud);
+        Check(me.HeadFxShown == fx, $"over the head: {fx} (shows {me.HeadFxShown})");
+        Shot("faces/phaseB/dance_held_face.png");
+        // its time up, it goes by itself, and the dance goes on
+        double life = Avatar.Face.HeldFaces.LifeOf(proud);
+        for (int i = 0; i < 100 && me.HeldFace != 0; i++) await Wait(0.1);
+        Check(me.HeldExpression == Avatar.Face.FaceExpression.Neutral, $"after its {life:F0} s the face is let go ({me.HeldExpression})");
+        await Wait(Avatar.Face.HeadFxNode.FadeSeconds + 0.3);
+        Check(me.FaceMood != proud && me.HeadFxShown == Avatar.Face.HeadFx.None && me.Emote == expect,
+            $"back to the dance's face ({me.FaceMood}), nothing over the head ({me.HeadFxShown}), still dancing ({me.Emote})");
+        // opened again it is back on that Faces page: picked again, then its top slot lets it go at once
+        await Hold(true);
+        await Aim(faceSlot * Mathf.Tau / Avatar.Face.HeldFaces.Pages[facePage].Length);
+        await Hold(false);
+        Check(me.HeldExpression == proud && me.HeldFaceLeft > life - 1.5, $"picked again: {proud} for a fresh {me.HeldFaceLeft:F1} s");
+        await Hold(true);
+        await Aim(0f);
+        await Hold(false);
+        Check(me.HeldExpression == Avatar.Face.FaceExpression.Neutral && me.HeadFxShown == Avatar.Face.HeadFx.None,
+            $"the first Faces page's top slot: no face ({me.HeldExpression}, fx {me.HeadFxShown})");
+        Check(me.Emote == expect, "the dance still on");
+        // two pages on, "sad & mad", looked at and left with Esc
+        await Hold(true);
+        for (int i = 0; i < 2; i++) await WheelDown();
+        Shot("faces/phaseB/wheel_faces_sad.png");
+        await Key(Godot.Key.Escape);
+        await Hold(false);
+        Check(me.HeldExpression == Avatar.Face.FaceExpression.Neutral, "Esc on a Faces page holds nothing");
 
         // a tap stops it, another plays it again
         await Hold(true, 0.05);

@@ -41,9 +41,14 @@ public sealed class LeafWriter
 
     public string PathOf(CubeKey frame) => Path.Combine(_dir, CubeBundle.LeafFileName(frame));
 
-    /// <summary>The seam pass over a frame's sections, then the frame's one bundle update.</summary>
-    public List<SeamStats> WriteFrame(CubeKey frame, Dictionary<CubeKey, List<LeafSection>> sections)
+    /// <summary>
+    /// The seam pass over a frame's sections, then the frame's one bundle update. Only the plan's
+    /// <see cref="FramePlan.Core"/> and the leaves in <paramref name="sections"/> are rewritten (#2468): a
+    /// <c>--cube-box</c> run's core is the leaves in the box, and every other leaf of the frame keeps its sections.
+    /// </summary>
+    public List<SeamStats> WriteFrame(FramePlan plan, Dictionary<CubeKey, List<LeafSection>> sections)
     {
+        var frame = plan.Cell;
         var stats = new List<SeamStats>();
         if (sections.Count == 0 && !File.Exists(PathOf(frame))) return stats;
         foreach (var kind in _seams)
@@ -51,7 +56,7 @@ public sealed class LeafWriter
             if (!_stageKinds.Contains(kind.Kind)) continue;
             stats.Add(Seam(frame, kind, sections));
         }
-        CubeBundle.UpdateLeaves(PathOf(frame), frame, sections, _stageKinds);
+        CubeBundle.UpdateLeaves(PathOf(frame), frame, sections, _stageKinds, plan.Core.ToHashSet());
         return stats;
     }
 
@@ -119,6 +124,7 @@ public sealed class LeafWriter
         };
         manifest.Sources.AddRange(sources);
         var kinds = new SortedSet<LeafKind>();
+        var profiles = new SortedSet<RulesProfileId>();
         foreach (var path in Directory.EnumerateFiles(dir, "*.cubl").OrderBy(p => p, StringComparer.Ordinal))
         {
             using var fs = File.OpenRead(path);
@@ -136,6 +142,13 @@ public sealed class LeafWriter
                 entry.CopyTo(padded, 0);
                 var table = CubeLeafCodec.ReadTable(padded).Table;
                 var tile = new CubeManifestTile { Key = key.ToString(), Bytes = length, Kinds = table.Select(t => t.Kind.ToString()).ToList() };
+                // the profile (#2216) written only where it is not Switzerland's: a Swiss region's manifest is unchanged
+                var profile = CubeLeafCodec.ReadProfile(head);
+                if (profile != RulesProfileId.Switzerland)
+                {
+                    tile.Profile = RulesProfile.Of(profile).Name;
+                    profiles.Add(profile);
+                }
                 foreach (var t in table) kinds.Add(t.Kind);
                 if (table.FirstOrDefault(t => t.Kind == LeafKind.Heights) is { Length: >= CubeTileCodec.HeaderBytes } h)
                 {
@@ -148,6 +161,7 @@ public sealed class LeafWriter
             }
         }
         manifest.Kinds.AddRange(kinds.Select(k => k.ToString()));
+        if (profiles.Count > 0) manifest.Profiles = profiles.Select(p => RulesProfile.Of(p).Name).ToList();
         manifest.Tiles.Sort((a, b) => string.CompareOrdinal(a.Key, b.Key));
         File.WriteAllText(Path.Combine(dir, CubeManifest.FileName), manifest.ToJson());
         return manifest;

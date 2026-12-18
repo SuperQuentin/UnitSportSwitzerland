@@ -40,6 +40,11 @@ public sealed class BotDrive
     public float UnstickSteer = 1f;
     public Vector3 HeadwayFrom;
     public double HeadwayAt;
+    /// <summary>The traffic whose junction rules it drives under, and its guest there (#2248, <see cref="BotJunctions"/>); null none.</summary>
+    public World.Traffic? Rules;
+    public World.Traffic.Guest? Guest;
+    /// <summary>When its route ahead was last written to its guest.</summary>
+    public double AheadAt = double.NegativeInfinity;
 }
 
 /// <summary>
@@ -52,6 +57,13 @@ public sealed class BotDrive
 /// </summary>
 public static class BotDriving
 {
+    /// <summary>
+    /// The earth world's roads by leaf (#2239), set by the world that runs the bots (server or offline) when it is on the leaves:
+    /// a bot's route is then planned on them, as a race's (<c>RaceManager.LeafRoads</c>), never on LV95 tiles that are not
+    /// there (London, Ontario). Null on the flat world.
+    /// </summary>
+    public static System.Func<CubeKey, RoadTile?>? LeafRoads { get; set; }
+
     /// <summary>How close it gets in from (a player's reach, about).</summary>
     public const float Reach = 3.2f;
     /// <summary>Within this of where it was going, or of the route's end, it stops and gets out.</summary>
@@ -130,7 +142,7 @@ public static class BotDriving
             {
                 if (body.Terrain?.Content is not { } source || body.Origin is not { } origin) return Stop(drive, Progress.Failed, "no terrain");
                 drive.Goal = goal;
-                drive.Planning = RaceRoute.BuildAsync(source, origin, body.GlobalPosition, default, RoadClass.Minor, goal);
+                drive.Planning = RaceRoute.BuildAsync(source, origin.Frame, body.GlobalPosition, default, RoadClass.Minor, goal, LeafRoads);
                 return Progress.Planning;
             }
             if (!drive.Planning.IsCompleted) return Progress.Planning;
@@ -158,7 +170,8 @@ public static class BotDriving
         if (Flat(goal - pos) < Arrive) return Stop(drive, Progress.Arrived, "at the goal");
         if (drive.At >= drive.Nearest && Flat(centre[drive.At] - pos) < Arrive * 0.5f) return Stop(drive, Progress.Arrived, "at the road's nearest point to the goal");
         if (Flat(centre[^1] - pos) < Arrive * 0.5f) return Stop(drive, Progress.Arrived, "at the route's end");
-        if (body.RideSpeed > StuckSpeed) drive.StillSince = now;
+        // (standing at a junction for the rules, a red or its turn, is not stuck: #2248)
+        if (body.RideSpeed > StuckSpeed || drive.Pilot.JunctionCap < StuckSpeed) drive.StillSince = now;
         else if (now - drive.StillSince > StuckSeconds) return Stop(drive, Progress.Failed, "stuck");
         return Progress.Driving;
     }
@@ -282,6 +295,7 @@ public static class BotDriving
 
     private static void Forget(Bot bot)
     {
+        BotJunctions.Drop(bot);
         bot.Drive.Pilot = null;
         bot.Drive.Planning = null;
         bot.Drive.Stopping = false;
@@ -291,7 +305,7 @@ public static class BotDriving
 
     /// <summary>What the body's <c>RideControls</c> read: the pilot when there is one, else the handbrake.</summary>
     public static RideInput Controls(Bot bot, float dt) =>
-        bot.Drive.Pilot is { } pilot ? pilot.Drive(dt, true, World.RaceManager.Others(bot.Body))
+        bot.Drive.Pilot is { } pilot ? BotJunctions.Drive(bot, pilot, dt)
         : bot.Drive.Direct is { } goal ? AcrossControls(bot, goal)
         : new RideInput(0f, 0f, 0f, false, Handbrake: true);
 

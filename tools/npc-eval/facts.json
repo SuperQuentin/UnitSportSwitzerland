@@ -1,0 +1,197 @@
+[
+ {
+  "id": "road_closure",
+  "kind": "road closure",
+  "what": "The Brünigstrasse is closed to all traffic for rockfall clearing between Meiringen and Brienzwiler.",
+  "where": "Meiringen to Brienzwiler",
+  "when": "Saturday 19 December, 08:00 to 16:00",
+  "numbers": [
+   "19.12",
+   "08:00",
+   "16:00"
+  ],
+  "names": [
+   "Brünigstrasse",
+   "Meiringen",
+   "Brienzwiler"
+  ],
+  "source": "Kantonspolizei Bern (fictional)",
+  "sheet": "de_meiringen_a",
+  "fictional": true
+ },
+ {
+  "id": "train_disruption",
+  "kind": "train disruption",
+  "what": "No trains between Lausanne and Vevey because of a signal fault; buses replace the trains. Normal service expected again at 18:30.",
+  "where": "Lausanne to Vevey",
+  "when": "today, until 18:30",
+  "numbers": [
+   "18:30"
+  ],
+  "names": [
+   "Lausanne",
+   "Vevey"
+  ],
+  "source": "CFF (fictional)",
+  "sheet": "fr_lausanne",
+  "fictional": true
+ },
+ {
+  "id": "festival",
+  "kind": "festival",
+  "what": "The Christmas fair takes place on Saturday and Sunday on the Piazza Collegiata.",
+  "where": "Bellinzona, Piazza Collegiata",
+  "when": "19 and 20 December",
+  "numbers": [
+   "19.12",
+   "20.12"
+  ],
+  "names": [
+   "Bellinzona",
+   "Piazza Collegiata"
+  ],
+  "source": "Città di Bellinzona (fictional)",
+  "sheet": "it_bellinzona",
+  "fictional": true
+ },
+ {
+  "id": "weather_warning",
+  "kind": "weather warning",
+  "what": "MeteoSwiss warns of black ice at warning level 3 in the Rhône valley; the temperature falls to -9 degrees.",
+  "where": "Sion, Valais",
+  "when": "Sunday 20 December, 06:00 to 10:00",
+  "numbers": [
+   "3",
+   "9",
+   "20.12",
+   "06:00",
+   "10:00"
+  ],
+  "names": [
+   "Sion"
+  ],
+  "source": "MeteoSwiss (fictional)",
+  "sheet": "fr_sion",
+  "fictional": true
+ },
+ {
+  "id": "fire",
+  "kind": "building fire",
+  "what": "A barn is on fire. 40 firefighters are on site, nobody was hurt.",
+  "where": "Langnau im Emmental",
+  "when": "today, since 05:20",
+  "numbers": [
+   "40",
+   "05:20"
+  ],
+  "names": [
+   "Langnau im Emmental"
+  ],
+  "source": "Kantonspolizei Bern (fictional)",
+  "sheet": "de_emmental",
+  "fictional": true
+ },
+ {
+  "id": "sports",
+  "kind": "sports result",
+  "what": "FC Basel beat FC Zürich 3:1 in front of 28000 spectators.",
+  "where": "St. Jakob-Park, Basel",
+  "when": "yesterday evening",
+  "numbers": [
+   "3",
+   "1",
+   "28000"
+  ],
+  "names": [
+   "FC Basel",
+   "FC Zürich",
+   "St. Jakob-Park"
+  ],
+  "source": "SRF Sport (fictional)",
+  "sheet": "de_basel",
+  "fictional": true
+ },
+ {
+  "id": "price_rise",
+  "kind": "price rise",
+  "what": "The day pass of the Zurich public transport network rises by 4.5 percent to 9.20 francs.",
+  "where": "Zürich",
+  "when": "from 1 January 2027",
+  "numbers": [
+   "4.5",
+   "9.20",
+   "1.1"
+  ],
+  "names": [
+   "Zürich"
+  ],
+  "source": "ZVV (fictional)",
+  "sheet": "de_zuerich4",
+  "fictional": true
+ },
+ {
+  "id": "avalanche",
+  "kind": "avalanche danger",
+  "what": "The SLF raises the avalanche danger to level 4 (high) above 2200 metres.",
+  "where": "Graubünden",
+  "when": "from tomorrow",
+  "numbers": [
+   "4",
+   "2200"
+  ],
+  "names": [
+   "SLF",
+   "Graubünden"
+  ],
+  "source": "SLF (fictional)",
+  "sheet": "de_chur",
+  "fictional": true
+ },
+ {
+  "id": "traffic_jam",
+  "kind": "traffic jam",
+  "what": "A traffic jam of 12 km on the A2 before the Gotthard tunnel at Airolo, about 90 minutes of delay.",
+  "where": "A2 near Airolo",
+  "when": "this afternoon",
+  "numbers": [
+   "12",
+   "90"
+  ],
+  "names": [
+   "A2",
+   "Airolo",
+   [
+    "Gotthard",
+    "Gottardo",
+    "San Gottardo"
+   ]
+  ],
+  "source": "TCS (fictional)",
+  "sheet": "it_lugano_a",
+  "fictional": true
+ },
+ {
+  "id": "concert",
+  "kind": "concert",
+  "what": "The band 'Les Marmottes' plays at the Victoria Hall, tickets cost 45 francs.",
+  "where": "Victoria Hall, Geneva",
+  "when": "18 January 2027, 20:00",
+  "numbers": [
+   "18.1",
+   "20:00",
+   "45"
+  ],
+  "names": [
+   "Les Marmottes",
+   "Victoria Hall",
+   [
+    "Genève",
+    "Geneva",
+    "Genf"
+   ]
+  ],
+  "source": "Ville de Genève (fictional)",
+  "sheet": "fr_geneve_a",
+  "fictional": true
+ }
+]

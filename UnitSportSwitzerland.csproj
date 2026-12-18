@@ -46,7 +46,10 @@
   <ItemGroup>
     <!-- Tiles churn through the large-object heap (1-4 MB grids, covers, collision maps), which
          the GC never compacts by default: the heap grows with fragmentation, not live data.
-         ConserveMemory (0-9) lets it compact the LOH when fragmentation gets high. -->
+         ConserveMemory (0-9) lets it compact the LOH when fragmentation gets high. It reaches only
+         exported games: the editor build (every test, probe and editor play) starts .NET from Godot's
+         own runtimeconfig and never reads this one (#2334). Core/HeapKeeper's compaction after loading
+         is what every build shares; DOTNET_GCConserveMemory=7 gives a test run this setting too. -->
     <RuntimeHostConfigurationOption Include="System.GC.ConserveMemory" Value="7" />
   </ItemGroup>
 
@@ -68,8 +71,14 @@
     <EmbeddedResource Include="src/Terrain/Biomes/photo_stats.bin.gz" LogicalName="photo_stats.bin.gz" WithCulture="false" />
     <!-- every OSM venue (#1232, the preprocessor venue stage, docs/notes/terrain/entertainment-venues.md): ODbL, like Castles.List.cs -->
     <EmbeddedResource Include="src/Interiors/venues.tsv.gz" LogicalName="venues.tsv.gz" WithCulture="false" />
+    <!-- every swissTLM3D target line with its firing line (#2407, docs/notes/terrain/shooting-ranges.md): firing houses are OSM-corroborated, ODbL like the venues -->
+    <EmbeddedResource Include="src/ShootingRange/shooting_ranges.tsv.gz" LogicalName="shooting_ranges.tsv.gz" WithCulture="false" />
+    <EmbeddedResource Include="src/Interiors/shops.tsv.gz" LogicalName="shops.tsv.gz" WithCulture="false" />
+    <EmbeddedResource Include="src/Terrain/street_trees.tsv.gz" LogicalName="street_trees.tsv.gz" WithCulture="false" />
     <!-- the errand givers OSM and the tiles know (#1339, the preprocessor givers stage): ODbL; left out until a build has written the file -->
     <EmbeddedResource Include="src/Adventure/Errands/givers.tsv.gz" LogicalName="givers.tsv.gz" WithCulture="false" Condition="Exists('src/Adventure/Errands/givers.tsv.gz')" />
+    <!-- the neighbourhoods and localities NPCs talk about (#2346, the preprocessor npc-areas stage): BFS and GWR figures; left out until a build has written the file -->
+    <EmbeddedResource Include="src/Npc/Areas/npc_areas.tsv.gz" LogicalName="npc_areas.tsv.gz" WithCulture="false" Condition="Exists('src/Npc/Areas/npc_areas.tsv.gz')" />
     <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.30.0" />
     <PackageReference Include="ppy.SDL3-CS" Version="2026.722.0" />
   </ItemGroup>

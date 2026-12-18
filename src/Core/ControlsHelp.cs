@@ -87,7 +87,7 @@ public partial class ControlsHelp : CanvasLayer
             new("Pick a hotbar slot (the plain wheel zooms the camera)", Keys: "1–6 / {next_item} / {prev_item}", Pad: "{next_item} (tap)"),
             new("Put the item in hand away / take it out (also the number of the slot in hand; it goes away by itself after 8 s idle: Settings › Gameplay)", Keys: "{holster_item}", Pad: "{next_item} (hold)"),
             new("Quick wheel (hold)", PlayerInput.QuickWheel),
-            new("Emote wheel: dances and gestures (hold; tap: stop / again)", PlayerInput.EmoteWheel),
+            new("Emote wheel: dances, gestures and faces (hold; tap: stop / again)", PlayerInput.EmoteWheel),
             new("Inventory", PlayerInput.Inventory, Pad: "{inventory} (tap)"),
             new("Gather stone, water, wood (hold)", PlayerInput.Gather),
             new("Journal: quests, birds, fish (tabs: Q / E)", PlayerInput.BirdJournal, Pad: "{quick_menu} (hold) › Journal; LB / RB for the tabs"),
@@ -102,6 +102,18 @@ public partial class ControlsHelp : CanvasLayer
             new("Map: place a pin / edit a pin", Keys: "RMB", Pad: "X at the centre cross"),
             new("Map: pin icon", Keys: "1–6", Pad: "D-pad, A"),
             new("Map: track a place, a pin, a travel point", Keys: "Track (click)", Pad: "A on it, then Track"),
+        }),
+        ("Shooting range (#2407)", new Row[]
+        {
+            new("At a free lane: take it; at your lane: leave it (walking off does too)", PlayerInput.InteractMount),
+            new("Look through the sight (hold)", PlayerInput.AimItem),
+            new("Shoot, while looking through the sight", PlayerInput.UseItem),
+            new("Hold your breath: the sight steadies for a few seconds", PlayerInput.Sprint),
+            new("Start the series of ten; after it, new sighting shots", PlayerInput.Jump),
+            new("300 m and 25 m: choose a Swiss shooting programme, or the free series again (#2499)", PlayerInput.RangeProgramme),
+            new("In a programme: start it, then the next string or stage when you are ready; shoot between \"Feuer\" and the end of the time", PlayerInput.Jump),
+            new("Click the sights left / right: the hits move one ring (#2498)", Keys: "← →", Pad: "D-pad ← →"),
+            new("Click the sights up / down", Keys: "↑ ↓", Pad: "D-pad ↑ ↓"),
         }),
         ("Festivals: the Älplerfest's stone put (#1269)", new Row[]
         {
@@ -375,8 +387,15 @@ public partial class ControlsHelp : CanvasLayer
             new("Reverser: forward / back, standing", Keys: "{shift_up} / {shift_down}", Pad: "{shift_up} / {shift_down}"),
             new("Doors, standing", PlayerInput.CarDoor),
             new("Horn (hold): the high tone, then the low", PlayerInput.Horn),
+            new("Standing at a platform: take the soonest timetabled trip leaving it; in service, twice: end it (VR: the desk's service button)", PlayerInput.EngineToggle),
             new("Answer the deadman (any control does too)", PlayerInput.TuckBoost),
             new("Cab view (chase, cab with your body, cab without)", PlayerInput.CameraToggle),
+        }),
+        ("Riding a timetabled bus or tram (#2105)", new Row[]
+        {
+            new("Walk aboard by an open door at its stop; E at a seat sits, E again stands", PlayerInput.InteractMount),
+            new("Ask for the next stop, seated (standing: E or G at a pole's button)", PlayerInput.RequestStop),
+            new("A door's button reopens it during the stop", PlayerInput.CarDoor),
         }),
         ("Paddle steamer", new Row[]
         {

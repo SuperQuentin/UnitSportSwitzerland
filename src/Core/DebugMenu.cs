@@ -413,7 +413,7 @@ public partial class DebugMenu : CanvasLayer
         _overlay.Tiles = _overlay.Labels = _overlay.WorldOrigin = false;
         _zfight.On = false;
         _lanes.On = false;
-        _rails.On = _rails.Source = _rails.Points = _rails.Platforms = false;
+        _rails.On = _rails.Source = _rails.Points = _rails.Platforms = _rails.Blocks = false;
         _hiddenLayers = TileLayers.None;
         _hideHorizon = _hideReal = _hideGenerated = false;
         ApplyHidden();
@@ -458,6 +458,7 @@ public partial class DebugMenu : CanvasLayer
         Switch(grid, "railsource", "Rail data source", false, on => _rails.Source = on, World.RailDebug.SourceTooltip);   // #2063
         Switch(grid, "switches", "Rail switches", false, on => _rails.Points = on, World.RailDebug.PointsTooltip);   // #2063
         Switch(grid, "platforms", "Rail platforms", false, on => _rails.Platforms = on, World.RailDebug.PlatformsTooltip);   // #2063
+        Switch(grid, "blocks", "Rail blocks", false, on => _rails.Blocks = on, World.RailDebug.BlocksTooltip);   // #2063
         Switch(grid, "endpoints", "Traffic endpoints", false, on => { if (World.Traffic.Current is { } t) t.ShowEndpoints = on; },
             "Generators (green), destinations (red), both (yellow): a post with an arrow along its heading,\n"
             + "a destination's ring in the colour its cars' ways are drawn in. Always shown with the traffic tool in hand.");

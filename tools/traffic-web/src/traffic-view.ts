@@ -1,9 +1,9 @@
 // #2085: the traffic simulation (src/sim/) on the lights page: the cars drawn on the plan view, the seed, a restart and the counts.
-// #2101: riders, walkers and trams too, each mode with its toggle (made and drawn only when on) and its count.
+// #2101: riders, walkers and trams too (#2181: buses), each mode with its toggle (made and drawn only when on) and its count.
 // The lights and the movers share one clock: with traffic on, the page's clock is the simulation's (main.ts reads `time`).
 
 import type { Region } from "./region.ts";
-import { CAR, RIDER, TRAM, WALKER, buildGraph } from "./sim/graph.ts";
+import { BUS, CAR, RIDER, TRAM, WALKER, buildGraph } from "./sim/graph.ts";
 import type { Graph, Mode } from "./sim/graph.ts";
 import { Simulation } from "./sim/sim.ts";
 import type { Car } from "./sim/sim.ts";
@@ -15,8 +15,10 @@ const JERSEY = ["#e4572e", "#f3a712", "#29bf12", "#1b98e0", "#e83f6f", "#ffd23f"
 const COAT = ["#c0392b", "#2c3e50", "#16a085", "#d35400", "#8e44ad", "#f1c40f", "#7f8c8d", "#2980b9", "#e67e22", "#27ae60"];
 /** A tram's livery (a generic two-tone, no operator's) and its window band. */
 const TRAM_BODY = "#f2efe6", TRAM_BAND = "#2f6f9f";
+/** A bus's body (#2181: a generic orange-red, the plan's bus lane colour; no operator's livery) and its roof. */
+const BUS_BODY = "#c8763a", BUS_ROOF = "#f2efe6";
 
-const MODE_WORDS: Record<number, [string, string]> = { [CAR]: ["car", "cars"], [RIDER]: ["rider", "riders"], [WALKER]: ["walker", "walkers"], [TRAM]: ["tram", "trams"] };
+const MODE_WORDS: Record<number, [string, string]> = { [CAR]: ["car", "cars"], [RIDER]: ["rider", "riders"], [WALKER]: ["walker", "walkers"], [TRAM]: ["tram", "trams"], [BUS]: ["bus", "buses"] };
 
 export interface TrafficControls {
   toggle: HTMLInputElement;
@@ -45,7 +47,7 @@ export class Traffic {
 
   /** The modes ticked (bits). */
   private get modes(): number {
-    if (!this.ui.modes) return CAR | RIDER | WALKER | TRAM;
+    if (!this.ui.modes) return CAR | RIDER | WALKER | TRAM | BUS;
     return this.ui.modes.reduce((a, m) => a | (m.box.checked ? m.mode : 0), 0);
   }
 
@@ -119,7 +121,7 @@ export class Traffic {
     else {
       // per mode that the region has: how many are out (a mode switched off says so)
       const sim = this.sim, on = this.modes, parts: string[] = [];
-      for (const m of [CAR, RIDER, WALKER, TRAM] as Mode[]) {
+      for (const m of [CAR, BUS, RIDER, WALKER, TRAM] as Mode[]) {
         if (!sim.graph.generators.some(g => g.mode === m)) continue;
         const n = sim.count(m), [one, many] = MODE_WORDS[m];
         parts.push(!(on & m) && n === 0 ? `no ${many}` : `${n.toLocaleString("en")} ${n === 1 ? one : many}`);
@@ -140,7 +142,7 @@ export class Traffic {
     // too far out to see a shape: a dot each; walkers first, then riders, cars and trams over them
     const dots = scale < 1.2;
     ctx.lineWidth = Math.max(0.08, 0.6 / scale);
-    for (const order of [WALKER, RIDER, CAR, TRAM] as Mode[]) {
+    for (const order of [WALKER, RIDER, CAR, BUS, TRAM] as Mode[]) {
       if (!(on & order)) continue;
       for (const c of sim.cars) {
         if (c.mode !== order) continue;
@@ -148,6 +150,7 @@ export class Traffic {
         if (b.x < box.x0 - 30 || b.x > box.x1 + 30 || b.y < box.y0 - 30 || b.y > box.y1 + 30) continue;
         if (dots) this.dot(ctx, c, b.x, b.y, scale);
         else if (c.mode === CAR) this.car(ctx, c, b.corners);
+        else if (c.mode === BUS) this.bus(ctx, c, b.corners);
         else if (c.mode === RIDER) this.rider(ctx, c, b.corners, scale);
         else if (c.mode === WALKER) this.walker(ctx, c, b.x, b.y, b.dx, b.dy, scale);
         else this.tram(ctx, c, b.parts);
@@ -157,8 +160,8 @@ export class Traffic {
 
   private dot(ctx: CanvasRenderingContext2D, c: Car, x: number, y: number, scale: number): void {
     ctx.fillStyle = c.mode === CAR ? PAINT[c.habit % PAINT.length] : c.mode === RIDER ? JERSEY[c.habit % JERSEY.length]
-      : c.mode === WALKER ? COAT[c.habit % COAT.length] : TRAM_BAND;
-    const r = c.mode === CAR || c.mode === TRAM ? Math.max(1.2, 1.6 / scale) : Math.max(0.6, 1.0 / scale);
+      : c.mode === WALKER ? COAT[c.habit % COAT.length] : c.mode === BUS ? BUS_BODY : TRAM_BAND;
+    const r = c.mode === CAR || c.mode === TRAM || c.mode === BUS ? Math.max(1.2, 1.6 / scale) : Math.max(0.6, 1.0 / scale);
     ctx.beginPath();
     ctx.arc(x, -y, r, 0, Math.PI * 2);
     ctx.fill();
@@ -184,6 +187,33 @@ export class Traffic {
       ctx.fillStyle = "#e0301e";
       ctx.beginPath(); ctx.arc(k[4] + (k[6] - k[4]) * 0.15, -(k[5] + (k[7] - k[5]) * 0.15), 0.3, 0, Math.PI * 2); ctx.fill();
       ctx.beginPath(); ctx.arc(k[4] + (k[6] - k[4]) * 0.85, -(k[5] + (k[7] - k[5]) * 0.85), 0.3, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+
+  /** A bus (#2181): its body, a pale roof inset, the windscreen across its front, brake lights as a car's. */
+  private bus(ctx: CanvasRenderingContext2D, c: Car, k: number[]): void {
+    ctx.fillStyle = BUS_BODY;
+    this.quad(ctx, k);
+    ctx.fill();
+    ctx.strokeStyle = "#1d2126";
+    ctx.stroke();
+    // (the roof: the body pulled in toward its middle line; the windscreen: its first tenth)
+    const mid = (a: number, b: number, t: number) => a + (b - a) * t;
+    const fx = (k[0] + k[2]) / 2, fy = (k[1] + k[3]) / 2, rx = (k[4] + k[6]) / 2, ry = (k[5] + k[7]) / 2;
+    const roof = [0, 1, 2, 3].flatMap(i => {
+      const x = k[i * 2], y = k[i * 2 + 1], cx = (fx + rx) / 2, cy = (fy + ry) / 2;
+      return [mid(cx, x, 0.7), mid(cy, y, 0.7)];
+    });
+    ctx.fillStyle = BUS_ROOF;
+    this.quad(ctx, roof);
+    ctx.fill();
+    ctx.fillStyle = "rgba(40,60,80,0.85)";
+    this.quad(ctx, [k[0], k[1], k[2], k[3], mid(k[2], k[4], 0.1), mid(k[3], k[5], 0.1), mid(k[0], k[6], 0.1), mid(k[1], k[7], 0.1)]);
+    ctx.fill();
+    if (c.v < 1 || c.why === "red" || c.why === "amber") {
+      ctx.fillStyle = "#e0301e";
+      ctx.beginPath(); ctx.arc(k[4] + (k[6] - k[4]) * 0.12, -(k[5] + (k[7] - k[5]) * 0.12), 0.35, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(k[4] + (k[6] - k[4]) * 0.88, -(k[5] + (k[7] - k[5]) * 0.88), 0.35, 0, Math.PI * 2); ctx.fill();
     }
   }
 

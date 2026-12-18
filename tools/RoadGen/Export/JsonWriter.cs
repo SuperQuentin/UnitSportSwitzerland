@@ -129,12 +129,23 @@ public static partial class JsonWriter
             List<RegionEndpoint> endpoints;
             try { endpoints = TestRegion.SignalTestRegion.Endpoints(built); }
             catch (Exception) { endpoints = []; }
-            return FromTiles(built.RoadTiles, c.OriginE, c.OriginN, c.Places.Places, endpoints);
+            var region = FromTiles(built.RoadTiles, c.OriginE, c.OriginN, c.Places.Places, endpoints);
+            // the design's rules (#2216) where its tiles were built without them
+            if (region.Profile == RulesProfileId.Switzerland) region.Profile = c.Design.RulesId;
+            return region;
         }
+
+        /// <summary>
+        /// Whose rules the region's traffic follows (#2216): the profile most of its tiles carry (<see cref="RoadTile.Profile"/>), or
+        /// its design's. Written as <c>rules</c> only when it is not Switzerland's, so a Swiss region's document is unchanged.
+        /// </summary>
+        public RulesProfileId Profile { get; set; }
 
         private void AddTiles(IEnumerable<RoadTile> tiles)
         {
             Tiles.AddRange(tiles.OrderBy(t => t.Id.E).ThenBy(t => t.Id.N));
+            if (Tiles.Count > 0)
+                Profile = Tiles.GroupBy(t => t.Profile).OrderByDescending(g => g.Count()).ThenBy(g => g.Key).First().Key;
             foreach (var t in Tiles)
             {
                 SignalBase[t] = Signals.Count;
@@ -241,6 +252,7 @@ public static partial class JsonWriter
             w.WriteStartArray("tiles");
             foreach (var t in r.Tiles) { w.WriteStartArray(); w.WriteNumberValue(t.Id.E); w.WriteNumberValue(t.Id.N); w.WriteEndArray(); }
             w.WriteEndArray();
+            if (r.Profile != RulesProfileId.Switzerland) Rules(RulesProfile.Of(r.Profile));
             Enums();
             Junctions();
             Segments();
@@ -250,6 +262,7 @@ public static partial class JsonWriter
             JunctionPaths();
             Approaches();
             Signals();
+            Pxos();
             Plan();
             Endpoints();
             LaneGraph();
@@ -328,6 +341,26 @@ public static partial class JsonWriter
         {
             w.WriteStartObject(name);
             foreach (var v in Enum.GetValues<T>()) w.WriteNumber(Name(v), Convert.ToInt64(v, System.Globalization.CultureInfo.InvariantCulture));
+            w.WriteEndObject();
+        }
+
+        // the rules profile's columns the sim reads (#2216; P5 of #2183 drives right on red and the minor four-way from them)
+        private void Rules(RulesProfile p)
+        {
+            w.WriteStartObject("rules");
+            w.WriteString("profile", p.Name);
+            w.WriteString("signalHeads", Name(p.SignalHeads));
+            w.WriteBoolean("rightTurnOnRed", p.RightTurnOnRed);
+            w.WriteString("minorFourWay", Name(p.MinorFourWay));
+            w.WriteString("centreLine", Name(p.CentreLine));
+            w.WriteString("signs", Name(p.Signs));
+            w.WriteStartObject("speeds");
+            w.WriteNumber("urban", p.Speeds.Urban);
+            w.WriteNumber("rural", p.Speeds.Rural);
+            w.WriteNumber("trunk", p.Speeds.Trunk);
+            w.WriteNumber("motorway", p.Speeds.Motorway);
+            w.WriteEndObject();
+            w.WriteString("zone", p.Zone.Iana);
             w.WriteEndObject();
         }
 
@@ -417,6 +450,12 @@ public static partial class JsonWriter
             Num("buffer", s.BufferDm / 10.0);
             Num("shiftStart", s.ShiftStartCm / 100.0);
             Num("shiftEnd", s.ShiftEndCm / 100.0);
+            // (#2292) its bus lane: width and way in the drawing's frame (+1 along, -1 against)
+            if (s.HasBusLane)
+            {
+                Num("busWidth", s.BusDm / 10.0);
+                w.WriteNumber("busTravel", s.BusTravel);
+            }
             w.WriteEndObject();
         }
 
@@ -447,15 +486,19 @@ public static partial class JsonWriter
                     // the two share the road and keep 0.3 m right of the centreline
                     int back = Math.Max(1, (int)at.LanesBackward), fwd = Math.Max(1, (int)at.LanesForward);
                     bool shared = seg.Width < 4.5f;
-                    float leftBike = at.Left.HasLane ? at.Left.BikeDm / 10f : 0f, rightBike = at.Right.HasLane ? at.Right.BikeDm / 10f : 0f;
+                    // (#2292, as LaneGraph.Build since #1107: clear of the edges' bike and bus lanes; a one-way's car lanes beside its bus lane)
+                    float leftBike = at.Left.EdgeLanes, rightBike = at.Right.EdgeLanes;
+                    int oneWayLanes = Math.Max(1, (int)Math.Max(at.LanesForward, at.LanesBackward));
+                    var (oneWayRight, oneWayLane) = (RoadCrossSection.RightLaneOffset(seg.Class, seg.Width, oneWayLanes), RoadCrossSection.LaneWidth(seg.Class));
+                    if (at.OneWay != 0 && (at.Left.HasBusLane || at.Right.HasBusLane)) (oneWayRight, oneWayLane) = RoadCrossSection.OneWayBesideBus(at, seg.Width, oneWayLanes);
                     w.WriteStartObject("carLanes");
                     Num("rightLaneFwd", shared ? 0.3f : RoadCrossSection.TwoWayLaneOffset(seg.Width, rightBike, leftBike, fwd, back), 3);
                     Num("rightLaneBwd", shared ? 0.3f : RoadCrossSection.TwoWayLaneOffset(seg.Width, leftBike, rightBike, back, fwd), 3);
                     w.WriteNumber("lanesFwd", shared ? 1 : fwd);
                     w.WriteNumber("lanesBwd", shared ? 1 : back);
-                    Num("laneWidth", at.OneWay != 0 ? RoadCrossSection.LaneWidth(seg.Class)
+                    Num("laneWidth", at.OneWay != 0 ? oneWayLane
                         : shared ? 0f : RoadCrossSection.TwoWayLaneWidth(seg.Width, leftBike, rightBike, back, fwd), 3);
-                    Num("rightLaneOneWay", RoadCrossSection.RightLaneOffset(seg.Class, seg.Width, Math.Max(at.LanesForward, at.LanesBackward)), 3);
+                    Num("rightLaneOneWay", oneWayRight, 3);
                     Num("speedKmh", LimitKmh(seg), 0);
                     w.WriteEndObject();
                 }
@@ -597,7 +640,7 @@ public static partial class JsonWriter
             return any;
         }
 
-        /// <summary>The group a lane's move goes on: riders the arm's bike group with it (else the cars'), trams and buses their transit group (#1107).</summary>
+        /// <summary>The group a lane's move goes on: riders the arm's bike group with it (else the cars'), trams and buses their transit group (#1107; an Ontario kerb-side bus lane the cars', #2246).</summary>
         private static int LaneGroup(SignalPlan plan, int arm, ApproachLaneKind kind, SignalMoves turn)
         {
             var want = kind switch { ApproachLaneKind.Bike => SignalGroupKind.Bike, ApproachLaneKind.Tram or ApproachLaneKind.Bus => SignalGroupKind.Transit, _ => SignalGroupKind.Car };
@@ -606,7 +649,10 @@ public static partial class JsonWriter
                 for (int g = 0; g < plan.Groups.Count; g++)
                     if (plan.Groups[g].Arm == arm && plan.Groups[g].Kind == want && (want != SignalGroupKind.Transit || plan.Groups[g].Bus == (kind == ApproachLaneKind.Bus))
                         && (plan.Groups[g].Moves & turn) != 0) return g;
-                if (want == SignalGroupKind.Transit) return -1;
+                // (a bus lane whose arm has no bus transit group at all, an Ontario kerb-side one: its buses go on the cars' groups, as
+                // its junction paths do, #2246)
+                if (want == SignalGroupKind.Transit && !(kind == ApproachLaneKind.Bus
+                    && !plan.Groups.Any(x => x.Arm == arm && x is { Kind: SignalGroupKind.Transit, Bus: true }))) return -1;
             }
             return CarGroup(plan, arm, turn);
         }
@@ -650,6 +696,29 @@ public static partial class JsonWriter
                 w.WriteEndArray();
                 w.WriteEndObject();
             }
+            w.WriteEndArray();
+        }
+
+        // ---- pedestrian crossovers (#2231): written only where a region has one ----
+
+        private void Pxos()
+        {
+            if (!r.Tiles.Any(t => t.PointProps.Any(p => p.Type == PointPropType.Pxo))) return;
+            w.WriteStartArray("pxos");
+            foreach (var tile in r.Tiles)
+                foreach (var p in tile.PointProps)
+                {
+                    if (p.Type != PointPropType.Pxo) continue;
+                    w.WriteStartObject();
+                    Xy("at", tile, p.X, p.Z);
+                    // the walk line's direction in the plan (x east, y north) and its length kerb to kerb
+                    Num("heading", Math.Atan2(Math.Cos(p.Heading), -Math.Sin(p.Heading)), 4);   // (Godot heading h faces (-sin h, cos h))
+                    Num("length", p.Height);
+                    w.WriteString("type", ((char)('A' + PxoVariant.Type(p.Variant) - 1)).ToString());
+                    w.WriteBoolean("beacons", PxoVariant.HasBeacons(p.Variant));
+                    Num("yieldLine", PxoRules.YieldLineM);
+                    w.WriteEndObject();
+                }
             w.WriteEndArray();
         }
 
@@ -720,6 +789,8 @@ public static partial class JsonWriter
                     w.WriteString("half", Name(group.Half));
                     w.WriteNumber("qualifies", group.Qualifies);
                     w.WriteNumber("tramSide", group.TransitSide);
+                    // (an Ontario BRT road's left on its own full arrow head, protected only: never "off", #2246; written only where set)
+                    if (group.OwnHead) w.WriteBoolean("ownHead", true);
                     w.WriteStartArray("intervals");
                     foreach (var iv in group.Intervals)
                     {

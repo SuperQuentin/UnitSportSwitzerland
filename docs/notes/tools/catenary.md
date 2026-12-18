@@ -48,6 +48,21 @@ Plan and decisions: `docs/plans/catenary.md`. What is built:
   a pair 0.6 m apart over each direction's rightmost lane (its bus lane where it has one, the lanes as the paint lays them out),
   `CatenaryLine.Trolley` (an older build draws it as a tram wire), 5.5 m over the road, hung from street spans every 30 m like a
   town tram's (shared with a tram's span crossing within half a step). Geneva copy, tiles 2500_1117/1118: 1,096 overlay rows under
-  wire, 141 road pieces, 3.93 km of road. Not across junction cores (the wires stop at the mouths), no frogs or crossings, no
-  poles on the buses (the runtime's).
+  wire, 141 road pieces, 3.93 km of road. No poles on the buses (the runtime's).
+- **Trolleybus wires across junction cores** (#1107, `Network/TrolleyJunctions`, run after `CatenaryPlanner.Plan` in the block):
+  each pair runs in its travel's direction (`Rail.TrolleyPairs`: a two-way road's left pair against the drawing, its right pair
+  with it; a one-way's one pair its way, `Rail.TrolleyWay`). A pair's end with no other pair's start on it within 1 m (a piece cut
+  mid-street goes on) joins an onward pair's start 1-45 m ahead across the core, arriving its way, a turn of at most 115° and never
+  back along its own road, by a quadratic curve through where the two directions meet (straight where they do not), its two wires
+  0.6 m apart, the heights blended. **Which moves**: with the region's trolleybus lines known (`transit_lines.json`,
+  `TransitLine.Trolleybus`, their routes read by `ReadTrolleyRoutes`), only the moves a route makes (it passes within 4 m of the
+  one road's end heading its way, then of the other's start within 90 m further on), plus each end's straightest move under 30°
+  where no line leaves it (the wire runs on along its street); with no lines known, every drivable move. A pair splitting into two
+  or more, or two or more joining into one, gets a **frog** 2.5 m into the core (`CatenarySupportKind.Frog`); a join crossing
+  another join (not sharing its pair) or a tram's wire a **crossing** (`Crossing`, merged within 3 m). Both are written with both
+  ends as walls and no foot, so a build before them draws a short span between wall plates there, never a mast in the core.
+  Drawn: a frog a dark insulated body as wide as the pair, 1.5 m long; a crossing a square frame about 1 m across. Model viewer:
+  "Overhead line - Trolleybus span on facades", "... frog and crossing". Tier 0: `TrolleyJunctionTests`. Stats: the rewrite log's
+  `overhead lines` line (pairs strung, how many for the lines' moves, frogs, crossings).
+  Not done: the pull-offs at a line's terminus, section insulators, OSM's own trolley-wire geometry in a core (rarely mapped).
 - **Not done**: portals and head spans over station track groups (masts between close tracks are skipped); zigzag; tunnel wires; pantographs; OSM electrification; traffic heads on the catenary's spans (the user kept #1037's apart).

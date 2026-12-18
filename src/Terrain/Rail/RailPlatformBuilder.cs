@@ -17,7 +17,8 @@ namespace UnitSport.Terrain.Rail;
 /// between them, the track number at each end (the edge's <c>Ref</c>), and over a <see cref="PlatformFlags.Covered"/> platform a
 /// canopy on a row of columns.</item>
 /// </list>
-/// The station clock is a node (its hands turn) and is not placed here yet.
+/// The station clock is a node (its hands turn): one a platform (<see cref="Clocks"/>), placed with the stops' totems
+/// (<c>StopBuilder.Spots</c>, <c>ChunkNode.SetStops</c>); on an open platform its post is in the mesh here.
 /// </summary>
 public static class RailPlatformBuilder
 {
@@ -244,6 +245,58 @@ public static class RailPlatformBuilder
                 }
             if (p.Has(PlatformFlags.Covered)) Canopy(parts, seg, from, to, e.Offset, width, side, rise);
         }
+        // an open platform's clock stands on a post (a covered one's hangs from the canopy)
+        if (ClockOf(p, tile) is { Stem: 0f } clock)
+            parts.Post(clock.Centre - Vector3.Up * (ClockPost + RailClock.Diameter * 0.5f), ClockPost, 0.12f, RailGeometry.Mast, 8);
+    }
+
+    /// <summary>
+    /// A platform's station clock: its centre, the track's direction there (its faces look along the platform, as SBB hangs
+    /// them) and the stem it hangs from (0: on a post).
+    /// </summary>
+    public readonly record struct ClockSpot(Vector3 Centre, Vector3 Along, float Stem);
+
+    /// <summary>The post of an open platform's clock, up to the clock's lower edge (m), and the stem down from a canopy (m).</summary>
+    public const float ClockPost = 2.9f, ClockStem = 0.9f;
+
+    /// <summary>The tile's station clocks, one a platform long enough for one (<see cref="ClockOf"/>).</summary>
+    public static List<ClockSpot> Clocks(RoadTile tile)
+    {
+        var clocks = new List<ClockSpot>();
+        foreach (var p in tile.Platforms)
+            if (ClockOf(p, tile) is { } c) clocks.Add(c);
+        return clocks;
+    }
+
+    /// <summary>
+    /// A platform's clock: on its middle line over the first edge (the edge the furniture follows), 19 m past a multiple of
+    /// <see cref="BoardEvery"/> from the edge's start nearest its middle, clear of the name boards (30 m past), the benches
+    /// (60 m) and the canopy's columns (4 m past each 10 m); under a canopy hung from it, else on a post. Null on a platform
+    /// with no edge 40 m long in this tile.
+    /// </summary>
+    public static ClockSpot? ClockOf(RoadPlatform p, RoadTile tile)
+    {
+        foreach (var e in p.Edges)
+        {
+            if (e.Segment < 0 || e.Segment >= tile.Segments.Count) continue;
+            var seg = tile.Segments[e.Segment];
+            float from = Mathf.Max(0f, e.From), to = Mathf.Min(Length(seg), e.To);
+            if (to - from < 2f) continue;   // the first edge Dress dresses
+            if (to - from < 40f) return null;
+            float side = e.Side == PlatformSide.Left ? 1f : -1f;
+            float middle = (from + to) * 0.5f;
+            float k = Mathf.Max(0f, Mathf.Round((middle - from - 19f) / BoardEvery));
+            float d = from + 19f + k * BoardEvery;
+            while (d > to - 10f && d - BoardEvery >= from + 19f) d -= BoardEvery;
+            var (at, dir) = Along(seg, d);
+            float rise = RoadPlatform.RailTop + p.Height;
+            var centre = at + Vector3.Up.Cross(dir) * side * (e.Offset + Width(p, e, seg, side) * 0.5f);
+            bool covered = p.Has(PlatformFlags.Covered);
+            // under the canopy's roof (its underside CanopyClear + 0.24 m up), else on top of its post
+            float y = covered ? CanopyClear + 0.24f - ClockStem : ClockPost + RailClock.Diameter * 0.5f;
+            return new ClockSpot(centre + Vector3.Up * (rise + y), dir, covered ? ClockStem : 0f);
+        }
+        return null;
     }
 
     /// <summary>A bench (#2071's) at <paramref name="foot"/>, its seat facing <paramref name="front"/> (the track).</summary>

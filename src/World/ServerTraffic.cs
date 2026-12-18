@@ -42,6 +42,15 @@ public partial class ServerTraffic : Node
     private readonly Func<IEnumerable<FootPlayer>> _bodies;
     private readonly Dictionary<int, Host> _hosts = new();
     private readonly bool _check = CmdArgs.Has("--servertrafficcheck");
+
+    /// <summary>
+    /// Without <see cref="Requested"/> (#2248): hosts only round the bots at the wheel, each sim <see cref="Traffic.RulesOnly"/>, so
+    /// the bots obey the junctions (<c>Bots/BotJunctions</c>) on a server that runs no traffic of its own.
+    /// </summary>
+    public readonly bool RulesOnly = !Requested;
+
+    /// <summary>Whether <paramref name="body"/> is a server-run bot at the wheel of a vehicle (a host's focus in <see cref="RulesOnly"/>).</summary>
+    public static bool BotDriving(FootPlayer body) => body.Bot && body.Vehicle is { IsVehicle: true };
     private readonly double _checkFor = CmdArgs.Double("--servertrafficcheck") ?? 60;
     private double _clock, _reviewAt, _logAt = 5;
     private double _checkStart = -1;
@@ -57,6 +66,8 @@ public partial class ServerTraffic : Node
         /// <summary>The foci in the region's frame (world), and the bodies there (the cars mind them).</summary>
         public readonly List<Vector3> World = new();
         public readonly List<FootPlayer> Bodies = new();
+        /// <summary>The parked and driverless vehicles near its players (#2062 P5): its cars stop short of them too.</summary>
+        public readonly List<Vehicles.VehicleBody> Parked = new();
         /// <summary>Its simulation (#2062 P2): undrawn, on its graphs, round its foci, at 30 Hz; null until its first graphs.</summary>
         public Traffic? Sim;
         internal readonly List<(Vector3 Pos, Vector3 Vel)> Seen = new();
@@ -67,7 +78,7 @@ public partial class ServerTraffic : Node
         public int WantCars, WantRiders, WantTrains, Cars;
 
         public override string ToString() => string.Create(CultureInfo.InvariantCulture,
-            $"region {Region.Id}: {Foci.Count} foci, {(Sim is { } sim ? $"{sim.CarCount} cars, {sim.TrainCount} trains" : "no sim")}, graph {(Graphs is { } g ? $"{g.Roads.Edges.Count} road / {g.Rails.Edges.Count} rail edges from {g.NearLeaves}/{g.Leaves} leaves, read {g.ReadMs:F0} ms, built {g.BuildMs:F0} ms" : Building ? "building" : "none")}"
+            $"region {Region.Id}: {Foci.Count} foci, {(Sim is { } sim ? $"{sim.CarCount} cars, {sim.TrainCount} trains, {sim.TramCount} trams" : "no sim")}, graph {(Graphs is { } g ? $"{g.Roads.Edges.Count} road / {g.Rails.Edges.Count} rail / {g.Trams.Edges.Count} tram edges from {g.NearLeaves}/{g.Leaves} leaves, read {g.ReadMs:F0} ms, built {g.BuildMs:F0} ms" : Building ? "building" : "none")}"
                 + $" ({Builds} builds), budget cars {Cars} (wanted {WantCars}), riders {WantRiders}, trains {WantTrains}");
     }
 
@@ -97,14 +108,46 @@ public partial class ServerTraffic : Node
         if (_check) CheckTick();
     }
 
+    /// <summary>How far from a region's players a parked vehicle is an obstacle to its cars (m): within their traffic's reach.</summary>
+    private const float ParkedRange = 400f;
+
+    /// <summary>A parked vehicle's ends from its middle (m), as obstacles: a car's, a bus's a little longer.</summary>
+    private const float ParkedHalf = 2.2f, ParkedSide = 0.9f;
+
+    /// <summary>
+    /// Every vehicle body on the server stands or rolls with nobody at its wheel (a driven one is its driver's body, already an
+    /// obstacle): each joins the obstacles of the region whose players it is near, so the server's cars stop short of a car left on
+    /// the road as a client's own traffic does (#2062 P5).
+    /// </summary>
+    private void ParkedNear()
+    {
+        if (Vehicles.VehicleManager.Instance is not { } manager) return;
+        float r2 = ParkedRange * ParkedRange;
+        foreach (var child in manager.GetChildren())
+        {
+            if (child is not Vehicles.VehicleBody vb || !vb.IsInsideTree()) continue;
+            var at = vb.Global;
+            foreach (var h in _hosts.Values)
+            {
+                if (h.World.Count == 0) continue;
+                var w = h.Region.Origin.ToWorld(at);
+                bool near = false;
+                foreach (var f in h.World)
+                    if (f.DistanceSquaredTo(w) < r2) { near = true; break; }
+                if (near) { h.Parked.Add(vb); break; }
+            }
+        }
+    }
+
     /// <summary>Every second: the foci per region, the hosts made and dropped, builds started, the budget.</summary>
     private void Review()
     {
         if (ServerRegions.Instance is not { } regions) return;
-        foreach (var h in _hosts.Values) { h.Foci.Clear(); h.Flat.Clear(); h.World.Clear(); h.Bodies.Clear(); }
+        foreach (var h in _hosts.Values) { h.Foci.Clear(); h.Flat.Clear(); h.World.Clear(); h.Bodies.Clear(); h.Parked.Clear(); }
         foreach (var body in _bodies())
         {
             if (!IsInstanceValid(body) || !body.IsInsideTree()) continue;
+            if (RulesOnly && !BotDriving(body)) continue;
             var region = body.Region ?? regions.Main;
             if (region.Body != BodyId.Earth) continue;
             var at = body.Global;
@@ -116,6 +159,7 @@ public partial class ServerTraffic : Node
             host.World.Add(w);
             host.Bodies.Add(body);
         }
+        ParkedNear();
         var live = regions.All.Select(r => r.Id).ToHashSet();
         foreach (var id in _hosts.Keys.ToList())
         {
@@ -142,7 +186,7 @@ public partial class ServerTraffic : Node
             if (!h.Building && h.Foci.Count > 0 && NeedsBuild(h)) StartBuild(h);
         }
         var got = TrafficRings.Split(CarCap, want);
-        for (int i = 0; i < hosts.Length; i++) hosts[i].Cars = got[i];
+        for (int i = 0; i < hosts.Length; i++) hosts[i].Cars = RulesOnly ? 0 : got[i];
     }
 
     private static bool NeedsBuild(Host h)
@@ -175,7 +219,7 @@ public partial class ServerTraffic : Node
                 if (built != null)
                 {
                     h.Graphs = built;
-                    RunSim(h).UseGraphs(built.Roads, built.Rails);
+                    RunSim(h).UseGraphs(built.Roads, built.Rails, built.Trams);
                 }
                 if (_check && built != null) GD.Print($"[servertraffic] {h}");
             }).CallDeferred();
@@ -186,10 +230,12 @@ public partial class ServerTraffic : Node
     private Traffic RunSim(Host h)
     {
         if (h.Sim is { } sim && IsInstanceValid(sim)) return sim;
+        if (!RulesOnly) LoadBusLines();
         var traffic = new Traffic(null!, h.Region.Origin)
         {
             Name = $"Traffic{h.Region.Id}",
             Drawn = false,
+            RulesOnly = RulesOnly,
             TickEvery = 2,
             ClockSteps = true,
             Focus = () => h.World.Count > 0 ? h.World[0] : null,
@@ -200,14 +246,48 @@ public partial class ServerTraffic : Node
             {
                 h.Seen.Clear();
                 foreach (var b in h.Bodies)
-                    if (IsInstanceValid(b)) h.Seen.Add((h.Region.Origin.ToWorld(b.Global), b.WorldVelocity));
+                    // a rider aboard a traffic bus (#2105 B1b) is in it, not in its way
+                    if (IsInstanceValid(b) && !b.DeckOn.StartsWith(DeckHosts.Prefix)) h.Seen.Add((h.Region.Origin.ToWorld(b.Global), b.WorldVelocity));
+                // a vehicle as its middle and its four corners: the sims' obstacles are points (made for people), which a car
+                // stands short of or pulls round; for the middle alone it closed to it and pulled past through its body
+                foreach (var v in h.Parked)
+                {
+                    if (!IsInstanceValid(v)) continue;
+                    var at = h.Region.Origin.ToWorld(v.Global);
+                    var along = v.GlobalBasis.Z with { Y = 0 };
+                    along = along.LengthSquared() > 1e-6f ? along.Normalized() : Vector3.Forward;
+                    var across = new Vector3(-along.Z, 0f, along.X);
+                    h.Seen.Add((at, Vector3.Zero));
+                    foreach (float a in (ReadOnlySpan<float>)[-ParkedHalf, ParkedHalf])
+                        foreach (float b in (ReadOnlySpan<float>)[-ParkedSide, ParkedSide])
+                            h.Seen.Add((at + along * a + across * b, Vector3.Zero));
+                }
                 return h.Seen;
             },
         };
+        // its buses boarded by the transit contract (#2105 B1b)
+        TrafficTransit.Attach(traffic, h.Region.Id, h.Region.Origin);
         // in its region's world (its own frame and space), or the server's main one
         (h.Region.Root as Node ?? this).AddChild(traffic);
         h.Sim = traffic;
         return traffic;
+    }
+
+    private static bool _busLinesLoaded;
+
+    /// <summary>
+    /// The timetabled bus (#2062 P6) and tram (P4) lines the sims run: <c>transit_lines.json</c> beside the tiles, as every client
+    /// reads it (so a line's index means the same line on every peer), or the fixture's bus line (<c>--busline fixture|trolley</c>).
+    /// </summary>
+    private static void LoadBusLines()
+    {
+        if (_busLinesLoaded) return;
+        _busLinesLoaded = true;
+        var lines = BusLinesFromTransit.Load(TerrainPaths.FindTransitDirs(TerrainPaths.FindChunkDir()));
+        Traffic.BusLines = lines.Where(l => l.Mode == TransitMode.Bus).ToList();
+        Traffic.TramLines = lines.Where(l => l.Mode == TransitMode.Tram).ToList();
+        BusProbe.UseFixtureLineIfAsked();
+        GD.Print($"[servertraffic] {Traffic.BusLines.Count} timetabled bus lines, {Traffic.TramLines.Count} tram lines");
     }
 
     // ---- --servertrafficcheck ----
