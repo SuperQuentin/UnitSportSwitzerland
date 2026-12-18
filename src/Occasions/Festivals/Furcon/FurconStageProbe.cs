@@ -266,7 +266,21 @@ public partial class FurconStageProbe : ChatProbe
         }).ToList();
         Expect(moved.All(m => m > 1f), $"the beams' spots sweep the floor ({string.Join(" ", moved.Select(m => m.ToString("F1", CultureInfo.InvariantCulture)))} m in 0.6 s)");
         bool rat = CdLibrary.Instance is { RatBeatId: >= 0 } lib && lib.Find(lib.RatBeatId) != null;
-        if (rat) Expect(await Until(() => stage.MusicOn, 5), "and the music plays");
+        if (rat)
+        {
+            Expect(await Until(() => stage.MusicOn, 5), "and the music plays");
+            // from the DJ booth beside the stage (its place on the stage node: the speaker itself is top level and moves to where it is heard from), at full volume over the whole room, and danceable in its far corner (note 2)
+            var sp = stage.Speaker!;
+            var booth = _hotel.Furniture.FirstOrDefault(p => p.Floor == _floor && p.Type == FurnitureType.DjBooth && _hotel.Floors[_floor].Rooms[_roomIdx].Holds(p.X, p.Z));
+            var room = _hotel.Floors[_floor].Rooms[_roomIdx];
+            Expect(booth != null && new Vector2(sp.SourceOffset.X - booth.X, sp.SourceOffset.Z - booth.Z).Length() < 0.1f, FormattableString.Invariant($"the music comes from the DJ booth (speaker at {sp.SourceOffset.X:F1}, {sp.SourceOffset.Z:F1} in the plan, booth {(booth == null ? "none" : $"at {booth.X:F1}, {booth.Z:F1}")})"));
+            float half = new Vector2(room.X1 - room.X0, room.Z1 - room.Z0).Length() / 2;
+            Expect(sp.UnitSize >= half - 0.01f && sp.MaxDistance > 2 * half, FormattableString.Invariant($"it fills the room: full volume within {sp.UnitSize:F1} m (half the room's diagonal {half:F1}), heard to {sp.MaxDistance:F0} m"));
+            var corner = stage.ToGlobal(new Vector3(room.X0 + 0.6f, _hotel.FloorY(_floor) + 0.9f, room.Z0 + 0.6f));
+            var far = stage.ToGlobal(new Vector3(room.X1 - 0.6f, _hotel.FloorY(_floor) + 0.9f, room.Z1 - 0.6f));
+            var farther = corner.DistanceTo(sp.GlobalPosition) > far.DistanceTo(sp.GlobalPosition) ? corner : far;
+            Expect(stage.Music(farther, 1f) != null, FormattableString.Invariant($"the room's far corner ({farther.DistanceTo(sp.GlobalPosition):F1} m from the speaker) dances to it"));
+        }
         else GD.Print($"{Log} (no rat beat CD in this world: the speaker is not checked)");
         svc.Hour = () => 12;
         svc.Tick();

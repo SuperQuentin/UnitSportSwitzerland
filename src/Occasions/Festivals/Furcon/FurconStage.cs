@@ -81,6 +81,9 @@ public partial class FurconStage : Node3D
         return t.Origin + dir * ((floorY - t.Origin.Y) / dir.Y);
     }
 
+    /// <summary>The ballroom's speaker (checks): where the music comes from, null before the rat beat is known.</summary>
+    public RadioSpeaker? Speaker => _speaker;
+
     /// <summary>The stage's frame in the plan (checks, the net probe).</summary>
     public StageGeo Geo => _geo;
 
@@ -319,22 +322,40 @@ public partial class FurconStage : Node3D
         foreach (var (pivot, _, _) in _heads) pivot.Visible = on;
     }
 
+    /// <summary>
+    /// Where the party's music comes from, in the plan: over the DJ booth (beside the stage), else over the stage's front edge. It used to be the puppet
+    /// booth's place at the back of the deck with a boombox's reach (full volume within 3 m, a quarter at 12): from the far end of a 22 m room it sounded
+    /// far off, up on the stage (playtest of 18 Dec 2026, note 2).
+    /// </summary>
+    public Vector3 MusicFrom()
+    {
+        if (_layout.Furniture.FirstOrDefault(p => p.Floor == _floor && p.Type == FurnitureType.DjBooth && _room.Holds(p.X, p.Z)) is { } booth)
+            return new Vector3(booth.X, _layout.FloorY(_floor) + booth.H + 0.6f, booth.Z);
+        var (fx, fz) = _geo.ToPlan(0, _geo.Depth / 2);
+        return new Vector3(fx, _deckY + 2.0f, fz);
+    }
+
+    /// <summary>The room's half diagonal, m: within it the music plays at full volume (a PA's, not a boombox's), so it fills the floor and the room.</summary>
+    public float MusicFull => Math.Max(6f, new Vector2(_room.X1 - _room.X0, _room.Z1 - _room.Z0).Length() / 2);
+
     private void EnsureSpeaker()
     {
         if (_speaker != null && IsInstanceValid(_speaker)) return;
         if (CdLibrary.Instance is not { RatBeatId: >= 0 } lib || lib.Find(lib.RatBeatId) is not { } cd) return;
-        var (bx, bz) = _geo.Booth;
-        _speaker = ChurchRadios.SpeakerAt(this, new Vector3(bx, _deckY + 2.0f, bz));
-        _speaker.Name = "StageSpeaker";
+        _speaker = new RadioSpeaker { Name = "StageSpeaker", Position = MusicFrom(), Unit = MusicFull, Reach = MusicFull * 2 + 20f, Volume = 0.8f };
+        AddChild(_speaker);
         _speaker.CdId = cd.Id;
         _speaker.Length = cd.Duration;
     }
 
-    /// <summary>The stage's rat beat as music to dance to near a point (a provider of <see cref="RadioManager.NearestMusic"/>), or null while silent.</summary>
+    /// <summary>
+    /// The stage's rat beat as music to dance to at a point (a provider of <see cref="RadioManager.NearestMusic"/>), or null while silent: anywhere in the
+    /// ballroom, whatever the distance to the speaker, and outside it within <paramref name="radius"/> of the speaker.
+    /// </summary>
     public RadioManager.Music? Music(Vector3 point, float radius)
     {
         if (_speaker == null || !IsInstanceValid(_speaker) || !_speaker.On || !_speaker.IsInsideTree()) return null;
-        if (_speaker.GlobalPosition.DistanceTo(point) > radius || CdLibrary.Instance?.Find(_speaker.CdId) == null) return null;
+        if (!InRoom(point) && _speaker.GlobalPosition.DistanceTo(point) > radius || CdLibrary.Instance?.Find(_speaker.CdId) == null) return null;
         return new RadioManager.Music(_speaker, _speaker.CdId, _speaker.StartedAt);
     }
 
@@ -363,9 +384,12 @@ public partial class FurconStage : Node3D
 
     // ---- E: sign up at the stand, cheer in the room --------------------------------------------------------------
 
-    public bool InRoom(FootPlayer p)
+    public bool InRoom(FootPlayer p) => InRoom(p.GlobalPosition);
+
+    /// <summary>A world point is in the ballroom: over its floor, within a storey of it.</summary>
+    public bool InRoom(Vector3 world)
     {
-        var l = ToLocal(p.GlobalPosition);
+        var l = ToLocal(world);
         return _room.Holds(l.X, l.Z) && Mathf.Abs(l.Y - _layout.FloorY(_floor)) < _layout.StoreyHeight;
     }
 
