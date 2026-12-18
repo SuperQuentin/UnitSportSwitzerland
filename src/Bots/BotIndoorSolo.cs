@@ -110,13 +110,16 @@ public partial class BotIndoorSolo : Node
         var me = _me()!;
         var im = InteriorManager.Instance!;
         var crowd = new BotDoorCrowd(me, door, bots, Seconds);
+        // the rescues of the bot looked at: the crowd's other bots are let out meanwhile too, and BotVisit.Rescues counts theirs (one of them during the 90 s on the ledge
+        // failed the check 4 runs in 5)
+        int RescuesOf(FootPlayer b) => BotDirector.Instance!.All.FirstOrDefault(x => x.Body == b) is { } x ? BotVisit.RescuesOf(x.Id) : 0;
         FootPlayer? Inside() => bots().FirstOrDefault(b => b.Indoors && im.BuiltLink(door) is { } l && b.InteriorKey == l.Plan && (l.Inside.AffineInverse() * b.GlobalPosition).Z < -1.5f);
 
         crowd.PutBefore(3f);
         if (!await crowd.Ready(60) || await crowd.Walk(true, 1.2f) != null) { Expect(false, "the player stands inside to watch"); return; }
         FootPlayer? bot = null;
         if (!await Until(() => (bot = Inside()) != null, 120)) { Expect(false, "a bot is inside"); return; }
-        int let = BotVisit.Rescues;
+        int let = RescuesOf(bot!), all = BotVisit.Rescues;
         var cage = Cage(bot!.GlobalPosition, 0.45f);
         float jump = 0;
         var was = bot.GlobalPosition;
@@ -131,7 +134,7 @@ public partial class BotIndoorSolo : Node
         bool gotOut = await Until(() => !bot.Indoors, 300);
         GetTree().PhysicsFrame -= Track;
         cage.QueueFree();
-        Expect(gotOut && BotVisit.Rescues > let, $"a bot walled in inside is let out ({(gotOut ? "out" : "still in")} after {GameClock.Now - t0:F0} s)");
+        Expect(gotOut && RescuesOf(bot) > let, $"a bot walled in inside is let out ({(gotOut ? "out" : "still in")} after {GameClock.Now - t0:F0} s, {RescuesOf(bot) - let} times; {BotVisit.Rescues - all} bots in all)");
         Expect(jump < 0.1f, $"in the player's sight, and it never jumps ({jump:F2} m more than a step)");
 
         crowd.PutBefore(3f);
@@ -145,14 +148,15 @@ public partial class BotIndoorSolo : Node
         bot.GlobalPosition = ledge + Vector3.Up * 0.05f;
         bot.ResetPhysicsInterpolation();
         me.CrossDoor(plan, ledge + new Vector3(0.8f, 0.05f, 0.8f), 0, Basis.Identity);
-        let = BotVisit.Rescues;
+        (let, all) = (RescuesOf(bot), BotVisit.Rescues);
         await Seconds(90);
-        Expect(bot.GlobalPosition.DistanceTo(ledge) < 3 && BotVisit.Rescues == let, $"a bot off every way is not moved while the player sees it ({bot.GlobalPosition.DistanceTo(ledge):F1} m off after 90 s)");
+        Expect(bot.GlobalPosition.DistanceTo(ledge) < 3 && RescuesOf(bot) == let,
+            $"a bot off every way is not moved while the player sees it ({bot.GlobalPosition.DistanceTo(ledge):F1} m off after 90 s, let out {RescuesOf(bot) - let} times; other bots {BotVisit.Rescues - all - (RescuesOf(bot) - let)})");
         crowd.PutBefore(25f, 25f);
         t0 = GameClock.Now;
         gotOut = await Until(() => !bot.Indoors, 240);
         cage.QueueFree();
-        Expect(gotOut && BotVisit.Rescues > let, $"and is put at the door and walks out once nobody does ({(gotOut ? "out" : "still in")} after {GameClock.Now - t0:F0} s)");
+        Expect(gotOut && RescuesOf(bot) > let, $"and is put at the door and walks out once nobody does ({(gotOut ? "out" : "still in")} after {GameClock.Now - t0:F0} s)");
     }
 
     /// <summary>Four walls (and a floor) round a point.</summary>

@@ -95,6 +95,10 @@ client A in a window keeps 5 m behind the bot and saves its last frames before i
 client among remote copies (`BotDoorCrowd`). A bot on a visit passes through other bodies (`FootPlayer.PassingDoor`), and the local player through a bot at a street door
 (`InteriorManager.BotGivesWay`): solid, a crowd at a doorway one body wide held for ever. `BeforeMove` is the local player's only; a bot crosses by `BotPass`.
 The quick one ends with `--botstuck` (alone with that flag): a bot walled in inside is walked out without a jump, and one on a ledge no way leads to stays while the player looks and is put at the door once they are gone.
+  Both count that bot's own let-outs (`BotVisit.RescuesOf(id)`): `BotVisit.Rescues` is every bot's, and the crowd's others are let out meanwhile (3-4 during the 90 s on the
+  ledge in 2 runs of 8), which read as the ledge bot moved while seen; the first half passed on another bot's let-out too.
+- **A way's point is reached at its own height** (`BotVisit.LegHeight`, 1 m, #2342): a way asked from a ledge starts at the surface's point under it; taken as reached at once,
+  it set the count of tries back on every new way, and the last resort never came. Seen once the check counted the ledge bot's own let-outs.
 
 `--furconbots --botsoak` (real tiles, by hand, headless with `--fixed-fps 60`: the game's own 1/60 s steps as fast as the machine goes): the convention's crowd of 30 for `--botsoak-seconds` (7200)
 of game time while the programme goes round; fails on a bot inside that keeps within 1.5 m for over a minute away from its goal (`JAM`) or is over 300 s on one way (`SLOW`).

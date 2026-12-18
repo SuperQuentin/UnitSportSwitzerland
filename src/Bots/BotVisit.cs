@@ -26,6 +26,11 @@ public sealed class BotVisit
     /// <summary>How often the last resort let a hopelessly stuck bot out of a building (checks).</summary>
     public static int Rescues { get; private set; }
 
+    private static readonly Dictionary<long, int> RescuesBy = new();
+
+    /// <summary>How often the last resort let the bot <paramref name="id"/> out (checks: <see cref="Rescues"/> counts every bot's, and a crowd's others are let out meanwhile).</summary>
+    public static int RescuesOf(long id) => RescuesBy.GetValueOrDefault(id);
+
     private Phase _phase;
     private double _phaseAt = double.NaN;
     private string? _door;
@@ -41,6 +46,8 @@ public sealed class BotVisit
     /// <summary>Times it made no headway since the last leg reached; every fourth it steps aside a moment, and a walk in is given up at the twelfth (#2342).</summary>
     private int _noHeadway;
     private const int StepAside = 4, GiveUpWalk = 12, GiveUpBack = 6;
+    /// <summary>How far above or below a point of its way a body may stand and have reached it, m: a stair's steps, never a floor.</summary>
+    private const float LegHeight = 1f;
     private double _asideUntil;
     private Vector3 _aside;
     /// <summary>It keeps to the right of a doorway wide enough, so the ones going in and the ones coming out pass.</summary>
@@ -351,9 +358,10 @@ public sealed class BotVisit
                 }
                 // along the surface's points, straight: the path keeps clear of walls and furniture by construction, and
                 // MoveTo's 2.2 m wall ray met a wall before nearly every corner and followed it off the path. No headway in
-                // 2 s: the way asked again from where it stands
+                // 2 s: the way asked again from where it stands. A point is reached at its own height: a way asked from a ledge off the surface starts at the
+                // surface's point under it, and taking that as reached at once set the count of tries back each time, so the last resort never came (#2342)
                 var pos = body.GlobalPosition;
-                if (Flat(_route[_leg] - pos) < 0.35f) { _leg++; _noHeadway = 0; _bestAt = now; _best = float.MaxValue; return false; }
+                if (Flat(_route[_leg] - pos) < 0.35f && Mathf.Abs(_route[_leg].Y - pos.Y) < LegHeight) { _leg++; _noHeadway = 0; _bestAt = now; _best = float.MaxValue; return false; }
                 float d = Flat(_route[_leg] - pos);
                 if (d < _best - 0.2f) (_best, _bestAt) = (d, now);
                 else if (now - _bestAt > 2)
@@ -409,6 +417,7 @@ public sealed class BotVisit
         else if (BotDirector.Instance?.Unseen(bot, link.Inside * new Vector3(0, 0, -0.8f), _door!) == true) { im.BotPutAtDoor(body, _door!); how = "put at the door, unseen"; }
         else return;
         Rescues++;
+        RescuesBy[bot.Id] = RescuesOf(bot.Id) + 1;
         GD.Print($"[bots] {body.Name} \"{bot.Profile.Name}\" cannot get back to {_door}: {how}");
     }
 
