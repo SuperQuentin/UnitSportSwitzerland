@@ -11,6 +11,14 @@ public static partial class HumanMeshBuilder
 {
     private static MeshInstance3D Figure(ArrayMesh mesh) => ModelViewer.Shaded(mesh, figure: true);
 
+    // a fursuit's figure: with its own paint material (FursuitPaint, #2178)
+    private static MeshInstance3D SuitFigure(Fursuit suit, int rider = 1, Headwear hat = Headwear.None)
+    {
+        var node = Figure(Build(HumanPalette.ForRider(rider) with { Fursuit = suit }, hat: hat));
+        node.MaterialOverride = FursuitPaint.MaterialFor(suit);
+        return node;
+    }
+
     private static IEnumerable<(string, Func<Node3D>)> Each<T>(IEnumerable<T> values, Func<T, int, ArrayMesh> build) =>
         values.Select((v, i) => (v!.ToString()!, (Func<Node3D>)(() => Figure(build(v, i)))));
 
@@ -39,6 +47,12 @@ public static partial class HumanMeshBuilder
         yield return ("Swimming", () => Skinned(plain, f => PoseSwim(f, SwimStyle.Crawl, 0.3f)));
         yield return ("Wall climbing", () => Skinned(plain, f => PoseWallClimb(f, 0.05f, 0f)));
         yield return ("Climb-jump", () => Skinned(plain, f => PoseWallClimb(f, 0.3f, 1f)));
+        yield return ("Lying behind a rifle", () =>
+        {
+            var figure = Skinned(plain, PoseProne);   // laid down as FootPlayer.PoseProne lays it
+            figure.Transform = new Transform3D(new Basis(Vector3.Right, -Mathf.Pi / 2f), new Vector3(0f, 0.12f, 0.8f));
+            return figure;
+        });
         yield return ("Robe, running", () => Skinned(Wearing(GarmentShape.Robe, 4), f => PoseStride(f, 4.6f, 0.3f)));
         yield return ("Dress, seated", () => Skinned(Wearing(GarmentShape.Dress, 5), f => PoseDriver(f, kart, 0f, 0.3f, 0f)));
         yield return ("Ruffle, running", () => Skinned(Wearing(GarmentShape.RuffleMini, 6), f => PoseStride(f, 4.6f, 0.6f)));
@@ -88,6 +102,46 @@ public static partial class HumanMeshBuilder
             return node;
         })));
 
+    // #2556: the stage makeup preset with the stage expressions, then the same expressions on the small-eyed preset
+    [Showcase("Faces", "Stage")]
+    private static IEnumerable<(string, Func<Node3D>)> ShowcaseStageFaces()
+    {
+        var stage = new[] { Face.FaceExpression.Neutral, Face.FaceExpression.Scream, Face.FaceExpression.Belt, Face.FaceExpression.Snarl };
+        foreach (var e in stage)
+            yield return ($"{Face.FaceGenome.PresetName(Face.FaceGenome.PresetCount - 1)} {e}", () =>
+            {
+                var node = Figure(Build(HumanPalette.ForRider(3).With(Appearance.Default with { Face = Face.FaceGenome.PresetCount - 1, Hair = HairStyle.None })));
+                Face.FaceAnimator.Apply(node, Face.FaceExpressions.Of(e));
+                return node;
+            });
+    }
+
+    // the held faces' effects over the head (#2168): each face that has some, its effects at the head's mount;
+    // then a few held over a wheel dance, as a player shows them
+    [Showcase("Faces", "Head fx")]
+    private static IEnumerable<(string, Func<Node3D>)> ShowcaseHeadFx()
+    {
+        foreach (var e in Enum.GetValues<Face.FaceExpression>().Where(e => Face.HeldFaces.HeadFxOf(e) != Face.HeadFx.None))
+            yield return ($"{e} ({Face.HeldFaces.HeadFxOf(e)})", () => WithHeadFx(
+                Figure(Build(HumanPalette.ForRider(3).With(Appearance.Default with { Hair = HairStyle.None }))),
+                e, MountsForPose(HumanPose.Standing).Head));
+        foreach (var (e, emote, rider) in new[] { (Face.FaceExpression.InLove, 12, 1), (Face.FaceExpression.Angry, 16, 2), (Face.FaceExpression.Sleepy, 10, 5) })
+        {
+            var dance = new DanceParams(Audio.Cd.MusicStyle.Pop, EmoteMoves + emote, 0.25f, 0.25f, 0, 1f);
+            yield return ($"{e} dancing {EmoteName(emote)}", () => WithHeadFx(
+                Figure(BuildStride(HumanPalette.ForRider(rider), 0f, 0f, dance: dance)), e, MountsFor(0f, 0f, dance: dance).Head));
+        }
+    }
+
+    private static Node3D WithHeadFx(MeshInstance3D figure, Face.FaceExpression e, Vector3 head)
+    {
+        Face.FaceAnimator.Apply(figure, Face.FaceExpressions.Of(e));
+        var fx = new Face.HeadFxNode { Position = head };
+        fx.Show(Face.HeldFaces.HeadFxOf(e));
+        figure.AddChild(fx);
+        return figure;
+    }
+
     [Showcase("Faces", "Seeded")]
     private static IEnumerable<(string, Func<Node3D>)> ShowcaseSeededFaces() =>
         Enumerable.Range(0, 8).Select(i => ($"seed {i}", (Func<Node3D>)(() =>
@@ -123,6 +177,144 @@ public static partial class HumanMeshBuilder
             var bare = new AlienLook(Appearance.SkinNames[skin], Aliens.Look(skin), []);
             yield return (bare.Name, () => Figure(Build(HumanPalette.ForRider(0).With(bare.Looks))));
         }
+    }
+
+    // #2178: the fursuits, head types x legs, the builds and a few colourings; the species parts come with the next slice
+    [Showcase("Fursuits")]
+    private static IEnumerable<(string, Func<Node3D>)> ShowcaseFursuits() =>
+        Fursuits.All().Select((f, i) => (f.Name, (Func<Node3D>)(() => SuitFigure(f.Suit, i))));
+
+    // the named presets (#2178): ten species
+    [Showcase("Fursuits", "Preset")]
+    private static IEnumerable<(string, Func<Node3D>)> ShowcaseFursuitPresets() =>
+        Fursuits.Presets.Select((f, i) => (f.Name, (Func<Node3D>)(() => SuitFigure(f.Suit, i))));
+
+    // one part at a time on the kemono fox with no paint, so a new enum value shows by itself
+    private static Fursuit PlainSuit() => Fursuits.Presets[0].Suit.WithLayers([]);
+
+    private static IEnumerable<(string, Func<Node3D>)> FursuitPart<T>(Func<Fursuit, T, Fursuit> with) where T : struct, Enum =>
+        Enum.GetValues<T>().Select((v, i) => (v.ToString(), (Func<Node3D>)(() => SuitFigure(with(PlainSuit(), v), i))));
+
+    // #2168: the expressions on the three fursuit eyes (kemono, toon, snout): lids, growth and drawn eyes on huge eyes
+    [Showcase("Fursuits", "Expression")]
+    private static IEnumerable<(string, Func<Node3D>)> ShowcaseFursuitExpressions()
+    {
+        var moods = new[]
+        {
+            Face.FaceExpression.Happy, Face.FaceExpression.Angry, Face.FaceExpression.Sad, Face.FaceExpression.Smug,
+            Face.FaceExpression.Surprised, Face.FaceExpression.Shocked, Face.FaceExpression.Sleepy, Face.FaceExpression.Excited,
+        };
+        foreach (byte eyes in new byte[] { 1, 2, 3 })
+            foreach (var e in moods)
+                yield return ($"{(eyes == 1 ? "kemono" : eyes == 2 ? "toon" : "snout")} {e}", () =>
+                {
+                    var node = SuitFigure(new Fursuit(PlainSuit()) { EyeShape = eyes });
+                    Face.FaceAnimator.Apply(node, Face.FaceExpressions.Of(e));
+                    return node;
+                });
+    }
+
+    [Showcase("Fursuits", "Ears")]
+    private static IEnumerable<(string, Func<Node3D>)> ShowcaseFursuitEars() => FursuitPart<FursuitEars>((s, v) => s.With(ears: v));
+
+    [Showcase("Fursuits", "Muzzles")]
+    private static IEnumerable<(string, Func<Node3D>)> ShowcaseFursuitMuzzles() => FursuitPart<FursuitMuzzle>((s, v) => s.With(muzzle: v));
+
+    [Showcase("Fursuits", "Tails")]
+    private static IEnumerable<(string, Func<Node3D>)> ShowcaseFursuitTails() => FursuitPart<FursuitTail>((s, v) => s.With(tail: v));
+
+    [Showcase("Fursuits", "Tufts")]
+    private static IEnumerable<(string, Func<Node3D>)> ShowcaseFursuitTufts() => FursuitPart<FursuitTufts>((s, v) => s.With(tufts: v));
+
+    [Showcase("Fursuits", "Paws")]
+    private static IEnumerable<(string, Func<Node3D>)> ShowcaseFursuitPaws() => FursuitPart<FursuitPaws>((s, v) => s.With(paws: v));
+
+    // each pattern over the whole body in a dark colour, and the tips one on the legs and arms
+    [Showcase("Fursuits", "Patterns")]
+    private static IEnumerable<(string, Func<Node3D>)> ShowcaseFursuitPatterns() =>
+        Enum.GetValues<FursuitPattern>().Select((v, i) => (v.ToString(), (Func<Node3D>)(() =>
+        {
+            var dark = new Rgb(40, 30, 40);
+            var layers = v == FursuitPattern.Tips
+                ? new[] { new PaintLayer(FursuitRegion.Legs, v, dark, 5, 0, true), new PaintLayer(FursuitRegion.Arms, v, dark, 3, 0, true), new PaintLayer(FursuitRegion.Tail, v, dark, 3, 0, true) }
+                : [new PaintLayer(FursuitRegion.WholeBody, v, dark, 6, 0, true)];
+            return SuitFigure(PlainSuit().WithLayers(layers), i);
+        })));
+
+    // the three head types side by side (the model viewer's front and 3/4 views judge them together)
+    [Showcase("Fursuits", "Sheet")]
+    private static IEnumerable<(string, Func<Node3D>)> ShowcaseFursuitSheet()
+    {
+        foreach (var legs in Enum.GetValues<FursuitLegs>())
+            yield return ($"Head types, {legs}", () =>
+            {
+                var row = new Node3D();
+                int i = 0;
+                foreach (var head in Enum.GetValues<FursuitHead>())
+                {
+                    var suit = Fursuits.Make(head, legs, FursuitBuild.Standard, head switch { FursuitHead.Kemono => Fursuits.Orange, FursuitHead.Toonie => Fursuits.Pink, _ => Fursuits.Grey }, Fursuits.Cream);
+                    var figure = Figure(Build(HumanPalette.ForRider(i) with { Fursuit = suit }));
+                    figure.Position = new Vector3((i - 1) * 0.85f, 0f, 0f);
+                    row.AddChild(figure);
+                    i++;
+                }
+                return row;
+            });
+    }
+
+    [Showcase("Fursuits", "Dressed")]
+    private static IEnumerable<(string, Func<Node3D>)> ShowcaseFursuitsDressed()
+    {
+        var suit = Fursuits.Make(FursuitHead.Kemono, FursuitLegs.Digitigrade, FursuitBuild.Padded, Fursuits.Orange, Fursuits.Cream);
+        yield return ("Witch hat", () => Figure(Build(HumanPalette.ForRider(1) with { Fursuit = suit }, hat: Headwear.WitchHat)));
+        yield return ("Walking", () => Figure(BuildStride(HumanPalette.ForRider(1) with { Fursuit = suit }, 1.4f, 0.25f)));
+        yield return ("Running", () => Figure(BuildStride(HumanPalette.ForRider(1) with { Fursuit = suit }, 5f, 0.25f)));
+        yield return ("Skinned, walking", () => Skinned(HumanPalette.ForRider(1) with { Fursuit = suit }, f => PoseStride(f, 1.6f, 0.3f)));
+        yield return ("Skinned, aiming", () => Skinned(HumanPalette.ForRider(1) with { Fursuit = suit }, f => PoseStride(f, 1.6f, 0.7f, ItemArmPose.ShoulderAim, 1f)));
+        var jeans = Garments.All.FirstOrDefault(g => g.Shape == GarmentShape.Pants);
+        var tee = Garments.All.FirstOrDefault(g => g.Shape == GarmentShape.TShirt);
+        var shoes = Garments.All.FirstOrDefault(g => g.Shape == GarmentShape.Sneakers);
+        if (jeans != null && tee != null && shoes != null)
+            yield return ("T-shirt, jeans and sneakers", () => Figure(Build(HumanPalette.ForRider(2) with
+            {
+                Fursuit = suit, Outfit = Outfit.Empty.With(tee.Slot, tee.Code).With(jeans.Slot, jeans.Code).With(shoes.Slot, shoes.Code),
+            })));
+        // leg garments follow the digitigrade curve (#2178): shorts over thigh-highs, cargo pockets over combat boots
+        var shorts = Garments.All.FirstOrDefault(g => g.Shape == GarmentShape.Shorts);
+        var cargo = Garments.All.FirstOrDefault(g => g.Shape == GarmentShape.Cargo);
+        var thighs = Garments.All.FirstOrDefault(g => g.Shape == GarmentShape.ThighHigh);
+        var combat = Garments.All.FirstOrDefault(g => g.Shape == GarmentShape.CombatBoots);
+        if (shorts != null && tee != null && thighs != null)
+            yield return ("Shorts and thigh-highs", () => Figure(Build(HumanPalette.ForRider(2) with
+            {
+                Fursuit = suit, Outfit = Outfit.Empty.With(tee.Slot, tee.Code).With(shorts.Slot, shorts.Code).With(thighs.Slot, thighs.Code),
+            })));
+        if (cargo != null && tee != null && combat != null)
+            yield return ("Cargo pants and combat boots", () => Figure(Build(HumanPalette.ForRider(2) with
+            {
+                Fursuit = suit, Outfit = Outfit.Empty.With(tee.Slot, tee.Code).With(cargo.Slot, cargo.Code).With(combat.Slot, combat.Code),
+            })));
+    }
+
+    // the tail's idle sway at two moments, and the suit seated or riding with its tail tucked and its head shortened (#2178)
+    [Showcase("Fursuits", "Pose")]
+    private static IEnumerable<(string, Func<Node3D>)> ShowcaseFursuitPoses()
+    {
+        var suit = Fursuits.Presets[0].Suit;
+        var palette = HumanPalette.ForRider(1) with { Fursuit = suit };
+        Node3D Still(double at, Action<SkinnedFigure> pose) => Skinned(palette, f => { f.TailClock = at; pose(f); });
+        foreach (double at in new[] { 0.0, 1.6 })
+            yield return ($"Standing, tail at {at:0.0} s", () => Still(at, f => PoseStride(f, 0f, 0f)));
+        var kart = KartMeshBuilder.SeatFor(1.05f);
+        yield return ("Driver, kart", () => Still(0.0, f => PoseDriver(f, kart, 0.2f, 0.3f, 0f)));
+        yield return ("Seated, chair, lift or airliner", () =>
+        {
+            var node = Still(0.0, f => SeatedFigure.Pose(f, new SeatAnchor(0, new Vector3(0, 0.45f, 0), 0.2f, 0f)));
+            node.Position = new Vector3(0, 0.45f, 0);
+            return node;
+        });
+        yield return ("Astride, motorbike", () => Still(0.0, f => PoseRider(f, new Vector3(0, 0.8f, -0.1f), new Vector3(0.32f, 1.0f, 0.5f), new Vector3(0.16f, 0.35f, 0.05f))));
+        yield return ("Cyclist", () => Still(0.0, f => PoseCyclist(f, Player.BikeFrame.Default, Player.RidingPosition.Hoods, Player.RidingPosition.Hoods, 1f, 0.5f, 0f, Vector3.Zero)));
     }
 
     [Showcase("Figures")]

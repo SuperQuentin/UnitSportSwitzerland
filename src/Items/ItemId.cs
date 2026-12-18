@@ -308,6 +308,8 @@ public enum ItemId
     Keyring = 665,
     BouncyBall = 666,
     SweetsBag = 667,
+    // ---- the punk stage look (#2555, Avatar.Garments): double hoops (ears), the rose sweatshirt (top), PVC trousers (bottom) ----
+    DoubleHoops = 670, RoseSweatshirt = 671, PvcTrousers = 672,
 
     // ---- the Zibelemärit (#1373, docs/notes/occasions/festival-zibelemaerit.md; 525-529 are its block) ----
     /// <summary>A braid of onions, bought at the Zwiebelzopf stall: worth nothing but the look in the hand.</summary>
@@ -340,6 +342,27 @@ public enum ItemId
     BirthdayCake = 552,
     /// <summary>A birthday rocket: Use lights a minute of fireworks of your own, on your birthday (<see cref="ItemUse.Firework"/>).</summary>
     BirthdayRocket = 553,
+
+    // ---- the Fass 90 (#2489, docs/notes/items/fass-90.md): the olive normal one is Rifle (54); the other colours of it, then the precision version in all nine, generated from Fass90 ----
+    /// <summary>The Fass 90 in black, and the seven colours after it (<see cref="Fass90"/>): they shoot like <see cref="Rifle"/>.</summary>
+    Fass90Black = 554,
+    Fass90Blue = 555,
+    Fass90Desert = 556,
+    Fass90Coyote = 557,
+    Fass90Orange = 558,
+    Fass90BrightGreen = 559,
+    Fass90Pink = 560,
+    Fass90White = 561,
+    /// <summary>The Fass 90 precision rifle, olive green; the other eight colours follow: they shoot like <see cref="HuntingRifle"/>.</summary>
+    Fass90PrecisionOlive = 562,
+    Fass90PrecisionBlack = 563,
+    Fass90PrecisionBlue = 564,
+    Fass90PrecisionDesert = 565,
+    Fass90PrecisionCoyote = 566,
+    Fass90PrecisionOrange = 567,
+    Fass90PrecisionBrightGreen = 568,
+    Fass90PrecisionPink = 569,
+    Fass90PrecisionWhite = 570,
 }
 
 /// <summary>What an item is for, independent of what Use does: drives loot pools and, later, trade.</summary>

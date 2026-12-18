@@ -23,7 +23,10 @@ namespace UnitSport.Tools.Preprocessor;
 ///
 /// <code>
 /// --cube-trees --cube-out REGION --tlm GPKG [--cube-temp DIR] [--cube-box minE,minN,maxE,maxN] [--jobs N]
+/// --cube-trees --cube-out REGION --geo-dsm [GRID@]TIF --geo-dtm [GRID@]TIF [--land-cover [GRID@]TIF] [--cube-temp DIR]
 /// </code>
+/// The second form (#2218, Ontario P3): <see cref="GeoTrees"/>, one tree at every crown top of the canopy model, in place
+/// of the scatter, the rows and the surveyed singles.
 /// </summary>
 public static class CubeTreesStage
 {
@@ -33,7 +36,7 @@ public static class CubeTreesStage
 
     public static int Run(IReadOnlyList<string> args, CancellationToken ct)
     {
-        string? region = null, temp = null, tlm = null, lv95Roads = null;
+        string? region = null, temp = null, tlm = null, lv95Roads = null, dsmSpec = null, dtmSpec = null, landCover = null;
         (double MinE, double MinN, double MaxE, double MaxN)? box = null;
         int jobs = Math.Max(1, Environment.ProcessorCount / 2);
         for (int i = 0; i < args.Count; i++)
@@ -44,6 +47,9 @@ public static class CubeTreesStage
                 case "--cube-out": region = args[++i]; break;
                 case "--cube-temp": temp = args[++i]; break;
                 case "--tlm": tlm = args[++i]; break;
+                case "--geo-dsm": dsmSpec = args[++i]; break;
+                case "--geo-dtm": dtmSpec = args[++i]; break;
+                case "--land-cover": landCover = args[++i]; break;
                 // a check: the masks and planters from the LV95 build's own roads (its final ones and DIR_temp/roads_raw), moved into each leaf
                 case "--lv95-roads": lv95Roads = args[++i]; break;
                 case "--jobs": jobs = int.Parse(args[++i], CultureInfo.InvariantCulture); break;
@@ -55,17 +61,26 @@ public static class CubeTreesStage
                 default: Console.Error.WriteLine($"--cube-trees: unknown option {args[i]}"); return 2;
             }
         }
-        if (region == null || tlm == null) { Console.Error.WriteLine("--cube-trees needs --cube-out REGION (with its heights, cover and roads) and --tlm GPKG"); return 2; }
+        bool canopy = dsmSpec != null || dtmSpec != null;
+        if (region == null || (tlm == null && !canopy) || canopy && (dsmSpec == null || dtmSpec == null))
+        {
+            Console.Error.WriteLine("--cube-trees needs --cube-out REGION (with its heights, cover and roads) and --tlm GPKG, or --geo-dsm TIF --geo-dtm TIF");
+            return 2;
+        }
+        var dsm = canopy ? GeoDem.Parse(dsmSpec!) : null;
+        var dtm = canopy ? GeoDem.Parse(dtmSpec!) : null;
+        using var olc = landCover == null ? null : GeoClassRaster.Parse(landCover);
+        var geoStats = new GeoTrees.Stats();
         temp ??= region.TrimEnd('/', '\\') + "_temp";
         string rawDir = CubeRoadStage.RawDir(temp);
 
         var clock = Stopwatch.StartNew();
         var heights = new RegionHeights(region);
         var wanted = heights.Leaves.Where(k => box is not { } b || CubeRoadStage.InBox(k, b)).ToList();
-        var driver = new FrameDriver(wanted, 0, SwissSeaLevel.Instance, heights.FrameLevel);
+        var driver = new FrameDriver(wanted, 0, heights.SeaLevel, heights.FrameLevel);
         var writer = new LeafWriter(region, driver.FrameLevel, [LeafKind.Trees]);
         var stats = new Stats();
-        using var conn = GeoPackageReader.Open(tlm);
+        using var conn = tlm == null ? null : GeoPackageReader.Open(tlm);
         foreach (var plan in driver.Frames)
         {
             ct.ThrowIfCancellationRequested();
@@ -74,6 +89,7 @@ public static class CubeTreesStage
             var space = new FrameRoadSpace(plan, ground);
             // the surveyed trees of the frame, each on the leaf under it
             var surveyed = new Dictionary<CubeKey, List<(double X, double Y, double E, double N)>>();
+            if (conn != null)
             foreach (var reader in GeoPackageReader.TileRows(conn, "tlm_bb_einzelbaum", new[] { "objektart" }, plan.Region(Lv95Source.Instance, 0)))
             {
                 if (reader.IsDBNull(1)) continue;
@@ -96,17 +112,37 @@ public static class CubeTreesStage
                 List<RoadTile> roads = lv95Roads != null
                     ? [CubeCoverNetworkStage.Lv95RoadsIn(lv95Roads, key), Raw(CubeCoverNetworkStage.Lv95RoadsIn(lv95Roads.TrimEnd('/', '\\') + "_temp/roads_raw", key))]
                     : [.. new[] { raw, leaf.Find(LeafKind.Roads) }.OfType<LeafSection>().Select(LeafRoads.Decode)];
-                var trees = Grow(plan, key, LeafHeights.Decode(hs), LeafCover.Decode(cs), roads,
+                List<TreeInstance> trees;
+                if (canopy)
+                {
+                    var tile = LeafHeights.Decode(hs);
+                    var cover = LeafCover.Decode(cs);
+                    var mine = new GeoTrees.Stats();
+                    var bs = leaf.Find(LeafKind.Buildings);
+                    trees = GeoTrees.Grow(plan, key, tile, cover, Blocked(plan.Transform(key), tile, roads),
+                        bs == null ? null : LeafBuildings.Decode(bs), dsm!, dtm!, olc, mine);
+                    geoStats.Add(mine);
+                }
+                else trees = Grow(plan, key, LeafHeights.Decode(hs), LeafCover.Decode(cs), roads,
                     surveyed.GetValueOrDefault(key) ?? [], ground, stats);
                 sections[key] = trees.Count > 0 ? [LeafTrees.Encode(trees)] : [];
             });
-            writer.WriteFrame(plan.Cell, new Dictionary<CubeKey, List<LeafSection>>(sections));
+            writer.WriteFrame(plan, new Dictionary<CubeKey, List<LeafSection>>(sections));
             heights.Reload(plan.Cell);   // the bundle was rewritten: the next frames' grounds read it by its new index
             Console.WriteLine($"  frame {plan.Cell.Describe()}: {plan.Core.Count} leaves, {fs.Elapsed.TotalSeconds:F1} s; {clock.Elapsed.TotalSeconds:F0} s");
         }
         Console.WriteLine($"cube trees: {stats.Scattered + stats.Planted + stats.Surveyed + stats.Planters:N0} trees ({stats.Scattered:N0} scattered, {stats.Planted:N0} planted, "
             + $"{stats.Surveyed:N0} surveyed singles, {stats.Planters:N0} in car park planters) in {wanted.Count} leaves; {clock.Elapsed.TotalSeconds:F0} s, "
             + $"peak {Process.GetCurrentProcess().PeakWorkingSet64 / 1e9:F1} GB");
+        if (canopy)
+        {
+            Console.WriteLine($"  canopy: {geoStats.Trees:N0} trees ({geoStats.Conifers:N0} conifers) of {geoStats.Peaks:N0} canopy peaks over {GeoTrees.MinHeightM} m; "
+                + $"dropped {geoStats.OnBuildings:N0} on buildings, {geoStats.NotCrowns:N0} not a crown (wires, poles), {geoStats.Flat:N0} flat (decks, roofs)");
+            var manifestPath = Path.Combine(region, CubeManifest.FileName);
+            var sources = CubeManifest.FromJson(File.ReadAllText(manifestPath)).Sources;
+            const string src = "trees: crown tops of NRCan HRDEM DSM - DTM (Open Government Licence - Canada)";
+            if (!sources.Contains(src)) { sources.Add(src); LeafWriter.WriteManifest(region, driver.LeafLevel, driver.FrameLevel, sources); }
+        }
         return 0;
     }
 
@@ -137,6 +173,14 @@ public static class CubeTreesStage
                 }
             }
         }
+
+        // the ground round the motorway signs and before them (#2196), as the LV95 build's
+        foreach (var (cx, cz, radius) in roads.SelectMany(CoverStage.SignClearings))
+            foreach (int k in lattice.Near(cx - radius, cz - radius, cx + radius, cz + radius))
+            {
+                var (x, z) = lattice.At(k);
+                if ((x - cx) * (x - cx) + (z - cz) * (z - cz) <= radius * radius) blocked[k] = true;
+            }
 
         // the vertex's area and spacing: the leaf's corners on the ellipsoid
         var p00 = key.Vertex(t.Bits, 0, 0, 0);
@@ -216,6 +260,31 @@ public static class CubeTreesStage
                 Interlocked.Increment(ref stats.Planters);
             });
         return trees;
+    }
+
+    /// <summary>The vertices within a road's clearance, as <see cref="Grow"/> masks them (#2218: for the canopy trees).</summary>
+    private static bool[] Blocked(LeafTransform t, CubeTile tile, List<RoadTile> roads)
+    {
+        int n = t.Cells, side = n + 1;
+        var lattice = new LeafCoverLattice(t, tile, (_, _) => 0);
+        var blocked = new bool[side * side];
+        foreach (var seg in roads.SelectMany(r => r.Segments))
+        {
+            double radius = Math.Ceiling(CoverStage.TreeClearance(seg));
+            for (int i = 0; i < seg.PointCount - 1; i++)
+            {
+                double ax = seg.Points[i * 3], az = seg.Points[i * 3 + 2], bx = seg.Points[i * 3 + 3], bz = seg.Points[i * 3 + 5];
+                double len = Math.Sqrt((bx - ax) * (bx - ax) + (bz - az) * (bz - az));
+                foreach (int k in lattice.Near(Math.Min(ax, bx) - radius, Math.Min(az, bz) - radius, Math.Max(ax, bx) + radius, Math.Max(az, bz) + radius))
+                {
+                    var (x, z) = lattice.At(k);
+                    double f = len < 1e-9 ? 0 : Math.Clamp(((x - ax) * (bx - ax) + (z - az) * (bz - az)) / (len * len), 0, 1);
+                    double dx = ax + (bx - ax) * f - x, dz = az + (bz - az) * f - z;
+                    if (dx * dx + dz * dz <= radius * radius) blocked[k] = true;
+                }
+            }
+        }
+        return blocked;
     }
 
     /// <summary>The LV95 raw roads as moved: no Network flag (they mask, they lay no planters).</summary>

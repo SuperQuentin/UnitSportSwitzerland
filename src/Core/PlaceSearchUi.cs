@@ -170,19 +170,23 @@ public partial class PlaceSearchUi : CanvasLayer
     /// </summary>
     private void LoadIndex()
     {
-        foreach (string dir in new[] { TerrainPaths.FindChunkDir(), TerrainPaths.FindCacheDir() })
-        {
-            string path = System.IO.Path.Combine(dir, PlaceIndex.FileName);
-            if (!System.IO.File.Exists(path)) continue;
+        // this copy's own data: the chunk folder's towns and every other region's beside the leaves (#2236: London)
+        var own = PlaceIndex.Gather(TerrainPaths.FindChunkDir(), TerrainPaths.FindRegionDirs(), out _,
+            (path, e) => GD.PushWarning($"[places] {path} could not be read: {e.Message}"));
+        if (own is { Places.Count: > 0 }) { _index = own; return; }
 
+        // a streaming client: the server's index (its regions merged in), once it came
+        string cached = System.IO.Path.Combine(TerrainPaths.FindCacheDir(), PlaceIndex.FileName);
+        if (System.IO.File.Exists(cached))
+        {
             try
             {
-                _index = PlaceIndex.FromJson(System.IO.File.ReadAllText(path));
+                _index = PlaceIndex.FromJson(System.IO.File.ReadAllText(cached));
                 if (_index.Places.Count > 0) return;
             }
             catch (Exception e)
             {
-                GD.PushWarning($"[places] {path} could not be read: {e.Message}");
+                GD.PushWarning($"[places] {cached} could not be read: {e.Message}");
             }
         }
 

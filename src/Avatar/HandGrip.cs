@@ -4,59 +4,117 @@ namespace UnitSport.Avatar;
 
 // Plain C#, no Godot: linked into the unit tests (docs/notes/general/testing.md).
 
+/// <summary>Which grips a figure's look can be built with (<c>FigureLook.Grip</c>): the closed fist's mesh is part of the look, built when what is held changes.</summary>
+public enum GripId : byte
+{
+    None = 0,
+    /// <summary>A sword's handle (#1371), both fists.</summary>
+    Sword,
+    /// <summary>The Sing emote's microphone (#2546), the item hand's fist.</summary>
+    Microphone,
+}
+
+/// <summary>The kinds of grip built so far (docs/notes/avatar/hand-object-rules.md, "Which grip"): add a kind to the table there, then here.</summary>
+public enum GripKind : byte
+{
+    /// <summary>Four fingers round the handle, the thumb closing over the index and middle fingers (sword, hammer, pole).</summary>
+    Wrap,
+    /// <summary>The same, the thumb lying along the handle on the open side, towards the working end (microphone, torch, brush).</summary>
+    WrapThumbAlong,
+}
+
 /// <summary>
-/// The grip of a closed fist on a sword's handle (#1371): ONE description of where the handle is in the hand and where each finger wraps round
-/// it, used both to build the fist (<c>HumanMeshBuilder.Hand</c>) and to place the sword (<c>MountsFor</c>), so the two cannot drift apart.
+/// The grip of a closed fist on a handle (#1371, #2546): ONE description of where the handle is in the hand and where each finger wraps round it,
+/// used both to build the fist (<c>HumanMeshBuilder.Hand</c>) and to place the object (<c>HumanMeshBuilder.GripFrame</c>), so the two cannot drift apart
+/// (rule 2 of the hand and object rules). A grip is a few numbers: its <see cref="Kind"/>, the handle's radius where the fingers sit, the
+/// angle of the handle's axis across the palm, where along the object the fingers sit (<see cref="AtHandle"/>).
+/// To add a grip: a <see cref="GripId"/>, a static value below, and (for a new <see cref="GripKind"/>) its finger and thumb paths in
+/// <see cref="RingPoints"/> and <see cref="ThumbPoints"/>.
 /// Coordinates are the hand's own, measured from the wrist: x along its thumb side, y along the hand (the forearm's direction), z towards the palm's
 /// inside (the way the fingers curl). The handle lies diagonally across the palm, from the index finger's base towards the heel of the hand; the four
-/// fingers sit stacked along it, each curling round it in a ring perpendicular to its axis, the thumb closing over the index and middle fingers.
+/// fingers sit stacked along it, each curling round it in a ring perpendicular to its axis.
 /// </summary>
-public static class HandGrip
+public readonly struct HandGrip
 {
-    /// <summary>The handle's radius, metres (the item mesh's grip tube).</summary>
-    public const float HandleRadius = 0.013f;
     /// <summary>A finger's width along the handle and its thickness round it.</summary>
     public const float FingerWide = 0.0145f, FingerThick = 0.019f;
     /// <summary>The thumb's radius.</summary>
     public const float ThumbRadius = 0.0085f;
-    /// <summary>Angle of the handle's axis from the hand's thumb side towards its direction, degrees: the handle runs diagonally across the palm.</summary>
-    public const float DiagonalDeg = 50f;
-    /// <summary>Radius of a finger's ring: the handle plus half a finger.</summary>
-    public const float RingRadius = HandleRadius + FingerThick * 0.5f;
+    /// <summary>A fursuit paw's finger thickness round the handle (<see cref="FingerThick"/> wider).</summary>
+    public const float PawFingerThick = 0.026f;
     /// <summary>Segments a finger's ring is built in (a polygon whose flat sides are tangent to the finger's circle).</summary>
     public const int Segments = 6;
     /// <summary>How far round the handle a finger wraps, radians (about 240 degrees).</summary>
     public const float Wrap = 4.2f;
-    /// <summary>Along the handle (authored mesh z) where the middle of the four fingers sits: the guard stands a little above the index finger.</summary>
-    public const float HandleAtFingers = 0.005f;
+    /// <summary>Where the thumb lies round the handle when it is along it, radians from the palm side: in the open side of the fingers' ring.</summary>
+    public const float ThumbAlongAt = 5.0f;
+    /// <summary>How far past the index finger's ring the thumb reaches along the handle, metres.</summary>
+    public const float ThumbAlongReach = 0.034f;
 
-    private static readonly float Phi = DiagonalDeg * MathF.PI / 180f;
+    /// <summary>The sword's grip: the handle runs diagonally across the palm and the thumb closes over the index and middle fingers.</summary>
+    public static readonly HandGrip Sword = new(GripKind.Wrap, 0.013f, 50f, 0.005f);
 
-    /// <summary>The handle's axis (towards the blade): thumb side and forward.</summary>
-    public static Vector3 Axis => new(MathF.Cos(Phi), MathF.Sin(Phi), 0f);
+    /// <summary>
+    /// The microphone's grip: the fist round the handle below the red collar, its axis nearer the forearm's own line than the sword's (the grille
+    /// points where the forearm does), the thumb along the handle towards the head. <see cref="AtHandle"/> is where on the mesh (<c>MicModel</c>) the fingers' middle is.
+    /// </summary>
+    public static readonly HandGrip Microphone = new(GripKind.WrapThumbAlong, 0.0146f, 65f, -0.030f);
 
+    /// <summary>The grip a look's <see cref="GripId"/> stands for.</summary>
+    public static HandGrip Of(GripId id) => id == GripId.Microphone ? Microphone : Sword;
+
+    /// <summary>Whether the fist of <paramref name="id"/> is built on a hand: the sword on both, the microphone on the item hand alone (the rig's left, <paramref name="left"/>).</summary>
+    public static bool Closes(GripId id, bool left) => id == GripId.Sword || id == GripId.Microphone && left;
+
+    public readonly GripKind Kind;
+    /// <summary>The handle's radius where the fingers sit, metres (the item mesh's grip tube).</summary>
+    public readonly float HandleRadius;
+    /// <summary>Angle of the handle's axis from the hand's thumb side towards its direction, degrees.</summary>
+    public readonly float DiagonalDeg;
+    /// <summary>Along the object (its own axis, towards the working end) where the middle of the four fingers sits, metres from the mesh origin.</summary>
+    public readonly float AtHandle;
+    /// <summary>Radius of a finger's ring: the handle plus half a finger.</summary>
+    public readonly float RingRadius;
+    /// <summary>The handle's axis (towards the working end), in the hand's coordinates: thumb side and forward.</summary>
+    public readonly Vector3 Axis;
     /// <summary>The direction the fingers leave the knuckles in: perpendicular to the axis in the palm's plane.</summary>
-    public static Vector3 Finger => new(-MathF.Sin(Phi), MathF.Cos(Phi), 0f);
+    public readonly Vector3 Finger;
+
+    private HandGrip(GripKind kind, float handleRadius, float diagonalDeg, float atHandle)
+    {
+        Kind = kind;
+        HandleRadius = handleRadius;
+        DiagonalDeg = diagonalDeg;
+        AtHandle = atHandle;
+        RingRadius = handleRadius + FingerThick * 0.5f;
+        float phi = diagonalDeg * MathF.PI / 180f;
+        Axis = new Vector3(MathF.Cos(phi), MathF.Sin(phi), 0f);
+        Finger = new Vector3(-MathF.Sin(phi), MathF.Cos(phi), 0f);
+    }
 
     /// <summary>The knuckle row's middle: past the palm's end, a hair above its plane so the handle clears the palm.</summary>
     public static Vector3 Knuckles => new(0f, 0.082f, 0.006f);
 
     /// <summary>The ring centre at the middle of the four fingers: the handle's axis passes through it.</summary>
-    public static Vector3 Centre => Knuckles + new Vector3(0f, 0f, RingRadius);
+    public Vector3 Centre => Knuckles + new Vector3(0f, 0f, RingRadius);
 
-    /// <summary>Where along the handle (towards the blade) finger <paramref name="i"/> (0 index, 3 little) sits from the middle, metres.</summary>
+    /// <summary>Where along the handle (towards the working end) finger <paramref name="i"/> (0 index, 3 little) sits from the middle, metres.</summary>
     public static float Offset(int i) => (1.5f - i) * 0.0168f;
 
     /// <summary>The ring centre of finger <paramref name="i"/>.</summary>
-    public static Vector3 RingCentre(int i) => Centre + Axis * Offset(i);
+    public Vector3 RingCentre(int i) => Centre + Axis * Offset(i);
 
     /// <summary>
     /// The points a finger's ring is built through: <see cref="Segments"/> + 1 of them, from the knuckle round the handle, the vertices of a polygon
     /// whose flat sides touch the finger's own circle (so a straight box between two of them lies at <see cref="RingRadius"/> from the axis).
     /// </summary>
-    public static void RingPoints(int i, Span<Vector3> points)
+    public void RingPoints(int i, Span<Vector3> points) => RingPoints(i, points, FingerThick);
+
+    /// <summary>The same for a finger <paramref name="thick"/> thick (a paw's): its inner face stays on the handle, its centre line moves out, the axis is the same.</summary>
+    public void RingPoints(int i, Span<Vector3> points, float thick)
     {
-        float step = Wrap / Segments, vertexRadius = RingRadius / MathF.Cos(step * 0.5f);
+        float ring = HandleRadius + thick * 0.5f;
+        float step = Wrap / Segments, vertexRadius = ring / MathF.Cos(step * 0.5f);
         var c = RingCentre(i);
         var f = Finger;
         var n = new Vector3(0f, 0f, 1f);
@@ -67,21 +125,33 @@ public static class HandGrip
         }
     }
 
-    /// <summary>The thumb's path: from its root on the palm's thumb side, over the index finger, over the middle finger. Three points.</summary>
-    public static void ThumbPoints(Span<Vector3> points)
+    /// <summary>
+    /// The thumb's path, three points: for <see cref="GripKind.Wrap"/> from its root on the palm's thumb side, over the index finger, over the middle
+    /// finger; for <see cref="GripKind.WrapThumbAlong"/> from the root to the handle's surface on the open side of the fingers' ring, then along
+    /// the handle towards the working end.
+    /// </summary>
+    public void ThumbPoints(Span<Vector3> points)
     {
-        float over = RingRadius + FingerThick * 0.5f + ThumbRadius;
         var f = Finger;
         var n = new Vector3(0f, 0f, 1f);
-        const float a = 3.6f;
-        var dir = f * MathF.Sin(a) - n * MathF.Cos(a);
         points[0] = new Vector3(0.026f, 0.048f, 0.012f);
-        points[1] = RingCentre(0) + dir * over;
-        points[2] = RingCentre(1) + dir * over;
+        if (Kind == GripKind.WrapThumbAlong)
+        {
+            var dir = f * MathF.Sin(ThumbAlongAt) - n * MathF.Cos(ThumbAlongAt);
+            var on = RingCentre(0) + dir * (HandleRadius + ThumbRadius);
+            points[1] = on;
+            points[2] = on + Axis * ThumbAlongReach;
+            return;
+        }
+        float over = RingRadius + FingerThick * 0.5f + ThumbRadius;
+        const float a = 3.6f;
+        var d = f * MathF.Sin(a) - n * MathF.Cos(a);
+        points[1] = RingCentre(0) + d * over;
+        points[2] = RingCentre(1) + d * over;
     }
 
     /// <summary>The distance from a point to the handle's axis (a line through <see cref="Centre"/> along <see cref="Axis"/>).</summary>
-    public static float DistanceToAxis(Vector3 p)
+    public float DistanceToAxis(Vector3 p)
     {
         var d = p - Centre;
         var along = Axis * Vector3.Dot(d, Axis);

@@ -48,7 +48,7 @@ public partial class Traffic
                 v.Speed = speed;
                 v.Wants = (approach, move);
                 // on the lane it starts in, from its usual line, as Approach places one bound for it
-                float centre = approach.LaneCentre - KeepRight(route.Edge, route.Forward, v.Habit);
+                float centre = approach.LaneCentre - Keep(v, route.Edge, route.Forward);
                 v.Lane = centre + approach.Lateral(lane, before);
                 v.Placed = true;
                 return v;

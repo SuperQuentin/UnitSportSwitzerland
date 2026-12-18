@@ -27,6 +27,8 @@
 - The fist fight's side view puts the body back on layer 1 (the camera is out of the head).
 - A rig added by `RefreshVisual` while the old walker is still queued is not named `Body`
   (`@Node3D@N`): find it by type, not by name.
+- **The face mirror (#2495)** is the one camera of the eye's own that draws this layer for the player alone: `avatar/face-mirror`.
+  The head effects (`head-fx`) sit on the layer too while `BodyFromEye` (`HeadFxNode.DrawLayers`), so only the mirror draws them.
 - Check: `--ownbodycheck[,dir] --world flat` (`Player/OwnBodyCheck`): headless the layers, twins,
   cull masks and muzzle, on foot and in both cockpit views; in a window also the pictures (the
-  screen and a wall mirror, with and without the figure), written to `dir`.
+  screen and a wall mirror, with and without the figure), written to `dir`; then the face mirror (#2495: `--nosuit` for a plain figure).

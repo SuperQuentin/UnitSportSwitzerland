@@ -140,23 +140,28 @@ public static class PriorityPlanner
     /// A junction that can carry traffic lights at all: at least <paramref name="minArms"/> car
     /// arms, at grade, paved, no roundabout or motorway class, at least two arms in and two out
     /// (not every arm a one-way road in, as where a divided road's carriageways are cut into
-    /// several nodes). Its car arms, or null.
+    /// several nodes). Its car arms, or null. <paramref name="ramps"/> (#2324): a motorway ramp's end may be one of its arms, as at
+    /// an interchange's lit terminal (the exit in, the loop or entrance out), where at least two other car roads meet it; only where
+    /// OSM maps the lights, never inferred.
     /// </summary>
-    public static List<(JunctionArm Arm, LinkInfo Info)>? SignalShape(Junction j, RoadNetwork net, Func<RoadLink, LinkInfo?> infoOf, int minArms)
+    public static List<(JunctionArm Arm, LinkInfo Info)>? SignalShape(Junction j, RoadNetwork net, Func<RoadLink, LinkInfo?> infoOf, int minArms,
+        bool ramps = false)
     {
         var car = new List<(JunctionArm Arm, LinkInfo Info)>();
-        int ins = 0, outs = 0;
+        int ins = 0, outs = 0, streets = 0;
         foreach (var arm in j.Arms)
         {
             if (infoOf(net.Links[arm.LinkId]) is not { } info || !IsCarRoad(info.Class) || (info.Flags & RoadFlags.Stairs) != 0) continue;
-            if (info.Class is RoadClass.Motorway or RoadClass.Expressway or RoadClass.Ramp || info.Attributes.Has(RoadAttrFlags.Roundabout)
+            if (info.Class is RoadClass.Motorway or RoadClass.Expressway || info.Class == RoadClass.Ramp && !ramps
+                || info.Attributes.Has(RoadAttrFlags.Roundabout)
                 || info.Surface != RoadSurface.Paved || (info.Flags & (RoadFlags.Bridge | RoadFlags.Tunnel)) != 0) return null;
             car.Add((arm, info));
+            if (info.Class != RoadClass.Ramp) streets++;
             var end = EndAt(net, j, arm);
             if (end == LinkEnd.End ? info.Attributes.OneWay >= 0 : info.Attributes.OneWay <= 0) ins++;
             if (Leaves(info, end)) outs++;
         }
-        return car.Count < minArms || ins < 2 || outs < 2 ? null : car;
+        return car.Count < minArms || ins < 2 || outs < 2 || streets < 2 ? null : car;
     }
 
     public static Plan Decide(Junction j, RoadNetwork net, Func<RoadLink, LinkInfo?> infoOf, bool signal = false)
@@ -620,6 +625,8 @@ public static class PriorityPlanner
         public int MainWithSideRoad, YieldingArms, YieldNoApproach, TeethRows, Teeth, NoTeethUnpaved, CentreLines, Guides, NearEndsJoined;
         public readonly SortedDictionary<string, int> Placed = new(StringComparer.Ordinal);
         public readonly SortedDictionary<string, int> Rejected = new(StringComparer.Ordinal);
+        /// <summary>The control beyond the priority plan (#2231).</summary>
+        public readonly ControlPlanner.Stats Controls = new();
 
         public void Reject(PointPropType type, string why) =>
             Rejected[$"{type} {why}"] = Rejected.GetValueOrDefault($"{type} {why}") + 1;
@@ -636,6 +643,7 @@ public static class PriorityPlanner
             sb.Append(c, $"with a yielding road {MainWithSideRoad:N0}, traffic lights {Kinds[(int)Kind.Signal]:N0}, roundabout {Kinds[(int)Kind.Roundabout]:N0}, right-before-left {Kinds[(int)Kind.RightBeforeLeft]:N0}, ");
             sb.Append(c, $"equal ranks {Kinds[(int)Kind.Unresolved]:N0}, motorway/ramp {Kinds[(int)Kind.HighSpeed]:N0}, ");
             sb.Append(c, $"one car road {Kinds[(int)Kind.Minor]:N0}, no road {Kinds[(int)Kind.NotRoad]:N0}\n");
+            sb.Append(Controls.Format());
             sb.Append(c, $"      yielding arms {YieldingArms:N0} (+{YieldNoApproach:N0} one-way away), Wartelinien {TeethRows:N0} ({Teeth:N0} teeth), unpaved no teeth {NoTeethUnpaved:N0}, main centre lines {CentreLines:N0} and {Guides:N0} edge guide lines, near ends joined {NearEndsJoined:N0}\n");
             sb.Append("      signs placed ");
             sb.Append(string.Join(", ", Placed.Select(kv => $"{kv.Key} {kv.Value:N0}")));

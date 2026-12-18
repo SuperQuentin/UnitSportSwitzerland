@@ -41,7 +41,10 @@ public readonly record struct VehicleSlot(
     float Load = 0.5f,
     // Taken away, it comes back (#554): a marina's boats are put back at their places a while after
     // one is taken, once nobody is near. A parked car does not: whoever drove it off has it.
-    bool Respawns = false)
+    bool Respawns = false,
+    // Solid only near an anchor (#2258): a street's kerbside cars, thousands on a city tile's 3 x 3, get their bodies from a
+    // pool round the players as the trees' trunks do, not one each with the tile (`DormantVehicles.PoolNear`).
+    bool Pooled = false)
 {
     /// <summary>The tile its place and yaw are in (an earth leaf's stand-in past <c>LeafStandIn.FirstPlaceE</c>, #1799).</summary>
     public TileId Tile => TileId.FromLv95(E, N);
@@ -139,19 +142,56 @@ public static class DormantSlots
 
             // the bay's own roll, off its position so it never moves when a neighbour changes
             ulong h = Hash(Key((long)(bay.X * 100), (long)(bay.Z * 100)), 0xB47);
-            if ((h & 0xFFFF) / 65535.0 > fill) continue;
-
-            // a parked car faces either way out of its bay, as they do
-            float yaw = bay.Heading + ((h >> 17 & 1) == 0 ? 0f : MathF.PI);
+            bool kerb = (bay.Flags & ParkingBayFlags.Kerbside) != 0;
             var (be, bn) = id.Global(bay.X, bay.Z);
+            if ((h & 0xFFFF) / 65535.0 > (kerb ? KerbFill(bay.Zone, be, bn) : fill)) continue;
+
+            // a parked car faces either way out of a lot's bay, as they do; along a kerb or nose in at 45° it faces the traffic
+            // (VRV Art. 18: parked on the right in the direction of travel), as the bay's heading says (#2258)
+            bool keep = kerb && (bay.Flags & (ParkingBayFlags.Parallel | ParkingBayFlags.Angled)) != 0;
+            float yaw = bay.Heading + (keep || (h >> 17 & 1) == 0 ? 0f : MathF.PI);
             into.Add(new VehicleSlot(owner, i,
                 be, bn, bay.Y, Wrap(yaw),
                 carKinds[(int)(h >> 20 & 0xFFFF) % carKinds.Count],
                 (byte)(h >> 36 & 7),
                 // a van or estate in roughly one bay in eight, and never in a motorcycle bay
-                (h >> 40 & 7) == 0 && bay.Kind != ParkingBayKind.Motorcycle));
+                (h >> 40 & 7) == 0 && bay.Kind != ParkingBayKind.Motorcycle,
+                Pooled: kerb));
         }
     }
+
+    /// <summary>
+    /// How full a street's kerbside bays are (#2258), by their zone: a metered centre street's white bays and a blue zone's are
+    /// mostly taken, a quiet street's white ones less, private ones half. A street's own, not the tile's mood: one fill all day,
+    /// since the fleet is worked out once per tile and a car appearing or leaving as the clock turns would pop in sight.
+    /// </summary>
+    public static double KerbFill(ParkingZone zone) => zone switch
+    {
+        ParkingZone.Blue => 0.7,   // a Geneva residential blue zone is 70-85 % taken
+        ParkingZone.Private => 0.45,
+        _ => 0.55,
+    };
+
+    /// <summary>
+    /// A kerbside bay's chance of a car at Swiss LV95 (<paramref name="e"/>, <paramref name="n"/>): its zone's mean
+    /// (<see cref="KerbFill(ParkingZone)"/>) moved by up to ±<see cref="KerbFillSwing"/> by a smooth value noise on a
+    /// <see cref="KerbFillCell"/> m lattice, so a street has full stretches (by the shops, the homes) and empty ones in runs, not one
+    /// even sprinkle (#2258 review). A function of the position alone: every peer rolls the same cars.
+    /// </summary>
+    public static double KerbFill(ParkingZone zone, double e, double n)
+    {
+        double gx = e / KerbFillCell, gy = n / KerbFillCell;
+        long x0 = (long)Math.Floor(gx), y0 = (long)Math.Floor(gy);
+        double fx = gx - x0, fy = gy - y0;
+        fx = fx * fx * (3 - 2 * fx);
+        fy = fy * fy * (3 - 2 * fy);
+        double V(long x, long y) => (Hash(Key(x, y), 0xF111) & 0xFFFF) / 65535.0 * 2 - 1;
+        double v = (V(x0, y0) * (1 - fx) + V(x0 + 1, y0) * fx) * (1 - fy) + (V(x0, y0 + 1) * (1 - fx) + V(x0 + 1, y0 + 1) * fx) * fy;
+        return Math.Clamp(KerbFill(zone) + KerbFillSwing * v, 0.05, 0.97);
+    }
+
+    /// <summary>The fill noise's lattice (m) and swing: runs of some 20-60 m fuller or emptier than the street's mean.</summary>
+    public const double KerbFillCell = 40.0, KerbFillSwing = 0.45;
 
     /// <summary>Water under a marina boat's keel enough to float it, m (#383).</summary>
     public const float MarinaMinDepth = 0.7f;

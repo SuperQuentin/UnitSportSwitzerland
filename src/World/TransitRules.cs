@@ -92,6 +92,41 @@ public sealed class TransitDwell
 }
 
 /// <summary>
+/// Which stops a timetabled bus on the boarding contract stands at (#2105 B2, <c>docs/plans/transit-boarding.md</c> section 3):
+/// pure, tier-0 tested. Its first stop and its terminus always; any other only when a rider asked for it or someone waits there
+/// (within <see cref="WaitRadius"/> of the pole, not walking away); otherwise it goes through at most at <see cref="PassSpeed"/>.
+/// </summary>
+public static class StopRules
+{
+    /// <summary>How near the stop's pole a waiting player stands (m, flat).</summary>
+    public const double WaitRadius = 15;
+
+    /// <summary>Walking away from the pole faster than this (m/s) is not waiting.</summary>
+    public const double LeavingSpeed = 1.0;
+
+    /// <summary>How fast a bus passes a stop it does not serve (m/s): 25 km/h through the stop's zone.</summary>
+    public const double PassSpeed = 7.0;
+
+    /// <summary>The stop's zone a passing bus slows for (m either side of its pole).</summary>
+    public const double PassZone = 25;
+
+    /// <summary>Whether stop <paramref name="stop"/> of a line whose last is <paramref name="last"/> is served.</summary>
+    public static bool Serves(int stop, int last, bool requested, bool waiting) => stop <= 0 || stop >= last || requested || waiting;
+
+    /// <summary>
+    /// Whether a player <paramref name="dx"/>, <paramref name="dz"/> m from the pole (flat), moving at <paramref name="vx"/>,
+    /// <paramref name="vz"/> m/s, waits there: near enough, and not walking off.
+    /// </summary>
+    public static bool Waiting(double dx, double dz, double vx, double vz)
+    {
+        double d = Math.Sqrt(dx * dx + dz * dz);
+        if (d > WaitRadius) return false;
+        if (d < 1e-3) return true;
+        return (dx * vx + dz * vz) / d < LeavingSpeed;
+    }
+}
+
+/// <summary>
 /// A transit vehicle's record for every peer (#2105): what its line, next stop, doors and seats are, for the HUD and the
 /// displays. Pure, tier-0 tested; <see cref="Pack"/> / <see cref="Unpack"/> are its wire form (sent reliably on change, with
 /// the vehicle's node name beside it).

@@ -69,6 +69,8 @@ public partial class ErrandCheck : ChatProbe
         Expect(Me!.TryInteract(), "E at the postmaster");
         var dialog = ErrandDialog.Instance!;
         Expect(await Until(() => dialog.IsOpen && dialog.Giver?.Id == post.Id, 2), "the dialogue opens");
+        Expect(dialog.Sheet is { } sheet && GiverNames.For(post.Id, post.Kind, post.Canton).Contains(sheet.Surname) && sheet.Opinion.Length > 0 && sheet.Activity.Length > 0,
+            $"the postmaster has a character sheet, under the dialogue's name ({dialog.Sheet?.ForPrompt()})");
         Expect(dialog.Choices.Count() == 3, $"three choices ({string.Join(" | ", dialog.Choices)})");
         Expect(dialog.Choices.First().StartsWith("1  Take the card"), "the card is the first choice");
         await Seconds(0.3);

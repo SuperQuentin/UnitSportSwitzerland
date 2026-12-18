@@ -8,6 +8,10 @@ public enum EyeShape
     Round, Almond, Droopy, Sharp, Button, Anime, Sleepy, Wide,
     /// <summary>#880: an alien's big dark almond, slanting up to the temples, all pupil, two shines. Its 4th bit is the high half's bit 16.</summary>
     Alien,
+    /// <summary>#2178: a fursuit's huge round glossy eye: a coloured iris, a big dark pupil, two white shines, a soft dark outline.</summary>
+    KemonoRound,
+    /// <summary>#2178: a toon's huge white eye with a pie-cut black pupil and a shine.</summary>
+    ToonPie,
 }
 
 /// <summary>The brows: none, a thin arch, straight, or angled down to the nose.</summary>
@@ -18,6 +22,15 @@ public enum MouthShape { Line, Smile, Cat, Grin, Oh, Smirk, Frown, Beam }
 
 /// <summary>The nose: none, a dot, a hook beside the middle, two nostrils.</summary>
 public enum NoseShape { None, Dot, Hook, Nostrils }
+
+/// <summary>#2556: eyeshadow over and round the eyes: none, a smoky band, or the band with a heavy wing out to the temple.</summary>
+public enum Eyeshadow { None, Smoky, Wing }
+
+/// <summary>#2556: the eyeshadow's colour (the shader's <c>FACE_SHADOW</c>): black, purple, blue, rose.</summary>
+public enum ShadowColour { Black, Purple, Blue, Rose }
+
+/// <summary>#2556: lipstick over the mouth's lips: none, dark plum (near black), red, berry pink.</summary>
+public enum Lipstick { None, Dark, Red, Berry }
 
 /// <summary>
 /// A procedural pixel face (#657): what it is made of, fixed for a figure, drawn by
@@ -45,7 +58,10 @@ public readonly record struct FaceGenome(
     bool Freckles,
     bool Stubble,
     int Resolution,
-    int Seed)
+    int Seed,
+    Eyeshadow Shadow = Eyeshadow.None,
+    ShadowColour ShadowTint = ShadowColour.Black,
+    Lipstick Lips = Lipstick.None)
 {
     /// <summary>The pixel grids a face can be drawn on, by <see cref="Resolution"/>: 16 is the old atlas's.</summary>
     public static readonly int[] Grids = { 16, 24, 32, 40 };
@@ -60,7 +76,9 @@ public readonly record struct FaceGenome(
     /// The two halves of the face, each below 2^24. Low: eyes 0-2, eye size 3-4, spacing 5-6,
     /// height 7-8, iris 9-10, lashes 11, shine 12, brow 13-14, thick brow 15, mouth 16-18, mouth
     /// width 19-20, nose 21-22, blush 23. High: freckles 0, stubble 1, grid 2-3, seed 4-11, brow
-    /// height 12-13, mouth height 14-15, the eye shape's 4th bit 16 (#880: <see cref="EyeShape.Alien"/>).
+    /// height 12-13, mouth height 14-15, the eye shape's 4th bit 16 (#880: <see cref="EyeShape.Alien"/>),
+    /// then #2556's makeup: eyeshadow 17-18, its colour 19-20, lipstick 21-22 (bit 23 free). Old codes had
+    /// these bits at 0, so they decode as before: no makeup.
     /// </summary>
     public (int Low, int High) Code
     {
@@ -71,7 +89,8 @@ public readonly record struct FaceGenome(
                 | Bit(Lashes) << 11 | Bit(Shine) << 12 | ((int)Brow & 3) << 13 | Bit(ThickBrow) << 15
                 | ((int)Mouth & 7) << 16 | Step(MouthWidth) << 19 | ((int)Nose & 3) << 21 | Bit(Blush) << 23;
             int high = Bit(Freckles) | Bit(Stubble) << 1 | Step(Resolution) << 2 | (Seed & 0xFF) << 4
-                | Step(BrowHeight) << 12 | Step(MouthHeight) << 14 | ((int)Eyes >> 3 & 1) << 16;
+                | Step(BrowHeight) << 12 | Step(MouthHeight) << 14 | ((int)Eyes >> 3 & 1) << 16
+                | ((int)Shadow & 3) << 17 | ((int)ShadowTint & 3) << 19 | ((int)Lips & 3) << 21;
             return (low, high);
         }
     }
@@ -81,7 +100,8 @@ public readonly record struct FaceGenome(
         (EyeShape)(low & 7 | (high >> 16 & 1) << 3), low >> 3 & 3, low >> 5 & 3, low >> 7 & 3, low >> 9 & 3,
         (low >> 11 & 1) != 0, (low >> 12 & 1) != 0, (BrowShape)(low >> 13 & 3), (low >> 15 & 1) != 0,
         high >> 12 & 3, (MouthShape)(low >> 16 & 7), low >> 19 & 3, high >> 14 & 3, (NoseShape)(low >> 21 & 3),
-        (low >> 23 & 1) != 0, (high & 1) != 0, (high >> 1 & 1) != 0, high >> 2 & 3, high >> 4 & 0xFF);
+        (low >> 23 & 1) != 0, (high & 1) != 0, (high >> 1 & 1) != 0, high >> 2 & 3, high >> 4 & 0xFF,
+        (Eyeshadow)(high >> 17 & 3), (ShadowColour)(high >> 19 & 3), (Lipstick)(high >> 21 & 3));
 
     /// <summary>This face with its blink and glances started at <paramref name="seed"/> (low 8 bits).</summary>
     public FaceGenome WithSeed(int seed) => this with { Seed = seed & 0xFF };
@@ -94,9 +114,10 @@ public readonly record struct FaceGenome(
 
     private static FaceGenome F(EyeShape eyes, int size, int spacing, int height, int iris, bool lashes, bool shine,
         BrowShape brow, bool thick, int browHeight, MouthShape mouth, int width, NoseShape nose,
-        bool blush = false, bool freckles = false, bool stubble = false) =>
+        bool blush = false, bool freckles = false, bool stubble = false,
+        Eyeshadow shadow = Eyeshadow.None, ShadowColour tint = ShadowColour.Black, Lipstick lips = Lipstick.None) =>
         new(eyes, size, spacing, height, iris, lashes, shine, brow, thick, browHeight, mouth, width, 1, nose,
-            blush, freckles, stubble, FigureResolution, 0);
+            blush, freckles, stubble, FigureResolution, 0, shadow, tint, lips);
 
     /// <summary>
     /// The faces a figure picks from (<c>Appearance.Face</c>). <b>Append only</b>: the index is
@@ -126,6 +147,13 @@ public readonly record struct FaceGenome(
         ("visitor", F(EyeShape.Alien, 2, 2, 1, 0, false, true, BrowShape.None, false, 1, MouthShape.Smile, 1, NoseShape.None)),
         ("gazer", F(EyeShape.Alien, 3, 2, 1, 0, false, true, BrowShape.None, false, 1, MouthShape.Oh, 0, NoseShape.None)),
         ("giggler", F(EyeShape.Alien, 2, 2, 1, 0, false, true, BrowShape.None, false, 1, MouthShape.Cat, 1, NoseShape.None, blush: true)),
+        // #2178: the fursuits' (Fursuits.FaceOf): huge round eyes set wide, no lashes, no brows, a small cat mouth or smile
+        ("kemono", F(EyeShape.KemonoRound, 1, 3, 1, 3, false, true, BrowShape.None, false, 1, MouthShape.Cat, 0, NoseShape.None, blush: true)),
+        ("toon", F(EyeShape.ToonPie, 1, 3, 1, 3, false, true, BrowShape.None, false, 1, MouthShape.Smile, 2, NoseShape.None, blush: true)),
+        ("snout", F(EyeShape.KemonoRound, 0, 2, 1, 3, false, true, BrowShape.None, false, 1, MouthShape.Smile, 1, NoseShape.None)),
+        // #2556: stage makeup: big lashed eyes under a heavy black wing, sharp arched brows, dark lipstick
+        ("diva", F(EyeShape.Round, 2, 1, 1, 2, true, true, BrowShape.Arch, true, 2, MouthShape.Line, 2, NoseShape.None,
+            shadow: Eyeshadow.Wing, tint: ShadowColour.Black, lips: Lipstick.Dark)),
     };
 
     /// <summary>How many faces a figure can pick (at most 32: <c>Appearance.Face</c> is 5 bits since #880).</summary>

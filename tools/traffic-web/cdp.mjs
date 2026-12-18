@@ -1,7 +1,7 @@
 // #2086, #2097: a headless Edge or Chrome driven over the DevTools protocol, with no npm package: the editor's browser checks
 // (editor-browser.mjs, editor-timing.mjs) share it. BROWSER=<path> picks the browser (default: Edge's usual place). The browser's
 // process tree is killed by its pid (never by name: other sessions run the same browser) and its profile deleted.
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -16,15 +16,35 @@ export async function launch({ width = 1500, height = 900, downloads } = {}) {
   const browser = spawn(exe, [
     "--headless=new", `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, "--no-first-run", "--no-default-browser-check",
     "--disable-background-timer-throttling", "--disable-renderer-backgrounding", `--window-size=${width},${height + 200}`, "about:blank",
-  ], { stdio: "ignore" });
+  ], { stdio: "ignore", detached: process.platform !== "win32" }); // its own group elsewhere, so the group is killed
   console.log(`[browser] pid ${browser.pid}, port ${port}`);
-  const close = async () => {
+  // Kills the browser, synchronously so it also runs from the process's exit: on Windows the msedge.exe spawned here hands
+  // the browser to another process and exits, so a kill of its own tree misses the browser (#2181: three headless GPU
+  // processes left at 100 % CPU). The run's profile directory is unique to it: every process whose command line names it
+  // is this run's, killed with its tree by pid (never by name: other sessions run the same browser).
+  let reaped = false;
+  const reap = () => {
+    if (reaped) return;
+    reaped = true;
     try { ws?.close(); } catch { }
-    if (process.platform === "win32") spawn("taskkill", ["/PID", String(browser.pid), "/T", "/F"], { stdio: "ignore" });
-    else browser.kill();
-    await sleep(1500);
-    try { rmSync(profile, { recursive: true, force: true }); } catch { }
+    if (process.platform === "win32") {
+      const dir = profile.replace(/'/g, "''");
+      const list = spawnSync("powershell", ["-NoProfile", "-Command",
+        `Get-CimInstance Win32_Process -Filter "Name='msedge.exe' OR Name='chrome.exe'" | ` +
+        `Where-Object { $_.CommandLine -and $_.CommandLine.Contains('${dir}') } | ForEach-Object { $_.ProcessId }`], { encoding: "utf8" });
+      const pids = new Set([String(browser.pid), ...(list.stdout ?? "").split(/\s+/).filter(Boolean)]);
+      for (const pid of pids) spawnSync("taskkill", ["/PID", pid, "/T", "/F"], { stdio: "ignore" });
+    } else {
+      try { process.kill(-browser.pid, "SIGKILL"); } catch { try { browser.kill("SIGKILL"); } catch { } }
+    }
+    try { rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 }); } catch { }
   };
+  // Whatever ends the check (its own exit, a throw, an unhandled rejection, Ctrl+C, a closed console, a kill) reaps the browser
+  // first. Only a forced kill of node itself (taskkill /F, SIGKILL) skips it: kill such a run's browser by its profile's pids.
+  process.on("exit", reap);
+  for (const sig of ["SIGINT", "SIGTERM", "SIGHUP", "SIGBREAK"])
+    process.on(sig, () => { reap(); process.exit(sig === "SIGINT" ? 130 : 143); });
+  const close = async () => { reap(); await sleep(200); };
   let target, ws;
   for (let i = 0; i < 100 && !target; i++) {
     await sleep(200);

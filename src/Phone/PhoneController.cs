@@ -349,7 +349,10 @@ public partial class PhoneController : Node
     }
 
     /// <summary>The map and the travelling page are seen square on, close, the world black behind; the rest in the hands.</summary>
-    private bool FullView => _screens.Shown is PhoneScreens.Page.Map or PhoneScreens.Page.Travel || TouchSquare;
+    private bool FullView => _screens.Shown is PhoneScreens.Page.Map or PhoneScreens.Page.Travel || TouchSquare || EyesView;
+
+    /// <summary>A suit's eyes (#2178): every app but the camera is seen in the reflection, then filling the window.</summary>
+    private bool EyesView => _screens.Shown != PhoneScreens.Page.Camera && _player() is { PhoneInEyes: true };
 
     /// <summary>Touch (#1253): every app but the camera is seen square on, enlarged to fill the phone, so a finger can hit 7 mm targets.</summary>
     private bool TouchSquare => Platform.IsTouch && !XR.XrSession.Active && _screens.Shown != PhoneScreens.Page.Camera;
@@ -415,7 +418,8 @@ public partial class PhoneController : Node
         p.PhoneFold = _fold;
         p.PhoneCameraApp = _camApp;
         // black behind the phone only once the lens is all the way in: first closer, then the fade
-        p.PhoneBackdrop = _cover >= 1f ? 1f : 0f;
+        // a suit's eyes keep the world in view (#2178): no black sheet; the curtain still counts the held framing as covered (PhoneBackdropShown)
+        p.PhoneBackdrop = _cover >= 1f && !p.PhoneInEyes ? 1f : 0f;
         p.PhoneTilt = open && !FullView && _screens.Shown != PhoneScreens.Page.Camera && _cursorUv is { } c
             ? new Vector2(Mathf.Clamp(c.X * 2f - 1f, -1f, 1f), Mathf.Clamp(c.Y * 2f - 1f, -1f, 1f)) * 0.6f : Vector2.Zero;
         StepFinger(p, dt);
@@ -425,6 +429,7 @@ public partial class PhoneController : Node
         var view = GetViewport().GetVisibleRect().Size;
         _pxPerMm = TouchControls.MeasureScreen(GetViewport(), view).PxPerMm;
         _screens.SetTouch(Platform.IsTouch && !XR.XrSession.Active, view.Y / Mathf.Max(_pxPerMm, 0.01f));
+        p.PhoneEyeTexture = _screens.Inner.GetTexture();
         _screens.Fit(GetWindow().Size);
         if (p.PhoneModel is { HasLiveScreens: false } model) model.SetScreens(_screens.Cover.GetTexture(), _screens.Inner.GetTexture());
         if (_screens.Shown == PhoneScreens.Page.Camera) AimLens(p, dt);
@@ -516,6 +521,9 @@ public partial class PhoneController : Node
     /// The back lens where the phone's is, looking out of its back, its zoom gliding to the step picked.
     /// Turned for a selfie it films its owner, whose body the eye's camera leaves out (drawn from the eye).
     /// </summary>
+    /// <summary>The view a suit's selfie frames its head with, degrees (the cover shows its tall middle, so the head fits across it too).</summary>
+    private const float SuitSelfieFov = 80f;
+
     private void AimLens(FootPlayer p, float dt)
     {
         if (p.PhoneModel is not { Visible: true } phone || p.CameraOrNull is not { } eye) return;
@@ -524,13 +532,31 @@ public partial class PhoneController : Node
         // a selfie frames the face, as a phone's face tracking does: the lens turned onto the head, the phone's up kept
         if (_selfie)
         {
-            var face = p.GlobalPosition + Vector3.Up * 1.58f;
+            var suit = p.SuitHead();
+            var face = suit?.Centre ?? p.GlobalPosition + Vector3.Up * 1.58f;
             var at = lens.GlobalPosition;
-            if (at.DistanceSquaredTo(face) > 0.01f) lens.GlobalTransform = new Transform3D(Basis.LookingAt(face - at, phone.GlobalBasis.Y), at);
+            // a suit's big head does not fit an arm's length away: the lens stands off along the line from the head to the hand, a touch above
+            // the face (it looks slightly down at it), far enough that head and ears fill the frame at a natural angle
+            if (suit is { } big && !p.UsesSelfieStick)
+            {
+                var from = (at - face).Normalized() + Vector3.Up * 0.25f;
+                float stand = big.Radius * 1.3f / Mathf.Tan(Mathf.DegToRad(SuitSelfieFov * 0.5f));
+                at = face + from.Normalized() * Mathf.Max(stand, at.DistanceTo(face));
+            }
+            if (at.DistanceSquaredTo(face) > 0.01f) lens.GlobalTransform = new Transform3D(Basis.LookingAt(face - at, Vector3.Up), at);
         }
         // a zoom eases in, as a phone's does between its lenses
         // a selfie wide, at arm's length the face and what is behind it; a zoom eases in, as a phone's does between its lenses
-        lens.Fov = Mathf.Lerp(lens.Fov, _selfie ? SelfieFov : _screens.LensFovNow, MathX.Damp(7f, dt));
+        float fov = _selfie ? (p.UsesSelfieStick && p.SuitHead() != null ? FootPlayer.StickFov : SelfieFov) : _screens.LensFovNow;
+        // a suit's big head and ears (#2178) are taken in whole: the lens widens just enough, by the longer side of the cover's shape
+        if (_selfie && p.SuitHead() is { } head)
+        {
+            float need = Mathf.Atan(head.Radius * 1.05f / Mathf.Max(lens.GlobalPosition.DistanceTo(head.Centre), 0.1f));
+            // the lens is wide but the cover shows its tall middle: the vertical view must hold the head, and its share across the cover's width too
+            float tall = Mathf.RadToDeg(2f * Mathf.Atan(Mathf.Tan(need) * PhoneModel.CoverSize.Y / PhoneModel.CoverSize.X));
+            fov = Mathf.Max(fov, Mathf.Min(tall, p.UsesSelfieStick ? 90f : 120f));
+        }
+        lens.Fov = Mathf.Lerp(lens.Fov, fov, MathX.Damp(7f, dt));
         // what the eye sees, less the viewmodel layer; a selfie also sees the body the eye leaves out
         lens.CullMask = (eye.CullMask | (_selfie ? Avatar.OwnBody.Layer : 0u)) & ~Items.HeldItemVisual.ViewmodelLayer;
         if (lens.Environment != eye.Environment) lens.Environment = eye.Environment;
@@ -1253,7 +1279,8 @@ public partial class PhoneController : Node
 
     private static string ClockText()
     {
-        double h = World.WorldClock.CurrentHour;
+        // the hour where the player stands (#2216: Toronto time in London)
+        double h = World.WorldClock.LocalHour;
         int minutes = (int)(h * 60) % (24 * 60);
         return $"{minutes / 60:00}:{minutes % 60:00}";
     }

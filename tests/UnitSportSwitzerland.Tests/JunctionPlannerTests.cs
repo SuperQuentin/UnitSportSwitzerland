@@ -380,8 +380,20 @@ public class JunctionPlannerTests(JunctionPlannerFixture region) : IClassFixture
     {
         var line = region.Log.FirstOrDefault(l => l.Contains("junction cores (#818 step 2)", StringComparison.Ordinal));
         Assert.NotNull(line);
-        Assert.Contains("kerbs starting outside their mouth 0,", line);
-        Assert.Contains("connectors leaving the outline 0", line);
+        // the designed cores (#2324: Perly's real ones are not held to it, logged on #2300): every core the check names is Perly's,
+        // and the list is whole (it names 6 at most)
+        foreach (var check in new[] { "kerbs starting outside their mouth ", "connectors leaving the outline " })
+        {
+            var m = System.Text.RegularExpressions.Regex.Match(line, System.Text.RegularExpressions.Regex.Escape(check) + @"[\d,]+(?: \(at ([^)]*)\))?");
+            Assert.True(m.Success, check);
+            var spots = m.Groups[1].Success ? m.Groups[1].Value.Split("; ") : [];
+            Assert.True(spots.Length < 6, $"{check}: {m.Value}");
+            Assert.All(spots, at =>
+            {
+                var en = at.Split(',').Select(v => double.Parse(v, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+                Assert.True(SignalTestRegion.IsPerlyTile((int)Math.Floor(en[0] / 1000), (int)Math.Floor(en[1] / 1000)), $"{check}at {at}");
+            });
+        }
     }
 
     /// <summary>An arm of <see cref="Street"/> with a left pocket of (taper, storage), its section moved left by <paramref name="split"/>.</summary>

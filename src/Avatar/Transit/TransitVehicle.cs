@@ -66,6 +66,10 @@ public partial class TransitVehicle : Node3D
     private readonly List<Label3D> _signs = new();
     private readonly List<(Node3D Pivot, Vector3 Base)> _poles = new();
     private float _doorTarget, _doorAt;
+    /// <summary>Each section's near model as built (#2105 B2: tilted to the kerb while it kneels).</summary>
+    private readonly List<(Node3D Node, Transform3D Built)> _nears = new();
+    private float _kneelTarget, _kneelAt;
+    private Label3D? _stopLamp;
     private string _destination = "";
 
     public TransitVehicle(TransitVehicleSpec spec)
@@ -92,6 +96,7 @@ public partial class TransitVehicle : Node3D
         foreach (var child in node.FindChildren("*", "GeometryInstance3D", true, false)) ((GeometryInstance3D)child).VisibilityRangeEnd = NearRange;
         Sections[section].AddChild(node);
         Styles.ZoomRanges.TrackTree(node);
+        _nears.Add((node, node.Transform));
     }
 
     /// <summary>A section's far model: shown past <see cref="NearRange"/>.</summary>
@@ -153,10 +158,60 @@ public partial class TransitVehicle : Node3D
 
     public override void _Process(double delta)
     {
-        _doorAt = Mathf.MoveToward(_doorAt, _doorTarget, (float)delta / DoorTime);
-        float t = Mathf.SmoothStep(0f, 1f, _doorAt);
-        foreach (var (leaf, shut, open) in _doors) leaf.Transform = shut.InterpolateWith(open, t);
-        if (_doorAt == _doorTarget) SetProcess(false);
+        if (_doorAt != _doorTarget)
+        {
+            _doorAt = Mathf.MoveToward(_doorAt, _doorTarget, (float)delta / DoorTime);
+            float t = Mathf.SmoothStep(0f, 1f, _doorAt);
+            foreach (var (leaf, shut, open) in _doors) leaf.Transform = shut.InterpolateWith(open, t);
+        }
+        if (_kneelAt != _kneelTarget)
+        {
+            _kneelAt = Mathf.MoveToward(_kneelAt, _kneelTarget, (float)delta / KneelTime);
+            PoseKneel(Mathf.SmoothStep(0f, 1f, _kneelAt));
+        }
+        if (_doorAt == _doorTarget && _kneelAt == _kneelTarget) SetProcess(false);
+    }
+
+    /// <summary>A kneeling city bus lowers its door side this much (m) over <see cref="KneelTime"/> s (#2105 B2).</summary>
+    public const float KneelDrop = 0.07f, KneelTime = 1.5f;
+
+    /// <summary>
+    /// Kneels to the kerb at a stop or rises again (#2105 B2): each section's near model rolled toward its right (the doors' side)
+    /// and lowered by up to <see cref="KneelDrop"/> there, by its transform only. Trams do not kneel.
+    /// </summary>
+    public void SetKneel(bool down)
+    {
+        if (Spec.IsTram) return;
+        _kneelTarget = down ? 1f : 0f;
+        if (_kneelAt != _kneelTarget) SetProcess(true);
+    }
+
+    private void PoseKneel(float k)
+    {
+        // about -Z (forward): its right side (+X) goes down, the left stays where it was with the drop
+        float roll = Mathf.Atan2(KneelDrop, Spec.Width) * k;
+        foreach (var (node, built) in _nears)
+            node.Transform = new Transform3D(new Basis(Vector3.Forward, roll), new Vector3(0f, -KneelDrop * 0.5f * k, 0f)) * built;
+    }
+
+    /// <summary>
+    /// The "stop requested" sign over the windscreen, lit or dark (#2105 B2): a red label inside the head section, made on first use.
+    /// </summary>
+    public void SetStopLamp(bool lit)
+    {
+        if (_stopLamp == null)
+        {
+            if (!lit) return;
+            float roof = Spec.Height - 0.17f;
+            _stopLamp = new Label3D
+            {
+                Name = "StopLamp", Text = "STOP", PixelSize = 0.004f, FontSize = 40, OutlineSize = 0, Shaded = false, DoubleSided = true,
+                Modulate = new Color(1f, 0.12f, 0.08f), VisibilityRangeEnd = InteriorRange,
+                Position = new Vector3(0f, roof - 0.12f, -Spec.SectionLengths[0] * 0.5f + 1.1f),
+            };
+            Sections[0].AddChild(_stopLamp);
+        }
+        _stopLamp.Visible = lit;
     }
 
     /// <summary>

@@ -94,4 +94,25 @@ public class TransitRulesTests
         Assert.Null(TransitRecord.Unpack(r.Pack().AsSpan(0, 10)));
         Assert.Equal(9, TransitRecord.SeatBits(65).Length);
     }
+
+    [Fact]
+    public void A_bus_serves_its_ends_a_request_and_someone_waiting_and_passes_the_rest()
+    {
+        Assert.True(StopRules.Serves(0, 4, requested: false, waiting: false));
+        Assert.True(StopRules.Serves(4, 4, false, false));
+        Assert.False(StopRules.Serves(2, 4, false, false));
+        Assert.True(StopRules.Serves(2, 4, requested: true, waiting: false));
+        Assert.True(StopRules.Serves(2, 4, false, waiting: true));
+    }
+
+    [Fact]
+    public void Waiting_is_near_the_pole_and_not_walking_away()
+    {
+        Assert.True(StopRules.Waiting(3, 4, 0, 0));
+        Assert.True(StopRules.Waiting(3, 4, -1.2, -1.6));   // walking to it
+        Assert.False(StopRules.Waiting(3, 4, 1.2, 1.6));    // walking off at 2 m/s
+        Assert.True(StopRules.Waiting(3, 4, 0.3, 0.4));     // shuffling at 0.5 m/s
+        Assert.False(StopRules.Waiting(12, 12, 0, 0));      // 17 m away
+        Assert.True(StopRules.Waiting(0, 0, 5, 0));         // on the pole
+    }
 }

@@ -47,6 +47,12 @@ public partial class Main : Node
 			$"[geodesy] LV95 asked for {g.LatDeg:F3}° {g.LonDeg:F3}°, on Bern's antimeridian where it does not round-trip (up to 31 km off): use ECEF there (#1480): {System.Environment.StackTrace}"));
 	}
 
+	public override void _EnterTree()
+	{
+		// a headless run: the main thread holds the dummy renderer's mesh store, the workers queue for it (#2274)
+		if (RenderGate.Start()) CallDeferred(Node.MethodName.AddChild, new RenderGateWindow { Name = "RenderGateWindow" });
+	}
+
 	public override void _Ready()
 	{
 		// Mono (the phone) compiles the few huge methods ahead, off the main thread (#2137)
@@ -65,6 +71,9 @@ public partial class Main : Node
 			peak.Timeout += () => GameSettings.PrintTestPeakMemory(whenGrown: true);
 			AddChild(peak);
 		}
+		// the memory once a second (--memtrace); the heap compacted where a pause is hidden (on unless --gcquiet off, #2334)
+		if (MemTrace.Requested) AddChild(new MemTrace { Name = "MemTrace" });
+		if (HeapKeeper.Requested) AddChild(new HeapKeeper { Name = "HeapKeeper" });
 		// --clip name,delay,seconds: films whatever follows, a probe or a shot queue (#487)
 		ClipRecorder.StartFromArgs(GetTree());
 
@@ -224,6 +233,8 @@ public partial class Main : Node
 
 		if (isServer)
 		{
+			// the command line's settings (--time, --traffic ...), never the machine's file (#2478)
+			GameSettings.LoadServer();
 			AddChild(new ServerWorld { Name = "World" });
 			return;
 		}
@@ -248,6 +259,7 @@ public partial class Main : Node
 	public override void _ExitTree()
 	{
 		SaveQueue.Flush();
+		Npc.Model.NpcModelHost.Shutdown();
 		FrameReport.AtExit();
 		GameSettings.PrintTestPeakMemory();
 	}
