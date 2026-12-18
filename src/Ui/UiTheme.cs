@@ -25,6 +25,8 @@ public static class UiTheme
     public static readonly Color Good = new(0.36f, 0.82f, 0.48f);
     public static readonly Color Warn = new(0.95f, 0.66f, 0.22f);
     public static readonly Color Bad = new(0.93f, 0.36f, 0.33f);
+    /// <summary>The main story's own colour (#2445): its next point and its missions on the map, the compass and the tracker. Glacier blue.</summary>
+    public static readonly Color Story = new(0.45f, 0.80f, 0.98f);
     public static readonly Color Glass = new(0.055f, 0.065f, 0.085f, 0.82f);
 
     public const int FontBody = 15, FontSmall = 13, FontTiny = 11, FontHeading = 22, FontTitle = 44;

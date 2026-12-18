@@ -36,8 +36,19 @@ public static class CatenaryPlanner
 
     /// <summary>One written rail piece: its plan (LV95) and heights, flags, whether it lies in a street, its along-line metre at its start, its tile.</summary>
     /// <param name="Wires">A trolleybus road's wires (#1107): their offsets right of the line, metres; null for a rail (its tracks').</param>
+    /// <param name="TrolleyWay">A trolleybus road's one-way (#1107, <see cref="RoadAttributes.OneWay"/>): 0 two pairs, the first
+    /// (left of the drawing) against it and the second with it; 1 or -1 one pair, that way.</param>
     public sealed record Rail(IReadOnlyList<Vec2> Plan, float[] Height, RoadFlags Flags, bool Street, bool Embedded, double FromM, TileId Tile,
-        float[]? Wires = null);
+        float[]? Wires = null, int TrolleyWay = 0)
+    {
+        /// <summary>A trolleybus road's pairs (#1107): each pair's centre right of the drawing (m) and its travel along it (+1 with, -1 against).</summary>
+        public IEnumerable<(float Centre, int Travel)> TrolleyPairs()
+        {
+            if (Wires is null) yield break;
+            for (int i = 0; i + 1 < Wires.Length; i += 2)
+                yield return ((Wires[i] + Wires[i + 1]) * 0.5f, TrolleyWay != 0 ? Math.Sign(TrolleyWay) : i == 0 ? -1 : 1);
+        }
+    }
 
     /// <summary>A trolleybus's wires (#1107): this high over the road (Swiss trolleybus lines hang them at 5.3-5.8 m, as the trams'), this far apart.</summary>
     public const float TrolleyWire = RoadCatenary.TrolleyWire, TrolleyGap = RoadCatenary.TrolleyGap;
@@ -76,13 +87,13 @@ public static class CatenaryPlanner
 
     public sealed class Stats
     {
-        public int Pieces, Cantilevers, CentreMasts, CentreMastsShared, LoneTram, TwinBuilt, Spans, SpansShared, WallEnds, MastEnds, Skipped, Trolley;
+        public int Pieces, Cantilevers, CentreMasts, CentreMastsShared, LoneTram, TwinBuilt, Spans, SpansShared, WallEnds, MastEnds, Skipped, Trolley, TrolleyJoins, TrolleyJoinsRouted, Frogs, Crossings;
         public double WireKm, Ms, TrolleyKm;
         /// <summary>A few off-street single tram supports with no twin and with a twin but no centre mast (LV95), for a look.</summary>
         public readonly List<Vec2> LoneAt = new(), BuiltAt = new();
 
         public string Format() => string.Create(CultureInfo.InvariantCulture,
-            $"    overhead lines (#1052): {Pieces:N0} electrified rail pieces, {WireKm:F2} km of contact wire, {Cantilevers:N0} cantilever masts, {CentreMasts:N0} centre masts ({CentreMastsShared:N0} times a single track's wire hung from its twin's; single tram supports on a bed of their own: {LoneTram:N0} with no twin, {TwinBuilt:N0} with one but built near or blocked), {Spans:N0} spans ({WallEnds:N0} ends on facades, {MastEnds:N0} on masts; {SpansShared:N0} times a track's wire hung from another track's span), {Skipped:N0} supports with no room; trolleybus roads (#1107): {Trolley:N0} pieces, {TrolleyKm:F2} km of road under two wires each way; planning {Ms:N0} ms")
+            $"    overhead lines (#1052): {Pieces:N0} electrified rail pieces, {WireKm:F2} km of contact wire, {Cantilevers:N0} cantilever masts, {CentreMasts:N0} centre masts ({CentreMastsShared:N0} times a single track's wire hung from its twin's; single tram supports on a bed of their own: {LoneTram:N0} with no twin, {TwinBuilt:N0} with one but built near or blocked), {Spans:N0} spans ({WallEnds:N0} ends on facades, {MastEnds:N0} on masts; {SpansShared:N0} times a track's wire hung from another track's span), {Skipped:N0} supports with no room; trolleybus roads (#1107): {Trolley:N0} pieces, {TrolleyKm:F2} km of road under two wires each way, {TrolleyJoins:N0} pairs strung across junction cores ({TrolleyJoinsRouted:N0} for the trolleybus lines' moves), {Frogs:N0} frogs, {Crossings:N0} crossings; planning {Ms:N0} ms")
             + (LoneAt.Count + BuiltAt.Count == 0 ? "" : string.Create(CultureInfo.InvariantCulture,
                 $"\n      no twin at {string.Join(" ", LoneAt.Select(p => $"{p.X:F0},{p.Y:F0}"))}; twin but no centre mast at {string.Join(" ", BuiltAt.Select(p => $"{p.X:F0},{p.Y:F0}"))}"));
     }
@@ -363,7 +374,7 @@ public static class CatenaryPlanner
     }
 
     /// <summary>The point, unit direction and height <paramref name="u"/> metres along the line.</summary>
-    private static (Vec2 At, Vec2 Dir, float Height) At(IReadOnlyList<Vec2> plan, double[] arc, float[] height, double u)
+    internal static (Vec2 At, Vec2 Dir, float Height) At(IReadOnlyList<Vec2> plan, double[] arc, float[] height, double u)
     {
         int i = 1;
         while (i < plan.Count - 1 && arc[i] < u) i++;

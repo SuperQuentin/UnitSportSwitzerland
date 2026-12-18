@@ -124,7 +124,7 @@ public static class CubeCoverNetworkStage
         var clock = Stopwatch.StartNew();
         var heights = new RegionHeights(region);
         var wanted = heights.Leaves.Where(k => box is not { } b || CubeRoadStage.InBox(k, b)).ToList();
-        var driver = new FrameDriver(wanted, 0, SwissSeaLevel.Instance, heights.FrameLevel);
+        var driver = new FrameDriver(wanted, 0, heights.SeaLevel, heights.FrameLevel);
         var field = new UrbanField(facades != null ? new Facades(facades) : new Facades(new RegionBuildings(heights).Lv95Tile));
         var fieldLock = new object();
         double Density(double e, double n) { lock (fieldLock) return field.Density(e, n); }
@@ -160,7 +160,7 @@ public static class CubeCoverNetworkStage
                 Interlocked.Increment(ref done);
             });
             if (sections.IsEmpty) continue;
-            var seams = writer.WriteFrame(plan.Cell, new Dictionary<CubeKey, List<LeafSection>>(sections));
+            var seams = writer.WriteFrame(plan, new Dictionary<CubeKey, List<LeafSection>>(sections));
             heights.Reload(plan.Cell);   // its entries moved: the urban field reads the buildings from it
             Console.WriteLine($"  frame {plan.Cell.Describe()}: {done} leaves with network roads so far; "
                 + string.Join(", ", seams.Select(st => $"seam {st.Copied} of {st.Samples} copied ({st.CopiedAcrossFrames} across frames)")) + $"; {clock.Elapsed.TotalSeconds:F0} s");

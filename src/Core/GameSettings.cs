@@ -156,6 +156,16 @@ public sealed class GameSettings
     /// <summary>No hover tilts, pops or ambient animation in the menus (#1135): plain fades only.</summary>
     public bool ReduceMotion { get; set; }
 
+    /// <summary>The best concert pogo combo, kept between sessions (#2501): a new best plays a special move (<c>concert/sing-along</c>).</summary>
+    public int PogoBest { get; set; }
+
+    /// <summary>Keeps a new best pogo combo: written alone into the file (a command-line run's other values stay out), never in a test run (#1411).</summary>
+    public static void SavePogoBest(int best)
+    {
+        Current.PogoBest = best;
+        if (!TestRun) SaveOnly(nameof(PogoBest), System.Text.Json.Nodes.JsonValue.Create(best)!);
+    }
+
     /// <summary>
     /// Generate the terrain there is no data for, blended into the real tiles beside it
     /// (<see cref="Terrain.FallbackChunkSource"/>). Off leaves void past the real region; offline on a
@@ -351,12 +361,25 @@ public sealed class GameSettings
 
     /// <summary>
     /// The traffic modes beyond cars and trains (#1060, tracking #1058): walkers (#1033) and riders (#1056) around the player in
-    /// daytime (fewer at night), trams on the street tracks (#1057). 0 by default, also once a mode has landed (the user's choice
-    /// for walkers, #1033); a mode's row shows in the settings once it lands (
+    /// daytime (fewer at night), trams on the street tracks (#1057); a mode's row shows in the settings once it lands (
     /// <see cref="World.Traffic.WalkersReady"/>, <see cref="World.Traffic.RidersReady"/>, <see cref="World.Traffic.TramsReady"/>);
     /// <c>--walkers N</c>, <c>--bikes N</c>, <c>--trams N</c> for one run.
+    /// <para>
+    /// Walkers (#2253, street life S2): people on by default since they are skinned figures; the number is a city centre's at
+    /// its busiest hour, the place and the hour thin it (<see cref="World.WalkerPlaces"/>): a village has a handful, open
+    /// country none. A file saved while they were off by default (0) is given the default once (<see cref="WalkersPeople"/>).
+    /// </para>
     /// </summary>
-    public int TrafficWalkers { get; set; }
+    public int TrafficWalkers { get; set; } = DefaultWalkers;
+
+    /// <summary>The walkers' default (#2253): measured in a dense centre (the PR's frame times).</summary>
+    public const int DefaultWalkers = 120;
+
+    /// <summary>
+    /// Marks a file saved since walkers became people (#2253): one without it that says 0 walkers had them off by the old
+    /// default, not by choice, and is read as <see cref="DefaultWalkers"/> once; a 0 chosen since is kept.
+    /// </summary>
+    public bool WalkersPeople { get; set; } = true;
     /// <summary>Riders (#1056): 30 by day, like a town's cyclists around the cars' 35.</summary>
     public int TrafficRiders { get; set; } = 30;
     public int Trams { get; set; }
@@ -412,6 +435,9 @@ public sealed class GameSettings
     /// </summary>
     public bool SoundOcclusion { get; set; } = true;
 
+    /// <summary>First person: a small window shows your own faces, emotes and dances (#2495, <see cref="Player.FaceMirror"/>).</summary>
+    public bool FaceMirror { get; set; } = true;
+
     /// <summary>A comic speech bubble over a player who talks in the chat near you (#862, <see cref="Ui.Bubbles.ChatBubbles"/>).</summary>
     public bool ChatBubbles { get; set; } = true;
 
@@ -446,6 +472,9 @@ public sealed class GameSettings
     /// <summary>The item in hand is put away after a few idle seconds (#1369, <see cref="Items.ItemController.AutoHolsterSeconds"/>).</summary>
     public bool AutoHolster { get; set; } = true;
 
+    /// <summary>A gun's sights drift lightly and a gun new to the player is out of adjustment; off is every gun always centred, the clicks neither used nor changed and kept for when it is on again (#2498, "Sight drift: light / off").</summary>
+    public bool SightDrift { get; set; } = true;
+
     /// <summary>The on-foot camera over the left shoulder instead of the right; <c>swap_shoulder</c> flips it in game (#460).</summary>
     public bool LeftShoulder { get; set; }
 
@@ -472,6 +501,19 @@ public sealed class GameSettings
     /// About 1.4 MB a minute per player in view.
     /// </summary>
     public int ReplayMinutes { get; set; } = 5;
+
+    /// <summary>
+    /// The language model behind the talking NPCs (#2344, docs/notes/npc/model-connection.md): <c>server</c> (the game server's own),
+    /// <c>off</c> (the written lines), <c>local</c> (a llama-server this game starts, the two paths below) or an http(s) URL of an
+    /// OpenAI-compatible server, for tests. <c>--npc-model</c> sets it for one run.
+    /// </summary>
+    public string NpcModel { get; set; } = "server";
+    /// <summary>The model's name in the requests: llama.cpp ignores it, Ollama and vLLM pick by it.</summary>
+    public string NpcModelName { get; set; } = "raon-1-nano";
+    /// <summary><c>local</c>: the player's own llama-server program. Empty = the copy shipped in <c>bin/llama</c>, if any (#2377).</summary>
+    public string NpcLlamaServer { get; set; } = "";
+    /// <summary><c>local</c>: the model it loads, a .gguf file.</summary>
+    public string NpcModelFile { get; set; } = "";
 
     /// <summary>The server last joined from the menu, so the field is not reset to localhost every launch.</summary>
     public string LastHost { get; set; } = "127.0.0.1";
@@ -528,6 +570,12 @@ public sealed class GameSettings
     /// Saved alone with <see cref="SaveOnly"/>; <c>ClientWorld.PublishAppearance</c> puts it on the player.
     /// </summary>
     public int AppearanceBits { get; set; }
+
+    /// <summary>
+    /// The fursuit worn over the figure (#2178): <c>Fursuit.Encode</c>, empty = none. Saved alone with <see cref="SaveOnly"/> from the Character
+    /// menu's Fursuit page; <c>ClientWorld.PublishAppearance</c> puts it on the player. <c>--fursuit &lt;preset|code&gt;</c> sets it for one run.
+    /// </summary>
+    public string FursuitCode { get; set; } = "";
 
     /// <summary>
     /// The file's layout (#1503, G2 A2b): 2 keeps places as Earth positions (<see cref="GlobalPosJson"/>); a file
@@ -665,6 +713,9 @@ public sealed class GameSettings
             var test = TestProfile();
             test.Clamp();
             test.ApplyCommandLine(CmdArgs.All);
+            // the engine's own --resolution WxH (before "--") sizes the test window: a 1600x900 shot run (#2238);
+            // without it the profile's 640x360 holds
+            if (EngineResolution() is var (w, h)) { test.WindowWidth = w; test.WindowHeight = h; test.Clamp(); }
             if (WantsGeneratedWorld(CmdArgs.All)) test.GeneratedFill = true;
             Current = test;
             GD.Print($"[settings] test profile: rings={test.RenderDistanceRings} horizon={test.HorizonKm}km detail={test.Detail} "
@@ -696,6 +747,8 @@ public sealed class GameSettings
                     loaded.MusicVolume = old;
                 if (!text.Contains("\"cartoonDefault\"", StringComparison.OrdinalIgnoreCase) && loaded.VisualStyle == Styles.VisualStyle.Ps1)
                     loaded.VisualStyle = Styles.StyleKit.Default;
+                if (!text.Contains("\"walkersPeople\"", StringComparison.OrdinalIgnoreCase) && loaded.TrafficWalkers == 0)
+                    loaded.TrafficWalkers = Platform.IsStandaloneVr ? StandaloneWalkers : Platform.IsMobile ? MobileWalkers : DefaultWalkers;
                 if (Platform.IsStandaloneVr) loaded.MigrateStandalone();
             }
             else if (OldRadioVolume() is float old) loaded.MusicVolume = old;
@@ -718,10 +771,40 @@ public sealed class GameSettings
     }
 
     /// <summary>
+    /// A dedicated server's settings (#2478): the code defaults and this run's command line (<c>--time</c>, <c>--traffic</c>,
+    /// <c>--frame</c> ...), never the machine's <c>settings.json</c> (a player's choices, not the server's) nor the test profile
+    /// (its rendering knobs mean nothing headless, and its zero walkers would change what a server's traffic runs).
+    /// Before it, a server never read its command line: <c>--time 12</c> started the clock at 10:00, 24 min a day.
+    /// </summary>
+    public static void LoadServer()
+    {
+        var server = new GameSettings();
+        server.Clamp();
+        server.ApplyCommandLine(CmdArgs.All);
+        Current = server;
+        GD.Print($"[settings] server: from the command line only, start {server.StartHour.ToString("0.##", CultureInfo.InvariantCulture)} h, "
+            + $"{server.DayLengthMinutes.ToString("0.#", CultureInfo.InvariantCulture)} min a day, frame={server.Frame}, traffic={server.TrafficCars}");
+    }
+
+    /// <summary>
     /// A test run (#1411): its user:// holds test_window.cfg (tools/lib/guard.sh), so it never reads or
     /// writes settings.json and plays on <see cref="TestProfile"/>, the same on every machine.
     /// </summary>
     public static bool TestRun => MouseCapture.TestWindow;
+
+    /// <summary>
+    /// The size an engine <c>--resolution WxH</c> opened the window at (#2238), null without one. The engine consumes the
+    /// flag (it never reaches <see cref="OS.GetCmdlineArgs"/>), so it shows as a first window other than the project's size.
+    /// </summary>
+    private static (int W, int H)? EngineResolution()
+    {
+        if (DisplayServer.GetName() == "headless") return null;
+        int Setting(string key, int fallback) => ProjectSettings.HasSetting(key) ? ProjectSettings.GetSetting(key).AsInt32() : fallback;
+        int w = Setting("display/window/size/window_width_override", 0), h = Setting("display/window/size/window_height_override", 0);
+        var project = (w > 0 ? w : Setting("display/window/size/viewport_width", 1152), h > 0 ? h : Setting("display/window/size/viewport_height", 648));
+        var opened = DisplayServer.WindowGetSize();
+        return opened.X > 0 && opened.Y > 0 && (opened.X, opened.Y) != project ? (opened.X, opened.Y) : null;
+    }
 
     /// <summary>
     /// What every check runs on (#1411): the code defaults, fixed with the repo, at the least a world needs
@@ -744,7 +827,14 @@ public sealed class GameSettings
         // a probe holds an item and waits on the other peer for longer than the 8 s holster (#1369): the
         // flag's ghost read None and A's torch went dark on B; PhoneProbe turns it on to check the holster itself
         AutoHolster = false,
+        // walkers only where a check asks for them (--walkers N, #2253: on by default for players)
+        TrafficWalkers = 0,
+        // no check waits on, or is changed by, a model that happens to run on the machine (#2344)
+        NpcModel = "off",
     };
+
+    /// <summary>The walkers' default on a phone and on a standalone headset (#2253): a centre's handful.</summary>
+    public const int MobileWalkers = 20, StandaloneWalkers = 12;
 
     /// <summary>
     /// A test run's process below normal priority (#1411), headless or windowed, server or client: the
@@ -796,6 +886,7 @@ public sealed class GameSettings
         RenderScale = 0.6f;
         TrafficCars = 10;
         TrafficRiders = 8;
+        TrafficWalkers = MobileWalkers;
         CockpitMirrors = false;
         CommitBudgetMs = 3;
         MaxConcurrentBuilds = 0; // auto, which ChunkManager caps on a phone
@@ -816,6 +907,7 @@ public sealed class GameSettings
         VrMsaa = 2;                        // 4x halves the screen bins' size: ~10 ms more
         TrafficCars = 6;
         TrafficRiders = 4;
+        TrafficWalkers = StandaloneWalkers;
         ReplayMinutes = 1;                 // the replay holds what it saw that long (Movie/WorldRecorder): memory
     }
 
@@ -950,6 +1042,10 @@ public sealed class GameSettings
         OccasionPreferences ??= new();
         RecentGpx ??= new();
         PlayerName ??= "";
+        NpcModel ??= "server";
+        NpcModelName ??= "";
+        NpcLlamaServer ??= "";
+        NpcModelFile ??= "";
         VehicleIntrosSeen ??= new();
         Wheel ??= new();
         Wheel.Clamp();
@@ -987,6 +1083,8 @@ public sealed class GameSettings
                 // #880: this run's figure, an alien preset by name (zorp, zib…) or packed bits, for a screenshot; not saved
                 case "--appearance" when Avatar.Aliens.Named(v) is { } alien: AppearanceBits = alien.Looks.Pack(); break;
                 case "--appearance" when int.TryParse(v, out int bits): AppearanceBits = bits; break;
+                // #2178: this run's fursuit, a preset by name (fox, wolf, "toonie dragon") or a share code; not saved
+                case "--fursuit" when Avatar.Fursuits.Named(v) is { } suit: FursuitCode = suit.Encode(); break;
                 case "--commit" when double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out double c):
                     CommitBudgetMs = c; break;
                 case "--profile" when Enum.TryParse<RideProfile>(v, true, out var rp): RideProfile = rp; break;
@@ -1070,6 +1168,9 @@ public sealed class GameSettings
                 case "--replayminutes" when int.TryParse(v, out int replay): ReplayMinutes = replay; break;
                 case "--vrfloor" when float.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out float vf):
                     VrResolutionFloor = Math.Clamp(vf, MinVrResolutionFloor, 1f); break;
+                case "--npc-model": NpcModel = v; break;
+                case "--npc-llama-server": NpcLlamaServer = v; break;
+                case "--npc-model-file": NpcModelFile = v; break;
                 case "--vsync": VSync = v is "on" or "1" or "true"; break;
                 // a film's render profile sets the picture itself (#924, tools/trailer.sh RENDER), never the player's file
                 case "--render-scale" when float.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out float rs):

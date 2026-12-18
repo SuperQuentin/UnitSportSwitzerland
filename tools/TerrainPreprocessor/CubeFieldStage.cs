@@ -15,7 +15,10 @@ namespace UnitSport.Tools.Preprocessor;
 ///
 /// <code>
 /// --cube-fields --cube-out REGION [--fields LWB_DIR] [--osm-pbf PBF] [--gwr data.sqlite] [--cube-box minE,minN,maxE,maxN] [--jobs N]
+/// --cube-fields --cube-out REGION --osm-pbf PBF --cube-geo-box S,W,N,E [--crops [GRID@]TIF] [--cube-temp DIR]
 /// </code>
+/// The second form (#2218, Ontario P3): OSM's farmland and meadows in the box, ungated, each field's crop the commonest
+/// crop of AAFC's Annual Crop Inventory inside it (<see cref="GeoCover.AciCrop"/>), else its <c>crop</c> tag or the OSM pick.
 /// </summary>
 public static class CubeFieldStage
 {
@@ -29,7 +32,8 @@ public static class CubeFieldStage
 
     public static int Run(IReadOnlyList<string> args)
     {
-        string? region = null, lwbDir = null, pbf = null, gwr = null;
+        string? region = null, lwbDir = null, pbf = null, gwr = null, crops = null, temp = null;
+        (double S, double W, double N, double E)? geoBox = null;
         (double MinE, double MinN, double MaxE, double MaxN)? box = null;
         int jobs = Math.Max(1, Environment.ProcessorCount - 2);
         for (int i = 0; i < args.Count; i++)
@@ -41,6 +45,13 @@ public static class CubeFieldStage
                 case "--fields": lwbDir = args[++i]; break;
                 case "--osm-pbf": pbf = args[++i]; break;
                 case "--gwr": gwr = args[++i]; break;
+                case "--crops": crops = args[++i]; break;
+                case "--cube-temp": temp = args[++i]; break;
+                case "--cube-geo-box":
+                    var g = args[++i].Split(',').Select(s => double.Parse(s, CultureInfo.InvariantCulture)).ToArray();
+                    if (g.Length != 4) { Console.Error.WriteLine("--cube-geo-box S,W,N,E (degrees)"); return 2; }
+                    geoBox = (g[0], g[1], g[2], g[3]);
+                    break;
                 case "--jobs": jobs = int.Parse(args[++i], CultureInfo.InvariantCulture); break;
                 case "--cube-box":
                     var v = args[++i].Split(',').Select(s => double.Parse(s, CultureInfo.InvariantCulture)).ToArray();
@@ -56,8 +67,10 @@ public static class CubeFieldStage
         var heights = new RegionHeights(region);
         var wanted = heights.Leaves.Where(k => box is not { } b || CubeFrames.InBox(k, b)).ToList();
         if (wanted.Count == 0) { Console.Error.WriteLine($"--cube-fields: no leaf with heights in {region}"); return 2; }
-        var driver = new FrameDriver(wanted, 0, SwissSeaLevel.Instance, heights.FrameLevel);
-        var fields = Read(lwbDir, pbf, gwr, jobs);
+        var driver = new FrameDriver(wanted, 0, heights.SeaLevel, heights.FrameLevel);
+        var fields = geoBox is { } gb && pbf != null
+            ? ReadGeo(pbf, gb, crops, Path.Combine(temp ?? region.TrimEnd('/', '\\') + "_temp", "osm"), jobs)
+            : Read(lwbDir, pbf, gwr, jobs);
         Console.WriteLine($"cube fields: {fields.Count:N0} fields read ({fields.Count(f => f.Source == FieldSource.Lwb):N0} LWB), "
             + $"{wanted.Count} leaves in {driver.Frames.Count} frames, {sw.Elapsed.TotalSeconds:F0} s");
 
@@ -91,13 +104,15 @@ public static class CubeFieldStage
             }
             var sections = into.ToDictionary(e => e.Key, e => e.Value.Count == 0 ? new List<LeafSection>()
                 : [LeafFields.Encode(e.Value.OrderBy(p => p.Id).ThenBy(p => p.Source).ToList())]);
-            writer.WriteFrame(plan.Cell, sections);
+            writer.WriteFrame(plan, sections);
             heights.Reload(plan.Cell);
             Console.WriteLine($"  frame {plan.Cell.Describe()}: {plan.Core.Count} leaves, {sections.Count(e => e.Value.Count > 0)} with fields; {sw.Elapsed.TotalSeconds:F0} s");
         }
         var manifestPath = Path.Combine(region, CubeManifest.FileName);
         var sources = File.Exists(manifestPath) ? CubeManifest.FromJson(File.ReadAllText(manifestPath)).Sources : new List<string>();
-        const string source = "farm fields: LWB Nutzungsflaechen (geodienste.ch) and OpenStreetMap farmland/meadow (ODbL)";
+        string source = geoBox != null
+            ? "farm fields: OpenStreetMap farmland/meadow (ODbL), crops from AAFC Annual Crop Inventory (Open Government Licence - Canada)"
+            : "farm fields: LWB Nutzungsflaechen (geodienste.ch) and OpenStreetMap farmland/meadow (ODbL)";
         if (!sources.Contains(source)) sources.Add(source);
         LeafWriter.WriteManifest(region, driver.LeafLevel, driver.FrameLevel, sources);
         Console.WriteLine($"cube fields: {placed:N0} field placements by frame, {copies:N0} leaf copies, {small:N0} under {FieldGeometry.MinAreaM2:F0} m² on a plane; "
@@ -148,6 +163,54 @@ public static class CubeFieldStage
         }
         return all.OrderBy(f => f.Id).ThenBy(f => f.Source).ToList();
     }
+
+    /// <summary>
+    /// OSM's fields in a box anywhere (#2218): no LWB, no gating, the crop from a crop inventory raster where it has one
+    /// (the commonest crop code at its pixel centres inside the field, when crops are at least a third of them).
+    /// </summary>
+    private static List<Raw> ReadGeo(string pbf, (double S, double W, double N, double E) box, string? cropsSpec, string cacheDir, int jobs)
+    {
+        var osm = OsmAreas.Load(pbf, (box.S - 0.05, box.W - 0.05, box.N + 0.05, box.E + 0.05), cacheDir, jobs);
+        using var aci = cropsSpec == null ? null : GeoClassRaster.Parse(cropsSpec);
+        var all = new List<Raw>();
+        int fromAci = 0;
+        foreach (var a in osm.Areas)
+        {
+            if (a.Tag("landuse") is not ("farmland" or "meadow")) continue;
+            var outer = a.Rings[0];
+            var c = GeoBuildings.Centroid(outer);
+            if (c.Lat < box.S || c.Lat > box.N || c.Lon < box.W || c.Lon > box.E) continue;
+            int part = a.Relation ? osm.Areas.Where(o => o.Relation && o.Id == a.Id).TakeWhile(o => !ReferenceEquals(o, a)).Count() : 0;
+            uint id = FieldGeometry.OsmId(a.Relation, a.Id, part);
+            CropKind crop = OsmFields.CropOf(a.Tag("landuse"), a.Tag("crop"), id);
+            if (aci != null && a.Tag("crop") == null && a.Tag("landuse") == "farmland" && AciMajority(aci, a) is { } k) { crop = k; fromAci++; }
+            var rings = a.Rings.Select(r => r.Take(r.Length - 1).SelectMany(p => new[] { p.Lat, p.Lon }).ToArray()).ToList();
+            all.Add(Boxed(new Raw(id, crop, FieldSource.Osm, 0, rings, true, 0, 0, 0, 0)));
+        }
+        Console.WriteLine($"  fields from OSM in the box: {all.Count:N0}, {fromAci:N0} with their crop from the inventory");
+        return all.OrderBy(f => f.Id).ThenBy(f => f.Source).ToList();
+    }
+
+    /// <summary>The commonest crop of the inventory's pixels inside a field, or null when crops are under a third of them.</summary>
+    private static CropKind? AciMajority(GeoClassRaster aci, OsmAreas.Area a)
+    {
+        var outer = a.Rings[0];
+        double s = outer.Min(p => p.Lat), n = outer.Max(p => p.Lat), w = outer.Min(p => p.Lon), e = outer.Max(p => p.Lon);
+        double step = aci.PixelM / 111_000.0, stepLon = step / Math.Cos(s * Math.PI / 180);
+        var count = new Dictionary<CropKind, int>();
+        int total = 0;
+        for (double la = s + step / 2; la < n; la += step)
+            for (double lo = w + stepLon / 2; lo < e; lo += stepLon)
+            {
+                if (!OsmAreas.Contains(a, la, lo)) continue;
+                total++;
+                if (GeoCover.AciCrop(aci.At(la, lo)) is { } k) count[k] = count.GetValueOrDefault(k) + 1;
+            }
+        if (count.Count == 0) return null;
+        var best = count.OrderByDescending(kv => kv.Value).ThenBy(kv => kv.Key).First();
+        return best.Value * 3 >= total ? best.Key : null;
+    }
+
 
     /// <summary>The field with its outer ring's LV95 box (a margin of a metre).</summary>
     private static Raw Boxed(Raw f)

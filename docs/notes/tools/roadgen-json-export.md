@@ -69,7 +69,10 @@ in a locality (`urban`), 80 outside; SSV Art. 4a and 22).
 What a traffic simulation drives on, worked out once in `JsonWriter.CarGraph.cs` so a reader does not redo the game's joins and lane
 rules from offsets. `lanes[i]`: a polyline (`points`, in its travel direction) with
 
-- `kind`: `road` (a car lane of a piece, `segment` and `forward`: along the drawing; `index` 0 the rightmost), `path` (a junction
+- `kind`: `busLane` (#2181: a transition's `BusLane` strip, `modes` 16 = buses only; in its piece's lane set beside the car lanes,
+  `left`/`right` included, so its joins line up by offset as a car lane's; a bus path's `JPTH` Bus is a `path` of `modes` 16, joined
+  from the bus lane and out onto a bus lane or the nearest car lane; conflicts as a car's with a bus's 1.33 m half width; a rider
+  with no lane of its own rides in the kerbside bus lane and shares it), `road` (a car lane of a piece, `segment` and `forward`: along the drawing; `index` 0 the rightmost), `path` (a junction
   path, `path` its index) or `link` (a straight join across a core without paths: two trimmed road ends within 18 m pointing at each
   other, the game's `JoinTrimmedEnds`; lane k to lane k);
 - `length`, `open [from, to]` (m where it is a car's own lane: a pocket opens part-way, a merging lane closes; by width, 1.5 m),

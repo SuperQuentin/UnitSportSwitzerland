@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0"><channel><title>Fictional police</title>
+<item><title>Incidente stradale a Lugano: due feriti</title><link>https://example.org/it1</link><guid isPermaLink="false">it1</guid><pubDate>Tue, 15 Dec 2026 09:30:00 +0100</pubDate><description><![CDATA[Scontro.]]></description><category>Test</category></item>
+<item><title>Furto a Locarno</title><link>https://example.org/it2</link><guid isPermaLink="false">it2</guid><pubDate>Tue, 15 Dec 2026 09:30:00 +0100</pubDate><description><![CDATA[Ignoti.]]></description><category>Test</category></item>
+<item><title>Persona scomparsa a Bellinzona</title><link>https://example.org/it3</link><guid isPermaLink="false">it3</guid><pubDate>Tue, 15 Dec 2026 09:30:00 +0100</pubDate><description><![CDATA[Ricerche.]]></description><category>Test</category></item>
+<item><title>Incendio a Chiasso: un morto</title><link>https://example.org/it4</link><guid isPermaLink="false">it4</guid><pubDate>Tue, 15 Dec 2026 09:30:00 +0100</pubDate><description><![CDATA[Fiamme.]]></description><category>Test</category></item>
+</channel></rss>

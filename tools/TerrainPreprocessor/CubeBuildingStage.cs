@@ -18,7 +18,10 @@ namespace UnitSport.Tools.Preprocessor;
 /// --cube-buildings --cube-out REGION (--buildings-gdb ZIP ... | --buildings GPKG) [--gwr data.sqlite]
 ///   [--france minLon,minLat,maxLon,maxLat] [--cube-box minE,minN,maxE,maxN] [--tiles-file F] [--temp DIR]
 ///   [--cube-margin 250] [--jobs N]
+/// --cube-buildings --cube-out REGION --odb GPKG --osm-pbf PBF --geo-dsm [GRID@]TIF --geo-dtm [GRID@]TIF --cube-geo-box S,W,N,E
 /// </code>
+/// The second form (#2218, Ontario P3) builds footprints with no solids: <see cref="GeoBuildings"/> (ODB ∪ OSM, heights from
+/// the surface model less the ground model, use from context) through BD TOPO's eave-and-ridge rule.
 /// </summary>
 public static class CubeBuildingStage
 {
@@ -33,6 +36,8 @@ public static class CubeBuildingStage
     public static async Task<int> RunAsync(IReadOnlyList<string> args, CancellationToken ct)
     {
         string? dir = null, gpkg = null, gwr = null, temp = null, france = null, tilesFile = null;
+        string? odb = null, osmPbf = null, dsmSpec = null, dtmSpec = null;
+        (double S, double W, double N, double E)? geoBox = null;
         var gdb = new List<string>();
         (double MinE, double MinN, double MaxE, double MaxN)? box = null;
         double margin = DefaultMarginM;
@@ -50,6 +55,15 @@ public static class CubeBuildingStage
                 case "--france": france = args[++i]; break;
                 case "--tiles-file": tilesFile = args[++i]; break;
                 case "--jobs": jobs = int.Parse(args[++i], CultureInfo.InvariantCulture); break;
+                case "--odb": odb = args[++i]; break;
+                case "--osm-pbf": osmPbf = args[++i]; break;
+                case "--geo-dsm": dsmSpec = args[++i]; break;
+                case "--geo-dtm": dtmSpec = args[++i]; break;
+                case "--cube-geo-box":
+                    var g = args[++i].Split(',').Select(s => double.Parse(s, CultureInfo.InvariantCulture)).ToArray();
+                    if (g.Length != 4) { Console.Error.WriteLine("--cube-geo-box S,W,N,E (degrees)"); return 2; }
+                    geoBox = (g[0], g[1], g[2], g[3]);
+                    break;
                 case "--cube-margin": margin = double.Parse(args[++i], CultureInfo.InvariantCulture); break;
                 case "--cube-box":
                     var v = args[++i].Split(',').Select(s => double.Parse(s, CultureInfo.InvariantCulture)).ToArray();
@@ -59,7 +73,13 @@ public static class CubeBuildingStage
                 default: Console.Error.WriteLine($"--cube-buildings: unknown option {args[i]}"); return 2;
             }
         }
-        if (dir == null || (gdb.Count == 0 && gpkg == null && france == null))
+        bool geo = odb != null || dsmSpec != null;
+        if (geo && (odb == null || osmPbf == null || dsmSpec == null || dtmSpec == null || geoBox == null))
+        {
+            Console.Error.WriteLine("--cube-buildings with geo sources needs --odb GPKG --osm-pbf PBF --geo-dsm TIF --geo-dtm TIF --cube-geo-box S,W,N,E");
+            return 2;
+        }
+        if (dir == null || (gdb.Count == 0 && gpkg == null && france == null && !geo))
         {
             Console.Error.WriteLine("--cube-buildings needs --cube-out REGION and --buildings-gdb ZIP / --buildings GPKG and/or --france BOX");
             return 2;
@@ -103,21 +123,41 @@ public static class CubeBuildingStage
             Console.WriteLine($"cube buildings: fetched {footprints.Count} BD TOPO footprints in {client.Requests} requests");
         }
 
-        var driver = new FrameDriver(wanted, margin, SwissSeaLevel.Instance, manifest.BundleLevel);
+        // footprints, heights and use read once for the box; each frame keeps what its core owns
+        var geoStats = new GeoBuildings.Stats();
+        List<FranceBuildings.Footprint> geoFootprints = new();
+        if (geo)
+        {
+            var gb = geoBox!.Value;
+            var osm = OsmAreas.Load(osmPbf!, (gb.S - OsmMarginDeg, gb.W - OsmMarginDeg, gb.N + OsmMarginDeg, gb.E + OsmMarginDeg),
+                Path.Combine(temp ?? dir.TrimEnd('/', '\\') + "_temp", "osm"), jobs);
+            var source = new GeoBuildings(GeoDem.Parse(dsmSpec!), GeoDem.Parse(dtmSpec!), osm);
+            geoFootprints = source.Footprints(odb!, gb, geoStats, jobs);
+            Console.WriteLine($"cube buildings: {geoFootprints.Count:N0} geo footprints ({geoStats.Osm:N0} OSM, {geoStats.Odb:N0} ODB alone, "
+                + $"{geoStats.OdbDropped:N0} ODB under an OSM one) in {sw.Elapsed.TotalSeconds:F0} s");
+        }
+
+        var driver = new FrameDriver(wanted, margin, RegionHeights.SeaLevelOf(dir), manifest.BundleLevel);
         var writer = new LeafWriter(dir, manifest.BundleLevel, new[] { LeafKind.Buildings });
         Console.WriteLine($"cube buildings: {wanted.Count} leaves in {driver.Frames.Count} frames, margin {margin} m; setup {sw.Elapsed.TotalSeconds:F1} s");
 
         var franceStats = new FranceBuildings.Stats();
-        long swiss = 0, french = 0, triangles = 0, bytes = 0, leaves = 0;
+        long geoBuilt = 0, swiss = 0, french = 0, triangles = 0, bytes = 0, leaves = 0;
         var byKind = new SortedDictionary<BuildingKind, int>();
         foreach (var plan in driver.Frames)
         {
             ct.ThrowIfCancellationRequested();
             var frameClock = Stopwatch.StartNew();
+            int frameGeo = 0;
             var ground = new FrameGround(plan.Frame, key => ReadHeights(writer, key, manifest.BundleLevel), manifest.LeafLevel);
             var space = new FrameFeatureSpace(plan, ground, margin);
             var byLeaf = extractor?.Extract(space) ?? plan.Core.ToDictionary(k => k, _ => new List<Building>());
             int frameSwiss = byLeaf.Values.Sum(l => l.Count), frameFrench = 0;
+            foreach (var (leaf, list) in FranceBuildings.BuildFootprints(geoFootprints, space, franceStats))
+            {
+                byLeaf[leaf].AddRange(list);
+                frameGeo += list.Count;
+            }
             foreach (var (leaf, list) in FranceBuildings.Build(footprints, space, franceStats))
             {
                 foreach (var b in list)
@@ -132,7 +172,7 @@ public static class CubeBuildingStage
             var sections = new ConcurrentDictionary<CubeKey, List<LeafSection>>();
             Parallel.ForEach(byLeaf.Where(kv => kv.Value.Count > 0), new ParallelOptions { MaxDegreeOfParallelism = jobs, CancellationToken = ct }, kv =>
                 sections[kv.Key] = new List<LeafSection> { LeafBuildings.Encode(new BuildingTile { Buildings = kv.Value }) });
-            writer.WriteFrame(plan.Cell, new Dictionary<CubeKey, List<LeafSection>>(sections));
+            writer.WriteFrame(plan, new Dictionary<CubeKey, List<LeafSection>>(sections));
 
             foreach (var b in byLeaf.Values.SelectMany(l => l))
             {
@@ -141,16 +181,19 @@ public static class CubeBuildingStage
             }
             long frameBytes = sections.Values.Sum(l => (long)l[0].Payload.Length);
             swiss += frameSwiss;
+            geoBuilt += frameGeo;
             french += frameFrench;
             bytes += frameBytes;
             leaves += sections.Count;
-            Console.WriteLine($"  frame {plan.Cell.Describe()}: {frameSwiss} Swiss + {frameFrench} French buildings in {sections.Count} of {plan.Core.Count} leaves, "
+            Console.WriteLine($"  frame {plan.Cell.Describe()}: {frameSwiss} Swiss + {frameFrench} French + {frameGeo} geo buildings in {sections.Count} of {plan.Core.Count} leaves, "
                 + $"{frameBytes / 1e6:F1} MB, {frameClock.Elapsed.TotalSeconds:F1} s, working set {Process.GetCurrentProcess().WorkingSet64 / 1e9:F1} GB");
         }
 
         var sources = manifest.Sources.ToList();
         if (extractor != null) sources.Add("swissBUILDINGS3D 3.0 with GWR (LV95 -> WGS84 by SwissGeodesy)");
         if (franceBox != null) sources.Add("IGN BD TOPO batiment (Licence Ouverte 2.0)");
+        if (geo) sources.Add("buildings: Statistics Canada Open Database of Buildings (Open Government Licence - Canada) and OpenStreetMap (ODbL), "
+            + "heights from NRCan HRDEM DSM - DTM (Open Government Licence - Canada)");
         LeafWriter.WriteManifest(dir, manifest.LeafLevel, manifest.BundleLevel, sources.Distinct());
 
         Console.WriteLine($"cube buildings: {swiss} Swiss + {french} French buildings in {leaves} leaves, {triangles:N0} triangles, {bytes / 1e6:F1} MB; "
@@ -162,9 +205,33 @@ public static class CubeBuildingStage
                 + $"stray faces dropped: {extractor.StrayFaces} from {extractor.StrayBuildings} buildings");
         }
         if (franceBox != null)
-            Console.WriteLine($"  French: {franceStats.Built} built ({franceStats.Pitched} pitched, {franceStats.Flat} flat), {franceStats.NoHeight} with no usable height, {franceStats.Skipped} skipped");
+            Console.WriteLine($"  French: {franceStats.Built} built ({franceStats.Pitched} pitched, {franceStats.Flat} flat), {franceStats.NoHeight} with no usable height, {franceStats.Skipped} skipped, {franceStats.Reversed} rings turned round in their tile's frame");
+        if (geo) { GeoReport(geoStats, geoBuilt);
+            Console.WriteLine($"  geo years: {geoStats.YearsTagged:N0} from start_date, {geoStats.YearsEstimated:N0} houses from their lot pattern; "
+                + string.Join(", ", geoStats.ByEra.OrderBy(kv => kv.Key).Select(kv => $"{kv.Key} {kv.Value:N0}"))); Console.WriteLine($"  geo: {franceStats.Reversed:N0} rings turned round in their tile's frame (ran clockwise there)"); }
         Console.WriteLine("  by kind: " + string.Join(", ", byKind.Select(kv => $"{kv.Key}={kv.Value}")));
         return 0;
+    }
+
+    /// <summary>How far past the box OSM is read (degrees), so an area reaching out of it is still whole.</summary>
+    private const double OsmMarginDeg = 0.05;
+
+    /// <summary>The geo buildings against the surface model: counts, where the use came from, heights by kind (#2218).</summary>
+    private static void GeoReport(GeoBuildings.Stats s, long built)
+    {
+        Console.WriteLine($"  geo: {built:N0} built of {s.Heights.Count:N0} footprints; {s.Pitched:N0} pitched, {s.Flat:N0} flat; {s.Sheds:N0} sheds; "
+            + $"{s.Bare:N0} bare in the DSM (built since: the use's default), {s.NoSamples:N0} with no DSM sample, {s.Clamped:N0} clamped to their use's storeys");
+        Console.WriteLine("  geo use from: " + string.Join(", ", s.UseFrom.OrderByDescending(kv => kv.Value).Select(kv => $"{kv.Key} {kv.Value:N0}")));
+        Console.WriteLine("  geo heights by kind (DSM - DTM median read | wall built | ridge built: p10/p50/p90 m):");
+        foreach (var g in s.Heights.GroupBy(h => h.Kind).OrderBy(g => g.Key))
+        {
+            var med = g.Select(h => h.Median).Where(v => !double.IsNaN(v)).OrderBy(v => v).ToList();
+            var wall = g.Select(h => h.Wall).OrderBy(v => v).ToList();
+            var ridge = g.Select(h => h.Ridge).OrderBy(v => v).ToList();
+            string P(List<double> l) => l.Count == 0 ? "-" : string.Create(CultureInfo.InvariantCulture,
+                $"{GeoBuildings.Percentile(l, 0.1):F1}/{GeoBuildings.Percentile(l, 0.5):F1}/{GeoBuildings.Percentile(l, 0.9):F1}");
+            Console.WriteLine($"    {g.Key,-17} {g.Count(),7:N0}  {P(med),-16} | {P(wall),-16} | {P(ridge)}");
+        }
     }
 
     /// <summary>A leaf's heights from its frame's bundle, null when it has none.</summary>

@@ -85,6 +85,51 @@ public static class CollisionTargets
         // walls, open to the sky, for the drawing and for the collision alike
         foreach (var (name, castle, size) in Interiors.PortalDemo.CastleSamples())
             yield return new("Castles", name, (_, at) => Castle(castle, size, at));
+        // the sidewalk clutter's solid pieces (#2297), drawn and collided as a tile's cell bakes them
+        foreach (var kind in Enum.GetValues<Terrain.ClutterKind>())
+            if (Terrain.StreetClutter.Solid(kind))
+                yield return new("Street", kind.ToString(), (_, at) => Clutter(kind, at));
+        // the village dressing's frontage and plot edges (S10, #2461), drawn and collided as a tile's site faces hold
+        // them; a drive is drawn only, its ground collides
+        foreach (var (name, item) in VillageSamples())
+            yield return new("Village", name, (_, at) => Village(item, at));
+    }
+
+    /// <summary>The village pieces a car or a walker meets along a street: each frontage kind, gate posts, a letterbox, a drive.</summary>
+    private static IEnumerable<(string Name, Terrain.Village.DressItem Item)> VillageSamples()
+    {
+        Terrain.Village.DressItem I(Terrain.Village.DressKind k, float len = 0, int variant = 0) => new(k, Vector2.Zero, 0, 0, len, variant);
+        yield return ("Hedge", I(Terrain.Village.DressKind.Hedge, 4f));
+        yield return ("Picket fence", I(Terrain.Village.DressKind.PicketFence, 4f));
+        yield return ("Rail fence", I(Terrain.Village.DressKind.RailFence, 4f));
+        yield return ("Stone wall", I(Terrain.Village.DressKind.StoneWall, 4f, 1));
+        yield return ("Low wall with railings", I(Terrain.Village.DressKind.WallFence, 4f));
+        yield return ("Gate posts", I(Terrain.Village.DressKind.GatePosts, Terrain.Village.VillagePlan.YardGate, (int)Terrain.Village.DressKind.Hedge));
+        yield return ("Letterbox", I(Terrain.Village.DressKind.Letterbox));
+        yield return ("Drive", I(Terrain.Village.DressKind.Drive, 4f, Terrain.Village.VillagePlan.DriveVariant(3f, 0f, false)));
+    }
+
+    /// <summary>A village piece as its tile draws and collides it, its foot at <paramref name="at"/>.</summary>
+    private static Node3D Village(Terrain.Village.DressItem item, Transform3D at)
+    {
+        var body = new StaticBody3D { Name = $"village_{item.Kind}", Transform = at };
+        body.AddChild(new MeshInstance3D { Name = "Mesh", Mesh = Terrain.Village.VillageShowcase.Mesh(item) });
+        var g = new Terrain.Village.VillagePieces.Geo { Mesh = false, Collision = true };
+        Terrain.Village.VillagePieces.Emit(g, item, "VD");
+        if (g.Faces.Count > 0)
+            body.AddChild(new CollisionShape3D { Shape = new ConcavePolygonShape3D { Data = g.Faces.ToArray(), BackfaceCollision = true } });
+        return body;
+    }
+
+    /// <summary>A clutter piece as its tile's cell draws and collides it, its foot at <paramref name="at"/>.</summary>
+    private static Node3D Clutter(Terrain.ClutterKind kind, Transform3D at)
+    {
+        var item = new Terrain.ClutterItem(kind, Vector3.Zero, Vector3.Back, kind == Terrain.ClutterKind.BikeRack ? 3 : 0);
+        var body = new StaticBody3D { Name = $"clutter_{kind}", Transform = at };
+        body.AddChild(new MeshInstance3D { Name = "Mesh", Mesh = Terrain.StreetClutterShowcase.Mesh(kind, item.Variant) });
+        // as the tile's site collision holds them: both windings solid (ChunkNode's bridge cells)
+        body.AddChild(new CollisionShape3D { Shape = new ConcavePolygonShape3D { Data = Terrain.StreetClutterPlan.CollisionFaces([item]), BackfaceCollision = true } });
+        return body;
     }
 
     /// <summary>A castle sample's solid as a tile draws and collides it, its matched point at <paramref name="at"/>.</summary>

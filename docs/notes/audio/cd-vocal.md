@@ -47,8 +47,8 @@
   `CdAnalysisRuntime.LipLead` 20 ms ahead so the analysis frames and the ease do not leave the mouth
   behind the voice; the shader opens a small jaw non-linearly (`jaw^0.75`) so even a held note is a
   real opening, not a line. Singing is effort: the brows lift and the eyes narrow a little with the
-  voice. The concert's lead artist (`ConcertPerformers`, artist 0, centre stage)
-  sings at the **listener's** song time (`ConcertRig.HeardSongTime`: the nearest hang's delay),
+  voice. The song's mood (`audio/song-mood`, #2501) sets the eyes, brows and smile first, the lips on top. The concert's lead artist (`ConcertPerformers`, artist 0, centre stage)
+  sings at the **listener's** song time (`ConcertRig.HeardSongTime`: the loudest hang's delay, eased, #2501),
   through a `FaceAnimator` at `LipEase` 50/s. Dancers (`RadioGroove.Voice/Syllable/Vowel/Aperture/Consonant` ->
   `DanceHearing`): a singer personality mouths every line, others the chorus at full voice and a
   half-size mumble the rest. `--vocalstem` writes the lanes to CSV (now t,level,syllable,vowel,pitch,aperture,consonant).

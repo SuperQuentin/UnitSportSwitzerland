@@ -243,7 +243,7 @@ public partial class TransitService : Node
         // a move back before the last one ran out (parked and got back into at once): that one is over
         _moves.Remove(to);
         _movedTo.Remove(to);
-        _moves[from] = (to, Time.GetTicksMsec() / 1000.0 + MoveHold, seated, code);
+        _moves[from] = (to, GameClock.Now + MoveHold, seated, code);
         GD.Print($"[transit] {from} is now {to} ({seated.Count} seated)");
         if (_vehicles.TryGetValue(to, out var now)) TakeOver(now);
         Note(from, to);
@@ -255,13 +255,13 @@ public partial class TransitService : Node
 
     /// <summary>Every peer: what a moved deck key names now, while it still might be in a rider's <c>DeckOn</c>; null if none.</summary>
     public string? MovedTo(string deckKey) =>
-        _movedTo.Count > 0 && _movedTo.TryGetValue(deckKey, out var m) && Time.GetTicksMsec() / 1000.0 < m.Until ? m.To : null;
+        _movedTo.Count > 0 && _movedTo.TryGetValue(deckKey, out var m) && GameClock.Now < m.Until ? m.To : null;
 
     private void Note(string from, string to)
     {
         // a move back (parked and got back into within the hold) ends the last one: a rider must not bounce between the two
         _movedTo.Remove(to);
-        double now = Time.GetTicksMsec() / 1000.0;
+        double now = GameClock.Now;
         foreach (var key in _movedTo.Where(m => now >= m.Value.Until).Select(m => m.Key).ToList()) _movedTo.Remove(key);
         _movedTo[from] = (to, now + MoveHold);
     }
@@ -300,7 +300,7 @@ public partial class TransitService : Node
     /// </summary>
     private void SyncTrains()
     {
-        double now = Time.GetTicksMsec() / 1000.0;
+        double now = GameClock.Now;
         foreach (var key in _moves.Keys.ToList())
             if (now >= _moves[key].Until) _moves.Remove(key);
         foreach (var key in _movedTo.Keys.ToList())
@@ -339,8 +339,25 @@ public partial class TransitService : Node
     /// <summary>Every peer: a vehicle's last record, or null.</summary>
     public TransitRecord? RecordOf(string deckKey) => _records.TryGetValue(deckKey, out var r) ? r : null;
 
+    /// <summary>
+    /// How late line <paramref name="line"/> runs (#2105 B3, the stops' boards): the least delay among its vehicles on the contract,
+    /// never below 0 (a board never shows a bus sooner than its time), 0 when none is. Every peer, from the records.
+    /// </summary>
+    public double LineDelay(string line)
+    {
+        double least = double.MaxValue;
+        foreach (var r in _records.Values)
+            if (r.Line == line && r.DelaySeconds < least) least = r.DelaySeconds;
+        return least == double.MaxValue ? 0 : System.Math.Max(0, least);
+    }
+
     /// <summary>The deck key a deck's host goes by (what <c>DeckOn</c> says aboard it).</summary>
-    public static string KeyOf(Node3D host) => host is VehicleBody b ? "v:" + b.Name : host.Name;
+    public static string KeyOf(Node3D host) => host switch
+    {
+        VehicleBody b => "v:" + b.Name,
+        IDeckHost h => h.DeckKey,
+        _ => host.Name,
+    };
 
     public override void _PhysicsProcess(double delta)
     {
@@ -361,6 +378,7 @@ public partial class TransitService : Node
             }
             Publish(v);
         }
+        if (_held.Count > 0) AnswerHeld();
     }
 
     /// <summary>Whether a player's <c>DeckOn</c> puts it aboard <paramref name="v"/>: its key, or a key that just became it (#2135).</summary>
@@ -388,6 +406,9 @@ public partial class TransitService : Node
         foreach (var (seat, who) in v.Seated.ToList())
             if (!v.Riders.Contains(who)) v.Seated.Remove(seat);
     }
+
+    /// <summary>Whether someone on a door step holds its doors now (checks' logs).</summary>
+    public bool HeldOnStep(Vehicle v) => OnAnyStep(v);
 
     /// <summary>Anyone aboard standing on one of its door steps (their published place in its section).</summary>
     private bool OnAnyStep(Vehicle v)
@@ -446,6 +467,48 @@ public partial class TransitService : Node
         if (Multiplayer.IsServer() && OfKey(deckKey) is { } v) Button(v);
     }
 
+    // ---- stop requests (#2105 B2) ----
+
+    /// <summary>The server: every body that may ride or wait (players and bots), for the stops' waiting riders.</summary>
+    public IEnumerable<FootPlayer> Players => _players();
+
+    /// <summary>
+    /// The rider: asks for the next stop of the transit vehicle it is aboard (the stop button: by its seat, on a pole). The lamp
+    /// and the ding come back with the vehicle's record. <paramref name="asker"/>: the body asking, on the server (a bot, a check's
+    /// second body), else this peer's player.
+    /// </summary>
+    public void RequestStop(string deckKey, FootPlayer? asker = null)
+    {
+        if (Multiplayer.IsServer())
+        {
+            if (OfKey(deckKey) is { } v && (asker ?? PlayerOf(Multiplayer.GetUniqueId())) is { } who) ServerRequestStop(v, who);
+            return;
+        }
+        if (!OnLine(deckKey)) return;
+        RpcId(1, MethodName.AskStop, deckKey);
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.AnyPeer, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    private void AskStop(string deckKey)
+    {
+        if (Multiplayer.IsServer() && OfKey(deckKey) is { } v && PlayerOf(Multiplayer.GetRemoteSenderId()) is { } who) ServerRequestStop(v, who);
+    }
+
+    /// <summary>
+    /// The server (and a bot's intent, #837): <paramref name="who"/>, aboard <paramref name="v"/>, asks for its next stop. Only while
+    /// it drives (at a stop the doors are open: get off there); true when the lamp is lit now or was already.
+    /// </summary>
+    public bool ServerRequestStop(Vehicle v, FootPlayer who)
+    {
+        if (v.Line == null || !IsInstanceValid(who) || !AboardOf(who, v)) return false;
+        if (v.Dwell.State != TransitDwell.Phase.Driving) return false;
+        if (v.StopRequested) return true;
+        v.StopRequested = true;
+        GD.Print($"[transit] {v.Key}: stop {v.NextStop} requested by {who.Name}");
+        Publish(v);
+        return true;
+    }
+
     // ---- seats ----
 
     /// <summary>
@@ -479,19 +542,34 @@ public partial class TransitService : Node
         if (Multiplayer.IsServer()) Free(Multiplayer.GetRemoteSenderId(), deckKey);
     }
 
-    private void Answer(long peer, string deckKey, int seat, FootPlayer? body = null)
+    /// <summary>
+    /// Seats asked by a body the server does not see aboard yet (#2184): the ask comes reliably, the asker's place and
+    /// <c>DeckOn</c> by the state sync, a round trip or more behind it under lag, so the ask is held (and asked again each
+    /// tick) until the asker is aboard here, for <see cref="AskHold"/> at most.
+    /// </summary>
+    private readonly List<(long Peer, string Key, int Seat, FootPlayer? Body, double Until)> _held = new();
+    private const double AskHold = 4.0;
+
+    private void Answer(long peer, string deckKey, int seat, FootPlayer? body = null, double heldUntil = 0)
     {
         int granted = -1;
         // a player's train just met (#2135): registered now, not at the next sync
         if (!_vehicles.ContainsKey(deckKey)) SyncTrains();
-        if (_vehicles.TryGetValue(deckKey, out var v) && (body ?? PlayerOf(peer)) is { } asker)
+        if (_vehicles.TryGetValue(deckKey, out var v) && (body ?? PlayerOf(peer)) is { } asker && IsInstanceValid(asker))
         {
             Riders(v);
             ulong who = asker.GetInstanceId();
             // aboard (its DeckOn may come a moment after its ask: then standing within the vehicle's box), a seat that is
             // one (0 is the wheel: the crew's), not someone else's
-            if ((v.Riders.Contains(who) || Within(asker, v)) && seat > 0 && seat < v.Car.Ride.Seats.Length
-                && (!v.Seated.TryGetValue(seat, out var sitter) || sitter == who))
+            bool aboard = v.Riders.Contains(who) || Within(asker, v);
+            bool free = seat > 0 && seat < v.Car.Ride.Seats.Length && (!v.Seated.TryGetValue(seat, out var sitter) || sitter == who);
+            if (free && !aboard && (heldUntil == 0 || GameClock.Now < heldUntil))
+            {
+                if (heldUntil == 0) GD.Print($"[transit] seat {seat} of {deckKey} held: its asker is not aboard here yet");
+                _held.Add((peer, deckKey, seat, body, heldUntil == 0 ? GameClock.Now + AskHold : heldUntil));
+                return;
+            }
+            if (free && aboard)
             {
                 foreach (var (s, p) in v.Seated.ToList()) if (p == who) v.Seated.Remove(s);
                 v.Seated[seat] = who;
@@ -503,6 +581,18 @@ public partial class TransitService : Node
         else RpcId(peer, MethodName.SeatAnswer, deckKey, granted);
     }
 
+    /// <summary>The server, each tick: the held asks asked again (answered, held on, or refused once their time is up).</summary>
+    private void AnswerHeld()
+    {
+        int n = _held.Count;
+        for (int i = 0; i < n; i++)
+        {
+            var h = _held[i];
+            Answer(h.Peer, h.Key, h.Seat, h.Body, h.Until);
+        }
+        _held.RemoveRange(0, n);
+    }
+
     /// <summary>A body standing within a vehicle's parked box (and a metre round it): aboard, whatever its DeckOn says yet.</summary>
     private static bool Within(FootPlayer p, Vehicle v)
     {
@@ -512,6 +602,8 @@ public partial class TransitService : Node
 
     private void Free(long peer, string deckKey, FootPlayer? body = null)
     {
+        // an ask still held (#2184) is over: it stood up, or got off, before it was answered
+        _held.RemoveAll(h => h.Peer == peer && h.Key == deckKey && h.Body == body);
         if (!_vehicles.TryGetValue(deckKey, out var v) || (body ?? PlayerOf(peer)) is not { } asker) return;
         ulong who = asker.GetInstanceId();
         foreach (var (s, p) in v.Seated.ToList()) if (p == who) v.Seated.Remove(s);

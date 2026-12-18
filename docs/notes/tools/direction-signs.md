@@ -93,3 +93,7 @@ for the rule: run it with SITG ignored and compare with SITG's gantries.
 - Small numbers: the rule is a fallback, not a measurement. Rerun with `RoadGen --rewrite` then `--gantry-benchmark <temp>`.
 - **Fixed** (#1189): `OsmOverlayReader` dropped the v4 `destination*` columns, so no sign was ever named by OSM; read now.
   The signal test region's J21/J22 (`signal-test-region`) show the rule's gantries with OSM-named signs.
+
+## Ontario (#2223)
+
+Ontario's signs are `PointPropType.OtmSign` (`OtmSigns`): STOP, ALL-WAY, YIELD, MAXIMUM, ONE WAY, NO RIGHT TURN ON RED, street-name blades and 400-series guide signs; only the STOP is placed yet. See `tools/ontario-street-sources`.

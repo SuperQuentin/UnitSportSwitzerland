@@ -1,0 +1,133 @@
+#!/usr/bin/env bash
+# Street look audit (#2321, street life S12, docs/notes/world/street-look-audit.md): the same street-level
+# views of the four place types (city, small town, village, mountain village), by day and by night, so every
+# street-life phase can be judged against the one before it.
+#
+#   tools/streetlook.sh <out_dir> [spot ...]     e.g. tools/streetlook.sh E:/UnitSportSwitzerland/streetlook/main-0aee348
+#
+# One launch per spot, started there (--at, --origin), Cartoon, 2027-07-15, occasions off, clear weather, --rings 3,
+# every system on (walkers and traffic included: the audit judges what a player sees). Each launch takes the eye
+# views (1.7 m over the ground) at 11:00, then a few spots a first-floor view (4.5 m), then the same at 21:30.
+# Writes <out_dir>/<spot>-{day,night}[-high].png, <spot>.log, and sheet-day.png / sheet-night.png (a contact
+# sheet of every view, with Python and Pillow). Env:
+#   CHUNKS   the real terrain (D:/UnitSportSwitzerland/terrain_chunks)
+#   GODOT    the Godot executable (as tools/test.sh)
+#   SETTLE   least settle per view, s (15; each view also waits for its tiles, src/Core/ShotRunner.cs)
+#   SIZE     the window (1600x900)
+#   PLAYER   the player's settings on top of the test profile (--walkers 120 --traffic 35 --detail high ...)
+#   ARGS     more game arguments
+# Heavy: about 3 min a spot, 17 spots. Runs in turns of the machine-wide guard (tools/lib/guard.sh), 6 spots a
+# turn, each launch waiting for GUARD_NEED_MB (5000 by default here) free; a launch the guard turned away (75) is taken
+# again in a new turn, and one it killed at the RAM floor (137) once more. A fresh, quiet user:// in <out_dir>/userdata.
+set -uo pipefail
+cd "$(dirname "$0")/.."
+. tools/lib/guard.sh
+out=${1:?usage: tools/streetlook.sh <out_dir> [spot ...]}
+shift
+CHUNKS=${CHUNKS:-D:/UnitSportSwitzerland/terrain_chunks}
+SETTLE=${SETTLE:-15}
+# what a player has by default, not the guard's test profile (GameSettings.TestProfile: no walkers, low detail,
+# half render scale): the audit judges what a player sees
+PLAYER=${PLAYER:---walkers 120 --traffic 35 --detail high --render-scale 1 --aa fxaa}
+SIZE=${SIZE:-1600x900}
+export GUARD_NEED_MB=${GUARD_NEED_MB:-5000}
+export GUARD_WHAT=${GUARD_WHAT:-"streetlook: street views, 6 spots a turn (~20 min)"}
+if [ -z "${GODOT:-}" ] && _guard_windows; then
+  for g in "$(cygpath -u "${LOCALAPPDATA:-}" 2>/dev/null)"/Microsoft/WinGet/Packages/GodotEngine.GodotEngine.Mono_*/Godot_v4.7.2-stable_mono_win64/Godot_v4.7.2-stable_mono_win64_console.exe \
+           /c/ProgramData/chocolatey/lib/godot-mono/tools/Godot_v4.7.2-stable_mono_win64/Godot_v4.7.2-stable_mono_win64_console.exe; do
+    [ -f "$g" ] && { GODOT=$g; break; }
+  done
+fi
+GODOT=${GODOT:-godot}
+
+# name  type  E,N (LV95, on the pavement or the lane)  yaw (degrees, 0 north, 90 west: along the street)  high (1: a first-floor view too)
+# Picked from S1's settlement map (#2252) on the D: tiles: the densest cells of the type, the street through them.
+SPOTS="
+ge-oldtown        city      2500531,1117231  -27   0   Geneva Vieille-Ville, Promenade de la Treille / Bourg-de-Four
+ge-paquis         city      2500461,1118724  156   1   Geneva Paquis, a block street
+la-flon           city      2537799,1152496   71   1   Lausanne centre, Flon
+la-resid          city      2537092,1151834 -126   0   Lausanne, a residential street west of the station
+la-oldtown        city      2537581,1152946  151   0   Lausanne old town, a lane below the cathedral
+nyon-grandrue     town      2507756,1137463 -115   1   Nyon old town, Grand-Rue
+nyon-gare         town      2507560,1137702   38   0   Nyon, Rue de la Gare
+carouge           town      2499851,1115696  -83   0   Carouge centre
+lutry             town      2542174,1150446  -34   0   Lutry old town
+hermance          village   2507835,1128637  168   0   Hermance (GE), the village core
+jussy             village   2509605,1121125  -59   0   Jussy (GE), farming village
+cheserex          village   2502840,1140197  138   0   Cheserex (VD), farming village
+bretigny          village   2539081,1160631 -133   0   Bretigny-sur-Morrens (VD), farming village
+iserables         mountain  2585761,1113850  122   0   Iserables (VS), the main street
+iserables-east    mountain  2586891,1113730  121   0   Iserables (VS), the east end
+ovronnaz          mountain  2584573,1110525   20   0   Ovronnaz (VS), the resort street
+ovronnaz-chalets  mountain  2584462,1110464 -139   0   Ovronnaz (VS), among the chalets
+"
+mkdir -p "$out"
+guard_test_userdata "$out/userdata"
+want=" $* "
+todo=()
+while read -r name type at yaw high rest; do
+  [ -z "$name" ] && continue
+  [ $# -gt 0 ] && [[ "$want" != *" $name "* ]] && continue
+  [ -f "$out/$name-night.png" ] && continue
+  todo+=("$name|$at|$yaw|$high")
+done <<< "$SPOTS"
+
+shoot() { # name E,N yaw high: one launch; returns guard_run's code
+  local name=$1 at=$2 yaw=$3 high=$4 q="$out/$1.queue" t
+  : > "$q"
+  for t in day night; do
+    [ $t = night ] && echo "/time set 21:30" >> "$q"
+    echo "0,g1.7,0,-3,$yaw,$SETTLE,$out/$name-$t.png" >> "$q"
+    [ "$high" = 1 ] && echo "0,g4.5,0,-10,$yaw,$SETTLE,$out/$name-$t-high.png" >> "$q"
+  done
+  echo quit >> "$q"
+  guard_run 900 "$out/$name.log" "$GODOT" --resolution "$SIZE" --audio-driver Dummy --path . -- \
+    --chunks "$CHUNKS" --at "$at" --origin "$at" --frame flat --globe off --nohud --style cartoon \
+    --date 2027-07-15 --time 11 --occasion none --weather clear --rings 3 $PLAYER --title "streetlook $name" \
+    ${ARGS:-} --shot-queue "$q" < /dev/null
+}
+
+declare -A tried=()
+while [ ${#todo[@]} -gt 0 ]; do
+  guard_lock 21600 2700 || { echo "[streetlook] no heavy-run slot"; exit 1; }
+  left=()
+  n=0
+  for s in "${todo[@]}"; do
+    IFS='|' read -r name at yaw high <<< "$s"
+    if [ $n -ge 6 ]; then left+=("$s"); continue; fi
+    shoot "$name" "$at" "$yaw" "$high"; rc=$?
+    n=$((n + 1))
+    if [ $rc = 75 ] || { [ $rc = 137 ] && [ -z "${tried[$name]:-}" ]; }; then
+      echo "[streetlook] $name: no RAM (exit $rc), again next turn"; tried[$name]=1; left+=("$s"); n=6; continue
+    fi
+    [ -f "$out/$name-night.png" ] && echo "[streetlook] $name ok" || echo "[streetlook] $name: exit $rc, no night view ($out/$name.log)"
+  done
+  guard_unlock
+  todo=(${left[@]+"${left[@]}"})
+done
+
+# contact sheets: one per time of day, a row per place type, each view labelled
+if command -v python >/dev/null 2>&1; then
+  SPOTS="$SPOTS" python - "$out" <<'EOF' || echo "[streetlook] no contact sheet (needs Python with Pillow)"
+import sys, os
+from PIL import Image, ImageDraw
+out = sys.argv[1]
+rows = {}
+for line in os.environ["SPOTS"].splitlines():
+    f = line.split()
+    if len(f) >= 5: rows.setdefault(f[1], []).append(f[0])
+W, H = 480, 270
+for t in ("day", "night"):
+    cols = max(len(v) for v in rows.values())
+    sheet = Image.new("RGB", (cols * (W + 6), len(rows) * (H + 6)), "white")
+    d = ImageDraw.Draw(sheet)
+    for r, (kind, names) in enumerate(rows.items()):
+        for c, n in enumerate(names):
+            x, y, png = c * (W + 6), r * (H + 6), os.path.join(out, f"{n}-{t}.png")
+            if os.path.exists(png): sheet.paste(Image.open(png).convert("RGB").resize((W, H)), (x, y))
+            d.rectangle((x, y, x + 8 + 7 * len(n), y + 16), fill="black")
+            d.text((x + 4, y + 3), n, fill="white")
+    sheet.save(os.path.join(out, f"sheet-{t}.png"))
+EOF
+fi
+echo "[streetlook] done: $out"

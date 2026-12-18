@@ -38,6 +38,21 @@ wire are unchanged.
 - Replies away from home show both faces: "It is 12:30 UTC-7 (21:30 Swiss time)". At home they are
   unchanged ("It is 21:30").
 
+## A profile's civil time (#2216)
+
+Where the leaf under the place has a non-Swiss rules profile (`world/rules-profile`) and the sun is the real one,
+the zone is that profile's civil zone (`ClockZone.Of(CivilZone)`): Toronto time with its summer time in London,
+labelled "Toronto time". `LocalHours.ZoneAt(at, realSun)` asks `PlaceRules.KnownAt`; the order is: fixed sun ->
+Swiss; a non-Swiss profile -> its zone; home -> Swiss; else (no leaf read yet, the fill, a Swiss-profile leaf far
+away) the nautical UTC + lon/15 as before. A civil face converts exactly at the instant (`FromSwiss` through UTC),
+so the five weeks a year when Toronto and Switzerland are 5 h apart instead of 6 come out right.
+
+What a player reads goes through `WorldClock.LocalHour` (`ZoneHere`: `DayNight.Place` under the real sun, Swiss on
+the server) or `LocalHourAt(place)`: the phone's clock, the VR watch, a stop's countdown board, the patrons'
+schedule (`VenuePatrons.HourAt`, opening hours), errands' world events. Each is the same hour as before in
+Switzerland. Still on the shared Swiss hour: the bus night thinning (`Traffic.BusSkyHourAt`, P7 timetables) and the
+server, which has no place.
+
 ## Who reads which place
 
 - **Offline**: `DayNight.Place`, the camera's Earth place (`GlobalPos`) the sky is read at; `LocalHours` takes places as `GlobalPos` (lat/lon off `Geodetic`), never LV95 tuples (#1837).

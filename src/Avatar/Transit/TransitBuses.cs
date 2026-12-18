@@ -62,6 +62,19 @@ public static class TransitBuses
         return _specs[kind] = new TransitVehicleSpec(kind, lengths, 0f, src.Sections[0].Width, src.Sections[0].Height, count, doorsAt);
     }
 
+    /// <summary>The catalog bus a timetabled bus is walked as (#2105 B1b): its seats, decks and buttons (a <c>Truck</c> of its kind).</summary>
+    public static HeavySpec Walked(TransitVehicleKind kind) => Source(kind);
+
+    /// <summary>
+    /// Where the deck frame of section <paramref name="section"/> stands in that section's node (#2105 B1b): the walked bus's rig
+    /// space (its origin under the section's centre of mass at half load, as <c>Truck</c> reads its decks and seats).
+    /// </summary>
+    public static Vector3 DeckOffset(TransitVehicleKind kind, int section)
+    {
+        var s = Source(kind).Sections[section];
+        return new Vector3(0f, 0f, HeavyMesh.Cg(s, 0.5f) - s.Length * 0.5f);
+    }
+
     public static TransitVehicle Create(TransitVehicleKind kind, int livery)
     {
         livery = Mathf.PosMod(livery, Liveries);

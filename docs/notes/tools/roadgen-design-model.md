@@ -8,7 +8,8 @@ file system, and a rebuild of only what an edit touches. `tools/RoadGen/Design/`
 
 ## The model (`RoadDesign`, schema 2)
 
-- **Area**: `origin` (an LV95 km corner, south-west), `tilesE` x `tilesN` km tiles, flat `ground` metres, optional `spawn`.
+- **Area**: `origin` (an LV95 km corner, south-west), `tilesE` x `tilesN` km tiles, flat `ground` metres, optional `spawn`,
+  optional `omit` (#2324: km tiles left out by their offset from the origin's, nothing built there; a point in one is an error).
   It must lie **outside Switzerland's tiles** (E 2480-2840, N 1070-1300 km), so no real tile, cached or not, shares an id.
   Every other point is **metres east and north of the origin** (`[e, n]`): small numbers for a canvas, and moving the design
   is one value. Local to LV95 is exact (a point and the origin are within a factor two, so their difference is exact: Sterbenz).
@@ -22,12 +23,25 @@ file system, and a rebuild of only what an edit touches. `tools/RoadGen/Design/`
     (one side, left and right of the drawing) and `width` (OSM metres), written into the overlay's per-side and width columns;
     since #1107 `busLeft`/`busRight` (`+`/`-`: a bus lane on that edge, its buses with or against the drawing; overlay v6, written
     only by a design that has one);
+  - `structure` (#2324, TLM `kunstbaute`): `Bruecke` or `Tunnel`, unset at grade; `rise`: metres above the ground at each
+    point (as many as the points, linear between). A raised at-grade road stands on an embankment the compiler lays into the
+    ground (`DesignTerrain`: top level to 2 m past its edge, a 2:3 slope down, the higher of several); a bridge keeps its rise
+    with the ground below it; the grids are written as the chunks' terrain;
   - a track: `tracks` 1 or 2, `narrowGauge`, `onStreet` (TLM `auf_strasse`).
   The cross section is this **profile**: the class sizes it, the counts and toggles say what it holds, Swiss rules lay it out.
   Or it is **explicit** (#2113, below): a `profile` of strips on the road or a stretch, built as given.
+- **Hills** (#2515, `DesignHill`, null = none): a `ridge` line (one point: a round hill), `height`, a level `crest` (m either side of
+  the ridge) and a cosine `flank` to the foot, laid into the terrain (`DesignTerrain.Hill`, the higher of two). Every at-grade road and
+  track through one lies in its cutting (`Cutting`: level to 2 m past its edge, 1:1 above), square at a tunnel's end, so the hill stands
+  over the bore from its mouth. The foot must lie on built tiles (validated). The build writes each mouth's `.holes`
+  (`CompiledDesign.MouthHoles`: a tunnel end no other tunnel carries on, where the ground meets the bore; `TunnelCarver`'s punch, its
+  constants in `RoadTunnels`). A track's `structure` reaches its flags (a rail tunnel).
+- **Places** (#2515, `DesignPlace`, null = none): named points written into `places.json` after the signals (Tab finds them).
 - **Signals**: a lit junction, a `highway=traffic_signals` node at `at` or at each of `nodes` (a divided road's two
   carriageways); every node must be a road's end. `expect` (per compass arm, `L|T|R`) is a check, not an input.
-- **Crossings** (road, metres along, `kind` = OSM `crossing=*`, optional ordered `tags`), **tramStops**, **buildings**
+- **Crossings** (road, metres along, `kind` = OSM `crossing=*`, optional ordered `tags`), **tramStops**, **busStops** (#2514:
+  `at`, `toward` the way the buses drive, `side` 1 right / -1 left; compiled to `transit_lines.json`, one stop-only line each,
+  no trip), **buildings**
   (axis-aligned boxes and a height), **zones** (km tile, canton: the heads, plates and poles differ per canton, #1038).
 - **Source** (#2090): an imported design's `source` (OSM: the attribution and link the ODbL asks a page to show, the box, the
   projection and how to map back; `osm-design-import`). Null for a drawn design.
@@ -77,6 +91,13 @@ changes (the test region's chunks and raw input stay byte-identical to main's, c
   strip pairs: lane lines dashed, the centre line dashed (solid with 4+ lanes), a bike lane's yellow dashes, parking and tram
   strips solid-edged, a median solid-outlined and striped, Randlinien out of town. The game, the export (`TransitionLanes`) and
   the lane graph read it as any transition. New `StripKind`s `Parking`, `Tram` (in the carriageway, no traffic).
+- **Bus lanes** (#2181): kind `busLane` 2.75-4.5 m (`BusLanePlanner`'s narrowest to a lane's most), `travel` required, no
+  arrows, at its buses' kerb (no car lane on its right; left for one going backward: parking or a bike lane may lie beyond). Its
+  text code `bus` (`bus:325:+`); `ExplicitSection.Side` gives the side's `RoadSide.BusDm/BusTravel` (`EdgeBusLane`). Junctions:
+  `Section.Explicit` gives it an In/Out way, so the core planner lays #1107's bus connectors (`JPTH` Bus) and transit groups from
+  it. The street: its strip in `TRNS` with its travel, a solid yellow line beside a car or bus lane and the yellow "BUS" letters
+  (`PaintEmitter.BusText`, 15 m in, then every 60 m). Example `tools/RoadGen/Design/examples/bus-lane.json` (J1 at lights:
+  a bus lane each way at the kerb, a left-turn and a through-right lane each way); `BusLaneProfileTests`.
 - **Limits**: a segment takes its dominant row's profile, so a profile changing between two junctions changes at a segment, not
   mid-way. A junction the planner leaves to the old layout (#123 pockets) widens beside the section by the rules.
 - **Checks**: `--design-check tools/RoadGen/Design/examples/explicit-sections.json` (with three profile edits: a lane widened,

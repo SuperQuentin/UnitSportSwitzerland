@@ -16,6 +16,13 @@ public readonly record struct BusRun(int Trip, long Repeat)
 {
     /// <summary>A key for the trip that every client computes alike from the shared clock.</summary>
     public long Key => Repeat * 4096 + Trip;
+
+    /// <summary>The run a <see cref="Key"/> names; a repeat before the timetable's origin gives a negative key, decoded by floor.</summary>
+    public static BusRun FromKey(long key)
+    {
+        long repeat = key >= 0 ? key / 4096 : -((-key + 4095) / 4096);
+        return new BusRun((int)(key - repeat * 4096), repeat);
+    }
 }
 
 /// <summary>Where a trip should be at a moment: metres along its route, the stop it stands at (-1 between stops) and the next.</summary>
@@ -167,7 +174,7 @@ public static class BusPacing
     public const double MinCruise = 5;
 
     /// <summary>Whether a bus standing at a stop for <paramref name="standing"/> s may leave at <paramref name="now"/> (due to at <paramref name="due"/>).</summary>
-    public static bool MayLeave(double now, double due, double standing) => standing >= MinDwell && now >= due;
+    public static bool MayLeave(double now, double due, double standing, double minDwell = MinDwell) => standing >= minDwell && now >= due;
 
     /// <summary>
     /// The speed a bus aims to cruise at (m/s) with <paramref name="remaining"/> m to its next stop, due there in

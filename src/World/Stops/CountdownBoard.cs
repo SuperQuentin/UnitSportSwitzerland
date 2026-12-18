@@ -39,7 +39,8 @@ public partial class CountdownBoard : Node3D
     {
         _board = board;
         _clock = clock ?? (() => Net.ClockSync.SimNow);
-        _skyHour = skyHour ?? (() => WorldClock.CurrentHour);
+        // the clock on the board is the wall's where it stands (#2216): the camera's, as every board drawn is near it
+        _skyHour = skyHour ?? (() => WorldClock.LocalHour);
         Name = "Countdown";
         var body = new MeshInstance3D { Name = "Housing", Mesh = Mesh };
         StopFurniture.Paint(body);
@@ -57,7 +58,7 @@ public partial class CountdownBoard : Node3D
     public CountdownBoard() : this(StopTimes.Sample()) { }
 
     /// <summary>Whether a bus run runs (#2064's service by the sky's hour at its start): the countdown skips one thinned at night.</summary>
-    private static readonly Func<int, int, double, bool> Runs = static (_, trip, runStart) => BusService.Runs(trip, Traffic.BusSkyHourAt(runStart));
+    private static readonly Func<int, int, double, bool> Runs = static (_, trip, runStart) => BusService.Runs(trip, WorldClock.LocalOf(Traffic.BusSkyHourAt(runStart)));
 
     private long SkyMinute() => (long)Math.Floor(_skyHour() * 60.0);
 
@@ -102,7 +103,9 @@ public partial class CountdownBoard : Node3D
             if (i > 0) { _a.Append('\n'); _b.Append('\n'); _c.Append('\n'); }
             _a.Append(t.Line.Number);
             _b.Append(t.Destination.ToUpperInvariant());
-            int m = StopTimes.MinutesTo(now, _next[i].At);
+            // the line's live delay (#2105 B3): its vehicles on the boarding contract say how late they run
+            double late = TransitService.Instance?.LineDelay(t.Line.Number) ?? 0;
+            int m = StopTimes.MinutesTo(now, _next[i].At + late);
             // a vehicle within the minute shows as arriving, as TPG's board does
             if (m == 0) _c.Append('>'); else _c.Append(m).Append('\'');
         }

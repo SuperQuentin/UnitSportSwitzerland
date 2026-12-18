@@ -612,7 +612,42 @@ public partial class AvatarPreview : Node3D
         (new[] { Items.ItemId.ArmyTee, Items.ItemId.TazTrousers, Items.ItemId.CombatBoots }, Headwear.None),
         // #822: the building site's crew
         (new[] { Items.ItemId.HardHat, Items.ItemId.HiVisVest, Items.ItemId.CargoPants, Items.ItemId.CombatBoots }, Headwear.None),
+        // #2555: the punk stage look
+        (new[] { Items.ItemId.DoubleHoops, Items.ItemId.RoseSweatshirt, Items.ItemId.PvcTrousers, Items.ItemId.CombatBoots }, Headwear.None),
     };
+
+    /// <summary>
+    /// <c>--outfits punk [--close]</c> (#2555): the punk stage look, pale skin, black hair, the beehive, the double hoops, the rose sweatshirt and the PVC
+    /// trousers, from the front, the side and the back; <c>--close</c> frames the head.
+    /// </summary>
+    private void BuildPunk()
+    {
+        var look = new Appearance(BodyBuild.Slim, 0, 7, 0, HairStyle.PunkBeehive, 0);
+        var palette = HumanPalette.Default.With(look) with
+        {
+            Outfit = Outfit.Of([Items.ItemId.DoubleHoops, Items.ItemId.RoseSweatshirt, Items.ItemId.PvcTrousers, Items.ItemId.CombatBoots]),
+        };
+        AddChild(new DirectionalLight3D { Rotation = new Vector3(Mathf.DegToRad(-15), Mathf.DegToRad(20), 0), LightEnergy = 0.7f });
+        var material = HumanMeshBuilder.FigureMaterial();
+        material.SetShaderParameter(Face.FaceAnimator.IdleParam, 0f);
+        bool close = CmdArgs.Has("--close");
+        float gap = close ? 0.55f : 1.15f;
+        float[] yaws = [Mathf.Pi, Mathf.Pi / 2f, 0f];
+        for (int i = 0; i < yaws.Length; i++)
+            AddChild(new MeshInstance3D
+            {
+                Mesh = HumanMeshBuilder.Build(palette),
+                MaterialOverride = material,
+                Position = new Vector3((i - 1) * gap, 0, 0),
+                Rotation = new Vector3(0, yaws[i], 0),
+            });
+        var cam = new Camera3D { Fov = 30 };
+        AddChild(cam);
+        cam.Position = close ? new Vector3(0, 1.38f, 3.8f) : new Vector3(0, 1.05f, 6.2f);
+        cam.LookAt(new Vector3(0, close ? 1.38f : 0.92f, 0), Vector3.Up);
+        cam.Current = true;
+        GD.Print("[outfits] page punk: front, side, back");
+    }
 
     private void BuildOutfits()
     {
@@ -622,6 +657,11 @@ public partial class AvatarPreview : Node3D
         if (page == "riders")
         {
             BuildRiders();
+            return;
+        }
+        if (page == "punk")
+        {
+            BuildPunk();
             return;
         }
 
@@ -672,7 +712,9 @@ public partial class AvatarPreview : Node3D
     /// <summary>
     /// "--bodies [page]" (#394): the figures. <c>builds</c> (default): every build in the same
     /// jersey; <c>crowd</c>: ten seeded figures, as NPCs and players who never chose get them; <c>looks</c>: six styled looks; <c>faces</c>: every
-    /// face close up, four to a row; <c>expressions</c> / <c>expressions2</c>: every <see cref="Face.FaceExpression"/> (#657), on a big-eyed and a small-eyed face;
+    /// face close up, four to a row; <c>expressions</c> / <c>expressions2</c>: the #657 <see cref="Face.FaceExpression"/>s, on a big-eyed and a small-eyed face;
+    /// <c>expressions3</c>-<c>6</c>: all of them in enum order, half a page each, big-eyed (3, 4) then small-eyed (5, 6) (#2168);
+/// <c>lidded</c>: lidded moods on narrow almond eyes (#2168's eye fix); <c>stage</c>: the makeup preset and the stage expressions (#2556);
     /// <c>seeded</c>: sixteen faces made up from seeds (<see cref="FaceGenome.ForSeed"/>); <c>lipsync</c>: the mouth through a sung line (#1153); <c>heads</c>: the looks' heads and hair; <c>walk</c>: the builds mid-stride. Long lens, turned
     /// three-quarters (or by --view degrees).
     /// </summary>
@@ -793,9 +835,61 @@ public partial class AvatarPreview : Node3D
                 // every expression (#657), on a big-eyed face, or (2) a small-eyed one
                 bool big = page == "expressions";
                 var look = (big ? looks[3] : guys[1]).Look with { Face = big ? 0 : 6, HairStyle = HairStyle.None };
-                foreach (var e in Enum.GetValues<Face.FaceExpression>())
+                // #2168: the fifteen from before it, comparable with older shots (all of them: expressions3-6)
+                foreach (var e in Enum.GetValues<Face.FaceExpression>().Where(e => e <= Face.FaceExpression.Out))
                     Add(e.ToString(), look, Face.FaceExpressions.Of(e));
                 Grid(5);
+                break;
+            }
+            case "expressions3":
+            case "expressions4":
+            case "expressions5":
+            case "expressions6":
+            {
+                // #2168: every expression in enum order, closer, seven to a row: the first half (3, 5) or
+                // the second (4, 6), on the big-eyed face (3, 4) or the small-eyed one (5, 6)
+                var all = Enum.GetValues<Face.FaceExpression>();
+                int firstHalf = (all.Length + 1) / 2;
+                bool big = page is "expressions3" or "expressions4";
+                var look = (big ? looks[3] : guys[1]).Look with { Face = big ? 0 : 6, HairStyle = HairStyle.None };
+                foreach (var e in page is "expressions3" or "expressions5" ? all.Take(firstHalf) : all.Skip(firstHalf))
+                    Add(e.ToString(), look, Face.FaceExpressions.Of(e));
+                Grid(7);
+                break;
+            }
+            case "stage":
+            {
+                // #2556: the stage makeup preset at rest, then the three stage expressions, then a few others
+                // on it; then the same face with a smoky purple shadow and red lips
+                var diva = looks[3].Look with { Face = FaceGenome.PresetCount - 1, HairStyle = HairStyle.None };
+                foreach (var e in new[] { Face.FaceExpression.Neutral, Face.FaceExpression.Scream, Face.FaceExpression.Belt, Face.FaceExpression.Snarl,
+                    Face.FaceExpression.Happy, Face.FaceExpression.Surprised, Face.FaceExpression.Angry, Face.FaceExpression.Rock })
+                    Add(e.ToString(), diva, Face.FaceExpressions.Of(e));
+                // the genome's other colours: smoky purple shadow, red lips
+                var violet = diva with { Genome = FaceGenome.Preset(FaceGenome.PresetCount - 1) with { Shadow = Face.Eyeshadow.Smoky, ShadowTint = Face.ShadowColour.Purple, Lips = Face.Lipstick.Red } };
+                foreach (var e in new[] { Face.FaceExpression.Neutral, Face.FaceExpression.Scream, Face.FaceExpression.Belt, Face.FaceExpression.Snarl })
+                    Add(e.ToString() + " (smoky)", violet, Face.FaceExpressions.Of(e));
+                Grid(4);
+                break;
+            }
+            case "lidded":
+            {
+                // #2168: lidded moods on narrow lashed almond eyes (the dreamy preset), dark skin and dark red hair,
+                // as a player wore them in a playtest; then the calm preset's plain almonds
+                var dreamy = new BodyLook(BodyBuild.Slim, new Color(0.42f, 0.30f, 0.27f))
+                {
+                    Hair = new Color(0.40f, 0.08f, 0.05f), HairStyle = HairStyle.BluntBangs, Face = 14, Eyes = new Color(0.30f, 0.50f, 0.95f),
+                };
+                var lidded = new[]
+                {
+                    Face.FaceExpression.Neutral, Face.FaceExpression.Smug, Face.FaceExpression.Mischievous, Face.FaceExpression.Angry,
+                    Face.FaceExpression.Sad, Face.FaceExpression.Sleepy, Face.FaceExpression.Thinking, Face.FaceExpression.Disgusted,
+                    Face.FaceExpression.Exhausted, Face.FaceExpression.Pouting, Face.FaceExpression.Focused, Face.FaceExpression.Happy,
+                    Face.FaceExpression.Excited, Face.FaceExpression.InLove,
+                };
+                foreach (var e in lidded) Add(e.ToString(), dreamy, Face.FaceExpressions.Of(e));
+                foreach (var e in lidded) Add(e.ToString(), dreamy with { Face = 1, HairStyle = HairStyle.None }, Face.FaceExpressions.Of(e));
+                Grid(7);
                 break;
             }
             case "dancefaces":

@@ -143,6 +143,13 @@ public enum AssetKind
     /// <see cref="AssetStream.PyramidCacheName"/>; sent as stored (both are compressed already).
     /// </summary>
     Pyramid = 23,
+
+    /// <summary>
+    /// <c>addr_E_N.adr</c>, a tile's GWR entrances (#2462, #2525): the street names and house numbers its signs show. Only
+    /// tiles with addresses have one; the others, and an older server (which does not know the kind), answer "missing"
+    /// (no protocol bump), and that tile shows no plates.
+    /// </summary>
+    Addresses = 24,
 }
 
 /// <summary>
@@ -195,6 +202,7 @@ public static class AssetStream
         AssetKind.HttpBase => "",
         AssetKind.Fields => FieldFormat.FileName(id),
         AssetKind.Pistes => PisteFormat.FileName(id),
+        AssetKind.Addresses => AddressFormat.FileName(id),
         AssetKind.Ropeways => RopewayInfoIndex.FileName,
         AssetKind.Pois => PoiFile.FileName,
         AssetKind.AtlasFacts => "atlas_facts.json",
@@ -208,11 +216,11 @@ public static class AssetStream
 
     /// <summary>
     /// Kinds a client may fetch from the HTTP mirror (#651): files that sit in the chunk directory as
-    /// they are. Not the manifest or the landings (a server may serve an override in their place),
-    /// nor CDs (another directory).
+    /// they are. Not the manifest, the landings or the places (a server may serve an override in their place: #2236
+    /// merges other regions' places), nor CDs (another directory).
     /// </summary>
     public static bool ServedOverHttp(AssetKind kind) =>
-        kind is not (AssetKind.Manifest or AssetKind.Landings or AssetKind.Cd or AssetKind.HttpBase or AssetKind.Digest
+        kind is not (AssetKind.Manifest or AssetKind.Landings or AssetKind.Places or AssetKind.Cd or AssetKind.HttpBase or AssetKind.Digest
             or AssetKind.LeafIndex or AssetKind.Leaf or AssetKind.PyramidIndex or AssetKind.Pyramid);
 
     /// <summary>

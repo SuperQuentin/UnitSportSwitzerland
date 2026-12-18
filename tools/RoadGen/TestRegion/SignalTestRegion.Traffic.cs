@@ -19,6 +19,17 @@ public static partial class SignalTestRegion
     public const double ArmReach = 250;
     /// <summary>Lights closer than this along a road are one junction for the traffic (J5a/J5b, the staggered J9).</summary>
     public const double ClusterReach = 150;
+    /// <summary>
+    /// Lights further apart that are still one junction for the traffic (#2381): the parclo's two terminals, the street between
+    /// them over the motorway (the user: "the cars disappear when they reach the bridge", the stretch's endpoints at its middle).
+    /// </summary>
+    // (#2488: the Ontario zone's 400-series interchange, its parclo's and its diamond's terminals likewise)
+    private static readonly (string A, string B)[] TrafficPairs =
+        [("J25", "J26"), ("ON-J-parclo-south", "ON-J-parclo-north"), ("ON-J-diamond-south", "ON-J-diamond-north")];
+
+    private static bool Paired(Lights a, Lights b) =>
+        TrafficPairs.Any(p => a.Name.StartsWith(p.A, StringComparison.Ordinal) && b.Name.StartsWith(p.B, StringComparison.Ordinal)
+            || a.Name.StartsWith(p.B, StringComparison.Ordinal) && b.Name.StartsWith(p.A, StringComparison.Ordinal));
     /// <summary>A corner's walkers start and end this far out along the arm (m), on its sidewalk.</summary>
     public const double CornerOut = 40;
     /// <summary>A tram endpoint stands this far in from its track's end (m): room behind it for the whole tram.</summary>
@@ -36,7 +47,24 @@ public static partial class SignalTestRegion
     public const double MemberReach = 15;
 
     /// <summary>Where an arm's road leads: its endpoint (if any), or the lights it joins (a cluster).</summary>
-    private sealed record ArmEnd(Lights Lights, int Arm, (double E, double N) At, float HeadingIn, (Lights Lights, int Arm)? Joins, double Width);
+    private sealed record ArmEnd(Lights Lights, int Arm, (double E, double N) At, float HeadingIn, (Lights Lights, int Arm)? Joins, double Width)
+    {
+        /// <summary>One-way car roads leaving the arm's road between the lights and its endpoint (#2381: a parclo's loops and right
+        /// turns, free, before the lights): those cars coming in take (In), those going out take (Out), each a destination's id.</summary>
+        public List<int> FreeIn { get; } = [];
+        public List<int> FreeOut { get; } = [];
+    }
+
+    /// <summary>
+    /// The share of the cars passing a free turn (a one-way road leaving the arm's road at an unlit junction short of the lights:
+    /// a parclo's loop or right turn onto the motorway, #2381) that take it. No lights there to size it by; a third, so the ramps
+    /// carry cars (the user: "noone takes this loop ramp nor the right turn ramps").
+    /// </summary>
+    public const float FreeTurnShare = 0.3f;
+    /// <summary>A free turn's destination stands at least this far along it (m), clear of the road it leaves.</summary>
+    private const double FreeTurnOut = 80;
+    /// <summary>An endpoint stands this far past the last interchange node its road went through (m, #2381: outside the interchange).</summary>
+    private const double InterchangeClear = 150;
 
     /// <summary>Every lit junction in the chunk directory's road tiles.</summary>
     public static List<Lights> ReadLights(string chunkDir, IReadOnlyList<Junction> junctions)
@@ -119,7 +147,9 @@ public static partial class SignalTestRegion
         /// segments, until <paramref name="stop"/> says so at a node, a node of another degree, or <paramref name="reach"/> m: the
         /// polyline walked and the node it stopped at (null at the reach).
         /// </summary>
-        public (List<(double E, double N)> Path, long? StopAt) Walk(long from, double heading, double reach, Func<long, bool> stop)
+        public (List<(double E, double N)> Path, long? StopAt) Walk(long from, double heading, double reach, Func<long, bool> stop, bool through = false,
+            List<(long Node, double Along, double Heading)>? passed = null, double clearPast = 0, double maxReach = double.MaxValue,
+            Func<long, bool>? onRamp = null)
         {
             var path = new List<(double E, double N)> { At[from] };
             if (!Next.TryGetValue(from, out var outs)) return (path, from);
@@ -133,13 +163,31 @@ public static partial class SignalTestRegion
             }
             if (next is null) return (path, from);
             long prev = from, at = next.Value;
-            double length = Dist(At[from], At[at]);
+            double length = Dist(At[from], At[at]), lastPassed = double.NegativeInfinity;
             path.Add(At[at]);
             for (int guard = 0; guard < 10000; guard++)
             {
-                if (stop(at) || Degree(at) != 2) return (path, at);
-                if (length >= reach) return (path, null);
+                if (stop(at) || Degree(at) < 2 || Degree(at) > 2 && !through) return (path, at);
+                // (past a junction it went through: on until clearPast beyond the last, #2381: endpoints outside the interchange)
+                // (and on along a ramp to the road it leads to or comes from: an exit's generator on the motorway, not on the exit)
+                if (length >= Math.Max(reach, lastPassed + clearPast) && !(onRamp?.Invoke(at) ?? false) || length >= maxReach) return (path, null);
                 long on = Next[at][0] == prev ? Next[at][1] : Next[at][0];
+                if (Degree(at) > 2)
+                {
+                    // through an unlit junction (#2381): straight on, the branch within 20 degrees of the way in
+                    double inH = Math.Atan2(At[at].N - At[prev].N, At[at].E - At[prev].E), best = 20 * Math.PI / 180;
+                    long? straight = null;
+                    foreach (long o in Next[at])
+                    {
+                        if (o == prev) continue;
+                        double turn = Math.Abs(Math.IEEERemainder(Math.Atan2(At[o].N - At[at].N, At[o].E - At[at].E) - inH, 2 * Math.PI));
+                        if (turn < best) (best, straight) = (turn, o);
+                    }
+                    if (straight is null) return (path, at);
+                    on = straight.Value;
+                    passed?.Add((at, length, inH));
+                    lastPassed = length;
+                }
                 length += Dist(At[at], At[on]);
                 (prev, at) = (at, on);
                 path.Add(At[at]);
@@ -205,17 +253,40 @@ public static partial class SignalTestRegion
 
     /// <summary>
     /// A design built in memory's endpoints (#2085, #2069's <see cref="DesignBuild"/>): the same generators and destinations the
-    /// file build writes beside its tiles (<see cref="WriteTraffic"/>), from the built tiles' lights and the design's own roads.
+    /// file build writes beside its tiles (<see cref="WriteTraffic"/>), from the built tiles' lights and the design's own roads; and
+    /// buses (#2181, the web app only: the game's file has none) on every arm whose approach has a bus lane.
     /// </summary>
     public static List<RegionEndpoint> Endpoints(DesignBuild built, Action<string>? log = null) =>
-        Endpoints(ReadLights(built.RoadTiles, JunctionsOf(built.Compiled.Design)), built.Compiled.Roads, log);
+        Endpoints(ReadLights(built.RoadTiles, JunctionsOf(built.Compiled.Design)), built.Compiled.Roads, log, buses: true);
 
-    private static List<RegionEndpoint> Endpoints(IReadOnlyList<Lights> lights, List<CompiledRoad> lines, Action<string>? log)
+    /// <summary>A bus every 2.5 minutes from each arm with a bus lane (#2181: a busy urban line's headway, both ways).</summary>
+    private const float BusPerMinute = 0.4f;
+
+    private static List<RegionEndpoint> Endpoints(IReadOnlyList<Lights> lights, List<CompiledRoad> lines, Action<string>? log, bool buses = false)
     {
         var roads = new LineGraph(lines.Where(l => !l.IsTrack).Select(l => l.Points));
+        var centres = new Dictionary<long, Lights>();   // (filled below, read by Stops)
+        // an interchange's nodes (#2381, the user: "only put destinations and generator outside of the interchange"): where motorway
+        // carriageways and ramps (one-way, high-speed) meet each other or leave one two-way road (a parclo's free turns off the
+        // street). Walks go on through them, and the endpoints stand InterchangeClear past the last
+        static bool Ramplike(CompiledRoad l) => l.Road.OneWay == "1" && RoadCrossSection.IsHighSpeed(l.Template.Class);
+        var touching = new Dictionary<long, HashSet<CompiledRoad>>();
+        foreach (var l in lines.Where(l => !l.IsTrack))
+            foreach (var p in l.Points)
+                (touching.TryGetValue(NodeKey(p), out var set) ? set : touching[NodeKey(p)] = []).Add(l);
+        // (one two-way road at most, perhaps drawn as two lines meeting there)
+        bool InterchangeNode(long k) => roads.Degree(k) >= 3 && touching.TryGetValue(k, out var at)
+            && at.Count(l => !Ramplike(l)) <= 2 && at.Any(Ramplike) && at.All(l => Ramplike(l) || l.Road.OneWay is null or "" or "0");
+        bool OnRamp(long k) => touching.TryGetValue(k, out var at) && at.Any(l => l.Template.Class == RoadClass.Ramp);
+        // the ramps and carriageways starting at a node (drawn in their traffic's direction): free turns off the road walked there
+        var oneWayFrom = lines.Where(l => !l.IsTrack && Ramplike(l) && l.Points.Length >= 2)
+            .GroupBy(l => NodeKey(l.Points[0])).ToDictionary(g => g.Key, g => g.ToList());
+        bool Stops(long k) => centres.ContainsKey(k) || roads.Degree(k) > 2 && !InterchangeNode(k);
+        var passedOf = new Dictionary<(Lights, int), List<(long Node, double Along, double Heading)>>();
+        var pathOf = new Dictionary<(Lights, int), HashSet<long>>();
+        var list = new List<RegionEndpoint>();
         // each junction's nodes: its node, or a junction of several (#1161: a divided road's carriageways, merged into one core,
         // its centre between them) every road node within MemberReach of its centre where three roads or more meet
-        var centres = new Dictionary<long, Lights>();
         var members = new Dictionary<Lights, List<long>>();
         foreach (var l in lights)
         {
@@ -238,16 +309,24 @@ public static partial class SignalTestRegion
                 var a = l.Plan.Arms[arm];
                 if (!a.In && !a.Out) continue;
                 List<(double E, double N)> path = [];
+                List<(long Node, double Along, double Heading)> passed = [];
                 long? stopAt = null;
                 double bestFit = double.MaxValue;
                 foreach (long node in nodes)
                 {
-                    var walk = roads.Walk(node, a.Heading, ArmReach, k => centres.ContainsKey(k));
+                    var here = new List<(long Node, double Along, double Heading)>();
+                    // (on through free turns: the endpoint beyond them, so the cars coming in pass them, #2381)
+                    var walk = roads.Walk(node, a.Heading, ArmReach, Stops, through: true, passed: here, clearPast: InterchangeClear, maxReach: 4 * ArmReach, onRamp: OnRamp);
+                    // paired lights (#2381): the road on to the partner, through the unlit junctions between them
+                    // (also where the walk ran out at its reach past free turns, #2381: the bridge's endpoints came back, cars vanished there)
+                    if ((walk.StopAt is not { } mid || !centres.ContainsKey(mid)) && TrafficPairs.Any(p => l.Name.StartsWith(p.A, StringComparison.Ordinal) || l.Name.StartsWith(p.B, StringComparison.Ordinal))
+                        && roads.Walk(node, a.Heading, 4 * ArmReach, k => centres.ContainsKey(k), through: true, passed: here = []) is { StopAt: { } far } on && centres.TryGetValue(far, out var partner) && Paired(l, partner))
+                        walk = on;
                     if (walk.Path.Count < 2 || walk.StopAt is { } st && nodes.Contains(st)) continue;
                     var first = (node, NodeKey(walk.Path[1]));
                     if (nodes.Count > 1 && taken.Contains(first)) continue;
                     double fit = l.StopsAt?.TryGetValue(arm, out var stop) == true ? DistToPath(walk.Path, stop) : Dist(roads.At[node], (l.E, l.N));
-                    if (fit < bestFit) (bestFit, path, stopAt) = (fit, walk.Path, walk.StopAt);
+                    if (fit < bestFit) (bestFit, path, stopAt, passed) = (fit, walk.Path, walk.StopAt, here);
                 }
                 if (path.Count >= 2) taken.Add((NodeKey(path[0]), NodeKey(path[1])));
                 double length = PathLength(path);
@@ -257,7 +336,7 @@ public static partial class SignalTestRegion
                 double at;
                 if (stopAt is { } s && centres.TryGetValue(s, out var other))
                 {
-                    if (length < ClusterReach)
+                    if (length < ClusterReach || Paired(l, other))
                     {
                         // the arm of the other lights pointing back along this road
                         var (_, back) = Along(path, length - 0.1);
@@ -274,13 +353,15 @@ public static partial class SignalTestRegion
                     }
                     else at = Math.Min(ArmReach, length / 2 - 10);
                 }
-                else at = stopAt is null ? ArmReach : Math.Min(ArmReach, Math.Max(length / 2, length - 15));
+                // (at the walk's end where it went on past an interchange's nodes: outside it)
+                else at = stopAt is null ? (passed.Count > 0 ? length : ArmReach) : Math.Min(ArmReach, Math.Max(length / 2, length - 15));
                 var (p, h) = Along(path, at);
                 ends[(l, arm)] = new ArmEnd(l, arm, p, (float)Math.IEEERemainder(h + Math.PI, 2 * Math.PI), joins, width);
+                passedOf[(l, arm)] = joins is null ? passed.Where(x => x.Along < at).ToList() : passed;
+                pathOf[(l, arm)] = path.Select(NodeKey).ToHashSet();
             }
         }
 
-        var list = new List<RegionEndpoint>();
         int nextId = 1;
         var carIds = new Dictionary<(Lights, int), int>();
         var bikeIds = new Dictionary<(Lights, int), int>();
@@ -289,12 +370,43 @@ public static partial class SignalTestRegion
         var ordered = ends.Values.Where(x => x.Joins is null).OrderBy(x => x.Lights.N).ThenBy(x => x.Lights.E).ThenBy(x => x.Arm).ToList();
         foreach (var x in ordered) carIds[(x.Lights, x.Arm)] = nextId++;
         foreach (var x in ordered) bikeIds[(x.Lights, x.Arm)] = nextId++;
+        // the free turns' destinations (cars only: they lead onto the motorway): one per one-way road leaving a node an arm passes,
+        // for the cars coming in (it heads on toward the lights) or going out (it heads on away from them)
+        var freeEnds = new Dictionary<CompiledRoad, int>();
+        foreach (var (key, end) in ends.OrderBy(x => x.Key.Item1.N).ThenBy(x => x.Key.Item1.E).ThenBy(x => x.Key.Item2))
+            foreach (var (node, _, walkHeading) in passedOf.GetValueOrDefault(key) ?? [])
+                foreach (var turn in oneWayFrom.GetValueOrDefault(node) ?? [])
+                {
+                    var t0 = turn.Points[0];
+                    var t1 = turn.Points[1];
+                    if (pathOf[key].Contains(NodeKey(t1))) continue;   // the road the walk itself took (an exit walked up)
+                    double th = Math.Atan2(t1.N - t0.N, t1.E - t0.E);
+                    if (!freeEnds.TryGetValue(turn, out int fid))
+                    {
+                        freeEnds[turn] = fid = nextId++;
+                        // (along it and on through the interchange's merges to InterchangeClear past the last)
+                        var on = roads.Walk(node, th, FreeTurnOut, Stops, through: true, passed: [], clearPast: InterchangeClear, maxReach: 4 * ArmReach, onRamp: OnRamp);
+                        double len = PathLength(on.Path);
+                        var (fp, fh) = Along(on.Path, on.StopAt is null ? len : Math.Max(len / 2, len - 15));
+                        list.Add(new RegionEndpoint(fid, EndpointMode.Car, fp.E, fp.N, (float)Math.IEEERemainder(fh + Math.PI, 2 * Math.PI), false, true,
+                            0f, [], end.Lights.Name, "free turn " + turn.Road.Id));
+                    }
+                    // (the walk heads out from the lights: a turn heading against it serves the cars coming in)
+                    (Math.Cos(th - walkHeading) < 0 ? end.FreeIn : end.FreeOut).Add(fid);
+                }
 
         // a movement's flow to the destinations it reaches: an arm with its own endpoint, else (a cluster) through the next lights by
         // their shares from the arm it arrives on
         void Spread(Dictionary<Lights, List<SignalCapacity.Flow>> flows, Dictionary<(Lights, int), int> ids, Lights l, int to, float weight,
             Dictionary<int, float> into, int depth)
         {
+            // (cars going out along the arm pass its free turns first: FreeTurnShare of them takes each, cars only)
+            if (ids == carIds && ends.TryGetValue((l, to), out var passing))
+                foreach (int free in passing.FreeOut)
+                {
+                    into[free] = into.GetValueOrDefault(free) + weight * FreeTurnShare;
+                    weight *= 1 - FreeTurnShare;
+                }
             if (ids.TryGetValue((l, to), out int id)) { into[id] = into.GetValueOrDefault(id) + weight; return; }
             if (depth > 3 || !ends.TryGetValue((l, to), out var end) || end.Joins is not var (next, arm)) return;
             var onward = flows[next].Where(f => f.From == arm).ToList();
@@ -314,6 +426,18 @@ public static partial class SignalTestRegion
                 var into = new Dictionary<int, float>();
                 foreach (var f in flows[x.Lights].Where(f => f.From == x.Arm))
                     Spread(flows, ids, x.Lights, f.To, f.PerMinute, into, 0);
+                // (cars coming in that take a free turn short of the lights: FreeTurnShare of all those passing it, on top of the
+                // lights' demand)
+                if (mode == EndpointMode.Car)
+                {
+                    float toLights = into.Values.Sum();
+                    foreach (int free in x.FreeIn)
+                    {
+                        float more = toLights * FreeTurnShare / (1 - FreeTurnShare);
+                        into[free] = into.GetValueOrDefault(free) + more;
+                        toLights += more;
+                    }
+                }
                 var shares = into.Where(s => s.Value > 1e-4f).OrderBy(s => s.Key).Select(s => (s.Key, s.Value)).ToArray();
                 // (its rate: the demand that has a destination to go to; a movement into an arm with none, e.g. past lights too close
                 // by to have their own on the stretch and no way on found, is left out)
@@ -326,7 +450,8 @@ public static partial class SignalTestRegion
         // ids of endpoints not written (an arm with nothing in or out) are simply unused
 
         nextId = Corners(lights, ends, list, nextId);
-        Trams(lines, list, nextId);
+        nextId = Trams(lines, list, nextId);
+        if (buses) Buses(ordered, list, nextId);
         return list;
     }
 
@@ -365,6 +490,24 @@ public static partial class SignalTestRegion
     /// track's where its trams keep right (the parallel track on their left, as the region draws its pairs): a generator heading in
     /// there, a destination at the other end. A tram every <see cref="TramHeadwayMinutes"/> min each way.
     /// </summary>
+    /// <summary>
+    /// Buses (#2181): an endpoint at each arm end whose approach has a bus lane, sending <see cref="BusPerMinute"/> to the others
+    /// alike and taking theirs (a line along the bus street, both ways; a bus turning off it uses the car lanes).
+    /// </summary>
+    private static void Buses(List<ArmEnd> ordered, List<RegionEndpoint> list, int nextId)
+    {
+        var ends = ordered.Where(x => x.Lights.Approaches.TryGetValue(x.Arm, out var a) && a.Lanes.Any(l => l.Kind == ApproachLaneKind.Bus)).ToList();
+        if (ends.Count < 2) return;
+        int first = nextId;
+        for (int i = 0; i < ends.Count; i++)
+        {
+            var x = ends[i];
+            var shares = Enumerable.Range(0, ends.Count).Where(k => k != i).Select(k => (first + k, 1f / (ends.Count - 1))).ToArray();
+            list.Add(new RegionEndpoint(first + i, EndpointMode.Bus, x.At.E, x.At.N, x.HeadingIn, true, true, BusPerMinute, shares,
+                x.Lights.Name, ArmName(x.Lights.Plan, x.Arm)));
+        }
+    }
+
     private static int Trams(List<CompiledRoad> lines, List<RegionEndpoint> list, int nextId)
     {
         var trams = lines.Where(l => l.IsTrack && (l.Flags & RoadFlags.Tramway) != 0).ToList();

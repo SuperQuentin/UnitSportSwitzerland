@@ -1,3 +1,4 @@
+using System;
 using Godot;
 using UnitSport.Terrain.Format;
 
@@ -85,15 +86,26 @@ public static class RoofOverhangs
         return len > 1e-6f && Mathf.Abs(n.Y / len) >= BuildingTriangles.RoofNormalY;
     }
 
-    private static (int, int, int) Key(Vector3 p) =>
-        ((int)MathF.Round(p.X * 100f), (int)MathF.Round(p.Y * 100f), (int)MathF.Round(p.Z * 100f));
+    // a vertex to the centimetre, packed 21 bits an axis (±10.4 km: a tile and its heights fit): one long hashes and
+    // compares far faster than the nested tuples it replaced (#2283), and the planner's dictionaries keep their
+    // insertion order, so the strips come out the same
+    private static long Key(Vector3 p) =>
+        ((long)((int)MathF.Round(p.X * 100f) + Bias) << 42) | ((long)((int)MathF.Round(p.Y * 100f) + Bias) << 21)
+        | (long)((int)MathF.Round(p.Z * 100f) + Bias);
 
-    private static ((int, int, int), (int, int, int)) EdgeKey(Vector3 p, Vector3 q)
+    private const int Bias = 1 << 20;
+
+    private static (long, long) EdgeKey(Vector3 p, Vector3 q)
     {
-        var a = Key(p);
-        var b = Key(q);
-        return a.CompareTo(b) <= 0 ? (a, b) : (b, a);
+        long a = Key(p), b = Key(q);
+        return a <= b ? (a, b) : (b, a);
     }
+
+    // the planner's scratch, one set a thread (tile builds run on several workers)
+    [ThreadStatic] private static Dictionary<(long, long), int>? _shared;
+    [ThreadStatic] private static Dictionary<(long, long), (int Count, Vector3 P, Vector3 Q, Vector3 Third)>? _inPlane;
+    [ThreadStatic] private static Dictionary<long, (int A, int B, int Count)>? _ends;
+    [ThreadStatic] private static List<Edge>? _edges;
 
     // a plane's boundary edge: its outward way in the plane, its unit direction, its reach (0: no strip)
     private struct Edge
@@ -112,7 +124,8 @@ public static class RoofOverhangs
     {
         var strips = new List<Strip>();
         // how many roof triangles of the solid share each edge, and its pitched planes
-        var shared = new Dictionary<((int, int, int), (int, int, int)), int>();
+        var shared = _shared ??= new Dictionary<(long, long), int>();
+        shared.Clear();
         var planes = new Dictionary<(int, int, int, int), List<int>>();
         var normals = new Dictionary<(int, int, int, int), (Vector3 N, Vector3 Up)>();
         for (int t = 0; t < b.TriangleCount; t++)
@@ -131,9 +144,9 @@ public static class RoofOverhangs
             shared[k] = shared.TryGetValue(k, out int n) ? n + 1 : 1;
         }
 
-        var inPlane = new Dictionary<((int, int, int), (int, int, int)), (int Count, Vector3 P, Vector3 Q, Vector3 Third)>();
-        var edges = new List<Edge>();
-        var ends = new Dictionary<(int, int, int), List<int>>(); // vertex -> the plane's boundary edges there
+        var inPlane = _inPlane ??= new Dictionary<(long, long), (int Count, Vector3 P, Vector3 Q, Vector3 Third)>();
+        var edges = _edges ??= new List<Edge>();
+        var ends = _ends ??= new Dictionary<long, (int A, int B, int Count)>(); // vertex -> the plane's boundary edges there
         foreach (var (key, tris) in planes)
         {
             var (n, up) = normals[key];
@@ -172,17 +185,18 @@ public static class RoofOverhangs
                 {
                     float down = Mathf.Clamp(-o.Dot(up), 0f, 1f);
                     depth = Mathf.Min(Mathf.Lerp(reach.Verge, reach.Eave, down), 0.5f * span);
+                    long pb = Prof.Now;
                     if (cover != null && Blocked(cover, index, key, p, q, o, depth)) depth = 0f;
+                    Prof.Add(ref Prof.Blocked, pb, Prof.Now);
                 }
                 int i = edges.Count;
                 edges.Add(new Edge { P = p, Q = q, Dir = dir, Out = o, Depth = depth, Free = free });
                 Link(Key(p), i);
                 Link(Key(q), i);
             }
-            void Link((int, int, int) v, int i)
+            void Link(long v, int i)
             {
-                if (!ends.TryGetValue(v, out var l)) ends[v] = l = new List<int>(2);
-                l.Add(i);
+                ends[v] = ends.TryGetValue(v, out var l) ? (l.A, l.Count == 1 ? i : l.B, l.Count + 1) : (i, -1, 1);
             }
 
             for (int i = 0; i < edges.Count; i++)
@@ -206,12 +220,12 @@ public static class RoofOverhangs
     /// is a free one without a strip). Anything else (no other edge, or several, or one in line)
     /// ends square.
     /// </summary>
-    private static (Vector3 Outer, bool Cap) Corner(List<Edge> edges, Dictionary<(int, int, int), List<int>> ends, int i, Vector3 p)
+    private static (Vector3 Outer, bool Cap) Corner(List<Edge> edges, Dictionary<long, (int A, int B, int Count)> ends, int i, Vector3 p)
     {
         var e = edges[i];
         var square = p + e.Out * e.Depth;
         if (!ends.TryGetValue(Key(p), out var list) || list.Count != 2) return (square, false);
-        var f = edges[list[0] == i ? list[1] : list[0]];
+        var f = edges[list.A == i ? list.B : list.A];
         float cross = e.Dir.Dot(f.Out);
         if (Mathf.Abs(cross) < 0.2f) return (square, false);
         // X = p + e.Out * e.Depth + e.Dir * beta, with (X - p) . f.Out = f.Depth

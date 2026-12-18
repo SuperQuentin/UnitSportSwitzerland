@@ -17,7 +17,7 @@ public partial class FootPlayer
     private string _deckMoveFrom = "";
     private double _deckMoveUntil;
 
-    private static double Now => Time.GetTicksMsec() / 1000.0;
+    private static double Now => UnitSport.Core.GameClock.Now;
 
     /// <summary>For checks: the train this rider is aboard changed form and its new form is not here yet.</summary>
     public bool DeckMoving => _deckMoveUntil > 0;
@@ -75,6 +75,7 @@ public partial class FootPlayer
             DeckSection = _sitSection;
             // on the seat as this form draws it (a parked train stands a hand's breadth from where its copy ran)
             if (SeatBodySpot(host, best) is { } seat) GlobalPosition = seat;
+            _sitBodyLocal = node.GlobalTransform.Orthonormalized().AffineInverse() * GlobalPosition;
         }
         else if (!Sitting)
         {

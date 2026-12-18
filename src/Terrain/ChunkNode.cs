@@ -35,6 +35,9 @@ public partial class ChunkNode : Node3D
 
     private bool Shows(TileLayers layer) => (_hidden & layer) == 0;
 
+    /// <summary>Whether the tile's trees' layer is shown (the vines ride with it, #2530).</summary>
+    public bool ShowsTrees => Shows(TileLayers.Trees);
+
     /// <summary>
     /// Hides the selected layers of this tile and shows the others, now and for the meshes it
     /// builds later. Trees go through their instance count, which their own visibility already
@@ -51,9 +54,23 @@ public partial class ChunkNode : Node3D
         if (_stops != null) _stops.Visible = Shows(TileLayers.Roads);
         if (_buildingInstance != null) _buildingInstance.Visible = Shows(TileLayers.Buildings);
         if (_siteInstance != null) _siteInstance.Visible = Shows(TileLayers.Buildings);
+        if (_villageCells != null)
+            foreach (var cell in _villageCells)
+                if (cell != null) cell.Visible = Shows(TileLayers.Buildings);
         if (_siteCranes != null) _siteCranes.Visible = Shows(TileLayers.Buildings);
         if (_cellInstances != null)
             foreach (var cell in _cellInstances) cell.Visible = Shows(TileLayers.Buildings);
+        if (_streetLights != null)
+            foreach (var cell in _streetLights) cell.Visible = Shows(TileLayers.Buildings);
+        if (_streetClutter != null)
+            foreach (var cell in _streetClutter) cell.Visible = Shows(TileLayers.Buildings);
+        if (_vineyardWalls != null)
+            foreach (var cell in _vineyardWalls)
+                if (cell != null) cell.Visible = Shows(TileLayers.Buildings);
+        if (_vineyardStones != null)
+            foreach (var cell in _vineyardStones)
+                if (cell != null) cell.Visible = Shows(TileLayers.Buildings);
+        Vineyard.NearVines.Touch();
         if (_waterInstance != null) _waterInstance.Visible = Shows(TileLayers.Water);
         ApplyTreeDensity();
     }
@@ -64,6 +81,8 @@ public partial class ChunkNode : Node3D
     // 30 ms of packing and upload - and none of it needs the scene tree. Godot's
     // RenderingServer is thread-safe (calls from other threads are queued), so the build
     // worker creates the resource and the main thread only assigns it to a MeshInstance3D.
+    // Not the headless dummy renderer's mesh store: each helper takes the RenderGate (#2274), around its mesh
+    // store calls only (Finish), never around the packing (#2455).
 
     public static ArrayMesh ToArrayMesh(TerrainMeshBuilder.MeshData data, Material material)
     {
@@ -89,7 +108,9 @@ public partial class ChunkNode : Node3D
         if (paint != null)
         {
             using var arrays = RoadArrays(paint);
-            mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays, flags: pattern?.Into(arrays) ?? 0);
+            var flags = pattern?.Into(arrays) ?? 0;
+            using var gate = Core.RenderGate.Hold();   // only the mesh store's own calls (#2274, #2455)
+            mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays, flags: flags);
             mesh.SurfaceSetMaterial(1, material);
         }
         return mesh;
@@ -110,6 +131,7 @@ public partial class ChunkNode : Node3D
         arrays[(int)Mesh.ArrayType.Color] = data.Colors;
         arrays[(int)Mesh.ArrayType.Index] = data.Indices;
         if (roads == null) return Finish(arrays, material);
+        using var gate = Core.RenderGate.Hold();   // only the mesh store's own calls (#2274, #2455)
         roads.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
         roads.SurfaceSetMaterial(roads.GetSurfaceCount() - 1, material);
         return roads;
@@ -208,6 +230,7 @@ public partial class ChunkNode : Node3D
         arrays[(int)Mesh.ArrayType.Index] = data.Indices;
         var mesh = Finish(arrays, material, pattern?.Into(arrays) ?? 0);
         // the shader lifts crests above the still surface (#299): grow the bounds by the most a wave moves
+        using var gate = Core.RenderGate.Hold();   // the mesh store's AABB (#2274)
         mesh.CustomAabb = mesh.GetAabb().Grow(WaterMeshBuilder.WaveMargin);
         return mesh;
     }
@@ -224,9 +247,15 @@ public partial class ChunkNode : Node3D
         if (old != null && old != mesh) old.Dispose();
     }
 
+    /// <summary>
+    /// The one place a helper's surface meets the mesh store: only this takes the <see cref="Core.RenderGate"/>.
+    /// Packing the arrays and baking a leaf's pattern stay outside it: held across them, a London leaf's furnishing
+    /// kept a headless client's main thread waiting at the gate for most of each frame (#2455).
+    /// </summary>
     private static ArrayMesh Finish(Godot.Collections.Array arrays, Material material, Mesh.ArrayFormat flags = 0)
     {
         Core.ShowcaseTrace.Mark();
+        using var gate = Core.RenderGate.Hold();   // a headless run's mesh store, one thread at a time (#2274)
         var mesh = new ArrayMesh();
         mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays, flags: flags);
         mesh.SurfaceSetMaterial(0, material);
@@ -392,14 +421,33 @@ public partial class ChunkNode : Node3D
         _stops = null;
         if (spots == null) return;
         _stops = new Node3D { Name = "Stops", Visible = Shows(TileLayers.Roads) };
+        Rail.RailSignalLamps? lamps = null;
         foreach (var spot in spots)
         {
+            if (spot.Kind == StopBuilder.SpotKind.Signal)
+            {
+                // a rail signal (#2087, RSIG): its lamps the block's aspect, set by the tile's lamp keeper
+                var signal = Rail.RailSignal.Create(spot.Head, Rail.RailSignals.AspectAtRest(spot.Head), Rail.RailSignals.TileRange);
+                signal.Transform = new Transform3D(new Basis(Vector3.Up.Cross(spot.Front), Vector3.Up, spot.Front), spot.Foot);
+                _stops.AddChild(signal);
+                (lamps ??= new Rail.RailSignalLamps()).Add(signal, spot.Id);
+                continue;
+            }
+            if (spot.Kind == StopBuilder.SpotKind.Clock)
+            {
+                // a platform's station clock (#2087): its faces (±x) look along the track
+                var clock = Rail.RailClock.Create(spot.Stem, Rail.RailClock.TileRange);
+                clock.Transform = new Transform3D(new Basis(spot.Front, Vector3.Up, spot.Front.Cross(Vector3.Up)), spot.Foot);
+                _stops.AddChild(clock);
+                continue;
+            }
             var at = Core.GlobalPos.OfTile(tile, spot.Foot.X, spot.Foot.Y, spot.Foot.Z).Ecef;
             // its totem where the timetable data names it, else its mode's plain pole
             Node3D stop = World.Stops.StopBoards.At(at) is { } board ? new World.Stops.StopTotem(board) : StopFurniture.Node(spot.Pole);
             stop.Transform = new Transform3D(Basis.LookingAt(-spot.Front, Vector3.Up), spot.Foot);
             _stops.AddChild(stop);
         }
+        if (lamps != null) _stops.AddChild(lamps);
         AddChild(_stops);
     }
 
@@ -453,6 +501,110 @@ public partial class ChunkNode : Node3D
         Swap(_siteInstance, mesh);
     }
 
+    private MeshInstance3D?[]? _villageCells;
+
+    /// <summary>
+    /// The tile's village dressing (#2267): gardens, fences, woodpiles, farmyards, one prop mesh per 250 m cell, each drawn to
+    /// <see cref="Village.VillageBuilder.DrawToM"/> from its own middle, dropped with the buildings. Null clears it.
+    /// </summary>
+    public void SetVillage(ArrayMesh?[]? cells)
+    {
+        if (_villageCells != null)
+            foreach (var old in _villageCells)
+            {
+                if (old == null) continue;
+                var mesh = old.Mesh;
+                old.Mesh = null;
+                mesh?.Dispose();
+                old.QueueFree();
+            }
+        _villageCells = null;
+        if (cells == null) return;
+        _villageCells = new MeshInstance3D?[cells.Length];
+        // the cell's half diagonal: a piece at its far corner is drawn to about DrawToM
+        float range = Village.VillageBuilder.DrawToM + Village.VillageBuilder.CellM * 0.71f;
+        for (int c = 0; c < cells.Length; c++)
+        {
+            if (cells[c] is not { } mesh) continue;
+            var instance = new MeshInstance3D
+            {
+                Name = $"Village{c}", Mesh = mesh, Visible = Shows(TileLayers.Buildings),
+                VisibilityRangeEnd = range, VisibilityRangeEndMargin = 20f,
+            };
+            AddChild(instance);
+            _villageCells[c] = instance;
+        }
+    }
+
+    private MeshInstance3D?[]? _vineyardWalls, _vineyardStones;
+
+    /// <summary>
+    /// The tile's vineyards (#2530): the terrace walls' plain faces and the steps' prop mesh per 250 m cell, drawn to
+    /// <see cref="Vineyard.VineyardBuilder.WallsToM"/> past each cell's half diagonal, the walls' stones per 125 m cell to
+    /// <see cref="Vineyard.VineyardBuilder.StonesToM"/>; the vine rows' instance buffers (per 50 m cell) go to
+    /// <see cref="Vineyard.NearVines"/>, which draws those within <see cref="Vineyard.VineyardBuilder.VinesToM"/> of the camera (with
+    /// the trees' layer). Null clears them.
+    /// </summary>
+    public void SetVineyard(ArrayMesh?[]? walls, ArrayMesh?[]? stones, Vineyard.VineyardBuilder.VineCell?[]? rows, Material? material)
+    {
+        if (_vineyardWalls != null)
+            foreach (var old in _vineyardWalls)
+            {
+                if (old == null) continue;
+                var mesh = old.Mesh;
+                old.Mesh = null;
+                mesh?.Dispose();
+                old.QueueFree();
+            }
+        _vineyardWalls = null;
+        if (_vineyardStones != null)
+            foreach (var old in _vineyardStones)
+            {
+                if (old == null) continue;
+                var mesh = old.Mesh;
+                old.Mesh = null;
+                mesh?.Dispose();
+                old.QueueFree();
+            }
+        _vineyardStones = null;
+        if (rows != null && material != null) Vineyard.NearVines.Register(this, rows, material);
+        else Vineyard.NearVines.Unregister(this);
+        if (walls != null)
+        {
+            _vineyardWalls = new MeshInstance3D?[walls.Length];
+            float range = Vineyard.VineyardBuilder.WallsToM + Vineyard.VineyardBuilder.CellM * 0.71f;
+            for (int c = 0; c < walls.Length; c++)
+            {
+                if (walls[c] is not { } mesh) continue;
+                var instance = new MeshInstance3D
+                {
+                    Name = $"VineyardWalls{c}", Mesh = mesh, Visible = Shows(TileLayers.Buildings),
+                    VisibilityRangeEnd = range, VisibilityRangeEndMargin = 20f,
+                };
+                AddChild(instance);
+                _vineyardWalls[c] = instance;
+            }
+        }
+        if (stones != null)
+        {
+            _vineyardStones = new MeshInstance3D?[stones.Length];
+            float range = Vineyard.VineyardBuilder.StonesToM + Vineyard.VineyardBuilder.StoneCellM * 0.71f;
+            for (int c = 0; c < stones.Length; c++)
+            {
+                if (stones[c] is not { } mesh) continue;
+                var instance = new MeshInstance3D
+                {
+                    Name = $"VineyardStones{c}", Mesh = mesh, Visible = Shows(TileLayers.Buildings),
+                    VisibilityRangeEnd = range, VisibilityRangeEndMargin = 10f,
+                    // a stone 2 cm proud of its face casts nothing worth a cascade
+                    CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+                };
+                AddChild(instance);
+                _vineyardStones[c] = instance;
+            }
+        }
+    }
+
     /// <summary>
     /// The tile has left the building ring (#553): its building mesh goes. The trees and the water,
     /// committed with the buildings, stay: they are drawn far past it.
@@ -461,6 +613,11 @@ public partial class ChunkNode : Node3D
     {
         ClearCells();
         SetSites(null);
+        SetStreetLights(null, 0f);
+        SetStreetClutter(null, 0f);
+        StreetLife = null;
+        SetVillage(null);
+        SetVineyard(null, null, null, null);
         if (_buildingInstance?.Mesh is not { } mesh) return;
         _buildingInstance.Mesh = null;
         mesh.Dispose();
@@ -468,6 +625,82 @@ public partial class ChunkNode : Node3D
 
     private MeshInstance3D[]? _cellInstances;
     private OccluderInstance3D? _occluder;
+    private MeshInstance3D[]? _streetLights;
+    private MeshInstance3D[]? _streetClutter;
+
+    /// <summary>What the street's stationary people (#2318, <c>World.StreetDwellers</c>) read, set before the tile's furnished event; null with no buildings.</summary>
+    public StreetLife? StreetLife { get; set; }
+
+    /// <summary>
+    /// The tile's sidewalk clutter (#2297, <see cref="StreetClutter"/>): a prop mesh per 125 m cell, each drawn to
+    /// <paramref name="drawnM"/> past its middle and its half diagonal, with the buildings. Null clears it.
+    /// </summary>
+    public void SetStreetClutter(ArrayMesh?[]? cells, float drawnM)
+    {
+        if (_streetClutter != null)
+            foreach (var cell in _streetClutter)
+            {
+                var mesh = cell.Mesh;
+                cell.Mesh = null;
+                mesh?.Dispose();
+                cell.QueueFree();
+            }
+        _streetClutter = null;
+        if (cells == null || drawnM <= 0f)
+        {
+            if (cells != null) foreach (var m in cells) m?.Dispose();
+            return;
+        }
+        var list = new List<MeshInstance3D>();
+        float range = drawnM + StreetClutterPlan.CellM * 0.71f;
+        for (int c = 0; c < cells.Length; c++)
+        {
+            if (cells[c] is not { } mesh) continue;
+            var instance = new MeshInstance3D
+            {
+                Name = $"StreetClutter{c}", Mesh = mesh, Visible = Shows(TileLayers.Buildings),
+                VisibilityRangeEnd = range, VisibilityRangeEndMargin = 15f,
+            };
+            AddChild(instance);
+            list.Add(instance);
+        }
+        _streetClutter = list.ToArray();
+    }
+
+    /// <summary>
+    /// The tile's street lights (#2252, <see cref="StreetLights"/>): a mesh per 125 m cell (the lights and their pools of light),
+    /// each drawn to <paramref name="drawnM"/> from the eye like the shop signs (#553), with the buildings. Null clears them.
+    /// </summary>
+    public void SetStreetLights(ArrayMesh?[]? cells, float drawnM)
+    {
+        if (_streetLights != null)
+            foreach (var cell in _streetLights)
+            {
+                var mesh = cell.Mesh;
+                cell.Mesh = null;
+                mesh?.Dispose();
+                cell.QueueFree();
+            }
+        _streetLights = null;
+        if (cells == null || drawnM <= 0f)
+        {
+            if (cells != null) foreach (var m in cells) m?.Dispose();
+            return;
+        }
+        var list = new List<MeshInstance3D>();
+        for (int c = 0; c < cells.Length; c++)
+        {
+            if (cells[c] is not { } mesh) continue;
+            var instance = new MeshInstance3D
+            {
+                Name = $"StreetLights{c}", Mesh = mesh, Visible = Shows(TileLayers.Buildings), VisibilityRangeEnd = drawnM,
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            };
+            AddChild(Styles.ZoomRanges.Track(instance));
+            list.Add(instance);
+        }
+        _streetLights = list.ToArray();
+    }
 
     /// <summary>
     /// The buildings cut into cells, with the tile's occluders (#553, <see cref="BuildingOcclusion"/>):
@@ -646,9 +879,9 @@ public partial class ChunkNode : Node3D
 
     public static TreeBuffers BuildTreeBuffers(IReadOnlyList<TreeInstance> trees)
     {
-        // Kind: 0 conifer, 1 shrub, 2 fruit tree, 3 surveyed solitary broadleaf
+        // Kind: 0 conifer, 1 shrub, 2 fruit tree, 3 surveyed solitary broadleaf, 4-9 street trees (#2289, StreetTreeLayout.Kind*)
         var (cone, coneCount) = Pack(trees, t => t.Kind is 0 or 1);
-        var (crown, crownCount) = Pack(trees, t => t.Kind is 2 or 3);
+        var (crown, crownCount) = Pack(trees, t => t.Kind >= 2);
         return new TreeBuffers(cone, coneCount, crown, crownCount);
     }
 
@@ -677,6 +910,13 @@ public partial class ChunkNode : Node3D
                 1 => 0.42f,   // shrub
                 2 => 0.34f,   // fruit tree — small and dense
                 3 => 0.40f,   // solitary broadleaf — wide, nothing crowding it
+                // street trees (#2289): planes spread widest, limes dense and rounded, small trees compact
+                StreetTreeLayout.KindPlane => 0.42f,
+                StreetTreeLayout.KindLime => 0.36f,
+                StreetTreeLayout.KindMaple => 0.38f,
+                StreetTreeLayout.KindChestnut => 0.40f,
+                StreetTreeLayout.KindSmall => 0.40f,
+                StreetTreeLayout.KindStreetBroadleaf => 0.38f,
                 _ => 0.26f,   // conifer
             };
             float radius = t.Height * slenderness;
@@ -688,6 +928,13 @@ public partial class ChunkNode : Node3D
                 1 => new Color(0.30f, 0.36f, 0.20f),
                 2 => new Color(0.28f + v * 0.06f, 0.40f + v * 0.07f, 0.18f + v * 0.04f),
                 3 => new Color(0.21f + v * 0.08f, 0.35f + v * 0.10f, 0.16f + v * 0.05f),
+                // street trees: a plane's light yellow-green, a lime's fresh green, a chestnut's dark, the small trees' varied
+                StreetTreeLayout.KindPlane => new Color(0.32f + v * 0.05f, 0.43f + v * 0.06f, 0.19f + v * 0.03f),
+                StreetTreeLayout.KindLime => new Color(0.24f + v * 0.05f, 0.40f + v * 0.06f, 0.15f + v * 0.04f),
+                StreetTreeLayout.KindMaple => new Color(0.25f + v * 0.08f, 0.38f + v * 0.06f, 0.14f + v * 0.04f),
+                StreetTreeLayout.KindChestnut => new Color(0.15f + v * 0.04f, 0.29f + v * 0.06f, 0.11f + v * 0.03f),
+                StreetTreeLayout.KindSmall => new Color(0.27f + v * 0.12f, 0.38f + v * 0.08f, 0.17f + v * 0.06f),
+                StreetTreeLayout.KindStreetBroadleaf => new Color(0.22f + v * 0.08f, 0.37f + v * 0.09f, 0.16f + v * 0.05f),
                 _ => new Color(0.13f + v * 0.07f, 0.24f + v * 0.09f, 0.12f + v * 0.05f),
             }).SrgbToLinear();
 
@@ -735,6 +982,7 @@ public partial class ChunkNode : Node3D
     public static TreeMeshes BuildTreeMeshes(TreeBuffers trees, Material material, Aabb bounds,
         Styles.MeshDetail detail = Styles.MeshDetail.Low)
     {
+        using var gate = Core.RenderGate.Hold();   // a headless run's mesh store, one thread at a time (#2274)
         var far = Styles.StyleKit.TreeFarMaterial;
         MultiMesh? conifersFar = null, broadleavesFar = null;
         if (far != null)
@@ -1082,6 +1330,8 @@ public partial class ChunkNode : Node3D
     {
         ClearCells();
         ClearRoadCells();
+        SetVillage(null);
+        SetVineyard(null, null, null, null);
         NearTrees.Unregister(this);
         foreach (var instance in new[] { _meshInstance, _roadInstance, _buildingInstance, _siteInstance, _waterInstance })
         {

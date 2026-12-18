@@ -60,6 +60,8 @@ public partial class TrafficProbe : Node
         if (_feed) GameSettings.Current.TrafficCars = Math.Max(GameSettings.Current.TrafficCars, CmdArgs.Int("--traffic") ?? 300);
         // --lights (#1046, for a clip): the lit paths drawn all along (debug menu, Green paths), the wait points with them
         if (CmdArgs.Has("--lights")) _traffic.ShowLights = true;
+        // --drawpaths (#2436): every car's way drawn all along (debug menu, Vehicle paths), its cost reported at the end
+        if (CmdArgs.Has("--drawpaths")) _traffic.ShowPaths = true;
         // --mover walker|rider|tram (#1060): that mode chased and counted, at a density of its own if the settings ask for none
         // (this run only); --mode-graphs draws the modes' graphs all along
         var s = GameSettings.Current;
@@ -72,7 +74,21 @@ public partial class TrafficProbe : Node
         if (CmdArgs.Has("--mode-graphs")) _traffic.ShowModeGraphs = true;
     }
 
-    public static (bool Requested, string? Shot) ParseArgs() => CmdArgs.FlagWithShot("--trafficcheck");
+    /// <summary>
+    /// <c>--trafficcheck</c>, or one of its rule checks (#2228, on the Ontario junction course, <c>tools/ontario-course.sh</c>):
+    /// <c>--allwaycheck</c> (stop signs and turn-taking junctions: cars stopped at their signs, arrived, took turns, never two crossing
+    /// inside, none held past <see cref="TurnHoldFails"/>) and <c>--rtorcheck</c> (turns on red where the rules allow them, none where
+    /// they do not, no red run); <c>--bancheck</c> (#2265: a timed turn ban in force by local time turned cars another way).
+    /// </summary>
+    public static (bool Requested, string? Shot) ParseArgs()
+    {
+        foreach (var flag in (ReadOnlySpan<string>)["--allwaycheck", "--rtorcheck", "--bancheck", "--arrowcheck"])
+            if (CmdArgs.FlagWithShot(flag) is { Requested: true } rule) return rule;
+        return CmdArgs.FlagWithShot("--trafficcheck");
+    }
+
+    /// <summary>s: a car held at a turn-taking junction longer than this fails <c>--allwaycheck</c> (a ring of waits, a lost turn).</summary>
+    public const float TurnHoldFails = 90f;
 
     public override void _Process(double delta)
     {
@@ -80,7 +96,7 @@ public partial class TrafficProbe : Node
         if (_crossing) { Crossing(); return; }
         if (_tracks) { Tracks(); return; }
         // with --at (#353) the camera stays over that point, so the traffic lives around it
-        if (!_placed && _stay && _traffic.Roads is { } near)
+        if (!_placed && _stay && _traffic.Roads is { Edges.Count: > 0 } near)
         {
             // looking down on the junction from 45 m up (--cam-height H, #971: more of the arms' queues in view), a third of that south
             var at = _camera.GlobalPosition;
@@ -122,7 +138,7 @@ public partial class TrafficProbe : Node
 
         // --merge (#1172): the merge scenario alone, its own end
         if (_merge) { MergeTick(); return; }
-        if (_stay && _shot != null && _placed && _t > CaptureFrom) Capture();
+        if (_stay && _shot != null && _placed && _t > CaptureFrom && !_trainLines) Capture();
         if (_t >= TickFrom && _t - delta < TickFrom) _traffic.ResetTickCost();
         // the test world (#971): its cars from a generator and destination on each arm of the junction, not --dense or --feed
         bool endpoints = _stay && _traffic.GeneratorsOnly;
@@ -147,7 +163,7 @@ public partial class TrafficProbe : Node
             GD.Print($"[trafficcheck] t={_t:F0}s cars {_traffic.CarCount} (avg {_traffic.AverageCarSpeed * 3.6f:F0} km/h), "
                 + $"trains {_traffic.TrainCount} (avg {_traffic.AverageTrainSpeed * 3.6f:F0} km/h), "
                 + $"one-way edges {_traffic.OneWayEdges}, cars against one-way {_traffic.WrongWayCars}, giving way {_traffic.GivingWayCars}, "
-                + $"signalised approaches {_traffic.SignalApproaches}, at red {_traffic.AtRedCars}, stops at red {_traffic.RedStops}, lines crossed {_traffic.LinesCrossed}, red runs {_traffic.RedRuns} (crossed on red clearing an amber {_traffic.ClearedOnRed}), junction paths taken {_traffic.PathEntries} (step onto {_traffic.PathStepIn:F2} m, {_traffic.PathStepsOver1m} over 1 m, off {_traffic.PathStepOut:F2} m), transition lanes followed {_traffic.TransitionFollows} (pieces {_traffic.TransitionPieces}), cars on one spot {_traffic.DoubledNow} (most {_traffic.DoubledMost})");
+                + $"signalised approaches {_traffic.SignalApproaches}, at red {_traffic.AtRedCars}, stops at red {_traffic.RedStops}, lines crossed {_traffic.LinesCrossed}, red runs {_traffic.RedRuns} (crossed on red clearing an amber {_traffic.ClearedOnRed}), turns on red {_traffic.RedTurns}, turn junctions {_traffic.TurnSiteCounts} (arrivals {_traffic.TurnArrivals}, stops {_traffic.TurnStops}, held {_traffic.TurnHolds}, longest hold {_traffic.LongestTurnHold:F0} s, clashes {_traffic.TurnClashes}), junction paths taken {_traffic.PathEntries} (step onto {_traffic.PathStepIn:F2} m, {_traffic.PathStepsOver1m} over 1 m, off {_traffic.PathStepOut:F2} m), transition lanes followed {_traffic.TransitionFollows} (pieces {_traffic.TransitionPieces}), cars on one spot {_traffic.DoubledNow} (most {_traffic.DoubledMost})");
 
         if (_t < _seconds) return;
         if (_shot != null && GetViewport().GetTexture().GetImage().SavePng(_shot) == Error.Ok)
@@ -159,6 +175,8 @@ public partial class TrafficProbe : Node
             + (_feedTurns is null ? "" : $", moves taken L/T/R {_traffic.FedMoves[0]}/{_traffic.FedMoves[1]}/{_traffic.FedMoves[2]} ({_traffic.FedMovesMissed} not the one drawn)"));
         var (mean, p50, p99, ticks, cars) = _traffic.TickCost();
         GD.Print($"[trafficcheck] tick cost from {TickFrom:F0} s (perf-traffic-tick): mean {mean:F0} us, p50 {p50:F0} us, p99 {p99:F0} us over {ticks} ticks, {cars:F0} cars on average");
+        if (_traffic.ShowPaths && _traffic.DrawCost() is var (drawMean, drawMax, draws, drawVertices, shared))
+            GD.Print($"[trafficcheck] vehicle paths drawing (#2436): mean {drawMean:F0} us, worst {drawMax:F0} us a rebuild over {draws} rebuilds, most vertices {drawVertices}, ways' stretches shared {shared:P0}");
         // #2062 phase 1: what each mode costs a tick, and the whole tick with spawns and culls
         var whole = _traffic.ModeCost(MoverKind.Car);
         var (wUs, wN) = _traffic.ModeCost(MoverKind.Walker);
@@ -172,12 +190,46 @@ public partial class TrafficProbe : Node
         if (WorldEndpoints) modeFailure ??= WorldReport();
         // (#1134) two cars standing body on body for good
         GD.Print($"[trafficcheck] cars standing body on body: longest {_traffic.OverlapLongest:F1} s (fails over {Traffic.OverlapFails:F0} s); "
-            + $"lane changes {_traffic.LaneChanges} ({_traffic.LaneChanges / (float)Math.Max(1, _traffic.Generated):F2} a generated car), across more than one lane at once {_traffic.MultiLaneJumps}; passed one coming on a narrow road, moved over at a crawl (#1180) {_traffic.NarrowPasses}");
+            + $"lane changes {_traffic.LaneChanges} ({_traffic.LaneChanges / (float)Math.Max(1, _traffic.Generated):F2} a generated car), across more than one lane at once {_traffic.MultiLaneJumps}; bodies put down over 1 m further than they drove (#2299) {_traffic.BodyJumps}; stuck cars turned round {_traffic.TurnRounds}, waited for room to {_traffic.TurnRoundsHeld}; riders passed (#2381) {_traffic.CrosserPasses}; onto a merge's lanes (#2451) {_traffic.MergeEntries}, lane changes for a branch or a closing lane {_traffic.BranchSteps}; passed one coming on a narrow road, moved over at a crawl (#1180) {_traffic.NarrowPasses}");
         if (_traffic.MultiLaneJumps > 0) modeFailure ??= $"{_traffic.MultiLaneJumps} lane changes across more than one lane at once";
         if (_traffic.OverlapLongest > Traffic.OverlapFails) modeFailure ??= $"two cars stood body on body for {_traffic.OverlapLongest:F0} s";
         // (#1195) a generated car started where it could not stop behind the car ahead in its lane
         GD.Print($"[trafficcheck] generated cars started too fast behind one in their lane: {_traffic.HotStarts}");
         if (_traffic.HotStarts > 0) modeFailure ??= $"{_traffic.HotStarts} generated cars started too fast behind one in their lane";
+        // (#2228) two cars inside a turn-taking junction on crossing paths
+        if (_traffic.TurnClashes > 0) modeFailure ??= $"{_traffic.TurnClashes} ticks with two cars crossing inside a turn-taking junction";
+        if (_traffic.PxoCounts is var (pxos, unmatched) && pxos + unmatched > 0)
+            GD.Print($"[trafficcheck] pedestrian crossovers (#2228): {pxos} on a zebra, {unmatched} on none; cars stood {_traffic.PxoCarSeconds:F0} s at their yield lines");
+        GD.Print($"[trafficcheck] timed turn bans (#2265) at local {_traffic.LocalNow():ddd HH:mm}: {_traffic.TimedBanTurns} choices turned another way, {_traffic.TimedBanReplans} plans dropped");
+        if (CmdArgs.Has("--bancheck") && _traffic.TimedBanTurns == 0) modeFailure ??= "no car turned another way at a timed turn ban in force";
+        GD.Print($"[trafficcheck] turn arrows (#2265): {_traffic.ArrowTurns} turns on a shared head's arrow, {_traffic.OwnHeadTurns} on a BRT left's own head, "
+            + $"{_traffic.DarkArrowTurns} on a dark arrow (permissive, giving way); {_traffic.TransitBusCrossings} buses on their transit group");
+        // --arrowcheck: turns on a shared arrow's green and on a dark arrow; --arrowcheck-brt: on a BRT left's own head (buses on their
+        // transit group only reported: London's timetabled buses pass a given BRT junction a few times an hour)
+        if (CmdArgs.Has("--arrowcheck"))
+        {
+            if (_traffic.ArrowTurns == 0) modeFailure ??= "no car turned on a turn arrow's green";
+            else if (_traffic.DarkArrowTurns == 0) modeFailure ??= "no car turned on a dark arrow";
+        }
+        if (CmdArgs.Has("--arrowcheck-brt"))
+        {
+            if (_traffic.OwnHeadTurns == 0) modeFailure ??= "no car turned on a BRT left's own arrow head";
+        }
+        if (CmdArgs.Has("--allwaycheck"))
+        {
+            var (twoWay, allWay, first) = _traffic.TurnSiteCounts;
+            if (allWay + first == 0) modeFailure ??= "no all-way stop or first-to-arrive junction near --at";
+            else if (_traffic.TurnArrivals == 0) modeFailure ??= "no car arrived at a turn-taking junction";
+            else if (twoWay + allWay > 0 && _traffic.TurnStops == 0) modeFailure ??= "no car stopped at a stop sign";
+            else if (_traffic.LongestTurnHold > TurnHoldFails) modeFailure ??= $"a car held {_traffic.LongestTurnHold:F0} s for its turn";
+        }
+        if (CmdArgs.Has("--rtorcheck"))
+        {
+            // the rules where the camera is (--rules overrides the tiles' profile)
+            bool allowed = UnitSport.World.Rules.PlaceRules.Override is { } o ? RulesProfile.Of(o).RightTurnOnRed : _traffic.Rules.RightTurnOnRed;
+            if (allowed && _traffic.RedTurns == 0) modeFailure ??= "no car turned on red where the rules allow it";
+            if (!allowed && _traffic.RedTurns > 0) modeFailure ??= $"{_traffic.RedTurns} turns on red where the rules forbid them";
+        }
         bool ok = _maxCars > 0 && _maxSpeed > 2f && _wrongWay == 0 && _traffic.RedRuns == 0 && modeFailure is null;
         GD.Print(ok ? $"[trafficcheck] RESULT: ok (peak {_maxCars} cars, {_maxTrains} trains, none against a one-way, up to {_givingWay} giving way, "
                         + $"{_signalApproaches} signalised approaches, up to {_atRed} at red, {_traffic.RedStops} stops at red, {_traffic.LinesCrossed} stop lines crossed on green, no red run{ModesSummary()})"

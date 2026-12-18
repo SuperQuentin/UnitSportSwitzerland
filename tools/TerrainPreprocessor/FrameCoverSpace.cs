@@ -62,26 +62,45 @@ public sealed class FrameCoverSpace : ICoverSpace
     {
         int n = ring.Count;
         if (n < 4) return;
+        var plane = new List<(double X, double Y)>(n);
+        for (int k = 0; k < n; k++) plane.Add(OnPlane(ring.Xyz[k * 3], ring.Xyz[k * 3 + 1], ring.Xyz[k * 3 + 2]));
+        StampPlane([plane], cls);
+    }
+
+    /// <summary>
+    /// Stamps an area given on the frame's plane (#2218: OSM and OHN rings from their latitudes and longitudes): the first
+    /// ring outer, the rest its holes (even-odd), each ring closed (first point last).
+    /// </summary>
+    public void StampPlane(IReadOnlyList<IReadOnlyList<(double X, double Y)>> rings, CoverClass cls)
+    {
+        if (rings.Count == 0 || rings[0].Count < 4) return;
         // on the plane, every edge cut to EdgeStepM
-        var pts = new List<(double X, double Y)>(n * 2);
-        (double X, double Y) prev = default;
-        for (int k = 0; k < n; k++)
+        var all = new List<List<(double X, double Y)>>(rings.Count);
+        foreach (var ring in rings)
         {
-            var p = OnPlane(ring.Xyz[k * 3], ring.Xyz[k * 3 + 1], ring.Xyz[k * 3 + 2]);
-            if (k > 0)
+            if (ring.Count < 4) continue;
+            var pts = new List<(double X, double Y)>(ring.Count * 2);
+            (double X, double Y) prev = default;
+            for (int k = 0; k < ring.Count; k++)
             {
-                double len = Math.Sqrt((p.X - prev.X) * (p.X - prev.X) + (p.Y - prev.Y) * (p.Y - prev.Y));
-                int steps = Math.Min(4096, (int)Math.Ceiling(len / EdgeStepM));
-                for (int s = 1; s < steps; s++)
+                var p = ring[k];
+                if (k > 0)
                 {
-                    double f = (double)s / steps;
-                    pts.Add((prev.X + (p.X - prev.X) * f, prev.Y + (p.Y - prev.Y) * f));
+                    double len = Math.Sqrt((p.X - prev.X) * (p.X - prev.X) + (p.Y - prev.Y) * (p.Y - prev.Y));
+                    int steps = Math.Min(4096, (int)Math.Ceiling(len / EdgeStepM));
+                    for (int s = 1; s < steps; s++)
+                    {
+                        double f = (double)s / steps;
+                        pts.Add((prev.X + (p.X - prev.X) * f, prev.Y + (p.Y - prev.Y) * f));
+                    }
                 }
+                pts.Add(p);
+                prev = p;
             }
-            pts.Add(p);
-            prev = p;
+            all.Add(pts);
         }
-        double minX = pts.Min(p => p.X), maxX = pts.Max(p => p.X), minY = pts.Min(p => p.Y), maxY = pts.Max(p => p.Y);
+        var pts0 = all[0];
+        double minX = pts0.Min(p => p.X), maxX = pts0.Max(p => p.X), minY = pts0.Min(p => p.Y), maxY = pts0.Max(p => p.Y);
         var seen = new HashSet<CubeKey>();
         for (long bx = Bucket(minX); bx <= Bucket(maxX); bx++)
             for (long by = Bucket(minY); by <= Bucket(maxY); by++)
@@ -92,7 +111,7 @@ public sealed class FrameCoverSpace : ICoverSpace
                     if (!seen.Add(leaf)) continue;
                     var b = _boxes[leaf];
                     if (maxX < b.X0 || minX > b.X1 || maxY < b.Y0 || minY > b.Y1) continue;
-                    Fill(leaf, Clip(pts, b), cls);
+                    Fill(leaf, all.Select(r => Clip(r, b)).ToList(), cls);
                 }
             }
     }
@@ -139,32 +158,39 @@ public sealed class FrameCoverSpace : ICoverSpace
     }
 
     /// <summary>The scanline in a leaf's lattice coordinates: rows j, crossings along i, the vertices between each pair.</summary>
-    private void Fill(CubeKey leaf, List<(double X, double Y)> clipped, CoverClass cls)
+    private void Fill(CubeKey leaf, List<List<(double X, double Y)>> rings, CoverClass cls)
     {
-        if (clipped.Count < 4) return;
+        if (rings[0].Count < 4) return;
         var t = _plan.Transform(leaf);
         var cells = Cover[leaf];
         int side = t.Cells + 1;
-        var lat = new (double I, double J)[clipped.Count];
+        var lats = new List<(double I, double J)[]>(rings.Count);
         double minJ = double.MaxValue, maxJ = double.MinValue;
-        for (int k = 0; k < clipped.Count; k++)
+        foreach (var clipped in rings)
         {
-            lat[k] = t.PlaneToLattice(clipped[k].X, clipped[k].Y);
-            minJ = Math.Min(minJ, lat[k].J);
-            maxJ = Math.Max(maxJ, lat[k].J);
+            if (clipped.Count < 4) continue;
+            var lat = new (double I, double J)[clipped.Count];
+            for (int k = 0; k < clipped.Count; k++)
+            {
+                lat[k] = t.PlaneToLattice(clipped[k].X, clipped[k].Y);
+                minJ = Math.Min(minJ, lat[k].J);
+                maxJ = Math.Max(maxJ, lat[k].J);
+            }
+            lats.Add(lat);
         }
         var xs = new List<double>(16);
         for (int j = Math.Max(0, (int)Math.Ceiling(minJ)); j <= Math.Min(t.Cells, (int)Math.Floor(maxJ)); j++)
         {
             xs.Clear();
-            for (int k = 0; k + 1 < lat.Length; k++)
-            {
-                double j0 = lat[k].J, j1 = lat[k + 1].J;
-                if (j0 == j1) continue;
-                // half-open, as the LV95 scanline: a shared vertex is counted once
-                if (j < Math.Min(j0, j1) || j >= Math.Max(j0, j1)) continue;
-                xs.Add(lat[k].I + (j - j0) / (j1 - j0) * (lat[k + 1].I - lat[k].I));
-            }
+            foreach (var lat in lats)
+                for (int k = 0; k + 1 < lat.Length; k++)
+                {
+                    double j0 = lat[k].J, j1 = lat[k + 1].J;
+                    if (j0 == j1) continue;
+                    // half-open, as the LV95 scanline: a shared vertex is counted once
+                    if (j < Math.Min(j0, j1) || j >= Math.Max(j0, j1)) continue;
+                    xs.Add(lat[k].I + (j - j0) / (j1 - j0) * (lat[k + 1].I - lat[k].I));
+                }
             if (xs.Count < 2) continue;
             xs.Sort();
             for (int k = 0; k + 1 < xs.Count; k += 2)

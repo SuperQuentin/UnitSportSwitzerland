@@ -7,14 +7,16 @@ namespace UnitSport.Terrain;
 /// Overhead lines over electrified rail (#1052, <c>docs/plans/catenary.md</c>) from a tile's <c>CTNY</c> section, into the road
 /// mesh: masts (a main line's square steel, a tram's round), a cantilever's arms out over its track, a span wire across a street
 /// with its ends on facades (a wall plate) or masts, the hangers down to the contact wires, the wires themselves and, on a main
-/// line, the messenger above the contact wire with droppers between. Collision is the masts only: everything else is above any
-/// vehicle (the wire 5.5 m up and more).
+/// line, the messenger above the contact wire with droppers between. A trolleybus's pairs (#1107) hang from spans as a tram's wire
+/// does, with a switch frog where a pair splits or two join and a crossing piece where a pair crosses other wires (no foot).
+/// Collision is the masts only: everything else is above any vehicle (the wire 5.5 m up and more).
 /// </summary>
 public static class CatenaryBuilder
 {
     private static readonly Color MainSteel = new(0.42f, 0.44f, 0.45f);
     private static readonly Color TramSteel = new(0.52f, 0.54f, 0.55f);
     private static readonly Color Copper = new(0.20f, 0.18f, 0.16f);   // weathered contact wire, dark against the sky
+    private static readonly Color Insulator = new(0.09f, 0.09f, 0.10f);   // a trolleybus frog's or crossing's insulated body (#1107)
 
     /// <summary>Masts: a main line's square side, a tram's round radius; the wire's radius (thicker than its 12 mm, or it vanishes), a mast's sink (m).</summary>
     private const float MainMastHalf = 0.12f, TramMastRadius = 0.11f, WireRadius = 0.02f, ArmRadius = 0.04f, Sink = 0.5f;
@@ -34,6 +36,7 @@ public static class CatenaryBuilder
         var faces = new List<Vector3>();
         foreach (var s in tile.CatenarySupports)
         {
+            if (s.Kind is CatenarySupportKind.Frog or CatenarySupportKind.Crossing) continue;   // hung in the wires, no foot
             if (s.Kind is CatenarySupportKind.Cantilever or CatenarySupportKind.CentreMast || !s.AWall) Column(faces, new Vector3(s.AX, s.AY, s.AZ));
             if (s.Kind == CatenarySupportKind.Span && !s.BWall) Column(faces, new Vector3(s.BX, s.BY, s.BZ));
         }
@@ -62,6 +65,11 @@ public static class CatenaryBuilder
         var wire = Copper.SrgbToLinear();
         var a = new Vector3(s.AX, s.AY, s.AZ);
         var b = new Vector3(s.BX, s.BY, s.BZ);
+        if (s.Kind is CatenarySupportKind.Frog or CatenarySupportKind.Crossing)
+        {
+            Fitting(m, s, a, b);
+            return;
+        }
         if (s.Kind == CatenarySupportKind.CentreMast)
         {
             // a mast between the tracks, an arm out to each over its wire, a brace under each
@@ -126,6 +134,36 @@ public static class CatenaryBuilder
             m.Tube(wire, new Vector3(over.X, SpanY(over), over.Z), over, WireRadius);
             if (main && hang > SpanY(over)) m.Tube(wire, new Vector3(over.X, hang, over.Z), over, WireRadius);
         }
+    }
+
+    /// <summary>
+    /// A trolleybus fitting hung in its pair at A (#1107), lying along A to B: a frog is a dark insulated body as wide as the pair
+    /// and a metre and a half long, its two runners along the wires and a plate between; a crossing piece is a square frame
+    /// about a metre across, a runner along each wire of the pair and two across, where the other wires pass.
+    /// </summary>
+    private static void Fitting(Mesh m, CatenarySupport s, Vector3 a, Vector3 b)
+    {
+        var body = Insulator.SrgbToLinear();
+        var along = new Vector3(b.X - a.X, 0f, b.Z - a.Z);
+        along = along.LengthSquared() < 1e-6f ? Vector3.Right : along.Normalized();
+        var across = new Vector3(-along.Z, 0f, along.X);
+        float half = RoadCatenary.TrolleyGap * 0.5f, y = s.WireY + 0.04f;
+        var c = new Vector3(a.X, y, a.Z);
+        if (s.Kind == CatenarySupportKind.Frog)
+        {
+            const float Length = 0.75f;
+            foreach (float side in (ReadOnlySpan<float>)[-half, half])
+                m.Tube(body, c + across * side - along * Length, c + across * side + along * Length, 0.045f);
+            m.Tube(body, c - along * Length * 0.6f, c + along * Length * 0.6f, half * 0.8f);   // the plate between, a flat-ish block
+            m.Tube(body, c - across * half - along * Length, c + across * half - along * Length, 0.03f);
+            m.Tube(body, c - across * half + along * Length, c + across * half + along * Length, 0.03f);
+            return;
+        }
+        const float Frame = 0.5f;
+        foreach (float side in (ReadOnlySpan<float>)[-half, half])
+            m.Tube(body, c + across * side - along * Frame, c + across * side + along * Frame, 0.04f);
+        foreach (float end in (ReadOnlySpan<float>)[-Frame, Frame])
+            m.Tube(body, c + along * end - across * (half + 0.1f), c + along * end + across * (half + 0.1f), 0.035f);
     }
 
     /// <summary>A contact wire along its points; on a main line the messenger above it and droppers between.</summary>

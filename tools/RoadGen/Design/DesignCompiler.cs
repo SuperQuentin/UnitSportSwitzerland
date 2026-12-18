@@ -15,6 +15,21 @@ public sealed record CompiledRoad(DesignRoad Road, string Uuid, (double E, doubl
 {
     public bool IsTrack => Road.Kind != DesignRoadKind.Road;
     public RoadFlags Flags => Template.Flags;
+
+    /// <summary>Metres over the area's ground <paramref name="along"/> metres along the road (#2324: its <see cref="DesignRoad.Rise"/>, interpolated; 0 when it has none).</summary>
+    public double RiseAt(double along)
+    {
+        if (Road.Rise is not { } rise || rise.Count != Points.Length) return 0;
+        double at = 0;
+        for (int i = 1; i < Points.Length; i++)
+        {
+            double d = DesignCompiler.Dist(Points[i - 1], Points[i]);
+            if (along <= at + d || i == Points.Length - 1)
+                return rise[i - 1] + (rise[i] - rise[i - 1]) * Math.Clamp(d < 1e-9 ? 1 : (along - at) / d, 0, 1);
+            at += d;
+        }
+        return rise[^1];
+    }
 }
 
 /// <summary>
@@ -44,6 +59,11 @@ public sealed class CompiledDesign
     /// <summary>The signalised junctions as places (Tab finds them; no buildings counted, so no occasion or town sound picks them).</summary>
     public required PlaceIndex Places { get; init; }
     public required List<DesignError> Warnings { get; init; }
+    /// <summary>The ground where it is not flat (#2324): embankments under raised roads, and what a caller lays in before building.</summary>
+    public required DesignTerrain Terrain { get; init; }
+
+    /// <summary>The ground at an LV95 point, metres above sea level.</summary>
+    public double GroundAt(double e, double n) => Terrain.At(e, n);
 
     public CompiledRoad Road(string id) => Roads.First(r => r.Road.Id == id);
 
@@ -74,20 +94,88 @@ public sealed class CompiledDesign
         int size = ChunkFormat.GridSize, coarse = (size - 1) / ChunkFormat.CoarseStride + 1;
         foreach (var id in Tiles)
         {
-            var grid = new ChunkGrid(id, Enumerable.Repeat(q, size * size).ToArray(), h, h);
+            var own = Terrain.Quantized(id);
+            var grid = own is var (hq, lo, hi) ? new ChunkGrid(id, hq, lo, hi) : new ChunkGrid(id, Enumerable.Repeat(q, size * size).ToArray(), h, h);
             using (var fs = File.Create(Path.Combine(dir, ChunkFormat.ChunkFileName(id)))) ChunkCodec.Encode(grid, fs);
             using (var fs = File.Create(Path.Combine(dir, ChunkFormat.CoarseFileName(id))))
-                ChunkCodec.Encode(new ChunkGrid(id, Enumerable.Repeat(q, coarse * coarse).ToArray(), h, h, ChunkFormat.CoarseStride), fs);
+                ChunkCodec.Encode(own is null ? new ChunkGrid(id, Enumerable.Repeat(q, coarse * coarse).ToArray(), h, h, ChunkFormat.CoarseStride)
+                    : grid.Decimate(ChunkFormat.CoarseStride), fs);
             using (var fs = File.Create(Path.Combine(dir, CoverFormat.FileName(id))))
                 CoverFormat.Encode(id, Zones.BorderBand(id), fs);   // open grass, the canton borders' band (#1038)
             using (var fs = File.Create(Path.Combine(dir, TreeFormat.FileName(id)))) TreeFormat.Encode(id, [], fs);
             horizon[id] = HorizonFormat.Extract(grid);
-            manifest.Tiles.Add(new ManifestTile { E = id.E, N = id.N, Min = h, Max = h });
+            manifest.Tiles.Add(new ManifestTile { E = id.E, N = id.N, Min = grid.MinHeight, Max = grid.MaxHeight });
         }
         using (var fs = File.Create(Path.Combine(dir, HorizonFormat.FileName))) HorizonFormat.Encode(horizon, fs);
         File.WriteAllText(Path.Combine(dir, "manifest.json"), manifest.ToJson());
         foreach (var (id, bytes) in Region.Buildings) File.WriteAllBytes(Path.Combine(dir, BuildingFormat.FileName(id)), bytes);
+        foreach (var (id, cells) in MouthHoles())
+            using (var fs = File.Create(Path.Combine(dir, HoleFormat.FileName(id)))) HoleFormat.Encode(id, cells, fs);
         File.WriteAllText(Path.Combine(dir, PlaceIndex.FileName), Places.ToJson());
+    }
+
+    /// <summary>
+    /// The terrain quads each tunnel mouth opens (#2515, <c>TunnelCarver</c>'s punch in the real build): at a tunnel road's end that
+    /// carries on into no other tunnel, where the ground meets the bore (<see cref="RoadTunnels.AtSurface"/>), from half a quad in front
+    /// of it to <see cref="RoadTunnels.MouthInside"/> in, as wide as the bore. Per tile, its quads in order; none where no mouth is.
+    /// </summary>
+    public SortedDictionary<TileId, List<int>> MouthHoles()
+    {
+        var holes = new Dictionary<TileId, HashSet<int>>();
+        var ends = new Dictionary<(double, double), int>();
+        foreach (var r in Roads)
+            if ((r.Flags & RoadFlags.Tunnel) != 0)
+                foreach (var p in new[] { r.Points[0], r.Points[^1] }) ends[p] = ends.GetValueOrDefault(p) + 1;
+        var area = new HashSet<TileId>(Tiles);
+        foreach (var r in Roads)
+        {
+            if ((r.Flags & RoadFlags.Tunnel) == 0 || r.Points.Length < 2) continue;
+            double half = RoadFormat.TunnelWidth(r.Template.Class, r.Template.Flags) * 0.5;
+            float clear = RoadFormat.TunnelHeight(r.Template.Class);
+            double length = 0;
+            for (int i = 1; i < r.Points.Length; i++) length += DesignCompiler.Dist(r.Points[i - 1], r.Points[i]);
+            foreach (bool atStart in new[] { true, false })
+            {
+                var end = atStart ? r.Points[0] : r.Points[^1];
+                if (ends[end] != 1) continue;
+                double y = r.Height + r.RiseAt(atStart ? 0 : length);
+                if (!RoadTunnels.AtSurface(GroundAt(end.E, end.N), y, clear)) continue;
+                // inward, over the first metres of the line
+                var aim = end;
+                for (int k = 1; k < r.Points.Length; k++)
+                {
+                    aim = atStart ? r.Points[k] : r.Points[r.Points.Length - 1 - k];
+                    if (DesignCompiler.Dist(aim, end) >= RoadTunnels.MouthAim) break;
+                }
+                double d = DesignCompiler.Dist(aim, end);
+                if (d < 1e-9) continue;
+                double fx = (aim.E - end.E) / d, fy = (aim.N - end.N) / d, reach = Math.Max(half + RoadTunnels.MouthSide, RoadTunnels.MouthInside) + ChunkFormat.SpacingM;
+                const int quads = HoleFormat.QuadsPerSide;
+                for (int te = (int)Math.Floor((end.E - reach) / 1000); te <= (int)Math.Floor((end.E + reach) / 1000); te++)
+                    for (int tn = (int)Math.Floor((end.N - reach) / 1000); tn <= (int)Math.Floor((end.N + reach) / 1000); tn++)
+                    {
+                        var id = new TileId(te, tn);
+                        if (!area.Contains(id)) continue;
+                        for (int row = 0; row < quads; row++)
+                        {
+                            double cn = (tn + 1) * 1000.0 - (row + 0.5) * ChunkFormat.SpacingM;
+                            if (Math.Abs(cn - end.N) > reach) continue;
+                            for (int col = 0; col < quads; col++)
+                            {
+                                double ce = te * 1000.0 + (col + 0.5) * ChunkFormat.SpacingM;
+                                if (Math.Abs(ce - end.E) > reach) continue;
+                                double along = (ce - end.E) * fx + (cn - end.N) * fy, across = -(ce - end.E) * fy + (cn - end.N) * fx;
+                                if (!RoadTunnels.InMouth(along, across, half, ChunkFormat.SpacingM)) continue;
+                                if (!holes.TryGetValue(id, out var set)) holes[id] = set = new HashSet<int>();
+                                set.Add(HoleFormat.CellIndex(col, row));
+                            }
+                        }
+                    }
+            }
+        }
+        var sorted = new SortedDictionary<TileId, List<int>>(Comparer<TileId>.Create((a, b) => a.E != b.E ? a.E.CompareTo(b.E) : a.N.CompareTo(b.N)));
+        foreach (var (id, set) in holes) sorted[id] = set.Order().ToList();
+        return sorted;
     }
 
     /// <summary>The raw roads into <c>TEMP/roads_raw</c> (<see cref="RawRoads"/>) and the region's sources beside them.</summary>
@@ -111,14 +199,34 @@ public sealed class CompiledDesign
         File.WriteAllText(Path.Combine(tempDir, "osm_overlay.tsv"), Region.OsmOverlay);
         File.WriteAllText(Path.Combine(tempDir, "tram_stops.tsv"), Region.TramStops);
         File.WriteAllText(Path.Combine(tempDir, OsmNodesReader.FileName), Region.OsmNodes);
+        if (Region.TransitLines.Length > 0) File.WriteAllText(Path.Combine(tempDir, "transit_lines.json"), Region.TransitLines);
     }
 
     /// <summary>The stage's options for the file build of <see cref="WriteChunks"/> and <see cref="WriteSources"/>.</summary>
     public TileRewriter.Options FileOptions(string tempDir, bool newJunctions = true, bool writeJunctions = true, int blockSize = 6) => new(
         BlockSize: blockSize,
         RawDir: RawRoads.DirFor(tempDir), OsmOverlay: Path.Combine(tempDir, "osm_overlay.tsv"), TramStops: Path.Combine(tempDir, "tram_stops.tsv"),
+        TransitLines: Region.TransitLines.Length > 0 ? Path.Combine(tempDir, "transit_lines.json") : null,
         NewJunctions: newJunctions, WriteJunctions: writeJunctions,
-        Cantons: Cantons, Decorate: Zones.MarkBorders, GantryFacts: Path.Combine(tempDir, "gantry_facts.tsv"));
+        Cantons: Cantons, Decorate: Zones.MarkBorders, GantryFacts: Path.Combine(tempDir, "gantry_facts.tsv"),
+        Rules: Rules);
+
+    /// <summary>
+    /// The rules the design's tiles are built under (#2265: its <c>rules</c>; #2482: a zone's own, <see cref="DesignZone.Rules"/>);
+    /// null = Switzerland's everywhere, the units' own.
+    /// </summary>
+    public Func<TileId, RulesProfileId>? Rules
+    {
+        get
+        {
+            var rules = Design.RulesId;
+            var zoned = new Dictionary<TileId, RulesProfileId>();
+            foreach (var z in Design.Zones)
+                if (z.Rules is { } name && RulesProfile.TryParse(name, out var id)) zoned[new TileId(MinTileE + z.TileE, MinTileN + z.TileN)] = id;
+            if (zoned.Count == 0) return rules is not RulesProfileId.Switzerland ? _ => rules : null;
+            return tile => zoned.TryGetValue(tile, out var id) ? id : rules;
+        }
+    }
 
     /// <summary>The km tiles a road's pieces lie in, as the build cuts it.</summary>
     public IEnumerable<TileId> TilesOf(CompiledRoad road) => DesignCompiler.SplitAtTiles(road.Points).Select(p => p.Tile).Distinct();
@@ -146,10 +254,12 @@ public static class DesignCompiler
         int e0 = (int)Math.Floor(oe / 1000), n0 = (int)Math.Floor(on / 1000);
         int e1 = e0 + area.TilesE - 1, n1 = n0 + area.TilesN - 1;
         var tiles = new List<TileId>();
+        var omit = (area.Omit ?? []).Select(o => (e0 + o.TileE, n0 + o.TileN)).ToHashSet();
         for (int e = e0; e <= e1; e++)
             for (int n = n0; n <= n1; n++)
-                tiles.Add(new TileId(e, n));
-        var zones = new DesignZones(e0, e1, n0, n1, design.Zones.ToDictionary(z => (e0 + z.TileE, n0 + z.TileN), z => z.Canton));
+                if (!omit.Contains((e, n))) tiles.Add(new TileId(e, n));
+        var zones = new DesignZones(e0, e1, n0, n1, design.Zones.Where(z => z.Canton.Length > 0)
+            .ToDictionary(z => (e0 + z.TileE, n0 + z.TileN), z => z.Canton));
         (double E, double N) Lv95(DesignPoint p) => (p.E + oe, p.N + on);
 
         var roads = design.Roads.Select(r =>
@@ -163,22 +273,61 @@ public static class DesignCompiler
             OsmOverlay = Overlay(design, roads, e0, n0, e1, n1),
             OsmNodes = Nodes(design, roads, e0, n0, e1, n1, Lv95),
             TramStops = TramStops(design, Lv95),
+            TransitLines = TransitLines(design, Lv95),
         };
         WriteRawRoads(region, roads);
 
-        var buildingTiles = BuildingTilesOf(tiles, design.Buildings.Select(b => (Lv95(b.Min), Lv95(b.Max), b.Height)).ToList(), area.Ground);
+        // the ground (#2324): an embankment under every raised at-grade road
+        var terrain = new DesignTerrain(area.Ground);
+        foreach (var r in roads)
+        {
+            if (r.IsTrack || r.Road.Rise is not { } rise || rise.Count != r.Points.Length || (r.Flags & (RoadFlags.Bridge | RoadFlags.Tunnel)) != 0) continue;
+            terrain.Embankment(r.Points, rise, r.Template.Width * 0.5);
+        }
+        // hills (#2515), every at-grade road and track through them in its cutting, square at a tunnel's mouth
+        if (design.Hills is { Count: > 0 } hills)
+        {
+            var built = new HashSet<TileId>(tiles);
+            foreach (var hill in hills) terrain.Hill(hill, hill.Ridge.Select(Lv95).ToList(), built.Contains);
+            var tunnelEnds = new HashSet<(double, double)>();
+            foreach (var r in roads)
+                if ((r.Flags & RoadFlags.Tunnel) != 0) { tunnelEnds.Add(r.Points[0]); tunnelEnds.Add(r.Points[^1]); }
+            foreach (var r in roads)
+            {
+                if ((r.Flags & (RoadFlags.Bridge | RoadFlags.Tunnel)) != 0) continue;
+                var rise = r.Road.Rise is { } rs && rs.Count == r.Points.Length ? rs : null;
+                // at least as wide as the class's tunnel: a mouth opens onto the cutting's floor, its slopes past the portal's face
+                double half = Math.Max(r.Template.Width, RoadFormat.TunnelWidth(r.Template.Class, r.Template.Flags)) * 0.5;
+                terrain.Cutting(r.Points, rise, half, tunnelEnds.Contains(r.Points[0]), tunnelEnds.Contains(r.Points[^1]));
+            }
+            terrain.LayHills();
+        }
+
+        var buildingTiles = BuildingTilesOf(tiles, design.Buildings.Select(b => (Lv95(b.Min), Lv95(b.Max), b.Height, KindOf(b.Use))).ToList(), area.Ground);
         foreach (var tile in buildingTiles)
         {
             using var ms = new MemoryStream();
             BuildingCodec.Encode(tile, ms);
             region.Buildings[tile.Id] = ms.ToArray();
         }
-        // the ground: one flat grid's heights shared by every area tile (ChunkGrid keeps them as given)
+        // the ground: one flat grid's heights shared by every flat area tile (ChunkGrid keeps them as given), the terrain's own
+        // grid on the others (read when the stage asks, so a caller's terrain laid in after compiling counts)
         ushort q = ChunkFormat.Quantize(area.Ground);
         float h = (float)ChunkFormat.Dequantize(q);
         var heights = Enumerable.Repeat(q, ChunkFormat.GridSize * ChunkFormat.GridSize).ToArray();
         var area_ = new HashSet<TileId>(tiles);
-        region.Grid = id => area_.Contains(id) ? new ChunkGrid(id, heights, h, h) : null;
+        var own = new Dictionary<TileId, ChunkGrid>();
+        region.Grid = id =>
+        {
+            if (!area_.Contains(id)) return null;
+            lock (own)
+            {
+                if (own.TryGetValue(id, out var g)) return g;
+                g = terrain.Quantized(id) is var (hq, lo, hi) ? new ChunkGrid(id, hq, lo, hi) : new ChunkGrid(id, heights, h, h);
+                own[id] = g;
+                return g;
+            }
+        };
         region.Cantons = TileRewriter.Cantons.Of(zones.Tiles);
 
         var places = new PlaceIndex();
@@ -187,11 +336,16 @@ public static class DesignCompiler
             var (e, n) = Lv95(s.At);
             places.Places.Add(new Place { Name = s.Id, Canton = zones.CantonAt(e, n) ?? "", E = e, N = n, Kind = PlaceKind.Town });
         }
+        foreach (var p in design.Places ?? [])   // named places (#2515), after the signals
+        {
+            var (e, n) = Lv95(p.At);
+            places.Places.Add(new Place { Name = p.Id, Canton = zones.CantonAt(e, n) ?? "", E = e, N = n, Kind = PlaceKind.Town });
+        }
 
         return new CompiledDesign
         {
             Design = design, Tiles = tiles, MinTileE = e0, MaxTileE = e1, MinTileN = n0, MaxTileN = n1, OriginE = oe, OriginN = on,
-            Roads = roads, Zones = zones, Region = region, BuildingTiles = buildingTiles, Places = places, Warnings = warnings,
+            Roads = roads, Zones = zones, Region = region, BuildingTiles = buildingTiles, Places = places, Warnings = warnings, Terrain = terrain,
         };
     }
 
@@ -200,16 +354,18 @@ public static class DesignCompiler
     {
         bool track = road.Kind != DesignRoadKind.Road;
         var trackFlags = (road.Kind == DesignRoadKind.Tram ? RoadFlags.Tramway : RoadFlags.None)
-            | (road.Tracks == 2 ? RoadFlags.DoubleTrack : RoadFlags.None) | (road.NarrowGauge ? RoadFlags.NarrowGauge : RoadFlags.None);
+            | (road.Tracks == 2 ? RoadFlags.DoubleTrack : RoadFlags.None) | (road.NarrowGauge ? RoadFlags.NarrowGauge : RoadFlags.None)
+            // a track's structure (#2515: a rail tunnel), as the extractor reads kunstbaute for both
+            | (road.Structure is { } st ? RoadFormat.ParseFlags(null, st, null, "Falsch") : RoadFlags.None);
         var cls = track ? RoadClass.Railway : RoadFormat.ParseClass(road.Class);
         var surface = track ? RoadSurface.Unknown : RoadFormat.ParseSurface("Hart");
-        var flags = track ? trackFlags : RoadFormat.ParseFlags(null, null, null, road.Divided ? "Wahr" : "Falsch");
+        var flags = track ? trackFlags : RoadFormat.ParseFlags(null, road.Structure, null, road.Divided ? "Wahr" : "Falsch");
         // a rail line as the extractor writes it (#1052): its formation's width, auf_strasse
         var attr = track
             ? new RoadAttributes(Flags: road.OnStreet ? RoadAttrFlags.OnStreet : RoadAttrFlags.None, Layer: RoadFormat.LayerFor(null, flags))
             : new RoadAttributes(
                 Flags: RoadFormat.ParseAttrFlags(road.Ring ? "Wahr" : "Falsch", road.Owner),
-                Layer: RoadFormat.LayerFor("0", flags),
+                Layer: RoadFormat.LayerFor(road.Structure is null ? "0" : null, flags),
                 Priority: RoadFormat.PriorityFor(cls, road.Importance),
                 WidthCm: RoadFormat.NominalWidthCm(road.Class));
         float width = track
@@ -255,10 +411,12 @@ public static class DesignCompiler
             {
                 var dense = Densify(piece);
                 var pts = new float[dense.Count * 3];
+                double at = along;
                 for (int i = 0; i < dense.Count; i++)
                 {
+                    if (i > 0) at += Dist(dense[i - 1], dense[i]);
                     pts[i * 3] = (float)(dense[i].E - tile.MinE);
-                    pts[i * 3 + 1] = y;
+                    pts[i * 3 + 1] = y + (float)road.RiseAt(at);
                     pts[i * 3 + 2] = (float)(tile.MaxN - dense[i].N);
                 }
                 if (!segments.TryGetValue((tile.E, tile.N), out var into)) segments[(tile.E, tile.N)] = into = (new(), new());
@@ -478,6 +636,46 @@ public static class DesignCompiler
             rows.Add((road.Uuid, string.Create(inv,
                 $"signal\t{++id}\t{je:F1}\t{jn:F1}\t{road.Uuid}\t0\t{along:F1}\tnode\t{(atEnd ? "end" : "start")}\t{je:F1}\t{jn:F1}\t\t\t\t\t\thighway=traffic_signals\n")));
         }
+        // stop signs (#2228): a highway=stop on the node for each road arriving there that stops (stop=all: every road)
+        foreach (var stop in d.Stops ?? [])
+        {
+            var (je, jn) = lv95(stop.At);
+            foreach (var road in carriageways)
+            {
+                if (!stop.All && !(stop.Roads?.Contains(road.Road.Id) ?? false)) continue;
+                bool atEnd = Dist(road.Points[^1], (je, jn)) < DesignValidator.NodeSnap;
+                if (!atEnd && Dist(road.Points[0], (je, jn)) >= DesignValidator.NodeSnap) continue;
+                double along = atEnd ? Length(road.Points) : 0;
+                string value = stop.All ? "all" : "", tags = stop.All ? "highway=stop;stop=all" : "highway=stop";
+                rows.Add((road.Uuid, string.Create(inv,
+                    $"stop\t{++id}\t{je:F1}\t{jn:F1}\t{road.Uuid}\t0\t{along:F1}\tnode\t{(atEnd ? "end" : "start")}\t{je:F1}\t{jn:F1}\t\t{value}\t\t\t\t{tags}\n")));
+            }
+        }
+        // turn restrictions (#2228): one via the node, from-road and to-road both ending there
+        foreach (var r in d.Restrictions ?? [])
+        {
+            var (je, jn) = lv95(r.At);
+            (CompiledRoad Road, bool AtEnd)? End(string roadId)
+            {
+                foreach (var road in carriageways)
+                {
+                    if (road.Road.Id != roadId) continue;
+                    if (Dist(road.Points[^1], (je, jn)) < DesignValidator.NodeSnap) return (road, true);
+                    if (Dist(road.Points[0], (je, jn)) < DesignValidator.NodeSnap) return (road, false);
+                }
+                return null;
+            }
+            if (End(r.From) is not var (from, fromEnd) || End(r.To) is not var (to, toEnd))
+                throw new InvalidOperationException($"restrictions[{r.Id}]: roads {r.From} and {r.To} must both end at its node");
+            double along = fromEnd ? Length(from.Points) : 0;
+            var (fe, fn) = fromEnd ? from.Points[^1] : from.Points[0];
+            // a timed ban (#2265): the row's tags carry its condition, as P2's OSM import writes restriction:conditional
+            if (r.Conditional is { } cond && (cond.Contains(';') || cond.Contains('\t')))
+                throw new InvalidOperationException($"restrictions[{r.Id}].conditional: one rule, no ';' ({cond})");
+            string rowTags = r.Conditional is { } c ? $"conditional={c}" : "";
+            rows.Add((from.Uuid, string.Create(inv,
+                $"restriction\t{++id}\t{je:F1}\t{jn:F1}\t{from.Uuid}\t0\t{along:F1}\tvia\t{(fromEnd ? "end" : "start")}\t{fe:F1}\t{fn:F1}\t\t{r.Kind}\t{to.Uuid}\t0\t{(toEnd ? "end" : "start")}\t{rowTags}\n")));
+        }
         var sb = new StringBuilder();
         sb.Append(Header("osm_nodes v1", d, e0, n0, e1, n1));
         sb.Append("kind\tosm_id\te\tn\tuuid\tpart\talong_m\tjunction\tline_end\tend_e\tend_n\tdir\tvalue\tto_uuid\tto_part\tto_end\ttags\n");
@@ -499,6 +697,28 @@ public static class DesignCompiler
     }
 
     /// <summary><c>tram_stops.tsv</c>: a point per stop, as swissTLM3D gives a stop.</summary>
+    /// <summary>
+    /// The bus stops (#2514) as the timetable's file has them: a line of its own per stop, its route a straight 40 m through the stop
+    /// the way the buses drive, no trip (no bus runs in a design). Empty without stops.
+    /// </summary>
+    private static string TransitLines(RoadDesign d, Func<DesignPoint, (double E, double N)> lv95)
+    {
+        if (d.BusStops is not { Count: > 0 } stops) return "";
+        const double half = 20;
+        var file = new TransitLineFile();
+        foreach (var s in stops)
+        {
+            var (e, n) = lv95(s.At);
+            var (te, tn) = lv95(s.Toward);
+            double len = Math.Sqrt((te - e) * (te - e) + (tn - n) * (tn - n));
+            if (len < 1e-6) continue;
+            var (ue, un) = ((te - e) / len, (tn - n) / len);
+            var route = new[] { SwissGeodesy.ToEcef(e - ue * half, n - un * half, 0), SwissGeodesy.ToEcef(e + ue * half, n + un * half, 0) };
+            file.Lines.Add(new TransitLineBuilder("design-" + s.Id, s.Id).Pattern(s.Name ?? s.Id, route).Stop(s.Name ?? s.Id, half, s.Side >= 0 ? 1 : -1, s.Id).Build());
+        }
+        return file.ToJson();
+    }
+
     private static string TramStops(RoadDesign d, Func<DesignPoint, (double E, double N)> lv95)
     {
         var sb = new StringBuilder("name\te\tn\n");
@@ -511,13 +731,23 @@ public static class DesignCompiler
     }
 
     /// <summary>Box buildings (walls and a flat roof) as the building stage writes them, in the tile of their middle: tile-local triangles, X east, Y up, Z south.</summary>
-    internal static List<BuildingTile> BuildingTilesOf(List<TileId> tiles, List<((double E, double N) Min, (double E, double N) Max, double Height)> boxes, double ground)
+    /// <summary>A design building's GWR kind from its <see cref="DesignBuilding.Use"/> (#2374): flats unless it says otherwise.</summary>
+    internal static BuildingKind KindOf(string? use) => use?.ToLowerInvariant() switch
+    {
+        "commercial" => BuildingKind.Commercial,
+        "civic" => BuildingKind.Civic,
+        "house" => BuildingKind.House,
+        _ => BuildingKind.Apartment,
+    };
+
+    internal static List<BuildingTile> BuildingTilesOf(List<TileId> tiles,
+        List<((double E, double N) Min, (double E, double N) Max, double Height, BuildingKind Kind)> boxes, double ground)
     {
         var result = new List<BuildingTile>();
         foreach (var id in tiles)
         {
             var list = new List<Building>();
-            foreach (var (min, max, height) in boxes.Where(b => TileId.FromLv95((b.Min.E + b.Max.E) * 0.5, (b.Min.N + b.Max.N) * 0.5) == id))
+            foreach (var (min, max, height, kind) in boxes.Where(b => TileId.FromLv95((b.Min.E + b.Max.E) * 0.5, (b.Min.N + b.Max.N) * 0.5) == id))
             {
                 float x0 = (float)(min.E - id.MinE), x1 = (float)(max.E - id.MinE);
                 float z0 = (float)(id.MaxN - max.N), z1 = (float)(id.MaxN - min.N);   // z0 north
@@ -534,7 +764,7 @@ public static class DesignCompiler
                 Quad(x0, z1, x0, z0);   // west
                 t.AddRange([x0, y1, z0, x0, y1, z1, x1, y1, z1]);   // roof
                 t.AddRange([x0, y1, z0, x1, y1, z1, x1, y1, z0]);
-                list.Add(new Building { Kind = BuildingKind.Apartment, Floors = (byte)Math.Round(height / 3), MinY = y0, MaxY = y1, Triangles = [.. t] });
+                list.Add(new Building { Kind = kind, Floors = (byte)Math.Round(height / 3), MinY = y0, MaxY = y1, Triangles = [.. t] });
             }
             result.Add(new BuildingTile { Id = id, Buildings = list });
         }

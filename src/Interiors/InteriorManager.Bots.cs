@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Threading.Tasks;
 using Godot;
 using UnitSport.Net.Regions;
+using UnitSport.Core;
 using UnitSport.Player;
 using UnitSport.Terrain.Format;
 
@@ -235,6 +236,14 @@ public partial class InteriorManager
         return true;
     }
 
+    /// <summary>
+    /// The ground floor's world Y of the plan a body is in, in the body's own frame (a far region's on the server, #1456);
+    /// null outdoors or while the plan is not known here (#2503).
+    /// </summary>
+    public float? FloorYOf(FootPlayer body) =>
+        Origin != null && body.InteriorKey is { } plan && _cache.TryGetValue(plan, out var layout)
+            ? PlacementFor(layout, OriginOf(body)).Origin.Y : null;
+
     /// <summary>Server: the plan a bot is inside, and where it stands in the bot's frame; null outdoors or unknown.</summary>
     public (InteriorLayout Layout, Transform3D Placement)? BotInterior(FootPlayer bot)
     {
@@ -272,50 +281,79 @@ public partial class InteriorManager
         }
     }
 
-    private readonly Dictionary<TileId, Task<DoorSpot[]>> _botTileDoors = new();
+    private readonly Dictionary<TileId, Task<(DoorSpot Spot, bool Public)[]>> _botTileDoors = new();
 
     /// <summary>
-    /// Server: the street doors within <paramref name="radius"/> of a bot, in its frame: key, sill and outward. The
+    /// Server: the street doors within <paramref name="radius"/> of a bot, in its frame: key, sill, outward, and whether its
+    /// building is a shop or a venue (a bot's errand prefers one, #2239). The
     /// server's <see cref="DoorIndex"/> is empty (it builds no building meshes, and one index cannot hold every region's
     /// frame), so the doors come from the tiles' own data as a client's tile build makes them, on the terrain grid, once a
     /// tile; one with no doorway inside is still listed (<see cref="BotWantIn"/> answers Locked). Empty while a tile's are
-    /// being worked out. The flat world's tiles only: under <c>--frame earth</c> a leaf's buildings are on stand-in tiles
-    /// this does not find yet.
+    /// being worked out. Under <c>--frame earth</c> the tiles are the leaves' stand-ins (#2239: London, Ontario's shops and
+    /// venues), the bot's leaf and its eight neighbours, placed by <see cref="GlobalPos.OfTile"/> (the server's origin has no
+    /// stand-in frames: it builds no meshes).
     /// </summary>
-    public List<(string Door, Vector3 At, Vector3 Outward)> BotDoorsNear(FootPlayer bot, float radius)
+    public List<(string Door, Vector3 At, Vector3 Outward, bool Public)> BotDoorsNear(FootPlayer bot, float radius)
     {
-        var found = new List<(string, Vector3, Vector3)>();
+        var found = new List<(string, Vector3, Vector3, bool)>();
         if (Source == null) return found;
         var origin = OriginOf(bot);
+        var pos = bot.GlobalPosition;
+        if (GameSettings.Current.Frame == WorldFrame.Earth)
+        {
+            var g = bot.Global.Geodetic;
+            var leaf = Terrain.Leaves.LeafFrames.LeafAt(g.LatDeg, g.LonDeg);
+            for (int dx = -1; dx <= 1; dx++)
+                for (int dy = -1; dy <= 1; dy++)
+                    if ((dx == 0 && dy == 0 ? leaf : leaf.Neighbour(dx, dy)) is { } k)
+                        DoorsInTile(Terrain.Leaves.LeafStandIn.Id(k), origin, pos, radius, found, standIn: true);
+            return found;
+        }
         var lv = bot.Global.Lv95;
         var centre = TileId.FromLv95(lv.E, lv.N);
-        var pos = bot.GlobalPosition;
         for (int de = -1; de <= 1; de++)
             for (int dn = -1; dn <= 1; dn++)
-            {
-                var id = centre.Neighbour(de, dn);
-                if (!_botTileDoors.TryGetValue(id, out var task)) _botTileDoors[id] = task = DoorsOf(Source, id);
-                if (!task.IsCompletedSuccessfully) continue;
-                var xf = origin.TileTransform(id);
-                foreach (var d in task.Result)
-                {
-                    // a building site's office (#822) is containers up stairs: not a bot's visit yet
-                    if (d.Width <= 0 || d.Level != 0 || d.Vehicle || d.Kind == BuildingKind.UnderConstruction) continue;
-                    var at = xf * d.Position;
-                    if (new Vector2(at.X - pos.X, at.Z - pos.Z).Length() > radius) continue;
-                    found.Add((new DoorKey(id.E, id.N, d.Index, d.Slot).ToString(), at, (xf.Basis * d.Outward).Normalized()));
-                }
-            }
+                DoorsInTile(centre.Neighbour(de, dn), origin, pos, radius, found, standIn: false);
         return found;
     }
 
-    private static Task<DoorSpot[]> DoorsOf(Terrain.IChunkSource source, TileId id) => Task.Run(async () =>
+    private void DoorsInTile(TileId id, Core.WorldOrigin origin, Vector3 pos, float radius, List<(string, Vector3, Vector3, bool)> found, bool standIn)
+    {
+        if (!_botTileDoors.TryGetValue(id, out var task)) _botTileDoors[id] = task = DoorsOf(Source!, id);
+        if (!task.IsCompletedSuccessfully) return;
+        var xf = standIn ? Transform3D.Identity : origin.TileTransform(id);
+        foreach (var (d, isPublic) in task.Result)
+        {
+            // a building site's office (#822) is containers up stairs: not a bot's visit yet
+            if (d.Width <= 0 || d.Level != 0 || d.Vehicle || d.Kind == BuildingKind.UnderConstruction) continue;
+            Vector3 at, outward;
+            if (standIn)
+            {
+                // a stand-in's frame is the leaf's anchor shifted (GlobalPos.OfTile), not a TileTransform the server knows
+                at = origin.ToWorld(GlobalPos.OfTile(id, d.Position.X, d.Position.Y, d.Position.Z));
+                var ahead = d.Position + d.Outward;
+                outward = (origin.ToWorld(GlobalPos.OfTile(id, ahead.X, ahead.Y, ahead.Z)) - at).Normalized();
+            }
+            else
+            {
+                at = xf * d.Position;
+                outward = (xf.Basis * d.Outward).Normalized();
+            }
+            if (new Vector2(at.X - pos.X, at.Z - pos.Z).Length() > radius) continue;
+            found.Add((new DoorKey(id.E, id.N, d.Index, d.Slot).ToString(), at, outward, isPublic));
+        }
+    }
+
+    /// <summary>A tile's street doors, each with whether its building is open to anyone: a shop the map names or a venue (#2239).</summary>
+    private static Task<(DoorSpot Spot, bool Public)[]> DoorsOf(Terrain.IChunkSource source, TileId id) => Task.Run(async () =>
     {
         var tile = await source.LoadBuildingsAsync(id);
-        if (tile == null) return System.Array.Empty<DoorSpot>();
+        if (tile == null) return System.Array.Empty<(DoorSpot, bool)>();
         var roads = await source.LoadRoadsAsync(id);
         var grid = await source.LoadChunkAsync(id);
-        return BuildingFootprint.ComputeDoors(tile, roads, grid);
+        var types = BuildingTypes.For(tile);
+        return System.Array.ConvertAll(BuildingFootprint.ComputeDoors(tile, roads, grid),
+            d => (d, types.OsmShopOf(d.Index) != Loot.ShopType.None || types.VenueOf(d.Index) >= 0 || types.DiningOf(d.Index).Count > 0));
     });
 
     /// <summary>How many interiors are solid for bots, and in how many regions (for checks).</summary>

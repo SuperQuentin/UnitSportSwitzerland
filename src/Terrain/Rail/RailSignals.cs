@@ -55,6 +55,48 @@ public static class RailSignals
 
     public const float MastHeight = 6.0f, LensMain = 0.21f, LensSmall = 0.15f;
 
+    /// <summary>How far a tile's signal is drawn, m (a 6 m mast; its lamps read from a train's cab well before).</summary>
+    public const float TileRange = 800f;
+
+    /// <summary>
+    /// The head a <c>RSIG</c> record's kind is drawn as (#2087): type L throughout (#2063 names no type N); a block signal is a
+    /// main signal with the next one's distant under it, as on Swiss open lines.
+    /// </summary>
+    public static RailSignalKind HeadOf(Format.RailSignalKind kind) => kind switch
+    {
+        Format.RailSignalKind.Main => RailSignalKind.MainL,
+        Format.RailSignalKind.Distant => RailSignalKind.DistantL,
+        _ => RailSignalKind.CombinedL,
+    };
+
+    /// <summary>
+    /// A tile's signal record as a spot of the tile's furniture: its mast <see cref="Format.RailSignal.Offset"/> m to its side of
+    /// the track (left or right of the trains it faces), its lamps looking back at them. Null for a record with no direction.
+    /// </summary>
+    public static StopBuilder.Spot? SpotOf(Format.RailSignal s)
+    {
+        var dir = new Vector3(s.DirX, 0f, s.DirZ);
+        if (dir.LengthSquared() < 1e-6f) return null;
+        dir = dir.Normalized();
+        float side = s.Side == Format.PlatformSide.Left ? 1f : -1f;
+        var foot = new Vector3(s.X, s.Y, s.Z) + Vector3.Up.Cross(dir) * side * s.Offset;
+        return new StopBuilder.Spot(foot, -dir, Format.StopPiece.BusPole, StopBuilder.SpotKind.Signal, Head: HeadOf(s.Kind), Id: s.SignalId);
+    }
+
+    /// <summary>What a head shows with no trains known (no rail network here): a main signal stop, a distant one its warning.</summary>
+    public static RailAspect AspectAtRest(RailSignalKind head) => head == RailSignalKind.DistantL ? RailAspect.Warning : RailAspect.Stop;
+
+    /// <summary>
+    /// A head's aspect from its block (<see cref="World.Rail.RailNetwork.AspectOf"/>: stop while a train holds it): a main or
+    /// combined head stop or clear, a distant one its warning or clear; at rest with no network.
+    /// </summary>
+    public static RailAspect AspectOf(RailSignalKind head, World.Rail.SignalAspect? block) => block switch
+    {
+        null => AspectAtRest(head),
+        World.Rail.SignalAspect.Stop => AspectAtRest(head),
+        _ => RailAspect.Clear,
+    };
+
     private static readonly Color RedOn = new(1.0f, 0.08f, 0.04f), GreenOn = new(0.20f, 1.0f, 0.55f),
         OrangeOn = new(1.0f, 0.55f, 0.03f), WhiteOn = new(1f, 0.97f, 0.88f);
 
@@ -352,10 +394,11 @@ public partial class RailSignal : Node3D
     private MultiMesh? _round, _square;
     private readonly List<(MultiMesh Mesh, int Index, int Lens)> _slots = new();
 
-    public static RailSignal Create(RailSignalKind kind, RailAspect aspect)
+    /// <summary>A signal showing <paramref name="aspect"/>; <paramref name="range"/>: drawn to that far, m (0: always, the viewer's).</summary>
+    public static RailSignal Create(RailSignalKind kind, RailAspect aspect, float range = 0f)
     {
-        var s = new RailSignal { Name = kind.ToString(), Kind = kind };
-        s.AddChild(new MeshInstance3D { Name = "Body", Mesh = RailSignals.Body(kind), MaterialOverride = StopFurniture.BodyMaterial });
+        var s = new RailSignal { Name = kind.ToString(), Kind = kind, _range = range };
+        s.AddChild(Ranged(new MeshInstance3D { Name = "Body", Mesh = RailSignals.Body(kind), MaterialOverride = StopFurniture.BodyMaterial }, range));
         var head = RailSignals.HeadOf(kind);
         int rounds = 0, squares = 0;
         foreach (var l in head.Lenses) if (IsSquare(kind, l)) squares++; else rounds++;
@@ -380,11 +423,25 @@ public partial class RailSignal : Node3D
 
     private static bool IsSquare(RailSignalKind kind, RailSignals.Lens l) => kind == RailSignalKind.CombinedN && l.Colour == RailSignals.Lamp.White;
 
-    private static MultiMesh Lenses(Node3D parent, string name, Mesh mesh, int count)
+    private float _range;
+
+    /// <summary>The signals in the tree now (checks: <c>--switchshots</c> pictures the nearest).</summary>
+    public static readonly HashSet<RailSignal> Live = new();
+    public override void _EnterTree() => Live.Add(this);
+    public override void _ExitTree() => Live.Remove(this);
+
+    private static T Ranged<T>(T node, float range) where T : GeometryInstance3D
+    {
+        if (range <= 0f) return node;
+        node.VisibilityRangeEnd = range;
+        return Styles.ZoomRanges.Track(node);
+    }
+
+    private static MultiMesh Lenses(RailSignal parent, string name, Mesh mesh, int count)
     {
         var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, Mesh = mesh, InstanceCount = count };
-        parent.AddChild(new MultiMeshInstance3D { Name = name, Multimesh = mm, MaterialOverride = RailSignals.LensMaterial,
-            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+        parent.AddChild(Ranged(new MultiMeshInstance3D { Name = name, Multimesh = mm, MaterialOverride = RailSignals.LensMaterial,
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off }, parent._range));
         return mm;
     }
 
@@ -398,5 +455,30 @@ public partial class RailSignal : Node3D
         int lit = head.Lit(aspect);
         foreach (var (mm, index, lens) in _slots)
             mm.SetInstanceColor(index, RailSignals.Colour(head.Lenses[lens].Colour, (lit >> lens & 1) != 0).SrgbToLinear());
+    }
+}
+
+/// <summary>
+/// A tile's signals' lamps (#2087): four times a second each signal's head is set from its block's aspect on this client's rail
+/// network (<see cref="World.Rail.RailNetwork.Current"/>; the AI trains' occupancy, per client until #2062); a lens is recoloured
+/// only when its aspect changes (<see cref="RailSignal.SetAspect"/>). At rest with no network.
+/// </summary>
+public partial class RailSignalLamps : Node
+{
+    private readonly List<(RailSignal Signal, ulong Id)> _signals = new();
+    private double _next;
+    private const double Every = 0.25;
+
+    public RailSignalLamps() => Name = "SignalLamps";
+
+    public void Add(RailSignal signal, ulong id) => _signals.Add((signal, id));
+
+    public override void _Process(double delta)
+    {
+        if ((_next -= delta) > 0) return;
+        _next = Every;
+        var network = World.Rail.RailNetwork.Current;
+        foreach (var (signal, id) in _signals)
+            signal.SetAspect(RailSignals.AspectOf(signal.Kind, network?.AspectOf(id)));
     }
 }

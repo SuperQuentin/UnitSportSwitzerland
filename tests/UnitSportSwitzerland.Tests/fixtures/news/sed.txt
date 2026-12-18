@@ -1,0 +1,7 @@
+#EventID|Time|Latitude|Longitude|Depth/km|Author|Catalog|Contributor|ContributorID|MagType|Magnitude|MagAuthor|EventLocationName|EventType
+smi:test/1|2026-12-15T09:03:44.123456|46.23|7.40|3.1|x|x|SED|1|ML|3.1|SED|Fictional place|earthquake
+smi:test/2|2026-12-15T09:10:00.000000|46.23|7.40|3.1|x|x|SED|2|ML|1.5|SED|Fictional place|earthquake
+smi:test/3|2026-12-15T09:20:00.000000|45.46|9.19|8.0|x|x|SED|3|ML|3.0|SED|Fictional abroad|earthquake
+smi:test/4|2026-12-13T09:20:00.000000|46.23|7.40|3.1|x|x|SED|4|ML|3.4|SED|Fictional place|earthquake
+smi:test/5|2026-12-15T10:20:00.000000|46.23|7.40|0.0|x|x|SED|5|ML|2.4|SED|Fictional place|explosion
+smi:test/6|2026-12-15T10:30:00.000000|46.23|7.40|3.1|x|x|SED|6|ML|n/a|SED|Fictional place|earthquake

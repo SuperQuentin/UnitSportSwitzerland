@@ -8,8 +8,8 @@
   |---|---|---|---|---|
   | Shotgun | Shells | 9 × 9 pellets | 14 m | pump cycle, far factor 0.3 |
   | Pistol | 9 mm | 24 | 30 m | every 0.28 s, bloom 1.2° |
-  | Assault rifle | 7.5 mm | 22 | 80 m | every 0.16 s, bloom 2.5° |
-  | Hunting rifle | 7.5 mm | 70 | 400 m | head ×1.8, far factor 0.55; scope at 9° FOV, drawn with the binocular overlay |
+  | Fass 90 (`Rifle`, the olive normal one; 8 more colours) | rifle rounds | 22 | 80 m | every 0.16 s, bloom 2.5° |
+  | Hunting rifle (and the nine Fass 90 precision ones, same row) | rifle rounds | 70 | 400 m | head ×1.8, far factor 0.55; scope at 9° FOV, drawn with the binocular overlay |
   | Knife | none | 34 | 2.2 m | `ItemUse.Melee` |
 
 - **Balance** (#455): each gun owns a distance band — shotgun inside ~12 m, rifle in bursts to
@@ -77,3 +77,5 @@
   - **PvP off**: no damage.
 
   Screenshots are written to `test_output/pvp_{a_down,b_down}.png`.
+
+- **Scope picture** (#2489): the hunting rifle and every precision Fass 90 aim through one round scope with a crosshair (`InventoryUi.RifleScope`); the binoculars keep their two circles. See `items/fass-90`.
