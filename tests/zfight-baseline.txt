@@ -580,6 +580,7 @@
 2.8	Figures / Hair - SideSwept
 115.4	Figures / Hair - Spiky
 115.4	Figures / Hair - Twintails
+5.9	Figures / Hair - PunkBeehive
 3.9	Figures / Hat - BalloonHat
 322.1	Figures / Hat - BirthdayCrown
 2.8	Figures / Hat - CakeHat

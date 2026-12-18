@@ -1656,7 +1656,7 @@ public static partial class HumanMeshBuilder
                 {
                     // #2555: a cap wider than the skull (teased), a heavy blunt fringe over the whole forehead whose lower edge is chunky
                     // and uneven, side locks framing the face down to the jaw (the ears' hoops hang below them), the nape short
-                    Cap(s, colour, 0.034f, 0.150f);
+                    Cap(s, colour, 0.028f, 0.150f);
                     Bangs(s, colour, Fringe.Blunt);
                     // the fringe's chunks: blunt tubes reaching to the brows, each its own length
                     ReadOnlySpan<float> chunkAt = [52f, 66f, 80f, 94f, 108f, 122f, 136f];
@@ -1669,15 +1669,24 @@ public static partial class HumanMeshBuilder
                         s.Tube(Point(0.190f, a * Deg, 0.022f), Point(0.065f, a * Deg, 0.026f), 0.036f * K, 0.030f * K, colour, 5);
                         s.Tube(Point(0.065f, a * Deg, 0.026f), Point(0.030f, (a < 90f ? a + 6f : a - 6f) * Deg, 0.028f), 0.030f * K, 0.018f * K, colour, 5);
                     }
-                    Fall(s, colour, 0.010f, 0.112f, 1.55f);
+                    // one rounded mass from the crown down into the nape, widest at the crown, tapering below it (behind the ears)
+                    var backTop = Centre(0.22f) - Fwd * 0.036f * K;
+                    var backEnd = Centre(0.015f) - Fwd * 0.036f * K;
+                    s.Tube(backTop, backEnd, 0.116f * K, 0.082f * K, colour, 10);
+                    foreach (float a in stackalloc[] { 232f, 270f, 308f })
+                    {
+                        var at = Point(0.085f, a * Deg, 0.040f);
+                        s.Tube(at, at + (Point(0.085f, a * Deg, 0.040f) - Centre(0.085f)).Normalized() * 0.012f * K - UpAxis * 0.03f * K, 0.030f * K, 0.012f * K, colour, 5);
+                    }
                     if (hat) break;
                     // the teased crown: a rounded mass wider than the skull, tilted back, ragged chunks breaking its outline,
                     // and a small soft tuft at the back of it
                     var root = Point(0.218f, -90f * Deg, 0.006f);
                     var dir = (UpAxis * 0.92f - Fwd * 0.40f).Normalized();
                     var mid = root + dir * 0.050f * K;
-                    s.Tube(root - dir * 0.03f * K, mid, 0.100f * K, 0.118f * K, colour, 9);
-                    s.Tube(mid, mid + dir * 0.060f * K, 0.118f * K, 0.075f * K, colour, 9);
+                    s.Tube(root - dir * 0.09f * K, mid, 0.114f * K, 0.120f * K, colour, 10);
+                    s.Tube(mid, mid + dir * 0.050f * K, 0.120f * K, 0.095f * K, colour, 10);
+                    s.Tube(mid + dir * 0.050f * K, mid + dir * 0.075f * K, 0.095f * K, 0.040f * K, colour, 10);
                     ReadOnlySpan<Vector2> chunks = [new(40f, 0.05f), new(100f, 0.04f), new(150f, 0.055f), new(210f, 0.045f), new(255f, 0.05f), new(300f, 0.04f), new(335f, 0.055f)];
                     foreach (var c in chunks)
                     {

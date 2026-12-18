@@ -429,8 +429,8 @@ public static partial class HumanMeshBuilder
                 const float X = -0.05f, Y = 0.03f;
                 // stem and two leaves under the bloom
                 s.Tube(At(X, Y - 0.06f, 0.050f), At(X, Y - 0.15f, 0.050f), 0.0065f * k, c.C, 5);
-                s.Box(At(X - 0.04f, Y - 0.105f, 0.050f), new Vector3(0.060f * k, 0.026f * k, 0.008f), c.C, new Basis(f.Fwd, 0.55f) * f.Basis);
-                s.Box(At(X + 0.04f, Y - 0.115f, 0.050f), new Vector3(0.060f * k, 0.026f * k, 0.008f), c.C, new Basis(f.Fwd, -0.55f) * f.Basis);
+                s.Box(At(X - 0.036f, Y - 0.100f, 0.050f), new Vector3(0.062f * k, 0.026f * k, 0.008f), c.C, new Basis(f.Fwd, 0.50f) * f.Basis);
+                s.Box(At(X + 0.036f, Y - 0.132f, 0.050f), new Vector3(0.062f * k, 0.026f * k, 0.008f), c.C, new Basis(f.Fwd, -0.50f) * f.Basis);
                 // the bloom: overlapping discs, each 1 cm in front of the one under it, crimson and wine in a spiral
                 // four outer petals (one colour, one level), then the spiral wound into the middle
                 Disc(X - 0.034f, Y + 0.012f, 0.042f, 0.050f, c.B);
