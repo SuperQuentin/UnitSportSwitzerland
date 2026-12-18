@@ -92,6 +92,10 @@ public sealed class RemoteInterpolator
 
     public bool HasData => _count > 0;
 
+    /// <summary>The newest state's place, sender time and speed; null with none.</summary>
+    public (GlobalPos P, double T, float Speed)? Newest => _count > 0 ? (_buf[_head].P, _buf[_head].T, _buf[_head].V.Length()) : null;
+
+
     /// <summary>Clears since start, for a probe's log (#1869).</summary>
     public int Clears { get; private set; }
 
@@ -138,10 +142,19 @@ public sealed class RemoteInterpolator
         if (_before > 0) { _count -= _before; _before = 0; }
         _before = _count;
         _cutT = senderTime;
+        (_cutTurn, _doorTurn) = (_doorTurn, null);
     }
 
     /// <summary>States from before the pending cut, the oldest of the ring (0: none pending).</summary>
     private int _before;
+    // through a door (Door): the turn of its map, which carries what is still being eased over to the other side
+    private Basis? _doorTurn, _cutTurn;
+
+    /// <summary>
+    /// The next teleport is a walk through a door whose map turns by <paramref name="turn"/> (#2342, <c>FootPlayer.BridgeDoor</c>, which has given the
+    /// state beyond it on this side too): the correction still being eased goes on over there, turned with it, instead of ending in a jump.
+    /// </summary>
+    public void Door(Basis turn) => _doorTurn = turn;
     private double _cutT = double.NaN;
 
     public void Clear()
@@ -149,6 +162,7 @@ public sealed class RemoteInterpolator
         Clears++;
         _before = 0;
         _cutT = double.NaN;
+        _cutTurn = _doorTurn = null;
         _count = 0;
         _hasOut = false;
         _lag = double.NaN;
@@ -172,20 +186,28 @@ public sealed class RemoteInterpolator
     }
 
     private bool _rebase;
+    private double _drawnAt = double.NaN;
 
     /// <summary>The position and yaw (from true north there) to draw at <paramref name="localTime"/>.</summary>
     public (GlobalPos Position, float Yaw) Sample(double localTime, float dt)
     {
         if (_count == 0) return (_lastOut, _lastYaw);
+        // the time since this body was last drawn, on the clock it is drawn on: the caller's frame delta is not it when the frame
+        // stood before the draw (Godot's stops at 8 physics steps, 133 ms, and a stall in the middle of a frame falls in the next
+        // one's delta): a correction eased over a 133 ms delta 33 ms after the last draw showed 80 % of itself at once (#2342)
+        if (!double.IsNaN(_drawnAt)) dt = (float)Math.Max(localTime - _drawnAt, 0);
+        _drawnAt = localTime;
         double t = RenderTime(localTime, dt);
         if (_before > 0 && t >= _cutT)
         {
-            // the render clock has reached the teleport: from here on the body is where it went, with nothing to ease
+            // the render clock has reached the teleport: from here on the body is where it went, with nothing to ease (through a
+            // door, the same easing on the other side)
             _count -= _before;
             _before = 0;
             _cutT = double.NaN;
-            _error = Vector3.Zero;
-            _yawError = 0;
+            if (_cutTurn is { } turn) _error = turn * _error;
+            else (_error, _yawError) = (Vector3.Zero, 0);
+            _cutTurn = null;
         }
         var (p, yaw) = Raw(t);
         if (_rebase && _lastOut.DistanceTo(p) < Snap)

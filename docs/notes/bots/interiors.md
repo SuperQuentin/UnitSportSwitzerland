@@ -43,7 +43,8 @@ walk the ground floor and come back out. Bowling's partners on real bodies are p
 - **A client's copy through the door** (#2342): the interior lies far from the street, so the copy's states jump there and
   `RemoteInterpolator` took it for a teleport and cleared, drawing the newest state at once: a render delay ahead (0.1 m at
   rest, 0.5-1.5 m when the client or server was loaded and the delay or the stall grew). Now a teleport is a *cut*, drawn when
-  the render clock reaches it (`net/remote-interpolation`). And a bot's copy was carried on its last velocity for 1.6 s
+  the render clock reaches it, bridged by the door's map (`FootPlayer.BridgeDoor`, `InteriorManager.DoorBetween`;
+  `net/remote-interpolation`), and eased over the real time between draws. And a bot's copy was carried on its last velocity for 1.6 s
   when the loaded server went quiet (a race NPC's carry: bots are `Npc` too): 3 m through the facade, then pulled back. 250 ms now. The measure counts a copy's time between its own two draws on the
   wall clock (`FootPlayer.DrawnAt`): a loaded client stands 1-3 s inside one frame (`[stall]` lines, "on the CPU 16 ms of it"),
   Godot's delta stops at about 133 ms, and every copy drawn 1.9 m on after such a freeze read as a jump.

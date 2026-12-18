@@ -520,11 +520,35 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         }
         if (IsMultiplayerAuthority()) return;
         double now = Time.GetTicksUsec() / 1e6;
+        BridgeDoor(now);
         // in the local east-up-south and from true north, as published, where the interpolator works (GlobalPos's own
         // maths, #1502): turned into this frame only on the way out
         _interp.BeginCorrection(now);
         _interp.Push(_netTime, now, NetGlobal, NetVel, NetYaw);
         _interp.EndCorrection();
+    }
+
+    /// <summary>
+    /// A copy whose new state is on the other side of a door built here (#2342: the street and its interior lie far apart): that state
+    /// is first given on this side too, carried back by the door's map, just before its time. The walk up to the sill is then drawn
+    /// from states (Hermite), however far apart they came, and the teleport the interpolator draws when its time comes lands on the
+    /// same spot on the other side. Without it the last state on this side was carried on its velocity for at most 250 ms and the
+    /// rest jumped at the cut: 0.5-1.1 m when a loaded server's states came 0.3-0.6 s apart.
+    /// </summary>
+    private void BridgeDoor(double now)
+    {
+        if (Origin is not { } origin || _interp.Newest is not { } last || _netTime <= last.T + 2e-4
+            || last.P.DistanceTo(NetGlobal) <= Net.RemoteInterpolator.TeleportMetres || Interiors.InteriorManager.Instance is not { } im) return;
+        // as far as it can have walked since, and the door's width
+        float within = Math.Min(last.Speed * (float)(_netTime - last.T) + 1.5f, 10f);
+        if (im.DoorBetween(origin.ToWorld(last.P), origin.ToWorld(NetGlobal), within) is not { } map) return;
+        var back = map.AffineInverse();
+        var x = back.Basis.X;
+        _interp.BeginCorrection(now);
+        // the velocity in the local east-up-south, turned about the vertical as the world's axes are
+        _interp.Push(_netTime - 1e-4, now, origin.ToGlobal(back * origin.ToWorld(NetGlobal)), back.Basis * NetVel, NetYaw + Mathf.Atan2(-x.Z, x.X));
+        _interp.EndCorrection();
+        _interp.Door(map.Basis);
     }
 
     /// <summary>

@@ -259,6 +259,27 @@ public partial class InteriorManager : Node3D, Core.IOriginContainer, Core.IOrig
         _links.TryGetValue(door, out var link) && _built.ContainsKey(link.Plan) ? link : null;
 
     /// <summary>
+    /// The map of the built door a body went through from <paramref name="from"/> (world) to land within <paramref name="within"/> of
+    /// <paramref name="to"/> on its other side (the street to an interior or back), nearest first; null when none here does. A remote
+    /// copy's states are carried over by it, so it walks through the door as its owner did (#2342).
+    /// </summary>
+    public Transform3D? DoorBetween(Vector3 from, Vector3 to, float within)
+    {
+        bool inward = InInteriorSpace(to);
+        if (InInteriorSpace(from) == inward) return null;
+        Transform3D? best = null;
+        float bestD = within;
+        foreach (var link in _links.Values)
+        {
+            if (!_built.ContainsKey(link.Plan)) continue;
+            var map = inward ? link.ToInside : link.ToOutside;
+            float d = (map * from).DistanceTo(to);
+            if (d < bestD) (best, bestD) = (map, d);
+        }
+        return best;
+    }
+
+    /// <summary>
     /// The free camera stands in <paramref name="plan"/>'s rooms, or back outside (null): the
     /// building then stays built and shown, as for a player inside it. Offline, with no player.
     /// </summary>
