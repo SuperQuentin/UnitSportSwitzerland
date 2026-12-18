@@ -96,6 +96,11 @@ direction of the force and the thumb's place.
   (`MicAtFor(skin)`), carried in `DanceParams.MicAt`, turned with the head's own frame (shoulder line and its up). `--gripcheck` measures the grille
   and handle against the posed head triangles, the lips as a point of the posed skin, 30 to 80 mm from the grille's surface. `--gripcheck noaim`
   runs the check with the human aim on every head: it fails for every suit (grille 41 to 93 mm inside the head).
+- **Measured limits, not hidden** (`limit` rows in `--gripcheck`, counts may not grow): the suit with the biggest head and longest muzzle
+  (`Big head, long muzzle`) holds the handle 65 degrees off the lips (rule: 60) in 2 of 26 poses, and a Larve Waggis (a full-head mask with a
+  nose 13 cm in front of the mouth) misses in 3 of 26 (up to 84 degrees, grille 123 mm from the lips): the torso leans forward in Twerk and
+  Orange Justice and the arm is at full stretch. The shoulder lean is not a Sing move any more for the same reason (its head lies over the item
+  shoulder).
 - **Taken out and put away** (rules 5 and 9): one eased value (`DanceParams.Mic`, 0 to 1, about 0.5 s, from the local `_mic`, nothing on the wire).
   Below 0.5 (`MicInHand`) the hand is open and goes down to the back of the hip (`MicPocket`); from 0.5 the fist is closed on the microphone at full
   size (never scaled; `MicDrawn` is `_mic >= MicInHand`) and the hand comes up to the mouth swinging out from the hip. Position is continuous in the
