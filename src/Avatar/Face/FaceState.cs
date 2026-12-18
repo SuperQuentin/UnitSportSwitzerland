@@ -216,9 +216,9 @@ public static class FaceExpressions
 
             // #2556, from the stage clusters (jawOpen / mouthLowerDown ~0.7, brows up, eyes narrowed by the shadow)
             case FaceExpression.Scream:   // head fx: none
-                s.Special = FaceEyes.Big; s.Brow = 1f; s.Jaw = 1f; s.Smile = 0.2f; s.MouthKind = FaceMouth.Roar; break;
+                s.Special = FaceEyes.Big; s.Brow = 1f; s.Jaw = 1f; s.Smile = 0.2f; s.Squint = 0.1f; s.MouthKind = FaceMouth.Roar; break;
             case FaceExpression.Belt:   // head fx: notes
-                s.Special = FaceEyes.Half; s.Brow = 0.7f; s.Smile = -0.3f; s.Jaw = 0.75f; s.MouthKind = FaceMouth.Belt; break;
+                s.Special = FaceEyes.Half; s.Brow = 0.7f; s.Smile = -0.3f; s.Jaw = 0.85f; s.MouthKind = FaceMouth.Belt; break;
             case FaceExpression.Snarl:   // head fx: none
                 s.Special = FaceEyes.Angry; s.Brow = -0.9f; s.Squint = 0.4f; s.Jaw = 0.5f; s.Smile = -0.2f; s.MouthKind = FaceMouth.Snarl; break;
         }

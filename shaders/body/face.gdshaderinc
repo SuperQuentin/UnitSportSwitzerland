@@ -176,12 +176,13 @@ vec2 face_lips(int kind, float n, float ja, float my) {
         float h = 1.5 + 1.1 * ja;
         return vec2(c - h * s, c + h * s);
     } else if (kind == 15) {
-        // roar (#2556): a tall wide oval, a deep round jaw
-        return vec2(my - 1.7 * pow(s, 0.7), my + (1.0 + 2.3 * ja) * pow(s, 0.7));
+        // roar (#2556): a tall rounded rectangle from the nose nearly to the chin
+        float q = pow(max(1.0 - pow(abs(n), 4.0), 0.0), 0.25);   // a rounded rectangle
+        return vec2(my - 2.4 * q, min(my + (2.3 + 3.3 * ja) * q, 18.2));
     } else if (kind == 16) {
         // belt (#2556): a held note, a round open mouth
-        float c = my + 0.6;
-        float h = 1.2 + 1.1 * ja;
+        float c = my + 1.4;
+        float h = 2.2 + 1.3 * ja;
         return vec2(c - h * s, c + h * s);
     } else if (kind == 17) {
         // snarl (#2556): the lip curled up on the viewer's right, a slot of teeth
@@ -225,7 +226,7 @@ vec4 face_kind_mouth(int kind, vec2 p, float dx, float my, float w0, float ja, f
         return vec4(0.0);
     }
     bool open = kind == 1 || kind == 2 || kind == 3 || kind == 5 || kind == 8 || kind == 9 || kind == 12 || kind >= 15;
-    float w = w0 * (kind == 2 ? 1.15 : kind == 8 ? 0.6 : kind == 12 ? 0.72 : kind == 15 ? 1.2 : kind == 16 ? 0.85 : kind == 17 ? 1.05 : kind == 6 ? 0.5 : kind == 10 ? 0.65
+    float w = w0 * (kind == 2 ? 1.15 : kind == 8 ? 0.6 : kind == 12 ? 0.72 : kind == 15 ? 1.45 : kind == 16 ? 1.0 : kind == 17 ? 1.05 : kind == 6 ? 0.5 : kind == 10 ? 0.65
         : kind == 11 ? 0.75 : kind == 7 || kind == 13 ? 0.8 : 1.0);
     if (!open) {
         // a line, lit wherever the curve crosses the pixel's column
@@ -402,7 +403,12 @@ vec4 face_px(vec2 uv, vec2 code, vec3 iris_col, float t) {
     vec3 shadow_col = FACE_SHADOW[(hi >> 19) & 3];
     int lipstick = (hi >> 21) & 3;        // #2556: lipstick none / dark / red / berry
 
-    vec2 cell = floor(clamp(uv, 0.0, 0.9999) * res);
+    // #2556: below the band's old edge (v >= 1, an extra row under the chin) only a roar's or a belt's mouth draws
+    int mkind = int(round(face_extra.x));
+    if (uv.y >= 1.0 && mkind != 15 && mkind != 16) {
+        return vec4(0.0);
+    }
+    vec2 cell = floor(vec2(clamp(uv.x, 0.0, 0.9999), clamp(uv.y, 0.0, 1.19)) * res);
     vec2 p = (cell + 0.5) / res * 16.0;
     float px = 16.0 / res;
     float half_px = px * 0.5 + 0.001;
@@ -819,6 +825,10 @@ vec4 face_px(vec2 uv, vec2 code, vec3 iris_col, float t) {
                 return vec4(lip, 1.0);
             }
         }
+    }
+
+    if (p.y >= 16.0) {
+        return vec4(0.0);   // under the old band: the mouth only
     }
 
     // ---- nose

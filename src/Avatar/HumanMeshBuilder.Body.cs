@@ -1428,6 +1428,8 @@ public static partial class HumanMeshBuilder
             // a fursuit's face band sits on its big round head with the eyes at or just above the middle, a wide band so
             // the huge eyes sit well apart; the muzzle goes below them and the mouth under that
             ReadOnlySpan<float> rows = _fur > 0 ? [0.235f, 0.176f, 0.118f, 0.059f, 0.000f] : [0.178f, 0.135f, 0.090f, 0.045f, 0.010f];
+            // #2556: a row under the chin (v 1.19) lets a roar's or a belt's mouth reach it; the shader draws nothing else there
+            if (_fur == 0) rows = [0.178f, 0.135f, 0.090f, 0.045f, 0.010f, -0.016f];
             const int columns = 9;
             float spread = _fur > 0 ? 156f : 145f;
             var pool = Rings;
@@ -1440,7 +1442,7 @@ public static partial class HumanMeshBuilder
                 pool.Sections.Add(row);
             }
             var (low, high) = face.Code;
-            s.FaceBand(pool.Sections, new Rect2(0f, 0f, 1f, 1f), FaceMark(eyes), Centre(0.10f), new Vector2(low, high));
+            s.FaceBand(pool.Sections, new Rect2(0f, 0f, 1f, 1f), FaceMark(eyes), Centre(0.10f), new Vector2(low, high), _fur == 0 ? 1.19f : 0f);
         }
 
         /// <summary>Where an ear is (<paramref name="side"/> −1 the figure's right, +1 its left).</summary>

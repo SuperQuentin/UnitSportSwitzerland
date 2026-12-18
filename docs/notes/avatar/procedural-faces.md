@@ -125,3 +125,6 @@ Replaced the #394 face atlas (16×16 pixel faces drawn from text). Plan: `docs/p
   replicated `HeldFace` is an int, so the wire is unchanged, and a bot picks one through `SetHeldFace` as for any held
   face. Check: `--avatars 2 <png> --bodies stage --view 180 [--style ps1|cartoon|real-]` (the diva at rest and in eight
   expressions, then smoky purple with red lips), model viewer Faces / Stage; `expressions3-6` list them too.
+- **A mouth under the old band (#2556)**: the face band got a 6th row under the chin (`HumanMeshBuilder.Face`, not for
+  fursuits) at v 1.19 (`FaceBand(..., extraRowV)`; the five rows above keep their v). The shader draws nothing there
+  except a `Roar` or `Belt` mouth (and `face_px` no longer clamps v at 1), so every other face is pixel-identical.
