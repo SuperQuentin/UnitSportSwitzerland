@@ -276,7 +276,8 @@ public partial class FurconBotsProbe : ChatProbe
     {
         foreach (long id in svc.BotIds)
         {
-            if (BotDirector.Instance?.Get(id)?.Body is not { } b || _fallen.Contains(b.Name)) continue;
+            // a bot just spawned waits where it appeared until its ground's collision is built: that is not a fall
+            if (BotDirector.Instance?.Get(id)?.Body is not { } b || _fallen.Contains(b.Name) || b.AwaitingGround) continue;
             bool fell = InteriorManager.Instance?.BotInterior(b) is var (l, placement) ? (placement.AffineInverse() * b.GlobalPosition).Y < l.FloorY(0) - 2
                 : InteriorManager.InInteriorSpace(b.GlobalPosition) || b.Terrain?.TryGetSurface(b.GlobalPosition, out float g) == true && b.GlobalPosition.Y < g - 6;
             if (!fell) continue;

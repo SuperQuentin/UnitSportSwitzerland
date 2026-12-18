@@ -1367,6 +1367,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     public float LookYaw { get => _viewYaw; set => _viewYaw = value; }
     public float LookPitch { get => _pitch; set => _pitch = ClampPitch(value); }
     private bool _placed;
+    /// <summary>Spawned and not yet dropped onto its ground (the ground's collision is not built yet): held where it spawned, not falling.</summary>
+    internal bool AwaitingGround => !_placed && !Indoors;
     private double _sinceSnapWarning = 99;
 
     // --- walk feel state ---
