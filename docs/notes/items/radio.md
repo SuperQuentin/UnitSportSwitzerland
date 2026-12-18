@@ -22,6 +22,12 @@
   buttons. VR: poke the red key with a controller tip (`XrHands.PokeRadio`, `RadioBody.KeyPosition`);
   the grip still opens the panel. The prompt reads "Radio on / off · hold: open it", then
   "Keep holding". `--radiopanelcheck` taps on, off (CD kept), on, off, then holds to open.
+- **A saved radio loads off (#2342 note 8).** A held or back radio's play state is its stack's data, saved with
+  the inventory; its `StartedAt` is on the last session's server clock. A new session's clock starts near 0, so
+  the old start read as one still to come: silent, then playing by itself once the clock caught up (the playtest:
+  saved at 499 s, it started 8 min into the next game). `Inventory.Loaded` turns a playing radio's data into
+  `RadioPlay.Off` on load: the CD and mode kept, one tap puts it on. A radio only plays when someone turns it on.
+  `--invcheck` ("a radio saved playing loads switched off").
 - **It stays on the last song (#732).** A world radio keeps its `CdId` when stopped or run out;
   picking it up carries that CD switched off (`RadioBody.CarriedData`, `RadioPlay.Off`), throwing a
   switched-off one keeps it in the thrown radio (silent), and the panel's Play with nothing on plays

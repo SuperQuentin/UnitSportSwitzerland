@@ -197,6 +197,21 @@ public static class InventoryCheck
             Expect(old != null && old[3] == new ItemStack(bar, 7) && old[3].Data == null && old.Cash == 5, "a save without data");
         });
 
+        Case("a radio saved playing loads switched off, its CD kept (#2342 note 8)", inv =>
+        {
+            // as the playtest's save had it: CD 1 started at 499.47 s on the last session's server clock
+            var playing = new RadioPlay(1, 499.469553, 120.88309f, RadioMode.Repeat).Encode();
+            inv.Put(0, new(ItemId.Radio, 1, playing));
+            inv.Put(1, new(ItemId.Radio, 1, RadioPlay.Off(new RadioPlay(2, 0, 90f))));
+            inv.Put(2, new(photo, 1, "dddddddddddddddd"));
+            var back = Inventory.FromJson(inv.ToJson(), persist: false);
+            Expect(back != null && RadioPlay.Decode(back[0].Data) == null, $"the playing radio is silent after a load ({back?[0].Data})");
+            Expect(back != null && RadioPlay.DecodeAny(back[0].Data) is { CdId: 1, Mode: RadioMode.Repeat },
+                "its CD and its mode stay in it: one tap puts it back on");
+            Expect(back != null && back[1].Data == inv[1].Data, "a radio saved off loads as it was");
+            Expect(back != null && back[2].Data == "dddddddddddddddd", "other data (a photo's) loads untouched");
+        });
+
         // ---- bags (#208) ----
         Case("a bag adds pack rows", inv =>
         {
