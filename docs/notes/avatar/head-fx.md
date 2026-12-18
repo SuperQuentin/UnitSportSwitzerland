@@ -6,7 +6,7 @@
 - **Which face**: the expression actually drawn (`FootPlayer.FaceMood`): a held face's, and also an emote's
   (a shrug's "?", headbanging notes) and a knocked-out body's stars. None while the face follows the music
   (`DanceFace`), swimming or wall climbing (their figures are posed apart: no head mount), in the owner's own
-  eye view (`BodyFromEye`: first person, VR), and past `FootPlayer.FaceDrawDistance` (30 m, the quads'
+  eye view (`BodyFromEye`: first person, VR) unless the face mirror is up (#2495: then the quads are on `OwnBody.Layer`, so only the mirror draws them), and past `FootPlayer.FaceDrawDistance` (30 m, the quads'
   visibility range). Every peer draws its copy from replicated state; the dedicated server draws nothing.
 - **How** (`Avatar/Face/HeadFxNode`, `shaders/body/head_fx.gdshader`): a node under the walker figure at the
   head's mount (`GaitMounts.Head`), a pool of 8 quads sharing one `QuadMesh` and one `ShaderMaterial`. `Show(fx)`
@@ -14,6 +14,7 @@
   the effect changes; the shader billboards and moves them off `TIME` (pop and bob, rise and fade, puffs off
   both sides, twinkle, a world-space orbit, falling flakes, quivering lines). CPU per frame: the node's
   position. No mesh is built, nothing is allocated.
+- **Tall heads (#2495, not fixed)**: the quads move off the head's mount by fixed offsets (up to 0.5 m), so over a big fursuit head they sit inside it and are hidden by it (seen in the face mirror, the same on every peer). Lifting the node by how far the figure's mesh rises over the mount would fix it for all peers.
 - **Fade out**: when a face is let go (its life up, "No face", another face without effects) `Show(None)`
   starts a 0.5 s fade (`HeadFxNode.FadeSeconds`, about the face's own ease back): `Step(dt)` sets one float
   per quad (`instance uniform float fx_life`, 1 down to 0) that scales the dither alpha, then hides the quads.

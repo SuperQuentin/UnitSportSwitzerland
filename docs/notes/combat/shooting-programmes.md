@@ -51,7 +51,7 @@ rifle string, so none is called.
 
 ## Wire
 
-Protocol 108: `AskStart` (a programme), `Unstarted` (why not), and the run's numbers (`RunState.Pack`) at the end of the lane's message. A late joiner needs nothing else: the time gone is in it.
+Protocol 109: `AskStart` (a programme), `Unstarted` (why not), and the run's numbers (`RunState.Pack`) at the end of the lane's message. A late joiner needs nothing else: the time gone is in it.
 
 ## How hard it is
 

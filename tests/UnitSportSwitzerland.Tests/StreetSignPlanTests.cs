@@ -124,6 +124,39 @@ public class StreetSignPlanTests
         Assert.InRange(lyon.Position.Y, StreetSignPlan.NameUp - 0.5f, StreetSignPlan.NameUp + 0.1f);
     }
 
+    [Fact]
+    public void A_name_plate_moves_off_a_window_to_the_first_clear_spot()
+    {
+        // #2525: the ground floor lifted a metre (a sloping street), so the first floor's windows sit at the plate's height
+        var roads = Junction(Seg(new(0, 0), new(60, 0), 0), Seg(new(0, 0), new(0, 60), 0), Seg(new(0, 0), new(-60, 0), 0));
+        var block = Box(6, 6, 30, 30, 15, 7);
+        var addr = new AddressTile
+        {
+            Streets = ["Rue de Lyon", "Avenue Wendt"],
+            Entrances = [new Entrance(7, 0, "1", 20, 6), new Entrance(8, 0, "3", 40, 6), new Entrance(9, 1, "2", 6, 20), new Entrance(10, 1, "4", 6, 45)],
+        };
+        // the north wall's grid: tangent +x (outward -z), from x = 6, storeys of 3 m from y = 1
+        var north = new StreetSignPlan.FacadeGrid(new Vector2(1, 0), -6f, 6f, 1f, 24f, 1f, 3f, 4);
+        var west = new StreetSignPlan.FacadeGrid(new Vector2(0, -1), -6f, -30f, 1f, 24f, 1f, 3f, 4);
+        IReadOnlyList<StreetSignPlan.FacadeGrid> Grids(int _) => [north, west];
+        var lyon = Assert.Single(StreetSignPlan.Names(roads, [block], addr, [], Grids), p => p.Text == "Rue de Lyon");
+        // without the grid it would sit 0.68 m from the corner, on the window from x = 6.96
+        float hw = StreetSignPlan.NameWidth("Rue de Lyon") / 2;
+        for (float x = lyon.Position.X - hw; x <= lyon.Position.X + hw; x += 0.05f)
+            for (float y = lyon.Position.Y - 0.13f; y <= lyon.Position.Y + 0.13f; y += 0.05f)
+                Assert.False(StreetSignPlan.InWindow([north], new Vector2(0, -1), new Vector2(x, 6), y), $"on a window at {x}, {y}");
+        Assert.InRange(lyon.Position.X, 6f, 10f);   // still by the corner
+    }
+
+    [Fact]
+    public void A_wall_end_where_the_block_goes_on_is_no_corner()
+    {
+        // two houses in a row along z = 6: the party wall at x = 18 is not a corner, the block's end at x = 6 is
+        var walls = new StreetSignPlan.WallCache([Box(6, 6, 18, 30, 15, 1), Box(18, 6, 30, 30, 15, 2)]);
+        Assert.True(StreetSignPlan.OpenCorner(walls, new Vector2(6, 6), new Vector2(1, 0), new Vector2(0, -1)));
+        Assert.False(StreetSignPlan.OpenCorner(walls, new Vector2(18, 6), new Vector2(1, 0), new Vector2(0, -1)));
+    }
+
     // ---- helpers -------------------------------------------------------------------------------------------------
 
     private static RoadSegment Seg(Vector2 a, Vector2 b, sbyte oneWay) => new()

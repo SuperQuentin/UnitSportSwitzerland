@@ -823,7 +823,7 @@ public static class RoadCodec
         return (int)(u >> 1) ^ -(int)(u & 1);
     }
 
-    private static void WriteAttributes(BinaryWriter w, RoadAttributes a)
+    public static void WriteAttributes(BinaryWriter w, RoadAttributes a)
     {
         // #1107: a bus lane's travel as two flag bits (only where it is not the side's usual way), its width in the pad word
         var flags = a.Flags & ~(RoadAttrFlags.BusLeftAlong | RoadAttrFlags.BusRightAgainst);
@@ -844,6 +844,8 @@ public static class RoadCodec
         // #120: each side's shift off the ribbon's edge, after the 24 B older readers stop at
         w.Write(a.Left.ShiftStartCm); w.Write(a.Left.ShiftEndCm);
         w.Write(a.Right.ShiftStartCm); w.Write(a.Right.ShiftEndCm);
+        // #2523: the zone and the limits, after the 32 B older readers stop at
+        w.Write((byte)a.Zone); w.Write(a.SpeedForward); w.Write(a.SpeedBackward); w.Write((byte)0);
     }
 
     private static void WriteSide(BinaryWriter w, RoadSide s)
@@ -857,7 +859,7 @@ public static class RoadCodec
     }
 
     /// <summary>One record of <paramref name="recordSize"/> bytes: the base 24, the side shifts when present, the rest skipped.</summary>
-    private static RoadAttributes ReadAttributes(BinaryReader r, int recordSize)
+    public static RoadAttributes ReadAttributes(BinaryReader r, int recordSize)
     {
         var flags = (RoadAttrFlags)r.ReadUInt16();
         sbyte oneWay = r.ReadSByte(), layer = r.ReadSByte();
@@ -875,14 +877,24 @@ public static class RoadCodec
         }
         flags &= ~(RoadAttrFlags.BusLeftAlong | RoadAttrFlags.BusRightAgainst);
         int read = RoadAttributes.BaseRecordSize;
-        if (recordSize >= RoadAttributes.RecordSize)
+        if (recordSize >= RoadAttributes.ShiftRecordSize)
         {
             left = left with { ShiftStartCm = r.ReadUInt16(), ShiftEndCm = r.ReadUInt16() };
             right = right with { ShiftStartCm = r.ReadUInt16(), ShiftEndCm = r.ReadUInt16() };
+            read = RoadAttributes.ShiftRecordSize;
+        }
+        var zone = RoadZone.None;
+        byte speedFwd = 0, speedBwd = 0;
+        if (recordSize >= RoadAttributes.RecordSize)
+        {
+            zone = (RoadZone)r.ReadByte();
+            if (zone > RoadZone.Pedestrian) zone = RoadZone.None;
+            speedFwd = r.ReadByte(); speedBwd = r.ReadByte(); r.ReadByte();
             read = RoadAttributes.RecordSize;
         }
         Skip(r, recordSize - read);
-        return new RoadAttributes(flags, oneWay, layer, fwd, bwd, priority, width, left, right, more);
+        return new RoadAttributes(flags, oneWay, layer, fwd, bwd, priority, width, left, right, more,
+            Zone: zone, SpeedForward: speedFwd, SpeedBackward: speedBwd);
     }
 
     /// <summary>A record from before #120: OSM's cycleway tags, never planned, are not drawn (<see cref="RoadTileFlags.Bikes"/>).</summary>

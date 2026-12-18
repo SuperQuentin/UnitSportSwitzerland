@@ -2369,6 +2369,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         StyleCommand.RebuildRequested -= OnRebuildRequested;
         StyleKit.Chosen -= OnStyleChosen;
         NearTrees.Forget();
+        Terrain.Vineyard.NearVines.Forget();
         Vehicles.VehicleManager.Refused -= Toast;
         Trainer.FtpWatch.Said -= Toast;
         Movie.MovieSession.Said -= Toast;

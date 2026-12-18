@@ -3,6 +3,8 @@ namespace UnitSport.Tools.RoadGen.Rewrite;
 using System.Globalization;
 using UnitSport.Terrain.Format;
 using UnitSport.Tools.RoadGen.Geometry;
+using UnitSport.Tools.RoadGen.Junctions;
+using UnitSport.Tools.RoadGen.Layout;
 using UnitSport.Tools.RoadGen.Meshing;
 using UnitSport.Tools.RoadGen.Network;
 
@@ -24,12 +26,12 @@ public static partial class TileRewriter
     /// </summary>
     public sealed class KerbStats
     {
-        public int Streets, Both, Osm, Angled, Perpendicular, Pieces, Bays, Blue, White, Private, Gaps, Lines, Corrals;
+        public int Streets, Both, Osm, Angled, Perpendicular, Pieces, Bays, Blue, White, Private, Gaps, Lines, Corrals, ZebrasUnplanned;
         public double Km, StripKm;
 
         public string Format() => string.Create(CultureInfo.InvariantCulture,
             $"    kerbside parking (#2258): {Streets:N0} streets ({Km:F2} km) given strips ({Both:N0} both sides, {Osm:N0} from OSM, {Angled:N0} with 45° bays, {Perpendicular:N0} square), "
-            + $"{StripKm:F2} km of strip on {Pieces:N0} pieces cut into {Bays:N0} bays (white {White:N0}, blue {Blue:N0}, private {Private:N0}; {Corrals:N0} bike corrals), {Gaps:N0} gaps at crosswalks and stops, {Lines:N0} lines");
+            + $"{StripKm:F2} km of strip on {Pieces:N0} pieces cut into {Bays:N0} bays (white {White:N0}, blue {Blue:N0}, private {Private:N0}; {Corrals:N0} bike corrals), {Gaps:N0} gaps at crosswalks and stops, {Lines:N0} lines; {ZebrasUnplanned:N0} zebras drawn off the planned crosswalks the gaps keep clear of (#2514)");
     }
 
     /// <summary>The street with its parking strips (<see cref="KerbParkingPlanner"/>), or null where it gets none.</summary>
@@ -40,7 +42,8 @@ public static partial class TileRewriter
         if (!KerbParkingPlanner.Candidate(segment, row)) return null;
         if (streets.Room(segment, tile, self) is not { } room) return null;
         float width = segment.Attributes.WidthCm > 0 ? segment.Attributes.WidthCm / 100f : segment.Width;
-        var kerb = KerbParkingPlanner.Plan(segment, width, room, row?.ParkingLeft, row?.ParkingRight);
+        var kerb = KerbParkingPlanner.Plan(segment, width, room, row?.ParkingLeft, row?.ParkingRight,
+            (Plane.West(tile) + segment.Points[0], Plane.North(tile) - segment.Points[2]));
         if (KerbDump)
             Console.WriteLine(string.Create(System.Globalization.CultureInfo.InvariantCulture,
                 $"[kerbdump] {tile.E}_{tile.N} {Plane.West(tile) + segment.Points[segment.Points.Length / 6 * 3]:F0} {Plane.North(tile) - segment.Points[segment.Points.Length / 6 * 3 + 2]:F0} d={room.Density:F2} t={room.Town:F2} fl={KerbParkingPlanner.Fronted(room, room.Left):F2} fr={KerbParkingPlanner.Fronted(room, room.Right):F2} len={room.Along[^1]:F0} -> {kerb?.Left}/{kerb?.Right}"));
@@ -76,6 +79,12 @@ public static partial class TileRewriter
 
     /// <summary>A bus or tram stop keeps this much kerb clear each side of its sign (VRV Art. 18 al. 2: 10 m; the bus's length).</summary>
     public const double KerbStopClear = 15.0;
+
+    /// <summary>
+    /// A bus stop's sign stands up to this far along the kerb from the stop's kerb point (<see cref="EmitStops"/> slides it off a taken
+    /// spot): the kerb is kept clear from the kerb point, which every block finds alike, this much further (#2514).
+    /// </summary>
+    public const double KerbStopSlide = 6.0;
 
     /// <summary>A strip's ends keep this clear (the kerb extension's taper, a dropped kerb).</summary>
     public const double KerbEndClear = 1.0;
@@ -137,6 +146,113 @@ public static partial class TileRewriter
     }
 
     /// <summary>
+    /// What keeps the kerb clear of bays, in the plane (#2514): a site and its reach each way along the kerb; and the stops, which draw
+    /// riders to a bike corral. Every block that cuts a strip must find the same sites round it, whatever it writes, or a stretch
+    /// across a block's edge is cut and centred two ways (#1660's rule): so the sites come from what every block plans alike (the
+    /// junctions' planned crosswalks, the stops' kerb points), never from the paint and signs the block writes.
+    /// </summary>
+    internal sealed record KerbClear(List<(Vec2 At, double Reach)> Sites, List<Vec2> Stops);
+
+    /// <summary>
+    /// The crosswalks of every junction the block planned (its own and those beyond whose arms run into it, <see cref="Band"/>):
+    /// their bars' middle and half diagonal (<see cref="EmitCrossing"/> lays them from the arm's mouth along and across it), plus
+    /// <see cref="KerbZebraClear"/>.
+    /// </summary>
+    private static IEnumerable<(Vec2 At, double Reach)> PlannedCrosswalks(IEnumerable<JunctionPlan> plans)
+    {
+        foreach (var jp in plans)
+        {
+            if (jp.Core is not { } core) continue;
+            foreach (var ex in jp.Exterior)
+            {
+                if (ex.Arm.Axis is not { } axis || core.Mouths.FirstOrDefault(m => m.Arm == ex.Arm.Arm) is not { } mouth) continue;
+                var mid = axis.PointAt(mouth.Station);
+                var u = axis.DirAt(mouth.Station);
+                var right = axis.RightAt(mouth.Station);
+                foreach (var b in ex.Bars)
+                {
+                    if (b.Kind != BarKind.Crosswalk) continue;
+                    double half = 0.5 * Math.Sqrt(Sq(b.To - b.From) + Sq(b.Right - b.Left));
+                    var at = mid + u * ((b.From + b.To) * 0.5) + right * ((b.Left + b.Right) * 0.5);
+                    if (KerbDump)
+                        Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                            $"[kerbsite] {at.X:F1} {at.Y:F1} r={half:F1} node={jp.Node} c={jp.Centre.X:F0},{jp.Centre.Y:F0} beyond={jp.Beyond} lights={jp.Lights} mouth={mouth.Station:F2}"));
+                    yield return (at, half + KerbZebraClear);
+                }
+            }
+        }
+    }
+
+    /// <summary>The yellow bars of the zebras in <paramref name="paint"/>: their middle and how far their corners reach from it.</summary>
+    private static IEnumerable<(Vec2 At, double Radius)> PaintedZebras(Dictionary<TileId, List<RoadPaint>> paint)
+    {
+        foreach (var (key, marks) in paint)
+            foreach (var m in marks)
+            {
+                if (m.Type != PaintType.YellowSolid || m.Shape != PaintShape.Triangles || m.Vertices.Length < 36) continue;
+                double sx = 0, sz = 0, far = 0;
+                int n = m.Vertices.Length / 3;
+                for (int i = 0; i < n; i++) { sx += m.Vertices[i * 3]; sz += m.Vertices[i * 3 + 2]; }
+                (sx, sz) = (sx / n, sz / n);
+                for (int i = 0; i < n; i++) far = Math.Max(far, Math.Sqrt(Sq(m.Vertices[i * 3] - sx) + Sq(m.Vertices[i * 3 + 2] - sz)));
+                yield return (new Vec2(Plane.West(key) + sx, Plane.North(key) - sz), far);
+            }
+    }
+
+    /// <summary>
+    /// The kerb's clear sites round the explicit <paramref name="pieces"/> (#2514): the planned crosswalks and those the old layout
+    /// would lay at every junction (<see cref="JunctionCrossingSites"/>; with no junction planner, the zebras painted), every bus stop's kerb point (<see cref="Kerb"/>) with <see cref="KerbStopClear"/> and <see cref="KerbStopSlide"/>,
+    /// every tram stop's sign (<paramref name="tramFeet"/>, wherever it stands). <paramref name="stats"/> counts the zebras the block
+    /// painted where it writes that no planned crosswalk covers: the gaps miss those.
+    /// </summary>
+    private static KerbClear KerbClearSites(List<(TileId Key, RoadTransition T, RoadSegment Piece, ExplicitSection X)> pieces,
+        List<JunctionPlan>? plans, PriorityResult priority, CrossingNodes? crossings, Dictionary<TileId, List<RoadPaint>> paint,
+        List<BusStop> busStops, RoadGenResult result, List<Vec2> tramFeet, KerbStats stats, Func<TileId, bool>? keeps = null)
+    {
+        var sites = new List<(Vec2 At, double Reach)>();
+        var stops = new List<Vec2>();
+        if (pieces.Count == 0) return new KerbClear(sites, stops);
+        // the pieces' box, for which stops are worth finding a kerb for
+        double w = double.MaxValue, e = double.MinValue, s = double.MaxValue, n = double.MinValue;
+        foreach (var (key, _, piece, _) in pieces)
+            for (int i = 0; i < piece.PointCount; i++)
+            {
+                double pe = Plane.West(key) + piece.Points[i * 3], pn = Plane.North(key) - piece.Points[i * 3 + 2];
+                (w, e, s, n) = (Math.Min(w, pe), Math.Max(e, pe), Math.Min(s, pn), Math.Max(n, pn));
+            }
+        const double margin = 60;
+        bool Near(Vec2 p) => p.X >= w - margin && p.X <= e + margin && p.Y >= s - margin && p.Y <= n + margin;
+        var zebras = PaintedZebras(paint).ToList();
+        if (plans is null)
+            sites.AddRange(zebras.Select(z => (z.At, z.Radius + KerbZebraClear)));
+        else
+        {
+            sites.AddRange(PlannedCrosswalks(plans).Where(c => Near(c.At)));
+            sites.AddRange(JunctionCrossingSites(priority, result.Network, crossings).Where(c => Near(c.At))
+                .Select(c => (c.At, c.Reach + KerbZebraClear)));
+            foreach (var (at, radius) in zebras)
+                if (Lands(keeps, Plane.TileAt(at.X, at.Y), at) && !sites.Any(c => c.At.DistanceTo(at) < c.Reach - KerbZebraClear + 1.0))
+                {
+                    stats.ZebrasUnplanned++;
+                    if (KerbDump) Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"[kerbzebra] {at.X:F1} {at.Y:F1} r={radius:F1}"));
+                }
+        }
+        foreach (var stop in busStops)
+        {
+            if (!Near(stop.At) || Kerb(stop, result) is not { } k) continue;
+            sites.Add((k.Kerb, KerbStopClear + KerbStopSlide));
+            stops.Add(k.Kerb);
+        }
+        foreach (var foot in tramFeet)
+        {
+            if (!Near(foot)) continue;
+            sites.Add((foot, KerbStopClear));
+            stops.Add(foot);
+        }
+        return new KerbClear(sites, stops);
+    }
+
+    /// <summary>
     /// Whether what stands at <paramref name="at"/> (the plane), filed under <paramref name="key"/>, lands in a tile the block writes:
     /// <see cref="TileCut"/>'s rule, a lines-frame record by the tile under it, a real tile's in that tile (#2510). Null keeps all.
     /// </summary>
@@ -149,37 +265,12 @@ public static partial class TileRewriter
     /// lands in a tile <paramref name="keeps"/> holds (#2510): the rest is another block's, which cuts the same bays and keeps them.
     /// </summary>
     private static void CutKerbBays(List<(TileId Key, RoadTransition T, RoadSegment Piece, ExplicitSection X)> pieces,
-        Dictionary<TileId, List<RoadPaint>> paint, Dictionary<TileId, List<RoadPointProp>> signs, UrbanField field,
+        KerbClear kerbClear, Dictionary<TileId, List<RoadPaint>> paint, UrbanField field,
         Dictionary<TileId, List<ParkingBay>> bays, KerbStats stats, CorralSites? corrals = null, Func<TileId, bool>? keeps = null)
     {
         if (pieces.Count == 0) return;
-        var stops = new List<Vec2>();   // the stops' signs, which draw riders to a corral (#2374)
-        // what keeps the kerb clear, in the plane: the zebras' bars and the stops' signs (crossings at a junction are beyond its pieces)
-        var clear = new List<(Vec2 At, double Reach)>();
-        foreach (var (key, marks) in paint)
-        {
-            if (key == BlockFrame.Band) continue;
-            foreach (var m in marks)
-            {
-                if (m.Type != PaintType.YellowSolid || m.Shape != PaintShape.Triangles || m.Vertices.Length < 36) continue;
-                double sx = 0, sz = 0, far = 0;
-                int n = m.Vertices.Length / 3;
-                for (int i = 0; i < n; i++) { sx += m.Vertices[i * 3]; sz += m.Vertices[i * 3 + 2]; }
-                (sx, sz) = (sx / n, sz / n);
-                for (int i = 0; i < n; i++) far = Math.Max(far, Math.Sqrt(Sq(m.Vertices[i * 3] - sx) + Sq(m.Vertices[i * 3 + 2] - sz)));
-                clear.Add((new Vec2(Plane.West(key) + sx, Plane.North(key) - sz), far + KerbZebraClear));
-            }
-        }
-        foreach (var (key, props) in signs)
-        {
-            if (key == BlockFrame.Band) continue;
-            foreach (var p in props)
-                if (p.Type is PointPropType.BusStop or PointPropType.TramStop)
-                {
-                    clear.Add((new Vec2(Plane.West(key) + p.X, Plane.North(key) - p.Z), KerbStopClear));
-                    stops.Add(new Vec2(Plane.West(key) + p.X, Plane.North(key) - p.Z));
-                }
-        }
+        var clear = kerbClear.Sites;
+        var stops = kerbClear.Stops;   // the stops, which draw riders to a corral (#2374)
 
         foreach (var (key, rt, piece, x) in pieces)
         {
@@ -200,6 +291,9 @@ public static partial class TileRewriter
             var mid = line[line.Count / 2];
             bool pieceLands = Lands(keeps, key, mid);
             if (pieceLands) stats.Gaps += gaps.Count;
+            if (KerbDump && pieceLands)
+                Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                    $"[kerbgaps] {mid.X:F1} {mid.Y:F1} len={length:F1} first={line[0].X:F1},{line[0].Y:F1} gaps={string.Join(";", gaps.Select(g => $"{g.From:F1}-{g.To:F1}"))}"));
             double density = field.Density(mid.X, mid.Y), town = field.Town(mid.X, mid.Y);
 
             for (int k = x.FirstCarriageway; k <= x.LastCarriageway; k++)
@@ -354,21 +448,23 @@ public static partial class TileRewriter
         return h;
     }
 
-    /// <summary>A plane point's station along a line and its offset right of it (m).</summary>
+    /// <summary>A plane point's station along a line and its offset right of it (m); past an end, below 0 or beyond the length.</summary>
     private static (double Along, double Off) Along(List<Vec2> line, Vec2 p)
     {
         double best = double.MaxValue, along = 0, off = 0, gone = 0;
+        int last = line.Count - 2;
         for (int i = 0; i + 1 < line.Count; i++)
         {
             var a = line[i]; var b = line[i + 1];
             double dx = b.X - a.X, dy = b.Y - a.Y, len = Math.Sqrt(dx * dx + dy * dy);
-            if (len < 1e-9) continue;
-            double t = Math.Clamp(((p.X - a.X) * dx + (p.Y - a.Y) * dy) / (len * len), 0, 1);
+            if (len < 1e-9) { gone += len; continue; }
+            double raw = ((p.X - a.X) * dx + (p.Y - a.Y) * dy) / (len * len), t = Math.Clamp(raw, 0, 1);
             double qx = a.X + dx * t - p.X, qy = a.Y + dy * t - p.Y, d = qx * qx + qy * qy;
             if (d < best)
             {
                 best = d;
-                along = gone + t * len;
+                // (#2514) past an end, how far past it: a point far out on the end's line was "along 0" and cut a gap at the end
+                along = gone + (i == 0 && raw < 0 || i == last && raw > 1 ? raw : t) * len;
                 // right of the drawing in the plane (y north): (dy, -dx)
                 off = ((p.X - a.X) * dy - (p.Y - a.Y) * dx) / len;
             }
