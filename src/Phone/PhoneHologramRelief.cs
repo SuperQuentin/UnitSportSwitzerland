@@ -196,15 +196,15 @@ public sealed class HologramRelief
         return (e, n) => grids.TryGetValue(TileId.FromLv95(e, n), out var g) ? (float)g.SampleMeshHeight(e, n) : float.NaN;
     }
 
-    /// <summary>The terrain tiles an area covers (its LV95 box from its corners and edge middles).</summary>
-    public static List<TileId> TilesOf(Area a)
+    /// <summary>The terrain tiles within <paramref name="halfM"/> of an area's centre (an LV95 box from the square's corners and edge middles).</summary>
+    public static List<TileId> TilesOf(Area a, double halfM)
     {
         var proj = new MapProjection(a.LatDeg, a.LonDeg);
         double minE = double.MaxValue, minN = double.MaxValue, maxE = double.MinValue, maxN = double.MinValue;
         for (int sx = -1; sx <= 1; sx++)
             for (int sy = -1; sy <= 1; sy++)
             {
-                var (lat, lon) = proj.Inverse(sx * a.HalfM, sy * a.HalfM);
+                var (lat, lon) = proj.Inverse(sx * halfM, sy * halfM);
                 var (e, n) = SwissGeodesy.ToLv95(lat, lon);
                 minE = Math.Min(minE, e); maxE = Math.Max(maxE, e); minN = Math.Min(minN, n); maxN = Math.Max(maxN, n);
             }

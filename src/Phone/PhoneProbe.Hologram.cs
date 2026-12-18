@@ -216,6 +216,16 @@ public partial class PhoneProbe
             holo.Rebuild();
             await UntilAsync(() => !holo.Building, 30);
         }
+        // the second-closest band (about 11 km across): the terrain tiles' heights too
+        for (int i = 0; i < 8 && holo.Band < PhoneHologram.Bands - 2; i++)
+        {
+            holo.ZoomBy(1);
+            await Wait(0.5);
+        }
+        await UntilAsync(() => !holo.Building, 30);
+        await Wait(1.2);
+        Log($"band {holo.Band}: {2 * holo.ShownHalfM:F0} m across, {holo.Relief?.FineNodes ?? 0} node(s) of the terrain tiles");
+        Shot($"hologram/{tag}_band3.png");
         // in to the local ground (the client's own heights blended in from the band of a few km)
         for (int i = 0; i < 8 && holo.Band < PhoneHologram.Bands - 1; i++)
         {
@@ -265,9 +275,10 @@ public partial class PhoneProbe
         }
         MouseAt(from + new Vector2(360, 0), MouseButton.Left, false);
         await Wait(0.6);
-        for (int i = 0; i < 4; i++) await Wheel(MouseButton.WheelUp, shift: false, 0.45);
+        // in to the closest band: the terrain tiles' own ridges and gullies
+        for (int i = 0; i < 14 && holo.Band < PhoneHologram.Bands - 1; i++) await Wheel(MouseButton.WheelUp, shift: false, 0.35);
         await UntilAsync(() => !holo.Building, 20);
-        await Wait(1.0);
+        await Wait(2.5);
         // a place on the disc, a little ahead: the nearest to a fifth of the span north-east of you
         var target = me.Global.Moved(holo.ShownHalfM * 0.35, holo.ShownHalfM * 0.3);
         if (holo.WorldOf(target) is { } on && me.CameraOrNull is { } lens)

@@ -39,8 +39,11 @@ public sealed partial class PhoneHologram : Node3D
     private static readonly float[] Contours = [500f, 250f, 200f, 100f, 50f];
     /// <summary>The bands that blend in the client's own ground round the player.</summary>
     private const int LocalFromBand = 3;
-    /// <summary>The bands that read the terrain tiles' own heights (the closest: about 8 km of tiles, some 64 coarse ones).</summary>
-    private const int FineFromBand = Bands - 1;
+    /// <summary>
+    /// The bands that read the terrain tiles' own heights: the two closest (the disc's 5.5 and 16 km square, some 36 and 270 coarse
+    /// tiles of a few KB, read on the terrain's build scheduler); further out the lattice's 500 m is as fine as the grid.
+    /// </summary>
+    private const int FineFromBand = Bands - 2;
     /// <summary>The client's ground: sampled this many a side, this far apart (m), full detail within the inner radius, none past the outer.</summary>
     private const int LocalN = 81;
     private const float LocalCell = 40f, LocalInner = 1100f, LocalOuter = 1550f;
@@ -665,7 +668,8 @@ public sealed partial class PhoneHologram : Node3D
         // across). Asked here, on the main thread (the tile source's), read and built off it.
         var loads = new List<Task<ChunkGrid?>>();
         if (band >= FineFromBand && area.Lattice && p?.Terrain?.Content is { } tiles)
-            foreach (var id in HologramRelief.TilesOf(area)) loads.Add(tiles.LoadCoarseChunkAsync(id));
+            // the disc and a little round it (the rest of the built square is for panning; the lattice stands there)
+            foreach (var id in HologramRelief.TilesOf(area, shown * 1.05)) loads.Add(tiles.LoadCoarseChunkAsync(id));
         _job = Task.Run(async () =>
         {
             var fine = loads.Count > 0 ? await HologramRelief.TileHeights(loads).ConfigureAwait(false) : null;
