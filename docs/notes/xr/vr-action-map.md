@@ -28,7 +28,7 @@ in VR, **new** planned VR-native way. The work is tracked in #440 (prompts #435,
 | look / turn | mouse, R stick | ok: head + snap 15/30/45° or smooth (setting, #439) | keep |
 | jump | Space / A | ok: A | keep |
 | crouch_slide | Ctrl, C / B | ok: B, or crouch for real (#437) | keep |
-| interact_mount | E / Y | ok: Y; grip a door, an item, a radio, or reach out and grip what E would act on (#437) | keep |
+| interact_mount | E / Y | ok: Y; grip a door, an item, a radio, or reach out and grip what E would act on (#437); of several, the one the hand points at, never one behind a wall (`InteractAim.Hand`, #2342) | keep |
 | concert pogo QTE (#1150): dancing at a concert, jump on the beat | Space / A | ok: the pad's A (`jump`); the ring is a CanvasLayer like the other HUDs | keep |
 | sit on a stand's seat / stand up (#885) | E / Y on a stadium row; again, or walk off | ok: Y, or reach out and grip (`TryInteract(byHand)` sits before the dance); the stick stands up | keep |
 | sit on a chair, stool, sofa, bench or terrace seat / stand up (#1385) | E / Y within 1.1 m of a seat; again, or walk off; at a restaurant's table E is the fondue and Space / A (jump) stands up | ok: Y, or reach out and grip (the same `TrySit`); the stick or the jump stands up | keep |

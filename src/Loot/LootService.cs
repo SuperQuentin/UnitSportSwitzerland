@@ -142,6 +142,8 @@ public partial class LootService : Node
     /// <summary>
     /// The nearest wanted piece within <paramref name="reach"/> on the player's floor, as an index into
     /// the layout, or -1. <paramref name="facing"/> also prefers what is in front and skips what is behind.
+    /// Only a piece in sight (#2342 note 5, <see cref="InteractAim.SeesPiece"/>): one behind a wall is not in reach,
+    /// one through a doorway is; a hidden nearer piece leaves the next one in sight.
     /// </summary>
     public static int NearestOf(FootPlayer p, InteriorLayout layout, InteriorNode node, Func<FurnitureType, bool> wanted,
         float reach = SearchReach, bool facing = true, Func<int, bool>? skip = null)
@@ -173,7 +175,7 @@ public partial class LootService : Node
             float front = !facing ? 0f : to.LengthSquared() > 1e-4f ? lookFlat.Dot(to.Normalized()) : 1f;
             if (front < -0.2f) continue;
             float score = dist - front * 0.8f;
-            if (score < bestScore) { bestScore = score; best = i; }
+            if (score < bestScore && InteractAim.SeesPiece(p, layout, node, f)) { bestScore = score; best = i; }
         }
         return best;
     }

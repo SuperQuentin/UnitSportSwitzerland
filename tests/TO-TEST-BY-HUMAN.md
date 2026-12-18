@@ -7,6 +7,17 @@ Something to retest over and over belongs in the playtest suite instead (`tools/
 
 Format: `- [ ] what to do → what should happen` under the feature's heading, with its PR.
 
+## What E reaches: walls and aim; a saved radio (branch `feat/2342-aim`, [#2342](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2342) playtest notes 5, 6, 8)
+
+At the furcon (`--festival test --date 2027-10-28`), in the hotel, in a window:
+- [ ] Walk the corridor behind the bar and the con desk, first and third person → no "[E] Order" or "Register" prompt through the wall; in the bar room it is back
+- [ ] Stand at the hotel's way out beside a chair, look at the chair → "Sit down", E sits; look at the door → "[E] Open the door"; look at neither → the door, as before
+- [ ] The same with a pad (the right stick aims) → the same choices; the switch between chair and door does not flicker when standing still
+- [ ] In a shop, a bar or a lobby with several things in reach (counter, seat, cupboard) → the outlined thing is the one looked at; a thing just outside the middle of the screen (about a third of the way to the edge) is still taken
+- [ ] In a doorway (an arch, an open door) → a counter or a desk in the next room is reachable through it; with the door shut, it is not
+- [ ] In VR, reach out towards the chair beside the door and grip → you sit; towards the door → it opens; reach towards a counter behind a wall → nothing
+- [ ] Turn a radio on, keep it in the hand or on the back, quit, start again (offline, then on a server) → it is silent and stays silent; one tap plays its CD from the start
+
 ## First person: the face mirror (PR [#2497](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2497), [#2495](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2495))
 
 In a window, first person, a Faces page of the emote wheel (hold B):
