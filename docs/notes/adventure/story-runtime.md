@@ -67,10 +67,10 @@ The story's step kinds (all `Plan = "story"`):
   `cue.Done()` at its end or skip.
 - Until a hook is set, a stub completes the cue after a moment (Talk and Cutscene at once, Choice with `Picked`), so a
   mission plays end to end. `StoryHooks.Reset()` puts the stubs back.
-- **Phasing and the cast (step 2)** read the server's `StoryService.PhaseOf(peer)` (mission, step, host, the attempt's
+- **Phasing and the cast (step 2, #2483, built: `story-cast`)** read the server's `StoryService.PhaseOf(peer)` (mission, step, host, the attempt's
   players) and `ActorsFor(peer)`: the mission's `StoryActor`s on that step (`FromStep`/`ToStep`;
   `StoryActor.WaitingAtStart` = before the start, at the next point). The escort's cast follows through
-  `StoryService.EscortWith(peer, cast, area)`; until the cast exists the service lets it count when the player arrives.
+  `StoryService.EscortWith(peer, cast, area)`: the server walks the cast member after the host and counts it inside the area (`story-cast`).
 - **The phone (piece 7)**: `StoryHooks.Call` gets the `StoryCall` (cast, line) after a mission when the next one has one;
   today it toasts.
 - **Rephotography (step 5)** is a new step kind in its own file, like the ones above (an event, `Matches`, `Plan = "story"`).

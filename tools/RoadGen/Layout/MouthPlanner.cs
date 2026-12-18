@@ -16,6 +16,10 @@ using UnitSport.Tools.RoadGen.Network;
 /// <param name="LeftTurnBikeLane">A left-turn bike lane between the left pocket and the through lane.</param>
 /// <param name="ThroughBike">Riders arriving with neither a bike lane nor a path get a through bike lane.</param>
 /// <param name="RightTurnBike">Beside a right pocket with the bike lane between (b), a bike right-turn lane at the kerb.</param>
+/// <param name="ArrowsAlong">(#2505) A mouth no wider than its street still gets a flat transition, for its lane arrows: at the lights
+/// where riders' lanes are OSM's alone (the profile's <c>BikesByRule</c> off), an approach whose turn lanes OSM tags along the
+/// street (Highbury Ave N at Oxford St E: <c>left|none|none|right</c> on four lanes) changes no width, and the arrows are painted
+/// only on a transition. Under the Swiss rule the riders' lane added at the lights always makes one.</param>
 /// <remarks>
 /// The three bike moves follow one rule (the user, Oct 13 2026): a bike lane beside the car lane making that move (the left
 /// and right ones beside the car pocket), where the street the move goes into carries riders on (a departing bike lane or
@@ -23,7 +27,7 @@ using UnitSport.Tools.RoadGen.Network;
 /// </remarks>
 public sealed record ArmWants(bool Lights, SignalMoves Can, SignalMoves Banned, SignalMoves[] LeftPocket, SignalMoves[]? OwnMoves,
     SignalMoves[] RightPocket, bool BikeBetween, bool LeftTurnBikeLane, bool ThroughBike = false, bool RightTurnBike = false,
-    bool FromData = false)
+    bool FromData = false, bool ArrowsAlong = false)
 {
     /// <summary>The lanes wanted for a pocket of <paramref name="rule"/>.</summary>
     public SignalMoves[] Pocket(PocketRule rule) => rule == PocketRules.Left ? LeftPocket : RightPocket;

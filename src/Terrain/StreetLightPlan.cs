@@ -98,6 +98,27 @@ public static class StreetLightPlan
     /// own tree list (<c>.trees</c>), which the street trees keep clear of and add pits to; every caller passes it.
     /// </summary>
     public static Result? For(RoadTile? roads, BuildingTile? buildings, IReadOnlyList<DoorSpot>? doors, IReadOnlyList<TreeInstance>? trees)
+        => ForCached(roads, buildings, doors, trees);
+
+    /// <summary>
+    /// The lights a tile draws (#2470): the plan's Swiss families where the tile's street look is Swiss (its rules profile's
+    /// column, <see cref="Swiss"/>), and every tile's placed Ontario cobra heads lit (<see cref="OntarioFurniture.Lights"/>). An
+    /// Ontario leaf's furniture is its lighting: the Swiss plan keeps its street trees there, not its lamps.
+    /// </summary>
+    public static List<StreetLight> Lit(Result? plan, RoadTile? roads)
+    {
+        var lit = OntarioFurniture.Lights(roads);
+        if (Swiss(roads) && plan is { Lights.Count: > 0 }) lit.InsertRange(0, plan.Lights);
+        return lit;
+    }
+
+    /// <summary>Whether the Swiss families light <paramref name="roads"/>' tile: its profile's street look is Switzerland's (#2470).</summary>
+    public static bool Swiss(RoadTile? roads) => roads == null || Swiss(roads.Profile);
+
+    /// <summary>Whether the Swiss families light a tile of <paramref name="profile"/> (#2470).</summary>
+    public static bool Swiss(RulesProfileId profile) => RulesProfile.Of(profile).Street == StreetLook.Swiss;
+
+    private static Result? ForCached(RoadTile? roads, BuildingTile? buildings, IReadOnlyList<DoorSpot>? doors, IReadOnlyList<TreeInstance>? trees)
     {
         if (roads == null) return null;
         object key = (object?)buildings ?? roads;

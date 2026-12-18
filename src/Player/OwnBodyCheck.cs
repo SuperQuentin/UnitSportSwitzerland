@@ -36,6 +36,7 @@ public partial class OwnBodyCheck : Node3D
     {
         // first person for this run only: the player's view is taken from it as it is made
         GameSettings.Current.ThirdPerson = false;
+        GameSettings.Current.FaceMirror = true;
     }
 
     private void Check(bool ok, string what)
@@ -46,6 +47,7 @@ public partial class OwnBodyCheck : Node3D
 
     public override void _Process(double delta)
     {
+        if (_frameEnd is { } end) Callable.From(end).CallDeferred();
         if (_wait > 0) { _wait--; return; }
         switch (_step++)
         {
@@ -229,6 +231,9 @@ public partial class OwnBodyCheck : Node3D
 
     // --- the face mirror (#2495) ---------------------------------------------------------------
 
+    /// <summary>Run once every node has had its frame, while set.</summary>
+    private Action? _frameEnd;
+
     private async Task Frames(int n)
     {
         for (int i = 0; i < n; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
@@ -288,8 +293,18 @@ public partial class OwnBodyCheck : Node3D
                 await Frames(40);
                 MirrorShot($"3_up_{next.ToString().ToLowerInvariant()}");
             }
+        await WalkStill(p, mirror);
+        await BodyViews(p, mirror);
         p.SetHeldFace(love);
         await Frames(10);
+
+        // the setting off: away at once, no effects drawn for it; on again, back
+        GameSettings.Current.FaceMirror = false;
+        await Frames(3);
+        Check(!mirror.Active && !mirror.Rendering && p.HeadFxShown == HeadFx.None, "the setting off, a held face shows no window and renders nothing");
+        GameSettings.Current.FaceMirror = true;
+        await Frames(40);
+        Check(mirror.Position == 1f && mirror.Rendering, "the setting on again, it is back");
 
         // the HUD hidden (a shot, a photo): nothing renders
         mirror.Visible = false;
@@ -338,6 +353,76 @@ public partial class OwnBodyCheck : Node3D
         p.SetHeldFace(FaceExpression.Joy);
         await Frames(40);
         Check(mirror.Position == 1f, "up once more, before the ride");
+    }
+
+    /// <summary>Walking, the head stays where it is in the picture: its middle and a point at its side, as each frame ends, everything posed (a draw signal never comes headless).</summary>
+    private async Task WalkStill(FootPlayer p, FaceMirror mirror)
+    {
+        p.SetHeldFace(FaceExpression.Happy);
+        await Frames(120);   // the effects of the face before are gone and the view has eased back in
+        var from = p.GlobalPosition;
+        Vector2 min = Vector2.Inf, max = -Vector2.Inf;
+        float spread = 0f, side0 = 0f, headMin = float.MaxValue, headMax = float.MinValue;
+        bool first = true;
+        void Measure()
+        {
+            if (!p.TryFaceHeadFrame(out var head, out _) || mirror.PictureCamera is not { } cam) return;
+            var at = cam.UnprojectPosition(head.Origin);
+            float side = cam.UnprojectPosition(head * new Vector3(0.1f, 0f, 0f)).DistanceTo(at);
+            if (first) side0 = side;
+            first = false;
+            spread = Mathf.Max(spread, Mathf.Abs(side - side0));
+            min = min.Min(at);
+            max = max.Max(at);
+            float y = head.Origin.Y - p.GlobalPosition.Y;
+            (headMin, headMax) = (Mathf.Min(headMin, y), Mathf.Max(headMax, y));
+        }
+        Input.ActionPress(PlayerInput.MoveForward);
+        _frameEnd = Measure;
+        for (int i = 0; i < 4; i++)
+        {
+            await Frames(25);
+            MirrorShot($"6_walk_{i}");
+        }
+        _frameEnd = null;
+        Input.ActionRelease(PlayerInput.MoveForward);
+        float walked = p.GlobalPosition.DistanceTo(from), moved = first ? float.MaxValue : (max - min).Length();
+        Check(walked > 1f && headMax - headMin > 0.005f && moved < 1f && spread < 0.5f,
+            $"walking {walked:F1} m, the head bobbing {(headMax - headMin) * 100f:F1} cm, the face stays still in the mirror (moved {moved:F2} px, grew {spread:F2} px)");
+        await Frames(20);
+    }
+
+    /// <summary>Emotes and dances open it too, further out: a gesture from the waist up with the hands in the picture, a dance to the feet; a face picked meanwhile is close up.</summary>
+    private async Task BodyViews(FootPlayer p, FaceMirror mirror)
+    {
+        p.SetHeldFace(FaceExpression.Neutral);
+        await Frames((int)((FaceMirrorWindow.LingerSeconds + FaceMirrorWindow.SlideOutSeconds) * 60) + 10);
+        Check(!mirror.Active, "no face and no emote: away");
+        // wave, cheer, air guitar; floss, YMCA, windmill
+        foreach (int emote in new[] { 0, 1, 8, 10, 12, 37 })
+        {
+            p.DanceId = FootPlayer.EmoteDanceBase + emote;
+            await Frames(90);
+            bool dance = emote >= FaceExpressions.FirstDanceEmote;
+            string name = Avatar.HumanMeshBuilder.EmoteName(emote);
+            Check(mirror.Position == 1f && mirror.Rendering && mirror.Showing == (dance ? FaceMirror.Subject.Dance : FaceMirror.Subject.Gesture), $"{name} in first person is in the mirror ({mirror.Showing})");
+            p.TryBodyFrame(out var body, out float top);
+            var size = (Vector2)mirror.Picture!.Size;
+            var feet = mirror.PictureCamera!.UnprojectPosition(body.Origin);
+            var crown = mirror.PictureCamera.UnprojectPosition(body * new Vector3(0f, top, 0f));
+            Check(crown.Y > 0f && crown.Y < size.Y && feet.Y < size.Y == dance, $"{name}: {(dance ? "head to feet" : "from the waist up")} (head {crown.Y:F0}, feet {feet.Y:F0} of {size.Y:F0} px)");
+            MirrorShot($"7_{name.ToLowerInvariant().Replace(' ', '_')}");
+        }
+        p.SetHeldFace(FaceExpression.Furious);
+        await Frames(60);
+        Check(mirror.Showing == FaceMirror.Subject.Face, "a face picked while dancing is close up");
+        MirrorShot("7_face_while_dancing");
+        p.SetHeldFace(FaceExpression.Neutral);
+        await Frames(60);
+        Check(mirror.Showing == FaceMirror.Subject.Dance, "and the dance is back after it");
+        p.DanceId = 0;
+        await Frames(30);
+        Check(mirror is { Position: 1f, Showing: FaceMirror.Subject.Dance }, "the dance over, it lingers on the body");
     }
 
     private static bool AllOnLayer(Node n, uint layer)

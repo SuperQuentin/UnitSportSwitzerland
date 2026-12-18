@@ -24,7 +24,7 @@
 #   tc_client <timeout_s> <log> [--windowed] args...  a client, headless unless --windowed or WINDOWED=1;
 #                                    runs in the foreground: add & (and $!) for a background one
 #   tc_godot <timeout_s> <log> godot-args...  any other Godot run (a self-test), under guard_run
-#   tc_userdata <dir>                the Godots started after it in this shell use <dir> as user://:
+#   tc_userdata <dir>                the Godots started after it in this shell use <dir> (made if missing) as user://:
 #                                    ( tc_userdata "$C_UD"; tc_client ... ) & for a client of its own
 #   tc_stop [pid]                    kill a server (default $SERVER) and every process under it, by PID
 #   tc_ok <n> <logs...>              true when the logs hold exactly n "RESULT: ok" lines
@@ -59,7 +59,8 @@ NOTERRAIN=(--chunks "$OUT/no_terrain")
 _tc_env=()
 tc_userdata() {
   local d
-  d=$(cd "$1" && pwd)
+  # created here: a failed cd left d empty, and APPDATA=. put user:// (identity.key) in the checkout
+  d=$(mkdir -p "$1" && cd "$1" && pwd) || exit 1
   if _guard_windows; then export APPDATA="$(cygpath -w "$d")"
   elif [ "$(uname)" = Darwin ]; then _tc_env=(env HOME="$d")
   else export XDG_DATA_HOME="$d"; fi

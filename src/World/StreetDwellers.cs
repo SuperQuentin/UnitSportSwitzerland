@@ -76,7 +76,29 @@ public partial class StreetDwellers : Node
         }
         if (VenuePatrons.ForStreet(spots, scale) is not { } people) return;
         node.AddChild(people);
+        Placed.Add(people);
         if (Log) _logged.Add(people);
+    }
+
+    /// <summary>Every tile's street people (#2458: the walkers count them toward a street's crowd); freed ones dropped as read.</summary>
+    private static readonly List<VenuePatrons> Placed = new();
+
+    /// <summary>
+    /// (#2458) The street people shown within <paramref name="radius"/> m of <paramref name="eye"/>, and how many of them
+    /// <paramref name="camera"/> has in view. A few times a second, never per frame.
+    /// </summary>
+    public static (int Near, int InView) Within(Vector3 eye, float radius, Camera3D? camera)
+    {
+        int near = 0, seen = 0;
+        for (int i = Placed.Count - 1; i >= 0; i--)
+        {
+            var p = Placed[i];
+            if (!IsInstanceValid(p)) { Placed.RemoveAt(i); continue; }
+            var (n, s) = p.ShownWithin(eye, radius, camera);
+            near += n;
+            seen += s;
+        }
+        return (near, seen);
     }
 
     private readonly List<VenuePatrons> _logged = new();
