@@ -79,6 +79,35 @@ public static partial class TileRewriter
     }
 
     /// <summary>
+    /// Where the junctions the old layout draws (<see cref="EmitDataCrossings"/>, <see cref="EmitSignals"/>) would lay their
+    /// crosswalks, for every junction in <paramref name="priority"/>, whichever block writes it (#2514: the kerb's clear sites): an arm
+    /// with an OSM crossing at the node (at the kerb ends near the mouth), every car arm of a junction with lights behind its stop
+    /// line. The middle and the reach of the bars (the carriageway, a metre more each side for a widening or a path).
+    /// </summary>
+    private static IEnumerable<(Vec2 At, double Reach)> JunctionCrossingSites(PriorityResult priority, RoadNetwork net, CrossingNodes? crossings)
+    {
+        foreach (var (junction, plan) in priority.Plans)
+        {
+            bool lights = JunctionRules.Of(plan.Kind).Has(JunctionRule.StopLine);
+            if (!lights && crossings is null) continue;
+            for (int i = 0; i < junction.Arms.Count; i++)
+            {
+                var arm = junction.Arms[i];
+                var link = net.Links[arm.LinkId];
+                if (link.Tag is not Source || InfoOf(link) is not { } info || !PriorityPlanner.IsCarRoad(info.Class)) continue;
+                double s;
+                if (lights) s = MouthSkew(junction, arm) + SignalStopSetback - ZebraClear - ZebraDepth * 0.5;
+                else if (crossings!.OnArm(junction, i, net) is { } at)
+                    s = (at <= CrossingAtKerb ? 0.5 + ZebraDepth + ZebraClear : at + ZebraDepth * 0.5 + ZebraClear) - ZebraClear - ZebraDepth * 0.5;
+                else continue;
+                var mid = (arm.Left + arm.Right) * 0.5;
+                double width = 2 * arm.HalfWidth + 2;
+                yield return (mid + Vec2.FromHeading(arm.OutwardHeading) * s, 0.5 * Math.Sqrt(ZebraDepth * ZebraDepth + width * width));
+            }
+        }
+    }
+
+    /// <summary>
     /// Zebras from OSM at junctions without lights (#700): every car-road arm with a marked crossing node near the
     /// junction. Returns how many it drew.
     /// </summary>

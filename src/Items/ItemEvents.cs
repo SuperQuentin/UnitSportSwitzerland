@@ -256,6 +256,8 @@ public partial class ItemEvents : Node
     {
         if (PlayerHits.Hit.Parse(extra) is not { } hit || hit.Victim == sender) return;
         if (!Combat.PvpRules.Allows(sender, hit.Victim)) return;
+        // the gun a shooting range lends hurts nobody (#2407)
+        if (GetNodeOrNull<ShootingRange.RangeService>("../" + ShootingRange.RangeService.NodeName)?.ShootsBorrowed(sender) == true) return;
         if (Weapons.Get(hit.Weapon) is not { } weapon || hit.Damage > weapon.MaxHit + 0.5f) return;
         var shooter = GetNodeOrNull<FootPlayer>("../Players/" + Net.PlayerReplication.NodeName(sender));
         // a bot's body is npc_1_n (#837), a player's its peer id

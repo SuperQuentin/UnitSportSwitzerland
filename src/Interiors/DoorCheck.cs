@@ -92,7 +92,7 @@ public static class DoorCheck
             Expect(own >= box.Least && own <= box.Most,
                 $"{box.What} ({box.Width:F0}x{box.Depth:F0} m) has {own} door(s){(units > 0 ? $" and {units} unit door(s)" : "")}, wanted {box.Least}..{box.Most}");
             foreach (var u in mine.Where(d => d.Unit))
-                Expect(u.Width <= 1.2f + 0.01f && u.Hang == DoorHang.Inward && !u.Vehicle && (u.Span == 0 || u.Span >= VenueFront.MinSpan),
+                Expect(u.Width <= 1.2f + 0.01f && u.Hang == DoorHang.Inward && !u.Vehicle && (u.Span == 0 || u.Span >= VenueFront.DoorOnlySpan(u.Width) - 1e-3f),
                     $"{box.What} slot {u.Slot}: a unit's door is a shop door ({u.Width:F1} m), its front {u.Span:F1} m");
             Expect(mine.Select(d => d.Slot).SequenceEqual(Enumerable.Range(0, mine.Count)),
                 $"{box.What}: its doors are slots 0..{mine.Count - 1}");

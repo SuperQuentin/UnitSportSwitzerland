@@ -86,9 +86,10 @@ public partial class FootPlayer
 
     /// <summary>
     /// The first-person face mirror (#2495) may be shown: the local owner's figure is drawn from its own eye (first
-    /// person, the figure visible: not riding or driving, not in VR, whose eye is the headset).
+    /// person, the figure visible: not riding or driving, not in VR, whose eye is the headset), and the player wants it
+    /// (<see cref="Core.GameSettings.FaceMirror"/>).
     /// </summary>
-    public bool FaceMirrorAllowed => _camera != null && _walker is { Visible: true } && BodyFromEye && !XR.XrSession.Active
+    public bool FaceMirrorAllowed => Core.GameSettings.Current.FaceMirror && _camera != null && _walker is { Visible: true } && BodyFromEye && !XR.XrSession.Active
         && IsInsideTree() && !Net.NetworkManager.DedicatedServer;
 
     /// <summary>
@@ -109,6 +110,30 @@ public partial class FootPlayer
         return to.LengthSquared() < 1e-4f ? 0f : Mathf.RadToDeg((-w.GlobalBasis.Z).AngleTo(to));
     }
 
+    /// <summary>
+    /// What the face mirror is wanted for now: the singer's face while singing along (#2501, a dance emote whose body the
+    /// microphone hides), a face picked on the wheel, close up for its life, else the body: a gesture of the wheel's, a dance of the wheel's or the radio's.
+    /// </summary>
+    public FaceMirror.Subject FaceMirrorSubject =>
+        SingingAlong || HeldExpression != FaceExpression.Neutral ? FaceMirror.Subject.Face
+        : DanceId == 0 ? FaceMirror.Subject.None
+        : Emote is >= 0 and < FaceExpressions.FirstDanceEmote ? FaceMirror.Subject.Gesture
+        : FaceMirror.Subject.Dance;
+
+    /// <summary>The figure's frame in the world, at its feet, for the face mirror's view of the body, and how tall its mesh stands at rest, m.</summary>
+    public bool TryBodyFrame(out Transform3D frame, out float top)
+    {
+        if (_walker is { Skin: { } skin } w && w.IsInsideTree())
+        {
+            frame = w.GlobalTransform.Orthonormalized();
+            top = skin.Mesh.GetAabb().End.Y;
+            return true;
+        }
+        frame = default;
+        top = 1.8f;
+        return false;
+    }
+
     /// <summary>The face mirror is on screen, in any part of its slide, for probes.</summary>
     public bool FaceMirrorUp => _faceMirror is { Active: true };
 
@@ -116,15 +141,19 @@ public partial class FootPlayer
     public FaceMirror? FaceMirrorNode => _faceMirror is { } m && IsInstanceValid(m) ? m : null;
 
     /// <summary>
-    /// The head's frame in the world (its mount on the posed figure), the face mirror's camera's anchor, and how far the figure's
-    /// mesh rises over that mount, m (a big fursuit head, ears or a hat make it more).
+    /// The drawn head's frame in the world, at its middle, turning and bobbing with its bone, so the face mirror's camera held to it
+    /// sees a face that stays still while the body walks; and how far the figure's mesh rises over it at rest, m (a big fursuit
+    /// head, ears or a hat make it more): one number per look, never the stride's.
     /// </summary>
     public bool TryFaceHeadFrame(out Transform3D frame, out float rise)
     {
-        if (_walker is { } w && w.IsInsideTree())
+        if (_walker is { HasHead: true, Skin: { } skin } w && w.IsInsideTree())
         {
-            frame = w.GlobalTransform.Orthonormalized() * new Transform3D(Basis.Identity, _poseMounts.Head);
-            rise = w.Mesh is { } mesh ? mesh.GetAabb().End.Y - _poseMounts.Head.Y : 0.2f;
+            // the bone's origin is the head's base, its Y as long as the head
+            var middle = new Vector3(0f, 0.5f, 0f);
+            frame = w.GlobalTransform * w.HeadPose;
+            frame = new Transform3D(frame.Basis.Orthonormalized(), frame * middle);
+            rise = skin.Mesh.GetAabb().End.Y - (skin.BindInverse[Avatar.HumanMeshBuilder.BoneHead].AffineInverse() * middle).Y;
             return true;
         }
         frame = default;
@@ -143,8 +172,8 @@ public partial class FootPlayer
     /// (not swimming or climbing, whose figures are posed apart): the head's effects show only then.</param>
     private void StepFace(float dt, bool posed = true)
     {
-        // the first time a face is picked in first person: the mirror that shows it (#2495)
-        if (_faceMirror == null && (HeldFace != 0 && FaceMirrorAllowed || SingingAlong && FaceMirrorSingAllowed)) AddChild(_faceMirror = new FaceMirror(this));
+        // the first face, emote or dance in first person: the mirror that shows it (#2495); a singing along, from third person too (#2501)
+        if (_faceMirror == null && (FaceMirrorSubject != FaceMirror.Subject.None && FaceMirrorAllowed || SingingAlong && FaceMirrorSingAllowed)) AddChild(_faceMirror = new FaceMirror(this));
         if (_walker is not { Visible: true } walker) return;
         Vector3? look = null;
         if (GetViewport()?.GetCamera3D() is { } cam)

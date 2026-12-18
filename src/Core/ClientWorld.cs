@@ -395,6 +395,13 @@ public partial class ClientWorld : Node3D, IOriginContainer
             AddChild(new Interiors.IkeaProbe { Name = "IkeaProbe" });
             return;
         }
+        // the street signs' plan on real tiles (#2462): no world, no server
+        if (Terrain.StreetSignCheck.ParseArgs())
+        {
+            MouseCapture.Disabled = true;
+            AddChild(new Terrain.StreetSignCheck { Name = "StreetSignCheck" });
+            return;
+        }
         // what balconies and regional looks cost on real tiles (#2255): no world, no server
         if (Terrain.BalconyCheck.ParseArgs())
         {
@@ -854,7 +861,9 @@ public partial class ClientWorld : Node3D, IOriginContainer
         if (Systems.On(Systems.Interiors)) AddChild(new Interiors.VenueSigns(Ground!));   // neon over every venue (#1232)
         if (Systems.On(Systems.Interiors)) AddChild(new Interiors.VenueFronts(_chunks));   // glazed fronts of shop units and venues (#1292)
         if (Systems.On(Systems.Interiors)) AddChild(new Interiors.ShopFronts(_chunks!.Ground));   // shop signs, awnings and goods on the fronts (#2261): the tiles VenueFronts dresses
+        if (Systems.On(Systems.Interiors)) AddChild(new Terrain.StreetSigns(_chunks!.Ground));   // street names, house numbers, one-way signs (#2462)
         if (Systems.On(Systems.Interiors)) AddChild(new Interiors.VenueTerraces(Ground!, WorldSource!));   // tables out front (#1243)
+        if (Systems.On(Systems.Interiors)) AddChild(new ShootingRange.RangePlacement(Ground!));   // the real shooting ranges' targets, butts and firing aprons (#2407)
         if (Systems.On(Systems.Interiors)) AddChild(new World.StreetDwellers(Ground!));   // people on benches, at stops and windows (#2318)
         // the IKEA totem out by the road (#501), the same tile hook as the door signs
         if (Systems.On(Systems.Interiors)) AddChild(new Interiors.IkeaPylon(_chunks));
@@ -1074,6 +1083,15 @@ public partial class ClientWorld : Node3D, IOriginContainer
             new(Terrain.HorizonCheck.Requested, ToolAnchor.AtTarget, _ => new Terrain.HorizonCheck(chunks, origin)),
             new(Terrain.SpaceBandCheck.Requested, ToolAnchor.AtTarget, _ => new Terrain.SpaceBandCheck(chunks, origin)),
             // the ground gameplay asks, against the streamer's own answers, and its cost (#1532)
+            // the real shooting ranges' layout, models and placement on the fixture's tiles (#2407)
+            new(ShootingRange.RangeCheck.Requested, ToolAnchor.AtTarget, _ =>
+            {
+                if (!ShootingRange.RangeRayCheck.Requested()) return new ShootingRange.RangeCheck(Ground!, origin);
+                FreeSpectator();
+                return new ShootingRange.RangeRayCheck(Ground!, origin, _spectator!,
+                    () => _earth != null ? EarthIdle : chunks.SettledNear(_spectator!.GlobalPosition, 2) && chunks.CompleteNear(_spectator.GlobalPosition, 2),
+                    p => _earth == null || _earth.IsReal(Terrain.Format.CubeKey.FromEcef(p, Terrain.Leaves.LeafFrames.LeafLevel)));
+            }),
             new(Terrain.WorldGroundCheck.Requested, ToolAnchor.AtTarget, _ => new Terrain.WorldGroundCheck(Ground!, chunks, _earth, origin)),
             // a GPX course drawn and run where it belongs, across origin shifts (#1429)
             new(Gpx.GpxCheck.Requested, ToolAnchor.AtTarget, _ => new Gpx.GpxCheck(Ground!, origin)),
@@ -1347,7 +1365,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
             || Items.PlacedProbe.Role != null || Birds.BirdNetProbe.Role != null || Birds.PigeonNetProbe.Role != null || Player.UfoNetProbe.Role != null || Player.OrbitNetProbe.Role != null || World.Bodies.MoonNetProbe.Role != null || World.Moon.ColonyNetProbe.Role != null || Trainer.GroupRideNetProbe.Role != null || Player.ShuttleNetProbe.Role != null || Player.AirlinerNetProbe.Role != null || Player.StairsNetProbe.Role != null || Player.ExcavatorNetProbe.Role != null || Items.SitePalletNetProbe.Role != null || Loot.YardLootNetProbe.Role != null || Terrain.Construction.CraneNetProbe.Role != null || Items.BedNetProbe.Role != null || Player.HoldNetProbe.Role != null || Player.FreighterNetProbe.Role != null || Player.An124NetProbe.Role != null || Items.PhotoProbe.Requested || Items.UseAnimProbe.Role != null || Avatar.FursuitNetProbe.Role != null
             || Items.ShotgunProbe.Role != null || Items.PlantProbe.Role != null || Items.DropCheck.Requested
             || Items.PvpProbe.Role != null || Bots.BotProbe.Role != null || Bots.BotIndoorProbe.Role != null || BattleRoyale.BrBotProbe.Requested || Bots.BotFilmProbe.Requested || Bots.ShuttleBotNetProbe.Requested || BattleRoyale.BrProbe.Role != null || Items.InteractCheck.Requested || Items.RadioPanelProbe.Requested
-            || Items.BonkCheck.Requested || Build.BuildProbe.Requested || Build.BuildNetProbe.Role != null || Build.GadgetProbe.Requested || Build.GadgetNetProbe.Role != null || BattleRoyale.PrefabProbe.Requested || Crafting.CampfireProbe.Requested || Items.TelescopeProbe.Requested || Items.TelescopeNetProbe.Role != null || Crafting.CampfireNetProbe.Role != null || Loot.ShopProbe.Role != null || Player.SwimCheck.Requested || SpectatorSwitchCheck.Requested || Items.Fishing.FishProbe.Requested || Items.Fishing.FishNetProbe.Role != null || Player.SwimNetProbe.Role != null || Player.ClimbNetProbe.Role != null || Player.BoatNetProbe.Role != null || Player.SteamerNetProbe.Role != null || Vehicles.ParkingNetProbe.Mode() != null
+            || ShootingRange.RangeNetProbe.Role != null || ShootingRange.RangePlayShots.Role != null || Items.BonkCheck.Requested || Build.BuildProbe.Requested || Build.BuildNetProbe.Role != null || Build.GadgetProbe.Requested || Build.GadgetNetProbe.Role != null || BattleRoyale.PrefabProbe.Requested || Crafting.CampfireProbe.Requested || Items.TelescopeProbe.Requested || Items.TelescopeNetProbe.Role != null || Crafting.CampfireNetProbe.Role != null || Loot.ShopProbe.Role != null || Player.SwimCheck.Requested || SpectatorSwitchCheck.Requested || Items.Fishing.FishProbe.Requested || Items.Fishing.FishNetProbe.Role != null || Player.SwimNetProbe.Role != null || Player.ClimbNetProbe.Role != null || Player.BoatNetProbe.Role != null || Player.SteamerNetProbe.Role != null || Vehicles.ParkingNetProbe.Mode() != null
             || World.ContainerNetProbe.Role != null || Adventure.AdventureCheck.Requested || Adventure.AdventureNetProbe.Role != null
             || Adventure.Alcohol.AlcoholCheck.Requested || Adventure.Alcohol.AlcoholNetProbe.Role != null
             || Occasions.Birthdays.BirthdayCheck.Requested || Occasions.Birthdays.BirthdayNetProbe.Role != null
@@ -1459,6 +1477,8 @@ public partial class ClientWorld : Node3D, IOriginContainer
         if (World.SkyProbe.Requested) AddChild(new World.SkyProbe());
         if (World.LocalTimeProbe.Requested) AddChild(new World.LocalTimeProbe());   // #1801
         if (Items.TelescopeNetProbe.Role != null) AddChild(new Items.TelescopeNetProbe(items));
+        if (ShootingRange.RangeNetProbe.Role != null) AddChild(new ShootingRange.RangeNetProbe(items));   // #2407
+        if (ShootingRange.RangePlayShots.Role != null) AddChild(new ShootingRange.RangePlayShots(items));
         if (Crafting.CampfireNetProbe.Role != null) AddChild(new Crafting.CampfireNetProbe(items));
         if (Player.SwimNetProbe.Role != null) AddChild(new Player.SwimNetProbe(items));
         if (Player.ClimbNetProbe.Role != null) AddChild(new Player.ClimbNetProbe(items));   // #1225
@@ -1566,6 +1586,8 @@ public partial class ClientWorld : Node3D, IOriginContainer
         // as the server's, which relays the first and owns the second; offline this client does both
         Items.ItemEvents.Create(this, origin, server: false);
         Combat.SwordService.Create(this, origin, server: false);   // the sword's moves, hits and training dummies (#1371)
+        ShootingRange.RangeService.Create(this, server: false);   // the shooting ranges' lanes (#2407), same path as the server's
+        AddChild(new ShootingRange.RangeSession(() => _onFoot ? LocalPlayer : null, origin, Ground!));
         // the images of stuck Polaroids, fetched from the server by hash (before the list draws them)
         Items.PhotoTransfer.Create(this, server: false);
         Items.PlacedObjects.Create(this, origin, server: false, networked: Launch.Networked);
@@ -2354,6 +2376,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         StyleCommand.RebuildRequested -= OnRebuildRequested;
         StyleKit.Chosen -= OnStyleChosen;
         NearTrees.Forget();
+        Terrain.Vineyard.NearVines.Forget();
         Vehicles.VehicleManager.Refused -= Toast;
         Trainer.FtpWatch.Said -= Toast;
         Movie.MovieSession.Said -= Toast;
@@ -3122,6 +3145,18 @@ public partial class ClientWorld : Node3D, IOriginContainer
                 // the rival performs (#914): the same key keeps a straight face, but only when tempted
                 else if (Combat.AuraManager.Client?.Current is { MyTurn: false, Phase: Combat.AuraPhase.Perform })
                     yield return (PlayerInput.AuraNext, "Keep a straight face (only when tempted)");
+            }
+            else if (p.AtRange && ShootingRange.RangeSession.Instance?.State is { } lane)
+            {
+                // at a held lane of a shooting range (#2407)
+                if (lane.Phase != ShootingRange.RangePhase.Done)
+                {
+                    yield return (PlayerInput.AimItem, "Hold to aim");
+                    yield return (PlayerInput.UseItem, "Shoot, while aiming");
+                    yield return (PlayerInput.Sprint, "Hold your breath");
+                }
+                if (lane.Phase != ShootingRange.RangePhase.Series) yield return (PlayerInput.Jump, lane.Phase == ShootingRange.RangePhase.Done ? "New sighting shots" : "Start the series of 10");
+                yield return (PlayerInput.InteractMount, "Leave the lane");
             }
             else if (Items.ItemController.Instance is { Inventory.HeldId: Items.ItemId.FishingRod } rodHand && rodHand.UsablePlayer != null)
             {

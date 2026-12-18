@@ -189,7 +189,7 @@ public static partial class HumanMeshBuilder
         var look = new BodyLook(a.Build, p.Skin)
         {
             Face = a.Face, Eyes = a.EyeColour, HairStyle = a.Hair, Hair = a.HairTint,
-            Top = p.Jersey, Bottom = p.Shorts, Shoes = p.Shoes,
+            Top = p.Jersey, Bottom = p.Shorts, Shoes = p.Shoes, Genome = p.Genome,
         };
         if (p.Fursuit is { } suit)
         {

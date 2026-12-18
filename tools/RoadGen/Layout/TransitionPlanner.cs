@@ -33,6 +33,13 @@ public static class TransitionPlanner
     public const int FarIdOffset = 1000;
 
     /// <summary>One end of a transition in its own arm's frame: each strip's width and the centre line along it.</summary>
+    /// <summary>
+    /// A flat transition's length (#2505, <see cref="ArmWants.ArrowsAlong"/>): both of a lane's arrows, the second's tail
+    /// <see cref="TransitionPaint.ArrowFirst"/> + <see cref="TransitionPaint.ArrowApart"/> + an arrow on from the stop line, which
+    /// stands a few metres in from the mouth.
+    /// </summary>
+    public const double FlatArrowsLength = 40;
+
     private sealed class End
     {
         public required ArmPlan Arm;
@@ -258,6 +265,12 @@ public static class TransitionPlanner
             centre.HoldThen(from, from + Math.Max(EaseMin, Math.Abs(cM - cN) * EasePerMetre), cN);
         }
         double length = Math.Max(centre.End, widths.Values.Select(p => p.End).DefaultIfEmpty(0).Max());
+        // (#2505) nothing changes width, but the lanes arriving have moves to show: a flat transition for their arrows
+        if (length < 1e-6 && a.Wants.ArrowsAlong && mouth.CarLanes(StripWay.In).Any(l => l.Strip.Moves != SignalMoves.None))
+        {
+            length = FlatArrowsLength;
+            events.Add(string.Create(inv, $"flat {FlatArrowsLength:F0} m for the lane arrows"));
+        }
         return new End { Arm = a, Order = order, Widths = widths, Right = right, Centre = centre, Events = events, Length = length };
     }
 

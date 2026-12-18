@@ -87,6 +87,18 @@ public static class StreetGround
         && (s.Attributes.Flags & RoadAttrFlags.Urban) != 0
         && (s.Flags & (RoadFlags.Bridge | RoadFlags.Tunnel)) == 0;
 
+    /// <summary>
+    /// An Engadin village lane (#2533): a narrow town street or lane (<see cref="Narrow"/>, not a square) in an Engadin tile
+    /// (<see cref="EngadinHouses.At"/>). Stone paving from house to house and no kerbs: its sidewalks, kerbs and kerbed
+    /// corners are left out of the mesh and the collision alike (<c>RoadStreetBuilder</c>), its carriageway gets setts.
+    /// </summary>
+    public static bool Flush(TileId tile, RoadSegment s) =>
+        s.Class is RoadClass.Minor or RoadClass.Lane && Narrow(s) && EngadinHouses.At(tile);
+
+    /// <summary>A junction cap among Engadin lanes (#2533): a minor street's or a lane's junction in an Engadin tile.</summary>
+    public static bool Flush(TileId tile, RoadJunction j) =>
+        j.Class is RoadClass.Minor or RoadClass.Lane && j.Layer == 0 && EngadinHouses.At(tile);
+
     /// <summary>The cell of a tile-local point, -1 outside the tile.</summary>
     public static int CellOf(float x, float z)
     {

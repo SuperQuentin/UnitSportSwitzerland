@@ -182,13 +182,14 @@ public static partial class TileRewriter
             rules.Has(JunctionRule.SolidCentreBeforeStop) ? CentreSolidAtLights : TurnSolid, centreAt: centre - laneWidth * 0.5);
         double total = SegmentLength(seg);
         int made = 0;
+        var marks = MarkingRules.For(tile);   // (#2488: Ontario's arrows only where a lane is unexpected, as TransitionPaint's; the Swiss all)
         foreach (double tip in (ReadOnlySpan<double>)[5 + PaintEmitter.ArrowLength, 20 + PaintEmitter.ArrowLength])
         {
             double back = tip + stop - 0.1;
             if (back > total - 2) continue;
             for (int k = 0; k < own.Length; k++)
             {
-                if (ArrowOf(own[k]) is not { } kind) continue;
+                if (ArrowOf(own[k]) is not { } kind || !marks.PaintsArrow(kind, k == 0, k == own.Length - 1)) continue;
                 double offset = centre + k * laneWidth;
                 var tail = way.At(tile, back, offset);
                 var head = way.At(tile, back - PaintEmitter.ArrowLength, offset);

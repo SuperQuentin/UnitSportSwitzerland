@@ -1,4 +1,5 @@
 using UnitSport.Terrain.Format;
+using UnitSport.Tools.RoadGen.Layout;
 using UnitSport.Tools.RoadGen.Meshing;
 using Xunit;
 
@@ -55,10 +56,28 @@ public class OntarioBikePaintTests
         Assert.All(paint.Where(p => p.Type == PaintType.BikeCrossing), p => Assert.Equal(MarkingRules.ConflictGreen, p.Rgba));
     }
 
+    /// <summary>
+    /// Where a right pocket opens beside a tagged bike lane (between it and the through lane) the cars cross it: green under Ontario's rules, red under the Swiss.
+    /// (#2505: the Ontario test region has none any more: its riders' lanes were all the Swiss rule's, which Ontario does not add.)
+    /// </summary>
     [Fact]
     public void Ontario_conflict_zones_are_green()
     {
-        int green = OntarioTiles().SelectMany(t => t.Paint).Count(p => p.Type == PaintType.BikeCrossing && p.Rgba == MarkingRules.ConflictGreen);
-        Assert.True(green > 0, "no green conflict surface in the Ontario test region");
+        var town = new RoadSide(SidewalkDm: 20, KerbCm: 12);
+        var at = new RoadAttributes(LanesForward: 1, LanesBackward: 1, WidthCm: 850, Left: town,
+            Right: town with { Bike = BikeKind.Lane, BikeDm = 15 });
+        foreach (var (rules, rgba) in new[] { (MarkingRules.Ontario, MarkingRules.ConflictGreen), (MarkingRules.Swiss, PaintEmitter.Red) })
+        {
+            var normal = Section.Normal(at, 8.5f, junctionAtEnd: true);
+            var wants = new ArmWants(false, SignalMoves.Left | SignalMoves.Through | SignalMoves.Right, SignalMoves.None, [], null,
+                [SignalMoves.Right], BikeBetween: true, LeftTurnBikeLane: false);
+            var mouth = MouthPlanner.Wanted(normal, wants);
+            var a = new ArmPlan { Arm = 0, LinkId = 1, AtEnd = true, Heading = 0, Normal = normal, Wants = wants, Wanted = mouth, Mouth = mouth, Length = 200, TransitionRoom = 200 };
+            a.Openings.Add(new Opening(MouthPlanner.RightPocketId, 30, 40));
+            TransitionPlanner.PlanAll([new JunctionPlan { Node = 1, Centre = default, Lights = false, Arms = { a } }]);
+            var paint = TransitionPaint.Of(a.Transition!, new StreetPaint(true, false, false, 3f, 6f, rules.IsSwiss ? null : rules), lights: false);
+            Assert.Contains(paint.Lines, l => l.Type == PaintType.BikeCrossing && l.Rgba == rgba);
+            Assert.DoesNotContain(paint.Lines, l => l.Type == PaintType.BikeCrossing && l.Rgba != rgba);
+        }
     }
 }
