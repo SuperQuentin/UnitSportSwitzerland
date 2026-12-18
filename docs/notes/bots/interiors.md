@@ -40,6 +40,13 @@ walk the ground floor and come back out. Bowling's partners on real bodies are p
   (`DoorLink.ToInside`/`ToOutside`, heading and momentum carried), then 0.5 m on. Its space is broadcast as a player's crossing is (`Broadcast(id, plan)`). Both frames' Z point out of the
   building: outside a bot stands at +Z, inside at −Z. It replaced `BotCross`, which put the bot 0.4 m past the sill from up to 1 m before it, in one frame and through a leaf still shut:
   players saw bots teleport in and out. `BotDoorCrowd` measures both in the door's own frame (the same place on either side): no step longer than a runner's, none through a shut leaf.
+- **A client's copy through the door** (#2342): the interior lies far from the street, so the copy's states jump there and
+  `RemoteInterpolator` took it for a teleport and cleared, drawing the newest state at once: a render delay ahead (0.1 m at
+  rest, 0.5-1.5 m when the client or server was loaded and the delay or the stall grew). Now a teleport is a *cut*, drawn when
+  the render clock reaches it (`net/remote-interpolation`). And a bot's copy was carried on its last velocity for 1.6 s
+  when the loaded server went quiet (a race NPC's carry: bots are `Npc` too): 3 m through the facade, then pulled back. 250 ms now. The measure counts a copy's time between its own two draws on the
+  wall clock (`FootPlayer.DrawnAt`): a loaded client stands 1-3 s inside one frame (`[stall]` lines, "on the CPU 16 ms of it"),
+  Godot's delta stops at about 133 ms, and every copy drawn 1.9 m on after such a freeze read as a jump.
 - **The last resort** (`BotVisit.LetOut`, #2342): a bot that gives up its way *back* used to start that way again, for hours. Now it is walked out along the walkable surface whatever
   holds it (`BotGlideOut`, at walking pace: no jump to see), and one the surface does not lead out from within 2.5 m is put at the door only when no human sees it there or at the door
   (`BotDirector.Unseen`, rays from every human's eyes, through the door too). `BotVisit.Rescues` counts them. The outdoor hops of a wedged bot (`BotSkills`) wait for `Unseen` as well,

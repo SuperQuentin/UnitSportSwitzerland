@@ -469,6 +469,9 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
 
     /// <summary>A copy's stream as a probe logs it (#1869).</summary>
     public string InterpState => _interp.Describe(Time.GetTicksUsec() / 1e6);
+
+    /// <summary>A copy's last draw from its stream, on the wall clock it is drawn on (s): a probe measures its steps against it (#2342).</summary>
+    public double DrawnAt { get; private set; }
     private MultiplayerSynchronizer? _sync, _relayNear, _relayFar, _vis;
 
     /// <summary>A server-owned copy of <paramref name="source"/>'s properties, sent at <paramref name="interval"/>.</summary>
@@ -2063,9 +2066,13 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
             // a race NPC whose simulator went silent rolls on, easing off, until the server hands it over: the
             // server waits RaceNpcs.StaleSeconds (1.2 s) and reviews every 0.25 s, so 1.6 s covers it with the
             // new simulator's first states on the way (#159: it stood still ~3 s before). Carried straight on,
-            // the new simulator takes it over where it is drawn, a metre or two off the line in a bend
-            _interp.MaxAhead = Npc ? 1.6f : Net.RemoteInterpolator.MaxExtrapolation;
-            var (p, trueYaw) = _interp.Sample(Time.GetTicksUsec() / 1e6, (float)delta);
+            // the new simulator takes it over where it is drawn, a metre or two off the line in a bend. Not a bot (#2342): an
+            // Npc too, but the server runs it and never hands it over, and its silence is a loaded server's stall. Carried
+            // 1.6 s, a walker went 3 m on through a facade or a doorway's side and was pulled back when its states came
+            // again, up to a metre a frame: the bots that "teleported in and out" at a door.
+            _interp.MaxAhead = Npc && !Bot ? 1.6f : Net.RemoteInterpolator.MaxExtrapolation;
+            DrawnAt = Time.GetTicksUsec() / 1e6;
+            var (p, trueYaw) = _interp.Sample(DrawnAt, (float)delta);
             // the interpolator's heading is from true north: this frame's at the drawn place (the frame's turn there kept
             // while it moves less than 100 m: a few microseconds of geodesy otherwise, per remote per frame)
             float yaw = Origin is { } framed ? _drawEnu.At(framed.Frame, Position).Yaw(trueYaw) : trueYaw;

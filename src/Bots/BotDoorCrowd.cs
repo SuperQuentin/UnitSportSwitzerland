@@ -84,7 +84,8 @@ public sealed class BotDoorCrowd
     public float Jump { get; private set; }
     /// <summary>Bots that went over the sill while this peer's leaf was not open.</summary>
     public int ThroughShut { get; private set; }
-    private readonly Dictionary<FootPlayer, (Vector3 At, bool Inside)> _seen = new();
+    private readonly Dictionary<FootPlayer, (Vector3 At, bool Inside, double DrawnAt)> _seen = new();
+    private double _gameStep;   // the last frame's, game time
     private const float Runner = 6f;
     private DoorLink? _linkSeen;
     private double _linkSince;
@@ -92,9 +93,16 @@ public sealed class BotDoorCrowd
     /// <summary>Every frame: each bot's place in the door's own frame (the same on both sides of the sill) against the last one.</summary>
     private void Track()
     {
+        // What a body may go between the two places compared is a runner's way in the time between the two draws (#2342). The
+        // places were drawn in the last two frames' processing (this runs at ProcessFrame, before it), so a body of this peer's
+        // own counts the LAST frame's game time. A remote copy is drawn on the wall clock (RemoteInterpolator), between its own
+        // two draws (FootPlayer.DrawnAt): Godot's frame delta stops at 8 physics steps (133 ms) when a frame took longer, and a
+        // client that stood 1-3 s under load (the [stall] lines) drew every copy that much farther on, as it should: that read
+        // as a jump of 1-2 m against 133 ms, or against the frame before a stall in the middle of processing.
+        float gameReach = Runner * (float)_gameStep;
+        _gameStep = _me.GetProcessDeltaTime();
         if (Link() is not { } link) { _seen.Clear(); _linkSeen = null; return; }
         if (!ReferenceEquals(link, _linkSeen)) (_linkSeen, _linkSince) = (link, GameClock.Now);
-        float reach = Runner * (float)_me.GetProcessDeltaTime();
         foreach (var b in _bots())
         {
             bool inside = InteriorManager.InInteriorSpace(b.GlobalPosition);
@@ -102,11 +110,13 @@ public sealed class BotDoorCrowd
             bool near = Mathf.Abs(p.X) < 2f && Mathf.Abs(p.Z) < 2.5f && Mathf.Abs(p.Y) < 2f;
             if (_seen.TryGetValue(b, out var last) && (near || last.Inside != inside))
             {
+                float reach = b.IsMultiplayerAuthority() ? gameReach : Runner * (float)(b.DrawnAt - last.DrawnAt);
                 float jump = new Vector2(p.X - last.At.X, p.Z - last.At.Z).Length() - reach;
                 if (jump > Jump)
                 {
                     Jump = jump;
-                    if (jump > 0.3f) GD.Print($"[doorcrowd] {b.Name} jumps {jump + reach:F2} m in a frame: {last.At} {(last.Inside ? "inside" : "outside")} -> {p} {(inside ? "inside" : "outside")}");
+                    if (jump > 0.3f)
+                        GD.Print(System.FormattableString.Invariant($"[doorcrowd] {b.Name} jumps {jump + reach:F2} m in a frame, {reach / Runner * 1000:F0} ms: {last.At} {(last.Inside ? "inside" : "outside")} -> {p} {(inside ? "inside" : "outside")}{(b.IsMultiplayerAuthority() ? "" : ", " + b.InterpState)}"));
                 }
                 if (last.Inside != inside && !link.Passable && GameClock.Now - _linkSince > 2)
                 {
@@ -114,7 +124,7 @@ public sealed class BotDoorCrowd
                     GD.Print($"[doorcrowd] {b.Name} goes {(inside ? "in" : "out")} through the leaf, open {link.Open}, swung {link.Swing:F2}");
                 }
             }
-            if (near) _seen[b] = (p, inside); else _seen.Remove(b);
+            if (near) _seen[b] = (p, inside, b.DrawnAt); else _seen.Remove(b);
         }
     }
 
