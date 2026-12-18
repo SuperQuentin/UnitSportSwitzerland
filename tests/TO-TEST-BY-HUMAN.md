@@ -7,6 +7,15 @@ Something to retest over and over belongs in the playtest suite instead (`tools/
 
 Format: `- [ ] what to do → what should happen` under the feature's heading, with its PR.
 
+## Fass 90 (draft PR [#2493](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2493), [#2489](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2489))
+
+In a window, Cartoon then PS1, `/give` any Fass 90 (or search "Fass 90" in the catalogue):
+- [ ] Aim with the olive Fass 90 in first person → the rear ring and the front sight sit on the crosshair, the picture is not hidden by the gun
+- [ ] Aim with a precision one → the scope view as the hunting rifle's; fire, lie at a range lane → the muzzle flash and the shot start at the barrel's end
+- [ ] Third person, walking, aiming and lying at a lane → both hands on the grip and the handguard, nothing through the body
+- [ ] Aim a precision Fass 90 or the hunting rifle (mouse, pad, touch), at 16:9 and ultrawide and in a narrow window → one round scope picture, the crosshair on the spot the shot lands, readable on sky and on forest; binoculars still show two circles; in a headset nothing new appears
+- [ ] On a pad and in a headset → grabbing and holding it feels the same size as the other guns; the pink, orange and white ones read well outdoors
+
 ## Concerts: dancing in time with what is heard, moods ([#2501](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2501), part A)
 
 At a concert with a CD that has a vocal analysis:
