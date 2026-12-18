@@ -61,7 +61,6 @@ public partial class XrRig : Node3D, Core.IOriginShiftAware
     private XrPhone _phone = null!;
     private XrClimb _climb = null!;
 
-    /// <summary>Opens or shuts the hand-held map (#439, the wrist menu's entry).</summary>
     /// <summary>The wrist's map (#439's hand-held map, now the phone's hologram, #1827): the phone opens on the Map with the hologram over it.</summary>
     public void ToggleHandMap() => Phone.PhoneController.Instance?.ShowHologramMap();
     private bool _leftHanded;

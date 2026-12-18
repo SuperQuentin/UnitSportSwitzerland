@@ -7,6 +7,19 @@ Something to retest over and over belongs in the playtest suite instead (`tools/
 
 Format: `- [ ] what to do → what should happen` under the feature's heading, with its PR.
 
+## The phone's hologram map (PR [#2553](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2553), [#1827](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/1827))
+
+On real tiles, Cartoon, in a window (`--goto Grindelwald`):
+- [ ] Phone › Map, press H (or the bar's 3D) → the phone lies flat, the camera tips over your shoulder onto the relief in about 0.3 s, no slow dolly; H again → the flat map
+- [ ] Real mouse: drag across the relief → it turns, a window's width is about 1.5 turns, the feel is neither twitchy nor sluggish; the wheel zooms about the point under the pointer, a notch is half a step; a click picks the nearest place or a spot, its card follows it; Travel → the curtain, then you are there
+- [ ] Walk with WASD while it is up → the body walks, the hologram stays over the phone without shaking
+- [ ] A real pad: right stick x turns, y zooms (and does not turn the view), D-pad moves, A picks then travels, X centres on you, Y back to the flat map, B back
+- [ ] Heights ×3 in the high Alps at the closest zoom (Grindelwald) → the valley walls stand taller than the disc is wide: still readable, or should the factor change (the owner's call)?
+- [ ] PS1 and Realistic (`--style ps1`, `--style realistic`) → still reads as a relief; a fursuit (`--fursuit fox`) → the same shoulder view, the head not over the relief
+- [ ] Headset: the Map app on the phone in the left hand → the hologram stands 20 cm over it; grip it with the right hand and go round → it turns with the hand; grip and move the hands apart → it zooms; touch the relief with the right index → a place is picked, the glass says "Travel to …", its tap travels; the glass's Hologram button turns it off
+- [ ] Headset: the wrist ring's *3D map* and the wrist menu's *3D map over your phone* → the phone opens on the Map with the hologram
+- [ ] Touch (an Android phone): the glass's Hologram button; one finger turns, two pinch, a tap picks, the card's Travel goes
+
 ## Street dwellers (PR [#2319](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2319), [#2318](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2318))
 
 In a window, Cartoon, summer (`--date 2027-07-15 --occasion none`), walkers at their default:
@@ -1459,7 +1472,7 @@ A windowed offline game on real terrain with the adventure on. `--worldevent cow
 
 ## Teleport on foot lands outside buildings ([#1342](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/1342))
 
-- [ ] On foot, click a house in a dense town on the adventure map (and the XR hand map, `/goto` onto a footprint) → you land on the nearest open ground beside it, never inside; the travel curtain lifts only once you stand there.
+- [ ] On foot, click a house in a dense town on the adventure map (and the phone's hologram, `/goto` onto a footprint) → you land on the nearest open ground beside it, never inside; the travel curtain lifts only once you stand there.
 - [ ] Teleport into a forest → you end up in the nearest clearing (up to 150 m); is that acceptable?
 
 ## City main-thread hot spots ([#1345](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/1345))

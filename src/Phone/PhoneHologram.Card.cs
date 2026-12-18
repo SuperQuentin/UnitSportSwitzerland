@@ -16,7 +16,8 @@ public sealed partial class PhoneHologram
     private Label _cardTitle = null!, _cardDetail = null!, _keys = null!;
     private Button _travel = null!;
     private Control _strip = null!;
-    private string _keysShown = "";
+    private long _keysSpan = -1;
+    private float _keysFactor;
     private bool _keysPad;
     private readonly System.Text.StringBuilder _sb = new();
 
@@ -123,8 +124,15 @@ public sealed partial class PhoneHologram
     /// <summary>The strip's keys, its vertical factor and the disc's span; text only when it changes.</summary>
     private void UpdateKeys(bool force)
     {
+        // what the strip says changes with the device, the factor and the span (in tenths of a kilometre, or metres): text only then
         bool pad = InputHints.Pad;
         double across = 2 * ShownHalfM;
+        long span = across >= 1000 ? (long)Math.Round(across / 100) : (long)Math.Round(across);
+        if (!force && pad == _keysPad && span == _keysSpan && VerticalFactor == _keysFactor) return;
+        _keysPad = pad;
+        _keysSpan = span;
+        _keysFactor = VerticalFactor;
+        var inv = System.Globalization.CultureInfo.InvariantCulture;
         _sb.Clear();
         if (Platform.IsTouch) _sb.Append("drag  turn      pinch  zoom      tap  pick");
         else if (pad)
@@ -137,17 +145,11 @@ public sealed partial class PhoneHologram
             _sb.Append("drag  turn      wheel  zoom      click  pick      arrows  move      Home  me      ");
             _sb.Append(InputHints.Label(PlayerInput.MapHologram)).Append("  flat map      Esc  back");
         }
-        _sb.Append("      ·      heights ×");
-        _sb.Append(VerticalFactor.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture));
-        var inv = System.Globalization.CultureInfo.InvariantCulture;
-        _sb.Append("      ");
+        _sb.Append("      ·      heights ×").Append(VerticalFactor.ToString("0.#", inv)).Append("      ");
         if (across >= 10_000) _sb.Append(inv, $"{across / 1000:0} km");
         else if (across >= 1000) _sb.Append(inv, $"{across / 1000:0.0} km");
         else _sb.Append(inv, $"{across:0} m");
         _sb.Append(" across");
-        if (!force && pad == _keysPad && _sb.Equals(_keysShown.AsSpan())) return;
-        _keysPad = pad;
-        _keysShown = _sb.ToString();
-        _keys.Text = _keysShown;
+        _keys.Text = _sb.ToString();
     }
 }

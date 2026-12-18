@@ -132,6 +132,7 @@ in VR, **new** planned VR-native way. The work is tracked in #440 (prompts #435,
 | Steinstossen: hold the lift, let go on the meter's peak, press on the drum's beats, push | hold LMB / RB (`use_item`), release, LMB on each beat; the camera's pitch is the angle | new, pad route: the trigger / shoulder (`use_item`), the head or stick sets the pitch; gap: a real two-handed lift and push by hand speed (plan section 3) | keep; the real lift is a later target |
 | adventure map (#1224) | M (`teleport`) while adventuring / quick menu › Map; drag, wheel, click; left stick, LB / RB, A | ok: wrist menu › Map on the `XrUi` panel, ray drag and trigger (the shoulders do not zoom in VR) | keep |
 | the phone's Map app: large see-through map (#1826) | drag / wheel / click, arrows, `=` `-`, Home, `/` / D-pad, LB RB, A, X (drawer), B | keep: the glass list as before (the screen-space map is not in a headset; the hologram is #1827) | the list on the glass, taps |
+| the phone's Map app: the hologram relief (#1827): toggle, turn, zoom, pick, travel | H (`map_hologram`) or the bar's 3D; drag, wheel, click, arrows, `=` `-`, Home, Esc / pad Y; right stick turns and zooms, D-pad pans, LB RB, A picks then travels, X centres, B | new: the default map in VR, 20 cm over the held phone; the free hand's grip turns it, two hands zoom, the fingertip picks, the glass's Travel row goes; the glass's Hologram button toggles; wrist ring *3D map* | keep (headset check of the grab and the fingertip) |
 | Atlas (#1224) | J then Q / E, LB / RB to the Atlas tab; buttons | ok: wrist menu › Journal, laser + trigger | keep |
 | guide: the guiding gust (#1226) | N on foot / mounted (not in a bus, tipper, mixer, mini dumper: N is theirs) / quick menu › Guide | new: the open left hand held palm up 0.5 s (`XrRig.PalmUp`); wrist menu › Guide; a buzz on start | keep (headset check of the palm's sign) |
 | departure board at a travel sign (#1226) | E / Y within 4 m (`interact_mount`) | ok: a grip at the sign (`PoiMarkers.TryInteract` → `TravelSigns`), Y | keep |
@@ -252,8 +253,8 @@ in VR, **new** planned VR-native way. The work is tracked in #440 (prompts #435,
 |---|---|---|---|
 | menu | Esc / Start | ok: Menu tap | keep |
 | accept an invite (#840) | tap F2 / Start › first entry | ok: Menu tap › first entry, wrist menu › Invites | keep |
-| teleport (place search, BR map) | M / — | ok: wrist menu (#437), hand-held map with point and pull (#439) | keep |
-| the place search's body (#2039) | Page Up / Page Down, the ‹ › buttons / LB / RB | ok: the ‹ › buttons with the ray, LB / RB through `XrPad`; the hand map steps on the body you are on | keep |
+| teleport (place search, BR map) | M / — | ok: wrist menu (#437); the phone's hologram (#1827, was #439's hand-held map): fingertip pick, the glass's Travel | keep |
+| the place search's body (#2039) | Page Up / Page Down, the ‹ › buttons / LB / RB | ok: the ‹ › buttons with the ray, LB / RB through `XrPad`; the hologram shows the Earth only | keep |
 | help / debug | F1 F9 / — | help: wrist menu (#437); debug: gap | debug in the wrist menu for admins |
 | traffic endpoints (#971) | debug menu (F9): mouse / — | gap, as the rest of the debug menu | with the debug menu |
 | playtest_panel (Debug `--playtest`, #751) | F10 / L3 + R3 | ok: both stick clicks (XrPad), the panel on the XrUi screen; typing to Claude: gap (no keyboard) | the laser key grid planned for the chat |
