@@ -172,6 +172,12 @@ public partial class FootPlayer
         var y = (Vector3.Up - z * z.Dot(Vector3.Up)).Normalized();
         var x = y.Cross(z);
         var basis = new Basis(x, y, z);
+        // the Map app's hologram (#1827): the phone lies flat in the hand, the relief above it
+        if (_holoT > 0f && IsMultiplayerAuthority() && !Npc)
+        {
+            basis = FlatPhone(basis);
+            (x, y, z) = (basis.X, basis.Y, basis.Z);
+        }
         if (IsMultiplayerAuthority() && !Npc)
         {
             float t = (float)GameClock.Now;
@@ -215,6 +221,13 @@ public partial class FootPlayer
         StepPhone(dt);
         if (_camera == null) return;
         StepPhoneViewmodel(dt);
+        // the Map app's hologram (#1827): the camera over the shoulder onto the relief above the flat phone
+        if (HoloLens(dt))
+        {
+            _eyesT = Mathf.MoveToward(_eyesT, 0f, dt / 0.3f);
+            ApplyPhoneEyes(0f, 0f);
+            return;
+        }
         // a suit's eyes (#2178): the open phone is seen reflected in them, not over the shoulder or in the corner
         bool eyes = PhoneInEyes;
         _eyesT = Mathf.MoveToward(_eyesT, eyes && PhoneEyesWanted ? 1f : 0f, dt / 0.3f);
@@ -361,7 +374,9 @@ public partial class FootPlayer
             // (with the big map up it is back, small, once the camera has eased home, #1826)
             && !(PhoneState == PhoneOpenState && _thirdPerson && !_borrowedThird && (PhoneShoulderOn || PhoneShoulder > 0.02f))
             // a suit's eyes replace it open (#2178); folded, and with the big map up, it stays
-            && !(PhoneState == PhoneOpenState && PhoneInEyes && (PhoneEyesWanted || _eyesT > 0.02f));
+            && !(PhoneState == PhoneOpenState && PhoneInEyes && (PhoneEyesWanted || _eyesT > 0.02f))
+            // the hologram's view has the phone flat in the hands, seen over the shoulder (#1827)
+            && !PhoneHoloOn && _holoT <= 0.001f;
         // in first person the in-world copy would show twice (and float where the hidden body's hand is)
         HideWorldPhone(want && !_thirdPerson);
         if (!want)

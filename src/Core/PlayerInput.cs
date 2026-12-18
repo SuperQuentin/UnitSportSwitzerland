@@ -317,6 +317,8 @@ public partial class PlayerInput : Node
     public const string MapTool = "map_tool";
     /// <summary>Map screen: jump to the place search box.</summary>
     public const string MapSearch = "map_search";
+    /// <summary>The phone's Map app: the hologram relief over the phone, or back to the flat map (#1827). H, or the pad's Y; a menu action, the phone takes it only on the Map.</summary>
+    public const string MapHologram = "map_hologram";
 
     /// <summary>Which hotbar slot action <paramref name="e"/> presses (0-based), or -1.</summary>
     public static int SlotPressed(InputEvent e)
@@ -410,7 +412,7 @@ public partial class PlayerInput : Node
     {
         get
         {
-            if (Blocked) return Vector2.Zero;
+            if (Blocked || StickLookTaken) return Vector2.Zero;
             var v = Input.GetVector(NLookLeft, NLookRight, NLookUp, NLookDown);
             float m = v.Length();
             if (m < 1e-4f) return Vector2.Zero;
@@ -420,6 +422,12 @@ public partial class PlayerInput : Node
             return v;
         }
     }
+
+    /// <summary>The right stick works something else than the view (the phone's hologram turns and zooms with it, #1827): <see cref="LookRate"/> is zero.</summary>
+    public static bool StickLookTaken { get; set; }
+
+    /// <summary>The right stick as it is (-1..1, x right, y down), for what takes it from the view (<see cref="StickLookTaken"/>).</summary>
+    public static Vector2 LookStick => Blocked ? Vector2.Zero : Input.GetVector(NLookLeft, NLookRight, NLookUp, NLookDown);
 
     /// <summary>Held, for buttons. For an axis-bound action it means past the deadzone (a wheel's pedal: half way).</summary>
     public static bool Held(string action) =>
@@ -876,6 +884,7 @@ public partial class PlayerInput : Node
         Bind(MapZoomOut, Keys(Key.Minus), Button(JoyButton.LeftShoulder));
         Bind(MapTool, Keys(Key.T), Button(JoyButton.Y));
         Bind(MapSearch, Keys(Key.F), Button(JoyButton.X));
+        Bind(MapHologram, Keys(Key.H), Button(JoyButton.Y));
 
         // Godot's built-in UI actions map the D-pad but not the face buttons, so a pad could
         // walk a menu's focus and never press anything. A confirms and B backs out, as on
