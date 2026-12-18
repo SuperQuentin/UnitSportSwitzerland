@@ -1407,7 +1407,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
             () => emotes));
         AddChild(new Ui.InviteToasts());
         // the phone (#889): Up on foot, or the quick menu's Phone
-        AddChild(new Phone.PhoneController(() => _onFoot ? LocalPlayer : null, () => MenuOpen?.Invoke() == true || _places is { IsOpen: true },
+        AddChild(new Phone.PhoneController(() => _onFoot ? LocalPlayer : null, () => MenuOpen?.Invoke() == true || _places is { IsOpen: true } || ShootingRange.RangeSession.Held,
             () => _places, () => GetNodeOrNull<Net.ChatManager>(Net.ChatManager.NodeName)));
         if (Items.InventoryUiProbe.Requested) AddChild(new Items.InventoryUiProbe(items));
         if (Loot.LootSyncProbe.Role != null) AddChild(new Loot.LootSyncProbe(items, origin));
@@ -3154,6 +3154,19 @@ public partial class ClientWorld : Node3D, IOriginContainer
                     yield return (PlayerInput.AimItem, "Hold to aim");
                     yield return (PlayerInput.UseItem, "Shoot, while aiming");
                     yield return (PlayerInput.Sprint, "Hold your breath");
+                    // the sights (#2498), with the setting on: one row per axis showing both keys; a phone's buttons are one each, so four rows there
+                    if (GameSettings.Current.SightDrift && TouchControls.Shown)
+                    {
+                        yield return (PlayerInput.SightLeft, "Hits left");
+                        yield return (PlayerInput.SightRight, "Hits right");
+                        yield return (PlayerInput.SightUp, "Hits up");
+                        yield return (PlayerInput.SightDown, "Hits down");
+                    }
+                    else if (GameSettings.Current.SightDrift)
+                    {
+                        yield return (PlayerInput.SightLeft + "/" + PlayerInput.SightRight, "Move hits left / right");
+                        yield return (PlayerInput.SightDown + "/" + PlayerInput.SightUp, "Move hits down / up");
+                    }
                 }
                 if (lane.Phase != ShootingRange.RangePhase.Series) yield return (PlayerInput.Jump, lane.Phase == ShootingRange.RangePhase.Done ? "New sighting shots" : "Start the series of 10");
                 yield return (PlayerInput.InteractMount, "Leave the lane");

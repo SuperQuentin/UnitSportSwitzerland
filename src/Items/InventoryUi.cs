@@ -649,7 +649,9 @@ public partial class InventoryUi : CanvasLayer
             : worn ? $"Nothing on your {part}. Clothes found in wardrobes go here, and everyone sees them."
             : slot < Inventory.HotbarSize ? "Whatever is here can be in your hand." : "Room for anything you find.";
         _infoBlurbScroll.ScrollVertical = 0;
-        _infoValue.Text = def is { Value: > 0 } ? $"Worth about {def.Value * stack.Count:0.#} CHF" : "";
+        // a gun is its own object: its number is shown with its worth, and nothing else of it is hidden (#2498)
+        string number = !stack.IsEmpty && Guns.IsGun(stack.Id) && stack.Data != null ? $"No. {stack.Data}" : "";
+        _infoValue.Text = (def is { Value: > 0 } ? $"Worth about {def.Value * stack.Count:0.#} CHF" : "") + (number.Length > 0 && def is { Value: > 0 } ? "  ·  " : "") + number;
         _useButton.Disabled = def?.Use is not (ItemUse.Consume or ItemUse.Wear or ItemUse.Print or ItemUse.Bag or ItemUse.Open);
         _useButton.Text = def?.Use is ItemUse.Bag or ItemUse.Wear
             ? slot == Inventory.BagSlot || worn ? "Take off" : "Wear"
@@ -1056,7 +1058,8 @@ public partial class InventoryUi : CanvasLayer
             : def.Use == ItemUse.Bag && Inv.Bag.IsEmpty ? "\nShift+click to wear it"
             : Inventory.WornOn(stack) is var ws && ws != Avatar.WearSlot.None && Inv.WornIn(ws).IsEmpty ? "\nShift+click to wear it"
             : _hover >= Inventory.HotbarSize ? "\n1–6 swap into hotbar · Shift+click to hotbar" : "\nShift+click to pack";
-        _tooltipText.Text = $"{def.Name}{count}\n{InputHints.Format(def.Blurb)}{worth}{swap}";
+        string number = Guns.IsGun(stack.Id) && stack.Data != null ? $"\nNo. {stack.Data}" : "";
+        _tooltipText.Text = $"{def.Name}{count}\n{InputHints.Format(def.Blurb)}{worth}{number}{swap}";
         _tooltip.ResetSize();
         var size = _tooltip.Size;
         var at = _cursor + new Vector2(18, 18);

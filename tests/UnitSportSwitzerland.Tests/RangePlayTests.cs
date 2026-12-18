@@ -244,12 +244,12 @@ public class RangePlayTests(ITestOutputHelper output)
     public void The_lent_gun_never_touches_an_inventory()
     {
         // what is not in the inventory cannot be dropped, stored, traded, transferred, saved or displaced (a full pack included): of everything that can change an
-        // inventory, the range's code calls one thing, a round taken for the player's OWN gun
+        // inventory, the range's code calls one thing, a round taken for the player's OWN gun; it only reads the stack in hand (its serial number, #2498)
         foreach (var file in new[] { "RangeSession", "RangeService", "RangeBook", "RangeHud", "RangeAim" })
         {
             string code = Source($"ShootingRange/{file}.cs");
             var calls = System.Text.RegularExpressions.Regex.Matches(code, @"(?:pack|[Ii]nventory)[!?]?\.(\w+)").Select(m => m.Groups[1].Value).Distinct().Order();
-            Assert.Equal(file == "RangeSession" ? ["Contains", "HeldId", "Size", "TakeOne"] : [], calls);
+            Assert.Equal(file == "RangeSession" ? ["Contains", "Held", "HeldId", "Size", "TakeOne"] : [], calls);
         }
         string session = Source("ShootingRange/RangeSession.cs");
         Assert.Contains("if (!state.Borrowed && !SpendOwn(weapon)) return false;", session);

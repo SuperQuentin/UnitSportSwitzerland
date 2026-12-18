@@ -472,6 +472,9 @@ public sealed class GameSettings
     /// <summary>The item in hand is put away after a few idle seconds (#1369, <see cref="Items.ItemController.AutoHolsterSeconds"/>).</summary>
     public bool AutoHolster { get; set; } = true;
 
+    /// <summary>A gun's sights drift lightly and a gun new to the player is out of adjustment; off is every gun always centred, the clicks neither used nor changed and kept for when it is on again (#2498, "Sight drift: light / off").</summary>
+    public bool SightDrift { get; set; } = true;
+
     /// <summary>The on-foot camera over the left shoulder instead of the right; <c>swap_shoulder</c> flips it in game (#460).</summary>
     public bool LeftShoulder { get; set; }
 

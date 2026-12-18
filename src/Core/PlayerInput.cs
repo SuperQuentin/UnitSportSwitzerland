@@ -226,6 +226,8 @@ public partial class PlayerInput : Node
     /// <summary>Hold on foot outdoors to collect stone, water or firewood (<see cref="Loot.Gathering"/>).</summary>
     public const string Gather = "gather";
     public const string AimItem = "aim_item";
+    /// <summary>At a held shooting-range lane only (#2498): one click of the sights, the hits one ring left / right / up / down.</summary>
+    public const string SightLeft = "sight_left", SightRight = "sight_right", SightUp = "sight_up", SightDown = "sight_down";
     public const string Inventory = "inventory";
     public const string QuickWheel = "quick_wheel";
     /// <summary>
@@ -809,6 +811,12 @@ public partial class PlayerInput : Node
         Bind(TelescopePrev, Keys(Key.Left), Button(JoyButton.X));
         Bind(TelescopeInfo, Keys(Key.Up), Button(JoyButton.Y));
         Bind(AimItem, Mouse(MouseButton.Right), Button(JoyButton.LeftShoulder));
+        // the sights at a shooting-range lane (#2498): the arrows and the D-pad, read only while a lane is held (RangeSession), where the
+        // phone (Up), the emote wheel (D-pad up) and the VR snap turn make way
+        Bind(SightLeft, Keys(Key.Left), Button(JoyButton.DpadLeft));
+        Bind(SightRight, Keys(Key.Right), Button(JoyButton.DpadRight));
+        Bind(SightUp, Keys(Key.Up), Button(JoyButton.DpadUp));
+        Bind(SightDown, Keys(Key.Down), Button(JoyButton.DpadDown));
         Bind(Inventory, Keys(Key.I, Key.Tab), Button(JoyButton.Back));
         Bind(QuickWheel, Keys(Key.X), Button(JoyButton.DpadLeft));
         // B only looks behind when mounted; D-pad up is the engine in a vehicle and turns the

@@ -269,7 +269,8 @@ public partial class ItemController : Node
         player.HeldRadio = radio >= 0 ? _inventory[radio].Data ?? "" : "";
         player.BackItemId = radio >= 0 && _inventory.HeldId != ItemId.Radio ? (int)ItemId.Radio : 0;
         var visual = player.GetNodeOrNull<HeldItemVisual>("HeldItem");
-        if (visual != null) visual.HeldData = _inventory.Held.Data;
+        // a gun's data is its serial number: it changes nothing about how the gun looks (#2498)
+        if (visual != null) visual.HeldData = Guns.IsGun(_inventory.HeldId) ? null : _inventory.Held.Data;
 
         // switching item mid-animation cancels it (once the effect has landed, the item may be gone: let it finish)
         if (_useBusy && (visual == null || !visual.OneShotActive || (!_usePeaked && _inventory.HeldId != _useItem)))

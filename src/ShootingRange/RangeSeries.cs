@@ -28,6 +28,11 @@ public sealed class RangeSeries
 
     public int Total => Sum(_marks);
 
+    /// <summary>Whether a shot taken in this phase counts: the one question "is a scored shot under way" is asked here (#2498), so a programme with several stages, some with no sighting shots, changes it in one place.</summary>
+    public static bool Scores(RangePhase phase) => phase == RangePhase.Series;
+
+    public bool Scored => Scores(Phase);
+
     public static int Sum(IReadOnlyList<RangeMark> marks)
     {
         int sum = 0;

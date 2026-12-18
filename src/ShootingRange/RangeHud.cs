@@ -13,7 +13,7 @@ namespace UnitSport.ShootingRange;
 /// </summary>
 public partial class RangeMonitor : Control
 {
-    private const float PanelWidth = 264, Pad = 16, FaceR = 112;
+    private const float PanelWidth = 264, Pad = 16, FaceR = 80;
 
     private static readonly Color Paper = new(0.93f, 0.90f, 0.78f), Ink = new(0.07f, 0.07f, 0.08f), Line = new(0.45f, 0.43f, 0.36f), LineOnBlack = new(0.55f, 0.55f, 0.55f);
 
@@ -21,11 +21,11 @@ public partial class RangeMonitor : Control
     private readonly string[] _numbers = Enumerable.Range(1, RangeSeries.Shots).Select(i => i.ToString(CultureInfo.InvariantCulture)).ToArray();
     private LaneState? _state;
     private RangeLayout? _layout;
-    private string _title = "", _phase = "", _total = "", _of = "", _last = "", _left = "", _best = "";
+    private string _title = "", _phase = "", _total = "", _of = "", _last = "", _left = "", _best = "", _gun = "", _sights = "", _group = "", _notice = "";
     private Vector2? _aim;
 
     /// <summary>What the monitor says now (checks).</summary>
-    public string Text => string.Join(" | ", new[] { _title, _phase, _total + " " + _of, _last, _left, _best }.Where(s => s.Trim().Length > 0));
+    public string Text => string.Join(" | ", new[] { _title, _phase, _total + " " + _of, _last, _left, _best, _gun, _sights, _group, _notice }.Where(s => s.Trim().Length > 0));
 
     public RangeMonitor()
     {
@@ -35,8 +35,17 @@ public partial class RangeMonitor : Control
         Visible = false;
     }
 
+    /// <summary>The gun's number, the clicks set, how far the group sits from the middle and the notice that the sights may have moved (#2498); drawn again only when one changed.</summary>
+    public void Sights(string gun, string sights, string group, string notice)
+    {
+        if (gun == _gun && sights == _sights && group == _group && notice == _notice) return;
+        (_gun, _sights, _group, _notice) = (gun, sights, group, notice);
+        QueueRedraw();
+    }
+
     public void Close()
     {
+        (_gun, _sights, _group, _notice) = ("", "", "", "");
         _state = null;
         _aim = null;
         Visible = false;
@@ -71,11 +80,12 @@ public partial class RangeMonitor : Control
     public override void _Draw()
     {
         if (_state == null || _layout == null) return;
-        float height = 24 + 20 + 10 + FaceR * 2 + 28 + (_last.Length > 0 ? 22 : 0) + (_best.Length > 0 ? 18 : 0) + 14;
+        float height = 24 + 20 + 10 + FaceR * 2 + 28 + (_last.Length > 0 ? 22 : 0) + (_best.Length > 0 ? 18 : 0) + (_sights.Length > 0 ? 18 : 0) + (_group.Length > 0 || _notice.Length > 0 ? 18 : 0) + 14;
         var box = new Rect2(Size.X - PanelWidth - 16, 56, PanelWidth, height);
         DrawStyleBox(_glass, box);
         float x = box.Position.X + Pad, y = box.Position.Y + 24, w = PanelWidth - 2 * Pad;
         DrawString(UiTheme.Bold, new Vector2(x, y), _title, HorizontalAlignment.Left, w, UiTheme.FontBody, UiTheme.Text);
+        if (_gun.Length > 0) DrawString(UiTheme.Font, new Vector2(x, y), _gun, HorizontalAlignment.Right, w, UiTheme.FontTiny, UiTheme.TextDim);
         DrawString(UiTheme.Font, new Vector2(x, y += 20), _phase, HorizontalAlignment.Left, w, UiTheme.FontSmall, _state.Phase == RangePhase.Series ? UiTheme.Amber : UiTheme.TextDim);
         var c = new Vector2(box.Position.X + PanelWidth / 2, y + 10 + FaceR);
         DrawFace(c);
@@ -89,6 +99,10 @@ public partial class RangeMonitor : Control
             DrawString(UiTheme.Font, new Vector2(x, y), _left, HorizontalAlignment.Right, w, UiTheme.FontSmall, UiTheme.Text);
         }
         if (_best.Length > 0) DrawString(UiTheme.Font, new Vector2(x, y += 18), _best, HorizontalAlignment.Left, w, UiTheme.FontSmall, UiTheme.TextDim);
+        if (_sights.Length > 0) DrawString(UiTheme.Font, new Vector2(x, y += 18), _sights, HorizontalAlignment.Left, w, UiTheme.FontSmall, UiTheme.Text);
+        // the notice that the sights moved takes the group's line: the group is empty then (#2498)
+        if (_notice.Length > 0) DrawString(UiTheme.Font, new Vector2(x, y += 18), _notice, HorizontalAlignment.Left, w, UiTheme.FontSmall, UiTheme.Amber);
+        else if (_group.Length > 0) DrawString(UiTheme.Font, new Vector2(x, y += 18), _group, HorizontalAlignment.Left, w, UiTheme.FontSmall, UiTheme.Text);
     }
 
     private void DrawFace(Vector2 c)

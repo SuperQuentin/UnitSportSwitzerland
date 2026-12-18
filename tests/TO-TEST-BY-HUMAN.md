@@ -2113,6 +2113,17 @@ The London store republished after #2443, Cartoon, `--date 2027-07-15 --time 13`
 - [ ] Walk across a merged arm: one crosswalk per arm, the median's kerb no wall to step over.
 - [ ] Ride a bike along Upper Queen Street or Pond Mills Road: painted bike lanes; elsewhere no bike path that OSM does not map.
 
+## Shooting ranges: gun serial numbers and sight correction (PR [#2500](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2500), [#2498](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2498))
+
+At a real range (a window, Cartoon, then PS1), with the lent gun and with a pistol or rifle of your own:
+- [ ] Open the inventory and hover a gun → its number ("No. XXXX-XXXX-XXXX") in the details and the tooltip; two pistols have two numbers; drop one, pick it up again → the same number
+- [ ] Take a lane and fire a few sighting shots with no clicks → the group is 6 to 9 rings off the middle and the monitor says which way ("Group: 7 right, 4 down of centre"); the first shot may miss the card: "Last shot off the card, high right"
+- [ ] Click the other way with the arrows (pad: the D-pad; VR: the right stick) → one ring a click, a small tick and a short rumble, "Sights: 7 left, 4 up", the group centres; the phone does not come out on Up, the emote wheel does not open on D-pad up
+- [ ] Get up, walk away, take the same lane again → the sights are as you left them; take it with another gun → that one is fully out again
+- [ ] Come back after 10 minutes, or from another range → "Sights may have moved" in amber on the group line and the group is 1 to 2 rings off; stay 20 minutes at a lane → about a ring; a scored series is never changed under you
+- [ ] Settings > Gameplay > Sight drift: Off → a new gun hits where you aim, the clicks still work
+- [ ] The 4 key rows in the lane's key list read well on the pad and in the headset; the monitor's extra lines fit the panel on a small window and in VR
+
 ## Ontario 400-series interchange ([#2488](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2488))
 
 In a window on the test region (`--frame flat --chunks <region> --origin 2912000,1331000`), Cartoon, `--date 2027-07-15 --time 12`:
