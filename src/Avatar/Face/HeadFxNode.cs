@@ -28,6 +28,9 @@ public partial class HeadFxNode : Node3D
     /// <summary>What it shows now.</summary>
     public HeadFx Shown { get; private set; }
 
+    /// <summary>The visual layers the quads were last put on (<c>FootPlayer.ShowHeadFx</c>): the own-body layer in the owner's eye view (#2495).</summary>
+    public uint DrawLayers { get; set; } = 1u;
+
     /// <summary>The glyph rows of the atlas, in its order.</summary>
     private enum Glyph { Exclaim, Question, Z, Heart, Puff, Sparkle, Note, Notes, Flake, Star, Line }
 

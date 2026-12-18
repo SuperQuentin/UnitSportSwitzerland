@@ -610,6 +610,7 @@
 382.9	Figures / Skinned - Dancing
 1277	Figures / Skinned - Dress, seated
 382.8	Figures / Skinned - Driving
+385.3	Figures / Skinned - Lying behind a rifle
 200.8	Figures / Skinned - Robe, running
 3454.2	Figures / Skinned - Ruffle, running
 382.9	Figures / Skinned - Sprinting
@@ -697,6 +698,23 @@
 1514.3	Furniture / VendingMachine
 20	Furniture / WashingMachine
 144	Furniture / WaterTank
+25	Furniture / Decor - Plant 0
+16	Furniture / Decor - Plant 1
+11.5	Furniture / Decor - Vase sea
+11.5	Furniture / Decor - Vase terracotta
+11.5	Furniture / Decor - Vase forest
+11.5	Furniture / Decor - Vase plum
+11.5	Furniture / Decor - Vase sand
+11.5	Furniture / Decor - Vase slate
+10.5	Furniture / Curtains
+11.5	Furniture / Vase
+25	Furniture / PlantBig
+10.5	Furniture / Decor - Curtains forest
+10.5	Furniture / Decor - Curtains plum
+10.5	Furniture / Decor - Curtains sand
+10.5	Furniture / Decor - Curtains sea
+10.5	Furniture / Decor - Curtains slate
+10.5	Furniture / Decor - Curtains terracotta
 6095.4	Interiors / Arcade
 6643.1	Interiors / Bowling centre - Bowl bar
 12989.1	Interiors / Bowling centre - Two levels
@@ -1556,3 +1574,23 @@
 # #2178 models merged after #2310's update: the figure's own head under the phone pose, a hooked ear's own layers; for #2178 to check
 419.5	Figures / Holding - PhoneOpenDown
 5.4	Fursuits / Ears - Hooked
+# #2548 models merged without a line. The story cast are shared skinned figures: their own face bands and hair caps (5-7 mm, accepted kinds),
+# and the clothes' accepted layers (Striped long-sleeve 2633, Jeans 518, Quiff hair 502 above), nothing of their own: not reworked here.
+# Anna's also hold her five jackdaws (the birds' own Western Jackdaw mesh, 25 cm² each, accepted at 103 above); her bench is clean now.
+2447.3	Story cast / Anna Imboden (92)
+2682.3	Story cast / Anna Imboden standing
+2463.5	Story cast / Bruno Eyer (67)
+513.5	Story cast / Corinne Bregy (38)
+223.3	Story cast / Dr. Mirjam Lenz (41)
+186.6	Story cast / Edith Zumthurm (55)
+649.6	Story cast / Hans-Ulrich Gisler (78)
+169.6	Story cast / Lina Imboden (33)
+725.3	Story cast / Remo Ruppen (35)
+420.3	Story cast / Sepp Kalbermatten (64)
+# The tin's dented corner: a 3 cm box 3 mm proud of the tin's own faces, 11 cm² in all on a hand-long tin
+11.3	Story cast / The aluminium tin
+11.3	Unlisted / StoryCastLooks.BuildTin
+# The Ontario poles under the cobra heads: their own bottoms (pole and collar or base) share the ground plane, buried 0.3 m in the world; the same
+# faces as the accepted Ontario furniture - LightSingle and WoodPoleLight lines
+390.1	World / Street lights - CobraSteel
+729	World / Street lights - CobraDavit

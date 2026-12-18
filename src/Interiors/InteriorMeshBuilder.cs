@@ -1095,8 +1095,15 @@ public static partial class InteriorMeshBuilder
             or FurnitureType.DanceFloor
             // #1285: what hangs on a toilet's walls, and the signs over its doorways
             or FurnitureType.HandDryer or FurnitureType.GrabRail or FurnitureType.WcSignWomen or FurnitureType.WcSignMen
-            or FurnitureType.WcSignAll or FurnitureType.WcSignAccessible);
+            or FurnitureType.WcSignAll or FurnitureType.WcSignAccessible)
+            // #2486: a custom interior's decor is hung, set down or slight; only the aquarium's cabinet stops a body
+            && !DecorLook.IsSoft(p.Type);
         if (solid) CollisionBox(s, at, basis, new Vector3(-w, 0, -d), new Vector3(w, H, d));
+        if (DecorLook.Is(p.Type) || p.Type == FurnitureType.Rug && p.Look != 0)
+        {
+            DecorPiece(s, p, at, basis);
+            return;
+        }
         if (IsVenuePiece(p.Type))
         {
             VenuePiece(s, p, at, basis);

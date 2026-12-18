@@ -94,6 +94,7 @@ Replaced the #394 face atlas (16×16 pixel faces drawn from text). Plan: `docs/p
   for a held face), a radio dance's or a selfie's; then none. Blinks and glances keep running where the eyes
   allow. Drawn wherever the walker's face is (on foot, swimming, climbing, sitting); a rider's or driver's figure
   is part of its vehicle's mesh, with no face uniforms of its own, so nothing shows there. Over the head: `head-fx`.
+- **First person (#2495)**: the owner cannot see their own face, so a held face brings up a mirror window at the bottom left, `avatar/face-mirror`; while it is up the face looks at its lens.
 - Check: `--avatars 2 <png> --bodies expressions3|expressions4 --view 180` (all 41, big eyes; `5|6` small
   eyes; `expressions|expressions2` keep the 15 from before); `--resolution 2400x1350` before `--` for detail.
 - **Fursuit eyes and expressions (#2178 x #2168)**: kemono round and toon pie eyes are huge, so an expression grows

@@ -24,6 +24,7 @@ public static partial class InteriorGenerator
         Take(DiningPieces);
         Take(ToiletPieces);
         Take(ConPieces);
+        Take(DecorPieces);
         var room = new RoomPlan { X1 = 8, Z1 = 8 };
         foreach (var type in Enum.GetValues<RoomType>())
         {

@@ -175,7 +175,7 @@ public static partial class InteriorValidator
                 if (p.Type is not (FurnitureType.Rug or FurnitureType.Dais
                         or FurnitureType.ShowroomPlinth or FurnitureType.FloorMarking or FurnitureType.Confetti
                         or FurnitureType.CarLift or FurnitureType.BoothDeck or FurnitureType.ServiceSteps)
-                    && p.Lift < 1.5f)
+                    && !DecorLook.Overlays(p.Type) && p.Lift < 1.5f)
                 {
                     foreach (var o in room.Openings.Where(o => o.Kind is OpeningKind.Door or OpeningKind.Entry or OpeningKind.Arch))
                         if (Doorway(room, o).Overlaps(rect)) errors.Add($"{p.Type} on floor {p.Floor} blocks a doorway");

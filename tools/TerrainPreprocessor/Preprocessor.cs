@@ -98,7 +98,7 @@ public static partial class Preprocessor
                 case "--no-hash" or "--manifest-hash" or "--osm-check" or "--fields-check" or "--export-route-keys"
                     or "--dem-check" or "--rgealti-check" or "--dem-probe"
                     or "--osm-overlay" or "--motorway-signs" or "--landings-file" or "--airports-file" or "--sitg-signs"
-                    or "--pois" or "--pois-file" or "--poisstats" or "--wikidata" or "--venues" or "--givers" or "--npc-areas" or "--transit" or "--transit-check"
+                    or "--pois" or "--pois-file" or "--poisstats" or "--wikidata" or "--venues" or "--shooting-ranges" or "--givers" or "--npc-areas" or "--transit" or "--transit-check"
                     or "--addresses":
                     return false;
             }
@@ -195,7 +195,7 @@ public static partial class Preprocessor
         // castles (#859): which solids of the built tiles are castles, into a C# list the game compiles in
         string? castlesFile = null;
         // venues (#1232): bowling centres, cinemas, arcades, restaurants and bars from OSM, into venues.tsv.gz the game embeds
-        string? venuesFile = null;
+        string? venuesFile = null, shootingRangesFile = null;
         string? shopsFile = null;
         string? streetTreesFile = null;
         // errand givers (#1339): post offices, dairies, Beizen and farms from OSM and the built tiles, into givers.tsv.gz the game embeds
@@ -271,6 +271,7 @@ public static partial class Preprocessor
                 case "--airports-file": airportsFile = args[++i]; break;
                 case "--castles": castlesFile = args[++i]; break;
                 case "--venues": venuesFile = args[++i]; break;
+                case "--shooting-ranges": shootingRangesFile = args[++i]; break;
                 case "--shops": shopsFile = args[++i]; break;
                 case "--streettrees": streetTreesFile = args[++i]; break;
                 case "--givers": giversFile = args[++i]; break;
@@ -433,6 +434,17 @@ public static partial class Preprocessor
                 return 2;
             }
             return VenueStage.Run(outDir, airportsOsm, venuesFile, jobs);
+        }
+
+        // ---- shooting ranges (#2407): swissTLM3D target lines with the firing line facing them
+        if (shootingRangesFile != null)
+        {
+            if (tlmGpkg == null || airportsOsm == null)
+            {
+                Console.Error.WriteLine("--shooting-ranges <shooting_ranges.tsv.gz> requires --tlm <swisstlm3d .gpkg> and --osm <switzerland .osm.pbf>");
+                return 2;
+            }
+            return ShootingRangeStage.Run(tlmGpkg, airportsOsm, shootingRangesFile, jobs);
         }
 
         // ---- NPC areas (#2346): neighbourhoods and localities with their figures, tags and descriptions

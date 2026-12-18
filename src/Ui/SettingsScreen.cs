@@ -127,6 +127,8 @@ public partial class SettingsScreen : Screen
                 v => $"{v:F0} W", "What you hold for an hour (your FTP / 0.95); above it a Simulation sprint drains your reserve");
             UiKit.ToggleRow(rows, "Third-person view", s.ThirdPerson, on => GameSettings.Current.ThirdPerson = on,
                 "Over the shoulder on foot, chase view mounted (V in game)");
+            UiKit.ToggleRow(rows, "Emote window", s.FaceMirror, on => GameSettings.Current.FaceMirror = on,
+                "In first person, a small window shows you while you make a face, emote or dance");
             UiKit.OptionRow(rows, "Hotbar", new[] { "Always", "Fade out", "Hidden" }, (int)s.Hotbar,
                 i => GameSettings.Current.Hotbar = (HotbarMode)i,
                 "Fade shows it a few seconds after a change; the item in hand stays in the bottom-right corner. Touch keeps it always");

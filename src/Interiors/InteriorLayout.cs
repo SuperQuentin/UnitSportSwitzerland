@@ -397,6 +397,10 @@ public enum FurnitureType
     StandingFan, ConDesk,
     // #2342 step 4: a dining chair with legs (a seat to sit on, drawn with the convention's pieces) and the pass-through counter of a kitchen hatch
     ConChair, ServingCounter,
+    // #2486: the decor of a custom interior (InteriorGenerator.Harmony, drawn by InteriorMeshBuilder.Decor): numbered from 400, so the
+    // members other branches add after Solid do not move them
+    Painting = 400, Curtains = 401, FloorLamp = 402, TableLamp = 403, Vase = 404, Candles = 405, WallClock = 406, WallShelf = 407,
+    Bowl = 408, Aquarium = 409, Cushions = 410, PlantBig = 411, RoundRug = 412, RunnerRug = 413,
 }
 
 public sealed class FurniturePlan
@@ -418,6 +422,12 @@ public sealed class FurniturePlan
     public float H { get; set; }
     /// <summary>Height of its base above the floor: an altar on the chancel step, a bell in its frame.</summary>
     public float Lift { get; set; }
+    /// <summary>
+    /// Which look a decor piece has (#2486): the low 4 bits pick its room's palette, the next 4 its shape or motif (a painting's picture, a plant's
+    /// species, a rug's pattern). 0 for everything else; left out of the JSON then.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public int Look { get; set; }
 }
 
 /// <summary>
@@ -667,7 +677,7 @@ public sealed class InteriorLayout
     public bool Matches(Building b, string group) =>
         Version == CurrentVersion && TriangleCount == b.TriangleCount && Group == group
         && Math.Abs(MinY - b.FloorY) < 0.01f && Math.Abs(MaxY - b.MaxY) < 0.01f
-        && (House ?? "") == HouseLayouts.HashFor(b.Egid);
+        && HouseLayouts.Current(b.Egid, House);
 
     /// <summary>Height of a floor's surface in the interior frame: the ground floor is 0, a cellar below it.</summary>
     public float FloorY(int floor) => (floor - Below) * StoreyHeight;

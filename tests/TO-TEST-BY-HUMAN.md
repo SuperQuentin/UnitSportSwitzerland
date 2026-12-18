@@ -7,6 +7,19 @@ Something to retest over and over belongs in the playtest suite instead (`tools/
 
 Format: `- [ ] what to do → what should happen` under the feature's heading, with its PR.
 
+## First person: the face mirror (PR [#2497](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2497), [#2495](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2495))
+
+In a window, first person, a Faces page of the emote wheel (hold B):
+- [ ] Pick a face → a small mirror slides up at the bottom left showing your face (and hearts, zzz... over it); it stays while the face lasts, about 2 s after, then slides down; picking another during that brings it back up smoothly
+- [ ] Wave, then a dance off the wheel, then E by a playing radio → the mirror shows the gesture from the waist up, the dances head to feet, for as long as they play; pick a face while dancing → it zooms in on the face, then back out
+- [ ] Settings › Gameplay › Emote window off → no window for a face, an emote or a dance; on again → it is back, and the choice survives a restart
+- [ ] Walk, run, jump and turn with the mirror up → the face stays still in it, only the shoulders move
+- [ ] With the chat open and the hotbar showing, the health bar low → the mirror covers none of them (a chat line may pass over its corner)
+- [ ] At night and against a wall, in snow → the face still reads; switch to third person (V) with the mirror up → it is gone at once; get in a car → gone
+- [ ] On a phone (or `--mobile`): the window sits above the left stick, inside the notch's safe area, and the stick still works under the thumb; try the left-handed layout (its action keys are at that corner too)
+- [ ] On a big-eared or big-headed fursuit and with a hat → the head fits, nothing cut off (the effects hide inside a big suit head: known, `avatar/head-fx`)
+- [ ] In VR → nothing appears and the face effects do not show over your own head
+
 ## Relief driver errands, trains (PR [#2449](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2449), [#2394](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2394))
 
 In a window on a server with the train lines (or offline with `--transit-dir` T1's lines), Lausanne (`--at 2537950,1152050 --date 2027-07-15 --time 12 --occasion none`):
@@ -2118,6 +2131,25 @@ Real tiles: `--frame flat --chunks X:/UnitSportSwitzerland/terrain_chunks --furc
 - [ ] Start the game once that is up, then look in `user://news` → the index and the cantons' packs are there; start again offline → no error, same packs
 - [ ] With a free `NEWS_OTD_KEY` → the log says "siri ok" with some facts; compare three lines with the real disruptions
 
+## Shooting ranges: targets, butts, aprons ([#2407](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2407), stage 2)
+
+- [ ] Walk to the 300 m / 50 m / 25 m facility at LV95 2559500,1186000 in Cartoon and PS1: a row of numbered target frames with a timber butt behind them stands at each range, and on the far side a pad with mats (300 m, 50 m) or tables (25 m), a canopy, numbers hung under it and a red flag
+- [ ] From the firing pad the lane numbers read the right way round, the faces are the ring faces, nothing floats and no part stands inside the ground
+- [ ] Walking into the posts, tables, butt and pole stops you; no trees stand on the pad, the butts or between pad and targets
+- [ ] On a hillside range the butt is missing where the slope already rises behind the faces
+- [ ] Where a longer range shoots over a nearer one (Jussy, LV95 2509770,1120823) the nearer butt is lower or gapped and some of its frames are missing: it still looks built that way, not broken
+- [ ] Petit-Lancy (2497509,1117037): the mapped wall ends cleanly either side of the 300 m lanes
+- [ ] Fly or drive past a range: it appears with its tile, once, and goes with it (no double butts where two tiles meet)
+
+## Shooting ranges: taking a lane and shooting a series ([#2407](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2407), stage 3)
+
+Petit-Lancy, `--at 2497509,1117037`: 300 m, 50 m and 25 m.
+- [ ] Mouse: take a 300 m lane, hold the aim, hold the breath and shoot ten with care; then ten as fast as the gun allows. About 85 to 95 against clearly less. The numbers so far are a simulation's
+- [ ] The same with a gamepad: the right stick is fine enough to hold the black through the sight
+- [ ] VR: lying at the lane the view is not sickening and not inside the mat; the hand's turn moves the cross on the monitor's target, slowly enough to aim, and the panel is readable
+- [ ] Two players side by side: each sees the other lying or standing, hears the shots, sees the marks appear and the score under the name
+- [ ] Take a lane with your own pistol or rifle and a few rounds: they are spent, then the range lends a gun, and your own is in your hand when you get up
+
 ## NPC language model download (PR [#2378](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2378), [#2377](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2377))
 
 Not offered to players until [#2345](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2345): run with `--npc-model-row` and a llama-server (`--npc-llama-server`) to see Settings > Data > NPC language model.
@@ -2197,3 +2229,11 @@ D: has no Engadin tiles. Launch with `--chunks` there, `--date 2027-07-15`.
 - `--no-engadin` brings back the chalets and kerbs (the before state).
 - The oriels (PR #2544): about half the old houses have a bay over the door on the first floor; it sits flush on its wall
   (no gap, no wall showing through), and never collides with a balcony or a sign.
+
+## Custom interiors (PR [#2487](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2487), [#2486](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2486))
+
+With a layout file of your own (`/building`, or `tools/building.sh edit <egid> <e> <n>`):
+- [ ] The local editor for a whole house: draw, drag, undo, change floors, save, reload → the file in `assets/custom_interiors/` matches what was drawn
+- [ ] On a server whose folder holds the file, two players enter the building → both see the same rooms, furniture and decor, and nobody walks through a wall
+- [ ] An exported build with the file in its pack → the custom interior, not the generated one
+- [ ] In VR and in the PS1 and Realistic styles, look at the decor (curtains, paintings, rugs, aquarium, plants) → no flicker, nothing floating or sunk into a wall

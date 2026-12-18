@@ -82,6 +82,12 @@ public partial class InteriorManager : Node3D, Core.IOriginContainer, Core.IOrig
         HouseLayouts.Warn = m => GD.PushWarning("[interior] " + m);
         HouseLayouts.Path = CmdArgs.Value("--house-layouts", notFlag: true)
             ?? (System.Environment.GetEnvironmentVariable("UNITSPORT_HOUSE_LAYOUTS") is { Length: > 0 } env ? env : null);
+        // custom interiors (#2486): opened by name from the project's folder, or the pack's (res:// reads from a pack);
+        // "--custom-interiors <dir>" points a check at a folder of its own
+        HouseLayouts.CustomDir = CmdArgs.Value("--custom-interiors", notFlag: true) ?? "res://assets/custom_interiors";
+        HouseLayouts.Read = p => p.StartsWith("res://", StringComparison.Ordinal)
+            ? Godot.FileAccess.FileExists(p) ? Godot.FileAccess.GetFileAsString(p) : null
+            : System.IO.File.Exists(p) ? System.IO.File.ReadAllText(p) : null;
     }
 
     public static InteriorManager? Instance { get; private set; }

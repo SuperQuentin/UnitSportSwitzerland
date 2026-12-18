@@ -59,7 +59,8 @@ public partial class InteriorManager
             ?? Occasions.Festivals.Furcon.FurconWalkLead.InteractionFor(p)
             ?? Occasions.Festivals.Chalanda.ChalandaGame.InteractionFor(p)
             ?? Occasions.Festivals.August1.August1Game.InteractionFor(p)
-            ?? Occasions.Festivals.Horn.HornGround.InteractionFor(p) ?? Occasions.Festivals.SteinGame.InteractionFor(p)) is { } outdoors) return outdoors;
+            ?? Occasions.Festivals.Horn.HornGround.InteractionFor(p) ?? Occasions.Festivals.SteinGame.InteractionFor(p)
+            ?? ShootingRange.RangeSession.InteractionFor(p)) is { } outdoors) return outdoors;
         outranks = Outranking.None;
         if (Vehicles.VehicleReach.Current != null) return null;
         // a building site's skip or materials faced (#627), a building's door; then another player looked
