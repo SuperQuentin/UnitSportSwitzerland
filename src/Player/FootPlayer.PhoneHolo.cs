@@ -54,7 +54,9 @@ public partial class FootPlayer
     {
         var ahead = MathX.Flat(-(_walker?.GlobalBasis.Z ?? GlobalBasis.Z));
         ahead = ahead.LengthSquared() > 1e-4f ? ahead.Normalized() : Vector3.Forward;
-        return steadyPhone * Phone.PhoneModel.InnerScreenCentre + Vector3.Up * Phone.PhoneHologram.Lift + ahead * 0.05f;
+        // a suit's big head beside the phone (#2178): the relief stands further out ahead, so a lens can see it clear of the head
+        float out_ = string.IsNullOrEmpty(FursuitCode) ? 0.05f : SuitHoloAhead;
+        return steadyPhone * Phone.PhoneModel.InnerScreenCentre + Vector3.Up * Phone.PhoneHologram.Lift + ahead * out_;
     }
 
     /// <summary>
@@ -68,12 +70,60 @@ public partial class FootPlayer
         ahead = ahead.LengthSquared() > 1e-4f ? ahead.Normalized() : Vector3.Forward;
         var right = ahead.Cross(Vector3.Up);
         const float K = 1.35f;
-        var lens = PhoneLensClearOfHead(at + (Vector3.Up * 0.6f + right * (0.42f * _shoulderSide) - ahead * 0.2f) * K, at, right * _shoulderSide);
+        var lens = HoloLensClearOfHead(at + (Vector3.Up * 0.6f + right * (0.42f * _shoulderSide) - ahead * 0.2f) * K, at, right * _shoulderSide);
         return new Transform3D(Basis.LookingAt(at - lens, Vector3.Up), lens);
     }
 
-    /// <summary>The lens's field of view on the hologram.</summary>
+    /// <summary>How far ahead of the glass the relief stands in a suit, m (0.05 without).</summary>
+    private const float SuitHoloAhead = 0.18f;
+
+    /// <summary>The lens's field of view on the hologram (a suit's lens, moved further out, narrows it: <see cref="_holoZoom"/>).</summary>
     internal const float HoloFov = PhoneFov;
+
+    /// <summary>How much further the lens stands from the relief than without a suit: the view narrows by it, so the relief keeps its size.</summary>
+    private float _holoZoom = 1f;
+
+    /// <summary>
+    /// A fursuit's big head (#2178) beside the shoulder lens crowds the hologram (#1827): like <see cref="PhoneLensClearOfHead"/>, but
+    /// the whole relief must clear the head, not a line to its middle, and the head must stay at the picture's edge at most. The lens
+    /// rises and moves out until the head's sphere seen from it lies outside a cone round the relief and most of the picture's half
+    /// width, then the view narrows by the longer way so the relief keeps the size it has without a suit.
+    /// </summary>
+    private Vector3 HoloLensClearOfHead(Vector3 lens, Vector3 at, Vector3 outward)
+    {
+        _holoZoom = 1f;
+        if (string.IsNullOrEmpty(FursuitCode) || _walker is not Avatar.SkinnedFigure { HasHead: true } figure) return lens;
+        var head = figure.HeadPose;
+        var centre = _walker.GlobalTransform * (head.Origin + head.Basis.Y * 0.8f);
+        const float HeadR = 0.32f, Relief = 0.26f, Margin = 0.05f, EdgeShare = 0.7f;
+        var size = GetViewport().GetVisibleRect().Size;
+        float aspect = size.Y > 0f ? size.X / size.Y : 16f / 9f;
+        // up, and away from the head across the relief: the head sits beside the phone, about level with the relief, so a lens
+        // further out along the same line never parts them; one higher and on the relief's far side from the head does
+        var away = MathX.Flat(at - centre);
+        away = away.LengthSquared() > 1e-4f ? away.Normalized() : Vector3.Zero;
+        var way = (Vector3.Up * 0.8f + outward * 0.45f + away * 0.2f).Normalized();
+        float before = lens.DistanceTo(at);
+        for (int step = 0; step < 40; step++)
+        {
+            var toAt = at - lens;
+            var toHead = centre - lens;
+            float dAt = toAt.Length(), dHead = toHead.Length();
+            if (dAt < 1e-3f || dHead <= HeadR) { lens += way * 0.06f; continue; }
+            float apart = toAt.AngleTo(toHead);
+            // the picture's half width at the view this lens would get (narrowed to keep the relief's size): the head beyond
+            // most of it, at most its edge in the picture
+            float zoom = Mathf.Max(dAt / Mathf.Max(before, 0.01f), 1f);
+            float halfWide = Mathf.Atan(aspect * Mathf.Tan(Mathf.DegToRad(HoloFov) * 0.5f) / zoom);
+            float need = Mathf.Max(Mathf.Atan(Relief / dAt) + Margin, halfWide * EdgeShare) + Mathf.Asin(HeadR / dHead);
+            if (apart >= need) break;
+            lens += way * 0.06f;
+        }
+        _holoZoom = Mathf.Max(lens.DistanceTo(at) / Mathf.Max(before, 0.01f), 1f);
+        return lens;
+    }
+
+    private float HoloFovNow => Mathf.RadToDeg(2f * Mathf.Atan(Mathf.Tan(Mathf.DegToRad(HoloFov) * 0.5f) / _holoZoom));
 
     /// <summary>
     /// The camera onto the hologram, after the frame's other phone camera has placed itself: true when it took the lens. Also puts
@@ -93,7 +143,7 @@ public partial class FootPlayer
         if (PhoneHoloNode is { } node && !node.GlobalPosition.IsEqualApprox(at)) node.GlobalPosition = at;
         _camera.GlobalTransform = _camera.GlobalTransform.InterpolateWith(HoloView(at), holo);
         _camera.Near = Mathf.Lerp(_phoneNear, 0.01f, holo);
-        _camera.Fov = Mathf.Lerp(_phoneFov, HoloFov, holo);
+        _camera.Fov = Mathf.Lerp(_phoneFov, HoloFovNow, holo);
         _phoneSeen.Origin = new Vector3(float.NaN, 0, 0);
         ShowBackdrop(0f, dt);
         return true;

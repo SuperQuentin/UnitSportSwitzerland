@@ -39,6 +39,8 @@ public sealed partial class PhoneHologram : Node3D
     private static readonly float[] Contours = [500f, 250f, 200f, 100f, 50f];
     /// <summary>The bands that blend in the client's own ground round the player.</summary>
     private const int LocalFromBand = 3;
+    /// <summary>The bands that read the terrain tiles' own heights (the closest: about 8 km of tiles, some 64 coarse ones).</summary>
+    private const int FineFromBand = Bands - 1;
     /// <summary>The client's ground: sampled this many a side, this far apart (m), full detail within the inner radius, none past the outer.</summary>
     private const int LocalN = 81;
     private const float LocalCell = 40f, LocalInner = 1100f, LocalOuter = 1550f;
@@ -648,6 +650,8 @@ public sealed partial class PhoneHologram : Node3D
         if (need) StartJob(band, p);
     }
 
+    private ulong _jobStarted;
+
     private void StartJob(int band, FootPlayer? p)
     {
         double shown = ShownM(band);
@@ -656,7 +660,17 @@ public sealed partial class PhoneHologram : Node3D
         HologramRelief.LocalHeights? local = band >= LocalFromBand && _local != null && p?.Origin is { } origin ? Fit(_local, area, p, origin) : null;
         _localStale = false;
         _jobBand = band;
-        _job = Task.Run(() => HologramRelief.Build(area, local));
+        _jobStarted = Time.GetTicksMsec();
+        // the closest band: the terrain tiles' own heights (the lattice's 500 m smooths every ridge and gully at a few km
+        // across). Asked here, on the main thread (the tile source's), read and built off it.
+        var loads = new List<Task<ChunkGrid?>>();
+        if (band >= FineFromBand && area.Lattice && p?.Terrain?.Content is { } tiles)
+            foreach (var id in HologramRelief.TilesOf(area)) loads.Add(tiles.LoadCoarseChunkAsync(id));
+        _job = Task.Run(async () =>
+        {
+            var fine = loads.Count > 0 ? await HologramRelief.TileHeights(loads).ConfigureAwait(false) : null;
+            return HologramRelief.Build(area, local, fine);
+        });
     }
 
     private void Commit(HologramRelief r, int band)
@@ -669,7 +683,7 @@ public sealed partial class PhoneHologram : Node3D
         SetHeights(_mat, r);
         _discShown = new Vector3(float.NaN, 0, 0);
         ApplyView();
-        GD.Print($"[hologram] built band {band}: {r.Grid}x{r.Grid}, {r.LocalNodes} nodes of the client's ground (#{Builds})");
+        GD.Print($"[hologram] built band {band}: {r.Grid}x{r.Grid}, {r.LocalNodes} nodes of the client's ground, {r.FineNodes} of the terrain tiles, {Time.GetTicksMsec() - _jobStarted} ms (#{Builds})");
     }
 
     /// <summary>Forces the next frame to build again (checks: the factor changed).</summary>

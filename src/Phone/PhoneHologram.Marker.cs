@@ -48,7 +48,8 @@ public sealed partial class PhoneHologram
             _label = new Label3D
             {
                 FontSize = 36, PixelSize = 0.00045f, Billboard = BaseMaterial3D.BillboardModeEnum.Enabled, NoDepthTest = true,
-                OutlineSize = 10, OutlineModulate = new Color(0.02f, 0.05f, 0.08f, 0.85f), Position = new Vector3(0f, Stem + 0.011f, 0f),
+                OutlineSize = 10, OutlineModulate = new Color(0.02f, 0.05f, 0.08f, 0.85f), Position = new Vector3(0f, Stem + 0.009f, 0f),
+                VerticalAlignment = VerticalAlignment.Bottom,
                 Modulate = new Color(0.92f, 0.97f, 1f), Visible = false,
             };
             AddChild(_label);

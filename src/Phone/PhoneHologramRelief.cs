@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using System.Threading.Tasks;
 using Godot;
 using UnitSport.Terrain;
 using UnitSport.Terrain.Format;
@@ -83,8 +85,12 @@ public sealed class HologramRelief
     /// <summary>The square's half side in model metres.</summary>
     public float HalfModel => (float)(Of.HalfM * Of.Units);
 
-    /// <summary>Builds the grid and the mesh arrays. Any thread; the relief lattice loads on first use (about half a second).</summary>
-    public static HologramRelief Build(Area a, LocalHeights? local)
+    /// <summary>
+    /// Builds the grid and the mesh arrays. Any thread; the relief lattice loads on first use (about half a second).
+    /// <paramref name="fine"/>: the terrain tiles' own heights at an LV95 point, metres above sea level, NaN where none
+    /// (<see cref="TileHeights"/>): the ridges, gullies and valley floors the 500 m lattice smooths away, for the closest band.
+    /// </summary>
+    public static HologramRelief Build(Area a, LocalHeights? local, Func<double, double, float>? fine = null)
     {
         int n = a.Grid + 1;
         var proj = new MapProjection(a.LatDeg, a.LonDeg);
@@ -92,7 +98,41 @@ public sealed class HologramRelief
         var lake = new float[n * n];
         var detail = new float[n * n];
         var relief = a.Lattice ? ProceduralWorld.Relief.Instance : null;
+        var fineH = fine != null && a.Lattice ? new float[n * n] : null;
         double cell = 2 * a.HalfM / a.Grid;
+        for (int j = 0; j < n; j++)
+        {
+            double y = a.HalfM - j * cell;
+            for (int i = 0; i < n; i++)
+            {
+                double x = -a.HalfM + i * cell;
+                int k = j * n + i;
+                float h = float.NaN;
+                if (relief != null || fineH != null)
+                {
+                    var (lat, lon) = proj.Inverse(x, y);
+                    var (e, nn) = SwissGeodesy.ToLv95(lat, lon);
+                    if (relief != null)
+                    {
+                        if (relief.InsideM(e, nn) >= 0)
+                        {
+                            h = (float)relief.Macro(e, nn);
+                            if (relief.LakeWeight(e, nn, out double level) > 0.5)
+                            {
+                                h = (float)level;
+                                lake[k] = 1f;
+                            }
+                        }
+                    }
+                    if (fineH != null) fineH[k] = fine!(e, nn);
+                }
+                heights[k] = h;
+            }
+        }
+        // the tiles' ground where they have it; the lattice's lakes stay flat at their level
+        if (fineH != null)
+            for (int k = 0; k < heights.Length; k++)
+                if (!float.IsNaN(fineH[k]) && lake[k] == 0f) heights[k] = fineH[k];
         float low = float.MaxValue, high = float.MinValue;
         int localNodes = 0;
         for (int j = 0; j < n; j++)
@@ -102,21 +142,7 @@ public sealed class HologramRelief
             {
                 double x = -a.HalfM + i * cell;
                 int k = j * n + i;
-                float h = float.NaN;
-                if (relief != null)
-                {
-                    var (lat, lon) = proj.Inverse(x, y);
-                    var (e, nn) = SwissGeodesy.ToLv95(lat, lon);
-                    if (relief.InsideM(e, nn) >= 0)
-                    {
-                        h = (float)relief.Macro(e, nn);
-                        if (relief.LakeWeight(e, nn, out double level) > 0.5)
-                        {
-                            h = (float)level;
-                            lake[k] = 1f;
-                        }
-                    }
-                }
+                float h = heights[k];
                 if (local != null)
                 {
                     float wx = (float)(local.Wx + local.A11 * x + local.A12 * y), wz = (float)(local.Wz + local.A21 * x + local.A22 * y);
@@ -138,10 +164,64 @@ public sealed class HologramRelief
         if (low > high) low = high = 0f;
         var r = new HologramRelief
         {
-            Of = a, Projection = proj, Heights = heights, BaseM = low, TopM = high, LocalNodes = localNodes,
+            Of = a, Projection = proj, Heights = heights, BaseM = low, TopM = high, LocalNodes = localNodes, FineNodes = fineH == null ? 0 : CountReal(fineH),
         };
         r.MakeArrays(lake, detail);
         return r;
+    }
+
+    /// <summary>The nodes the terrain tiles gave (checks, the build's log line).</summary>
+    public int FineNodes { get; private init; }
+
+    /// <summary>
+    /// The terrain tiles under an area (#1827), for <see cref="Build"/>'s <c>fine</c>: their coarse companions (a node every
+    /// 20 m), or the full tile decimated where a region has none. Asked on the calling thread (the main one: the tile source's),
+    /// awaited anywhere; a tile that fails or is missing is left out. Null with no tile at all.
+    /// </summary>
+    public static async Task<Func<double, double, float>?> TileHeights(List<Task<ChunkGrid?>> loads)
+    {
+        var grids = new Dictionary<TileId, ChunkGrid>();
+        foreach (var load in loads)
+        {
+            try
+            {
+                if (await load.ConfigureAwait(false) is { } g) grids[g.Id] = g.Stride == 1 ? g.Decimate(ChunkFormat.CoarseStride) : g;
+            }
+            catch (Exception)
+            {
+                // a tile that failed: the lattice stands there
+            }
+        }
+        if (grids.Count == 0) return null;
+        return (e, n) => grids.TryGetValue(TileId.FromLv95(e, n), out var g) ? (float)g.SampleMeshHeight(e, n) : float.NaN;
+    }
+
+    /// <summary>The terrain tiles an area covers (its LV95 box from its corners and edge middles).</summary>
+    public static List<TileId> TilesOf(Area a)
+    {
+        var proj = new MapProjection(a.LatDeg, a.LonDeg);
+        double minE = double.MaxValue, minN = double.MaxValue, maxE = double.MinValue, maxN = double.MinValue;
+        for (int sx = -1; sx <= 1; sx++)
+            for (int sy = -1; sy <= 1; sy++)
+            {
+                var (lat, lon) = proj.Inverse(sx * a.HalfM, sy * a.HalfM);
+                var (e, n) = SwissGeodesy.ToLv95(lat, lon);
+                minE = Math.Min(minE, e); maxE = Math.Max(maxE, e); minN = Math.Min(minN, n); maxN = Math.Max(maxN, n);
+            }
+        var ids = new List<TileId>();
+        var lo = TileId.FromLv95(minE, minN);
+        var hi = TileId.FromLv95(maxE, maxN);
+        for (int te = lo.E; te <= hi.E; te++)
+            for (int tn = lo.N; tn <= hi.N; tn++)
+                ids.Add(new TileId(te, tn));
+        return ids;
+    }
+
+    private static int CountReal(float[] hs)
+    {
+        int c = 0;
+        foreach (float h in hs) if (!float.IsNaN(h)) c++;
+        return c;
     }
 
     private static float SmoothStep(float from, float to, float x)
