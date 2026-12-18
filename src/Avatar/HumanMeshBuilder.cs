@@ -2303,14 +2303,12 @@ public static partial class HumanMeshBuilder
         }
         if (wrist.Y < headTop.Y - 0.01f && wrist.Y > headBase.Y - 0.08f)
         {
-            // round the head wherever the dance has put it (a head leant over a shoulder is not on the vertical through the origin)
-            var c = new Vector2((headBase.X + headTop.X) * 0.5f, (headBase.Z + headTop.Z) * 0.5f);
-            var h = new Vector2(wrist.X, wrist.Z) - c;
+            var h = new Vector2(wrist.X, wrist.Z);
             float len = h.Length();
             if (len < 0.15f)
             {
                 h = len < 1e-3f ? new Vector2(0f, 0.15f) : h / len * 0.15f;
-                wrist = new Vector3(c.X + h.X, wrist.Y, c.Y + h.Y);
+                wrist = new Vector3(h.X, wrist.Y, h.Y);
             }
         }
         return wrist;
