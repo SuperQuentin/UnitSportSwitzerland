@@ -30,6 +30,17 @@ In a window on a server with the train lines (or offline with `--transit-dir` T1
 - [ ] Take another card and do not drive it → about 90 s after the departure: "a substitute drives it. The card lapsed.", no pay, the AI train runs again
 - [ ] On the full-map server, a station outside the Lemanic region (Zurich HB, Bern) → its station master offers relief cards on the real lines there
 
+## Furry convention, phase 1 ([#2349](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2349), [#2342](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2342))
+
+Start with `--furcon` (or a date in the last week of October) on the X: tiles at Hasliberg Reuti; the headless check ran on the fixture only.
+- [ ] Walk round the hotel and the station square → the banner arch and the eight logo flags stand on the ground, clear of the hotel, the hostel and the cable car; say if any stands in a wall or a road.
+- [ ] Within 200 m of the hotel → the "FursPaws · now ..." line shows top left, does not overlap other HUD parts; it goes away further off.
+- [ ] Journal, Festival tab, by mouse, pad (D-pad to the button, A) and VR laser → "Travel to FursPaws" jumps to the square; online without free travel it is greyed with its reason.
+- [ ] Same tab, "Find your way", by mouse, pad, touch and VR laser → Track on the event on now and on a room from the list: the amber marker leads from the station square to the hotel's or hostel's door, then inside to the room, and ends there with a line; easy to see from 300 m and more, and the line under it does not bother.
+- [ ] In the headset the tracked marker indoors (a `Label3D`) sits at the room and reads well.
+- [ ] Change any setting (it turns the culling on), then walk round the hotel's and the hostel's doors from 2 to 15 m while bots go in and out → the open doorway always shows the room behind it and the signs keep their letters; on foot and in a vehicle, day and night.
+- [ ] The logo on the flags and the arch reads as an edelweiss paw at a few metres.
+
 ## Story runtime: the next point and co-op (PR [#2453](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2453), [#2445](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2445))
 
 In a window, Cartoon, `--date 2027-07-15 --occasion none`, the test chain (`--world fixture --chunks fixture:flat --story-test`, offline or a server with the same flags):
@@ -2036,6 +2047,83 @@ The London leaves rebuilt with #2242 (`--cube-roads --cube-osm ...`, then `--cub
 - [ ] At a downtown light, watch a walkers' head through a cycle: white walking person, then the orange hand flashing with the seconds counting down beside it, then the steady hand.
 - [ ] On an older residential street, the wooden poles' lines run pole to pole with no line through a house or across the street; walking or driving into a pole, a light or a hydrant stops you.
 - [ ] A corner's green name blades read the real street names from both sides.
+
+## Furcon insides (#2342, phase 2)
+
+`X:/UnitSportSwitzerland/terrain_chunks` with `--frame flat`, `--furcon --date 2027-10-28` (or another convention day), walk into the hotel at Reuti.
+
+- [ ] The hotel's ground floor has the lobby with the con desk, a dining hall of long tables with a kitchen behind it, the ballroom with its raised stage, the bar, a lounge and the dealers' hall; the stairs work and every room has a doorway.
+- [ ] In a fursuit in the sun the "Suit:" line top left warms from cool to hot over minutes; dancing is faster; sitting on a lounge sofa by a standing fan cools it (the fan's blades turn) and a few sparkles show while cool; the first long rest in the lounge gives the stamp toast.
+- [ ] Sitting at a dining table in a meal window gives the meal (the stamina buff); on Halloween the dinner is pumpkin soup and pumpkins and cobwebs show in the lounges and hall.
+- [ ] At the bar counter in a bar window: E orders the drink picked, Use (mouse button, pad RB) steps through the list (alcohol-free first); a second order within 20 minutes is refused.
+- [ ] The hostel has dorms of 2 to 10 bunks and a common room; on a pad and in VR the same E, Y and grip reach the bar and the seats.
+- [ ] Which rooms the real footprints made (the ballroom, the dining hall's seat count, the dealers' hall's stalls) read right for the convention: send a top view.
+
+## Furcon rooms at their real size (#2342, the new interiors)
+
+Same flags (`--frame flat --chunks X:/UnitSportSwitzerland/terrain_chunks --at 2658804,1176024 --furcon --date 2027-10-28`), `--furconbotcount 30` for the crowd.
+
+- [ ] Walk in by the hotel's main door, then by each other street door you find (three more; the hostel has three): every one opens, is wide enough for two in suits side by side and leads into the lobby, a corridor or the room it belongs to. No door on the facade stays locked.
+- [ ] Walk the hotel: lobby, corridor, bar, dealers' den, ballroom, conference room, dining hall with the kitchen behind its hatch, lounge, toilets, up both stairs to the top floor, into a bedroom a floor. Are the corridors wide enough with the crowd in, the rooms of a believable size, the signs right, and can you find your way back out?
+- [ ] The hostel: canteen with its hatch and kitchen, common room, conference room, stairs, a dorm.
+- [ ] Dealers' den: a dealer stands behind each stall's desk, guests stop on the aisle side; does the dealer look right with its head under the stall's board? Can you get behind a desk, and should you?
+- [ ] Meals: sit in the canteen as well as in the dining hall in a meal window; both serve. Bots eat in both.
+- [ ] Stand against a dining table and look down: the hands stay clear of its top (measured 0.12 m off it at worst).
+- [ ] Gamepad: the same walk on the sticks alone, doors and stairs without catching on a jamb; sit and stand up with the pad's button at a table packed with chairs.
+- [ ] VR: the corridors, the stairs and the chairs at scale 1 (no nausea on the stairs, the table top at the right height when seated, the chair beside you not inside you); grip a seat to sit; the hatch and the stall desks at a natural height.
+- [ ] The frame rate in the ballroom, the den and the dining hall with 30 bots, on the desktop, the headset and the phone.
+
+## Furcon stage (#2342, phase 4)
+
+Real hotel at Reuti on `X:/UnitSportSwitzerland/terrain_chunks` with `--frame flat`; `--furcon --date 2027-10-30` (Saturday, 15:30 for the contest), `--date 2027-10-29` at 20:00 for the puppet show.
+
+- [ ] In the ballroom the stage shows the puppet booth at its back, light heads on the front edge and a mirror ball; the stand beside the apron reads "Dance contest: sign up here" in the contest window; the prompt appears at it on keyboard, pad and VR.
+- [ ] Sign up with a friend: after about 40 s the order is fixed, each gets 45 s with a spotlight and music (the rat beat; silent without that CD), the HUD names the dancer and the time; E cheers once per turn; the results card shows places and the top three get a rosette and Batzen.
+- [ ] Puppet show: the curtain opens, Murmel and Zottel move and speak (babble plus the subtitle at the bottom), and the stamp comes at the end. Check the puppets are not mirrored and the booth is not cut by the ceiling.
+- [ ] Parties (Thursday 21:00, Saturday 21:00): the beams sweep in colour, the ball turns, the room's music lets you dance with the ordinary dance key; the fireworks after 02:00 on Sunday launch near the hotel.
+
+## Furcon dealers' den and meets (#2342, phase 5)
+
+Real hotel at Reuti on `X:/UnitSportSwitzerland/terrain_chunks` with `--frame flat`; `--furcon --date 2027-10-28 --festivalhour 15` (Thursday 15:00, a Halloween edition) or `2027-10-30` at 14:00. Two players on a server make the table checks.
+
+- [ ] The dealers' hall (ground floor, behind the lobby): five stalls with a teal board and wares on the counter (the sixth to eighth desks are empty), eight tables. Does it look like a hall, at real size, with the walls and the light of the real room? Is the Halloween corner (shirts) only there on a Halloween date?
+- [ ] E at stall 1 buys a con shirt for 30 Batzen; the shirt can be worn from the pack (Top slot) and shows a teal tee with a print. The badge, print and plush are in the pack and held in the hand.
+- [ ] Outside the programme's den hours (Thursday 14:00-18:00, Saturday 13:00-18:00) the list says "Closed" and E does nothing.
+- [ ] E at a free table claims it (one each); with an item in the hand E puts one on it at the price shown; Use steps the price; empty-handed E takes the last line back, and with nothing left it gives the table up. The pack always ends up with every item again.
+- [ ] A second player buys from the table: the Batzen move from one to the other, the goods arrive, the seller is told. Try a price that changed between look and buy, two buyers at once, buying with a full pack (the goods fall at the feet), and buying from yourself.
+- [ ] Leave the hotel (or log out) with goods on the table, come back later: the goods are in the pack again. Let the den close with goods on a table: same.
+- [ ] The meet board in the Journal (Festival page, under the programme): open a meet (who or what, where, when), the other player sees and joins it, Cancel works; only six at once, one each. With a pad and in VR the buttons and the three lists can be reached.
+
+## Furcon bots (#2342, phase 6)
+
+Real tiles on this machine: `--frame flat --chunks X:/UnitSportSwitzerland/terrain_chunks --furcon --date 2027-10-30` (Saturday) offline, or a server with the same flags; `--furconbotcount N` (0 = none) picks the crowd, 30 at the peak.
+
+- [ ] Walk up to the hotel at 15:30 on Saturday: a crowd of suited guests arrives from the village and the station (never appearing in front of you), goes through the hotel's door and sits, stands and dances in the rooms. Do they look like guests, the suits cute and different, on the floor, not stacked in a grid or in each other, not stuck at the door or the stairs?
+- [ ] The ballroom at the contest (Saturday 15:30) and at the parties (Thursday and Saturday 21:00): bots dance, some sign up (never more than 4 of the 6 places), dance on the stage on their turn and cheer yours; you win with fewer cheers than a bot, and no bot gets a rosette or a Batzen.
+- [ ] Dinner: bots sit at the dining hall's tables and eat; the lounges hold a few in hot suits near the fans; the puppet show has a crowd on the floor; the campfire has four seated and others standing round it; a bot is never in the pool.
+- [ ] Join the night walk with no one leading: a bot leads it when it is the first to join; the walk runs to its end.
+- [ ] Leave the site (go a kilometre away) and come back: the crowd is gone and comes again; nobody pops in in front of you.
+- [ ] Stand across the street from the hotel's main door for five minutes, then in its lobby: every bot walks in through the open door and out of it; none appears, vanishes or jumps, offline and as a client on a server.
+- [ ] Inside as a client, shut the main door: the bots in the building stay in sight.
+- [ ] Register at the con desk of the hotel: the prompt is clear, the welcome and the badge read as "it worked"; at the hostel's desk it says you are registered already. The same with the pad and in VR (Y).
+- [ ] `/tp` and a bot's name (in the pad's and VR's "/" picker the names are buttons): you stand beside it, inside its building when it is inside, and can walk out of the door.
+- [ ] The hostel's common room, the dealers' den stalls (a bot looks, never buys) and a meet you open (a few bots join, two places always stay free).
+- [ ] The frame time with the full crowd of 30 in sight on the headset and the phone (the desktop numbers are in `docs/notes/occasions/festival-furcon.md`).
+
+## Furcon outdoors and the finished event (#2342, phases 3 and 7)
+
+Real tiles: `--frame flat --chunks X:/UnitSportSwitzerland/terrain_chunks --furcon --date 2027-10-27` (the site at 2658804,1176024); every scenario of the event is also in the playtest suite (`furcon-real-*`, `docs/notes/general/playtest.md`).
+
+- [ ] Walk from the hotel door to the terrace on foot, round the building (there is no terrace door yet, a known gap): the way is clear, the hotel, hostel, terrace, pool, arch and flags stand on the ground at real size, nothing floats or is buried, and the doors open from the street.
+- [ ] The terrace in the evening: the campfire's ring burns, four sit round it, the pool is warm (steps in the pool soak the hair and the suit, the hot-tub bubbles), the torch lights; with the fire next to you the crafting menu offers fire recipes (toast, potato).
+- [ ] The ballroom at a party (Thursday and Saturday 21:00): the room dims, bunting and the truss hang from the ceiling, the beams and the mirror ball read, the tiles are lit; at the contest and in the day the room is plain and bright.
+- [ ] The puppet booth is on the stage only on the puppet-show evening (Friday 20:00); on the contest and the party nights the stage is bare.
+- [ ] The contest at real size: the dancer's HUD line says to dance on the stage or the floor before it; jump onto the 0.5 m deck (it can be done) and dance on it or in front of it, both score; walking away from it stops the score.
+- [ ] Fondue (Thursday 18:30) and raclette (Saturday) pots only on their evenings in the dining hall: at lunch or on another night the ordinary meal is served, a pot at another time is refused.
+- [ ] Pad: every action of the programme with the pad only (cheer, dance, sit, torch, Use at the stage, the den's E, the journal's meet board); the hints show the pad glyphs.
+- [ ] VR: cheer and dance at the stage, light and hold the torch (grip), sit on a bench by the fire, read the stage's HUD line and the journal; the dimmed ballroom still reads on the headset and the frame time stays smooth with the crowd of 30.
+- [ ] Two people trading in the den: one claims a table and lists goods, the other buys; the Batzen, the goods and the seller's message arrive; the same with a bot at the next table.
+- [ ] The three styles (`--style cartoon|ps1|realistic`): the hotel, hostel, terrace, den, ballroom and the suits all show their colours and signs; nothing is black or unreadable.
 
 ## News service for NPCs ([#2358](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2358), [#2347](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2347))
 

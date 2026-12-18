@@ -26,6 +26,24 @@ public sealed record BotProfile(string Name, BotDifficulty Difficulty, float Rea
         "Luca", "Chiara", "Matteo", "Giulia", "Sandro", "Noemi", "Fabio", "Elena",
     ];
 
+    /// <summary>The bot a typed name means: the one so called, case, accents and spaces ignored, else the only one whose name starts so. Null for none or several.</summary>
+    public static (long Id, string Name)? Pick(IEnumerable<(long Id, string Name)> bots, string typed)
+    {
+        string want = Terrain.Stadiums.StadiumLookup.Fold(typed);
+        if (want.Length == 0) return null;
+        (long, string)? start = null;
+        bool several = false;
+        foreach (var bot in bots)
+        {
+            string called = Terrain.Stadiums.StadiumLookup.Fold(bot.Name);
+            if (called == want) return bot;   // also after two that only start so
+            if (!called.StartsWith(want, StringComparison.Ordinal)) continue;
+            several |= start != null;
+            start ??= bot;
+        }
+        return several ? null : start;
+    }
+
     /// <summary>
     /// The profile of bot <paramref name="n"/> in a match seeded <paramref name="seed"/>. Names are
     /// not repeated inside one match while the list lasts (<paramref name="taken"/>, filled here).

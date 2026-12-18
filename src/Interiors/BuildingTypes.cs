@@ -17,6 +17,8 @@ public enum BuildingType : byte
     Apartments = 9, MixedUse = 10,
     // #1232: entertainment venues at their OSM places (Venues); a plan's type, never a group's
     Bowling = 11, Cinema = 12, Arcade = 13,
+    /// <summary>The furry convention's hotel and hostel at Hasliberg Reuti, recognised by position (#2342, <see cref="Landmarks.Con"/>).</summary>
+    ConHotel = 14, ConHostel = 15,
 }
 
 /// <summary>The role one solid plays in its group.</summary>
@@ -226,8 +228,10 @@ public static class BuildingTypes
         // a landmark is recognised by where it stands, not by its shape (#501): the tile knows its
         // own id, so this stays a pure function of the tile's bytes like everything above it. One
         // member for now — grouping a store with its garden centre and its annexes is a follow-up.
-        if (Landmarks.Match(tile, boxes) is { } hit && groups.All(g => !g.Members.Contains(hit.Index)))
-            groups.Add(new BuildingGroup(hit.Store.Type, new[] { hit.Index }, new[] { BuildingPart.Store }));
+        // A tile may hold several (the convention's hotel and hostel, #2342), each in its own band.
+        foreach (var hit in Landmarks.Matches(tile, boxes))
+            if (groups.All(g => !g.Members.Contains(hit.Index)))
+                groups.Add(new BuildingGroup(hit.Store.Type, new[] { hit.Index }, new[] { BuildingPart.Store }));
 
         var contained = Venues.Contained(tile);
         return new BuildingTypeMap(boxes, groups, Castles.Match(tile), Venues.Match(tile, contained), Venues.Dining(tile, contained),

@@ -41,6 +41,12 @@ public static class CraftStations
             }
         }
 
+        if (Occasions.Festivals.Furcon.FurconTerrace.CookFireNear(p.GlobalPosition, FireReach))   // the convention's terrace fire (#2342)
+        {
+            here |= Station.Fire;
+            names.Add("a campfire");
+        }
+
         if (PlacedObjects.Instance is { } placed)
         {
             double now = World.WorldClock.EnvNow;   // the campfire below burns in environment time (#579)

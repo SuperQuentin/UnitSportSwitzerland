@@ -21,6 +21,7 @@
   - The void rescue and the placement pass read the lowest drawn ground under the footprint
     (`LowestGroundUnder`), not the centre's: at a cliff's foot the centre stands over the wall's
     1 m quad, metres above the feet.
+  - Indoors `WallMinSlideAngle` is 0 (#2342, `bots/interiors`); on the mountain it stays Godot's 15 degrees, which these numbers were measured with.
 - **After:** 18 floor losses in the same 17 walks, 3 landings, all sliding down ground too steep to
   stand on. `--voidcheck`, `--mantlecheck` pass.
 - **Check:** `<godot> --headless --path . -- --chunks <real terrain> --slopewalk --at E,N [--trace]`

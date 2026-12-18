@@ -28,9 +28,9 @@ Builds on the house layouts of #1186 (`net/house-layouts`): the same `HouseLayou
   bare (Hangar, Porch, Belfry, Landing, Tube, Gym...) are out too.
   `Validate(footprint, custom: false)`: `true` takes the extra types; the default is the public rules.
 - **Typed buildings:** a layout wins over a bank, a venue (bowling, cinema, arcade), an industrial site and a block of
-  flats too (they are found inside `Generate`, after the hook), as an approved web layout already did. Only a church or
-  an IKEA (a group's type, planned from several solids; a church before the hook is reached) keeps its own plan, with one
-  warning. A plan made without a layout that exists (those two, a fit that fails) still matches: `HouseLayouts.Unused`
+  flats too (they are found inside `Generate`, after the hook), as an approved web layout already did. Only a church, an IKEA or
+  the convention's hotel and hostel (#2342; a group's type: `Generate` takes a layout only for `BuildingType.None`, a church
+  before the hook is reached) keeps its own plan, with one warning. A plan made without a layout that exists (those two, a fit that fails) still matches: `HouseLayouts.Unused`
   records the layout's hash, so `HashFor` gives "" for it until the layout changes, and the plan is not made again for ever.
 - **Staleness:** `HashFor` is the hash of the layout in force (custom, else approved, "" when unused), so a custom file that
   appears, changes or goes away, or an approval under it, makes a stored plan stale. A plan already in memory stays until

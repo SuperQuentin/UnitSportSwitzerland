@@ -264,8 +264,12 @@ public static partial class InteriorMeshBuilder
                 B(-w + 0.015f, H - sink, -d + 0.015f, w - 0.015f, H + 2.2f, -d + 0.075f, C(0.36f, 0.06f, 0.10f));
                 foreach (float sx in new[] { -w + 0.35f, w - 0.35f })
                     B(sx - 0.22f, H - sink, d - 0.6f, sx + 0.22f, H + 0.75f, d - 0.25f, dark);
-                B(-0.01f, H - sink, 0.2f, 0.01f, H + 1.5f, 0.22f, Chrome);
-                B(-0.03f, H + 1.48f, 0.19f, 0.03f, H + 1.56f, 0.25f, dark);
+                // the convention's ballroom has none: the puppet booth, the contest and the parties use the whole deck, and a lone stand in front of the booth read as a stray line
+                if (_room != RoomType.Ballroom)
+                {
+                    B(-0.01f, H - sink, 0.2f, 0.01f, H + 1.5f, 0.22f, Chrome);
+                    B(-0.03f, H + 1.48f, 0.19f, 0.03f, H + 1.56f, 0.25f, dark);
+                }
                 break;
             }
             case FurnitureType.DjBooth:

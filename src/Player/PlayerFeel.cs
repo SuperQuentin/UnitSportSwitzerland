@@ -43,6 +43,9 @@ public partial class PlayerFeel : Node3D
     private readonly AudioStreamPlayer[] _voices = new AudioStreamPlayer[8];
     private int _nextVoice;
     private float _stepAccum;
+
+    /// <summary>Footsteps played so far: what a check reads (none aboard a lift).</summary>
+    public int Steps { get; private set; }
     private float _tickAccum;
     private readonly Random _rng = new(7);
 
@@ -374,14 +377,15 @@ public partial class PlayerFeel : Node3D
         }
         SetLoop(_scrape, scrape, scrapePitch);
 
-        // footsteps, at the same cadence the drawn gait uses
-        if (ride == RideKind.OnFoot && grounded && !_player.IsSliding && speed > 0.4f)
+        // footsteps, at the same cadence the drawn gait uses; none aboard a lift, which carries the body at its own speed
+        if (ride == RideKind.OnFoot && grounded && !_player.IsSliding && speed > 0.4f && _player.Lift == null)
         {
             _stepAccum += Avatar.HumanMeshBuilder.Cadence(speed) * dt;
             if (_stepAccum >= 1f)
             {
                 _stepAccum -= 1f;
                 float run = Mathf.Clamp(speed / _player.RunSpeed, 0f, 1f);
+                Steps++;
                 // wading (#380): a slosh a stride instead of the ground's step, louder deeper; both
                 // under the world, never on top of it: a step is there, not a drum (#375)
                 if (_player.WadeDepth > 0.06f)

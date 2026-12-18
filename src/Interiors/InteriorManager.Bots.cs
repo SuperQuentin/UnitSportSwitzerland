@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using Godot;
 using UnitSport.Net.Regions;
@@ -160,7 +161,7 @@ public partial class InteriorManager
     /// Bakes where a body can walk from an interior's collision faces (on a worker): a body <see cref="NavRadius"/> round and 1.7 m tall,
     /// steps of 0.3 m (a stair's), slopes to 50°. Up to ~2 s for a block; a house is a few hundred milliseconds.
     /// </summary>
-    private static NavigationMesh Bake(Vector3[] faces)
+    internal static NavigationMesh Bake(Vector3[] faces)
     {
         var source = new NavigationMeshSourceGeometryData3D();
         source.AddFaces(faces, Transform3D.Identity);
@@ -185,7 +186,19 @@ public partial class InteriorManager
         int id = bot.Region is { IsMain: false } r ? r.Id : 0;
         // a map knows a region after its next sync (a physics frame or two)
         if (!room.Bodies.TryGetValue(id, out var p) || p.Frames < 3 || room.Nav == null) return [];
-        return NavigationServer3D.MapGetPath(p.Map, from, to, true);
+        return WayOn(p.Map, from, to);
+    }
+
+    /// <summary>
+    /// A path on a baked interior's map with the whole surface searched. <c>MapGetPath</c> stops after 4096 polygons and answers with the nearest point found so far: in the convention's hotel
+    /// (6 floors, over 1500 m2 each) that was half way up the first flight for every room upstairs (#2342).
+    /// </summary>
+    internal static Vector3[] WayOn(Rid map, Vector3 from, Vector3 to)
+    {
+        using var ask = new NavigationPathQueryParameters3D { Map = map, StartPosition = from, TargetPosition = to, PathSearchMaxPolygons = 0 };
+        using var answer = new NavigationPathQueryResult3D();
+        NavigationServer3D.QueryPath(ask, answer);
+        return answer.Path;
     }
 
     private async Task BuildBotRoom(BotRoom room)
@@ -205,35 +218,6 @@ public partial class InteriorManager
             room.Collision = [];
         }
         finally { room.Building = false; }
-    }
-
-    /// <summary>
-    /// Server: puts a bot through <paramref name="door"/> if it stands at its sill, in or out, as a player's crossing
-    /// does (<see cref="Cross"/>): the door's map carries position, heading and momentum. True when it crossed.
-    /// </summary>
-    public bool BotCross(FootPlayer bot, long id, string door)
-    {
-        if (Origin == null || !_planKeys.TryGetValue(door, out var plan) || !_cache.TryGetValue(plan, out var layout)
-            || layout.EntranceOf(door) is not { } e || !_doors.ContainsKey(door)) return false;
-        bool inward = !bot.Indoors;
-        if (!inward && bot.InteriorKey != plan) return false;
-        if (inward && !Keep(bot, layout)) return false;
-        var link = DoorLink.Create(layout, e, OriginOf(bot), null);
-        var frame = (inward ? link.Outside : link.Inside).AffineInverse();
-        var local = frame * bot.GlobalPosition;
-        float half = inward ? link.HalfPass : link.InsideWidth / 2;
-        // both frames' Z points out of the building: outside a bot stands at +Z (the street), inside at −Z (the room)
-        float z = inward ? local.Z : -local.Z;
-        if (z < -0.3f || z > BotCrossReach || Mathf.Abs(local.X) > Mathf.Max(half, 0.2f) || Mathf.Abs(local.Y) > 1.2f) return false;
-        // just over the sill on the other side, on its floor, never in the slab: into the room (−Z), or onto the street (+Z)
-        var to = inward ? link.Inside : link.Outside;
-        var at = to * new Vector3(local.X, 0.05f, inward ? -0.4f : 0.4f);
-        var map = inward ? link.ToInside : link.ToOutside;
-        var x = map.Basis.X;
-        bot.CrossDoor(inward ? plan : null, at, Mathf.Atan2(-x.Z, x.X), map.Basis);
-        Broadcast(id, inward ? plan : "");
-        GD.Print($"[interior] bots: {bot.Name} went {(inward ? "in" : "out")} through {door}");
-        return true;
     }
 
     /// <summary>
@@ -260,6 +244,7 @@ public partial class InteriorManager
     /// <summary>Server: the interiors bots are in stay; the others are freed after <see cref="BotRoomKeepSeconds"/>.</summary>
     private void TickBotRooms(double delta)
     {
+        TickBotSteps();
         if (_botRooms.Count == 0) return;
         if (Players != null)
             foreach (var n in Players.GetChildren())
@@ -281,7 +266,15 @@ public partial class InteriorManager
         }
     }
 
-    private readonly Dictionary<TileId, Task<(DoorSpot Spot, bool Public)[]>> _botTileDoors = new();
+    private readonly Dictionary<TileId, Task<(DoorSpot Spot, bool Public, BuildingType Type)[]>> _botTileDoors = new();
+    private readonly Dictionary<string, BuildingType> _botDoorTypes = new();
+    private readonly Dictionary<string, float> _botDoorStoops = new();
+
+    /// <summary>How far the steps of a street door found by <see cref="BotDoorsNear"/> stand out from its wall (#1417), m; 0 for a level door: a bot comes to their foot first (#2342).</summary>
+    public float BotDoorStoop(string door) => _botDoorStoops.GetValueOrDefault(door);
+
+    /// <summary>The kind of building a street door found by <see cref="BotDoorsNear"/> belongs to (None when unknown): a brain looks for the convention's hotel or hostel by it (#2342).</summary>
+    public BuildingType BotDoorType(string door) => _botDoorTypes.GetValueOrDefault(door);
 
     /// <summary>
     /// Server: the street doors within <paramref name="radius"/> of a bot, in its frame: key, sill, outward, and whether its
@@ -322,7 +315,7 @@ public partial class InteriorManager
         if (!_botTileDoors.TryGetValue(id, out var task)) _botTileDoors[id] = task = DoorsOf(Source!, id);
         if (!task.IsCompletedSuccessfully) return;
         var xf = standIn ? Transform3D.Identity : origin.TileTransform(id);
-        foreach (var (d, isPublic) in task.Result)
+        foreach (var (d, isPublic, type) in task.Result)
         {
             // a building site's office (#822) is containers up stairs: not a bot's visit yet
             if (d.Width <= 0 || d.Level != 0 || d.Vehicle || d.Kind == BuildingKind.UnderConstruction) continue;
@@ -340,20 +333,23 @@ public partial class InteriorManager
                 outward = (xf.Basis * d.Outward).Normalized();
             }
             if (new Vector2(at.X - pos.X, at.Z - pos.Z).Length() > radius) continue;
-            found.Add((new DoorKey(id.E, id.N, d.Index, d.Slot).ToString(), at, outward, isPublic));
+            string key = new DoorKey(id.E, id.N, d.Index, d.Slot).ToString();
+            _botDoorTypes[key] = type;
+            if (d.Steps > 0) _botDoorStoops[key] = Terrain.BuildingMeshBuilder.StoopBoxes(d).Max(s => s.O1);
+            found.Add((key, at, outward, isPublic));
         }
     }
 
     /// <summary>A tile's street doors, each with whether its building is open to anyone: a shop the map names or a venue (#2239).</summary>
-    private static Task<(DoorSpot Spot, bool Public)[]> DoorsOf(Terrain.IChunkSource source, TileId id) => Task.Run(async () =>
+    private static Task<(DoorSpot Spot, bool Public, BuildingType Type)[]> DoorsOf(Terrain.IChunkSource source, TileId id) => Task.Run(async () =>
     {
         var tile = await source.LoadBuildingsAsync(id);
-        if (tile == null) return System.Array.Empty<(DoorSpot, bool)>();
+        if (tile == null) return System.Array.Empty<(DoorSpot, bool, BuildingType)>();
         var roads = await source.LoadRoadsAsync(id);
         var grid = await source.LoadChunkAsync(id);
         var types = BuildingTypes.For(tile);
         return System.Array.ConvertAll(BuildingFootprint.ComputeDoors(tile, roads, grid),
-            d => (d, types.OsmShopOf(d.Index) != Loot.ShopType.None || types.VenueOf(d.Index) >= 0 || types.DiningOf(d.Index).Count > 0));
+            d => (d, types.OsmShopOf(d.Index) != Loot.ShopType.None || types.VenueOf(d.Index) >= 0 || types.DiningOf(d.Index).Count > 0, types.TypeOf(d.Index)));
     });
 
     /// <summary>How many interiors are solid for bots, and in how many regions (for checks).</summary>

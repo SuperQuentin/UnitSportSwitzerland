@@ -33,6 +33,9 @@ public static class DoorIndex
 
         /// <summary>Storeys above its building's ground floor it opens onto (<see cref="DoorSpot.Level"/>, #827): for probes and a bot's plans; reach reads <see cref="World"/>.</summary>
         public int Level { get; init; }
+
+        /// <summary>The convention building it is on (<see cref="DoorSpot.Landmark"/>, #2342), none elsewhere.</summary>
+        public BuildingType Landmark { get; init; }
     }
 
     private static readonly Dictionary<TileId, Entry[]> Tiles = new();
@@ -65,7 +68,7 @@ public static class DoorIndex
             if (d.Width > 0)
                 list.Add(new Entry(d.KeyIn(id), tileOrigin + d.Position, d.Outward, d.Width, d.Height, d.Kind)
                 {
-                    Hang = d.Hang, Vehicle = d.Vehicle, Link = d.Link, Ramp = d.Ramp, RampDir = d.RampDir, Shop = d.Shop, Level = d.Level,
+                    Hang = d.Hang, Vehicle = d.Vehicle, Link = d.Link, Ramp = d.Ramp, RampDir = d.RampDir, Shop = d.Shop, Level = d.Level, Landmark = d.Landmark,
                 });
         Tiles[id] = list.ToArray();
         Bounds[id] = BoundsOf(Tiles[id]);
@@ -82,7 +85,7 @@ public static class DoorIndex
             if (d.Width > 0)
                 list.Add(new Entry(d.KeyIn(id), tile * d.Position, tile.Basis * d.Outward, d.Width, d.Height, d.Kind)
                 {
-                    Hang = d.Hang, Vehicle = d.Vehicle, Link = d.Link, Ramp = d.Ramp, RampDir = d.RampDir, Shop = d.Shop, Level = d.Level,
+                    Hang = d.Hang, Vehicle = d.Vehicle, Link = d.Link, Ramp = d.Ramp, RampDir = d.RampDir, Shop = d.Shop, Level = d.Level, Landmark = d.Landmark,
                 });
         Tiles[id] = list.ToArray();
         Bounds[id] = BoundsOf(Tiles[id]);

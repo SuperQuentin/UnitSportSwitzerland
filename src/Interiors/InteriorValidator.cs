@@ -9,7 +9,7 @@ namespace UnitSport.Interiors;
 /// front door, a flight between every pair of floors, furniture inside its room and out of the
 /// doorways. The generator is built to satisfy all of these; this is how that claim is tested.
 /// </summary>
-public static class InteriorValidator
+public static partial class InteriorValidator
 {
     public static List<string> Validate(InteriorLayout l)
     {
@@ -186,6 +186,8 @@ public static class InteriorValidator
                 }
             }
         }
+        // the convention's own buildings are held to the fixture rule too (#2342, step 4); the rest of the world is not (stored plans)
+        if (InteriorGenerator.IsCon(l.Type)) errors.AddRange(Fixtures(l));
         return errors;
     }
 
@@ -357,21 +359,22 @@ public static class InteriorValidator
         };
     }
 
-    /// <summary>Plan view of every floor side by side, the front wall at the bottom.</summary>
-    public static string ToSvg(InteriorLayout l, IReadOnlyList<Godot.Vector2[]>? outline = null, IReadOnlyList<Godot.Vector2>? locked = null)
+    /// <summary>Plan view of every floor side by side, the front wall at the bottom; with <paramref name="only"/>, that floor alone.</summary>
+    public static string ToSvg(InteriorLayout l, IReadOnlyList<Godot.Vector2[]>? outline = null, IReadOnlyList<Godot.Vector2>? locked = null, int only = -1)
     {
         var inv = CultureInfo.InvariantCulture;
         const float S = 24f, Gap = 30f;
         float fw = l.Width * S, fd = l.Depth * S;
         var sb = new StringBuilder();
         string N(float v) => v.ToString("0.#", inv);
-        float width = l.Floors.Count * (fw + Gap) + Gap, height = fd + 2 * Gap + 20;
+        float width = (only < 0 ? l.Floors.Count : 1) * (fw + Gap) + Gap, height = fd + 2 * Gap + 20;
         sb.Append($"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{N(width)}\" height=\"{N(height)}\" font-family=\"sans-serif\" font-size=\"10\">");
         sb.Append("<rect width=\"100%\" height=\"100%\" fill=\"#f4f1ea\"/>");
         sb.Append($"<text x=\"{Gap}\" y=\"16\" font-size=\"13\">{l.Key} {l.Kind} {l.Width:F1}x{l.Depth:F1} m, {l.Floors.Count} floor(s) of {l.StoreyHeight:F2} m</text>");
         for (int f = 0; f < l.Floors.Count; f++)
         {
-            float ox = Gap + f * (fw + Gap) + fw / 2, oy = Gap + 20 + fd / 2;
+            if (only >= 0 && f != only) continue;
+            float ox = Gap + (only < 0 ? f : 0) * (fw + Gap) + fw / 2, oy = Gap + 20 + fd / 2;
             // Z grows toward the back; draw the back at the top
             float X(float x) => ox + x * S;
             float Y(float z) => oy - z * S;

@@ -148,6 +148,8 @@ public partial class InteriorManager : Node3D, Core.IOriginContainer, Core.IOrig
     /// <summary>This move's, to compare with <see cref="_passing"/> (kept: no list per frame).</summary>
     private readonly List<StaticBody3D> _pass = new();
     private bool _outsideShown = true;
+    /// <summary>Whether the world outside is drawn: always from the street, from inside only through an open door.</summary>
+    public bool OutsideShown => _outsideShown;
     private double _maintain;
     private string? _requestingDoor;
     private double _requestTimer;
@@ -213,6 +215,7 @@ public partial class InteriorManager : Node3D, Core.IOriginContainer, Core.IOrig
     public override void _ExitTree()
     {
         if (Instance == this) Instance = null;
+        Occasions.Festivals.Furcon.FurconInteriors.Clear();
         DoorIndex.Clear();
         // a box in world space hangs off the scene root: it must not outlive the world (#1286)
         PointOutline(null, Items.Outranking.None);
@@ -260,6 +263,27 @@ public partial class InteriorManager : Node3D, Core.IOriginContainer, Core.IOrig
     /// <summary>A door's link once its interior is built here, else null.</summary>
     public DoorLink? BuiltLink(string door) =>
         _links.TryGetValue(door, out var link) && _built.ContainsKey(link.Plan) ? link : null;
+
+    /// <summary>
+    /// The map of the built door a body went through from <paramref name="from"/> (world) to land within <paramref name="within"/> of
+    /// <paramref name="to"/> on its other side (the street to an interior or back), nearest first; null when none here does. A remote
+    /// copy's states are carried over by it, so it walks through the door as its owner did (#2342).
+    /// </summary>
+    public Transform3D? DoorBetween(Vector3 from, Vector3 to, float within)
+    {
+        bool inward = InInteriorSpace(to);
+        if (InInteriorSpace(from) == inward) return null;
+        Transform3D? best = null;
+        float bestD = within;
+        foreach (var link in _links.Values)
+        {
+            if (!_built.ContainsKey(link.Plan)) continue;
+            var map = inward ? link.ToInside : link.ToOutside;
+            float d = (map * from).DistanceTo(to);
+            if (d < bestD) (best, bestD) = (map, d);
+        }
+        return best;
+    }
 
     /// <summary>
     /// The free camera stands in <paramref name="plan"/>'s rooms, or back outside (null): the
@@ -372,6 +396,7 @@ public partial class InteriorManager : Node3D, Core.IOriginContainer, Core.IOrig
     {
         bool was = _doors.ContainsKey(door);
         if (open) _doors[door] = plan; else _doors.Remove(door);
+        if (open && !was) _openedAt[door] = Bots.BotDirector.Clock;
         // a door opening again gives an interior that failed to build another try
         if (open && !was) _failed.Remove(plan);
         _quiet.Remove(door);
@@ -629,6 +654,7 @@ public partial class InteriorManager : Node3D, Core.IOriginContainer, Core.IOrig
     private void ReceivePlan(InteriorLayout layout, string door)
     {
         _cache[layout.Key] = layout;
+        Occasions.Festivals.Furcon.FurconInteriors.Planned(layout);   // the convention's rooms are places (#2342)
         _planKeys[door] = layout.Key;
         _planKeys[layout.Key] = layout.Key;
         foreach (var e in layout.AllEntrances()) _planKeys[e.Door] = layout.Key;
@@ -697,7 +723,7 @@ public partial class InteriorManager : Node3D, Core.IOriginContainer, Core.IOrig
         }
 
         foreach (var (plan, node) in _built.ToList())
-            if (plan != inside && !_links.Values.Any(l => l.Plan == plan))
+            if (plan != inside && plan != _awaited && !_links.Values.Any(l => l.Plan == plan))
             {
                 node.QueueFree();
                 _built.Remove(plan);
@@ -823,6 +849,15 @@ public partial class InteriorManager : Node3D, Core.IOriginContainer, Core.IOrig
     /// </summary>
     public void BeforeMove(FootPlayer p)
     {
+        // the state here (the bodies let through, the interior stood in) is the local player's: offline the bots' bodies move on
+        // this peer too, and one in the doorway kept the player out of it (#2342). A bot goes through by BotPass
+        if (p.Bot || p.Npc) return;
+        // moved out by the game and not through a door (a reset, a placement): still "inside" 3 km up, no door let them in again (#2342)
+        if (p.Indoors && !InInteriorSpace(p.GlobalPosition))
+        {
+            GD.Print($"[interior] the player was moved out of {p.InteriorKey}: outside again");
+            Leave(p);
+        }
         _pass.Clear();
         if (!p.Indoors)
             foreach (var link in _links.Values)
@@ -842,6 +877,25 @@ public partial class InteriorManager : Node3D, Core.IOriginContainer, Core.IOrig
             if (!_passing.Contains(body)) p.AddCollisionExceptionWith(body);
         _passing.Clear();
         _passing.AddRange(_pass);
+    }
+
+    /// <summary>How far from a street door's sill, along and across, a bot gives way to the local player, m.</summary>
+    private const float GiveWayDeep = 3.5f, GiveWayAside = 1.5f;
+
+    /// <summary>
+    /// Client: whether a bot standing at <paramref name="bot"/> gives way to the local player, who walks through it (#2342): at a street door, on
+    /// either side of the sill, and anywhere in a convention's building. By place alone, so it holds for the remote copy of a server's bot.
+    /// </summary>
+    public bool BotGivesWay(Vector3 bot)
+    {
+        bool inside = InInteriorSpace(bot);
+        if (inside && _current is { } here && InteriorGenerator.IsCon(here.Type)) return true;
+        foreach (var link in _links.Values)
+        {
+            var p = (inside ? link.Inside : link.Outside).AffineInverse() * bot;
+            if (Mathf.Abs(p.X) < link.OutsideWidth / 2 + GiveWayAside && Mathf.Abs(p.Z) < GiveWayDeep && Mathf.Abs(p.Y) < 2f) return true;
+        }
+        return false;
     }
 
     /// <summary>
@@ -865,6 +919,8 @@ public partial class InteriorManager : Node3D, Core.IOriginContainer, Core.IOrig
     /// <summary>After the local player moved from <paramref name="before"/>: across a sill, into the other side.</summary>
     public void AfterMove(FootPlayer p, Vector3 before)
     {
+        if (p.Bot) { StepBot(p, before); return; }   // over a sill, or let out of where it was stuck (#2342)
+        if (p.Npc) return;   // as BeforeMove
         foreach (var link in _links.Values)
         {
             bool inside = p.Indoors;
@@ -878,9 +934,11 @@ public partial class InteriorManager : Node3D, Core.IOriginContainer, Core.IOrig
             var frame = (inside ? link.Inside : link.Outside).AffineInverse();
             var a = frame * before;
             var b = frame * p.GlobalPosition;
-            bool crossed = inside ? a.Z < 0 && b.Z >= 0 : a.Z >= 0 && b.Z < 0;
+            // out counts just past the sill too: eased apart from another body (SeparateFromPlayers), a body is over it before its move
+            bool past = inside && a.Z >= 0 && b.Z >= 0 && b.Z < 0.6f;
+            bool crossed = past || (inside ? a.Z < 0 && b.Z >= 0 : a.Z >= 0 && b.Z < 0);
             if (!crossed) continue;
-            var at = a.Lerp(b, a.Z / (a.Z - b.Z));
+            var at = past ? b : a.Lerp(b, a.Z / (a.Z - b.Z));
             // out: anywhere through the hole, it has no other side
             float half = inside ? link.InsideWidth / 2 : link.HalfPass;
             if (Mathf.Abs(at.X) > half || at.Y < -1.2f || at.Y > 1.2f) continue;
@@ -1112,7 +1170,11 @@ public partial class InteriorManager : Node3D, Core.IOriginContainer, Core.IOrig
     /// </summary>
     public void OnOriginShifted(Core.OriginShift shift)
     {
-        foreach (var link in _links.Values) link.Shift(shift);
+        foreach (var link in _links.Values)
+        {
+            link.Shift(shift);
+            DoorPortals.Moved(link);
+        }
         foreach (var plan in _boxes.Keys.ToList())
             if (_boxes[plan] is { } box) _boxes[plan] = box with { Center = shift.Point(box.Center) };
     }
@@ -1294,6 +1356,7 @@ public partial class InteriorManager : Node3D, Core.IOriginContainer, Core.IOrig
             if (layout != null)
             {
                 _cache[key] = layout;
+                Occasions.Festivals.Furcon.FurconInteriors.Planned(layout);   // the convention's rooms are places (#2342)
                 _planKeys[layout.Key] = key;
             }
             return layout;
@@ -1567,6 +1630,7 @@ public partial class InteriorNode : Node3D
         AddForklifts(node, origin);
         AddBayCars(node, origin);
         AddStaff(node);   // a venue's clerk and bartender (#1235)
+        AddCon(node, material);   // the convention's fans and Halloween decor (#2342)
         AddPinballs(node, material);   // a venue's pinball machines, each a table to play (#1325)
         AddLaneRigs(node, material);   // a bowling centre's pins, pinsetters and hood balls (#1323)
         AddTableRigs(node);   // pool tables, dartboards, table football, the arcade's games (#1324, #1326)
@@ -1581,8 +1645,12 @@ public partial class InteriorNode : Node3D
         return node;
     }
 
+    /// <summary>Its collision is in: a body may be put inside.</summary>
+    public bool Solid { get; private set; }
+
     public void AddBody(Vector3[] collision)
     {
+        Solid = true;
         // BackfaceCollision: every wall here is a single face, approached from whichever side the
         // player is on; one-sided, half of them would be walked straight through
         var body = new StaticBody3D { Name = "Body" };

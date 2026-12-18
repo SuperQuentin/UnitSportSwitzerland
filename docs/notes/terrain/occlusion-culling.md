@@ -5,11 +5,20 @@
   (`ChunkManager.CellRings`, 1: the 3×3 tiles) a tile's buildings are cut into 125 m cells
   (`BuildingOcclusion.SplitByCell`, by triangle centroid, on the build worker), each its own
   `MeshInstance3D`, so a block behind a row of houses is culled when the row hides it.
-- **The occluders** (`BuildingOcclusion.Occluders`): every building whose roofs cover at least
-  `MinFill` (85 %) of its plan box (`BuildingTypes.Boxes`) is a box from its floor to its eave,
-  `Inset` 0.5 m inside its walls (never in front of a car or a sign against the wall, clear of the
-  PS1 snap). An L or a U is left out: its box would hide its own courtyard. One `ArrayOccluder3D`
-  per tile, built with the cells.
+- **The occluders** (`BuildingOcclusion.Occluders`): for each building the box **inside it** that hides the most
+  (`OccluderBox.Of`): its roof is sampled every metre over its plan box (`BuildingTypes.Boxes`), the largest rectangle the
+  building stands in all of, up to its eave or 66 / 40 % of that, then `Inset` 0.5 m inside the walls (never in front of a
+  car or a sign against the wall, clear of the PS1 snap). One `ArrayOccluder3D` per tile, built with the cells.
+- **It used to be the whole plan box** of any building whose faces' area came to 85 % of it, and a solid's floor counted with
+  its roof: the convention hotel (57 % of its box, 132 % by that sum) passed, its box stood 2.7 m before its front door, and
+  from outside that box the open doorway's quad and the sign's letters were culled (#2342: a doorway of plain wall, an
+  empty board; the board itself stayed, its lamps reach out of the box, and all came back within 2.7 m). Same number of
+  occluders either way on eight tiles (Zurich 1439 and 1379, Geneva 147 and 152, the hotel's 186 and 183). Left as it is: a
+  ground floor set back over 0.5 m under its own upper floors counts as filled. `OccluderBoxTests` (tier 0), and
+  `--doorseen` (`door-portals`) at the real door.
+- **The main view does not cull until a setting changes** (seen Dec 17 2026, not changed): `ApplyOcclusion` runs twice while
+  `ChunkManager` is being set up, before it is in the tree, and returns there; the next `GameSettings.Changed` turns it on for the
+  rest of the run. So a check or a `--shot` runs without it: raise `GameSettings.NotifyChanged()` first to look for a culling fault.
 - **Only near the ground.** Cells are wanted while some anchor is under `StreetEnterM` (40 m)
   above the ground, and given up once every anchor is over `StreetLeaveM` (120 m). From the air a
   building hides next to nothing, and a flight rebuilt three tiles at every crossing for no gain.

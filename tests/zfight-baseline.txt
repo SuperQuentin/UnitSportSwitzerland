@@ -442,6 +442,7 @@
 115.4	Clothes / Chain crop top
 96.1	Clothes / Chain necklace
 190.4	Clothes / Combat boots
+115.4	Clothes / Con shirt
 96.1	Clothes / Devil horns
 549	Clothes / Disco platforms
 96.1	Clothes / Disco-ball top
@@ -456,6 +457,7 @@
 99.1	Clothes / Glitch tee
 2.8	Clothes / Gothic round shades
 285.1	Clothes / Green polo
+589.6	Clothes / Halloween con shirt
 154.1	Clothes / Hard hat
 66.3	Clothes / Heart choker
 391.5	Clothes / Heart shades
@@ -652,7 +654,6 @@
 18000	Furniture / Counter
 5000	Furniture / Dais
 1595.9	Furniture / DartBoard
-100	Furniture / Desk
 17280	Furniture / DeskCounter
 57	Furniture / DjBooth
 3185.2	Furniture / DrumKit
@@ -688,7 +689,6 @@
 4625.8	Furniture / StorageCage
 1936	Furniture / Stove
 400	Furniture / SuitRack
-100	Furniture / Table
 28800	Furniture / TellerDesk
 6949.2	Furniture / ToolChest
 4000	Furniture / ToyBox
@@ -698,7 +698,6 @@
 1514.3	Furniture / VendingMachine
 20	Furniture / WashingMachine
 144	Furniture / WaterTank
-100	Furniture / Workbench
 25	Furniture / Decor - Plant 0
 16	Furniture / Decor - Plant 1
 11.5	Furniture / Decor - Vase sea
@@ -785,6 +784,7 @@
 7.2	Items / Cloth
 2.6	Items / Coal
 3.4	Items / CombatBoots
+3	Items / ConShirt
 6.5	Items / CopperWire
 3	Items / CrossBandana
 3.1	Items / DevilHorns
@@ -829,6 +829,7 @@
 3.7	Items / GuideBreeches
 3	Items / GuideHat
 8.5	Items / HalfFare
+3	Items / HalloweenShirt
 5.9	Items / Hammer
 7.6	Items / Handbag
 4.7	Items / HardHat
@@ -1540,6 +1541,7 @@
 # #2168: the head-fx showcase holds a dancing figure; these are its body's own fights, as the Emotes lines above
 382.9	Faces / Head fx - Angry dancing Robot
 96.1	Faces / Head fx - Sleepy dancing Floss
+7.8	Furcon / Terrace and pool
 1.3	Fursuits / Cream and grey
 2.2	Fursuits / Dressed - Running
 3.2	Fursuits / Dressed - Skinned, aiming

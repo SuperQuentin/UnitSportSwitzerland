@@ -188,7 +188,11 @@ public static partial class InteriorMeshBuilder
             float y0 = l.FloorY(f);
             var above = HolesOf(f + 1);
             foreach (var room in floor.Rooms)
+            {
                 Room(s, room, y0, l.ClearOf(room), floor.Holes, HolesOf(f + room.Span));
+                // the convention's lights are lamps, hung from the ceiling over them (#2342)
+                if (InteriorGenerator.IsCon(l.Type)) ConLamps(s, l, f, room);
+            }
             foreach (var flight in floor.AllFlights())
             {
                 if (flight.Ramp) Ramp(s, flight, floor, y0, h);
@@ -634,6 +638,9 @@ public static partial class InteriorMeshBuilder
         var b = V(f.X1, ya, zs);
         var c = V(f.X1, yb, f.ZTop);
         var d = V(f.X0, yb, f.ZTop);
+        // facing up whichever way it runs: a body collides with both sides, but the bots' surface is baked from the side it faces, and
+        // every second half flight faced down, so no way led past the first landing (#2342)
+        if (new Plane(a, b, c).Normal.Y < 0) (b, d) = (d, b);
         s.Col.Add(a); s.Col.Add(b); s.Col.Add(c);
         s.Col.Add(a); s.Col.Add(c); s.Col.Add(d);
     }
@@ -1122,6 +1129,11 @@ public static partial class InteriorMeshBuilder
             ToiletPiece(s, p, at, basis);
             return;
         }
+        if (IsConPiece(p.Type))
+        {
+            ConPiece(s, p, at, basis);
+            return;
+        }
 
         var wood = C(0.52f, 0.36f, 0.22f);
         var darkWood = C(0.34f, 0.22f, 0.14f);
@@ -1201,7 +1213,7 @@ public static partial class InteriorMeshBuilder
                     : p.Type == FurnitureType.Desk ? C(0.78f, 0.74f, 0.68f) : wood;
                 B(-w, H - 0.05f, -d, w, H, d, top);
                 foreach (var (lx, lz) in new[] { (-w + 0.05f, -d + 0.05f), (w - 0.1f, -d + 0.05f), (-w + 0.05f, d - 0.1f), (w - 0.1f, d - 0.1f) })
-                    B(lx, 0, lz, lx + 0.05f, H - 0.05f, lz + 0.05f, darkWood);
+                    B(lx, 0, lz, lx + 0.05f, H - 0.038f, lz + 0.05f, darkWood);   // into the top, so no two faces share a plane
                 if (p.Type == FurnitureType.Desk && p.W > 1.3f)
                     B(-0.25f, H, -d + 0.05f, 0.25f, H + 0.35f, -d + 0.1f, dark); // a monitor
                 break;

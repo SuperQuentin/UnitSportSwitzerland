@@ -4,11 +4,30 @@ using UnitSport.Terrain.Format;
 namespace UnitSport.Interiors;
 
 /// <summary>
-/// One place in Switzerland we recognise by name rather than by shape: a brand whose building is
-/// the same building everywhere, standing somewhere the data cannot tell us about.
-/// <see cref="E"/>/<see cref="N"/> are LV95, derived from <see cref="Lat"/>/<see cref="Lon"/> once.
+/// The shape a landmark's solid must have to be taken for it (#2342: each row has its own; the IKEA rows share
+/// <see cref="Landmarks.StoreBand"/>): its plan box's area and its height, both bounds inclusive.
 /// </summary>
-public readonly record struct Landmark(string Name, BuildingType Type, double Lat, double Lon, double E, double N);
+public readonly record struct LandmarkBand(float MinArea, float MaxArea, float MinHeight, float MaxHeight)
+{
+    public bool Holds(PlanBox box, Building b)
+    {
+        float h = b.MaxY - b.MinY;
+        return box.Area >= MinArea && box.Area <= MaxArea && h >= MinHeight && h <= MaxHeight;
+    }
+}
+
+/// <summary>
+/// One place in Switzerland we recognise by name rather than by shape: a brand whose building is
+/// the same building everywhere, standing somewhere the data cannot tell us about, or a building an
+/// event is held in (#2342).
+/// <see cref="E"/>/<see cref="N"/> are LV95, derived from <see cref="Lat"/>/<see cref="Lon"/> once.
+/// <see cref="Band"/> is the shape its solid must have.
+/// </summary>
+public readonly record struct Landmark(string Name, BuildingType Type, double Lat, double Lon, double E, double N, LandmarkBand Band)
+{
+    /// <summary>The tile its point lies in.</summary>
+    public TileId Tile { get; init; }
+}
 
 /// <summary>
 /// Buildings recognised by <b>where they are</b> rather than by what they look like.
@@ -70,6 +89,9 @@ public static class Landmarks
     public const float MinArea = 6000f, MaxArea = 45000f;
     public const float MinHeight = 9f, MaxHeight = 30f;
 
+    /// <summary>The IKEA rows' band: a big low box.</summary>
+    public static readonly LandmarkBand StoreBand = new(MinArea, MaxArea, MinHeight, MaxHeight);
+
     /// <summary>
     /// The ten IKEA Einrichtungshäuser. The plan-and-order points (Zürich Pelikanstrasse, Bern
     /// Gerechtigkeitsgasse, Winterthur Stadthausstrasse) are <b>not</b> here: they are counters in
@@ -93,13 +115,28 @@ public static class Landmarks
         Ikea1("Riddes", 46.165237, 7.210981),
     };
 
-    /// <summary>Every landmark, whatever its type. One brand today; a list when there is a second.</summary>
-    public static readonly Landmark[] All = Ikea;
+    /// <summary>
+    /// The furry convention's two buildings at Hasliberg Reuti (#2342, <c>docs/notes/occasions/festival-furcon.md</c>): the hotel
+    /// (GWR EGID 1397536, 6 floors, 26.6 m, an irregular winged plan of about 2,300 m2 in a 69.5 x 58.2 m box) and the hostel
+    /// (EGID 1397537, 3 floors, 16.1 m, a 12 m wide bar of 643 m2 across a 31.8 x 50.4 m box). They stand 90 m apart in one tile,
+    /// so each row has its own band; the points lie inside the solids by 9 and 5.5 m (checked against the solids' roofs). Neither is
+    /// named in game: their names here are what they are.
+    /// </summary>
+    public static readonly Landmark[] Con =
+    {
+        Row("Reuti hotel", BuildingType.ConHotel, 46.732826, 8.207984, new LandmarkBand(1500f, 6000f, 18f, 40f)),
+        Row("Reuti hostel", BuildingType.ConHostel, 46.733439, 8.207205, new LandmarkBand(400f, 2500f, 8f, 25f)),
+    };
 
-    private static Landmark Ikea1(string name, double lat, double lon)
+    /// <summary>Every landmark, whatever its type: the IKEA stores, then the convention's buildings.</summary>
+    public static readonly Landmark[] All = [.. Ikea, .. Con];
+
+    private static Landmark Ikea1(string name, double lat, double lon) => Row(name, BuildingType.Ikea, lat, lon, StoreBand);
+
+    private static Landmark Row(string name, BuildingType type, double lat, double lon, LandmarkBand band)
     {
         var (e, n) = SwissGeodesy.ToLv95(lat, lon);
-        return new Landmark(name, BuildingType.Ikea, lat, lon, e, n);
+        return new Landmark(name, type, lat, lon, e, n, band) { Tile = TileId.FromLv95(e, n) };
     }
 
     /// <summary>
@@ -129,18 +166,15 @@ public static class Landmarks
     }
 
     /// <summary>Whether a solid is the right shape and size to be a landmark store at all.</summary>
-    public static bool IsStoreShaped(PlanBox box, Building b)
-    {
-        float h = b.MaxY - b.MinY;
-        return box.Area >= MinArea && box.Area <= MaxArea && h >= MinHeight && h <= MaxHeight;
-    }
+    public static bool IsStoreShaped(PlanBox box, Building b) => StoreBand.Holds(box, b);
 
     /// <summary>
-    /// Which of a tile's buildings is a landmark, if any: the store-shaped solid whose footprint
-    /// <b>contains</b> the noted point. Since buildings are disjoint solids, at most one can, so
-    /// there is nothing to arbitrate and no way for two tiles to disagree; the larger-then-lower
-    /// index tiebreak only exists so that a pathological tile (overlapping solids in the source
-    /// data) still gives one fixed answer rather than depending on anything.
+    /// Which of a tile's buildings are landmarks: for each landmark near the tile, the solid of its row's shape
+    /// (<see cref="Landmark.Band"/>) whose footprint <b>contains</b> the noted point. Since buildings are disjoint solids, at
+    /// most one can, so there is nothing to arbitrate and no way for two tiles to disagree; the larger-then-lower index
+    /// tiebreak only exists so that a pathological tile (overlapping solids in the source data) still gives one fixed answer
+    /// rather than depending on anything. One tile may hold several landmarks (the convention's hotel and hostel, #2342);
+    /// a building is taken by one landmark at most, the first in <see cref="All"/>'s order.
     ///
     /// <para>
     /// <paramref name="boxes"/> comes in rather than being recomputed, so this can run inside
@@ -148,23 +182,40 @@ public static class Landmarks
     /// <see cref="BuildingTypes.For"/>.
     /// </para>
     /// </summary>
-    public static (int Index, Landmark Store)? Match(BuildingTile tile, PlanBox?[] boxes)
+    public static List<(int Index, Landmark Store)> Matches(BuildingTile tile, PlanBox?[] boxes)
     {
-        (int Index, Landmark Store)? best = null;
-        float bestArea = 0;
+        var hits = new List<(int Index, Landmark Store)>();
         foreach (var l in Near(tile.Id))
         {
             var at = LocalPoint(tile.Id, l);
             int n = Math.Min(boxes.Length, tile.Buildings.Count);
+            int best = -1;
+            float bestArea = 0;
             for (int i = 0; i < n; i++)
             {
                 if (boxes[i] is not { } box) continue;
-                if (!IsStoreShaped(box, tile.Buildings[i])) continue;
+                if (!l.Band.Holds(box, tile.Buildings[i])) continue;
                 if (box.DistanceTo(at) > 0f) continue;      // the point must be on the building
                 if (box.Area <= bestArea) continue;
-                best = (i, l);
+                best = i;
                 bestArea = box.Area;
             }
+            if (best >= 0 && hits.TrueForAll(h => h.Index != best)) hits.Add((best, l));
+        }
+        return hits;
+    }
+
+    /// <summary>The largest of <see cref="Matches"/> (one landmark per tile, as the IKEA stores are), or null.</summary>
+    public static (int Index, Landmark Store)? Match(BuildingTile tile, PlanBox?[] boxes)
+    {
+        (int Index, Landmark Store)? best = null;
+        float bestArea = 0;
+        foreach (var hit in Matches(tile, boxes))
+        {
+            float area = boxes[hit.Index]!.Value.Area;
+            if (area <= bestArea) continue;
+            best = hit;
+            bestArea = area;
         }
         return best;
     }

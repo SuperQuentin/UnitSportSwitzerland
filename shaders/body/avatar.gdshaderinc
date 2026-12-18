@@ -44,6 +44,9 @@ instance uniform float skirt_floor = -1000000.0;
 // 4x4 ordered pattern, so what is behind it shows between them; 0 a solid figure.
 instance uniform float see_through = 0.0;
 
+// A fursuit soaked in the convention's pool (#2342, FootPlayer.Soaked): 1 draws the fur darker and slicker, 0 as it is. Per figure, as the suit's material is shared.
+instance uniform float fur_wet = 0.0;
+
 void vertex() {
     v_pos = CUSTOM0.w > 0.5 ? CUSTOM0.xyz : VERTEX;
     v_fx = int(round((1.0 - COLOR.a) * 255.0));
@@ -353,6 +356,9 @@ void fragment() {
         // a fursuit's fur: the suit's own colours and paint layers, from its texture
         vec3 fn = normalize(cross(dFdx(v_pos), dFdy(v_pos)));
         ALBEDO = v_fur >= 0 ? fur_colour(base, v_fur, v_pos, fn) : base;
+        // wet: darker and smoother (a sheen where it was dry fluff)
+        ALBEDO *= 1.0 - 0.38 * fur_wet;
+        ROUGHNESS = mix(ROUGHNESS, 0.3, fur_wet);
     } else if (v_fx >= 12 && v_fx <= 15) {
         vec3 p = v_pos;
         if (v_fx == 12) {

@@ -135,6 +135,7 @@ public static partial class InteriorGenerator
         // a building holding a restaurant or a bar (#1242) is that, not one of the banks the dice make up
         bool bank = BuildingFootprint.IsBank(fp) && dining is not { Count: > 0 };
         if (bank) layout.Type = BuildingType.Bank;
+        if (IsCon(type)) layout.Type = type;   // the convention's hotel and hostel (#2342)
         layout.Shop = BuildingFootprint.ShopOf(fp, rural);
 
         // An industrial site (#497) or an IKEA (#501) plans its own hall, so none of the house
@@ -197,6 +198,10 @@ public static partial class InteriorGenerator
         // the building's real outline (#1290) as its roof on a grid, null when it is its box
         var outline = FollowOutlines ? OutlineOf(fp, b) : null;
         bool onCore = false;
+        // the furry convention's hotel and hostel (#2342): a lodging, or one hall, never the cored plan
+        bool con = IsCon(type), lodged = con && TryLodging(layout, fp, b, n);
+        planned |= lodged;
+        single |= con;
         if (!planned)
         {
             int below = single ? 0 : Cellars(layout.Key, b.Kind, n);
@@ -208,7 +213,7 @@ public static partial class InteriorGenerator
             }
             // a shaped building is planned on its biggest rectangle behind the door, then grown out
             // to its outline (#1290)
-            onCore = core && outline != null && (single
+            onCore = core && outline != null && !con && (single
                 ? TryOnCore(layout, fp, b, () => { Single(); return true; })
                 : TryOnCore(layout, fp, b, () => TryCored(layout, fp, b.Kind, n, below, bank, rng)
                                                  || below > 0 && TryCored(layout, fp, b.Kind, n, 0, bank, rng)));
@@ -219,13 +224,13 @@ public static partial class InteriorGenerator
 
         // a doorway for every other facade door (#498), before the furniture, which keeps clear
         // of every opening by itself (Clearance)
-        if (fp.Extra.Count > 0 && !flatsPlanned && !onCore && !winged) Entrances(layout, fp);
+        if (fp.Extra.Count > 0 && !flatsPlanned && !onCore && !winged && !lodged) Entrances(layout, fp);
 
         DiningUnits(layout, fp, dining);
 
         // every room out to the facade, or cut by it (#1290): after the dining venues carve their rooms
         // (a carved room keeps a rectangle), before the furniture stands in them
-        if (outline != null)
+        if (outline != null && !con)
         {
             // a shop's or a venue's own door is never locked by the fit (#1292)
             UnitDoors = fp.Doors.Where(d => d.Unit).Select(d => new DoorKey(fp.Key, d.Slot).ToString()).ToHashSet();
@@ -573,7 +578,8 @@ public static partial class InteriorGenerator
         }
 
         l.Below = below;
-        float coreW = floors > 1 ? 2 * LaneWidth + WalkWidth : 2.2f;
+        float walk = WalkWidth;
+        float coreW = floors > 1 ? 2 * LaneWidth + walk : 2.2f;
         if (W < coreW + 1.0f) return false;
 
         // centre the core on the door, but never leave a side strip too thin to be a room
@@ -588,7 +594,7 @@ public static partial class InteriorGenerator
         l.EntryWidth = dw;
         // the walkway side is where the door goes, clear of the first flight's lane
         l.EntryX = floors > 1
-            ? Fit(c1 - WalkWidth / 2, c0 + dw / 2 + 0.2f, c1 - dw / 2 - 0.2f)
+            ? Fit(c1 - walk / 2, c0 + dw / 2 + 0.2f, c1 - dw / 2 - 0.2f)
             : Fit(l.EntryX, c0 + dw / 2 + 0.2f, c1 - dw / 2 - 0.2f);
 
         float laneA0 = c0, laneA1 = c0 + LaneWidth, laneB1 = c0 + 2 * LaneWidth;
@@ -718,7 +724,7 @@ public static partial class InteriorGenerator
     /// <summary>Where a room sits along a side, street end (low) to back (high): the treemap fills in this order.</summary>
     private static int Depth(RoomType t) => t switch
     {
-        RoomType.Laundry or RoomType.Cellar or RoomType.BankHall => -1,
+        RoomType.Laundry or RoomType.Cellar or RoomType.BankHall or RoomType.Lobby => -1,
         RoomType.Shelter or RoomType.Vault or RoomType.Carnotzet => 1,
         _ => 0,
     };
@@ -1466,6 +1472,10 @@ public static partial class InteriorGenerator
                 rooms.Add((f, r, placed, blocked));
                 foreach (var o in r.Openings)
                     if (o.Kind != OpeningKind.Window) blocked.Add(Clearance(r, o));
+                // a convention crowd comes in by the lounge's own street door (in a small lobby the lane would push the reception desk out): no sofa across the way in (#2342)
+                if (IsCon(l.Type) && r.Type == RoomType.FurLounge)
+                    foreach (var o in r.Openings)
+                        if (o.Kind == OpeningKind.Entry && o.Edge == null) blocked.Add(Walk(r, o, ConWayIn));
                 if (r.Type == RoomType.Shelter)
                     foreach (var o in r.Openings)
                         if (o.Kind == OpeningKind.Door) blocked.Add(BlastLeaf(r, o));
@@ -1487,7 +1497,7 @@ public static partial class InteriorGenerator
                 // floor (#501) is room 0 and holds no stair, so it is not one: the strip the core
                 // keeps clear just inside the door would have blocked its whole front bay.
                 // a site office's rooms (#822) are containers side by side, none of them a core; nor is a drawn house's room 0 (#2486)
-                bool isCore = ri == 0 && floor.Rooms.Count > 1 && !LaysItselfOut(r.Type) && !apt
+                bool isCore = ri == 0 && floor.Rooms.Count > 1 && !LaysItselfOut(r.Type) && !apt && !IsCon(l.Type)
                     && l.Kind != BuildingKind.UnderConstruction && l.House == null;
                 // a block of flats has a stair in every stairwell (#557): each flight and a landing's
                 // depth at both ends of it stays clear, wherever it stands
@@ -1515,6 +1525,9 @@ public static partial class InteriorGenerator
                 // public toilets (#1285): their pieces were planned with the rooms, and a sign over a doorway into them
                 // stands in the room before it, first, so what is placed there keeps off it
                 if (PlaceToiletPieces(l, f, r, placed)) continue;
+
+                // the furry convention's rooms (#2342) are furnished by their recipe
+                if (IsCon(l.Type) && ConFurnish(l, f, r, placed, blocked, rng)) continue;
 
                 // a site hall or a shop floor is aisles or rows, not pieces scattered round its
                 // walls (#497, #501)
@@ -1579,7 +1592,8 @@ public static partial class InteriorGenerator
     private static void ShopCounter(InteriorLayout l, List<(int Floor, RoomPlan Room, List<RectPlan> Placed, List<RectPlan> Blocked)> rooms, Random rng)
     {
         if (l.Furniture.Any(f => f.Type == FurnitureType.ShopCounter && f.Floor == l.Below)) return;
-        var ground = rooms.Where(x => x.Floor == l.Below)
+        // the convention's hotel keeps its till in the lobby (ConLobby); where that was full it goes in no other room, a ballroom is not a shop (#2342)
+        var ground = rooms.Where(x => x.Floor == l.Below && (!IsCon(l.Type) || x.Room.Type == RoomType.Lobby))
             .OrderByDescending(x => x.Room.Type is RoomType.Shop or RoomType.Garage).ThenByDescending(x => x.Room.Area).ToList();
         foreach (float width in new[] { 2.0f, 1.5f, 1.1f })
             foreach (var c in ground)
@@ -1747,12 +1761,15 @@ public static partial class InteriorGenerator
 
     /// <param name="sides">The walls to try, in order (default: back, left, right, front).</param>
     /// <param name="near">With <paramref name="sides"/>: the spot along the wall to stand nearest to.</param>
+    /// <param name="use">The convention's fixtures (#2342): the floor in front of the piece, this deep, must be free too (inside the room, off every piece and lane); 0 for any other.</param>
     private static void TryPlace(InteriorLayout l, int f, RoomPlan r, Piece p,
-        List<RectPlan> placed, List<RectPlan> blocked, Random rng, Side[]? sides = null, float near = float.NaN)
+        List<RectPlan> placed, List<RectPlan> blocked, Random rng, Side[]? sides = null, float near = float.NaN, float use = 0f)
     {
         const float inset = WallInset + 0.02f;
         // a floor decal is walked over; everything else must leave a way through (#680)
         bool solid = p.H > 0.05f;
+        // the convention's fixtures are used from their front: that floor is free, and kept free (#2342, InteriorValidator.Fixtures)
+        if (use == 0 && p.Wall && IsCon(l.Type)) use = InteriorValidator.Use(p.Type) ?? 0f;
         if (p.Wall)
         {
             // back wall first, then the sides, the front (door) wall last
@@ -1781,11 +1798,13 @@ public static partial class InteriorGenerator
                         _ => new RectPlan(r.X1 - inset - p.D, c - p.W / 2, r.X1 - inset, c + p.W / 2),
                     };
                     if (!Free(r, rect, placed, blocked, 0.05f) || solid && !KeepsWay(r, placed, rect)) continue;
+                    if (use > 0 && !UseFree(r, rect, side, use, placed, blocked)) continue;
                     // tall pieces stay out of windows
                     if (p.H > 1.0f && r.Openings.Any(o => o.Kind == OpeningKind.Window && o.Side == side && o.Edge == null
                         && Math.Abs(o.Center - c) < (o.Width + p.W) / 2)) continue;
                     int turns = side switch { Side.Front => 0, Side.Left => 1, Side.Back => 2, _ => 3 };
                     Add(l, f, p, rect, turns, placed);
+                    if (use > 0) blocked.Add(UseAisle(UseStrip(rect, side, use)));
                     return;
                 }
             }
@@ -1809,6 +1828,28 @@ public static partial class InteriorGenerator
                         return;
                     }
         }
+    }
+
+    /// <summary>Whether the floor <paramref name="use"/> m in front of a piece against wall <paramref name="side"/> is in the room and free of pieces and lanes (<see cref="TryPlace"/>'s <c>use</c>).</summary>
+    private static RectPlan UseStrip(RectPlan rect, Side side, float use) => side switch
+    {
+        Side.Back => new RectPlan(rect.X0, rect.Z0 - use, rect.X1, rect.Z0),
+        Side.Front => new RectPlan(rect.X0, rect.Z1, rect.X1, rect.Z1 + use),
+        Side.Left => new RectPlan(rect.X1, rect.Z0, rect.X1 + use, rect.Z1),
+        _ => new RectPlan(rect.X0 - use, rect.Z0, rect.X0, rect.Z1),
+    };
+
+    /// <summary>The floors pieces are used from (#2342): they keep pieces out, never each other, so two facing rows or two neighbours on one wall share one aisle.</summary>
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<RectPlan, object> UseAisles = new();
+
+    /// <summary>Marks <paramref name="strip"/> as an aisle: a floor to keep clear of pieces that other pieces' aisles may overlap.</summary>
+    private static RectPlan UseAisle(RectPlan strip) { UseAisles.AddOrUpdate(strip, strip); return strip; }
+
+    private static bool UseFree(RoomPlan r, RectPlan rect, Side side, float use, List<RectPlan> placed, List<RectPlan> blocked)
+    {
+        var strip = UseStrip(rect, side, use);
+        if (strip.X0 < r.X0 || strip.X1 > r.X1 || strip.Z0 < r.Z0 || strip.Z1 > r.Z1) return false;
+        return !placed.Any(q => q.Overlaps(strip, 0.02f)) && !blocked.Any(q => !UseAisles.TryGetValue(q, out _) && q.Overlaps(strip, 0.02f));
     }
 
     private static void Add(InteriorLayout l, int f, Piece p, RectPlan rect, int turns, List<RectPlan> placed)

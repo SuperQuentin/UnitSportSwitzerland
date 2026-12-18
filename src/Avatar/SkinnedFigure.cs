@@ -165,7 +165,7 @@ public partial class SkinnedFigure : MeshInstance3D
     public override void _Process(double delta)
     {
         if (TailClock != null || Skin?.Body.Tail is not { } tail || _follow != null || !_skeleton.IsValid || _tailFrame == Engine.GetProcessFrames()) return;
-        if (Net.NetworkManager.DedicatedServer) return;
+        if (Net.NetworkManager.DedicatedServer || !IsVisibleInTree()) return;
         var sway = NextTailSway(_tailSpeed, _tailPhase, _tailTuck);
         var bones = (_tailScratch ??= new Transform3D[HumanMeshBuilder.TailBones]);
         HumanMeshBuilder.TailPose(_tailHip, tail, sway, bones);

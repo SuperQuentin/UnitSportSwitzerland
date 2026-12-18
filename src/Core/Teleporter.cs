@@ -163,6 +163,7 @@ public sealed partial class Teleporter : Node
         if (target is null || OriginShifter.Instance is not { } shifter) return false;
         if (target is Player.FootPlayer { Indoors: true } inside)
             Interiors.InteriorManager.Instance?.Leave(inside);
+        (target as Player.FootPlayer)?.LeaveLift();   // the carrier would take the body back
         float arrival = target is CharacterBody3D ? WalkingArrivalHeight : FlyingArrivalHeight;
         foreach (var node in GetParent().GetChildren())
             if (node is SpawnPoint pending) pending.QueueFree();
@@ -198,6 +199,7 @@ public sealed partial class Teleporter : Node
         // a teleport out of a house is a way out of it: drop the interior before moving
         if (target is Player.FootPlayer { Indoors: true } inside)
             Interiors.InteriorManager.Instance?.Leave(inside);
+        (target as Player.FootPlayer)?.LeaveLift();   // the carrier would take the body back
 
         // A body arrives at walking height; a free camera arrives high enough to see where
         // it landed. Dropping a CharacterBody3D from 220 m would be a long fall.

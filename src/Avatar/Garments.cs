@@ -84,6 +84,8 @@ public enum GarmentStyle
     Alpine,
     /// <summary>#1266: earned playing together only (a mentor's milestone, the tenth punch card), never in a pool, a chest or a workbench.</summary>
     Together,
+    /// <summary>#2342: the furry convention's shirts, sold at its dealers' den only, never in a pool, a chest or a workbench.</summary>
+    Convention,
 }
 
 /// <summary>
@@ -317,6 +319,9 @@ public static class Garments
         // the hire shoes a bowling centre's counter lends (#1323): two-tone, red and cream with a blue heel; last,
         // as every new row: a row's place picks its wearer in the model viewer (and the z-fight baseline)
         new(ItemId.BowlingShoes, "Bowling shoes", WearSlot.Feet, 7, GarmentShape.Sneakers, GarmentStyle.Basic, new("b8202a"), new("efe6d2"), new("2a3c8c")),
+        // the furry convention's dealers' den (#2342, phase 5): the con shirt in the event's teal, cream and rose, and the Halloween edition's in plum and pumpkin orange
+        new(ItemId.ConShirt, "Con shirt", WearSlot.Top, 28, GarmentShape.PrintTee, GarmentStyle.Convention, new("1c8588"), new("faf0d9"), new("e87799")),
+        new(ItemId.HalloweenShirt, "Halloween con shirt", WearSlot.Top, 29, GarmentShape.PrintTee, GarmentStyle.Convention, new("2e1a3e"), new("e8741c"), new("faf0d9")),
     };
 
     private static readonly Dictionary<ItemId, Garment> ById = All.ToDictionary(g => g.Item);

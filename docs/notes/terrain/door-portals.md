@@ -92,6 +92,13 @@ changed is how you get there.
   colour) or mostly black (≥ 40 % near black). Saves the poses (and bad walk frames, all with
   `--film`); `--doorcam-trace` prints the lens, the arm and whether the doorway has its portal
   on every walk frame. Run it per `--style`: the old code fails ~30 pictures in PS1.
+- **Seen from every side** (#2342): `--doorseen [E_N_index]` (windowed, `tools/probe.sh`, offline; the hotel: `--frame flat
+  --chunks X:/UnitSportSwitzerland/terrain_chunks --at 2658829,1176011 --doorseen 2658_1176_185`) opens the door and looks at it from
+  42 places, culling on: the doorway and the letters over it must be in each picture (against one without them and one without
+  culling). Then again after three origin shifts with the door open.
+- **An origin shift with a door open** (#2342, found by that check, not what the owner saw): the building shader's open-door boxes were
+  moved as if they were occupancy boxes (the leaf came back, `ChunkManager.ShiftDoors` now), and each quad's `facing` plane stayed where
+  it was, so the quad drew nothing (`DoorPortals.Moved`, called by `InteriorManager.OnOriginShifted`).
 - **Standing in the frame** (#1765): `--interiorcheck,shot.png --doorstand --horizon 60` (windowed) stands the player,
   first person, in the open door's frame: from inside at 0.3, 0.1 and 0 m from the doorway, and from the street from
   0.3 m out to 0.3 m in, facing in and out. Each picture is judged as `--doorcam`'s and must not be the sky alone

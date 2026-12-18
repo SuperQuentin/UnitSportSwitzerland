@@ -151,6 +151,8 @@ public partial class FestivalService : Node
                 FestivalCatalog.Register(jazz with { Sites = [new FestivalSite("the test field", e, n, 120)] });
             if (FestivalCatalog.Get(FestivalCatalog.August1Id) is { } august1)
                 FestivalCatalog.Register(august1 with { Sites = [new FestivalSite("the test field", e, n, 120)] });
+            if (FestivalCatalog.Get(FestivalCatalog.FurconId) is { } furcon)   // the convention's programme and props (#2342, --furconcheck)
+                FestivalCatalog.Register(furcon with { Sites = [new FestivalSite("the test field", e, n, Furcon.FurconPlaces.RadiusM)] });
         }
         // a check's sky: --august1hour 22.5 holds the server's game hour (a dedicated server without a sky reads noon)
         // the same for any festival's evening (--festivalhour 21.5): the jazz night's set plays 20:30 to 23:30
@@ -276,9 +278,12 @@ public partial class FestivalService : Node
     private (double Start, int Seed) ShowOf(FestivalDef def, string instance, int day, int length, ResolvedSite? site, double hour, double now)
     {
         bool lakes = def.Id == August1Rules.FestivalId;   // the 1 August (#1355): a show over the lake on every game evening of both days, at 22:00
-        if (!(FestivalShows.HasFireworks(def.Show) || lakes) || site == null) return (0, 0);
+        bool furcon = def.Id == Furcon.FurconBrand.Id;   // the furry convention's end party (#2342): fireworks at 02:00 of its last night
+        if (!(FestivalShows.HasFireworks(def.Show) || lakes || furcon) || site == null) return (0, 0);
         var (start, seed, count) = _shows.GetValueOrDefault(instance);
-        if ((lakes ? August1Rules.ShowStarts(_lastHour, hour) : day >= length && FestivalShows.Starts(_lastHour, hour)) && !FestivalShows.Active(start, seed, now))
+        bool starts = furcon ? Furcon.PartyRules.FireworksStarts(day, _lastHour, hour)
+            : lakes ? August1Rules.ShowStarts(_lastHour, hour) : day >= length && FestivalShows.Starts(_lastHour, hour);
+        if (starts && !FestivalShows.Active(start, seed, now))
         {
             count++;
             start = now + FestivalShows.StartLead;

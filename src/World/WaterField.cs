@@ -104,7 +104,36 @@ public static class WaterField
     {
         still = 0f;
         scale = 0f;
+        // a man-made basin (a pool on a deck, #2342): flat, no waves; checked first, an empty list costs nothing
+        for (int i = 0; i < Volumes.Count; i++)
+            if (Volumes[i].TryLevel(world, out still)) return true;
         return _ground != null && _ground.TryGetWater(world, out still, out scale);
+    }
+
+    /// <summary>A bounded body of still water the terrain does not know (a pool): its flat level over a point, and whether it is warm (no cold effects in it).</summary>
+    public interface IWaterVolume
+    {
+        bool TryLevel(Vector3 world, out float level);
+
+        bool Warm { get; }
+    }
+
+    private static readonly List<IWaterVolume> Volumes = new();
+
+    /// <summary>Adds a basin to the water every swimmer, wader and hull reads (<see cref="TryGetStill"/>); waves scale 0.</summary>
+    public static void AddVolume(IWaterVolume v)
+    {
+        if (!Volumes.Contains(v)) Volumes.Add(v);
+    }
+
+    public static void RemoveVolume(IWaterVolume v) => Volumes.Remove(v);
+
+    /// <summary>Whether the water at a point is a warm basin (a heated pool).</summary>
+    public static bool IsWarm(Vector3 world)
+    {
+        for (int i = 0; i < Volumes.Count; i++)
+            if (Volumes[i].TryLevel(world, out _)) return Volumes[i].Warm;
+        return false;
     }
 
     // ---- the surface -----------------------------------------------------------------------

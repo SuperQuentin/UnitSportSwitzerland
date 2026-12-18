@@ -101,7 +101,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     // --- body dimensions ---
     private const float StandHeight = 1.78f;
     private const float SlideHeight = 0.90f;
-    private const float BodyRadius = 0.32f;
+    internal const float BodyRadius = 0.32f;
     private const float SlideEyeHeight = 0.72f;
 
     // --- slide tuning ---
@@ -464,9 +464,14 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     public bool Puppet { get; init; }
 
     private readonly Net.RemoteInterpolator _interp = new();
+    /// <summary>Whose space (<see cref="Interiors.InteriorManager.SpaceOf"/>) a bot's copy is in: its own id; 0 = not read yet.</summary>
+    private long _spaceId;
 
     /// <summary>A copy's stream as a probe logs it (#1869).</summary>
     public string InterpState => _interp.Describe(Time.GetTicksUsec() / 1e6);
+
+    /// <summary>A copy's last draw from its stream, on the wall clock it is drawn on (s): a probe measures its steps against it (#2342).</summary>
+    public double DrawnAt { get; private set; }
     private MultiplayerSynchronizer? _sync, _relayNear, _relayFar, _vis;
 
     /// <summary>A server-owned copy of <paramref name="source"/>'s properties, sent at <paramref name="interval"/>.</summary>
@@ -515,11 +520,35 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         }
         if (IsMultiplayerAuthority()) return;
         double now = Time.GetTicksUsec() / 1e6;
+        BridgeDoor(now);
         // in the local east-up-south and from true north, as published, where the interpolator works (GlobalPos's own
         // maths, #1502): turned into this frame only on the way out
         _interp.BeginCorrection(now);
         _interp.Push(_netTime, now, NetGlobal, NetVel, NetYaw);
         _interp.EndCorrection();
+    }
+
+    /// <summary>
+    /// A copy whose new state is on the other side of a door built here (#2342: the street and its interior lie far apart): that state
+    /// is first given on this side too, carried back by the door's map, just before its time. The walk up to the sill is then drawn
+    /// from states (Hermite), however far apart they came, and the teleport the interpolator draws when its time comes lands on the
+    /// same spot on the other side. Without it the last state on this side was carried on its velocity for at most 250 ms and the
+    /// rest jumped at the cut: 0.5-1.1 m when a loaded server's states came 0.3-0.6 s apart.
+    /// </summary>
+    private void BridgeDoor(double now)
+    {
+        if (Origin is not { } origin || _interp.Newest is not { } last || _netTime <= last.T + 2e-4
+            || last.P.DistanceTo(NetGlobal) <= Net.RemoteInterpolator.TeleportMetres || Interiors.InteriorManager.Instance is not { } im) return;
+        // as far as it can have walked since, and the door's width
+        float within = Math.Min(last.Speed * (float)(_netTime - last.T) + 1.5f, 10f);
+        if (im.DoorBetween(origin.ToWorld(last.P), origin.ToWorld(NetGlobal), within) is not { } map) return;
+        var back = map.AffineInverse();
+        var x = back.Basis.X;
+        _interp.BeginCorrection(now);
+        // the velocity in the local east-up-south, turned about the vertical as the world's axes are
+        _interp.Push(_netTime - 1e-4, now, origin.ToGlobal(back * origin.ToWorld(NetGlobal)), back.Basis * NetVel, NetYaw + Mathf.Atan2(-x.Z, x.X));
+        _interp.EndCorrection();
+        _interp.Door(map.Basis);
     }
 
     /// <summary>
@@ -844,7 +873,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     /// The replicated properties sent only when they change (ride, seat, items, clothes, …). The movie
     /// recorder (#638) keeps the same set as events: <c>--moviecheck</c> fails if the two drift apart.
     /// </summary>
-    public static readonly string[] OnChangeProperties = { ".:RideKindId", ".:CarSetupId", ".:TuningBits", ".:DoorsOpen", ".:TrailerCode", ".:RidingWith", ".:SeatIndex", ".:DeckOn", ".:DeckSection", ".:HeldItemId", ".:ItemAction", ".:PoseKind", ".:HeadwearId", ".:OutfitBits", ".:AppearanceBits", ".:FursuitCode", ".:DeviceKind", ".:DanceId", ".:FightPose", ".:AuraPose", ".:SchwingPose", ".:HeldRadio", ".:BackItemId", ".:CarRadio", ".:CarCd", ".:Down", ".:RadioVolume", ".:PhoneState", ".:LiftLine", ".:LiftCarrier", ".:TrackLegs", ".:HeldFace" };
+    public static readonly string[] OnChangeProperties = { ".:RideKindId", ".:CarSetupId", ".:TuningBits", ".:DoorsOpen", ".:TrailerCode", ".:RidingWith", ".:SeatIndex", ".:DeckOn", ".:DeckSection", ".:HeldItemId", ".:ItemAction", ".:PoseKind", ".:HeadwearId", ".:OutfitBits", ".:AppearanceBits", ".:FursuitCode", ".:Soaked", ".:DeviceKind", ".:DanceId", ".:FightPose", ".:AuraPose", ".:SchwingPose", ".:HeldRadio", ".:BackItemId", ".:CarRadio", ".:CarCd", ".:Down", ".:RadioVolume", ".:PhoneState", ".:LiftLine", ".:LiftCarrier", ".:TrackLegs", ".:HeldFace" };
 
     // --- figure animation ---
     private Avatar.SkinnedFigure? _walker;
@@ -976,7 +1005,20 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     public bool IsViewing => _camera is { Current: true } || (_camera != null && XR.XrSession.Anchor == _camera);
 
     /// <summary>The building this player is inside (<see cref="Interiors.BuildingKey"/> text), or null outdoors.</summary>
-    public string? InteriorKey { get; private set; }
+    public string? InteriorKey
+    {
+        get => _interiorKey;
+        private set
+        {
+            _interiorKey = value;
+            // Under this angle to a wall Godot stops the body instead of sliding it. At the corner of a wall or a sofa it stood still for good, the way
+            // beside it free: bots, and a player who kept walking (#2342). Indoors there is no slope it could climb by sliding (#883), so it always slides.
+            WallMinSlideAngle = value != null ? 0f : OutdoorWallSlideAngle;
+        }
+    }
+    private string? _interiorKey;
+    /// <summary>Godot's own default, rad.</summary>
+    internal const float OutdoorWallSlideAngle = 15f * Mathf.Pi / 180f;
     public bool Indoors => InteriorKey != null;
 
     /// <summary>
@@ -1325,6 +1367,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     public float LookYaw { get => _viewYaw; set => _viewYaw = value; }
     public float LookPitch { get => _pitch; set => _pitch = ClampPitch(value); }
     private bool _placed;
+    /// <summary>Spawned and not yet dropped onto its ground (the ground's collision is not built yet): held where it spawned, not falling.</summary>
+    internal bool AwaitingGround => !_placed && !Indoors;
     private double _sinceSnapWarning = 99;
 
     // --- walk feel state ---
@@ -1510,6 +1554,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         replication.AddProperty(".:OutfitBits");
         replication.AddProperty(".:AppearanceBits");
         replication.AddProperty(".:FursuitCode");
+        replication.AddProperty(".:Soaked");
         replication.AddProperty(".:DeviceKind");
         replication.AddProperty(".:DanceId");
         replication.AddProperty(".:FightPose");
@@ -1934,10 +1979,12 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
             NetTime = Time.GetTicksUsec() / 1e6
                 - Engine.GetPhysicsInterpolationFraction() / Engine.PhysicsTicksPerSecond / Math.Max(Engine.TimeScale, 1e-3);
             float dt = (float)delta;
+            PlaceOnLiftNow();
             UpdateLiftSeat();
             // an NPC or a bot reads no keys (#837): a server has no look actions at all
             if (!Npc) ApplyStickLook(dt);
             TickHeldFace();   // #2168: a picked face's time, mounted or not
+            HideBotElsewhere();   // mounted or not: a bot hidden on foot must show again at a wheel
             // walkable vehicles nearby: their decks where they are drawn, and this player with one it stands on
             using (Bots.BodyProfiler.Time(Bots.BodyProfiler.Slot.Deck2, Bot)) CarryOnDeck(dt);
             if (RidingWith != 0)
@@ -2017,7 +2064,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
 
         // someone in another building (or out while we are in) is not here: hidden, and their
         // last replicated position must not stand in a doorway as an invisible wall
-        bool here = !Stowed && Interiors.InteriorManager.Instance?.SameSpaceAsLocal(GetMultiplayerAuthority()) != false;
+        // (a bot's own space, not that of the server that moves it: with the doors shut, every bot in the local player's building vanished, #2342)
+        bool here = !Stowed && InLocalSpace();
         if (Visible != here)
         {
             Visible = here;
@@ -2047,9 +2095,13 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
             // a race NPC whose simulator went silent rolls on, easing off, until the server hands it over: the
             // server waits RaceNpcs.StaleSeconds (1.2 s) and reviews every 0.25 s, so 1.6 s covers it with the
             // new simulator's first states on the way (#159: it stood still ~3 s before). Carried straight on,
-            // the new simulator takes it over where it is drawn, a metre or two off the line in a bend
-            _interp.MaxAhead = Npc ? 1.6f : Net.RemoteInterpolator.MaxExtrapolation;
-            var (p, trueYaw) = _interp.Sample(Time.GetTicksUsec() / 1e6, (float)delta);
+            // the new simulator takes it over where it is drawn, a metre or two off the line in a bend. Not a bot (#2342): an
+            // Npc too, but the server runs it and never hands it over, and its silence is a loaded server's stall. Carried
+            // 1.6 s, a walker went 3 m on through a facade or a doorway's side and was pulled back when its states came
+            // again, up to a metre a frame: the bots that "teleported in and out" at a door.
+            _interp.MaxAhead = Npc && !Bot ? 1.6f : Net.RemoteInterpolator.MaxExtrapolation;
+            DrawnAt = Time.GetTicksUsec() / 1e6;
+            var (p, trueYaw) = _interp.Sample(DrawnAt, (float)delta);
             // the interpolator's heading is from true north: this frame's at the drawn place (the frame's turn there kept
             // while it moves less than 100 m: a few microseconds of geodesy otherwise, per remote per frame)
             float yaw = Origin is { } framed ? _drawEnu.At(framed.Frame, Position).Yaw(trueYaw) : trueYaw;
@@ -2536,6 +2588,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         // the figure chosen in the Character menu reaches the owner after the body was built (PublishAppearance): draw it again
         if (AppearanceBits != _visualAppearance || FursuitKey != _visualFursuit) RefreshVisual();
         if (_walker == null) return;
+        ApplySoak();
         // clothes put on or taken off (#251) are a new look
         if (_poseOutfit != OutfitBits)
         {
@@ -2597,7 +2650,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         // the dedicated server draws nothing (#842): a bot it runs walks without its figure being posed;
         // clients pose their copy from the replicated pose, and the hand's mounts above stay exact for
         // what it holds. The own figure in VR needs no hold (#1112's): its arms are bones (#1202)
-        if (key != _poseKey && !HoldRemoteFigure() && !Net.NetworkManager.DedicatedServer)
+        if (key != _poseKey && !Undrawn && !HoldRemoteFigure())
         {
             _poseKey = key;
             _poseWait = 0f;
@@ -2633,8 +2686,33 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         if (_footDrop > 0.002f) _walker.Position += Vector3.Down * _footDrop;
         PlaceHand(mounts);
         PlaceBack(mounts);
-        if (!Net.NetworkManager.DedicatedServer) StepFace(dt);   // a face nobody sees (#842)
+        if (!Undrawn) StepFace(dt);   // a face nobody sees (#842)
     }
+
+    /// <summary>Whether this body (a remote copy, or any bot's) is where the local player can see it: in the same building or outside, or through an open door.</summary>
+    private bool InLocalSpace()
+    {
+        if (_spaceId == 0) _spaceId = Bot && NetId(Name) is { } own ? own : GetMultiplayerAuthority();
+        return Interiors.InteriorManager.Instance?.SameSpaceAsLocal(Bot ? _spaceId : GetMultiplayerAuthority()) != false;
+    }
+
+    /// <summary>
+    /// A bot this peer runs (offline, or a hosting player's) that is in another building, or out while the player is in: not drawn, as a client does not draw its
+    /// remote copy, and its figure not posed (#2342: thirty were, at every frame). It walks on all the same: only what is drawn changes, never its collision.
+    /// </summary>
+    private void HideBotElsewhere()
+    {
+        if (!Bot || _carried || Net.NetworkManager.DedicatedServer) return;
+        bool away = !InLocalSpace();
+        if (_botAway == away) return;
+        _botAway = away;
+        Visible = !away;
+    }
+
+    private bool _botAway;
+
+    /// <summary>Whether nobody here can see this figure: a dedicated server's (#842), or a bot's in another building (<see cref="HideBotElsewhere"/>).</summary>
+    private bool Undrawn => Net.NetworkManager.DedicatedServer || _botAway;
 
     /// <summary>What the figure was last built from: the same key, the same mesh (#221).</summary>
     private readonly record struct FootPoseKey(MeshInstance3D Walker, int Kind, float Speed, float Phase,
@@ -2647,14 +2725,14 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     private float _poseWait;
 
     /// <summary>
-    /// Whether a remote figure keeps last frame's pose: beyond 40 m or outside the camera's view
+    /// Whether a remote figure (or a bot's, run here or not) keeps last frame's pose: beyond 40 m or outside the camera's view
     /// cone it is posed at 15 Hz, not every frame. Not frozen: mirrors, portals and photos see
     /// what the main camera does not. The cone holds the whole screen and the figure's size, so a
     /// figure at the edge of the picture still counts as in view.
     /// </summary>
     private bool HoldRemoteFigure()
     {
-        if (IsMultiplayerAuthority() || _poseWait >= 1f / 15f || XR.XrSession.Active) return false;
+        if (_poseWait >= 1f / 15f || !Bot && IsMultiplayerAuthority() || XR.XrSession.Active) return false;
         var cam = GetViewport().GetCamera3D();
         if (cam == null || _walker == null) return false;
         var to = _walker.GlobalPosition + new Vector3(0, 0.9f, 0) - cam.GlobalPosition;
@@ -2931,6 +3009,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     public bool SetRide(RideKind kind)
     {
         if (kind == (RideKind)RideKindId) return true;
+        // aboard a lift (or waiting for its carrier) the body is the carrier's: no bike out of a cabin
+        if (_lift != null) return false;
         // a swimmer may take a boat (#1777): it starts afloat at the surface where they are
         // (BeginBoat); anything else needs the floor under it. The same rule for a bot's server body.
         bool afloat = _swimming && Boat.IsBoat(kind);
@@ -3021,6 +3101,9 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
             if (Interiors.ChurchRadios.TryOpen(this)) return true;
             if (Interiors.CinemaBooths.TryUse(this)) return true;   // the booth's lights and screen (#1238)
             if (Interiors.BowlingLanes.TryUse(this)) return true;   // shoes, a ball, the approach (#1323)
+            if (Occasions.Festivals.Furcon.FurconInside.TryUse(this)) return true;   // the convention's bar (#2342)
+            if (Occasions.Festivals.Furcon.FurconStage.TryUse(this)) return true;   // the contest's sign-up and cheer (#2342)
+            if (Occasions.Festivals.Furcon.FurconDen.TryUse(this)) return true;   // the dealers' stalls and player tables (#2342)
             if (Interiors.Pinball.PinballTables.TryUse(this)) return true;   // step up to a pinball machine (#1325)
             if (Interiors.Games.TableGames.TryUse(this)) return true;   // a pool table, a dartboard, a game (#1324, #1326)
             if (Interiors.Games.ArcadeCounters.TryUse(this)) return true;   // the change machine, the prize counter (#1326)
@@ -3100,6 +3183,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         if (Occasions.Festivals.Fasnacht.FasnachtGame.TryInteract(this)) return true;
         // the Sechseläuten's pyre and Weibel (#1358)
         if (Occasions.Festivals.Sechselaeuten.SechseGame.TryInteract(this)) return true;
+        // the furry convention's group walk: E at the lead's flag joins (#2342)
+        if (Occasions.Festivals.Furcon.FurconWalkLead.TryInteract(this)) return true;
         // the Chalandamarz's Treichel stand and the ring on the march beat (#1356)
         if (Occasions.Festivals.Chalanda.ChalandaGame.TryInteract(this)) return true;
         // the 1 August's lampion stand, fireworks stand and walk post (#1355)

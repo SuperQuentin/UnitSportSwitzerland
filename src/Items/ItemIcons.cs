@@ -1228,6 +1228,37 @@ public static partial class ItemIcons
             p.Rect(2, 7, 13, 8, 'b');
         });
 
+        // the furry convention's dance contest rosettes (#2342): a pleated disc, a button, two ribbon tails
+        void Rosette(ItemId id, char light, char mid, char dark, char ribbon)
+        {
+            d[id] = Round(p =>
+            {
+                p.Rect(4, 9, 6, 15, ribbon); p.Rect(9, 9, 11, 15, ribbon);
+                p.Disc(7.5f, 6.5f, 6f, 5.6f, light, mid, dark);
+                p.Disc(7.5f, 6.5f, 2.6f, 2.4f, dark, dark, mid);
+            });
+        }
+        Rosette(ItemId.RosetteGold, 'l', 'y', 'Y', 's');
+        Rosette(ItemId.RosetteSilver, 'w', 'a', 'g', 's');
+        Rosette(ItemId.RosetteBronze, 't', 'n', 'N', 'c');
+        Rosette(ItemId.RosettePumpkin, 'y', 'o', 'O', 'P');
+
+        // the dealers' den's keepsakes (#2342, phase 5): a round badge with a paw and a framed print (the plush is the arcade's)
+        d[ItemId.ConBadge] = Round(p =>
+        {
+            p.Disc(7.5f, 8f, 6.2f, 6.2f, 'c', 'b', 'B');
+            p.Disc(7.5f, 9f, 2.2f, 1.8f, 's', 's', 'q');
+            p.Set(4, 6, 's'); p.Set(6, 5, 's'); p.Set(9, 5, 's'); p.Set(11, 6, 's');
+        });
+        d[ItemId.ArtPrint] = Round(p =>
+        {
+            p.Rect(2, 2, 13, 13, 'n');
+            p.Rect(3, 3, 12, 12, 'T');
+            p.Rect(4, 4, 11, 8, 'c');
+            p.Rect(4, 9, 11, 11, 's');
+            p.Rect(6, 8, 8, 9, 'N');
+        });
+
         d[ItemId.ChalandaTreichel] = Round(p =>
         {
             p.Disc(7.5f, 10f, 5.4f, 4.6f, 'y', 'o', 'O');

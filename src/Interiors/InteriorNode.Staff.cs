@@ -34,18 +34,20 @@ public partial class InteriorNode
             if (StaffAt(p) is not { } z) continue;
             material ??= HumanMeshBuilder.FigureMaterial();
             var basis = new Basis(Vector3.Up, p.Turns * Mathf.Pi / 2);
-            int hash = (int)(Occasions.OccasionHash.Unit((int)(p.X * 100), (int)(p.Z * 100), 17, (uint)p.Type) * 997);
-            var figure = new SkinnedFigure
-            {
-                Name = $"Staff_{p.Type}",
-                MaterialOverride = material,
-                // a figure is authored looking down -Z: turned round to face the counter's front (+Z)
-                Transform = new Transform3D(basis * new Basis(Vector3.Up, Mathf.Pi),
-                    new Vector3(p.X, layout.FloorY(p.Floor) + p.Lift, p.Z) + basis * new Vector3(0, 0, z)),
-            };
-            figure.Show(new FigureLook(HumanPalette.ForRider(hash)));
-            HumanMeshBuilder.PosePosed(figure, HumanPose.Standing);
-            node.AddChild(figure);
+            node.AddChild(StaffFigure($"Staff_{p.Type}", StaffSeed(p), material,
+                new Transform3D(basis, new Vector3(p.X, layout.FloorY(p.Floor) + p.Lift, p.Z) + basis * new Vector3(0, 0, z))));
         }
+    }
+
+    /// <summary>Who stands at a piece: by its place in the plan, the same person on every peer.</summary>
+    internal static int StaffSeed(FurniturePlan p) => (int)(Occasions.OccasionHash.Unit((int)(p.X * 100), (int)(p.Z * 100), 17, (uint)p.Type) * 997);
+
+    /// <summary>A person standing still at <paramref name="at"/>, facing its +Z (a figure is authored looking down -Z: turned round).</summary>
+    internal static SkinnedFigure StaffFigure(string name, int seed, Material material, Transform3D at)
+    {
+        var figure = new SkinnedFigure { Name = name, MaterialOverride = material, Transform = at * new Transform3D(new Basis(Vector3.Up, Mathf.Pi), Vector3.Zero) };
+        figure.Show(new FigureLook(HumanPalette.ForRider(seed)));
+        HumanMeshBuilder.PosePosed(figure, HumanPose.Standing);
+        return figure;
     }
 }

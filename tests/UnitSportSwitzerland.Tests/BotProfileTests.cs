@@ -42,4 +42,20 @@ public class BotProfileTests
         Assert.Equal(BotDifficulty.Hard, BotProfile.ParseDifficulty("HARD"));
         Assert.Null(BotProfile.ParseDifficulty("brutal"));
     }
+
+    [Theory]
+    [InlineData("Mar", "Mar")]        // the exact name, though Mara and Marb come first (#2342)
+    [InlineData("mär", "Mar")]
+    [InlineData("marb", "Marb")]
+    [InlineData("LOIC", "Loïc")]
+    [InlineData("urs31", "Urs 31")]
+    [InlineData("lo", "Loïc")]
+    [InlineData("Ma", null)]          // three start so
+    [InlineData("zz", null)]
+    [InlineData("  ", null)]
+    public void A_typed_name_picks_the_bot_it_means(string typed, string? name)
+    {
+        (long, string)[] bots = [(1, "Mara"), (2, "Marb"), (3, "Loïc"), (4, "Mar"), (5, "Urs 31")];
+        Assert.Equal(name, BotProfile.Pick(bots, typed)?.Name);
+    }
 }
