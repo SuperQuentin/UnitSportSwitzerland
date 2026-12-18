@@ -91,9 +91,18 @@ public static class InteractAim
         {
             case OutlineKind.Piece when target.Node is InteriorNode n && target.Index >= 0 && target.Index < n.Layout.Furniture.Count:
                 return SeesPiece(p, n.Layout, n, n.Layout.Furniture[target.Index]);
-            case OutlineKind.Node when target.Node != null && GodotObject.IsInstanceValid(target.Node):
-                var (at, r) = Centre(target.Node);
-                return Clear(p, at, new Own(default, default, at, Math.Max(Near, r), target.Node));
+            case OutlineKind.Node when target.Node != null && GodotObject.IsInstanceValid(target.Node) && target.Node.IsInsideTree():
+            {
+                // a hit on the node's own bodies, or anywhere in its drawn bounds (a stall whose collision is another node's)
+                if (Drawn(target.Node, 3) is { } v && v.IsInsideTree())
+                {
+                    var box = v.GetAabb();
+                    var frame = v.GlobalTransform * new Transform3D(Basis.Identity, box.GetCenter());
+                    return Clear(p, frame.Origin, new Own(frame.AffineInverse(), box.Size / 2 + Vector3.One * 0.05f, frame.Origin, 0f, target.Node));
+                }
+                var at = target.Node.GlobalPosition;
+                return Clear(p, at, new Own(default, default, at, 0.4f, target.Node));
+            }
             default:
                 return true;
         }
