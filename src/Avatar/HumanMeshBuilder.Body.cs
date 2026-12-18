@@ -1429,7 +1429,7 @@ public static partial class HumanMeshBuilder
             // the huge eyes sit well apart; the muzzle goes below them and the mouth under that
             ReadOnlySpan<float> rows = _fur > 0 ? [0.235f, 0.176f, 0.118f, 0.059f, 0.000f] : [0.178f, 0.135f, 0.090f, 0.045f, 0.010f];
             // #2556: a row under the chin (v 1.19) lets a roar's or a belt's mouth reach it; the shader draws nothing else there
-            if (_fur == 0) rows = [0.178f, 0.135f, 0.090f, 0.045f, 0.010f, -0.016f];
+            if (_fur == 0) rows = [0.178f, 0.135f, 0.090f, 0.045f, 0.010f, -0.004f];
             const int columns = 9;
             float spread = _fur > 0 ? 156f : 145f;
             var pool = Rings;
