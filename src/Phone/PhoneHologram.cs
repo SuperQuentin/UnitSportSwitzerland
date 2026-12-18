@@ -650,7 +650,7 @@ public sealed partial class PhoneHologram : Node3D
         if (need) StartJob(band, p);
     }
 
-    private ulong _jobStarted;
+    private double _jobStarted;
 
     private void StartJob(int band, FootPlayer? p)
     {
@@ -660,7 +660,7 @@ public sealed partial class PhoneHologram : Node3D
         HologramRelief.LocalHeights? local = band >= LocalFromBand && _local != null && p?.Origin is { } origin ? Fit(_local, area, p, origin) : null;
         _localStale = false;
         _jobBand = band;
-        _jobStarted = Time.GetTicksMsec();
+        _jobStarted = RealClock.Now;
         // the closest band: the terrain tiles' own heights (the lattice's 500 m smooths every ridge and gully at a few km
         // across). Asked here, on the main thread (the tile source's), read and built off it.
         var loads = new List<Task<ChunkGrid?>>();
@@ -683,7 +683,7 @@ public sealed partial class PhoneHologram : Node3D
         SetHeights(_mat, r);
         _discShown = new Vector3(float.NaN, 0, 0);
         ApplyView();
-        GD.Print($"[hologram] built band {band}: {r.Grid}x{r.Grid}, {r.LocalNodes} nodes of the client's ground, {r.FineNodes} of the terrain tiles, {Time.GetTicksMsec() - _jobStarted} ms (#{Builds})");
+        GD.Print($"[hologram] built band {band}: {r.Grid}x{r.Grid}, {r.LocalNodes} nodes of the client's ground, {r.FineNodes} of the terrain tiles, {(RealClock.Now - _jobStarted) * 1000:F0} ms (#{Builds})");
     }
 
     /// <summary>Forces the next frame to build again (checks: the factor changed).</summary>
