@@ -99,11 +99,14 @@ Rope ladder | contact, penetration | pen 2.5 | contact 11.8
 White marcel | contact, penetration | pen 2.5 | contact 11.8
 Industrial bar and nose ring | contact | pen 0.0 | contact 14.1
 Silver hoops | contact | pen 0.0 | contact 14.1
+Double hoops | contact | pen 0.0 | contact 14.1
 Silver studs | contact | pen 0.0 | contact 14.1
 Spike piercings | contact | pen 0.0 | contact 14.1
 Star studs | contact | pen 0.0 | contact 14.1
 Jazz pass | contact, penetration | pen 6.9 | contact 6.9
 Black band tee | contact, penetration | pen 2.8 | contact 10.8
+PVC trousers | contact, penetration | pen 2.8 | contact 10.5
+Rose sweatshirt | contact, penetration | pen 2.8 | contact 10.6
 Edelweiss shirt | contact, penetration | pen 2.8 | contact 10.8
 Glitch tee | contact, penetration | pen 2.8 | contact 10.8
 Green polo | contact, penetration | pen 2.8 | contact 10.8

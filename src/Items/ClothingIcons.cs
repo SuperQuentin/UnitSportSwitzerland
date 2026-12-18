@@ -365,7 +365,7 @@ public static class ClothingIcons
         GarmentShape.HardHat => HardHat,
         GarmentShape.Antennae or GarmentShape.LongAntennae => Antennae,
         GarmentShape.SpaceSuit => Suit,
-        GarmentShape.Longsleeve or GarmentShape.Hoodie or GarmentShape.CroppedJacket or GarmentShape.FieldJacket => Long,
+        GarmentShape.Longsleeve or GarmentShape.Hoodie or GarmentShape.Sweatshirt or GarmentShape.CroppedJacket or GarmentShape.FieldJacket => Long,
         GarmentShape.CropTop => Crop,
         GarmentShape.Robe or GarmentShape.Dress => Dress,
         GarmentShape.Shorts => Shorts,
@@ -380,7 +380,7 @@ public static class ClothingIcons
         GarmentShape.RoundGlasses or GarmentShape.RoundShades or GarmentShape.HeartShades
             or GarmentShape.Shades or GarmentShape.StarGlasses => Glasses,
         GarmentShape.Mask => Mask,
-        GarmentShape.Studs or GarmentShape.Hoops or GarmentShape.Industrial or GarmentShape.Spikes or GarmentShape.StarStuds => Piercing,
+        GarmentShape.Studs or GarmentShape.Hoops or GarmentShape.DoubleHoops or GarmentShape.Industrial or GarmentShape.Spikes or GarmentShape.StarStuds => Piercing,
         GarmentShape.SpikedChoker or GarmentShape.HeartChoker or GarmentShape.Chain or GarmentShape.BellCollar => Choker,
         _ => Glove,
     };

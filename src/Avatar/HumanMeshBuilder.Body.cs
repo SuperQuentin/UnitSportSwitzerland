@@ -42,6 +42,8 @@ public enum HairStyle
     Twintails = 11,
     /// <summary>Hair tied in a bun at the back of the crown, a short fringe.</summary>
     Bun = 12,
+    /// <summary>#2555: a blunt fringe straight across the brows, short sides, teased crown rising to a topknot at the back.</summary>
+    PunkBeehive = 13,
 }
 
 /// <summary>
@@ -1651,6 +1653,58 @@ public static partial class HumanMeshBuilder
                         Tail(s, colour, Point(0.20f, a * Deg, 0.012f), outward, (-UpAxis * 0.95f + outward * 0.10f - Fwd * 0.12f).Normalized(), 0.30f);
                     }
                     break;
+
+                case HairStyle.PunkBeehive:
+                {
+                    // #2555: a cap wider than the skull (teased), a heavy blunt fringe over the whole forehead whose lower edge is chunky
+                    // and uneven, side locks framing the face down to the jaw (the ears' hoops hang below them), the nape short
+                    Cap(s, colour, 0.028f, 0.150f);
+                    Bangs(s, colour, Fringe.Blunt);
+                    // the fringe's chunks: blunt tubes reaching to the brows, each its own length
+                    ReadOnlySpan<float> chunkAt = [52f, 66f, 80f, 94f, 108f, 122f, 136f];
+                    ReadOnlySpan<float> chunkTo = [0.140f, 0.150f, 0.136f, 0.147f, 0.138f, 0.150f, 0.142f];
+                    for (int i = 0; i < chunkAt.Length; i++)
+                        s.Tube(Point(0.196f, chunkAt[i] * Deg, 0.026f), Point(chunkTo[i], chunkAt[i] * Deg + (i - 3) * 0.02f, 0.028f), 0.032f * K, 0.026f * K, colour, 5);
+                    // the sides: a lock in front of each ear down to the jaw, and the fall behind them
+                    foreach (float a in stackalloc[] { 14f, 166f })
+                    {
+                        s.Tube(Point(0.190f, a * Deg, 0.022f), Point(0.065f, a * Deg, 0.026f), 0.036f * K, 0.030f * K, colour, 5);
+                        s.Tube(Point(0.065f, a * Deg, 0.026f), Point(0.030f, (a < 90f ? a + 6f : a - 6f) * Deg, 0.028f), 0.030f * K, 0.018f * K, colour, 5);
+                    }
+                    // one rounded mass from the crown down into the nape, widest at the crown, tapering below it (behind the ears)
+                    var backTop = Centre(0.22f) - Fwd * 0.036f * K;
+                    var backEnd = Centre(0.015f) - Fwd * 0.036f * K;
+                    s.Tube(backTop, backEnd, 0.116f * K, 0.082f * K, colour, 10);
+                    foreach (float a in stackalloc[] { 232f, 270f, 308f })
+                    {
+                        var at = Point(0.085f, a * Deg, 0.040f);
+                        s.Tube(at, at + (Point(0.085f, a * Deg, 0.040f) - Centre(0.085f)).Normalized() * 0.012f * K - UpAxis * 0.03f * K, 0.030f * K, 0.012f * K, colour, 5);
+                    }
+                    if (hat) break;
+                    // the teased crown: a rounded mass wider than the skull, tilted back, ragged chunks breaking its outline,
+                    // and a small soft tuft at the back of it
+                    var root = Point(0.218f, -90f * Deg, 0.006f);
+                    var dir = (UpAxis * 0.92f - Fwd * 0.40f).Normalized();
+                    var mid = root + dir * 0.050f * K;
+                    s.Tube(root - dir * 0.09f * K, mid, 0.114f * K, 0.120f * K, colour, 10);
+                    s.Tube(mid, mid + dir * 0.050f * K, 0.120f * K, 0.095f * K, colour, 10);
+                    s.Tube(mid + dir * 0.050f * K, mid + dir * 0.075f * K, 0.095f * K, 0.040f * K, colour, 10);
+                    ReadOnlySpan<Vector2> chunks = [new(40f, 0.05f), new(100f, 0.04f), new(150f, 0.055f), new(210f, 0.045f), new(255f, 0.05f), new(300f, 0.04f), new(335f, 0.055f)];
+                    foreach (var c in chunks)
+                    {
+                        var at = Point(0.235f, c.X * Deg, 0.01f);
+                        var outward = (at - Centre(0.235f)).Normalized();
+                        s.Tube(at, at + (outward * 0.8f + UpAxis * 0.5f).Normalized() * c.Y * 0.6f * K, 0.040f * K, 0.020f * K, colour, 5);
+                    }
+                    var knot = root + dir * 0.06f * K - Fwd * 0.03f * K;
+                    s.Tube(knot, knot + (dir - Fwd * 0.35f).Normalized() * 0.055f * K, 0.045f * K, 0.022f * K, colour, 6);
+                    foreach (var tilt in stackalloc[] { -0.7f, 0.7f })
+                    {
+                        var tip = knot + (dir - Fwd * 0.35f).Normalized() * 0.05f * K;
+                        s.Tube(tip, tip + (dir + Side * tilt).Normalized() * 0.04f * K, 0.016f * K, 0.002f * K, colour, 4);
+                    }
+                    break;
+                }
 
                 case HairStyle.Bun:
                 {

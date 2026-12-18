@@ -612,7 +612,42 @@ public partial class AvatarPreview : Node3D
         (new[] { Items.ItemId.ArmyTee, Items.ItemId.TazTrousers, Items.ItemId.CombatBoots }, Headwear.None),
         // #822: the building site's crew
         (new[] { Items.ItemId.HardHat, Items.ItemId.HiVisVest, Items.ItemId.CargoPants, Items.ItemId.CombatBoots }, Headwear.None),
+        // #2555: the punk stage look
+        (new[] { Items.ItemId.DoubleHoops, Items.ItemId.RoseSweatshirt, Items.ItemId.PvcTrousers, Items.ItemId.CombatBoots }, Headwear.None),
     };
+
+    /// <summary>
+    /// <c>--outfits punk [--close]</c> (#2555): the punk stage look, pale skin, black hair, the beehive, the double hoops, the rose sweatshirt and the PVC
+    /// trousers, from the front, the side and the back; <c>--close</c> frames the head.
+    /// </summary>
+    private void BuildPunk()
+    {
+        var look = new Appearance(BodyBuild.Slim, 0, 7, 0, HairStyle.PunkBeehive, 0);
+        var palette = HumanPalette.Default.With(look) with
+        {
+            Outfit = Outfit.Of([Items.ItemId.DoubleHoops, Items.ItemId.RoseSweatshirt, Items.ItemId.PvcTrousers, Items.ItemId.CombatBoots]),
+        };
+        AddChild(new DirectionalLight3D { Rotation = new Vector3(Mathf.DegToRad(-15), Mathf.DegToRad(20), 0), LightEnergy = 0.7f });
+        var material = HumanMeshBuilder.FigureMaterial();
+        material.SetShaderParameter(Face.FaceAnimator.IdleParam, 0f);
+        bool close = CmdArgs.Has("--close");
+        float gap = close ? 0.55f : 1.15f;
+        float[] yaws = [Mathf.Pi, Mathf.Pi / 2f, 0f];
+        for (int i = 0; i < yaws.Length; i++)
+            AddChild(new MeshInstance3D
+            {
+                Mesh = HumanMeshBuilder.Build(palette),
+                MaterialOverride = material,
+                Position = new Vector3((i - 1) * gap, 0, 0),
+                Rotation = new Vector3(0, yaws[i], 0),
+            });
+        var cam = new Camera3D { Fov = 30 };
+        AddChild(cam);
+        cam.Position = close ? new Vector3(0, 1.38f, 3.8f) : new Vector3(0, 1.05f, 6.2f);
+        cam.LookAt(new Vector3(0, close ? 1.38f : 0.92f, 0), Vector3.Up);
+        cam.Current = true;
+        GD.Print("[outfits] page punk: front, side, back");
+    }
 
     private void BuildOutfits()
     {
@@ -622,6 +657,11 @@ public partial class AvatarPreview : Node3D
         if (page == "riders")
         {
             BuildRiders();
+            return;
+        }
+        if (page == "punk")
+        {
+            BuildPunk();
             return;
         }
 
