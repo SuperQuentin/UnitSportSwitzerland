@@ -1562,6 +1562,12 @@ src/World/Traffic.RedTurnHint      full  tools/ontario-course.sh
 tools/traffic-web/src/sim/turns    full  tools/ontario-course.sh
 tools/RoadGen/Design/examples/ontario-junctions full tools/ontario-course.sh
 src/Core/RegionTravelCheck full  --regiontravelcheck London
+src/ShootingRange/         quick  --rangecheck --world fixture --chunks fixture:flat --at 2599950,1200500 --origin 2599950,1200500
+src/Terrain/Stadiums/StadiumClip quick --rangecheck --world fixture --chunks fixture:flat --at 2599950,1200500 --origin 2599950,1200500
+# #2407 stage 3: a lane taken, refused, shot, seen by others and a late joiner, freed by a disconnect
+src/ShootingRange/         net    tools/rangecheck.sh
+src/Player/FootPlayer.Range net   tools/rangecheck.sh
+tools/rangecheck.sh        net    tools/rangecheck.sh
 # #2248: bot drivers obey junctions through the traffic's own step (offline: Geneva lights and yield, London all-way stop)
 src/Bots/BotJunctions          full  tools/botjunctioncheck.sh
 src/World/Traffic.Guests       full  tools/botjunctioncheck.sh
