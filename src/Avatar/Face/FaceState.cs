@@ -15,7 +15,13 @@ public enum FaceEyes { Normal, Cross, Hearts, Spirals, Happy, Wink, Sparkle, Tig
 /// shape bent by smile, opened by jaw); the others are fixed shapes from the anime sheet.
 /// <b>Append only</b> (the shader reads the number).
 /// </summary>
-public enum FaceMouth { Auto, Laugh, Shark, Wail, Wavy, WavyOpen, Pout, Tongue, Yawn, Grin, Flat, Cat, Scream, Smirk, O }
+public enum FaceMouth { Auto, Laugh, Shark, Wail, Wavy, WavyOpen, Pout, Tongue, Yawn, Grin, Flat, Cat, Scream, Smirk, O,
+    /// <summary>#2556: a roar: a wide D with the top teeth, a deep jaw, the tongue low.</summary>
+    Roar,
+    /// <summary>#2556: a held note: a round open mouth, the top teeth, the tongue.</summary>
+    Belt,
+    /// <summary>#2556: a snarl: the lip curled up on one side, bared teeth.</summary>
+    Snarl }
 
 /// <summary>Marks drawn over the face (#2168), bits the shader reads. <b>Append only.</b></summary>
 [System.Flags]
@@ -52,6 +58,8 @@ public enum FaceExpression
     Laughing, Excited, InLove, Embarrassed, Smug, Furious, Crying, Pleading, Shocked, Terrified, Nervous, Confused,
     Deadpan, Determined, Pouting, Disgusted, Mischievous, KnockedOut, Cold, Exhausted, Whistling, Thinking, Blep,
     Starstruck, Nauseous, Proud,
+    /// <summary>#2556 stage faces, from the measured concert clusters: a full scream, a held note, a snarl.</summary>
+    Scream, Belt, Snarl,
 }
 
 /// <summary>
@@ -205,6 +213,14 @@ public static class FaceExpressions
                 s.Brow = 0.5f; s.Smile = -0.6f; s.Squint = 0.3f; s.MouthKind = FaceMouth.Wavy; s.Fx = FaceFx.Green; break;
             case FaceExpression.Proud:   // head fx: sparkles
                 s.Special = FaceEyes.Happy; s.Brow = 0.7f; s.MouthKind = FaceMouth.Grin; s.Smile = 0.8f; break;
+
+            // #2556, from the stage clusters (jawOpen / mouthLowerDown ~0.7, brows up, eyes narrowed by the shadow)
+            case FaceExpression.Scream:   // head fx: none
+                s.Special = FaceEyes.Big; s.Brow = 1f; s.Jaw = 1f; s.Smile = 0.2f; s.MouthKind = FaceMouth.Roar; break;
+            case FaceExpression.Belt:   // head fx: notes
+                s.Special = FaceEyes.Half; s.Brow = 0.7f; s.Smile = -0.3f; s.Jaw = 0.75f; s.MouthKind = FaceMouth.Belt; break;
+            case FaceExpression.Snarl:   // head fx: none
+                s.Special = FaceEyes.Angry; s.Brow = -0.9f; s.Squint = 0.4f; s.Jaw = 0.5f; s.Smile = -0.2f; s.MouthKind = FaceMouth.Snarl; break;
         }
         return s;
     }

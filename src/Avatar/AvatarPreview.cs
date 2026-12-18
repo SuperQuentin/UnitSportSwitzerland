@@ -674,7 +674,7 @@ public partial class AvatarPreview : Node3D
     /// jersey; <c>crowd</c>: ten seeded figures, as NPCs and players who never chose get them; <c>looks</c>: six styled looks; <c>faces</c>: every
     /// face close up, four to a row; <c>expressions</c> / <c>expressions2</c>: the #657 <see cref="Face.FaceExpression"/>s, on a big-eyed and a small-eyed face;
     /// <c>expressions3</c>-<c>6</c>: all of them in enum order, half a page each, big-eyed (3, 4) then small-eyed (5, 6) (#2168);
-/// <c>lidded</c>: lidded moods on narrow almond eyes (#2168's eye fix);
+/// <c>lidded</c>: lidded moods on narrow almond eyes (#2168's eye fix); <c>stage</c>: the makeup preset and the stage expressions (#2556);
     /// <c>seeded</c>: sixteen faces made up from seeds (<see cref="FaceGenome.ForSeed"/>); <c>lipsync</c>: the mouth through a sung line (#1153); <c>heads</c>: the looks' heads and hair; <c>walk</c>: the builds mid-stride. Long lens, turned
     /// three-quarters (or by --view degrees).
     /// </summary>
@@ -815,6 +815,21 @@ public partial class AvatarPreview : Node3D
                 foreach (var e in page is "expressions3" or "expressions5" ? all.Take(firstHalf) : all.Skip(firstHalf))
                     Add(e.ToString(), look, Face.FaceExpressions.Of(e));
                 Grid(7);
+                break;
+            }
+            case "stage":
+            {
+                // #2556: the stage makeup preset at rest, then the three stage expressions, then a few others
+                // on it; then the same face with a smoky purple shadow and red lips
+                var diva = looks[3].Look with { Face = FaceGenome.PresetCount - 1, HairStyle = HairStyle.None };
+                foreach (var e in new[] { Face.FaceExpression.Neutral, Face.FaceExpression.Scream, Face.FaceExpression.Belt, Face.FaceExpression.Snarl,
+                    Face.FaceExpression.Happy, Face.FaceExpression.Surprised, Face.FaceExpression.Angry, Face.FaceExpression.Rock })
+                    Add(e.ToString(), diva, Face.FaceExpressions.Of(e));
+                // the genome's other colours: smoky purple shadow, red lips
+                var violet = diva with { Genome = FaceGenome.Preset(FaceGenome.PresetCount - 1) with { Shadow = Face.Eyeshadow.Smoky, ShadowTint = Face.ShadowColour.Purple, Lips = Face.Lipstick.Red } };
+                foreach (var e in new[] { Face.FaceExpression.Neutral, Face.FaceExpression.Scream, Face.FaceExpression.Belt, Face.FaceExpression.Snarl })
+                    Add(e.ToString() + " (smoky)", violet, Face.FaceExpressions.Of(e));
+                Grid(4);
                 break;
             }
             case "lidded":
