@@ -44,8 +44,9 @@ public class RemoteInterpolatorTests
                     ip.BeginCorrection(now);
                     ip.Push(t - 1e-4, now, Truth(t).Moved(-Away, 0), new Vector3(v, 0, 0), 0f);
                     ip.EndCorrection();
-                    ip.Door(Basis.Identity);
                 }
+                // the door is known (FootPlayer.BridgeDoor finds it built), bridged or not
+                if (ip.Newest is { } before && before.P.DistanceTo(Truth(t)) > RemoteInterpolator.TeleportMetres) ip.Door(Basis.Identity);
                 ip.BeginCorrection(now);
                 ip.Push(t, now, Truth(t), new Vector3(v, 0, 0), 0f);
                 ip.EndCorrection();

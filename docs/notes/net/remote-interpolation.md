@@ -6,12 +6,12 @@
 - `Net/RemoteInterpolator`: ring of 32 timestamped states; renders `Delay` (1.6 × send interval +
   20 ms, 60–400 ms) behind the newest, Hermite with the sent velocities; past the newest it
   extrapolates on velocity for ≤ 250 ms; a state that changes "now" becomes an error offset eased
-  away in ~100 ms; > 25 m is a teleport and snaps, **when the render clock reaches it** (a cut: the states before it are
-  drawn until then, #2342). Cleared on arrival, a body through a street door (interior far from the street) showed a render
-  delay ahead of where it was drawn, 0.1-1.5 m in a frame; `RemoteInterpolatorTests` walks one through. Through a door
-  built here, `FootPlayer.BridgeDoor` also gives the first state beyond it on this side (the door's map back, just before
-  its time) and `Door(turn)` carries the easing over: the walk to the sill is drawn from states even when a loaded server's
-  came 0.3-0.6 s apart (carried 250 ms, the rest jumped at the cut).
+  away in ~100 ms; > 25 m is a teleport and snaps, clock and all. **Through a street door built here** (#2342: the interior
+  lies far from the street) it is a *cut* instead, drawn when the render clock reaches it: `FootPlayer.BridgeDoor` finds the
+  door (`InteriorManager.DoorBetween`), gives the first state beyond it on this side too (the door's map back, just before its
+  time) and says `Door(turn)`, which carries the easing over. Snapped on arrival, a bot's copy showed a render delay ahead,
+  0.1-1.5 m in a frame; `RemoteInterpolatorTests` walks one through. Any other teleport keeps the snap and the
+  reset clock it had.
   The states are `GlobalPos` and the Hermite works
   on offsets between neighbouring states, mapped to world space only on output: the receiver's
   origin shifts while they sit in the ring, and that must never read as a 3 km teleport (#185).

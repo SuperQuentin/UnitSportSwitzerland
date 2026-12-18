@@ -115,7 +115,13 @@ public sealed class RemoteInterpolator
             if (senderTime <= newest.T) return;            // duplicate or out of order: unreliable channel
             double gap = senderTime - newest.T;
             if (gap < 1.0) _interval += (gap - _interval) * 0.1;
-            if (position.DistanceTo(newest.P) > TeleportAfter(newest.V, gap)) Cut(senderTime);
+            if (position.DistanceTo(newest.P) > TeleportAfter(newest.V, gap))
+            {
+                // through a door (Door): drawn when its time comes; any other teleport starts over at once, clock and all
+                if (_doorTurn != null) Cut(senderTime);
+                else Clear();
+            }
+            _doorTurn = null;   // said for this state only
         }
         // The lowest (local − sender) seen is the path with no queueing on it; letting it creep up
         // slowly follows a clock that drifts, or a route that got permanently slower.
@@ -129,11 +135,11 @@ public sealed class RemoteInterpolator
     }
 
     /// <summary>
-    /// A teleport at the sender's <paramref name="senderTime"/>: a bot or a player through a street door changes space
-    /// (#2342: the interior lies far from the street), a respawn, a teleport. It is drawn when the render clock reaches it,
-    /// as every other state is: the states before it stay until then. Cleared at once, the body jumped to the newest state
-    /// the moment it arrived, a whole render delay ahead of where it was drawn (0.1-0.8 m on a walker going in by a door,
-    /// more after a stall, while the two sides of a door are one place), and the clock started over.
+    /// A walk through a street door at the sender's <paramref name="senderTime"/> (#2342: the interior lies far from the street, so
+    /// it reads as a teleport): drawn when the render clock reaches it, as every other state is, the states before it kept until then.
+    /// Cleared at once, the body jumped to the newest state the moment it arrived, a whole render delay ahead of where it was drawn
+    /// (0.1-0.8 m on a walker, more after a stall, while the two sides of a door are one place). Only through a door (<see cref="Door"/>):
+    /// any other teleport keeps the snap and the clock starting over.
     /// </summary>
     private void Cut(double senderTime)
     {
