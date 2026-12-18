@@ -416,6 +416,22 @@ public partial class FurconInsideProbe : Node
                 if (r.Type == RoomType.GastroKitchen && f == l.Below && r.Openings.Any(o => o.Kind == OpeningKind.Window && o.Open) && !here.Any(p => p.Type == FurnitureType.ServingCounter)) wrong.Add("the kitchen has no counter at the hatch");
                 if (r.Type is RoomType.Bedroom && r.Area >= 24 && here.Count < 6) wrong.Add(FormattableString.Invariant($"floor {f}: a {r.Area:F0} m2 bedroom with {here.Count} pieces"));
                 if (r.Type == RoomType.FurLounge && !here.Any(p => p.Type == FurnitureType.CoffeeTable)) wrong.Add($"floor {f}: a lounge without a low table to sit round");
+                // the dance floor takes most of the ballroom's free floor, the DJ booth stands at the stage's end (playtest of 18 Dec 2026)
+                if (r.Type == RoomType.Ballroom && here.FirstOrDefault(p => p.Type == FurnitureType.Stage) is { } stage)
+                {
+                    var floorPiece = here.FirstOrDefault(p => p.Type == FurnitureType.DanceFloor);
+                    // the free floor: the room less the stage and its 4 m apron (a metre wider than it)
+                    float across = stage.Turns % 2 == 0 ? stage.W : stage.D, deep = stage.Turns % 2 == 0 ? stage.D : stage.W;
+                    float free = r.FloorArea - (deep + 4f) * (across + 1f);
+                    float share = floorPiece == null ? 0 : floorPiece.W * floorPiece.D / free;
+                    GD.Print(FormattableString.Invariant($"[furconinside]      {what}: ballroom {r.Width:F1} x {r.Depth:F1} m, dance floor {floorPiece?.W ?? 0:F1} x {floorPiece?.D ?? 0:F1} m ({share:P0} of the {free:F0} m2 off the stage and its apron)"));
+                    // how far out from the stage's wall a point is, along where the stage faces
+                    float Ahead(float x, float z) => (x - stage.X) * MathF.Sin(stage.Turns * MathF.PI / 2) + (z - stage.Z) * MathF.Cos(stage.Turns * MathF.PI / 2);
+                    if (share < 0.5f) wrong.Add(FormattableString.Invariant($"floor {f}: the dance floor is {share:P0} of the ballroom's free floor"));
+                    if (here.FirstOrDefault(p => p.Type == FurnitureType.DjBooth) is { } booth && floorPiece != null
+                        && Ahead(booth.X, booth.Z) > Ahead(floorPiece.X, floorPiece.Z))
+                        wrong.Add($"floor {f}: the DJ booth stands farther from the stage than the dance floor's middle");
+                }
                 if (r.Type != RoomType.Lobby && f == l.Below && here.Any(p => p.Type == FurnitureType.ShopCounter)) wrong.Add($"a till in the {r.Type}");
                 // every light is a lamp on a ceiling: under the room's, clear of the holes in it
                 var holes = f + Math.Max(1, r.Span) < l.Floors.Count ? l.Floors[f + Math.Max(1, r.Span)].Holes : [];
