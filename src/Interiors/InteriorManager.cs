@@ -1046,8 +1046,10 @@ public partial class InteriorManager : Node3D, Core.IOriginContainer, Core.IOrig
         if (!Items.InteractAim.Sees(player, doorway + outward * 0.25f, 0.1f)) return null;
         if (player.SitInReach() is { } seat)
         {
+            // the seat when it is looked at before the door (#2342 note 6); looking at neither, the nearer, as before
             var at = player.GlobalPosition;
-            if (new Vector2(seat.Hip.X - at.X, seat.Hip.Z - at.Z).Length() < new Vector2(e.World.X - at.X, e.World.Z - at.Z).Length()) return null;
+            bool nearer = new Vector2(seat.Hip.X - at.X, seat.Hip.Z - at.Z).Length() < new Vector2(e.World.X - at.X, e.World.Z - at.Z).Length();
+            if (Items.InteractAim.Prefers(player, seat.Hip, 0.3f, doorway, e.Width / 2, nearer)) return null;
         }
         return e;
     }
