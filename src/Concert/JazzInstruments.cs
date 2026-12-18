@@ -7,10 +7,12 @@ using static UnitSport.Occasions.PropColors;
 namespace UnitSport.Concert;
 
 /// <summary>
-/// The jazz quartet's four instruments (#1394): an upright bass, a saxophone, a piano with its stool and a drum kit. Each is one mesh built once
-/// from boxes and tubes (<see cref="MeshScratch"/>), authored with its player at the origin facing -Z, feet on the floor, and put on the stage as a
-/// node beside a performer's figure: nothing is rebuilt per frame or per beat (the band's sway turns the figure's node, the bass and the sax follow
-/// it as its children). Shown in the model viewer under "Concert", with the whole quartet on its stage.
+/// The band's instruments (#1394): an upright bass, a saxophone, a piano with its stool, a drum kit and an
+/// electric guitar (the rock band's, #camera-rework). Each is one mesh built once from boxes and tubes
+/// (<see cref="MeshScratch"/>), authored with its player at the origin facing -Z, feet on the floor, and put
+/// on the stage as a node beside a performer's figure: nothing is rebuilt per frame or per beat (the band's
+/// sway turns the figure's node, the bass and the sax follow it as its children). Shown in the model viewer
+/// under "Concert", with the whole quartet on its stage.
 /// </summary>
 public static class JazzInstruments
 {
@@ -20,9 +22,9 @@ public static class JazzInstruments
     private static readonly Color Red = Matte(0.62f, 0.10f, 0.14f), Skin = Matte(0.90f, 0.86f, 0.78f), Steel = Matte(0.55f, 0.56f, 0.58f);
 
     /// <summary>Which instrument.</summary>
-    public enum Kind { Bass, Sax, Piano, Kit }
+    public enum Kind { Bass, Sax, Piano, Kit, Guitar }
 
-    private static readonly ArrayMesh?[] Cache = new ArrayMesh?[4];
+    private static readonly ArrayMesh?[] Cache = new ArrayMesh?[5];
 
     /// <summary>The instrument's mesh, built once.</summary>
     public static ArrayMesh Mesh(Kind kind) => Cache[(int)kind] ??= kind switch
@@ -30,7 +32,8 @@ public static class JazzInstruments
         Kind.Bass => BuildBass(),
         Kind.Sax => BuildSax(),
         Kind.Piano => BuildPiano(),
-        _ => BuildKit(),
+        Kind.Kit => BuildKit(),
+        _ => BuildGuitar(),
     };
 
     /// <summary>The instrument as a node with its mesh, in the style's prop material, for a stage or the viewer.</summary>
@@ -50,6 +53,9 @@ public static class JazzInstruments
 
     [Showcase("Concert", "Drum kit")]
     private static ArrayMesh ShowKit() => Mesh(Kind.Kit);
+
+    [Showcase("Concert", "Electric guitar")]
+    private static ArrayMesh ShowGuitar() => Mesh(Kind.Guitar);
 
     // ---- the upright bass: in front of its player, a little to his right -------------------------------------------
 
@@ -158,6 +164,27 @@ public static class JazzInstruments
         // the throne
         s.Tube(new Vector3(0f, 0.38f, 0.32f), new Vector3(0f, 0.43f, 0.32f), 0.17f, 0.17f, Black, 10);
         s.Tube(new Vector3(0f, 0.0f, 0.32f), new Vector3(0f, 0.38f, 0.32f), 0.02f, 0.02f, Chrome, 5);
+        return s.Build();
+    }
+
+    // ---- the electric guitar: held across the front, the neck up to the player's left -------------------------------
+
+    private static ArrayMesh BuildGuitar()
+    {
+        var s = new MeshScratch();
+        // the body across the belly, its face looking -Z (out from the player), two pickups and the bridge on it
+        s.Box(new Vector3(0.10f, 0.95f, -0.30f), new Vector3(0.34f, 0.40f, 0.06f), Red);
+        s.Box(new Vector3(0.10f, 1.04f, -0.335f), new Vector3(0.22f, 0.05f, 0.02f), Ebony);
+        s.Box(new Vector3(0.10f, 0.90f, -0.335f), new Vector3(0.22f, 0.05f, 0.02f), Ebony);
+        s.Box(new Vector3(0.10f, 0.80f, -0.335f), new Vector3(0.16f, 0.03f, 0.02f), Chrome);
+        // the neck up to the player's left (-X), the fretboard and the strings down its face, the headstock
+        var neck = new Basis(Vector3.Back, 0.5f);
+        s.Box(new Vector3(-0.05f, 1.37f, -0.31f), new Vector3(0.055f, 0.62f, 0.035f), Maple, neck);
+        s.Box(new Vector3(-0.05f, 1.37f, -0.335f), new Vector3(0.045f, 0.60f, 0.012f), Ebony, neck);
+        s.Box(new Vector3(-0.03f, 1.30f, -0.345f), new Vector3(0.025f, 0.86f, 0.006f), Chrome, neck);
+        s.Box(new Vector3(-0.21f, 1.66f, -0.31f), new Vector3(0.07f, 0.15f, 0.03f), Ebony, neck);
+        // the strap over the player's shoulder
+        s.Tube(new Vector3(-0.02f, 1.14f, -0.28f), new Vector3(0.06f, 1.50f, 0.10f), 0.015f, 0.015f, Black, 5);
         return s.Build();
     }
 

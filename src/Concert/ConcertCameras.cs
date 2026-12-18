@@ -537,6 +537,68 @@ public partial class ConcertCameras : Node3D
 
     private const float ShotRigsBust = 1.25f;
 
+    /// <summary>How near the lead (flat, m) another person must stand for a shot on the lead to take them in.</summary>
+    private const float PairRange = 5f;
+
+    /// <summary>
+    /// A shot on the lead films whoever else is in its frame: another artist on the deck or a player (the
+    /// guest) standing near the lead and inside the lens's view. The framing eases to the middle of the two
+    /// of them and widens to hold both (<see cref="CameraRig.ShotPair"/> how much), and back to the lead
+    /// alone when they step out. The test is against the shot's own framing, so widening never pulls in
+    /// somebody the shot would not have shown; the framing math is the two-shot's (<see cref="Subject"/>).
+    /// </summary>
+    private void Pair(CameraRig r, float dt, bool snap)
+    {
+        var lead = LeadAt;   // their feet
+        Vector3? near = null;
+        float nearD = PairRange;
+        var marks = Performers?.Marks();
+        if (marks != null)
+            for (int k = 1; k < marks.Count; k++)
+            {
+                float d = Flat(lead, marks[k]);
+                if (d < nearD) { nearD = d; near = marks[k]; }
+            }
+        if (GuestAt is { } g)
+        {
+            float d = Flat(lead, g);
+            if (d < nearD) { nearD = d; near = g; }
+        }
+        bool inFrame = false;
+        if (near is { } c)
+        {
+            // the shot's own frame: aimed at ShotAt, the lens its ShotView gives at that distance
+            var cam = r.Position;
+            var aim = r.ShotAt - cam;
+            float dist = MathF.Max(1f, aim.Length());
+            if (aim.LengthSquared() > 1e-4f)
+            {
+                var dir = aim / dist;
+                var look = Basis.LookingAt(dir, MathF.Abs(dir.Y) > 0.99f ? Vector3.Forward : Vector3.Up);
+                float fov = Mathf.Clamp(Mathf.RadToDeg(2f * MathF.Atan(r.ShotView / 2f / dist)), CameraRig.ShotMinFov, r.FovWide);
+                float tanV = MathF.Tan(Mathf.DegToRad(fov) / 2f), tanH = tanV * 16f / 9f;
+                var local = look.Inverse() * (c + new Vector3(0, 1.3f, 0) - cam);
+                if (local.Z < -0.1f)
+                {
+                    float nx = local.X / -local.Z / tanH, ny = local.Y / -local.Z / tanV;
+                    inFrame = MathF.Abs(nx) <= 1f && MathF.Abs(ny) <= 1.15f;
+                }
+            }
+        }
+        float want = inFrame ? 1f : 0f;
+        r.ShotPair = snap ? want : Math.Clamp(r.ShotPair + (want > r.ShotPair ? dt * 2.5f : -dt * 1.5f), 0f, 1f);
+        if (r.ShotPair <= 0f || near is not { } comp) return;
+        float sep = Flat(lead, comp);
+        float wide = Math.Clamp((sep + 2.6f) / 1.78f, r.ShotView, 7f);
+        var mid = (lead + comp + new Vector3(0, 1.3f, 0)) * 0.5f + new Vector3(0, 0.1f, 0);
+        float e = r.ShotPair * r.ShotPair * (3f - 2f * r.ShotPair);
+        r.ShotAt = r.ShotAt.Lerp(mid, e);
+        r.ShotView = Mathf.Lerp(r.ShotView, wide, e);
+    }
+
+    /// <summary>The flat (xz) distance between two points.</summary>
+    private static float Flat(Vector3 a, Vector3 b) => new Vector2(a.X - b.X, a.Z - b.Z).Length();
+
     private void Ease(CameraRig r, in Shot shot, float progress, float dt, bool on, bool snap)
     {
         if (on)
@@ -547,8 +609,15 @@ public partial class ConcertCameras : Node3D
             float sweep = Mathf.DegToRad(shot.Kind == ShotKind.Face ? 12f : 20f);
             bool pair = shot.Kind is ShotKind.Guest or ShotKind.TwoShot && GuestAt != null;
             Place(r, pair ? GuestAt!.Value + new Vector3(0, 1.3f, 0) : LeadAt, sweep * shot.Side * (1f - 2f * progress), onLead: !pair);
+            // somebody else in the frame with the lead: the shot widens to film the two of them
+            if (shot.OnLead) Pair(r, dt, snap);
+            else r.ShotPair = snap ? 0f : MathF.Max(0f, r.ShotPair - dt * 1.5f);
         }
-        else r.ShotMove = false;
+        else
+        {
+            r.ShotMove = false;
+            r.ShotPair = snap ? 0f : MathF.Max(0f, r.ShotPair - dt * 1.5f);
+        }
         r.ShotBlend = snap ? (on ? 1f : 0f) : Math.Clamp(r.ShotBlend + (on ? dt * 2.5f : -dt * 1.2f), 0f, 1f);
     }
 
@@ -596,7 +665,7 @@ public partial class ConcertCameras : Node3D
         for (int i = 0; i < n; i++)
         {
             var r = _rigs[i];
-            if (r.Operator != 0 || r.Kind == RigKind.Head) { r.ShotBlend = 0f; continue; }
+            if (r.Operator != 0 || r.Kind == RigKind.Head) { r.ShotBlend = 0f; r.ShotPair = 0f; continue; }
             if (i == OnAir && now.Kind != ShotKind.Default) Ease(r, now, progress, dt, on: true, snap);
             else if (i == next.Cam && next.Kind != ShotKind.Default) Ease(r, next, 0f, dt, on: true, snap: false);
             else Ease(r, default, 0f, dt, on: false, snap);
@@ -708,13 +777,37 @@ public partial class ConcertCameras : Node3D
 /// <summary>
 /// The artists on stage (#885): a DJ, a singer and two dancers, or a band of four, by genre — the game's
 /// own figures, dancing the music's moves on the show's beat: skinned figures posed by their bones
-/// (#1202), each built once. What the cameras film.
+/// (#1202), each built once. What the cameras film. They are not statues: each roams about their mark on
+/// the shared show clock (a slow walk that turns to steps when they move and a dance on the spot when they
+/// slow), and a rock band's players hold their instruments (a guitar, a bass, the drummer's kit), arms in
+/// the hold pose so the instrument stays in their hands.
 /// </summary>
 public partial class ConcertPerformers : Node3D
 {
     private readonly StagePlan _plan;
     private readonly LightDesk _desk;
-    private readonly List<(SkinnedFigure Node, HumanPalette Palette, int Offset)> _people = new();
+
+    /// <summary>One artist on the deck: the figure, its look, and how it moves about its mark.</summary>
+    private sealed class Performer
+    {
+        public required SkinnedFigure Node { get; init; }
+        public required HumanPalette Palette { get; init; }
+        /// <summary>The artist's own number for the move picks and the faces.</summary>
+        public int Offset { get; init; }
+        /// <summary>The mark on the deck (stage frame, x across, z towards the audience) the artist roams about.</summary>
+        public float MarkX { get; init; }
+        public float MarkZ { get; init; }
+        /// <summary>The way the artist faces at rest (the audience); the lead's turn is the gaze's, not this.</summary>
+        public float Yaw { get; init; }
+        /// <summary>How far the artist roams from the mark, m; 0 for one who keeps a post (a drummer at the kit).</summary>
+        public float Roam { get; init; }
+        /// <summary>The artist's own phase in the roam and the sway, so no two move alike.</summary>
+        public float Phase { get; init; }
+        /// <summary>An instrument the artist holds (a child of the figure, so it goes where they go); null for a dancer or the singer.</summary>
+        public JazzInstruments.Kind? Instrument { get; init; }
+    }
+
+    private readonly List<Performer> _people = new();
 
     /// <summary>
     /// <see cref="PerBeat"/> poses a beat over a move's 8 counts: the artists move in those steps.
@@ -812,16 +905,32 @@ public partial class ConcertPerformers : Node3D
             float back = e.Genre == Genre.Rock && i == 3 ? -4f : 0f;
             var at = _plan.StagePoint(xs[i], h, z + back);
             var face = (_plan.StagePoint(xs[i], h, z + back + 10f) - at) with { Y = 0 };
+            float yaw = Mathf.Atan2(-face.X, -face.Z);
             var node = new SkinnedFigure
             {
                 Name = $"Artist{i}", Position = at, MaterialOverride = HumanMeshBuilder.FigureMaterial(),
-                Basis = new Basis(Vector3.Up, Mathf.Atan2(-face.X, -face.Z)),
+                Basis = new Basis(Vector3.Up, yaw),
             };
             var palette = HumanPalette.ForRider(e.Seed + i * 7);
             node.Show(new FigureLook(palette));
             HumanMeshBuilder.PoseStride(node, 0f, 0f);
+            // a rock band's players hold their instruments: a guitar, a bass, and the kit the drummer keeps to
+            JazzInstruments.Kind? instrument = e.Genre == Genre.Rock && i > Singer ? i switch
+            {
+                1 => JazzInstruments.Kind.Guitar,
+                2 => JazzInstruments.Kind.Bass,
+                _ => JazzInstruments.Kind.Kit,
+            } : null;
+            if (instrument is { } kind) node.AddChild(JazzInstruments.Node(kind));
             AddChild(node);
-            _people.Add((node, palette, i * 3));
+            _people.Add(new Performer
+            {
+                Node = node, Palette = palette, Offset = i * 3,
+                MarkX = xs[i], MarkZ = z + back, Yaw = yaw,
+                Roam = instrument is JazzInstruments.Kind.Kit ? 0f : i == Singer ? 0.6f : instrument != null ? 1.0f : 1.7f,
+                Phase = i * 2.399f,
+                Instrument = instrument,
+            });
             _showing.Add(long.MinValue);
         }
         if (_people.Count > Singer) _leadRest = _people[Singer].Node.Basis;
@@ -861,7 +970,12 @@ public partial class ConcertPerformers : Node3D
             pivot.AddChild(node);
             pivot.AddChild(JazzInstruments.Node(post.Kind));
             AddChild(pivot);
-            _people.Add((node, palette, i * 3));
+            _people.Add(new Performer
+            {
+                Node = node, Palette = palette, Offset = i * 3,
+                MarkX = post.X, MarkZ = post.Z, Yaw = Mathf.Atan2(-face.X, -face.Z),
+                Roam = 0f, Phase = i * 0.7f, Instrument = post.Kind,
+            });
             _showing.Add(long.MinValue);
             _band.Add((pivot, yaw, i * 0.7f));
         }
@@ -930,7 +1044,7 @@ public partial class ConcertPerformers : Node3D
     /// genre), the moves picked as a dancer picks them (<see cref="Avatar.DancePick"/>, by the section's feel, the tempo, no
     /// repeat of the last two), each on its own clock (x0.5, x1 or x2 to stay in the move's tempo range) and at the song as this
     /// listener hears it (<paramref name="heardT"/>, the PA's delay, eased), the energy from the song's mood. Without one, the desk's
-    /// beat and the genre's style. Still between songs. Under a fast strobe (<paramref name="strobeHz"/>, on the rig's clock
+    /// beat and the genre's style. Between songs they still roam about their marks, walking. Under a fast strobe (<paramref name="strobeHz"/>, on the rig's clock
     /// <paramref name="strobeT"/>) each flash shows a new pose, a move's hit picked at random, held until the next: the
     /// freeze-frame dance of a strobe.
     /// </summary>
@@ -962,35 +1076,74 @@ public partial class ConcertPerformers : Node3D
             flashFrame = (int)(flashHash % 8u) * PerBeat;
         }
         var section = cd != null ? Items.RadioBody.SectionOfBar(cd.Id, bar, slot * HumanMeshBuilder.BarsPerMove, out _) : new DanceSlotMusic(1, 0, false);
+        // the deck, shrunk by a metre at its edges: how far a roam may carry an artist
+        var ev = _plan.Event;
+        float deckHw = ev.Width / 2f;
+        float minX = -deckHw + 1f, maxX = deckHw - 1f;
+        float minZ = _plan.Round ? -deckHw + 1f : -ev.Depth + 1f, maxZ = _plan.Round ? deckHw - 1f : -1f;
+        float deckY = ev.DeckHeight;
+        // the roam runs on the shared show clock (the same on every peer, as the concert itself does)
+        float roamT = (float)(Net.ClockSync.ServerNow % 86400.0);
+        float swayBpm = MathF.Max(40f, cd?.Bpm ?? ev.Bpm);
         for (int p = 0; p < _people.Count; p++)
         {
-            var (node, palette, offset) = _people[p];
+            var person = _people[p];
+            var node = person.Node;
+            bool musician = person.Instrument != null;
+            // where they are now: a slow roam about their mark, so the stage is not a row of statues
+            float speed = 0f, phase = 0f;
+            if (person.Roam > 0f)
+            {
+                const float wx = 0.33f, wz = 0.21f;
+                float ax = roamT * wx + person.Phase, az = roamT * wz + person.Phase * 1.7f + 1.3f;
+                float x = Math.Clamp(person.MarkX + person.Roam * MathF.Sin(ax), minX, maxX);
+                float zz = Math.Clamp(person.MarkZ + person.Roam * 0.55f * MathF.Sin(az), minZ, maxZ);
+                node.Position = _plan.StagePoint(x, deckY, zz);
+                // their velocity, m/s, for the gait: walking, the legs step and the upper body dances on
+                float vx = person.Roam * wx * MathF.Cos(ax), vz = person.Roam * 0.55f * wz * MathF.Cos(az);
+                speed = MathF.Sqrt(vx * vx + vz * vz);
+                phase = Mathf.PosMod(person.Phase + roamT * 0.8f, 1f);
+            }
+            // how they hold themselves: the audience with a slow look round, a musician's sway on the beat
+            // (the lead's turn is the gaze's, set by Turn)
+            if (p != Singer)
+            {
+                var basis = new Basis(Vector3.Up, person.Yaw + 0.3f * MathF.Sin(roamT * 0.09f + person.Phase * 2.3f));
+                if (musician && dancing)
+                    basis *= new Basis(Vector3.Back, 0.045f * MathF.Sin(roamT * (swayBpm / 60f) * MathF.PI + person.Phase));
+                node.Basis = basis;
+            }
             int move = -1, frame = 0;
             float scale = 1f;
-            if (dancing)
+            if (dancing && !musician)
             {
                 move = PickMove(p, style, slot, cd, section);
-                if (flashHash != 0) move = (int)((flashHash >> 4) + (uint)offset * 7u) % moves;
+                if (flashHash != 0) move = (int)((flashHash >> 4) + (uint)person.Offset * 7u) % moves;
                 else if (cd != null)
                 {
                     float danceBpm = section.Bpm > 0f ? section.Bpm : cd.Bpm;   // a hard drop's kicks are at twice its grid
                     scale = DanceTempo.Scale(danceBpm, HumanMeshBuilder.TempoOf(style, move)) * (danceBpm / cd.Bpm);
                 }
+                DanceClock.At(gridBeats, scale, out _, out float barPhase, out int moveBar);
+                // the frame within the move's two bars, snapped
+                frame = flashHash != 0 ? flashFrame : (int)MathF.Floor(((moveBar & 1) * 4f + barPhase * 4f) * PerBeat) % (8 * PerBeat);
             }
-            DanceClock.At(gridBeats, scale, out _, out float barPhase, out int moveBar);
-            // the frame within the move's two bars, snapped
-            frame = flashHash != 0 ? flashFrame : (int)MathF.Floor(((moveBar & 1) * 4f + barPhase * 4f) * PerBeat) % (8 * PerBeat);
-            long key = ((long)style << 40) | ((long)(move + 1) << 24) | ((long)(section.SectionKind & 3) << 22) | ((long)energyStep << 20) | (long)(dancing ? frame : 0);
+            // the gait joins the key while the artist walks, so the legs step (quantised: the pose cache
+            // is what keeps concerts cheap); a musician keeps to their instrument, arms in the hold pose
+            int speedQ = (int)Math.Clamp(speed * 10f, 0f, 7f);
+            int phaseQ = speedQ > 0 ? (int)(phase * 16f) & 15 : 0;
+            long key = ((long)style << 40) | ((long)(move + 1) << 24) | ((long)(section.SectionKind & 3) << 22) | ((long)energyStep << 20)
+                | (long)frame | ((long)speedQ << 8) | ((long)phaseQ << 12);
             if (_showing[p] == key) continue;
             float fBeats = (frame + 0.5f) / PerBeat;
             int fBar = (int)(fBeats / 4f);
             float fBarPhase = fBeats / 4f - fBar, fPhase = fBeats - MathF.Floor(fBeats);
             // a restyle to or from a lit style (#311) is a new look; a pose only moves the bones
-            node.Show(new FigureLook(palette));
-            var dance = dancing
+            node.Show(new FigureLook(person.Palette));
+            var dance = dancing && !musician
                 ? new DanceParams(style, move, fPhase, fBarPhase, fBar, 1f, Level: cd != null ? 0.65f + 0.15f * energyStep : 0.8f, Section: section.SectionKind)
                 : (DanceParams?)null;
-            HumanMeshBuilder.PoseStride(node, 0f, 0f, dance: dance);
+            HumanMeshBuilder.PoseStride(node, speed, phase, musician ? ItemArmPose.Hold : ItemArmPose.None, musician ? 1f : 0f, dance: dance);
             _showing[p] = key;
         }
     }
