@@ -209,10 +209,10 @@ public sealed class HologramRelief
                 minE = Math.Min(minE, e); maxE = Math.Max(maxE, e); minN = Math.Min(minN, n); maxN = Math.Max(maxN, n);
             }
         var ids = new List<TileId>();
-        var lo = TileId.FromLv95(minE, minN);
-        var hi = TileId.FromLv95(maxE, maxN);
-        for (int te = lo.E; te <= hi.E; te++)
-            for (int tn = lo.N; tn <= hi.N; tn++)
+        var (loE, loN) = TileId.FromLv95(minE, minN);
+        var (hiE, hiN) = TileId.FromLv95(maxE, maxN);
+        for (int te = loE; te <= hiE; te++)
+            for (int tn = loN; tn <= hiN; tn++)
                 ids.Add(new TileId(te, tn));
         return ids;
     }
