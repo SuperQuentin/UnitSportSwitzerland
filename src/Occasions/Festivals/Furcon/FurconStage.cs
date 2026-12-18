@@ -40,7 +40,7 @@ public partial class FurconStage : Node3D
     private MeshInstance3D _veil = null!;
     private Material _roomMaterial = null!;
     private SpotLight3D _spot = null!;
-    private readonly List<(Node3D Pivot, StandardMaterial3D Beam)> _heads = [];
+    private readonly List<(Node3D Pivot, StandardMaterial3D Beam, SpotLight3D Light)> _heads = [];
     private readonly AudioStreamPlayer3D[] _voices = new AudioStreamPlayer3D[2];
     private RadioSpeaker? _speaker;
     private float _murmelY = PuppetFrames.HiddenDrop, _zottelY = PuppetFrames.HiddenDrop;
@@ -69,6 +69,17 @@ public partial class FurconStage : Node3D
 
     /// <summary>The spotlight is on a dancer (checks).</summary>
     public bool SpotOn => _spot is { Visible: true };
+
+    /// <summary>Where light head <paramref name="head"/>'s beam meets the ballroom's floor, world, or null while dark or aimed at no floor (checks).</summary>
+    public Vector3? BeamOnFloor(int head)
+    {
+        if (!LightsOn || head < 0 || head >= _heads.Count) return null;
+        var t = _heads[head].Light.GlobalTransform;
+        var dir = -t.Basis.Z;
+        float floorY = ToGlobal(new Vector3(0, _layout.FloorY(_floor), 0)).Y;
+        if (dir.Y > -0.05f) return null;
+        return t.Origin + dir * ((floorY - t.Origin.Y) / dir.Y);
+    }
 
     /// <summary>The stage's frame in the plan (checks, the net probe).</summary>
     public StageGeo Geo => _geo;
@@ -143,12 +154,21 @@ public partial class FurconStage : Node3D
             var head = FurconStageModels.LightHead();
             head.Position = new Vector3(xs[i], hy, _geo.Depth / 2 - 0.3f);
             var pivot = new Node3D { Name = "Pivot" };
-            var beam = FurconStageModels.BeamCone(Math.Min(hy + 0.3f, 5f), 0.7f);
+            // long enough to reach the floor at the steepest lean (the floor hides the rest), and a real spot along it: a moving pool of colour on the
+            // floor and the dancers, which the cone alone never made (playtest of 18 Dec 2026, "the light projector doesn't move really")
+            float reach = Math.Min((hy + _deckY - _layout.FloorY(_floor) + 0.3f) / MathF.Cos(PartyRules.MaxTilt), 16f);
+            var beam = FurconStageModels.BeamCone(reach, 0.12f * reach);
             var mat = (StandardMaterial3D)beam.MaterialOverride!;
             pivot.AddChild(beam);
+            var light = new SpotLight3D
+            {
+                Name = "Light", SpotRange = reach + 2f, SpotAngle = 7f, SpotAttenuation = 0.4f, LightEnergy = 9f, ShadowEnabled = false,
+                Position = new Vector3(0, -0.26f, 0), Basis = new Basis(Vector3.Right, -Mathf.Pi / 2),
+            };
+            pivot.AddChild(light);
             head.AddChild(pivot);
             _frame.AddChild(head);
-            _heads.Add((pivot, mat));
+            _heads.Add((pivot, mat, light));
         }
 
         // the ceiling's bunting and truss, and the dimming film a party draws (the room less 3 cm each side: no face shares the walls')
@@ -260,10 +280,12 @@ public partial class FurconStage : Node3D
         {
             for (int i = 0; i < _heads.Count; i++)
             {
-                var (pivot, mat) = _heads[i];
-                pivot.Basis = new Basis(Vector3.Up, PartyRules.Pan(i, now) * 2f) * new Basis(Vector3.Right, 0.5f + PartyRules.Tilt(i, now));
+                var (pivot, mat, light) = _heads[i];
+                // leant out over the floor before the stage (the frame's +Z), then swung about the vertical: PartyRules.FloorSpot is where it lands
+                pivot.Basis = new Basis(Vector3.Up, PartyRules.Pan(i, now)) * new Basis(Vector3.Right, -PartyRules.Tilt(i, now));
                 var c = Color.FromHsv(PartyRules.Hue(i, now), 0.8f, 1f);
                 mat.AlbedoColor = new Color(c.R, c.G, c.B, 0.13f);
+                light.LightColor = c;
             }
             _ball.Rotation = new Vector3(0, PartyRules.BallTurn(now), 0);
         }
@@ -294,7 +316,7 @@ public partial class FurconStage : Node3D
     {
         LightsOn = on;
         _veil.Visible = on;
-        foreach (var (pivot, _) in _heads) pivot.Visible = on;
+        foreach (var (pivot, _, _) in _heads) pivot.Visible = on;
     }
 
     private void EnsureSpeaker()

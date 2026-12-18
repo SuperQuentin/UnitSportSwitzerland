@@ -315,8 +315,8 @@ public class FurconStageTests
             {
                 Assert.Equal(PartyRules.Hue(h, t), PartyRules.Hue(h, t));
                 Assert.InRange(PartyRules.Hue(h, t), 0f, 1f);
-                Assert.InRange(PartyRules.Pan(h, t), -0.71f, 0.71f);
-                Assert.InRange(PartyRules.Tilt(h, t), -0.26f, 0.26f);
+                Assert.InRange(PartyRules.Pan(h, t), -1.01f, 1.01f);
+                Assert.InRange(PartyRules.Tilt(h, t), 0.44f, PartyRules.MaxTilt + 0.001f);
             }
         Assert.NotEqual(PartyRules.Hue(0, 1), PartyRules.Hue(1, 1));
         Assert.Equal(PartyRules.Bpm / 60.0, PartyRules.BeatsPerSecond, 9);
@@ -325,5 +325,31 @@ public class FurconStageTests
         Assert.Equal(20, PartyRules.CrowdSize(250));
         Assert.Equal(4, StageGeo.HeadXs(8f).Length);
         Assert.Equal(2, StageGeo.HeadXs(4f).Length);
+    }
+
+    [Fact]
+    public void The_beams_sweep_their_spots_across_the_floor_before_the_stage()
+    {
+        // a head 4 m over the floor (the real ballroom's bar hangs 4.5 m over a 0.5 m deck): over one sweep (four beats, 1.8 s) each spot crosses metres of the
+        // floor before the stage. The old rig (pan 1.4 rad about a lean of 0.25-0.75 rad back over the deck) kept every spot on the deck, behind the bar.
+        const float height = 4f;
+        double sweep = 4 / PartyRules.BeatsPerSecond;
+        for (int h = 0; h < 4; h++)
+        foreach (double t0 in new[] { 100.0, 137.3, 250.9 })
+        {
+            float minX = float.MaxValue, maxX = float.MinValue, path = 0;
+            var last = PartyRules.FloorSpot(h, t0, height);
+            for (double t = t0; t <= t0 + sweep; t += 0.02)
+            {
+                var (x, z) = PartyRules.FloorSpot(h, t, height);
+                Assert.True(z > 0.9f, $"head {h} at {t:F2} s lights the deck or the bar, not the floor (z {z:F2} m)");
+                minX = Math.Min(minX, x);
+                maxX = Math.Max(maxX, x);
+                path += MathF.Sqrt(MathF.Pow(x - last.X, 2) + MathF.Pow(z - last.Z, 2));
+                last = (x, z);
+            }
+            Assert.True(maxX - minX > 4f, $"head {h}'s spot sweeps {maxX - minX:F1} m across in a sweep from {t0} s");
+            Assert.True(path > 9f, $"head {h}'s spot travels {path:F1} m in a sweep from {t0} s");
+        }
     }
 }
