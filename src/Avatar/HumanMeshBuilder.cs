@@ -209,10 +209,16 @@ public enum Headwear
 /// / <paramref name="Hold"/> (the CD's melody, -1..1 and 0..1) lift the chin on a climb and lean
 /// through a long note. Defaults leave every other caller exactly as it was.
 /// </para>
+///
+/// <para>
+/// Singing along (#2501): <paramref name="Mic"/> (0..1) lays the figure's right hand, with the microphone, over
+/// whatever the move does with it, up at the mouth; <paramref name="MicLow"/> (0..1) lowers it a little to the
+/// chest between sung phrases, and the free hand gestures. 0 leaves the move's own arms.
+/// </para>
 /// </summary>
 public readonly record struct DanceParams(Audio.Cd.MusicStyle Style, int Move, float BeatPhase, float BarPhase, int Bar, float Weight,
     int PrevMove = -1, float MoveBlend = 1f, float Level = 0.8f, float Kick = 0f, int Section = 1, float Bpm = 0f,
-    float Rise = 0f, float Hold = 0f);
+    float Rise = 0f, float Hold = 0f, float Mic = 0f, float MicLow = 0f);
 
 /// <summary>
 /// A low-poly human, built from tubes and boxes at roughly 1.78 m.
@@ -1693,6 +1699,8 @@ public static partial class HumanMeshBuilder
         Toprock, BreakDown, BreakWindmill, BreakHeadspin,
         // #728: more standing moves (HumanMeshBuilder.MoreMoves.cs)
         BodyRoll, Charleston, Skank, AirDrums, Shuffle, Wop,
+        // #2501: singing along, and the special moves of a new best (HumanMeshBuilder.Sing.cs)
+        Sing, SpinJump, KneeSlide, StarJump,
         // #495: fist fights (HumanMeshBuilder.Fight.cs); keep them last, Channels skips the groove from FightStand on
         FightStand, FightGuardHigh, FightCrouch, FightGuardLow, FightAir, FightHit, FightDazed, FightVictory,
         FightBlockStun, FightJab, FightKick, FightLowJab, FightSweep, FightJumpKick, FightUppercut,
@@ -1768,6 +1776,36 @@ public static partial class HumanMeshBuilder
 
     /// <summary>The energy of each move of a style's table, in table order (<see cref="DancePick"/>).</summary>
     public static ReadOnlySpan<byte> MoveEnergy(Audio.Cd.MusicStyle style) => DanceEnergy[DanceStyleIndex(style)];
+
+    /// <summary>
+    /// The bpm range each table move is authored for (#2501, <see cref="DanceTempo"/>), beside the energy table: the pick
+    /// keeps to the moves that fit the song and the move's clock runs at x0.5, x1 or x2 to land inside it. The rat dance's
+    /// moves have none (the chess type beat is set by hand).
+    /// </summary>
+    private static readonly DanceTempo.Range[][] DanceRanges = Array.ConvertAll(DanceTable, t =>
+        Array.ConvertAll(t, m => m is DanceMove.RatSwing or DanceMove.RatArmPump or DanceMove.RatHeadBob or DanceMove.RatHop
+            ? DanceTempo.Any : DanceTempo.Of(m.ToString())));
+
+    /// <summary>The tempo range of each move of a style's table, in table order.</summary>
+    public static ReadOnlySpan<DanceTempo.Range> MoveTempo(Audio.Cd.MusicStyle style) => DanceRanges[DanceStyleIndex(style)];
+
+    /// <summary>The tempo range of a <see cref="DanceParams.Move"/>: its table row, else none (crowd, floor and fight moves, emotes).</summary>
+    public static DanceTempo.Range TempoOf(Audio.Cd.MusicStyle style, int move)
+    {
+        var row = DanceRanges[DanceStyleIndex(style)];
+        return (uint)move < (uint)GroupMoves ? row[move % row.Length] : DanceTempo.Any;
+    }
+
+    /// <summary>Table moves with no entry in <see cref="DanceTempo"/> (they would run at any tempo): for the check.</summary>
+    public static string[] MovesWithoutTempo()
+    {
+        var names = new List<string>();
+        foreach (var row in DanceTable)
+            foreach (var m in row)
+                if (m is not (DanceMove.RatSwing or DanceMove.RatArmPump or DanceMove.RatHeadBob or DanceMove.RatHop)
+                    && !DanceTempo.Has(m.ToString()) && !names.Contains(m.ToString())) names.Add(m.ToString());
+        return names.ToArray();
+    }
 
     /// <summary>The name of the move a <see cref="DanceParams.Move"/> stands for (the dance sheet's labels, #728).</summary>
     public static string MoveName(Audio.Cd.MusicStyle style, int move) => Resolve(style, move).ToString();
@@ -1854,6 +1892,7 @@ public static partial class HumanMeshBuilder
         var ch = Channels(move, t, mv, d.Bpm);
         if (flow < 1f) ch = Mix(Channels(prev, t, mv, d.Bpm), ch, flow);
         Feel(ref ch, d);
+        ch.Mic = d.Mic; ch.MicLow = d.MicLow; ch.Wave = t.D;
         return Compose(rig, ch, we, mv);
     }
 
@@ -1974,6 +2013,8 @@ public static partial class HumanMeshBuilder
         public float Px, Py, Pz, Tilt;
         public float Theta, Phi, Psi, ThN, PhH, ShL, ShR;
         public float ArmBlend;
+        /// <summary>The microphone laid over the item hand (<see cref="DanceParams.Mic"/>, #2501), its lowering, and the free hand's wave.</summary>
+        public float Mic, MicLow, Wave;
         public ArmAim ArmL, ArmR;
         public Vector3 AnkleL, AnkleR, ToeL, ToeR;
     }
@@ -1987,6 +2028,7 @@ public static partial class HumanMeshBuilder
         r.Psi = Mathf.Lerp(a.Psi, b.Psi, t); r.ThN = Mathf.Lerp(a.ThN, b.ThN, t);
         r.PhH = Mathf.Lerp(a.PhH, b.PhH, t); r.ShL = Mathf.Lerp(a.ShL, b.ShL, t);
         r.ShR = Mathf.Lerp(a.ShR, b.ShR, t); r.ArmBlend = Mathf.Lerp(a.ArmBlend, b.ArmBlend, t);
+        r.Mic = Mathf.Lerp(a.Mic, b.Mic, t); r.MicLow = Mathf.Lerp(a.MicLow, b.MicLow, t); r.Wave = Mathf.Lerp(a.Wave, b.Wave, t);
         r.ArmL = MixArm(a.ArmL, b.ArmL, t); r.ArmR = MixArm(a.ArmR, b.ArmR, t);
         r.AnkleL = a.AnkleL.Lerp(b.AnkleL, t); r.AnkleR = a.AnkleR.Lerp(b.AnkleR, t);
         r.ToeL = a.ToeL.Lerp(b.ToeL, t); r.ToeR = a.ToeR.Lerp(b.ToeR, t);
@@ -2183,6 +2225,8 @@ public static partial class HumanMeshBuilder
         SolveArm(ch.ArmR, 1f, sp, shoulderR, kneeR, hip, neck, headBase, headTop,
             rig.ShoulderR, rig.ElbowR, rig.WristR, bl, out var elbowR, out var wristR);
 
+        if (ch.Mic > 0.001f) MicArms(ch, we, sp, shoulderL, shoulderR, hip, neck, chest, headBase, headTop, ref elbowL, ref wristL, ref elbowR, ref wristR);
+
         return new Rig(
             HeadTop: headTop, HeadBase: headBase, Neck: neck,
             Chest: chest, Waist: waist, Hip: hip,
@@ -2368,6 +2412,10 @@ public static partial class HumanMeshBuilder
             case DanceMove.AirDrums: AirDrums(ref ch, t, mv); break;
             case DanceMove.Shuffle: Shuffle(ref ch, t, mv); break;
             case DanceMove.Wop: Wop(ref ch, t, mv); break;
+            case DanceMove.Sing: Sing(ref ch, t, mv); break;
+            case DanceMove.SpinJump: SpinJump(ref ch, t, mv); break;
+            case DanceMove.KneeSlide: KneeSlide(ref ch, t, mv); break;
+            case DanceMove.StarJump: StarJump(ref ch, t, mv); break;
             // a floor move's channels (only asked for when walking, or mixing): its toprock
             case DanceMove.Toprock or DanceMove.BreakDown or DanceMove.BreakWindmill or DanceMove.BreakHeadspin:
                 Toprock(ref ch, t, mv); break;

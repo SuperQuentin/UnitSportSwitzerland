@@ -52,3 +52,7 @@
   off a Faces page while dancing, waits out its 6 s (still dancing), picks it again (a fresh time) and clears it
   with "No face" (windowed: `test_output/faces/phaseB/*.png`). `HeldFaceTests`: the pages, the clamp, the
   priority, the lifetimes and the restart.
+
+## Sing and the Show page (#2501)
+
+The wheel's pages are `HumanMeshBuilder.EmoteLayout` (slots per page by catalog index), no longer 10 per page in catalog order: Sing (emote 39, append only) takes the first page's last slot, Arm wave moved to the new page "Show" with Spin jump, Knee slide and Star jump (the specials of `concert/sing-along`). `--emotecheck` checks each emote is placed once.
