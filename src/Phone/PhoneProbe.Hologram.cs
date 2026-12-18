@@ -40,6 +40,9 @@ public partial class PhoneProbe
     private async Task HoloChecks(FootPlayer me, PhoneController phone)
     {
         Log("-- the Map's hologram (#1827)");
+        // a trip just made (the Map's own check travels last) lands first: the phone is put away on arrival
+        await UntilAsync(() => !phone.TripRunning && me.IsOnFloor(), 30);
+        await Wait(1.0);
         if (phone.IsOut) { phone.PutAway(); await UntilAsync(() => !phone.IsOut, 6); }
         await Press(PlayerInput.Phone, 0.6);
         await Press(PlayerInput.Phone, 0.8);
@@ -229,6 +232,98 @@ public partial class PhoneProbe
         await Wait(0.6);
         Shot($"hologram/{tag}_picked.png");
         holo.Select(null);
+        phone.PutAway();
+        await UntilAsync(() => !phone.IsOut, 6);
+    }
+
+    /// <summary>
+    /// The clip (#1827, <c>tools/record-clip.sh</c>): the flat map, H, a drag that turns it, the wheel in, a click on a place,
+    /// its card's Travel, the curtain and the arrival. About 14 s from the Map's opening.
+    /// </summary>
+    private async Task HoloFilm(FootPlayer me, PhoneController phone)
+    {
+        if (phone.IsOut) { phone.PutAway(); await UntilAsync(() => !phone.IsOut, 6); }
+        await Press(PlayerInput.Phone, 0.6);
+        await Press(PlayerInput.Phone, 0.8);
+        phone.Open(PhoneScreens.Page.Map);
+        Log("film: the flat map");
+        await Wait(1.5);
+        await Press(PlayerInput.MapHologram, 0);
+        var holo = phone.Hologram;
+        await UntilAsync(() => holo.Builds > 0 && !holo.Building, 30);
+        await Wait(1.5);
+        var view = GetViewport().GetVisibleRect().Size;
+        var from = GetViewport().GetScreenTransform() * new Vector2(view.X * 0.35f, view.Y * 0.62f);
+        MoveTo(from);
+        MouseAt(from, MouseButton.Left, true);
+        for (int i = 1; i <= 40; i++)
+        {
+            MoveTo(from + new Vector2(i * 9, 0), new Vector2(9, 0), MouseButtonMask.Left);
+            await Wait(0.04);
+        }
+        MouseAt(from + new Vector2(360, 0), MouseButton.Left, false);
+        await Wait(0.6);
+        for (int i = 0; i < 4; i++) await Wheel(MouseButton.WheelUp, shift: false, 0.45);
+        await UntilAsync(() => !holo.Building, 20);
+        await Wait(1.0);
+        // a place on the disc, a little ahead: the nearest to a fifth of the span north-east of you
+        var target = me.Global.Moved(holo.ShownHalfM * 0.35, holo.ShownHalfM * 0.3);
+        if (holo.WorldOf(target) is { } on && me.CameraOrNull is { } lens)
+        {
+            var w = GetViewport().GetScreenTransform() * lens.UnprojectPosition(on);
+            for (int i = 1; i <= 10; i++)
+            {
+                MoveTo(from.Lerp(w, i / 10f));
+                await Wait(0.03);
+            }
+            MouseAt(w, MouseButton.Left, true);
+            MouseAt(w, MouseButton.Left, false);
+            await Wait(1.6);
+            Log($"film: picked {holo.Selected?.Title}");
+            if (holo.Selected != null && Permissions.CanTeleport) holo.TravelSelected();
+        }
+        await UntilAsync(() => !phone.IsOut, 40);
+        await Wait(2.0);
+        Log("film: there");
+    }
+
+    /// <summary>
+    /// The frame cost (#1827): the Map open on the hologram and on the flat map in turns, 4 rounds of 6 s each (the first
+    /// second after a switch left out), the mean frame time and the 95th percentile of each.
+    /// </summary>
+    private async Task HoloPerf(FootPlayer me, PhoneController phone)
+    {
+        if (!await HoloUp(me, phone)) { Log("FAIL: the hologram did not come up"); _failed++; return; }
+        var on = new System.Collections.Generic.List<double>();
+        var off = new System.Collections.Generic.List<double>();
+        for (int round = 0; round < 8; round++)
+        {
+            bool holoOn = round % 2 == 0;
+            if (phone.HoloUp != holoOn) phone.ToggleHologram();
+            await Wait(1.0);
+            var into = holoOn ? on : off;
+            ulong last = Time.GetTicksUsec();
+            double until = GameClock.Now + 5.0;
+            while (GameClock.Now < until)
+            {
+                await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                ulong now = Time.GetTicksUsec();
+                into.Add((now - last) / 1000.0);
+                last = now;
+            }
+        }
+        static (double Mean, double P95) Stats(System.Collections.Generic.List<double> ms)
+        {
+            ms.Sort();
+            double sum = 0;
+            foreach (double v in ms) sum += v;
+            return (sum / ms.Count, ms[(int)(ms.Count * 0.95)]);
+        }
+        var (onMean, onP95) = Stats(on);
+        var (offMean, offP95) = Stats(off);
+        var size = GetWindow().Size;
+        Log(string.Create(System.Globalization.CultureInfo.InvariantCulture,
+            $"perf {size.X}x{size.Y}: hologram {onMean:F2} ms mean, {onP95:F2} ms p95 ({on.Count} frames); flat map {offMean:F2} ms mean, {offP95:F2} ms p95 ({off.Count} frames); +{onMean - offMean:F2} ms"));
         phone.PutAway();
         await UntilAsync(() => !phone.IsOut, 6);
     }

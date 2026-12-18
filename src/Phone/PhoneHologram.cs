@@ -681,7 +681,7 @@ public sealed partial class PhoneHologram : Node3D
         float half = (LocalN - 1) * LocalCell * 0.5f;
         _sampling = new HologramRelief.LocalHeights
         {
-            N = LocalN, Cell = LocalCell, X0 = at.X - half, Z0 = at.Z - half, H = new float[LocalN * LocalN],
+            Nodes = LocalN, Cell = LocalCell, X0 = at.X - half, Z0 = at.Z - half, H = new float[LocalN * LocalN],
             CX = at.X, CZ = at.Z, Inner = LocalInner, Outer = LocalOuter,
         };
         _sampleRow = 0;
@@ -694,16 +694,16 @@ public sealed partial class PhoneHologram : Node3D
         var ground = p.Terrain!;
         // world heights to metres above sea level: the body's own offset (the anchor frame's up is the height near the player)
         float toSea = (float)(p.Global.Alt - p.GlobalPosition.Y);
-        int end = Math.Min(_sampleRow + LocalRowsPerFrame, s.N);
+        int end = Math.Min(_sampleRow + LocalRowsPerFrame, s.Nodes);
         for (; _sampleRow < end; _sampleRow++)
-            for (int i = 0; i < s.N; i++)
+            for (int i = 0; i < s.Nodes; i++)
             {
                 var w = new Vector3(s.X0 + i * s.Cell, 0f, s.Z0 + _sampleRow * s.Cell);
                 float h = ground.TryGetHeight(w, out float g) ? g + toSea : float.NaN;
-                s.H[_sampleRow * s.N + i] = h;
+                s.H[_sampleRow * s.Nodes + i] = h;
                 if (!float.IsNaN(h)) s.Have++;
             }
-        if (_sampleRow < s.N) return;
+        if (_sampleRow < s.Nodes) return;
         bool changed = _local == null || _local.Have != s.Have || _local.X0 != s.X0 || _local.Z0 != s.Z0;
         _local = s;
         _sampling = null;
@@ -714,10 +714,10 @@ public sealed partial class PhoneHologram : Node3D
     private bool LocalChanged(FootPlayer p)
     {
         if (_local is not { } l || p.Terrain is not { } ground) return true;
-        for (int j = 0; j < l.N; j += 10)
-            for (int i = 0; i < l.N; i += 10)
+        for (int j = 0; j < l.Nodes; j += 10)
+            for (int i = 0; i < l.Nodes; i += 10)
             {
-                bool had = !float.IsNaN(l.H[j * l.N + i]);
+                bool had = !float.IsNaN(l.H[j * l.Nodes + i]);
                 bool has = ground.TryGetHeight(new Vector3(l.X0 + i * l.Cell, 0f, l.Z0 + j * l.Cell), out _);
                 if (had != has) return true;
             }
@@ -743,7 +743,7 @@ public sealed partial class PhoneHologram : Node3D
         double a11 = (ex.X - o.X) / d, a21 = (ex.Z - o.Z) / d, a12 = (ny.X - o.X) / d, a22 = (ny.Z - o.Z) / d;
         return new HologramRelief.LocalHeights
         {
-            N = s.N, Cell = s.Cell, X0 = s.X0, Z0 = s.Z0, H = s.H, Have = s.Have,
+            Nodes = s.Nodes, Cell = s.Cell, X0 = s.X0, Z0 = s.Z0, H = s.H, Have = s.Have,
             CX = s.CX, CZ = s.CZ, Inner = s.Inner, Outer = s.Outer,
             A11 = a11, A12 = a12, A21 = a21, A22 = a22,
             Wx = o.X - a11 * cx - a12 * cy, Wz = o.Z - a21 * cx - a22 * cy,

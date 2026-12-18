@@ -37,7 +37,7 @@ public sealed class HologramRelief
     public sealed class LocalHeights
     {
         /// <summary>Samples a side, the world-space spacing (m), and the grid's north-west corner (world x, z).</summary>
-        public int N;
+        public int Nodes;
         public float Cell;
         public float X0, Z0;
         /// <summary>Ground height above sea level per sample, row-major along +z; NaN where the client has none.</summary>
@@ -54,9 +54,9 @@ public sealed class HologramRelief
         {
             float fx = (x - X0) / Cell, fz = (z - Z0) / Cell;
             int i = (int)MathF.Floor(fx), j = (int)MathF.Floor(fz);
-            if (i < 0 || j < 0 || i >= N - 1 || j >= N - 1) return float.NaN;
+            if (i < 0 || j < 0 || i >= Nodes - 1 || j >= Nodes - 1) return float.NaN;
             float u = fx - i, v = fz - j;
-            float a = H[j * N + i], b = H[j * N + i + 1], c = H[(j + 1) * N + i], d = H[(j + 1) * N + i + 1];
+            float a = H[j * Nodes + i], b = H[j * Nodes + i + 1], c = H[(j + 1) * Nodes + i], d = H[(j + 1) * Nodes + i + 1];
             return (a + (b - a) * u) * (1 - v) + (c + (d - c) * u) * v;
         }
     }
