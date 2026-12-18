@@ -242,6 +242,8 @@ public partial class PhoneProbe
     /// </summary>
     private async Task HoloFilm(FootPlayer me, PhoneController phone)
     {
+        // the recorder starts a fixed time after boot and the game quits with the probe: a lead and a tail for it
+        await Wait(6.0);
         if (phone.IsOut) { phone.PutAway(); await UntilAsync(() => !phone.IsOut, 6); }
         await Press(PlayerInput.Phone, 0.6);
         await Press(PlayerInput.Phone, 0.8);
@@ -283,25 +285,31 @@ public partial class PhoneProbe
             if (holo.Selected != null && Permissions.CanTeleport) holo.TravelSelected();
         }
         await UntilAsync(() => !phone.IsOut, 40);
-        await Wait(2.0);
+        await Wait(5.0);
         Log("film: there");
     }
 
     /// <summary>
-    /// The frame cost (#1827): the Map open on the hologram and on the flat map in turns, 4 rounds of 6 s each (the first
-    /// second after a switch left out), the mean frame time and the 95th percentile of each.
+    /// The frame cost (#1827), three states in turn, 4 rounds of 5 s each (the first 1.3 s after a switch left out): the
+    /// hologram up, the same view with the hologram hidden, and the flat map; the mean frame time and 95th percentile of each.
     /// </summary>
     private async Task HoloPerf(FootPlayer me, PhoneController phone)
     {
         if (!await HoloUp(me, phone)) { Log("FAIL: the hologram did not come up"); _failed++; return; }
-        var on = new System.Collections.Generic.List<double>();
-        var off = new System.Collections.Generic.List<double>();
-        for (int round = 0; round < 8; round++)
+        var holo = phone.Hologram;
+        // three states in turn, 4 rounds of 5 s each: the hologram up; the same view with the hologram hidden (its own cost);
+        // the flat map (the gameplay camera under it)
+        var times = new[] { new System.Collections.Generic.List<double>(), new System.Collections.Generic.List<double>(), new System.Collections.Generic.List<double>() };
+        for (int round = 0; round < 12; round++)
         {
-            bool holoOn = round % 2 == 0;
-            if (phone.HoloUp != holoOn) phone.ToggleHologram();
+            int state = round % 3;
+            bool wantHolo = state != 2;
+            if (phone.HoloUp != wantHolo) phone.ToggleHologram();
             await Wait(1.0);
-            var into = holoOn ? on : off;
+            holo.Visible = state == 0 || state == 2 && holo.Visible;
+            if (state == 1) holo.Visible = false;
+            await Wait(0.3);
+            var into = times[state];
             ulong last = Time.GetTicksUsec();
             double until = GameClock.Now + 5.0;
             while (GameClock.Now < until)
@@ -311,6 +319,7 @@ public partial class PhoneProbe
                 into.Add((now - last) / 1000.0);
                 last = now;
             }
+            if (state == 1) holo.Visible = true;
         }
         static (double Mean, double P95) Stats(System.Collections.Generic.List<double> ms)
         {
@@ -319,11 +328,12 @@ public partial class PhoneProbe
             foreach (double v in ms) sum += v;
             return (sum / ms.Count, ms[(int)(ms.Count * 0.95)]);
         }
-        var (onMean, onP95) = Stats(on);
-        var (offMean, offP95) = Stats(off);
+        var (onMean, onP95) = Stats(times[0]);
+        var (hidMean, hidP95) = Stats(times[1]);
+        var (flatMean, flatP95) = Stats(times[2]);
         var size = GetWindow().Size;
         Log(string.Create(System.Globalization.CultureInfo.InvariantCulture,
-            $"perf {size.X}x{size.Y}: hologram {onMean:F2} ms mean, {onP95:F2} ms p95 ({on.Count} frames); flat map {offMean:F2} ms mean, {offP95:F2} ms p95 ({off.Count} frames); +{onMean - offMean:F2} ms"));
+            $"perf {size.X}x{size.Y}: hologram {onMean:F2} ms mean / {onP95:F2} p95 ({times[0].Count} frames); same view, hologram hidden {hidMean:F2} / {hidP95:F2} ({times[1].Count}); flat map {flatMean:F2} / {flatP95:F2} ({times[2].Count}); the hologram's own cost {onMean - hidMean:+0.00;-0.00} ms"));
         phone.PutAway();
         await UntilAsync(() => !phone.IsOut, 6);
     }
