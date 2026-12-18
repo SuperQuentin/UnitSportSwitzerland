@@ -38,6 +38,6 @@
     [232,106,168]
   ],
   "builds": ["Slim", "Curvy", "Broad", "Lean", "Stocky", "Alien"],
-  "hairStyles": ["None", "Spiky", "Bob", "Ponytail", "Long", "Short", "Quiff", "Shaggy", "Mohawk", "BluntBangs", "SideSwept", "Twintails", "Bun"],
-  "faces": ["anime", "calm", "sharp", "cute", "freckles", "stern", "grin", "stubble", "sparkle", "sleepy", "button", "gloomy", "cheeky", "startled", "dreamy", "bold", "visitor", "gazer", "giggler", "kemono", "toon", "snout"]
+  "hairStyles": ["None", "Spiky", "Bob", "Ponytail", "Long", "Short", "Quiff", "Shaggy", "Mohawk", "BluntBangs", "SideSwept", "Twintails", "Bun", "PunkBeehive"],
+  "faces": ["anime", "calm", "sharp", "cute", "freckles", "stern", "grin", "stubble", "sparkle", "sleepy", "button", "gloomy", "cheeky", "startled", "dreamy", "bold", "visitor", "gazer", "giggler", "kemono", "toon", "snout", "diva"]
 }
