@@ -1,4 +1,5 @@
 using System;
+using UnitSport.Audio.Cd;
 
 namespace UnitSport.Avatar.Face;
 
@@ -22,9 +23,12 @@ namespace UnitSport.Avatar.Face;
 /// <param name="Vowel">-1 "oo" .. +1 "ee".</param>
 /// <param name="Aperture">The mouth's opening from the vocal's spectrum, 0..1 (v4); -1 on a v3 block, which falls back to the level and the vowel.</param>
 /// <param name="Consonant">A consonant's high-band burst now, 0..1: the lips close for it (v4).</param>
+/// <param name="Mood">The song's musical mood now (#2501, <see cref="SongMoodReader"/>); the default is neutral and changes nothing.</param>
+/// <param name="Hold">0..1 through a long sung note, 0 outside one: a sad face closes its eyes on it.</param>
+/// <param name="Phrase">A number that changes every phrase (two bars), so the expression varies instead of staying on one.</param>
 public readonly record struct DanceHearing(int Style, int Section, float Level, float Kick, float BarKick, float Burst,
     int Beat, int Bar, int Floor, float Voice = -1f, float Syllable = 0f, float Vowel = 0f,
-    float Aperture = -1f, float Consonant = 0f);
+    float Aperture = -1f, float Consonant = 0f, SongMood Mood = default, float Hold = 0f, int Phrase = 0);
 
 /// <summary>
 /// A dancing face (#728): the expression follows the music instead of one fixed "happy". Calm
@@ -87,6 +91,9 @@ public static class DanceFace
                 break;
         }
 
+        // the song's mood (#2501): the eyes, brows and smile follow how it feels; the singing below still owns the mouth
+        if (h.Floor == 0) Mood(ref s, h.Mood, kick, h.Hold, h.Phrase, seed);
+
         // the song's own singer (#1153): the mouth follows the voice instead of the kick. A singer
         // personality mouths every line, the others join the chorus and mumble the rest
         if (h.Voice >= 0f && h.Floor == 0)
@@ -118,6 +125,52 @@ public static class DanceFace
         // nearly silent: the face rests
         if (level < 0.06f && h.Floor == 0) s = FaceState.Lerp(s, Calm(), 0.7f);
         return s;
+    }
+
+    /// <summary>
+    /// The song's feel on the face (#2501), over whatever the section's face was: tender is soft eyes and a small smile, melancholic
+    /// sad brows with the eyes closing on a long note, euphoric a wide grin, joyful a bright smile, intense effort, dreamy a drifting
+    /// half-lidded gaze. Each feel has three looks, one per phrase for each dancer (<paramref name="phrase"/> and
+    /// <paramref name="seed"/>), so it varies instead of staying on one. The jaw and the lips' width are set too: sing after it, and
+    /// the voice owns the mouth again. A neutral mood changes nothing.
+    /// </summary>
+    public static void Mood(ref FaceState s, in SongMood mood, float kick, float hold, int phrase, uint seed)
+    {
+        if (mood.Feel == SongFeel.Neutral) return;
+        uint v = DancePick.Hash(seed * 2654435761u ^ (uint)phrase * 40503u) % 3u;
+        float e = Clamp01(mood.Energy), k = Clamp01(kick);
+        var m = s;
+        switch (mood.Feel)
+        {
+            case SongFeel.Tender:
+                m.OpenL = m.OpenR = 0.6f; m.Smile = v == 2u ? 0.4f : 0.3f; m.Brow = 0.15f; m.GazeY = 0.15f;
+                m.Blush = Math.Max(m.Blush, 0.25f); m.Jaw = 0f;
+                if (v == 1u && e < 0.4f) m.Special = FaceEyes.Happy;   // eyes shut, content
+                break;
+            case SongFeel.Melancholic:
+                m.Smile = -0.25f - 0.15f * (1f - e); m.Brow = 0.55f; m.Squint = 0.1f; m.Jaw = 0f;
+                m.GazeY = v == 2u ? -0.3f : 0.3f;
+                m.OpenL = m.OpenR = hold > 0.15f ? 0.1f : v == 1u ? 0.55f : 0.75f;   // shut on the long notes
+                break;
+            case SongFeel.Euphoric:
+                m.Smile = 1f; m.Brow = 0.5f; m.Wide = 0.4f; m.Jaw = 0.3f + 0.3f * k; m.Blush = Math.Max(m.Blush, 0.3f);
+                m.Special = v == 0u ? FaceEyes.Sparkle : v == 1u && k > 0.6f ? FaceEyes.Happy : FaceEyes.Normal;
+                break;
+            case SongFeel.Joyful:
+                m.Smile = 0.85f; m.Brow = 0.3f; m.Blush = Math.Max(m.Blush, 0.2f); m.Jaw = Math.Max(m.Jaw, 0.1f);
+                if (v == 1u && k > 0.6f) m.Special = FaceEyes.Happy;
+                break;
+            case SongFeel.Intense:
+                m.Squint = 0.5f + 0.2f * k; m.Brow = -0.5f; m.Smile = v == 2u ? 0.3f : 0f; m.Wide = 0.3f; m.Jaw = 0.25f + 0.35f * k;
+                if (v == 1u) m.Special = FaceEyes.Angry;
+                break;
+            case SongFeel.Dreamy:
+                m.OpenL = m.OpenR = 0.45f; m.GazeY = -0.25f; m.GazeX = (v - 1f) * 0.3f; m.Smile = 0.25f; m.Brow = 0.1f; m.Jaw = 0f;
+                if (v == 2u) m.Special = FaceEyes.Half;
+                break;
+        }
+        s = FaceState.Lerp(s, m, 0.8f);
+        s.Special = m.Special;
     }
 
     /// <summary>
