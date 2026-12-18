@@ -117,7 +117,7 @@ Replaced the #394 face atlas (16×16 pixel faces drawn from text). Plan: `docs/p
   Preset 22 **diva**: round lashed eyes, thick arched brows, heavy black wing, dark lipstick. Only that preset wears
   makeup; other looks via `BodyLook.Genome` (the `stage` preview's smoky purple and red).
 - **Stage expressions (#2556)**, from the measured concert clusters (`FaceExpression` 41-43, **append only**): `Scream`
-  (jaw 1, brows 1, `Big` eyes, mouth `Roar`: a tall wide oval with top teeth and tongue), `Belt` (a held note: `Half`
+  (jaw 1, brows 1, `Big` eyes, mouth `Roar`: a tall rounded rectangle from the nose to the chin, top teeth, tongue, dark throat), `Belt` (a held note: `Half`
   lids, brows raised with a frown so the inner ends lift, mouth `Belt`: a round oval, notes over the head), `Snarl`
   (brows down, `Angry` lids, squint, mouth `Snarl`: the lip curled up on the viewer's right, bared teeth). Three new
   `FaceMouth` kinds, `Roar` 15, `Belt` 16, `Snarl` 17 (append only). They are held faces like the rest: on the wheel's
