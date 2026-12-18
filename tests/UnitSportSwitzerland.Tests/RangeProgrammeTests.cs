@@ -550,7 +550,7 @@ public class RangeProgrammeTests(ITestOutputHelper output)
         const double Dt = 1 / 60.0;
         var p = P(id);
         var rng = new Random(seed);
-        var aim = new RangeAim(seed);
+        var aim = new RangeAim(seed, RangeAim.For(p.DistanceM));
         double ring = RangeAim.Ring(TargetFace.Of(RangeLayout.TypeFor(p.DistanceM))), calibre = RangeBook.Calibre(p.DistanceM), interval = p.Pistol ? 0.28 : 0.16;
         double x = rng.NextDouble() * 4 - 2, y = rng.NextDouble() * 4 - 2, now = 0, slowest = 0;
         var late = new Queue<(double X, double Y)>();
@@ -592,7 +592,7 @@ public class RangeProgrammeTests(ITestOutputHelper output)
                     run.Advance(now);
                     continue;
                 }
-                var stray = RangeAim.StrayOf(rng);
+                var stray = aim.StrayShot(rng);
                 double hx = (sx + stray.Right) * ring, hy = (sy + stray.Up) * ring;
                 bool on = Math.Abs(hx) <= run.Face.HalfWidth && Math.Abs(hy) <= run.Face.HalfHeight;
                 run.Add(new RangeMark((float)hx, (float)hy, (byte)(on ? run.Face.Score(hx, hy, calibre) : 0), on), now);
@@ -604,10 +604,14 @@ public class RangeProgrammeTests(ITestOutputHelper output)
         return (run, slowest);
     }
 
+    /// <summary>The simulated results of one shooter model in one programme: mean, passed, card or better and wreath (per cent).</summary>
+    private readonly record struct Sim(double Mean, double Passed, double Card, double Wreath);
+
     [Fact]
     public void How_hard_the_programmes_are_in_play()
     {
         const int N = 300;
+        var sims = new Dictionary<(ProgrammeId, bool), Sim>();
         foreach (var p in RangeProgramme.All)
             foreach (bool careful in new[] { true, false })
             {
@@ -618,8 +622,27 @@ public class RangeProgrammeTests(ITestOutputHelper output)
                 string pass = p.Pass == 0 ? "no pass mark" : FormattableString.Invariant($"passed {Share(r => p.Passed(r.Total, r.Zeros) == true):F0} %");
                 output.WriteLine(FormattableString.Invariant(
                     $"SIM {p.Key}, {(careful ? "careful" : "careless")}: mean {totals.Average():F1} of {p.Most} (5 % {totals[N / 20]}, 95 % {totals[N - N / 20]}), {pass}, card or better {Share(r => p.Award(r.Total, r.Figures) != ProgrammeAward.None):F0} %, wreath {Share(r => p.Award(r.Total, r.Figures) == ProgrammeAward.Wreath):F0} %, zeros {runs.Average(r => r.Zeros):F2}, longest string used {100 * all.Max(a => a.Slowest):F0} % of its time"));
-                // no string is out of reach of the gun and the sway: every shot leaves in time
+                // no string is out of reach of the gun and the sway: every shot leaves in time, the careful shooter's waits for the sights to settle included
                 Assert.True(all.Max(a => a.Slowest) <= 1, $"{p.Key}: a string was not finished in its time");
+                sims[(p.Id, careful)] = new(totals.Average(), Share(r => p.Passed(r.Total, r.Zeros) == true), Share(r => p.Award(r.Total, r.Figures) != ProgrammeAward.None),
+                    Share(r => p.Award(r.Total, r.Figures) == ProgrammeAward.Wreath));
             }
+        // the rifle, lying on a mat, is as it was before the pistol was made harder (fixed seeds: these are exact)
+        Assert.Equal(81.0, Math.Round(sims[(ProgrammeId.Compulsory300, true)].Mean, 1));
+        Assert.Equal(64.6, Math.Round(sims[(ProgrammeId.Compulsory300, false)].Mean, 1));
+        Assert.Equal(39, Math.Round(sims[(ProgrammeId.Compulsory300, false)].Card));
+        Assert.Equal(68.2, Math.Round(sims[(ProgrammeId.Field300, true)].Mean, 1));
+        Assert.Equal(54.9, Math.Round(sims[(ProgrammeId.Field300, false)].Mean, 1));
+        Assert.Equal((55, 30), (Math.Round(sims[(ProgrammeId.Field300, false)].Card), Math.Round(sims[(ProgrammeId.Field300, false)].Wreath)));
+        // the pistol, standing: a careful shooter mostly earns the card or the wreath, a careless one passes and rarely earns either
+        var c25 = sims[(ProgrammeId.Compulsory25, true)];
+        Assert.InRange(c25.Mean, 175, 186);
+        Assert.InRange(c25.Card, 55, 85);
+        var c25Loose = sims[(ProgrammeId.Compulsory25, false)];
+        Assert.InRange(c25Loose.Mean, 145, 165);
+        Assert.InRange(c25Loose.Passed, 90, 100);
+        Assert.InRange(c25Loose.Card, 0, 15);
+        Assert.InRange(sims[(ProgrammeId.Field25, true)].Wreath, 50, 80);
+        Assert.InRange(sims[(ProgrammeId.Field25, false)].Wreath, 0, 15);
     }
 }

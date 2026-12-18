@@ -2131,7 +2131,8 @@ At a real 300 m range and a real 25 m one (Petit-Lancy, `--at 2497509,1117037`),
 - [ ] With a gun never sighted in the monitor says so before the start; with the hunting rifle the range lends a Fass 90 on the first go and starts on the second
 - [ ] Shoot the compulsory programme at 300 m with care, then the Feldschiessen → passed, with a card or a wreath; the target changes from the black A5 to the green bust on the lane, the neighbours keep theirs
 - [ ] A rapid string: "Anschlagen" (French or Italian in those regions, English beside it), "Feuer", the 10 s calls, the last 5 counted; time enough to aim each shot without hurry? The hits come up only at the end
-- [ ] The pistol: "Sind Sie bereit?", "Achtung", 7 s, "Feuer", "Halt"; does the programme feel too easy (the simulation says so)?
+- [ ] The pistol: "Sind Sie bereit?", "Achtung", 7 s, "Feuer", "Halt"; shot standing, the sight sways more than lying and the breath helps less → with care a card is usually but not always earned; hurried, about 150 of 200
+- [ ] After each pistol shot the sight picture flips up and a little right and settles within a second or two → a player sees it and learns to wait; shooting fast visibly costs points (keyboard and mouse, pad; in VR the same jump on the monitor's dot)
 - [ ] The bust is easy to aim at through the sight in fog, at dusk and in PS1; nothing on the cards flickers
 - [ ] VR: the command at the top of the panel is seen while aiming, and the result sheet is readable
 

@@ -375,7 +375,7 @@ public partial class RangeSession : Node
         _distance = to.Length();
         _axisYaw = Mathf.Atan2(-to.X, -to.Z);
         _axisPitch = Mathf.Asin(to.Y / _distance);
-        _aim = new RangeAim(_rng.Next());
+        _aim = new RangeAim(_rng.Next(), RangeAim.For(_layout.Row.DistanceM));
         // looking at the target, a few rings off its middle: the rest is the shooter's
         float off = Rested ? 0 : 4 * Ring, a = _rng.NextSingle() * Mathf.Tau;
         _swayYaw = _swayPitch = 0;
@@ -797,7 +797,7 @@ public partial class RangeSession : Node
         if (!state.Borrowed && !SpendOwn(weapon)) return false;
         _nextShotAt = GameClock.Now + weapon.Interval;
 
-        var (strayX, strayY) = Rested ? (0, 0) : RangeAim.StrayOf(_rng);
+        var (strayX, strayY) = Rested ? (0, 0) : _aim!.StrayShot(_rng);
         // where the hits sit off the sight: the zero error and the clicks, added to the shot only, never to the sight picture (#2498)
         var (zeroX, zeroY) = SightOffset();
         (strayX, strayY) = (strayX + zeroX, strayY + zeroY);

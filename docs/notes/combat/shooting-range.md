@@ -21,9 +21,13 @@ The official Swiss programmes shot on the same lanes: `combat/shooting-programme
   drop, store, trade, save or make room for; `The_lent_gun_never_touches_an_inventory` pins that. Its shots send no hit and `ItemEvents.RelayHit` refuses a forged one.
 - **Several distances from one pad** (common): the prompt offers the nearest, and once that one was shot, the next distance at the same place.
 - **Sighting shots** are free and only the last ten are shown; `jump` starts the series of ten, 100 at most. A shot on a neighbour's card is a miss for the shooter and nothing for the neighbour.
-- **The aim** (`RangeAim`, in ring widths, so the same at every distance): the sight sways 6 rings loose and 2.5 with the breath held (6 s of breath, 4 s to get it back), a shot kicks it and
-  strays 1 ring. No weapon spread: `spreadDeg: 0` and `RangeAim` are used in `RangeSession` alone (`Combat_keeps_its_spread`). Simulated shooters, 500 series each: careful mean 91.3 (5 to 95 %: 87 to 95),
-  careless mean 71.1 (65 to 77). These are models of a person, not people.
+- **The aim** (`RangeAim`, in ring widths, so the same at every distance with the same stance; `RangeAim.For(distance)` picks the `Hold`): lying on the mat (50 m and beyond, `RangeAim.Prone`) the sight sways 6 rings loose and 2.5 with the breath held
+  (6 s of breath, 4 s to get it back), a shot kicks it 6 rings up, back within half a second, and strays 1 ring. Standing with the pistol (25 m, `RangeAim.Standing`, #2499) it sways 8.5 rings loose and
+  7 held (3.5 s of breath, 5 s to get it back), the hand trembles too fast to follow, a shot strays 2.5 rings (the trigger), and **the sights must be found again after each shot**: the muzzle flips 9 rings
+  up and a little right, coming back at 1.3/s, and the sway is 4 rings wider just after it, settling at 0.8/s (off the unfired hold by about 7 rings at 0.25 s, 3 at 0.75 s, 1.2 at 1.5 s, 0.3 at 3 s).
+  The recovery is part of `Step`'s answer, so it is in the view (the sight picture wanders with it) and, in VR, in the sway laid on the hand's aim and on the monitor's dot, as the rest of the sway.
+  No weapon spread: `spreadDeg: 0` and `RangeAim` are used in `RangeSession` alone (`Combat_keeps_its_spread`). Simulated shooters, 500 series each: 300 m careful mean 91.3 (5 to 95 %: 87 to 95),
+  careless 71.1 (65 to 77); 25 m on the pistol card careful 65.5 (53 to 77), careless 41.8 (29 to 54) (lying, as before #2499, they made 92.3 and 72.2 there). These are models of a person, not people.
 - **The sight picture**: a field of view where ring 1's radius is a fifth of half the picture, never under 1 degree (`Camera3D`'s least), a foresight ring a third wider than the black. A held lane's target gets a round black disc over the
   eight-cornered one long ranges are drawn with, and the compass is hidden while the eye is at the sight (`RangeSession.Sighting`).
 

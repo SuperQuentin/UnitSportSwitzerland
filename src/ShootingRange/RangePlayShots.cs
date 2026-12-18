@@ -242,6 +242,27 @@ public partial class RangePlayShots : ChatProbe
     }
 
     /// <summary>
+    /// The pistol held standing, not rested (#2499): the sight picture just before a shot, and a quarter second after it, the muzzle still up and the hold unsettled (<c>RangeAim.Standing</c>).
+    /// One shot of the string; the gun's zero is held centred.
+    /// </summary>
+    private async Task Recovery(string look)
+    {
+        StyleCommand.Run("/style " + look);
+        (_session.Rested, _session.ForcedError, _session.ForceAim) = (false, (0, 0), true);
+        await Seconds(3);
+        _session.Point(0, 0);
+        await Seconds(0.1);
+        Grab("pistol_settled", look);
+        var before = _session.State;
+        Expect(await Until(() => _session.Fire(), 5), "a standing shot");
+        await Seconds(0.25);
+        Grab("pistol_recovering", look);
+        await Until(() => !ReferenceEquals(_session.State, before), 5);
+        await Seconds(2);
+        (_session.Rested, _session.ForcedError) = (true, null);
+    }
+
+    /// <summary>
     /// <c>--rangeplay P</c> on the fixture ranges (<c>ROLE=P tools/rangesights.sh</c>, #2499): the programmes, Cartoon and PS1. The three cards on the lane and on the monitor, the sight picture, the commands
     /// and the clock of a rapid string, the result sheet.
     /// </summary>
@@ -306,7 +327,9 @@ public partial class RangePlayShots : ChatProbe
         _session.ForceAim = true;
         _session.Point(0, 0);
         await Pictures("rapid_sight");
-        await Volley(rng, 5, 0.08f);
+        await Volley(rng, 3, 0.08f);
+        await Recovery("cartoon");
+        await Recovery("ps1");
         _session.ForceAim = false;
         await CardPictures("rapid_card", 2f);
         await Pictures("rapid_monitor");

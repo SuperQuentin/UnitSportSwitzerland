@@ -55,7 +55,9 @@ Protocol 109: `AskStart` (a programme), `Unstarted` (why not), and the run's num
 
 ## How hard it is
 
-The shooter models of `RangePlayTests` on a centred gun, 300 runs each (`How_hard_the_programmes_are_in_play`). Models of a person, not people.
+The shooter models of `RangePlayTests` on a centred gun, 300 runs each (`How_hard_the_programmes_are_in_play`, fixed seeds: it pins the rifle's numbers exactly and the pistol's in bands). Models of a person, not people.
+The pistol is shot standing (`RangeAim.Standing`, `combat/shooting-range`): less steady, a breath helps less and for less long, and each shot must be recovered from, so a hurried string costs points. Before that (the
+prone hold at 25 m too) the pistol programmes were nearly full marks for anybody.
 
 | Programme | Shooter | Mean | 5 to 95 % | Passed | Card or better | Wreath |
 |---|---|---|---|---|---|---|
@@ -63,18 +65,20 @@ The shooter models of `RangePlayTests` on a centred gun, 300 runs each (`How_har
 | | careless | 64.6 | 60 to 70 | 100 % | 39 % | |
 | Field shooting 300 m (72) | careful | 68.2 | 65 to 71 | | 100 % | 100 % |
 | | careless | 54.9 | 50 to 60 | | 55 % | 30 % |
-| Compulsory pistol (200) | careful | 198.5 | 196 to 200 | 100 % | 100 % | |
-| | careless | 184.3 | 180 to 188 | 100 % | 100 % | |
-| Field shooting pistol (180) | careful | 178.7 | 177 to 180 | | 100 % | 100 % |
-| | careless | 166.1 | 162 to 170 | | 100 % | 100 % |
+| Compulsory pistol (200) | careful | 177.8 (was 198.5) | 167 to 186 (196 to 200) | 100 % (100) | 78 % (100) | |
+| | careless | 153.9 (184.3) | 139 to 167 (180 to 188) | 99 % (100) | 0 % (100) | |
+| Field shooting pistol (180) | careful | 159.7 (178.7) | 151 to 167 (177 to 180) | | 93 % (100) | 62 % (100) |
+| | careless | 140.4 (166.1) | 126 to 152 (162 to 170) | | 4 % (100) | 0 % (100) |
+| Free series of ten, 25 m (100, `The_free_pistol_series_at_25_m_is_shot_standing`, 500 each) | careful | 65.5 (92.3) | 53 to 77 (88 to 96) | | | |
+| | careless | 41.8 (72.2) | 29 to 54 (66 to 78) | | | |
 
-Every string can be shot in its time (the tightest takes the careful model 82 % of it). Nothing is out of reach; the pistol programmes are easy, because the sway is a share of the lane's own small rings and the
-rapid-fire target's zones are twice as wide.
+In brackets: before the standing hold. Every string can be shot in its time: the careful model waits for the sights to settle and still fits the tightest (5 in 30 s) in 96 % of it. The rapid-fire target's
+zones are twice as wide as the lane's rings, so the programmes stay kinder than the free series on the precision card.
 
 ## Checks
 
 - `RangeProgrammeTests`; `tools/rangecheck.sh` roles D, E, F (`RangeNetProbe.Programme`) on the fixture's 300 m row with `--rangeclock 10` (the programmes' clock ten times as fast, server and clients alike).
-- `ROLE=P tools/rangesights.sh`: the pictures, in `test_output/programmes/`.
+- `ROLE=P tools/rangesights.sh`: the pictures, in `test_output/programmes/`; `pistol_settled_*` and `pistol_recovering_*` are one standing pistol shot (not rested), just before it and a quarter second after it.
 
 ## Not built
 
