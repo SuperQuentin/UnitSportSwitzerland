@@ -27,6 +27,66 @@ public class FaceTests
     }
 
     [Fact]
+    public void Makeup_round_trips_in_every_combination_and_fits_a_float()
+    {
+        foreach (var shadow in Enum.GetValues<Eyeshadow>())
+        foreach (var tint in Enum.GetValues<ShadowColour>())
+        foreach (var lips in Enum.GetValues<Lipstick>())
+        {
+            var g = FaceGenome.Preset(1) with { Shadow = shadow, ShadowTint = tint, Lips = lips };
+            var (low, high) = g.Code;
+            Assert.InRange(high, 0, Exact - 1);
+            Assert.Equal(g, FaceGenome.FromCode(low, high));
+        }
+    }
+
+    [Fact]
+    public void Codes_from_before_the_makeup_decode_unchanged()
+    {
+        // #2556: the makeup took high bits 17-22, which were always 0. The anime preset's code as packed
+        // before the makeup (computed by hand from the old layout) still decodes to the same face, bare.
+        var anime = FaceGenome.FromCode(8470189, 20488);
+        Assert.Equal(FaceGenome.Preset(0), anime);
+        Assert.Equal((8470189, 20488), FaceGenome.Preset(0).Code);
+        Assert.Equal(Eyeshadow.None, anime.Shadow);
+        Assert.Equal(Lipstick.None, anime.Lips);
+        // no preset before the diva wears makeup, and its high bits stay below the new ones
+        for (int i = 0; i < FaceGenome.PresetCount - 1; i++)
+        {
+            Assert.True(FaceGenome.Preset(i).Code.High < 1 << 17, FaceGenome.PresetName(i));
+            Assert.Equal(Eyeshadow.None, FaceGenome.Preset(i).Shadow);
+        }
+        for (uint seed = 0; seed < 64; seed++) Assert.True(FaceGenome.ForSeed(seed).Code.High < 1 << 17);
+    }
+
+    [Fact]
+    public void The_diva_wears_a_heavy_wing_and_dark_lips()
+    {
+        Assert.Equal("diva", FaceGenome.PresetName(22));
+        var g = FaceGenome.Preset(22);
+        Assert.Equal(Eyeshadow.Wing, g.Shadow);
+        Assert.Equal(ShadowColour.Black, g.ShadowTint);
+        Assert.Equal(Lipstick.Dark, g.Lips);
+        Assert.True(FaceGenome.PresetCount <= UnitSport.Avatar.AppearanceCode.Faces);
+    }
+
+    [Fact]
+    public void The_stage_expressions_open_the_mouth_and_move_the_brows()
+    {
+        var scream = FaceExpressions.Of(FaceExpression.Scream);
+        Assert.Equal(1f, scream.Jaw);
+        Assert.Equal(FaceMouth.Roar, scream.MouthKind);
+        Assert.True(scream.Brow > 0.5f);
+        var belt = FaceExpressions.Of(FaceExpression.Belt);
+        Assert.Equal(FaceMouth.Belt, belt.MouthKind);
+        Assert.Equal(FaceEyes.Half, belt.Special);
+        Assert.True(belt.Brow > 0f && belt.Smile < 0f);   // raised with a frown: the inner ends lift
+        var snarl = FaceExpressions.Of(FaceExpression.Snarl);
+        Assert.Equal(FaceMouth.Snarl, snarl.MouthKind);
+        Assert.True(snarl.Brow < -0.5f);
+    }
+
+    [Fact]
     public void Steps_out_of_range_are_clamped_not_spilled()
     {
         var g = FaceGenome.Preset(0) with { EyeSize = 9, Iris = -2, MouthWidth = 4 };
@@ -97,6 +157,7 @@ public class FaceTests
         }
         Assert.Equal(FaceEyes.Normal, FaceExpressions.Of(FaceExpression.Neutral).Special);
         Assert.Equal(FaceEyes.Cross, FaceExpressions.Of(FaceExpression.Out).Special);
+        Assert.Equal(FaceEyes.Cross, FaceExpressions.Of(FaceExpression.KnockedOut).Special);
     }
 
     [Fact]
@@ -107,6 +168,59 @@ public class FaceTests
         Assert.Equal(a, FaceState.Lerp(a, b, 0f));
         Assert.Equal(b, FaceState.Lerp(a, b, 1f));
         Assert.Equal(0.4f, FaceState.Lerp(a, b, 0.5f).Smile, 4);
+    }
+
+    [Fact]
+    public void Every_expression_differs_from_neutral()
+    {
+        var neutral = FaceExpressions.Of(FaceExpression.Neutral);
+        foreach (var e in Enum.GetValues<FaceExpression>())
+        {
+            if (e == FaceExpression.Neutral) continue;
+            Assert.NotEqual(neutral, FaceExpressions.Of(e));
+            var s = FaceExpressions.Of(e);
+            Assert.InRange(s.BrowSkew, -1f, 1f);
+            Assert.True(Enum.IsDefined(s.MouthKind), $"{e}: mouth {s.MouthKind}");
+        }
+    }
+
+    [Fact]
+    public void Lerp_switches_the_new_fields_halfway()
+    {
+        var a = FaceExpressions.Of(FaceExpression.Neutral);
+        var b = FaceExpressions.Of(FaceExpression.Smug);
+        var early = FaceState.Lerp(a, b, 0.4f);
+        var late = FaceState.Lerp(a, b, 0.6f);
+        Assert.Equal(FaceMouth.Auto, early.MouthKind);
+        Assert.Equal(FaceMouth.Smirk, late.MouthKind);
+        Assert.Equal(0.35f, FaceState.Lerp(a, b, 0.5f).BrowSkew, 4);
+        var c = FaceExpressions.Of(FaceExpression.Embarrassed);
+        Assert.Equal(FaceFx.None, FaceState.Lerp(a, c, 0.49f).Fx);
+        Assert.Equal(FaceFx.FullBlush | FaceFx.Sweat, FaceState.Lerp(a, c, 0.51f).Fx);
+        Assert.Equal((float)FaceMouth.Wavy, c.Extra.Item1);
+        Assert.Equal(3f, c.Extra.Item2);
+        Assert.Equal(0f, c.Extra.Item4);
+    }
+
+    [Fact]
+    public void The_shader_numbers_stay_put()
+    {
+        // the shader reads these numbers and FaceExpression will be replicated (#2168): append only
+        Assert.Equal(5, (int)FaceEyes.Wink);
+        Assert.Equal(6, (int)FaceEyes.Sparkle);
+        Assert.Equal(17, (int)FaceEyes.Big);
+        Assert.Equal(1, (int)FaceMouth.Laugh);
+        Assert.Equal(14, (int)FaceMouth.O);
+        Assert.Equal(256, (int)FaceFx.NoBrows);
+        Assert.Equal(14, (int)FaceExpression.Out);
+        Assert.Equal(15, (int)FaceExpression.Laughing);
+        Assert.Equal(32, (int)FaceExpression.KnockedOut);
+        Assert.Equal(40, (int)FaceExpression.Proud);
+        Assert.Equal(41, (int)FaceExpression.Scream);
+        Assert.Equal(43, (int)FaceExpression.Snarl);
+        Assert.Equal(14, (int)FaceMouth.O);
+        Assert.Equal(15, (int)FaceMouth.Roar);
+        Assert.Equal(17, (int)FaceMouth.Snarl);
     }
 
     [Fact]

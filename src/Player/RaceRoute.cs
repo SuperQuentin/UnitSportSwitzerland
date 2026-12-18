@@ -128,7 +128,9 @@ public sealed class RaceRoute
                 }
             graph = LaneGraph.Build(tiles, frame, Usable);
         }
-        if (StartEdge(graph, at) is not var (best, bestS)) return null;
+        // toward a destination: a one-way start edge heading toward it (#1880, as ToAsync); a bot's drive through a junction (#2248)
+        // started on the carriageway the other way and went round the block
+        if (StartEdge(graph, at, null, toward) is not var (best, bestS)) return null;
         var ends = new EndIndex(graph);
 
         var a = Walk(graph, ends, best, true, bestS);

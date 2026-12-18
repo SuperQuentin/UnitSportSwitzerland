@@ -657,7 +657,7 @@ public partial class BrManager
         var stacks = new List<ItemStack>();
         if (inv != null)
             for (int i = 0; i < Items.Inventory.Size; i++)
-                if (!inv[i].IsEmpty && inv[i].Data == null) stacks.Add(inv[i]);
+                if (!inv[i].IsEmpty && (inv[i].Data == null || Items.Guns.IsGun(inv[i].Id))) stacks.Add(inv[i]);
         RpcId(1, MethodName.ReportDeath, killer, (int)why, stacks.Select(s => (int)s.Id).ToArray(), stacks.Select(s => s.Count).ToArray());
         inv?.Clear();
     }

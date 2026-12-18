@@ -14,6 +14,12 @@ public static class OwnBody
     /// <summary>The layer of a figure seen from its own eye: the one the VR headset already leaves out.</summary>
     public const uint Layer = XR.XrSession.SpectatorOnlyLayer;
 
+    /// <summary>
+    /// An extra layer the figure is on, besides <see cref="World"/>, while the face mirror shows it from third person
+    /// (#2501): the mirror's camera draws this layer and <see cref="Layer"/> only, so the world is not rendered twice.
+    /// </summary>
+    public const uint MirrorLayer = 1u << 13;
+
     /// <summary>Godot's default visual layer, where the world and every other figure are.</summary>
     public const uint World = 1u;
 
@@ -22,9 +28,9 @@ public static class OwnBody
     /// is in its head, else back on <see cref="World"/>; only a change walks the children. Its
     /// shadow twin follows the figure's mesh, so call it after the mesh is set for the frame.
     /// </summary>
-    public static void See(MeshInstance3D figure, bool fromEye, ref MeshInstance3D? shadow)
+    public static void See(MeshInstance3D figure, bool fromEye, ref MeshInstance3D? shadow, uint extra = 0)
     {
-        uint layers = fromEye ? Layer : World;
+        uint layers = fromEye ? Layer : World | extra;
         if (figure.Layers != layers) SetLayers(figure, layers);
         bool had = shadow != null && GodotObject.IsInstanceValid(shadow) && shadow.GetParent() == figure;
         if (!had && !fromEye) return;

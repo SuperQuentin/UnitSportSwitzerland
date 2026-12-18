@@ -7,11 +7,16 @@
 import type { CarLane, Endpoint, Region, Signal } from "../region.ts";
 
 /** The modes' bits (laneGraph.modes). */
-export const CAR = 1, RIDER = 2, WALKER = 4, TRAM = 8;
-export type Mode = 1 | 2 | 4 | 8;
-export const MODE_NAMES: Record<number, string> = { 1: "car", 2: "rider", 4: "walker", 8: "tram" };
+export const CAR = 1, RIDER = 2, WALKER = 4, TRAM = 8, BUS = 16;
+export type Mode = 1 | 2 | 4 | 8 | 16;
+export const MODE_NAMES: Record<number, string> = { 1: "car", 2: "rider", 4: "walker", 8: "tram", 16: "bus" };
 /** An endpoint's mode (the export's names) as a bit. */
-export const MODE_OF: Record<string, Mode> = { car: 1, bike: 2, rider: 2, walker: 4, tram: 8 };
+export const MODE_OF: Record<string, Mode> = { car: 1, bike: 2, rider: 2, walker: 4, tram: 8, bus: 16 };
+
+/** Whether a mode may move on a lane of these modes (#2181: a bus drives the car lanes too, a car never a bus lane). */
+export function usable(laneModes: number, mode: Mode): boolean { return (laneModes & (mode === BUS ? CAR | BUS : mode)) !== 0; }
+/** A mode driven as a car is (lane changes, the zipper, room past a junction): cars and buses. */
+export function driven(mode: Mode): boolean { return mode === CAR || mode === BUS; }
 
 /**
  * Each mode's body and driver: length and width (m), top speed (m/s, a car its lane's limit), acceleration and comfortable braking
@@ -24,6 +29,8 @@ export const MODE_PARAMS: Record<number, ModeParams> = {
   2: { length: 1.8, width: 0.6, top: 5.5, accel: 1.0, brake: 1.5, headway: 0.8, gap: 1.0, lateral: 2.5, sections: 1 },
   4: { length: 0.5, width: 0.5, top: 1.3, accel: 0.8, brake: 1.5, headway: 0.5, gap: 0.4, lateral: 4.0, sections: 1 },
   8: { length: 26.4, width: 2.4, top: Infinity, accel: 1.0, brake: 1.2, headway: 1.5, gap: 3.0, lateral: 1.0, sections: 3 },
+  // (#2181: a 12 m city bus, 2.55 m wide; gentler than a car, as its standing passengers need)
+  16: { length: 12, width: 2.55, top: Infinity, accel: 1.2, brake: 1.5, headway: 1.5, gap: 2.5, lateral: 1.5, sections: 1 },
 };
 
 /** A car's length and width (m), and the half width two lanes must keep apart for cars side by side. */
@@ -263,11 +270,14 @@ function snapWithin(lanes: Lane[], e: Endpoint, into: boolean, mode: Mode, cos: 
   return spots.length > 0 ? spots : null;
 }
 
-/** Seconds from each lane's start to the destination: a Dijkstra backward over the joins and the lane changes. */
 /** A lane's speed for a mode's route (m/s): its limit, a rider's or walker's own pace at most. */
 export function paceOf(lane: Lane, mode: Mode): number { return Math.min(lane.limit, MODE_PARAMS[mode].top); }
 
-function costTo(lanes: Lane[], spots: Spot[], mode: Mode): Float64Array {
+/**
+ * Seconds from each lane's start to the destination: a Dijkstra backward over the joins and the lane changes. `closed`: lanes no route
+ * may take (#2265: the junction lanes of a timed turn ban in force).
+ */
+export function costTo(lanes: Lane[], spots: Spot[], mode: Mode, closed?: Set<number>): Float64Array {
   const cost = new Float64Array(lanes.length).fill(Infinity);
   // a binary heap of [cost, lane]
   const heap: [number, number][] = [];
@@ -302,19 +312,22 @@ function costTo(lanes: Lane[], spots: Spot[], mode: Mode): Float64Array {
     if (c > cost[l]) continue;
     const lane = lanes[l];
     for (const p of lane.prev) {
-      if (!(lanes[p].modes & mode)) continue;
+      if (!usable(lanes[p].modes, mode) || closed?.has(p)) continue;
       const v = c + lanes[p].length / paceOf(lanes[p], mode);
       if (v < cost[p]) { cost[p] = v; push(v, p); }
     }
-    // a lane beside it whose cars may change over to it: one change more (cars only)
-    if (mode === CAR) for (const [side, ranges] of [[lane.right, "changeLeft"], [lane.left, "changeRight"]] as [number, "changeLeft" | "changeRight"][]) {
-      if (side < 0 || lanes[side][ranges].length === 0) continue;
+    // a lane beside it whose cars may change over to it: one change more (cars and buses)
+    if (driven(mode)) for (const [side, ranges] of [[lane.right, "changeLeft"], [lane.left, "changeRight"]] as [number, "changeLeft" | "changeRight"][]) {
+      if (side < 0 || lanes[side][ranges].length === 0 || !usable(lanes[side].modes, mode)) continue;
       const v = c + CHANGE_KEY + CHANGE_COST;
       if (v < cost[side]) { cost[side] = v; push(v, side); }
     }
   }
   return cost;
 }
+
+/** m past a stop line within which a lit junction lane makes it that junction's line, not a mid-block light's (#2228) */
+const LIT_AHEAD = 30;
 
 export function buildGraph(region: Region): Graph {
   const source = region.laneGraph ?? region.carGraph;
@@ -349,15 +362,29 @@ export function buildGraph(region: Region): Graph {
     if (l.next.length === 0 && after.length > 0) { let s = l.openTo; while (s > l.openFrom && !clear(s, after)) s -= 0.5; l.openTo = s; }
   }
   for (const l of lanes) {
-    if (l.modes !== CAR) continue;
+    if (l.modes !== CAR && l.modes !== BUS) continue;
     l.changeLeft = changeRanges(l, l.left >= 0 ? lanes[l.left] : undefined);
     l.changeRight = changeRanges(l, l.right >= 0 ? lanes[l.right] : undefined);
   }
   // mid-block lights: a stop line whose lane leads into no junction lane reads its approach lane's group itself (cars drove through
   // Geneva's lit crossings on straight streets: the light was read only from the junction lane after a stop line)
+  // (#2228: a lit junction lane a short way on, past a lane piece between the stop line and the core (#818's transitions), is the
+  // light's lane: read as mid-block, every car there took the through group whatever its turn, and none turned on red)
+  const litAhead = (l: Lane, from: number): boolean => {
+    const todo: [Lane, number][] = [[l, l.length - from]];
+    for (let i = 0; i < todo.length && i < 32; i++) {
+      const [at, run] = todo[i];
+      for (const n of at.next) {
+        const nl = lanes[n];
+        if (nl.junction) { if (nl.signal >= 0) return true; continue; }
+        if (run < LIT_AHEAD) todo.push([nl, run + nl.length]);
+      }
+    }
+    return false;
+  };
   for (const l of lanes) {
     const st = l.src.stop;
-    if (!l.stop || !st || l.next.some(n => lanes[n].junction)) continue;
+    if (!l.stop || !st || litAhead(l, l.stop.at)) continue;
     const ap = region.approaches?.[st.approach];
     const al = ap && st.lane >= 0 ? ap.lanes[st.lane] : undefined;
     const gs = al ? [al.groups.through, al.groups.left, al.groups.right].filter(x => x !== undefined && x >= 0) : [];

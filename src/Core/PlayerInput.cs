@@ -183,6 +183,11 @@ public partial class PlayerInput : Node
     public const string Tune = "tune";
     /// <summary>Open or shut a parked car's door without getting in (on foot beside it; never from the seat).</summary>
     public const string CarDoor = "car_door";
+    /// <summary>
+    /// Seated aboard a timetabled bus or tram (#2105 B2): ask for the next stop (G / pad X, as a door's button; standing, E or G at a
+    /// pole's button; VR: the hand on the button).
+    /// </summary>
+    public const string RequestStop = "request_stop";
     /// <summary>The travel picker (<see cref="Player.RideUi"/>): mounts, equipment and, for an admin, vehicles.</summary>
     public const string RideMenu = "ride_menu";
     /// <summary>
@@ -221,6 +226,10 @@ public partial class PlayerInput : Node
     /// <summary>Hold on foot outdoors to collect stone, water or firewood (<see cref="Loot.Gathering"/>).</summary>
     public const string Gather = "gather";
     public const string AimItem = "aim_item";
+    /// <summary>At a held shooting-range lane only (#2498): one click of the sights, the hits one ring left / right / up / down.</summary>
+    public const string SightLeft = "sight_left", SightRight = "sight_right", SightUp = "sight_up", SightDown = "sight_down";
+    /// <summary>At a held shooting-range lane only (#2499): choose a Swiss programme of the lane's distance, round to the free series.</summary>
+    public const string RangeProgramme = "range_programme";
     public const string Inventory = "inventory";
     public const string QuickWheel = "quick_wheel";
     /// <summary>
@@ -779,6 +788,8 @@ public partial class PlayerInput : Node
         // a door is a tap beside a car.
         Bind(Tune, Keys(Key.T), Button(JoyButton.DpadDown));
         Bind(CarDoor, Keys(Key.G), Button(JoyButton.X));
+        // seated aboard a timetabled bus or tram (#2105 B2): the stop button by the seat; G / X has no door to work there
+        Bind(RequestStop, Keys(Key.G), Button(JoyButton.X));
         Bind(Help, Keys(Key.F1));
         Bind(DebugMenu, Keys(Key.F9));
         // F5 is free everywhere: the quick-save key of other games, and this keeps the last minutes
@@ -802,6 +813,14 @@ public partial class PlayerInput : Node
         Bind(TelescopePrev, Keys(Key.Left), Button(JoyButton.X));
         Bind(TelescopeInfo, Keys(Key.Up), Button(JoyButton.Y));
         Bind(AimItem, Mouse(MouseButton.Right), Button(JoyButton.LeftShoulder));
+        // the sights at a shooting-range lane (#2498): the arrows and the D-pad, read only while a lane is held (RangeSession), where the
+        // phone (Up), the emote wheel (D-pad up) and the VR snap turn make way
+        Bind(SightLeft, Keys(Key.Left), Button(JoyButton.DpadLeft));
+        Bind(SightRight, Keys(Key.Right), Button(JoyButton.DpadRight));
+        Bind(SightUp, Keys(Key.Up), Button(JoyButton.DpadUp));
+        Bind(SightDown, Keys(Key.Down), Button(JoyButton.DpadDown));
+        // its programmes (#2499): G and X, a door's and gathering's away from a lane; nobody lying at one is at either
+        Bind(RangeProgramme, Keys(Key.G), Button(JoyButton.X));
         Bind(Inventory, Keys(Key.I, Key.Tab), Button(JoyButton.Back));
         Bind(QuickWheel, Keys(Key.X), Button(JoyButton.DpadLeft));
         // B only looks behind when mounted; D-pad up is the engine in a vehicle and turns the

@@ -66,6 +66,7 @@ public static partial class TileRewriter
             if (beyond && !near.Contains(junction.NodeId) || junction.Arms.Count < 3 || plan.Arms.Count != junction.Arms.Count) continue;
             var rules = JunctionRules.Of(plan.Kind);
             bool lights = plan.Kind == PriorityPlanner.Kind.Signal;
+            bool bikesByRule = Plane.Rules(home).BikesByRule;   // #2505: riders' lanes and boxes by rule, or OSM's alone
             var main = Enumerable.Range(0, plan.Arms.Count).Where(k => plan.Arms[k].Role == PriorityPlanner.Role.Main).ToArray();
             var oldTight = junction.TightCorners.Select(k => (k, (k + 1) % junction.Arms.Count)).ToHashSet();
             var capAnchors = CapAnchors(junction, net);
@@ -80,7 +81,7 @@ public static partial class TileRewriter
             {
                 Node = junction.NodeId, Merged = junction.Members is null ? null : junction, Centre = junction.Centre, Lights = lights, Beyond = beyond, MainArms = main, CentreLineThrough = plan.CentreLine is not null,
                 Local = plan.Kind == PriorityPlanner.Kind.RightBeforeLeft || apron, Apron = apron,
-                EdgeGuides = plan.Guides.Count > 0, OldOutline = junction.Boundary.ToList(), OldArea = junction.Area, OldTight = oldTight, OldSteepest = oldSteepest,
+                EdgeGuides = plan.Guides.Count > 0, HighSpeed = plan.Kind == PriorityPlanner.Kind.HighSpeed, OldOutline = junction.Boundary.ToList(), OldArea = junction.Area, OldTight = oldTight, OldSteepest = oldSteepest,
             };
             var armsHere = ArmsOf(junction, net);
             bool layout = plan.Kind is PriorityPlanner.Kind.Main or PriorityPlanner.Kind.Signal;
@@ -95,7 +96,18 @@ public static partial class TileRewriter
                 var can = CanOf(armsHere, i);
                 var banned = need?.Banned ?? restrictions?.Banned(junction, i, net, scratchLanes) ?? SignalMoves.None;
                 ArmWants wants;
-                if (need?.Wished is { } wished)
+                // a one-way or divided carriageway at the lights takes no pocket (TurnLaneRoad), but where the place's rules run
+                // shared arrows (#2246, Ontario) OSM's turn:lanes still say what its own lanes do: a BRT road's left-only lane
+                // beside its centre bus lane (Highbury Avenue), a divided arterial's left lanes for its protected arrows
+                var ownData = need is null && lights && arm.Approach && Plane.Rules(Plane.TileAt(junction.Centre.X, junction.Centre.Y)).Timing.SharedArrows
+                    && !Internal(net.Links[arm.LinkId], junction, signalNodes)
+                    ? WishedLanes(overlay, net.Links[arm.LinkId], arm.End, can & ~banned) : null;
+                if (ownData is { } own)
+                {
+                    var lanes = DataLanes.OwnFolded(own, CarLanesIn(so.Segment, atEnd), can & ~banned);
+                    wants = new ArmWants(lights, can, banned, [], lanes, [], BikeBetween: false, LeftTurnBikeLane: false, FromData: true);
+                }
+                else if (need?.Wished is { } wished)
                 {
                     // OSM's turn:lanes are the truth (the user): its lanes beyond the carriageway's are the pockets, at any speed
                     var data = DataLanes.Of(wished, need.OwnLanes, can & ~banned);
@@ -112,7 +124,7 @@ public static partial class TileRewriter
                 var wantedSection = MouthPlanner.Wanted(normal, wants);
                 jp.Arms.Add(new ArmPlan
                 {
-                    Arm = i, LinkId = arm.LinkId, AtEnd = atEnd, Heading = junction.Arms[i].OutwardHeading, Normal = normal, Wants = wants,
+                    Arm = i, LinkId = arm.LinkId, EdgeLines = Meshing.PaintEmitter.OneWayEdgeLines(so.Segment), AtEnd = atEnd, Heading = junction.Arms[i].OutwardHeading, Normal = normal, Wants = wants,
                     Wanted = wantedSection, Mouth = wantedSection, Length = SegmentLength(so.Segment), StreetLength = SegmentLength(so.Segment), Exit = need?.Exit ?? -1,
                     Major = info.Class <= RoadClass.Major, Axis = AxisOf(net.Links[arm.LinkId], atEnd), OldTrim = junction.Arms[i].Trim,
                     Reach = Math.Min(ReachOf(net, net.Links[arm.LinkId], atEnd, out bool inner), JoinHold(net, AxisOf(net.Links[arm.LinkId], atEnd), arm.LinkId, atEnd, capOf)),
@@ -165,11 +177,17 @@ public static partial class TileRewriter
                 }
                 // one rule for the three bike moves (the user): beside the car lane making the move, where the street it goes into
                 // carries riders on, or at the lights (an advanced line or a bike box ends it)
-                bool Carries(SignalMoves move) => lights || Toward(a, move) is { Normal.CarriesBikesAway: true };
+                // no riders on a motorway ramp's end at a lit interchange terminal (#2324: the lights gave the exit a bike lane)
+                bool riders = net.Links[a.LinkId].Tag is not Source { Segment.Class: RoadClass.Ramp or RoadClass.Motorway or RoadClass.Expressway };
+                // (#2505) where bike lanes are OSM's alone (the profile's BikesByRule off: Ontario, the user's London playtest) the mouth
+                // adds none: no through, left-turn or right-turn bike lane; a tagged lane keeps its place beside a right pocket
+                bool added = riders && bikesByRule;
+                bool Carries(SignalMoves move) => added && (lights || Toward(a, move) is { Normal.CarriesBikesAway: true });
                 a.Wants = a.Wants with
                 {
-                    BikeBetween = between, ThroughBike = carriesOn || lights,
+                    BikeBetween = between && riders, ThroughBike = added && (carriesOn || lights),
                     LeftTurnBikeLane = Carries(SignalMoves.Left), RightTurnBike = Carries(SignalMoves.Right),
+                    ArrowsAlong = lights && !bikesByRule,
                 };
                 a.Wanted = a.Mouth = MouthPlanner.Wanted(a.Normal, a.Wants);
             }
@@ -270,7 +288,7 @@ public static partial class TileRewriter
                             }
                     if (!dropped) break;
                 }
-                if (jp.Lights) BikeStops(jp);
+                if (jp.Lights) BikeStops(jp, Plane.Rules(Plane.TileAt(jp.Centre.X, jp.Centre.Y)).BikesByRule);
                 // 6. the core between the mouths (step 2): connectors, kerb corners, the outline
                 jp.Core = GuardedCore(jp, alone, buildings.Contains);
             // its surface on the arms' heights at the mouths
@@ -338,7 +356,7 @@ public static partial class TileRewriter
         double StopOf(ArmPlan? a) => a is null ? 0 : planOf[a].Exterior.FirstOrDefault(x => x.Arm == a)?.Bars
             .Where(b => b.Kind is BarKind.StopLine or BarKind.PocketBar or BarKind.GiveWay).Select(b => b.To).DefaultIfEmpty(0).Max() ?? 0;
         foreach (var t in plans.SelectMany(p => p.Arms).Select(a => a.Transition).OfType<Transition>().Distinct())
-            t.Markings = TransitionPaint.Of(t, StreetPaint.Of(segmentOf[t.Arm.LinkId].Segment), planOf[t.Arm].Lights,
+            t.Markings = TransitionPaint.Of(t, StreetPaint.Of(segmentOf[t.Arm.LinkId].Segment, segmentOf[t.Arm.LinkId].Tile), planOf[t.Arm].Lights,
                 t.Far is { } f && planOf[f].Lights, StopOf(t.Arm), StopOf(t.Far));
         if (JunctionFailures is { } failures)
             File.AppendAllText(failures, string.Concat(plans.Where(jp => !jp.Beyond && jp.Core is { } c && !jp.CoresOverlap
@@ -657,9 +675,13 @@ public static partial class TileRewriter
     /// a bike box (the user, #1184: "a short bike lane leading into a bike box, serving all movements"; only turn-only lanes:
     /// a lane straight on keeps its advanced line or box): riders wait in front of the cars and leave every way from it. Riders
     /// turning left take the car lane (#1192) unless the car lane the bike lane leads into turns left too (a single lane).
+    /// Where bike lanes are OSM's alone (<paramref name="byRule"/> false: Ontario, #2505) none of this: a tagged lane's riders stop
+    /// level with the cars, no box and no advanced line (OSM maps no ASL at London's lights; OTM Book 18 makes a box a choice of
+    /// the road authority's, not a default).
     /// </summary>
-    private static void BikeStops(JunctionPlan jp)
+    private static void BikeStops(JunctionPlan jp, bool byRule = true)
     {
+        if (!byRule) return;
         foreach (var a in jp.Arms)
         {
             var strips = a.Mouth.Strips.ToList();

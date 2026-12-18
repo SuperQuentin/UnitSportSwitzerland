@@ -147,7 +147,18 @@ public partial class Handshake : Node
     /// spawns, paths (geometry in the region's anchor frame), motions along them and despawns (TrafficWire's blocks).
     /// 102 (#2127): World/ConcertService SongState carries the set the server holds (the CDs in order, their lengths,
     /// the song cue, the PA level), no longer a cue's index into each peer's own setlist.
-    public const int Protocol = 102;
+    /// 103 (#2062 P6): TrafficWire Kind.Trolleybus and Flags.Doors; World/TrafficNet sends the server's timetabled buses (kind Bus
+    /// or Trolleybus, the line's index in transit_lines.json as the look, the trip as the seed).
+    /// 104 (#2062 P4, #2185): World/TrafficNet sends the server's trams (kind Tram: a timetabled one's line index in transit_lines.json
+    /// as the look and its trip as the seed, a random one's look TrafficNet.NoLine and its livery as the seed; its build,
+    /// Traffic.TramConsist, in the spawn's Section; its doors in the motions).
+    /// 105 (#2168 B): FootPlayer.HeldFace (the face picked off the emote wheel's Faces pages, a FaceExpression, on change; it expires after its life).
+    /// 106 (#2445): World/Story's RPCs (RequestStepDone, RequestResume, TellOn, Told, Called); the quests section's story flags
+    /// and a helper's join (QuestsProgress.Flags, Joined), a story quest's checkpoint, step start and attempt choices; invite kind "story".
+    /// 107 (#2483): World/Story's phasing RPCs (TellActors: a peer's own set of story actors; TellActorAt: a follower's walk).
+    /// 108 (#2407): World/Ranges (a shooting range's lanes: asks, shots and each held lane's state); FootPlayer.PoseKind 11 (PoseProne).
+    /// 109 (#2499): World/Ranges: AskStart and Unstarted (a programme), the programme's state in the held lane's message, phases 3 to 6.
+    public const int Protocol = 109;
 
     /// <summary>How long either side waits for the other's half of the check.</summary>
     public const double WaitSeconds = 10;

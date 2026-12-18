@@ -59,6 +59,8 @@ public static class Interest
         _ when CarCatalog.IsCar(kind) => 4.4f,
         RideKind.Jetski => 3.4f,
         RideKind.Speedboat => 7f,
+        // a driven train (#71, #76 T3): 4 m high but tens of metres long side-on; at the walker's 2.1 m it vanished a kilometre off
+        RideKind.Train => 8f,
         _ => 2.1f,   // 64+: motorbikes and whatever is appended after them
     };
 

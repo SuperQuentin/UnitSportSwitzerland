@@ -39,6 +39,14 @@ are the reference for behaviour; the export carries the geometry the game works 
      - **lights** (`signals.ts`'s `stateAt` on the junction lane after the stop line): red or red-amber, stop 0.3 m before the line;
        amber, stop if it can at 3 m/s², else go if it is over the line before the red at the speed it will drive there (the
        junction's limit and first curve), else stop harder (up to 6 m/s²); a car that went checks again as it nears the line;
+       a **sneaker** (#2246): the first car turning left that stood at its line on green held by a gap, a zone or the other
+       side's turn (`Car.sneak`) is in the junction already: it goes on the amber or red when its zones are free, and its crossing is
+       no red run (Ontario's permissive lefts starved without it: 42 cars over their limit on the Ontario test region, 2 with it);
+       a **dark arrow** (#2265): an arrow that goes dark in its cycle (a left or right arrow on a shared head, never a BRT left's
+       own head) is its approach's ball head's 4th section: `off` while a ball of its approach is green, the turn then going on
+       that green and giving way to every crosser (`Car.dark`, as a turn on red; the game's `DarkArrow`), its first waiting left a
+       sneaker; and the ball's amber where the plan has the arrow red behind an amber ball (the sim's `stateAt`). Counted as
+       `darkTurns`; `sim-check --arrows N` wants N turns on a dark arrow and N on an arrow's green;
      - **junctions**: never entered without its zones; the first car in line, within its braking distance + 6 m of a junction lane, claims every conflict zone of
        the junction lanes ahead at once (two cores back to back are one chain), all or none: not held from another lane, its turn if
        a car from the other side has waited 2 s (zones with no rule take turns), a 4.5 s gap in the other's traffic where its lane
@@ -78,6 +86,17 @@ keys (lane changes for cars only), lights and zones. What differs:
 - **Merges** (two junction lanes into one lane, or into two sharing it from the start: a bike path into the car lane): the export
   makes the rider give way; in the sim one that has stood there 2 s takes its turn like the others (a zipper: a plain give-way
   starved a rider for 533 s behind a car stream on the same green). At a merge, one standing for its light before it is not ahead.
+
+## Buses (#2181)
+
+`BUS` = 16 (`laneGraph.modes.bus`): a 12 m x 2.55 m bus (accel 1.2, brake 1.5, headway 1.5 s, gap 2.5 m, curves at 1.5 m/s^2),
+driven as a car is (`driven()`: lane changes, the zipper, room past a junction). `usable(laneModes, mode)`: a bus takes bus lanes
+and car lanes, a car never a bus lane, so routes, snapping and lane changes follow it. Generators are a design's bus endpoints
+(`SignalTestRegion.Endpoints(DesignBuild)` only: an arm end whose approach has a bus lane sends 0.4 a minute to the others; the
+game's endpoint file never has a bus row, its reader maps unknown modes to cars). The page: a body in the plan's bus lane colour,
+a pale roof, the windscreen, brake lights; a Buses toggle and count. `sim-check` counts them as a fifth mode (fed bus groups, made
+against due within its Poisson spread). Example (`bus-lane.json`, 10 min, seeds 1-4): 0 overlaps, 0 red runs, 2/2 bus groups, 6-15
+buses all through; its car demand saturates J1 at some seeds (the last half's arrivals, as `explicit-sections.json`'s does).
 
 ## On imported areas (#2153)
 
@@ -130,7 +149,7 @@ roads at once; 14-20x real time in node (dt 0.1). The design built in memory (`-
 `index.html?prebuilt=region.json` (or a build in the worker): cars on the plan view (shape, windscreen, brake lights; a dot each
 below 1.2 px/m), riders (bike line, jersey, head; never under 16 px), walkers (shoulders and head; never under 9 px), trams (sections
 with a window band, the front end, a lit dot while the doors are open), Play/Pause and Speed for movers and lights, the Traffic
-toggle and Cars/Riders/Walkers/Trams (a mode off is no longer made or drawn), Seed and Restart, counts per mode. The editor's
+toggle and Cars/Riders/Walkers/Trams/Buses (a mode off is no longer made or drawn), Seed and Restart, counts per mode. The editor's
 live rebuild keeps movers through `Simulation.adopt` (`carry.ts`). `?seed=N`, `?cars=0`.
 `window.traffic` for scripts (`advance(s)`, `simulation`). At 2,800 cars a step costs about 5 ms: 10x is about half a core.
 
@@ -150,4 +169,4 @@ live rebuild keeps movers through `Simulation.adopt` (`carry.ts`). `?seed=N`, `?
 
 ## Not done (follow-ups)
 
-- Overtaking, buses, parking; speeds by vehicle; lanes chosen by queue length.
+- Overtaking, parking; speeds by vehicle; lanes chosen by queue length. Bus stops (the export has no halts for buses yet).

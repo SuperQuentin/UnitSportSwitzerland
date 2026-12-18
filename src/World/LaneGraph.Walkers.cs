@@ -28,6 +28,11 @@ public sealed class WalkCrossing
     public bool TramYield { get; init; }
     public bool Lit => Site is not null && !TramYield;
     public bool Zebra => Site is null && !Island && !Unmarked;
+    /// <summary>
+    /// A pedestrian crossover (#2228, Ontario: a <see cref="PointPropType.Pxo"/> on this zebra, #2231): the cars stop at its yield line,
+    /// <see cref="PxoRules.YieldLineM"/> before the crosswalk, and stay there until the walker has left the whole roadway (HTA s. 140(1)(c)).
+    /// </summary>
+    public bool Pxo;
     /// <summary>A zebra (main thread): the traffic clock when a walker last stood at it to cross or was on it; cars stop for it.</summary>
     public double Claimed = double.MinValue;
 }
@@ -97,6 +102,39 @@ public sealed partial class LaneGraph
     /// the same build (their lights' crossings, and the carriageways no link may cross). <paramref name="around"/>: only what lies
     /// within <paramref name="reach"/> m of it (flat).
     /// </summary>
+    /// <summary>
+    /// The PXOs (#2228): each <see cref="PointPropType.Pxo"/> prop marks the zebra whose walk line it sits on (its middle within half
+    /// the prop's length of the prop, along its heading). A PXO with no zebra under it is counted in <see cref="PxosUnmatched"/>.
+    /// </summary>
+    private static void MarkPxos(List<RoadTile> tiles, OriginFrame origin, List<WalkProto> protos, LaneGraph g)
+    {
+        foreach (var tile in tiles)
+        {
+            var place = TilePlace.Of(origin, tile);
+            foreach (var p in tile.PointProps)
+            {
+                if (p.Type != PointPropType.Pxo) continue;
+                var at = place.World(p.X, p.Y, p.Z);
+                var across = MathX.Flat(place.Turn(new Vector3(Mathf.Sin(p.Heading), 0f, Mathf.Cos(p.Heading))));
+                bool found = false;
+                foreach (var w in protos)
+                {
+                    if (w.Dead || w.Kind != WalkKind.Crossing || w.Crossing is not { Zebra: true } c) continue;
+                    var mid = (w.P[0] + w.P[^1]) * 0.5f;
+                    var run = MathX.Flat(w.P[^1] - w.P[0]);
+                    if (MathX.FlatDistance(mid, at) > p.Height * 0.5f + 2f || run.LengthSquared() < 1e-6f
+                        || Mathf.Abs(run.Normalized().Dot(across.Normalized())) < 0.7f) continue;
+                    c.Pxo = true;
+                    found = true;
+                }
+                if (found) g.Pxos++; else g.PxosUnmatched++;
+            }
+        }
+    }
+
+    /// <summary>#2228: PXOs found on a zebra of the walk graph, and those with none under them.</summary>
+    public int Pxos, PxosUnmatched;
+
     public static LaneGraph BuildWalks(IEnumerable<RoadTile> tiles, OriginFrame origin, LaneGraph roads, Vector3 around, float reach)
     {
         var protos = new List<WalkProto>();
@@ -143,7 +181,7 @@ public sealed partial class LaneGraph
                     float before, width, lift;
                     if (side.SidewalkDm > 0)
                     {
-                        before = side.HasTrack && side.KerbCm > 0 ? (side.VergeDm + side.BikeDm + side.BufferDm) / 10f : 0f;
+                        before = side.KerbCm == 0 ? 0f : side.HasTrack ? (side.VergeDm + side.BikeDm + side.BufferDm) / 10f : side.VergeDm / 10f;   // #2242: past a boulevard
                         (width, lift) = (side.SidewalkDm / 10f, side.KerbCm / 100f);
                     }
                     else if (side.HasTrack)
@@ -496,6 +534,7 @@ public sealed partial class LaneGraph
             });
         }
         g.ZebraHits = hits.ToDictionary(kv => kv.Key, kv => kv.Value.ToArray());
+        MarkPxos(tileList, origin, protos, g);
         return g;
     }
 

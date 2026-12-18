@@ -23,12 +23,15 @@ public static partial class TileRewriter
     /// The stops of the region's lines (<c>transit_lines.json</c>, <see cref="TransitLineFile"/>) in LV95: each pattern's stops
     /// at their place on its route, the way the buses drive there. None without the file.
     /// </summary>
-    public static List<BusStop> ReadBusStops(string path)
+    public static List<BusStop> ReadBusStops(string path) => File.Exists(path) ? ParseBusStops(File.ReadAllText(path)) : [];
+
+    /// <summary>The bus stops of a <c>transit_lines.json</c> text (<see cref="ReadBusStops"/>); none for an empty one.</summary>
+    public static List<BusStop> ParseBusStops(string json)
     {
         var stops = new List<BusStop>();
-        if (!File.Exists(path)) return stops;
+        if (string.IsNullOrWhiteSpace(json)) return stops;
         // the trams stop at the tram stop signs RoadGen already stands by their tracks (#1057, #2070)
-        foreach (var line in TransitLineFile.FromJson(File.ReadAllText(path)).Lines.Where(l => l.Mode == TransitMode.Bus))
+        foreach (var line in TransitLineFile.FromJson(json).Lines.Where(l => l.Mode == TransitMode.Bus))
             foreach (var pattern in line.Patterns)
                 foreach (var stop in pattern.Stops)
                 {
@@ -41,5 +44,28 @@ public static partial class TileRewriter
                         stop.Shelter, stop.Bench));
                 }
         return stops;
+    }
+
+    /// <summary>
+    /// The routes of the region's trolleybus lines (#1107, <see cref="TransitLine.Trolleybus"/>) in LV95, each pattern's in driving
+    /// order: which moves the overhead strings across a junction core (<see cref="Network.TrolleyJunctions"/>). Empty without the
+    /// file or with no trolleybus line in it.
+    /// </summary>
+    public static List<Vec2[]> ReadTrolleyRoutes(string path)
+    {
+        var routes = new List<Vec2[]>();
+        if (!File.Exists(path)) return routes;
+        foreach (var line in TransitLineFile.FromJson(File.ReadAllText(path)).Lines.Where(l => l.Trolleybus))
+            foreach (var pattern in line.Patterns)
+            {
+                var pts = new List<Vec2>(pattern.Route.Count);
+                foreach (var p in pattern.Route)
+                {
+                    var (e, n, _) = SwissGeodesy.FromEcef(p.Pos);
+                    pts.Add(new Vec2(e, n));
+                }
+                if (pts.Count >= 2) routes.Add([.. pts]);
+            }
+        return routes;
     }
 }

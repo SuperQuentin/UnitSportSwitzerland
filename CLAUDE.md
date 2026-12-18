@@ -11,7 +11,7 @@ Knowledge lives in ~180 micro notes, `docs/notes/<area>/<name>.md`, one topic ea
 directory's `CLAUDE.md` (auto-loaded when you touch files there) is only an **index**: one line per
 note. Read a note only when the task needs it; find one with `grep -ril <word> docs/notes`.
 Areas: tools, terrain, net, player, vehicles, avatar, audio, gpx, movie, world, combat, br, bots, birds, items, crafting, build, loot, trailer, concert,
-occasions, adventure, core, ui, xr, styles, farming, general. New knowledge goes in a new or existing note plus one index line — never in this file.
+occasions, adventure, core, ui, xr, styles, farming, npc, general. New knowledge goes in a new or existing note plus one index line — never in this file.
 
 `docs/notes/general/`: `subagents` (model choice, fan-out limits), `never-lookat-data-driven`,
 `invariant-culture-floats` (French locale), `gdignore-data-dirs`, `godot-ai-mcp-tips`,
@@ -83,6 +83,9 @@ occasions, adventure, core, ui, xr, styles, farming, general. New knowledge goes
 - **Every new procedural model is in the model viewer**: tag its builder `[Showcase("Category")]`,
   or extend the set that already covers it (a new enum value or catalog row usually shows by
   itself), and check it with `--models,test_output/models` (`docs/notes/avatar/model-viewer.md`).
+- **A hand and an object follow `avatar/hand-object-rules`**, for anything held, used or touched: choose the real grip
+  first (pictures of the thing in use), one description builds the fingers and places the object, they touch and never cross,
+  the working part stays free, the wrist stays human. Check with `--gripcheck` and close pictures from three sides.
 - **Nothing that moves rebuilds its mesh**: a mesh is built when what it is changes, never per
   frame or per pose. A human figure is a `SkinnedFigure` posed by its bones, a moving rigid part is
   its own node (turned, scaled or sheared), cloth and patterns go in a shader

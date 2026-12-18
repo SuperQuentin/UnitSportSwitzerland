@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0"><channel><title>Fictional police</title>
+<item><title>Verkehrsunfall in Visp: zwei Verletzte</title><link>https://example.org/de1</link><guid isPermaLink="false">de1</guid><pubDate>Tue, 15 Dec 2026 09:30:00 +0100</pubDate><description><![CDATA[Auffahrunfall.]]></description><category>Test</category></item>
+<item><title>Einbruch in Brig-Glis</title><link>https://example.org/de2</link><guid isPermaLink="false">de2</guid><pubDate>Tue, 15 Dec 2026 09:30:00 +0100</pubDate><description><![CDATA[Unbekannte.]]></description><category>Test</category></item>
+<item><title>Brand in Zermatt</title><link>https://example.org/de3</link><guid isPermaLink="false">de3</guid><pubDate>Tue, 15 Dec 2026 09:30:00 +0100</pubDate><description><![CDATA[Ein Chalet.]]></description><category>Test</category></item>
+<item><title>Bergunfall oberhalb von Leukerbad: ein Toter</title><link>https://example.org/de4</link><guid isPermaLink="false">de4</guid><pubDate>Tue, 15 Dec 2026 09:30:00 +0100</pubDate><description><![CDATA[Ein Wanderer.]]></description><category>Test</category></item>
+<item><title>Zeugenaufruf nach Diebstahl in Naters</title><link>https://example.org/de5</link><guid isPermaLink="false">de5</guid><pubDate>Tue, 15 Dec 2026 09:30:00 +0100</pubDate><description><![CDATA[Zeugen gesucht.]]></description><category>Test</category></item>
+</channel></rss>

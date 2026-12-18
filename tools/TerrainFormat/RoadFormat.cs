@@ -148,6 +148,24 @@ public enum RoadAttrFlags2 : byte
     RailSiding = 1 << 1,   // railway: TLM anschlussgleis, a siding (#2063: the track's role where OSM gives none)
 }
 
+/// <summary>
+/// The signed zone a segment lies in (#2523, OSM <c>zone:maxspeed</c>, <c>maxspeed:type</c>, <c>highway</c>): what a Swiss
+/// zone sign announces where a street enters it (SSV Art. 22a-22c, 2.59.1-2.59.5) and ends it on the way out.
+/// </summary>
+public enum RoadZone : byte
+{
+    /// <summary>No zone known (every tile before #2523): no zone sign.</summary>
+    None = 0,
+    /// <summary>The general built-up limit, 50 (SSV 2.30.1 "Höchstgeschwindigkeit 50 generell" at a town's edge).</summary>
+    Urban50 = 1,
+    /// <summary>A Zone 30 (SSV 2.59.1 "Tempo-30-Zone").</summary>
+    Zone30 = 2,
+    /// <summary>A Begegnungszone / zone de rencontre, 20 (SSV 2.59.5; OSM <c>highway=living_street</c> in Switzerland).</summary>
+    Encounter = 3,
+    /// <summary>A Fussgängerzone / zone piétonne (SSV 2.59.3; OSM <c>highway=pedestrian</c>).</summary>
+    Pedestrian = 4,
+}
+
 /// <summary>Bike provision on one side of a carriageway (#120).</summary>
 public enum BikeKind : byte
 {
@@ -222,14 +240,37 @@ public readonly record struct RoadAttributes(
     RoadAttrFlags2 More = RoadAttrFlags2.None,
     // #2113: the explicit cross section a design gave the road, while the network stage plans; never in ATTR (a file holds it as
     // the segment's TRNS section), so a decoded record has none
-    ExplicitSection? Explicit = null)
+    ExplicitSection? Explicit = null,
+    // #2231: the control where traffic leaves the segment at its first / last point (stops, first to arrive, turn on red,
+    // timed bans); never in ATTR (a file holds it in JCTL)
+    RoadEndControl? StartControl = null,
+    RoadEndControl? EndControl = null,
+    // #2523: the signed zone the segment lies in, and its posted limit per direction (km/h, in drawing order and against it;
+    // 0 unknown), after the #120 shifts
+    RoadZone Zone = RoadZone.None,
+    byte SpeedForward = 0,
+    byte SpeedBackward = 0)
 {
-    /// <summary>Bytes written per record: the v3 24 and each side's shift (#120: 2 x 2 ushort).</summary>
-    public const int RecordSize = 32;
+    /// <summary>Bytes written per record: the v3 24, each side's shift (#120: 2 x 2 ushort), the zone and limits (#2523: 4 B).</summary>
+    public const int RecordSize = 36;
+    /// <summary>The record before #2523's zone and limits (older readers skip what follows).</summary>
+    public const int ShiftRecordSize = 32;
     /// <summary>The shortest record a reader accepts (before #120's shifts).</summary>
     public const int BaseRecordSize = 24;
     public bool Has(RoadAttrFlags f) => (Flags & f) != 0;
     public bool Has(RoadAttrFlags2 f) => (More & f) != 0;
+
+    /// <summary>
+    /// The record for a piece cut from this segment (#2231): the yield bit and the control of an end the piece does not keep
+    /// (<paramref name="keepsStart"/>, <paramref name="keepsEnd"/>) dropped, as no junction is there.
+    /// </summary>
+    public RoadAttributes Cut(bool keepsStart, bool keepsEnd)
+    {
+        var flags = Flags;
+        if (!keepsStart) flags &= ~RoadAttrFlags.YieldAtStart;
+        if (!keepsEnd) flags &= ~RoadAttrFlags.YieldAtEnd;
+        return this with { Flags = flags, StartControl = keepsStart ? StartControl : null, EndControl = keepsEnd ? EndControl : null };
+    }
 }
 
 /// <summary>Header flags word (0 in v1/v2).</summary>
@@ -274,6 +315,8 @@ public enum PaintType : byte
     DisabledBay = 13,
     /// <summary>The yellow "BUS" written in a bus lane (#1107): triangles, read by the buses coming along it.</summary>
     BusText = 14,
+    /// <summary>A bus lane's coloured surface between its lines (#2441: Ontario's red), a polyline as wide as the band.</summary>
+    BusSurface = 15,
 }
 
 /// <summary><see cref="PaintType.Arrow"/> variant bits; combine for a combined arrow.</summary>
@@ -380,6 +423,14 @@ public enum PointPropType : byte
     TramStop = 9,        // a tram stop's sign beside its track (#1057), facing the arriving trams: they stop with their front at it
     BusStop = 10,        // a timetabled line's stop (#2064): its totem behind the kerb (#2071), facing the arriving buses: they stop with their front at it
     StopFurniture = 11,  // a stop's shelter, bench or bin (#2071); Variant: the StopPiece, its front (+Z) towards the road
+    OtmSign = 12,        // an Ontario sign (#2223): STOP, YIELD, MAXIMUM, ONE WAY, a street-name blade ...; Variant: OtmSigns (kind, or SpeedBase + km/h / 10)
+    // an Ontario pedestrian crossover (#2231, HTA s. 140; OTM Book 15): at the middle of its walk line on the road, facing along it
+    // (Heading), Height its length kerb to kerb; Variant: PxoVariant (type A-D, beacons). Drivers stop for a walker on it and do
+    // not go on until the walker has left the roadway; the yield line lies PxoRules.YieldLineM before it. Drawn by #2223 (its signs, ladder and yield line).
+    Pxo = 13,
+    // a piece of Ontario street furniture (#2242) RoadGen placed along a street, its front (+Z) towards the road; Variant: the piece
+    // (StreetPieces) and StreetPieces.Wired when overhead lines run to it from the wooden pole before it in the tile's list
+    StreetFurniture = 14,
 }
 
 /// <summary>A prop at one point: a sign on a pole. Y is its foot on the ground.</summary>
@@ -509,6 +560,12 @@ public sealed class RoadTile
 
     public RoadTileFlags Flags { get; set; }
 
+    /// <summary>
+    /// The rules profile of the leaf the tile came from (#2216, <see cref="CubeLeaf.Profile"/>): not in the tile's bytes, set
+    /// as a leaf's roads are read (the traffic's graphs on every peer read it here); Switzerland for an LV95 tile.
+    /// </summary>
+    public RulesProfileId Profile { get; set; }
+
     // v3 layers, empty in v1/v2 files
     public List<RoadPaint> Paint { get; init; } = new();
     public List<RoadPointProp> PointProps { get; init; } = new();
@@ -532,6 +589,16 @@ public sealed class RoadTile
     /// <summary>#2063 phase 5: railway stations (section <c>RSTN</c>) and platforms (<c>RPLT</c>).</summary>
     public List<RoadStation> Stations { get; init; } = new();
     public List<RoadPlatform> Platforms { get; init; } = new();
+    /// <summary>#2063 phase 6: railway signals (section <c>RSIG</c>); the blocks between them are built at runtime.</summary>
+    public List<RailSignal> RailSignals { get; init; } = new();
+    /// <summary>#2196: motorway signs round the interchanges (section <c>MWSG</c>).</summary>
+    public List<MotorwaySign> MotorwaySigns { get; init; } = new();
+
+    /// <summary>
+    /// #2242: the street names on the tile's name blades (section <c>STNM</c>), each blade's index in its prop's flags
+    /// (<see cref="OtmSigns.NameOf"/>).
+    /// </summary>
+    public List<string> Names { get; init; } = new();
 
     /// <summary>The same records (shared, not copied) under another tile name: a leaf's stand-in tile (#1510). A new list goes here too.</summary>
     public RoadTile WithId(TileId id) => new()
@@ -540,6 +607,7 @@ public sealed class RoadTile
         PointProps = PointProps, LinearProps = LinearProps, AreaProps = AreaProps, Signals = Signals, Approaches = Approaches,
         Transitions = Transitions, Parking = Parking, JunctionPaths = JunctionPaths, CatenarySupports = CatenarySupports,
         CatenaryWires = CatenaryWires, Switches = Switches, Stations = Stations, Platforms = Platforms,
+        RailSignals = RailSignals, MotorwaySigns = MotorwaySigns, Profile = Profile, Names = Names,
     };
 }
 
@@ -746,6 +814,13 @@ public static class RoadFormat
 
     /// <summary>Clear width of a tunnel bore in metres (wider than the carriageway).</summary>
     public static float TunnelWidth(RoadClass c) => Math.Max(DefaultWidth(c) + 2.0f, 4.0f);
+
+    /// <summary>
+    /// Clear width of a line's tunnel bore (m): its class's, and for a double-track railway (one line for both tracks, TLM's axis with
+    /// no partner) the two tracks' spacing more (#2515: a single track's 6.5 m bore put the trains' outer sides in its walls).
+    /// </summary>
+    public static float TunnelWidth(RoadClass c, RoadFlags flags) =>
+        TunnelWidth(c) + (c == RoadClass.Railway ? 2 * TrackOffset(flags) : 0f);
 
     /// <summary>Clear height from road surface to the crown of the bore, in metres.</summary>
     public static float TunnelHeight(RoadClass c) => c switch

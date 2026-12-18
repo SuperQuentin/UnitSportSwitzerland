@@ -305,6 +305,22 @@ public sealed partial class EarthWorld : Node3D, IOriginContainer, IOriginShiftA
     /// <summary>Nothing loading, waiting to be added, or building collision.</summary>
     public bool Idle => _loading.Count == 0 && _ready.IsEmpty && !_patches.Busy && !_patches.HasReady && _raising.Count == 0;
 
+    /// <summary>
+    /// Whether ground is still to come under a world point (#2365): the leaf there is one the world holds or fills, and it
+    /// has not been loaded yet. <see cref="Idle"/> alone reads idle right after a jump, before the stream has asked for the
+    /// new place's leaves (it plans every 0.2 s) or between two of them, and a spawn trusting it gave up 4 km over London.
+    /// False off the Earth and where no leaf will come (past the data with the fill off). Main thread.
+    /// </summary>
+    public bool AwaitsGround(Vector3 worldPos)
+    {
+        if (Origin.Body != Core.BodyId.Earth) return false;
+        var key = CubeKey.FromEcef(Origin.ToEcef(worldPos), LeafFrames.LeafLevel);
+        if (_near.ContainsKey(key)) return false;
+        // the fill's domain grows to a focus in Plan; a spawn's point is one before Plan has seen it
+        Leaves.Reach(key);
+        return Leaves.Has(key);
+    }
+
     /// <summary>What the world is busy with, for a log line when something waited on <see cref="Idle"/> too long.</summary>
     public string Status => $"{_loading.Count} leaves loading ({_cancelled.Count} skipped), {_ready.Count} to add, {_near.Count} loaded, "
         + $"{_anchors.Count} anchors, collision {(_patches.Busy ? "busy" : "idle")}, {_raising.Count} patches standing up";
@@ -872,6 +888,8 @@ public sealed partial class EarthWorld : Node3D, IOriginContainer, IOriginShiftA
         var cover = content.Cover is { } cells && cells.Length >= n * n ? cells : null;
         // the anchor is on the ellipsoid: a height in its frame less the geoid is an altitude (the palette bands by it)
         float geoid = (float)-SwissGeodesy.FromEcef(content.Key.Anchor.Origin).H;
+        // no cover past Switzerland (#2195): the globe's photo there, as the ground round the leaf is painted
+        var photo = cover == null && n == (1 << content.Bits) + 1 ? PhotoOf(content.Key, content.Bits) : null;
         for (int j = 0; j < n; j++)
             for (int i = 0; i < n; i++)
             {
@@ -882,6 +900,15 @@ public sealed partial class EarthWorld : Node3D, IOriginContainer, IOriginShiftA
                 normals[k] = normal.Y < 0 ? -normal : normal;
                 float alt = float.IsNaN(pos[k].Y) ? 0f : pos[k].Y - geoid;
                 colours[k] = ColourAt(cover, n, i, j, alt).SrgbToLinear();
+                if (photo != null && photo.Value.Own[k] < 1f)
+                {
+                    var (grid, rect, own) = photo.Value;
+                    float u = rect.X + i / (float)(n - 1) * rect.Z, w = rect.Y + j / (float)(n - 1) * rect.W;
+                    var away = World.GlobeGround.Colour(World.GlobeGround.Dry(World.GlobeGround.Sample(grid, u, w)), alt,
+                        CoverPalette.Hash(i, j), World.GlobeGround.SampleColour(grid, u, w), 0f);
+                    var c = colours[k];
+                    colours[k] = new Color(Mathf.Lerp(away.R, c.R, own[k]), Mathf.Lerp(away.G, c.G, own[k]), Mathf.Lerp(away.B, c.B, own[k]), c.A);
+                }
             }
 
         var holes = content.Holes is { Length: > 0 } h ? h.ToHashSet() : null;
@@ -942,6 +969,28 @@ public sealed partial class EarthWorld : Node3D, IOriginContainer, IOriginShiftA
         foreach (int ii in cols)
             if (pos[j1 * n + ii] - pos[j0 * n + ii] is var d && d.IsFinite()) dz += d;
         return dz.Cross(dx);
+    }
+
+    /// <summary>
+    /// The globe's photo palette over a leaf (<see cref="World.Globe.PhotoOver"/>) and how much each of its (2^bits+1)²
+    /// vertices is the world's own region (<see cref="World.GlobeGround.OwnPalette"/>); null inside it, or with no globe or
+    /// photo (#2195).
+    /// </summary>
+    private static (byte[] Grid, Vector4 Rect, float[] Own)? PhotoOf(CubeKey leaf, int bits)
+    {
+        int n = (1 << bits) + 1;
+        var own = new float[n * n];
+        bool away = false;
+        for (int j = 0; j < n; j++)
+            for (int i = 0; i < n; i++)
+            {
+                var normal = CubeSphere.Normal(leaf.Face, CubeSphere.Lattice(leaf.Level + bits, ((long)leaf.X << bits) + i),
+                    CubeSphere.Lattice(leaf.Level + bits, ((long)leaf.Y << bits) + j));
+                double lat = Mathf.RadToDeg(Math.Asin(Math.Clamp(normal.Z, -1, 1))), lon = Mathf.RadToDeg(Math.Atan2(normal.Y, normal.X));
+                if ((own[j * n + i] = World.GlobeGround.OwnPalette(lat, lon)) < 1f) away = true;
+            }
+        if (!away || World.Globe.Current?.PhotoOver(leaf) is not ({ } grid, var rect)) return null;
+        return (grid, rect, own);
     }
 
     /// <summary>

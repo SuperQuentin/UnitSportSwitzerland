@@ -363,12 +363,22 @@ public static partial class TileRewriter
                     List<Vec2> Curve(double oa, double ob, bool simplify = true) =>
                         square is null ? Bezier(oa, ob, simplify)
                             : square.Line(ca + da * oa, ua, cb + db * ob, Vec2.FromHeading(b.OutwardHeading), oa - xa, ob - xb);
-                    void Add(List<Vec2> line, PaintType type, uint rgba, float width, float dash) =>
+                    // #2323: a profile with crossrides (Ontario, OTM Book 18 s. 4.4.2) paints no surface across the junction and
+                    // its dashed edges as white elephant's feet; the Swiss keep the red and the yellow dashes
+                    bool crossride = MarkingRules.For(home).Crossrides;
+                    void Add(List<Vec2> line, PaintType type, uint rgba, float width, float dash)
+                    {
+                        if (crossride && type == PaintType.BikeCrossing) return;
+                        // #2441: a profile marking no riders' way through a junction (OTM Book 11 s. 3.9 p. 89)
+                        if (!MarkingRules.For(home).BikeJunctionMarks) return;
+                        if (crossride && type == PaintType.YellowDashed && dash == BikePlanner.JunctionDash)
+                            (type, rgba, width, dash) = (PaintType.WhiteDashed, PaintEmitter.White, MarkingRules.CrossrideFoot, MarkingRules.CrossrideFoot);
                         Get(paint, home).Add(new RoadPaint
                         {
                             Shape = PaintShape.Polyline, Type = type, Rgba = rgba, Width = width, Dash = dash, Gap = dash,
                             Vertices = Local(home, line, p => HeightAt(anchors, p), 0f),
                         });
+                    }
                     float lw = BikePlanner.LineWidth;
 
                     if (sa.HasLane && sb.HasLane)
@@ -1205,7 +1215,7 @@ public static partial class TileRewriter
             var prop = props[k];
             if (OnSignalPole(prop)) continue;   // its pole stands clear of the path (#711)
             // a stop's totem and furniture are placed past the path already (#2071: TileRewriter.Stops reads the side's bands)
-            if (prop.Type is PointPropType.BusStop or PointPropType.StopFurniture) continue;
+            if (prop.Type is PointPropType.BusStop or PointPropType.StopFurniture or PointPropType.Pxo) continue;   // (#2231: on the road by design)
             foreach (var seg in segments)
             {
                 if (!seg.Attributes.Left.HasTrack && !seg.Attributes.Right.HasTrack) continue;

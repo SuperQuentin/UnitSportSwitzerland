@@ -46,6 +46,13 @@
   of the part it lies on. Standing, rest = drawn position, so the standing look is unchanged.
   The same rule for `interior.gdshaderinc`: plaster and boards come from the mesh's own space, so
   door leaves, lift doors and pallets carry their texture along.
+- **Punk stage look** (#2555, `GarmentStyle.Gothic`, `ItemId` 670-672, codes Ears 6, Top 28, Bottom 14; append only): `DoubleHoops`
+  (a big hoop and a smaller ring hanging from it, the plane turned half toward the front so both read from the front), `Sweatshirt`
+  (oversized: the trunk, sleeves and cuffs stand 3 cm off the body as bands over `Torso`/`LimbBand`, ribbed hem and neck, the
+  rose on the chest from boxes 1 cm apart, no belt under it; B is the rose's red, C its wine swirl and leaves), PVC trousers
+  (`GarmentShape.Pants` + `Finish.Pvc` = 17: `avatar.gdshaderinc` sets roughness 0.12 and fakes the sheen, a pale rim and a hard
+  highlight, from each facet's own normal, so PS1's `specular_disabled` shows it too). Hair: `HairStyle.PunkBeehive` (13, `body-shape`).
+  Check: `--avatars 2 <png> --outfits punk [--close] [--style ps1|cartoon|real-]` (front, side, back; the pale, black-haired look).
 - **Checks**: `--outfitcheck` (headless: data, packing, every look built in six poses, finish alpha
   round trip); `--avatars <s> <png> --outfits [page|slot name] [--focus N [--count k]] [--walk]` renders
   them (`page 0` = 17 whole outfits; a slot name lines up every look for it).

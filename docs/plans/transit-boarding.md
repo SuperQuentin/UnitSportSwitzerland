@@ -14,6 +14,42 @@ now with the CGN steamers as its first user**, since they are server-run already
 so B1 does not wait for #2062's P6. This plan's session owns the contract; `transit-standby-2` plugs the steamer into it.
 B2-B6 for buses and trams follow P6 as planned; B7 shrinks to what the steamer needs past B1.
 
+**Status (2026-12-12)**: B1 merged (PR [#2121](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2121)). B1b, the
+server's timetabled buses boarded (`TrafficDeckHost`, `TrafficTransit`), in PR
+[#2214](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2214). B2, stops and doors (request stops, waiting riders,
+passed stops, kneeling, lamp and chimes, `request_stop`), on `feat/2105-bus-stops`; **the terminus turn is moved to a later
+phase**: a boarded bus waits at its terminus until its riders are off (nobody is thrown out), and the next trip back is a
+new bus. B2 merged (PR [#2215](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2215)). B3, the on-board display
+from the live trip, the arrival gong and the stops' boards on the live delay, merged (PR
+[#2234](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2234); the stop name spoken is left out: no voice
+synthesis). The net run covering B1b-B3 (`tools/boardnetcheck.sh`, then `stops`) passed everything except one bar.
+Boarding, doors, the passed and asked stops, the lamp on B, getting off onto the pavement and B3's identical displays on
+both peers all passed. **Open**: on B, A seated drifts from the seat while the bus drives, growing to 0.24 m over 1.3 km
+(the bar is 5 cm): [#2235](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2235), **fixed** in #2380 (a seated rider was
+carried by per-frame increments whose float rounding accumulated; now pinned to its seat in the frame: 0.000 m on B). B's
+verdict line is still missing, since A leaves B's view before getting off: #2476. B4-B6 next.
+
+**Hand-over for B4 (trams), 2026-12-12** (the B1b-B3 worker's context ran long; read with `docs/notes/world/transit-boarding.md`):
+- *What a tram lacks*: a walk. The bus is walked as its catalog `HeavySpec` (`TransitBuses.Walked`, `TrafficDeckHost.RideOf`:
+  a `Rideable` whose `Decks`/`Seats` the deck walk reads). The tram model (`Avatar/Transit/TransitTrams.cs`, a procedural
+  `Shape` per kind: section lengths, floor, doors at `DoorPositions`, seat rows in `SeatRow`) has no deck. Write a tram
+  `Rideable` (decks and seats only, as `TransitBuses.Walked` gives the bus's) built with `DeckBuilder` from the same `Shape`
+  numbers: floor, roof, walls with door holes (`DeckPart.DoorShut` leaves, `DoorStep` ramps to the platform, as
+  `TrainSaloon.Deck` does), seats as blocks plus `SeatAnchor`s, poles as `Hold`s, each section's aboard box reaching into
+  the bellows so walkers cross sections (as `TrainSaloon`'s gangways overlap). Showcase it (model viewer) and
+  `MeshRebuildDisciplineTests` stays green.
+- *Client*: `TrafficView.SpawnTram` makes units from `Traffic.NetTramUnits` (one unit per section, `offsets`, `model`); add a
+  `TrafficDeckHost` there as `SpawnBus` does (its `DeckOffset` per section from the tram's own frame, not the bus's; the
+  display feed and chimes then work as for buses; no kneel for trams, already so in `SetKneel`).
+- *Server*: `Traffic.Buses.cs`'s `TransitLimit` calls `Boarding` only `if (!ride.Tram && !ride.Train)`: open it for trams
+  (`Arrived`/`MayLeave`/`Departing`/`Boarded`), but `Serves` stays true for trams (they stop everywhere, plan section 3).
+  `TrafficTransit.Arrived` registers from `Traffic.BusLines[bus.Line]`: trams index `Traffic.TramLines`, so the register
+  needs the kind. `ServerTraffic` Obstacles already skip riders by `DeckOn` prefix. Coordinate with server-traffic
+  (`local_9bf335f2-2bdc-4f7f-a438-434c216d1b11`) before touching `Traffic.Trams*`.
+- *Check*: there is no fixture tram line yet (`BusProbe.UseFixtureLineIfAsked` makes the bus one from `--busline fixture`);
+  add one on `fixture:junction`'s tram graph or on a fixture with rails, then `boardnetcheck.sh` with a tram flag
+  (`BoardCheck` picks the host by `DeckHosts`, any `t:` key).
+
 **Found while starting B1**: the rider's place aboard is already on the wire. A deck walker replicates `DeckOn` (`v:` +
 a vehicle's name, or a host player's id), `DeckSection`, `DeckPos` and `DeckYaw`, and every other peer draws it on its
 copy of the vehicle (`FootPlayer.PlaceOnDeck`, #162). `NetAboard` below is that, extended to server-run vehicles; the

@@ -80,12 +80,15 @@ public partial class QuestToasts : CanvasLayer
     private void OnNoted(string questId, QuestChangeKind what, int step, int count)
     {
         if (_service?.Quests.Resolve(questId) is not { } def) return;
+        string noun = def.Story != null ? "Mission" : "Quest";   // a story mission says so (#2445)
         (string head, string line, AudioStreamWav? sound) = what switch
         {
-            QuestChangeKind.Started => ("Quest started", def.Title, Chime),
+            QuestChangeKind.Started => ($"{noun} started", def.Title, Chime),
+            QuestChangeKind.Failed => ($"{noun} failed: {def.Title}", "Back to the last checkpoint", Chime),
+            QuestChangeKind.Helped => ($"You helped: {def.Title}", string.Join(" · ", Adventure.Story.StoryRules.HelpedRewards(def).Select(r => r.Describe())), Chime),
             QuestChangeKind.StepDone => ($"Step done: {def.Steps[Math.Max(0, step - 1)].Line}",
                 step < def.Steps.Length ? "Next: " + def.Steps[step].Line : def.Title, Chime),
-            QuestChangeKind.Completed => ($"Quest complete: {def.Title}", string.Join(" · ", def.Rewards.Select(r => r.Describe())), Fanfare),
+            QuestChangeKind.Completed => ($"{noun} complete: {def.Title}", string.Join(" · ", def.Rewards.Select(r => r.Describe())), Fanfare),
             _ => ("", "", null),
         };
         if (sound == null) return;

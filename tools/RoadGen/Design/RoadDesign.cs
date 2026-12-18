@@ -1,5 +1,7 @@
 namespace UnitSport.Tools.RoadGen.Design;
 
+using UnitSport.Terrain.Format;
+
 using System.Text.Json.Serialization;
 
 /// <summary>
@@ -33,15 +35,45 @@ public sealed class RoadDesign
     /// <summary>Signalised junctions: a <c>highway=traffic_signals</c> node on each of their nodes.</summary>
     public List<DesignSignal> Signals { get; set; } = [];
     public List<DesignCrossing> Crossings { get; set; } = [];
+    /// <summary>
+    /// Stop signs (#2228, for the junction control of #2231): an OSM <c>highway=stop</c> on a junction node, on every road meeting there
+    /// (<c>stop=all</c>, an all-way stop) or on the roads listed. Null (not written) = none, as every design before it.
+    /// </summary>
+    public List<DesignStop>? Stops { get; set; }
+    /// <summary>#2228: turn restrictions at junction nodes (OSM <c>type=restriction</c>), e.g. <c>no_right_turn_on_red</c>.</summary>
+    public List<DesignRestriction>? Restrictions { get; set; }
     public List<DesignTramStop> TramStops { get; set; } = [];
+    /// <summary>#2514: bus stops, each a line's stop as the timetable gives it (<c>transit_lines.json</c>). Null (not written) = none.</summary>
+    public List<DesignBusStop>? BusStops { get; set; }
     public List<DesignBuilding> Buildings { get; set; } = [];
     /// <summary>Canton zones by km tile (signal heads, plates and pole colours differ per canton); every other tile is the default zone.</summary>
     public List<DesignZone> Zones { get; set; } = [];
+    /// <summary>
+    /// Hills (#2515): ground raised along a ridge, for tunnels to run under. Every at-grade road and track through one lies in its
+    /// cutting. Null (not written) = none: the area's ground is flat but for its roads' embankments.
+    /// </summary>
+    public List<DesignHill>? Hills { get; set; }
+    /// <summary>
+    /// Named places beside the signals (#2515: a tunnel's mouth), written into <c>places.json</c> so the game's Tab finds them. Null (not
+    /// written) = only the signals.
+    /// </summary>
+    public List<DesignPlace>? Places { get; set; }
     /// <summary>
     /// Where the design came from when it was imported (#2090: an OpenStreetMap area), with the attribution its licence asks for: a
     /// page showing the design shows <see cref="DesignSource.Attribution"/> linked to <see cref="DesignSource.Url"/>. Null = drawn.
     /// </summary>
     public DesignSource? Source { get; set; }
+
+    /// <summary>
+    /// The rules profile the design is built and simulated under (#2216, <see cref="RulesProfile.Name"/>: <c>switzerland</c>,
+    /// <c>ontario</c>); null (not written) is Switzerland's, as every design before it. Its tiles carry it
+    /// (<see cref="RoadTile.Profile"/>), and the export hands it to the web sim (<c>rules</c>).
+    /// </summary>
+    public string? Rules { get; set; }
+
+    /// <summary>The profile <see cref="Rules"/> names; Switzerland when none or unknown.</summary>
+    [JsonIgnore]
+    public RulesProfileId RulesId => Rules is { } r && RulesProfile.TryParse(r, out var id) ? id : RulesProfileId.Switzerland;
 }
 
 /// <summary>
@@ -99,6 +131,15 @@ public sealed class DesignArea
     /// neighbourhood, not the km. A divisor of 1000 from 125; null = the km tiles (the game's; <c>--design</c>'s files always are).
     /// </summary>
     public double? CellM { get; set; }
+    /// <summary>Km tiles of the area left out (#2324: no ground, nothing built there), by their offset from the origin's tile.</summary>
+    public List<DesignTileRef>? Omit { get; set; }
+}
+
+/// <summary>A km tile of the area by its offset from the origin's tile (0, 0 = the south-west one).</summary>
+public sealed class DesignTileRef
+{
+    public int TileE { get; set; }
+    public int TileN { get; set; }
 }
 
 /// <summary>What a polyline is: a road (TLM <c>tlm_strassen</c>), a tram track or a railway (<c>tlm_oev_eisenbahn</c>).</summary>
@@ -141,6 +182,17 @@ public sealed class DesignRoad
     /// <summary>TLM <c>kreisel</c>: a piece of a roundabout's ring (drawn counter-clockwise, between its arms' nodes).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool Ring { get; set; }
+    /// <summary>
+    /// TLM <c>kunstbaute</c> (#2324): <c>Bruecke</c> (a bridge: its deck keeps its height, nothing under it) or <c>Tunnel</c>; null = at
+    /// grade. A bridge's height is its <see cref="Rise"/>.
+    /// </summary>
+    public string? Structure { get; set; }
+    /// <summary>
+    /// Metres above the area's ground at each point (#2324), as many as <see cref="Points"/>, interpolated along the road; null = on the
+    /// ground. An at-grade road raised stands on an embankment the build puts in the ground (its top level out to 2 m past the
+    /// road's edge, a 2:3 fill slope down), as swissALTI3D holds a real one: a bridge's approach climbs to its deck.
+    /// </summary>
+    public List<double>? Rise { get; set; }
     /// <summary>
     /// The OSM rows along the road, by metres from its first point: in order, not overlapping (a gap is not mapped). Null or empty = one stretch over the
     /// whole road with nothing but the road's own tags.
@@ -254,6 +306,37 @@ public sealed class DesignSignal
     public Dictionary<string, string?>? Expect { get; set; }
 }
 
+/// <summary>
+/// A stop sign at a junction node (#2228): <see cref="All"/> an all-way stop (<c>stop=all</c>) on every road meeting there; else a stop
+/// for the roads in <see cref="Roads"/> (by id) arriving at the node, the others the through road (a two-way stop).
+/// </summary>
+public sealed class DesignStop
+{
+    public string Id { get; set; } = "";
+    public DesignPoint At { get; set; }
+    public bool All { get; set; }
+    public List<string>? Roads { get; set; }
+}
+
+/// <summary>
+/// A turn restriction at a junction node (#2228): OSM <c>restriction=<see cref="Kind"/></c> from road <see cref="From"/> into road
+/// <see cref="To"/>, both ending at <see cref="At"/>; e.g. <c>no_right_turn_on_red</c> (#2231 reads it as the from-arm's
+/// <c>NoTurnOnRedSign</c>), <c>no_left_turn</c>.
+/// </summary>
+public sealed class DesignRestriction
+{
+    public string Id { get; set; } = "";
+    public DesignPoint At { get; set; }
+    public string From { get; set; } = "";
+    public string To { get; set; } = "";
+    public string Kind { get; set; } = "";
+    /// <summary>
+    /// When it holds, as OSM's <c>restriction:conditional</c> condition (#2265: <c>Mo-Fr 07:00-09:00</c>, opening-hours syntax, one
+    /// rule: no <c>;</c>); null = always.
+    /// </summary>
+    public string? Conditional { get; set; }
+}
+
 /// <summary>An OSM crossing node on a road, metres from its first point: <c>crossing=KIND</c> (<c>zebra</c>, <c>marked</c>, <c>unmarked</c>, <c>traffic_signals</c>, <c>uncontrolled</c>).</summary>
 public sealed class DesignCrossing
 {
@@ -265,6 +348,48 @@ public sealed class DesignCrossing
     public Dictionary<string, string>? Tags { get; set; }
 }
 
+/// <summary>
+/// A hill (#2515): the ground raised along a ridge line (one point: a round hill). Its top lies <see cref="Height"/> metres over the
+/// area's ground out to <see cref="Crest"/> metres from the ridge, then falls on a cosine to the foot <see cref="Flank"/> metres
+/// further out. Hills overlapping keep the higher ground.
+/// </summary>
+public sealed class DesignHill
+{
+    public string Id { get; set; } = "";
+    public List<DesignPoint> Ridge { get; set; } = [];
+    /// <summary>Metres over the area's ground along the crest.</summary>
+    public double Height { get; set; }
+    /// <summary>Metres either side of the ridge the top stays level.</summary>
+    public double Crest { get; set; }
+    /// <summary>Metres from the crest's edge to the foot.</summary>
+    public double Flank { get; set; }
+
+    /// <summary>Metres over the area's ground <paramref name="distance"/> metres from the ridge.</summary>
+    public double HeightAt(double distance)
+    {
+        if (distance <= Crest) return Height;
+        double u = (distance - Crest) / Flank;
+        return u >= 1 ? 0 : Height * 0.5 * (1 + Math.Cos(Math.PI * u));
+    }
+
+    /// <summary>How far from the ridge the ground stands <paramref name="height"/> metres over the area's ground (the flank's inverse).</summary>
+    public double DistanceAt(double height) =>
+        height >= Height ? Crest : height <= 0 ? Crest + Flank : Crest + Flank * Math.Acos(2 * height / Height - 1) / Math.PI;
+
+    /// <summary>How far the hill reaches from its ridge: its crest and its flank.</summary>
+    [JsonIgnore]
+    public double Reach => Crest + Flank;
+}
+
+/// <summary>A named place (#2515): Tab finds it in the game, as it finds the signals.</summary>
+public sealed class DesignPlace
+{
+    public string Id { get; set; } = "";
+    public DesignPoint At { get; set; }
+    /// <summary>What is there, for a reader of the design.</summary>
+    public string? Note { get; set; }
+}
+
 /// <summary>A tram stop (one point per stop, as swissTLM3D gives it); its signs stand by the tracks it serves.</summary>
 public sealed class DesignTramStop
 {
@@ -274,6 +399,22 @@ public sealed class DesignTramStop
     public DesignPoint At { get; set; }
 }
 
+/// <summary>
+/// A bus stop (#2514): where the buses' fronts stop on their route, <see cref="Toward"/> the way they drive on, its platform on
+/// their right (<see cref="Side"/> 1) or left (-1). RoadGen stands its totem, shelter or bench on that kerb and keeps the kerb
+/// clear of parking round it, as for a timetabled line's stop.
+/// </summary>
+public sealed class DesignBusStop
+{
+    public string Id { get; set; } = "";
+    /// <summary>The stop's name; null = its id.</summary>
+    public string? Name { get; set; }
+    public DesignPoint At { get; set; }
+    /// <summary>A point the buses drive toward from <see cref="At"/>.</summary>
+    public DesignPoint Toward { get; set; }
+    public int Side { get; set; } = 1;
+}
+
 /// <summary>A box building: an axis-aligned footprint (south-west and north-east corners) and a height; streets stop at its walls.</summary>
 public sealed class DesignBuilding
 {
@@ -281,14 +422,25 @@ public sealed class DesignBuilding
     public DesignPoint Min { get; set; }
     public DesignPoint Max { get; set; }
     public double Height { get; set; } = 9;
+    /// <summary>
+    /// What it is used for (#2374): <c>commercial</c> (shops, offices, restaurants), <c>civic</c> (a school, a hospital) or
+    /// <c>house</c>; null = flats. A bike corral wants a commercial or civic building near its bay.
+    /// </summary>
+    public string? Use { get; set; }
 }
 
-/// <summary>A km tile of the area (east and north from its south-west tile, 0-based) in a canton's zone (<c>GE</c>, <c>VD</c>, <c>BL</c>, <c>BE</c>).</summary>
+/// <summary>
+/// A km tile of the area (east and north from its south-west tile, 0-based) in a canton's zone (<c>GE</c>, <c>VD</c>, <c>BL</c>,
+/// <c>BE</c>), or under another rules profile than the design's (#2482, <see cref="Rules"/>: the test region's Ontario zone).
+/// </summary>
 public sealed class DesignZone
 {
     public int TileE { get; set; }
     public int TileN { get; set; }
+    /// <summary>The canton's two letters; empty in a zone that only sets <see cref="Rules"/>.</summary>
     public string Canton { get; set; } = "";
+    /// <summary>The rules profile the tile is built under (#2482, <see cref="RulesProfile.Name"/>); null = the design's <see cref="RoadDesign.Rules"/>.</summary>
+    public string? Rules { get; set; }
 }
 
 /// <summary>A point, metres (east, north); JSON <c>[e, n]</c>.</summary>

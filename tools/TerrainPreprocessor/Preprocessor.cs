@@ -97,8 +97,9 @@ public static partial class Preprocessor
                 case "--io-jobs" when i + 1 < args.Count && int.TryParse(args[i + 1], out int n): ioJobs = n; i++; break;
                 case "--no-hash" or "--manifest-hash" or "--osm-check" or "--fields-check" or "--export-route-keys"
                     or "--dem-check" or "--rgealti-check" or "--dem-probe"
-                    or "--osm-overlay" or "--landings-file" or "--airports-file" or "--sitg-signs"
-                    or "--pois" or "--pois-file" or "--poisstats" or "--wikidata" or "--venues" or "--givers" or "--transit" or "--transit-check":
+                    or "--osm-overlay" or "--motorway-signs" or "--landings-file" or "--airports-file" or "--sitg-signs"
+                    or "--pois" or "--pois-file" or "--poisstats" or "--wikidata" or "--venues" or "--shooting-ranges" or "--givers" or "--npc-areas" or "--transit" or "--transit-check"
+                    or "--addresses":
                     return false;
             }
         }
@@ -131,10 +132,16 @@ public static partial class Preprocessor
         if (CubeTestRegion.Wants(args)) return CubeTestRegion.Run(args);
         // two cube regions section by section (#1711, D1's bar)
         if (CubeDigest.Wants(args)) return CubeDigest.Run(args);
+        if (CubeProfileStage.Wants(args)) return CubeProfileStage.Run(args);
         // lake and river beds on work frames (#1507, G2 B3 PR 6), over a --cube region's heights and cover
         if (CubeWaterStage.Wants(args)) return CubeWaterStage.Run(args, ct);
         // the cube-sphere tiler (#1443, G1): its own options, beside the LV95 build
         if (CubeBuildingStage.Wants(args)) return await CubeBuildingStage.RunAsync(args, ct);
+        // venues, shops and place names from OSM for a region built from OSM (#2229, Ontario P7a)
+        if (GeoLivingStage.Wants(args)) return GeoLivingStage.Run(args);
+        // measured traffic (AADT) for such a region (#2229)
+        if (GeoCountStage.Wants(args)) return GeoCountStage.Run(args);
+        if (GeoTransitStage.Wants(args)) return GeoTransitStage.Run(args);
 
         if (CubeStage.Wants(args)) return await CubeStage.RunAsync(args, ct);
         // the globe's coarse levels from ETOPO 2022 (#1430 H4), in the same format
@@ -178,6 +185,7 @@ public static partial class Preprocessor
         bool tramStopsOnly = false;
         // railway stations (#2063 phase 5): standalone with --rail-stations (needs --out and --tlm), into <out>_temp/rail_stations.tsv
         bool railStationsOnly = false;
+        string? motorwaySignsPbf = null;   // #2196: motorway sign sites from OSM, for RoadGen
         bool sitgSigns = false;   // #1110: canton Geneva's direction signs and gantries (SITG) for RoadGen
         // --landings-file: write landings.json elsewhere (reading a live region without touching it)
         string? landingsFile = null;
@@ -187,9 +195,14 @@ public static partial class Preprocessor
         // castles (#859): which solids of the built tiles are castles, into a C# list the game compiles in
         string? castlesFile = null;
         // venues (#1232): bowling centres, cinemas, arcades, restaurants and bars from OSM, into venues.tsv.gz the game embeds
-        string? venuesFile = null;
+        string? venuesFile = null, shootingRangesFile = null;
+        string? shopsFile = null;
+        string? streetTreesFile = null;
         // errand givers (#1339): post offices, dairies, Beizen and farms from OSM and the built tiles, into givers.tsv.gz the game embeds
+        bool addresses = false;
         string? giversFile = null;
+        // neighbourhoods and localities for NPCs (#2346): GWR + BFS hectare data into npc_areas.tsv.gz the game embeds
+        string? npcAreasFile = null, npcData = null, npcBox = null, npcModel = null, npcModelName = null, npcTexts = null;
         // points of interest (#1224): standalone with --pois (needs --out, --tlm), and after every --places pass
         // given --tlm; --boundaries <swissBOUNDARIES3D gpkg> for the cantons, --osm-pbf for castles
         bool poisOnly = false, poisStats = false, wikidata = false;
@@ -258,7 +271,17 @@ public static partial class Preprocessor
                 case "--airports-file": airportsFile = args[++i]; break;
                 case "--castles": castlesFile = args[++i]; break;
                 case "--venues": venuesFile = args[++i]; break;
+                case "--shooting-ranges": shootingRangesFile = args[++i]; break;
+                case "--shops": shopsFile = args[++i]; break;
+                case "--streettrees": streetTreesFile = args[++i]; break;
                 case "--givers": giversFile = args[++i]; break;
+                case "--addresses": addresses = true; break;
+                case "--npc-areas": npcAreasFile = args[++i]; break;
+                case "--npc-data": npcData = args[++i]; break;
+                case "--npc-box": npcBox = args[++i]; break;
+                case "--npc-model": npcModel = args[++i]; break;
+                case "--npc-model-name": npcModelName = args[++i]; break;
+                case "--npc-texts": npcTexts = args[++i]; break;
                 case "--pois": poisOnly = true; break;
                 case "--pois-file": poisFile = args[++i]; break;
                 case "--poisstats": poisStats = true; break;
@@ -310,6 +333,7 @@ public static partial class Preprocessor
                     break;
                 }
                 case "--osm-overlay": osmPbf = args[++i]; break;
+                case "--motorway-signs": motorwaySignsPbf = args[++i]; break;   // #2196
                 case "--osm-check": osmCheck = true; break;
                 case "--fields": fieldsDir = args[++i]; break;
                 case "--osm-pbf": osmFieldsPbf = args[++i]; break;
@@ -330,7 +354,7 @@ public static partial class Preprocessor
             }
         }
 
-        if (osmCheck) return Math.Max(OsmOverlay.SelfCheck(), OsmRail.SelfCheck());   // #2063: the rail overlay too
+        if (osmCheck) return Math.Max(Math.Max(OsmOverlay.SelfCheck(), OsmRail.SelfCheck()), OsmRoads.SelfCheck());   // #2063: the rail overlay too; #2217 OSM's own roads
 
         // ---- tile content hashes (#924): read only the tiles, add their hashes to the manifest -----
         if (hashOnly)
@@ -379,6 +403,28 @@ public static partial class Preprocessor
             return FieldStage.Run(fieldsDir, osmFieldsPbf, gwrPath, outDir, region, jobs);
         }
 
+        // ---- street trees (#2289): OSM tree points and sampled tree rows, on the ground where tiles are built
+        if (streetTreesFile != null)
+        {
+            if (airportsOsm == null)
+            {
+                Console.Error.WriteLine("--streettrees <street_trees.tsv.gz> requires --osm <switzerland .osm.pbf> (and --out <chunk dir> for the ground's height)");
+                return 2;
+            }
+            return StreetTreeStage.Run(outDir, airportsOsm, streetTreesFile, jobs);
+        }
+
+        // ---- street shops (#2261): OSM shops, pharmacies, banks and post offices; snapped to solids where tiles are built
+        if (shopsFile != null)
+        {
+            if (airportsOsm == null)
+            {
+                Console.Error.WriteLine("--shops <shops.tsv.gz> requires --osm <switzerland .osm.pbf> (and --out <chunk dir> to snap points onto built solids)");
+                return 2;
+            }
+            return ShopStage.Run(outDir, airportsOsm, shopsFile, jobs);
+        }
+
         // ---- venues (#1232): OSM bowling centres, cinemas, arcades, restaurants, bars; snapped to solids where tiles are built
         if (venuesFile != null)
         {
@@ -388,6 +434,40 @@ public static partial class Preprocessor
                 return 2;
             }
             return VenueStage.Run(outDir, airportsOsm, venuesFile, jobs);
+        }
+
+        // ---- shooting ranges (#2407): swissTLM3D target lines with the firing line facing them
+        if (shootingRangesFile != null)
+        {
+            if (tlmGpkg == null || airportsOsm == null)
+            {
+                Console.Error.WriteLine("--shooting-ranges <shooting_ranges.tsv.gz> requires --tlm <swisstlm3d .gpkg> and --osm <switzerland .osm.pbf>");
+                return 2;
+            }
+            return ShootingRangeStage.Run(tlmGpkg, airportsOsm, shootingRangesFile, jobs);
+        }
+
+        // ---- NPC areas (#2346): neighbourhoods and localities with their figures, tags and descriptions
+        if (npcAreasFile != null)
+        {
+            var box = npcBox?.Split(',').Select(v => double.Parse(v, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+            if (npcData == null || gwrPath == null || box is { Length: not 4 })
+            {
+                Console.Error.WriteLine("--npc-areas <npc_areas.tsv.gz> requires --npc-data <folder of tools/npc_area_sources.py> --gwr <data.sqlite> [--npc-box E0,N0,E1,N1] [--pois-file pois.bin] [--npc-model URL [--npc-model-name N]] [--npc-texts cache.tsv]");
+                return 2;
+            }
+            return NpcAreaStage.Run(new NpcAreaStage.Options(npcAreasFile, npcData, gwrPath, box == null ? null : (box[0], box[1], box[2], box[3]), poisFile, npcModel, npcModelName, npcTexts));
+        }
+
+        // ---- addresses (#2462): the GWR entrances' numbers and streets, per tile, for the street signs
+        if (addresses)
+        {
+            if (outDir == null || gwrPath == null)
+            {
+                Console.Error.WriteLine("--addresses requires --gwr <data.sqlite> and --out <chunk dir>");
+                return 2;
+            }
+            return AddressStage.Run(outDir, gwrPath);
         }
 
         // ---- errand givers (#1339): OSM post offices, dairies, Beizen and farms, and the farms of the built tiles
@@ -481,6 +561,18 @@ public static partial class Preprocessor
             SetStage("water");
             int wrc = WaterStage.Run(outDir, WaterOptions(), ct);
             return wrc != 0 || tlmGpkg == null ? wrc : LandingStage.Run(outDir, tlmGpkg);
+        }
+
+        // ---- motorway signs (#2196): sites round the interchanges from OSM, for RoadGen's rewrite (also run after --osm-overlay) ----
+        if (motorwaySignsPbf != null)
+        {
+            if (outDir == null) { Console.Error.WriteLine("--motorway-signs <pbf> requires --out <chunk dir>"); return 2; }
+            var manifestPath = Path.Combine(outDir, "manifest.json");
+            var region = tilesFile != null ? TileId.ReadList(tilesFile).ToHashSet()
+                : File.Exists(manifestPath) ? TerrainManifest.FromJson(File.ReadAllText(manifestPath)).Tiles.Select(t => t.Id).ToHashSet()
+                : new HashSet<TileId>();
+            SetStage("motorway-signs");
+            return MotorwaySignStage.Run(motorwaySignsPbf, tempDir ?? outDir.TrimEnd('/', '\\') + "_temp", region, jobs, GeoInput.Over(outDir), outDir);
         }
 
         // ---- direction signs (#1110): SITG's signs, gantries and overhead heads in canton Geneva, for RoadGen's rewrite ----

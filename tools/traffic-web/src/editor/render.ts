@@ -55,8 +55,11 @@ export interface Scene {
 
 export const AMBER = "#f9b81a";
 const ASPHALT = "#5d6168", SIDEWALK = "#cfccc4", TRACK = "#9a7f6e", KERB = "#3c3f44", RED = "#e5484d";
+/** A bus lane (#2181): the asphalt warmed, as the built plan draws it (plan.ts). */
+const BUS_LANE = "#6b5c57";
 /** The fill of each strip kind (#2113's explicit kinds too): sidewalks paved, paths red-brown, grass green, parking a darker asphalt. */
-const FILL: Record<string, string> = { sidewalk: SIDEWALK, track: TRACK, verge: "#6f8f4e", buffer: "#6f8f4e", parking: "#4f5359", island: "#a9a59b" };
+const FILL: Record<string, string> = { sidewalk: SIDEWALK, track: TRACK, verge: "#6f8f4e", buffer: "#6f8f4e", parking: "#4f5359", island: "#a9a59b",
+  busLane: BUS_LANE };
 /** Strips with a kerb on their side: a line between one and the carriageway is the kerb. */
 const KERBED = new Set(["sidewalk", "track", "verge", "buffer", "island"]);
 
@@ -273,6 +276,7 @@ export class Renderer {
         if (KERBED.has(a.kind) || KERBED.has(b.kind)) this.stroke(offset(line, o), KERB, Math.max(0.15, minW));
         else if (a.kind === "median" || b.kind === "median" || a.kind === "parking" || b.kind === "parking" || a.kind === "tram" || b.kind === "tram")
           this.stroke(offset(line, o), "#f4f4f4", Math.max(0.15, minW));
+        else if (a.kind === "busLane" || b.kind === "busLane") this.stroke(offset(line, o), "#f2d33a", Math.max(0.2, minW));
         else if (a.kind === "bikeLane" || b.kind === "bikeLane") this.stroke(offset(line, o), "#f2d33a", Math.max(0.15, minW), [1, 1]);
         else if (a.kind === "lane" && b.kind === "lane") this.stroke(offset(line, o), "#f4f4f4", Math.max(0.15, minW), a.dir === b.dir ? [3, 6] : [6, 3]);
       }

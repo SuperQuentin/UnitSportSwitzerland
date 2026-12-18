@@ -87,8 +87,11 @@ public static class DesignValidator
         Ids("roads", d.Roads, r => r.Id);
         Ids("signals", d.Signals, s => s.Id);
         Ids("crossings", d.Crossings, c => c.Id);
+        Ids("restrictions", d.Restrictions ?? [], r => r.Id);
         Ids("tramStops", d.TramStops, t => t.Id);
         Ids("buildings", d.Buildings, b => b.Id);
+        Ids("hills", d.Hills ?? [], h => h.Id);
+        Ids("places", d.Places ?? [], p => p.Id);
 
         // ---- roads
         var roads = new Dictionary<string, DesignRoad>(StringComparer.Ordinal);
@@ -103,6 +106,20 @@ public static class DesignValidator
                 if (i > 0 && Dist(r.Points[i - 1], r.Points[i]) < 0.05) Error(r.Id, $"{at}.points[{i}]", "the same point as the one before it (5 cm)");
             }
             double length = Length(r.Points);
+            // #2324: a bridge or tunnel, and heights over the ground per point
+            if (r.Structure is { } st && st is not ("Bruecke" or "Tunnel")) Error(r.Id, $"{at}.structure", $"\"{st}\": Bruecke or Tunnel");
+            if (r.Rise is { } rise)
+            {
+                if (rise.Count != r.Points.Count) Error(r.Id, $"{at}.rise", $"{rise.Count} heights for {r.Points.Count} points: one per point");
+                else if (rise.Any(h => !double.IsFinite(h) || h < -60 || h > 120)) Error(r.Id, $"{at}.rise", "heights from -60 to 120 m");
+            }
+            if (r.Structure == "Bruecke" && r.Rise is null) Warn(r.Id, $"{at}.rise", "a bridge with no rise lies on the ground");
+            if (a.Omit is { Count: > 0 } omit)
+                for (int i = 0; i < r.Points.Count; i++)
+                {
+                    int te = (int)Math.Floor(r.Points[i].E / 1000), tn = (int)Math.Floor(r.Points[i].N / 1000);
+                    if (omit.Any(o => o.TileE == te && o.TileN == tn)) { Error(r.Id, $"{at}.points[{i}]", $"in the left-out tile {te},{tn}"); break; }
+                }
             if (r.Kind == DesignRoadKind.Road)
             {
                 if (RoadFormat.ParseClass(r.Class) == RoadClass.Unknown) Error(r.Id, $"{at}.class", $"\"{r.Class}\" is no TLM road class (10m Strasse, 8m Strasse, 6m Strasse, 4m Strasse, 3m Strasse, 2m Weg, Autobahn, Einfahrt, Ausfahrt, Verbindung, ...)");
@@ -140,9 +157,9 @@ public static class DesignValidator
                     if (s.Width is { } sw2 && !(sw2 is >= 1 and <= 40)) Error(r.Id, $"{sat}.width", $"{F(sw2)} m: 1 to 40 m");
                     foreach (var (v, name) in new[] { (s.BusLeft, "busLeft"), (s.BusRight, "busRight") })
                         if (v is not null && v is not ("+" or "-")) Error(r.Id, $"{sat}.{name}", $"\"{v}\": + (its buses with the drawing) or - (against it)");
-                    // an explicit cross section (#2113) has no bus kind: its strips are the street, so a bus lane beside one is not built
+                    // an explicit cross section (#2113): its strips are the street, a bus lane among them (#2181)
                     if ((s.BusLeft ?? s.BusRight) is not null && (s.Profile ?? r.Profile) is not null)
-                        Warn(r.Id, $"{sat}.{(s.BusLeft is not null ? "busLeft" : "busRight")}", "ignored: an explicit profile's strips are the street, and it has no bus lane");
+                        Warn(r.Id, $"{sat}.{(s.BusLeft is not null ? "busLeft" : "busRight")}", "ignored: an explicit profile's strips are the street (a busLane strip is its bus lane)");
                     foreach (var (list, name) in new[] { (s.BikeForward, "bikeForward"), (s.BikeBackward, "bikeBackward"), (s.DestinationForward, "destinationForward"), (s.DestinationBackward, "destinationBackward") })
                         if (list?.Any(BadTag) == true) Error(r.Id, $"{sat}.{name}", "no '|', ';', tab or line break in a value");
                     foreach (var (list, name) in new[] { (s.DestinationLanesForward, "destinationLanesForward"), (s.DestinationLanesBackward, "destinationLanesBackward") })
@@ -213,6 +230,28 @@ public static class DesignValidator
             if (!(b.Max.E > b.Min.E) || !(b.Max.N > b.Min.N)) Error(b.Id, $"{at}.max", "north-east of min");
             if (!(b.Height > 0) || b.Height > 300) Error(b.Id, $"{at}.height", "0 to 300 m");
         }
+        // hills (#2515): their foot on the area's built tiles (an omitted tile has no ground to raise)
+        var omitted = new HashSet<(int, int)>((a.Omit ?? []).Select(o => (o.TileE, o.TileN)));
+        foreach (var h in d.Hills ?? [])
+        {
+            string at = $"hills[{h.Id}]";
+            if (h.Ridge.Count == 0) { Error(h.Id, $"{at}.ridge", "at least one point"); continue; }
+            if (!(h.Height > 0) || h.Height > 1000) Error(h.Id, $"{at}.height", "0 to 1000 m");
+            if (!(h.Crest >= 0) || !double.IsFinite(h.Crest)) Error(h.Id, $"{at}.crest", "0 m or more");
+            if (!(h.Flank > 0) || !double.IsFinite(h.Flank)) Error(h.Id, $"{at}.flank", "more than 0 m");
+            double reach = h.Reach;
+            if (!double.IsFinite(reach)) continue;
+            double minE = h.Ridge.Min(p => p.E) - reach, maxE = h.Ridge.Max(p => p.E) + reach;
+            double minN = h.Ridge.Min(p => p.N) - reach, maxN = h.Ridge.Max(p => p.N) + reach;
+            if (!Inside(new DesignPoint(minE, minN)) || !Inside(new DesignPoint(maxE, maxN))) { Error(h.Id, $"{at}.ridge", "the hill's foot inside the area"); continue; }
+            bool onOmitted = false;
+            for (int te = (int)Math.Floor(minE / 1000); te <= (int)Math.Floor(maxE / 1000); te++)
+                for (int tn = (int)Math.Floor(minN / 1000); tn <= (int)Math.Floor(maxN / 1000); tn++)
+                    onOmitted |= omitted.Contains((te, tn));
+            if (onOmitted) Error(h.Id, $"{at}.ridge", "the hill's foot on built tiles (it reaches an omitted one)");
+        }
+        foreach (var p in d.Places ?? [])
+            if (!Inside(p.At)) Error(p.Id, $"places[{p.Id}].at", "inside the area");
         if (d.Source is { } src)
         {
             if (src.Kind == "osm" && string.IsNullOrWhiteSpace(src.Attribution)) Error("", "source.attribution", "an OpenStreetMap design shows its attribution (ODbL): \"© OpenStreetMap contributors\"");
@@ -223,7 +262,10 @@ public static class DesignValidator
         {
             var z = d.Zones[i];
             if (z.TileE < 0 || z.TileN < 0 || z.TileE >= a.TilesE || z.TileN >= a.TilesN) Error("", $"zones[{i}]", $"tile ({z.TileE}, {z.TileN}) is outside the area");
-            if (z.Canton.Length != 2 || !z.Canton.All(char.IsAsciiLetterUpper)) Error("", $"zones[{i}].canton", $"\"{z.Canton}\": a canton's two letters (GE, VD, BL, BE, ...)");
+            if ((z.Canton.Length > 0 || z.Rules is null) && (z.Canton.Length != 2 || !z.Canton.All(char.IsAsciiLetterUpper)))
+                Error("", $"zones[{i}].canton", $"\"{z.Canton}\": a canton's two letters (GE, VD, BL, BE, ...)");
+            if (z.Rules is { } zr && !RulesProfile.TryParse(zr, out _))
+                Error("", $"zones[{i}].rules", $"\"{zr}\": a rules profile ({string.Join(", ", RulesProfile.All.Select(p => p.Name))})");
             if (!zoned.Add((z.TileE, z.TileN))) Error("", $"zones[{i}]", $"tile ({z.TileE}, {z.TileN}) twice");
         }
         return errors;

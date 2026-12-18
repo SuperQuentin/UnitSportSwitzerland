@@ -42,14 +42,16 @@ public static partial class JsonWriter
         private const double LineUp = 1.2;
         /// <summary>Two cars meet where their lines come closer than twice this (m): a car's half width and 5 cm.</summary>
         private const float CarHalf = 0.95f;
+        /// <summary>A bus's half width and a little (#2181: a 2.55 m city bus).</summary>
+        private const float BusHalf = 1.33f;
         /// <summary>An approach lane change into a pocket that opens at once takes this long, m (<c>LaneApproach.Change</c>).</summary>
         private const float Change = 12f;
 
-        private const int ModeCar = 1, ModeRider = 2, ModeWalker = 4, ModeTram = 8;
+        private const int ModeCar = 1, ModeRider = 2, ModeWalker = 4, ModeTram = 8, ModeBus = 16;
 
-        /// <summary>A lane's first mode: whose body and rules it meets the others with.</summary>
+        /// <summary>A lane's first mode: whose body and rules it meets the others with (a bus's lane and path meet as a car's, #2181).</summary>
         private static int Primary(GLane l) =>
-            (l.Modes & ModeCar) != 0 ? ModeCar : (l.Modes & ModeTram) != 0 ? ModeTram : (l.Modes & ModeRider) != 0 ? ModeRider : ModeWalker;
+            (l.Modes & (ModeCar | ModeBus)) != 0 ? ModeCar : (l.Modes & ModeTram) != 0 ? ModeTram : (l.Modes & ModeRider) != 0 ? ModeRider : ModeWalker;
 
         /// <summary>Half a mover's body and a little (m): two lines closer than both halves meet. A walkers' crossing: its zebra's band (the game's ZebraHalf).</summary>
         private static float Half(int mode) => mode switch { ModeCar => CarHalf, ModeTram => ConflictPoints.TramBody, ModeRider => 0.5f, _ => 1.5f };
@@ -87,6 +89,8 @@ public static partial class JsonWriter
             public int Signal = -1, Group = -1;
             public SignalMoves Move;
             public bool GiveWay;
+            /// <summary>The control of the road end it leaves (#2231, <c>JCTL</c>): stops, first to arrive, turns on red, timed bans.</summary>
+            public RoadEndControl? Control;
             /// <summary>A road lane's offset right of its travel from the centreline at its start and end (joins match on them).</summary>
             public double StartOffset, EndOffset;
             /// <summary>A plain road lane: eased onto the path it joins and off the one it comes from.</summary>
@@ -253,7 +257,7 @@ public static partial class JsonWriter
                 var pts = Line(tile, p.Points);
                 var lane = new GLane
                 {
-                    Kind = "path", Junction = true, Path = pi, Pts = pts, Cum = Cumulative(pts), OpenFrom = 0, Signal = SignalIndex(tile, p.Signal),
+                    Kind = "path", Modes = p.Kind == JunctionPathKind.Bus ? ModeBus : ModeCar, Junction = true, Path = pi, Pts = pts, Cum = Cumulative(pts), OpenFrom = 0, Signal = SignalIndex(tile, p.Signal),
                     Group = p.Signal >= 0 && SignalIndex(tile, p.Signal) >= 0 ? p.Group : -1, Move = p.Move, From = pathEnds[pi].From, To = pathEnds[pi].To,
                     HalfWidth = Math.Max(p.Width, p.ToWidth) * 0.5f,
                 };
@@ -274,6 +278,7 @@ public static partial class JsonWriter
                     int best = NearestLane(into, l => l.EndOffset, p.From.Offset, atEnd: true);
                     if (best >= 0) Join(best, lane);
                     _lanes[lane].GiveWay = _lanes[lane].Signal < 0 && YieldsAt(f.Seg, f.AtEnd);
+                    _lanes[lane].Control = ControlAt(f.Seg, f.AtEnd);
                 }
                 else if (_pathFrom[pi].Path >= 0)
                     // two cores back to back: every car path ending where this one starts, on its lane (by position)
@@ -354,7 +359,7 @@ public static partial class JsonWriter
                         var link = new GLane
                         {
                             Kind = "link", Junction = true, Pts = pts, Cum = Cumulative(pts), Move = move, From = ea.P, To = eb.P,
-                            GiveWay = YieldsAt(ea.Seg, ea.AtEnd), HalfWidth = 1.5f,
+                            GiveWay = YieldsAt(ea.Seg, ea.AtEnd), Control = ControlAt(ea.Seg, ea.AtEnd), HalfWidth = 1.5f,
                         };
                         link.OpenTo = link.Length;
                         int li = _lanes.Count;
@@ -454,7 +459,7 @@ public static partial class JsonWriter
             for (int pi = 0; pi < _paths.Count; pi++)
             {
                 var p = _paths[pi].Path;
-                if (p.Kind == JunctionPathKind.Car && p.PointCount >= 2) yield return pi;
+                if (p.Kind is JunctionPathKind.Car or JunctionPathKind.Bus && p.PointCount >= 2) yield return pi;
             }
         }
 
@@ -464,6 +469,48 @@ public static partial class JsonWriter
             _lanes[from].Next.Add(to);
             _lanes[to].Prev.Add(from);
         }
+
+        /// <summary>
+        /// A lane's road-end control (#2231; <c>docs/notes/tools/junction-control.md</c>): written only where there is one, so a
+        /// region without any keeps its bytes.
+        /// </summary>
+        private void WriteControl(RoadEndControl c)
+        {
+            static string Camel(string s) => char.ToLowerInvariant(s[0]) + s[1..];
+            w.WriteStartObject("control");
+            w.WriteString("junction", Camel(c.Junction.ToString()));
+            w.WriteString("source", Camel(c.Source.ToString()));
+            w.WriteString("arm", Camel(c.Arm.ToString()));
+            if (c.StopBack > 0) Num("stopBack", c.StopBack);
+            if ((c.Flags & ArmFlags.RightOnRed) != 0) w.WriteBoolean("rightOnRed", true);
+            if ((c.Flags & ArmFlags.LeftOnRed) != 0) w.WriteBoolean("leftOnRed", true);
+            if ((c.Flags & ArmFlags.NoTurnOnRedSign) != 0) w.WriteBoolean("noTurnOnRedSign", true);
+            if (c.Bans is { Count: > 0 } bans)
+            {
+                w.WriteStartArray("bans");
+                foreach (var ban in bans)
+                {
+                    w.WriteStartObject();
+                    w.WriteNumber("moves", (int)ban.Moves);
+                    w.WriteStartArray("windows");
+                    foreach (var win in ban.Windows)
+                    {
+                        w.WriteStartObject();
+                        w.WriteNumber("days", win.Days);
+                        w.WriteNumber("from", win.From);
+                        w.WriteNumber("to", win.To);
+                        w.WriteEndObject();
+                    }
+                    w.WriteEndArray();
+                    w.WriteEndObject();
+                }
+                w.WriteEndArray();
+            }
+            w.WriteEndObject();
+        }
+
+        private RoadEndControl? ControlAt(int seg, bool atEnd) =>
+            atEnd ? _segments[seg].Seg.Attributes.EndControl : _segments[seg].Seg.Attributes.StartControl;
 
         private bool YieldsAt(int seg, bool atEnd) =>
             (_segments[seg].Seg.Attributes.Flags & (atEnd ? RoadAttrFlags.YieldAtEnd : RoadAttrFlags.YieldAtStart)) != 0;
@@ -479,7 +526,7 @@ public static partial class JsonWriter
                 var seg = _segments[e.Seg].Seg;
                 bool fits = kind switch
                 {
-                    JunctionPathKind.Car => IsCarRoad(seg),
+                    JunctionPathKind.Car or JunctionPathKind.Bus => IsCarRoad(seg),
                     JunctionPathKind.Tram => IsTramTrack(seg),
                     _ => IsRide(seg),
                 };
@@ -564,15 +611,19 @@ public static partial class JsonWriter
             {
                 int n = Math.Max(1, (int)Math.Max(at.LanesForward, at.LanesBackward));
                 float right = RoadCrossSection.RightLaneOffset(seg.Class, seg.Width, n), lw = RoadCrossSection.LaneWidth(seg.Class);
+                // (#2292, as LaneGraph.Build) a one-way with a bus lane: its car lanes share what the edges' bike and bus lanes leave
+                bool beside = at.Left.HasBusLane || at.Right.HasBusLane;
+                if (beside) (right, lw) = RoadCrossSection.OneWayBesideBus(at, seg.Width, n);
                 for (int k = 0; k < n; k++)
-                    if (k == 0 || right - lw * (k + 0.5f) >= -seg.Width * 0.5f - 0.05f) offsets.Add(right - lw * k);
+                    if (k == 0 || beside || right - lw * (k + 0.5f) >= -seg.Width * 0.5f - 0.05f) offsets.Add(right - lw * k);
             }
             else if ((seg.Flags & RoadFlags.Divided) != 0 || seg.Class == RoadClass.Ramp) offsets.Add(0);
             else
             {
                 int back = Math.Max(1, (int)at.LanesBackward), fw = Math.Max(1, (int)at.LanesForward);
                 bool shared = seg.Width < 4.5f;
-                float leftBike = at.Left.HasLane ? at.Left.BikeDm / 10f : 0f, rightBike = at.Right.HasLane ? at.Right.BikeDm / 10f : 0f;
+                // (#2292, as LaneGraph.Build since #1107) clear of the edges' bike and bus lanes
+                float leftBike = at.Left.EdgeLanes, rightBike = at.Right.EdgeLanes;
                 float right = shared ? 0.3f : fwd ? RoadCrossSection.TwoWayLaneOffset(seg.Width, rightBike, leftBike, fw, back)
                     : RoadCrossSection.TwoWayLaneOffset(seg.Width, leftBike, rightBike, back, fw);
                 // one lane each way narrower than a car (a Kernfahrbahn's shared core, a narrow road): two cars meeting keep a car's
@@ -595,10 +646,24 @@ public static partial class JsonWriter
                 lane.Bendable = true;
                 list.Add(lane);
             }
+            // (#2292) its bus lane this way (LaneEdge.BusLane: a bus keeps to its centre), joining the mouth's busLane strip; in its place
+            // from the right, as a transition's lanes are
+            float bus = (seg.Flags & RoadFlags.Divided) != 0 && at.OneWay == 0 ? float.NaN : RoadCrossSection.BusCentre(at, seg.Width, fwd ? 1 : -1);
+            if (float.IsFinite(bus))
+            {
+                var lane = LaneFrom(line, cum, normals, samples, _ => sign * bus, _ => true, fwd);
+                (lane.Kind, lane.Modes, lane.Bendable) = ("busLane", ModeBus, true);
+                int at2 = 0;
+                while (at2 < offsets.Count && offsets[at2] > bus) at2++;
+                list.Insert(at2, lane);
+            }
             return list;
         }
 
-        /// <summary>A transition's car strips one way (<c>LaneEdge.LaneAt</c>: an opening lane rides from its parent over to its place as it widens).</summary>
+        /// <summary>
+        /// A transition's car strips one way (<c>LaneEdge.LaneAt</c>: an opening lane rides from its parent over to its place as it widens),
+        /// and its bus lanes (#2181: kind <c>busLane</c>, buses only; an opening one rides from the car lane beside it).
+        /// </summary>
         private static List<GLane> TransitionLanes(int si, List<(double X, double Y)> line, RoadTransition tr, bool fwd)
         {
             var cum = Cumulative(line);
@@ -611,7 +676,7 @@ public static partial class JsonWriter
             float Mid(int k, double s) { var (a, b) = tr.SpanAt(k, s); return (a + b) * 0.5f; }
             var strips = new List<int>();
             for (int k = 0; k < tr.Strips.Count; k++)
-                if (tr.Strips[k].Kind == StripKind.CarLane && tr.Strips[k].Travel == travel && tr.Strips[k].Widths.Max() >= OpenLane) strips.Add(k);
+                if (tr.Strips[k].Kind is StripKind.CarLane or StripKind.BusLane && tr.Strips[k].Travel == travel && tr.Strips[k].Widths.Max() >= OpenLane) strips.Add(k);
             var made = new List<(GLane Lane, double Mean)>();
             foreach (int k in strips)
             {
@@ -624,12 +689,14 @@ public static partial class JsonWriter
                     {
                         int parent = -1;
                         foreach (int q in strips)
-                            if (q != k && tr.WidthAt(q, s) >= OpenLane && (parent < 0 || Math.Abs(q - k) < Math.Abs(parent - k))) parent = q;
+                            // (a car lane never opens off a bus lane; a bus lane opens off the car lane beside it)
+                            if (q != k && tr.WidthAt(q, s) >= OpenLane && tr.Strips[q].Kind == StripKind.CarLane && (parent < 0 || Math.Abs(q - k) < Math.Abs(parent - k))) parent = q;
                         if (parent >= 0) centre = Mid(parent, s) + (centre - Mid(parent, s)) * (w / full);
                     }
                     return centre;
                 }
                 var lane = LaneFrom(line, cum, normals, samples, Offset, i => tr.WidthAt(k, StationOf(samples[i])) >= OpenLane, fwd);
+                if (tr.Strips[k].Kind == StripKind.BusLane) (lane.Kind, lane.Modes) = ("busLane", ModeBus);
                 double mean = 0;
                 for (int i = 0; i < samples.Count; i++) mean += Offset(i);
                 made.Add((lane, travel * mean / samples.Count));
@@ -670,7 +737,8 @@ public static partial class JsonWriter
             // a root lane (one no other lane branches it from) starts on the piece's own lane nearest it (the game's HasLane, #1172:
             // a road whose lanes run on before the record goes straight to them); of two roots on one plain lane the nearer keeps it
             // and the other opens over its taper, as a pocket does
-            var plain = PlainLanes(si, line, fwd).Select(l => l.EndOffset).ToArray();   // right of travel
+            var plainLanes = PlainLanes(si, line, fwd);
+            var plain = plainLanes.Where(l => l.Modes != ModeBus).Select(l => l.EndOffset).ToArray();   // right of travel
             var home = new double[lanes.Length];
             var opens = new bool[lanes.Length];
             for (int i = 0; i < lanes.Length; i++)
@@ -708,6 +776,9 @@ public static partial class JsonWriter
                 bool Open(int k) => (parent[ii] < 0 && !opens[ii]) || Ramp(DOf(k), lanes[ii].TaperFrom, lanes[ii].FullFrom) >= 0.5f;
                 list.Add((LaneFrom(line, cum, normals, samples, Offset, Open, fwd), a.LaneCentre + lanes[i].Offset));
             }
+            // (#2292) the piece's bus lane runs on beside the approach's car lanes (a Bus approach lane is its own, at the same place)
+            foreach (var bus in plainLanes)
+                if (bus.Modes == ModeBus) list.Add((bus, bus.EndOffset));
             return list.OrderByDescending(x => x.Offset).Select(x => x.Lane).ToList();
         }
 
@@ -824,7 +895,7 @@ public static partial class JsonWriter
                     double bestD = double.MaxValue;
                     for (int k = 0; k < a.Lanes.Count; k++)
                     {
-                        if (a.Lanes[k].Kind != ApproachLaneKind.Car) continue;
+                        if (a.Lanes[k].Kind != (lane.Modes == ModeBus ? ApproachLaneKind.Bus : ApproachLaneKind.Car)) continue;
                         double d = Math.Abs(a.LaneCentre + a.Lanes[k].Offset - lane.EndOffset);
                         if (d < bestD) (al, bestD) = (k, d);
                     }
@@ -832,12 +903,12 @@ public static partial class JsonWriter
                     int on = li;
                     // short of this piece: on the one lane before it (a short transition piece before the mouth); past its end (the
                     // approach was nearest the end of the piece before a short mouth piece): on the one road lane after it
-                    while (at < 0 && _lanes[on].Prev.Count == 1 && _lanes[_lanes[on].Prev[0]].Kind == "road")
+                    while (at < 0 && _lanes[on].Prev.Count == 1 && _lanes[_lanes[on].Prev[0]].Kind == lane.Kind)
                     {
                         on = _lanes[on].Prev[0];
                         at += _lanes[on].Length;
                     }
-                    while (at > _lanes[on].Length && _lanes[on].Next.Count == 1 && _lanes[_lanes[on].Next[0]].Kind == "road")
+                    while (at > _lanes[on].Length && _lanes[on].Next.Count == 1 && _lanes[_lanes[on].Next[0]].Kind == lane.Kind)
                     {
                         at -= _lanes[on].Length;
                         on = _lanes[on].Next[0];
@@ -855,7 +926,7 @@ public static partial class JsonWriter
             // road lanes of cars and riders
             var meet = new List<int>();
             for (int i = 0; i < _lanes.Count; i++)
-                if (_lanes[i].Pts.Count >= 2 && (_lanes[i].Junction || (_lanes[i].Modes & (ModeCar | ModeRider)) != 0 || _lanes[i].Kind == "rail")) meet.Add(i);
+                if (_lanes[i].Pts.Count >= 2 && (_lanes[i].Junction || (_lanes[i].Modes & (ModeCar | ModeRider | ModeBus)) != 0 || _lanes[i].Kind == "rail")) meet.Add(i);
             var boxes = meet.Select(i =>
             {
                 var p = _lanes[i].Pts;
@@ -887,7 +958,7 @@ public static partial class JsonWriter
                         // (a crossing over a road lane, lit or not: the band reaches onto the lanes before and past the junction paths)
                         bool zebra = !a.Junction && b.Crossing is "zebra" or "lit" or "tramYield" || !b.Junction && a.Crossing is "zebra" or "lit" or "tramYield";
                         // (a tram's own track between the junctions and a car's or rider's lane over it: a level crossing)
-                        bool rail = a.Kind == "rail" && (b.Modes & (ModeCar | ModeRider)) != 0 || b.Kind == "rail" && (a.Modes & (ModeCar | ModeRider)) != 0;
+                        bool rail = a.Kind == "rail" && (b.Modes & (ModeCar | ModeRider | ModeBus)) != 0 || b.Kind == "rail" && (a.Modes & (ModeCar | ModeRider | ModeBus)) != 0;
                         if (a.Junction && b.Junction || zebra || rail) pairs.Add((Math.Min(list[x], list[y]), Math.Max(list[x], list[y])));
                     }
             foreach (var (ia, ib) in pairs)
@@ -899,7 +970,8 @@ public static partial class JsonWriter
                 if (ma == ModeWalker && mb == ModeWalker) continue;   // walkers pass each other
                 // bodies: a car's half width and 5 cm (a narrow arm's two directions, 1.99 m apart, pass; a path's band at a wide mouth
                 // made opposing lanes 3 m apart meet), a rider's, a walker's, a tram's
-                float ha = Half(ma), hb = Half(mb);
+                // (#2181: a bus's path and lane meet as a car's, its body a bus's width)
+                float ha = (a.Modes & ModeBus) != 0 ? BusHalf : Half(ma), hb = (b.Modes & ModeBus) != 0 ? BusHalf : Half(mb);
                 var wa = new ConflictWay(xyz[ia], a.Group, MoverOf(ma), a.Move, ha);
                 var wb = new ConflictWay(xyz[ib], b.Group, MoverOf(mb), b.Move, hb);
                 if (ConflictPoints.Meet(wa, ha, wb, hb) is not var (aAt, aOut, _)) continue;
@@ -1038,6 +1110,7 @@ public static partial class JsonWriter
             w.WriteNumber("rider", ModeRider);
             w.WriteNumber("walker", ModeWalker);
             w.WriteNumber("tram", ModeTram);
+            w.WriteNumber("bus", ModeBus);
             w.WriteEndObject();
             w.WriteStartArray("lanes");
             foreach (var l in _lanes)
@@ -1077,6 +1150,7 @@ public static partial class JsonWriter
                 w.WriteNumber("group", l.Group);
                 w.WriteNumber("move", (int)l.Move);
                 w.WriteBoolean("giveWay", l.GiveWay);
+                if (l.Control is { } jc) WriteControl(jc);
                 w.WriteStartArray("conflicts");
                 foreach (var c in l.Conflicts)
                 {

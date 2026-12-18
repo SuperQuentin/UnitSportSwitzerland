@@ -201,6 +201,24 @@ public static class LeafRecords
         // #2063 phase 5: stations at their point, platforms' outlines (the edges' metres along their segments stay)
         foreach (var st in tile.Stations) (st.X, st.Y, st.Z) = m.Point(st.X, st.Y, st.Z);
         foreach (var pl in tile.Platforms) Triples(pl.Outline);
+        // #2063 phase 6: signals at their point, their direction turned with them (the metres along their segment stay)
+        foreach (var sg in tile.RailSignals)
+        {
+            var (x, y, z) = m.Point(sg.X, sg.Y, sg.Z);
+            var (x2, _, z2) = m.Point(sg.X + sg.DirX, sg.Y, sg.Z + sg.DirZ);
+            float dl = MathF.Sqrt((x2 - x) * (x2 - x) + (z2 - z) * (z2 - z));
+            (sg.X, sg.Y, sg.Z) = (x, y, z);
+            if (dl > 1e-6f) (sg.DirX, sg.DirZ) = ((x2 - x) / dl, (z2 - z) / dl);
+        }
+
+        // #2196: motorway signs at their feet, their facing turned with them (the panel's height is above its foot)
+        foreach (var ms in tile.MotorwaySigns)
+        {
+            float heading = m.Godot(ms.Heading, ms.X, ms.Y, ms.Z);
+            (ms.EndX, ms.EndY, ms.EndZ) = m.Point(ms.EndX, ms.EndY, ms.EndZ);
+            (ms.X, ms.Y, ms.Z) = m.Point(ms.X, ms.Y, ms.Z);
+            ms.Heading = heading;
+        }
 
         JunctionPathEnd End(JunctionPathEnd e)
         {

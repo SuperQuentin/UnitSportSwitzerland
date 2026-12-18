@@ -10,6 +10,12 @@ public enum ParkingBayKind : byte
     Bus = 3,
     /// <summary>A marked loading bay at a shop: nobody parks in it, so it stays empty.</summary>
     Loading = 4,
+    /// <summary>
+    /// A bike corral (#2374): a kerbside bay given to bicycles (SSV Art. 79 al. 4a, the "Fahrrad" symbol 5.31; al. 5: yellow),
+    /// racks across it with bikes parked. Always written with <see cref="ParkingBayFlags.Blocked"/>, so a reader from before it
+    /// paints the bay and never parks a car in it.
+    /// </summary>
+    Bicycle = 5,
 }
 
 /// <summary>Bits of <see cref="ParkingBay.Flags"/>.</summary>
@@ -29,6 +35,24 @@ public enum ParkingBayFlags : byte
     NearEntrance = 1 << 4,
     /// <summary>Something stands in it — a trolley shelter, a kiosk — so it is painted but never filled.</summary>
     Blocked = 1 << 5,
+    /// <summary>
+    /// A bay along a street's kerb (#2258, Street life S4), cut from a parking strip of the street's cross section rather than laid
+    /// out in a lot. Written after every lot bay of its tile, so the lots' slot ordinals never move.
+    /// </summary>
+    Kerbside = 1 << 6,
+}
+
+/// <summary>
+/// Who may park in a bay (#2258), as its paint says: a lot's bays are <see cref="Lot"/> (the lot's own rules). Swiss kerbside bays
+/// are white (free or metered), blue (the blue zone: a parking disc, an hour on weekdays) or yellow (private, reserved). Append only:
+/// the byte is in the file.
+/// </summary>
+public enum ParkingZone : byte
+{
+    Lot = 0,
+    White = 1,
+    Blue = 2,
+    Private = 3,
 }
 
 /// <summary>
@@ -43,8 +67,13 @@ public readonly record struct ParkingBay(
     // Radians about +Y, 0 = -Z (north): the direction a car parked in it faces, nose first.
     float Heading,
     ParkingBayKind Kind,
-    ParkingBayFlags Flags)
+    ParkingBayFlags Flags,
+    // Kerbside bays' zone (#2258); a lot's bay is Lot. Kept in the record's pad byte, which a version 1 reader skips.
+    ParkingZone Zone = ParkingZone.Lot)
 {
+    /// <summary>A kerbside parallel bay (VSS 40 291: Längsparkierung 2.0 m wide, 5.5 m long), metres.</summary>
+    public const float KerbWidth = 2.0f, KerbLength = 5.5f;
+
     /// <summary>Swiss standard bay (VSS 640 291a), metres.</summary>
     public const float StandardWidth = 2.5f, StandardDepth = 5.0f;
 
@@ -55,7 +84,9 @@ public readonly record struct ParkingBay(
     {
         ParkingBayKind.Motorcycle => 1.2f,
         ParkingBayKind.Truck or ParkingBayKind.Bus or ParkingBayKind.Loading => 3.5f,
-        _ => (Flags & ParkingBayFlags.Disabled) != 0 ? DisabledWidth : StandardWidth,
+        _ => (Flags & ParkingBayFlags.Disabled) != 0 ? DisabledWidth
+            : (Flags & (ParkingBayFlags.Kerbside | ParkingBayFlags.Parallel)) == (ParkingBayFlags.Kerbside | ParkingBayFlags.Parallel) ? KerbWidth
+            : StandardWidth,
     };
 
     public float Depth => Kind switch
@@ -63,11 +94,12 @@ public readonly record struct ParkingBay(
         ParkingBayKind.Motorcycle => 2.5f,
         ParkingBayKind.Truck or ParkingBayKind.Loading => 12.0f,
         ParkingBayKind.Bus => 14.0f,
-        _ => StandardDepth,
+        _ => (Flags & (ParkingBayFlags.Kerbside | ParkingBayFlags.Parallel)) == (ParkingBayFlags.Kerbside | ParkingBayFlags.Parallel) ? KerbLength
+            : StandardDepth,
     };
 
     /// <summary>True where a vehicle may be left standing: a loading bay is kept clear.</summary>
-    public bool Occupiable => Kind != ParkingBayKind.Loading
+    public bool Occupiable => Kind is not (ParkingBayKind.Loading or ParkingBayKind.Bicycle)
         && (Flags & (ParkingBayFlags.NearEntrance | ParkingBayFlags.Blocked)) == 0;
 
     /// <summary>1 is the only version so far.</summary>
@@ -83,7 +115,8 @@ public readonly record struct ParkingBay(
             w.Write(b.Heading);
             w.Write((byte)b.Kind);
             w.Write((byte)b.Flags);
-            w.Write((ushort)0);   // pad, so a record stays 4-byte aligned at 20 B
+            w.Write((byte)b.Zone);   // the pad's first byte (#2258): a version 1 reader skips it
+            w.Write((byte)0);   // pad, so a record stays 4-byte aligned at 20 B
         }
     }
 
@@ -100,8 +133,9 @@ public readonly record struct ParkingBay(
             float x = r.ReadSingle(), y = r.ReadSingle(), z = r.ReadSingle(), heading = r.ReadSingle();
             var kind = (ParkingBayKind)r.ReadByte();
             var flags = (ParkingBayFlags)r.ReadByte();
-            r.ReadUInt16();
-            bays.Add(new ParkingBay(x, y, z, heading, kind, flags));
+            var zone = (ParkingZone)r.ReadByte();
+            r.ReadByte();
+            bays.Add(new ParkingBay(x, y, z, heading, kind, flags, zone));
         }
         return bays;
     }

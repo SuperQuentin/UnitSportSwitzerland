@@ -27,6 +27,8 @@ public static partial class TileRewriter
     {
         private readonly Dictionary<(string Uuid, int Part), List<OsmNodesReader.Entry>> _byLine = new();
         public int Count { get; private set; }
+        /// <summary>The pedestrian crossovers (#2231, <c>crossing_ref=pxo*</c>): their rows and types, wherever they lie on a line.</summary>
+        public readonly List<(OsmNodesReader.Entry Row, byte Variant)> Pxos = new();
 
         public static CrossingNodes? From(OsmNodesReader? nodes)
         {
@@ -34,6 +36,11 @@ public static partial class TileRewriter
             var r = new CrossingNodes();
             foreach (var e in nodes.All)
             {
+                if (e.Kind == OsmNodesReader.NodeKind.Crossing && PxoVariant.FromOsm(e.Tags.GetValueOrDefault("crossing_ref")) is { } pxo)
+                {
+                    r.Pxos.Add((e, pxo));
+                    continue;   // its ladder, teeth and signs are the crossover's (#2223, PxoMarkings), not a zebra's
+                }
                 // marked ones are drawn; an unmarked one (no paint, no signals) is kept as data only: at the lights it tells the
                 // arm was mapped and has no crosswalk (#711). crossing=no is on no highway=crossing node, so never read
                 if (e.Kind != OsmNodesReader.NodeKind.Crossing || !(Marked(e) || e.Value == "unmarked")) continue;
@@ -68,6 +75,35 @@ public static partial class TileRewriter
                 if (best is null || d < best) best = d;
             }
             return best - a.Trim;
+        }
+    }
+
+    /// <summary>
+    /// Where the junctions the old layout draws (<see cref="EmitDataCrossings"/>, <see cref="EmitSignals"/>) would lay their
+    /// crosswalks, for every junction in <paramref name="priority"/>, whichever block writes it (#2514: the kerb's clear sites): an arm
+    /// with an OSM crossing at the node (at the kerb ends near the mouth), every car arm of a junction with lights behind its stop
+    /// line. The middle and the reach of the bars (the carriageway, a metre more each side for a widening or a path).
+    /// </summary>
+    private static IEnumerable<(Vec2 At, double Reach)> JunctionCrossingSites(PriorityResult priority, RoadNetwork net, CrossingNodes? crossings)
+    {
+        foreach (var (junction, plan) in priority.Plans)
+        {
+            bool lights = JunctionRules.Of(plan.Kind).Has(JunctionRule.StopLine);
+            if (!lights && crossings is null) continue;
+            for (int i = 0; i < junction.Arms.Count; i++)
+            {
+                var arm = junction.Arms[i];
+                var link = net.Links[arm.LinkId];
+                if (link.Tag is not Source || InfoOf(link) is not { } info || !PriorityPlanner.IsCarRoad(info.Class)) continue;
+                double s;
+                if (lights) s = MouthSkew(junction, arm) + SignalStopSetback - ZebraClear - ZebraDepth * 0.5;
+                else if (crossings!.OnArm(junction, i, net) is { } at)
+                    s = (at <= CrossingAtKerb ? 0.5 + ZebraDepth + ZebraClear : at + ZebraDepth * 0.5 + ZebraClear) - ZebraClear - ZebraDepth * 0.5;
+                else continue;
+                var mid = (arm.Left + arm.Right) * 0.5;
+                double width = 2 * arm.HalfWidth + 2;
+                yield return (mid + Vec2.FromHeading(arm.OutwardHeading) * s, 0.5 * Math.Sqrt(ZebraDepth * ZebraDepth + width * width));
+            }
         }
     }
 

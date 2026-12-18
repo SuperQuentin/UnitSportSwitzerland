@@ -11,6 +11,8 @@ namespace UnitSport.Avatar;
 /// </summary>
 public partial class SkinnedFigure : MeshInstance3D
 {
+    public SkinnedFigure() => SetProcess(false);
+
     private static readonly StringName FlutterParam = "skirt_flutter";
 
     private Rid _skeleton;
@@ -48,7 +50,26 @@ public partial class SkinnedFigure : MeshInstance3D
     private SkinnedFigure Leader => _follow is { } f && IsInstanceValid(f) ? f : this;
 
     /// <summary>Shows the look of <paramref name="look"/> (<see cref="HumanMeshBuilder.Skin"/>).</summary>
-    public void Show(in FigureLook look) => Show(HumanMeshBuilder.Skin(look));
+    public void Show(in FigureLook look)
+    {
+        Show(HumanMeshBuilder.Skin(look));
+        // a fursuit's colours and paint come with its own material variant (#2178); back to the plain one when the suit comes off
+        if (look.Palette.Fursuit is { } suit)
+        {
+            if (!_furred) { _plain = MaterialOverride; _furred = true; }
+            if (!ReferenceEquals(_seeded, suit)) SeedTail(suit);
+            var variant = FursuitPaint.MaterialFor(suit);
+            if (MaterialOverride != variant) MaterialOverride = variant;
+        }
+        else if (_furred)
+        {
+            MaterialOverride = _plain;
+            _furred = false;
+        }
+    }
+
+    private bool _furred;
+    private Material? _plain;
 
     /// <summary>
     /// Sets the bones from frames (author space, <see cref="HumanMeshBuilder"/>'s): each bone moves
@@ -59,21 +80,173 @@ public partial class SkinnedFigure : MeshInstance3D
         if (Leader is var leader && leader != this) { leader.Pose(frames); return; }
         if (Skin is not { } skin) return;
         EnsureSkeleton(skin.BoneCount);
+        if (skin.BoneCount > HumanMeshBuilder.BoneCollar)
+            (_headRaw, _neckRaw, _collarRaw) = (frames[HumanMeshBuilder.BoneHead], frames[HumanMeshBuilder.BoneNeck], frames[HumanMeshBuilder.BoneCollar]);
         for (int i = 0; i < skin.BoneCount; i++)
         {
             // author space (+Z forward) to the mesh's (−Z): a half turn either side
-            var m = Flip * (frames[i] * skin.BindInverse[i]) * Flip;
+            var frame = frames[i];
+            if (_gaze != 0f && i is HumanMeshBuilder.BoneHead or HumanMeshBuilder.BoneNeck or HumanMeshBuilder.BoneCollar) frame = Gazed(i, frame);
+            if (i == HumanMeshBuilder.BoneHead && _headSquash != 1f) frame *= new Transform3D(Basis.FromScale(new Vector3(1f, _headSquash, 1f)), Vector3.Zero);
+            var m = Flip * (frame * skin.BindInverse[i]) * Flip;
             if (_posed && m.IsEqualApprox(_bones[i])) continue;
             _bones[i] = m;
             RenderingServer.SkeletonBoneSetTransform(_skeleton, i, m);
         }
         if (skin.BoneCount > HumanMeshBuilder.BoneHead)
         {
-            HeadPose = Flip * frames[HumanMeshBuilder.BoneHead] * Flip;
+            HeadPose = Flip * (_gaze != 0f ? Gazed(HumanMeshBuilder.BoneHead, frames[HumanMeshBuilder.BoneHead]) : frames[HumanMeshBuilder.BoneHead]) * Flip;
             HasHead = true;
         }
         _posed = true;
         Poses++;
+    }
+
+    // ---- where the head looks (#2501): the neck and head turned on top of whatever pose is set
+
+    private Transform3D _headRaw, _neckRaw, _collarRaw;
+    private float _gaze;
+
+    /// <summary>How far the head is turned from where the pose has it, rad about the figure's up axis, positive to its left (see <see cref="SetGaze"/>).</summary>
+    public float Gaze => _gaze;
+
+    /// <summary>The head (all of <paramref name="yaw"/>), the neck and what is worn round it (0.45 of it) turned about their own axes, over the pose's own head movement.</summary>
+    private Transform3D Gazed(int bone, in Transform3D frame)
+    {
+        float yaw = bone == HumanMeshBuilder.BoneHead ? _gaze : _gaze * 0.45f;
+        var up = frame.Basis.Y;
+        if (up.LengthSquared() < 1e-8f) return frame;
+        return new Transform3D(new Basis(up.Normalized(), yaw) * frame.Basis, frame.Origin);
+    }
+
+    /// <summary>
+    /// Turns the head <paramref name="yaw"/> radians to the figure's left (negative: right) on top of its pose: the head's bone about its up
+    /// axis, the neck's and collar's by 0.45 of it. Bones only, from the frames the last pose set (a new pose carries the turn on): no mesh,
+    /// nothing allocated. A concert's lead turning to a guest on the stage. 0 puts the head back where the pose has it.
+    /// </summary>
+    public void SetGaze(float yaw)
+    {
+        if (MathF.Abs(yaw - _gaze) < 0.002f) return;
+        _gaze = yaw;
+        if (_follow != null || Skin is not { } skin || !_skeleton.IsValid || !_posed || skin.BoneCount <= HumanMeshBuilder.BoneCollar) return;
+        var head = yaw != 0f ? Gazed(HumanMeshBuilder.BoneHead, _headRaw) : _headRaw;
+        HeadPose = Flip * head * Flip;
+        if (_headSquash != 1f) head *= new Transform3D(Basis.FromScale(new Vector3(1f, _headSquash, 1f)), Vector3.Zero);
+        SetBone(skin, HumanMeshBuilder.BoneHead, head);
+        SetBone(skin, HumanMeshBuilder.BoneNeck, yaw != 0f ? Gazed(HumanMeshBuilder.BoneNeck, _neckRaw) : _neckRaw);
+        SetBone(skin, HumanMeshBuilder.BoneCollar, yaw != 0f ? Gazed(HumanMeshBuilder.BoneCollar, _collarRaw) : _collarRaw);
+    }
+
+    private float _lastYaw, _turn;
+    private double _lastYawAt = -1.0;
+
+    /// <summary>
+    /// A fursuit's tail sway for this pose (#2178): the gait's wag, a slow idle sway, and a lean against the turn this figure is making
+    /// (read from its own heading between poses). Allocation-free; presentation time, like the skirt's flutter.
+    /// </summary>
+    internal HumanMeshBuilder.TailSway NextTailSway(float speed, float phase, float tuck = 0f)
+    {
+        double now = TailClock ?? Core.RealClock.Now;
+        if (TailClock == null && IsInsideTree())
+        {
+            float yaw = GlobalTransform.Basis.GetEuler().Y;
+            double dt = now - _lastYawAt;
+            if (_lastYawAt >= 0.0 && dt > 0.001 && dt < 0.5)
+            {
+                float rate = Mathf.Wrap(yaw - _lastYaw, -Mathf.Pi, Mathf.Pi) / (float)dt;
+                _turn = Mathf.Lerp(_turn, Mathf.Clamp(rate * 0.25f, -0.6f, 0.6f), 0.3f);
+            }
+            _lastYaw = yaw;
+            _lastYawAt = now;
+        }
+        return new HumanMeshBuilder.TailSway(1f, Mathf.Clamp(speed / 3f, 0f, 1f), phase * Mathf.Tau,
+            (float)(now % 3600.0) * 1.3f * _idleRate + _idleOffset, -_turn, tuck, _idleAmp);
+    }
+
+    /// <summary>A fixed time for the idle sway (the model viewer's stills at two moments); null = the real clock.</summary>
+    internal double? TailClock { get; set; }
+
+    // a suit's own idle sway, seeded from its code so every peer sees the same tail: a rate, a phase offset and an amplitude
+    private Fursuit? _seeded;
+    private float _idleRate = 1f, _idleOffset, _idleAmp = 1f;
+
+    private void SeedTail(Fursuit suit)
+    {
+        _seeded = suit;
+        uint h = 2166136261u;
+        foreach (char c in suit.Encode()) h = (h ^ c) * 16777619u;
+        _idleRate = 0.8f + (h & 0xFF) / 255f * 0.45f;
+        _idleOffset = ((h >> 8) & 0xFF) / 255f * Mathf.Tau;
+        _idleAmp = 0.85f + ((h >> 16) & 0xFF) / 255f * 0.4f;
+    }
+
+    // what the last pose set the tail from, so the idle sway can go on while the pose does not change
+    private Transform3D _tailHip;
+    private float _tailSpeed, _tailPhase, _tailTuck;
+    private ulong _tailFrame;
+    private float _headSquash = 1f;
+
+    internal void NoteTail(in Transform3D hip, float speed, float phase, float tuck)
+    {
+        _tailHip = hip; _tailSpeed = speed; _tailPhase = phase; _tailTuck = tuck;
+        // a suit's big head and ears are shortened by their own bone while someone sits (under a roof, a canopy)
+        _headSquash = tuck >= 1f ? 0.8f : 1f;
+        if (Skin?.Body.Tail == null) return;
+        _tailFrame = Engine.GetProcessFrames();
+        SetProcess(true);
+    }
+
+    /// <summary>
+    /// A standing figure is posed once (<c>FootPoseKey</c>), so its tail goes on swaying here, by its five bones only (no mesh,
+    /// nothing allocated): the same idle sway, smaller and tucked when seated.
+    /// </summary>
+    public override void _Process(double delta)
+    {
+        if (TailClock != null || Skin?.Body.Tail is not { } tail || _follow != null || !_skeleton.IsValid || _tailFrame == Engine.GetProcessFrames()) return;
+        if (Net.NetworkManager.DedicatedServer) return;
+        var sway = NextTailSway(_tailSpeed, _tailPhase, _tailTuck);
+        var bones = (_tailScratch ??= new Transform3D[HumanMeshBuilder.TailBones]);
+        HumanMeshBuilder.TailPose(_tailHip, tail, sway, bones);
+        int at = Skin.Body.TailAt;
+        for (int i = 0; i < HumanMeshBuilder.TailBones; i++)
+        {
+            var m = Flip * (bones[i] * Skin.BindInverse[at + i]) * Flip;
+            if (m.IsEqualApprox(_bones[at + i])) continue;
+            _bones[at + i] = m;
+            RenderingServer.SkeletonBoneSetTransform(_skeleton, at + i, m);
+        }
+    }
+
+    private Transform3D[]? _tailScratch;
+
+    /// <summary>How far each paw of a suit is off its hand, 0 on to 1 hanging from its wrist strap (the rig's left, then right hand; #2178).</summary>
+    internal float GloveOffL { get; private set; }
+    internal float GloveOffR { get; private set; }
+    private Transform3D _handL, _handR;
+
+    /// <summary>The hand bones' frames as last posed, so a paw's easing can move its two bones alone, with no new pose.</summary>
+    internal void NoteHands(in Transform3D left, in Transform3D right) => (_handL, _handR) = (left, right);
+
+    /// <summary>
+    /// Takes a suit's paws off their hands (0 on .. 1 off: the phone is out, #2178): only the two paw bones move, from the hands' last pose; a
+    /// new pose carries the amounts on. Nothing is allocated and nothing ticks: the caller eases the amounts and calls this when they change.
+    /// </summary>
+    public void SetGloves(float left, float right)
+    {
+        if (left == GloveOffL && right == GloveOffR) return;
+        (GloveOffL, GloveOffR) = (left, right);
+        if (_follow != null || Skin is not { Body.Gloves: true } skin || !_skeleton.IsValid || !_posed) return;
+        int at = skin.Body.GloveAt;
+        SetBone(skin, at, HumanMeshBuilder.GloveFrame(_handL, -1f, left));
+        SetBone(skin, at + 1, HumanMeshBuilder.GloveFrame(_handR, 1f, right));
+    }
+
+    private void SetBone(FigureSkin skin, int i, in Transform3D frame)
+    {
+        var m = Flip * (frame * skin.BindInverse[i]) * Flip;
+        if (m.IsEqualApprox(_bones[i])) return;
+        _bones[i] = m;
+        RenderingServer.SkeletonBoneSetTransform(_skeleton, i, m);
     }
 
     /// <summary>The lowest a skirt hangs, model space (the shader's <c>skirt_floor</c>), set only when it changes.</summary>

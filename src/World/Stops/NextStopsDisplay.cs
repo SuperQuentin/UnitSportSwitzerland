@@ -4,26 +4,6 @@ using UnitSport.Core;
 namespace UnitSport.World.Stops;
 
 /// <summary>
-/// What a vehicle's next-stops display shows (#2071, after TPG's): the line, where it goes, the next stops with their minutes,
-/// the last stop with its minutes and its connections, and the clock.
-/// </summary>
-public sealed record NextStopsView(LineBadge Line, string Destination, (string Name, int Minutes)[] Next,
-    (string Name, int Minutes, LineBadge[] Connections) Last, string Clock, string Operator = "")
-{
-    /// <summary>A trip of TPG's 44 towards Troinex (the user's reference picture), for the model viewer and checks.</summary>
-    public static NextStopsView Sample() => new(
-        new LineBadge("44", "#00A6A0", "#FFFFFF"), "Troinex, ville",
-        [("Troinex, mairie", 11), ("Troinex, Saussac", 12), ("Troinex, Pont-de-Drize", 13)],
-        ("Carouge, Tours", 22,
-        [
-            new LineBadge("11", "#4E9DD6", "#FFFFFF"), new LineBadge("21", "#8A1C3C", "#FFFFFF"),
-            new LineBadge("22", "#7A4AA0", "#FFFFFF"), new LineBadge("23", "#C24E9C", "#FFFFFF"),
-            new LineBadge("41", "#3FBF9F", "#FFFFFF"), new LineBadge("45", "#00A0C6", "#FFFFFF"),
-        ]),
-        "13:01", "tpg");
-}
-
-/// <summary>
 /// A vehicle's next-stops screen (#2071): a <see cref="SubViewport"/> laid out once with controls (the line's square, the
 /// destination band, three stops down a line, the terminus with its connections, the clock) and drawn into a texture on a
 /// quad only when <see cref="Show"/> is given something new (<see cref="SubViewport.UpdateMode.Once"/>): a stop passed, a
@@ -44,6 +24,9 @@ public partial class NextStopsDisplay : Node3D
     private readonly Label[] _names = new Label[3], _mins = new Label[3];
     private readonly HBoxContainer _connections;
     private NextStopsView? _shown;
+
+    /// <summary>What it shows now (checks), null before anything was shown.</summary>
+    public NextStopsView? Shown => _shown;
 
     /// <summary>How many times the screen was drawn (checks: once per change).</summary>
     public int Draws { get; private set; }

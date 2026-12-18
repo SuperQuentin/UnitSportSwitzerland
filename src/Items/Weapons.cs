@@ -65,14 +65,19 @@ public static class Weapons
 {
     public const float MeleeReach = 2.2f;
 
-    public static readonly WeaponDef[] All =
+    /// <summary>The shotgun's pump cycle, s: <see cref="HeldItemVisual"/> animates it from these (here so the table needs no Godot).</summary>
+    public const float PumpDelay = 0.35f, PumpTime = 0.30f;
+
+    public static readonly WeaponDef[] All = Authored().Concat(Fass90Rows()).ToArray();
+
+    private static WeaponDef[] Authored() => new WeaponDef[]
     {
         // Balance (#455, docs/notes/combat/pvp-weapons.md): each gun owns a distance band. The
         // shotgun inside ~12 m, the rifle in bursts out to ~80 m (held fire blooms off target), the
         // hunting rifle beyond; the pistol is the honest all-rounder you find first.
         // nine pellets of 9 is a one-shot at arm's length, a scratch at 40 m
         new(ItemId.Shotgun, ItemId.Shells, Damage: 9f, Pellets: 9, SpreadDeg: 3.5f, Range: 45f, FalloffFrom: 14f,
-            Interval: HeldItemVisual.PumpDelay + HeldItemVisual.PumpTime + 0.1f, AimFov: 50f, Pitch: 1f, HeadMultiplier: 1.5f, FarFactor: 0.3f),
+            Interval: PumpDelay + PumpTime + 0.1f, AimFov: 50f, Pitch: 1f, HeadMultiplier: 1.5f, FarFactor: 0.3f),
         new(ItemId.Pistol, ItemId.Ammo9mm, Damage: 24f, Pellets: 1, SpreadDeg: 0.7f, Range: 70f, FalloffFrom: 30f,
             Interval: 0.28f, AimFov: 55f, Pitch: 1.65f, BloomDeg: 1.2f, BloomShots: 2),
         new(ItemId.Rifle, ItemId.Ammo75, Damage: 22f, Pellets: 1, SpreadDeg: 0.3f, Range: 300f, FalloffFrom: 80f,
@@ -82,6 +87,14 @@ public static class Weapons
         new(ItemId.Knife, ItemId.None, Damage: 34f, Pellets: 1, SpreadDeg: 0f, Range: MeleeReach, FalloffFrom: MeleeReach,
             Interval: 0.55f, AimFov: 70f, Pitch: 1f, HeadMultiplier: 1.5f),
     };
+
+    /// <summary>Every Fass 90 shoots exactly like its family's gun (#2489): a copy of <see cref="ItemId.Rifle"/> or <see cref="ItemId.HuntingRifle"/> under its own id.</summary>
+    private static IEnumerable<WeaponDef> Fass90Rows()
+    {
+        var rows = Authored();
+        foreach (var v in Fass90.All.Where(v => v.Id != v.Family))
+            yield return rows.First(w => w.Id == v.Family) with { Id = v.Id };
+    }
 
     private static readonly Dictionary<ItemId, WeaponDef> ById = All.ToDictionary(w => w.Id);
 

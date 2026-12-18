@@ -331,18 +331,30 @@ public partial class RadioBody : RigidBody3D, IOriginShiftAware, IInterestEntity
     public static Avatar.DanceSlotMusic SectionOfBar(int cdId, int bar, int slotStart, out int sectionStart)
     {
         sectionStart = int.MinValue;
-        if (CdLibrary.Instance?.Find(cdId) is not { Bpm: >= 1f } cd || cd.Analysis is not { SectionStarts.Length: > 0 } a)
-            return new Avatar.DanceSlotMusic(1, 0, false);
+        if (CdLibrary.Instance?.Find(cdId) is not { Bpm: >= 1f } cd) return new Avatar.DanceSlotMusic(1, 0, false);
         double spb = 60.0 / cd.Bpm;
-        int down = a.Downbeat;
+        int down = cd.Analysis?.Downbeat ?? 0;
         double barTime = cd.BeatOffset + (bar * 4 + down + 0.05) * spb;
+        // the tempo the dancers move at (#2501): a hard drop's kicks are at twice a grid that took every other one
+        float bpm = cd.Hard && HardDance.At(cd, barTime) ? HardDance.Tempo(cd) : cd.Bpm;
+        int feel = (int)SongMoodReader.SectionFeel(cd, barTime);
+        if (cd.Analysis is not { SectionStarts.Length: > 0 } a) return new Avatar.DanceSlotMusic(1, 0, false, bpm, feel);
         var kind = CdAnalysisRuntime.SectionAt(cd, barTime, out int index);
         // the analyser snaps section starts to bar starts: round to the bar
         int BarOf(float t) => (int)Math.Round(((t - cd.BeatOffset) / spb - down) / 4.0);
         if (index > 0) sectionStart = BarOf(a.SectionStarts[index]);
         int end = index + 1 < a.SectionStarts.Length ? BarOf(a.SectionStarts[index + 1]) : int.MaxValue;
         bool fits = sectionStart <= slotStart && end - slotStart >= 2 * Avatar.HumanMeshBuilder.BarsPerMove;
-        return new Avatar.DanceSlotMusic((int)kind, index, fits);
+        return new Avatar.DanceSlotMusic((int)kind, index, fits, bpm, feel);
+    }
+
+    /// <summary>The music of any move slot of a CD (<see cref="SectionOfBar"/> at its first bar): what the dance pick's no-repeat history reads (#2501).</summary>
+    public readonly struct Slots : Avatar.IDanceSlots
+    {
+        private readonly int _cd;
+        public Slots(int cdId) => _cd = cdId;
+        public Avatar.DanceSlotMusic Slot(int slot) =>
+            SectionOfBar(_cd, slot * Avatar.HumanMeshBuilder.BarsPerMove, slot * Avatar.HumanMeshBuilder.BarsPerMove, out _);
     }
 
     // ---- the look -------------------------------------------------------------------------------

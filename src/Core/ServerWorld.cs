@@ -65,8 +65,8 @@ public partial class ServerWorld : Node3D, IOriginContainer
     public override async void _Ready()
     {
         if (ServerStats.Requested) AddChild(new ServerStats { Name = "ServerStats" });
-        // --frame from the command line alone: a server never reads the machine's settings file (a client's choice)
-        if (Enum.TryParse<WorldFrame>(CmdArgs.Value("--frame"), true, out var frame)) GameSettings.Current.Frame = frame;
+        // --frame, --time ... came from the command line alone (GameSettings.LoadServer, #2478): a server never reads the
+        // machine's settings file (a client's choice)
         // --test-world (#999, a game hosted from the menu on a test world): its tiles, course and saves
         if ((WorldChoice.Active = WorldChoice.FromArgs()) is { } testWorld)
         {
@@ -99,9 +99,8 @@ public partial class ServerWorld : Node3D, IOriginContainer
         // would hand every client an origin of 0/0 and a world with nothing in it — unless it
         // is asked to serve a generated world, which is then all there is (and says so). Under --frame earth built leaves
         // are terrain enough (#1655): they are what it serves, and the wire carries Earth positions, not its origin.
-        // (--frame is taken into the settings below)
-        var askedFrame = Enum.TryParse<WorldFrame>(CmdArgs.Value("--frame"), true, out var argFrame) ? argFrame : GameSettings.Current.Frame;
-        bool earthLeaves = askedFrame == WorldFrame.Earth && Directory.Exists(TerrainPaths.FindLeafDir())
+        // The frame is the settings' (GameSettings.LoadServer, #2478): the last --frame on the command line, as the world is built
+        bool earthLeaves = GameSettings.Current.Frame == WorldFrame.Earth && Directory.Exists(TerrainPaths.FindLeafDir())
             && Directory.EnumerateFiles(TerrainPaths.FindLeafDir(), "*.cubl").Any();
         if (manifest.Tiles.Count == 0 && !generatedWorld && !earthLeaves)
         {
@@ -166,6 +165,8 @@ public partial class ServerWorld : Node3D, IOriginContainer
                 () => generatedWorld || !GeneratedOff(args));
         if (leaves != null)
         {
+            // the region's venues and mapped shops (#2229), as every client loads them
+            Interiors.RegionLiving.Load(TerrainPaths.FindLeafDir());
             _earth = new Terrain.Earth.EarthWorld(leaves, origin) { BuildMeshes = false, CommitBudgetMs = commitBudgetMs };
             // what its tiles hold by name: the leaves' stand-ins over the region's files (interiors, the dressing services)
             _earth.Content = _earth.Source(source);
@@ -222,12 +223,13 @@ public partial class ServerWorld : Node3D, IOriginContainer
             MakeBodyGround = _earth != null ? World.Bodies.ServerBodies.Ground : null,
         });
         // the server's traffic round its regions' players and bots (#2062 P2; opt-in until it is sent, P3): on leaves only
-        if (_earth is { } trafficEarth && World.ServerTraffic.Requested)
+        // without --servertraffic, rules only: the junctions' rules round its bots at the wheel, nothing sent (#2248)
+        if (_earth is { } trafficEarth)
         {
             var players = _players;
             AddChild(new World.ServerTraffic(trafficEarth.Leaves.RoadsOf, () => players.GetChildren().OfType<Player.FootPlayer>()));
             // and sent to the players near it (#2062 P3)
-            World.TrafficNet.Create(this, () => players.GetChildren().OfType<Player.FootPlayer>());
+            if (World.ServerTraffic.Requested) World.TrafficNet.Create(this, () => players.GetChildren().OfType<Player.FootPlayer>());
         }
         // who may see whom: decided here for everyone, before any player node exists (each
         // player's synchronizer looks it up in _Ready). Line of sight from the 100 m horizon lattice.
@@ -246,6 +248,13 @@ public partial class ServerWorld : Node3D, IOriginContainer
         AddChild(_npcs = World.RaceNpcs.CreateServer(_spawner, _players));
         // bots (#837): bodies the server runs itself, through the same spawner
         AddChild(Bots.BotDirector.CreateServer(_spawner, _players));
+        // on the leaves a bot's route is the leaves' roads (#2239: London's), as a race's below
+        if (_earth is { } botEarth)
+            Bots.BotDriving.LeafRoads = key =>
+            {
+                botEarth.Leaves.Reach(key);
+                return botEarth.Leaves.Get(key)?.Roads;
+            };
 
         // vehicles standing in the world; the server spawns and removes them for everyone
         _vehicles = Vehicles.VehicleManager.Create(this, null, origin);
@@ -286,8 +295,10 @@ public partial class ServerWorld : Node3D, IOriginContainer
         {
             var transitPlayers = _players;
             World.TransitService.Create(this, () => transitPlayers.GetChildren().OfType<Player.FootPlayer>());
+            World.TrainService.Create(this, () => transitPlayers.GetChildren().OfType<Player.FootPlayer>());
         }
         if (World.TransitCheck.Role == "server") AddChild(new World.TransitCheck("server", () => null));
+        if (World.BoardCheck.Role == "server") AddChild(new World.BoardCheck("server", () => null));
         if (World.TrafficNetCheck.Role == "server") AddChild(new World.TrafficNetCheck("server", () => null));
         // a replicated-traffic bandwidth prototype (#2062 phase 1, tools/trafficnetproto.sh)
         if (Net.TrafficNetProto.Requested) AddChild(new Net.TrafficNetProto(server: true));
@@ -310,6 +321,8 @@ public partial class ServerWorld : Node3D, IOriginContainer
         World.ObjectContainers.CreateServer(this, _vehicles, _dropped, _radios, _players);
         // the paddle steamer at the Nyon landing (#303), put back each time its tile loads
         AddChild(new World.SteamerBerth(Ground!));
+        // the timetabled CGN steamers (#379), sailing their boat lines with a bot captain while players are near
+        AddChild(new World.Steamers.SteamerService(Ground!));
         // jetskis and speedboats along the harbour jetties (#383), put back a while after they are taken
         // A320s with airstairs, the AN-124 and the freighter at the airports' stands (#422), put back a while after they are taken
         if (Systems.On(Systems.Airports)) AddChild(new World.AirportStands(Ground!));
@@ -486,6 +499,7 @@ public partial class ServerWorld : Node3D, IOriginContainer
         // flags, stuck photos) are owned, checked and saved here
         Items.ItemEvents.Create(this, origin, server: true);
         Combat.SwordService.Create(this, origin, server: true);   // #1371
+        ShootingRange.RangeService.Create(this, server: true);   // who holds a lane, the series, the scores (#2407)
 
         // the birds everybody shares (#143): simulated here around every player, sent to those near
         var birds = new Birds.BirdLife(Ground!, origin, null)
@@ -583,6 +597,7 @@ public partial class ServerWorld : Node3D, IOriginContainer
             AddTogether(adventure);   // #1266, ServerWorld.Together.cs
             AddAlcohol(adventure);    // #1271, ServerWorld.Alcohol.cs
             AddErrands(adventure);   // #1267, ServerWorld.Errands.cs
+            AddStory(adventure);     // #2445, ServerWorld.Story.cs
         }
         // pallets a forklift has moved (#583): which of the plan's have gone, and where they were put
         _pallets = Items.PalletService.Create(this, origin, server: true);
@@ -657,6 +672,8 @@ public partial class ServerWorld : Node3D, IOriginContainer
         // the landings this server uses (#377), whatever its chunk directory holds
         if (World.Landings.Current is { } landings && (landings.Landings.Count > 0 || landings.Jetties.Count > 0))
             _streamer.LandingsOverride = System.Text.Encoding.UTF8.GetBytes(landings.ToJson());
+        // the other regions' places with the chunk folder's (#2236)
+        _streamer.PlacesOverride = _placesOverride;
         if (ParseStreamBandwidth() is { } megabytesPerSecond)
         {
             _streamer.BytesPerSecondPerPeer = (int)(megabytesPerSecond * 1024 * 1024);
@@ -683,6 +700,8 @@ public partial class ServerWorld : Node3D, IOriginContainer
 
         Multiplayer.PeerConnected += OnPeerConnected;
         Multiplayer.PeerDisconnected += OnPeerDisconnected;
+        // the heap compacted only while nobody is connected: a pause would stall every client (#2334)
+        HeapKeeper.NobodyWatching = () => Multiplayer.MultiplayerPeer != null && Multiplayer.GetPeers().Length == 0;
 
         string name = QueryResponder.ParseServerName();
         string version = (string)ProjectSettings.GetSetting("application/config/version", "");
@@ -783,6 +802,7 @@ public partial class ServerWorld : Node3D, IOriginContainer
 
     public override void _ExitTree()
     {
+        HeapKeeper.NobodyWatching = null;
         World.WorldClock.Save();
         // the modes registered by this world go with it (#1268)
         Rounds.Clear();
@@ -988,21 +1008,26 @@ public partial class ServerWorld : Node3D, IOriginContainer
     private static bool InRegion(Terrain.Leaves.EarthLeaves leaves, Terrain.Format.CubeKey key) =>
         leaves.IsReal(key) || (leaves.IsFixture && leaves.Has(key));
 
+    /// <summary>The merged place index served in place of the chunk folder's file (#2236); null when the file is the whole index.</summary>
+    private byte[]? _placesOverride;
+
     /// <summary>
-    /// Reads places.json from the chunk directory. Absent is not fatal — chat still works,
-    /// only /city and /tpall report that the index was never built.
+    /// Reads places.json from the chunk directory, with the places of every other region published beside the leaves
+    /// (#2236: London's, so /city london works and every client's search lists it). Absent is not fatal — chat still
+    /// works, only /city and /tpall report that the index was never built.
     /// </summary>
-    private static PlaceIndex? LoadPlaces()
+    private PlaceIndex? LoadPlaces()
     {
-        string path = System.IO.Path.Combine(TerrainPaths.FindChunkDir(), PlaceIndex.FileName);
-        if (!System.IO.File.Exists(path))
+        var index = PlaceIndex.Gather(TerrainPaths.FindChunkDir(), TerrainPaths.FindRegionDirs(), out int added,
+            (path, e) => GD.PushWarning($"[server] {path} could not be read: {e.Message}"));
+        if (index is null)
         {
             GD.PushWarning($"[server] {PlaceIndex.FileName} not found; /city and /tpall disabled");
             return null;
         }
 
-        var index = PlaceIndex.FromJson(System.IO.File.ReadAllText(path));
-        GD.Print($"[server] {index.Places.Count} places available to /city");
+        if (added > 0) _placesOverride = System.Text.Encoding.UTF8.GetBytes(index.ToJson());
+        GD.Print($"[server] {index.Places.Count} places available to /city{(added > 0 ? $" ({added} from the other regions beside the leaves)" : "")}");
         return index;
     }
 }

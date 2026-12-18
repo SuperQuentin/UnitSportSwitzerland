@@ -22,13 +22,22 @@
 // second surface, colour from the vertex, uv = (along, lateral across the line in [-1,1]).
 // Style 7: a prop in the road mesh that keeps its own colour, no asphalt over it (traffic-light
 // poles and housings, #759). Style 8: the same, on a plate whose back face is black (a signal
-// head's white plate: one face instead of two).
+// head's white plate: one face instead of two). Style 9: a motorway tube's surfaces and fittings (#2193), their own
+// colour, no asphalt or snow over them. uv2.y, any style: light of the surface's own (a tube's lights on its walls,
+// its carriageway, its lamps): such a surface takes no sun or sky, emission = colour x uv2.y, by day and night;
+// 0 everywhere else.
+// Ground detail (#2276, StreetGround): style 10 paving stones (squares, an old town's sidewalks), 11 setts (an old town's
+// narrow streets), both on world axes; 12 a manhole cover, 13 a drain grate, each on its own small quad (uv -1..1 across
+// it, StreetFittings), pulled toward the eye as paint is and gone once a few pixels small.
 
 uniform float fog_start = 3500.0;
 uniform float fog_end = 8000.0;
 uniform vec3 fog_color : source_color = vec3(0.72, 0.78, 0.86);
 uniform vec3 marking_color : source_color = vec3(0.88, 0.87, 0.82);
 uniform vec3 sleeper_color : source_color = vec3(0.26, 0.21, 0.16);
+uniform vec3 sett_color : source_color = vec3(0.50, 0.48, 0.45);
+uniform vec3 paving_color : source_color = vec3(0.66, 0.63, 0.58);
+uniform vec3 joint_color : source_color = vec3(0.30, 0.29, 0.28);
 // Paint is pulled this fraction of its distance toward the camera, so it wins the depth test
 // over the carriageway it lies on at any range, snapped vertices and all.
 uniform float paint_depth_bias = 0.002;
@@ -51,6 +60,7 @@ uniform sampler2D tex_gravel : source_color, filter_linear_mipmap_anisotropic, r
 
 varying vec2 surf;   // along, lateral
 varying float style;
+varying float glow;   // uv2.y: the surface's own light (#2193)
 varying vec3 world_pos;
 // the tile's own frame, as the terrain's: where the ski slopes' map is (#887)
 varying vec3 local_vertex;
@@ -61,12 +71,14 @@ void vertex() {
     local_vertex = VERTEX;
     surf = UV;
     style = UV2.x;
+    glow = UV2.y;
     // the Earth's drop first (#187), then the lift toward the eye from where it is drawn
     vec4 view = CURVED(MODELVIEW_MATRIX * vec4(VERTEX, 1.0), world_pos);
     float dist = length(view.xyz);
     float lift = clamp((dist - far_lift_start) * far_lift_rate, 0.0, far_lift_max);
     view.xyz *= 1.0 - lift / max(dist, 1.0) - road_depth_bias;
-    if (int(UV2.x + 0.5) == 6) {
+    int vs = int(UV2.x + 0.5);
+    if (vs == 6 || vs == 12 || vs == 13) {
         view.xyz *= 1.0 - paint_depth_bias;   // toward the eye: same pixel, nearer depth
     }
     POSITION = retro_snap(PROJECTION_MATRIX * view);
@@ -109,6 +121,41 @@ void fragment() {
             discard;
         }
 #endif
+    } else if (s == 10 || s == 11) {
+        // paving stones (0.6 x 0.4 m slabs) or setts (0.2 m stones in courses), half a stone along each course,
+        // each a shade of its own; the joints fade before they alias
+        vec2 g = pattern_xz(world_pos);
+        vec2 size = s == 10 ? vec2(0.6, 0.4) : vec2(0.2, 0.2);
+        vec2 q = g / size;
+        q.x += 0.5 * floor(q.y);
+        vec2 cell = floor(q);
+        vec2 f = fract(q);
+        float jw = s == 10 ? 0.04 : 0.09;   // joint, of a stone
+        vec2 fw = fwidth(q);
+        float seen = clamp(1.0 - max(fw.x, fw.y) / 0.35, 0.0, 1.0);
+        float joint = (1.0 - smoothstep(jw, jw + fw.x, min(f.x, 1.0 - f.x)) * smoothstep(jw, jw + fw.y, min(f.y, 1.0 - f.y)));
+        float shade = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453);
+        vec3 stone = (s == 10 ? paving_color : sett_color) * (0.9 + 0.2 * shade);
+        col = mix(col, stone, 0.85);
+        col = mix(col, joint_color, joint * seen * 0.7);
+    } else if (s == 12 || s == 13) {
+        // a cover (a round lid, a rim, a raised grid) or a grate (a frame round slots across the gutter); gone when small
+        float px = 2.0 / max(max(fwidth(surf.x), fwidth(surf.y)), 1e-4);
+#ifndef NO_DISCARD
+        if (px < 6.0 || (s == 12 && length(surf) > 1.0)) {
+            discard;
+        }
+#endif
+        if (s == 12) {
+            float r = length(surf);
+            vec2 grid = fract(surf * 3.5);
+            bool boss = r < 0.82 && min(grid.x, grid.y) > 0.55;
+            col = r > 0.86 ? col * 1.25 : boss ? col * 1.35 : col;
+        } else {
+            bool frame = abs(surf.x) > 0.84 || abs(surf.y) > 0.78;
+            bool slot = !frame && fract((surf.x + 1.0) * 3.5) > 0.4;
+            col = frame ? col * 1.3 : slot ? col * 0.35 : col;
+        }
     } else if (s == 4) {
         // sleepers across the ballast, roughly prototypical 0.65 m spacing
         if (fract(along / 0.65) < 0.45) {
@@ -167,7 +214,18 @@ void fragment() {
     ROUGHNESS = rough;
 #endif
 #ifndef LITE_NO_EMISSION
-    EMISSION = col * door_light(world_pos, vec3(0.0, 1.0, 0.0));
+    if (glow > 0.0) {
+        // a tube lit by its own lights (#2193): no sun or sky reaches it (the styles draw no shadows that
+        // would keep them out), only its glow, a little stronger on facets facing up or down so a
+        // vault's facets read
+        ALBEDO = col * 0.04;
+        EMISSION = col * (door_light(world_pos, vec3(0.0, 1.0, 0.0)) + glow * (0.82 + 0.18 * abs(n.y)));
+    } else {
+        EMISSION = col * door_light(world_pos, vec3(0.0, 1.0, 0.0));
+    }
+#else
+    // a headset's lite road has no emission: a tube stays lit by the scene, as bright as its glow says
+    ALBEDO = glow > 0.0 ? col * clamp(glow, 0.6, 1.4) : col;
 #endif
 #else
     // under a slope the road is lit as the terrain's snow round it is (terrain.gdshaderinc), or it
@@ -179,7 +237,8 @@ void fragment() {
         float light = retro_steps(clamp(dot(fn, normalize(world_sun_dir)), 0.0, 1.0), 5.0) * 0.55 + 0.45;
         col *= mix(1.0, light, covered);
     }
-    col *= world_tint + door_light(world_pos, vec3(0.0, 1.0, 0.0));
+    // a tube (#2193) is lit by its glow alone, not by the daylight tint
+    col *= (glow > 0.0 ? vec3(glow) : world_tint) + door_light(world_pos, vec3(0.0, 1.0, 0.0));
     // valley mist of a running occasion; a no-op on an ordinary day
     col = occasion_mist(col, (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, length(VERTEX));
     col = retro_posterize(col, FRAGCOORD.xy);

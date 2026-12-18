@@ -41,14 +41,87 @@ public static class CharacterPage
         }
         Tint(options, a);
         // the network id (and with it the figure of someone who never chose) changes on joining a server
-        rows.VisibilityChanged += () =>
+        void ShowOptions()
         {
-            if (!rows.IsVisibleInTree()) return;
             var now = Current(rows);
             for (int i = 0; i < options.Length; i++) options[i].Selected = Index(now, i);
             Tint(options, now);
-        };
+        }
         foreach (var o in options) o.ItemSelected += _ => Tint(options, Current(rows));
+
+        // #2550: saved looks, below the parts; re-read from disk whenever the page opens (the refsheet tool installs into the file)
+        var looks = UiKit.VBox(4);
+        left.AddChild(UiKit.Spacer(10));
+        left.AddChild(UiKit.Section("Saved looks"));
+        left.AddChild(looks);
+        var saved = SavedLooksStore.Load();
+        void Apply(Appearance next)
+        {
+            GameSettings.Current.AppearanceBits = next.Pack();
+            preview.ShowFigure(next);
+            ShowOptions();
+            Commit();
+        }
+        void Rebuild(bool focus) => FillSaved(looks, saved, rows, Apply, () => Current(rows), Rebuild, focus);
+        Rebuild(false);
+        rows.VisibilityChanged += () =>
+        {
+            if (!rows.IsVisibleInTree()) return;
+            ShowOptions();
+            saved = SavedLooksStore.Load();
+            Rebuild(false);
+        };
+    }
+
+    /// <summary>The "Saved looks" list: a row per look (Apply, Delete) and "Save current as...".</summary>
+    private static void FillSaved(VBoxContainer box, SavedLooks saved, Control from, Action<Appearance> apply, Func<Appearance> current, Action<bool> rebuild, bool focus)
+    {
+        foreach (var c in box.GetChildren()) { box.RemoveChild(c); c.QueueFree(); }
+        Control host() => Host(from);   // at press time: Fill runs before the page is in the tree
+        if (saved.Items.Count == 0)
+            box.AddChild(UiKit.Text("None yet. Save the look above, or install one made from a photo (tools/refsheet).", UiTheme.FontSmall, UiTheme.TextFaint, wrap: true));
+        foreach (var item in saved.Items.ToArray())
+        {
+            var row = UiKit.HBox(6);
+            var name = UiKit.Text(item.Name, UiTheme.FontBody, UiTheme.Text);
+            name.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+            name.ClipText = true;
+            row.AddChild(name);
+            var applyButton = UiKit.Button("Apply", minWidth: 72);
+            applyButton.Pressed += () => apply(SavedLooksStore.ToAppearance(item.Look));
+            row.AddChild(applyButton);
+            var delete = UiKit.Button("Delete", minWidth: 72);
+            delete.Pressed += () => Modal.Confirm(host(), "Delete this look?", $"\"{item.Name}\" is removed from your saved looks. Your figure stays as it is.", "Delete",
+                () => { saved.Remove(item.Name); SavedLooksStore.Save(saved); rebuild(true); }, danger: true);
+            row.AddChild(delete);
+            box.AddChild(row);
+        }
+        var save = UiKit.Button("Save current as...", primary: false);
+        save.Pressed += () => Modal.Prompt(host(), "Save this look", "Names it in your saved looks. An existing name is replaced.", "", "e.g. Me at the festival",
+            n => SavedLooks.Clean(n).Length == 0 ? "Give it a name" : null,
+            n =>
+            {
+                string name = SavedLooks.Clean(n);
+                void Store()
+                {
+                    saved.Set(name, SavedLooksStore.ToCode(current()));
+                    SavedLooksStore.Save(saved);
+                    rebuild(true);
+                }
+                if (saved.Has(name)) Modal.Confirm(host(), "Replace this look?", $"\"{name}\" already exists.", "Replace", Store);
+                else Store();
+            }, maxLength: SavedLooks.MaxNameLength);
+        box.AddChild(UiKit.Spacer(4));
+        box.AddChild(save);
+        // the button a pad was on is gone after a delete or a replace: focus goes to this one
+        if (focus) save.CallDeferred(Control.MethodName.GrabFocus);
+    }
+
+    /// <summary>The screen to put a popup on (a page's rows sit in a scroll container: a popup there would be laid out as a row).</summary>
+    private static Control Host(Control from)
+    {
+        for (Node? n = from; n != null; n = n.GetParent()) if (n is Screen s) return s;
+        return from.GetTree().Root.GetChildOrNull<Control>(0) ?? from;
     }
 
     private static void Commit()
@@ -119,8 +192,15 @@ public partial class FigurePreview : SubViewportContainer
     /// <summary>The figure to show when the preview (re)appears.</summary>
     public Func<Appearance>? Shown;
 
+    /// <summary>The fursuit to wear (#2178, the Fursuit page); null shows the figure bare.</summary>
+    public Func<Fursuit?>? SuitShown;
+
     private SubViewport? _viewport;
     private MeshInstance3D? _figure;
+    private Camera3D? _camera;
+    private Appearance? _look;
+    private Fursuit? _suit;
+    private ShaderMaterial? _suitMaterial;
 
     public FigurePreview()
     {
@@ -160,11 +240,13 @@ public partial class FigurePreview : SubViewportContainer
         _viewport.AddChild(new DirectionalLight3D { Rotation = new Vector3(Mathf.DegToRad(-35), Mathf.DegToRad(-30), 0), LightEnergy = 1.1f });
         // room over the head for an alien's dome and antennae (#880)
         var camera = new Camera3D { Position = new Vector3(0, 1.12f, 3.9f), Fov = 36, Current = true };
+        _camera = camera;
         _viewport.AddChild(camera);
         camera.RotationDegrees = new Vector3(-4, 0, 0);
         _figure = new MeshInstance3D { MaterialOverride = HumanMeshBuilder.FigureMaterial(), Rotation = new Vector3(0, Mathf.Pi, 0) };
         _viewport.AddChild(_figure);
         AddChild(_viewport);
+        _suit = SuitShown?.Invoke();
         if (Shown?.Invoke() is { } a) ShowFigure(a);
         SetProcess(true);
     }
@@ -176,13 +258,49 @@ public partial class FigurePreview : SubViewportContainer
         _viewport.QueueFree();
         _viewport = null;
         _figure = null;
+        _camera = null;
+        _suitMaterial = null;
     }
 
     /// <summary>Redraws the figure (on a change only: a mesh build is not per frame).</summary>
     public void ShowFigure(Appearance a)
     {
+        _look = a;
+        Redraw();
+    }
+
+    /// <summary>
+    /// Wears <paramref name="suit"/> (null: bare). <paramref name="rebuild"/> false is for a slider being dragged: the suit's colours and
+    /// paint layers only rewrite the live material's texture (<see cref="FursuitPaint.Update"/>), no mesh is built; a part or tune change
+    /// calls it once with true.
+    /// </summary>
+    public void ShowSuit(Fursuit? suit, bool rebuild = true)
+    {
+        _suit = suit;
         if (_figure == null) return;
-        _figure.Mesh = HumanMeshBuilder.Build(HumanPalette.ForRider(1).With(a));
+        if (!rebuild && suit != null && _suitMaterial != null) FursuitPaint.Update(_suitMaterial, suit);
+        else if (rebuild) Redraw();
+    }
+
+    private void Redraw()
+    {
+        if (_figure == null) return;
+        var a = _look ?? Shown?.Invoke() ?? Appearance.Default;
+        // the suit is set explicitly (null too): the rider registry may hold the local player's own
+        _figure.Mesh = HumanMeshBuilder.Build(HumanPalette.ForRider(1).With(a) with { Fursuit = _suit });
+        // a suit's head is bigger and its ears and tail reach further: more room all round
+        if (_camera != null) { _camera.Fov = _suit != null ? 46 : 36; _camera.Position = new Vector3(0, _suit != null ? 1.08f : 1.12f, 3.9f); }
+        if (_suit is { } suit)
+        {
+            if (_suitMaterial == null) _suitMaterial = FursuitPaint.Create(suit);
+            else FursuitPaint.Update(_suitMaterial, suit);
+            _figure.MaterialOverride = _suitMaterial;
+        }
+        else
+        {
+            _suitMaterial = null;
+            _figure.MaterialOverride = HumanMeshBuilder.FigureMaterial();
+        }
     }
 
     public override void _Ready() => SetProcess(_viewport != null);

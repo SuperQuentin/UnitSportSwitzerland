@@ -50,6 +50,17 @@ public class RailTracksTests
     }
 
     [Fact]
+    public void On_four_tracks_an_inner_axis_pairs_with_the_nearer_track()
+    {
+        // #2191 (Lausanne west): the axis drawn east along y = 0, its partner 3.8 m south (on its right), the other line's track
+        // 4.6 m north (on its left). Both lie in the partner band; counting samples tied and paired it with the other line.
+        var (d, _, _) = Plan(Line(0, 0, 500, Double), Line(-3.8, 0, 500, reversed: true), Line(4.6, 0, 500));
+        Assert.True(d[0].Rail.Has(RailFlags.PartnerRight));
+        // the partner on its right: the left track going east, run along its drawing
+        Assert.Equal(1, d[0].Rail.Running);
+    }
+
+    [Fact]
     public void Close_tracks_cut_their_ballast_halfway()
     {
         var (d, _, _) = Plan(Line(0, 0, 300, Double), Line(3.8, 0, 300));

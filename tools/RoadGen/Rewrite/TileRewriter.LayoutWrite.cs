@@ -21,8 +21,10 @@ public static partial class TileRewriter
     /// <summary>What the planner wrote, for the region report.</summary>
     public sealed class LayoutWriteStats
     {
-        public int Junctions, Skipped, Transitions, Pieces, Lines, Marks, Trimmed, Extended, Orphaned, CoreVertices, CapVertices, Bars, Refuges, Signs, Ramps, Signals, SignalsInvalid, Poles, CoreLines, BikeCrossings, BikeRightTurns, PathCrossings, PathsCarried, PathsThrough, PathsCrossingInCorner, CornersLanded, Paths, PathsLeftOut, PathRides, SignalsRetimed, SignalsNotRetimed, RiderGroups, TwoStage, TwoStageDropped, RiderBoxes, RiderBoxAll, RiderRights, RidersRightOnRed, ConflictPairs, ConflictLines, InnerEmptied, Aprons, Fallbacks, RingsAsLaid, Caps, PolesRejected, SignsOnPoles,
+        public int Junctions, Skipped, Transitions, Pieces, Lines, Marks, Trimmed, Extended, Orphaned, CoreVertices, CapVertices, Bars, Refuges, Signs, Ramps, Signals, SignalsInvalid, Poles, CoreLines, CoreLinesLeftOut, BikeMarksLeftOut, BikeCrossings, BikeRightTurns, PathCrossings, PathsCarried, PathsThrough, PathsCrossingInCorner, CornersLanded, Paths, PathsLeftOut, PathRides, SignalsRetimed, SignalsNotRetimed, RiderGroups, TwoStage, TwoStageDropped, RiderBoxes, RiderBoxAll, RiderRights, RidersRightOnRed, ConflictPairs, ConflictLines, InnerEmptied, Aprons, Fallbacks, RingsAsLaid, Caps, PolesRejected, SignsOnPoles,
             OverheadArms, OverheadRefugeArms, OverheadPortals, OverheadSpans, OverheadsRejected,
+            FarSideArms, FarSideHeads, FarSideNoCorner, FarSideNoHeads, FarSideHeadsOutOfReach, FarSideAcrossT, FarSideOnCorner, FarSideOutOfRange, FarSideOwnLeft, FarSideTransit, FarSideNoTurnOnRed, FarSideStopHere, FarSideStopHereNoRoom,
+            SharedPermissive, SharedProtected, SharedDualLefts, SharedAdvanceLefts, SharedBrtLefts, SharedRightArrows, SharedBrtJunctions,
             GantriesSitg, GantriesRule, GantrySigns, GantrySignsOsm, GantriesRejected,
             TramCores, TramPaths, TramLitPaths, TramLanes, TramStopLines, TramGroups, TramWaysLeftOut, TramStops, TramLeads, TramLeadsLong, TramNoLead, TramLeadsDropped, TramTimedShort, TramUntimed, TramPolesOwn, CyclesSqueezed, StagesLit, StagesUnlit, StageRefuges, ExitCrossingPoles, TrackCrossingsPaved, TramStopLinesUnpaved, BusStops, BusStopsUnplaced, StopShelters, StopBenches, StopBins, TramPlatforms, TramPlatformsNoRoom,
             BusGroups, BusPolesOwn, BusHeadsNone, BusLeads, BusLeadsLong, BusNoLead, BusLeadsDropped,
@@ -52,7 +54,7 @@ public static partial class TileRewriter
 
         public string Format() => string.Create(CultureInfo.InvariantCulture,
             $"    junction planner written (#818 phase 3): {Junctions:N0} junctions as cores ({Aprons:N0} flush aprons of service roads; {Fallbacks:N0} plain cores where the planned one failed its checks, {RingsAsLaid:N0} rings written as laid, {Caps:N0} today's caps), {Skipped:N0} left to the old layout ({string.Join(", ", Why.Select(kv => $"{kv.Key} {kv.Value}"))}); ")
-            + string.Create(CultureInfo.InvariantCulture, $"{Transitions:N0} transitions over {Pieces:N0} pieces ({BandsKept:N0} side bands kept from the street where the transition had none{(BandsKeptOf.Count > 0 ? " (" + string.Join(", ", BandsKeptOf.OrderBy(kv => kv.Key).Select(kv => $"{kv.Key} {kv.Value}")) + ")" : "")}, {BandsNarrowed:N0} of them narrowed off a building{(BandsKeptAt.Count > 0 ? "; at " + string.Join(" ", BandsKeptAt.OrderBy(v => v.X).ThenBy(v => v.Y).Take(6).Select(v => string.Create(CultureInfo.InvariantCulture, $"{v.X:F0},{v.Y:F0}"))) : "")}, #1770), {Lines:N0} lines and {Marks:N0} marks; arms trimmed to their mouth {Trimmed:N0}, run on to it {Extended:N0}; pieces lost by a later cut {Orphaned:N0}{(OrphanedAt.Count > 0 ? " (at " + string.Join("; ", OrphanedAt.Take(6).Select(v => string.Create(CultureInfo.InvariantCulture, $"{v.X:F0},{v.Y:F0}"))) + ")" : "")}; cap vertices {CapVertices:N0} of the cores' {CoreVertices:N0}; exterior: {Bars:N0} bars, {Refuges:N0} refuges, {Signs:N0} signs ({SignsMoved:N0} moved off a car's way, {SignsNoRoom:N0} left out with no clear spot, #1929), {Ramps:N0} crosswalks with lowered kerbs; lights {Signals:N0} ({SignalsInvalid:N0} plans invalid, {SignalsRetimed:N0} timed from conflict times, {SignalsNotRetimed:N0} not, {RiderGroups:N0} with riders given a group of their own, {TwoStage:N0} crosswalks in two stages (#1030; {TwoStageDropped:N0} more crossing in one go, their island wait not kept within 3 s more cycle), {RiderBoxes:N0} riders' left-turn groups waiting in a bike box (never ending before the cars behind them), {RiderBoxAll:N0} riders' groups off a lone bike lane into a box, every move (#1184), {RiderRights:N0} riders' right-turn lanes with a group and head of their own (#1165), {RidersRightOnRed:N0} approaches where riders turn right on red (#711, signal 5.18), {ConflictLines:N0} movements and {ConflictPairs:N0} pairs for the debug trails and movers (each green start's and end's tightest)), {Poles:N0} poles ({PolesRejected:N0} with no clear spot{(MainPolesBlocked.Count > 0 ? $"; {MainHeadsLeft:N0} main heads on the approach's left for want of a spot on its right, {MainHeadsNear:N0} on the clear spot nearest it, {MainHeadsNone:N0} with none (#1709); main poles by what blocked them: " + string.Join(", ", MainPolesBlocked.Select(kv => $"{kv.Key} x{kv.Value}")) : "")}, {SignsOnPoles:N0} priority signs on them), overhead heads (#1037) on {OverheadArms:N0} mast arms, {OverheadRefugeArms:N0} from refuges, {OverheadPortals:N0} portals, {OverheadSpans:N0} span wires ({OverheadsRejected:N0} with nothing to stand on), gantries of lane signs with heads in them (#1110) {GantriesSitg:N0} from SITG and {GantriesRule:N0} by the rule ({GantrySigns:N0} signs, {GantrySignsOsm:N0} of them named by OSM's destinations; {GantriesRejected:N0} wanted with no clear ground for a post), {CoreLines:N0} lines through the cores, {BikeCrossings:N0} bike lanes through them ({BikeRightTurns:N0} right-turn bike lanes round the corner, #1165), {PathCrossings:N0} path crossings ({PathsCarried:N0} ends carried to the kerb, {PathsCrossingInCorner:N0} of them crossing another in a corner: left to it), {PathsThrough:N0} paths carried along a kerb, {CornersLanded:N0} corners a path crossing ends on; paths for traffic (JPTH) {Paths:N0} ({PathRides:N0} riders' ways from path to path), left out {PathsLeftOut:N0}; merged cores written {MergedAt.Count:N0} (of {MergedAt.Sum(m => m.Nodes):N0} nodes{(MergedAt.Count > 0 ? "; at " + string.Join(" ", MergedAt.GroupBy(m => m.Nodes).OrderBy(g => g.Key).SelectMany(g => g.OrderBy(m => m.At.X).Take(4)).Select(m => string.Create(CultureInfo.InvariantCulture, $"{m.At.X:F0},{m.At.Y:F0}x{m.Nodes}"))) : "")}), streets under them {InnerEmptied:N0}; roundabouts written whole {RingsAt.Count:N0}{(RingsAt.Count > 0 ? " (at " + string.Join(" ", RingsAt.OrderBy(v => v.X).Take(8).Select(v => string.Create(CultureInfo.InvariantCulture, $"{v.X:F0},{v.Y:F0}"))) + ")" : "")} (#854)")
+            + string.Create(CultureInfo.InvariantCulture, $"{Transitions:N0} transitions over {Pieces:N0} pieces ({BandsKept:N0} side bands kept from the street where the transition had none{(BandsKeptOf.Count > 0 ? " (" + string.Join(", ", BandsKeptOf.OrderBy(kv => kv.Key).Select(kv => $"{kv.Key} {kv.Value}")) + ")" : "")}, {BandsNarrowed:N0} of them narrowed off a building{(BandsKeptAt.Count > 0 ? "; at " + string.Join(" ", BandsKeptAt.OrderBy(v => v.X).ThenBy(v => v.Y).Take(6).Select(v => string.Create(CultureInfo.InvariantCulture, $"{v.X:F0},{v.Y:F0}"))) : "")}, #1770), {Lines:N0} lines and {Marks:N0} marks; arms trimmed to their mouth {Trimmed:N0}, run on to it {Extended:N0}; pieces lost by a later cut {Orphaned:N0}{(OrphanedAt.Count > 0 ? " (at " + string.Join("; ", OrphanedAt.Take(6).Select(v => string.Create(CultureInfo.InvariantCulture, $"{v.X:F0},{v.Y:F0}"))) + ")" : "")}; cap vertices {CapVertices:N0} of the cores' {CoreVertices:N0}; exterior: {Bars:N0} bars, {Refuges:N0} refuges, {Signs:N0} signs ({SignsMoved:N0} moved off a car's way, {SignsNoRoom:N0} left out with no clear spot, #1929), {Ramps:N0} crosswalks with lowered kerbs; lights {Signals:N0} ({SignalsInvalid:N0} plans invalid, {SignalsRetimed:N0} timed from conflict times, {SignalsNotRetimed:N0} not, {RiderGroups:N0} with riders given a group of their own, {TwoStage:N0} crosswalks in two stages (#1030; {TwoStageDropped:N0} more crossing in one go, their island wait not kept within 3 s more cycle), {RiderBoxes:N0} riders' left-turn groups waiting in a bike box (never ending before the cars behind them), {RiderBoxAll:N0} riders' groups off a lone bike lane into a box, every move (#1184), {RiderRights:N0} riders' right-turn lanes with a group and head of their own (#1165), {RidersRightOnRed:N0} approaches where riders turn right on red (#711, signal 5.18), {ConflictLines:N0} movements and {ConflictPairs:N0} pairs for the debug trails and movers (each green start's and end's tightest)), {Poles:N0} poles ({PolesRejected:N0} with no clear spot{(MainPolesBlocked.Count > 0 ? $"; {MainHeadsLeft:N0} main heads on the approach's left for want of a spot on its right, {MainHeadsNear:N0} on the clear spot nearest it, {MainHeadsNone:N0} with none (#1709); main poles by what blocked them: " + string.Join(", ", MainPolesBlocked.Select(kv => $"{kv.Key} x{kv.Value}")) : "")}, {SignsOnPoles:N0} priority signs on them), overhead heads (#1037) on {OverheadArms:N0} mast arms, {OverheadRefugeArms:N0} from refuges, {OverheadPortals:N0} portals, {OverheadSpans:N0} span wires ({OverheadsRejected:N0} with nothing to stand on), {(FarSideArms + FarSideNoCorner > 0 ? $"far-side mast arms (#2223) {FarSideArms:N0} with {FarSideHeads:N0} heads ({FarSideOnCorner:N0} on a corner's walkers' pole, {FarSideOwnLeft:N0} BRT approaches with their own left-arrow head, {FarSideTransit:N0} with a transit pair, {FarSideAcrossT:N0} across a T, {FarSideOutOfRange:N0} outside OTM Book 12's 12-55 m past the line; {FarSideNoCorner:N0} approaches with no clear far corner, {FarSideNoHeads:N0} with no head in reach, {FarSideHeadsOutOfReach:N0} heads past an arm's reach, {FarSideNoTurnOnRed:N0} NO RIGHT TURN ON RED plates on their poles, {FarSideStopHere:N0} STOP HERE ON RED signs at the line ({FarSideStopHereNoRoom:N0} with no clear spot, #2438); cycles (#2246): {SharedPermissive:N0} junctions permissive only, {SharedProtected:N0} with protected turns ({SharedDualLefts:N0} dual-left arrows, {SharedAdvanceLefts:N0} advance arrows, {SharedRightArrows:N0} right arrows), {SharedBrtJunctions:N0} BRT junctions with {SharedBrtLefts:N0} protected-only left heads), " : "")}gantries of lane signs with heads in them (#1110) {GantriesSitg:N0} from SITG and {GantriesRule:N0} by the rule ({GantrySigns:N0} signs, {GantrySignsOsm:N0} of them named by OSM's destinations; {GantriesRejected:N0} wanted with no clear ground for a post), {CoreLines:N0} lines through the cores{(CoreLinesLeftOut + BikeMarksLeftOut > 0 ? $" ({CoreLinesLeftOut:N0} guides and {BikeMarksLeftOut:N0} riders' marks left out by the profile, #2441)" : "")}, {BikeCrossings:N0} bike lanes through them ({BikeRightTurns:N0} right-turn bike lanes round the corner, #1165), {PathCrossings:N0} path crossings ({PathsCarried:N0} ends carried to the kerb, {PathsCrossingInCorner:N0} of them crossing another in a corner: left to it), {PathsThrough:N0} paths carried along a kerb, {CornersLanded:N0} corners a path crossing ends on; paths for traffic (JPTH) {Paths:N0} ({PathRides:N0} riders' ways from path to path), left out {PathsLeftOut:N0}; merged cores written {MergedAt.Count:N0} (of {MergedAt.Sum(m => m.Nodes):N0} nodes{(MergedAt.Count > 0 ? "; at " + string.Join(" ", MergedAt.GroupBy(m => m.Nodes).OrderBy(g => g.Key).SelectMany(g => g.OrderBy(m => m.At.X).Take(4)).Select(m => string.Create(CultureInfo.InvariantCulture, $"{m.At.X:F0},{m.At.Y:F0}x{m.Nodes}"))) : "")}), streets under them {InnerEmptied:N0}; roundabouts written whole {RingsAt.Count:N0}{(RingsAt.Count > 0 ? " (at " + string.Join(" ", RingsAt.OrderBy(v => v.X).Take(8).Select(v => string.Create(CultureInfo.InvariantCulture, $"{v.X:F0},{v.Y:F0}"))) + ")" : "")} (#854)")
             + string.Create(CultureInfo.InvariantCulture, $"\n      trams (#1057): {TramPaths:N0} tram paths through {TramCores:N0} cores ({TramLitPaths:N0} at lights, {TramGroups:N0} tram groups, {TramLanes:N0} tram lanes on approaches ({TramStopLines:N0} with their stop line across the track, #1155), {TramPolesOwn:N0} tram heads on a pole of their own right of the track), {TramWaysLeftOut:N0} tracks through a core not from one arm to another; {TramStops:N0} tram stop signs; tram groups leading the cars starting after them: {TramLeads:N0} by 1-3 s, {TramLeadsLong:N0} by 3 s or more, {TramNoLead:N0} not at all ({TramLeadsDropped:N0} junctions not timed with their tram leads: of those {TramTimedShort:N0} timed for a 26 m tram, {TramUntimed:N0} with their trams out of the conflict times{(TramUntimedAt.Count > 0 ? " at " + string.Join(" ", TramUntimedAt.Select(v => string.Create(CultureInfo.InvariantCulture, $"{v.X:F0},{v.Y:F0}"))) : "")}){(TramNoLeadAt.Count > 0 ? " (at " + string.Join(" ", TramNoLeadAt.Select(v => string.Create(CultureInfo.InvariantCulture, $"{v.X:F0},{v.Y:F0}"))) + ")" : "")}")
             + string.Create(CultureInfo.InvariantCulture, $"\n      bus lanes at the lights (#1107): {BusGroups:N0} bus transit groups ({BusPolesOwn:N0} heads on a pole of their own, {BusHeadsNone:N0} approaches with no pole for them); leading the cars starting after them: {BusLeads:N0} by 1-3 s, {BusLeadsLong:N0} by 3 s or more, {BusNoLead:N0} not at all{(BusNoLeadAt.Count > 0 ? " (at " + string.Join(" ", BusNoLeadAt.Select(v => string.Create(CultureInfo.InvariantCulture, $"{v.X:F0},{v.Y:F0}"))) + ")" : "")}; {BusLeadsDropped:N0} junctions not timed with their leads")
             + string.Create(CultureInfo.InvariantCulture, $"\n      bus stops (#2064, #2071): {BusStops:N0} totems, {BusStopsUnplaced:N0} stops with no carriageway or no clear spot beside them; {StopShelters:N0} shelters, {StopBenches:N0} benches, {StopBins:N0} bins; tram platforms {TramPlatforms:N0} ({TramPlatformsNoRoom:N0} stops with no room beside the track)")
@@ -69,7 +71,7 @@ public static partial class TileRewriter
     }
 
     /// <summary>A polyline (x, y, z per point) with a point added at each distance along it (plan metres) where none lies within 0.2 m.</summary>
-    private static float[] WithPointsAt(float[] points, IEnumerable<double> distances)
+    internal static float[] WithPointsAt(float[] points, IEnumerable<double> distances)
     {
         var list = new List<float>(points);
         foreach (double d in distances.OrderByDescending(x => x))
@@ -449,6 +451,22 @@ public static partial class TileRewriter
             list.InsertRange(first, pieces);
             finalPieces[whole] = pieces;
         }
+        // a street piece's junction end: its yield bit and its control (#2231)
+        static (bool Yield, RoadEndControl? Control) JunctionEnd(StreetPiece sp)
+        {
+            var at = sp.Piece.Attributes;
+            return sp.TowardJunction ? (at.Has(RoadAttrFlags.YieldAtEnd), at.EndControl) : (at.Has(RoadAttrFlags.YieldAtStart), at.StartControl);
+        }
+        // the piece's attributes with a removed piece's junction end on its own junction end (none carried: its own)
+        static RoadAttributes? Carried(StreetPiece sp, (bool Yield, RoadEndControl? Control)? end)
+        {
+            if (end is not { } e) return null;
+            var at = sp.Piece.Attributes;
+            var bit = sp.TowardJunction ? RoadAttrFlags.YieldAtEnd : RoadAttrFlags.YieldAtStart;
+            var flags = e.Yield ? at.Flags | bit : at.Flags & ~bit;
+            return sp.TowardJunction ? at with { Flags = flags, EndControl = e.Control } : at with { Flags = flags, StartControl = e.Control };
+        }
+
         static RoadSegment Copy(RoadSegment s, float[] points, RoadAttributes? attributes = null) => new()
         {
             Class = s.Class, Surface = s.Surface, Flags = s.Flags, Width = s.Width, Points = points, Attributes = attributes ?? s.Attributes,
@@ -607,6 +625,8 @@ public static partial class TileRewriter
                     // cut off the junction end, piece by piece, each at the mouth's station along the axis (a street run on through a
                     // node has a gap there, today's cap for that node: lengths alone cut that much too far)
                     var byWhole = new Dictionary<RoadSegment, List<RoadSegment>>(ReferenceEqualityComparer.Instance);
+                    // a piece wholly under the mouth goes; its junction end (yield bit, #2231 control) passes to the piece left nearest
+                    (bool Yield, RoadEndControl? Control)? carried = null;
                     foreach (var sp in street)
                     {
                         var v = sp.Piece.Points;
@@ -617,14 +637,15 @@ public static partial class TileRewriter
                         if (sNear >= mouth - 0.01)
                         {
                             // past a node the street was cut back for (today's cap there): run on back to the mouth
-                            if (sNear > mouth + 0.05 && RunOn(a, sp, sNear, mouth) is { } on) { pieces[at] = Copy(sp.Piece, on); touched.Add(sp.Link); }
+                            if (sNear > mouth + 0.05 && RunOn(a, sp, sNear, mouth) is { } on) { pieces[at] = Copy(sp.Piece, on, Carried(sp, carried)); touched.Add(sp.Link); }
+                            else if (carried is not null) { pieces[at] = Copy(sp.Piece, sp.Piece.Points, Carried(sp, carried)); touched.Add(sp.Link); }
                             break;
                         }
                         double len = sp.Length, left = mouth - sNear;
                         touched.Add(sp.Link);
-                        if (len <= left + 0.05) { pieces.RemoveAt(at); continue; }
+                        if (len <= left + 0.05) { carried ??= JunctionEnd(sp); pieces.RemoveAt(at); continue; }
                         var points = sp.TowardJunction ? StreetPlanner.Slice(sp.Piece, 0, len - left) : StreetPlanner.Slice(sp.Piece, left, double.PositiveInfinity);
-                        pieces[at] = Copy(sp.Piece, points);
+                        pieces[at] = Copy(sp.Piece, points, Carried(sp, carried));
                         break;
                     }
                     // (a link the mouth passes whole goes: it lies under the core)
@@ -667,8 +688,9 @@ public static partial class TileRewriter
             var far = sp.TowardJunction ? StreetPlanner.Slice(sp.Piece, 0, len - at) : StreetPlanner.Slice(sp.Piece, at, double.PositiveInfinity);
             if (near.Length < 6 || far.Length < 6) return null;
             var a = sp.Piece.Attributes;
-            var nearPiece = Copy(sp.Piece, near, a with { Flags = a.Flags & ~(sp.TowardJunction ? RoadAttrFlags.YieldAtStart : RoadAttrFlags.YieldAtEnd) });
-            var farPiece = Copy(sp.Piece, far, a with { Flags = a.Flags & ~(sp.TowardJunction ? RoadAttrFlags.YieldAtEnd : RoadAttrFlags.YieldAtStart) });
+            // (#2231: an end's control goes with its yield bit)
+            var nearPiece = Copy(sp.Piece, near, a.Cut(keepsStart: !sp.TowardJunction, keepsEnd: sp.TowardJunction));
+            var farPiece = Copy(sp.Piece, far, a.Cut(keepsStart: sp.TowardJunction, keepsEnd: !sp.TowardJunction));
             var pieces = PiecesOf(sp.Whole).ToList();
             int i = pieces.FindIndex(x => ReferenceEquals(x, sp.Piece));
             pieces.RemoveAt(i);
@@ -775,7 +797,31 @@ public static partial class TileRewriter
                         if (e - f < 0.05) continue;
                         var (pf, pe) = sp.TowardJunction ? (to - e, to - f) : (f - from, e - from);
                         int n = t.Strips.Count;
-                        into.Add(RoadPaint.AlongTransition(rt, (sp.TowardJunction ? l.Boundary : n - l.Boundary) + leftAdded, l.Type, l.Rgba, l.Width, l.Dash, l.Gap,
+                        int boundary = (sp.TowardJunction ? l.Boundary : n - l.Boundary) + leftAdded;
+                        if (l.OffsetTo is { } offTo)
+                        {
+                            // an easing line (#2381, an edge line onto the road's own): free, its points between the line at each end's offset
+                            double OffAt(double s) => l.Offset + (offTo - l.Offset) * Math.Clamp((s - l.From) / Math.Max(1e-6, l.To - l.From), 0, 1);
+                            float o0 = (float)(sp.TowardJunction ? OffAt(f) : -OffAt(f)), o1 = (float)(sp.TowardJunction ? OffAt(e) : -OffAt(e));
+                            var v0 = RoadPaintGeometry.AlongTransition(rt, boundary, o0, (float)pf, (float)pe);
+                            var v1 = RoadPaintGeometry.AlongTransition(rt, boundary, o1, (float)pf, (float)pe);
+                            if (v0.Length != v1.Length || v0.Length < 6) continue;
+                            // (the piece runs pf to pe; at f's end the offset is o0 whichever way: toward the junction pf is e's end)
+                            var run = new double[v0.Length / 3];
+                            for (int k = 1; k < run.Length; k++)
+                                run[k] = run[k - 1] + Math.Sqrt(Math.Pow(v0[k * 3] - v0[k * 3 - 3], 2) + Math.Pow(v0[k * 3 + 2] - v0[k * 3 - 1], 2));
+                            var v = new float[v0.Length];
+                            for (int k = 0; k < run.Length; k++)
+                            {
+                                double g = run[^1] > 1e-6 ? run[k] / run[^1] : 0;   // 0 at pf, 1 at pe
+                                double toF = sp.TowardJunction ? 1 - g : g;           // 0 at f's end, 1 at e's
+                                for (int c = 0; c < 3; c++) v[k * 3 + c] = (float)(v0[k * 3 + c] + (v1[k * 3 + c] - v0[k * 3 + c]) * toF);
+                            }
+                            into.Add(new RoadPaint { Shape = PaintShape.Polyline, Type = l.Type, Rgba = l.Rgba, Width = l.Width, Dash = l.Dash, Gap = l.Gap, Vertices = v });
+                            stats.Lines++;
+                            continue;
+                        }
+                        into.Add(RoadPaint.AlongTransition(rt, boundary, l.Type, l.Rgba, l.Width, l.Dash, l.Gap,
                             sp.TowardJunction ? l.Offset : -l.Offset, pf, pe));
                         stats.Lines++;
                     }

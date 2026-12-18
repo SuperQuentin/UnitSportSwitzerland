@@ -24,6 +24,9 @@ public sealed class GridUnits : IUnits
     public double AngleDeg { get; }
     public double CellM { get; }
 
+    /// <summary>Switzerland's: a design's own rules come from the build's <c>TileRewriter.Options.Rules</c> (#2265).</summary>
+    public RulesProfile Rules(TileId id) => RulesProfile.Switzerland;
+
     private readonly double _cos, _sin;
 
     public GridUnits(double originX, double originY, double angleDeg, double cellM)
