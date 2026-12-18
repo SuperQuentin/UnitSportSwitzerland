@@ -156,6 +156,16 @@ public sealed class GameSettings
     /// <summary>No hover tilts, pops or ambient animation in the menus (#1135): plain fades only.</summary>
     public bool ReduceMotion { get; set; }
 
+    /// <summary>The best concert pogo combo, kept between sessions (#2501): a new best plays a special move (<c>concert/sing-along</c>).</summary>
+    public int PogoBest { get; set; }
+
+    /// <summary>Keeps a new best pogo combo: written alone into the file (a command-line run's other values stay out), never in a test run (#1411).</summary>
+    public static void SavePogoBest(int best)
+    {
+        Current.PogoBest = best;
+        if (!TestRun) SaveOnly(nameof(PogoBest), System.Text.Json.Nodes.JsonValue.Create(best)!);
+    }
+
     /// <summary>
     /// Generate the terrain there is no data for, blended into the real tiles beside it
     /// (<see cref="Terrain.FallbackChunkSource"/>). Off leaves void past the real region; offline on a
@@ -461,6 +471,9 @@ public sealed class GameSettings
 
     /// <summary>The item in hand is put away after a few idle seconds (#1369, <see cref="Items.ItemController.AutoHolsterSeconds"/>).</summary>
     public bool AutoHolster { get; set; } = true;
+
+    /// <summary>A gun's sights drift lightly and a gun new to the player is out of adjustment; off is every gun always centred, the clicks neither used nor changed and kept for when it is on again (#2498, "Sight drift: light / off").</summary>
+    public bool SightDrift { get; set; } = true;
 
     /// <summary>The on-foot camera over the left shoulder instead of the right; <c>swap_shoulder</c> flips it in game (#460).</summary>
     public bool LeftShoulder { get; set; }

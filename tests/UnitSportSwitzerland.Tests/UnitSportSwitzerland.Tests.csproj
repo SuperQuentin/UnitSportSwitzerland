@@ -147,6 +147,12 @@
     <Compile Include="..\..\src\Core\EarthSaves.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Core\TrueNorth.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Avatar\DancePick.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Avatar\DanceTempo.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Audio\Cd\SongMood.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Concert\VocalMap.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Concert\StageGuest.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Concert\LeadGaze.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Concert\ShotPicker.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Items\RadioLoudness.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Items\RadioFocus.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Concert\ConcertAcoustics.cs" Link="Game\%(Filename)%(Extension)" />
@@ -201,6 +207,8 @@
     <!-- #1632 G2 C6: a leaf's lake cut at its edges (Godot maths only) -->
     <Compile Include="..\..\src\Terrain\Earth\LeafWaterClip.cs" Link="Game\Leaves\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Items\ItemId.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Items\Fass90.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Items\Weapons.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Items\TelescopeOptics.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Items\TelescopeTargets.cs" Link="Game\%(Filename)%(Extension)" />
     <!-- the Adventure layer's progress store, events and quests (#1223) -->
@@ -646,8 +654,11 @@
     <Compile Include="..\..\src\ShootingRange\TargetFace.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\ShootingRange\RangeParts.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\ShootingRange\RangeSeries.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\ShootingRange\RangeProgramme.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\ShootingRange\RangeBook.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\ShootingRange\RangeAim.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\ShootingRange\RangeZero.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Items\GunSerial.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\tools\RangeSight\LanePlanner.cs" Link="Tools\%(Filename)%(Extension)" />
     <Compile Include="..\..\tools\TerrainPreprocessor\ShootingRangeMatcher.cs" Link="Tools\%(Filename)%(Extension)" />
     <EmbeddedResource Include="..\..\src\ShootingRange\shooting_ranges.tsv.gz" LogicalName="shooting_ranges.tsv.gz" WithCulture="false" />

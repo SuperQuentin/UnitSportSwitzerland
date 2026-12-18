@@ -87,6 +87,9 @@ public sealed class CdAnalysis
     /// </summary>
     [JsonIgnore] internal long HardCache = -1;
 
+    /// <summary>The mood of each section (#2501, <see cref="SongMoodReader"/>), worked out on first use and kept; never stored or sent.</summary>
+    [JsonIgnore] internal SongMood[]? MoodTable;
+
     /// <summary>The decoded envelope, decoded once and kept (no allocation after the first call).</summary>
     public byte[] EnvBytes()
     {

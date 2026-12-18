@@ -16,6 +16,23 @@ Character menu (P on foot, or Start › Character), Look tab, scroll to "Saved l
 - [ ] Run `tools/refsheet/.venv/Scripts/python tools/refsheet/refsheet.py <name> <photo> --install` with the menu closed, then open it → the installed look is listed and Apply works; with it open on another tab, switching back re-reads the file
 - [ ] A long name (24 characters) and a name that exists → the row does not overflow; saving over it asks first
 
+## Fass 90 (draft PR [#2493](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2493), [#2489](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2489))
+
+In a window, Cartoon then PS1, `/give` any Fass 90 (or search "Fass 90" in the catalogue):
+- [ ] Aim with the olive Fass 90 in first person → the rear ring and the front sight sit on the crosshair, the picture is not hidden by the gun
+- [ ] Aim with a precision one → the scope view as the hunting rifle's; fire, lie at a range lane → the muzzle flash and the shot start at the barrel's end
+- [ ] Third person, walking, aiming and lying at a lane → both hands on the grip and the handguard, nothing through the body
+- [ ] Aim a precision Fass 90 or the hunting rifle (mouse, pad, touch), at 16:9 and ultrawide and in a narrow window → one round scope picture, the crosshair on the spot the shot lands, readable on sky and on forest; binoculars still show two circles; in a headset nothing new appears
+- [ ] On a pad and in a headset → grabbing and holding it feels the same size as the other guns; the pink, orange and white ones read well outdoors
+
+## Concerts: dancing in time with what is heard, moods ([#2501](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2501), part A)
+
+At a concert with a CD that has a vocal analysis:
+- [ ] Stand 100 m from the PA, dance (E) and watch another dancer and the stage's artists → the bodies land on the beat you hear, not 0.3 s before it; walk towards the stage and back: nothing jumps.
+- [ ] Dance to a song whose tempo is under 70 or over 150 bpm → nobody runs a slow sway at double speed or a fast pump at half; moves do not repeat twice in a row.
+- [ ] A sad (minor, slow) verse then a loud chorus → faces go from sad brows and shut eyes on long notes to a grin; the lead singer's lips still follow the voice.
+- [ ] The artists on stage dance the song's own style (a rock song at an electronic night) and calm down in quiet parts.
+
 ## First person: the face mirror (PR [#2497](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2497), [#2495](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2495))
 
 In a window, first person, a Faces page of the emote wheel (hold B):
@@ -2105,6 +2122,29 @@ The London store republished after #2443, Cartoon, `--date 2027-07-15 --time 13`
 - [ ] Walk across a merged arm: one crosswalk per arm, the median's kerb no wall to step over.
 - [ ] Ride a bike along Upper Queen Street or Pond Mills Road: painted bike lanes; elsewhere no bike path that OSM does not map.
 
+## Shooting ranges: gun serial numbers and sight correction (PR [#2500](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2500), [#2498](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2498))
+
+At a real range (a window, Cartoon, then PS1), with the lent gun and with a pistol or rifle of your own:
+- [ ] Open the inventory and hover a gun → its number ("No. XXXX-XXXX-XXXX") in the details and the tooltip; two pistols have two numbers; drop one, pick it up again → the same number
+- [ ] Take a lane and fire a few sighting shots with no clicks → the group is 6 to 9 rings off the middle and the monitor says which way ("Group: 7 right, 4 down of centre"); the first shot may miss the card: "Last shot off the card, high right"
+- [ ] Click the other way with the arrows (pad: the D-pad; VR: the right stick) → one ring a click, a small tick and a short rumble, "Sights: 7 left, 4 up", the group centres; the phone does not come out on Up, the emote wheel does not open on D-pad up
+- [ ] Get up, walk away, take the same lane again → the sights are as you left them; take it with another gun → that one is fully out again
+- [ ] Come back after 10 minutes, or from another range → "Sights may have moved" in amber on the group line and the group is 1 to 2 rings off; stay 20 minutes at a lane → about a ring; a scored series is never changed under you
+- [ ] Settings > Gameplay > Sight drift: Off → a new gun hits where you aim, the clicks still work
+- [ ] The 4 key rows in the lane's key list read well on the pad and in the headset; the monitor's extra lines fit the panel on a small window and in VR
+
+## Shooting ranges: the Swiss programmes (PR [#2517](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2517), [#2499](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2499))
+
+At a real 300 m range and a real 25 m one (Petit-Lancy, `--at 2497509,1117037`), a window, Cartoon, then PS1:
+- [ ] G (pad: X; VR: the left X; phone: the button) goes round "Obligatorisches Programm", "Feldschiessen" and the free series in the region's language; at 50 m there is nothing to choose
+- [ ] With a gun never sighted in the monitor says so before the start; with the hunting rifle the range lends a Fass 90 on the first go and starts on the second
+- [ ] Shoot the compulsory programme at 300 m with care, then the Feldschiessen → passed, with a card or a wreath; the target changes from the black A5 to the green bust on the lane, the neighbours keep theirs
+- [ ] A rapid string: "Anschlagen" (French or Italian in those regions, English beside it), "Feuer", the 10 s calls, the last 5 counted; time enough to aim each shot without hurry? The hits come up only at the end
+- [ ] The pistol: "Sind Sie bereit?", "Achtung", 7 s, "Feuer", "Halt"; shot standing, the sight sways more than lying and the breath helps less → with care a card is usually but not always earned; hurried, about 150 of 200
+- [ ] After each pistol shot the sight picture flips up and a little right and settles within a second or two → a player sees it and learns to wait; shooting fast visibly costs points (keyboard and mouse, pad; in VR the same jump on the monitor's dot)
+- [ ] The bust is easy to aim at through the sight in fog, at dusk and in PS1; nothing on the cards flickers
+- [ ] VR: the command at the top of the panel is seen while aiming, and the result sheet is readable
+
 ## Ontario 400-series interchange ([#2488](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2488))
 
 In a window on the test region (`--frame flat --chunks <region> --origin 2912000,1331000`), Cartoon, `--date 2027-07-15 --time 12`:
@@ -2158,3 +2198,24 @@ With a layout file of your own (`/building`, or `tools/building.sh edit <egid> <
 - [ ] On a server whose folder holds the file, two players enter the building → both see the same rooms, furniture and decor, and nobody walks through a wall
 - [ ] An exported build with the file in its pack → the custom interior, not the generated one
 - [ ] In VR and in the PS1 and Realistic styles, look at the decor (curtains, paintings, rugs, aquarium, plants) → no flicker, nothing floating or sunk into a wall
+
+## Sing along, the corner cue, special moves (PR [#2512](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2512), [#2501](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2501))
+
+In a window with a pad and in VR, at a show:
+
+- [ ] Pick Sing on the emote wheel's first page, with the song on → the microphone comes to the mouth, the body dances to the music, the lips sing the CD's line, the mic lowers between phrases
+- [ ] In VR the same wheel starts it → the microphone in the right hand looks right from the eye (not through the face), no mirror
+- [ ] Third person, camera behind the singer → the face mirror is up with the microphone in it; swing the camera round the front → it goes (no flicker)
+- [ ] Jump on the beat twice → a soft glow in the top right corner pulses with the beat, gold or green; stop → gone within about 2 s; first jump alone shows nothing; with Reduce motion it does not pulse
+- [ ] Pad: the beat-jump feel with the corner cue only (no ring) is judgeable
+- [ ] Beat your best combo from x8 → a spin jump, star jump, knee slide or a break move on the next bar with sparkles, then back to what you were doing, combo kept; another player sees it
+- [ ] A touch screen: the mirror and the microphone arm do not hide the on-screen buttons
+
+## Concerts: the stage guest, the singer's cameras and key light ([#2501](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2501), part C)
+
+At a concert, a song that is mostly sung, in Cartoon and in PS1:
+- [ ] Watch the program camera (the screens) through a sung verse and a chorus → many shots on the singer (face, bust, full figure), never the same shot twice in a row, cuts on bars; an instrumental part goes wide again.
+- [ ] The singer's face is readable on the screens (eyes, mouth) while they sing, the LED wall is not washed out.
+- [ ] Walk onto the deck during a sung part and hold the Sing emote → over a few seconds a follow spot finds you, some (not all) cameras frame you alone or with the lead; step off or stop singing and it lets go gradually, no flicker when you do a special move.
+- [ ] The lead singer turns to you: eyes first, then the head, then the body, with now and then a look back at the crowd; no twisted neck. Check it from the other side of the deck and from a second player's window: the same shots, same turn.
+- [ ] Two players singing on the deck at once → the spot and cameras do not jump between them every second.

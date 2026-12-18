@@ -126,6 +126,9 @@ public partial class CdLibrary : Node
     public IReadOnlyDictionary<int, CdInfo> Personal => _personal;
 
     /// <summary>A CD by id, shared or personal; null when this peer does not know it.</summary>
+    /// <summary>A check's CD (read from a copy of a library) made findable by its id, so the groove and the vocal are read for it as for a burnt one.</summary>
+    internal void AddForCheck(CdInfo cd) => _all[cd.Id] = cd;
+
     public CdInfo? Find(int id) => id < 0 ? _personal.GetValueOrDefault(id) : _all.GetValueOrDefault(id);
 
     /// <summary>The Ogg of one of this player's own CDs, or null.</summary>

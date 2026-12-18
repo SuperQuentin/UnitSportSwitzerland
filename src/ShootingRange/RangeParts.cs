@@ -95,7 +95,7 @@ public static class RangeParts
     public static void AddFrame(RangeMesh m, List<(Vector3, Vector3)> solids, TargetType type, double x, double yGround, double faceHeight, bool both, bool detail)
     {
         var face = TargetFace.Of(type);
-        float half = (float)face.CardHalf, cy = (float)(yGround + faceHeight), top = cy + half + 0.12f, bottom = (float)yGround - 0.4f;
+        float half = (float)face.HalfWidth, tall = (float)face.HalfHeight, cy = (float)(yGround + faceHeight), top = cy + tall + 0.12f, bottom = (float)yGround - 0.4f;
         float bz = both ? 0f : -0.035f, gap = both ? 0.035f : 0.035f;
         float px = (float)x;
         // the posts, either side of the card
@@ -107,7 +107,7 @@ public static class RangeParts
             solids.Add((c, size));
         }
         // the backing board, then the face
-        m.Box(new Vector3(px, cy, bz), new Vector3(half * 2 + 0.06f, half * 2 + 0.06f, 0.05f), Timber);
+        m.Box(new Vector3(px, cy, bz), new Vector3(half * 2 + 0.06f, tall * 2 + 0.06f, 0.05f), Timber);
         var geo = FaceGeometry(type, detail);
         m.Append(geo, new Transform3D(Basis.Identity, new Vector3(px, cy, bz + gap)));
         if (both) m.Append(geo, new Transform3D(new Basis(Vector3.Up, Mathf.Pi), new Vector3(px, cy, bz - gap)));
@@ -121,10 +121,14 @@ public static class RangeParts
         lock (Faces)
         {
             if (Faces.TryGetValue((type, detail), out var cached)) return cached;
+            if (type is TargetType.B4 or TargetType.RapidPistol) return Faces[(type, detail)] = type == TargetType.B4 ? FieldFace() : RapidFace();
             var f = TargetFace.Of(type);
             var g = new RangeMesh();
-            int seg = detail ? 12 : 8;
-            double w = detail ? (type == TargetType.Rifle300 ? 0.004 : type == TargetType.Pistol ? 0.0015 : 0.0004) : 0;
+            // the A5 hangs on a held lane alone and is looked at through the sight: round, on the ordinance's white
+            bool a5 = type == TargetType.A5;
+            var Card = a5 ? White : RangeParts.Card;
+            int seg = a5 ? 48 : detail ? 12 : 8;
+            double w = detail ? (type is TargetType.Rifle300 or TargetType.A5 ? 0.004 : type == TargetType.Pistol ? 0.0015 : 0.0004) : 0;
             var bands = new List<(double R0, double R1, Color C)>();
             double r = 0;
             for (int i = 0; i < f.RingRadii.Count; i++)
@@ -155,6 +159,107 @@ public static class RangeParts
             return Faces[(type, detail)] = g;
         }
     }
+
+    // ---- the programmes' cards (#2499) ---------------------------------------------------------------------------------------------------
+
+    // warmer than they are to look like: most ranges fire north to south or near it, the faces stand in the shade and its light is blue (Card above is as warm)
+    private static readonly Color White = Matte(1.00f, 0.95f, 0.72f), FieldGround = Matte(0.88f, 0.83f, 0.62f), CamoGrey = Matte(0.66f, 0.63f, 0.46f), CamoOlive = Matte(0.50f, 0.49f, 0.24f),
+        BustGreen = Matte(0.10f, 0.20f, 0.07f), FieldLine = Matte(0.32f, 0.34f, 0.30f), RapidLine = Matte(0.55f, 0.55f, 0.55f);
+
+    /// <summary>What lies on a card lies this far in front of what is under it, m: past what <c>--zfightcheck</c> calls a flicker (8 mm).</summary>
+    private const float Layer = 0.009f;
+
+    private static void Sheet(RangeMesh g, double halfWidth, double halfHeight, int layer, Color c)
+    {
+        float w = (float)halfWidth, h = (float)halfHeight, z = layer * Layer;
+        g.Quad(new(-w, -h, z), new(w, -h, z), new(w, h, z), new(-w, h, z), Vector3.Back, c);
+    }
+
+    /// <summary>A convex outline, filled.</summary>
+    private static void Patch(RangeMesh g, IReadOnlyList<(double X, double Y)> p, int layer, Color c)
+    {
+        Vector3 V(int i) => new((float)p[i].X, (float)p[i].Y, layer * Layer);
+        for (int i = 2; i < p.Count; i++) g.Tri(V(0), V(i - 1), V(i), Vector3.Back, c);
+    }
+
+    private static void Ring(RangeMesh g, double radius, double halfWidth, int layer, Color c)
+    {
+        const int seg = 48;
+        var up = new Vector3(0, 0, layer * Layer);
+        for (int s = 0; s < seg; s++)
+        {
+            double a0 = s * Math.Tau / seg, a1 = (s + 1) * Math.Tau / seg;
+            g.Quad(Pt(radius - halfWidth, a0) + up, Pt(radius + halfWidth, a0) + up, Pt(radius + halfWidth, a1) + up, Pt(radius - halfWidth, a1) + up, Vector3.Back, c);
+        }
+    }
+
+    /// <summary>The field target B4: the camouflage on its grey ground, the bust, the zones' lines.</summary>
+    private static RangeMesh FieldFace()
+    {
+        var f = TargetFace.Of(TargetType.B4);
+        var g = new RangeMesh();
+        Sheet(g, f.HalfWidth, f.HalfHeight, 0, FieldGround);
+        Sheet(g, TargetFace.CamouflageHalf, TargetFace.CamouflageHalf, 1, CamoGrey);
+        foreach (var patch in TargetFace.Camouflage) Patch(g, patch, 2, CamoOlive);
+        // the bust is not convex: its body without the head's two upper corners, and the head
+        var b = TargetFace.Bust;
+        Patch(g, [b[0], b[1], b[2], b[3], b[6], b[7]], 3, BustGreen);
+        Patch(g, [b[3], b[4], b[5], b[6]], 3, BustGreen);
+        foreach (double r in f.RingRadii) Ring(g, r, 0.002, 4, FieldLine);
+        return g;
+    }
+
+    /// <summary>The 25 m rapid-fire target: the tall black on its white card, the zones' lines in it.</summary>
+    private static RangeMesh RapidFace()
+    {
+        var f = TargetFace.Of(TargetType.RapidPistol);
+        var g = new RangeMesh();
+        Sheet(g, f.HalfWidth, f.HalfHeight, 0, White);
+        Sheet(g, TargetFace.RapidWidth / 2, TargetFace.RapidHeight / 2, 1, Black);
+        for (int value = 10; value >= 6; value--)
+        {
+            var line = TargetFace.RapidOutline(value);
+            for (int i = 0; i < line.Length; i++)
+            {
+                var (ax, ay) = line[i];
+                var (bx, by) = line[(i + 1) % line.Length];
+                // a line along the black's own edge is the edge
+                if (Math.Abs(ax) >= TargetFace.RapidWidth / 2 - 1e-6 && Math.Abs(bx) >= TargetFace.RapidWidth / 2 - 1e-6) continue;
+                double dx = bx - ax, dy = by - ay, l = Math.Sqrt(dx * dx + dy * dy);
+                if (l < 1e-6) continue;
+                float nx = (float)(dy / l * 0.001), ny = (float)(-dx / l * 0.001), z = 2 * Layer;
+                g.Quad(new((float)ax - nx, (float)ay - ny, z), new((float)ax + nx, (float)ay + ny, z), new((float)bx + nx, (float)by + ny, z), new((float)bx - nx, (float)by - ny, z), Vector3.Back, RapidLine);
+            }
+        }
+        return g;
+    }
+
+    /// <summary>
+    /// A programme's card to hang over a lane's own (<paramref name="lane"/>), its middle at the origin: the face, on a board of its own where the lane's card would show past it
+    /// (the tall rapid-fire target over the square pistol one).
+    /// </summary>
+    public static RangeMesh HungCard(TargetType type, TargetType lane)
+    {
+        var (f, under) = (TargetFace.Of(type), TargetFace.Of(lane));
+        var g = new RangeMesh();
+        float z = 0;
+        if (NeedsBoard(type, lane))
+        {
+            // a hair narrower than the lane's board, so that no two sides lie in one plane
+            g.Box(new Vector3(0, 0, Layer * 2), new Vector3((float)Math.Max(f.HalfWidth, under.HalfWidth) * 2 + 0.05f, (float)Math.Max(f.HalfHeight, under.HalfHeight) * 2 + 0.06f, Layer * 4), Timber);
+            z = Layer * 5;
+        }
+        g.Append(FaceGeometry(type, true), new Transform3D(Basis.Identity, new Vector3(0, 0, z)));
+        return g;
+    }
+
+    private static bool NeedsBoard(TargetType type, TargetType lane) => TargetFace.Of(type).HalfWidth < TargetFace.Of(lane).HalfWidth || TargetFace.Of(type).HalfHeight < TargetFace.Of(lane).HalfHeight;
+
+    /// <summary>How far in front of the lane's own face a programme's card hangs, m.</summary>
+    public const float HungAt = 0.012f;
+
+    /// <summary>How far in front of the lane's own face the marks on a hung card lie, m: past its board and everything on it.</summary>
+    public static float HungMarks(TargetType type, TargetType lane) => HungAt + Layer * ((NeedsBoard(type, lane) ? 5 : 0) + type switch { TargetType.B4 => 5, TargetType.RapidPistol => 3, _ => 1 });
 
     private static Vector3 Pt(double r, double a) => new((float)(r * Math.Cos(a)), (float)(r * Math.Sin(a)), 0);
 

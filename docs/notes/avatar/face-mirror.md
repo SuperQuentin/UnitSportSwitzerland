@@ -52,3 +52,7 @@
   a plain figure; `--style ps1`, `--time 23`): the window's slide, linger, re-pick, hidden HUD, third person and a
   ride, the cull masks and layers, the face still in the picture while walking, gestures and dances framed; in a window the pictures `1_rest`, `2_slide_in`, `3_up_<face>`, `4_slide_out`,
   `5_gone`, `6_walk_<n>`, `7_<emote>` (each with `_view`, the picture alone) in `dir`.
+
+## Singing along (#2501)
+
+It also comes up for the Sing emote (`concert/sing-along`) while the player's own face is not seen: first person always, third person while the camera is over 100 deg round the back of the head (back under 80 deg: `FaceMirrorWindow.FaceHidden`, tier 0). A singer is `Subject.Face` first (`FootPlayer.FaceMirrorSubject`), though Sing is a dance emote: the body framing is for the other dances, the microphone already hides the singer's body. The figure, its microphone and head effects are put on the extra `OwnBody.MirrorLayer` (bit 13) while it is up, and the mirror's camera draws that layer and `OwnBody.Layer` only, so the world is not rendered a second time. The face picture is wider and reaches lower (`MicWidth`, `MicDrop`, eased by `_micMix`) for the microphone's grille and the hand under the chin; the body picture needs no change. The mirror is built for it from third person too (`FaceMirrorSingAllowed`). Not in VR. A picked face's, a gesture's and a dance's rules are unchanged.

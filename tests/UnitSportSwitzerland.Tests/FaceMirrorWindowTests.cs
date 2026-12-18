@@ -93,4 +93,33 @@ public class FaceMirrorWindowTests
         Run(w, 1, held: true, allowed: false);
         Assert.False(w.Active);
     }
+
+    [Fact]
+    public void The_face_is_hidden_from_behind_and_seen_from_in_front()
+    {
+        Assert.False(FaceMirrorWindow.FaceHidden(0, false));
+        Assert.True(FaceMirrorWindow.FaceHidden(180, false));
+        Assert.False(FaceMirrorWindow.FaceHidden(30, true));
+    }
+
+    [Fact]
+    public void Between_the_two_limits_the_state_holds_so_the_edge_does_not_flicker()
+    {
+        for (double deg = FaceMirrorWindow.SeenBelowDegrees + 0.5; deg < FaceMirrorWindow.HiddenAboveDegrees; deg += 0.5)
+        {
+            Assert.False(FaceMirrorWindow.FaceHidden(deg, false));
+            Assert.True(FaceMirrorWindow.FaceHidden(deg, true));
+        }
+        // a camera wobbling round one limit changes state once
+        bool hidden = false;
+        int changes = 0;
+        for (int i = 0; i < 200; i++)
+        {
+            double deg = FaceMirrorWindow.HiddenAboveDegrees + 3 * System.Math.Sin(i * 0.7);
+            bool now = FaceMirrorWindow.FaceHidden(deg, hidden);
+            if (now != hidden) changes++;
+            hidden = now;
+        }
+        Assert.Equal(1, changes);
+    }
 }

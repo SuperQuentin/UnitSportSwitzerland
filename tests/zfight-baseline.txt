@@ -539,8 +539,11 @@
 2.8	Emotes / Running man
 381.4	Emotes / Salute
 100.4	Emotes / Shoulder lean
+115.4	Emotes / Sing
 2.8	Emotes / Skank
+115.4	Emotes / Spin jump
 33.1	Emotes / Sprinkler
+115.4	Emotes / Star jump
 96.1	Emotes / Swim
 117.6	Emotes / Toprock
 96.1	Emotes / Twerk
@@ -800,6 +803,23 @@
 3.1	Items / ErstbesteigungCap
 3	Items / FahrlehrerGloves
 8.1	Items / FarmStand
+7.5	Items / Fass90Black
+7.5	Items / Fass90Blue
+7.5	Items / Fass90BrightGreen
+7.5	Items / Fass90Coyote
+7.5	Items / Fass90Desert
+7.5	Items / Fass90Orange
+7.5	Items / Fass90Pink
+1.3	Items / Fass90PrecisionBlack
+1.3	Items / Fass90PrecisionBlue
+1.3	Items / Fass90PrecisionBrightGreen
+1.3	Items / Fass90PrecisionCoyote
+1.3	Items / Fass90PrecisionDesert
+1.3	Items / Fass90PrecisionOlive
+1.3	Items / Fass90PrecisionOrange
+1.3	Items / Fass90PrecisionPink
+1.3	Items / Fass90PrecisionWhite
+7.5	Items / Fass90White
 9.4	Items / FerryCrate
 3.9	Items / Fertiliser
 12.8	Items / FieldWorkbench
@@ -909,7 +929,7 @@
 5.9	Items / RapeSeed
 3.9	Items / Rapeseed
 2.3	Items / RapeseedOil
-8.5	Items / Rifle
+7.5	Items / Rifle
 2.3	Items / Roach
 3.1	Items / RockSalt
 2.3	Items / Roesti
