@@ -67,13 +67,13 @@ public partial class FootPlayer
         var ahead = MathX.Flat(-(_walker?.GlobalBasis.Z ?? GlobalBasis.Z));
         ahead = ahead.LengthSquared() > 1e-4f ? ahead.Normalized() : Vector3.Forward;
         var right = ahead.Cross(Vector3.Up);
-        const float K = 0.95f;
-        var lens = PhoneLensClearOfHead(at + (Vector3.Up * 0.6f + right * (0.42f * _shoulderSide) - ahead * 0.38f) * K, at, right * _shoulderSide);
+        const float K = 1.35f;
+        var lens = PhoneLensClearOfHead(at + (Vector3.Up * 0.6f + right * (0.42f * _shoulderSide) - ahead * 0.2f) * K, at, right * _shoulderSide);
         return new Transform3D(Basis.LookingAt(at - lens, Vector3.Up), lens);
     }
 
     /// <summary>The lens's field of view on the hologram.</summary>
-    internal const float HoloFov = 40f;
+    internal const float HoloFov = PhoneFov;
 
     /// <summary>
     /// The camera onto the hologram, after the frame's other phone camera has placed itself: true when it took the lens. Also puts

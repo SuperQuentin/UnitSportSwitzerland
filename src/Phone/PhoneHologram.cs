@@ -36,7 +36,7 @@ public sealed partial class PhoneHologram : Node3D
     private const double CountryShownM = 210_000, BandRatio = 3, RegionOverShown = 1.5;
     private const int Grid = 192;
     /// <summary>Contour line spacing per band, m.</summary>
-    private static readonly float[] Contours = [500f, 200f, 100f, 50f, 20f];
+    private static readonly float[] Contours = [500f, 250f, 200f, 100f, 50f];
     /// <summary>The bands that blend in the client's own ground round the player.</summary>
     private const int LocalFromBand = 3;
     /// <summary>The client's ground: sampled this many a side, this far apart (m), full detail within the inner radius, none past the outer.</summary>
@@ -49,7 +49,7 @@ public sealed partial class PhoneHologram : Node3D
     /// <summary>The zoom it first opens at: most of the country (the owner's M03).</summary>
     public const float OpenZoom = 0.3f;
 
-    private static readonly StringName DiscP = "disc", StyleP = "style", RevealP = "reveal", FadeP = "fade", ContourP = "contour_m";
+    private static readonly StringName BaseP = "base_m", MetresP = "metres_per_unit", DiscP = "disc", StyleP = "style", RevealP = "reveal", FadeP = "fade", ContourP = "contour_m";
     private static Shader? _shader;
 
     private readonly Func<FootPlayer?> _player;
@@ -158,6 +158,13 @@ public sealed partial class PhoneHologram : Node3D
         return mat;
     }
 
+    /// <summary>The model's heights back to metres (the vertex colours are 8 bits a channel: too coarse for contours).</summary>
+    private static void SetHeights(ShaderMaterial mat, HologramRelief r)
+    {
+        mat.SetShaderParameter(BaseP, r.BaseM);
+        mat.SetShaderParameter(MetresP, 1f / Mathf.Max(r.Of.Factor * r.Units, 1e-9f));
+    }
+
     /// <summary>
     /// The relief of the Bernese Oberland (Jungfrau, 35 km each way) at heights ×1, ×3 (the phone's) and ×6: what one uniform
     /// vertical factor does (#1827). A metre and a half across, from the country's 500 m lattice.
@@ -175,7 +182,9 @@ public sealed partial class PhoneHologram : Node3D
         const float HalfModel = 0.75f;
         var r = HologramRelief.Build(new HologramRelief.Area(lat, lon, halfM, Grid, factor, (float)(HalfModel / halfM)), null);
         var root = new Node3D { Name = $"Hologram x{factor:0}" };
-        root.AddChild(new MeshInstance3D { Name = "Relief", Mesh = r.ToMesh(), MaterialOverride = NewMaterial(HalfModel, 200f) });
+        var mat = NewMaterial(HalfModel, 200f);
+        SetHeights(mat, r);
+        root.AddChild(new MeshInstance3D { Name = "Relief", Mesh = r.ToMesh(), MaterialOverride = mat });
         return root;
     }
 
@@ -563,9 +572,8 @@ public sealed partial class PhoneHologram : Node3D
         _zoom.Scale = new Vector3(s, s, s);
         var (x, y) = r.Projection.Forward(_lat, _lon);
         var c = r.ModelXZ(x, y);
-        // the centre's ground at the disc's middle height, so a deep valley does not sink out of view
-        float ground = r.ModelYAt(c.X, c.Y);
-        float low = Mathf.Min(ground, (r.TopM - r.BaseM) * r.Of.Factor * r.Units * 0.25f);
+        // the lowest ground on the disc sits on it: nothing sinks into the phone, the relief stands on its base
+        float low = LowestOnDisc(r, c, _radius / s);
         _pan.Position = new Vector3(-c.X, -low, -c.Y);
         var disc = new Vector3(c.X, c.Y, _radius / s);
         if (!disc.IsEqualApprox(_discShown))
@@ -574,6 +582,29 @@ public sealed partial class PhoneHologram : Node3D
             _mat.SetShaderParameter(DiscP, disc);
         }
         _markersDirty = true;
+    }
+
+    /// <summary>The model's lowest known ground within a radius of a model point (no allocation; a few thousand nodes).</summary>
+    private static float LowestOnDisc(HologramRelief r, Vector2 c, float radius)
+    {
+        int n = r.Grid + 1;
+        float step = (float)(r.CellM * r.Units), half = r.HalfModel;
+        int i0 = Math.Max(0, (int)((c.X - radius + half) / step)), i1 = Math.Min(n - 1, (int)Math.Ceiling((c.X + radius + half) / step));
+        int j0 = Math.Max(0, (int)((c.Y - radius + half) / step)), j1 = Math.Min(n - 1, (int)Math.Ceiling((c.Y + radius + half) / step));
+        float low = float.MaxValue, r2 = radius * radius;
+        var heights = r.Heights;
+        for (int j = j0; j <= j1; j++)
+        {
+            float z = -half + j * step - c.Y;
+            for (int i = i0; i <= i1; i++)
+            {
+                float x = -half + i * step - c.X;
+                if (x * x + z * z > r2) continue;
+                float h = heights[j * n + i];
+                if (!float.IsNaN(h) && h < low) low = h;
+            }
+        }
+        return low == float.MaxValue ? 0f : (low - r.BaseM) * r.Of.Factor * r.Units;
     }
 
     // ---------------------------------------------------------------------------------------- building
@@ -635,6 +666,7 @@ public sealed partial class PhoneHologram : Node3D
         _relief.Mesh = r.ToMesh();
         Builds++;
         _mat.SetShaderParameter(ContourP, Contours[band]);
+        SetHeights(_mat, r);
         _discShown = new Vector3(float.NaN, 0, 0);
         ApplyView();
         GD.Print($"[hologram] built band {band}: {r.Grid}x{r.Grid}, {r.LocalNodes} nodes of the client's ground (#{Builds})");
@@ -798,12 +830,28 @@ public sealed partial class PhoneHologram : Node3D
         if (!node.Position.IsEqualApprox(p)) node.Position = p;
     }
 
-    /// <summary>The model-to-world projection a check compares against the flat map: where the hologram puts a place, in map metres from the centre.</summary>
-    internal (double X, double Y)? MapOffset(GlobalPos at)
+    /// <summary>
+    /// Where a marker stands, read back from its node (in map metres east and north of the hologram's centre): what a check
+    /// compares with the flat map's own projection of its place. Null when it is off the disc or nothing is built.
+    /// </summary>
+    internal (double X, double Y)? MarkerOffset(Marker node)
     {
-        if (_built is not { } r) return null;
-        var (x, y) = r.MapOf(at);
+        if (_built is not { } r || !node.Visible) return null;
+        float s = _zoom.Scale.X;
+        var pan = _pan.Position;
+        var (x, y) = r.MapOfModel(node.Position.X / s - pan.X, node.Position.Z / s - pan.Z);
         var (cx, cy) = r.Projection.Forward(_lat, _lon);
         return (x - cx, y - cy);
+    }
+
+    /// <summary>A place on the relief, in the world (on its ground, as the hologram stands now), or null off the disc.</summary>
+    internal Vector3? WorldOf(GlobalPos at)
+    {
+        if (_built is not { } r) return null;
+        var m = ModelOf(r, at);
+        float s = _zoom.Scale.X;
+        var pan = _pan.Position;
+        if (new Vector2((m.X + pan.X) * s, (m.Y + pan.Z) * s).Length() > _radius) return null;
+        return _pan.ToGlobal(new Vector3(m.X, r.ModelYAt(m.X, m.Y), m.Y));
     }
 }

@@ -15,8 +15,11 @@ uniform float reveal : hint_range(0.0, 1.0) = 1.0;
 uniform bool fade = false;
 // metres between contour lines (the zoom band's), and the vertical factor's model metres per real metre
 uniform float contour_m = 100.0;
-uniform float alpha = 0.86;
-uniform vec4 tint : source_color = vec4(0.56, 0.91, 1.0, 1.0);
+// the model's y back to metres above the sea: base_m + y * metres_per_unit
+uniform float base_m = 0.0;
+uniform float metres_per_unit = 1.0;
+uniform float alpha = 0.8;
+uniform vec4 tint : source_color = vec4(0.45, 0.86, 1.0, 1.0);
 uniform vec4 deep : source_color = vec4(0.03, 0.22, 0.34, 1.0);
 uniform vec4 water : source_color = vec4(0.37, 0.71, 1.0, 1.0);
 
@@ -28,13 +31,14 @@ void vertex() {
 	local_pos = VERTEX;
 	local_normal = NORMAL;
 	data = COLOR;
+	// POSITION written once means always written (Godot takes it for every vertex)
+	vec4 clip = PROJECTION_MATRIX * MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
 	if (style == 0) {
 		// PS1: the vertex snapped to a 320 x 240 grid, as that hardware's wobble
-		vec4 clip = PROJECTION_MATRIX * MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
 		vec2 grid = vec2(160.0, 120.0);
 		clip.xy = round(clip.xy / clip.w * grid) / grid * clip.w;
-		POSITION = clip;
 	}
+	POSITION = clip;
 }
 
 void fragment() {
@@ -53,10 +57,10 @@ void fragment() {
 	float lit = clamp(dot(n, sun), 0.0, 1.0);
 	if (style == 1) lit = (floor(lit * 4.0 + 0.5) / 4.0) * 0.85 + lit * 0.15;   // toon steps, a little give
 	else if (style == 0) lit = floor(lit * 5.0) / 5.0;
-	float height = data.r * 5000.0;
-	vec3 col = mix(deep.rgb, tint.rgb, 0.25 + 0.75 * lit);
+	float height = base_m + local_pos.y * metres_per_unit;
+	vec3 col = mix(deep.rgb, tint.rgb, 0.12 + 0.88 * lit);
 	// higher is brighter, towards white at the snow
-	col = mix(col, vec3(0.91, 0.99, 1.0), smoothstep(2400.0, 4200.0, height) * 0.7);
+	col = mix(col, vec3(0.91, 0.99, 1.0), smoothstep(2600.0, 4400.0, height) * 0.35);
 	col = mix(col, water.rgb * (0.55 + 0.25 * lit), data.g);
 
 	// contour lines, thin and steady at any zoom
@@ -64,12 +68,12 @@ void fragment() {
 	float w = fwidth(c);
 	float line = 1.0 - smoothstep(0.0, w * 1.4, abs(fract(c + 0.5) - 0.5));
 	line *= (1.0 - data.g) * step(0.5, data.a);
-	col += vec3(0.35, 0.6, 0.7) * line * 0.45;
+	col += vec3(0.35, 0.6, 0.7) * line * 0.3;
 
 	// ridges catch the light: a rim where the slope turns away from the eye
 	vec3 view_n = normalize((VIEW_MATRIX * MODEL_MATRIX * vec4(n, 0.0)).xyz);
 	float fres = pow(1.0 - clamp(dot(view_n, VIEW), 0.0, 1.0), 3.0);
-	col += tint.rgb * fres * (style == 2 ? 0.35 : 0.5);
+	col += tint.rgb * fres * (style == 2 ? 0.2 : 0.3);
 
 	// the disc's edge glows
 	float edge = smoothstep(0.86, 1.0, r);

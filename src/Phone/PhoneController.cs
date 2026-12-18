@@ -595,8 +595,8 @@ public partial class PhoneController : Node
         // the viewmodel fills the lower right while open: the corner's key list and hand chip step aside
         // the corner phone covers the corner key list and the hand chip; the shoulder view has no corner phone but wants the picture clean as on main
         bool eyesUp = p.PhoneEyesWanted && _cover > 0.5f;
-        HidesHud = p.PhoneViewShown && _stage == Stage.Open || p.PhoneShoulderOn || eyesUp || TripRunning;
-        HidesHint = p.PhoneShoulderOn || eyesUp || TripRunning;
+        HidesHud = p.PhoneViewShown && _stage == Stage.Open || p.PhoneShoulderOn || eyesUp || TripRunning || p.PhoneHoloOn;
+        HidesHint = p.PhoneShoulderOn || eyesUp || TripRunning || p.PhoneHoloOn;
         if (_screens.Shown == PhoneScreens.Page.Camera) AimLens(p, dt);
         _screens.Tick(ClockText(), DateText(), dt);
         RefreshQuick();
