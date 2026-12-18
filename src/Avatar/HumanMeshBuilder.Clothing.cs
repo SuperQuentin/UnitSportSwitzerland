@@ -286,7 +286,7 @@ public static partial class HumanMeshBuilder
                 GarmentShape.Gloves => look with { Gloves = c.A, GloveFrom = 1.7f, Fingerless = false },
                 GarmentShape.Fingerless => look with { Gloves = c.A, GloveFrom = 1.76f, Fingerless = true },
                 GarmentShape.ArmWarmers or GarmentShape.StripedWarmers => look with { Gloves = c.A, GloveFrom = 1.05f, Fingerless = true },
-                GarmentShape.Paws => look with { Gloves = c.A, GloveFrom = 1.8f, Fingerless = false },
+                GarmentShape.Paws => look with { Gloves = c.A, GloveFrom = 1.8f, Fingerless = false, PawGarment = true },
                 _ => look,
             };
         }

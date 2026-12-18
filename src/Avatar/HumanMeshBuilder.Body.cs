@@ -298,6 +298,8 @@ public readonly record struct BodyLook(BodyBuild Build, Color Skin)
     public Fursuit? Suit { get; init; }
     /// <summary>Mittens (no gloves worn) and feetpaws (no shoes worn) of the suit; the pads are its pads colour.</summary>
     public bool FurHands { get; init; }
+    /// <summary>The pink paw gloves are worn: closed on a handle their fist is the hand, so the wearer's own is not drawn under it (#2546).</summary>
+    public bool PawGarment { get; init; }
     /// <summary>The wearer's own skin under a suit's paws (#2178): the human hands drawn inside them, shown when a paw comes off.</summary>
     public Color? HandSkin { get; init; }
     public bool FurFeet { get; init; }
@@ -545,7 +547,7 @@ public static partial class HumanMeshBuilder
                             else PawFist(s, elbow, wrist, side, fingers, HandGrip.Of(grip));   // the paw closes round the handle: the same axis, a wider radius (#2546)
                         }
                 }
-                else
+                else if (!(look.PawGarment && HandGrip.Closes(r.Grip, left)))
                     using (FurOf(s, look, FursuitRegion.HandsPaws))
                         Hand(s, point ? wrist - r.PointDirR : elbow, wrist, side, shape.Hand, palm, fingers, point, grip, look.FurHands ? look.Suit : null);
             }

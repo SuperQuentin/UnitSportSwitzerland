@@ -36,6 +36,8 @@ public static partial class HumanMeshBuilder
         public readonly int[][][] Parts = new int[2][][];
         public int[] BodyTris = [], ForearmTris = [];
         public int Mislabelled;
+        /// <summary>Triangles on the item hand's bone that no grip part owns: a second hand shape drawn within the grip.</summary>
+        public int ExtraHand;
         /// <summary>+1 when the body's triangles are wound so that their geometric normal is the outward one, -1 when the other way.</summary>
         public float Orient = 1f;
         /// <summary>The head it draws (suit, muzzle, beard, hair, hat): the surface the grille is held to, and where the lips are.</summary>
@@ -80,6 +82,16 @@ public static partial class HumanMeshBuilder
                     int b = Dominant(g, g.Tri[t]);
                     if (b != handBone && !(skin.Body.Gloves && b == glove)) g.Mislabelled++;
                 }
+            }
+        }
+        {
+            var owned = new HashSet<int>();
+            foreach (var part in g.Parts[0]) foreach (int t in part) owned.Add(t);
+            int handBone = BoneArmL + 3, glove = skin.Body.GloveAt;
+            for (int t = 0; t < g.Tri.Length; t += 3)
+            {
+                int b = Dominant(g, g.Tri[t]);
+                if ((b == handBone || (skin.Body.Gloves && b == glove)) && !owned.Contains(t)) g.ExtraHand++;
             }
         }
         var body = new List<int>();
@@ -455,6 +467,10 @@ public static partial class HumanMeshBuilder
         looks.Add(("head Mask", new FigureLook(palette with { Outfit = Outfit.Empty.With(maskGarment.Slot, maskGarment.Code) }, Grip: GripId.Microphone), false));
         var glove = Garments.All.First(x => x.Slot == WearSlot.Hands && x.Shape == GarmentShape.Gloves);
         looks.Add(("gloves", new FigureLook(palette with { Outfit = Outfit.Empty.With(glove.Slot, glove.Code) }, Grip: GripId.Microphone), false));
+        var warmer = Garments.All.First(x => x.Slot == WearSlot.Hands && x.Shape == GarmentShape.ArmWarmers);
+        looks.Add(("arm warmers", new FigureLook(palette with { Outfit = Outfit.Empty.With(warmer.Slot, warmer.Code) }, Grip: GripId.Microphone), false));
+        var fingerless = Garments.All.First(x => x.Slot == WearSlot.Hands && x.Shape == GarmentShape.Fingerless);
+        looks.Add(("fingerless gloves", new FigureLook(palette with { Outfit = Outfit.Empty.With(fingerless.Slot, fingerless.Code) }, Grip: GripId.Microphone), false));
         var pawGlove = Garments.All.First(x => x.Slot == WearSlot.Hands && x.Shape == GarmentShape.Paws);
         looks.Add(("pink paw gloves", new FigureLook(palette with { Outfit = Outfit.Empty.With(pawGlove.Slot, pawGlove.Code) }, Grip: GripId.Microphone), false));
 
@@ -471,6 +487,7 @@ public static partial class HumanMeshBuilder
             var group = new GripGroup { Name = $"microphone, {name}" };
             GD.Print($"[gripcheck] {name}: skin ready at {sw.ElapsedMilliseconds} ms");
             groups.Add(group);
+            if (g.ExtraHand > 0) group.Fail("second hand shape", name, $"{g.ExtraHand} triangles on the hand's bone belong to no part of the grip");
             bool smooth = look.Smooth;
             int step = full ? 1 : 11;
             var own = PosesFor(g.Head.MicAt == MicAtMouth ? Vector3.Zero : g.Head.MicAt);
