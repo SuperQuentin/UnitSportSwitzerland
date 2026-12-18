@@ -425,6 +425,9 @@ public sealed class GameSettings
     /// </summary>
     public bool SoundOcclusion { get; set; } = true;
 
+    /// <summary>First person: a small window shows your own faces, emotes and dances (#2495, <see cref="Player.FaceMirror"/>).</summary>
+    public bool FaceMirror { get; set; } = true;
+
     /// <summary>A comic speech bubble over a player who talks in the chat near you (#862, <see cref="Ui.Bubbles.ChatBubbles"/>).</summary>
     public bool ChatBubbles { get; set; } = true;
 
@@ -755,6 +758,22 @@ public sealed class GameSettings
             + $"detail={loaded.Detail} fog={loaded.Fog} builds={loaded.MaxConcurrentBuilds} "
             + $"commit={loaded.CommitBudgetMs}ms scale={loaded.RenderScale} aa={loaded.AntiAliasing} vsync={loaded.VSync} "
             + $"window={loaded.WindowMode} perf={loaded.PerfOverlay}");
+    }
+
+    /// <summary>
+    /// A dedicated server's settings (#2478): the code defaults and this run's command line (<c>--time</c>, <c>--traffic</c>,
+    /// <c>--frame</c> ...), never the machine's <c>settings.json</c> (a player's choices, not the server's) nor the test profile
+    /// (its rendering knobs mean nothing headless, and its zero walkers would change what a server's traffic runs).
+    /// Before it, a server never read its command line: <c>--time 12</c> started the clock at 10:00, 24 min a day.
+    /// </summary>
+    public static void LoadServer()
+    {
+        var server = new GameSettings();
+        server.Clamp();
+        server.ApplyCommandLine(CmdArgs.All);
+        Current = server;
+        GD.Print($"[settings] server: from the command line only, start {server.StartHour.ToString("0.##", CultureInfo.InvariantCulture)} h, "
+            + $"{server.DayLengthMinutes.ToString("0.#", CultureInfo.InvariantCulture)} min a day, frame={server.Frame}, traffic={server.TrafficCars}");
     }
 
     /// <summary>

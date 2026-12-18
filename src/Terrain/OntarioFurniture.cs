@@ -77,7 +77,7 @@ public static class OntarioFurniture
     private const float MaxSpan = 60f;
 
     /// <summary>Parts standing on the ground run on this far below their stored foot (as a stop's furniture).</summary>
-    private const float Sink = 0.3f;
+    public const float Sink = 0.3f;
 
     // ---- placed in the world (#2242) -------------------------------------------------------------
 

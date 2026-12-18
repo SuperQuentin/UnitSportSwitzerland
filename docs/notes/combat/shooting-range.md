@@ -49,7 +49,7 @@ can claim hits in PvP.
 
 ## Wire
 
-Protocol 107. Asks: `AskTake`, `AskNext` (limited per peer), `AskLeave`, `ToldShot`. Told: `Lane`, one lane's whole state, on change and when a peer comes within 500 m of either end (600 m to forget), so a late joiner
+Protocol 108. Asks: `AskTake`, `AskNext` (limited per peer), `AskLeave`, `ToldShot`. Told: `Lane`, one lane's whole state, on change and when a peer comes within 500 m of either end (600 m to forget), so a late joiner
 needs nothing else. Best series per distance: the adventure store's `ranges` section.
 
 ## Bots

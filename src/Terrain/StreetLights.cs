@@ -586,7 +586,10 @@ public static class StreetLights
     private static Node3D Cobra(StreetLightPiece piece)
     {
         var root = new Node3D { Name = piece.ToString() };
-        root.AddChild(OntarioFurniture.PlacedNode(piece == StreetLightPiece.CobraDavit ? OntarioPiece.WoodPoleLight : OntarioPiece.LightSingle));
+        // the pole as the world sets it, its foot buried: its underside would lie in the pool's quad on the ground (#2548)
+        var pole = OntarioFurniture.PlacedNode(piece == StreetLightPiece.CobraDavit ? OntarioPiece.WoodPoleLight : OntarioPiece.LightSingle);
+        pole.Position = Vector3.Down * OntarioFurniture.Sink;
+        root.AddChild(pole);
         root.AddChild(Node(piece));
         return root;
     }

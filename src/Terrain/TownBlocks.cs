@@ -36,7 +36,7 @@ public static class TownBlocks
 #endif
     private static bool? _off;
 
-    /// <summary>Re-reads the tile's town blocks as <see cref="BuildingKind.Other"/>; returns how many.</summary>
+    /// <summary>Re-reads the tile's town blocks as <see cref="BuildingKind.Other"/> and its village barns filed as garages as <see cref="BuildingKind.Agricultural"/> (#2531); returns how many.</summary>
     public static int Apply(BuildingTile tile)
     {
         if (Off) return 0;
@@ -45,19 +45,45 @@ public static class TownBlocks
         for (int i = 0; i < tile.Buildings.Count; i++)
         {
             var b = tile.Buildings[i];
-            if (!Minor(b.Kind) || b.MaxY - b.MinY < MinWallM) continue;
+            if (!Minor(b.Kind) || b.MaxY - b.MinY < Math.Min(MinWallM, RemiseWallM)) continue;
             map ??= SettlementMap.For(tile, tile.Id);
             var (x, z, _) = SettlementMap.Footprint(b);
-            if (!Reads(b.Kind, b.MaxY - b.MinY, map.At(x, z))) continue;
+            var place = map.At(x, z);
+            var kind = Reads(b.Kind, b.MaxY - b.MinY, place) ? BuildingKind.Other
+                : ReadsBarn(b.Kind, b.MaxY - b.MinY, place, b.YearBuilt) ? BuildingKind.Agricultural
+                : b.Kind;
+            if (kind == b.Kind) continue;
             tile.Buildings[i] = new Building
             {
-                Kind = BuildingKind.Other, Egid = b.Egid, YearBuilt = b.YearBuilt, Floors = b.Floors,
+                Kind = kind, Egid = b.Egid, YearBuilt = b.YearBuilt, Floors = b.Floors,
                 MinY = b.MinY, MaxY = b.MaxY, Triangles = b.Triangles, FloorLift = b.FloorLift,
             };
             count++;
         }
         return count;
     }
+
+    /// <summary>
+    /// The least wall a village's "garage" has to be read as a barn (#2531, S27), m, base included: a garage, even a double
+    /// one under a pitched roof, stands under 5.5 m with its base (0.8 m under the ground); Gy's barns filed as 1242 stand at
+    /// 6.5 to 10 m. One built before <see cref="RemiseBefore"/> is an old remise from <see cref="RemiseWallM"/> (Coinsins' of
+    /// 1850 at 6.0 m): nobody built a car garage then.
+    /// </summary>
+    public const float BarnWallM = 5.5f, RemiseWallM = 4f;
+
+    /// <summary>A "garage" built before this year is a remise, a cart shed or a small barn (#2531).</summary>
+    public const int RemiseBefore = 1920;
+
+    /// <summary>
+    /// Whether a solid filed as a garage, standing outside a town, is read as a barn (#2531, S27). In villages the GWR record
+    /// matched to a whole barn or farm wing is often a garage inside it (GKLAS 1242, 36-51 m², in a 10 m solid of 700 m² at
+    /// Gy), or an old remise filed as one (Coinsins', 1730 and 1850): it wore the garage's red band, roller door and shop.
+    /// Read as <see cref="BuildingKind.Agricultural"/>, it gets a barn's look (<see cref="RegionalLooks.LowlandBarn"/>), its
+    /// pair of barn doors, and no garage shop. A town's is <see cref="Reads"/>' block; a low one stays a garage.
+    /// </summary>
+    public static bool ReadsBarn(BuildingKind kind, float wallM, SettlementClass place, int year = 0) =>
+        !RegionalLooks.LowlandOff && kind == BuildingKind.Garage && !Town(place) && place != SettlementClass.Suburb
+        && (wallM >= BarnWallM || year is > 0 and < RemiseBefore && wallM >= RemiseWallM);
 
     /// <summary>Whether a solid of this recorded kind and wall height, standing in this place, is read as a town block.</summary>
     public static bool Reads(BuildingKind kind, float wallM, SettlementClass place) => Minor(kind) && wallM >= MinWallM && Town(place);
