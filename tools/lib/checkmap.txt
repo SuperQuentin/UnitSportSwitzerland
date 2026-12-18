@@ -244,6 +244,11 @@ src/Interiors/CinemaProbe   quick  --cinemacheck --systems ui
 src/Items/InteractOutline   quick  --outlinecheck --systems ui
 src/Interiors/InteriorMeshBuilder quick  --outlinecheck --systems ui
 src/Interiors/InteriorManager.Interact quick  --outlinecheck --systems ui
+src/Interiors/InteriorManager.Interact quick  --aimcheck --festival test --date 2027-10-28 --world fixture --chunks fixture:flat --systems ui,physics,occasions,adventure,interiors
+src/Items/InteractAim     quick  --aimcheck --festival test --date 2027-10-28 --world fixture --chunks fixture:flat --systems ui,physics,occasions,adventure,interiors
+src/Interiors/InteractAimProbe quick  --aimcheck --festival test --date 2027-10-28 --world fixture --chunks fixture:flat --systems ui,physics,occasions,adventure,interiors
+src/Interiors/ChairSeats  quick  --aimcheck --festival test --date 2027-10-28 --world fixture --chunks fixture:flat --systems ui,physics,occasions,adventure,interiors
+src/Loot/LootService      quick  --aimcheck --festival test --date 2027-10-28 --world fixture --chunks fixture:flat --systems ui,physics,occasions,adventure,interiors
 src/Interiors/CinemaBooths  net    tools/cinemanetcheck.sh
 src/Interiors/CinemaNetProbe net   tools/cinemanetcheck.sh
 # #1298: a hall's video (link + T0 on the server, every client decodes it on the shared clock)

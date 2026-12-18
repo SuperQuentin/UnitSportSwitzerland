@@ -283,11 +283,22 @@ public partial class FurconDen : CanvasLayer
             float d = new Vector2(local.X - s.X, local.Z - s.Z).LengthSquared();
             if (d > bestD) continue;
             if (!int.TryParse(s.Place.AsSpan(kind == 1 ? FurconPlace.StallPrefix.Length : FurconPlace.TablePrefix.Length), out int n)) continue;
+            // in sight (#2342 note 5): a stall behind the hall's wall is not at hand
+            if (PieceAt(layout, s, kind) is { } piece && !Items.InteractAim.SeesPiece(p, layout, node, piece)) continue;
             bestD = d;
             bestKind = kind;
             best = n - 1;
         }
         return (bestKind, best);
+    }
+
+    /// <summary>The desk or table a stall's or table's spot stands on (the spot is its middle), or null.</summary>
+    private static FurniturePlan? PieceAt(InteriorLayout l, ConSpot s, int kind)
+    {
+        var type = kind == 1 ? FurnitureType.ConDesk : FurnitureType.Table;
+        foreach (var f in l.Furniture)
+            if (f.Floor == s.Floor && f.Type == type && f.X == s.X && f.Z == s.Z) return f;
+        return null;
     }
 
     private int PieceOf(int kind, int index)
