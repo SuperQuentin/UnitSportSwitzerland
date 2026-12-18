@@ -2082,6 +2082,16 @@ Real hotel at Reuti on `X:/UnitSportSwitzerland/terrain_chunks` with `--frame fl
 - [ ] Puppet show: the curtain opens, Murmel and Zottel move and speak (babble plus the subtitle at the bottom), and the stamp comes at the end. Check the puppets are not mirrored and the booth is not cut by the ceiling.
 - [ ] Parties (Thursday 21:00, Saturday 21:00): the beams sweep in colour, the ball turns, the room's music lets you dance with the ordinary dance key; the fireworks after 02:00 on Sunday launch near the hotel.
 
+## Furcon dance party, after the playtest of 18 Dec 2026 (#2342, branch `feat/2342-party`)
+
+The scenario `furcon-real-ballroom-party` (`tools/playtest.sh`, real tiles on `X:`, `--furconbotcount 30`), in the ballroom; Cartoon first, then PS1 and Realistic:
+- [ ] The four beams lean out over the dance floor and sweep it, each with a coloured pool of light that crosses the floor and the dancers in about two seconds; it reads as moving from anywhere in the room, and the dimmed room is still light enough to see faces
+- [ ] The beams end on the floor, not in the air, and never shine through a wall or the ceiling; the frame time with the four spots on is no worse than before (F3)
+- [ ] The music comes from the DJ booth beside the stage, about as loud on the whole floor and at the benches by the far wall; through the ballroom's door into the corridor it is muffled, and a few rooms away it is faint
+- [ ] The dance floor fills most of the room: a way along the walls to the benches, the door and the stage stays clear, nothing stands on the floor, and nothing z-fights with it
+- [ ] The dancing bots face the stage (a little each their own way), on a server too (a client sees the same); none faces a wall
+- [ ] Green exit signs hang over the street doors and over the way out of the ballroom, the corridors and the other public rooms: following them from the ballroom leads out of the hotel; in the hostel too; none hangs over a door that leads deeper in
+
 ## Furcon dealers' den and meets (#2342, phase 5)
 
 Real hotel at Reuti on `X:/UnitSportSwitzerland/terrain_chunks` with `--frame flat`; `--furcon --date 2027-10-28 --festivalhour 15` (Thursday 15:00, a Halloween edition) or `2027-10-30` at 14:00. Two players on a server make the table checks.
