@@ -13,7 +13,10 @@ public readonly record struct LaneKey(string Row, int Lane);
 public enum RangeTake : byte { Ok, NoLane, TooFar, Taken, OtherLane, WrongGun, Busy }
 
 /// <summary>What became of a shot told to the server.</summary>
-public enum RangeShot : byte { Ok, NoLane, WrongGun, SeriesOver, BadNumbers, BadTarget, TooFast }
+public enum RangeShot : byte { Ok, NoLane, WrongGun, SeriesOver, BadNumbers, BadTarget, TooFast, NotNow }
+
+/// <summary>What became of asking for a programme (#2499).</summary>
+public enum RangeStart : byte { Ok, NoLane, NotHere, WrongGun, Busy }
 
 /// <summary>Why a lane was let go.</summary>
 public enum RangeRelease : byte { None, Left, Gone, Down, Vehicle, Away, Idle }
@@ -32,7 +35,18 @@ public sealed class LaneHold
 
     /// <summary>The gun is the range's, lent for as long as the lane is held: it hurts nobody and never enters an inventory.</summary>
     public bool Borrowed { get; internal set; }
-    public RangeSeries Series { get; } = new();
+    public RangeSeries Series { get; internal set; } = new();
+
+    /// <summary>The programme being shot, or the finished one whose result stands; null in the free series (#2499).</summary>
+    public ProgrammeRun? Run { get; internal set; }
+
+    // what the lane shows, whichever of the two is shot
+    public RangePhase Phase => Run?.Phase ?? Series.Phase;
+    public IReadOnlyList<RangeMark> Marks => Run?.Marks ?? Series.Marks;
+    public int Total => Run?.Total ?? Series.Total;
+
+    /// <summary>The card the shots are scored on now: the programme's, else the lane's own.</summary>
+    public TargetFace Face => Run?.Face ?? Layout.Face;
     internal double ActiveAt;
     internal readonly HitGuard Rate = new();
 }
@@ -117,33 +131,79 @@ public sealed class RangeBook
         }
         mine.Borrowed = !own;
         mine.Gun = own ? held : Lent(distance);
+        EndForGun(mine, mine.Gun);
         mine.ActiveAt = now;
         return RangeTake.Ok;
     }
 
-    /// <summary>Sighting shots to series, finished series to sighting shots; false when <paramref name="who"/> holds no lane or is in a series.</summary>
-    public bool Next(long who, double now)
+    /// <summary>
+    /// The shooter's go: sighting shots to series, finished series to sighting shots; in a programme (#2499) on to the next string or stage, and from its result back to the free sighting
+    /// shots. False when <paramref name="who"/> holds no lane or is in the middle of a series or a string. <paramref name="clock"/> is the programmes' clock when it is not <paramref name="now"/>.
+    /// </summary>
+    public bool Next(long who, double now, double? clock = null)
     {
-        if (!_holders.TryGetValue(who, out var h) || !h.Series.Next()) return false;
+        if (!_holders.TryGetValue(who, out var h)) return false;
+        if (h.Run is { Phase: RangePhase.Done }) Free(h);
+        else if (!(h.Run?.Go(clock ?? now) ?? h.Series.Next())) return false;
         h.ActiveAt = now;
         return true;
+    }
+
+    /// <summary>A programme begins on the lane <paramref name="who"/> holds (#2499): one for its distance, with a gun it allows, from the free sighting shots or after a finished series or programme.</summary>
+    public RangeStart Start(long who, ProgrammeId id, ItemId held, double now, double? clock = null)
+    {
+        if (!_holders.TryGetValue(who, out var h)) return RangeStart.NoLane;
+        if (RangeProgramme.Of(id) is not { } programme || programme.DistanceM != h.Layout.Row.DistanceM) return RangeStart.NotHere;
+        if (RangeSeries.Scores(h.Phase) || h.Run is { Phase: not RangePhase.Done }) return RangeStart.Busy;
+        if (held != h.Gun || !programme.Allows(held)) return RangeStart.WrongGun;
+        Free(h);
+        h.Run = new ProgrammeRun(programme, clock ?? now);
+        h.ActiveAt = now;
+        return RangeStart.Ok;
+    }
+
+    /// <summary>Back to the free sighting shots, whatever was shot.</summary>
+    private static void Free(LaneHold h) => (h.Run, h.Series) = (null, new RangeSeries());
+
+    /// <summary>A gun the running programme does not allow ends it, with no result. True when it did.</summary>
+    private static bool EndForGun(LaneHold h, ItemId gun)
+    {
+        if (h.Run is not { Phase: not RangePhase.Done } run || run.Programme.Allows(gun)) return false;
+        Free(h);
+        return true;
+    }
+
+    /// <summary>Moves the running programmes' clocks on; the holds where something changed go into <paramref name="changed"/>. Cheap with none running: every frame on the server.</summary>
+    public void Advance(double now, double clock, List<LaneHold> changed)
+    {
+        foreach (var h in _lanes.Values)
+            if (h.Run is { } run && run.Advance(clock))
+            {
+                h.ActiveAt = now;   // the shooter has the whole idle time after a string
+                changed.Add(h);
+            }
     }
 
     /// <summary>
     /// A shot <paramref name="who"/> says met <paramref name="target"/>'s card at (<paramref name="right"/>, <paramref name="up"/>) of its middle, m; target 0 met none.
     /// Scored here: rings on its own lane's card, nothing anywhere else. Anything that cannot be is refused and changes nothing.
     /// </summary>
-    public RangeShot Shoot(long who, ItemId held, float interval, float right, float up, int target, double now)
+    public RangeShot Shoot(long who, ItemId held, float interval, float right, float up, int target, double now, double? clock = null)
     {
         if (!_holders.TryGetValue(who, out var h)) return RangeShot.NoLane;
+        if (EndForGun(h, held)) return RangeShot.WrongGun;   // the server sees another gun in the hand than the programme allows (#2499)
         if (held != h.Gun || !Fits(held, h.Layout.Row.DistanceM)) return RangeShot.WrongGun;
-        if (!h.Series.Open) return RangeShot.SeriesOver;
-        double calibre = Calibre(h.Layout.Row.DistanceM), reach = h.Layout.Face.CardHalf + calibre;
-        if (!float.IsFinite(right) || !float.IsFinite(up) || Math.Abs(right) > reach || Math.Abs(up) > reach) return RangeShot.BadNumbers;
+        h.Run?.Advance(clock ?? now);   // a string whose time is over is closed before the shot is looked at: its missing shots are zeros already
+        if (h.Run is { Phase: not RangePhase.Done, Open: false }) return RangeShot.NotNow;
+        if (!(h.Run?.Open ?? h.Series.Open)) return RangeShot.SeriesOver;
+        var face = target == h.Lane.Number ? h.Face : h.Layout.Face;   // a neighbour's card is the lane's own
+        double calibre = Calibre(h.Layout.Row.DistanceM);
+        if (!float.IsFinite(right) || !float.IsFinite(up) || Math.Abs(right) > face.HalfWidth + calibre || Math.Abs(up) > face.HalfHeight + calibre) return RangeShot.BadNumbers;
         if (target != 0 && (target < 0 || target > h.Layout.Lanes.Count || !h.Layout.Lanes[target - 1].HasTarget)) return RangeShot.BadTarget;
         if (!h.Rate.TryShot(who, 0, interval, 1, 0, now)) return RangeShot.TooFast;
         bool mine = target == h.Key.Lane;
-        h.Series.Add(mine ? new RangeMark(right, up, (byte)h.Layout.Face.Score(right, up, calibre), true) : new RangeMark(0, 0, 0, false));
+        var mark = mine ? new RangeMark(right, up, (byte)face.Score(right, up, calibre), true) : new RangeMark(0, 0, 0, false);
+        if (h.Run is { } run) run.Add(mark, clock ?? now); else h.Series.Add(mark);
         h.ActiveAt = now;
         return RangeShot.Ok;
     }
@@ -155,7 +215,8 @@ public sealed class RangeBook
         if (!body.Up) return RangeRelease.Down;
         if (!body.OnFoot) return RangeRelease.Vehicle;
         if (!(Off(h.Layout, h.Lane, body.At) <= HoldReach)) return RangeRelease.Away;
-        return now - h.ActiveAt >= IdleSeconds ? RangeRelease.Idle : RangeRelease.None;
+        // a string on the clock (ten minutes for the longest) ends by itself: only the waiting for the shooter is idle time
+        return now - h.ActiveAt >= IdleSeconds && h.Run is not { Clocked: true } ? RangeRelease.Idle : RangeRelease.None;
     }
 
     /// <summary>Lets go of the lane a player holds; the hold, or null when it held none.</summary>

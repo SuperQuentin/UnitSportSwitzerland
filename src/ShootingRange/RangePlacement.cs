@@ -31,7 +31,7 @@ public partial class RangePlacement : Node
     private static readonly bool Log = CmdArgs.Has("--rangelog");
 
     /// <summary>A lane's face as it stands: the built target end's node (the range frame) and the face's middle in it, one ring's width and the black's radius, m.</summary>
-    public readonly record struct Face(Node3D Root, Vector3 Local, double RingM, double BlackM)
+    public readonly record struct Face(Node3D Root, Vector3 Local, double RingM, double BlackM, TargetType Type)
     {
         public Transform3D Frame => Root.GlobalTransform;
         public Vector3 Centre => Root.GlobalTransform * Local;
@@ -49,7 +49,7 @@ public partial class RangePlacement : Node
             return null;
         }
         return lane < 1 || lane > s.FaceY.Length || !s.Layout.Lanes[lane - 1].HasTarget ? null
-            : new Face(s.Root, new Vector3((float)s.Layout.Lanes[lane - 1].Target.X, s.FaceY[lane - 1], 0), RangeAim.Ring(s.Layout.Face), s.Layout.Face.BlackRadius);
+            : new Face(s.Root, new Vector3((float)s.Layout.Lanes[lane - 1].Target.X, s.FaceY[lane - 1], 0), RangeAim.Ring(s.Layout.Face), s.Layout.Face.BlackRadius, s.Layout.Type);
     }
 
     /// <summary>Every end built since the start (the checks read it).</summary>

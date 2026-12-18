@@ -228,6 +228,8 @@ public partial class PlayerInput : Node
     public const string AimItem = "aim_item";
     /// <summary>At a held shooting-range lane only (#2498): one click of the sights, the hits one ring left / right / up / down.</summary>
     public const string SightLeft = "sight_left", SightRight = "sight_right", SightUp = "sight_up", SightDown = "sight_down";
+    /// <summary>At a held shooting-range lane only (#2499): choose a Swiss programme of the lane's distance, round to the free series.</summary>
+    public const string RangeProgramme = "range_programme";
     public const string Inventory = "inventory";
     public const string QuickWheel = "quick_wheel";
     /// <summary>
@@ -817,6 +819,8 @@ public partial class PlayerInput : Node
         Bind(SightRight, Keys(Key.Right), Button(JoyButton.DpadRight));
         Bind(SightUp, Keys(Key.Up), Button(JoyButton.DpadUp));
         Bind(SightDown, Keys(Key.Down), Button(JoyButton.DpadDown));
+        // its programmes (#2499): G and X, a door's and gathering's away from a lane; nobody lying at one is at either
+        Bind(RangeProgramme, Keys(Key.G), Button(JoyButton.X));
         Bind(Inventory, Keys(Key.I, Key.Tab), Button(JoyButton.Back));
         Bind(QuickWheel, Keys(Key.X), Button(JoyButton.DpadLeft));
         // B only looks behind when mounted; D-pad up is the engine in a vehicle and turns the

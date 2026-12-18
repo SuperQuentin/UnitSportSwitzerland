@@ -3146,7 +3146,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
                 else if (Combat.AuraManager.Client?.Current is { MyTurn: false, Phase: Combat.AuraPhase.Perform })
                     yield return (PlayerInput.AuraNext, "Keep a straight face (only when tempted)");
             }
-            else if (p.AtRange && ShootingRange.RangeSession.Instance?.State is { } lane)
+            else if (p.AtRange && ShootingRange.RangeSession.Instance is { State: { } lane } range)
             {
                 // at a held lane of a shooting range (#2407)
                 if (lane.Phase != ShootingRange.RangePhase.Done)
@@ -3168,7 +3168,9 @@ public partial class ClientWorld : Node3D, IOriginContainer
                         yield return (PlayerInput.SightDown + "/" + PlayerInput.SightUp, "Move hits down / up");
                     }
                 }
-                if (lane.Phase != ShootingRange.RangePhase.Series) yield return (PlayerInput.Jump, lane.Phase == ShootingRange.RangePhase.Done ? "New sighting shots" : "Start the series of 10");
+                // the go, and the programmes (#2499)
+                if (range.NextText is { Length: > 0 } next) yield return (PlayerInput.Jump, next);
+                if (range.OffersProgramme) yield return (PlayerInput.RangeProgramme, "Swiss programme: choose");
                 yield return (PlayerInput.InteractMount, "Leave the lane");
             }
             else if (Items.ItemController.Instance is { Inventory.HeldId: Items.ItemId.FishingRod } rodHand && rodHand.UsablePlayer != null)

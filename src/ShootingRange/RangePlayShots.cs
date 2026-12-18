@@ -32,6 +32,7 @@ public partial class RangePlayShots : ChatProbe
         try
         {
             if (_role == "S") await Sights(Me!);
+            else if (_role == "P") await Programmes(Me!);
             else foreach (var part in (CmdArgs.Value("--rangerows") ?? "").Split(','))
                 if (part.Split(':') is [var row, var lane]) await (_role == "A" ? Shooter(Me!, row, int.Parse(lane)) : Watcher(Me!, row, int.Parse(lane)));
         }
@@ -165,6 +166,175 @@ public partial class RangePlayShots : ChatProbe
         await Seconds(0.3);
         Say("done");
         _session.ForceAim = false;
+        me.TryInteract();
+    }
+
+    private void Grab(string name, string look)
+    {
+        string path = System.IO.Path.Combine(ProjectSettings.GlobalizePath("res://"), _folder, $"{name}_{look}.png");
+        System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path)!);
+        Expect(GetViewport().GetTexture().GetImage().SavePng(path) == Error.Ok, $"picture {path}");
+    }
+
+    /// <summary>The held lane's card as somebody standing before it sees it, its neighbours beside it.</summary>
+    private async Task CardPictures(string name, float away)
+    {
+        if (_session.State is not { } s || RangePlacement.FaceOf(s.Key.Row, s.Key.Lane) is not { } face) return;
+        var was = GetViewport().GetCamera3D();
+        var at = face.Centre + face.Frame.Basis.Z * away + face.Frame.Basis.X * away * 0.35f + Vector3.Up * 0.1f;
+        var eye = new Camera3D { Fov = 50, Far = 4000 };
+        AddChild(eye);
+        eye.LookAtFromPosition(at, face.Centre, Vector3.Up);
+        eye.MakeCurrent();
+        await Pictures(name);
+        was.MakeCurrent();
+        eye.QueueFree();
+        await Seconds(0.5);
+    }
+
+    /// <summary>The shots a string takes, round the middle with a shooter's scatter.</summary>
+    private async Task Volley(Random rng, int shots, float spread)
+    {
+        _session.ForceAim = true;
+        for (int i = 0; i < shots; i++)
+        {
+            var before = _session.State;
+            double a = rng.NextDouble() * Math.Tau, d = Math.Sqrt(-2 * Math.Log(1 - rng.NextDouble())) * spread;
+            bool shot = false;
+            await Until(() =>
+            {
+                _session.Point((float)(Math.Cos(a) * d), (float)(Math.Sin(a) * d));
+                return shot || (shot = _session.Fire());
+            }, 5);
+            await Until(() => !ReferenceEquals(_session.State, before), 5);
+        }
+    }
+
+    /// <summary>A command and the running clock of the next string, in one look, then its shots.</summary>
+    private async Task Called(string name, string look, Random rng, int shots, float spread)
+    {
+        StyleCommand.Run("/style " + look);
+        _session.ForceAim = false;
+        await Seconds(3);
+        _session.Next();
+        await Until(() => _session.State is { Phase: RangePhase.Command }, 5);
+        await Seconds(0.6);
+        Grab(name + "_command", look);
+        if (_session.State!.Run!.Programme.Pistol)
+        {
+            await Until(() => _session.State is { Phase: RangePhase.Attention }, 8);
+            await Seconds(0.5);
+            Grab(name + "_attention", look);
+        }
+        await Until(() => _session.State is { Phase: RangePhase.Fire }, 12);
+        await Seconds(0.5);
+        Grab(name + "_fire", look);
+        await Volley(rng, 1, spread);
+        await Until(() => _session.State!.Run!.Elapsed > 10.4, 15);
+        _session.Point(0, 0);
+        await Seconds(0.1);
+        Grab(name + "_clock", look);
+        await Until(() => _session.State!.Run!.Now.Seconds - _session.State.Run.Elapsed < 3.6, 40);
+        Grab(name + "_last_seconds", look);
+        await Volley(rng, shots - 1, spread);
+        await Until(() => _session.State is { Phase: RangePhase.Ready or RangePhase.Done }, 8);
+        _session.ForceAim = false;
+    }
+
+    /// <summary>
+    /// The pistol held standing, not rested (#2499): the sight picture just before a shot, and a quarter second after it, the muzzle still up and the hold unsettled (<c>RangeAim.Standing</c>).
+    /// One shot of the string; the gun's zero is held centred.
+    /// </summary>
+    private async Task Recovery(string look)
+    {
+        StyleCommand.Run("/style " + look);
+        (_session.Rested, _session.ForcedError, _session.ForceAim) = (false, (0, 0), true);
+        await Seconds(3);
+        _session.Point(0, 0);
+        await Seconds(0.1);
+        Grab("pistol_settled", look);
+        var before = _session.State;
+        Expect(await Until(() => _session.Fire(), 5), "a standing shot");
+        await Seconds(0.25);
+        Grab("pistol_recovering", look);
+        await Until(() => !ReferenceEquals(_session.State, before), 5);
+        await Seconds(2);
+        (_session.Rested, _session.ForcedError) = (true, null);
+    }
+
+    /// <summary>
+    /// <c>--rangeplay P</c> on the fixture ranges (<c>ROLE=P tools/rangesights.sh</c>, #2499): the programmes, Cartoon and PS1. The three cards on the lane and on the monitor, the sight picture, the commands
+    /// and the clock of a rapid string, the result sheet.
+    /// </summary>
+    private async Task Programmes(FootPlayer me)
+    {
+        async Task Take(string id, int lane)
+        {
+            var row = RangePlacement.Source(me.Global.Ecef, 400).First(r => r.Id == id);
+            var l = _service.LayoutOf(row);
+            await Until(() => RangePlacement.FaceOf(id, lane) != null, 60);
+            var pad = _session.PadOf(l, l.Lanes[lane - 1]);
+            await Stand(me, pad.Origin + pad.Basis.Z * 0.6f + Vector3.Up * 0.3f, pad.Origin - pad.Basis.Z * 2f);
+            Expect(await Until(() => _session.Offered is { } o && o == new LaneKey(id, lane), 8), $"lane {lane} of {id} offered");
+            _session.Rested = true;
+            Expect(me.TryInteract() && await Until(() => _session.State?.Key.Lane == lane, 20), "taken");
+            await Seconds(1);
+        }
+        var rng = new Random(11);
+        await Take(RangeFixture.Row300, 2);
+        _session.ChooseProgramme();
+        await Pictures("choose");
+        _session.Next();
+        Expect(await Until(() => _session.State is { Run: not null, Phase: RangePhase.Sighting }, 5), "the compulsory programme, sighting shots");
+        await Volley(rng, 2, 0.12f);
+        _session.ForceAim = false;
+        await Pictures("a5_sighting");
+        _session.Next();
+        await Until(() => _session.State is { Phase: RangePhase.Fire }, 8);
+        await Volley(rng, 5, 0.12f);
+        _session.ForceAim = false;
+        await CardPictures("a5_card", 3.2f);
+        await Pictures("a5_monitor");
+        _session.Next();
+        await Until(() => _session.State is { Phase: RangePhase.Sighting }, 5);
+        _session.ForceAim = true;
+        _session.Point(0, 0);
+        await Pictures("b4_sight");
+        _session.Next();
+        await Until(() => _session.State is { Phase: RangePhase.Fire }, 8);
+        await Volley(rng, 5, 0.16f);
+        _session.ForceAim = false;
+        await CardPictures("b4_card", 3.2f);
+        await Pictures("b4_monitor");
+        _session.Next();   // straight to the first command of stage 3: shot out, then the second string in the other look
+        await Until(() => _session.State is { Phase: RangePhase.Command }, 5);
+        await Seconds(0.6);
+        Grab("rifle_command", "ps1");
+        await Until(() => _session.State is { Phase: RangePhase.Fire }, 8);
+        await Volley(rng, 2, 0.16f);
+        await Called("rifle", "cartoon", rng, 3, 0.16f);
+        await Called("rifle", "ps1", rng, 5, 0.12f);
+        Expect(_session.State is { Phase: RangePhase.Done }, "finished: " + _session.SheetText);
+        await Pictures("result");
+        me.TryInteract();
+        await Until(() => _session.State == null, 3);
+        await Seconds(1);
+
+        await Take(RangeFixture.Row25, 2);
+        _session.ChooseProgramme();
+        _session.Next();
+        await Until(() => _session.State is { Phase: RangePhase.Fire }, 8);
+        _session.ForceAim = true;
+        _session.Point(0, 0);
+        await Pictures("rapid_sight");
+        await Volley(rng, 3, 0.08f);
+        await Recovery("cartoon");
+        await Recovery("ps1");
+        _session.ForceAim = false;
+        await CardPictures("rapid_card", 2f);
+        await Pictures("rapid_monitor");
+        await Called("pistol", "cartoon", rng, 5, 0.06f);
+        Say("done");
         me.TryInteract();
     }
 

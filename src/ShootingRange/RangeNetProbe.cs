@@ -31,13 +31,16 @@ public partial class RangeNetProbe : ChatProbe
     public override async void _Ready()
     {
         _role = Role ?? "A";
-        if (!await Joined(150, () => RangeSession.Instance != null && RangePlacement.FaceOf(Key.Row, Lane) != null)) return;
+        if (!await Joined(150, () => RangeSession.Instance != null && RangePlacement.FaceOf(Role is "D" or "E" or "F" ? Key300.Row : Key.Row, Lane) != null)) return;
         (_session, _service) = (RangeSession.Instance!, RangeService.Instance!);
         try
         {
             if (_role == "A") await RunA(Me!);
             else if (_role == "B") await RunB(Me!);
-            else await RunC(Me!);
+            else if (_role == "C") await RunC(Me!);
+            else if (_role == "D") await RunD(Me!);
+            else if (_role == "E") await RunE(Me!);
+            else await RunF(Me!);
         }
         catch (Exception e) { Expect(false, $"threw: {e}"); }
         // A goes without a word to the range: its lane must free itself
@@ -45,10 +48,10 @@ public partial class RangeNetProbe : ChatProbe
     }
 
     /// <summary>Stands behind a lane's firing point, <paramref name="aside"/> m to the right of it.</summary>
-    private async Task StandAt(FootPlayer me, int lane, float aside = 0)
+    private async Task StandAt(FootPlayer me, int lane, float aside = 0, string? row = null)
     {
-        var row = RangePlacement.Source(me.Global.Ecef, 400).First(r => r.Id == Key.Row);
-        var l = _service.LayoutOf(row);
+        var at = RangePlacement.Source(me.Global.Ecef, 400).First(r => r.Id == (row ?? Key.Row));
+        var l = _service.LayoutOf(at);
         var pad = _session.PadOf(l, l.Lanes[lane - 1]);
         me.GlobalPosition = pad.Origin + pad.Basis.X * aside + pad.Basis.Z * 0.6f + Vector3.Up * 0.3f;
         me.Velocity = Vector3.Zero;
