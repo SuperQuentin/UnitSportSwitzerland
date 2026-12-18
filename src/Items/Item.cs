@@ -481,6 +481,7 @@ public static class ItemDefs
             GarmentStyle.Kawaii => " Kawaii.",
             GarmentStyle.Special => $" Rare: a {Garments.FinishName(g.Finish)} finish that moves.",
             _ when g.Finish == Finish.Camo => " The army's TAZ 90 camouflage.",
+            _ when g.Finish == Finish.Pvc => " Gothic. Glossy PVC.",
             GarmentStyle.Workwear => " Building-site workwear.",
             GarmentStyle.Alien => " From another world.",
             GarmentStyle.Alpine => " The Alpine set, from the mountains' chests.",

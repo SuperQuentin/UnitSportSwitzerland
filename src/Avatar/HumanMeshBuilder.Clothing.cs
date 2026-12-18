@@ -112,7 +112,8 @@ public static partial class HumanMeshBuilder
         if (body)
         {
             if (top != null) TopDetail(s, fit, top);
-            if (bottom != null) BottomDetail(s, fit, bottom);
+            // (an oversized sweatshirt hangs over the belt)
+            if (bottom != null && top?.Shape != GarmentShape.Sweatshirt) BottomDetail(s, fit, bottom);
             foreach (float side in stackalloc[] { -1f, 1f })
             {
                 bool left = side < 0;
@@ -219,6 +220,8 @@ public static partial class HumanMeshBuilder
                 GarmentShape.CropTop => look with { Top = c.A, TopFrom = 2.5f, SleeveTo = goth ? 0f : 0.38f },
                 GarmentShape.Longsleeve => look with { Top = c.A, SleeveTo = 2f },
                 GarmentShape.Hoodie => look with { Top = c.A, SleeveTo = 2f, TopFrom = 1.55f },
+                // #2555: oversized: long to the hips and past, sleeves to the wrists (its looseness is laid over, TopDetail and ArmDetail)
+                GarmentShape.Sweatshirt => look with { Top = c.A, SleeveTo = 2f, TopFrom = 1.40f },
                 GarmentShape.FieldJacket => look with { Top = c.A, SleeveTo = 2f, TopFrom = 1.55f },
                 // the work T-shirt under the vest (#822): the vest is laid over it (TopDetail)
                 GarmentShape.HiVisVest => look with { Top = c.C, SleeveTo = 0.5f },
@@ -409,6 +412,28 @@ public static partial class HumanMeshBuilder
                 break;
             }
 
+            case GarmentShape.Sweatshirt:
+            {
+                // #2555: oversized: the body of the shirt stands off the trunk (2 cm, a loose fit), a ribbed hem and neck, then
+                // the rose on the chest, laid on as the band tee's print is (boxes 1 cm apart: closer they z-fight, #947)
+                var rib = Shade(c.A, 1.5f);
+                t.Band(s, 1.40f, 3.82f, c.A, 0.030f);
+                t.Band(s, 1.40f, 1.56f, rib, 0.038f);
+                t.Band(s, 3.80f, 4f, rib, 0.012f);
+                float w = Mathf.Min(0.17f, FrontWidth(fit, 2.95f) * 0.88f);
+                var f = FrameAt(fit, 2.95f);
+                Vector3 At(float sp, float x, float y, float lift) => t.Front(sp, lift) + f.Side * x + f.Up * y;
+                // leaves and a stem under the bloom
+                s.Box(At(2.95f, -w * 0.42f, -0.065f, 0.030f), new Vector3(w * 0.40f, 0.030f, 0.010f), c.C, new Basis(f.Fwd, 0.55f) * f.Basis);
+                s.Box(At(2.95f, w * 0.42f, -0.070f, 0.030f), new Vector3(w * 0.40f, 0.030f, 0.010f), c.C, new Basis(f.Fwd, -0.55f) * f.Basis);
+                s.Box(At(2.95f, 0f, -0.070f, 0.030f), new Vector3(0.012f, 0.10f, 0.010f), c.C, f.Basis);
+                // the bloom: a wide red cup, its wine swirl, a red heart
+                s.Box(At(2.95f, 0f, 0.010f, 0.030f), new Vector3(w, w * 0.86f, 0.010f), c.B, new Basis(f.Fwd, 0.20f) * f.Basis);
+                s.Box(At(2.95f, 0f, 0.012f, 0.040f), new Vector3(w * 0.64f, w * 0.56f, 0.010f), c.C, new Basis(f.Fwd, -0.45f) * f.Basis);
+                s.Box(At(2.95f, 0f, 0.012f, 0.050f), new Vector3(w * 0.36f, w * 0.32f, 0.010f), c.B, new Basis(f.Fwd, 0.60f) * f.Basis);
+                break;
+            }
+
             case GarmentShape.FieldJacket:
             {
                 // the army's field jacket (#716): a stand collar, the zip down the front, a flapped pocket
@@ -555,6 +580,13 @@ public static partial class HumanMeshBuilder
                     break;
                 case GarmentShape.Hoodie:
                     LimbBand(s, shoulder, elbow, wrist, 1.86f, 2f, p, arm: true, 0.006f, c.B);
+                    break;
+                case GarmentShape.Sweatshirt:
+                    // #2555: oversized: the sleeve stands 1.8 cm off the arm, its seam dropped to the upper arm, a ribbed cuff
+                    // bunched at the wrist
+                    LimbBand(s, shoulder, elbow, wrist, 0f, 1.80f, p, arm: true, 0.028f, c.A);
+                    LimbBand(s, shoulder, elbow, wrist, 0.28f, 0.34f, p, arm: true, 0.032f, Shade(c.A, 1.5f));
+                    LimbBand(s, shoulder, elbow, wrist, 1.80f, 2f, p, arm: true, 0.022f, Shade(c.A, 1.5f));
                     break;
                 case GarmentShape.FieldJacket:
                     // the cuff
@@ -1403,6 +1435,17 @@ public static partial class HumanMeshBuilder
                     s.Ring(lobe - f.Up * 0.016f + outward * 0.003f, f.Side, 0.013f, 0.018f, 0.004f, c.A, 10);
                     s.Ring(helix - f.Up * 0.006f + outward * 0.003f, f.Side, 0.007f, 0.011f, 0.004f, c.A, 8);
                     break;
+                case GarmentShape.DoubleHoops:
+                {
+                    // #2555: a big hoop through the lobe, a smaller ring hanging from its bottom; the plane turned half toward the front so
+                    // both read from the front as from the side
+                    var n = (outward * 0.65f + f.Fwd * 0.76f).Normalized();
+                    var big = lobe - f.Up * 0.034f + outward * 0.006f;
+                    s.Ring(big, n, 0.0295f, 0.0345f, 0.005f, c.A, 14);
+                    var small = big - f.Up * (0.0345f + 0.0105f) + outward * 0.002f;
+                    s.Ring(small, n, 0.0105f, 0.0150f, 0.004f, c.B, 10);
+                    break;
+                }
                 case GarmentShape.Industrial:
                     s.Box(lobe, new Vector3(0.012f, 0.012f, 0.012f), c.A, f.Basis);
                     if (sgn > 0)

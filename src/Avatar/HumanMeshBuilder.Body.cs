@@ -42,6 +42,8 @@ public enum HairStyle
     Twintails = 11,
     /// <summary>Hair tied in a bun at the back of the crown, a short fringe.</summary>
     Bun = 12,
+    /// <summary>#2555: a blunt fringe straight across the brows, short sides, teased crown rising to a topknot at the back.</summary>
+    PunkBeehive = 13,
 }
 
 /// <summary>
@@ -1649,6 +1651,32 @@ public static partial class HumanMeshBuilder
                         Tail(s, colour, Point(0.20f, a * Deg, 0.012f), outward, (-UpAxis * 0.95f + outward * 0.10f - Fwd * 0.12f).Normalized(), 0.30f);
                     }
                     break;
+
+                case HairStyle.PunkBeehive:
+                {
+                    // #2555: the cap, a thick fringe cut straight across the brows, the sides kept short by the ears
+                    Cap(s, colour, 0.026f, 0.150f);
+                    Bangs(s, colour, Fringe.Blunt);
+                    // short at the sides and the nape, the ears left clear
+                    Fall(s, colour, 0.045f, 0.104f, 1.75f);
+                    if (hat) break;
+                    // the teased crown: a mass over the top and the back of the head, tilted back, then the topknot
+                    // standing from it, a few ragged strands at its tip
+                    var root = Point(0.215f, -90f * Deg, 0.006f);
+                    var dir = (UpAxis * 0.80f - Fwd * 0.55f).Normalized();
+                    var mid = root + dir * 0.055f * K;
+                    var top = mid + dir * 0.060f * K;
+                    s.Tube(root - dir * 0.03f * K, mid, 0.092f * K, 0.108f * K, colour, 8);
+                    s.Tube(mid, top, 0.108f * K, 0.066f * K, colour, 8);
+                    // teased puffs to each side of the mass
+                    foreach (float sgn in stackalloc[] { -1f, 1f })
+                        s.Tube(root + Side * sgn * 0.045f * K, mid + Side * sgn * 0.065f * K + dir * 0.02f * K, 0.060f * K, 0.052f * K, colour, 7);
+                    s.Tube(top, top + dir * 0.045f * K, 0.060f * K, 0.032f * K, colour, 8);
+                    var tip = top + dir * 0.045f * K;
+                    foreach (var tilt in stackalloc[] { -0.9f, 0f, 0.9f })
+                        s.Tube(tip, tip + (dir + Side * tilt * 0.6f).Normalized() * 0.07f * K, 0.020f * K, 0.002f * K, colour, 4);
+                    break;
+                }
 
                 case HairStyle.Bun:
                 {

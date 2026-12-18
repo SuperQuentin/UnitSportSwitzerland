@@ -308,6 +308,8 @@ public enum ItemId
     Keyring = 665,
     BouncyBall = 666,
     SweetsBag = 667,
+    // ---- the punk stage look (#2555, Avatar.Garments): double hoops (ears), the rose sweatshirt (top), PVC trousers (bottom) ----
+    DoubleHoops = 670, RoseSweatshirt = 671, PvcTrousers = 672,
 
     // ---- the Zibelemärit (#1373, docs/notes/occasions/festival-zibelemaerit.md; 525-529 are its block) ----
     /// <summary>A braid of onions, bought at the Zwiebelzopf stall: worth nothing but the look in the hand.</summary>

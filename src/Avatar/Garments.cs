@@ -38,6 +38,8 @@ public enum Finish : byte
     Camo = 15,
     /// <summary>#2178: a fursuit's fur, painted by the suit's layers (<c>FursuitPaint</c>); the vertex's region and colour slot are in CUSTOM0.w.</summary>
     Fur = 16,
+    /// <summary>#2555: shiny black PVC: a glossy, sheened surface (<c>shaders/body/avatar.gdshaderinc</c>).</summary>
+    Pvc = 17,
 }
 
 /// <summary>How a garment is built out of tubes and boxes (<c>HumanMeshBuilder.Clothing.cs</c>).</summary>
@@ -69,6 +71,8 @@ public enum GarmentShape
     Antennae, LongAntennae, SpaceSuit,
     // #1227: the Alpine set's (head, neck)
     FeltHat, Bandana,
+    // #2555: the punk stage look (ears, top)
+    DoubleHoops, Sweatshirt,
 }
 
 /// <summary>The pixel face printed on a <see cref="GarmentShape.Mask"/>.</summary>
@@ -317,6 +321,13 @@ public static class Garments
         // the hire shoes a bowling centre's counter lends (#1323): two-tone, red and cream with a blue heel; last,
         // as every new row: a row's place picks its wearer in the model viewer (and the z-fight baseline)
         new(ItemId.BowlingShoes, "Bowling shoes", WearSlot.Feet, 7, GarmentShape.Sneakers, GarmentStyle.Basic, new("b8202a"), new("efe6d2"), new("2a3c8c")),
+
+        // ---- #2555: a late-70s punk stage look (docs/notes/avatar/clothing.md). Double hoops: the brass of the big hoop and of the
+        // ring hanging from it; the oversized black sweatshirt with its crimson rose (B) and the rose's dark swirl and leaves (C);
+        // glossy black PVC trousers (Finish.Pvc), their buckle silver ----
+        new(ItemId.DoubleHoops, "Double hoops", WearSlot.Ears, 6, GarmentShape.DoubleHoops, GarmentStyle.Gothic, new("d9a93a"), new("d9a93a"), new("d9a93a")),
+        new(ItemId.RoseSweatshirt, "Rose sweatshirt", WearSlot.Top, 28, GarmentShape.Sweatshirt, GarmentStyle.Gothic, new("151318"), new("b3122a"), new("5c0c18")),
+        new(ItemId.PvcTrousers, "PVC trousers", WearSlot.Bottom, 14, GarmentShape.Pants, GarmentStyle.Gothic, new("0e0e12"), Silver, new("0e0e12"), Finish.Pvc),
     };
 
     private static readonly Dictionary<ItemId, Garment> ById = All.ToDictionary(g => g.Item);
