@@ -326,7 +326,7 @@ public static class Garments
         // ring hanging from it; the oversized black sweatshirt with its crimson rose (B) and the rose's dark swirl and leaves (C);
         // glossy black PVC trousers (Finish.Pvc), their buckle silver ----
         new(ItemId.DoubleHoops, "Double hoops", WearSlot.Ears, 6, GarmentShape.DoubleHoops, GarmentStyle.Gothic, new("d9a93a"), new("d9a93a"), new("d9a93a")),
-        new(ItemId.RoseSweatshirt, "Rose sweatshirt", WearSlot.Top, 28, GarmentShape.Sweatshirt, GarmentStyle.Gothic, new("151318"), new("b3122a"), new("5c0c18")),
+        new(ItemId.RoseSweatshirt, "Rose sweatshirt", WearSlot.Top, 28, GarmentShape.Sweatshirt, GarmentStyle.Gothic, new("0a0a0b"), new("c0102a"), new("5c0c18")),
         new(ItemId.PvcTrousers, "PVC trousers", WearSlot.Bottom, 14, GarmentShape.Pants, GarmentStyle.Gothic, new("0e0e12"), Silver, new("0e0e12"), Finish.Pvc),
     };
 

@@ -511,7 +511,7 @@
 533.3	Clothes / Witch robe
 170.3	Clothes / Zimmermann hat
 199.6	Clothes / Zipfelmütze
-652.9	Clothes / Rose sweatshirt
+549	Clothes / Rose sweatshirt
 115.4	Clothes / Double hoops
 99.1	Clothes / PVC trousers
 64	Combat / Training dummy
