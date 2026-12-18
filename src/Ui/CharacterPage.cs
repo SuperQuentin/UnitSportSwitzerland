@@ -77,7 +77,7 @@ public static class CharacterPage
     private static void FillSaved(VBoxContainer box, SavedLooks saved, Control from, Action<Appearance> apply, Func<Appearance> current, Action<bool> rebuild, bool focus)
     {
         foreach (var c in box.GetChildren()) { box.RemoveChild(c); c.QueueFree(); }
-        var host = Host(from);
+        Control host() => Host(from);   // at press time: Fill runs before the page is in the tree
         if (saved.Items.Count == 0)
             box.AddChild(UiKit.Text("None yet. Save the look above, or install one made from a photo (tools/refsheet).", UiTheme.FontSmall, UiTheme.TextFaint, wrap: true));
         foreach (var item in saved.Items.ToArray())
@@ -91,13 +91,13 @@ public static class CharacterPage
             applyButton.Pressed += () => apply(SavedLooksStore.ToAppearance(item.Look));
             row.AddChild(applyButton);
             var delete = UiKit.Button("Delete", minWidth: 72);
-            delete.Pressed += () => Modal.Confirm(host, "Delete this look?", $"\"{item.Name}\" is removed from your saved looks. Your figure stays as it is.", "Delete",
+            delete.Pressed += () => Modal.Confirm(host(), "Delete this look?", $"\"{item.Name}\" is removed from your saved looks. Your figure stays as it is.", "Delete",
                 () => { saved.Remove(item.Name); SavedLooksStore.Save(saved); rebuild(true); }, danger: true);
             row.AddChild(delete);
             box.AddChild(row);
         }
         var save = UiKit.Button("Save current as...", primary: false);
-        save.Pressed += () => Modal.Prompt(host, "Save this look", "Names it in your saved looks. An existing name is replaced.", "", "e.g. Me at the festival",
+        save.Pressed += () => Modal.Prompt(host(), "Save this look", "Names it in your saved looks. An existing name is replaced.", "", "e.g. Me at the festival",
             n => SavedLooks.Clean(n).Length == 0 ? "Give it a name" : null,
             n =>
             {
@@ -108,7 +108,7 @@ public static class CharacterPage
                     SavedLooksStore.Save(saved);
                     rebuild(true);
                 }
-                if (saved.Has(name)) Modal.Confirm(host, "Replace this look?", $"\"{name}\" already exists.", "Replace", Store);
+                if (saved.Has(name)) Modal.Confirm(host(), "Replace this look?", $"\"{name}\" already exists.", "Replace", Store);
                 else Store();
             }, maxLength: SavedLooks.MaxNameLength);
         box.AddChild(UiKit.Spacer(4));
