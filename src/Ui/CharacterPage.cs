@@ -41,14 +41,87 @@ public static class CharacterPage
         }
         Tint(options, a);
         // the network id (and with it the figure of someone who never chose) changes on joining a server
-        rows.VisibilityChanged += () =>
+        void ShowOptions()
         {
-            if (!rows.IsVisibleInTree()) return;
             var now = Current(rows);
             for (int i = 0; i < options.Length; i++) options[i].Selected = Index(now, i);
             Tint(options, now);
-        };
+        }
         foreach (var o in options) o.ItemSelected += _ => Tint(options, Current(rows));
+
+        // #2550: saved looks, below the parts; re-read from disk whenever the page opens (the refsheet tool installs into the file)
+        var looks = UiKit.VBox(4);
+        left.AddChild(UiKit.Spacer(10));
+        left.AddChild(UiKit.Section("Saved looks"));
+        left.AddChild(looks);
+        var saved = SavedLooksStore.Load();
+        void Apply(Appearance next)
+        {
+            GameSettings.Current.AppearanceBits = next.Pack();
+            preview.ShowFigure(next);
+            ShowOptions();
+            Commit();
+        }
+        void Rebuild(bool focus) => FillSaved(looks, saved, rows, Apply, () => Current(rows), Rebuild, focus);
+        Rebuild(false);
+        rows.VisibilityChanged += () =>
+        {
+            if (!rows.IsVisibleInTree()) return;
+            ShowOptions();
+            saved = SavedLooksStore.Load();
+            Rebuild(false);
+        };
+    }
+
+    /// <summary>The "Saved looks" list: a row per look (Apply, Delete) and "Save current as...".</summary>
+    private static void FillSaved(VBoxContainer box, SavedLooks saved, Control from, Action<Appearance> apply, Func<Appearance> current, Action<bool> rebuild, bool focus)
+    {
+        foreach (var c in box.GetChildren()) { box.RemoveChild(c); c.QueueFree(); }
+        var host = Host(from);
+        if (saved.Items.Count == 0)
+            box.AddChild(UiKit.Text("None yet. Save the look above, or install one made from a photo (tools/refsheet).", UiTheme.FontSmall, UiTheme.TextFaint, wrap: true));
+        foreach (var item in saved.Items.ToArray())
+        {
+            var row = UiKit.HBox(6);
+            var name = UiKit.Text(item.Name, UiTheme.FontBody, UiTheme.Text);
+            name.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+            name.ClipText = true;
+            row.AddChild(name);
+            var applyButton = UiKit.Button("Apply", minWidth: 72);
+            applyButton.Pressed += () => apply(SavedLooksStore.ToAppearance(item.Look));
+            row.AddChild(applyButton);
+            var delete = UiKit.Button("Delete", minWidth: 72);
+            delete.Pressed += () => Modal.Confirm(host, "Delete this look?", $"\"{item.Name}\" is removed from your saved looks. Your figure stays as it is.", "Delete",
+                () => { saved.Remove(item.Name); SavedLooksStore.Save(saved); rebuild(true); }, danger: true);
+            row.AddChild(delete);
+            box.AddChild(row);
+        }
+        var save = UiKit.Button("Save current as...", primary: false);
+        save.Pressed += () => Modal.Prompt(host, "Save this look", "Names it in your saved looks. An existing name is replaced.", "", "e.g. Me at the festival",
+            n => SavedLooks.Clean(n).Length == 0 ? "Give it a name" : null,
+            n =>
+            {
+                string name = SavedLooks.Clean(n);
+                void Store()
+                {
+                    saved.Set(name, SavedLooksStore.ToCode(current()));
+                    SavedLooksStore.Save(saved);
+                    rebuild(true);
+                }
+                if (saved.Has(name)) Modal.Confirm(host, "Replace this look?", $"\"{name}\" already exists.", "Replace", Store);
+                else Store();
+            }, maxLength: SavedLooks.MaxNameLength);
+        box.AddChild(UiKit.Spacer(4));
+        box.AddChild(save);
+        // the button a pad was on is gone after a delete or a replace: focus goes to this one
+        if (focus) save.CallDeferred(Control.MethodName.GrabFocus);
+    }
+
+    /// <summary>The screen to put a popup on (a page's rows sit in a scroll container: a popup there would be laid out as a row).</summary>
+    private static Control Host(Control from)
+    {
+        for (Node? n = from; n != null; n = n.GetParent()) if (n is Screen s) return s;
+        return from.GetTree().Root.GetChildOrNull<Control>(0) ?? from;
     }
 
     private static void Commit()

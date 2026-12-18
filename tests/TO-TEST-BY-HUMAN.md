@@ -7,6 +7,15 @@ Something to retest over and over belongs in the playtest suite instead (`tools/
 
 Format: `- [ ] what to do → what should happen` under the feature's heading, with its PR.
 
+## Saved looks in the Character menu (PR [#2551](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2551), [#2550](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2550))
+
+Character menu (P on foot, or Start › Character), Look tab, scroll to "Saved looks":
+- [ ] On a pad: D-pad / stick down from the last option row reaches Apply, Delete and "Save current as..." in a sensible order, A presses them, B closes the name prompt and the confirms; after a delete focus lands on "Save current as..."
+- [ ] In VR: the laser presses Apply, Delete and Save, the name prompt takes text (keyboard or the VR keyboard) and its buttons are big enough to hit
+- [ ] Save a look, change the parts, Apply it → the option rows, the preview and your figure online all go back to it; restart → it is still listed
+- [ ] Run `tools/refsheet/.venv/Scripts/python tools/refsheet/refsheet.py <name> <photo> --install` with the menu closed, then open it → the installed look is listed and Apply works; with it open on another tab, switching back re-reads the file
+- [ ] A long name (24 characters) and a name that exists → the row does not overflow; saving over it asks first
+
 ## First person: the face mirror (PR [#2497](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2497), [#2495](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2495))
 
 In a window, first person, a Faces page of the emote wheel (hold B):
