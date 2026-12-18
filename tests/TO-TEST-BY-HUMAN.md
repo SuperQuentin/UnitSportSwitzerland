@@ -1975,7 +1975,6 @@ On the Mi 8 (or any phone) with a release APK of this PR, in the real Swiss regi
 - [ ] Morning or evening sun in real mountains on the phone → the ground no longer shadows itself (new phone default); trees, buildings and props still shadow the ground, and slopes still read as slopes. Too flat? `--groundshadow on` is the old look.
 - [ ] Play 10 minutes without a break → the frame rate holds instead of dropping after about 4 minutes.
 - [ ] Take a photo with the camera item (any device) → the white flash still shows and fades.
-
 - [ ] Optional: `--groundshadow off` (phones only matter if the frame rate is still short) → ground no longer shadows itself; trees and buildings still shadow the ground.
 
 ## Timetabled CGN steamers (PR [#2108](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2108), [#379](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/379))
