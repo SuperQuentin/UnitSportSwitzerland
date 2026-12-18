@@ -116,6 +116,9 @@ public static class FurconBotRules
     /// <summary>How far inside the dance floor's edge a dancer's spot is, and how near to it a bot must come (less, so it always stands on the floor), metres.</summary>
     public const float DanceMargin = 0.7f, DanceArrive = 0.6f;
 
+    /// <summary>Dancer <paramref name="n"/>'s own turn off facing the stage, rad: up to a quarter radian (14 degrees) either way, so a crowd faces the stage without standing in ranks.</summary>
+    public static float DanceTurn(int n) => ((int)((long)(n & int.MaxValue) * 7919 % 11) - 5) * 0.05f;
+
     /// <summary>The distance between two dancers' spots (metres).</summary>
     public const float DanceSpacing = 1.2f;
 
