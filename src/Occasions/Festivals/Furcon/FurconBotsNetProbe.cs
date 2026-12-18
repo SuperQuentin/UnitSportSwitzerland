@@ -1,6 +1,7 @@
 using System.Threading.Tasks;
 using Godot;
 using UnitSport.Core;
+using UnitSport.Interiors;
 using UnitSport.Items;
 using UnitSport.Net;
 using UnitSport.Player;
