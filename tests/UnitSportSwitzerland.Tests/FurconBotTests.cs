@@ -38,6 +38,16 @@ public class FurconBotTests
                 Assert.True(MathF.Sqrt(MathF.Pow(spots[i].X - spots[j].X, 2) + MathF.Pow(spots[i].Z - spots[j].Z, 2)) > 0.8f, $"dancers {i + 1} and {j + 1} share a spot");
     }
 
+    [Fact]
+    public void A_dancer_faces_the_stage_within_a_quarter_radian_and_the_crowd_is_not_in_ranks()
+    {
+        var turns = Enumerable.Range(-5, 400).Select(FurconBotRules.DanceTurn).ToList();
+        Assert.All(turns, t => Assert.InRange(t, -0.2501f, 0.2501f));
+        Assert.True(turns.Distinct().Count() >= 9, "the dancers' turns are all alike");
+        Assert.Equal(FurconBotRules.DanceTurn(int.MaxValue), FurconBotRules.DanceTurn(int.MaxValue));
+        Assert.InRange(FurconBotRules.DanceTurn(int.MinValue), -0.2501f, 0.2501f);
+    }
+
     // ---- how many ----------------------------------------------------------------------------------------
 
     [Fact]

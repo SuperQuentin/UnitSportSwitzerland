@@ -415,6 +415,14 @@ public sealed class FurconBrain : IBotBrain
         return (p.Floor, x, z);
     }
 
+    /// <summary>The plan point a dancer faces: the stage's middle, else the dance floor's, else none.</summary>
+    private static (float X, float Z)? DanceFacing(InteriorLayout l)
+    {
+        if (ConPlaces.StageOf(l) is { } st) return st.Geo.ToPlan(0, 0);
+        if (ConPlaces.DanceFloorOf(l) is { } p) return (p.X, p.Z);
+        return null;
+    }
+
     private Dest DanceDest() => new()
     {
         Id = $"dance|{_round}",
@@ -431,6 +439,12 @@ public sealed class FurconBrain : IBotBrain
             if (!Travel(bot, DanceDest(), now, space)) return GaveUp(now) ? 0.2 : 0.25;
             Arrived(now);
             _nextEmote = 0;
+        }
+        // a dancer faces the stage, where the lights and the music are (the floor's middle in a plan without one), not the way it walked in (playtest of 18 Dec 2026)
+        if (Frame(bot) is { } fr && DanceFacing(fr.Layout) is var (tx, tz))
+        {
+            var to = fr.Dir(new Vector2(tx, tz) - fr.Plan(bot.Body.GlobalPosition));
+            if (to.LengthSquared() > 0.25f) bot.Intent.FaceYaw = YawOf(to) + FurconBotRules.DanceTurn(_n);
         }
         if (now >= _nextEmote)
         {

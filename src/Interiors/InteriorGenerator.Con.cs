@@ -16,7 +16,7 @@ namespace UnitSport.Interiors;
 public static partial class InteriorGenerator
 {
     /// <summary>Bumped when these rules change, so stored plans of the convention's buildings are planned again.</summary>
-    public const int ConRules = 5;
+    public const int ConRules = 7;
 
     /// <summary>How far in from a street door a lounge is kept clear of furniture, m: people coming in spread out there.</summary>
     private const float ConWayIn = 4.5f;
@@ -66,29 +66,133 @@ public static partial class InteriorGenerator
             float across = st.Turns % 2 == 0 ? st.W : st.D, depth = st.Turns % 2 == 0 ? st.D : st.W;
             // the stage's front: a clear strip 4 m deep and a metre wider than the stage, for the contest and the show
             float cx = st.X + fx * (depth / 2 + 2.0f), cz = st.Z + fz * (depth / 2 + 2.0f);
-            float hx = (fx != 0 ? 2.0f : across / 2 + 0.5f), hz = (fz != 0 ? 2.0f : across / 2 + 0.5f);
+            // by the turns, not fx != 0: sin(pi) is 1e-16, and a stage on the back wall had an apron 4 m wide instead of the stage's width and a metre
+            bool facesX = st.Turns % 2 != 0;
+            float hx = facesX ? 2.0f : across / 2 + 0.5f, hz = facesX ? across / 2 + 0.5f : 2.0f;
             apron = new RectPlan(cx - hx, cz - hz, cx + hx, cz + hz).Clip(r);
             blocked.Add(apron);
         }
-        float fw = Math.Clamp(r.Width * 0.5f, 4.0f, 9.0f), fd = Math.Clamp(r.Depth * 0.4f, 4.0f, 7.0f);
-        var floor = new RectPlan((r.X0 + r.X1 - fw) / 2, (r.Z0 + r.Z1 - fd) / 2, (r.X0 + r.X1 + fw) / 2, (r.Z0 + r.Z1 + fd) / 2);
-        if (apron != null && floor.Overlaps(apron))
+        // the DJ booth and the speakers beside the stage (on its own wall, else on the walls either side of it as near its end as they fit), before the
+        // floor: the party faces one end of the room, where the lights hang, the music comes from and the contest dances (#2342, playtest of 18 Dec 2026)
+        var stage = l.Furniture.LastOrDefault(p => p.Floor == f && p.Type == FurnitureType.Stage && r.Holds(p.X, p.Z));
+        void Beside(Piece piece)
         {
-            // moved away from the stage, towards the door
-            var st = l.Furniture.Last(p => p.Floor == f && p.Type == FurnitureType.Stage);
-            var (fx, fz) = Facing(st.Turns);
-            float shift = 4.0f;
-            floor = new RectPlan(floor.X0 + fx * shift, floor.Z0 + fz * shift, floor.X1 + fx * shift, floor.Z1 + fz * shift);
+            int count = l.Furniture.Count;
+            if (stage != null)
+            {
+                bool facesX = stage.Turns % 2 != 0;
+                var own = stage.Turns switch { 0 => Side.Front, 1 => Side.Left, 2 => Side.Back, _ => Side.Right };
+                TryPlace(l, f, r, piece, placed, blocked, rng, [own], facesX ? stage.Z : stage.X);
+                if (l.Furniture.Count > count) return;
+                TryPlace(l, f, r, piece, placed, blocked, rng, facesX ? [Side.Back, Side.Front] : [Side.Left, Side.Right], facesX ? stage.X : stage.Z);
+                if (l.Furniture.Count > count) return;
+            }
+            TryPlace(l, f, r, piece, placed, blocked, rng, [Side.Left, Side.Right, Side.Front]);
         }
-        if (Free(r, floor, placed, blocked, 0f))
+        Beside(new Piece(FurnitureType.DjBooth, 2.4f, 1.3f, 1.3f, true));
+        for (int i = 0; i < 2; i++) Beside(new Piece(FurnitureType.Loudspeaker, 0.5f, 0.45f, 1.3f, true));
+        if (DanceFloorRect(r, placed, blocked, apron) is { } floor)
         {
             Put(l, f, FurnitureType.DanceFloor, (floor.X0 + floor.X1) / 2, (floor.Z0 + floor.Z1) / 2, 0, floor.X1 - floor.X0, floor.Z1 - floor.Z0, 0.02f, placed);
             blocked.Add(floor);
         }
-        TryPlace(l, f, r, new Piece(FurnitureType.DjBooth, 2.4f, 1.3f, 1.3f, true), placed, blocked, rng, [Side.Left, Side.Right, Side.Front]);
-        for (int i = 0; i < 2; i++) TryPlace(l, f, r, new Piece(FurnitureType.Loudspeaker, 0.5f, 0.45f, 1.3f, true), placed, blocked, rng, [Side.Back, Side.Left, Side.Right]);
         for (int i = 0; i < 6; i++) TryPlace(l, f, r, new Piece(FurnitureType.Bench, 1.6f, 0.5f, 0.45f, true), placed, blocked, rng, [Side.Left, Side.Right, Side.Front]);
         for (int i = 0; i < 3; i++) TryPlace(l, f, r, new Piece(FurnitureType.Plant, 0.5f, 0.5f, 1.4f, true), placed, blocked, rng);
+    }
+
+    /// <summary>The ground floor's rooms the public walks, which show the way out with exit signs.</summary>
+    private static bool ConPublic(RoomType t) => t is RoomType.Lobby or RoomType.Corridor or RoomType.Ballroom or RoomType.ConDining or RoomType.ConBar
+        or RoomType.DealersHall or RoomType.FurLounge or RoomType.Conference;
+
+    /// <summary>
+    /// Exit signs (the green running man of <see cref="FurnitureType.ExitSign"/>) over the way out of every public room of the ground floor: over each
+    /// street door, and in a room without one over the doorway that is the fewest rooms from one, so a guest follows them to the nearest exit
+    /// (playtest of 18 Dec 2026, note 7: "you should put exit signs"). A doorway that leads only deeper in has none. Placed last, over the doorways,
+    /// so they take no floor and nothing else moves.
+    /// </summary>
+    private static void ConExitSigns(InteriorLayout l)
+    {
+        int f = l.Below;
+        if (f < 0 || f >= l.Floors.Count) return;
+        var rooms = l.Floors[f].Rooms;
+        var hops = Enumerable.Repeat(int.MaxValue, rooms.Count).ToArray();
+        var queue = new Queue<int>();
+        for (int i = 0; i < rooms.Count; i++)
+            if (rooms[i].Openings.Any(o => o.Kind == OpeningKind.Entry)) { hops[i] = 0; queue.Enqueue(i); }
+        while (queue.Count > 0)
+        {
+            int i = queue.Dequeue();
+            foreach (var o in rooms[i].Openings)
+                if (o.Kind is OpeningKind.Door or OpeningKind.Arch && o.Other >= 0 && o.Other < rooms.Count && hops[o.Other] == int.MaxValue)
+                {
+                    hops[o.Other] = hops[i] + 1;
+                    queue.Enqueue(o.Other);
+                }
+        }
+        var unused = new List<RectPlan>();
+        for (int i = 0; i < rooms.Count; i++)
+        {
+            var r = rooms[i];
+            if (!ConPublic(r.Type) || hops[i] == int.MaxValue) continue;
+            var ways = hops[i] == 0
+                ? r.Openings.Where(o => o.Kind == OpeningKind.Entry)
+                : r.Openings.Where(o => o.Kind is OpeningKind.Door or OpeningKind.Arch && o.Other >= 0 && o.Other < rooms.Count && hops[o.Other] == hops[i] - 1).OrderByDescending(o => o.Width).Take(1);
+            foreach (var o in ways)
+            {
+                if (o.Edge != null) continue;
+                // just over the doorway, under the ceiling (a hotel's ground floor leaves 0.23 m over a 2.3 m door: the sign fills it)
+                float lift = Math.Min(o.Top + 0.08f, l.ClearOf(r) - ExitSignH - 0.01f);
+                if (lift < o.Top - 0.01f) continue;
+                lift = Math.Max(lift, o.Top);
+                var (wx, wz) = WallPoint(r, o.Side, o.Center);
+                var (dx, dz) = Dir(o.Side);
+                float inset = WallInset + 0.05f;
+                int turns = o.Side switch { Side.Front => 0, Side.Left => 1, Side.Back => 2, _ => 3 };
+                Put(l, f, FurnitureType.ExitSign, wx - dx * inset, wz - dz * inset, turns, ExitSignW, ExitSignD, ExitSignH, unused, lift);
+            }
+        }
+    }
+
+    /// <summary>An exit sign's size, m (the cinema's).</summary>
+    public const float ExitSignW = 0.45f, ExitSignD = 0.08f, ExitSignH = 0.22f;
+
+    /// <summary>The ring kept along a ballroom's walls round its dance floor, m: a bench (0.5) and a way past it (0.7).</summary>
+    public const float DanceRing = 1.2f;
+
+    /// <summary>How far the dance floor keeps off a piece standing in the room (the booth, a speaker, the stage), m.</summary>
+    private const float DanceOffPiece = 0.6f;
+
+    /// <summary>
+    /// The dance floor: the biggest rectangle in the room less <see cref="DanceRing"/> along its walls that keeps off every piece already placed (by
+    /// <see cref="DanceOffPiece"/>) and every way kept clear (the doors' clearances) but the stage's apron: on a party night the floor before the
+    /// stage is where people dance, and the contest's dancer has it all the same (it is paint on the floor). Its edges are tried at the room's and the
+    /// obstacles' edges, every combination (a dozen obstacles: some ten thousand rectangles, once per plan). Null when none is 4 x 4 m.
+    /// </summary>
+    private static RectPlan? DanceFloorRect(RoomPlan r, List<RectPlan> placed, List<RectPlan> blocked, RectPlan? apron)
+    {
+        var bound = new RectPlan(r.X0 + DanceRing, r.Z0 + DanceRing, r.X1 - DanceRing, r.Z1 - DanceRing);
+        var off = placed.Select(p => p.Grow(DanceOffPiece)).Concat(blocked.Where(b => b != apron)).Where(o => o.Overlaps(bound)).ToList();
+        var xs0 = off.Select(o => o.X1).Append(bound.X0).Where(x => x >= bound.X0 && x < bound.X1).Distinct().ToList();
+        var xs1 = off.Select(o => o.X0).Append(bound.X1).Where(x => x <= bound.X1 && x > bound.X0).Distinct().ToList();
+        var zs0 = off.Select(o => o.Z1).Append(bound.Z0).Where(z => z >= bound.Z0 && z < bound.Z1).Distinct().ToList();
+        var zs1 = off.Select(o => o.Z0).Append(bound.Z1).Where(z => z <= bound.Z1 && z > bound.Z0).Distinct().ToList();
+        RectPlan? best = null;
+        float bestArea = 0;
+        foreach (float x0 in xs0)
+            foreach (float x1 in xs1)
+            {
+                if (x1 - x0 < 4.0f) continue;
+                foreach (float z0 in zs0)
+                    foreach (float z1 in zs1)
+                    {
+                        if (z1 - z0 < 4.0f || (x1 - x0) * (z1 - z0) <= bestArea) continue;
+                        var c = new RectPlan(x0, z0, x1, z1);
+                        if (off.Any(o => o.Overlaps(c))) continue;
+                        best = c;
+                        bestArea = (x1 - x0) * (z1 - z0);
+                    }
+            }
+        return best != null && Free(r, best, placed, blocked.Where(b => b != apron).ToList(), 0f) ? best : null;
     }
 
     /// <summary>The bar's counter with its stools (and the bartender the venue pieces bring), high tables for standing.</summary>

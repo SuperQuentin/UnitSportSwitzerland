@@ -75,6 +75,22 @@ public partial class FurconBotsProbe : ChatProbe
         return list;
     }
 
+    /// <summary>How far each dancer on a dance errand turns off facing the synthetic stage's middle, degrees.</summary>
+    private static List<float> OffStage(FurconService svc)
+    {
+        var list = new List<float>();
+        if (FurconBots.Synthetic is not { } s || ConPlaces.StageOf(s.Layout) is not { } st) return list;
+        var (cx, cz) = st.Geo.ToPlan(0, 0);
+        foreach (long id in svc.BotIds)
+        {
+            if (BotDirector.Instance?.Get(id) is not { } bot || bot.Body.DanceId == 0 || bot.Brain is not FurconBrain { Errand.Kind: BotErrandKind.Dance }) continue;
+            var at = bot.Body.GlobalPosition;
+            float want = Mathf.Atan2(-(cx - s.RefX - at.X), -(cz - s.RefZ - at.Z));
+            list.Add(Mathf.RadToDeg(Mathf.Abs(Mathf.AngleDifference(bot.Body.Rotation.Y, want))));
+        }
+        return list;
+    }
+
     private int Seated(FurconService svc) => svc.BotIds.Count(id => BotDirector.Instance?.Get(id)?.Body.Sitting == true);
 
     private async Task<bool> Hour(FurconService svc, DateOnly date, int day, double hour, string what)
@@ -169,6 +185,9 @@ public partial class FurconBotsProbe : ChatProbe
         Expect(await Until(() => OnFloor(svc).Count >= 8, 120), $"eight and more dance at once ({OnFloor(svc).Count})");
         var dancers = OnFloor(svc);
         Expect(dancers.All(d => d.On), $"every dancer stands on the dance floor ({dancers.Count(d => d.On)} of {dancers.Count})");
+        // they face the stage, not the way they walked in (playtest of 18 Dec 2026): each within 40 degrees, its own turn of up to 14 included
+        Expect(await Until(() => OffStage(svc) is { Count: >= 8 } off && off.All(a => a <= 40f), 10),
+            $"every dancer faces the stage ({string.Join(" ", OffStage(svc).Select(a => a.ToString("F0", CultureInfo.InvariantCulture)))} degrees off)");
 
         // ---- a meal: bots sit in the dining hall and eat -------------------------------------------------------
         await Hour(svc, new DateOnly(2027, 10, 28), 2, 19.0, "dinner");

@@ -416,6 +416,22 @@ public partial class FurconInsideProbe : Node
                 if (r.Type == RoomType.GastroKitchen && f == l.Below && r.Openings.Any(o => o.Kind == OpeningKind.Window && o.Open) && !here.Any(p => p.Type == FurnitureType.ServingCounter)) wrong.Add("the kitchen has no counter at the hatch");
                 if (r.Type is RoomType.Bedroom && r.Area >= 24 && here.Count < 6) wrong.Add(FormattableString.Invariant($"floor {f}: a {r.Area:F0} m2 bedroom with {here.Count} pieces"));
                 if (r.Type == RoomType.FurLounge && !here.Any(p => p.Type == FurnitureType.CoffeeTable)) wrong.Add($"floor {f}: a lounge without a low table to sit round");
+                // the dance floor takes most of the ballroom's free floor, the DJ booth stands at the stage's end (playtest of 18 Dec 2026)
+                if (r.Type == RoomType.Ballroom && here.FirstOrDefault(p => p.Type == FurnitureType.Stage) is { } stage)
+                {
+                    var floorPiece = here.FirstOrDefault(p => p.Type == FurnitureType.DanceFloor);
+                    // the free floor: the room less the stage and its 4 m apron (a metre wider than it)
+                    float across = stage.Turns % 2 == 0 ? stage.W : stage.D, deep = stage.Turns % 2 == 0 ? stage.D : stage.W;
+                    float free = r.FloorArea - (deep + 4f) * (across + 1f);
+                    float share = floorPiece == null ? 0 : floorPiece.W * floorPiece.D / free;
+                    GD.Print(FormattableString.Invariant($"[furconinside]      {what}: ballroom {r.Width:F1} x {r.Depth:F1} m, dance floor {floorPiece?.W ?? 0:F1} x {floorPiece?.D ?? 0:F1} m ({share:P0} of the {free:F0} m2 off the stage and its apron)"));
+                    // how far out from the stage's wall a point is, along where the stage faces
+                    float Ahead(float x, float z) => (x - stage.X) * MathF.Sin(stage.Turns * MathF.PI / 2) + (z - stage.Z) * MathF.Cos(stage.Turns * MathF.PI / 2);
+                    if (share < 0.5f) wrong.Add(FormattableString.Invariant($"floor {f}: the dance floor is {share:P0} of the ballroom's free floor"));
+                    if (here.FirstOrDefault(p => p.Type == FurnitureType.DjBooth) is { } booth && floorPiece != null
+                        && Ahead(booth.X, booth.Z) > Ahead(floorPiece.X, floorPiece.Z))
+                        wrong.Add($"floor {f}: the DJ booth stands farther from the stage than the dance floor's middle");
+                }
                 if (r.Type != RoomType.Lobby && f == l.Below && here.Any(p => p.Type == FurnitureType.ShopCounter)) wrong.Add($"a till in the {r.Type}");
                 // every light is a lamp on a ceiling: under the room's, clear of the holes in it
                 var holes = f + Math.Max(1, r.Span) < l.Floors.Count ? l.Floors[f + Math.Max(1, r.Span)].Holes : [];
@@ -426,6 +442,21 @@ public partial class FurconInsideProbe : Node
                         if (!r.Holds(at.X, at.Z) || Math.Abs(at.Y + 0.3f - ceiling) > 0.001f || holes.Any(h => at.X > h.X0 && at.X < h.X1 && at.Z > h.Z0 && at.Z < h.Z1)) wrong.Add(FormattableString.Invariant($"floor {f} {r.Type}: a lamp at {at.X:F1}, {at.Z:F1} with no ceiling over it"));
                     }
             }
+        // exit signs (playtest of 18 Dec 2026, note 7): over every street door, and in every public room of the ground floor over its way out, above the doorway
+        var ground = l.Floors[l.Below];
+        var signs = l.Furniture.Where(p => p.Floor == l.Below && p.Type == FurnitureType.ExitSign).ToList();
+        foreach (var r in ground.Rooms)
+        {
+            foreach (var o in r.Openings.Where(o => o.Kind == OpeningKind.Entry && o.Edge == null))
+            {
+                var (ex, ez) = InteriorGenerator.WallPoint(r, o.Side, o.Center);
+                if (!signs.Any(s => MathF.Abs(s.X - ex) + MathF.Abs(s.Z - ez) < 0.3f && s.Lift >= o.Top)) wrong.Add(FormattableString.Invariant($"no exit sign over the street door at ({ex:F1}, {ez:F1})"));
+            }
+            bool publicRoom = r.Type is RoomType.Lobby or RoomType.Corridor or RoomType.Ballroom or RoomType.ConDining or RoomType.ConBar or RoomType.DealersHall or RoomType.FurLounge or RoomType.Conference;
+            if (publicRoom && !signs.Any(s => r.Holds(s.X, s.Z))) wrong.Add($"the ground floor's {r.Type} has no exit sign");
+        }
+        GD.Print($"[furconinside]      {what}: {signs.Count} exit signs on the ground floor");
+
         // the dealers' backdrop (a board on posts at 0.4 m behind the desk's middle, 1.8 m wide) stands on the desk, not in the seller's 1.0 m strip behind it
         var board = FurconDenModels.Board().GetAabb();
         const float deskBack = -LodgeDen.DeskDepth / 2;

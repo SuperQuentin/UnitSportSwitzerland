@@ -1562,6 +1562,7 @@ public static partial class InteriorGenerator
         if (l.IsBank) Counter(l, rooms, rng);
         if (l.Shop != Loot.ShopType.None) ShopCounter(l, rooms, rng);
         Secure(l, rooms);
+        if (IsCon(l.Type) && fromFloor <= l.Below) ConExitSigns(l);
         if (Harmonic(l)) HarmonyFinish(l);
     }
 

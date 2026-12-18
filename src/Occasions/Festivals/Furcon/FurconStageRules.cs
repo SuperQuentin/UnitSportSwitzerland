@@ -385,11 +385,27 @@ public static class PartyRules
     /// <summary>A light head's hue 0..1 at a time: each head a quarter round the wheel from the last, the wheel turning once every 8 s.</summary>
     public static float Hue(int head, double serverNow) => (float)(((head * 0.25 + serverNow / 8.0) % 1.0 + 1.0) % 1.0);
 
-    /// <summary>A light head's pan, rad: a sweep over two beats, the heads in a wave (a quarter-beat apart).</summary>
-    public static float Pan(int head, double serverNow) => (float)(0.7 * Math.Sin((serverNow * BeatsPerSecond * 0.5 + head * 0.25) * Math.PI));
+    /// <summary>A light head's pan, rad, about the vertical: a sweep of a radian either way and back over four beats, the heads in a wave.</summary>
+    public static float Pan(int head, double serverNow) => (float)(1.0 * Math.Sin((serverNow * BeatsPerSecond * 0.5 + head * 0.25) * Math.PI));
 
-    /// <summary>A light head's tilt, rad: a slower nod over four beats, the heads offset.</summary>
-    public static float Tilt(int head, double serverNow) => (float)(0.25 * Math.Sin((serverNow * BeatsPerSecond * 0.25 + head * 0.4) * Math.PI));
+    /// <summary>
+    /// A light head's tilt from straight down, rad, out over the floor before the stage: 0.75 rad, nodding 0.3 either way over four beats, the heads offset.
+    /// (Before the playtest of 18 Dec 2026 the beams leant back over the deck, 0.25-0.75 rad: their spots crept round under the bar and nobody saw them move.)
+    /// </summary>
+    public static float Tilt(int head, double serverNow) => (float)(0.75 + 0.3 * Math.Sin((serverNow * BeatsPerSecond * 0.25 + head * 0.4) * Math.PI));
+
+    /// <summary>The most a head tilts from straight down, rad (<see cref="Tilt"/>): how long a beam must be to reach the floor.</summary>
+    public const float MaxTilt = 1.05f;
+
+    /// <summary>
+    /// Where a head's beam meets the floor at a time, in the stage's frame (x across, z out over the floor, m from under the head), for a head
+    /// <paramref name="height"/> m over the floor: the head turns by <see cref="Pan"/> about the vertical after leaning out by <see cref="Tilt"/>.
+    /// </summary>
+    public static (float X, float Z) FloorSpot(int head, double serverNow, float height)
+    {
+        double t = Tilt(head, serverNow), p = Pan(head, serverNow), reach = height * Math.Tan(t);
+        return ((float)(reach * Math.Sin(p)), (float)(reach * Math.Cos(p)));
+    }
 
     /// <summary>The mirror ball's turn at a time, rad (a turn every 12 s).</summary>
     public static float BallTurn(double serverNow) => (float)((serverNow / 12.0 % 1.0) * Math.PI * 2);
