@@ -511,6 +511,9 @@
 533.3	Clothes / Witch robe
 170.3	Clothes / Zimmermann hat
 199.6	Clothes / Zipfelmütze
+652.9	Clothes / Rose sweatshirt
+115.4	Clothes / Double hoops
+99.1	Clothes / PVC trousers
 64	Combat / Training dummy
 418	Concert / Stage - Center: Remy Rossi (Pop, screens CenterAndSides)
 313.2	Concert / Stage - EndNorth: Silent Echoes (HipHop, screens None)
@@ -1588,6 +1591,8 @@
 579.6	Items / Selfie stick - retracted
 159.1	Items / Selfie stick - extended
 402.3	Items / Selfie stick - half out
+3	Items / RoseSweatshirt
+3.7	Items / PvcTrousers
 12.4	Unlisted / SelfieStick.GripMesh
 # #2178 models merged after #2310's update: the figure's own head under the phone pose, a hooked ear's own layers; for #2178 to check
 419.5	Figures / Holding - PhoneOpenDown

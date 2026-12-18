@@ -417,9 +417,9 @@ public static partial class HumanMeshBuilder
                 // #2555: oversized: the body of the shirt stands off the trunk (2 cm, a loose fit), a ribbed hem and neck, then
                 // the rose on the chest, laid on as the band tee's print is (boxes 1 cm apart: closer they z-fight, #947)
                 var rib = Shade(c.A, 1.5f);
-                t.Band(s, 1.40f, 3.82f, c.A, 0.030f);
-                t.Band(s, 1.40f, 1.56f, rib, 0.038f);
-                t.Band(s, 3.80f, 4f, rib, 0.012f);
+                t.Band(s, 1.40f, 3.70f, c.A, 0.040f);
+                t.Band(s, 1.40f, 1.56f, rib, 0.052f);
+                t.Band(s, 3.70f, 4f, rib, 0.022f);
                 float w = Mathf.Min(0.17f, FrontWidth(fit, 2.95f) * 0.88f);
                 var f = FrameAt(fit, 2.95f);
                 Vector3 At(float sp, float x, float y, float lift) => t.Front(sp, lift) + f.Side * x + f.Up * y;
@@ -585,8 +585,8 @@ public static partial class HumanMeshBuilder
                     // #2555: oversized: the sleeve stands 1.8 cm off the arm, its seam dropped to the upper arm, a ribbed cuff
                     // bunched at the wrist
                     LimbBand(s, shoulder, elbow, wrist, 0f, 1.80f, p, arm: true, 0.028f, c.A);
-                    LimbBand(s, shoulder, elbow, wrist, 0.28f, 0.34f, p, arm: true, 0.032f, Shade(c.A, 1.5f));
-                    LimbBand(s, shoulder, elbow, wrist, 1.80f, 2f, p, arm: true, 0.022f, Shade(c.A, 1.5f));
+                    LimbBand(s, shoulder, elbow, wrist, 0.28f, 0.34f, p, arm: true, 0.040f, Shade(c.A, 1.5f));
+                    LimbBand(s, shoulder, elbow, wrist, 1.80f, 2f, p, arm: true, 0.038f, Shade(c.A, 1.5f));
                     break;
                 case GarmentShape.FieldJacket:
                     // the cuff
