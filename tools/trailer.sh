@@ -5,7 +5,11 @@
 # TrailerScript.cs), FILM=drognens (the music clip, docs/trailer/drognens.md, DrognensScript.cs),
 # FILM=fondue ("The Stolen Fondue", docs/trailer/fondue.md, FondueScript.cs, #864),
 # FILM=tourist ("The Alien Tourist", docs/trailer/tourist.md, TouristScript.cs, #865) and
-# FILM=invasion ("Invasion, Swiss Style", docs/trailer/invasion.md, InvasionScript.cs, #866).
+# FILM=invasion ("Invasion, Swiss Style", docs/trailer/invasion.md, InvasionScript.cs, #866) and
+# FILM=london (London, Ontario on its cube leaves, docs/trailer/london.md, LondonScript.cs, #2294: under
+# --frame earth on LEAVES, the region folder, with CHUNKS an empty folder beside a cube_global junction;
+# defaults: the published region D:/UnitSportSwitzerland/terrain_chunks_cube/regions/london, what players get,
+# and E:/UnitSportSwitzerland/ontario/terrain_chunks).
 #
 #   tools/trailer.sh preview [shots]   play in a window, each shot with its part of the song
 #   tools/trailer.sh stills  [shots]   first, middle and last frame of each shot as PNGs (at --fixed-fps 30, as render)
@@ -76,6 +80,14 @@ song=$TRAILERS/$(echo "$title" | tr 'A-Z ' 'a-z_').mp3
 located() {
   [ -f "$1" ] && sed -n 's/.*"chunks"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$1" | head -1
 }
+# London (#2294): its region's leaves under the Earth frame, the real sun on Toronto's day
+film=()
+if [ "$FILM" = london ]; then
+  LEAVES=${LEAVES:-D:/UnitSportSwitzerland/terrain_chunks_cube/regions/london}
+  CHUNKS=${CHUNKS:-E:/UnitSportSwitzerland/ontario/terrain_chunks}
+  # a long stage timeout: the first shot builds the region's traffic and trees before its ground is idle
+  film=(--frame earth --leaves "$LEAVES" --sun real --weather clear --trailer-stage-timeout 600)
+fi
 if [ -z "${CHUNKS:-}" ]; then
   if [ -f terrain_chunks/manifest.json ]; then CHUNKS=terrain_chunks
   elif [ -n "$(located terrain_location.json)" ]; then CHUNKS=$(located terrain_location.json)
@@ -85,8 +97,10 @@ if [ -z "${CHUNKS:-}" ]; then
 fi
 case $CHUNKS in
   fixture:*) ;;
-  *) [ -f "$CHUNKS/manifest.json" ] || echo "warning: no manifest.json in $CHUNKS: the director will find no real tiles" >&2 ;;
+  *) [ "$FILM" = london ] || [ -f "$CHUNKS/manifest.json" ] || echo "warning: no manifest.json in $CHUNKS: the director will find no real tiles" >&2 ;;
 esac
+
+[ "$FILM" = london ] && [ ! -f "$LEAVES/cube_manifest.json" ] && echo "warning: no cube_manifest.json in $LEAVES: no London leaves" >&2
 
 # the song only for what plays or cuts it
 if [ "$mode" != stills ] && [ "$mode" != lines ] && [ ! -f "$song" ]; then
@@ -99,7 +113,9 @@ log=()
 
 # the render profile (#924): a fresh user:// (see the top), RENDER's settings, the commit
 PINS=${PINS:-1}
-RENDER=${RENDER:---rings 6 --detail high --horizon 150 --fog off --vsync off --render-scale 1 --aa fxaa}
+# a pinned run is a test run (test_window.cfg below): the test profile, with a player's settings laid on top wherever
+# it thins the picture; walkers too (#2294: the profile has none since #2253, so a street was empty; 120 the player's)
+RENDER=${RENDER:---rings 6 --detail high --horizon 150 --fog off --vsync off --render-scale 1 --aa fxaa --walkers 120}
 dirty=$(git status --porcelain -- src tools | grep -q . && echo +dirty || true)
 pins=(--trailer-commit "$(git rev-parse --short HEAD)$dirty" --trailer-song "$song")
 envrun=()
@@ -138,7 +154,7 @@ extra=()
 # GODOT_ARGS: engine arguments, before the "--" (GODOT_ARGS="--screen 1")
 engine=()
 [ -n "${GODOT_ARGS:-}" ] && read -r -a engine <<< "$GODOT_ARGS"
-game=(--chunks "$CHUNKS" --title "trailer $mode $shots" --trailer "$shots" --trailer-film "$FILM" --trailer-size "$SIZE" "${pins[@]}" ${log[@]+"${log[@]}"} ${extra[@]+"${extra[@]}"})
+game=(--chunks "$CHUNKS" --title "trailer $mode $shots" --trailer "$shots" --trailer-film "$FILM" --trailer-size "$SIZE" "${pins[@]}" ${film[@]+"${film[@]}"} ${log[@]+"${log[@]}"} ${extra[@]+"${extra[@]}"})
 # TEST_FRAME=earth|flat (#1710, as tools/test.sh passes it): the film in that frame
 [ -n "${TEST_FRAME:-}" ] && game+=(--frame "$TEST_FRAME")
 
@@ -158,8 +174,11 @@ cut_film() {
   start=$(cat "${first%.mp4}.start" 2>/dev/null || echo 0)
   : > "$out/shots/list.txt"
   for f in "$out"/shots/shot*.mp4; do echo "file '$(basename "$f")'" >> "$out/shots/list.txt"; done
+  # a film shorter than its song (London's 44 bars, #2294) fades the song out over its last 2.5 s
+  local fade=()
+  [ "$FILM" = london ] && fade=(-af "afade=t=out:st=83.5:d=2.5")
   ffmpeg -y -loglevel error -f concat -safe 0 -i "$out/shots/list.txt" -ss "$start" -i "$song" \
-    -map 0:v -map 1:a -c:v copy -c:a aac -b:a 192k -shortest -movflags +faststart "$out/trailer.mp4"
+    -map 0:v -map 1:a -c:v copy ${fade[@]+"${fade[@]}"} -c:a aac -b:a 192k -shortest -movflags +faststart "$out/trailer.mp4"
   subtitle_tracks "$out"
   ffmpeg -y -loglevel error -i "$out/trailer.mp4" -map 0 -c:v libx264 -preset medium -crf 23 -c:a aac -b:a 160k \
     -c:s copy -movflags +faststart "$out/trailer_share.mp4"

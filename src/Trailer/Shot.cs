@@ -25,6 +25,45 @@ public readonly record struct Spot(double E, double N, float H = 0f, bool Agl = 
 
     /// <summary><see cref="Toward"/> along a bearing from true north: the local turn its LV95 numbers still need (until G2 D).</summary>
     public Spot TowardTrue(float trueBearing, float metres) => Toward(trueBearing + ConvergenceDeg, metres);
+
+    // ---- abroad, by latitude and longitude (#2294) ------------------------------------------------
+
+    /// <summary>
+    /// A place by latitude and longitude (WGS84 degrees: OSM, a map, a survey) in LV95 notation, rigorously, as
+    /// <c>--at lat,lon</c> takes it (#2195): a film abroad on cube leaves (London, Ontario). Far from Bern the LV95
+    /// grid's metres are not the ground's (1.7 of them a metre at London) and its north turns away from true north:
+    /// write such a film's offsets with <see cref="Ahead"/> and its bearings from true north (<see cref="Shot.TrueNorth"/>).
+    /// </summary>
+    public static Spot Geo(double lat, double lon, float h = 0f, bool agl = true)
+    {
+        var (e, n, _) = Terrain.Format.SwissGeodesy.FromWgs84(new Terrain.Format.Geodetic(lat, lon, 0));
+        return new Spot(e, n, h, agl);
+    }
+
+    /// <summary>Its latitude and longitude, WGS84 degrees (the inverse of <see cref="Geo"/>).</summary>
+    public (double Lat, double Lon) LatLon
+    {
+        get
+        {
+            var g = Terrain.Format.SwissGeodesy.ToWgs84(E, N, 0);
+            return (g.LatDeg, g.LonDeg);
+        }
+    }
+
+    /// <summary>
+    /// <paramref name="metres"/> on the ground along a bearing from true north (0 north, 90 east), same height:
+    /// <see cref="Toward"/> for a film written in latitudes and longitudes, true anywhere on the Earth (to ~0.3 %).
+    /// </summary>
+    public Spot Ahead(float trueBearing, float metres)
+    {
+        const double R = 6_371_000;
+        var g = Terrain.Format.SwissGeodesy.ToWgs84(E, N, 0);
+        double b = Mathf.DegToRad(trueBearing), lat = g.LatDeg * Math.PI / 180;
+        double dLat = metres * Math.Cos(b) / R, dLon = metres * Math.Sin(b) / (R * Math.Cos(lat));
+        var (e, n, _) = Terrain.Format.SwissGeodesy.FromWgs84(
+            new Terrain.Format.Geodetic(g.LatDeg + dLat * 180 / Math.PI, g.LonDeg + dLon * 180 / Math.PI, g.H));
+        return this with { E = e, N = n };
+    }
 }
 
 /// <summary>
@@ -43,6 +82,8 @@ public sealed record Pt
     public static implicit operator Pt(Spot s) => new() { World = s };
     public static Pt At(double e, double n, float agl) => new() { World = new Spot(e, n, agl) };
     public static Pt Alt(double e, double n, float alt) => new() { World = Spot.Alt(e, n, alt) };
+    /// <summary>A place by latitude and longitude, <paramref name="agl"/> m above the ground (<see cref="Spot.Geo"/>, #2294).</summary>
+    public static Pt Geo(double lat, double lon, float agl) => new() { World = Spot.Geo(lat, lon, agl) };
 
     /// <summary>In actor <paramref name="actor"/>'s frame: metres to its right, above its feet, behind it.</summary>
     public static Pt On(int actor, float right = 0f, float up = 1f, float back = 0f) =>
@@ -345,6 +386,17 @@ public sealed record Saucers(Occasions.SightingKind Kind, Spot At, float Heading
 public sealed record Cows(Spot At, int Count = 8, Farming.CowBreed Breed = Farming.CowBreed.Brown, float Radius = 18f);
 
 /// <summary>
+/// A scripted city bus (#2294): the model a region's bus lines run (<see cref="Avatar.Transit.TransitVehicleModels"/>, a
+/// 12 m bus in <paramref name="Livery"/>), its signs showing <paramref name="Line"/> and <paramref name="Headsign"/> in the
+/// line's colours, driven from the go along the straight line from <paramref name="From"/> toward <paramref name="To"/> at
+/// <paramref name="Speed"/> m/s on the ground. With <paramref name="StopAt"/> (metres along) it brakes at 1.2 m/s² to stand
+/// there, kneels and opens its doors. The traffic's buses spawn out of sight (300 m out): a shot that needs one in frame
+/// scripts it. Not a physics body: it neither collides nor carries anyone.
+/// </summary>
+public sealed record Coach(Spot From, Spot To, string Line, string Headsign, float Speed = 9f, float StopAt = float.NaN,
+    string Colour = "#FFFFFF", string TextColour = "#000000", int Livery = 1);
+
+/// <summary>
 /// One shot of the trailer: where and when, who is in it, how the camera moves, what it says.
 /// It runs from the start of bar <see cref="FromBar"/> for <see cref="Bars"/> bars of the song.
 /// </summary>
@@ -356,6 +408,12 @@ public sealed record Shot
     public required int Bars { get; init; }
     /// <summary>The feature it shows, for the log and the storyboard.</summary>
     public string Feature { get; init; } = "";
+    /// <summary>
+    /// Its bearings (actors, props, sightings, craft, the camera's <see cref="Pt.Dir"/>) are written from true north
+    /// already, not from LV95's grid north (#2294): a film abroad written in latitudes and longitudes
+    /// (<see cref="Spot.Geo"/>), where the grid's north is far from true.
+    /// </summary>
+    public bool TrueNorth { get; init; }
 
     /// <summary>Hour of the day when it rolls (pre-roll included).</summary>
     public double Hour { get; init; } = 11;
@@ -374,6 +432,8 @@ public sealed record Shot
     public IReadOnlyList<Saucers> Ufos { get; init; } = Array.Empty<Saucers>();
     /// <summary>Herds of cows in the shot (#863), grazing from the staging on.</summary>
     public IReadOnlyList<Cows> Herds { get; init; } = Array.Empty<Cows>();
+    /// <summary>Scripted city buses (#2294), moving from the go.</summary>
+    public IReadOnlyList<Coach> Coaches { get; init; } = Array.Empty<Coach>();
     public required IReadOnlyList<Key> Keys { get; init; }
     /// <summary>Key time at the shot's first frame: shots that carry one move on each start further along it.</summary>
     public double KeysFrom { get; init; }

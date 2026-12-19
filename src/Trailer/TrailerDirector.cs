@@ -97,8 +97,15 @@ public partial class TrailerDirector : Node
     private readonly int _defaultTraffic = GameSettings.Current.TrafficCars;
     private List<CanvasLayer>? _hud;
 
-    /// <summary>Wall seconds a shot may take to stage or place before it is filmed as it is.</summary>
-    private const double StageTimeout = 150, PlaceTimeout = 60;
+    /// <summary>
+    /// Wall seconds a shot may take to stage or place before it is filmed as it is. Staging's is
+    /// <c>--trailer-stage-timeout S</c> (150 by default): a film abroad's first shot builds its whole
+    /// region's traffic and trees first (#2294: London's shot 8 took 154 s and was filmed with its far
+    /// stand-in trees and an unsettled sky).
+    /// </summary>
+    private static readonly double StageTimeout =
+        double.TryParse(CmdArgs.Value("--trailer-stage-timeout"), NumberStyles.Float, CultureInfo.InvariantCulture, out double st) && st > 0 ? st : 150;
+    private const double PlaceTimeout = 60;
     /// <summary>
     /// Tile rings round the camera that must be complete (<see cref="ChunkManager.CompleteNear"/>: each
     /// tile at its wanted detail, with its roads, buildings and collision), and for how long, before
@@ -142,7 +149,8 @@ public partial class TrailerDirector : Node
     /// <see cref="StoryScript"/>), <c>showcase</c> (the first cut, <see cref="TrailerScript"/>) or
     /// <c>drognens</c> (the music clip at the barracks, <see cref="DrognensScript"/>, #717),
     /// <c>fondue</c> ("The Stolen Fondue", <see cref="FondueScript"/>, #864) or
-    /// <c>tourist</c> ("The Alien Tourist", <see cref="TouristScript"/>, #865).
+    /// <c>tourist</c> ("The Alien Tourist", <see cref="TouristScript"/>, #865) or
+    /// <c>london</c> (London, Ontario on cube leaves, <see cref="LondonScript"/>, #2294).
     /// </summary>
     public static IReadOnlyList<Shot> Film => CmdArgs.Value("--trailer-film") switch
     {
@@ -154,6 +162,7 @@ public partial class TrailerDirector : Node
         "doors" => UfoDemoScript.Doors,
         "fondue" => FondueScript.Shots,
         "tourist" => TouristScript.Shots,
+        "london" => LondonScript.Shots,
         _ => StoryScript.Shots,
     };
 
@@ -169,6 +178,7 @@ public partial class TrailerDirector : Node
     /// </summary>
     public static DateOnly FilmDate => FilmName switch
     {
+        "london" => LondonScript.Date,
         _ => new DateOnly(2026, 7, 15),
     };
 
@@ -358,9 +368,10 @@ public partial class TrailerDirector : Node
     private ShotCamera CameraFor(Shot shot) => new(shot)
     {
         Place = PlaceSpot,
+        Distant = DistantSpot,
         Actor = i => i >= 0 && i < _actors.Count ? _actors[i].Frame : null,
         // in a set, far under the ground, the camera's floor is the set's own
-        Surface = p => shot.Set == null && _chunks.Ground.TryGetSurface(p, out float g) ? g : null,
+        Surface = p => shot.Set == null && Ground.TryGetSurface(p, out float g) ? g : null,
         SetPoint = SetPoint,
         Road = (key, at) => _routes.Point(key, at, _chunks),
         Seat = i => i >= 0 && i < _actors.Count ? _actors[i].Seat : null,
@@ -389,6 +400,7 @@ public partial class TrailerDirector : Node
     /// </summary>
     private static Shot TrueNorthOf(Shot shot)
     {
+        if (shot.TrueNorth) return shot;
         static float Conv(Spot at) => at.ConvergenceDeg;
         float focus = Conv(Focus(shot));
         return shot with
@@ -423,7 +435,7 @@ public partial class TrailerDirector : Node
     {
         if (Occasions.UfoSightings.Instance is not { } sightings) { GD.PrintErr("[trailer] no UFO sightings in this world: left out"); return; }
         var where = _origin.ToWorld(u.At.E, u.At.N, 0);
-        float ground = _chunks.Ground.TryGetSurface(where, out float g) ? g : 0f;
+        float ground = Ground.TryGetSurface(where, out float g) ? g : 0f;
         float anchor = u.At.Agl ? ground + u.At.H : u.At.H;
         // a sighting's heading is a world bearing: the shot's true one set down at its anchor (#1504)
         _stagedUfos.Add(sightings.Stage(u.Kind, u.At.E, u.At.N, anchor, Mathf.DegToRad(WorldBearing(where, u.Heading)), u.Count, -u.From, u.Seed));
@@ -437,11 +449,22 @@ public partial class TrailerDirector : Node
         _stagedHerds.Clear();
     }
 
+    /// <summary>
+    /// A look point past the loaded ground (#2294): its place at the height of the ground under
+    /// <paramref name="eye"/>, in an anchor frame tangent at the shot, where a few km of curve are a few metres.
+    /// </summary>
+    private Vector3? DistantSpot(Spot s, Vector3 eye)
+    {
+        var at = _origin.ToWorld(s.E, s.N, s.Agl ? 0 : s.H);
+        if (!s.Agl) return at;
+        return Ground.TryGetSurface(eye, out float g) ? at with { Y = g + s.H } : null;
+    }
+
     private Vector3? PlaceSpot(Spot s)
     {
         var at = _origin.ToWorld(s.E, s.N, s.Agl ? 0 : s.H);
         if (!s.Agl) return at;
-        if (!_chunks.Ground.TryGetSurface(at, out float g)) return null;
+        if (!Ground.TryGetSurface(at, out float g)) return null;
         return at with { Y = g + s.H };
     }
 
@@ -570,7 +593,7 @@ public partial class TrailerDirector : Node
             _props.Add(item);
             return;
         }
-        float g = _chunks.Ground.TryGetHeight(at, out float h) ? h : 0f;
+        float g = Ground.TryGetHeight(at, out float h) ? h : 0f;
         var body = new StaticBody3D { Name = $"Prop{_props.Count}" };
         body.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = prop.Size } });
         body.AddChild(new MeshInstance3D
@@ -592,7 +615,7 @@ public partial class TrailerDirector : Node
     /// </summary>
     private float? FloorAt(Vector3 at, bool terrain = true)
     {
-        float? floor = terrain && _chunks.Ground.TryGetSurface(at, out float g) ? g : null;
+        float? floor = terrain && Ground.TryGetSurface(at, out float g) ? g : null;
         var from = at with { Y = (floor ?? at.Y) + 3f };
         var hit = _camera.GetWorld3D().DirectSpaceState.IntersectRay(PhysicsRayQueryParameters3D.Create(from, from + Vector3.Down * 8f));
         if (hit.Count > 0)
@@ -621,14 +644,21 @@ public partial class TrailerDirector : Node
         {
             var f = Focus(shot);
             var over = _origin.ToWorld(f.E, f.N, 0);
-            _camera.GlobalPosition = over with { Y = (_chunks.Ground.TryGetSurface(over, out float g) ? g : 500f) + 40f };
+            _camera.GlobalPosition = over with { Y = (Ground.TryGetSurface(over, out float g) ? g : 500f) + 40f };
         }
-        if (shot.Keys[0].Look.World is { } look && PlaceSpot(look) is { } lp && lp != _camera.GlobalPosition)
+        if (shot.Keys[0].Look.World is { } look && (PlaceSpot(look) ?? (eye is { } from ? DistantSpot(look, from) : null)) is { } lp
+            && lp != _camera.GlobalPosition)
             _camera.LookAt(lp, Vector3.Up);
+        else
+        {
+            // level, whatever the last shot or an origin shift's turn left it at (#2294: a 60° roll after the move abroad)
+            var ahead = -_camera.GlobalBasis.Z with { Y = 0 };
+            _camera.GlobalBasis = Basis.LookingAt(ahead.LengthSquared() > 1e-6f ? ahead.Normalized() : Vector3.Forward, Vector3.Up);
+        }
 
         bool placed = eye != null || shot.Keys[0].Eye.World == null;
-        bool drawn = placed && _chunks.SettledNear(_camera.GlobalPosition, SettleRings);
-        bool settled = drawn && _chunks.CompleteNear(_camera.GlobalPosition, SettleRings);
+        bool drawn = placed && (GroundIdle is { } idle ? idle() : _chunks.SettledNear(_camera.GlobalPosition, SettleRings));
+        bool settled = drawn && (GroundIdle != null || _chunks.CompleteNear(_camera.GlobalPosition, SettleRings));
         _settledFor = settled ? _settledFor + delta : 0;
         _drawnFor = drawn ? _drawnFor + delta : 0;
         if (_settledFor < SettleHold && _drawnFor < CompleteGrace && Wall() < StageTimeout) return;
@@ -636,7 +666,8 @@ public partial class TrailerDirector : Node
             GD.PrintErr($"[trailer] shot {shot.Number}: the ground was drawn but never complete in {CompleteGrace:F0} s; filming it as it is");
         else if (_settledFor < SettleHold)
         {
-            GD.PrintErr($"[trailer] shot {shot.Number}: the ground never settled in {StageTimeout:F0} s; filming it as it is");
+            GD.PrintErr($"[trailer] shot {shot.Number}: the ground never settled in {StageTimeout:F0} s; filming it as it is"
+                + (GroundStatus?.Invoke() is { } status ? $" (still loading: {status})" : ""));
             _failures++;
         }
         GD.Print($"[trailer] shot {shot.Number}: ground in after {Wall():F1} s, placing {shot.Cast.Count} actor(s)");
@@ -687,6 +718,7 @@ public partial class TrailerDirector : Node
         _tracks?.Dispose();
         _tracks = _tracksDir != null ? TrackDump.Start(_tracksDir, shot.Number) : null;
         foreach (var a in _actors) a.Go(Others);
+        StartCoaches(shot);
         _moving = 0;
         _preroll = 0;
         _shotCamera!.Reset();
@@ -706,6 +738,7 @@ public partial class TrailerDirector : Node
     {
         var shot = _shot!;
         _preroll += delta;
+        MoveCoaches(_preroll);
         if (_tracks != null) DumpTracks(_preroll - shot.Preroll);
         _shotCamera!.Apply(_camera, 0, delta);
         if (_preroll < shot.Preroll) return;
@@ -718,6 +751,7 @@ public partial class TrailerDirector : Node
     {
         var shot = _shot!;
         _t = 0;
+        _rollFrom = _preroll;
         foreach (var ufo in shot.Ufos) StageUfo(ufo);
         _shotCamera!.Reset();
         if (World.DayNight.Instance is { } clock)
@@ -779,7 +813,30 @@ public partial class TrailerDirector : Node
             EndShot();
             return;
         }
+        MoveCoaches(_rollFrom + _t);
         Frame(delta);
+    }
+
+    /// <summary>The pre-roll's length as it ran, s: the go's clock at the roll's first frame.</summary>
+    private double _rollFrom;
+
+    private int _levelWarned = -1;
+
+    /// <summary>
+    /// A warning, once a shot, when the camera's horizon is more than 2° off the local level beyond the keys' own roll
+    /// (#2294: under <c>--frame earth</c> a camera left on the old axes rolled 45°). The local up is the ellipsoid's.
+    /// </summary>
+    private void CheckLevel(Shot shot)
+    {
+        if (_levelWarned == shot.Number) return;
+        var up = _origin.UpAt(_camera.GlobalPosition);
+        float roll = Mathf.RadToDeg(Mathf.Asin(Mathf.Clamp(Mathf.Abs(_camera.GlobalBasis.X.Normalized().Dot(up)), 0f, 1f)));
+        float keyed = 0f;
+        foreach (var k in shot.Keys) keyed = Mathf.Max(keyed, Mathf.Abs(k.Roll));
+        if (roll <= keyed + 2f) return;
+        _levelWarned = shot.Number;
+        GD.PrintErr(string.Create(CultureInfo.InvariantCulture,
+            $"[trailer] shot {shot.Number}: the horizon is {roll:F1}° off level at {_t:F2} s (keys roll {keyed:F1}°)"));
     }
 
     /// <summary>The camera and the captions for this frame of the roll.</summary>
@@ -787,6 +844,7 @@ public partial class TrailerDirector : Node
     {
         var shot = _shot!;
         _shotCamera!.Apply(_camera, _t, delta);
+        CheckLevel(shot);
         if (_tracks != null) DumpTracks(_t);
         // the photo's picture is rendered a few frames before its flash, from the camera alone
         // (PhotoCapture: no captions, no flash in it)
@@ -852,6 +910,15 @@ public partial class TrailerDirector : Node
             var image = GetViewport().GetTexture().GetImage();
             image.SavePng(path);
             GD.Print($"[trailer] still {path}");
+            // where each actor stands from the camera (a still's framing checked without guessing at the picture)
+            var eye = _camera.GlobalTransform;
+            foreach (var a in _actors)
+            {
+                if (a.Frame is not { } f) continue;
+                var d = f.At - eye.Origin;
+                GD.Print(string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                    $"[trailer]   actor {a.Index} ({a.Spec.Ride}): {d.Dot(-eye.Basis.Z):F1} m ahead, {d.Dot(eye.Basis.X):F1} m right, {d.Dot(eye.Basis.Y):F1} m up"));
+            }
         }
     }
 
@@ -900,6 +967,7 @@ public partial class TrailerDirector : Node
     private bool CheckTerrain()
     {
         _terrainWait += GetProcessDeltaTime();
+        if (Leaves != null) return CheckLeaves(Leaves);
         if (_chunks.Source == null && _terrainWait < 60) return false;
         _terrainChecked = true;
         int real = _chunks.AvailableTileCount;
@@ -944,6 +1012,59 @@ public partial class TrailerDirector : Node
         }
         else GD.Print("[trailer] every shot's ground is real");
         if (abroad.Count > 0) GD.Print($"[trailer] {abroad.Count} tile(s) in view are abroad (no Swiss survey): the generated fill shows there, allowed");
+        return true;
+    }
+
+    /// <summary>
+    /// Under <c>--frame earth</c>, the real ground is the leaf store's (#2294): the region folder of a film abroad
+    /// (London, Ontario: <c>--leaves</c>) has no LV95 tiles. Null in the flat world.
+    /// </summary>
+    public Terrain.Leaves.LeafStore? Leaves { get; init; }
+
+    /// <summary>
+    /// The ground the shots stand on (#2294): under <c>--frame earth</c> the earth world's leaves, which the flat
+    /// streamer's <see cref="ChunkManager.Ground"/> knows nothing of. Null in the flat world: the streamer's.
+    /// </summary>
+    public IWorldGround? WorldGround { get; init; }
+
+    /// <summary>True once the earth world has nothing left to load (#2294); null in the flat world, which settles by its rings.</summary>
+    public Func<bool>? GroundIdle { get; init; }
+
+    /// <summary>What the earth world is still loading, for the timeout's warning; null in the flat world.</summary>
+    public Func<string?>? GroundStatus { get; init; }
+
+    internal IWorldGround Ground => WorldGround ?? _chunks.Ground;
+
+    /// <summary>
+    /// <see cref="CheckTerrain"/> on cube leaves (#2294): every leaf within <see cref="FilmCoverage.RegionRadius"/> of a
+    /// shot's eyes and actors must be a built one (<see cref="FilmCoverage.MissingLeaves"/>); past it a region's
+    /// generated fill may show on the horizon. No real leaf at all stops the run, as no real tile does.
+    /// </summary>
+    private bool CheckLeaves(Terrain.Leaves.LeafStore leaves)
+    {
+        _terrainChecked = true;
+        GD.Print($"[trailer] real leaves: {leaves.Count} (leaves {CmdArgs.Value("--leaves") ?? "the chunk folder's _cube"})");
+        if (_scouting) return true;
+        if (leaves.Count == 0 && !AllowGenerated)
+        {
+            GD.PrintErr("[trailer] no real leaves: every shot would be the generated fill (--leaves?). --trailer-allow-generated to film it anyway");
+            Enter(Phase.Finished);
+            GD.Print("[trailer] RESULT: FAILED (no real terrain)");
+            GetTree().Quit(3);
+            return false;
+        }
+        var none = new Dictionary<(int, int), float>();
+        int bad = 0;
+        foreach (var shot in _shots)
+        {
+            var missing = FilmCoverage.MissingLeaves(Needs(shot, none), leaves.Has, radius: FilmCoverage.RegionRadius);
+            if (missing.Count == 0) continue;
+            bad++;
+            GD.PrintErr($"[trailer] shot {shot.Number}: {missing.Count} leaf(s) round its cameras and actors are not built "
+                + $"(the generated fill would show), e.g. {string.Join(" ", missing.Take(4).Select(k => k.ToString()))}");
+            if (!AllowGenerated) _failures++;
+        }
+        if (bad == 0) GD.Print("[trailer] every shot's ground is real leaves");
         return true;
     }
 
@@ -1010,7 +1131,7 @@ public partial class TrailerDirector : Node
         var prop = new CraftProp(craft) { Name = $"Craft{_craft.Count}" };
         AddChild(prop);
         var at = _origin.ToWorld(craft.At.E, craft.At.N, 0);
-        float ground = _chunks.Ground.TryGetSurface(at, out float g) ? g : 0f;
+        float ground = Ground.TryGetSurface(at, out float g) ? g : 0f;
         prop.Put(at, ground, WorldBearing(at, craft.Heading));
         _craft.Add(prop);
         _props.Add(prop);
@@ -1273,7 +1394,7 @@ public partial class TrailerDirector : Node
                 {
                     // a cow on its ground has no altitude of its own (its ground's); one with one is beamed or set down by a beam
                     bool moved = !float.IsNaN(alt);
-                    float y = moved ? alt : _chunks.Ground.TryGetSurface(_origin.ToWorld(e, n, 0), out float g) ? g : 0f;
+                    float y = moved ? alt : Ground.TryGetSurface(_origin.ToWorld(e, n, 0), out float g) ? g : 0f;
                     dump.Row(frame, t, $"h{k}.{c++}", "cow", e, n, y, Mathf.RadToDeg(yaw), 0, "-", "-", moved);
                 }
             }
