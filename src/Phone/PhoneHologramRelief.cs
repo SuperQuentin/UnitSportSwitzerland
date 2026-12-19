@@ -196,7 +196,7 @@ public sealed class HologramRelief
         return (e, n) => grids.TryGetValue(TileId.FromLv95(e, n), out var g) ? (float)g.SampleMeshHeight(e, n) : float.NaN;
     }
 
-    /// <summary>The terrain tiles within <paramref name="halfM"/> of an area's centre (an LV95 box from the square's corners and edge middles).</summary>
+    /// <summary>The terrain tiles within <paramref name="halfM"/> of an area's centre (a round in LV95, its box from the square's corners and edge middles).</summary>
     public static List<TileId> TilesOf(Area a, double halfM)
     {
         var proj = new MapProjection(a.LatDeg, a.LonDeg);
@@ -211,9 +211,16 @@ public sealed class HologramRelief
         var ids = new List<TileId>();
         var (loE, loN) = TileId.FromLv95(minE, minN);
         var (hiE, hiN) = TileId.FromLv95(maxE, maxN);
+        // the disc's round, not its square (a fifth fewer): a tile whose middle is within the radius and a half diagonal
+        var (cLat, cLon) = proj.Inverse(0, 0);
+        var (cE, cN) = SwissGeodesy.ToLv95(cLat, cLon);
+        double reach = halfM + 710;
         for (int te = loE; te <= hiE; te++)
             for (int tn = loN; tn <= hiN; tn++)
-                ids.Add(new TileId(te, tn));
+            {
+                double de = te * 1000.0 + 500 - cE, dn = tn * 1000.0 + 500 - cN;
+                if (de * de + dn * dn <= reach * reach) ids.Add(new TileId(te, tn));
+            }
         return ids;
     }
 

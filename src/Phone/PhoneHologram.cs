@@ -122,7 +122,7 @@ public sealed partial class PhoneHologram : Node3D
     /// <summary>Relief meshes made since the start (a turn or a zoom within a band makes none).</summary>
     public int Builds { get; private set; }
     /// <summary>A relief is building on a worker now.</summary>
-    public bool Building => _job != null || _sampling != null;
+    public bool Building => _job != null || _sampling != null || _refineBand >= 0;
     /// <summary>The relief shown, null before the first is built.</summary>
     public HologramRelief? Relief => _built;
     /// <summary>The zoom: 0 the whole country, <see cref="Bands"/> the ground round the player; its band.</summary>
@@ -623,9 +623,10 @@ public sealed partial class PhoneHologram : Node3D
         if (_job is { IsCompleted: true } done)
         {
             _job = null;
-            if (done.IsCompletedSuccessfully) Commit(done.Result, _jobBand);
+            if (done.IsCompletedSuccessfully) Commit(done.Result, _jobBand, _jobStarted);
             else GD.PushWarning($"[hologram] build failed: {done.Exception?.GetBaseException().Message}");
         }
+        StepTiles();
         if (!_shown) return;
         int band = BandOf(_z);
         var p = _player();
@@ -655,6 +656,13 @@ public sealed partial class PhoneHologram : Node3D
 
     private double _jobStarted;
 
+    /// <summary>Terrain tiles asked for by the builds so far, the last tile wait and the last build (asked to committed), s (checks).</summary>
+    public int TileRequests { get; private set; }
+    public double LastTilesSeconds { get; private set; }
+    public double LastBuildSeconds { get; private set; }
+    /// <summary>The last lattice relief's build, asked to committed, s: what shows at once in a close band before the tiles refine it.</summary>
+    public double FirstBuildSeconds { get; private set; }
+
     private void StartJob(int band, FootPlayer? p)
     {
         double shown = ShownM(band);
@@ -664,20 +672,15 @@ public sealed partial class PhoneHologram : Node3D
         _localStale = false;
         _jobBand = band;
         _jobStarted = RealClock.Now;
-        // the closest band: the terrain tiles' own heights (the lattice's 500 m smooths every ridge and gully at a few km
-        // across). Asked here, on the main thread (the tile source's), read and built off it.
-        var loads = new List<Task<ChunkGrid?>>();
+        // the lattice's relief at once; in the close bands the terrain tiles' refine it when they have come (PhoneHologram.Tiles.cs)
+        _job = Task.Run(() => HologramRelief.Build(area, local));
+        CancelTiles();
         if (band >= FineFromBand && area.Lattice && p?.Terrain?.Content is { } tiles)
             // the disc and a little round it (the rest of the built square is for panning; the lattice stands there)
-            foreach (var id in HologramRelief.TilesOf(area, shown * 1.05)) loads.Add(tiles.LoadCoarseChunkAsync(id));
-        _job = Task.Run(async () =>
-        {
-            var fine = loads.Count > 0 ? await HologramRelief.TileHeights(loads).ConfigureAwait(false) : null;
-            return HologramRelief.Build(area, local, fine);
-        });
+            StartTiles(tiles, HologramRelief.TilesOf(area, shown * 1.05), band, area, local);
     }
 
-    private void Commit(HologramRelief r, int band)
+    private void Commit(HologramRelief r, int band, double asked)
     {
         _built = r;
         _builtBand = band;
@@ -687,7 +690,9 @@ public sealed partial class PhoneHologram : Node3D
         SetHeights(_mat, r);
         _discShown = new Vector3(float.NaN, 0, 0);
         ApplyView();
-        GD.Print($"[hologram] built band {band}: {r.Grid}x{r.Grid}, {r.LocalNodes} nodes of the client's ground, {r.FineNodes} of the terrain tiles, {(RealClock.Now - _jobStarted) * 1000:F0} ms (#{Builds})");
+        LastBuildSeconds = RealClock.Now - asked;
+        if (r.FineNodes == 0) FirstBuildSeconds = LastBuildSeconds;
+        GD.Print($"[hologram] built band {band}: {r.Grid}x{r.Grid}, {r.LocalNodes} nodes of the client's ground, {r.FineNodes} of the terrain tiles, {LastBuildSeconds * 1000:F0} ms (#{Builds})");
     }
 
     /// <summary>Forces the next frame to build again (checks: the factor changed).</summary>
