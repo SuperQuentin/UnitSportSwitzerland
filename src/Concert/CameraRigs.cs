@@ -105,6 +105,12 @@ public sealed class CameraRig
     /// </summary>
     public float ShotBlend, ShotView;
     public Vector3 ShotAt;
+    /// <summary>
+    /// A shot on the lead that has taken in somebody else standing in its frame (another artist or a
+    /// player on the deck): 0..1 how much the framing films the two of them instead of the lead alone
+    /// (<see cref="ConcertCameras"/>, which eases it and moves <see cref="ShotAt"/>/<see cref="ShotView"/>).
+    /// </summary>
+    public float ShotPair;
     public const float ShotMinFov = 2.4f;
     /// <summary>
     /// Where the shot wants the camera itself (#2501): a track's <see cref="S"/>, a jib's swing and boom, a wire cam's place, so a shot of the singer is

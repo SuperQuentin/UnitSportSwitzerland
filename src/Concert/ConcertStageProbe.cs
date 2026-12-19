@@ -151,7 +151,7 @@ public partial class ConcertStageProbe : Node
         var seen = new HashSet<ShotKind>();
         Shot last = default;
         double shotStart = 0;
-        int cuts = 0, frames = 0, badAngle = 0, badFrame = 0, badCover = 0, repeats = 0;
+        int cuts = 0, frames = 0, badAngle = 0, badFrame = 0, badCover = 0, repeats = 0, paired = 0;
         float worstAngle = 0f, worstX = 0f, worstY = 0f;
         int arc = 0, lastBars = 0;
         double arcStart = -1, lastSong = 0;
@@ -181,11 +181,19 @@ public partial class ConcertStageProbe : Node
             frames++;
             float limit = shot.Kind == ShotKind.Full ? 70f : 50f;
             if (rd.AngleDeg > limit) badAngle++;
-            if (MathF.Abs(rd.NdcX) > 0.45f || MathF.Abs(rd.NdcY) > 0.8f) badFrame++;
-            if (rd.Covered || rd.OtherSize > rd.LeadSize) badCover++;
             worstAngle = MathF.Max(worstAngle, rd.AngleDeg);
             worstX = MathF.Max(worstX, MathF.Abs(rd.NdcX));
             worstY = MathF.Max(worstY, MathF.Abs(rd.NdcY));
+            if (rig.ShotPair > 0.5f)
+            {
+                // the shot has taken in somebody else standing in its frame: the lead shares it, deliberately
+                // off-centre, so the middle-of-the-frame and cover rules below do not apply to these frames
+                paired++;
+                if (MathF.Abs(rd.NdcX) > 0.95f || MathF.Abs(rd.NdcY) > 0.95f) badFrame++;
+                continue;
+            }
+            if (MathF.Abs(rd.NdcX) > 0.45f || MathF.Abs(rd.NdcY) > 0.8f) badFrame++;
+            if (rd.Covered || rd.OtherSize > rd.LeadSize) badCover++;
             double since = now - shotStart;
             if (!seen.Contains(shot.Kind) && since > 0.8 && shot.OnLead)
             {
@@ -200,7 +208,7 @@ public partial class ConcertStageProbe : Node
                 else if (arcStart != shotStart && arc > 0 && arc < 3) arc = 0;
             }
         }
-        Log($"director: {cuts} cuts in 44 s, {frames} close-shot frames measured, same camera twice running {repeats} time(s)");
+        Log($"director: {cuts} cuts in 44 s, {frames} close-shot frames measured ({paired} sharing the frame with somebody else), same camera twice running {repeats} time(s)");
         foreach (var kv in shots.OrderBy(k => k.Key)) Log($"  {kv.Key}: {kv.Value} cut(s)");
         Log($"worst angle {F(worstAngle, 0)} deg, worst head offset in frame x {F(worstX)} y {F(worstY)}; frames over the angle limit {badAngle}, off-centre {badFrame}, covered or out-sized {badCover}");
         Check(cuts >= 6, $"the director cut at least 6 times over a sung section ({cuts})");
@@ -209,8 +217,8 @@ public partial class ConcertStageProbe : Node
         // long-lens-only rig, then a Face) falls back to any rig, so a camera may come twice, rarely: logged above, and held to once in 44 s
         Check(repeats <= 1, $"the same camera twice running at most once in 44 s ({repeats})");
         Check(badAngle == 0, $"every frame of every close shot is within 50 deg of the face (70 for a full figure): worst {F(worstAngle, 0)}");
-        Check(badFrame == 0, $"the singer's head stays in the middle of the frame: worst x {F(worstX)} y {F(worstY)}");
-        Check(badCover == 0, "no other artist covers the singer or is bigger than them in frame");
+        Check(badFrame == 0, $"the singer's head stays in the middle of the frame (in it, when the shot films two): worst x {F(worstX)} y {F(worstY)}");
+        Check(badCover == 0, "no other artist covers the singer or is bigger than them in frame (frames filming two apart)");
         foreach (var kind in new[] { ShotKind.Face, ShotKind.Bust, ShotKind.Full })
             if (!seen.Contains(kind)) await ForcedPicture(cams, kind);
     }
