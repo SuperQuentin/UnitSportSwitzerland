@@ -332,6 +332,54 @@
   the cover clear of the key list and hand chip rects, the key list hidden open), asserts the gameplay camera equal with the phone open, and
   clicks a Home tile through real window coordinates.
 
+## The Map app is a real map (#1826, 1B of #1824)
+
+- **One map, embedded.** `Phone/PhoneMap` hosts the adventure map's own canvas (`AdventureMap.MapCanvasView`, now behind `IMapHost`
+  and `Driven`: relief, canton borders, places, the player's arrow, the shared `IMapOverlay` layers, so pins and travel points are
+  drawn) on a screen-space `CanvasLayer` (6), about 76 % x 76 % of the view at its top left (`PhoneMap.Area`), the world visible
+  behind, the phone's viewmodel peeking out at the lower right. It is not on the phone's glass; the glass says "The map is over
+  your view" and what is selected. Only the Travel curtain hides the world (the map gives way to it).
+- **See-through, and more while you move.** The fills (background, relief, the fog) are 60 % opaque standing
+  (`PhoneMap.RestAlpha`); moving (`FootPlayer.GroundSpeed` above 0.5 m/s) they ease to 20 % in 0.2 s and come back in 0.35 s once
+  the body stands for 0.25 s (a `Tween`, no step). It is the canvas's `SelfModulate` (and the fog shader's `COLOR.a`), so borders,
+  labels and markers stay crisp. Set only when it changes.
+- **Places.** Adventure on (`AdventureLog.Adventuring`): the adventure's places and this player's fog, as on M. Adventure off: no
+  fog, and the place search's places (`PlaceIndex`, towns / summits / passes by zoom, labels decluttered).
+- **The old list is a search drawer** (left 38 % of the map): a box, the All / Towns / Summits / Passes chips, "Where I am", then
+  Recent, Near you, Popular (`PhoneScreens.BuildRows`, shared with the glass list that VR and touch keep). A pick centres the map
+  on the place (a 0.3 s glide, then the zoom step) and shows its card: name, kind, distance, **Travel** (`Teleporter.Curtain`,
+  `Permissions.CanTeleport`, recents saved as before).
+- **Motion** (`UiMotion`): the map springs in and shrinks out, the drawer and card likewise, the drawer's first dozen rows stagger,
+  buttons squash; Reduce motion makes them plain fades.
+- **Input** (desktop and pad; VR and touch keep the list on the glass, no map over the view):
+
+  | | Keyboard + mouse | Pad | Touch / VR |
+  |---|---|---|---|
+  | pan | drag, arrows | D-pad (the left stick still walks) | list on the glass |
+  | zoom | wheel about the cursor, `=` `-` | RB / LB | list on the glass |
+  | select | click a place, Enter at the centre cross | A at the centre cross | tap / fingertip on the list |
+  | travel | the card's Travel, Enter | A again on the card | the list's row |
+  | centre on me | Home, the bar's "Me" | "Where I am" in the drawer | (the glass list's "Near you") |
+  | search | `/`, the bar's Search | X opens the drawer, D-pad ↓ to a row, A | the glass's box |
+  | back | Esc / Backspace / button 4 / ‹: drawer, then card, then the app | B, the same order | as before |
+  | look | hold the right button (the map does not see the pointer meanwhile) | right stick | - |
+
+  The body walks throughout; typing in the drawer's box stands it (`UiFocus`). The adventure's own M map is unchanged (its right
+  click still places pins and its side panel still has the cards; the phone map draws the overlays but does not open overlay cards).
+- **Not done:** nearby players are drawn as dots with names (`PeersOverlay`, the ones this client has) but there is no friends
+  list; overlay cards (pins, travel points) are M's; the hologram is 1C (#1827); a touch pinch map.
+- **Check:** `--phonecheck` (`PhoneProbe.Map`: up, 76 %, 60 % fills, arrows, drag, wheel about the cursor, Home, click, search,
+  pick, Esc order, right-button look, the 20 % while walking and back, Travel behind the curtain), `--mapcheck` / `--placescheck`
+  for M's map. Screenshots `test_output/phone_1826/`.
+- **Round 2 (#1826 review):** while the map is up the phone viewmodel eases (0.28 s, 0.08 s Reduced) to a small open pose wholly right of the map
+  (`FootPlayer.PhoneMapAway`, `ViewMapShare` 0.16: the same node posed, no rebuild); `--phonecheck` projects its screen's corners against the
+  map's rectangle. The canvas sits between the title bar and the keys strip. The relief carries **rivers** from the terrain's own drainage
+  (`Relief.Area` over 120 km², `MapRelief.River`) and the phone's canvas draws it through `map_boost.gdshader` (gamma, contrast, gain) so valley
+  floor, slope and ridge read at 60 %; borders get a dark halo. Limit: the relief is the embedded 500 m lattice, so zoomed in it is soft and the
+  rivers are stair-stepped, about a cell wide. Places (adventure off): towns first, a mark only where its name fits (right, else left, never cut
+  by the edge, never touching another), a disc / triangle / diamond for town / summit / pass (`MapCanvasView.DrawPlaceMarker`) and a legend.
+  The pad has no recentre key: R3 is the camera toggle on foot, so "Where I am" in the drawer stays the pad's way.
+
 ### Over the shoulder again, open only (#1825, the owner's decision: main's angle and opening, "i love the angle and the animation")
 
 - **When**: only while the phone is **open** (an app other than the camera app and the travel curtain), on desktop and pad, in **third person**.
@@ -358,8 +406,18 @@
   corner phone, the lens at 32 degrees, the screen whole in view and 250 px wide at 16:9, 4:3 and 21:9, the ray lands on the screen, steady while walking,
   back to the gameplay camera when folded; first person unchanged. `--shouldershots` / `--shoulderchecks` run them alone.
 
+### The Map app and the shoulder camera (#1826 with #1825's over-the-shoulder view)
+
+- With the big map up the over-the-shoulder camera is **off**: `PhoneController` leaves `PhoneShoulderWant` false while `_mapShown`, so the
+  camera eases back (0.26 s) to the gameplay one under the see-through map, and once it is home the corner phone comes back in its small
+  away pose (`PhoneMapAway`, right of the map). Leaving the Map app (Esc to Home, another app) eases the camera back over the shoulder and
+  hides the corner phone again. First person never had the shoulder: the corner phone, as before. `--phonecheck` (`PhoneProbe.Map`) asserts
+  both ways in third person (the gameplay field of view under the map, the shoulder at 1.00 on Home, then under the map again) and the
+  corner phone in first person.
+
 ## In a fursuit (#2178)
 - Worn in a suit with big round or pie eyes, on a desktop (not VR), every app but Camera is seen as a reflection in the wearer's eyes instead of dollied onto: `PhoneCover` runs as usual (so travel curtains work: `PhoneBackdropShown` is 1 once held) but the camera ends low under the face looking up (`FootPlayer.PhoneEyeView`), no black sheet, the world stays. The own head is drawn for this lens (cull mask gets `OwnBody.Layer`). The mouse goes through `PhoneEyeScreenPoint` (the window ray onto the near eye, the shader's warp inverted); off the eye is null. `face_phone_px` in `shaders/body/face.gdshaderinc` and that C# mirror change together. Others' copies get a glint only (`StepPhoneGlint`, from `PhoneFold`). Check: `--phonecheck --world fixture --fursuit fox` writes `test_output/fursuit_phone_eyes/`.
 - Selfie in a suit: `ItemArmPose.PhoneSelfieFar` (arm at full reach), the selfie lens widens to `FootPlayer.SuitHead()`.
 - Held in a suit's paws the phone would pass through them: the paws come off for as long as it is out, and a suit's selfie is taken on a telescoping stick (`avatar/fursuits`, "Paws off for the phone, and the selfie stick"; `FootPlayer.SelfieStick.cs`). The camera lens is the phone at the stick's tip.
 - **With the fold-and-walk rule (#1825, merged with #2178)**: in a suit whose eyes take the reflection (`PhoneInEyes`) the OPEN phone is the eyes view, third and first person alike, and it replaces the over-the-shoulder camera and the corner phone (`PhoneShoulderOn` is off, the viewmodel is not drawn, `PhoneEyesWanted` from the controller swings the lens in over 0.3 s). FOLDED it follows the no-suit rule: the gameplay camera, free look, the phone in the hand or the corner. The body walks while it is open, so the eye lens reads the head's pose through `StepHeadSteady` (the bob damped in the body's frame, `PhoneSteady`'s idea) and does not shake. The travel curtain still waits for `PhoneBackdropShown == 1`: Travel drives `PhoneCover` to 1 in the eyes view as before. A suit without the big eyes keeps the shoulder view, with `PhoneLensClearOfHead` keeping the head out of the way. Paws off, the selfie stick and the glint on remote copies are untouched.
+- **The Map in a suit (#1826 with #2178)**: the Map app opens the big see-through map in a suit as everywhere else: `EyesView` is off while the big map is up (`BigMap`), so the eyes view eases back (0.3 s) and the camera with it, the corner phone comes back small (`PhoneMapAway`), and Home returns to the eyes view.

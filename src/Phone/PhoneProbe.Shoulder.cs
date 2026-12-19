@@ -218,6 +218,15 @@ public partial class PhoneProbe
         Log($"suit eyes: walking, the eye's centre moves by {rms:F2} px rms (worst {worst:F2} px) frame to frame");
         Check(centres.Count > 80 && me.GlobalPosition.DistanceTo(from) > 1f, $"suit, open: the body walks ({me.GlobalPosition.DistanceTo(from):F1} m) and the eye stays in the picture");
         Check(rms < 5.0 && worst < 12f, $"suit, open: and the eye does not shake ({rms:F2} px rms, worst {worst:F1} px)");
+        // the Map is the big see-through map in a suit too (#1826): the eyes view eases back, Home brings it back
+        phone.Open(PhoneScreens.Page.Map);
+        await Wait(1.5);
+        Shot($"phone_suit/{view3}_map_up.png");
+        Check(phone.MapUp && !me.PhoneEyesWanted && me.PhoneCover == 0f && Mathf.Abs(cam.Fov - fov0) < 0.5f, $"suit, the Map: the big map is up, the camera is back to the gameplay one (cover {me.PhoneCover:F2}, fov {cam.Fov:F1})");
+        phone.Open(PhoneScreens.Page.Home);
+        await Wait(1.5);
+        Shot($"phone_suit/{view3}_map_back_home.png");
+        Check(!phone.MapUp && me.PhoneEyesWanted && me.PhoneCover >= 1f, $"suit, back on Home: the eyes view again ({me.PhoneCover:F2})");
         await Wait(0.4);
         await Key(Godot.Key.Escape, 0.1);
         await Wait(1.2);
