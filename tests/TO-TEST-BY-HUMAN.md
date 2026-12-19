@@ -1972,6 +1972,9 @@ On the Mi 8 (or any phone) with a release APK of this PR, in the real Swiss regi
 - [ ] Walk or drive on real mountain slopes, valley floors and a village on the phone → the ground near you is as sharp as before; farther out it softens smoothly, with no visible popping steps while you move and no thin gaps along the leaf borders (about every 600 m) or at tunnel portals and building pits.
 - [ ] Climb a steep hillside and look across the valley → ridges keep their silhouette; no flat-shaded facets on cliffs a few hundred metres out.
 - [ ] Same spot as on the previous release → clearly higher frame rate (about 22 fps against 15 at Very low, 0.5 scale on a Mi 8, generated fill).
+- [ ] Morning or evening sun in real mountains on the phone → the ground no longer shadows itself (new phone default); trees, buildings and props still shadow the ground, and slopes still read as slopes. Too flat? `--groundshadow on` is the old look.
+- [ ] Play 10 minutes without a break → the frame rate holds instead of dropping after about 4 minutes.
+- [ ] Take a photo with the camera item (any device) → the white flash still shows and fades.
 - [ ] Optional: `--groundshadow off` (phones only matter if the frame rate is still short) → ground no longer shadows itself; trees and buildings still shadow the ground.
 
 ## Timetabled CGN steamers (PR [#2108](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2108), [#379](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/379))

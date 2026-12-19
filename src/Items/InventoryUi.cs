@@ -214,6 +214,7 @@ public partial class InventoryUi : CanvasLayer
         {
             Color = new Color(1, 1, 1, 0),
             MouseFilter = Control.MouseFilterEnum.Ignore,
+            Visible = false,   // a transparent full-screen quad costs a blended full-screen pass every frame: shown only while it flashes
         };
         _flash.SetAnchorsPreset(Control.LayoutPreset.FullRect);
         _root.AddChild(_flash);
@@ -696,7 +697,7 @@ public partial class InventoryUi : CanvasLayer
         _toastTimer = 2.6f;
     }
 
-    public void Flash() => _flash.Color = new Color(1, 1, 1, 0.85f);
+    public void Flash() { _flash.Visible = true; _flash.Color = new Color(1, 1, 1, 0.85f); }
 
     public void Open()
     {
@@ -1205,7 +1206,11 @@ public partial class InventoryUi : CanvasLayer
         _toastTimer -= dt;
         _toast.Visible = PlayerPresent;
         _toast.Modulate = new Color(1, 1, 1, Mathf.Clamp(_toastTimer / 0.5f, 0f, 1f));
-        if (_flash.Color.A > 0) _flash.Color = new Color(1, 1, 1, Mathf.MoveToward(_flash.Color.A, 0f, dt * 3f));
+        if (_flash.Color.A > 0)
+        {
+            _flash.Color = new Color(1, 1, 1, Mathf.MoveToward(_flash.Color.A, 0f, dt * 3f));
+            if (_flash.Color.A <= 0) _flash.Visible = false;
+        }
 
         UpdateTooltip();
         if (IsOpen && PlayerInput.LastDevice == InputDevice.Gamepad) _carried.QueueRedraw();
