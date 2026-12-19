@@ -36,10 +36,12 @@
   <!-- ... and the APK carries every .so of the publish folder (#1082): keep out SDL (the wheel never starts on a
        phone), mono's debugger, hot-reload and tracing components (mono falls back to its built-in stubs), ONNX
        Runtime's natives (a phone never runs the vocal model, VocalSeparator.ModelName; its 53 MB .aar landed in
-       assets/) and the runtime pack's static .a libraries, which Android never loads -->
+       assets/) and the runtime pack's static .a libraries, which Android never loads. Nor does it run the tools'
+       desktop launchers (RoadGen and TerrainPreprocessor are libraries here: only their .dll) or read XML docs -->
   <Target Name="DropUnusedAndroidNatives" AfterTargets="ComputeResolvedFilesToPublishList" Condition=" '$(GodotTargetPlatform)' == 'android' ">
     <ItemGroup>
       <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition=" '%(Filename)%(Extension)' == 'libSDL3.so' or '%(Filename)' == 'libmono-component-debugger' or '%(Filename)' == 'libmono-component-hot_reload' or '%(Filename)' == 'libmono-component-diagnostics_tracing' or '%(Extension)' == '.a' or $([System.String]::Copy('%(Filename)').StartsWith('onnxruntime')) or $([System.String]::Copy('%(Filename)').StartsWith('libonnxruntime')) " />
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition=" '%(Extension)' == '.xml' or ('%(Extension)' != '.dll' and '%(Extension)' != '.pdb' and ($([System.String]::Copy('%(RelativePath)').StartsWith('RoadGen')) or $([System.String]::Copy('%(RelativePath)').StartsWith('TerrainPreprocessor')))) " />
     </ItemGroup>
   </Target>
 
