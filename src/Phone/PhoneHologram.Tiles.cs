@@ -12,7 +12,7 @@ namespace UnitSport.Phone;
 /// The close bands' terrain tiles (#1827): the lattice's relief shows at once, the tiles are asked a few at a time (the
 /// client's tile source has six network slots, the terrain under the player keeps the rest), and once all have come the
 /// relief is built again from them off the main thread and replaces the lattice's. Zooming out of the band, or a new
-/// build, cancels what is still to come. Over the network a 11 km band is some 290 coarse tiles: about 3 s cold.
+/// build, cancels what is still to come. Over the network the 11 km band is some 245 coarse tiles: about 4 s cold (docs/notes/ui/phone-hologram.md).
 /// </summary>
 public sealed partial class PhoneHologram
 {

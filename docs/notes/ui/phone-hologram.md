@@ -13,10 +13,12 @@
   Factor pictures (1, 3, 6): `--holoshots --holofactors`; the model viewer has the Alps at the three (`Phone › Hologram`).
 - **Where the heights come from** (`PhoneHologramRelief.cs`, kept a class of its own for #535's globe and table map):
   the country's 500 m lattice (`ProceduralWorld.Relief`, Catmull-Rom, lakes flat at their level) everywhere; in the two
-  closest bands (about 11 and 4 km across) the terrain tiles' own heights over the disc (`IWorldGround.Content`'s coarse
-  companions, a node every 20 m; `HologramRelief.TilesOf` / `TileHeights`, some 270 and 36 tiles, asked on the main thread,
-  read on the terrain's build scheduler, awaited and built off it: 0.4 s for the first, 0.1 s the second); the lattice
-  where a tile is missing, its lakes kept flat. **Why**: at a few km across the 500 m lattice is a smooth bowl, and the
+  closest bands (about 11 and 4 km across) the terrain tiles' own heights over the disc's round (`IWorldGround.Content`'s
+  coarse companions, a node every 20 m; `HologramRelief.TilesOf` / `TileHeights`, `PhoneHologram.Tiles.cs`). **Lattice
+  first, then refined**: the lattice's relief is built and shown at once (0.1 s); the tiles are asked on the main thread at
+  most 4 in flight (`TilesInFlight`: the network source has 6 slots, two stay the terrain's), and once all have come the
+  relief is built again from them off the main thread and replaces it; zooming out or a new build cancels the rest. The
+  lattice stays where a tile is missing, its lakes kept flat. **Why**: at a few km across the 500 m lattice is a smooth bowl, and the
   client's own ground (`TryGetHeight`) exists only on the near leaves, about 1.3 km round the player (`EarthWorld.NearM`);
   the shipped globe pyramid is coarser still. The client's ground is still blended in near the player (an 81 × 81 grid of
   40 m, sampled 9 rows a frame on the main thread, between 1.1 and 1.55 km), from the fourth band in. 192 × 192 nodes over 1.5 times the disc's span, on the hologram's own oblique
@@ -57,6 +59,14 @@
   phone put away there (`Permissions.CanTeleport` greys it). The hologram hides at once; the camera keeps its view
   for the trip as the shoulder view does.
 - **Bots**: none: a bot travels by the server's teleport, it has no phone view.
+- **Over the network** (`tools/hologramnetcheck.sh`, net tier; `CHUNKS=<real tiles> WIN_A=1` for the numbers: the server
+  holds the tiles, the clients an empty folder, so every tile comes over loopback, cache cold). Grindelwald's spawn area,
+  Dec 2026, the PC shared with other sessions: the 11 km band asks 245 tiles, the lattice's relief shows 0.12-0.16 s after
+  the zoom, the tiles arrive in 3.9-4.6 s and the refined relief is in 4.1-4.8 s; the closest band 33 tiles, 0.1 s and
+  0.3 s. A's (windowed) worst frame while they come 21-25 ms; B's frames and the round trip (5-12 ms) unchanged. Before
+  the lattice-first change the 11 km band showed nothing new for 3.3 s (289 tiles, the square). The check fails on a first
+  relief over 2 s, a refine over 10 s, an A frame over 30 ms, or B past 100 ms (frame or round trip); on a loaded PC
+  (other Godots busy) every frame of every peer spikes, the band without tiles too: read B's "quiet" line first.
 - **Checks**: `--phonecheck --holochecks --world fixture` (and the full `--phonecheck`): H swaps the maps, 0.3 s to the
   view, the camera's angle, drag and stick turn, the wheel zooms with no build, the markers against the flat map's
   projection (tolerance 0.5 % of the half span), click, card, Esc, Travel. `--phonevrcheck --xrsim`: default in VR,
