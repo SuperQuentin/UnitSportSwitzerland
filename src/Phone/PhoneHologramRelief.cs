@@ -211,15 +211,16 @@ public sealed class HologramRelief
         var ids = new List<TileId>();
         var (loE, loN) = TileId.FromLv95(minE, minN);
         var (hiE, hiN) = TileId.FromLv95(maxE, maxN);
-        // the disc's round, not its square (a fifth fewer): a tile whose middle is within the radius and a half diagonal
-        var (cLat, cLon) = proj.Inverse(0, 0);
-        var (cE, cN) = SwissGeodesy.ToLv95(cLat, cLon);
+        // the disc's round, not its square (a fifth fewer): a tile whose middle is, on the map, within the radius and a half diagonal
         double reach = halfM + 710;
         for (int te = loE; te <= hiE; te++)
             for (int tn = loN; tn <= hiN; tn++)
             {
-                double de = te * 1000.0 + 500 - cE, dn = tn * 1000.0 + 500 - cN;
-                if (de * de + dn * dn <= reach * reach) ids.Add(new TileId(te, tn));
+                var id = new TileId(te, tn);
+                var (me, mn) = id.Centre;
+                var g = Ellipsoid.Wgs84.ToGeodetic(SwissGeodesy.ToEcef(me, mn, 0));
+                var (x, y) = proj.Forward(g.LatDeg, g.LonDeg);
+                if (x * x + y * y <= reach * reach) ids.Add(id);
             }
         return ids;
     }
