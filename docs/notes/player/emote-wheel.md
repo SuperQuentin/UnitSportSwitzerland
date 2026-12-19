@@ -43,6 +43,7 @@
   when it is up (`FootPlayer.TickHeldFace`, every frame, mounted too); the copies follow through the same
   replication, no new field. A new pick, the same face or another, restarts it; "No face" clears at once. Bots
   get the same through `SetHeldFace`. The head effects fade out over 0.5 s as the face eases back (`head-fx`).
+- **First person (#2495)**: a picked face, a gesture or a dance slides a small mirror window up at the bottom left (`avatar/face-mirror`), the last two zoomed out on the body.
 - **Checks**: `--emotecheck` (every emote builds, moves, differs, at 32 phases standing and walking);
   `--emotewheelcheck --world fixture [--view third]` drives the wheel with input events (windowed:
   `test_output/emotewheel_*.png`); `tools/emotenetcheck.sh` (two clients: the remote copy dances the
@@ -51,3 +52,7 @@
   off a Faces page while dancing, waits out its 6 s (still dancing), picks it again (a fresh time) and clears it
   with "No face" (windowed: `test_output/faces/phaseB/*.png`). `HeldFaceTests`: the pages, the clamp, the
   priority, the lifetimes and the restart.
+
+## Sing and the Show page (#2501)
+
+The wheel's pages are `HumanMeshBuilder.EmoteLayout` (slots per page by catalog index), no longer 10 per page in catalog order: Sing (emote 39, append only) takes the first page's last slot, Arm wave moved to the new page "Show" with Spin jump, Knee slide and Star jump (the specials of `concert/sing-along`). `--emotecheck` checks each emote is placed once.

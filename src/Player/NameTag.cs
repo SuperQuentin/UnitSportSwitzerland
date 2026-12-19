@@ -19,6 +19,7 @@ public partial class NameTag : Label3D
     private ChatManager? _chat;
     private string _name = "";
     private int _device = -1;
+    private string _note = "";
 
     public NameTag(FootPlayer body)
     {
@@ -62,9 +63,10 @@ public partial class NameTag : Label3D
 
     public override void _Process(double delta)
     {
-        if (_body.DeviceKind != _device)
+        if (_body.DeviceKind != _device || _body.TagNote != _note)
         {
             _device = _body.DeviceKind;
+            _note = _body.TagNote;
             Refresh();
         }
         if (Visible) GlobalPosition = _body.HeadTop + Vector3.Up * Lift;
@@ -73,6 +75,7 @@ public partial class NameTag : Label3D
     private void Refresh()
     {
         Text = Label(_name, _device);
+        if (_note.Length > 0) Text += "\n" + _note;   // a shooting range's score (#2407)
         Visible = Text.Length > 0;
     }
 

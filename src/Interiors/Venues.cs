@@ -235,6 +235,40 @@ public static class Venues
     /// <summary>The name a venue shows: OSM's, else <see cref="GenericName"/>.</summary>
     public static string NameOf(VenueRecord r) => r.Name.Length > 0 ? r.Name : GenericName(r.Type, r.Cuisine);
 
+    // ---- where a venue is (#2403): a cube region's rows carry E = N = 0 and their place in Geo; read them only through these
+
+    /// <summary>The venue on the Earth: its <see cref="VenueRecord.Geo"/> where it has one, else its LV95 E/N.</summary>
+    public static Core.GlobalPos PlaceOf(VenueRecord v) =>
+        v.Geo is { } g ? Core.GlobalPos.FromEcef(g.ToEcef()) : Core.GlobalPos.FromLv95(v.E, v.N, 0);
+
+    /// <summary>The venue in LV95 notation (a region's row through <see cref="GeoPoint.ToLv95"/>): what teleports and lists take.</summary>
+    public static (double E, double N) Lv95Of(VenueRecord v)
+    {
+        if (v.Geo is not { } g) return (v.E, v.N);
+        // worked out once a row: the pots ask for a region's dining rows four times a second
+        return Lv95Cache.GetValue(v, _ =>
+        {
+            var (e, n, _) = g.ToLv95();
+            return new System.Runtime.CompilerServices.StrongBox<(double, double)>((e, n));
+        }).Value;
+    }
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<VenueRecord,
+        System.Runtime.CompilerServices.StrongBox<(double, double)>> Lv95Cache = new();
+
+    /// <summary>The venue in a tile's own frame (x east, z south), an LV95 tile or a leaf's stand-in.</summary>
+    public static (double X, double Z) LocalIn(VenueRecord v, TileId tile)
+    {
+        if (v.Geo is not { } g) return tile.Local(v.E, v.N);
+        var (x, _, z) = Core.GlobalPos.FromEcef(g.ToEcef()).InTile(tile);
+        return (x, z);
+    }
+
+    /// <summary>The tile whose buildings hold the venue: its LV95 tile, or for a region's row its leaf's stand-in.</summary>
+    public static TileId TileOf(VenueRecord v) => v.Geo is { } g
+        ? Terrain.Leaves.LeafStandIn.Id(CubeKey.FromLatLon(g.Lat, g.Lon, Core.CelestialBody.EarthLeafLevel))
+        : TileId.FromLv95(v.E, v.N);
+
     private sealed class Index
     {
         public readonly List<VenueRecord> Rows;

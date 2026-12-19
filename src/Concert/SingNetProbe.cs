@@ -1,0 +1,399 @@
+using System.Globalization;
+using System.Threading.Tasks;
+using Godot;
+using UnitSport.Audio.Cd;
+using UnitSport.Avatar;
+using UnitSport.Core;
+using UnitSport.Items;
+using UnitSport.Player;
+
+namespace UnitSport.Concert;
+
+/// <summary>
+/// <c>--singnet A|B|C</c> with <c>--connect</c> and <c>--concert 5</c> (driven by <c>tools/singnetcheck.sh</c>, #2501): two real peers at a stage.
+/// Nothing but the replicated state crosses: every peer holds the same sung song on its own rig (<see cref="ConcertMusic.Forced"/>, a made-up CD
+/// whose vocal is always sung, from A's announced start on the shared clock) and works the guest out for itself.
+/// <list type="bullet">
+/// <item>A stands on the deck, with a held item, and holds Sing. B, in the audience, must see A's <c>SingingAlong</c>, the microphone out
+/// with its grille at A's mouth, A's held item not drawn, the lips moving; and B's own rig must pick A as the guest, the attention rising to 1,
+/// the follow spot lit and on A's chest, the lead turned to A. A's and B's rigs must agree (attention, A's place on the stage, the spot's aim and
+/// light, the lead's body, head and eyes) within the tolerances below, which are what a rate-limited turn does in the 0.3 s a chat line takes.</item>
+/// <item>A swaps to a special move (Spin jump) for a few seconds: the microphone is put away, the item stays hidden, the guest is kept; then
+/// back to Sing: the microphone comes back.</item>
+/// <item>A stops: the microphone goes, the item returns, and the attention and the spot let go on both.</item>
+/// <item>A sings again and C joins while it does: C finds the singer, the microphone, the guest and the spot as B did.</item>
+/// </list>
+/// </summary>
+public partial class SingNetProbe : ChatProbe
+{
+    public static string? Role => RoleArg("--singnet");
+
+    public SingNetProbe(ItemController items) : base(items, "singnet", "SN", "singnet_") { }
+    public SingNetProbe() : this(null!) { }
+
+    protected override void Fail(string why) => Expect(false, why);
+
+    // what two rigs may differ by: the attention eases the same way on both (a smoothstep of a linear ramp), the guest's place is a replicated
+    // position eased at 4/s, the lead's turn is rate-limited (body 0.7 rad/s, head 2.4 rad/s) and a chat line is up to 0.3 s late
+    private const float AttentionTol = 0.06f, PlaceTol = 0.45f, AimTolDeg = 4f, EnergyTol = 0.6f, BodyTolDeg = 8f, HeadTolDeg = 12f, EyeTol = 0.3f;
+
+    private ConcertRig? _rig;
+    private CdInfo? _cd;
+    private double _base = double.NaN;
+    private static readonly int SpinJump = HumanMeshBuilder.EmoteIndex("Spin jump");
+
+    public override void _Process(double delta)
+    {
+        // every peer holds the same moment of the same made-up song: 10 s in when A said go
+        if (_rig != null && IsInstanceValid(_rig) && _cd != null && !double.IsNaN(_base))
+            _rig.Music.Forced = (_cd, 10 + Net.ClockSync.ServerNow - _base);
+    }
+
+    public override async void _Ready()
+    {
+        _role = Role ?? "A";
+        if (!await Joined(150)) { await Finish(0); return; }
+        if (!await Until(() => ConcertRig.Live.Values.FirstOrDefault() is { Plan: not null } rig && (_rig = rig) != null, 60)) { Fail("no concert rig"); await Finish(0); return; }
+        _cd = Song();
+        CdLibrary.Instance?.AddForCheck(_cd);
+        if (_role == "A") await RunA(Me!); else if (_role == "B") await RunB(Me!); else await RunC(Me!);
+        await Finish(2.0);
+    }
+
+    /// <summary>A made-up CD (id 7777) whose vocal is sung all the way through, its mouth opening and closing on a syllable every quarter second.</summary>
+    private static CdInfo Song()
+    {
+        int n = CdAnalysis.EnvRate * 2000;
+        var voc = new byte[n * VocalAnalyzer.FrameBytes];
+        for (int i = 0; i < n; i++)
+        {
+            int o = i * VocalAnalyzer.FrameBytes;
+            voc[o] = 220;
+            voc[o + 1] = (byte)(i % 5 == 0 ? 255 : 0);
+            voc[o + 2] = 128;
+            voc[o + 3] = 60;
+            voc[o + 4] = (byte)(128 + 120 * Math.Sin(i * 0.6));
+        }
+        var an = new CdAnalysis { Version = CdAnalysis.CurrentVersion, Vocal = Convert.ToBase64String(voc) };
+        return new CdInfo(7777, "Sing along net check", 2000f, 120f, 0f, MusicStyle.Pop, 0.6f, Analysis: an);
+    }
+
+    private StagePlan Plan => _rig!.Plan!;
+
+    /// <summary>A place on the stage, in the world: x across, up over the deck or the floor, z towards the audience.</summary>
+    private Vector3 OnStage(float x, float z, bool deck) => _rig!.ToGlobal(Plan.StagePoint(x, deck ? Plan.Event.DeckHeight + 0.05f : _rig.FloorTop + 0.1f, z));
+
+    private float LeadZ => Plan.Round ? 0f : -Plan.Event.Depth * 0.35f;
+
+    private void Teleport(FootPlayer me, Vector3 at, float yaw)
+    {
+        me.GlobalPosition = at;
+        me.Velocity = Vector3.Zero;
+        me.LookYaw = yaw;
+    }
+
+    private static float Yaw(Vector3 v) => Mathf.Atan2(-v.X, -v.Z);
+
+    /// <summary>A's copy here: of the other players' (B and C stand in the audience), the one on the deck.</summary>
+    private FootPlayer? Copy()
+    {
+        FootPlayer? best = null;
+        foreach (var node in GetTree().GetNodesInGroup(FootPlayer.Group))
+            if (node is FootPlayer p && p != Me && !p.IsMultiplayerAuthority() && (best == null || p.GlobalPosition.Y > best.GlobalPosition.Y)) best = p;
+        return best;
+    }
+
+    /// <summary>Whether any mesh of a player's held item is drawn.</summary>
+    private static bool HeldShown(Node? n)
+    {
+        if (n == null) return false;
+        foreach (var c in n.GetChildren())
+            if (c is MeshInstance3D { Mesh: not null } m && m.IsVisibleInTree() || HeldShown(c)) return true;
+        return false;
+    }
+
+    private static string F(float v) => v.ToString("F3", CultureInfo.InvariantCulture);
+
+    /// <summary>This peer's rig as a line: attention, the guest's place on the stage (rig frame), the spot's aim and light, the lead's turn.</summary>
+    private string State()
+    {
+        var g = _rig!.Guest;
+        var gaze = _rig.Cameras.Performers!.Gaze;
+        var lamp = _rig.FollowLamp!;
+        var aim = (_rig.GlobalBasis.Inverse() * -lamp.GlobalBasis.Z).Normalized();
+        var at = g.At ?? Vector3.Zero;
+        return string.Join(' ', F(g.Attention), F(at.X), F(at.Z), F(aim.X), F(aim.Y), F(aim.Z), F(lamp.LightEnergy), F(gaze.Body), F(gaze.Head), F(gaze.Eyes));
+    }
+
+    private bool Steady(float[] was, float[] now) => Math.Abs(was[0] - now[0]) < 0.003f && Math.Abs(was[7] - now[7]) < 0.004f && Math.Abs(was[8] - now[8]) < 0.01f;
+
+    private static float[] Parse(string state) => state.Split(' ').Select(s => float.Parse(s, CultureInfo.InvariantCulture)).ToArray();
+
+    /// <summary>How far the other peer's numbers are from this rig's, now: attention, place (m), aim (deg), light, body (deg), head (deg), eyes.</summary>
+    private float[] Diffs(float[] theirs)
+    {
+        var mine = Parse(State());
+        return new[]
+        {
+            Math.Abs(mine[0] - theirs[0]),
+            new Vector2(mine[1] - theirs[1], mine[2] - theirs[2]).Length(),
+            Mathf.RadToDeg(new Vector3(mine[3], mine[4], mine[5]).AngleTo(new Vector3(theirs[3], theirs[4], theirs[5]))),
+            Math.Abs(mine[6] - theirs[6]),
+            Mathf.RadToDeg(Math.Abs(mine[7] - theirs[7])),
+            Mathf.RadToDeg(Math.Abs(mine[8] - theirs[8])),
+            Math.Abs(mine[9] - theirs[9]),
+        };
+    }
+
+    private static readonly (string Name, float Tol)[] Metrics =
+    {
+        ("attention", AttentionTol), ("place of the guest on the stage (m)", PlaceTol), ("aim of the follow spot (deg)", AimTolDeg), ("light of the follow spot", EnergyTol),
+        ("turn of the lead's body (deg)", BodyTolDeg), ("turn of the lead's head (deg)", HeadTolDeg), ("gaze of the lead's eyes", EyeTol),
+    };
+
+    /// <summary>
+    /// A's rig streams its state (<c>state n ...</c>, every 0.6 s while it is steady); each new line is set against this rig's own at once (so the chat's
+    /// lateness is all that separates them) and the median of the differences is held to its tolerance: a glance back to the crowd that starts between
+    /// the two readings moves a rate-limited body by a few degrees, and must not fail the run.
+    /// </summary>
+    private async Task Compare(string who)
+    {
+        var diffs = new List<float[]>();
+        int seen = -1;
+        for (int i = 0; i < 400 && diffs.Count < 8; i++)
+        {
+            await Seconds(0.1);
+            string? line = _heard.LastOrDefault(l => l.Contains("SN A state "));
+            if (line == null) continue;
+            var parts = line[(line.IndexOf("SN A state ", StringComparison.Ordinal) + "SN A state ".Length)..].Split(' ');
+            if (!int.TryParse(parts[0], out int n) || n <= seen) continue;
+            seen = n;
+            diffs.Add(Diffs(Parse(string.Join(' ', parts.Skip(1)))));
+        }
+        Expect(diffs.Count >= 5, $"{who}: A's rig sent its state ({diffs.Count} readings)");
+        for (int m = 0; m < Metrics.Length && diffs.Count > 0; m++)
+        {
+            var sorted = diffs.Select(d => d[m]).OrderBy(x => x).ToArray();
+            float median = sorted[sorted.Length / 2];
+            Expect(median <= Metrics[m].Tol, $"{who}: the {Metrics[m].Name} agrees with A's rig (median difference {median:F2} over {sorted.Length} readings, worst {sorted[^1]:F2}, tolerance {Metrics[m].Tol})");
+        }
+    }
+
+    /// <summary>What a watcher must find of a singer, on this peer: sung along, the microphone at the mouth, the item hidden, the lips moving.</summary>
+    private async Task SeesSinger(string who, FootPlayer a, bool itemWasShown)
+    {
+        Expect(await Until(() => a.SingingAlong && a.MicUp > 0.99f && a.MicNode is { Visible: true }, 8), $"{who}: the copy sings along, the microphone is out ({a.MicUp:F2}, node {a.MicNode?.Visible})");
+        int n = 0, near = 0;
+        float jawMin = 9f, jawMax = -9f, worst = 0f;
+        for (int i = 0; i < 90; i++)
+        {
+            await Seconds(0.03);
+            if (a.MicNode is not { Visible: true } mic) continue;
+            n++;
+            var tip = mic.GlobalTransform * new Vector3(0f, MicModel.HeadAt, 0f);
+            float away = tip.DistanceTo(a.MouthPoint);
+            worst = Math.Max(worst, away);
+            if (away < 0.15f) near++;
+            jawMin = Math.Min(jawMin, a.FaceJaw);
+            jawMax = Math.Max(jawMax, a.FaceJaw);
+        }
+        Expect(n >= 80 && near >= n * 0.95f, $"{who}: the microphone's grille is at the singer's mouth ({near}/{n} frames within 15 cm, worst {worst * 100f:F0} cm)");
+        Expect(jawMax - jawMin > 0.15f, $"{who}: the lips move with the voice (jaw {F(jawMin)}..{F(jawMax)})");
+        Expect(a.HandsOnShow && !HeldShown(a.GetNodeOrNull("HeldItem")), $"{who}: the singer's held item is not drawn (hands on show {a.HandsOnShow}, item drawn {HeldShown(a.GetNodeOrNull("HeldItem"))})");
+        _ = itemWasShown;
+    }
+
+    /// <summary>The lead's head against the way to <paramref name="a"/>, the best over a few seconds (a glance back to the crowd is no fault).</summary>
+    private async Task LeadFaces(string who, FootPlayer a)
+    {
+        var lead = _rig!.Cameras.Performers!.Lead!;
+        float best = 9f;
+        for (int i = 0; i < 200; i++)
+        {
+            await Seconds(0.03);
+            var head = lead.GlobalTransform * lead.HeadPose;
+            var fwd = -head.Basis.Z;
+            var to = a.GlobalPosition + Vector3.Up * 1.4f - head.Origin;
+            var f2 = new Vector2(fwd.X, fwd.Z).Normalized();
+            var t2 = new Vector2(to.X, to.Z).Normalized();
+            best = Math.Min(best, MathF.Acos(Math.Clamp(f2.Dot(t2), -1f, 1f)));
+        }
+        Expect(Mathf.RadToDeg(best) <= 20f, $"{who}: the lead turns to the singer (best error {Mathf.RadToDeg(best):F0} deg, 20 allowed)");
+    }
+
+    private async Task GuestOn(string who, bool lampOn)
+    {
+        var g = _rig!.Guest;
+        Expect(await Until(() => g.Attention >= 0.99f, 15), $"{who}: the stage picks the singer out (attention {F(g.Attention)})");
+        if (lampOn) Expect(await Until(() => _rig.FollowLamp is { LightEnergy: > 3f }, 6), $"{who}: the follow spot is lit ({F(_rig.FollowLamp?.LightEnergy ?? 0f)})");
+    }
+
+    private async Task SpotOn(string who, FootPlayer a)
+    {
+        var lamp = _rig!.FollowLamp!;
+        var chest = a.GlobalPosition + Vector3.Up * 1.25f;
+        var axis = -lamp.GlobalBasis.Z.Normalized();
+        float miss = (chest - lamp.GlobalPosition).Cross(axis).Length();
+        Expect(miss <= 0.8f, $"{who}: the follow spot's beam is on the singer's chest ({miss:F2} m off)");
+        await Task.CompletedTask;
+    }
+
+    private async Task Released(string who, FootPlayer? a)
+    {
+        var g = _rig!.Guest;
+        Expect(await Until(() => g.Attention < 0.01f && _rig.FollowLamp is { LightEnergy: < 0.01f }, 16), $"{who}: the attention and the spot let go (attention {F(g.Attention)}, spot {F(_rig.FollowLamp?.LightEnergy ?? 0f)})");
+        if (a != null) Expect(await Until(() => !a.SingingAlong && a.MicUp < 0.02f && a.MicNode is not { Visible: true }, 4), $"{who}: the microphone is away ({a.MicUp:F2})");
+    }
+
+    /// <summary>A's state, every 0.6 s while it is steady, until <paramref name="who"/> says it has seen enough.</summary>
+    private async Task StreamState(string who)
+    {
+        var prev = Parse(State());
+        for (int i = 0; i < 150 && !_heard.Any(l => l.Contains($"SN {who} seen singing")); i++)
+        {
+            await Seconds(0.6);
+            var now = Parse(State());
+            if (Steady(prev, now)) Say($"state {i} {State()}");
+            prev = now;
+        }
+    }
+
+    // ---- A: the singer ------------------------------------------------------------------------------------------------------------
+
+    private async Task RunA(FootPlayer me)
+    {
+        var inv = _items.Inventory;
+        inv.Put(0, new ItemStack(ItemId.EnergyBar, 1));
+        inv.Select(0);
+        Expect(await Until(() => me.HeldItemId == (int)ItemId.EnergyBar, 5), "A holds an energy bar");
+        bool ready = false;
+        for (int i = 0; i < 40 && !ready; i++)
+        {
+            Say("hello");
+            ready = await Heard("B", "ready", 3);
+        }
+        if (!ready) { Fail("B never got ready"); return; }
+        _base = Net.ClockSync.ServerNow;
+        Say($"base {_base.ToString("F3", CultureInfo.InvariantCulture)}");
+        Expect(await Until(() => _rig!.Music.Song?.Id == 7777, 5), "A's rig plays the made-up song");
+        Teleport(me, OnStage(3f, LeadZ + 1.2f, true), Yaw(Plan.StagePoint(0, 0, 1) - Plan.StagePoint(0, 0, 0)));
+        await Seconds(2.5);
+        Expect(_rig!.Guest.Attention < 0.01f, "nobody is picked out while A only stands on the deck");
+        Say("standing");
+        if (!await Heard("B", "seen nobody", 30)) { Fail("B never reported"); return; }
+
+        me.DanceId = FootPlayer.SingDanceId;
+        Say("singing");
+        await GuestOn("A", true);
+        await SpotOn("A", me);
+        await StreamState("B");
+        Expect(await Heard("B", "seen singing", 60), "B saw A sing along, picked out, the lead turned, the rigs agreeing");
+
+        // a special move: the microphone is put away, the guest is kept, the microphone comes back
+        me.DanceId = FootPlayer.EmoteDanceBase + SpinJump;
+        Say("special");
+        await Seconds(3.0);
+        Expect(_rig.Guest.Attention > 0.9f, $"A's rig keeps the guest through the special move ({F(_rig.Guest.Attention)})");
+        me.DanceId = FootPlayer.SingDanceId;
+        Say("sing again");
+        Expect(await Heard("B", "seen special", 40), "B saw the microphone put away and brought back");
+
+        me.DanceId = 0;
+        Say("stopped");
+        await Released("A", null);
+        Expect(await Heard("B", "seen released", 40), "B saw A's singing let go");
+
+        // a peer who joins while A sings
+        me.DanceId = FootPlayer.SingDanceId;
+        await GuestOn("A", true);
+        Say("late");
+        Expect(await Heard("C", "hello", 150), "C joined");
+        Say($"base {_base.ToString("F3", CultureInfo.InvariantCulture)}");
+        await StreamState("C");
+        Expect(await Heard("C", "seen singing", 30), "C, joining while A sang, found the singer, the microphone, the guest and the spot");
+        me.DanceId = 0;
+        Say("done");
+        await Released("A", null);
+    }
+
+    // ---- B: a watcher in the audience --------------------------------------------------------------------------------------------
+
+    private async Task RunB(FootPlayer me)
+    {
+        if (!await Heard("A", "hello", 60)) { Fail("A never said hello"); return; }
+        Say("ready");
+        string? line = await HeardStarting("A", "base ", 60);
+        if (line == null || !TryBase(line)) { Fail("A never said when the song starts"); return; }
+        Teleport(me, OnStage(2f, 7f, false), Yaw(Plan.StagePoint(0, 0, -1) - Plan.StagePoint(0, 0, 0)));
+        if (!await Heard("A", "standing", 60)) { Fail("A never stood on the deck"); return; }
+        var a = await Seen();
+        if (a == null) { Fail("A's copy is not here"); return; }
+        bool itemBefore = await Until(() => a.HeldItemId == (int)ItemId.EnergyBar && HeldShown(a.GetNodeOrNull("HeldItem")), 6);
+        Expect(itemBefore, "A's held item is drawn while A stands on the deck");
+        await Seconds(1.0);
+        Expect(_rig!.Guest.Attention < 0.01f && !a.SingingAlong, "B sees nobody picked out while A only stands on the deck");
+        Say("seen nobody");
+
+        if (!await Heard("A", "singing", 30)) { Fail("A never sang"); return; }
+        await SeesSinger("B", a, itemBefore);
+        await GuestOn("B", true);
+        await SpotOn("B", a);
+        await LeadFaces("B", a);
+        await Compare("B");
+        Say("seen singing");
+
+        if (!await Heard("A", "special", 30)) { Fail("A never played the special move"); return; }
+        Expect(await Until(() => a.ShowMoveOn && a.MicUp < 0.02f && a.MicNode is not { Visible: true } && a.HandsOnShow, 5), $"B: the microphone is put away for the special move ({a.MicUp:F2}) and the hands stay the show's");
+        Expect(!HeldShown(a.GetNodeOrNull("HeldItem")), "B: the held item stays hidden through the special move");
+        Expect(_rig.Guest.Attention > 0.9f && _rig.FollowLamp is { LightEnergy: > 3f }, $"B: the guest and the spot are kept through the special move ({F(_rig.Guest.Attention)})");
+        Expect(await Until(() => a.SingingAlong && a.MicUp > 0.99f && a.MicNode is { Visible: true }, 8), "B: the microphone is back after the special move");
+        Say("seen special");
+
+        if (!await Heard("A", "stopped", 30)) { Fail("A never stopped"); return; }
+        Expect(await Until(() => HeldShown(a.GetNodeOrNull("HeldItem")) && !a.HandsOnShow, 5), "B: A's held item is drawn again once A stops");
+        await Released("B", a);
+        Say("seen released");
+        if (!await Heard("A", "done", 200)) { Fail("A never finished"); return; }
+    }
+
+    // ---- C: joins while A sings ------------------------------------------------------------------------------------------------
+
+    private async Task RunC(FootPlayer me)
+    {
+        string? line = null;
+        for (int i = 0; i < 60 && line == null; i++)
+        {
+            Say("hello");
+            line = await HeardStarting("A", "base ", 2.0);
+        }
+        if (line == null || !TryBase(line)) { Fail("A never said when the song starts"); return; }
+        Teleport(me, OnStage(-2f, 7f, false), Yaw(Plan.StagePoint(0, 0, -1) - Plan.StagePoint(0, 0, 0)));
+        var a = await Seen();
+        if (a == null) { Fail("A's copy is not here"); return; }
+        await SeesSinger("C", a, true);
+        await GuestOn("C", true);
+        await SpotOn("C", a);
+        await LeadFaces("C", a);
+        await Compare("C");
+        Say("seen singing");
+        if (!await Heard("A", "done", 120)) { Fail("A never finished"); return; }
+        await Released("C", a);
+    }
+
+    private bool TryBase(string line)
+    {
+        int at = line.IndexOf("base ", StringComparison.Ordinal);
+        if (at < 0) return false;
+        string number = line[(at + "base ".Length)..].Trim().Split(' ')[0];
+        if (!double.TryParse(number, NumberStyles.Float, CultureInfo.InvariantCulture, out double b)) return false;
+        _base = b;
+        return true;
+    }
+
+    private async Task<FootPlayer?> Seen()
+    {
+        FootPlayer? a = null;
+        await Until(() => (a = Copy()) != null, 20);
+        return a;
+    }
+}

@@ -15,6 +15,10 @@ Plan: `docs/plans/adventure-errands.md`. Code: `src/Adventure/Errands/`. Every s
 - **World events** (#1339): the cow, the hiker, the avalanche, the fire: `world-events`.
 - **Sounds**: `ErrandSounds.Greeting`, `ErrandSounds.Stamp` (static, in the sound player).
 
+## Relief driver cards (#2394)
+
+A station master's card of the moment holding one timetabled train trip, paid by the trip's rating: `relief-driver`.
+
 ## The givers stage (#1339)
 
 `TerrainPreprocessor --givers src/Adventure/Errands/givers.tsv.gz --osm <switzerland .osm.pbf> --out <chunk dir> [--boundaries <swissboundaries3d .gpkg>] [--jobs n]` reads the OSM points and closed outlines (post offices, cheese makers and dairies, restaurants with cuisine regional or swiss, farmyards) and the region's `.bldg` tiles (a barn of 120 m² or more with a house within 40 m is a farm), keeps only the manifest's tiles, thins farms and Beizen to one per 2 km cell by the hash of their source id, splits dairies at 1 200 m (Senn above), moves a point standing on a solid out to its edge facing outward, takes heights from the tiles and cantons from the boundaries (else the nearest `places.json` town). A rerun gives the same bytes (`GiverFormat`, tier 0 in `GiverPickTests`). The game embeds the file when it exists (`UnitSportSwitzerland.csproj`, `GiverHost`, ODbL like `venues.tsv.gz`); the repo ships none yet, so those givers appear after the owner runs it. **Nationwide** (not run here): the same command with `--out` the full chunk directory (a few minutes for the PBF, the tiles are read once), then commit the file. Not built: GWR categories beyond the barn and house tiles (the cheese makers of a canton's registry), the dairy's door side from the road.

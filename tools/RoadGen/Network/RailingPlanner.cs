@@ -62,9 +62,12 @@ public static class RailingPlanner
     public static List<RoadLinearProp> Plan(TileId id, IReadOnlyList<RoadSegment> segments,
         IReadOnlyList<RoadLinearProp> walls, IReadOnlyList<int> wallOwners,
         Func<double, double, double> ground, Stats stats, IReadOnlyList<RoadAreaProp>? paved = null,
-        RampPlanner.Widening? widening = null)
+        RampPlanner.Widening? widening = null, IReadOnlyList<RoadTransition>? transitions = null)
     {
         var clock = System.Diagnostics.Stopwatch.StartNew();
+        // a segment carrying a transition (#2381): its edges where its strips put them (a pocket opening, a lane closing)
+        var transitionOf = new Dictionary<RoadSegment, RoadTransition>(ReferenceEqualityComparer.Instance);
+        foreach (var t in transitions ?? []) transitionOf.TryAdd(t.Segment, t);
         var pavement = paved is { Count: > 0 } ? new Pavement(paved) : null;
         var props = new List<Run>();
         double Ground(double x, double z) => ground(Plane.West(id) + x, Plane.North(id) - z);
@@ -85,16 +88,21 @@ public static class RailingPlanner
             for (int w = 0; w < walls.Count; w++)
                 if (wallOwners[w] == si) own.Add(walls[w]);
 
+            var transition = transitionOf.GetValueOrDefault(seg);
             foreach (bool right in (ReadOnlySpan<bool>)[false, true])
             {
                 double edge = RoadEmbankment.EdgeOffset(seg, right);
+                // (stations every Step from the first point, the last at the end: the transition's stations are plan metres along too)
+                double EdgeAt(int i) => transition is not { Strips.Count: > 0 } t ? edge
+                    : right ? t.BoundaryAt(t.Strips.Count, Math.Min(i * Step, t.Stations[^1])) : -t.BoundaryAt(0, Math.Min(i * Step, t.Stations[^1]));
                 var kinds = new Kind[stations.Count];
                 var offsets = new double[stations.Count];
                 for (int i = 0; i < stations.Count; i++)
                 {
                     // the edge pushed out past added lanes and gores (#2192's lookup) and any flush pavement beside it
                     var st = stations[i];
-                    double e = Math.Max(edge + (widening?.Extra(seg, right, st.X, st.Z) ?? 0), pavement?.Edge(st, right, edge) ?? edge);
+                    double here = EdgeAt(i);
+                    double e = Math.Max(here + (widening?.Extra(seg, right, st.X, st.Z) ?? 0), pavement?.Edge(st, right, here) ?? here);
                     kinds[i] = Judge(segments, si, st, right, e, own, lines, Ground, out offsets[i]);
                 }
                 for (int i = 1; i < kinds.Length - 1; i++)

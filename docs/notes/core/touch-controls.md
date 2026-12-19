@@ -55,13 +55,13 @@
 
 ## Desktop `--mobile` and the check
 
-- The overlay shows, the mouse plays the finger (`Input.EmulateTouchFromMouse`), `MouseCapture` confines the pointer, menus at `GameShell.MobileUiScale` (1.15), `--mobile` whitelisted for the title (`--mobile --uishot out.png 4`).
+- The overlay shows, the mouse plays the finger (`Input.EmulateTouchFromMouse`), `MouseCapture` confines the pointer, menus on the millimetre scale of `GameShell.TouchUnitMm` (`ui/touch-ui`), `--mobile` whitelisted for the title (`--mobile --uishot out.png 4`).
 - **Check:** `--touchcheck --mobile --world fixture` (quick tier for `src/Core/Touch*`): from the spectator camera Walk; the stick walks (2.8 m), a 240 px drag turns 45.4°, Jump rises 0.93 m; More opens with Travel and without Jump, and closes; on a bike Pedal (5.1 m) and in a car Gas (6.7 m) move it; Get out; the "Get in the ae86 hatch" pill gets back in; in a plane the rocker gives RT 1.00 and 0.00 let go.
   - Headless the window is a 1001 px square: the check makes it 2220 × 1080 (`GetWindow().Size`), a phone's shape, before it starts.
   - It also drags Crouch 10 mm left in the in-game editor (Done, the key is there, the player's own layout put back) and steps the Settings editor to driving and cancels.
   - It waits 3 s in the spectator camera before Walk: earlier, the body drops where nothing is built and falls for ever.
   - `--touchshots <dir>` (windowed) saves a picture per mode.
-- **Menus on a phone:** `GameShell.MobileUiScale = 1.15` (1.3 overflowed the Multiplayer card). Hidden on a phone: the title's keyboard footer, the Window rows.
+- **Menus on a phone:** `GameShell.TouchUnitMm` (see `ui/touch-ui`). Hidden on a phone: the title's keyboard footer, the Window rows.
 - **The pointer mode is `MouseCapture.Mode`, never `Input.MouseMode` (#1020).** On Android, Godot 4.7 drops every mouse-mode change once a finger has touched the screen (`DisplayServerAndroid._mouse_update_mode` returns early unless the last pointer was a mouse). `MouseCapture.Mode` remembers what the game asked for; `MouseModeDisciplineTests` fails on a raw `Input.MouseMode`. A phone captures as Confined, so the mouse Godot emulates from a touch never clicks "use item". `--touchcheck` cannot see this: desktop applies the mode.
 
 ## The phone app on touch (#1253, `src/Phone/`)

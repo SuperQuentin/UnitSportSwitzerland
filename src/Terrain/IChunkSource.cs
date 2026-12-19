@@ -85,6 +85,13 @@ public interface IChunkSource
     /// it like the cover (<c>AssetKind.Fields</c>).
     /// </summary>
     Task<List<FieldPolygon>?> LoadFieldsAsync(TileId id, CancellationToken ct = default) => Task.FromResult<List<FieldPolygon>?>(null);
+
+    /// <summary>
+    /// The tile's addresses (#2462, <see cref="AddressFormat"/>): the GWR entrances' house numbers and streets, for the street
+    /// signs. Null where the tile has none or the source has no address layer. Decorators forward it; a network client reads its
+    /// local files only (no streamed asset kind yet).
+    /// </summary>
+    Task<AddressTile?> LoadAddressesAsync(TileId id, CancellationToken ct = default) => Task.FromResult<AddressTile?>(null);
     /// <summary>
     /// The tile's ski slopes (#887, <c>pistes_E_N.pst</c>, <see cref="PisteFormat"/>); null when no slope
     /// touches the tile or the source has no slope layer. Decorators forward it; a network client

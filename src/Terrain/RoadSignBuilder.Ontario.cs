@@ -128,6 +128,36 @@ public static partial class RoadSignBuilder
             Poly(OtmRed, Rect(Mid(top - 0.09f) + front * (2 * Layer), w * 0.5f - 0.03f, 0.06f));
             return;
         }
+        if (kind == OtmSignKind.StopHereOnRed)
+        {
+            // Rb-78 (#2438): black legend and border on white, STOP HERE over a thick arrow pointing down to the left (toward the
+            // line, the sign standing right of it) beside ON RED (Book 5 p. 207-210)
+            var c = Mid((top + bottom) * 0.5f);
+            Poly(Back, Rect(c - front * PlateThickness, w * 0.5f, h * 0.5f));
+            Poly(Black, Rect(c, w * 0.5f, h * 0.5f));
+            Poly(White, Rect(c + front * Layer, w * 0.5f - 0.015f, h * 0.5f - 0.015f));
+            // the arrow in the lower left quarter, from upper right down to lower left: a shaft and a head at its tip (two convex
+            // pieces: Polygon fans)
+            var o = Mid(bottom + h * 0.27f) + front * (2 * Layer) - right * (w * 0.20f);
+            Vector3 A(float x, float y) => o + right * x + Vector3.Up * y;
+            Poly(Black, [A(-0.034f, -0.070f), A(0.138f, 0.102f), A(0.102f, 0.138f), A(-0.070f, -0.034f)]);
+            Poly(Black, [A(-0.13f, -0.13f), A(-0.0025f, -0.1015f), A(-0.1015f, -0.0025f)]);
+            return;
+        }
+        if (kind is OtmSignKind.DoNotEnter or OtmSignKind.WrongWay)
+        {
+            // Rb-19 (#2488): a red disc with a white bar on white; Rb-20 the same over a red WRONG WAY panel (Book 5 p. 97-101)
+            var c = Mid((top + bottom) * 0.5f);
+            Poly(Back, Rect(c - front * PlateThickness, w * 0.5f, h * 0.5f));
+            Poly(White, Rect(c, w * 0.5f, h * 0.5f));
+            float side = w, discY = top - side * 0.5f;
+            var dc = Mid(discY) + front * Layer;
+            Poly(OtmRed, Disc(dc, right, side * 0.42f));
+            Poly(White, Rect(dc + front * Layer, side * 0.30f, side * 0.07f));
+            if (kind == OtmSignKind.WrongWay)
+                Poly(OtmRed, Rect(Mid(bottom + (h - side) * 0.5f) + front * Layer, w * 0.5f - 0.03f, (h - side) * 0.5f - 0.03f));
+            return;
+        }
         if (OtmSigns.SpeedOf(p.Variant) is not null || kind == OtmSignKind.NoRightTurnOnRed)
         {
             // Rb-1, Rb-79R: black legend and a thin black border on white (Book 5 s. 3.1)
@@ -182,6 +212,20 @@ public static partial class RoadSignBuilder
                     : [A(-hx, shaft), A(neck, shaft), A(neck, head), A(hx, 0), A(neck, -head), A(neck, -shaft), A(-hx, -shaft)]);
                 return;
             }
+            case OtmSignKind.ExitGore:
+            {
+                // G121 (#2488): EXIT and an arrow up to the right, white on green with a white border (Book 8 p. 35-37)
+                var c = Mid((top + bottom) * 0.5f);
+                Poly(Back, Rect(c - front * PlateThickness, w * 0.5f, h * 0.5f));
+                Poly(White, Rect(c, w * 0.5f, h * 0.5f));
+                Poly(OtmGreen, Rect(c + front * Layer, w * 0.5f - 0.03f, h * 0.5f - 0.03f));
+                var o = Mid(bottom + h * 0.30f) + front * (2 * Layer);
+                Vector3 A(float x, float y) => o + right * x + Vector3.Up * y;
+                // the shaft from lower left to upper right, the head at its tip
+                Poly(White, [A(-0.20f, -0.26f), A(0.10f, 0.04f), A(0.04f, 0.10f), A(-0.26f, -0.20f)]);
+                Poly(White, [A(0.24f, 0.24f), A(0.24f, -0.04f), A(-0.04f, 0.24f)]);
+                return;
+            }
             case OtmSignKind.StreetName:
             case OtmSignKind.Guide400:
             {
@@ -207,6 +251,18 @@ public static partial class RoadSignBuilder
                 return;
             }
         }
+    }
+
+    /// <summary>A disc of <paramref name="radius"/> facing along the plate's normal, as a 24-gon.</summary>
+    private static Vector3[] Disc(Vector3 c, Vector3 right, float radius)
+    {
+        var ring = new Vector3[24];
+        for (int k = 0; k < ring.Length; k++)
+        {
+            float a = k * Mathf.Tau / ring.Length;
+            ring[k] = c + right * (Mathf.Cos(a) * radius) + Vector3.Up * (Mathf.Sin(a) * radius);
+        }
+        return ring;
     }
 
     /// <summary>An octagon with flat top and sides, <paramref name="apothem"/> from its centre to each flat.</summary>
@@ -251,6 +307,10 @@ public static partial class RoadSignBuilder
             case OtmSignKind.NoRightTurnOnRed:
                 Add(At((top + bottom) * 0.5f), "NO\nRIGHT TURN\nON RED", w, Black, 1.25f);
                 break;
+            case OtmSignKind.StopHereOnRed:
+                Add(At(top - h * 0.25f), "STOP\nHERE", w, Black, 1.45f);   // the top half: two lines that keep clear of the lower half (#2438)
+                Add(At(bottom + h * 0.24f, w * 0.20f), "ON\nRED", w * 0.45f, Black, 1.25f);
+                break;
             case OtmSignKind.PxoNoPassing:
                 Add(At(bottom + h * 0.42f), "NO PASSING\nHERE TO\nCROSSING", w * 0.9f, Black, 1.0f);
                 break;
@@ -273,8 +333,19 @@ public static partial class RoadSignBuilder
                 break;
             }
             case OtmSignKind.Guide400:
-                Add(At(bottom + h * 0.30f), GuideSample[(GuideSample.IndexOf('\n') + 1)..], w, GantryInk, 2.6f);
-                Add(At(top - h * 0.23f), GuideSample[..GuideSample.IndexOf('\n')], 0.6f, Black, 2.4f);
+            {
+                // its words (#2488): the tile's name, "<route>\nEXIT <n>\n<destination>" (the shield's number, then the legend)
+                string text = (tile is null ? null : OtmSigns.NameOf(tile, p)) ?? GuideSample;
+                int cut = text.IndexOf('\n');
+                Add(At(bottom + h * 0.30f), cut < 0 ? text : text[(cut + 1)..], w, GantryInk, 2.6f);
+                if (cut > 0) Add(At(top - h * 0.23f), text[..cut], 0.6f, Black, 2.4f);
+                break;
+            }
+            case OtmSignKind.ExitGore:
+                Add(At(top - h * 0.24f), "EXIT", w, GantryInk, 2.2f);
+                break;
+            case OtmSignKind.WrongWay:
+                Add(At(bottom + (h - w) * 0.5f), "WRONG\nWAY", w * 0.9f, White, 1.25f);
                 break;
         }
     }

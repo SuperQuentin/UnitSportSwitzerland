@@ -153,7 +153,12 @@ public partial class Handshake : Node
     /// as the look and its trip as the seed, a random one's look TrafficNet.NoLine and its livery as the seed; its build,
     /// Traffic.TramConsist, in the spawn's Section; its doors in the motions).
     /// 105 (#2168 B): FootPlayer.HeldFace (the face picked off the emote wheel's Faces pages, a FaceExpression, on change; it expires after its life).
-    public const int Protocol = 105;
+    /// 106 (#2445): World/Story's RPCs (RequestStepDone, RequestResume, TellOn, Told, Called); the quests section's story flags
+    /// and a helper's join (QuestsProgress.Flags, Joined), a story quest's checkpoint, step start and attempt choices; invite kind "story".
+    /// 107 (#2483): World/Story's phasing RPCs (TellActors: a peer's own set of story actors; TellActorAt: a follower's walk).
+    /// 108 (#2407): World/Ranges (a shooting range's lanes: asks, shots and each held lane's state); FootPlayer.PoseKind 11 (PoseProne).
+    /// 109 (#2499): World/Ranges: AskStart and Unstarted (a programme), the programme's state in the held lane's message, phases 3 to 6.
+    public const int Protocol = 109;
 
     /// <summary>How long either side waits for the other's half of the check.</summary>
     public const double WaitSeconds = 10;

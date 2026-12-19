@@ -32,9 +32,11 @@ public static class Licenses
             "https://opendata.swiss/en/terms-of-use#terms_by",
             "Source: Federal Roads Office FEDRO, cantons, SwitzerlandMobility Foundation"),
         new("OpenStreetMap",
-            "Optional: one-way streets, lanes, widths, sidewalks and cycleways on roads, when a region is built with the OSM layer; "
+            "Always, in lists the game carries: restaurants, bars, cinemas and other venues, shops, castles, street trees, farm buyers, "
+            + "and the names and cross-checks of shooting ranges. "
+            + "Optional: one-way streets, lanes, widths, sidewalks and cycleways on roads, when a region is built with the OSM layer; "
             + "ski slopes, when it is built with the pistes layer. "
-            + "Road and slope tiles built with it are a derived database under the ODbL and are provided on request",
+            + "These lists, and road and slope tiles built with it, are derived databases under the ODbL and are provided on request",
             "Open Database License (ODbL) 1.0",
             "https://www.openstreetmap.org/copyright",
             "© OpenStreetMap contributors"),
@@ -120,6 +122,16 @@ public static class Licenses
             "MIT",
             "https://github.com/quickjs-ng/quickjs/blob/master/LICENSE",
             "Fabrice Bellard, Charlie Gordon, QuickJS-ng contributors"),
+        new("llama.cpp, KRAFTON fork",
+            "Shipped in bin/llama/ as a separate program: the server of the NPC language model (with ggml, nlohmann/json, cpp-httplib, stb_image, miniaudio and the Khronos Vulkan and SPIR-V headers)",
+            "MIT",
+            "https://github.com/krafton-ai/llama.cpp/blob/raon-1-nano/LICENSE",
+            "The ggml authors"),
+        new("Raon-1 nano",
+            "The NPC language model's weights (not in the repository or the download; a player may fetch them from KRAFTON on Hugging Face in the settings, once the NPC dialogue is on)",
+            "Apache License 2.0",
+            "https://huggingface.co/KRAFTON/Raon-1-nano-gguf",
+            "KRAFTON"),
         new("NASA Blue Marble Next Generation (topography and bathymetry, 2004)",
             "The globe's ground colour (assets/bodies/earth), and the statistics the earth fill guesses its biomes from outside Switzerland (src/Terrain/Biomes/photo_stats.bin.gz)",
             "Public domain (NASA); credit requested",

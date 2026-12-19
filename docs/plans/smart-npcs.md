@@ -54,7 +54,7 @@ jam on the game's A2.
 
 `INpcModel`: one OpenAI-compatible HTTP client for llama.cpp server, Ollama and vLLM. A setting picks
 `local` (the game starts a llama-server whose path is in the settings; our own Windows build of KRAFTON's
-fork will ship with the game, owner, Dec 15 2026; not built yet), `server` (the Linux server's: clients never reach the model, the
+fork will ship with the game, owner, Dec 15 2026; built with the Vulkan backend, #2377, `npc/llama-build`; the model file reaches players as an **opt-in download** (owner, Dec 15 2026): a settings row states the size and downloads only once the player agrees; everyone else keeps the server's lines or the written ones, `npc/model-connection`), `server` (the Linux server's: clients never reach the model, the
 game server sends the lines) or a URL (the test machine). Every request carries a JSON schema, a timeout and a
 cancellation; replies stream. No model, a timeout or a bad reply: the written lines (`ErrandLines`).
 

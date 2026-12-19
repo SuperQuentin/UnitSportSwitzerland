@@ -707,7 +707,7 @@ public partial class XrRig : Node3D, Core.IOriginShiftAware
         bool spectating = player == null && Anchor is SpectatorCamera;
         int snapDegrees = Core.GameSettings.Current.VrSnapDegrees;
         // the wrist ring open (#1097): the right stick aims its wedges, it does not turn
-        bool turning = !_ui.Pointing && !_ring.IsOpen;
+        bool turning = !_ui.Pointing && !_ring.IsOpen && !ShootingRange.RangeSession.Held;   // at a range lane the stick clicks the sights (#2498)
         if ((onFoot || spectating) && snapDegrees == 0 && turning)
         {
             // smooth, past a small deadzone (#439)

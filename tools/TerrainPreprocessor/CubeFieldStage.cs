@@ -104,7 +104,7 @@ public static class CubeFieldStage
             }
             var sections = into.ToDictionary(e => e.Key, e => e.Value.Count == 0 ? new List<LeafSection>()
                 : [LeafFields.Encode(e.Value.OrderBy(p => p.Id).ThenBy(p => p.Source).ToList())]);
-            writer.WriteFrame(plan.Cell, sections);
+            writer.WriteFrame(plan, sections);
             heights.Reload(plan.Cell);
             Console.WriteLine($"  frame {plan.Cell.Describe()}: {plan.Core.Count} leaves, {sections.Count(e => e.Value.Count > 0)} with fields; {sw.Elapsed.TotalSeconds:F0} s");
         }
