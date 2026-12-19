@@ -214,6 +214,8 @@ public static class Fursuits
         v = v.Trim();
         foreach (var (name, suit) in Presets)
             if (name.Equals(v, StringComparison.OrdinalIgnoreCase) || name.EndsWith(" " + v, StringComparison.OrdinalIgnoreCase)) return suit;
+        foreach (var (name, suit) in Colourings())   // the tuned samples too (a probe's --fursuit "Big head, long muzzle")
+            if (name.Equals(v, StringComparison.OrdinalIgnoreCase)) return suit;
         return Fursuit.Decode(v);
     }
 

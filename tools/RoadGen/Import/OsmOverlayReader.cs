@@ -19,7 +19,7 @@ public sealed class OsmOverlayReader
         TurnMove[] TurnLanesFwd, TurnMove[] TurnLanesBwd, int MaxSpeedFwd = 0, int MaxSpeedBwd = 0,
         string BikeLanesFwd = "", string BikeLanesBwd = "", string DestFwd = "", string DestBwd = "", string DestLanesFwd = "", string DestLanesBwd = "",
         sbyte BusLeft = 0, sbyte BusRight = 0, bool TrolleyWire = false, ExplicitSection? Explicit = null,
-        string ParkingLeft = "", string ParkingRight = "")
+        string ParkingLeft = "", string ParkingRight = "", RoadZone Zone = RoadZone.None)
     {
         /// <summary>A bus lane on either edge (#1107, v5).</summary>
         public bool HasBusLane => BusLeft != 0 || BusRight != 0;
@@ -63,11 +63,18 @@ public sealed class OsmOverlayReader
                 c.Length > 29 ? Travel(c[28]) : (sbyte)0, c.Length > 29 ? Travel(c[29]) : (sbyte)0,   // v5: bus_left, bus_right (#1107)
                 c.Length > 30 && c[30] == "1",   // v6: trolley_wire (#1107)
                 c.Length > 31 ? ExplicitSection.Parse(c[31]) : null,   // v7: profile, an explicit cross section (#2113, designs only)
-                c.Length > 33 ? c[32] : "", c.Length > 33 ? c[33] : ""));   // v8: parking_left, parking_right (#2258), TLM drawing order
+                c.Length > 33 ? c[32] : "", c.Length > 33 ? c[33] : "",   // v8: parking_left, parking_right (#2258), TLM drawing order
+                c.Length > 34 ? ZoneOf(c[34]) : RoadZone.None));   // v9: zone (#2523)
             reader.RowCount++;
         }
         return reader;
     }
+
+    /// <summary>The overlay's <c>zone</c> column (#2523, <c>OsmSpeed.Zone</c>): <c>20</c>, <c>ped</c>, <c>30</c>, <c>50</c> or none.</summary>
+    public static RoadZone ZoneOf(string s) => s switch
+    {
+        "20" => RoadZone.Encounter, "ped" => RoadZone.Pedestrian, "30" => RoadZone.Zone30, "50" => RoadZone.Urban50, _ => RoadZone.None,
+    };
 
     private static double D(string s) => double.Parse(s, CultureInfo.InvariantCulture);
 
@@ -167,6 +174,10 @@ public sealed class OsmOverlayReader
             Flags = flags, OneWay = oneWay,
             LanesForward = (byte)Math.Min(fwd, 15), LanesBackward = (byte)Math.Min(bwd, 15),
             WidthCm = widthCm, Left = left, Right = right, More = more, Explicit = row.Explicit ?? a.Explicit,
+            // the signed zone and the limits (#2523), in TLM drawing order as the row is
+            Zone = row.Zone != RoadZone.None ? row.Zone : a.Zone,
+            SpeedForward = row.MaxSpeedFwd is > 0 and < 256 ? (byte)row.MaxSpeedFwd : a.SpeedForward,
+            SpeedBackward = row.MaxSpeedBwd is > 0 and < 256 ? (byte)row.MaxSpeedBwd : a.SpeedBackward,
         };
     }
 

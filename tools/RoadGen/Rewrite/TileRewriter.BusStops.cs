@@ -23,12 +23,15 @@ public static partial class TileRewriter
     /// The stops of the region's lines (<c>transit_lines.json</c>, <see cref="TransitLineFile"/>) in LV95: each pattern's stops
     /// at their place on its route, the way the buses drive there. None without the file.
     /// </summary>
-    public static List<BusStop> ReadBusStops(string path)
+    public static List<BusStop> ReadBusStops(string path) => File.Exists(path) ? ParseBusStops(File.ReadAllText(path)) : [];
+
+    /// <summary>The bus stops of a <c>transit_lines.json</c> text (<see cref="ReadBusStops"/>); none for an empty one.</summary>
+    public static List<BusStop> ParseBusStops(string json)
     {
         var stops = new List<BusStop>();
-        if (!File.Exists(path)) return stops;
+        if (string.IsNullOrWhiteSpace(json)) return stops;
         // the trams stop at the tram stop signs RoadGen already stands by their tracks (#1057, #2070)
-        foreach (var line in TransitLineFile.FromJson(File.ReadAllText(path)).Lines.Where(l => l.Mode == TransitMode.Bus))
+        foreach (var line in TransitLineFile.FromJson(json).Lines.Where(l => l.Mode == TransitMode.Bus))
             foreach (var pattern in line.Patterns)
                 foreach (var stop in pattern.Stops)
                 {

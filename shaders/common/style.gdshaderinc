@@ -44,6 +44,14 @@ vec3 style_lake(vec3 col, float dist) {
 #ifdef STYLE_CARTOON
 uniform float toon_edge = 0.08;   // width of the light/shade terminator, in N.L
 uniform float toon_rim = 0.22;    // rim strength on the lit side
+#ifdef STYLE_SHADE_NEUTRAL
+// Buildings (the cartoon_building wrappers, #2460): the cool ambient lights a wall in shade, and its blue
+// drowned a pale render: every old-town street, mostly in shade, read the same blue-grey whatever its paint.
+// By day this much of the ambient's hue is taken out on buildings, its brightness kept, so the shade stays
+// as dark and the facade keeps its colour. The ground, trees and figures keep the full blue.
+global uniform vec3 world_ambient;   // the environment's ambient light, linear, times its energy (Styles/StyleKit)
+uniform float toon_shade_neutral = 0.6;
+#endif
 
 // Breath-of-the-Wild-like: flat facets kept, one soft-edged terminator, the shade side left to
 // the cool, bluish ambient (Styles/StyleKit drives it), sun shadows read as the same band.
@@ -53,13 +61,33 @@ void light() {
     // turns into hatching: near the terminator, N.L alone shades it. Only the sun: a lamp's
     // ATTENUATION is its range and cone too, and ground far beyond a lamp's reach sees it edge-on,
     // so skipping it there lit the whole district with a concert's stage lights (#885).
+    // With the sun low (#2336) the ground itself is nearly edge-on: that fade took every shadow off it below ~6°, and
+    // golden hour lost its long shadows. Below 20° the fade narrows toward the terminator (the same at 20° and above).
+    float fade_from = 0.1, fade_to = 0.35;
+#ifdef COMMON_WORLD
+    float high = smoothstep(0.10, 0.34, world_sun_dir.y);   // the sun 6° .. 20° up
+    fade_from = mix(0.015, 0.1, high);
+    fade_to = mix(0.05, 0.35, high);
+#endif
     float shadow = LIGHT_IS_DIRECTIONAL
-        ? mix(1.0, smoothstep(0.3, 0.6, ATTENUATION), smoothstep(0.1, 0.35, ndl))
+        ? mix(1.0, smoothstep(0.3, 0.6, ATTENUATION), smoothstep(fade_from, fade_to, ndl))
         : ATTENUATION;
     float lit = smoothstep(0.0, toon_edge, ndl) * shadow;
     DIFFUSE_LIGHT += lit * LIGHT_COLOR / PI;
     float rim = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 4.0);
     SPECULAR_LIGHT += smoothstep(0.45, 0.55, rim) * lit * toon_rim * LIGHT_COLOR / PI * ALBEDO;
+#ifdef STYLE_SHADE_NEUTRAL
+    // once a pixel, with the sun's pass: the ambient is added outside light(), so the difference
+    // between its grey and itself shifts it; the night keeps its blue
+    if (LIGHT_IS_DIRECTIONAL) {
+        float grey = dot(world_ambient, vec3(0.2126, 0.7152, 0.0722));
+        float day = 1.0;
+#ifdef COMMON_WORLD
+        day = 1.0 - world_night;
+#endif
+        DIFFUSE_LIGHT += (vec3(grey) - world_ambient) * toon_shade_neutral * day;
+    }
+#endif
 }
 
 // Toward pastel: greens lean yellow (BotW's meadows are olive-gold, not emerald), a touch more

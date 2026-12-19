@@ -90,7 +90,7 @@ public static class CubeCoverStage
                 vertices += cells.Length;
                 foreach (byte c in cells) histogram[(CoverClass)c] = histogram.GetValueOrDefault((CoverClass)c) + 1;
             }
-            var seams = writer.WriteFrame(plan.Cell, sections);
+            var seams = writer.WriteFrame(plan, sections);
             heights.Reload(plan.Cell);
             foreach (var st in seams) { samples += st.Samples; copied += st.Copied; }
             Console.WriteLine($"  frame {plan.Cell.Describe()}: {plan.Core.Count} leaves, {x.LayerRings.Values.Sum()} rings, {fs.Elapsed.TotalSeconds:F1} s; "
@@ -143,7 +143,7 @@ public static class CubeCoverStage
                 vertices += cells.Length;
                 foreach (byte c in cells) histogram[(CoverClass)c] = histogram.GetValueOrDefault((CoverClass)c) + 1;
             }
-            writer.WriteFrame(plan.Cell, sections);
+            writer.WriteFrame(plan, sections);
             heights.Reload(plan.Cell);
             Console.WriteLine($"  frame {plan.Cell.Describe()}: {plan.Core.Count} leaves, {fs.Elapsed.TotalSeconds:F1} s");
         }

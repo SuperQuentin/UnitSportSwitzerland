@@ -24,6 +24,8 @@ unchanged: the Swiss test region builds byte-identical to `main` (all 31 `.road`
 
 - `SignalPlan.FarSide` (style bit 128) and `OverheadKind.MastArm`; `SignalPoleColour.Galvanised`.
 - Heads over the lanes on a mast arm from the **far-right** corner, 12 m (15 preferred) to 55 m past the stop line (s. 5.3).
+  The corner is the left kerb of the exit straight ahead, and an exit carries lanes away (#2505: at Highbury Ave N and Oxford
+  St E, 7 arms, the opposite carriageway, arriving only, was taken as the exit and a one-head arm hung from the median).
   Clearance 4.5 m least, 5.0 m desirable over lanes (we use 5.0, to the lowest backplate of the arm's tallest stack).
 - **The user's heads (#2242, from the MTO Driver's Handbook "Traffic lights"; `docs/plans/ontario-london.md`)** override
   Book 12's head per lane and far-left secondary: **two heads per approach**, hung over the road only (none on poles), over
@@ -54,8 +56,17 @@ unchanged: the Swiss test region builds byte-identical to `main` (all 31 `.road`
 | Bike lines, their stop lines, bus lines | white (Book 18 s. 4.3) | yellow |
 | Crosswalks | ladder: the bars closed by two 15 cm transverse lines (s. 4.3.4: 10-20 cm) | yellow zebra |
 | Stop bar at a STOP | 45 cm (s. 4.2: 30-60 cm), where the Swiss paint give-way teeth | teeth |
+| Broken centre line (#2441) | none: one solid yellow line (`SolidCentre`; the user's London playtest; s. 3.4 p. 35 lists a single solid yellow among the dividing lines) | broken white |
+| Bus lane surface (#2441) | red between its lines (`BusLaneRgba` = `BusRed`, `PaintType.BusSurface`; the user, as Toronto's RapidTO and US MUTCD 11th ed. s. 3H.07, not read; Book 11 (2000) has none: a white diamond, s. 3.9 Fig. 38, and only yellow or white surfaces, s. 3.12 p. 103) | none |
+| Guide lines through a junction (#2441) | only between two lanes of one turn (`TurnGuidesOnly`; s. 3.8 "Guide Lines" p. 80: where more than one lane serves one turning movement) | every guide the junction rules draw |
+| Bike lane through a junction (#2441) | not marked, no crossride (`BikeJunctionMarks`; s. 3.9 "Bicycles" p. 89: the bike lane's line ends before the cross street) | yellow dashes, red conflict |
+| Lane-use arrows (#2441) | only turn-only lanes and odd shares: none on through, through+right in the rightmost lane, through+left in the leftmost (`ArrowsWhereUnexpected`; s. 3.12 "Symbols" p. 104: turn bays, a through lane becoming a turn lane) | every lane with moves |
+| Turn arrow shape (#2505) | Fig. 53's: head square to the side, 6.0 m long, 1.32 m across, traced off its 15 x 30 cm grid (`OtmTurnArrows`; `Finish` redraws each turn-only SSV arrow at its tail, way and slope, `PaintEmitter.OtmTurnArrow`). Combined arrows stay SSV (Fig. 53's are ~9.9 m) | SSV: head 45 degrees forward, which read as straight on in the trailer |
+| Solid centre before a stop line (#2505) | one line where the street's own is one (Fig. 8 (b): a two-way low-speed urban street, one yellow line); double only on streets of four lanes or more (`TransitionPaint`) | the Swiss rule |
 
-`PaintEmitter.Emit` and `TransitionPaint` paint the centre line from the rules; `MarkingRules.Finish` recolours the Swiss
+Book 11 is the March 2000 edition (otcca.ca/otm/book-11.pdf, read as text with `pdftotext`); page numbers are its own.
+`PaintEmitter.Emit`, `TransitionPaint` and the explicit sections (`TileRewriter.Explicit`, #2441: they painted a white centre) paint
+the centre line from the rules; `MarkingRules.Finish` recolours the Swiss
 yellow and draws ladders and stop bars once every emitter has run (`TileRewriter`, where each tile's paint is gathered).
 Readers that find zebras by `PaintType.YellowSolid` triangles (walkers, `KerbCheck`, the JSON export) still find them: the
 type says "crosswalk bar", only the colour changed. Ladder bars stay 0.5 m / 0.5 m (OTM: 0.6 / 0.6, not changed yet).
@@ -70,6 +81,7 @@ type says "crosswalk bar", only the colour changed. Ladder bars stay 0.5 m / 0.5
 | Rb-1 MAXIMUM | 600 x 750 | Book 5 s. 3.1 |
 | Rb-79R NO RIGHT TURN ON RED | 600 x 900 | Book 5 |
 | Rb-21 ONE WAY | 900 x 300 (600 x 1800 large) | Book 5 |
+| Rb-78 STOP HERE ON RED SIGNAL | 600 x 900 (one size), black on white, the arrow down to the left | Book 5 Dec 2021 p. 207-210 |
 | Street-name blade | 200 high, white on green | Book 8 |
 | 400-series guide | white on green | Book 8 |
 
@@ -131,6 +143,7 @@ Placed on whole lines in the block frame (`CollectStreetLines`, `PlaceStreetLook
 |---|---|---|
 | Wooden poles | 40 m apart on the drawing's left of local straight ("grid") streets (straightness 0.985 over 80 m: the stand-in for pre-1970, ODB has no years), every other with a cobra head, wired to the previous one (`StreetPieces.Wired`) | London's older districts; spacing unverified |
 | Steel lights | right side, 40 m on arterials (class Major and up, or 11 m wide), 55 m on locals; staggered on the left too on two-way arterials 13 m wide | TAC lighting practice, unverified |
+| Light colour (#2470) | the cobra heads lit at night in 4000 K neutral white (`StreetLights.Led`), lens and pool, the Swiss lamps left out | Oakville's street-lighting standard (4000 K ± 250 K), Barrie's spec R300C (4000 K), the MTO's draft DEB-EED-2025-01 (new LED highway lighting at most 4000 K); no London source found |
 | Hydrants | 150 m on the right | London DSRM ch. 7 |
 | Offset | 0.6 m behind the kerb | Book 12 s. 5.6 |
 | MAXIMUM | 35 m after a junction where the street is posted (arterials, or a limit unlike the profile's urban one), 100 m streets at least | Book 5 s. 7 |
@@ -158,13 +171,35 @@ secondary, 1.2 % sag, none over 60 m), columns for collision; blades double-side
   The colour sits inside the daytime chromaticity box (0.230, 0.754), (0.266, 0.500), (0.367, 0.500), (0.444, 0.555)
   (NCDOT's provision; FHWA's own pages refused the connection): `4A9A3C` is x 0.314, y 0.515. The first pick `3F8F4E` was
   outside it (y 0.471).
+- #2505 (the London trailer's stills): **no riders' lane or bike box nobody tagged.** The junction layout's "at the lights"
+  rule (a through, left-turn and right-turn bike lane at every lit mouth, then a box or an advanced stop line) is the
+  Swiss one; under `RulesProfile.BikesByRule` off (Ontario) the mouth adds none and `BikeStops` draws no box. OSM has no
+  `cycleway=asl` in London and Book 18 leaves a box to the road authority. A tagged lane keeps its place beside a right
+  pocket and its green opening. Dundas Place is `cycleway=shared_lane` (ways 466527664, 466431888).
 - The 4 `SharkTooth` left on London's tiles are the 2 crossovers' yield lines (`PxoMarkings.AddYieldLines`, after `Finish`),
   not Swiss give-way teeth.
 - Boulevards: `StreetPlanner.Boulevard` = 2 m grass between kerb and a 1.5 m sidewalk on streets below Major, where the room
   to the facade or next line holds both (London DSRM local/collector sections, unverified widths); `RoadSide.VergeDm` without
   a path, drawn by `RoadStreetSection.For`, stepped over by the walk lines.
 
-## North American pedestrian heads (#2242)
+## STOP HERE ON RED and ONE WAY arrows (#2438, the user's London playtest, 2026-12-16)
+
+- Rb-78 at every signalled approach of a far-side (ontario) junction (`TileRewriter.StopHereOnRed`), not only where Book 5
+  calls for it (an unusual or unclear stop point), by the user's rule: snow hides the line. On the drivers' right in line with
+  the stop line (Book 5: right side, in line with the stop point; a second one on a one-way road's left or a median is not
+  placed), 0.5 m past the carriageway, on a corner pole within 1.2 m. Its face: STOP HERE over the arrow and ON RED beside it
+  (Book 5's text gives the arrow's direction and the left-side sign's mirror, not the drawing).
+- ONE WAY arrows pointed against the traffic until #2438: RoadGen took (-fz, fx) for a viewer's right; the game draws in
+  `RoadSignBuilder.Frame`, right = (fz, -fx). Checked on Queens Avenue (OSM way 26445203, one-way westbound): its far-side heads
+  were right. `TileRewriter.OneWayArrow`, tests in `OntarioPlaytestSignalTests`.
+
+## North American pedestrian heads (#2242, #2438)
+
+Two 300 x 300 mm sections stacked in one yellow housing (#2438, the user's playtest: the countdown under the symbols): the hand
+and the walking person overlaid in the upper lens, the countdown in the lower, each under its own visor; the housing's bottom
+2.75 m over the walk. Book 12 (July 2024, s. 5.7 p. 163-166) allows the symbols overlaid, side by side or hand above person, and
+prefers a separate countdown housing "immediately adjacent" to the hand, without saying where; under it is what London uses
+(the user). UNVERIFIED: housing colour and visor shape (Book 12 does not set them; yellow kept from the P0 survey).
 
 `SignalLamps` icons `Hand` (Portland orange), `NaWalker` (lunar white), `Countdown` (its own shader: seven-segment digits from
 the instance's custom data, the seconds of `FlashingDontWalk` left, refreshed each whole second); Book 12 s. 2 p. 21-22, s. 5.7.

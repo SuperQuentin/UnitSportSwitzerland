@@ -61,12 +61,17 @@ public static class GroundCheck
             measured++;
             Say($"== {name} tile {id.E},{id.N}: {bt.Buildings.Count} buildings");
             // the doors as the build gets them: the stride-1 grid for rings 0-2 (strides 1, 2, 4), none at the coarse ring
+            TownBlocks.Apply(bt);               // town blocks filed as sheds or garages read as buildings (#2385)
             FloorLift.Apply(bt, full, roads);   // as the game's chain does (#2271); --no-floorlift for the before
             var doorsFine = BuildingFootprint.ComputeDoors(bt, roads, full);
             var doorsCoarse = BuildingFootprint.ComputeDoors(bt, roads, null);
             StreetFronts(bt, doorsFine, full, roads, Say);
             Floors(bt, full, roads, Say);
-            if (CmdArgs.Value(CmdArgs.All, "--ground-at") is { } atArg) Dump(bt, doorsFine, full, roads, atArg, Say);
+            if (CmdArgs.Value(CmdArgs.All, "--ground-at") is { } atArg)
+            {
+                Dump(bt, doorsFine, full, roads, atArg, Say);
+                CoverNear(bt, full, roads, src.LoadCoverAsync(id).GetAwaiter().GetResult(), atArg, Say);
+            }
             foreach (int s in Strides)
             {
                 var drawn = s == 1 ? full : full.Decimate(s);
@@ -218,6 +223,48 @@ public static class GroundCheck
     /// and every door's sill against the raw ground, the walk (collision, blend at clearance 0) and the drawn ground
     /// (blend at the visual clearance) 0.8 m in front; then the same three at the point itself.
     /// </summary>
+    /// <summary>
+    /// The cover within 25 m of the <c>--ground-at</c> point, as the tile has it and as the game draws it (village yards, #2388),
+    /// each class with how many of its lattice points lie on ground steeper than 15 % and 30 %.
+    /// </summary>
+    private static void CoverNear(BuildingTile bt, ChunkGrid full, RoadTile? roads, byte[]? cover, string atArg, Action<string> say)
+    {
+        var en = atArg.Split(',');
+        if (cover is null || en.Length != 2 || !double.TryParse(en[0], out double ae) || !double.TryParse(en[1], out double an)) return;
+        var (lx, lz) = bt.Id.Local(ae, an);
+        var drawn = VillageGround.Apply(cover, bt, bt.Id, full) ?? cover;
+        int n = ChunkFormat.GridSize;
+        float step = (float)ChunkFormat.SpacingM;
+        var h = TerrainMeshBuilder.DequantizedHeights(full);
+        // the drawn ground: the road blend's cuts and banks included
+        if (CmdArgs.Has("--ground-drawn") && roads != null)
+            TerrainMeshBuilder.ApplyRoadBlend(h, TerrainMeshBuilder.ComputeRoadBlend(roads), TerrainMeshBuilder.VisualBlendClearance);
+        var raw = new SortedDictionary<string, int[]>();
+        var seen = new SortedDictionary<string, int[]>();
+        for (int r = 1; r < n - 1; r++)
+            for (int c = 1; c < n - 1; c++)
+            {
+                float dx = c * step - (float)lx, dz = r * step - (float)lz;
+                if (dx * dx + dz * dz > 25f * 25f) continue;
+                int i = r * n + c;
+                float gx = (h[i + 1] - h[i - 1]) / (2 * step), gz = (h[i + n] - h[i - n]) / (2 * step);
+                float slope = MathF.Sqrt(gx * gx + gz * gz);
+                void Add(SortedDictionary<string, int[]> d, byte k)
+                {
+                    string name = ((CoverClass)k).ToString();
+                    if (!d.TryGetValue(name, out var v)) d[name] = v = new int[3];
+                    v[0]++;
+                    if (slope > 0.15f) v[1]++;
+                    if (slope > 0.30f) v[2]++;
+                }
+                Add(raw, cover[i]);
+                Add(seen, drawn[i]);
+            }
+        string Line(SortedDictionary<string, int[]> d) => string.Join(", ", d.Select(kv => $"{kv.Key} {kv.Value[0]} (>15% {kv.Value[1]}, >30% {kv.Value[2]})"));
+        say($"  cover within 25 m, tile: {Line(raw)}");
+        say($"  cover within 25 m, drawn: {Line(seen)}");
+    }
+
     private static void Dump(BuildingTile bt, DoorSpot[] doors, ChunkGrid full, RoadTile? roads, string atArg, Action<string> say)
     {
         var en = atArg.Split(',');
@@ -238,6 +285,31 @@ public static class GroundCheck
         }
         float Raw(Vector3 p) { var (e, n) = bt.Id.Global(p.X, p.Z); return (float)full.SampleMeshHeight(e, n); }
         say($"  at {ae:F0},{an:F0}: raw {Raw(point):F2} walk {At(walk, point):F2} drawn {At(seen, point):F2}");
+        // a camera put there inside a solid sees its doors and fittings from behind with its walls culled (#2532): the nearest
+        // spot 1.5 m clear of every solid
+        bool Clear(float x, float z)
+        {
+            for (int k = 0; k < 9; k++)
+            {
+                float ox = k == 8 ? 0 : MathF.Cos(k * MathF.PI / 4) * 1.5f, oz = k == 8 ? 0 : MathF.Sin(k * MathF.PI / 4) * 1.5f;
+                foreach (var b in bt.Buildings) if (b.Covers(x + ox, z + oz)) return false;
+            }
+            return true;
+        }
+        if (!Clear(point.X, point.Z))
+            for (int ring = 1; ring <= 20; ring++)
+            {
+                bool found = false;
+                for (int k = 0; k < ring * 8 && !found; k++)
+                {
+                    float a = k * MathF.Tau / (ring * 8), x = point.X + MathF.Cos(a) * ring, z = point.Z + MathF.Sin(a) * ring;
+                    if (!Clear(x, z)) continue;
+                    var (ce, cn) = bt.Id.Global(x, z);
+                    say($"  the point is in or by a solid; the nearest clear spot is --at {ce:F0},{cn:F0}, {ring} m away");
+                    found = true;
+                }
+                if (found) break;
+            }
         // the game keeps only the doors that open onto a planned room (DoorWarden): mark the rest
         var opens = DoorWarden.Openable(bt, doors).Select(d => (d.Index, d.Slot)).ToHashSet();
         bool Near(Building b)
@@ -261,12 +333,13 @@ public static class GroundCheck
                 var v = new Vector3(b.Triangles[i], 0, b.Triangles[i + 2]);
                 float w = At(walk, v); lo = Mathf.Min(lo, w); hi = Mathf.Max(hi, w);
             }
-            say($"  #{bi} {b.Kind} base {b.MinY:F2} top {b.MaxY:F2}, {storeys} storeys of {storeyH:F2} m; walk at its base corners {lo:F2}..{hi:F2}; {own.Count} doors");
+            say($"  #{bi} {b.Kind} base {b.MinY:F2} top {b.MaxY:F2}, {storeys} storeys of {storeyH:F2} m; walk at its base corners {lo:F2}..{hi:F2}; {own.Count} doors{(b.Covers(point.X, point.Z) ? "; the point is inside it" : "")}");
             foreach (var d in own)
             {
                 var f = d.Position + d.Outward * 0.8f;
                 say($"    slot {d.Slot}{(d.Unit ? " unit" : "")}{(d.Span > 0 ? " front" : "")}{(opens.Contains((d.Index, d.Slot)) ? "" : " DROPPED")} at {d.Position.X - point.X:F0},{d.Position.Z - point.Z:F0}: sill {d.Position.Y:F2} (base+{d.Position.Y - b.MinY:F2}) h {d.Height:F2} steps {d.Steps}"
-                    + $" | front raw {Raw(f):F2} walk {At(walk, f):F2} drawn {At(seen, f):F2}");
+                    + $" | front raw {Raw(f):F2} walk {At(walk, f):F2} drawn {At(seen, f):F2}"
+                    + $" | --at {bt.Id.Global(d.Position.X, d.Position.Z).Item1:F0},{bt.Id.Global(d.Position.X, d.Position.Z).Item2:F0} outward {d.Outward.X:F2},{d.Outward.Z:F2} wall {Mathf.RadToDeg(Mathf.Atan2(-d.Outward.X, -d.Outward.Z)):F0}");
             }
         }
     }

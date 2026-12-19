@@ -103,6 +103,18 @@ public partial class ControlsHelp : CanvasLayer
             new("Map: pin icon", Keys: "1–6", Pad: "D-pad, A"),
             new("Map: track a place, a pin, a travel point", Keys: "Track (click)", Pad: "A on it, then Track"),
         }),
+        ("Shooting range (#2407)", new Row[]
+        {
+            new("At a free lane: take it; at your lane: leave it (walking off does too)", PlayerInput.InteractMount),
+            new("Look through the sight (hold)", PlayerInput.AimItem),
+            new("Shoot, while looking through the sight", PlayerInput.UseItem),
+            new("Hold your breath: the sight steadies for a few seconds", PlayerInput.Sprint),
+            new("Start the series of ten; after it, new sighting shots", PlayerInput.Jump),
+            new("300 m and 25 m: choose a Swiss shooting programme, or the free series again (#2499)", PlayerInput.RangeProgramme),
+            new("In a programme: start it, then the next string or stage when you are ready; shoot between \"Feuer\" and the end of the time", PlayerInput.Jump),
+            new("Click the sights left / right: the hits move one ring (#2498)", Keys: "← →", Pad: "D-pad ← →"),
+            new("Click the sights up / down", Keys: "↑ ↓", Pad: "D-pad ↑ ↓"),
+        }),
         ("Festivals: the Älplerfest's stone put (#1269)", new Row[]
         {
             new("Put the stone at its ground (an open Älplerfest): lift it", PlayerInput.InteractMount),

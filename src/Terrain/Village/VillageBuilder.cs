@@ -20,6 +20,9 @@ public static class VillageBuilder
     /// <summary>The overhead layer's flags and flagpoles (#2278), off for a before/after (<c>--nooverhead</c>; the shop signs read it too).</summary>
     public static bool Overhead = !Core.CmdArgs.Has("--nooverhead");
 
+    /// <summary>The plot edges along village streets (#2461), off for a before/after (<c>--noplotedges</c>).</summary>
+    public static bool PlotEdges = !Core.CmdArgs.Has("--noplotedges");
+
     /// <param name="doors">The tile's doors as the chunk build computed them (<c>BuildingFootprint.ComputeDoors</c>, every building's
     /// main door first): the plan takes each house's main door from here and its box from <c>BuildingTypes</c>, so nothing is
     /// worked out twice.</param>
@@ -27,7 +30,7 @@ public static class VillageBuilder
         ChunkGrid grid, IReadOnlyList<DoorSpot>? doors, bool mesh, bool collision)
     {
         if (!Enabled || tile == null || doors == null || tile.Buildings.Count == 0 || grid.Stride != 1 || !(mesh || collision)) return null;
-        var items = Plan(id, tile, roads, grid, doors, out string? canton);
+        var (items, canton) = Planned(id, tile, roads, grid, doors);
         if (items.Count == 0) return null;
         // one mesh per cell, so each is drawn by its own distance (a whole tile's box middle is up to 700 m off a piece)
         var cells = new VillagePieces.Geo[Cells * Cells];
@@ -47,6 +50,23 @@ public static class VillageBuilder
                     data[c] = new PierMeshBuilder.MeshData(g.Vertices.ToArray(), g.Colors.ToArray(), g.Indices.ToArray());
         }
         return (data, faces.Faces.ToArray(), items.Count);
+    }
+
+    // a tile's plan, kept while its decoded buildings are (#2405): its LOD and collision rebuilds read the same buildings, roads and
+    // grid from the caching source, and plan the same pieces; anything else (another grid, the dev flags) plans again
+    private sealed record PlanMemo(RoadTile? Roads, ChunkGrid Grid, int Doors, bool Overhead, bool MountainOff, List<DressItem> Items, string? Canton);
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<BuildingTile, PlanMemo> Plans = new();
+
+    private static (List<DressItem> Items, string? Canton) Planned(TileId id, BuildingTile tile, RoadTile? roads, ChunkGrid grid,
+        IReadOnlyList<DoorSpot> doors)
+    {
+        bool mountainOff = RegionalLooks.MountainOff;
+        if (Plans.TryGetValue(tile, out var memo) && ReferenceEquals(memo.Roads, roads) && ReferenceEquals(memo.Grid, grid)
+            && memo.Doors == doors.Count && memo.Overhead == Overhead && memo.MountainOff == mountainOff)
+            return (memo.Items, memo.Canton);
+        var items = Plan(id, tile, roads, grid, doors, out string? canton);
+        Plans.AddOrUpdate(tile, new PlanMemo(roads, grid, doors.Count, Overhead, mountainOff, items, canton));
+        return (items, canton);
     }
 
     /// <summary>The dressing's mesh cells: <see cref="Cells"/>² of <see cref="CellM"/> m, by where each piece stands.</summary>
@@ -83,7 +103,12 @@ public static class VillageBuilder
         }
         canton = CantonOf(id);
         var region = VillageSense.RegionOf(canton, id, Ground(new Vector2(500, 500)));
-        return VillagePlan.Plan(new VillagePlan.VillageInput(id, tile, plots, roads, Ground, canton, region) { FarmsOnly = farmsOnly, Fronts = fronts, Overhead = Overhead });
+        // the plot edges' gaps (#2461): every door with its way out, garages' drives left to their own link (#558)
+        var edgeDoors = farmsOnly ? [] : doors.Where(d => d.Width > 0).Select(d => new EdgeDoor(d.Index, new Vector2(d.Position.X, d.Position.Z),
+            new Vector2(d.Outward.X, d.Outward.Z), d.Position.Y, d.Width, d.Vehicle, d.Slot == 0, d.Link.Kind != LinkKind.None)).ToList();
+        return VillagePlan.Plan(new VillagePlan.VillageInput(id, tile, plots, roads, Ground, canton, region)
+            { FarmsOnly = farmsOnly, Fronts = fronts, Overhead = Overhead, Doors = edgeDoors, Edges = PlotEdges,
+                Shapes = boxes.Select(b => b is { } x ? (x.Center, x.AxisU, x.Width, x.Depth) : ((Vector2, Vector2, float, float)?)null).ToList() });
     }
 
     /// <summary>S7's place stand-in as the town pass reads it.</summary>

@@ -36,7 +36,8 @@
   `--shot 4514,522,-1.8,-90,0,6,out.png` with `--chunks test_output/signal-region --generated off`.
 - **Its traffic** (#1134): the build writes `traffic_endpoints.tsv` (generators and destinations for cars, riders, walkers and
   trams on every lit junction, rates from what its lights pass) and logs a line of rates per junction; details and the formula:
-  `world/traffic-generators`.
+  `world/traffic-generators`. Lights closer than 150 m count as one junction; a pair in `TrafficPairs` (the parclo's J25/J26, #2381)
+  counts as one across the unlit junctions between them: its street gets no endpoints on the bridge, where its cars vanished.
 - **Where**: tiles E 2910-2917 N 1320-1324 (40 tiles; N 1320 since #1189, N 1324 the rail row; J6/J7 #700 in 2916-2917), flat at 500 m, one 6 km rewrite block),
   outside Switzerland on purpose: no real tile, streamed or cached, shares an id. Manifest origin
   2913000,1322500 (shots' world x = E - 2913000, z = 1322500 - N). Junctions on one row, N 1322500,
@@ -94,10 +95,14 @@ the network's 8 tiles (`IsRegionTile`; the design's `area.omit` leaves out the r
 - **Parclo A4** (`ParcloE` 2912500, `ParcloN` 1319300; `--at 2912500,1319300`): the gantries' motorway (#1189) carries on
   south. A 2+2 cantonal street crosses it on a 7 m bridge (`structure: Bruecke`, `rise`), its approaches and the ramps' ends on
   embankments the compiler lays into the ground (`DesignTerrain`, `roadgen-design-model`). Only the exits meet lights (#2372, as
-  Ontario's A4): two lit T terminals 200 m out (J25 east, J26 west) where the exit arrives in two lanes (`left|right`) and the
-  street goes straight through, both ways. Everything leaving the street is free and leaves it before the terminal: the loop
-  (the street's left onto the motorway) 95 m out, a right turn off the lane beside the kerb onto a 50 m ring and under the
-  deck; the diagonal right-turn entrance 300 m out. Ramps meet the carriageways 500 m from the street, the loops 160 m past it.
+  Ontario's A4): two lit T terminals 230 m out (J25 east, J26 west) where the exit arrives in four lanes (`left|left|right|right`
+  on its last 80 m, its pockets opening beside its one lane, #2381) and the street goes straight through, both ways. Everything leaving the street is free and leaves it before the terminal, peeling
+  off at 12 degrees on natural curves (#2381, drawn from arcs by `Curve`): the loop (the street's left onto the motorway) 91 m
+  out off the lane beside the kerb, a 120 m curve tightening onto a 65 m ring and under the deck; the diagonal right-turn
+  entrance 330 m out, a 150 m curve, a straight and a 350 m curve onto the carriageway. Ramps meet the carriageways 500 m
+  from the street, the loops 160 m past it. Every ramp runs level with the motorway over its last `RampLevelHold` (100 m) and
+  climbs once apart: graded to the node, the 40 m core of its shallow split rose 0.5 m to the ramp's side and buried the lane
+  lines (#2381, the user: "lines are not drawn", "paving holes").
 - **Drawn as swissTLM3D draws**: the carriageways 2.3 m apart (`TlmHalfSeparation`; the cross-section planner spreads them),
   meeting the gantry stub's 24 m over 150 m; a ramp's node is the physical nose, the ramp already 10-15 degrees off there.
   Drawn gentler, its end stayed inside the carriageway after the spread and `RampPlanner` gave it no added lane ("no room").
@@ -119,6 +124,73 @@ the network's 8 tiles (`IsRegionTile`; the design's `area.omit` leaves out the r
 - **Checks**: `--test-region` RESULT ok (32 s with Perly); the cube twin (`--cube-test-region --compare`) takes the same ground
   and lines (`RawLine.Above`, Perly's pieces with their source keys). Its five failing kinds are main's (poles and stop lines
   near 2913256,1323768, three signals' look near 2913500,1322500); one Perly junction on the seam between its two tiles stands 1.3 m apart in height.
+
+## Tunnels (#2515)
+
+The user: "add some road and rail tunnels to the test world". `SignalTestRegion.Tunnels.cs`. Each runs under a hill of its own
+(the design's `hills`, `roadgen-design-model`); Tab finds every mouth (the design's `places`).
+
+| Place | Where | What |
+|---|---|---|
+| `T1-motorway-tunnel-north` / `-south` | 2912500, N 1318420 / 1318020 | the motorway's twin tubes (400 m, 30 m apart, `TubeHalf`) under a 30 m hill (ridge N 1318220) between the parclo and the curve into Perly: ASTRA tubes, portals and lighting (`motorway-tunnels`). The carriageways part to the tubes over 180 m outside each portal (drawn every 10 m there) |
+| `T2-road-tunnel-south` / `-north` | 2913500, N 1318220 / 1318372 | a two-way 6 m road (152 m bore, an 18 m hill) 70 m north of a lit T on an 8 m cantonal road, **J27-tunnel-tee** (2913500,1318150, tile 2913_1318): its N endpoint stands 28 m past the north mouth, so its cars and bikes drive through |
+| `T3-rail-tunnels-west` / `-east` | E 2916560 / 2916840, N 1324500 | a double-track line (one line, `DoubleTrack`: a 10.9 m bore) at N 1324440 and a single track at N 1324560 (120 m apart: a parallel rail within `RailTracks.FarReach`, 60 m, would make the double line one track of a pair), 280 m bores under a 25 m hill (ridge E 2916700), on the rail row's empty tiles 2916-2917_1324 |
+
+- **Mouths**: each portal stands where its hill is `MouthCoverM` (1.5 m) over the bore's crown (`DesignHill.DistanceAt`), so the end is a
+  mouth (`RoadTunnels.AtSurface`); the design build writes its `.holes` (`CompiledDesign.MouthHoles`). The approaches lie in cuttings
+  (`DesignTerrain.Cutting`) at least as wide as their class's tunnel plus a 2 m berm, so the mouth opens onto the floor and the portal
+  block covers the hill's face; a cutting stops square at a mouth on a half-plane for every piece of its line (a round cap of the
+  piece before a short last one cut a cone into the hill, a wall across the exit).
+- **Look audit** (#2515, the user: "this will allow us to finally fix the broken look"): the shots and what they found are in the PR;
+  the runtime faults it found (portal acne, `OverBore` past a mouth, the approach's disc) are in `tunnels`.
+- **Byte identity**: the tunnels fill empty tiles inside their blocks' extents (2913_1318 in the highway block's E 2910-2913 N 1316-1319;
+  2916-2917_1324). A new tile row (N 1325, tried first) widened the junction rows' block, its frame's centre moved and two bike paths in
+  2913_1323 came out 2^-10 m off: put new cases where a block's extent stays. Against `main`: every junction-row and Ontario tile
+  identical; the motorway's own tiles differ (2910-2912_1317, 2912_1318: the tunnel cuts its line), and the parclo tile 2912_1319 holds the
+  same records in another order (the northbound chain starts at the tunnel). `RoadGen --tile-diff A --against B` lists what differs.
+- **Traffic**: the parclo's motorway endpoints stand 150 m past its ramps (`InterchangeClear`), north of the motorway tunnel: no
+  region car drives the motorway tunnel; J27's drive the road tunnel.
+
+## The Ontario zone (#2482)
+
+The user: "ontario should be added as a region in the roads test world". `SignalTestRegion.Ontario.cs`; `--at 2913000,1328000`.
+
+- **Where**: tiles E 2910-2915, N 1327-1331 (`OntarioTiles`; the street junctions on N 1327-1329, N 1330-1331 and E 2914-2915 N 1329 for the Ontario motorway case, `IsOntarioTile`), past two empty rows north of the rail row. They
+  are one 6 km rewrite block of their own (blocks follow the LV95 grid, E 2910-2915 and N 1326-1331), so no Swiss block, halo
+  or whole line sees them: every Swiss file of the region is byte for byte main's (280 files; only `places.json`,
+  `manifest.json`, `horizon.bin`, `signal_test_region.txt` and `traffic_endpoints.tsv` change, the last by its ids alone).
+- **Rules per tile**: a design zone may carry `rules` (`DesignZone.Rules`, no canton needed); `DesignCompiler.Rules` hands the
+  network stage `TileRewriter.Options.Rules` per tile. A block's whole lines take the profile most of its tiles have under the
+  run's rules (`BlockFrame.Over`, `Plane.Rules`). The tiles carry it (`RPRF`, `road-format-v3`), so the game, server and
+  clients, runs them as Ontario's (right on red, the heads, the traffic) with no `--rules`.
+- **What is in it**: the design example `examples/ontario-junctions.json` (#2228, #2246; embedded in RoadGen) laid in whole,
+  ids prefixed `ON-`, every street with sidewalks; and four cases of its own on E 2914-2915. The far-side heads, the countdown
+  under the walk head, STOP HERE ON RED, the yellow centre lines, ladders, ONE WAY, cobra lights and the furniture come from the
+  profile.
+- **Its 400-series interchange** (#2488, rows N 1330-1331): a freeway at N 1331000 with a parclo A4 (E 2911500) and a
+  diamond (E 2914000), OTM freeway lines and ramp/guide signs: `ontario-motorway`.
+- **On cube leaves** (the world picker under `--frame earth`): the cube twin stamps the zone's leaves Ontario's in their
+  heads (`LeafProfiles` with the zone's rectangle as a rules boundary, `CubeTestRegion.OntarioProfiles`) before its network
+  stage reads them, so the leaves' roads come out as the LV95 tiles'. Its `--compare` fails main's five kinds; the zone adds
+  mismatches at ON-J9's two carriageway nodes only (#2496).
+- **Known**: #2494 (a hatch by ON-J1, the hatch test checks the Swiss tiles), #2496 (ON-J32's kerb bus lane in no bus group,
+  ON-J9's left pocket without its lane). Swiss-rule tests (protected lefts, one cluster per arm, priority signs, near-side
+  main poles) run on `SignalTestRegionFixture.Swiss()`.
+
+| Junction | Where | What | Shows |
+|---|---|---|---|
+| ON-J1-allway-cross / ON-J2-allway-t | 2910500 / 2911500,1327500 | `stop=all` crossroads and tee | all-way stops, a bar on every arm |
+| ON-J3-twoway-tagged | 2912500,1327500 | OSM stops on the side road | a two-way stop |
+| (grid) | 2910500 / 2911500,1328500 | untagged tertiary across residential; residential across residential | the inferred two-way stop; first to arrive |
+| ON-PXO1 | 2910560,1328500 | `crossing_ref=pxo:B` on G1 | a Type B PXO |
+| ON-J6-lights | 2912500,1328500 | 8 m crossroads; a NO RIGHT TURN ON RED approach (east), a rush-hour left ban (north) | right on red, permissive lefts, 60 s |
+| ON-J7-oneway-lights | 2913500,1328300 | one-way into one-way | left on red, ONE WAY |
+| ON-J8-big-dual-left | 2911000,1329500 | every approach two through lanes and a left lane | a leading dual left on both roads, 81 s |
+| ON-J9-brt | 2912993,1329500 | Highbury: a divided road, its bus lanes at the centre | protected-only lefts on their own heads, the transit group |
+| ON-J30-advance-tee | 2914500,1327500 | a 2+3 arterial, a left lane westbound only, the stem from the south | a one-direction advance, 74 s |
+| ON-J31-median-arterial | 2914500,1328500 | a 2+2 arterial with a 4 m raised median (one road, as #2443 merges London's) across a street | 60 s |
+| ON-J32-red-bus-lane | 2915500,1327500 | a kerb-side bus lane eastbound (`busRight: +`) | the red bus lane, the buses' group |
+| ON-J33-two-left-lanes | 2915500,1328500 | a 4+4 arterial with two left lanes each way across a 3+3 one | the only guide lines Ontario paints through a junction; dual lefts, 83 s |
 
 ## On cube leaves (#1647, G2 C7)
 

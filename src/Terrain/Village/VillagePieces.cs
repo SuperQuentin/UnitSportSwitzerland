@@ -8,7 +8,7 @@ namespace UnitSport.Terrain.Village;
 /// authored at its foot's middle, +Z its front (the street, the open side), X along it; a running piece (fence, hedge, wall,
 /// woodpile) is <see cref="DressItem.Length"/> long along X. Any thread. Every piece is in the model viewer under "Village".
 /// </summary>
-public static class VillagePieces
+public static partial class VillagePieces
 {
     /// <summary>A piece reaches this far below its foot, so it meets the ground whatever the lattice does between its points.</summary>
     public const float Sink = 0.35f;
@@ -202,6 +202,8 @@ public static class VillagePieces
             case DressKind.Linden: Linden(g); break;
             case DressKind.Steps: Steps(g, it.Length, (it.Variant & 4095) / 100f, (it.Variant >> 12) / 100f); break;
             case DressKind.RetainingWall: RetainingWall(g, it.Length, (it.Variant & 4095) / 100f, ((it.Variant >> 12) - 2048) / 100f); break;
+            case DressKind.Drive: Drive(g, it.Length, it.Variant); break;
+            case DressKind.Letterbox: Letterbox(g, it.Variant); break;
             case DressKind.Tractor: break;   // a dormant vehicle, drawn by the fleet
         }
         g.T = Transform3D.Identity;
@@ -257,6 +259,7 @@ public static class VillagePieces
     /// </summary>
     private static void Steps(Geo g, float len, float rise, float width)
     {
+        if (!g.Mesh) return;   // nothing collided: the collision pass skips the treads (#2405)
         int n = Math.Clamp((int)MathF.Round(len / 0.32f), 1, 64);
         float run = len / n, step = rise / n, hw = width * 0.5f, x0 = -len * 0.5f;
         for (int k = 0; k < n; k++)
@@ -296,7 +299,8 @@ public static class VillagePieces
                 new Vector3(half, Base(half) + h + ch, z), new Vector3(-half, Base(-half) + h + ch, z), Shade(StoneCap, 0.85f));
         // the stones: courses about 0.4 m high, stones 0.5-0.9 m long, staggered, a centimetre proud of each face, following the
         // slope (each stone's corners on the course lines carried up the wall's grade)
-        int courses = Math.Max(1, (int)MathF.Round((h + Sink * 0.5f) / 0.4f));
+        // (none of it collided: the collision pass skips them, #2405)
+        int courses = g.Mesh ? Math.Max(1, (int)MathF.Round((h + Sink * 0.5f) / 0.4f)) : 0;
         float ch2 = (h + Sink * 0.5f) / courses, gap = 0.04f;
         int salt = (int)(len * 37f) + (int)(h * 53f);
         for (int course = 0; course < courses; course++)
@@ -463,7 +467,7 @@ public static class VillagePieces
         g.Box(new Vector3(0, (h - Sink) * 0.5f, -d * 0.5f + 0.25f), new Vector3(len, h + Sink, d), WoodDark);
         // the log ends: staggered rows of little faces on the front (a tall stack's a little sparser: it runs longer)
         float half = len * 0.5f;
-        int rows = tall ? 5 : 4, cols = Math.Max(2, (int)(len / (tall ? 0.42f : 0.34f)));
+        int rows = !g.Mesh ? 0 : tall ? 5 : 4, cols = Math.Max(2, (int)(len / (tall ? 0.42f : 0.34f)));
         for (int r = 0; r < rows; r++)
             for (int c = 0; c < cols; c++)
             {

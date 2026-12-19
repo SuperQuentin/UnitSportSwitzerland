@@ -15,6 +15,8 @@ files, and spec facts for one vehicle. Geodata is downloaded by the user and is 
 | Godot AI (`addons/godot_ai`) | editor MCP plugin | MIT, © 2025 Godot AI contributors | full text in [`addons/godot_ai/LICENSE`](addons/godot_ai/LICENSE) (same file as [`godot-ai-LICENSE.txt`](godot-ai-LICENSE.txt)) |
 | Spectre.Console 0.49.1 | `tools/MapSetup` console UI | MIT, © Patrik Svensson, Phil Scott, Nils Andresen | <https://github.com/spectreconsole/spectre.console/blob/main/LICENSE.md> |
 | Microsoft.Data.Sqlite 8.0.10 | GWR / SQLite access in `tools/*` | MIT, © .NET Foundation and contributors | <https://github.com/dotnet/efcore/blob/main/LICENSE.txt> |
+| llama.cpp, KRAFTON fork (`llama-server.exe`, with ggml, nlohmann/json, cpp-httplib, stb_image, miniaudio and the Khronos Vulkan and SPIR-V headers) | the NPC language model's server, shipped in `bin/llama/` of a release as a separate program, built by `tools/build-llama.ps1` | MIT, © 2023-2026 The ggml authors; the vendored parts keep their own (MIT, public domain, Unlicense); Khronos headers Apache-2.0 / MIT | <https://github.com/krafton-ai/llama.cpp/blob/raon-1-nano/LICENSE>; every text ships as `LICENSE-llama.cpp.txt` beside the exe |
+| Raon-1 nano weights (KRAFTON; not in the repository) | the NPC language model | Apache-2.0 (the model's `LICENSE` file, no NOTICE file) | <https://huggingface.co/KRAFTON/Raon-1-nano-gguf> |
 | GDAL (Python bindings) | optional, `tools/export_*.py` only; not bundled | MIT/X, © GDAL/OGR contributors | <https://gdal.org/en/stable/license.html> |
 
 Godot's own bundled third-party components (FreeType, zlib, ENet, etc.) are listed in the engine's
@@ -49,15 +51,23 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SO
 | swissALTI3D, swissALTIRegio, swissTLM3D, swissBUILDINGS3D 3.0 | Federal Office of Topography swisstopo | Open Government Data, free use; source must be cited. <https://www.swisstopo.admin.ch/en/terms-of-use-free-geodata-and-geoservices> | "Source: swisstopo" |
 | GWR / RegBL (building register) | Federal Statistical Office (FSO / BFS) | Open Government Data, source must be cited. <https://www.bfs.admin.ch/bfs/en/home/registers/federal-register-buildings-dwellings.html> | "Source: Federal Statistical Office (FSO), GWR" |
 | Veloland, Mountainbikeland | Federal Roads Office (ASTRA) via geo.admin.ch | Open Government Data, source must be cited | "Source: ASTRA / SwitzerlandMobility" |
+| OpenStreetMap (embedded lists; optional road and slope overlay) | OpenStreetMap contributors | Open Database License (ODbL) 1.0; databases derived from it stay under the ODbL. <https://www.openstreetmap.org/copyright> | "© OpenStreetMap contributors" |
 | BD TOPO® (optional cross-border France import) | IGN, via the Géoplateforme WFS | Licence Ouverte 2.0 (Etalab). <https://www.etalab.gouv.fr/licence-ouverte-open-licence/> | "Source: IGN, BD TOPO®" |
 
-Derived files committed to the repository, both built from swisstopo data:
+Derived files committed to the repository, built from swisstopo data:
 
 - `src/Terrain/swiss_relief.gz`: 500 m heightmap averaged from swissALTIRegio (`tools/swiss_relief.py`).
 - `tools/MapSetup/switzerland.bin`: per-km tile index (sizes, survey year, canton, max elevation) baked from swisstopo data.
 
 Both carry the swisstopo attribution above. `terrain_chunks/` output built from these datasets does too
 and should not be redistributed without it.
+
+Derived files holding OpenStreetMap data, under the ODbL 1.0 with the OpenStreetMap attribution above:
+
+- `src/Interiors/venues.tsv.gz`, `src/Interiors/shops.tsv.gz`, `src/Interiors/Castles.List.cs`: venues, shops and castles.
+- `src/Terrain/street_trees.tsv.gz`: street trees.
+- `src/Farming/FarmBuyers.cs`: where farm buyers stand.
+- `src/ShootingRange/shooting_ranges.tsv.gz`: shooting ranges, from swissTLM3D (swisstopo attribution too) with OpenStreetMap names.
 
 ## Vehicle specifications
 

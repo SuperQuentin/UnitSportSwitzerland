@@ -72,6 +72,8 @@ public partial class FootPlayer
     // the seat's index and, in a train, the code its numbering is of (#2135: found again in the train's next form)
     private int _sitSeat, _sitCode;
     private Vector3 _sitStandLocal;
+    /// <summary>Where the seated body is in its seat's section frame (#2235): put back there every frame, never carried by increments.</summary>
+    private Vector3 _sitBodyLocal;
 
     /// <summary>
     /// Sits on seat <paramref name="seat"/> of the transit vehicle this player is aboard (#2105), once the server granted it
@@ -105,6 +107,7 @@ public partial class FootPlayer
             _deckCarried = false;
         }
         _sitStandLocal = frame.AffineInverse() * stand;
+        _sitBodyLocal = frame.AffineInverse() * GlobalPosition;
         return true;
     }
 

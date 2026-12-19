@@ -43,4 +43,35 @@ public static class OsmSpeed
     /// </summary>
     public static string Default(RulesProfile rules, string? type, string? highway) =>
         Kmh(type) is { Length: > 0 } t ? t : highway == "motorway" ? rules.Speeds.Motorway.ToString(CultureInfo.InvariantCulture) : "";
+
+    /// <summary>The tags <see cref="Zone"/> reads, beside <c>highway</c>.</summary>
+    public static readonly string[] ZoneKeys = ["zone:maxspeed", "zone:traffic", "source:maxspeed", "maxspeed:type"];
+
+    /// <summary>
+    /// The signed zone of a way (#2523), as the overlay's <c>zone</c> column: <c>20</c> a Begegnungszone (Swiss OSM maps every one
+    /// as <c>highway=living_street</c>, or tags <c>zone:maxspeed=CH:20</c>), <c>ped</c> a Fussgängerzone (<c>highway=pedestrian</c>),
+    /// <c>30</c> a Tempo-30-Zone (<c>zone:maxspeed=CH:30</c>, the older <c>source:maxspeed</c>/<c>maxspeed:type=CH:zone30</c>),
+    /// <c>50</c> the built-up area's general limit (<c>CH:urban</c> in any of those keys or in <c>zone:traffic</c>), empty for none.
+    /// A plain <c>maxspeed=30</c> on a residential or unclassified street is taken as a Zone 30: Swiss mappers seldom tag the
+    /// zone (403 zone-tagged rows against 13 854 plain 30s on the D: region), and a town street's 30 is a zone unless signed
+    /// alone (SSV art. 2a: a 30 limit off the main roads is a zone's; <c>source:maxspeed</c>/<c>maxspeed:type=sign</c> marks
+    /// a posted one, which gets no zone sign). On a main road (tertiary and up) a 30 is a posted limit.
+    /// </summary>
+    public static string Zone(Dictionary<string, string> t)
+    {
+        string? highway = t.GetValueOrDefault("highway");
+        if (highway == "living_street") return "20";
+        if (highway == "pedestrian") return "ped";
+        string Key(string k) => t.GetValueOrDefault(k)?.Trim().ToLowerInvariant() ?? "";
+        foreach (var v in new[] { Key("zone:maxspeed"), Key("source:maxspeed"), Key("maxspeed:type") })
+            switch (v)
+            {
+                case "ch:20" or "ch:zone20" or "ch:living_street": return "20";
+                case "ch:30" or "ch:zone30": return "30";
+                case "ch:urban" or "ch:50": return "50";
+            }
+        if (Key("zone:traffic") == "ch:urban") return "50";
+        bool posted = Key("source:maxspeed") == "sign" || Key("maxspeed:type") == "sign";
+        return !posted && highway is "residential" or "unclassified" && Key("maxspeed") == "30" ? "30" : "";
+    }
 }

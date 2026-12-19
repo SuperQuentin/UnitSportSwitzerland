@@ -10,7 +10,8 @@ namespace UnitSport.Adventure.Navigation;
 /// The free-roam compass (#1226, navigation plan 1): the shared <see cref="CompassStrip"/> at the top centre while
 /// adventuring (not in a Battle Royale round, which draws its own; not in the headset, where the watch's bezel is the
 /// compass), on foot, mounted, driving or flying, when <c>Settings > Gameplay > Compass</c> is on. Markers in priority
-/// order: the tracked target (amber diamond, "1.2 km ▲340 m"), party members (green, name and distance), pins (their
+/// order: the tracked target (amber diamond, "1.2 km ▲340 m"; glacier blue when it is the story's), the story's next point
+/// while something else is tracked (glacier blue, #2445), party members (green, name and distance), pins (their
 /// icon), discovered places within 1.5 km (faint, their name only near the caret; at most 5, the query at 2 Hz).
 /// Labels are rebuilt only when a rounded distance changes (<see cref="NavFormat.Step"/>); it fades to 30 % when
 /// nothing changes for 6 s.
@@ -52,7 +53,7 @@ public partial class AdventureCompass : CanvasLayer, ICompassSource
     }
 
     public bool Shown => GameSettings.Current.AdventureCompass && AdventureLog.Adventuring && !Permissions.InMatch
-        && !XR.XrSession.Active && Me?.Invoke() != null && GameShell.Instance is not { Top: not null };
+        && !XR.XrSession.Active && ShootingRange.RangeSession.Instance is not { Sighting: true } && Me?.Invoke() != null && GameShell.Instance is not { Top: not null };
 
     /// <summary>The camera's heading in true east and north, the markers' axes (<see cref="GlobalPos.OffsetTo"/>).</summary>
     public Vector2? Heading
@@ -109,7 +110,14 @@ public partial class AdventureCompass : CanvasLayer, ICompassSource
             double d = Dist(me, target);
             double climb = NavTarget.Alt is { } alt ? alt - me.Alt : double.NaN;
             string label = t.RadiusM > 0 && d <= t.RadiusM ? "in the area" : Label(1, d, climb);
-            Add(1, target, UiTheme.Amber, MarkerShape.Diamond, 0, 0, label);
+            // the story's own colour when it is the story's: its next point, its mission's step (#2445)
+            Add(1, target, AdventureService.Instance?.TrackedIsStory == true ? UiTheme.Story : UiTheme.Amber, MarkerShape.Diamond, 0, 0, label);
+        }
+        // 1b. the story's next point while something else is tracked: the one story marker (#2445, plan 3.1)
+        if (Story.StoryService.Instance?.Next is { } next && AdventureService.Instance?.TrackedIsStory != true)
+        {
+            var at = P(next.StartE, next.StartN);
+            Add(4000, at, UiTheme.Story, MarkerShape.Diamond, 0, 0, Label(4000, Dist(me, at), double.NaN));
         }
         // 2. the party
         if (Net.Parties.Client is { InParty: true } party)
