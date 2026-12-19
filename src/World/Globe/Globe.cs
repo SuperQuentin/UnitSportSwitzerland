@@ -43,6 +43,29 @@ public partial class Globe : Node
 
     public const float SplitPixels = 6;
 
+    /// <summary>
+    /// What a drawn cell may cover before its tile splits, in pixels (#2176): <see cref="SplitPixels"/> times the ground's
+    /// coarsening. <c>--groundlod &lt;x&gt;</c> sets the factor, <c>render</c> ties it to the pixels really drawn
+    /// (<see cref="ReferenceRenderH"/> over the viewport's height times its 3D scale, never under 1), <c>off</c> is 1. Off by default:
+    /// measured on a Mi 8, 1.5 to 3 changed nothing (the globe's tiles are ~1 M triangles; the near leaves are the bulk, <see cref="Terrain.Earth.LeafLods"/>).
+    /// </summary>
+    public const float ReferenceRenderH = 1080;
+
+    private static readonly string? GroundLodArg = CmdArgs.Value("--groundlod");
+    private float _splitPx = SplitPixels;
+
+    private float GroundSplitPixels(float viewH)
+    {
+        string? arg = GroundLodArg;
+        float factor = arg switch
+        {
+            null or "off" => 1f,
+            "render" => Math.Max(1f, ReferenceRenderH / Math.Max(1f, viewH * GetViewport().Scaling3DScale)),
+            _ => float.TryParse(arg, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var x) ? Math.Max(0.25f, x) : 1f,
+        };
+        return SplitPixels * factor;
+    }
+
     private static readonly StringName MorphGlobal = "world_globe_morph", Young = "globe_young";
 
     /// <summary>How long a split's child takes to grow from its parent's shape into its own (#1656), seconds.</summary>
@@ -625,7 +648,10 @@ public partial class Globe : Node
         double focal = viewH / (2 * Math.Tan(Mathf.DegToRad(cam.Fov) / 2)) * Styles.LodScale.Value;
 
         // the geomorph's split rule (#1656): a tile of drawn cell c splits nearer than c * focal / SplitPixels
-        var morph = new Vector2(MorphOff ? 0f : (float)(focal / SplitPixels), Earth ? (float)FarReachM : 0f);
+        float splitPx = GroundSplitPixels(viewH);
+        if (splitPx != _splitPx) GD.Print($"[globe] ground splits at {splitPx:F1} px a cell (viewport {viewH:F0} px at {GetViewport().Scaling3DScale:F2})");
+        _splitPx = splitPx;
+        var morph = new Vector2(MorphOff ? 0f : (float)(focal / _splitPx), Earth ? (float)FarReachM : 0f);
         if (morph != _morph) RenderingServer.GlobalShaderParameterSet(MorphGlobal, _morph = morph);
         _want.Clear();
         _distance.Clear();
@@ -668,7 +694,7 @@ public partial class Globe : Node
         bool holds = _holdsDrawn.ContainsKey(key);
         // the far leaves' band: down to the real leaves, as the flat world's rings draw its real tiles
         bool far = FarSplit(key, distance);
-        bool split = key.Level < _maxLevel && (holds || far || cell / distance * focal > SplitPixels);
+        bool split = key.Level < _maxLevel && (holds || far || cell / distance * focal > _splitPx);
         if (split)
         {
             bool all = true;

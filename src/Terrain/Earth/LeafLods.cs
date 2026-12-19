@@ -1,0 +1,96 @@
+using System;
+using System.Collections.Generic;
+using Godot;
+using UnitSport.Core;
+using UnitSport.Terrain.Format;
+
+namespace UnitSport.Terrain.Earth;
+
+/// <summary>
+/// Coarser index buffers for the earth world's drawn leaves (#2176). A leaf is a 513 x 513 lattice of ~1.2 m cells, ~0.5 M
+/// triangles, and a few of them are in view at once: on a phone that was most of the GPU's triangles, and past 100 m a cell is
+/// under a pixel. The same vertices are indexed every 2nd, 4th and 8th lattice step; Godot picks the coarsest one whose height
+/// error (the key, metres) stays under <c>Viewport.MeshLodThreshold</c> pixels at the leaf's distance and the rendered size,
+/// so the ground follows the pixels really drawn, shadow pass included. A coarse quad is left out where any fine quad under it
+/// is a hole or any corner has no data. <c>--leaflod &lt;x&gt;</c> scales the errors (1 on a phone, 0 = off elsewhere).
+/// </summary>
+public static class LeafLods
+{
+    /// <summary>The error scale: less is coarser (the error counts for less, so a coarser buffer is drawn nearer). 0 turns the LODs off.</summary>
+    public static float Scale { get; } = CmdArgs.Float("--leaflod") ?? (Platform.IsMobile ? 1f : 0f);
+
+    /// <summary>
+    /// Whether the drawn ground casts into the sun's cascade (<c>--groundshadow on|off</c>): every near leaf in the cascade's volume
+    /// went into the shadow pass whole (#2176). Trees, buildings and props still cast onto it.
+    /// </summary>
+    public static bool GroundCastsShadow { get; } = CmdArgs.Value("--groundshadow") is { } v ? v != "off" : true;
+
+    private static readonly int[] Steps = [2, 4, 8];
+
+    /// <summary>The surface's LODs for an <paramref name="n"/> x <paramref name="n"/> lattice, or null when it has none.</summary>
+    public static Godot.Collections.Dictionary? Build(Vector3[] pos, int n, HashSet<int>? holes, int bits)
+    {
+        int cells = n - 1;
+        if (cells <= 0 || pos.Length != n * n) return null;
+        var lods = new Godot.Collections.Dictionary();
+        float last = 0;
+        foreach (int s in Steps)
+        {
+            if (cells % s != 0) break;
+            float error = Math.Max(Error(pos, n, s), last * 1.5f + 0.02f);
+            last = error;
+            int m = cells / s;
+            var index = new List<int>(m * m * 6);
+            for (int J = 0; J < m; J++)
+                for (int I = 0; I < m; I++)
+                {
+                    int a = J * s * n + I * s, b = a + s, c = a + s * n, d = c + s;
+                    if (float.IsNaN(pos[a].Y) || float.IsNaN(pos[b].Y) || float.IsNaN(pos[c].Y) || float.IsNaN(pos[d].Y)) continue;
+                    if (holes != null && AnyHole(holes, I * s, J * s, s, bits)) continue;
+                    index.Add(a); index.Add(d); index.Add(b);
+                    index.Add(a); index.Add(c); index.Add(d);
+                }
+            if (index.Count == 0) break;
+            lods[error * Scale] = index.ToArray();
+        }
+        return lods.Count > 0 ? lods : null;
+    }
+
+    private static bool AnyHole(HashSet<int> holes, int i0, int j0, int s, int bits)
+    {
+        for (int j = j0; j < j0 + s; j++)
+            for (int i = i0; i < i0 + s; i++)
+                if (holes.Contains(LeafHoles.Quad(i, j, bits))) return true;
+        return false;
+    }
+
+    /// <summary>
+    /// A step's height error, metres: mean plus two deviations of the lattice vertices' distance (in height) from the
+    /// bilinear surface over their coarse cell's corners. Not the worst vertex: one cliff would keep the whole leaf fine.
+    /// </summary>
+    private static float Error(Vector3[] pos, int n, int s)
+    {
+        double sum = 0, sq = 0;
+        long count = 0;
+        int m = (n - 1) / s;
+        for (int J = 0; J < m; J++)
+            for (int I = 0; I < m; I++)
+            {
+                float h00 = pos[J * s * n + I * s].Y, h10 = pos[J * s * n + I * s + s].Y;
+                float h01 = pos[(J * s + s) * n + I * s].Y, h11 = pos[(J * s + s) * n + I * s + s].Y;
+                if (float.IsNaN(h00 + h10 + h01 + h11)) continue;
+                for (int j = 0; j <= s; j++)
+                    for (int i = 0; i <= s; i++)
+                    {
+                        float h = pos[(J * s + j) * n + I * s + i].Y;
+                        if (float.IsNaN(h)) continue;
+                        float u = i / (float)s, v = j / (float)s;
+                        double e = Math.Abs(h - (h00 * (1 - u) * (1 - v) + h10 * u * (1 - v) + h01 * (1 - u) * v + h11 * u * v));
+                        sum += e; sq += e * e; count++;
+                    }
+            }
+        if (count == 0) return 0;
+        double mean = sum / count;
+        return (float)(mean + 2 * Math.Sqrt(Math.Max(0, sq / count - mean * mean)));
+    }
+}
