@@ -37,8 +37,8 @@ aimed at the mouth and nobody asked where the fingers were; these rules are ther
 
 | Grip | Hand | For |
 |---|---|---|
-| **Wrap** | four fingers round the handle, the thumb closing over them | sword, hammer, pole, rope, handlebar |
-| **Wrap, thumb along** | the same, the thumb lying along or beside the handle towards the working end | microphone, torch, spray can, brush |
+| **Wrap** | four fingers round the handle, the thumb closing over them | sword, hammer, pole, rope, handlebar, drumstick |
+| **Wrap, thumb along** | the same, the thumb lying along or beside the handle towards the working end | microphone, torch, spray can, brush, guitar neck |
 | **Trigger** | three fingers wrap, the index on or beside the trigger | gun, drill, water pistol |
 | **Pinch** | thumb against index and middle pads | card, key, pen, food, dart |
 | **Cup** | fingers round a wide thing, thumb opposite, not closed | mug, bottle, ball |
@@ -70,12 +70,17 @@ direction of the force and the thumb's place.
 - **`HandGrip`** (`src/Avatar/HandGrip.cs`, plain C#, no Godot): a grip is a value. `GripKind` (`Wrap`, `WrapThumbAlong`), the handle's radius, the
   axis' angle across the palm, `AtHandle` (where on the object the fingers sit, from its origin along the axis) and the thumb. Everything is in
   the hand's own coordinates (thumb side, along the forearm, towards the palm); `RingPoints` and `ThumbPoints` are the fist's fingers and thumb.
-  `HandGrip.Sword` and `HandGrip.Microphone` are the two declared so far; `GripId` names them (`None`, `Sword`, `Microphone`) and travels in
+  `HandGrip.Sword`, `HandGrip.Microphone`, `HandGrip.Guitar` (the fretting hand on the neck) and `HandGrip.Stick` (the drummer's sticks)
+  are the four declared so far; `GripId` names them (`None`, `Sword`, `Microphone`, `Guitar`, `Stick`) and travels in
   `FigureLook.Grip`, `Rig.Grip` and `FootPoseKey`.
 - **The fist is part of the look**, not of the pose: `FigureLook.Grip` builds the closed hand when the look is built (a figure rebuilt when WHAT is
   held changes, never per frame); the pose only moves the hand's bone. Paws get `PawFist` (fur, wider rings), gloves close with the hand.
-- **The object is placed from the hand**: `HumanMeshBuilder.GripFrame(grip, wrist, bone)` gives its frame, `MicNodeAt` / `SwordBlade.NodeFor` put
-  the node. Nothing aims an object at a target; the arm is solved to the object instead (`MicArms`, `MicWrist`).
+- **The object is placed from the hand**: `HumanMeshBuilder.GripFrame(grip, wrist, bone, side)` gives its frame, `MicNodeAt` /
+  `SwordBlade.NodeFor` / `GuitarNodeAt` / `StickNodeAt` put the node. Nothing aims an object at a target; the arm is solved to the object
+  instead (`MicArms`, `MicWrist`, `GuitarArms`, `InstrumentWrist`, `DrumWrist`). The `side` parameter matters: the fist's own map
+  (`HandMap(bone, side)` = `(bone.X, bone.Y, -side * bone.Z)`) is a **mirror** for the rig's right hand (side +1), whose bone basis has
+  its Z column flipped against the palm's inward normal, so mapping grip-local points through the raw bone basis displaces the grip
+  origin off the fist (it did: the guitar neck floated 6.9 cm out of the fretting fist before this was fixed).
 - **To declare a grip**: add a `GripId`, a `static readonly HandGrip` with the numbers measured on the object, a row in `HandGrip.Of` and
   `Closes` (which hand), set `FigureLook.Grip` where it is held, place the node with `GripFrame`, add its row to `--gripcheck`.
 - **To add a kind**: a `GripKind` value, its fingers and thumb in `HandGrip` (`RingPoints`, `ThumbPoints`), its parts in `FistGrip`, a unit test in
@@ -84,7 +89,9 @@ direction of the force and the thumb's place.
   rig and measures the hand's surface against the object's: gap at most 5 mm, penetration at most 2 mm, thumb and two fingers on opposite sides,
   nothing on the working part (5 mm), wrist flexion and side bend, the object and forearm clear of the head and trunk (2 mm). The microphone over
   every move Sing allows, raised and lowered, in the air, taken out and put away, every build, every paw, gloves, Cartoon and PS1; the sword over
-  every move; every `ItemDefs` item in its idle pose. A group of the OLD microphone placement runs too and **must fail**: the check proves it
+  every move; every `ItemDefs` item in its idle pose; the concert guitar (both holds, every beat of the strum, the fretting hand on the
+  neck — no object-vs-trunk check, rule 8 lets a guitar rest against the body) and the drummer's sticks (both hands, every beat of the
+  snare and hi-hat pattern). A group of the OLD microphone placement runs too and **must fail**: the check proves it
   catches the bug. The microphone is measured as its exact body of revolution (`MicModel.Profile`), other things on their meshes.
 - **`tests/grip-known-gaps.txt`**: one line per held item that breaks a rule today, worst first. It may only shrink: an item that now passes must
   leave it, a new item that fails must be fixed instead of joining it. `--gripcheck update` rewrites it. Fix them in their own changes.

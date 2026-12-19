@@ -12,6 +12,10 @@ public enum GripId : byte
     Sword,
     /// <summary>The Sing emote's microphone (#2546), the item hand's fist.</summary>
     Microphone,
+    /// <summary>A guitar's neck (#2560), the fretting hand's fist (the figure's left, the rig's right).</summary>
+    Guitar,
+    /// <summary>A drumstick (#2560), both fists.</summary>
+    Stick,
 }
 
 /// <summary>The kinds of grip built so far (docs/notes/avatar/hand-object-rules.md, "Which grip"): add a kind to the table there, then here.</summary>
@@ -60,11 +64,37 @@ public readonly struct HandGrip
     /// </summary>
     public static readonly HandGrip Microphone = new(GripKind.WrapThumbAlong, 0.0146f, 65f, -0.030f);
 
-    /// <summary>The grip a look's <see cref="GripId"/> stands for.</summary>
-    public static HandGrip Of(GripId id) => id == GripId.Microphone ? Microphone : Sword;
+    /// <summary>
+    /// A guitar neck's grip (#2560): the fretting hand round the neck, the fingers curling over the fretboard, the thumb along the back of the
+    /// neck towards the headstock (the open side of the fingers' ring). The neck is authored as a tube of this radius where the fingers sit
+    /// (<c>JazzInstruments</c>), so the fist and the neck cannot drift apart; <see cref="AtHandle"/> is 0, the mesh's origin at the fingers' middle.
+    /// </summary>
+    public static readonly HandGrip Guitar = new(GripKind.WrapThumbAlong, 0.019f, 70f, 0f);
 
-    /// <summary>Whether the fist of <paramref name="id"/> is built on a hand: the sword on both, the microphone on the item hand alone (the rig's left, <paramref name="left"/>).</summary>
-    public static bool Closes(GripId id, bool left) => id == GripId.Sword || id == GripId.Microphone && left;
+    /// <summary>
+    /// A drumstick's grip (#2560): the fist round the stick a hand's width from its butt, the thumb closing over the fingers as on a hammer.
+    /// The stick is authored as a tube of this radius (<c>JazzInstruments</c>), its origin at the fingers' middle, +Y towards the tip.
+    /// </summary>
+    public static readonly HandGrip Stick = new(GripKind.Wrap, 0.0075f, 50f, 0f);
+
+    /// <summary>The grip a look's <see cref="GripId"/> stands for.</summary>
+    public static HandGrip Of(GripId id) => id switch
+    {
+        GripId.Microphone => Microphone,
+        GripId.Guitar => Guitar,
+        GripId.Stick => Stick,
+        _ => Sword,
+    };
+
+    /// <summary>Whether the fist of <paramref name="id"/> is built on a hand: the sword and the drumstick on both, the microphone on the item hand
+    /// alone (the rig's left, <paramref name="left"/>), the guitar on the fretting hand alone (the figure's left, the rig's right).</summary>
+    public static bool Closes(GripId id, bool left) => id switch
+    {
+        GripId.Sword or GripId.Stick => true,
+        GripId.Microphone => left,
+        GripId.Guitar => !left,
+        _ => false,
+    };
 
     public readonly GripKind Kind;
     /// <summary>The handle's radius where the fingers sit, metres (the item mesh's grip tube).</summary>

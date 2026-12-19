@@ -803,8 +803,17 @@ public partial class ConcertPerformers : Node3D
         public float Roam { get; init; }
         /// <summary>The artist's own phase in the roam and the sway, so no two move alike.</summary>
         public float Phase { get; init; }
-        /// <summary>An instrument the artist holds (a child of the figure, so it goes where they go); null for a dancer or the singer.</summary>
+        /// <summary>An instrument the artist carries (its mesh); null for a dancer or the singer.</summary>
         public JazzInstruments.Kind? Instrument { get; init; }
+        /// <summary>The fist its look is built with (the fretting hand's for a guitar, both for sticks); None for a dancer or the singer.</summary>
+        public GripId Grip { get; init; }
+        /// <summary>The instrument's arms it plays with; null for a dancer or the singer.</summary>
+        public HumanMeshBuilder.InstrumentKind? Play { get; init; }
+        /// <summary>The instrument node placed from the hand's grip frame at each pose (a guitar or bass); null for a drummer or a dancer.</summary>
+        public Node3D? Held { get; set; }
+        /// <summary>The drummer's two stick nodes, placed from each hand's grip frame at each pose.</summary>
+        public Node3D? StickItem { get; set; }
+        public Node3D? StickOther { get; set; }
     }
 
     private readonly List<Performer> _people = new();
@@ -912,25 +921,62 @@ public partial class ConcertPerformers : Node3D
                 Basis = new Basis(Vector3.Up, yaw),
             };
             var palette = HumanPalette.ForRider(e.Seed + i * 7);
-            node.Show(new FigureLook(palette));
-            HumanMeshBuilder.PoseStride(node, 0f, 0f);
-            // a rock band's players hold their instruments: a guitar, a bass, and the kit the drummer keeps to
+            // a rock band's players play their instruments by the hand-object rules (#2560): a guitar, an electric
+            // bass, and the kit the drummer keeps to — the fists built into their looks, the arms solved to the
+            // instruments, the instruments placed from the hands' grip frames
             JazzInstruments.Kind? instrument = e.Genre == Genre.Rock && i > Singer ? i switch
             {
                 1 => JazzInstruments.Kind.Guitar,
-                2 => JazzInstruments.Kind.Bass,
+                2 => JazzInstruments.Kind.ElectricBass,
                 _ => JazzInstruments.Kind.Kit,
             } : null;
-            if (instrument is { } kind) node.AddChild(JazzInstruments.Node(kind));
-            AddChild(node);
-            _people.Add(new Performer
+            GripId grip = instrument is JazzInstruments.Kind.Guitar or JazzInstruments.Kind.ElectricBass ? GripId.Guitar
+                : instrument is JazzInstruments.Kind.Kit ? GripId.Stick : GripId.None;
+            HumanMeshBuilder.InstrumentKind? play = instrument is JazzInstruments.Kind.Guitar ? HumanMeshBuilder.InstrumentKind.Guitar
+                : instrument is JazzInstruments.Kind.ElectricBass ? HumanMeshBuilder.InstrumentKind.Bass
+                : instrument is JazzInstruments.Kind.Kit ? HumanMeshBuilder.InstrumentKind.Drums : null;
+            node.Show(new FigureLook(palette, Grip: grip));
+            var performer = new Performer
             {
                 Node = node, Palette = palette, Offset = i * 3,
                 MarkX = xs[i], MarkZ = z + back, Yaw = yaw,
                 Roam = instrument is JazzInstruments.Kind.Kit ? 0f : i == Singer ? 0.6f : instrument != null ? 1.0f : 1.7f,
                 Phase = i * 2.399f,
-                Instrument = instrument,
-            });
+                Instrument = instrument, Grip = grip, Play = play,
+            };
+            if (play is { } pk)
+            {
+                // posed with its instrument's arms from the first frame, the instrument placed from the hand's grip frame
+                var play0 = new HumanMeshBuilder.InstrumentPlay(pk, 0f);
+                if (instrument is JazzInstruments.Kind.Kit)
+                {
+                    // the drummer keeps to the kit: seated at it, the sticks placed from the hands' grip frames
+                    HumanMeshBuilder.PoseDrummer(node, play0);
+                    var mounts = HumanMeshBuilder.MountsForDrummer(play0);
+                    node.AddChild(JazzInstruments.Node(instrument.Value));   // the kit stands on the floor around the drummer
+                    performer.StickItem = JazzInstruments.Node(JazzInstruments.Kind.Stick);
+                    performer.StickOther = JazzInstruments.Node(JazzInstruments.Kind.Stick);
+                    node.AddChild(performer.StickItem);
+                    node.AddChild(performer.StickOther);
+                    performer.StickItem.Transform = HumanMeshBuilder.StickNodeAt(mounts, true);
+                    performer.StickOther.Transform = HumanMeshBuilder.StickNodeAt(mounts, false);
+                }
+                else
+                {
+                    HumanMeshBuilder.PoseStride(node, 0f, 0f, instrument: play0);
+                    var mounts = HumanMeshBuilder.MountsFor(0f, 0f, instrument: play0);
+                    performer.Held = JazzInstruments.Node(instrument.Value);
+                    node.AddChild(performer.Held);
+                    performer.Held.Transform = HumanMeshBuilder.GuitarNodeAt(mounts);
+                }
+            }
+            else
+            {
+                HumanMeshBuilder.PoseStride(node, 0f, 0f);
+                if (instrument is { } kind) node.AddChild(JazzInstruments.Node(kind));
+            }
+            AddChild(node);
+            _people.Add(performer);
             _showing.Add(long.MinValue);
         }
         if (_people.Count > Singer) _leadRest = _people[Singer].Node.Basis;
@@ -1089,7 +1135,7 @@ public partial class ConcertPerformers : Node3D
         {
             var person = _people[p];
             var node = person.Node;
-            bool musician = person.Instrument != null;
+            bool musician = person.Play != null;
             // where they are now: a slow roam about their mark, so the stage is not a row of statues
             float speed = 0f, phase = 0f;
             if (person.Roam > 0f)
@@ -1128,22 +1174,42 @@ public partial class ConcertPerformers : Node3D
                 // the frame within the move's two bars, snapped
                 frame = flashHash != 0 ? flashFrame : (int)MathF.Floor(((moveBar & 1) * 4f + barPhase * 4f) * PerBeat) % (8 * PerBeat);
             }
-            // the gait joins the key while the artist walks, so the legs step (quantised: the pose cache
-            // is what keeps concerts cheap); a musician keeps to their instrument, arms in the hold pose
+            // the gait and the playing motion join the key while the artist walks or plays, so the legs step and the
+            // hands move (quantised: the pose cache is what keeps concerts cheap); a musician keeps to their instrument
             int speedQ = (int)Math.Clamp(speed * 10f, 0f, 7f);
             int phaseQ = speedQ > 0 ? (int)(phase * 16f) & 15 : 0;
+            float beatFrac = (float)(gridBeats - Math.Floor(gridBeats));
+            int instrQ = musician ? (int)(beatFrac * 8f) & 7 : 0;
             long key = ((long)style << 40) | ((long)(move + 1) << 24) | ((long)(section.SectionKind & 3) << 22) | ((long)energyStep << 20)
-                | (long)frame | ((long)speedQ << 8) | ((long)phaseQ << 12);
+                | (long)frame | ((long)speedQ << 8) | ((long)phaseQ << 12) | ((long)instrQ << 16);
             if (_showing[p] == key) continue;
             float fBeats = (frame + 0.5f) / PerBeat;
             int fBar = (int)(fBeats / 4f);
             float fBarPhase = fBeats / 4f - fBar, fPhase = fBeats - MathF.Floor(fBeats);
             // a restyle to or from a lit style (#311) is a new look; a pose only moves the bones
-            node.Show(new FigureLook(person.Palette));
+            node.Show(new FigureLook(person.Palette, Grip: person.Grip));
             var dance = dancing && !musician
                 ? new DanceParams(style, move, fPhase, fBarPhase, fBar, 1f, Level: cd != null ? 0.65f + 0.15f * energyStep : 0.8f, Section: section.SectionKind)
                 : (DanceParams?)null;
-            HumanMeshBuilder.PoseStride(node, speed, phase, musician ? ItemArmPose.Hold : ItemArmPose.None, musician ? 1f : 0f, dance: dance);
+            HumanMeshBuilder.InstrumentPlay? play = person.Play is { } pk ? new HumanMeshBuilder.InstrumentPlay(pk, beatFrac) : null;
+            if (play is { Kind: HumanMeshBuilder.InstrumentKind.Drums } pd)
+            {
+                // the drummer keeps to the kit: seated at it, the arms solved to the sticks on the beat
+                HumanMeshBuilder.PoseDrummer(node, pd);
+                var mounts = HumanMeshBuilder.MountsForDrummer(pd);
+                if (person.StickItem is { } si) si.Transform = HumanMeshBuilder.StickNodeAt(mounts, true);
+                if (person.StickOther is { } so) so.Transform = HumanMeshBuilder.StickNodeAt(mounts, false);
+            }
+            else
+            {
+                HumanMeshBuilder.PoseStride(node, speed, phase, ItemArmPose.None, 0f, dance: dance, instrument: play);
+                if (play is { } pl)
+                {
+                    // the instrument placed from the hand's grip frame at this pose (rule 2: the object is the hand's child)
+                    var mounts = HumanMeshBuilder.MountsFor(speed, phase, ItemArmPose.None, 0f, dance, null, null, pl);
+                    if (person.Held is { } held) held.Transform = HumanMeshBuilder.GuitarNodeAt(mounts);
+                }
+            }
             _showing[p] = key;
         }
     }

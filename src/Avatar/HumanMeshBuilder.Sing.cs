@@ -107,7 +107,7 @@ public static partial class HumanMeshBuilder
     /// </summary>
     public static Transform3D MicNodeAt(in GaitMounts m)
     {
-        var grip = GripFrame(HandGrip.Microphone, m.HandL, m.BoneBasisItem);
+        var grip = GripFrame(HandGrip.Microphone, m.HandL, m.BoneBasisItem, -1f);
         var finger = grip.Basis.X;
         var axis = grip.Basis.Z;
         return new Transform3D(new Basis(finger, axis, finger.Cross(axis)), grip.Origin - axis * HandGrip.Microphone.AtHandle);
@@ -129,13 +129,20 @@ public static partial class HumanMeshBuilder
         return hip + new Vector3(side * 0.24f, 0.04f, -0.10f);
     }
 
-    /// <summary>The frame of a grip held in the hand whose skinned bone is <paramref name="bone"/> at <paramref name="wrist"/> (any one space): where the handle's axis meets the fingers' middle, X the way the fingers leave, Z along the handle towards its working end.</summary>
-    public static Transform3D GripFrame(in HandGrip grip, Vector3 wrist, Basis bone)
+    /// <summary>The hand's own map — (thumb, along, inward), the frame <see cref="Hand"/> builds the fist in — from
+    /// <see cref="HandBone"/>'s basis: its Z column is thumb×along, which is −side·inward, so the palm's inside is
+    /// −side·bone.Z. For the rig's left hand (side −1) the two agree; for its right hand (side +1) the hand's map is a
+    /// mirror and HandBone's basis is not it, so a grip solved or placed through HandBone's basis alone sits off the fist
+    /// by twice the grip centre's depth (#2560: the guitar and the right hand's stick floated 7 and 5 cm from their fists).</summary>
+    private static Basis HandMap(Basis bone, float side) => new(bone.X, bone.Y, -side * bone.Z);
+
+    /// <summary>The frame of a grip held in the hand whose skinned bone is <paramref name="bone"/> at <paramref name="wrist"/> (any one space): where the handle's axis meets the fingers' middle, X the way the fingers leave, Y the palm's inside, Z along the handle towards its working end. <paramref name="side"/> is the hand's side (−1 the rig's left, +1 its right) — see <see cref="HandMap"/>.</summary>
+    public static Transform3D GripFrame(in HandGrip grip, Vector3 wrist, Basis bone, float side)
     {
+        var map = HandMap(bone, side);
         var c = ToGodot(grip.Centre);
-        var origin = wrist + bone * c;
-        var basis = new Basis(bone * ToGodot(grip.Finger), bone * new Vector3(0f, 0f, 1f), bone * ToGodot(grip.Axis));
-        if (basis.Determinant() < 0f) basis = new Basis(-basis.X, basis.Y, basis.Z);
+        var origin = wrist + map * c;
+        var basis = new Basis(map * ToGodot(grip.Finger), map * new Vector3(0f, 0f, 1f), map * ToGodot(grip.Axis));
         return new Transform3D(basis, origin);
     }
 
