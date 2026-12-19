@@ -184,7 +184,10 @@ public partial class PhoneController : Node
         Name = "Phone";
         _screens = new PhoneScreens(places, chat);
         _map = new PhoneMap(player, places, chat);
+        _chatOf = chat;
     }
+
+    private readonly Func<ChatManager?> _chatOf = () => null;
 
     public PhoneController() : this(() => null, () => true, () => null, () => null) { }
 
@@ -197,7 +200,7 @@ public partial class PhoneController : Node
 
     public override void _ExitTree()
     {
-        if (Instance == this) { Instance = null; HidesHud = false; HidesHint = false; }
+        if (Instance == this) { Instance = null; HidesHud = false; HidesHint = false; PlayerInput.StickLookTaken = false; }
         if (Teleporter.Curtain == Curtain) Teleporter.Curtain = null;
         EndTrip();
         Teleporter.Arrived -= OnArrived;
@@ -211,6 +214,7 @@ public partial class PhoneController : Node
         AddChild(_sheet);
         AddChild(_screens);
         AddChild(_map);
+        ReadyHologram();
         _map.TravelAsked += Travel;
         _map.BackPressed += () => { if (_stage is Stage.Open or Stage.Opening) Back(); };
         _map.NoteChanged += note => _screens.SetMapNote(note.Length > 0 ? note : "Drag to move, wheel to zoom, click a place.");
@@ -290,6 +294,12 @@ public partial class PhoneController : Node
     /// <summary>Back from an app to home; from home, folds the phone.</summary>
     private void Back()
     {
+        // over the hologram: its card, then the flat map (#1827)
+        if (_holoShown && _screens.Shown == PhoneScreens.Page.Map && HoloBack())
+        {
+            Play(PhoneSounds.Tap);
+            return;
+        }
         // over the big map: the drawer closes first, then the card, then the app (#1826)
         if (_mapShown && _screens.Shown == PhoneScreens.Page.Map && _map.StepBack())
         {
@@ -397,6 +407,7 @@ public partial class PhoneController : Node
         _pressed = _dragging = _lookHeld = false;
         _map.PointerEnabled = true;
         SyncMap();
+        DropHolo();
         if (_selfie) SetSelfie(false);
         _screens.SetActive(false);
         _hint.Visible = false;
@@ -480,7 +491,7 @@ public partial class PhoneController : Node
     private bool BigMap => _screens.Shown == PhoneScreens.Page.Map && MapWanted;
 
     /// <summary>Touch (#1253): every app but the camera is seen square on, enlarged to fill the phone, so a finger can hit 7 mm targets.</summary>
-    private bool TouchSquare => Platform.IsTouch && !XR.XrSession.Active && _screens.Shown != PhoneScreens.Page.Camera;
+    private bool TouchSquare => Platform.IsTouch && !XR.XrSession.Active && _screens.Shown != PhoneScreens.Page.Camera && !_holoShown;
 
     public override void _Process(double delta)
     {
@@ -548,6 +559,7 @@ public partial class PhoneController : Node
         }
 
         _screens.MapOnView = MapWanted;
+        SyncHolo(p, dt);
         SyncMap();
         if (_mapShown && open && !_lookHeld && !Typing && !_map.DrawerOpen) _map.PanBy(MapPanDirection(), dt);
 
@@ -557,7 +569,7 @@ public partial class PhoneController : Node
         p.PhoneLook = _look;
         // open on an app, third person: the camera comes over the shoulder onto the phone in the hands (#1825); folded it never does
         // (not with the big map up: the camera eases back to the gameplay one under it, and the phone goes to its small corner pose, #1826)
-        p.PhoneShoulderWant = TripRunning ? _keepShoulder : open && !FullView && !_mapShown && _screens.Shown is not PhoneScreens.Page.Camera and not PhoneScreens.Page.Travel;
+        p.PhoneShoulderWant = TripRunning ? _keepShoulder : open && !FullView && !_mapShown && !_holoShown && _screens.Shown is not PhoneScreens.Page.Camera and not PhoneScreens.Page.Travel;
         p.PhoneEyesWanted = TripRunning ? _keepEyes : open && EyesView;
         p.PhoneCover = _cover;
         p.PhoneFold = _fold;
@@ -583,8 +595,8 @@ public partial class PhoneController : Node
         // the viewmodel fills the lower right while open: the corner's key list and hand chip step aside
         // the corner phone covers the corner key list and the hand chip; the shoulder view has no corner phone but wants the picture clean as on main
         bool eyesUp = p.PhoneEyesWanted && _cover > 0.5f;
-        HidesHud = p.PhoneViewShown && _stage == Stage.Open || p.PhoneShoulderOn || eyesUp || TripRunning;
-        HidesHint = p.PhoneShoulderOn || eyesUp || TripRunning;
+        HidesHud = p.PhoneViewShown && _stage == Stage.Open || p.PhoneShoulderOn || eyesUp || TripRunning || p.PhoneHoloOn;
+        HidesHint = p.PhoneShoulderOn || eyesUp || TripRunning || p.PhoneHoloOn;
         if (_screens.Shown == PhoneScreens.Page.Camera) AimLens(p, dt);
         _screens.Tick(ClockText(), DateText(), dt);
         RefreshQuick();
@@ -599,7 +611,7 @@ public partial class PhoneController : Node
     /// </summary>
     private void SyncMap()
     {
-        bool want = _stage is Stage.Opening or Stage.Open && _screens.Shown == PhoneScreens.Page.Map && MapWanted;
+        bool want = _stage is Stage.Opening or Stage.Open && _screens.Shown == PhoneScreens.Page.Map && MapWanted && !_holoShown;
         if (want == _mapShown) return;
         _mapShown = want;
         if (want) _map.Show();
@@ -624,6 +636,7 @@ public partial class PhoneController : Node
         p.PhoneState = FootPlayer.PhonePocketState;
         p.PhoneLook = p.PhoneCover = p.PhoneFold = p.PhoneBackdrop = p.PhoneCameraApp = 0f;
         p.PhoneShoulderWant = false;
+        p.PhoneHoloWant = false;
         p.PhoneTilt = Vector2.Zero;
         p.PhoneCursorOnScreen = false;
         p.PhonePointTip = null;
@@ -906,6 +919,7 @@ public partial class PhoneController : Node
         {
             _keepCover = FullView;
             _keepShoulder = p.PhoneShoulderWant;
+            _keepHolo = p.PhoneHoloWant;
             _keepEyes = p.PhoneEyesWanted;
             _trip = Trip.In;
             _tripT = _tripSeconds = 0;
@@ -1167,6 +1181,8 @@ public partial class PhoneController : Node
         if (_stage != Stage.Open) return IsDigit(e);
         if (e is InputEventKey { PhysicalKeycode: Key.Slash }) return !typing;
         if (_mapShown && !typing && IsMapKey(e)) return true;
+        if (_holoShown && !typing && IsHoloKey(e)) return true;
+        if (_screens.Shown == PhoneScreens.Page.Map && !typing && e.IsActionPressed(PlayerInput.MapHologram)) return true;
         return e is InputEventJoypadButton { ButtonIndex: JoyButton.LeftShoulder or JoyButton.RightShoulder }
                && _screens.Shown is PhoneScreens.Page.Photos or PhoneScreens.Page.Photo;
     }
@@ -1215,6 +1231,12 @@ public partial class PhoneController : Node
                 PutAway();
                 GetViewport().SetInputAsHandled();
             }
+            return;
+        }
+        if (_holoShown && _stage == Stage.Open && Platform.IsTouch && HoloTouch(e)) return;
+        if (e is InputEventMouse holoMouse && _holoShown && !Platform.IsTouch)
+        {
+            HoloMouse(holoMouse);
             return;
         }
         if (e is InputEventMouse mapMouse && _mapShown)
@@ -1335,6 +1357,8 @@ public partial class PhoneController : Node
             FocusSearch();
             return;
         }
+        if (_holoShown && !typing && HoloKey(e)) return;
+        if (!typing && _screens.Shown == PhoneScreens.Page.Map && e.IsActionPressed(PlayerInput.MapHologram) && !e.IsEcho()) { ToggleHologram(); return; }
         if (_mapShown && !typing && MapKey(e)) return;
         // LB / RB: page the Photos grid, previous / next in the viewer (the pad's page keys, #1253)
         if (!typing && e is InputEventJoypadButton { ButtonIndex: JoyButton.LeftShoulder or JoyButton.RightShoulder, Pressed: true } bumper

@@ -58,12 +58,11 @@ public partial class XrRig : Node3D, Core.IOriginShiftAware
     private XrTeleport _teleport = null!;
     private XrWatch _watch = null!;
     private XrStaminaRing _stamina = null!;   // #1225
-    private XrMap _map = null!;
     private XrPhone _phone = null!;
     private XrClimb _climb = null!;
 
-    /// <summary>Opens or shuts the hand-held map (#439, the wrist menu's entry).</summary>
-    public void ToggleHandMap() => _map.Toggle(Anchor?.GetParent() as FootPlayer);
+    /// <summary>The wrist's map (#439's hand-held map, now the phone's hologram, #1827): the phone opens on the Map with the hologram over it.</summary>
+    public void ToggleHandMap() => Phone.PhoneController.Instance?.ShowHologramMap();
     private bool _leftHanded;
     private Vector3 _prevLeftLocal, _prevRightLocal;
     private float _flapCooldown;
@@ -243,8 +242,6 @@ public partial class XrRig : Node3D, Core.IOriginShiftAware
         _leftHand.AddChild(_watch);
         _stamina = new XrStaminaRing();
         _watch.AddChild(_stamina);
-        _map = new XrMap(_right);
-        _left.AddChild(_map);
         _climb = new XrClimb(_left, _right);
         _phone = new XrPhone(this, _left, _right, _leftGrip, _rightGrip, _leftHand, _rightHand);
         ApplyHands();
@@ -409,7 +406,6 @@ public partial class XrRig : Node3D, Core.IOriginShiftAware
         _pad.LeftGripBusy = _hands.LeftBusy || leftClaimed;
         _pad.RightGripBusy = _hands.RightBusy || rightClaimed;
         _pad.BodyStick = BodyFlight(player, dt);
-        _map.Update(player);
         // the watch on the placed left hand, then the ring over it, aimed by the physical right hand
         _watch.Tick(player, _leftHand.Visible, _leftHand.WatchSpot, dt);
         PalmUp(player, dt);
@@ -418,7 +414,7 @@ public partial class XrRig : Node3D, Core.IOriginShiftAware
         if (_ringShot is int lit) _ring.ShowForShot(_camera.GlobalTransform, lit);
         else _ring.Update(_camera.GlobalTransform, _watch.GlobalTransform, _watch.Visible, _leftHanded ? _left : _right, player, InWorld && !Ui.LoadingScreen.Active, dt);   // no wheel over a load
         _pad.SuppressRight = _ring.IsOpen;
-        _pad.Update(player, calibrated, uiActive: _ui.Pointing || _map.Pointing || _ring.HoldsTrigger, uiLeft: _ui.Pointing && _ui.PointsLeft, dt);
+        _pad.Update(player, calibrated, uiActive: _ui.Pointing || _ring.HoldsTrigger, uiLeft: _ui.Pointing && _ui.PointsLeft, dt);
         UpdateHandAim();
         ShareHands(player);
         _ui.UpdatePanel(dt);

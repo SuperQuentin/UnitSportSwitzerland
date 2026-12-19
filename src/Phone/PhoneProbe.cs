@@ -62,6 +62,28 @@ public partial class PhoneProbe : Node
             GetTree().Quit(_failed == 0 ? 0 : 1);
             return;
         }
+        if (CmdArgs.Has("--holochecks"))
+        {
+            await HoloChecks(me, phone);
+            Log(_failed == 0 ? "RESULT: ok" : $"RESULT: FAIL {_failed}");
+            GetTree().Quit(_failed == 0 ? 0 : 1);
+            return;
+        }
+        if (CmdArgs.Has("--holofilm")) { await HoloFilm(me, phone); Log("RESULT: ok"); GetTree().Quit(0); return; }
+        if (CmdArgs.Has("--holoperf"))
+        {
+            await HoloPerf(me, phone);
+            Log(_failed == 0 ? "RESULT: ok" : $"RESULT: FAIL {_failed}");
+            GetTree().Quit(_failed == 0 ? 0 : 1);
+            return;
+        }
+        if (CmdArgs.Has("--holoshots"))
+        {
+            await HoloShots(me, phone);
+            Log(_failed == 0 ? "RESULT: ok" : $"RESULT: FAIL {_failed}");
+            GetTree().Quit(_failed == 0 ? 0 : 1);
+            return;
+        }
         if (CmdArgs.Has("--shoulderchecks"))
         {
             if (me.PhoneInEyes) await EyesChecks(me, phone);
@@ -409,6 +431,7 @@ public partial class PhoneProbe : Node
         Check(!phone.IsOut, "and put away");
 
         await MapChecks(me, phone);
+        await HoloChecks(me, phone);
 
         // Esc puts a folded phone away
         await Press(PlayerInput.Phone, 1.0);
