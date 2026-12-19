@@ -129,6 +129,9 @@
     was not run that long.
   - **A full-screen quad at alpha 0 is still drawn:** the inventory's photo flash blended over the whole screen every frame. It is now
     `Visible` only while it flashes: the canvas pass 5.7 to 4.4 ms, the GPU total within the noise.
+  - **Left off by default:** `--groundshadow off` cuts a further 1 M triangles and 3-5 ms of GPU, but the frame is then ~45 ms of CPU
+    with the GPU at 33 ms: +0 to +2 fps within the noise, for a look change (the ground stops shadowing itself). The next lever is CPU:
+    the process step, not triangles.
   - Screenshots (generated plain, fly camera at the start; the plain has little relief, so **real mountains are not judged**: see
     `tests/TO-TEST-BY-HUMAN.md`): `test_output/phone/shot_l0_310.png` (no LODs), `shot_l1_310.png` (the default 1; the lake at the right edge is a little blockier), `shot_l025gs0_310.png` (0.25, ground shadow off).
 - **Measured on the emulator before these:** 1.4 GB PSS a minute after joining a generated-world server at the desktop defaults (15 rings, 60 km horizon). Not yet measured on a phone.
