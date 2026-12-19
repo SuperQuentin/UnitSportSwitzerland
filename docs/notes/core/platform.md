@@ -40,11 +40,45 @@
 ## Phone performance (phase 4)
 
 - **First launch on a phone** (no `settings.json` yet): `GameSettings.UsePhoneDefaults()`:
-  - 8 rings, 25 km horizon, Low detail;
-  - 0.6 render scale, 10 traffic cars, no cockpit mirrors;
+  - 8 rings, 25 km horizon, Very low detail (#2171; it was Low);
+  - 0.5 render scale (was 0.6), 10 traffic cars, no cockpit mirrors;
   - 3 ms commit budget.
   Settings → Performance → "Use phone defaults" (mobile only) puts them back. A saved file keeps what it says.
 - **Builds:** `ChunkManager` caps concurrent tile builds at half the cores, 2 to 4, whether offline, local or streaming. On desktop it is up to 2× the cores. `HorizonLayer` builds 2 blocks at a time. A phone's cores are big.LITTLE, and every build holds megabytes of grids.
 - **RAM tile cache:** `CachingChunkSource` is 96 MB on a phone, 256 MB on desktop.
 - **Door portals** render at half size. `directional_shadow/size.mobile` is 2048, Godot's own mobile default (it had been raised to 4096). This is a `.mobile` feature override, so desktop is untouched.
+- **Existing installs (#2171):** `GameSettings.PhoneDefaults` (1) is the version of these defaults a saved file has had;
+  `MigratePhone` gives an older file Very low (only if it still says Low) and 0.5 (only if it still says 0.6) once, writes
+  just those keys, and keeps every other choice.
+- **A fresh install's first file** (#2171): `SaveOnly` with no file yet seeds it from `FirstRunDefaults` (the phone
+  defaults on a phone). It used `new GameSettings()`, so the welcome's first save wrote the desktop's Medium, 15 rings
+  and 60 km over the phone defaults.
+- **Measured on a Xiaomi Mi 8** (Adreno 630, LineageOS, 1080x2248; `tools/phone.sh --install` builds a debug APK as the side package
+  `ch.unitsport.switzerland.perf`, beside a player's release app; `tools/phone-measure.sh <label> <seconds> <args> --perflog 100`
+  writes `user://cmdline.txt`, starts it, pulls the perf recording to `test_output/phone/<label>/`). Scene: offline, generated fill
+  (the `--chunks` .terr tiles are not read by the Earth frame: "0 leaves"), on foot at `--at 2500300,1118450 --heading 207`; the numbers
+  are `frames.csv` from 70 s of the recording on (the first minutes are loading and a fly camera; a run takes ~7 min,
+  startup ~75 s). The frame is clamped at 150 ms. Noise between two runs of the same settings: 8.7 and 8.2 fps (GPU 112 and 124 ms).
+
+  | Run (rings 6-8, horizon 25 km unless said) | fps | frame ms | GPU ms | triangles | draws |
+  |---|---|---|---|---|---|
+  | Old defaults: Low, 0.6 (two runs) | 8.7 / 8.2 | 115 / 123 | 112 / 124 | 10.9 M / 12.2 M | 235 |
+  | Low, 0.4 | 8.9 | 112 | 111 | 12.5 M | 231 |
+  | Very low, 0.6, 8 rings | 14.2 | 70 | 62 | 7.1 M | 234 |
+  | Very low, 0.6 (rings 6; 3 and 4 clamp to 6 on a phone) | 15.0 | 67 | 63 | 7.4 M | 239 |
+  | Very low, 0.6, horizon 10 km | 15.1 | 66 | 64 | 7.5 M | 250 |
+  | Very low, 0.6, AA off | 16.1 | 62 | 60 | 7.3 M | 228 |
+  | Very low, 0.5 (**new defaults**; second run: an old install migrated) | 15.8 / 15.9 | 63 | 61 | 7.5 M | 246 / 260 |
+  | Very low, 0.4 | 17.0 | 59 | 56 | 7.3 M | 252 |
+  | Very low, 0.6, shadows off | 17.5 | 57 | 54 | 5.4 M | 233 |
+
+  - **The bottleneck is the GPU, and triangles more than pixels:** render CPU is 3-6 ms, the process step 55-65 ms of a 66 ms frame
+    waiting on the GPU. Pixels count little: 0.6 to 0.4 saves 2 fps at Very low and 0.6 to 0.4 saved 0 at Low. The census
+    (`--rendercensus`) counted ~9 M triangles in the Earth frame's leaf ground meshes at Very low. As on the Quest 2, Detail was the win
+    (Low to Very low: +6 fps, GPU 120 to 62 ms, 12 M to 7 M triangles); the `_standalone` no-discard shaders and one shadow cascade come with it.
+  - **Did nothing here:** rings (3, 4 and 8 give the same 7.3-7.6 M triangles: the Earth frame's ground does not follow them),
+    horizon 25 to 10 km, `--hidenodes` by layer name (the triangle count did not move, so it was not trusted).
+  - **Helped a little:** AA off +1 fps, scale 0.4 +2 fps (blurry). **Shadows off +2.5 fps** (the sun's one cascade still cost 2 M
+    triangles and 9 ms): not made the default, it is the look; the next lever if 15 fps is not enough.
+  - **Still ~15 fps at 0.5 and Very low**: the next step is fewer triangles in the Earth frame's ground leaves, not settings.
 - **Measured on the emulator before these:** 1.4 GB PSS a minute after joining a generated-world server at the desktop defaults (15 rings, 60 km horizon). Not yet measured on a phone.

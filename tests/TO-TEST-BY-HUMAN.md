@@ -1956,6 +1956,15 @@ In a window with sound, `--seat train:0` (FLIRT) or `train:1` (InterCity) beside
 - [ ] A second client beside the line as the first drives by sounding the horn → it hears the horn, the motors and the brakes from the passing train, as loud as a train should be from the platform.
 - [ ] VR, V into the cab → the horn lever on the desk right of you: grip and push down, the horn sounds while held.
 
+## Phone frame rate: Very low detail, 0.5 scale ([#2171](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2171))
+
+On an Android phone with the release APK of this PR (measured only on a Mi 8, debug side package, offline generated world).
+
+- [ ] Fresh install, play solo → Settings shows Detail "Very low", render scale 0.5; about twice the frame rate of the previous release at the same place.
+- [ ] Update over an older install that kept the old defaults → Detail "Very low" and 0.5 after the first launch; any other setting you changed is untouched; one you set to something else than Low or 0.6 is kept.
+- [ ] Look on the phone screen at 0.5 with FXAA → text and the HUD sharp (2D is not scaled), the 3D soft but readable; touch controls respond as before.
+- [ ] Join a server from the phone → same frame rate (only offline was measured).
+
 ## Timetabled CGN steamers (PR [#2108](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2108), [#379](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/379))
 
 In a window on the D: region with the N4 line (`--frame flat --steamer-lines <transit_boats.json>`, or a `transit_lines.json` holding it), on foot at Bellevue's landing (`--at 2501141,1123417 --time 10`), then a second client joining.
