@@ -179,7 +179,7 @@ public static class CubeStage
             frameMemory = Math.Max(frameMemory, Process.GetCurrentProcess().WorkingSet64);
 
             var ws = Stopwatch.StartNew();
-            var seams = writer.WriteFrame(plan.Cell, new Dictionary<CubeKey, List<LeafSection>>(sections));
+            var seams = writer.WriteFrame(plan, new Dictionary<CubeKey, List<LeafSection>>(sections));
             writeSeconds += ws.Elapsed.TotalSeconds;
             foreach (var st in seams)
             {

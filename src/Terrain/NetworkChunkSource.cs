@@ -140,7 +140,7 @@ public sealed class NetworkChunkSource : IChunkSource
         if (await _local.LoadRoadsAsync(id, ct).ConfigureAwait(false) is { } local) return local;
 
         return await ObtainAsync(AssetKind.Roads, id, ct,
-            bytes => { using var ms = new MemoryStream(bytes); return RoadCodec.Decode(ms); })
+            bytes => { using var ms = new MemoryStream(bytes); return Stadiums.StadiumClip.Walls(RoadCodec.Decode(ms)); })
             .ConfigureAwait(false);
     }
 
@@ -187,6 +187,16 @@ public sealed class NetworkChunkSource : IChunkSource
 
         return await ObtainAsync(AssetKind.Trees, id, ct,
             bytes => { using var ms = new MemoryStream(bytes); return Stadiums.StadiumClip.Trees(id, TreeFormat.Decode(ms)); })
+            .ConfigureAwait(false);
+    }
+
+    /// <summary>The addresses (#2462, #2525): shipped, cached, else streamed like the fields. An older server answers "missing".</summary>
+    public async Task<AddressTile?> LoadAddressesAsync(TileId id, CancellationToken ct = default)
+    {
+        if (await _local.LoadAddressesAsync(id, ct).ConfigureAwait(false) is { } local) return local;
+
+        return await ObtainAsync(AssetKind.Addresses, id, ct,
+            bytes => { using var ms = new MemoryStream(bytes); return AddressFormat.Read(ms); })
             .ConfigureAwait(false);
     }
 

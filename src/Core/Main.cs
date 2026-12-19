@@ -71,6 +71,9 @@ public partial class Main : Node
 			peak.Timeout += () => GameSettings.PrintTestPeakMemory(whenGrown: true);
 			AddChild(peak);
 		}
+		// the memory once a second (--memtrace); the heap compacted where a pause is hidden (on unless --gcquiet off, #2334)
+		if (MemTrace.Requested) AddChild(new MemTrace { Name = "MemTrace" });
+		if (HeapKeeper.Requested) AddChild(new HeapKeeper { Name = "HeapKeeper" });
 		// --clip name,delay,seconds: films whatever follows, a probe or a shot queue (#487)
 		ClipRecorder.StartFromArgs(GetTree());
 
@@ -230,6 +233,8 @@ public partial class Main : Node
 
 		if (isServer)
 		{
+			// the command line's settings (--time, --traffic ...), never the machine's file (#2478)
+			GameSettings.LoadServer();
 			AddChild(new ServerWorld { Name = "World" });
 			return;
 		}

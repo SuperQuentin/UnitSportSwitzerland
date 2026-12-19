@@ -87,7 +87,9 @@ What the region changes:
    - A bench beside the door (30 %).
    - A flag beside the door (12 %): the Swiss flag, or the canton's for 40 % of them (`CantonFlags`, shared with the castles).
 4. **Farm building:**
-   - a tractor spot 7 m out from the barn door (55 %, see below);
+   - a tractor spot 7 m out from the barn door (55 %, see below), only where the ground under the tractor rises at most
+     `PropSlope` (15 %, #2532): the tractor is not tilted to the ground, so on a bank it hung with its downhill wheels in the
+     air (Epesses). On the audit's tiles 26 tractors became 19; the dormant fleet loses the same spots;
    - the yard's frontage;
    - three to six round bales along a side wall, wrapped or straw, a third standing on end;
    - a woodpile against the house end;
@@ -118,6 +120,35 @@ What the region changes:
     on both faces (a parapet shows its back from below), a sloped cap.
 - Isérables (2585_1112): 338 step stretches, 864 wall stretches, 130 k vertices, plan 22 ms; La Tzoumaz 272 and 460;
   Ovronnaz 239 and 368 (plan 117 ms: the slowest tile).
+
+## Plot edges along the streets (#2461, S23)
+
+S10's frontage (above) is laid from a house's main door, so a house whose door is off the street, one set back more than
+`FrontReach`, and every block of flats (not a candidate) left village roads running straight into lawn (audit round 2 at
+Chéserex, Bretigny and Jussy). `VillagePlan.Edges` (`VillagePlan.Edges.cs`) walks the streets instead, after the houses, farms,
+squares and mountain alleys:
+
+- Streets: major, road, minor and lane, not tracks, paths, bridges or tunnels. Each side is sampled every 0.5 m on the line
+  1.6 m past the street's outer edge (`FenceToRoad`: the mown verge), the same line S10's frontage stands on.
+- A sample belongs to a plot when the nearest main building on its side of the street (by its middle; the nearest overall
+  was often the house across the street, which left most of the audit spots bare) is a house, a block of flats, or an
+  unmatched building (`Other`, 60-400 m², nearly always a house in a village); its box within 30 m (`EdgeOwnerReach`), no
+  street between, and its front at least `FrontMin` back from the line (a house at the street has none). Nothing in a town (the settlement vote), over another street's edge (junctions,
+  the inside of a bend), within `BuildingClear` of a building, or within 1.3 m of a frontage already laid (S10's pieces and gate
+  posts, mountain retaining walls, the pass's own earlier runs). A run goes on from the previous piece of its street side
+  (a bend is many short pieces: without that each piece's own cover cut the next one's start, a dashed hedge). A building
+  is near by its box first, then by its own footprint triangles (an L-shaped block's box fills the lawn in its open corner);
+  a building with no plot is boxed by `VillageInput.Shapes`, the chunk build's oriented boxes, never its axis-aligned bounds.
+- Runs of one plot get that plot's own frontage: the kind and colour S10 gives the house (same hash), so they meet; the
+  region's 10-25 % of plots with none stay open. Runs under 1 m are dropped.
+- Gaps: every door of the tile (`VillageInput.Doors`, the chunk build's doors) whose way out reaches the line within
+  `FrontReach` leaves a gap there: `Gate` for a person's door, `YardGate` for a vehicle door. Gate posts stand where a run
+  reaches a gap (square to the street); a house's gate gets a letterbox beside it (70 %, `Letterbox`, collided post).
+- Drives and paths (`Drive`, not collided): an unlinked garage's or barn's door gets a 3 m drive, gravel or asphalt (45 %),
+  straight out to the street's edge in pieces of at most 2 m, each on its own ground and climbing with it; a house's or a
+  block's front door gets a 1.2 m gravel path. A garage with its own link (#558: a pavement or a stub road) keeps it.
+- Farms get no plot edges: a yard stays open, and S10 already gives it its frontage.
+- `--noplotedges` turns the pass off (before/after shots).
 
 ## Tractors
 

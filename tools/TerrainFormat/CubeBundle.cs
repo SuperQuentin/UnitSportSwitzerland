@@ -146,15 +146,20 @@ public static class CubeBundle
     /// stage's <paramref name="stageKinds"/> are dropped and <paramref name="sections"/> put in; every
     /// other section stays bit for bit (<see cref="CubeLeafCodec.Replace"/>), so a stage reruns alone.
     /// A leaf left with no section is dropped; the bundle is written atomically, leaves in key order.
+    /// <para>(#2468) With <paramref name="scope"/>, only the leaves the run covered are rewritten: those in it
+    /// or in <paramref name="sections"/>. One in the scope and not in the sections loses the stage's kinds
+    /// (a rerun that found none); every other leaf stays bit for bit. A <c>--cube-box</c> run covers a few
+    /// leaves of a frame, and without the scope wiped the stage's kinds from all the others.</para>
     /// </summary>
     public static void UpdateLeaves(string path, CubeKey bundle, IReadOnlyDictionary<CubeKey, List<LeafSection>> sections,
-        IReadOnlyCollection<LeafKind> stageKinds)
+        IReadOnlyCollection<LeafKind> stageKinds, IReadOnlySet<CubeKey>? scope = null)
     {
         var entries = File.Exists(path) ? ReadAllEntries(path).ToDictionary(e => e.Key, e => e.Bytes) : new Dictionary<CubeKey, byte[]>();
         foreach (var key in sections.Keys) entries.TryAdd(key, CubeLeafCodec.Encode(new CubeLeaf { Key = key }));
         var tiles = new List<(CubeKey, byte[])>();
         foreach (var (key, bytes) in entries.OrderBy(e => e.Key.Y).ThenBy(e => e.Key.X))
         {
+            if (scope != null && !scope.Contains(key) && !sections.ContainsKey(key)) { tiles.Add((key, bytes)); continue; }
             var put = sections.TryGetValue(key, out var s) ? s : [];
             byte[] updated = CubeLeafCodec.Replace(bytes, put, stageKinds);
             if (CubeLeafCodec.ReadTable(updated).Table.Count > 0) tiles.Add((key, updated));

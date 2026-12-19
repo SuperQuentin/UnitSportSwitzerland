@@ -237,7 +237,8 @@ public partial class LocateService : Node
                 VenueType.Bowling when v.Count > 0 => $"{v.Count} lanes",
                 _ => v.Cuisine.Replace(';', ' ').Replace('_', ' '),
             };
-            all.Add(new LocatePoint(target, name, v.E, v.N, detail));
+            var (ve, vn) = Venues.Lv95Of(v);   // a region's venue by its Geo (#2403)
+            all.Add(new LocatePoint(target, name, ve, vn, detail));
         }
         foreach (var (name, canton, kind, points) in Castles.List)
             all.Add(new LocatePoint(LocateTarget.Castle, name, points[0], points[1], $"{kind.ToString().ToLowerInvariant()}, {canton}".TrimEnd(',', ' ')));

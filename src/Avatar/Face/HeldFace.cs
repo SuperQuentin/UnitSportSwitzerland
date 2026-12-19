@@ -31,7 +31,7 @@ public enum HeadFx
 public static class HeldFaces
 {
     /// <summary>The last expression there is: a replicated number past it draws as none.</summary>
-    public const FaceExpression Last = FaceExpression.Proud;
+    public const FaceExpression Last = FaceExpression.Snarl;
 
     /// <summary>How long a picked face shows before it eases back to none, s.</summary>
     public const double LifeSeconds = 6.0;
@@ -67,11 +67,11 @@ public static class HeldFaces
         new[] { FaceExpression.Neutral, FaceExpression.Happy, FaceExpression.Joy, FaceExpression.Laughing, FaceExpression.Excited,
             FaceExpression.Proud, FaceExpression.Starstruck, FaceExpression.Love, FaceExpression.InLove },
         new[] { FaceExpression.Wink, FaceExpression.Smug, FaceExpression.Mischievous, FaceExpression.Blep, FaceExpression.Whistling,
-            FaceExpression.Rock, FaceExpression.Determined, FaceExpression.Deadpan },
+            FaceExpression.Rock, FaceExpression.Determined, FaceExpression.Deadpan, FaceExpression.Belt },
         new[] { FaceExpression.Sad, FaceExpression.Crying, FaceExpression.Pleading, FaceExpression.Pouting, FaceExpression.Angry,
-            FaceExpression.Furious, FaceExpression.Disgusted, FaceExpression.Embarrassed },
+            FaceExpression.Furious, FaceExpression.Disgusted, FaceExpression.Embarrassed, FaceExpression.Snarl },
         new[] { FaceExpression.Surprised, FaceExpression.Shocked, FaceExpression.Terrified, FaceExpression.Nervous, FaceExpression.Unsure,
-            FaceExpression.Confused, FaceExpression.Thinking, FaceExpression.Focused },
+            FaceExpression.Confused, FaceExpression.Thinking, FaceExpression.Focused, FaceExpression.Scream },
         new[] { FaceExpression.Pain, FaceExpression.Exhausted, FaceExpression.Sleepy, FaceExpression.Cold, FaceExpression.Nauseous,
             FaceExpression.Dizzy, FaceExpression.Out, FaceExpression.KnockedOut },
     };
@@ -96,6 +96,7 @@ public static class HeldFaces
         FaceExpression.Love => "Lovely",
         FaceExpression.InLove => "In love",
         FaceExpression.KnockedOut => "Knocked out",
+        FaceExpression.Belt => "Belting",
         _ => e.ToString(),
     };
 
@@ -108,7 +109,7 @@ public static class HeldFaces
         FaceExpression.Dizzy or FaceExpression.Out or FaceExpression.KnockedOut => HeadFx.DizzyStars,
         FaceExpression.Love or FaceExpression.InLove => HeadFx.Hearts,
         FaceExpression.Unsure or FaceExpression.Confused or FaceExpression.Thinking => HeadFx.Question,
-        FaceExpression.Rock or FaceExpression.Whistling => HeadFx.Notes,
+        FaceExpression.Rock or FaceExpression.Whistling or FaceExpression.Belt => HeadFx.Notes,
         FaceExpression.Excited or FaceExpression.Determined or FaceExpression.Mischievous or FaceExpression.Starstruck
             or FaceExpression.Proud => HeadFx.Sparkles,
         FaceExpression.Shocked => HeadFx.ShockLines | HeadFx.Exclaim,

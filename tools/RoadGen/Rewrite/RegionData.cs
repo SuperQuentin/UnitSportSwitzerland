@@ -75,9 +75,9 @@ public sealed class RegionData
     /// text, the cantons, the tram stops; logged as <see cref="Load"/> logs.
     /// </summary>
     public static RegionData From(OsmOverlayReader? overlay, OsmNodesReader? nodes, TileRewriter.Cantons? cantons,
-        List<(string Name, Vec2 At)> tramStops, Action<string> log)
+        List<(string Name, Vec2 At)> tramStops, Action<string> log, List<TileRewriter.BusStop>? busStops = null)
     {
-        var data = new RegionData { Overlay = overlay, Cantons = cantons, Nodes = nodes, TramStops = tramStops };
+        var data = new RegionData { Overlay = overlay, Cantons = cantons, Nodes = nodes, TramStops = tramStops, BusStops = busStops ?? [] };
         if (TileRewriter.SignalSites.From(nodes) is { } sites) log($"  OSM traffic signals: {sites.Count:N0} junction signals");
         if (overlay is not null) log($"  OSM overlay: {overlay.RowCount:N0} rows in memory");
         log(cantons is null ? "  cantons: none, every junction keeps the default heads and poles"

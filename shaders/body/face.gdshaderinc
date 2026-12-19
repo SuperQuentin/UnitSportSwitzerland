@@ -66,6 +66,19 @@ const vec3 FACE_SICK = vec3(0.1706, 0.5070, 0.1130);    // 0.45 0.74 0.37
 const vec3 FACE_STAR = vec3(1.0000, 0.6380, 0.0331);    // 1.00 0.82 0.20
 const vec3 FACE_STAR_RIM = vec3(0.4480, 0.1950, 0.0100);// 0.70 0.48 0.10
 const vec3 FACE_BLUSH_HATCH = vec3(0.6920, 0.1195, 0.1960); // 0.85 0.38 0.48
+// #2556: makeup. Eyeshadow by Avatar.Face.ShadowColour (black, purple, blue, rose), lipstick by Lipstick (none, dark, red, berry)
+const vec3 FACE_SHADOW[4] = {
+    vec3(0.0050, 0.0040, 0.0070),  // black, a touch softer than the line
+    vec3(0.0900, 0.0120, 0.2000),  // purple 0.33 0.12 0.48
+    vec3(0.0120, 0.0450, 0.3000),  // blue 0.12 0.23 0.58
+    vec3(0.4300, 0.0120, 0.0550)   // rose 0.69 0.12 0.26
+};
+const vec3 FACE_LIPSTICK[4] = {
+    FACE_MOUTH,
+    vec3(0.0300, 0.0010, 0.0140),  // dark plum 0.19 0.03 0.12
+    vec3(0.6900, 0.0070, 0.0130),  // red 0.85 0.08 0.12
+    vec3(0.7900, 0.0700, 0.2600)   // berry 0.90 0.29 0.55
+};
 
 // per EyeShape: half width, half height, tilt (+ the outer corner down), the upper lid's rest (0 open)
 const vec4 FACE_EYES[11] = {
@@ -180,6 +193,19 @@ vec2 face_lips(int kind, float n, float ja, float my) {
         float c = my + 0.9;
         float h = 1.5 + 1.1 * ja;
         return vec2(c - h * s, c + h * s);
+    } else if (kind == 15) {
+        // roar (#2556): a tall rounded rectangle from the nose nearly to the chin
+        float q = pow(max(1.0 - pow(abs(n), 4.0), 0.0), 0.25);   // a rounded rectangle
+        return vec2(my - 2.4 * q, min(my + (2.3 + 3.3 * ja) * q, 18.2));
+    } else if (kind == 16) {
+        // belt (#2556): a held note, a round open mouth
+        float c = my + 1.4;
+        float h = 2.2 + 1.3 * ja;
+        return vec2(c - h * s, c + h * s);
+    } else if (kind == 17) {
+        // snarl (#2556): the lip curled up on the viewer's right, a slot of teeth
+        float k = clamp(n, 0.0, 1.0);
+        return vec2(my - 0.7 - 0.9 * k * k - 0.2 * n * n, my + (0.8 + 1.5 * ja) * pow(s, 0.5) - 0.3 * n * n);
     }
     // grin: shut teeth, the corners up
     return vec2(my - 1.0 - 0.35 * n * n, my + 1.0 - 1.4 * n * n);
@@ -217,8 +243,8 @@ vec4 face_kind_mouth(int kind, vec2 p, float dx, float my, float w0, float ja, f
         }
         return vec4(0.0);
     }
-    bool open = kind == 1 || kind == 2 || kind == 3 || kind == 5 || kind == 8 || kind == 9 || kind == 12;
-    float w = w0 * (kind == 2 ? 1.15 : kind == 8 ? 0.6 : kind == 12 ? 0.72 : kind == 6 ? 0.5 : kind == 10 ? 0.65
+    bool open = kind == 1 || kind == 2 || kind == 3 || kind == 5 || kind == 8 || kind == 9 || kind == 12 || kind >= 15;
+    float w = w0 * (kind == 2 ? 1.15 : kind == 8 ? 0.6 : kind == 12 ? 0.72 : kind == 15 ? 1.45 : kind == 16 ? 1.0 : kind == 17 ? 1.05 : kind == 6 ? 0.5 : kind == 10 ? 0.65
         : kind == 11 ? 0.75 : kind == 7 || kind == 13 ? 0.8 : 1.0);
     if (!open) {
         // a line, lit wherever the curve crosses the pixel's column
@@ -275,10 +301,17 @@ vec4 face_kind_mouth(int kind, vec2 p, float dx, float my, float w0, float ja, f
         }
         return vec4(FACE_INSIDE, 1.0);
     }
-    if (kind == 1 && depth > px * 3.0 && p.y < tb.x + px * 1.5) {
-        return vec4(FACE_WHITE, 1.0);   // the top teeth of a laugh
+    if (kind == 17) {
+        // a snarl: all teeth, a dark line between the rows
+        if (depth > px * 3.0 && abs(p.y - (tb.x + tb.y) * 0.5) <= half_px) {
+            return vec4(FACE_LINE, 1.0);
+        }
+        return vec4(FACE_WHITE, 1.0);
     }
-    if ((kind == 1 || kind == 3 || kind == 8 || kind == 12) && p.y > tb.y - depth * 0.42 && abs(dx) < w * 0.62) {
+    if ((kind == 1 || kind >= 15) && depth > px * 3.0 && p.y < tb.x + px * (kind == 1 ? 1.5 : 1.2)) {
+        return vec4(FACE_WHITE, 1.0);   // the top teeth of a laugh, a roar, a belt
+    }
+    if ((kind == 1 || kind == 3 || kind == 8 || kind == 12 || kind == 15 || kind == 16) && p.y > tb.y - depth * 0.42 && abs(dx) < w * 0.62) {
         return vec4(FACE_TONGUE, 1.0);
     }
     return vec4(FACE_INSIDE, 1.0);
@@ -539,8 +572,16 @@ vec4 face_px(vec2 uv, vec2 code, vec3 iris_col, float t) {
     float seed = float((hi >> 4) & 255) / 255.0 + face_mood.w;
     float brow_h = 0.45 * float((hi >> 12) & 3);
     float mouth_y = 11.7 + 0.4 * float((hi >> 14) & 3);
+    int shadow = (hi >> 17) & 3;          // #2556: eyeshadow none / smoky / wing
+    vec3 shadow_col = FACE_SHADOW[(hi >> 19) & 3];
+    int lipstick = (hi >> 21) & 3;        // #2556: lipstick none / dark / red / berry
 
-    vec2 cell = floor(clamp(uv, 0.0, 0.9999) * res);
+    // #2556: below the band's old edge (v >= 1, an extra row under the chin) only a roar's or a belt's mouth draws
+    int mkind = int(round(face_extra.x));
+    if (uv.y >= 1.0 && mkind != 15 && mkind != 16) {
+        return vec4(0.0);
+    }
+    vec2 cell = floor(vec2(clamp(uv.x, 0.0, 0.9999), clamp(uv.y, 0.0, 1.19)) * res);
     vec2 p = (cell + 0.5) / res * 16.0;
     float px = 16.0 / res;
     float half_px = px * 0.5 + 0.001;
@@ -690,7 +731,7 @@ vec4 face_px(vec2 uv, vec2 code, vec3 iris_col, float t) {
             hl = vec2(-0.30 * rx * side, -0.34 * ry);
             hr = max(px * 1.2, ry * 0.25);
         } else if (shape == 10) {
-            hl = vec2(0.20 * rx * side, -0.22 * ry);
+            hl = vec2(0.20 * rx, -0.22 * ry);   // the pupil's shine is mirrored with its wedge, not with side
             hr = max(px * 1.0, ry * 0.15);
         }
         // #2168: what an expression lowers (its cut, squint, narrowing) stops with the lid's edge just over
@@ -699,6 +740,8 @@ vec4 face_px(vec2 uv, vec2 code, vec3 iris_col, float t) {
         float open_free = clamp(mix(1.0, face_blink(seed, t), idle * (1.0 - hold)) * (1.0 - sh.w), 0.0, 1.0);
         float lid = face_lid(open, open_free, cut, slope, e.x, rx, ry, hl, hr, half_px);
         float low = max(under * ry, ic.y + ir * 0.45 + half_px);   // a raised lower lid stops under the pupil
+        // #2382: a toon eye whose expression lowers the lid by a real amount (not the blink, not a faint mood) draws a simple pupil
+        bool lowered = shape == 10 && cut + abs(slope) + face_mood.y > 0.25;
         if (r <= 1.0) {
             if (e.y < lid - half_px) {
                 // above the lid: skin
@@ -740,13 +783,42 @@ vec4 face_px(vec2 uv, vec2 code, vec3 iris_col, float t) {
                     }
                     return vec4(mix(FACE_LINE, iris_col, 0.5), 1.0);
                 }
+                if (lowered) {
+                    // a lowered lid: no wedge, one solid pupil, under the lid with a row of white between or, with no
+                    // room, hanging from it (its black joined to the lid line), white at the sides and below
+                    float pr = ry * 0.56;
+                    float cx = g.x * 1.6;
+                    float k = slope * ry / rx;
+                    float lw = lid + max(k * (cx - 0.85 * pr - e.x), k * (cx + 0.85 * pr - e.x));   // the lid's lowest edge over the pupil
+                    float fit = ry * sqrt(max(1.0 - pow((abs(cx) + 0.85 * pr) / rx, 2.0), 0.0)) - ring * 1.5 * ry - px * 0.3;
+                    float room = min(min(ry * 0.76, fit), low - half_px * 2.0) - lw;
+                    float gap = px * 2.2;
+                    bool hang = room < 2.0 * pr + gap;
+                    if (hang) {
+                        pr = clamp((room + px) * 0.5, px * 1.6, pr);
+                    }
+                    float cy = hang ? lw - px + pr : lw + gap + pr;
+                    vec2 pu = e - vec2(cx, cy);
+                    if (hang) {
+                        pu.y = max(pu.y, 0.0);   // straight up into the lid
+                    }
+                    if (length(pu / vec2(0.85, 1.0)) <= pr) {
+                        float sr = max(px * 0.8, pr * 0.26);
+                        vec2 sc = vec2(0.3 * pr, max(-0.3 * pr, lw + px * 1.5 + sr - cy));
+                        if (shine && pr > px * 2.6 && sc.y + sr < 0.6 * pr && length(e - vec2(cx, cy) - sc) <= sr) {
+                            return vec4(1.0);
+                        }
+                        return vec4(FACE_LINE, 1.0);
+                    }
+                    return vec4(FACE_WHITE, 1.0);
+                }
                 // pie: white, a black pupil with a wedge bitten out toward the upper outer corner, a shine
                 vec2 pc = e - g * 1.6;
                 if (length(pc / vec2(0.85, 1.0)) <= ry * 0.62) {
                     float a = atan(pc.y, pc.x);
                     float da = abs(mod(a + 2.356 + 3.1416, 6.2832) - 3.1416);
                     if (da > 0.55) {
-                        if (shine && length(e - (vec2(0.20 * rx * side, -0.22 * ry) + g)) <= max(px * 1.0, ry * 0.15)) {
+                        if (shine && length(e - (vec2(0.20 * rx, -0.22 * ry) + g)) <= max(px * 1.0, ry * 0.15)) {
                             return vec4(1.0);
                         }
                         return vec4(FACE_LINE, 1.0);
@@ -831,6 +903,32 @@ vec4 face_px(vec2 uv, vec2 code, vec3 iris_col, float t) {
         }
     }
 
+    // ---- eyeshadow (#2556): a band over and round the eye, in the eye's own tilted frame, so a lid that
+    // shuts (blink, a squint) carries it; a wing runs out to the temple. Under the brows, over the bare lid.
+    if (shadow != 0 && lx < 7.0) {
+        // the band: an ellipse over the eye, its top a little under the brow, its inner end short of the nose bridge
+        float hv = shadow == 2 ? 1.3 : 1.15;
+        float cv = shadow == 2 ? 0.3 : 0.2;
+        vec2 sq = vec2(e.x / (rx * (shadow == 2 ? 1.6 : 1.4)), (e.y + ry * cv) / (ry * hv));
+        float sd = length(sq);
+        bool lit_shadow = false;
+        if (e.y < ry * 0.3 && sd < 1.0) {
+            // the edge of a smoky band is dithered, a heavy one is solid
+            lit_shadow = shadow == 2 || sd < 0.8 || mod(cell.x + cell.y, 2.0) < 0.5;
+        }
+        if (shadow == 2 && !lit_shadow) {
+            // the wing: a tapering stroke from over the eye's outer half up and out to the brow's end
+            vec2 a0 = vec2(-rx * 0.3, -ry * 0.2);
+            vec2 b0 = vec2(-rx - 1.6, -ry * 1.55);
+            vec2 ab = b0 - a0;
+            float tt = clamp(dot(e - a0, ab) / dot(ab, ab), 0.0, 1.0);
+            lit_shadow = length(e - a0 - ab * tt) < mix(1.7, 0.5, tt) + px * 0.25;
+        }
+        if (lit_shadow) {
+            return vec4(shadow_col, 1.0);
+        }
+    }
+
     // ---- mouth: bent by the smile, opened by the jaw, widened or pursed
     vec4 ms = FACE_MOUTHS[mouth];
     float smile = clamp(face_mouth.x + ms.x, -1.0, 1.0);
@@ -838,6 +936,11 @@ vec4 face_px(vec2 uv, vec2 code, vec3 iris_col, float t) {
     float wide = face_mouth.z;
     float dx = p.x - 8.0;
     vec3 lip = (mouth == 0 || mouth == 6) ? FACE_LINE : FACE_MOUTH;
+    float lipw = 0.0;   // #2556: lipstick paints the lips a pixel thicker, in its colour
+    if (lipstick != 0) {
+        lip = FACE_LIPSTICK[lipstick];
+        lipw = px * 0.8;
+    }
     // #1153: a small jaw must already show an opening. The old linear jaw * 3.05 kept a held note
     // (jaw ~0.34) under a pixel and drew the lips as a line; the curve below is the same at jaw 1
     // and a third more open at 0.34, so singing reads at every face grid.
@@ -847,14 +950,14 @@ vec4 face_px(vec2 uv, vec2 code, vec3 iris_col, float t) {
         // #2168: a drawn mouth from the anime sheet, dark-lined so it reads from a few metres
         vec4 m = face_kind_mouth(kind, p, dx, mouth_y, clamp(mouth_w * 1.25, 2.1, 3.0), ja, face_mouth.x, wide, px, half_px, cell);
         if (m.a > 0.5) {
-            return m;
+            return (lipstick != 0 && m.rgb == FACE_LINE) ? vec4(lip, 1.0) : m;   // the lips' rim in lipstick
         }
     } else if (mouth == 4) {
         // an "oh": a ring, wider as the jaw drops
         vec2 o = vec2(dx, p.y - mouth_y - 0.3);
         float rr = (0.55 + 1.1 * ja) * (1.0 + 0.25 * wide);
         float dl = length(o / vec2(1.0, 1.0 + 0.4 * ja));
-        if (abs(dl - rr) <= half_px) {
+        if (abs(dl - rr) <= half_px + lipw) {
             return vec4(lip, 1.0);
         }
         if (dl < rr) {
@@ -874,7 +977,7 @@ vec4 face_px(vec2 uv, vec2 code, vec3 iris_col, float t) {
             float top = yc - ap * 0.15 * f;
             float bottom = yc + ap * 0.85 * f * (1.0 - 0.3 * max(-wide, 0.0));
             if (bottom - top > px) {
-                if (abs(p.y - top) <= half_px || abs(p.y - bottom) <= half_px) {
+                if (abs(p.y - top) <= half_px + lipw || abs(p.y - bottom) <= half_px + lipw) {
                     return vec4(lip, 1.0);
                 }
                 if (p.y > top && p.y < bottom) {
@@ -886,10 +989,14 @@ vec4 face_px(vec2 uv, vec2 code, vec3 iris_col, float t) {
                     }
                     return vec4(FACE_INSIDE, 1.0);
                 }
-            } else if (abs(p.y - yc) <= half_px) {
+            } else if (abs(p.y - yc) <= half_px + lipw) {
                 return vec4(lip, 1.0);
             }
         }
+    }
+
+    if (p.y >= 16.0) {
+        return vec4(0.0);   // under the old band: the mouth only
     }
 
     // ---- nose

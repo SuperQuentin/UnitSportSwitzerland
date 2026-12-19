@@ -282,6 +282,10 @@ world_globe_ambient={
 "type": "vec3",
 "value": Vector3(0.4, 0.48, 0.74)
 }
+world_ambient={
+"type": "vec3",
+"value": Vector3(0.17, 0.26, 0.67)
+}
 world_globe_sun={
 "type": "vec3",
 "value": Vector3(1, 1, 1)

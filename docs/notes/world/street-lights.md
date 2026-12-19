@@ -26,6 +26,28 @@ built once per tile, so they cost nothing per frame.
 - Motorway and main-road masts are left out. They are many tiles of long, lit, rural road, with little
   gain at street level. Follow-up if wanted.
 
+## Ontario (#2470)
+
+The Swiss families light only tiles whose rules profile has `StreetLook.Swiss`. An Ontario leaf is lit by its own
+furniture: the cobra heads the build placed (`OntarioFurniture`, #2242; `tools/ontario-street-sources`).
+`StreetLightPlan.Lit(plan, roads)` is the one rule, used by the flat world (`ChunkManager`, the road tile's profile) and by the
+earth leaves (`LeafStand`, the leaf's own profile, because the stand-in road tile's copy has none).
+
+- `OntarioFurniture.Lights(tile)` makes a street light of each placed `WoodPoleLight` (`CobraDavit`, 8 m) and of each
+  `LightSingle` or `LightTwin` (`CobraSteel`, 9.1 m; a twin gives two, back to back). The piece is the head's **lens
+  alone** (`OntarioFurniture.LensCentre`/`LensSize`) and its pool (9 and 10 m, an arm head's oval on the road). It is not on
+  a pole for `OnPole`: the pole, its arm and its collision stay the furniture's, and `OntarioFurniture.Append` leaves out
+  only the unlit lens in the world (`Placed`).
+- The colour is `StreetLights.Led`, 4000 K neutral white, for the lens and the pool (`StreetLights.Lamp(piece)`).
+  Ontario's municipal standard is 4000 K; sources in `tools/ontario-street-sources`.
+- A cobra on a **local street** gets the narrow pool (`StreetLight.Narrow`: 0.65 of the radius, 0.55 of the brightness,
+  the squared falloff), so a residential street keeps dark gaps between its lamps; an **arterial**'s light it all. The
+  street is the car road nearest the pole's foot within 20 m, arterial by RoadGen's own placement rule (`TileRewriter.IsArterial`:
+  a major road or wider than 11 m; `OntarioFurniture.Arterial`). The first cut lit every Wonderland side street as a
+  row of 20 m white blobs from above.
+- The viewer shows each cobra on its pole (`OntarioFurniture.PlacedNode`, the unlit lens left out).
+- The plan still runs on Ontario tiles for its street trees and the clutter's kerb slots; only its lamps are dropped.
+
 ## Sources
 
 - **Stadt Bern, "Richtlinien für die öffentliche Beleuchtung im Aussenraum"** (Bern's guidelines for
@@ -86,6 +108,24 @@ and every peer place the same poles.
    nearest is half of it) gets a lamp on the nearer facade within 10 m of the middle and past the
    carriageway's edge, then the walk moves on a spacing. A lane beside a lit boulevard lies in its
    pools' reach and stays dark (#2286).
+4. **Bridge pass** (#2340). `KerbSlots` chains leave out decks (`Bridge`, `Tunnel`, a layer other than 0), so
+   no pass reached a bridge: Lausanne's Grand-Pont was 110 m of black carriageway. Before the gap and
+   junction passes, each street-class road bridge piece above the ground in a lit place (`SpacingFor` > 0, at
+   its middle) gets lamps on its edge beams, 0.25 m inside the deck's edge (`BridgeEdge`, the middle of
+   `BridgeBuilder`'s 0.5 m beam), standing at the deck's height, sides alternating. Old-town and centre
+   bridges get candelabras every 14 m (`CandelabraSpacing`; a town's show bridges are lit closely, as
+   Grand-Pont and Pont des Bergues are); other bridges get the street's pole at its spacing
+   (`BridgePiece`). A pool's middle is pulled in from the edge, so its rim stays on the deck: never over
+   the river or the street below. Spacing restarts on each piece (a tile cut, a change of attributes).
+5. **Junction pass** (#2340). Junctions cut a centre's streets into chains of 30-40 m, each side of
+   which takes at most one kerb lamp once its ends are kept clear, and the crossings and squares
+   between them, a centre's widest paving, had none. Before the gap pass, each ground junction of a
+   street class at least 12 m on its longer side (`JunctionMinSize`), in a `GapClasses` place, with no
+   pool within `GapReach` of the spacing of its middle, gets a pendant on a cable between the two walls
+   that face each other most closely through its middle (eight rays; a span of 3-30 m,
+   `JunctionCableMax`), as Swiss towns hang them over crossings. Failing that, it gets a lamp on the
+   nearest wall within 14 m (`JunctionWallReach`): an old-town arm, else `CityWall`. A middle inside a
+   building (a passage) gets nothing.
 
    The head reaches over the road (`Front = -Out`). A pole lamp's pool of light is an oval on the
    road: 0.8 of its radius across, 1.5 times that along the street, its middle past the head toward
@@ -115,7 +155,16 @@ that no 2 m sidewalk leaves, and the class map's holes.
   - the bodies and lenses, with `StreetLights.LampMaterial()`: the style's Prop material, flicker 0,
     `glow_base` 2.2;
   - the pools, with `street_light_pool.gdshader`: additive, unshaded, no depth write, pulled 0.8 m
-    toward the eye against z-fighting.
+    toward the eye against z-fighting. A wide street's pool falls off as `1 - smoothstep(0, 1, r)`;
+    until #2340 that was squared, which left only the inner half of the radius readable in Cartoon.
+    A narrow street's pool (`StreetLight.Narrow`, #2389) keeps the squared falloff, at 0.65 of the radius
+    and 0.55 of the brightness (`StreetLights.NarrowPool`, `NarrowStrength`). Narrow means a lane or
+    footway under 7 m (`StreetLightPlan.NarrowWidth`, by the kerb slot's segment), an old town's cables
+    and arms, or any wall lamp. The mesh scales the radius and colour; the vertex alpha (0 narrow, 1 wide)
+    picks the falloff. One lamp used to flood a 4 m lane in Lutry, and Nyon's station footway, wall to wall.
+    A bridge's pool (`StreetLight.Deck`, #2340) sits a quarter in from that alpha (0.25 or 0.75): the shader
+    hides it from an eye more than 0.5 m below it, so the valley under a bridge shows no glow through the deck.
+    A street's pool shows from anywhere, a steep street's uphill pools above the eye too.
 - **Night.** The lens parts carry vertex alpha 1. That alpha is the prop shader's lamp mask, so lenses
   stay dark by day and glow by `world_night · world_lamps` (out during the Morgestraich, like every
   street lamp).
@@ -146,4 +195,5 @@ that no 2 m sidewalk leaves, and the class map's holes.
 
 - Far night glow past the draw range: a lit town seen from a hill shows no lamps beyond 350 m.
 - Motorway and main-road masts. Arcades (Lauben) lit from the ceiling. Festoon lights are S8.
-- Squares lit across their area: today only their kerbs are lit.
+- Squares lit across their area: the junction pass (#2340) gives a junction one lamp at its middle,
+  not masts over a whole piazza.

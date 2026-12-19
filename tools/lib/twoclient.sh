@@ -24,7 +24,7 @@
 #   tc_client <timeout_s> <log> [--windowed] args...  a client, headless unless --windowed or WINDOWED=1;
 #                                    runs in the foreground: add & (and $!) for a background one
 #   tc_godot <timeout_s> <log> godot-args...  any other Godot run (a self-test), under guard_run
-#   tc_userdata <dir>                the Godots started after it in this shell use <dir> as user://:
+#   tc_userdata <dir>                the Godots started after it in this shell use <dir> (made if missing) as user://:
 #                                    ( tc_userdata "$C_UD"; tc_client ... ) & for a client of its own
 #   tc_stop [pid]                    kill a server (default $SERVER) and every process under it, by PID
 #   tc_ok <n> <logs...>              true when the logs hold exactly n "RESULT: ok" lines
@@ -35,7 +35,6 @@ _tc_name=${1:?usage: . lib/twoclient.sh <name>}
 . "$(dirname "${BASH_SOURCE[0]}")/guard.sh"
 # the RAM watchdog ends this script with a TERM, after its Godots: say so, so the run never reads as a pass
 trap 'trap "" TERM; echo "[$_tc_name] RESULT: FAILED (stopped by a TERM: RAM floor, see [guard] above)"; exit 143' TERM
-guard_watch $$ > /dev/null   # RAM watchdog for this script's own processes
 set -u
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 OUT=test_output
@@ -60,7 +59,8 @@ NOTERRAIN=(--chunks "$OUT/no_terrain")
 _tc_env=()
 tc_userdata() {
   local d
-  d=$(cd "$1" && pwd)
+  # created here: a failed cd left d empty, and APPDATA=. put user:// (identity.key) in the checkout
+  d=$(mkdir -p "$1" && cd "$1" && pwd) || exit 1
   if _guard_windows; then export APPDATA="$(cygpath -w "$d")"
   elif [ "$(uname)" = Darwin ]; then _tc_env=(env HOME="$d")
   else export XDG_DATA_HOME="$d"; fi
@@ -99,6 +99,9 @@ trap _tc_cleanup EXIT
 # under tools/test.sh the runner already holds the lock: taking it again would wait forever
 if [ -z "${GUARD_LOCK_HELD:-}" ]; then guard_lock 1800 "${TC_HOLD:-1500}" || exit 1; fi
 guard_wait_ram 4 600 || exit 1
+# RAM watchdog for this script's own processes, once they can start (#2235): watching the script while it only
+# queued for a slot killed it at every dip of the shared machine's RAM (30 tries in a row), freeing nothing
+guard_watch $$ > /dev/null
 
 # Ports per slot (#1008): checks run side by side in different slots of the heavy lock, and every script has a
 # fixed PORT; the Godot runs here get --port N and 127.0.0.1:N / localhost:N moved by GUARD_SLOT * 1000, so slot

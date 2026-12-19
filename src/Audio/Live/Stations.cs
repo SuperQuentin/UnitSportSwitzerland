@@ -26,6 +26,10 @@ public static class Stations
         new(12, "One FM", "https://onefm.ice.infomaniak.ch/onefm-high.mp3"),
         new(13, "FIP", "https://icecast.radiofrance.fr/fip-midfi.mp3"),
         new(14, "Radio Paradise", "https://stream.radioparadise.com/mp3-128"),
+        // #2433: English-speaking venues' pubs and cafés (Ontario), the same listener-supported service's other mixes, MP3 at
+        // 192 kb/s (their 128 kb/s streams are AAC); checked with ffmpeg Dec 2026
+        new(15, "Radio Paradise Rock Mix", "https://stream.radioparadise.com/rock-192"),
+        new(16, "Radio Paradise Mellow Mix", "https://stream.radioparadise.com/mellow-192"),
     };
 
     public static Station? For(int id) => id >= 1 && id <= All.Length ? All[id - 1] : null;

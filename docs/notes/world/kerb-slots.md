@@ -61,6 +61,8 @@ var racks = slots.Take(new SlotRequest(SlotKind.BikeRack, 40) { Radius = 1.0f, N
 | `Roads` | car streets | road classes served: Major, Road, Minor, Lane, Square |
 | `Radius` | 0.4 | what the slot takes; kept clear of every blocker and every slot taken before |
 | `FromKerb` | 0.5 | metres from the kerb towards the buildings (on a road edge: out from the carriageway); **negative = onto the carriageway** (a parked car's middle) |
+| `FromBack` | NaN | (#2371) metres in from the sidewalk's **far edge** (`WalkTo`, the building side) to the slot's middle, instead of `FromKerb`: furniture against the wall, the walkway between it and the kerb. Too narrow for `Reach` + `Walkway`: no slot (never back at the kerb). On a road edge: the verge's outer side, `VergeBack` (1.6) out from the carriageway, never nearer than `FromKerb` |
+| `Reach` | 2 × `FromBack` | with `FromBack`, how far the slot reaches out from the back edge; the walkway is counted from there (a bench: 1.3, its depth and a sitter's feet) |
 | `NeedsSidewalk` | false | sidewalk lines only |
 | `RoadEdges` | true | also road edges without a sidewalk |
 | `Walkway` | 1.0 | free walkway left beside a sidewalk slot. The slot moves up to `Radius + 0.1` from the kerb to keep it. Too narrow even then: no slot |
@@ -95,6 +97,8 @@ The caller adds what the road tile does not know:
 - `BlockDoor(x, z, outX, outZ, width, vehicle, drive = 16)`: the threshold, and for a vehicle door
   (garage, barn, loading bay) its driveway every 2 m out to `drive`. Use the **raw** `ComputeDoors`
   output, not `DoorWarden.Openable`'s: the warden's verdicts differ between peers.
+- `BlockFront(x, z, outX, outZ, span, depth)` (#2371): a strip `depth` m out from a facade, along `span` and half a metre
+  past either end, as a row of circles: a glazed front's goods and window, a venue's terrace.
 - `Block(x, z, radius)`: anything else (a fountain, a terrace, a site's hoarding).
 - Buildings: the `solid(x, z, r)` callback given to `FromTile`. `FootprintGrid.Near` tests the centre
   and 8 points round it on a 0.5 m grid.

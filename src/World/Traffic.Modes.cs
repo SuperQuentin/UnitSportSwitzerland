@@ -69,8 +69,9 @@ public partial class Traffic
         (wanted & Bit(MoverKind.Tram)) != 0 ? BuildTramGraph(tiles) : null);
 
     /// <summary>How many movers of a mode the settings ask for now (walkers and riders thin out at night, like the cars).</summary>
-    private static int Want(MoverKind kind, float night)
+    private int Want(MoverKind kind, float night)
     {
+        if (RulesOnly) return 0;
         var s = GameSettings.Current;
         return kind switch
         {
@@ -98,6 +99,9 @@ public partial class Traffic
     /// </summary>
     private sealed class SlowMover
     {
+        /// <summary>(#2381, the stall log) how long it stands, logged.</summary>
+        public float StandFor;
+        public bool WhyLogged;
         public readonly MoverKind Kind;
         public readonly AnimatableBody3D Body;
         public readonly CollisionShape3D Shape;
@@ -614,7 +618,7 @@ public partial class Traffic
     private const float ModeGraphDrawn = 300f;
 
     /// <summary>The modes' part of the debug drawing: their graphs (<see cref="ShowModeGraphs"/>) and, with the paths, each mover's way ahead.</summary>
-    private int DrawModes(ImmediateMesh mesh, Vector3 focus)
+    private int DrawModes(LineBuffer mesh, Vector3 focus)
     {
         int n = 0;
         var up = Vector3.Up * DrawLift;
@@ -640,14 +644,21 @@ public partial class Traffic
     }
 
     /// <summary>A route's legs ahead of its head, on their lines (no lane offset), <paramref name="ahead"/> m of them.</summary>
-    private static int DrawRouteAhead(ImmediateMesh mesh, Route route, Vector3 head, Color colour, float width, float ahead)
+    private static int DrawRouteAhead(LineBuffer mesh, Route route, Vector3 head, Color colour, float width, float ahead)
     {
         var up = Vector3.Up * DrawLift;
         var last = head + up;
         int n = 0;
+        // (along the legs as it goes, #2436: Route.At walked them from the head for each point)
+        int leg = route.Leg;
+        float arc = route.Arc;
         for (float s = 2f; s <= ahead; s += 2f, n++)
         {
-            var (p, _) = route.At(-s);
+            arc += 2f;
+            while (arc > route.Legs[leg].Edge.Length && leg < route.Legs.Count - 1) { arc -= route.Legs[leg].Edge.Length; leg++; }
+            var (edge, forward) = route.Legs[leg];
+            float at = Mathf.Max(0f, arc);
+            var (p, _) = edge.Sample(forward ? at : edge.Length - at);
             Ribbon(mesh, last, p + up, colour, width);
             last = p + up;
         }
