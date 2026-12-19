@@ -62,5 +62,12 @@ public static class VillageShowcase
         yield return ("Woodpile (mountain, along the wall)", () => M(I(DressKind.Woodpile, 6f, VillagePlan.WoodTall)));
         yield return ("Steps up a footpath", () => M(I(DressKind.Steps, 4f, VillagePlan.StepsVariant(1.2f, 1.2f)), "VS"));
         yield return ("Retaining wall up a lane", () => M(I(DressKind.RetainingWall, 4f, VillagePlan.WallVariant(1.8f, 0.6f)), "VS"));
+        // the plot edges along the streets (#2461)
+        yield return ("Gravel drive", () => M(I(DressKind.Drive, 2f, VillagePlan.DriveVariant(VillagePlan.DriveWidth, 0.15f, false))));
+        yield return ("Asphalt drive", () => M(I(DressKind.Drive, 2f, VillagePlan.DriveVariant(VillagePlan.DriveWidth, 0f, true))));
+        yield return ("Garden path", () => M(I(DressKind.Drive, 2f, VillagePlan.DriveVariant(VillagePlan.PathWidth, 0f, false))));
+        yield return ("Letterbox (anthracite)", () => M(I(DressKind.Letterbox)));
+        yield return ("Letterbox (red)", () => M(I(DressKind.Letterbox, 0, 3)));
+        yield return ("Gate posts (hedge)", () => M(I(DressKind.GatePosts, VillagePlan.YardGate, (int)DressKind.Hedge)));
     }
 }

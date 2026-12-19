@@ -42,6 +42,15 @@ public partial class ServerTraffic : Node
     private readonly Func<IEnumerable<FootPlayer>> _bodies;
     private readonly Dictionary<int, Host> _hosts = new();
     private readonly bool _check = CmdArgs.Has("--servertrafficcheck");
+
+    /// <summary>
+    /// Without <see cref="Requested"/> (#2248): hosts only round the bots at the wheel, each sim <see cref="Traffic.RulesOnly"/>, so
+    /// the bots obey the junctions (<c>Bots/BotJunctions</c>) on a server that runs no traffic of its own.
+    /// </summary>
+    public readonly bool RulesOnly = !Requested;
+
+    /// <summary>Whether <paramref name="body"/> is a server-run bot at the wheel of a vehicle (a host's focus in <see cref="RulesOnly"/>).</summary>
+    public static bool BotDriving(FootPlayer body) => body.Bot && body.Vehicle is { IsVehicle: true };
     private readonly double _checkFor = CmdArgs.Double("--servertrafficcheck") ?? 60;
     private double _clock, _reviewAt, _logAt = 5;
     private double _checkStart = -1;
@@ -138,6 +147,7 @@ public partial class ServerTraffic : Node
         foreach (var body in _bodies())
         {
             if (!IsInstanceValid(body) || !body.IsInsideTree()) continue;
+            if (RulesOnly && !BotDriving(body)) continue;
             var region = body.Region ?? regions.Main;
             if (region.Body != BodyId.Earth) continue;
             var at = body.Global;
@@ -176,7 +186,7 @@ public partial class ServerTraffic : Node
             if (!h.Building && h.Foci.Count > 0 && NeedsBuild(h)) StartBuild(h);
         }
         var got = TrafficRings.Split(CarCap, want);
-        for (int i = 0; i < hosts.Length; i++) hosts[i].Cars = got[i];
+        for (int i = 0; i < hosts.Length; i++) hosts[i].Cars = RulesOnly ? 0 : got[i];
     }
 
     private static bool NeedsBuild(Host h)
@@ -220,11 +230,12 @@ public partial class ServerTraffic : Node
     private Traffic RunSim(Host h)
     {
         if (h.Sim is { } sim && IsInstanceValid(sim)) return sim;
-        LoadBusLines();
+        if (!RulesOnly) LoadBusLines();
         var traffic = new Traffic(null!, h.Region.Origin)
         {
             Name = $"Traffic{h.Region.Id}",
             Drawn = false,
+            RulesOnly = RulesOnly,
             TickEvery = 2,
             ClockSteps = true,
             Focus = () => h.World.Count > 0 ? h.World[0] : null,

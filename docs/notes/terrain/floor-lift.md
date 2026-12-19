@@ -31,12 +31,37 @@ walked surface within 10 cm. What looked buried was the facade.
 ## What reads `FloorY`
 
 - `BuildingMeshBuilder`: `Storeys(b)` takes the storey height from the whole solid (`MaxY - MinY`, as before the lift) and counts the storeys from `FloorY`. They are shortened only if the top one would pass `RoofFree` (0.9) of the lifted wall. Dividing the lifted wall instead shortened every storey a little: a Geneva block's 2.96 m became 2.87 m, under the 2.9 m its shop units need for glass, so it lost its fronts and awnings. The facade's `baseY` is `FloorY`,
-  except castles, which keep `run.Bottom`. Under it, `v < 0` draws a plain plinth, with no windows.
+  except castles, which keep `run.Bottom`. Under it, `v < 0` is the plinth (#2423, `plinth_facade` in `building.gdshaderinc`).
+  - It is a dressed stone base in 0.42 m courses, with sunk joints, chamfered tops and a water table at the floor.
+  - Most window columns (72 %) get a cellar vent behind iron bars, 0.32 to 0.72 m under the floor.
+  - A town wall run (`TownBlocks.Town`) gets a semi-basement where the ring's ground, 1 m out from its foot, lies at least
+    `SemiBasementDrop` (1.5 m) under the floor somewhere. `BuildingMeshBuilder.SemiBasements` measures it in `Build`, given
+    the ground, and the run carries `SemiBasementFlag` (UV2.y 0.05, plain to every other test). Each window column then gets a
+    window from 0.25 m to at most 1.75 m under the floor, with a dressed surround and two bars, lit at night as the others are.
+    Up the slope these windows run into the ground, as a semi-basement's do.
+  - In a town, a footing under a wall (`AppendFacedFooting`) carries that wall's facade frame, colour and flag, so the stone and the
+    semi-basement windows go on down to the ground, under a lifted floor or under a base that stands over a falling street.
+  - Under the ground none of it is seen.
+  - `--wallwhy` shows the flag (`flag 0.05`), the place and the walked ground under each ground floor.
 - `BuildingFootprint.SillBase(b, ground)` gives a door's first sill:
   - the floor, where the ground at the wall is within a stoop (`MaxStoopDrop` 0.9 m) of it;
   - otherwise the ground itself, never under `MinY`. This is a lower door where the ground falls away
     further, as before the lift.
   - Forcing every door to the floor left 3-4x the doors floating more than 15 cm.
+- **A shop unit steps down the street** (#2418, `BuildingFootprint.UnitSill`). On a sloped street the lift is one
+  level for the whole block, so further along a long facade the walk falls away; a unit's door took a stoop of up to
+  0.9 m (#2409) and was refused past it, leaving a block's downhill units blank (5 of 10 at Lausanne's Cité). Now a
+  unit whose walk lies more than a stoop under the floor puts its sill on that walk, down to a storey under the floor,
+  a stoop closing what is left: each unit on its own step, as old Lausanne's and Lutry's shops are.
+  - Its front (`UnitGlassTop`): the glass reaches up to the ground storey's ceiling, over that storey's windows,
+    until the unit has stepped so far (`StepUnderWindows`, about 2.2 m on a 3 m storey) that a standard front's fascia stays under the
+    ground storey's window sills (`GroundWindowSill`: the shader's 0.32 of the storey, less the sill stone); then a standard front, the plinth above it. A unit on the
+    floor or raised up the hill keeps the floor's glass, as before.
+  - `DoorOnWall` reads the wall at least 0.3 m over the solid's base, so a door stepped into the footing counts.
+  - Inside nothing changes: every entrance is level 0 in the interior's own space and the portal joins it to its sill,
+    so a unit's floor is its door's sill, each unit on its level, its links to its neighbours flat.
+  - Main doors keep `SillBase`: their wall runs are cut a metre over it (`CutAt`), so a lower main door is a wider change.
+  - `--why` notes each unit a step saved.
 - The interiors: `InteriorLayout.MinY = b.FloorY`. `Matches` compares against `FloorY`, so a plan made
   without the lift is rebuilt (plan version 42).
 
@@ -63,8 +88,12 @@ The doors floating more than 15 cm stay about where they were: 3 / 4 / 13 / 19 b
   mean lift.
 
 `--ground-at E,N` dumps every building within 30 m: its base, top, storeys, the walk at its base corners,
-and each door's sill against the raw, walked and drawn ground. Doors that `DoorWarden.Openable` drops are
-marked DROPPED.
+and each door's sill against the raw, walked and drawn ground, with its own `--at E,N` and outward. Doors that
+`DoorWarden.Openable` drops are marked DROPPED. It flags a building the point lies inside and gives the nearest spot
+1.5 m clear of every solid (#2532: two of the street-look audit's village spots stood inside a house, which drew its
+own door from behind, free-standing on the grass, with the walls culled). Last, the cover within 25 m as the tile has
+it and as the game draws it (village yards), each class with its points over 15 % and 30 % slope (`--ground-drawn`:
+the slope with the road blend).
 
 ## Not here
 

@@ -6,10 +6,12 @@
   must be the canton's (`gwr_vs` for Riddes); the VD file matches 0 of 1,159 buildings and
   classifies everything Other. See `tools/gwr-classify-gklas-gkat`.
 - **Facade** (`BuildingMeshBuilder`, `ps1_building.gdshader`): sheet-metal grey walls (0.66, in
-  the range of the other kinds), no window grid, a **sign** over the door (a workshop-blue board
-  with a light face, `garage_sign`, plain paint by day and lit at night like a window) and a
+  the range of the other kinds), no window grid, a painted lintel band over the door (the
+  workshop-blue board with a blank light face is gone since #2422: GKLAS 1242 is mostly private
+  garages and sheds, and a board with no word read as a shop's blank sign; a play shop's or a
+  bank's name goes on its own plate, `Interiors.BankSigns`) and a
   0.5 m **painted stripe** under the eave (`garage_stripe`, rust red, shaded like the wall), which
-  still reads as a line across the valley. Flags ride in UV2.y: 1 = sign face, 2 = garage wall
+  still reads as a line across the valley. Flags ride in UV2.y: 1 = sign face (unused since #2422), 2 = garage wall
   (then UV = metres along/up and UV2.x = eave height).
   **Never magenta, never a magenta/black chequer**: the first version (near-black wall, hot-pink
   neon sign, pink/black chequer band) read in game exactly like an engine's missing-texture

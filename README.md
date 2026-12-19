@@ -341,8 +341,8 @@ godot --path . -- --probe lv95E,lv95N,seconds
 
 ## Where the source data comes from
 
-All of it is swisstopo / federal open data, free to use with attribution, except the optional
-OpenStreetMap overlay (ODbL, below); see [Licenses](#licenses).
+All of it is swisstopo / federal open data, free to use with attribution, except
+OpenStreetMap (ODbL, below): an optional overlay, and lists embedded in the game; see [Licenses](#licenses).
 
 | Dataset                         | Contents                                                                                               | Source                                                      |
 | ------------------------------- | ------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------- |
@@ -354,8 +354,9 @@ OpenStreetMap overlay (ODbL, below); see [Licenses](#licenses).
 | **swissALTIRegio**              | 10 m terrain incl. border areas, averaged to 500 m for the generated terrain (`tools/swiss_relief.py`) | STAC `ch.swisstopo.swissaltiregio` (one overview read)      |
 | **OpenStreetMap** (optional)    | one-way, lanes, width, sidewalks, cycleways, turn lanes on roads (`--layers osm`); airport stands, aprons, runways (`--airports`); ski slopes (`--layers pistes`) | Geofabrik `switzerland-YYMMDD.osm.pbf`                      |
 
-The OpenStreetMap overlay is © OpenStreetMap contributors, available under the
-[Open Database License](https://www.openstreetmap.org/copyright) (ODbL). Road tiles built with it
+The OpenStreetMap data is © OpenStreetMap contributors, available under the
+[Open Database License](https://www.openstreetmap.org/copyright) (ODbL). The lists embedded in the game (venues, shops, castles,
+street trees, farm buyers, shooting ranges) hold OSM data and are under the ODbL in every build. Road tiles built with it
 and slope tiles (`pistes_E_N.pst`) are a derived database: if they are ever distributed, they must be offered under the ODbL too
 (`docs/notes/tools/osm-odbl-licence.md`). The in-game **Settings > About** tab lists every source.
 
@@ -583,6 +584,8 @@ changing the formats, the shaders, or anything that has to line up with the terr
     (swissALTI3D, swissALTIRegio, swissTLM3D, swissBUILDINGS3D).
   - Building register: **Source: Federal Statistical Office (FSO), GWR**.
   - Cycle routes: **Source: ASTRA / SwitzerlandMobility**.
+  - Venues, shops, castles, street trees, farm buyers, shooting range names, and the optional road and slope overlay:
+    **© OpenStreetMap contributors**, under the ODbL 1.0.
   - Optional French border data: **Source: IGN, BD TOPO®**, under Licence Ouverte 2.0.
 - No image, audio, font or model assets are bundled; everything is generated in code.
 

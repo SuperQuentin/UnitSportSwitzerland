@@ -77,8 +77,11 @@ public class RegionTrafficTests(SignalTestRegionFixture region) : IClassFixture<
             Assert.Single(g);
         // no two car endpoints on one spot: a stretch between two lights has each junction's endpoint, apart
         var cars = endpoints.Where(x => x.Mode == EndpointMode.Car).ToList();
+        // (#2381: a generator only beside a destination only may share a spot: a motorway's two carriageways, one coming in to an
+        // exit, the other going out from an entrance)
         for (int i = 0; i < cars.Count; i++)
             for (int k = i + 1; k < cars.Count; k++)
+                if (cars[i].Generates && cars[k].Generates || cars[i].Destination && cars[k].Destination)
                 Assert.True(Math.Sqrt(Math.Pow(cars[i].E - cars[k].E, 2) + Math.Pow(cars[i].N - cars[k].N, 2)) > 5, $"{cars[i].Junction} {cars[i].Arm} on {cars[k].Junction} {cars[k].Arm}");
         // J5a and J5b, 100 m apart: no endpoint on the stretch between them, and J5a's west generator sends cars on through J5b
         var j5a = region.Junction("J5a");
@@ -93,6 +96,30 @@ public class RegionTrafficTests(SignalTestRegionFixture region) : IClassFixture<
         // walkers in pairs over each crossing, trams at the tram lines' ends
         Assert.Contains(endpoints, x => x.Mode == EndpointMode.Walker && x.Junction == region.Junction("J7").Name);
         Assert.True(endpoints.Count(x => x.Mode == EndpointMode.Tram && x.Generates) >= 3);
+    }
+
+    [Fact]
+    public void The_parclos_endpoints_stand_outside_the_interchange()
+    {
+        // #2381, the user: "only put destinations and generator outside of the interchange": every parclo endpoint (the terminals'
+        // arms and the free turns) past the ramps' far ends, none on the bridge, a ramp or a loop
+        // (#2488: the Ontario zone's parclo A4 too, each from its own centre)
+        var all = TrafficEndpointsFile.Read(Path.Combine(region.Dir, TrafficEndpointsFile.FileName));
+        foreach (var (prefix, ce, cn) in new[] { ("J", SignalTestRegion.ParcloE, SignalTestRegion.ParcloN),
+                     (SignalTestRegion.OntarioPrefix, SignalTestRegion.OntarioParcloE, SignalTestRegion.OntarioFreewayN) })
+        {
+            var parclo = all.Where(x => x.Mode == EndpointMode.Car && x.Junction.Contains("parclo") && x.Junction.StartsWith(prefix, StringComparison.Ordinal)).ToList();
+            Assert.True(parclo.Count >= 8, $"{prefix}: {parclo.Count} parclo endpoints");
+            foreach (var x in parclo)
+            {
+                double fromCentre = Math.Max(Math.Abs(x.E - ce), Math.Abs(x.N - cn));
+                Assert.True(fromCentre > 340, $"{x.Junction} {x.Arm} at {x.E:F0},{x.N:F0}: {fromCentre:F0} m from the interchange's centre");
+            }
+            // the free turns' cars go on to the motorway: each loop and right-turn ramp has a destination, fed by the street's generators
+            Assert.Equal(4, parclo.Count(x => x.Arm.StartsWith("free turn", StringComparison.Ordinal)));
+            Assert.All(parclo.Where(x => x.Arm.StartsWith("free turn", StringComparison.Ordinal)),
+                d => Assert.Contains(parclo, g => g.Generates && g.Shares.Any(s => s.To == d.Id)));
+        }
     }
 
     [Fact]
@@ -269,6 +296,18 @@ public class LaneChoiceTests
         Assert.Equal(1, LaneChoice.Pick([(3f, 2), (6f, 2)], SignalMoves.Right, 0));
         // the left lane two cars longer: the right one after all
         Assert.Equal(1, LaneChoice.Pick([(3f, 4), (6f, 2)], SignalMoves.Left, 0));
+    }
+
+    [Fact]
+    public void A_car_keeps_its_lane_unless_the_other_is_clearly_shorter()
+    {
+        // #2381 (the user: "lots of traffic on the bridge caused by cars changing lanes randomly"): driving in the left lane (3 m)
+        Assert.Equal(0, LaneChoice.Pick([(3f, 2), (6f, 0)], SignalMoves.None, 0, current: 3f));
+        Assert.Equal(1, LaneChoice.Pick([(3f, 2), (6f, 0)], SignalMoves.None, 0, current: 6f));
+        // three cars more than the other lane's queue (StayCars a lane): over it goes
+        Assert.Equal(1, LaneChoice.Pick([(3f, 4), (6f, 0)], SignalMoves.None, 0, current: 3f));
+        // a car turning right next moves over toward its side early instead of staying
+        Assert.Equal(2, LaneChoice.Pick([(3f, 0), (6f, 0), (9f, 0)], SignalMoves.Right, 0, current: 3f));
     }
 
     [Fact]

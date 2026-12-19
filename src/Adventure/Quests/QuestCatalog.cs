@@ -26,7 +26,7 @@ public sealed class QuestCatalog : IQuestSource
     public static readonly string[] UnlockKinds = { "reveal", "travel", "stamina", "rep" };
 
     /// <summary>The plans a step may need (<see cref="Step.Plan"/>).</summary>
-    public static readonly string[] KnownPlans = { "places", "rewards", "navigation", "stamina", "versteckis", "errands" };
+    public static readonly string[] KnownPlans = { "places", "rewards", "navigation", "stamina", "versteckis", "errands", "story" };
 
     /// <summary>
     /// The POIs the starter quests name, canonical (<c>&lt;tag&gt;:&lt;slug&gt;.&lt;hash&gt;</c>: the hash comes from the

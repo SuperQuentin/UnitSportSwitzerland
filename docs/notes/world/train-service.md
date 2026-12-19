@@ -20,6 +20,11 @@ drives it: the trip's route through every switch, a stop at each board, rated pe
   the trip's arrivals and departures, names and tracks. `TrackPath.SetFollow(plan.Follow)` makes the path take the trip's
   next leg at every switch (the #71 switch choice is ignored while it does; the HUD says "route: the service's").
 
+- **Relief cards hold a trip** (#2394, `adventure/relief-driver`): `TrainService.Reserve` / `Unreserve` (server, replicated);
+  `IsTaken` counts a held trip (no AI copy, no other driver), `Take` refuses all but the holder, the holder's cab offers it
+  first at the card's stop (`TrainServiceOffer.Relief`, past its departure while held), the plan ends at the card's stop; a
+  hold not taken by the departure + 90 s lapses. The server raises `TrainService.Driven` per sheet (`ServiceSheet.LineIndex`).
+
 ## Driving and rating (the driving peer)
 
 - `FootPlayer.ServiceStep` each tick: where the head is along the plan (`Along`, NaN off it: "off the route"), the distance

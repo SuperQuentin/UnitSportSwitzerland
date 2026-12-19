@@ -108,6 +108,9 @@ public static partial class TileRewriter
     /// <summary>The two name blades' lower edges on their corner pole (Book 8 s. 8.3; Book 1B s. 12.3 with pedestrians: 2-3 m).</summary>
     internal const float BladeLower = 2.7f, BladeStep = 0.25f;
 
+    /// <summary>How far along its street a name-blade pole may stand from the junction before the corner is given up (#2440).</summary>
+    internal const double BladeMaxOut = 25;
+
     /// <summary>
     /// An old grid street (London's pre-1970 streets carry their utilities on wooden poles overhead; its post-war subdivisions are
     /// curved and buried): a local street whose pieces run this straight (chord over length) over at least <see cref="GridMinLength"/>.
@@ -151,19 +154,21 @@ public static partial class TileRewriter
     /// <summary>Counts of what the pass placed (the network report's line).</summary>
     public sealed class StreetLookStats
     {
-        public int Streets, WoodPoles, Lights, Hydrants, SpeedSigns, OneWaySigns, NamePoles, BusStopPoles, Bollards, Rejected;
+        public int Streets, WoodPoles, Lights, Hydrants, SpeedSigns, OneWaySigns, NamePoles, BusStopPoles, Bollards, Rejected, RampSigns, GuideSigns;
 
         /// <summary>Adds another run's counts (the cube stage's frames).</summary>
         public void Add(StreetLookStats o)
         {
             Streets += o.Streets; WoodPoles += o.WoodPoles; Lights += o.Lights; Hydrants += o.Hydrants; SpeedSigns += o.SpeedSigns;
             OneWaySigns += o.OneWaySigns; NamePoles += o.NamePoles; BusStopPoles += o.BusStopPoles; Bollards += o.Bollards; Rejected += o.Rejected;
+            RampSigns += o.RampSigns; GuideSigns += o.GuideSigns;
         }
 
         public override string ToString() => string.Create(CultureInfo.InvariantCulture,
             $"street look (#2242): {Streets:N0} streets, {WoodPoles:N0} wooden poles, {Lights:N0} steel lights, {Hydrants:N0} hydrants, "
             + $"{SpeedSigns:N0} MAXIMUM, {OneWaySigns:N0} ONE WAY, {NamePoles:N0} name poles, {BusStopPoles:N0} bus-stop poles, {Bollards:N0} bollards; "
-            + $"{Rejected:N0} spots refused (a carriageway or a building)");
+            + $"{Rejected:N0} spots refused (a carriageway or a building)")
+            + (RampSigns + GuideSigns > 0 ? string.Create(CultureInfo.InvariantCulture, $"; freeway (#2488): {RampSigns:N0} ramp signs, {GuideSigns:N0} guide signs") : "");
     }
 
     /// <summary>A point of a street's final pieces: where, which way the drawing runs there, the piece and how far along it.</summary>
@@ -173,11 +178,12 @@ public static partial class TileRewriter
     /// Places the block's street look (#2242) into <paramref name="props"/>, the lines frame's: see the class summary.
     /// <paramref name="names"/> is the lines tile's name table the blades index.
     /// </summary>
-    private static void PlaceStreetLook(List<StreetLine> streets, List<RoadSegment> allSegments, List<RoadPointProp> props, List<string> names,
-        StreetData? data, Footprints buildings, RulesProfile rules, StreetLookStats stats)
+    private static void PlaceStreetLook(List<StreetLine> streets, List<RoadSegment> allSegments, List<RoadJunction> junctions,
+        List<RoadPointProp> props, List<string> names, StreetData? data, Footprints buildings, RulesProfile rules, StreetLookStats stats)
     {
         if (streets.Count == 0) return;
-        var clear = new CarriagewayIndex(allSegments);
+        // the segments stop at the junction surfaces' edges: those surfaces are carriageway too (#2440)
+        var clear = new CarriagewayIndex(allSegments, junctions);
         double west = Plane.West(BlockFrame.Lines), north = Plane.North(BlockFrame.Lines);
         bool Free(double x, double z, double radius)
         {
@@ -264,10 +270,8 @@ public static partial class TileRewriter
                     {
                         if (Spot(points, atEnd ? length - OneWayIn : OneWayIn, right, FurnitureOut + 0.3) is not { } c || !Free(c.X, c.Z, 0.3)) continue;
                         // the plate faces out from the street on its side (-In); its arrow along the traffic, as the viewer sees it
-                        double fx = -c.InX, fz = -c.InZ, tx = c.DirX * s.OneWay, tz = c.DirZ * s.OneWay;
-                        // the viewer looks along -front: their right is (-fz, fx) in the frame (x east, z south)
-                        bool arrowRight = tx * -fz + tz * fx > 0;
-                        var v = (byte)(arrowRight ? OtmSignKind.OneWayRight : OtmSignKind.OneWayLeft);
+                        double fx = -c.InX, fz = -c.InZ;
+                        var v = (byte)OneWayArrow(fx, fz, c.DirX * s.OneWay, c.DirZ * s.OneWay);
                         Add(PointPropType.OtmSign, v, PropFlags.Solid, c.X, c.Y, c.Z, fx, fz, OtmSigns.Height(v));
                         stats.OneWaySigns++;
                     }
@@ -301,17 +305,10 @@ public static partial class TileRewriter
             var pb = Walk(second.Line.Pieces);
             // the end points and the outward directions of both streets
             var (ea, ua) = EndOf(pa, first.AtEnd);
-            var (_, ub) = EndOf(pb, second.AtEnd);
-            double ha = HalfOf(first.Line);
-            // the corner between them: out along a past b's half, over to b's side past a's half
-            double side = Math.Sign(ua.X * ub.Z - ua.Z * ub.X);
-            if (side == 0) continue;
-            // the perpendicular of a toward b
-            double px = -ua.Z * side, pz = ua.X * side;
-            if (px * ub.X + pz * ub.Z < 0) { px = -px; pz = -pz; }
-            double x = ea.X + ua.X * (FurnitureOut + 1.0) + px * (ha + FurnitureOut + 0.3);
-            double z = ea.Z + ua.Z * (FurnitureOut + 1.0) + pz * (ha + FurnitureOut + 0.3);
-            if (!free(x, z, 0.3)) continue;
+            var (eb, ub) = EndOf(pb, second.AtEnd);
+            if (NameBladeCorner(ea.X, ea.Z, ua.X, ua.Z, eb.X, eb.Z, ub.X, ub.Z, HalfOf(first.Line), HalfOf(second.Line)) is not { } corner
+                || !free(corner.X, corner.Z, 0.3)) continue;
+            var (x, z, px, pz) = corner;
             double y = ea.Y + KerbOf(first.AtEnd ? first.Line.Pieces[^1] : first.Line.Pieces[0]);
             int ia = NameIndex(names, first.Line.Name!), ib = NameIndex(names, second.Line.Name!);
             var blade = (byte)OtmSignKind.StreetName;
@@ -323,6 +320,29 @@ public static partial class TileRewriter
                 (float)Math.Atan2(-qx, -qz), BladeLower + BladeStep + OtmSigns.BladeHeight));
             stats.NamePoles++;
         }
+    }
+
+    /// <summary>
+    /// A name-blade pole's corner between street a and street b at their junction (#2440): beside a past its half width, on b's
+    /// side, and out along a until it is past b's half too (a fixed step left it in a wide cross street's lanes). Each street is
+    /// its end point and its outward direction; null where the streets run straight on or no spot within
+    /// <see cref="BladeMaxOut"/> clears b. Returns the spot and a's perpendicular toward b.
+    /// </summary>
+    public static (double X, double Z, double PX, double PZ)? NameBladeCorner(double ax, double az, double uax, double uaz,
+        double bx, double bz, double ubx, double ubz, double halfA, double halfB)
+    {
+        double side = Math.Sign(uax * ubz - uaz * ubx);
+        if (side == 0) return null;
+        // the perpendicular of a toward b
+        double px = -uaz * side, pz = uax * side;
+        if (px * ubx + pz * ubz < 0) { px = -px; pz = -pz; }
+        double across = halfA + FurnitureOut + 0.3, needB = halfB + FurnitureOut + 0.3;
+        for (double along = FurnitureOut + 1.0; along <= BladeMaxOut; along += 0.25)
+        {
+            double x = ax + uax * along + px * across, z = az + uaz * along + pz * across;
+            if (Math.Abs(ubx * (z - bz) - ubz * (x - bx)) >= needB) return (x, z, px, pz);
+        }
+        return null;
     }
 
     private static int NameIndex(List<string> names, string name)
@@ -417,6 +437,15 @@ public static partial class TileRewriter
     /// <summary>
     /// The spot <paramref name="out_"/> behind the kerb at <paramref name="along"/>, on the drawing's right or left; null past either end.
     /// </summary>
+    /// <summary>
+    /// The ONE WAY plate whose arrow points along the traffic (<paramref name="tx"/>, <paramref name="tz"/>) as a viewer in front
+    /// of a plate facing (<paramref name="fx"/>, <paramref name="fz"/>) sees it, in the frame (x east, z south). The viewer looks
+    /// along -front, so their right is (fz, -fx), the game's sign frame (<c>RoadSignBuilder.Frame</c>). #2438: this was
+    /// (-fz, fx), their left, and every Ontario ONE WAY arrow pointed against the traffic (Queens Avenue in London).
+    /// </summary>
+    public static OtmSignKind OneWayArrow(double fx, double fz, double tx, double tz) =>
+        tx * fz - tz * fx > 0 ? OtmSignKind.OneWayRight : OtmSignKind.OneWayLeft;
+
     private static SideSpot? Spot(List<StreetPoint> points, double along, bool right, double out_)
     {
         if (points.Count < 2 || along < 0 || along > points[^1].T) return null;
@@ -460,8 +489,28 @@ public static partial class TileRewriter
         private const double Cell = 20;
         private readonly Dictionary<(int, int), List<(double AX, double AZ, double BX, double BZ, double Half)>> _cells = new();
 
-        public CarriagewayIndex(List<RoadSegment> segments)
+        private readonly Dictionary<(int, int), List<(double AX, double AZ, double BX, double BZ, double CX, double CZ)>> _surfaces = new();
+
+        public CarriagewayIndex(List<RoadSegment> segments, List<RoadJunction>? junctions = null)
         {
+            // the junction surfaces' triangles (ground level, car roads): a spot on or near one is in the junction
+            foreach (var j in junctions ?? [])
+            {
+                if (j.Layer != 0 || !PriorityPlanner.IsCarRoad(j.Class)) continue;
+                var v = j.Vertices;
+                for (int t = 0; t + 2 < j.Indices.Length; t += 3)
+                {
+                    int a = j.Indices[t] * 3, b = j.Indices[t + 1] * 3, c = j.Indices[t + 2] * 3;
+                    var tri = (v[a], v[a + 2], v[b], v[b + 2], v[c], v[c + 2]);
+                    int x0 = (int)Math.Floor((Math.Min(tri.Item1, Math.Min(tri.Item3, tri.Item5)) - SurfaceReach) / Cell);
+                    int x1 = (int)Math.Floor((Math.Max(tri.Item1, Math.Max(tri.Item3, tri.Item5)) + SurfaceReach) / Cell);
+                    int z0 = (int)Math.Floor((Math.Min(tri.Item2, Math.Min(tri.Item4, tri.Item6)) - SurfaceReach) / Cell);
+                    int z1 = (int)Math.Floor((Math.Max(tri.Item2, Math.Max(tri.Item4, tri.Item6)) + SurfaceReach) / Cell);
+                    for (int cx = x0; cx <= x1; cx++)
+                        for (int cz = z0; cz <= z1; cz++)
+                            (_surfaces.TryGetValue((cx, cz), out var l) ? l : _surfaces[(cx, cz)] = []).Add(tri);
+                }
+            }
             foreach (var s in segments)
             {
                 if (!PriorityPlanner.IsCarRoad(s.Class) || s.PointCount < 2) continue;
@@ -479,8 +528,14 @@ public static partial class TileRewriter
             }
         }
 
+        /// <summary>How far round a junction surface's edge a spot still counts as on it (m): the props' radii and a margin.</summary>
+        private const double SurfaceReach = 1.5;
+
         public bool IsClear(double x, double z, double radius)
         {
+            if (_surfaces.TryGetValue(((int)Math.Floor(x / Cell), (int)Math.Floor(z / Cell)), out var tris))
+                foreach (var (ax, az, bx, bz, cx, cz) in tris)
+                    if (TriangleDistance(x, z, ax, az, bx, bz, cx, cz) < Math.Min(radius + 0.2, SurfaceReach)) return false;
             if (!_cells.TryGetValue(((int)Math.Floor(x / Cell), (int)Math.Floor(z / Cell)), out var list)) return true;
             foreach (var (ax, az, bx, bz, half) in list)
             {
@@ -490,6 +545,24 @@ public static partial class TileRewriter
                 if (d < half + radius + 0.2) return false;
             }
             return true;
+        }
+
+        /// <summary>A point's distance to a triangle (0 inside it).</summary>
+        internal static double TriangleDistance(double x, double z, double ax, double az, double bx, double bz, double cx, double cz)
+        {
+            double d1 = (x - bx) * (az - bz) - (ax - bx) * (z - bz);
+            double d2 = (x - cx) * (bz - cz) - (bx - cx) * (z - cz);
+            double d3 = (x - ax) * (cz - az) - (cx - ax) * (z - az);
+            bool neg = d1 < 0 || d2 < 0 || d3 < 0, pos = d1 > 0 || d2 > 0 || d3 > 0;
+            if (!(neg && pos)) return 0;
+            return Math.Min(Edge(x, z, ax, az, bx, bz), Math.Min(Edge(x, z, bx, bz, cx, cz), Edge(x, z, cx, cz, ax, az)));
+        }
+
+        private static double Edge(double x, double z, double ax, double az, double bx, double bz)
+        {
+            double dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz;
+            double t = l2 < 1e-12 ? 0 : Math.Clamp(((x - ax) * dx + (z - az) * dz) / l2, 0, 1);
+            return Math.Sqrt(Sq(x - ax - dx * t) + Sq(z - az - dz * t));
         }
     }
 }
