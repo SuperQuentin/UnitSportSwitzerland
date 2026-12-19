@@ -15,6 +15,7 @@ touches its topic; search with `grep -ril <word> docs/notes/ui`.
 - `style-guide` — How any HUD/panel adopts the menu look: theme the root Control, glass panel sizes, text colours/sizes, selection rows, outlined floating text, PR checklist (example: `Core/ChatUi`)
 - `touch-ui` — Finger-sized menus on a phone (#2173): `GameShell.TouchUnitMm` millimetre scale, `UiTheme.Touchify`, `UiKit.Touch`, safe-area inset of the menu root
 - `ux-guidelines` — **Read before any UI work** (menus, HUDs, popups, VR panels): placement conventions, PC/touch/gamepad/VR rules, spacing and size tokens, states, navigation, safety, accessibility, self-review checklist
+- `motion` — `UiMotion` (#1831): spring Open, quick Close, Press squash, Pop, SlideTo, Stagger; tweens only, never delays input, Reduce motion / VR = 0.1 s fade, re-entrant; pages opt in with `Screen.Springy` (the pause menu), `--motioncheck`
 - `ui-theme-panels` — HUD panels via `UiTheme.Flat`/`GlassPanel`, titles `UiTheme.Title`, "press E" lines `UiTheme.Prompt`, amber `UiTheme.Amber`: no hand-built `StyleBoxFlat`, no amber literal
 - `loading` — Loading screen: real stages from `ClientWorld.Stage`, `ChunkManager.ProgressNear`, joke lines, Cancel; failure goes back with the reason
 - `map-projection` — In-game maps on the oblique stereographic at the view (#1514, G2 C5): `MapProjection` (EPSG 9809), `EarthMapView` (adventure map; LV95 data through the fit at the centre, sub-pixel), BR maps and slope map true north up; MapSetup keeps LV95
