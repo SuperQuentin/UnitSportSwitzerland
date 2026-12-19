@@ -7,6 +7,15 @@ Something to retest over and over belongs in the playtest suite instead (`tools/
 
 Format: `- [ ] what to do → what should happen` under the feature's heading, with its PR.
 
+## Touch UI ([#2173](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2173))
+
+On a real phone, landscape (the PR was only checked on desktop `--mobile`).
+- [ ] Title, Settings (every tab), Multiplayer, Solo, Character → every button, tab, dropdown row and toggle is hit with a thumb on the first try; text reads at arm's length.
+- [ ] Slider (volume) → drag with a thumb; the grabber is easy to grab and the page still scrolls by dragging the rest of the row.
+- [ ] A phone with a notch / punch-hole → no menu content under it or the gesture bar (safe area).
+- [ ] Multiplayer list → server name and ping are readable, star / edit / remove are separate targets.
+- [ ] Settings and Multiplayer are not cramped: note any page that needs too much scrolling or any text still too small (#2173).
+
 ## Saved looks in the Character menu (PR [#2551](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2551), [#2550](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2550))
 
 Character menu (P on foot, or Start › Character), Look tab, scroll to "Saved looks":

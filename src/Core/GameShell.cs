@@ -81,8 +81,36 @@ public partial class GameShell : Node
     /// </summary>
     private bool _meteredAsked;
 
-    /// <summary>The menus' size on a phone, over the desktop's (#63): 38 px buttons become about 7 mm on a 6" screen.</summary>
-    public const float MobileUiScale = 1.15f;
+    /// <summary>
+    /// On a touch screen one canvas unit is this many millimetres (#2173): a 15-unit body text is 2.25 mm tall (14 dp), and
+    /// the theme's touch margins make every button 50 units, 7.5 mm, at any density. A desktop <c>--mobile</c> run counts the
+    /// window as a <see cref="TouchLayout.PhoneHeightMm"/> tall phone, as the touch overlay does.
+    /// </summary>
+    public const float TouchUnitMm = 0.15f;
+
+    /// <summary>The root's content scale on a touch screen: pixels per canvas unit, from the screen's density (the stretch is off).</summary>
+    public static float TouchScaleFor(Window root)
+    {
+        float dpi = OS.HasFeature("mobile") ? DisplayServer.ScreenGetDpi() : 0;
+        float pxPerMm = dpi >= 100 ? dpi / 25.4f : Mathf.Max(1, root.Size.Y) / TouchLayout.PhoneHeightMm;
+        return Mathf.Clamp(pxPerMm * TouchUnitMm, 1f, 4f);
+    }
+
+    /// <summary>The menus' root inside the display's safe area (a phone's cut-out and system bars); a desktop run has none.</summary>
+    private void ApplySafeInsets()
+    {
+        var root = GetTree().Root;
+        var area = DisplayServer.GetDisplaySafeArea();
+        var win = (Vector2)DisplayServer.WindowGetSize();
+        float k = Mathf.Max(0.01f, root.ContentScaleFactor);
+        bool known = OS.HasFeature("mobile") && area.Size.X > 0 && area.Size.Y > 0;
+        var lt = known ? (Vector2)area.Position / k : Vector2.Zero;
+        var rb = known ? (win - (Vector2)area.End) / k : Vector2.Zero;
+        _menuRoot.OffsetLeft = Mathf.Max(0, lt.X);
+        _menuRoot.OffsetTop = Mathf.Max(0, lt.Y);
+        _menuRoot.OffsetRight = -Mathf.Max(0, rb.X);
+        _menuRoot.OffsetBottom = -Mathf.Max(0, rb.Y);
+    }
 
     public static bool UseTitle(string[] args)
     {
@@ -121,7 +149,13 @@ public partial class GameShell : Node
         Instance = this;
         // a phone: fingers, not a pointer, so every menu a size up (#63; the canvas shrinks to match,
         // and the touch overlay lays out on what is left)
-        if (Platform.IsTouch) GetTree().Root.ContentScaleFactor = MobileUiScale;
+        if (Platform.IsTouch)
+        {
+            var root = GetTree().Root;
+            root.ContentScaleMode = Window.ContentScaleModeEnum.Disabled;
+            root.ContentScaleFactor = TouchScaleFor(root);
+            root.SizeChanged += () => root.ContentScaleFactor = TouchScaleFor(root);
+        }
         Audio.SfxBus.Ensure();
         PlayerInput.Install(GetParent());
         // VR (#186) before any menu or camera exists, so the title is in the headset too
@@ -139,6 +173,12 @@ public partial class GameShell : Node
         _menuRoot = new Control { Name = "Root", Theme = UiTheme.Get(), MouseFilter = Control.MouseFilterEnum.Ignore };
         _menuRoot.SetAnchorsPreset(Control.LayoutPreset.FullRect);
         _menuLayer.AddChild(_menuRoot);
+        if (Platform.IsTouch)
+        {
+            // the notch and the gesture bar are not the menus' ground (#2173)
+            ApplySafeInsets();
+            GetTree().Root.SizeChanged += ApplySafeInsets;
+        }
 
         _loading = new LoadingScreen();
         _loading.CancelRequested += CancelLoading;
