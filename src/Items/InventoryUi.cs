@@ -71,6 +71,7 @@ public partial class InventoryUi : CanvasLayer
     private ItemId _lastHeld = (ItemId)(-1);
     private Label _toast = null!;
     private float _toastTimer;
+    private const float ToastBottom = -14 - SlotPx - 56;
     private PanelContainer _readoutPanel = null!;
     private Label _readout = null!;
     private ColorRect _flash = null!;
@@ -266,7 +267,7 @@ public partial class InventoryUi : CanvasLayer
         Inv.HandChanged += PulseHotbar;
 
         _heldName = CentredLabel(UiTheme.FontBody + 1, -14 - SlotPx - 28, UiTheme.Text);
-        _toast = CentredLabel(UiTheme.FontBody, -14 - SlotPx - 56, new Color(1f, 0.92f, 0.7f));
+        _toast = CentredLabel(UiTheme.FontBody, ToastBottom, new Color(1f, 0.92f, 0.7f));
 
         _readoutPanel = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Ignore, Visible = false, Theme = UiTheme.Get() };
         _readoutPanel.AddThemeStyleboxOverride("panel", UiTheme.GlassPanel(0.78f, 10, 10));
@@ -1205,6 +1206,8 @@ public partial class InventoryUi : CanvasLayer
         _heldName.Modulate = new Color(1, 1, 1, Mathf.Clamp(_heldNameTimer / 0.4f, 0f, 1f));
         _toastTimer -= dt;
         _toast.Visible = PlayerPresent;
+        float bottom = Mathf.Min(ToastBottom, -Adventure.Story.StoryDialogue.Covers - 8);   // over an open story dialogue, never across it
+        if (_toast.OffsetBottom != bottom) { _toast.OffsetTop = bottom - 24; _toast.OffsetBottom = bottom; }
         _toast.Modulate = new Color(1, 1, 1, Mathf.Clamp(_toastTimer / 0.5f, 0f, 1f));
         if (_flash.Color.A > 0)
         {

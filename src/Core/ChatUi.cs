@@ -367,9 +367,12 @@ public partial class ChatUi : CanvasLayer
     /// inside its margin, their last line just above the input. Opening the chat then only adds
     /// the glass and the box behind lines that stay where they were.
     /// </summary>
+    private float _feedOver;
+
     private void AlignFeed()
     {
-        float bottom = PanelBottom - PanelMargin - _input.GetCombinedMinimumSize().Y - ColumnGap;
+        _feedOver = Adventure.Story.StoryDialogue.Covers;
+        float bottom = Mathf.Min(PanelBottom - PanelMargin - _input.GetCombinedMinimumSize().Y - ColumnGap, -_feedOver - ColumnGap);
         _feed.OffsetLeft = Left + PanelMargin;
         _feed.OffsetRight = Left + Width - PanelMargin;
         _feed.OffsetBottom = bottom;
@@ -1327,6 +1330,8 @@ public partial class ChatUi : CanvasLayer
 
     public override void _Process(double delta)
     {
+        // the floating lines stay over an open story dialogue (#2564), never across its text
+        if (_feedOver != Adventure.Story.StoryDialogue.Covers) AlignFeed();
         if (_hintView != null)
         {
             if (!IsInstanceValid(_hintView)) _hintView = null;

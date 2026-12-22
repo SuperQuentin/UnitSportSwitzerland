@@ -40,6 +40,7 @@ public sealed partial class StoryDialogue : CanvasLayer
     private PanelContainer _root = null!;
     private Label _name = null!, _echo = null!, _text = null!, _hint = null!;
     private Button _skip = null!;
+    private Control _head = null!;
     private StorySpeech _speech = null!;
 
     private Mode _mode;
@@ -80,6 +81,10 @@ public sealed partial class StoryDialogue : CanvasLayer
     public bool AnswersOpen => _ready && Leads && _run?.Asks == true && GameClock.Now >= _answersAt;
     public StorySpeech Speech => _speech;
 
+    /// <summary>The panel's top over the bottom of the screen while it is open, else 0: the floating chat lines and messages stay above it.</summary>
+    public static float Covers => Instance is { IsOpen: true } d ? d._covers : 0;
+    private float _covers;
+
     // ---- life -------------------------------------------------------------------------------------------------
 
     public override void _EnterTree() => Instance = this;
@@ -94,7 +99,7 @@ public sealed partial class StoryDialogue : CanvasLayer
         col.MouseFilter = Control.MouseFilterEnum.Pass;
         _root.AddChild(col);
 
-        var head = UiKit.HBox(8);
+        var head = _head = UiKit.HBox(8);
         head.MouseFilter = Control.MouseFilterEnum.Pass;
         _name = UiKit.Text("", UiTheme.FontBody, UiTheme.Story, bold: true);
         _name.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
@@ -372,6 +377,7 @@ public sealed partial class StoryDialogue : CanvasLayer
         var b = _scene!.Beats[beat];
         _said = Worded(b.Text);
         _name.Text = b.Speaker == StoryScene.You ? HostName : StoryCast.Get(b.Speaker)?.Name ?? "";
+        _head.Visible = _name.Text.Length > 0 || Leads && b.Options.Length == 0;   // a bare choice has no name and nothing to skip
         _text.Text = _said;
         _text.VisibleCharacters = 0;
         _ready = false;
@@ -418,7 +424,7 @@ public sealed partial class StoryDialogue : CanvasLayer
             Mode.Captions => "",
             Mode.Watches => asks ? $"{HostName} decides" : $"{HostName} leads this talk",
             _ when armed => InputHints.Touch ? "Tap Skip again to skip" : $"{BackLabel} again to skip",
-            _ when asks => InputHints.Touch ? "Tap an answer" : InputHints.Pad ? $"[{InputHints.Button(JoyButton.A)}] Answer" : "[1-3] Answer",
+            _ when asks => InputHints.Touch ? "Tap an answer" : InputHints.Pad ? $"[{InputHints.Button(JoyButton.A)}] Answer" : $"[1-{_answers.Count(b => b.Visible)}] Answer",
             _ when InputHints.Touch => "Tap to go on",
             _ => $"{InputHints.Prompt(PlayerInput.InteractMount, "Go on")}    {BackLabel} Skip",
         };
@@ -474,6 +480,7 @@ public sealed partial class StoryDialogue : CanvasLayer
             Shut();
             return;
         }
+        _covers = _root.GetViewportRect().Size.Y - _root.Position.Y;
         if (now < _nextCheck) return;
         _nextCheck = now + 0.25;
         if (Leads && Carried()) Leave();
@@ -510,7 +517,12 @@ public sealed partial class StoryDialogue : CanvasLayer
             ? k.Keycode switch { Key.Key1 or Key.Kp1 => 1, Key.Key2 or Key.Kp2 => 2, Key.Key3 or Key.Kp3 => 3, _ => 0 } : 0;
         if (n > 0) PickRow(n - 1);
         else if (e.IsActionPressed("ui_cancel")) Skip();
-        else if (_run!.Asks && _speech.Finished) return;   // the answers' own: the focus moves and presses them
+        else if (e.IsActionPressed(PlayerInput.RideMenu)) { }   // the travel menu waits for the end of the talk
+        else if (_run!.Asks && _speech.Finished)
+        {
+            // the answers' own keys pass (the focus moves and presses them); the interact key does not reach the world behind
+            if (!e.IsActionPressed(PlayerInput.InteractMount)) return;
+        }
         else if (e.IsActionPressed(PlayerInput.InteractMount) || e.IsActionPressed("ui_accept")
                  || XR.XrSession.Active && e is InputEventJoypadButton { Pressed: true, ButtonIndex: JoyButton.RightShoulder }) Advance();
         else return;

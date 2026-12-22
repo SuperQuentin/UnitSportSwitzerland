@@ -247,8 +247,8 @@ public partial class StoryCheck : ChatProbe
         Expect(panel.Line == "Was the journey all right?", $"E goes on ({panel.Line})");
         Expect(await Until(() => panel.AnswersOpen, 10) && panel.Answers.Count() == 2, $"the answers stand after the line ({string.Join(" | ", panel.Answers)})");
         if (Windowed) GD.Print($"{Log} shot {Shot("dialogue_answers")}");
-        Press(Key.E);
-        Expect(panel.Line == "Was the journey all right?", "E answers nothing");
+        bool kept = Press(Key.E) & Press(Key.R);
+        Expect(panel.Line == "Was the journey all right?" && kept, "E and R answer nothing, and do not reach the world behind");
         Press(Key.Key1);
         Expect(panel.Line.StartsWith("Isn't it?") && panel.Echo.Contains("What a view"), $"1 answers: her branch, the answer over it ({panel.Echo})");
         Expect(await Until(() => panel.Speech.Finished, 10), "she says it");
@@ -258,10 +258,13 @@ public partial class StoryCheck : ChatProbe
         Expect(!panel.IsOpen && !UiFocus.TextEntryActive, "the panel is gone, the body free");
     }
 
-    private void Press(Key key)
+    /// <summary>Presses and lets go of a key; true when something took the press.</summary>
+    private bool Press(Key key)
     {
         GetViewport().PushInput(new InputEventKey { Keycode = key, PhysicalKeycode = key, Pressed = true });
+        bool taken = GetViewport().IsInputHandled();
         GetViewport().PushInput(new InputEventKey { Keycode = key, PhysicalKeycode = key, Pressed = false });
+        return taken;
     }
 
     private static bool Has(string key) => Story.PhasedFor(Local).Any(a => a.Key == key) && Story.Shown.ContainsKey(key);
