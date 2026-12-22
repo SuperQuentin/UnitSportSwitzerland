@@ -125,6 +125,9 @@ public partial class FurconStage : Node3D
 
     public override void _EnterTree() => Instance = this;
 
+    /// <summary>For checks that build a second stage: this one is the player's again.</summary>
+    public static void Restore(FurconStage stage) => Instance = stage;
+
     public override void _ExitTree()
     {
         if (Instance == this) Instance = null;

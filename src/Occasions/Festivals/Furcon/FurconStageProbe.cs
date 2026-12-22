@@ -70,7 +70,8 @@ public partial class FurconStageProbe : ChatProbe
     private bool Setup(out FurconStage? stage)
     {
         stage = null;
-        _hotel = FurconInsideProbe.Synthetic(Landmarks.Con[0], 50, 32, 21)!;
+        // --pturned: the real hotel's room, its stage at an end and facing along it
+        _hotel = CmdArgs.Has("--pturned") ? InteriorGenerator.BallroomAlone(22.5f, 11.1f, 6.72f) : FurconInsideProbe.Synthetic(Landmarks.Con[0], 50, 32, 21)!;
         if (_hotel == null || ConPlaces.StageOf(_hotel) is not { } s) { Fail("the hotel's plan has no stage"); return false; }
         _geo = s.Geo;
         _floor = s.Floor;
@@ -94,6 +95,26 @@ public partial class FurconStageProbe : ChatProbe
             each?.Invoke();
             svc.InsideStep(1);
         }
+    }
+
+    /// <summary>
+    /// The puppets' window can be seen by someone standing on the floor 6 m before the stage: the booth is drawn, and nothing of the plan (the room's walls, the
+    /// backdrop at the deck's back) is between their eyes and either puppet's place in it.
+    /// </summary>
+    private static bool ShowInSight(FurconStage stage, out string why)
+    {
+        why = "in sight";
+        if (stage.FindChild("PuppetBooth", true, false) is not Node3D { } booth || !booth.IsVisibleInTree()) { why = "no booth drawn"; return false; }
+        var g = stage.Geo;
+        foreach (string slot in new[] { "MurmelSlot", "ZottelSlot" })
+        {
+            var at = stage.ToLocal(((Node3D)booth.FindChild(slot, true, false)).GlobalPosition);
+            var (lx, lz) = g.ToLocal(at.X, at.Z);
+            // on the deck, before the backdrop (its cloth stands 8 cm off the back edge)
+            if (Math.Abs(lx) > g.Across / 2 || lz < -g.Depth / 2 + 0.08f || lz > g.Depth / 2) { why = FormattableString.Invariant($"{slot} is {lx:F1} across, {lz:F1} out on a stage of {g.Across:F1} x {g.Depth:F1} m"); return false; }
+            if (!stage.InRoom(stage.ToGlobal(new Vector3(at.X, at.Y - 1f, at.Z)))) { why = FormattableString.Invariant($"{slot} at plan {at.X:F1}, {at.Z:F1} is behind the room's wall"); return false; }
+        }
+        return true;
     }
 
     // ---- the check ------------------------------------------------------------------------------------
@@ -204,13 +225,26 @@ public partial class FurconStageProbe : ChatProbe
         Expect(svc.ShowStart > _fake && svc.ShowStart - _fake <= FurconService.ShowLead + 1, $"the server fixes the show's start a few seconds ahead ({svc.ShowStart - _fake:F0} s)");
         double start = svc.ShowStart;
         _fake = start - 2;
-        await Seconds(0.2);
+        await Seconds(0.3);
+        Expect(ShowInSight(stage, out string shut), $"before the start the booth stands in sight on the deck ({shut})");
         Expect(stage.ShowSeconds < 0 && stage.CurtainOpen == 0, "before the start the curtain is shut");
         _fake = start + 11;
         await Seconds(0.3);
         Expect(stage.PoseOf(Puppet.Zottel) == PuppetTimeline.Of(Puppet.Zottel, 11).Pose && stage.PoseOf(Puppet.Zottel) == PuppetPose.Hop, $"11 s in: Zottel hops ({stage.PoseOf(Puppet.Zottel)})");
         Expect(stage.PoseOf(Puppet.Murmel) == PuppetPose.Sleep && stage.CurtainOpen > 0.99f, $"Murmel sleeps, the curtain is open ({stage.PoseOf(Puppet.Murmel)}, {stage.CurtainOpen:F2})");
         Expect(await Until(() => FurconStageHud.Instance?.SubtitleText.Contains("Zottel") == true, 5), $"the subtitle says who speaks ({FurconStageHud.Instance?.SubtitleText})");
+        Expect(ShowInSight(stage, out string open), $"and the booth and both puppets' window are in sight from the floor ({open})");
+        // who comes in now sees it as it stands: the room is built for them in the middle of the show, and in the real hotel's the stage faces along the room (22 Dec 2026, note 8)
+        foreach (var late in new[] { _hotel, InteriorGenerator.BallroomAlone(22.5f, 11.1f, 6.72f) })
+        {
+            var holder = new Node3D { Position = Me!.GlobalPosition + Vector3.Up * 60 };
+            AddChild(holder);
+            var lateStage = FurconStage.AddTo(holder, late)!;
+            await Seconds(0.8);
+            Expect(ShowInSight(lateStage, out string seen) && lateStage.CurtainOpen > 0.99f, $"a player who comes in during the show sees the booth, the curtain open (stage turned {lateStage.Geo.Turns}: {seen})");
+            holder.Free();
+        }
+        FurconStage.Restore(stage);
         int voices = stage.VoicesPlayed;
         _fake = start + 25;
         await Seconds(0.3);
@@ -224,6 +258,8 @@ public partial class FurconStageProbe : ChatProbe
         Run(svc, (int)PuppetTimeline.Duration + 2);
         Expect(svc.ShowsFinished >= 1 && svc.ShowStamps == 1, $"watched to the end: the show's stamp ({svc.ShowStamps})");
         Expect(FestivalService.Instance.BatzenOf(Peer, FurconBrand.Id) - before == FurconService.ShowBatzen, $"+{FurconService.ShowBatzen} Batzen ({FestivalService.Instance.BatzenOf(Peer, FurconBrand.Id) - before})");
+        await Seconds(0.3);
+        Expect(ShowInSight(stage, out string after), $"after the show the booth stays for the next one ({after})");
         // a second show the same day: no second stamp
         Run(svc, (int)(FurconService.ShowBreak + FurconService.ShowLead) + 2);
         Run(svc, (int)PuppetTimeline.Duration + 5);
@@ -233,6 +269,8 @@ public partial class FurconStageProbe : ChatProbe
         svc.Tick();
         Run(svc, (int)(PuppetTimeline.Duration + FurconService.ShowBreak + 20));
         Expect(svc.ShowStart == 0, "after the item no show is on the books");
+        await Seconds(0.4);
+        Expect(!ShowInSight(stage, out _), "and the booth is off the stage");
 
         // ---- the parties ----------------------------------------------------------------------------------------
         om.OverrideDate(new DateOnly(2027, 10, 28));

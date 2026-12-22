@@ -19,7 +19,7 @@ public class FurconStageTests
     [InlineData(3)]
     public void The_stage_frame_round_trips_and_the_front_faces_the_way_it_says(int turns)
     {
-        var g = StageGeo.Of(12f, 7f, turns % 2 == 0 ? 8f : 4f, turns % 2 == 0 ? 4f : 8f, turns, 0.5f);
+        var g = StageGeo.Of(12f, 7f, 8f, 4f, turns, 0.5f);
         var (px, pz) = g.ToPlan(1.5f, 2.5f);
         var (lx, lz) = g.ToLocal(px, pz);
         Assert.Equal(1.5f, lx, 3);
@@ -31,6 +31,10 @@ public class FurconStageTests
         Assert.Equal(7f + fz * 3f, front.Z, 3);
         Assert.Equal(8f, g.Across);
         Assert.Equal(4f, g.Depth);
+        // the puppet booth stands on the deck, whichever way the stage faces: 1 m from its back edge
+        var booth = g.Booth;
+        Assert.Equal(12f - fx * 1f, booth.X, 3);
+        Assert.Equal(7f - fz * 1f, booth.Z, 3);
     }
 
     [Fact]
