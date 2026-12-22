@@ -18,6 +18,8 @@ public static class FlightZones
     public static DateTime Utc(CivilZone zone, DateOnly day, int minute)
     {
         int days = (int)Math.Floor(minute / 1440.0);
-        return zone.ToUtc(day.AddDays(days), (minute - days * 1440) / 60.0);
+        // hours in a double lose the last ticks: back to the whole minute
+        var t = zone.ToUtc(day.AddDays(days), (minute - days * 1440) / 60.0);
+        return new DateTime((t.Ticks + TimeSpan.TicksPerMinute / 2) / TimeSpan.TicksPerMinute * TimeSpan.TicksPerMinute, DateTimeKind.Utc);
     }
 }

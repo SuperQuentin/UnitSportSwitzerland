@@ -27,8 +27,9 @@ public static class FlightRules
 
     public static string Seller(string airline) => SoldBy.TryGetValue(airline, out var s) ? s : airline;
 
+    /// <summary>Freight and ad hoc charter operators: on the apron, never on a board.</summary>
     private static readonly HashSet<string> Freight = new(
-        "FDX UPS BCS DHK DAE GTI CLX CKS ABX BOX GEC SWN MPH TAY ABR SRR NPT AZG CJT MAL FXT".Split(' '), StringComparer.Ordinal);
+        "FDX UPS BCS DHK DAE GTI CLX CKS ABX BOX GEC SWN MPH TAY ABR SRR NPT AZG CJT MAL FXT KII FEX BYA PHX SRN BKA WGN KFS SWT".Split(' '), StringComparer.Ordinal);
 
     public static bool IsCargo(string airline) => Freight.Contains(airline);
 

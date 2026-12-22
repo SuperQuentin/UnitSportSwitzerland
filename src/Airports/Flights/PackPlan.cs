@@ -72,11 +72,11 @@ public sealed class PackPlan
         return $"{(s.In.Is ? 'A' : 'D')}{pack.Rows[l.Row].Callsign}.{pack.FirstDay.AddDays(l.Day):yyyyMMdd}";
     }
 
-    /// <summary>The aircraft on the ground at the pack's own time: what the next version must not move.</summary>
-    public Dictionary<string, Placement> Parked()
+    /// <summary>The aircraft on the ground now: what the next version must not move.</summary>
+    public Dictionary<string, Placement> Parked(DateTime now)
     {
         var d = new Dictionary<string, Placement>(StringComparer.Ordinal);
-        if (Cyclic || Pack.AsOf is not { } now) return d;
+        if (Cyclic) return d;
         double at = (Zone.ToLocal(now) - Pack.FirstDay.ToDateTime(TimeOnly.MinValue)).TotalMinutes;
         foreach (var s in AllStays)
         {

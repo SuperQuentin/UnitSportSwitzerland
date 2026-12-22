@@ -34,7 +34,6 @@ public sealed record AircraftKind(string Code, string Name, int Seats, StandSize
         Add("B190", "Beechcraft 1900", 19, StandSize.B, 1200, 900);
         Add("SW4", "Metroliner", 19, StandSize.B, 1200, 900);
         Add("JS41", "Jetstream 41", 29, StandSize.B, 1300, 900);
-        Add("PC12", "Pilatus PC-12", 9, StandSize.B, 800, 900);
         Add("C208", "Cessna Caravan", 9, StandSize.B, 700, 600);
         Add("SF34", "Saab 340", 34, StandSize.B, 1300, 1000);
         Add("SB20", "Saab 2000", 50, StandSize.C, 1400, 1500);

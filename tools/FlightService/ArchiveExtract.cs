@@ -8,7 +8,7 @@ using System.Threading.Channels;
 namespace UnitSport.FlightService;
 
 /// <summary>An airport to watch: its code and its reference point.</summary>
-public sealed record Watched(string Icao, double Lat, double Lon, double ElevationFeet)
+public sealed record Watched(string Icao, double Lat, double Lon, double ElevationFeet, string Zone = "Europe/Zurich")
 {
     /// <summary>Metres from the reference point (a flat-Earth distance: these are a few tens of km).</summary>
     public double Distance(double lat, double lon)
