@@ -16,7 +16,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 G = 9.81
 HEART = 1.15          # rails' centre to the rider's chest, m
 LENGTH = 1056.0
-MU, DRAG = 0.008, 2.4e-4   # rolling friction per load, air drag per metre (as CoasterTrain)
+MU, DRAG = 0.006, 1.8e-4   # rolling friction per load, air drag per metre (as CoasterTrain)
 TOP, LOOP = 38.0, 32.0
 TRAIN = 14.0
 CORKS = ((453.0, 15.0), (543.0, 14.0))     # the twisted horseshoe's two inversions: plan distance, rail height
@@ -111,7 +111,7 @@ def speeds(P, ps, F):
         i = (start + j) % N
         v = 2 * (e - G * zb[i])
         if sec['slow'][i] or (ps[i] < 14): v = 9.0; e = v / 2 + G * zb[i]
-        if sec['launch'][i] and 14 <= ps[i] and v < 27.8 ** 2: e += 11.2 * ds
+        if sec['launch'][i] and 14 <= ps[i] < 62: e += min(11.2 * ds, max(0, (27.78 ** 2 - v) / 2 + (MU * load[i] + DRAG * v) * ds))
         if sec['block'][i] and v > 81: e -= min(7.0 * ds, (v - 81) / 2)
         if sec['brakes'][i] and v > 9: e -= min(9.0 * ds, (v - 9) / 2)
         e -= (MU * load[i] + DRAG * max(v, 0)) * ds
@@ -129,7 +129,13 @@ STIFF = 3 * _d2.T @ _d2 + 25 * _d3.T @ _d3
 
 def inverted(ps): return ((ps > 203) & (ps < 252)) | np.any([np.abs(ps - c) < 16 for c, _ in CORKS], axis=0) | ((ps > ROLL[0] - 6) & (ps < ROLL[1] + 6))
 
-def frames(P, F, T, ps, prev=None):
+SIDE = 3.                  # against sideways force on the rows at the ends
+CAP = 3.5                  # the middle row's most, g: the front and back ones get a little more
+CORKG, CORKW = .4, 1.6     # the corkscrews: how firmly turned over, how smoothly
+ROWS = 3   # nodes from the middle row to the front and the back ones
+def ends(v2): return np.roll(v2, ROWS), np.roll(v2, -ROWS)
+
+def frames(P, rows, T, ps):
     """The rider's up along the track: least sideways force, with the roll rate and its change kept low."""
     # a base frame carried along without twist; the bank is an angle on it
     B = np.empty((N, 3)); b = np.array([0, 0, 1.]) - T[0] * T[0, 2]; B[0] = b / np.linalg.norm(b)
@@ -137,8 +143,11 @@ def frames(P, F, T, ps, prev=None):
         b = B[i-1] - T[i] * (B[i-1] @ T[i]); B[i] = b / np.linalg.norm(b)
     S = np.cross(T, B)          # the base frame's left... of travel is -S? T x B points left for B up
     S = np.cross(B, T)          # right of travel
-    fu, fr = (F * B).sum(1), (F * S).sum(1)
-    raw = np.arctan2(fr, fu); mag = np.hypot(fr, fu) / G
+    # the angle with the least sideways over the front, middle and back rows together (a principal axis: known but for
+    # half a turn, which their mean force settles)
+    fu, fr = np.array([(F * B).sum(1) for F in rows]) / G, np.array([(F * S).sum(1) for F in rows]) / G
+    a, b = 2 * (fu * fr).sum(0), (fu ** 2 - fr ** 2).sum(0); raw = .5 * np.arctan2(a, b); mean = np.arctan2(fr.sum(0), fu.sum(0))
+    raw += np.pi * np.round((mean - raw) / np.pi); mag = np.sqrt(np.hypot(a, b) / len(rows))
     flat = np.arctan2(S[:, 2], B[:, 2])   # the angle that is upright
     sec = sections(ps)
     th = np.empty(N); th[0] = flat[0]
@@ -180,7 +189,7 @@ def solve(rounds=110, log=True):
     up = np.tile([0, 0, 1.], (N, 1)); kx, kz = np.array(KNOTS).T
     for it in range(rounds):
         if it >= 6:
-            up, _ = frames(P, F, T, ps)
+            up, _ = frames(P, [F] + [felt(P, q)[0] for q in ends(v2)], T, ps)
         ps = correspond(P, up, ps) if it % 2 else ps
         sec = sections(ps); straight = sec['launch'] | sec['block'] | sec['brakes'] | sec['station']
         nv2 = speeds(P, ps, np.clip(F, -45, 45)); v2 = .5 * v2 + .5 * nv2
@@ -193,20 +202,22 @@ def solve(rounds=110, log=True):
         crown = (np.argmin(np.abs(ps[:N//2] - 212)) + np.argmin(np.abs(ps[:N//2] - 246))) // 2; crowned = np.exp(-((np.arange(N) - crown) / 5.) ** 2)
         apex = np.zeros(N); goal = np.zeros(N); rail = P[:, 2] - HEART * up[:, 2]
         for lo, hi, want in ((85, 170, TOP), (203, 252, LOOP), *((c - 11, c + 11, z) for c, z in CORKS)):
-            k = np.where((ps > lo) & (ps < hi))[0]; j = k[np.argmax(rail[k])] if want != LOOP else crown; apex[j] = 3; goal[j] = want + HEART * up[j, 2]
+            k = np.where((ps > lo) & (ps < hi))[0]; j = k[np.argmax(rail[k])] if want != LOOP else crown; apex[j] = 12 if want == LOOP else 3; goal[j] = want + HEART * up[j, 2]
         cork = np.max([np.exp(-((ps - c) / 4.5) ** 2) for c, _ in CORKS], axis=0); twist = np.max([np.abs(ps - c) < 22 for c, _ in CORKS], axis=0) | inloop
-        hang = 1.0 * ((ps > ROLL[0]) & (ps < ROLL[1])); wf = np.where(twist, 1., 1.6)
+        hang = 1.0 * ((ps > ROLL[0]) & (ps < ROLL[1])); wf = np.where(twist, CORKW, 1.6)
         # pairs of track too near each other
         pairs = []
         if it > 10:
             D = np.linalg.norm(P[:, None] - P[None], axis=2); gap = np.abs(np.arange(N)[:, None] - np.arange(N)[None]); gap = np.minimum(gap, N - gap)
             I, J = np.where((D < 5.5) & (gap > 8)); pairs = [(i, j) for i, j in zip(I, J) if i < j]
+        cap = 3.6 - (3.6 - CAP) * np.clip((it - 40) / 30, 0, 1)      # lowered once the shape stands
+        right = np.cross(T, up) * np.where(it < 12, 0, 1)
         def res(P):
             vv = np.maximum(v2 - 2 * G * (P[:, 2] - zlag), 4.); F, T = felt(P, vv); f = F / G
-            mag = np.sqrt((f ** 2).sum(1) + 1e-9); d1 = roll(P, 1) - P; curve = roll(P, 1) - 2 * P + roll(P, -1)
+            rows = [felt(P, np.maximum(q - 2 * G * (P[:, 2] - zlag), 4.))[0] / G for q in ends(v2)]; mag = np.sqrt((f ** 2).sum(1) + 1e-9); d1 = roll(P, 1) - P; curve = roll(P, 1) - 2 * P + roll(P, -1)
             d3 = roll(P, 2) - 3 * roll(P, 1) + 3 * P - roll(P, -1); ddf = roll(f, 1) - 2 * f + roll(f, -1); df = roll(f, 1) - f
             r = P[:, 2] - HEART * up[:, 2]
-            return np.c_[8 * (np.linalg.norm(d1, axis=1) - ds), wf[:, None] * ddf, .35 * df, 4 * cork * np.maximum(f[:, 2] + .4, 0), 4 * crowned * np.maximum(f[:, 2] + .5, 0), 3 * np.where(inverted(ps), 0, np.maximum(-.02 - f[:, 2], 0)), hang[:, None] * (f - np.array([0, 0, HANG])), 5 * np.maximum(mag - 3.6, 0), w3[:, None] * d3,
+            return np.c_[8 * (np.linalg.norm(d1, axis=1) - ds), wf[:, None] * ddf, .35 * df, 4 * cork * np.maximum(f[:, 2] + CORKG, 0), 4 * crowned * np.maximum(f[:, 2] + .3, 0), 3 * np.where(inverted(ps), 0, np.maximum(-.02 - f[:, 2], 0)), hang[:, None] * (f - np.array([0, 0, HANG])), 5 * np.maximum(mag - cap, 0), *(SIDE * np.maximum(np.abs((x * right).sum(1)) - .1, 0) for x in rows), *(4 * np.maximum(np.sqrt((x ** 2).sum(1) + 1e-9) - cap - .05, 0) for x in rows), w3[:, None] * d3,
                          (wplan * ((P[:, 0] - offx) * tq[1] - (P[:, 1] - offy) * tq[0])), .03 * ((P[:, 0] - offx) * tq[0] + (P[:, 1] - offy) * tq[1]),
                          wz * (r - kn), apex * (P[:, 2] - goal), 2 * np.maximum(1.6 - r, 0), np.where(straight, 12., 0)[:, None] * curve,
                          1.5 * np.maximum(-.25 - (f * up).sum(1), 0)]
@@ -234,7 +245,7 @@ def solve(rounds=110, log=True):
         F, T = felt(P, v2)
         if log and (it % 10 == 9 or it == rounds - 1):
             print(f'{it+1:3d} cost {(r0**2).sum():9.2f} step {big:6.3f} |F|max {np.linalg.norm(F,axis=1).max()/G:5.2f} len {np.linalg.norm(roll(P,1)-P,axis=1).sum():7.1f} pairs {len(pairs)}', flush=True)
-    v2 = speeds(P, ps, F); F, T = felt(P, v2); up, bank = frames(P, F, T, ps)
+    v2 = speeds(P, ps, F); F, T = felt(P, v2); up, bank = frames(P, [F] + [felt(P, q)[0] for q in ends(v2)], T, ps)
     return P, up, F, T, v2, ps, bank
 
 if __name__ == '__main__':
@@ -246,6 +257,9 @@ if __name__ == '__main__':
     for name, a, b in (('horseshoe', 77, 171), ('tunnel', 171, 203), ('loop', 203, 252), ('right turn', 252, 366), ('block', 366, 416), ('corkscrew 1', 416, 470), ('turn', 470, 525), ('corkscrew 2', 525, 575), ('hill', 575, 625), ('left 270', 625, 700), ('roll', 700, 736), ('right 180', 736, 790), ('brakes', 790, 851)):
         k = (ps >= a) & (ps < b)
         print(f'{name:12s} rail z {rail[k,2].min():5.1f}..{rail[k,2].max():5.1f}  v {v[k].min():5.1f}..{v[k].max():5.1f}  Gz {fz[k].min():5.2f}..{fz[k].max():5.2f}  |Gy| {np.abs(fl[k]).max():4.2f}  up.z min {up[k,2].min():5.2f}  roll {np.abs(rate[k]).max():4.0f}/s')
+    d = np.linalg.norm(roll(P, 1) - P, axis=1); along = np.r_[0, np.cumsum(d)[:-1]]; z = sections(ps)
+    print('metres of heartline: ' + ', '.join(f'{k} {along[z[k]].min():.0f}-{along[z[k]].max():.0f}' for k in ('block', 'brakes', 'station')), 'launch', along[np.argmin(np.abs(ps - 14))].round(), along[np.argmin(np.abs(ps - 62))].round(),
+          'top', along[np.argmax(rail[:, 2])].round(), 'loop', along[np.argmin(np.where((ps > 203) & (ps < 252), up[:, 2], 9))].round(), *(f'cork {along[np.argmin(np.where(np.abs(ps - c) < 14, up[:, 2], 9))]:.0f}' for c, _ in CORKS), 'roll', along[np.argmin(np.where(np.abs(ps - sum(ROLL) / 2) < 12, up[:, 2], 9))].round())
     off = np.abs((rail[:, 0] - np.interp(ps, _f, QX)) ** 2 + (rail[:, 1] - np.interp(ps, _f, QY)) ** 2) ** .5; o = (ps < 203) | (ps > 252)
     print('plan error outside the loop: rms', np.sqrt((off[o] ** 2).mean()), 'max', off[o].max())
     args = [a for a in sys.argv[1:] if not a.startswith('--')]
