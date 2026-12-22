@@ -41,9 +41,6 @@ public partial class PhoneController : Node
     private const float LookSeconds = 0.12f, CoverSeconds = 0.2f, CameraAppSeconds = 0.5f;
     /// <summary>After landing at a travel's end: this long on "Travelling…" so the place is built before it is seen.</summary>
     private const double SettleSeconds = 0.9;
-    private const double TravelTimeout = 20.0;
-    /// <summary>Touch: the travel curtain waits this long before the jump runs, so Cancel can be tapped (#1253).</summary>
-    private const double TouchCancelSeconds = 1.2;
     /// <summary>The fingertip above the glass while it hovers, and on it while it touches (metres).</summary>
     private const float Hover = 0.016f, Touching = 0.002f;
     /// <summary>The main camera's field of view for a selfie, up the tall cover screen.</summary>
@@ -76,13 +73,35 @@ public partial class PhoneController : Node
     private readonly List<PhoneScreens.Quick> _quicks = new();
     private readonly List<Action> _quickActions = new();
     /// <summary>A teleport held back until the world is hidden.</summary>
-    private Action? _pendingJump;
+    private Func<bool>? _pendingJump;
     /// <summary>Travelling: since when (real clock), and when the body landed there (−1: not yet).</summary>
     private double _travelSince = -1, _landedAt = -1;
     private bool _arrived;
     private double _vrTravelAsked;
     /// <summary>Folds and goes back in the pocket once closed (put away while open, or opened by a teleport).</summary>
     private bool _stowWhenFolded;
+    /// <summary>0..1 how black the phone trip has made the picture (checks).</summary>
+    public float TripBlack => _sheet?.Alpha ?? 0f;
+    /// <summary>A trip is under way, from the pick to the ordinary view at the new place (checks).</summary>
+    public bool TripRunning => _trip != Trip.None;
+    /// <summary>The phase, how it goes into the black or out of it, how far the phase's leg is, 0..1, and the leg's seconds (checks).</summary>
+    internal (Trip Phase, PhoneTrip.Way Way, float T, float Seconds) TripNow => (_trip, _tripWay, (float)_tripT, (float)_tripSeconds);
+    /// <summary>In, Back (In cancelled: the same way backwards), Black (the jump has run), Out.</summary>
+    internal enum Trip { None, In, Back, Black, Out }
+    private Trip _trip;
+    private PhoneTrip.Way _tripWay;
+    /// <summary>0..1 through the leg, and its seconds (0: In has not started moving).</summary>
+    private double _tripT, _tripSeconds, _tripStart, _blackSince;
+    /// <summary>The view the trip left, kept as it was while the lens flies from it: square on the phone, over the shoulder, in the suit's eyes.</summary>
+    private bool _keepCover, _keepShoulder, _keepEyes;
+    private FootPlayer? _tripBody;
+    private PhoneTrip.Sheet? _sheet;
+    private string _tripLabel = "", _tripLine = "";
+    private string? _tripNote;
+    /// <summary>What the last trip said at its end when it went wrong, or null (checks).</summary>
+    internal string? TripNote => _tripNote;
+    /// <summary>The checks' place that never loads: no arrival is heard.</summary>
+    internal bool DeafToArrival { get; set; }
     private bool _shooting;
     private string _hintShown = "";
     /// <summary>The app last open this session (Home until one is): the second press opens on it (#1825).</summary>
@@ -165,7 +184,10 @@ public partial class PhoneController : Node
         Name = "Phone";
         _screens = new PhoneScreens(places, chat);
         _map = new PhoneMap(player, places, chat);
+        _chatOf = chat;
     }
+
+    private readonly Func<ChatManager?> _chatOf = () => null;
 
     public PhoneController() : this(() => null, () => true, () => null, () => null) { }
 
@@ -178,8 +200,9 @@ public partial class PhoneController : Node
 
     public override void _ExitTree()
     {
-        if (Instance == this) { Instance = null; HidesHud = false; HidesHint = false; }
+        if (Instance == this) { Instance = null; HidesHud = false; HidesHint = false; PlayerInput.StickLookTaken = false; }
         if (Teleporter.Curtain == Curtain) Teleporter.Curtain = null;
+        EndTrip();
         Teleporter.Arrived -= OnArrived;
         if (_invites != null) _invites.Arrived -= OnCall;
         UiFocus.Set(this, false);
@@ -187,8 +210,11 @@ public partial class PhoneController : Node
 
     public override void _Ready()
     {
+        _sheet = new PhoneTrip.Sheet();
+        AddChild(_sheet);
         AddChild(_screens);
         AddChild(_map);
+        ReadyHologram();
         _map.TravelAsked += Travel;
         _map.BackPressed += () => { if (_stage is Stage.Open or Stage.Opening) Back(); };
         _map.NoteChanged += note => _screens.SetMapNote(note.Length > 0 ? note : "Drag to move, wheel to zoom, click a place.");
@@ -268,6 +294,12 @@ public partial class PhoneController : Node
     /// <summary>Back from an app to home; from home, folds the phone.</summary>
     private void Back()
     {
+        // over the hologram: its card, then the flat map (#1827)
+        if (_holoShown && _screens.Shown == PhoneScreens.Page.Map && HoloBack())
+        {
+            Play(PhoneSounds.Tap);
+            return;
+        }
         // over the big map: the drawer closes first, then the card, then the app (#1826)
         if (_mapShown && _screens.Shown == PhoneScreens.Page.Map && _map.StepBack())
         {
@@ -318,7 +350,7 @@ public partial class PhoneController : Node
     /// <summary>Esc or the pad's B held for <see cref="StowHoldSeconds"/> puts the phone away from wherever it is (#1253).</summary>
     private void HoldBackToStow(float dt)
     {
-        bool held = _stage is Stage.Folded or Stage.Open && !_blocked() && !XR.XrSession.Active && !Typing
+        bool held = _stage is Stage.Folded or Stage.Open && !_blocked() && !XR.XrSession.Active && !Typing && !TripRunning
             && _screens.Shown != PhoneScreens.Page.Travel && (Input.IsActionPressed("ui_cancel") || Input.IsActionPressed(PlayerInput.Menu));
         _backHeld = held ? _backHeld + dt : 0f;
         if (_backHeld < StowHoldSeconds) return;
@@ -359,16 +391,23 @@ public partial class PhoneController : Node
         _stage = Stage.Pocket;
         _look = _cover = _fold = _camApp = 0f;
         _vrHinge = null;
+        if (_trip is Trip.In or Trip.Back)
+        {
+            // the jump runs only in the black: what takes the phone away (water, a fall, a vehicle) ends the trip here
+            if (_pendingJump != null) InviteToasts.Instance?.Flash($"The trip to {_tripLabel} was stopped.");
+            _pendingJump = null;
+            EndTrip();
+        }
         _pendingJump?.Invoke();
         _pendingJump = null;
-        _travelSince = -1;
+        if (_trip == Trip.None) _travelSince = -1;
         _stowWhenFolded = false;
         _cursorUv = null;
-        HidesHud = false;
-        HidesHint = false;
+        HidesHud = HidesHint = TripRunning;
         _pressed = _dragging = _lookHeld = false;
         _map.PointerEnabled = true;
         SyncMap();
+        DropHolo();
         if (_selfie) SetSelfie(false);
         _screens.SetActive(false);
         _hint.Visible = false;
@@ -395,14 +434,15 @@ public partial class PhoneController : Node
         if (_blocked()) return;
         // the cursor shows only while the phone is open (#1825); folded, in the pocket and coming back, the mouse looks as ever.
         // Touch keeps the pointer free whenever the phone is out (its finger plays the mouse).
-        bool visible = Platform.IsTouch ? _stage != Stage.Pocket && !cameraApp
+        bool visible = TripRunning && !Platform.IsTouch ? false : Platform.IsTouch ? _stage != Stage.Pocket && !cameraApp
             : _stage is Stage.Open or Stage.Opening && !cameraApp && !_lookHeld;
         if (visible) MouseCapture.Mode = Input.MouseModeEnum.Visible;
         else MouseCapture.Capture();
     }
 
-    private bool HoldsFocus => !XR.XrSession.Active && _stage != Stage.Pocket
-        && (Typing || Platform.IsTouch && !(_stage == Stage.Open && _screens.Shown == PhoneScreens.Page.Camera));
+    /// <summary>The body stands through a trip (#2400), in the pocket too: the controls come back with the ordinary view.</summary>
+    private bool HoldsFocus => !XR.XrSession.Active && (TripRunning || _stage != Stage.Pocket
+        && (Typing || Platform.IsTouch && !(_stage == Stage.Open && _screens.Shown == PhoneScreens.Page.Camera)));
 
     /// <summary>A text box on the phone's screen has the keys (Map search).</summary>
     private bool Typing => _stage != Stage.Pocket && (_screens.Inner.GuiGetFocusOwner() is LineEdit || _map.Typing);
@@ -451,7 +491,7 @@ public partial class PhoneController : Node
     private bool BigMap => _screens.Shown == PhoneScreens.Page.Map && MapWanted;
 
     /// <summary>Touch (#1253): every app but the camera is seen square on, enlarged to fill the phone, so a finger can hit 7 mm targets.</summary>
-    private bool TouchSquare => Platform.IsTouch && !XR.XrSession.Active && _screens.Shown != PhoneScreens.Page.Camera;
+    private bool TouchSquare => Platform.IsTouch && !XR.XrSession.Active && _screens.Shown != PhoneScreens.Page.Camera && !_holoShown;
 
     public override void _Process(double delta)
     {
@@ -464,6 +504,7 @@ public partial class PhoneController : Node
             if (_invites != null) _invites.Arrived += OnCall;
         }
         var p = _player();
+        StepTrip(dt);   // before any early return: the black never outlives its trip
         HoldBackToStow(dt);
         if (_stage != Stage.Pocket && (p == null || !CanUse(out _) && !_blocked()))
         {
@@ -479,7 +520,7 @@ public partial class PhoneController : Node
         if (!Platform.IsTouch && _stage is Stage.Folded or Stage.Drawing) _keysLead = true;
         // a NEW sprint start puts the phone away, as it holsters an item; not on the travel curtain, not in VR (its own buttons)
         bool sprint = p.SprintIntent;
-        if (sprint && !_wasSprint && !XR.XrSession.Active && _travelSince < 0 && _stage is Stage.Folded or Stage.Open or Stage.Opening) PutAway();
+        if (sprint && !_wasSprint && !XR.XrSession.Active && !TripRunning && _travelSince < 0 && _stage is Stage.Folded or Stage.Open or Stage.Opening) PutAway();
         _wasSprint = sprint;
 
         // the camera moves only once the phone is in the hands
@@ -490,7 +531,9 @@ public partial class PhoneController : Node
         // in VR the free hand may hold the front half (VrHinge): the hinge is where the hand has it
         _fold = _vrHinge ?? Mathf.MoveToward(_fold, open ? 1f : 0f, dt / PhoneModel.UnfoldSeconds);
         // the map: the lens closes in once the hinge is open, the world fades out only once it is there
-        float coverWant = open && FullView && _fold >= 1f ? 1f : 0f;
+        // a trip keeps the view it left: the lens flies from that (#2400)
+        bool full = TripRunning ? _keepCover : FullView;
+        float coverWant = open && full && _fold >= 1f ? 1f : 0f;
         _cover = Mathf.MoveToward(_cover, coverWant, dt / CoverSeconds);
         _camApp = Mathf.MoveToward(_camApp, open && _screens.Shown == PhoneScreens.Page.Camera && _fold >= 1f ? 1f : 0f, dt / CameraAppSeconds);
 
@@ -516,6 +559,7 @@ public partial class PhoneController : Node
         }
 
         _screens.MapOnView = MapWanted;
+        SyncHolo(p, dt);
         SyncMap();
         if (_mapShown && open && !_lookHeld && !Typing && !_map.DrawerOpen) _map.PanBy(MapPanDirection(), dt);
 
@@ -525,16 +569,17 @@ public partial class PhoneController : Node
         p.PhoneLook = _look;
         // open on an app, third person: the camera comes over the shoulder onto the phone in the hands (#1825); folded it never does
         // (not with the big map up: the camera eases back to the gameplay one under it, and the phone goes to its small corner pose, #1826)
-        p.PhoneShoulderWant = open && !FullView && !_mapShown && _screens.Shown is not PhoneScreens.Page.Camera and not PhoneScreens.Page.Travel;
-        p.PhoneEyesWanted = open && EyesView;
+        p.PhoneShoulderWant = TripRunning ? _keepShoulder : open && !FullView && !_mapShown && !_holoShown && _screens.Shown is not PhoneScreens.Page.Camera and not PhoneScreens.Page.Travel;
+        p.PhoneEyesWanted = TripRunning ? _keepEyes : open && EyesView;
         p.PhoneCover = _cover;
         p.PhoneFold = _fold;
         p.PhoneCameraApp = _camApp;
         // black behind the phone only once the lens is all the way in: first closer, then the fade
         // a suit's eyes keep the world in view (#2178): no black sheet; the curtain still counts the held framing as covered (PhoneBackdropShown)
-        p.PhoneBackdrop = _cover >= 1f && !p.PhoneInEyes ? 1f : 0f;
+        p.PhoneBackdrop = _cover >= 1f && !p.PhoneInEyes && !(TripRunning && _tripSeconds > 0) ? 1f : 0f;
         p.PhoneTilt = open && !FullView && _screens.Shown != PhoneScreens.Page.Camera && _cursorUv is { } c
             ? new Vector2(Mathf.Clamp(c.X * 2f - 1f, -1f, 1f), Mathf.Clamp(c.Y * 2f - 1f, -1f, 1f)) * 0.6f : Vector2.Zero;
+        p.PhoneCursorOnScreen = open && _cursorUv is { } cu && cu.X is > 0f and < 1f && cu.Y is > 0f and < 1f;
         StepFinger(p, dt);
 
         _screens.SetActive(true);
@@ -542,20 +587,21 @@ public partial class PhoneController : Node
         var view = GetViewport().GetVisibleRect().Size;
         _pxPerMm = TouchControls.MeasureScreen(GetViewport(), view).PxPerMm;
         _screens.SetTouch(Platform.IsTouch && !XR.XrSession.Active, view.Y / Mathf.Max(_pxPerMm, 0.01f));
-        _screens.SetShoulder(p.PhoneShoulderOn);
+        _screens.SetShoulder(p.PhoneShoulderOn || p.PhoneEyesWanted);
         p.PhoneEyeTexture = _screens.Inner.GetTexture();
         _screens.Fit(GetWindow().Size);
         if (p.PhoneModel is { HasLiveScreens: false } model) model.SetScreens(_screens.Cover.GetTexture(), _screens.Inner.GetTexture());
         if (p.PhoneViewmodel is { HasLiveScreens: false } vm) vm.SetScreens(_screens.Cover.GetTexture(), _screens.Inner.GetTexture());
         // the viewmodel fills the lower right while open: the corner's key list and hand chip step aside
         // the corner phone covers the corner key list and the hand chip; the shoulder view has no corner phone but wants the picture clean as on main
-        HidesHud = p.PhoneViewShown && _stage == Stage.Open || p.PhoneShoulderOn;
-        HidesHint = p.PhoneShoulderOn;
+        bool eyesUp = p.PhoneEyesWanted && _cover > 0.5f;
+        HidesHud = p.PhoneViewShown && _stage == Stage.Open || p.PhoneShoulderOn || eyesUp || TripRunning || p.PhoneHoloOn;
+        HidesHint = p.PhoneShoulderOn || eyesUp || TripRunning || p.PhoneHoloOn;
         if (_screens.Shown == PhoneScreens.Page.Camera) AimLens(p, dt);
         _screens.Tick(ClockText(), DateText(), dt);
         RefreshQuick();
         _screens.ShowCover(_quicks, _quick, _callText);
-        StepTravel();
+        StepTravelVr();
         ShowHint();
     }
 
@@ -565,7 +611,7 @@ public partial class PhoneController : Node
     /// </summary>
     private void SyncMap()
     {
-        bool want = _stage is Stage.Opening or Stage.Open && _screens.Shown == PhoneScreens.Page.Map && MapWanted;
+        bool want = _stage is Stage.Opening or Stage.Open && _screens.Shown == PhoneScreens.Page.Map && MapWanted && !_holoShown;
         if (want == _mapShown) return;
         _mapShown = want;
         if (want) _map.Show();
@@ -590,14 +636,16 @@ public partial class PhoneController : Node
         p.PhoneState = FootPlayer.PhonePocketState;
         p.PhoneLook = p.PhoneCover = p.PhoneFold = p.PhoneBackdrop = p.PhoneCameraApp = 0f;
         p.PhoneShoulderWant = false;
+        p.PhoneHoloWant = false;
         p.PhoneTilt = Vector2.Zero;
+        p.PhoneCursorOnScreen = false;
         p.PhonePointTip = null;
         p.PhonePointDir = null;
     }
 
     private void ShowHint()
     {
-        string text = _stage is Stage.Folded or Stage.Drawing
+        string text = TripRunning ? "" : _stage is Stage.Folded or Stage.Drawing
             ? XR.XrSession.Active ? "X  open     swipe  choose     tap, or point and trigger  select     B  put away"
             : Platform.IsTouch ? "tap  open     swipe  choose     swipe down, or tap outside  put away"
             : InputHints.Pad ? "D-pad ↑ open     ← →  choose     A  select     B  put away     ·     L stick  walk     R stick  look"
@@ -852,13 +900,13 @@ public partial class PhoneController : Node
     }
 
     /// <summary>
-    /// <see cref="Teleporter.Curtain"/>: with the phone out, a jump waits until the lens is square on
-    /// the phone and the world black behind it (and runs then from <see cref="StepTravel"/>). In the
-    /// pocket, the jump goes as it always did.
+    /// <see cref="Teleporter.Curtain"/>: with the phone out, a jump waits for the black of a trip through the eye (<see cref="StepTrip"/>), in VR
+    /// for the phone before the eyes (<see cref="StepTravelVr"/>). In the pocket, the jump goes as it always did.
     /// </summary>
-    private bool Curtain(string where, Action jump)
+    private bool Curtain(string where, Func<bool> jump)
     {
-        if (_stage == Stage.Pocket || _player() is null) return false;
+        if (_trip is Trip.Black or Trip.Out) { GD.Print("[phone] already travelling"); return true; }
+        if (_stage == Stage.Pocket || _player() is not { } p) return false;
         GD.Print($"[phone] travel behind the phone to {where}");
         _pendingJump = jump;
         _travelSince = RealClock.Now;
@@ -867,6 +915,20 @@ public partial class PhoneController : Node
         _arrived = false;
         // it goes away again once there, as a call answered from the cover does
         _stowWhenFolded = true;
+        if (!XR.XrSession.Active && _trip == Trip.None)
+        {
+            _keepCover = FullView;
+            _keepShoulder = p.PhoneShoulderWant;
+            _keepHolo = p.PhoneHoloWant;
+            _keepEyes = p.PhoneEyesWanted;
+            _trip = Trip.In;
+            _tripT = _tripSeconds = 0;
+            _tripStart = RealClock.Now;
+        }
+        else if (_trip == Trip.Back) _trip = Trip.In;   // asked again on the way back: in again from there
+        _tripLabel = where;
+        _tripLine = $"Going to {where}…";
+        _tripNote = null;
         _screens.ShowTravel(where, XR.XrSession.Active ? "Bring the phone to your eyes" : "");
         Grip();
         if (_stage != Stage.Open)
@@ -877,7 +939,7 @@ public partial class PhoneController : Node
         return true;
     }
 
-    /// <summary>Back on the curtain before the jump has run: stay where we are, the phone goes back to its home screen.</summary>
+    /// <summary>Back before the jump has run: stay where we are; the lens goes back the way it came, the phone to its home screen.</summary>
     private void CancelTravel()
     {
         if (_pendingJump == null) return;
@@ -885,30 +947,31 @@ public partial class PhoneController : Node
         _pendingJump = null;
         _travelSince = -1;
         _stowWhenFolded = false;
+        if (_trip == Trip.In) _trip = Trip.Back;
         _screens.ShowPage(PhoneScreens.Page.Home);
         Play(PhoneSounds.Tap);
     }
 
-    private void RunPendingJump()
+    /// <summary>Runs the held jump; false when there was nothing to move after all.</summary>
+    private bool RunPendingJump()
     {
         _screens.HideTravelCancel();
         var jump = _pendingJump;
         _pendingJump = null;
-        jump?.Invoke();
+        return jump?.Invoke() ?? false;
     }
 
     private void OnArrived()
     {
-        if (_travelSince < 0) return;
+        if (_travelSince < 0 || DeafToArrival) return;
         _arrived = true;
     }
 
-    /// <summary>On "Travelling…": once landed and settled there, the phone folds away and the camera shows the new place.</summary>
-    private void StepTravel()
+    /// <summary>In VR, where the eye never moves: the jump runs once the player's own hand has put the screen before the eyes, or behind a blink if it has not come (#920).</summary>
+    private void StepTravelVr()
     {
-        // the jump runs once the world is black behind the phone; in VR, where the eye never moves, once
-        // the player's own hand has put the screen before the eyes, or behind a blink if it has not come (#920)
-        if (_pendingJump != null && XR.XrSession.Active)
+        if (TripRunning) return;
+        if (_pendingJump != null)
         {
             if (VrAtEyes && _fold >= 1f)
             {
@@ -921,18 +984,142 @@ public partial class PhoneController : Node
                 RunPendingJump();
             }
         }
-        // touch: Home is already square on and black, so the curtain waits a moment for Cancel to be hit (9 mm) before the jump runs
-        else if (_pendingJump != null && _player() is { PhoneBackdropShown: >= 1f } && (!Platform.IsTouch || RealClock.Now - _travelSince > TouchCancelSeconds)) RunPendingJump();
-        if (_travelSince < 0 || _pendingJump != null) return;
-        var p = _player();
-        if (_arrived && _landedAt < 0 && p != null && p.IsOnFloor()) _landedAt = RealClock.Now;
-        bool settled = _landedAt >= 0 && RealClock.Now - _landedAt > SettleSeconds;
-        if (!settled && RealClock.Now - _travelSince < TravelTimeout) return;
+        if (_travelSince < 0 || _pendingJump != null || !Landed()) return;
         GD.Print($"[phone] arrived ({RealClock.Now - _travelSince:F1} s)");
         _travelSince = -1;
         _screens.ShowPage(PhoneScreens.Page.Home);
         if (_stowWhenFolded) PutAway();
         else Fold();
+    }
+
+    /// <summary>Set down on loaded ground (or in water) and settled there, or out of time.</summary>
+    private bool Landed()
+    {
+        if (_arrived && _landedAt < 0 && _player() is { } p && (p.IsOnFloor() || p.IsSwimming)) _landedAt = RealClock.Now;
+        return _landedAt >= 0 && RealClock.Now - _landedAt > SettleSeconds || RealClock.Now - _travelSince > PhoneTrip.LoadSeconds;
+    }
+
+    /// <summary>The way into the black, or out of it, for the view the player has now (#2400).</summary>
+    private static PhoneTrip.Way WayFor(FootPlayer p, bool outward)
+    {
+        if (GameSettings.Current.ReduceMotion) return PhoneTrip.Way.Fade;
+        // a suit's eye the lens is held on, first person or not
+        if (!outward && p.PhoneEyeHeldNow) return PhoneTrip.Way.Lens;
+        if (p.ChoseFirstPerson) return PhoneTrip.Way.Lids;
+        return p.CanFlyToEye ? PhoneTrip.Way.Lens : PhoneTrip.Way.Fade;
+    }
+
+    /// <summary>
+    /// A trip's phases (#2400): In to full black, the jump there, the phone put away and the place loading behind it (a line says so after a while), Out
+    /// to the ordinary view; a cancelled In goes backwards. The black never stays: the player dying or gone, a headset or the hard time limit clear
+    /// it and give the view and the controls back.
+    /// </summary>
+    private void StepTrip(float dt)
+    {
+        if (_sheet == null) return;
+        var p = _player();
+        bool gone = p == null || p.Health <= 0f || p.Downed || p != _tripBody && _tripBody != null && TripRunning;
+        if (TripRunning && (gone || RealClock.Now - _tripStart > PhoneTrip.HardLimitSeconds || XR.XrSession.Active))
+        {
+            GD.Print("[phone] trip ended by safety: " + (gone ? "player gone or dead" : XR.XrSession.Active ? "headset" : "time limit"));
+            _pendingJump = null;
+            _travelSince = -1;
+            EndTrip();
+            if (_stage != Stage.Pocket)
+            {
+                if (p != null) Release(p);
+                Drop();
+            }
+        }
+        if (!TripRunning)
+        {
+            if (_sheet.Alpha > 0f) _sheet.Set(Mathf.MoveToward(_sheet.Alpha, 0f, dt / PhoneTrip.ClearSeconds));
+            return;
+        }
+        _tripBody = p;
+        UiFocus.Set(this, HoldsFocus);
+        HidesHud = HidesHint = true;
+        float step = Mathf.Min(dt, PhoneTrip.MaxStepSeconds);
+        string line = "";
+        switch (_trip)
+        {
+            case Trip.In:
+                if (_tripSeconds == 0)
+                {
+                    // touch: the phone is square on with its Cancel button, which a finger needs a moment to hit
+                    if (Platform.IsTouch && RealClock.Now - _travelSince < PhoneTrip.TouchCancelSeconds) break;
+                    _tripWay = WayFor(p!, false);
+                    _tripSeconds = PhoneTrip.InSeconds + (_tripWay == PhoneTrip.Way.Lens && !p!.PhoneEyeHeldNow ? PhoneTrip.SwingSeconds : 0f);
+                }
+                if (_tripT >= 1 && _sheet.Alpha >= 1f) { JumpInTheBlack(p!); break; }   // the frame after the picture was drawn black
+                _tripT = Math.Min(1, _tripT + step / _tripSeconds);
+                break;
+            case Trip.Back:
+                if (_tripSeconds > 0) _tripT -= step / _tripSeconds;
+                if (_tripSeconds == 0 || _tripT <= 0)
+                {
+                    _tripT = 0;
+                    EndTrip();
+                    return;
+                }
+                break;
+            case Trip.Black:
+                if (RealClock.Now - _blackSince > PhoneTrip.ProgressAfterSeconds) line = _tripLine;
+                if (RealClock.Now - _blackSince < PhoneTrip.PocketSeconds || _travelSince >= 0 && !Landed()) break;
+                if (_travelSince >= 0)
+                {
+                    GD.Print($"[phone] arrived ({RealClock.Now - _travelSince:F1} s)");
+                    if (_landedAt < 0) _tripNote = $"{_tripLabel} is still loading.";
+                    _travelSince = -1;
+                }
+                _tripWay = WayFor(p!, true);   // the view may have changed under the black (water, a ride)
+                _tripSeconds = PhoneTrip.OutSeconds;
+                _trip = Trip.Out;
+                if (_tripNote != null) InviteToasts.Instance?.Flash(_tripNote);
+                break;
+            case Trip.Out:
+                _tripT += step / _tripSeconds;
+                if (_tripT < 1) break;
+                EndTrip();
+                _sheet.Set(0f);
+                return;
+        }
+        bool outward = _trip is Trip.Black or Trip.Out;
+        float t = (float)_tripT;
+        p!.SetPhoneFlight(_tripWay == PhoneTrip.Way.Lens && _tripSeconds > 0 ? outward ? FootPlayer.FlightOut : FootPlayer.FlightIn : 0, t);
+        if (_trip == Trip.Black) _sheet.Set(1f, 0f, line);
+        else if (_tripSeconds > 0) _sheet.Set(PhoneTrip.BlackAt(_tripWay, outward, t), _tripWay == PhoneTrip.Way.Lids ? PhoneTrip.LidsAt(outward, t) : 0f);
+    }
+
+    /// <summary>The picture is all black: the jump, and the phone into the pocket unseen. A jump that fails comes out of the eye where it went in.</summary>
+    private void JumpInTheBlack(FootPlayer p)
+    {
+        if (!RunPendingJump())
+        {
+            GD.Print("[phone] the jump failed: back out where we were");
+            _tripNote = $"Could not travel to {_tripLabel}.";
+            _travelSince = -1;
+        }
+        _trip = Trip.Black;
+        _blackSince = RealClock.Now;
+        _tripT = 0;
+        _tripWay = WayFor(p, true);
+        _screens.ShowPage(PhoneScreens.Page.Home);
+        Release(p);
+        Drop();
+    }
+
+    /// <summary>The trip is over, however it ended: the camera is the game's, the keys and the mouse are the body's (or the open phone's) again.</summary>
+    private void EndTrip()
+    {
+        bool was = TripRunning;
+        _trip = Trip.None;
+        _tripSeconds = 0;
+        if (_tripBody != null && IsInstanceValid(_tripBody)) _tripBody.SetPhoneFlight(0, 0f);
+        _tripBody = null;
+        if (!was) return;
+        HidesHud = HidesHint = false;
+        if (IsInsideTree()) Grip();
     }
 
     // ------------------------------------------------------------------ input
@@ -994,12 +1181,26 @@ public partial class PhoneController : Node
         if (_stage != Stage.Open) return IsDigit(e);
         if (e is InputEventKey { PhysicalKeycode: Key.Slash }) return !typing;
         if (_mapShown && !typing && IsMapKey(e)) return true;
+        if (_holoShown && !typing && IsHoloKey(e)) return true;
+        if (_screens.Shown == PhoneScreens.Page.Map && !typing && e.IsActionPressed(PlayerInput.MapHologram)) return true;
         return e is InputEventJoypadButton { ButtonIndex: JoyButton.LeftShoulder or JoyButton.RightShoulder }
                && _screens.Shown is PhoneScreens.Page.Photos or PhoneScreens.Page.Photo;
     }
 
+    /// <summary>A trip has the phone's keys, the pad's and the mouse (#2400): Back cancels it until the black, the rest does nothing. Touch keeps its Cancel button until the lens leaves.</summary>
+    private void TripInput(InputEvent e)
+    {
+        if (IsBack(e, false) && e.IsPressed() && !e.IsEcho() && _trip == Trip.In) CancelTravel();
+        if (e is InputEventMouse || Wanted(e, false) || IsDigit(e)) GetViewport().SetInputAsHandled();
+    }
+
     public override void _Input(InputEvent e)
     {
+        if (TripRunning && !(Platform.IsTouch && _trip == Trip.In && _tripSeconds == 0))
+        {
+            TripInput(e);
+            return;
+        }
         if (_stage == Stage.Pocket)
         {
             if (e.IsActionPressed(PlayerInput.Phone) && !e.IsEcho() && !UiFocus.TextEntryActive && !_blocked())
@@ -1030,6 +1231,12 @@ public partial class PhoneController : Node
                 PutAway();
                 GetViewport().SetInputAsHandled();
             }
+            return;
+        }
+        if (_holoShown && _stage == Stage.Open && Platform.IsTouch && HoloTouch(e)) return;
+        if (e is InputEventMouse holoMouse && _holoShown && !Platform.IsTouch)
+        {
+            HoloMouse(holoMouse);
             return;
         }
         if (e is InputEventMouse mapMouse && _mapShown)
@@ -1150,6 +1357,8 @@ public partial class PhoneController : Node
             FocusSearch();
             return;
         }
+        if (_holoShown && !typing && HoloKey(e)) return;
+        if (!typing && _screens.Shown == PhoneScreens.Page.Map && e.IsActionPressed(PlayerInput.MapHologram) && !e.IsEcho()) { ToggleHologram(); return; }
         if (_mapShown && !typing && MapKey(e)) return;
         // LB / RB: page the Photos grid, previous / next in the viewer (the pad's page keys, #1253)
         if (!typing && e is InputEventJoypadButton { ButtonIndex: JoyButton.LeftShoulder or JoyButton.RightShoulder, Pressed: true } bumper

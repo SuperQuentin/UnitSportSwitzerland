@@ -1,0 +1,59 @@
+using Godot;
+
+namespace UnitSport.Airports.Terminal;
+
+/// <summary>What a building is to its airport: with a street side, or reached only from airside.</summary>
+public enum TerminalRole { Main, Satellite }
+
+/// <summary>What crossing a border means inside the terminal.</summary>
+public enum BorderRule
+{
+    /// <summary>No border control: a domestic airport.</summary>
+    None,
+    /// <summary>Schengen: a passenger from abroad shows a passport and is then in the common lounge, bags claimed further on.</summary>
+    ControlThenLounge,
+    /// <summary>Canada, the US: passport, bags and customs at the first airport; a connection starts again at security.</summary>
+    ClaimFirst,
+}
+
+/// <summary>The country's part of the plan: one row per profile, never per airport.</summary>
+public sealed record TerminalCountry(BorderRule Border, float InternationalShare, float EGateShare)
+{
+    public static readonly TerminalCountry Schengen = new(BorderRule.ControlThenLounge, 0.35f, 0.5f);
+    public static readonly TerminalCountry NorthAmerica = new(BorderRule.ClaimFirst, 0.25f, 0.4f);
+}
+
+/// <summary>
+/// A stand this terminal serves. <paramref name="Door"/> is the point its door is wanted near (a jet bridge's root, or
+/// the aircraft's front door), in the input's frame.
+/// </summary>
+public sealed record TerminalStand(string Ref, Vector2 Door, int Seats, bool Contact, string? Gate = null, bool? International = null);
+
+/// <summary>A point of interest mapped indoors, used where it falls in a zone it can stand in.</summary>
+public sealed record TerminalPoi(ZoneKind Kind, Vector2 At, string? Name = null, float? Level = null);
+
+/// <summary>
+/// Everything the planner reads: plain numbers, x to the right and z (as <c>Y</c>) down the map, metres, any origin.
+/// The adapter from the airport's network fills it.
+/// </summary>
+public sealed record TerminalInput
+{
+    /// <summary>The seed: the airport's code and the terminal's own reference.</summary>
+    public required string Key { get; init; }
+    public TerminalRole Role { get; init; }
+    public required IReadOnlyList<Vector2> Outline { get; init; }
+    public IReadOnlyList<IReadOnlyList<Vector2>> Holes { get; init; } = [];
+    /// <summary>The ground floor and the roof, metres above sea.</summary>
+    public float BaseY { get; init; }
+    public float RoofY { get; init; } = 9;
+    /// <summary>Floors over the ground floor's, when mapped: how many levels passengers use. Null: decided from the size.</summary>
+    public int? Levels { get; init; }
+    public IReadOnlyList<TerminalStand> Stands { get; init; } = [];
+    /// <summary>The way from the building to its street, a direction; null: away from the stands.</summary>
+    public Vector2? Landside { get; init; }
+    /// <summary>The middle of the drop-off kerb, and the station's way in, when known.</summary>
+    public Vector2? Kerb { get; init; }
+    public Vector2? Station { get; init; }
+    public TerminalCountry Country { get; init; } = TerminalCountry.Schengen;
+    public IReadOnlyList<TerminalPoi> Pois { get; init; } = [];
+}

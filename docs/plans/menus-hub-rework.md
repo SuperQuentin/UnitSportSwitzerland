@@ -125,6 +125,9 @@ a single phone key replacing M / J / P / R.
 - **Overlap**: [#535](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/535) (the VR
   table-top map for downloads) should use the same relief model; `XrMap` (the hand-held map) is
   replaced by this.
+- **Status (PR [#2553](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2553))**: built as planned, the factor
+  is 3; `XR/XrMap` is deleted (the wrist entries open the phone's hologram); the pad's right stick turns and zooms
+  it; the card has Travel but no Pin yet. Note: `ui/phone-hologram`.
 
 ### 1D. More apps, a smaller pause menu ([#1828](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/1828))
 
