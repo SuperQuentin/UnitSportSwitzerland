@@ -530,8 +530,9 @@ public static partial class HumanMeshBuilder
     /// </para>
     /// </summary>
     public static GaitMounts MountsFor(float speed, float phase,
-        ItemArmPose arm = ItemArmPose.None, float armBlend = 0f, DanceParams? dance = null, VrArms? vr = null, HandHold? hold = null, InstrumentPlay? instrument = null) =>
-        MountsForRig(ApplyVr(ApplyInstrument(ApplyHold(ApplyArms(GaitWithDance(speed, phase, dance), arm, armBlend), hold), instrument), vr));
+        ItemArmPose arm = ItemArmPose.None, float armBlend = 0f, DanceParams? dance = null, VrArms? vr = null, HandHold? hold = null, InstrumentPlay? instrument = null,
+        StageStep? step = null) =>
+        MountsForRig(ApplyVr(ApplyInstrument(ApplyHold(ApplyArms(GaitWithDance(speed, phase, dance, step), arm, armBlend), hold), instrument), vr));
 
     /// <summary>
     /// Mounts for a fixed (non-gait) pose — a cyclist, who does not run, still needs a head to
@@ -1831,11 +1832,12 @@ public static partial class HumanMeshBuilder
     // ---- the pipeline ------------------------------------------------------------------
 
     /// <summary>The rig after the gait, before the item arms: the gait rig plus the beat-driven dance.</summary>
-    private static Rig GaitWithDance(float speed, float phase, in DanceParams? dance)
+    private static Rig GaitWithDance(float speed, float phase, in DanceParams? dance, in StageStep? step = null)
     {
-        var rig = GaitRig(speed, phase);
+        // a performer's steps on a stage (#2597) take the place of the walk: the feet where the music put them
+        var rig = step is { } s ? StageGaitRig(s) : GaitRig(speed, phase);
         if (dance is { } d && d.Weight > 0.001f)
-            rig = ApplyDance(rig, d, Mathf.Clamp(Mathf.Max(0f, speed) / 0.6f, 0f, 1f));
+            rig = ApplyDance(rig, d, step?.Moving ?? Mathf.Clamp(Mathf.Max(0f, speed) / 0.6f, 0f, 1f));
         return rig;
     }
 

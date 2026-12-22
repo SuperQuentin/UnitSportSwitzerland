@@ -135,6 +135,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         (() => Has("--meshcheck"), Avatar.MeshScratch.Check),
         (() => Has("--skincheck"), Avatar.HumanMeshBuilder.SkinCheck),
         (() => Has("--gripcheck"), Avatar.HumanMeshBuilder.GripCheck),
+        (() => Has("--stagegaitcheck"), Concert.StageGaitCheck.Run),
         (() => Avatar.ZFightCheck.Requested, () => Avatar.ZFightCheck.Run(this)),
         (() => Has("--outfitcheck"), Avatar.OutfitCheck.Run),
         (() => Has("--emotecheck"), Avatar.EmoteCheck.Run),
