@@ -215,6 +215,12 @@ public sealed class LeafStore : ILeafSource
         return roads;
     }
 
+    /// <summary>These leaves decoded and dressed (<see cref="Dress"/>) again on the next read: what they lose to the game's own buildings changed.</summary>
+    public void Forget(IEnumerable<CubeKey> keys)
+    {
+        foreach (var k in keys) _cache.TryRemove(k, out _);
+    }
+
     /// <summary>A leaf's entry as the bundle holds it (what a server sends); null where this copy's disk has none.</summary>
     public byte[]? LocalEntry(CubeKey key)
     {

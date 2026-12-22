@@ -1,0 +1,92 @@
+using Godot;
+using UnitSport.Airports.Terminal;
+using UnitSport.Terrain.Fixture;
+using UnitSport.Terrain.Format;
+using Xunit;
+
+namespace UnitSport.Tests;
+
+/// <summary>An airport's network (#2580) read as its terminals' plans (#2579): the test world's, and what the ground loses to it.</summary>
+public class TerminalPlaceTests
+{
+    private static readonly CoursePlace Course = CoursePlace.Flat(2600000, 1200000);
+    private static TerminalPlace Fixture => Assert.Single(TerminalPlace.Of(FixtureAirport.Site(Course)));
+
+    [Fact]
+    public void TheTestWorldsTerminalKeepsItsShapeSidesAndStands()
+    {
+        var p = Fixture;
+        // a hall 200 m by 40 m with a front of 285 m by 27 m on the course, the middle of its box the plan's origin, z to the south
+        Assert.InRange(p.Outline.Area, 15680, 15710);
+        Assert.InRange(p.Outline.Min.X, -142.6f, -142.4f);
+        Assert.InRange(p.Outline.Max.Y, 33.4f, 33.6f);
+        Assert.Equal(TerminalRole.Main, p.Input.Role);
+        // the kerb is on the street's side, every contact stand's door on the other
+        var kerb = Assert.NotNull(p.Input.Kerb);
+        var contact = p.Input.Stands.Where(s => s.Contact).ToList();
+        Assert.Equal(6, contact.Count);
+        Assert.All(contact, s => Assert.True(s.Door.DistanceTo(kerb) > 20, $"{s.Ref} is by the street"));
+        // cargo is not boarded
+        Assert.DoesNotContain(p.Input.Stands, s => s.Ref == "C1");
+        Assert.Contains(p.Input.Stands, s => !s.Contact);
+    }
+
+    [Fact]
+    public void ItsPlanHasEveryGateAndAWayToEach()
+    {
+        var plan = TerminalPlanner.Plan(Fixture.Input, out string why);
+        Assert.True(plan != null, why);
+        Assert.Empty(TerminalCheck.Problems(plan!));
+        Assert.True(plan!.Gates.Count >= 6, $"{plan.Gates.Count} gates");
+    }
+
+    [Fact]
+    public void TheBorderFollowsTheCountry()
+    {
+        Assert.Same(TerminalCountry.NorthAmerica, TerminalPlace.Country("CYXU"));
+        Assert.Same(TerminalCountry.NorthAmerica, TerminalPlace.Country("KJFK"));
+        Assert.Same(TerminalCountry.Schengen, TerminalPlace.Country("LSGG"));
+        Assert.Same(TerminalCountry.Schengen, TerminalPlace.Country(""));
+    }
+
+    [Fact]
+    public void TheGroundIsLevelUnderItAndTheOldBuildingGoes()
+    {
+        var p = Fixture;
+        try
+        {
+            var keys = TerminalGround.Leaves(p, 14);
+            TerminalGround.Add(p);
+            Assert.NotEmpty(keys);
+            var key = CubeKey.FromEcef(p.Frame.Origin, 14);
+            Assert.Contains(key, keys);
+            const int bits = 5;
+            int n = (1 << bits) + 1;
+            // ground 2 m over the floor in the whole leaf, sloping
+            var heights = Enumerable.Range(0, n * n).Select(k => (float)(p.Floor + 2 + k % n * 0.05)).ToArray();
+            var (x, _, z) = key.Anchor.ToLocal(p.Frame.Origin);
+            var (fx, fz) = ((float)x, (float)z);
+            float[] Slab(float dx) => [fx + dx, 5, fz, fx + dx + 3, 5, fz, fx + dx, 5, fz + 3];
+            var leaf = new CubeLeafContent
+            {
+                Key = key,
+                Heights = new CubeTile { Key = key, Bits = bits, Heights = heights },
+                Buildings = new BuildingTile { Id = default, Buildings = [new Building { Triangles = Slab(0) }, new Building { Triangles = Slab(120) }] },
+            };
+            TerminalGround.Dress(leaf);
+            Assert.Empty(leaf.Buildings!.Buildings[0].Triangles);
+            Assert.Equal(9, leaf.Buildings.Buildings[1].Triangles.Length);
+            var v = CubeGeometry.Vertices(key, bits, leaf.Heights!.Heights);
+            int under = 0, same = 0;
+            for (int k = 0; k < n * n; k++)
+            {
+                var (qx, qy, qz) = p.Frame.ToLocal(key.Anchor.ToEcef(v[k * 3], v[k * 3 + 1], v[k * 3 + 2]));
+                var at = new Vector2((float)qx, (float)qz);
+                if (p.Outline.Contains(at)) { under++; Assert.InRange(qy, -TerminalGround.Under - 0.03, -TerminalGround.Under + 0.03); }
+                else if (p.Outline.EdgeDistance(at) > TerminalGround.Blend) { same++; Assert.Equal(heights[k], leaf.Heights.Heights[k]); }
+            }
+            Assert.True(under > 0 && same > 0);
+        }
+        finally { TerminalGround.Clear(); }
+    }
+}

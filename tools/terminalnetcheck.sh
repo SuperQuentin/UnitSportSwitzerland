@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# The airport terminal over loopback (#2579, src/Airports/Building/TerminalNetProbe): a dedicated server on the fixture
+# airport and two clients. Each builds the terminal from the airport's network by itself (nothing is sent). A walks from
+# the kerb through security to a gate and back; B, in the first hall, must see A's copy inside, on a floor and at the gate,
+# and one of the server's bots on a visit of its own. No terrain data needed. Output in test_output/terminalnet_*.log.
+#   GODOT=<exe> [PORT=] tools/terminalnetcheck.sh
+. "$(dirname "$0")/lib/twoclient.sh" terminalnet
+PORT=${PORT:-7874}
+WORLD=(--world fixture --chunks fixture:airport --systems airports,physics,network,interiors --traffic 0 --date 2027-07-15 --time 12 --occasion off)
+tc_server 600 120 "$OUT/terminalnet_server.log" --server --port $PORT "${WORLD[@]}" --bots 1 --botsat "${BOT_AT:-2583410,1113185}" --botsindoors --botlog
+tc_client 540 "$OUT/terminalnet_A.log" "${WORLD[@]}" --connect 127.0.0.1:$PORT --name TermA --terminalnet A & A=$!
+mkdir -p "$OUT/userdata_terminalnet_B"
+( tc_userdata "$OUT/userdata_terminalnet_B"; tc_client 540 "$OUT/terminalnet_B.log" "${WORLD[@]}" --connect 127.0.0.1:$PORT --name TermB --terminalnet B --terminalbot ) & B=$!
+wait $A $B
+tc_stop
+grep -h "\[terminals\]\|\[bots\].*gate\|\[bots\].*visit\|\[bots\].*street" "$OUT/terminalnet_server.log" | head -12
+grep -h "\[terminalnet" "$OUT/terminalnet_A.log" "$OUT/terminalnet_B.log"
+if tc_ok 2 "$OUT/terminalnet_A.log" "$OUT/terminalnet_B.log"; then echo "[terminalnetcheck] RESULT: ok"; exit 0; fi
+echo "[terminalnetcheck] RESULT: FAILED (see $OUT/terminalnet_*.log)"; exit 1
