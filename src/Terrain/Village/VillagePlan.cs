@@ -137,6 +137,15 @@ public static partial class VillagePlan
     /// <summary>The share of farm buildings with a tractor parked in front of the door, and how far out (its middle) it stands.</summary>
     public const float TractorShare = 0.55f, TractorOut = 7f;
 
+    /// <summary>
+    /// A standing machine (the tractor) is parked only where the ground under it rises at most this (rise over run, #2532): it
+    /// is not tilted to the ground, so on a bank it hangs over the slope with its downhill wheels in the air.
+    /// </summary>
+    public const float PropSlope = 0.15f;
+
+    /// <summary>The tractor's footprint, half its length and half its width (m).</summary>
+    public const float TractorHalfLength = 2.2f, TractorHalfWidth = 1.2f;
+
     /// <summary>A flag's <see cref="DressItem.Variant"/>: 0 the Swiss flag, 1 the canton's (<see cref="VillageInput.Canton"/>).</summary>
     public const int FlagSwiss = 0, FlagCanton = 1;
 
@@ -538,6 +547,22 @@ public static partial class VillagePlan
         }
 
         /// <summary>
+        /// Whether the ground under a box (centre <paramref name="c"/>, half extents <paramref name="hu"/> along
+        /// <paramref name="u"/> and <paramref name="hv"/> along <paramref name="v"/>) rises at most <see cref="PropSlope"/> across it.
+        /// </summary>
+        private bool Gentle(Vector2 c, Vector2 u, Vector2 v, float hu, float hv)
+        {
+            float lo = float.MaxValue, hi = float.MinValue;
+            foreach (var p in (ReadOnlySpan<Vector2>)[c + u * hu + v * hv, c - u * hu + v * hv, c + u * hu - v * hv, c - u * hu - v * hv, c])
+            {
+                float g = G(p);
+                if (float.IsNaN(g)) return false;
+                lo = Math.Min(lo, g); hi = Math.Max(hi, g);
+            }
+            return hi - lo <= PropSlope * 2f * MathF.Sqrt(hu * hu + hv * hv);
+        }
+
+        /// <summary>
         /// The longest run of a wall's centreline (from <paramref name="foot"/> along <paramref name="x"/>, <paramref name="len"/>
         /// long, as offsets from its middle) whose samples every 0.5 m or less lie <see cref="WallClear"/> or more from every way's
         /// edge; false when it is shorter than <see cref="WallMin"/>.
@@ -576,7 +601,8 @@ public static partial class VillagePlan
             {
                 var spot = doorAt + outward * TractorOut;
                 if (spot.X > 3 && spot.Y > 3 && spot.X < ChunkFormat.TileSizeM - 3 && spot.Y < ChunkFormat.TileSizeM - 3
-                    && boxes.Near(spot, 2.6f) < 0 && roads.Edge(spot) > 2.5f && !float.IsNaN(G(spot)))
+                    && boxes.Near(spot, 2.6f) < 0 && roads.Edge(spot) > 2.5f && !float.IsNaN(G(spot))
+                    && Gentle(spot, outward, along, TractorHalfLength, TractorHalfWidth))
                     items.Add(new DressItem(DressKind.Tractor, spot, G(spot), YawOf(outward), 0, (int)(H(i, SaltTractor) >> 8 & 0xFF), i));
             }
             if (input.FarmsOnly) return;

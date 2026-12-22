@@ -226,6 +226,10 @@ public partial class PlayerInput : Node
     /// <summary>Hold on foot outdoors to collect stone, water or firewood (<see cref="Loot.Gathering"/>).</summary>
     public const string Gather = "gather";
     public const string AimItem = "aim_item";
+    /// <summary>At a held shooting-range lane only (#2498): one click of the sights, the hits one ring left / right / up / down.</summary>
+    public const string SightLeft = "sight_left", SightRight = "sight_right", SightUp = "sight_up", SightDown = "sight_down";
+    /// <summary>At a held shooting-range lane only (#2499): choose a Swiss programme of the lane's distance, round to the free series.</summary>
+    public const string RangeProgramme = "range_programme";
     public const string Inventory = "inventory";
     public const string QuickWheel = "quick_wheel";
     /// <summary>
@@ -237,8 +241,9 @@ public partial class PlayerInput : Node
     /// <summary>Shift+F2 (#840): declines the newest invite. A pad declines from the quick menu's Invites or the Start menu.</summary>
     public const string InviteDecline = "invite_decline";
     /// <summary>
-    /// The phone (#889): on foot, takes it out, and again opens it (<see cref="UnitSport.Phone.PhoneController"/>).
-    /// Up arrow, free on foot (only the excavator's boom in a cab); a pad reaches it from the quick menu.
+    /// The phone (#889, #1825): on foot, takes it out folded, again opens it on the last app, again puts it away
+    /// (<see cref="UnitSport.Phone.PhoneController"/>). Y: the autopilot and the cruise control use it, in vehicles only, where the
+    /// phone is unavailable; a pad reaches it from the quick menu.
     /// </summary>
     public const string Phone = "phone";
     /// <summary>Hold on foot for the emote wheel (<see cref="Player.EmoteWheel"/>, #404): dances and gestures, any time.</summary>
@@ -809,6 +814,14 @@ public partial class PlayerInput : Node
         Bind(TelescopePrev, Keys(Key.Left), Button(JoyButton.X));
         Bind(TelescopeInfo, Keys(Key.Up), Button(JoyButton.Y));
         Bind(AimItem, Mouse(MouseButton.Right), Button(JoyButton.LeftShoulder));
+        // the sights at a shooting-range lane (#2498): the arrows and the D-pad, read only while a lane is held (RangeSession), where the
+        // phone (Up), the emote wheel (D-pad up) and the VR snap turn make way
+        Bind(SightLeft, Keys(Key.Left), Button(JoyButton.DpadLeft));
+        Bind(SightRight, Keys(Key.Right), Button(JoyButton.DpadRight));
+        Bind(SightUp, Keys(Key.Up), Button(JoyButton.DpadUp));
+        Bind(SightDown, Keys(Key.Down), Button(JoyButton.DpadDown));
+        // its programmes (#2499): G and X, a door's and gathering's away from a lane; nobody lying at one is at either
+        Bind(RangeProgramme, Keys(Key.G), Button(JoyButton.X));
         Bind(Inventory, Keys(Key.I, Key.Tab), Button(JoyButton.Back));
         Bind(QuickWheel, Keys(Key.X), Button(JoyButton.DpadLeft));
         // B only looks behind when mounted; D-pad up is the engine in a vehicle and turns the
@@ -824,9 +837,10 @@ public partial class PlayerInput : Node
         Bind(PinballNudge, Keys(Key.W, Key.Up), Button(JoyButton.X));
         Bind(PinballNudgeLeft, Keys(Key.Q));
         Bind(PinballNudgeRight, Keys(Key.R));
-        // the phone (#889): Up, as in the games players know it from; no pad button is free on foot
-        // (D-pad up is the emote wheel), so the pad takes it out from the quick menu
-        Bind(Phone, Keys(Key.Up));
+        // the phone (#889, #1825): Y, free on foot (the autopilot and the cruise control read it in a vehicle, where the phone
+        // does not come out); the arrows stay the highlight's. No pad button is free on foot (D-pad up is the emote wheel),
+        // so the pad takes it out from the quick menu
+        Bind(Phone, Keys(Key.Y));
         // F2 is free everywhere (F1 help, F3 F4 the perf tools); a pad has no free button, so the
         // quick menu is a hold of Back, whose tap stays the inventory (Ui/QuickMenu tells them apart)
         Bind(QuickMenu, Keys(Key.F2), Button(JoyButton.Back));

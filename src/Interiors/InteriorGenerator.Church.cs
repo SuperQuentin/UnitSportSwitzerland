@@ -49,6 +49,9 @@ public static partial class InteriorGenerator
                 dining.Count > 0 ? dining.Select(Venues.At).ToList() : null);
         }
         layout.Group = GroupPrint(tile, index);
+        // a church or a site office never plans from a drawn layout: its plan still matches without it
+        if (layout.House == null && HouseLayouts.Unused(tile.Buildings[index].Egid))
+            HouseLayouts.Warn?.Invoke($"house layout {tile.Buildings[index].Egid} ({layout.Key}) not used, a {group?.Type.ToString() ?? "building"} keeps its own plan");
         return layout;
     }
 

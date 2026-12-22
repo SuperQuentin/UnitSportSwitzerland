@@ -103,6 +103,18 @@ public partial class ControlsHelp : CanvasLayer
             new("Map: pin icon", Keys: "1–6", Pad: "D-pad, A"),
             new("Map: track a place, a pin, a travel point", Keys: "Track (click)", Pad: "A on it, then Track"),
         }),
+        ("Shooting range (#2407)", new Row[]
+        {
+            new("At a free lane: take it; at your lane: leave it (walking off does too)", PlayerInput.InteractMount),
+            new("Look through the sight (hold)", PlayerInput.AimItem),
+            new("Shoot, while looking through the sight", PlayerInput.UseItem),
+            new("Hold your breath: the sight steadies for a few seconds", PlayerInput.Sprint),
+            new("Start the series of ten; after it, new sighting shots", PlayerInput.Jump),
+            new("300 m and 25 m: choose a Swiss shooting programme, or the free series again (#2499)", PlayerInput.RangeProgramme),
+            new("In a programme: start it, then the next string or stage when you are ready; shoot between \"Feuer\" and the end of the time", PlayerInput.Jump),
+            new("Click the sights left / right: the hits move one ring (#2498)", Keys: "← →", Pad: "D-pad ← →"),
+            new("Click the sights up / down", Keys: "↑ ↓", Pad: "D-pad ↑ ↓"),
+        }),
         ("Festivals: the Älplerfest's stone put (#1269)", new Row[]
         {
             new("Put the stone at its ground (an open Älplerfest): lift it", PlayerInput.InteractMount),
@@ -156,7 +168,7 @@ public partial class ControlsHelp : CanvasLayer
         ("Quick menu and invites (#840)", new Row[]
         {
             new("Quick menu: activities, invites, inventory, vehicles, map, emotes (hold, aim, let go)", PlayerInput.QuickMenu, Pad: "{quick_menu} (hold)"),
-            new("Phone: take it out, again to open it; out, WASD and the mouse work it (click, swipe), Enter selects, Esc / Backspace / right click goes back, hold Esc puts it away", PlayerInput.Phone, Pad: "{quick_menu} (hold) › Phone"),
+            new("Phone: take it out folded, again to open it on the last app, a third time to put it away; WASD walk, folded the mouse looks as ever, open it shows a cursor (click, swipe; hold the right button to look), arrows and Enter select, Esc / Backspace / mouse 4 goes back, hold Esc or sprint puts it away", PlayerInput.Phone, Pad: "{quick_menu} (hold) › Phone"),
             new("Accept the invite on screen", PlayerInput.QuickMenu, Keys: "{quick_menu} (tap)", Pad: "{menu}, then A"),
             new("Decline the invite on screen", PlayerInput.InviteDecline, Pad: "{quick_menu} (hold) › Invites"),
         }),

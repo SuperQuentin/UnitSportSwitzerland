@@ -257,11 +257,12 @@ public partial class StoryActors : Node3D
         }
     }
 
-    /// <summary>A circling prop (the RUPPEN helicopter): its circle round its place on the server's clock, nose along it, rotor turning.</summary>
+    /// <summary>A circling prop (the RUPPEN helicopter): its circle round its place on the simulated clock, nose along it, rotor turning.</summary>
     private void Circle(Entry e, WorldOrigin? origin)
     {
         if (!e.Grounded) return;   // its height waits for the ground under its place
-        double t = Net.ClockSync.ServerNow;
+        // simulated time (#2542): the circle slows with /speed, as the rest of the world, and is the same on every peer
+        double t = Net.ClockSync.SimNow;
         float th = (float)(t / StoryCast.CircleSeconds % 1.0 * Mathf.Tau);
         var centre = e.To;
         e.Holder.Position = centre + new Vector3(Mathf.Cos(th) * StoryCast.CircleRadiusM, StoryCast.CircleHeightM, -Mathf.Sin(th) * StoryCast.CircleRadiusM);

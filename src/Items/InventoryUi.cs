@@ -123,6 +123,9 @@ public partial class InventoryUi : CanvasLayer
 
     /// <summary>Breathing drift of the binocular overlay, in screen fractions.</summary>
     public Vector2 OpticSway { get; set; }
+    /// <summary>With <see cref="Scope"/> = Optic: one round rifle-scope picture with a crosshair instead of the binoculars' two circles (a scoped gun, #2489).</summary>
+    public bool RifleScope { get; set; }
+    private bool _rifleShown;
 
     /// <summary>The camera's 35 mm-equivalent focal length, shown in the viewfinder.</summary>
     public float PhotoFocalMm { get => _viewfinder.FocalMm; set => _viewfinder.FocalMm = value; }
@@ -211,6 +214,7 @@ public partial class InventoryUi : CanvasLayer
         {
             Color = new Color(1, 1, 1, 0),
             MouseFilter = Control.MouseFilterEnum.Ignore,
+            Visible = false,   // a transparent full-screen quad costs a blended full-screen pass every frame: shown only while it flashes
         };
         _flash.SetAnchorsPreset(Control.LayoutPreset.FullRect);
         _root.AddChild(_flash);
@@ -646,7 +650,9 @@ public partial class InventoryUi : CanvasLayer
             : worn ? $"Nothing on your {part}. Clothes found in wardrobes go here, and everyone sees them."
             : slot < Inventory.HotbarSize ? "Whatever is here can be in your hand." : "Room for anything you find.";
         _infoBlurbScroll.ScrollVertical = 0;
-        _infoValue.Text = def is { Value: > 0 } ? $"Worth about {def.Value * stack.Count:0.#} CHF" : "";
+        // a gun is its own object: its number is shown with its worth, and nothing else of it is hidden (#2498)
+        string number = !stack.IsEmpty && Guns.IsGun(stack.Id) && stack.Data != null ? $"No. {stack.Data}" : "";
+        _infoValue.Text = (def is { Value: > 0 } ? $"Worth about {def.Value * stack.Count:0.#} CHF" : "") + (number.Length > 0 && def is { Value: > 0 } ? "  ·  " : "") + number;
         _useButton.Disabled = def?.Use is not (ItemUse.Consume or ItemUse.Wear or ItemUse.Print or ItemUse.Bag or ItemUse.Open);
         _useButton.Text = def?.Use is ItemUse.Bag or ItemUse.Wear
             ? slot == Inventory.BagSlot || worn ? "Take off" : "Wear"
@@ -691,7 +697,7 @@ public partial class InventoryUi : CanvasLayer
         _toastTimer = 2.6f;
     }
 
-    public void Flash() => _flash.Color = new Color(1, 1, 1, 0.85f);
+    public void Flash() { _flash.Visible = true; _flash.Color = new Color(1, 1, 1, 0.85f); }
 
     public void Open()
     {
@@ -1053,7 +1059,8 @@ public partial class InventoryUi : CanvasLayer
             : def.Use == ItemUse.Bag && Inv.Bag.IsEmpty ? "\nShift+click to wear it"
             : Inventory.WornOn(stack) is var ws && ws != Avatar.WearSlot.None && Inv.WornIn(ws).IsEmpty ? "\nShift+click to wear it"
             : _hover >= Inventory.HotbarSize ? "\n1–6 swap into hotbar · Shift+click to hotbar" : "\nShift+click to pack";
-        _tooltipText.Text = $"{def.Name}{count}\n{InputHints.Format(def.Blurb)}{worth}{swap}";
+        string number = Guns.IsGun(stack.Id) && stack.Data != null ? $"\nNo. {stack.Data}" : "";
+        _tooltipText.Text = $"{def.Name}{count}\n{InputHints.Format(def.Blurb)}{worth}{number}{swap}";
         _tooltip.ResetSize();
         var size = _tooltip.Size;
         var at = _cursor + new Vector2(18, 18);
@@ -1178,7 +1185,7 @@ public partial class InventoryUi : CanvasLayer
         StepHotbar();
         _hotbar.Visible = ItemsActive && !IsOpen && Scope == null && _hotbarOn;
         _cashHud.Visible = _hotbar.Visible;
-        _chip.Visible = ItemsActive && !IsOpen && Scope == null && !_alwaysBar;
+        _chip.Visible = ItemsActive && !IsOpen && Scope == null && !_alwaysBar && !Phone.PhoneController.HidesHud;
         _readoutPanel.Visible = Readout != null && !IsOpen;
         if (Readout != null) _readout.Text = Readout;
 
@@ -1190,6 +1197,7 @@ public partial class InventoryUi : CanvasLayer
         {
             sm.SetShaderParameter("aspect", _root.Size.X / Mathf.Max(1f, _root.Size.Y));
             sm.SetShaderParameter("sway", OpticSway);
+            if (_rifleShown != RifleScope) { _rifleShown = RifleScope; sm.SetShaderParameter("rifle", RifleScope ? 1f : 0f); }   // on change only
         }
 
         _heldNameTimer -= dt;
@@ -1198,7 +1206,11 @@ public partial class InventoryUi : CanvasLayer
         _toastTimer -= dt;
         _toast.Visible = PlayerPresent;
         _toast.Modulate = new Color(1, 1, 1, Mathf.Clamp(_toastTimer / 0.5f, 0f, 1f));
-        if (_flash.Color.A > 0) _flash.Color = new Color(1, 1, 1, Mathf.MoveToward(_flash.Color.A, 0f, dt * 3f));
+        if (_flash.Color.A > 0)
+        {
+            _flash.Color = new Color(1, 1, 1, Mathf.MoveToward(_flash.Color.A, 0f, dt * 3f));
+            if (_flash.Color.A <= 0) _flash.Visible = false;
+        }
 
         UpdateTooltip();
         if (IsOpen && PlayerInput.LastDevice == InputDevice.Gamepad) _carried.QueueRedraw();
@@ -1235,7 +1247,27 @@ public partial class InventoryUi : CanvasLayer
 shader_type canvas_item;
 uniform float aspect = 1.777;
 uniform vec2 sway = vec2(0.0);
+uniform float rifle = 0.0;
 void fragment() {
+    if (rifle > 0.5) {
+        // a rifle scope: one round picture about 88 % of the height (never wider than the screen), the crosshair dead on the screen centre,
+        // where the shot goes. The reticle is black with a thin light halo, so it reads on sky and on forest alike.
+        vec2 q = (UV - 0.5) * vec2(aspect, 1.0);
+        float px = SCREEN_PIXEL_SIZE.y;
+        float R = min(0.44, aspect * 0.46);
+        float dd = length(q);
+        float a2 = smoothstep(R - 0.012, R + 0.003, dd);
+        a2 = max(a2, smoothstep(R - 0.09, R, dd) * 0.5);   // the soft dark edge
+        vec2 aq = abs(q);
+        float along = max(aq.x, aq.y), across = min(aq.x, aq.y);
+        float inner = 0.16 * R;
+        float w = mix(0.75 * px, 3.0 * px, step(inner, along));
+        float core = (1.0 - smoothstep(w, w + px, across)) * (1.0 - smoothstep(R, R + px, along));
+        float halo = (1.0 - smoothstep(w + 2.0 * px, w + 3.0 * px, across)) * (1.0 - smoothstep(R, R + px, along)) * 0.55;
+        vec3 col = mix(vec3(0.0), vec3(0.85), halo * (1.0 - core));
+        float al = max(a2, max(core, halo * (1.0 - a2)));
+        COLOR = vec4(col, al);
+    } else {
     vec2 p = (UV - 0.5 - sway) * vec2(aspect, 1.0);
     float r = 0.42;
     float d = min(length(p - vec2(-0.24, 0.0)), length(p - vec2(0.24, 0.0)));
@@ -1243,6 +1275,7 @@ void fragment() {
     // a faint dark rim just inside the glass
     a = max(a, smoothstep(r - 0.06, r, d) * 0.35);
     COLOR = vec4(0.0, 0.0, 0.0, a);
+    }
 }";
 }
 

@@ -62,6 +62,9 @@ public sealed class MeshScratch
 
     public int TriangleCount => (_indices.Count + _glassIndices.Count) / 3;
 
+    /// <summary>How many triangles the body surface has so far (the order of its index array: <c>--gripcheck</c> labels a hand's parts by range).</summary>
+    public int BodyTriangleCount => _indices.Count / 3;
+
     /// <summary>
     /// While set, <see cref="Tube"/>, <see cref="Box"/> and <see cref="Skirt"/> draw for a lit
     /// style (#311): tubes get at least <see cref="SmoothSides"/> sides and smooth normals, boxes
@@ -745,7 +748,7 @@ public sealed class MeshScratch
     /// it carries <paramref name="code"/> as its second UV: the procedural face's genome (#657,
     /// <c>Face.FaceGenome.Code</c>), whole numbers below 2^24 so a float holds them exactly.
     /// </summary>
-    public void FaceBand(IReadOnlyList<Vector3[]> rows, Rect2 uv, Color colour, Vector3 centre, Vector2 code = default)
+    public void FaceBand(IReadOnlyList<Vector3[]> rows, Rect2 uv, Color colour, Vector3 centre, Vector2 code = default, float extraRowV = 0f)
     {
         if (rows.Count < 2) return;
         int n = rows[0].Length;
@@ -760,7 +763,9 @@ public sealed class MeshScratch
                 var p = rows[r][i];
                 if (Smooth) Add(p, linear, (p - centre).Normalized());
                 else Add(p, linear);
-                _uvs[^1] = uv.Position + uv.Size * new Vector2(i / (n - 1f), r / (rows.Count - 1f));
+                // #2556: with extraRowV the last row is an extra one under the chin, at that v (> 1); the others keep their v as without it
+                float v = extraRowV > 0f ? (r == rows.Count - 1 ? extraRowV : r / (rows.Count - 2f)) : r / (rows.Count - 1f);
+                _uvs[^1] = uv.Position + uv.Size * new Vector2(i / (n - 1f), v);
                 _uv2s[^1] = code;
             }
         for (int r = 0; r + 1 < rows.Count; r++)

@@ -156,6 +156,16 @@ public sealed class GameSettings
     /// <summary>No hover tilts, pops or ambient animation in the menus (#1135): plain fades only.</summary>
     public bool ReduceMotion { get; set; }
 
+    /// <summary>The best concert pogo combo, kept between sessions (#2501): a new best plays a special move (<c>concert/sing-along</c>).</summary>
+    public int PogoBest { get; set; }
+
+    /// <summary>Keeps a new best pogo combo: written alone into the file (a command-line run's other values stay out), never in a test run (#1411).</summary>
+    public static void SavePogoBest(int best)
+    {
+        Current.PogoBest = best;
+        if (!TestRun) SaveOnly(nameof(PogoBest), System.Text.Json.Nodes.JsonValue.Create(best)!);
+    }
+
     /// <summary>
     /// Generate the terrain there is no data for, blended into the real tiles beside it
     /// (<see cref="Terrain.FallbackChunkSource"/>). Off leaves void past the real region; offline on a
@@ -425,6 +435,9 @@ public sealed class GameSettings
     /// </summary>
     public bool SoundOcclusion { get; set; } = true;
 
+    /// <summary>First person: a small window shows your own faces, emotes and dances (#2495, <see cref="Player.FaceMirror"/>).</summary>
+    public bool FaceMirror { get; set; } = true;
+
     /// <summary>A comic speech bubble over a player who talks in the chat near you (#862, <see cref="Ui.Bubbles.ChatBubbles"/>).</summary>
     public bool ChatBubbles { get; set; } = true;
 
@@ -458,6 +471,9 @@ public sealed class GameSettings
 
     /// <summary>The item in hand is put away after a few idle seconds (#1369, <see cref="Items.ItemController.AutoHolsterSeconds"/>).</summary>
     public bool AutoHolster { get; set; } = true;
+
+    /// <summary>A gun's sights drift lightly and a gun new to the player is out of adjustment; off is every gun always centred, the clicks neither used nor changed and kept for when it is on again (#2498, "Sight drift: light / off").</summary>
+    public bool SightDrift { get; set; } = true;
 
     /// <summary>The on-foot camera over the left shoulder instead of the right; <c>swap_shoulder</c> flips it in game (#460).</summary>
     public bool LeftShoulder { get; set; }
@@ -707,8 +723,7 @@ public sealed class GameSettings
             return;
         }
         // a phone's first launch starts from its own defaults (#63); a saved file keeps what it says
-        var loaded = new GameSettings();
-        if (Platform.IsMobile && !Godot.FileAccess.FileExists(File)) loaded.UsePhoneDefaults();
+        var loaded = Godot.FileAccess.FileExists(File) ? new GameSettings() : FirstRunDefaults();
         // a fresh install: the welcome (#1131) runs before the title
         if (!Godot.FileAccess.FileExists(File)) loaded.FirstRunDone = false;
         try
@@ -734,6 +749,7 @@ public sealed class GameSettings
                 if (!text.Contains("\"walkersPeople\"", StringComparison.OrdinalIgnoreCase) && loaded.TrafficWalkers == 0)
                     loaded.TrafficWalkers = Platform.IsStandaloneVr ? StandaloneWalkers : Platform.IsMobile ? MobileWalkers : DefaultWalkers;
                 if (Platform.IsStandaloneVr) loaded.MigrateStandalone();
+                else if (Platform.IsMobile) loaded.MigratePhone();
             }
             else if (OldRadioVolume() is float old) loaded.MusicVolume = old;
         }
@@ -866,8 +882,9 @@ public sealed class GameSettings
     {
         RenderDistanceRings = 8;
         HorizonKm = 25;
-        Detail = DetailPreset.Low;
-        RenderScale = 0.6f;
+        Detail = DetailPreset.VeryLow;     // measured on a Mi 8 (#2171): Low's 12 M triangles held it at 8 fps
+        RenderScale = PhoneRenderScale;
+        PhoneDefaults = LatestPhoneDefaults;
         TrafficCars = 10;
         TrafficRiders = 8;
         TrafficWalkers = MobileWalkers;
@@ -876,6 +893,26 @@ public sealed class GameSettings
         MaxConcurrentBuilds = 0; // auto, which ChunkManager caps on a phone
         CacheGb = 0.5f;
         if (Platform.IsStandaloneVr) UseStandaloneVrDefaults();
+    }
+
+    /// <summary>
+    /// Which of a phone's defaults a saved file has had (#2171): a file saved before a default changed is given the
+    /// new value once, for that setting alone and only while it still holds the old default, and keeps every other
+    /// choice. 1: Very low detail (was Low) and a 0.5 render scale (was 0.6).
+    /// </summary>
+    public int PhoneDefaults { get; set; }
+    private const int LatestPhoneDefaults = 1;
+    private const float PhoneRenderScale = 0.5f;
+
+    /// <summary>Brings a phone's saved settings up to <see cref="LatestPhoneDefaults"/>, written to the file at once.</summary>
+    private void MigratePhone()
+    {
+        if (PhoneDefaults >= LatestPhoneDefaults) return;
+        if (Detail == DetailPreset.Low) { Detail = DetailPreset.VeryLow; SaveOnly(nameof(Detail), JsonSerializer.SerializeToNode(Detail, JsonOptions)!); }
+        if (Math.Abs(RenderScale - 0.6f) < 0.001f) { RenderScale = PhoneRenderScale; SaveOnly(nameof(RenderScale), RenderScale); }
+        PhoneDefaults = LatestPhoneDefaults;
+        SaveOnly(nameof(PhoneDefaults), PhoneDefaults);
+        GD.Print($"[settings] phone defaults brought to {LatestPhoneDefaults}: detail {Detail}, render scale {RenderScale}");
     }
 
     /// <summary>
@@ -943,6 +980,14 @@ public sealed class GameSettings
         return cfg.Load("user://radio.cfg") == Error.Ok ? Math.Clamp(cfg.GetValue("radio", "volume", 0.7f).AsSingle(), 0f, 1f) : null;
     }
 
+    /// <summary>What a device without a settings file starts from: the phone's own defaults on a phone (#63).</summary>
+    private static GameSettings FirstRunDefaults()
+    {
+        var s = new GameSettings();
+        if (Platform.IsMobile) s.UsePhoneDefaults();
+        return s;
+    }
+
     /// <summary>
     /// Writes one setting into the file without the rest of this run's values (a command-line
     /// <c>--view</c> or <c>--traffic</c> must not become the saved choice): the radio panel's
@@ -955,7 +1000,9 @@ public sealed class GameSettings
             var root = Godot.FileAccess.FileExists(File)
                 ? System.Text.Json.Nodes.JsonNode.Parse(Godot.FileAccess.GetFileAsString(File)) as System.Text.Json.Nodes.JsonObject
                 : null;
-            root ??= System.Text.Json.Nodes.JsonNode.Parse(JsonSerializer.Serialize(new GameSettings(), JsonOptions)) as System.Text.Json.Nodes.JsonObject;
+            // no file yet: seed it with this device's first-run values, or a phone's first SaveOnly
+            // (the welcome, the tutorial) would write the desktop defaults over its own (#2171)
+            root ??= System.Text.Json.Nodes.JsonNode.Parse(JsonSerializer.Serialize(FirstRunDefaults(), JsonOptions)) as System.Text.Json.Nodes.JsonObject;
             if (root == null) return;
             string name = JsonOptions.PropertyNamingPolicy?.ConvertName(key) ?? key;
             foreach (var existing in root.Select(kv => kv.Key).Where(k => string.Equals(k, name, StringComparison.OrdinalIgnoreCase)).ToList())

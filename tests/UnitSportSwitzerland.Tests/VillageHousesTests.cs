@@ -70,6 +70,26 @@ public sealed class VillageHousesTests
     }
 
     [Fact]
+    public void A_deep_Emmental_farmhouse_goes_by_its_ridge()
+    {
+        // Trub's Hochstalden: 34 x 33 m under one roof whose ridge runs north-south (along z), two storeys, 17 m tall
+        var walls = Box(0, 34, 0, 33, 500f, 508f);
+        var roof = new List<float>(walls[..^18]);   // the box without its flat top
+        void Tri(float ax, float ay, float az, float bx, float by, float bz, float cx, float cy, float cz) =>
+            roof.AddRange(new[] { ax, ay, az, bx, by, bz, cx, cy, cz });
+        Tri(0, 508, 0, 17, 517, 0, 17, 517, 33); Tri(0, 508, 0, 17, 517, 33, 0, 508, 33);       // west slope
+        Tri(34, 508, 0, 34, 508, 33, 17, 517, 33); Tri(34, 508, 0, 17, 517, 33, 17, 517, 0);    // east slope
+        var farm = new Building { Kind = BuildingKind.House, YearBuilt = 0, Floors = 2, MinY = 500f, MaxY = 517f, Triangles = roof.ToArray() };
+        var (axis, length, width) = VillageHouses.Extent(farm);
+        Assert.Equal(1f, Mathf.Abs(axis.Z), 3);
+        Assert.Equal(33f, length, 2);
+        Assert.Equal(RegionalLook.BerneseFarm, VillageHouses.Of(LowlandRegion.Bernese, farm, true, length, width));
+        // a Romand village's square old house of that size is not taken for a farmhouse; nor a small square Bernese one
+        Assert.NotEqual(RegionalLook.VaudFarm, VillageHouses.Of(LowlandRegion.Romand, farm, true, length, width));
+        Assert.Equal(RegionalLook.OldVillage, Look(LowlandRegion.Bernese, House(18, 17, 1850)));
+    }
+
+    [Fact]
     public void A_quarter_of_flats_gets_its_farmhouses_only()
     {
         var farm = House(30, 14, 1850);

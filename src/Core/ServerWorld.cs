@@ -499,6 +499,7 @@ public partial class ServerWorld : Node3D, IOriginContainer
         // flags, stuck photos) are owned, checked and saved here
         Items.ItemEvents.Create(this, origin, server: true);
         Combat.SwordService.Create(this, origin, server: true);   // #1371
+        ShootingRange.RangeService.Create(this, server: true);   // who holds a lane, the series, the scores (#2407)
 
         // the birds everybody shares (#143): simulated here around every player, sent to those near
         var birds = new Birds.BirdLife(Ground!, origin, null)

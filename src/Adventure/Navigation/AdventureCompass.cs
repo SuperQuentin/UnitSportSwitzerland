@@ -53,7 +53,7 @@ public partial class AdventureCompass : CanvasLayer, ICompassSource
     }
 
     public bool Shown => GameSettings.Current.AdventureCompass && AdventureLog.Adventuring && !Permissions.InMatch
-        && !XR.XrSession.Active && Me?.Invoke() != null && GameShell.Instance is not { Top: not null };
+        && !XR.XrSession.Active && ShootingRange.RangeSession.Instance is not { Sighting: true } && Me?.Invoke() != null && GameShell.Instance is not { Top: not null };
 
     /// <summary>The camera's heading in true east and north, the markers' axes (<see cref="GlobalPos.OffsetTo"/>).</summary>
     public Vector2? Heading

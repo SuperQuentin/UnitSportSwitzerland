@@ -192,7 +192,7 @@ public static partial class BuildingMeshBuilder
         if (Interiors.DoorLeaf.SwingsOut(hang))
         {
             // a pair (DoorLeaf.CreateOutward): the seam where they meet, a handle each beside it
-            Quad(P(-0.015f, 0, 0.035f), P(0.015f, 0, 0.035f), P(0.015f, h, 0.035f), P(-0.015f, h, 0.035f), leaf * 0.6f);
+            Quad(P(-0.015f, 0, 0.04f), P(0.015f, 0, 0.04f), P(0.015f, h, 0.04f), P(-0.015f, h, 0.04f), leaf * 0.6f);   // 1 cm over the leaf: nearer would z-fight it (#2548)
             foreach (float px in new[] { -hw * 0.15f, hw * 0.15f })
                 Box(px - 0.04f, px + 0.04f, 1.0f, 1.08f, 0.03f, 0.08f, BuildingFootprint.DoorHandleColor);
         }
@@ -255,6 +255,7 @@ public static partial class BuildingMeshBuilder
         var types = BuildingTypes.For(tile);
         var ontario = OntarioStyles(tile);
         string canton = ontario == null && !StreetDressOff ? CantonOf(tile) : "";
+        bool engadin = canton.Length > 0 && EngadinHouses.At(tile.Id);   // #2533
         string townCanton = ontario == null ? CantonOf(tile) : "";
         var verts = new List<Vector3>();
         var colors = new List<Color>();
@@ -285,7 +286,7 @@ public static partial class BuildingMeshBuilder
             // a mountain village's chalet or stone house (#2255), a lowland village's farmhouse or old house (#2529): its
             // timber, stone or render, its roof
             else if (canton.Length > 0 && type == BuildingType.None && types.PartOf(bi) == BuildingPart.None && types.CastleOf(bi) < 0
-                && RegionalLooks.Pick(canton, b.MinY, RegionalLooks.PlaceOf(tile, b), b, StyleRoofPitched(b), OntarioSeed(b, bi), out _) is var look
+                && RegionalLooks.Pick(canton, b.MinY, RegionalLooks.PlaceOf(tile, b), b, StyleRoofPitched(b), OntarioSeed(b, bi), out _, engadin) is var look
                 and not RegionalLook.None)
             {
                 wall = ApplyAge(RegionalLooks.Wall(look, OntarioSeed(b, bi)), b.YearBuilt).SrgbToLinear();
@@ -423,6 +424,7 @@ public static partial class BuildingMeshBuilder
         RoofCover? cover = null;
         // the mountain villages' chalets and stone houses (#2255): the tile's canton, once
         string canton = ontario == null && !StreetDressOff ? CantonOf(tile) : "";
+        bool engadin = canton.Length > 0 && EngadinHouses.At(tile.Id);   // #2533
         string townCanton = ontario == null ? CantonOf(tile) : "";
 
         for (int bi = 0; bi < tile.Buildings.Count; bi++)
@@ -532,12 +534,15 @@ public static partial class BuildingMeshBuilder
             if (canton.Length > 0 && !castle && part == BuildingPart.None && type == BuildingType.None && style == OntarioStyle.None)
             {
                 var settlement = RegionalLooks.PlaceOf(tile, b);
-                look = RegionalLooks.Pick(canton, b.MinY, settlement, b, roofSpans.Count > 0, seed, out var place);
+                look = RegionalLooks.Pick(canton, b.MinY, settlement, b, roofSpans.Count > 0, seed, out var place, engadin);
                 balconyLook = RegionalLooks.BalconyLook(place, look, b, roofSpans.Count > 0);
                 // below the mountains a farm building is a lowland barn (#2531): the mountain barn's boards and stone
                 // stable in the shader, its own region's timber and a tiled roof here
                 lowland = place == RegionalLook.None && look == RegionalLook.None && RegionalLooks.LowlandBarn(settlement, b, roofSpans.Count > 0);
                 if (lowland) look = RegionalLook.Barn;
+                // an Engadin house (#2533) wears its own render and sgraffito, not a town block's dress: S1 reads Guarda's
+                // dense core as a town, and the dress would take the wall frame
+                if (look is RegionalLook.Engadin or RegionalLook.EngadinFarm) relief = FacadeDress.None;
             }
             // a farm building's look (#2283) is drawn on a facade in metres, like a garage's: Storeys gives a barn none
             if (look is RegionalLook.Granary or RegionalLook.Barn or RegionalLook.Rustico && storey <= 0f)
@@ -609,6 +614,9 @@ public static partial class BuildingMeshBuilder
             }
             // High: a Valais granary's posts and stone slabs under its log box (#2283)
             if (overhangs != null && look == RegionalLook.Granary) AppendGranary(b, overhangs);
+            // High: an Engadin house's oriel over its door, on about half of them (#2544)
+            if (overhangs != null && OrielOf(look, b.YearBuilt, bi, seed, doors) is var (orielAt, orielOut))
+                AppendOriel(orielAt, orielOut, storey > 1.5f ? storey : 2.9f, wall, roof, overhangs);
             // the flat roof's extent in the axis frame (along, across); most large flat roofs
             // have panels, a church never
             var across = new Vector3(-axis.Z, 0f, axis.X);

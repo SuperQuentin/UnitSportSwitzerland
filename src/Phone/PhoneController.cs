@@ -19,11 +19,11 @@ namespace UnitSport.Phone;
 /// "Travelling…" until the ground there has streamed in, and folds away at the new place.
 /// Docs: <c>docs/notes/ui/phone.md</c>.
 /// <list type="bullet">
-/// <item>Keyboard: Up takes it out. Folded: W or Up opens it, A D or Left Right pick a quick action,
-/// Enter / Space / E runs it, S or Down or Esc puts it away. Open: WASD and the arrows move on the
-/// screen, Enter / Space / E presses, Esc goes back, then folds.</item>
-/// <item>Mouse: the cursor shows; click presses, a drag swipes (up and down scroll a list, a swipe to
-/// the right goes back; on the cover, left and right pick).</item>
+/// <item>Keyboard (#1825): Y is a toggle: takes it out folded, again opens it on the last app, again puts it away
+/// (not while a text box has the keys). Folded: Up opens it, Left Right pick, Enter or a digit runs a tile, Down or Esc puts it
+/// away. Open: the arrows move on the screen, Enter presses, Esc / Backspace / mouse 4 go back, then fold. WASD walk throughout.</item>
+/// <item>Mouse: folded, it looks as with no phone; open, the cursor shows; click presses, a drag swipes (up and down scroll a
+/// list, a swipe to the right goes back), holding the right button captures it and turns the view.</item>
 /// <item>Pad: hold Back → Phone in the quick menu; D-pad and A / B inside, D-pad up opens it.</item>
 /// <item>Camera app: the phone is raised and level before the face; the mouse aims, click / Enter / RT
 /// shoots, the wheel / LB RB zoom, Esc goes back.</item>
@@ -38,7 +38,7 @@ public partial class PhoneController : Node
     private enum Stage { Pocket, Drawing, Folded, Opening, Open, Closing, Stowing }
 
     /// <summary>Seconds for the camera to come over the shoulder, onto the map, behind the raised phone.</summary>
-    private const float LookSeconds = 0.5f, CoverSeconds = 0.55f, CameraAppSeconds = 0.5f;
+    private const float LookSeconds = 0.12f, CoverSeconds = 0.2f, CameraAppSeconds = 0.5f;
     /// <summary>After landing at a travel's end: this long on "Travelling…" so the place is built before it is seen.</summary>
     private const double SettleSeconds = 0.9;
     private const double TravelTimeout = 20.0;
@@ -53,9 +53,16 @@ public partial class PhoneController : Node
 
     public static PhoneController? Instance { get; private set; }
 
+    /// <summary>The open phone's viewmodel sits where the corner key list and the hand chip are: they hide meanwhile (#1825).</summary>
+    public static bool HidesHud { get; private set; }
+
+    /// <summary>The over-the-shoulder view is on: the chat's idle hint line steps aside (real chat lines keep showing).</summary>
+    public static bool HidesHint { get; private set; }
+
     private readonly Func<FootPlayer?> _player;
     private readonly Func<bool> _blocked;
     private PhoneScreens _screens = null!;
+    private PhoneMap _map = null!;
     private Label _hint = null!;
     private AudioStreamPlayer _sound = null!;
     private readonly Random _rng = new();
@@ -78,6 +85,11 @@ public partial class PhoneController : Node
     private bool _stowWhenFolded;
     private bool _shooting;
     private string _hintShown = "";
+    /// <summary>The app last open this session (Home until one is): the second press opens on it (#1825).</summary>
+    private PhoneScreens.Page _lastApp = PhoneScreens.Page.Home;
+    /// <summary>The right button is held: the mouse is captured and turns the view; where the cursor was is <see cref="_lookFrom"/> (#1825).</summary>
+    private bool _lookHeld, _wasSprint;
+    private Vector2 _lookFrom;
     private InviteService? _invites;
 
     // the finger: where the cursor points on the screen in view, or (led by the keys) over what is selected
@@ -106,7 +118,29 @@ public partial class PhoneController : Node
     /// <summary>The two screens, for the checks.</summary>
     internal PhoneScreens Screens => _screens;
 
+    /// <summary>The Map app's big map over the view (#1826).</summary>
+    internal PhoneMap Map => _map;
+
+    /// <summary>The Map app is a large map over the view (desktop and pad); in VR and on touch it stays the list on the glass.</summary>
+    private static bool MapWanted => !XR.XrSession.Active && !Platform.IsTouch;
+
+    /// <summary>The big map is up: the Map app is shown on an open (or opening) phone and the device shows it over the view.</summary>
+    internal bool MapUp => _map.IsUp;
+
+    /// <summary>Puts the keys in the Map's search box ("/"), in the drawer over the map or on the glass.</summary>
+    internal void FocusSearch() { if (_mapShown) _map.FocusSearch(); else _screens.FocusSearch(); }
+
+    /// <summary>What the Map's search box holds, for the checks.</summary>
+    internal string SearchText => _mapShown ? _map.SearchText : _screens.SearchText;
+
+    /// <summary>The Map's place rows, for the checks.</summary>
+    internal int MapRowCount => _mapShown ? _map.RowCount : _screens.MapRowCount;
+
+    private bool _mapShown;
+
     public bool IsOut => _stage != Stage.Pocket;
+    /// <summary>Out and folded, settled (for the checks).</summary>
+    internal bool IsFolded => _stage == Stage.Folded;
     /// <summary>Open and settled (on whatever page: square on the map with the world black behind it, or in the hands).</summary>
     public bool IsCovering => _stage == Stage.Open;
     public bool CameraApp => _stage is Stage.Open or Stage.Opening && _screens.Shown == PhoneScreens.Page.Camera;
@@ -130,6 +164,7 @@ public partial class PhoneController : Node
         _blocked = blocked;
         Name = "Phone";
         _screens = new PhoneScreens(places, chat);
+        _map = new PhoneMap(player, places, chat);
     }
 
     public PhoneController() : this(() => null, () => true, () => null, () => null) { }
@@ -143,7 +178,7 @@ public partial class PhoneController : Node
 
     public override void _ExitTree()
     {
-        if (Instance == this) Instance = null;
+        if (Instance == this) { Instance = null; HidesHud = false; HidesHint = false; }
         if (Teleporter.Curtain == Curtain) Teleporter.Curtain = null;
         Teleporter.Arrived -= OnArrived;
         if (_invites != null) _invites.Arrived -= OnCall;
@@ -153,6 +188,12 @@ public partial class PhoneController : Node
     public override void _Ready()
     {
         AddChild(_screens);
+        AddChild(_map);
+        _map.TravelAsked += Travel;
+        _map.BackPressed += () => { if (_stage is Stage.Open or Stage.Opening) Back(); };
+        _map.NoteChanged += note => _screens.SetMapNote(note.Length > 0 ? note : "Drag to move, wheel to zoom, click a place.");
+        _screens.SetMapNote("Drag to move, wheel to zoom, click a place.");
+        _screens.MapOnView = MapWanted;
         _screens.Here = () => _player() is { } pl ? pl.Global : null;
         _screens.BackPressed += () => { if (_stage is Stage.Open or Stage.Opening) Back(); };
         _screens.TravelPicked += place => Travel(place.E, place.N, place.Name);
@@ -173,6 +214,7 @@ public partial class PhoneController : Node
         _screens.PageShown += page =>
         {
             if (page != PhoneScreens.Page.Camera && _selfie) SetSelfie(false);
+            if (page is not (PhoneScreens.Page.Home or PhoneScreens.Page.Travel)) _lastApp = page == PhoneScreens.Page.Photo ? PhoneScreens.Page.Photos : page;
             Grip();
         };
         _walls = PhoneWallpaper.Load();
@@ -217,9 +259,21 @@ public partial class PhoneController : Node
         Play(PhoneSounds.Hinge);
     }
 
+    /// <summary>The second press: opens on the app last used this session, Home the first time (#1825).</summary>
+    public void OpenLast() => Open(_lastApp);
+
+    /// <summary>The app the second press opens on, for the checks.</summary>
+    internal PhoneScreens.Page LastApp => _lastApp;
+
     /// <summary>Back from an app to home; from home, folds the phone.</summary>
     private void Back()
     {
+        // over the big map: the drawer closes first, then the card, then the app (#1826)
+        if (_mapShown && _screens.Shown == PhoneScreens.Page.Map && _map.StepBack())
+        {
+            Play(PhoneSounds.Tap);
+            return;
+        }
         if (_screens.Shown == PhoneScreens.Page.Contacts && _screens.CloseContactsSheet())
         {
             Play(PhoneSounds.Tap);
@@ -264,7 +318,7 @@ public partial class PhoneController : Node
     /// <summary>Esc or the pad's B held for <see cref="StowHoldSeconds"/> puts the phone away from wherever it is (#1253).</summary>
     private void HoldBackToStow(float dt)
     {
-        bool held = _stage is Stage.Folded or Stage.Open && !_blocked() && !XR.XrSession.Active && _screens.Inner.GuiGetFocusOwner() is not LineEdit
+        bool held = _stage is Stage.Folded or Stage.Open && !_blocked() && !XR.XrSession.Active && !Typing
             && _screens.Shown != PhoneScreens.Page.Travel && (Input.IsActionPressed("ui_cancel") || Input.IsActionPressed(PlayerInput.Menu));
         _backHeld = held ? _backHeld + dt : 0f;
         if (_backHeld < StowHoldSeconds) return;
@@ -278,6 +332,8 @@ public partial class PhoneController : Node
         if (_stage is not (Stage.Open or Stage.Opening)) return;
         GD.Print("[phone] fold");
         _stage = Stage.Closing;
+        _lookHeld = false;
+        _map.PointerEnabled = true;
         if (_screens.Shown == PhoneScreens.Page.Camera) _screens.ShowPage(PhoneScreens.Page.Home);
         Grip();
         Play(PhoneSounds.Hinge);
@@ -308,7 +364,11 @@ public partial class PhoneController : Node
         _travelSince = -1;
         _stowWhenFolded = false;
         _cursorUv = null;
-        _pressed = _dragging = false;
+        HidesHud = false;
+        HidesHint = false;
+        _pressed = _dragging = _lookHeld = false;
+        _map.PointerEnabled = true;
+        SyncMap();
         if (_selfie) SetSelfie(false);
         _screens.SetActive(false);
         _hint.Visible = false;
@@ -316,9 +376,11 @@ public partial class PhoneController : Node
     }
 
     /// <summary>
-    /// Who has the keys and the mouse: with the phone out, the phone (the body stands, the cursor
-    /// shows); in the camera app, the mouse looks (the phone films where the view points), and once
-    /// the phone is open in it the body walks too (#1149): WASD, the stick, Space (opening, it stands).
+    /// Who has the keys and the mouse (#1825): the phone never stops the body. It holds <see cref="UiFocus"/> only
+    /// while a text box in it has the keys (letters type, the body stands), and on a touch device (its on-screen
+    /// controls stay out of the enlarged screen's way). The cursor shows while the phone is out and works the
+    /// screen; HOLDING the right button captures the mouse and turns the view (<see cref="StartLook"/>); the camera
+    /// app has the mouse captured always (#1149).
     /// </summary>
     private void Grip()
     {
@@ -328,11 +390,42 @@ public partial class PhoneController : Node
             UiFocus.Set(this, false);
             return;
         }
-        bool phone = _stage != Stage.Pocket && !(_stage is Stage.Open or Stage.Opening && _screens.Shown == PhoneScreens.Page.Camera);
-        UiFocus.Set(this, _stage != Stage.Pocket && !(_stage == Stage.Open && _screens.Shown == PhoneScreens.Page.Camera));
+        bool cameraApp = _stage is Stage.Open or Stage.Opening && _screens.Shown == PhoneScreens.Page.Camera;
+        UiFocus.Set(this, HoldsFocus);
         if (_blocked()) return;
-        if (phone) MouseCapture.Mode = Input.MouseModeEnum.Visible;
+        // the cursor shows only while the phone is open (#1825); folded, in the pocket and coming back, the mouse looks as ever.
+        // Touch keeps the pointer free whenever the phone is out (its finger plays the mouse).
+        bool visible = Platform.IsTouch ? _stage != Stage.Pocket && !cameraApp
+            : _stage is Stage.Open or Stage.Opening && !cameraApp && !_lookHeld;
+        if (visible) MouseCapture.Mode = Input.MouseModeEnum.Visible;
         else MouseCapture.Capture();
+    }
+
+    private bool HoldsFocus => !XR.XrSession.Active && _stage != Stage.Pocket
+        && (Typing || Platform.IsTouch && !(_stage == Stage.Open && _screens.Shown == PhoneScreens.Page.Camera));
+
+    /// <summary>A text box on the phone's screen has the keys (Map search).</summary>
+    private bool Typing => _stage != Stage.Pocket && (_screens.Inner.GuiGetFocusOwner() is LineEdit || _map.Typing);
+
+    /// <summary>The right button went down: the mouse is captured and turns the view until it is let go (the cursor hidden meanwhile).</summary>
+    private void StartLook()
+    {
+        if (_lookHeld || Platform.IsTouch) return;
+        _lookHeld = true;
+        _lookFrom = GetViewport().GetMousePosition();
+        _pressed = _dragging = false;
+        _map.PointerEnabled = false;
+        Grip();
+    }
+
+    /// <summary>The right button went up: the cursor is back where it was.</summary>
+    private void EndLook()
+    {
+        if (!_lookHeld) return;
+        _lookHeld = false;
+        _map.PointerEnabled = true;
+        Grip();
+        if (!MouseCapture.TestWindow && !MouseCapture.Disabled) Input.WarpMouse(_lookFrom);
     }
 
     private bool CanUse(out string? why)
@@ -348,11 +441,14 @@ public partial class PhoneController : Node
         return true;
     }
 
-    /// <summary>The map and the travelling page are seen square on, close, the world black behind; the rest in the hands.</summary>
-    private bool FullView => _screens.Shown is PhoneScreens.Page.Map or PhoneScreens.Page.Travel || TouchSquare || EyesView;
+    /// <summary>Only the travelling curtain is seen square on, close, the world black behind (#1825); every app is in the hands, the world visible. A suit's eyes (#2178) show the open phone as their reflection instead.</summary>
+    private bool FullView => _screens.Shown == PhoneScreens.Page.Travel || TouchSquare || EyesView;
 
-    /// <summary>A suit's eyes (#2178): every app but the camera is seen in the reflection, then filling the window.</summary>
-    private bool EyesView => _screens.Shown != PhoneScreens.Page.Camera && _player() is { PhoneInEyes: true };
+    /// <summary>A suit's eyes (#2178): every app but the camera is seen in the reflection, then filling the window (open only; folded the camera is the gameplay one).</summary>
+    private bool EyesView => _screens.Shown != PhoneScreens.Page.Camera && !BigMap && _player() is { PhoneInEyes: true };
+
+    /// <summary>The Map app is the big see-through map (#1826): the lens is the gameplay one, in a suit too.</summary>
+    private bool BigMap => _screens.Shown == PhoneScreens.Page.Map && MapWanted;
 
     /// <summary>Touch (#1253): every app but the camera is seen square on, enlarged to fill the phone, so a finger can hit 7 mm targets.</summary>
     private bool TouchSquare => Platform.IsTouch && !XR.XrSession.Active && _screens.Shown != PhoneScreens.Page.Camera;
@@ -377,10 +473,19 @@ public partial class PhoneController : Node
         }
         if (_stage == Stage.Pocket || p == null) return;
 
+        // the body walks on (#1825): the phone holds the keys only while a text box in it does
+        UiFocus.Set(this, HoldsFocus);
+        // folded, the mouse is the view's, so the finger follows the selected tile (keys lead it)
+        if (!Platform.IsTouch && _stage is Stage.Folded or Stage.Drawing) _keysLead = true;
+        // a NEW sprint start puts the phone away, as it holsters an item; not on the travel curtain, not in VR (its own buttons)
+        bool sprint = p.SprintIntent;
+        if (sprint && !_wasSprint && !XR.XrSession.Active && _travelSince < 0 && _stage is Stage.Folded or Stage.Open or Stage.Opening) PutAway();
+        _wasSprint = sprint;
+
         // the camera moves only once the phone is in the hands
         bool inHands = p.PhoneModel is { Visible: true };
         bool open = _stage is Stage.Opening or Stage.Open;
-        float lookTo = _stage == Stage.Stowing ? 0f : inHands ? 1f : _look;
+        float lookTo = _stage == Stage.Stowing ? 0f : 1f;
         _look = Mathf.MoveToward(_look, lookTo, dt / LookSeconds);
         // in VR the free hand may hold the front half (VrHinge): the hinge is where the hand has it
         _fold = _vrHinge ?? Mathf.MoveToward(_fold, open ? 1f : 0f, dt / PhoneModel.UnfoldSeconds);
@@ -391,7 +496,7 @@ public partial class PhoneController : Node
 
         switch (_stage)
         {
-            case Stage.Drawing when _look >= 1f:
+            case Stage.Drawing when _look >= 1f && inHands:
                 _stage = Stage.Folded;
                 break;
             case Stage.Opening when _fold >= 1f && _cover == coverWant:
@@ -410,10 +515,18 @@ public partial class PhoneController : Node
                 return;
         }
 
+        _screens.MapOnView = MapWanted;
+        SyncMap();
+        if (_mapShown && open && !_lookHeld && !Typing && !_map.DrawerOpen) _map.PanBy(MapPanDirection(), dt);
+
         p.PhoneState = !open ? FootPlayer.PhoneFoldedState
             : _screens.Shown == PhoneScreens.Page.Camera ? _selfie ? FootPlayer.PhoneSelfieState : FootPlayer.PhoneCameraState
             : FootPlayer.PhoneOpenState;
         p.PhoneLook = _look;
+        // open on an app, third person: the camera comes over the shoulder onto the phone in the hands (#1825); folded it never does
+        // (not with the big map up: the camera eases back to the gameplay one under it, and the phone goes to its small corner pose, #1826)
+        p.PhoneShoulderWant = open && !FullView && !_mapShown && _screens.Shown is not PhoneScreens.Page.Camera and not PhoneScreens.Page.Travel;
+        p.PhoneEyesWanted = open && EyesView;
         p.PhoneCover = _cover;
         p.PhoneFold = _fold;
         p.PhoneCameraApp = _camApp;
@@ -429,9 +542,15 @@ public partial class PhoneController : Node
         var view = GetViewport().GetVisibleRect().Size;
         _pxPerMm = TouchControls.MeasureScreen(GetViewport(), view).PxPerMm;
         _screens.SetTouch(Platform.IsTouch && !XR.XrSession.Active, view.Y / Mathf.Max(_pxPerMm, 0.01f));
+        _screens.SetShoulder(p.PhoneShoulderOn);
         p.PhoneEyeTexture = _screens.Inner.GetTexture();
         _screens.Fit(GetWindow().Size);
         if (p.PhoneModel is { HasLiveScreens: false } model) model.SetScreens(_screens.Cover.GetTexture(), _screens.Inner.GetTexture());
+        if (p.PhoneViewmodel is { HasLiveScreens: false } vm) vm.SetScreens(_screens.Cover.GetTexture(), _screens.Inner.GetTexture());
+        // the viewmodel fills the lower right while open: the corner's key list and hand chip step aside
+        // the corner phone covers the corner key list and the hand chip; the shoulder view has no corner phone but wants the picture clean as on main
+        HidesHud = p.PhoneViewShown && _stage == Stage.Open || p.PhoneShoulderOn;
+        HidesHint = p.PhoneShoulderOn;
         if (_screens.Shown == PhoneScreens.Page.Camera) AimLens(p, dt);
         _screens.Tick(ClockText(), DateText(), dt);
         RefreshQuick();
@@ -440,10 +559,37 @@ public partial class PhoneController : Node
         ShowHint();
     }
 
+    /// <summary>
+    /// The big map over the view is up while the phone is open (or opening) on the Map app and the device shows it (#1826): it
+    /// springs in with the phone and goes with it, or when the app changes (the Travel curtain's black replaces it).
+    /// </summary>
+    private void SyncMap()
+    {
+        bool want = _stage is Stage.Opening or Stage.Open && _screens.Shown == PhoneScreens.Page.Map && MapWanted;
+        if (want == _mapShown) return;
+        _mapShown = want;
+        if (want) _map.Show();
+        else _map.Hide();
+    }
+
+    /// <summary>The arrows and the D-pad as a pan (-1..1); the sticks are the body's (#1826). Read as keys, so it works while a key is held.</summary>
+    private static Vector2 MapPanDirection()
+    {
+        float x = (Input.IsKeyPressed(Key.Right) ? 1f : 0f) - (Input.IsKeyPressed(Key.Left) ? 1f : 0f);
+        float y = (Input.IsKeyPressed(Key.Down) ? 1f : 0f) - (Input.IsKeyPressed(Key.Up) ? 1f : 0f);
+        for (int pad = 0; pad < 4; pad++)
+        {
+            x += (Input.IsJoyButtonPressed(pad, JoyButton.DpadRight) ? 1f : 0f) - (Input.IsJoyButtonPressed(pad, JoyButton.DpadLeft) ? 1f : 0f);
+            y += (Input.IsJoyButtonPressed(pad, JoyButton.DpadDown) ? 1f : 0f) - (Input.IsJoyButtonPressed(pad, JoyButton.DpadUp) ? 1f : 0f);
+        }
+        return new Vector2(Mathf.Clamp(x, -1f, 1f), Mathf.Clamp(y, -1f, 1f));
+    }
+
     private static void Release(FootPlayer p)
     {
         p.PhoneState = FootPlayer.PhonePocketState;
         p.PhoneLook = p.PhoneCover = p.PhoneFold = p.PhoneBackdrop = p.PhoneCameraApp = 0f;
+        p.PhoneShoulderWant = false;
         p.PhoneTilt = Vector2.Zero;
         p.PhonePointTip = null;
         p.PhonePointDir = null;
@@ -454,8 +600,8 @@ public partial class PhoneController : Node
         string text = _stage is Stage.Folded or Stage.Drawing
             ? XR.XrSession.Active ? "X  open     swipe  choose     tap, or point and trigger  select     B  put away"
             : Platform.IsTouch ? "tap  open     swipe  choose     swipe down, or tap outside  put away"
-            : InputHints.Pad ? "D-pad ↑ open     ← →  choose     A  select     B  put away"
-                : "W  open     A D  choose     Enter  select     S  put away     ·     mouse: click, swipe"
+            : InputHints.Pad ? "D-pad ↑ open     ← →  choose     A  select     B  put away     ·     L stick  walk     R stick  look"
+                : "Y  open     ← →  choose     Enter  select     1-6  run     Y  or  ↓  put away     ·     WASD  walk     mouse  look"
             : "";
         _hint.Visible = text.Length > 0 && !_blocked();
         if (text != _hintShown) _hint.Text = _hintShown = text;
@@ -477,7 +623,7 @@ public partial class PhoneController : Node
             p.PhonePointTip = p.PhonePointDir = null;
             return;
         }
-        bool hands = _stage is Stage.Folded or Stage.Open && _cover <= 0f && _camApp <= 0f;
+        bool hands = _stage is Stage.Folded or Stage.Open && _cover <= 0f && _camApp <= 0f && !p.PhoneViewShown;
         Vector2? uv = null;
         bool cover = _cursorOnCover;
         if (_keysLead)
@@ -487,10 +633,12 @@ public partial class PhoneController : Node
             uv = cover ? _screens.CoverCardUv() : _screens.FocusUv();
         }
         else if (_cursorUv is { } c && c.X is > -0.2f and < 1.2f && c.Y is > -0.2f and < 1.2f) uv = c;
+        // not on the screen (or no cursor): the finger rests just below its bottom edge, off the content (#1825)
+        else if (_stage == Stage.Open && p.PhoneShoulderOn) { uv = new Vector2(0.18f, 1.16f); cover = false; }
         bool down = _pressed || RealClock.Now < _tapUntil;
         _touch = Mathf.MoveToward(_touch, down ? 1f : 0f, dt / 0.08f);
         p.PhonePointTip = hands && uv is { } at ? p.PhoneScreenToWorld(at, cover, Mathf.Lerp(Hover, Touching, _touch)) : null;
-        p.PhonePointDir = p.PhonePointTip != null ? p.PhoneFingerWay() : null;
+        p.PhonePointDir = p.PhonePointTip != null ? p.PhoneFingerWay(_stage == Stage.Open && p.PhoneShoulderOn) : null;
     }
 
     /// <summary>A key pressed what is selected: the finger taps it.</summary>
@@ -637,7 +785,7 @@ public partial class PhoneController : Node
         if (InviteService.Client?.Newest is { } call) { _callId = call.Id; _callText = $"{call.PeerName}: {call.Title}"; }
         else { _callId = -1; _callText = null; }
         // a fixed order, so the same key or place is always the same app
-        Add(new("Open"), () => Open());
+        Add(new("Open"), OpenLast);
         Add(new("Map"), () => Open(PhoneScreens.Page.Map));
         Add(new("Camera"), () => Open(PhoneScreens.Page.Camera));
         Add(new("Contacts"), () => Open(PhoneScreens.Page.Contacts));
@@ -683,6 +831,16 @@ public partial class PhoneController : Node
     // ------------------------------------------------------------------ travel
 
     /// <summary>The Map app's pick: a teleport, run behind the phone.</summary>
+    private void Travel(GlobalPos at, string label)
+    {
+        if (!Permissions.CanTeleport)
+        {
+            InviteToasts.Instance?.Flash("This server does not allow travelling.");
+            return;
+        }
+        Teleporter.Instance?.TeleportTo(at, label);
+    }
+
     private void Travel(double e, double n, string label)
     {
         if (!Permissions.CanTeleport)
@@ -779,26 +937,66 @@ public partial class PhoneController : Node
 
     // ------------------------------------------------------------------ input
 
-    /// <summary>A key's direction on the phone: WASD and the arrows, or the pad's D-pad (as ui_*).</summary>
+    /// <summary>
+    /// A key's direction on the phone: the arrow keys or the pad's D-pad (or a <c>ui_*</c> action). Never WASD or a
+    /// stick: those walk (#1825).
+    /// </summary>
     private static Vector2? Direction(InputEvent e)
     {
         if (e is InputEventKey k)
             return k.PhysicalKeycode switch
             {
-                Key.W or Key.Up => Vector2.Up, Key.S or Key.Down => Vector2.Down,
-                Key.A or Key.Left => Vector2.Left, Key.D or Key.Right => Vector2.Right, _ => null,
+                Key.Up => Vector2.Up, Key.Down => Vector2.Down, Key.Left => Vector2.Left, Key.Right => Vector2.Right, _ => null,
             };
-        if (e is InputEventMouse) return null;
-        if (e.IsActionPressed("ui_up")) return Vector2.Up;
-        if (e.IsActionPressed("ui_down")) return Vector2.Down;
-        if (e.IsActionPressed("ui_left")) return Vector2.Left;
-        if (e.IsActionPressed("ui_right")) return Vector2.Right;
+        if (e is InputEventJoypadButton j)
+            return j.ButtonIndex switch
+            {
+                JoyButton.DpadUp => Vector2.Up, JoyButton.DpadDown => Vector2.Down,
+                JoyButton.DpadLeft => Vector2.Left, JoyButton.DpadRight => Vector2.Right, _ => null,
+            };
+        if (e is InputEventAction)
+        {
+            if (e.IsActionPressed("ui_up")) return Vector2.Up;
+            if (e.IsActionPressed("ui_down")) return Vector2.Down;
+            if (e.IsActionPressed("ui_left")) return Vector2.Left;
+            if (e.IsActionPressed("ui_right")) return Vector2.Right;
+        }
         return null;
     }
 
+    /// <summary>Enter, or the pad's A (Space and E stay the body's: jump, use).</summary>
     private static bool IsSelect(InputEvent e) =>
-        e is InputEventKey { PhysicalKeycode: Key.Enter or Key.KpEnter or Key.Space or Key.E }
-        || e is not InputEventKey and not InputEventMouse && e.IsActionPressed("ui_accept");
+        e is InputEventKey { PhysicalKeycode: Key.Enter or Key.KpEnter }
+        || e is InputEventJoypadButton { ButtonIndex: JoyButton.A }
+        || e is InputEventAction && e.IsActionPressed("ui_accept");
+
+    /// <summary>Esc, B, the menu key; Backspace and the mouse's fourth button when not typing: one step back.</summary>
+    private static bool IsBack(InputEvent e, bool typing) =>
+        e is InputEventKey { PhysicalKeycode: Key.Escape } || e is InputEventJoypadButton { ButtonIndex: JoyButton.B }
+        || e.IsActionPressed("ui_cancel") || e.IsActionPressed(PlayerInput.Menu)
+        || !typing && (e is InputEventKey { PhysicalKeycode: Key.Backspace } || e is InputEventMouseButton { ButtonIndex: MouseButton.Xbutton1 });
+
+    /// <summary>The Map app's own keys (#1826): zoom (= - and the shoulders), centre on you (Home), the places drawer (the pad's X).</summary>
+    private static bool IsMapKey(InputEvent e) =>
+        e.IsActionPressed(PlayerInput.MapZoomIn) || e.IsActionPressed(PlayerInput.MapZoomOut)
+        || e is InputEventKey { PhysicalKeycode: Key.Home } || e is InputEventJoypadButton { ButtonIndex: JoyButton.X };
+
+    private static bool IsDigit(InputEvent e) => e is InputEventKey { PhysicalKeycode: >= Key.Key1 and <= Key.Key9 };
+
+    /// <summary>
+    /// The events the phone takes for itself (#1825); everything else, WASD, Shift, Space, the sticks and the
+    /// mouse's look, goes on to the body.
+    /// </summary>
+    private bool Wanted(InputEvent e, bool typing)
+    {
+        if (e.IsActionPressed(PlayerInput.Phone)) return !typing;
+        if (Direction(e) != null || IsSelect(e) || IsBack(e, typing)) return true;
+        if (_stage != Stage.Open) return IsDigit(e);
+        if (e is InputEventKey { PhysicalKeycode: Key.Slash }) return !typing;
+        if (_mapShown && !typing && IsMapKey(e)) return true;
+        return e is InputEventJoypadButton { ButtonIndex: JoyButton.LeftShoulder or JoyButton.RightShoulder }
+               && _screens.Shown is PhoneScreens.Page.Photos or PhoneScreens.Page.Photo;
+    }
 
     public override void _Input(InputEvent e)
     {
@@ -824,38 +1022,105 @@ public partial class PhoneController : Node
             CameraInput(e);
             return;
         }
+        // folded, the mouse is the body's and looks as with no phone; only its fourth button puts the phone away (#1825)
+        if (e is InputEventMouse && !Platform.IsTouch && _stage is Stage.Folded or Stage.Drawing or Stage.Closing or Stage.Stowing)
+        {
+            if (e is InputEventMouseButton { ButtonIndex: MouseButton.Xbutton1, Pressed: true } && _stage is Stage.Folded or Stage.Drawing)
+            {
+                PutAway();
+                GetViewport().SetInputAsHandled();
+            }
+            return;
+        }
+        if (e is InputEventMouse mapMouse && _mapShown)
+        {
+            MapMouse(mapMouse);
+            return;
+        }
         if (e is InputEventMouse mouse)
         {
+            // the right button held: the mouse is captured and its motion is the body's look, not the phone's
+            if (_lookHeld && mouse is InputEventMouseMotion) return;
             Mouse(mouse);
             GetViewport().SetInputAsHandled();
             return;
         }
-        // nothing reaches the body while the phone is out: it stands, every key is the phone's
+        // touch keeps the body still: every key is the phone's (its on-screen controls are hidden)
+        if (Platform.IsTouch)
+        {
+            GetViewport().SetInputAsHandled();
+            if (_stage is Stage.Opening or Stage.Closing or Stage.Stowing or Stage.Drawing && !e.IsActionPressed(PlayerInput.Phone)) return;
+            if (_stage is Stage.Open) OpenKey(e); else FoldedKey(e);
+            return;
+        }
+        bool typing = Typing;
+        if (typing && _map.Typing && e is InputEventKey && !IsBack(e, typing))
+        {
+            // the map's search box has the keys: the body stands, the letters go to the box; Up and Down walk the rows below it
+            UiFocus.Set(this, true);
+            if (e.IsPressed() && Direction(e) is { Y: not 0f } way)
+            {
+                GetViewport().SetInputAsHandled();
+                _map.MoveFocus(way.Y < 0f ? -1 : 1);
+            }
+            return;
+        }
+        if (typing && e is InputEventKey && !IsBack(e, typing))
+        {
+            // a text box has the keys: letters type, the body stands (UiFocus), nothing reaches the world
+            UiFocus.Set(this, true);
+            GetViewport().SetInputAsHandled();
+            _screens.Inner.PushInput(e, true);
+            return;
+        }
+        if (!Wanted(e, typing)) return;
         GetViewport().SetInputAsHandled();
+        // the phone key is a toggle from anywhere: the third press, open or opening, puts it away
+        if (e.IsActionPressed(PlayerInput.Phone) && !e.IsEcho() && _travelSince < 0 && _stage is Stage.Open or Stage.Opening) { PutAway(); return; }
         if (_stage is Stage.Opening or Stage.Closing or Stage.Stowing or Stage.Drawing && !e.IsActionPressed(PlayerInput.Phone)) return;
         if (_stage is Stage.Open) OpenKey(e);
         else FoldedKey(e);
     }
 
-    /// <summary>Folded (or coming out): W opens, S puts away, A D pick, Enter runs; the finger swipes along.</summary>
+    /// <summary>
+    /// The mouse with the big map over the view (#1826): the pointer works the map directly (a screen-space layer), so only
+    /// the right button (hold to look, as on every app) and the fourth button (back) are the phone's; the captured motion
+    /// while the right button is held goes on to the body.
+    /// </summary>
+    private void MapMouse(InputEventMouse m)
+    {
+        if (m is InputEventMouseButton { ButtonIndex: MouseButton.Right } rmb)
+        {
+            if (rmb.Pressed) StartLook();
+            else EndLook();
+            GetViewport().SetInputAsHandled();
+        }
+        else if (m is InputEventMouseButton { ButtonIndex: MouseButton.Xbutton1, Pressed: true })
+        {
+            if (_stage == Stage.Open) Back();
+            GetViewport().SetInputAsHandled();
+        }
+    }
+
+    /// <summary>Folded (or coming out): Up opens it on the last app, Down puts away, Left Right pick, Enter runs; the finger swipes along.</summary>
     private void FoldedKey(InputEvent e)
     {
         if (!e.IsPressed() || e.IsEcho()) return;
-        if (e.IsActionPressed(PlayerInput.Phone)) { Open(); return; }
+        if (e.IsActionPressed(PlayerInput.Phone)) { OpenLast(); return; }
         // a ringing call has Enter / A and Esc / B; the tiles keep their places
-        if (_callId >= 0 && (e.IsActionPressed("ui_cancel") || e.IsActionPressed(PlayerInput.Menu))) { Answer(_callId, false); return; }
+        if (_callId >= 0 && IsBack(e, false)) { Answer(_callId, false); return; }
         if (_callId >= 0 && IsSelect(e)) { Answer(_callId, true); return; }
-        if (e.IsActionPressed("ui_cancel") || e.IsActionPressed(PlayerInput.Menu)) { PutAway(); return; }
-        if (e is InputEventKey { PhysicalKeycode: >= Key.Key1 and <= Key.Key9 } digit && digit.PhysicalKeycode - Key.Key1 < _quicks.Count)
+        if (IsBack(e, false)) { PutAway(); return; }
+        if (IsDigit(e) && ((InputEventKey)e).PhysicalKeycode - Key.Key1 < _quicks.Count)
         {
             _keysLead = true;
-            _quick = (int)(digit.PhysicalKeycode - Key.Key1);
+            _quick = (int)(((InputEventKey)e).PhysicalKeycode - Key.Key1);
             RunQuick();
             return;
         }
         if (Direction(e) is { } dir)
         {
-            if (dir == Vector2.Up) Open();
+            if (dir == Vector2.Up) OpenLast();
             else if (dir == Vector2.Down) PutAway();
             else
             {
@@ -871,20 +1136,21 @@ public partial class PhoneController : Node
         }
     }
 
-    /// <summary>Open: WASD and the arrows move on the screen (typing letters while a text box has the keys), Enter presses, Esc goes back.</summary>
+    /// <summary>Open: the arrows and the D-pad move on the screen, Enter / A presses, Esc / Backspace / B / the mouse's fourth button go back; WASD walk.</summary>
     private void OpenKey(InputEvent e)
     {
-        bool typing = _screens.Inner.GuiGetFocusOwner() is LineEdit;
-        if (e.IsPressed() && !e.IsEcho() && (e.IsActionPressed("ui_cancel") || e is InputEventKey { PhysicalKeycode: Key.Escape or Key.Backspace } && !typing))
+        bool typing = Typing;
+        if (e.IsPressed() && !e.IsEcho() && IsBack(e, typing))
         {
             Back();
             return;
         }
         if (!typing && e.IsPressed() && !e.IsEcho() && _screens.Shown == PhoneScreens.Page.Map && e is InputEventKey { PhysicalKeycode: Key.Slash })
         {
-            _screens.FocusSearch();
+            FocusSearch();
             return;
         }
+        if (_mapShown && !typing && MapKey(e)) return;
         // LB / RB: page the Photos grid, previous / next in the viewer (the pad's page keys, #1253)
         if (!typing && e is InputEventJoypadButton { ButtonIndex: JoyButton.LeftShoulder or JoyButton.RightShoulder, Pressed: true } bumper
             && _screens.Shown is PhoneScreens.Page.Photos or PhoneScreens.Page.Photo)
@@ -894,13 +1160,13 @@ public partial class PhoneController : Node
             else StepPhoto(way);
             return;
         }
-        // Left and Right are previous and next photo in the viewer; Up and Down reach its buttons
+        // Left and Right are previous and next photo in the viewer; Up and Down reach its two buttons
         if (!typing && _screens.Shown == PhoneScreens.Page.Photo && e.IsPressed() && Direction(e) is { } side && side.Y == 0f)
         {
             if (!e.IsEcho()) StepPhoto(side.X < 0f ? -1 : 1);
             return;
         }
-        if (!typing && Direction(e) is { } dir && e is InputEventKey or InputEventJoypadButton or InputEventJoypadMotion or InputEventAction)
+        if (!typing && Direction(e) is { } dir)
         {
             if (!e.IsPressed()) return;
             _keysLead = true;
@@ -916,6 +1182,37 @@ public partial class PhoneController : Node
             return;
         }
         _screens.Inner.PushInput(e, true);
+    }
+
+    /// <summary>
+    /// The keys on the big map (#1826). The arrows and the D-pad pan it (polled each frame, <see cref="MapPanDirection"/>) or, with the
+    /// drawer open, walk its rows; = - and the shoulders zoom, Home centres on you, the pad's X opens the drawer; Enter / A presses the
+    /// focused row, else Travel on the card, else selects what is at the centre cross. True when the event was the map's.
+    /// </summary>
+    private bool MapKey(InputEvent e)
+    {
+        if (Direction(e) is { } dir)
+        {
+            if (e.IsPressed() && !e.IsEcho() && _map.DrawerOpen && dir.Y != 0f) _map.MoveFocus(dir.Y < 0f ? -1 : 1);
+            return true;
+        }
+        if (!e.IsPressed() || e.IsEcho()) return IsSelect(e) || IsMapKey(e);
+        if (e.IsActionPressed(PlayerInput.MapZoomIn)) { _map.Zoom(+1); return true; }
+        if (e.IsActionPressed(PlayerInput.MapZoomOut)) { _map.Zoom(-1); return true; }
+        if (e is InputEventKey { PhysicalKeycode: Key.Home }) { _map.Recentre(); Play(PhoneSounds.Tap); return true; }
+        if (e is InputEventJoypadButton { ButtonIndex: JoyButton.X })
+        {
+            _map.ToggleDrawer(typing: false);
+            Play(PhoneSounds.Tap);
+            return true;
+        }
+        if (IsSelect(e))
+        {
+            _map.Accept();
+            Play(PhoneSounds.Tap);
+            return true;
+        }
+        return false;
     }
 
     /// <summary>
@@ -1071,6 +1368,14 @@ public partial class PhoneController : Node
     {
         var p = _player();
         if (p == null) return;
+        // the right button held turns the view (#1825): the mouse is captured, the cursor comes back where it was on release
+        if (m is InputEventMouseButton { ButtonIndex: MouseButton.Right } rmb)
+        {
+            if (rmb.Pressed) StartLook();
+            else EndLook();
+            return;
+        }
+        if (_lookHeld) return;   // captured: the pointer is not on the glass
         _cursorUv = p.PhoneScreenPoint(m.Position, out _cursorOnCover);
         _keysLead = false;
         bool inner = _stage == Stage.Open && !_cursorOnCover;
@@ -1081,8 +1386,8 @@ public partial class PhoneController : Node
         float slop = finger ? TouchLayout.TapSlopMm * _pxPerMm : height * 0.02f;
         float swipe = finger ? TouchLayout.BackSwipeMm * _pxPerMm : height * 0.057f;
 
-        // right click is Back, whatever the cursor is over (the camera app keeps it for the selfie)
-        if (m is InputEventMouseButton { ButtonIndex: MouseButton.Right, Pressed: true })
+        // the mouse's fourth button is Back
+        if (m is InputEventMouseButton { ButtonIndex: MouseButton.Xbutton1, Pressed: true })
         {
             if (_stage == Stage.Open) Back();
             else if (_stage == Stage.Folded) PutAway();
@@ -1195,7 +1500,8 @@ public partial class PhoneController : Node
         }
         if (!e.IsPressed() || e.IsEcho()) return;
         if (e.IsActionPressed("ui_cancel") || e.IsActionPressed(PlayerInput.Menu) || e is InputEventKey { PhysicalKeycode: Key.Escape }) Back();
-        else if (e is InputEventMouseButton { ButtonIndex: MouseButton.Right } || e is InputEventKey { PhysicalKeycode: Key.F or Key.Tab }
+        else if (e is InputEventMouseButton { ButtonIndex: MouseButton.Xbutton1 }) Back();
+        else if (e is InputEventKey { PhysicalKeycode: Key.F or Key.Tab }
                  || e is InputEventJoypadButton { ButtonIndex: JoyButton.Y }) SetSelfie(!_selfie);
         // WASD, Space and the pad's A walk and jump the body (#1149, read held by it): not the phone's
         else if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left } || e is InputEventKey { PhysicalKeycode: Key.Enter or Key.KpEnter }

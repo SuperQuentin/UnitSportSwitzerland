@@ -88,8 +88,12 @@ The doors floating more than 15 cm stay about where they were: 3 / 4 / 13 / 19 b
   mean lift.
 
 `--ground-at E,N` dumps every building within 30 m: its base, top, storeys, the walk at its base corners,
-and each door's sill against the raw, walked and drawn ground. Doors that `DoorWarden.Openable` drops are
-marked DROPPED.
+and each door's sill against the raw, walked and drawn ground, with its own `--at E,N` and outward. Doors that
+`DoorWarden.Openable` drops are marked DROPPED. It flags a building the point lies inside and gives the nearest spot
+1.5 m clear of every solid (#2532: two of the street-look audit's village spots stood inside a house, which drew its
+own door from behind, free-standing on the grass, with the walls culled). Last, the cover within 25 m as the tile has
+it and as the game draws it (village yards), each class with its points over 15 % and 30 % slope (`--ground-drawn`:
+the slope with the road blend).
 
 ## Not here
 

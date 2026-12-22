@@ -52,6 +52,23 @@ public sealed class VillageDressingTests
     private static readonly DressKind[] Fronts = [DressKind.Hedge, DressKind.PicketFence, DressKind.RailFence, DressKind.StoneWall, DressKind.WallFence];
 
     [Fact]
+    public void ATractorIsParkedOnlyOnGentleGround()
+    {
+        // #2532: fourteen barns, their doors 14 m from the street, so the yard in front of each has room for a tractor
+        var barns = new List<(Building, Plot)>();
+        for (int i = 0; i < 14; i++) barns.Add(House(i, 300 + i * 30, 500f - 3f - 14f - 4f, BuildingKind.Agricultural, 14, 8, 9));
+        var tile = new BuildingTile { Id = Tile, Buildings = barns.Select(h => h.Item1).ToList() };
+        VillagePlan.VillageInput On(Func<Vector2, float> ground) =>
+            new(Tile, tile, barns.Select(h => (Plot?)h.Item2).ToList(), Street(500), ground, "VD", DressRegion.Plateau) { FarmsOnly = true };
+        int level = VillagePlan.Plan(On(_ => 0f)).Count(i => i.Kind == DressKind.Tractor);
+        Assert.True(level > 0, "no tractor on level yards");
+        // the same yards on a 30 % bank falling toward the street: none
+        Assert.Equal(0, VillagePlan.Plan(On(p => p.Y * -0.3f)).Count(i => i.Kind == DressKind.Tractor));
+        // a 10 % slope keeps them
+        Assert.Equal(level, VillagePlan.Plan(On(p => p.Y * -0.1f)).Count(i => i.Kind == DressKind.Tractor));
+    }
+
+    [Fact]
     public void AVillageStreetGetsFencesWithAGateAtEachDoor()
     {
         var houses = Row();

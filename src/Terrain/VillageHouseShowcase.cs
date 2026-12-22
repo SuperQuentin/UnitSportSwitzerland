@@ -29,6 +29,14 @@ public static class VillageHouseShowcase
         yield return ("Old village house, 1880, beside a 1975 house (ZH)", () => Village(new TileId(2690, 1250), 450f,
             new House(BuildingKind.House, 1880, 2, 11f, 10f, 6.5f, 10.5f),
             new House(BuildingKind.House, 1975, 2, 11f, 10f, 6.5f, 9.5f)));
+        // #2533 (S29): the Engadin house, Guarda's tile: thick render, sgraffito, deep splayed windows, a shallow roof
+        yield return ("Engadin house and barn, 1650, beside an Engadin house, 1720 (Guarda, GR)", () => Village(new TileId(2807, 1184), 1650f,
+            new House(BuildingKind.House, 1650, 3, 24f, 13f, 9.5f, 12.5f),
+            new House(BuildingKind.House, 1720, 4, 12f, 11f, 11f, 13f)));
+        yield return ("Engadin houses, 1990 and 2010 (Guarda, GR): half follow the village's rules", () => Village(new TileId(2807, 1184), 1650f,
+            new House(BuildingKind.House, 1990, 2, 11f, 10f, 6.5f, 8.5f),
+            new House(BuildingKind.House, 2010, 3, 12f, 10f, 9f, 11f),
+            new House(BuildingKind.House, 1995, 2, 10f, 9f, 6.5f, 8.5f)));
     }
 
     /// <summary>The houses side by side along x, 6 m apart, each with a door on its south wall near its east end.</summary>
