@@ -455,14 +455,17 @@ public partial class TrailerDirector : Node
     /// </summary>
     private Vector3? DistantSpot(Spot s, Vector3 eye)
     {
-        var at = _origin.ToWorld(s.E, s.N, s.Agl ? 0 : s.H);
+        var at = SpotAt(s);
         if (!s.Agl) return at;
         return Ground.TryGetSurface(eye, out float g) ? at with { Y = g + s.H } : null;
     }
 
+    /// <summary>A spot in this frame: at its height, or at the sea's when it stands on the ground (<see cref="Spot.Agl"/>).</summary>
+    private Vector3 SpotAt(Spot s) => _origin.ToWorld(s.E, s.N, s.Agl ? 0 : s.H);
+
     private Vector3? PlaceSpot(Spot s)
     {
-        var at = _origin.ToWorld(s.E, s.N, s.Agl ? 0 : s.H);
+        var at = SpotAt(s);
         if (!s.Agl) return at;
         if (!Ground.TryGetSurface(at, out float g)) return null;
         return at with { Y = g + s.H };
