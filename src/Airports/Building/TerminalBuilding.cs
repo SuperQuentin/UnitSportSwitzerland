@@ -23,7 +23,7 @@ public partial class TerminalBuilding : Node3D
         public Node3D? Node;
         public Node3D? Solid;
         public ShaderMaterial? Lit;
-        public (Node3D Node, Vector3 Pitch, float Rate)[] Steps = [];
+        public (Node3D Node, Vector3 Pitch, float Rate, float Turn, Vector3 Pivot)[] Steps = [];
     }
 
     private TerminalShape _shape = null!;
@@ -155,11 +155,16 @@ public partial class TerminalBuilding : Node3D
             if (s.Node == null) continue;
             drawn++;
             if (d < StepsM)
-                foreach (var (treads, pitch, rate) in s.Steps)
+                foreach (var (treads, pitch, rate, turn, pivot) in s.Steps)
                 {
                     // slid by less than a pitch, then back: the same picture again
                     float p = TerminalMotion.Phase(clock, 1, rate);
-                    treads.Position = pitch * p - (pitch.Y < 0 ? pitch : Vector3.Zero);
+                    if (turn != 0)
+                    {
+                        var b = new Basis(Vector3.Up, turn * p);
+                        treads.Transform = new Transform3D(b, pivot - b * pivot);
+                    }
+                    else treads.Position = pitch * p - (pitch.Y < 0 ? pitch : Vector3.Zero);
                 }
             if (s.Solid == null && d < SolidM && !made) { Solidify(s); made = true; }
             else if (s.Solid != null && d > SolidDropM) { Soften(s); }
@@ -197,13 +202,13 @@ public partial class TerminalBuilding : Node3D
             node.AddChild(new MeshInstance3D { Name = "Inside", Mesh = InteriorNode.BuildMesh(s.Data.Mesh.Inside, lit), MaterialOverride = lit });
             if (s.Data.Mesh.Glass.Vertices.Length > 0)
                 node.AddChild(new MeshInstance3D { Name = "Glass", Mesh = InteriorNode.BuildMesh(s.Data.Mesh.Glass, World.Moon.ColonyKit.GlassMaterial()) });
-            s.Steps = new (Node3D, Vector3, float)[s.Data.Mesh.Steps.Count];
+            s.Steps = new (Node3D, Vector3, float, float, Vector3)[s.Data.Mesh.Steps.Count];
             for (int i = 0; i < s.Steps.Length; i++)
             {
                 var step = s.Data.Mesh.Steps[i];
                 var treads = new MeshInstance3D { Name = $"Steps{i}", Mesh = InteriorNode.BuildMesh(step.Mesh, lit), MaterialOverride = lit };
                 node.AddChild(treads);
-                s.Steps[i] = (treads, step.Pitch, step.Speed / step.Pitch.Length());
+                s.Steps[i] = (treads, step.Pitch, step.Speed / (step.Turn != 0 ? Math.Abs(step.Turn) : step.Pitch.Length()), step.Turn, step.Pivot);
             }
             if (_blinds.TryGetValue(t, out var blind)) blind.Visible = false;
         }

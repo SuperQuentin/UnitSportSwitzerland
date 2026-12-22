@@ -36,6 +36,7 @@ Parallel.For(0, inputs.Count, new ParallelOptions { MaxDegreeOfParallelism = Mat
     {
         foreach (var z in plan.Zones) o.Append($"   z {z.Id} {z.Kind} {z.Access} level {z.Level} in {z.Parent}: {(z.IsHall ? string.Join(" ", z.Pieces.Select(p => $"[{p.Min}..{p.Max} {p.Area:F0}]")) : z.Room)}\n");
         foreach (var d in plan.Doors) o.Append($"   d {d.Kind} {d.Ref} {d.From} > {d.To} at {d.At} w {d.Width:F1}\n");
+        foreach (var a in plan.Anchors) o.Append($"   a {a.Kind} {a.Ref} in {a.Zone} level {a.Level} at {a.At} yaw {a.Yaw:F2} {a.W:F1} x {a.D:F1} up {a.Y:F1}{(a.Solid ? " solid" : "")}\n");
     }
     said[i] = o.ToString();
     if (Environment.GetEnvironmentVariable("PLANS_LIVE") != null) Console.WriteLine($"done {input.Key} {clock.ElapsedMilliseconds}");

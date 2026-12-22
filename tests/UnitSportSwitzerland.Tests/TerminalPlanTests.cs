@@ -177,6 +177,47 @@ public class TerminalPlanTests
         Assert.NotEmpty(why);
     }
 
+    /// <summary>A way on the plan's cells is one a body walks: it never cuts through furniture, nor brushes past it.</summary>
+    [Theory]
+    [MemberData(nameof(RealOnes))]
+    public void ABodyFitsEveryWayBetweenTheStreetAndTheGates(string name)
+    {
+        var plan = Plan(Real(name));
+        var walk = new TerminalWalk(plan, lifts: false);
+        var solids = plan.Anchors.SelectMany(a => TerminalFootprint.Solids(a).Select(r => (a, a.Frame, R: r))).ToList();
+        const float body = 0.32f;
+        var street = plan.Doors.First(d => d.Kind == DoorKind.Entrance || d.Ref == "link");
+        static Vector2 In(TerminalDoor d) => d.At - d.Out * 1.1f;
+        var ways = new List<List<(int Level, Vector2 At)>>();
+        var there = walk.From(street.Level, In(street));
+        foreach (var g in plan.Gates.Select(g => plan.Doors[g.Door]))
+        {
+            ways.Add(there.Path(g.Level, In(g)));
+            ways.Add(walk.From(g.Level, In(g)).Path(street.Level, In(street)));
+        }
+        // (each leg once: the ways share most of theirs)
+        var done = new HashSet<(Vector2, Vector2)>();
+        foreach (var way in ways)
+            for (int i = 1; i < way.Count; i++)
+            {
+                if (!done.Add((way[i - 1].At, way[i].At))) continue;
+                if (way[i].Level != way[i - 1].Level) continue;
+                var (a, b) = (way[i - 1].At, way[i].At);
+                int n = Math.Max(1, (int)(a.DistanceTo(b) / 0.1f));
+                for (int s = 0; s <= n; s++)
+                {
+                    var p = a.Lerp(b, (float)s / n);
+                    foreach (var (thing, f, r) in solids)
+                    {
+                        if (thing.Level != way[i].Level) continue;
+                        var q = f.In(p);
+                        float dx = Math.Max(0, Math.Max(r.X0 - q.X, q.X - r.X1)), dz = Math.Max(0, Math.Max(r.Z0 - q.Y, q.Y - r.Z1));
+                        if (dx * dx + dz * dz < body * body - 1e-3f) Assert.Fail($"{name}: {thing.Kind} {thing.Ref} at {thing.At} is brushed at {p}");
+                    }
+                }
+            }
+    }
+
     [Fact]
     public void LongPiersHaveTravelatorsBothWays()
     {

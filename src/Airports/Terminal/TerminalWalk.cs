@@ -10,12 +10,15 @@ namespace UnitSport.Airports.Terminal;
 public sealed class TerminalWalk
 {
     public const float Cell = 0.5f;
+    /// <summary>Half as wide as who walks here, metres: the players' body, and a hair.</summary>
+    public const float Body = 0.34f;
     private readonly TerminalPlan _plan;
     private readonly int _w, _d, _n;
     private readonly Vector2 _o;
     private readonly short[] _zone;      // the hall or room a cell is in, -1 outside
     private readonly bool[] _solid;
     private readonly bool[] _soft;
+    private readonly bool[] _scrape;    // so near a thing that a body there touches it: walked only when nothing else joins two places
     private readonly bool[] _tight;     // beside a wall or something solid: walked only when there is no other way
     private readonly Dictionary<(int, int), List<TerminalDoor>> _doors = [];
     private readonly Dictionary<int, List<(int To, float Cost)>> _jump = [];
@@ -38,7 +41,10 @@ public sealed class TerminalWalk
         foreach (var z in plan.Zones.Where(z => !z.IsHall && !z.Patch))
             Paint(z.Level, z.Frame, z.Room!.Value, k => _zone[k] = (short)z.Id);
         foreach (var a in plan.Anchors)
-            foreach (var r in TerminalFootprint.Solids(a)) Paint(a.Level, a.Frame, r, k => { if (soft?.Invoke(a) ?? false) _soft[k] = true; else _solid[k] = true; });
+            foreach (var r in TerminalFootprint.Walked(a, Cell)) Paint(a.Level, a.Frame, r, k => { if (soft?.Invoke(a) ?? false) _soft[k] = true; else _solid[k] = true; });
+        _scrape = new bool[_zone.Length];
+        foreach (var a in plan.Anchors)
+            foreach (var r in TerminalFootprint.Solids(a)) Paint(a.Level, a.Frame, new Rect(r.X0 - Body, r.Z0 - Body, r.X1 + Body, r.Z1 + Body), k => _scrape[k] = true);
         foreach (var d in plan.Doors)
         {
             if (d.To < 0) continue;
@@ -200,7 +206,7 @@ public sealed class TerminalWalk
 
             void Go(int to, float metres)
             {
-                float cost = metres + (_soft[to] ? 15 : _tight[to] ? 2 * Cell : 0);
+                float cost = metres + (_soft[to] ? 15 : _scrape[to] ? 12 * Cell : _tight[to] ? 2 * Cell : 0);
                 if (_solid[to] || _zone[to] < 0 || closed[_zone[to]] || price[to] <= at + cost) return;
                 if (to / _n == k / _n && _zone[to] != _zone[k] && !Passes(k, to, staff)) return;
                 price[to] = at + cost;
