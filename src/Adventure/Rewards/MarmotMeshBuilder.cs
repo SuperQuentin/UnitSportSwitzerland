@@ -17,7 +17,7 @@ public static class MarmotMeshBuilder
     private static readonly Color Fur = M("8a6a48"), FurDark = M("5e4630"), Belly = M("b89a72"), Muzzle = M("e8dcc6"), Nose = M("201812"), Eye = M("0c0c0c");
 
     /// <summary>Where the parts join, node space.</summary>
-    public static readonly Vector3 Neck = new(0, 0.2f, -0.21f), Tail = new(0, 0.16f, 0.22f);
+    public static readonly Vector3 Neck = new(0, 0.2f, -0.21f), Tail = new(0, 0.16f, 0.165f);   // the root inside the rump, so no gap shows however it swings
     public static readonly Vector3[] Hips = { new(-0.1f, 0.08f, -0.13f), new(0.1f, 0.08f, -0.13f), new(-0.1f, 0.08f, 0.12f), new(0.1f, 0.08f, 0.12f) };
 
     private static ArrayMesh? _body, _head, _leg, _tail;
@@ -63,7 +63,7 @@ public static class MarmotMeshBuilder
     public static ArrayMesh TailMesh() => _tail ??= Build(s =>
     {
         var b = new Vector3(0, Tail.Y, -Tail.Z);
-        s.Tube(b, b + new Vector3(0, 0.02f, -0.16f), 0.035f, 0.025f, FurDark, 5);
+        s.Tube(b, b + new Vector3(0, 0.02f, -0.215f), 0.035f, 0.025f, FurDark, 5);
     }, new Vector3(0, Tail.Y, -Tail.Z));
 
     /// <summary>The marmot assembled: Body, Head, Leg0-3, Tail as nodes.</summary>
