@@ -30,7 +30,8 @@ COUNTS_CITY2=${COUNTS_CITY2:-$ONTARIO/traffic/london-traffic-volumes-2.geojson}
 COUNTS_MTO=${COUNTS_MTO:-$ONTARIO/traffic/mto-historical-aadt-london.geojson}
 # P0's London box (#2183: 42.925,-81.31,43.035,-81.19) grown east and north to the airport, YXU (#2580): its leaves share the
 # level-9 bundle F4/87_60 with London's, and two regions may not hold one bundle
-BOX=${BOX:-42.925,-81.31,43.065,-81.115}   # the leaves reach past it by up to a leaf
+# (south-west corner moved out 80 m: F4/L14/2778_1961 only touched it, and the 50 m probes missed it on the wider clip)
+BOX=${BOX:-42.9243,-81.311,43.065,-81.115}   # the leaves reach past it by up to a leaf
 JOBS=${JOBS:-8}
 TEMP=${OUT%/}_temp
 LOGS=${OUT%/}.logs
