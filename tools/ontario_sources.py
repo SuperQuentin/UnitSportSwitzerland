@@ -15,6 +15,8 @@ LIO = "https://ws.lioservices.lrc.gov.on.ca/arcgis2/rest/services/LIO_OPEN_DATA/
 OLC = "https://ws.geoservices.lrc.gov.on.ca/arcgis5/rest/services/Thematic/Ontario_Land_Cover_Baseline_V1/ImageServer"
 ACI = "https://agriculture.canada.ca/imagery-images/rest/services/annual_crop_inventory/2025/ImageServer"
 
+GRID = (473670, 4765215)   # a pixel corner of both rasters, NAD83 / UTM 17N
+
 
 def get(url, params):
     full = url + "?" + urllib.parse.urlencode(params)
@@ -30,23 +32,30 @@ def get(url, params):
 
 
 def features(layer, box, out):
-    """Every feature of a layer meeting the box, whole, by pages."""
+    """Every feature of a layer meeting the box, whole. By ids: the server cuts a page short without saying so."""
     s, w, n, e = box
-    all_, offset = [], 0
-    while True:
-        page = json.loads(get(f"{LIO}/{layer}/query", {
-            "where": "1=1", "geometry": f"{w},{s},{e},{n}", "geometryType": "esriGeometryEnvelope", "inSR": 4326, "outSR": 4326,
-            "spatialRel": "esriSpatialRelIntersects", "outFields": "*", "f": "geojson", "resultOffset": offset, "resultRecordCount": 500,
-            "orderByFields": "OGF_ID"}))
-        if "features" not in page:
-            sys.exit(f"layer {layer}: {page}")
-        all_ += page["features"]
-        if len(page["features"]) < 500:
-            break
-        offset += 500
+    url = f"{LIO}/{layer}/query"
+    ids = json.loads(get(url, {
+        "where": "1=1", "geometry": f"{w},{s},{e},{n}", "geometryType": "esriGeometryEnvelope", "inSR": 4326,
+        "spatialRel": "esriSpatialRelIntersects", "returnIdsOnly": "true", "f": "json"})).get("objectIds")
+    if not ids:
+        sys.exit(f"layer {layer}: no ids")
+    ids.sort()
+    got, todo = {}, [ids[i:i + 100] for i in range(0, len(ids), 100)]
+    while todo:
+        part = todo.pop(0)
+        page = json.loads(get(url, {"objectIds": ",".join(map(str, part)), "outFields": "*", "outSR": 4326, "f": "geojson"}))
+        for f in page.get("features", []):
+            got[f["properties"]["OGF_ID"]] = f
+        if len(page.get("features", [])) < len(part):   # cut short: its halves
+            if len(part) == 1:
+                sys.exit(f"layer {layer}: feature {part[0]} does not come: {str(page)[:300]}")
+            todo += [part[:len(part) // 2], part[len(part) // 2:]]
+    if len(got) != len(ids):
+        sys.exit(f"layer {layer}: {len(got)} of {len(ids)} features")
     with open(out, "w", encoding="utf-8") as f:
-        json.dump({"type": "FeatureCollection", "features": all_}, f)
-    print(f"  {out}: {len(all_)} features")
+        json.dump({"type": "FeatureCollection", "features": [got[k] for k in sorted(got)]}, f)
+    print(f"  {out}: {len(got)} features")
 
 
 def raster(url, box, step, out):
@@ -60,8 +69,9 @@ def raster(url, box, step, out):
     to = osr.CoordinateTransformation(geo, utm)
     s, w, n, e = box
     pts = [to.TransformPoint(x, y)[:2] for x in (w, e) for y in (s, n)]
-    x0, y0 = (math.floor(min(p[k] for p in pts) / step) * step for k in (0, 1))
-    x1, y1 = (math.ceil(max(p[k] for p in pts) / step) * step for k in (0, 1))
+    # the pixels stay where London's first clip had them, whatever the box
+    x0, y0 = (g + math.floor((min(p[k] for p in pts) - g) / step) * step for k, g in enumerate(GRID))
+    x1, y1 = (g + math.ceil((max(p[k] for p in pts) - g) / step) * step for k, g in enumerate(GRID))
     data = get(url + "/exportImage", {
         "bbox": f"{x0},{y0},{x1},{y1}", "bboxSR": 26917, "imageSR": 26917, "size": f"{int((x1 - x0) / step)},{int((y1 - y0) / step)}",
         "format": "tiff", "interpolation": "RSP_NearestNeighbor", "f": "image"})
