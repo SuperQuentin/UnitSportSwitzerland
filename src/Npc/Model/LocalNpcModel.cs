@@ -28,7 +28,7 @@ public sealed class LocalNpcModel : INpcModel
 
     private static readonly TimeSpan LoadLimit = TimeSpan.FromMinutes(3), ListLimit = TimeSpan.FromSeconds(20);
 
-    /// <summary>What the model needs of a device besides its file: the 4 contexts and the compute buffers. Measured 405 MiB with the 4 slots filled with 3000-token prompts (docs/notes/npc/model-connection.md), so about twice that.</summary>
+    /// <summary>What a model file of the player's own choice is taken to need of a device besides its size: the 4 contexts and the compute buffers (<see cref="NpcModelFile.NeedMiB"/>; the shipped model has its measured number).</summary>
     public const long HeadroomMiB = 768;
 
     private readonly string _program, _file;
@@ -124,7 +124,7 @@ public sealed class LocalNpcModel : INpcModel
         device = "";
         try
         {
-            long needMiB = new FileInfo(_file).Length / (1024 * 1024) + HeadroomMiB;
+            long needMiB = NpcModelFile.Current.NeedMiB(new FileInfo(_file).Length);
             var listed = LlamaDevices.Parse(ListDevices());
             var (picked, why) = LlamaDevices.Pick(listed, _adapter, needMiB, _host);
             if (picked is not { } best) return why;

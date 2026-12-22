@@ -493,7 +493,7 @@ public sealed class GameSettings
     /// </summary>
     public string NpcModel { get; set; } = "server";
     /// <summary>The model's name in the requests: llama.cpp ignores it, Ollama and vLLM pick by it.</summary>
-    public string NpcModelName { get; set; } = "raon-1-nano";
+    public string NpcModelName { get; set; } = "gemma-4-e4b-it";
     /// <summary><c>local</c>: the player's own llama-server program. Empty = the copy shipped in <c>bin/llama</c>, if any (#2377).</summary>
     public string NpcLlamaServer { get; set; } = "";
     /// <summary><c>local</c>: the model it loads, a .gguf file.</summary>
