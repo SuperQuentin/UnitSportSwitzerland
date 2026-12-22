@@ -283,7 +283,7 @@ public static class StandRules
                          {
                              0 => x.S.Ref.Length > 0 && x.S.Ref == mapped[x.I].F.Tag("ref") && x.D < SameNumberReach && InSight(x.S, mapped[x.I].T, terminals),
                              1 => NumberOf(x.S.Ref).Length > 0 && NumberOf(x.S.Ref) == NumberOf(mapped[x.I].F.Tag("ref")) && x.D < SameNumberReach && InSight(x.S, mapped[x.I].T, terminals),
-                             _ => x.D < NearReach,
+                             _ => x.D < NearReach && InSight(x.S, mapped[x.I].T, terminals),
                          })
                          .OrderBy(x => x.D).ThenBy(x => x.S.Id, StringComparer.Ordinal).ToList())
                 if (stand[i] == null && free.Contains(s)) { stand[i] = s; free.Remove(s); }

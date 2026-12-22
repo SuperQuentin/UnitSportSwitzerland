@@ -242,9 +242,9 @@ public class AirportSiteBuilderTests
         AirportSite With(bool between)
         {
             var f = Small();
-            f.Add(AirportFeature.Line("way/21", [P(950, -200), P(950, -300)], ("aeroway", "parking_position"), ("ref", "A03")));
+            f.Add(AirportFeature.Line("way/21", [P(950, -200), P(950, -345)], ("aeroway", "parking_position"), ("ref", "A03")));
             f.Add(AirportFeature.Node("node/31", P(950, -415), ("aeroway", "gate"), ("ref", "A03"), ("level", "1")));
-            if (between) f.Add(AirportFeature.Area("way/6", Rect(930, -370, 970, -340), ("aeroway", "terminal"), ("building", "yes")));
+            if (between) f.Add(AirportFeature.Area("way/6", Rect(930, -385, 970, -365), ("aeroway", "terminal"), ("building", "yes")));
             return Build(f);
         }
         SiteGate Mapped(AirportSite s) => s.Gates.Single(g => g.Provenance == Provenance.Mapped);
