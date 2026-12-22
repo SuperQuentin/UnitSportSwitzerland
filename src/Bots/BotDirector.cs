@@ -155,7 +155,7 @@ public partial class BotDirector : Node
     private InterestService? Interest => GetParent()?.GetNodeOrNull<InterestService>(InterestService.NodeName);
 
     /// <summary>Spawns a bot at <paramref name="at"/> (it drops onto the ground once its collision is built); null when full.</summary>
-    public Bot? Add(GlobalPos at, float yaw, BotProfile profile)
+    public Bot? Add(GlobalPos at, float yaw, BotProfile profile, bool plain = false)
     {
         if (_bots.Count >= MaxBots) return null;
         int n = 1;
@@ -165,7 +165,8 @@ public partial class BotDirector : Node
         if (_spawner.Spawn(PlayerReplication.BotData(n, at, yaw, profile.Name)) is not FootPlayer body) return null;
 
         // #880: the odd bot is an alien (by its number, so the same bot always is); the rest wear their id's seeded figure
-        if (Avatar.Aliens.IsAlienBot(n))
+        if (plain) { }   // a team's player (#2590): no alien or fursuit over the team's kit
+        else if (Avatar.Aliens.IsAlienBot(n))
         {
             var alien = Avatar.Aliens.ForSeed(n);
             body.AppearanceBits = alien.Looks.Pack();
@@ -238,7 +239,7 @@ public partial class BotDirector : Node
             {
                 double wait;
                 using (World.WaterField.In(bot.Body.RegionTerrain)) wait = bot.Brain.Think(bot, now);
-                bot.NextThink = now + (bot.Watched ? wait : Math.Max(wait, FarThink));
+                bot.NextThink = now + (bot.Watched || bot.FullRate ? wait : Math.Max(wait, FarThink));
             }
             // the facing: where it aims or looks, else where it walks (third person's FaceTravel)
             if (bot.Intent.FaceYaw is { } yaw)

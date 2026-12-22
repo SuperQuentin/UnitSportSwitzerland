@@ -79,6 +79,8 @@ public partial class ActivitiesScreen
         }
     }
 
+    private static readonly string[] BotChoices = { "Off", "Easy", "Normal", "Hard" };
+
     private static string PaintTeamName(PaintTeam t) => t == PaintTeam.B ? "Team B · blue discs" : "Team A · orange triangles";
 
     private void RefreshPaint()
@@ -97,15 +99,15 @@ public partial class ActivitiesScreen
             ? ("Paint arena", "Two teams of up to four cover an arena in their colour. Dive into your own paint to turn into a marmot: fast, hidden, refilling.")
             : mine.Phase switch
             {
-                PaintPhase.Lobby => ($"Lobby · match #{mine.Id}", $"{mine.PresentCount} joined, at least {mine.MinPlayers} to start"
-                    + (mine.PresentCount >= mine.MinPlayers ? $" · starts by itself in {Math.Max(0, mine.LobbyEnds - now):0} s" : "")),
+                PaintPhase.Lobby => ($"Lobby · match #{mine.Id}", $"{mine.HumanCount} joined, at least {mine.Needed} to start"
+                    + (mine.HumanCount >= mine.Needed ? $" · starts by itself in {Math.Max(0, mine.LobbyEnds - now):0} s" : "")),
                 PaintPhase.Countdown => ($"Starting · match #{mine.Id}", $"Starts in {Math.Max(0, mine.PlayingAt - now):0} s"),
                 PaintPhase.Playing => ($"Playing · match #{mine.Id}", $"{Math.Max(0, mine.EndsAt - now):0} s left."),
                 PaintPhase.Reveal => ($"Reveal · match #{mine.Id}", "The paint is counted."),
                 _ => ($"Results · match #{mine.Id}", $"Back to the lobby in {Math.Max(0, mine.ResultsEnds - now):0} s."),
             };
         string shape = $"{Permissions.Online}|{pm?.Enabled}|{mine?.Id}|{mine?.Phase}|{mine?.Opener}|"
-            + string.Join(",", (mine?.Members ?? new()).Select(m => $"{m.Name}:{m.Team}:{m.Present}"))
+            + string.Join(",", (mine?.Members ?? new()).Select(m => $"{m.Name}:{m.Team}:{m.Present}:{m.Bot}")) + $"|{mine?.Bots}|{mine?.Skill}|"
             + "|" + string.Join(",", (pm?.Games ?? Array.Empty<PaintMatchState>()).Select(g => $"{g.Id}:{g.Phase}:{g.PresentCount}"));
         if (shape == _pnShown) return;
         _pnShown = shape;
@@ -123,7 +125,7 @@ public partial class ActivitiesScreen
                 {
                     var row = UiKit.HBox(8);
                     row.AddChild(UiKit.Spacer(0, 30));
-                    row.AddChild(UiKit.Text((m.Peer == pm!.Me ? $"{m.Name}  (you)" : m.Name) + (m.Peer == mine.Opener ? "  ·  opener" : ""), UiTheme.FontBody,
+                    row.AddChild(UiKit.Text((m.Peer == pm!.Me ? $"{m.Name}  (you)" : m.Bot ? $"{m.Name}  [bot]" : m.Name) + (m.Peer == mine.Opener ? "  ·  opener" : ""), UiTheme.FontBody,
                         m.Peer == pm.Me ? UiTheme.Text : UiTheme.TextDim));
                     _pnRoster.AddChild(row);
                 }
@@ -180,9 +182,20 @@ public partial class ActivitiesScreen
         }
         if (mine != null)
         {
+            if (mine.Phase == PaintPhase.Lobby)
+            {
+                _pnRight.AddChild(UiKit.Section("Bots"));
+                if (mine.Opener == pm.Me || Permissions.IsAdmin)
+                    UiKit.OptionRow(_pnRight, "Fill to 4 v 4", BotChoices, mine.Bots ? 1 + (int)mine.Skill : 0,
+                        i => Run($"/paint bots {BotChoices[i].ToLowerInvariant()}"), "Bots take the empty places", commit: () => { });
+                else
+                    _pnRight.AddChild(UiKit.Text(mine.Bots ? $"Bots fill the empty places ({mine.Skill.ToString().ToLowerInvariant()})." : "No bots: players only.",
+                        UiTheme.FontSmall, UiTheme.TextDim, wrap: true));
+            }
             _pnRight.AddChild(UiKit.Section("How a match goes"));
             _pnRight.AddChild(UiKit.Text("Lobby, a 5 s countdown, 3 minutes of play, the reveal and the results, then the lobby again for a rematch. "
-                + "The opener starts it, or it starts by itself at eight players or when the lobby time is up. Up to four a team; friends in your party share a team.",
+                + "The opener starts it, or it starts by itself at eight players or when the lobby time is up. Up to four a team; friends in your party share a team. "
+                + "With bots on, one player can start: they fill the teams, and give their place to whoever joins.",
                 UiTheme.FontSmall, UiTheme.TextDim, wrap: true));
             return;
         }
@@ -191,6 +204,6 @@ public partial class ActivitiesScreen
         var open = UiKit.Button("Open a match", primary: true);
         open.Pressed += () => Run("/paint open");
         _pnRight.AddChild(open);
-        _pnRight.AddChild(UiKit.Text("Two to eight players. At the countdown everyone who joined is moved to the arena, and back afterwards.", UiTheme.FontTiny, UiTheme.TextFaint, wrap: true));
+        _pnRight.AddChild(UiKit.Text("One to eight players: bots fill the empty places unless the opener turns them off. At the countdown everyone who joined is moved to the arena, and back afterwards.", UiTheme.FontTiny, UiTheme.TextFaint, wrap: true));
     }
 }

@@ -139,7 +139,7 @@ public static class PaintMatchHud
 }
 
 /// <summary>One row of the results table.</summary>
-public readonly record struct PaintResultRow(int Slot, string Name, PaintTeam Team, int Painted, int Hits, int Downs, bool Me, bool Left);
+public readonly record struct PaintResultRow(int Slot, string Name, PaintTeam Team, int Painted, int Hits, int Downs, bool Me, bool Left, bool Bot = false);
 
 /// <summary>The reveal and the results as numbers: the percentages, the bar, the winner's line and the table.</summary>
 public static class PaintResults
@@ -175,7 +175,7 @@ public static class PaintResults
     {
         var first = g.Winner != PaintTeam.None ? g.Winner : (g.Find(me)?.Team ?? PaintTeam.A);
         return g.Members
-            .Select(m => new PaintResultRow(m.Slot, m.Name, m.Team, m.Painted, m.Hits, m.Downs, m.Peer == me, !m.Present))
+            .Select(m => new PaintResultRow(m.Slot, m.Name, m.Team, m.Painted, m.Hits, m.Downs, m.Peer == me, !m.Present, m.Bot))
             .OrderBy(r => r.Team == first ? 0 : 1).ThenByDescending(r => r.Painted).ThenByDescending(r => r.Hits).ThenBy(r => r.Slot)
             .ToList();
     }

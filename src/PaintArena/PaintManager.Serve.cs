@@ -13,7 +13,7 @@ namespace UnitSport.PaintArena;
 public partial class PaintManager
 {
     /// <summary>Server: <c>/paint …</c> from <paramref name="sender"/>: the private reply, or null to drop it (over its rate).</summary>
-    public string? Command(long sender, string args)
+    public string? Command(long sender, string args, bool admin = false)
     {
         if (!EnabledByFlag) return Off;
         if (sender == ChatManager.ConsolePeerId) return "'/paint' needs a player.";
@@ -21,7 +21,7 @@ public partial class PaintManager
         bool invite = words.Length > 0 && words[0].Equals("invite", StringComparison.OrdinalIgnoreCase);
         string? reply = invite
             ? (_lobbies.Allow(sender, Now) ? InviteFriend(sender, string.Join(' ', words[1..])) : null)
-            : _lobbies.Command(sender, _chat?.NameOfPeer(sender) ?? sender.ToString(), Parties.Server?.Of(sender)?.Id ?? 0, args, Now);
+            : _lobbies.Command(sender, _chat?.NameOfPeer(sender) ?? sender.ToString(), Parties.Server?.Of(sender)?.Id ?? 0, args, Now, admin);
         if (reply == null) NoteDropped(sender);
         AfterCommand(sender);
         return reply;
@@ -55,7 +55,7 @@ public partial class PaintManager
         {
             _lobbies.Announcement = null;
             _chat?.Broadcast(line, ChatKind.System);
-            if (_lobbies.GameOf(sender) is { } g && g.PresentCount == 1) InviteNear(g, sender);
+            if (_lobbies.GameOf(sender) is { } g && g.HumanCount == 1) InviteNear(g, sender);
         }
         if (_lobbies.TakeChanged()) Push();
         if (_lobbies.Has(sender)) _chat?.Invites?.DismissAll(InviteId, sender);   // whoever joined by any road no longer needs a card
@@ -103,7 +103,7 @@ public partial class PaintManager
     private void Tell(PaintMatchState g, string line)
     {
         if (line.Length == 0) return;
-        foreach (var m in g.Present)
+        foreach (var m in g.Humans)
             if (Connected(m.Peer)) _chat?.Tell(m.Peer, line, ChatKind.System);
     }
 

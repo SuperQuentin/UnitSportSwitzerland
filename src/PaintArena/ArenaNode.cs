@@ -51,9 +51,16 @@ public partial class ArenaNode : Node3D
         TonemapMode = Godot.Environment.ToneMapper.Linear,
     };
 
-    public static ArenaNode Create(ArenaLayout layout, bool inWorld = false)
+    /// <param name="solid">Collision only, nothing drawn: the server's arena under its bots (#2590).</param>
+    public static ArenaNode Create(ArenaLayout layout, bool inWorld = false, bool solid = false)
     {
         var node = new ArenaNode { Name = "PaintArena", Layout = layout, Grid = new PaintGrid(layout), _inWorld = inWorld };
+        if (solid)
+        {
+            node.AddChild(node.BuildCollision());
+            node.SetProcess(false);
+            return node;
+        }
         node.Build();
         return node;
     }

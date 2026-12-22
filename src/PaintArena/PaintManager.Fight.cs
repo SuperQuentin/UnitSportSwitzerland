@@ -24,6 +24,7 @@ public partial class PaintManager
     private readonly FootPlayer?[] _bodies = new FootPlayer?[PaintWire.MaxPlayers];
     private readonly PaintTeam[] _teamAt = new PaintTeam[PaintWire.MaxPlayers];
     private readonly bool[] _alive = new bool[PaintWire.MaxPlayers];
+    private readonly long[] _peerAt = new long[PaintWire.MaxPlayers];
     private readonly double[] _protectUntil = new double[PaintWire.MaxPlayers];
     private bool _gapTold;
 
@@ -61,6 +62,7 @@ public partial class PaintManager
         _unacked.Clear();
         _gapTold = false;
         Array.Fill(_alive, true);
+        Array.Clear(_peerAt);
         Array.Clear(_protectUntil);
         _exposed = 0;
         ShotsSent = ClaimsSent = HitsTold = DownsSeen = UpsSeen = ShotsDrawn = ChecksSame = ChecksDiffered = 0;
@@ -151,6 +153,12 @@ public partial class PaintManager
         for (int i = 0; i < _bodies.Length; i++)
         {
             var m = Mine?.Slot(i);
+            // somebody else in the seat (a bot for a leaver, a player for a bot, #2590): up, and nothing left of the one before
+            if (m is { Present: true } && _peerAt[i] != m.Peer)
+            {
+                if (_peerAt[i] != 0) { _alive[i] = true; _protectUntil[i] = 0; }
+                _peerAt[i] = m.Peer;
+            }
             _teamAt[i] = m is { Present: true } ? m.Team : PaintTeam.None;
             _bodies[i] = m is { Present: true } && m.Peer != Me && GetNodeOrNull<FootPlayer>("../Players/" + PlayerReplication.NodeName(m.Peer)) is { } b ? b : null;
         }

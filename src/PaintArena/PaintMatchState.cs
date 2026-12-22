@@ -24,6 +24,8 @@ public sealed class PaintMember
     public PaintTeam Team { get; set; }
     /// <summary>False once they left a running match: their paint stays, they play no more.</summary>
     public bool Present { get; set; } = true;
+    /// <summary>A server-run bot holds the seat (#2590): <see cref="Peer"/> is its negative entrant id.</summary>
+    public bool Bot { get; set; }
     /// <summary>Set at the Reveal with the rest of the score: scoring cells this player painted, hits it landed, times it went down.</summary>
     public int Painted { get; set; }
     public int Hits { get; set; }
@@ -43,6 +45,9 @@ public sealed class PaintMatchState
     public long Opener { get; set; }
     public string Layout { get; set; } = "dorfplatz";
     public int MinPlayers { get; set; } = 2;
+    /// <summary>Whether empty seats are filled with bots at the start, and how well they play (#2590).</summary>
+    public bool Bots { get; set; }
+    public UnitSport.Bots.BotDifficulty Skill { get; set; } = UnitSport.Bots.BotDifficulty.Normal;
     public PaintPhase Phase { get; set; }
     public double LobbyEnds { get; set; }
     /// <summary>When shooting starts (the end of the countdown).</summary>
@@ -71,6 +76,11 @@ public sealed class PaintMatchState
     }
 
     [JsonIgnore] public IEnumerable<PaintMember> Present => Members.Where(m => m.Present);
+    /// <summary>The players in it who are people: a match is opened, started, kept and closed by them alone.</summary>
+    [JsonIgnore] public IEnumerable<PaintMember> Humans => Members.Where(m => m.Present && !m.Bot);
+    [JsonIgnore] public int HumanCount => Members.Count(m => m.Present && !m.Bot);
+    /// <summary>The people a start needs: one with bots, else <see cref="MinPlayers"/>.</summary>
+    [JsonIgnore] public int Needed => Bots ? 1 : MinPlayers;
     [JsonIgnore] public int PresentCount => Members.Count(m => m.Present);
     public int Count(PaintTeam team) => Members.Count(m => m.Present && m.Team == team);
     public PaintMember? Find(long peer) => Members.FirstOrDefault(m => m.Peer == peer);
@@ -89,12 +99,19 @@ public sealed class PaintMatchState
     {
         if (Find(peer) is { } m && m.Present) return PaintJoin.Already;
         if (!JoinOpen(now)) return PaintJoin.NotNow;
-        var team = PaintRules.TeamFor(Present.Select(x => (x.Team, x.Party)), party, Phase == PaintPhase.Playing);
+        // the teams are balanced by the people in them: a bot only holds a seat until one comes
+        var team = PaintRules.TeamFor(Humans.Select(x => (x.Team, x.Party)), party, Phase == PaintPhase.Playing);
         if (team == PaintTeam.None) return PaintJoin.Full;
         Members.RemoveAll(x => x.Peer == peer && !x.Present);
-        int slot = Enumerable.Range(0, MaxPlayers).FirstOrDefault(i => Members.All(x => x.Slot != i), -1);
+        int slot = -1;
+        if (Count(team) >= PaintRules.MaxPerTeam && Members.LastOrDefault(x => x.Present && x.Bot && x.Team == team) is { } bot)
+        {
+            slot = bot.Slot;   // the bot gives up its seat: whoever takes it starts anew
+            Members.Remove(bot);
+        }
+        if (slot < 0) slot = Enumerable.Range(0, MaxPlayers).FirstOrDefault(i => Members.All(x => x.Slot != i), -1);
         if (slot < 0) return PaintJoin.Full;
-        if (!Present.Any()) Opener = peer;
+        if (!Humans.Any()) Opener = peer;
         Members.Add(new PaintMember { Slot = slot, Peer = peer, Name = name, Party = party, Team = team });
         Members.Sort((a, b) => a.Slot.CompareTo(b.Slot));
         return PaintJoin.Joined;
@@ -107,13 +124,43 @@ public sealed class PaintMatchState
     public bool Leave(long peer, double now)
     {
         if (Find(peer) is not { Present: true } m) return false;
-        if (Phase is PaintPhase.Lobby or PaintPhase.Countdown) Members.Remove(m);
+        if (Bots && !m.Bot && Running) MakeBot(m);   // a bot plays on in the leaver's place
+        else if (Phase is PaintPhase.Lobby or PaintPhase.Countdown) Members.Remove(m);
         else m.Present = false;
-        if (Opener == peer) Opener = Present.FirstOrDefault()?.Peer ?? 0;
-        if (PresentCount == 0) Phase = PaintPhase.Closed;
-        else if (Phase == PaintPhase.Countdown && PresentCount < MinPlayers) Phase = PaintPhase.Lobby;
+        if (Opener == peer) Opener = Humans.FirstOrDefault()?.Peer ?? 0;
+        if (HumanCount == 0) Phase = PaintPhase.Closed;
+        else if (Phase == PaintPhase.Countdown && HumanCount < Needed) BackToLobby();
         else if (Phase == PaintPhase.Playing) CheckEmptyTeam(now);
         return true;
+    }
+
+    /// <summary>A placeholder entrant id for a bot's seat, until the server gives it a body's (<c>PaintSquad</c>).</summary>
+    private long Placeholder(int slot) => -(10_000_000L + Id * 100L + slot);
+
+    private void MakeBot(PaintMember m)
+    {
+        m.Bot = true;
+        m.Peer = Placeholder(m.Slot);
+        m.Name = "Bot";
+        m.Party = 0;
+    }
+
+    private void FillBots()
+    {
+        foreach (var team in new[] { PaintTeam.A, PaintTeam.B })
+            while (Count(team) < PaintRules.MaxPerTeam)
+            {
+                int slot = Enumerable.Range(0, MaxPlayers).FirstOrDefault(i => Members.All(x => x.Slot != i), -1);
+                if (slot < 0) return;
+                Members.Add(new PaintMember { Slot = slot, Team = team, Bot = true, Name = "Bot", Peer = Placeholder(slot) });
+            }
+        Members.Sort((a, b) => a.Slot.CompareTo(b.Slot));
+    }
+
+    private void BackToLobby()
+    {
+        Members.RemoveAll(m => m.Bot);
+        Phase = PaintPhase.Lobby;
     }
 
     private void CheckEmptyTeam(double now)
@@ -137,8 +184,9 @@ public sealed class PaintMatchState
     /// <summary>The opener (or the clock, with <paramref name="peer"/> 0) starts the countdown: needs <see cref="MinPlayers"/>; an empty team is filled from the other.</summary>
     public bool Start(long peer, double now)
     {
-        if (Phase != PaintPhase.Lobby || (peer != 0 && peer != Opener) || PresentCount < MinPlayers) return false;
-        Balance();
+        if (Phase != PaintPhase.Lobby || (peer != 0 && peer != Opener) || HumanCount < Needed) return false;
+        if (Bots) FillBots();   // an empty team is the bots', the people stay where they chose to be
+        else Balance();
         Phase = PaintPhase.Countdown;
         PlayingAt = now + CountdownSeconds;
         EndsAt = PlayingAt + PlaySeconds;
@@ -185,13 +233,13 @@ public sealed class PaintMatchState
         switch (Phase)
         {
             case PaintPhase.Lobby:
-                if (PresentCount >= MaxPlayers || now >= LobbyEnds)
+                if (HumanCount >= MaxPlayers || now >= LobbyEnds)
                 {
                     if (!Start(0, now)) LobbyEnds = now + LobbySeconds;   // too few: the lobby stays open
                 }
                 break;
             case PaintPhase.Countdown:
-                if (now >= PlayingAt) { Phase = PaintPhase.Playing; if (MinPlayers > 1) CheckEmptyTeam(now); }   // a server that allows one player (--paintmin 1, a test flag) plays against nobody
+                if (now >= PlayingAt) { Phase = PaintPhase.Playing; if (!Bots && MinPlayers > 1) CheckEmptyTeam(now); }   // a server that allows one player (--paintmin 1, a test flag) plays against nobody
                 break;
             case PaintPhase.Playing:
                 if (now >= EndsAt) EnterReveal(now);
@@ -209,7 +257,7 @@ public sealed class PaintMatchState
     /// <summary>Back to the lobby with whoever stayed, or closed when nobody did.</summary>
     public void Rematch(double now)
     {
-        Members.RemoveAll(m => !m.Present);
+        Members.RemoveAll(m => !m.Present || m.Bot);
         if (Members.Count == 0) { Phase = PaintPhase.Closed; return; }
         if (Find(Opener) == null) Opener = Members[0].Peer;
         Phase = PaintPhase.Lobby;
