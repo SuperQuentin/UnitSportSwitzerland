@@ -27,6 +27,7 @@ part() {   # part <activity> <port>
     ( tc_userdata "$ud"; TC_ENGINE_ARGS="$engine" tc_client 360 "$OUT/activity_${act}_$r.log" ${window[@]+"${window[@]}"} --connect 127.0.0.1:"$p" --name "Act$r" \
         "${world[@]}" $CLIENT ${extra[@]+"${extra[@]}"} --activitynet "$act:$r" ) &
     pids+=($!)
+    if [ -n "${PICS:-}" ] && [ $r = A ]; then until grep -aq "A\] say ready" "$OUT/activity_${act}_A.log" 2>/dev/null || ! kill -0 $! 2>/dev/null; do sleep 2; done; fi   # the others' "ready" is lost on an A still loading
   done
   wait "${pids[@]}"
   tc_stop
