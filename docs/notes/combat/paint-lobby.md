@@ -39,3 +39,4 @@ Plan: `docs/plans/paint-arena-phase2.md` sections 6, 7, 9. Code in `src/PaintAre
 - **Stamps check** (`PaintNetProbe.CheckStamps`): each phase's arrival is compared with ITS OWN stamp (`PlayingAt - countdown`, `PlayingAt`, `EndsAt`, `RevealEnds`), late by at most
   `--stampslack` (3 simulated seconds), never early. It used to compare differences of arrival times, which double-count one hitch (late countdown arrival = a short play), and said nothing about
   which clock was wrong.
+- Start flow (menus and phone close at the takeover): see `ui/activity-flow`.
