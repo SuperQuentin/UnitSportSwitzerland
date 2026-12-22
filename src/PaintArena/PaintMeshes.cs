@@ -49,12 +49,22 @@ public static class PaintMeshes
         s.Box(F(-axis * 0.08f), new Vector3(0.03f, 0.02f, 0.03f), Yellow);   // the pommel of the grip
     });
 
-    /// <summary>The paint tank, its origin at its foot, 0.5 m tall, with its straps: the shell the paint is seen through.</summary>
+    /// <summary>
+    /// The paint tank, its origin at its foot, 0.5 m tall, with its straps: an open cage like the marmot's pack (plates, rails, a
+    /// back plate against the body), so the paint in it shows its level.
+    /// </summary>
     [Showcase("Paint", "Paint tank")]
     public static ArrayMesh Tank() => _tank ??= Build(s =>
     {
-        s.Tube(new Vector3(0, 0.03f, 0), new Vector3(0, 0.46f, 0), 0.15f, 0.15f, Glass, 12);   // its foot sunk in the base plate: no face shared with the plate's underside
-        s.Tube(new Vector3(0, 0.44f, 0), new Vector3(0, 0.52f, 0), 0.07f, 0.05f, Slate, 8);
+        s.Tube(new Vector3(0, 0.44f, 0), new Vector3(0, 0.475f, 0), 0.155f, 0.155f, Slate, 12);   // the top plate, 1 cm over the full paint
+        s.Tube(new Vector3(0, 0.02f, 0), new Vector3(0, 0.45f, 0), 0.028f, 0.028f, Glass, 6);   // what an empty tank shows
+        s.Box(new Vector3(0, 0.24f, 0.145f), new Vector3(0.09f, 0.42f, 0.02f), Slate);   // the back plate the straps hang from
+        foreach (float a in new[] { 40f, 140f, 220f, 320f })
+        {
+            var at = new Vector3(MathF.Cos(Mathf.DegToRad(a)), 0f, MathF.Sin(Mathf.DegToRad(a))) * 0.142f;
+            s.Tube(at + new Vector3(0, 0.02f, 0), at + new Vector3(0, 0.455f, 0), 0.011f, 0.011f, SlateLight, 6);
+        }
+        s.Tube(new Vector3(0, 0.46f, 0), new Vector3(0, 0.52f, 0), 0.07f, 0.05f, Slate, 8);
         s.Box(new Vector3(0, 0.02f, 0), new Vector3(0.32f, 0.04f, 0.32f), Slate);
         // the straps: two shoulder straps and a belt reaching from the tank's front (Godot -Z, against the back; the builder's +Z) to the body, which they touch
         foreach (float x in new[] { -0.075f, 0.075f })
