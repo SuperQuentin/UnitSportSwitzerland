@@ -426,17 +426,33 @@ public sealed class VillageDressingTests
     [Fact]
     public void APlotEdgeStoppingInTheGrassTurnsBackToItsHouse()
     {
-        // one house alone on the street: its edge runs to where its plot ends and would stop in the grass
-        var house = new List<(Building B, Plot Fp)> { BackDoors()[0] };
-        var items = Edged(house, Street(500), region: DressRegion.Valais);
-        var fences = items.Where(i => Fronts.Contains(i.Kind)).ToList();
-        Assert.NotEmpty(fences);
-        // pieces square to the street (running north to the house, x off the street's line)
-        var returns = fences.Where(f => f.At.Y < 494.5f).ToList();
-        Assert.NotEmpty(returns);
-        // each return reaches to within half a metre of the house's front (z 489) and stays on its plot's side
-        Assert.All(returns, r => Assert.InRange(r.At.Y, 489f, 495.5f));
-        Assert.Contains(returns, r => r.At.Y - r.Length * 0.5f < 489.6f);
+        // a house (x 295-305, front z 489) and east of it a hall set back in its yard (x 312.5-337.5, front z 485), which gets no
+        // edge: the house's edge stops between them, in the grass
+        var row = new List<(Building B, Plot Fp)> { BackDoors()[0], House(1, 325, 475, BuildingKind.Other, w: 25, d: 20) };
+        var fences = Edged(row, Street(500), region: DressRegion.Valais).Where(i => Fronts.Contains(i.Kind)).ToList();
+        var line = fences.Where(f => f.At.Y > 495f).ToList();
+        Assert.NotEmpty(line);
+        float end = line.Max(f => f.At.X + f.Length * 0.5f);
+        Assert.InRange(end, 308f, 322f);
+        // it turns in, square to the street, to the house's front line, then along it to the house's corner (x 305)
+        var back = fences.Where(f => f.At.Y < 494.5f).ToList();
+        Assert.Contains(back, f => Math.Abs(f.At.X - end) < 0.3f && f.At.Y - f.Length * 0.5f < 489.6f);
+        Assert.Contains(back, f => f.At.Y < 489.6f && f.At.X - f.Length * 0.5f < 305.6f);
+        Assert.All(back, f => Assert.InRange(f.At.Y, 489f, 495.5f));
+        // the far end, 25 m from the house, does not turn in: no fence along the house's front line west of it
+        Assert.DoesNotContain(back, f => f.At.X < 295f);
+    }
+
+    [Fact]
+    public void ABendingStreetsEdgeDoesNotTurnInAtEveryPiece()
+    {
+        // the row's street in 1.5 m pieces: each piece's run ends where the next begins, which is frontage going on, not grass
+        var points = new List<float>();
+        for (float x = 0; x <= 1000; x += 1.5f) points.AddRange([x, 0, 500]);
+        var roads = new RoadTile { Id = Tile, Segments = [new RoadSegment { Class = RoadClass.Minor, Surface = RoadSurface.Paved, Width = 6f, Points = points.ToArray() }] };
+        var whole = Edged(BackDoors(), Street(500)).Count(i => Fronts.Contains(i.Kind) && i.At.Y < 494.5f);
+        var pieces = Edged(BackDoors(), roads).Count(i => Fronts.Contains(i.Kind) && i.At.Y < 494.5f);
+        Assert.InRange(pieces, 0, whole + 4);
     }
 
     // ---- the overhead layer (#2278) ----------------------------------------------------------------------------------------

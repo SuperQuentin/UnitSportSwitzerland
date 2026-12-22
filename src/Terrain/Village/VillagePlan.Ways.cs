@@ -24,6 +24,9 @@ public static partial class VillagePlan
     /// <summary>A plot edge stopping in the grass turns in to its house when the house's front stands within this of its line (metres).</summary>
     public const float ReturnMax = 14f;
 
+    /// <summary>...and then runs along the house's front line to its wall when that wall stands within this of the end (metres).</summary>
+    public const float ReturnAlong = 20f;
+
     /// <summary>A <see cref="StepsVariant"/> bit: steps up a door's path, collided as their ramp (a footpath's steps are not).</summary>
     public const int StepsRamp = 1 << 24;
 
@@ -187,7 +190,7 @@ public static partial class VillagePlan
         /// <summary>
         /// A plot edge that stops in the grass (no building, gate, way or other run at its end) closes its front yard back to its own
         /// house, the same frontage: square to the street as far in as the house's front (at most <see cref="ReturnMax"/>), then along
-        /// to the house's nearest wall (at most <see cref="EdgeOwnerReach"/>), each leg only where its way is clear (of other
+        /// to the house's nearest wall (at most <see cref="ReturnAlong"/>), each leg only where its way is clear (of other
         /// buildings, streets, the doors' ways and gates).
         /// </summary>
         private void Returns(List<(Vector2 P, int Owner, Vector2 Away)> ends, List<(Vector2 At, float Half, EdgeDoor Door, bool Taken)> gaps)
@@ -195,13 +198,7 @@ public static partial class VillagePlan
             for (int e = 0; e < ends.Count; e++)
             {
                 var (p, owner, away) = ends[e];
-                if (owner < 0 || Blocked(p)) continue;
-                bool joined = false;
-                for (int f = 0; f < ends.Count && !joined; f++)
-                    if (f != e && ends[f].P.DistanceSquaredTo(p) < 0.8f * 0.8f) joined = true;
-                foreach (var g in gaps)
-                    if (!joined && g.At.DistanceSquaredTo(p) < (g.Half + 0.9f) * (g.Half + 0.9f)) joined = true;
-                if (joined) continue;
+                if (owner < 0 || !InGrass(p, away, gaps)) continue;
                 if (FrontKind(input.Region, U(owner, SaltFront)) is not { } kind) continue;
                 if (NearestWall(owner, p) is not { } wall) continue;
                 // in: square to the street, toward the house
@@ -209,7 +206,7 @@ public static partial class VillagePlan
                 if (inward.Dot(wall - p) < 0) inward = -inward;
                 float depth = (wall - p).Dot(inward) - 0.3f;
                 float back = -(wall - p).Dot(away);
-                if (depth > ReturnMax || back > EdgeOwnerReach) continue;
+                if (depth > ReturnMax || back > ReturnAlong) continue;
                 var variant = FrontVariant(owner, kind);
                 if (back < 0.6f)
                 {
@@ -225,6 +222,34 @@ public static partial class VillagePlan
                 if (depth >= EdgeMinRun) Run(kind, p, inward, 0, depth, away, variant);
                 if (along >= EdgeMinRun) Run(kind, corner, -away, 0, along, inward, variant);
             }
+        }
+
+        /// <summary>
+        /// Whether a plot edge's end stops in the grass: just past it (0.5 to 2 m on, <paramref name="away"/>) there is no building,
+        /// no street (a junction, a bend's inside), no frontage going on (the next piece of a bending street, S10's, a neighbour's),
+        /// no gate, and the tile goes on (a run cut at the tile's border goes on in the next).
+        /// </summary>
+        private bool InGrass(Vector2 p, Vector2 away, List<(Vector2 At, float Half, EdgeDoor Door, bool Taken)> gaps)
+        {
+            if (p.X < 3f || p.Y < 3f || p.X > ChunkFormat.TileSizeM - 3f || p.Y > ChunkFormat.TileSizeM - 3f) return false;
+            for (float t = 0.5f; t <= 2.01f; t += 0.5f)
+            {
+                var q = p + away * t;
+                if (Near(q, BuildingClear) || roads.Edge(q) < FenceToRoad - 0.3f) return false;
+                foreach (var g in gaps)
+                    if (g.At.DistanceSquaredTo(q) < (g.Half + 0.6f) * (g.Half + 0.6f)) return false;
+            }
+            // frontage ahead: a cover point in front of the end (its own run's points all lie behind it)
+            int cx = (int)MathF.Floor(p.X / CoverCell), cz = (int)MathF.Floor(p.Y / CoverCell);
+            for (int z = cz - 1; z <= cz + 1; z++)
+                for (int x = cx - 1; x <= cx + 1; x++)
+                    if (_cover!.TryGetValue(CoverKey(x, z), out var list))
+                        foreach (var q in list)
+                        {
+                            var d = q - p;
+                            if (d.Dot(away) > 0.3f && d.LengthSquared() < 2.5f * 2.5f) return false;
+                        }
+            return true;
         }
 
         /// <summary>The nearest point of a building's walls in plan to <paramref name="p"/>, or null without a footprint.</summary>

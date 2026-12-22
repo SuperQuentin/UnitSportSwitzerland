@@ -170,7 +170,7 @@ street walk (so the runs leave the new ways a gate):
   walker climbs them, a car rolls over them. A footpath's steps (S11) still do not collide (their path's ramp is the ground).
 - **Returns:** a plot-edge run that stops in the grass (not against a building, a gate, a way or another run) closes its
   front yard back to its own house in the same frontage: square to the street as far in as the house's front (at most 14 m,
-  `ReturnMax`), then along the house's front line to its wall (at most `EdgeOwnerReach`); a leg is laid only where its line is
+  `ReturnMax`), then along the house's front line to its wall (at most 20 m, `ReturnAlong`); a leg is laid only where its line is
   clear of other buildings, streets, the doors' ways and the gates. Collided like every frontage.
 - **Bots:** nothing new to use. Ways and forecourts are flat (not collided); door steps are a ramp a bot's `WalkControls`
   climbs like the ground; the returns are frontage, walked round like S23's (`bots/bot-capability-map`, village dressing row).
