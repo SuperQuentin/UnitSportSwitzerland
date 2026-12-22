@@ -35,7 +35,7 @@ mountains' looks (`regional-facades`, S3 and S11) were the only regional ones.
     Dressed stone quoins up the corners (the run's length in place). A small old house (not flats, up to 3 storeys,
     under 13 m, 20 m long) in three (`TimberShare`, by seed) is `ValaisTimber` (11): larch storeys over the stone ground
     storey. The valley's barns and granaries (`ValaisFarm`, before 1980) take the side valleys' `Barn` and `Granary`
-    looks in `Pick`, a town-classed core too. Survey within 250 m, main and S33: Saillon 12 to 47 Valais looks (and 13
+    looks in `Pick`, a town-classed core too. Survey within 250 m, main and S33: Saillon 12 to 42 Valais looks (and 13
     barns and granaries), Chamoson 49 to 59 (12), Riddes 70 to 112 (19); Hermance, Gy, Coinsins unchanged.
   - `OldVillage`: before 1919 (`OldBefore`) or of no year, anywhere else.
   - Newer houses keep the town facade; barns (`Agricultural`) are S27's (#2531).
