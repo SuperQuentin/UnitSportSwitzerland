@@ -66,3 +66,22 @@ whisper.cpp release `b5907` (a CI pre-release of 20 Nov 2026; v1.9.6 has no asse
 - Midpoint calibration (above); the vocal gate at 1-2 %; dropping wrong-language segments.
 - A DE and an IT song to test with (none in the local library).
 - Run the Linux whisper.cpp build on the server's CPU before trusting the server budget.
+
+## Phase B: transcript, scorer, events (`src/Audio/Cd/Lyrics/`)
+
+Nothing runs by itself yet (no backfill, no display). Models: `tools/deploy/get-lyric-models.sh [--mpnet]` into
+`user://models/lyrics/`. Probe: `--lyrictable <CD ogg> [--lyriclang fr] [--lyricmodel mpnet]` (CSV and transcript
+cache in `test_output/lyrics/`), `--lyrictable text:"..."`, `--lyrictable check`. Anchors and thresholds:
+`assets/lyrics/lyric_mood.json`.
+
+- **Whisper flags: `-mc 0`.** Without it one bad 30 s window silences the rest: the same rap stem, one 16-bit step
+  apart, gave 367 words or 38 (223 with `-mc 0`). Feed it the decoder's own samples.
+- **Neutral is zero at the neutral anchors' projection** (`AxisProjection`), not the poles' midpoint.
+- **Language** is one a file (whisper-cli): outside fr/de/it/en the transcript is empty.
+- **Loop rule**: 4+ back-to-back repeats at equal intervals are dropped only where under half the stretch is above
+  the gate.
+
+Measured (Dec 22 2026, loaded machine, 3 whisper threads): ASR 64-109 s for 130-160 s songs, scoring ~1 s,
+peak 1.3 GB. Check: 16/16 sentence pairs lean right; 2/8 neutral sentences fail on `surprise_boredom` (-0.68,
+-0.80). Open: short sentences saturate at +-1; sung songs sit at +0.3..0.4 on three axes, so positive events
+dominate; the neutral anchors and thresholds are not tuned yet.

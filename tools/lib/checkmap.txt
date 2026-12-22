@@ -62,6 +62,9 @@ src/Interiors/DoorPortals quick --ownbodycheck --world flat
 src/Interiors/DoorwayGhosts quick --ownbodycheck --world flat
 src/XR/                  quick  --vrposecheck
 src/Audio/Cd/            quick  --beatcheck
+# #2552: sentences scored by the lyric embedder; SKIPPED without the fetched models (a test run's own user://)
+src/Audio/Cd/Lyrics/     quick  --lyrictable check
+assets/lyrics/           quick  --lyrictable check
 src/Audio/               quick  --earscheck --world fixture --view third
 src/Items/Radio          quick  --radiopanelcheck --world fixture
 # #2126 (windowed, so full): the song a radio shows is the song it plays (a client's own burn kept out of the server's list)

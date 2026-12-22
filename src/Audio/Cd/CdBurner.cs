@@ -357,10 +357,10 @@ public sealed class CdBurner
     /// <summary>
     /// Runs a tool with an argument list (never a shell string: a link is user input), draining
     /// stderr on its own thread so a chatty tool cannot deadlock on a full pipe, and killing it
-    /// on cancellation or after <see cref="ToolTimeout"/>. Returns the exit code, or -1.
+    /// on cancellation or after <paramref name="limit"/> (<see cref="ToolTimeout"/>). Returns the exit code, or -1.
     /// </summary>
-    private static async Task<int> RunAsync(string tool, string[] args, Action<string>? stdoutLine,
-        Stream? stdoutBytes, CancellationToken ct)
+    internal static async Task<int> RunAsync(string tool, string[] args, Action<string>? stdoutLine,
+        Stream? stdoutBytes, CancellationToken ct, TimeSpan? limit = null)
     {
         var start = new ProcessStartInfo(BundledTools.Resolve(tool))
         {
@@ -383,7 +383,7 @@ public sealed class CdBurner
         };
         p.BeginErrorReadLine();
 
-        using var timeout = new CancellationTokenSource(ToolTimeout);
+        using var timeout = new CancellationTokenSource(limit ?? ToolTimeout);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, timeout.Token);
         using var reg = linked.Token.Register(() => { try { p.Kill(entireProcessTree: true); } catch (Exception) { } });
 

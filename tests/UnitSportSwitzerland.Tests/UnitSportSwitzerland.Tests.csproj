@@ -680,6 +680,8 @@
     <Compile Include="..\..\src\Trailer\FilmCoverage.cs" Link="Game\%(Filename)%(Extension)" />
     <!-- speech bubbles and subtitle tracks (#862): bubble geometry and placement, cues to SRT -->
     <Compile Include="..\..\src\Ui\Bubbles\BubbleGeometry.cs;..\..\src\Ui\Bubbles\BubbleLayout.cs;..\..\src\Trailer\SubtitleTrack.cs" Link="Game\%(Filename)%(Extension)" />
+    <!-- lyric mood (#2552): transcript, config, projection, smoothing, events and whisper JSON -->
+    <Compile Include="..\..\src\Audio\Cd\Lyrics\LyricTypes.cs;..\..\src\Audio\Cd\Lyrics\LyricConfig.cs;..\..\src\Audio\Cd\Lyrics\ILyricScorer.cs;..\..\src\Audio\Cd\Lyrics\LyricScoring.cs;..\..\src\Audio\Cd\Lyrics\WhisperJson.cs;..\..\src\Audio\Cd\Lyrics\LyricCache.cs" Link="Game\%(Filename)%(Extension)" />
   </ItemGroup>
 
 </Project>

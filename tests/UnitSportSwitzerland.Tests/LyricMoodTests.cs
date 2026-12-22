@@ -1,0 +1,238 @@
+using System.Globalization;
+using System.Text;
+using UnitSport.Audio.Cd.Lyrics;
+using Xunit;
+
+namespace UnitSport.Tests;
+
+/// <summary>Lyric mood (#2552): the pure maths from whisper's JSON to events. No model needed.</summary>
+public class LyricMoodTests
+{
+    private static string ConfigText()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir != null && !File.Exists(Path.Combine(dir.FullName, "project.godot"))) dir = dir.Parent;
+        return File.ReadAllText(Path.Combine(dir!.FullName, "assets", "lyrics", "lyric_mood.json"));
+    }
+
+    private static readonly LyricConfig Config = LyricConfig.Parse(ConfigText());
+
+    private static LyricWord W(float t0, float t1, string text = "la") => new(t0, t1, text);
+
+    [Fact]
+    public void ProjectionPutsNeutralAtZeroAndThePolesAtOne()
+    {
+        // the neutral centroid is not the poles' midpoint
+        var p = new AxisProjection(new[] { 1f, 0f }, new[] { -1f, 0f }, new[] { 0.5f, 3f });
+        Assert.Equal(0f, p.Score(new[] { 0.5f, 7f }), 5);
+        Assert.Equal(1f, p.Score(new[] { 1f, 0f }), 5);
+        Assert.Equal(-1f, p.Score(new[] { -1f, 0f }), 5);
+        Assert.Equal(0.5f, p.Score(new[] { 0.75f, 0f }), 5);
+        Assert.Equal(-0.5f, p.Score(new[] { -0.25f, 0f }), 5);
+        Assert.Equal(1f, p.Score(new[] { 9f, 0f }));
+        Assert.Equal(-1f, p.Score(new[] { -9f, 0f }));
+    }
+
+    [Fact]
+    public void ProjectionGuardsDegeneratePolesAndAFarNeutral()
+    {
+        var same = new AxisProjection(new[] { 1f, 1f }, new[] { 1f, 1f }, new[] { 0f, 0f });
+        Assert.Equal(0f, same.Score(new[] { 5f, -3f }));
+        // neutral beyond the positive pole: zero is kept inside, the poles still read +-1
+        var outside = new AxisProjection(new[] { 1f, 0f }, new[] { -1f, 0f }, new[] { 4f, 0f });
+        Assert.Equal(1f, outside.Score(new[] { 1f, 0f }), 5);
+        Assert.Equal(-1f, outside.Score(new[] { -1f, 0f }), 5);
+        Assert.Equal(0f, outside.Score(new[] { 0.8f, 0f }), 5);
+    }
+
+    [Fact]
+    public void WindowsStopAtTheWordAndTimeLimits()
+    {
+        var words = Enumerable.Range(0, 10).Select(i => W(i * 0.2f, i * 0.2f + 0.1f, "W" + i)).ToArray();
+        var windows = LyricScoring.Windows(words, 6, 3f);
+        Assert.Equal(10, windows.Length);
+        Assert.Equal("W0 W1 W2 W3 W4 W5", windows[0].Text);
+        Assert.Equal("W1 W2 W3 W4 W5 W6", windows[1].Text);
+        Assert.Equal("W9", windows[9].Text);
+        Assert.Equal(0.55f, windows[0].Time, 3);
+
+        var slow = Enumerable.Range(0, 5).Select(i => W(i, i + 0.5f, "s" + i)).ToArray();
+        Assert.Equal("s0 s1 s2", LyricScoring.Windows(slow, 6, 3f)[0].Text);
+    }
+
+    [Fact]
+    public void WindowsNeverCrossALongSilence()
+    {
+        var words = new[] { W(0f, 0.2f, "a"), W(0.3f, 0.5f, "b"), W(4f, 4.2f, "c") };
+        var windows = LyricScoring.Windows(words, 6, 3f);
+        Assert.Equal(new[] { "a b", "b", "c" }, windows.Select(w => w.Text));
+    }
+
+    [Fact]
+    public void SmoothingHasNoLag()
+    {
+        var times = new[] { 0f, 0.3f, 1f, 2f, 3f, 3.7f, 4f, 9f };
+        var values = times.Select(t => t == 2f ? 1f : 0f).ToArray();
+        var s = LyricScoring.Smooth(times, values, 4f);
+        Assert.Equal(3, Array.IndexOf(s, s.Max()));
+        Assert.Equal(s[2], s[4], 5);      // the same distance before and after
+        Assert.Equal(0f, s[7]);
+        Assert.All(LyricScoring.Smooth(times, times.Select(_ => 0.4f).ToArray(), 4f), v => Assert.Equal(0.4f, v, 5));
+    }
+
+    private static List<LyricEvent> Events(params (float T, float S)[] points) =>
+        LyricScoring.AxisEvents(points.Select(p => p.T).ToArray(), points.Select(p => p.S).ToArray(), 1, 0.5f, Config);
+
+    private static (float, float)[] Run(float from, float to, float score) =>
+        Enumerable.Range(0, (int)((to - from) * 2) + 1).Select(i => (from + i * 0.5f, score)).ToArray();
+
+    [Fact]
+    public void HysteresisHoldsUntilTheOffThreshold()
+    {
+        // on at 0.5, off below 0.35: the dip to 0.4 stays in, 0.45 alone never starts
+        var e = Assert.Single(Events((0f, 0.45f), (1f, 0.6f), (2f, 0.4f), (3f, 0.8f), (4f, 0.3f), (5f, 0.45f)));
+        Assert.Equal((1f, 3f, true, (byte)1), (e.T0, e.T1, e.Positive, e.Axis));
+        Assert.Equal((byte)204, e.Intensity);
+    }
+
+    [Fact]
+    public void ShortEventsAreDroppedAndCloseOnesMerged()
+    {
+        Assert.Empty(Events((0f, 0.9f), (1f, 0.9f), (2f, 0f)));
+        var merged = Assert.Single(Events([.. Run(0, 1, 0.6f), (1.5f, 0f), .. Run(3, 4, 0.9f)]));
+        Assert.Equal((0f, 4f, (byte)230), (merged.T0, merged.T1, merged.Intensity));
+    }
+
+    [Fact]
+    public void CooldownDropsWhatComesTooSoon()
+    {
+        var e = Events([.. Run(0, 2, 0.6f), .. Run(3, 5, -0.6f), (5.5f, 0f), .. Run(9, 11, -0.7f)]);
+        Assert.Equal(2, e.Count);
+        Assert.True(e[0].Positive);
+        Assert.Equal((9f, false), (e[1].T0, e[1].Positive));
+    }
+
+    [Fact]
+    public void AnEventDoesNotSpanASilence()
+    {
+        var e = Events([.. Run(0, 2, 0.6f), .. Run(20, 22, 0.6f)]);
+        Assert.Equal(new[] { 2f, 22f }, e.Select(x => x.T1));
+    }
+
+    private static byte[] Json(string language, params (string Text, int From, int To)[] segments)
+    {
+        var sb = new StringBuilder("{\"result\":{\"language\":\"" + language + "\"},\"transcription\":[");
+        sb.AppendJoin(',', segments.Select(s => $"{{\"offsets\":{{\"from\":{s.From},\"to\":{s.To}}},\"text\":\"{s.Text}\"}}"));
+        sb.Append("]}");
+        return Encoding.UTF8.GetBytes(sb.ToString());
+    }
+
+    [Fact]
+    public void WhisperJsonJoinsPiecesAndKeepsAccentsSplitBetweenThem()
+    {
+        byte[] json = Json("fr", ("", 0, 0), (" J'ai", 0, 200), (" pleur", 200, 400), ("?", 400, 500), (" caf?", 600, 900), ("?,", 900, 1000));
+        // cut the two bytes of "é" apart, one on each side of a segment boundary, as whisper.cpp does
+        int first = Array.IndexOf(json, (byte)'?'), second = Array.IndexOf(json, (byte)'?', first + 1);
+        int third = Array.IndexOf(json, (byte)'?', second + 1);
+        json[first] = (byte)'e';
+        json[second] = 0xC3;
+        json[third] = 0xA9;
+        var (language, words) = WhisperJson.Parse(json);
+        Assert.Equal("fr", language);
+        Assert.Equal(new[] { "J'ai", "pleure", "café," }, words.Select(w => w.Text));
+        Assert.Equal((0.2f, 0.5f), (words[1].T0, words[1].T1));
+    }
+
+    [Fact]
+    public void WhisperJsonDropsNonSpeech()
+    {
+        var (_, words) = WhisperJson.Parse(Json("fr", (" [_BEG_]", 0, 0), (" [Music]", 0, 100), (" (applaudissements", 100, 200), (" nourris)", 200, 300),
+            (" ♪", 300, 400), (" *Musique*", 400, 500), (" oui", 500, 600), (" ♪♪", 600, 700), (" été", 700, 800), (" (", 800, 900)));
+        Assert.Equal(new[] { "oui", "été" }, words.Select(w => w.Text));
+    }
+
+    /// <summary>A second of tone, then quiet leak.</summary>
+    private static float[] Audio(int seconds, Func<float, float> level) =>
+        Enumerable.Range(0, seconds * 1000).Select(i => level(i / 1000f) * (i % 2 == 0 ? 1f : -1f)).ToArray();
+
+    [Fact]
+    public void AnotherLanguageGivesNothingAndQuietWordsAreDropped()
+    {
+        var words = new[] { W(1f, 1.5f, "loud"), W(3f, 3.5f, "quiet") };
+        var audio = Audio(5, t => t < 2f ? 0.5f : 0.001f);
+        Assert.Empty(WhisperJson.Filter("nn", words, audio, 1000, 0.015f, Config.Languages));
+        Assert.Equal("loud", Assert.Single(WhisperJson.Filter("en", words, audio, 1000, 0.015f, Config.Languages)).Text);
+    }
+
+    [Fact]
+    public void ALoopOverQuietIsDroppedAndASungChorusStays()
+    {
+        var chorus = Enumerable.Range(0, 10).Select(i => W(i * 0.5f, i * 0.5f + 0.4f, i % 2 == 0 ? "oh" : "yeah")).ToArray();
+        // voiced all through
+        Assert.Equal(10, WhisperJson.Filter("en", chorus, Audio(6, _ => 0.3f), 1000, 0.015f, Config.Languages).Length);
+        // only short leaks above the gate where the words are claimed; a loud part elsewhere sets the level
+        var leak = Audio(20, t => t > 10f ? 0.5f : t % 0.5f < 0.1f ? 0.1f : 0.001f);
+        Assert.Empty(WhisperJson.Filter("en", chorus, leak, 1000, 0.015f, Config.Languages));
+    }
+
+    [Fact]
+    public void TranscriptRoundTripsAndChecksItsVersion()
+    {
+        var t = new LyricTranscript { Model = "ggml-small", Language = "de", Words = new[] { W(1f, 2f, "Glück") } };
+        var back = LyricTranscript.FromJson(t.ToJson())!;
+        Assert.Equal(t.Words, back.Words);
+        Assert.Equal(("ggml-small", "de"), (back.Model, back.Language));
+        Assert.Null(LyricTranscript.FromJson(t.ToJson().Replace("\"Version\":1", "\"Version\":99")));
+        Assert.Null(LyricTranscript.FromJson("{not json"));
+
+        var line = new LyricTimeline { ConfigHash = "abc", Scorer = "s", Events = new[] { new LyricEvent(1f, 2f, 3, true, 200) } };
+        Assert.Equal(line.Events, LyricTimeline.FromJson(line.ToJson())!.Events);
+    }
+
+    [Fact]
+    public void CacheIsReusedForTheSameModelAndLanguageOnly()
+    {
+        string dir = Directory.CreateTempSubdirectory().FullName;
+        try
+        {
+            string path = LyricCache.PathFor(Path.Combine(dir, "7.ogg"));
+            Assert.EndsWith("7.lyr.json", path);
+            LyricCache.Save(path, new LyricTranscript { Model = "m", Language = "fr" });
+            Assert.NotNull(LyricCache.Load(path, "m"));
+            Assert.NotNull(LyricCache.Load(path, "m", "fr"));
+            Assert.Null(LyricCache.Load(path, "m", "de"));
+            Assert.Null(LyricCache.Load(path, "other"));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
+    public void ConfigHasEveryAxisAndLanguageUnderAFrenchCulture()
+    {
+        var before = CultureInfo.CurrentCulture;
+        CultureInfo.CurrentCulture = new CultureInfo("fr-CH") { NumberFormat = { NumberDecimalSeparator = "," } };
+        try
+        {
+            var c = LyricConfig.Parse(ConfigText());
+            Assert.Equal(LyricConfig.AxisNames, c.Axes.Select(a => a.Name));
+            foreach (var set in c.Axes.SelectMany(a => new[] { a.Positive, a.Negative }))
+                Assert.All(LyricConfig.AnchorLanguages, l => Assert.InRange(set[l].Length, 6, 8));
+            Assert.All(LyricConfig.AnchorLanguages, l => Assert.InRange(c.Neutral[l].Length, 6, 10));
+            Assert.Equal((6, 3f, 0.7f, 0.015f), (c.WindowWords, c.WindowSeconds, c.OffRatio, c.VocalGate));
+            Assert.Equal(new[] { "fr", "de", "it", "en" }, c.Languages);
+        }
+        finally { CultureInfo.CurrentCulture = before; }
+        Assert.Throws<InvalidDataException>(() => LyricConfig.Parse("{\"axes\":[]}"));
+    }
+
+    [Fact]
+    public void HashFollowsTheContentAndTheScorerButNotTheLineEnds()
+    {
+        string text = ConfigText().Replace("\r\n", "\n");
+        string hash = LyricConfig.Parse(text).Hash("a");
+        Assert.Equal(12, hash.Length);
+        Assert.Equal(hash, LyricConfig.Parse(text.Replace("\n", "\r\n")).Hash("a"));
+        Assert.NotEqual(hash, LyricConfig.Parse(text).Hash("b"));
+        Assert.NotEqual(hash, LyricConfig.Parse(text.Replace("\"offRatio\": 0.7", "\"offRatio\": 0.6")).Hash("a"));
+    }
+}

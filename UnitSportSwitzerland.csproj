@@ -80,6 +80,8 @@
     <!-- the neighbourhoods and localities NPCs talk about (#2346, the preprocessor npc-areas stage): BFS and GWR figures; left out until a build has written the file -->
     <EmbeddedResource Include="src/Npc/Areas/npc_areas.tsv.gz" LogicalName="npc_areas.tsv.gz" WithCulture="false" Condition="Exists('src/Npc/Areas/npc_areas.tsv.gz')" />
     <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.30.0" />
+    <!-- the lyric scorer's tokenizer (#2552, Audio/Cd/Lyrics): managed only, so the APK rule above needs nothing -->
+    <PackageReference Include="Microsoft.ML.Tokenizers" Version="3.0.0" />
     <PackageReference Include="ppy.SDL3-CS" Version="2026.722.0" />
   </ItemGroup>
 

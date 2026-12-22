@@ -1,0 +1,82 @@
+{
+  "window": { "words": 6, "seconds": 3.0 },
+  "smoothingSeconds": 4.0,
+  "offRatio": 0.7,
+  "minSeconds": 1.5,
+  "cooldownSeconds": 6.0,
+  "mergeGapSeconds": 3.0,
+  "vocalGate": 0.015,
+  "languages": ["fr", "de", "it", "en"],
+  "axes": [
+    {
+      "name": "joy_sadness",
+      "on": 0.5,
+      "positive": {
+        "fr": ["quel bonheur", "je suis si content", "la vie est belle", "on rit et on chante", "le coeur en fête", "tout me sourit", "je souris au soleil"],
+        "de": ["was für ein Glück", "ich freue mich so", "das Leben ist schön", "wir lachen und singen", "mein Herz tanzt", "alles ist wunderbar", "ich strahle vor Freude"],
+        "it": ["che gioia", "sono così contento", "la vita è bella", "ridiamo e cantiamo", "il cuore in festa", "tutto mi sorride", "sorrido al sole"],
+        "en": ["what a joy", "I'm so glad", "life is beautiful", "we laugh and sing", "my heart is dancing", "everything is wonderful", "smiling in the sunshine"]
+      },
+      "negative": {
+        "fr": ["j'ai tant de peine", "les larmes coulent", "je pleure la nuit", "mon coeur est brisé", "quel chagrin", "je me sens seul", "tout est perdu"],
+        "de": ["es tut so weh", "die Tränen fließen", "ich weine nachts", "mein Herz ist gebrochen", "so viel Kummer", "ich fühle mich allein", "alles ist verloren"],
+        "it": ["che dolore", "le lacrime scendono", "piango la notte", "il mio cuore è spezzato", "quanta malinconia", "mi sento solo", "tutto è perduto"],
+        "en": ["it hurts so much", "tears keep falling", "I cry at night", "my heart is broken", "so much sorrow", "I feel so alone", "all is lost"]
+      }
+    },
+    {
+      "name": "love_anger",
+      "on": 0.5,
+      "positive": {
+        "fr": ["mon amour", "je t'aime", "embrasse-moi", "serre-moi contre toi", "tu es ma tendresse", "je t'adore mon ange", "dans tes bras"],
+        "de": ["meine Liebe", "ich liebe dich", "küss mich", "halt mich fest", "du bist mein Schatz", "ich hab dich lieb", "in deinen Armen"],
+        "it": ["amore mio", "ti amo", "baciami", "stringimi a te", "sei il mio tesoro", "ti voglio bene", "tra le tue braccia"],
+        "en": ["my love", "I love you", "kiss me", "hold me close", "you're my darling", "I adore you", "in your arms"]
+      },
+      "negative": {
+        "fr": ["je suis furieux", "va au diable", "tu me dégoûtes", "j'ai la rage", "ferme ta gueule", "je vais tout casser de colère", "je te hais"],
+        "de": ["ich bin stinksauer", "geh zum Teufel", "du widerst mich an", "ich koche vor Wut", "halt die Fresse", "ich schlag alles kaputt vor Zorn", "ich hasse dich"],
+        "it": ["sono furioso", "vai al diavolo", "mi fai schifo", "ho una rabbia dentro", "chiudi quella bocca", "spacco tutto dalla rabbia", "ti odio"],
+        "en": ["I'm so angry", "go to hell", "you disgust me", "full of rage", "shut your mouth", "I'll smash it in anger", "I hate you"]
+      }
+    },
+    {
+      "name": "excitement_calm",
+      "on": 0.5,
+      "positive": {
+        "fr": ["mettez le feu", "tout le monde saute", "plus fort, plus vite", "c'est la folie", "on s'enflamme", "allez, allez, allez", "je suis surexcité"],
+        "de": ["macht Lärm", "alle springen", "lauter, schneller", "das ist der Wahnsinn", "wir drehen auf", "los, los, los", "ich bin total aufgedreht"],
+        "it": ["fate casino", "tutti saltate", "più forte, più veloce", "è una follia", "ci scateniamo", "dai, dai, dai", "sono su di giri"],
+        "en": ["make some noise", "everybody jump", "louder and faster", "this is insane", "we're on fire", "go, go, go", "I'm so pumped up"]
+      },
+      "negative": {
+        "fr": ["tout doucement", "le calme du soir", "respire lentement", "dors en paix", "le silence et la paix", "je me repose", "la mer tranquille"],
+        "de": ["ganz sachte", "die Stille am Abend", "atme langsam", "schlaf in Frieden", "Ruhe und Frieden", "ich ruhe mich aus", "das stille Meer"],
+        "it": ["piano piano", "la calma della sera", "respira lentamente", "dormi in pace", "silenzio e pace", "mi riposo", "il mare tranquillo"],
+        "en": ["softly and slowly", "the calm of evening", "breathe slowly", "sleep in peace", "silence and peace", "I'm resting now", "the still sea"]
+      }
+    },
+    {
+      "name": "surprise_boredom",
+      "on": 0.5,
+      "positive": {
+        "fr": ["quoi, c'est pas vrai", "ça alors", "je n'en reviens pas", "quelle surprise", "incroyable", "tout à coup, waouh", "je ne m'y attendais pas"],
+        "de": ["was, das gibt's nicht", "na so was", "ich fasse es nicht", "was für eine Überraschung", "unglaublich", "plötzlich, wow", "damit hab ich nicht gerechnet"],
+        "it": ["cosa, non è vero", "ma dai", "non mi sembra vero", "che sorpresa", "incredibile", "all'improvviso, wow", "non me l'aspettavo"],
+        "en": ["what, no way", "well, would you look", "I can't believe my eyes", "what a surprise", "unbelievable", "suddenly, wow", "I never saw that coming"]
+      },
+      "negative": {
+        "fr": ["je m'ennuie", "toujours pareil", "rien à faire", "quelle barbe", "le temps est long", "bof, peu importe", "métro boulot dodo"],
+        "de": ["mir ist langweilig", "immer dasselbe", "nichts zu tun", "wie öde", "die Zeit zieht sich", "na ja, egal", "jeden Tag der gleiche Trott"],
+        "it": ["mi annoio", "sempre uguale", "niente da fare", "che noia", "il tempo non passa", "boh, fa lo stesso", "la solita routine"],
+        "en": ["I'm so bored", "same old thing", "nothing to do", "what a drag", "time drags on", "meh, whatever", "the same routine every day"]
+      }
+    }
+  ],
+  "neutral": {
+    "fr": ["la porte est fermée", "il est trois heures", "je prends le bus", "la voiture est grise", "il habite au deuxième étage", "voici un verre d'eau", "le bureau ouvre lundi", "c'est à côté de la gare"],
+    "de": ["die Tür ist zu", "es ist drei Uhr", "ich nehme den Bus", "das Auto ist grau", "er wohnt im zweiten Stock", "hier ist ein Glas Wasser", "das Büro öffnet am Montag", "es ist neben dem Bahnhof"],
+    "it": ["la porta è chiusa", "sono le tre", "prendo l'autobus", "la macchina è grigia", "abita al secondo piano", "ecco un bicchiere d'acqua", "l'ufficio apre lunedì", "è vicino alla stazione"],
+    "en": ["the door is closed", "it is three o'clock", "I take the bus", "the car is grey", "he lives on the second floor", "here is a glass of water", "the office opens on Monday", "it's next to the station"]
+  }
+}
