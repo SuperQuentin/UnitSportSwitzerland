@@ -14,8 +14,11 @@ namespace UnitSport.Adventure.Errands;
 /// between cards; pad: D-pad and A, B leaves, LB / RB between cards; touch and VR: the buttons. Rebuilt on a change only; the body
 /// standing 4 m away closes it.
 /// </summary>
-public sealed partial class ErrandDialog : CanvasLayer
+public sealed partial class ErrandDialog : CanvasLayer, Core.IYieldsToActivity
 {
+    /// <summary>An activity takes the player over (#2562).</summary>
+    void Core.IYieldsToActivity.Yield(bool instantly) => Close();
+
     public static ErrandDialog? Instance { get; private set; }
 
     private const float LeaveM = 4;

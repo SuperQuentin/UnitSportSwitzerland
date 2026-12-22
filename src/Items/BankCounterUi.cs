@@ -11,8 +11,11 @@ namespace UnitSport.Items;
 /// deposit all the cash you carry, or draw some back out. Every move is the server's to grant
 /// (<see cref="Bank"/>), which also checks you stand in a bank. Walking away, E or Esc closes it.
 /// </summary>
-public partial class BankCounterUi : CanvasLayer
+public partial class BankCounterUi : CanvasLayer, Core.IYieldsToActivity
 {
+    /// <summary>An activity takes the player over (#2562).</summary>
+    void Core.IYieldsToActivity.Yield(bool instantly) => Close();
+
     private const float CloseReach = 3.2f;
 
     private PanelContainer _panel = null!;

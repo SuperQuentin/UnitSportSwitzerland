@@ -16,8 +16,11 @@ namespace UnitSport.XR;
 /// are the ones the keys open, and nothing learns a second way in.
 /// </para>
 /// </summary>
-public partial class XrWristMenu : CanvasLayer
+public partial class XrWristMenu : CanvasLayer, Core.IYieldsToActivity
 {
+    /// <summary>An activity takes the player over (#2562).</summary>
+    void Core.IYieldsToActivity.Yield(bool instantly) => Close();
+
     /// <summary>The actions the menu presses: a prompt for one with no controller input names the wrist.</summary>
     private static readonly string[] Actions =
     {

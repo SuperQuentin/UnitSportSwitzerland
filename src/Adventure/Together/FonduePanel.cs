@@ -14,8 +14,11 @@ namespace UnitSport.Adventure.Together;
 /// Mouse: hold and trace an eight in the pad, a click dips. Pad: the right stick stirs, RB dips, the D-pad and A press
 /// the buttons, B leaves. VR uses the pad's way (the controllers replay as a pad).
 /// </summary>
-public sealed partial class FonduePanel : CanvasLayer
+public sealed partial class FonduePanel : CanvasLayer, Core.IYieldsToActivity
 {
+    /// <summary>An activity takes the player over (#2562).</summary>
+    void Core.IYieldsToActivity.Yield(bool instantly) { _focused = false; Core.UiFocus.Set(this, false); }
+
     private TogetherService? _svc;
     private PanelContainer _root = null!;
     private Label _title = null!, _dips = null!, _split = null!, _forfeitLabel = null!;

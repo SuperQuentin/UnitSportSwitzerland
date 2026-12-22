@@ -1382,6 +1382,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         AddChild(new Ui.QuickMenu(() => MenuOpen?.Invoke() == true, () => _onFoot && LocalPlayer is { Ride: Player.RideKind.OnFoot, RidingWith: 0 },
             () => emotes));
         AddChild(new Ui.InviteToasts());
+        AddChild(new Ui.ActivityHud());
         // the phone (#889): Up on foot, or the quick menu's Phone
         AddChild(new Phone.PhoneController(() => _onFoot ? LocalPlayer : null, () => MenuOpen?.Invoke() == true || _places is { IsOpen: true },
             () => _places, () => GetNodeOrNull<Net.ChatManager>(Net.ChatManager.NodeName)));
@@ -2822,6 +2823,13 @@ public partial class ClientWorld : Node3D, IOriginContainer
         if (@event.IsActionPressed(PlayerInput.Teleport))
         {
             // in a Battle Royale match M is the match map, and there is no teleporting anyway
+            // an activity that blocks the map (#2562)
+            if (!ActivityFlow.Allows(ActivityDoor.Map))
+            {
+                GetViewport().SetInputAsHandled();
+                Ui.InviteToasts.Instance?.Flash($"Map: not during {ActivityFlow.Current!.Name}");
+                return;
+            }
             if (BattleRoyale.BrManager.Instance?.ToggleMap() == true) return;
             // adventuring (#1224): the adventure map; its side panel still reaches the town search
             // on another body (#2039) M is the place search, on that body's map: the adventure map is the Earth's

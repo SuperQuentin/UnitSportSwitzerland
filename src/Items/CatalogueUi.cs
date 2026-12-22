@@ -20,8 +20,11 @@ namespace UnitSport.Items;
 /// Y on the focused item. Opened from the inventory panel's Catalogue button or <c>/catalogue</c>.
 /// </para>
 /// </summary>
-public partial class CatalogueUi : CanvasLayer
+public partial class CatalogueUi : CanvasLayer, Core.IYieldsToActivity
 {
+    /// <summary>An activity takes the player over (#2562).</summary>
+    void Core.IYieldsToActivity.Yield(bool instantly) => Close();
+
     private const int TilePx = 56;
     private const int Columns = 9;
     private const int Gap = 6;

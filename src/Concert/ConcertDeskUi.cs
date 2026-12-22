@@ -21,8 +21,11 @@ namespace UnitSport.Concert;
 /// Every button is that command through the chat, so the server decides who may, online or off.
 /// A CanvasLayer, so VR shows it on its panel (<c>XR/XrUi</c>); the pad moves through its buttons.
 /// </summary>
-public partial class ConcertDeskUi : CanvasLayer
+public partial class ConcertDeskUi : CanvasLayer, Core.IYieldsToActivity
 {
+    /// <summary>An activity takes the player over (#2562).</summary>
+    void Core.IYieldsToActivity.Yield(bool instantly) => Close();
+
     public static ConcertDeskUi? Instance { get; private set; }
 
     /// <summary>How near the console a player must stand to open it, and walks away from it.</summary>

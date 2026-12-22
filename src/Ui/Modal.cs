@@ -8,8 +8,11 @@ namespace UnitSport.Ui;
 /// back to whatever had it when it closes. Esc / B cancels, unless the prompt is mandatory (the
 /// first-time player name), in which case the key is still consumed so nothing behind it acts.
 /// </summary>
-public partial class Modal : Control
+public partial class Modal : Control, Core.IYieldsToActivity
 {
+    /// <summary>An activity takes the player over (#2562).</summary>
+    void Core.IYieldsToActivity.Yield(bool instantly) => CloseModal();
+
     private Control? _previousFocus;
     private bool _mandatory;
     private Action? _cancel;

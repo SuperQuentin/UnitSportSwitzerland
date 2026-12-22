@@ -1089,6 +1089,7 @@ public partial class RaceManager : Node, IOriginShiftAware
             return;
         }
         StopLocal();
+        ActivityFlow.Takeover(ActivityFlow.Race);   // onto the grid with nothing on screen (#2562)
         _me = r;
         if (air)
         {
@@ -1131,6 +1132,7 @@ public partial class RaceManager : Node, IOriginShiftAware
         _gates?.QueueFree();
         _gates = null;
         _me = null;
+        ActivityFlow.End(ActivityFlow.Race);
         ShowHud(null);
     }
 
@@ -1154,6 +1156,7 @@ public partial class RaceManager : Node, IOriginShiftAware
             ShowHud(r.Status.Length > 0 ? r.Status : r.GoIn > 0.9 ? $"{Mathf.CeilToInt((float)r.GoIn)}" : "GO!");
             if (r.GoIn > 0) return;
             r.Going = true;
+            ActivityFlow.Takeover(ActivityFlow.Race);   // again at GO: a menu opened on the grid
             GD.Print($"[race] #{r.RaceId} GO");
             Release(me, r);
         }

@@ -19,8 +19,11 @@ namespace UnitSport.Loot;
 /// Notes: <c>docs/notes/loot/locked-containers.md</c>.
 /// </para>
 /// </summary>
-public partial class LockPickUi : CanvasLayer
+public partial class LockPickUi : CanvasLayer, Core.IYieldsToActivity
 {
+    /// <summary>An activity takes the player over (#2562).</summary>
+    void Core.IYieldsToActivity.Yield(bool instantly) => Close();
+
     /// <summary>Seconds the dial must rest on a click for the tumbler to drop.</summary>
     public const float SettleSeconds = 0.35f;
     private const float Speed = 14f, SlowSpeed = 3.5f;   // numbers per second

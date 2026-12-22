@@ -15,8 +15,11 @@ namespace UnitSport.Interiors;
 /// In VR the same steps run through <c>XrPad</c> (the stick and the trigger), or the ball is thrown for
 /// real (<c>XrBowling</c>).
 /// </summary>
-public partial class BowlingAim : CanvasLayer
+public partial class BowlingAim : CanvasLayer, Core.IYieldsToActivity
 {
+    /// <summary>An activity takes the player over (#2562).</summary>
+    void Core.IYieldsToActivity.Yield(bool instantly) => QueueFree();
+
     private enum Step { Aim, Swing }
 
     public static BowlingAim? Current { get; private set; }

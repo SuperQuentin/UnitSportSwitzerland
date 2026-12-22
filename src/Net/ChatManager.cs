@@ -1078,6 +1078,9 @@ public partial class ChatManager : Node
             return;
         }
 
+        // moved by someone else's say-so (/tpa, /tphere, an admin): whatever is open closes first (#2562)
+        ActivityFlow.Takeover(ActivityFlow.TeleportAccept);
+        ActivityFlow.End(ActivityFlow.TeleportAccept);
         Teleporter.TeleportTo(lv95E, lv95N, label);
         LineReceived?.Invoke($"Teleported to {label}", ChatKind.System);
     }

@@ -45,8 +45,11 @@ namespace UnitSport.Items;
 /// <c>FootPlayer</c> ignores mouse motion. The wheel reads the raw stick itself for that reason.
 /// </para>
 /// </summary>
-public partial class InventoryUi : CanvasLayer
+public partial class InventoryUi : CanvasLayer, Core.IYieldsToActivity
 {
+    /// <summary>An activity takes the player over (#2562).</summary>
+    void Core.IYieldsToActivity.Yield(bool instantly) { CloseWheel(false); Close(); }
+
     private const int SlotPx = 50;
     private const int PanelSlotPx = 52;
     private const int Gap = 6;

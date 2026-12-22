@@ -450,8 +450,11 @@ public sealed class ConcertNdi : IDisposable
 /// a broadcast or OBS capturing the window. <c>/concert view</c>, the desk's button; Esc closes.
 /// Also feeds <see cref="ConcertNdi"/> when it sends. Client only.
 /// </summary>
-public partial class ConcertBroadcast : CanvasLayer
+public partial class ConcertBroadcast : CanvasLayer, Core.IYieldsToActivity
 {
+    /// <summary>An activity takes the player over (#2562).</summary>
+    void Core.IYieldsToActivity.Yield(bool instantly) => Core.UiFocus.Set(this, false);
+
     public static ConcertBroadcast? Instance { get; private set; }
 
     private TextureRect _view = null!;

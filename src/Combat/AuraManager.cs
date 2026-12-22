@@ -747,6 +747,7 @@ public partial class AuraManager : Node
         // the view's yaw is a world yaw of this peer: from true north at the centre through the local body's frame (flat: the grid's)
         var origin = GetNodeOrNull<FootPlayer>("../Players/" + PlayerReplication.NodeName(Multiplayer.GetUniqueId()))?.Origin;
         float yaw = origin != null ? origin.WorldYaw(origin.ToWorld(centre), trueYaw) : Lv95Grid.GridYaw(centre, trueYaw);
+        ActivityFlow.Takeover(ActivityFlow.Aura);   // nothing open holds the hands (#2562)
         Current = new View
         {
             Id = id, A = a, B = b, NameA = nameA, NameB = nameB, Centre = centre, Yaw = yaw,
@@ -761,6 +762,8 @@ public partial class AuraManager : Node
         int laughsA, int laughsB)
     {
         if (Current is not { } v || v.Id != id) return;
+        // the countdown is over: a menu opened during it closes before the first move
+        if (v.Phase == AuraPhase.Intro && (AuraPhase)phase != AuraPhase.Intro) ActivityFlow.Takeover(ActivityFlow.Aura);
         bool changed = v.Phase != (AuraPhase)phase || v.Turn != turn;
         if (v.Turn != turn || (AuraPhase)phase == AuraPhase.Plan && v.Phase != AuraPhase.Plan)
         {
@@ -841,6 +844,7 @@ public partial class AuraManager : Node
     {
         if (Current is not { } v || v.Id != id) return;
         Current = null;
+        ActivityFlow.End(ActivityFlow.Aura);
         GD.Print($"[aura] #{id} ended");
         PhaseChanged?.Invoke(AuraPhase.Done);
     }

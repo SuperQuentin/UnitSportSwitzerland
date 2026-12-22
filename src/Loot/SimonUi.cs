@@ -13,8 +13,11 @@ namespace UnitSport.Loot;
 /// Finished, the dial's numbers and the sequence go to the server together
 /// (<see cref="LootService.SubmitSimon"/>), which checks both.
 /// </summary>
-public partial class SimonUi : CanvasLayer
+public partial class SimonUi : CanvasLayer, Core.IYieldsToActivity
 {
+    /// <summary>An activity takes the player over (#2562).</summary>
+    void Core.IYieldsToActivity.Yield(bool instantly) => Close();
+
     private const float Lit = 0.42f, Gap = 0.16f, RoundPause = 0.7f;
 
     private static readonly Color[] PadColors =

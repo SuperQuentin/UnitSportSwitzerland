@@ -18,6 +18,7 @@ public static class WorldStatics
     public static void Reset()
     {
         UiFocus.Clear();
+        ActivityFlow.Reset();
         Permissions.Reset();
         Net.PlayerIds.Server = null;
         Interiors.DoorIndex.Clear();

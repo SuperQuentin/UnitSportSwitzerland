@@ -10,8 +10,11 @@ namespace UnitSport.Items;
 /// and the album (<see cref="OpenAlbum"/>): every photo in the pack plus every photo ever taken on
 /// this machine. Docs: <c>docs/notes/items/polaroid.md</c>.
 /// </summary>
-public partial class PhotoUi : CanvasLayer
+public partial class PhotoUi : CanvasLayer, Core.IYieldsToActivity
 {
+    /// <summary>An activity takes the player over (#2562).</summary>
+    void Core.IYieldsToActivity.Yield(bool instantly) { CloseViewer(); CloseAlbum(); }
+
     private const float CardPx = 132f;
 
     private readonly ItemController _items;

@@ -33,8 +33,22 @@ namespace UnitSport.Phone;
 /// selfie; a travel waits for the phone at the eyes, a call is answered at the ear. No camera moves.</item>
 /// </list>
 /// </summary>
-public partial class PhoneController : Node
+public partial class PhoneController : Node, IYieldsToActivity
 {
+    /// <summary>
+    /// An activity takes the player over (#2562): at its start the phone folds away; at the takeover it is in the pocket at once, a jump
+    /// still waiting behind its screen dropped, never run.
+    /// </summary>
+    public void Yield(bool instantly)
+    {
+        if (!instantly) { PutAway(); return; }
+        _pendingJump = null;
+        if (_stage == Stage.Pocket) return;
+        if (_player() is { } p) Release(p);
+        Drop();
+        GD.Print("[phone] away at once: an activity takes over");
+    }
+
     private enum Stage { Pocket, Drawing, Folded, Opening, Open, Closing, Stowing }
 
     /// <summary>Seconds for the camera to come over the shoulder, onto the map, behind the raised phone.</summary>
@@ -137,6 +151,7 @@ public partial class PhoneController : Node
     public override void _EnterTree()
     {
         Instance = this;
+        ActivityFlow.Register(this);
         Teleporter.Curtain = Curtain;
         Teleporter.Arrived += OnArrived;
     }
@@ -144,6 +159,7 @@ public partial class PhoneController : Node
     public override void _ExitTree()
     {
         if (Instance == this) Instance = null;
+        ActivityFlow.Unregister(this);
         if (Teleporter.Curtain == Curtain) Teleporter.Curtain = null;
         Teleporter.Arrived -= OnArrived;
         if (_invites != null) _invites.Arrived -= OnCall;
@@ -340,6 +356,7 @@ public partial class PhoneController : Node
         why = null;
         var p = _player();
         if (p == null || _blocked()) { why = "Not now"; return false; }
+        if (!ActivityFlow.Allows(ActivityDoor.Phone)) { why = $"Not during {ActivityFlow.Current!.Name}"; return false; }
         if (p is not { Ride: RideKind.OnFoot, RidingAlong: false, IsSwimming: false, IsClimbing: false, Ragdolled: false, Downed: false, Fighting: false })
         {
             why = "On foot only";
