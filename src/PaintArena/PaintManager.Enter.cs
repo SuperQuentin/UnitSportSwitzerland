@@ -219,11 +219,38 @@ public partial class PaintManager
         if (done != null) _fadeTween.TweenCallback(Callable.From(done));
     }
 
+    // ==== the first draw ============================================================================================
+
+    private bool _prewarmed;
+    private int _lobbySound;
+
+    /// <summary>
+    /// The arena's shaders compile and its sounds are made while the lobby waits, not in the frame the player lands (#2562): one sound bank a
+    /// frame, then the arena drawn for a second into a tiny viewport of its own. Once per world; nothing without a window.
+    /// </summary>
+    private void Prewarm()
+    {
+        if (_prewarmed || InMatch || Mine == null || DisplayServer.GetName() == "headless") return;
+        if (PaintSounds.Warm(ref _lobbySound)) return;
+        _prewarmed = true;
+        if (ArenaLayout.ById("dorfplatz") is not { } layout) return;
+        var view = new SubViewport { Name = "PaintPrewarm", Size = new Vector2I(64, 36), OwnWorld3D = true,
+            Msaa3D = GetViewport().Msaa3D, RenderTargetUpdateMode = SubViewport.UpdateMode.Always };
+        view.AddChild(ArenaNode.Create(layout, inWorld: true));
+        view.AddChild(new DirectionalLight3D { ShadowEnabled = true, RotationDegrees = new Vector3(-52f, -35f, 0f) });
+        view.AddChild(new Camera3D { Environment = ArenaNode.Sky(), Position = new Vector3(0, 40f, 50f), RotationDegrees = new Vector3(-35f, 0, 0), Current = true });
+        foreach (var team in new[] { PaintTeam.A, PaintTeam.B })
+            view.AddChild(new MeshInstance3D { Mesh = new SphereMesh { Radius = 2f, Height = 4f }, MaterialOverride = PaintShots.Material(team), Position = new Vector3(team == PaintTeam.A ? -5f : 5f, 5f, 0) });
+        AddChild(view);
+        GetTree().CreateTimer(1.0).Timeout += view.QueueFree;
+    }
+
     // ==== other bodies ==============================================================================================
 
     private void ClientTick(double delta)
     {
         FightTick(delta);
+        Prewarm();
         if (InMatch && _warm < 64 && !PaintSounds.Warm(ref _warm)) _warm = 64;   // one sound bank a frame while the countdown runs, never one in the middle of Playing
         if (InMatch) ScreenTick(Now);
         if (!InMatch || Mine == null || (_ghostTick -= delta) > 0) return;
