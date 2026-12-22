@@ -18,8 +18,11 @@ namespace UnitSport.Core;
 /// world over (<see cref="Teleporter"/>'s body jump), offline only.
 /// </para>
 /// </summary>
-public partial class PlaceSearchUi : CanvasLayer
+public partial class PlaceSearchUi : CanvasLayer, Core.IYieldsToActivity
 {
+    /// <summary>An activity takes the player over (#2562).</summary>
+    void Core.IYieldsToActivity.Yield(bool instantly) => SetOpen(false);
+
     private PlaceIndex _index = new();
 
     /// <summary>Every place of the index (the Battle Royale map names its towns from it).</summary>

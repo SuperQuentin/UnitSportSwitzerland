@@ -11,8 +11,11 @@ namespace UnitSport.Interiors;
 /// their controls, come back. Only when the play is seen to start inside the intro: someone who
 /// walks in, or joins, later goes straight to the dance.
 /// </summary>
-public partial class ChurchStage
+public partial class ChurchStage : Core.IYieldsToActivity
 {
+    /// <summary>An activity takes the player over (#2562).</summary>
+    void Core.IYieldsToActivity.Yield(bool instantly) => StopIntro();
+
     private Camera3D? _introCam;
     private Camera3D? _ownCam;
 

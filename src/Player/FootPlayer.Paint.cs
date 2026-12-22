@@ -25,6 +25,89 @@ public partial class FootPlayer
     private float _pDiveFraction;
     private CapsuleShape3D? _pProbe;
 
+    /// <summary>
+    /// The body's state in a match as <see cref="PaintArena.PaintPose"/> packed into one int, replicated on change (#2408 phase 2): the server reads it for its
+    /// dive, hit and fire rules, a remote client for what it shows of this body. 0 outside a match.
+    /// </summary>
+    [Export] public int PaintPoseBits { get; set; }
+
+    /// <summary>A check's forgery: this value goes out in place of the true pose (null: the true one).</summary>
+    public int? PaintPoseOverride { get; set; }
+
+    /// <summary>One more (mod 16) each time the body goes under or comes up, 0 on entering a match: it rides in <see cref="PaintPoseBits"/> and in each fire message, so the server orders a shot with the pose (<c>PaintRules.ShotEdge</c>).</summary>
+    public int PaintEdge { get; set; }
+
+    private void PaintPublishPose(PaintPlay play)
+    {
+        if (play.Source.Offline) return;
+        int wall = PaintRemote.WallDir(_pWall);   // 0..3: the side of its wall the body is on
+        int bits = PaintPoseOverride ?? PaintArena.PaintPose.WithAim(new PaintArena.PaintPose(play.Team, _pDive, _pInPaint, _pClimb, wall, play.Firing, play.Charging, play.Vitals.Alive, play.Source.Slot, PaintEdge).Pack(),
+            PaintRemote.EncodeAim(_pitch));
+        if (bits != PaintPoseBits) PaintPoseBits = bits;
+    }
+
+    /// <summary>A remote body of the match the local player is in is not solid: a swimmer hidden in paint must not be found by walking into it.</summary>
+    public bool PaintGhost { get; set; }
+
+    /// <summary>
+    /// What the local player's client hides of this body (#2408 phase 2, step 13), set every frame by <c>PaintManager</c> from the pose and the server's word: a swimmer hidden in paint or a
+    /// splatted body is <see cref="PaintConcealed"/> (no name tag, bubble, footsteps, party marker or compass pip), an enemy's tag is never shown (<see cref="PaintTagHidden"/>), a marmot is silent.
+    /// </summary>
+    public bool PaintConcealed { get; set; }
+    public bool PaintTagHidden { get; set; }
+    public bool PaintSilent { get; set; }
+
+    /// <summary>The view pitch of a remote body, smoothed from the pose's steps (<c>PaintRemoteViews</c>): what its arms aim by.</summary>
+    public float PaintAimShown { get; set; }
+
+    /// <summary>The team this body plays for in the match the local client is in: its own, or the pose's of a remote body (None outside a match).</summary>
+    public PaintArena.PaintTeam PaintKitTeam =>
+        PaintMode?.Team ?? (PaintGhost && PaintArena.PaintPose.TryUnpack(PaintPoseBits, out var pose) ? pose.Team : PaintArena.PaintTeam.None);
+
+    /// <summary>The team kit the figure now drawn was built in (None outside a match).</summary>
+    public PaintArena.PaintTeam PaintKitBuilt => _visualKit;
+
+    /// <summary>
+    /// The team kit (#2408): in a match the jersey, shorts and helmet are the team's colours (orange for A, blue for B) over whatever the player chose, so a team reads at a glance from the
+    /// front and the back; the shape (triangle or disc) is on the chest and the tank (<c>PaintBodyView</c>). The figure is rebuilt once when the kit changes, and again on leaving.
+    /// </summary>
+    private Avatar.HumanPalette PaintKit(Avatar.HumanPalette p)
+    {
+        var team = PaintKitTeam;
+        if (team == PaintArena.PaintTeam.None) return p;
+        var c = PaintArena.PaintMeshes.TeamColour(team);
+        return p with { Jersey = c, Shorts = c.Darkened(0.6f), Helmet = c.Lightened(0.35f), TopTint = c, BottomTint = c.Darkened(0.6f) };
+    }
+
+    /// <summary>The figure is in a match, so both fists close on the marker (own or another's).</summary>
+    private bool PaintFist => PaintMode != null || (PaintGhost && PaintKitTeam != PaintArena.PaintTeam.None);
+
+    /// <summary>The marker is up in this body's hands (alive, not diving) and the pitch its arms aim by: the own view's, or the remote pose's.</summary>
+    private bool PaintHolding(out float pitch)
+    {
+        pitch = _pitch;
+        if (PaintMode is { } p) return !_pDive && p.Vitals.Alive;
+        if (!PaintGhost || !PaintArena.PaintPose.TryUnpack(PaintPoseBits, out var pose) || pose.Team == PaintArena.PaintTeam.None) return false;
+        pitch = PaintAimShown;
+        return pose.Alive && !pose.Dive;
+    }
+
+    /// <summary>
+    /// Leaves the match (#2408 phase 2): the body is the walking game's again, standing, with no dive, no climb and its capsule back. The pictures are
+    /// <see cref="PaintPlay"/>'s and go with it.
+    /// </summary>
+    public void PaintLeave()
+    {
+        if (_pDive) PaintLeaveDive();
+        _pClimb = _pInPaint = _pOnEnemy = false;
+        _pDiveState = default;
+        _pCamDrop = _pCamClimb = _pCamArm = 0f;
+        PaintMode = null;
+        PaintEdge = 0;
+        PaintPoseBits = 0;
+        PaintPoseOverride = null;
+    }
+
     /// <summary>Diving: a marmot (in paint hidden, off it small and slow).</summary>
     public bool PaintDiving => _pDive;
     /// <summary>On a painted wall.</summary>
@@ -33,16 +116,31 @@ public partial class FootPlayer
     public bool PaintInPaint => _pInPaint;
     /// <summary>The floor under the body is the other team's paint.</summary>
     public bool PaintOnEnemy => _pOnEnemy;
-    /// <summary>The wall's outward normal while climbing (arena-local, the arena is not turned).</summary>
+    /// <summary>The wall's outward normal while climbing (arena-local).</summary>
     public Vector3 PaintWall => _pWall;
+    /// <summary>The velocity in the arena's own axes (a turned arena, a body at any yaw: the same numbers).</summary>
+    public Vector3 PaintVelocity => PaintB.Transposed() * Velocity;
     /// <summary>How far the swimming state has eased in (0 a bare marmot, 1 a swimmer): speed and the pictures follow it.</summary>
     public float PaintSwimBlend => _pDiveState.Blend;
     /// <summary>The share of own paint in the disc under the feet while the dive key is held or diving, for a check and the HUD.</summary>
     public float PaintDiveFraction => _pDiveFraction;
 
-    /// <summary>Puts the body down (feet) at a world position facing <paramref name="yaw"/>, still, standing (spawn, respawn, reset).</summary>
+    /// <summary>
+    /// The arena's turn into the world (#2408 phase 2: the arena stands at any yaw in a peer's world, so every direction of the match is arena-local and
+    /// converted here). Identity outside a match. Only a turn about up: the origin shift keeps the arena's up exact.
+    /// </summary>
+    private Basis PaintB => PaintMode is { } p ? p.Arena.GlobalBasis : Basis.Identity;
+
+    /// <summary>The world yaw of the arena's forward.</summary>
+    private float PaintYaw
+    {
+        get { var f = PaintB * Vector3.Forward; return MathF.Atan2(-f.X, -f.Z); }
+    }
+
+    /// <summary>Puts the body down (feet) at a world position facing the arena-local <paramref name="yaw"/>, still, standing (spawn, respawn, reset).</summary>
     public void PaintPlace(Vector3 at, float yaw)
     {
+        yaw += PaintYaw;
         GlobalPosition = at;
         Velocity = Vector3.Zero;
         _viewYaw = yaw;
@@ -54,16 +152,34 @@ public partial class FootPlayer
         _pJumpBuffer = _pCoyote = _pHop = 0f;
     }
 
-    /// <summary>The view yaw (what the intent is relative to) and pitch: the keys and the pad turn them.</summary>
-    public (float Yaw, float Pitch) PaintView => (_viewYaw, _pitch);
+    /// <summary>
+    /// Enters the arena (#2408 phase 2): puts the body down at a world position facing the arena-local yaw with the placement pass done, so it never waits for
+    /// terrain under an arena that stands in the sky (the void rescue is off while <see cref="PaintMode"/> is set).
+    /// </summary>
+    public void PaintEnter(Vector3 at, float yaw)
+    {
+        _placed = true;
+        _fallSpeed = 0f;
+        PaintPlace(at, yaw);
+    }
+
+    /// <summary>The view yaw (arena-local, what the intent is relative to) and pitch: the keys and the pad turn them.</summary>
+    public (float Yaw, float Pitch) PaintView => (_viewYaw - PaintYaw, _pitch);
+
+    /// <summary>The body's facing, arena-local (what a check compares with <see cref="PaintView"/>).</summary>
+    public float PaintBodyYaw => Rotation.Y - PaintYaw;
 
     /// <summary>
-    /// The cross-hair's ray of this instant: from the lens (as the camera places it from the view yaw and pitch now, not from the last rendered frame), advanced to the
+    /// The cross-hair's ray of this instant (arena-local): from the lens (as the camera places it from the view yaw and pitch now, not from the last rendered frame), advanced to the
     /// body's depth, along the view. An intent from a check or a bot (no camera) aims from the body along its look.
     /// </summary>
     public (Vector3 Origin, Vector3 Dir) PaintAimRay(PaintIntent intent)
     {
+        var arena = PaintMode!.Arena;
         var pivot = GlobalPosition + Vector3.Up * (_pDive ? 0.4f : 1.45f);
+        // VR: the shot leaves the hand that holds the marker, along it (the gun's own rule, #460)
+        if (PaintMode?.Controls == null && XR.XrSession.ItemHand is { } hand)
+            return (arena.ToLocal(hand.Origin), PaintB.Transposed() * -hand.Basis.Z);
         // a person aims with the cross-hair, the camera's ray; an intent from a check or a bot aims from the body along its look
         if ((PaintMode?.Controls == null || PaintMode.ForceCameraAim) && _camera != null && _camera.IsInsideTree() && _thirdPerson && DisplayServer.GetName() != "headless")
         {
@@ -71,9 +187,9 @@ public partial class FootPlayer
             var lens = PaintLens(PaintCameraPivotNow(), view, _pLensOffset, _pLensDistance, _armBlend);
             var dir = -view.Z;
             float t = Mathf.Max(0f, (pivot - lens).Dot(dir));
-            return (lens + dir * t, dir);
+            return (arena.ToLocal(lens + dir * t), PaintB.Transposed() * dir);
         }
-        return (pivot, intent.Look);
+        return (arena.ToLocal(pivot), intent.Look);
     }
 
     /// <summary>The camera's orientation from the view now (yaw, pitch, recoil, the climb's tilt): the one the lens is placed with and the shots are aimed along.</summary>
@@ -100,6 +216,7 @@ public partial class FootPlayer
     {
         if (PaintMode is not { } play) return false;
         var intent = play.Begin(dt);
+        PaintPublishPose(play);
         if (!play.Vitals.Alive)
         {
             // splatted: the burst is the picture; the body waits for its respawn
@@ -109,7 +226,10 @@ public partial class FootPlayer
             play.End(dt, intent);
             return true;
         }
-        if (play.Controls != null) { _viewYaw = intent.Yaw; _pitch = intent.Pitch; }
+        var turn = PaintB;
+        var unturn = turn.Transposed();
+        float ay = PaintYaw;
+        if (play.Controls != null) { _viewYaw = intent.Yaw + ay; _pitch = intent.Pitch; }
 
         var arena = play.Arena;
         var grid = arena.Grid;
@@ -144,7 +264,7 @@ public partial class FootPlayer
         _pHop = Mathf.Max(0f, _pHop - dt);
         _pReach = Mathf.Max(0f, _pReach - dt);
 
-        var v = Velocity;
+        var v = unturn * Velocity;
         bool jumpPressed = intent.Jump && !_pJumpHeld;
         _pJumpHeld = intent.Jump;
         _pJumpBuffer = jumpPressed ? 0.12f : Mathf.Max(0f, _pJumpBuffer - dt);
@@ -166,9 +286,9 @@ public partial class FootPlayer
         if (_pClimb)
         {
             _pInPaint = true;
-            Velocity = v;
+            Velocity = turn * v;
             MoveAndSlide();
-            PaintFace(dt, play, intent, Velocity);
+            PaintFace(dt, play, intent, unturn * Velocity);
             play.End(dt, intent);
             return true;
         }
@@ -228,9 +348,9 @@ public partial class FootPlayer
         }
         else if (onFloor) v.Y = Mathf.Min(v.Y, -1f);
         else v.Y -= PaintTuning.Gravity * dt;
-        Velocity = v;
+        Velocity = turn * v;
         MoveAndSlide();
-        PaintFace(dt, play, intent, Velocity);
+        PaintFace(dt, play, intent, unturn * Velocity);
         play.End(dt, intent);
         return true;
     }
@@ -239,6 +359,7 @@ public partial class FootPlayer
 
     private void PaintEnterDive(PaintPlay play)
     {
+        if (!_pDive) PaintEdge = (PaintEdge + 1) & 15;
         _pDive = true;
         _sliding = false;
         _capsule.Radius = PaintTuning.MarmotRadius;
@@ -264,6 +385,7 @@ public partial class FootPlayer
 
     private void PaintLeaveDive()
     {
+        if (_pDive) PaintEdge = (PaintEdge + 1) & 15;
         _pDive = _pClimb = _pInPaint = false;
         _pDiveState.Submerged = false;
         _pDiveState.Grace = 0f;
@@ -323,7 +445,7 @@ public partial class FootPlayer
             var tangent0 = Vector3.Up.Cross(n).Normalized();
             float along0 = wishDir.Dot(tangent0) * amount;
             v = tangent0 * along0 * PaintTuning.ClimbSpeed * 0.6f - n * PaintTuning.LipHopOut + Vector3.Up * Mathf.Max(v.Y * 0.6f, PaintTuning.LipHopUp);
-            Velocity = v;
+            Velocity = PaintB * v;
             play.OnBody(PaintBodyEvent.Lip);
             return false;
         }
@@ -370,9 +492,10 @@ public partial class FootPlayer
     /// </summary>
     private void PaintFace(float dt, PaintPlay play, PaintIntent intent, Vector3 velocity)
     {
-        if (_pClimb) { Rotation = new Vector3(0, Mathf.LerpAngle(Rotation.Y, Mathf.Atan2(_pWall.X, _pWall.Z), MathX.Damp(14f, dt)), 0); return; }
+        float ay = PaintYaw;   // the velocity and the wall are arena-local
+        if (_pClimb) { Rotation = new Vector3(0, Mathf.LerpAngle(Rotation.Y, Mathf.Atan2(_pWall.X, _pWall.Z) + ay, MathX.Damp(14f, dt)), 0); return; }
         if (!_pDive) { Rotation = new Vector3(0, _viewYaw, 0); return; }
-        float want = MathX.FlatLength(velocity) > 0.6f ? Mathf.Atan2(-velocity.X, -velocity.Z) : Rotation.Y;
+        float want = MathX.FlatLength(velocity) > 0.6f ? Mathf.Atan2(-velocity.X, -velocity.Z) + ay : Rotation.Y;
         Rotation = new Vector3(0, Mathf.LerpAngle(Rotation.Y, want, MathX.Damp(16f, dt)), 0);
     }
 
@@ -408,7 +531,7 @@ public partial class FootPlayer
     // While climbing the camera backs off the wall: out along its normal (the pivot would otherwise sit a body's width
     // from it), a longer arm, a little looking down, all eased by one blend that rises on the grab and falls over the lip.
     // The arm still shortens at cover behind (ArmReach, snap in and ease out), so nothing pops.
-    private Vector3 PaintCameraPivot => _pCamClimb > 0.001f ? _pWall * (0.9f * _pCamClimb) : Vector3.Zero;
+    private Vector3 PaintCameraPivot => _pCamClimb > 0.001f ? PaintB * _pWall * (0.9f * _pCamClimb) : Vector3.Zero;
     // looking down with room behind; with cover close behind (a short arm) it looks up instead, to show the wall's top edge
     private float PaintCameraPitch => _pCamClimb * Mathf.Lerp(0.32f, -0.22f, Mathf.Clamp((DebugArm.Blend * _pCamArm - 1.5f) / 2f, 0f, 1f));
     // In the arena the camera is fixed (#2408 tuning): a shoulder camera rigid to the view (the same arm whatever the speed), no zoom (the player's
@@ -425,8 +548,7 @@ public partial class FootPlayer
     private float PaintCameraShoulder(float offset) => PaintMode == null ? offset : Mathf.Lerp(PaintTuning.CameraShoulder, PaintTuning.CameraShoulderDive, _pCamDive);
 
     /// <summary>The figure's arms while the marker is up: both hands on it at the ready, whatever the figure does (#2408 tuning).</summary>
-    private Avatar.ItemArmPose? PaintArmPose() =>
-        PaintMode is { } p && !_pDive && p.Vitals.Alive ? Avatar.ItemArmPose.TwoHandReady : null;
+    private Avatar.ItemArmPose? PaintArmPose() => PaintHolding(out _) ? Avatar.ItemArmPose.TwoHandReady : null;
 
     /// <summary>The fists' real centres against the marker's sockets in the figure's current pose (the check's proof that both palms hold it), or null.</summary>
     public (float Miss, Vector3 Right, Vector3 Left)? PaintFistReport()
@@ -442,8 +564,8 @@ public partial class FootPlayer
     /// </summary>
     private Avatar.HumanMeshBuilder.GripArms? PaintGripArms()
     {
-        if (PaintMode is not { } p || _pDive || !p.Vitals.Alive) return null;
-        var (grip, fore) = PaintArena.PaintGrip.Sockets(_pitch);
+        if (!PaintHolding(out float pitch)) return null;
+        var (grip, fore) = PaintArena.PaintGrip.Sockets(pitch);
         return new Avatar.HumanMeshBuilder.GripArms(PaintArena.PaintGrip.Snap(grip), PaintArena.PaintGrip.Snap(fore));
     }
 }

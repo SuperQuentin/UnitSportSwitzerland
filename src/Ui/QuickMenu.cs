@@ -18,8 +18,11 @@ namespace UnitSport.Ui;
 /// Each entry presses the action it stands for (<see cref="XR.XrPad.Tap"/>, as the wrist menu does),
 /// so it opens the same screen the key opens.
 /// </summary>
-public partial class QuickMenu : CanvasLayer
+public partial class QuickMenu : CanvasLayer, Core.IYieldsToActivity
 {
+    /// <summary>An activity takes the player over (#2562).</summary>
+    void Core.IYieldsToActivity.Yield(bool instantly) => Close(false);
+
     private const float TapSeconds = 0.25f, PadHoldSeconds = 0.3f;
     private static readonly StringName NLookLeft = PlayerInput.LookLeft, NLookRight = PlayerInput.LookRight,
         NLookUp = PlayerInput.LookUp, NLookDown = PlayerInput.LookDown;
@@ -57,8 +60,8 @@ public partial class QuickMenu : CanvasLayer
             new("Inventory", () => onFoot() ? null : "On foot only", () => Press(PlayerInput.Inventory), () => Key(PlayerInput.Inventory)),
             new("Vehicles", () => !onFoot() ? "On foot only" : Permissions.InMatch ? "Not in a match" : null,
                 () => Press(PlayerInput.RideMenu), () => Key(PlayerInput.RideMenu)),
-            new("Map", () => null, () => Press(PlayerInput.Teleport), () => Key(PlayerInput.Teleport)),
-            new("Phone", () => onFoot() ? null : "On foot only", () => Callable.From(() => Phone.PhoneController.Instance?.TakeOut()).CallDeferred(),
+            new("Map", () => ActivityFlow.Allows(ActivityDoor.Map) ? null : $"Not during {ActivityFlow.Current!.Name}", () => Press(PlayerInput.Teleport), () => Key(PlayerInput.Teleport)),
+            new("Phone", () => !ActivityFlow.Allows(ActivityDoor.Phone) ? $"Not during {ActivityFlow.Current!.Name}" : onFoot() ? null : "On foot only", () => Callable.From(() => Phone.PhoneController.Instance?.TakeOut()).CallDeferred(),
                 () => Key(PlayerInput.Phone)),
             new("Emotes", () => emotes() is { CanOpen: true } ? null : "Not now",
                 () => emotes()?.Open(latched: true), () => Key(PlayerInput.EmoteWheel)),

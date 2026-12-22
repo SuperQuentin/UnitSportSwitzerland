@@ -17,8 +17,11 @@ namespace UnitSport.Vehicles;
 /// registered with <see cref="UiFocus"/> so the car does not drive off, keys consumed here first.
 /// </para>
 /// </summary>
-public partial class GarageUi : CanvasLayer
+public partial class GarageUi : CanvasLayer, Core.IYieldsToActivity
 {
+    /// <summary>An activity takes the player over (#2562).</summary>
+    void Core.IYieldsToActivity.Yield(bool instantly) => Close();
+
     /// <summary>
     /// Is there a garage to tune at, here? Plugged in by whoever knows where garages are; null
     /// until then, when only <c>--tuning</c> opens the menu (anywhere).

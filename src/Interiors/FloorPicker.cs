@@ -10,8 +10,11 @@ namespace UnitSport.Interiors;
 /// panel is mirrored where the right hand's pointer reaches it (<c>XrUi</c>); Esc / B or E again
 /// leaves without going anywhere.
 /// </summary>
-public partial class FloorPicker : CanvasLayer
+public partial class FloorPicker : CanvasLayer, Core.IYieldsToActivity
 {
+    /// <summary>An activity takes the player over (#2562).</summary>
+    void Core.IYieldsToActivity.Yield(bool instantly) => Close();
+
     private Control _root = null!;
     private VBoxContainer _list = null!;
     private Action<int>? _chosen;

@@ -23,8 +23,14 @@ namespace UnitSport.Core;
 /// (<see cref="DisplaySettings"/>), the input map, the controls overlay, the server book.
 /// </para>
 /// </summary>
-public partial class GameShell : Node
+public partial class GameShell : Node, IYieldsToActivity
 {
+    /// <summary>An activity takes the player over (#2562): every page and modal closes. Only in a world: the title keeps its pages.</summary>
+    void IYieldsToActivity.Yield(bool instantly)
+    {
+        if (_state == State.InWorld && (_stack.Count > 0 || Modal.Current != null)) CloseAll();
+    }
+
     /// <summary>The world was booted from the command line; there was no title screen.</summary>
     public bool Direct { get; init; }
 
@@ -119,6 +125,7 @@ public partial class GameShell : Node
     public override void _Ready()
     {
         Instance = this;
+        ActivityFlow.Register(this);
         // a phone: fingers, not a pointer, so every menu a size up (#63; the canvas shrinks to match,
         // and the touch overlay lays out on what is left)
         if (Platform.IsTouch) GetTree().Root.ContentScaleFactor = MobileUiScale;
@@ -218,6 +225,7 @@ public partial class GameShell : Node
     public override void _ExitTree()
     {
         if (Instance == this) Instance = null;
+        ActivityFlow.Unregister(this);
         _hosted?.Stop();
         _hostProbe?.Dispose();
     }

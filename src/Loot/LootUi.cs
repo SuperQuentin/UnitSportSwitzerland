@@ -10,8 +10,11 @@ namespace UnitSport.Loot;
 /// to take one, "Take all" (which closes it once the container is empty). E, B or Esc closes it, and so does walking away
 /// (<see cref="LootService._Process"/>).
 /// </summary>
-public partial class LootUi : CanvasLayer
+public partial class LootUi : CanvasLayer, Core.IYieldsToActivity
 {
+    /// <summary>An activity takes the player over (#2562).</summary>
+    void Core.IYieldsToActivity.Yield(bool instantly) => Close();
+
     private const int SlotPx = 58;
 
     private readonly LootService _service;

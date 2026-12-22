@@ -60,6 +60,8 @@ public partial class PaintCheck : Node3D
         _arena = ArenaNode.Create(ArenaLayout.Dorfplatz());
         AddChild(_arena);
         _arena.Position = new Vector3(0, ArenaY, 0);
+        // --paintturn deg: the arena stands turned (a peer's world has any yaw); every result must stay what it is unturned
+        _arena.RotationDegrees = new Vector3(0, CmdArgs.Float("--paintturn") ?? 0f, 0);
         _me = new FootPlayer { Name = "Player" };
         AddChild(_me);
         _me.GlobalPosition = _arena.ToWorld(_arena.Layout.SpawnsA[0].Position) + Vector3.Up * 0.3f;
@@ -128,7 +130,7 @@ public partial class PaintCheck : Node3D
             _arena.Paint(Splat.At(from.Lerp(to, len < 0.01f ? 0f : s / len), radius, team, (ushort)(1000 + (int)(s * 10))));
     }
 
-    private float Speed => MathX.FlatLength(_me.Velocity);
+    private float Speed => MathX.FlatLength(_me.PaintVelocity);
 
     private async Task Shot(string name, float settle = 0.5f)
     {
@@ -416,7 +418,7 @@ public partial class PaintCheck : Node3D
         await Shot("climb_lip", 0.0f);
         last = _me.CameraOrNull.GlobalPosition - _me.GlobalPosition;
         double done = await Until(() => { Track(); return _me.IsOnFloor() && Local.Y > 1.9f; }, 4);
-        Log($"end: {Local} climbing {_me.PaintClimbing} floor {_me.IsOnFloor()} vel {_me.Velocity}");
+        Log($"end: {Local} climbing {_me.PaintClimbing} floor {_me.IsOnFloor()} vel {_me.PaintVelocity}");
         Expect(done > 0, $"climbs onto the stall ({F((float)done)} s)");
         Expect(maxDist > 3.3f, $"camera backs off the wall while climbing with room behind (up to {F(maxDist)} m from the body)");
         Expect(maxJump < 0.3f, $"no camera jump from the grab to the landing (largest step against the body {F(maxJump)} m in a physics frame)");
@@ -699,8 +701,7 @@ public partial class PaintCheck : Node3D
             await Place(wallFace + new Vector3(-standoff, 0f, 0f), -MathF.PI / 2, 0f);
             await Wait(0.9);
             var intent = new PaintIntent(Vector2.Zero, _yaw, _pitch, false, false, false);
-            var (o, d) = _me.PaintAimRay(intent);
-            var from = _arena.ToLocal(o);
+            var (from, d) = _me.PaintAimRay(intent);
             bool hitWall = _arena.Layout.Raycast(from, from + d * 60f, out var p, out var n, out _);
             var lens = _arena.ToLocal(cam.GlobalPosition);
             var pivot = _arena.ToLocal(_me.GlobalPosition) + Vector3.Up * 1.55f;
@@ -779,7 +780,7 @@ public partial class PaintCheck : Node3D
                     }
                     _fire = false;
                     bool fired = _play.ShotsFired > before;
-                    yawErr = MathF.Abs(Mathf.Wrap(_me.Rotation.Y - _me.PaintView.Yaw, -MathF.PI, MathF.PI));
+                    yawErr = MathF.Abs(Mathf.Wrap(_me.PaintBodyYaw - _me.PaintView.Yaw, -MathF.PI, MathF.PI));
                     var local = Local;
                     float distance = new Vector2(_play.Shots.LastAim.X - local.X, _play.Shots.LastAim.Z - local.Z).Length();
                     bool landed = await Until(() => _play.Shots.Finished > finished, 2.0) >= 0;
@@ -1093,7 +1094,7 @@ public partial class PaintCheck : Node3D
         await Tick();
         _jump = false;
         float peakV = 0f;
-        await Until(() => { peakV = MathF.Max(peakV, _me.Velocity.Y); return false; }, 0.25);
+        await Until(() => { peakV = MathF.Max(peakV, _me.PaintVelocity.Y); return false; }, 0.25);
         Expect(_me.PaintClimbing || Local.Y > 2.8f, "a jump on the wall keeps you on it");
         Expect(peakV > PaintTuning.ClimbHopBoost - 1f, $"and hops up (peak {F(peakV)} m/s)");
         _move = new Vector2(0, -1);
@@ -1116,7 +1117,7 @@ public partial class PaintCheck : Node3D
         _jump = false;
         double off = await Until(() => !_me.PaintClimbing, 0.3);
         await Tick(3);
-        Expect(on && off >= 0 && _me.Velocity.X < -2.5f, $"a jump pulling away kicks off the wall (velocity away {F(-_me.Velocity.X)} m/s)");
+        Expect(on && off >= 0 && _me.PaintVelocity.X < -2.5f, $"a jump pulling away kicks off the wall (velocity away {F(-_me.PaintVelocity.X)} m/s)");
         Idle();
         await Until(() => _me.IsOnFloor(), 3);
         await Until(() => !_me.PaintDiving, 2);

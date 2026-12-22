@@ -14,8 +14,11 @@ namespace UnitSport.Loot;
 /// Now and then it catches on the spiral: hit the machine (the button, or Space) to free it,
 /// sometimes with one more. A machine "Hors service" this period takes no coins. Cash only.
 /// </summary>
-public partial class VendingUi : CanvasLayer
+public partial class VendingUi : CanvasLayer, Core.IYieldsToActivity
 {
+    /// <summary>An activity takes the player over (#2562).</summary>
+    void Core.IYieldsToActivity.Yield(bool instantly) => Close();
+
     private readonly ShopService _shop;
     private PanelContainer _panel = null!;
     private GridContainer _grid = null!;

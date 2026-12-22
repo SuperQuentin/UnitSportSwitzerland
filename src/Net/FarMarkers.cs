@@ -84,7 +84,8 @@ public partial class FarMarkers : Node
             _ids.Clear(); _bodies.Clear(); _xyz.Clear(); _rides.Clear();
             foreach (var (id, p) in _humans)
             {
-                if (id == peer || _interest.ServerSees(peer, id)) continue;
+                // a body withheld from this peer (inside a paint arena in the sky, #2408) is no far marker either
+                if (id == peer || _interest.ServerSees(peer, id) || _interest.Withheld?.Invoke(peer, id) == true) continue;
                 var at = p.NetGlobal;
                 if (!at.IsFinite) continue;
                 var (x, y, z) = at.ToWire();

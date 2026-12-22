@@ -355,6 +355,7 @@ public partial class BrManager
     {
         if (!InMatch)
         {
+            ActivityFlow.Takeover(ActivityFlow.BattleRoyale);   // aboard the plane with nothing in hand or on screen (#2562)
             (_returnE, _returnN) = Origin!.ToLv95(me.GlobalPosition);
             InMatch = true;
             // the free-roam pack stays on disk and comes back at the end; a match starts with a knife
@@ -494,6 +495,8 @@ public partial class BrManager
     private void Release()
     {
         if (_server || !InMatch) return;
+        ActivityFlow.Takeover(ActivityFlow.BattleRoyale);
+        ActivityFlow.End(ActivityFlow.BattleRoyale);
         InMatch = false;
         LeaveHold(LocalPlayer());
         ShowHidden();

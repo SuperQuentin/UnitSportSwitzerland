@@ -45,8 +45,11 @@ namespace UnitSport.Items;
 /// <c>FootPlayer</c> ignores mouse motion. The wheel reads the raw stick itself for that reason.
 /// </para>
 /// </summary>
-public partial class InventoryUi : CanvasLayer
+public partial class InventoryUi : CanvasLayer, Core.IYieldsToActivity
 {
+    /// <summary>An activity takes the player over (#2562).</summary>
+    void Core.IYieldsToActivity.Yield(bool instantly) { CloseWheel(false); Close(); }
+
     private const int SlotPx = 50;
     private const int PanelSlotPx = 52;
     private const int Gap = 6;
@@ -1176,9 +1179,10 @@ public partial class InventoryUi : CanvasLayer
         ProcessCrafting(dt);
         PlaceForTouch();
         StepHotbar();
-        _hotbar.Visible = ItemsActive && !IsOpen && Scope == null && _hotbarOn;
+        bool arena = PaintArena.PaintManager.InArena;   // a paint match has no item slot, cash or held-item name: the marker is the only thing carried (#2408)
+        _hotbar.Visible = ItemsActive && !IsOpen && Scope == null && _hotbarOn && !arena;
         _cashHud.Visible = _hotbar.Visible;
-        _chip.Visible = ItemsActive && !IsOpen && Scope == null && !_alwaysBar;
+        _chip.Visible = ItemsActive && !IsOpen && Scope == null && !_alwaysBar && !arena;
         _readoutPanel.Visible = Readout != null && !IsOpen;
         if (Readout != null) _readout.Text = Readout;
 
@@ -1193,7 +1197,7 @@ public partial class InventoryUi : CanvasLayer
         }
 
         _heldNameTimer -= dt;
-        _heldName.Visible = ItemsActive && !IsOpen && _hotbarOn;
+        _heldName.Visible = ItemsActive && !IsOpen && _hotbarOn && !arena;
         _heldName.Modulate = new Color(1, 1, 1, Mathf.Clamp(_heldNameTimer / 0.4f, 0f, 1f));
         _toastTimer -= dt;
         _toast.Visible = PlayerPresent;

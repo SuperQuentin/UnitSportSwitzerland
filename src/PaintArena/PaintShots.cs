@@ -1,11 +1,12 @@
 using System;
+using System.Collections.Generic;
 using Godot;
 
 namespace UnitSport.PaintArena;
 
 /// <summary>
 /// The shots in the air (#2408): a pool of <see cref="PaintTuning.ShotPool"/> small team-coloured blobs, each a simulated arc
-/// (<see cref="PaintBallistics"/>). A shot drips a small splat on the floor under its path, and splashes where it hits an arena face, a
+/// (<see cref="PaintArc"/>, in fixed steps, the same flight the server runs). A shot drips a small splat on the floor under its path, and splashes where it hits an arena face, a
 /// target or the player. Everything is arena-local (this node is a child of the arena's <see cref="PaintPlay"/>) and nothing allocates
 /// while firing. Debris (a burst's droplets) is the same pool, drawn smaller and harmless.
 /// </summary>
@@ -13,17 +14,20 @@ public partial class PaintShots : Node3D
 {
     private struct Shot
     {
-        public bool Live, Debris, FromTarget;
+        public bool Live, Debris, FromTarget, DrawOnly;
+        public ushort Seq;
         public Vector3 Pos, Vel, Origin, Aim;
-        public float Age, DripLeft, Life, FloatTime, Charge, Miss;
+        public float Age, Life, Carry, Miss;
         public bool HasAim;
         public PaintTeam Team;
+        public PaintArc Arc;
     }
 
     private readonly Shot[] _shots = new Shot[PaintTuning.ShotPool];
     private readonly MeshInstance3D[] _nodes = new MeshInstance3D[PaintTuning.ShotPool];
     private PaintPlay _play = null!;
     private uint _rng = 0x9E3779B9u;
+    private readonly List<PackedSplat> _drips = new(8);
     private static StandardMaterial3D? _matA, _matB;
 
     public int Live { get; private set; }
@@ -54,15 +58,31 @@ public partial class PaintShots : Node3D
     /// <summary>Launches a shot from <paramref name="from"/> along <paramref name="dir"/> (arena-local). Drops the oldest when the pool is full.</summary>
     public void Fire(Vector3 from, Vector3 dir, PaintTeam team, float speed, float spread, bool fromTarget = false, float floatTime = PaintTuning.ShotFloatTime, float charge = 0f)
     {
-        int i = Free();
+        int i = FreeSlot();
         ref var s = ref _shots[i];
         s = new Shot
         {
-            Live = true, FromTarget = fromTarget, Charge = charge, Pos = from, Origin = from, Team = team, FloatTime = floatTime, Life = PaintTuning.ShotLifetime,
-            Vel = PaintBallistics.Spread(dir, spread, ref _rng) * speed, DripLeft = PaintTuning.DripSpacing * 0.5f,
+            Live = true, FromTarget = fromTarget, Pos = from, Origin = from, Team = team,
+            Arc = PaintArc.Launch(from, PaintBallistics.Spread(dir, spread, ref _rng), team, charge, speed, floatTime),
             Aim = ProbeAim ?? default, HasAim = ProbeAim.HasValue && !fromTarget, Miss = float.MaxValue,
         };
         Show(i, charge > 0f ? PaintCharge.BlobSize(charge) : 0.17f);
+        Live++;
+    }
+
+    /// <summary>
+    /// Launches a flight that is already made (#2408 phase 2): the player's own networked shot (<paramref name="seq"/> names it for a claim; it is predicted, so its
+    /// paint goes through the source) or another player's (<paramref name="drawOnly"/>: seen, never painting and never hitting).
+    /// </summary>
+    public void Launch(in PaintArc arc, ushort seq = 0, bool drawOnly = false)
+    {
+        int i = FreeSlot();
+        _shots[i] = new Shot
+        {
+            Live = true, DrawOnly = drawOnly, Seq = seq, Pos = arc.Pos, Origin = arc.Pos, Team = arc.Team, Arc = arc,
+            Aim = ProbeAim ?? default, HasAim = ProbeAim.HasValue && !drawOnly, Miss = float.MaxValue,
+        };
+        Show(i, arc.Charge > 0f ? PaintCharge.BlobSize(arc.Charge) : 0.17f);
         Live++;
     }
 
@@ -71,7 +91,7 @@ public partial class PaintShots : Node3D
     {
         for (int k = 0; k < count; k++)
         {
-            int i = Free();
+            int i = FreeSlot();
             float a = (PaintBallistics.Next(ref _rng) % 1000) / 1000f * MathF.Tau, up = 3f + (PaintBallistics.Next(ref _rng) % 1000) / 250f;
             float out_ = 1.5f + (PaintBallistics.Next(ref _rng) % 1000) / 330f;
             _shots[i] = new Shot { Live = true, Debris = true, Pos = at, Origin = at, Team = team, Life = 0.9f, Vel = new Vector3(MathF.Cos(a) * out_, up, MathF.Sin(a) * out_) };
@@ -85,13 +105,13 @@ public partial class PaintShots : Node3D
         for (int i = 0; i < _shots.Length; i++) Kill(i);
     }
 
-    private int Free()
+    private int FreeSlot()
     {
         int oldest = 0;
         for (int i = 0; i < _shots.Length; i++)
         {
             if (!_shots[i].Live) return i;
-            if (_shots[i].Age > _shots[oldest].Age) oldest = i;
+            if (_shots[i].Arc.Steps > _shots[oldest].Arc.Steps) oldest = i;
         }
         Kill(oldest);
         return oldest;
@@ -132,56 +152,80 @@ public partial class PaintShots : Node3D
                 _nodes[i].Position = s.Pos;
                 continue;
             }
-            PaintBallistics.Step(ref s.Pos, ref s.Vel, s.Age, dt, s.FloatTime);
-            s.Age += dt;
-            float len = (s.Pos - prev).Length();
-
-            // the first thing the segment meets: an arena face, a target, the player
-            bool world = _play.Arena.Layout.Raycast(prev, s.Pos, out var hit, out var normal, out int panel);
-            float best = world ? (hit - prev).Length() : float.MaxValue;
-            int target = -1;
-            bool player = false;
-            if (!s.FromTarget)
+            s.Carry += dt;
+            while (s.Carry >= PaintArc.StepSeconds && s.Live)
             {
-                int d = _play.Dummies.SegmentHit(prev, s.Pos, out float t);
-                if (d >= 0 && t * len < best) { best = t * len; target = d; }
+                s.Carry -= PaintArc.StepSeconds;
+                StepShot(i, ref s);
             }
-            else if (_play.PlayerHit(prev, s.Pos, out float tp) && tp * len < best) { best = tp * len; player = true; }
-            if (s.HasAim && len > 1e-5f) s.Miss = MathF.Min(s.Miss, SegmentDistance(prev, prev + (s.Pos - prev) * (MathF.Min(best, len) / len), s.Aim));
-            // a shot that ends on a face short of its point (a floor met at a grazing angle) is measured where it would have crossed the plane of the point
-            if (s.HasAim && len > 1e-5f && (world || target >= 0 || player)) s.Miss = MathF.Min(s.Miss, PlaneMiss(s.Pos, s.Vel, s.Age, s.FloatTime, dt, s.Origin, s.Aim));
-
-            if (target >= 0 || player)
-            {
-                var at = prev + (s.Pos - prev).Normalized() * best;
-                float dist = (at - s.Origin).Length();
-                float damage = s.Charge > 0f ? PaintCharge.Damage(s.Charge) : PaintBallistics.DamageAt(dist);
-                if (target >= 0) _play.ShotHitsDummy(target, damage, s.Team, at);
-                else _play.ShotHitsPlayer(damage, at);
-                Splash(at, Vector3.Up, -1);
-                if (s.Charge > 0f) Debris(at, s.Team, 8);
-                Kill(i);
-                continue;
-            }
-            if (world)
-            {
-                Splash(hit, normal, panel, s.Team, s.Charge > 0f ? PaintCharge.SplashRadius(s.Charge) : PaintTuning.ImpactRadius);
-                if (s.Charge > 0f) Debris(hit + normal * 0.1f, s.Team, 10);
-                Kill(i);
-                continue;
-            }
-
-            // drips: a small splat on the floor under the path, every so often
-            s.DripLeft -= len;
-            while (s.DripLeft <= 0f)
-            {
-                s.DripLeft += s.Charge > 0f ? PaintTuning.ChargeDripSpacing : PaintTuning.DripSpacing;
-                if (_play.Arena.Layout.Raycast(s.Pos, s.Pos + Vector3.Down * PaintTuning.DripReach, out var floor, out var fn, out _) && fn.Y > 0.5f)
-                    _play.Arena.Paint(Splat.At(floor + fn * 0.02f, s.Charge > 0f ? PaintCharge.DripRadius(s.Charge) : PaintTuning.DripRadius, s.Team, NextSeed()));
-            }
-            if (s.Age > s.Life || s.Pos.Y < -10f) { Kill(i); continue; }
-            _nodes[i].Position = s.Pos;
+            if (s.Live) _nodes[i].Position = s.Arc.Pos;
         }
+    }
+
+    /// <summary>One fixed step of a shot: it ends on the first thing its segment meets (an arena face, a target, the player), else it drips.</summary>
+    private void StepShot(int i, ref Shot s)
+    {
+        _drips.Clear();
+        bool world = s.Arc.Step(_play.Arena.Layout, s.DrawOnly ? null : _drips, out var impact);
+        var prev = s.Arc.Prev;
+        var pos = s.Arc.Pos;
+        if (s.DrawOnly)
+        {
+            if (world || s.Arc.Ended) Kill(i);
+            return;
+        }
+        float len = (pos - prev).Length();
+        float best = world ? (impact.Point - prev).Length() : float.MaxValue;
+        int target = -1, victim = -1;
+        bool player = false;
+        if (!s.FromTarget)
+        {
+            int d = -1;
+            float t = 1f;
+            if (_play.Dummies != null) d = _play.Dummies.SegmentHit(prev, pos, out t);
+            if (d >= 0 && t * len < best) { best = t * len; target = d; }
+            else if (_play.Source.EnemyHit(prev, pos, out int vs, out float tv) && tv * len < best) { best = tv * len; victim = vs; }
+        }
+        else if (_play.PlayerHit(prev, pos, out float tp) && tp * len < best) { best = tp * len; player = true; }
+
+        if (s.HasAim && len > 1e-5f)
+        {
+            s.Miss = MathF.Min(s.Miss, SegmentDistance(prev, prev + (pos - prev) * (MathF.Min(best, len) / len), s.Aim));
+            // a shot that ends on a face short of its point (a floor met at a grazing angle) is measured where it would have crossed the plane of the point
+            if (world || target >= 0 || player) s.Miss = MathF.Min(s.Miss, PlaneMiss(pos, s.Arc.Vel, s.Arc.Age, s.Arc.FloatTime, PaintArc.StepSeconds, s.Origin, s.Aim));
+        }
+
+        float charge = s.Arc.Charge;
+        if (victim >= 0)
+        {
+            // a body of the other team: the claim goes to the server, which judges it against its own arc and its history of the victim
+            var at = prev + (pos - prev).Normalized() * best;
+            _play.Source.Claim(s.Seq, victim, at, s.Arc.Steps);
+            Splash(at, Vector3.Up, -1);
+            Kill(i);
+            return;
+        }
+        if (target >= 0 || player)
+        {
+            var at = prev + (pos - prev).Normalized() * best;
+            float dist = (at - s.Origin).Length();
+            float damage = charge > 0f ? PaintCharge.Damage(charge) : PaintBallistics.DamageAt(dist);
+            if (target >= 0) _play.ShotHitsDummy(target, damage, s.Team, at);
+            else _play.ShotHitsPlayer(damage, at);
+            Splash(at, Vector3.Up, -1);
+            if (charge > 0f) Debris(at, s.Team, 8);
+            Kill(i);
+            return;
+        }
+        if (world)
+        {
+            Splash(impact.Point, impact.Normal, impact.Panel, s.Team, charge > 0f ? PaintCharge.SplashRadius(charge) : PaintTuning.ImpactRadius, s.Arc.ImpactSplat(impact));
+            if (charge > 0f) Debris(impact.Point + impact.Normal * 0.1f, s.Team, 10);
+            Kill(i);
+            return;
+        }
+        foreach (var d in _drips) _play.Source.Paint(_play, d);
+        if (s.Arc.Ended) Kill(i);
     }
 
     /// <summary>Flies the shot on, through everything, to the plane through <paramref name="aim"/> square to the way from <paramref name="origin"/>: its distance to <paramref name="aim"/> there.</summary>
@@ -207,15 +251,10 @@ public partial class PaintShots : Node3D
         return (a + ab * t - p).Length();
     }
 
-    private ushort NextSeed() => (ushort)PaintBallistics.Next(ref _rng);
-
-    private void Splash(Vector3 at, Vector3 normal, int panel, PaintTeam team = PaintTeam.None, float radius = PaintTuning.ImpactRadius)
+    private void Splash(Vector3 at, Vector3 normal, int panel, PaintTeam team = PaintTeam.None, float radius = PaintTuning.ImpactRadius, PackedSplat splat = default)
     {
-        if (team != PaintTeam.None)
-        {
-            // the centre a hair out of the face, so the paint is on the side it hit
-            _play.Arena.Paint(Splat.At(at + normal * 0.02f, radius, team, NextSeed()));
-        }
+        // the centre a hair out of the face (the arc's splat), so the paint is on the side it hit
+        if (team != PaintTeam.None) _play.Source.Paint(_play, splat);
         _play.OnSplash(at, radius > PaintTuning.ImpactRadius);
     }
 }

@@ -15,8 +15,11 @@ namespace UnitSport.BattleRoyale;
 /// and M or Esc closes it. The game goes on underneath. A row of buttons at the bottom right sets the
 /// <see cref="BrPrefs"/> (minimap size and turning, compass, stings), where their effect is in view.
 /// </summary>
-public partial class BrMap : CanvasLayer
+public partial class BrMap : CanvasLayer, Core.IYieldsToActivity
 {
+    /// <summary>An activity takes the player over (#2562).</summary>
+    void Core.IYieldsToActivity.Yield(bool instantly) => SetOpen(false);
+
     private readonly BrManager _br;
     private View _view = null!;
     private float _zoom = 1f;

@@ -37,9 +37,15 @@ public sealed class PaintVitals
     public float SplatLeft { get; private set; }
     /// <summary>Seconds of protection left after a respawn (a hit does nothing; firing ends it early).</summary>
     public float Protected { get; private set; }
+    private float _overdraft;
     public float SinceHurt { get; private set; } = 99f;
     public float SinceFire { get; private set; } = 99f;
     public bool Alive => SplatLeft <= 0f;
+    /// <summary>
+    /// A networked player's own copy (#2408 phase 2): the server owns health, protection and the splat / respawn cycle, so <see cref="Tick"/> neither hurts nor heals,
+    /// and never brings a splatted player back by itself (<see cref="Down"/> and <see cref="Respawn"/> from the server's events do). The tank is predicted.
+    /// </summary>
+    public bool Mirrored { get; set; }
     public int Splats { get; private set; }
 
     public float HealthFraction => Health / PaintTuning.HealthMax;
@@ -65,6 +71,21 @@ public sealed class PaintVitals
         return true;
     }
 
+    /// <summary>
+    /// A shot of <paramref name="cost"/> leaves on the server, whose tank may be a little behind the shooter's: paid when the tank is within
+    /// <paramref name="slack"/> of it (the tank then goes to 0 at the least). False, nothing paid, when dead or further short.
+    /// </summary>
+    public bool TryPay(float cost, float slack)
+    {
+        float over = MathF.Max(0f, cost - Tank);   // what the tank cannot cover: drawn on the slack, which a refill gives back
+        if (!Alive || _overdraft + over > slack) return false;
+        _overdraft += over;
+        Tank = MathF.Max(0f, Tank - cost);
+        SinceFire = 0f;
+        Protected = 0f;
+        return true;
+    }
+
     /// <summary>Damage from a shot. True when it splatted the player (health reached 0). Nothing while protected or already splatted.</summary>
     public bool Hit(float damage)
     {
@@ -85,6 +106,7 @@ public sealed class PaintVitals
     {
         SinceFire += dt;
         SinceHurt += dt;
+        if (Mirrored) return MirrorTick(dt, swimming, firing);
         if (!Alive)
         {
             SplatLeft = MathF.Max(0f, SplatLeft - dt);
@@ -105,8 +127,39 @@ public sealed class PaintVitals
         {
             float seconds = swimming ? PaintTuning.TankRefillSwimSeconds : PaintTuning.TankRefillStandSeconds;
             Tank = MathF.Min(PaintTuning.TankMax, Tank + PaintTuning.TankMax / seconds * dt);
+            _overdraft = 0f;
         }
         return false;
+    }
+
+    private bool MirrorTick(float dt, bool swimming, bool firing)
+    {
+        if (!Alive) { SplatLeft = MathF.Max(SplatLeft - dt, 0.001f); return false; }   // the countdown is shown, but only the server's Up ends it
+        if (Protected > 0f) Protected = MathF.Max(0f, Protected - dt);
+        if (!firing && SinceFire >= PaintTuning.TankRefillAfterFire && Tank < PaintTuning.TankMax)
+        {
+            float seconds = swimming ? PaintTuning.TankRefillSwimSeconds : PaintTuning.TankRefillStandSeconds;
+            Tank = MathF.Min(PaintTuning.TankMax, Tank + PaintTuning.TankMax / seconds * dt);
+        }
+        return false;
+    }
+
+    /// <summary>The server's word on this player: its health and protection (seconds), and the tank when it differs from the prediction.</summary>
+    public void Take(float health, float protectedSeconds, float? tank)
+    {
+        if (!Alive) return;
+        Health = Math.Clamp(health, 0f, PaintTuning.HealthMax);
+        Protected = MathF.Max(0f, protectedSeconds);
+        if (tank is float t) Tank = Math.Clamp(t, 0f, PaintTuning.TankMax);
+    }
+
+    /// <summary>The server splatted this player: health gone, the countdown shown (the server's <c>Up</c> ends it).</summary>
+    public void Down()
+    {
+        if (!Alive) return;
+        Health = 0f;
+        SplatLeft = PaintTuning.RespawnSeconds;
+        Splats++;
     }
 
     /// <summary>Back with full health and tank and the protection of <see cref="PaintTuning.ProtectSeconds"/>.</summary>
@@ -115,6 +168,7 @@ public sealed class PaintVitals
         SplatLeft = 0f;
         Health = PaintTuning.HealthMax;
         Tank = PaintTuning.TankMax;
+        _overdraft = 0f;
         Protected = PaintTuning.ProtectSeconds;
         SinceHurt = 99f;
     }

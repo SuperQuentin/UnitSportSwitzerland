@@ -64,6 +64,12 @@ public static class XrSession
     /// </summary>
     public static Transform3D? ItemHand => Active ? Rig?.AimHand : null;
 
+    /// <summary>A short fade to black and back (the comfort blink a teleport uses): a body that suddenly changes size and height, as a dive does.</summary>
+    public static void Blink() => Rig?.Blink();
+
+    /// <summary>A line floated at the top of the view for a moment (null outside VR).</summary>
+    public static void Notice(string text, string? value = null) => Rig?.Notice.Show(text, value);
+
     /// <summary>Makes where the right hand is now the centre of <see cref="HandAim"/>.</summary>
     public static void ZeroHandAim() => HandAimZeroAsked = true;
 

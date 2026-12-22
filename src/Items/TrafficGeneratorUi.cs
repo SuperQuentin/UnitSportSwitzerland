@@ -14,8 +14,11 @@ namespace UnitSport.Items;
 /// (<see cref="TrafficGenerators.RequestSet"/>), which checks the admin. Mouse, pad (focus, B closes) and the VR laser (the UI layer
 /// is mirrored onto its panel) alike.
 /// </summary>
-public partial class TrafficGeneratorUi : CanvasLayer
+public partial class TrafficGeneratorUi : CanvasLayer, Core.IYieldsToActivity
 {
+    /// <summary>An activity takes the player over (#2562).</summary>
+    void Core.IYieldsToActivity.Yield(bool instantly) => Close();
+
     private PanelContainer _panel = null!;
     private Label _title = null!;
     private CheckButton _generates = null!, _destination = null!;

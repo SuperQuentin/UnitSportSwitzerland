@@ -173,6 +173,7 @@ public partial class FightManager : Node
     /// <summary>Why these two cannot fight now, or null: both on foot, up, and close.</summary>
     private string? Refusal(long a, long b)
     {
+        if (Core.Rounds.Playing(a) || Core.Rounds.Playing(b)) return "[fight] Not during a match: everyone there plays on equal terms.";   // a paint match, a Battle Royale, Versteckis
         if (Aura?.InMatch(a) == true || Aura?.InMatch(b) == true) return "[fight] Not during an aura battle.";
         if (Schwing?.InMatch(a) == true || Schwing?.InMatch(b) == true) return "[fight] Not during a Schwingen bout.";
         var pa = Body(a);
@@ -446,6 +447,7 @@ public partial class FightManager : Node
         var origin = GetNodeOrNull<FootPlayer>("../Players/" + PlayerReplication.NodeName(Multiplayer.GetUniqueId()))?.Origin;
         float yaw = origin != null ? origin.WorldYaw(origin.ToWorld(centre), trueYaw) : Lv95Grid.GridYaw(centre, trueYaw);
         Outgoing = default;
+        ActivityFlow.Takeover(ActivityFlow.Fight);   // nothing open holds the hands (#2562)
         Current = new View
         {
             Id = id, A = a, B = b, NameA = nameA, NameB = nameB, Centre = centre, Yaw = yaw,
@@ -459,6 +461,8 @@ public partial class FightManager : Node
     private void State(int id, int hpA, int hpB, int winsA, int winsB, int round, int phase, int end, long winner, float timeLeft)
     {
         if (Current is not { } v || v.Id != id) return;
+        // the countdown is over: a menu opened during it closes before the first move
+        if (v.Phase == FightPhase.Intro && (FightPhase)phase != FightPhase.Intro) ActivityFlow.Takeover(ActivityFlow.Fight);
         bool changed = v.Phase != (FightPhase)phase || v.Round != round;
         v.HpA = hpA; v.HpB = hpB; v.WinsA = winsA; v.WinsB = winsB; v.Round = round;
         v.Phase = (FightPhase)phase; v.End = (FightEnd)end; v.Winner = winner; v.TimeLeft = timeLeft;
@@ -481,6 +485,7 @@ public partial class FightManager : Node
     {
         if (Current is not { } v || v.Id != id) return;
         Current = null;
+        ActivityFlow.End(ActivityFlow.Fight);
         GD.Print($"[fight] #{id} ended");
         PhaseChanged?.Invoke(FightPhase.Done, FightEnd.None);
     }

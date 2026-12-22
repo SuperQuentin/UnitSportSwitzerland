@@ -159,6 +159,7 @@ public partial class VersteckisManager
     private void Enter(int id)
     {
         if (_server || InGame || LocalPlayer() is not { } me) return;
+        ActivityFlow.Takeover(ActivityFlow.Versteckis);   // (#2562)
         (_returnE, _returnN) = _origin.ToLv95(me.GlobalPosition);
         InGame = true;
         Inventory()?.BeginMatch();
@@ -187,6 +188,7 @@ public partial class VersteckisManager
     {
         if (_server) return;
         var at = GlobalPos.FromWire(x, y, z);
+        ActivityFlow.Takeover(ActivityFlow.Versteckis);   // again: a menu opened while gathering
         Teleport(at.Lv95.E, at.Lv95.N, null);
     }
 
@@ -194,6 +196,8 @@ public partial class VersteckisManager
     private void Release()
     {
         if (_server || !InGame) return;
+        ActivityFlow.Takeover(ActivityFlow.Versteckis);
+        ActivityFlow.End(ActivityFlow.Versteckis);
         InGame = false;
         _holding = -1;
         _follow?.Stop();

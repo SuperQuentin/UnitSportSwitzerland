@@ -14,8 +14,11 @@ namespace UnitSport.Farming;
 /// paid in cash into the owner's box. Rebuilt only when the stand, the pack or an answer changes.
 /// E, Tab or Esc closes it; walking away does too.
 /// </summary>
-public partial class FarmStandUi : CanvasLayer
+public partial class FarmStandUi : CanvasLayer, Core.IYieldsToActivity
 {
+    /// <summary>An activity takes the player over (#2562).</summary>
+    void Core.IYieldsToActivity.Yield(bool instantly) => Close();
+
     private readonly FarmStands _stands;
     private PanelContainer _panel = null!;
     private Label _title = null!, _money = null!, _status = null!, _box = null!, _rate = null!;

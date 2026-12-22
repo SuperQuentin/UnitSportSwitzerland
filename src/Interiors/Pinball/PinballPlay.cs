@@ -13,8 +13,11 @@ namespace UnitSport.Interiors.Pinball;
 /// steps back. In VR the head stays the camera: the grips and triggers are the flipper buttons on the
 /// cabinet's sides (they are the pad's shoulders, <c>XrPad</c>), A the plunger, X a nudge.
 /// </summary>
-public partial class PinballPlay : CanvasLayer
+public partial class PinballPlay : CanvasLayer, Core.IYieldsToActivity
 {
+    /// <summary>An activity takes the player over (#2562).</summary>
+    void Core.IYieldsToActivity.Yield(bool instantly) => QueueFree();
+
     public static PinballPlay? Current { get; private set; }
 
     private static readonly StringName ActLeft = PlayerInput.PinballLeft, ActRight = PlayerInput.PinballRight,

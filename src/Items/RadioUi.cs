@@ -39,8 +39,11 @@ namespace UnitSport.Items;
 /// (a car coasts, as with chat), and it gives the mouse back; closing re-captures it.
 /// </para>
 /// </summary>
-public partial class RadioUi : CanvasLayer
+public partial class RadioUi : CanvasLayer, Core.IYieldsToActivity
 {
+    /// <summary>An activity takes the player over (#2562).</summary>
+    void Core.IYieldsToActivity.Yield(bool instantly) => Close();
+
     /// <summary>Farther than this from the radio and the panel closes itself.</summary>
     private const float WalkAway = 4f;
     private const float MaxWidth = 700, MaxHeight = 660, Gutter = 16;

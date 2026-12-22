@@ -30,6 +30,14 @@ public static class UiFocus
     /// <summary>Whether <paramref name="owner"/> is the one capture held (a chat opened over it is another).</summary>
     public static bool HeldOnlyBy(object? owner) => owner != null && Owners.Count == 1 && Owners.Contains(owner);
 
+    /// <summary>Who holds the keyboard now, a copy (<see cref="ActivityFlow"/> closes them).</summary>
+    public static object[] Holders()
+    {
+        var all = new object[Owners.Count];
+        Owners.CopyTo(all);
+        return all;
+    }
+
     /// <summary>Drops every capture. Used when a mode tears its UI down.</summary>
     public static void Clear()
     {

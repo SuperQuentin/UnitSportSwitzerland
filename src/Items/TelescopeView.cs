@@ -17,8 +17,11 @@ namespace UnitSport.Items;
 /// the right stick up / down zooms (<c>XrPad</c>'s D-pad up / right) and the trigger locks.
 /// </para>
 /// </summary>
-public partial class TelescopeView : CanvasLayer
+public partial class TelescopeView : CanvasLayer, Core.IYieldsToActivity
 {
+    /// <summary>An activity takes the player over (#2562).</summary>
+    void Core.IYieldsToActivity.Yield(bool instantly) => Close();
+
     public static TelescopeView? Current { get; private set; }
 
     private static readonly StringName ActUse = PlayerInput.UseItem, ActLeave = PlayerInput.InteractMount, ActCancel = "ui_cancel",

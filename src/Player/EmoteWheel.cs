@@ -14,8 +14,11 @@ namespace UnitSport.Player;
 /// (#2168, <see cref="HeldFaces.Pages"/>): a face picked there is held (<see cref="FootPlayer.SetHeldFace"/>)
 /// and leaves the dance as it is; each slot shows that face on the big-eyed anime preset, in the player's skin and eye colour.
 /// </summary>
-public partial class EmoteWheel : CanvasLayer
+public partial class EmoteWheel : CanvasLayer, Core.IYieldsToActivity
 {
+    /// <summary>An activity takes the player over (#2562).</summary>
+    void Core.IYieldsToActivity.Yield(bool instantly) => Close(false);
+
     private const float TapSeconds = 0.25f;
     private static readonly StringName NLookLeft = PlayerInput.LookLeft, NLookRight = PlayerInput.LookRight,
         NLookUp = PlayerInput.LookUp, NLookDown = PlayerInput.LookDown;

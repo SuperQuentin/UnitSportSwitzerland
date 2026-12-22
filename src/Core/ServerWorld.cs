@@ -53,6 +53,7 @@ public partial class ServerWorld : Node3D, IOriginContainer
     private World.RaceNpcs? _npcs;
     private BattleRoyale.BrManager? _br;
     private Adventure.Versteckis.VersteckisManager? _vs;
+    private PaintArena.PaintManager? _paint;
     private Combat.FightManager? _fight;
     private Combat.SchwingManager? _schwing;
     private Combat.AuraManager? _aura;
@@ -483,11 +484,17 @@ public partial class ServerWorld : Node3D, IOriginContainer
         vs.GroundWorld = p => Ground is { } g && g.TryGetHeight(p, out float h) ? h : null;
         AddChild(vs);
         _chat.Versteckis = vs;
+        // the paint arena's lobby (#2408 phase 2): World/Paint, answers /paint only with --paintmatch
+        var paint = _paint = PaintArena.PaintManager.CreateServer(_chat, _players);
+        AddChild(paint);
+        _chat.Paint = paint;
+        invites.Playing = Rounds.Playing;   // nobody in a match sends or gets an invite (a fight challenge, a trade-like ask...)
         if (_interest != null)
         {
-            _interest.Together = (a, b) => race.SameRace(a, b) || passengers.Together(a, b) || br.Together(a, b) || vs.Together(a, b);
+            _interest.Together = (a, b) => race.SameRace(a, b) || passengers.Together(a, b) || br.Together(a, b) || vs.Together(a, b) || paint.Together(a, b);
             // in a game's Hide every hider is despawned on its seeker (#1268)
-            _interest.Withheld = vs.Withheld;
+            // and in a paint match (#2408) nobody outside sees its players, nor they anyone: the arena is in the sky
+            _interest.Withheld = (viewer, target) => vs.Withheld(viewer, target) || paint.Withheld(viewer, target);
         }
 
         // deposited cash, kept per player name on this server
@@ -540,6 +547,8 @@ public partial class ServerWorld : Node3D, IOriginContainer
         _sleepers = Net.Sleepers.Create(this, origin, server: true);
         _sleepers.GroundAt = (e, n) => Ground is { } g && g.TryGetHeight(origin.ToWorld(e, n, 0), out float h) ? h : null;
         _sleepers.Proven += (peer, _) => ids.Refresh(peer);
+        // whoever a crashed run left inside a paint arena lies down at their return place (#2408), and the arenas' bodies lie there when they leave
+        _paint?.UseSleepers(_sleepers, _sleepers.GroundAt);
         // the Adventure layer (#1223): progress per proven identity (an account on --accounts required), quests;
         // off for a player in a Battle Royale round
         if (Systems.On(Systems.Adventure))
@@ -736,6 +745,8 @@ public partial class ServerWorld : Node3D, IOriginContainer
         {
             if (_players.GetChild(i) is not Player.FootPlayer p || p.Npc && !p.Bot || p.Stowed) continue;
             var at = p.Global;
+            // a player in a paint arena is on the map where it will come back to (#2408), not in the sky
+            if (!p.Bot && _paint?.ReturnPlaceOf(p.GetMultiplayerAuthority()) is { } back) at = back.At;
             string name = p.Bot ? (p.BotName.Length > 0 ? p.BotName : "Bot") : _chat?.NameOfPeer(p.GetMultiplayerAuthority()) ?? p.Name;
             _mapPlayers.Add(new LiveMapPlayer(name, Math.Round(at.Lv95.E, 1), Math.Round(at.Lv95.N, 1), Math.Round(at.Alt, 1),
                 RideLabel(p.RideKindId), p.Bot));
@@ -910,6 +921,7 @@ public partial class ServerWorld : Node3D, IOriginContainer
         _structures?.SendTo(id);
         _br?.SendTo(id);
         _vs?.SendTo(id);
+        _paint?.SendTo(id);
         _brCrates?.SendTo(id);
         _invites?.SendTo(id);
         _chat?.SendWorldTimeTo(id);
@@ -924,7 +936,8 @@ public partial class ServerWorld : Node3D, IOriginContainer
         _handshake?.PeerLeft(id);
         _accountGate?.PeerLeft(id);
         // before the registry forgets its name and the body is freed: it lies down where it was (#644)
-        _sleepers?.PeerLeft(id, _players!.GetNodeOrNull<Player.FootPlayer>(id.ToString()), _chat?.NameOfPeer(id) ?? "");
+        // (a body inside a paint arena lies down at the place it came from, never in the sky: #2408)
+        _sleepers?.PeerLeft(id, _players!.GetNodeOrNull<Player.FootPlayer>(id.ToString()), _chat?.NameOfPeer(id) ?? "", _paint?.ReturnPlaceOf(id));
         _adventure?.PeerLeft(id);
         _ids?.Left(id);
         Adventure.Places.PlacesService.Instance?.PeerLeft(id);
@@ -936,6 +949,7 @@ public partial class ServerWorld : Node3D, IOriginContainer
         _passengers?.PeerLeft(id);
         _br?.PeerLeft(id);
         _vs?.PeerLeft(id);
+        _paint?.PeerLeft(id);
         _fight?.PeerLeft(id);
         _aura?.PeerLeft(id);
         _schwing?.PeerLeft(id);

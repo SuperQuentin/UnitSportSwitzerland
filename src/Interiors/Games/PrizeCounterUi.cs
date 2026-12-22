@@ -10,8 +10,11 @@ namespace UnitSport.Interiors.Games;
 /// per prize (greyed with the tickets still missing when there are too few). Mouse, keys, pad and a VR pointer through
 /// the buttons; Esc / B / E closes it, as the vending machine's panel.
 /// </summary>
-public partial class PrizeCounterUi : CanvasLayer
+public partial class PrizeCounterUi : CanvasLayer, Core.IYieldsToActivity
 {
+    /// <summary>An activity takes the player over (#2562).</summary>
+    void Core.IYieldsToActivity.Yield(bool instantly) => Close();
+
     private PanelContainer _panel = null!;
     private VBoxContainer _rows = null!;
     private Label _held = null!;

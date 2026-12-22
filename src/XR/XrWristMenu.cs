@@ -16,8 +16,11 @@ namespace UnitSport.XR;
 /// are the ones the keys open, and nothing learns a second way in.
 /// </para>
 /// </summary>
-public partial class XrWristMenu : CanvasLayer
+public partial class XrWristMenu : CanvasLayer, Core.IYieldsToActivity
 {
+    /// <summary>An activity takes the player over (#2562).</summary>
+    void Core.IYieldsToActivity.Yield(bool instantly) => Close();
+
     /// <summary>The actions the menu presses: a prompt for one with no controller input names the wrist.</summary>
     private static readonly string[] Actions =
     {
@@ -96,6 +99,8 @@ public partial class XrWristMenu : CanvasLayer
             Entry(waiting > 0 ? $"Invites ({waiting})" : "Invites", null, () => Ui.ActivitiesScreen.Open(Ui.ActivitiesScreen.Tab.Invites));
             Entry("Activities: Battle Royale, races", null, () => Ui.ActivitiesScreen.Open(Ui.ActivitiesScreen.Tab.BattleRoyale));
         }
+        // a paint match (#2408): the controllers are the marker's, so its clock and the score line are here
+        if (PaintArena.PaintManager.InArena) Entry("Paint match: clock and score", null, () => _rig.Notice.Show(PaintArena.PaintManager.Instance?.WristLine() ?? ""));
         Entry("Inventory", PlayerInput.Inventory);
         Entry("Map and place search", PlayerInput.Teleport);
         if (onFoot) Entry("Map in your hand", null, () => _rig.ToggleHandMap());

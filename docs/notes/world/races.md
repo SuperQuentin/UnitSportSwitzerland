@@ -110,3 +110,5 @@
   125 m/s). A report from the wrong place is ignored; an impossible pace is out. Before this a
   `/city` teleport across the course was classified. Check: a racer teleported 25 s after GO is
   refused at its next checkpoint ("5031 m from it — ignored") and ends DNF.
+
+- Start flow (menus and phone close at the takeover): see `ui/activity-flow`.

@@ -191,6 +191,7 @@ public partial class SchwingManager : Node
     /// <summary>Why these two cannot wrestle now, or null: both on foot, up, close, and on ground that is not a roof or a wall.</summary>
     private string? Refusal(long a, long b)
     {
+        if (Core.Rounds.Playing(a) || Core.Rounds.Playing(b)) return "[schwing] Not during a match: everyone there plays on equal terms.";
         var pa = Body(a);
         var pb = Body(b);
         if (pa == null || pb == null) return "[schwing] That player is not here.";
@@ -584,6 +585,7 @@ public partial class SchwingManager : Node
         // the view's yaw is a world yaw of this peer: from true north at the centre through the local body's frame (flat: the grid's)
         var origin = GetNodeOrNull<FootPlayer>("../Players/" + PlayerReplication.NodeName(Multiplayer.GetUniqueId()))?.Origin;
         float yaw = origin != null ? origin.WorldYaw(origin.ToWorld(centre), trueYaw) : Lv95Grid.GridYaw(centre, trueYaw);
+        ActivityFlow.Takeover(ActivityFlow.Schwing);   // nothing open holds the hands (#2562)
         Current = new View
         {
             Id = id, A = a, B = b, NameA = nameA, NameB = nameB, Centre = centre, Yaw = yaw,
@@ -600,6 +602,8 @@ public partial class SchwingManager : Node
         int pending, long throwBy, int tug, long top, float timeLeft)
     {
         if (Current is not { } v || v.Id != id) return;
+        // the countdown is over: a menu opened during it closes before the first move
+        if (v.Phase == SchwingPhase.Intro && (SchwingPhase)phase != SchwingPhase.Intro) ActivityFlow.Takeover(ActivityFlow.Schwing);
         bool changed = v.Phase != (SchwingPhase)phase;
         var wasPending = v.Pending;
         v.Phase = (SchwingPhase)phase; v.End = (SchwingEnd)end; v.Winner = winner;
@@ -627,6 +631,7 @@ public partial class SchwingManager : Node
     {
         if (Current is not { } v || v.Id != id) return;
         Current = null;
+        ActivityFlow.End(ActivityFlow.Schwing);
         GD.Print($"[schwing] #{id} ended");
         PhaseChanged?.Invoke(SchwingPhase.Done, SchwingEnd.None);
     }

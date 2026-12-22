@@ -14,8 +14,11 @@ namespace UnitSport.Loot;
 /// Drag a pack line onto the catalogue, or press Sell, to sell it for 35 % of its value, if the
 /// shop buys that kind of thing. E, Tab or Esc closes it; walking away does too (<see cref="ShopService"/>).
 /// </summary>
-public partial class ShopUi : CanvasLayer
+public partial class ShopUi : CanvasLayer, Core.IYieldsToActivity
 {
+    /// <summary>An activity takes the player over (#2562).</summary>
+    void Core.IYieldsToActivity.Yield(bool instantly) => Close();
+
     private readonly ShopService _shop;
     private PanelContainer _panel = null!;
     private Label _title = null!, _money = null!, _status = null!, _buys = null!;

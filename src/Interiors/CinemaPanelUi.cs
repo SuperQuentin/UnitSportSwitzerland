@@ -23,8 +23,11 @@ namespace UnitSport.Interiors;
 /// click outside, or walking away from the panel.
 /// </para>
 /// </summary>
-public partial class CinemaPanelUi : CanvasLayer
+public partial class CinemaPanelUi : CanvasLayer, Core.IYieldsToActivity
 {
+    /// <summary>An activity takes the player over (#2562).</summary>
+    void Core.IYieldsToActivity.Yield(bool instantly) => Close();
+
     /// <summary>This wide, this far above the bottom of the screen: low, so the hall's screen stays in view above it (as the radio's player).</summary>
     private const float Width = 620, Gutter = 16, Lift = 96;
     private const int MaxRecent = 6;

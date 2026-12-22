@@ -11,8 +11,11 @@ namespace UnitSport.Interiors.Games;
 /// gives the seat up. Each game is a <see cref="Mode"/>: its camera, its controls, its prompts. In VR the head
 /// stays the camera and the game reads the hands (a mode's <see cref="Mode.Vr"/>).
 /// </summary>
-public partial class TableGamePlay : CanvasLayer
+public partial class TableGamePlay : CanvasLayer, Core.IYieldsToActivity
 {
+    /// <summary>An activity takes the player over (#2562).</summary>
+    void Core.IYieldsToActivity.Yield(bool instantly) => QueueFree();
+
     public static TableGamePlay? Current { get; private set; }
 
     /// <summary>One game's controls and camera.</summary>

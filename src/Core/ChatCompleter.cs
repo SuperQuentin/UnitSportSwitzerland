@@ -108,6 +108,7 @@ public sealed class ChatCompleter
         ("trial", false, false, "leave", "Activities", "an adventure trial"),
         ("br", false, false, "open [town|here] [5|6|7] [short|normal|long] [solo|duos|trios|squads] | join | leave | team [name] | invite <player> | start | bots [n|off] [easy|normal|hard] | cancel | status", "Activities", "Battle Royale"),
         ("vs", false, false, "open [here|nearest|random|<village>] [rounds] [bots off|n] [easy|normal|hard] | join [id] | leave | start | invite <player> | close <id> | list | stats [name]", "Activities", "Versteckis, hide-and-seek in a village"),
+        ("paint", false, false, "open | join [id] | start | leave | team a|b | invite <player> | list", "Activities", "the paint arena lobby (a server started with --paintmatch)"),
         ("fight", false, false, "<player> | accept | decline | leave", "Activities", "a fist fight"),
         ("dummy", false, true, "[clear]", "Activities", "a training dummy to practise the sword on"),
         ("aura", false, false, "<player> | accept | decline | leave", "Activities", "an aura battle"),

@@ -39,8 +39,11 @@ namespace UnitSport.Player;
 /// time as W and you would ride away while choosing.
 /// </para>
 /// </summary>
-public partial class RideUi : CanvasLayer
+public partial class RideUi : CanvasLayer, Core.IYieldsToActivity
 {
+    /// <summary>An activity takes the player over (#2562).</summary>
+    void Core.IYieldsToActivity.Yield(bool instantly) => Close();
+
     private const float CardW = 168, CardH = 162, ThumbW = 152, ThumbH = 93, Gap = 10;
     /// <summary>Picker cards for trailers carry this plus the trailer's index as their kind; never a real mount.</summary>
     private const int TrailerRow = 1000;

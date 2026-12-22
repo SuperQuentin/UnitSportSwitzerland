@@ -27,8 +27,16 @@ namespace UnitSport.Core;
 /// you type.
 /// </para>
 /// </summary>
-public partial class ChatUi : CanvasLayer
+public partial class ChatUi : CanvasLayer, Core.IYieldsToActivity
 {
+    /// <summary>An activity takes the player over (#2562).</summary>
+    void Core.IYieldsToActivity.Yield(bool instantly) 
+    {
+        string typed = _input.Text;
+        CloseInput(recaptureMouse: false);
+        if (typed.Length > 0) _unsent = typed;
+    }
+
     /// <summary>Lines kept in the scrollback (a ring: older ones leave).</summary>
     public const int MaxScrollback = 300;
 
@@ -122,6 +130,9 @@ public partial class ChatUi : CanvasLayer
 
     /// <summary>Lines sent, oldest first; which one is in the box (-1: the draft); what was typed before Up.</summary>
     private readonly List<string> _history = [];
+    private string _unsent = "";
+    /// <summary>The line in the box (the checks).</summary>
+    public string Typed => _input.Text;
     private int _historyCursor = -1;
     private string _draft = "";
 
@@ -1027,6 +1038,9 @@ public partial class ChatUi : CanvasLayer
     /// <summary>Opens the panel and takes the keyboard.</summary>
     public void OpenInput(string prefill = "")
     {
+        // what an activity's start closed over comes back (#2562)
+        if (prefill.Length == 0) prefill = _unsent;
+        _unsent = "";
         ApplyPanelStyle();
         _panel.Visible = true;
         // the text size may have changed in the settings since the panel was built
