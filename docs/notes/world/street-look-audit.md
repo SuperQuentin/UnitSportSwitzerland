@@ -128,4 +128,6 @@ Top gaps:
 4. #2572 (S33): the Valais valley cores are still plain render.
 5. #2573 (S34): town ground floors have no door or shop (Carouge).
 
+Spots moved after round 4 (S31's worker, #2570): the Epesses and Saillon cameras stood inside a house (buildings #66 and #192), whose culled walls showed its own door from behind as a free-standing frame. That is what rounds 3 and 4 logged as "a door off its wall" (S28). Epesses is now at 2546992,1149088 and Saillon at 2580411,1113466. To check a spot: `--groundcheck --ground-tiles E,N --ground-at E,N` flags a point inside a solid and prints the nearest clear one.
+
 Not filed: asphalt village cores (Hermance, Saillon) are covered by #2282, street ground from OSM surface tags, which is still open.
