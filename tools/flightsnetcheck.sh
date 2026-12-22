@@ -20,7 +20,7 @@ first = now.date() - datetime.timedelta(days=1)
 key = lambda d, name: next(k for k in d if k.lower() == name)
 for f in sorted(os.listdir(data)):
     p = json.loads(gzip.open(os.path.join(data, f)).read())
-    p[key(p, 'source')] = 0
+    p[key(p, 'source')] = 'Live'
     week = datetime.date.fromisoformat(p[key(p, 'firstday')])
     day = [((first - week).days + i) % 7 for i in range(3)]
     rows, at = [], {}
