@@ -91,17 +91,52 @@ public sealed class CrosswalkReachTests
         Assert.Single(onLink);
     }
 
+    [Fact]
+    public void A_second_signalled_crossing_by_an_unlit_neighbour_stays_with_it_when_the_lights_have_their_own()
+    {
+        // Geneva (#2567): the lit arm draws its first crossing, 14 m up; the one 34 m up, by the unlit cross street, is that junction's,
+        // or nobody draws it
+        var design = WideCrossroads(crossingAlong: 14);
+        design.Crossings.Add(new DesignCrossing { Id = "Y", Road = "N", Along = 34, Kind = "traffic_signals" });
+        CrossStreet(design);
+        var build = DesignBuild.Run(design);
+        var tile = Assert.Single(build.RoadTiles);
+        var onLink = tile.Paint.Where(p => p.Type == PaintType.YellowSolid && p.Shape == PaintShape.Triangles)
+            .Select(p => Centroid(p, tile.Id)).Where(c => Math.Abs(c.E - 500) < 10 && c.N > 505 && c.N < 540).ToList();
+        Assert.True(onLink.Count == 2, $"two crosswalks on the link, by the lights and by the cross street (found at N {string.Join(", ", onLink.Select(c => $"{c.N:F1}"))})");
+        Assert.Contains(onLink, c => c.N < 522);
+        Assert.Contains(onLink, c => c.N > 525);
+    }
+
+    [Fact]
+    public void A_zebra_on_a_short_street_to_the_lights_is_the_lights_though_nearer_the_unlit_end()
+    {
+        // Geneva (#2567): the cross street 25 m up makes the north street a street inside the lights (#348), where the unlit end
+        // draws nothing; the zebra 3 m short of the cross street is the lights', or nobody draws it
+        var design = WideCrossroads(crossingAlong: 22);
+        design.Crossings[0].Kind = "marked";
+        CrossStreet(design, at: 25);
+        var build = DesignBuild.Run(design);
+        var tile = Assert.Single(build.RoadTiles);
+        var signal = Assert.Single(tile.Signals);
+        var arm = Assert.Single(signal.Plan.Arms, a => a.Pedestrians);
+        Assert.True(Math.Sin(arm.Heading) > 0.9, $"the lit junction's north arm has the crosswalk (heading {arm.Heading:F2})");
+        var onLink = tile.Paint.Where(p => p.Type == PaintType.YellowSolid && p.Shape == PaintShape.Triangles)
+            .Select(p => Centroid(p, tile.Id)).Where(c => Math.Abs(c.E - 500) < 10 && c.N > 505 && c.N < 525).ToList();
+        Assert.Single(onLink);
+    }
+
     /// <summary>
-    /// An unlit cross street 40 m up the north street: the north street ends there and goes on as another line, as TLM's lines end at
+    /// An unlit cross street <paramref name="at"/> m up the north street: the north street ends there and goes on as another line, as TLM's lines end at
     /// their junctions, the cross street's halves end on it.
     /// </summary>
-    private static void CrossStreet(RoadDesign design)
+    private static void CrossStreet(RoadDesign design, double at = 40)
     {
         var north = design.Roads.Single(r => r.Id == "N");
-        north.Points = [new(500, 500), new(500, 540)];
-        design.Roads.Add(new DesignRoad { Id = "N2", Points = [new(500, 540), new(500, 900)], Class = north.Class, Importance = north.Importance, Owner = north.Owner, Highway = north.Highway, Sidewalk = north.Sidewalk });
+        north.Points = [new(500, 500), new(500, 500 + at)];
+        design.Roads.Add(new DesignRoad { Id = "N2", Points = [new(500, 500 + at), new(500, 900)], Class = north.Class, Importance = north.Importance, Owner = north.Owner, Highway = north.Highway, Sidewalk = north.Sidewalk });
         foreach (var (id, x) in new[] { ("QW", 300.0), ("QE", 700.0) })
-            design.Roads.Add(new DesignRoad { Id = id, Points = [new(x, 540), new(500, 540)], Class = "4m Strasse", Importance = "k_W", Owner = "Gemeinde", Highway = "residential", Sidewalk = "both" });
+            design.Roads.Add(new DesignRoad { Id = id, Points = [new(x, 500 + at), new(500, 500 + at)], Class = "4m Strasse", Importance = "k_W", Owner = "Gemeinde", Highway = "residential", Sidewalk = "both" });
     }
 
     /// <summary>A primitive's middle in the design's plane: metres east and north of the area's origin.</summary>

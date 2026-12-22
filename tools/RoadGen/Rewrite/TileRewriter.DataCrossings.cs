@@ -99,16 +99,26 @@ public static partial class TileRewriter
             var farEnd = atEnd ? LinkEnd.Start : LinkEnd.End;
             var near = ends?.GetValueOrDefault((a.LinkId, nearEnd)) ?? new LinkEndAt(Mouth(a), false);
             var far = ends is null ? new LinkEndAt(atEnd ? link.TrimStart : link.TrimEnd, false) : ends.GetValueOrDefault((a.LinkId, farEnd));
+            double Out(OsmNodesReader.Entry e) => atEnd ? m - e.Along : e.Along - m;   // out from the junction node along the arm
+            // the crossing a lit end draws: its first marked one; one further out stays with the plain rule, or nobody would draw it
+            // (#2567: Geneva, a signalled crossing beside an unlit square went to the lights, whose arm had its own at the mouth)
+            double litFirst = double.MaxValue;
+            if (near.Lights != far.Lights)
+                foreach (var e in list)
+                    if (Marked(e) && (near.Lights ? Out(e) : length - Out(e)) is var o && o >= -1) litFirst = Math.Min(litFirst, o);
+            bool inside = near.Lights != far.Lights && LinkLength(link) < InternalLinkM;
             double? best = null;
             foreach (var e in list)
             {
-                double d = atEnd ? m - e.Along : e.Along - m;   // out from the junction node along the arm
+                double d = Out(e);
                 // from either mouth (#2567); a node belongs to the nearer one: on a short link, to one junction, never both
                 double here = d - near.Mouth, there = length - d - far.Mouth;
                 bool mine = here <= there;
-                // a signalled crossing belongs to the lights where one end has them and reaches it (#2567: London's lit arms lost
-                // theirs to an unlit neighbour a metre nearer)
-                if (e.Value == "traffic_signals" && near.Lights != far.Lights && (near.Lights ? here : there) <= CrossingReach) mine = near.Lights;
+                // a crossing belongs to the lights where one end has them, reaches it and draws it first (#2567), if it is signalled
+                // (London's lit arms lost theirs to an unlit neighbour a metre nearer) or on a street inside the lights, where only the
+                // lights draw (#348; Geneva, a zebra at the far end of a 17 m street went to the unlit end, which may not draw it)
+                if (near.Lights != far.Lights && (near.Lights ? here : there) <= CrossingReach && (near.Lights ? d : length - d) <= litFirst + 0.01
+                    && (e.Value == "traffic_signals" || inside && Marked(e))) mine = near.Lights;
                 if (d < -1 || here > CrossingReach || !mine || !unmarked && !Marked(e)) continue;
                 if (best is null || d < best) best = d;
             }
