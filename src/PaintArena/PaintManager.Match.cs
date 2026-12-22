@@ -153,7 +153,9 @@ public partial class PaintManager
         {
             live.Squad = Bots.PaintSquad.Create(live.Match, director, _players, anchor, () => Now, (int)(Now * 1000) + g.Id);
             AddChild(live.Squad);
+            long b = System.Diagnostics.Stopwatch.GetTimestamp();
             FillSeats(live);
+            GD.Print($"[paint] match {g.Id}: bots ready (waypoints {(b - o1) * 1000.0 / System.Diagnostics.Stopwatch.Frequency:F0} ms, bodies {System.Diagnostics.Stopwatch.GetElapsedTime(b).TotalMilliseconds:F0} ms)");
         }
         live.Match.Observe(now);
         _sites[slot] = true;

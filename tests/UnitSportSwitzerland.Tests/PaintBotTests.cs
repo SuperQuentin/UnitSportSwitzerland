@@ -88,6 +88,14 @@ public class PaintBotTests
         Assert.Contains("lobby", l.SetBots(10, "off", false));
     }
 
+    [Fact]
+    public void A_lobby_never_starts_by_itself_for_one_person_with_bots()
+    {
+        var g = WithBots(10);
+        g.Update(g.LobbyEnds + 1);
+        Assert.Equal(PaintPhase.Lobby, g.Phase);
+    }
+
     // ---- the waypoint graph --------------------------------------------------------------------------------------
 
     private static readonly ArenaLayout Layout = ArenaLayout.ById("dorfplatz")!;

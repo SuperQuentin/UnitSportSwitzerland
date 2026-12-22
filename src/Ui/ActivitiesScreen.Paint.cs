@@ -100,7 +100,7 @@ public partial class ActivitiesScreen
             : mine.Phase switch
             {
                 PaintPhase.Lobby => ($"Lobby · match #{mine.Id}", $"{mine.HumanCount} joined, at least {mine.Needed} to start"
-                    + (mine.HumanCount >= mine.Needed ? $" · starts by itself in {Math.Max(0, mine.LobbyEnds - now):0} s" : "")),
+                    + (mine.HumanCount >= mine.MinPlayers ? $" · starts by itself in {Math.Max(0, mine.LobbyEnds - now):0} s" : "")),
                 PaintPhase.Countdown => ($"Starting · match #{mine.Id}", $"Starts in {Math.Max(0, mine.PlayingAt - now):0} s"),
                 PaintPhase.Playing => ($"Playing · match #{mine.Id}", $"{Math.Max(0, mine.EndsAt - now):0} s left."),
                 PaintPhase.Reveal => ($"Reveal · match #{mine.Id}", "The paint is counted."),

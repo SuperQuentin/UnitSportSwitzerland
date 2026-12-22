@@ -29,6 +29,8 @@ public partial class PaintSquad : Node
     }
 
     private const double FeedEvery = 1.0 / 30;
+    /// <summary>Stopwatch ticks spent in every squad's keys and thinking (read by the simulation's report).</summary>
+    internal static long ControlTicks, ThinkTicks;
 
     private readonly Member?[] _members = new Member?[PaintWire.MaxPlayers];
     private readonly System.Collections.Generic.HashSet<string> _names = new();
@@ -153,7 +155,10 @@ public partial class PaintSquad : Node
     {
         var m = _members[slot]!;
         var body = m.Bot.Body;
-        return m.Brain.Control(SelfOf(body), m.Play!.Vitals.Tank, BotDirector.Clock, (float)body.GetPhysicsProcessDeltaTime());
+        long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+        var intent = m.Brain.Control(SelfOf(body), m.Play!.Vitals.Tank, BotDirector.Clock, (float)body.GetPhysicsProcessDeltaTime());
+        ControlTicks += System.Diagnostics.Stopwatch.GetTimestamp() - t0;
+        return intent;
     }
 
     private sealed class Mind(PaintSquad squad, int slot) : IBotBrain
@@ -162,7 +167,11 @@ public partial class PaintSquad : Node
         {
             if (squad._members[slot] is not { Play: { } play } m || m.Bot != bot) return 0.5;
             if (play.Source.CanControl && play.Vitals.Alive && squad.Match.VitalsOf(slot) is { } v)
+            {
+                long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
                 m.Brain.Think(squad.SelfOf(bot.Body), v.Health, v.Tank, now, squad._now());
+                ThinkTicks += System.Diagnostics.Stopwatch.GetTimestamp() - t0;
+            }
             return 0.1;
         }
 

@@ -33,7 +33,7 @@ public partial class PaintBotSim : Node
     private BotDifficulty _first = BotDifficulty.Normal, _second = BotDifficulty.Normal;
     private double _wait = 12.0;   // the first 10 s after the boot settles measure the server with nobody (the baseline)
     private double _idleMs, _worstAt;
-    private long _idle, _frames;
+    private long _idle, _squadTicks, _matchTicks;
     private string _worstWhat = "";
     private int _gc0;
 
@@ -100,9 +100,13 @@ public partial class PaintBotSim : Node
         for (int i = _runs.Count - 1; i >= 0; i--)
         {
             var r = _runs[i];
+            long t0 = Stopwatch.GetTimestamp();
             r.Squad.Sync();
             r.Match.Tick((float)delta, clock);
+            long t1 = Stopwatch.GetTimestamp();
             r.Squad.Step();
+            _matchTicks += t1 - t0;
+            _squadTicks += Stopwatch.GetTimestamp() - t1;
             r.Squad.Told(r.Match.Events);
             r.Match.Events.Clear();
             if (r.Match.State.Phase is not (PaintPhase.Reveal or PaintPhase.Results)) continue;
@@ -154,6 +158,8 @@ public partial class PaintBotSim : Node
             + $"{F(_stuck / n)} s stuck (worst {F(_stuckWorst, "F0")} s); {_refused} shots refused in all");
         GD.Print($"[paintsim] a server frame with {_parallel * 8} bots: {F(_tickMs / Math.Max(1, _ticks), "F2")} ms on average, {F(_tickWorst, "F1")} ms at worst ({_worstWhat}), {_ticks} frames; "
             + $"with nobody {F(_idleMs / Math.Max(1, _idle), "F2")} ms");
+        double per_ = 1000.0 / Stopwatch.Frequency / Math.Max(1, _ticks);
+        GD.Print($"[paintsim] of a frame: match rules and shots {F(_matchTicks * per_, "F2")} ms, squad feed {F(_squadTicks * per_, "F2")} ms, bots' keys {F(PaintSquad.ControlTicks * per_, "F2")} ms, thinking {F(PaintSquad.ThinkTicks * per_, "F2")} ms");
         GD.Print($"[paintsim] bots left: {BotDirector.Instance?.Count ?? -1}; RESULT: ok");
         GetTree().CreateTimer(0.5).Timeout += () => GetTree().Quit(0);
     }

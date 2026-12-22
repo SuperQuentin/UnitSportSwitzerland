@@ -237,7 +237,8 @@ public sealed class PaintMatchState
             case PaintPhase.Lobby:
                 if (HumanCount >= MaxPlayers || now >= LobbyEnds)
                 {
-                    if (!Start(0, now)) LobbyEnds = now + LobbySeconds;   // too few: the lobby stays open
+                    // a lone player with bots starts by hand: a lobby (or a rematch) never starts itself for fewer people than without them (#2590)
+                    if (HumanCount < MinPlayers || !Start(0, now)) LobbyEnds = now + LobbySeconds;   // too few: the lobby stays open
                 }
                 break;
             case PaintPhase.Countdown:

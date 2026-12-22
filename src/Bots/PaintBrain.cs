@@ -86,6 +86,9 @@ public sealed class PaintBrain
         _yaw = yaw;
     }
 
+    private Vector3 _side;
+    private double _sideAt;
+
     private float Roll() => (PaintBallistics.Next(ref _rng) % 10000) / 10000f;
 
     private PaintTeam Team => _match.State.Slot(_slot)?.Team ?? PaintTeam.A;
@@ -98,6 +101,7 @@ public sealed class PaintBrain
         _goalUntil = 0;
         _climbSince = -1;
         _chargeUntil = 0;
+        _sideAt = 0;
         _yaw = yaw;
         _pitch = 0f;
         _health = PaintTuning.HealthMax;
@@ -328,12 +332,21 @@ public sealed class PaintBrain
             }
             if (!moving || dist < 10f && s.Now)
             {
-                // side to side, a step back when very close
-                var to = new Vector3(s.Feet.X - self.Feet.X, 0, s.Feet.Z - self.Feet.Z).Normalized();
-                var side = new Vector3(-to.Z, 0, to.X) * _strafe - to * (dist < 4f ? 0.7f : 0f);
-                side = side.Normalized();
-                if (!PaintNav.CanWalk(_match.Layout, self.Feet, self.Feet + side * 0.6f)) { _strafe = -_strafe; side = -side; }
-                wish = PaintNav.CanWalk(_match.Layout, self.Feet, self.Feet + side * 0.6f) ? side : Vector3.Zero;
+                // side to side, a step back when very close; the floor is asked ten times a second, not every step (it walks every box)
+                if (now >= _sideAt)
+                {
+                    _sideAt = now + 0.1;
+                    var to = new Vector3(s.Feet.X - self.Feet.X, 0, s.Feet.Z - self.Feet.Z).Normalized();
+                    var side = new Vector3(-to.Z, 0, to.X) * _strafe - to * (dist < 4f ? 0.7f : 0f);
+                    side = side.Normalized();
+                    if (!PaintNav.CanWalk(_match.Layout, self.Feet, self.Feet + side * 0.6f))
+                    {
+                        _strafe = -_strafe;
+                        side = PaintNav.CanWalk(_match.Layout, self.Feet, self.Feet - side * 0.6f) ? -side : Vector3.Zero;
+                    }
+                    _side = side;
+                }
+                wish = _side;
             }
             bool onTarget = MathF.Abs(MathF.IEEERemainder(wantYaw - _yaw, MathF.Tau)) < 0.25f;
             if (ready && dist > 8f && dist < 22f && now >= _chargeNext && Skill.ChargeChance > 0f && tank > 30f)

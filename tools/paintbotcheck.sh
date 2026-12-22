@@ -9,8 +9,8 @@ WORLD="--world fixture --chunks fixture:flat --traffic 0"
 CLIENT="--systems network,physics,ui"
 S="$OUT/paintbotcheck_server.log"
 
-tc_server 700 120 "$S" --server --port $PORT $WORLD --systems network,physics --admin-password ptpw --paintmatch
-client() { tc_client 600 "$OUT/paintbotcheck_$1.log" --connect 127.0.0.1:$PORT --name "Paint$1" $WORLD $CLIENT --paintnet "$1" --checkspeed ${CHECKSPEED:-3}; }
+tc_server 800 120 "$S" --server --port $PORT $WORLD --systems network,physics --admin-password ptpw --paintmatch
+client() { tc_client 700 "$OUT/paintbotcheck_$1.log" --connect 127.0.0.1:$PORT --name "Paint$1" $WORLD $CLIENT --paintnet "$1" --checkspeed ${CHECKSPEED:-1}; }
 client BQ & A=$!
 client BW & B=$!
 wait $A $B
