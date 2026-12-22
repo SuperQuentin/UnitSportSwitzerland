@@ -81,8 +81,8 @@ public partial class PaintPlay : Node3D
     // the dive's pictures: seconds since going under and since popping up, the marmot's ease in off paint, the bump's lean into a turn
     private float _enterT = 9f, _popT = 9f, _marmotShow, _lean, _velYaw, _leanSign = 1f;
     private MeshInstance3D[] _eyes = new MeshInstance3D[2];
-    // the marmot's scarf, in the colour of the team it was last dressed for
-    private MeshInstance3D _scarf = null!;
+    // the marmot's scarf and goggles, in the colour of the team it was last dressed for
+    private MeshInstance3D _scarf = null!, _goggles = null!;
     private PaintTeam _scarfTeam;
     private bool _figureHidden;
     private AudioStreamPlayer[] _voices = new AudioStreamPlayer[8];
@@ -130,7 +130,8 @@ public partial class PaintPlay : Node3D
         _marmot.Name = "PaintMarmot";
         _marmot.Scale = Vector3.One * 1.35f;
         for (int i = 0; i < 4; i++) _legs[i] = _marmot.GetNode<Node3D>($"Leg{i}");
-        _marmot.GetNode<Node3D>("Head").AddChild(new MeshInstance3D { Mesh = PaintMeshes.Goggles(), MaterialOverride = material });
+        _goggles = new MeshInstance3D { Name = "Goggles", Mesh = PaintMeshes.Goggles(Team), MaterialOverride = material };
+        _marmot.GetNode<Node3D>("Head").AddChild(_goggles);
         _scarfTeam = Team;
         _scarf = new MeshInstance3D { Name = "Scarf", Mesh = PaintMeshes.Scarf(Team), MaterialOverride = material };
         _marmot.AddChild(_scarf);
@@ -489,7 +490,14 @@ public partial class PaintPlay : Node3D
             _marmotLiquid.Scale = _liquid.Scale;
             _marmotLiquid.Visible = _liquid.Visible;
         }
-        if (_scarfTeam != Team) _scarf.Mesh = PaintMeshes.Scarf(_scarfTeam = Team);
+        if (_scarfTeam != Team)
+        {
+            _scarfTeam = Team;
+            _scarf.Mesh = PaintMeshes.Scarf(Team);
+            _goggles.Mesh = PaintMeshes.Goggles(Team);
+            // the paint in both tanks, the charge's glow and the swimmer's bump follow too
+            _liquid.MaterialOverride = _marmotLiquid.MaterialOverride = _glow.MaterialOverride = _bump.MaterialOverride = PaintShots.Material(Team);
+        }
         if (_marmot.Visible) AnimateMarmot(dt, speed);
         SwimPictures(dt, inPaint, speed);
 

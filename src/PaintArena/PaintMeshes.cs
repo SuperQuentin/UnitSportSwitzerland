@@ -22,7 +22,7 @@ public static class PaintMeshes
     private static readonly Color Slate = C("3a4658"), SlateLight = C("5a6a82"), Yellow = C("f0c020"), White = C("f2efe6"), Dark = C("1c2028"),
         Glass = C("9fb6c8"), Wood = C("a9814f"), WoodDark = C("6e5230"), Strap = C("22262e");
 
-    private static ArrayMesh? _marker, _tank, _liquid, _goggles, _dummy;
+    private static ArrayMesh? _marker, _tank, _liquid, _dummy;
     private static Mesh? _blob, _bump, _ripple;
 
     /// <summary>
@@ -66,14 +66,29 @@ public static class PaintMeshes
     [Showcase("Paint", "Paint in the tank")]
     public static ArrayMesh Liquid() => _liquid ??= Build(s => s.Tube(new Vector3(0, 0.03f, 0), new Vector3(0, 0.43f, 0), 0.125f, 0.125f, White, 12));
 
-    /// <summary>The marmot's goggles in its head's frame (the head's origin is its neck): a band across the eyes with two lenses.</summary>
-    [Showcase("Paint", "Marmot goggles")]
-    public static ArrayMesh Goggles() => _goggles ??= Build(s =>
+    private static readonly ArrayMesh?[] _goggles = new ArrayMesh?[2];
+
+    /// <summary>
+    /// The marmot's goggles in its head's frame (the head's origin is its neck): a dark band across the eyes with two lenses in
+    /// a lighter tint of the team's colour, each with a white glint so they stand out against the scarf. One mesh per team.
+    /// </summary>
+    public static ArrayMesh Goggles(PaintTeam team = PaintTeam.A) => _goggles[team == PaintTeam.B ? 1 : 0] ??= Build(s =>
     {
+        var lens = TeamColour(team).Lightened(0.35f) with { A = 0 };
         s.Box(new Vector3(0, 0.065f, 0.058f), new Vector3(0.158f, 0.03f, 0.16f), Strap);
         foreach (float x in new[] { -0.04f, 0.04f })
-            s.RoundedBox(new Vector3(x, 0.066f, 0.14f), new Vector3(0.05f, 0.05f, 0.02f), Orange with { A = 0 }, null, 3, 5);
+        {
+            s.RoundedBox(new Vector3(x, 0.066f, 0.14f), new Vector3(0.05f, 0.05f, 0.02f), lens, null, 3, 5);
+            s.Box(new Vector3(x - 0.008f, 0.076f, 0.155f), new Vector3(0.012f, 0.012f, 0.014f), White);
+        }
     });
+
+    [Showcase("Paint", "Marmot goggles")]
+    private static System.Collections.Generic.IEnumerable<(string Name, System.Func<Node3D> Make)> GogglesSet()
+    {
+        foreach (var team in new[] { PaintTeam.A, PaintTeam.B })
+            yield return ($"team {team}", () => new MeshInstance3D { Mesh = Goggles(team), MaterialOverride = Adventure.Rewards.RewardMeshes.Material() });
+    }
 
     private static readonly ArrayMesh?[] _scarves = new ArrayMesh?[2];
 
@@ -152,7 +167,7 @@ public static class PaintMeshes
             {
                 var marmot = Adventure.Rewards.MarmotMeshBuilder.Assemble();
                 var material = Adventure.Rewards.RewardMeshes.Material();
-                marmot.GetNode<Node3D>("Head").AddChild(new MeshInstance3D { Mesh = Goggles(), MaterialOverride = material });
+                marmot.GetNode<Node3D>("Head").AddChild(new MeshInstance3D { Mesh = Goggles(team), MaterialOverride = material });
                 marmot.AddChild(new MeshInstance3D { Mesh = Scarf(team), MaterialOverride = material });
                 return marmot;
             });

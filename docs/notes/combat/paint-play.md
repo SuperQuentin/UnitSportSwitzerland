@@ -20,7 +20,7 @@ Gameplay acts on `PaintIntent` (wish, yaw, pitch, jump, dive, fire); `PaintPlay.
   handles the dive (capsule shrinks to 0.26 x 0.52, `PaintTryPop` needs headroom), swimming (9 m/s, momentum kept), the marmot off paint (2 m/s),
   wall climbing (6 m/s, lip hop, drops when the paint under it ends; the wall is re-raycast each tick with `ArenaLayout.Raycast` and read with `PaintGrid.Near`),
   enemy paint (2 m/s, 10 dmg/s down to 40, no diving) and jumps (low enough never to reach a 1.5 m spawn platform).
-  In the arena the marmot wears its team's scarf (`PaintMeshes.Scarf`, one cached mesh per team, the team shape on the knot; `Paint / Marmot` in the viewer). The goggles' lenses are still orange for both teams.
+  In the arena the marmot wears its team's scarf (`PaintMeshes.Scarf`, one cached mesh per team, the team shape on the knot; `Paint / Marmot` in the viewer). Its goggle lenses are a lighter tint of the same colour (`PaintMeshes.Goggles(team)`).
 - `PaintPlay` (child of the `ArenaNode`, all maths arena-local): reads the intent, fires every 0.16 s from a pooled `PaintShots` (48 blobs, arc, drips every 0.7 m, 0.8 m
   impact splat), owns `PaintVitals` (health, tank, splat countdown, protection: pure, unit-tested), shows the marker and tank (built once, moved/scaled), the marmot,
   the swimming bump and ripples (above ~3 m/s only), sounds and the HUD. Respawn on spawn A's platform with 2 s protection.
