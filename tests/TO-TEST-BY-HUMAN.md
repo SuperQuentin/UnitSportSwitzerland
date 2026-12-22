@@ -2336,3 +2336,10 @@ In a window, Cartoon, `--date 2027-07-15 --occasion none`, the test chain (`--wo
 - [ ] VR: the panel is readable and not in the speaker's face; closing a hand goes on, the laser answers; no accidental skipping while gesturing
 - [ ] A touch screen (phone upright and lying): the panel fits, tap goes on, answers are easy to hit, the on-screen sticks do not lie over it
 - [ ] Two players in a party: the friend reads the same lines and "Lea decides", keeps walking freely, sees the answer; the panel is not in the way while driving
+
+## London's two-way left-turn lanes (PR [#2520](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2520), [#2516](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2516))
+
+In a window, Cartoon, `--date 2027-07-15 --time 13`, the test region's Ontario zone (World: Traffic lights region, `--at 2913500,1327400`) and London after a rebuild (Oxford St W at 42.983151,-81.294945):
+- [ ] Walk or drive along the stroad → a flat centre lane with a solid yellow line on the through lanes' side and a broken yellow one on its own side, each edge; pairs of left arrows pointing opposite ways
+- [ ] Drive toward the lights in it → it becomes the left-turn pocket with no hatched lead-in and no jog in the kerbs; a left arrow in the pocket
+- [ ] Watch traffic at ON-J34 with `--traffic 150` → cars turning left wait in the pocket and turn; nobody drives through along the centre lane mid-block

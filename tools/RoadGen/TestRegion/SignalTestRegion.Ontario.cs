@@ -43,6 +43,12 @@ public static partial class SignalTestRegion
     public const double OntarioAdvanceE = 2914500, OntarioMedianE = 2914500, OntarioBusLaneE = 2915500, OntarioDualLeftE = 2915500;
     public const double OntarioRowN = 1327500, OntarioRow2N = 1328500;
 
+    /// <summary>
+    /// The two-way left-turn lane case's junction (#2516): in the example's south-east tile (E 2913 N 1327), south of its only road
+    /// there (ON-ON0, from N 1327900 north).
+    /// </summary>
+    public const double OntarioTurnLaneE = 2913500, OntarioTurnLaneN = 1327400;
+
     /// <summary>Whether a km tile is in the Ontario zone.</summary>
     public static bool IsOntarioTile(int e, int n) => e is >= OntarioMinTileE and <= OntarioMaxTileE && n is >= OntarioMinTileN and <= OntarioMaxTileN;
 
@@ -147,6 +153,29 @@ public static partial class SignalTestRegion
             lines.Add(Line("ON-MDS", "8m Strasse", "Verbindungsstrasse", "Gemeinde", [(e, n - arm), (e, n)], "secondary", "yes"));
             lines.Add(Line("ON-MDN", "8m Strasse", "Verbindungsstrasse", "Gemeinde", [(e, n), (e, n + arm)], "secondary", "yes"));
             junctions.Add(new Junction("ON-J31-median-arterial", e, n, "#2443 a 2+2 arterial with a 4 m raised median (one road, as London's dual carriageways are merged) across a 2-lane street", Arms(null, null, null, null)));
+        }
+
+        // ---- a stroad with a two-way left-turn lane (#2516, OTM Book 11 Fig. 34) across a 2-lane street: at the lights the centre lane is
+        // each approach's left pocket
+        {
+            const double e = OntarioTurnLaneE, n = OntarioTurnLaneN, side = 300;
+            static List<DesignStrip> Stroad() =>
+            [
+                new() { Kind = "sidewalk", Width = 2 },
+                new() { Kind = "lane", Width = 3.3, Travel = "backward" }, new() { Kind = "lane", Width = 3.3, Travel = "backward" },
+                new() { Kind = "turnLane", Width = 3.3 },
+                new() { Kind = "lane", Width = 3.3, Travel = "forward" }, new() { Kind = "lane", Width = 3.3, Travel = "forward" },
+                new() { Kind = "sidewalk", Width = 2 },
+            ];
+            var west = Line("ON-TWW", "10m Strasse", "Durchgangsstrasse", "Kanton", [(e - arm, n), (e, n)], "primary");
+            var east = Line("ON-TWE", "10m Strasse", "Durchgangsstrasse", "Kanton", [(e, n), (e + arm, n)], "primary");
+            west.Profile = Stroad();
+            east.Profile = Stroad();
+            lines.Add(west);
+            lines.Add(east);
+            lines.Add(Line("ON-TWS", "8m Strasse", "Verbindungsstrasse", "Gemeinde", [(e, n - side), (e, n)], "secondary"));
+            lines.Add(Line("ON-TWN", "8m Strasse", "Verbindungsstrasse", "Gemeinde", [(e, n), (e, n + 250)], "secondary"));
+            junctions.Add(new Junction("ON-J34-turn-lane", e, n, "#2516 a 2+2 stroad with a two-way left-turn lane (London's tagged ones) across a 2-lane street: the centre lane becomes each approach's left pocket", Arms(null, null, null, null)));
         }
 
         // ---- a kerb-side bus lane (#2441: red between its lines under Ontario's markings) into lights, as J23 (#1189) but Ontario's
