@@ -112,7 +112,7 @@ public sealed record Flight
         switch (kind)
         {
             // the desks keep to the timetable, the gate to the aircraft
-            case FlightEventKind.CheckInOpens: return Scheduled.AddMinutes(Aircraft.Size >= StandSize.E ? -210 : Border == BorderSide.Controlled ? -180 : -120);
+            case FlightEventKind.CheckInOpens: return Scheduled.AddMinutes(Aircraft.Size > StandSize.D ? -210 : Border == BorderSide.Controlled ? -180 : -120);
             case FlightEventKind.CheckInCloses: return Scheduled.AddMinutes(Border == BorderSide.Controlled ? -60 : -40);
             case FlightEventKind.GateShown: return Scheduled.AddMinutes(-75);
             case FlightEventKind.Boarding: return Blocks.AddMinutes(-(20 + Math.Min(35, Aircraft.Seats / 10)));
@@ -122,7 +122,7 @@ public sealed record Flight
         }
     }
 
-    private double FirstBagAfter => (Aircraft.Size >= StandSize.E ? 16 : Aircraft.Seats < 90 ? 7 : 11) + FlightRules.Hash(Callsign) % 5;
+    private double FirstBagAfter => (Aircraft.Size > StandSize.D ? 16 : Aircraft.Seats < 90 ? 7 : 11) + FlightRules.Hash(Callsign) % 5;
 
     public FlightStatus StatusAt(DateTime now)
     {

@@ -207,10 +207,16 @@ public sealed class GameTimeline : IFlightTimeline
         else
         {
             // the sky's hour, walked through at real speed: minute by minute of that hour, and the next weekday's after half an hour of slots
-            double sky = a.Sky + _toLocal + (a.MinutesPerDay > 0 ? (sim - a.Sim) * 1440 / a.MinutesPerDay : 0);
+            // read somewhere within the slot, elsewhere each time: at its start, a day of two minutes would show the same hour for ever
+            double within = slot * 0.6180339887498949;
+            within = (within - Math.Floor(within)) * SlotMinutes;
+            double sky = a.Sky + _toLocal + (a.MinutesPerDay > 0 ? (sim + within - a.Sim) * 1440 / a.MinutesPerDay : 0);
             const int perHour = 60 / SlotMinutes;
             long hour = (long)Math.Floor(sky / 60), round = (long)Math.Floor(slot / (double)perHour);
-            minute = (hour + round * 24) * 60.0 + (slot - round * perHour) * SlotMinutes;
+            // a day of 24 minutes brings each slot of the hour back to the same sky hours: turned a little every round, or a quiet
+            // airport's few flights would all lie in the minutes never taken
+            long turn = ((slot - round * perHour + round * 11) % perHour + perHour) % perHour;
+            minute = (hour + round * 24) * 60.0 + turn * SlotMinutes;
         }
         long b = (long)Math.Floor(minute / SlotMinutes + 1e-6);
         return (int)((b % _buckets.Length + _buckets.Length) % _buckets.Length);

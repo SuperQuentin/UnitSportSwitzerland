@@ -30,6 +30,8 @@ public partial class FlightsBoardLog : Node
         // two seconds behind, so that what the server sent at that instant is here
         double now = (AirportFlights.Now - DateTime.UnixEpoch).TotalSeconds - Late;
         long step = (long)Math.Floor(now / Step);
+        // the server's clock has just come: another time altogether
+        if (step < _last - 2) _last = 0;
         if (step <= _last) return;
         bool first = _last == 0;
         _last = step;
@@ -52,7 +54,7 @@ public partial class FlightsBoardLog : Node
 
 /// <summary>
 /// <c>--flightsnet A|B|O</c>: a client (A may log in and move the sky) or an offline world (O) that asks <c>/flights</c> of each
-/// airport as a player does and stays for <c>--flightsteps</c> lines of <see cref="FlightsBoardLog"/>.
+/// airport as a player does and stays for <c>--flightsteps</c> more steps of <see cref="FlightsBoardLog"/>.
 /// </summary>
 public partial class FlightsNetProbe : ChatProbe
 {
@@ -83,14 +85,19 @@ public partial class FlightsNetProbe : ChatProbe
         Expect(said.Count == 1 && said[0].Contains("nowhere"), "/flights of an unknown airport says so");
 
         int steps = CmdArgs.Value("--flightsteps") is { } s && int.TryParse(s, NumberStyles.None, CultureInfo.InvariantCulture, out int n) ? n : 6;
+        // A stays for B, who joins later: the boards are compared while both are in
+        if (_role == "B") Say("in");
+        if (_role == "A" && !await Heard("B", "in", 120)) Fail("B never came");
+        steps += log?.Count ?? 0;
         if (_role == "A" && CmdArgs.Has("--flightsky"))
         {
             // the server's sky jumps and its day changes length: the flights already picked stay, the next follow the new hour
             if (await LogIn("test"))
             {
-                await Until(() => log?.Count >= 2, 60);
+                int before = log!.Count;
+                await Until(() => log.Count >= before + 2, 60);
                 Chat.Send("/time set 6");
-                int then = log!.Count;
+                int then = log.Count;
                 await Until(() => log.Count >= then + 2, 60);
                 Chat.Send("/time speed 2");
             }

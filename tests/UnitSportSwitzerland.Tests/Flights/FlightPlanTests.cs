@@ -309,6 +309,19 @@ public class FlightPlanTests
 
     // ---- the game's clock ----
 
+    [Theory, MemberData(nameof(Icaos))]
+    public void A_short_day_leaves_no_airport_empty(string icao)
+    {
+        foreach (double day in new[] { 24.0, 48, 60, 2, 0 })
+            for (int start = 6; start < 22; start += 5)
+            {
+                var plan = new PackPlan(Of(icao), FacilityRule.For(Of(icao)));
+                var book = new FlightPlanBook(plan.Pack.Airport, plan.Site, new GameTimeline(plan, [new SkyAnchor(0, start * 60, day)], icao == "CYXU" ? -360 : 0));
+                int seen = book.Between(GameTimeline.Instant(0), GameTimeline.Instant(3 * 1440)).Count(f => !f.Cargo);
+                Assert.True(seen > 0 || day == 0, $"nothing in three days of play, day of {day} min from {start} h");
+            }
+    }
+
     static GameTimeline Game(string icao, params SkyAnchor[] sky)
     {
         var clock = new FlightClock(FlightClockMode.Game, null, Monday, sky);
