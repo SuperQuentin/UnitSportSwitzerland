@@ -49,6 +49,7 @@ public static class FixtureAirport
             Extent = (RunwayX0 - 200, ApronY0 - 200, RunwayX1 + 200, RunwayY + 300),
             Cover = (x, y) => Paved(x, y) ? CoverClass.PavedArea : CoverClass.Open,
             Airports = Plan,
+            AirportSite = Site,
         }.Road(RoadClass.Road, new FixtureCourse.Pen(-200, LandsideY, FixtureCourse.FlatHeight, 0, 0).Straight(1000).Points)   // the landside road, east
             .Road(RoadClass.Road, Loop().Points);
         void Box(double x0, double y0, double x1, double y1, float height, BuildingKind kind, byte floors) =>

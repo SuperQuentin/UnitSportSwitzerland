@@ -84,6 +84,9 @@ public sealed class FixtureCourse
     /// <summary>The course's airports (#422) planned where the course is laid (<see cref="CoursePlace"/>); null: none.</summary>
     public Func<CoursePlace, AirportIndex>? Airports { get; init; }
 
+    /// <summary>The course's airport as a network (#2580), read from its map where the course is laid; null: none.</summary>
+    public Func<CoursePlace, Format.Airports.AirportSite>? AirportSite { get; init; }
+
     /// <summary>A road's own width (m), by its index in <see cref="Roads"/>; the others are their class's default.</summary>
     public Dictionary<int, float> RoadWidths { get; } = new();
 

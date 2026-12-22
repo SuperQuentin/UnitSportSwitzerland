@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using UnitSport.Terrain.Format;
+using UnitSport.Terrain.Format.Airports;
 
 namespace UnitSport.Tools.Preprocessor;
 
@@ -43,7 +44,7 @@ public static partial class AirportStage
     /// tiles, or a cube region's leaves, #1711 <see cref="BuiltLeaves"/>), into <paramref name="file"/>.
     /// </summary>
     public static int Run(HashSet<TileId> tiles, IShoreSampler sampler, GeoInput geo, Func<TileId, BuildingTile?> buildings,
-        string tlmPath, string pbf, string file, int jobs = 8)
+        string tlmPath, string pbf, string file, int jobs = 8, SiteGround? siteGround = null, string? temp = null)
     {
         foreach (var (path, what) in new[] { (tlmPath, "swissTLM3D GeoPackage"), (pbf, "OpenStreetMap PBF") })
             if (!File.Exists(path))
@@ -192,7 +193,20 @@ public static partial class AirportStage
         File.WriteAllText(file, index.ToJson());
         Console.WriteLine($"Airports: {index.Airports.Count} with parked aircraft ({index.Stands().Count()} stands) of {areas.Count} airport areas, "
             + $"OSM read in {osmSeconds:F1}s, total {sw.Elapsed.TotalSeconds:F1}s -> {file}");
-        return 0;
+
+        // every airport's network (#2580), beside airports.json: all of the map's, not only TLM's airport areas
+        string folder = Path.GetDirectoryName(Path.GetFullPath(file))!;
+        var (sLat, wLon) = GeoInput.ToLatLon(minE, minN);
+        var (nLat, eLon) = GeoInput.ToLatLon(maxE, maxN);
+        // the paved area is only surveyed inside TLM's airports
+        Func<double, double, bool>? PavedOf(AirportSite site)
+        {
+            var (e, n, _) = site.Origin.ToLv95();
+            if (!areas.Any(a => e >= a.Box.E0 && e <= a.Box.E1 && n >= a.Box.N0 && n <= a.Box.N1)) return null;
+            return (lat, lon) => SwissGeodesy.FromWgs84(new Geodetic(lat, lon, site.Origin.H)) is var p && Paved(p.E, p.N);
+        }
+        return WriteSites(pbf, (sLat - 0.02, wLon - 0.02, nLat + 0.02, eLon + 0.02), temp ?? folder.TrimEnd('/', '\\') + "_temp", folder,
+            siteGround ?? new SiteGround.Tiles(sampler.Ground, buildings), jobs, PavedOf);
     }
 
     /// <summary>Where the built tiles' buildings stand, on a 2 m raster over a box (each triangle's plan filled).</summary>

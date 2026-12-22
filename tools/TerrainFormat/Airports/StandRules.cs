@@ -281,8 +281,8 @@ public static class StandRules
             foreach (var (s, i, _) in free.SelectMany(s => mapped.Select((m, i) => (S: s, I: i, D: s.At.DistanceTo(m.At))))
                          .Where(x => pass switch
                          {
-                             0 => x.S.Ref.Length > 0 && x.S.Ref == mapped[x.I].F.Tag("ref") && x.D < SameNumberReach,
-                             1 => NumberOf(x.S.Ref).Length > 0 && NumberOf(x.S.Ref) == NumberOf(mapped[x.I].F.Tag("ref")) && x.D < SameNumberReach,
+                             0 => x.S.Ref.Length > 0 && x.S.Ref == mapped[x.I].F.Tag("ref") && x.D < SameNumberReach && InSight(x.S, mapped[x.I].T, terminals),
+                             1 => NumberOf(x.S.Ref).Length > 0 && NumberOf(x.S.Ref) == NumberOf(mapped[x.I].F.Tag("ref")) && x.D < SameNumberReach && InSight(x.S, mapped[x.I].T, terminals),
                              _ => x.D < NearReach,
                          })
                          .OrderBy(x => x.D).ThenBy(x => x.S.Id, StringComparer.Ordinal).ToList())
@@ -342,6 +342,16 @@ public static class StandRules
         }
         SiteIds.Assign(gates, "gate");
         return gates;
+    }
+
+    /// <summary>Whether a stand could board at a terminal: no other terminal between the aircraft and its wall.</summary>
+    private static bool InSight(SiteStand stand, SiteTerminal t, IReadOnlyList<SiteTerminal> terminals)
+    {
+        var wall = SiteGeometry.NearestOnRing(t.Outline.Outer, stand.At).At;
+        double d = wall.DistanceTo(stand.At);
+        if (d < 2) return true;
+        var end = stand.At + (wall - stand.At) * ((d - 1) / d);   // terminals drawn wall to wall
+        return !terminals.Any(o => o != t && SiteGeometry.Crosses(o.Outline, stand.At, end));
     }
 
     private static void OnWall(SiteGate gate, SiteTerminal t, SitePoint toward)

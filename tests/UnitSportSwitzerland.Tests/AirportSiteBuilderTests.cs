@@ -236,6 +236,23 @@ public class AirportSiteBuilderTests
     }
 
     [Fact]
+    public void A_gate_of_the_same_number_behind_another_terminal_is_not_the_stands()
+    {
+        // Zurich's stand A03 and a gate A03 of another pier (#2580): a bridge would run through the building between
+        AirportSite With(bool between)
+        {
+            var f = Small();
+            f.Add(AirportFeature.Line("way/21", [P(950, -200), P(950, -300)], ("aeroway", "parking_position"), ("ref", "A03")));
+            f.Add(AirportFeature.Node("node/31", P(950, -415), ("aeroway", "gate"), ("ref", "A03"), ("level", "1")));
+            if (between) f.Add(AirportFeature.Area("way/6", Rect(930, -370, 970, -340), ("aeroway", "terminal"), ("building", "yes")));
+            return Build(f);
+        }
+        SiteGate Mapped(AirportSite s) => s.Gates.Single(g => g.Provenance == Provenance.Mapped);
+        Assert.Equal("A03", Mapped(With(false)).Stand);
+        Assert.Null(Mapped(With(true)).Stand);
+    }
+
+    [Fact]
     public void Positions_painted_over_one_another_exclude_each_other()
     {
         var f = Small();

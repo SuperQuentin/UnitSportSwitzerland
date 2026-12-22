@@ -109,6 +109,15 @@ public partial class AirportCheck : Node
                 AirstairsDock.SillsNear(GetTree(), v.GlobalPosition, 12f, sills);
                 GD.Print($"[airportcheck] {v.Name} at {v.GlobalPosition} yaw {Mathf.RadToDeg(v.GlobalRotation.Y):F1} posed {v.Posed} lip {AirstairsDock.Lip(v.GlobalTransform)} sills {string.Join(" ", sills.Select(x => $"{x.Door}:{x.Edge}"))}");
             }
+        // ---- the network (#2580) drawn by the debug view -----------------------------------------
+        if (Fixture && GetTree().Root.FindChild("AirportDebug", recursive: true, owned: false) is AirportDebug network)
+        {
+            network.On = true;
+            Expect(await Until(() => network.Drawn is { Sites: 1, Vertices: > 1000, Labels: > 20 }, 30),
+                $"the airport's network drawn by the debug view: {network.Drawn}");
+            if (Shots) await NetworkShots(me);
+            network.On = false;
+        }
         if (Shots) await TakeShots(me);
 
         if (Fixture && a320s.Count > 0)
@@ -131,6 +140,19 @@ public partial class AirportCheck : Node
             Expect(StairsOf(name) == 2, "its old stairs cleared, not doubled");
         }
         Finish(null);
+    }
+
+    /// <summary>The fixture airport's network over its ground: the terminal side from above, and the whole field.</summary>
+    private async Task NetworkShots(FootPlayer me)
+    {
+        if (DisplayServer.GetName() == "headless") return;
+        string dir = ProjectSettings.GlobalizePath("res://test_output/airports");
+        System.IO.Directory.CreateDirectory(dir);
+        string style = CmdArgs.Value("--style") ?? "ps1";
+        // the spawn is the course's start: X east, Y north of it
+        Vector3 At(float x, float y, float up) => me.GlobalPosition + new Vector3(x, up, -y);
+        await Shot($"{dir}/network-terminal-{style}.png", At(160, -330, 260), At(160, 40, 0));
+        await Shot($"{dir}/network-field-{style}.png", At(600, -900, 900), At(900, 150, 0));
     }
 
     private async Task TakeShots(FootPlayer me)
