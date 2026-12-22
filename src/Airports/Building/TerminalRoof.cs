@@ -22,18 +22,18 @@ public sealed class TerminalRoof
     /// <summary>This world into the texture: x and z 0 to 1, y metres over the floor.</summary>
     public Transform3D IntoTexture => _toTexture * Building.GlobalTransform.AffineInverse();
 
-    public TerminalRoof(TerminalPlace place)
+    public TerminalRoof(TerminalPlan plan)
     {
-        Height = place.Input.RoofY;
-        var (lo, size) = (place.Outline.Min - new Vector2(Margin, Margin), place.Outline.Max - place.Outline.Min + new Vector2(Margin, Margin) * 2);
+        Height = plan.Height;
+        var (lo, size) = (plan.Outline.Min - new Vector2(Margin, Margin), plan.Outline.Max - plan.Outline.Min + new Vector2(Margin, Margin) * 2);
         _toTexture = new Transform3D(Basis.FromScale(new Vector3(1 / size.X, 1, 1 / size.Y)), new Vector3(-lo.X / size.X, 0, -lo.Y / size.Y));
         var data = new byte[Side * Side * 4];
         for (int j = 0; j < Side; j++)
             for (int i = 0; i < Side; i++)
             {
                 var p = lo + new Vector2((i + 0.5f) / Side * size.X, (j + 0.5f) / Side * size.Y);
-                float d = place.Outline.EdgeDistance(p);
-                BitConverter.TryWriteBytes(data.AsSpan((j * Side + i) * 4), place.Outline.Contains(p) ? -d : d);
+                float d = plan.Outline.EdgeDistance(p);
+                BitConverter.TryWriteBytes(data.AsSpan((j * Side + i) * 4), plan.Outline.Contains(p) ? -d : d);
             }
         Distance = ImageTexture.CreateFromImage(Image.CreateFromData(Side, Side, false, Image.Format.Rf, data));
     }

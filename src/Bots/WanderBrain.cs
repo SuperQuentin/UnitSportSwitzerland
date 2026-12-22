@@ -35,6 +35,8 @@ public sealed class WanderBrain : IBotBrain
     private double _strollUntil;
     private readonly System.Collections.Generic.HashSet<string> _triedDoors = new();
 
+    public string Status => _terminal != null ? $"terminal visit: {_terminal.State}" : _visit != null ? $"visit: {_visit.State}" : _goal != null ? "strolling" : "standing";
+
     public double Think(Bot bot, double now)
     {
         var body = bot.Body;

@@ -38,7 +38,10 @@ tickets and who may pass (9).
 
 - **From the network**: `TerminalPlace.Of(site)` turns an `AirportSite` (#2580) into one `TerminalInput` per terminal, in the
   plane touching the Earth at its middle, its floor at `SiteTerminal.Base`. No kerb while another terminal has one: a
-  satellite. A bridge's root is its stand's door. The border rule follows the ICAO letter (`TerminalPlace.Country`).
+  satellite. A bridge's root is its stand's door. **A plan is in its own frame**, the street always on the same side, and
+  gives the turn back as `TerminalPlan.Frame`: the building stands at `TerminalPlace.Stand(plan)` in the terminal's place,
+  and a point of the network goes through `plan.Frame.In` before it is compared with one of the plan. (Left out once, the
+  test terminal stood back to front, its gates on the car park; its box is symmetric, so only the pictures showed it.) The border rule follows the ICAO letter (`TerminalPlace.Country`).
 - **`AirportTerminals`** (a node per frame: the client's, the server's, each server region's): planned on a worker from 6 km,
   standing from 4 km to 4.8 km. Nothing is sent: every peer plans the same terminal from the same network. A server builds
   only what is solid (`SolidOnly`) and only round its bots.
@@ -46,6 +49,13 @@ tickets and who may pass (9).
   leaves again: the data's solid (55 % of its faces inside) and the trees inside go, the ground is laid 5 cm under the
   floor and led back over 14 m. An outline no terminal fits (`Plan` answers null) keeps its solid. Never lay the ground
   before the plan is there: a refused outline would leave a hole.
+- **Every peer must plan the same terminal**: `src/Airports/Terminal` uses `PlanMath`, never the C library's sine, arc
+  tangent or exponential, whose last bit differs between Linux and Windows and can turn a tie. `TerminalPlan.Fingerprint()`
+  is printed as a terminal stands, and `TerminalPlanTests` keeps five of them: a change of the rules retakes them
+  (`tools/TerminalPlans` prints them; compare Windows and WSL).
+- **Weather stays outside**: a terminal is not an `Indoors` place, the world goes on around it. `TerminalRoof` gives the
+  snowfall's shader metres to the walls, `Ambience` turns birds, brooks and wind down to 15 % and `ReverbZones` rings a hall
+  while `AirportTerminals.Inside` is true.
 - **No network, no terminal**: networks are region files and are not streamed, so a client without them sees the plain solid
   while the server's bots walk through halls.
 
@@ -59,6 +69,10 @@ tickets and who may pass (9).
   velocity of the collision under it.
 - **Lighting**: the interior shader's light list with three kinds only terminals use (`TerminalLights`): ceiling rows, a
   window with a reach, a room's rectangle. An ordinary interior never has them and renders as before.
+- **Glass** (`terminal_glass.gdshader`) writes no depth, so what is transparent behind it stays, and darkens at night. A room
+  built against the facade has a panel there, not its back in a window.
+- **Sections come in pieces** (30 000 corners drawn, 6 000 solid) within half of `CommitBudgetMs` a frame. Only the shell casts
+  a shadow. An eye faster than 30 m/s, an aircraft landing past, opens only what is within 60 m.
 - **Furniture** (`InteriorMeshBuilder.TerminalFurniture`, model viewer "Airport") is meshed into the sections: no nodes.
   Boards and signs are blank; phase 6 fills them by `TerminalFootprint.BoardHeight` and `SignHeight`.
 

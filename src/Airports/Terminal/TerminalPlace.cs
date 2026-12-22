@@ -22,6 +22,16 @@ public sealed class TerminalPlace
 
     public string Key => Input.Key;
 
+    /// <summary>
+    /// Where a finished plan stands in <see cref="Frame"/>: the planner turns every terminal to have its street on one side, and
+    /// gives the turn back in <see cref="TerminalPlan.Frame"/>.
+    /// </summary>
+    public static Transform3D Stand(TerminalPlan plan)
+    {
+        var (o, x, z) = (plan.Frame.Origin, plan.Frame.AxisX, plan.Frame.AxisZ);
+        return new Transform3D(new Basis(new Vector3(x.X, 0, x.Y), Vector3.Up, new Vector3(z.X, 0, z.Y)), new Vector3(o.X, 0, o.Y));
+    }
+
     /// <summary>A point of the airport's plan in the terminal's.</summary>
     public Vector2 In(SitePoint p) => In(Frame, Site, p);
 

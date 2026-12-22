@@ -96,8 +96,11 @@ public partial class AirportTerminals : Node3D, IOriginContainer, IOriginShiftAw
     private void Place()
     {
         foreach (var p in Known)
-            if (_standing.TryGetValue(p.Key, out var b)) b.GlobalTransform = Transform(p);
+            if (_standing.TryGetValue(p.Key, out var b)) b.GlobalTransform = Transform(p, b.Shape.Plan);
     }
+
+    /// <summary>A plan's frame, the building's, in this world.</summary>
+    public Transform3D Transform(TerminalPlace p, TerminalPlan plan) => Transform(p) * TerminalPlace.Stand(plan);
 
     /// <summary>A terminal's frame in this world.</summary>
     public Transform3D Transform(TerminalPlace p)
@@ -134,7 +137,7 @@ public partial class AirportTerminals : Node3D, IOriginContainer, IOriginShiftAw
             building.Name = p.Key;
             building.Eyes = _eyes;
             AddChild(building);
-            building.GlobalTransform = Transform(p);
+            building.GlobalTransform = Transform(p, made.Shape.Plan);
             _standing[p.Key] = building;
             GD.Print($"[terminals] {p.Key} stands: {made.Shape.Plan.Outline.Area:F0} m2, {made.Shape.Plan.Gates.Count} gates, plan {made.Shape.Plan.Fingerprint():x16}{(_solidOnly ? ", solid only" : "")}");
         }
@@ -160,7 +163,7 @@ public partial class AirportTerminals : Node3D, IOriginContainer, IOriginShiftAw
     public TerminalRoof? RoofNear(Vector3 at)
     {
         if (At(at, 60) is not var (p, building)) return null;
-        if (!_roofs.TryGetValue(p.Key, out var roof)) _roofs[p.Key] = roof = new TerminalRoof(p);
+        if (!_roofs.TryGetValue(p.Key, out var roof)) _roofs[p.Key] = roof = new TerminalRoof(building.Shape.Plan);
         roof.Building = building;
         return roof;
     }
@@ -179,7 +182,8 @@ public partial class AirportTerminals : Node3D, IOriginContainer, IOriginShiftAw
                 var q = b.ToLocal(world);
                 if (q.Y < -3 || q.Y > b.Shape.Plan.Height + 3) continue;
                 var at = new Vector2(q.X, q.Z);
-                if (p.Outline.Contains(at) || within > 0 && p.Outline.EdgeDistance(at) <= within) return (p, b);
+                var outline = b.Shape.Plan.Outline;
+                if (outline.Contains(at) || within > 0 && outline.EdgeDistance(at) <= within) return (p, b);
             }
         return null;
     }

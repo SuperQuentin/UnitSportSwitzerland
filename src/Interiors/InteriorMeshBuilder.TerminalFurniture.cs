@@ -424,7 +424,7 @@ public static partial class InteriorMeshBuilder
                 var node = new Node3D();
                 node.AddChild(new MeshInstance3D { Mesh = Shown(s.V, s.C) });
                 foreach (var t in steps) node.AddChild(new MeshInstance3D { Mesh = Shown(t.Mesh.Vertices, t.Mesh.Colors) });
-                if (glass.V.Count > 0) node.AddChild(new MeshInstance3D { Mesh = InteriorNode.BuildMesh(new MeshData(glass.V.ToArray(), glass.C.ToArray(), []), World.Moon.ColonyKit.GlassMaterial()) });
+                if (glass.V.Count > 0) node.AddChild(new MeshInstance3D { Mesh = InteriorNode.BuildMesh(new MeshData(glass.V.ToArray(), glass.C.ToArray(), []), TerminalGlass()) });
                 return node;
             });
         yield return ("Lift cabin", () =>
@@ -432,7 +432,7 @@ public static partial class InteriorMeshBuilder
             var (cabin, glass, leaf) = TerminalLift(2.4f, 2.4f);
             var node = new Node3D();
             node.AddChild(new MeshInstance3D { Mesh = Shown(cabin.Vertices, cabin.Colors) });
-            node.AddChild(new MeshInstance3D { Mesh = InteriorNode.BuildMesh(glass, World.Moon.ColonyKit.GlassMaterial()) });
+            node.AddChild(new MeshInstance3D { Mesh = InteriorNode.BuildMesh(glass, TerminalGlass()) });
             foreach (int side in new[] { -1, 1 }) node.AddChild(new MeshInstance3D { Mesh = Shown(leaf.Vertices, leaf.Colors), Position = new Vector3(side * 0.4f, 0, 0.14f), Scale = new Vector3(side, 1, 1) });
             return node;
         });
@@ -444,7 +444,7 @@ public static partial class InteriorMeshBuilder
                 var node = new Node3D();
                 node.AddChild(new MeshInstance3D { Mesh = Shown(s.V, s.C) });
                 foreach (var t in steps) node.AddChild(new MeshInstance3D { Mesh = Shown(t.Mesh.Vertices, t.Mesh.Colors) });
-                node.AddChild(new MeshInstance3D { Mesh = InteriorNode.BuildMesh(new MeshData(glass.V.ToArray(), glass.C.ToArray(), []), World.Moon.ColonyKit.GlassMaterial()) });
+                node.AddChild(new MeshInstance3D { Mesh = InteriorNode.BuildMesh(new MeshData(glass.V.ToArray(), glass.C.ToArray(), []), TerminalGlass()) });
                 return node;
             });
     }

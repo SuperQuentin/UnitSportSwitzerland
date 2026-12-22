@@ -270,6 +270,8 @@ public partial class TerminalWalkCheck : Node3D
         if (AirportTerminals.TripToGate(plan, entrance.At, plan.Gates.Count - 1) is { } trip)
         {
             var ms = new List<double>();
+            // what the slowest frames had to do: pieces of sections, or a collection of garbage
+            var slow = new List<(double Ms, int Frame, int Pieces, int Collections, double Process, double Physics)>();
             _building.WorstPiece = 0;
             var clock = Stopwatch.StartNew();
             for (int i = 1; i < trip.In.Count; i++)
@@ -278,6 +280,7 @@ public partial class TerminalWalkCheck : Node3D
                 float length = a.DistanceTo(b);
                 for (float s = 0; s < length;)
                 {
+                    var (pieces, collections) = (_building.Pieces, GC.CollectionCount(0));
                     clock.Restart();
                     _camera!.GlobalPosition = a.Lerp(b, s / length);
                     var ahead = (b - a) with { Y = 0 };
@@ -285,11 +288,13 @@ public partial class TerminalWalkCheck : Node3D
                     await Frames(1);
                     double t = clock.Elapsed.TotalMilliseconds;
                     ms.Add(t);
+                    if (t > 8) slow.Add((t, ms.Count, _building.Pieces - pieces, GC.CollectionCount(0) - collections, Performance.GetMonitor(Performance.Monitor.TimeProcess) * 1000, Performance.GetMonitor(Performance.Monitor.TimePhysicsProcess) * 1000));
                     s += (float)Math.Min(t / 1000, 0.1) * 6;
                 }
             }
             ms.Sort();
             GD.Print(string.Create(CultureInfo.InvariantCulture, $"[terminal] a run to gate {trip.Gate}: {ms.Count} frames, median {ms[ms.Count / 2]:F2} ms, 99 % under {ms[ms.Count * 99 / 100]:F1} ms, worst {ms[^1]:F1} ms; the longest piece of a section {_building.WorstPiece:F1} ms"));
+            GD.Print(string.Create(CultureInfo.InvariantCulture, $"[terminal] {slow.Count} frames over 8 ms, {slow.Count(s => s.Pieces > 0)} of them with a piece of a section, {slow.Count(s => s.Collections > 0)} with a garbage collection; the slowest: {string.Join(", ", slow.OrderByDescending(s => s.Ms).Take(8).Select(s => FormattableString.Invariant($"{s.Ms:F0} ms (frame {s.Frame}, {s.Pieces} pieces, {s.Collections} collections, process {s.Process:F0}, physics {s.Physics:F0})")))}"));
         }
         var after = Memory();
         GD.Print(string.Create(CultureInfo.InvariantCulture, $"[terminal] memory for {plan.Outline.Area:F0} m2: native +{after.Native - _before.Native:F0} MB, video +{after.Video - _before.Video:F0} MB, managed +{after.Managed - _before.Managed:F0} MB"));

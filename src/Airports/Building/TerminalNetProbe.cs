@@ -44,7 +44,16 @@ public partial class TerminalNetProbe : ChatProbe
         Expect(stands, $"{place.Key} stands");
         if (!stands) { await Finish(0); return; }
         await Until(() => Me is { } me && me.IsOnFloor(), 20);
-        var trip = await Task.Run(() => AirportTerminals.TripToGate(building!.Shape.Plan, kerb, 1));
+        // the right way round: every door to a contact stand is where the airport's network has it
+        float worst = 0;
+        foreach (var g in building!.Shape.Plan.Gates.Where(g => g.Contact))
+        {
+            var want = place.Input.Stands.First(s => s.Ref == g.Stand).Door;
+            var at = building.ToGlobal(AirportTerminals.At3(building.Shape.Plan, 0, building.Shape.Plan.Doors[g.Door].At));
+            worst = Math.Max(worst, at.DistanceTo(origin.ToWorld(GlobalPos.FromEcef(place.Frame.ToEcef(want.X, 0, want.Y)))) - g.Displaced);
+        }
+        Expect(worst < 1, string.Create(CultureInfo.InvariantCulture, $"every gate is at its stand (the furthest {worst:F1} m off)"));
+        var trip = await Task.Run(() => AirportTerminals.TripToGate(building!.Shape.Plan, building.Shape.Plan.Frame.In(kerb), 1));
         Expect(trip != null, "the plan has a way from the kerb to a gate and back");
         if (trip != null)
         {
@@ -99,10 +108,10 @@ public partial class TerminalNetProbe : ChatProbe
         void Out(string name, ZoneKind kind)
         {
             var apron = plan.Doors[plan.Gates[plan.Gates.Count / 2].Door].Out;
-            var best = building.Shape.Walls.Where(w => w.Wall.Other == TerminalWall.Outside && plan.Zones[w.Wall.Zone].Kind == kind && w.Wall.Out.Dot(apron) > 0.8f)
+            var best = building.Shape.Walls.Where(w => w.Wall.Other < 0 && plan.Zones[w.Wall.Zone].Kind == kind && w.Wall.Out.Dot(apron) > 0.8f)
                 .OrderByDescending(w => w.Wall.Length).FirstOrDefault();
             if (best == null) { GD.Print($"{Log} no {kind} looks at the apron"); return; }
-            views.Add((name, P(best.Wall.Level, best.Middle - best.Wall.Out * 5, 1.7f), P(best.Wall.Level, best.Middle + best.Wall.Out * 60, 0.5f)));
+            views.Add((name, P(best.Wall.Level, best.Middle - best.Wall.Out * 2.5f, 1.7f), P(best.Wall.Level, best.Middle + best.Wall.Out * 80, -3)));
         }
         foreach (int i in new[] { plan.Gates.Count / 2, 0 })
         {
@@ -110,7 +119,8 @@ public partial class TerminalNetProbe : ChatProbe
             views.Add(($"gate{plan.Gates[i].Ref}", P(d.Level, d.At - d.Out * 7 + d.Out.Orthogonal() * 5, 1.7f), P(d.Level, d.At + d.Out * 45, 0.5f)));
         }
         Out("observation", ZoneKind.Observation);
-        Out("lounge", ZoneKind.Lounge);
+        var desk = plan.Doors.First(d => d.Kind == DoorKind.Entrance);
+        views.Add(("checkin", P(desk.Level, desk.At - desk.Out * 3, 1.7f), P(desk.Level, desk.At - desk.Out * 30 + desk.Out.Orthogonal() * 15, 1.5f)));
         var g = plan.Doors[plan.Gates[plan.Gates.Count / 2].Door];
         views.Add(("apron_near", P(0, g.At + g.Out * 45 + g.Out.Orthogonal() * 30, 1.7f), P(0, g.At, 4)));
         views.Add(("apron_far", P(0, g.At + g.Out * 130 + g.Out.Orthogonal() * 60, 12), P(0, g.At, 4)));
@@ -123,6 +133,7 @@ public partial class TerminalNetProbe : ChatProbe
         var camera = new Camera3D { Fov = 70, Near = 0.1f, Far = 60000 };
         AddChild(camera);
         camera.MakeCurrent();
+        foreach (var c in GetTree().Root.FindChildren("*", "CanvasLayer", true, false)) ((CanvasLayer)c).Visible = false;
         building.Eyes = l => l.Add(camera.GlobalPosition);
         await Seconds(20);   // the aircraft at the stands
         foreach (var (name, from, to) in views)
@@ -131,48 +142,64 @@ public partial class TerminalNetProbe : ChatProbe
             await Until(() => building.Ready(from, 160), 60);
             await Seconds(2);
             GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, $"{name}.png"));
-            var with = await Sample(rid, 200);
-            building.Visible = false;
-            var without = await Sample(rid, 120);
-            building.Visible = true;
-            GD.Print(string.Create(CultureInfo.InvariantCulture, $"{Log} {name,-12} median {with.Median:F2} ms ({without.Median:F2} without it), 99 % {with.High:F2} ({without.High:F2}), GPU {with.Gpu:F2} ({without.Gpu:F2}), {with.Draws:F0} draws ({without.Draws:F0}), {with.Triangles / 1000:F0}k triangles ({without.Triangles / 1000:F0}k)"));
+            GD.Print($"{Log} {name,-12} {await Compare(rid, building)}");
+            // and without the sun's shadows
+            var suns = GetTree().Root.FindChildren("*", nameof(DirectionalLight3D), true, false).Cast<DirectionalLight3D>().Where(l => l.ShadowEnabled).ToList();
+            foreach (var l in suns) l.ShadowEnabled = false;
+            if (suns.Count > 0) GD.Print($"{Log} {"",-5}no shadows {await Compare(rid, building)}");
+            foreach (var l in suns) l.ShadowEnabled = true;
         }
-        // a landing roll past the glass: 70 m/s, 90 m out, 3 m up
-        building.WorstPiece = 0;
-        var ms = new List<double>();
+        // a landing roll past the glass, twice: with it and without
         var side = g.Out.Orthogonal();
-        var clock = System.Diagnostics.Stopwatch.StartNew();
-        for (float s = -900; s < 900;)
+        for (int pass = 0; pass < 3; pass++)
         {
-            clock.Restart();
-            var at = building.ToGlobal(P(0, g.At + g.Out * 90 + side * s, 3));
-            camera.LookAtFromPosition(at, at + building.GlobalBasis * new Vector3(side.X, 0, side.Y));
-            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
-            double t = clock.Elapsed.TotalMilliseconds;
-            ms.Add(t);
-            s += (float)Math.Min(t / 1000, 0.1) * 70;
+            // (the first pass only brings the ground in)
+            building.Visible = pass < 2;
+            building.WorstPiece = 0;
+            var ms = new List<double>();
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            for (float s = -900; s < 900;)
+            {
+                clock.Restart();
+                var at = building.ToGlobal(P(0, g.At + g.Out * 110 + side * s, 3));
+                camera.LookAtFromPosition(at, at + building.GlobalBasis * new Vector3(side.X, 0, side.Y));
+                await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                double t = clock.Elapsed.TotalMilliseconds;
+                ms.Add(t);
+                s += (float)Math.Min(t / 1000, 0.1) * 70;
+            }
+            ms.Sort();
+            if (pass > 0) GD.Print(string.Create(CultureInfo.InvariantCulture, $"{Log} a landing roll {(pass == 1 ? "past it" : "without it")}: median {ms[ms.Count / 2]:F2} ms, 99 % {ms[ms.Count * 99 / 100]:F2}, worst {ms[^1]:F1}; the longest piece of a section {building.WorstPiece:F1} ms"));
         }
-        ms.Sort();
-        GD.Print(string.Create(CultureInfo.InvariantCulture, $"{Log} a landing roll past it: median {ms[ms.Count / 2]:F2} ms, 99 % {ms[ms.Count * 99 / 100]:F2}, worst {ms[^1]:F1}; the longest piece of a section {building.WorstPiece:F1} ms"));
+        building.Visible = true;
     }
 
-    private async Task<(double Median, double High, double Gpu, double Draws, double Triangles)> Sample(Rid view, int n)
+    /// <summary>A frame with the terminal and without it, in short turns: whatever else the machine does falls on both.</summary>
+    private async Task<string> Compare(Rid view, TerminalBuilding building)
     {
-        for (int i = 0; i < 20; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
-        var ms = new List<double>();
-        double gpu = 0, draws = 0, triangles = 0;
+        const int turns = 8, frames = 45;
+        var ms = new[] { new List<double>(), new List<double>() };
+        var (gpu, draws, triangles) = (new double[2], new double[2], new double[2]);
         var clock = System.Diagnostics.Stopwatch.StartNew();
-        for (int i = 0; i < n; i++)
+        for (int turn = 0; turn < turns * 2; turn++)
         {
-            clock.Restart();
-            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
-            ms.Add(clock.Elapsed.TotalMilliseconds);
-            gpu += RenderingServer.ViewportGetMeasuredRenderTimeGpu(view) / n;
-            draws += Performance.GetMonitor(Performance.Monitor.RenderTotalDrawCallsInFrame) / n;
-            triangles += Performance.GetMonitor(Performance.Monitor.RenderTotalPrimitivesInFrame) / n;
+            int k = turn % 2;
+            building.Visible = k == 0;
+            for (int i = 0; i < 6; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            for (int i = 0; i < frames; i++)
+            {
+                clock.Restart();
+                await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                ms[k].Add(clock.Elapsed.TotalMilliseconds);
+                gpu[k] += RenderingServer.ViewportGetMeasuredRenderTimeGpu(view) / (turns * frames);
+                draws[k] += Performance.GetMonitor(Performance.Monitor.RenderTotalDrawCallsInFrame) / (turns * frames);
+                triangles[k] += Performance.GetMonitor(Performance.Monitor.RenderTotalPrimitivesInFrame) / (turns * frames);
+            }
         }
-        ms.Sort();
-        return (ms[n / 2], ms[n * 99 / 100], gpu, draws, triangles);
+        building.Visible = true;
+        foreach (var l in ms) l.Sort();
+        double At(int k, int percent) => ms[k][ms[k].Count * percent / 100];
+        return string.Create(CultureInfo.InvariantCulture, $"median {At(0, 50):F2} ms ({At(1, 50):F2} without it), 99 % {At(0, 99):F1} ({At(1, 99):F1}), GPU {gpu[0]:F2} ({gpu[1]:F2}), {draws[0]:F0} draws ({draws[1]:F0}), {triangles[0] / 1000:F0}k triangles ({triangles[1] / 1000:F0}k)");
     }
 
     private async Task Walk(TerminalBuilding building, AirportTerminals.GateTrip trip)
@@ -198,8 +225,17 @@ public partial class TerminalNetProbe : ChatProbe
 
     private async Task Watch(TerminalPlace place, TerminalBuilding building, AirportTerminals.GateTrip trip)
     {
-        // a few metres inside the entrance
-        Me!.DebugLaunch(building.ToGlobal(trip.In[Math.Min(2, trip.In.Count - 1)]) + Vector3.Up * 0.3f, Vector3.Zero);
+        // a few metres inside the entrance, beside the way A walks, where a body has room
+        var (on, ahead) = (trip.In[Math.Min(3, trip.In.Count - 1)], trip.In[Math.Min(4, trip.In.Count - 1)]);
+        var across = (ahead - on).Cross(Vector3.Up).Normalized();
+        await Until(() => building.Ready(on, 12), 60);
+        var room = new PhysicsShapeQueryParameters3D { Shape = new CylinderShape3D { Radius = 0.6f, Height = 1.6f } };
+        var spot = new[] { 2f, -2f, 3f, -3f, 4f, -4f, 5f, -5f }.Select(by => on + across * by).Where(p => building.Shape.Plan.Outline.Contains(new Vector2(p.X, p.Z))).FirstOrDefault(p =>
+        {
+            room.Transform = new Transform3D(Basis.Identity, building.ToGlobal(p + Vector3.Up * 1.1f));
+            return !trip.In.Concat(trip.Out).Any(w => w.DistanceTo(p) < 1.5f) && Me!.Space.IntersectShape(room, 1).Count == 0;
+        }, on);
+        Me!.DebugLaunch(building.ToGlobal(spot) + Vector3.Up * 0.3f, Vector3.Zero);
         await Until(() => Me is { } me && me.IsOnFloor(), 20);
         Expect(AirportTerminals.Instance!.At(Me.GlobalPosition) != null, "B stands inside");
         Say("watching");
@@ -212,7 +248,7 @@ public partial class TerminalNetProbe : ChatProbe
             {
                 if (n is not FootPlayer p || p == Me || p.IsMultiplayerAuthority()) continue;
                 var at = building.ToLocal(p.GlobalPosition);
-                if (!place.Outline.Contains(new Vector2(at.X, at.Z))) continue;
+                if (!building.Shape.Plan.Outline.Contains(new Vector2(at.X, at.Z))) continue;
                 bool isBot = FootPlayer.NetId(p.Name) is long id && id < 0;
                 // on some floor (or an escalator between two), drawn
                 bool well = p.IsVisibleInTree() && !p.Indoors && at.Y > -0.4f && at.Y < building.Shape.Plan.Height;
@@ -231,5 +267,5 @@ public partial class TerminalNetProbe : ChatProbe
     }
 
     private bool AnyBotInside(TerminalPlace place, TerminalBuilding building) => GetTree().GetNodesInGroup(FootPlayer.Group).OfType<FootPlayer>()
-        .Any(p => FootPlayer.NetId(p.Name) is long id && id < 0 && building.ToLocal(p.GlobalPosition) is var at && place.Outline.Contains(new Vector2(at.X, at.Z)));
+        .Any(p => FootPlayer.NetId(p.Name) is long id && id < 0 && building.ToLocal(p.GlobalPosition) is var at && building.Shape.Plan.Outline.Contains(new Vector2(at.X, at.Z)));
 }

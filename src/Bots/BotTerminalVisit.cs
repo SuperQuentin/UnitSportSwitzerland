@@ -91,6 +91,9 @@ public sealed class BotTerminalVisit(Random rng)
 
     private double _linger;
 
+    /// <summary>What it is doing, for logs.</summary>
+    public string State => _route == null ? $"{_phase}{(_trip is { IsCompleted: false } ? ", finding the way" : "")}" : $"{_phase}, point {_route.Leg} of {_route.Points.Count}";
+
     private bool GiveUp(Bot bot, string why)
     {
         GD.Print($"[bots] {bot.Body.Name} gives up its visit to {_key}: {why}");

@@ -38,6 +38,14 @@ public class TerminalPlaceTests
         Assert.True(plan != null, why);
         Assert.Empty(TerminalCheck.Problems(plan!));
         Assert.True(plan!.Gates.Count >= 6, $"{plan.Gates.Count} gates");
+        // back where the airport is: the outline over the outline, each contact stand's gate at its stand, the entrances to the street
+        var stand = TerminalPlace.Stand(plan);
+        Vector2 Back(Vector2 p) { var q = stand * new Vector3(p.X, 0, p.Y); return new Vector2(q.X, q.Z); }
+        Assert.All(plan.Outline.Edges(), e => Assert.InRange(Fixture.Outline.EdgeDistance(Back(e.Item1)), 0, 0.1f));
+        Assert.All(plan.Gates.Where(g => g.Contact), g => Assert.InRange(
+            Back(plan.Doors[g.Door].At).DistanceTo(Fixture.Input.Stands.First(s => s.Ref == g.Stand).Door), 0, g.Displaced + 0.1f));
+        var kerb = Fixture.Input.Kerb!.Value;
+        Assert.All(plan.Doors.Where(d => d.Kind == DoorKind.Entrance), d => Assert.True(Back(d.At).Y * kerb.Y > 0));
     }
 
     [Fact]

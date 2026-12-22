@@ -124,7 +124,9 @@ public sealed class TerminalShape
             {
                 // glass in what the doors leave, sill to a beam under the ceiling
                 float top = Math.Min(zone.Clear - 0.45f, 9), from = 0;
-                foreach (var c in mine.ToArray()) { Pane(from, c.U0); from = c.U1; }
+                // but a room built against the wall has a panel behind it, not its back in the window
+                var shut = mine.Select(c => (c.U0, c.U1)).Concat(Backs(new WallPiece(part, 0, 0, []), w.Zone, w.Out, 0.5f).Select(b => (U0: b.U0 - 0.1f, U1: b.U1 + 0.1f))).OrderBy(c => c.U0).ToList();
+                foreach (var c in shut) { Pane(from, c.U0); from = Math.Max(from, c.U1); }
                 Pane(from, l);
                 void Pane(float a, float b) { if (b - a > 1.1f && top > 1.6f) mine.Add(new WallCut(a + 0.15f, b - 0.15f, 0.3f, top, WallCutKind.Window)); }
                 mine.Sort((x, y) => x.U0.CompareTo(y.U0));
@@ -135,7 +137,7 @@ public sealed class TerminalShape
     }
 
     /// <summary>A hall's rooms at a level with a wall on this wall's line: the stretches where the hall's own face would lie in the room's.</summary>
-    public IEnumerable<(float U0, float U1, float Clear)> Backs(WallPiece w, int zone, Vector2 outward)
+    public IEnumerable<(float U0, float U1, float Clear)> Backs(WallPiece w, int zone, Vector2 outward, float near = 0.03f)
     {
         foreach (var z in Plan.Zones)
         {
@@ -144,7 +146,7 @@ public sealed class TerminalShape
             for (int i = 0; i < 4; i++)
             {
                 var (p, q) = (c[i], c[(i + 1) % 4]);
-                if (Math.Abs((p - w.Wall.A).Dot(outward)) > 0.03f || Math.Abs((q - w.Wall.A).Dot(outward)) > 0.03f) continue;
+                if (Math.Abs((p - w.Wall.A).Dot(outward)) > near || Math.Abs((q - w.Wall.A).Dot(outward)) > near) continue;
                 float a = (p - w.Wall.A).Dot(w.Wall.Along), b = (q - w.Wall.A).Dot(w.Wall.Along);
                 if (a > b) (a, b) = (b, a);
                 (a, b) = (Math.Max(0, a), Math.Min(w.Wall.Length, b));
