@@ -60,13 +60,14 @@ if [ $# = 0 ] || [[ " $* " == *" real "* ]]; then
   python -m http.server $P --bind 127.0.0.1 --directory "$LIVE" > /dev/null 2>&1 & WEB=$!
   L="$OUT/flightsnet_real"
   tc_server 300 120 ${L}_server.log --server --port $PORT $WORLD --flights-url http://127.0.0.1:$P/
-  tc_client 200 ${L}_O.log $WORLD --flights-url http://127.0.0.1:$P/ --flightsnet O --flightsteps 12 & O=$!
+  tc_client 200 ${L}_O.log $WORLD --flights-url http://127.0.0.1:$P/ --flightsnet O --flightsteps 4   # before the clients, not beside them: one Godot less in memory
   tc_client 200 ${L}_A.log --connect 127.0.0.1:$PORT --name FlightsA $WORLD --flightsnet A --flightsteps 9 & A=$!
   for _ in $(seq 1 200); do grep -q "flightsnet A\]" ${L}_A.log 2>/dev/null && break; kill -0 $A 2>/dev/null || break; guard_nap 0.5; done
   tc_client 200 ${L}_B.log --connect 127.0.0.1:$PORT --name FlightsB $WORLD --flightsnet B --flightsteps 4 & B=$!
-  wait $O $A $B; tc_stop
+  wait $A $B; tc_stop
   tc_ok 3 ${L}_O.log ${L}_A.log ${L}_B.log || fail=1
-  compare real 3 ${L}_server.log ${L}_A.log ${L}_B.log ${L}_O.log || fail=1
+  compare "real, offline" 3 ${L}_server.log ${L}_O.log || fail=1
+  compare real 3 ${L}_server.log ${L}_A.log ${L}_B.log || fail=1
   grep -q "^\[flightsboard\].*Live" ${L}_B.log || { echo "  no live flights reached B"; fail=1; }
 fi
 if [ $# = 0 ] || [[ " $* " == *" game "* ]]; then
