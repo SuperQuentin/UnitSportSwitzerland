@@ -56,6 +56,25 @@ public sealed class CrosswalkReachTests
         }
     }
 
+    [Fact]
+    public void A_crossing_between_two_junctions_goes_to_the_nearer_mouth_and_is_drawn_once()
+    {
+        // the north street meets an unlit cross street 40 m up: the crossing 22 m from the lit node is nearer the other node (18 m),
+        // but nearer the lit junction's mouth, its kerb being set far back by the six-lane road
+        var design = WideCrossroads(crossingAlong: 22);
+        design.Crossings[0].Kind = "marked";
+        design.Roads.Add(new DesignRoad { Id = "Q", Points = [new(300, 540), new(700, 540)], Class = "4m Strasse", Importance = "k_W", Owner = "Gemeinde", Highway = "residential", Sidewalk = "both" });
+        var build = DesignBuild.Run(design);
+        var tile = Assert.Single(build.RoadTiles);
+        var signal = Assert.Single(tile.Signals);
+        var arm = Assert.Single(signal.Plan.Arms, a => a.Pedestrians);
+        Assert.True(Math.Sin(arm.Heading) > 0.9, $"the lit junction's north arm has the crosswalk (heading {arm.Heading:F2})");
+        // one crosswalk on the link between the two junctions, not one from each
+        var onLink = tile.Paint.Where(p => p.Type == PaintType.YellowSolid && p.Shape == PaintShape.Triangles)
+            .Select(p => Centroid(p, tile.Id)).Where(c => Math.Abs(c.E - 500) < 10 && c.N > 505 && c.N < 535).ToList();
+        Assert.Single(onLink);
+    }
+
     /// <summary>A primitive's middle in the design's plane: metres east and north of the area's origin.</summary>
     private static (double E, double N) Centroid(RoadPaint p, TileId tile)
     {

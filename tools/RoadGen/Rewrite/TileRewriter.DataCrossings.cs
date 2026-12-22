@@ -25,6 +25,15 @@ public static partial class TileRewriter
     /// <summary>A crossing whose node lies within this of the mouth is drawn at the kerb ends; further out, where the node is.</summary>
     private const double CrossingAtKerb = 6.0;
 
+    /// <summary>The junction builder's ceiling on a trim (<see cref="JunctionOptions.MaxTrimAbsolute"/>).</summary>
+    private static readonly double TrimCeiling = new JunctionOptions().MaxTrimAbsolute;
+
+    /// <summary>
+    /// A link end's trim as a mouth to measure a crossing from (#2567): a trim at the builder's ceiling is no kerb line (two roads
+    /// meeting at a shallow angle, left merged as a gore), so that end is measured from its node.
+    /// </summary>
+    private static double MouthTrim(double trim) => trim >= TrimCeiling - 1e-6 ? 0 : trim;
+
     /// <summary>OSM's pedestrian crossings by TLM line (#700).</summary>
     internal sealed class CrossingNodes
     {
@@ -70,13 +79,14 @@ public static partial class TileRewriter
             bool atEnd = PriorityPlanner.EndAt(net, j, a) == LinkEnd.End;
             double m = key.FromM + source.AlongOf(atEnd ? source.Plan[^1] : source.Plan[0]);
             double length = source.AlongOf(source.Plan[^1]) - source.AlongOf(source.Plan[0]);
-            double farTrim = atEnd ? link.TrimStart : link.TrimEnd;   // the other end's junction stops the road there
+            // where each end's junction stops the road (the link's trims, so the two ends' tests mirror each other exactly)
+            double nearTrim = MouthTrim(atEnd ? link.TrimEnd : link.TrimStart), farTrim = MouthTrim(atEnd ? link.TrimStart : link.TrimEnd);
             double? best = null;
             foreach (var e in list)
             {
                 double d = atEnd ? m - e.Along : e.Along - m;   // out from the junction node along the arm
-                // from either mouth (#2567); a node belongs to the nearer one: on a short link, not to both junctions
-                double here = d - a.Trim, there = length - d - farTrim;
+                // from either mouth (#2567); a node belongs to the nearer one: on a short link, to one junction, never both
+                double here = d - nearTrim, there = length - d - farTrim;
                 if (d < -1 || here > CrossingReach || here > there || !unmarked && !Marked(e)) continue;
                 if (best is null || d < best) best = d;
             }
