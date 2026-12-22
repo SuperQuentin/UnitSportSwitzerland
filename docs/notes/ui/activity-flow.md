@@ -6,8 +6,9 @@ phone still held the input.
 ## The five steps
 
 1. **Choose**: quick menu, phone (Activities > "Host…"), invite or chat command. The menu stays while the player is in a lobby and
-   may be closed; `Ui/ActivityHud` then keeps one line at the top (name, joined, starts in, how to reopen: hold F2 / pad Back >
-   Activities, VR wrist menu > Activities).
+   may be closed; `Ui/ActivityHud` then keeps a small panel in the top right corner (name and joined, starts in, how to reopen: hold
+   F2 / pad Back > Activities, VR wrist menu > Activities), clear of the compass, speech bubbles, chat and item card (lower on touch,
+   under the top keys).
 2. **Starting**: when the *server's state* says the countdown runs (never on the button press, so a refused start leaves the menu
    open with the reason), `ActivityFlow.Starting(key)` closes what is open, for the opener and everyone who joined. The HUD line says
    "<name> starts in N" and how to see the controls (not over an activity that draws its own countdown: the paint arena's HUD).

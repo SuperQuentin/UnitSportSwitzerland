@@ -34,16 +34,15 @@ public partial class ActivityHud : CanvasLayer
         var root = new Control { Theme = UiTheme.Get(), MouseFilter = Control.MouseFilterEnum.Ignore };
         root.SetAnchorsPreset(Control.LayoutPreset.FullRect);
         AddChild(root);
-        // top centre, under the compass and a mode's own clock
-        var holder = new CenterContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
-        holder.SetAnchorsPreset(Control.LayoutPreset.TopWide);
-        holder.OffsetTop = 96;
-        holder.OffsetBottom = 140;
-        root.AddChild(holder);
-        _panel = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Ignore, Visible = false };
+        // the top right corner, clear of the compass, the speech bubbles over the players in front, the chat and the item card;
+        // one short line per fact so it stays narrower than the compass's margin. It grows left and down from the corner.
+        _panel = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Ignore, Visible = false, GrowHorizontal = Control.GrowDirection.Begin };
         _panel.AddThemeStyleboxOverride("panel", UiTheme.GlassPanel(0.72f, 10, 10));
-        holder.AddChild(_panel);
+        _panel.SetAnchorsPreset(Control.LayoutPreset.TopRight);
+        _panel.OffsetLeft = _panel.OffsetRight = -16;
+        root.AddChild(_panel);
         _line = UiKit.Text("", UiTheme.FontBody, UiTheme.Text);
+        _line.HorizontalAlignment = HorizontalAlignment.Right;
         _panel.AddChild(_line);
         ActivityFlow.Resumed += Resume;
         ActivityFlow.YieldOther = o => { if (o is Control c && IsInstanceValid(c)) c.ReleaseFocus(); };
@@ -79,12 +78,13 @@ public partial class ActivityHud : CanvasLayer
         _shown = now;
         _shownPad = pad;
         _panel.Visible = now != null;
+        _panel.OffsetTop = _panel.OffsetBottom = TouchControls.Shown ? 80 : 16;   // under the touch layout's top keys
         if (now is not { } w) return;
         string name = ActivityFlow.Find(w.Key)!.Name;
         _line.Text = w.Starting
-            ? $"{name} starts in {Math.Max(0, w.Seconds)}  ·  {(XR.XrSession.Active ? "wrist menu › Controls" : InputHints.Label(PlayerInput.Help) + " shows the controls")}"
-            : $"{name} lobby  ·  {w.Joined} joined" + (w.Seconds >= 0 ? $"  ·  starts in {w.Seconds} s" : "  ·  waiting for the start")
-                + $"  ·  {(XR.XrSession.Active ? "wrist menu › Activities" : $"hold {InputHints.Label(PlayerInput.QuickMenu)} › Activities")}";
+            ? $"{name} starts in {Math.Max(0, w.Seconds)}\n{(XR.XrSession.Active ? "wrist menu › Controls" : InputHints.Label(PlayerInput.Help) + " shows the controls")}"
+            : $"{name} lobby  ·  {w.Joined} joined\n" + (w.Seconds >= 0 ? $"starts in {w.Seconds} s" : "waiting for the start")
+                + $"\n{(XR.XrSession.Active ? "wrist menu › Activities" : $"hold {InputHints.Label(PlayerInput.QuickMenu)} › Activities")}";
     }
 
     private static int Left(double until) => (int)Math.Ceiling(Math.Max(0, until - ClockSync.SimNow));
