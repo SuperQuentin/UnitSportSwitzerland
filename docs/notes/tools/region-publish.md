@@ -63,6 +63,8 @@ tools/publish-region.sh OUT LEAF_ROOT london [--dry-run]
   MapSetup --hrdem S,W,N,E --hrdem-out BOX_SOURCES                                    DTM and DSM, 3.5 GB here (it says so first)
   python tools/ontario_sources.py S,W,N,E BOX_SOURCES --odb-zip ODB_v3_ON_3.zip       ODB, OLC, ACI, OHN: a few MB
   ```
+  A new folder for each box: MapSetup names its files after the source tile and would overwrite another box's. The Ontario Hydro
+  Network's server cuts pages short without saying so (435 of 1,282 streams came), so the script asks by id and counts.
 - `publish-region.sh`: checks first and changes nothing on a failure (the manifest, the bundles, a plain lower-case name,
   no bundle already in the leaf folder or another region), copies into `regions/NAME.incoming`, compares every file's
   SHA-256, then swaps, keeping the replaced copy as `NAME.pre-<stamp>`. The game reads it at its next start; an earth
