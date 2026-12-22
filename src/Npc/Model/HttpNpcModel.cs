@@ -28,7 +28,7 @@ public sealed class HttpNpcModel(Uri baseUrl, string model) : INpcModel
     private readonly Uri _chat = new(baseUrl, "chat/completions");
 
     // each request has its own timeout; a redirect would send the prompt somewhere nobody chose
-    private readonly HttpClient _http = new(new SocketsHttpHandler { AllowAutoRedirect = false, ConnectTimeout = TimeSpan.FromSeconds(3) })
+    private readonly HttpClient _http = new(new SocketsHttpHandler { AllowAutoRedirect = false, ConnectTimeout = TimeSpan.FromSeconds(3), PooledConnectionIdleTimeout = TimeSpan.FromSeconds(3) })
     {
         Timeout = System.Threading.Timeout.InfiniteTimeSpan,
     };
@@ -43,11 +43,17 @@ public sealed class HttpNpcModel(Uri baseUrl, string model) : INpcModel
         limit.CancelAfter(request.Timeout);
         try
         {
-            using var post = new HttpRequestMessage(HttpMethod.Post, _chat)
+            string body = Body(request, model);
+            // a pooled keep-alive connection the server closed meanwhile fails at once, before any byte of the reply: one new attempt on a fresh
+            // connection is safe then (nothing was streamed). Never after the headers: a stream that breaks off is the reply's problem.
+            HttpResponseMessage res;
+            for (int attempt = 0; ; attempt++)
             {
-                Content = new StringContent(Body(request, model), Encoding.UTF8, "application/json"),
-            };
-            using var res = await _http.SendAsync(post, HttpCompletionOption.ResponseHeadersRead, limit.Token).ConfigureAwait(false);
+                using var post = new HttpRequestMessage(HttpMethod.Post, _chat) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
+                try { res = await _http.SendAsync(post, HttpCompletionOption.ResponseHeadersRead, limit.Token).ConfigureAwait(false); break; }
+                catch (HttpRequestException) when (attempt == 0 && !limit.IsCancellationRequested) { }
+            }
+            using var _res = res;
             if (!res.IsSuccessStatusCode) return new(NpcReplyState.BadReply, "", $"the model server answered {(int)res.StatusCode}");
             using var stream = await res.Content.ReadAsStreamAsync(limit.Token).ConfigureAwait(false);
             return await Read(stream, request.Schema != null, onText, limit.Token).ConfigureAwait(false);

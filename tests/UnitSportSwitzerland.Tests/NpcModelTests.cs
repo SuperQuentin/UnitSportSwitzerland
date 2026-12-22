@@ -125,6 +125,35 @@ public class NpcModelTests
     }
 
     [Fact]
+    public async Task AConnectionTheServerClosedIsRetriedOnceBeforeAnyByte()
+    {
+        int seen = 0;
+        using var server = new Server(async w =>
+        {
+            // the first connection is dropped after its request was read, as a stale keep-alive one is; the next one is answered
+            if (Interlocked.Increment(ref seen) == 1) throw new IOException("closed");
+            await Head(w);
+            await Piece(w, "Hi");
+            await Piece(w, null, "stop");
+            await w.WriteAsync("data: [DONE]\n\n");
+        });
+        using var model = Model(server);
+        var reply = await model.Ask(Hello);
+        Assert.Equal((NpcReplyState.Ok, "Hi"), (reply.State, reply.Text));
+        Assert.Equal(2, seen);
+    }
+
+    [Fact]
+    public async Task AConnectionThatIsAlwaysClosedIsTriedTwiceAndIsUnavailable()
+    {
+        int seen = 0;
+        using var server = new Server(_ => { Interlocked.Increment(ref seen); throw new IOException("closed"); });
+        using var model = Model(server);
+        Assert.Equal(NpcReplyState.Unavailable, (await model.Ask(Hello)).State);
+        Assert.Equal(2, seen);
+    }
+
+    [Fact]
     public async Task ASlowReplyTimesOut()
     {
         using var server = new Server(async w => { await Head(w); await Piece(w, "Gr"); await Task.Delay(TimeSpan.FromSeconds(30)); });
