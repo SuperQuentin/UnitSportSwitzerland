@@ -74,7 +74,7 @@ public static class WhisperTranscriber
             var (detected, words) = WhisperJson.Parse(await File.ReadAllBytesAsync(output + ".json", ct));
             var kept = WhisperJson.Filter(detected, words, samples, Rate, config.VocalGate, config.Languages);
             counts?.Invoke(kept.Length, words.Count - kept.Length);
-            return new LyricTranscript { Model = Model, Language = detected, Words = kept };
+            return new LyricTranscript { Model = Model, Language = detected, Words = kept, Gate = config.VocalGate, Languages = config.Languages };
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {

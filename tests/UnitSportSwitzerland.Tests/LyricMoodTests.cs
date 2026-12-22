@@ -19,15 +19,17 @@ public class LyricMoodTests
 
     private static LyricWord W(float t0, float t1, string text = "la") => new(t0, t1, text);
 
+    private static float[][] V(params float[] xs) => xs.Select(x => new[] { x, 0f }).ToArray();
+
     [Fact]
-    public void ProjectionPutsNeutralAtZeroAndThePolesAtOne()
+    public void ProjectionPutsNeutralAtZeroAndOneDeviationPastAPolesMeanAtOne()
     {
-        // the neutral centroid is not the poles' midpoint
-        var p = new AxisProjection(new[] { 1f, 0f }, new[] { -1f, 0f }, new[] { 0.5f, 3f });
+        // positive anchors 1 and 3 (mean 2, deviation 1), negative -1 and -1 (no spread); neutral is not the midpoint
+        var p = new AxisProjection(V(1f, 3f), V(-1f, -1f), new[] { 0.5f, 3f });
         Assert.Equal(0f, p.Score(new[] { 0.5f, 7f }), 5);
-        Assert.Equal(1f, p.Score(new[] { 1f, 0f }), 5);
+        Assert.Equal(1f, p.Score(new[] { 3f, 0f }), 5);
+        Assert.Equal(0.6f, p.Score(new[] { 2f, 0f }), 5);       // the centroid no longer saturates
         Assert.Equal(-1f, p.Score(new[] { -1f, 0f }), 5);
-        Assert.Equal(0.5f, p.Score(new[] { 0.75f, 0f }), 5);
         Assert.Equal(-0.5f, p.Score(new[] { -0.25f, 0f }), 5);
         Assert.Equal(1f, p.Score(new[] { 9f, 0f }));
         Assert.Equal(-1f, p.Score(new[] { -9f, 0f }));
@@ -36,13 +38,34 @@ public class LyricMoodTests
     [Fact]
     public void ProjectionGuardsDegeneratePolesAndAFarNeutral()
     {
-        var same = new AxisProjection(new[] { 1f, 1f }, new[] { 1f, 1f }, new[] { 0f, 0f });
+        var same = new AxisProjection(V(1f), V(1f), new[] { 0f, 0f });
         Assert.Equal(0f, same.Score(new[] { 5f, -3f }));
         // neutral beyond the positive pole: zero is kept inside, the poles still read +-1
-        var outside = new AxisProjection(new[] { 1f, 0f }, new[] { -1f, 0f }, new[] { 4f, 0f });
+        var outside = new AxisProjection(V(1f), V(-1f), new[] { 4f, 0f });
         Assert.Equal(1f, outside.Score(new[] { 1f, 0f }), 5);
         Assert.Equal(-1f, outside.Score(new[] { -1f, 0f }), 5);
         Assert.Equal(0f, outside.Score(new[] { 0.8f, 0f }), 5);
+    }
+
+    [Fact]
+    public void ThresholdsRiseToTheNeutralAnchorsNinetyFifthPercentilePerSide()
+    {
+        // 40 neutral lines; on axis 0 three score +0.9 (over 5 %), one -0.9 (under), the rest 0.2
+        var neutral = Enumerable.Range(0, 40).Select(i => new[] { i < 3 ? 0.9f : i == 3 ? -0.9f : 0.2f, -0.7f, 0f, 0f }).ToArray();
+        var on = LyricScoring.Thresholds(Config, neutral);
+        Assert.Equal(new LyricThreshold(0.9f, 0.5f), on[0]);
+        Assert.Equal(new LyricThreshold(0.5f, 0.7f), on[1]);
+        Assert.Equal(new LyricThreshold(0.5f, 0.5f), on[2]);
+    }
+
+    [Fact]
+    public void EachSideHasItsOwnThresholdAndOff()
+    {
+        var on = new LyricThreshold(0.8f, 0.4f);
+        var times = new[] { 0f, 1f, 2f, 12f, 13f, 14f };
+        var scores = new[] { 0.7f, 0.7f, 0.7f, -0.5f, -0.3f, -0.45f };   // under the positive on; -0.3 is over the negative off 0.28
+        var e = Assert.Single(LyricScoring.AxisEvents(times, scores, 0, on, Config));
+        Assert.Equal((12f, 14f, false), (e.T0, e.T1, e.Positive));
     }
 
     [Fact]
@@ -81,7 +104,7 @@ public class LyricMoodTests
     }
 
     private static List<LyricEvent> Events(params (float T, float S)[] points) =>
-        LyricScoring.AxisEvents(points.Select(p => p.T).ToArray(), points.Select(p => p.S).ToArray(), 1, 0.5f, Config);
+        LyricScoring.AxisEvents(points.Select(p => p.T).ToArray(), points.Select(p => p.S).ToArray(), 1, new LyricThreshold(0.5f, 0.5f), Config);
 
     private static (float, float)[] Run(float from, float to, float score) =>
         Enumerable.Range(0, (int)((to - from) * 2) + 1).Select(i => (from + i * 0.5f, score)).ToArray();
@@ -190,18 +213,24 @@ public class LyricMoodTests
     }
 
     [Fact]
-    public void CacheIsReusedForTheSameModelAndLanguageOnly()
+    public void CacheIsReusedOnlyForTheSameModelLanguageGateAndAllowedLanguages()
     {
         string dir = Directory.CreateTempSubdirectory().FullName;
         try
         {
             string path = LyricCache.PathFor(Path.Combine(dir, "7.ogg"));
             Assert.EndsWith("7.lyr.json", path);
+            LyricCache.Save(path, new LyricTranscript { Model = "m", Language = "fr", Gate = 0.015f, Languages = new[] { "en", "it", "de", "fr" } });
+            Assert.NotNull(LyricCache.Load(path, "m", Config));
+            Assert.NotNull(LyricCache.Load(path, "m", Config, "fr"));
+            Assert.Null(LyricCache.Load(path, "m", Config, "de"));
+            Assert.Null(LyricCache.Load(path, "other", Config));
+            string text = ConfigText();
+            Assert.Null(LyricCache.Load(path, "m", LyricConfig.Parse(text.Replace("\"vocalGate\": 0.015", "\"vocalGate\": 0.02"))));
+            Assert.Null(LyricCache.Load(path, "m", LyricConfig.Parse(text.Replace("[\"fr\", \"de\", \"it\", \"en\"]", "[\"fr\", \"de\"]"))));
+            // written before the two were stored
             LyricCache.Save(path, new LyricTranscript { Model = "m", Language = "fr" });
-            Assert.NotNull(LyricCache.Load(path, "m"));
-            Assert.NotNull(LyricCache.Load(path, "m", "fr"));
-            Assert.Null(LyricCache.Load(path, "m", "de"));
-            Assert.Null(LyricCache.Load(path, "other"));
+            Assert.Null(LyricCache.Load(path, "m", Config));
         }
         finally { Directory.Delete(dir, true); }
     }
@@ -216,8 +245,8 @@ public class LyricMoodTests
             var c = LyricConfig.Parse(ConfigText());
             Assert.Equal(LyricConfig.AxisNames, c.Axes.Select(a => a.Name));
             foreach (var set in c.Axes.SelectMany(a => new[] { a.Positive, a.Negative }))
-                Assert.All(LyricConfig.AnchorLanguages, l => Assert.InRange(set[l].Length, 6, 8));
-            Assert.All(LyricConfig.AnchorLanguages, l => Assert.InRange(c.Neutral[l].Length, 6, 10));
+                Assert.All(LyricConfig.AnchorLanguages, l => Assert.True(set[l].Length >= 4));
+            Assert.All(LyricConfig.AnchorLanguages, l => Assert.True(c.Neutral[l].Length >= 8));
             Assert.Equal((6, 3f, 0.7f, 0.015f), (c.WindowWords, c.WindowSeconds, c.OffRatio, c.VocalGate));
             Assert.Equal(new[] { "fr", "de", "it", "en" }, c.Languages);
         }

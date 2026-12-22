@@ -17,6 +17,10 @@ public sealed class LyricTranscript
     public int Version { get; set; } = CurrentVersion;
     public string Model { get; set; } = "";
     public string Language { get; set; } = "";
+
+    /// <summary>The vocal gate and allowed languages that filtered <see cref="Words"/>: other ones need the audio again.</summary>
+    public float Gate { get; set; }
+    public string[] Languages { get; set; } = Array.Empty<string>();
     public LyricWord[] Words { get; set; } = Array.Empty<LyricWord>();
 
     public string ToJson() => JsonSerializer.Serialize(this);
@@ -27,7 +31,7 @@ public sealed class LyricTranscript
         try
         {
             var t = JsonSerializer.Deserialize<LyricTranscript>(json);
-            return t is { Version: CurrentVersion, Words: not null, Model: not null, Language: not null } ? t : null;
+            return t is { Version: CurrentVersion, Words: not null, Model: not null, Language: not null, Languages: not null } ? t : null;
         }
         catch (JsonException) { return null; }
     }

@@ -45,7 +45,7 @@ public static class LyricTable
         Directory.CreateDirectory(dir);
         string name = Path.GetFileNameWithoutExtension(what);
         string cache = LyricCache.PathFor(what, dir), language = CmdArgs.Value("--lyriclang") ?? "auto";
-        var transcript = LyricCache.Load(cache, WhisperTranscriber.Model, language);
+        var transcript = LyricCache.Load(cache, WhisperTranscriber.Model, config, language);
         if (transcript == null)
         {
             watch.Restart();
@@ -62,6 +62,7 @@ public static class LyricTable
         var s = LyricScoring.Run(transcript.Words, scorer, config, CancellationToken.None);
         GD.Print(FormattableString.Invariant(
             $"[lyrictable] {name}: language {transcript.Language}, {s.Windows.Length} window(s), model load {load:F1} s, scoring {watch.Elapsed.TotalSeconds:F1} s ({scorer.Name}, config {config.Hash(scorer.Name)})"));
+        GD.Print("[lyrictable] " + On(config, s.On));
         WriteCsv(Path.Combine(dir, name + ".csv"), config, s);
 
         if (s.Windows.Length > 0)
@@ -75,6 +76,9 @@ public static class LyricTable
                 $"[lyrictable]   {e.T0,6:F1}..{e.T1,6:F1} s {config.Axes[e.Axis].Name} {(e.Positive ? "+" : "-")} {e.Intensity}"));
         return true;
     }
+
+    private static string On(LyricConfig config, LyricThreshold[] on) => "on: " + string.Join("  ",
+        config.Axes.Select((a, i) => FormattableString.Invariant($"{a.Name} +{on[i].Positive:F2} -{on[i].Negative:F2}")));
 
     private static string Stats(float[][] scores, int axis)
     {
@@ -131,30 +135,61 @@ public static class LyricTable
         "the box is made of cardboard", "the meeting is on Tuesday",
     };
 
+    // the second held-out set: opposite pairs and lines in a lyric's register, written before the scale and
+    // neutral calibration and never edited since. Not anchors, and no anchor may be a near-copy.
+    private static readonly (int Axis, string Positive, string Negative)[] HeldOutPairs =
+    {
+        (0, "mon sourire ne me quitte plus", "j'ai envie de pleurer toute la journée"),
+        (0, "heute lacht mir die ganze Welt", "ich kann nicht aufhören zu weinen"),
+        (1, "resta con me, sei tutto per me", "vattene, non ti sopporto più"),
+        (1, "you are the one I cherish", "get out before I lose my temper"),
+        (2, "alziamo il volume, stanotte si esplode", "chiudo gli occhi, tutto tace"),
+        (2, "the whole crowd is roaring and jumping", "drifting gently off to sleep"),
+        (3, "attends, c'est toi, je rêve", "les heures passent et rien ne change"),
+        (3, "wer hätte das je gedacht", "ich gähne, hier passiert einfach nichts"),
+    };
+
+    private static readonly string[] HeldOutNeutral =
+    {
+        "je marche le long du quai", "tu passes devant la boulangerie", "on prend la route vers le nord",
+        "ich zieh die Jacke an und geh", "wir fahren an den Feldern vorbei", "das Licht im Flur geht an",
+        "cammino fino alla fermata", "metto le chiavi nella tasca", "il treno passa oltre il ponte",
+        "I pour the coffee in the morning", "we walk along the railway line", "she opens the window and looks out",
+    };
+
     private const string Negation = "je ne suis pas content";
 
     private static bool Check(ILyricScorer scorer, LyricConfig config)
     {
         float[] Score(string text) => scorer.Score(new[] { text }, CancellationToken.None)[0];
-        var failures = new List<string>();
-        foreach (var (axis, positive, negative) in Pairs)
-        {
-            float p = Score(positive)[axis], n = Score(negative)[axis];
-            bool ok = p > 0f && n < 0f;
-            string line = FormattableString.Invariant($"{config.Axes[axis].Name}: {p,5:+0.00;-0.00;0.00} '{positive}' / {n,5:+0.00;-0.00;0.00} '{negative}'");
-            GD.Print($"[lyrictable] {(ok ? "ok  " : "FAIL")} {line}");
-            if (!ok) failures.Add(line);
-        }
-        foreach (string text in Neutral)
-        {
-            var scores = Score(text);
-            bool ok = Enumerable.Range(0, scores.Length).All(a => Math.Abs(scores[a]) < config.Axes[a].On);
-            string line = $"neutral '{text}': {Axes(config, scores)}";
-            GD.Print($"[lyrictable] {(ok ? "ok  " : "FAIL")} {line}");
-            if (!ok) failures.Add(line);
-        }
+        var on = LyricScoring.Thresholds(config, scorer, CancellationToken.None);
+        GD.Print("[lyrictable] " + On(config, on));
+        int failed = CheckSet("set 1", Pairs, Neutral, Score, config, on) + CheckSet("set 2", HeldOutPairs, HeldOutNeutral, Score, config, on);
         GD.Print($"[lyrictable] info negation '{Negation}': {Axes(config, Score(Negation))}");
-        GD.Print($"[lyrictable] {Pairs.Length} pair(s), {Neutral.Length} neutral sentence(s), {failures.Count} failed");
-        return failures.Count == 0;
+        return failed == 0;
+    }
+
+    /// <summary>One set's failures: a pair that does not lean both ways, a neutral line that reaches a threshold.</summary>
+    private static int CheckSet(string name, (int Axis, string Positive, string Negative)[] pairs, string[] neutral,
+        Func<string, float[]> score, LyricConfig config, LyricThreshold[] on)
+    {
+        int badPairs = 0, badNeutral = 0;
+        foreach (var (axis, positive, negative) in pairs)
+        {
+            float p = score(positive)[axis], n = score(negative)[axis];
+            bool ok = p > 0f && n < 0f;
+            GD.Print(FormattableString.Invariant(
+                $"[lyrictable] {(ok ? "ok  " : "FAIL")} {name} {config.Axes[axis].Name}: {p,5:+0.00;-0.00;0.00} '{positive}' / {n,5:+0.00;-0.00;0.00} '{negative}'"));
+            if (!ok) badPairs++;
+        }
+        foreach (string text in neutral)
+        {
+            var scores = score(text);
+            bool ok = Enumerable.Range(0, scores.Length).All(a => scores[a] < on[a].Positive && -scores[a] < on[a].Negative);
+            GD.Print($"[lyrictable] {(ok ? "ok  " : "FAIL")} {name} neutral '{text}': {Axes(config, scores)}");
+            if (!ok) badNeutral++;
+        }
+        GD.Print($"[lyrictable] {name}: {badPairs}/{pairs.Length} pair(s) failed, {badNeutral}/{neutral.Length} neutral failed");
+        return badPairs + badNeutral;
     }
 }

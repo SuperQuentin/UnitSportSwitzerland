@@ -76,12 +76,28 @@ cache in `test_output/lyrics/`), `--lyrictable text:"..."`, `--lyrictable check`
 
 - **Whisper flags: `-mc 0`.** Without it one bad 30 s window silences the rest: the same rap stem, one 16-bit step
   apart, gave 367 words or 38 (223 with `-mc 0`). Feed it the decoder's own samples.
-- **Neutral is zero at the neutral anchors' projection** (`AxisProjection`), not the poles' midpoint.
+- **Neutral is zero at the neutral anchors' projection** (`AxisProjection`), not the poles' midpoint. The neutral
+  anchors are half prose, half lyric-register lines.
+- **+1/-1 is mean + 1 standard deviation of that pole's anchors**, not its centroid (which every short sentence reached).
+- **Threshold**: per axis and side, config `on` raised to the 95th percentile of the neutral anchors' scores
+  (`LyricScoring.Thresholds`); `off` = `offRatio` x that. Today it engages once (`excitement_calm` +0.53).
+- **Cache miss** also when the vocal gate or the allowed languages differ from the transcript's.
+- The scoring maths has a version in the scorer's name (`EmbeddingLyricScorer.Algorithm`), so in the config hash: bump it
+  when the maths changes.
 - **Language** is one a file (whisper-cli): outside fr/de/it/en the transcript is empty.
 - **Loop rule**: 4+ back-to-back repeats at equal intervals are dropped only where under half the stretch is above
   the gate.
 
-Measured (Dec 22 2026, loaded machine, 3 whisper threads): ASR 64-109 s for 130-160 s songs, scoring ~1 s,
-peak 1.3 GB. Check: 16/16 sentence pairs lean right; 2/8 neutral sentences fail on `surprise_boredom` (-0.68,
--0.80). Open: short sentences saturate at +-1; sung songs sit at +0.3..0.4 on three axes, so positive events
-dominate; the neutral anchors and thresholds are not tuned yet.
+Measured (Dec 22 2026, loaded machine, 3 whisper threads): ASR 48-247 s a song, scoring 1-8 s, peak 1.3 GB.
+
+`--lyrictable check` (two held-out sets, never anchors; do not edit them to pass):
+
+| | pairs | neutral lines |
+|---|---|---|
+| set 1 (prose neutrals), before -> after calibration | 16/16 -> 16/16 | 6/8 -> 8/8 |
+| set 2 (lyric register), before -> after | 7/8 -> 7/8 | 1/12 -> 6/12 |
+
+Still failing: "bored" yawning German line leans surprised (+0.27); neutral lyric lines read excited (up to +0.68)
+or bored (down to -0.74). Over 8 sung CDs, per-song median of the smoothed score: joy 0.00, love -0.06,
+excitement +0.27 (positive on 8/8, events +17 -0), surprise +0.08. So `excitement_calm` is still one-sided; a
+song's own mean is deliberately not subtracted. mpnet (not fetched here) is worth comparing on set 2.

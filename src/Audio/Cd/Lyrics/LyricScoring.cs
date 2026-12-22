@@ -14,28 +14,39 @@ public readonly record struct LyricWindow(float T0, float T1, string Text)
 
 /// <summary>
 /// An axis in embedding space: along positive centroid - negative centroid, zero where the neutral
-/// sentences project (not the poles' midpoint: neutral text scored +0.43 with it), each side scaled so
-/// its pole centroid is +1 or -1. Pure.
+/// sentences project (not the poles' midpoint: neutral text scored +0.43 with it). +1 and -1 are one
+/// standard deviation past the mean of that pole's own anchors: at the centroid, any short sentence near
+/// the average anchor saturated. Pure.
 /// </summary>
 public sealed class AxisProjection
 {
-    private const float Edge = 0.1f;   // neutral is kept this share of the poles' distance inside them
+    private const float Edge = 0.1f;   // neutral is kept this share of the centroids' distance inside them
 
     private readonly float[] _axis;
     private readonly float _zero, _up, _down;
 
-    public AxisProjection(float[] positive, float[] negative, float[] neutral)
+    public AxisProjection(IReadOnlyList<float[]> positive, IReadOnlyList<float[]> negative, float[] neutral)
     {
-        _axis = new float[positive.Length];
+        var pos = Centroid(positive);
+        var neg = Centroid(negative);
+        _axis = new float[pos.Length];
         double n = 0;
-        for (int i = 0; i < _axis.Length; i++) { _axis[i] = positive[i] - negative[i]; n += _axis[i] * _axis[i]; }
+        for (int i = 0; i < _axis.Length; i++) { _axis[i] = pos[i] - neg[i]; n += _axis[i] * _axis[i]; }
         n = Math.Sqrt(n);
         if (n < 1e-6) { Array.Clear(_axis); return; }   // the poles are the same: everything is neutral
         for (int i = 0; i < _axis.Length; i++) _axis[i] /= (float)n;
-        float a = Dot(positive), b = Dot(negative), margin = Edge * (a - b);
+        float a = Dot(pos), b = Dot(neg), margin = Edge * (a - b);
         _zero = Math.Clamp(Dot(neutral), b + margin, a - margin);
-        _up = a - _zero;
-        _down = _zero - b;
+        _up = Reach(positive, 1f, margin);
+        _down = Reach(negative, -1f, margin);
+    }
+
+    public static float[] Centroid(IReadOnlyList<float[]> vectors)
+    {
+        var mean = new float[vectors[0].Length];
+        foreach (var v in vectors)
+            for (int i = 0; i < mean.Length; i++) mean[i] += v[i] / vectors.Count;
+        return mean;
     }
 
     public float Score(float[] v)
@@ -43,6 +54,15 @@ public sealed class AxisProjection
         if (_up <= 0f) return 0f;
         float p = Dot(v) - _zero;
         return Math.Clamp(p >= 0f ? p / _up : p / _down, -1f, 1f);
+    }
+
+    /// <summary>Mean + standard deviation of a pole's anchors, measured from zero towards that pole.</summary>
+    private float Reach(IReadOnlyList<float[]> anchors, float side, float least)
+    {
+        var p = anchors.Select(v => side * (Dot(v) - _zero)).ToArray();
+        float mean = p.Average();
+        float deviation = MathF.Sqrt(p.Sum(x => (x - mean) * (x - mean)) / p.Length);
+        return Math.Max(mean + deviation, least);
     }
 
     private float Dot(float[] v)
@@ -53,8 +73,11 @@ public sealed class AxisProjection
     }
 }
 
+/// <summary>The scores that start an event on each side of an axis, both positive numbers.</summary>
+public readonly record struct LyricThreshold(float Positive, float Negative);
+
 /// <summary>A song's windows, their raw and smoothed scores (window x axis) and the events.</summary>
-public sealed record LyricScores(LyricWindow[] Windows, float[][] Raw, float[][] Smoothed, LyricEvent[] Events);
+public sealed record LyricScores(LyricWindow[] Windows, float[][] Raw, float[][] Smoothed, LyricEvent[] Events, LyricThreshold[] On);
 
 /// <summary>The pure maths from words to events (#2552): windows, smoothing, events.</summary>
 public static class LyricScoring
@@ -107,26 +130,44 @@ public static class LyricScoring
     }
 
     /// <summary>
-    /// The events of one axis from its smoothed scores: on at <paramref name="on"/>, off below
+    /// Per axis and side, the config's threshold raised to the 95th percentile of what the neutral anchors
+    /// (window x axis) score on that side: what says nothing should rarely start an event.
+    /// </summary>
+    public static LyricThreshold[] Thresholds(LyricConfig config, IReadOnlyList<float[]> neutral) =>
+        config.Axes.Select((axis, a) =>
+        {
+            float Floor(float side)
+            {
+                var sorted = neutral.Select(n => Math.Max(0f, side * n[a])).OrderBy(v => v).ToArray();
+                return sorted.Length == 0 ? axis.On : Math.Max(axis.On, sorted[(int)Math.Ceiling(0.95 * sorted.Length) - 1]);
+            }
+            return new LyricThreshold(Floor(1f), Floor(-1f));
+        }).ToArray();
+
+    /// <summary>The effective thresholds of a scorer on this config's neutral anchors.</summary>
+    public static LyricThreshold[] Thresholds(LyricConfig config, ILyricScorer scorer, CancellationToken ct) =>
+        Thresholds(config, scorer.Score(LyricConfig.AnchorLanguages.SelectMany(l => config.Neutral[l]).ToArray(), ct));
+
+    /// <summary>
+    /// The events of one axis from its smoothed scores: on at its side of <paramref name="on"/>, off below
     /// <see cref="LyricConfig.OffRatio"/> of it (or across a silence); close events of the same pole merged,
     /// short ones dropped, and nothing within the cooldown after the one before.
     /// </summary>
     public static List<LyricEvent> AxisEvents(IReadOnlyList<float> times, IReadOnlyList<float> scores,
-        byte axis, float on, LyricConfig config)
+        byte axis, LyricThreshold on, LyricConfig config)
     {
         var found = new List<(float T0, float T1, bool Positive, float Peak)>();
-        float off = on * config.OffRatio;
         bool active = false, positive = false;
         float t0 = 0f, t1 = 0f, peak = 0f;
         for (int i = 0; i < times.Count; i++)
         {
             float s = scores[i];
-            if (active && ((positive ? s : -s) < off || times[i] - t1 > config.WindowSeconds))
+            if (active && ((positive ? s : -s) < config.OffRatio * (positive ? on.Positive : on.Negative) || times[i] - t1 > config.WindowSeconds))
             {
                 found.Add((t0, t1, positive, peak));
                 active = false;
             }
-            if (!active && Math.Abs(s) >= on) { active = true; positive = s > 0f; t0 = times[i]; peak = 0f; }
+            if (!active && (s >= on.Positive || -s >= on.Negative)) { active = true; positive = s > 0f; t0 = times[i]; peak = 0f; }
             if (active) { t1 = times[i]; peak = Math.Max(peak, Math.Abs(s)); }
         }
         if (active) found.Add((t0, t1, positive, peak));
@@ -157,12 +198,13 @@ public static class LyricScoring
         var times = windows.Select(w => w.Time).ToArray();
         var smoothed = windows.Select(_ => new float[config.Axes.Length]).ToArray();
         var events = new List<LyricEvent>();
+        var on = Thresholds(config, scorer, ct);
         for (int a = 0; a < config.Axes.Length; a++)
         {
             var s = Smooth(times, raw.Select(r => r[a]).ToArray(), config.SmoothingSeconds);
             for (int i = 0; i < s.Length; i++) smoothed[i][a] = s[i];
-            events.AddRange(AxisEvents(times, s, (byte)a, config.Axes[a].On, config));
+            events.AddRange(AxisEvents(times, s, (byte)a, on[a], config));
         }
-        return new LyricScores(windows, raw, smoothed, events.OrderBy(e => e.T0).ThenBy(e => e.Axis).ToArray());
+        return new LyricScores(windows, raw, smoothed, events.OrderBy(e => e.T0).ThenBy(e => e.Axis).ToArray(), on);
     }
 }

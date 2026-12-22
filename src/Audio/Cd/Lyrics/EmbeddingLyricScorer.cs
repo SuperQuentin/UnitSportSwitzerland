@@ -17,6 +17,8 @@ namespace UnitSport.Audio.Cd.Lyrics;
 public sealed class EmbeddingLyricScorer : ILyricScorer
 {
     public const string Default = "minilm";
+    /// <summary>Bump when the scoring maths changes: it is in <see cref="Name"/>, so in the config hash.</summary>
+    private const int Algorithm = 2;
     private const int Batch = 8, MaxTokens = 128;
     private const long PadId = 1;   // XLM-R; masked anyway
 
@@ -37,7 +39,7 @@ public sealed class EmbeddingLyricScorer : ILyricScorer
 
     private EmbeddingLyricScorer(LyricConfig config, string model, string onnx, string tokens, CancellationToken ct)
     {
-        Name = "embed-" + model;
+        Name = $"embed-{model}-v{Algorithm}";
         using (var s = File.OpenRead(tokens))
             _tokenizer = SentencePieceTokenizer.CreateFromTokenizerJson(s, addBeginningOfSentence: true, addEndOfSentence: true);
         // few threads: more were slower on short windows (spike)
@@ -50,16 +52,10 @@ public sealed class EmbeddingLyricScorer : ILyricScorer
         _session = new InferenceSession(onnx, options);
         try
         {
-            float[] Centroid(IReadOnlyDictionary<string, string[]> phrases)
-            {
-                var all = Embed(LyricConfig.AnchorLanguages.SelectMany(l => phrases[l]).ToArray(), ct);
-                var mean = new float[all[0].Length];
-                foreach (var v in all)
-                    for (int i = 0; i < mean.Length; i++) mean[i] += v[i] / all.Length;
-                return mean;
-            }
-            var neutral = Centroid(config.Neutral);
-            _axes = config.Axes.Select(a => new AxisProjection(Centroid(a.Positive), Centroid(a.Negative), neutral)).ToArray();
+            float[][] Anchors(IReadOnlyDictionary<string, string[]> phrases) =>
+                Embed(LyricConfig.AnchorLanguages.SelectMany(l => phrases[l]).ToArray(), ct);
+            var neutral = AxisProjection.Centroid(Anchors(config.Neutral));
+            _axes = config.Axes.Select(a => new AxisProjection(Anchors(a.Positive), Anchors(a.Negative), neutral)).ToArray();
         }
         catch { _session.Dispose(); throw; }
     }

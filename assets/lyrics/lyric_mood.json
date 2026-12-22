@@ -74,9 +74,13 @@
     }
   ],
   "neutral": {
-    "fr": ["la porte est fermée", "il est trois heures", "je prends le bus", "la voiture est grise", "il habite au deuxième étage", "voici un verre d'eau", "le bureau ouvre lundi", "c'est à côté de la gare"],
-    "de": ["die Tür ist zu", "es ist drei Uhr", "ich nehme den Bus", "das Auto ist grau", "er wohnt im zweiten Stock", "hier ist ein Glas Wasser", "das Büro öffnet am Montag", "es ist neben dem Bahnhof"],
-    "it": ["la porta è chiusa", "sono le tre", "prendo l'autobus", "la macchina è grigia", "abita al secondo piano", "ecco un bicchiere d'acqua", "l'ufficio apre lunedì", "è vicino alla stazione"],
-    "en": ["the door is closed", "it is three o'clock", "I take the bus", "the car is grey", "he lives on the second floor", "here is a glass of water", "the office opens on Monday", "it's next to the station"]
+    "fr": ["la porte est fermée", "il est trois heures", "je prends le bus", "la voiture est grise", "il habite au deuxième étage", "voici un verre d'eau", "le bureau ouvre lundi", "c'est à côté de la gare",
+           "le soleil se couche derrière les toits", "j'écris ton nom sur un bout de papier", "on se retrouve à la sortie", "la pluie tombe sur le jardin", "tu poses ton manteau sur la chaise", "je compte les pas dans l'escalier", "le téléphone sonne à midi", "nous voilà au bord de l'eau"],
+    "de": ["die Tür ist zu", "es ist drei Uhr", "ich nehme den Bus", "das Auto ist grau", "er wohnt im zweiten Stock", "hier ist ein Glas Wasser", "das Büro öffnet am Montag", "es ist neben dem Bahnhof",
+           "die Sonne sinkt hinter die Dächer", "ich schreib deinen Namen auf ein Blatt", "wir treffen uns am Ausgang", "der Regen fällt auf den Garten", "du legst deinen Mantel auf den Stuhl", "ich zähle die Stufen im Treppenhaus", "das Telefon klingelt um zwölf", "da stehen wir am Ufer"],
+    "it": ["la porta è chiusa", "sono le tre", "prendo l'autobus", "la macchina è grigia", "abita al secondo piano", "ecco un bicchiere d'acqua", "l'ufficio apre lunedì", "è vicino alla stazione",
+           "il sole scende dietro i tetti", "scrivo il tuo nome su un foglio", "ci vediamo all'uscita", "la pioggia cade sul giardino", "posi il cappotto sulla sedia", "conto i gradini delle scale", "il telefono squilla a mezzogiorno", "eccoci in riva all'acqua"],
+    "en": ["the door is closed", "it is three o'clock", "I take the bus", "the car is grey", "he lives on the second floor", "here is a glass of water", "the office opens on Monday", "it's next to the station",
+           "the sun goes down behind the roofs", "I write your name on a piece of paper", "we meet by the exit", "the rain falls on the garden", "you leave your coat on the chair", "I count the steps on the stairs", "the phone rings at noon", "here we are by the water"]
   }
 }
