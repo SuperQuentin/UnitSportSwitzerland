@@ -1,0 +1,41 @@
+namespace UnitSport.Airports.Terminal;
+
+/// <summary>
+/// The numbers a terminal is sized by: published design practice (IATA's Airport Development Reference Manual service
+/// level "optimum", ICAO Annex 9's 45 min for an international arrival, FAA AC 150/5360-13A), rounded. Rules' numbers, never one airport's.
+/// </summary>
+public static class TerminalNorms
+{
+    /// <summary>Of an aircraft's seats, how many are taken.</summary>
+    public const float LoadFactor = 0.85f;
+    /// <summary>Of a flight's passengers, how many start here (the rest connect).</summary>
+    public const float Originating = 0.85f;
+
+    // ---- area per peak-hour passenger, m² (waiting time x space, plus the way through) ----
+    public const float CheckInArea = 1.5f, ArrivalsArea = 1.1f, SecurityArea = 0.9f, ReclaimArea = 1.2f, BaggageArea = 0.8f, StaffArea = 0.5f;
+    /// <summary>A gate's lounge: 1.5 m² a seat for the passengers of its flight.</summary>
+    public const float LoungeArea = 1.5f;
+    public const float RetailArea = 1.1f;
+
+    // ---- processing, passengers an hour ----
+    public const float PerDesk = 40, PerKiosk = 45, PerLane = 160, PerBooth = 60, PerEGate = 120;
+    /// <summary>Of the passengers, how many use a desk or a bag drop, and a kiosk.</summary>
+    public const float DeskShare = 0.45f, KioskShare = 0.4f;
+
+    // ---- sizes, metres ----
+    public const float DeskPitch = 1.9f, DeskDepth = 3.2f, DeskHeight = 1.1f;
+    public const float LanePitch = 4.6f, LaneLength = 12f, LaneShort = 8f;
+    public const float BoothPitch = 2.4f, EGatePitch = 1.6f;
+    public const float BeltWidth = 5.4f, BeltPitch = 15f;
+    public const float SeatPitch = 0.6f, SeatRowPitch = 3.2f;
+    public const float EntranceWidth = 4.2f;
+    /// <summary>An escalator climbs at 30° with a flat step at both ends; its machine's width.</summary>
+    public const float EscalatorSlope = 1.732f, EscalatorFlat = 0.8f, EscalatorWidth = 1.6f, StairsWidth = 2.4f;
+    /// <summary>Slab between two floors, metres.</summary>
+    public const float Slab = 0.6f;
+
+    /// <summary>Turnarounds an hour of a stand by its aircraft's seats: a narrowbody an hour, a long-haul one two and a half.</summary>
+    public static float TurnsPerHour(int seats) => seats switch { < 60 => 1.4f, < 240 => 1f, < 330 => 0.6f, _ => 0.4f };
+
+    public static float EscalatorRun(float rise) => rise * EscalatorSlope + 2 * EscalatorFlat;
+}
