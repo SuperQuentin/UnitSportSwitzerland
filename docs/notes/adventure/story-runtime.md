@@ -17,6 +17,7 @@ The main story (`docs/plans/main-story.md`) runs on the quest engine: a story mi
 | `StoryService.Client.cs` | the next points, the client's cues (`StoryHooks`), the stubs | yes |
 | `StoryRides.cs` | what a body rides, as `category/Name` | yes |
 | `StoryMarkers.cs` | the map overlay (next points, the running mission's area) | yes |
+| `StoryScene.cs`, `StoryDialogue.cs`, `StorySpeech.cs`, `Babble.cs`, `StoryService.Dialogue.cs` | the dialogue: `story-dialogue` | see there |
 | `StoryCheck.cs`, `StoryNetProbe.cs` | `--storycheck`, `--storynet` | yes |
 
 `src/Core/ServerWorld.Story.cs` and `ClientWorld.Story.cs` wire the hooks (names, parties, the hour, rides).
@@ -60,9 +61,9 @@ The story's step kinds (all `Plan = "story"`):
 
 ## Hooks for the next steps of #2393
 
-- **Dialogue (step 3)** sets `StoryHooks.Talk = cue => ...` (client): play the scene `((TalkStep)cue.Step).Scene` with the
-  cast, then `cue.Done()`. A choice in a conversation is a `ChoiceStep` after it (`StoryHooks.Choice`, `cue.Done(option)`).
-  `cue.Host` says whether this player leads; `cue.With` names the others.
+- **Dialogue (step 3, #2564, built: `story-dialogue`)** plays `StoryHooks.Talk` and `StoryHooks.Choice`: scenes with their own choices and
+  flags, checked by the server beat by beat. `cue.Host` says whether this player leads; `cue.With` names the others. `cue.Live` is false once
+  the story has left the step (stop playing it), `cue.Retry()` has it cued again.
 - **Cutscenes (step 4)** set `StoryHooks.Cutscene`: play `((CutsceneStep)cue.Step).Cutscene` on every client in the attempt,
   `cue.Done()` at its end or skip.
 - Until a hook is set, a stub completes the cue after a moment (Talk and Cutscene at once, Choice with `Picked`), so a
