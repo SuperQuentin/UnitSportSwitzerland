@@ -455,6 +455,30 @@ public sealed class VillageDressingTests
         Assert.InRange(pieces, 0, whole + 4);
     }
 
+    [Fact]
+    public void ATownDoorGetsAWayOnlyOnABank()
+    {
+        // ATownIsLeftAlone's blocks of flats; a house among them (x 326, front z 489) with a side door 7 m from the street
+        var list = new List<(Building, Plot)>();
+        for (int i = 0; i < 16; i++)
+            for (int j = 0; j < 16; j++)
+            {
+                bool flats = (i + j) % 4 != 0;
+                list.Add(House(list.Count, 300 + i * 26, 300 + j * 26, flats ? BuildingKind.Apartment : BuildingKind.House, w: 20, d: 14, h: flats ? 16 : 8));
+            }
+        int house = 1 * 16 + 7;
+        var doors = new List<EdgeDoor> { new(house, new Vector2(326, 489), new Vector2(0, 1), 0, 1.0f, Vehicle: false, Main: false, Linked: false) };
+        var input = Input(list, Street(500)) with { Doors = doors };
+        Assert.Equal(Settlement.Town, VillageSense.Of(SettlementMap.For(input.Tile, Tile), new Vector2(326, 489)));
+        // paved to its walls on level ground: nothing
+        Assert.DoesNotContain(VillagePlan.Plan(input), i => i.Building == house);
+        // on a bank steeper than S28's (grass there): its way, and no forecourt
+        var bank = VillagePlan.Plan(input with { Ground = p => (p.Y - 489f) * 0.3f }).Where(i => i.Building == house).ToList();
+        Assert.NotEmpty(bank);
+        Assert.Contains(bank, i => i.Kind == DressKind.Steps);
+        Assert.DoesNotContain(bank, i => i.Kind == DressKind.Drive && (i.Variant & 4095) == (int)MathF.Round(VillagePlan.ForecourtDepth * 100));
+    }
+
     // ---- the overhead layer (#2278) ----------------------------------------------------------------------------------------
 
     /// <summary>Sixty main doors along a street at z 490, facing it, of one use and place, their buildings <paramref name="top"/> m high.</summary>

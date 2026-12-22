@@ -107,11 +107,13 @@ public static partial class VillagePlan
                 if (d.Building < 0 || d.Building >= input.Tile.Buildings.Count) continue;
                 var kind = input.Tile.Buildings[d.Building].Kind;
                 if (!Edged(d.Building) && kind != BuildingKind.Agricultural) continue;
-                if (placeOf(d.At) == Settlement.Town) continue;
                 var o = d.Out.Normalized();
+                // a town is paved to its walls but on its banks (#2532: steeper than BankSlope is grass): a town door gets a way only there
+                bool town = placeOf(d.At) == Settlement.Town;
+                if (town && Grade(d.At + o * 2f) <= VillageGround.BankSlope) continue;
                 bool asphalt = U(d.Building, SaltDrive) < 0.3f;
                 float start = WayStart;
-                if (d.Main && Edged(d.Building) && Forecourt(d, o, asphalt, ways)) start = ForecourtDepth;
+                if (!town && d.Main && Edged(d.Building) && Forecourt(d, o, asphalt, ways)) start = ForecourtDepth;
                 var from = d.At + o * start;
                 // at the street already (a door on the pavement): nothing to lay
                 if (ways.Edge(from, carriageway: true) < 0.3f) { _served.Add(di); continue; }
@@ -129,6 +131,15 @@ public static partial class VillagePlan
                 if (Cross(from, dir, len) is { } t)
                     gaps.Add((from + dir * t, Gate * 0.5f, d, Covered(from + dir * t)));
             }
+        }
+
+        /// <summary>The ground's steepest grade at a point, from the ground a metre to either side each way.</summary>
+        private float Grade(Vector2 p)
+        {
+            float gx = (G(p + new Vector2(1, 0)) - G(p - new Vector2(1, 0))) * 0.5f;
+            float gz = (G(p + new Vector2(0, 1)) - G(p - new Vector2(0, 1))) * 0.5f;
+            float g = MathF.Sqrt(gx * gx + gz * gz);
+            return float.IsNaN(g) ? 0 : g;
         }
 
         /// <summary>Whether a straight way from <paramref name="from"/> is clear: of buildings, of frontage laid outside a gap.</summary>
