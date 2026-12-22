@@ -161,6 +161,26 @@ public static class UiKit
         return b;
     }
 
+    /// <summary>The panel a talk is held in (a giver's dialogue, the story's): glass, bottom centre, growing upwards, hidden until opened.</summary>
+    public static PanelContainer TalkPanel(float width)
+    {
+        var p = new PanelContainer { Theme = UiTheme.Get(), Visible = false, CustomMinimumSize = new Vector2(width, 0) };
+        p.AddThemeStyleboxOverride("panel", UiTheme.GlassPanel(0.82f, 12, 10));
+        p.SetAnchorsPreset(Control.LayoutPreset.CenterBottom);
+        p.GrowHorizontal = Control.GrowDirection.Both;
+        p.GrowVertical = Control.GrowDirection.Begin;
+        p.OffsetBottom = -96;
+        return p;
+    }
+
+    /// <summary>One answer in a talk panel: a full-width button, its words at the left.</summary>
+    public static Button Answer(string text, bool primary = false)
+    {
+        var b = Button(text, primary);
+        b.Alignment = HorizontalAlignment.Left;
+        return b;
+    }
+
     /// <summary>A square button that is only an icon (edit, remove, star…), with a tooltip.</summary>
     public static Button IconButton(Texture2D icon, string tooltip, int size = 34)
     {
