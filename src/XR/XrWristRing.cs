@@ -70,7 +70,7 @@ internal sealed partial class XrWristRing : Node3D
             new("Inventory", OnFootOnly, _ => Tap(PlayerInput.Inventory)),
             new("Map", Always, _ => Tap(PlayerInput.Teleport)),
             new("Phone", OnFootOnly, _ => Tap(PlayerInput.Phone)),
-            new("Hand map", OnFootOnly, _ => _rig.ToggleHandMap()),
+            new("3D map", OnFootOnly, _ => _rig.ToggleHandMap()),
             new("Recentre", Always, _ => _rig.Recentre()),
             new("Controls", Always, _ => Tap(PlayerInput.Help)),
             new("More…", Always, p => _list.Open(p)),

@@ -7,6 +7,18 @@ Something to retest over and over belongs in the playtest suite instead (`tools/
 
 Format: `- [ ] what to do → what should happen` under the feature's heading, with its PR.
 
+## The phone's hologram map (PR [#2553](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2553), [#1827](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/1827))
+
+On real tiles, Cartoon, in a window (`--goto Grindelwald`):
+- [ ] Phone › Map, press H (or the bar's 3D) → the phone lies flat, the camera tips over your shoulder onto the relief in about 0.3 s, no slow dolly; H again → the flat map
+- [ ] Real mouse: drag across the relief → it turns, a window's width is about 1.5 turns, the feel is neither twitchy nor sluggish; the wheel zooms about the point under the pointer, a notch is half a step; a click picks the nearest place or a spot, its card follows it; Travel → the curtain, then you are there
+- [ ] Walk with WASD while it is up → the body walks, the hologram stays over the phone without shaking
+- [ ] A real pad: right stick x turns, y zooms (and does not turn the view), D-pad moves, A picks then travels, X centres on you, Y back to the flat map, B back
+- [ ] Zoom in to the two closest steps at Grindelwald (about 11 and 4 km across) → ridges, gullies and the valley floor show, the contour lines spread up the walls, no smooth bowl; the first step in may take half a second to sharpen (the tiles are read). Heights stay ×3 at every zoom (the owner's choice)
+- [ ] PS1 and Realistic (`--style ps1`, `--style realistic`) → still reads as a relief; a fursuit (`--fursuit fox`, also bear, dog, bunny) → the relief stands a little ahead of the phone, about the size it is without a suit, the head at most at the picture's edge
+- [ ] Headset: the Map app on the phone in the left hand → the hologram stands 20 cm over it; grip it with the right hand and go round → it turns with the hand; grip and move the hands apart → it zooms; touch the relief with the right index → a place is picked, the glass says "Travel to …", its tap travels; the glass's Hologram button turns it off
+- [ ] Headset: the wrist ring's *3D map* and the wrist menu's *3D map over your phone* → the phone opens on the Map with the hologram
+- [ ] Touch (an Android phone): the glass's Hologram button; one finger turns, two pinch, a tap picks, the card's Travel goes
 ## Touch UI ([#2173](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2173))
 
 On a real phone, landscape (the PR was only checked on desktop `--mobile`).
@@ -1542,7 +1554,7 @@ A windowed offline game on real terrain with the adventure on. `--worldevent cow
 
 ## Teleport on foot lands outside buildings ([#1342](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/1342))
 
-- [ ] On foot, click a house in a dense town on the adventure map (and the XR hand map, `/goto` onto a footprint) → you land on the nearest open ground beside it, never inside; the travel curtain lifts only once you stand there.
+- [ ] On foot, click a house in a dense town on the adventure map (and the phone's hologram, `/goto` onto a footprint) → you land on the nearest open ground beside it, never inside; the travel curtain lifts only once you stand there.
 - [ ] Teleport into a forest → you end up in the nearest clearing (up to 150 m); is that acceptable?
 
 ## City main-thread hot spots ([#1345](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/1345))
@@ -2139,6 +2151,23 @@ The London leaves rebuilt with #2242 (`--cube-roads --cube-osm ...`, then `--cub
 - [ ] Start the game once that is up, then look in `user://news` → the index and the cantons' packs are there; start again offline → no error, same packs
 - [ ] With a free `NEWS_OTD_KEY` → the log says "siri ok" with some facts; compare three lines with the real disruptions
 
+## Phone and eyes: a real reflection, blinks, breathing hands, the trip's black (PR [#2419](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2419), [#2400](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2400))
+
+In a fursuit with big round or pie eyes (fox, dog, bear, bunny), by day, desktop:
+- [ ] Open the phone on Home, third and first person → the phone, both forearms and the landscape in the shoulder-side eye, the phone upright and ~15 % of the eye, no sleeve over a tile; the screen reads the right way round
+- [ ] Look at the hands, sleeves and the phone's rim in the eye → as crisp as the screen's text, no purple edge; the landscape behind is softly blurred, no rings at the rim
+- [ ] Open it in a place with mountains in front (Lavaux, Rigi viewpoints) → sky, mountains and ground still told apart in the blur round the upper rim; colours like the direct view
+- [ ] Watch the eye for 30 s → it blinks, the lid covers the reflection; a click during a blink still works; the hands rise and sink a few millimetres, calmer with the cursor on the screen; nothing moves with Reduce motion on
+- [ ] Walk and turn with the phone open → the hands glide; does the landscape in the eye step (it is filmed at 15 Hz)?
+- [ ] Travel from the phone in a suit, third person → the lens goes slowly on into the eye, the pupil closes over the picture, black; at the new place it comes out of the eye with the new landscape in it, sharp (no phone, no blur), round the head and back behind you, no phone in hand; does it feel smooth, is any part too fast?
+- [ ] The same without a suit, from Home (camera over the shoulder) and from the Map → the lens first swings round to the face, then into the eye; out as above
+- [ ] First person without a suit → your lids close to black and open on the new place; in a suit it goes into the eye and the lids open at the end
+- [ ] With dark glasses, a Fasnacht mask → it stops just before the face and goes black
+- [ ] Travel standing close to a wall, in a narrow street, on a steep slope, and to such places → the swing does not go through anything
+- [ ] Esc at any moment before the black, on the pad B → the lens goes back the way it came; after the black nothing happens
+- [ ] Settings, Reduce motion → plain fades
+- [ ] On a touch phone → the Cancel button is there about a second, then the lens leaves from the square view; how does that look?
+- [ ] A bulky coat: look at how the arms sit in it in the reflection
 ## Shooting ranges: targets, butts, aprons ([#2407](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2407), stage 2)
 
 - [ ] Walk to the 300 m / 50 m / 25 m facility at LV95 2559500,1186000 in Cartoon and PS1: a row of numbered target frames with a timber butt behind them stands at each range, and on the far side a pad with mats (300 m, 50 m) or tables (25 m), a canopy, numbers hung under it and a red flag
@@ -2307,3 +2336,10 @@ Needs road tiles rewritten with the v10 overlay. D: has none yet; Saillon and He
 - [ ] Walk Saillon's bourg (`--at 2580430,1113400`) → its lanes are setts from end to end, junctions included, with no asphalt cap between two sett lanes
 - [ ] Hermance's pedestrian streets (`--at 2507795,1128660`) → paving stones; the asphalt streets around them stay asphalt
 - [ ] Compare with `--no-osm-surface` at the same spots → only the ground differs
+
+## London's two-way left-turn lanes (PR [#2520](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2520), [#2516](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2516))
+
+In a window, Cartoon, `--date 2027-07-15 --time 13`, the test region's Ontario zone (World: Traffic lights region, `--at 2913500,1327400`) and London after a rebuild (Oxford St W at 42.983151,-81.294945):
+- [ ] Walk or drive along the stroad → a flat centre lane with a solid yellow line on the through lanes' side and a broken yellow one on its own side, each edge; pairs of left arrows pointing opposite ways
+- [ ] Drive toward the lights in it → it becomes the left-turn pocket with no hatched lead-in and no jog in the kerbs; a left arrow in the pocket
+- [ ] Watch traffic at ON-J34 with `--traffic 150` → cars turning left wait in the pocket and turn; nobody drives through along the centre lane mid-block

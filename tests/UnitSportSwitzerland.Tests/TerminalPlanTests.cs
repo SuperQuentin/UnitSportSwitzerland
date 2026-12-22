@@ -1,0 +1,179 @@
+using Godot;
+using UnitSport.Airports.Terminal;
+using Xunit;
+using AccessTo = UnitSport.Airports.Terminal.Access;
+
+namespace UnitSport.Tests;
+
+/// <summary>The airport terminal planner (#2579): the same rules hold for every outline, real or made up.</summary>
+public class TerminalPlanTests
+{
+    private static TerminalPlan Plan(TerminalInput input)
+    {
+        var plan = TerminalPlanner.Plan(input, out string why);
+        Assert.True(plan != null, $"{input.Key}: {why}");
+        return plan!;
+    }
+
+    private static TerminalInput Real(string name) => TerminalSamples.Read(Path.Combine(AppContext.BaseDirectory, "fixtures", "airports", name + ".txt"));
+
+    public static IEnumerable<object[]> RealOnes() => new[] { "yxu", "gva-t1", "gva-east", "gva-sat30", "zrh-e", "zrh-b", "zrh-asc" }.Select(n => new object[] { n });
+    public static IEnumerable<object[]> Seeds() => Enumerable.Range(0, 8).Select(k => new object[] { k });
+
+    private static void Sound(TerminalInput input)
+    {
+        var plan = Plan(input);
+        var problems = TerminalCheck.Problems(plan);
+        Assert.True(problems.Count == 0, $"{input.Key}: {string.Join("; ", problems.Take(8))}");
+        Assert.True(TerminalCheck.Used(plan) > 0.93f, $"{input.Key}: only {TerminalCheck.Used(plan):P0} of the floor has a use");
+        // every stand is served by a gate, every gate by a door in the building's outside wall
+        Assert.Equal(input.Stands.Count, plan.Gates.Count);
+        foreach (var g in plan.Gates)
+        {
+            var d = plan.Doors[g.Door];
+            Assert.True(d.Kind is DoorKind.Gate or DoorKind.Apron && d.To == TerminalDoor.Outside);
+            Assert.True(plan.Outline.EdgeDistance(d.At) < 0.05f, $"{input.Key}: gate {g.Ref} is not in the outside wall");
+            Assert.True(plan.Anchors.Any(a => a.Kind is AnchorKind.BridgeDoor or AnchorKind.BusDoor && a.At.DistanceTo(d.At) < 0.01f));
+        }
+        // the shell is the outline, each floor of it once round
+        float round = plan.Outline.Edges().Sum(e => e.A.DistanceTo(e.B));
+        foreach (var level in plan.Levels.Where(l => !l.Mezzanine))
+        {
+            float shell = TerminalWall.Of(plan, level.Index).Where(w => w.Other == TerminalWall.Outside).Sum(w => w.Length);
+            Assert.True(Math.Abs(shell - round) < 0.02f * round, $"{input.Key} level {level.Index}: {shell:F1} m of outside wall, the outline has {round:F1}");
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(RealOnes))]
+    public void ARealOutlineMakesASoundPlan(string name) => Sound(Real(name));
+
+    // eight batches, so xunit runs them beside other classes' tests and one failure names its seeds
+    [Theory]
+    [MemberData(nameof(Seeds))]
+    public void AnyOutlineMakesASoundPlan(int batch)
+    {
+        Parallel.For(0, 5, new ParallelOptions { MaxDegreeOfParallelism = 3 }, i => Sound(TerminalSamples.Random(batch * 5 + i)));
+    }
+
+    [Fact]
+    public void TheSameInputGivesTheSamePlan()
+    {
+        var (a, b) = (Plan(Real("yxu")), Plan(Real("yxu")));
+        Assert.Equal(a.Doors, b.Doors);
+        Assert.Equal(a.Links, b.Links);
+        Assert.Equal(a.Anchors, b.Anchors);
+        Assert.Equal(a.Gates, b.Gates);
+        Assert.Equal(a.Zones.Select(z => (z.Kind, z.Access, z.Level, z.Room, z.Frame)), b.Zones.Select(z => (z.Kind, z.Access, z.Level, z.Room, z.Frame)));
+    }
+
+    [Fact]
+    public void AnAirportHasEveryStepOfTheJourney()
+    {
+        foreach (string name in new[] { "yxu", "gva-t1" })
+        {
+            var p = Plan(Real(name));
+            foreach (var kind in new[] { ZoneKind.CheckIn, ZoneKind.Security, ZoneKind.PassportOut, ZoneKind.PassportIn, ZoneKind.Reclaim, ZoneKind.Customs, ZoneKind.ArrivalsHall, ZoneKind.GateLounge, ZoneKind.DutyFree, ZoneKind.Shop, ZoneKind.Food, ZoneKind.Toilets, ZoneKind.TicketOffice, ZoneKind.CarRental, ZoneKind.BaggageHall, ZoneKind.Staff })
+                Assert.True(p.Zones.Any(z => z.Kind == kind), $"{name} has no {kind}");
+            foreach (var kind in new[] { AnchorKind.Desk, AnchorKind.BagDrop, AnchorKind.Kiosk, AnchorKind.Lane, AnchorKind.Queue, AnchorKind.Seat, AnchorKind.GateDesk, AnchorKind.GateReader, AnchorKind.Belt, AnchorKind.PassportBooth, AnchorKind.EGate, AnchorKind.Board, AnchorKind.Sign, AnchorKind.Speaker, AnchorKind.InfoDesk })
+                Assert.True(p.Of(kind).Any(), $"{name} has no {kind}");
+        }
+    }
+
+    [Fact]
+    public void TwoFloorsPutArrivalsUnderDepartures()
+    {
+        var p = Plan(Real("gva-t1"));
+        Assert.Equal(1, p.Zones.First(z => z.Kind == ZoneKind.CheckIn).Level);
+        Assert.Equal(0, p.Zones.First(z => z.Kind == ZoneKind.Reclaim).Level);
+        Assert.Equal(0, p.Zones.First(z => z.Kind == ZoneKind.ArrivalsHall).Level);
+        Assert.Contains(p.Links, l => l.Kind == LinkKind.Lift);
+        Assert.Contains(p.Links, l => l.Kind == LinkKind.EscalatorUp);
+        // a level's height leaves the headroom of the one below and its slab
+        for (int i = 1; i < p.Levels.Count; i++) Assert.True(p.Levels[i].Y >= 4, $"level {i} at {p.Levels[i].Y}");
+    }
+
+    [Fact]
+    public void WhereTheBorderIsCrossedFollowsTheCountry()
+    {
+        var geneva = Plan(Real("gva-t1"));
+        var london = Plan(Real("yxu"));
+        Assert.Equal(BorderRule.ControlThenLounge, geneva.Border);
+        Assert.Equal(BorderRule.ClaimFirst, london.Border);
+        // Schengen: from the passport check into the common lounge; North America: straight to reclaim
+        var back = geneva.Doors.Single(d => d.OneWay && geneva.Zones[d.From].Kind == ZoneKind.PassportIn);
+        Assert.Equal(AccessTo.Airside, geneva.Zones[back.To].Access);
+        var claim = london.Doors.Single(d => d.OneWay && london.Zones[d.From].Kind == ZoneKind.PassportIn);
+        Assert.Equal(ZoneKind.Reclaim, london.Zones[claim.To].Kind);
+    }
+
+    [Fact]
+    public void TheCheckSeesAWayRoundSecurity()
+    {
+        var p = Plan(Real("yxu"));
+        Assert.Empty(TerminalCheck.Problems(p));
+        // the arrivals' one-way doors made ordinary ones: the street walks in through customs and the reclaim hall
+        var open = p.Doors.Select(d => d with { OneWay = d.OneWay && p.Zones[d.From].Kind == ZoneKind.Security }).ToList();
+        var bad = new TerminalPlan { Key = "broken", Outline = p.Outline, Levels = p.Levels, Zones = p.Zones, Doors = open, Links = p.Links, Anchors = p.Anchors, Gates = p.Gates };
+        var found = TerminalCheck.Problems(bad);
+        Assert.Contains(found, s => s.Contains("round security"));
+        Assert.Contains(found, s => s.StartsWith("from reclaim back"));
+    }
+
+    [Fact]
+    public void AWalkGoesThroughSecurityAndComesOutThroughCustoms()
+    {
+        var p = Plan(Real("gva-t1"));
+        var walk = new TerminalWalk(p);
+        var door = p.Doors.First(d => d.Kind == DoorKind.Entrance);
+        var gate = p.Doors[p.Gates.First(g => g.Contact && g.Side == AccessTo.International).Door];
+        Vector2 In(TerminalDoor d) => d.At - d.Out * 0.9f;
+        var route = walk.From(door.Level, In(door)).Path(gate.Level, In(gate));
+        List<ZoneKind> Met(List<(int Level, Vector2 At)> way)
+        {
+            var o = new List<ZoneKind>();
+            for (int i = 0; i + 1 < way.Count; i++)
+                for (float t = 0; t <= 1; t += 0.05f)
+                    if (way[i].Level == way[i + 1].Level && p.ZoneAt(way[i].Level, way[i].At.Lerp(way[i + 1].At, t), patches: false) is >= 0 and var z && (o.Count == 0 || o[^1] != p.Zones[z].Kind)) o.Add(p.Zones[z].Kind);
+            return o;
+        }
+        var there = Met(route);
+        Assert.True(there.IndexOf(ZoneKind.Security) >= 0 && there.IndexOf(ZoneKind.PassportOut) > there.IndexOf(ZoneKind.Security), string.Join(" ", there));
+        var back = Met(walk.From(gate.Level, In(gate)).Path(door.Level, In(door)));
+        Assert.True(back.IndexOf(ZoneKind.Reclaim) > back.IndexOf(ZoneKind.PassportIn) && back.IndexOf(ZoneKind.Customs) > back.IndexOf(ZoneKind.Reclaim), string.Join(" ", back));
+        Assert.DoesNotContain(ZoneKind.Security, back);
+    }
+
+    [Fact]
+    public void CuttingARegionKeepsItsAreaAndItsHoles()
+    {
+        var r = new Region([new(0, 0), new(60, 0), new(60, 40), new(0, 40)], [[new(20, 15), new(30, 15), new(30, 25), new(20, 25)]]);
+        Assert.Equal(2300, r.Area, 1);
+        for (float x = 5; x < 60; x += 5.5f)
+        {
+            var (a, b) = (r.ClipHalf(new Vector2(1, 0), x), r.ClipHalf(new Vector2(-1, 0), -x));
+            Assert.Equal(2300, a.Sum(p => p.Area) + b.Sum(p => p.Area), 0);
+        }
+        // a cut through the courtyard along a slant, and a rectangle that leaves two parts
+        var n = new Vector2(1, 0.4f).Normalized();
+        Assert.Equal(2300, r.ClipHalf(n, 28).Sum(p => p.Area) + r.ClipHalf(-n, -28).Sum(p => p.Area), 0);
+        Assert.Equal(2, r.ClipRect(new Rect(22, 0, 28, 40)).Count);
+        Assert.Equal(2300, TriangleArea(r), 0);
+    }
+
+    private static float TriangleArea(Region r)
+    {
+        var t = r.Triangles();
+        float sum = 0;
+        for (int i = 0; i + 2 < t.Count; i += 3) sum += Math.Abs((t[i + 1] - t[i]).Cross(t[i + 2] - t[i])) / 2;
+        return sum;
+    }
+
+    [Fact]
+    public void ABuildingTooSmallStaysAnOrdinaryOne()
+    {
+        var hut = new TerminalInput { Key = "hut", Outline = [new(0, 0), new(12, 0), new(12, 9), new(0, 9)], RoofY = 5 };
+        Assert.Null(TerminalPlanner.Plan(hut, out string why));
+        Assert.NotEmpty(why);
+    }
+}
