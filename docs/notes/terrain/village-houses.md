@@ -28,7 +28,15 @@ mountains' looks (`regional-facades`, S3 and S11) were the only regional ones.
     Coinsins 6 to 4, Grens 5 to 4, Jussy 6 to 4. A survey like it belongs in every change of these rules (the PR of #2569
     has the probe's shape: each building's look, planes, neighbours, per village).
   - The rest: not `Big`, up to 3 storeys, under 16 m, at most 30 m long (`OldLongest`: longer is a row or a block).
-  - `ValaisStone`: any such house on the Valais floor.
+  - `ValaisStone`: any such house on the Valais floor. **S33 (#2572), its own rule (`Valais`)**: the valley's dense cores
+    read as a town's (Saillon CityCentre, Riddes CityResidential), so `Region` gives the valley to every class but an old
+    town, and `Valais` takes a house from before 1919 in a town-classed core (1950 in a village), up to 4 storeys, under
+    18 m (`ValaisTallest`), and rows up to 64 m (`ValaisLongest`: swissBUILDINGS3D joins a core's houses in one solid).
+    Dressed stone quoins up the corners (the run's length in place). A small old house (not flats, up to 3 storeys,
+    under 13 m, 20 m long) in three (`TimberShare`, by seed) is `ValaisTimber` (11): larch storeys over the stone ground
+    storey. The valley's barns and granaries (`ValaisFarm`, before 1980) take the side valleys' `Barn` and `Granary`
+    looks in `Pick`, a town-classed core too. Survey within 250 m, main and S33: Saillon 12 to 47 Valais looks (and 13
+    barns and granaries), Chamoson 49 to 59 (12), Riddes 70 to 112 (19); Hermance, Gy, Coinsins unchanged.
   - `OldVillage`: before 1919 (`OldBefore`) or of no year, anywhere else.
   - Newer houses keep the town facade; barns (`Agricultural`) are S27's (#2531).
 - **The farmhouse's split** (`Split`): dwelling at the end nearer the building's front door (or, with none, the end
