@@ -240,7 +240,11 @@ public partial class PaintManager
         view.AddChild(new DirectionalLight3D { ShadowEnabled = true, RotationDegrees = new Vector3(-52f, -35f, 0f) });
         view.AddChild(new Camera3D { Environment = ArenaNode.Sky(), Position = new Vector3(0, 40f, 50f), RotationDegrees = new Vector3(-35f, 0, 0), Current = true });
         foreach (var team in new[] { PaintTeam.A, PaintTeam.B })
-            view.AddChild(new MeshInstance3D { Mesh = new SphereMesh { Radius = 2f, Height = 4f }, MaterialOverride = PaintShots.Material(team), Position = new Vector3(team == PaintTeam.A ? -5f : 5f, 5f, 0) });
+        {
+            float x = team == PaintTeam.A ? -5f : 5f;
+            view.AddChild(new MeshInstance3D { Mesh = new SphereMesh { Radius = 2f, Height = 4f }, MaterialOverride = PaintShots.Material(team), Position = new Vector3(x, 5f, 0) });
+            view.AddChild(PaintBodyView.Sample(team, new Vector3(x, 8f, 0)));
+        }
         AddChild(view);
         GetTree().CreateTimer(1.0).Timeout += view.QueueFree;
     }

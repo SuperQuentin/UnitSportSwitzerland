@@ -64,6 +64,9 @@ public partial class FootPlayer
     public PaintArena.PaintTeam PaintKitTeam =>
         PaintMode?.Team ?? (PaintGhost && PaintArena.PaintPose.TryUnpack(PaintPoseBits, out var pose) ? pose.Team : PaintArena.PaintTeam.None);
 
+    /// <summary>The team kit the figure now drawn was built in (None outside a match).</summary>
+    public PaintArena.PaintTeam PaintKitBuilt => _visualKit;
+
     /// <summary>
     /// The team kit (#2408): in a match the jersey, shorts and helmet are the team's colours (orange for A, blue for B) over whatever the player chose, so a team reads at a glance from the
     /// front and the back; the shape (triangle or disc) is on the chest and the tank (<c>PaintBodyView</c>). The figure is rebuilt once when the kit changes, and again on leaving.

@@ -23,6 +23,7 @@ public sealed partial class PaintBodyView : Node3D
     private Node3D _marker = null!, _tank = null!, _marmot = null!;
     private MeshInstance3D _shield = null!, _badgeFront = null!, _badgeBack = null!;
     private MeshInstance3D _glow = null!, _liquid = null!, _bump = null!, _marmotLiquid = null!;
+    private MeshInstance3D _scarf = null!, _goggles = null!;   // on the marmot, in the team's colour
     private readonly Node3D[] _legs = new Node3D[4];
     private readonly MeshInstance3D[] _ripples = new MeshInstance3D[10];
     private readonly StandardMaterial3D[] _rippleMats = new StandardMaterial3D[10];
@@ -62,6 +63,33 @@ public sealed partial class PaintBodyView : Node3D
         return view;
     }
 
+    /// <summary>Every mesh and material a body of <paramref name="team"/> can show, side by side, for the lobby's prewarm to draw once (and so build and compile).</summary>
+    public static Node3D Sample(PaintTeam team, Vector3 at)
+    {
+        var set = new Node3D { Position = at };
+        var material = Adventure.Rewards.RewardMeshes.Material();
+        var paint = PaintShots.Material(team);
+        var marmot = Adventure.Rewards.MarmotMeshBuilder.Assemble();
+        PaintMeshes.Dress(marmot, team);
+        set.AddChild(marmot);
+        foreach (var (mesh, mat) in new (Mesh, Material)[]
+        {
+            (PaintMeshes.Marker(), material), (PaintMeshes.Tank(), material), (PaintMeshes.Liquid(), paint), (PaintMeshes.Blob(), paint),
+            (PaintMeshes.Bump(), paint), (PaintMeshes.Badge(team), paint), (PaintMeshes.Badge(team), RimMaterial()), (PaintMeshes.Shield(), PaintMeshes.ShieldMaterial(team)),
+            (PaintMeshes.Ripple(), RippleMaterial(team)), (PaintMeshes.Blob(), EyeMaterial(new Color(1f, 1f, 0.95f))),
+        })
+            set.AddChild(new MeshInstance3D { Mesh = mesh, MaterialOverride = mat });
+        return set;
+    }
+
+    private static StandardMaterial3D RimMaterial() => new() { AlbedoColor = new Color(0.97f, 0.97f, 0.95f), ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded };
+    private static StandardMaterial3D EyeMaterial(Color colour) => new() { AlbedoColor = colour, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded };
+    private static StandardMaterial3D RippleMaterial(PaintTeam team) => new()
+    {
+        AlbedoColor = PaintMeshes.RippleColour(team) with { A = 0.8f }, Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+        ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+    };
+
     /// <summary>Every colour changes to the team's (a body joining a team after it was drawn).</summary>
     public void SetTeam(PaintTeam team)
     {
@@ -72,9 +100,39 @@ public sealed partial class PaintBodyView : Node3D
         _liquid.MaterialOverride = mat;
         _marmotLiquid.MaterialOverride = mat;
         _bump.MaterialOverride = mat;
+        _scarf.Mesh = PaintMeshes.Scarf(team);
+        _goggles.Mesh = PaintMeshes.Goggles(team);
         _shield.MaterialOverride = PaintMeshes.ShieldMaterial(team);
         foreach (var b in new[] { _badgeFront, _badgeBack }) { b.Mesh = PaintMeshes.Badge(team); b.MaterialOverride = mat; }
     }
+
+    /// <summary>
+    /// What is wrong with the body as <paramref name="team"/>'s, empty when nothing (for the checks): the kit its figure was built in, the paint in the tank, and on the
+    /// marmot one scarf, one pair of goggles and the paint in the pack, all in that team's colour, with no other team's left behind.
+    /// </summary>
+    public string WrongDress(PaintTeam team)
+    {
+        var paint = PaintShots.Material(team);
+        var other = team == PaintTeam.B ? PaintTeam.A : PaintTeam.B;
+        int scarves = 0, goggles = 0, stale = 0;
+        foreach (var node in _body.FindChildren("*", "MeshInstance3D", true, false))
+        {
+            var mesh = ((MeshInstance3D)node).Mesh;
+            if (mesh == PaintMeshes.Scarf(team)) scarves++;
+            else if (mesh == PaintMeshes.Goggles(team)) goggles++;
+            else if (mesh == PaintMeshes.Scarf(other) || mesh == PaintMeshes.Goggles(other)) stale++;
+        }
+        var wrong = "";
+        if (_team != team) wrong += $" view team {_team};";
+        if (_body.PaintKitBuilt != team) wrong += $" figure kit {_body.PaintKitBuilt};";
+        if (scarves != 1 || goggles != 1 || stale != 0) wrong += $" {scarves} scarf, {goggles} goggles, {stale} of the other team;";
+        if (_marmotLiquid.MaterialOverride != paint || !_marmotLiquid.Visible) wrong += " the pack's paint;";
+        if (_liquid.MaterialOverride != paint || !_liquid.Visible || _liquid.Scale.Y < 0.99f) wrong += $" the tank's paint (level {_liquid.Scale.Y:F2});";
+        return wrong;
+    }
+
+    /// <summary>The tank is on the back of a standing body (for the checks).</summary>
+    public bool TankVisible => _tank.Visible;
 
     public override void _ExitTree()
     {
@@ -95,7 +153,7 @@ public sealed partial class PaintBodyView : Node3D
         _glow = new MeshInstance3D { Name = "ChargeGlow", Mesh = PaintMeshes.Blob(), MaterialOverride = team, Position = new Vector3(0f, 0.058f, -0.47f), Visible = false, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
         _marker.AddChild(_glow);
         _body.AddChild(_marker);
-        // on the back: the tank, its paint scaled by the level
+        // on the back: the tank, its paint scaled by the level (a remote body's level is not replicated: it shows full)
         _tank = new Node3D { Name = "PaintTank" };
         _tank.AddChild(new MeshInstance3D { Mesh = PaintMeshes.Tank(), MaterialOverride = material });
         _liquid = new MeshInstance3D { Name = "Paint", Mesh = PaintMeshes.Liquid(), MaterialOverride = team };
@@ -105,23 +163,18 @@ public sealed partial class PaintBodyView : Node3D
         _badgeFront = Badge("BadgeFront", _team, _body);
         _badgeBack = Badge("BadgeBack", _team, _tank);
         _badgeFront.Visible = _badgeBack.Visible = _remote;
-        // flat on the tank's rear face, small: the tank's own colour carries the team at a distance, the shape settles it up close
-        _badgeBack.Transform = new Transform3D(Basis.Identity.Scaled(new Vector3(BackBadgeSize, BackBadgeSize, 1f)), new Vector3(0f, 0.27f, 0.152f));
+        // a small plate hanging under the tank's foot, so it covers none of the paint level the cage shows
+        _badgeBack.Transform = new Transform3D(Basis.Identity.Scaled(new Vector3(BackBadgeSize, BackBadgeSize, 1f)), new Vector3(0f, -0.13f, 0.16f));
         // the protected spawn: a bubble round the body (its shader pulses by itself), hidden unless protected
         _shield = new MeshInstance3D { Name = "Shield", Mesh = PaintMeshes.Shield(), MaterialOverride = PaintMeshes.ShieldMaterial(_team), Visible = false, Position = new Vector3(0f, 0.95f, 0f), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
         _body.AddChild(_shield);
 
-        // the marmot, with goggles and a tiny tank
+        // the marmot, in its team's goggles, scarf and backpack
         _marmot = Adventure.Rewards.MarmotMeshBuilder.Assemble();
         _marmot.Name = "PaintMarmot";
         _marmot.Scale = Vector3.One * 1.35f;
         for (int i = 0; i < 4; i++) _legs[i] = _marmot.GetNode<Node3D>($"Leg{i}");
-        _marmot.GetNode<Node3D>("Head").AddChild(new MeshInstance3D { Mesh = PaintMeshes.Goggles(), MaterialOverride = material });
-        var small = new Node3D { Name = "Tank", Position = new Vector3(0, 0.2f, 0.07f), Rotation = new Vector3(Mathf.Pi / 2f - 0.15f, 0, 0), Scale = Vector3.One * 0.4f };
-        small.AddChild(new MeshInstance3D { Mesh = PaintMeshes.Tank(), MaterialOverride = material });
-        _marmotLiquid = new MeshInstance3D { Mesh = PaintMeshes.Liquid(), MaterialOverride = team };
-        small.AddChild(_marmotLiquid);
-        _marmot.AddChild(small);
+        (_scarf, _goggles, _marmotLiquid) = PaintMeshes.Dress(_marmot, _team);
         _marmot.Visible = false;
         _body.AddChild(_marmot);
 
@@ -133,19 +186,15 @@ public sealed partial class PaintBodyView : Node3D
         {
             var eye = new MeshInstance3D { Name = side < 0 ? "EyeL" : "EyeR", Mesh = PaintMeshes.Blob(), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
                 Position = new Vector3(side * 0.19f, 0.34f, -0.38f), Scale = Vector3.One * 0.22f,
-                MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(1f, 1f, 0.95f), ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded } };
+                MaterialOverride = EyeMaterial(new Color(1f, 1f, 0.95f)) };
             eye.AddChild(new MeshInstance3D { Mesh = PaintMeshes.Blob(), Position = new Vector3(0f, 0f, -0.34f), Scale = Vector3.One * 0.5f, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-                MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.05f, 0.05f, 0.08f), ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded } });
+                MaterialOverride = EyeMaterial(new Color(0.05f, 0.05f, 0.08f)) });
             _bump.AddChild(eye);
             _eyes[side < 0 ? 0 : 1] = eye;
         }
         for (int i = 0; i < _ripples.Length; i++)
         {
-            _rippleMats[i] = new StandardMaterial3D
-            {
-                AlbedoColor = PaintMeshes.RippleColour(_team) with { A = 0.8f }, Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, CullMode = BaseMaterial3D.CullModeEnum.Disabled,
-            };
+            _rippleMats[i] = RippleMaterial(_team);
             _ripples[i] = new MeshInstance3D { Name = $"Ripple{i}", Mesh = PaintMeshes.Ripple(), MaterialOverride = _rippleMats[i], Visible = false, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
             AddChild(_ripples[i]);
         }
@@ -161,7 +210,7 @@ public sealed partial class PaintBodyView : Node3D
         plate.AddChild(new MeshInstance3D
         {
             Name = "Rim", Mesh = PaintMeshes.Badge(team), Scale = new Vector3(1.14f, 1.14f, 1f), Position = new Vector3(0f, 0f, -0.012f), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-            MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.97f, 0.97f, 0.95f), ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded },
+            MaterialOverride = RimMaterial(),
         });
         parent.AddChild(plate);
         return plate;

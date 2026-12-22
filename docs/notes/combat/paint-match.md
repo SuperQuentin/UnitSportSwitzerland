@@ -7,6 +7,8 @@ bump and ripples in the team colour); splatted = nothing. What a swimmer hides i
 `NameTag`, `BodySteps` (also `Played`, for a check), `ChatBubbles` and `AdventureCompass.PeerAt` (null inside a match). `FarMarkers` is server-side and skips a body in interest
 (everyone of the match) and a withheld one. Enemy tags are never shown, a teammate's while its body is.
 
+**Their dress (#2408).** The view dresses the marmot with `PaintMeshes.Dress` (scarf, goggles, pack) in the pose's team and shows the open cage tank; `PaintBodyView.SetTeam` swaps the two meshes and the materials, so a late or changed team leaves nothing behind. The remote paint level is **not replicated**: a remote tank and pack always show full. The back badge is a plate under the tank's foot, clear of the level. `PaintBodyView.Sample` puts one of everything in the prewarm view. Check: `Colours` in the `match` phase (each team, marmot and standing, on a remote peer).
+
 **Server's word.** A pose may lie ("hidden in paint" over bare floor). `PaintMatch.ExposedMask` flags a seat whose Dive+InPaint pose the server's grid does not back for 0.4 s
 (`PaintRules.ExposedAfter`); it goes as event tag 4 on change and with each check. The client then draws a marmot and `EnemyAt` no longer skips it, so a forged bit buys nothing.
 
