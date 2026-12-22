@@ -81,6 +81,9 @@ public partial class PaintPlay : Node3D
     // the dive's pictures: seconds since going under and since popping up, the marmot's ease in off paint, the bump's lean into a turn
     private float _enterT = 9f, _popT = 9f, _marmotShow, _lean, _velYaw, _leanSign = 1f;
     private MeshInstance3D[] _eyes = new MeshInstance3D[2];
+    // the marmot's scarf, in the colour of the team it was last dressed for
+    private MeshInstance3D _scarf = null!;
+    private PaintTeam _scarfTeam;
     private bool _figureHidden;
     private AudioStreamPlayer[] _voices = new AudioStreamPlayer[8];
     private AudioStreamPlayer? _swim;
@@ -128,6 +131,9 @@ public partial class PaintPlay : Node3D
         _marmot.Scale = Vector3.One * 1.35f;
         for (int i = 0; i < 4; i++) _legs[i] = _marmot.GetNode<Node3D>($"Leg{i}");
         _marmot.GetNode<Node3D>("Head").AddChild(new MeshInstance3D { Mesh = PaintMeshes.Goggles(), MaterialOverride = material });
+        _scarfTeam = Team;
+        _scarf = new MeshInstance3D { Name = "Scarf", Mesh = PaintMeshes.Scarf(Team), MaterialOverride = material };
+        _marmot.AddChild(_scarf);
         var small = new Node3D { Name = "Tank", Position = new Vector3(0, 0.2f, 0.07f), Rotation = new Vector3(Mathf.Pi / 2f - 0.15f, 0, 0), Scale = Vector3.One * 0.4f };
         small.AddChild(new MeshInstance3D { Mesh = PaintMeshes.Tank(), MaterialOverride = material });
         _marmotLiquid = new MeshInstance3D { Mesh = PaintMeshes.Liquid(), MaterialOverride = PaintShots.Material(Team) };
@@ -483,6 +489,7 @@ public partial class PaintPlay : Node3D
             _marmotLiquid.Scale = _liquid.Scale;
             _marmotLiquid.Visible = _liquid.Visible;
         }
+        if (_scarfTeam != Team) _scarf.Mesh = PaintMeshes.Scarf(_scarfTeam = Team);
         if (_marmot.Visible) AnimateMarmot(dt, speed);
         SwimPictures(dt, inPaint, speed);
 

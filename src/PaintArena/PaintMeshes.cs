@@ -1,3 +1,4 @@
+using System;
 using Godot;
 using UnitSport.Avatar;
 using UnitSport.Core;
@@ -6,7 +7,7 @@ namespace UnitSport.PaintArena;
 
 /// <summary>
 /// The paint arena's small models (#2408), each built once and shared: the marker in the hands, the paint tank on the back and the
-/// paint in it (scaled by its level, a node, never rebuilt), the marmot's goggles, a swimmer's bump and ripple, a shot's blob and the practice
+/// paint in it (scaled by its level, a node, never rebuilt), the marmot's goggles and team scarf, a swimmer's bump and ripple, a shot's blob and the practice
 /// dummy. Authored facing +Z, feet on y = 0 (<see cref="MeshScratch"/> turns them to -Z). Vertex alpha 0 for the prop shader.
 /// The team colours (<see cref="Orange"/> for A, <see cref="Blue"/> for B) are the arena shader's, so a shot and the paint it leaves agree.
 /// </summary>
@@ -69,10 +70,93 @@ public static class PaintMeshes
     [Showcase("Paint", "Marmot goggles")]
     public static ArrayMesh Goggles() => _goggles ??= Build(s =>
     {
-        s.Box(new Vector3(0, 0.065f, 0.062f), new Vector3(0.158f, 0.03f, 0.152f), Strap);
+        s.Box(new Vector3(0, 0.065f, 0.058f), new Vector3(0.158f, 0.03f, 0.16f), Strap);
         foreach (float x in new[] { -0.04f, 0.04f })
             s.RoundedBox(new Vector3(x, 0.066f, 0.14f), new Vector3(0.05f, 0.05f, 0.02f), Orange with { A = 0 }, null, 3, 5);
     });
+
+    private static readonly ArrayMesh?[] _scarves = new ArrayMesh?[2];
+
+    /// <summary>
+    /// The marmot's scarf in its team's colour, in the marmot's own frame (not the head's): a thick roll round the neck with a
+    /// point on the chest, knotted at the nape, two tails on the back ending short of the little tank, and the team's shape on the knot in white (triangle A,
+    /// disc B). One mesh per team, built once.
+    /// </summary>
+    public static ArrayMesh Scarf(PaintTeam team) => _scarves[team == PaintTeam.B ? 1 : 0] ??= BuildScarf(team);
+
+    private static ArrayMesh BuildScarf(PaintTeam team)
+    {
+        var s = new MeshScratch();
+        Color main = TeamColour(team) with { A = 0 }, shade = main.Darkened(0.18f) with { A = 0 };
+        using (s.Smoothing(true))
+        {
+            // the roll: rings along a squarish loop round the shoulders, leaning back from under the chin to the nape
+            const int Around = 20, Sides = 10;
+            var rings = new Vector3[Around + 1][];
+            var colours = new Color[Sides];
+            System.Array.Fill(colours, main);
+            static float Squarish(float v) => MathF.Sign(v) * MathF.Pow(MathF.Abs(v), 0.65f);
+            static Vector3 Loop(float a) => new(0.117f * Squarish(MathF.Cos(a)), 0.166f + 0.094f * Squarish(MathF.Sin(a)), 0.172f - 0.022f * MathF.Sin(a));
+            var middle = new Vector3(0f, 0.166f, 0.172f);
+            for (int i = 0; i < Around; i++)
+            {
+                float a = Mathf.Tau * i / Around;
+                Vector3 at = Loop(a), along = (Loop(a + 0.05f) - Loop(a - 0.05f)).Normalized();
+                var outward = (at - middle).Slide(along).Normalized();
+                var side = along.Cross(outward);
+                rings[i] = new Vector3[Sides];
+                for (int j = 0; j < Sides; j++)
+                {
+                    float b = Mathf.Tau * j / Sides;
+                    rings[i][j] = at + outward * (0.026f * MathF.Cos(b)) + side * (0.033f * MathF.Sin(b));
+                }
+            }
+            rings[Around] = rings[0];
+            s.Loft(rings, colours, main, averaged: true);
+            // the bandana's point on the chest, under the chin
+            Vector3[] Bib(float z) => new[] { new Vector3(-0.092f, 0.15f, z), new Vector3(0.092f, 0.15f, z), new Vector3(0f, 0.058f, z) };
+            using (s.Smoothing(false)) s.Loft(new[] { Bib(0.19f), Bib(0.224f) }, new[] { main, main, main }, main);
+            // the two tails, splayed over the back, wider toward their ends
+            foreach (float x in new[] { -1f, 1f })
+            {
+                var path = new[] { new Vector3(0.015f * x, 0.274f, 0.125f), new Vector3(0.062f * x, 0.283f, 0.07f), new Vector3(0.112f * x, 0.262f, -0.012f) };
+                float[] half = { 0.018f, 0.03f, 0.042f };
+                var flat = new Vector3[3][];
+                for (int k = 0; k < 3; k++)
+                {
+                    var across = new Vector3(0.85f, -0.3f * x, 0.5f * x).Normalized() * half[k];
+                    var thick = Vector3.Up * 0.009f;
+                    flat[k] = new[] { path[k] - across - thick, path[k] + across - thick, path[k] + across + thick, path[k] - across + thick };
+                }
+                s.Loft(flat, new[] { shade, shade, shade, shade }, shade);
+            }
+            s.RoundedBox(new Vector3(0f, 0.273f, 0.136f), new Vector3(0.082f, 0.056f, 0.066f), main, null, 4, 6);
+        }
+        // the team's shape on the knot, its point forward: flat facets, so outside the smoothing (a triangle stays a triangle)
+        var white = White;
+        if (team == PaintTeam.B) s.Tube(new Vector3(0f, 0.294f, 0.136f), new Vector3(0f, 0.314f, 0.136f), 0.023f, white, 12);
+        else
+        {
+            Vector3[] Triangle(float y) => new[] { new Vector3(0f, y, 0.166f), new Vector3(-0.028f, y, 0.118f), new Vector3(0.028f, y, 0.118f) };
+            s.Loft(new[] { Triangle(0.294f), Triangle(0.314f) }, new[] { white, white, white }, white);
+        }
+        return s.Build();
+    }
+
+    /// <summary>The marmot as a team's player wears it: the guide's marmot with the goggles and the scarf.</summary>
+    [Showcase("Paint", "Marmot")]
+    private static System.Collections.Generic.IEnumerable<(string Name, System.Func<Node3D> Make)> Marmots()
+    {
+        foreach (var team in new[] { PaintTeam.A, PaintTeam.B })
+            yield return ($"team {team}", () =>
+            {
+                var marmot = Adventure.Rewards.MarmotMeshBuilder.Assemble();
+                var material = Adventure.Rewards.RewardMeshes.Material();
+                marmot.GetNode<Node3D>("Head").AddChild(new MeshInstance3D { Mesh = Goggles(), MaterialOverride = material });
+                marmot.AddChild(new MeshInstance3D { Mesh = Scarf(team), MaterialOverride = material });
+                return marmot;
+            });
+    }
 
     /// <summary>A shot in flight, or a droplet: a low-poly ball, 1 m across (scaled by its user), tinted by the team's material.</summary>
     [Showcase("Paint", "Paint blob")]
