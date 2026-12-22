@@ -176,4 +176,39 @@ public class TerminalPlanTests
         Assert.Null(TerminalPlanner.Plan(hut, out string why));
         Assert.NotEmpty(why);
     }
+
+    [Fact]
+    public void LongPiersHaveTravelatorsBothWays()
+    {
+        var plan = Plan(Real("zrh-e"));
+        var belts = plan.Links.Where(l => l.Kind == LinkKind.Travelator).ToList();
+        Assert.True(belts.Count >= 4);
+        Assert.Equal(0, belts.Count % 2);
+        foreach (var pair in belts.Chunk(2)) Assert.True(pair[0].Frame.AxisZ.Dot(pair[1].Frame.AxisZ) < -0.99f);
+        // a hall of a hundred metres and less is walked
+        Assert.DoesNotContain(Plan(Real("gva-sat30")).Links, l => l.Kind == LinkKind.Travelator);
+    }
+
+    [Fact]
+    public void ALiftStopsOnBothFloorsWithItsDoorsOpenAndNeverMovesWithThemOpen()
+    {
+        const float rise = 6.5f;
+        float period = TerminalMotion.LiftPeriod(rise);
+        bool low = false, high = false;
+        float before = TerminalMotion.Lift(0, rise, 1).Y;
+        for (double t = 0; t < period * 2; t += 0.05)
+        {
+            var (y, open) = TerminalMotion.Lift(t, rise, 1);
+            Assert.InRange(y, 0, rise);
+            Assert.InRange(open, 0, 1);
+            Assert.True(Math.Abs(y - before) < 0.05 * TerminalMotion.LiftSpeed * 1.6f, $"{y} after {before}");
+            if (open > 0) Assert.True(y == 0 || y == rise);
+            low |= open == 1 && y == 0;
+            high |= open == 1 && y == rise;
+            before = y;
+        }
+        Assert.True(low && high);
+        // and again the same a period later
+        Assert.InRange(TerminalMotion.Lift(12345.6 + period, rise, 2).Y - TerminalMotion.Lift(12345.6, rise, 2).Y, -0.01f, 0.01f);
+    }
 }

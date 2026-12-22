@@ -109,7 +109,7 @@ public sealed record TerminalLink(LinkKind Kind, int LowerLevel, int UpperLevel,
     public Vector2 Upper => Frame.Out(new Vector2(0, Kind == LinkKind.Lift ? -0.6f : Run + 0.6f));
     /// <summary>Which way it carries people: up, down or both.</summary>
     public bool CarriesUp => Kind is not LinkKind.EscalatorDown;
-    public bool CarriesDown => Kind is not LinkKind.EscalatorUp;
+    public bool CarriesDown => Kind is not (LinkKind.EscalatorUp or LinkKind.Travelator);
 }
 
 /// <summary>A gate: its number, the stand, its door and where its lounge is.</summary>
