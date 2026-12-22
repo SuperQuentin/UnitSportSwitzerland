@@ -118,6 +118,32 @@ public class StoryDialogueTests
     }
 
     [Fact]
+    public void A_way_back_past_a_question_that_may_not_be_asked_is_a_problem_and_never_hangs()
+    {
+        FlagCond[] k = [new FlagCond("k", Is: "yes")];
+        // the question itself has a condition
+        var hidden = S("t", L("edith", "a") with { Id = "a" }, Ask("edith", "?", O("out", to: End)) with { When = k }, L("edith", "b") with { Goto = "a" });
+        Assert.Contains("goes round", Assert.Single(hidden.Problems()));
+        // it stands, but none of its answers may be offered
+        var empty = S("u", L("edith", "a") with { Id = "a" }, Ask("edith", "?", O("out", to: End) with { When = k }), L("edith", "b") with { Goto = "a" });
+        Assert.Equal(2, empty.Problems().Count);
+        Assert.Contains(empty.Problems(), p => p.Contains("every answer has a condition"));
+        foreach (var scene in new[] { hidden, empty })
+        {
+            var run = Run(scene);
+            run.SkipLines();   // comes back
+            Assert.False(run.Asks || run.Over);
+            Assert.False(run.Finish());
+            run = Run(scene, ("k", "yes"));
+            run.SkipLines();
+            Assert.True(run.Asks);
+        }
+        // fine: the question is always asked, or the way is only forward
+        Assert.Empty(S("v", L("edith", "a") with { Id = "a" }, Ask("edith", "?", O("again"), O("out", to: End)), L("edith", "b") with { Goto = "a" }).Problems());
+        Assert.Empty(S("w", L("edith", "a") with { Goto = "b" }, L("edith", "x") with { When = k }, L("edith", "b") with { Id = "b" }).Problems());
+    }
+
+    [Fact]
     public void Problems_finds_the_mistakes_a_writer_makes()
     {
         var bad = S("t",

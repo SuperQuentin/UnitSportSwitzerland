@@ -37,12 +37,13 @@ S("p1.anna",
 - **Order**: beats play top to bottom. `Goto` (an option's `to:`) jumps to the beat with that `Id`; `End` finishes. `When` skips a beat
   one of whose `FlagCond`s fails.
 - **A question** has 1-3 options (at most 60 characters). An option may set a flag, jump (`to:`) and have its own `When`.
-  At least one option must always be offered. Going back to a question already asked is allowed (ask Corinne everything).
+  At least one option must have no condition (a question for some players only: put the `When` on the question). Going back to a question
+  already asked is allowed (ask Corinne everything); a way back must pass a question that is always asked, or it goes round for ever.
 - **Flags** go into the attempt as they are chosen and are saved when the mission completes (`story-runtime`): a later line or step of the
   same mission already sees them; an ended attempt leaves no trace.
 - **The end** of the scene finishes the step. A `ChoiceStep` with no scene is played as a one-question scene
   (`StoryScenes.Of`): give it `Prompt`, `Labels` and, if somebody asks it, `Cast`.
-- `StoryScenes.Problems(chains)` finds unknown speakers, jumps to nowhere, lines too long, scenes a step names that do not
+- `StoryScenes.Problems(chains)` finds unknown speakers, jumps to nowhere, lines too long, a way round with no sure question, scenes a step names that do not
   exist: `StoryDialogueTests` runs it on the main chain and the test chain, so a writing mistake fails the unit tests.
 
 The examples are `StoryTestChain.Scenes`.
@@ -52,7 +53,9 @@ The examples are `StoryTestChain.Scenes`.
 The host's client and the server walk the same `SceneRun`. The client asks (`RequestScene`: "I am at beat n";
 `RequestPick`: "beat n, option i"); the server (`SceneTo`, `ScenePick`) follows only where the scene can go with **its** flags, takes an
 option only when it is offered on the question the scene stands at, and writes the flag itself. A client never sends a flag. The step's end
-is refused while a question is open. A refusal drops the client's cue: the panel closes and the talk starts again.
+is refused while a question is open. A refusal (`RefuseScene`) closes the host's and the members' panels and the talk starts again 3 s later; what the
+client had still sent of the refused scene is ignored (`Runs`). Each message to a member carries the host's id and name (`SceneHost`): the member's
+own section that names it comes later.
 RPCs: `RequestScene`, `RequestPick` (to the server), `SceneAt`, `ScenePicked` (to the members); protocol 110.
 
 ## The panel (`StoryDialogue`)
@@ -66,7 +69,11 @@ RPCs: `RequestScene`, `RequestPick` (to the server), `SceneAt`, `ScenePicked` (t
 | answer | 1-3, arrows + Enter, click | D-pad + A | laser + trigger | tap |
 | skip to the next question or the end | Esc twice | B twice | B twice, or laser on Skip twice | Skip twice |
 
-- Answers take a press only 0.25 s after they show, so a press meant for the line never picks one. Skip never passes a question.
+- Answers take a press only 0.25 s after they show, so a press meant for the line never picks one. Skip never passes a question; at one, Esc opens the pause menu.
+- After a menu or the chat over the talk, `KeepControls` frees the mouse again (the VR laser is off while it is captured) and focuses the first answer.
+- The mode, spectator and travel keys do not reach the world (`_UnhandledInput`, after the answers took the D-pad), and `PlayerInput.HoldOff` at the end
+  keeps the last press from jumping or striking.
+- **A Battle Royale match** closes the talk and nothing is cued until it is over (`Cue` checks `Permissions.InMatch`, for cutscenes too); then the step is cued afresh.
 - The host's body stands still. A talk waits for a free moment: no menu open, not typing, on foot ("Get off to talk to Edith."). Carried more
   than 12 m from the speaker, or knocked out, the talk is left and starts again from its beginning once back.
 - **A party member in the attempt** sees the same lines, the options greyed ("Lea decides") and the answer given ("Lea: ..."), wherever in the
@@ -101,6 +108,6 @@ None: a talk is a human host's, and party members are never bots. `SceneTo`, `Sc
 
 - Unit: `StoryDialogueTests` (conditions, branches, jumps, refused picks, `Problems`, the plan and the synthesis, every person has a voice).
 - `--storycheck` (quick): the real panel through the test chain: typing, voice, keys, a branch, a refused answer, leaving and coming back,
-  skipping. Windowed it saves `test_output/story_dialogue_*.png` and `story_choice.png`.
-- `tools/storynetcheck.sh` (net): a member watches a talk and a choice and cannot answer; one joins in the middle; a stranger gets nothing.
+  skipping, a menu over a question, a match in the middle of a choice. Windowed it saves `test_output/story_dialogue_*.png` and `story_choice.png`.
+- `tools/storynetcheck.sh` (net): a member watches a talk and a choice and cannot answer; one joins in the middle (the host's name at once); a refused ending closes both panels; a stranger gets nothing.
 - `StoryTalkDriver.Play(host, rows...)` plays any talk through the panel: step 6's checks can use it.

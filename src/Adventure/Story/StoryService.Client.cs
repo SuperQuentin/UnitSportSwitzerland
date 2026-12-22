@@ -137,6 +137,14 @@ public partial class StoryService
     private void Cue()
     {
         if (_adventure == null) return;
+        // a match: the mission waits (the server closed the attempt), and its step is cued afresh after it
+        if (Permissions.InMatch)
+        {
+            DropCue();
+            _cued = default;
+            _cueAgain = 0;
+            return;
+        }
         var q = _adventure.Mine.Get(QuestsProgress.Section);
         string? mission = null;
         int step = 0;

@@ -90,23 +90,40 @@ public sealed record StoryScene(string Id, StoryBeat[] Beats)
                 if (o.Goto is { } oto && !Known(oto)) bad.Add($"{at}: answer '{o.Text}' goes to '{oto}', no such beat");
                 if (o.Flag != null && o.Value.Length == 0) bad.Add($"{at}: answer '{o.Text}' sets {o.Flag} to nothing");
             }
-            // a way back is fine through a question (ask me something else), endless without one
-            if (b.Goto != null && LoopsFrom(i)) bad.Add($"{at}: goes round without a question");
+            if (b.Options.Length > 0 && !b.Options.Any(o => o.When.Length == 0)) bad.Add($"{at}: every answer has a condition, one must always be offered (put the condition on the question)");
+            // a way back is fine through a question (ask me something else), endless without one that is always asked
+            if (b.Goto != null && ComesBackTo(i)) bad.Add($"{at}: goes round without a question that is always asked");
         }
         return bad;
 
         bool Known(string id) => id == End || ids.Contains(id);
     }
 
-    private bool LoopsFrom(int start)
+    /// <summary>
+    /// Whether a beat can come round to itself with nothing asked on the way: past the beats whose conditions may fail and the
+    /// questions that may offer nothing, whatever the flags are (it does not ask whether they can all be so at once).
+    /// </summary>
+    private bool ComesBackTo(int start)
     {
-        int at = start;
-        for (int n = 0; n <= Beats.Length; n++)
+        var seen = new bool[Beats.Length];
+        var open = new Stack<int>();
+        Leave(start);
+        while (open.Count > 0)
         {
-            if (at >= Beats.Length || Beats[at].Options.Length > 0) return false;
-            at = Beats[at].Goto is { } to ? IndexOf(to) : at + 1;
+            int at = open.Pop();
+            if (at == start) return true;
+            if (at >= Beats.Length || seen[at]) continue;
+            seen[at] = true;
+            Leave(at);
         }
-        return true;
+        return false;
+
+        void Leave(int at)
+        {
+            var b = Beats[at];
+            if (!b.Options.Any(o => o.When.Length == 0)) open.Push(b.Goto is { } to ? IndexOf(to) : at + 1);
+            if (b.When.Length > 0) open.Push(at + 1);
+        }
     }
 }
 
@@ -161,6 +178,12 @@ public sealed class SceneRun
         if (Over || Asks) return false;
         Beat = Settle(After(Beat));
         return true;
+    }
+
+    /// <summary>Goes on past the lines to the next question or the end. At most every beat once: a scene that goes round without a question stops somewhere.</summary>
+    public void SkipLines()
+    {
+        for (int n = 0; n <= Scene.Beats.Length && Next(); n++) { }
     }
 
     /// <summary>Answers the question on now; false (nothing changes) when it is not a question or the option is not offered.</summary>

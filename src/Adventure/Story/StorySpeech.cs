@@ -20,6 +20,7 @@ public partial class StorySpeech : Node3D
     private const float MouthM = 1.5f;
     /// <summary>A syllable this late (a long frame) is dropped rather than played on top of the next, seconds.</summary>
     private const float LateSeconds = 0.15f;
+    private const float NearDb = 2, FlatDb = -8;
 
     private static readonly Dictionary<string, AudioStreamWav[]> Banks = new(StringComparer.Ordinal);
 
@@ -63,8 +64,8 @@ public partial class StorySpeech : Node3D
         SfxBus.Ensure();
         for (int i = 0; i < 2; i++)
         {
-            AddChild(_near[i] = new AudioStreamPlayer3D { Name = "Near" + i, Bus = SfxBus.Name, UnitSize = 5, MaxDistance = 60, VolumeDb = 2 });
-            AddChild(_flat[i] = new AudioStreamPlayer { Name = "Flat" + i, Bus = SfxBus.Name, VolumeDb = -8 });
+            AddChild(_near[i] = new AudioStreamPlayer3D { Name = "Near" + i, Bus = SfxBus.Name, UnitSize = 5, MaxDistance = 60, VolumeDb = NearDb });
+            AddChild(_flat[i] = new AudioStreamPlayer { Name = "Flat" + i, Bus = SfxBus.Name, VolumeDb = FlatDb });
         }
         SetProcess(false);
     }
@@ -143,6 +144,7 @@ public partial class StorySpeech : Node3D
         Syllables++;
         _jaw = y.Vowel switch { BabbleVowel.A => 0.7f, BabbleVowel.O => 0.55f, BabbleVowel.E => 0.45f, BabbleVowel.U => 0.3f, _ => 0.25f };
         _turn ^= 1;
+        float gain = Mathf.LinearToDb(y.Gain);
         var wave = _bank[(int)y.Vowel * BabbleSynth.Onsets + (int)y.Onset];
         if (_speaker != null && IsInstanceValid(_speaker) && _speaker.IsInsideTree())
         {
@@ -150,6 +152,7 @@ public partial class StorySpeech : Node3D
             p.GlobalPosition = _speaker.GlobalPosition + new Vector3(0, MouthM, 0);
             p.Stream = wave;
             p.PitchScale = y.Pitch;
+            p.VolumeDb = NearDb + gain;
             p.Play();
         }
         else
@@ -157,6 +160,7 @@ public partial class StorySpeech : Node3D
             var p = _flat[_turn];
             p.Stream = wave;
             p.PitchScale = y.Pitch;
+            p.VolumeDb = FlatDb + gain;
             p.Play();
         }
     }

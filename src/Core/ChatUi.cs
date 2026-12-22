@@ -362,13 +362,14 @@ public partial class ChatUi : CanvasLayer
     private void ApplyPanelStyle() =>
         _panel.AddThemeStyleboxOverride("panel", UiTheme.GlassPanel((float)GameSettings.Current.ChatOpacity, 12, PanelMargin));
 
+    /// <summary>The height the feed stands over: an open story dialogue's, else 0.</summary>
+    private float _feedOver;
+
     /// <summary>
     /// Puts the floating lines exactly where the same lines sit in the open panel's scrollback:
     /// inside its margin, their last line just above the input. Opening the chat then only adds
     /// the glass and the box behind lines that stay where they were.
     /// </summary>
-    private float _feedOver;
-
     private void AlignFeed()
     {
         _feedOver = Adventure.Story.StoryDialogue.Covers;

@@ -31,8 +31,9 @@ public partial class StoryService
             ShutScene(a);
             return null;
         }
+        if (beat != SceneOpen && !Runs(a)) return "No such scene now.";
         if (RunOf(a, hp, s, fresh: beat == SceneOpen) is not { } run) return "No such scene.";
-        if (beat != SceneOpen && !run.Reach(beat)) return RefuseStep(peer, missionId, step, "The talk starts again.");
+        if (beat != SceneOpen && !run.Reach(beat)) return RefuseScene(a, step, "The talk starts again.");
         foreach (long m in a.Members) TellScene(m, a);
         return null;
     }
@@ -42,8 +43,9 @@ public partial class StoryService
     {
         if (!Authority) return "Not here.";
         if (SceneAttempt(peer, missionId, step) is not (var a, var hp, TalkStep s)) return "No such scene now.";
+        if (!Runs(a)) return "No such scene now.";
         if (RunOf(a, hp, s, fresh: false) is not { } run || !run.Reach(beat) || !run.Pick(option))
-            return RefuseStep(peer, missionId, step, "The talk starts again.");
+            return RefuseScene(a, step, "The talk starts again.");
         GD.Print($"[story] {Short(hp.Key)} answers {run.Scene.Id}[{beat}] with {option} ({missionId})");
         foreach (long m in a.Members) TellPicked(m, a, beat, option);
         return null;
@@ -57,10 +59,23 @@ public partial class StoryService
         return _adventure.Progress(peer) is { } hp ? (a, hp, def.Steps[step]) : null;
     }
 
+    /// <summary>
+    /// The attempt's scene is open, at this step and try. When not, what its host's client still says of it was sent before it
+    /// learnt that the scene was refused or the attempt restarted: it is cued again, so there is nothing to answer.
+    /// </summary>
+    private static bool Runs(Attempt a) => a.Run != null && a.RunAt == (a.State.Step, a.State.Tries);
+
+    /// <summary>Refuses the host's scene: the members' panels close, and the host's client is cued again a little later.</summary>
+    private string RefuseScene(Attempt a, int step, string why)
+    {
+        ShutScene(a);
+        return RefuseStep(a.Host, a.Mission, step, why);
+    }
+
     /// <summary>The server's run of the attempt's current step, made when there is none of this step and try. Null: the step has no scene.</summary>
     private static SceneRun? RunOf(Attempt a, PlayerProgress hp, Step step, bool fresh)
     {
-        if (!fresh && a.Run != null && a.RunAt == (a.State.Step, a.State.Tries)) return a.Run;
+        if (!fresh && Runs(a)) return a.Run;
         if (StoryScenes.Of(step) is not { } scene) return null;
         var state = a.State;
         a.RunAt = (state.Step, state.Tries);
@@ -87,7 +102,7 @@ public partial class StoryService
     {
         if (a.Run == null) return;
         a.Run = null;
-        foreach (long m in a.Members) SendScene(m, a.Mission, a.RunAt.Step, SceneShut, 0);
+        foreach (long m in a.Members) SendScene(m, a, SceneShut, 0);
     }
 
     private void TellScene(long member, Attempt a)
@@ -95,23 +110,24 @@ public partial class StoryService
         if (a.Run is not { Over: false } run) return;
         int offers = 0;
         for (int i = 0; i < run.Now!.Options.Length; i++) if (run.Offers(i)) offers |= 1 << i;
-        SendScene(member, a.Mission, a.RunAt.Step, run.Beat, offers);
+        SendScene(member, a, run.Beat, offers);
     }
 
-    private void SendScene(long member, string mission, int step, int beat, int offers)
+    // the host goes with each message: the member's own section that names it (Joined) comes up to a quarter of a second later
+    private void SendScene(long member, Attempt a, int beat, int offers)
     {
-        if (Connected(member)) RpcId(member, MethodName.SceneAt, mission, step, beat, offers);
+        if (Connected(member)) RpcId(member, MethodName.SceneAt, a.Mission, a.RunAt.Step, beat, offers, a.Host, NameOf?.Invoke(a.Host) ?? "");
     }
 
     private void TellPicked(long member, Attempt a, int beat, int option)
     {
-        if (Connected(member)) RpcId(member, MethodName.ScenePicked, a.Mission, a.State.Step, beat, option);
+        if (Connected(member)) RpcId(member, MethodName.ScenePicked, a.Mission, a.State.Step, beat, option, a.Host, NameOf?.Invoke(a.Host) ?? "");
     }
 
     /// <summary>A member who joined while the host talks: the last answer and the line on now.</summary>
     private void CatchUp(long member, Attempt a)
     {
-        if (a.Run is not { } run || a.RunAt != (a.State.Step, a.State.Tries)) return;
+        if (!Runs(a) || a.Run is not { } run) return;
         if (run.AnsweredBeat >= 0) TellPicked(member, a, run.AnsweredBeat, run.AnsweredOption);
         TellScene(member, a);
     }
@@ -128,6 +144,9 @@ public partial class StoryService
     public event Action<string, int, int, int>? SceneMoved;
     /// <summary>Client: the host this player helps answered a question (mission, step, beat, option).</summary>
     public event Action<string, int, int, int>? SceneAnswered;
+
+    /// <summary>Client: whose scene the last <see cref="SceneMoved"/> or <see cref="SceneAnswered"/> told of.</summary>
+    public (long Peer, string Name) SceneHost { get; private set; } = (0, "");
 
     /// <summary>Client, the host's: its scene is at a beat (or starts, or was left).</summary>
     public void AskScene(StoryCue cue, int beat)
@@ -151,10 +170,18 @@ public partial class StoryService
     }
 
     [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
-    private void SceneAt(string missionId, int step, int beat, int offers) => SceneMoved?.Invoke(missionId, step, beat, offers);
+    private void SceneAt(string missionId, int step, int beat, int offers, long host, string hostName)
+    {
+        SceneHost = (host, hostName);
+        SceneMoved?.Invoke(missionId, step, beat, offers);
+    }
 
     [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
-    private void ScenePicked(string missionId, int step, int beat, int option) => SceneAnswered?.Invoke(missionId, step, beat, option);
+    private void ScenePicked(string missionId, int step, int beat, int option, long host, string hostName)
+    {
+        SceneHost = (host, hostName);
+        SceneAnswered?.Invoke(missionId, step, beat, option);
+    }
 
     /// <summary>No dialogue here (a run without the UI): the scene is walked through at once, a different answer each time a question comes round.</summary>
     private void StubTalk(StoryCue cue)
@@ -164,10 +191,11 @@ public partial class StoryService
         {
             AskScene(cue, SceneOpen);
             var run = new SceneRun(scene, MyFlag);
-            for (int asked = 0; !run.Over && asked < 20;)
+            for (int asked = 0; asked < 20; asked++)
             {
-                if (run.Next()) continue;
-                int o = asked++ % run.Now!.Options.Length;
+                run.SkipLines();
+                if (!run.Asks) break;
+                int o = asked % run.Now!.Options.Length;
                 if (!run.Offers(o)) continue;
                 AskPick(cue, run.Beat, o);
                 run.Pick(o);

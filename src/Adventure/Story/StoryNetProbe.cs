@@ -93,6 +93,11 @@ public partial class StoryNetProbe : ChatProbe
         Expect(Panel.PickRow(0), "keep it");
         Expect(await Until(() => Panel.Leads && Panel.SpeakerName == "Corinne Bregy", 10), $"Corinne talks ({Panel.SpeakerName})");
         Expect(await Heard("FOLLOW", "sees-corinne", 20), "Tom sees her line");
+        Expect(await StoryTalkDriver.ToQuestion(this), "her question");
+        Story.AskStepDone(StoryTestChain.Lost, 2);   // an end with the question open: the server refuses it
+        Expect(await Until(() => !Panel.IsOpen, 10), "refused, Lea's panel closes");
+        Expect(await Heard("FOLLOW", "refused-too", 10), "and Tom's");
+        Expect(await Until(() => Panel.Leads, 15), "the talk starts again");
         Expect(await StoryTalkDriver.ToQuestion(this) && Panel.PickRow(0) && Panel.Line.StartsWith("No name on it"), $"whose is it? ({Panel.Line})");
         Expect(await Heard("FOLLOW", "sees-answer", 20), "Tom sees what she asked");
         Expect(await StoryTalkDriver.Play(this, 1), "the question came back; that's all");
@@ -107,9 +112,11 @@ public partial class StoryNetProbe : ChatProbe
         Expect(await Until(() => Q.Joined?.Mission == StoryTestChain.Arrival, 20), $"Lea helps on Tom's Arrival (her mirror: {Q.Joined?.Mission})");
         Expect(Q.Joined?.HostName == "Tom", $"the host's name ({Q.Joined?.HostName})");
         _watchedTom = await Until(() => Panel.Watches && Panel.SpeakerName == "Edith Zumthurm" && Panel.Line.Length > 0, 10);
+        string hint = Panel.Hint;
         Say("watches-tom");
         Expect(await Until(() => Has("story-test-1/heli"), 15), $"joined, Lea sees Tom's phase: his helicopter ({Keys})");
         Expect(_watchedTom, "she watched his talk with Edith, though she joined after it began");
+        Expect(hint.StartsWith("Tom ") && Story.SceneHost.Name == "Tom", $"named as his from the first line ({hint})");
         Expect(await Heard("FOLLOW", "at-b", 20), "Tom walks to B");
         await GoTo(StoryTestChain.B(_e0, _n0), 0, -10);
         Expect(await Until(() => Q.Joined == null, 15), "Tom's Arrival is over");
@@ -177,9 +184,19 @@ public partial class StoryNetProbe : ChatProbe
         Say("sees-choice");
         Expect(await Until(() => Panel.Watches && Panel.SpeakerName == "Corinne Bregy", 20), $"Corinne's line, for Tom too ({Panel.SpeakerName})");
         Say("sees-corinne");
+        Expect(await Until(() => !Panel.IsOpen, 20), "Lea's ending refused, his panel closes with hers");
+        Say("refused-too");
+        Expect(await Until(() => Panel.Watches && Panel.SpeakerName == "Corinne Bregy", 20), "and opens again with hers");
         Expect(await Until(() => Panel.Echo == "Lea: Whose is it?" && Panel.Line.StartsWith("No name on it"), 20), $"what Lea asked and the answer ({Panel.Echo} / {Panel.Line})");
         Say("sees-answer");
-        Expect(await Until(() => !Panel.IsOpen, 20), "the talk over, his panel closes");
+        bool last = false, back = false;   // the last answer, given while his line still types: its answers must not come back
+        Expect(await Until(() =>
+        {
+            last |= Panel.Echo == "Lea: No, that's all.";
+            back |= Panel.Echo == "Lea: No, that's all." && Panel.Answers.Any();
+            return !Panel.IsOpen;
+        }, 20), "the talk over, his panel closes");
+        Expect(last && !back, $"her last answer stood there, the greyed ones gone for good (seen {last}, back {back})");
         Expect(await Until(() => Net.InviteService.Client?.Incoming.Any(v => v.Kind == StoryService.InviteKind) == true, 20), "the question: count it for you too?");
         var ask = Net.InviteService.Client!.Incoming.First(v => v.Kind == StoryService.InviteKind);
         Expect(ask.Title.Contains("Lost and found"), $"names the mission ({ask.Title})");

@@ -162,6 +162,14 @@ public partial class StoryCheck : ChatProbe
         Expect(await StoryTalkDriver.ToQuestion(this) && panel.Line == "Keep the tin?", $"at C the choice is on the panel ({panel.Line})");
         Expect(panel.Answers.SequenceEqual(["1  Keep it", "2  Hand it in and forget it"]), $"with its labels ({string.Join(" | ", panel.Answers)})");
         if (Windowed) GD.Print($"{Log} shot {Shot("choice")}");
+        // a match (#2564): the attempt closes at the server and the step starts again; no panel until the match is over
+        Svc.InMatch = _ => true;
+        Permissions.SetInMatch(true);
+        Expect(await Until(() => !panel.IsOpen && Story.PhaseOf(Local) == null, 5), "a match begins: the panel closes, the mission waits");
+        Expect(!await Until(() => panel.IsOpen, 2), "and the choice does not open during the match");
+        Svc.InMatch = null;
+        Permissions.SetInMatch(false);
+        Expect(await StoryTalkDriver.ToQuestion(this) && panel.Line == "Keep the tin?", $"after the match it is asked again ({panel.Line})");
         Expect(panel.PickRow(1), "forget it");
         Expect(await Until(() => Q.Done.ContainsKey(StoryTestChain.Lost), 5), "C, the choice and the credits complete it");
         Expect(Q.Flags.GetValueOrDefault(StoryTestChain.Flag) == "forget", "the choice is the player's flag");
@@ -188,8 +196,11 @@ public partial class StoryCheck : ChatProbe
         Expect(await Until(() => { if (Story.CastAt(Local, "sepp", missionOnly: true) is { } s) sepp = s; return panel.Leads; }, 15), "Sepp talks at D");
         panel.Skip();
         Expect(panel.Leads, "one press on Skip skips nothing");
+        Input.ActionPress(PlayerInput.Jump);
         panel.Skip();
         Expect(!panel.IsOpen, "a second one passes over the talk");
+        Expect(Input.IsActionPressed(PlayerInput.Jump) && !PlayerInput.Held(PlayerInput.Jump), "a key still down at its end does not make the body jump");
+        Input.ActionRelease(PlayerInput.Jump);
         Expect(await Until(() => Q.Done.ContainsKey(StoryTestChain.Night), 15),
             "Sepp walked to D by the server, the talk there");
         Expect(sepp is { } at && Svc.Quests.Locate(d) is (var de, var dn, var dr)
@@ -247,8 +258,18 @@ public partial class StoryCheck : ChatProbe
         Expect(panel.Line == "Was the journey all right?", $"E goes on ({panel.Line})");
         Expect(await Until(() => panel.AnswersOpen, 10) && panel.Answers.Count() == 2, $"the answers stand after the line ({string.Join(" | ", panel.Answers)})");
         if (Windowed) GD.Print($"{Log} shot {Shot("dialogue_answers")}");
-        bool kept = Press(Key.E) & Press(Key.R);
-        Expect(panel.Line == "Was the journey all right?" && kept, "E and R answer nothing, and do not reach the world behind");
+        bool kept = Press(Key.E) & Press(Key.R) & Press(Key.T) & Press(Key.T, shift: true);
+        Expect(panel.Line == "Was the journey all right?" && kept, "E, R, T and Shift+T answer nothing, and do not reach the world behind");
+        Button? Focused() => GetViewport().GuiGetFocusOwner() as Button;
+        kept = Press(JoyButton.DpadDown);
+        Expect(kept && Focused()?.Text == "2  Long.", $"D-pad down goes to the second answer ({Focused()?.Text})");
+        Expect(Press(JoyButton.DpadDown) && panel.Leads, "at the last answer it is not creative mode either");
+        // Esc at a question is the pause menu; after it the mouse and the focus are the answers' again
+        Press(Key.Escape);
+        Expect(await Until(() => GameShell.Instance?.Top != null, 3), "Esc at the question opens the pause menu");
+        GameShell.Instance?.Back();
+        Expect(await Until(() => GameShell.Instance?.Top == null && MouseCapture.Mode == Input.MouseModeEnum.Visible
+            && Focused()?.Text.StartsWith("1  ") == true, 3) && panel.AnswersOpen, $"closed, the question stands and a pad or the laser can answer it ({MouseCapture.Mode}, {Focused()?.Text})");
         Press(Key.Key1);
         Expect(panel.Line.StartsWith("Isn't it?") && panel.Echo.Contains("What a view"), $"1 answers: her branch, the answer over it ({panel.Echo})");
         Expect(await Until(() => panel.Speech.Finished, 10), "she says it");
@@ -259,11 +280,18 @@ public partial class StoryCheck : ChatProbe
     }
 
     /// <summary>Presses and lets go of a key; true when something took the press.</summary>
-    private bool Press(Key key)
+    private bool Press(Key key, bool shift = false) => Press(
+        new InputEventKey { Keycode = key, PhysicalKeycode = key, ShiftPressed = shift, Pressed = true },
+        new InputEventKey { Keycode = key, PhysicalKeycode = key, ShiftPressed = shift, Pressed = false });
+
+    private bool Press(JoyButton button) => Press(
+        new InputEventJoypadButton { ButtonIndex = button, Pressed = true }, new InputEventJoypadButton { ButtonIndex = button, Pressed = false });
+
+    private bool Press(InputEvent down, InputEvent up)
     {
-        GetViewport().PushInput(new InputEventKey { Keycode = key, PhysicalKeycode = key, Pressed = true });
+        GetViewport().PushInput(down);
         bool taken = GetViewport().IsInputHandled();
-        GetViewport().PushInput(new InputEventKey { Keycode = key, PhysicalKeycode = key, Pressed = false });
+        GetViewport().PushInput(up);
         return taken;
     }
 

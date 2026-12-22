@@ -77,6 +77,8 @@ public sealed partial class StoryDialogue : CanvasLayer
     public IEnumerable<string> Answers => _answers.Where(b => b.Visible).Select(b => b.Text);
     /// <summary>The answer given just before, as shown over the line.</summary>
     public string Echo => _echo.Visible ? _echo.Text : "";
+    /// <summary>The footer: what to press, or whose turn it is.</summary>
+    public string Hint => _hint.Text;
     /// <summary>The line stands and its answers can be picked.</summary>
     public bool AnswersOpen => _ready && Leads && _run?.Asks == true && GameClock.Now >= _answersAt;
     public StorySpeech Speech => _speech;
@@ -169,7 +171,7 @@ public sealed partial class StoryDialogue : CanvasLayer
 
     private bool Free(StoryCue cue)
     {
-        if (_me() is not { } me || !IsInstanceValid(me) || me.KnockedOut || me.Downed) return false;
+        if (Permissions.InMatch || _me() is not { } me || !IsInstanceValid(me) || me.KnockedOut || me.Downed) return false;
         if (me.Ride != RideKind.OnFoot)
         {
             // a talk takes the controls: never from someone driving or flying (a passenger's hands are free)
@@ -244,7 +246,7 @@ public sealed partial class StoryDialogue : CanvasLayer
             return;
         }
         _skipUntil = 0;
-        while (_run.Next()) { }
+        _run.SkipLines();
         Moved();
         if (Leads) _speech.Finish();
     }
@@ -295,6 +297,10 @@ public sealed partial class StoryDialogue : CanvasLayer
         if (beat < 0 || beat >= _scene!.Beats.Length || option < 0 || option >= _scene.Beats[beat].Options.Length) return;
         SetEcho($"{HostName}: {Worded(_scene.Beats[beat].Options[option].Text)}");
         _echoNew = true;
+        // answered while the line was still typing here: it stands whole, and its answers do not come back
+        _speech.Finish();
+        _text.VisibleCharacters = _speech.Shown;
+        _ready = true;
         foreach (var b in _answers) b.Visible = false;
         Hints();
     }
@@ -365,6 +371,8 @@ public sealed partial class StoryDialogue : CanvasLayer
         {
             _focused = false;
             UiFocus.Set(this, false);
+            // the press that ended the talk is still down: it must not jump, strike or crouch
+            PlayerInput.HoldOff();
             // a menu opened over the talk keeps the mouse
             if (GameShell.Instance?.Top == null) MouseCapture.Capture();
         }
@@ -439,13 +447,21 @@ public sealed partial class StoryDialogue : CanvasLayer
         _echo.Visible = text.Length > 0;
     }
 
-    private string HostName => Watches
-        ? AdventureService.Instance?.Mine.Get(QuestsProgress.Section).Joined?.HostName is { Length: > 0 } n ? n : "Your friend"
+    /// <summary>The attempt's host when that is someone else: as the scene's messages say (the section with it comes later), or, for a cutscene's captions, the section's.</summary>
+    private (long Peer, string Name)? OtherHost => _mode switch
+    {
+        Mode.Watches => StoryService.Instance?.SceneHost,
+        Mode.Captions when AdventureService.Instance?.Mine.Get(QuestsProgress.Section).Joined is { } j => (j.Host, j.HostName),
+        _ => null,
+    };
+
+    private string HostName => OtherHost is { } host
+        ? host.Name.Length > 0 ? host.Name : "Your friend"
         : GameSettings.Current.PlayerName is { Length: > 0 } me ? me : "You";
 
     private string Worded(string text) => text.Contains(StoryScene.PlayerName) ? text.Replace(StoryScene.PlayerName, HostName) : text;
 
-    private Node3D? HostBody() => Watches && AdventureService.Instance?.Mine.Get(QuestsProgress.Section).Joined is { } j ? _body(j.Host) : _me();
+    private Node3D? HostBody() => OtherHost is { } host ? _body(host.Peer) : _me();
 
     // ---- each frame -------------------------------------------------------------------------------------------------
 
@@ -467,6 +483,7 @@ public sealed partial class StoryDialogue : CanvasLayer
             Shut();   // the story moved on without it: a failure, a refusal, the mission ended
             return;
         }
+        if (Leads) KeepControls();
         double now = GameClock.Now;
         if (_text.VisibleCharacters != _speech.Shown) _text.VisibleCharacters = _speech.Shown;
         if (!_ready && _speech.Finished && _beat != null) LineStands();
@@ -486,10 +503,21 @@ public sealed partial class StoryDialogue : CanvasLayer
         if (Leads && Carried()) Leave();
     }
 
-    /// <summary>The player was taken away from the talk: knocked out, or moved far from the one it talks to.</summary>
+    /// <summary>
+    /// A menu or the chat closed over the talk captured the mouse and took the focus: both are the talk's again, or a pad and
+    /// the VR laser (off while the mouse is captured) could not answer.
+    /// </summary>
+    private void KeepControls()
+    {
+        if (!UiFocus.HeldOnlyBy(this) || GameShell.Instance?.Top != null) return;
+        if (MouseCapture.Mode == Input.MouseModeEnum.Captured) MouseCapture.Mode = Input.MouseModeEnum.Visible;
+        if (_ready && _answers[0].Visible && GetViewport().GuiGetFocusOwner() == null) _answers[0].GrabFocus();
+    }
+
+    /// <summary>The player was taken away from the talk: a match began, knocked out, or moved far from the one it talks to.</summary>
     private bool Carried()
     {
-        if (_me() is not { } me || !IsInstanceValid(me) || me.KnockedOut || me.Downed) return true;
+        if (Permissions.InMatch || _me() is not { } me || !IsInstanceValid(me) || me.KnockedOut || me.Downed) return true;
         return _cue!.Step is TalkStep talk && StoryService.Instance?.ShownMissionCast(talk.Cast) is { Follows: false } with
             && me.Global.HorizontalDistanceTo(with.At) > LeaveM;
     }
@@ -515,10 +543,15 @@ public sealed partial class StoryDialogue : CanvasLayer
         if (!Leads || !UiFocus.HeldOnlyBy(this) || GameShell.Instance?.Top != null) return;
         int n = e is InputEventKey { Pressed: true, Echo: false } k
             ? k.Keycode switch { Key.Key1 or Key.Kp1 => 1, Key.Key2 or Key.Kp2 => 2, Key.Key3 or Key.Kp3 => 3, _ => 0 } : 0;
+        bool asks = _run!.Asks && _speech.Finished;
         if (n > 0) PickRow(n - 1);
-        else if (e.IsActionPressed("ui_cancel")) Skip();
-        else if (e.IsActionPressed(PlayerInput.RideMenu)) { }   // the travel menu waits for the end of the talk
-        else if (_run!.Asks && _speech.Finished)
+        else if (e.IsActionPressed("ui_cancel"))
+        {
+            // nothing to skip at a question: Esc is the pause menu's there (the question is still there after it)
+            if (asks && e.IsActionPressed(PlayerInput.Menu)) return;
+            Skip();
+        }
+        else if (asks)
         {
             // the answers' own keys pass (the focus moves and presses them); the interact key does not reach the world behind
             if (!e.IsActionPressed(PlayerInput.InteractMount)) return;
@@ -527,5 +560,15 @@ public sealed partial class StoryDialogue : CanvasLayer
                  || XR.XrSession.Active && e is InputEventJoypadButton { Pressed: true, ButtonIndex: JoyButton.RightShoulder }) Advance();
         else return;
         GetViewport().SetInputAsHandled();
+    }
+
+    /// <summary>
+    /// What the answers left over (this node is asked before the world): the keys of a mode or a ride do not take the player out of
+    /// the talk. Here and not in <see cref="_Input"/>, for the pad's D-pad down is creative mode's and the answers' both.
+    /// </summary>
+    public override void _UnhandledInput(InputEvent e)
+    {
+        if (!Leads || !UiFocus.HeldOnlyBy(this) || GameShell.Instance?.Top != null) return;
+        if (e.IsAction(PlayerInput.ToggleMode) || e.IsAction(PlayerInput.Spectator) || e.IsAction(PlayerInput.RideMenu)) GetViewport().SetInputAsHandled();
     }
 }
