@@ -39,6 +39,9 @@ public partial class FootPlayer
     /// <summary>−1..1 each way: the open phone leans a little toward the cursor (the owner's controller sets it).</summary>
     public Vector2 PhoneTilt { get; set; }
 
+    /// <summary>The cursor is on the open phone's screen (the eyes view too, where the finger is out of the picture): the hands breathe calmer (#2400).</summary>
+    public bool PhoneCursorOnScreen { get; set; }
+
     /// <summary>0..1: the owner's camera behind the raised phone, level, the camera app's view (linear; eased here).</summary>
     public float PhoneCameraApp { get; set; }
 
@@ -173,13 +176,17 @@ public partial class FootPlayer
         {
             float t = (float)GameClock.Now;
             // a held thing is never still: a slow breath, a slower drift
-            var breathe = new Vector3(0.010f * Mathf.Sin(t * 1.3f), 0.012f * Mathf.Sin(t * 0.8f + 1f), 0.006f * Mathf.Sin(t * 0.6f + 2f));
+            // (the open phone breathes in the arm pose instead, #2400: the wobble here turned the phone in the hands, which slid it)
+            var breathe = PhoneState == PhoneOpenState ? Vector3.Zero : new Vector3(0.010f * Mathf.Sin(t * 1.3f), 0.012f * Mathf.Sin(t * 0.8f + 1f), 0.006f * Mathf.Sin(t * 0.6f + 2f));
             basis = basis * Basis.FromEuler(breathe + new Vector3(-_phoneTiltShown.Y * 0.05f, _phoneTiltShown.X * 0.05f, 0f));
             if (raised) basis = basis * new Basis(Vector3.Right, Mathf.Clamp(_pitch + _punch, -1.2f, 1.2f));
         }
         // the hand at the right edge, a little below the middle: the phone's centre is up and across from it,
         // in front of the fingers, which hold it from behind and at the edges
-        var origin = hand - x * 0.034f + y * 0.02f + z * 0.075f;
+        bool reading = _itemArmCur == Avatar.ItemArmPose.PhoneOpenDown;
+        var origin = reading
+            ? hand - x * (0.034f + Avatar.HumanMeshBuilder.PhoneDownOut - 0.076f) + y * Avatar.HumanMeshBuilder.PhoneDownLow + z * 0.075f
+            : hand - x * 0.034f + y * 0.02f + z * 0.075f;
         var held = new Transform3D(basis, origin);
         if (_phoneTurn <= 0f) return held;
         // a selfie (#889): turned half round about the open phone's middle, the camera island and the cover
@@ -197,6 +204,13 @@ public partial class FootPlayer
     /// Not in VR: there the eye never moves but with the head (#186).
     /// </summary>
     private void PhoneCamera(float dt)
+    {
+        BeginPhoneFlight();
+        PhoneLens(dt);
+        StepPhoneFlight();   // a trip's flight through the eye (#2400) starts from that view, or ends on it
+    }
+
+    private void PhoneLens(float dt)
     {
         StepPhone(dt);
         if (_camera == null) return;
@@ -264,9 +278,9 @@ public partial class FootPlayer
         if (swing > 0f) target = target.InterpolateWith(PhoneEyeView(cover), swing);
         else if (cover > 0f) target = target.InterpolateWith(PhoneScreenView(_phoneSeen), cover);
         _camera.GlobalTransform = _camera.GlobalTransform.InterpolateWith(target, look);
-        _camera.Near = Mathf.Lerp(_phoneNear, 0.01f, Mathf.Max(Mathf.Max(cover, camApp), swing));
+        _camera.Near = swing > 0f ? Mathf.Lerp(Mathf.Lerp(_phoneNear, 0.01f, Mathf.Max(camApp, swing * (1f - cover))), _eyeHoldNear, cover * swing) : Mathf.Lerp(_phoneNear, 0.01f, Mathf.Max(Mathf.Max(cover, camApp), swing));
         // set from the saved FOV each frame, not eased from the last: the game's own easing starts again from it
-        float baseFov = swing > 0f ? Mathf.Lerp(_phoneFov, EyeFov, swing) : Mathf.Lerp(_phoneFov, PhoneFov, cover);
+        float baseFov = swing > 0f ? Mathf.Lerp(_phoneFov, Mathf.Lerp(EyeFov, _eyeHoldFov, cover), swing) : Mathf.Lerp(_phoneFov, PhoneFov, cover);
         _camera.Fov = Mathf.Lerp(baseFov, CameraAppFov, camApp * (1f - cover));
         // on its way to the screen or behind the raised phone the lens passes the face: the body is seen
         // from the eye then (only its shadow drawn), the phone stays
@@ -381,6 +395,8 @@ public partial class FootPlayer
         var at = coverAt.Lerp(openAt, open);
         // comes up from below as it comes out
         at.Y -= (1f - Mathf.SmoothStep(0f, 1f, PhoneLook)) * 1.3f;
+        // and goes down out of the picture as a trip's flight starts (#2400)
+        if (_flightLeg != 0) at.Y -= 1.6f * Mathf.SmoothStep(0f, 0.3f, _flightT);
         // a few degrees of tilt and a light sway with the walk
         float t = (float)GameClock.Now, speed = MathX.FlatLength(Velocity);
         var tilt = Basis.FromEuler(new Vector3(0.02f * Mathf.Sin(t * 0.9f), -0.07f + 0.012f * Mathf.Sin(t * 1.3f), 0.04f + 0.01f * Mathf.Sin(t * 0.7f)));
