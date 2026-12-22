@@ -124,7 +124,7 @@ public class StreetDwellerTests
     {
         var doors = Enumerable.Range(0, 200).Select(i => Door(100 + i * 9)).ToArray();
         var out_ = Plan(Life(SettlementClass.Village), doors).Where(s => s.Kind == DwellerKind.Doorstep).ToList();
-        Assert.InRange(out_.Count, 50, 110);   // DoorstepShare 0.4 of 200
+        Assert.InRange(out_.Count, 100, 160);   // DoorstepShare 0.65 of 200
         foreach (var s in out_)
         {
             Assert.False(s.Seated);
@@ -174,6 +174,23 @@ public class StreetDwellerTests
         // turned by pi, the bench's front is -z: a figure facing -z has yaw 0
         Assert.All(bench, s => Assert.Equal(0f, MathF.Abs(Mathf.Wrap(s.Yaw, -MathF.PI, MathF.PI)), 2));
         Assert.Empty(Plan(Life(SettlementClass.CityCentre) with { Village = life.Village }).Where(s => s.Kind == DwellerKind.Square));
+    }
+
+    [Fact]
+    public void AVillageGardenHasSomeoneAtItsPatchAndAFarmyardSomeoneByItsWoodpile()
+    {
+        var life = Life(SettlementClass.Village) with
+        {
+            Village = [new(Terrain.Village.DressKind.VegetablePatch, new Vector2(300, 300), 400f, 0f, 0f),
+                new(Terrain.Village.DressKind.Woodpile, new Vector2(400, 300), 400f, 0f, 3f)],
+        };
+        var spots = Plan(life);
+        var garden = Assert.Single(spots, s => s.Kind == DwellerKind.Garden);
+        Assert.Equal(302.65f, garden.At.Z, 2);   // at the patch's front edge, looking in (−z: yaw 0)
+        Assert.Equal(0f, garden.Yaw, 2);
+        var farm = Assert.Single(spots, s => s.Kind == DwellerKind.Farm);
+        Assert.InRange(MathF.Abs(farm.At.X - 400), 2.0f, 2.2f);   // beside the 3 m pile
+        Assert.Empty(Plan(Life(SettlementClass.CityCentre) with { Village = life.Village }).Where(s => s.Kind == DwellerKind.Garden));
     }
 
     [Fact]

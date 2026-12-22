@@ -123,7 +123,7 @@ public partial class StreetDwellers : Node
     {
         DwellerKind.Bench => PatronActivity.Rest,
         DwellerKind.StopSeat or DwellerKind.StopStand or DwellerKind.Doorstep or DwellerKind.Farm => PatronActivity.Wait,
-        DwellerKind.Window => PatronActivity.Browse,
+        DwellerKind.Window or DwellerKind.Garden => PatronActivity.Browse,
         _ => PatronActivity.Chat,
     };
 
@@ -133,7 +133,7 @@ public partial class StreetDwellers : Node
         DwellerKind.StopSeat or DwellerKind.StopStand => PatronVenue.StreetStop,
         DwellerKind.Window => PatronVenue.StreetWindow,
         DwellerKind.Doorstep => PatronVenue.StreetDoor,
-        DwellerKind.Farm => PatronVenue.StreetFarm,
+        DwellerKind.Farm or DwellerKind.Garden => PatronVenue.StreetFarm,
         _ => PatronVenue.StreetChat,
     };
 

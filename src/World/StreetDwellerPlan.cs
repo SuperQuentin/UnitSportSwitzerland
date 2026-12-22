@@ -15,6 +15,8 @@ public enum DwellerKind : byte
     Farm,
     /// <summary>A village square's (S32): people stopped by the fountain or under the linden, chatting.</summary>
     Square,
+    /// <summary>Someone in the garden (S32): bent over the vegetable patch, at the laundry line.</summary>
+    Garden,
 }
 
 /// <summary>
@@ -56,7 +58,7 @@ public static class StreetDwellerPlan
     /// <summary>A village's chat needs only this much room from the carriageway (m): its lanes have no sidewalk, the pair stands on the verge.</summary>
     public const float VillageChatRoom = 1.2f;
     /// <summary>The share of a village's house doors with someone out at them (S32), and how far out and past the door's edge (m).</summary>
-    public const double DoorstepShare = 0.4;
+    public const double DoorstepShare = 0.65;
     public const float DoorstepOut = 0.9f, DoorstepPast = 0.35f;
     /// <summary>The share of barn doors with a farmer by them (S32), and where: out in the yard and past the door's edge (m).</summary>
     public const double FarmShare = 0.6;
@@ -91,8 +93,13 @@ public static class StreetDwellerPlan
         // a village's (S32): fewer than a town's crowd, but someone in most views of a lane by day
         DwellerKind.Doorstep => c switch
         {
-            SettlementClass.Village => 0.6f, SettlementClass.MountainVillage => 0.55f, SettlementClass.Hamlet => 0.45f,
+            SettlementClass.Village => 0.75f, SettlementClass.MountainVillage => 0.7f, SettlementClass.Hamlet => 0.55f,
             SettlementClass.Suburb => 0.15f, _ => 0f,
+        },
+        DwellerKind.Garden => c switch
+        {
+            SettlementClass.Village or SettlementClass.MountainVillage or SettlementClass.Hamlet => 0.55f,
+            SettlementClass.Suburb => 0.3f, _ => 0f,
         },
         DwellerKind.Farm => c switch
         {
@@ -136,6 +143,9 @@ public static class StreetDwellerPlan
                         Square(it, life.Map, ground, spots, taken);
                         taken.Add(it.At.X, it.At.Y, it.Kind == DressKind.Fountain ? 1.7f : 1.0f);
                         break;
+                    case DressKind.VegetablePatch or DressKind.LaundryLine or DressKind.Woodpile or DressKind.HayBales:
+                        Yard(it, life.Map, ground, spots, taken);
+                        break;
                 }
         }
         foreach (var d in doors) Door(d, life.Map, ground, carriageway, spots, taken);
@@ -163,6 +173,32 @@ public static class StreetDwellerPlan
             var at = foot + along * (p == 0 ? -half : half) + f * 0.1f + Vector3.Up * BenchHip;
             spots.Add(new DwellerSpot(DwellerKind.Bench, group, p, 2, at, YawOf(f), it.Y, scale));
         }
+    }
+
+    // a village's garden and farmyard (S32): someone bent over the vegetable patch, at the laundry line, by the woodpile or the
+    // bales (the dressing's pieces, #2267), on the piece's open side
+    private static void Yard(in DressItem it, SettlementMap map, Func<Vector3, float?> ground, List<DwellerSpot> spots, Grid taken)
+    {
+        var kind = it.Kind is DressKind.Woodpile or DressKind.HayBales ? DwellerKind.Farm : DwellerKind.Garden;
+        float scale = ClassScale(kind, map.At(it.At.X, it.At.Y));
+        if (scale <= 0) return;
+        var f = FrontOf(it);
+        var along = new Vector3(f.Z, 0, -f.X);
+        var mid = new Vector3(it.At.X, it.Y, it.At.Y);
+        uint key = Key(mid.X, mid.Z, 0x9A2Du);
+        float side = Unit(key, 1) < 0.5 ? -1f : 1f;
+        // where they stand, and the way they look: at the patch's front, the line's middle, beside the pile or the bales
+        (Vector3 at, Vector3 look) = it.Kind switch
+        {
+            DressKind.VegetablePatch => (mid + f * 2.65f + along * side * 0.6f, -f),
+            DressKind.LaundryLine => (mid + f * 0.55f + along * side * Math.Min(0.8f, it.Length * 0.3f), -f),
+            DressKind.Woodpile => (mid + along * side * (it.Length * 0.5f + 0.6f) + f * 0.6f, (f - along * side * 0.6f).Normalized()),
+            _ => (mid + along * side * (it.Length * 0.65f + 0.7f) + f * 0.9f, (f - along * side * 0.6f).Normalized()),
+        };
+        if (!taken.IsClear(at.X, at.Z, 0.4f) || ground(at) is not { } y || MathF.Abs(y - it.Y) > 0.8f) return;
+        at.Y = y;
+        spots.Add(new DwellerSpot(kind, Hash(key, (uint)it.Kind, 0x9A2Eu), 0, 1, at, YawOf(look), y, scale));
+        taken.Add(at.X, at.Z, 0.4f);
     }
 
     // a village square (S32): a pair chatting by the fountain's long side or under the linden, and one more across from them
