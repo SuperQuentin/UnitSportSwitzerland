@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using UnitSport.Terrain.Format;
 
 namespace UnitSport.Terrain;
@@ -32,6 +33,9 @@ public static class StreetGround
     /// block inside the old town, classed centre by its own numbers, keeps its setts.
     /// </summary>
     public const int FillLeast = 5;
+
+    /// <summary>Draws without OSM's surface (#2282): the stand-in rules alone, as before; `--no-osm-surface` for before/after shots.</summary>
+    public static bool OsmOff { get; set; } = Environment.GetCommandLineArgs().Contains("--no-osm-surface");
 
     public enum Ground : byte { Asphalt, Setts, Paving }
 
@@ -126,6 +130,7 @@ public static class StreetGround
     /// </summary>
     public static Ground? Osm(RoadSegment s)
     {
+        if (OsmOff) return null;
         if (s.Class is not (RoadClass.Major or RoadClass.Road or RoadClass.Minor or RoadClass.Lane or RoadClass.Track
                 or RoadClass.Path or RoadClass.Link or RoadClass.Square)
             || (s.Flags & (RoadFlags.Bridge | RoadFlags.Tunnel)) != 0) return null;
@@ -179,5 +184,5 @@ public static class StreetGround
 
     /// <summary>A pedestrian zone's street (#2282, OSM <c>highway=pedestrian</c>, <see cref="RoadZone.Pedestrian"/>) at grade.</summary>
     private static bool Pedestrian(RoadSegment s) =>
-        s.Attributes.Zone == RoadZone.Pedestrian && (s.Flags & (RoadFlags.Bridge | RoadFlags.Tunnel)) == 0;
+        !OsmOff && s.Attributes.Zone == RoadZone.Pedestrian && (s.Flags & (RoadFlags.Bridge | RoadFlags.Tunnel)) == 0;
 }
