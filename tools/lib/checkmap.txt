@@ -690,6 +690,10 @@ src/World/SignalNetProbe net    tools/signalnetcheck.sh
 src/Terrain/SignalLamps  net    tools/signalnetcheck.sh
 src/Net/ClockSync        net    tools/signalnetcheck.sh
 # a lift rider on another peer's screen (#915), on the fun course's chairlift: no terrain data (#1609)
+src/World/Coasters       quick  --coastercheck --world fixture --chunks fixture:fun --systems coasters,physics --traffic 0
+src/Player/FootPlayer.Coaster quick --coastercheck --world fixture --chunks fixture:fun --systems coasters,physics --traffic 0
+src/World/Coasters       net    tools/coasternetcheck.sh
+src/Player/FootPlayer.Coaster net tools/coasternetcheck.sh
 src/World/Ropeways       net    tools/liftnetcheck.sh
 src/Player/FootPlayer.Lift net   tools/liftnetcheck.sh
 src/Terrain/Fixture/FunCourse net tools/liftnetcheck.sh

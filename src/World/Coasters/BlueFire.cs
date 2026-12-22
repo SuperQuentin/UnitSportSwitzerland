@@ -16,10 +16,10 @@ public static class BlueFire
     public const double StationAt = 936, LaunchAt = 9;
 
     /// <summary>The platform's stretch, m of heartline.</summary>
-    public const double PlatformFrom = 926, PlatformTo = 946;
+    public const double PlatformFrom = 926.5, PlatformTo = 945.5;
 
     /// <summary>The four inversions and the two crests, m of heartline, for the tests and the shots.</summary>
-    public const double TopAt = 139, LoopAt = 281, CorkscrewAt = 528, SecondCorkscrewAt = 618, RollAt = 788;
+    public const double TopAt = 139, LoopAt = 281, CorkscrewAt = 526, SecondCorkscrewAt = 617, RollAt = 788;
 
     public const float LaunchSpeed = 100 / 3.6f;
 
@@ -39,6 +39,12 @@ public static class BlueFire
     public static CoasterTrack Track => _track ??= Load();
 
     public static CoasterTimetable Timetable => _timetable ??= new CoasterTimetable(new CoasterRun(Track, Train, Zones, StationAt, (LaunchAt, 4)), trains: 2, dwell: 25);
+
+    private static List<CoasterSupport>? _supports;
+
+    /// <summary>Its supports, none on the station or in the way up to it.</summary>
+    public static IReadOnlyList<CoasterSupport> Supports => _supports ??= CoasterSupports.Place(Track, foot =>
+        CoasterStation.Covers(CoasterStation.Frame(Track, StationAt).AffineInverse() * foot));
 
     private static CoasterTrack Load()
     {

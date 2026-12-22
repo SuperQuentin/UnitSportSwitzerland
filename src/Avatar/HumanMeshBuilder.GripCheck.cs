@@ -581,6 +581,22 @@ public static partial class HumanMeshBuilder
                 }
         }
 
+        // ---- a coaster's lap bar (#2585): each fist on its own handle, every build of hand
+        foreach (bool smooth in new[] { true, false })
+        {
+            var group = new GripGroup { Name = $"coaster lap bar, {(smooth ? "cartoon" : "ps1")}" };
+            groups.Add(group);
+            var g = GripSkinOf($"lap bar {smooth}", new FigureLook(palette, Grip: GripId.LapBar) { Smooth = smooth });
+            mislabelled += g.Mislabelled;
+            var rig = LapBarRig();
+            var posed = PoseGripSkin(g, rig);
+            for (int hand = 0; hand < 2; hand++)
+            {
+                var r = MeasureHand(g, posed, hand, ObjectAt(LapBarHandleMesh(), LapBarHandles()[hand]));
+                group.Add(r, Broken(r), hand == 0 ? "left handle" : "right handle");
+            }
+        }
+
         // ---- every other held item, in its idle pose
         var items = new List<(string Name, GripResult Result, List<string> Bad)>();
         {

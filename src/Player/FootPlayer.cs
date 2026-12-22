@@ -844,7 +844,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     /// The replicated properties sent only when they change (ride, seat, items, clothes, …). The movie
     /// recorder (#638) keeps the same set as events: <c>--moviecheck</c> fails if the two drift apart.
     /// </summary>
-    public static readonly string[] OnChangeProperties = { ".:RideKindId", ".:CarSetupId", ".:TuningBits", ".:DoorsOpen", ".:TrailerCode", ".:RidingWith", ".:SeatIndex", ".:DeckOn", ".:DeckSection", ".:HeldItemId", ".:ItemAction", ".:PoseKind", ".:HeadwearId", ".:OutfitBits", ".:AppearanceBits", ".:FursuitCode", ".:DeviceKind", ".:DanceId", ".:FightPose", ".:AuraPose", ".:SchwingPose", ".:HeldRadio", ".:BackItemId", ".:CarRadio", ".:CarCd", ".:Down", ".:RadioVolume", ".:PhoneState", ".:LiftLine", ".:LiftCarrier", ".:TrackLegs", ".:HeldFace" };
+    public static readonly string[] OnChangeProperties = { ".:RideKindId", ".:CarSetupId", ".:TuningBits", ".:DoorsOpen", ".:TrailerCode", ".:RidingWith", ".:SeatIndex", ".:DeckOn", ".:DeckSection", ".:HeldItemId", ".:ItemAction", ".:PoseKind", ".:HeadwearId", ".:OutfitBits", ".:AppearanceBits", ".:FursuitCode", ".:DeviceKind", ".:DanceId", ".:FightPose", ".:AuraPose", ".:SchwingPose", ".:HeldRadio", ".:BackItemId", ".:CarRadio", ".:CarCd", ".:Down", ".:RadioVolume", ".:PhoneState", ".:LiftLine", ".:LiftCarrier", ".:CoasterSeat", ".:TrackLegs", ".:HeldFace" };
 
     // --- figure animation ---
     private Avatar.SkinnedFigure? _walker;
@@ -1426,6 +1426,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     /// </summary>
     public void PlaceAt(Vector3 at, float yaw)
     {
+        LeaveCoaster();
         RequestReplacement();
         GlobalPosition = at;
         Rotation = new Vector3(0, yaw, 0);
@@ -1457,6 +1458,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         if (_ride is Bicycle && FtpRider) Trainer.FtpWatch.RideEnded();
         Terrain?.RemoveAnchor(this);
         Interiors.InteriorNode.BeamBodies.Remove(this);
+        FreeCoasterFigure();
         InTree.Remove(this);
         Explosion.Blast -= OnBlast;
         if (!NetProxy && !Puppet && !Net.NetLink.Dropped(this) && !IsMultiplayerAuthority())
@@ -1501,6 +1503,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         // a ski lift's rider (#915): placed on its carrier from the clock on every peer
         replication.AddProperty(".:LiftLine");
         replication.AddProperty(".:LiftCarrier");
+        // a coaster's rider (#2585): in its seat from the clock on every peer
+        replication.AddProperty(".:CoasterSeat");
         // a train's legs (#71): resolved on every peer to put its cars on the same track
         replication.AddProperty(".:TrackLegs");
         replication.AddProperty(".:HeldItemId");
@@ -1935,6 +1939,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
                 - Engine.GetPhysicsInterpolationFraction() / Engine.PhysicsTicksPerSecond / Math.Max(Engine.TimeScale, 1e-3);
             float dt = (float)delta;
             UpdateLiftSeat();
+            UpdateCoasterSeat();
             // an NPC or a bot reads no keys (#837): a server has no look actions at all
             if (!Npc) ApplyStickLook(dt);
             TickHeldFace();   // #2168: a picked face's time, mounted or not
@@ -1973,6 +1978,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
             using (Bots.BodyProfiler.Time(Bots.BodyProfiler.Slot.Publish, Bot)) PublishFootPose(dt);
             if (InCrevasse) PublishCrevassePose();   // #1372: down a hidden crevasse
             StepThrowView(dt);
+            // in a coaster's seat (#2585): the view from it
+            if (CoasterView(dt)) return;
             // a fist fight (#495): its own side-on view
             if (FightView(dt)) return;
             // an aura battle (#907): the phone-filmed view over the waiting battler's shoulder
@@ -2065,10 +2072,12 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
             Rotation = new Vector3(0, yaw, 0);
         }
         PlaceRemoteOnLift();
+        PlaceRemoteOnCoaster();
         RefreshVisual();
         AnimateRemote((float)delta);
         UpdateSeated();
         UpdateLiftSeat();
+        UpdateCoasterSeat();
         StepPhone((float)delta);
     }
 
@@ -2963,6 +2972,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         if (InDuel) return true;
         // a ski lift (#912): board at its bottom station, on foot or on skis; let go of a drag lift
         if (TryLift()) return true;
+        // a coaster's platform (#2585): take a seat, or get out again
+        if (TryCoaster()) return true;
         // on a crane's ladder nothing; at its controls, let go of them (#618)
         if (_craneAt != CraneSeat.None) return TryCrane() || true;
         // a walkable vehicle's passenger stands up into the aisle; any other gets out
@@ -3600,6 +3611,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     /// </summary>
     public void Respawn(Vector3 at)
     {
+        LeaveCoaster();
         Eliminated = false;
         _deadTimer = 0;
         _stunTimer = 0;

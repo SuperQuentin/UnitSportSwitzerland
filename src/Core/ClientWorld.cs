@@ -942,6 +942,8 @@ public partial class ClientWorld : Node3D, IOriginContainer
             AddChild(new World.Fun.FunBackdrop(origin, environment));
             AddChild(new World.Fun.FunRings(origin, () => LocalPlayer));
         }
+        // its coaster (#2585), on the course itself too (a check's fixture:fun)
+        if (Systems.On(Systems.Coasters) && Systems.FixtureCourse == "fun") AddChild(World.Coasters.CoasterRide.InFunWorld(origin, draw: true));
 
         // cars on the roads and trains on the railway, around wherever the view is
         if (!Systems.On(Systems.Trains)) GameSettings.Current.Trains = false;   // this run only: not committed
@@ -1504,6 +1506,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         if (World.ClockNetProbe.Role != null) AddChild(new World.ClockNetProbe(items));
         if (World.LocalTimeNetProbe.Role != null) AddChild(new World.LocalTimeNetProbe(items));   // #1801
         if (World.Ropeways.LiftNetProbe.Role != null) AddChild(new World.Ropeways.LiftNetProbe(items));
+        if (World.Coasters.CoasterProbe.Requested) AddChild(new World.Coasters.CoasterProbe(items));   // #2585
         if (SpeedNetProbe.Role != null) AddChild(new SpeedNetProbe(items));
         if (AutoUpdateNetProbe.Role != null) AddChild(new AutoUpdateNetProbe(items));
         if (Net.SleeperProbe.Role != null) AddChild(new Net.SleeperProbe(items));
@@ -3060,6 +3063,9 @@ public partial class ClientWorld : Node3D, IOriginContainer
             }
             else if (p.LiftStationInteraction() is { } take)
                 yield return (PlayerInput.InteractMount, take.Text);
+            // a coaster (#2585): its train on the platform, getting out of it again
+            else if (p.CoasterInteraction() is { } coaster)
+                yield return (PlayerInput.InteractMount, coaster.Text);
             // a bus door's button in reach, inside or out (#162)
             if (p.DoorButtonInteraction() is { } button)
                 yield return (PlayerInput.InteractMount, button.Text);
@@ -3278,7 +3284,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
             var shown = XR.XrSession.Anchor ?? GetViewport().GetCamera3D();
             return new TouchState(shown == _spectator ? TouchMode.Spectator : TouchMode.Passenger, TouchFlags.None);
         }
-        if (p.Lift != null || p.Host != null) return new TouchState(TouchMode.Passenger, TouchFlags.None);
+        if (p.Lift != null || p.Host != null || p.CoasterSeat != 0) return new TouchState(TouchMode.Passenger, TouchFlags.None);
         if (p.CraneWorking) return new TouchState(TouchMode.Crane, TouchFlags.None);
         var flags = TouchFlags.None;
         if (!p.Aboard && p.Vehicle is { } ride)

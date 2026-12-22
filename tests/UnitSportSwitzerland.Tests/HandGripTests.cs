@@ -9,7 +9,7 @@ public class HandGripTests
 {
     private const float Tolerance = 0.003f;   // 3 mm
     private static readonly HandGrip G = HandGrip.Sword;
-    public static IEnumerable<object[]> Grips => new[] { new object[] { GripId.Sword }, new object[] { GripId.Microphone } };
+    public static IEnumerable<object[]> Grips => new[] { new object[] { GripId.Sword }, new object[] { GripId.Microphone }, new object[] { GripId.LapBar } };
 
     private static Vector3[] Ring(HandGrip g, int finger)
     {
@@ -171,6 +171,7 @@ public class HandGripTests
     public void Only_the_grips_own_hands_close()
     {
         Assert.True(HandGrip.Closes(GripId.Sword, true) && HandGrip.Closes(GripId.Sword, false));
+        Assert.True(HandGrip.Closes(GripId.LapBar, true) && HandGrip.Closes(GripId.LapBar, false));
         Assert.True(HandGrip.Closes(GripId.Microphone, true));
         Assert.False(HandGrip.Closes(GripId.Microphone, false));
         Assert.False(HandGrip.Closes(GripId.None, true) || HandGrip.Closes(GripId.None, false));

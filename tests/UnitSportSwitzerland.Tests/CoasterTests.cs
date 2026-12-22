@@ -185,4 +185,51 @@ public class CoasterTests(ITestOutputHelper log)
                 Assert.True(moved < 30 / 60.0 || moved > table.Run.Track.Length - 0.01, $"jumped {moved} m");
             }
     }
+
+    [Fact]
+    public void Blue_Fires_supports_hold_it_up_and_keep_out_of_the_riders_reach()
+    {
+        var track = BlueFire.Track;
+        var supports = BlueFire.Supports;
+        Assert.InRange(supports.Count, 80, 140);
+        foreach (var s in supports)
+        {
+            for (int k = 0; k <= 20; k++)
+            {
+                Assert.False(CoasterSupports.InReach(track, s.Foot.Lerp(s.Head, k / 20f)), $"the column at {s.Foot} is in the way");
+                Assert.False(CoasterSupports.InReach(track, s.Head.Lerp(s.Spine, k / 20f)), $"the arm at {s.Head} is in the way");
+                if (s.Brace is { } b) Assert.False(CoasterSupports.InReach(track, b.Lerp(s.Foot with { Y = s.Head.Y * 0.82f }, k / 20f)), $"the leg at {b} is in the way");
+            }
+        }
+        // no stretch hangs far from a support, the station's own floor holding it there
+        var station = CoasterStation.Frame(track, BlueFire.StationAt).AffineInverse();
+        double free = 0, worst = 0, at = 0;
+        for (double s = 0; s < track.Length; s += 0.5)
+        {
+            var spine = CoasterSupports.SpineAt(track.At(s), track.Heart);
+            bool held = supports.Any(p => p.Spine.DistanceTo(spine) < 1f) || CoasterStation.Covers(station * (spine with { Y = 0 }));
+            free = held ? 0 : free + 0.5;
+            if (free > worst) (worst, at) = (free, s);
+        }
+        Assert.True(worst < 30, $"{worst} m without a support up to {at} m");
+    }
+
+    [Fact]
+    public void Blue_Fires_station_is_level_with_the_cars_and_clear_of_other_track()
+    {
+        var track = BlueFire.Track;
+        for (double s = BlueFire.PlatformFrom; s <= BlueFire.PlatformTo; s += 0.5)
+        {
+            var f = track.At(s);
+            Assert.InRange(f.At.Y - 2.5f - track.Heart, -0.05f, 0.05f);
+            Assert.True(f.Up.Y > 0.999f && Math.Abs(f.Forward.Dot(track.At(BlueFire.StationAt).Forward) - 1) < 0.001f, $"the station is straight at {s}");
+        }
+        var station = CoasterStation.Frame(track, BlueFire.StationAt).AffineInverse();
+        for (double s = 0; s < track.Length; s += 0.5)
+        {
+            if (Math.Abs(s - BlueFire.StationAt) < 16) continue;
+            var p = station * track.At(s).At;
+            Assert.False(CoasterStation.Covers(p, 1.6f), $"the track at {s} m passes the station at {p}");
+        }
+    }
 }
