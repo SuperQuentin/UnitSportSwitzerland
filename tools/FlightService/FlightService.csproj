@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The flight worker (#2581): polls adsb.lol for the airports it is given, turns movements into flights and writes one
+       pack per airport for the game to download; also makes the recorded week that ships with the game.
+       docs/notes/world/airport-flights.md. No ASP.NET, no NuGet package. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>UnitSport.FlightService</RootNamespace>
+    <AssemblyName>FlightService</AssemblyName>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <NoWarn>CS1574;CS1584;CS1581;CS1580</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\..\src\Airports\Flights\*.cs" Exclude="..\..\src\Airports\Flights\*.Godot.cs" Link="Game\%(Filename)%(Extension)" />
+    <ProjectReference Include="..\TerrainFormat\TerrainFormat.csproj" />
+  </ItemGroup>
+
+</Project>
