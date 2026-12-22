@@ -177,7 +177,8 @@ public partial class ConcertStageProbe : Node
             }
             if (!cams.SingerLed || !cams.Read(out var rd)) continue;
             var rig = cams.Rigs[shot.Cam];
-            if (rig.ShotBlend < 0.99f) continue;
+            // a camera still on its way at its cut is a moving shot (#2597): measured once it has arrived
+            if (!rig.Settled) continue;
             frames++;
             float limit = shot.Kind == ShotKind.Full ? 70f : 50f;
             if (rd.AngleDeg > limit) badAngle++;

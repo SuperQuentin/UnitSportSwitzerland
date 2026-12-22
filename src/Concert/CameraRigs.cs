@@ -1,28 +1,7 @@
 using Godot;
+using UnitSport.Core;
 
 namespace UnitSport.Concert;
-
-/// <summary>What carries a broadcast camera, and so how it may move.</summary>
-public enum RigKind : byte
-{
-    /// <summary>On a tripod or a platform: it only pans, tilts and zooms.</summary>
-    Fixed,
-    /// <summary>A dolly on a track: along the rails, nowhere else.</summary>
-    Rail,
-    /// <summary>A cable cam on four wires from the roof: anywhere in a box over the pitch.</summary>
-    Wire,
-    /// <summary>A jib (a crane arm on a base): the arm swings and booms up and down.</summary>
-    Jib,
-    /// <summary>A Steadicam on stage: walks round the artists.</summary>
-    Steadicam,
-    /// <summary>A drone: anywhere above and round the stadium.</summary>
-    Drone,
-    /// <summary>
-    /// A head-cam on the lead artist (#2059): it goes where their head goes, facing where it faces
-    /// (<see cref="CameraRig.Mount"/>); an operator only looks a little round that way and zooms.
-    /// </summary>
-    Head,
-}
 
 /// <summary>
 /// One broadcast camera of a concert (#885): what carries it (<see cref="RigKind"/>), where it may go
@@ -39,7 +18,7 @@ public sealed class CameraRig
     /// <summary>A track's ends; a fixed camera's place (A); a jib's base (A); a Steadicam's and a drone's centre (A).</summary>
     public Vector3 A { get; init; }
     public Vector3 B { get; init; }
-    /// <summary>A wire cam's box; a jib's arm length (Box.X); a Steadicam's or a drone's radius (Box.X), a drone's height range (Box.Y..Box.Z).</summary>
+    /// <summary>A wire cam's box; a jib's arm length (Box.X); a Steadicam's deck; a drone's radius (BoxMax.X) and height range (BoxMax.Y..Z).</summary>
     public Vector3 BoxMin { get; init; }
     public Vector3 BoxMax { get; init; }
     public float Arm { get; init; }
@@ -99,9 +78,9 @@ public sealed class CameraRig
     public Transform3D Mount = Transform3D.Identity;
 
     /// <summary>
-    /// The shot the auto-director has asked of it (#2501, <see cref="ConcertCameras"/>): <see cref="ShotBlend"/> 0..1 how much of it
-    /// shows (it eases in before a cut and out after), <see cref="ShotAt"/> the subject, <see cref="ShotView"/> how tall a view to keep
-    /// there, m, with no lens tighter than <see cref="ShotMinFov"/>. Zero blend: the rig's own framing, as before.
+    /// The shot the auto-director has asked of it (#2501, <see cref="ConcertCameras"/>): <see cref="ShotBlend"/> 1 while it has one,
+    /// <see cref="ShotAt"/> the subject, <see cref="ShotView"/> how tall a view to keep there, m, with no lens tighter than
+    /// <see cref="ShotMinFov"/>. These are goals: the camera travels to them within its limits (<see cref="RigMotion"/>).
     /// </summary>
     public float ShotBlend, ShotView;
     public Vector3 ShotAt;
@@ -114,11 +93,34 @@ public sealed class CameraRig
     public const float ShotMinFov = 2.4f;
     /// <summary>
     /// Where the shot wants the camera itself (#2501): a track's <see cref="S"/>, a jib's swing and boom, a wire cam's place, so a shot of the singer is
-    /// taken from the front; <see cref="ShotMove"/> on while it does, and it eases from the rig's own place by the shot's blend.
+    /// taken from the front; <see cref="ShotMove"/> on while it does.
     /// </summary>
     public bool ShotMove;
     public float ShotS, ShotBoom;
     public Vector3 ShotP;
+    /// <summary>Who <see cref="ShotPair"/> has taken in, eased, so a change of companion is a travel.</summary>
+    public Vector3 PairAt;
+
+    /// <summary>
+    /// What the shot's technique adds (<see cref="ShotGrammar"/>): a point the camera moves to instead (<see cref="Move"/>: its own place
+    /// shifted), an offset of the aim from the subject, m, a scale of the view, a roll, and whether its pan or zoom may be quick.
+    /// </summary>
+    public Vector3? Move;
+    public Vector3 AimOff;
+    public float ViewScale = 1f, RollGoal;
+    public bool Whip, Crash;
+    /// <summary>The lens's roll, rad.</summary>
+    public float Roll;
+    /// <summary>A Steadicam's place as its operator walks it (<see cref="SteadicamPlan"/>): the rig is there, and its own limits already held.</summary>
+    public Vector3? Carried;
+    /// <summary>The state an operator elsewhere sent last: the camera follows it.</summary>
+    public float[]? Relay;
+
+    private RigMotion _motion;
+    private bool _held;
+
+    /// <summary>Whether the camera has arrived: its travel, its aim and its lens are on their goals.</summary>
+    public bool Settled { get; private set; }
 
     /// <summary>How far an operator may turn a head-cam from the way the head faces: yaw, pitch (radians).</summary>
     public const float HeadYaw = 0.6f, HeadPitch = 0.4f;
@@ -156,19 +158,155 @@ public sealed class CameraRig
     }
 
     /// <summary>The camera's look, from its yaw and pitch (−Z forward at yaw 0).</summary>
-    public Basis Basis => Kind == RigKind.Head ? Mount.Basis * Basis.FromEuler(new Vector3(Pitch, Yaw, 0)) : Basis.FromEuler(new Vector3(Pitch, Yaw, 0));
+    public Basis Basis => Kind == RigKind.Head ? Mount.Basis * Basis.FromEuler(new Vector3(Pitch, Yaw, 0)) : Basis.FromEuler(new Vector3(Pitch, Yaw, Roll));
 
     /// <summary>Aims it at a point (an unoperated camera follows its target).</summary>
-    public void AimAt(Vector3 at)
+    public void AimAt(Vector3 at) => (Yaw, Pitch) = Look(at);
+
+    /// <summary>The yaw and pitch that look at a point from where the lens is.</summary>
+    private (float, float) Look(Vector3 at)
     {
         var d = at - Position;
-        if (d.LengthSquared() < 1e-4f) return;
-        Yaw = Mathf.Atan2(-d.X, -d.Z);
-        Pitch = Mathf.Atan2(d.Y, new Vector2(d.X, d.Z).Length());
+        if (d.LengthSquared() < 1e-4f) return (Yaw, Pitch);
+        return (Mathf.Atan2(-d.X, -d.Z), Mathf.Atan2(d.Y, new Vector2(d.X, d.Z).Length()));
     }
 
-    /// <summary>Nobody at it: where it goes on its own at a moment, and what it looks at.</summary>
-    public void Auto(double t)
+    /// <summary>
+    /// Nobody at it (#2597): works out where it should be and what it should see at <paramref name="t"/> (its own path, or the shot asked
+    /// of it) and moves there within its limits; <paramref name="snap"/> (the first frame, a jump of the clock, a check's held shot) puts
+    /// it there at once.
+    /// </summary>
+    public void Step(double t, float dt, bool snap)
+    {
+        _held = false;
+        Relay = null;
+        if (Kind == RigKind.Head)
+        {
+            // straight out of the artist's eyes
+            Yaw = Pitch = Roll = 0f;
+            Fov = FovRest;
+            Settled = true;
+            return;
+        }
+        var limits = RigMotion.Limits(Kind, Whip, Crash);
+        float s0 = S, b0 = Boom;
+        var p0 = P;
+        Idle(t);
+        bool shot = ShotBlend > 0f && ShotMove;
+        if (shot)
+            switch (Kind)
+            {
+                case RigKind.Rail: S = ShotS; break;
+                case RigKind.Jib: S = ShotS; Boom = ShotBoom; break;
+                case RigKind.Wire: P = Clear(ShotP); break;
+            }
+        if (Move is { } to) Reach(to);
+        if (Carried is { } c) P = c;
+        var goal = Travel();
+        (S, Boom, P) = (s0, b0, p0);
+        if (snap) _motion.Reset(goal.ToNumerics(), Yaw, Pitch, Fov, Roll);
+        var now = Carried != null ? goal
+            : Kind == RigKind.Wire && ColumnRadius > 0 ? _motion.MoveRound(Clear(goal).ToNumerics(), Column.ToNumerics(), ColumnRadius, limits.Move, dt).ToGodot()
+            : _motion.Move(goal.ToNumerics(), limits.Move, dt, Kind == RigKind.Wire).ToGodot();
+        if (Carried != null) _motion.Move(goal.ToNumerics(), new MotionLimit(1000f, 100000f), dt);
+        Travelled(now);
+
+        var at = Target(t);
+        float fov = Frame > 0 ? Lens(Frame, at, FovTight) : FovRest;
+        if (ShotBlend > 0f && ShotView > 0f)
+        {
+            // a shot on the singer or a guest, no lens tighter than the shot's own limit
+            at = ShotAt;
+            fov = Lens(ShotView * ViewScale, at, ShotMinFov);
+        }
+        else if (ViewScale != 1f) fov = Mathf.Clamp(Mathf.RadToDeg(2f * MathF.Atan(MathF.Tan(Mathf.DegToRad(fov) / 2f) * ViewScale)), FovTight, FovWide);
+        var (yaw, pitch) = Look(at + AimOff);
+        if (snap) _motion.ResetLook(yaw, pitch, fov, RollGoal);
+        (Yaw, Pitch) = _motion.Aim(yaw, pitch, limits.Pan, dt);
+        Fov = _motion.Zoom(fov, limits.Zoom, dt);
+        Roll = _motion.Roll(RollGoal, limits.Roll, dt);
+        Settled = now.DistanceTo(goal) < 0.4f && MathF.Abs(MathF.IEEERemainder(yaw - Yaw, MathF.Tau)) + MathF.Abs(pitch - Pitch) < Mathf.DegToRad(Fov) * 0.2f
+            && MathF.Abs(MathF.Log(Fov / fov)) < 0.1f;
+    }
+
+    private float Lens(float view, Vector3 at, float tight) =>
+        Mathf.Clamp(Mathf.RadToDeg(2f * MathF.Atan(view / 2f / Math.Max(1f, at.DistanceTo(Position)))), tight, FovWide);
+
+    /// <summary>
+    /// Somebody operates it from another machine: it follows the state they last sent, within limits, never jumping to it.
+    /// </summary>
+    public void Follow(float dt)
+    {
+        if (Relay is not { } v) { Hold(); return; }
+        _held = false;
+        var limits = RigMotion.Relayed(Kind);
+        float s0 = S, b0 = Boom;
+        var p0 = P;
+        S = v[0]; Boom = v[1]; P = new Vector3(v[2], v[3], v[4]);
+        var goal = Travel();
+        (S, Boom, P) = (s0, b0, p0);
+        if (Kind != RigKind.Head)
+            Travelled(Kind == RigKind.Wire && ColumnRadius > 0 ? _motion.MoveRound(goal.ToNumerics(), Column.ToNumerics(), ColumnRadius, limits.Move, dt).ToGodot()
+                : _motion.Move(goal.ToNumerics(), limits.Move, dt, Kind == RigKind.Wire).ToGodot());
+        (Yaw, Pitch) = _motion.Aim(v[5], v[6], limits.Pan, dt);
+        Fov = _motion.Zoom(v[7], limits.Zoom, dt);
+        Roll = _motion.Roll(0f, limits.Roll, dt);
+        Settled = false;
+    }
+
+    /// <summary>This player's hands are on it: its motion starts from wherever they leave it.</summary>
+    public void Hold()
+    {
+        _motion.Reset(Travel().ToNumerics(), Yaw, Pitch, Fov, Roll = 0f);
+        _held = true;
+        Settled = true;
+    }
+
+    /// <summary>Where the camera is in the metres it travels in: a track's length, a jib tip's arcs, its place in space.</summary>
+    private Vector3 Travel() => Kind switch
+    {
+        RigKind.Rail => new Vector3(S * A.DistanceTo(B), 0f, 0f),
+        RigKind.Jib => new Vector3(S * SwingArc, Boom * BoomArc, 0f),
+        RigKind.Fixed => A,
+        _ => P,
+    };
+
+    private void Travelled(Vector3 v)
+    {
+        switch (Kind)
+        {
+            case RigKind.Rail: S = v.X / Math.Max(0.01f, A.DistanceTo(B)); break;
+            case RigKind.Jib: S = v.X / SwingArc; Boom = v.Y / BoomArc; break;
+            case RigKind.Wire: P = v.Clamp(BoxMin, BoxMax); break;
+            case RigKind.Steadicam or RigKind.Drone: P = v; break;
+        }
+    }
+
+    /// <summary>The metres the jib's head goes for a whole unit of its swing and of its boom.</summary>
+    private float SwingArc => Arm * Mathf.DegToRad(70f);
+    private float BoomArc => Arm * 1.15f;
+
+    /// <summary>Puts its travel as near a point as its kind allows: along the track, on the jib's arm, in the wire's box.</summary>
+    public void Reach(Vector3 to)
+    {
+        switch (Kind)
+        {
+            case RigKind.Rail:
+                var ab = B - A;
+                S = Mathf.Clamp((to - A).Dot(ab) / Math.Max(0.01f, ab.LengthSquared()), 0f, 1f);
+                break;
+            case RigKind.Jib:
+                var v = (to - A - new Vector3(0, 1.8f, 0)).Rotated(Vector3.Up, -Mathf.Atan2(B.X, B.Z));
+                S = Mathf.Clamp(Mathf.Atan2(v.X, v.Z) / Mathf.DegToRad(70f), -1f, 1f);
+                Boom = Mathf.Clamp(Mathf.InverseLerp(-0.25f, 0.9f, Mathf.Atan2(v.Y, new Vector2(v.X, v.Z).Length())), 0f, 1f);
+                break;
+            case RigKind.Wire: P = Clear(to); break;
+            case RigKind.Drone: P = to with { Y = Mathf.Clamp(to.Y, 3f, BoxMax.Z) }; break;
+        }
+    }
+
+    /// <summary>Where the lens goes on its own at a moment.</summary>
+    private void Idle(double t)
     {
         float s(double rate, float ph = 0) => MathF.Sin((float)(t * rate) + ph);
         switch (Kind)
@@ -186,42 +324,13 @@ public sealed class CameraRig
                     Mathf.Lerp(BoxMin.Z, BoxMax.Z, 0.5f + 0.45f * s(0.09, 1f)));
                 break;
             case RigKind.Steadicam:
-                P = A + new Vector3(BoxMax.X * s(0.2), 0, BoxMax.X * 0.8f * s(0.13, 1f));
+                P = A;
                 break;
             case RigKind.Drone:
                 float a = (float)(t * 0.05);
                 P = A + new Vector3(BoxMax.X * MathF.Cos(a), Mathf.Lerp(BoxMax.Y, BoxMax.Z, 0.5f + 0.5f * s(0.03)), BoxMax.X * MathF.Sin(a));
                 break;
         }
-        if (ShotBlend > 0f && ShotMove)
-        {
-            float m = ShotBlend * ShotBlend * (3f - 2f * ShotBlend);
-            switch (Kind)
-            {
-                case RigKind.Rail: S = Mathf.Lerp(S, ShotS, m); break;
-                case RigKind.Jib: S = Mathf.Lerp(S, ShotS, m); Boom = Mathf.Lerp(Boom, ShotBoom, m); break;
-                case RigKind.Wire: P = Clear(P.Lerp(ShotP, m)); break;
-            }
-        }
-        if (Kind == RigKind.Head)
-        {
-            // straight out of the artist's eyes
-            Yaw = Pitch = 0f;
-            Fov = FovRest;
-            return;
-        }
-        var at = Target(t);
-        float fov = Frame > 0 ? Mathf.Clamp(Mathf.RadToDeg(2f * MathF.Atan(Frame / 2f / Math.Max(1f, at.DistanceTo(Position)))), FovTight, FovWide) : FovRest;
-        if (ShotBlend > 0f && ShotView > 0f)
-        {
-            // a shot on the singer or a guest: eased in from the rig's own framing, no lens tighter than the shot's own limit
-            float shot = Mathf.Clamp(Mathf.RadToDeg(2f * MathF.Atan(ShotView / 2f / Math.Max(1f, ShotAt.DistanceTo(Position)))), ShotMinFov, FovWide);
-            float e = ShotBlend * ShotBlend * (3f - 2f * ShotBlend);
-            at = at.Lerp(ShotAt, e);
-            fov = Mathf.Lerp(fov, shot, e);
-        }
-        AimAt(at);
-        Fov = fov;
     }
 
     /// <summary>A wire cam's point pushed out of its no-fly column (<see cref="Column"/>), then kept in its box.</summary>
@@ -281,7 +390,8 @@ public sealed class CameraRig
                 P = Kind switch
                 {
                     RigKind.Wire => Clear(p),
-                    RigKind.Steadicam => A + ((p - A) with { Y = 0 }).LimitLength(BoxMax.X),
+                    // anywhere on the deck it was walked to, never off it
+                    RigKind.Steadicam => p.Clamp(BoxMin with { Y = p.Y }, BoxMax with { Y = p.Y }),
                     _ => p with { Y = Mathf.Clamp(p.Y, BoxMax.Y, BoxMax.Z) },
                 };
                 break;
@@ -301,6 +411,7 @@ public sealed class CameraRig
     public static readonly string[] Names =
     {
         "FOH long lens", "Pit dolly", "Side track", "Wire cam", "Jib", "Steadicam", "Crowd", "Wide FOH", "Wide far stand", "Drone", "Artist POV",
+        "Steadicam 2",
     };
 
     /// <summary>
@@ -374,6 +485,14 @@ public sealed class CameraRig
             else hi.Z = Math.Max(Math.Min(hi.Z, stop.Z), lo.Z + 4f);
         }
         var centre = Sp(0, 0, 0);
+        // the deck as a box of the stadium frame (the stage's axes are the pitch's): where a Steadicam walks
+        Vector3 c0 = Sp(-hw, h, plan.Round ? -hw : -e.Depth), c1 = Sp(hw, h, plan.Round ? hw : 0f);
+        Vector3 deckLo = new(Math.Min(c0.X, c1.X), h, Math.Min(c0.Z, c1.Z)), deckHi = new(Math.Max(c0.X, c1.X), h, Math.Max(c0.Z, c1.Z));
+        CameraRig Steadicam(string name, float side) => new()
+        {
+            Name = name, Kind = RigKind.Steadicam, A = Sp(side * hw * 0.72f, h + 1.6f, plan.Round ? hw * 0.6f : -3f),
+            BoxMin = deckLo, BoxMax = deckHi, Target = onArtist, FovRest = 60f, Crewed = 1.6f, OnArtist = true,
+        };
         var list = new List<CameraRig>
         {
             new() { Name = "FOH long lens", Kind = RigKind.Fixed, A = fohDeck + lift - across * 0.7f, Target = onArtist, FovRest = 14f, FovTight = 4f, Crewed = Tripod, OnArtist = true },
@@ -397,7 +516,7 @@ public sealed class CameraRig
                 B = Sp(0, 0, front - 1f) - Sp(hw * 0.55f, 0f, front + 7f), Arm = 9f, Target = onArtist, FovRest = 42f, Crewed = 1f, OnArtist = true,
             },
             // the steadicam works the deck's front corner, the crowd camera on the other: never between the artist and the crowd
-            new() { Name = "Steadicam", Kind = RigKind.Steadicam, A = Sp(hw * 0.72f, h + 1.6f, plan.Round ? hw * 0.6f : -3f), BoxMax = new Vector3(Math.Min(2.5f, hw * 0.25f), 0, 0), Target = onArtist, FovRest = 60f, Crewed = 1.6f, OnArtist = true },
+            Steadicam("Steadicam", 1f),
             new() { Name = "Crowd", Kind = RigKind.Fixed, A = Sp(-(hw - 1.2f), h + 2.2f, plan.Round ? hw - 1.2f : -0.8f), Target = _ => Sp(0, 1.5f, 25f), FovRest = 70f },
             new() { Name = "Wide FOH", Kind = RigKind.Fixed, A = fohDeck + lift + across * 0.7f, Target = _ => Sp(0, h + 4f, -d * 0.5f), FovRest = 50f, Crewed = Tripod },
             // on its tower out on the floor; with no room for one, on the front of house platform's middle
@@ -413,6 +532,7 @@ public sealed class CameraRig
                 Name = "Artist POV", Kind = RigKind.Head, A = artist, Mount = new Transform3D(Basis.LookingAt(Sp(0, 0, 1) - Sp(0, 0, 0), Vector3.Up), artist),
                 Target = _ => Sp(0, 2f, 30f), FovRest = 75f, Hidden = true,
             },
+            Steadicam("Steadicam 2", -1f),
         };
         foreach (var r in list)
         {
@@ -422,4 +542,11 @@ public sealed class CameraRig
         }
         return list;
     }
+}
+
+/// <summary>Between Godot's vectors and the plain ones <see cref="CameraMotion"/> works in.</summary>
+internal static class MotionVectors
+{
+    public static System.Numerics.Vector3 ToNumerics(this Vector3 v) => new(v.X, v.Y, v.Z);
+    public static Vector3 ToGodot(this System.Numerics.Vector3 v) => new(v.X, v.Y, v.Z);
 }
