@@ -939,6 +939,9 @@ src/Items/Inventory      net    tools/phonenetcheck.sh
 src/Items/ItemController net    tools/phonenetcheck.sh
 src/Phone/               net    tools/phonenetcheck.sh
 src/Player/FootPlayer.Phone net  tools/phonenetcheck.sh
+# the hologram's close bands read the terrain tiles from the server (#1827): a connected client zooms in, another watches
+src/Phone/PhoneHologram   net    tools/hologramnetcheck.sh
+src/Phone/PhoneNetProbe   net    tools/hologramnetcheck.sh
 # the Swiss match items (#478): fondue, smoke and alphorn between two clients
 src/Items/SwissItems     net    tools/swisscheck.sh
 src/Items/SwissNetProbe  net    tools/swisscheck.sh
