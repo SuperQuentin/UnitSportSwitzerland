@@ -80,7 +80,9 @@ public sealed class PaintMatchState
     [JsonIgnore] public IEnumerable<PaintMember> Humans => Members.Where(m => m.Present && !m.Bot);
     [JsonIgnore] public int HumanCount => Members.Count(m => m.Present && !m.Bot);
     /// <summary>The people a start needs: one with bots, else <see cref="MinPlayers"/>.</summary>
-    [JsonIgnore] public int Needed => Bots ? 1 : MinPlayers;
+    [JsonIgnore] public int Needed => BotsOnly ? 0 : Bots ? 1 : MinPlayers;
+    /// <summary>A match of bots alone, for the simulation (<c>--paintsim</c>); never set for a game players see.</summary>
+    [JsonIgnore] public bool BotsOnly { get; set; }
     [JsonIgnore] public int PresentCount => Members.Count(m => m.Present);
     public int Count(PaintTeam team) => Members.Count(m => m.Present && m.Team == team);
     public PaintMember? Find(long peer) => Members.FirstOrDefault(m => m.Peer == peer);

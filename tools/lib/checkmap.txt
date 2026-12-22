@@ -1561,3 +1561,9 @@ src/World/Traffic.Guests       full  tools/botjunctioncheck.sh
 src/PaintArena/PaintManager   net  tools/paintcheck.sh
 src/PaintArena/PaintLobbies   net  tools/paintcheck.sh
 src/PaintArena/PaintNetProbe  net  tools/paintcheck.sh
+# #2590: the paint arena's bots (two clients, seven bots seen on the remote peer, a late joiner and a leaver)
+src/Bots/PaintSquad           net  tools/paintbotcheck.sh
+src/Bots/PaintBrain           net  tools/paintbotcheck.sh
+src/Bots/PaintTactics         net  tools/paintbotcheck.sh
+src/PaintArena/PaintNav       net  tools/paintbotcheck.sh
+src/PaintArena/PaintManager   net  tools/paintbotcheck.sh

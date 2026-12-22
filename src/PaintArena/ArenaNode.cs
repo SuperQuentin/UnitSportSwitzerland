@@ -97,7 +97,7 @@ public partial class ArenaNode : Node3D
 
     public override void _Process(double delta)
     {
-        if (_uploaded == Grid.Version) return;
+        if (_texture == null || _uploaded == Grid.Version) return;   // collision only (a server's bots): nothing to upload
         long t0 = Stopwatch.GetTimestamp();
         _image.SetData(Grid.Width, Grid.Height, false, Image.Format.R8, Grid.Cells);
         _texture.Update(_image);

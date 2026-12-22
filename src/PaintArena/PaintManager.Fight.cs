@@ -52,6 +52,8 @@ public partial class PaintManager
     public int LastDownBy { get; private set; } = -1;
 
     /// <summary>Whether another seat of this match is alive and when its protection ends (game time), for the probes and the later views.</summary>
+    /// <summary>Shots drawn of each other seat since the client started (for the probes).</summary>
+    public int[] ShotsSeen { get; } = new int[PaintWire.MaxPlayers];
     public bool IsAlive(int slot) => (uint)slot < (uint)_alive.Length && _alive[slot];
     public double ProtectedUntil(int slot) => (uint)slot < (uint)_protectUntil.Length ? _protectUntil[slot] : 0;
 
@@ -311,6 +313,7 @@ public partial class PaintManager
             if (team == PaintTeam.None) continue;
             play.Shots.Launch(PaintArc.Launch(s.Muzzle.ToVector(), PaintWire.DecodeDir(s.DirX, s.DirY), team, s.Charge / 255f), 0, drawOnly: true);
             ShotsDrawn++;
+            ShotsSeen[s.Shooter]++;
             if (_others[s.Shooter] is { } shooter) shooter.ShotAt = Now;   // a shot comes from a body in plain view, whatever the pose has said so far
         }
     }

@@ -19,6 +19,7 @@ public partial class PaintManager
         if (EnabledByFlag) ArenaLayout.Prebuild();
         m._lobbies = new PaintLobbies { MinPlayers = Min, Barred = m.Barred, Counts = m.CountsOf, Stats = m.StatsOf, Bots = BotsFlag != "off" };
         if (Bots.BotProfile.ParseDifficulty(BotsFlag) is { } skill) m._lobbies.Skill = skill;
+        if (PaintBotSim.Requested) m.AddChild(PaintBotSim.Create(players));
         chat.Invites?.Register(new InviteKind
         {
             Id = InviteId, Label = "Paint arena", Seconds = 120, TellAccepted = false,

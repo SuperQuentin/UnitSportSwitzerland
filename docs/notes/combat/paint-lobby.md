@@ -7,7 +7,7 @@ Plan: `docs/plans/paint-arena-phase2.md` sections 6, 7, 9. Code in `src/PaintAre
 
 - **Off by default.** The arena is not entered yet (step 10), so a server answers `/paint` only when started with **`--paintmatch`**; otherwise every
   request gets "The paint arena match is off on this server", `PaintManager.Enabled` is false on clients (told in `SetGames`) and the Activities tab says so.
-  `--paintmin n` (default 2) is the least players a game starts with.
+  `--paintmin n` (default 2) is the least players a game without bots starts with; with bots (the default, `bots/paint-arena`, #2590) one person can start.
 - **`PaintLobbies`** (pure, tier 0): every game (`PaintMatchState`, at most 4 at once), `Open`, `Join`, `Start`, `Leave`, `Team`, `Tick(now)`, and the
   list JSON (`FromListJson` caps games and members). Phases follow the `now` stamps it is given (`ClockSync.SimNow` on the server), so `/speed` and
   `--checkspeed` pace a game. Until step 10 nobody is moved and a Reveal is concluded 0 : 0 (a draw). A request is `Command(peer, name, party, args, now)`:
@@ -16,7 +16,7 @@ Plan: `docs/plans/paint-arena-phase2.md` sections 6, 7, 9. Code in `src/PaintAre
 - **`PaintManager`** at `World/Paint` on the server and every client: `.cs` (names, flag, Rounds mode "paint"), `.Round.cs` (registry questions,
   `Barred` = another mode or riding or no body, the tick and the `[paint] game N: <phase>` log), `.Serve.cs` (`Command`, invites kind `paint` to the party
   and players within 1.5 km, `PeerLeft`, `Push`/`SendTo` of the whole list), `.Client.cs` (`Games`, `Mine`, `StateChanged`).
-  **There is no client-to-server RPC**: a request is the chat command (`/paint open | join [id] | start | leave | team a|b | invite <player> | list`) from the
+  **There is no client-to-server RPC**: a request is the chat command (`/paint open | join [id] | start | leave | team a|b | bots [on|off|easy|normal|hard] | invite <player> | list`) from the
   transport's own sender id, so nobody can speak for another; the only RPC is the server's `SetGames` (Authority).
 - **Wire**: `Handshake.Protocol` 107 is a **placeholder**: another branch may have taken 107, re-check at merge.
 - **Activities tab "Paint arena"** (`Ui/ActivitiesScreen.Paint.cs`): the matches with Join, an open button, the roster by team with the team's **shape**

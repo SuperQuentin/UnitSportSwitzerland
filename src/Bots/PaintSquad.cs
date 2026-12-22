@@ -44,6 +44,8 @@ public partial class PaintSquad : Node
     private int _seed;
 
     public PaintMatch Match { get; private set; } = null!;
+    /// <summary>A skill per team in place of the match's (the simulation).</summary>
+    public Func<PaintTeam, BotDifficulty>? SkillOf { get; set; }
     public Member? this[int slot] => _members[slot];
 
     public static PaintSquad Create(PaintMatch match, BotDirector director, Node3D players, GlobalPos anchor, Func<double> now, int seed) =>
@@ -71,7 +73,7 @@ public partial class PaintSquad : Node
             bool wanted = seat is { Bot: true, Present: true };
             if (m != null && (!wanted || seat!.Peer != m.Bot.Id || !GodotObject.IsInstanceValid(m.Bot.Body))) { Drop(slot); m = null; }
             if (!wanted || m != null) continue;
-            var profile = BotProfile.For(_seed, slot + _names.Count, Match.State.Skill, _names);
+            var profile = BotProfile.For(_seed, slot + _names.Count, SkillOf?.Invoke(seat!.Team) ?? Match.State.Skill, _names);
             var bot = _director.Add(_anchor, 0f, profile, plain: true);
             if (bot == null) continue;
             m = _members[slot] = new Member { Bot = bot, Profile = profile };
