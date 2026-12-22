@@ -51,11 +51,17 @@ public static class RoadTunnels
     public const double MouthAim = 3.0;
 
     /// <summary>
+    /// The band's two ends reach this much further (m). A mouth on a whole metre puts both exactly on quad centres, and a line a few
+    /// millimetres per metre off the lattice then lost half of its first row on one side of the axis and half of its last on the other (#2563).
+    /// </summary>
+    public const double MouthTie = 0.05;
+
+    /// <summary>
     /// Whether a terrain quad centred <paramref name="along"/> metres in from a mouth and <paramref name="across"/> metres beside its
     /// axis is in the mouth's hole (<c>TunnelCarver</c>'s punch; the design build's, #2515), quads <paramref name="quad"/> metres a side.
     /// </summary>
     public static bool InMouth(double along, double across, double halfWidth, double quad) =>
-        along >= -MouthOutside - quad * 0.5 && along <= MouthInside && Math.Abs(across) <= halfWidth + MouthSide;
+        along >= -MouthOutside - quad * 0.5 - MouthTie && along <= MouthInside + MouthTie && Math.Abs(across) <= halfWidth + MouthSide;
 
     /// <summary>Clear height of a tunnel segment of <paramref name="tile"/>.</summary>
     public static float ClearHeight(RoadSegment tunnel, RoadTile tile)
