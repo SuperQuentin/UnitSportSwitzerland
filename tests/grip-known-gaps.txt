@@ -1,0 +1,340 @@
+# Items held in the hand that break the hand and object rules (docs/notes/avatar/hand-object-rules.md), measured by --gripcheck on their idle pose.
+# name | rules broken | deepest penetration, mm | gap the contact rule asks to close, mm (20 = no part within 2 cm). Worst first; it may only shrink.
+# --gripcheck update rewrites it; a new item must pass instead of joining it.
+Propeller cap | contact, penetration | pen 20.0 | contact 20.0
+Birthday rocket | contact, penetration | pen 19.9 | contact 20.0
+Birthday crown | contact, penetration | pen 19.6 | contact 20.0
+Party hat | contact, penetration | pen 19.6 | contact 20.0
+Alcohol-free beer | contact, penetration | pen 19.2 | contact 20.0
+Beer | contact, penetration | pen 19.2 | contact 20.0
+Larve: Alti Dante | contact, penetration | pen 19.2 | contact 20.0
+Pumpkin head | contact, penetration | pen 19.2 | contact 20.0
+Water bottle | contact, penetration | pen 20.0 | contact 15.8
+Cake hat | contact, penetration | pen 15.2 | contact 20.0
+Torch | contact, penetration | pen 14.2 | contact 20.0
+Santa hat | contact, penetration | pen 20.0 | contact 12.5
+Candle hat | contact, penetration | pen 19.8 | contact 12.5
+Balloon hat | contact, penetration | pen 12.1 | contact 20.0
+Grilled Cervelat | contact, penetration | pen 11.9 | contact 20.0
+GPS | contact, penetration | pen 12.3 | contact 18.1
+Larve: Harlekin | contact, penetration | pen 19.2 | contact 9.1
+Swiss flag | contact, penetration | pen 7.4 | contact 20.0
+Lampion | contact, penetration | pen 12.7 | contact 14.4
+Breathalyzer | contact, penetration | pen 6.7 | contact 20.0
+Travel flag | contact, penetration | pen 6.6 | contact 20.0
+Flare gun | contact, penetration | pen 15.4 | contact 11.0
+Witch hat | contact, penetration | pen 5.0 | contact 20.0
+Hunting rifle | contact, penetration | pen 14.2 | contact 10.2
+Chalanda Treichel | contact, penetration | pen 17.7 | contact 6.2
+Alphorn | contact, penetration | pen 16.0 | contact 7.7
+Armour vest | penetration | pen 20.0 | contact 3.5
+Pistol | contact, penetration | pen 12.6 | contact 10.5
+Bergkristall | contact, penetration | pen 3.1 | contact 20.0
+Alpine knee socks | contact, penetration | pen 2.5 | contact 20.0
+Bee stockings | contact, penetration | pen 2.5 | contact 20.0
+Black thigh-highs | contact, penetration | pen 2.5 | contact 20.0
+Black-white thigh-highs | contact, penetration | pen 2.5 | contact 20.0
+Fishnets | contact, penetration | pen 2.5 | contact 20.0
+Kawaii knee socks | contact, penetration | pen 2.5 | contact 20.0
+Pink-white thigh-highs | contact, penetration | pen 2.5 | contact 20.0
+Rainbow stockings | contact, penetration | pen 2.5 | contact 20.0
+Reindeer antlers | contact | pen 1.2 | contact 20.0
+Shotgun | penetration | pen 18.5 | contact 2.7
+Playing cards | contact | pen 0.6 | contact 20.0
+Energy bar | contact, penetration | pen 6.0 | contact 14.6
+Army knife | contact | pen 0.0 | contact 20.0
+Breath test | contact | pen 0.0 | contact 20.0
+Fishing rod | contact | pen 0.0 | contact 20.0
+Gamelle | contact | pen 0.0 | contact 20.0
+Hammer | contact | pen 0.0 | contact 20.0
+Photo | contact | pen 0.0 | contact 20.0
+Poker chips | contact | pen 0.0 | contact 20.0
+Radio | contact | pen 0.0 | contact 20.0
+Spinner | contact | pen 0.0 | contact 20.0
+Zibelechueche | contact | pen 0.0 | contact 20.0
+Birthday cake | penetration | pen 19.9 | contact -14.9
+Confetti egg | penetration | pen 17.1 | contact 2.7
+Marmite chocolate | penetration | pen 19.8 | contact -10.6
+Birthday gift | penetration | pen 19.7 | contact -17.7
+Camera | penetration | pen 19.5 | contact -5.8
+Larve: Teufel | opposite, penetration | pen 19.4 | contact -10.3
+Larve: Waggis | penetration | pen 19.2 | contact -10.3
+Glühwein (mug) | penetration | pen 19.1 | contact -5.3
+Ice tea | contact, penetration | pen 2.5 | contact 15.9
+Isotonic drink | contact, penetration | pen 2.5 | contact 15.9
+Mineral water | contact, penetration | pen 2.5 | contact 15.9
+Rapeseed oil | contact, penetration | pen 2.5 | contact 15.9
+Bottled gust | penetration | pen 13.4 | contact 4.9
+Fendant | contact, penetration | pen 2.4 | contact 15.9
+Kirsch | contact, penetration | pen 2.4 | contact 15.9
+Smoke canister | penetration | pen 16.1 | contact 2.1
+Traffic tool | penetration | pen 18.0 | contact 0.0
+Christmas bauble | penetration | pen 17.8 | contact -3.6
+Zwiebelzopf | penetration | pen 12.2 | contact 4.7
+Binoculars | penetration | pen 15.9 | contact -7.1
+Smart binoculars | penetration | pen 15.9 | contact -7.1
+Telescope | contact, penetration | pen 2.5 | contact 12.9
+Engine part | contact, penetration | pen 2.8 | contact 11.9
+Barley seed | contact, penetration | pen 2.8 | contact 11.8
+Maize seed | contact, penetration | pen 2.8 | contact 11.8
+Pea seed | contact, penetration | pen 2.8 | contact 11.8
+Rapeseed seed | contact, penetration | pen 2.8 | contact 11.8
+Seed potatoes | contact, penetration | pen 2.8 | contact 11.8
+Sugar beet seed | contact, penetration | pen 2.8 | contact 11.8
+Sunflower seed | contact, penetration | pen 2.8 | contact 11.8
+Toasted bread | contact, penetration | pen 2.8 | contact 11.8
+Vegetable seeds | contact, penetration | pen 2.8 | contact 11.8
+Wheat seed | contact, penetration | pen 2.8 | contact 11.8
+Popcorn | contact, penetration | pen 2.8 | contact 11.6
+Arcade keyring | contact, penetration | pen 2.5 | contact 11.9
+Bouncy ball | contact, penetration | pen 2.5 | contact 11.9
+Screws & bolts | contact, penetration | pen 2.5 | contact 11.9
+Bag of sweets | contact, penetration | pen 2.5 | contact 11.8
+Black marcel | contact, penetration | pen 2.5 | contact 11.8
+Buckle corset | contact, penetration | pen 2.5 | contact 11.8
+Canned food | contact, penetration | pen 2.5 | contact 11.8
+Disco-ball top | contact, penetration | pen 2.5 | contact 11.8
+Hi-vis vest | contact, penetration | pen 2.5 | contact 11.8
+Rope ladder | contact, penetration | pen 2.5 | contact 11.8
+White marcel | contact, penetration | pen 2.5 | contact 11.8
+Industrial bar and nose ring | contact | pen 0.0 | contact 14.1
+Silver hoops | contact | pen 0.0 | contact 14.1
+Double hoops | contact | pen 0.0 | contact 14.1
+Silver studs | contact | pen 0.0 | contact 14.1
+Spike piercings | contact | pen 0.0 | contact 14.1
+Star studs | contact | pen 0.0 | contact 14.1
+Jazz pass | contact, penetration | pen 6.9 | contact 6.9
+Black band tee | contact, penetration | pen 2.8 | contact 10.8
+PVC trousers | contact, penetration | pen 2.8 | contact 10.5
+Rose sweatshirt | contact, penetration | pen 2.8 | contact 10.6
+Edelweiss shirt | contact, penetration | pen 2.8 | contact 10.8
+Glitch tee | contact, penetration | pen 2.8 | contact 10.8
+Green polo | contact, penetration | pen 2.8 | contact 10.8
+Lava tee | contact, penetration | pen 2.8 | contact 10.8
+Navy polo | contact, penetration | pen 2.8 | contact 10.8
+Olive army T-shirt | contact, penetration | pen 2.8 | contact 10.8
+Pastel heart tee | contact, penetration | pen 2.8 | contact 10.8
+Rainbow tee | contact, penetration | pen 2.8 | contact 10.8
+White T-shirt | contact, penetration | pen 2.8 | contact 10.8
+Box of fireworks | penetration | pen 13.4 | contact -0.2
+Mandarin | contact, penetration | pen 2.8 | contact 10.6
+Belt pouch | contact, penetration | pen 2.8 | contact 10.6
+Rubber | contact, penetration | pen 2.8 | contact 10.6
+Bream | contact, penetration | pen 2.8 | contact 10.6
+Carp | contact, penetration | pen 2.8 | contact 10.6
+Chain crop top | contact, penetration | pen 2.8 | contact 10.6
+Largemouth bass | contact, penetration | pen 2.8 | contact 10.6
+Perch | contact, penetration | pen 2.8 | contact 10.6
+Pink crop top | contact, penetration | pen 2.8 | contact 10.6
+Raclette | contact, penetration | pen 2.8 | contact 10.6
+Silver space suit | contact, penetration | pen 2.8 | contact 10.6
+Tench | contact, penetration | pen 2.8 | contact 10.6
+Plush cow | contact, penetration | pen 2.8 | contact 10.6
+Duct tape | contact, penetration | pen 2.8 | contact 10.6
+Basler Läckerli | contact, penetration | pen 2.8 | contact 10.6
+St. Galler Bratwurst | contact, penetration | pen 2.8 | contact 10.6
+Baked potato | contact, penetration | pen 2.8 | contact 10.6
+Cloth | contact, penetration | pen 2.8 | contact 10.6
+Plastic | contact, penetration | pen 2.8 | contact 10.6
+Bandage | contact, penetration | pen 2.8 | contact 10.6
+Biberli | contact, penetration | pen 2.8 | contact 10.6
+Bread | contact, penetration | pen 2.8 | contact 10.6
+Electronics | contact, penetration | pen 2.8 | contact 10.6
+Filets de perche | contact, penetration | pen 2.8 | contact 10.6
+Galaxy hoodie | contact, penetration | pen 2.8 | contact 10.6
+Gruyère | contact, penetration | pen 2.8 | contact 10.6
+Pastel hoodie | contact, penetration | pen 2.8 | contact 10.6
+Postal-doll jacket | contact, penetration | pen 2.8 | contact 10.6
+Saucisson vaudois | contact, penetration | pen 2.8 | contact 10.6
+Striped long-sleeve | contact, penetration | pen 2.8 | contact 10.6
+9 mm rounds | contact, penetration | pen 2.8 | contact 10.6
+Apple | contact, penetration | pen 2.8 | contact 10.6
+Batzen coin | contact, penetration | pen 2.8 | contact 10.6
+Polenta | contact, penetration | pen 2.8 | contact 10.6
+TAZ 90 jacket | contact, penetration | pen 2.8 | contact 10.6
+Zuger Kirschtorte | contact, penetration | pen 2.8 | contact 10.6
+Crisps | contact, penetration | pen 2.8 | contact 10.6
+Prize ticket | contact, penetration | pen 2.8 | contact 10.6
+Copper wire | contact, penetration | pen 2.8 | contact 10.5
+Disguise | contact, penetration | pen 2.8 | contact 10.5
+Dogtag | contact, penetration | pen 2.8 | contact 10.5
+First-aid kit | contact, penetration | pen 2.8 | contact 10.5
+Fuel can | contact, penetration | pen 2.8 | contact 10.5
+Gfunde! (tag) | contact, penetration | pen 2.8 | contact 10.5
+Gump (sprint) | contact, penetration | pen 2.8 | contact 10.5
+Lockvogel (decoy) | contact, penetration | pen 2.8 | contact 10.5
+Muuh (voice) | contact, penetration | pen 2.8 | contact 10.5
+Schnüffle (sniff) | contact, penetration | pen 2.8 | contact 10.5
+Wood planks | contact, penetration | pen 2.8 | contact 10.5
+Zürcher Tirggel | contact, penetration | pen 2.8 | contact 10.5
+Hay bale hideout | contact, penetration | pen 2.8 | contact 10.5
+Backpack | contact, penetration | pen 2.8 | contact 10.5
+Black slit maxi skirt | contact, penetration | pen 2.8 | contact 10.5
+Holo skirt | contact, penetration | pen 2.8 | contact 10.5
+Pink pleated skirt | contact, penetration | pen 2.8 | contact 10.5
+Postal-doll skirt | contact, penetration | pen 2.8 | contact 10.5
+Red tartan skirt | contact, penetration | pen 2.8 | contact 10.5
+Ruffled black mini | contact, penetration | pen 2.8 | contact 10.5
+Tyre | contact, penetration | pen 2.8 | contact 10.5
+Bergführer breeches | contact, penetration | pen 2.8 | contact 10.5
+Black cargo pants | contact, penetration | pen 2.8 | contact 10.5
+Field workbench | contact, penetration | pen 2.8 | contact 10.5
+Jeans | contact, penetration | pen 2.8 | contact 10.5
+Schwingerhosen | contact, penetration | pen 2.8 | contact 10.5
+Plush Bernese | contact, penetration | pen 2.8 | contact 10.5
+Ferry crate | contact, penetration | pen 2.8 | contact 10.5
+Black gothic robe | contact, penetration | pen 2.8 | contact 10.5
+Galaxy dress | contact, penetration | pen 2.8 | contact 10.5
+Pink lolita dress | contact, penetration | pen 2.8 | contact 10.5
+Witch robe | contact, penetration | pen 2.8 | contact 10.5
+Swiss francs | contact, penetration | pen 2.8 | contact 10.5
+Grittibänz | contact, penetration | pen 2.5 | contact 10.8
+Hoe | contact, penetration | pen 2.5 | contact 10.8
+Glühwein | contact, penetration | pen 2.5 | contact 10.6
+Mehlsuppe | penetration | pen 13.1 | contact -10.3
+Soupe de l'Escalade | penetration | pen 13.1 | contact -10.3
+Alpine wool gloves | contact, penetration | pen 2.5 | contact 10.6
+Blåhaj | contact, penetration | pen 2.5 | contact 10.6
+Fahrlehrer gloves | contact, penetration | pen 2.5 | contact 10.6
+Fingerless gloves | contact, penetration | pen 2.5 | contact 10.6
+Fish soup | contact, penetration | pen 2.5 | contact 10.6
+Glass | contact, penetration | pen 2.5 | contact 10.6
+Gletscher scarf | contact, penetration | pen 2.5 | contact 10.6
+Gravel bag | contact, penetration | pen 2.5 | contact 10.6
+Gummy bears | contact, penetration | pen 2.5 | contact 10.6
+Lace arm warmers | contact, penetration | pen 2.5 | contact 10.6
+Mitfahrer gloves | contact, penetration | pen 2.5 | contact 10.6
+Mountain guide's hat | contact, penetration | pen 2.5 | contact 10.6
+Neon gloves | contact, penetration | pen 2.5 | contact 10.6
+Pink paw gloves | contact, penetration | pen 2.5 | contact 10.6
+Plush marmot | contact, penetration | pen 2.5 | contact 10.6
+Polier hat | contact, penetration | pen 2.5 | contact 10.6
+Seilschaft scarf | contact, penetration | pen 2.5 | contact 10.6
+Stammgast felt hat | contact, penetration | pen 2.5 | contact 10.6
+Striped arm warmers | contact, penetration | pen 2.5 | contact 10.6
+Swiss-cross bandana | contact, penetration | pen 2.5 | contact 10.6
+Tyre trampoline | contact, penetration | pen 2.5 | contact 10.6
+Tête de Moine | contact, penetration | pen 2.5 | contact 10.6
+Zimmermann hat | contact, penetration | pen 2.5 | contact 10.6
+Vegetable soup | contact, penetration | pen 2.5 | contact 10.6
+Agone | contact, penetration | pen 2.5 | contact 10.6
+Arctic char | contact, penetration | pen 2.5 | contact 10.6
+Brook trout | contact, penetration | pen 2.5 | contact 10.6
+Brown trout | contact, penetration | pen 2.5 | contact 10.6
+Chub | contact, penetration | pen 2.5 | contact 10.6
+Grayling | contact, penetration | pen 2.5 | contact 10.6
+Grilled fish | contact, penetration | pen 2.5 | contact 10.6
+Lake trout | contact, penetration | pen 2.5 | contact 10.6
+Rainbow trout | contact, penetration | pen 2.5 | contact 10.6
+Roach | contact, penetration | pen 2.5 | contact 10.6
+Round goby | contact, penetration | pen 2.5 | contact 10.6
+Rudd | contact, penetration | pen 2.5 | contact 10.6
+Whitefish | contact, penetration | pen 2.5 | contact 10.6
+Fondue | contact, penetration | pen 2.5 | contact 10.6
+Alien antennae | contact, penetration | pen 2.5 | contact 10.6
+Marroni | contact, penetration | pen 2.5 | contact 10.6
+Silver antennae | contact, penetration | pen 2.5 | contact 10.6
+Tall antennae | contact, penetration | pen 2.5 | contact 10.6
+Zipline | contact, penetration | pen 2.5 | contact 10.6
+Bike chain | contact, penetration | pen 2.5 | contact 10.6
+Black headset | contact, penetration | pen 2.5 | contact 10.6
+Cat-ear headset | contact, penetration | pen 2.5 | contact 10.6
+Engadiner Nusstorte | contact, penetration | pen 2.5 | contact 10.6
+Mail sack | contact, penetration | pen 2.5 | contact 10.6
+Neon headset | contact, penetration | pen 2.5 | contact 10.6
+Rock salt | contact, penetration | pen 2.5 | contact 10.6
+Rope | contact, penetration | pen 2.5 | contact 10.6
+Rösti | contact, penetration | pen 2.5 | contact 10.6
+Stone | contact, penetration | pen 2.5 | contact 10.6
+Barley | contact, penetration | pen 2.5 | contact 10.5
+Campfire | contact, penetration | pen 2.5 | contact 10.5
+Carrots | contact, penetration | pen 2.5 | contact 10.5
+Chocolate | contact, penetration | pen 2.5 | contact 10.5
+Fertiliser | contact, penetration | pen 2.5 | contact 10.5
+Firewood | contact, penetration | pen 2.5 | contact 10.5
+Flour | contact, penetration | pen 2.5 | contact 10.5
+GA travelcard | contact, penetration | pen 2.5 | contact 10.5
+Half-fare travelcard | contact, penetration | pen 2.5 | contact 10.5
+Hay bale | contact, penetration | pen 2.5 | contact 10.5
+Maize | contact, penetration | pen 2.5 | contact 10.5
+Maize meal | contact, penetration | pen 2.5 | contact 10.5
+Peas | contact, penetration | pen 2.5 | contact 10.5
+Potatoes | contact, penetration | pen 2.5 | contact 10.5
+Rapeseed | contact, penetration | pen 2.5 | contact 10.5
+Räppli | contact, penetration | pen 2.5 | contact 10.5
+Shotgun shells | contact, penetration | pen 2.5 | contact 10.5
+Sugar | contact, penetration | pen 2.5 | contact 10.5
+Sugar beet | contact, penetration | pen 2.5 | contact 10.5
+Sunflower seeds | contact, penetration | pen 2.5 | contact 10.5
+Supply pack | contact, penetration | pen 2.5 | contact 10.5
+Swiss army knife | contact, penetration | pen 2.5 | contact 10.5
+Wheat | contact, penetration | pen 2.5 | contact 10.5
+Appenzeller | contact, penetration | pen 2.5 | contact 10.5
+Camo net | contact, penetration | pen 2.5 | contact 10.5
+Hiking backpack | contact, penetration | pen 2.5 | contact 10.5
+Launch pad | contact, penetration | pen 2.5 | contact 10.5
+Pumpkin | contact, penetration | pen 2.5 | contact 10.5
+Raclette cheese | contact, penetration | pen 2.5 | contact 10.5
+Sbrinz | contact, penetration | pen 2.5 | contact 10.5
+TAZ 90 trousers | contact, penetration | pen 2.5 | contact 10.5
+Bowling shoes | contact, penetration | pen 2.5 | contact 10.5
+Combat boots | contact, penetration | pen 2.5 | contact 10.5
+Disco platforms | contact, penetration | pen 2.5 | contact 10.5
+Mary Janes | contact, penetration | pen 2.5 | contact 10.5
+Pink sneakers | contact, penetration | pen 2.5 | contact 10.5
+Platform buckle boots | contact, penetration | pen 2.5 | contact 10.5
+Postcard | contact, penetration | pen 2.5 | contact 10.5
+White sneakers | contact, penetration | pen 2.5 | contact 10.5
+Caramel apple | contact, penetration | pen 2.4 | contact 10.5
+Handbag | contact, penetration | pen 2.4 | contact 10.5
+Hard hat | contact, penetration | pen 2.4 | contact 10.5
+Hot chocolate | contact | pen 0.0 | contact 11.8
+Holo mask | contact | pen 0.5 | contact 10.6
+Rainbow cat ears | contact | pen 0.5 | contact 10.6
+Disco shades | contact | pen 0.5 | contact 10.5
+Farm stand | contact | pen 0.5 | contact 10.5
+Barbel | contact | pen 0.0 | contact 10.6
+Black face mask | contact | pen 0.0 | contact 10.6
+Burbot | contact | pen 0.0 | contact 10.6
+Candy | contact | pen 0.0 | contact 10.6
+Dough bait | contact | pen 0.0 | contact 10.6
+Fang mask | contact | pen 0.0 | contact 10.6
+Lake trout of Canada | contact | pen 0.0 | contact 10.6
+Pike | contact | pen 0.0 | contact 10.6
+Pink cat mask | contact | pen 0.0 | contact 10.6
+Scrap metal | contact | pen 0.0 | contact 10.6
+Skull mask | contact | pen 0.0 | contact 10.6
+Swirly A mask | contact | pen 0.0 | contact 10.6
+Swirly OwO mask | contact | pen 0.0 | contact 10.6
+Tongue-out mask | contact | pen 0.0 | contact 10.6
+UwU mask | contact | pen 0.0 | contact 10.6
+Wels catfish | contact | pen 0.0 | contact 10.6
+Zander | contact | pen 0.0 | contact 10.6
+Bell collar | contact | pen 0.0 | contact 10.6
+Chain necklace | contact | pen 0.0 | contact 10.6
+Coal | contact | pen 0.0 | contact 10.6
+Heart choker | contact | pen 0.0 | contact 10.6
+Spiked choker | contact | pen 0.0 | contact 10.6
+Treichel | contact | pen 0.0 | contact 10.6
+Car battery | contact | pen 0.0 | contact 10.6
+Bergführer cap | contact | pen 0.0 | contact 10.6
+Big pink bow | contact | pen 0.0 | contact 10.6
+Black beanie | contact | pen 0.0 | contact 10.6
+Black cat ears | contact | pen 0.0 | contact 10.6
+Bunny ears | contact | pen 0.0 | contact 10.6
+Devil horns | contact | pen 0.0 | contact 10.6
+Erstbesteigung cap | contact | pen 0.0 | contact 10.6
+Lace headband | contact | pen 0.0 | contact 10.6
+Pink cat ears | contact | pen 0.0 | contact 10.6
+Sennenkäppi | contact | pen 0.0 | contact 10.6
+Zipfelmütze | contact | pen 0.0 | contact 10.6
+7.5 mm rounds | contact | pen 0.0 | contact 10.5
+Black shades | contact | pen 0.0 | contact 10.5
+Gothic round shades | contact | pen 0.0 | contact 10.5
+Heart shades | contact | pen 0.0 | contact 10.5
+Round glasses | contact | pen 0.0 | contact 10.5
+Star glasses | contact | pen 0.0 | contact 10.5
+Black shorts | contact | pen 0.0 | contact 10.5
+Grey jogging shorts | contact | pen 0.0 | contact 10.5
+Treasure detector | penetration | pen 9.5 | contact -0.8
+Assault rifle | penetration | pen 9.1 | contact -0.4

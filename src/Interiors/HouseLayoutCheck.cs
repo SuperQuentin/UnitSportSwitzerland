@@ -12,7 +12,9 @@ namespace UnitSport.Interiors;
 /// interior; withdrawing a layout makes the stored plan stale. No world; prints a RESULT line.
 /// <c>--houselayoutcheck &lt;house-layouts.json&gt; --chunks &lt;dir&gt;</c> plans every layout of an export on its real
 /// building from the tiles instead, and fails on any the game would not use. The plans are written as SVG to
-/// <c>test_output/houselayout/</c>.
+/// <c>test_output/houselayout/</c>. The argument may also be one <see cref="HouseLayout"/> file or a folder of them
+/// (<c>assets/custom_interiors</c>, #2486), planned under the custom rules; the self-test plans a custom interior with
+/// every extra room type and checks the order (custom, approved, generated).
 /// </summary>
 public partial class HouseLayoutCheck : Node
 {
@@ -25,14 +27,16 @@ public partial class HouseLayoutCheck : Node
     public override void _Ready()
     {
         HouseLayouts.Warn = m => { _warned.Add(m); GD.Print("[houselayout] warned: " + m); };
-        if (CmdArgs.Value("--houselayoutcheck", notFlag: true) is { } file) Export(file, CmdArgs.Value("--chunks", notFlag: true) ?? "terrain_chunks");
+        if (CmdArgs.Value("--houselayoutcheck", notFlag: true) is { } file) Files(file, CmdArgs.Value("--chunks", notFlag: true) ?? "terrain_chunks");
         else
-            {
+        {
             foreach (float turn in new[] { 0f, 30f, 90f })
                 House(turn);
             Angled();
+            Custom();
         }
         HouseLayouts.Set([]);
+        HouseLayouts.SetCustom([]);
         GD.Print($"[houselayout] RESULT: {(_failures == 0 ? "ok" : $"FAILED ({_failures})")}");
         GetTree().Quit(_failures == 0 ? 0 : 1);
     }
@@ -71,6 +75,8 @@ public partial class HouseLayoutCheck : Node
         var problems = InteriorValidator.Validate(l);
         Check(problems.Count == 0, $"{at}: the game's validator: {string.Join("; ", problems.Take(4))}");
         Check(l.Furniture.Count > 0, $"{at}: not furnished");
+        // a drawn house has no core: its first room is furnished like any other (#2486)
+        Check(BareRooms(l).Count == 0, $"{at}: bare rooms {string.Join(", ", BareRooms(l).Select(b => $"{b.Room.Type} on {b.Floor}"))}");
         try { InteriorMeshBuilder.Build(l); }
         catch (Exception ex) { Check(false, $"{at}: the mesh builder threw {ex.GetType().Name}: {ex.Message}"); }
         Check(l.Matches(b, l.Group), $"{at}: the stored plan is stale at once");
@@ -93,31 +99,42 @@ public partial class HouseLayoutCheck : Node
         GD.Print($"[houselayout] {at}: {l.Floors.Sum(f => f.Rooms.Count)} rooms, {l.Furniture.Count} pieces, entry at {l.EntryX:F1}");
     }
 
-    /// <summary>Every layout of an export file planned on its own building, from the tiles in <paramref name="chunks"/>.</summary>
-    private void Export(string file, string chunks)
+    /// <summary>
+    /// What <paramref name="path"/> holds, planned on its own buildings: an export file (the approved layouts, the public
+    /// rules), one layout file or a folder of them (custom interiors, the custom rules).
+    /// </summary>
+    private void Files(string path, string chunks)
     {
-        var all = HouseLayouts.Parse(System.IO.File.ReadAllText(file), m => Check(false, m));
-        Check(all.Count > 0, $"no layout in {file}");
-        foreach (var h in all.Values)
+        if (path.StartsWith("door:", StringComparison.Ordinal)) Doors(path[5..], chunks);
+        else if (System.IO.Directory.Exists(path))
+            Export(System.IO.Directory.GetFiles(path, "*.json").Order().Select(f => (f, true)).ToList(), chunks);
+        else Export([(path, false)], chunks);
+    }
+
+    private void Export(List<(string File, bool Dir)> files, string chunks)
+    {
+        var all = new List<(HouseLayout Layout, bool Custom)>();
+        foreach (var (file, dir) in files)
         {
-            HouseLayouts.Set([h]);
+            string text = System.IO.File.ReadAllText(file);
+            bool export = !dir && System.Text.Json.JsonDocument.Parse(text).RootElement.TryGetProperty("layouts", out _);
+            if (export) all.AddRange(HouseLayouts.Parse(text, m => Check(false, m)).Values.Select(l => (l, false)));
+            else if (HouseLayouts.ParseCustom(text, 0, file, m => Check(false, m)) is { } l) all.Add((l, true));
+            else Check(false, $"{file}: not a usable layout");
+        }
+        Check(all.Count > 0, $"no layout in {string.Join(", ", files.Select(f => f.File))}");
+        foreach (var (h, custom) in all)
+        {
+            if (custom) { HouseLayouts.Set([]); HouseLayouts.SetCustom([h]); }
+            else { HouseLayouts.SetCustom([]); HouseLayouts.Set([h]); }
             _warned.Clear();
-            var at = TileId.FromLv95(h.E, h.N);
             bool found = false;
-            for (int dx = -1; dx <= 1 && !found; dx++)
-            for (int dz = 1; dz >= -1 && !found; dz--)
+            if (Find(h, chunks) is var (tile, i, id, roads))
             {
-                var id = at.Neighbour(dx, dz);
-                var path = System.IO.Path.Combine(chunks, BuildingFormat.FileName(id));
-                if (!System.IO.File.Exists(path)) continue;
-                BuildingTile tile;
-                using (var st = System.IO.File.OpenRead(path)) tile = BuildingCodec.Decode(st);
-                int i = tile.Buildings.FindIndex(b => b.Egid == h.Egid);
-                if (i < 0) continue;
                 found = true;
-                var l = InteriorGenerator.Generate(tile, i, null, null);
+                var l = InteriorGenerator.Generate(tile, i, roads, null);
                 string what = $"EGID {h.Egid} ({id}_{i})";
-                Check(l != null && l.House == h.Hash(), $"{what}: not planned from its layout: {string.Join("; ", _warned)}");
+                Check(l != null && l.House == HouseLayouts.PlanHash(h), $"{what}: not planned from its layout: {string.Join("; ", _warned)}");
                 if (l != null && l.House != null)
                 {
                     var problems = InteriorValidator.Validate(l);
@@ -126,10 +143,178 @@ public partial class HouseLayoutCheck : Node
                     catch (Exception ex) { Check(false, $"{what}: the mesh builder threw {ex.Message}"); }
                     Svg($"egid_{h.Egid}", l);
                     GD.Print($"[houselayout] {what}: {l.Floors.Count} floors, {l.Floors.Sum(f => f.Rooms.Count)} rooms, box {l.Width:F1} x {l.Depth:F1}, entry at {l.EntryX:F1}");
+                    Report(l, h, tile, i, id, roads);
                 }
             }
             Check(found, $"EGID {h.Egid}: no building carries it in {chunks}");
         }
+    }
+
+    /// <summary>The building with this EGID near a point (the tile it is in and the eight round it): its tile, index and streets.</summary>
+    internal static (BuildingTile Tile, int Index, TileId Id, RoadTile? Roads)? Find(uint egid, double e, double n, string chunks)
+    {
+        var at = TileId.FromLv95(e, n);
+        for (int dx = -1; dx <= 1; dx++)
+        for (int dz = 1; dz >= -1; dz--)
+        {
+            var id = at.Neighbour(dx, dz);
+            var path = System.IO.Path.Combine(chunks, BuildingFormat.FileName(id));
+            if (!System.IO.File.Exists(path)) continue;
+            BuildingTile tile;
+            using (var st = System.IO.File.OpenRead(path)) tile = BuildingCodec.Decode(st);
+            int i = tile.Buildings.FindIndex(b => b.Egid == egid);
+            // the streets the game aims the door at
+            if (i >= 0) return (tile, i, id, new Terrain.LocalChunkSource(chunks).LoadRoadsAsync(id).GetAwaiter().GetResult());
+        }
+        return null;
+    }
+
+    internal static (BuildingTile Tile, int Index, TileId Id, RoadTile? Roads)? Find(HouseLayout h, string chunks) => Find(h.Egid, h.E, h.N, chunks);
+
+    private static readonly System.Globalization.CultureInfo Inv = System.Globalization.CultureInfo.InvariantCulture;
+
+    /// <summary><c>--houselayoutcheck door:&lt;egid&gt;,&lt;e&gt;,&lt;n&gt;</c>: where the street doors of a building are, in the frame a layout of it is drawn in.</summary>
+    private void Doors(string spec, string chunks)
+    {
+        var p = spec.Split(',');
+        if (p.Length != 3 || !uint.TryParse(p[0], System.Globalization.NumberStyles.None, Inv, out uint egid)
+            || !double.TryParse(p[1], System.Globalization.NumberStyles.Float, Inv, out double e) || !double.TryParse(p[2], System.Globalization.NumberStyles.Float, Inv, out double n))
+        { Check(false, $"door:{spec}: want door:<egid>,<e>,<n>, plain numbers"); return; }
+        if (Find(egid, e, n, chunks) is not var (tile, i, id, roads)) { Check(false, $"EGID {egid}: no building carries it in {chunks}"); return; }
+        var o = BuildingOutline.Compute(tile.Buildings[i], id);
+        // the frame as the lookup prints it (3 decimals), which is the one a layout carries
+        double fe = Math.Round(o.CenterE, 3), fn = Math.Round(o.CenterN, 3), fy = Math.Round(o.YawDeg, 3);
+        GD.Print(string.Format(Inv, "[houselayout] EGID {0} ({1}_{2}): frame e {3}, n {4}, yawDeg {5}; box {6:F1} x {7:F1} m, x along {6:F1}, z across {7:F1}", egid, id, i, fe, fn, fy, o.Length, o.Width));
+        foreach (var line in DoorLines(BuildingFootprint.Compute(tile, i, roads, null), id, (e2, n2) => BuildingOutline.ToLocal(fe, fn, fy, e2, n2))) GD.Print("[houselayout] " + line);
+    }
+
+    /// <summary>Each street door of a footprint: its wall of the layout's frame, where along it, and its coordinates there.</summary>
+    private static IEnumerable<string> DoorLines(Footprint? fp, TileId id, Func<double, double, (double X, double Z)> local)
+    {
+        if (fp == null) { yield return "no footprint: the game finds no door"; yield break; }
+        int k = 0;
+        foreach (var d in fp.Doors)
+        {
+            var (x, z, wall) = DoorInFrame(d, id, local);
+            yield return string.Format(Inv, "street door {0}{1}: {2}, x = {3:F2}, z = {4:F2}, {5:F1} m wide", k, k == 0 ? " (main)" : "", wall, x, z, d.Width);
+            k++;
+        }
+    }
+
+    /// <summary>A door in the layout's frame: x, z and the wall it is in, by the way it faces.</summary>
+    private static (double X, double Z, string Wall) DoorInFrame(DoorSpot d, TileId id, Func<double, double, (double X, double Z)> local)
+    {
+        var (pe, pn) = id.Global(d.Position.X, d.Position.Z);
+        var (qe, qn) = id.Global(d.Position.X + d.Outward.X, d.Position.Z + d.Outward.Z);
+        var (x, z) = local(pe, pn);
+        var (ox, oz) = local(qe, qn);
+        double dx = ox - x, dz = oz - z;
+        string wall = Math.Abs(dx) > Math.Abs(dz) ? (dx > 0 ? $"on the wall x = {x.ToString("F2", Inv)} (high x side)" : $"on the wall x = {x.ToString("F2", Inv)} (low x side)")
+                                                 : (dz > 0 ? $"on the wall z = {z.ToString("F2", Inv)} (high z side)" : $"on the wall z = {z.ToString("F2", Inv)} (low z side)");
+        return (x, z, wall);
+    }
+
+    private static string Side(string wall) => wall.Contains("x = ") ? (wall.Contains("high") ? "x+" : "x-") : (wall.Contains("high") ? "z+" : "z-");
+
+    /// <summary>
+    /// What a drawn house came out as, for the one who drew it: where the street doors are in its frame and which room the
+    /// entry landed in, then any room that should be furnished and is bare. WARNING lines, never a failure: they are
+    /// for the author to read.
+    /// </summary>
+    private void Report(InteriorLayout l, HouseLayout h, BuildingTile tile, int index, TileId id, RoadTile? roads)
+    {
+        var fp = BuildingFootprint.Compute(tile, index, roads, null);
+        foreach (var line in DoorLines(fp, id, h.ToLocal)) GD.Print("[houselayout] " + line);
+        if (fp == null) return;
+        // a point of the plan (x along the box, z across) in the layout's frame
+        (double X, double Z) Drawn(double x, double z)
+        {
+            var c = fp.Center + fp.AxisU * (float)x + fp.AxisV * (float)z;
+            var (e, n) = id.Global(c.X, c.Y);
+            return h.ToLocal(e, n);
+        }
+        var ground = h.Floors.FirstOrDefault(f => f.Level == 0) ?? h.Floors.OrderBy(f => f.Level).First();
+        // the drawn front doors: a door on one room's wall only is on an outer wall
+        var outer = ground.Openings.Where(o => o.Kind == "door")
+            .Select(o => (O: o, Rooms: Enumerable.Range(0, ground.Rooms.Count).Where(r => HouseLayout.OnEdge(ground.Rooms[r], o)).ToList()))
+            .Where(x => x.Rooms.Count == 1).ToList();
+        var real = fp.Doors.Select(d => DoorInFrame(d, id, h.ToLocal)).ToList();
+        string Where(HouseOpening o) => $"({o.X0.ToString("F2", Inv)}, {o.Z0.ToString("F2", Inv)})-({o.X1.ToString("F2", Inv)}, {o.Z1.ToString("F2", Inv)})";
+        foreach (var (o, rooms) in outer)
+            GD.Print($"[houselayout] drawn front door {Where(o)} in the {ground.Rooms[rooms[0]].Type}");
+        if (outer.Count == 0) GD.Print("[houselayout] WARNING: no front door is drawn on an outer wall of the ground floor");
+        else if (!outer.Any(x => real.Any(r => Side(r.Wall) == OuterSide(x.O, ground.Rooms[x.Rooms[0]]))))
+            GD.Print($"[houselayout] WARNING: the drawn front door is not on the real door's wall ({string.Join(", ", real.Select(r => r.Wall))}): the game puts the entry where it can");
+        // where the entry went
+        var plan = l.Floors[l.Below];
+        var (lx, lz) = Drawn(l.EntryX, -l.Depth / 2 + 0.4);
+        var landed = Enumerable.Range(0, ground.Rooms.Count).FirstOrDefault(r => ground.Rooms[r].Shape() is { } s
+            && RoomShapes.Contains(s.Select(p => new Vector2((float)p.X, (float)p.Z)).ToArray(), new Vector2((float)lx, (float)lz)), -1);
+        string into = landed >= 0 ? ground.Rooms[landed].Type : "no drawn room";
+        GD.Print(string.Format(Inv, "[houselayout] entry at x = {0:F2}, z = {1:F2}, opens into the {2}", Drawn(l.EntryX, -l.Depth / 2).X, Drawn(l.EntryX, -l.Depth / 2).Z, into));
+        if (outer.Count > 0 && !outer.Any(x => x.Rooms[0] == landed))
+            GD.Print($"[houselayout] WARNING: the entry landed in the {into}, not in the {string.Join(" or ", outer.Select(x => ground.Rooms[x.Rooms[0]].Type).Distinct())} the front door is drawn in");
+        // how the furnishing rules did in each room (information; a broken rule of a bed, desk, sofa or stove is a warning)
+        if (HouseLayouts.RulesOf(l.House) > 0)
+            for (int f = 0; f < l.Floors.Count; f++)
+                for (int ri = 0; ri < l.Floors[f].Rooms.Count; ri++)
+                {
+                    var room = l.Floors[f].Rooms[ri];
+                    if (InteriorGenerator.HKindOf(room.Type) == HKind.Other || room.Piece && l.Floors[f].Rooms.FindIndex(q => q.Piece && q.Type == room.Type) != ri) continue;
+                    var hr = InteriorGenerator.HarmonyReport(l, f, ri);
+                    GD.Print($"[houselayout] floor {f - l.Below}: " + hr.Line(room.Type.ToString()));
+                    foreach (var b in hr.Broken.Where(x => x.Id is "walk.reach" or "decor.wall-clear")) Check(false, $"the {room.Type} on floor {f - l.Below}: {b.Id}: {b.Reason} {(b.Id == "decor.wall-clear" ? InteriorGenerator.HarmonyWhyWall(l, f, ri) : "")}");
+                    foreach (var b in hr.BrokenMain) GD.Print($"[houselayout] WARNING: the {room.Type} on floor {f - l.Below} breaks {b.Id}: {b.Detail}");
+                }
+        // what the decor costs: triangles of the whole plan, without it, and per piece type (built once, not per frame)
+        if (HouseLayouts.RulesOf(l.House) > 0)
+        {
+            int Tris(InteriorLayout x) => InteriorMeshBuilder.Build(x).Vertices.Length / 3;
+            var all = l.Furniture.ToList();
+            int total = Tris(l);
+            l.Furniture.RemoveAll(p => DecorLook.Is(p.Type));
+            int plain = Tris(l);
+            l.Furniture.Clear();
+            int bare = Tris(l);
+            var each = new List<string>();
+            foreach (var g in all.Where(p => DecorLook.Is(p.Type)).GroupBy(p => p.Type).OrderBy(g => (int)g.Key))
+            {
+                l.Furniture.Clear();
+                l.Furniture.Add(g.First());
+                each.Add($"{g.Key} {Tris(l) - bare} x{g.Count()}");
+            }
+            l.Furniture.Clear();
+            l.Furniture.AddRange(all);
+            GD.Print($"[houselayout] triangles: {total} with the decor, {plain} without ({total - plain} for {all.Count(p => DecorLook.Is(p.Type))} pieces); each piece: {string.Join(", ", each)}");
+        }
+        // rooms that came out bare
+        foreach (var (f, r) in BareRooms(l))
+        {
+            var (cx, cz) = Drawn((r.X0 + r.X1) / 2, (r.Z0 + r.Z1) / 2);
+            GD.Print(string.Format(Inv, "[houselayout] WARNING: the {0} on floor {1} ({2:F1} x {3:F1} m, round x = {4:F1}, z = {5:F1}) is bare: no furniture fits", r.Type, f - l.Below, r.Width, r.Depth, cx, cz));
+        }
+    }
+
+    /// <summary>Rooms of a type that is normally furnished, wide enough to hold something, with no furniture in them (a cut room counts once).</summary>
+    private static List<(int Floor, RoomPlan Room)> BareRooms(InteriorLayout l)
+    {
+        var bare = new List<(int, RoomPlan)>();
+        for (int f = 0; f < l.Floors.Count; f++)
+            foreach (var r in l.Floors[f].Rooms)
+            {
+                if (!InteriorGenerator.Furnishes(r.Type) || Math.Min(r.Width, r.Depth) < 1.5f) continue;
+                var same = r.Piece ? l.Floors[f].Rooms.Where(q => q.Piece && q.Type == r.Type) : [r];
+                if (!l.Furniture.Any(p => p.Floor == f && same.Any(q => q.Holds(p.X, p.Z)))) bare.Add((f, r));
+            }
+        return bare;
+    }
+
+    /// <summary>The side of the layout's frame an outer door of a room is on: x- x+ z- z+.</summary>
+    private static string OuterSide(HouseOpening o, HouseRoom room)
+    {
+        var s = room.Shape()!;
+        double mx = (o.X0 + o.X1) / 2, mz = (o.Z0 + o.Z1) / 2, cx = s.Average(p => p.X), cz = s.Average(p => p.Z);
+        return Math.Abs(o.X1 - o.X0) < Math.Abs(o.Z1 - o.Z0) ? (mx > cx ? "x+" : "x-") : (mz > cz ? "z+" : "z-");
     }
 
     private static void Svg(string name, InteriorLayout l)
@@ -196,6 +381,91 @@ public partial class HouseLayoutCheck : Node
         catch (Exception ex) { Check(false, $"angled: the mesh builder threw {ex.GetType().Name}: {ex.Message}"); }
         Svg("angled", l);
         GD.Print($"[houselayout] angled: {rooms.Count} rooms, {l.Furniture.Count} pieces of furniture");
+    }
+
+    /// <summary>
+    /// Custom interiors (#2486): the house with each extra room type as its living room plans, validates, furnishes and
+    /// builds; a custom layout comes before an approved one for the same building, then a file in a folder is read, goes
+    /// stale when it is edited or removed, and a bad one leaves the generated interior; a church or an IKEA keeps its plan.
+    /// </summary>
+    private void Custom()
+    {
+        var id = new TileId(2594, 1120);
+        var b = Box(500, 500, 12, 8, 6, 0);
+        var tile = new BuildingTile { Id = id, Buildings = [b] };
+        var o = BuildingOutline.Compute(b, id);
+
+        foreach (string type in HouseLayout.CustomRoomTypes)
+        {
+            var layout = Layout(o);
+            layout.Floors[0].Rooms[0].Type = type;
+            string at = $"custom {type}";
+            Check(layout.Validate(o.LocalRings()).Count > 0, $"{at}: the public rules take it");
+            var drawn = layout.Validate(o.LocalRings(), custom: true);
+            Check(drawn.Count == 0, $"{at}: the custom rules refuse it: {string.Join("; ", drawn)}");
+            HouseLayouts.Set([]);
+            HouseLayouts.SetCustom([layout]);
+            _warned.Clear();
+            var l = InteriorGenerator.Generate(tile, 0, null, null);
+            if (l == null) { Check(false, $"{at}: no plan"); continue; }
+            Check(l.House == HouseLayouts.PlanHash(layout), $"{at}: planned without the custom layout: {string.Join("; ", _warned)}");
+            Check(l.Floors[0].Rooms.Any(r => r.Type.ToString() == type), $"{at}: the room type was lost");
+            var problems = InteriorValidator.Validate(l);
+            Check(problems.Count == 0, $"{at}: the game's validator: {string.Join("; ", problems.Take(4))}");
+            Check(l.Furniture.Any(f => f.Floor == l.Below && l.Floors[l.Below].Rooms.Any(r => r.Type.ToString() == type && r.Holds(f.X, f.Z))), $"{at}: the room is left bare");
+            try { InteriorMeshBuilder.Build(l); }
+            catch (Exception ex) { Check(false, $"{at}: the mesh builder threw {ex.GetType().Name}: {ex.Message}"); }
+            Check(l.Matches(b, l.Group), $"{at}: the stored plan is stale at once");
+            Svg("custom_" + type, l);
+        }
+
+        // the order: custom, then approved, then generated
+        var custom = Layout(o);
+        custom.Floors[0].Rooms[0].Type = "Shop";
+        var approved = Layout(o);
+        HouseLayouts.Set([approved]);
+        HouseLayouts.SetCustom([custom]);
+        var first = InteriorGenerator.Generate(tile, 0, null, null)!;
+        Check(first.House == HouseLayouts.PlanHash(custom), "order: the approved layout beat the custom one");
+        HouseLayouts.SetCustom([]);
+        Check(!first.Matches(b, first.Group), "order: a plan from a removed custom layout is not stale");
+        var second = InteriorGenerator.Generate(tile, 0, null, null)!;
+        Check(second.House == approved.Hash(), "order: the approved layout is not used once the custom one is gone");
+        HouseLayouts.Set([]);
+        Check(InteriorGenerator.Generate(tile, 0, null, null)!.House == null, "order: neither layout, yet not generated");
+
+        // a folder, as the game reads it: one file per EGID, opened by name, bad ones ignored
+        string dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "houselayoutcheck_" + Guid.NewGuid().ToString("N"));
+        System.IO.Directory.CreateDirectory(dir);
+        try
+        {
+            HouseLayouts.CustomDir = dir;
+            HouseLayouts.RecheckMs = 0;
+            string file = System.IO.Path.Combine(dir, "777.json");
+            System.IO.File.WriteAllText(file, "{ not json");
+            _warned.Clear();
+            Check(InteriorGenerator.Generate(tile, 0, null, null)!.House == null && _warned.Any(w => w.Contains("custom interior")), "folder: a bad file was used, or said nothing");
+            System.IO.File.WriteAllText(file, custom.ToJson());
+            var read = InteriorGenerator.Generate(tile, 0, null, null)!;
+            Check(read.House == HouseLayouts.PlanHash(custom), "folder: the file was not read");
+            Check(read.Matches(b, read.Group), "folder: the stored plan is stale at once");
+            System.IO.File.Delete(file);
+            Check(!read.Matches(b, read.Group), "folder: a plan outlives its removed file");
+
+            // a church or an IKEA keeps its plan, and a plan made without the layout is then current
+            System.IO.File.WriteAllText(file, custom.ToJson());
+            _warned.Clear();
+            var typed = InteriorGenerator.Generate(BuildingFootprint.Compute(tile, 0, null, null)!, tile.Buildings[0], false, BuildingType.Ikea);
+            Check(typed.House == null && _warned.Any(w => w.Contains("keeps its own plan")), "typed: an IKEA took the custom layout, or said nothing");
+            Check(HouseLayouts.HashFor(777) == "", "typed: the plan without the layout would be stale for ever");
+        }
+        finally
+        {
+            HouseLayouts.CustomDir = null;
+            HouseLayouts.RecheckMs = 5000;
+            System.IO.Directory.Delete(dir, true);
+        }
+        GD.Print($"[houselayout] custom: {HouseLayout.CustomRoomTypes.Length} extra room types planned");
     }
 
     /// <summary>The house's layout in its outline's frame: x along its 12 m, z across its 8 m.</summary>

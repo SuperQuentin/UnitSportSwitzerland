@@ -85,11 +85,11 @@
   (`CurrentVersion` unchanged), kept per block (`CdAnalysis.HardCache`, never stored or sent: -1 not yet,
   else a mask, bit 0 the intro, bit i + 1 drop i). **Per section**, for rap and hardstyle hybrids: the intro
   (to the first build) and each drop (to the next build or the end) judged alone; the song is hard when one
-  drop is (a hard intro alone is not). Tempo 143..165, or half of it (71.5..82.5, the grid took every other
-  kick): **then the kicks are walked at the doubled tempo** (`HardDance.Tempo`; on the 80 grid the "between
+  drop is (a hard intro alone is not). Tempo 143..180, or half of it (71.5..90, the grid took every other
+  kick; "i kissed a girl (hardstyle)" is a 170 on an 85 grid, #2501): **then the kicks are walked at the doubled tempo** (`HardDance.Tempo`; on the 80 grid the "between
   two beats" frame was the next kick and the crest fell to ~1). Per section, where the bass is in (within two
   beats, so a half-time kick's gaps count) and outside the builds, >= 16 beats: a strong low onset on >= 80 %
-  of beats and weak between them (crest >= 1.8); the kick's distortion in the snare band on odd and even
+  of beats and weak between them (crest >= 1.5); the kick's distortion in the snare band on odd and even
   beats of the real tempo alike (weaker/stronger >= 0.45, >= 0.2 of the track's), which a clean kick under a
   clap on two and four fails. `HardDance.At(cd, t)`: the hard moves play in a hard drop's section and the
   break and build into it, in the intro when it is hard; elsewhere in a hard song the crowd dances as for any

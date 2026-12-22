@@ -11,6 +11,7 @@
 //      its clear pixels discarded so the head's skin behind shows through; the iris is the
 //      vertex colour (the eye colour);
 //   12 checker, 13 stripes, 14 studs (#394), 15 camo (#716: the army's TAZ 90);
+//   17 PVC (#2555): shiny black vinyl: a low roughness, a rim of sky and a hard highlight on whichever facet faces the light;
 //   16 a fursuit's fur (#2178): CUSTOM0.w carries the vertex's part (the region it was drawn for) and base-colour
 //      slot (w = 2 + part + 32 * slot); the suit's base colours and up to 8 paint layers are in fur_paint, a tiny
 //      float texture on the suit's own material variant (FursuitPaint), walked per pixel in rest space.
@@ -328,6 +329,14 @@ void fragment() {
     }
     vec3 base = COLOR.rgb;
     ALBEDO = base;
+#if !defined(STYLE_CARTOON) && !defined(STYLE_REAL)
+    // PS1 (#2501): the figures' meshes carry no normals, so no lamp (a concert's key light, a headlight) ever reached them and they showed
+    // only the ambient: black on a night stage. A flat face's own normal, from the derivatives of its view-space position.
+    vec3 face_n = cross(dFdy(VERTEX), dFdx(VERTEX));
+    if (dot(face_n, face_n) > 1e-20) {
+        NORMAL = normalize(face_n);
+    }
+#endif
 #if defined(STYLE_CARTOON)
     // StyleKit.Figure's Cartoon shading, as on the plain figures: toon light and a rim
     ROUGHNESS = 0.9;
@@ -353,6 +362,19 @@ void fragment() {
         // a fursuit's fur: the suit's own colours and paint layers, from its texture
         vec3 fn = normalize(cross(dFdx(v_pos), dFdy(v_pos)));
         ALBEDO = v_fur >= 0 ? fur_colour(base, v_fur, v_pos, fn) : base;
+    } else if (v_fx == 17) {
+        // PVC: the figures' meshes carry no normals, so the sheen comes from each facet's own: a glossy surface (GGX and toon
+        // specular pick the low roughness up), a pale rim where it turns away, and a hard highlight where it faces a window light
+        vec3 pn = normalize(cross(dFdx(VERTEX), dFdy(VERTEX)));
+        if (dot(pn, VIEW) < 0.0) {
+            pn = -pn;
+        }
+        ROUGHNESS = 0.12;
+        SPECULAR = 1.0;
+        float rim = pow(1.0 - clamp(dot(pn, VIEW), 0.0, 1.0), 3.0);
+        float glint = pow(max(dot(pn, normalize(vec3(-0.35, 0.55, 0.75))), 0.0), 18.0);
+        ALBEDO = base;
+        EMISSION = vec3(0.10, 0.11, 0.14) * rim * 1.5 + vec3(0.62, 0.64, 0.70) * glint;
     } else if (v_fx >= 12 && v_fx <= 15) {
         vec3 p = v_pos;
         if (v_fx == 12) {

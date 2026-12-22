@@ -228,7 +228,7 @@ public sealed class LocalChunkSource : IChunkSource
             string path = Path.Combine(_dir, RoadFormat.FileName(id));
             if (!File.Exists(path)) return (RoadTile?)null;
             using var fs = File.OpenRead(path);
-            return RoadCodec.Decode(fs);
+            return Stadiums.StadiumClip.Walls(RoadCodec.Decode(fs));
         }, ct);
     }
 }

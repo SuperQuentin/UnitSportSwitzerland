@@ -168,7 +168,8 @@ public static class StoryCastLooks
         foreach (float x in new[] { -0.65f, 0.65f })
         {
             s.Box(new Vector3(x, (BenchSeatY - 0.05f) / 2, 0.15f), new Vector3(0.06f, BenchSeatY - 0.05f, 0.06f), dark);
-            s.Box(new Vector3(x, (BenchSeatY + 0.4f) / 2, -0.19f), new Vector3(0.06f, BenchSeatY + 0.4f, 0.06f), dark);
+            // the back posts stand 1 cm proud of the backrest's rear face: flush with it, their two faces z-fought (#2548)
+            s.Box(new Vector3(x, (BenchSeatY + 0.4f) / 2, -0.2f), new Vector3(0.06f, BenchSeatY + 0.4f, 0.06f), dark);
         }
         return s.Build();
     }

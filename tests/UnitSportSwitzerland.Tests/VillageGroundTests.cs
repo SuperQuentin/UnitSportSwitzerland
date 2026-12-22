@@ -6,7 +6,7 @@ namespace UnitSport.Tests;
 
 /// <summary>
 /// Village ground (#2388): a village's town paving becomes yards (gravel, asphalt, grass) round its buildings and grass beyond;
-/// a town keeps its paving; nothing else in the cover moves.
+/// a town keeps its paving; nothing on a bank is paved (#2532); nothing else in the cover moves.
 /// </summary>
 public sealed class VillageGroundTests
 {
@@ -72,6 +72,44 @@ public sealed class VillageGroundTests
         Assert.False(VillageGround.IsVillage(map.At(500, 495)), $"{map.At(500, 495)}");
         var after = VillageGround.Remap(PavedBand(), map, new FootprintGrid(tile), Tile);
         Assert.True(after is null || after[I(500, 495)] == (byte)CoverClass.TownPaving);
+    }
+
+    /// <summary>Ground level west of x 500, rising 40 % eastward past it.</summary>
+    private static ChunkGrid Bank()
+    {
+        int n = ChunkFormat.GridSize;
+        var h = new ushort[n * n];
+        for (int z = 0; z < n; z++)
+            for (int x = 0; x < n; x++)
+                h[I(x, z)] = ChunkFormat.Quantize(400 + Math.Max(0, x - 500) * 0.4);
+        return new ChunkGrid(Tile, h, 400f, 600f);
+    }
+
+    [Fact]
+    public void A_yard_or_a_square_on_a_bank_is_grass()
+    {
+        // #2532: the village's yards stay gravel and asphalt on the level, the bank's are grass
+        var houses = Enumerable.Range(0, 12).Select(i => Box(200 + i * 40, 470, 14, 12, 9, BuildingKind.House)).ToList();
+        var village = new BuildingTile { Id = Tile, Buildings = houses };
+        var after = VillageGround.Remap(PavedBand(), SettlementMap.For(village, Tile), new FootprintGrid(village), Tile, Bank())!;
+        var level = Enumerable.Range(190, 300).Select(x => (CoverClass)after[I(x, 481)]).ToHashSet();
+        Assert.Contains(CoverClass.Gravel, level);
+        Assert.Contains(CoverClass.PavedArea, level);
+        Assert.All(Enumerable.Range(505, 150), x => Assert.Equal((byte)CoverClass.Open, after[I(x, 481)]));
+
+        // a town's paving on the same bank: grass, its level paving kept
+        var blocks = new List<Building>();
+        for (int i = 0; i < 30; i++)
+            for (int j = 0; j < 30; j++)
+                if (Math.Abs(110 + j * 26 - 495) > 25)
+                    blocks.Add(Box(110 + i * 26, 110 + j * 26, 20, 14, 16, BuildingKind.Apartment));
+        var town = new BuildingTile { Id = Tile, Buildings = blocks };
+        var map = SettlementMap.For(town, Tile);
+        Assert.False(VillageGround.IsVillage(map.At(300, 495)));
+        Assert.False(VillageGround.IsVillage(map.At(700, 495)));
+        var paved = VillageGround.Remap(PavedBand(), map, new FootprintGrid(town), Tile, Bank())!;
+        Assert.Equal((byte)CoverClass.TownPaving, paved[I(300, 495)]);
+        Assert.Equal((byte)CoverClass.Open, paved[I(700, 495)]);
     }
 
     [Fact]

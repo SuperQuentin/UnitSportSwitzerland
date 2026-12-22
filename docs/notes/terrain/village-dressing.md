@@ -87,7 +87,9 @@ What the region changes:
    - A bench beside the door (30 %).
    - A flag beside the door (12 %): the Swiss flag, or the canton's for 40 % of them (`CantonFlags`, shared with the castles).
 4. **Farm building:**
-   - a tractor spot 7 m out from the barn door (55 %, see below);
+   - a tractor spot 7 m out from the barn door (55 %, see below), only where the ground under the tractor rises at most
+     `PropSlope` (15 %, #2532): the tractor is not tilted to the ground, so on a bank it hung with its downhill wheels in the
+     air (Epesses). On the audit's tiles 26 tractors became 19; the dormant fleet loses the same spots;
    - the yard's frontage;
    - three to six round bales along a side wall, wrapped or straw, a third standing on end;
    - a woodpile against the house end;

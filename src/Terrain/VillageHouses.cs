@@ -83,19 +83,31 @@ public static class VillageHouses
         if (b.Kind is not (BuildingKind.House or BuildingKind.Apartment or BuildingKind.Other)) return RegionalLook.None;
         if (b.YearBuilt != 0 && b.YearBuilt >= FarmBefore) return RegionalLook.None;
         // a farmhouse's roof makes it tall: its storeys count, not its ridge
-        if (region is LowlandRegion.Romand or LowlandRegion.Bernese && IsFarmhouse(b, length, width) && b.MaxY - b.MinY < FarmTallest)
+        if (region is LowlandRegion.Romand or LowlandRegion.Bernese && IsFarmhouse(b, length, width, region == LowlandRegion.Bernese)
+            && b.MaxY - b.MinY < FarmTallest)
             return region == LowlandRegion.Romand ? RegionalLook.VaudFarm : RegionalLook.BerneseFarm;
         if (farmOnly || RegionalLooks.Big(b) || b.Floors > 3 || b.MaxY - b.MinY >= 16f || length > OldLongest) return RegionalLook.None;
         if (region == LowlandRegion.ValaisValley) return RegionalLook.ValaisStone;
         return b.YearBuilt == 0 || b.YearBuilt < OldBefore ? RegionalLook.OldVillage : RegionalLook.None;
     }
 
-    /// <summary>A farmhouse's size and shape: big in plan, long, of up to three storeys (or none counted).</summary>
-    public static bool IsFarmhouse(Building b, float length, float width) =>
-        b.Floors <= 3 && length >= FarmLength && length >= 1.25f * width && length * width >= FarmArea;
+    /// <summary>
+    /// An Emmental farmhouse can be as deep as it is long (house, stable and threshing floor side by side under one hip:
+    /// Trub's Hochstalden, 34 x 34 m): a Bernese one this big in plan needs no long shape, square metres. A square old house
+    /// of a Romand village this big is a farmhouse too rarely to take.
+    /// </summary>
+    public const float DeepFarmArea = 500f;
+
+    /// <summary>
+    /// A farmhouse's size and shape: big in plan, long (or, <paramref name="deep"/>, a Bernese one, very big in plan), of up
+    /// to three storeys (or none counted).
+    /// </summary>
+    public static bool IsFarmhouse(Building b, float length, float width, bool deep = false) =>
+        b.Floors <= 3 && length >= FarmLength && length * width >= FarmArea
+        && (length >= 1.25f * width || deep && length * width >= DeepFarmArea);
 
     /// <summary>Whether a look is S25's farmhouse: a dwelling at one end of the roof, the barn at the other.</summary>
-    public static bool Farmhouse(RegionalLook look) => look is RegionalLook.VaudFarm or RegionalLook.BerneseFarm;
+    public static bool Farmhouse(RegionalLook look) => look is RegionalLook.VaudFarm or RegionalLook.BerneseFarm or RegionalLook.EngadinFarm;
 
     /// <summary>
     /// A footprint's axis (its longest level wall edge, as the mesh builder's) and its extent along it and across, metres.
@@ -122,8 +134,38 @@ public static class VillageHouses
         }
         var across = new Vector3(-axis.Z, 0f, axis.X);
         var (along, alongL, acrossL) = (axis, Span(t, axis), Span(t, across));
+        if (t.Length < 9) return (axis, 0f, 0f);
         // a long wall drawn in pieces can leave a gable's edge the longest: the axis is the footprint's longer side
-        return t.Length < 9 ? (axis, 0f, 0f) : alongL >= acrossL ? (along, alongL, acrossL) : (across, acrossL, alongL);
+        var (ax, len, wid) = alongL >= acrossL ? (along, alongL, acrossL) : (across, acrossL, alongL);
+        // a nearly square one (a deep Emmental farmhouse) goes by its roof's ridge, its top level edge, where it has one
+        if (len < 1.25f * wid && Ridge(b) is { } ridge)
+            (ax, len, wid) = (ridge, Span(t, ridge), Span(t, new Vector3(-ridge.Z, 0f, ridge.X)));
+        return (ax, len, wid);
+    }
+
+    /// <summary>The direction of a roof's longest level edge within 0.3 m of its top on a sloping face, or null (a flat or pointed roof).</summary>
+    private static Vector3? Ridge(Building b)
+    {
+        var t = b.Triangles;
+        Vector3? ridge = null;
+        float best = 2f;
+        for (int i = 0; i + 8 < t.Length; i += 9)
+        {
+            // roof faces only: a wall's top edge is level too
+            float ux = t[i + 3] - t[i], uy = t[i + 4] - t[i + 1], uz = t[i + 5] - t[i + 2];
+            float vx = t[i + 6] - t[i], vy = t[i + 7] - t[i + 1], vz = t[i + 8] - t[i + 2];
+            float nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+            if (MathF.Abs(ny) < 0.2f * MathF.Sqrt(nx * nx + ny * ny + nz * nz)) continue;
+            for (int k = 0; k < 3; k++)
+            {
+                int p = i + k * 3, q = i + (k + 1) % 3 * 3, r = i + (k + 2) % 3 * 3;
+                // a sloping face's top edge: a flat roof's diagonal is no ridge
+                if (t[p + 1] < b.MaxY - 0.3f || t[q + 1] < b.MaxY - 0.3f || t[r + 1] > b.MaxY - 1f) continue;
+                float ex = t[q] - t[p], ez = t[q + 2] - t[p + 2], l = MathF.Sqrt(ex * ex + ez * ez);
+                if (l > best) { best = l; ridge = new Vector3(ex / l, 0f, ez / l); }
+            }
+        }
+        return ridge;
     }
 
     private static float Span(float[] t, Vector3 axis)
