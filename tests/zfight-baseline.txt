@@ -285,7 +285,7 @@
 73.5	Birds / Velvet Scoter
 20.6	Birds / Wallcreeper
 20.6	Birds / Water Pipit
-48.6	Birds / Water Rail
+26.3	Birds / Water Rail
 138.1	Birds / Western Barn Owl
 6.8	Birds / Western Bonelli's Warbler
 141.7	Birds / Western Capercaillie
@@ -1545,10 +1545,8 @@
 1.3	Fursuits / Cream and grey
 2.2	Fursuits / Dressed - Running
 3.2	Fursuits / Dressed - Skinned, aiming
-69.9	Fursuits / Dressed - T-shirt, jeans and sneakers
 13	Fursuits / Dressed - Witch hat
-7.4	Fursuits / Paws - Hooves
-8.7	Fursuits / Preset - Horse
+1.3	Fursuits / Preset - Horse
 1.3	Fursuits / Preset - Tiger
 1.3	Fursuits / Preset - Wolf
 1.3	Fursuits / SemiReal, Digitigrade
@@ -1558,12 +1556,10 @@
 18	Fursuits / Small head, big paws, deep pads
 1.5	Fursuits / Tufts - Crest
 4.1	Fursuits / Tufts - Mullet
-7.4	Fursuits / Preset - Alpine ibex
-12.9	Fursuits / Preset - Chamois
+5.4	Fursuits / Preset - Chamois
 2.2	Fursuits / Pose - Astride, motorbike
 2.2	Fursuits / Pose - Cyclist
-2.2	Fursuits / Pose - Seated, chair, lift or airliner
-2.1	Fursuits / Dressed - Cargo pants and combat boots
+1.1	Fursuits / Pose - Seated, chair, lift or airliner
 1.1	Fursuits / Pose - Driver, kart
 
 321.4	Items / Selfie stick - extended with a phone
@@ -1594,3 +1590,11 @@
 # faces as the accepted Ontario furniture - LightSingle and WoodPoleLight lines
 390.1	World / Street lights - CobraSteel
 729	World / Street lights - CobraDavit
+# The digitigrade sheets (#2342), rows of figures: the heads', sleeves', wrist straps' and waistbands' own places, times the figures on a sheet
+7.5	Fursuits / Digitigrade - Walk and run
+10.8	Fursuits / Digitigrade - Dances
+29.2	Fursuits / Digitigrade - Seated, driving, riding, crouched, climbing
+20.9	Fursuits / Digitigrade - Dressed
+26.3	Fursuits / Digitigrade - Dressed, running
+3.8	Fursuits / Digitigrade - Species 1
+5.4	Fursuits / Digitigrade - Species 2

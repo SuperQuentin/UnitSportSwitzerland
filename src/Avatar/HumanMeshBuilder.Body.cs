@@ -674,8 +674,8 @@ public static partial class HumanMeshBuilder
         foreach (var at in smooth)
             if (at.X > t0 + 1e-3f && at.X < t1 - 1e-3f) st[c++] = at;
         st[c++] = DigiAt(smooth, t1);
-        // a hand's breadth over the fur: closer than 8 mm and the two shells fight for the pixels (zfight)
-        proud = Mathf.Max(proud + 0.008f, 0.012f);
+        // well over the fur: closer than 8 mm and the two shells fight for the pixels (zfight), and a bent knee halves what is between them behind it
+        proud = Mathf.Max(proud + 0.008f, 0.015f);
         for (int i = 0; i < c; i++) st[i] += new Vector4(0f, proud, 0f, proud);
         LimbLoft(s, hip, knee, ankle, st[..c], new Zones(-1f, 99f, 99f, colour, colour, colour, colour, 0f), fur.Side, fur.Left);
     }
