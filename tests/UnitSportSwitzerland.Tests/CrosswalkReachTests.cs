@@ -1,0 +1,67 @@
+using UnitSport.Terrain.Format;
+using UnitSport.Tools.RoadGen.Design;
+using Xunit;
+
+namespace UnitSport.Tests;
+
+/// <summary>
+/// #2567: an OSM crossing node belongs to the junction arm it lies on by its distance from the arm's mouth, not from the junction
+/// node. Where the node sits deep inside a wide junction (#2492's merged dual carriageways cross at the middle of their median),
+/// the crossing by the kerb is further from the node than <c>CrossingReach</c>, and the arm lost its crosswalk.
+/// </summary>
+public sealed class CrosswalkReachTests
+{
+    /// <summary>
+    /// A lit crossroads: a six-lane main road east-west, two streets north and south. OSM maps one crossing, on the north street
+    /// <paramref name="crossingAlong"/> m from the junction node.
+    /// </summary>
+    private static RoadDesign WideCrossroads(double crossingAlong) => new()
+    {
+        Name = "crosswalk-reach",
+        Area = new DesignArea { Origin = new(2930000, 1330000), TilesE = 1, TilesN = 1 },
+        Roads =
+        [
+            new DesignRoad
+            {
+                Id = "W", Points = [new(100, 500), new(900, 500)], Class = "10m Strasse", Importance = "Durchgangsstrasse", Owner = "Kanton",
+                Highway = "primary", Sidewalk = "both",
+                Stretches = [new DesignStretch { From = 0, To = 800, LanesForward = 3, LanesBackward = 3 }],
+            },
+            new DesignRoad { Id = "N", Points = [new(500, 500), new(500, 900)], Class = "6m Strasse", Importance = "Verbindungsstrasse", Owner = "Gemeinde", Highway = "tertiary", Sidewalk = "both" },
+            new DesignRoad { Id = "S", Points = [new(500, 100), new(500, 500)], Class = "6m Strasse", Importance = "Verbindungsstrasse", Owner = "Gemeinde", Highway = "tertiary", Sidewalk = "both" },
+        ],
+        Signals = [new DesignSignal { Id = "L", At = new(500, 500) }],
+        Crossings = [new DesignCrossing { Id = "X", Road = "N", Along = crossingAlong, Kind = "traffic_signals" }],
+    };
+
+    [Fact]
+    public void A_mapped_crossing_near_a_wide_junctions_mouth_keeps_its_crosswalk_though_far_from_the_node()
+    {
+        var build = DesignBuild.Run(WideCrossroads(crossingAlong: 36));
+        var tile = Assert.Single(build.RoadTiles);
+        var signal = Assert.Single(tile.Signals);
+        // the junction maps its crossings (#711): the north arm alone has one, so it alone has walkers' heads and a crosswalk
+        var walked = signal.Plan.Arms.Where(a => a.Pedestrians).ToList();
+        var arm = Assert.Single(walked);
+        double north = Math.Sin(arm.Heading);
+        Assert.True(north > 0.9, $"the arm with the crosswalk points north (heading {arm.Heading:F2}; arms {string.Join(", ", signal.Plan.Arms.Select(a => $"{a.Heading:F2}{(a.Pedestrians ? " walked" : "")}"))})");
+        // its bars lie across the north street, between the main road's kerb and the mapped node
+        var bars = tile.Paint.Where(p => p.Type == PaintType.YellowSolid && p.Shape == PaintShape.Triangles).ToList();
+        Assert.NotEmpty(bars);
+        foreach (var b in bars)
+        {
+            var (x, n) = Centroid(b, tile.Id);
+            Assert.InRange(x, 500 - 10, 500 + 10);
+            Assert.InRange(n, 500 + 5, 500 + 36 + 2);
+        }
+    }
+
+    /// <summary>A primitive's middle in the design's plane: metres east and north of the area's origin.</summary>
+    private static (double E, double N) Centroid(RoadPaint p, TileId tile)
+    {
+        double x = 0, z = 0;
+        int k = p.Vertices.Length / 3;
+        for (int i = 0; i < p.Vertices.Length; i += 3) { x += p.Vertices[i]; z += p.Vertices[i + 2]; }
+        return (tile.E * 1000.0 + x / k - 2930000, tile.N * 1000.0 + 1000 - z / k - 1330000);
+    }
+}

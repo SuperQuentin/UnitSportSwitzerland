@@ -17,7 +17,10 @@ using UnitSport.Tools.RoadGen.Network;
 /// </summary>
 public static partial class TileRewriter
 {
-    /// <summary>A crossing node this close to a junction (along the arm's line) belongs to that arm.</summary>
+    /// <summary>
+    /// A crossing node this close to a junction's mouth (along the arm's line) belongs to that arm. From the mouth, not the node (#2567):
+    /// where two merged dual carriageways cross, the node is the middle of their median (#2492), well inside the junction.
+    /// </summary>
     private const double CrossingReach = 30.0;
     /// <summary>A crossing whose node lies within this of the mouth is drawn at the kerb ends; further out, where the node is.</summary>
     private const double CrossingAtKerb = 6.0;
@@ -55,23 +58,26 @@ public static partial class TileRewriter
 
         /// <summary>
         /// The nearest marked crossing on arm <paramref name="arm"/> of a junction: its distance from the mouth along the arm
-        /// (negative inside it), null where none lies within <see cref="CrossingReach"/> of the junction on that arm.
+        /// (negative inside it), null where none lies within <see cref="CrossingReach"/> of the mouth on that arm.
         /// <paramref name="unmarked"/>: an unmarked one counts too (whether OSM maps any crossing there, #711).
         /// </summary>
         public double? OnArm(Junction j, int arm, RoadNetwork net, bool unmarked = false)
         {
             var a = j.Arms[arm];
-            if (net.Links[a.LinkId].Tag is not Source { Key: { } key } source || source.Plan.Length < 2
+            var link = net.Links[a.LinkId];
+            if (link.Tag is not Source { Key: { } key } source || source.Plan.Length < 2
                 || !_byLine.TryGetValue((key.Uuid, key.Part), out var list)) return null;
             bool atEnd = PriorityPlanner.EndAt(net, j, a) == LinkEnd.End;
             double m = key.FromM + source.AlongOf(atEnd ? source.Plan[^1] : source.Plan[0]);
             double length = source.AlongOf(source.Plan[^1]) - source.AlongOf(source.Plan[0]);
+            double farTrim = atEnd ? link.TrimStart : link.TrimEnd;   // the other end's junction stops the road there
             double? best = null;
             foreach (var e in list)
             {
                 double d = atEnd ? m - e.Along : e.Along - m;   // out from the junction node along the arm
-                // a node belongs to the nearer end of its link: on a short one, not to both junctions
-                if (d < -1 || d > CrossingReach || d > length - d || !unmarked && !Marked(e)) continue;
+                // from either mouth (#2567); a node belongs to the nearer one: on a short link, not to both junctions
+                double here = d - a.Trim, there = length - d - farTrim;
+                if (d < -1 || here > CrossingReach || here > there || !unmarked && !Marked(e)) continue;
                 if (best is null || d < best) best = d;
             }
             return best - a.Trim;
