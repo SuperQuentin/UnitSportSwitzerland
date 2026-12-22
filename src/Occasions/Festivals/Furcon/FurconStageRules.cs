@@ -354,6 +354,87 @@ public sealed class ContestRun
     }
 }
 
+/// <summary>
+/// Which song the ballroom plays since when (#2342, playtest of 22 Dec 2026, note 6): the server's, pure, on the clock the caller passes. Songs follow one
+/// another at a party; a contest turn starts one from its beginning, on the turn's own start. It used to be one loop counted from the clock's zero, so a turn
+/// began wherever that loop happened to be, near its end as often as not.
+/// </summary>
+public sealed class StageMusic
+{
+    /// <summary>The most songs that wait, and the shortest that may, s: one lasts a contest turn and its changeover.</summary>
+    public const int MaxQueued = 5;
+    public const double Shortest = ContestRules.TurnSeconds + ContestRules.BreakSeconds;
+
+    private readonly List<int> _queue = [];
+    private double _turn = double.NaN;
+
+    /// <summary>The song on, or -1 while silent.</summary>
+    public int Song { get; private set; } = -1;
+
+    /// <summary>When it started (the caller's clock).</summary>
+    public double Start { get; private set; }
+
+    public IReadOnlyCollection<int> Queued => _queue;
+
+    /// <summary>Puts a song of this length next; false when it is too short, on or waiting already, or the queue is full.</summary>
+    public bool Queue(int song, double length)
+    {
+        if (length < Shortest || song == Song || _queue.Contains(song) || _queue.Count >= MaxQueued) return false;
+        _queue.Add(song);
+        return true;
+    }
+
+    /// <summary>
+    /// Advances to <paramref name="now"/>; true when the song or its start changed. <paramref name="turnStart"/> is the contest turn's on, or NaN;
+    /// <paramref name="house"/> plays when nothing waits (-1: none known); <paramref name="length"/> is a song's, 0 for one that is gone.
+    /// </summary>
+    public bool Step(bool wanted, double now, double turnStart, int house, Func<int, double> length)
+    {
+        if (!wanted)
+        {
+            _turn = double.NaN;
+            if (Song < 0) return false;
+            Song = -1;
+            Start = 0;
+            return true;
+        }
+        if (!double.IsNaN(turnStart) && turnStart != _turn)
+        {
+            _turn = turnStart;
+            return Play(turnStart);
+        }
+        if (Song < 0) return Play(now);
+        double end = Start + length(Song);
+        // the next song follows on the beat the last one ended, unless that is long past (a clock that jumped)
+        return now >= end && Play(now - end < 3 ? end : now);
+
+        bool Play(double at)
+        {
+            int before = Song, next = house;
+            while (_queue.Count > 0)
+            {
+                int q = _queue[0];
+                _queue.RemoveAt(0);
+                if (length(q) <= 0) continue;
+                next = q;
+                break;
+            }
+            if (next < 0 || length(next) <= 0) { Song = -1; Start = 0; return before >= 0; }
+            Song = next;
+            Start = at;
+            return true;
+        }
+    }
+
+    public void Clear()
+    {
+        _queue.Clear();
+        _turn = double.NaN;
+        Song = -1;
+        Start = 0;
+    }
+}
+
 /// <summary>The parties and the end-party fireworks (#2342, phase 4): when the ballroom's music and lights are on, and what the rig does at a time.</summary>
 public static class PartyRules
 {

@@ -36,7 +36,7 @@ public sealed record ContestView(ContestPhase Phase, int Turn, double TurnStart,
 /// against the stage, who watches the show) and tells peers on change only: <c>TellContest</c> (one message per peer, with its own two flags),
 /// <c>TellShow</c> (the show's start on the shared clock, 0 for none: every peer then reads the puppets off its clock). Requests are one RPC each
 /// (<c>AskSignUpRpc</c>, <c>AskCheerRpc</c>); bots call <see cref="ServeContestSignUp"/> and <see cref="ServeContestCheer"/> on the server. The
-/// party's music and lights are the client's (<see cref="FurconStage"/>), from the programme and the shared clock, nothing sent.
+/// song on is the server's (<c>FurconService.Music.cs</c>); the party's lights are the client's (<see cref="FurconStage"/>), from the programme and the shared clock.
 /// </summary>
 public partial class FurconService
 {
@@ -160,6 +160,7 @@ public partial class FurconService
         double now = SharedNow();
         ContestStep(now);
         ShowStep(now);
+        MusicStep(now);
     }
 
     private void ContestStep(double now)
@@ -219,6 +220,9 @@ public partial class FurconService
         _showWatching = false;
         _showStart = 0;
         if (had) { SendContest(); SendShow(); }
+        bool played = _music.Song >= 0;
+        _music.Clear();
+        if (played) SendSong();
     }
 
     // ---- the puppet show (authority) ----------------------------------------------------------------

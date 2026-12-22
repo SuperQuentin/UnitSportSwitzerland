@@ -13,7 +13,7 @@ namespace UnitSport.Occasions.Festivals.Furcon;
 /// the plan's frame. It holds the puppet booth (curtain halves and two hand puppets, each a rigid node moved from the show's timeline off the shared clock,
 /// <see cref="PuppetTimeline"/>; the voices play when a line's time passes), the party rig (four light heads with sweeping coloured beams and a mirror ball,
 /// turned from <see cref="PartyRules"/> on the shared clock: this is the venue-music-style rig, not the stadium's concert stack), the contest's spotlight
-/// on the dancer, the sign-up stand, and the speaker that plays the rat beat for the parties and the contest turns (the rat beat is what makes indoor dancing
+/// on the dancer, the sign-up stand, and the speaker that plays the server's song for the parties and the contest turns (<see cref="FurconService.SongId"/>; it is what makes indoor dancing
 /// possible: <see cref="Music"/> is a provider of <see cref="RadioManager.NearestMusic"/>). Meshes are built once; nothing is rebuilt per frame and nothing is
 /// sent: it reads <see cref="FurconService"/> (programme, <see cref="FurconService.Contest"/>, <see cref="FurconService.ShowStart"/>) and the shared clock.
 /// It is buildable on its own from a plan (<see cref="AddTo"/>), so a check can put it in any node.
@@ -81,7 +81,7 @@ public partial class FurconStage : Node3D
         return t.Origin + dir * ((floorY - t.Origin.Y) / dir.Y);
     }
 
-    /// <summary>The ballroom's speaker (checks): where the music comes from, null before the rat beat is known.</summary>
+    /// <summary>The ballroom's speaker (checks): where the music comes from, null before the first frame.</summary>
     public RadioSpeaker? Speaker => _speaker;
 
     /// <summary>The stage's frame in the plan (checks, the net probe).</summary>
@@ -300,19 +300,17 @@ public partial class FurconStage : Node3D
             var at = svc!.BodyOf!.Invoke(contest.DancerPeer)!.GlobalPosition + Vector3.Up * 1f;
             if (_spot.GlobalPosition.DistanceSquaredTo(at) > 0.01f && Mathf.Abs((at - _spot.GlobalPosition).Normalized().Y) < 0.999f) _spot.LookAt(at, Vector3.Forward);
         }
-        // the music: a party, or a contest turn
-        bool music = PartyRules.MusicOn(party, contest.Phase);
+        // the music: the song the server says, since when it says
         EnsureSpeaker();
-        if (_speaker != null)
+        if (_speaker == null) return;
+        var cd = svc is { State.On: true, SongId: >= 0 } ? CdLibrary.Instance?.Find(svc.SongId) : null;
+        if (cd != null)
         {
-            if (music != _speaker.On) _speaker.On = music;
-            if (music && CdLibrary.Instance?.Find(_speaker.CdId) is { Duration: > 1 } cd)
-            {
-                // the speaker plays a CD once from its start; the loop is the start moved on by one length, the same on every peer
-                double start = Math.Floor(now / cd.Duration) * cd.Duration;
-                if (_speaker.StartedAt != start) _speaker.StartedAt = start;
-            }
+            _speaker.CdId = cd.Id;
+            _speaker.Length = cd.Duration;
+            _speaker.StartedAt = svc!.SongStart;
         }
+        if (_speaker.On != (cd != null)) _speaker.On = cd != null;
     }
 
     private void SetLights(bool on)
@@ -341,15 +339,12 @@ public partial class FurconStage : Node3D
     private void EnsureSpeaker()
     {
         if (_speaker != null && IsInstanceValid(_speaker)) return;
-        if (CdLibrary.Instance is not { RatBeatId: >= 0 } lib || lib.Find(lib.RatBeatId) is not { } cd) return;
         _speaker = new RadioSpeaker { Name = "StageSpeaker", Position = MusicFrom(), Unit = MusicFull, Reach = MusicFull * 2 + 20f, Volume = 0.8f };
         AddChild(_speaker);
-        _speaker.CdId = cd.Id;
-        _speaker.Length = cd.Duration;
     }
 
     /// <summary>
-    /// The stage's rat beat as music to dance to at a point (a provider of <see cref="RadioManager.NearestMusic"/>), or null while silent: anywhere in the
+    /// The stage's song as music to dance to at a point (a provider of <see cref="RadioManager.NearestMusic"/>), or null while silent: anywhere in the
     /// ballroom, whatever the distance to the speaker, and outside it within <paramref name="radius"/> of the speaker.
     /// </summary>
     public RadioManager.Music? Music(Vector3 point, float radius)

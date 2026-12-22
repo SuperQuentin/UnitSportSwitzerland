@@ -328,6 +328,44 @@ public class FurconStageTests
     }
 
     [Fact]
+    public void The_ballrooms_songs_start_from_their_beginning_and_follow_one_another()
+    {
+        const int house = 7;
+        double Length(int id) => id switch { house => 120, 1 => 60, 2 => 200, _ => 0 };
+        var m = new StageMusic();
+        // sign-ups: silent
+        Assert.False(m.Step(false, 1000, double.NaN, house, Length));
+        Assert.Equal(-1, m.Song);
+        // a turn: from its beginning, on the turn's own start, and to its end
+        Assert.True(m.Step(true, 1100, 1099.5, house, Length));
+        Assert.Equal((house, 1099.5), (m.Song, m.Start));
+        for (double t = 1101; t < 1099.5 + ContestRules.TurnSeconds + ContestRules.BreakSeconds; t++) Assert.False(m.Step(true, t, 1099.5, house, Length), "the song lasts the turn");
+        // the next turn: from the beginning again, a queued song first
+        Assert.True(m.Queue(2, 200));
+        Assert.False(m.Queue(2, 200), "it waits already");
+        Assert.False(m.Queue(house, 120), "it is on");
+        Assert.False(m.Queue(3, 20), "too short for a turn");
+        Assert.True(m.Step(true, 1149, 1149, house, Length));
+        Assert.Equal((2, 1149.0), (m.Song, m.Start));
+        Assert.Empty(m.Queued);
+        Assert.True(m.Step(false, 1200, double.NaN, house, Length));
+        Assert.Equal(-1, m.Song);
+        // a party: one after the other without a gap; a song that is gone is passed over
+        Assert.True(m.Step(true, 2000, double.NaN, house, Length));
+        Assert.True(m.Queue(9, 100));
+        Assert.True(m.Queue(1, 60));
+        Assert.False(m.Step(true, 2119, double.NaN, house, Length));
+        Assert.True(m.Step(true, 2120.8, double.NaN, house, Length));
+        Assert.Equal((1, 2120.0), (m.Song, m.Start));
+        Assert.True(m.Step(true, 2180.5, double.NaN, house, Length));
+        Assert.Equal((house, 2180.0), (m.Song, m.Start));
+        // no song known at all: silent
+        var none = new StageMusic();
+        Assert.False(none.Step(true, 1, double.NaN, -1, Length));
+        Assert.Equal(-1, none.Song);
+    }
+
+    [Fact]
     public void The_beams_sweep_their_spots_across_the_floor_before_the_stage()
     {
         // a head 4 m over the floor (the real ballroom's bar hangs 4.5 m over a 0.5 m deck): over one sweep (four beats, 1.8 s) each spot crosses metres of the
