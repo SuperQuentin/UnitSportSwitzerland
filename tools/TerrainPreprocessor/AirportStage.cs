@@ -13,7 +13,7 @@ namespace UnitSport.Tools.Preprocessor;
 /// <c>taxiway</c>, <c>runway</c>, read from the Geofabrik PBF, ODbL). The ground is the built tiles'.
 /// <see cref="AirportPlanner"/> chooses; see <c>docs/notes/world/airports.md</c>. Seconds.
 /// </summary>
-public static class AirportStage
+public static partial class AirportStage
 {
     private static readonly HashSet<string> Aeroways = new() { "parking_position", "apron", "taxiway", "taxilane", "runway", "aerodrome" };
     private static readonly HashSet<string> TagKeys = new() { "aeroway", "ref", "name", "icao", "width", "parking_position" };
