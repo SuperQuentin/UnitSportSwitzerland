@@ -154,6 +154,8 @@
     <Compile Include="..\..\src\Concert\LeadGaze.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Concert\StageBlocking.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Concert\StageFeet.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Concert\ShowBlocking.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Concert\StageCatchUp.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Concert\ShotPicker.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Items\RadioLoudness.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Items\RadioFocus.cs" Link="Game\%(Filename)%(Extension)" />

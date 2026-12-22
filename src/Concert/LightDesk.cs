@@ -166,16 +166,26 @@ public sealed class LightDesk
             LastSection = Jazz.LastSection;
             return Jazz.Section;
         }
-        int songBars = SongForm.Length * BarsPerSection + 1;
-        int inSong = bar % songBars;
-        _finale = (bar / songBars) % 4 == 3;
-        if (inSong == songBars - 1) return ShowSection.Blackout;
-        SectionBar = inSong % BarsPerSection;
-        LastSection = inSong / BarsPerSection == SongForm.Length - 1;
+        int inSong = bar % SongBars;
+        _finale = (bar / SongBars) % 4 == 3;
+        if (inSong != SongBars - 1)
+        {
+            SectionBar = inSong % BarsPerSection;
+            LastSection = inSong / BarsPerSection == SongForm.Length - 1;
+        }
+        return FormSection(_e.Seed, bar / SongBars, inSong);
+    }
+
+    /// <summary>The bars of a made-up song, its blackout bar included.</summary>
+    public static int SongBars => SongForm.Length * BarsPerSection + 1;
+
+    /// <summary>The section of bar <paramref name="inSong"/> of made-up song <paramref name="song"/> for the show's seed: read ahead by the lead's blocking (#2597).</summary>
+    public static ShowSection FormSection(int seed, int song, int inSong)
+    {
+        if (inSong == SongBars - 1) return ShowSection.Blackout;
         // each song shuffles its form a little, from the seed
-        int song = bar / songBars;
         int k = inSong / BarsPerSection;
-        if (((_e.Seed >> (song % 16)) & 1) == 1 && k is 1 or 3) k = 4 - k;   // groove and chorus swap places
+        if (((seed >> (song % 16)) & 1) == 1 && k is 1 or 3) k = 4 - k;   // groove and chorus swap places
         return SongForm[k];
     }
 
