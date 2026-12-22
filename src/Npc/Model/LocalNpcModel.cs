@@ -92,6 +92,8 @@ public sealed class LocalNpcModel : INpcModel
         "-m", file, "--host", "127.0.0.1", "--device", device, "--split-mode", "none", "--port", port.ToString(System.Globalization.CultureInfo.InvariantCulture), "-ngl", "99",
         "--ctx-size", (Slots * ContextPerSlot).ToString(System.Globalization.CultureInfo.InvariantCulture),
         "--parallel", Slots.ToString(System.Globalization.CultureInfo.InvariantCulture), "--jinja",
+        // llama-server keeps up to 8 GiB of earlier prompts in the computer's memory by default
+        "--cache-ram", "512",
     ];
 
     private ProcessStartInfo Info(IEnumerable<string> arguments)

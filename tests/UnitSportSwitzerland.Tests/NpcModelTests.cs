@@ -239,6 +239,7 @@ public class NpcModelTests
         Assert.Contains("C:/my models/a.gguf", args);
         Assert.Equal("Vulkan1", args[Array.IndexOf(args, "--device") + 1]);
         Assert.Equal("none", args[Array.IndexOf(args, "--split-mode") + 1]);
+        Assert.Equal("512", args[Array.IndexOf(args, "--cache-ram") + 1]);
     }
 
     [Fact]
