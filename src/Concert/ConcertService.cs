@@ -282,6 +282,9 @@ public partial class ConcertService : Node
     /// <summary>This peer's copy of each stadium's pick: put on a rig built again.</summary>
     private readonly Dictionary<int, int> _screenPick = new();
 
+    /// <summary>This peer's copy of the screens' effect pick at a stadium (<see cref="ScreenFx.PickAuto"/> when never cued).</summary>
+    public int ScreenPickOf(int stadium) => _screenPick.GetValueOrDefault(stadium);
+
     private static int? ParseScreenFx(string word) => word.ToLowerInvariant() switch
     {
         "auto" => ScreenFx.PickAuto,

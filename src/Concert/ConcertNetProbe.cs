@@ -75,6 +75,10 @@ public partial class ConcertNetProbe : ChatProbe
         udp.Send(blackout, blackout.Length, "127.0.0.1", Osc.DefaultPort);
         if (!await Heard("B", "got", 30)) Fail("B never got the show");
 
+        // the screens' video effect (#2597), cued by name
+        Chat?.Send("/concert cue fx kaleidoscope");
+        if (!await Heard("B", "fx ok", 30)) Fail("B never got the screen effect");
+
         // an MVR rig on the set (#941): set 13's patch through the file format, sent as the operator
         var mvr = Mvr.MvrFile.Write(Mvr.RigData.FromPatch(new StagePlan(ConcertPlanner.Plan(Terrain.Stadiums.StadiumCatalog.Geneva, 13)).Patch, "net"), "net");
         var import = Mvr.MvrFile.Read(mvr, "netcheck.mvr", out string? error);
@@ -167,6 +171,8 @@ public partial class ConcertNetProbe : ChatProbe
         Expect(last is { Length: 512 } && last[1] == 0xAB && last[511] == 0xCD, "with the bytes A's controller sent");
         Expect(await Until(() => Svc?.CuesOf(0) is { Blackout: true }, 20), "the OSC blackout reaches this peer as a cue");
         Say("got");
+        Expect(await Until(() => Svc?.ScreenPickOf(0) == ScreenFx.PickOf(ScreenEffect.Kaleidoscope), 30), $"the screens' effect reaches this peer (pick {Svc?.ScreenPickOf(0)})");
+        Say("fx ok");
 
         // the rig A imports reaches this peer, and goes with A's "own rig"
         if (await HeardStarting("A", "rig ", 30) is { } said && int.TryParse(said[4..], out int n))
