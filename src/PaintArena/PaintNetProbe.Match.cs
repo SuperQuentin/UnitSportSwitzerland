@@ -73,6 +73,27 @@ public partial class PaintNetProbe
         return true;
     }
 
+    /// <summary>
+    /// The REMOTE body of <paramref name="role"/> wears <paramref name="team"/>'s colours, standing or as a marmot; then its view is dressed as the other team, checked
+    /// for leftovers, and the next frames' pose dresses it back.
+    /// </summary>
+    private async Task Colours(string role, PaintTeam team, bool marmot)
+    {
+        string what = $"{role} (team {team}, {(marmot ? "marmot" : "standing")})";
+        long peer = PeerOf(role);
+        int slot = S!.Find(peer)!.Slot;
+        string wrong = "no view";
+        bool Right() => Pm.ViewOf(slot) is { } view && Pm.ShownOf(slot) is { } shown && (wrong = view.WrongDress(team)).Length == 0
+            && (marmot ? shown.Marmot && view.MarmotVisible && !view.TankVisible : shown.Figure && view.TankVisible && !view.MarmotVisible);
+        Expect(await Until(Right, 30), $"{what} shows its colours:{wrong}");
+        var other = team == PaintTeam.A ? PaintTeam.B : PaintTeam.A;
+        var v = Pm.ViewOf(slot)!;
+        v.SetTeam(other);
+        var left = v.WrongDress(other).Replace($" figure kit {team};", "");   // the figure's kit follows the pose, not the view
+        Expect(left.Length == 0, $"{what} re-dressed as {other} keeps nothing of {team}:{left}");
+        Expect(await Until(Right, 10), $"{what} is dressed back:{wrong}");
+    }
+
     private int StepsOf(FootPlayer b) => b.GetChildren().OfType<Audio.BodySteps>().Sum(s => s.Played);
 
     private async Task MatchRole()
@@ -142,6 +163,25 @@ public partial class PaintNetProbe
             Expect(Pm.ShownOf(S.Find(team)!.Slot) is { Figure: true, Tag: true }, "a teammate's figure and tag are drawn");
         }
         Say("saw1");
+        // both teams as remote bodies: standing (A is Y, B is D or Z), then B as a marmot (A's is in the watch script)
+        if (!y) await Colours("Y", PaintTeam.A, marmot: false);
+        if (_role != "D") await Colours("D", PaintTeam.B, marmot: false);
+        if (_role != "Z") await Colours("Z", PaintTeam.B, marmot: false);
+        Say("dressed");
+        if (_role == "D")
+        {
+            Expect(await Heard("Y", "dressed", 120) && await Heard("Z", "dressed", 120), "the others saw D standing");
+            Me!.PaintPoseOverride = new PaintPose(PaintTeam.B, true, false, false, 0, false, false, true, Pm.MySlot).Pack();
+            Say("bteam");
+            Expect(await Heard("Y", "bsaw", 90) && await Heard("Z", "bsaw", 90), "the others saw D as a marmot");
+            Me.PaintPoseOverride = null;
+        }
+        else
+        {
+            Expect(await Heard("D", "bteam", 180), "D dives with no paint under it");
+            await Colours("D", PaintTeam.B, marmot: true);
+            Say("bsaw");
+        }
         if (y) { Expect(await Heard("Z", "saw1", 120) && await Heard("D", "saw1", 120), "the others saw it standing"); await DiverScript(); }
         else await WatchScript(yPeer, ySlot, yBody!);
 
@@ -165,11 +205,13 @@ public partial class PaintNetProbe
         IEnumerable<Vector2> Start() => Pm.Arena!.ToLocal(Me!.GlobalPosition).X > 5f ? fromEast.Concat(around) : around;
         async Task To(float dx, float yaw, bool first = false) { await Walk((first ? Start() : Array.Empty<Vector2>()).Append(new Vector2(x0 + dx, zOf)).ToArray(), yaw); }
         var shots = new List<Image>();
-        async Task Shot(string stage, string who)
+        async Task Shot(string stage, string who, bool marmot = false)
         {
             Expect(await Heard("Y", stage, 90) && await Heard("D", stage, 90), $"Y and D stand for {stage}");
             await Frames2(20);
-            Expect(Pm.ShownOf(S!.Find(yPeer)!.Slot) is { Figure: true } && Pm.ShownOf(S.Find(PeerOf("D"))!.Slot) is { Figure: true }, $"both figures are drawn at {stage}");
+            bool Drawn(long p) => Pm.ShownOf(S!.Find(p)!.Slot) is { } shown && (marmot ? shown.Marmot : shown.Figure);
+            Expect(await Until(() => Drawn(yPeer) && Drawn(PeerOf("D")), 10), $"both are drawn at {stage}");
+            await Frames2(10);
             shots.Add(GetViewport().GetTexture().GetImage());
             Say(who);
         }
@@ -180,12 +222,16 @@ public partial class PaintNetProbe
             await Shot("lu_front8", "lu_next1");
             await Shot("lu_front25", "lu_next2");
             await Shot("lu_back25", "lu_next3");
-            await Shot("lu_back8", "lu_done");
+            await Shot("lu_back8", "lu_next4");
+            await Shot("lu_close", "lu_next5");   // both teams from behind, close: orange left, blue right
+            Aim(East, pitch: -0.3f);
+            await Shot("lu_marmots", "lu_done", marmot: true);   // both teams as marmots, side on
             int w = shots[0].GetWidth(), h = shots[0].GetHeight();
             var all = Image.CreateEmpty(w * 2, h * 2, false, shots[0].GetFormat());
             for (int i = 0; i < 4; i++) all.BlitRect(shots[i], new Rect2I(0, 0, w, h), new Vector2I(i % 2 * w, i / 2 * h));
             string dir = ProjectSettings.GlobalizePath("res://test_output/paint_match");
             Expect(all.SavePng($"{dir}/11_teams_8m_25m_front_back.png") == Error.Ok, "the line-up picture is saved");
+            Expect(shots[4].SavePng($"{dir}/12_teams_behind_close.png") == Error.Ok && shots[5].SavePng($"{dir}/13_team_marmots.png") == Error.Ok, "the close pictures are saved");
             return;
         }
         Expect(await Heard("Z", "lu_there", 90), "Z is in place for the line-up");
@@ -196,7 +242,13 @@ public partial class PaintNetProbe
         Aim(East); Say("lu_back25");
         Expect(await Heard("Z", "lu_next3", 90), "Z has the third shot");
         await To(8f, East); Say("lu_back8");
-        Expect(await Heard("Z", "lu_done", 90), "Z has the four shots");
+        Expect(await Heard("Z", "lu_next4", 90), "Z has the fourth shot");
+        await To(3.5f, East); Say("lu_close");
+        Expect(await Heard("Z", "lu_next5", 90), "Z has the close shot");
+        Me!.PaintPoseOverride = new PaintPose(y ? PaintTeam.A : PaintTeam.B, true, false, false, 0, false, false, true, Pm.MySlot).Pack();
+        Aim(North); Say("lu_marmots");
+        Expect(await Heard("Z", "lu_done", 90), "Z has the marmots");
+        Me.PaintPoseOverride = null;
     }
 
     // ==== Y: the diver and the shooter ==============================================================================
@@ -280,6 +332,7 @@ public partial class PaintNetProbe
         Expect(await Heard("Y", "marmot", 90), "Y dives with no paint under it");
         Expect(await Until(() => Pm.ShownOf(ySlot) is { Marmot: true, Figure: false } && Pm.ViewOf(ySlot)!.MarmotVisible, 20), "the marmot is drawn (a dive off paint is seen)");
         Expect(Pm.ShownOf(ySlot)!.Value.Concealed == false, "and it is not hidden");
+        await Colours("Y", PaintTeam.A, marmot: true);
         if (z) await MPic("4_marmot");
         Say("marmotseen");
         // a liar: hidden in paint by its pose, over bare floor by the server's grid
