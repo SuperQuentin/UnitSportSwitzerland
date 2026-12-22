@@ -342,7 +342,7 @@ public partial class FurconCheck : ChatProbe
         int barIdx = hotel.Floors[hotel.Below].Rooms.FindIndex(r => r.Type == Interiors.RoomType.ConBar);
         var bar = hotel.Furniture.First(f => f.Type == FurnitureType.BarCounter && hotel.Floors[f.Floor].Rooms[barIdx].Holds(f.X, f.Z));
         var (fx, fz) = (MathF.Sin(bar.Turns * MathF.PI / 2), MathF.Cos(bar.Turns * MathF.PI / 2));
-        float depth = bar.Turns % 2 == 0 ? bar.D : bar.W;
+        float depth = bar.D;
         FurconInteriors.Override = _ => Put(hotel, hotel.Below, barIdx, bar.X + fx * (depth / 2 + 0.8f), bar.Z + fz * (depth / 2 + 0.8f));
         om.OverrideDate(new DateOnly(2027, 10, 29));
         Expect(await Until(() => svc.Running?.Day == 3, 15), "day 3: Friday");

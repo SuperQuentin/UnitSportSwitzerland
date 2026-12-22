@@ -193,13 +193,17 @@ The hotel and hostel plans, the lounges' fans and suit heat, the dining hall's m
   Fondue pots start at the hall's tables (`PotTables` knows `ConDining`, `TogetherService` accepts `FurconService.InDining`); they are not limited to the Thursday
   and Saturday evenings, the programme only lists them.
 - **Bar**: `ServeDrink(peer, kind)` (any peer id, bots included, alcohol-free only for them): `DrinkRules` (three alcohol-free, three cocktails at 8-12 %, 200 ml,
-  free, one per 20 min, only in a bar window, within 2.2 m of the counter); the cocktails go through `AlcoholService.ServeDrink`. Client: E at the counter orders the drink
-  picked, Use steps the pick; `FurconService.AskDrink` is an `AnyPeer` RPC and the answer a `TellText`. Both `TellHeat`, `TellMeal`, `TellText` and `AskDrinkRpc`
+  free, one per 20 min, only in a bar window, within 2.2 m of the counter); the cocktails go through `AlcoholService.ServeDrink`. Client: E at the counter
+  talks to the **barman** (`FurconHost`, a marmot in a teal polo in place of the venue's plain clerk): he greets, and his menu opens at the right of the view (`Ui/SidePicker`,
+  `ui/side-picker`: wheel, D-pad, arrows or Use pick, E orders, Esc / B or walking off leaves), with each drink's strength, the wait and the keys. Served, the menu shuts and he pours,
+  says so and slides a glass over; refused, he shakes his head and says why. `TellBar(peer, kind, line)` tells everyone a drink served (so guests see it) and the asker alone a refusal;
+  the owner reads its wait from it (`MyDrinkWait`). `FurconService.AskDrink` is an `AnyPeer` RPC and the answer a `TellText`. Both `TellHeat`, `TellMeal`, `TellText` and `AskDrinkRpc`
   are on the phase 1 protocol (109); no bump yet.
 - **Checks**: `--furconinside --systems ui` (boxes, an L, a courtyard and bent outlines: rooms, widths, den spacing, seats, stage, spots, fans, dorms, validator, mesh; SVG plans in `test_output/furconinside/`;
   `--real --chunks <tiles> [--plans name]`: the two real buildings, their wings, doors and storeys, one SVG a floor in `test_output/furcon/interiors/`),
   `--furconcheck` (the insides section: places, heat, fan, stamp, meal, bar on synthetic plans through `FurconInteriors.Override`), `tools/furconnetcheck.sh`
-  (net: `TellHeat` per tenth, the bar's refusal as a toast), `FurconInsideTests` (tier 0).
+  (net: `TellHeat` per tenth, the bar's refusal as a toast), `FurconInsideTests` (tier 0). `--furconbar` (the barman, his menu by real input events, an order, a refusal; windowed
+  through `tools/probe.sh` it keeps pictures), `tools/furconhostnetcheck.sh` (a second player sees the drink handed over).
 - **Gaps**: the hostel's terrace stairs and door (phase 3 needs a door spot in the footprint code); the stage's apron is clear but has no stage lights;
   the real tiles were not planned here (no real-size run of the hotel: see `tests/TO-TEST-BY-HUMAN.md`).
 

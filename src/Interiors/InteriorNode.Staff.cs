@@ -13,7 +13,7 @@ namespace UnitSport.Interiors;
 public partial class InteriorNode
 {
     /// <summary>Where a piece's staff stand, in its own frame (front +Z): the aisle behind the counter.</summary>
-    private static float? StaffAt(FurniturePlan p) => p.Type switch
+    internal static float? StaffAt(FurniturePlan p) => p.Type switch
     {
         FurnitureType.ShoeCounter or FurnitureType.BarCounter or FurnitureType.BoxOffice or FurnitureType.ConcessionStand
             or FurnitureType.PrizeCounter
@@ -32,6 +32,8 @@ public partial class InteriorNode
         foreach (var p in layout.Furniture)
         {
             if (StaffAt(p) is not { } z) continue;
+            // the convention's bar and DJ booth have a host you talk to (#2342, AddCon)
+            if (InteriorGenerator.IsCon(layout.Type) && Occasions.Festivals.Furcon.FurconHost.Hosts(p.Type)) continue;
             material ??= HumanMeshBuilder.FigureMaterial();
             var basis = new Basis(Vector3.Up, p.Turns * Mathf.Pi / 2);
             node.AddChild(StaffFigure($"Staff_{p.Type}", StaffSeed(p), material,

@@ -30,6 +30,7 @@ touches its topic; search with `grep -ril <word> docs/notes/ui`.
   - Training app (#901): see `player/home-trainer-training`
 - `travel-menu` — R travel menu (tabs, card grid, brand/model folders (#410), pre-rendered thumbnails cached in user://thumbs, live stage: doors open + lamps on while pointed) and the F1 controls screen, both sized to the window (#210)
 - `stamina-ring` — The stamina ring (#1225): beside the shoulder or the crosshair, only while not full, one shader (outer segments past 100, the next climb-jump's band, winded orange + blink + panting), VR wrist copy, `--stamina-shot`
+- `side-picker` — `Ui/SidePicker` (#2342): a short list at the right edge picked while standing in the world (the furcon barman's drinks, the DJ's songs): wheel, D-pad, arrows, Use, a click on a row; what it swallows and how to open one
 - `follow-cam` — `Ui/FollowCam` (#1268): the spectator camera taken out of BR, candidates set on a state change, left/right cycling, no per-frame LINQ
 
 ## Gotchas

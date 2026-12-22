@@ -84,7 +84,18 @@ public class FurconInsideTests
             Assert.Equal(i >= DrinkRules.FreeCount, DrinkRules.Menu[i].Alcoholic);
         Assert.Equal(3, DrinkRules.Menu.Count(d => !d.Alcoholic));
         Assert.Equal(DrinkRules.Menu.Length, DrinkRules.Menu.Select(d => d.Id).Distinct().Count());
-        Assert.Equal(0, DrinkRules.Next(DrinkRules.Menu.Length - 1));
+        Assert.Equal("alcohol-free", DrinkRules.Strength(DrinkRules.Menu[0]));
+        Assert.Equal("8% alcohol", DrinkRules.Strength(DrinkRules.Menu[3]));
+    }
+
+    [Fact]
+    public void The_barman_says_when_the_next_drink_is()
+    {
+        Assert.Contains("evening", DrinkRules.Greeting(open: false, 0, suit: true));
+        Assert.Contains("in 20 min", DrinkRules.Greeting(open: true, 1199.5, suit: true));
+        Assert.Contains("in 1 min", DrinkRules.WaitLine(0.2));
+        Assert.StartsWith("Free", DrinkRules.WaitLine(0));
+        Assert.Contains("berry fizz", DrinkRules.Served(1));
     }
 
     [Fact]

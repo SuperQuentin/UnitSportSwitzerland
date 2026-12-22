@@ -597,6 +597,7 @@ public partial class ServerWorld : Node3D, IOriginContainer
             furcon.BodyOf = peer => Net.PlayerReplication.IsBotId(peer) ? Bots.BotDirector.Instance?.Get(peer)?.Body : _players?.GetNodeOrNull<Player.FootPlayer>(peer.ToString());
             if (CmdArgs.Has("--furcondealersroom")) Occasions.Festivals.Furcon.FurconDealersNetProbe.InstallRoom(furcon);   // check only: a synthetic dealers' hall round the origin (#2342 phase 5)
             if (CmdArgs.Has("--furconbotsroom")) Occasions.Festivals.Furcon.FurconBotsRoom.Install(furcon, origin);   // check only: a synthetic hotel round the origin for the convention's bots (#2342 phase 6)
+            if (CmdArgs.Value("--furconhostroom") is { } host) Occasions.Festivals.Furcon.FurconHostNetProbe.InstallRoom(furcon, host);   // check only: the bar or the DJ booth before the origin (#2342)
             if (CmdArgs.Has("--furconstageroom")) Occasions.Festivals.Furcon.FurconStageNetProbe.InstallRoom(furcon);   // check only: a synthetic ballroom round the origin (#2342 phase 4)
             // climbs higher than the stamina rules allow, logged (#1225): no correction
             AddChild(new Net.StaminaWatch(_players!, _chat.NameOfPeer));

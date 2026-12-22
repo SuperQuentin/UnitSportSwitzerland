@@ -1606,6 +1606,16 @@ src/Bots/BotJunctions          full  tools/botjunctioncheck.sh
 src/World/Traffic.Guests       full  tools/botjunctioncheck.sh
 src/Occasions/Festivals/Furcon/ net    tools/furconoutnetcheck.sh
 tools/furconoutnetcheck.sh   net    tools/furconoutnetcheck.sh
+src/Occasions/Festivals/Furcon/FurconInside quick  --furconbar --festival test --date 2027-10-28 --world fixture --chunks fixture:flat --systems ui,physics,occasions,adventure,interiors
+src/Occasions/Festivals/Furcon/FurconHost quick  --furconbar --festival test --date 2027-10-28 --world fixture --chunks fixture:flat --systems ui,physics,occasions,adventure,interiors
+src/Occasions/Festivals/Furcon/FurconBarProbe quick  --furconbar --festival test --date 2027-10-28 --world fixture --chunks fixture:flat --systems ui,physics,occasions,adventure,interiors
+src/Occasions/Festivals/Furcon/FurconHotelProbe quick  --furconbar --festival test --date 2027-10-28 --world fixture --chunks fixture:flat --systems ui,physics,occasions,adventure,interiors
+src/Occasions/Festivals/Furcon/FurconService.Bar quick  --furconbar --festival test --date 2027-10-28 --world fixture --chunks fixture:flat --systems ui,physics,occasions,adventure,interiors
+src/Interiors/InteriorNode.Staff quick  --furconbar --festival test --date 2027-10-28 --world fixture --chunks fixture:flat --systems ui,physics,occasions,adventure,interiors
+src/Ui/SidePicker quick  --furconbar --festival test --date 2027-10-28 --world fixture --chunks fixture:flat --systems ui,physics,occasions,adventure,interiors
+src/Occasions/Festivals/Furcon/FurconHost net    tools/furconhostnetcheck.sh
+src/Occasions/Festivals/Furcon/FurconService.Bar net    tools/furconhostnetcheck.sh
+tools/furconhostnetcheck.sh net    tools/furconhostnetcheck.sh
 src/Occasions/Festivals/Furcon/FurconStage quick  --furconstage --festival test --date 2027-10-28 --world fixture --chunks fixture:flat --systems ui,physics,occasions,adventure
 src/Items/RadioManager quick  --furconstage --festival test --date 2027-10-28 --world fixture --chunks fixture:flat --systems ui,physics,occasions,adventure
 src/Occasions/Festivals/Furcon/FurconService.Stage net    tools/furconstagenetcheck.sh

@@ -96,8 +96,22 @@ public static class DrinkRules
         return null;
     }
 
-    /// <summary>The menu index after <paramref name="kind"/> (the Use key steps round).</summary>
-    public static int Next(int kind) => (kind + 1) % Menu.Length;
+    /// <summary>The barman's word as he puts a drink down.</summary>
+    public static string Served(int kind) => $"One {Menu[kind].Name.ToLowerInvariant()}. Cheers!";
+
+    /// <summary>The barman's word when someone comes to talk: the bar shut, their next drink still to come, or what will it be.</summary>
+    public static string Greeting(bool open, double wait, bool suit) =>
+        !open ? "Hello! I pour in the evening, come back then."
+        : wait > 0 ? $"You again, welcome back! Your next one is in {Minutes(wait)}."
+        : suit ? "Hello, lovely fur! What may I pour you?" : "Hello! What may I pour you?";
+
+    /// <summary>The menu's last line: free, and when the next one is.</summary>
+    public static string WaitLine(double wait) => wait > 0 ? $"Next drink in {Minutes(wait)}" : "Free, one drink every 20 minutes";
+
+    /// <summary>A drink's detail in the menu: its strength in whole per cent, or that it has none.</summary>
+    public static string Strength(in FurconDrink d) => d.Alcoholic ? $"{(int)Math.Round(d.Abv * 100)}% alcohol" : "alcohol-free";
+
+    private static string Minutes(double seconds) => $"{(int)Math.Ceiling(seconds / 60)} min";
 }
 
 /// <summary>What a meal at a table of the dining room or the hostel's canteen gives (#2342), and when: the meal windows of the programme.</summary>

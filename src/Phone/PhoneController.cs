@@ -804,7 +804,7 @@ public partial class PhoneController : Node
     {
         if (_stage == Stage.Pocket)
         {
-            if (e.IsActionPressed(PlayerInput.Phone) && !e.IsEcho() && !UiFocus.TextEntryActive && !_blocked())
+            if (e.IsActionPressed(PlayerInput.Phone) && !e.IsEcho() && !UiFocus.TextEntryActive && !Ui.SidePicker.AnyOpen && !_blocked())
             {
                 if (TakeOut()) GetViewport().SetInputAsHandled();
                 // Up in a cab is the excavator's boom: only a body on foot hears why not

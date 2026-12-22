@@ -2066,7 +2066,8 @@ The London leaves rebuilt with #2242 (`--cube-roads --cube-osm ...`, then `--cub
 - [ ] The hotel's ground floor has the lobby with the con desk, a dining hall of long tables with a kitchen behind it, the ballroom with its raised stage, the bar, a lounge and the dealers' hall; the stairs work and every room has a doorway.
 - [ ] In a fursuit in the sun the "Suit:" line top left warms from cool to hot over minutes; dancing is faster; sitting on a lounge sofa by a standing fan cools it (the fan's blades turn) and a few sparkles show while cool; the first long rest in the lounge gives the stamp toast.
 - [ ] Sitting at a dining table in a meal window gives the meal (the stamina buff); on Halloween the dinner is pumpkin soup and pumpkins and cobwebs show in the lounges and hall.
-- [ ] At the bar counter in a bar window: E orders the drink picked, Use (mouse button, pad RB) steps through the list (alcohol-free first); a second order within 20 minutes is refused.
+- [ ] The bar at the real hotel in a bar window (Friday 22:30): a marmot in a teal polo stands behind the counter, comes to your side of it and is not hidden by your own suit; E talks to him, the wheel picks in the menu at the right (neither the hotbar nor the zoom moves), E orders, he pours and slides the glass over. Is he cute enough, are his moves natural, is the menu easy to read?
+- [ ] The same on a pad (D-pad up / down, Y, B) and in VR (right stick up / down, a grip on the counter, B; the laser on the menu's rows), and with a finger on the phone (tap a row, tap it again to order).
 - [ ] The hostel has dorms of 2 to 10 bunks and a common room; on a pad and in VR the same E, Y and grip reach the bar and the seats.
 - [ ] Which rooms the real footprints made (the ballroom, the dining hall's seat count, the dealers' hall's stalls) read right for the convention: send a top view.
 

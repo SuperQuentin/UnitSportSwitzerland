@@ -287,7 +287,7 @@ public static class ConPlaces
                         if (l.Furniture.FirstOrDefault(p => p.Floor == f && p.Type == FurnitureType.BarCounter && r.Holds(p.X, p.Z)) is { } bar)
                         {
                             float fx = MathF.Sin(bar.Turns * MathF.PI / 2), fz = MathF.Cos(bar.Turns * MathF.PI / 2);
-                            float depth = bar.Turns % 2 == 0 ? bar.D : bar.W;
+                            float depth = bar.D;   // the piece's own, whichever way it faces
                             Once(spots, "bar", f, bar.X + fx * (depth / 2 + 1.0f), bar.Z + fz * (depth / 2 + 1.0f));
                         }
                         else Once(spots, "bar", f, cx, cz, rad);

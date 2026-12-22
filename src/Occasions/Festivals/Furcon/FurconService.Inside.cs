@@ -192,13 +192,14 @@ public partial class FurconService
         bool atBar = FurconInteriors.Where(peer) is { } at && FurconInteriors.AtBar(at, DrinkRules.Reach);
         double now = GameClock.Now;
         string? why = DrinkRules.Refusal(kind, bot, open, atBar, now, _lastDrink.TryGetValue(peer, out double last) ? last : double.NegativeInfinity);
-        if (why != null) return why;
+        if (why != null) { AnswerBar(peer, -1, why); return why; }
         var drink = DrinkRules.Menu[kind];
         _lastDrink[peer] = now;
         Drinks++;
         if (drink.Alcoholic) AlcoholService.Instance?.ServeDrink(peer, drink.Ml, drink.Abv, fed: false, "bar");
         GD.Print($"[furcon] peer {peer} is served {drink.Name}{(drink.Alcoholic ? $" ({drink.Abv:P0})" : "")}");
         Say(peer, $"{drink.Name}: {drink.Blurb}");
+        AnswerBar(peer, kind, DrinkRules.Served(kind));
         return null;
     }
 
