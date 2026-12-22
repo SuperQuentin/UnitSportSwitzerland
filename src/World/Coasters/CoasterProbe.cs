@@ -1,6 +1,7 @@
 using System.Linq;
 using System.Threading.Tasks;
 using Godot;
+using UnitSport.Core;
 using UnitSport.Items;
 using UnitSport.Player;
 
@@ -29,7 +30,17 @@ public partial class CoasterProbe : Core.ChatProbe
     {
         _role = Role ?? "";
         if (_role.Length > 0) { if (!await Joined(150)) { await Finish(0); return; } }
-        else if (!await Until(() => Me != null && Me.IsOnFloor(), 60)) { Fail("no player on the ground"); return; }
+        else
+        {
+            // alone the world starts in the fly camera: walk
+            for (int i = 0; i < 40 && Me == null; i++)
+            {
+                Input.ParseInputEvent(new InputEventAction { Action = PlayerInput.ToggleMode, Pressed = true });
+                Input.ParseInputEvent(new InputEventAction { Action = PlayerInput.ToggleMode, Pressed = false });
+                await Until(() => Me != null, 4);
+            }
+            if (!await Until(() => Me != null && Me.IsOnFloor(), 60)) { Fail("no player on the ground"); return; }
+        }
         if (!await Until(() => Ride != null, 30)) { Fail("no coaster in this world"); return; }
         if (_role.Length > 0) await RunNet(); else await RunAlone();
         await Finish(_role.Length > 0 ? 3 : 0);
@@ -105,6 +116,7 @@ public partial class CoasterProbe : Core.ChatProbe
 
         SetPhase(0, 3);
         await Until(() => ride.Boarding() == 0, 5);
+        if (Draws) await Seconds(0.5);   // the hint bar catches up
         await Look("1_platform");
         Expect(me.CoasterInteraction()?.Text.StartsWith("Ride") == true, $"the prompt beside the train: {me.CoasterInteraction()?.Text}");
         Expect(me.TryCoaster() && me.Coaster == ride, "takes a seat");
@@ -118,6 +130,7 @@ public partial class CoasterProbe : Core.ChatProbe
         await Seconds(0.3);
         me.TryCoaster();
         Expect(me.CoasterSeat == seat, "the bars shut: no getting out");
+        me.DebugThirdPerson(false);
         foreach (var (name, s) in new (string, double)[] { ("launch", 45), ("top", BlueFire.TopAt - 8), ("drop", BlueFire.TopAt + 22), ("loop", BlueFire.LoopAt), ("block", 455), ("corkscrew", BlueFire.CorkscrewAt), ("corkscrew2", BlueFire.SecondCorkscrewAt), ("roll", BlueFire.RollAt) })
         {
             SetPhase(0, ride.Timetable.Dwell + TimeAt(s));
@@ -132,9 +145,9 @@ public partial class CoasterProbe : Core.ChatProbe
             void Hold() => CoasterRide.Shift += held - CoasterRide.Now;
             GetTree().ProcessFrame += Hold;
             await Look($"3_{name}_first");
-            me.SetCoasterView(third: true);
+            me.DebugThirdPerson(true);
             await Look($"3_{name}_third");
-            me.SetCoasterView(third: false);
+            me.DebugThirdPerson(false);
             GetTree().ProcessFrame -= Hold;
         }
         SetPhase(0, ride.Timetable.Dwell + TimeAt(BlueFire.LoopAt));
@@ -186,7 +199,7 @@ public partial class CoasterProbe : Core.ChatProbe
         float worst = 0;
         while (ride.Boarding() != train)
         {
-            await Seconds(1);
+            await Seconds(0.2);
             if (ride.Boarding() == train || Other is not { } b) continue;
             samples++;
             if (b.CoasterExpected() is not { } want) continue;

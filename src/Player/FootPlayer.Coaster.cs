@@ -177,9 +177,6 @@ public partial class FootPlayer
         _coasterFigure = null;
     }
 
-    /// <summary>The seat's view or the one behind the train, for the probe.</summary>
-    internal void SetCoasterView(bool third) => _thirdPerson = third;
-
     /// <summary>
     /// The view from the seat: the rider's own eye, turning and rolling with the car, the look free round it; or from behind the
     /// train on the track's frame. In VR the seat's frame carries the head (the look is the head's own). True while riding.
@@ -190,7 +187,7 @@ public partial class FootPlayer
         if (_thirdPerson && !XR.XrSession.Active) _camera.GlobalTransform = ride.ChaseFrame(CoasterSeat, _viewYaw, _pitch);
         else
         {
-            var eye = ride.EyeFrame(CoasterSeat);
+            var eye = ride.EyeFrame(CoasterSeat, XR.XrSession.Active ? 0f : 0.10f);   // on a screen a little higher, over the seats ahead
             var look = XR.XrSession.Active ? Basis.Identity : new Basis(Vector3.Up, _viewYaw) * new Basis(Vector3.Right, _pitch);
             _camera.GlobalTransform = new Transform3D(eye.Basis * look, eye.Origin);
         }

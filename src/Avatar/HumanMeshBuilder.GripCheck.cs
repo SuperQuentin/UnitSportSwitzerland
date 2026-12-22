@@ -562,9 +562,11 @@ public static partial class HumanMeshBuilder
         }
 
         // ---- the sword, over every move
+        bool Wanted(string name) => only == null || name.Contains(only, StringComparison.OrdinalIgnoreCase);
         var sword = new GripGroup { Name = "sword, cartoon" };
-        groups.Add(sword);
+        if (Wanted(sword.Name))
         {
+            groups.Add(sword);
             var g = GripSkinOf("sword", new FigureLook(palette, Grip: GripId.Sword));
             mislabelled += g.Mislabelled;
             var mesh = ItemDefs.HandMesh(ItemId.Sword)!;
@@ -585,6 +587,7 @@ public static partial class HumanMeshBuilder
         foreach (bool smooth in new[] { true, false })
         {
             var group = new GripGroup { Name = $"coaster lap bar, {(smooth ? "cartoon" : "ps1")}" };
+            if (!Wanted(group.Name)) continue;
             groups.Add(group);
             var g = GripSkinOf($"lap bar {smooth}", new FigureLook(palette, Grip: GripId.LapBar) { Smooth = smooth });
             mislabelled += g.Mislabelled;

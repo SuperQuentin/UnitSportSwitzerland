@@ -244,6 +244,8 @@ public partial class PlayerFeel : Node3D
         float excite = _player.CreativeFlying ? 0f
             : _player.Vehicle is Flyer flyer
             ? Mathf.Clamp((speed - flyer.Thrill.Calm) / (flyer.Thrill.Fast - flyer.Thrill.Calm), 0f, 1.5f)
+            // a coaster's seat (#2585): calm over the crests, fast at the bottom of the drops
+            : _player.Coaster is { } coaster ? Mathf.Clamp((coaster.Velocity(_player.CoasterSeat).Length() - 12f) / 18f, 0f, 1.5f)
             : Excitement(ride, speed);
 
         UpdateAir(dt, grounded);

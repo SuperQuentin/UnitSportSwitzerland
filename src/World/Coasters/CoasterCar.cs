@@ -26,7 +26,8 @@ public static class CoasterCar
     /// <summary>The hip of whoever sits in <paramref name="seat"/> of a car, the car's frame.</summary>
     public static Vector3 Hip(int seat) => new(seat % 2 == 0 ? -SeatSide : SeatSide, Floor - HumanMeshBuilder.LapBarFloor, seat < 2 ? -RowAhead : RowAhead);
 
-    public static Vector3 Eye(int seat) => Hip(seat) + HumanMeshBuilder.LapBarEye;
+    /// <summary>The rider's eye, <paramref name="lift"/> above its own place: a screen's view is raised a little to see over the seat ahead.</summary>
+    public static Vector3 Eye(int seat, float lift = 0f) => Hip(seat) + HumanMeshBuilder.LapBarEye + new Vector3(0, lift, 0);
 
     /// <summary>The axis a row's bars turn on, the car's frame: beside the hips, a little behind.</summary>
     public static Vector3 BarPivot(int row) => Hip(row * 2) with { X = 0 } + new Vector3(0, 0.02f, 0.16f);
@@ -53,14 +54,18 @@ public static class CoasterCar
         {
             var hip = Hip(i);
             var lean = new Basis(Vector3.Right, HumanMeshBuilder.LapBarRecline);
-            var back = hip + lean * new Vector3(0, 0.40f, 0.17f);
+            // wide to the shoulders, then a narrow headrest: the row behind sees past it
+            var back = hip + lean * new Vector3(0, 0.22f, 0.17f);
+            var head = hip + lean * new Vector3(0, 0.68f, 0.17f);
             m.Box(hip + new Vector3(0, -0.20f, -0.14f), new Vector3(0.50f, 0.20f, 0.52f), Cushion);
             m.Box(hip + new Vector3(0, -0.36f, -0.05f), new Vector3(0.44f, 0.12f, 0.36f), Dark);
-            m.Box(back, new Vector3(0.50f, 1.02f, 0.09f), Shell, lean);
-            m.Box(back + lean * new Vector3(0, -0.06f, -0.05f), new Vector3(0.40f, 0.80f, 0.03f), Cushion, lean);
+            m.Box(back, new Vector3(0.50f, 0.66f, 0.09f), Shell, lean);
+            m.Box(back + lean * new Vector3(0, -0.02f, -0.05f), new Vector3(0.40f, 0.58f, 0.03f), Cushion, lean);
+            m.Box(head, new Vector3(0.22f, 0.26f, 0.07f), Shell, lean);
+            m.Box(head + lean * new Vector3(0, 0, -0.04f), new Vector3(0.18f, 0.20f, 0.03f), Cushion, lean);
             foreach (float s in new[] { -1f, 1f })
-                m.Box(back + lean * new Vector3(s * 0.235f, 0.36f, -0.09f), new Vector3(0.05f, 0.26f, 0.16f), Shell, lean);
-            m.Box(back + lean * new Vector3(0, 0.515f, 0f), new Vector3(0.50f, 0.03f, 0.10f), Blue, lean);
+                m.Box(back + lean * new Vector3(s * 0.18f, 0.34f, 0f), new Vector3(0.14f, 0.03f, 0.10f), Blue, lean);
+            m.Box(head + lean * new Vector3(0, 0.14f, 0f), new Vector3(0.22f, 0.02f, 0.08f), Blue, lean);
         }
         // the chassis and its wheels: on top of the rails, inside them, and under them
         m.Box(new Vector3(0, Floor - 0.19f, 0), new Vector3(0.62f, 0.18f, half * 1.8f), Dark);

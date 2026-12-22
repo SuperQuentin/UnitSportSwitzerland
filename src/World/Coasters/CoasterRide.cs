@@ -34,7 +34,7 @@ public partial class CoasterRide : Node3D
     private float _top;
     private ulong _placedAt = ulong.MaxValue;
     private double _now;
-    private Label3D? _board;
+    private readonly Label3D[] _boards = new Label3D[2];
     private int _boardShown = int.MinValue;
 
     /// <summary>False on a server: the trains run, nothing is drawn.</summary>
@@ -121,8 +121,14 @@ public partial class CoasterRide : Node3D
         // its name and the next departure over the ramp
         float x = CoasterStation.RampOuter + 0.7f;
         var turn = new Basis(Vector3.Up, Mathf.Pi / 2);
-        AddChild(new Label3D { Name = "Sign", Text = "BLUE FIRE", FontSize = 220, PixelSize = 0.007f, OutlineSize = 24, Modulate = new Color(0.35f, 0.85f, 1f), Transform = _station * new Transform3D(turn, new Vector3(x, CoasterStation.RoofHigh + 1.15f, 0)) });
-        AddChild(_board = new Label3D { Name = "Board", FontSize = 72, PixelSize = 0.006f, OutlineSize = 10, Transform = _station * new Transform3D(turn, new Vector3(x, CoasterStation.RoofHigh - 0.35f, 0)), VisibilityRangeEnd = 120 });
+        for (int side = 0; side < 2; side++)
+        {
+            // one for those who come up, one for those on the platform: a label's back reads mirrored
+            var board = new Label3D { Name = $"Board{side}", FontSize = 72, PixelSize = 0.006f, OutlineSize = 10, DoubleSided = false, VisibilityRangeEnd = 120 };
+            board.Transform = _station * new Transform3D(new Basis(Vector3.Up, side == 0 ? Mathf.Pi / 2 : -Mathf.Pi / 2), new Vector3(x, CoasterStation.RoofHigh - 0.35f, 0));
+            AddChild(_boards[side] = board);
+        }
+        AddChild(new Label3D { Name = "Sign", Text = "BLUE FIRE", FontSize = 220, PixelSize = 0.007f, OutlineSize = 24, DoubleSided = false, Modulate = new Color(0.35f, 0.85f, 1f), Transform = _station * new Transform3D(turn, new Vector3(x, CoasterStation.RoofHigh + 1.15f, 0)) });
 
         var spec = Timetable.Run.Train;
         var bars = CoasterCar.Bars();
@@ -164,7 +170,7 @@ public partial class CoasterRide : Node3D
             var turn = new Basis(Vector3.Right, CoasterCar.BarOpen * Mathf.SmoothStep(0f, 1f, open));
             foreach (var bar in _bars[t]) bar.Basis = turn;
         }
-        if (_board != null) ShowBoard();
+        if (_boards[0] != null) ShowBoard();
     }
 
     private void ShowBoard()
@@ -174,8 +180,12 @@ public partial class CoasterRide : Node3D
         int shown = (int)Math.Ceiling(left) * (boarding ? 1 : -1);
         if (shown == _boardShown) return;
         _boardShown = shown;
-        _board!.Text = boarding ? $"Boarding: leaves in {(int)Math.Ceiling(left - ShutBefore)} s" : $"Next departure in {(int)Math.Ceiling(left)} s";
-        _board.Modulate = boarding ? new Color(0.45f, 1f, 0.6f) : new Color(1f, 0.85f, 0.5f);
+        string text = boarding ? $"Boarding: leaves in {(int)Math.Ceiling(left - ShutBefore)} s" : $"Next departure in {(int)Math.Ceiling(left)} s";
+        foreach (var board in _boards)
+        {
+            board.Text = text;
+            board.Modulate = boarding ? new Color(0.45f, 1f, 0.6f) : new Color(1f, 0.85f, 0.5f);
+        }
     }
 
     private Transform3D CarAt(double s, int car)
@@ -252,10 +262,10 @@ public partial class CoasterRide : Node3D
     }
 
     /// <summary>The rider's eye as drawn this frame.</summary>
-    public Transform3D EyeFrame(int code)
+    public Transform3D EyeFrame(int code, float lift = 0f)
     {
         Place();
-        return CarOf(code).GlobalTransform.TranslatedLocal(CoasterCar.Eye(SeatOf(code) % CoasterCar.SeatsPerCar));
+        return CarOf(code).GlobalTransform.TranslatedLocal(CoasterCar.Eye(SeatOf(code) % CoasterCar.SeatsPerCar, lift));
     }
 
     /// <summary>A camera's place behind the train, on the track's own frame a little way back, turned round the train by <paramref name="yaw"/> and <paramref name="pitch"/>.</summary>
