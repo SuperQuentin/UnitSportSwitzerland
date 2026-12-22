@@ -78,6 +78,8 @@ occasions, adventure, core, ui, xr, styles, farming, npc, general. New knowledge
   gameplay acts on an intent (`WalkControls`, `RideControls`, an item entry taking the player), never a
   raw `Input` read, every client RPC action has a server method a bot can call, and its row goes in
   `bots/bot-capability-map`; the PR says what a bot would need (`docs/notes/general/new-feature-bots.md`).
+- **Every new activity starts through the activity flow** (`ui/activity-flow`): its row in `ActivityFlow.Rules`, `Takeover` before
+  the body moves, `End` on every way out.
 - **Every new or reworked interface follows `ui/ux-guidelines`** (menus, HUDs, popups, VR panels): run
   its self-review checklist before finishing, and its look comes from `ui/style-guide`.
 - **Every new procedural model is in the model viewer**: tag its builder `[Showcase("Category")]`,

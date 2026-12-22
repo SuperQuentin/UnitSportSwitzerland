@@ -33,3 +33,4 @@
   duel a player or an NPC with the same settings.
 - **Screenshots**: `SHOTS=1 tools/invitecheck.sh` writes `test_output/invite_activities_{br,invites,race}.png`.
 - **Paint arena tab** (#2408, `ActivitiesScreen.Paint.cs`): the matches with Join, open, the roster by team with shapes, Start, team switch, Leave, all as `/paint …`; see `combat/paint-lobby`.
+- Start flow (menus and phone close at the takeover): see `ui/activity-flow`.

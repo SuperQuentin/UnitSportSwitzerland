@@ -64,3 +64,4 @@
   `/br stats [name]`, `/br top` (10 by wins, then kills, then fewest matches). `BrState.Leaders` (top 3
   when the lobby opens) shows on the lobby HUD. Names are not accounts: a renamed player starts afresh.
 - Not yet: teams, spectating for players who were never in the match, a warm-up in the hold during the lobby.
+- Start flow (menus and phone close at the takeover): see `ui/activity-flow`.

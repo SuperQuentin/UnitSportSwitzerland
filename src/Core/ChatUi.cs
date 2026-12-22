@@ -131,6 +131,8 @@ public partial class ChatUi : CanvasLayer, Core.IYieldsToActivity
     /// <summary>Lines sent, oldest first; which one is in the box (-1: the draft); what was typed before Up.</summary>
     private readonly List<string> _history = [];
     private string _unsent = "";
+    /// <summary>The line in the box (the checks).</summary>
+    public string Typed => _input.Text;
     private int _historyCursor = -1;
     private string _draft = "";
 

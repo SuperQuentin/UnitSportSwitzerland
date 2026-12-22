@@ -1702,6 +1702,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         paintClient.Teleport = at => _teleporter?.TeleportTo(at, "back from the paint arena") == true;
         AddChild(paintClient);
         if (PaintArena.PaintNetProbe.Role != null && _items != null) AddChild(new PaintArena.PaintNetProbe(_items));
+        if (Ui.ActivityNetProbe.Role != null && _items != null) AddChild(new Ui.ActivityNetProbe(_items));
         if (Adventure.Versteckis.VersteckisCheck.Requested && _items != null) AddChild(new Adventure.Versteckis.VersteckisCheck(_items, () => LocalPlayer));
         if (Adventure.Versteckis.VersteckisNetProbe.Role != null && _items != null) AddChild(new Adventure.Versteckis.VersteckisNetProbe(_items));
         if (Adventure.Versteckis.VersteckisBotProbe.Requested && _items != null) AddChild(new Adventure.Versteckis.VersteckisBotProbe(_items));

@@ -66,3 +66,4 @@ the whole game): `Sounded(peer, voice, e, n)`. Invite kind `versteckis`, keyed b
   readable `test_output/versteckis_*.png`).
 - Net: `tools/versteckisnetcheck.sh` (two friends, two rounds, every assertion on the remote peer, the same base pay),
   `tools/versteckisbotcheck.sh` (one human and five bots, three rounds, `SPEED=4`).
+- Start flow (menus and phone close at the takeover): see `ui/activity-flow`.

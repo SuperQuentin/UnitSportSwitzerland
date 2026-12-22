@@ -7,6 +7,14 @@ Something to retest over and over belongs in the playtest suite instead (`tools/
 
 Format: `- [ ] what to do → what should happen` under the feature's heading, with its PR.
 
+## One start flow for every activity (issue [#2562](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2562))
+
+- [ ] Open a match from the phone (Activities > Host…) and start it: the phone is gone and no menu is up when you arrive; you walk at once.
+- [ ] Close the menu in a lobby: a line at the top names the lobby and the key that reopens it; readable, not in the way of the compass.
+- [ ] The same with a gamepad (inventory open, quick menu open) and in VR (wrist menu open, phone in the hand) when the countdown starts.
+- [ ] Accept a /tpa with the chat or a shop panel open: it closes, you arrive free to move.
+- [ ] A fist fight, a schwingen bout and an aura battle starting while you read your phone: it goes away, the fight controls work.
+
 ## Paint arena, phase 1 (issue [#2408](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2408))
 
 `tools/wt.ps1 2408 play -Scratch -- --world flat --paintarena` (a real window, mouse and sound; not `tools/probe.sh`, which is for checks), Cartoon:
@@ -31,7 +39,7 @@ Server with `--paintmatch --paintmin 2`, two clients (`/paint open`, `/paint joi
 - [ ] At the countdown the screen fades, you stand on your team's spawn platform in the arena high above the valley, the other player's marmot/figure is where they stand; the sky and horizon look right (no valley sounds, no markers on the compass).
 - [ ] Walk, jump, dive and swim exactly as in the sandbox; the other player's body is not solid (walk through them) and moves smoothly; shots are locked until the countdown ends (and do nothing yet: the next task).
 - [ ] `/paint leave` in the match, and the end of a match: fade, back at the place you left, pack and cash as they were; from inside a building you come back outside it.
-- [ ] Open the map during a match: your marker is at the place you will return to, not in the sky.
+- [ ] Press the map key and the phone key during a match: both refused with a line saying why; chat, pause menu and Activities still work.
 - [ ] `/tp`, `/goto`, `/fly` and the ride menu are refused in the arena.
 - [ ] Kill a client in the arena and start it again: you lie where you started. Pad and VR: the HUD and the fade in a headset.
 
