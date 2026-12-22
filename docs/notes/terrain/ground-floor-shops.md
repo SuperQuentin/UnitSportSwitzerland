@@ -105,7 +105,8 @@ main door's side), and a unit's door only on its one wall.
   gets a second street door there, showing the same shop (or venue). A deep block's back strip behind its stairwells is shops too.
 - **Side doors** (`SideDoorEvery` 15 m): in OldTown and CityCentre places, each unit takes a plain door along its other street
   walls wherever no door on that wall is within 7.5 m. A unit is its sales floor's rectangle, so these doors open into the sales
-  floor; the glass stays on its front. No venue takes a side door as its own.
+  floor; the glass stays on its front. They are placed after the venues take their unit doors, and only for a unit no
+  venue took: a restaurant's room plans its WCs and kitchen along its own walls (`--diningcheck`'s office lost its WCs to one).
 - **Glass on a low storey**: a unit's glass tops out a fascia under the next floor (`storey - FasciaH`, was `storey - 0.5`), and
   a unit is glazed when that clears its door by `UnitTransom` (0.15 m, was 0.3). A 2.7-2.9 m storey (most of Carouge, about half
   of the old towns' unit doors) had plain doors with no front.
