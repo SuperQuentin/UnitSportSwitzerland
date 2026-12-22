@@ -63,7 +63,7 @@ public sealed class CrosswalkReachTests
         // but nearer the lit junction's mouth, its kerb being set far back by the six-lane road
         var design = WideCrossroads(crossingAlong: 22);
         design.Crossings[0].Kind = "marked";
-        design.Roads.Add(new DesignRoad { Id = "Q", Points = [new(300, 540), new(700, 540)], Class = "4m Strasse", Importance = "k_W", Owner = "Gemeinde", Highway = "residential", Sidewalk = "both" });
+        CrossStreet(design);
         var build = DesignBuild.Run(design);
         var tile = Assert.Single(build.RoadTiles);
         var signal = Assert.Single(tile.Signals);
@@ -73,6 +73,35 @@ public sealed class CrosswalkReachTests
         var onLink = tile.Paint.Where(p => p.Type == PaintType.YellowSolid && p.Shape == PaintShape.Triangles)
             .Select(p => Centroid(p, tile.Id)).Where(c => Math.Abs(c.E - 500) < 10 && c.N > 505 && c.N < 535).ToList();
         Assert.Single(onLink);
+    }
+
+    [Fact]
+    public void A_signalled_crossing_nearer_an_unlit_neighbours_mouth_stays_with_the_lights()
+    {
+        // 32 m up the north street, 8 m short of the unlit cross street: nearer its mouth, but OSM puts it at the lights
+        var design = WideCrossroads(crossingAlong: 32);
+        CrossStreet(design);
+        var build = DesignBuild.Run(design);
+        var tile = Assert.Single(build.RoadTiles);
+        var signal = Assert.Single(tile.Signals);
+        var arm = Assert.Single(signal.Plan.Arms, a => a.Pedestrians);
+        Assert.True(Math.Sin(arm.Heading) > 0.9, $"the lit junction's north arm has the crosswalk (heading {arm.Heading:F2})");
+        var onLink = tile.Paint.Where(p => p.Type == PaintType.YellowSolid && p.Shape == PaintShape.Triangles)
+            .Select(p => Centroid(p, tile.Id)).Where(c => Math.Abs(c.E - 500) < 10 && c.N > 505 && c.N < 535).ToList();
+        Assert.Single(onLink);
+    }
+
+    /// <summary>
+    /// An unlit cross street 40 m up the north street: the north street ends there and goes on as another line, as TLM's lines end at
+    /// their junctions, the cross street's halves end on it.
+    /// </summary>
+    private static void CrossStreet(RoadDesign design)
+    {
+        var north = design.Roads.Single(r => r.Id == "N");
+        north.Points = [new(500, 500), new(500, 540)];
+        design.Roads.Add(new DesignRoad { Id = "N2", Points = [new(500, 540), new(500, 900)], Class = north.Class, Importance = north.Importance, Owner = north.Owner, Highway = north.Highway, Sidewalk = north.Sidewalk });
+        foreach (var (id, x) in new[] { ("QW", 300.0), ("QE", 700.0) })
+            design.Roads.Add(new DesignRoad { Id = id, Points = [new(x, 540), new(500, 540)], Class = "4m Strasse", Importance = "k_W", Owner = "Gemeinde", Highway = "residential", Sidewalk = "both" });
     }
 
     /// <summary>A primitive's middle in the design's plane: metres east and north of the area's origin.</summary>
