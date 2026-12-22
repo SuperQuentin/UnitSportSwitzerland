@@ -355,7 +355,7 @@ void fragment() {
         if (_last.Charge > 0.004f)
         {
             float k = Mathf.Clamp(_last.Charge, 0f, 1f);
-            var ring = k >= 0.999f ? new Color(1f, 0.95f, 0.5f) : k < PaintTuning.ChargeMin ? new Color(1f, 1f, 1f, 0.6f) : PaintMeshes.Orange.Lerp(Colors.White, 0.25f);
+            var ring = k >= 0.999f ? new Color(1f, 0.95f, 0.5f) : k < PaintTuning.ChargeMin ? new Color(1f, 1f, 1f, 0.6f) : PaintMeshes.TeamColour(_team).Lerp(Colors.White, 0.25f);
             DrawArc(c, 21f, -Mathf.Pi / 2f, Mathf.Tau * k - Mathf.Pi / 2f, Math.Max(3, (int)(40 * k)), new Color(0, 0, 0, 0.5f), 7f, true);
             DrawArc(c, 21f, -Mathf.Pi / 2f, Mathf.Tau * k - Mathf.Pi / 2f, Math.Max(3, (int)(40 * k)), ring, 4.5f, true);
             // the minimum useful charge: a tick on the ring
@@ -368,7 +368,7 @@ void fragment() {
         DrawArc(c, 30f, a0, a1, 24, new Color(0, 0, 0, 0.5f), 7f, true);
         if (frac > 0.003f)
         {
-            var fill = frac < 0.2f ? new Color(1f, 0.25f, 0.2f) : PaintMeshes.Orange;
+            var fill = frac < 0.2f ? new Color(1f, 0.25f, 0.2f) : PaintMeshes.TeamColour(_team);
             DrawArc(c, 30f, a1 - (a1 - a0) * frac, a1, Math.Max(2, (int)(24 * frac)), fill, 4f, true);
         }
         // a hit: four diagonals, bigger and orange when it burst the target
