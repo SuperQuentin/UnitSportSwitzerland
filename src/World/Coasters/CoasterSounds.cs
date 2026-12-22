@@ -15,8 +15,8 @@ public partial class CoasterSounds : Node3D
     /// <summary>Polyurethane wheels on steel tube: a broad low rumble with a hollow ring from the tubes.</summary>
     public static AudioStreamWav Roar => _roar ??= Dsp.Loop(2.4f, 25851, (rng, n) =>
     {
-        var low = Dsp.BandPass(Dsp.Noise(rng, n), 60f, 420f);
-        var ring = Dsp.BandPass(Dsp.Noise(rng, n), 700f, 1300f);
+        var low = Dsp.BandPass(Dsp.Noise(rng, n), Dsp.Coef(60f), Dsp.Coef(420f));
+        var ring = Dsp.BandPass(Dsp.Noise(rng, n), Dsp.Coef(700f), Dsp.Coef(1300f));
         var s = new float[n];
         for (int i = 0; i < n; i++)
         {
@@ -29,7 +29,7 @@ public partial class CoasterSounds : Node3D
     /// <summary>The linear motors: a hard electric hum and its overtones.</summary>
     public static AudioStreamWav Launch => _launch ??= Dsp.Loop(1f, 25852, (rng, n) =>
     {
-        var air = Dsp.BandPass(Dsp.Noise(rng, n), 1500f, 4000f);
+        var air = Dsp.BandPass(Dsp.Noise(rng, n), Dsp.Coef(1500f), Dsp.Coef(4000f));
         var s = new float[n];
         for (int i = 0; i < n; i++)
         {
@@ -42,8 +42,8 @@ public partial class CoasterSounds : Node3D
     /// <summary>Eddy-current and friction brakes letting the speed out: air and a faint high scrape.</summary>
     public static AudioStreamWav Brake => _brake ??= Dsp.Loop(1.6f, 25853, (rng, n) =>
     {
-        var hiss = Dsp.BandPass(Dsp.Noise(rng, n), 1800f, 6000f);
-        var rub = Dsp.BandPass(Dsp.Noise(rng, n), 300f, 700f);
+        var hiss = Dsp.BandPass(Dsp.Noise(rng, n), Dsp.Coef(1800f), Dsp.Coef(6000f));
+        var rub = Dsp.BandPass(Dsp.Noise(rng, n), Dsp.Coef(300f), Dsp.Coef(700f));
         var s = new float[n];
         for (int i = 0; i < n; i++) s[i] = hiss[i] * 0.8f + rub[i] * 0.5f;
         return s;

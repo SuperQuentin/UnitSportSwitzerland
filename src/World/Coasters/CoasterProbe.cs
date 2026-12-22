@@ -197,6 +197,10 @@ public partial class CoasterProbe : Core.ChatProbe
         Expect(Other is { } o && o.CoasterSeat != 0 && o.CoasterSeat != me.CoasterSeat && CoasterRide.TrainOf(o.CoasterSeat) == train, "each in a seat of its own in the same train");
         int samples = 0, there = 0, seated = 0, fast = 0;
         float worst = 0;
+        // the body was placed during this frame or the one before, the clock runs on: a hitch between the two is not a rider out of place
+        double thisFrame = CoasterRide.Now, lastFrame = thisFrame;
+        void Frame() => (lastFrame, thisFrame) = (thisFrame, CoasterRide.Now);
+        GetTree().ProcessFrame += Frame;
         while (ride.Boarding() != train)
         {
             await Seconds(0.2);
@@ -204,11 +208,13 @@ public partial class CoasterProbe : Core.ChatProbe
             samples++;
             if (b.CoasterExpected() is not { } want) continue;
             float off = b.GlobalPosition.DistanceTo(want);
+            off = Mathf.Max(0, off - ride.Velocity(b.CoasterSeat).Length() * (float)(CoasterRide.Now - lastFrame));
             worst = Mathf.Max(worst, off);
-            if (off < 1.5f * (float)Core.SimClock.Scale) there++;
+            if (off < 1.5f) there++;
             if (b.CoasterSeated) seated++;
             if (ride.Velocity(b.CoasterSeat).Length() > 15) fast++;
         }
+        GetTree().ProcessFrame -= Frame;
         Expect(samples > 60 && there == samples && seated == samples, $"{other} in its seat all the way: {samples} samples, {there} in place, {seated} drawn seated, worst {worst:F2} m");
         Expect(fast > 10, $"{other} seen at speed in {fast} samples");
         Say("round");
