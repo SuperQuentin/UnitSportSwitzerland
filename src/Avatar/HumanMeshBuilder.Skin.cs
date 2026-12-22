@@ -87,6 +87,8 @@ public static partial class HumanMeshBuilder
     {
         public Garment? Top, Bottom;
         public Physique Shape;
+        /// <summary>Whether it wears a digitigrade suit: its padded legs bend softly at the knee (<see cref="DigiKnee"/>).</summary>
+        public bool Digi;
         /// <summary>The skirt, robe or dress it wears (<see cref="SkirtCutOf"/>), or null.</summary>
         public SkirtCut? Cut;
         /// <summary>The waistband's middle at rest, author space.</summary>
@@ -123,6 +125,7 @@ public static partial class HumanMeshBuilder
                 Top = top,
                 Bottom = top is { CoversBottom: true } ? null : palette.Outfit[WearSlot.Bottom],
                 Shape = Physique.Of(palette.Appearance.Build, palette.Fursuit),
+                Digi = palette.Fursuit?.Legs == FursuitLegs.Digitigrade,
                 Gloves = palette.Fursuit != null && palette.Outfit[WearSlot.Hands] == null,
             };
         }
@@ -697,8 +700,8 @@ public static partial class HumanMeshBuilder
             // LimbBand never runs one across a joint, so only the limb's own skin bends there
             PartArmL => Limb(centre ?? p, _r.ShoulderL, _r.ElbowL, _r.WristL, BoneArmL),
             PartArmR => Limb(centre ?? p, _r.ShoulderR, _r.ElbowR, _r.WristR, BoneArmR),
-            PartLegL => Limb(centre ?? p, _r.HipL, _r.KneeL, _r.AnkleL, BoneLegL),
-            PartLegR => Limb(centre ?? p, _r.HipR, _r.KneeR, _r.AnkleR, BoneLegR),
+            PartLegL => Leg(centre ?? p, _r.HipL, _r.KneeL, _r.AnkleL, BoneLegL),
+            PartLegR => Leg(centre ?? p, _r.HipR, _r.KneeR, _r.AnkleR, BoneLegR),
             PartFootL => new(BoneLegL + 3),
             PartFootR => new(BoneLegR + 3),
             PartHead => new(BoneHead),
@@ -807,6 +810,13 @@ public static partial class HumanMeshBuilder
             int k = Mathf.Min((int)q, TrunkStations - 2);
             float w = q - k;
             return w < 1e-4f ? new(BoneTrunk + k) : new(BoneTrunk + k, BoneTrunk + k + 1, w);
+        }
+
+        /// <summary>A leg's point: blended across the knee on a digitigrade suit's padding (<see cref="DigiKnee"/>), on one bone else.</summary>
+        private MeshScratch.BoneWeights Leg(Vector3 p, Vector3 hip, Vector3 knee, Vector3 ankle, int first)
+        {
+            var (joint, lower) = _body.Digi ? DigiKnee(p, hip, knee, ankle) : default;
+            return joint < 1e-4f ? Limb(p, hip, knee, ankle, first) : new(first, first + 1, joint, first + 2, lower);
         }
 
         /// <summary>The upper bone before the joint's mitre, the joint's ring on it, then the lower bone, the hand or foot past the end.</summary>

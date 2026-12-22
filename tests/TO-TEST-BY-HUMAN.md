@@ -7,6 +7,12 @@ Something to retest over and over belongs in the playtest suite instead (`tools/
 
 Format: `- [ ] what to do → what should happen` under the feature's heading, with its PR.
 
+## Digitigrade fursuit legs (branch `feat/2342-legs`, [#2342](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2342), playtest note at 784 s)
+
+- [ ] In the fox suit in third person, stand, walk, run, dance and sit → the legs read as a digitigrade suit's (knee forward, hock back, big paw), one smooth shape, the dark socks run down over the paws with a soft edge
+- [ ] Climb stairs, crouch, ride a bike and a motorbike → no fold or spike at the knee, the paws stay on the leg and the ground
+- [ ] The Fursuit tab, Digitigrade: drag the padding and paw size sliders end to end → the leg goes from nearly straight to a strong hock, the paw stays flat on the floor
+
 ## What E reaches: walls and aim; a saved radio (branch `feat/2342-aim`, [#2342](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2342) playtest notes 5, 6, 8)
 
 At the furcon (`--festival test --date 2027-10-28`), in the hotel, in a window:

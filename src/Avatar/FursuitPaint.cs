@@ -16,6 +16,8 @@ namespace UnitSport.Avatar;
 public static class FursuitPaint
 {
     public const int Width = 8, Height = 4;
+    /// <summary>The shader's own region for a digitigrade suit's socks (<c>fur_covers</c>): never in a suit's code, <see cref="FursuitRegion"/> is what is saved.</summary>
+    private const int DigiSock = 32;
     public static readonly StringName Param = "fur_paint";
     private static readonly Dictionary<Fursuit, ShaderMaterial> Variants = new();
 
@@ -59,7 +61,9 @@ public static class FursuitPaint
             var l = suit.Layers[i];
             var c = l.Colour.ToColor();
             img.SetPixel(i, 0, new Color(c.R, c.G, c.B, 1f));
-            img.SetPixel(i, 1, new Color((int)l.Region, (int)l.Pattern, l.Size, l.Offset));
+            // a digitigrade leg's socks go down over the paw and fade out over the hock (#2342): a hard edge there cuts the leg into a column and a pad
+            bool sock = suit.Legs == FursuitLegs.Digitigrade && l is { Region: FursuitRegion.Legs, Pattern: FursuitPattern.Tips };
+            img.SetPixel(i, 1, new Color(sock ? DigiSock : (int)l.Region, (int)l.Pattern, l.Size, l.Offset));
             img.SetPixel(i, 2, new Color(l.Mirror ? 1f : 0f, 0, 0, 0));
         }
         foreach (var (slot, rgb) in new[] { (0, suit.Main), (1, suit.Secondary), (2, suit.Accent), (3, suit.Pads) })

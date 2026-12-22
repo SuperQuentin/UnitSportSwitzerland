@@ -303,6 +303,79 @@ public static partial class HumanMeshBuilder
         yield return ("Cyclist", () => Still(0.0, f => PoseCyclist(f, Player.BikeFrame.Default, Player.RidingPosition.Hoods, Player.RidingPosition.Hoods, 1f, 0.5f, 0f, Vector3.Zero)));
     }
 
+    /// <summary>
+    /// The digitigrade legs judged on sheets (#2342): rows of skinned figures from the side, still from every side, in motion, seated and
+    /// riding, in clothes, every build, pad depth and species. A leg that reads in one pose can still break in the next.
+    /// </summary>
+    [Showcase("Fursuits", "Digitigrade")]
+    private static IEnumerable<(string, Func<Node3D>)> ShowcaseDigitigrade()
+    {
+        var fox = Fursuits.Presets[0].Suit;
+        const float sideOn = Mathf.Pi / 2f;
+        static Node3D Row(float gap, params (float Yaw, float Up, HumanPalette Who, Action<SkinnedFigure> Pose)[] figures)
+        {
+            var row = new Node3D();
+            for (int i = 0; i < figures.Length; i++)
+            {
+                var (yaw, up, who, pose) = figures[i];
+                var figure = Skinned(who, pose);
+                figure.Transform = new Transform3D(new Basis(Vector3.Up, yaw), new Vector3((i - (figures.Length - 1) * 0.5f) * gap, up, 0f));
+                row.AddChild(figure);
+            }
+            return row;
+        }
+        static HumanPalette In(Fursuit suit, params GarmentShape[] wear)
+        {
+            var outfit = Outfit.Empty;
+            foreach (var shape in wear)
+                if (Garments.All.FirstOrDefault(g => g.Shape == shape) is { } g) outfit = outfit.With(g.Slot, g.Code);
+            return HumanPalette.ForRider(1) with { Fursuit = suit, Outfit = outfit };
+        }
+        static void Stand(SkinnedFigure f) => PoseStride(f, 0f, 0f);
+        static Action<SkinnedFigure> Dance(Audio.Cd.MusicStyle style, int move, float beat) =>
+            f => PoseStride(f, 0f, 0f, dance: new DanceParams(style, move, beat, beat * 0.5f, 1, 1f));
+
+        yield return ("Turned", () => Row(0.95f, new[] { sideOn, 0f, Mathf.Pi, Mathf.Pi * 0.75f, Mathf.Pi * 0.25f }
+            .Select(yaw => (yaw, 0f, In(fox), (Action<SkinnedFigure>)Stand)).ToArray()));
+        yield return ("Walk and run", () => Row(1.25f, new[] { (1.6f, 0f), (1.6f, 0.25f), (1.6f, 0.6f), (5f, 0.1f), (5f, 0.35f) }
+            .Select(g => (sideOn, 0f, In(fox), (Action<SkinnedFigure>)(f => PoseStride(f, g.Item1, g.Item2)))).ToArray()));
+        yield return ("Dances", () => Row(1.2f, new[]
+            {
+                (Audio.Cd.MusicStyle.Pop, 0, 0.3f), (Audio.Cd.MusicStyle.Pop, 2, 0.3f), (Audio.Cd.MusicStyle.HipHop, 4, 0.55f),
+                (Audio.Cd.MusicStyle.Electronic, 1, 0.1f), (Audio.Cd.MusicStyle.HipHop, 10, 0.55f), (Audio.Cd.MusicStyle.Pop, 6, 0.8f),
+            }.Select(d => (sideOn * 0.8f, 0f, In(fox), Dance(d.Item1, d.Item2, d.Item3))).ToArray()));
+        yield return ("Seated, driving, riding, crouched, climbing", () => Row(1.35f,
+            (sideOn, 0.45f, In(fox), f => SeatedFigure.Pose(f, new SeatAnchor(0, new Vector3(0, 0.45f, 0), 0.2f, 0f))),
+            (sideOn, 0f, In(fox), f => PoseDriver(f, KartMeshBuilder.SeatFor(1.05f), 0.2f, 0.3f, 0f)),
+            (sideOn, 0f, In(fox), f => PoseCyclist(f, Player.BikeFrame.Default, Player.RidingPosition.Hoods, Player.RidingPosition.Hoods, 1f, 0.5f, 0f, Vector3.Zero)),
+            (sideOn, 0f, In(fox), f => PoseRig(f, Crouch(), Vector3.Zero)),
+            (sideOn, 0f, In(fox), f => PosePosed(f, HumanPose.ClimbLeft))));
+        yield return ("Dressed", () => Row(0.95f, new[]
+            {
+                new[] { GarmentShape.TShirt, GarmentShape.Shorts }, new[] { GarmentShape.TShirt, GarmentShape.Pants },
+                new[] { GarmentShape.TShirt, GarmentShape.Pants, GarmentShape.Sneakers }, new[] { GarmentShape.TShirt, GarmentShape.Cargo, GarmentShape.CombatBoots },
+                new[] { GarmentShape.TShirt, GarmentShape.Shorts, GarmentShape.PlatformBoots }, new[] { GarmentShape.TShirt, GarmentShape.Shorts, GarmentShape.ThighHigh },
+                new[] { GarmentShape.TShirt, GarmentShape.PleatedSkirt },
+            }.Select(w => (sideOn, 0f, In(fox, w), (Action<SkinnedFigure>)Stand)).ToArray()));
+        yield return ("Dressed, running", () => Row(1.25f, new[]
+            {
+                new[] { GarmentShape.TShirt, GarmentShape.Shorts }, new[] { GarmentShape.TShirt, GarmentShape.Pants },
+                new[] { GarmentShape.TShirt, GarmentShape.Cargo, GarmentShape.CombatBoots },
+                new[] { GarmentShape.TShirt, GarmentShape.Shorts, GarmentShape.PlatformBoots }, new[] { GarmentShape.TShirt, GarmentShape.Shorts, GarmentShape.StripedThighHigh },
+            }.Select(w => (sideOn, 0f, In(fox, w), (Action<SkinnedFigure>)(f => PoseStride(f, 4.6f, 0.3f)))).ToArray()));
+        yield return ("Builds and pads", () => Row(0.95f, Enum.GetValues<FursuitBuild>()
+            .Select(b => Fursuits.Make(FursuitHead.Kemono, FursuitLegs.Digitigrade, b, Fursuits.Pink, Fursuits.Cream))
+            .Concat(new[] { (byte)0, (byte)255 }.Select(pad => fox.WithTune(Fursuit.Tune.DigiPad, pad)))
+            .Select(s => (sideOn, 0f, In(s), (Action<SkinnedFigure>)Stand)).ToArray()));
+        var species = Fursuits.Presets.Where(p => p.Suit.Legs == FursuitLegs.Digitigrade).Select(p => p.Suit).ToArray();
+        for (int from = 0; from < species.Length; from += 6)
+        {
+            int at = from;
+            yield return ($"Species {from / 6 + 1}", () => Row(0.95f, species.Skip(at).Take(6)
+                .Select(s => (Mathf.Pi * 0.65f, 0f, In(s), (Action<SkinnedFigure>)Stand)).ToArray()));
+        }
+    }
+
     [Showcase("Figures")]
     private static IEnumerable<(string, Func<Node3D>)> ShowcaseMisc()
     {
