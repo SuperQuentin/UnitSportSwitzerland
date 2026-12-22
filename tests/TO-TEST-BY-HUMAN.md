@@ -34,6 +34,13 @@ In a window, Cartoon then PS1, `/give` any Fass 90 (or search "Fass 90" in the c
 - [ ] Aim a precision Fass 90 or the hunting rifle (mouse, pad, touch), at 16:9 and ultrawide and in a narrow window → one round scope picture, the crosshair on the spot the shot lands, readable on sky and on forest; binoculars still show two circles; in a headset nothing new appears
 - [ ] On a pad and in a headset → grabbing and holding it feels the same size as the other guns; the pink, orange and white ones read well outdoors
 
+## Concerts: emoji over the crowd for the words sung ([#2552](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2552), phase D)
+
+At a concert playing a CD that has lyrics (`/cd analysis` counts them), Cartoon then PS1:
+- [ ] Stand on the floor, then in a stand → faces, hearts, stars, "!" or zzz rise from heads when the words are happy, sad, loving, angry and so on; they read at a glance, the stage stays visible, and nothing shows between songs or on a CD without lyrics
+- [ ] The light desk (E at the console) → Lights → "Crowd emoji" down to 0 and back with mouse, pad and VR → the crowd stops and starts again for everyone
+- [ ] In a headset → the emoji face you in both eyes, none stuck to your face
+
 ## Concerts: dancing in time with what is heard, moods ([#2501](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2501), part A)
 
 At a concert with a CD that has a vocal analysis:

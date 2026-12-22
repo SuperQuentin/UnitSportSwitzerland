@@ -156,6 +156,8 @@
     <Compile Include="..\..\src\Items\RadioLoudness.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Items\RadioFocus.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Concert\ConcertAcoustics.cs" Link="Game\%(Filename)%(Extension)" />
+    <!-- #2552: the emoji over the crowd -->
+    <Compile Include="..\..\src\Concert\EmojiRules.cs;..\..\src\Avatar\Face\HeadGlyph.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Audio\Cd\CdUploadRules.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Audio\Cd\CdScanner.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Audio\Cd\CdCommand.cs" Link="Game\%(Filename)%(Extension)" />

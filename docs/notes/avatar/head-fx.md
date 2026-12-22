@@ -19,9 +19,11 @@
   starts a 0.5 s fade (`HeadFxNode.FadeSeconds`, about the face's own ease back): `Step(dt)` sets one float
   per quad (`instance uniform float fx_life`, 1 down to 0) that scales the dither alpha, then hides the quads.
   It runs from the drawn state on every peer, so no timer travels; `HeadFxShown` reads None from the start of it.
-- **Glyphs**: one 176x16 atlas made once from text art in `HeadFxNode.Art` (16 px cells, a dark outline on every
+- **Glyphs**: one atlas made once from text art in `HeadFxNode.Art` (16 px cells, a dark outline on every
   glyph so it reads on sky and snow), sampled `filter_nearest`. Fades are a 4x4 ordered dither, not blending:
   nothing to sort. Unshaded: the same in every style (checked Cartoon and PS1).
+- **Atlas rows** are `HeadGlyph` (append only). The last four (joy, sad, angry, calm) are the concert crowd's emoji
+  (#2552, `audio/lyric-mood` phase D), in no `HeadFx` recipe.
 - **A new effect**: a glyph row at the end of `Art` and `Glyph`, a bit at the end of `HeadFx`, a recipe in
   `HeadFxNode.Recipes`, a motion branch in the shader if none fits, and the faces that use it in `HeadFxOf`.
 - **Check**: model viewer **Faces › Head fx** (every face with effects, and three held over a wheel dance):

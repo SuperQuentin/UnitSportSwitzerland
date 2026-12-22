@@ -122,3 +122,19 @@ song's own mean is deliberately not subtracted. mpnet (not fetched here) is wort
 - **Linux**: `tools/deploy/remote-setup.sh` runs `get-lyric-models.sh` (about 1 GB, once; a failed download only warns).
   The pinned build ran on Ubuntu 22.04 in WSL (a 30 s vocal clip transcribed; it starts without `LD_LIBRARY_PATH`, which
   `WhisperTranscriber` sets anyway). The setup step and a real server have not been run.
+
+## Phase D: emoji over the crowd (`src/Concert/ConcertEmoji.cs`, `EmojiRules.cs`)
+
+- One MultiMesh of 96 quads under `ConcertCrowd`, `shaders/concert/crowd_emoji.gdshader`: an instance is written once
+  (head, glyph row, birth, seed, size); billboard, rise and dithered fade run in the shader off `now`.
+- Glyphs are `HeadFxNode`'s atlas (`HeadGlyph`, + pole first): joy/sad face, heart/angry face, star/calm face, "!"/Z.
+- Driven from `ConcertRig.DriveCrowd` with the time the listener hears (or `CrowdSong`); a song change or a jump of
+  0.5 s starts afresh. 14 a second per axis at full strength, so about 35 in the air per axis.
+- Heads: in view, mostly within 60 m of the camera, never within 3 m, 15 % anywhere; picked per client, not replicated.
+- Size grows with distance (0.5 to 3.5 m), about the same on screen from floor to bowl.
+- Desk level: `CueKind.Emoji`, `/concert cue emoji <0..1>`, the Lights page's "Crowd emoji"; in `State`'s `Vector3` mix
+  (protocol 111). Like Master and the PA mix, the fader does not move to show another peer's level.
+- `/concert debug`: a bar a lyric axis (-1..1), "no lyrics" without a timeline.
+- **Check**: `--concertemojicheck` (made-up timeline through `CrowdSong`; headless on the fixture for the logic,
+  windowed on the real tiles with `--style` for pictures `test_output/concert/emoji_*` and frame times);
+  `tools/concertnetcheck.sh` (the level on the other client and on a late joiner).

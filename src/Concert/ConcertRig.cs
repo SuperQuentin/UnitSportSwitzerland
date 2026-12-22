@@ -90,6 +90,8 @@ public partial class ConcertRig : Node3D
     /// time into it (its own grid and analysis); the lights and the PA go on as they are. Null: the music.
     /// </summary>
     internal (CdInfo Song, double Time)? CrowdSong { get; set; }
+    /// <summary>The desk's level of the emoji over the crowd (#2552), 0..1.</summary>
+    public float EmojiLevel { get; set; } = 1f;
     private Wristbands? _bands;
     /// <summary>The crowd's wristbands, read from the IR emitters (#986); null without a crowd.</summary>
     public Wristbands? Bands => _bands;
@@ -413,7 +415,7 @@ public partial class ConcertRig : Node3D
     /// never jumps a pose), and the singer's lips and the artists' bodies must match what is heard, not what the desk reads.
     /// -1 between songs.
     /// </summary>
-    private double HeardSongTime() => _music.SongTime < 0 ? -1 : Avatar.HeardClock.Time(_music.SongTime, _music.HeardDelay);
+    internal double HeardSongTime() => _music.SongTime < 0 ? -1 : Avatar.HeardClock.Time(_music.SongTime, _music.HeardDelay);
 
     public override void _Process(double delta)
     {
@@ -712,6 +714,8 @@ public partial class ConcertRig : Node3D
             _crowd.DriveHard(true, kickIn, crouch, since, tempo / 60f);
         }
         else _crowd.DriveHard(false, 0f, 0f, 0f, 0f);
+        // what the words lean to rises from their heads (#2552), in time with what is heard
+        _crowd.DriveEmoji(song, CrowdSong?.Time ?? HeardSongTime(), EmojiLevel, dt);
         // a seated jazz crowd sways, it does not hop (#1394)
         _crowd.Drive(beat, Event.Genre == Genre.Jazz ? _energy * 0.25f : _energy, tint, _desk.Section == ShowSection.Chorus ? 1f : 0f);
     }
