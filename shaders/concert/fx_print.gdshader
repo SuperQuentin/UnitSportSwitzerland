@@ -65,7 +65,7 @@ vec3 effect(vec2 uv) {
 		vec2 p = floor(px / cell);
 		vec2 at = (p + 0.5) * cell / res;
 		vec3 c = floor(tex(at) * 4.0 + 0.5) / 4.0;
-		float line = step(0.7, edge(at, cell));
+		float line = step(1.2, edge(at, cell));
 		return mix(c, vec3(0.08, 0.05, 0.1), line);
 	}
 	if (mode == 4) {

@@ -150,6 +150,9 @@ src/Terrain/Stadiums/     quick --stadiumcheck --systems ui
 # #885: concerts: the generator's events, rigs, patches and stages, and the desk's DMX
 src/Concert/             quick --concertcheck --systems ui
 src/Concert/             quick --concertwalkcheck --world flat
+# #2597 (windowed: the effects are drawn, so full): every screen effect draws, differs, repeats, does not flash, and what it costs
+src/Concert/ScreenFx      full  tools/screenfxcheck.sh
+shaders/concert/fx_       full  tools/screenfxcheck.sh
 # #1150: the concert pogo QTE: jump on the beat, the Pogo emote on and off
 src/Concert/Pogo         quick --pogocheck --world fixture
 src/Player/FootPlayer.cs quick --pogocheck --world fixture
