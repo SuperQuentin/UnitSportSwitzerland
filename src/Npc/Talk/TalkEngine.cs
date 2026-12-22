@@ -35,8 +35,9 @@ public sealed class TalkHost
     /// <summary>A line of the engine's reasoning for a log (<c>--npc-talk-trace</c>); null: none.</summary>
     public Action<string>? Trace { get; init; }
     public TalkWritten Written { get; init; } = TalkWritten.Empty;
-    /// <summary>How long a player waits for the model before the written line speaks, s.</summary>
-    public double Patience { get; init; } = 3.5;
+    /// <summary>How long a player waits for the model before the written line speaks, s (measured, docs/notes/npc/conversations.md).</summary>
+    public const double DefaultPatience = 6;
+    public double Patience { get; init; } = DefaultPatience;
     /// <summary>Model requests at once for prefetching (the three replies of one turn).</summary>
     public int MaxParallel { get; init; } = 3;
     /// <summary>A body this close may open a conversation, m.</summary>
@@ -84,9 +85,9 @@ public sealed class TalkEngine : IDisposable
 
     private readonly record struct Made(TalkTurn Turn, long Writer);
 
-    private sealed record Source(NpcRequest First, NpcRequest Retry, long Peer, TalkBy By);
+    private sealed record Source(NpcRequest Request, long Peer, TalkBy By);
 
-    private sealed record Plan(TalkTurn? Code, TalkTurn Written, List<Source> Sources, List<string> Asked, List<string> Said, List<string> Offered, string Greeting);
+    private sealed record Plan(TalkTurn? Code, TalkTurn Written, List<Source> Sources, List<string> Asked, List<string> Said, List<string> Offered, string Greeting, string Facts);
 
     private readonly TalkHost _h;
     private readonly object _gate = new();
@@ -261,16 +262,17 @@ public sealed class TalkEngine : IDisposable
         var written = WrittenTurn(ctx, memory, steps, turnNo, salt);
         var code = CodeTurn(s, ctx, memory, steps, turnNo, salt);
         var sources = new List<Source>();
+        string facts = "";
         if (code == null && turnNo < TalkLimits.MaxTurns - 1)
         {
             var modelSteps = steps.Where(x => x.Turn.By != TalkBy.News).ToList();
-            var first = TalkPrompt.Build(ctx, memory, modelSteps);
-            var retry = TalkPrompt.Build(ctx, memory, modelSteps, retry: true);
-            if (s.Lead != 0 && _h.HasModel(s.Lead) && _h.AskPeer != null && !_h.IsMuted(s.Lead)) sources.Add(new Source(first, retry, s.Lead, TalkBy.PlayerModel));
-            if (_h.ServerModel is { Available: true } && _h.Now() >= _modelDownUntil) sources.Add(new Source(first, retry, 0, TalkBy.ServerModel));
+            var request = TalkPrompt.Build(ctx, memory, modelSteps);
+            facts = TalkPrompt.Facts(request, memory, steps);
+            if (s.Lead != 0 && _h.HasModel(s.Lead) && _h.AskPeer != null && !_h.IsMuted(s.Lead)) sources.Add(new Source(request, s.Lead, TalkBy.PlayerModel));
+            if (_h.ServerModel is { Available: true } && _h.Now() >= _modelDownUntil) sources.Add(new Source(request, 0, TalkBy.ServerModel));
         }
         _h.Trace?.Invoke($"plan {s.NpcId} turn {turnNo}: code {code != null}, sources {string.Join('+', sources.Select(x => x.By))}, lead {s.Lead}");
-        return new Plan(code, written, sources, memory.Asked.Concat(steps.Select(x => x.Turn.Question)).ToList(), memory.Said.Concat(steps.Select(x => x.Turn.Line)).ToList(), steps.SelectMany(x => x.Turn.Options).ToList(), greeting);
+        return new Plan(code, written, sources, memory.Asked.Concat(steps.Select(x => x.Turn.Question)).ToList(), memory.Said.Concat(steps.Select(x => x.Turn.Line)).ToList(), steps.SelectMany(x => x.Turn.Options).ToList(), greeting, facts);
     }
 
     private TalkTurn WrittenTurn(TalkContext ctx, TalkMemory memory, List<TalkStep> steps, int turnNo, ulong salt)
@@ -333,11 +335,12 @@ public sealed class TalkEngine : IDisposable
                 {
                     ct.ThrowIfCancellationRequested();
                     Stats.Ask();
-                    string? text = await AskAsync(src, attempt == 0 ? src.First : src.Retry, s.NpcId, turnNo, ct).ConfigureAwait(false);
+                    string? text = await AskAsync(src, src.Request, s.NpcId, turnNo, ct).ConfigureAwait(false);
                     _h.Trace?.Invoke($"turn {turnNo} of {s.NpcId} from {src.By}: {(text == null ? "nothing" : text.Length + " chars")}");
                     if (text == null) break;   // nothing came: the next source
                     var parse = TalkValidator.Parse(text);
                     string? problem = parse.Ok ? TalkQuality.Problem(parse.Turn!, plan.Asked, plan.Said, plan.Offered) : parse.Why;
+                    problem ??= TalkNumbers.Problem(parse.Turn!, plan.Facts);
                     if (problem != null)
                     {
                         Stats.Reject(problem);

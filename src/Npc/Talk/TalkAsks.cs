@@ -32,6 +32,8 @@ public sealed class TalkAsks
 
     private readonly Dictionary<int, Open> _open = [];
     private readonly Dictionary<long, Gate> _gates = [];
+    // asks that ended without the peer's reply: it may still send one, which is dropped but is no strike
+    private readonly Queue<(int Id, long Peer)> _ended = new();
     private int _next;
 
     public int OpenCount => _open.Count;
@@ -64,7 +66,11 @@ public sealed class TalkAsks
         gate.Last = now;
         if (gate.Tokens < 1) { why = "too fast"; return Strike(gate, now, false); }
         gate.Tokens -= 1;
-        if (!_open.TryGetValue(id, out var open)) { why = "no such ask"; return Strike(gate, now, false); }
+        if (!_open.TryGetValue(id, out var open))
+        {
+            why = "no such ask";
+            return !_ended.Contains((id, peer)) && Strike(gate, now, false);
+        }
         if (open.Peer != peer) { why = "not asked of this peer"; return Strike(gate, now, false); }
         if (open.NpcId != npcId || open.TurnNo != turnNo) { why = "another conversation or turn"; return Strike(gate, now, false); }
         _open.Remove(id);
@@ -83,12 +89,15 @@ public sealed class TalkAsks
         List<int>? dead = null;
         foreach (var (id, o) in _open) if (now > o.Expires) (dead ??= []).Add(id);
         if (dead == null) return;
-        foreach (int id in dead) { _open[id].Done.TrySetResult(null); _open.Remove(id); }
+        foreach (int id in dead) Cancel(id);
     }
 
     public void Cancel(int id)
     {
-        if (_open.Remove(id, out var o)) o.Done.TrySetResult(null);
+        if (!_open.Remove(id, out var o)) return;
+        o.Done.TrySetResult(null);
+        _ended.Enqueue((id, o.Peer));
+        if (_ended.Count > 64) _ended.Dequeue();
     }
 
     /// <summary>A peer left: its asks end, its gate goes.</summary>

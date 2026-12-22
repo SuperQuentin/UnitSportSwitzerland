@@ -17,7 +17,9 @@ namespace UnitSport.Tests;
 /// <c>UNITSPORT_NPC_REAL=1</c> with <c>UNITSPORT_NPC_LLAMA</c> (the llama-server) and <c>UNITSPORT_NPC_MODEL_FILE</c> (the .gguf) set; the
 /// program listens on 127.0.0.1 only and ends with the test. Every case is a giver of another kind, canton, language, weather and hour;
 /// it opens the talk, answers three turns the way a player would (warm, curious, blunt in turn), and records the lines, who wrote them, the
-/// time the player waited, and every raw request and reply. Output: <c>test_output/npc-talk/</c> (or <c>UNITSPORT_NPC_OUT</c>).
+/// time the player waited, and every raw request and reply. Some givers are then visited a second time, to see what they remember. The model
+/// runs as the game runs it: in two requests (<see cref="TwoStepNpcModel"/>) and warmed up first (<see cref="WarmedModel"/>), with the
+/// shipped patience (<c>UNITSPORT_NPC_PATIENCE</c> for another). Output: <c>test_output/npc-talk/</c> (or <c>UNITSPORT_NPC_OUT</c>).
 /// <c>UNITSPORT_NPC_ONLY=3,5</c> runs those cases alone; <c>UNITSPORT_NPC_ROUND</c> names the output files.
 /// </summary>
 public class NpcTalkRealModelTests(ITestOutputHelper output)
@@ -64,7 +66,8 @@ public class NpcTalkRealModelTests(ITestOutputHelper output)
             var row = new
             {
                 at = t0, ms = _clock.ElapsedMilliseconds - t0, firstTokenMs = first, state = reply.State.ToString(), error = reply.Error,
-                lastMessage = request.Messages[^1].Text, messages = request.Messages.Count, reply = reply.Text,
+                lastMessage = request.Messages[^1].Text, temperature = request.Temperature, body = HttpNpcModel.Body(request, "npc"), messages = request.Messages.Count, reply = reply.Text,
+                maxTokens = request.MaxTokens,
             };
             lock (_gate) File.AppendAllText(path, JsonSerializer.Serialize(row) + "\n");
             return reply;
@@ -73,6 +76,43 @@ public class NpcTalkRealModelTests(ITestOutputHelper output)
         public void Dispose() { }
     }
 
+    /// <summary>Prompt A/B (TalkPromptAb): one row per reply the engine asked for, as the engine sees it (V2: both requests together).</summary>
+    private sealed class Metered(INpcModel inner) : INpcModel
+    {
+        public readonly List<(long Ms, long First, string State)> Rows = [];
+        public bool Available => inner.Available;
+
+        public async Task<NpcReply> Ask(NpcRequest request, Action<string>? onText = null, CancellationToken cancel = default)
+        {
+            var sw = Stopwatch.StartNew();
+            long first = -1;
+            var reply = await inner.Ask(request, s => { if (first < 0) first = sw.ElapsedMilliseconds; onText?.Invoke(s); }, cancel);
+            lock (Rows) Rows.Add((sw.ElapsedMilliseconds, first, reply.State.ToString()));
+            return reply;
+        }
+
+        public void Dispose() { }
+    }
+
+    private static long Percentile(IEnumerable<long> values, double p)
+    {
+        var sorted = values.Order().ToList();
+        return sorted.Count == 0 ? 0 : sorted[Math.Min(sorted.Count - 1, (int)(sorted.Count * p))];
+    }
+
+    /// <summary>MiB in use on the card of <c>UNITSPORT_NPC_GPU</c> (nvidia-smi's number), -1 when unknown.</summary>
+    private static int GpuUsedMiB()
+    {
+        if (Environment.GetEnvironmentVariable("UNITSPORT_NPC_GPU") is not { Length: > 0 } gpu) return -1;
+        using var p = Process.Start(new ProcessStartInfo("nvidia-smi", ["-i", gpu, "--query-gpu=memory.used", "--format=csv,noheader,nounits"]) { RedirectStandardOutput = true, UseShellExecute = false })!;
+        string said = p.StandardOutput.ReadToEnd();
+        p.WaitForExit();
+        return int.TryParse(said.Trim(), out int mib) ? mib : -1;
+    }
+
+    /// <summary>The givers visited a second time.</summary>
+    private static readonly int[] SecondVisits = [2, 7, 12];
+
     [Fact]
     public async Task RealConversations()
     {
@@ -80,6 +120,7 @@ public class NpcTalkRealModelTests(ITestOutputHelper output)
         string program = Environment.GetEnvironmentVariable("UNITSPORT_NPC_LLAMA")!, file = Environment.GetEnvironmentVariable("UNITSPORT_NPC_MODEL_FILE")!;
         string outDir = Environment.GetEnvironmentVariable("UNITSPORT_NPC_OUT") ?? Path.Combine(Root(), "test_output", "npc-talk");
         string round = Environment.GetEnvironmentVariable("UNITSPORT_NPC_ROUND") ?? "run";
+        double patience = double.TryParse(Environment.GetEnvironmentVariable("UNITSPORT_NPC_PATIENCE"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double pat) ? pat : TalkHost.DefaultPatience;
         var only = (Environment.GetEnvironmentVariable("UNITSPORT_NPC_ONLY") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries).Select(int.Parse).ToHashSet();
         Directory.CreateDirectory(outDir);
         string rawPath = Path.Combine(outDir, $"{round}-raw.jsonl"), textPath = Path.Combine(outDir, $"{round}.txt"), jsonPath = Path.Combine(outDir, $"{round}.json");
@@ -88,18 +129,22 @@ public class NpcTalkRealModelTests(ITestOutputHelper output)
         var written = TalkWritten.Parse(File.ReadAllText(Path.Combine(Root(), "assets", "npc", "talk.json")));
         var pois = PoiCatalogue.Fixture();
 
+        int gpuBefore = GpuUsedMiB();
         using var local = LocalNpcModel.Create(program, file, (l, w) => output.WriteLine((w ? "WARN " : "") + l), new GpuAdapter("NVIDIA GeForce RTX 2080 Ti", AdapterKind.Discrete));
         Assert.True(local is LocalNpcModel, "the local model could not be made");
-        var model = new Recording(local, rawPath);
-
-        // the first request starts the program: how long a player with a cold model waits for nothing
+        var metered = new Metered(new TwoStepNpcModel(new Recording(local, rawPath)));
         var sw = Stopwatch.StartNew();
-        var warm = await model.Ask(new NpcRequest("You answer in one short sentence.", [NpcMessage.User("hello")]) { MaxTokens = 8, Timeout = TimeSpan.FromMinutes(3) });
-        output.WriteLine($"warm-up: {warm.State} in {sw.Elapsed.TotalSeconds:0.0} s");
-        var text = new System.Text.StringBuilder($"warm-up: {warm.State} in {sw.Elapsed.TotalSeconds:0.0} s\n\n");
+        using var model = new WarmedModel(metered, warm: true);
+        await model.Ready.WaitAsync(TimeSpan.FromMinutes(8));
+        Assert.True(model.Available, "the model did not warm up");
+        double warmedS = sw.Elapsed.TotalSeconds;
+        int gpuLoaded = GpuUsedMiB();
+        output.WriteLine($"warmed up in {warmedS:0.0} s");
+        var text = new System.Text.StringBuilder($"warmed up in {warmedS:0.0} s, patience {patience} s\n\n");
         var json = new List<object>();
-        var stats = new List<string>();
-        int rejected = 0, fell = 0, asks = 0, turns = 0;
+        var reasons = new SortedDictionary<string, int>();
+        var waits = new List<long>();
+        int rejected = 0, asks = 0, turns = 0, late = 0, refused = 0;
 
         foreach (var c in Cases)
         {
@@ -111,11 +156,31 @@ public class NpcTalkRealModelTests(ITestOutputHelper output)
             using var engine = new TalkEngine(new TalkHost
             {
                 Context = _ => ctx, Distance = (_, _) => 2, ServerModel = model, Written = written, Now = () => Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency,
-                Patience = 3.5, MinAnswerGap = 0, MaxParallel = 3, Trace = m => { if (m.Contains("rejected") || m.Contains("failed")) lock (text) text.AppendLine("    [trace] " + m); }, NameOf = _ => "Visitor",
+                Patience = patience, MinAnswerGap = 0, MaxParallel = 3, Trace = m => { if (m.Contains("rejected") || m.Contains("failed")) lock (text) text.AppendLine("    [trace] " + m); }, NameOf = _ => "Lea",
             });
             var shown = new List<(TalkShown S, long At)>();
             var clock = Stopwatch.StartNew();
             engine.Shown += s => { lock (shown) shown.Add((s, clock.ElapsedMilliseconds)); };
+
+            async Task<(TalkShown S, long At)> Next(int after)
+            {
+                var end = DateTime.UtcNow.AddSeconds(patience + 30);
+                while (DateTime.UtcNow < end)
+                {
+                    lock (shown) if (shown.Count > after) return shown[after];
+                    await Task.Delay(10);
+                }
+                return default;
+            }
+
+            void Print(TalkTurn turn, int t, long waited)
+            {
+                text.AppendLine($"  {sheet.Name}: {turn.Line}");
+                text.AppendLine($"  ? {turn.Question}");
+                for (int i = 0; i < 3; i++) text.AppendLine($"    {i + 1}. {turn.Options[i]}");
+                text.AppendLine($"  [turn {t} by {turn.By}, waited {waited} ms]");
+            }
+
             if (c.Prepared)
             {
                 engine.Prepare(1, giver.Id);
@@ -127,27 +192,25 @@ public class NpcTalkRealModelTests(ITestOutputHelper output)
             text.AppendLine($"=== case {c.N}: {c.Canton}, {c.Kind}, {c.Weather ?? "no weather"}, month {c.Month}, {c.Hour}:00, greeting {(c.Prepared ? "prepared" : "not prepared")}, reads {c.ReadSeconds} s");
             text.AppendLine(sheet.ForPrompt());
             text.AppendLine();
+            int seen = 0;
             for (int t = 0; t < 4; t++)
             {
-                var end = DateTime.UtcNow.AddSeconds(30);
-                while (true)
-                {
-                    lock (shown) if (shown.Any(x => x.S.TurnNo == t)) break;
-                    if (DateTime.UtcNow > end) break;
-                    await Task.Delay(10);
-                }
-                (TalkShown S, long At) got;
-                lock (shown) got = shown.LastOrDefault(x => x.S.TurnNo == t);
-                if (got.S.Turn == null) { text.AppendLine($"[turn {t}: nothing in 30 s]"); break; }
+                var got = await Next(seen);
+                if (got.S.Turn == null) { text.AppendLine($"[turn {t}: nothing]"); break; }
+                seen++;
                 long waited = got.At - opened;
                 turns++;
-                text.AppendLine($"  {sheet.Name}: {got.S.Turn.Line}");
-                text.AppendLine($"  ? {got.S.Turn.Question}");
-                for (int i = 0; i < 3; i++) text.AppendLine($"    {i + 1}. {got.S.Turn.Options[i]}");
-                text.AppendLine($"  [turn {t} by {got.S.Turn.By}, waited {waited} ms]");
-                rows.Add(new { turn = t, by = got.S.Turn.By.ToString(), waitedMs = waited, line = got.S.Turn.Line, question = got.S.Turn.Question, options = got.S.Turn.Options, beat = got.S.Turn.Beat });
-                if (t == 3) break;
+                waits.Add(waited);
+                Print(got.S.Turn, t, waited);
+                if (got.S.Turn.By == TalkBy.Written)
+                {
+                    bool wasLate = waited >= patience * 1000 - 100;
+                    if (wasLate) late++; else refused++;
+                    text.AppendLine($"  [written: {(wasLate ? "late" : "refused")}]");
+                }
+                rows.Add(new { turn = t, by = got.S.Turn.By.ToString(), waitedMs = waited, line = got.S.Turn.Line, question = got.S.Turn.Question, options = got.S.Turn.Options });
                 await Task.Delay(TimeSpan.FromSeconds(c.ReadSeconds));
+                if (t == 3) break;
                 int pick = (c.N + t) % 3;
                 text.AppendLine($"  -> {pick + 1}. {got.S.Turn.Options[pick]}");
                 opened = clock.ElapsedMilliseconds;
@@ -155,19 +218,50 @@ public class NpcTalkRealModelTests(ITestOutputHelper output)
                 if (a != TalkAnswer.Ok) { text.AppendLine($"  [answer refused: {a}]"); break; }
             }
             text.AppendLine($"  stats: {engine.Stats}");
-            text.AppendLine();
-            json.Add(new { c.N, c.Canton, kind = c.Kind.ToString(), sheet = sheet.ForPrompt(), turns = rows, stats = engine.Stats.ToString() });
             rejected += engine.Stats.Rejected;
-            fell += engine.Stats.Fallback;
             asks += engine.Stats.Asked;
-            stats.Add($"case {c.N}: {engine.Stats}");
+            foreach (var (why, n) in engine.Stats.Reasons) reasons[why] = reasons.GetValueOrDefault(why) + n;
+            object? second = null;
+            if (SecondVisits.Contains(c.N))
+            {
+                // the same giver again, the same memory: not counted in the numbers above
+                engine.Leave(1, giver.Id);
+                await Task.Delay(500);
+                lock (shown) seen = shown.Count;
+                opened = clock.ElapsedMilliseconds;
+                engine.Open(1, giver.Id);
+                var got = await Next(seen);
+                if (got.S.Turn != null)
+                {
+                    var memory = engine.Memory.Of(giver.Id, Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency);
+                    string told = TalkPrompt.Build(ctx, memory, []).Messages[^1].Text;
+                    text.AppendLine("  --- second visit; the model was told: " + told);
+                    Print(got.S.Turn, 0, got.At - opened);
+                    second = new { told, by = got.S.Turn.By.ToString(), line = got.S.Turn.Line, question = got.S.Turn.Question, options = got.S.Turn.Options };
+                }
+            }
+            text.AppendLine();
+            json.Add(new { c.N, c.Canton, kind = c.Kind.ToString(), sheet = sheet.ForPrompt(), turns = rows, secondVisit = second });
             output.WriteLine($"case {c.N}: {engine.Stats}");
             File.WriteAllText(textPath, text.ToString());
         }
-        text.AppendLine($"TOTAL: {turns} turns, {asks} model asks, {rejected} rejected, {fell} falls to written lines");
+        List<(long Ms, long First, string State)> replies;
+        lock (metered.Rows) replies = [.. metered.Rows];
+        var timed = replies.Where(r => r.State != nameof(NpcReplyState.Cancelled)).Select(r => r.Ms).ToList();
+        var metrics = new
+        {
+            patience, warmedS, gpu = Environment.GetEnvironmentVariable("UNITSPORT_NPC_GPU"), gpuBeforeMiB = gpuBefore, gpuLoadedMiB = gpuLoaded, gpuEndMiB = GpuUsedMiB(),
+            turns, asks, rejected, reasons, writtenLate = late, writtenRefused = refused,
+            replyMs = new { n = timed.Count, p50 = Percentile(timed, 0.5), p90 = Percentile(timed, 0.9), max = Percentile(timed, 1) },
+            waitMs = new { p50 = Percentile(waits, 0.5), p90 = Percentile(waits, 0.9), max = Percentile(waits, 1) },
+            replyStates = replies.GroupBy(r => r.State).ToDictionary(g => g.Key, g => g.Count()),
+        };
+        string summary = JsonSerializer.Serialize(metrics, new JsonSerializerOptions { WriteIndented = true });
+        text.AppendLine("TOTAL: " + summary);
         File.WriteAllText(textPath, text.ToString());
+        File.WriteAllText(Path.Combine(outDir, $"{round}-metrics.json"), summary);
         File.WriteAllText(jsonPath, JsonSerializer.Serialize(json, new JsonSerializerOptions { WriteIndented = true }));
-        output.WriteLine($"TOTAL: {turns} turns, {asks} asks, {rejected} rejected, {fell} falls");
+        output.WriteLine(summary);
         Assert.True(turns > 0);
     }
 }

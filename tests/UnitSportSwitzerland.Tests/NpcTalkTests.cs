@@ -143,38 +143,119 @@ public class NpcTalkTests
         var b = TalkPrompt.Build(c, memory, [new TalkStep(t0, "Why?", Attitude.Curious)]);
         Assert.Equal(first.System, a.System);
         Assert.Equal(a.System, b.System);
-        Assert.StartsWith(c.Sheet.ForPrompt(), a.System);
-        Assert.Contains("snowing", a.System);
+        Assert.StartsWith($"You are {c.Sheet.Name}, ", a.System);
         // the three prepared replies differ only in their last message
         Assert.Equal(a.Messages.Take(a.Messages.Count - 1), b.Messages.Take(b.Messages.Count - 1));
         Assert.NotEqual(a.Messages[^1], b.Messages[^1]);
-        Assert.NotNull(a.Schema);
+        // the model writes the line and the question; the answers are the second request's
         using var schema = JsonDocument.Parse(a.Schema!);
-        Assert.Equal(TalkLimits.LineChars, schema.RootElement.GetProperty("properties").GetProperty("line").GetProperty("maxLength").GetInt32());
-        foreach (string word in new[] { "French", "German", "Italian", "Romansh", "Swiss German", "your own language" })
-            Assert.DoesNotContain(word, a.System);
-        Assert.DoesNotContain("news", TalkPrompt.System(c).Replace("Never mention news,", ""), StringComparison.OrdinalIgnoreCase);
+        var props = schema.RootElement.GetProperty("properties");
+        Assert.Equal(TalkLimits.LineChars, props.GetProperty("line").GetProperty("maxLength").GetInt32());
+        Assert.False(props.TryGetProperty("options", out _));
+        Assert.Equal((1.0, 0.95, 64, 0.0, 0.0), (a.Temperature, a.TopP!.Value, a.TopK!.Value, a.MinP!.Value, a.PresencePenalty));
+        string all = a.System + string.Join(' ', a.Messages.Select(m => m.Text));
+        foreach (string word in new[] { "French", "German", "Italian", "Romansh", "Swiss German", "your own language", "news" })
+            Assert.DoesNotContain(word, all);
     }
 
     [Fact]
-    public void ThePromptTellsTheModelToAskAboutTheTopicAndToSpeakAsThePlayer()
+    public void ATopicIsHeldForTwoTurns()
     {
-        Assert.Contains("subject of your line", TalkPrompt.Rules);
-        Assert.Contains("visitor's own voice", TalkPrompt.Rules);
-        Assert.Contains("warm and open", TalkPrompt.Rules);
-        Assert.Contains("blunt", TalkPrompt.Rules);
+        var c = Ctx(11, "hut", "snow");
+        var t = new TalkTurn("I carry soup.", "Do you like soup?", ["Yes.", "Why?", "No."]);
+        var step = new TalkStep(t, "Yes.", Attitude.Warm);
+        string Last(int answered) => TalkPrompt.Build(c, new TalkMemory(), Enumerable.Repeat(step, answered).ToList()).Messages[^1].Text;
+        string opening = Last(0);
+        string fact = opening[(opening.IndexOf("You have in mind: ", StringComparison.Ordinal) + "You have in mind: ".Length)..];
+        Assert.EndsWith("Still on your mind: " + fact, Last(1));
+        Assert.Contains("The conversation then turns to: ", Last(2));
+        Assert.DoesNotContain(fact, Last(2));
     }
 
     [Fact]
-    public void AnEarlierVisitorShowsInTheOpeningOfTheNext()
+    public void WhatTheNpcRemembersIsInTheMessages()
     {
         var c = Ctx(12);
         var memory = new TalkMemory();
+        var plain = TalkPrompt.Build(c, memory, []);
         memory.Add(new TalkExchange("I bake at three.", "Do you eat bread?", "Not much.", Attitude.Curt, "Lea"));
         var first = TalkPrompt.Build(c, memory, []);
-        Assert.Contains("I bake at three.", first.Messages[0].Text);
-        Assert.Contains("Lea", first.Messages[0].Text);
-        Assert.Contains("Not much.", first.Messages[0].Text);
+        Assert.Contains("you said \"I bake at three.\" and Lea answered \"Not much.\"", first.Messages[^1].Text);
+        Assert.Equal(plain.System, first.System);   // the model server's prefix stays shared
+        Assert.Equal(plain.Messages.Take(TalkPrompt.ExampleMessages), first.Messages.Take(TalkPrompt.ExampleMessages));
+        var next = TalkPrompt.Build(c, memory, [new TalkStep(new TalkTurn("I bake.", "Bread?", ["Yes.", "Why?", "No."]), "No.", Attitude.Curt)]);
+        Assert.Contains($"You feel {memory.Mood}.", next.Messages[^1].Text);
+    }
+
+    [Fact]
+    public void ANumberTheModelWasNotGivenIsRefused()
+    {
+        var c = Ctx(12);
+        var memory = new TalkMemory();
+        memory.Add(new TalkExchange("I have baked for forty years.", "Do you bake?", "Since 1987.", Attitude.Warm, "Lea"));
+        var request = TalkPrompt.Build(c, memory, []);
+        string facts = TalkPrompt.Facts(request, memory, []);
+        TalkTurn Turn(string line, string answer = "Yes.") => new(line, "Is that so?", [answer, "Why?", "No."]);
+        Assert.Null(TalkNumbers.Problem(Turn($"At {c.Sheet.Age}, one of my forty-year habits dates from 1987."), facts));
+        Assert.NotNull(TalkNumbers.Problem(Turn("I have walked here 5555 times."), facts));
+        Assert.NotNull(TalkNumbers.Problem(Turn("Fine.", "About twelve thousand."), facts));
+        // the worked example's numbers are not facts
+        Assert.DoesNotContain("moustache", facts);
+    }
+
+    [Fact]
+    public void AStageDirectionIsCutOffAnAnswer()
+    {
+        string Json(string option) => JsonSerializer.Serialize(new { line = "I bake.", question = "Bread?", options = new[] { option, "Why?", "No." } });
+        Assert.Equal("Just make it.", TalkValidator.Parse(Json("Just make it. (quickly)")).Turn!.Options[0]);
+        Assert.Equal("Fine.", TalkValidator.Parse(Json("Fine (shrugs).")).Turn!.Options[0]);
+        Assert.Equal("Bread (the dark one) please.", TalkValidator.Parse(Json("Bread (the dark one) please.")).Turn!.Options[0]);
+        Assert.False(TalkValidator.Parse(Json("(shrugs)")).Ok);
+        Assert.False(TalkValidator.Parse(Json("(shrugs).")).Ok);
+    }
+
+    [Fact]
+    public async Task ATurnIsTwoRequestsWhereTheModelRuns()
+    {
+        var inner = new FakeModel
+        {
+            Reply = (r, _) => r.Schema == TalkPrompt.Schema ? "{\"line\":\"I bake.\",\"question\":\"Bread?\"}" : "{\"options\":[\"Yes.\",\"Why?\",\"No.\"]}",
+        };
+        using var model = new TwoStepNpcModel(inner);
+        var request = TalkPrompt.Build(Ctx(3), new TalkMemory(), []);
+        var streamed = new System.Text.StringBuilder();
+        var reply = await model.Ask(request, s => streamed.Append(s));
+        Assert.Equal(["Yes.", "Why?", "No."], TalkValidator.Parse(reply.Text).Turn!.Options);
+        Assert.Equal("I bake.", PartialLine.Of(streamed.ToString()));
+        var asked = inner.Requests.ToArray();
+        Assert.Equal(2, asked.Length);
+        Assert.Contains("I bake.", asked[1].Messages[^1].Text);
+        Assert.True(asked[1].Timeout < request.Timeout);   // both inside the one timeout
+        Assert.Equal((1.0, 0.95, 64), (asked[1].Temperature, asked[1].TopP!.Value, asked[1].TopK!.Value));
+        // any other request passes through
+        await model.Ask(request with { Schema = null });
+        Assert.Equal(3, inner.Requests.Count);
+    }
+
+    [Fact]
+    public async Task AModelThatIsStillLoadingIsNotAskedAndTheWrittenLineIsThereAtOnce()
+    {
+        var loaded = new TaskCompletionSource();
+        var inner = new FakeModel { Gate = loaded.Task, Reply = (_, _) => TurnJson("M") };
+        using var warmed = new WarmedModel(inner, warm: true);
+        Assert.False(warmed.Available);
+        using var engine = new TalkEngine(new TalkHost { Context = _ => Ctx(5), Distance = (_, _) => 2, Written = Written, ServerModel = warmed, Patience = 60 });
+        var seen = new TaskCompletionSource<TalkShown>();
+        engine.Shown += s => seen.TrySetResult(s);
+        engine.Open(1, "npc:5");
+        Assert.Equal(TalkBy.Written, (await seen.Task.WaitAsync(TimeSpan.FromSeconds(30))).Turn.By);
+        Assert.Equal(0, engine.Stats.Asked);
+        loaded.SetResult();
+        await warmed.Ready.WaitAsync(TimeSpan.FromSeconds(30));
+        Assert.True(warmed.Available);
+        Assert.Equal(6, inner.Requests.Count);   // two one after the other, then four at once
+        using var cold = new WarmedModel(new NoNpcModel("off"), warm: true);
+        Assert.False(cold.Available);
     }
 
     // ---- memory -------------------------------------------------------------------------------------------------
@@ -470,6 +551,19 @@ public class NpcTalkTests
         Assert.False(asks.MayAsk(1, 10));
     }
 
+    [Fact]
+    public void AReplyToACancelledAskIsDroppedAndIsNoStrike()
+    {
+        var asks = new TalkAsks();
+        for (int i = 0; i < TalkAsks.Strikes + 1; i++)
+        {
+            var (id, _) = asks.Ask(7, "n", i, i, 10);
+            asks.Cancel(id);                                                   // the player picked another answer
+            Assert.False(asks.Reply(7, id, "n", i, "x", i, out _));
+        }
+        Assert.True(asks.MayAsk(7, TalkAsks.Strikes + 1));
+    }
+
     // ---- the request as sent to a player's model -----------------------------------------------------------------
 
     [Fact]
@@ -482,11 +576,19 @@ public class NpcTalkTests
         Assert.Equal(req.Messages, back.Messages);
         Assert.Equal(req.Schema, back.Schema);
         Assert.Equal(req.MaxTokens, back.MaxTokens);
+        Assert.Equal((req.Temperature, req.PresencePenalty, req.TopP, req.TopK, req.MinP, req.Timeout), (back.Temperature, back.PresencePenalty, back.TopP, back.TopK, back.MinP, back.Timeout));
+        Assert.Null(TalkWire.Decode(TalkWire.Encode(req with { TopP = null }))!.TopP);
         Assert.Null(TalkWire.Decode(""));
         Assert.Null(TalkWire.Decode("{}"));
         Assert.Null(TalkWire.Decode(new string('x', TalkWire.MaxChars + 1)));
         Assert.Null(TalkWire.Decode("{\"system\":\"s\",\"messages\":[{\"role\":\"system\",\"text\":\"x\"}]}"));
         Assert.Null(TalkWire.Decode("{\"system\":\"s\",\"messages\":[]}"));
+        // the longest conversation there is still fits
+        var t = new TalkTurn(new string('l', TalkLimits.LineChars), new string('q', TalkLimits.QuestionChars), ["a", "b", "c"]);
+        var memory = new TalkMemory();
+        for (int i = 0; i < TalkMemory.MaxExchanges; i++) memory.Add(new TalkExchange(new string('x', 500), new string('y', 500), new string('z', 500), Attitude.Curt, new string('w', 40)));
+        var longest = TalkPrompt.Build(c, memory, Enumerable.Repeat(new TalkStep(t, new string('z', TalkLimits.OptionChars), Attitude.Curt), TalkLimits.MaxTurns - 2).ToList());
+        Assert.NotNull(TalkWire.Decode(TalkWire.Encode(longest)));
         var big = TalkWire.Decode("{\"system\":\"s\",\"messages\":[{\"role\":\"user\",\"text\":\"x\"}],\"maxTokens\":900000,\"timeout\":9999}")!;
         Assert.Equal(TalkWire.MaxTokens, big.MaxTokens);
         Assert.Equal(TalkWire.MaxTimeout, big.Timeout);
@@ -499,6 +601,8 @@ public class NpcTalkTests
         public Func<NpcRequest, int, string?> Reply = (_, _) => Good;
         public TimeSpan Delay = TimeSpan.Zero;
         public bool Up = true;
+        /// <summary>No reply before this: a model that is loading.</summary>
+        public Task? Gate;
         public readonly List<NpcRequest> Requests = [];
         public int Cancelled;
         public bool Available => Up;
@@ -506,7 +610,7 @@ public class NpcTalkTests
         public async Task<NpcReply> Ask(NpcRequest request, Action<string>? onText = null, CancellationToken cancel = default)
         {
             lock (Requests) Requests.Add(request);
-            try { if (Delay > TimeSpan.Zero) await Task.Delay(Delay, cancel); }
+            try { if (Gate != null) await Gate.WaitAsync(cancel); if (Delay > TimeSpan.Zero) await Task.Delay(Delay, cancel); }
             catch (OperationCanceledException) { Interlocked.Increment(ref Cancelled); return new NpcReply(NpcReplyState.Cancelled, ""); }
             string? text = Reply(request, Requests.Count);
             if (text == null) return new NpcReply(NpcReplyState.TimedOut, "");
@@ -563,7 +667,7 @@ public class NpcTalkTests
     }
 
     private static string TurnJson(string tag) =>
-        JsonSerializer.Serialize(new { line = $"{tag} line about my work.", question = $"{tag} question about it?", options = new[] { $"{tag} one.", $"{tag} two?", $"{tag} three." } });
+        JsonSerializer.Serialize(new { line = $"{tag} line about my work.", question = $"{tag} question about it?", options = new[] { $"{tag} yes.", $"{tag} why?", $"{tag} no." } });
 
     [Fact]
     public void WithNoModelAtAllAConversationRunsOnWrittenLines()
@@ -668,8 +772,8 @@ public class NpcTalkTests
     [Fact]
     public void ThePlayersOwnModelWritesFirstThenTheServersThenTheWrittenLines()
     {
-        // the model of a turn is told by how long the history is: 1 message = the greeting, 3 = turn one, 5 = turn two
-        var server = new FakeModel { Reply = (r, _) => r.Messages.Count >= 5 ? null : TurnJson("SERVER") };
+        // the model of a turn is told by how long the history is: the example, then 1 message = the greeting, 3 = turn one, 5 = turn two
+        var server = new FakeModel { Reply = (r, _) => r.Messages.Count >= TalkPrompt.ExampleMessages + 5 ? null : TurnJson("SERVER") };
         using var rig = new Rig(server);
         rig.Peers[1] = (_, _, turn) => turn == 0 ? TurnJson("PLAYER") : null;
         rig.Engine.Open(1, "npc:5");
@@ -795,7 +899,7 @@ public class NpcTalkTests
         rig.Engine.Open(1, "npc:5");
         Assert.True(rig.WaitFor(() => rig.Count() == 1));
         Assert.True((DateTime.UtcNow - t0).TotalSeconds < 0.1, "the prepared greeting is shown at once");
-        lock (server.Requests) Assert.Single(server.Requests, r => r.Messages.Count == 1);   // no second request for the greeting
+        lock (server.Requests) Assert.Single(server.Requests, r => r.Messages.Count == TalkPrompt.ExampleMessages + 1);   // no second request for the greeting
         Assert.StartsWith(Ctx(5).Sheet.Greeting + "! ", rig.Last().Turn.Line);                  // the greeting in front, in code
     }
 
@@ -810,9 +914,7 @@ public class NpcTalkTests
         // the three differ in their last message: the picked answer
         var last = server.Requests.Skip(1).Select(r => r.Messages[^1].Text).ToList();
         Assert.Equal(3, last.Distinct().Count());
-        Assert.Contains("friendly", last.Single(t => t.Contains("(friendly)")));
-        Assert.Contains("(curious)", string.Concat(last));
-        Assert.Contains("(curt)", string.Concat(last));
+        foreach (string picked in new[] { "R1 yes.", "R1 why?", "R1 no." }) Assert.Single(last, t => t.Contains($"\"{picked}\""));
         // the prefix is shared by all four
         Assert.Single(server.Requests.Select(r => r.System).Distinct());
         int before = server.Requests.Count;

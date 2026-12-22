@@ -23,7 +23,7 @@ public sealed class HttpNpcModel(Uri baseUrl, string model) : INpcModel
     public const int MaxChars = 32_768;
 
     /// <summary>The model's control words. Raon-1 nano wrote them inside a valid JSON string once in 30 replies (docs/notes/npc/model-connection.md).</summary>
-    private static readonly string[] TemplateMarks = ["<think>", "</think>", "<tool_call>", "</tool_call>", "<|"];
+    private static readonly string[] TemplateMarks = ["<think>", "</think>", "<tool_call>", "</tool_call>", "<|", "<turn|>", "<channel|>"];
 
     private readonly Uri _chat = new(baseUrl, "chat/completions");
 
@@ -83,7 +83,12 @@ public sealed class HttpNpcModel(Uri baseUrl, string model) : INpcModel
             ["presence_penalty"] = request.PresencePenalty,
             ["cache_prompt"] = true,
             ["chat_template_kwargs"] = new JsonObject { ["enable_thinking"] = false },
+            // Gemma 4 sometimes thinks all the same and is then cut at max_tokens: no tokens for it
+            ["thinking_budget_tokens"] = 0,
         };
+        if (request.TopP is { } topP) body["top_p"] = topP;
+        if (request.TopK is { } topK) body["top_k"] = topK;
+        if (request.MinP is { } minP) body["min_p"] = minP;
         if (request.Schema is { } schema)
             body["response_format"] = new JsonObject
             {

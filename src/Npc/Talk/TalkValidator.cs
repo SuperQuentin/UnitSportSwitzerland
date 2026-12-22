@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace UnitSport.Npc.Talk;
 
@@ -16,12 +18,15 @@ public readonly record struct TalkParse(TalkTurn? Turn, string Why)
 /// Reads a turn from the JSON a model or a player's PC wrote (#2345): <c>{"line":"...","question":"...","options":["...","...","..."]}</c>. A text
 /// from a client is untrusted, so this is strict: a bounded size and depth, exactly the shape, text of letters, digits and plain
 /// punctuation only, so no markup (a bracket, an angle bracket, a brace, a backslash), no control or invisible character, no link, no
-/// reordering. Anything else is refused whole, never repaired. The UI never interprets the text either (a plain label), this is the
+/// reordering. Anything else is refused whole (one repair: a stage direction at the end of an answer is cut off). The UI never interprets the text either (a plain label), this is the
 /// second lock. Quality problems (a generic question, a repeated one) are <see cref="TalkQuality"/>'s.
 /// </summary>
 public static class TalkValidator
 {
     private const string Punctuation = ".,!?'\"-–—…:;()%+/&’‘“”«»€°~=";
+
+    // "Just make it. (quickly)": a model sometimes tells how an answer is said. The one thing repaired: the aside goes, the answer stays.
+    private static readonly Regex StageDirection = new(@"\s*\([^()]*\)(?=[.!?]?\s*$)", RegexOptions.CultureInvariant);
 
     public static TalkParse Parse(string? json)
     {
@@ -43,7 +48,8 @@ public static class TalkValidator
             foreach (var item in o.EnumerateArray())
             {
                 if (item.ValueKind != JsonValueKind.String) return Bad("an option is not text");
-                string? text = Clean(item.GetString(), TalkLimits.OptionChars, TalkLimits.OptionWords, out why);
+                string? text = Clean(StageDirection.Replace(item.GetString()!, ""), TalkLimits.OptionChars, TalkLimits.OptionWords, out why);
+                if (text != null && !text.Any(char.IsLetterOrDigit)) (text, why) = (null, "empty");
                 if (text == null) return Bad("option: " + why);
                 options.Add(text);
             }

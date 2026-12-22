@@ -58,7 +58,7 @@ public partial class NpcTalkNetProbe : ChatProbe
 
     private async Task Lead()
     {
-        FakeNpcModel.HostileFrom = 5;   // turn 2's request: the model turns bad
+        FakeNpcModel.HostileFrom = TalkPrompt.ExampleMessages + 5;   // turn 2's request: the model turns bad
         Expect(await Heard("FOLLOW", "ready", 150), "Tom is on");
         await Jump(Post.Pos.Moved(0, -2));
         // the server learns about Lea's model once a second, with the node's tick

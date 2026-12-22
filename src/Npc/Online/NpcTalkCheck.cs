@@ -108,7 +108,7 @@ public partial class NpcTalkCheck : ChatProbe
         FakeNpcModel.Requests.Clear();
         dialog.StartChat();
         Expect(await Until(() => dialog.View is { TurnNo: 0 }, 10), "a second talk starts afresh");
-        Expect(FakeNpcModel.Requests.Count > 0 && FakeNpcModel.Requests[0].Messages[0].Text.Contains(engine.Memory.Of(post.Id, 0).Exchanges[^1].Chose), "its prompt holds what was said to the giver before");
+        Expect(FakeNpcModel.Requests.Count > 0 && FakeNpcModel.Requests[0].Messages[^1].Text.Contains(engine.Memory.Of(post.Id, 0).Exchanges[^1].Chose), "its prompt holds what was said to the giver before");
         dialog.Close();
         Expect(!dialog.IsOpen && NpcTalk.Instance!.CurrentNpc == "", "closing the dialogue closes the conversation");
 

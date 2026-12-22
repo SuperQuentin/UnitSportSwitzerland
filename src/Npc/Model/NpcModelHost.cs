@@ -47,14 +47,17 @@ public static class NpcModelHost
         return choice.Mode switch
         {
             NpcModelMode.Off => new NoNpcModel("off"),
-            NpcModelMode.Url => new HttpNpcModel(choice.Url!, s.NpcModelName),
+            NpcModelMode.Url => Talking(new HttpNpcModel(choice.Url!, s.NpcModelName)),
             // the program: the setting, else the copy shipped beside the game (bin/llama)
-            NpcModelMode.Local => LocalNpcModel.Create(Program(s), NpcModelFile.Current.Resolve(s.NpcModelFile, ModelDir),
-                static (line, warning) => { if (warning) GD.PushWarning(line); else GD.Print(line); }, Adapter()),
+            NpcModelMode.Local => Talking(LocalNpcModel.Create(Program(s), NpcModelFile.Current.Resolve(s.NpcModelFile, ModelDir),
+                static (line, warning) => { if (warning) GD.PushWarning(line); else GD.Print(line); }, Adapter())),
             // a client never talks to the server's model itself: the game server asks it and sends the lines (#2345)
-            _ => dedicated ? new HttpNpcModel(NpcModelChoice.BesideServer, s.NpcModelName) : new NoNpcModel("the game server's"),
+            _ => dedicated ? Talking(new HttpNpcModel(NpcModelChoice.BesideServer, s.NpcModelName)) : new NoNpcModel("the game server's"),
         };
     }
+
+    /// <summary>A real model writes a conversation turn in two requests, here where it runs (#2345).</summary>
+    private static INpcModel Talking(INpcModel model) => model is NoNpcModel ? model : new Talk.TwoStepNpcModel(model);
 
     /// <summary>Where the downloaded model lives: <c>user://models/npc</c>.</summary>
     public static string ModelDir => ProjectSettings.GlobalizePath("user://models/npc");

@@ -73,7 +73,7 @@ public class NpcModelTests
         await w.WriteAsync("data: [DONE]\n\n");
     });
 
-    private static HttpNpcModel Model(Server s) => new(s.Url, "raon-1-nano");
+    private static HttpNpcModel Model(Server s) => new(s.Url, "gemma-4-e4b-it");
 
     [Fact]
     public async Task AReplyStreamsAndIsPutTogether()
@@ -99,6 +99,8 @@ public class NpcModelTests
         Assert.True(root.GetProperty("stream").GetBoolean());
         Assert.True(root.GetProperty("cache_prompt").GetBoolean());
         Assert.False(root.GetProperty("chat_template_kwargs").GetProperty("enable_thinking").GetBoolean());
+        Assert.Equal(0, root.GetProperty("thinking_budget_tokens").GetInt32());
+        Assert.False(root.TryGetProperty("top_p", out _));
         Assert.Equal(0.1, root.GetProperty("temperature").GetDouble());
         Assert.Equal(1.5, root.GetProperty("presence_penalty").GetDouble());
         Assert.Equal("json_schema", root.GetProperty("response_format").GetProperty("type").GetString());

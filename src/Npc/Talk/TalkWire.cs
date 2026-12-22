@@ -25,6 +25,9 @@ public static class TalkWire
             ["maxTokens"] = r.MaxTokens,
             ["temperature"] = r.Temperature,
             ["presence"] = r.PresencePenalty,
+            ["topP"] = r.TopP,
+            ["topK"] = r.TopK,
+            ["minP"] = r.MinP,
             ["timeout"] = r.Timeout.TotalSeconds,
         };
         return JsonSerializer.Serialize(o);
@@ -54,7 +57,10 @@ public static class TalkWire
             double temp = root.TryGetProperty("temperature", out var te) && te.TryGetDouble(out double tp) ? Math.Clamp(tp, 0, 1.2) : 0.1;
             double pres = root.TryGetProperty("presence", out var pr) && pr.TryGetDouble(out double pp) ? Math.Clamp(pp, 0, 2) : 1.5;
             double secs = root.TryGetProperty("timeout", out var to) && to.TryGetDouble(out double ts) ? Math.Clamp(ts, 2, MaxTimeout.TotalSeconds) : 12;
-            return new NpcRequest(sys.GetString()!, list) { Schema = schema, MaxTokens = tokens, Temperature = temp, PresencePenalty = pres, Timeout = TimeSpan.FromSeconds(secs) };
+            double? topP = root.TryGetProperty("topP", out var p) && p.ValueKind == JsonValueKind.Number && p.TryGetDouble(out double pv) ? Math.Clamp(pv, 0, 1) : null;
+            int? topK = root.TryGetProperty("topK", out var k) && k.ValueKind == JsonValueKind.Number && k.TryGetInt32(out int kv) ? Math.Clamp(kv, 0, 200) : null;
+            double? minP = root.TryGetProperty("minP", out var n) && n.ValueKind == JsonValueKind.Number && n.TryGetDouble(out double nv) ? Math.Clamp(nv, 0, 1) : null;
+            return new NpcRequest(sys.GetString()!, list) { Schema = schema, MaxTokens = tokens, Temperature = temp, PresencePenalty = pres, TopP = topP, TopK = topK, MinP = minP, Timeout = TimeSpan.FromSeconds(secs) };
         }
         catch (JsonException) { return null; }
     }

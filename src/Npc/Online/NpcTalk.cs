@@ -51,8 +51,8 @@ public partial class NpcTalk : Node
     private readonly ConcurrentQueue<Action> _main = new();
     private readonly Dictionary<long, (double At, GlobalPos Pos)> _last = new();
     private INpcModel _model = new NoNpcModel("not started");
-    private (string, string, string, string) _modelKey;
-    private bool _sentModel, _warmed;
+    private WarmedModel _warmed = new(new NoNpcModel("not started"), warm: false);
+    private bool _sentModel;
     private double _nextTick;
     private int _clientAsks;
     private volatile bool _stop;
@@ -88,6 +88,7 @@ public partial class NpcTalk : Node
     public override void _ExitTree()
     {
         _stop = true;
+        _warmed.Dispose();
         if (Instance == this) Instance = null;
         _engine?.Dispose();
         if (_server && Multiplayer != null) Multiplayer.PeerDisconnected -= OnPeerGone;
@@ -95,8 +96,7 @@ public partial class NpcTalk : Node
 
     public override void _Ready()
     {
-        _model = NpcModelHost.Current;
-        _modelKey = KeyOf();
+        UseModel();
         if (Authority)
         {
             TalkWritten written;
@@ -110,11 +110,11 @@ public partial class NpcTalk : Node
             {
                 Context = ContextOf,
                 // the net check runs on a loaded machine: it gives a player's model more time (production: the default)
-                Patience = double.TryParse(CmdArgs.Value("--npc-talk-patience"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double pat) ? Math.Clamp(pat, 1, 30) : 3.5,
+                Patience = double.TryParse(CmdArgs.Value("--npc-talk-patience"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double pat) ? Math.Clamp(pat, 1, 30) : TalkHost.DefaultPatience,
                 Distance = DistanceOf,
                 Apart = Apart,
                 News = () => NewsClient.Book,
-                ServerModel = new LiveModel(() => _model),
+                ServerModel = new LiveModel(() => _warmed),
                 HasModel = peer => _modelPeers.TryGetValue(peer, out bool has) && has,
                 AskPeer = _server && _networked ? AskPeer : null,
                 PeerRefused = peer => OnMain(() => { _asks.Refused(peer, Now()); GD.Print($"[npc-talk] refused text from peer {peer}"); }),
@@ -133,12 +133,6 @@ public partial class NpcTalk : Node
     }
 
     private static double Now() => RealClock.Now;
-
-    private static (string, string, string, string) KeyOf()
-    {
-        var s = GameSettings.Current;
-        return (s.NpcModel, s.NpcModelName, s.NpcLlamaServer, s.NpcModelFile);
-    }
 
     private void OnMain(Action a) => _main.Enqueue(a);
 
@@ -203,15 +197,11 @@ public partial class NpcTalk : Node
         }
         if (RealClock.Now < _nextTick) return;
         _nextTick = RealClock.Now + 1;
-        var key = KeyOf();
-        if (key != _modelKey || !_warmed)
+        if (!ReferenceEquals(NpcModelHost.Current, _model))
         {
-            _modelKey = key;
-            _model = NpcModelHost.Current;
-            _warmed = false;
+            UseModel();
             _engine?.DropPrepared();   // what the old model wrote ahead is not used
         }
-        if (!_warmed) WarmUp();
         if (_networked && !_server) TellModelState();
         if (_engine == null) return;
         _asks.Expire(Now());
@@ -219,26 +209,18 @@ public partial class NpcTalk : Node
     }
 
     /// <summary>
-    /// A local model's first start can stall for half a minute (the GPU's shader cache): a hidden request now, so it has run
-    /// before a player talks. Written lines speak meanwhile and nobody sees an error.
+    /// The session's model. A model that loads on a GPU (<c>local</c> here, or the one beside the server) is warmed up first: until it has
+    /// answered nothing asks it and the written lines speak at once.
     /// </summary>
-    private void WarmUp()
+    private void UseModel()
     {
-        _warmed = true;
-        var model = _model;
-        if (!model.Available || !(GameSettings.Current.NpcModel is "local" || _server)) return;
-        _ = Task.Run(async () =>
-        {
-            var started = RealClock.Now;
-            foreach (int words in new[] { 4, 40 })
-            {
-                var r = new NpcRequest("You answer in one short sentence.", [NpcMessage.User(string.Join(' ', Enumerable.Repeat("hello", words)))])
-                    { MaxTokens = 8, Timeout = TimeSpan.FromSeconds(90) };
-                try { await model.Ask(r).ConfigureAwait(false); }
-                catch (Exception) { /* silent: the written lines speak */ }
-            }
-            GD.Print($"[npc-talk] model warmed up in {RealClock.Now - started:0.0} s");
-        });
+        _model = NpcModelHost.Current;
+        _warmed.Dispose();
+        _warmed = new WarmedModel(_model, _server || GameSettings.Current.NpcModel == "local");
+        var model = _warmed;
+        double started = RealClock.Now;
+        if (model.Ready.IsCompleted) return;
+        _ = model.Ready.ContinueWith(_ => { if (model.Available) GD.Print($"[npc-talk] model warmed up in {RealClock.Now - started:0.0} s"); });
     }
 
     /// <summary>
@@ -247,7 +229,7 @@ public partial class NpcTalk : Node
     /// </summary>
     private void TellModelState()
     {
-        bool has = _model.Available;
+        bool has = _warmed.Available;
         double now = Now();
         if (_sentModel == has && !_firstTell && now - _lastTell < 5) return;
         _firstTell = false;
