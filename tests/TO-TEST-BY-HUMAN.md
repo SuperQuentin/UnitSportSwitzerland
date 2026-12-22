@@ -2318,3 +2318,13 @@ At a concert, a song that is mostly sung, in Cartoon and in PS1:
 - [ ] Walk onto the deck during a sung part and hold the Sing emote → over a few seconds a follow spot finds you, some (not all) cameras frame you alone or with the lead; step off or stop singing and it lets go gradually, no flicker when you do a special move.
 - [ ] The lead singer turns to you: eyes first, then the head, then the body, with now and then a look back at the crowd; no twisted neck. Check it from the other side of the deck and from a second player's window: the same shots, same turn.
 - [ ] Two players singing on the deck at once → the spot and cameras do not jump between them every second.
+
+## Story dialogue and babble voices (PR [#2565](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2565), [#2564](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2564))
+
+In a window, Cartoon, `--date 2027-07-15 --occasion none`, the test chain (`--world fixture --chunks fixture:flat --story-test`):
+- [ ] By ear: the sound player (`--sounds`), "Story voices" → each person sounds like their age and character, none is annoying over ten lines, no clicks; two people are told apart with the eyes shut
+- [ ] Walk to Edith → the voice comes from her, the jaw moves with it, the pace of the letters is comfortable to read
+- [ ] Pad: Y and A go on, the D-pad moves between the answers, A answers, B twice skips; the first answer is never picked by a press meant for the line
+- [ ] VR: the panel is readable and not in the speaker's face; closing a hand goes on, the laser answers; no accidental skipping while gesturing
+- [ ] A touch screen (phone upright and lying): the panel fits, tap goes on, answers are easy to hit, the on-screen sticks do not lie over it
+- [ ] Two players in a party: the friend reads the same lines and "Lea decides", keeps walking freely, sees the answer; the panel is not in the way while driving

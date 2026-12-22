@@ -19,6 +19,11 @@ public partial class ClientWorld
         // phasing (#2483): the story actors the server sent this player, as figures and props
         AddChild(new StoryActors(() => LocalPlayer, () => _worldOrigin,
             p => Ground is { } ground && ground.TryGetHeight(p, out float h) ? h : null));
+        // the dialogue (#2564): the talks and choices of the attempt, and the host's for whoever helps it
+        AddChild(new StoryDialogue(() => _onFoot ? LocalPlayer : null, peer => _players?.GetNodeOrNull<Player.FootPlayer>(peer.ToString(System.Globalization.CultureInfo.InvariantCulture)))
+        {
+            Toast = Toast,
+        });
         if (StoryCheck.Requested) AddChild(new StoryCheck(items, () => LocalPlayer));
         if (StoryNetProbe.Role != null) AddChild(new StoryNetProbe(items));
     }

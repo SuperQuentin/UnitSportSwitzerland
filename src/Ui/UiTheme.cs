@@ -30,6 +30,8 @@ public static class UiTheme
     public static readonly Color Glass = new(0.055f, 0.065f, 0.085f, 0.82f);
 
     public const int FontBody = 15, FontSmall = 13, FontTiny = 11, FontHeading = 22, FontTitle = 44;
+    /// <summary>What a person says, read while watching the world (story dialogue, subtitles).</summary>
+    public const int FontSpeech = 19;
 
     private static Theme? _theme;
     private static Font? _font, _bold;

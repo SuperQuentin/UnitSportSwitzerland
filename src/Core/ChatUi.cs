@@ -362,6 +362,9 @@ public partial class ChatUi : CanvasLayer
     private void ApplyPanelStyle() =>
         _panel.AddThemeStyleboxOverride("panel", UiTheme.GlassPanel((float)GameSettings.Current.ChatOpacity, 12, PanelMargin));
 
+    /// <summary>The height the feed stands over: an open story dialogue's, else 0.</summary>
+    private float _feedOver;
+
     /// <summary>
     /// Puts the floating lines exactly where the same lines sit in the open panel's scrollback:
     /// inside its margin, their last line just above the input. Opening the chat then only adds
@@ -369,7 +372,8 @@ public partial class ChatUi : CanvasLayer
     /// </summary>
     private void AlignFeed()
     {
-        float bottom = PanelBottom - PanelMargin - _input.GetCombinedMinimumSize().Y - ColumnGap;
+        _feedOver = Adventure.Story.StoryDialogue.Covers;
+        float bottom = Mathf.Min(PanelBottom - PanelMargin - _input.GetCombinedMinimumSize().Y - ColumnGap, -_feedOver - ColumnGap);
         _feed.OffsetLeft = Left + PanelMargin;
         _feed.OffsetRight = Left + Width - PanelMargin;
         _feed.OffsetBottom = bottom;
@@ -1327,6 +1331,8 @@ public partial class ChatUi : CanvasLayer
 
     public override void _Process(double delta)
     {
+        // the floating lines stay over an open story dialogue (#2564), never across its text
+        if (_feedOver != Adventure.Story.StoryDialogue.Covers) AlignFeed();
         if (_hintView != null)
         {
             if (!IsInstanceValid(_hintView)) _hintView = null;
