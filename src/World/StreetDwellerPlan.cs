@@ -131,10 +131,10 @@ public static class StreetDwellerPlan
         if (life.Roads is { } roads) Stops(roads, life.Map, spots, taken);
         if (life.Village is { } dress)
         {
-            // the dressing's pieces people would stand in: its benches, woodpiles and bales (a fountain and a linden once their
-            // square's people stand round them)
+            // the dressing's pieces people would stand in: its benches (a fountain, a linden, a woodpile and bales once their own
+            // people stand by them)
             foreach (var it in dress)
-                if (it.Kind is DressKind.Bench or DressKind.Woodpile or DressKind.HayBales) Taken(it, taken);
+                if (it.Kind == DressKind.Bench) Taken(it, taken);
             foreach (var it in dress)
                 switch (it.Kind)
                 {
@@ -145,6 +145,7 @@ public static class StreetDwellerPlan
                         break;
                     case DressKind.VegetablePatch or DressKind.LaundryLine or DressKind.Woodpile or DressKind.HayBales:
                         Yard(it, life.Map, ground, spots, taken);
+                        if (it.Kind is DressKind.Woodpile or DressKind.HayBales) Taken(it, taken);
                         break;
                 }
         }
