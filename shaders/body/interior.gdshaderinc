@@ -100,6 +100,9 @@ vec3 room_light(vec3 p, vec3 n) {
     // the sun, into this room's frame; world_sun_dir follows the moon at night, which day hides
     vec3 sun = normalize(mat3(interior_frame) * world_sun_dir);
     vec3 sky_light = mix(world_tint, world_sky * glass_gain, 0.35);
+    // inside one of a terminal's rooms (#2579): its hall's windows stay out
+    bool indoors = false;
+    float glazing = 0.0;    // what a terminal's windows give together
     for (int i = 0; i < 256; i++) {
         if (i >= count) {
             break;
@@ -118,12 +121,31 @@ vec3 room_light(vec3 p, vec3 n) {
         vec3 to = c.xyz - p;
         float d = max(length(to), 0.05);
         vec3 dir = to / d;
-        if (c.w < 0.5) {
+        if (c.w > 3.5) {
+            // a terminal's room (Airports TerminalLights): its rectangle, turned
+            vec2 q = vec2(dot(-to.xz, vec2(a.x, -a.y)), dot(-to.xz, vec2(a.y, a.x)));
+            indoors = indoors || (abs(q.x) < a.z && abs(q.y) < a.w);
+            continue;
+        }
+        if (c.w > 1.5 && c.w < 2.5) {
+            // a terminal's ceiling, lit in even rows day and night
+            total += vec3(1.0, 0.93, 0.82) * lamp_gain * 0.72 * (0.62 + 0.38 * n.y);
+            continue;
+        }
+        if (c.w > 2.5 && (indoors || d > ys.z)) {
+            continue;
+        }
+        if (c.w < 0.5 || c.w > 2.5) {
             // a window: daylight, more on what faces it, falling off over a few metres
             vec3 inward = vec3(a.x, 0.0, a.y);
             float area = 4.0 * a.z * a.w;
             float facing = clamp(dot(n, dir) * 0.6 + 0.4, 0.0, 1.0);
-            total += sky_light * window_gain * min(area / (1.0 + 0.35 * d * d), 0.65) * facing;
+            if (c.w > 2.5) {
+                // (a terminal's: gone at its reach, so sections may leave out the ones beyond)
+                glazing += min(area / (4.0 + 0.6 * d * d), 0.8) * facing * (1.0 - smoothstep(0.3, 1.0, d / ys.z));
+            } else {
+                total += sky_light * window_gain * min(area / (1.0 + 0.35 * d * d), 0.65) * facing;
+            }
             // the sun's patch: from p toward the sun, through the opening?
             float s_out = -dot(sun, inward);
             if (day > 0.0 && s_out > 0.05) {
@@ -149,6 +171,8 @@ vec3 room_light(vec3 p, vec3 n) {
             house = house || (a.z > 1.5 && a.z < 2.5);
         }
     }
+    // a wall of glass is many windows: together they never pass one's daylight
+    total += sky_light * window_gain * 0.55 * (1.0 - exp(-glazing));
     return total + base * (house ? max(house_lights, 0.03) : 1.0);
 }
 

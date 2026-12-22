@@ -86,6 +86,7 @@ public static partial class TerminalPlanner
             StaffDoors();
             Controls();
             Gates();
+            Travelators();
             Rooms();
             Fittings();
             return null;
