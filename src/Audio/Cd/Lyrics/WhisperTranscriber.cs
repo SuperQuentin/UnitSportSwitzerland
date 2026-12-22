@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Text.Json;
@@ -69,7 +70,7 @@ public static class WhisperTranscriber
                 "--max-len", "1", "--split-on-word", "-ojf", "-of", output, "-np",
                 // no text carried from one 30 s window to the next: a bad one no longer silences the rest of a song
                 "-mc", "0",
-            }, null, null, ct, timeout);
+            }, null, null, ct, timeout, Prepare, belowNormal: !Net.NetworkManager.DedicatedServer);
             if (code != 0 || !File.Exists(output + ".json")) return null;
             var (detected, words) = WhisperJson.Parse(await File.ReadAllBytesAsync(output + ".json", ct));
             var kept = WhisperJson.Filter(detected, words, samples, Rate, config.VocalGate, config.Languages);
@@ -90,6 +91,14 @@ public static class WhisperTranscriber
         {
             try { Directory.Delete(temp, recursive: true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }
+    }
+
+    /// <summary>The fetched Linux build keeps its libraries beside it.</summary>
+    private static void Prepare(ProcessStartInfo start)
+    {
+        if (!OperatingSystem.IsLinux() || Path.GetDirectoryName(start.FileName) != Folder) return;
+        string? had = System.Environment.GetEnvironmentVariable("LD_LIBRARY_PATH");
+        start.Environment["LD_LIBRARY_PATH"] = string.IsNullOrEmpty(had) ? Folder : Folder + ":" + had;
     }
 
     /// <summary>Mono 16-bit PCM at <see cref="Rate"/> as a WAV.</summary>

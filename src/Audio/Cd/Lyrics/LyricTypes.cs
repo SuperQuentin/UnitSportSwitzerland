@@ -47,6 +47,23 @@ public sealed class LyricTimeline
     public string Scorer { get; set; } = "";
     public LyricEvent[] Events { get; set; } = Array.Empty<LyricEvent>();
 
+    private float _longest = -1f;
+
+    /// <summary>The longest event's seconds, measured once: how far back a sample has to look. Events are not changed after.</summary>
+    internal float Longest
+    {
+        get
+        {
+            if (_longest < 0f)
+            {
+                float longest = 0f;
+                foreach (var e in Events) longest = Math.Max(longest, e.T1 - e.T0);
+                _longest = longest;
+            }
+            return _longest;
+        }
+    }
+
     public string ToJson() => JsonSerializer.Serialize(this);
 
     public static LyricTimeline? FromJson(string json)

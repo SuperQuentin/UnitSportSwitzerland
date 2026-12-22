@@ -69,7 +69,7 @@ whisper.cpp release `b5907` (a CI pre-release of 20 Nov 2026; v1.9.6 has no asse
 
 ## Phase B: transcript, scorer, events (`src/Audio/Cd/Lyrics/`)
 
-Nothing runs by itself yet (no backfill, no display). Models: `tools/deploy/get-lyric-models.sh [--mpnet]` into
+No display yet; phase C (below) runs it by itself. Models: `tools/deploy/get-lyric-models.sh [--mpnet]` into
 `user://models/lyrics/`. Probe: `--lyrictable <CD ogg> [--lyriclang fr] [--lyricmodel mpnet]` (CSV and transcript
 cache in `test_output/lyrics/`), `--lyrictable text:"..."`, `--lyrictable check`. Anchors and thresholds:
 `assets/lyrics/lyric_mood.json`.
@@ -101,3 +101,24 @@ Still failing: "bored" yawning German line leans surprised (+0.27); neutral lyri
 or bored (down to -0.74). Over 8 sung CDs, per-song median of the smoothed score: joy 0.00, love -0.06,
 excitement +0.27 (positive on 8/8, events +17 -0), surprise +0.08. So `excitement_calm` is still one-sided; a
 song's own mean is deliberately not subtracted. mpnet (not fetched here) is worth comparing on set 2.
+
+## Phase C: stored, sent and run by itself (`CdLibrary.Lyrics.cs`)
+
+- **Stored** in `CdInfo.Lyrics` (`lyrics` in `<id>.json` and `library.json`, absent when null). **Wire**: `t0`, `t1`
+  (float[]), `kind` (byte, axis x 2 + positive), `level`; no hash, scorer or text; a malformed one reads null. No
+  protocol bump: an older peer ignores the key. Read it with `LyricMoodRuntime.Sample(cd, songT, axes)` (-1..1 per axis,
+  0.4 s ease inside each event, no allocation).
+- **Queue**: the library's owner only, never a headless client, never a server's list on a client, never a phone. After
+  every burn and analysis, one at a time under `OneAnalysis`, only with current vocal analysis. Queued at start and after
+  a vocal analysis (which also deletes `<id>.lyr.json` and clears the stored stamp). Stale = no timeline, or another
+  `LyricGate.Hash` (config, scorer name, `LyricGate.Version`). A failure is not retried by itself before a restart.
+  Fixture CDs are skipped.
+- **Music gate** (`LyricGate`): `excitement_calm` only; excited needs mean `SongMoodReader` energy >= 0.55, calm
+  <= 0.45 (`music` in the config); no analysis drops both. `--lyrictable` on a CD with its `<id>.json` beside it shows
+  what it drops.
+- `keepTranscript: false` deletes the words once scored (a rescore listens again).
+- `/cd lyrics [stale | all | <id>]` (admin), counts in `/cd analysis`. A player's machine runs whisper-cli below normal.
+- **Check**: `tools/lyricnetcheck.sh`, a fake transcript and scorer (`--lyricfake <go file>`: no export, fixture CDs only).
+- **Linux**: `tools/deploy/remote-setup.sh` runs `get-lyric-models.sh` (about 1 GB, once; a failed download only warns).
+  The pinned build ran on Ubuntu 22.04 in WSL (a 30 s vocal clip transcribed; it starts without `LD_LIBRARY_PATH`, which
+  `WhisperTranscriber` sets anyway). The setup step and a real server have not been run.

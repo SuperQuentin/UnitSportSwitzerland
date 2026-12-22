@@ -31,15 +31,31 @@ public sealed class EmbeddingLyricScorer : ILyricScorer
     /// <summary>The scorer of a fetched model (<c>minilm</c> or <c>mpnet</c>), else null: files missing, or a phone.</summary>
     public static EmbeddingLyricScorer? TryCreate(LyricConfig config, string model = Default, CancellationToken ct = default)
     {
-        if (Core.Platform.IsMobile || model is not ("minilm" or "mpnet")) return null;
+        if (!Available(model)) return null;
+        var (onnx, tokens) = Files(model);
+        return new EmbeddingLyricScorer(config, model, onnx, tokens, ct);
+    }
+
+    /// <summary>Whether this machine can score with <paramref name="model"/>: its files fetched, not a phone.</summary>
+    public static bool Available(string model = Default)
+    {
+        if (Core.Platform.IsMobile || model is not ("minilm" or "mpnet")) return false;
+        var (onnx, tokens) = Files(model);
+        return File.Exists(onnx) && File.Exists(tokens);
+    }
+
+    /// <summary>The <see cref="Name"/> a scorer of <paramref name="model"/> will have, without loading it.</summary>
+    public static string NameOf(string model = Default) => $"embed-{model}-v{Algorithm}";
+
+    private static (string Onnx, string Tokens) Files(string model)
+    {
         string dir = Path.Combine(LyricModels.Root, model);
-        string onnx = Path.Combine(dir, "model.onnx"), tokens = Path.Combine(dir, "tokenizer.json");
-        return File.Exists(onnx) && File.Exists(tokens) ? new EmbeddingLyricScorer(config, model, onnx, tokens, ct) : null;
+        return (Path.Combine(dir, "model.onnx"), Path.Combine(dir, "tokenizer.json"));
     }
 
     private EmbeddingLyricScorer(LyricConfig config, string model, string onnx, string tokens, CancellationToken ct)
     {
-        Name = $"embed-{model}-v{Algorithm}";
+        Name = NameOf(model);
         using (var s = File.OpenRead(tokens))
             _tokenizer = SentencePieceTokenizer.CreateFromTokenizerJson(s, addBeginningOfSentence: true, addEndOfSentence: true);
         // few threads: more were slower on short windows (spike)

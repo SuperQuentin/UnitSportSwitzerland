@@ -35,6 +35,13 @@ public sealed class LyricConfig
     public float VocalGate { get; private init; }
     public string[] Languages { get; private init; } = Array.Empty<string>();
 
+    /// <summary>The music gate (<see cref="LyricGate"/>).</summary>
+    public float ExcitedMinEnergy { get; private init; }
+    public float CalmMaxEnergy { get; private init; }
+
+    /// <summary>False: the words are deleted once scored, and a rescore listens again.</summary>
+    public bool KeepTranscript { get; private init; }
+
     private string _content = "";
 
     /// <summary>Changes when the file or the scorer does: what a stored <see cref="LyricTimeline"/> is checked against.</summary>
@@ -53,6 +60,7 @@ public sealed class LyricConfig
             if (!axes.Select(a => a.Name).SequenceEqual(AxisNames))
                 throw new InvalidDataException("axes must be " + string.Join(", ", AxisNames) + ", in that order");
             var window = root.GetProperty("window");
+            var music = root.GetProperty("music");
             return new LyricConfig
             {
                 Axes = axes,
@@ -65,6 +73,9 @@ public sealed class LyricConfig
                 CooldownSeconds = Number(root, "cooldownSeconds"),
                 MergeGapSeconds = Number(root, "mergeGapSeconds"),
                 VocalGate = Number(root, "vocalGate"),
+                ExcitedMinEnergy = Number(music, "excitedMinEnergy"),
+                CalmMaxEnergy = Number(music, "calmMaxEnergy"),
+                KeepTranscript = !root.TryGetProperty("keepTranscript", out var keep) || keep.GetBoolean(),
                 Languages = root.GetProperty("languages").EnumerateArray().Select(e => e.GetString()!).ToArray(),
                 // a checkout with CRLF line ends hashes like any other
                 _content = json.Replace("\r\n", "\n"),

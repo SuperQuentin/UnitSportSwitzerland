@@ -741,6 +741,10 @@ src/World/               full   tools/racecheck.sh
 src/Audio/               full   tools/radiocheck.sh
 src/Audio/Cd/CdUpload    net    tools/uploadcheck.sh
 src/Audio/Cd/CdScanner   net    tools/uploadcheck.sh
+# #2552: the lyric timeline scored on the server and held by every client (a fake transcript and scorer)
+src/Audio/Cd/Lyrics/     net    tools/lyricnetcheck.sh
+src/Audio/Cd/CdLibrary   net    tools/lyricnetcheck.sh
+src/Audio/Cd/CdInfo      net    tools/lyricnetcheck.sh
 src/Player/              full   tools/switchcheck.sh
 src/Vehicles/            full   tools/switchcheck.sh
 src/Player/              full   tools/decknetcheck.sh

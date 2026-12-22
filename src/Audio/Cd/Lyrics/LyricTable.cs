@@ -61,7 +61,7 @@ public static class LyricTable
         watch.Restart();
         var s = LyricScoring.Run(transcript.Words, scorer, config, CancellationToken.None);
         GD.Print(FormattableString.Invariant(
-            $"[lyrictable] {name}: language {transcript.Language}, {s.Windows.Length} window(s), model load {load:F1} s, scoring {watch.Elapsed.TotalSeconds:F1} s ({scorer.Name}, config {config.Hash(scorer.Name)})"));
+            $"[lyrictable] {name}: language {transcript.Language}, {s.Windows.Length} window(s), model load {load:F1} s, scoring {watch.Elapsed.TotalSeconds:F1} s ({scorer.Name}, config {LyricGate.Hash(config, scorer.Name)})"));
         GD.Print("[lyrictable] " + On(config, s.On));
         WriteCsv(Path.Combine(dir, name + ".csv"), config, s);
 
@@ -74,7 +74,22 @@ public static class LyricTable
         foreach (var e in s.Events)
             GD.Print(FormattableString.Invariant(
                 $"[lyrictable]   {e.T0,6:F1}..{e.T1,6:F1} s {config.Axes[e.Axis].Name} {(e.Positive ? "+" : "-")} {e.Intensity}"));
+        Gate(what, config, s.Events);
         return true;
+    }
+
+    /// <summary>With the CD's <c>&lt;id&gt;.json</c> beside the audio (read only): what the music gate keeps.</summary>
+    private static void Gate(string what, LyricConfig config, LyricEvent[] events)
+    {
+        string json = Path.ChangeExtension(what, ".json");
+        if (!File.Exists(json) || CdInfo.FromJson(File.ReadAllText(json)) is not { } cd) return;
+        var energy = LyricMoodRuntime.MusicEnergy(cd);
+        var kept = LyricGate.Apply(events, energy, config.ExcitedMinEnergy, config.CalmMaxEnergy);
+        int Excitement(LyricEvent[] e) => e.Count(x => x.Axis == LyricGate.Axis);
+        GD.Print($"[lyrictable] music gate: {events.Length} event(s) before ({Excitement(events)} excitement_calm), {kept.Length} after ({Excitement(kept)} excitement_calm)");
+        foreach (var e in events.Where(e => e.Axis == LyricGate.Axis))
+            GD.Print(FormattableString.Invariant(
+                $"[lyrictable]   {e.T0,6:F1}..{e.T1,6:F1} s {(e.Positive ? "excited" : "calm")}: energy {energy(e.T0, e.T1) ?? float.NaN:F2}, {(kept.Contains(e) ? "kept" : "dropped")}"));
     }
 
     private static string On(LyricConfig config, LyricThreshold[] on) => "on: " + string.Join("  ",

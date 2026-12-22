@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using UnitSport.Audio.Cd;
 using UnitSport.Audio.Cd.Lyrics;
 using Xunit;
 
@@ -263,5 +264,102 @@ public class LyricMoodTests
         Assert.Equal(hash, LyricConfig.Parse(text.Replace("\n", "\r\n")).Hash("a"));
         Assert.NotEqual(hash, LyricConfig.Parse(text).Hash("b"));
         Assert.NotEqual(hash, LyricConfig.Parse(text.Replace("\"offRatio\": 0.7", "\"offRatio\": 0.6")).Hash("a"));
+    }
+
+    // ---- phase C: gate, wire, runtime, staleness, /cd lyrics ----------------------------------------
+
+    private static LyricEvent E(float t0, float t1, byte axis, bool positive, byte level = 255) => new(t0, t1, axis, positive, level);
+
+    [Fact]
+    public void TheMusicGateJudgesExcitementOnly()
+    {
+        var events = new[] { E(0, 2, 2, true), E(10, 12, 2, false), E(20, 22, 2, true), E(30, 32, 2, false), E(40, 42, 0, true) };
+        float? Energy(float t0, float t1) => t0 is 0 or 10 ? 0.55f : 0.45f;   // loud, then quiet
+        var kept = LyricGate.Apply(events, Energy, 0.55f, 0.45f);
+        Assert.Equal(new[] { 0f, 30f, 40f }, kept.Select(e => e.T0));
+        Assert.Equal(new[] { 40f }, LyricGate.Apply(events, (_, _) => null, 0.55f, 0.45f).Select(e => e.T0));
+        Assert.Equal((0.55f, 0.45f, true), (Config.ExcitedMinEnergy, Config.CalmMaxEnergy, Config.KeepTranscript));
+    }
+
+    [Fact]
+    public void StaleIsAnotherStampAndNeverWithoutModels()
+    {
+        string hash = LyricGate.Hash(Config, "a");
+        Assert.NotEqual(Config.Hash("a"), hash);   // the gate's version is in it
+        Assert.NotEqual(hash, LyricGate.Hash(Config, "b"));
+        Assert.True(LyricGate.IsStale(null, hash));
+        Assert.True(LyricGate.IsStale(new LyricTimeline { ConfigHash = "" }, hash));
+        Assert.False(LyricGate.IsStale(new LyricTimeline { ConfigHash = hash }, hash));   // no events is a result
+        Assert.False(LyricGate.IsStale(null, null));
+    }
+
+    [Fact]
+    public void WireAndJsonRoundTripTheEvents()
+    {
+        var events = new[] { E(1.25f, 3f, 0, true, 7), E(4f, 9.5f, 3, false, 200) };
+        var (t0, t1, kind, level) = LyricWire.Pack(events);
+        Assert.Equal(events, LyricWire.Unpack(t0, t1, kind, level)!.Events);
+        var back = LyricTimeline.FromJson(new LyricTimeline { ConfigHash = "h", Scorer = "s", Events = events }.ToJson())!;
+        Assert.Equal(("h", "s"), (back.ConfigHash, back.Scorer));
+        Assert.Equal(events, back.Events);
+    }
+
+    [Theory]
+    [InlineData(1f, 0f, 0)]                       // ends before it starts
+    [InlineData(-1f, 2f, 0)]
+    [InlineData(float.NaN, 2f, 0)]
+    [InlineData(0f, float.PositiveInfinity, 0)]
+    [InlineData(0f, 1f, 8)]                       // axis 4
+    public void WireRejectsABadEvent(float from, float to, byte kind) =>
+        Assert.Null(LyricWire.Unpack(new[] { from }, new[] { to }, new[] { kind }, new byte[] { 1 }));
+
+    [Fact]
+    public void WireRejectsUnequalOrTooManyArrays()
+    {
+        Assert.Null(LyricWire.Unpack(new float[2], new float[2], new byte[2], new byte[1]));
+        Assert.Null(LyricWire.Unpack(new float[513], new float[513], new byte[513], new byte[513]));
+        Assert.Equal(512, LyricWire.Unpack(new float[512], new float[512], new byte[512], new byte[512])!.Events.Length);
+    }
+
+    [Fact]
+    public void RuntimeEasesInsideEachEventAndKeepsAxesApart()
+    {
+        // a long event under a short one of another axis: found past it
+        var t = new LyricTimeline { Events = new[] { E(1f, 20f, 0, true), E(5f, 7f, 1, false, 51) } };
+        float[] At(double s) { var a = new float[4]; LyricMoodRuntime.Sample(t, s, a); return a; }
+        Assert.Equal(new float[4], At(0.9));
+        Assert.Equal(0f, At(1.0)[0]);
+        Assert.Equal(0.5f, At(1.2)[0], 3);
+        Assert.Equal(1f, At(1.5)[0]);
+        Assert.Equal(new[] { 1f, -0.2f, 0f, 0f }, At(6.0));
+        Assert.Equal(-0.1f, At(5.2)[1], 3);
+        Assert.Equal(-0.1f, At(6.8)[1], 3);
+        Assert.Equal(0f, At(7.5)[1]);
+        Assert.Equal(1f, At(19.0)[0]);
+        Assert.Equal(0f, At(20.0)[0]);
+        Assert.Equal(new float[4], At(double.NaN));
+        var dirty = new[] { 1f, 1f, 1f, 1f };
+        LyricMoodRuntime.Sample((LyricTimeline?)null, 3, dirty);
+        Assert.Equal(new float[4], dirty);
+    }
+
+    [Theory]
+    [InlineData("lyrics", CdCommand.Op.LyricsStale, 0)]
+    [InlineData("lyrics stale", CdCommand.Op.LyricsStale, 0)]
+    [InlineData("Lyrics ALL", CdCommand.Op.LyricsAll, 0)]
+    [InlineData("lyrics -7", CdCommand.Op.LyricsOne, -7)]
+    public void CdLyricsParses(string text, CdCommand.Op op, int id)
+    {
+        Assert.True(CdCommand.TryParse(text, out var got, out int gotId, out _));
+        Assert.Equal((op, id), (got, gotId));
+    }
+
+    [Fact]
+    public void CdLyricsRefusesNonsenseAndReports()
+    {
+        Assert.False(CdCommand.TryParse("lyrics everything", out _, out _, out string error));
+        Assert.Contains("lyrics [stale | all | <id>]", error);
+        Assert.False(CdCommand.TryParse("lyrics all now", out _, out _, out _));
+        Assert.Equal("Lyrics: 3 of 5, 2 waiting, 1 running.", CdCommand.DescribeLyrics(3, 5, 2, true));
     }
 }

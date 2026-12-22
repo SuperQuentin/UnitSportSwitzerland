@@ -121,7 +121,7 @@ public sealed class ChatCompleter
         ("accept", false, false, "[player | kind | #id]", "Activities", "accept an invite"),
         ("decline", false, false, "[player | kind | #id]", "Activities", "turn an invite down"),
         ("concert", false, true, "join | host [seed] | release | status | song [list | next | prev | <n | title> | stop | play | auto] | cue <go | section | fx ...> | input artnet|sacn|osc|all [on|off] | patch | debug | export | import <file> | rigs | videos | xchange | view | camera | desk", "Concerts & media", "go to a hosted show, host one, run it"),
-        ("cd", false, true, "[analysis | reanalyse [stale | all | <id>]]", "Concerts & media", "the CDs' music analysis"),
+        ("cd", false, true, "[analysis | reanalyse [stale | all | <id>] | lyrics [stale | all | <id>]]", "Concerts & media", "the CDs' music and lyrics analysis"),
         ("clip", false, true, "start <name> [seconds] [delay] | stop", "Concerts & media", "record a clip"),
         ("clear", false, true, "[player]", "Items & money", "empty an inventory (cash kept)"),
         ("transfer", false, false, "me <player> | <from> <to>", "Items & money", "hand every item and the cash over"),

@@ -7,6 +7,8 @@
   "mergeGapSeconds": 3.0,
   "vocalGate": 0.015,
   "languages": ["fr", "de", "it", "en"],
+  "music": { "excitedMinEnergy": 0.55, "calmMaxEnergy": 0.45 },
+  "keepTranscript": true,
   "axes": [
     {
       "name": "joy_sadness",
