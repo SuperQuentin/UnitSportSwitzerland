@@ -286,7 +286,7 @@ public static partial class BuildingMeshBuilder
             // a mountain village's chalet or stone house (#2255), a lowland village's farmhouse or old house (#2529): its
             // timber, stone or render, its roof
             else if (canton.Length > 0 && type == BuildingType.None && types.PartOf(bi) == BuildingPart.None && types.CastleOf(bi) < 0
-                && RegionalLooks.Pick(canton, b.MinY, RegionalLooks.PlaceOf(tile, b), b, StyleRoofPitched(b), OntarioSeed(b, bi), out _, engadin) is var look
+                && RegionalLooks.Pick(canton, b.MinY, RegionalLooks.PlaceOf(tile, b), b, StyleRoofPitched(b), OntarioSeed(b, bi), out _, engadin, tile, bi) is var look
                 and not RegionalLook.None)
             {
                 wall = ApplyAge(RegionalLooks.Wall(look, OntarioSeed(b, bi)), b.YearBuilt).SrgbToLinear();
@@ -534,7 +534,7 @@ public static partial class BuildingMeshBuilder
             if (canton.Length > 0 && !castle && part == BuildingPart.None && type == BuildingType.None && style == OntarioStyle.None)
             {
                 var settlement = RegionalLooks.PlaceOf(tile, b);
-                look = RegionalLooks.Pick(canton, b.MinY, settlement, b, roofSpans.Count > 0, seed, out var place, engadin);
+                look = RegionalLooks.Pick(canton, b.MinY, settlement, b, roofSpans.Count > 0, seed, out var place, engadin, tile, bi);
                 balconyLook = RegionalLooks.BalconyLook(place, look, b, roofSpans.Count > 0);
                 // below the mountains a farm building is a lowland barn (#2531): the mountain barn's boards and stone
                 // stable in the shader, its own region's timber and a tiled roof here
