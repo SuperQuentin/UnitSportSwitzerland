@@ -40,3 +40,4 @@ Plan: `docs/plans/paint-arena-phase2.md` sections 6, 7, 9. Code in `src/PaintAre
   `--stampslack` (3 simulated seconds), never early. It used to compare differences of arrival times, which double-count one hitch (late countdown arrival = a short play), and said nothing about
   which clock was wrong.
 - Start flow (menus and phone close at the takeover): see `ui/activity-flow`.
+- The arena is prewarmed in the lobby (`PaintManager.Prewarm`: sounds, then one second drawn into a 64×36 viewport), so entering compiles no shader.
