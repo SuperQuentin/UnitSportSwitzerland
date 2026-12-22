@@ -1,0 +1,267 @@
+using Godot;
+using UnitSport.Terrain.Format;
+
+namespace UnitSport.Terrain.Village;
+
+/// <summary>
+/// Every door reaches its street (#2570, Street life S31). S23's drives and garden paths go straight out from a garage's or a
+/// house's main door, so a side door, a door facing a yard, a door by a footpath and every door of a block of flats opened onto
+/// grass, and a house's front was lawn to the wall. This pass gives each village door that has no way yet a path to the nearest
+/// street or footpath (gravel, steps where it climbs), a forecourt before a house's main door, and turns a plot edge that stops in
+/// the grass back to its own house. Rules and numbers: <c>docs/notes/terrain/village-dressing.md</c>.
+/// </summary>
+public static partial class VillagePlan
+{
+    /// <summary>A door's path starts this far out (past its stoop) and reaches at most this far to a street or a footpath, metres.</summary>
+    public const float WayStart = 0.9f, WayMax = 10f;
+
+    /// <summary>A path keeps this clear of every building it passes (metres).</summary>
+    public const float WayClear = 0.4f;
+
+    /// <summary>A house's forecourt before its main door: along the facade, out from it (metres), and its most cross-fall.</summary>
+    public const float ForecourtWidth = 4f, ForecourtDepth = 2.2f, ForecourtFall = 0.3f;
+
+    /// <summary>A plot edge stopping in the grass turns in to its house when the house's front stands within this of its line (metres).</summary>
+    public const float ReturnMax = 14f;
+
+    /// <summary>A <see cref="StepsVariant"/> bit: steps up a door's path, collided as their ramp (a footpath's steps are not).</summary>
+    public const int StepsRamp = 1 << 24;
+
+    private sealed partial class Ctx
+    {
+        /// <summary>The doors that got a way (index into <see cref="VillageInput.Doors"/>), and points along every way laid.</summary>
+        private readonly HashSet<int> _served = new();
+        private readonly List<Vector2> _waySamples = new();
+
+        /// <summary>
+        /// The footprint distance test with a chosen clearance: whether a building other than <paramref name="except"/> stands within
+        /// <paramref name="clear"/> of the point.
+        /// </summary>
+        private bool Near(Vector2 p, float clear, int except = -1)
+        {
+            _near.Clear();
+            boxes.NearAll(p, clear, _near);
+            foreach (int i in _near)
+            {
+                if (i == except) continue;
+                var tris = Footprint(i).Tris;
+                if (tris.Length < 3) return true;
+                for (int k = 0; k + 2 < tris.Length; k += 3)
+                    if (TriangleDistance(p, tris[k], tris[k + 1], tris[k + 2]) < clear) return true;
+            }
+            return false;
+        }
+
+        /// <summary>Whether a point lies on any building's footprint.</summary>
+        private bool OnFootprint(Vector2 p, int except = -1) => Near(p, 0.01f, except);
+
+        /// <summary>
+        /// A gravel or paved forecourt before a house's main door, as wide as <see cref="ForecourtWidth"/> along the facade and
+        /// <see cref="ForecourtDepth"/> out, where the ground under it falls at most <see cref="ForecourtFall"/> across it and it stays
+        /// off other buildings and the street. True when laid: the door's path then starts at its outer edge.
+        /// </summary>
+        private bool Forecourt(EdgeDoor d, Vector2 o, bool asphalt, RoadReach ways)
+        {
+            var along = new Vector2(-o.Y, o.X);
+            float hw = ForecourtWidth * 0.5f;
+            Span<Vector2> corners = [d.At + along * hw + o * 0.05f, d.At - along * hw + o * 0.05f,
+                d.At + along * hw + o * ForecourtDepth, d.At - along * hw + o * ForecourtDepth];
+            foreach (var c in corners)
+            {
+                if (c.X < 0.5f || c.Y < 0.5f || c.X > ChunkFormat.TileSizeM - 0.5f || c.Y > ChunkFormat.TileSizeM - 0.5f) return false;
+                if (float.IsNaN(G(c))) return false;
+            }
+            // its outer half off every building (its own wall included: an L's wing in front of the door) and off the street
+            for (int k = 0; k < 5; k++)
+            {
+                var p = d.At + o * (ForecourtDepth * 0.5f + 0.1f) + along * (hw * (k - 2) / 2f);
+                var q = d.At + o * ForecourtDepth + along * (hw * (k - 2) / 2f);
+                if (OnFootprint(p) || OnFootprint(q) || ways.Edge(q, carriageway: true) < 0.1f) return false;
+            }
+            // the cross-fall, wall to street, at either end: a forecourt is level across, like a drive (no wedge on a bank)
+            float fallA = MathF.Abs(G(corners[0]) - G(corners[2])), fallB = MathF.Abs(G(corners[1]) - G(corners[3]));
+            if (MathF.Max(fallA, fallB) > ForecourtFall) return false;
+            float y0 = (G(corners[1]) + G(corners[3])) * 0.5f, y1 = (G(corners[0]) + G(corners[2])) * 0.5f;
+            // its +X runs along the facade (from -along to +along), its width out from the wall
+            var c0 = d.At + o * (ForecourtDepth * 0.5f + 0.05f);
+            items.Add(new DressItem(DressKind.Drive, c0, (y0 + y1) * 0.5f, YawOf(new Vector2(-along.Y, along.X)), ForecourtWidth,
+                DriveVariant(ForecourtDepth, y1 - y0, asphalt), d.Building));
+            return true;
+        }
+
+        /// <summary>
+        /// A path for each village door that has no way yet: from just past its stoop straight to the nearest street's or footpath's
+        /// edge within <see cref="WayMax"/>, clear of every building, crossing no frontage already laid; gravel pieces, steps where a
+        /// piece climbs <see cref="StepsGrade"/> or more. Where it crosses the plot edges' line a gate gap is added, so the edges leave
+        /// it open. A main door of a house gets its forecourt first.
+        /// </summary>
+        private void Ways(List<(Vector2 At, float Half, EdgeDoor Door, bool Taken)> gaps, Func<Vector2, Settlement> placeOf, RoadReach ways)
+        {
+            for (int di = 0; di < input.Doors.Count; di++)
+            {
+                var d = input.Doors[di];
+                if (_served.Contains(di) || d.Vehicle || d.Width <= 0 || d.Out.LengthSquared() < 1e-4f) continue;
+                if (d.Building < 0 || d.Building >= input.Tile.Buildings.Count) continue;
+                var kind = input.Tile.Buildings[d.Building].Kind;
+                if (!Edged(d.Building) && kind != BuildingKind.Agricultural) continue;
+                if (placeOf(d.At) == Settlement.Town) continue;
+                var o = d.Out.Normalized();
+                bool asphalt = U(d.Building, SaltDrive) < 0.3f;
+                float start = WayStart;
+                if (d.Main && Edged(d.Building) && Forecourt(d, o, asphalt, ways)) start = ForecourtDepth;
+                var from = d.At + o * start;
+                // at the street already (a door on the pavement): nothing to lay
+                if (ways.Edge(from, carriageway: true) < 0.3f) { _served.Add(di); continue; }
+                if (ways.Nearest(from) is not { } to) continue;
+                float len = from.DistanceTo(to);
+                if (len < 0.5f) { _served.Add(di); continue; }
+                if (len > WayMax) continue;
+                var dir = (to - from) / len;
+                // a path does not turn back into its own house
+                if (dir.Dot(o) < -0.2f) continue;
+                if (!WayClear_(from, dir, len, gaps)) continue;
+                Lay(d, from, dir, len, asphalt);
+                _served.Add(di);
+                // where it crosses the plot edges' line, a gate gap for it
+                if (Cross(from, dir, len) is { } t)
+                    gaps.Add((from + dir * t, Gate * 0.5f, d, Covered(from + dir * t)));
+            }
+        }
+
+        /// <summary>Whether a straight way from <paramref name="from"/> is clear: of buildings, of frontage laid outside a gap.</summary>
+        private bool WayClear_(Vector2 from, Vector2 dir, float len, List<(Vector2 At, float Half, EdgeDoor Door, bool Taken)> gaps)
+        {
+            int n = Math.Max(1, (int)MathF.Ceiling(len / 0.5f));
+            for (int k = 0; k <= n; k++)
+            {
+                var p = from + dir * (len * k / n);
+                if (Near(p, WayClear) || float.IsNaN(G(p))) return false;
+                if (Covered(p))
+                {
+                    bool inGap = false;
+                    foreach (var g in gaps)
+                        if (g.At.DistanceSquaredTo(p) < (g.Half + 0.3f) * (g.Half + 0.3f)) { inGap = true; break; }
+                    if (!inGap) return false;
+                }
+            }
+            return true;
+        }
+
+        /// <summary>Where a way crosses the plot edges' line (<see cref="FenceToRoad"/> from a street's edge), or null.</summary>
+        private float? Cross(Vector2 from, Vector2 dir, float len)
+        {
+            if (roads.Edge(from) - FenceToRoad <= 0.05f) return null;
+            for (float t = 0; t <= len; t += 0.25f)
+                if (roads.Edge(from + dir * t) - FenceToRoad <= 0.05f) return t;
+            return null;
+        }
+
+        /// <summary>The way itself: pieces of at most 2 m, each on its own ground; gravel or asphalt, stone steps where steep.</summary>
+        private void Lay(EdgeDoor d, Vector2 from, Vector2 dir, float len, bool asphalt)
+        {
+            int n = Math.Max(1, (int)MathF.Ceiling(len / 2f));
+            float piece = len / n;
+            for (int k = 0; k < n; k++)
+            {
+                var p0 = from + dir * (piece * k);
+                var p1 = p0 + dir * piece;
+                float y0 = G(p0), y1 = G(p1);
+                if (float.IsNaN(y0) || float.IsNaN(y1)) continue;
+                var c = (p0 + p1) * 0.5f;
+                _waySamples.Add(p0);
+                _waySamples.Add(c);
+                if (MathF.Abs(y1 - y0) >= StepsGrade * piece)
+                {
+                    // uphill along +X, as a footpath's steps (Alleys)
+                    var up = y1 >= y0 ? dir : -dir;
+                    items.Add(new DressItem(DressKind.Steps, c, MathF.Min(y0, y1), YawOf(new Vector2(-up.Y, up.X)), piece,
+                        StepsVariant(MathF.Abs(y1 - y0), PathWidth) | StepsRamp, d.Building));
+                }
+                else
+                    items.Add(new DressItem(DressKind.Drive, c, (y0 + y1) * 0.5f, YawOf(new Vector2(-dir.Y, dir.X)), piece,
+                        DriveVariant(PathWidth, y1 - y0, asphalt), d.Building));
+            }
+            _waySamples.Add(from + dir * len);
+        }
+
+        /// <summary>
+        /// A plot edge that stops in the grass (no building, gate, way or other run at its end) closes its front yard back to its own
+        /// house, the same frontage: square to the street as far in as the house's front (at most <see cref="ReturnMax"/>), then along
+        /// to the house's nearest wall (at most <see cref="EdgeOwnerReach"/>), each leg only where its way is clear (of other
+        /// buildings, streets, the doors' ways and gates).
+        /// </summary>
+        private void Returns(List<(Vector2 P, int Owner, Vector2 Away)> ends, List<(Vector2 At, float Half, EdgeDoor Door, bool Taken)> gaps)
+        {
+            for (int e = 0; e < ends.Count; e++)
+            {
+                var (p, owner, away) = ends[e];
+                if (owner < 0 || Blocked(p)) continue;
+                bool joined = false;
+                for (int f = 0; f < ends.Count && !joined; f++)
+                    if (f != e && ends[f].P.DistanceSquaredTo(p) < 0.8f * 0.8f) joined = true;
+                foreach (var g in gaps)
+                    if (!joined && g.At.DistanceSquaredTo(p) < (g.Half + 0.9f) * (g.Half + 0.9f)) joined = true;
+                if (joined) continue;
+                if (FrontKind(input.Region, U(owner, SaltFront)) is not { } kind) continue;
+                if (NearestWall(owner, p) is not { } wall) continue;
+                // in: square to the street, toward the house
+                var inward = new Vector2(-away.Y, away.X);
+                if (inward.Dot(wall - p) < 0) inward = -inward;
+                float depth = (wall - p).Dot(inward) - 0.3f;
+                float back = -(wall - p).Dot(away);
+                if (depth > ReturnMax || back > EdgeOwnerReach) continue;
+                var variant = FrontVariant(owner, kind);
+                if (back < 0.6f)
+                {
+                    // the house stands square behind the end: one leg straight to its wall
+                    if (depth >= EdgeMinRun && Clear(p, inward, depth, owner, gaps)) Run(kind, p, inward, 0, depth, away, variant);
+                    continue;
+                }
+                // a corner at the house's front line, then along it to the wall's end
+                if (depth < 0.3f) depth = 0;
+                var corner = p + inward * depth;
+                float along = back - 0.3f;
+                if (!Clear(p, inward, depth, owner, gaps) || !Clear(corner, -away, along, owner, gaps)) continue;
+                if (depth >= EdgeMinRun) Run(kind, p, inward, 0, depth, away, variant);
+                if (along >= EdgeMinRun) Run(kind, corner, -away, 0, along, inward, variant);
+            }
+        }
+
+        /// <summary>The nearest point of a building's walls in plan to <paramref name="p"/>, or null without a footprint.</summary>
+        private Vector2? NearestWall(int owner, Vector2 p)
+        {
+            var tris = Footprint(owner).Tris;
+            if (tris.Length < 3) return null;
+            Vector2 best = p;
+            float bd = float.MaxValue;
+            for (int k = 0; k + 2 < tris.Length; k += 3)
+                foreach (var (a, b) in (ReadOnlySpan<(Vector2, Vector2)>)[(tris[k], tris[k + 1]), (tris[k + 1], tris[k + 2]), (tris[k + 2], tris[k])])
+                {
+                    var ab = b - a;
+                    float l2 = ab.LengthSquared();
+                    float t = l2 < 1e-9f ? 0 : Math.Clamp((p - a).Dot(ab) / l2, 0, 1);
+                    var q = a + ab * t;
+                    float dq = q.DistanceSquaredTo(p);
+                    if (dq < bd) { bd = dq; best = q; }
+                }
+            return best;
+        }
+
+        /// <summary>Whether a return leg's line is clear: of buildings but its own, streets, the doors' ways, gates and tile edges.</summary>
+        private bool Clear(Vector2 from, Vector2 dir, float len, int owner, List<(Vector2 At, float Half, EdgeDoor Door, bool Taken)> gaps)
+        {
+            int n = Math.Max(1, (int)MathF.Ceiling(len / 0.5f));
+            for (int k = 1; k <= n; k++)
+            {
+                var q = from + dir * (len * k / n);
+                if (q.X < 0.3f || q.Y < 0.3f || q.X > ChunkFormat.TileSizeM - 0.3f || q.Y > ChunkFormat.TileSizeM - 0.3f) return false;
+                if (Near(q, 0.6f, owner) || roads.Edge(q) < 0.3f || float.IsNaN(G(q))) return false;
+                foreach (var w in _waySamples)
+                    if (w.DistanceSquaredTo(q) < 1.0f) return false;
+                foreach (var g in gaps)
+                    if (g.At.DistanceSquaredTo(q) < (g.Half + 0.3f) * (g.Half + 0.3f)) return false;
+            }
+            return true;
+        }
+    }
+}

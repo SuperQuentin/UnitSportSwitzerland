@@ -74,10 +74,12 @@ public sealed class VillageDressingTests
         var houses = Row();
         var items = VillagePlan.Plan(Input(houses, Street(500)));
         var gates = items.Where(i => i.Kind == DressKind.GatePosts).ToList();
-        var fences = items.Where(i => Fronts.Contains(i.Kind)).ToList();
+        var all = items.Where(i => Fronts.Contains(i.Kind)).ToList();
+        // a run stopping in the grass turns in to its house (#2570): those pieces stand between the house's front (z 489) and the line
+        Assert.All(all, f => Assert.InRange(f.At.Y, 489f, 496.5f));
+        var fences = all.Where(f => f.At.Y > 494.5f).ToList();
         Assert.NotEmpty(fences);
         // the fence line stands about 1.6 m off the carriageway's edge (z 497): between the house's front and the street
-        Assert.All(fences, f => Assert.InRange(f.At.Y, 494.5f, 496.5f));
         // a gate at each fenced house's door, and no fence piece across it
         foreach (var g in gates)
         {
@@ -253,7 +255,9 @@ public sealed class VillageDressingTests
     {
         var houses = BackDoors();
         var items = Edged(houses, Street(500));
-        var fences = items.Where(i => Fronts.Contains(i.Kind)).ToList();
+        // the returns to the houses (#2570) aside: they stand between the line and the houses' fronts (z 489)
+        Assert.All(items.Where(i => Fronts.Contains(i.Kind)), f => Assert.InRange(f.At.Y, 489f, 495.6f));
+        var fences = items.Where(i => Fronts.Contains(i.Kind) && i.At.Y > 495f).ToList();
         Assert.NotEmpty(fences);
         // on the street's north side, 1.6 m off its edge (z 497), facing it
         Assert.All(fences, f => Assert.InRange(f.At.Y, 495.2f, 495.6f));
@@ -270,7 +274,8 @@ public sealed class VillageDressingTests
         // the row set back 22 m from the street's middle; a row across it, whose middles are nearer the north side's fence line
         var houses = BackDoors(478f);
         for (int i = 0; i < 14; i++) houses.Add(House(14 + i, 300 + i * 20, 508f));
-        var north = Edged(houses, Street(500)).Where(i => Fronts.Contains(i.Kind) && i.At.Y < 500).ToList();
+        // the line's pieces (not the returns to the houses, #2570)
+        var north = Edged(houses, Street(500)).Where(i => Fronts.Contains(i.Kind) && i.At.Y is < 500 and > 495f).ToList();
         Assert.All(north, f => Assert.InRange(f.At.Y, 495.2f, 495.6f));
         float edged = north.Sum(f => f.Length);
         Assert.True(edged > 0.6f * 14 * 20, $"only {edged:F0} m edged on the north side");
@@ -332,7 +337,8 @@ public sealed class VillageDressingTests
     {
         // houses facing the street: S10 lays their frontage; the edges add nothing over it
         var items = Edged(Row(), Street(500));
-        var fences = items.Where(i => Fronts.Contains(i.Kind)).OrderBy(f => f.At.X).ToList();
+        // the line's pieces (the returns to the houses, #2570, run across it)
+        var fences = items.Where(i => Fronts.Contains(i.Kind) && i.At.Y > 494.5f).OrderBy(f => f.At.X).ToList();
         for (int k = 1; k < fences.Count; k++)
         {
             float gap = (fences[k].At.X - fences[k].Length / 2) - (fences[k - 1].At.X + fences[k - 1].Length / 2);
@@ -346,6 +352,91 @@ public sealed class VillageDressingTests
         // one house far off the street: no plot reaches it
         var far = new List<(Building B, Plot Fp)> { House(0, 500, 440) };
         Assert.DoesNotContain(Edged(far, Street(500)), i => Fronts.Contains(i.Kind));
+    }
+
+    // ---- every door reaches its street (#2570) ---------------------------------------------------------------------------------
+
+    [Fact]
+    public void ASideDoorGetsAPathToTheStreetThroughTheEdge()
+    {
+        var houses = BackDoors();
+        // a side door on house 3's east wall (x 365), 1.5 m from its front corner, opening east
+        var doors = new List<EdgeDoor> { new(3, new Vector2(365, 487.5f), new Vector2(1, 0), 0, 1.0f, Vehicle: false, Main: false, Linked: false) };
+        var items = Edged(houses, Street(500), doors);
+        var path = items.Where(i => i.Building == 3 && i.Kind is DressKind.Drive or DressKind.Steps).ToList();
+        Assert.NotEmpty(path);
+        // it runs from just past the stoop (x 365.9) south to the street's edge (z 497), a path's width
+        Assert.All(path, p => Assert.InRange(p.At.X, 365.8f, 366.0f));
+        Assert.All(path, p => Assert.Equal((int)(VillagePlan.PathWidth * 100), p.Variant & 4095));
+        Assert.InRange(path.Sum(p => p.Length), 8f, 9.5f);
+        // the plot edge leaves it a gate
+        Assert.DoesNotContain(items, f => Fronts.Contains(f.Kind) && f.At.Y > 494 && Math.Abs(f.At.X - 365.9f) < f.Length * 0.5f + 0.3f);
+    }
+
+    [Fact]
+    public void AHousesMainDoorGetsAForecourtAndItsPathGoesOnFromIt()
+    {
+        var houses = BackDoors();
+        var doors = new List<EdgeDoor> { new(6, new Vector2(420, 489), new Vector2(0, 1), 0, 1.0f, Vehicle: false, Main: true, Linked: false) };
+        var ways = Edged(houses, Street(500), doors).Where(i => i.Building == 6 && i.Kind == DressKind.Drive).ToList();
+        // the forecourt: 4 m along the facade, 2.2 m out from it, before the door
+        var court = Assert.Single(ways, w => (w.Variant & 4095) == (int)MathF.Round(VillagePlan.ForecourtDepth * 100));
+        Assert.Equal(VillagePlan.ForecourtWidth, court.Length, 3);
+        Assert.Equal(420f, court.At.X, 2);
+        Assert.InRange(court.At.Y, 489.9f, 490.3f);
+        // the path starts at its outer edge
+        var path = ways.Where(w => (w.Variant & 4095) == (int)(VillagePlan.PathWidth * 100)).ToList();
+        Assert.NotEmpty(path);
+        Assert.InRange(path.Min(p => p.At.Y - p.Length * 0.5f), 491.1f, 491.3f);
+    }
+
+    [Fact]
+    public void AForecourtIsNotLaidOnABank()
+    {
+        var houses = BackDoors();
+        var doors = new List<EdgeDoor> { new(6, new Vector2(420, 489), new Vector2(0, 1), 0, 1.0f, Vehicle: false, Main: true, Linked: false) };
+        // the ground falls 25 % toward the street: 0.55 m across a forecourt
+        var input = Input(houses, Street(500)) with { Doors = doors, Ground = p => -(p.Y - 489f) * 0.25f };
+        var items = VillagePlan.Plan(input);
+        Assert.DoesNotContain(items, w => w.Kind == DressKind.Drive && (w.Variant & 4095) == (int)MathF.Round(VillagePlan.ForecourtDepth * 100));
+    }
+
+    [Fact]
+    public void ADoorPathUpABankIsStepsThatCollideAsARamp()
+    {
+        var houses = BackDoors();
+        var doors = new List<EdgeDoor> { new(3, new Vector2(365, 487.5f), new Vector2(1, 0), 0, 1.0f, Vehicle: false, Main: false, Linked: false) };
+        // the ground rises 30 % toward the street
+        var input = Input(houses, Street(500)) with { Doors = doors, Ground = p => (p.Y - 487f) * 0.3f };
+        var steps = VillagePlan.Plan(input).Where(i => i.Building == 3 && i.Kind == DressKind.Steps).ToList();
+        Assert.NotEmpty(steps);
+        Assert.All(steps, s => Assert.NotEqual(0, s.Variant & VillagePlan.StepsRamp));
+        var g = new VillagePieces.Geo { Mesh = false };
+        VillagePieces.Emit(g, steps[0], "VS");
+        Assert.True(g.Faces.Count > 0, "a door's steps should collide");
+        // its ramp climbs from the foot to the top of the flight
+        float rise = (steps[0].Variant & 4095) / 100f;
+        Assert.Equal(steps[0].Y + rise, g.Faces.Max(f => f.Y), 2);
+        // a footpath's steps (no ramp bit) still do not
+        var alley = new VillagePieces.Geo { Mesh = false };
+        VillagePieces.Emit(alley, steps[0] with { Variant = steps[0].Variant & ~VillagePlan.StepsRamp }, "VS");
+        Assert.Empty(alley.Faces);
+    }
+
+    [Fact]
+    public void APlotEdgeStoppingInTheGrassTurnsBackToItsHouse()
+    {
+        // one house alone on the street: its edge runs to where its plot ends and would stop in the grass
+        var house = new List<(Building B, Plot Fp)> { BackDoors()[0] };
+        var items = Edged(house, Street(500), region: DressRegion.Valais);
+        var fences = items.Where(i => Fronts.Contains(i.Kind)).ToList();
+        Assert.NotEmpty(fences);
+        // pieces square to the street (running north to the house, x off the street's line)
+        var returns = fences.Where(f => f.At.Y < 494.5f).ToList();
+        Assert.NotEmpty(returns);
+        // each return reaches to within half a metre of the house's front (z 489) and stays on its plot's side
+        Assert.All(returns, r => Assert.InRange(r.At.Y, 489f, 495.5f));
+        Assert.Contains(returns, r => r.At.Y - r.Length * 0.5f < 489.6f);
     }
 
     // ---- the overhead layer (#2278) ----------------------------------------------------------------------------------------

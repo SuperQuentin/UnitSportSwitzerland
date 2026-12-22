@@ -23,6 +23,9 @@ public static class VillageBuilder
     /// <summary>The plot edges along village streets (#2461), off for a before/after (<c>--noplotedges</c>).</summary>
     public static bool PlotEdges = !Core.CmdArgs.Has("--noplotedges");
 
+    /// <summary>Every door's way to its street, forecourts and plot edges closed to their house (#2570), off for a before/after (<c>--nodoorways</c>).</summary>
+    public static bool DoorWays = !Core.CmdArgs.Has("--nodoorways");
+
     /// <param name="doors">The tile's doors as the chunk build computed them (<c>BuildingFootprint.ComputeDoors</c>, every building's
     /// main door first): the plan takes each house's main door from here and its box from <c>BuildingTypes</c>, so nothing is
     /// worked out twice.</param>
@@ -107,7 +110,7 @@ public static class VillageBuilder
         var edgeDoors = farmsOnly ? [] : doors.Where(d => d.Width > 0).Select(d => new EdgeDoor(d.Index, new Vector2(d.Position.X, d.Position.Z),
             new Vector2(d.Outward.X, d.Outward.Z), d.Position.Y, d.Width, d.Vehicle, d.Slot == 0, d.Link.Kind != LinkKind.None)).ToList();
         return VillagePlan.Plan(new VillagePlan.VillageInput(id, tile, plots, roads, Ground, canton, region)
-            { FarmsOnly = farmsOnly, Fronts = fronts, Overhead = Overhead, Doors = edgeDoors, Edges = PlotEdges,
+            { FarmsOnly = farmsOnly, Fronts = fronts, Overhead = Overhead, Doors = edgeDoors, Edges = PlotEdges, DoorWays = DoorWays,
                 Shapes = boxes.Select(b => b is { } x ? (x.Center, x.AxisU, x.Width, x.Depth) : ((Vector2, Vector2, float, float)?)null).ToList() });
     }
 

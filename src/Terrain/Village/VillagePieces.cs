@@ -155,6 +155,17 @@ public static partial class VillagePieces
             }
         }
 
+        /// <summary>A collision quad in the piece's frame, both windings (a ramp walked on from above).</summary>
+        public void Surface(Vector3 a, Vector3 b, Vector3 c, Vector3 d)
+        {
+            if (!Collision) return;
+            Vector3 A = T * a, B = T * b, C = T * c, D = T * d;
+            Faces.Add(A); Faces.Add(B); Faces.Add(C);
+            Faces.Add(A); Faces.Add(C); Faces.Add(D);
+            Faces.Add(A); Faces.Add(C); Faces.Add(B);
+            Faces.Add(A); Faces.Add(D); Faces.Add(C);
+        }
+
         /// <summary>A solid box for collision, in the piece's frame: a fence's, a wall's, a woodpile's whole block.</summary>
         public void Solid(Vector3 centre, Vector3 size)
         {
@@ -200,7 +211,7 @@ public static partial class VillagePieces
             case DressKind.HayBales: Bales(g, (int)it.Length, it.Variant); break;
             case DressKind.Fountain: Fountain(g); break;
             case DressKind.Linden: Linden(g); break;
-            case DressKind.Steps: Steps(g, it.Length, (it.Variant & 4095) / 100f, (it.Variant >> 12) / 100f); break;
+            case DressKind.Steps: Steps(g, it.Length, (it.Variant & 4095) / 100f, (it.Variant >> 12 & 1023) / 100f, (it.Variant & VillagePlan.StepsRamp) != 0); break;
             case DressKind.RetainingWall: RetainingWall(g, it.Length, (it.Variant & 4095) / 100f, ((it.Variant >> 12) - 2048) / 100f); break;
             case DressKind.Drive: Drive(g, it.Length, it.Variant); break;
             case DressKind.Letterbox: Letterbox(g, it.Variant); break;
@@ -257,9 +268,16 @@ public static partial class VillagePieces
     /// reach 5 cm under the ramp. Only treads and risers, no sides: never a box standing on the path. 4 triangles a step. Not
     /// collided: a walker climbs the ramp under them, at most a riser (15 cm at most on a 45 % path) under the nose.
     /// </summary>
-    private static void Steps(Geo g, float len, float rise, float width)
+    private static void Steps(Geo g, float len, float rise, float width, bool ramp = false)
     {
-        if (!g.Mesh) return;   // nothing collided: the collision pass skips the treads (#2405)
+        // a footpath's steps are not collided (its ramp under them is); a door's steps (#2570) collide as their ramp, the treads'
+        // noses, so a walker climbs them and a car is not stopped by a tread
+        if (ramp && g.Collision)
+        {
+            float h = len * 0.5f, w = width * 0.5f;
+            g.Surface(new Vector3(-h, 0, -w), new Vector3(h, rise, -w), new Vector3(h, rise, w), new Vector3(-h, 0, w));
+        }
+        if (!g.Mesh) return;   // nothing else collided: the collision pass skips the treads (#2405)
         int n = Math.Clamp((int)MathF.Round(len / 0.32f), 1, 64);
         float run = len / n, step = rise / n, hw = width * 0.5f, x0 = -len * 0.5f;
         for (int k = 0; k < n; k++)

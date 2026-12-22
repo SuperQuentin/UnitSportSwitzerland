@@ -126,10 +126,21 @@ public static partial class VillagePlan
                 else if (it.Kind == DressKind.GatePosts)
                     CoverLine(it.At, AlongOf(it.Yaw), it.Length + 0.6f);
 
+            var place = new Dictionary<long, Settlement>();
+            Settlement PlaceOf(Vector2 p)
+            {
+                var key = CoverKey((int)MathF.Floor(p.X / 25f), (int)MathF.Floor(p.Y / 25f));
+                if (!place.TryGetValue(key, out var s)) place[key] = s = VillageSense.Of(map, p);
+                return s;
+            }
+            // the streets and footpaths a door's way may end on (#2570)
+            var ways = new RoadReach(input.Roads, paths: true);
+
             // the gaps: every door whose way out crosses a street's side, with its drive or path to the street
             var gaps = new List<(Vector2 At, float Half, EdgeDoor Door, bool Taken)>();
-            foreach (var d in input.Doors)
+            for (int di = 0; di < input.Doors.Count; di++)
             {
+                var d = input.Doors[di];
                 if (d.Width <= 0 || d.Out.LengthSquared() < 1e-4f) continue;
                 var o = d.Out.Normalized();
                 if (Trace(d.At, o, FenceToRoad) is not { } t || t < 0.5f) continue;
@@ -142,16 +153,14 @@ public static partial class VillagePlan
                 bool path = !d.Vehicle && d.Main && Edged(d.Building);
                 if (!drive && !path) continue;
                 if (Trace(d.At, o, 0f) is not { } reach || reach < 1f) continue;
-                Strip(d, o, reach, drive ? DriveWidth : PathWidth, drive && U(d.Building, SaltDrive) < 0.45f);
+                bool asphalt = drive ? U(d.Building, SaltDrive) < 0.45f : input.DoorWays && U(d.Building, SaltDrive) < 0.3f;
+                // a house's main door gets its forecourt (#2570), the path going on from its outer edge
+                float start = input.DoorWays && path && PlaceOf(d.At) != Settlement.Town && Forecourt(d, o, asphalt, ways) ? ForecourtDepth : 0.6f;
+                Strip(d, o, reach, drive ? DriveWidth : PathWidth, asphalt, start);
+                _served.Add(di);
             }
-
-            var place = new Dictionary<long, Settlement>();
-            Settlement PlaceOf(Vector2 p)
-            {
-                var key = CoverKey((int)MathF.Floor(p.X / 25f), (int)MathF.Floor(p.Y / 25f));
-                if (!place.TryGetValue(key, out var s)) place[key] = s = VillageSense.Of(map, p);
-                return s;
-            }
+            // every other village door a way to its nearest street or footpath (#2570)
+            if (input.DoorWays) Ways(gaps, PlaceOf, ways);
             // the gaps on the cover's lattice (a gap's half-width plus its margin stays under a cell)
             var gapCells = new Dictionary<long, List<int>>();
             for (int i = 0; i < gaps.Count; i++)
@@ -172,6 +181,7 @@ public static partial class VillagePlan
             }
 
             var runEnds = new List<Vector2>();
+            var endsOf = new List<(Vector2 P, int Owner, Vector2 Away)>();
             foreach (var s in input.Roads.Segments)
             {
                 if (!EdgedClass(s.Class) || (s.Flags & (RoadFlags.Tunnel | RoadFlags.Bridge)) != 0) continue;
@@ -215,7 +225,7 @@ public static partial class VillagePlan
                             // a run may be short where it goes on from the previous piece's (a bend's pieces are short)
                             if (owner >= 0 && (to - from >= EdgeMinRun || (goesOn != null && from == 0 && to > 0)))
                             {
-                                EdgeRun(owner, a + outward * off, dir, from, to, outward, runEnds);
+                                EdgeRun(owner, a + outward * off, dir, from, to, outward, runEnds, endsOf);
                                 if (q > steps) ends = a + outward * off + dir * to;
                             }
                             owner = who; from = to = t;
@@ -248,6 +258,8 @@ public static partial class VillagePlan
                         items.Add(new DressItem(DressKind.Letterbox, l, G(l), YawOf(o), 0, (int)(H(owner, SaltLetterbox) >> 8 & 3), owner));
                 }
             }
+            // a plot edge stopping in the grass turns back to its house (#2570)
+            if (input.DoorWays) Returns(endsOf, gaps);
         }
 
         private readonly List<int> _near = new();
@@ -382,21 +394,24 @@ public static partial class VillagePlan
             return variant;
         }
 
-        private void EdgeRun(int owner, Vector2 origin, Vector2 dir, float from, float to, Vector2 outward, List<Vector2> ends)
+        private void EdgeRun(int owner, Vector2 origin, Vector2 dir, float from, float to, Vector2 outward, List<Vector2> ends,
+            List<(Vector2 P, int Owner, Vector2 Away)> endsOf)
         {
             if (FrontKind(input.Region, U(owner, SaltFront)) is not { } k) return;
             // the pieces face the street (their +Z away from the plot)
             Run(k, origin, dir, from, to, -outward, FrontVariant(owner, k));
             ends.Add(origin + dir * from);
             ends.Add(origin + dir * to);
+            endsOf.Add((origin + dir * from, owner, -dir));
+            endsOf.Add((origin + dir * to, owner, dir));
             CoverLine(origin + dir * ((from + to) * 0.5f), dir, to - from);
         }
 
         /// <summary>A drive or a path from a door straight out to the street's edge, in pieces of at most 2 m each on its own ground.</summary>
-        private void Strip(EdgeDoor d, Vector2 o, float reach, float width, bool asphalt)
+        private void Strip(EdgeDoor d, Vector2 o, float reach, float width, bool asphalt, float start = 0.6f)
         {
-            // from just outside the stoop to the street's edge, the drive's +X running out
-            float start = 0.6f, len = reach - start;
+            // from just outside the stoop (or the forecourt's edge) to the street's edge, the drive's +X running out
+            float len = reach - start;
             if (len < 0.8f) return;
             int n = Math.Max(1, (int)MathF.Ceiling(len / 2f));
             float piece = len / n;
@@ -411,6 +426,8 @@ public static partial class VillagePlan
                 var c = (p0 + p1) * 0.5f;
                 if (boxes.Near(c, 0.2f) >= 0) continue;
                 items.Add(new DressItem(DressKind.Drive, c, (y0 + y1) * 0.5f, YawOf(along), piece, DriveVariant(width, y1 - y0, asphalt), d.Building));
+                _waySamples.Add(p0);
+                _waySamples.Add(c);
             }
         }
     }
