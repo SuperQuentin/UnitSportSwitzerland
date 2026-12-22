@@ -16,7 +16,7 @@ namespace UnitSport.Interiors;
 public static partial class InteriorGenerator
 {
     /// <summary>Bumped when these rules change, so stored plans of the convention's buildings are planned again.</summary>
-    public const int ConRules = 7;
+    public const int ConRules = 8;
 
     /// <summary>How far in from a street door a lounge is kept clear of furniture, m: people coming in spread out there.</summary>
     private const float ConWayIn = 4.5f;
@@ -63,7 +63,7 @@ public static partial class InteriorGenerator
         {
             var st = l.Furniture[^1];
             var (fx, fz) = Facing(st.Turns);
-            float across = st.Turns % 2 == 0 ? st.W : st.D, depth = st.Turns % 2 == 0 ? st.D : st.W;
+            float across = st.W, depth = st.D;   // the piece's own, whichever way it faces
             // the stage's front: a clear strip 4 m deep and a metre wider than the stage, for the contest and the show
             float cx = st.X + fx * (depth / 2 + 2.0f), cz = st.Z + fz * (depth / 2 + 2.0f);
             // by the turns, not fx != 0: sin(pi) is 1e-16, and a stage on the back wall had an apron 4 m wide instead of the stage's width and a metre
@@ -98,6 +98,18 @@ public static partial class InteriorGenerator
         }
         for (int i = 0; i < 6; i++) TryPlace(l, f, r, new Piece(FurnitureType.Bench, 1.6f, 0.5f, 0.45f, true), placed, blocked, rng, [Side.Left, Side.Right, Side.Front]);
         for (int i = 0; i < 3; i++) TryPlace(l, f, r, new Piece(FurnitureType.Plant, 0.5f, 0.5f, 1.4f, true), placed, blocked, rng);
+    }
+
+    /// <summary>
+    /// A ballroom alone, furnished as in a hotel (checks and pictures without tiles): the real hotel's is 22.5 x 11.1 m and 6.7 m high with its stage at one end, facing
+    /// along the room, where every hotel the checks plan from a box has it on the back wall.
+    /// </summary>
+    public static InteriorLayout BallroomAlone(float width, float depth, float clear)
+    {
+        var room = new RoomPlan { X0 = -width / 2, Z0 = -depth / 2, X1 = width / 2, Z1 = depth / 2, Type = RoomType.Ballroom, Clear = clear };
+        var l = new InteriorLayout { Key = "0_0_0", Type = BuildingType.ConHotel, Width = width, Depth = depth, StoreyHeight = clear + Slab, Floors = [new FloorPlan { Rooms = [room] }] };
+        ConBallroom(l, 0, room, [], [], new Random(1));
+        return l;
     }
 
     /// <summary>The ground floor's rooms the public walks, which show the way out with exit signs.</summary>
@@ -279,7 +291,7 @@ public static class ConPlaces
                         {
                             // the stage's front, where it is watched from: 3 m out
                             float fx = MathF.Sin(stage.Turns * MathF.PI / 2), fz = MathF.Cos(stage.Turns * MathF.PI / 2);
-                            float depth = stage.Turns % 2 == 0 ? stage.D : stage.W;
+                            float depth = stage.D;
                             Once(spots, "stage", f, stage.X + fx * (depth / 2 + 3f), stage.Z + fz * (depth / 2 + 3f));
                         }
                         break;

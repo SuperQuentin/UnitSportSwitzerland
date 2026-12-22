@@ -19,7 +19,7 @@ public class FurconStageTests
     [InlineData(3)]
     public void The_stage_frame_round_trips_and_the_front_faces_the_way_it_says(int turns)
     {
-        var g = StageGeo.Of(12f, 7f, turns % 2 == 0 ? 8f : 4f, turns % 2 == 0 ? 4f : 8f, turns, 0.5f);
+        var g = StageGeo.Of(12f, 7f, 8f, 4f, turns, 0.5f);
         var (px, pz) = g.ToPlan(1.5f, 2.5f);
         var (lx, lz) = g.ToLocal(px, pz);
         Assert.Equal(1.5f, lx, 3);
@@ -31,6 +31,10 @@ public class FurconStageTests
         Assert.Equal(7f + fz * 3f, front.Z, 3);
         Assert.Equal(8f, g.Across);
         Assert.Equal(4f, g.Depth);
+        // the puppet booth stands on the deck, whichever way the stage faces: 1 m from its back edge
+        var booth = g.Booth;
+        Assert.Equal(12f - fx * 1f, booth.X, 3);
+        Assert.Equal(7f - fz * 1f, booth.Z, 3);
     }
 
     [Fact]
@@ -325,6 +329,44 @@ public class FurconStageTests
         Assert.Equal(20, PartyRules.CrowdSize(250));
         Assert.Equal(4, StageGeo.HeadXs(8f).Length);
         Assert.Equal(2, StageGeo.HeadXs(4f).Length);
+    }
+
+    [Fact]
+    public void The_ballrooms_songs_start_from_their_beginning_and_follow_one_another()
+    {
+        const int house = 7;
+        double Length(int id) => id switch { house => 120, 1 => 60, 2 => 200, _ => 0 };
+        var m = new StageMusic();
+        // sign-ups: silent
+        Assert.False(m.Step(false, 1000, double.NaN, house, Length));
+        Assert.Equal(-1, m.Song);
+        // a turn: from its beginning, on the turn's own start, and to its end
+        Assert.True(m.Step(true, 1100, 1099.5, house, Length));
+        Assert.Equal((house, 1099.5), (m.Song, m.Start));
+        for (double t = 1101; t < 1099.5 + ContestRules.TurnSeconds + ContestRules.BreakSeconds; t++) Assert.False(m.Step(true, t, 1099.5, house, Length), "the song lasts the turn");
+        // the next turn: from the beginning again, a queued song first
+        Assert.True(m.Queue(2, 200));
+        Assert.False(m.Queue(2, 200), "it waits already");
+        Assert.False(m.Queue(house, 120), "it is on");
+        Assert.False(m.Queue(3, 20), "too short for a turn");
+        Assert.True(m.Step(true, 1149, 1149, house, Length));
+        Assert.Equal((2, 1149.0), (m.Song, m.Start));
+        Assert.Empty(m.Queued);
+        Assert.True(m.Step(false, 1200, double.NaN, house, Length));
+        Assert.Equal(-1, m.Song);
+        // a party: one after the other without a gap; a song that is gone is passed over
+        Assert.True(m.Step(true, 2000, double.NaN, house, Length));
+        Assert.True(m.Queue(9, 100));
+        Assert.True(m.Queue(1, 60));
+        Assert.False(m.Step(true, 2119, double.NaN, house, Length));
+        Assert.True(m.Step(true, 2120.8, double.NaN, house, Length));
+        Assert.Equal((1, 2120.0), (m.Song, m.Start));
+        Assert.True(m.Step(true, 2180.5, double.NaN, house, Length));
+        Assert.Equal((house, 2180.0), (m.Song, m.Start));
+        // no song known at all: silent
+        var none = new StageMusic();
+        Assert.False(none.Step(true, 1, double.NaN, -1, Length));
+        Assert.Equal(-1, none.Song);
     }
 
     [Fact]

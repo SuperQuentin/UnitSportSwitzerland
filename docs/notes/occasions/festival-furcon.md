@@ -458,3 +458,11 @@ The `furcon-real-*` scenarios start on the station square (`FurconPlaces.SquareO
   ballroom, dining, bar, den, lounge, conference), over the doorway that is the fewest rooms from a street door: following them leads out. Placed last, on the wall over
   the doorway, they take no floor. No door of the plan is shut: a street door the plan does not open is left out of the building (see "Street doors"), so there is no
   shut exit to mark; upper floors have none (nothing of the programme is there). `--furconinside` fails on a street door or a public room without one.
+
+## The stage, playtest of 22 Dec 2026 (session `20261222_224656`)
+
+- **The puppets** (note 8, "I see no puppet"): the show ran, its booth stood 0.8 m behind the ballroom's wall. A furniture piece's `W` and `D` are its **own** width and depth
+  whichever way it is turned; `StageGeo.Of`, `ConBallroom` (the apron) and `ConPlaces` (the stage's front) swapped them for a stage turned 1 or 3, as the real hotel's is (every
+  hotel the checks plan from a box has it at the back wall). The light bar, the sign-up stand, the spotlight and `OnStage` were off with it. `ConRules` 8: stored plans are planned again.
+  Checks: `--furconinside` (every mesh of the stage node in the room, the booth on the deck) and `--furconstage` (in sight before, during, after, and for a room built in the
+  middle of the show) both use `InteriorGenerator.BallroomAlone`, a ballroom of the real one's size with its stage at the end; pictures with `--furconphoto --pturned`.

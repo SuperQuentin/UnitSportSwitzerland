@@ -4,8 +4,8 @@ namespace UnitSport.Occasions.Festivals.Furcon;
 
 /// <summary>
 /// Where the ballroom's main stage and its dressing stand, worked out from the stage piece of a plan (#2342, phase 4). The plan's frame is x, z in
-/// metres; a piece's <c>Turns</c> (quarter turns) says which way its front faces, <c>W</c> and <c>D</c> are its extents along the plan's x and z
-/// (so a stage facing sideways has them swapped, as <c>ConPlaces</c> reads them). The stage's own frame: <c>lx</c> across (the audience's right
+/// metres; a piece's <c>Turns</c> (quarter turns) says which way its front faces, <c>W</c> and <c>D</c> are its own width and depth whichever way it
+/// faces, as for all furniture. The stage's own frame: <c>lx</c> across (the audience's right
 /// is +lx), <c>lz</c> towards the audience, the origin its middle. A pure reading, so the server (which holds the stored plan) and every client agree.
 /// </summary>
 public readonly record struct StageGeo(float X, float Z, float Across, float Depth, int Turns, float Height)
@@ -13,12 +13,11 @@ public readonly record struct StageGeo(float X, float Z, float Across, float Dep
     /// <summary>The apron the generator keeps clear before the stage: the contest's and the dancers' floor, m deep.</summary>
     public const float Apron = 4f;
 
-    /// <summary>The stage as <c>ConPlaces</c> reads its piece: <paramref name="w"/> and <paramref name="d"/> along the plan's x and z.</summary>
-    public static StageGeo Of(float x, float z, float w, float d, int turns, float height)
-    {
-        bool even = turns % 2 == 0;
-        return new StageGeo(x, z, even ? w : d, even ? d : w, ((turns % 4) + 4) % 4, height);
-    }
+    /// <summary>
+    /// The stage of its piece: <paramref name="w"/> across and <paramref name="d"/> deep, whichever way it is turned. They used to be swapped for a stage facing
+    /// sideways (the real hotel's): its puppet booth stood 0.8 m behind the ballroom's wall (playtest of 22 Dec 2026, note 8), its lights on a 4 m bar.
+    /// </summary>
+    public static StageGeo Of(float x, float z, float w, float d, int turns, float height) => new(x, z, w, d, ((turns % 4) + 4) % 4, height);
 
     private double Theta => Turns * Math.PI / 2;
 
@@ -351,6 +350,87 @@ public sealed class ContestRun
         Phase = ContestPhase.Closed;
         Contestants.Clear();
         Turn = -1;
+    }
+}
+
+/// <summary>
+/// Which song the ballroom plays since when (#2342, playtest of 22 Dec 2026, note 6): the server's, pure, on the clock the caller passes. Songs follow one
+/// another at a party; a contest turn starts one from its beginning, on the turn's own start. It used to be one loop counted from the clock's zero, so a turn
+/// began wherever that loop happened to be, near its end as often as not.
+/// </summary>
+public sealed class StageMusic
+{
+    /// <summary>The most songs that wait, and the shortest that may, s: one lasts a contest turn and its changeover.</summary>
+    public const int MaxQueued = 5;
+    public const double Shortest = ContestRules.TurnSeconds + ContestRules.BreakSeconds;
+
+    private readonly List<int> _queue = [];
+    private double _turn = double.NaN;
+
+    /// <summary>The song on, or -1 while silent.</summary>
+    public int Song { get; private set; } = -1;
+
+    /// <summary>When it started (the caller's clock).</summary>
+    public double Start { get; private set; }
+
+    public IReadOnlyCollection<int> Queued => _queue;
+
+    /// <summary>Puts a song of this length next; false when it is too short, on or waiting already, or the queue is full.</summary>
+    public bool Queue(int song, double length)
+    {
+        if (length < Shortest || song == Song || _queue.Contains(song) || _queue.Count >= MaxQueued) return false;
+        _queue.Add(song);
+        return true;
+    }
+
+    /// <summary>
+    /// Advances to <paramref name="now"/>; true when the song or its start changed. <paramref name="turnStart"/> is the contest turn's on, or NaN;
+    /// <paramref name="house"/> plays when nothing waits (-1: none known); <paramref name="length"/> is a song's, 0 for one that is gone.
+    /// </summary>
+    public bool Step(bool wanted, double now, double turnStart, int house, Func<int, double> length)
+    {
+        if (!wanted)
+        {
+            _turn = double.NaN;
+            if (Song < 0) return false;
+            Song = -1;
+            Start = 0;
+            return true;
+        }
+        if (!double.IsNaN(turnStart) && turnStart != _turn)
+        {
+            _turn = turnStart;
+            return Play(turnStart);
+        }
+        if (Song < 0) return Play(now);
+        double end = Start + length(Song);
+        // the next song follows on the beat the last one ended, unless that is long past (a clock that jumped)
+        return now >= end && Play(now - end < 3 ? end : now);
+
+        bool Play(double at)
+        {
+            int before = Song, next = house;
+            while (_queue.Count > 0)
+            {
+                int q = _queue[0];
+                _queue.RemoveAt(0);
+                if (length(q) <= 0) continue;
+                next = q;
+                break;
+            }
+            if (next < 0 || length(next) <= 0) { Song = -1; Start = 0; return before >= 0; }
+            Song = next;
+            Start = at;
+            return true;
+        }
+    }
+
+    public void Clear()
+    {
+        _queue.Clear();
+        _turn = double.NaN;
+        Song = -1;
+        Start = 0;
     }
 }
 
