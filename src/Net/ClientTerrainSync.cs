@@ -585,7 +585,8 @@ public sealed partial class ClientTerrainSync : Node
     /// origin must be this copy's starting one. That is no longer about precision (positions on
     /// the wire are LV95, #185) but about identity: an index from another server lists real tiles
     /// this one may not have, and merged they replace the generated ground with tiles that never
-    /// arrive (a stale loopback index left the spawn with no ground at all).
+    /// arrive (a stale loopback index left the spawn with no ground at all). Nor one in another height
+    /// format than the local map's (#2595).
     /// </summary>
     /// <returns>How many tiles the cached index added.</returns>
     public static int MergeCachedIndex(ChunkManager chunks, WorldOrigin origin)
@@ -595,11 +596,13 @@ public sealed partial class ClientTerrainSync : Node
             string path = Path.Combine(Core.TerrainPaths.FindCacheDir(), CachedIndexFile);
             if (!File.Exists(path)) return 0;
 
-            // The format is adopted only for this world's index: another world's must not flip the decoder.
-            var manifest = TerrainManifest.ReadForOrigin(File.ReadAllText(path), origin.E, origin.N);
+            // The format is adopted only for an index that is kept: an ignored one must not flip the decoder.
+            // Nothing is merged yet here, so the tiles known are the local map's.
+            var manifest = TerrainManifest.ReadForOrigin(File.ReadAllText(path), origin.E, origin.N,
+                chunks.AvailableTileCount > 0, out string? ignored);
             if (manifest == null)
             {
-                GD.PushWarning("[stream] cached server index is from another world (another origin); ignored");
+                GD.PushWarning($"[stream] cached server index ignored: {ignored}");
                 return 0;
             }
 
