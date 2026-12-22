@@ -218,6 +218,9 @@ public sealed class GameSettings
     /// </summary>
     public int ConcertScreenWidth { get; set; } = 512;
 
+    /// <summary>The video mixer effects on the concert screens' camera picture (#2597): 0 off, 1 gentle only, 2 all (<c>Concert.ScreenFxLevel</c>).</summary>
+    public int ConcertScreenFx { get; set; } = 2;
+
     /// <summary>
     /// How sharp a cinema hall's video is decoded on this machine (#1319, <see cref="Interiors.CinemaVideo.DecodeSize"/>):
     /// 480p, 720p or 1080p sources. Only what this machine decodes itself; through the server it stays the relay's.
@@ -1004,6 +1007,7 @@ public sealed class GameSettings
         CommitBudgetMs = Math.Clamp(CommitBudgetMs, 1, 16);
         CacheGb = Math.Clamp(CacheGb, 0.1f, 20f);
         RenderScale = Math.Clamp(RenderScale, MinRenderScale, MaxRenderScale);
+        ConcertScreenFx = Math.Clamp(ConcertScreenFx, 0, 2);
         ConcertScreenWidth = ConcertScreenWidth switch { <= 384 => 256, <= 768 => 512, _ => 1024 };
         VrMsaa = VrMsaa switch { <= 0 => 0, <= 2 => 2, <= 4 => 4, _ => 8 };
         VrRenderScale = Math.Clamp(VrRenderScale, MinVrRenderScale, MaxVrRenderScale);
