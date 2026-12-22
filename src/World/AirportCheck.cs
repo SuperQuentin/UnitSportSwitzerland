@@ -43,12 +43,15 @@ public partial class AirportCheck : Node
 
     private async Task Seconds(double s) => await ToSignal(GetTree().CreateTimer(s), SceneTreeTimer.SignalName.Timeout);
 
+    /// <summary>Until the condition holds, at most this long on both clocks: a starved machine passes 20 s in under 2 s of game time,
+    /// and the stands' review (stairs docked) runs every 3 s of game time (#2580).</summary>
     private async Task<bool> Until(System.Func<bool> condition, double seconds)
     {
         ulong end = Time.GetTicksMsec() + (ulong)(seconds * 1000);
+        double gameEnd = GameClock.Now + seconds;
         while (!condition())
         {
-            if (Time.GetTicksMsec() > end) return false;
+            if (Time.GetTicksMsec() > end && GameClock.Now > gameEnd) return false;
             await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
         }
         return true;
