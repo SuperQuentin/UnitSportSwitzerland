@@ -205,14 +205,31 @@ public partial class PaintNetProbe
         IEnumerable<Vector2> Start() => Pm.Arena!.ToLocal(Me!.GlobalPosition).X > 5f ? fromEast.Concat(around) : around;
         async Task To(float dx, float yaw, bool first = false) { await Walk((first ? Start() : Array.Empty<Vector2>()).Append(new Vector2(x0 + dx, zOf)).ToArray(), yaw); }
         var shots = new List<Image>();
-        async Task Shot(string stage, string who, bool marmot = false)
+        async Task Shot(string stage, string who, bool marmot = false, bool close = false)
         {
             Expect(await Heard("Y", stage, 90) && await Heard("D", stage, 90), $"Y and D stand for {stage}");
             await Frames2(20);
             bool Drawn(long p) => Pm.ShownOf(S!.Find(p)!.Slot) is { } shown && (marmot ? shown.Marmot : shown.Figure);
             Expect(await Until(() => Drawn(yPeer) && Drawn(PeerOf("D")), 10), $"both are drawn at {stage}");
             await Frames2(10);
+            // a close shot from a camera of its own, behind the two, so the player's own body is in front of neither
+            Camera3D? mine = null, own = null;
+            if (close)
+            {
+                await Until(() => false, 1.0);   // the dive's spray settles
+                var mid = (Pm.Arena!.ToLocal(BodyOf(yPeer)!.GlobalPosition) + Pm.Arena.ToLocal(BodyOf(PeerOf("D"))!.GlobalPosition)) / 2f;
+                var eye = mid + (marmot ? new Vector3(-1.5f, 1.0f, 0f) : new Vector3(-2.2f, 1.4f, 0f));
+                var at = mid + new Vector3(0f, marmot ? 0.25f : 0.95f, 0f);
+                var forward = (Pm.Arena.ToGlobal(at) - Pm.Arena.ToGlobal(eye)).Normalized();
+                mine = GetViewport().GetCamera3D();
+                own = new Camera3D { Environment = ArenaNode.Sky(), Fov = 65f };
+                Pm.Arena.AddChild(own);
+                own.GlobalTransform = new Transform3D(Basis.LookingAt(forward, Vector3.Up), Pm.Arena.ToGlobal(eye));
+                own.MakeCurrent();
+                await Frames2(10);
+            }
             shots.Add(GetViewport().GetTexture().GetImage());
+            if (own != null) { mine!.MakeCurrent(); own.QueueFree(); }
             Say(who);
         }
         if (cam)
@@ -223,9 +240,8 @@ public partial class PaintNetProbe
             await Shot("lu_front25", "lu_next2");
             await Shot("lu_back25", "lu_next3");
             await Shot("lu_back8", "lu_next4");
-            await Shot("lu_close", "lu_next5");   // both teams from behind, close: orange left, blue right
-            Aim(East, pitch: -0.3f);
-            await Shot("lu_marmots", "lu_done", marmot: true);   // both teams as marmots, side on
+            await Shot("lu_close", "lu_next5", close: true);   // both teams from behind, close: orange left, blue right
+            await Shot("lu_marmots", "lu_done", marmot: true, close: true);   // both teams as marmots, side on
             int w = shots[0].GetWidth(), h = shots[0].GetHeight();
             var all = Image.CreateEmpty(w * 2, h * 2, false, shots[0].GetFormat());
             for (int i = 0; i < 4; i++) all.BlitRect(shots[i], new Rect2I(0, 0, w, h), new Vector2I(i % 2 * w, i / 2 * h));
@@ -392,6 +408,8 @@ public partial class PaintNetProbe
             Expect(await Until(() => Play.Vitals.Alive, 30), "Z comes back");
             Expect(Play.Vitals.Protected > 0f, "protected");
             Say("backup");
+            // no step before D has finished watching it come back: a walk would read as a glide
+            Expect(await Heard("D", "glideok", 90), "D watched Z come back");
         }
         else
         {

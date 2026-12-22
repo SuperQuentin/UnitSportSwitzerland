@@ -191,9 +191,11 @@ mkdir -p "$OUT/paint_match"
 tc_server 1500 120 "$A8" --server --port $P8 $WORLD --systems network --admin-password ptpw --paintmatch --paintmin 2
 LAGARG=(); [ -n "${LAG:-}" ] && LAGARG=(--paintlag "$LAG")
 if [ -n "${PICS:-}" ]; then PIC_ARG="--paintshots"; SPEED=(); else PIC_ARG=""; SPEED=(--checkspeed ${CHECKSPEED:-4}); fi
+rm -f "$OUT/paintcheck_Y.log"
 mclient() { tc_client 1400 "$OUT/paintcheck_$1.log" --connect 127.0.0.1:$P8 --name "Paint$1" $WORLD $CLIENT ${LAGARG[@]+"${LAGARG[@]}"} ${SPEED[@]+"${SPEED[@]}"} $PIC_ARG ${STAMP_SLACK:+--stampslack $STAMP_SLACK} --paintnet "$1"; }
 if [ -n "${PICS:-}" ]; then
   TC_ENGINE_ARGS="--resolution 1280x720" tc_client 1400 "$OUT/paintcheck_Y.log" --windowed --connect 127.0.0.1:$P8 --name PaintY --render-scale 1 $WORLD --systems network,physics,ui,sky ${LAGARG[@]+"${LAGARG[@]}"} --paintshots --paintnet Y & MY=$!
+  until grep -aq "Y\] say ready" "$OUT/paintcheck_Y.log" || ! kill -0 $MY 2>/dev/null; do sleep 2; done   # the others' "ready" is lost on a Y still loading
 else
   mclient Y & MY=$!
 fi
