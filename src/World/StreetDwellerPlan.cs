@@ -319,7 +319,7 @@ public static class StreetDwellerPlan
         var right = new Vector3(o.Z, 0, -o.X);
         var cls = map.At(d.Position.X, d.Position.Z);
         uint key = Key(d.Position.X, d.Position.Z, 0xD0E5u);
-        // a barn's door (S32): a farmer out in the yard befside it, at its fside, looking over the yard
+        // a barn's door (S32): a farmer out in the yard beside it, looking over the yard
         if (d.Kind == BuildingKind.Agricultural)
         {
             if (ClassScale(DwellerKind.Farm, cls) is var fs and > 0 && Unit(key, 11) < FarmShare)
@@ -337,7 +337,7 @@ public static class StreetDwellerPlan
             return;
         }
         if (d.Vehicle) return;
-        // a village house's door (S32): someone out at it, bedside the step, looking down the lane
+        // a village house's door (S32): someone out at it, beside the step, looking down the lane
         if (!d.Shop && d.Kind is BuildingKind.House or BuildingKind.Apartment && ClassScale(DwellerKind.Doorstep, cls) is var ds and > 0
             && Unit(key, 9) < DoorstepShare)
         {
