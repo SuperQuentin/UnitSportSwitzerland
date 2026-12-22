@@ -93,6 +93,30 @@ public sealed class TwoWayLeftTurnLaneTests
         }
     }
 
+    /// <summary>
+    /// No line through a junction for a through movement on Ontario tiles (#2516, the user's rule: dashed guides only between two
+    /// lanes of one turn; OTM Book 11 s. 3.4 pp. 35, 39, 41): no edge guides across a side street's mouth, no centre line carried
+    /// through it, no guide between two through lanes, past a pocket or along a widened lane. What is left is the turns' pairs,
+    /// and a turn's guide bends.
+    /// </summary>
+    [Fact]
+    public void Ontario_junctions_keep_only_the_guides_of_turns()
+    {
+        var guides = OntarioBikePaintTests.OntarioTiles().SelectMany(t => t.Paint)
+            .Where(p => p.Transition is null && p.Segment is null && p.Type == PaintType.WhiteDashed && p.Dash == 1f && p.Gap == 1f).ToList();
+        Assert.NotEmpty(guides);   // ON-J33's two left lanes (#2441)
+        static double Bend(float[] v)
+        {
+            int n = v.Length / 3;
+            double a0 = Math.Atan2(v[5] - v[2], v[3] - v[0]), a1 = Math.Atan2(v[^1] - v[^4], v[^3] - v[^6]);
+            double d = Math.Abs(a1 - a0) * 180 / Math.PI;
+            return n < 3 ? 0 : Math.Min(d, 360 - d);
+        }
+        var straight = guides.Where(p => Bend(p.Vertices) < 30).ToList();
+        Assert.True(straight.Count == 0, $"{straight.Count} of {guides.Count} guides run straight through: "
+            + string.Join("; ", straight.Take(8).Select(p => $"{p.Vertices[0]:0},{p.Vertices[2]:0} -> {p.Vertices[^3]:0},{p.Vertices[^1]:0}")));
+    }
+
     [Fact]
     public void The_test_regions_Ontario_zone_has_the_case()
     {
