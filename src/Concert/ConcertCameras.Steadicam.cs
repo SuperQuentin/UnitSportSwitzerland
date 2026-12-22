@@ -82,6 +82,10 @@ public partial class ConcertCameras
             _reach.Add(Math.Clamp(reach - 0.3f, 0f, 1f));
         }
         int n = 0;
+        // an end stage's four roof towers stand on the deck (StagePlan.BuildEnd)
+        if (!_plan.Round)
+            for (int i = 0; i < 4; i++)
+                _keep[n++] = new Keepout(new System.Numerics.Vector2(i < 2 ? _deck.X0 + 0.5f : _deck.X1 - 0.5f, i % 2 == 0 ? -1f : _deck.Z0 + 0.8f), 0.8f);
         for (int i = 0; i < marks.Count && n < _keep.Length; i++)
             _keep[n++] = new Keepout(OnDeck(marks[i]), SteadicamPlan.Clear + _reach[i]);
         foreach (var other in _carried)

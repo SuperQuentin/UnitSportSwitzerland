@@ -135,7 +135,8 @@ public sealed class CameraRig
     /// <summary>Where the lens is for the current state.</summary>
     public Vector3 Position => Kind switch
     {
-        RigKind.Rail => A.Lerp(B, Mathf.Clamp(S, 0f, 1f)),
+        // a hair past an end is the buffer a dolly gives into: cut off there, a follower's last creep would stop dead
+        RigKind.Rail => A.Lerp(B, Mathf.Clamp(S, -0.02f, 1.02f)),
         RigKind.Jib => JibHead(),
         RigKind.Fixed => A,
         RigKind.Head => Mount.Origin,

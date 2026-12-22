@@ -420,10 +420,11 @@ public partial class ConcertCamProbe : Node
         foreach (var (rig, name) in new[] { (5, "working"), (11, "waiting") })
         {
             var r = cams.Rigs[rig];
-            var fwd = -r.Basis.Z with { Y = 0 };
-            var side = fwd.Cross(Vector3.Up).Normalized();
-            var at = r.Position - fwd.Normalized() * 0.4f + Vector3.Down * 0.5f;
-            foreach (var (from, view) in new[] { (side * 2.6f, "side"), (fwd.Normalized() * 2f + side * 1.6f, "front") })
+            var at = r.Position + r.Basis.Z * 0.4f + Vector3.Down * 0.5f;
+            var inward = (cams.LeadAt - r.Position) with { Y = 0 };
+            inward = inward.Normalized();
+            var across = inward.Cross(Vector3.Up);
+            foreach (var (from, view) in new[] { (inward * 2.6f + across * 1.2f + Vector3.Up * 0.6f, "side"), (inward * 1.5f - across * 2.2f + Vector3.Up * 0.3f, "front") })
             {
                 eye.Transform = new Transform3D(Basis.Identity, at + from + Vector3.Up * 0.4f).LookingAt(at, Vector3.Up);
                 await Frames(4);

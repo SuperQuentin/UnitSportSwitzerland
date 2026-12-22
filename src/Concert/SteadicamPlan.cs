@@ -33,7 +33,7 @@ public static class SteadicamPlan
 
     /// <summary>A downstage corner, where one waits low and out of the way: <paramref name="side"/> -1 stage left, 1 right.</summary>
     public static SteadicamMark Corner(DeckRect deck, float side) =>
-        new(deck.Inside(new Vector2(side < 0 ? deck.X0 : deck.X1, deck.Z1), Edge + 0.2f), Low);
+        new(deck.Inside(new Vector2(side < 0 ? deck.X0 + 2.2f : deck.X1 - 2.2f, deck.Z1), Edge + 0.2f), Low);
 
     /// <summary>Whether they must be on their way to a mark <paramref name="way"/> m away, wanted in <paramref name="due"/> s.</summary>
     public static bool Departs(float way, float due) => due <= way / Walk + Walk / Accel + Early;
@@ -80,7 +80,7 @@ public static class SteadicamPlan
 public sealed class SteadicamWalker
 {
     /// <summary>The most things on a deck it walks round.</summary>
-    public const int MaxKeepouts = 12;
+    public const int MaxKeepouts = 16;
     private const int Points = 8, Nodes = 2 + MaxKeepouts * Points;
 
     private readonly Vector2[] _node = new Vector2[Nodes];

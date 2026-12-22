@@ -255,7 +255,7 @@ public static class ShotGrammar
             case Technique.Roll: m.Roll = side * sweep * 0.55f; break;
             case Technique.Handheld: m.AimX = 0.025f * (Wave(5.3) + 0.6f * Wave(8.9, 1f)); m.AimY = 0.02f * (Wave(6.7, 2f) + 0.5f * Wave(11.3)); m.Roll = 0.012f * Wave(3.1); break;
             case Technique.Wandering: m.AimX = 0.12f * Wave(0.7); m.AimY = 0.08f * Wave(0.9, 1.7f); m.Slide = 0.6f * Wave(0.4, 0.5f); break;
-            case Technique.Gesture: m.View = 0.7f; m.AimY = -0.45f; break;
+            case Technique.Gesture: m.View = 0.8f; m.AimY = -0.22f; break;
             case Technique.Aerial: m.Height = 10f; m.View = 1.2f; break;
             case Technique.Fpv: m.Slide = side * sweep * 24f; m.Push = 0.3f * s; m.Roll = side * 0.25f * MathF.Sin(MathF.PI * p); break;
             case Technique.Wide: m.View = 1.15f; break;

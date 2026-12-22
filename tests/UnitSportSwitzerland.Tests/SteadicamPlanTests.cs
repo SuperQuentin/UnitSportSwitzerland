@@ -94,12 +94,12 @@ public class SteadicamPlanTests
     }
 
     [Fact]
-    public void TheyWaitLowInADownstageCorner()
+    public void TheyWaitLowInADownstageCornerInsideItsTower()
     {
         var deck = new DeckRect(-10, 10, -12, 0);
         var right = SteadicamPlan.Corner(deck, 1);
         var left = SteadicamPlan.Corner(deck, -1);
-        Assert.True(right.At.X > 8 && left.At.X < -8 && right.At.Y > -1 && right.Height < 1f);
+        Assert.True(right.At.X > 7 && left.At.X < -7 && right.At.Y > -1 && right.Height < 1f);
         Assert.False(SteadicamPlan.Departs(6f, 20f));
         Assert.True(SteadicamPlan.Departs(6f, 6f));
     }
