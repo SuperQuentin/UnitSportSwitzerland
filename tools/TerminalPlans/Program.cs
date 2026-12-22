@@ -29,7 +29,7 @@ Parallel.For(0, inputs.Count, new ParallelOptions { MaxDegreeOfParallelism = Mat
     var problems = TerminalCheck.Problems(plan);
     if (problems.Count > 0) Interlocked.Increment(ref bad);
     PlanPicture.Write(plan, Path.Combine(args[0], input.Key + ".png"));
-    o.Append($"{input.Key}: {plan.Outline.Area:F0} m2, {plan.Levels.Count} level(s), {plan.PeakPassengers:F0} pax/h, {plan.Zones.Count} zones, {plan.Gates.Count} gates, {plan.Anchors.Count} anchors, used {TerminalCheck.Used(plan):P0}, {ms:F0} ms, {problems.Count} problem(s)\n");
+    o.Append($"{input.Key}: {plan.Outline.Area:F0} m2, {plan.Levels.Count} level(s), {plan.PeakPassengers:F0} pax/h, {plan.Zones.Count} zones, {plan.Gates.Count} gates, {plan.Anchors.Count} anchors, used {TerminalCheck.Used(plan):P0}, {ms:F0} ms, {problems.Count} problem(s), {plan.Fingerprint():x16}\n");
     foreach (string s in problems.Take(12)) o.Append("   ! " + s + "\n");
     foreach (string s in plan.Notes) o.Append("   - " + s + "\n");
     if (Environment.GetEnvironmentVariable("PLANS_DUMP") != null)
