@@ -251,6 +251,12 @@ public static class ShopFrontSurvey
             sb.AppendLine($"{name}: {tile.Buildings.Count} buildings, places {string.Join(" ", places.OrderByDescending(k => k.Value).Select(k => $"{k.Key} {k.Value}"))}");
             sb.AppendLine($"  fronts off {offFronts}, on {on.Count(VenueFront.Has)}: shop units {units} in {mixedBlocks} blocks, shops' main doors {mains}; " +
                           $"mapped shops in solids {heldShops}, fronts showing one {held}");
+            // unit doors without glass (#2573): a ground storey too low for a front over the door (under 2.9 m) shows a plain door
+            {
+                var plain = on.Where(d => d.Unit && d.Width > 0 && d.Span <= 0 && d.Venue == 0).ToList();
+                int low = plain.Count(d => InteriorGenerator.Storeys(tile.Buildings[d.Index]).Height < 2.9f);
+                sb.AppendLine($"  unit doors {on.Count(d => d.Unit && d.Width > 0)}: plain (no glass, no venue) {plain.Count}, of them on a storey under 2.9 m {low}");
+            }
             sb.AppendLine($"  kinds: {string.Join(", ", kinds.OrderByDescending(k => k.Value).Select(k => $"{k.Key} {k.Value}"))}");
             sb.AppendLine($"  doors off {offMs:F0} ms, on {onMs:F0} ms");
             foreach (var d in on.Where(ShopDress.Has))
