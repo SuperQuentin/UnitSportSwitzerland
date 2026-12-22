@@ -25,13 +25,19 @@ public enum StripKind : byte
     Tram,
     /// <summary>A bus lane (#1107): buses only, at the kerb side of the car lanes, inside a bike lane.</summary>
     BusLane,
+    /// <summary>
+    /// A two-way left-turn lane (#2516, Ontario's "TWLTL", OTM Book 11 Fig. 34): the middle of a two-way carriageway, paved and flush,
+    /// where drivers of both directions wait to turn left; no through traffic (travel 0). At a junction it becomes the left pocket.
+    /// </summary>
+    TurnLane,
 }
 
 /// <summary>The strip kinds between the kerbs (#818, #2113, #1107).</summary>
 public static class StripKinds
 {
     public static bool InCarriageway(StripKind k) =>
-        k is StripKind.BikeLane or StripKind.CarLane or StripKind.BusLane or StripKind.Hatch or StripKind.Island or StripKind.Parking or StripKind.Tram;
+        k is StripKind.BikeLane or StripKind.CarLane or StripKind.BusLane or StripKind.Hatch or StripKind.Island or StripKind.Parking or StripKind.Tram
+            or StripKind.TurnLane;
 }
 
 [Flags]
