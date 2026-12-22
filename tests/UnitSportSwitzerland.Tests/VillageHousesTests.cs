@@ -98,7 +98,9 @@ public sealed class VillageHousesTests
         var old = House(12, 10, 1850);
         (_, l, w) = VillageHouses.Extent(old);
         Assert.Equal(RegionalLook.None, VillageHouses.Of(LowlandRegion.Romand, old, true, l, w, farmOnly: true));
-        Assert.Equal(RegionalLook.None, VillageHouses.Of(LowlandRegion.ValaisValley, old, true, l, w, farmOnly: true));
+        // a Valais valley core reads as a town's (#2572): its old stone houses keep their look, its newer ones not
+        Assert.Equal(RegionalLook.ValaisStone, VillageHouses.Of(LowlandRegion.ValaisValley, old, true, l, w, farmOnly: true, town: true));
+        Assert.Equal(RegionalLook.None, VillageHouses.Of(LowlandRegion.ValaisValley, House(12, 10, 1935), true, l, w, farmOnly: true, town: true));
     }
 
     [Fact]
@@ -123,6 +125,51 @@ public sealed class VillageHousesTests
         Assert.Equal(RegionalLook.ValaisStone, Look(LowlandRegion.ValaisValley, House(10, 9, 0, floors: 3)));
         Assert.True(RegionalLooks.StoneRoof(RegionalLook.ValaisStone, 1890));
         Assert.False(RegionalLooks.StoneRoof(RegionalLook.ValaisStone, 1965));
+    }
+
+    [Fact]
+    public void A_Valais_valley_core_is_stone_in_four_storeys_and_rows()
+    {
+        // Chamoson's and Riddes' old houses: four storeys recorded, 15 m high; Riddes' row joined in one 60 m solid
+        Assert.Equal(RegionalLook.ValaisStone, Look(LowlandRegion.ValaisValley, House(27, 12, 0, floors: 4, h: 15.3f, kind: BuildingKind.Apartment)));
+        Assert.Equal(RegionalLook.ValaisStone, Look(LowlandRegion.ValaisValley, House(59, 29, 0, floors: 2, h: 16.9f)));
+        // too tall, too long, five storeys: the town facade
+        Assert.Equal(RegionalLook.None, Look(LowlandRegion.ValaisValley, House(20, 12, 0, floors: 4, h: 19f)));
+        Assert.Equal(RegionalLook.None, Look(LowlandRegion.ValaisValley, House(80, 12, 0, floors: 3, h: 12f)));
+        // the dense core reads as a town's: Region still gives the valley, but not to an old town (Sion's)
+        Assert.Equal(LowlandRegion.ValaisValley, VillageHouses.Region("VS", 480f, SettlementClass.CityCentre));
+        Assert.Equal(LowlandRegion.ValaisValley, VillageHouses.Region("VS", 480f, SettlementClass.CityResidential));
+        Assert.Equal(LowlandRegion.None, VillageHouses.Region("VS", 480f, SettlementClass.OldTown));
+        Assert.Equal(LowlandRegion.None, VillageHouses.Region("GE", 420f, SettlementClass.CityCentre));
+    }
+
+    [Fact]
+    public void A_small_old_Valais_house_in_three_has_timber_storeys()
+    {
+        var small = House(10, 8, 0, floors: 2, h: 9f);
+        var (_, l, _) = VillageHouses.Extent(small);
+        int timber = 0;
+        for (uint seed = 0; seed < 300; seed++)
+            if (VillageHouses.Valais(small, l, false, seed) == RegionalLook.ValaisTimber) timber++;
+        Assert.Equal(100, timber);
+        // a block of flats or a tall house never
+        Assert.Equal(RegionalLook.ValaisStone, VillageHouses.Valais(House(10, 8, 0, floors: 3, h: 12f, kind: BuildingKind.Apartment), l, false, 1));
+        Assert.Equal(RegionalLook.ValaisStone, VillageHouses.Valais(House(10, 8, 0, floors: 4, h: 14f), l, false, 1));
+        Assert.True(RegionalLooks.Dressed(RegionalLook.ValaisTimber));
+        Assert.True(RegionalLooks.StoneRoof(RegionalLook.ValaisTimber, 0));
+    }
+
+    [Fact]
+    public void A_Valais_valley_barn_is_a_raccard_or_granary()
+    {
+        var barn = House(14, 9, 0, floors: 0, h: 9f, kind: BuildingKind.Agricultural);
+        var granary = House(6, 5, 0, floors: 0, h: 7f, kind: BuildingKind.Agricultural);
+        Assert.Equal(RegionalLook.Barn, RegionalLooks.Pick("VS", 480f, SettlementClass.CityCentre, barn, true, 1u, out _));
+        Assert.Equal(RegionalLook.Granary, RegionalLooks.Pick("VS", 480f, SettlementClass.Village, granary, true, 1u, out _));
+        // a new shed, or one in Geneva: none
+        var shed = House(14, 9, 1995, floors: 0, h: 9f, kind: BuildingKind.Agricultural);
+        Assert.Equal(RegionalLook.None, RegionalLooks.Pick("VS", 480f, SettlementClass.Village, shed, true, 1u, out _));
+        Assert.Equal(RegionalLook.None, RegionalLooks.Pick("GE", 420f, SettlementClass.Village, barn, true, 1u, out _));
     }
 
     [Fact]
@@ -254,7 +301,7 @@ public sealed class VillageHousesTests
     [Fact]
     public void Lowland_looks_ride_the_dress_channel_not_the_alpha()
     {
-        foreach (var look in new[] { RegionalLook.VaudFarm, RegionalLook.BerneseFarm, RegionalLook.ValaisStone, RegionalLook.OldVillage })
+        foreach (var look in new[] { RegionalLook.VaudFarm, RegionalLook.BerneseFarm, RegionalLook.ValaisStone, RegionalLook.ValaisTimber, RegionalLook.OldVillage })
         {
             Assert.True(RegionalLooks.Dressed(look));
             Assert.Equal(1f, RegionalLooks.Alpha(look));
