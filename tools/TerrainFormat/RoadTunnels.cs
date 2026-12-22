@@ -54,7 +54,7 @@ public static class RoadTunnels
     /// The band's two ends reach this much further (m). A mouth on a whole metre puts both exactly on quad centres, and a line a few
     /// millimetres per metre off the lattice then lost half of its first row on one side of the axis and half of its last on the other (#2563).
     /// </summary>
-    public const double MouthTie = 0.05;
+    public const double MouthTie = 0.03;
 
     /// <summary>
     /// Whether a terrain quad centred <paramref name="along"/> metres in from a mouth and <paramref name="across"/> metres beside its
