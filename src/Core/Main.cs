@@ -233,6 +233,8 @@ public partial class Main : Node
 
 		if (isServer)
 		{
+			// the command line's settings (--time, --traffic ...), never the machine's file (#2478)
+			GameSettings.LoadServer();
 			AddChild(new ServerWorld { Name = "World" });
 			return;
 		}

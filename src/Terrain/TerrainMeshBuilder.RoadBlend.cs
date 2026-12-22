@@ -213,6 +213,8 @@ public static partial class TerrainMeshBuilder
     /// straight (the network stage cuts a street wherever its sidewalks change, #119, always on a
     /// straight run). Such an end is no end: no round disc (a whole slope radius of cells, for
     /// nothing) and no line-end treatment; the next piece covers its own side of the cut.
+    /// So is an end where the line runs on into a tunnel (#2515): its disc's cut slopes scooped a round bowl out of the
+    /// hill round the portal; the cut ends square at the mouth, and past it <see cref="OverBore"/> holds the ground.
     /// </summary>
     private static HashSet<(int Seg, bool AtStart)> CarriedOn(RoadTile tile)
     {
@@ -220,7 +222,7 @@ public static partial class TerrainMeshBuilder
         for (int s = 0; s < tile.Segments.Count; s++)
         {
             var seg = tile.Segments[s];
-            if (!RoadEmbankment.IsAtGrade(seg) || seg.PointCount < 2) continue;
+            if (!(RoadEmbankment.IsAtGrade(seg) || (seg.Flags & RoadFlags.Tunnel) != 0) || seg.PointCount < 2) continue;
             var p = seg.Points;
             foreach (bool atStart in (ReadOnlySpan<bool>)[true, false])
             {
@@ -238,12 +240,19 @@ public static partial class TerrainMeshBuilder
         {
             if (list.Count != 2) continue;
             var (a, b) = (list[0], list[1]);
-            if (a.Ox * b.Ox + a.Oz * b.Oz > -0.9998) continue;   // a bend, not a cut
-            result.Add((a.Seg, a.AtStart));
-            result.Add((b.Seg, b.AtStart));
+            bool aTunnel = (tile.Segments[a.Seg].Flags & RoadFlags.Tunnel) != 0, bTunnel = (tile.Segments[b.Seg].Flags & RoadFlags.Tunnel) != 0;
+            if (aTunnel && bTunnel) continue;
+            // into a tunnel: a mouth, where the line may turn a little (the wedge outside it is the hill's)
+            double straight = aTunnel || bTunnel ? -TunnelMouthStraight : -0.9998;
+            if (a.Ox * b.Ox + a.Oz * b.Oz > straight) continue;   // a bend, not a cut
+            if (!aTunnel) result.Add((a.Seg, a.AtStart));
+            if (!bTunnel) result.Add((b.Seg, b.AtStart));
         }
         return result;
     }
+
+    /// <summary>An at-grade end runs on into a tunnel if the two turn less than this cosine apart (about 25 degrees).</summary>
+    private const double TunnelMouthStraight = 0.9;
 
     private sealed record Scratch(float[] Lo, float[] Hi, float[] CoreDist, float[] EdgeDist, byte[] Seen, List<int> Touched, int N);
 
@@ -321,13 +330,14 @@ public static partial class TerrainMeshBuilder
             double ax = X(i), az = Z(i), bx = X(i + 1), bz = Z(i + 1);
             double len = Math.Sqrt((bx - ax) * (bx - ax) + (bz - az) * (bz - az));
             if (len < 1e-6) return;
-            // a transition's piece as wide as the wider of its two ends
-            double left = _leftAt is null ? _left : Math.Max(_leftAt[i], _leftAt[i + 1]);
-            double right = _rightAt is null ? _right : Math.Max(_rightAt[i], _rightAt[i + 1]);
+            // a transition's piece runs from its one end's width to its other's: as wide as the wider all along, its slopes stood
+            // up to a taper's width aside of the next piece's, a step across the bank steep enough to be drawn as rock (#2563)
+            double left = _leftAt?[i] ?? _left, right = _rightAt?[i] ?? _right;
+            double leftEnd = _leftAt?[i + 1] ?? _left, rightEnd = _rightAt?[i + 1] ?? _right;
             // past each end by what the bend there needs: the outside of a turn of θ opens a gap
             // of θ·radius at the slope's reach, which the two pieces close half each
             Strip(s, ax, az, Y(i), Y(i + 1), (bx - ax) / len, (bz - az) / len, len, -Overlap(i), len + Overlap(i + 1),
-                startEnd: i == 0 && _startOpen, endEnd: i + 1 == _count - 1 && _endOpen, left, right);
+                startEnd: i == 0 && _startOpen, endEnd: i + 1 == _count - 1 && _endOpen, left, right, leftEnd, rightEnd);
         }
 
         /// <summary>Every cell within the radius of vertex i, at that vertex's height: a strip of no length.</summary>
@@ -339,7 +349,7 @@ public static partial class TerrainMeshBuilder
             if (fl < 1e-6) return;
             double left = _leftAt?[i] ?? _left, right = _rightAt?[i] ?? _right;
             double rad = (Math.Max(left, right) + _reach) / ChunkFormat.SpacingM;
-            Strip(s, X(i), Z(i), Y(i), Y(i), fx / fl, fz / fl, 0, -rad, rad, startEnd: i == 0, endEnd: i == _count - 1, left, right);
+            Strip(s, X(i), Z(i), Y(i), Y(i), fx / fl, fz / fl, 0, -rad, rad, startEnd: i == 0, endEnd: i == _count - 1, left, right, left, right);
         }
 
         /// <summary>
@@ -348,11 +358,13 @@ public static partial class TerrainMeshBuilder
         /// slope (tightest bound wins). One loop with the cell logic inline: it runs a few hundred
         /// thousand times a tile, and a Debug build does not inline a call. <paramref name="startEnd"/>
         /// / <paramref name="endEnd"/>: the strip's start / end is the line's own end (not a bend
-        /// between two pieces, whose outside wedge only these overhangs cover).
+        /// between two pieces, whose outside wedge only these overhangs cover). The section's edges run straight from
+        /// <paramref name="left"/> and <paramref name="right"/> at the start to <paramref name="leftEnd"/> and <paramref name="rightEnd"/>.
         /// </summary>
         [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]
         private void Strip(Scratch s, double ax, double az, double ay, double by, double ux, double uz,
-            double len, double a0, double a1, bool startEnd, bool endEnd, double left, double right)
+            double len, double a0, double a1, bool startEnd, bool endEnd, double left, double right,
+            double leftEnd, double rightEnd)
         {
             float[] lo = s.Lo, hi = s.Hi, coreDist = s.CoreDist, edgeDist = s.EdgeDist;
             byte[] seen = s.Seen;
@@ -363,7 +375,8 @@ public static partial class TerrainMeshBuilder
             double fill = RoadEmbankment.FillSlope, cut = RoadEmbankment.CutSlope, forecourt = _forecourt;
             // right of the drawing direction, X east and Z south
             double rx = -uz, rz = ux;
-            double rad = (Math.Max(left, right) + reach) / spacing;
+            double rad = (Math.Max(Math.Max(left, right), Math.Max(leftEnd, rightEnd)) + reach) / spacing;
+            double leftGrow = leftEnd - left, rightGrow = rightEnd - right;
 
             // corners of the strip, for the row range
             double minZ = double.MaxValue, maxZ = double.MinValue;
@@ -394,9 +407,11 @@ public static partial class TerrainMeshBuilder
                     if (d2 > rad2) continue;   // the round ends
                     double dist = (over > 0 ? Math.Sqrt(d2) : Math.Abs(perp)) * spacing;
                     bool pastEnd = (along < 0 && startEnd) || (along > len && endEnd);
-                    double fromEdge = dist - (pastEnd ? Math.Min(endEdge, perp >= 0 ? right : left) : perp >= 0 ? right : left);
+                    double t = len <= 0 || along <= 0 ? 0 : along >= len ? 1 : along / len;
+                    double edge = perp >= 0 ? right + rightGrow * t : left + leftGrow * t;
+                    double fromEdge = dist - (pastEnd ? Math.Min(endEdge, edge) : edge);
                     if (fromEdge > reach) continue;
-                    double y = len <= 0 || along <= 0 ? ay : along >= len ? by : ay + (by - ay) * (along / len);
+                    double y = ay + (by - ay) * t;
                     int idx = row + c;
                     // a kerbed sidewalk's side, alongside the piece: its slopes start just under the
                     // sidewalk's top (the lattice cell across its outer edge interpolates toward the
@@ -461,12 +476,23 @@ public static partial class TerrainMeshBuilder
     /// Every cell over a bore (its half width and a metre, plan) is lifted to at least the crown plus
     /// <see cref="RoadTunnels.GroundOverCrown"/>; a road's own surface is left alone (a street
     /// crossing over is the bore's roof, and the bore is sized under it). No visual clearance there:
-    /// the ground is the roof.
+    /// the ground is the roof. Nothing past the line's two ends (the plane square to it there) is lifted, by any of its pieces:
+    /// past a mouth lies its approach, and a short first piece left the next one to round its own end out through the mouth,
+    /// a wall of ground at the crown's height standing across the approach (#2515).
     /// </summary>
     private static void OverBore(Scratch s, float[] p, int count, float half, float height)
     {
         int n = s.N;
         double sp = ChunkFormat.SpacingM, reach = half + 1.0;
+        if (count < 2) return;
+        // the planes at the two ends: a point and the line's direction out of it there
+        static (double X, double Z, double Ux, double Uz) Plane(float[] p, int end, int inner)
+        {
+            double ux = p[end * 3] - p[inner * 3], uz = p[end * 3 + 2] - p[inner * 3 + 2], l = Math.Sqrt(ux * ux + uz * uz);
+            return l < 1e-9 ? (p[end * 3], p[end * 3 + 2], 0, 0) : (p[end * 3], p[end * 3 + 2], ux / l, uz / l);
+        }
+        var first = Plane(p, 0, 1);
+        var last = Plane(p, count - 1, count - 2);
         for (int i = 0; i + 1 < count; i++)
         {
             double ax = p[i * 3], az = p[i * 3 + 2], bx = p[i * 3 + 3], bz = p[i * 3 + 5];
@@ -478,8 +504,8 @@ public static partial class TerrainMeshBuilder
                 {
                     double x = c * sp, z = r * sp;
                     double raw = l2 < 1e-12 ? 0 : ((x - ax) * dx + (z - az) * dz) / l2;
-                    // not round the line's ends: past a mouth lies its approach, at road height
-                    if ((i == 0 && raw < 0) || (i == count - 2 && raw > 1)) continue;
+                    // not past the line's ends: past a mouth lies its approach, at road height
+                    if ((x - first.X) * first.Ux + (z - first.Z) * first.Uz > 0 || (x - last.X) * last.Ux + (z - last.Z) * last.Uz > 0) continue;
                     double t = Math.Clamp(raw, 0, 1);
                     double ex = ax + dx * t - x, ez = az + dz * t - z;
                     if (ex * ex + ez * ez > reach * reach) continue;

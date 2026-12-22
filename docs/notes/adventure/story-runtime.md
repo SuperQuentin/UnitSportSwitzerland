@@ -17,6 +17,7 @@ The main story (`docs/plans/main-story.md`) runs on the quest engine: a story mi
 | `StoryService.Client.cs` | the next points, the client's cues (`StoryHooks`), the stubs | yes |
 | `StoryRides.cs` | what a body rides, as `category/Name` | yes |
 | `StoryMarkers.cs` | the map overlay (next points, the running mission's area) | yes |
+| `StoryScene.cs`, `StoryDialogue.cs`, `StorySpeech.cs`, `Babble.cs`, `StoryService.Dialogue.cs` | the dialogue: `story-dialogue` | see there |
 | `StoryCheck.cs`, `StoryNetProbe.cs` | `--storycheck`, `--storynet` | yes |
 
 `src/Core/ServerWorld.Story.cs` and `ClientWorld.Story.cs` wire the hooks (names, parties, the hour, rides).
@@ -60,17 +61,17 @@ The story's step kinds (all `Plan = "story"`):
 
 ## Hooks for the next steps of #2393
 
-- **Dialogue (step 3)** sets `StoryHooks.Talk = cue => ...` (client): play the scene `((TalkStep)cue.Step).Scene` with the
-  cast, then `cue.Done()`. A choice in a conversation is a `ChoiceStep` after it (`StoryHooks.Choice`, `cue.Done(option)`).
-  `cue.Host` says whether this player leads; `cue.With` names the others.
+- **Dialogue (step 3, #2564, built: `story-dialogue`)** plays `StoryHooks.Talk` and `StoryHooks.Choice`: scenes with their own choices and
+  flags, checked by the server beat by beat. `cue.Host` says whether this player leads; `cue.With` names the others. `cue.Live` is false once
+  the story has left the step (stop playing it), `cue.Retry()` has it cued again.
 - **Cutscenes (step 4)** set `StoryHooks.Cutscene`: play `((CutsceneStep)cue.Step).Cutscene` on every client in the attempt,
   `cue.Done()` at its end or skip.
 - Until a hook is set, a stub completes the cue after a moment (Talk and Cutscene at once, Choice with `Picked`), so a
   mission plays end to end. `StoryHooks.Reset()` puts the stubs back.
-- **Phasing and the cast (step 2)** read the server's `StoryService.PhaseOf(peer)` (mission, step, host, the attempt's
+- **Phasing and the cast (step 2, #2483, built: `story-cast`)** read the server's `StoryService.PhaseOf(peer)` (mission, step, host, the attempt's
   players) and `ActorsFor(peer)`: the mission's `StoryActor`s on that step (`FromStep`/`ToStep`;
   `StoryActor.WaitingAtStart` = before the start, at the next point). The escort's cast follows through
-  `StoryService.EscortWith(peer, cast, area)`; until the cast exists the service lets it count when the player arrives.
+  `StoryService.EscortWith(peer, cast, area)`: the server walks the cast member after the host and counts it inside the area (`story-cast`).
 - **The phone (piece 7)**: `StoryHooks.Call` gets the `StoryCall` (cast, line) after a mission when the next one has one;
   today it toasts.
 - **Rephotography (step 5)** is a new step kind in its own file, like the ones above (an event, `Matches`, `Plan = "story"`).

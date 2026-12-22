@@ -214,6 +214,50 @@ phone_eye_tex={
 "type": "sampler2D",
 "value": ""
 }
+phone_eye_world={
+"type": "sampler2D",
+"value": ""
+}
+phone_world_xf={
+"type": "mat4",
+"value": Projection(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)
+}
+phone_ideal={
+"type": "mat4",
+"value": Projection(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)
+}
+phone_v_axes={
+"type": "mat4",
+"value": Projection(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)
+}
+phone_world_hide={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+phone_eye_cam={
+"type": "sampler2D",
+"value": ""
+}
+phone_eye_cam_xf={
+"type": "mat4",
+"value": Projection(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)
+}
+phone_eye_frame={
+"type": "mat4",
+"value": Projection(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)
+}
+phone_eye_dome={
+"type": "mat4",
+"value": Projection(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)
+}
+phone_eye_head={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+phone_scr={
+"type": "mat4",
+"value": Projection(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)
+}
 world_real_mask={
 "type": "sampler2D",
 "value": ""
@@ -237,6 +281,10 @@ world_true_sun={
 world_globe_ambient={
 "type": "vec3",
 "value": Vector3(0.4, 0.48, 0.74)
+}
+world_ambient={
+"type": "vec3",
+"value": Vector3(0.17, 0.26, 0.67)
 }
 world_globe_sun={
 "type": "vec3",

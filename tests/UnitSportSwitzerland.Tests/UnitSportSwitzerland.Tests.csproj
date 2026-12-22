@@ -45,7 +45,10 @@
     <Compile Include="..\..\src\Terrain\Village\VillagePlan.cs" Link="Game\%(Filename)%(Extension)" />
 
     <Compile Include="..\..\src\Terrain\Village\VillagePlan.Town.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Terrain\Village\VillagePlan.Edges.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\Village\VillagePieces.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Terrain\Village\VillagePieces.Edges.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Terrain\Vineyard\VineyardPlan.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\StreetClutter.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\VillageGround.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\BikeCorrals.cs" Link="Game\%(Filename)%(Extension)" />
@@ -144,6 +147,12 @@
     <Compile Include="..\..\src\Core\EarthSaves.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Core\TrueNorth.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Avatar\DancePick.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Avatar\DanceTempo.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Audio\Cd\SongMood.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Concert\VocalMap.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Concert\StageGuest.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Concert\LeadGaze.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Concert\ShotPicker.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Items\RadioLoudness.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Items\RadioFocus.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Concert\ConcertAcoustics.cs" Link="Game\%(Filename)%(Extension)" />
@@ -198,6 +207,8 @@
     <!-- #1632 G2 C6: a leaf's lake cut at its edges (Godot maths only) -->
     <Compile Include="..\..\src\Terrain\Earth\LeafWaterClip.cs" Link="Game\Leaves\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Items\ItemId.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Items\Fass90.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Items\Weapons.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Items\TelescopeOptics.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Items\TelescopeTargets.cs" Link="Game\%(Filename)%(Extension)" />
     <!-- the Adventure layer's progress store, events and quests (#1223) -->
@@ -232,11 +243,13 @@
     <Compile Include="..\..\src\Farming\FieldTile.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Avatar\Face\FaceGenome.cs" Link="Game\Face\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Avatar\AppearanceCode.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Avatar\SavedLooks.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Avatar\FursuitCode.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Avatar\FursuitDesigns.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Avatar\Face\FaceState.cs" Link="Game\Face\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Avatar\Face\DanceFace.cs" Link="Game\Face\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Avatar\Face\HeldFace.cs" Link="Game\Face\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Avatar\Face\FaceMirrorWindow.cs" Link="Game\Face\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Combat\HitGuard.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Combat\FightRules.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Combat\SwordRules.cs" Link="Game\%(Filename)%(Extension)" />
@@ -321,6 +334,9 @@
     <Compile Include="..\..\src\Movie\SessionSpool.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Interiors\InnerDoorLock.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Interiors\ToiletSizing.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Interiors\HarmonyGeometry.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Interiors\HarmonyRules.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Interiors\HarmonyPlacer.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Loot\ShopLedger.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Core\SaveQueue.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Core\MathX.cs" Link="Game\%(Filename)%(Extension)" />
@@ -430,6 +446,12 @@
     <Compile Include="..\..\src\Adventure\Story\StorySteps.cs" Link="Game\Adventure\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Adventure\Story\StoryRules.cs" Link="Game\Adventure\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Adventure\Story\StoryCatalog.cs" Link="Game\Adventure\%(Filename)%(Extension)" />
+    <!-- phasing and the story cast (#2483): who sees which story actors, the cast table; the drawing and looks are Godot's -->
+    <Compile Include="..\..\src\Adventure\Story\StoryCast.cs" Link="Game\Adventure\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Adventure\Story\StoryPhasing.cs" Link="Game\Adventure\%(Filename)%(Extension)" />
+    <!-- the dialogue (#2564): scenes, the runner host and server share, the babble voices; the panel and the playing are Godot's -->
+    <Compile Include="..\..\src\Adventure\Story\StoryScene.cs" Link="Game\Adventure\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Adventure\Story\Babble.cs" Link="Game\Adventure\%(Filename)%(Extension)" />
     <!-- the givers stage (#1339): which tags make which giver, the thinning: pure -->
     <Compile Include="..\..\tools\TerrainPreprocessor\GiverPick.cs" Link="Preprocessor\%(Filename)%(Extension)" />
     <!-- the NPC areas (#2346): the stage's rules, readers and model client, and the game's catalogue -->
@@ -543,7 +565,11 @@
     <Compile Include="..\..\src\Terrain\RoofOverhangs.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\Balconies.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\RegionalLooks.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Terrain\VillageHouses.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Terrain\EngadinHouses.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Terrain\FacadeColours.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\TownBlocks.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Terrain\StreetSignPlan.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\StreetGround.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\Granaries.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\BuildingMeshProfile.cs" Link="Game\%(Filename)%(Extension)" />
@@ -597,7 +623,7 @@
     <!-- a feature stage's space, LV95 and frame (#1507), and the French buildings built through it: pure -->
     <Compile Include="..\..\tools\TerrainPreprocessor\FeatureSpace.cs;..\..\tools\TerrainPreprocessor\FranceBuildings.cs;..\..\tools\TerrainPreprocessor\BdTopo.cs" Link="Preprocessor\%(Filename)%(Extension)" />
     <!-- the road stage's spaces (#1507): the LV95 and work-frame tile loops, and the reader whose polylines they cut -->
-    <Compile Include="..\..\tools\TerrainPreprocessor\RoadSpace.cs;..\..\tools\TerrainPreprocessor\PolylineClipper.cs;..\..\tools\TerrainPreprocessor\GeoPackageReader.cs;..\..\tools\TerrainPreprocessor\CoverExtractor.cs;..\..\tools\TerrainPreprocessor\FrameCoverSpace.cs;..\..\tools\TerrainPreprocessor\WaterWindow.cs;..\..\tools\TerrainPreprocessor\CubeWaterLattice.cs" Link="Preprocessor\%(Filename)%(Extension)" />
+    <Compile Include="..\..\tools\TerrainPreprocessor\RoadSpace.cs;..\..\tools\TerrainPreprocessor\TunnelCarver.cs;..\..\tools\TerrainPreprocessor\PolylineClipper.cs;..\..\tools\TerrainPreprocessor\GeoPackageReader.cs;..\..\tools\TerrainPreprocessor\CoverExtractor.cs;..\..\tools\TerrainPreprocessor\FrameCoverSpace.cs;..\..\tools\TerrainPreprocessor\WaterWindow.cs;..\..\tools\TerrainPreprocessor\CubeWaterLattice.cs" Link="Preprocessor\%(Filename)%(Extension)" />
     <!-- OSM maxspeed to km/h for the overlay (#711): pure -->
     <Compile Include="..\..\tools\TerrainPreprocessor\OsmSpeed.cs" Link="Preprocessor\%(Filename)%(Extension)" />
     <!-- the build's rules profile per leaf (#2216): boundaries, the decision, the stamping pass -->
@@ -627,6 +653,20 @@
     <Compile Include="..\..\src\Interiors\StreetShops.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\World\TrafficCounts.cs" Link="Game\%(Filename)%(Extension)" />
     <EmbeddedResource Include="..\..\src\Interiors\venues.tsv.gz" LogicalName="venues.tsv.gz" WithCulture="false" />
+    <!-- the shooting ranges (#2407): the loader and the matcher's pure geometry, the list embedded as in the game -->
+    <Compile Include="..\..\src\ShootingRange\ShootingRanges.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\ShootingRange\RangeLayout.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\ShootingRange\TargetFace.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\ShootingRange\RangeParts.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\ShootingRange\RangeSeries.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\ShootingRange\RangeProgramme.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\ShootingRange\RangeBook.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\ShootingRange\RangeAim.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\ShootingRange\RangeZero.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Items\GunSerial.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\tools\RangeSight\LanePlanner.cs" Link="Tools\%(Filename)%(Extension)" />
+    <Compile Include="..\..\tools\TerrainPreprocessor\ShootingRangeMatcher.cs" Link="Tools\%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\..\src\ShootingRange\shooting_ranges.tsv.gz" LogicalName="shooting_ranges.tsv.gz" WithCulture="false" />
     <!-- the farm machines' tanks, codes and draft (#494) -->
     <Compile Include="..\..\src\Farming\MachineLoad.cs" Link="Game\%(Filename)%(Extension)" />
     <!-- selling (#494): prices, specialty buyers, contracts, the farm stand -->

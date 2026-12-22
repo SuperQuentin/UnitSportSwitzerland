@@ -74,3 +74,60 @@ Filed:
 - #2396: the sky dots and the streak.
 
 Plan rows S14-S18 are in `docs/plans/street-life.md`.
+
+## Round 3, Dec 17 2026 (main e57619d9f): villages first
+
+Shots: `E:/UnitSportSwitzerland/streetlook/r3-real/` (day 11:00 and dusk 21:15, real sun) and `r3-e57619d9f/` (the same with the fixed sun).
+
+Spots (20):
+- 5 cities and towns from the table;
+- 7 Geneva, Vaud and Lavaux villages: hermance, jussy, plus Gy, Coinsins, Grens, Grandvaux and Epesses;
+- 6 Valais villages: iserables, ovronnaz-chalets, plus Saillon, Chamoson, Riddes and La Tzoumaz;
+- Guarda (GR) and Trub (BE).
+
+The new spots were picked from GWR entrances: the densest 100 m cell of the locality and its main street there.
+
+Guarda and Trub are not on D:. They were built on E: for the round, with `MapSetup --bbox ... --download` and a `terrain_location.json` that kept the source data on D:. Their tiles were deleted after the round.
+
+MapSetup gave them no buildings at first: `--buildings` points at the old `mapsetup_selection.gpkg` from October, which doesn't cover them. The fix was a second `--features-only` pass with `--buildings-gdb <sheet zip>` per new sheet.
+
+**Dusk needs `--sun real`.** Screenshot runs (`--shot`, `--shot-queue`) default to the fixed sun, which sets at 18:00 (`SunPath.DefaultModel`). A 21:15 shot is then deep night. The real sun gives the July sunset, which reads right. The table's 21:30 "night" is fine either way.
+
+Top gaps, villages first. S22 colours, S23 plot edges and S24 signs were already in flight and are left out.
+
+1. #2529 (S25): lowland and valley villages are built from the town block, with no farmhouse. Regional looks reach only mountain places.
+2. #2530 (S26): vineyards are painted ground, with no vines or stone terraces (Lavaux Corniche).
+3. #2531 (S27): lowland barns wear the industrial facade (red band, roller door, "GARAGE").
+4. #2532 (S28): on sloping village plots, doors stand off the wall, one window is tilted, grey pads show under houses and a tractor hangs on a bank.
+5. #2533 (S29): Guarda gets five-storey log chalets instead of Engadin houses.
+
+Runners-up:
+- building sites in village cores (scaffolding in a Grandvaux lane, a crane over Trub);
+- the day-sky dots, still at Isérables (#2396);
+- walkers walking into the camera at spots on a pavement.
+
+## Round 4, Dec 22 2026 (main be5efc928): S25-S29 judged
+
+The round-3 spots were reshot by day on main (21 spots). Dusk was skipped: round 3's dusk finding was only the shot tool's fixed sun. Out of `E:/UnitSportSwitzerland/streetlook/r4-be5efc928` (`-de` for Guarda and Trub, `-vines` for the Corniche).
+
+Light settings were used because RAM was tight: `PLAYER="--walkers 60 --traffic 20 --detail high --render-scale 1 --aa fxaa"`, `RINGS=2`, `GUARD_NEED_MB=3000`. Guarda and Trub were rebuilt on E: from the sources already on D: (`MapSetup --no-download` plus the `--buildings-gdb` pass). D: had not been rebuilt, so zone signs and parking bays are missing there; that is not a gap.
+
+Verdicts:
+- **S25 farmhouses (#2529): partly closed.** Coinsins, Gy and Trub have farmhouses with barn ends. Two problems remain:
+  - Hermance's terraced lane turned into windowless barn boards, a regression (S30).
+  - The Valais valley cores are unchanged (S33).
+- **S26 vines (#2530): closed.** The Corniche shows vine rows on posts and dry-stone terrace walls down to the lake.
+- **S27 lowland barns (#2531): closed.** Gy's GARAGE box and banded sheds, Jussy's banded garage and Coinsins' remise are boarded barns on stone, with barn doors.
+- **S28 slopes (#2532): partly closed.** The tractor and the grey pads are gone. Epesses' door still stands off its wall on the slope, with no path to it (folded into S31).
+- **S29 Engadin (#2533): closed.** Guarda shows white Engadin houses with sgraffito bands, deep windows, a woodpile and a setted lane.
+
+Top gaps:
+1. #2569 (S30): the farmhouse dress blanks terraced village houses (Hermance).
+2. #2570 (S31): village houses rise from raw grass; doors have no path or steps.
+3. #2571 (S32): the villages are empty by day.
+4. #2572 (S33): the Valais valley cores are still plain render.
+5. #2573 (S34): town ground floors have no door or shop (Carouge).
+
+Spots moved after round 4 (S31's worker, #2570): the Epesses and Saillon cameras stood inside a house (buildings #66 and #192), whose culled walls showed its own door from behind as a free-standing frame. That is what rounds 3 and 4 logged as "a door off its wall" (S28). Epesses is now at 2546992,1149088 and Saillon at 2580411,1113466. To check a spot: `--groundcheck --ground-tiles E,N --ground-at E,N` flags a point inside a solid and prints the nearest clear one.
+
+Not filed: asphalt village cores (Hermance, Saillon) are covered by #2282, street ground from OSM surface tags, which is still open.

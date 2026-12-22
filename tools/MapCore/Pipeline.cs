@@ -632,6 +632,15 @@ public static partial class Planner
 
         steps.Add(new Step
         {
+            Title = "Street addresses",
+            Detail = "addr_E_N.adr for every built tile: GWR entrances, the street names and house numbers on the walls (#2462)",
+            Seconds = 10 + builtTotal * 0.005,
+            Skip = !wantBuildings ? "buildings layer off" : !File.Exists(p.GwrSqlite) ? "no GWR data.sqlite" : null,
+            Run = r => r.Tool("TerrainPreprocessor", ["--out", p.Chunks, "--addresses", "--gwr", p.GwrSqlite], LineProgress.None),
+        });
+
+        steps.Add(new Step
+        {
             Title = "Farm fields",
             Detail = "fields_E_N.fld for every built tile (LWB polygons; OSM for the gated cantons if the OSM extract and GWR are here)",
             Seconds = 60 + builtTotal * 0.02,

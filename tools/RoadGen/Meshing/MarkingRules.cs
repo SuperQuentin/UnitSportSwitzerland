@@ -35,6 +35,8 @@ using UnitSport.Tools.RoadGen.Geometry;
 /// "Symbols" p. 104: turn bays, a through lane becoming a turn lane): none on a through lane, on through and right in the
 /// rightmost lane, or on through and left in the leftmost.</param>
 /// <param name="Freeway">A motorway's, expressway's and ramp's own lines (#2488); null keeps the Swiss ones (ASTRA, <see cref="PaintEmitter"/>).</param>
+/// <param name="OtmArrows">Lane arrows in OTM Book 11 Fig. 53's shapes (#2505, #2513): long narrow heads, a turn's square to the
+/// side (the SSV turn head points 45 degrees forward and read as straight on in the user's London trailer); else the SSV's.</param>
 public sealed record MarkingRules(
     float LineWidth,
     uint CentreRgba,
@@ -48,7 +50,7 @@ public sealed record MarkingRules(
     float CrossingBar, float CrossingGap,
     bool Crossrides, uint BikeConflictRgba,
     uint BusLaneRgba = 0, bool TurnGuidesOnly = false, bool BikeJunctionMarks = true, bool SolidCentre = false,
-    bool ArrowsWhereUnexpected = false, FreewayMarkings? Freeway = null)
+    bool ArrowsWhereUnexpected = false, FreewayMarkings? Freeway = null, bool OtmArrows = false)
 {
     /// <summary>
     /// A reserved bus lane's red (#2441): the user's London playtest, as Toronto's RapidTO and the US MUTCD 11th edition's red
@@ -129,7 +131,9 @@ public sealed record MarkingRules(
         // lane lines 3 m / 9 m (p. 40), 20 cm continuity lines 3 m / 3 m along a merge or diverge and 20 cm gore lines (s. 3.5
         // p. 50, 53; Fig 10 p. 45, Fig 13 p. 48), no chevrons in a freeway gore (Figs 10-13; Fig 60 p. 129 is non-freeway)
         Freeway: new FreewayMarkings(Line: 0.10f, Wide: 0.20f, LeftEdgeRgba: CentreYellow, Dash: 3f, Gap: 9f, ContinuityDash: 3f, ContinuityGap: 3f,
-            GoreChevrons: false));
+            GoreChevrons: false),
+        // the London trailer's stills (#2505)
+        OtmArrows: true);
 
     /// <summary>The row of a marking set.</summary>
     public static MarkingRules Of(MarkingSet set) => set == MarkingSet.OntarioOtm ? Ontario : Swiss;
@@ -172,8 +176,9 @@ public sealed record MarkingRules(
 
     /// <summary>
     /// What is left of a tile's paint to change once every emitter has run, for a non-Swiss set: the Swiss yellow (bike
-    /// lines, their stop lines, zebra bars, bus lines) in <see cref="RiderAndCrossingRgba"/>, and a crosswalk's bars closed
-    /// by a line on each side. The Swiss rules change nothing, so Swiss tiles stay byte-identical.
+    /// lines, their stop lines, zebra bars, bus lines) in <see cref="RiderAndCrossingRgba"/>, a crosswalk's bars closed
+    /// by a line on each side, and the lane arrows redrawn (<see cref="OtmArrows"/>). The Swiss rules change nothing,
+    /// so Swiss tiles stay byte-identical.
     /// </summary>
     public void Finish(List<RoadPaint> paint)
     {
@@ -186,6 +191,7 @@ public sealed record MarkingRules(
             if (p.Rgba == PaintEmitter.Yellow) paint[i] = Recoloured(p, RiderAndCrossingRgba);
             if (zebra && LadderCrosswalk) Ladder(p, paint);
             if (p.Type == PaintType.SharkTooth && GiveWayStopBar > 0 && StopBar(p) is { } bar) paint[i] = bar;
+            if (OtmArrows && p.Type == PaintType.Arrow && PaintEmitter.OtmArrow(p) is { } arrow) paint[i] = arrow;
         }
     }
 

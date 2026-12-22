@@ -48,6 +48,10 @@ src/Player/SpectatorCamera quick --spectatorturncheck --frame earth --chunks fix
 src/Player/SpectatorTurnCheck quick --spectatorturncheck --frame earth --chunks fixture:straight
 src/Player/FootPlayer.Fight quick --ownbodycheck --world flat
 src/Player/OwnBodyCheck   quick  --ownbodycheck --world flat
+src/Player/FaceMirror     quick  --ownbodycheck --world flat
+src/Player/FootPlayer.Face quick --ownbodycheck --world flat
+src/Avatar/Face/FaceMirrorWindow quick --ownbodycheck --world flat
+src/Avatar/Face/HeadFxNode quick --ownbodycheck --world flat
 src/Avatar/OwnBody       quick  --ownbodycheck --world flat
 src/Avatar/CarRig        quick  --ownbodycheck --world flat
 src/Avatar/HeavyRig      quick  --ownbodycheck --world flat
@@ -69,6 +73,11 @@ src/Avatar/              quick  --outfitcheck
 # #1202: every look's skinned figure posed as the rebuilt one, across poses (looks x poses, ~70 s)
 src/Avatar/              quick  --skincheck
 src/Avatar/MeshScratch   quick  --skincheck
+# #2546: every hand-held thing against the hand and object rules (real geometry, windowless, about a minute), against tests/grip-known-gaps.txt
+src/Avatar/              quick  --gripcheck
+src/Player/FootPlayer.Sing quick --gripcheck
+src/Items/SwordBlade     quick  --gripcheck
+tests/grip-known-gaps    quick  --gripcheck
 # #788: every model of the model viewer scanned for faces that z-fight, against tests/zfight-baseline.txt
 src/Avatar/              quick  --zfightcheck --zfightshard 1/4
 src/Avatar/              quick  --zfightcheck --zfightshard 2/4
@@ -108,6 +117,12 @@ src/Core/Platform.cs     quick  --touchcheck --mobile --world fixture
 src/Player/FootPlayer.cs quick  --emotewheelcheck --world fixture
 src/Phone/               quick  --phonecheck --world fixture --photo-dir test_output/phone_photos
 src/Player/FootPlayer    quick  --phonecheck --world fixture --photo-dir test_output/phone_photos
+# the trip through the eye (#2400): the lens frame by frame, what stops a trip, the eyes not entered
+src/Phone/               quick  --phonecheck --tripchecks cases --world fixture
+src/Player/FootPlayer.Phone quick --phonecheck --tripchecks cases --world fixture
+src/Phone/               full   --phonecheck --tripchecks stops --world fixture
+src/Phone/               full   --phonecheck --tripchecks eyes --world fixture
+src/Phone/               full   --phonecheck --tripchecks walls --world fixture
 src/Core/Teleporter      quick  --phonecheck --world fixture --photo-dir test_output/phone_photos
 src/Phone/               quick  --phonevrcheck --xrsim --world fixture
 src/Trainer/             quick  --trainingcheck --trainer-sim --world fixture --chunks fixture:hairpin
@@ -144,6 +159,17 @@ src/Concert/             quick --concertwalkcheck --world flat
 # #1150: the concert pogo QTE: jump on the beat, the Pogo emote on and off
 src/Concert/Pogo         quick --pogocheck --world fixture
 src/Player/FootPlayer.cs quick --pogocheck --world fixture
+# #2501: the Sing emote (microphone, mirror, corner cue, special moves)
+src/Concert/SingProbe     quick --singcheck --world fixture
+src/Player/FootPlayer.Sing quick --singcheck --world fixture
+src/Avatar/MicModel       quick --singcheck --world fixture
+src/Avatar/HumanMeshBuilder.Sing quick --singcheck --world fixture
+# #2501: two real peers at a stage: the singer's microphone, the guest, the follow spot and the lead's turn, a late joiner too
+src/Concert/SingNetProbe net tools/singnetcheck.sh
+src/Concert/ConcertGuest net tools/singnetcheck.sh
+src/Concert/StageGuest net tools/singnetcheck.sh
+src/Concert/LeadGaze net tools/singnetcheck.sh
+src/Player/FootPlayer.Sing net tools/singnetcheck.sh
 src/Concert/             net   tools/concertnetcheck.sh
 # #2127, #2126: the setlist the server holds, on a late joiner too; each peer's PA against its desk
 src/Concert/ConcertService net tools/concertsongcheck.sh
@@ -210,6 +236,7 @@ src/Interiors/           quick  --flatcheck
 src/Interiors/           quick  --stairwalkcheck
 src/Interiors/           quick  --houselayoutcheck
 tools/TerrainFormat/HouseLayout quick --houselayoutcheck
+assets/custom_interiors/ quick --houselayoutcheck
 # #598: the generated world's shaped buildings: outline, doors, interiors that follow it
 src/Interiors/           quick  --shapedcheck --systems ui
 src/Interiors/Church     quick  --churchstagecheck
@@ -332,6 +359,8 @@ src/Core/TestWorld       quick  --hitboxcheck --world flat
 src/Core/Systems         quick  --hitboxcheck --world flat
 src/Ui/                  quick  --leavecheck --world fixture
 src/Ui/                  quick  --menucheck --systems ui
+src/Ui/                  quick  --motioncheck --systems ui
+src/Core/GameSettings    quick  --motioncheck --systems ui
 src/Ui/Map               quick  --mapcheck --systems ui
 tools/MapCore/           quick  --mapcheck --systems ui
 src/Core/TerrainPaths    quick  --mapcheck --systems ui
@@ -677,6 +706,10 @@ src/World/TimeCommand    net    tools/clocknetcheck.sh
 src/World/ClockNetProbe  net    tools/clocknetcheck.sh
 src/Net/ClockSync        net    tools/clocknetcheck.sh
 src/Net/ChatManager      net    tools/clocknetcheck.sh
+# #2478: a dedicated server takes --time (and every GameSettings flag) from its command line
+src/Core/GameSettings    net    tools/servertimecheck.sh
+src/Core/Main.cs         net    tools/servertimecheck.sh
+src/World/WorldClock     net    tools/servertimecheck.sh
 src/World/LocalHours       net    tools/localtimenetcheck.sh
 src/World/LocalTimeNetProbe net   tools/localtimenetcheck.sh
 src/World/TimeCommand      net    tools/localtimenetcheck.sh
@@ -906,6 +939,9 @@ src/Items/Inventory      net    tools/phonenetcheck.sh
 src/Items/ItemController net    tools/phonenetcheck.sh
 src/Phone/               net    tools/phonenetcheck.sh
 src/Player/FootPlayer.Phone net  tools/phonenetcheck.sh
+# the hologram's close bands read the terrain tiles from the server (#1827): a connected client zooms in, another watches
+src/Phone/PhoneHologram   net    tools/hologramnetcheck.sh
+src/Phone/PhoneNetProbe   net    tools/hologramnetcheck.sh
 # the Swiss match items (#478): fondue, smoke and alphorn between two clients
 src/Items/SwissItems     net    tools/swisscheck.sh
 src/Items/SwissNetProbe  net    tools/swisscheck.sh
@@ -1022,13 +1058,14 @@ src/Vehicles/DormantVehicles net tools/hallcarnetcheck.sh
 # collision matrix (#699, docs/notes/general/collision-matrix.md): the whole catalog where it is
 # built (in two halves, each under the per-check timeout), the slice a collider change touches elsewhere
 src/Core/Collision/      quick  --collidecheck --world flat --targets Cars/,Motorbikes/,Bicycles/
-src/Core/Collision/      quick  --collidecheck --world flat --targets Trucks/,Boats/,Aircraft/,Machines/,Placed/,Build/,Props/,Doors/
+src/Core/Collision/      quick  --collidecheck --world flat --targets Trucks/,Boats/,Aircraft/,Machines/,Placed/,Build/,Props/,Doors/,Village/
 src/Player/Rideable      quick  --collidecheck --world flat --targets Cars/,Motorbikes/,Bicycles/
-src/Player/Rideable      quick  --collidecheck --world flat --targets Trucks/,Boats/,Aircraft/,Machines/,Placed/,Build/,Props/,Doors/
+src/Player/Rideable      quick  --collidecheck --world flat --targets Trucks/,Boats/,Aircraft/,Machines/,Placed/,Build/,Props/,Doors/,Village/
 src/Vehicles/VehicleBody quick  --collidecheck --world flat --targets Cars/,Motorbikes/,Bicycles/
-src/Vehicles/VehicleBody quick  --collidecheck --world flat --targets Trucks/,Boats/,Aircraft/,Machines/,Placed/,Build/,Props/,Doors/
+src/Vehicles/VehicleBody quick  --collidecheck --world flat --targets Trucks/,Boats/,Aircraft/,Machines/,Placed/,Build/,Props/,Doors/,Village/
 src/Avatar/MeshBounds    quick  --collidecheck --world flat --targets Cars/,Motorbikes/,Bicycles/
-src/Avatar/MeshBounds    quick  --collidecheck --world flat --targets Trucks/,Boats/,Aircraft/,Machines/,Placed/,Build/,Props/,Doors/
+src/Terrain/Village/     quick  --collidecheck --world flat --targets Village/
+src/Avatar/MeshBounds    quick  --collidecheck --world flat --targets Trucks/,Boats/,Aircraft/,Machines/,Placed/,Build/,Props/,Doors/,Village/
 src/Player/Excavator     quick  --collidecheck --world flat --targets machines/
 src/Player/WheelLoader   quick  --collidecheck --world flat --targets machines/
 src/Player/Telehandler   quick  --collidecheck --world flat --targets machines/
@@ -1560,6 +1597,13 @@ src/World/Traffic.RedTurnHint      full  tools/ontario-course.sh
 tools/traffic-web/src/sim/turns    full  tools/ontario-course.sh
 tools/RoadGen/Design/examples/ontario-junctions full tools/ontario-course.sh
 src/Core/RegionTravelCheck full  --regiontravelcheck London
+src/ShootingRange/         quick  --rangecheck --world fixture --chunks fixture:flat --at 2599950,1200500 --origin 2599950,1200500
+src/Terrain/Stadiums/StadiumClip quick --rangecheck --world fixture --chunks fixture:flat --at 2599950,1200500 --origin 2599950,1200500
+# #2407 stage 3: a lane taken, refused, shot, seen by others and a late joiner, freed by a disconnect
+src/ShootingRange/         net    tools/rangecheck.sh
+src/Player/FootPlayer.Range net   tools/rangecheck.sh
+tools/rangecheck.sh        net    tools/rangecheck.sh
 # #2248: bot drivers obey junctions through the traffic's own step (offline: Geneva lights and yield, London all-way stop)
 src/Bots/BotJunctions          full  tools/botjunctioncheck.sh
 src/World/Traffic.Guests       full  tools/botjunctioncheck.sh
+# #2501 part C (windowed, needs a COPY of the cds folder, so run by hand): src/Concert/ConcertStageProbe: tools/probe.sh -- --chunks <main>/terrain_chunks --at 2498751,1114890 --origin 2498751,1114890 --concert 5 --concertstagecheck <cds copy> --stagecd 39 --style cartoon|ps1

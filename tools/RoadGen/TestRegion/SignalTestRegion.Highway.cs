@@ -38,7 +38,7 @@ public static partial class SignalTestRegion
 
     /// <summary>Whether a km tile of the area's rectangle is built: the junction rows' tiles, and the highway network's.</summary>
     public static bool IsRegionTile(int e, int n) =>
-        n is >= JunctionRowsN and <= JunctionRowsLastN || IsOntarioTile(e, n) || HighwayTiles.Contains((e, n));
+        n is >= JunctionRowsN and <= JunctionRowsLastN || IsOntarioTile(e, n) || HighwayTiles.Contains((e, n)) || TunnelTiles.Contains((e, n));
 
     /// <summary>
     /// Whether a km tile is one of Perly's (#2324): real data, its junctions as swissTLM3D and OSM have them, not designed to the
@@ -64,7 +64,9 @@ public static partial class SignalTestRegion
         double L = (endE - (ParcloE + dE)) / Math.Sin(inHeading);
         double startN = endN - dN - L * Math.Cos(inHeading);
         var pts = new List<(double E, double N)>();
-        for (double y = 1320005; y > startN + 1; y -= 50) pts.Add((ParcloE, y));
+        // every 50 m, every 10 m where the carriageways part to the tunnel's tubes and back (#2515)
+        var (zoneBottom, zoneTop) = TubeZone(1320005);
+        for (double y = 1320005; y > startN + 1; y -= y <= zoneTop && y > zoneBottom ? 10 : 50) pts.Add((ParcloE, y));
         arcFrom = pts.Count;
         pts.Add((ParcloE, startN));
         int steps = 24;
@@ -87,7 +89,9 @@ public static partial class SignalTestRegion
     /// approaches and the ramps' ends on embankments; then the curve into Perly, the carriageways closing from the stub's 24 m to
     /// Perly's 2 m.
     /// </summary>
-    private static void Highway(List<DesignRoad> lines, List<Junction> junctions)
+    /// <param name="after">The carriageways' pieces the tunnel's portals cut off (#2515), added after every other line: the lines before
+    /// them keep their places in the design, and the parclo's tiles their records' order.</param>
+    private static void Highway(List<DesignRoad> lines, List<Junction> junctions, List<DesignHill> hills, List<DesignPlace> places, List<DesignRoad> after)
     {
         // the carriageways drawn as swissTLM3D draws them, 2.3 m apart (the cross-section planner spreads them to their median), but
         // the gantry stub's 24 m, met over the first 150 m
@@ -102,7 +106,8 @@ public static partial class SignalTestRegion
         double Offset(int i)
         {
             if (i <= 3) { double t = i / 3.0; return stub + (half - stub) * t * t * (3 - 2 * t); }
-            return i <= arcFrom ? half : i >= arcTo ? perlyHalf : half + (perlyHalf - half) * (i - arcFrom) / (double)(arcTo - arcFrom);
+            if (i < arcFrom) return half + (TubeHalf - half) * TubeShare(centre[i].N);   // apart in the tunnel's tubes (#2515)
+            return i == arcFrom ? half : i >= arcTo ? perlyHalf : half + (perlyHalf - half) * (i - arcFrom) / (double)(arcTo - arcFrom);
         }
         List<(double E, double N)> Side(int sign)   // +1: right of the southbound drawing (west: the southbound carriageway), -1: east
         {
@@ -128,10 +133,16 @@ public static partial class SignalTestRegion
         north[^1] = (ce + stub, 1320005);
 
         // nodes along the carriageways: the ramps' diverges and merges (N), cut where they fall
+        // and the tunnel's portals (#2515): a piece of the ramps' numbering cut there is lettered on (HS3, HS3a in the tunnel, HS3b)
+        var (portalS, portalN) = MotorwayPortalsN;
         void Carriageway(string id, List<(double E, double N)> line, double[] cutsN, bool southbound)
         {
             var pieces = new List<List<(double E, double N)>> { new() { line[0] } };
+            var portals = new HashSet<double> { portalS, portalN };
+            cutsN = [.. cutsN, portalS, portalN];
             var cuts = new Queue<double>(southbound ? cutsN.OrderByDescending(c => c) : cutsN.OrderBy(c => c));
+            var names = new List<string>();
+            int k = 0, sub = 0;
             for (int i = 1; i < line.Count; i++)
             {
                 var (a, b) = (line[i - 1], line[i]);
@@ -141,11 +152,19 @@ public static partial class SignalTestRegion
                     var p = (a.E + (b.E - a.E) * t, c);
                     pieces[^1].Add(p);
                     pieces.Add(new() { p });
+                    names.Add(sub == 0 ? $"{id}{k}" : $"{id}{k}{(char)('a' + sub - 1)}");
+                    if (portals.Contains(c)) sub++; else (k, sub) = (k + 1, 0);
                 }
                 pieces[^1].Add(b);
             }
-            for (int k = 0; k < pieces.Count; k++)
-                lines.Add(Line($"{id}{k}", Motorway, Hls, Bund, [.. pieces[k]], "motorway", Divided: true));
+            names.Add(sub == 0 ? $"{id}{k}" : $"{id}{k}{(char)('a' + sub - 1)}");
+            for (int q = 0; q < pieces.Count; q++)
+            {
+                double midN = (pieces[q][0].N + pieces[q][^1].N) / 2;
+                bool tunnel = midN > portalS && midN < portalN;
+                (char.IsLetter(names[q][^1]) ? after : lines)
+                    .Add(Line(names[q], Motorway, Hls, Bund, [.. pieces[q]], "motorway", Divided: true, Structure: tunnel ? "Tunnel" : null));
+            }
         }
         // the ramps meet the carriageways at these N: exits and diagonal entrances 500 m either side, the loops past the street
         Carriageway("HS", south, [cn + 500, cn - loopMerge, cn - 500], southbound: true);
@@ -191,6 +210,11 @@ public static partial class SignalTestRegion
         static Dictionary<string, string?> Open() => new() { ["W"] = null, ["E"] = null, ["S"] = null, ["N"] = null };
         junctions.Add(new Junction("J25-parclo-east", ce + tx, cn, "a parclo A4's east terminal: a T, the northbound exit in (left and right), on a 2+2 street on an embankment; the loop and the right turn leave the street before it, free", Open()));
         junctions.Add(new Junction("J26-parclo-west", ce - tx, cn, "the parclo's west terminal: the southbound exit in (left and right)", Open()));
+
+        // the motorway tunnel (#2515): its hill, the carriageways' tubes cut above; its mouths as places
+        hills.Add(MotorwayHill());
+        places.Add(new DesignPlace { Id = "T1-motorway-tunnel-north", At = Local((ce, portalN + 40)), Note = "the motorway tunnel's north mouths, 40 m out on the median" });
+        places.Add(new DesignPlace { Id = "T1-motorway-tunnel-south", At = Local((ce, portalS - 40)), Note = "its south mouths" });
     }
 
     /// <summary>

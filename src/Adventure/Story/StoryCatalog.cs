@@ -20,11 +20,13 @@ public static class StoryCatalog
 /// placeholder missions a few tens of metres round a point (the spawn), on the flat or fixture world, that use every part of
 /// the runtime. Not the prologue: never offered to players (only a server or offline client started with the flag adds it).
 /// <list type="number">
-/// <item><b>Arrival</b> at T1: talk to Edith there, reach B (a checkpoint, 90 s to get there), a cutscene. Pays CHF 20 and a
-/// title. Edith waits at the start.</item>
+/// <item><b>Arrival</b> at T1: talk to Edith there (scene <c>hello</c>: a question with two branches that sets <c>test.greet</c>), reach B (a checkpoint, 90 s to get there), a cutscene. Pays CHF 20 and a
+/// title. Edith waits at the start; the RUPPEN helicopter circles B from the reach on (a phased prop).</item>
 /// <item><b>Lost and found</b> at T2, in a 120 m area, canton VS: reach C (a checkpoint), decide <c>test.tin</c> (keep or
-/// forget); keep: talk to Corinne; forget: the credits' cutscene. Pays CHF 40 and a notebook. Edith calls after Arrival.</item>
-/// <item><b>Night walk</b> at T3 from 21:00, only when the tin was kept: bring Sepp to D (a checkpoint), talk to him there.
+/// forget); keep: talk to Corinne; forget: the credits' cutscene. Pays CHF 40 and a notebook. Edith calls after Arrival.
+/// Corinne stands at C for the whole mission, the tin lies there until the choice.</item>
+/// <item><b>Night walk</b> at T3 from 21:00, only when the tin was kept: bring Sepp to D (a checkpoint; he waits at T3 and the
+/// server walks him after the host), talk to him there.
 /// The ending "forgotten" holds when the tin was forgotten, and "Start the story anyway" sets it kept. Sepp calls after
 /// Lost and found.</item>
 /// <item><b>Drive</b> at D, on the same branch as Night walk: take a car (the ride step; the quick check rides, the net check
@@ -36,14 +38,45 @@ public static class StoryTestChain
     public const string Id = "test";
     public const string Arrival = "story-test-1", Lost = "story-test-2", Night = "story-test-3", Drive = "story-test-4";
     public const string Flag = "test.tin";
+    /// <summary>What the player answered Edith in the scene <c>hello</c>: <c>warm</c> or <c>short</c>; Corinne's <c>fundbuero</c> remembers it.</summary>
+    public const string Greet = "test.greet";
 
     public static AreaTarget T1(double e, double n) => new("story start 1", e + 40, n, 6);
     public static AreaTarget B(double e, double n) => new("story B", e + 40, n + 25, 6);
     public static AreaTarget T2(double e, double n) => new("story start 2", e - 30, n + 30, 6);
     public static AreaTarget Area2(double e, double n) => new("story area 2", e - 30, n + 30, 120);
     public static AreaTarget C(double e, double n) => new("story C", e - 30, n + 70, 6);
+    /// <summary>Where Corinne stands at C: a few metres east of its centre.</summary>
+    public static AreaTarget C2(double e, double n) => new("story C, Corinne", e - 26, n + 70, 1);
     public static AreaTarget T3(double e, double n) => new("story start 3", e, n - 40, 6);
     public static AreaTarget D(double e, double n) => new("story D", e + 20, n - 60, 8);
+
+    /// <summary>
+    /// The chain's scenes (#2564), placeholders that use every part of the dialogue: a question with branches and a flag, a line
+    /// that remembers a flag, a way back to a question, the player's own line, the player's name.
+    /// </summary>
+    public static readonly StoryScene[] Scenes =
+    [
+        StoryScene.S("hello",
+            StoryScene.L("edith", "Grüezi! You must be the new one. I'm Edith."),
+            StoryScene.Ask("edith", "Was the journey all right?",
+                StoryScene.O("Wonderful. What a view!", Greet, "warm", to: "warm"),
+                StoryScene.O("Long.", Greet, "short", to: "short")),
+            StoryScene.L("edith", "Isn't it? Forty years, and I still look up every morning.") with { Id = "warm", Goto = "work" },
+            StoryScene.L("edith", "Ha! Then sit down first. The soup is hot.") with { Id = "short" },
+            StoryScene.L("edith", "Now, {player}: walk over to B for me, will you?") with { Id = "work" }),
+        StoryScene.S("fundbuero",
+            StoryScene.L("corinne", "Lost and found, Bregy. What have you got there?"),
+            StoryScene.L(StoryScene.You, "A tin. It was lying in the meadow."),
+            StoryScene.L("corinne", "Edith told me about you. The one who likes the view.") with { When = [new FlagCond(Greet, Is: "warm")] },
+            StoryScene.Ask("corinne", "I'll write it down. Anything else?",
+                StoryScene.O("Whose is it?", to: "whose"),
+                StoryScene.O("No, that's all.", to: StoryScene.End)) with { Id = "ask" },
+            StoryScene.L("corinne", "No name on it. Only two letters, and a year.") with { Id = "whose", Goto = "ask" }),
+        StoryScene.S("night",
+            StoryScene.L("sepp", "So. That's far enough for tonight."),
+            StoryScene.L("sepp", "Listen... Do you hear it? The ice never sleeps.")),
+    ];
 
     public static StoryChain Make(double e, double n) => new(Id, "Story test",
         StoryChain.M(Arrival, "Arrival", "Edith waits at the first marker. Then walk to B.", Id, "the spawn", T1(e, n),
@@ -53,11 +86,18 @@ public static class StoryTestChain
                 new CutsceneStep("test-arrival"),
             ],
             [new Cash(20), new Title("Newcomer")],
-            s => s with { Actors = [new StoryActor("edith", "edith", T1(e, n), StoryActor.WaitingAtStart, 0)] }),
+            s => s with
+            {
+                Actors =
+                [
+                    new StoryActor("edith", "edith", T1(e, n), StoryActor.WaitingAtStart, 0) { Heading = 180 },
+                    new StoryActor("heli", "ruppen-heli", B(e, n), 1, 2),
+                ],
+            }),
         StoryChain.M(Lost, "Lost and found", "A tin at C. Keep it, or forget it.", Id, "the meadow", T2(e, n),
             [
                 new ReachStep(C(e, n)) { Checkpoint = true },
-                new ChoiceStep(Flag, ["keep", "forget"]) { Prompt = "Keep the tin?" },
+                new ChoiceStep(Flag, ["keep", "forget"]) { Prompt = "Keep the tin?", Labels = ["Keep it", "Hand it in and forget it"] },
                 new TalkStep("corinne", "fundbuero") { When = new FlagCond(Flag, Is: "keep") },
                 new CutsceneStep("test-credits") { When = new FlagCond(Flag, Is: "forget") },
             ],
@@ -65,6 +105,7 @@ public static class StoryTestChain
             s => s with
             {
                 Area = Area2(e, n), Call = new StoryCall("edith", "Somebody left a tin in the meadow. Have a look when you can."),
+                Actors = [new StoryActor("corinne", "corinne", C2(e, n), 0, 3) { Heading = 270 }, new StoryActor("tin", "tin", C(e, n), 0, 1)],
             }) with { Canton = "VS" },
         StoryChain.M(Night, "Night walk", "Bring Sepp to D.", Id, "the south", T3(e, n),
             [
@@ -76,7 +117,7 @@ public static class StoryTestChain
             {
                 Window = new HourWindow(21), When = [new FlagCond(Flag, Not: "forget")],
                 Call = new StoryCall("sepp", "Come by tonight, after nine."),
-                Actors = [new StoryActor("sepp", "sepp", T3(e, n), StoryActor.WaitingAtStart, StoryActor.WaitingAtStart), new StoryActor("sepp-walk", "sepp", D(e, n), 0, 1)],
+                Actors = [new StoryActor("sepp", "sepp", T3(e, n), StoryActor.WaitingAtStart, 1)],
             }),
         StoryChain.M(Drive, "Drive", "Take a car from D.", Id, "D", D(e, n),
             [new RideStep("car")],

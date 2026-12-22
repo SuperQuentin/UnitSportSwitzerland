@@ -16,8 +16,48 @@ public static partial class HumanMeshBuilder
     /// <summary>How many emotes one page of the wheel shows.</summary>
     public const int EmotesPerPage = 10;
 
-    /// <summary>The wheel's pages, in catalog order: page p is emotes p*10 .. p*10+9.</summary>
-    public static readonly string[] EmotePages = { "Emotes", "Dances", "More dances", "Break & groove" };
+    /// <summary>The wheel's pages (the catalog's own order, but for the last two: see <see cref="EmoteLayout"/>).</summary>
+    public static readonly string[] EmotePages = { "Emotes", "Dances", "More dances", "Break & groove", "Show" };
+
+    /// <summary>
+    /// Which catalog index sits in each slot of each page (#2501). The first four pages are the catalog in order, but
+    /// for Sing (the catalog's 40th, appended) which takes the first page's last slot, next to the top one, where it is
+    /// easy to find; Arm wave, which it displaces, and the special moves are on the "Show" page.
+    /// </summary>
+    private static readonly int[][] EmoteLayout =
+    {
+        new[] { 0, 1, 2, 3, 4, 5, 6, 7, 8, 39 },
+        new[] { 10, 11, 12, 13, 14, 15, 16, 17, 18, 19 },
+        new[] { 20, 21, 22, 23, 24, 25, 26, 27, 28, 29 },
+        new[] { 30, 31, 32, 33, 34, 35, 36, 37, 38 },
+        new[] { 9, 40, 41, 42 },
+    };
+
+    /// <summary>How many slots page <paramref name="page"/> has.</summary>
+    public static int EmoteSlots(int page) => EmoteLayout[Mathf.Clamp(page, 0, EmoteLayout.Length - 1)].Length;
+
+    /// <summary>The catalog index in <paramref name="slot"/> of <paramref name="page"/>, -1 for an empty slot.</summary>
+    public static int EmoteAt(int page, int slot)
+    {
+        var slots = EmoteLayout[Mathf.Clamp(page, 0, EmoteLayout.Length - 1)];
+        return (uint)slot < (uint)slots.Length ? slots[slot] : -1;
+    }
+
+    /// <summary>The page a catalog index is on (0 for one that is on none).</summary>
+    public static int EmotePageOf(int index)
+    {
+        for (int p = 0; p < EmoteLayout.Length; p++)
+            if (System.Array.IndexOf(EmoteLayout[p], index) >= 0) return p;
+        return 0;
+    }
+
+    /// <summary>The catalog index of the emote called <paramref name="name"/>, -1 when there is none.</summary>
+    public static int EmoteIndex(string name)
+    {
+        for (int i = 0; i < EmoteTable.Length; i++)
+            if (EmoteTable[i].Name == name) return i;
+        return -1;
+    }
 
     /// <summary>The catalog. Append only: the index is replicated (<c>FootPlayer.DanceId</c> - 2).</summary>
     private static readonly (string Name, DanceMove Move)[] EmoteTable =
@@ -41,6 +81,8 @@ public static partial class HumanMeshBuilder
         ("Body roll", DanceMove.BodyRoll), ("Charleston", DanceMove.Charleston), ("Skank", DanceMove.Skank),
         ("Air drums", DanceMove.AirDrums), ("Shuffle", DanceMove.Shuffle), ("Wop", DanceMove.Wop),
         ("Toprock", DanceMove.Toprock), ("Windmill", DanceMove.BreakWindmill), ("Headspin", DanceMove.BreakHeadspin),
+        // #2501: sing along with a microphone, and the special moves of a new best pogo combo (page 5, "Show")
+        ("Sing", DanceMove.Sing), ("Spin jump", DanceMove.SpinJump), ("Knee slide", DanceMove.KneeSlide), ("Star jump", DanceMove.StarJump),
     };
 
     public static int EmoteCount => EmoteTable.Length;

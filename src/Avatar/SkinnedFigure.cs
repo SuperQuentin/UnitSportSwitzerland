@@ -80,10 +80,13 @@ public partial class SkinnedFigure : MeshInstance3D
         if (Leader is var leader && leader != this) { leader.Pose(frames); return; }
         if (Skin is not { } skin) return;
         EnsureSkeleton(skin.BoneCount);
+        if (skin.BoneCount > HumanMeshBuilder.BoneCollar)
+            (_headRaw, _neckRaw, _collarRaw) = (frames[HumanMeshBuilder.BoneHead], frames[HumanMeshBuilder.BoneNeck], frames[HumanMeshBuilder.BoneCollar]);
         for (int i = 0; i < skin.BoneCount; i++)
         {
             // author space (+Z forward) to the mesh's (−Z): a half turn either side
             var frame = frames[i];
+            if (_gaze != 0f && i is HumanMeshBuilder.BoneHead or HumanMeshBuilder.BoneNeck or HumanMeshBuilder.BoneCollar) frame = Gazed(i, frame);
             if (i == HumanMeshBuilder.BoneHead && _headSquash != 1f) frame *= new Transform3D(Basis.FromScale(new Vector3(1f, _headSquash, 1f)), Vector3.Zero);
             var m = Flip * (frame * skin.BindInverse[i]) * Flip;
             if (_posed && m.IsEqualApprox(_bones[i])) continue;
@@ -92,11 +95,46 @@ public partial class SkinnedFigure : MeshInstance3D
         }
         if (skin.BoneCount > HumanMeshBuilder.BoneHead)
         {
-            HeadPose = Flip * frames[HumanMeshBuilder.BoneHead] * Flip;
+            HeadPose = Flip * (_gaze != 0f ? Gazed(HumanMeshBuilder.BoneHead, frames[HumanMeshBuilder.BoneHead]) : frames[HumanMeshBuilder.BoneHead]) * Flip;
             HasHead = true;
         }
         _posed = true;
         Poses++;
+    }
+
+    // ---- where the head looks (#2501): the neck and head turned on top of whatever pose is set
+
+    private Transform3D _headRaw, _neckRaw, _collarRaw;
+    private float _gaze;
+
+    /// <summary>How far the head is turned from where the pose has it, rad about the figure's up axis, positive to its left (see <see cref="SetGaze"/>).</summary>
+    public float Gaze => _gaze;
+
+    /// <summary>The head (all of <paramref name="yaw"/>), the neck and what is worn round it (0.45 of it) turned about their own axes, over the pose's own head movement.</summary>
+    private Transform3D Gazed(int bone, in Transform3D frame)
+    {
+        float yaw = bone == HumanMeshBuilder.BoneHead ? _gaze : _gaze * 0.45f;
+        var up = frame.Basis.Y;
+        if (up.LengthSquared() < 1e-8f) return frame;
+        return new Transform3D(new Basis(up.Normalized(), yaw) * frame.Basis, frame.Origin);
+    }
+
+    /// <summary>
+    /// Turns the head <paramref name="yaw"/> radians to the figure's left (negative: right) on top of its pose: the head's bone about its up
+    /// axis, the neck's and collar's by 0.45 of it. Bones only, from the frames the last pose set (a new pose carries the turn on): no mesh,
+    /// nothing allocated. A concert's lead turning to a guest on the stage. 0 puts the head back where the pose has it.
+    /// </summary>
+    public void SetGaze(float yaw)
+    {
+        if (MathF.Abs(yaw - _gaze) < 0.002f) return;
+        _gaze = yaw;
+        if (_follow != null || Skin is not { } skin || !_skeleton.IsValid || !_posed || skin.BoneCount <= HumanMeshBuilder.BoneCollar) return;
+        var head = yaw != 0f ? Gazed(HumanMeshBuilder.BoneHead, _headRaw) : _headRaw;
+        HeadPose = Flip * head * Flip;
+        if (_headSquash != 1f) head *= new Transform3D(Basis.FromScale(new Vector3(1f, _headSquash, 1f)), Vector3.Zero);
+        SetBone(skin, HumanMeshBuilder.BoneHead, head);
+        SetBone(skin, HumanMeshBuilder.BoneNeck, yaw != 0f ? Gazed(HumanMeshBuilder.BoneNeck, _neckRaw) : _neckRaw);
+        SetBone(skin, HumanMeshBuilder.BoneCollar, yaw != 0f ? Gazed(HumanMeshBuilder.BoneCollar, _collarRaw) : _collarRaw);
     }
 
     private float _lastYaw, _turn;
