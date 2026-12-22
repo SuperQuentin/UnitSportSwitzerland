@@ -35,21 +35,27 @@ public static class ShopFrontSurvey
     /// door at all, and the worst ten.
     /// </summary>
     private static void DoorlessFronts(StringBuilder sb, BuildingTile tile, DoorSpot[] doors,
-        System.Collections.Concurrent.ConcurrentDictionary<string, List<BuildingFootprint.StreetFront>> fronts)
+        System.Collections.Concurrent.ConcurrentDictionary<string, List<BuildingFootprint.StreetFront>> fronts, Dictionary<string, string> reasons)
     {
+        var byCause = new Dictionary<string, (double Front, double Bare, int Count)>();
+        var bySide = new Dictionary<string, (double Front, double Bare)>();
         var real = doors.Where(d => d.Width > 0f).ToArray();
+        string stem = Terrain.Leaves.LeafTileName.FileStem(tile.Id);
         double total = 0, bare = 0;
         int noDoor = 0;
         var worst = new List<(int Index, float Front, float Bare, SettlementClass Place)>();
         for (int i = 0; i < tile.Buildings.Count; i++)
         {
-            if (!fronts.TryGetValue(new BuildingKey(tile.Id.E, tile.Id.N, i).ToString(), out var runs) || runs.Count == 0) continue;
+            if (!fronts.TryGetValue($"{stem}_{i}", out var runs) || runs.Count == 0) continue;
             float front = 0, open = 0;
             bool any = false;
             var place = SettlementClass.OpenCountry;
+            var main0 = real.FirstOrDefault(d => d.Index == i && d.Slot == 0);
+            var mainOut = new Vector2(main0.Outward.X, main0.Outward.Z);
             foreach (var r in runs)
             {
                 var t = new Vector2(-r.Normal.Y, r.Normal.X);
+                float open0 = open, front0 = front;
                 var mid = r.Normal * r.Offset + t * ((r.S0 + r.S1) / 2);
                 place = StreetShops.PlaceAt(tile, mid.X, mid.Y);
                 if (place is not (SettlementClass.OldTown or SettlementClass.CityCentre)) continue;
@@ -68,12 +74,23 @@ public static class ShopFrontSurvey
                     }
                     if (!served) open += 0.5f;
                 }
+                // which side of the building: the main door's, its back or an end
+                string side = r.Normal.Dot(mainOut) > 0.7f ? "main-door side" : r.Normal.Dot(mainOut) < -0.7f ? "back" : "end";
+                var s0 = bySide.GetValueOrDefault(side);
+                bySide[side] = (s0.Front + front - front0, s0.Bare + open - open0);
                 any |= real.Any(d => d.Index == i && Math.Abs(r.Normal.Dot(new Vector2(d.Position.X, d.Position.Z)) - r.Offset) < 0.6f
                                      && new Vector2(d.Outward.X, d.Outward.Z).Dot(r.Normal) > 0.85f);
             }
             if (front <= 0) continue;
             total += front;
             bare += open;
+            // the cause, coarse: the kind, whether the ground floor is shop units, a front round the main door, or plain
+            int unitDoors = real.Count(d => d.Index == i && d.Unit);
+            string why = reasons.GetValueOrDefault($"{stem}_{i}", "");
+            string cause = $"{tile.Buildings[i].Kind} " + (unitDoors > 0 ? "units" : why.Contains("units planned") ? "units planned, none placed"
+                : real.Any(d => d.Index == i && d.Slot == 0 && d.Span > 0) ? "main-door front" : "plain");
+            var c0 = byCause.GetValueOrDefault(cause);
+            byCause[cause] = (c0.Front + front, c0.Bare + open, c0.Count + 1);
             if (!any) noDoor++;
             if (open > 0) worst.Add((i, front, open, place));
         }
@@ -82,13 +99,17 @@ public static class ShopFrontSurvey
         _bare += noDoor;
         sb.AppendLine($"  doorless town fronts: {bare:F0} of {total:F0} m ({(total > 0 ? 100 * bare / total : 0):F1} %) further than {DoorReach} m from a door; " +
                       $"buildings with a street front and no door on it {noDoor}");
+        foreach (var (side, v) in bySide.OrderByDescending(k => k.Value.Bare))
+            sb.AppendLine($"    by side {side}: {v.Bare:F0} of {v.Front:F0} m doorless");
+        foreach (var (cause, v) in byCause.OrderByDescending(k => k.Value.Bare))
+            sb.AppendLine($"    by cause {cause}: {v.Count} buildings, {v.Bare:F0} of {v.Front:F0} m doorless");
         foreach (var w in worst.OrderByDescending(w => w.Bare).Take(10))
         {
             var b = tile.Buildings[w.Index];
             var first = real.FirstOrDefault(d => d.Index == w.Index && d.Slot == 0);
-            var (e, n) = tile.Id.Global(first.Position.X, first.Position.Z);
             sb.AppendLine($"    #{w.Index} {b.Kind} {w.Place}: {w.Bare:F0} of {w.Front:F0} m doorless, {real.Count(d => d.Index == w.Index)} doors " +
-                          $"({real.Count(d => d.Index == w.Index && d.Unit)} unit), main door E {e:F0} N {n:F0}");
+                          $"({real.Count(d => d.Index == w.Index && d.Unit)} unit), main door at {first.Position.X:F0},{first.Position.Z:F0} in the tile: " +
+                          reasons.GetValueOrDefault($"{stem}_{w.Index}", "no rule ran"));
         }
     }
 
@@ -127,14 +148,14 @@ public static class ShopFrontSurvey
                              .OrderBy(g => g.Min(d => (d.Position with { Y = 0 }).DistanceTo(near))))
                 {
                     var b = wtile.Buildings[g.Key];
-                    var (_, storeys) = InteriorGenerator.Storeys(b);
+                    var (storeyH, storeys) = InteriorGenerator.Storeys(b);
                     string reason = StreetShops.Why.TryGetValue($"{stem}_{g.Key}", out var r) ? r : "no rule ran (no main door found on a street wall)";
                     var main = g.First(d => d.Slot == 0);
-                    sb.AppendLine($"  #{g.Key} {b.Kind} {storeys} storeys, {g.Count()} doors ({g.Count(d => d.Unit)} unit, {g.Count(ShopDress.Has)} dressed), " +
+                    sb.AppendLine($"  #{g.Key} {b.Kind} {storeys} storeys of {storeyH:F2} m, {g.Count()} doors ({g.Count(d => d.Unit)} unit, {g.Count(ShopDress.Has)} dressed), " +
                                   $"main door {(main.Position with { Y = 0 }).DistanceTo(near):F0} m away: {reason}");
                     foreach (var d in g)
                         sb.AppendLine($"     door {d.Slot}: {d.Position.X - near.X:F0},{d.Position.Z - near.Z:F0} from the point, out {d.Outward.X:F1},{d.Outward.Z:F1}" +
-                                      $"{(d.Unit ? " unit" : "")}{(d.Span > 0 ? $" front {d.Span:F1} m" : "")} {d.Front}");
+                                      $"{(d.Unit ? " unit" : "")}{(d.Span > 0 ? $" front {d.Span:F1} m" : "")}{(d.Unit ? $" glass to {d.FrontTop:F2}, sill {d.Position.Y - b.FloorY:F2}" : "")} {d.Front}");
                 }
                 // the walls by the point, whatever their doors (#2573): a plain ground floor may be a building whose doors
                 // are all round the back, or far along its front
@@ -198,12 +219,18 @@ public static class ShopFrontSurvey
             double offMs = sw.Elapsed.TotalMilliseconds;
             StreetShops.Off = false;
             var tile = GameTile();
-            BuildingFootprint.StreetFronts = new();
             sw.Restart();
             var on = BuildingFootprint.ComputeDoors(tile, roads, grid);
             double onMs = sw.Elapsed.TotalMilliseconds;
+            // the street fronts and each building's shop rule again, on a fresh tile (#2573): the timed pass stays as the game runs it
+            BuildingFootprint.StreetFronts = new();
+            bool whyWas = StreetShops.Why != null;
+            StreetShops.Why ??= new();
+            BuildingFootprint.ComputeDoors(GameTile(), roads, grid);
             var streetFronts = BuildingFootprint.StreetFronts;
+            var reasons = new Dictionary<string, string>(StreetShops.Why);
             BuildingFootprint.StreetFronts = null;
+            if (!whyWas) StreetShops.Why = null;
 
             var places = new Dictionary<SettlementClass, int>();
             foreach (var d in on.Where(d => d.Slot == 0 && d.Width > 0))
@@ -268,7 +295,7 @@ public static class ShopFrontSurvey
                     sb.AppendLine($"    added #{d.Index}/{d.Slot} E {ge:F1} N {gn:F1} out {d.Outward.X:F2},{-d.Outward.Z:F2} front {d.Span:F1} m {d.Front}, street {street(d.Position, d.Outward):F1} m");
                 }
             }
-            DoorlessFronts(sb, tile, on, streetFronts);
+            DoorlessFronts(sb, tile, on, streetFronts, reasons);
             bool town = places.Keys.Any(k => k is SettlementClass.OldTown or SettlementClass.CityCentre);
             if (town && units + mains == 0) { ok = false; sb.AppendLine("  BAD: a town tile with no shop front"); }
         }
