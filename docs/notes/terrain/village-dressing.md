@@ -150,6 +150,32 @@ squares and mountain alleys:
 - Farms get no plot edges: a yard stays open, and S10 already gives it its frontage.
 - `--noplotedges` turns the pass off (before/after shots).
 
+## Every door reaches its street (#2570, S31)
+
+Audit round 4 found village houses rising from raw grass: S23 gives a way only to an unlinked garage's door and a house's main
+door, straight out, so side doors, doors facing a yard or a footpath, every door of a block of flats and every barn's person
+door opened onto lawn, and a house's front was lawn up to its wall. `VillagePlan.Ways.cs` adds, inside `Edges`, before the
+street walk (so the runs leave the new ways a gate):
+
+- **Forecourt:** a house's or a block's main door gets a gravel or asphalt (30 %) apron (`Drive` piece) 4 m along the facade
+  and 2.2 m out (`ForecourtWidth`, `ForecourtDepth`), its path going on from its outer edge. Only on ground that falls at most
+  0.3 m across it (`ForecourtFall`: no wedge on a bank), off every building and the street.
+- **A way for every other door** (people's doors of houses, flats and farm buildings, not in a town): from 0.9 m out (past the
+  stoop) straight to the nearest point of a street's or a footpath's edge (`RoadReach` with paths, `Nearest`) within 10 m
+  (`WayMax`), never turning back into its own house (its direction at most a little behind the door's), 0.4 m clear of every
+  building, crossing no frontage laid already. A 1.2 m path in pieces of at most 2 m, each on its own ground; a piece climbing
+  `StepsGrade` (15 %) or more is stone steps (`Steps` with `StepsRamp`). Where it crosses the plot edges' line it adds a gate gap.
+  A door farther than 10 m from any street or footpath keeps its lawn: most such doors face a back garden.
+- **Door steps collide as their ramp** (a quad along the treads' noses, `Geo.Surface`), on the server too (site faces): a
+  walker climbs them, a car rolls over them. A footpath's steps (S11) still do not collide (their path's ramp is the ground).
+- **Returns:** a plot-edge run that stops in the grass (not against a building, a gate, a way or another run) closes its
+  front yard back to its own house in the same frontage: square to the street as far in as the house's front (at most 14 m,
+  `ReturnMax`), then along the house's front line to its wall (at most `EdgeOwnerReach`); a leg is laid only where its line is
+  clear of other buildings, streets, the doors' ways and the gates. Collided like every frontage.
+- **Bots:** nothing new to use. Ways and forecourts are flat (not collided); door steps are a ramp a bot's `WalkControls`
+  climbs like the ground; the returns are frontage, walked round like S23's (`bots/bot-capability-map`, village dressing row).
+- `--nodoorways` turns S31 off (before/after shots; S23 as it was).
+
 ## Tractors
 
 `DormantVehicles.Farms` is the fleet's farm provider:
@@ -169,7 +195,8 @@ Boxes where a player walks or drives into them:
 - the fountain and its stock;
 - benches, fruit-tree trunks, the linden's trunk, laundry posts.
 
-Not collided: vegetable patches and flags (walked through). The faces go through `ChunkNode.SplitByCell` like a site's shell.
+A door's steps (#2570) collide as their ramp. Not collided: vegetable patches and flags (walked through), drives, paths and
+forecourts (flat on the ground), a footpath's steps. The faces go through `ChunkNode.SplitByCell` like a site's shell.
 
 ## Cost (626 D: tiles, `--villagesurvey`)
 
