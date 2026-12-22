@@ -237,7 +237,13 @@ public partial class ActivityNetProbe : ChatProbe
         if (_act == "paint") Expect(await Until(() => PaintManager.InArena && PaintManager.Instance!.Arena != null, 30), "in the arena");
         await Seconds(0.3);
         Expect(Clean && MouseCapture.Mode == Input.MouseModeEnum.Captured, $"at the takeover nothing holds the input ({State})");
-        if (_role == "A") await Picture("2_countdown");
+        if (_role == "A")
+        {
+            await Seconds(2.0);
+            _measure = false;
+            GD.Print($"{Log} longest frame of the entry: {_worstMs:F0} ms");
+            await Picture("2_countdown");
+        }
         if (_act is "paint" or "versteckis")
         {
             await Seconds(_act == "paint" ? 1.0 : 2.0);
@@ -250,8 +256,6 @@ public partial class ActivityNetProbe : ChatProbe
         if (_role == "A")
         {
             await Picture("3_inside");
-            _measure = false;
-            GD.Print($"{Log} longest frame of the entry: {_worstMs:F0} ms");
         }
     }
 }

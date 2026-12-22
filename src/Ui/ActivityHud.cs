@@ -14,8 +14,8 @@ namespace UnitSport.Ui;
 /// </summary>
 public partial class ActivityHud : CanvasLayer
 {
-    /// <summary>One activity's lobby or countdown as this client is in it: <see cref="Seconds"/> is −1 with no clock.</summary>
-    private readonly record struct Waiting(string Key, bool Starting, int Joined, int Seconds);
+    /// <summary>One activity's lobby or countdown as this client is in it: <see cref="Seconds"/> is −1 with no clock, <see cref="OwnClock"/> when its own HUD already counts down.</summary>
+    private readonly record struct Waiting(string Key, bool Starting, int Joined, int Seconds, bool OwnClock = false);
 
     private PanelContainer _panel = null!;
     private Label _line = null!;
@@ -72,8 +72,8 @@ public partial class ActivityHud : CanvasLayer
         }
         else _announced = null;
 
-        // the Activities screen already says it: no line over an open menu
-        if (now != null && !now.Value.Starting && GameShell.Instance?.MenuOpen == true) now = null;
+        // the Activities screen already says it: no line over an open menu, nor over an activity's own countdown
+        if (now is { OwnClock: true } || now is { Starting: false } && GameShell.Instance?.MenuOpen == true) now = null;
         bool pad = InputHints.Pad;
         if (now == _shown && pad == _shownPad) return;
         _shown = now;
@@ -92,7 +92,7 @@ public partial class ActivityHud : CanvasLayer
     private static Waiting? Now()
     {
         if (PaintManager.Instance?.Mine is { Phase: PaintPhase.Lobby or PaintPhase.Countdown } p)
-            return p.Phase == PaintPhase.Countdown ? new(ActivityFlow.Paint, true, p.PresentCount, Left(p.PlayingAt))
+            return p.Phase == PaintPhase.Countdown ? new(ActivityFlow.Paint, true, p.PresentCount, Left(p.PlayingAt), OwnClock: PaintManager.InArena)
                 : new(ActivityFlow.Paint, false, p.PresentCount, p.PresentCount >= p.MinPlayers ? Left(p.LobbyEnds) : -1);
         if (VersteckisManager.Instance?.Mine is { Phase: VsPhase.Lobby or VsPhase.Gather } v)
             return new(ActivityFlow.Versteckis, v.Phase == VsPhase.Gather, v.Humans, Left(v.PhaseEnds));

@@ -10,7 +10,7 @@ phone still held the input.
    Activities, VR wrist menu > Activities).
 2. **Starting**: when the *server's state* says the countdown runs (never on the button press, so a refused start leaves the menu
    open with the reason), `ActivityFlow.Starting(key)` closes what is open, for the opener and everyone who joined. The HUD line says
-   "<name> starts in N" and how to see the controls.
+   "<name> starts in N" and how to see the controls (not over an activity that draws its own countdown: the paint arena's HUD).
 3. **Takeover**: right before anything moves or takes the body, `ActivityFlow.Takeover(key)`: phone in the pocket at once (its
    pending jump dropped, never run), pages, modals, map, quick menu, emote wheel, inventory, wrist menu, panels and chat closed (a
    half-typed line comes back the next time the chat opens), mouse captured. Idempotent. Called again wherever a player could have
