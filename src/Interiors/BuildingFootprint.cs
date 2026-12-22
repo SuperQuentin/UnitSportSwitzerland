@@ -1003,6 +1003,22 @@ public static class BuildingFootprint
             OsmShop = map.OsmShopOf(index),
         };
 
+        // --shopfrontsurvey (#2573): the wall runs a street or lane faces, to measure the ground floor's doorless stretches
+        if (StreetFronts != null)
+        {
+            var fronts = new List<StreetFront>();
+            foreach (var c in ranked)
+            {
+                if (c.S1 - c.S0 < 3f) continue;
+                var t = new Vector2(-c.Normal.Y, c.Normal.X);
+                var mid = c.Normal * c.Offset + t * ((c.S0 + c.S1) / 2);
+                if (Covered(mid) || Courtyard(mid, c.Normal)) continue;
+                float street = StreetAhead(roads.Streets, roads.Paths, mid, c.Normal);
+                if (street <= StreetShops.FacingM) fronts.Add(new StreetFront(c.Normal, c.Offset, c.S0, c.S1, street));
+            }
+            StreetFronts[key.ToString()] = fronts;
+        }
+
         // ---- shops on the ground floor (#2261): shop units under flats, or a glazed front round a shop's main door ----------
         if (found && door.Width > 0 && main != null) built = ShopGround(tile, index, map, built, main, extras, roads.Streets, roads.Paths);
 
@@ -1088,6 +1104,18 @@ public static class BuildingFootprint
             kind = bank ? ShopFrontKind.Bank : StreetShops.FrontOfPlayShop(shop, place, key) is var k && k != ShopFrontKind.None ? k : kind;
         return fp with { Door = d with { Span = span, FrontTop = glassTop, Front = StreetShops.Localise(kind, place) } };
     }
+
+    /// <summary>
+    /// A wall run a street or lane faces within <see cref="StreetShops.FacingM"/> (#2573): its plane, its run along it and the street's
+    /// distance in front.
+    /// </summary>
+    internal readonly record struct StreetFront(Vector2 Normal, float Offset, float S0, float S1, float Street);
+
+    /// <summary>
+    /// <c>--shopfrontsurvey</c>'s street fronts by building key (#2573), filled by <see cref="Compute"/> while set; null outside the
+    /// probe, so the game pays nothing for it.
+    /// </summary>
+    internal static System.Collections.Concurrent.ConcurrentDictionary<string, List<StreetFront>>? StreetFronts;
 
     /// <summary>Time spent asking the apartment planner for a block's units (#1292), Stopwatch ticks, for <c>--shopsurvey</c>.</summary>
     internal static long StreetUnitsTicks;

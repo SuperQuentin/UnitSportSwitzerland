@@ -22,6 +22,76 @@ public static class ShopFrontSurvey
     /// <summary>The default tiles: Geneva's old town and Rues Basses, Lausanne's Cité and Flon, Onex, Jussy, Ovronnaz.</summary>
     private static readonly string[] Default = ["2500_1117", "2500_1118", "2538_1152", "2537_1152", "2496_1115", "2509_1121", "2584_1110"];
 
+    /// <summary>How far along the street a door serves its ground floor, m (#2573): a door per 15 m of front leaves no point further.</summary>
+    public const float DoorReach = 7.5f;
+
+    private static double _frontM, _doorless;
+    private static int _bare;
+
+    /// <summary>
+    /// The town's doorless ground floors (#2573): every wall run an old town's or a centre's street faces within
+    /// <see cref="StreetShops.FacingM"/>, sampled every half metre, a sample doorless where no door facing that way (any building's)
+    /// stands within <see cref="DoorReach"/>. Per tile the fronts' metres, the doorless ones, the buildings whose street fronts have no
+    /// door at all, and the worst ten.
+    /// </summary>
+    private static void DoorlessFronts(StringBuilder sb, BuildingTile tile, DoorSpot[] doors,
+        System.Collections.Concurrent.ConcurrentDictionary<string, List<BuildingFootprint.StreetFront>> fronts)
+    {
+        var real = doors.Where(d => d.Width > 0f).ToArray();
+        double total = 0, bare = 0;
+        int noDoor = 0;
+        var worst = new List<(int Index, float Front, float Bare, SettlementClass Place)>();
+        for (int i = 0; i < tile.Buildings.Count; i++)
+        {
+            if (!fronts.TryGetValue(new BuildingKey(tile.Id.E, tile.Id.N, i).ToString(), out var runs) || runs.Count == 0) continue;
+            float front = 0, open = 0;
+            bool any = false;
+            var place = SettlementClass.OpenCountry;
+            foreach (var r in runs)
+            {
+                var t = new Vector2(-r.Normal.Y, r.Normal.X);
+                var mid = r.Normal * r.Offset + t * ((r.S0 + r.S1) / 2);
+                place = StreetShops.PlaceAt(tile, mid.X, mid.Y);
+                if (place is not (SettlementClass.OldTown or SettlementClass.CityCentre)) continue;
+                front += r.S1 - r.S0;
+                for (float s = r.S0 + 0.25f; s < r.S1; s += 0.5f)
+                {
+                    var q = r.Normal * r.Offset + t * s;
+                    bool served = false;
+                    foreach (var d in real)
+                    {
+                        if (new Vector2(d.Outward.X, d.Outward.Z).Dot(r.Normal) < 0.5f) continue;
+                        if (new Vector2(d.Position.X - q.X, d.Position.Z - q.Y).LengthSquared() > DoorReach * DoorReach) continue;
+                        served = true;
+                        if (d.Index == i) any = true;
+                        break;
+                    }
+                    if (!served) open += 0.5f;
+                }
+                any |= real.Any(d => d.Index == i && Math.Abs(r.Normal.Dot(new Vector2(d.Position.X, d.Position.Z)) - r.Offset) < 0.6f
+                                     && new Vector2(d.Outward.X, d.Outward.Z).Dot(r.Normal) > 0.85f);
+            }
+            if (front <= 0) continue;
+            total += front;
+            bare += open;
+            if (!any) noDoor++;
+            if (open > 0) worst.Add((i, front, open, place));
+        }
+        _frontM += total;
+        _doorless += bare;
+        _bare += noDoor;
+        sb.AppendLine($"  doorless town fronts: {bare:F0} of {total:F0} m ({(total > 0 ? 100 * bare / total : 0):F1} %) further than {DoorReach} m from a door; " +
+                      $"buildings with a street front and no door on it {noDoor}");
+        foreach (var w in worst.OrderByDescending(w => w.Bare).Take(10))
+        {
+            var b = tile.Buildings[w.Index];
+            var first = real.FirstOrDefault(d => d.Index == w.Index && d.Slot == 0);
+            var (e, n) = tile.Id.Global(first.Position.X, first.Position.Z);
+            sb.AppendLine($"    #{w.Index} {b.Kind} {w.Place}: {w.Bare:F0} of {w.Front:F0} m doorless, {real.Count(d => d.Index == w.Index)} doors " +
+                          $"({real.Count(d => d.Index == w.Index && d.Unit)} unit), main door E {e:F0} N {n:F0}");
+        }
+    }
+
     public static int Run()
     {
         var args = OS.GetCmdlineUserArgs();
@@ -65,6 +135,21 @@ public static class ShopFrontSurvey
                     foreach (var d in g)
                         sb.AppendLine($"     door {d.Slot}: {d.Position.X - near.X:F0},{d.Position.Z - near.Z:F0} from the point, out {d.Outward.X:F1},{d.Outward.Z:F1}" +
                                       $"{(d.Unit ? " unit" : "")}{(d.Span > 0 ? $" front {d.Span:F1} m" : "")} {d.Front}");
+                }
+                // the walls by the point, whatever their doors (#2573): a plain ground floor may be a building whose doors
+                // are all round the back, or far along its front
+                sb.AppendLine("  walls within 25 m of the point:");
+                for (int i = 0; i < wtile.Buildings.Count; i++)
+                {
+                    var t = wtile.Buildings[i].Triangles;
+                    float best = float.MaxValue;
+                    for (int k = 0; k + 2 < t.Length; k += 3)
+                        best = Math.Min(best, new Vector2(t[k] - near.X, t[k + 2] - near.Z).Length());
+                    if (best > 25f) continue;
+                    var own = wdoors.Where(d => d.Index == i && d.Width > 0f).ToArray();
+                    string nearest = own.Length == 0 ? "none" : $"{own.Min(d => (d.Position with { Y = 0 }).DistanceTo(near)):F0} m";
+                    string reason = StreetShops.Why.TryGetValue($"{stem}_{i}", out var r) ? r : "no rule ran";
+                    sb.AppendLine($"    #{i} {wtile.Buildings[i].Kind}, wall {best:F0} m off, {own.Length} doors, nearest {nearest}: {reason}");
                 }
                 StreetShops.Why = null;
             }
@@ -113,9 +198,12 @@ public static class ShopFrontSurvey
             double offMs = sw.Elapsed.TotalMilliseconds;
             StreetShops.Off = false;
             var tile = GameTile();
+            BuildingFootprint.StreetFronts = new();
             sw.Restart();
             var on = BuildingFootprint.ComputeDoors(tile, roads, grid);
             double onMs = sw.Elapsed.TotalMilliseconds;
+            var streetFronts = BuildingFootprint.StreetFronts;
+            BuildingFootprint.StreetFronts = null;
 
             var places = new Dictionary<SettlementClass, int>();
             foreach (var d in on.Where(d => d.Slot == 0 && d.Width > 0))
@@ -180,9 +268,12 @@ public static class ShopFrontSurvey
                     sb.AppendLine($"    added #{d.Index}/{d.Slot} E {ge:F1} N {gn:F1} out {d.Outward.X:F2},{-d.Outward.Z:F2} front {d.Span:F1} m {d.Front}, street {street(d.Position, d.Outward):F1} m");
                 }
             }
+            DoorlessFronts(sb, tile, on, streetFronts);
             bool town = places.Keys.Any(k => k is SettlementClass.OldTown or SettlementClass.CityCentre);
             if (town && units + mains == 0) { ok = false; sb.AppendLine("  BAD: a town tile with no shop front"); }
         }
+        sb.AppendLine($"doorless town fronts, all tiles: {_doorless:F0} of {_frontM:F0} m ({(_frontM > 0 ? 100 * _doorless / _frontM : 0):F1} %), " +
+                      $"buildings with a street front and no door on it {_bare}");
         sb.AppendLine($"all kinds: {string.Join(", ", allKinds.OrderByDescending(k => k.Value).Select(k => $"{k.Key} {k.Value}"))}");
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(outPath))!);
         File.WriteAllText(outPath, sb.ToString());
