@@ -28,7 +28,8 @@ public sealed class TerminalPlace
     private static Vector2 In(EnuFrame frame, AirportSite site, SitePoint p)
     {
         var (x, _, z) = frame.ToLocal(site.ToGeo(p).ToEcef());
-        return new Vector2((float)x, (float)z);
+        // to the millimetre: the projection's last bits are the platform's, and every peer plans from the same numbers (PlanMath)
+        return new Vector2((float)Math.Round(x, 3), (float)Math.Round(z, 3));
     }
 
     /// <summary>

@@ -13,7 +13,8 @@
 
   <ItemGroup>
     <PackageReference Include="GodotSharp" Version="4.7.2" />
-    <Compile Include="..\..\src\Airports\Terminal\*.cs" Link="Game\%(Filename)%(Extension)" />
+    <!-- (what reads the network and the leaves needs the terrain library) -->
+    <Compile Include="..\..\src\Airports\Terminal\*.cs" Exclude="..\..\src\Airports\Terminal\TerminalPlace.cs;..\..\src\Airports\Terminal\TerminalGround.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Interiors\RoomShapes.cs" Link="Game\%(Filename)%(Extension)" />
   </ItemGroup>
 

@@ -252,4 +252,49 @@ public class TerminalPlanTests
         // and again the same a period later
         Assert.InRange(TerminalMotion.Lift(12345.6 + period, rise, 2).Y - TerminalMotion.Lift(12345.6, rise, 2).Y, -0.01f, 0.01f);
     }
+
+    /// <summary>
+    /// A Linux server and a Windows client plan the same terminal, to the last bit: these numbers are the same on both (made on
+    /// Windows, checked on Ubuntu with <c>tools/TerminalPlans</c>, which prints them). A change of the planner changes them:
+    /// take the new ones from that tool, on both. A difference between two machines is a bug (<see cref="PlanMath"/>).
+    /// </summary>
+    [Theory]
+    [InlineData("yxu", 0x755dcc26d39bfd8c)]
+    [InlineData("gva-east", 0x6a5401569e861381)]
+    [InlineData("gva-sat30", 0xb0c2b405d819b4fd)]
+    [InlineData("zrh-asc", 0x2d6f92a475b37aa9)]
+    [InlineData("zrh-e", 0x3be1b9fc8ed66e5d)]
+    public void EveryMachineMakesTheSamePlan(string name, ulong fingerprint)
+    {
+        ulong is_ = Plan(Real(name)).Fingerprint();
+        Assert.True(is_ == fingerprint, $"{name}: {is_:x16}");
+    }
+
+    [Fact]
+    public void ItsAnglesAreItsOwn()
+    {
+        for (float a = -12; a < 12; a += 0.0137f)
+        {
+            Assert.Equal(MathF.Sin(a), PlanMath.Sin(a), 1e-6f);
+            Assert.Equal(MathF.Cos(a), PlanMath.Cos(a), 1e-6f);
+            Assert.Equal(Math.Atan2(MathF.Sin(a), MathF.Cos(a)), PlanMath.Atan2(MathF.Sin(a), MathF.Cos(a)), 1e-6);
+            Assert.Equal(1, PlanMath.Exp(a) / MathF.Exp(a), 1e-6f);
+        }
+        // the platform's own may differ in the last bit from machine to machine
+        var library = new System.Text.RegularExpressions.Regex(@"\b(Math|MathF|Mathf)\.(Sin|Cos|Tan|Asin|Acos|Atan|Atan2|SinCos|Exp|Pow|Log\w*|Cbrt)\(|\.Rotated\(|\.Angle(To)?\(|GetHashCode\(");
+        string folder = Path.Combine(RepoRoot(), "src", "Airports", "Terminal");
+        foreach (string file in Directory.GetFiles(folder, "*.cs").Append(Path.Combine(RepoRoot(), "src", "Interiors", "RoomShapes.cs")))
+        {
+            int n = 0;
+            foreach (string line in File.ReadLines(file))
+                Assert.False(++n > 0 && library.IsMatch(line), $"{Path.GetFileName(file)}:{n} uses the platform's maths library: PlanMath instead");
+        }
+    }
+
+    private static string RepoRoot()
+    {
+        var at = new DirectoryInfo(AppContext.BaseDirectory);
+        while (at != null && !File.Exists(Path.Combine(at.FullName, "project.godot"))) at = at.Parent;
+        return at!.FullName;
+    }
 }

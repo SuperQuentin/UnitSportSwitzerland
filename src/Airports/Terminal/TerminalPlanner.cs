@@ -205,11 +205,11 @@ public static partial class TerminalPlanner
                         int j0 = j - top + 1;
                         float before = 0;
                         for (int a = left; a < i; a++) before += front[a, j0];
-                        float score = top * wide * MathF.Exp(-before / wide / 15f);
+                        float score = top * wide * PlanMath.Exp(-before / wide / 15f);
                         if (kerb is { } q)
                         {
                             float off = Math.Max(0, Math.Max(x0 + left - q.X, q.X - (x0 + i)));
-                            score *= MathF.Exp(-off / 80f);
+                            score *= PlanMath.Exp(-off / 80f);
                         }
                         if (score <= best) continue;
                         best = score;

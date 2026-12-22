@@ -136,7 +136,7 @@ public partial class AirportTerminals : Node3D, IOriginContainer, IOriginShiftAw
             AddChild(building);
             building.GlobalTransform = Transform(p);
             _standing[p.Key] = building;
-            GD.Print($"[terminals] {p.Key} stands: {made.Shape.Plan.Outline.Area:F0} m2, {made.Shape.Plan.Gates.Count} gates{(_solidOnly ? ", solid only" : "")}");
+            GD.Print($"[terminals] {p.Key} stands: {made.Shape.Plan.Outline.Area:F0} m2, {made.Shape.Plan.Gates.Count} gates, plan {made.Shape.Plan.Fingerprint():x16}{(_solidOnly ? ", solid only" : "")}");
         }
     }
 
@@ -151,6 +151,22 @@ public partial class AirportTerminals : Node3D, IOriginContainer, IOriginShiftAw
         catch (Exception e) { GD.PushError($"[terminals] {p.Key}: {e}"); }
         return null;
     }
+
+    // ---- weather and sound -----------------------------------------------------------------------------------------------------
+
+    private readonly Dictionary<string, TerminalRoof> _roofs = [];
+
+    /// <summary>The roof of the terminal standing within 60 m of a point (this world's), null when none does. Client only.</summary>
+    public TerminalRoof? RoofNear(Vector3 at)
+    {
+        if (At(at, 60) is not var (p, building)) return null;
+        if (!_roofs.TryGetValue(p.Key, out var roof)) _roofs[p.Key] = roof = new TerminalRoof(p);
+        roof.Building = building;
+        return roof;
+    }
+
+    /// <summary>Whether a point of this world is inside a terminal, under its roof.</summary>
+    public static bool Inside(Vector3 at) => Instance?.At(at) != null;
 
     // ---- ways, for who walks by itself -----------------------------------------------------------------------------------------
 
