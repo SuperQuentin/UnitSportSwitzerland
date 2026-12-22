@@ -160,7 +160,8 @@ street walk (so the runs leave the new ways a gate):
 - **Forecourt:** a house's or a block's main door gets a gravel or asphalt (30 %) apron (`Drive` piece) 4 m along the facade
   and 2.2 m out (`ForecourtWidth`, `ForecourtDepth`), its path going on from its outer edge. Only on ground that falls at most
   0.3 m across it (`ForecourtFall`: no wedge on a bank), off every building and the street.
-- **A way for every other door** (people's doors of houses, flats and farm buildings, not in a town): from 0.9 m out (past the
+- **A way for every other door** (people's doors of houses, flats and farm buildings; in a town only where its ground is a bank
+  steeper than `VillageGround.BankSlope`, which S28 leaves grass: Saillon's old village is a town by the vote): from 0.9 m out (past the
   stoop) straight to the nearest point of a street's or a footpath's edge (`RoadReach` with paths, `Nearest`) within 10 m
   (`WayMax`), never turning back into its own house (its direction at most a little behind the door's), 0.4 m clear of every
   building, crossing no frontage laid already. A 1.2 m path in pieces of at most 2 m, each on its own ground; a piece climbing
