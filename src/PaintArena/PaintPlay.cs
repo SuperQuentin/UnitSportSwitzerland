@@ -125,21 +125,13 @@ public partial class PaintPlay : Node3D
         _tank.AddChild(_liquid);
         Player.AddChild(_tank);
 
-        // the marmot, with goggles and a tiny tank
+        // the marmot, in its team's goggles, scarf and backpack
         _marmot = Adventure.Rewards.MarmotMeshBuilder.Assemble();
         _marmot.Name = "PaintMarmot";
         _marmot.Scale = Vector3.One * 1.35f;
         for (int i = 0; i < 4; i++) _legs[i] = _marmot.GetNode<Node3D>($"Leg{i}");
-        _goggles = new MeshInstance3D { Name = "Goggles", Mesh = PaintMeshes.Goggles(Team), MaterialOverride = material };
-        _marmot.GetNode<Node3D>("Head").AddChild(_goggles);
         _scarfTeam = Team;
-        _scarf = new MeshInstance3D { Name = "Scarf", Mesh = PaintMeshes.Scarf(Team), MaterialOverride = material };
-        _marmot.AddChild(_scarf);
-        var small = new Node3D { Name = "Tank", Position = new Vector3(0, 0.2f, 0.07f), Rotation = new Vector3(Mathf.Pi / 2f - 0.15f, 0, 0), Scale = Vector3.One * 0.4f };
-        small.AddChild(new MeshInstance3D { Mesh = PaintMeshes.Tank(), MaterialOverride = material });
-        _marmotLiquid = new MeshInstance3D { Mesh = PaintMeshes.Liquid(), MaterialOverride = PaintShots.Material(Team) };
-        small.AddChild(_marmotLiquid);
-        _marmot.AddChild(small);
+        (_scarf, _goggles, _marmotLiquid) = PaintMeshes.Dress(_marmot, Team);
         _marmot.Visible = false;
         Player.AddChild(_marmot);
 

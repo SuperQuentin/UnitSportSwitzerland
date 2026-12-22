@@ -7,7 +7,7 @@ namespace UnitSport.PaintArena;
 
 /// <summary>
 /// The paint arena's small models (#2408), each built once and shared: the marker in the hands, the paint tank on the back and the
-/// paint in it (scaled by its level, a node, never rebuilt), the marmot's goggles and team scarf, a swimmer's bump and ripple, a shot's blob and the practice
+/// paint in it (scaled by its level, a node, never rebuilt), the marmot's goggles, team scarf and backpack, a swimmer's bump and ripple, a shot's blob and the practice
 /// dummy. Authored facing +Z, feet on y = 0 (<see cref="MeshScratch"/> turns them to -Z). Vertex alpha 0 for the prop shader.
 /// The team colours (<see cref="Orange"/> for A, <see cref="Blue"/> for B) are the arena shader's, so a shot and the paint it leaves agree.
 /// </summary>
@@ -94,7 +94,7 @@ public static class PaintMeshes
 
     /// <summary>
     /// The marmot's scarf in its team's colour, in the marmot's own frame (not the head's): a thick roll round the neck with a
-    /// point on the chest, knotted at the nape, two tails on the back ending short of the little tank, and the team's shape on the knot in white (triangle A,
+    /// point on the chest, knotted at the nape, two tails on the back falling either side of the pack, and the team's shape on the knot in white (triangle A,
     /// disc B). One mesh per team, built once.
     /// </summary>
     public static ArrayMesh Scarf(PaintTeam team) => _scarves[team == PaintTeam.B ? 1 : 0] ??= BuildScarf(team);
@@ -134,7 +134,7 @@ public static class PaintMeshes
             // the two tails, splayed over the back, wider toward their ends
             foreach (float x in new[] { -1f, 1f })
             {
-                var path = new[] { new Vector3(0.015f * x, 0.274f, 0.125f), new Vector3(0.062f * x, 0.283f, 0.07f), new Vector3(0.112f * x, 0.262f, -0.012f) };
+                var path = new[] { new Vector3(0.03f * x, 0.274f, 0.125f), new Vector3(0.09f * x, 0.274f, 0.075f), new Vector3(0.128f * x, 0.248f, 0.0f) };
                 float[] half = { 0.018f, 0.03f, 0.042f };
                 var flat = new Vector3[3][];
                 for (int k = 0; k < 3; k++)
@@ -158,7 +158,68 @@ public static class PaintMeshes
         return s.Build();
     }
 
-    /// <summary>The marmot as a team's player wears it: the guide's marmot with the goggles and the scarf.</summary>
+    /// <summary>Where the pack's canister lies in the marmot's frame: its front end, on top of the back behind the scarf; it runs
+    /// toward the tail (the node's +Y), at this scale of the tank's paint.</summary>
+    private static readonly Vector3 PackFront = new(0f, 0.298f, -0.075f);
+    private const float PackScale = 0.3f;
+
+    private static ArrayMesh? _pack;
+
+    /// <summary>
+    /// The marmot's backpack in the marmot's own frame: a saddle on the back, the two end caps and lower rails of an open canister
+    /// (the paint in it is a node of its own, so its level shows) and two straps round the belly.
+    /// </summary>
+    [Showcase("Paint", "Marmot pack")]
+    public static ArrayMesh MarmotPack() => _pack ??= Build(s =>
+    {
+        // authored +Z forward: the canister runs from z 0.075 (front) to -0.075
+        float y = PackFront.Y;
+        s.RoundedBox(new Vector3(0, 0.256f, 0.0075f), new Vector3(0.076f, 0.014f, 0.05f), Slate, null, 3, 5);
+        s.Tube(new Vector3(0, y, 0.075f), new Vector3(0, y, 0.056f), 0.046f, 0.046f, Slate, 12);
+        s.Tube(new Vector3(0, y, -0.05f), new Vector3(0, y, -0.072f), 0.046f, 0.046f, Slate, 12);
+        s.Tube(new Vector3(0, y, -0.07f), new Vector3(0, y, -0.086f), 0.018f, 0.013f, Yellow, 8);   // the filler cap, toward the tail
+        s.Tube(new Vector3(0, y, 0.062f), new Vector3(0, y, -0.062f), 0.011f, 0.011f, Glass, 6);   // what an empty canister shows
+        foreach (float x in new[] { -0.032f, 0.032f })
+            s.Tube(new Vector3(x, y - 0.026f, 0.062f), new Vector3(x, y - 0.026f, -0.062f), 0.008f, 0.008f, SlateLight, 6);
+        // the straps: flat bands round back and belly, ahead of the hind legs and behind the fore legs
+        static float Squarish(float v) => MathF.Sign(v) * MathF.Pow(MathF.Abs(v), 0.7f);
+        foreach (var (z, half) in new[] { (0.05f, 0.158f), (-0.035f, 0.158f) })
+        {
+            const int Around = 24;
+            var rings = new Vector3[Around + 1][];
+            for (int i = 0; i < Around; i++)
+            {
+                float a = Mathf.Tau * i / Around;
+                var at = new Vector3(half * Squarish(MathF.Cos(a)), 0.146f + 0.116f * Squarish(MathF.Sin(a)), z);
+                var outward = new Vector3(MathF.Cos(a) / half, MathF.Sin(a) / 0.116f, 0f).Normalized() * 0.006f;
+                var wide = new Vector3(0f, 0f, 0.011f);
+                rings[i] = new[] { at - outward - wide, at - outward + wide, at + outward + wide, at + outward - wide };
+            }
+            rings[Around] = rings[0];
+            s.Loft(rings, new[] { Strap, Strap, Strap, Strap }, Strap);
+        }
+    });
+
+    /// <summary>
+    /// Dresses an assembled marmot as <paramref name="team"/>'s player: goggles, scarf and pack. Returns what changes with the
+    /// team or the tank: the scarf, the goggles and the paint in the pack (scale its Y by the level).
+    /// </summary>
+    public static (MeshInstance3D Scarf, MeshInstance3D Goggles, MeshInstance3D Paint) Dress(Node3D marmot, PaintTeam team)
+    {
+        var material = Adventure.Rewards.RewardMeshes.Material();
+        var goggles = new MeshInstance3D { Name = "Goggles", Mesh = Goggles(team), MaterialOverride = material };
+        marmot.GetNode<Node3D>("Head").AddChild(goggles);
+        var scarf = new MeshInstance3D { Name = "Scarf", Mesh = Scarf(team), MaterialOverride = material };
+        marmot.AddChild(scarf);
+        marmot.AddChild(new MeshInstance3D { Name = "Pack", Mesh = MarmotPack(), MaterialOverride = material });
+        var lying = new Node3D { Name = "PackPaint", Position = PackFront, Rotation = new Vector3(Mathf.Pi / 2f, 0f, 0f), Scale = Vector3.One * PackScale };
+        var paint = new MeshInstance3D { Mesh = Liquid(), MaterialOverride = PaintShots.Material(team) };
+        lying.AddChild(paint);
+        marmot.AddChild(lying);
+        return (scarf, goggles, paint);
+    }
+
+    /// <summary>The marmot as a team's player wears it.</summary>
     [Showcase("Paint", "Marmot")]
     private static System.Collections.Generic.IEnumerable<(string Name, System.Func<Node3D> Make)> Marmots()
     {
@@ -166,9 +227,7 @@ public static class PaintMeshes
             yield return ($"team {team}", () =>
             {
                 var marmot = Adventure.Rewards.MarmotMeshBuilder.Assemble();
-                var material = Adventure.Rewards.RewardMeshes.Material();
-                marmot.GetNode<Node3D>("Head").AddChild(new MeshInstance3D { Mesh = Goggles(team), MaterialOverride = material });
-                marmot.AddChild(new MeshInstance3D { Mesh = Scarf(team), MaterialOverride = material });
+                Dress(marmot, team);
                 return marmot;
             });
     }
