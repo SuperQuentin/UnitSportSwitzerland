@@ -87,7 +87,7 @@ public class NpcTalkRealModelTests(ITestOutputHelper output)
             var sw = Stopwatch.StartNew();
             long first = -1;
             var reply = await inner.Ask(request, s => { if (first < 0) first = sw.ElapsedMilliseconds; onText?.Invoke(s); }, cancel);
-            lock (Rows) Rows.Add((sw.ElapsedMilliseconds, first, reply.State.ToString()));
+            if (request.Schema == TalkPrompt.Schema) lock (Rows) Rows.Add((sw.ElapsedMilliseconds, first, reply.State.ToString()));
             return reply;
         }
 
