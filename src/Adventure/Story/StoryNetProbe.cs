@@ -14,7 +14,7 @@ namespace UnitSport.Adventure.Story;
 /// <item>Lea plays Arrival with Tom a stranger standing at its B: phasing (#2483) sends her helicopter to her only, Tom never
 /// gets it (nor joins); its next point is Lost and found, Tom's is still Arrival. Then they form a party.</item>
 /// <item>Lea hosts Lost and found, Tom beside her joins it: Tom's tracker mirror shows Lea's mission and step (remote). Lea's
-/// choice (the stub's "keep") is hers. Tom is not there yet: CHF 60 and the question "Count ... for you too?", which he
+/// choice ("keep", on her dialogue panel) is hers; Tom watches it and Corinne's talk line by line (#2564), and cannot answer. Tom is not there yet: CHF 60 and the question "Count ... for you too?", which he
 /// accepts: Lost and found is done for him, with Lea's "keep" as his flag; his next point stays Arrival. Joined, he sees Lea's
 /// phase: Corinne and the tin at C.</item>
 /// <item>Tom hosts Arrival, Lea joins: she is past it, so "helped" (CHF 60), her story unchanged; the cutscene waits for both.</item>
@@ -34,6 +34,9 @@ public partial class StoryNetProbe : ChatProbe
     private static StoryService Story => StoryService.Instance!;
     private static QuestsProgress Q => Svc.Mine.Get(QuestsProgress.Section);
     private double _e0, _n0;
+    /// <summary>The scene messages this player was sent (#2564): a stranger none.</summary>
+    private int _scenes;
+    private static StoryDialogue Panel => StoryDialogue.Instance!;
 
     public override async void _Ready()
     {
@@ -45,6 +48,8 @@ public partial class StoryNetProbe : ChatProbe
         Expect(!Svc.Authority && !Story.Authority, "the server keeps the story");
         Expect(await Until(() => Story.On, 10), "the server says the story is on (its default)");
         Expect(await Until(() => Story.Next?.Mission.Id == StoryTestChain.Arrival, 10), $"the next point is Arrival ({Story.Next?.Line})");
+        Story.SceneMoved += (_, _, _, _) => _scenes++;
+        Story.SceneAnswered += (_, _, _, _) => _scenes++;
         if (_role == "LEAD") await Lead();
         else await Follow();
         await Finish(5);
@@ -59,7 +64,9 @@ public partial class StoryNetProbe : ChatProbe
         Expect(await Until(() => Has("story-test-1/edith"), 10), $"Edith waits at Lea's next point, for her ({Keys})");
         await GoTo(StoryTestChain.T1(_e0, _n0));
         Expect(await Until(() => Q.Active.ContainsKey(StoryTestChain.Arrival), 10), "walking into the start: the server started Arrival");
-        Expect(await Until(() => Q.Active.TryGetValue(StoryTestChain.Arrival, out var s) && s.Step == 1, 10), "the talk (stub) reached the server and counted");
+        Expect(await Until(() => Q.Active.TryGetValue(StoryTestChain.Arrival, out var s) && s.Step == 0, 5) && await StoryTalkDriver.Play(this, 1), "Lea talks to Edith: \"Long.\"");
+        Expect(await Until(() => Q.Active.TryGetValue(StoryTestChain.Arrival, out var s) && s.Step == 1, 10), "the talk reached the server and counted");
+        Expect(await Until(() => Q.Active[StoryTestChain.Arrival].Set?.GetValueOrDefault(StoryTestChain.Greet) == "short", 5), "with her answer, kept by the server");
         Expect(await Until(() => Has("story-test-1/heli") && !Has("story-test-1/edith"), 10), $"step 2: the server sent Lea her RUPPEN helicopter over B ({Keys})");
         Say("heli");
         Expect(await Heard("FOLLOW", "no-heli", 30), "Tom, standing at B, never got it");
@@ -80,7 +87,16 @@ public partial class StoryNetProbe : ChatProbe
         Expect(await Heard("FOLLOW", "joined", 20), "Tom joined the attempt");
         Expect(await Until(() => Has("story-test-2/corinne") && Has("story-test-2/tin"), 10), $"Corinne and the tin at C for Lea ({Keys})");
         await GoTo(StoryTestChain.C(_e0, _n0));
-        Expect(await Until(() => Q.Done.ContainsKey(StoryTestChain.Lost), 15), "C, the choice (stub: keep), Corinne: done");
+        Expect(await StoryTalkDriver.ToQuestion(this), $"the choice is on Lea's panel ({Panel.Line})");
+        Expect(await Heard("FOLLOW", "sees-choice", 20), "Tom sees the question and tried to answer it");
+        Expect(Panel.Leads && Q.Active[StoryTestChain.Lost].Step == 1, "it is still hers to answer");
+        Expect(Panel.PickRow(0), "keep it");
+        Expect(await Until(() => Panel.Leads && Panel.SpeakerName == "Corinne Bregy", 10), $"Corinne talks ({Panel.SpeakerName})");
+        Expect(await Heard("FOLLOW", "sees-corinne", 20), "Tom sees her line");
+        Expect(await StoryTalkDriver.ToQuestion(this) && Panel.PickRow(0) && Panel.Line.StartsWith("No name on it"), $"whose is it? ({Panel.Line})");
+        Expect(await Heard("FOLLOW", "sees-answer", 20), "Tom sees what she asked");
+        Expect(await StoryTalkDriver.Play(this, 1), "the question came back; that's all");
+        Expect(await Until(() => Q.Done.ContainsKey(StoryTestChain.Lost), 15), "C, the choice, Corinne: done");
         Expect(Q.Flags.GetValueOrDefault(StoryTestChain.Flag) == "keep", "the host's choice is her flag");
         Expect(await Heard("FOLLOW", "counted", 30), "Tom counted it");
 
@@ -90,7 +106,10 @@ public partial class StoryNetProbe : ChatProbe
         balance = Bank.Instance?.Balance ?? 0;
         Expect(await Until(() => Q.Joined?.Mission == StoryTestChain.Arrival, 20), $"Lea helps on Tom's Arrival (her mirror: {Q.Joined?.Mission})");
         Expect(Q.Joined?.HostName == "Tom", $"the host's name ({Q.Joined?.HostName})");
+        _watchedTom = await Until(() => Panel.Watches && Panel.SpeakerName == "Edith Zumthurm" && Panel.Line.Length > 0, 10);
+        Say("watches-tom");
         Expect(await Until(() => Has("story-test-1/heli"), 15), $"joined, Lea sees Tom's phase: his helicopter ({Keys})");
+        Expect(_watchedTom, "she watched his talk with Edith, though she joined after it began");
         Expect(await Heard("FOLLOW", "at-b", 20), "Tom walks to B");
         await GoTo(StoryTestChain.B(_e0, _n0), 0, -10);
         Expect(await Until(() => Q.Joined == null, 15), "Tom's Arrival is over");
@@ -117,6 +136,8 @@ public partial class StoryNetProbe : ChatProbe
             "her next is Drive (standing at its start, it may have started)");
     }
 
+    private bool _watchedTom;
+
     private async Task Follow()
     {
         // 1. a stranger beside Lea's Arrival: standing at its B, he never gets her actors (#2483)
@@ -127,6 +148,7 @@ public partial class StoryNetProbe : ChatProbe
         await Until(() => false, 2);   // a few of the server's passes
         Expect(!Has("story-test-1/heli") && !Story.Shown.Keys.Any(k => k.StartsWith("story-test-1/heli")), $"Tom, a stranger at B, has no helicopter ({Keys})");
         Expect(StoryActors.Instance?.NodeOf("ruppen-heli") == null, "and draws none");
+        Expect(_scenes == 0 && !Panel.IsOpen, $"nor a word of her talk with Edith ({_scenes} scene messages)");
         Say("no-heli");
         Expect(await Heard("LEAD", "arrival", 60), "Lea finished Arrival");
         Expect(Q.Joined == null && !Q.Done.ContainsKey(StoryTestChain.Arrival), "Tom never joined her Arrival (a stranger)");
@@ -146,6 +168,18 @@ public partial class StoryNetProbe : ChatProbe
         Say("joined");
         Expect(await Until(() => Svc.TrackedIsStory && Svc.TrackedTarget != null, 10), $"his tracked target is the host's step ({Svc.TrackedTarget})");
         long balance = Bank.Instance?.Balance ?? 0;
+        // Lea's choice and Corinne's talk, watched (#2564): the same lines, her answers, nothing to press
+        Expect(await Until(() => Panel.Watches && Panel.Line == "Keep the tin?" && Panel.Answers.Count() == 2, 30), $"Tom sees Lea's question ({Panel.Line})");
+        Expect(!UiFocus.TextEntryActive && !Panel.PickRow(0) && !Panel.Advance(), "he stays free to move and has nothing to press");
+        Story.AskStepDone(StoryTestChain.Lost, 1, "forget");
+        await Until(() => false, 1);   // a few of the server's passes: it must refuse him
+        if (DisplayServer.GetName() != "headless") GD.Print($"{Log} shot {Shot("watching")}");
+        Say("sees-choice");
+        Expect(await Until(() => Panel.Watches && Panel.SpeakerName == "Corinne Bregy", 20), $"Corinne's line, for Tom too ({Panel.SpeakerName})");
+        Say("sees-corinne");
+        Expect(await Until(() => Panel.Echo == "Lea: Whose is it?" && Panel.Line.StartsWith("No name on it"), 20), $"what Lea asked and the answer ({Panel.Echo} / {Panel.Line})");
+        Say("sees-answer");
+        Expect(await Until(() => !Panel.IsOpen, 20), "the talk over, his panel closes");
         Expect(await Until(() => Net.InviteService.Client?.Incoming.Any(v => v.Kind == StoryService.InviteKind) == true, 20), "the question: count it for you too?");
         var ask = Net.InviteService.Client!.Incoming.First(v => v.Kind == StoryService.InviteKind);
         Expect(ask.Title.Contains("Lost and found"), $"names the mission ({ask.Title})");
@@ -160,6 +194,9 @@ public partial class StoryNetProbe : ChatProbe
         // 3. Tom hosts Arrival; Lea helps
         Expect(await Heard("LEAD", "near-t1", 30), "Lea waits by the first start");
         await GoTo(StoryTestChain.T1(_e0, _n0));
+        Expect(await StoryTalkDriver.ToQuestion(this), "Edith asks Tom");
+        Expect(await Heard("LEAD", "watches-tom", 30), "Lea joined and watches");
+        Expect(await StoryTalkDriver.Play(this, 0), "Tom's own answer");
         Expect(await Until(() => Q.Active.TryGetValue(StoryTestChain.Arrival, out var s) && s.Step == 1, 15), "Tom's Arrival runs, past the talk");
         await GoTo(StoryTestChain.B(_e0, _n0));
         Say("at-b");
@@ -173,6 +210,7 @@ public partial class StoryNetProbe : ChatProbe
         Expect(await Until(() => Story.Shown.TryGetValue("story-test-3/sepp", out var s) && s.Follows, 10), "Sepp follows Tom");
         await GoTo(StoryTestChain.D(_e0, _n0));
         Say("at-d");
+        Expect(await StoryTalkDriver.Play(this), "Sepp's talk at D");
         Expect(await Until(() => Q.Done.ContainsKey(StoryTestChain.Night), 20), "Sepp walked to D by the server, the talk: Night walk done");
     }
 
