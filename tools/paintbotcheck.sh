@@ -11,12 +11,12 @@ S="$OUT/paintbotcheck_server.log"
 
 tc_server 700 120 "$S" --server --port $PORT $WORLD --systems network,physics --admin-password ptpw --paintmatch
 client() { tc_client 600 "$OUT/paintbotcheck_$1.log" --connect 127.0.0.1:$PORT --name "Paint$1" $WORLD $CLIENT --paintnet "$1" --checkspeed ${CHECKSPEED:-3}; }
-client bq & A=$!
-client bw & B=$!
+client BQ & A=$!
+client BW & B=$!
 wait $A $B
 tc_stop
-grep -ah "\[paintnet b[qw]\] \(FAIL\|seat\|result\|RESULT\)\|\[paint\] match" "$OUT/paintbotcheck_bq.log" "$OUT/paintbotcheck_bw.log" "$S" | head -60
-if tc_ok 2 "$OUT/paintbotcheck_bq.log" "$OUT/paintbotcheck_bw.log" && ! grep -aq "SCRIPT ERROR\|System\.\w*Exception" "$S" "$OUT/paintbotcheck_bq.log" "$OUT/paintbotcheck_bw.log"; then
+grep -ah "\[paintnet B[QW]\] \(FAIL\|seat\|result\|RESULT\)\|\[paint\] match" "$OUT/paintbotcheck_BQ.log" "$OUT/paintbotcheck_BW.log" "$S" | head -60
+if tc_ok 2 "$OUT/paintbotcheck_BQ.log" "$OUT/paintbotcheck_BW.log" && ! grep -aq "SCRIPT ERROR\|System\.\w*Exception" "$S" "$OUT/paintbotcheck_BQ.log" "$OUT/paintbotcheck_BW.log"; then
   echo "[paintbotcheck] RESULT: ok"; exit 0
 fi
 echo "[paintbotcheck] RESULT: FAILED"; exit 1

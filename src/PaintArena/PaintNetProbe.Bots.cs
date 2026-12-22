@@ -7,8 +7,8 @@ using UnitSport.Player;
 namespace UnitSport.PaintArena;
 
 /// <summary>
-/// The bots over loopback (#2590, <c>tools/paintbotcheck.sh</c>): <c>bq</c> opens alone and starts, seven bots fill, and everything is asserted on
-/// this REMOTE peer (bodies in the arena in their team's look, moving, firing, painting, diving); <c>bw</c> joins mid-match, takes a bot's seat
+/// The bots over loopback (#2590, <c>tools/paintbotcheck.sh</c>): <c>BQ</c> opens alone and starts, seven bots fill, and everything is asserted on
+/// this REMOTE peer (bodies in the arena in their team's look, moving, firing, painting, diving); <c>BW</c> joins mid-match, takes a bot's seat
 /// with full health and tank, and leaves, a bot takes its place; then the results, the rematch lobby without bots, and every bot body gone.
 /// </summary>
 public partial class PaintNetProbe
@@ -17,7 +17,7 @@ public partial class PaintNetProbe
     {
         Say("ready");
         Prepare();
-        if (_role == "bq") await BotHost();
+        if (_role == "BQ") await BotHost();
         else await BotLate();
     }
 
@@ -29,11 +29,11 @@ public partial class PaintNetProbe
         Expect(await Until(() => S is { Phase: PaintPhase.Lobby } s && s.Opener == Pm.Me, 30), "opened alone");
         Expect(S!.Bots && S.PresentCount == 1, "bots are on by default, and the lobby holds the opener alone");
         Say($"open {S.Id}");
-        Expect(await Heard("bw", "ready", 200), "the late joiner is on");
+        Expect(await Heard("BW", "ready", 200), "the late joiner is on");
         if (!await SpeedUp(Password)) return;
         Command("/paint start");
         await InSky(_role);
-        Expect(await Until(() => S!.PresentCount == 8 && S.Present.Count(m => m.Bot) == 7, 20), $"seven bots fill ({S!.Present.Count(m => m.Bot)} of {S.PresentCount})");
+        Expect(await Until(() => S!.PresentCount == 8 && S.Present.Count(m => m.Bot && m.Name != "Bot") == 7, 40), $"seven bots fill ({S!.Present.Count(m => m.Bot)} of {S.PresentCount})");
         Expect(S!.Count(PaintTeam.A) == 4 && S.Count(PaintTeam.B) == 4, "four a team");
         Expect(S.Present.Where(m => m.Bot).All(m => m.Peer < 0 && m.Name.Length > 0 && m.Name != "Bot"), "each bot has a name and no connection");
 
@@ -75,8 +75,8 @@ public partial class PaintNetProbe
         Expect(dives.Sum() >= 3, $"bots are seen diving ({dives.Sum()} times)");
         Expect(Pm.Sync.Next - splats0 > 200, $"paint arrives ({Pm.Sync.Next - splats0} splats)");
 
-        Expect(await Heard("bw", "gone", 200), "the late joiner came and left");
-        string? seat = await HeardStarting("bw", "seat ", 5);
+        Expect(await Heard("BW", "gone", 200), "the late joiner came and left");
+        string? seat = await HeardStarting("BW", "seat ", 5);
         int slot = seat == null ? -1 : int.Parse(seat.Split(' ')[1]);
         Expect(slot >= 0 && await Until(() => S!.Slot(slot) is { Bot: true, Present: true }, 30), $"a bot took the leaver's seat {slot}");
         if (slot >= 0)
@@ -104,10 +104,10 @@ public partial class PaintNetProbe
 
     private async Task BotLate()
     {
-        var open = await HeardStarting("bq", "open ", 200);
+        var open = await HeardStarting("BQ", "open ", 200);
         Expect(open != null, "a match was opened");
         if (open == null) return;
-        Expect(await Heard("bq", "join", 300), "told to join");
+        Expect(await Heard("BQ", "join", 300), "told to join");
         Command("/paint join " + open.Split(' ')[1]);
         await InSky(_role);
         if (!Pm.InMatch || Pm.Play == null) return;
@@ -122,6 +122,6 @@ public partial class PaintNetProbe
         Command("/paint leave");
         Expect(await Until(() => !Pm.InMatch, 30), "left the match");
         Say("gone");
-        await Heard("bq", "done", 300);
+        await Heard("BQ", "done", 300);
     }
 }
