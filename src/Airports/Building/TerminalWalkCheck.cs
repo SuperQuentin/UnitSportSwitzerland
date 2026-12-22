@@ -184,6 +184,8 @@ public partial class TerminalWalkCheck : Node3D
             {
                 var b = z.Pieces.MaxBy(p => p.Area)!;
                 var (lo, hi) = (b.Min + (b.Max - b.Min) * 0.12f, b.Min + (b.Max - b.Min) * 0.8f);
+                // (a piece's box is not all inside it)
+                for (float t = 0; t < 0.9f && !Clear(z.Level, lo, z.Id); t += 0.05f) lo = b.Min + (b.Max - b.Min) * (0.12f + t);
                 Look(kind.ToString().ToLowerInvariant(), z.Level, lo, hi, 2.2f, 1.6f);
             }
         if (_plan.Links.FirstOrDefault(l => l.Kind == LinkKind.EscalatorUp) is { } e) Look("escalator", e.LowerLevel, e.Frame.Out(new Vector2(3, -7)), e.Frame.Out(new Vector2(0, e.Run / 2)), 1.8f, 2.4f);
@@ -198,9 +200,23 @@ public partial class TerminalWalkCheck : Node3D
         foreach (var g in new[] { _plan.Gates[0], _plan.Gates[^1] }.Distinct())
         {
             var d = _plan.Doors[g.Door];
-            Look($"gate{g.Ref}", d.Level, d.At - d.Out * 9 + new Vector2(-d.Out.Y, d.Out.X) * 3, d.At + d.Out * 5);
+            float back = 9, off = 3;
+            while (back > 3 && !Clear(d.Level, d.At - d.Out * back + new Vector2(-d.Out.Y, d.Out.X) * off, -1)) (back, off) = (back - 1, off * 0.85f);
+            Look($"gate{g.Ref}", d.Level, d.At - d.Out * back + new Vector2(-d.Out.Y, d.Out.X) * off, d.At + d.Out * 5);
         }
         _camera.GlobalPosition = _shots[0].From;
+
+        // open floor for a metre round, of one hall or of any
+        bool Clear(int level, Vector2 at, int hall)
+        {
+            for (int i = 0; i < 8; i++)
+            {
+                var p = at + Vector2.Right.Rotated(i * MathF.Tau / 8);
+                int zone = _plan.ZoneAt(level, p, patches: false);
+                if (zone < 0 || !_plan.Zones[zone].IsHall || hall >= 0 && zone != hall) return false;
+            }
+            return true;
+        }
     }
 
     public override void _Process(double delta)
