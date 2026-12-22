@@ -624,7 +624,7 @@ public static partial class HumanMeshBuilder
         for (int t = -1; t <= 1; t++)
         {
             var c = At(t == 0 ? 0.172f : 0.156f, 0.041f) + side * (t * 0.058f * paw);
-            s.RoundedBox(c, new Vector3(0.066f * paw, 0.080f * high, 0.084f * paw), look.Shoes, basis, 5, 10);
+            s.RoundedBox(c, new Vector3(0.066f * paw, 0.080f * high, 0.084f * paw), look.Shoes, basis, 4, 8);
             if (suit.Paws == FursuitPaws.Bare)
                 using (s.Furring(FursuitRegion.Pads, suit))
                     // toe beans: a small round dark pad on each toe's front
