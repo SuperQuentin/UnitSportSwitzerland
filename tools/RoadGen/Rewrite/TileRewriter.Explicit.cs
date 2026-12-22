@@ -22,8 +22,17 @@ public static partial class TileRewriter
         public int Pieces, Lines, Stripes, Medians;
         public double Km, MedianKm;
 
-        public string Format() => string.Create(System.Globalization.CultureInfo.InvariantCulture,
-            $"    explicit cross sections (#2113): {Pieces:N0} pieces ({Km:F2} km) as their own sections, {Lines:N0} lines, {Stripes:N0} median stripes, {Medians:N0} raised medians ({MedianKm:F2} km)");
+        /// <summary>Two-way left-turn lane pieces (#2516): all, those too short for an arrow pair, and the pairs drawn.</summary>
+        public int TurnLanePieces, TurnLaneShort, TurnLanePairs;
+        public double TurnLaneKm;
+
+        public string Format()
+        {
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            string line = string.Create(inv, $"    explicit cross sections (#2113): {Pieces:N0} pieces ({Km:F2} km) as their own sections, {Lines:N0} lines, {Stripes:N0} median stripes, {Medians:N0} raised medians ({MedianKm:F2} km)");
+            return TurnLanePieces == 0 ? line
+                : line + string.Create(inv, $"; two-way left-turn lanes (#2516) {TurnLanePieces:N0} pieces ({TurnLaneKm:F2} km), {TurnLaneShort:N0} under {TurnLaneArrowMinLength:F0} m with no arrow pair, {TurnLanePairs:N0} arrow pairs");
+        }
     }
 
     /// <summary>A piece of the street drawn by its explicit section: no rule paint for it.</summary>
@@ -168,9 +177,11 @@ public static partial class TileRewriter
 
     /// <summary>
     /// Pieces shorter than this get no arrow pair; longer ones one at their middle and more about every
-    /// <see cref="TurnLaneArrowEvery"/> m (OTM Book 11 Fig. 34 gives the pair, not the spacing).
+    /// <see cref="TurnLaneArrowEvery"/> m (OTM Book 11 Fig. 34 gives the pair, not the spacing). A pair is 16 m of paint; London's
+    /// lanes come in pieces cut at every side street and junction approach, most under 40 m, so 20 m: a pair wherever one fits
+    /// with 2 m to spare at each end.
     /// </summary>
-    internal const double TurnLaneArrowMinLength = 40, TurnLaneArrowEvery = 75;
+    public const double TurnLaneArrowMinLength = 20, TurnLaneArrowEvery = 75;
 
     /// <summary>The gap between the two arrows' tails in a pair (Fig. 34's 3 m).</summary>
     internal const double TurnLanePairGap = 3;
@@ -183,12 +194,15 @@ public static partial class TileRewriter
     private static void TurnLaneArrows(RoadTransition rt, RoadSegment piece, int strip, List<RoadPaint> into, ExplicitStats stats)
     {
         double length = rt.Stations[^1];
-        if (length < TurnLaneArrowMinLength) return;
+        stats.TurnLanePieces++;
+        stats.TurnLaneKm += length / 1000.0;
+        if (length < TurnLaneArrowMinLength) { stats.TurnLaneShort++; return; }
         var (o0, o1) = rt.SpanAt(strip, 0);
         double mid = (o0 + o1) * 0.5;
         double reach = PaintEmitter.ArrowLength + TurnLanePairGap * 0.5;   // from a pair's middle to a head
         int pairs = Math.Max(1, (int)Math.Floor((length - 2 * reach) / TurnLaneArrowEvery) + 1);
         double step = pairs > 1 ? (length - 2 * reach - 10) / (pairs - 1) : 0;
+        stats.TurnLanePairs += pairs;
         for (int i = 0; i < pairs; i++)
         {
             double c = pairs > 1 ? reach + 5 + i * step : length * 0.5;

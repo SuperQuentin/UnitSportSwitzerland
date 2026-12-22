@@ -8,7 +8,7 @@ Ontario's centre "suicide lane" (OTM Book 11 Fig. 34, p. 82; s. 3.12, p. 104). B
   - **Not inferred.** A 23-point aerial sample of London's arterials (Dec 2026) found a centre lane at 2 of 2 tagged ways, 1 of 10 untagged odd lane counts and 0 of 10 untagged even ones. Most of London's odd counts are a double yellow plus a left pocket that OSM counts as a lane. London tags 17 ways, mostly Oxford St.
 - **Paint:**
   - Each edge: a broken yellow line (3 m line, 3 m gap) on the lane's side and a solid one on the through lane's side. On explicit pieces: `TileRewriter.ExplicitPaint`. On approaches: `TransitionPaint` styles `TurnLaneLeft` / `TurnLaneRight`.
-  - Arrow pairs: two `PaintArrow.Left` arrows tail to tail, 3 m apart, on pieces of 40 m or more, about every 75 m. Ontario's OTM arrow redraw (#2507) gives them the Ontario shape.
+  - Arrow pairs: two `PaintArrow.Left` arrows tail to tail, 3 m apart, on pieces of 20 m or more (`TileRewriter.TurnLaneArrowMinLength`; a pair is 16 m of paint, and London's lanes come cut at every side street and junction approach), about every 75 m. The network stage logs `two-way left-turn lanes (#2516): N pieces, km, under 20 m with no arrow pair, arrow pairs` (London, Dec 22: 69 pieces, 1.19 km, 44 under 20 m, 25 pairs). Ontario's OTM arrow redraw (#2507) gives them the Ontario shape.
 - **Junction:**
   - Where a left turn may be made, `MouthPlanner.Wanted` makes the arriving left pocket from the lane, at its width. `TransitionPlanner.EndOf` closes the pocket over its storage and taper while the lane opens. The centre line moves across, there is no lead-in hatch and the carriageway keeps its width.
   - An arm with no left turn tapers the lane out toward the mouth (the generic 1:6 ease).
