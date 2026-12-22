@@ -36,7 +36,7 @@ public partial class TerminalLift : Node3D
             return body;
         }
         node._cabin = Body("Cabin", cabin, false, out _);
-        if (!solidOnly) node._cabin.AddChild(new MeshInstance3D { Name = "Glass", Mesh = InteriorNode.BuildMesh(glass, World.Moon.ColonyKit.GlassMaterial()) });
+        if (!solidOnly) node._cabin.AddChild(new MeshInstance3D { Name = "Glass", Mesh = InteriorNode.BuildMesh(glass, InteriorMeshBuilder.TerminalGlass()) });
         node.AddChild(node._cabin);
         for (int i = 0; i < 3; i++)
         {

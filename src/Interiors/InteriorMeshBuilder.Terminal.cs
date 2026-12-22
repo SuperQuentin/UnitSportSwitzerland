@@ -33,6 +33,10 @@ public static partial class InteriorMeshBuilder
     /// <summary>Lights itself (alpha between 0.2 and 0.5, the interior shader's).</summary>
     private static readonly Color LampGlow = new(1f, 0.97f, 0.90f, 0.35f);
     private static readonly Color TermYellow = C(0.95f, 0.76f, 0.16f);
+    private static ShaderMaterial? _terminalGlass;
+    /// <summary>A terminal's panes, one material for all.</summary>
+    public static ShaderMaterial TerminalGlass() => _terminalGlass ??= new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/terminal_glass.gdshader") };
+
     private static readonly Color PaneTint = C(0.62f, 0.78f, 0.86f), BlindTint = C(0.20f, 0.30f, 0.37f);
     private static readonly Color ShellPanel = C(0.56f, 0.59f, 0.61f), ShellBand = C(0.38f, 0.42f, 0.46f), ShellRoof = C(0.50f, 0.51f, 0.52f);
 
@@ -301,6 +305,9 @@ public static partial class InteriorMeshBuilder
         {
             bool across = side is 0 or 2;
             float from = across ? r.X0 : r.Z0, len = across ? r.W : r.D, line = side switch { 0 => r.Z0, 1 => r.X1, 2 => r.Z1, _ => r.X0 };
+            // a side in the building's own wall has that wall for a back: a second face in its plane would fight with it
+            float outward = side is 0 or 3 ? -0.15f : 0.15f;
+            if (new[] { 0.2f, 0.5f, 0.8f }.All(k => !plan.Outline.Contains(z.Frame.Out(across ? new Vector2(from + len * k, line + outward) : new Vector2(line + outward, from + len * k))))) continue;
             var cuts = new List<(float, float, float, float, bool)>();
             foreach (var q in rooms)
             {

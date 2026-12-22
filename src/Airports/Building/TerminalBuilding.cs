@@ -250,7 +250,7 @@ public partial class TerminalBuilding : Node3D
                 s.ToDraw.Enqueue(() => Piece($"Inside{first / DrawPiece}", inside with { Vertices = inside.Vertices[first..(first + n)], Colors = inside.Colors[first..(first + n)], Collision = [] }, lit, lit));
             }
             var glass = s.Data.Mesh.Glass;
-            if (glass.Vertices.Length > 0) s.ToDraw.Enqueue(() => Piece("Glass", glass, World.Moon.ColonyKit.GlassMaterial(), null));
+            if (glass.Vertices.Length > 0) s.ToDraw.Enqueue(() => Piece("Glass", glass, InteriorMeshBuilder.TerminalGlass(), null));
             s.Steps = new (Node3D, Vector3, float, float, Vector3)[s.Data.Mesh.Steps.Count];
             for (int i = 0; i < s.Steps.Length; i++)
             {
