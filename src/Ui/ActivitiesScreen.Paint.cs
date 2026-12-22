@@ -100,7 +100,7 @@ public partial class ActivitiesScreen
                 PaintPhase.Lobby => ($"Lobby · match #{mine.Id}", $"{mine.PresentCount} joined, at least {mine.MinPlayers} to start"
                     + (mine.PresentCount >= mine.MinPlayers ? $" · starts by itself in {Math.Max(0, mine.LobbyEnds - now):0} s" : "")),
                 PaintPhase.Countdown => ($"Starting · match #{mine.Id}", $"Starts in {Math.Max(0, mine.PlayingAt - now):0} s"),
-                PaintPhase.Playing => ($"Playing · match #{mine.Id}", $"{Math.Max(0, mine.EndsAt - now):0} s left. The arena is not open yet: this build runs the lobby and the clock only."),
+                PaintPhase.Playing => ($"Playing · match #{mine.Id}", $"{Math.Max(0, mine.EndsAt - now):0} s left."),
                 PaintPhase.Reveal => ($"Reveal · match #{mine.Id}", "The paint is counted."),
                 _ => ($"Results · match #{mine.Id}", $"Back to the lobby in {Math.Max(0, mine.ResultsEnds - now):0} s."),
             };
@@ -191,6 +191,6 @@ public partial class ActivitiesScreen
         var open = UiKit.Button("Open a match", primary: true);
         open.Pressed += () => Run("/paint open");
         _pnRight.AddChild(open);
-        _pnRight.AddChild(UiKit.Text("Two to eight players. Nobody is moved to the arena yet in this build.", UiTheme.FontTiny, UiTheme.TextFaint, wrap: true));
+        _pnRight.AddChild(UiKit.Text("Two to eight players. At the countdown everyone who joined is moved to the arena, and back afterwards.", UiTheme.FontTiny, UiTheme.TextFaint, wrap: true));
     }
 }

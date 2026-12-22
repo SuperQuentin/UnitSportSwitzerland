@@ -63,6 +63,7 @@ public partial class PaintManager
             return;
         }
         _entering = true;
+        ActivityFlow.Takeover(ActivityFlow.Paint);   // phone, menus, map: all gone before the curtain falls (#2562)
         _myTeam = (PaintTeam)team;
         _matchId = id;
         FightBegin(lay, id, slot);
@@ -80,9 +81,10 @@ public partial class PaintManager
     /// <summary>The full return place saved, the pack lent, the origin shifted, the arena built from the anchor, the body on its spawn.</summary>
     private void EnterNow(FootPlayer me, ArenaLayout layout, GlobalPos anchor, GlobalPos back, ArenaSpawn spawn)
     {
-        if (!IsInstanceValid(me) || Origin is not { } origin) { _entering = false; FadeTo(0f, 0.2f); return; }
+        if (!IsInstanceValid(me) || Origin is not { } origin) { _entering = false; ActivityFlow.End(ActivityFlow.Paint); FadeTo(0f, 0.2f); return; }
         // the way back is what the server kept: the ground under a building, never its inside
         _returnAt = back;
+        ActivityFlow.Takeover(ActivityFlow.Paint);   // again: a menu opened during the fade
         if (me.Ride != RideKind.OnFoot) me.ExitVehicle();
         if (me.Indoors) Interiors.InteriorManager.Instance?.Leave(me);
         long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -144,7 +146,10 @@ public partial class PaintManager
     private void Leave(bool teleport)
     {
         _entering = false;
-        if (!InMatch) return;
+        if (!InMatch) { ActivityFlow.End(ActivityFlow.Paint); return; }
+        // the way back moves the body too: nothing open holds the input, then the doors open again
+        ActivityFlow.Takeover(ActivityFlow.Paint);
+        ActivityFlow.End(ActivityFlow.Paint);
         InMatch = false;
         if (Sleepers.Instance is { } asleep) asleep.Hidden = false;
         CloseScreen();

@@ -25,7 +25,7 @@ public sealed record ActivityRule(string Key, string Name, ActivityDoor Blocks =
 /// </summary>
 public static class ActivityFlow
 {
-    public const string BattleRoyale = "br", Versteckis = "versteckis", Race = "race", Fight = "fight",
+    public const string BattleRoyale = "br", Versteckis = "versteckis", Paint = "paint", Race = "race", Fight = "fight",
         Aura = "aura", Schwing = "schwing", TeleportAccept = "tp";
 
     /// <summary>The one table. A new activity adds its row here.</summary>
@@ -33,6 +33,7 @@ public static class ActivityFlow
     {
         new(BattleRoyale, "Battle Royale"),
         new(Versteckis, "Versteckis"),
+        new(Paint, "Paint arena", ActivityDoor.Phone | ActivityDoor.Map),
         new(Race, "Race"),
         new(Fight, "Fist fight"),
         new(Aura, "Aura battle"),

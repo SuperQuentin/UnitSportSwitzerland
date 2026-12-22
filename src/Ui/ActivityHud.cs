@@ -3,6 +3,7 @@ using UnitSport.Adventure.Versteckis;
 using UnitSport.BattleRoyale;
 using UnitSport.Core;
 using UnitSport.Net;
+using UnitSport.PaintArena;
 
 namespace UnitSport.Ui;
 
@@ -90,6 +91,9 @@ public partial class ActivityHud : CanvasLayer
 
     private static Waiting? Now()
     {
+        if (PaintManager.Instance?.Mine is { Phase: PaintPhase.Lobby or PaintPhase.Countdown } p)
+            return p.Phase == PaintPhase.Countdown ? new(ActivityFlow.Paint, true, p.PresentCount, Left(p.PlayingAt))
+                : new(ActivityFlow.Paint, false, p.PresentCount, p.PresentCount >= p.MinPlayers ? Left(p.LobbyEnds) : -1);
         if (VersteckisManager.Instance?.Mine is { Phase: VsPhase.Lobby or VsPhase.Gather } v)
             return new(ActivityFlow.Versteckis, v.Phase == VsPhase.Gather, v.Humans, Left(v.PhaseEnds));
         if (BrManager.Instance is { } br && br.State is { Phase: BrPhase.Lobby or BrPhase.Countdown } b && br.Multiplayer.MultiplayerPeer != null
