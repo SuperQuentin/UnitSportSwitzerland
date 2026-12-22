@@ -101,23 +101,23 @@ public sealed class CameraRig
     /// <summary>Who <see cref="ShotPair"/> has taken in, eased, so a change of companion is a travel.</summary>
     public Vector3 PairAt;
 
-    /// <summary>
-    /// What the shot's technique adds (<see cref="ShotGrammar"/>): a point the camera moves to instead (<see cref="Move"/>: its own place
-    /// shifted), an offset of the aim from the subject, m, a scale of the view, a roll, and whether its pan or zoom may be quick.
-    /// </summary>
-    public Vector3? Move;
-    public Vector3 AimOff;
-    public float ViewScale = 1f, RollGoal;
-    public bool Whip, Crash;
+    /// <summary>What the cut's technique adds to the shot, or to the rig's own path (<see cref="ShotGrammar"/>).</summary>
+    public TechniqueMove Style = TechniqueMove.None;
     /// <summary>The lens's roll, rad.</summary>
     public float Roll;
     /// <summary>A Steadicam's place as its operator walks it (<see cref="SteadicamPlan"/>): the rig is there, and its own limits already held.</summary>
     public Vector3? Carried;
+    /// <summary>The operator is still on the way to the cut's mark.</summary>
+    public bool Walking;
     /// <summary>The state an operator elsewhere sent last: the camera follows it.</summary>
     public float[]? Relay;
 
     private RigMotion _motion;
     private bool _held;
+    /// <summary>For how long after another player's hands it may still brake as hard as they moved it, s.</summary>
+    private float _loose;
+    /// <summary>Its travel has ends it may not pass: each axis brakes on its own.</summary>
+    private bool Bounded => Kind is RigKind.Rail or RigKind.Wire or RigKind.Jib;
 
     /// <summary>Whether the camera has arrived: its travel, its aim and its lens are on their goals.</summary>
     public bool Settled { get; private set; }
@@ -188,7 +188,13 @@ public sealed class CameraRig
             Settled = true;
             return;
         }
-        var limits = RigMotion.Limits(Kind, Whip, Crash);
+        var limits = RigMotion.Limits(Kind, Style.Whip, Style.Crash);
+        if (_loose > 0f)
+        {
+            // just let go at speed: it brakes as hard as it was moved, or it would run off the end of its travel
+            _loose -= dt;
+            limits = limits with { Move = limits.Move with { Accel = RigMotion.Relayed(Kind).Move.Accel } };
+        }
         float s0 = S, b0 = Boom;
         var p0 = P;
         Idle(t);
@@ -200,15 +206,22 @@ public sealed class CameraRig
                 case RigKind.Jib: S = ShotS; Boom = ShotBoom; break;
                 case RigKind.Wire: P = Clear(ShotP); break;
             }
-        if (Move is { } to) Reach(to);
+        var style = Style;
+        if (Kind != RigKind.Fixed && (style.Arc != 0f || style.Slide != 0f || style.Push != 0f || style.Height != 0f))
+        {
+            // the technique's travel, round, along, nearer and up from where the shot (or its own path) has it, as far as the rig can go
+            var subject = ShotBlend > 0f ? ShotAt : Target(t);
+            var from = (Position - subject).Rotated(Vector3.Up, style.Arc);
+            var right = from.Cross(Vector3.Down).Normalized();
+            Reach(subject + from * (1f - style.Push) + right * style.Slide + Vector3.Up * style.Height);
+        }
         if (Carried is { } c) P = c;
         var goal = Travel();
         (S, Boom, P) = (s0, b0, p0);
         if (snap) _motion.Reset(goal.ToNumerics(), Yaw, Pitch, Fov, Roll);
-        var now = Carried != null ? goal
-            : Kind == RigKind.Wire && ColumnRadius > 0 ? _motion.MoveRound(Clear(goal).ToNumerics(), Column.ToNumerics(), ColumnRadius, limits.Move, dt).ToGodot()
-            : _motion.Move(goal.ToNumerics(), limits.Move, dt, Kind == RigKind.Wire).ToGodot();
-        if (Carried != null) _motion.Move(goal.ToNumerics(), new MotionLimit(1000f, 100000f), dt);
+        // a carried camera follows its operator within its own limits too: whatever their feet do, the picture never jerks
+        var now = Kind == RigKind.Wire && ColumnRadius > 0 ? _motion.MoveRound(Clear(goal).ToNumerics(), Column.ToNumerics(), ColumnRadius, limits.Move, dt).ToGodot()
+            : _motion.Move(goal.ToNumerics(), limits.Move, dt, Bounded).ToGodot();
         Travelled(now);
 
         var at = Target(t);
@@ -217,15 +230,24 @@ public sealed class CameraRig
         {
             // a shot on the singer or a guest, no lens tighter than the shot's own limit
             at = ShotAt;
-            fov = Lens(ShotView * ViewScale, at, ShotMinFov);
+            fov = Lens(ShotView * style.View, at, ShotMinFov);
         }
-        else if (ViewScale != 1f) fov = Mathf.Clamp(Mathf.RadToDeg(2f * MathF.Atan(MathF.Tan(Mathf.DegToRad(fov) / 2f) * ViewScale)), FovTight, FovWide);
-        var (yaw, pitch) = Look(at + AimOff);
-        if (snap) _motion.ResetLook(yaw, pitch, fov, RollGoal);
+        else if (style.View != 1f) fov = Mathf.Clamp(Mathf.RadToDeg(2f * MathF.Atan(MathF.Tan(Mathf.DegToRad(fov) / 2f) * style.View)), FovTight, FovWide);
+        // off the subject by so much of the view's height, across and up the frame
+        var aim = at;
+        if (style.AimX != 0f || style.AimY != 0f)
+        {
+            var to = at - Position;
+            float high = 2f * to.Length() * MathF.Tan(Mathf.DegToRad(fov) / 2f);
+            var across = to.Cross(Vector3.Up).Normalized();
+            aim += across * (style.AimX * high) + Vector3.Up * (style.AimY * high);
+        }
+        var (yaw, pitch) = Look(aim);
+        if (snap) _motion.ResetLook(yaw, pitch, fov, style.Roll);
         (Yaw, Pitch) = _motion.Aim(yaw, pitch, limits.Pan, dt);
         Fov = _motion.Zoom(fov, limits.Zoom, dt);
-        Roll = _motion.Roll(RollGoal, limits.Roll, dt);
-        Settled = now.DistanceTo(goal) < 0.4f && MathF.Abs(MathF.IEEERemainder(yaw - Yaw, MathF.Tau)) + MathF.Abs(pitch - Pitch) < Mathf.DegToRad(Fov) * 0.2f
+        Roll = _motion.Roll(style.Roll, limits.Roll, dt);
+        Settled = !Walking && now.DistanceTo(goal) < 0.4f && MathF.Abs(MathF.IEEERemainder(yaw - Yaw, MathF.Tau)) + MathF.Abs(pitch - Pitch) < Mathf.DegToRad(Fov) * 0.2f
             && MathF.Abs(MathF.Log(Fov / fov)) < 0.1f;
     }
 
@@ -239,15 +261,19 @@ public sealed class CameraRig
     {
         if (Relay is not { } v) { Hold(); return; }
         _held = false;
+        _loose = 3f;
         var limits = RigMotion.Relayed(Kind);
         float s0 = S, b0 = Boom;
         var p0 = P;
         S = v[0]; Boom = v[1]; P = new Vector3(v[2], v[3], v[4]);
+        // a state off the wire: never out of where this camera can be
+        if (Kind == RigKind.Wire) P = Clear(P);
+        if (Kind == RigKind.Steadicam) P = P.Clamp(BoxMin with { Y = P.Y }, BoxMax with { Y = P.Y });
         var goal = Travel();
         (S, Boom, P) = (s0, b0, p0);
         if (Kind != RigKind.Head)
             Travelled(Kind == RigKind.Wire && ColumnRadius > 0 ? _motion.MoveRound(goal.ToNumerics(), Column.ToNumerics(), ColumnRadius, limits.Move, dt).ToGodot()
-                : _motion.Move(goal.ToNumerics(), limits.Move, dt, Kind == RigKind.Wire).ToGodot());
+                : _motion.Move(goal.ToNumerics(), limits.Move, dt, Bounded).ToGodot());
         (Yaw, Pitch) = _motion.Aim(v[5], v[6], limits.Pan, dt);
         Fov = _motion.Zoom(v[7], limits.Zoom, dt);
         Roll = _motion.Roll(0f, limits.Roll, dt);

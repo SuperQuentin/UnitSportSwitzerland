@@ -151,7 +151,7 @@ public partial class ConcertStageProbe : Node
         var seen = new HashSet<ShotKind>();
         Shot last = default;
         double shotStart = 0;
-        int cuts = 0, frames = 0, badAngle = 0, badFrame = 0, badCover = 0, repeats = 0, paired = 0;
+        int cuts = 0, frames = 0, badAngle = 0, badFrame = 0, badCover = 0, repeats = 0, paired = 0, exempt = 0;
         float worstAngle = 0f, worstX = 0f, worstY = 0f;
         int arc = 0, lastBars = 0;
         double arcStart = -1, lastSong = 0;
@@ -179,6 +179,8 @@ public partial class ConcertStageProbe : Node
             var rig = cams.Rigs[shot.Cam];
             // a camera still on its way at its cut is a moving shot (#2597): measured once it has arrived
             if (!rig.Settled) continue;
+            // a profile, a silhouette and their like are meant not to show the face from the front (ShotGrammar.Exempt)
+            if (ShotGrammar.Exempt(cams.OnAirTechnique)) { exempt++; continue; }
             frames++;
             float limit = shot.Kind == ShotKind.Full ? 70f : 50f;
             if (rd.AngleDeg > limit) badAngle++;
@@ -209,7 +211,7 @@ public partial class ConcertStageProbe : Node
                 else if (arcStart != shotStart && arc > 0 && arc < 3) arc = 0;
             }
         }
-        Log($"director: {cuts} cuts in 44 s, {frames} close-shot frames measured ({paired} sharing the frame with somebody else), same camera twice running {repeats} time(s)");
+        Log($"director: {cuts} cuts in 44 s, {frames} close-shot frames measured ({paired} sharing the frame with somebody else, {exempt} more on techniques that are meant to differ), same camera twice running {repeats} time(s)");
         foreach (var kv in shots.OrderBy(k => k.Key)) Log($"  {kv.Key}: {kv.Value} cut(s)");
         Log($"worst angle {F(worstAngle, 0)} deg, worst head offset in frame x {F(worstX)} y {F(worstY)}; frames over the angle limit {badAngle}, off-centre {badFrame}, covered or out-sized {badCover}");
         Check(cuts >= 6, $"the director cut at least 6 times over a sung section ({cuts})");

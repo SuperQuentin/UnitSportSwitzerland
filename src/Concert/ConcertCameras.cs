@@ -65,6 +65,7 @@ public partial class ConcertCameras : Node3D
     private Vector3? _artistAt;
     private double _lastT = double.NaN;
     private bool _mounted;
+    private double _clock;
 
     public ConcertCameras(StagePlan plan, LightDesk desk)
     {
@@ -85,6 +86,7 @@ public partial class ConcertCameras : Node3D
         (_finder, _finderCam) = Port("Viewfinder", new Vector2I(1280, 720));
         BuildKit();
         BuildShotRigs();
+        BuildSteadicams();
     }
 
     private (SubViewport, Camera3D) Port(string name, Vector2I size)
@@ -272,6 +274,11 @@ public partial class ConcertCameras : Node3D
     internal Shot? Forced { get; set; }
     /// <summary>Whether a forced shot puts the cameras there at once, as a check's picture wants; off, they travel to it as to any cut.</summary>
     internal bool ForcedSnaps { get; set; } = true;
+    /// <summary>The technique a forced shot is filmed with: locked on the subject unless a check asks for another.</summary>
+    internal Technique ForcedTechnique { get; set; } = Technique.LockedOn;
+    /// <summary>The technique of the cut on air (#2597).</summary>
+    public Technique OnAirTechnique { get; private set; }
+    private RigTraits[] _traits = Array.Empty<RigTraits>();
 
     private ShotRigs _shotRigs = new();
     private Vector3 _leadMark;
@@ -291,6 +298,8 @@ public partial class ConcertCameras : Node3D
         _stageRight = _plan.StagePoint(1, 0, 0) - _plan.StagePoint(0, 0, 0);
         var fwd0 = _plan.StagePoint(0, 0, 1) - _plan.StagePoint(0, 0, 0);
         _leadFace0 = _leadFace = new Vector3(fwd0.X, 0f, fwd0.Z).Normalized();
+        _traits = new RigTraits[n];
+        for (int i = 0; i < n; i++) _traits[i] = Traits(_rigs[i], i);
         float tan = MathF.Tan(Mathf.DegToRad(CameraRig.ShotMinFov) / 2f);
         for (int i = 0; i < n; i++)
         {
@@ -314,6 +323,39 @@ public partial class ConcertCameras : Node3D
             // a camera whose view of the lead is mostly through another artist's back takes no close shots of them: it would film a backing singer
             if (r.Kind == RigKind.Fixed && Blocked(r) > 0.5f) _shotRigs.MinView[i] = float.PositiveInfinity;
         }
+    }
+
+    /// <summary>What a rig can do for a technique, from where it stands and how far it can go: sampled along its travel.</summary>
+    private RigTraits Traits(CameraRig r, int i)
+    {
+        float near = float.MaxValue, far = 0f, low = float.MaxValue, high = float.MinValue;
+        bool side = false;
+        float s0 = r.S, b0 = r.Boom;
+        bool moves = r.Kind is RigKind.Rail or RigKind.Jib;
+        for (int k = 0; k <= (moves ? 20 : 0); k++)
+        {
+            if (moves)
+            {
+                r.S = r.Kind == RigKind.Rail ? k / 20f : -1f + k / 10f;
+                r.Boom = (k % 5) / 4f;
+            }
+            var p = r.Position;
+            float d = Flat(p, _leadMark), off = AngleOff(_leadMark, _leadFace0, p);
+            near = MathF.Min(near, d);
+            far = MathF.Max(far, d);
+            low = MathF.Min(low, p.Y - _leadMark.Y);
+            high = MathF.Max(high, p.Y - _leadMark.Y);
+            side |= off > Mathf.DegToRad(60f) && off < Mathf.DegToRad(120f);
+        }
+        r.S = s0;
+        r.Boom = b0;
+        bool free = r.Kind is RigKind.Wire or RigKind.Steadicam or RigKind.Drone;
+        return new RigTraits(r.Kind,
+            Push: free || r.Kind == RigKind.Jib || r.Kind == RigKind.Rail && far > near * 1.35f,
+            Side: free || side,
+            High: r.Kind is RigKind.Wire or RigKind.Jib or RigKind.Drone || high > 4f,
+            Low: r.Kind == RigKind.Steadicam || r.Kind != RigKind.Drone && r.Kind != RigKind.Wire && low < 0.4f,
+            WideLens: _shotRigs.Wide[i] || r.Kind is RigKind.Wire or RigKind.Drone);
     }
 
     /// <summary>How far, m, a wire cam keeps from the lead for a shot of them (in front, over the crowd's heads).</summary>
@@ -612,21 +654,27 @@ public partial class ConcertCameras : Node3D
     private static float Flat(Vector3 a, Vector3 b) => new Vector2(a.X - b.X, a.Z - b.Z).Length();
 
     /// <summary>What a rig is asked to film this frame: a shot of the singer or a guest, or (Default) its own framing.</summary>
-    private void Frame(CameraRig r, in Shot shot, float progress, float dt, bool snap)
+    private void Frame(CameraRig r, in Shot shot, Technique technique, float progress, float dt, bool snap)
     {
+        float side = shot.Side != 0f ? shot.Side : (shot.Cam & 1) == 0 ? 1f : -1f;
+        // a camera that cannot go round goes the way it already stands
+        if (technique == Technique.Profile && r.Kind is RigKind.Fixed or RigKind.Rail or RigKind.Jib)
+            side = _leadFace0.Cross(r.Position - LeadAt).Y >= 0f ? 1f : -1f;
+        r.Style = shot.Cam < 0 ? TechniqueMove.None : ShotGrammar.At(technique, progress, side, shot.Kind, _clock);
+        bool still = technique is Technique.LockedOn or Technique.CentralFraming or Technique.Tableau or Technique.FourthWall;
         if (shot.Kind == ShotKind.Default)
         {
             r.ShotBlend = r.ShotPair = 0f;
             r.ShotMove = false;
             return;
         }
-        r.ShotAt = Subject(shot, progress, out float view);
+        r.ShotAt = Subject(still ? shot with { Side = 0f } : shot, still ? 0f : progress, out float view);
         r.ShotView = view;
         r.ShotBlend = 1f;
         // a slow arc across the front: a sweep of up to 20 degrees (12 for a face) over the cut, the way it starts by the shot's side
         float sweep = Mathf.DegToRad(shot.Kind == ShotKind.Face ? 12f : 20f);
         bool pair = shot.Kind is ShotKind.Guest or ShotKind.TwoShot && GuestAt != null;
-        Place(r, pair ? GuestAt!.Value + new Vector3(0, 1.3f, 0) : LeadAt, sweep * shot.Side * (1f - 2f * progress), onLead: !pair);
+        Place(r, pair ? GuestAt!.Value + new Vector3(0, 1.3f, 0) : LeadAt, still ? 0f : sweep * shot.Side * (1f - 2f * progress), onLead: !pair);
         // somebody else in the frame with the lead: the shot widens to film the two of them
         if (shot.OnLead) Pair(r, dt, snap);
         else r.ShotPair = 0f;
@@ -645,11 +693,15 @@ public partial class ConcertCameras : Node3D
         for (int i = 0; i < n; i++) _shotRigs.Operated[i] = _rigs[i].Operator != 0;
         var none = new Shot(-1, ShotKind.Default, 0f);
         Shot now, next = none, after = none;
+        Technique how = Technique.LockedOn, howNext = how, howAfter = how;
         float progress = 0f;
         bool led = false;
         if (Forced is { } forced)
         {
             now = forced;
+            how = ForcedTechnique;
+            // a check's forced technique is shown from its middle, where most of it is to be seen
+            progress = 0.5f;
             led = true;
             snap |= ForcedSnaps;
         }
@@ -669,23 +721,30 @@ public partial class ConcertCameras : Node3D
             int cut = (int)MathF.Floor(beat / 4f / bars);
             progress = beat / 4f / bars - cut;
             uint seed = (uint)_plan.Event.Seed;
-            now = ShotPicker.Pick(cut, seed, section, led, feel, led ? GuestAttention : 0f, _shotRigs);
+            now = ToLens(ShotPicker.Pick(cut, seed, section, led, feel, led ? GuestAttention : 0f, _shotRigs), cut, bars);
             bool ledNext = Led(map, song, songT, beat, (cut + 1) * bars * 4f - beat);
-            next = ShotPicker.Pick(cut + 1, seed, section, ledNext, feel, ledNext ? GuestAttention : 0f, _shotRigs);
+            next = ToLens(ShotPicker.Pick(cut + 1, seed, section, ledNext, feel, ledNext ? GuestAttention : 0f, _shotRigs), cut + 1, bars);
             bool ledAfter = Led(map, song, songT, beat, (cut + 2) * bars * 4f - beat);
-            after = ShotPicker.Pick(cut + 2, seed, section, ledAfter, feel, ledAfter ? GuestAttention : 0f, _shotRigs);
+            after = ToLens(ShotPicker.Pick(cut + 2, seed, section, ledAfter, feel, ledAfter ? GuestAttention : 0f, _shotRigs), cut + 2, bars);
+            _cutSeconds = bars * 4f * 60f / Math.Max(40f, song is { Bpm: >= 1f } ? song.Bpm : _plan.Event.Bpm);
+            how = Choose(cut, now);
+            howNext = Choose(cut + 1, next);
+            howAfter = Choose(cut + 2, after);
+            Technique Choose(int c, in Shot shot) => ShotGrammar.Pick(c, seed, section, feel, shot.Kind, _traits[Math.Clamp(shot.Cam, 0, n - 1)], bars * 4f);
         }
         SingerLed = led;
+        _cue = (now, how, progress, next, howNext, after, howAfter);
         OnAirShot = now;
+        OnAirTechnique = how;
         OnAir = Math.Clamp(now.Cam, 0, n - 1);
         for (int i = 0; i < n; i++)
         {
             var r = _rigs[i];
-            if (r.Operator != 0 || r.Kind == RigKind.Head) { r.ShotBlend = 0f; r.ShotPair = 0f; continue; }
-            if (i == OnAir) Frame(r, now, progress, dt, snap);
-            else if (i == next.Cam) Frame(r, next, 0f, dt, snap);
-            else if (i == after.Cam) Frame(r, after, 0f, dt, snap);
-            else Frame(r, none, 0f, dt, snap);
+            if (r.Operator != 0 || r.Kind == RigKind.Head) { r.ShotBlend = 0f; r.ShotPair = 0f; r.Style = TechniqueMove.None; continue; }
+            if (i == OnAir) Frame(r, now, how, progress, dt, snap);
+            else if (i == next.Cam) Frame(r, next, howNext, 0f, dt, snap);
+            else if (i == after.Cam) Frame(r, after, howAfter, 0f, dt, snap);
+            else Frame(r, none, Technique.LockedOn, 0f, dt, snap);
         }
     }
 
@@ -710,8 +769,10 @@ public partial class ConcertCameras : Node3D
         bool snap = double.IsNaN(_lastT) || Math.Abs(t - _lastT) > 0.5;
         float dt = snap ? 0f : (float)Math.Clamp(t - _lastT, 0.0, 0.1);
         _lastT = t;
+        _clock = t;
         FollowLead(dt);
         Direct(dt, snap);
+        WalkSteadicams(dt, snap);
         for (int i = 0; i < _rigs.Count; i++)
         {
             var r = _rigs[i];
@@ -720,6 +781,7 @@ public partial class ConcertCameras : Node3D
             else r.Follow(dt);
         }
         PlaceKit();
+        PlaceSteadicams(dt);
         var program = Pose(_rigs[OnAir]);
         bool imag = ImagWanted, prog = ProgramWanted > 0, finder = Operating >= 0;
         if (imag) Aim(_imagCam, program, _rigs[OnAir].Fov);

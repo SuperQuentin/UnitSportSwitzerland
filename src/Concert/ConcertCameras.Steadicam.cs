@@ -1,0 +1,177 @@
+using Godot;
+
+namespace UnitSport.Concert;
+
+/// <summary>
+/// The Steadicams on the deck (#2597): each walked by an operator who knows the cuts ahead (<see cref="SteadicamPlan"/>) and goes to the
+/// next one's mark in time, waits low in a downstage corner otherwise, and the lens the lead may play to (<see cref="ConcertPerformers.LensAt"/>).
+/// All from the shared clock and the artists as this peer poses them: nothing on the wire.
+/// </summary>
+public partial class ConcertCameras
+{
+    private sealed class Carried
+    {
+        public required int Rig { get; init; }
+        /// <summary>-1 works from stage left, 1 from stage right.</summary>
+        public required float Side { get; init; }
+        public required SteadicamOperator Figure { get; init; }
+        public readonly SteadicamWalker Walker = new();
+        public bool Placed, Held;
+        public System.Numerics.Vector2 Mark, Last;
+    }
+
+    private readonly List<Carried> _carried = new();
+    private readonly Keepout[] _keep = new Keepout[SteadicamWalker.MaxKeepouts];
+    /// <summary>How much further than a person each artist's instrument reaches, m (by their place in <see cref="Marks"/>).</summary>
+    private readonly List<float> _reach = new();
+    private DeckRect _deck;
+    private Vector3 _deckOrigin, _deckX, _deckZ;
+    private (Shot Now, Technique How, float Progress, Shot Next, Technique HowNext, Shot After, Technique HowAfter) _cue;
+    private float _cutSeconds = 8f;
+
+    private void BuildSteadicams()
+    {
+        var e = _plan.Event;
+        float hw = e.Width / 2f;
+        _deck = new DeckRect(-hw, hw, _plan.Round ? -hw : -e.Depth, _plan.Round ? hw : 0f);
+        _deckOrigin = _plan.StagePoint(0, e.DeckHeight, 0);
+        _deckX = _plan.StagePoint(1, e.DeckHeight, 0) - _deckOrigin;
+        _deckZ = _plan.StagePoint(0, e.DeckHeight, 1) - _deckOrigin;
+        for (int i = 0; i < _rigs.Count; i++)
+        {
+            if (_rigs[i].Kind != RigKind.Steadicam) continue;
+            var figure = SteadicamOperator.Build(_carried.Count + 1);
+            AddChild(figure);
+            _carried.Add(new Carried { Rig = i, Side = _carried.Count == 0 ? 1f : -1f, Figure = figure });
+        }
+    }
+
+    private System.Numerics.Vector2 OnDeck(Vector3 p) => new((p - _deckOrigin).Dot(_deckX), (p - _deckOrigin).Dot(_deckZ));
+
+    private Vector3 FromDeck(System.Numerics.Vector2 p, float height) => _deckOrigin + _deckX * p.X + _deckZ * p.Y + Vector3.Up * height;
+
+    /// <summary>
+    /// A cut in which the lead plays to a lens (<see cref="StageState.ToCamera"/> over a half) is a Steadicam's, when one is free to take it.
+    /// </summary>
+    private Shot ToLens(Shot shot, int cut, int bars)
+    {
+        if (!shot.OnLead || Performers?.Blocking is not { } blocking || blocking.At((cut + 0.5) * bars * 4).ToCamera <= 0.5f) return shot;
+        for (int k = 0; k < _carried.Count; k++)
+        {
+            var c = _carried[(cut + k & 1) % _carried.Count];
+            if (_rigs[c.Rig].Operator == 0) return shot with { Cam = c.Rig };
+        }
+        return shot;
+    }
+
+    /// <summary>Where the artists and their instruments are now, as things to walk round; the other operator too.</summary>
+    private int Keepouts(Carried self)
+    {
+        var marks = Marks();
+        while (_reach.Count < marks.Count)
+        {
+            // an instrument stands or hangs out from its player: as far as its meshes go, once
+            float reach = 0f;
+            var artist = _artists[_reach.Count];
+            for (int k = 0; k < artist.GetChildCount(); k++)
+                if (artist.GetChild(k) is MeshInstance3D { Mesh: { } mesh } m and not Avatar.SkinnedFigure)
+                {
+                    var box = m.Transform * mesh.GetAabb();
+                    reach = MathF.Max(reach, MathF.Max(MathF.Max(-box.Position.X, box.End.X), MathF.Max(-box.Position.Z, box.End.Z)));
+                }
+            _reach.Add(Math.Clamp(reach - 0.3f, 0f, 1f));
+        }
+        int n = 0;
+        for (int i = 0; i < marks.Count && n < _keep.Length; i++)
+            _keep[n++] = new Keepout(OnDeck(marks[i]), SteadicamPlan.Clear + _reach[i]);
+        foreach (var other in _carried)
+            if (other != self && other.Placed && n < _keep.Length) _keep[n++] = new Keepout(other.Walker.At, SteadicamPlan.Clear);
+        return n;
+    }
+
+    /// <summary>A rig another's hands moved this frame: the walker is where it now is, so letting go is no step back.</summary>
+    private void Keep(Carried c, float dt)
+    {
+        var r = _rigs[c.Rig];
+        var now = OnDeck(r.Position);
+        var pace = c.Held && dt > 0f ? (now - c.Last) / dt : default;
+        c.Walker.Reset(now, r.Position.Y - _deckOrigin.Y, pace);
+        c.Last = now;
+        c.Placed = c.Held = true;
+    }
+
+    private void WalkSteadicams(float dt, bool snap)
+    {
+        foreach (var c in _carried)
+        {
+            var r = _rigs[c.Rig];
+            if (r.Operator != 0)
+            {
+                // somebody's hands: the walk goes on from where they leave it (Keep, once the rig has moved)
+                r.Carried = null;
+                r.Walking = false;
+                continue;
+            }
+            c.Held = false;
+            // the first of the cuts ahead that is this camera's
+            var (shot, how, progress, due) = _cue.Now.Cam == c.Rig ? (_cue.Now, _cue.How, _cue.Progress, 0f)
+                : _cue.Next.Cam == c.Rig ? (_cue.Next, _cue.HowNext, 0f, (1f - _cue.Progress) * _cutSeconds)
+                : _cue.After.Cam == c.Rig ? (_cue.After, _cue.HowAfter, 0f, (2f - _cue.Progress) * _cutSeconds)
+                : (new Shot(-1, ShotKind.Default, 0f), Technique.LockedOn, 0f, float.PositiveInfinity);
+            var mark = SteadicamPlan.Corner(_deck, c.Side);
+            if (shot.Cam >= 0)
+            {
+                var lead = OnDeck(LeadAt);
+                var face = OnDeck(_deckOrigin + _leadFace);
+                // where the lead will be at that cut, when their blocking is planned
+                if (due > 0f && Performers?.Blocking is { } blocking)
+                {
+                    var at = blocking.At(_desk.Beat + due * _plan.Event.Bpm / 60.0);
+                    lead = new System.Numerics.Vector2(at.X, at.Z);
+                    face = new System.Numerics.Vector2(MathF.Sin(at.Yaw), MathF.Cos(at.Yaw));
+                }
+                float side = shot.Side != 0f ? shot.Side : c.Side;
+                var wanted = SteadicamPlan.Mark(how, shot.Kind, progress, side, lead, System.Numerics.Vector2.Normalize(face));
+                if (due <= 0f || snap) mark = wanted;
+                else
+                {
+                    int k = Keepouts(c);
+                    var way = c.Walker.Route(wanted.At, _deck, _keep.AsSpan(0, k)).Length;
+                    if (SteadicamPlan.Departs(way, due)) mark = wanted;
+                }
+            }
+            int n = Keepouts(c);
+            var keep = _keep.AsSpan(0, n);
+            if (snap || !c.Placed)
+            {
+                c.Walker.Reset(mark.At, mark.Height);
+                c.Placed = true;
+            }
+            // a mark that moves with its subject is walked along with
+            var ride = dt > 0f ? (mark.At - c.Mark) / dt : default;
+            if (ride.Length() > SteadicamPlan.Walk) ride = default;
+            c.Mark = mark.At;
+            c.Walker.Step(mark, due <= 0f ? 2f : due, _deck, keep, dt, ride);
+            r.Carried = FromDeck(c.Walker.At, c.Walker.Height);
+            r.Walking = c.Walker.Left > 0.6f;
+        }
+    }
+
+    /// <summary>The operators behind their lenses, and the lens in front of the lead they may play to.</summary>
+    private void PlaceSteadicams(float dt)
+    {
+        Vector3? lens = null;
+        float near = 6f;
+        foreach (var c in _carried)
+        {
+            var r = _rigs[c.Rig];
+            if (r.Operator != 0) Keep(c, dt);
+            c.Figure.Step(r.Position, r.Yaw, _deckOrigin.Y, dt);
+            if (r.Operator != 0) continue;
+            var to = (r.Position - LeadAt) with { Y = 0 };
+            float d = to.Length();
+            if (d < near && to.Dot(_leadFace) > 0f) { near = d; lens = r.Position; }
+        }
+        if (Performers != null) Performers.LensAt = lens;
+    }
+}

@@ -75,6 +75,7 @@ public partial class ConcertCamProbe : Node
         await Wait(3.0);
         Shot("crew_kit.png");
         var cams = rig.Cameras;
+        if (CmdArgs.Has("--concertcamshots")) { await Pictures(cams); Finish(null); return; }
         string tag = $"{rig.Event.Stadium.Name.Split(' ', ',')[^1]}_{rig.Event.Seed}_{rig.Event.Layout}";
         GD.Print($"[concertcam] seed {rig.Event.Seed}: {rig.Event.Layout} at {rig.Event.Stadium.Name}, deck {rig.Event.DeckHeight:F2} m");
         await KitShots(cams, tag);
@@ -329,6 +330,8 @@ public partial class ConcertCamProbe : Node
             if (cut % 3 == 2) repeats++;
             else cam = rng.Next(n);
             cams.Forced = new Shot(cam, kinds[rng.Next(kinds.Length)], rng.Next(2) == 0 ? -1f : 1f);
+            // any technique, also ones the director would not give this camera: the limits hold whatever is asked
+            cams.ForcedTechnique = (Technique)rng.Next(Enum.GetValues<Technique>().Length);
             if (cut % 8 == 3) { taken = rng.Next(n); cams.SetOperator(taken, 99); takes++; }
             float[]? hands = null;
             if (taken >= 0)
@@ -350,14 +353,14 @@ public partial class ConcertCamProbe : Node
                     var r = cams.Rigs[i];
                     if (r.Kind == RigKind.Head) continue;
                     if (i == taken) relayed[i] = 240;
-                    var lim = relayed[i] > 0 ? RigMotion.Relayed(r.Kind) : RigMotion.Limits(r.Kind, r.Whip, r.Crash);
+                    var lim = relayed[i] > 0 ? RigMotion.Relayed(r.Kind) : RigMotion.Limits(r.Kind, r.Style.Whip, r.Style.Crash);
                     if (relayed[i] > 0) relayed[i]--;
                     Read(i, out var p, out var l);
                     var v = (p - at[i]) / dt;
                     float pan = new Vector2(Mathf.AngleDifference(look[i].X, l.X), l.Y - look[i].Y).Length() / dt;
                     float[] ratios = { v.Length() / lim.Move.Speed, (v - vel[i]).Length() / dt / lim.Move.Accel, pan / lim.Pan.Speed, MathF.Abs(l.Z - look[i].Z) / dt / lim.Zoom.Speed };
                     for (int k = 0; k < 4; k++)
-                        if (ratios[k] > worst[k] && frame > 0) { worst[k] = ratios[k]; where[k] = $"{r.Name}, cut {cut} frame {f}"; }
+                        if (ratios[k] > worst[k] && frame > 0) { worst[k] = ratios[k]; where[k] = $"{r.Name}, cut {cut} frame {f}, {v} m/s after {vel[i]}{(relayed[i] > 0 ? ", let go" : "")}"; }
                     (at[i], vel[i], look[i]) = (p, v, l);
                 }
             }
@@ -365,6 +368,7 @@ public partial class ConcertCamProbe : Node
         }
         if (taken >= 0) cams.SetOperator(taken, 0);
         cams.Forced = null;
+        cams.ForcedTechnique = Technique.LockedOn;
         cams.ForcedSnaps = true;
         RigMotion.Unlimited = false;
         GD.Print($"[concertcam] continuity: {cuts} cuts ({repeats} on the same camera again, {takes} taken and let go), {frame} frames at 60 a second");
@@ -373,6 +377,63 @@ public partial class ConcertCamProbe : Node
         float[] allowed = { 1.1f, 2f, 1.05f, 1.05f };
         for (int k = 0; k < 4; k++)
             Check(worst[k] <= allowed[k], $"{what[k]} never over {allowed[k]:F2} of the camera's limit on any frame: worst {worst[k]:F2} ({where[k]})");
+    }
+
+    /// <summary>
+    /// <c>--concertcamshots</c> (windowed): the program's picture of a cut filmed with each of some techniques, and the Steadicam operators
+    /// seen from a free eye, into <c>test_output/2597/cameras/</c>.
+    /// </summary>
+    private async Task Pictures(ConcertCameras cams)
+    {
+        string dir = ProjectSettings.GlobalizePath("res://test_output/2597/cameras");
+        DirAccess.MakeDirRecursiveAbsolute(dir);
+        ConcertCameras.ProgramWanted++;
+        async Task Frames(int n) { for (int f = 0; f < n; f++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); }
+        void Save(Image image, string name)
+        {
+            image.SavePng($"{dir}/{name}.png");
+            GD.Print($"[concertcam] picture {dir}/{name}.png");
+        }
+        (int Cam, ShotKind Kind, Technique T)[] wanted =
+        {
+            (5, ShotKind.Bust, Technique.LockedOn), (5, ShotKind.Bust, Technique.Profile), (5, ShotKind.Bust, Technique.OverShoulder),
+            (5, ShotKind.Full, Technique.Silhouette), (11, ShotKind.Full, Technique.LowAngle), (5, ShotKind.Bust, Technique.Dutch),
+            (3, ShotKind.Full, Technique.Overhead), (1, ShotKind.Face, Technique.LockedOn), (2, ShotKind.Full, Technique.Push),
+            (0, ShotKind.Bust, Technique.Gesture), (9, ShotKind.Default, Technique.Aerial), (7, ShotKind.Default, Technique.Wide),
+        };
+        foreach (var (cam, kind, technique) in wanted)
+        {
+            cams.ForcedTechnique = technique;
+            cams.Forced = new Shot(cam, kind, 1f);
+            await Wait(1.6);
+            await Frames(3);
+            Save(cams.ProgramTexture.GetImage(), $"{technique.ToString().ToLowerInvariant()}_cam{cam + 1}_{kind.ToString().ToLowerInvariant()}");
+        }
+        // the operators themselves, from a few steps off each: at work, and waiting low in their corner
+        var before = GetViewport().GetCamera3D();
+        var eye = new Camera3D { Name = "ProbeEye", Far = 3000f, Fov = 45f };
+        cams.AddChild(eye);
+        eye.MakeCurrent();
+        cams.ForcedTechnique = Technique.LockedOn;
+        cams.Forced = new Shot(5, ShotKind.Bust, 1f);
+        await Wait(2.0);
+        foreach (var (rig, name) in new[] { (5, "working"), (11, "waiting") })
+        {
+            var r = cams.Rigs[rig];
+            var fwd = -r.Basis.Z with { Y = 0 };
+            var side = fwd.Cross(Vector3.Up).Normalized();
+            var at = r.Position - fwd.Normalized() * 0.4f + Vector3.Down * 0.5f;
+            foreach (var (from, view) in new[] { (side * 2.6f, "side"), (fwd.Normalized() * 2f + side * 1.6f, "front") })
+            {
+                eye.Transform = new Transform3D(Basis.Identity, at + from + Vector3.Up * 0.4f).LookingAt(at, Vector3.Up);
+                await Frames(4);
+                Save(GetViewport().GetTexture().GetImage(), $"steadicam_{name}_{view}");
+            }
+        }
+        before?.MakeCurrent();
+        eye.QueueFree();
+        cams.Forced = null;
+        ConcertCameras.ProgramWanted--;
     }
 
     private void Finish(string? error)

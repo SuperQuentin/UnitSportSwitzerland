@@ -736,7 +736,7 @@ public partial class ConcertDeskUi : CanvasLayer
             c.Operate.TooltipText = blocked ? $"Player {op} operates it" : "";
             c.Cut.Disabled = !has;
         }
-        string line = cams == null ? "" : $"On air: {air + 1} {CameraRig.Names[Math.Clamp(air, 0, CameraRig.Names.Length - 1)]} ({(cams.Manual ? "held" : "auto")})";
+        string line = cams == null ? "" : $"On air: {air + 1} {CameraRig.Names[Math.Clamp(air, 0, CameraRig.Names.Length - 1)]} ({(cams.Manual ? "held" : "auto")}) · {cams.OnAirTechnique}";
         if (_camStatus.Text != line) _camStatus.Text = line;
     }
 
