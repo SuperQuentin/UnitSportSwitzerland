@@ -151,7 +151,7 @@ public partial class PaintManager
         var live = new Live { Match = new PaintMatch(g, layout), Slot = slot, Anchor = anchor, Axes = FrameAxes.Enu(anchor.Ecef), OpenedAt = now };
         if (Bots.BotDirector.Instance is { } director && _players != null)
         {
-            live.Squad = Bots.PaintSquad.Create(live.Match, director, _players, anchor, () => Now, System.Environment.TickCount + g.Id);
+            live.Squad = Bots.PaintSquad.Create(live.Match, director, _players, anchor, () => Now, (int)(Now * 1000) + g.Id);
             AddChild(live.Squad);
             FillSeats(live);
         }
