@@ -121,6 +121,8 @@ no AI traffic.
 | ZRH 14/32 | 3300 × 60 m, 14 displaced 149 m | 3300 × 60 m, displaced 150 m | 0 |
 | ZRH 10/28 | 2500 × 60 m | 2500 × 60 m | 0 |
 
+- **No pavement from OSM yet**: the leaves' cover does not read `aeroway` areas, so outside swissTLM3D (YXU) runways, taxiways and
+  aprons are grass under the network. The areas are in the site file (`aprons`; runways and taxiways as line and width).
 - Every designator is as published. YXU's widths are not in OSM; 45 m is ICAO's usual width for the length. An open runway table
   (OurAirports) would give them: not one of the sources agreed on yet.
 
