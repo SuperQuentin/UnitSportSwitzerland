@@ -90,7 +90,7 @@ public partial class ConcertRig : Node3D
     /// time into it (its own grid and analysis); the lights and the PA go on as they are. Null: the music.
     /// </summary>
     internal (CdInfo Song, double Time)? CrowdSong { get; set; }
-    /// <summary>The desk's level of the emoji over the crowd (#2552), 0..1.</summary>
+    /// <summary>The desk's level of the lyric emoji, over the crowd and on the screens (#2552), 0..1.</summary>
     public float EmojiLevel { get; set; } = 1f;
     private Wristbands? _bands;
     /// <summary>The crowd's wristbands, read from the IR emitters (#986); null without a crowd.</summary>
@@ -105,6 +105,11 @@ public partial class ConcertRig : Node3D
     private MultiMeshInstance3D[] _pixelNodes = Array.Empty<MultiMeshInstance3D>();
     /// <summary>An imported screen's own video source where it plays here (#975); null shows the show's content.</summary>
     private ConcertScreenVideo?[] _videos = Array.Empty<ConcertScreenVideo?>();
+    /// <summary>The lyric emoji rising on each screen (#2552).</summary>
+    private ConcertScreenEmoji[] _screenEmoji = Array.Empty<ConcertScreenEmoji>();
+    internal IReadOnlyList<ConcertScreenEmoji> ScreenEmoji => _screenEmoji;
+    /// <summary>A check's switch for the cost of the screens' emoji (<c>--concertemojicheck</c>).</summary>
+    internal bool ScreenEmojiOff;
     public ConcertCameras Cameras => _cameras;
     public ConcertMusic Music => _music;
     private float _energy;
@@ -308,6 +313,7 @@ public partial class ConcertRig : Node3D
         _pixelNodes = new MultiMeshInstance3D[_screens.Length];
         _feeds = new MeshInstance3D[_screens.Length];
         _videos = new ConcertScreenVideo?[_screens.Length];
+        _screenEmoji = new ConcertScreenEmoji[_screens.Length];
         var videoRows = ConcertScreenVideo.Rows(Imported);
         var screenMat = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, VertexColorUseAsAlbedo = true, DisableFog = true };
         for (int s = 0; s < _screens.Length; s++)
@@ -336,6 +342,10 @@ public partial class ConcertRig : Node3D
                 video.Basis = Facing(-f.Home);
                 AddChild(_videos[s] = video);
             }
+            AddChild(_screenEmoji[s] = new ConcertScreenEmoji(s, new Vector2(f.ScreenSize.X, f.ScreenSize.Y))
+            {
+                Position = f.Position, Basis = Facing(-f.Home),
+            });
             for (int y = 0; y < f.PixelsY; y++)
                 for (int x = 0; x < f.PixelsX; x++)
                     _pixels[s].SetInstanceTransform(y * f.PixelsX + x, new Transform3D(Basis.Identity,
@@ -454,6 +464,9 @@ public partial class ConcertRig : Node3D
         }
         _screenFlash = _strobeHz <= 0f ? -1f : flash ? 1f : 0f;
         bool imag = false;
+        // the screens' emoji go by the same song and time as the crowd's
+        var lyricSong = near && !ScreenEmojiOff ? CrowdSong?.Song ?? _music.Song : null;
+        double lyricT = CrowdSong?.Time ?? HeardSongTime();
         for (int s = 0; s < _screens.Length; s++)
         {
             // an imported screen's own source (#975) over the show's content while it plays
@@ -466,6 +479,7 @@ public partial class ConcertRig : Node3D
             }
             if (_pixelNodes[s].Visible != (!camera && !video)) _pixelNodes[s].Visible = !camera && !video;
             imag |= camera;
+            _screenEmoji[s].Drive(lyricSong, lyricT, EmojiLevel, p.Get01(_screens[s], Attr.Dimmer) * feedLevel, camera);
             if (near && !camera && !video) PaintScreen(_screens[s], _pixels[s], t);
         }
         // the artists dance and the cameras film only while someone can see it

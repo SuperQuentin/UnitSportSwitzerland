@@ -109,7 +109,7 @@
   stadium: A logs in, hosts set 7, turns its input on, plays a controller to its own ports; B gets the
   set, the relayed universes byte for byte, the blackout cue, the release). Seen in the stadium:
   a script reading the patch CSV and sending Art-Net turned every head, wash and screen red.
-  By chat also `/concert cue emoji <0..1>` (#2552): how many emoji the crowd sends up (`audio/lyric-mood`, phase D).
+  By chat also `/concert cue emoji <0..1>` (#2552): how many emoji the crowd sends up (`audio/lyric-mood`, phase D) and rise on the stage's screens (`ConcertScreenEmoji`, phase E).
 
 ## The music (`ConcertMusic`)
 

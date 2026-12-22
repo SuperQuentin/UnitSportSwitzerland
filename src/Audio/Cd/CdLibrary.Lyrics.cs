@@ -42,6 +42,8 @@ public partial class CdLibrary
         // as the analysis backfill: never a headless client (#1169), never a server's list from a client
         if (!_server && DisplayServer.GetName() == "headless") return;
         if (!personal && !Owns) return;
+        // nor a check in a window: it would write into the player's own CDs
+        if (!LyricCheck.On && Array.Exists(Core.CmdArgs.All, a => a.StartsWith("--") && a.Split(',')[0].EndsWith("check"))) return;
         // a check's fixture only under the check's hook, and then nothing else
         if (IsFixture(cd) != LyricCheck.On) return;
         if (LyricSetup() is not { } setup || !force && !LyricGate.IsStale(cd.Lyrics, setup.Hash)) return;

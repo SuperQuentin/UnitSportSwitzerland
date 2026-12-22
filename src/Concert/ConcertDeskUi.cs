@@ -409,7 +409,7 @@ public partial class ConcertDeskUi : CanvasLayer
         Section(col, "Look");
         var look = Flow(col);
         Fader(look, "Master", "master", "The whole rig's brightness, 0 to 1.");
-        Fader(look, "Crowd emoji", "emoji", "How many emoji the crowd sends up for what the words sung say, for everyone at the show; 0 none. Only on CDs with lyrics.");
+        Fader(look, "Lyric emoji", "emoji", "How many emoji rise from the crowd and on the screens for what the words sung say, for everyone at the show; 0 none. Only on CDs with lyrics.");
         Btn(look, "Blackout", "Every light off at once; a cue or the master brings them back.", "/concert cue blackout", () => Run("/concert cue blackout"));
         Section(col, "Tempo");
         var tempo = Flow(col);

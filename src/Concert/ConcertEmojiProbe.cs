@@ -11,12 +11,15 @@ namespace UnitSport.Concert;
 
 /// <summary>
 /// <c>--concertemojicheck</c> (#2552), offline, headless on the fixture (<c>--world fixture --at 2498751,1114890
-/// --concert 11 --time 22</c>): a synthetic song with a made-up lyric timeline plays for the crowd through
+/// --concert 13 --time 22</c>, a set with a centre wall and side screens): a synthetic song with a made-up lyric timeline plays for the crowd through
 /// <c>CrowdSong</c> (no CD library is touched) and each of the eight poles must send up its own glyph; nothing between
 /// the events, at level 0 or with no lyrics; a seek starts afresh; the operator's cue sets the level. Windowed on the
 /// real tiles (<c>--chunks &lt;main&gt;/terrain_chunks</c>, <c>--style</c>), it pictures the crowd from the floor, a stand
 /// and over the bowl, the beat window and the desk's fader (<c>test_output/concert/emoji_*.png</c>) and times the
-/// frame with and without the emoji.
+/// frame with and without the emoji. The screens' emoji (<see cref="ConcertScreenEmoji"/>): each pole on every screen,
+/// none when there should be none, the same wall on a second instance and after a seek, inside the wall, outer thirds on
+/// the camera clip, pictures <c>screen_emoji_*.png</c> and their own frame cost. Their DMX is set from outside
+/// (<c>TakeUniverse</c>), so the dimmer and the clip are the probe's, not the desk's.
 /// </summary>
 public partial class ConcertEmojiProbe : Node
 {
@@ -28,6 +31,9 @@ public partial class ConcertEmojiProbe : Node
     private ConcertRig? _rig;
     private CdInfo? _song;
     private double _songT;
+    private bool _frozen;
+    // what the probe puts on the screens (dimmer, clip), over the desk; none: the desk has them
+    private (float Dim, int Clip)? _screens;
 
     public ConcertEmojiProbe(Func<FootPlayer?> local)
     {
@@ -42,8 +48,159 @@ public partial class ConcertEmojiProbe : Node
     public override void _Process(double delta)
     {
         if (_rig == null || _song == null || !IsInstanceValid(_rig)) return;
-        _songT += Math.Min(delta, 0.1);
+        if (!_frozen) _songT += Math.Min(delta, 0.1);
         _rig.CrowdSong = (_song, _songT);
+        if (_screens is not { } show || _rig.Plan == null) return;
+        var p = _rig.Patch;
+        foreach (var f in p.Fixtures)
+        {
+            if (f.Type.Kind != FixtureKind.Screen) continue;
+            p.Set01(f, Attr.Dimmer, show.Dim);
+            p.Set(f, f.Type.Offset(Attr.Clip), (byte)(show.Clip * 32 + 4));
+            p.Set01(f, Attr.ClipSpeed, 0.2f);
+            p.Set01(f, Attr.Red, 0.05f); p.Set01(f, Attr.Green, 0.1f); p.Set01(f, Attr.Blue, 0.6f);
+            p.Set01(f, Attr.Red2, 0.5f); p.Set01(f, Attr.Green2, 0.05f); p.Set01(f, Attr.Blue2, 0.4f);
+        }
+        for (int u = 0; u < p.Universes.Count; u++) _rig.TakeUniverse(u, p.Universes[u]);
+    }
+
+    private List<(long, EmojiRules.ScreenEmoji)>[] Walls() => _rig!.ScreenEmoji.Select(s => s.InAir()).ToArray();
+
+    private static string Counts(List<(long, EmojiRules.ScreenEmoji)>[] walls) => string.Join("+", walls.Select(w => w.Count));
+
+    private static bool Same(List<(long, EmojiRules.ScreenEmoji)>[] a, List<(long, EmojiRules.ScreenEmoji)>[] b) =>
+        a.Length == b.Length && a.Zip(b).All(p => p.First.SequenceEqual(p.Second));
+
+    /// <summary>The song held at <paramref name="t"/>, two frames for the rig to draw it.</summary>
+    private async Task At(CdInfo song, double t)
+    {
+        _frozen = true;
+        Play(song, t);
+        await Wait(0.3);
+    }
+
+    private async Task CheckScreens(CdInfo song)
+    {
+        var screens = _rig!.ScreenEmoji;
+        Check(screens.Any(s => s.Wall.X > 15f) && screens.Count(s => s.Wall.X < 15f) >= 2,
+            $"a centre wall and side screens ({string.Join(", ", screens.Select(s => string.Create(CultureInfo.InvariantCulture, $"{s.Wall.X:F0}x{s.Wall.Y:F1}")))})");
+        _screens = (1f, 0);
+
+        for (int i = 0; i < 8; i++)
+        {
+            var glyph = EmojiRules.Glyph(i / 2, i % 2 == 0);
+            await At(song, First + i * Step + 7.0);
+            var walls = Walls();
+            Check(walls.All(w => w.Count > 0 && w.All(e => e.Item2.Glyph == glyph)), $"screens, {glyph}: on every wall, nothing else ({Counts(walls)})");
+        }
+
+        // the layer is off altogether, except in a neutral stretch of a song with lyrics
+        async Task None(CdInfo cd, double t, string why, bool hidden = true)
+        {
+            await At(cd, t);
+            var walls = Walls();
+            Check(walls.All(w => w.Count == 0) && (!hidden || screens.All(s => !s.Visible)), $"screens, {why}: none ({Counts(walls)})");
+        }
+        await None(song, -1, "between songs");
+        await None(song, 6, "a neutral stretch", hidden: false);
+        await None(Song(2552002, false), Mixed + 30, "a CD with no lyrics");
+        _rig.EmojiLevel = 0f;
+        await None(song, Mixed + 30, "level 0");
+        _rig.EmojiLevel = 1f;
+        _screens = (0.04f, 0);
+        await None(song, Mixed + 30, "screens dimmed under 5 %");
+        _screens = (1f, 0);
+
+        await At(song, Mixed + 30);
+        var there = Walls();
+        var twins = screens.Select(s => new ConcertScreenEmoji(s.Screen, s.Wall)).ToArray();
+        foreach (var (twin, s) in twins.Zip(screens))
+        {
+            _rig.AddChild(twin);
+            twin.Drive(song, s.SongT, _rig.EmojiLevel, 1f, false);
+        }
+        var other = twins.Select(t => t.InAir()).ToArray();
+        foreach (var twin in twins) twin.QueueFree();
+        Check(there.All(w => w.Count > 0) && Same(there, other), $"screens: a second instance at the same song time shows the same ({Counts(there)} / {Counts(other)})");
+        await At(song, Mixed + 70);
+        var away = Walls();
+        await At(song, Mixed + 30);
+        Check(!Same(there, away) && Same(there, Walls()), $"screens: the same after a seek away and back ({Counts(there)})");
+
+        _rig.EmojiLevel = 0.3f;
+        await At(song, Mixed + 30);
+        var few = Walls();
+        _rig.EmojiLevel = 1f;
+        Check(few.Sum(w => w.Count) < there.Sum(w => w.Count), $"screens: fewer at level 0.3 ({Counts(few)}) than at 1 ({Counts(there)})");
+
+        foreach (bool camera in new[] { false, true })
+        {
+            _screens = (1f, camera ? LightDesk.CameraClip : 0);
+            int n = 0, outside = 0, middle = 0;
+            for (double t = Mixed + 10; t < Mixed + 90; t += 8)
+            {
+                await At(song, t);
+                foreach (var (s, wall) in screens.Zip(Walls()))
+                    foreach (var (_, e) in wall)
+                    {
+                        float aspect = s.Wall.X / s.Wall.Y, half = e.Size / 2 + EmojiRules.ScreenSway, x = MathF.Abs(e.X) * aspect;
+                        n++;
+                        if (x + half > aspect / 2 + 1e-4f || e.Size < EmojiRules.ScreenMinSize || e.Size > EmojiRules.ScreenMaxSize) outside++;
+                        if (x - half < aspect / 6 - 1e-4f) middle++;
+                    }
+            }
+            Check(n > 20 && outside == 0, $"screens, {(camera ? "camera clip" : "pixels")}: all inside the wall's width ({outside} of {n} out)");
+            Check(camera ? middle == 0 : middle > 0, $"screens, {(camera ? "camera clip" : "pixels")}: {middle} of {n} reach into the middle third");
+        }
+        _screens = null;
+        _frozen = false;
+    }
+
+    /// <summary>Wide from the floor and a stand with pixels, close on a side screen over the camera clip.</summary>
+    private async Task PictureScreens(CdInfo song, Camera3D cam, Action<Vector3, Vector3> look, Vector3 front, Vector3 fwd, Vector3 side)
+    {
+        var screens = _rig!.ScreenEmoji;
+        _screens = (1f, 0);
+        float fov = cam.Fov;
+        look(front + fwd * 34f + side * 4f + Vector3.Up * 3f, front + Vector3.Up * 8f);
+        await At(song, Mixed + 30);
+        await Wait(1.5);
+        Shot($"screen_emoji_{_style}_wide.png");
+        look(front + fwd * 75f + side * 20f + Vector3.Up * 30f, front + Vector3.Up * 8f);
+        await Wait(1.0);
+        Shot($"screen_emoji_{_style}_far.png");
+        if (_style == "cartoon")
+        {
+            _screens = (1f, LightDesk.CameraClip);
+            var wall = screens.First(s => s.Wall.X < 15f);
+            var at = _rig.ToLocal(wall.GlobalPosition);
+            var out_ = _rig.GlobalBasis.Inverse() * wall.GlobalBasis.Z;
+            look(at + out_ * 11f + side * 1.5f, at);
+            await At(song, Mixed + 46);
+            await Wait(2.5);
+            Shot("screen_emoji_cartoon_imag.png");
+            _screens = (1f, 0);
+        }
+
+        // the screens' own cost: everything else on, their layer off and on by turns
+        cam.Fov = fov;
+        look(front + fwd * 34f + side * 4f + Vector3.Up * 3f, front + Vector3.Up * 8f);
+        _frozen = false;
+        var (gpu, cpu) = (new double[2], new double[2]);
+        const int Rounds = 4;
+        for (int round = 0; round < Rounds; round++)
+            for (int k = 0; k < 2; k++)
+            {
+                _rig.ScreenEmojiOff = k == 0;
+                Play(song, Mixed + 5 + round * 10);
+                var (g, c) = await Measure();
+                gpu[k] += g / Rounds;
+                cpu[k] += c / Rounds;
+            }
+        _rig.ScreenEmojiOff = false;
+        _screens = null;
+        GD.Print(string.Create(CultureInfo.InvariantCulture,
+            $"[concertemoji] perf screens {_style}, {screens.Count} walls, ms without/with their emoji: gpu {gpu[0]:F2}/{gpu[1]:F2}, render cpu {cpu[0]:F2}/{cpu[1]:F2}"));
     }
 
     private async Task Wait(double s) => await ToSignal(GetTree().CreateTimer(s), SceneTreeTimer.SignalName.Timeout);
@@ -150,6 +307,8 @@ public partial class ConcertEmojiProbe : Node
         await Wait(1.0);
         Check(emoji.InAir() == 0 && !emoji.Visible, $"a CD with no lyrics: nothing ({emoji.InAir()})");
 
+        await CheckScreens(song);
+
         if (DisplayServer.GetName() != "headless")
         {
             foreach (var (name, view) in new[] { ("floor", floor), ("stand", stand), ("bowl", bowl) })
@@ -159,6 +318,7 @@ public partial class ConcertEmojiProbe : Node
                 await Wait(2.8);
                 Shot($"emoji_{_style}_{name}.png");
             }
+            await PictureScreens(song, cam, Look, front, fwd, side);
             Look(floor.From, floor.At);
             if (ConcertBeatDebug.Instance is { } debug)
             {

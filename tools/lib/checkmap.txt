@@ -154,8 +154,9 @@ src/Terrain/Stadiums/     quick --stadiumcheck --systems ui
 src/Concert/             quick --concertcheck --systems ui
 src/Concert/             quick --concertwalkcheck --world flat
 # #2552: the lyric emoji over the crowd, a made-up timeline; windowed on the real tiles it also pictures and times them, run by hand
-src/Concert/ConcertEmoji quick --concertemojicheck --world fixture --at 2498751,1114890 --concert 11 --time 22
-src/Concert/EmojiRules   quick --concertemojicheck --world fixture --at 2498751,1114890 --concert 11 --time 22
+src/Concert/ConcertEmoji quick --concertemojicheck --world fixture --at 2498751,1114890 --concert 13 --time 22
+src/Concert/ConcertScreenEmoji quick --concertemojicheck --world fixture --at 2498751,1114890 --concert 13 --time 22
+src/Concert/EmojiRules   quick --concertemojicheck --world fixture --at 2498751,1114890 --concert 13 --time 22
 # #1150: the concert pogo QTE: jump on the beat, the Pogo emote on and off
 src/Concert/Pogo         quick --pogocheck --world fixture
 src/Player/FootPlayer.cs quick --pogocheck --world fixture

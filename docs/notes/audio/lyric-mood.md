@@ -132,9 +132,26 @@ song's own mean is deliberately not subtracted. mpnet (not fetched here) is wort
   0.5 s starts afresh. 14 a second per axis at full strength, so about 35 in the air per axis.
 - Heads: in view, mostly within 60 m of the camera, never within 3 m, 15 % anywhere; picked per client, not replicated.
 - Size grows with distance (0.5 to 3.5 m), about the same on screen from floor to bowl.
-- Desk level: `CueKind.Emoji`, `/concert cue emoji <0..1>`, the Lights page's "Crowd emoji"; in `State`'s `Vector3` mix
+- Desk level: `CueKind.Emoji`, `/concert cue emoji <0..1>`, the Lights page's "Lyric emoji" (named "Crowd emoji" until phase E); in `State`'s `Vector3` mix
   (protocol 111). Like Master and the PA mix, the fader does not move to show another peer's level.
 - `/concert debug`: a bar a lyric axis (-1..1), "no lyrics" without a timeline.
 - **Check**: `--concertemojicheck` (made-up timeline through `CrowdSong`; headless on the fixture for the logic,
   windowed on the real tiles with `--style` for pictures `test_output/concert/emoji_*` and frame times);
   `tools/concertnetcheck.sh` (the level on the other client and on a late joiner).
+
+## Phase E: emoji on the stage's screens (`src/Concert/ConcertScreenEmoji.cs`)
+
+- One MultiMesh a screen, `shaders/concert/screen_emoji.gdshader`: quads flat on the wall (front only), 30-40 % of its
+  height, rising from the bottom edge to the top in 5 s; fragments outside the wall are discarded. Drawn 3 cm proud and
+  pulled towards the eye by a share of the distance (more per instance), so nothing z-fights far off.
+- Over pixels, camera feed and imported video alike; dimmer and strobe wash as the video quad, hidden at <= 5 %.
+- **Deterministic**: at most one born per fixed slot of song time; song id, screen index and slot hashed
+  (`EmojiRules.OnScreen`) into the birth's jitter, threshold, axis, x (golden-ratio steps between slots), size and sway; lyric axes sampled at the birth.
+  Born when (sum of the axes, capped at 1) x the desk level passes the threshold. The slots that could be in the air are
+  written as they come due, so a seek, a late arrival or coming back shows the same wall. Nothing on the wire.
+- At full strength 6 at once on an 11 x 6.5 m side screen, 8 on a centre wall (`ScreenMax`).
+- On the camera clip new ones keep to the outer thirds. One already rising when the clip changes stays where it is, and
+  a client that arrives within 5 s of the change may place that one differently.
+- Same desk level as the crowd (`/concert cue emoji`, "Lyric emoji").
+- `--concertemojicheck` covers both (pictures `screen_emoji_*`); it sets the screens' DMX from outside.
+- No check queues lyric jobs on its own (an arg ending in `check`, without the lyric check's hook): in a window it wrote into the player's own CDs.

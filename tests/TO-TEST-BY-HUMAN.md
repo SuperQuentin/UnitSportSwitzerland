@@ -38,8 +38,11 @@ In a window, Cartoon then PS1, `/give` any Fass 90 (or search "Fass 90" in the c
 
 At a concert playing a CD that has lyrics (`/cd analysis` counts them), Cartoon then PS1:
 - [ ] Stand on the floor, then in a stand → faces, hearts, stars, "!" or zzz rise from heads when the words are happy, sad, loving, angry and so on; they read at a glance, the stage stays visible, and nothing shows between songs or on a CD without lyrics
-- [ ] The light desk (E at the console) → Lights → "Crowd emoji" down to 0 and back with mouse, pad and VR → the crowd stops and starts again for everyone
+- [ ] The light desk (E at the console) → Lights → "Lyric emoji" down to 0 and back with mouse, pad and VR → the crowd and the screens stop and start again for everyone
 - [ ] In a headset → the emoji face you in both eyes, none stuck to your face
+- [ ] A real burned CD with lyrics → emoji rise on the side screens and the centre wall with the words, from the far stand too; the screens' own content and the singer's face on the camera clip stay readable
+- [ ] In a headset, near and far from a screen → the screen emoji sit on the wall in both eyes, no flicker
+- [ ] A set with an imported MVR video wall playing a video → the emoji rise over the video, none behind it or outside it
 
 ## Concerts: dancing in time with what is heard, moods ([#2501](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2501), part A)
 

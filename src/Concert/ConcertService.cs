@@ -65,7 +65,7 @@ public partial class ConcertService : Node
         public float Master = 1f, Bpm;
         /// <summary>The PA's voice/music mix (#1153), 0..1 each.</summary>
         public float Voice = 1f, Music = 1f;
-        /// <summary>How many emoji the crowd sends up (#2552), 0..1.</summary>
+        /// <summary>How many lyric emoji, over the crowd and on the screens (#2552), 0..1.</summary>
         public float Emoji = 1f;
         public int Camera = -1;
         public double BpmAt;
@@ -218,8 +218,8 @@ public partial class ConcertService : Node
                     // the PA's mix (#1153): the singer and the band, on CDs burnt with their stems
                     case "voice": ServeCue(stadium, (int)CueKind.Voice, arg, when); return $"Voice {arg:F2}.";
                     case "music": ServeCue(stadium, (int)CueKind.Music, arg, when); return $"Music {arg:F2}.";
-                    // the emoji over the crowd for what the words lean to (#2552)
-                    case "emoji": ServeCue(stadium, (int)CueKind.Emoji, arg, when); return $"Crowd emoji {EmojiRules.Level(arg):F2}.";
+                    // the emoji over the crowd and on the screens for what the words lean to (#2552)
+                    case "emoji": ServeCue(stadium, (int)CueKind.Emoji, arg, when); return $"Lyric emoji {EmojiRules.Level(arg):F2}.";
                     case "release": ServeCue(stadium, (int)CueKind.Section, -1, when); return "The song runs the sections again.";
                     case "camera":
                         int cam = parts.Length > 2 && int.TryParse(parts[2], out int n) ? n - 1 : -1;
