@@ -581,7 +581,7 @@ public partial class PlayerFeel : Node3D
         // on foot only: time spent flying a plane is not a jump
         // and neither is being thrown through a windscreen (#214)
         // nor is swimming (#301)
-        if (_player.Ride != RideKind.OnFoot || _player.Ragdolled || _player.IsSwimming || _player.IsClimbing) _airTime = 0;
+        if (_player.Ride != RideKind.OnFoot || _player.Ragdolled || _player.IsSwimming || _player.IsClimbing || _player.CoasterSeat != 0) _airTime = 0;
         else if (!grounded) _airTime += dt;
         else if (!_wasGrounded)
         {

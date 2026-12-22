@@ -1940,6 +1940,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
             float dt = (float)delta;
             UpdateLiftSeat();
             UpdateCoasterSeat();
+            if (_flightLeg != 0 && PhoneFlightLeg == 0) EndPhoneFlight();   // before the views below that never reach the phone's camera (#2400)
             // an NPC or a bot reads no keys (#837): a server has no look actions at all
             if (!Npc) ApplyStickLook(dt);
             TickHeldFace();   // #2168: a picked face's time, mounted or not
@@ -2573,7 +2574,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         float phase = pose is PoseFall or PoseFly ? _flailClock : _stridePhase;
         // a hand held by a friend's (#1266, ArmHold): keyed to 2 cm, the item hand stays the item's
         var hold = pose == PoseStride && dance == null && vr == null ? HoldPose(armed) : null;
-        var key = new FootPoseKey(_walker, pose, Mathf.Round(Anim.X * 100f), phase, arm, blend, dance, Hat, _walkPalette, smooth, vr, point, wind, hold, HeldGrip);
+        float breath = pose == PoseStride && dance == null ? PhoneBreath(dt) : 0f;
+        var key = new FootPoseKey(_walker, pose, Mathf.Round(Anim.X * 100f), phase, arm, blend, dance, Hat, _walkPalette, smooth, vr, point, wind, hold, HeldGrip, breath);
         // the hand is placed from fresh mounts every time the pose changes, even while a throttled
         // mesh waits: what carries or aims an item stays exact (cheap: joint math, no mesh)
         if (key != _mountsKey)
@@ -2588,7 +2590,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
                 PoseHang or PoseClimb => Avatar.HumanMeshBuilder.MountsForPose(CarriedFigure(), arm, blend),
                 PoseSit => Avatar.HumanMeshBuilder.MountsForPose(Avatar.HumanPose.Standing, arm, blend),
                 PoseProne => Avatar.HumanMeshBuilder.MountsForProne(),
-                _ => Avatar.HumanMeshBuilder.MountsFor(Anim.X, _stridePhase, arm, blend, dance, vr, hold),
+                _ => Avatar.HumanMeshBuilder.MountsFor(Anim.X, _stridePhase, arm, blend, dance, vr, hold, breath),
             };
         }
         // the dedicated server draws nothing (#842): a bot it runs walks without its figure being posed;
@@ -2610,7 +2612,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
                 // seated on a stand (#885): the figure round its hip, which BodyPose lifts
                 case PoseSit: Avatar.SeatedFigure.Pose(_walker, new Avatar.SeatAnchor(0, new Vector3(0, Anim.X, 0), Anim.Y, 0f)); break;
                 case PoseProne: Avatar.HumanMeshBuilder.PoseProne(_walker); break;   // a range's mat (#2407)
-                default: Avatar.HumanMeshBuilder.PoseStride(_walker, Anim.X, _stridePhase, arm, blend, dance, vr, point, wind, hold); break;
+                default: Avatar.HumanMeshBuilder.PoseStride(_walker, Anim.X, _stridePhase, arm, blend, dance, vr, point, wind, hold, breath); break;
             }
         }
         var mounts = _poseMounts;
@@ -2640,7 +2642,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     private readonly record struct FootPoseKey(MeshInstance3D Walker, int Kind, float Speed, float Phase,
         Avatar.ItemArmPose Arm, float Blend, Avatar.DanceParams? Dance, Avatar.Headwear Hat, Avatar.HumanPalette Palette,
         bool Smooth, Avatar.HumanMeshBuilder.VrArms? Vr = null, Avatar.HumanMeshBuilder.Pointing? Point = null, Vector3 Wind = default,
-        Avatar.HumanMeshBuilder.HandHold? Hold = null, Avatar.GripId Grip = Avatar.GripId.None);
+        Avatar.HumanMeshBuilder.HandHold? Hold = null, Avatar.GripId Grip = Avatar.GripId.None, float Breath = 0f);
 
     private FootPoseKey _poseKey, _mountsKey;
     private Avatar.HumanMeshBuilder.GaitMounts _poseMounts;
@@ -2690,7 +2692,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         // the phone (#889) lends third person too when its camera moves (the camera app, the travel curtain, touch: PhoneCamera); not in VR (#920).
         // Folded or open on desktop and pad (#1825) the gameplay camera is left exactly as it is: the phone is a viewmodel
         StepPhoneShoulder(dt);
-        float want = ScopeView ? 0f : GunAim ? 1f : Mathf.Max(Mathf.Clamp(ThrowAim, 0f, 1f), PhoneMovesLens || PhoneWantsShoulder ? 1f : 0f);
+        StepPhoneHolo(dt);
+        float want = ScopeView ? 0f : GunAim ? 1f : Mathf.Max(Mathf.Clamp(ThrowAim, 0f, 1f), PhoneMovesLens || PhoneWantsShoulder || PhoneHoloOn || _holoT > 0f ? 1f : 0f);
         // a prop (#1268) is seen from behind, from the ordinary third-person camera, on a desktop; VR stays first person (comfort)
         bool prop = !XR.XrSession.Active && PropWalk?.Invoke(this) != null;
         float side = Core.GameSettings.Current.LeftShoulder ? -1f : 1f;
@@ -5946,6 +5949,9 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
             _camera.Position = new Vector3(bobSide, eye + bobUp + _landingDip, 0);
             _camera.Rotation = new Vector3(_pitch + _punch, 0, roll + lean);
         }
+
+        // the open phone's and a trip's lens is set each frame from the saved field of view (#2400): no easing on top of it
+        if (_flightLeg != 0 || !float.IsNaN(_phoneNear)) return;
 
         // slight FOV widening while running reads as effort without inducing sickness;
         // a slide pushes it further, because the speed is the whole reward
