@@ -168,6 +168,35 @@ public sealed class VillageHousesTests
     }
 
     [Fact]
+    public void A_Valais_row_varies_its_lime_wash_and_some_houses_are_bare_rubble()
+    {
+        // #2572: five washes by seed, the shader telling the bare one by its darkness even weathered (ApplyAge: x0.82)
+        static float Lum(Color c, float age) { var l = new Color(c.R * age, c.G * age, c.B * age).SrgbToLinear(); return 0.30f * l.R + 0.59f * l.G + 0.11f * l.B; }
+        var walls = Enumerable.Range(0, 15).Select(i => RegionalLooks.Wall(RegionalLook.ValaisStone, (uint)i)).Distinct().ToList();
+        Assert.Equal(5, walls.Count);
+        int bare = 0;
+        foreach (var c in walls)
+        {
+            bool dark = Lum(c, 1f) < RegionalLooks.ValaisWashFrom;
+            Assert.Equal(dark, Lum(c, 0.82f) < RegionalLooks.ValaisWashFrom);   // weathering never flips it
+            Assert.True(Mathf.Abs(Lum(c, 1f) - RegionalLooks.ValaisWashFrom) > 0.05f && Mathf.Abs(Lum(c, 0.82f) - RegionalLooks.ValaisWashFrom) > 0.03f);
+            if (dark) bare++;
+            else Assert.True(c.R < 0.85f && c.G < 0.85f, "a wash no whiter than an old lime's");
+        }
+        Assert.Equal(1, bare);
+        // the threshold is the shader's
+        string shader = File.ReadAllText(Path.Combine(Root(), "shaders", "body", "building.gdshaderinc"));
+        Assert.Contains(FormattableString.Invariant($"bool bare = dot(col, vec3(0.30, 0.59, 0.11)) < {RegionalLooks.ValaisWashFrom:0.00};"), shader);
+    }
+
+    private static string Root()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "project.godot"))) dir = dir.Parent;
+        return dir?.FullName ?? throw new InvalidOperationException("no project.godot above the test binaries");
+    }
+
+    [Fact]
     public void A_Valais_valley_barn_is_a_raccard_or_granary()
     {
         var barn = House(14, 9, 0, floors: 0, h: 9f, kind: BuildingKind.Agricultural);

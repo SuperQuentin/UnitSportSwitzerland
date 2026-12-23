@@ -240,6 +240,12 @@ public static class RegionalLooks
         look is RegionalLook.TicinoStone or RegionalLook.Rustico
         || look is RegionalLook.DarkChalet or RegionalLook.Granary or RegionalLook.Barn or RegionalLook.ValaisStone or RegionalLook.ValaisTimber && (year == 0 || year < 1960);
 
+    /// <summary>
+    /// A Valais valley wall colour whose luminance (linear) is under this is bare rubble, over it a lime wash: the shader's
+    /// <c>lowland_wall</c> reads the one from the other (#2572).
+    /// </summary>
+    public const float ValaisWashFrom = 0.27f;
+
     /// <summary>The wall alpha that carries a look to the shader (1 for none).</summary>
     public static float Alpha(RegionalLook look) => look == RegionalLook.None || Dressed(look) ? 1f : (255 - (int)look) / 255f;
 
@@ -271,11 +277,15 @@ public static class RegionalLooks
             _ => new Color(0.89f, 0.85f, 0.75f),
         },
         RegionalLook.BerneseFarm => (seed & 1) == 0 ? new Color(0.56f, 0.38f, 0.22f) : new Color(0.49f, 0.33f, 0.19f),
-        RegionalLook.ValaisStone or RegionalLook.ValaisTimber => (seed % 3) switch
+        // a Valais valley house's lime wash, house by house (#2572): off-white, sand, pale grey, warm; or none left, its
+        // rubble bare (the shader tells that one by its darkness: ValaisWashFrom). Not the timber pick's seed % 3.
+        RegionalLook.ValaisStone or RegionalLook.ValaisTimber => (seed / 3 % 5) switch
         {
-            0 => new Color(0.62f, 0.58f, 0.52f),
-            1 => new Color(0.57f, 0.54f, 0.50f),
-            _ => new Color(0.65f, 0.59f, 0.50f),
+            0 => new Color(0.80f, 0.77f, 0.71f),
+            1 => new Color(0.78f, 0.72f, 0.61f),
+            2 => new Color(0.74f, 0.74f, 0.72f),
+            3 => new Color(0.81f, 0.74f, 0.63f),
+            _ => new Color(0.50f, 0.46f, 0.41f),
         },
         RegionalLook.OldVillage => (seed % 4) switch
         {

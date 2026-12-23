@@ -1113,13 +1113,18 @@ vec3 lowland_wall(int reg, vec3 col, bool barn, float place, float u, float y, f
         // the wall; about a fifth of it shows its stones. Dressed stone quoins up its corners (#2572; place: the run's
         // length). ValaisTimber (11): larch logs over its stone ground storey
         if (reg == 11 && y >= storey_h) return chalet_logs(vec3(0.40, 0.28, 0.18), u, y, px);
-        vec3 stone = rubble_stone(col, u, y, px);
+        // col is the house's lime wash (off-white, sand, pale grey, warm: RegionalLooks.Wall), or, darker than
+        // ValaisWashFrom (0.27), its bare rubble with only a few scraps of wash left (#2572)
+        bool bare = dot(col, vec3(0.30, 0.59, 0.11)) < 0.27;
+        vec3 rubble = bare ? col : vec3(0.31, 0.28, 0.24);
+        vec3 stone = rubble_stone(rubble, u, y, px);
         float wash = 0.65 * lowland_noise(vec2(u, y) / 2.4) + 0.35 * lowland_noise(vec2(u, y) / 0.8 + 7.3) + 0.05 * min(y, 4.0);
-        vec3 wall = mix(stone, mix(stone, vec3(0.84, 0.82, 0.77), 0.80), smoothstep(0.30, 0.36, wash));
+        float cover = bare ? smoothstep(0.62, 0.68, wash) : smoothstep(0.30, 0.36, wash);
+        vec3 wall = mix(stone, mix(stone, bare ? vec3(0.55, 0.52, 0.46) : col, 0.85), cover);
         float w = mod(floor(y / 0.35), 2.0) < 0.5 ? 0.60 : 0.36;
         if (place > 2.0 && place < 998.5 && (u < w || u > place - w)) {
             float bed = 1.0 - 0.2 * (1.0 - smoothstep(0.0, max(px, 0.02), min(fract(y / 0.35), 1.0 - fract(y / 0.35)) * 0.35 - 0.015));
-            return col * 1.12 * (0.92 + 0.08 * hash(vec2(floor(y / 0.35), u < w ? 1.0 : 2.0))) * bed;
+            return vec3(0.40, 0.38, 0.34) * (0.92 + 0.08 * hash(vec2(floor(y / 0.35), u < w ? 1.0 : 2.0))) * bed;   // dressed grey stone
         }
         return wall;
     }

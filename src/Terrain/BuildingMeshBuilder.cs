@@ -595,7 +595,7 @@ public static partial class BuildingMeshBuilder
                 && type == BuildingType.None && style == OntarioStyle.None && uv2.Y == 0f
                 && !VillageHouses.Farmhouse(look))   // no flower boxes on a barn's boards (#2529)
             {
-                var balconies = Balconies.StyleOf(b, balconyLook, roofSpans.Count > 0, seed, storeyCount);
+                var balconies = Balconies.StyleOf(b, balconyLook, roofSpans.Count > 0, seed, storeyCount, look);
                 if (balconies.Kind != Balconies.BalconyKind.None)
                 {
                     long p0 = Prof.Now;
