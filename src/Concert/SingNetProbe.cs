@@ -47,6 +47,37 @@ public partial class SingNetProbe : ChatProbe
         // every peer holds the same moment of the same made-up song: 10 s in when A said go
         if (_rig != null && IsInstanceValid(_rig) && _cd != null && !double.IsNaN(_base))
             _rig.Music.Forced = (_cd, 10 + Net.ClockSync.ServerNow - _base);
+        Sample();
+    }
+
+    /// <summary>This peer's state, frame by frame, against the song's time: what another peer's reading is set against, at its own moment.</summary>
+    private readonly List<(double T, float[] State, bool Settled)> _history = new();
+    private double _settledSince = double.NaN;
+    /// <summary>How long after the attention is full and the lead on their plan the turn has arrived, s: the body's longest swing is 2.44 rad at 0.7 rad/s.</summary>
+    private const double SettleSeconds = 4;
+
+    private void Sample()
+    {
+        if (_rig == null || !IsInstanceValid(_rig) || double.IsNaN(_base) || _rig.FollowLamp == null || _rig.Cameras.Performers is not { Lead: not null } performers) return;
+        double t = Net.ClockSync.ServerNow - _base;
+        // a lead walking back to their plan (a late look) is on their way, not there yet
+        if (_rig.Guest.Attention < 0.99f || performers.Blocking is StageCatchUp) _settledSince = double.NaN;
+        else if (double.IsNaN(_settledSince)) _settledSince = t;
+        _history.Add((t, Parse(State()), t - _settledSince >= SettleSeconds));
+    }
+
+    /// <summary>This peer's state at song time <paramref name="t"/>; null when it was not settled then, or has no frame by it.</summary>
+    private float[]? StateAt(double t)
+    {
+        for (int i = _history.Count - 1; i > 0; i--)
+        {
+            if (_history[i - 1].T > t) continue;
+            var (a, b) = (_history[i - 1], _history[i]);
+            if (b.T < t || !a.Settled || !b.Settled) return null;
+            float q = (float)((t - a.T) / Math.Max(1e-6, b.T - a.T));
+            return a.State.Zip(b.State, (x, y) => x + (y - x) * q).ToArray();
+        }
+        return null;
     }
 
     public override async void _Ready()
@@ -114,7 +145,7 @@ public partial class SingNetProbe : ChatProbe
 
     private static string F(float v) => v.ToString("F3", CultureInfo.InvariantCulture);
 
-    /// <summary>This peer's rig as a line: attention, the guest's place on the stage (rig frame), the spot's aim and light, the lead's turn.</summary>
+    /// <summary>This peer's rig as a line: attention, the guest's place on the stage (rig frame), the spot's aim and light, the lead's turn and place.</summary>
     private string State()
     {
         var g = _rig!.Guest;
@@ -122,17 +153,15 @@ public partial class SingNetProbe : ChatProbe
         var lamp = _rig.FollowLamp!;
         var aim = (_rig.GlobalBasis.Inverse() * -lamp.GlobalBasis.Z).Normalized();
         var at = g.At ?? Vector3.Zero;
-        return string.Join(' ', F(g.Attention), F(at.X), F(at.Z), F(aim.X), F(aim.Y), F(aim.Z), F(lamp.LightEnergy), F(gaze.Body), F(gaze.Head), F(gaze.Eyes));
+        return string.Join(' ', F(g.Attention), F(at.X), F(at.Z), F(aim.X), F(aim.Y), F(aim.Z), F(lamp.LightEnergy), F(gaze.Body), F(gaze.Head), F(gaze.Eyes),
+            F(_rig.Cameras.Performers.Lead!.Position.X), F(_rig.Cameras.Performers.Lead.Position.Z));
     }
-
-    private bool Steady(float[] was, float[] now) => Math.Abs(was[0] - now[0]) < 0.003f && Math.Abs(was[7] - now[7]) < 0.004f && Math.Abs(was[8] - now[8]) < 0.01f;
 
     private static float[] Parse(string state) => state.Split(' ').Select(s => float.Parse(s, CultureInfo.InvariantCulture)).ToArray();
 
-    /// <summary>How far the other peer's numbers are from this rig's, now: attention, place (m), aim (deg), light, body (deg), head (deg), eyes.</summary>
-    private float[] Diffs(float[] theirs)
+    /// <summary>How far the other peer's numbers are from this rig's: attention, place (m), aim (deg), light, body (deg), head (deg), eyes, the lead's place (m).</summary>
+    private static float[] Diffs(float[] mine, float[] theirs)
     {
-        var mine = Parse(State());
         return new[]
         {
             Math.Abs(mine[0] - theirs[0]),
@@ -142,19 +171,20 @@ public partial class SingNetProbe : ChatProbe
             Mathf.RadToDeg(Math.Abs(mine[7] - theirs[7])),
             Mathf.RadToDeg(Math.Abs(mine[8] - theirs[8])),
             Math.Abs(mine[9] - theirs[9]),
+            new Vector2(mine[10] - theirs[10], mine[11] - theirs[11]).Length(),
         };
     }
 
     private static readonly (string Name, float Tol)[] Metrics =
     {
         ("attention", AttentionTol), ("place of the guest on the stage (m)", PlaceTol), ("aim of the follow spot (deg)", AimTolDeg), ("light of the follow spot", EnergyTol),
-        ("turn of the lead's body (deg)", BodyTolDeg), ("turn of the lead's head (deg)", HeadTolDeg), ("gaze of the lead's eyes", EyeTol),
+        ("turn of the lead's body (deg)", BodyTolDeg), ("turn of the lead's head (deg)", HeadTolDeg), ("gaze of the lead's eyes", EyeTol), ("place of the lead on the stage (m)", PlaceTol),
     };
 
     /// <summary>
-    /// A's rig streams its state (<c>state n ...</c>, every 0.6 s while it is steady); each new line is set against this rig's own at once (so the chat's
-    /// lateness is all that separates them) and the median of the differences is held to its tolerance: a glance back to the crowd that starts between
-    /// the two readings moves a rate-limited body by a few degrees, and must not fail the run.
+    /// A's rig streams its state (<c>state n t ...</c>, every 0.6 s while it is settled), stamped with the song's time; each line is set against what
+    /// this rig showed at that same time (a walking lead moves on while a chat line is on its way, so "now" would compare two moments), and the median
+    /// of the differences is held to its tolerance.
     /// </summary>
     private async Task Compare(string who)
     {
@@ -163,12 +193,16 @@ public partial class SingNetProbe : ChatProbe
         for (int i = 0; i < 400 && diffs.Count < 8; i++)
         {
             await Seconds(0.1);
-            string? line = _heard.LastOrDefault(l => l.Contains("SN A state "));
-            if (line == null) continue;
-            var parts = line[(line.IndexOf("SN A state ", StringComparison.Ordinal) + "SN A state ".Length)..].Split(' ');
-            if (!int.TryParse(parts[0], out int n) || n <= seen) continue;
-            seen = n;
-            diffs.Add(Diffs(Parse(string.Join(' ', parts.Skip(1)))));
+            foreach (var line in _heard.ToList())
+            {
+                int from = line.IndexOf("SN A state ", StringComparison.Ordinal);
+                if (from < 0 || diffs.Count >= 8) continue;
+                var parts = line[(from + "SN A state ".Length)..].Split(' ');
+                if (!int.TryParse(parts[0], out int n) || n <= seen) continue;
+                seen = n;
+                var theirs = Parse(string.Join(' ', parts.Skip(1)));
+                if (StateAt(theirs[0]) is { } mine) diffs.Add(Diffs(mine, theirs.Skip(1).ToArray()));
+            }
         }
         Expect(diffs.Count >= 5, $"{who}: A's rig sent its state ({diffs.Count} readings)");
         for (int m = 0; m < Metrics.Length && diffs.Count > 0; m++)
@@ -203,12 +237,17 @@ public partial class SingNetProbe : ChatProbe
         _ = itemWasShown;
     }
 
-    /// <summary>The lead's head against the way to <paramref name="a"/>, the best over a few seconds (a glance back to the crowd is no fault).</summary>
+    /// <summary>
+    /// The lead's head against the way to <paramref name="a"/>, the best over 6 s of frames with the singer within their reach (a glance back to the
+    /// crowd is no fault). The lead walks the stage (#2597) and never turns their back on the crowd: with the singer further round than the body
+    /// and the neck go (<see cref="LeadGaze"/>), as when the lead crosses in front of them, the frame says nothing.
+    /// </summary>
     private async Task LeadFaces(string who, FootPlayer a)
     {
         var lead = _rig!.Cameras.Performers!.Lead!;
         float best = 9f;
-        for (int i = 0; i < 200; i++)
+        int reachable = 0;
+        for (int i = 0; i < 1000 && reachable < 200; i++)
         {
             await Seconds(0.03);
             var head = lead.GlobalTransform * lead.HeadPose;
@@ -216,9 +255,16 @@ public partial class SingNetProbe : ChatProbe
             var to = a.GlobalPosition + Vector3.Up * 1.4f - head.Origin;
             var f2 = new Vector2(fwd.X, fwd.Z).Normalized();
             var t2 = new Vector2(to.X, to.Z).Normalized();
+            // the crowd's side: downstage, or outwards in the round
+            var at = _rig.ToLocal(lead.GlobalPosition);
+            var centre = Plan.StagePoint(0, 0, 0);
+            var crowd = _rig.GlobalBasis * (Plan.Round ? (at - centre) with { Y = 0 } : Plan.StagePoint(0, 0, 1) - centre);
+            var c2 = new Vector2(crowd.X, crowd.Z).Normalized();
+            if (MathF.Acos(Math.Clamp(c2.Dot(t2), -1f, 1f)) > LeadGaze.BodyMax + LeadGaze.HeadMax) continue;
+            reachable++;
             best = Math.Min(best, MathF.Acos(Math.Clamp(f2.Dot(t2), -1f, 1f)));
         }
-        Expect(Mathf.RadToDeg(best) <= 20f, $"{who}: the lead turns to the singer (best error {Mathf.RadToDeg(best):F0} deg, 20 allowed)");
+        Expect(reachable >= 200 && Mathf.RadToDeg(best) <= 20f, $"{who}: the lead turns to the singer (best error {Mathf.RadToDeg(best):F0} deg over {reachable} frames within reach, 20 allowed)");
     }
 
     private async Task GuestOn(string who, bool lampOn)
@@ -245,16 +291,14 @@ public partial class SingNetProbe : ChatProbe
         if (a != null) Expect(await Until(() => !a.SingingAlong && a.MicUp < 0.02f && a.MicNode is not { Visible: true }, 4), $"{who}: the microphone is away ({a.MicUp:F2})");
     }
 
-    /// <summary>A's state, every 0.6 s while it is steady, until <paramref name="who"/> says it has seen enough.</summary>
+    /// <summary>A's state, every 0.6 s while it is settled, until <paramref name="who"/> says it has seen enough.</summary>
     private async Task StreamState(string who)
     {
-        var prev = Parse(State());
         for (int i = 0; i < 150 && !_heard.Any(l => l.Contains($"SN {who} seen singing")); i++)
         {
             await Seconds(0.6);
-            var now = Parse(State());
-            if (Steady(prev, now)) Say($"state {i} {State()}");
-            prev = now;
+            if (_history.Count > 0 && _history[^1] is { Settled: true } now)
+                Say($"state {i} {F((float)now.T)} {string.Join(' ', now.State.Select(F))}");
         }
     }
 
@@ -390,10 +434,11 @@ public partial class SingNetProbe : ChatProbe
         return true;
     }
 
+    /// <summary>A's copy, once it is up on the deck: the other watcher's copy may be the only one here first.</summary>
     private async Task<FootPlayer?> Seen()
     {
         FootPlayer? a = null;
-        await Until(() => (a = Copy()) != null, 20);
+        await Until(() => (a = Copy()) != null && _rig!.ToLocal(a.GlobalPosition).Y > Plan.Event.DeckHeight - 0.5f, 20);
         return a;
     }
 }

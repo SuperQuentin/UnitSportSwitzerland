@@ -20,7 +20,7 @@ public partial class ConcertPerformers
     private readonly Dictionary<(int Cd, CdAnalysis? Analysis), ShowBlocking> _songs = new();
     private StageState _shown;
     private bool _placed;
-    private double _lastBeat;
+    private double _lastBeat, _lastAt;
     private float _lift;
 
     /// <summary>The genres whose lead sings and walks the stage.</summary>
@@ -120,7 +120,11 @@ public partial class ConcertPerformers
             beat = Net.ClockSync.ServerNow % 86400.0 * bpm / 60.0;
         }
 
-        bool moved = source != _source || Math.Abs(beat - _lastBeat) > 2.0;
+        // parted from the plan: another plan, or a beat the clock does not account for (a seek, a song cut). A stalled frame or a
+        // stretch with the rig not stepped is neither: walking it off would take this peer's lead off everyone else's for bars
+        double at = Net.ClockSync.ServerNow;
+        bool moved = source != _source || Math.Abs(beat - _lastBeat - (at - _lastAt) * bpm / 60.0) > 2.0;
+        _lastAt = at;
         var now = Blocking;
         if (moved)
         {
