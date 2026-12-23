@@ -6,10 +6,11 @@ using Xunit;
 namespace UnitSport.Tests;
 
 /// <summary>
-/// Which overlapping junctions merge (#2625, <see cref="JunctionPlan.OverlapGroups"/>): a pair held apart where both cores pass
-/// stays two, so a junction laid well beside its neighbour is not pulled into the neighbour's merge. London's lights at Talbot
-/// St and York St (42.980725,-81.250622) were merged with the three driveways up Talbot (one of which a road joins short of
-/// its mouth) into one 8-arm core: the signal on the north mouth, the north and south crosswalks gone.
+/// Which overlapping junctions merge (#2625, <see cref="JunctionPlan.OverlapGroups"/>): a merged core is lit where any member is,
+/// its signal at the members' middle, so a lit and an unlit junction held apart where both cores pass stay two. London's lights at
+/// Talbot St and York St (42.980725,-81.250622) were merged with the three driveways up Talbot (one of which a road joins short of
+/// its mouth) into one 8-arm core: the signal on the north mouth, the north and south crosswalks gone. Pairs alike in lights keep
+/// today's groups (only their paving is at stake).
 /// </summary>
 public sealed class OverlapGroupsTests
 {
@@ -42,7 +43,7 @@ public sealed class OverlapGroupsTests
     }
 
     [Fact]
-    public void A_pair_held_apart_where_both_cores_pass_stays_two_beside_a_merge()
+    public void Lights_held_apart_from_an_unlit_neighbour_where_both_cores_pass_stay_their_own()
     {
         // the lights, a driveway 13 m up the street (both laid fine, mouths held at half the street), a second driveway a road
         // joins short of the first's mouth: the driveways merge, the lights stay their own junction
@@ -57,6 +58,18 @@ public sealed class OverlapGroupsTests
         Assert.DoesNotContain(lights, withDrive);
         Assert.Contains(drive2, withDrive);
         Assert.DoesNotContain(groups, g => g.Contains(lights));
+    }
+
+    [Fact]
+    public void Neighbours_alike_in_lights_held_apart_keep_their_group()
+    {
+        // two unlit junctions held apart, both passing, one of them joined to a third: one group of three, as before #2625
+        var a = Junction(1, lights: false, fails: false, 0);
+        var b = Junction(2, lights: false, fails: false, 0);
+        var c = Junction(3, lights: false, fails: false);
+        Street(a, 0, b, 0);
+        var group = Assert.Single(JunctionPlan.OverlapGroups([a, b, c], [(b, c)]));
+        Assert.Equal(3, group.Count);
     }
 
     [Fact]
