@@ -15,10 +15,17 @@ except the `AirTraffic*` files. Nothing in it knows an airport by name.
   order stands across it. If you add a reason to wait, it must follow that order.
 - A runway is held to land, to leave or to cross. The runway in use follows the wind, changes as the last ones in the old direction
   finish. A go-around at most three times, then the flight diverts.
-- `SiteFacilities.Of(site, known, kept)` says which stands exist for the timetable: it drops those that block others.
+- **Every size comes from the type** (`AirFrame.For(AircraftType)`, `world/airport-fleet`): footprint, wheelbase, landing and climb. The
+  timetable and the stands know a letter only: `AirFrame.For(AircraftCode)` is the longest type of that letter, as wide as its widest.
+- `SiteFacilities.Of(site, known, kept)` says which stands exist for the timetable. Where two are in each other's way, the one in the way
+  of most is used for a letter smaller (`StandSpot.Size`), and dropped only when there is none left. With real sizes, against all
+  drawn as A320s: Geneva 69 stands (65), London 8 (7), Zurich 115 (115). **The price**: Geneva's largest gates (31 to 44) go to smaller
+  aircraft, so of a summer day's 17 widebodies 9 have a stand there, not 15.
+- A corner too sharp to round is turned over the 8 m around it in a pushback, and slowly (`RailBuilder.Back`, `Curves`): short aircraft
+  spun on the spot.
 - `Reset(now)` replays 25 minutes, so a server that wakes an airport has it in full swing at once (0.1 to 1 s on a worker).
 
-## In the world (`World/AirTraffic`, protocol 115)
+## In the world (`World/AirTraffic`, protocol 116)
 
 - **The deciding peer** (server; offline the game) runs one controller per airport with a player within 30 km, on a worker, 1.6 s
   ahead of the flights' clock (times `/speed`), and sends samples twice a second (32 bytes each; one that stands, every 3 s).
@@ -27,13 +34,15 @@ except the `AirTraffic*` files. Nothing in it knows an airport by name.
 - **Stands and gates come from the server** (`AirportsAre`): it calls `AirportFlights.SetSite`, each client does with what it is
   sent, so boards agree even where a client has no network file.
 - Height: a peer's own ground under the wheels, blended into the runways' level between 3 and 60 m up.
-- Looks, by distance to the camera: `A320MeshBuilder.Far` and lamps → the whole `AirlinerRig` within 600 m (six at most) → a body.
-- **A body** (`veh_air_<ICAO>_<number>_<tail colour>`, `VehicleBody.Rail.cs`) is placed by the server when a player is within 150 m of a
-  slow A320 at full size: one can walk in, by the stairs or the bridge's door, and stay aboard; it then flies on until it is empty.
+- Looks, by distance to the camera: `FleetMeshBuilder.Far` and lamps → the whole `AirlinerRig` within 600 m (six at most) → a body.
+- **A body** (`veh_air_<ICAO>_<number>_<airline scheme>`, `VehicleBody.Rail.cs`) is placed by the server when a player is within 150 m of a
+  slow aircraft of a walkable type (A320, E175, 737-800): one can walk in, by the stairs or the bridge's door, and stay aboard; it then flies on until it is empty.
   Each peer moves it along the track itself (`RailMove`), so `NetPlace.HeldUntil` keeps the replicated place off it. It cannot be
   taken, damaged or put to sleep.
 - Without a body it is still solid (`Solids`) near a player. Players and vehicles near its way stop it (`Obstacles`).
-- **Every type is drawn as an A320** for now, at 1, 0.66 or 0.41 of its size: other models are phase 12.
+- **What it looks like** is on its card (`AircraftCard`: flown ICAO type, airline scheme code, callsign) and `AircraftDress` makes of it
+  the type or its nearest relative and the airline's colours. Types with stairs in their door open it on any stand; the other closed types
+  keep their doors shut and get no stairs. Turboprops have their own engine sound.
 - **Stop bars** (`world/airfield-look`): `TrafficLook.Leave` says it may pass the runway's holding position ahead; each peer puts out
   the bar in front of it (`AirfieldMap.BarAhead`) and lights it again behind.
 - The parked aircraft of `AirportStands` leave the stands to the flights, all but the heavy, military and space ones and one A320.
@@ -51,4 +60,5 @@ except the `AirTraffic*` files. Nothing in it knows an airport by name.
   player goes to the touchdown zone for a landing: the ground is drawn finely only around the player.
 - `tools/airtrafficcheck.sh`: a server and two clients, where each has every aircraft, A finds the next one
   to leave in the book, boards it and is carried off.
-- `AirportTrafficTests`, `AircraftTrackTests`.
+- `--airtrafficshots <dir> --airlinesatgates`: three airlines side by side at their gates, at an airport large enough.
+- `AirportTrafficTests` (also Geneva and Zurich for 80 busy minutes: nobody touches, nobody stuck), `AircraftTrackTests`.

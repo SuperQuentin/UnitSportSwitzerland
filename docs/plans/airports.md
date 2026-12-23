@@ -146,7 +146,7 @@ runway controller per airport: runway in use from the wind, separation, occupanc
 
 **11. ATC.** Calls written by templates from the controller's real decisions (phase 4), heard as radio babble with subtitles on the tuned frequency, in every cockpit and in the walkable tower. A player who flies may ask for start, taxi, take-off and landing, and is given a slot.
 
-**12. Aircraft and airlines.** Airline colours by code, plain name; more types by what the schedules really fly (a turboprop and a regional jet for YXU, A220, A321, 737, a widebody).
+**12. Aircraft and airlines** (#2637, PR 2638: `docs/notes/world/airport-fleet.md`). Airline colours by code, plain name; more types by what the schedules really fly (a turboprop and a regional jet for YXU, A220, A321, 737, a widebody).
 #2637: 18 types from one builder, colours for the airlines the recorded weeks see (`docs/notes/world/airport-fleet.md`).
 
 **13. Getting there.** The airport symbol and name on motorway and town signs, terminal kerb and drop-off, car parks and the walk from them, taxi rank, bus stops, the station and its way into the terminal. Trains into Geneva airport's tunnel.
