@@ -17,9 +17,13 @@ The mixer effects a show puts on the camera picture of the LED screens. The prog
   screeninscreen; vignette, lightleak, letterbox, title.
 - **Control**: setting "Concert screen effects" (Off / Gentle / Full); `/concert cue fx <name|auto|off>` and the desk's Show
   tab. On the wire it is a `CueKind.Fx` shot with number 1000 + pick (no protocol change; an older peer ignores it); the
-  server resends it to a late joiner.
+  server keeps it for a late joiner (from the chat or the cue RPC) and sends `auto` to everyone on every `/concert host`, so
+  a set hosted again with the same seed does not keep the old pick. `/concert cue fx list` names them.
 - **Photosensitivity**: no effect changes the picture's brightness with the beat; `--screenfxcheck` measures flashes (whole
-  picture and quarters, 3 a second at most), the unit tests the director's cuts.
+  picture and quarters, 3 a second at most, variants 0.3 and 0.8), the unit tests the director's cuts. From the first flash
+  of a strobe to the end of its bar the picture is clean, a held effect too (`ScreenFxInput.Strobe`): solarize, negative,
+  dither and the like would make the flashes harder. With the setting Off or Gentle the feeds' level stays steady under a
+  strobe (Full keeps the 0.3/1.6 flash). Freeze keeps its one frame: the ring of earlier frames stands still under it.
 - **Checks**: `tools/screenfxcheck.sh` (windowed, a minute; sheet in `test_output/2597/screens/`), `--screenfxshots` on the
   real tiles for the screens in the show (`ScreenFxShots`).
 - A screen shows the camera only when the desk says so (`LightDesk`): side screens in groove, chorus and peak (a drop), the

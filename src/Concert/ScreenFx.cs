@@ -28,10 +28,11 @@ public enum ScreenFxLevel : byte { Off, Gentle, Full }
 
 /// <summary>
 /// The show at this moment, as the desk reads it. <paramref name="Pick"/>: the operator's cue (<see cref="ScreenFx.PickAuto"/>).
-/// <paramref name="ScreenInShot"/>: the camera on air films a stage screen.
+/// <paramref name="ScreenInShot"/>: the camera on air films a stage screen. <paramref name="Strobe"/>: a strobe burst flashes the
+/// picture in this bar.
 /// </summary>
 public readonly record struct ScreenFxInput(float Beat, int Seed, ShowSection Section, SongFeel Feel, bool SoftGenre, int SectionBar,
-    float Build, float BeatsSinceDrop, ScreenFxLevel Level, int Pick, bool FaceClose, bool ScreenInShot = false);
+    float Build, float BeatsSinceDrop, ScreenFxLevel Level, int Pick, bool FaceClose, bool ScreenInShot = false, bool Strobe = false);
 
 /// <summary>The effect to show: its strength 0..1 (the mix over the clean picture), the beats since it came in and a 0..1 draw for its variations.</summary>
 public readonly record struct ScreenFxFrame(ScreenEffect Effect, float Strength, float Since, float Variant);
@@ -42,7 +43,7 @@ public readonly record struct ScreenFxFrame(ScreenEffect Effect, float Strength,
 /// the top of a phrase), last one to eight bars and ease or cut in on the beat. Calm and tender songs get the gentle ones only.
 /// <para>
 /// Each moment draws from its own pool (no effect is in two), stepped by the 4 bar slot it falls in: two effects in a row are never the
-/// same one. Nothing here flashes: an effect comes in at most once a bar.
+/// same one. Nothing here flashes: an effect comes in at most once a bar, and a picture a strobe flashes is left clean.
 /// </para>
 /// </summary>
 public static class ScreenFx
@@ -92,6 +93,8 @@ public static class ScreenFx
     public static ScreenFxFrame At(in ScreenFxInput s)
     {
         if (s.Level == ScreenFxLevel.Off || s.Pick == PickOff) return default;
+        // no effect on a flashing picture, not even a held one: several would make the flashes harder (solarize, negative, dither...)
+        if (s.Strobe) return default;
         if (s.Section is ShowSection.WalkIn or ShowSection.Blackout) return default;
         float beat = MathF.Max(0f, s.Beat);
         if (s.Pick > PickOff)

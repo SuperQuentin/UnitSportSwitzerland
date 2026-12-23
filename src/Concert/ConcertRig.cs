@@ -367,6 +367,7 @@ public partial class ConcertRig : Node3D
     private ScreenFxPipeline? _fx;
     private Texture2D? _feedTexture, _clean;
     private Audio.Cd.CdInfo? _titled;
+    private int _strobeBar = int.MinValue;
     private string _title = "";
 
     /// <summary>The operator's cue for the screens' effect (<see cref="ScreenFx.PickAuto"/>), the same on every peer.</summary>
@@ -377,10 +378,15 @@ public partial class ConcertRig : Node3D
     /// <summary>Which effect the music asks for now (<see cref="ScreenFx"/>), drawn and put on the camera feeds; the program and NDI stay clean.</summary>
     private void DriveScreenFx(bool onScreens)
     {
+        // a strobe burst holds the picture clean to the end of its bar (photosensitivity): never back on between its flashes
+        int bar = (int)MathF.Floor(_desk.Beat / 4f);
+        if (_strobeHz > 0f) _strobeBar = bar;
         if (!onScreens)
         {
             ScreenEffectNow = default;
             _fx?.Idle();
+            // the effect's viewport is gone with its texture: the feeds go back to the camera
+            ShowOnFeeds(null);
             return;
         }
         var song = _music.Song;
@@ -392,7 +398,7 @@ public partial class ConcertRig : Node3D
             Event.Genre is Genre.Ballad or Genre.Jazz, _desk.SectionBar, music?.Build ?? 0f,
             music is { } m ? m.SinceDrop * bpm / 60f : float.PositiveInfinity,
             (ScreenFxLevel)Core.GameSettings.Current.ConcertScreenFx, ScreenPick, _cameras.SingerLed,
-            _cameras.ScreenInFrame());
+            _cameras.ScreenInFrame(), bar == _strobeBar);
         ScreenEffectNow = ScreenFx.At(input);
         if (_fx == null)
         {
@@ -408,11 +414,16 @@ public partial class ConcertRig : Node3D
         var clean = _clean ??= _cameras.ImagTexture;
         int wide = ConcertCameras.ImagWidth;
         var show = _fx.Step(clean, new Vector2I(wide, wide * 9 / 16), ScreenEffectNow, input.Beat, _title);
-        var want = show == clean ? null : show;
+        ShowOnFeeds(show == clean ? null : show);
+    }
+
+    /// <summary>The effect's picture on the camera feeds, or (null) the camera's own.</summary>
+    private void ShowOnFeeds(Texture2D? want)
+    {
         if (ReferenceEquals(want, _feedTexture)) return;
         _feedTexture = want;
         foreach (var feed in _feeds)
-            if (feed.MaterialOverride is StandardMaterial3D fm) fm.AlbedoTexture = want ?? clean;
+            if (feed.MaterialOverride is StandardMaterial3D fm) fm.AlbedoTexture = want ?? _cameras.ImagTexture;
     }
 
     /// <summary>A basis whose −Z looks along <paramref name="dir"/> (what a screen or a cell faces).</summary>
@@ -495,8 +506,10 @@ public partial class ConcertRig : Node3D
         else _motorsSet = false;   // back in range the motors start from the DMX, not from where they stopped
         _strobeT = t;
         bool flash = _strobeHz > 0f && (t * _strobeHz) % 1f < _strobeDuty;
-        // the screens under a strobe: dim between the flashes, washed out on each (the camera feeds too)
-        float feedLevel = _strobeHz <= 0f ? 1f : flash ? 1.6f : 0.3f;
+        // the screens under a strobe: dim between the flashes, washed out on each (the camera feeds too); steady for a player
+        // who turned the screen effects down (photosensitivity)
+        bool steady = Core.GameSettings.Current.ConcertScreenFx != (int)ScreenFxLevel.Full;
+        float feedLevel = _strobeHz <= 0f || steady ? 1f : flash ? 1.6f : 0.3f;
         if (MathF.Abs(feedLevel - _feedLevel) > 0.01f)
         {
             _feedLevel = feedLevel;
@@ -540,6 +553,7 @@ public partial class ConcertRig : Node3D
             _desk.GuestAttention = _cameras.GuestAttention = _performers.GuestAttention = 0f;
         }
         _cameras.ImagWanted = imag && near;
+        _cameras.Watched = near || ConcertCameras.ProgramWanted > 0;
         _cameras.Step(now % 86400.0);
         DriveScreenFx(imag && near);
         if (near) _crew.Step(ShowOn() || ExternalLive, dt);
