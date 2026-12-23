@@ -10,6 +10,8 @@ public enum InfoWord
     // the remarks
     OnTime, CheckInOpen, GoToGate, Boarding, FinalCall, GateClosed, Departed, Delayed, Early, Expected, Landed, Arrived, Baggage, Cancelled,
     Shop, Food, Lounge, Prayer, Kids, Observation, Tickets, CarRental, Staff,
+    // outside, on the way there (#2633)
+    Terminal, Airport, Station,
 }
 
 /// <summary>What is said over the speakers, with {0} the airline, {1} the number, {2} the city, {3} the gate or the belt, {4} a time.</summary>
@@ -72,6 +74,9 @@ public static class InfoWords
         [InfoWord.Tickets] = ["Tickets", "Billets", "Biglietti", "Tickets"],
         [InfoWord.CarRental] = ["Mietwagen", "Location de voitures", "Autonoleggio", "Car rental"],
         [InfoWord.Staff] = ["Personal", "Personnel", "Personale", "Staff only"],
+        [InfoWord.Terminal] = ["Terminal", "Terminal", "Terminal", "Terminal"],
+        [InfoWord.Airport] = ["Flughafen", "Aéroport", "Aeroporto", "Airport"],
+        [InfoWord.Station] = ["Bahnhof", "Gare", "Stazione", "Station"],
     };
 
     private static readonly Dictionary<InfoCall, string[]> Calls = new()
