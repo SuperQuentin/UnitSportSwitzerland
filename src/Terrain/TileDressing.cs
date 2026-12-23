@@ -59,7 +59,8 @@ public sealed class TileDressing
 
     /// <summary>The dressing's meshes, made on a worker; <paramref name="check"/> runs before each Godot object is made
     /// (<c>tile-worker-create-godot-object</c>) and throws when the world is closing.</summary>
-    public Meshes Draw(Material prop, Action check)
+    /// <param name="surface">The drawn ground where it is not the grid's own mesh (<see cref="VillageBuilder.Meshes"/>).</param>
+    public Meshes Draw(Material prop, Action check, Func<float, float, float>? surface = null)
     {
         ArrayMesh?[] Made(PierMeshBuilder.MeshData?[] cells)
         {
@@ -67,7 +68,7 @@ public sealed class TileDressing
             return cells.Select(c => c is { } d ? ChunkNode.ToPropMesh(d, prop) : null).ToArray();
         }
         var meshes = new Meshes();
-        if (_village != null) meshes.Village = Made(VillageBuilder.Meshes(_village, _roads, _grid));
+        if (_village != null) meshes.Village = Made(VillageBuilder.Meshes(_village, _roads, _grid, surface));
         if (_vines != null)
         {
             var drawn = VineyardBuilder.Meshes(_vines);

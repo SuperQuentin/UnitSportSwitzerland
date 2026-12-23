@@ -53,13 +53,16 @@ public static class VillageBuilder
 
     /// <summary>The pieces' prop meshes, one per cell, so each is drawn by its own distance (a whole tile's box middle is up to
     /// 700 m off a piece); null where a cell has none.</summary>
-    public static PierMeshBuilder.MeshData?[] Meshes(Dressing plan, RoadTile? roads, ChunkGrid grid)
+    /// <param name="surface">The drawn ground's height at a place of the tile where its mesh is not the grid's (an earth leaf's,
+    /// <c>LeafSurface</c>); null: the grid with the road blend.</param>
+    public static PierMeshBuilder.MeshData?[] Meshes(Dressing plan, RoadTile? roads, ChunkGrid grid, Func<float, float, float>? surface = null)
     {
         var cells = new VillagePieces.Geo?[Cells * Cells];
         // paths, forecourts and door steps are drawn on the ground as it is drawn (#2570: the tile's heights with the road blend at
         // the mesh's clearance, lower than the walked ground beside a street); their collision does not read it
         Func<Vector2, float>? Ground = null;
-        if (DoorWays)
+        if (DoorWays && surface != null) Ground = p => surface(p.X, p.Y);
+        else if (DoorWays)
         {
             var drawn = new FloorLift.Walk(grid, roads != null ? TerrainMeshBuilder.ComputeRoadBlend(roads) : null, TerrainMeshBuilder.VisualBlendClearance);
             Ground = p => drawn.Surface(p.X, p.Y);

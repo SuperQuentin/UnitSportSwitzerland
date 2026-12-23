@@ -117,6 +117,10 @@ while [ ${#todo[@]} -gt 0 ]; do
     if [ $rc = 75 ] || { [ $rc = 137 ] && [ -z "${tried[$name]:-}" ]; }; then
       echo "[streetlook] $name: no RAM (exit $rc), again next turn"; tried[$name]=1; left+=("$s"); n=6; continue
     fi
+    # an earth world with no leaves draws the bare globe: stop rather than take every spot of it
+    if [ "$FRAME" = earth ] && [ -f "$out/$name-day.png" ] && ! grep -q "\[earth\] [1-9][0-9]* leaves from" "$out/$name.log"; then
+      echo "[streetlook] $name: no leaves were read ($out/$name.log): set LEAVES"; guard_unlock; exit 1
+    fi
     [ -f "$out/$name-night.png" ] && echo "[streetlook] $name ok" || echo "[streetlook] $name: exit $rc, no night view ($out/$name.log)"
   done
   guard_unlock

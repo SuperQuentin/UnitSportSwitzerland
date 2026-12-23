@@ -70,6 +70,36 @@ public class LeafDressingTests
     }
 
     [Fact]
+    public void The_drawn_ground_is_read_on_its_own_triangles()
+    {
+        // rough ground on a leaf's lattice: a village path laid by this lies on the mesh, not through it
+        var t = LeafFrames.Swiss.TransformOf(Epesses);
+        int side = t.Cells + 1;
+        var rng = new Random(5);
+        var v = new float[side * side * 3];
+        for (int j = 0; j < side; j++)
+            for (int i = 0; i < side; i++)
+            {
+                var (x, y, z) = t.LatticeToLocal(i, j, 500 + rng.NextDouble() * 3);
+                int k = (j * side + i) * 3;
+                (v[k], v[k + 1], v[k + 2]) = ((float)x, (float)y, (float)z);
+            }
+        var surface = new LeafSurface(v, side);
+        Vector3 V(int i, int j) { int k = (j * side + i) * 3; return new Vector3(v[k], v[k + 1], v[k + 2]); }
+        float off = (float)LeafStandIn.Offset;
+        for (int n = 0; n < 2000; n++)
+        {
+            int i = rng.Next(side - 1), j = rng.Next(side - 1);
+            // the mesh's two triangles of the cell: (i, j) to (i+1, j+1) is the shared edge
+            var third = n % 2 == 0 ? V(i + 1, j) : V(i, j + 1);
+            float a = 0.05f + rng.NextSingle() * 0.4f, b = 0.05f + rng.NextSingle() * 0.4f;
+            var on = V(i, j) * a + V(i + 1, j + 1) * b + third * (1 - a - b);
+            Assert.InRange(surface.At(on.X + off, on.Z + off) - on.Y, -0.01f, 0.01f);
+        }
+        Assert.True(float.IsNaN(surface.At(20, 20)));   // off the leaf's quad
+    }
+
+    [Fact]
     public void A_leaf_has_the_canton_of_its_place()
     {
         Assert.Equal("VD", TileArea.CantonOf(LeafStandIn.Id(Epesses)));
