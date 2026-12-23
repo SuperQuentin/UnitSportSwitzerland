@@ -1,0 +1,252 @@
+using System.Reflection;
+using UnitSport.Airports.Flights;
+using UnitSport.Airports.Traffic;
+using UnitSport.Terrain.Fixture;
+using UnitSport.Terrain.Format.Airports;
+using Xunit;
+
+namespace UnitSportSwitzerland.Tests.Traffic;
+
+/// <summary>
+/// Air traffic's core (#2606), replayed without the engine on the test world's airport and on London (YXU)'s real network: nobody
+/// touches anybody, nobody is stuck, flights keep their times, and what stands in the way is waited for.
+/// </summary>
+public class AirportTrafficTests
+{
+    private static readonly List<Obstacle> Nothing = [];
+
+    private static AirportSite Site(string icao) => icao == "LSXX" ? FixtureAirport.Site(CoursePlace.Flat(2600000, 1200000))
+        : AirportSite.FromJson(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "fixtures", "airports", $"airport_site_{icao}.json")));
+
+    private sealed class Field
+    {
+        public required SiteFacilities Facilities;
+        public required FlightPlanBook Book;
+        public required AirportTraffic Traffic;
+    }
+
+    private static Field Open(string icao, DateTime start, Func<DateTime, (double, double)>? wind = null, bool reset = true)
+    {
+        var lib = new FlightLibrary(FlightLibrary.Recorded(Assembly.GetExecutingAssembly()));
+        var site = Site(icao);
+        var fac = SiteFacilities.Of(site, lib.Airports.FirstOrDefault(a => a.Icao == site.Code))!;
+        lib.SetSite(fac.Airport, fac.Zone, fac.Facilities);
+        var book = lib.Book(fac.Airport.Icao, new FlightClock(FlightClockMode.Real, null, DateOnly.FromDateTime(start), []))!;
+        var t = new AirportTraffic(fac.Map, new BookSource(book)) { Usable = fac.Usable, Wind = wind };
+        if (reset) t.Reset(start);
+        return new Field { Facilities = fac, Book = book, Traffic = t };
+    }
+
+    private static DateTime At(int hour, int minute = 0) => new(2027, 7, 15, hour, minute, 0, DateTimeKind.Utc);
+
+    /// <summary>Runs on, checking at every second what must always hold; returns what was said.</summary>
+    private static List<TrafficEvent> Run(Field f, double minutes, Func<DateTime, IReadOnlyList<Obstacle>>? obstacles = null, double longestStop = 600)
+    {
+        var said = new List<TrafficEvent>();
+        var had = new Dictionary<int, RailPose>();
+        for (var end = f.Traffic.Now.AddMinutes(minutes); f.Traffic.Now < end;)
+        {
+            var now = f.Traffic.Now.AddSeconds(0.5);
+            f.Traffic.Step(now, obstacles?.Invoke(now) ?? Nothing);
+            said.AddRange(f.Traffic.Drain());
+            var low = new List<(TrafficAircraft A, Footprint F)>();
+            foreach (var a in f.Traffic.Aircraft)
+            {
+                var p = a.Pose;
+                if (had.TryGetValue(a.Number, out var q))
+                {
+                    double moved = Math.Sqrt((p.X - q.X) * (p.X - q.X) + (p.Y - q.Y) * (p.Y - q.Y) + (p.H - q.H) * (p.H - q.H));
+                    Assert.True(moved < a.V * 0.8 + 1.5, $"{now:HH:mm:ss} #{a.Number} {a.Phase} jumps {moved:F1} m at {a.V:F1} m/s");
+                    Assert.True(Math.Abs(Math.IEEERemainder(p.Heading - q.Heading, 2 * Math.PI)) < 0.3, $"{now:HH:mm:ss} #{a.Number} {a.Phase} spins round");
+                }
+                had[a.Number] = p;
+                Assert.True(a.Stopped < longestStop || a.Obstructed, $"{now:HH:mm:ss} #{a.Number} {a.Phase} at {a.S:F0} m has stood {a.Stopped:F0} s, for #{a.WaitsFor?.Number}");
+                if (p.H < 12) low.Add((a, a.Outline()));
+            }
+            for (int i = 0; i < low.Count; i++)
+                for (int k = i + 1; k < low.Count; k++)
+                    Assert.False(low[i].F.Touches(low[k].F), $"{now:HH:mm:ss} #{low[i].A.Number} {low[i].A.Phase} touches #{low[k].A.Number} {low[k].A.Phase}");
+        }
+        return said;
+    }
+
+    // ---- the airport ------------------------------------------------------------------------------
+
+    [Theory]
+    [InlineData("LSXX", 9)]
+    [InlineData("CYXU", 7)]
+    public void Most_stands_can_be_used_side_by_side(string icao, int atLeast)
+    {
+        var site = Site(icao);
+        var fac = SiteFacilities.Of(site, null)!;
+        Assert.InRange(fac.Usable.Count, atLeast, site.Stands.Count);
+        Assert.Equal(fac.Usable.Order(), fac.Facilities.Stands.Select(s => s.Ref).Order());
+        // the same again: every peer works it out for itself
+        Assert.Equal(fac.Facilities.Stands.Select(s => s.Ref), SiteFacilities.Of(Site(icao), null)!.Facilities.Stands.Select(s => s.Ref));
+        // a stand kept for the scenery is given to nobody
+        string one = fac.Usable.Order().First();
+        Assert.DoesNotContain(one, SiteFacilities.Of(site, null, new HashSet<string> { one })!.Usable);
+    }
+
+    [Theory]
+    [InlineData("LSXX")]
+    [InlineData("CYXU")]
+    public void Every_stand_has_a_rail_in_and_out_for_every_runway_end(string icao)
+    {
+        var fac = SiteFacilities.Of(Site(icao), null)!;
+        var planner = new RailPlanner(fac.Map);
+        var frame = AirFrame.For(AircraftCode.C);
+        foreach (var stand in fac.Map.Site.Stands.Where(s => fac.Usable.Contains(s.Id)))
+            for (int r = 0; r < fac.Map.Runways.Count; r++)
+                foreach (var end in new[] { fac.Map.Runways[r].A, fac.Map.Runways[r].B })
+                {
+                    string what = $"{stand.Id} {end.Designator}";
+                    var way = Assert.IsType<Rail>(planner.Arrivals(frame, r, end, stand).FirstOrDefault());
+                    var nose = way.NoseWheel(way.Length);
+                    Assert.True(nose.DistanceTo(stand.At) < 0.3, $"{what}: ends {nose.DistanceTo(stand.At):F1} m off the stand");
+                    Assert.True(Math.Abs(Math.IEEERemainder(way.At(way.Length).Heading - stand.Heading * Math.PI / 180, 2 * Math.PI)) < 0.02, $"{what}: ends askew");
+                    // three degrees, over the threshold at some fifteen metres
+                    Assert.InRange(way.At(way.Threshold).H, 11, 19);
+                    Assert.InRange(way.At(way.Threshold - 5000).H, 5300 * RailPlanner.Glide - 20, 5300 * RailPlanner.Glide + 20);
+                    Assert.Equal(0, way.At(way.Runway + 1).H, 2);
+                    Assert.True(way.Vacated > way.Runway && way.Vacated < way.Length, what);
+
+                    var leave = planner.Departure(frame, stand, r, end);
+                    Assert.True(leave != null, what);
+                    Assert.Equal([StopKind.PushEnd, StopKind.EnterRunway, StopKind.TakeOff], leave!.Stops.Where(s => s.Kind != StopKind.Cross).Select(s => s.Kind));
+                    Assert.True(leave.Stops.Zip(leave.Stops.Skip(1)).All(p => p.First.S < p.Second.S), $"{what}: stops out of order");
+                    var line = leave.At(leave.Stops[^1].S);
+                    var (along, side) = AirfieldMap.On(end, AirfieldMap.Other(fac.Map.Runways[r], end), new(line.X, line.Y));
+                    Assert.True(Math.Abs(side) < 1.5 && along > 0, $"{what}: lines up {side:F1} m beside the centreline");
+                    // held clear of the runway
+                    var hold = leave.At(leave.Stops[^2].S);
+                    Assert.True(Math.Abs(AirfieldMap.On(end, AirfieldMap.Other(fac.Map.Runways[r], end), new(hold.X, hold.Y)).Side) > 40, $"{what}: waits on the runway");
+                    // off the ground before the runway ends
+                    var up = leave.At(leave.Runway);
+                    Assert.True(AirfieldMap.On(end, AirfieldMap.Other(fac.Map.Runways[r], end), new(up.X, up.Y)).Along < fac.Map.Runways[r].Length, $"{what}: runs out of runway");
+                    Assert.InRange(leave.At(leave.Runway + 3000).H, 200, 700);
+                }
+    }
+
+    // ---- a day ------------------------------------------------------------------------------------
+
+    [Theory]
+    [InlineData("LSXX", 4, 17)]
+    [InlineData("CYXU", 9, 17)]
+    public void A_day_of_flights_comes_and_goes_on_time(string icao, int from, int hours)
+    {
+        var f = Open(icao, At(from));
+        var said = Run(f, hours * 60);
+        List<double> Late(TrafficEventKind kind, Func<Flight, DateTime> due) =>
+            [.. said.Where(e => e.Kind == kind).Select(e => (e.At - due(f.Book.Find(e.Flight, e.At)!)).TotalMinutes).Order()];
+        var inn = Late(TrafficEventKind.OnBlocks, x => x.Blocks);
+        var push = Late(TrafficEventKind.Pushback, x => x.Blocks);
+        var up = Late(TrafficEventKind.Airborne, x => x.Runway);
+        // every flight of the book that has a stand, but those at the two edges of the day
+        var due = f.Book.Between(At(from).AddMinutes(20), At(from).AddMinutes(hours * 60 - 20)).Where(x => !x.Cancelled && x.Stand != null).ToList();
+        Assert.True(due.Count >= (icao == "LSXX" ? 40 : 4), $"only {due.Count} flights");
+        var did = said.Where(e => e.Kind is TrafficEventKind.OnBlocks or TrafficEventKind.Pushback).Select(e => e.Flight).ToHashSet();
+        Assert.Empty(due.Where(x => !did.Contains(x.Id)).Select(x => x.Id));
+        foreach (var (l, what) in new[] { (inn, "on blocks"), (push, "pushed back"), (up, "airborne") })
+        {
+            Assert.True(Math.Abs(l[l.Count / 2]) < 1.6, $"{what}: half are {l[l.Count / 2]:F1} min late or more");
+            Assert.True(l[(int)(l.Count * 0.9)] < 5, $"{what}: one in ten is {l[(int)(l.Count * 0.9)]:F1} min late or more");
+            // one may leave early to let those behind it go
+            Assert.True(l[0] > -6, $"{what}: {l[0]:F1} min early");
+        }
+        // in the order it happens to an aircraft
+        foreach (var one in said.Where(e => e.Aircraft != 0).GroupBy(e => e.Flight))
+        {
+            var kinds = one.Select(e => e.Kind).Where(k => k is TrafficEventKind.ClearedToLand or TrafficEventKind.Touchdown or TrafficEventKind.Vacated or TrafficEventKind.OnBlocks
+                or TrafficEventKind.Pushback or TrafficEventKind.TaxiOut or TrafficEventKind.LineUp or TrafficEventKind.ClearedForTakeOff or TrafficEventKind.Airborne).ToList();
+            Assert.Equal(kinds.Distinct().Order(), kinds);
+        }
+    }
+
+    [Fact]
+    public void Two_run_apart_and_one_started_later_agree()
+    {
+        var a = Open("LSXX", At(7));
+        var b = Open("LSXX", At(7));
+        Run(a, 30);
+        Run(b, 30);
+        Assert.Equal(a.Traffic.Aircraft.Select(x => (x.Number, x.Phase, x.Pose)), b.Traffic.Aircraft.Select(x => (x.Number, x.Phase, x.Pose)));
+        // one that begins now has the same flights on their way
+        var late = Open("LSXX", a.Traffic.Now);
+        string[] Moving(Field f) => [.. f.Traffic.Aircraft.Where(x => x.Rail != null && x.Phase != TrafficPhase.Climb).Select(x => x.Flight!.Id).Order()];
+        Assert.Equal(Moving(a), Moving(late));
+    }
+
+    [Fact]
+    public void The_wind_turns_and_they_land_from_the_other_side()
+    {
+        var f = Open("LSXX", At(6), now => now < At(8) ? (90, 6) : (270, 6));
+        var said = Run(f, 300);
+        var ends = said.Where(e => e.Kind == TrafficEventKind.Touchdown).Select(e => (e.At, e.Runway)).ToList();
+        Assert.Contains(ends, e => e.At < At(8) && e.Runway == "09");
+        Assert.Contains(ends, e => e.At > At(8, 25) && e.Runway == "27");
+        Assert.DoesNotContain(ends, e => e.At > At(8, 25) && e.Runway == "09");
+        Assert.Single(said, e => e.Kind == TrafficEventKind.RunwayInUse);
+    }
+
+    // ---- what is in the way -------------------------------------------------------------------------
+
+    [Fact]
+    public void An_aircraft_stops_for_a_person_and_goes_on()
+    {
+        var f = Open("LSXX", At(6));
+        TrafficAircraft? one = null;
+        for (int i = 0; i < 400 && one == null; i++)
+        {
+            Run(f, 0.5);
+            one = f.Traffic.Aircraft.FirstOrDefault(a => a.Phase is TrafficPhase.TaxiOut && a.V > 5 && a.Rail!.Stops[^2].S - a.S > 150);
+        }
+        Assert.NotNull(one);
+        var ahead = one.Rail!.At(one.S + 80);
+        var person = new Obstacle(ahead.X, ahead.Y, 0.4, false);
+        var said = Run(f, 3, _ => [person]);
+        Assert.True(one.Obstructed && one.V < 0.05, $"does not stop: {one.V:F1} m/s");
+        Assert.Contains(said, e => e.Kind == TrafficEventKind.Blocked && e.Aircraft == one.Number);
+        Assert.False(one.Outline().Touches(person.X, person.Y, person.Radius, false), "ran over");
+        double at = one.S;
+        said = Run(f, 1);
+        Assert.Contains(said, e => e.Kind == TrafficEventKind.Unblocked && e.Aircraft == one.Number);
+        Assert.True(one.S > at + 50, "stays where it is");
+    }
+
+    [Fact]
+    public void Nobody_lands_on_a_car_on_the_runway()
+    {
+        var f = Open("LSXX", At(6));
+        var r = f.Facilities.Map.Runways[0];
+        var car = new Obstacle((r.A.At.X + r.B.At.X) / 2, (r.A.At.Y + r.B.At.Y) / 2, 2.5, true);
+        for (int i = 0; i < 400 && !f.Traffic.Aircraft.Any(a => a.Phase == TrafficPhase.Approach && a.Rail!.Threshold - a.S is > 6000 and < 9000); i++) Run(f, 0.25);
+        var from = f.Traffic.Now;
+        var said = Run(f, 60, _ => [car], longestStop: 7200);
+        // what had been cleared already may land or leave in the first minute
+        Assert.DoesNotContain(said, e => e.Kind is TrafficEventKind.Touchdown or TrafficEventKind.ClearedForTakeOff && e.At > from.AddMinutes(1.5));
+        Assert.Contains(said, e => e.Kind == TrafficEventKind.GoAround && e.Via == "runway obstructed");
+        Assert.Contains(said, e => e.Kind == TrafficEventKind.Diverts);
+        // it drives away: all is well again
+        said = Run(f, 60, longestStop: 7200);
+        Assert.Contains(said, e => e.Kind == TrafficEventKind.Touchdown);
+        Assert.Contains(said, e => e.Kind == TrafficEventKind.Airborne);
+    }
+
+    [Fact]
+    public void The_wind_is_the_same_for_all_and_changes_slowly()
+    {
+        var had = AirportWind.At("CYXU", At(0));
+        Assert.Equal(had, AirportWind.At("CYXU", At(0)));
+        double most = 0;
+        for (int m = 5; m < 14400; m += 5)
+        {
+            var w = AirportWind.At("CYXU", At(0).AddMinutes(m));
+            Assert.InRange(w.Speed, 0, 9);
+            Assert.True(Math.Abs(Math.IEEERemainder(w.From - had.From, 360)) < 15 && Math.Abs(w.Speed - had.Speed) < 0.8, $"jumps after {m} min");
+            most = Math.Max(most, w.Speed);
+            had = w;
+        }
+        Assert.True(most > 4, "never blows");
+    }
+}
