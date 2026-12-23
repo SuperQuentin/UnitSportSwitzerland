@@ -747,14 +747,19 @@ public partial class ClientWorld : Node3D, IOriginContainer
         // jetskis and speedboats along the harbour jetties (#383): likewise
         // A320s with airstairs, the AN-124 and the freighter at the airports' stands (#422), put back a while after they are taken
         if (Systems.On(Systems.Airports)) AddChild(new World.AirportStands(Ground!));
-        // the airports' terminals (#2579), round the camera, this player and the bots this copy runs
+        // the airports, round the camera, this player and the bots this copy runs: their terminals (#2579), and the airfields' paint, lights and signs (#2607)
         if (Systems.On(Systems.Airports) && _earth is { } airportEarth)
-            AddChild(new Airports.Terminal.AirportTerminals(Ground!, origin, eyes =>
+        {
+            void Eyes(List<Vector3> eyes)
             {
                 if (GetViewport()?.GetCamera3D() is { } camera) eyes.Add(camera.GlobalPosition);
                 if (LocalPlayer is { } me && IsInstanceValid(me)) eyes.Add(me.GlobalPosition);
                 if (Bots.BotDirector.Instance is { } bots) foreach (var b in bots.All) eyes.Add(b.Body.GlobalPosition);
-            }, solidOnly: false, changed: airportEarth.Redress));
+            }
+            AddChild(new Airports.Terminal.AirportTerminals(Ground!, origin, Eyes, solidOnly: false, changed: airportEarth.Redress));
+            AddChild(new Airports.Airfield.AirfieldLook(Ground!, origin, airportEarth.Leaves.HeightsOf, Eyes, solidOnly: false));
+        }
+        if (Systems.On(Systems.Airports)) AddChild(new Airports.People.AirportPeople());   // their passengers and staff (#2609)
         if (Systems.On(Systems.Airports) && _earth != null) AddChild(new Airports.Landside.AirportLandside(Ground!, origin, drawn: true));   // their kerbs, walks and signs (#2633)
         // their boards, signs and speakers (#2608)
         if (Systems.On(Systems.Airports)) AddChild(new Airports.Info.AirportInfoNode());
@@ -954,6 +959,8 @@ public partial class ClientWorld : Node3D, IOriginContainer
             AddChild(new World.Fun.FunBackdrop(origin, environment));
             AddChild(new World.Fun.FunRings(origin, () => LocalPlayer));
         }
+        // its coaster (#2585), on the course itself too (a check's fixture:fun)
+        if (Systems.On(Systems.Coasters) && Systems.FixtureCourse == "fun") AddChild(World.Coasters.CoasterRide.InFunWorld(origin, draw: true));
 
         // cars on the roads and trains on the railway, around wherever the view is
         if (!Systems.On(Systems.Trains)) GameSettings.Current.Trains = false;   // this run only: not committed
@@ -1364,6 +1371,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         if (Player.HoldCheck.Requested) AddChild(new Player.HoldCheck(() => LocalPlayer));
         if (Player.AirstairsCheck.Requested) AddChild(new Player.AirstairsCheck(() => LocalPlayer));
         if (World.AirportCheck.Requested) AddChild(new World.AirportCheck(() => LocalPlayer));
+        if (Airports.Airfield.AirfieldCheck.Requested) AddChild(new Airports.Airfield.AirfieldCheck(() => LocalPlayer, () => Ground));
         if (World.AirportSitesCheck.Requested) AddChild(new World.AirportSitesCheck());   // #2580
 
         // The inventory is this machine's, not the player node's: it outlives a respawn or a
@@ -1520,6 +1528,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         if (Airports.Flights.FlightsNetProbe.Role != null) AddChild(new Airports.Flights.FlightsNetProbe(items));
         if (World.LocalTimeNetProbe.Role != null) AddChild(new World.LocalTimeNetProbe(items));   // #1801
         if (World.Ropeways.LiftNetProbe.Role != null) AddChild(new World.Ropeways.LiftNetProbe(items));
+        if (World.Coasters.CoasterProbe.Requested) AddChild(new World.Coasters.CoasterProbe(items));   // #2585
         if (Airports.Terminal.TerminalNetProbe.Role != null) AddChild(new Airports.Terminal.TerminalNetProbe(items));
         if (Airports.Landside.LandsideNetProbe.Role != null) AddChild(new Airports.Landside.LandsideNetProbe(items));
         if (SpeedNetProbe.Role != null) AddChild(new SpeedNetProbe(items));
@@ -3078,6 +3087,9 @@ public partial class ClientWorld : Node3D, IOriginContainer
             }
             else if (p.LiftStationInteraction() is { } take)
                 yield return (PlayerInput.InteractMount, take.Text);
+            // a coaster (#2585): its train on the platform, getting out of it again
+            else if (p.CoasterInteraction() is { } coaster)
+                yield return (PlayerInput.InteractMount, coaster.Text);
             // a bus door's button in reach, inside or out (#162)
             if (p.DoorButtonInteraction() is { } button)
                 yield return (PlayerInput.InteractMount, button.Text);
@@ -3296,7 +3308,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
             var shown = XR.XrSession.Anchor ?? GetViewport().GetCamera3D();
             return new TouchState(shown == _spectator ? TouchMode.Spectator : TouchMode.Passenger, TouchFlags.None);
         }
-        if (p.Lift != null || p.Host != null) return new TouchState(TouchMode.Passenger, TouchFlags.None);
+        if (p.Lift != null || p.Host != null || p.CoasterSeat != 0) return new TouchState(TouchMode.Passenger, TouchFlags.None);
         if (p.CraneWorking) return new TouchState(TouchMode.Crane, TouchFlags.None);
         var flags = TouchFlags.None;
         if (!p.Aboard && p.Vehicle is { } ride)

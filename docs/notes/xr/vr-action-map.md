@@ -159,6 +159,7 @@ in VR, **new** planned VR-native way. The work is tracked in #440 (prompts #435,
 | tuck_boost / trick / boost | Shift F Q / X RB LB | ok: X, grips | keep |
 | skis: stride (#899): a press of forward, never a hold; skates on the flat, steps off snow | tap W / tap RT or flick L stick ↑ | ok: a **pole push** (`XrRig.UpdateSki`, a pulse per push) | keep |
 | ski lift (#912): board at a bottom station, on foot or on skis; let go of a drag lift | E / the pad's interact | ok: a **grip** reaching out at the station (`XrHands`, on skis too) | keep |
+| coaster (#2585): take a seat on the platform; get out at the stop | E / the pad's interact | ok: a **grip** on the platform or in the seat (`XrHands`); the seat carries the head, stronger vignette | keep; a level-horizon comfort option if riders ask |
 | skis: hockey stop (#899): brake + turn pivots the skis across | S + A/D / LT + stick | ok: L trigger + head lean | keep |
 | skis and board: hop turn (#954): jump, then brake + turn in the air swings them across to stop | Space then S + A/D / A then LT + stick | ok: the pad's jump, then L trigger + head lean | keep |
 | skis: snowplough (#933): brake alone opens a V; slower than 5 m/s brake + turn too | S / LT | ok: L trigger | keep |
