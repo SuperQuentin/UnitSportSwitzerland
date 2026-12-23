@@ -43,6 +43,18 @@ public partial class FootPlayer
     /// <summary>The owner watches a story cutscene (#2622): nothing hurts it or its vehicle meanwhile.</summary>
     public bool Spared { get; set; }
 
+    /// <summary>
+    /// The owner's body is held still, its node not processed (a story cutscene, #2622): each frame, what the others are sent. Fresh
+    /// states of a body that stands, where the last one before would have it run on the spot, and silence make it no longer solid.
+    /// </summary>
+    public void PublishStill()
+    {
+        NetVel = Vector3.Zero;
+        // the stride, the strokes and the climb take their pace from Anim.X; elsewhere it is something else (a seat's drop, an engine)
+        if (_ride == null && PoseKind is PoseStride or PoseSwim or PoseWallClimb) Anim = Anim with { X = 0f };
+        NetTime = Time.GetTicksUsec() / 1e6;
+    }
+
     /// <summary>Called first in <c>_PhysicsProcess</c>: true while carried (and nothing else moves the body).</summary>
     private bool Carried()
     {

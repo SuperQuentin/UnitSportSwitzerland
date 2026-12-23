@@ -176,6 +176,9 @@ public partial class StoryCheck : ChatProbe
         Expect(await StoryTalkDriver.ToQuestion(this) && panel.Line == "Keep the tin?", $"after the match it is asked again ({panel.Line})");
         Expect(panel.PickRow(1), "forget it");
         Expect(await Until(() => film.Now == StoryCutscenePlayer.Phase.Playing && film.Screen.CardText == "The end", 15), $"the credits play, their title on the picture ({film.Scene}, {film.Screen.CardText})");
+        var (_, e3, n3, _) = StoryTestChain.C3(e0, n0);
+        Expect(film.Stage.HorizontalDistanceTo(GlobalPos.FromLv95(e3, n3, film.Stage.Alt)) < 1,
+            "at Corinne's place on this step, which came after the choice: not where she stood, nor at the player");
         Expect(film.On("corinne") == null, "Corinne, whom the credits do not move, is left to the story");
         if (Windowed && await Until(() => film.At > 1.4, 5)) GD.Print($"{Log} shot {Shot("cut_title")}");
         Expect(await Until(() => Q.Done.ContainsKey(StoryTestChain.Lost), 10), "C, the choice and the credits, seen to their end, complete it");
@@ -313,6 +316,9 @@ public partial class StoryCheck : ChatProbe
         float health = me.Health;
         me.TakeDamage(60);
         Expect(me.Health == health, $"and unhurt meanwhile ({me.Health})");
+        var speed = me.Velocity;
+        Vehicles.Explosion.Spawn(me.GetParent(), where + new Vector3(2, 0, 0));
+        Expect(me.Health == health && me.Velocity == speed && !me.Stunned, $"an explosion beside it neither hurts nor throws it ({me.Health}, {me.Velocity})");
         Expect(film.Screen.CardText == "The meadow", $"the place card ({film.Screen.CardText})");
         var you = film.On(StoryCutscene.You);
         Expect(you?.GetNodeOrNull<Avatar.SkinnedFigure>("Figure") != null && film.On("edith") != null && film.On("friend1") == null, "a figure of the player and Edith on the stage, no friend when alone");
@@ -343,7 +349,11 @@ public partial class StoryCheck : ChatProbe
         Expect(Story.Fail(Local, "a cutscene interrupted"), "a failure during the cutscene");
         Expect(await Until(() => !film.Active, 3), "stops it");
         Expect(me.Visible && !me.Spared && film.Screen.HudAway == 0, "and gives the body and the HUD back");
+        me.Visible = false;   // as in a closed cabin
         Expect(await Until(() => cuts() == 2 && film.Now == StoryCutscenePlayer.Phase.Playing, 20), $"back at the checkpoint (B, where the player stands) it plays again ({cuts()})");
+
+        me.Visible = true;    // the cabin arrives in the middle of it
+        Expect(await Until(() => !me.Visible, 2), "a body shown meanwhile is hidden again, and on show afterwards");
 
         // a match begins
         Svc.InMatch = _ => true;

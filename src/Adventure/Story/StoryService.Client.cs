@@ -157,6 +157,7 @@ public partial class StoryService
         }
         else if (q.Joined is { } j) (mission, step, attempt, tries) = (j.Mission, j.Step, j.Attempt, j.Tries);
         if (_cue != null && _cued != (mission ?? "", step, attempt, tries)) DropCue();
+        if (mission == null) _cued = default;   // out of the attempt: joining it again (a helper), its step is cued again
         if (mission == null || _adventure.Quests.Resolve(mission) is not { } def || step >= def.Steps.Length || _adventure.Quests.Paused(def)) return;
         if (_cued == (mission, step, attempt, tries)) return;
         var s = def.Steps[step];

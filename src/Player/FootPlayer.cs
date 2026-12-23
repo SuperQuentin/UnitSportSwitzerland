@@ -3652,6 +3652,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     /// </summary>
     public void BirdStrike(float damage, bool engineOut)
     {
+        if (Spared) return;
         Shaken?.Invoke(Mathf.Clamp(damage / 40f, 0.15f, 1f));
         bool stop = engineOut && _ride is { HasEngine: true } && EngineOn;
         ShotHit(damage);
@@ -3802,6 +3803,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     /// <summary>Every explosion anywhere: this player decides what it cost them.</summary>
     private void OnBlast(Vector3 at)
     {
+        if (Spared) return;   // an event: it reaches a body held still, too (#2622)
         float d = GlobalPosition.DistanceTo(at);
         if (d < Explosion.ShockRadius) Shaken?.Invoke(1f - d / Explosion.ShockRadius);
         if (d >= Explosion.DamageRadius) return;

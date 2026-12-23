@@ -135,6 +135,9 @@ public partial class StoryNetProbe : ChatProbe
         Input.ActionRelease(PlayerInput.InteractMount);
         ExpectBack();
         Expect(await Until(() => Tom() is { Visible: true }, 3), "she sees Tom's body again");
+        // his body is held in the middle of a run: others see it stand, still sending (so still solid)
+        Expect(Tom() is { } held && held.Anim.X == 0 && held.NetVel == Vector3.Zero && RealClock.Now - held.LastNetState < 0.7,
+            $"he stands still there, and is heard ({Tom()?.Anim.X:F1} m/s, {RealClock.Now - Tom()?.LastNetState:F2} s ago)");
         Expect(Q.Joined?.Mission == StoryTestChain.Arrival, "the mission waits for Tom, who watches on");
         Say("skipped");
         Expect(await Until(() => Q.Joined == null, 30), "Tom's Arrival is over");
@@ -242,8 +245,15 @@ public partial class StoryNetProbe : ChatProbe
         Expect(await Heard("LEAD", "watches-tom", 30), "Lea joined and watches");
         Expect(await StoryTalkDriver.Play(this, 0), "Tom's own answer");
         Expect(await Until(() => Q.Active.TryGetValue(StoryTestChain.Arrival, out var s) && s.Step == 1, 15), "Tom's Arrival runs, past the talk");
-        await GoTo(StoryTestChain.B(_e0, _n0));
+        // he runs through B from the north, so the cutscene catches him running
+        await GoTo(StoryTestChain.B(_e0, _n0), 0, 10);
         Say("at-b");
+        var runner = Me!;
+        runner.Rotation = new Vector3(0, runner.Origin!.Frame.WorldYaw(runner.GlobalPosition, Mathf.Pi), 0);
+        Input.ActionPress(PlayerInput.MoveForward);
+        Expect(await Until(() => Film.Active, 15), "at B his cutscene comes");
+        Expect(runner.Velocity.Length() > 1, $"in the middle of a run ({runner.Velocity.Length():F1} m/s)");
+        Input.ActionRelease(PlayerInput.MoveForward);
         Expect(await Until(() => Film.Now == StoryCutscenePlayer.Phase.Playing, 20), $"the cutscene plays for Tom ({Film.Now})");
         Expect(Film.On(StoryCutscene.You) != null && Film.On("friend1") != null, "with Lea's figure beside his");
         Say("cut " + Start(Film.StartedAt));

@@ -22,7 +22,7 @@ namespace UnitSport.Adventure.Story;
 /// picture is a framed screen on the UI panel, the head is never moved. Its look: <see cref="CutsceneScreen"/>.
 /// </para>
 /// </summary>
-public sealed partial class StoryCutscenePlayer : Node3D, IOriginShiftAware
+public sealed partial class StoryCutscenePlayer : Node3D, IOriginContainer, IOriginShiftAware
 {
     public static StoryCutscenePlayer? Instance { get; private set; }
 
@@ -67,11 +67,11 @@ public sealed partial class StoryCutscenePlayer : Node3D, IOriginShiftAware
     // the stage
     private GlobalPos _stage;
     private float _heading;
-    private bool _level;
+    private bool _level, _found;
     private Vector3 _at, _right, _ahead;
     // who is on it
     private readonly List<Figure> _figures = new();
-    private readonly List<string> _cast = new();
+    private readonly List<string> _cast = new(), _pinned = new();
     private readonly List<FootPlayer> _offStage = new();
     // the body
     private FootPlayer? _me;
@@ -116,6 +116,8 @@ public sealed partial class StoryCutscenePlayer : Node3D, IOriginShiftAware
     /// <summary>When the shot on now began, seconds into the cutscene.</summary>
     public double StartShot => _scene != null && _shot >= 0 ? _scene.Timing.StartOf(_shot) : 0;
     public Camera3D? Camera => _camera;
+    /// <summary>The middle of the stage.</summary>
+    public GlobalPos Stage => _stage;
     public CutsceneScreen Screen => _screen;
     /// <summary>The players in it, the host first.</summary>
     public IReadOnlyList<long> Players => _players;
@@ -279,6 +281,7 @@ public sealed partial class StoryCutscenePlayer : Node3D, IOriginShiftAware
             StoryDialogue.Instance?.EndCaptions();
             foreach (var f in _figures) if (f.Mine && f.Node != null && IsInstanceValid(f.Node)) f.Node.QueueFree();
             foreach (string cast in _cast) StoryActors.Instance?.GiveBack(cast);
+            foreach (string cast in _pinned) StoryActors.Instance?.Release(cast);
             foreach (var p in _offStage) if (IsInstanceValid(p)) p.OffStage = false;
             if (_me != null && IsInstanceValid(_me))
             {
@@ -306,11 +309,12 @@ public sealed partial class StoryCutscenePlayer : Node3D, IOriginShiftAware
         }
         _figures.Clear();
         _cast.Clear();
+        _pinned.Clear();
         _offStage.Clear();
         _players = [];
         _me = null;
         _camera = _own = null;
-        _anchored = _froze = _captioned = _level = false;
+        _anchored = _froze = _captioned = _level = _found = false;
         _moves = [];
         _scene = null;
     }
@@ -336,25 +340,51 @@ public sealed partial class StoryCutscenePlayer : Node3D, IOriginShiftAware
     private void Hold()
     {
         if (!XR.XrSession.Active && _screen.Covered && _camera is { Current: false }) _camera.MakeCurrent();
-        if (_me != null && IsInstanceValid(_me) && _me.Visible) _me.Visible = false;
+        if (_me == null || !IsInstanceValid(_me)) return;
+        if (_me.Visible)
+        {
+            // shown meanwhile (its cabin arrived, the fly camera let go of it): it is on show again afterwards
+            _hid = true;
+            _me.Visible = false;
+        }
+        if (_froze) _me.PublishStill();
     }
 
     // ---- loading --------------------------------------------------------------------------------------------------
 
+    /// <summary>
+    /// Where it plays. A cast member's place comes from the server up to half a second after the step (a talk or a choice before
+    /// the cutscene), so it is looked for until <see cref="_found"/>; meanwhile, and if it never comes, the player's own place.
+    /// </summary>
     private void FindStage()
     {
         var stage = _scene!.Stage;
+        _found = true;
         _heading = stage.Heading;
         double alt = _me?.Global.Alt ?? _world.Origin()?.ToGlobal(_camera!.GlobalPosition).Alt ?? 0;
-        if (stage.Cast is { } cast && StoryService.Instance?.ShownMissionCast(cast) is { } actor)
+        if (stage.Cast is { } cast && StepActor(cast) is { } actor)
         {
             _stage = actor.At;
             _heading += actor.Heading;
         }
         else if (stage.At is { } at && AdventureService.Instance?.Quests.Locate(at) is (var e, var n, _)) _stage = GlobalPos.FromLv95(e, n, alt);
-        else if (_me != null) _stage = _me.Global;   // nowhere to be found: where the player is, never nowhere
-        else if (_world.Origin() is { } o) _stage = o.ToGlobal(_camera!.GlobalPosition);
+        else
+        {
+            _found = false;
+            if (_me != null) _stage = _me.Global;   // nowhere to be found: where the player is, never nowhere
+            else if (_world.Origin() is { } o) _stage = o.ToGlobal(_camera!.GlobalPosition);
+        }
         _level = false;
+    }
+
+    /// <summary>
+    /// The actor the mission has for a cast member on this cutscene's step, once this client was sent it. Not the one of the step
+    /// before, elsewhere, which is still shown for a moment.
+    /// </summary>
+    private StoryService.ShownActor? StepActor(string cast)
+    {
+        if (StoryService.Instance is not { } story || _cue is not { } cue) return null;
+        return StoryPhasing.KeyOn(cue.Mission, cue.StepIndex, cast) is { } key ? story.Shown.GetValueOrDefault(key) : story.ShownMissionCast(cast);
     }
 
     /// <summary>The stage in this frame's world: its middle on its own ground, its right and its ahead.</summary>
@@ -377,13 +407,18 @@ public sealed partial class StoryCutscenePlayer : Node3D, IOriginShiftAware
 
     private void Load(double delta)
     {
-        Lay();
         double waited = RealClock.Now - _since;
+        if (!_found)
+        {
+            FindStage();
+            if (!_found && waited < LoadSeconds) return;   // black meanwhile
+        }
+        Lay();
         // black first, then the camera goes there and the streamer with it
+        if (_screen.Covered) _camera!.GlobalPosition = _at + Vector3.Up * 3;
         if (_screen.Covered && !_anchored)
         {
-            _camera!.GlobalPosition = _at + Vector3.Up * 3;
-            _world.AddAnchor(_camera);
+            _world.AddAnchor(_camera!);
             _anchored = true;
         }
         if (!_asked)
@@ -402,14 +437,22 @@ public sealed partial class StoryCutscenePlayer : Node3D, IOriginShiftAware
         }
     }
 
-    /// <summary>The cast is asked for (and so made, however far), and stands on its ground.</summary>
+    /// <summary>
+    /// The mission's actors on this step are asked for (and so made and kept, however far from the player), and those it moves
+    /// have come and stand on their ground.
+    /// </summary>
     private bool Actors()
     {
         if (StoryActors.Instance is not { } actors) return true;
         bool all = true;
+        foreach (var a in _cue!.Mission.Story?.Actors ?? [])
+        {
+            if (!a.On(_cue.StepIndex) || StepActor(a.Cast) == null) continue;
+            if (!_pinned.Contains(a.Cast)) _pinned.Add(a.Cast);
+            actors.NodeOf(a.Cast);
+        }
         foreach (var m in _scene!.Marks)
-            if (!StoryCutscene.IsPlayer(m.Who) && actors.NodeOf(m.Who) is not null) all &= actors.Grounded(m.Who);
-        foreach (var m in _scene.Marks) if (!StoryCutscene.IsPlayer(m.Who)) actors.Release(m.Who);
+            if (!StoryCutscene.IsPlayer(m.Who)) all &= StepActor(m.Who) != null && actors.Grounded(m.Who);
         return all;
     }
 
@@ -485,7 +528,7 @@ public sealed partial class StoryCutscenePlayer : Node3D, IOriginShiftAware
             float yaw = frame.WorldYaw(_at, -Mathf.DegToRad(_heading + s.Heading));
             f.Yaw = cut || float.IsNaN(f.Yaw) ? yaw : Mathf.LerpAngle(f.Yaw, yaw, 1f - Mathf.Exp(-9f * dt));
             f.Node.GlobalPosition = p;
-            f.Node.Rotation = new Vector3(0, f.Yaw, 0);
+            f.Node.GlobalRotation = new Vector3(0, f.Yaw, 0);   // the drawer's node may be turned (an origin shift in the earth frame)
             f.Node.Visible = s.Seen;
             if (f.Body == null) continue;
             if (s.Speed > 0)

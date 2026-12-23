@@ -52,6 +52,8 @@ public static class StoryTestChain
     public static AreaTarget C(double e, double n) => new("story C", e - 30, n + 70, 6);
     /// <summary>Where Corinne stands at C: a few metres east of its centre.</summary>
     public static AreaTarget C2(double e, double n) => new("story C, Corinne", e - 26, n + 70, 1);
+    /// <summary>Where she stands for the credits, 40 m on: a place that comes with the cutscene's step.</summary>
+    public static AreaTarget C3(double e, double n) => new("story C, the credits", e - 60, n + 95, 1);
     public static AreaTarget T3(double e, double n) => new("story start 3", e, n - 40, 6);
     public static AreaTarget D(double e, double n) => new("story D", e + 20, n - 60, 8);
 
@@ -123,7 +125,7 @@ public static class StoryTestChain
         {
             Marks = [new CutMark("edith", 0, 0), new CutMark(StoryCutscene.You, 1.2f, -6, 180), new CutMark("friend1", 2.4f, -6.4f, 180)],
         },
-        new("test-credits", CutStage.Of("corinne"),
+        new("test-credits", CutStage.Of("corinne"),   // right after a choice, her place for it new with the step
         [
             new CutShot
             {
@@ -162,7 +164,7 @@ public static class StoryTestChain
             s => s with
             {
                 Area = Area2(e, n), Call = new StoryCall("edith", "Somebody left a tin in the meadow. Have a look when you can."),
-                Actors = [new StoryActor("corinne", "corinne", C2(e, n), 0, 3) { Heading = 270 }, new StoryActor("tin", "tin", C(e, n), 0, 1)],
+                Actors = [new StoryActor("corinne", "corinne", C2(e, n), 0, 2) { Heading = 270 }, new StoryActor("corinne-b", "corinne", C3(e, n), 3, 3), new StoryActor("tin", "tin", C(e, n), 0, 1)],
             }) with { Canton = "VS" },
         StoryChain.M(Night, "Night walk", "Bring Sepp to D.", Id, "the south", T3(e, n),
             [

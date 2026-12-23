@@ -42,7 +42,7 @@ new("p2-tin", CutStage.Of("sepp"),
 - **People**: the mission's actors **on that step** by their cast ids, `"you"` (the attempt's host, for everybody) and
   `"friend1"`..`"friend3"` (helpers; absent when alone, so no camera follows them). Who has a `CutMark` is moved by the cutscene,
   gets the acts (`Put`, `Walk`, `Turn`, `Face`, `Pose`, `Hide`, `Show`) and is put back after it. An actor without one goes on as the
-  mission has it (a circling helicopter); the camera may still look at it. **An actor's range must cover the cutscene's step**:
+  mission has it (a circling helicopter); the camera may still look at it, and it is drawn however far the player is from the stage. **An actor's range must cover the cutscene's step**:
   `Problems` says so. Somebody at another place for it is a second actor of the same cast with its own id (`edith-b` in the test chain).
 - **A shot** lasts `Seconds`, or as long as its lines plus a moment. A cut is a new shot. The camera: `trailer/director` (keys, lens in
   mm, `Smooth`, `Shake`, `KeysFrom`), without its actor numbers, roads and cockpits. `Pt.On(who, right, up, back)` is in a person's own
@@ -58,7 +58,8 @@ new("p2-tin", CutStage.Of("sepp"),
 
 1. The cue comes (`StoryHooks.Cutscene`). The player waits for a free moment: no menu, no chat, on their feet.
 2. **Loading**: to black, the HUD goes, the body is held; an anchor at the stage streams the ground in, the cast is made
-   (`StoryActors.NodeOf`, `Grounded`). When it is there, **or after 8 s**, the client says `RequestCutReady`.
+   (`StoryActors.NodeOf`, `Grounded`). The actors of a step come up to half a second after it (the server's 2 Hz pass), so after a talk or
+   a choice it waits for **this step's** actor (`StoryPhasing.KeyOn`), not the one of the step before. When it is there, **or after 8 s**, the client says `RequestCutReady`.
 3. **The server starts it** (`CutGo`: when, on `ClockSync.SimNow`, and the players, host first) once everyone in the attempt is ready, or
    12 s after the first one is. Who gets ready later joins where the others are; with under 2 s left it is over for them.
 4. **The end**: seen or skipped, `cue.Done()`. The mission goes on when all who were there at the start and still are have said so, and
@@ -79,7 +80,8 @@ world closing.
   the held skip key mounts nothing.
 - **Body**: hidden, still (`ProcessMode` disabled, its speed kept) and unhurt (`FootPlayer.Spared`); a ride with it. A passenger, someone on
   a deck or carried keeps moving with what carries them. The others of the attempt are hidden here (`OffStage`): on the stage stand figures
-  with their looks (`StageLook`). Everybody else sees a player standing still. Knocked out: it closes, and is cued again.
+  with their looks (`StageLook`). Everybody else sees a player standing still:
+  `FootPlayer.PublishStill` sends that each frame, as the held body no longer does. Knocked out: it closes, and is cued again.
 - **Cast**: `StoryActors.Take(cast)` keeps the drawer's hands off a node until `GiveBack(cast)`.
 
 ## Skipping
