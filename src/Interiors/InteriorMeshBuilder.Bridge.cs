@@ -95,7 +95,7 @@ public static partial class InteriorMeshBuilder
                 foreach (float z in new[] { b, c }) s.In.Quad(P(x, sill, z), P(o, sill, z), P(o, head, z), P(x, head, z), TermFrame, false);
             }
             // the handrail stands where the corridor ends, whatever the tunnel's width
-            float h = side * (BridgeSize.Walk + 0.005f);
+            float h = side * (BridgeSize.Walk - 0.02f);
             Rod(s.In, P(h, 0.95f, z0 + 0.02f), P(h, 0.95f, z1 - 0.02f), 0.025f, TermMetal);
             Rod(s.In, P(h, 0.12f, z0 + 0.02f), P(h, 0.12f, z1 - 0.02f), 0.02f, TermFrame);
         }
@@ -109,7 +109,7 @@ public static partial class InteriorMeshBuilder
         s.Box(at, new(-outer, under, z0), new(-half, outTop, z1), col);
         s.Box(at, new(half, under, z0), new(outer, outTop, z1), col);
         s.Box(at, new(-half, inTop, z0), new(half, outTop, z1), col);
-        s.Box(at, new(-half, under, z0), new(half, -0.05f, z1), col);
+        s.Box(at, new(-half, under, z0), new(half, -0.09f, z1), col);
     }
 
     public static BridgeMesh BridgeTunnel(int i, int of, float length)
@@ -155,9 +155,9 @@ public static partial class InteriorMeshBuilder
             Up(DrumOut, roof, true, ShellRoof * 1.15f);
             Up(DrumOut, under, false, BridgeSteel * 0.7f);
             s.Skin(R(DrumOut, top - 0.02f, i), R(DrumOut, top - 0.02f, i + 1), R(DrumOut, roof, i + 1), R(DrumOut, roof, i), out1, BridgePanel);
-            s.Skin(R(DrumOut, under, i), R(DrumOut, under, i + 1), R(DrumOut, -0.035f, i + 1), R(DrumOut, -0.035f, i), out1, BridgeSteel);
+            s.Skin(R(DrumOut, under, i), R(DrumOut, under, i + 1), R(DrumOut, -0.075f, i + 1), R(DrumOut, -0.075f, i), out1, BridgeSteel);
             s.Skin(R(BridgeSize.Drum - 0.05f, top - 0.02f, i), R(DrumOut, top - 0.02f, i), R(DrumOut, top - 0.02f, i + 1), R(BridgeSize.Drum - 0.05f, top - 0.02f, i + 1), Vector3.Down, BridgeSteel);
-            s.Skin(R(BridgeSize.Drum - 0.05f, -0.035f, i), R(DrumOut, -0.035f, i), R(DrumOut, -0.035f, i + 1), R(BridgeSize.Drum - 0.05f, -0.035f, i + 1), Vector3.Up, BridgeSteel);
+            s.Skin(R(BridgeSize.Drum - 0.05f, -0.075f, i), R(DrumOut, -0.075f, i), R(DrumOut, -0.075f, i + 1), R(BridgeSize.Drum - 0.05f, -0.075f, i + 1), Vector3.Up, BridgeSteel);
         }
         return s.Done();
     }
@@ -166,7 +166,7 @@ public static partial class InteriorMeshBuilder
     public static (MeshData Outside, MeshData Inside) BridgeStrip()
     {
         var s = new BridgeScratch();
-        const float r = BridgeSize.Drum + 0.05f, y0 = -0.02f, y1 = BridgeSize.Room + 0.05f;
+        const float r = BridgeSize.Drum + 0.05f, y0 = -0.09f, y1 = BridgeSize.Room + 0.05f;
         float w = r * MathF.Tan(MathF.PI / BridgeSolids.Strips);
         // each a little hollow: the curtain reads as slats
         s.Skin(new(-w, y0, r), new(0, y0, r + 0.025f), new(0, y1, r + 0.025f), new(-w, y1, r), Vector3.Back, BridgePanel);
@@ -182,9 +182,9 @@ public static partial class InteriorMeshBuilder
     {
         var s = new BridgeScratch();
         float z0 = MathF.Sqrt(BridgeSize.Drum * BridgeSize.Drum - (outer + 0.1f) * (outer + 0.1f)) - 0.12f, z1 = DrumOut + 0.06f;
-        Portal(s, Transform3D.Identity, z0, z1, half, outer + 0.1f, Math.Min(top, BridgeSize.Room + 0.03f), Math.Max(top + 0.14f, BridgeSize.Room + 0.2f), -0.4f, BridgeSteel * 1.15f);
+        Portal(s, Transform3D.Identity, z0, z1, half, outer + 0.1f, Math.Min(top, BridgeSize.Room + 0.01f), Math.Max(top + 0.14f, BridgeSize.Room + 0.2f), -0.4f, BridgeSteel * 1.15f);
         foreach (int side in new[] { -1, 1 })
-            Rod(s.In, new(side * (BridgeSize.Walk + 0.005f), 0.95f, z0 + 0.02f), new(side * (BridgeSize.Walk + 0.005f), 0.95f, z1 - 0.02f), 0.025f, TermMetal);
+            Rod(s.In, new(side * (BridgeSize.Walk - 0.02f), 0.95f, z0 + 0.02f), new(side * (BridgeSize.Walk - 0.02f), 0.95f, z1 - 0.02f), 0.025f, TermMetal);
         return s.Done();
     }
 
@@ -199,13 +199,13 @@ public static partial class InteriorMeshBuilder
         s.In.Quad(new(-half, -0.004f, z1 - 0.1f), new(half, -0.004f, z1 - 0.1f), new(half, -0.004f, z1), new(-half, -0.004f, z1), TermYellow * 0.8f, false);
         // the desk, on the wall by the front, and the operator's window over it, dark from outside
         s.In.Quad(new(half - 0.012f, 1.05f, 1.85f), new(half - 0.012f, 1.05f, 2.25f), new(half - 0.012f, 1.4f, 2.25f), new(half - 0.012f, 1.4f, 1.85f), TermStep, false);
-        s.In.Quad(new(half - 0.02f, 1.28f, 1.9f), new(half - 0.02f, 1.28f, 2.2f), new(half - 0.02f, 1.36f, 2.2f), new(half - 0.02f, 1.36f, 1.9f), new Color(0.35f, 0.9f, 0.5f, 0.35f), false);
+        s.In.Quad(new(half - 0.032f, 1.28f, 1.9f), new(half - 0.032f, 1.28f, 2.2f), new(half - 0.032f, 1.36f, 2.2f), new(half - 0.032f, 1.36f, 1.9f), new Color(0.35f, 0.9f, 0.5f, 0.35f), false);
         foreach (int side in new[] { -1, 1 })
             s.Skin(new(side * (outer + 0.02f), 1.15f, 1.75f), new(side * (outer + 0.02f), 1.15f, 2.2f), new(side * (outer + 0.02f), 1.9f, 2.2f), new(side * (outer + 0.02f), 1.9f, 1.75f), Vector3.Right * side, BlindTint);
         // stripes low on the front: a driver on the apron sees it
         for (int i = 0; i < 6; i++)
         {
-            float a = -1.12f + i * 0.375f;
+            float a = -0.97f + i * 0.32f;
             s.Skin(new(a, -0.34f, z1 + 0.02f), new(a + 0.19f, -0.34f, z1 + 0.02f), new(a + 0.33f, -0.08f, z1 + 0.02f), new(a + 0.14f, -0.08f, z1 + 0.02f), Vector3.Back, TermYellow);
         }
         return s.Done();
@@ -232,7 +232,7 @@ public static partial class InteriorMeshBuilder
     {
         var s = new BridgeScratch();
         const float w = BridgeSize.Walk - 0.03f, run = BridgeSize.Flap;
-        s.Box(Transform3D.Identity, new(-w, -0.035f, 0), new(w, -0.004f, run), BridgeSteel * 1.3f);
+        s.Box(Transform3D.Identity, new(-w, -0.035f, 0), new(w, -0.013f, run), BridgeSteel * 1.3f);
         s.Skin(new(-w, -0.001f, run - 0.06f), new(w, -0.001f, run - 0.06f), new(w, -0.001f, run - 0.01f), new(-w, -0.001f, run - 0.01f), Vector3.Up, TermYellow);
         return s.Done();
     }
@@ -261,7 +261,7 @@ public static partial class InteriorMeshBuilder
                 Vector3 Q(int at, int fold, bool inside)
                 {
                     var (p, way) = line[at];
-                    var q = p + way * ((inside ? 0 : thick) + (fold % 2 == 0 ? 0 : 0.05f));
+                    var q = p + way * ((inside ? 0.05f : thick) + (fold % 2 == 0 ? 0 : inside ? -0.05f : 0.05f));
                     return new Vector3(q.X, q.Y, HoodAt(p.Y) * fold / (folds * 2));
                 }
                 var col = f % 2 == 0 ? BridgeHood : BridgeHood * 1.5f;
@@ -316,7 +316,7 @@ public static partial class InteriorMeshBuilder
     public static BridgeMesh BridgeLink(BridgePlan p)
     {
         var s = new BridgeScratch();
-        const float half = BridgeSize.Walk + 0.02f, outer = half + 0.08f, top = BridgeSize.Room + 0.05f, floor = -0.006f, thick = outer - half;
+        const float half = BridgeSize.Walk + 0.02f, outer = half + 0.08f, top = BridgeSize.Room + 0.05f, floor = -0.013f, thick = outer - half;
         var door = BridgeParts.Level(p.DoorAt, p.DoorY, p.DoorOut);
         // the leaves slide aside in here: a box on the wall, open in the middle
         Portal(s, door, 0.0f, 0.26f, half, 1.78f, BridgeSize.Room + 0.02f, BridgeSize.Room + 0.38f, -0.36f, BridgePanel);

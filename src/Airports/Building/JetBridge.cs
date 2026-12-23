@@ -122,7 +122,7 @@ public partial class JetBridge : Node3D
         _flap.Position = new Vector3(0, 0, BridgeSize.Front);
         Show(_flap, "flap", InteriorMeshBuilder.BridgeFlap);
         _hood = Part("Hood", _cab);
-        _hood.Position = new Vector3(0, 0, BridgeSize.Front);
+        _hood.Position = new Vector3(0, 0, BridgeSize.Front + 0.012f);
         Show(_hood, "hood", InteriorMeshBuilder.BridgeHoodMesh);
         Show(_sleeves, "sleeves", InteriorMeshBuilder.BridgeSleeves);
         Show(_legs, "legs", InteriorMeshBuilder.BridgeLegs);
