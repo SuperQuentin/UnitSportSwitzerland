@@ -74,6 +74,8 @@ public sealed class PaintBrain
     /// <summary>For the reports: seconds spent wanting to move and not moving, climbs ended on top, enemies first seen.</summary>
     public double StuckSeconds { get; private set; }
     public int Climbs { get; private set; }
+    /// <summary>For the reports: seconds on its feet and not going anywhere, wanted or not.</summary>
+    public double StillSeconds { get; private set; }
     public int Sightings { get; private set; }
 
     public PaintBrain(PaintMatch match, PaintBoard board, int slot, PaintSkill skill, uint seed, float yaw)
@@ -217,6 +219,7 @@ public sealed class PaintBrain
         _stuckAt = now + span;
         bool moved = (self.Feet - _stuckFrom).LengthSquared() > 0.16f;
         _stuckFrom = self.Feet;
+        if (!moved && !self.Diving && _climbSince < 0) StillSeconds += span;
         if (!_wanted || moved || _climbSince >= 0) { _stuckCount = 0; return; }
         StuckSeconds += span;
         _stuckCount++;

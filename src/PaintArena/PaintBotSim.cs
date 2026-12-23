@@ -40,7 +40,7 @@ public partial class PaintBotSim : Node
 
     // the totals
     private int _winsA, _winsB, _draws, _winsFirst, _winsSecond, _bots;
-    private double _coverage, _coverageMin = 1, _stuck, _stuckWorst, _tickMs, _tickWorst;
+    private double _coverage, _coverageMin = 1, _stuck, _stuckWorst, _still, _tickMs, _tickWorst;
     private long _ticks, _shots, _refused, _hits, _downs, _dives, _climbs;
     private long _tickAt;
     private readonly long _wallAt = Stopwatch.GetTimestamp();
@@ -147,8 +147,9 @@ public partial class PaintBotSim : Node
             _shots += m.Source?.Shots ?? 0; _refused += m.Source?.Refused ?? 0;
             double stuck = m.Brain?.StuckSeconds ?? 0;
             _stuck += stuck;
+            _still += m.Brain?.StillSeconds ?? 0;
             _stuckWorst = Math.Max(_stuckWorst, stuck);
-            per.Add($"{s.Team}:{PaintResults.Metres(s.Painted)}m2/{m.Source?.Shots ?? 0}sh/{s.Hits}h/{s.Downs}sp/{m.Dives}dv/{m.Brain?.Climbs ?? 0}cl/{F(stuck, "F0")}st");
+            per.Add($"{s.Team}:{PaintResults.Metres(s.Painted)}m2/{m.Source?.Shots ?? 0}sh/{s.Hits}h/{s.Downs}sp/{m.Dives}dv/{m.Brain?.Climbs ?? 0}cl/{F(stuck, "F0")}st/{F(m.Brain?.StillSeconds ?? 0, "F0")}id");
         }
         GD.Print($"[paintsim] match {r.Index + 1} (A {r.A}, B {r.B}): A {F(100.0 * g.CellsA / r.Match.Grid.ScoringCells)} % B {F(100.0 * g.CellsB / r.Match.Grid.ScoringCells)} % winner {g.Winner} | {string.Join(" ", per)}");
     }
@@ -160,7 +161,7 @@ public partial class PaintBotSim : Node
         if (_first != _second) GD.Print($"[paintsim] {_first} won {_winsFirst}, {_second} won {_winsSecond} of {_done}");
         GD.Print($"[paintsim] ground covered at the end: {F(100.0 * _coverage / _done)} % on average, {F(100.0 * _coverageMin)} % at least");
         GD.Print($"[paintsim] per bot and match: {F(_shots / n)} shots, {F(_hits / n)} hits landed, {F(_downs / n)} times splatted, {F(_dives / n)} dives, {F(_climbs / n)} climbs, "
-            + $"{F(_stuck / n)} s stuck (worst {F(_stuckWorst, "F0")} s); {_refused} shots refused in all");
+            + $"{F(_stuck / n)} s stuck (worst {F(_stuckWorst, "F0")} s), {F(_still / n, "F0")} s standing still; {_refused} shots refused in all");
         GD.Print($"[paintsim] a server frame with {_parallel * 8} bots: {F(_tickMs / Math.Max(1, _ticks), "F2")} ms on average, {F(_tickWorst, "F1")} ms at worst ({_worstWhat}), {_ticks} frames; "
             + $"with nobody {F(_idleMs / Math.Max(1, _idle), "F2")} ms");
         double per_ = 1000.0 / Stopwatch.Frequency / Math.Max(1, _ticks);

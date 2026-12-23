@@ -218,6 +218,16 @@ public class PaintBotTests
         Array.Fill(owner, PaintTeam.A);
         Assert.Equal(-1, PaintTactics.ChooseGround(Nav, owner, PaintTeam.A, from, mates, -1));
     }
+
+    [Fact]
+    public void A_bot_that_reached_its_block_goes_on_to_another()
+    {
+        var owner = new PaintTeam[Nav.Count];
+        int first = PaintTactics.ChooseGround(Nav, owner, PaintTeam.A, new Vector3(-16, 0, 0), ReadOnlySpan<Vector3>.Empty, -1);
+        var there = Nav[first];
+        var on = Nav[PaintTactics.ChooseGround(Nav, owner, PaintTeam.A, there, ReadOnlySpan<Vector3>.Empty, first)];
+        Assert.True(new Vector2(on.X - there.X, on.Z - there.Z).Length() >= PaintTactics.MinMove, $"{there} then {on}");
+    }
 }
 
 file static class TestExtensions

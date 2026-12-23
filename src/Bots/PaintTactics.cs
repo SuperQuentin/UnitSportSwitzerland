@@ -80,6 +80,9 @@ public static class PaintTactics
     /// </summary>
     public static float GroundScore(float value, float distance, int mates) => value / (1f + distance / 14f) / (1f + 1.6f * mates);
 
+    /// <summary>The nearest a place to go and paint may be, metres: nearer ground is painted from where it stands.</summary>
+    public const float MinMove = 3f;
+
     /// <summary>
     /// The node to go and paint next, or -1: the 2 m block with the most ground that is not own (the enemy's counts more), near first, away from where
     /// the team-mates are or are going (<paramref name="mates"/>: their feet and goals, <paramref name="mateCount"/> of them).
@@ -97,7 +100,8 @@ public static class PaintTactics
             float value = 0f;
             foreach (var e in nav.EdgesOf(i))
                 if (e.Step == PaintStep.Walk && owner[e.To] != team) value += owner[e.To] == PaintTeam.None ? 1f : 1.3f;
-            if (value <= 1f) continue;
+            // not where it stands: it cannot throw at its own feet, so that block would stay the best one for ever and it would never move on
+            if (value <= 1f || (at.X - from.X) * (at.X - from.X) + (at.Z - from.Z) * (at.Z - from.Z) < MinMove * MinMove) continue;
             int near = 0;
             foreach (var m in mates)
                 if ((m - at).LengthSquared() < 64f) near++;
