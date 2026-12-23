@@ -292,6 +292,13 @@ public partial class FurconBotsProbe : ChatProbe
         GD.Print($"{Log} real site: hotel lobby {svc.PlaceOf(FurconPlace.HotelLobby)?.At}, ballroom {svc.PlaceOf(FurconPlace.Ballroom)?.Interior ?? "(no plan yet)"}; me at {me.GlobalPosition}");
         var interiors = Interiors.InteriorManager.Instance;
         Expect(interiors != null, "the interior manager is on");
+        // --botreal-force: an admin starts the party from the events page, at an hour with nothing in the ballroom: the crowd finds its way there, through the doors
+        bool forced = CmdArgs.Has("--botreal-force");
+        if (forced) Expect(svc.RunEvent(AdventureService.LocalPeer, EventAct.Start, (int)StageEvent.Party) is { Status: EventStatus.Done }, "an admin starts the party");
+        bool party = PartyRules.PartyOn(svc.State.Now), songGiven = false;
+        if (party && Audio.Cd.CdLibrary.Instance is { } lib)   // something to ask for: a fresh library has the house beat alone
+            for (int i = 0; i < 3; i++) lib.ListForCheck(new Audio.Cd.CdInfo(9000001 + i, $"Song {i}", 150, 124, 0.2f, Audio.Cd.MusicStyle.Pop, 0.5f));
+        int answered = svc.SongsTaken + svc.SongsRefused, onFloor = 0;
         var inside = new Dictionary<string, HashSet<string>>();   // room type -> bots seen in it
         int maxIn = 0, behind = 0;
         double t0 = GameClock.Now, firstIn = -1;
@@ -312,6 +319,16 @@ public partial class FurconBotsProbe : ChatProbe
             Fallen(svc);
             if (now > 0 && firstIn < 0) { firstIn = GameClock.Now - t0; GD.Print($"{Log} the first bot is inside after {firstIn:F0} s"); }
             maxIn = Math.Max(maxIn, now);
+            if (party)
+            {
+                onFloor = Math.Max(onFloor, Dancing(svc));
+                // one that has found the building is sent to the DJ
+                if (!songGiven && svc.BotIds.Where(id => FurconInteriors.Where(id)?.Layout.Type == BuildingType.ConHotel).Select(id => BotDirector.Instance?.Get(id)?.Brain).OfType<FurconBrain>().FirstOrDefault() is { } asker)
+                {
+                    songGiven = true;
+                    asker.Give(new BotErrand(BotErrandKind.Song, FurconPlace.Ballroom, 0, 60, ""));
+                }
+            }
             if (CmdArgs.Has("--botreal-trace") && GameClock.Now >= nextTrace)
             {
                 nextTrace = GameClock.Now + 15;
@@ -329,6 +346,7 @@ public partial class FurconBotsProbe : ChatProbe
         Expect(inside.Keys.Any(k => k.StartsWith("ConHotel")), "a bot walked into the real hotel through its street door");
         Expect(inside.Keys.Any(k => k.EndsWith("/Ballroom")), "a bot stood in the real ballroom");
         Expect(inside.Keys.Any(k => k.StartsWith("ConHostel")), "a bot stood in the real hostel's common room");
+        if (party) Expect(onFloor >= 4 && svc.SongsTaken + svc.SongsRefused > answered, $"the party{(forced ? ", started by an admin," : "")} fills its floor ({onFloor} dancing at once) and one reaches the DJ and asks ({svc.SongsTaken} taken, {svc.SongsRefused} not)");
         GD.Print($"{Log} did: " + string.Join(", ", new[] { "eat", "drink", "browse", "meet", "signup", "cheer", "walk" }.Select(a => $"{a} {svc.ActsOf(a)}")));
         Expect(behind == 0, $"no guest stands in a dealer's strip ({behind})");
         Expect(_fallen.Count == 0, $"no bot fell out of the world ({string.Join(", ", _fallen)})");
