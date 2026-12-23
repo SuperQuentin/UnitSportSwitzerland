@@ -40,8 +40,8 @@ public sealed class LightDesk
     // the moment being written, for the delegates below
     private int _beatN;
     private int _n;
-    /// <summary>A lone centre wall films this moment (<see cref="ScreenFx.WallOnCamera"/>).</summary>
-    private bool _wallMoment;
+    /// <summary>A lone centre wall films this moment (<see cref="ScreenFx.WallOnCamera"/>); and whether some screen films a big moment now.</summary>
+    private bool _wallMoment, _bigMoment;
 
     // made once (perf-no-per-frame-allocations): each reads the moment from the fields above
     private readonly Func<int, Color> _walkInWash, _walkInPixels, _calmWash, _calmPixels, _grooveWash, _groovePixels,
@@ -227,6 +227,8 @@ public sealed class LightDesk
         _phrase = syncUp || Section == ShowSection.Calm || _e.Genre == Genre.Jazz ? Phrase.Sync : (Phrase)(ph32 % 8);
         _kick = kick;
         _wallMoment = WallOnly && _e.Genre != Genre.Jazz && ScreenFx.WallOnCamera(FxInput);
+        // side screens film every big moment (a lone wall the ones it takes)
+        _bigMoment = WallOnly ? _wallMoment : G(RigGroup.Screens).Length > 0 && _e.Genre != Genre.Jazz && ScreenFx.InBigMoment(FxInput);
         _pump = Section switch
         {
             ShowSection.Calm => 0.2f, ShowSection.Groove => 0.65f, ShowSection.Chorus => 0.4f, ShowSection.Peak => 0.8f, _ => 0f,
@@ -515,7 +517,7 @@ public sealed class LightDesk
             Off(RigGroup.Blinders);
         }
         // not while the screens are meant to show an effect: a pop holds them clean to the end of its bar, and a song's snare lands in most bars
-        else if (Section != ShowSection.Peak && m.Snare > 0.45f && !ScreenHeld && !_wallMoment)
+        else if (Section != ShowSection.Peak && m.Snare > 0.45f && !ScreenHeld && !_bigMoment)
             Strobes(m.Snare, rate: 1f);
         if (m.SinceDrop < 2.5f)
             Blinders(MathF.Exp(-m.SinceDrop * 1.5f));

@@ -243,6 +243,33 @@ public class ScreenFxTests
     }
 
     [Fact]
+    public void ABigMomentRunsForItsBarsWhateverTheSettingOrPick()
+    {
+        for (int seed = 1; seed <= 50; seed++)
+        {
+            foreach (var s in new[] { Chorus(48f * 4f, seed, 48), Drop(129f, seed, 128f) })
+            {
+                Assert.True(ScreenFx.InBigMoment(s));
+                Assert.True(ScreenFx.InBigMoment(s with { Level = ScreenFxLevel.Off, Pick = ScreenFx.PickOff, Strobe = true }));
+            }
+            Assert.False(ScreenFx.InBigMoment(Chorus(56f * 4f, seed, 48)));
+            Assert.False(ScreenFx.InBigMoment(Chorus(48f * 4f, seed, 48) with { Section = ShowSection.Groove }));
+        }
+    }
+
+    [Fact]
+    public void AHeldEffectIsObviousOnACloseFace()
+    {
+        for (int i = 1; i < ScreenFx.Count; i++)
+        {
+            var e = (ScreenEffect)i;
+            var f = ScreenFx.At(At(100f, 3, pick: ScreenFx.PickOf(e), face: true));
+            Assert.Equal(e, f.Effect);
+            Assert.True(f.Strength >= 0.85f, $"{e} held at {f.Strength:F2} on a close shot");
+        }
+    }
+
+    [Fact]
     public void AHeldEffectTakesTheScreensOnlyWhereItIsDrawn()
     {
         int vivid = ScreenFx.PickOf(ScreenEffect.Kaleidoscope), soft = ScreenFx.PickOf(ScreenEffect.Glow);

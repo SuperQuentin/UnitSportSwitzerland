@@ -491,9 +491,25 @@ public static class ConcertCheck
         // a stage whose centre wall is a wide one (a low roof's narrow wall counts as a side screen)
         var mixed = events.First(x => x.Screens == ScreenSet.CenterAndSides && new StagePlan(x).Patch.Fixtures.Any(f => f.Group == RigGroup.Screens && f.ScreenSize.X >= 15f));
         int wide = new StagePlan(mixed).Patch.Fixtures.Count(f => f.Group == RigGroup.Screens && f.ScreenSize.X >= 15f);
-        var (both, onSides, n, _) = Rig(mixed);
+        var (both, onSides, n, mixedPatch) = Rig(mixed);
+        var patches = mixedPatch.Fixtures;
         desk = both;
         camera = onSides;
+        // side screens film every big moment: no snare pop in its bars, the usual ones outside them
+        bool Pops(ShowSection s, int startBar, int bar)
+        {
+            desk.Music = At(s, startBar) with { Beat = (startBar + bar) * 4f + 0.2f, SectionBar = bar, Snare = 0.9f, HasBands = true };
+            desk.Write(100);
+            return patches.Where(f => f.Group == RigGroup.Strobes).Any(f => mixedPatch.Get01(f, Attr.Dimmer) > 0.5f);
+        }
+        int opening = 0, later = 0, plain = 0;
+        for (int k = 1; k <= 20; k++)
+        {
+            opening += Pops(ShowSection.Chorus, k * 8, 0) ? 1 : 0;
+            later += Pops(ShowSection.Chorus, k * 8, 6) ? 1 : 0;
+            plain += Pops(ShowSection.Groove, k * 8, 0) ? 1 : 0;
+        }
+        expect(opening == 0 && later == 20 && plain == 20, $"with side screens: no snare pop as a chorus comes in ({opening} of 20), pops later in it ({later}) and in a groove ({plain})");
         int chorus = Enumerable.Range(1, 8).Max(k => Film(ShowSection.Chorus, k * 4)), groove = Film(ShowSection.Groove, 4), calm = Film(ShowSection.Calm, 4);
         desk.ScreenHeld = true;
         int all = Film(ShowSection.Groove, 4);

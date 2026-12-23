@@ -141,9 +141,17 @@ public static class ScreenFx
     /// Whether a stage with only a centre wall gives it to the camera for this moment: about half of the drops, choruses and peaks, for the bars
     /// the automatic effect lasts there, from the seed and where the moment starts, so every peer agrees. The player's setting plays no part.
     /// </summary>
-    public static bool WallOnCamera(in ScreenFxInput s) =>
-        s.Section is not (ShowSection.WalkIn or ShowSection.Blackout) && Moment(s, Soft(s), out var m)
-        && (int)(MathF.Max(0f, s.Beat) / 4f) < m.EndBar && (Hash(s.Seed, m.Key, m.Drop ? 11 : 12) & 1) == 0;
+    public static bool WallOnCamera(in ScreenFxInput s) => Running(s, out var m) && (Hash(s.Seed, m.Key, m.Drop ? 11 : 12) & 1) == 0;
+
+    /// <summary>Whether a big moment runs (a drop, a chorus or a peak coming in), to its last bar, whatever the player's setting.</summary>
+    public static bool InBigMoment(in ScreenFxInput s) => Running(s, out _);
+
+    private static bool Running(in ScreenFxInput s, out ScreenFxMoment moment)
+    {
+        moment = default;
+        return s.Section is not (ShowSection.WalkIn or ShowSection.Blackout) && Moment(s, Soft(s), out moment)
+            && (int)(MathF.Max(0f, s.Beat) / 4f) < moment.EndBar;
+    }
 
     public static ScreenFxFrame At(in ScreenFxInput s)
     {
@@ -202,7 +210,8 @@ public static class ScreenFx
     {
         // a filmed screen already shows the title: a second one over the picture reads as a mistake
         if (e == ScreenEffect.Title && s.ScreenInShot && s.Pick == PickAuto) return default;
-        if (s.FaceClose) strength = MathF.Min(strength, FaceMix(e));
+        // a held effect must be seen for what it is: all of it, a little less where all of it would hide the face
+        if (s.FaceClose) strength = MathF.Min(strength, s.Pick == PickAuto ? FaceMix(e) : FaceMix(e) < 0.5f ? 0.85f : 1f);
         if (s.Level == ScreenFxLevel.Gentle) strength *= 0.7f;
         return new ScreenFxFrame(e, strength, since, variant);
     }

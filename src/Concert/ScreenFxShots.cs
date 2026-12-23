@@ -32,7 +32,7 @@ public partial class ScreenFxShots : Node
         if (rig == null) { GD.Print("[screenfxshots] RESULT: FAIL, no concert"); GetTree().Quit(1); return; }
         rig.ForceLive = true;
         rig.Desk.Master = 0.25f;   // the beams low: they hang between the crowd and the screen
-        if (rig.Desk.WallOnly) { await Wall(rig); return; }
+        if (rig.Desk.WallOnly || CmdArgs.Has("--fxsong")) { await Wall(rig); return; }
         rig.Desk.HeldSection = ShowSection.Calm;   // every screen, centre or side, shows the cameras
         var feeds = rig.GetChildren().OfType<MeshInstance3D>().Where(m => m.Name.ToString().StartsWith("Feed")).ToArray();
         var eye = new Camera3D { Name = "ScreenEye", Fov = 48f, Far = 3000f };
@@ -76,7 +76,10 @@ public partial class ScreenFxShots : Node
             CdLibrary.Instance?.AddForCheck(cd);
             Play(rig, cd, 0);
         }
-        var screen = rig.GetChildren().OfType<MeshInstance3D>().First(m => m.Name.ToString().StartsWith("Feed"));
+        var feeds = rig.GetChildren().OfType<MeshInstance3D>().Where(m => m.Name.ToString().StartsWith("Feed")).ToArray();
+        // a lone wall, else one of the side screens (the narrow ones)
+        var sides = rig.Desk.WallOnly ? System.Array.Empty<MeshInstance3D>() : feeds.Where(f => ((QuadMesh)f.Mesh).Size.X < 15f).ToArray();
+        var screen = sides.Length > 0 ? sides[0] : feeds[0];
         var eye = new Camera3D { Name = "ScreenEye", Fov = 48f, Far = 3000f };
         AddChild(eye);
         eye.Current = true;
@@ -99,15 +102,20 @@ public partial class ScreenFxShots : Node
             GD.Print(System.FormattableString.Invariant($"[screenfxshots] {name}: {(got ? "ok" : "NOT REACHED")}, {rig.Desk.Section}, camera {screen.Visible}, effect {rig.ScreenEffectNow.Effect} {rig.ScreenEffectNow.Strength:F2}"));
         }
 
-        rig.Desk.HeldSection = ShowSection.Groove;
-        double settled = GameClock.Now + 2;
-        await Shot("graphics", () => GameClock.Now > settled && !screen.Visible, 60);
+        if (rig.Desk.WallOnly)
+        {
+            rig.Desk.HeldSection = ShowSection.Groove;
+            double settled = GameClock.Now + 2;
+            await Shot("graphics", () => GameClock.Now > settled && !screen.Visible, 60);
+        }
         rig.Desk.HeldSection = ShowSection.Chorus;
         foreach (var e in new[] { ScreenEffect.Kaleidoscope, ScreenEffect.Thermal, ScreenEffect.Comic, ScreenEffect.Glitch })
         {
             rig.ScreenPick = ScreenFx.PickOf(e);
             double since = GameClock.Now + 1;
-            await Shot(e.ToString().ToLowerInvariant(), () => GameClock.Now > since && screen.Visible && rig.ScreenEffectNow.Effect == e, 40);
+            // the kaleidoscope on a close shot of the singer: what a held effect looks like on a face
+            bool close = e == ScreenEffect.Kaleidoscope;
+            await Shot(e.ToString().ToLowerInvariant(), () => GameClock.Now > since && screen.Visible && rig.ScreenEffectNow.Effect == e && (!close || rig.Cameras.SingerLed), 90);
         }
 
         // the show by itself: from just before each drop and chorus of the song until the wall has an effect, strobed frames counted
@@ -117,12 +125,13 @@ public partial class ScreenFxShots : Node
             ? a.Drops.Concat(a.SectionStarts.Where((_, i) => i < a.SectionKinds.Length && (SectionKind)a.SectionKinds[i] is SectionKind.Chorus or SectionKind.Peak)).ToArray()
             : new[] { 0f };
         int filmed = 0, drawn = 0;
+        bool measure = CmdArgs.Has("--fxmeasure");   // count every moment's frames, take no picture
         bool Auto()
         {
-            bool on = screen.Visible && rig.Desk.Section != ShowSection.Calm;
+            bool on = screen.Visible && ScreenFx.InBigMoment(rig.Desk.FxInput);
             if (on) filmed++;
             if (on && rig.ScreenEffectNow.Effect != ScreenEffect.None) drawn++;
-            return on && rig.ScreenEffectNow.Effect != ScreenEffect.None && rig.ScreenEffectNow.Strength > 0.4f;
+            return !measure && on && rig.ScreenEffectNow.Effect != ScreenEffect.None && rig.ScreenEffectNow.Strength > 0.4f;
         }
         bool auto = false;
         foreach (float start in starts)
@@ -134,7 +143,7 @@ public partial class ScreenFxShots : Node
             GD.Print(System.FormattableString.Invariant($"[screenfxshots] moment at {start:F1} s: wall filmed {filmed} frames so far, with an effect {drawn}{(auto ? ", taken" : "")}"));
             if (auto) break;
         }
-        await Shot("auto", () => auto, 0);
+        if (!measure) await Shot("auto", () => auto, 0);
         GD.Print($"[screenfxshots] RESULT: {(ok ? "PASS" : "FAIL")}");
         GetTree().Quit(ok ? 0 : 1);
     }
