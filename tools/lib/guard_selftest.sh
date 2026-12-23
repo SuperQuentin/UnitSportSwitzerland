@@ -6,6 +6,7 @@ cd "$(dirname "$0")/../.." || exit 1
 export GUARD_LOCK_DIR="${TMPDIR:-${TEMP:-/tmp}}/unitsport-guard-selftest.$$.lock" GUARD_BEAT=1 GUARD_STALE=4 GUARD_SLOTS=1
 # the wait for RAM before a slot's first run is guard_killtree_test.sh's: off here
 export GUARD_NEED_MB=0
+export GAMING_GUARD_DIR=/nonexistent   # not the installed gaming guard: a game running now must not hold these tests
 . tools/lib/guard.sh
 fails=0
 check() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; fails=$((fails + 1)); fi; }
