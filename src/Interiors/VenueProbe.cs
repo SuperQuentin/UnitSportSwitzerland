@@ -103,6 +103,9 @@ public partial class VenueProbe : Node
         Check(music == null || (music.Position - main.Position).Dot(main.Outward) > 0.1f,
             $"the door's music stands outside the wall ({(music == null ? "none" : $"{(music.Position - main.Position).Dot(main.Outward):F2} m out")})");
 
+        // the convention's hotel is a restaurant in the data, but its rooms are the convention's: no radio over its door (#2342, playtest of 22 Dec 2026, note 4)
+        Check(VenueMusic.AtDoor(main with { Landmark = BuildingType.ConHotel }, Venues.At(map.VenueOf(1)), default) == null, "the convention's hotel plays nothing over its street door");
+
         foreach (var t in Enum.GetValues<VenueType>())
         {
             if (t == VenueType.None) continue;

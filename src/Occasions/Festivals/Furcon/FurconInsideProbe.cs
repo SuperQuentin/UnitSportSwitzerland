@@ -87,6 +87,14 @@ public partial class FurconInsideProbe : Node
             Say(FormattableString.Invariant($"door {d.Slot} at ({q.Dot(fp.AxisU):F1}, {q.Dot(fp.AxisV):F1}) out ({o.Dot(fp.AxisU):F2}, {o.Dot(fp.AxisV):F2}), {d.Width:F2} x {d.Height:F2} m, run {d.Run:F1} m, sill {d.Position.Y - b.FloorY:F2} m over the floor, {d.Steps} steps of {d.Rise:F2} m"));
             Check(d.Steps == 0 || d.Rise <= LodgingRules.RiserMax + 0.001f, $"{row.Name}: a body walks up the steps of street door {d.Slot}");
         }
+        foreach (var d in BuildingFootprint.ComputeDoors(tile, roads, terrain).Where(d => d.Index == index && d.Venue > 0))
+        {
+            var v = Venues.At(d.Venue - 1);
+            var music = VenueMusic.AtDoor(d, v, fp.Key);
+            var (e, no) = id.Global(d.Position.X, d.Position.Z);
+            Check(music == null, FormattableString.Invariant($"{row.Name}: street door {d.Slot} at E {e:F1} N {no:F1} is a {v.Type}'s in the data and has no radio over it"));
+            music?.Free();
+        }
         if (InteriorGenerator.Generate(tile, index, roads, terrain) is not { } l) { Check(false, $"{row.Name}: an interior was planned"); return null; }
         foreach (var d in fp.Doors)
         {
