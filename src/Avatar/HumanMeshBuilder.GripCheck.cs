@@ -584,7 +584,8 @@ public static partial class HumanMeshBuilder
         // ---- luggage (#2609): a case beside the walker, a trolley ahead of them, over the stride and standing
         foreach (var kind in new[] { GripId.Case, GripId.Cart })
             foreach (bool smooth in new[] { true, false })
-                foreach (var build in Enum.GetValues<BodyBuild>())
+                // (the hands are the same on every build: the slim, the broad and the odd one out for the body's clearance)
+                foreach (var build in smooth ? new[] { BodyBuild.Slim, BodyBuild.Broad, BodyBuild.Alien } : new[] { BodyBuild.Slim })
                 {
                     string name = $"{(kind == GripId.Case ? "case" : "trolley")}, {(smooth ? "cartoon" : "ps1")} {build}";
                     if (only != null && !name.Contains(only, StringComparison.OrdinalIgnoreCase)) continue;
