@@ -73,13 +73,16 @@ public partial class StoryService : Node
         public QuestState State = null!;
         public long Id;
         public readonly HashSet<long> Members = new();
-        /// <summary>The players who finished (or skipped) the current cutscene step.</summary>
+        /// <summary>The players who finished (or skipped) the cutscene on now.</summary>
         public readonly HashSet<long> CutDone = new();
-        public int CutStep = -1;
+        /// <summary>The cutscene on now (#2622); null on any other step.</summary>
+        public Showing? Show;
         public double OutsideSince = double.NaN;
         /// <summary>The server's run of the talk on now (#2564), for this step and try; null when no scene is open.</summary>
         public SceneRun? Run;
         public (int Step, int Tries) RunAt;
+        /// <summary>The old photo the server took for this step and try (#2639), until then and now is over; null when none waits.</summary>
+        public TakenPhoto? Photo;
     }
 
     private readonly Dictionary<long, Attempt> _byHost = new();
@@ -119,6 +122,7 @@ public partial class StoryService : Node
             {
                 _adventure.Events.Raised -= OnEvent;
                 _adventure.Loaded -= OnLoaded;
+                _adventure.Leaving -= OnLeaving;
             }
         }
     }
@@ -126,13 +130,20 @@ public partial class StoryService : Node
     public override void _Ready()
     {
         _adventure.Quests.AddSource(Main);
-        if (TestChain) _adventure.Quests.AddSource(StoryTestChain.Make(SpawnPoint.DefaultLv95E, SpawnPoint.DefaultLv95N));
+        if (StoryCheck.RealPhoto is { } real) _adventure.Quests.AddSource(StoryTestChain.Real(real));
+        else if (TestChain)
+        {
+            _adventure.Quests.AddSource(StoryTestChain.Make(SpawnPoint.DefaultLv95E, SpawnPoint.DefaultLv95N));
+            Rewards.OldPhotos.Extra.Clear();
+            Rewards.OldPhotos.Extra.Add(StoryTestChain.Photo(SpawnPoint.DefaultLv95E, SpawnPoint.DefaultLv95N));
+        }
         _adventure.SectionChanged += OnSection;
         if (Authority)
         {
             SetOn(StoryRules.ParseOn(CmdArgs.Value("--story")));
             _adventure.Events.Raised += OnEvent;
             _adventure.Loaded += OnLoaded;
+            _adventure.Leaving += OnLeaving;
             EscortWith ??= CastWithin;
             if (_server && _networked)
             {
@@ -274,11 +285,8 @@ public partial class StoryService : Node
                 GD.Print($"[story] {Short(hp.Key)} chose {choice.Flag} = {option} ({missionId})");
                 _adventure.Events.Raise(new Chose(peer, hp.Key, choice.Flag, option));
                 return null;
-            case CutsceneStep cut:
-                if (a.CutStep != step) { a.CutDone.Clear(); a.CutStep = step; }
-                a.CutDone.Add(peer);
-                if (CutsceneOver(a)) _adventure.Events.Raise(new CutsceneDone(a.Host, hp.Key, cut.Cutscene));
-                return null;
+            case CutsceneStep:
+                return CutSeen(peer, a);
             default:
                 return Refuse(peer, "That step is not done that way.");
         }
@@ -291,10 +299,12 @@ public partial class StoryService : Node
     public bool Fail(long peer, string reason)
     {
         if (!Authority || AttemptOf(peer) is not { } a || _adventure.Progress(a.Host) is not { } hp) return false;
+        SettlePhoto(a);
+        if (!Current(a)) return false;   // the photo was its last step: done, not failed
         var q = hp.Get(QuestsProgress.Section);
         if (!_adventure.Quests.Restart(q, a.Mission, Now)) return false;
         a.CutDone.Clear();
-        a.CutStep = -1;
+        a.Show = null;
         a.OutsideSince = double.NaN;
         ShutScene(a);
         hp.Touch(QuestsProgress.Section);
@@ -316,6 +326,8 @@ public partial class StoryService : Node
     public bool End(long peer, string reason)
     {
         if (!Authority || !_byHost.TryGetValue(peer, out var a)) return false;
+        SettlePhoto(a);
+        if (!Current(a)) return true;   // the photo was its last step
         Tell(peer, $"Mission ended: {reason}. Its start is marked again.");
         foreach (long m in a.Members) Tell(m, $"The mission ended: {reason}.");
         GD.Print($"[story] {(_adventure.KeyOf(peer) is { } k ? Short(k) : peer.ToString())} ends {a.Mission}: {reason}");
@@ -417,6 +429,11 @@ public partial class StoryService : Node
     private void WatchAttempt(Attempt a, PlayerProgress hp, QuestsProgress q, double now)
     {
         if (_adventure.Quests.Resolve(a.Mission) is not { Story: { } story } def) return;
+        if (a.Photo is { } photo && now >= photo.Until)
+        {
+            SettlePhoto(a);
+            if (!Current(a)) return;
+        }
         var hostAt = _adventure.PositionOf?.Invoke(a.Host);
         // the area: leaving it ends the attempt after a grace the tracker warns about
         if (story.Area is { } area && hostAt is { } ha)
@@ -465,9 +482,9 @@ public partial class StoryService : Node
             }
         }
         if (!Current(a)) return;
-        // a cutscene whose watchers all left: it ends for the ones still there
-        if (a.CutStep == a.State.Step && a.State.Step < def.Steps.Length && def.Steps[a.State.Step] is CutsceneStep cut && CutsceneOver(a))
-            _adventure.Events.Raise(new CutsceneDone(a.Host, hp.Key, cut.Cutscene));
+        // a cutscene: its start once everyone is ready, its end when the last one is done, has left, or it has run out
+        WatchCutscene(a);
+        if (!Current(a)) return;
         SyncMembers(a);
     }
 
@@ -528,6 +545,8 @@ public partial class StoryService : Node
     /// </summary>
     private void Pause(Attempt a, PlayerProgress hp, QuestsProgress q)
     {
+        SettlePhoto(a);
+        if (!Current(a)) return;
         foreach (long m in a.Members) Tell(m, "The mission waits: its host left the adventure.");
         Close(a);
         if (!_adventure.Quests.Restart(q, a.Mission, Now)) return;
@@ -587,14 +606,6 @@ public partial class StoryService : Node
         _players.Clear();
         _players.Add(a.Host);
         _players.AddRange(a.Members);
-    }
-
-    private bool CutsceneOver(Attempt a)
-    {
-        if (!a.CutDone.Contains(a.Host) && _adventure.Progress(a.Host) != null) return false;
-        foreach (long m in a.Members)
-            if (!a.CutDone.Contains(m) && _adventure.Progress(m) != null) return false;
-        return true;
     }
 
     // ---- events: a helper's for its host's mission, and the end of a mission ----------------------------------

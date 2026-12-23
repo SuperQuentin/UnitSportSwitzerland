@@ -2,13 +2,13 @@ using System;
 using System.Collections.Generic;
 using Godot;
 
-namespace UnitSport.Trailer;
+namespace UnitSport.Cinema;
 
 /// <summary>
 /// Where a shot's camera is at a key time: each key's eye and look worked out in this frame's world
 /// space (actor-relative keys move with their actor, world keys follow the floating origin), then a
 /// cubic through them with Catmull-Rom slopes per second, so the move keeps its speed through every
-/// key. The lens eases from key to key; the result is damped by <see cref="Shot.Smooth"/> and never
+/// key. The lens eases from key to key; the result is damped by <see cref="ICameraMove.Smooth"/> and never
 /// goes under the ground.
 /// </summary>
 public sealed class ShotCamera
@@ -19,6 +19,9 @@ public sealed class ShotCamera
     public required Func<int, (Vector3 At, Vector3 Ahead)?> Actor { get; init; }
     /// <summary>An actor's first-person eye and the way its body faces, or null when it rides nothing.</summary>
     public Func<int, (Vector3 Eye, Vector3 Ahead)?> Seat { get; init; } = _ => null;
+
+    /// <summary>The same as <see cref="Actor"/> for someone known by name (<see cref="Pt.Who"/>).</summary>
+    public Func<string, (Vector3 At, Vector3 Ahead)?> Named { get; init; } = _ => null;
 
     /// <summary>A point on a shot's road: (route, arc, right, up), or null while it is not built.</summary>
     public Func<string, Vector3, Vector3?> Road { get; init; } = (_, _) => null;
@@ -34,12 +37,12 @@ public sealed class ShotCamera
     /// <summary>The lowest the eye may go over the surface, m.</summary>
     public float Clearance { get; set; } = 0.5f;
 
-    private readonly Shot _shot;
+    private readonly ICameraMove _shot;
     private readonly Vector3[] _eyes, _looks;
     private Vector3 _eye, _look;
     private bool _primed;
 
-    public ShotCamera(Shot shot)
+    public ShotCamera(ICameraMove shot)
     {
         _shot = shot;
         _eyes = new Vector3[shot.Keys.Count];
@@ -120,7 +123,7 @@ public sealed class ShotCamera
         if (p.World is { } spot) return Place(spot);
         if (p.Route is { } route) return Road(route, p.Offset);
         if (p.Seat) return Seat(p.Actor) is { } seat ? seat.Eye + seat.Ahead * p.Offset.Z + Vector3.Up * p.Offset.Y : null;
-        if (Actor(p.Actor) is not { } frame) return null;
+        if ((p.Who is { } who ? Named(who) : Actor(p.Actor)) is not { } frame) return null;
         var right = frame.Ahead.Cross(Vector3.Up).Normalized();
         return frame.At + right * p.Offset.X + Vector3.Up * p.Offset.Y - frame.Ahead * p.Offset.Z;
     }

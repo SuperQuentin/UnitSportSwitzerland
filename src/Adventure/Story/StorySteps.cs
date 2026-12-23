@@ -1,5 +1,6 @@
 using System;
 using UnitSport.Adventure.Errands;
+using UnitSport.Adventure.Rewards;
 
 namespace UnitSport.Adventure.Story;
 
@@ -18,6 +19,9 @@ public sealed record Chose(long Peer, string Key, string Flag, string Option) : 
 
 /// <summary>A player rode a vehicle of a kind (to a target, when the step names one), seen by the story's 2 Hz check.</summary>
 public sealed record Rode(long Peer, string Key, string Kind, string? TargetId) : AdventureEvent(Peer, Key);
+
+/// <summary>A player of the attempt took an old photo again (#2639): judged by the server from where the body stands.</summary>
+public sealed record Rephotographed(long Peer, string Key, string Photo) : AdventureEvent(Peer, Key);
 
 // ---- the story's steps: seams the later steps of #2393 fill ------------------------------------------------------
 
@@ -100,4 +104,19 @@ public sealed record EscortNpcStep(string Cast, AreaTarget At) : Step
     public override string? Plan => StoryMission.Plan;
     public override bool Matches(AdventureEvent e) => e is Escorted s && s.EntityId == Entity && s.TargetId == At.Id;
     public override string Describe() => $"Bring {StoryRules.CastName(Cast)} to {At.Name}";
+}
+
+/// <summary>
+/// Take an old photo again (#2639, step 5 of #2393): stand where it was taken and frame it the same, with the phone's camera
+/// (its ghost shows within <see cref="Rephoto.GhostRange"/>). The server judges the shot (<c>StoryService.ServeRephoto</c>)
+/// and raises <see cref="Rephotographed"/>; any player of the attempt may take it. The target is where to search
+/// (<see cref="OldPhoto.Hunt"/>), as wide as the ghost reaches: the last steps are the ghost's to show.
+/// </summary>
+public sealed record RephotoStep(OldPhoto Photo) : Step
+{
+    private readonly AreaTarget _search = new("photo " + Photo.Id, Photo.StandE + Photo.Hunt.East, Photo.StandN + Photo.Hunt.North, Rephoto.GhostRange);
+    public override TargetRef? Target => _search;
+    public override string? Plan => StoryMission.Plan;
+    public override bool Matches(AdventureEvent e) => e is Rephotographed r && r.Photo == Photo.Id;
+    public override string Describe() => $"Take the {Photo.Year} photo again: {Photo.Title}";
 }

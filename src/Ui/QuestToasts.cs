@@ -40,9 +40,17 @@ public partial class QuestToasts : CanvasLayer
     private Label _what = null!, _detail = null!;
     private AudioStreamPlayer _player = null!;
     private double _until;
+    /// <summary>One that came while then and now fills the view (#2639): it waits until the player leaves the picture.</summary>
+    private bool _held;
 
     /// <summary>The last toast's two lines (checks).</summary>
     public string Last { get; private set; } = "";
+
+    /// <summary>A toast waits for then and now to be left (checks).</summary>
+    public bool Held => _held;
+
+    /// <summary>A toast is on the screen now (checks).</summary>
+    public bool Showing => !_held && GameClock.Now < _until && !Phone.PhoneController.PictureUp;
 
     public override void _Ready()
     {
@@ -96,20 +104,29 @@ public partial class QuestToasts : CanvasLayer
         _detail.Text = line;
         _detail.Visible = line.Length > 0;
         Last = $"{head} | {line}";
-        _until = GameClock.Now + ShowSeconds;
         _player.Stream = sound;
-        _player.Play();
+        _held = Phone.PhoneController.PictureUp;
+        if (!_held) Present();
         SetProcess(true);
+    }
+
+    private void Present()
+    {
+        _held = false;
+        _until = GameClock.Now + ShowSeconds;
+        _player.Play();
     }
 
     public override void _Process(double delta)
     {
-        bool show = GameClock.Now < _until;
+        bool picture = Phone.PhoneController.PictureUp;
+        if (_held && !picture) Present();
+        bool show = GameClock.Now < _until && !picture;
         var m = _panel.Modulate;
         float want = show ? 1f : 0f;
         if (Mathf.IsEqualApprox(m.A, want))
         {
-            if (!show) SetProcess(false);
+            if (!show && !_held) SetProcess(false);
             return;
         }
         // in over 0.2 s, out over about a second (style-guide 6)

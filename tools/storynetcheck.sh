@@ -2,8 +2,8 @@
 # The story runtime over loopback (#2445, src/Adventure/Story + StoryNetProbe): a dedicated server on the flat fixture with the
 # story's test chain keeps both players' stories. Lea (lead) and Tom (follow, its own user://) form a party and play each case
 # of the co-op table: Lea's Arrival alone; Lea's Lost and found with Tom not there yet (CHF 60, "Count this mission for you
-# too?" accepted, Lea's choice as his flag); Tom's Arrival with Lea past it (helped, the cutscene waiting for both); Night walk
-# at 21:30 (admin /time) with both on it (full credit). Each checked on the peer it reaches. No terrain data needed.
+# too?" accepted, Lea's choice as his flag); Tom's Arrival with Lea past it (helped; the cutscene starts together, Lea skips, Tom sees it through); Night walk
+# at 21:30 (admin /time) with both on it: the old photo (#2639) refused from the wrong place, framing and lens, then taken by Lea (full credit). Each checked on the peer it reaches. No terrain data needed.
 #   GODOT=<exe> [PORT=] tools/storynetcheck.sh
 . "$(dirname "$0")/lib/twoclient.sh" storynet
 PORT=${PORT:-7945}

@@ -33,7 +33,7 @@ public static class Licenses
             "Source: Federal Roads Office FEDRO, cantons, SwitzerlandMobility Foundation"),
         new("OpenStreetMap",
             "Always, in lists the game carries: restaurants, bars, cinemas and other venues, shops, castles, street trees, farm buyers, "
-            + "and the names and cross-checks of shooting ranges. "
+            + "the names and cross-checks of shooting ranges, and the plan of the Blue Fire coaster. "
             + "Optional: one-way streets, lanes, widths, sidewalks and cycleways on roads, when a region is built with the OSM layer; "
             + "ski slopes, when it is built with the pistes layer. "
             + "These lists, and road and slope tiles built with it, are derived databases under the ODbL and are provided on request",

@@ -68,3 +68,4 @@
   stream, each appears on its ground (0.00 m), 0 snaps (#2031 follow-up; main before it showed herds at the camera's
   height that dropped as their leaf landed).
 - **Lost once**: #2035's stale branch reverted all of this on main (124a2b9c0); restored by #2042.
+- No herd inside an aerodrome's boundary (`AirportSite.Boundary`, #2607): `Herds.OnAirfield` leaves it out, the others keep their numbers.

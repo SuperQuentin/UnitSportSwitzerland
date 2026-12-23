@@ -162,12 +162,17 @@ public partial class Handshake : Node
     /// 111 (#2581): World/Flights Clock and Live (the flights' clock with its sky history; a live schedule pack and where the parked aircraft stand).
     /// 112 (#2345): World/NpcTalk's RPCs (RequestModel, RequestOpen, RequestAnswer, RequestLeave, Wrote, Turn, Said, Closed, Told, AskModel):
     /// conversations with errand givers, the server asking a player's own model for the NPC's line and sending the validated turn on.
-    /// 113 (#2342): World/Adventure/Festivals/Furcon TellProgramme (the furry convention's programme: day, Halloween, the items now, the next).
-    /// 114 (#2342 phase 3): FootPlayer.Soaked (a wet fursuit, replicated on change) and Furcon's outdoors: TellSoaked, TellWalk, AskJoinWalk, AskPhoto.
-    /// 115 (#2342 phase 4): Furcon's stage: TellContest, TellShow, AskSignUpRpc, AskCheerRpc (the dance contest and the puppet show), the Rosette items 530-533.
-    /// 116 (#2342 phase 5): Furcon's dealers' den and meet board: TellDen, TellDenResult, AskDenRpc, TellMeets, AskMeetRpc (NPC stalls, player tables, the meet board), the items 534-538, the furcon progress section.
-    /// 117 (#2342): the convention's hotel and hostel: their street doors (1.8 x 2.3 m, only those the plan opens) are computed on both sides; three places more in the meet board's list (an index travels).
-    /// 118 (#2342): AskRegisterRpc at the convention (the con desk).
+    /// 113 (#2585): FootPlayer.CoasterSeat (the train and seat of a coaster's rider, on change).
+    /// 114 (#2622): World/Story's cutscene RPCs (RequestCutReady; CutGo): a player has a cutscene loaded, and when it starts for everyone in the attempt.
+    /// 115 (#2606): World/AirTraffic (AirportsAre: the airports and their stands; Here, Gone: aircraft and airlines; Move, Stand: where they are), its bodies veh_air_*.
+    /// 116 (#2552): World/ConcertService State's mix is a Vector3 (voice, music, the crowd's emoji level), and CueKind.Emoji.
+    /// 117 (#2639): World/Story's old photos (RequestRephoto; TellRephoto): a shot of the story's old photo to the server, and its verdict.
+    /// 118 (#2342): the furry convention, World/Adventure/Festivals/Furcon: TellProgramme (the programme: day, Halloween, the items now, the next);
+    /// FootPlayer.Soaked (a wet fursuit, replicated on change) and the outdoors: TellSoaked, TellWalk, AskJoinWalk, AskPhoto;
+    /// the stage: TellContest, TellShow, AskSignUpRpc, AskCheerRpc (the dance contest and the puppet show), the Rosette items 530-533;
+    /// the dealers' den and meet board: TellDen, TellDenResult, AskDenRpc, TellMeets, AskMeetRpc (NPC stalls, player tables, the meet board), the items 534-538, the furcon progress section;
+    /// the hotel's and hostel's street doors (1.8 x 2.3 m, only those the plan opens), computed on both sides; three places more in the meet board's list (an index travels);
+    /// AskRegisterRpc (the con desk).
     /// 119 (#2342): ConRules 7: the hotel's ballroom is furnished anew (dance floor, DJ booth, loudspeakers) on both sides: a server with the old plan has other solids and seats.
     public const int Protocol = 119;
 

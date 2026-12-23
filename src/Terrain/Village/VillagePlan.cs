@@ -18,7 +18,8 @@ public enum DressKind : byte
     /// <summary>
     /// A mountain village's stepped footpath (#2283): stone steps up one stretch of a steep path, along the piece's +X (uphill),
     /// <see cref="DressItem.Y"/> its foot; <see cref="DressItem.Variant"/> the rise in centimetres and the width in centimetres
-    /// &lt;&lt; 12 (<see cref="VillagePlan.StepsVariant"/>). Not collided: the path's ramp under them is.
+    /// &lt;&lt; 12 (<see cref="VillagePlan.StepsVariant"/>). Not collided: the path's ramp under them is. A door's steps (#2570,
+    /// <see cref="VillagePlan.StepsRamp"/>) have no path under them and collide as their ramp.
     /// </summary>
     Steps,
     /// <summary>
@@ -167,6 +168,9 @@ public static partial class VillagePlan
 
         /// <summary>The plot edges (#2461). Off for a before/after (<c>--noplotedges</c>).</summary>
         public bool Edges { get; init; } = true;
+
+        /// <summary>Every door's way, forecourts, and plot edges closed to their house (#2570). Off for a before/after (<c>--nodoorways</c>).</summary>
+        public bool DoorWays { get; init; } = true;
 
         /// <summary>
         /// Every building's oriented box in plan (index-aligned, null where none): what keeps a building without a plot clear.
@@ -898,6 +902,29 @@ public static partial class VillagePlan
                 best = Math.Min(best, (a + ab * t).DistanceTo(p) - half - (carriageway ? 0f : side));
             }
             return best;
+        }
+
+        /// <summary>
+        /// The nearest point of a street's outer edge (past its pavements and verges; a footpath's own edge), or null with none
+        /// within reach (<see cref="Reach"/> of its edge).
+        /// </summary>
+        public Vector2? Nearest(Vector2 p)
+        {
+            var list = _cells[Cl(p.Y / Cell) * N + Cl(p.X / Cell)];
+            if (list == null) return null;
+            float best = Reach;
+            Vector2? at = null;
+            foreach (var (a, b, half, side) in list)
+            {
+                var ab = b - a;
+                float t = ab.LengthSquared() < 1e-6f ? 0 : Mathf.Clamp((p - a).Dot(ab) / ab.LengthSquared(), 0, 1);
+                var on = a + ab * t;
+                float d = on.DistanceTo(p), edge = d - half - side;
+                if (edge >= best || d < 1e-4f) continue;
+                best = edge;
+                at = on + (p - on) / d * (half + side);
+            }
+            return at;
         }
 
         /// <summary>The direction of the nearest carriageway piece (either way along it), or null with none within reach.</summary>

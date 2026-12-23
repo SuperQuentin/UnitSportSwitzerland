@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using UnitSport.Audio.Cd.Lyrics;
 
 namespace UnitSport.Audio.Cd;
 
@@ -23,8 +24,10 @@ public enum MusicStyle { Pop = 0, Rock = 1, Electronic = 2, HipHop = 3, Chill = 
 /// <param name="Energy">0..1, loudness of the track overall.</param>
 /// <param name="Source">Where a CD the game burns itself comes from (<see cref="CdLibrary.RatBeatSource"/>), else empty.</param>
 /// <param name="Analysis">Envelope, downbeat and sections (#725); null on a CD burnt before it, until the backfill.</param>
+/// <param name="Lyrics">What its words lean to, when (#2552); null until scored, or with no lyric models where it was burnt.</param>
 public sealed record CdInfo(int Id, string Title, float Duration, float Bpm, float BeatOffset, MusicStyle Style, float Energy,
-    string Source = "", [property: JsonPropertyName("analysis")] CdAnalysis? Analysis = null)
+    string Source = "", [property: JsonPropertyName("analysis")] CdAnalysis? Analysis = null,
+    [property: JsonPropertyName("lyrics"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] LyricTimeline? Lyrics = null)
 {
     internal static readonly JsonSerializerOptions Json = new()
     {
@@ -52,6 +55,11 @@ public sealed record CdInfo(int Id, string Title, float Duration, float Bpm, flo
             ["offset"] = BeatOffset, ["style"] = (int)Style, ["energy"] = Energy, ["source"] = Source,
         };
         if (Analysis != null) d["analysis"] = Analysis.ToDict();
+        if (Lyrics != null)
+        {
+            var (t0, t1, kind, level) = LyricWire.Pack(Lyrics.Events);
+            d["lyrics"] = new Godot.Collections.Dictionary { ["t0"] = t0, ["t1"] = t1, ["kind"] = kind, ["level"] = level };
+        }
         return d;
     }
 
@@ -60,7 +68,17 @@ public sealed record CdInfo(int Id, string Title, float Duration, float Bpm, flo
         d["offset"].AsSingle(), (MusicStyle)d["style"].AsInt32(), d["energy"].AsSingle(),
         d.TryGetValue("source", out var source) ? source.AsString() : "",
         d.TryGetValue("analysis", out var a) && a.VariantType == Godot.Variant.Type.Dictionary
-            ? CdAnalysis.FromDict(a.AsGodotDictionary()) : null);
+            ? CdAnalysis.FromDict(a.AsGodotDictionary()) : null,
+        d.TryGetValue("lyrics", out var l) && l.VariantType == Godot.Variant.Type.Dictionary
+            ? LyricsFromDict(l.AsGodotDictionary()) : null);
+
+    private static LyricTimeline? LyricsFromDict(Godot.Collections.Dictionary d) =>
+        d.TryGetValue("t0", out var t0) && t0.VariantType == Godot.Variant.Type.PackedFloat32Array
+        && d.TryGetValue("t1", out var t1) && t1.VariantType == Godot.Variant.Type.PackedFloat32Array
+        && d.TryGetValue("kind", out var kind) && kind.VariantType == Godot.Variant.Type.PackedByteArray
+        && d.TryGetValue("level", out var level) && level.VariantType == Godot.Variant.Type.PackedByteArray
+            ? LyricWire.Unpack(t0.AsFloat32Array(), t1.AsFloat32Array(), kind.AsByteArray(), level.AsByteArray())
+            : null;
 
     /// <summary>One line for the UI and the logs: "Title · 128 bpm · Electronic · 3:42".</summary>
     public string Describe() =>

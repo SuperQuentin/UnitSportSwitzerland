@@ -21,11 +21,13 @@ namespace UnitSport.Tools.Preprocessor;
 ///
 /// <code>
 /// --cube-roads --cube-out REGION --tlm GPKG [--route-keys SQLITE] [--cover-overrides JSON] [--cube-bdtopo]
-///   [--cube-osm PBF [--cube-osm-rules PROFILE]] [--cube-box minE,minN,maxE,maxN] [--cube-temp DIR] [--jobs N]
+///   [--cube-osm PBF [--cube-osm-rules PROFILE] [--cube-geo-box S,W,N,E]] [--cube-box minE,minN,maxE,maxN] [--cube-temp DIR] [--jobs N]
 /// </code>
 /// <c>--cube-osm</c> (#2217, a region with no swissTLM3D: Ontario) takes the roads and tracks from OpenStreetMap
 /// (<see cref="OsmRoads"/>), each way its own overlay row, and writes the region's OSM files into the temporary folder
-/// for the network stage.
+/// for the network stage. Without <c>--tlm</c> its surface car parks (<see cref="OsmParking"/>, #2650) are the raw lots too; the areas are
+/// read over <c>--cube-geo-box</c>, the buildings and cover stages' box, so that the three share one cached read of the extract
+/// (without it, over the leaves' own box, which costs a read).
 /// </summary>
 public static class CubeRoadStage
 {
@@ -47,6 +49,7 @@ public static class CubeRoadStage
         (double MinE, double MinN, double MaxE, double MaxN)? box = null;
         bool bdtopo = false;
         string? osmPbf = null;
+        (double S, double W, double N, double E)? geoBox = null;
         RulesProfile? osmRules = null;
         int jobs = Math.Max(1, Environment.ProcessorCount / 2);
         for (int i = 0; i < args.Count; i++)
@@ -72,6 +75,11 @@ public static class CubeRoadStage
                     break;
                 }
                 case "--jobs": jobs = int.Parse(args[++i], CultureInfo.InvariantCulture); break;   // the PBF read's threads; one frame at a time
+                case "--cube-geo-box":
+                    var g = args[++i].Split(',').Select(s => double.Parse(s, CultureInfo.InvariantCulture)).ToArray();
+                    if (g.Length != 4) { Console.Error.WriteLine("--cube-geo-box S,W,N,E (degrees)"); return 2; }
+                    geoBox = (g[0], g[1], g[2], g[3]);
+                    break;
                 case "--cube-box":
                     var v = args[++i].Split(',').Select(s => double.Parse(s, CultureInfo.InvariantCulture)).ToArray();
                     if (v.Length != 4) { Console.Error.WriteLine("--cube-box minE,minN,maxE,maxN (LV95 m)"); return 2; }
@@ -93,6 +101,17 @@ public static class CubeRoadStage
         var driver = new FrameDriver(wanted, MarginM, heights.SeaLevel, heights.FrameLevel);
         // without swissTLM3D (France alone, Brest) only BD TOPO's roads are written
         var extractor = tlm != null ? new RoadExtractor(tlm, routeKeys) : osmPbf != null ? new RoadExtractor() : null;
+        List<OsmAreas.Area>? osmLots = null;
+        if (osmPbf != null && tlm == null)
+        {
+            var b = geoBox ?? LatLonBox(wanted, 0);
+            OsmAreas.Data? areas = OsmAreas.Load(osmPbf, (b.S - OsmAreas.MarginDeg, b.W - OsmAreas.MarginDeg, b.N + OsmAreas.MarginDeg, b.E + OsmAreas.MarginDeg),
+                Path.Combine(temp, "osm"), jobs);
+            osmLots = OsmParking.SurfaceLots(areas.Areas);
+            Console.WriteLine($"  OSM car parks: {osmLots.Count:N0} surface lots of {areas.Areas.Count(a => a.Tag("amenity") == "parking"):N0} parking areas");
+            areas = null;
+            GC.Collect();   // two reads of the extract follow each other: the first one's buffers go before the second's come
+        }
         // OSM's roads (#2217): read once over the leaves and the frames' margin, the region's files into the temp folder
         OsmRoads.Region? osm = null;
         if (osmPbf != null)
@@ -142,8 +161,9 @@ public static class CubeRoadStage
                 frenchSkipped += stats.Skipped;
             }
 
-            var parking = tlm != null ? new ParkingAreaExtractor<CubeKey>(tlm, space, ParkingReadM) : null;
+            var parking = tlm != null || osmLots != null ? new ParkingAreaExtractor<CubeKey>(tlm, space, ParkingReadM) : null;
             parking?.Extract(overrides);
+            if (osmLots != null) parking?.ExtractOsm(osmLots);
 
             var raw = new Dictionary<CubeKey, List<LeafSection>>();
             var holes = new Dictionary<CubeKey, List<LeafSection>>();
