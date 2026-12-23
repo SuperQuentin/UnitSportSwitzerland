@@ -26,6 +26,12 @@ the terminal's plan ([[airport-terminals]]), the flights ([[airport-flights]]) a
 
 - **`AirportInfoNode`** (client) gives each standing terminal a `TerminalInfo`, a child of its building. The signs are worked out
   and set on a worker, merged per 40 m; boards are looked at one every 50 ms within 55 m of the camera.
+- **`InfoPanels`** hangs the boards and signs once their size is known: a sign that would cut into another panel or a board, or hang
+  right before one, moves to the nearest free place, 1.5 m at most. A name over a door gives way to any panel it would cross; a gate's
+  number is moved instead. A sign needs 0.95 m of room (`WayPlan.Narrowest`), less leaves its letters too small.
+- **Boards stay under their ceiling**: `TerminalPlanner.Table` looks nearer to and further from the door for a place where no shop's
+  lower ceiling reaches under the board; where all of it is low, the board is smaller and lower.
+- A newer network's terminal has the name of the one it replaces: keep what belongs to a terminal by its plan, never by its key.
 - **`InfoMesh`**: solid shapes and glyph quads from `ShopSignAtlas` (`shaders/airport_info.gdshader`). A sign that does not fit loses
   its minutes, then its English, then size. `InfoLayout.TooLong` lists what was shrunk past reading; the check wants none.
 - **`AirportVoice`**: an announcement (chime and babble, `AirportSounds`) is made on a worker 25 s before it is due and played from
@@ -35,7 +41,7 @@ the terminal's plan ([[airport-terminals]]), the flights ([[airport-flights]]) a
 ## Checks
 
 - `tools/TerminalPlans` with `PLANS_SIGNS=1` prints each plan's signs and lost trips (`2`: every sign).
-- `--world flat --airportinfo [outline.txt]`: trips from the signs alone, a day of boards that fit, boards not drawn again
+- `--world flat --airportinfo [outline.txt]`: trips from the signs alone, a day of boards that fit, no panel cutting into another, boards not drawn again
   for nothing, one announcement with its captions. `--airportinfoshots DIR` takes pictures, `--airportinfoperf` measures.
 - `tools/terminalnetcheck.sh`: the server and both clients write a hash of all boards and announcements at the same instants
   (`--infoboardlog`); they must be equal.

@@ -18,7 +18,8 @@ public partial class AirportVoice : Node3D
 
     private readonly AudioStreamPlayer3D[] _players = new AudioStreamPlayer3D[Speakers];
     private readonly Vector3[] _nearest = new Vector3[Speakers];
-    private readonly Dictionary<string, Announcer> _announcers = [];
+    // (by the plan: a newer network's terminal has the name of the one it replaces)
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<TerminalPlan, Announcer> _announcers = [];
     private readonly Dictionary<string, Task<float[]>> _made = [];
     private AirportCaption _caption = null!;
     private Announcement? _on;
@@ -39,7 +40,11 @@ public partial class AirportVoice : Node3D
         AddChild(_caption = new AirportCaption());
     }
 
-    private Announcer Of(TerminalInfo info) => _announcers.TryGetValue(info.Plan.Key, out var a) ? a : _announcers[info.Plan.Key] = new Announcer(info.Setting.Languages, info.Place);
+    private Announcer Of(TerminalInfo info)
+    {
+        if (!_announcers.TryGetValue(info.Plan, out var a)) _announcers.Add(info.Plan, a = new Announcer(info.Setting.Languages, info.Place));
+        return a;
+    }
 
     /// <param name="info">The terminal the listener is in, null in none.</param>
     public void Listen(TerminalInfo? info, Vector3 ears)
