@@ -9,6 +9,12 @@ public enum StageMove : byte
 {
     /// <summary>The song's own dance move (<c>DancePick</c>), as before.</summary>
     Dance,
+    // what performers do on a stage: walking or standing (the free hand, the microphone in the other)
+    Strut, HeadNodGroove, PointOut, ReachUp, ArmSweep, HandToHeart, OverheadWave, OverheadClap, MicToCrowd, Conduct, LookToBand,
+    // standing only
+    StepTouch, Grapevine, LeanToCrowd, CrouchToCrowd, KneelBallad, SpinTurn, JumpOnDrop, Bow,
+    // standing only, the dance's own moves
+    StarJump, SpinJump, KneeSlide, Pogo, Moonwalk,
 }
 
 /// <summary>
