@@ -1361,6 +1361,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         if (Player.HoldCheck.Requested) AddChild(new Player.HoldCheck(() => LocalPlayer));
         if (Player.AirstairsCheck.Requested) AddChild(new Player.AirstairsCheck(() => LocalPlayer));
         if (World.AirportCheck.Requested) AddChild(new World.AirportCheck(() => LocalPlayer));
+        if (Airports.Airfield.AirfieldCheck.Requested) AddChild(new Airports.Airfield.AirfieldCheck(() => LocalPlayer, () => Ground));
 
         // The inventory is this machine's, not the player node's: it outlives a respawn or a
         // reconnect, and the player it acts on is resolved per frame like the picker's. One save per

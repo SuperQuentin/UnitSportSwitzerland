@@ -161,6 +161,8 @@ public partial class AirfieldStanding : Node3D
 
     private float _from = 270, _speed = 5;
 
+    public (float From, float Speed) Wind => (_from, _speed);
+
     /// <summary>The wind the windsocks stand in: where it comes from, degrees, and its speed, m/s.</summary>
     public void Blow(float fromDeg, float speed)
     {
@@ -180,6 +182,8 @@ public partial class AirfieldStanding : Node3D
         _barsOff[bar / 32] = now;
         _lights?.SetShaderParameter("bars_off", _barsOff);
     }
+
+    public bool StopBarLit(int bar) => (_barsOff[bar / 32] >> (bar % 32) & 1) == 0;
 
     // ---- floodlights that light things ----
 
