@@ -24,6 +24,8 @@ public static class UiMotion
     public const float PopSeconds = 0.24f;
     public const float SlideSeconds = 0.12f;
     public const float StaggerStep = 0.02f;
+    /// <summary>The phone's hologram is built up by a scan line in this time (#1827, M07); Reduce motion fades it in <see cref="ReducedSeconds"/>.</summary>
+    public const float HologramSeconds = 0.22f;
     /// <summary>The plain fade ReduceMotion and VR use for every call that fades.</summary>
     public const float ReducedSeconds = 0.10f;
 

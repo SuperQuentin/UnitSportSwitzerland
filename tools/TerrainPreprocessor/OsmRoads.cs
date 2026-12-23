@@ -91,12 +91,15 @@ public static partial class OsmRoads
         public int Divided, Bridges, Tunnels;
         /// <summary>What <see cref="MergeDualCarriageways"/> did (#2439).</summary>
         public DualStats Dual { get; } = new();
+        public TurnLaneStats TurnLanes { get; } = new();
     }
 
     private static readonly HashSet<string> ExtraWayKeys =
     [
         "bridge", "tunnel", "layer", "surface", "motorroad", "service", "footway", "access", "motor_vehicle", "maxspeed:type",
         "bicycle", "embedded", "name", "covered",
+        // a two-way left-turn lane (#2516)
+        "lanes:both_ways", "turn:lanes:both_ways", "centre_turn_lane", "center_turn_lane",
     ];
 
     /// <summary>
@@ -605,6 +608,13 @@ public static partial class OsmRoads
             string fallback = OsmSpeed.Default(region.Rules, ways[i].Tags.GetValueOrDefault("maxspeed:type"), ways[i].Tags.GetValueOrDefault("highway"));
             if (row.MaxSpeedFwd == "") row = row with { MaxSpeedFwd = fallback };
             if (row.MaxSpeedBwd == "") row = row with { MaxSpeedBwd = fallback };
+            // a two-way left-turn lane down the middle (#2516, Ontario): its explicit section in the profile column
+            if (TurnLaneSection(region.Roads[i], region.Rules) is { } turn)
+            {
+                row = row with { Profile = turn.Text };
+                region.TurnLanes.Ways++;
+                region.TurnLanes.Metres += region.Roads[i].Length;
+            }
             rows.Add(row);
         }
         rows.Sort((a, b) => { int c = string.CompareOrdinal(a.Uuid, b.Uuid); return c != 0 ? c : a.Part != b.Part ? a.Part.CompareTo(b.Part) : a.From.CompareTo(b.From); });
@@ -653,6 +663,7 @@ public static partial class OsmRoads
             .Append(string.Join(", ", region.Roads.GroupBy(p => p.Cls).OrderBy(g => g.Key).Select(g => string.Create(inv, $"{g.Key} {g.Count()} ({g.Sum(p => p.Length) / 1000:N1} km)"))))
             .Append('\n');
         sb.Append(region.Dual.Format());
+        sb.Append(region.TurnLanes.Format());
         sb.Append("  divided by highway: ").Append(string.Join(", ", region.Roads.Where(p => (p.Flags & RoadFlags.Divided) != 0)
             .GroupBy(p => p.Tags.GetValueOrDefault("highway", "")).OrderBy(g => g.Key, StringComparer.Ordinal).Select(g => $"{g.Key} {g.Count()}"))).Append('\n');
         sb.Append(inv, $"  divided carriageways {region.Divided:N0}, bridges {region.Bridges:N0}, tunnels {region.Tunnels:N0}; one-way parts {region.Roads.Count(p => p.Attr.OneWay != 0):N0}\n");
@@ -751,7 +762,12 @@ public static partial class OsmRoads
         Way(16, dualTags("Wonder"), (712, 1200, 1007), (704, 1007, 1007), (703, 993, 1007), (713, 800, 1007));
         Way(17, dualTags("South"), (720, 993, 800), (701, 993, 993), (703, 993, 1007), (721, 993, 1200));
         Way(18, dualTags("South"), (722, 1007, 1200), (704, 1007, 1007), (702, 1007, 993), (723, 1007, 800));
-        var (lat1, lon1) = plane.ToLatLon(1300, 1300);
+        // two-way left-turn lanes (#2516): one tagged with its split, one tagged with lanes alone, none untagged on five lanes or four
+        Way(19, T("highway", "secondary", "lanes", "5", "lanes:both_ways", "1", "sidewalk", "both"), (801, 1500, 0), (802, 1700, 0));
+        Way(20, T("highway", "secondary", "lanes", "6", "lanes:forward", "2", "lanes:backward", "3", "turn:lanes:both_ways", "left"), (803, 1500, 100), (804, 1700, 100));
+        Way(21, T("highway", "secondary", "lanes", "4"), (805, 1500, 200), (806, 1700, 200));
+        Way(22, T("highway", "secondary", "lanes", "5"), (807, 1500, 300), (808, 1700, 300));
+        var (lat1, lon1) = plane.ToLatLon(1800, 1300);
         var region = new Region
         {
             Pbf = "selfcheck.osm.pbf", Crs = "tm:43,-81,1,0,0:wgs84", Plane = plane, Box = (lat0, lon0, lat1, lon1), Roads = roads, Rails = [],
@@ -822,6 +838,14 @@ public static partial class OsmRoads
             Expect(mergedRow?.OneWay == "0" && mergedRow.Explicit?.Text == x.Text && mergedRow.TurnLanesBwd.Length == 3 && mergedRow.TurnLanesFwd.Length == 0,
                 $"the merged road's overlay row: two-way, its section, the westbound turn lanes backward ({mergedRow?.OneWay} {mergedRow?.Explicit} {mergedRow?.TurnLanesBwd.Length})");
             Expect(overlay.Best("w11", 0, 0, 200)?.Busway == true, "the overlay's busway row, read as bus-only (#2317)");
+            static string Turn(UnitSport.Tools.RoadGen.Import.OsmOverlayReader.Row? r) => r?.Explicit is { } e
+                ? $"{e.LanesBackward}|{e.Strips.Count(k => k.Kind == StripKind.TurnLane)}|{e.LanesForward}" : "none";
+            var (inferred, tagged, four, residential) = (overlay.Best("w19", 0, 0, 200), overlay.Best("w20", 0, 0, 200), overlay.Best("w21", 0, 0, 200), overlay.Best("w22", 0, 0, 200));
+            Expect(Turn(inferred) == "2|1|2" && inferred!.Explicit!.Strips.Any(k => k.Kind == StripKind.Sidewalk),
+                $"lanes:both_ways=1 on five lanes, no split: two each way and the centre lane, the sidewalks kept (#2516; {Turn(inferred)} {inferred?.Explicit})");
+            Expect(Turn(tagged) == "3|1|2", $"turn:lanes:both_ways=left: the tagged split around the centre lane ({Turn(tagged)})");
+            Expect(Turn(four) == "none" && Turn(residential) == "none", $"no centre lane where OSM tags none, on four lanes or five ({Turn(four)}, {Turn(residential)})");
+            Expect(region.TurnLanes.Ways == 2, $"two tagged ways ({region.TurnLanes.Ways})");
         }
         finally { if (Directory.Exists(dir)) Directory.Delete(dir, true); }
 

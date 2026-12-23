@@ -191,6 +191,7 @@ The user: "ontario should be added as a region in the roads test world". `Signal
 | ON-J31-median-arterial | 2914500,1328500 | a 2+2 arterial with a 4 m raised median (one road, as #2443 merges London's) across a street | 60 s |
 | ON-J32-red-bus-lane | 2915500,1327500 | a kerb-side bus lane eastbound (`busRight: +`) | the red bus lane, the buses' group |
 | ON-J33-two-left-lanes | 2915500,1328500 | a 4+4 arterial with two left lanes each way across a 3+3 one | the only guide lines Ontario paints through a junction; dual lefts, 83 s |
+| ON-J34-turn-lane | 2913500,1327400 | a 2+2 stroad with a two-way left-turn lane across a 2-lane street (#2516) | the centre lane is each approach's left pocket; its yellow pair (broken on its side) and arrow pairs |
 
 ## On cube leaves (#1647, G2 C7)
 
