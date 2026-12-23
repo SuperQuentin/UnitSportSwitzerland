@@ -333,6 +333,21 @@ public partial class FurconInsideProbe : Node
                 if (l.Furniture.Any(p => p.Floor == s.Floor && p.H > 0.3f && Math.Abs(p.X - at.X) < (p.Turns % 2 == 0 ? p.W : p.D) / 2 + 0.3f && Math.Abs(p.Z - at.Y) < (p.Turns % 2 == 0 ? p.D : p.W) / 2 + 0.3f)) wrong.Add($"{s.Place}: the {who} stands in a piece");
             }
         }
+        // the bar's spot is a metre before its front edge, whichever way it is turned (its W and D are its own): asked for all four, the real hotel has it turned 2
+        if (ConPlaces.Of(l).Any(s => s.Place == "bar"))
+        {
+            var bar = l.Furniture.First(p => p.Type == FurnitureType.BarCounter && l.Floors[p.Floor].Rooms.First(r => r.Holds(p.X, p.Z)).Type == RoomType.ConBar);
+            int turns = bar.Turns;
+            var off = new float[4];
+            for (int t = 0; t < 4; t++)
+            {
+                bar.Turns = t;
+                var at = ConPlaces.Of(l).First(s => s.Place == "bar");
+                off[t] = (new Vector2(at.X, at.Z) - new Vector2(bar.X, bar.Z)).Dot(new Vector2(MathF.Sin(t * MathF.PI / 2), MathF.Cos(t * MathF.PI / 2))) - bar.D / 2;
+            }
+            bar.Turns = turns;
+            Check(off.All(o => Math.Abs(o - 1) < 0.05f), FormattableString.Invariant($"{what}: the bar ({bar.W:F1} x {bar.D:F1} m, turned {turns}) is ordered at 1 m from its front edge, turned any way ({off[0]:F2}, {off[1]:F2}, {off[2]:F2}, {off[3]:F2})"));
+        }
         Check(wrong.Count == 0, $"{what}: at the den's {n} desks the dealer stands behind and the customer before{(wrong.Count == 0 ? "" : ": " + string.Join("; ", wrong.Take(6)))}");
     }
 
