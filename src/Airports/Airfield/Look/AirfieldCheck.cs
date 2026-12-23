@@ -113,9 +113,17 @@ public partial class AirfieldCheck(Func<Player.FootPlayer?> player, Func<IWorldG
         }
 
         // ---- the wind ----
-        var wind = AirLift.WindOf(AirLiftField.Terrain.DayAt(ClockSync.SimNow));
+        var wind = AirLiftField.WindNow;
         bool blows = await Until(() => Mathf.IsEqualApprox(field.Wind.Speed, wind.Speed) && Mathf.IsEqualApprox(field.Wind.From, wind.FromBearingDeg), 5);
         Expect(made.Windsocks.Count > 0 && blows, $"{made.Windsocks.Count} windsocks in a wind from {wind.FromBearingDeg:F0} at {wind.Speed:F1} m/s");
+        // at another speed: the day is still the world clock's own, and the windsocks turn with it (#2643)
+        double was = SimClock.Scale;
+        SimClock.Schedule(8, ClockSync.ServerNow);
+        await Until(() => SimClock.Scale == 8 && !SimClock.HasPending, 10);
+        blows = await Until(() => AirLiftField.DayNow == (long)Math.Floor(WorldClock.EnvNow / 86400) && Mathf.IsEqualApprox(field.Wind.From, AirLiftField.WindNow.FromBearingDeg)
+            && Mathf.IsEqualApprox(field.Wind.Speed, AirLiftField.WindNow.Speed), 5);
+        Expect(blows, $"at 8x too: day {AirLiftField.DayNow} of the world clock's {WorldClock.EnvNow / 86400:F2}, windsocks from {field.Wind.From:F0}, the air from {AirLiftField.WindNow.FromBearingDeg:F0}");
+        SimClock.Schedule(was, ClockSync.ServerNow);
         Expect(made.Towers.Count > 0 && made.FireStations.Count > 0, $"{made.Towers.Count} tower, {made.FireStations.Count} fire station");
     }
 
