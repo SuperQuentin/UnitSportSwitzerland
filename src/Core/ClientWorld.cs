@@ -1537,6 +1537,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         if (World.LocalTimeNetProbe.Role != null) AddChild(new World.LocalTimeNetProbe(items));   // #1801
         if (World.Ropeways.LiftNetProbe.Role != null) AddChild(new World.Ropeways.LiftNetProbe(items));
         if (World.Coasters.CoasterProbe.Requested) AddChild(new World.Coasters.CoasterProbe(items));   // #2585
+        if (Airports.Terminal.JetBridgeProbe.Role != null) AddChild(new Airports.Terminal.JetBridgeProbe(items));
         if (Airports.Terminal.TerminalNetProbe.Role != null) AddChild(new Airports.Terminal.TerminalNetProbe(items));
         if (Airports.Landside.LandsideNetProbe.Role != null) AddChild(new Airports.Landside.LandsideNetProbe(items));
         if (SpeedNetProbe.Role != null) AddChild(new SpeedNetProbe(items));

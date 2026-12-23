@@ -53,6 +53,7 @@ public partial class TerminalBuilding : Node3D
 
     public TerminalShape Shape => _shape;
     public IReadOnlyList<TerminalLift> Lifts => _lifts;
+    public JetBridges Bridges { get; } = new();
     public int Drawn { get; private set; }
     public int Working { get; private set; }
 
@@ -81,6 +82,9 @@ public partial class TerminalBuilding : Node3D
                 node._lifts.Add(lift);
                 node.AddChild(lift);
             }
+        if (!solidOnly && shape.Bridges.Count > 0) node._liftLook ??= Lit(TerminalLights.Even, -1000);
+        node.AddChild(node.Bridges);
+        node._toBridge = new Queue<UnitSport.Airports.Bridges.SiteBridges.Built>(shape.Bridges);
         node.SetNotifyTransform(true);
         return node;
     }
@@ -95,11 +99,17 @@ public partial class TerminalBuilding : Node3D
         : Task.Factory.StartNew(work, CancellationToken.None, TaskCreationOptions.DenyChildAttach, Threads.Value);
 
     /// <summary>The plan made ready and its outside meshed: a second or so, for a worker thread.</summary>
-    public static (TerminalShape Shape, InteriorMeshBuilder.TerminalShellMesh Shell) Prepare(TerminalPlan plan)
+    public static (TerminalShape Shape, InteriorMeshBuilder.TerminalShellMesh Shell) Prepare(TerminalPlan plan, IReadOnlyList<UnitSport.Airports.Bridges.SiteBridges.Built>? bridges = null)
     {
-        var shape = new TerminalShape(plan);
+        var shape = new TerminalShape(plan) { Bridges = bridges ?? [] };
         return (shape, InteriorMeshBuilder.TerminalShell(shape));
     }
+
+    // its bridges still to stand, one a frame
+    private Queue<UnitSport.Airports.Bridges.SiteBridges.Built> _toBridge = [];
+
+    /// <summary>The look of what moves inside a terminal, lit evenly: a cabin's, a bridge's.</summary>
+    internal static ShaderMaterial EvenLook() => Lit(TerminalLights.Even, -1000);
 
     private static ShaderMaterial Lit(float[] lights, float floor)
     {
@@ -151,6 +161,8 @@ public partial class TerminalBuilding : Node3D
         float moved = _eyes[0].DistanceTo(_lastEye);
         bool fast = !SolidOnly && moved > FastMs * (float)delta;
         _lastEye = _eyes[0];
+        if (_toBridge.TryDequeue(out var bridge)) Bridges.Add(JetBridge.Create(bridge, null, _liftLook, SolidOnly));
+        Bridges.Near(_eyes);
         // what is ready is made in pieces while the frame's budget lasts, one at least; at most two sections on the workers,
         // the nearest first
         _clock.Restart();

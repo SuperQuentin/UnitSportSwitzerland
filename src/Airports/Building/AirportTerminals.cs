@@ -213,10 +213,11 @@ public partial class AirportTerminals : Node3D, IOriginContainer, IOriginShiftAw
             var building = TerminalBuilding.Create(made.Shape, made.Shell, _solidOnly);
             building.Name = p.Key;
             building.Eyes = _eyes;
+            building.Bridges.Frame = _origin;
             AddChild(building);
             building.GlobalTransform = Transform(p, made.Shape.Plan);
             (_standing[p.Key], _stood[p.Key]) = (building, p);
-            GD.Print($"[terminals] {p.Key} stands: {made.Shape.Plan.Outline.Area:F0} m2, {made.Shape.Plan.Gates.Count} gates, plan {made.Shape.Plan.Fingerprint():x16}{(_solidOnly ? ", solid only" : "")}");
+            GD.Print($"[terminals] {p.Key} stands: {made.Shape.Plan.Outline.Area:F0} m2, {made.Shape.Plan.Gates.Count} gates, {made.Shape.Bridges.Count} jet bridges, plan {made.Shape.Plan.Fingerprint():x16}{(_solidOnly ? ", solid only" : "")}");
         }
         // what a newer network no longer has, and the ground it had laid
         foreach (var key in _stood.Keys) if (!IsKnown(key)) Leave(key);
@@ -242,7 +243,7 @@ public partial class AirportTerminals : Node3D, IOriginContainer, IOriginShiftAw
     {
         try
         {
-            if (TerminalPlanner.Plan(p.Input, out string why) is { } plan) return TerminalBuilding.Prepare(plan);
+            if (TerminalPlanner.Plan(p.Input, out string why) is { } plan) return TerminalBuilding.Prepare(plan, UnitSport.Airports.Bridges.SiteBridges.Of(p, plan));
             GD.Print($"[terminals] {p.Key} keeps its own building: {why}");
         }
         catch (Exception e) { GD.PushError($"[terminals] {p.Key}: {e}"); }

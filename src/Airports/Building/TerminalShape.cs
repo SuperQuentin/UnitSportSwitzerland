@@ -33,6 +33,15 @@ public sealed class TerminalShape
     public const float Inset = InteriorGenerator.WallInset;
 
     public TerminalPlan Plan { get; }
+    /// <summary>Its jet bridges (#424), each with the door that slides aside to it; none where the plan stands by itself.</summary>
+    public IReadOnlyList<UnitSport.Airports.Bridges.SiteBridges.Built> Bridges { get; init; } = [];
+    /// <summary>Whether a door leads into a bridge, which has its leaves.</summary>
+    public bool Bridged(int door)
+    {
+        foreach (var b in Bridges) if (b.Bridge.Door == door) return true;
+        return false;
+    }
+
     public IReadOnlyList<WallPiece> Walls { get; }
     public IReadOnlyList<TerminalTile> Tiles { get; }
     private readonly Dictionary<TerminalTile, List<WallPiece>> _wallsOf = [];

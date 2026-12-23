@@ -45,10 +45,18 @@ public sealed class SiteBridges
             bool any = false;
             foreach (var s in place.Input.Stands) any |= s.Contact && site.JetBridges.Exists(b => b.Stand == s.Ref);
             if (!any || TerminalPlanner.Plan(place.Input, out _) is not { } plan) continue;
-            foreach (var b in BridgeRule.Of(place, plan))
-                if (site.Stands.Find(s => s.Id == b.Stand) is { } stand) all.TryAdd(b.Stand, new Built(place, plan, b, stand));
+            foreach (var b in Of(place, plan)) all.TryAdd(b.Stand.Id, b);
         }
         return new SiteBridges(all);
+    }
+
+    /// <summary>One terminal's.</summary>
+    public static List<Built> Of(TerminalPlace place, TerminalPlan plan)
+    {
+        var all = new List<Built>();
+        foreach (var b in BridgeRule.Of(place, plan))
+            if (place.Site.Stands.Find(s => s.Id == b.Stand) is { } stand) all.Add(new Built(place, plan, b, stand));
+        return all;
     }
 
     /// <summary>How long the bridge of a stand takes to an aircraft's door, s; null when there is none, or it cannot reach it.</summary>

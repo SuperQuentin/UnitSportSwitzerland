@@ -216,7 +216,7 @@ public static partial class InteriorMeshBuilder
             foreach (var c in w.Cuts)
             {
                 float lo = y0 + c.Bottom, hi = Math.Min(top, y0 + c.Top);
-                bool shut = c.Kind == WallCutKind.Door && plan.Doors[c.Door].Kind is DoorKind.Gate or DoorKind.Apron;
+                bool shut = c.Kind == WallCutKind.Door && plan.Doors[c.Door].Kind is DoorKind.Gate or DoorKind.Apron && !shape.Bridged(c.Door);
                 if (c.Kind == WallCutKind.Door && !shut) continue;
                 Pane(s, glass, Map, c.U0, c.U1, lo, hi, t, shut);
             }
