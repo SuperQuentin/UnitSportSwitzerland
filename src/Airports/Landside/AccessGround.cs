@@ -44,6 +44,8 @@ public sealed class AccessGround
     public int W { get; }
     public int H { get; }
     private readonly AccessSurface[] _cells;
+    /// <summary>What a step onto each cell costs, 0 for never; worked out when first asked for, and again after the ground was changed.</summary>
+    private int[]? _price;
 
     public AccessGround(SitePoint min, SitePoint max)
     {
@@ -67,6 +69,7 @@ public sealed class AccessGround
     /// <summary>Every cell whose middle lies in the ring, and not in a hole.</summary>
     public void Fill(IReadOnlyList<SitePoint> ring, AccessSurface s, IReadOnlyList<List<SitePoint>>? holes = null)
     {
+        _price = null;
         if (ring.Count < 3) return;
         int y0 = Math.Max(0, (int)Math.Floor(ring.Min(p => p.Y) - Y0)), y1 = Math.Min(H - 1, (int)Math.Ceiling(ring.Max(p => p.Y) - Y0));
         var cuts = new List<double>();
@@ -95,6 +98,7 @@ public sealed class AccessGround
     /// <summary>A band along a line, <paramref name="from"/> to <paramref name="to"/> metres to its right (negative: left).</summary>
     public void Band(IReadOnlyList<SitePoint> line, double from, double to, AccessSurface s, Func<AccessSurface, bool>? over = null)
     {
+        _price = null;
         for (int i = 1; i < line.Count; i++)
         {
             var (a, b) = (line[i - 1], line[i]);
@@ -123,6 +127,7 @@ public sealed class AccessGround
     /// <summary>A round thing in the way: a trunk, a pole.</summary>
     public void Dot(SitePoint at, double radius, AccessSurface s)
     {
+        _price = null;
         for (int y = (int)Math.Floor(at.Y - radius - Y0); y <= (int)Math.Floor(at.Y + radius - Y0); y++)
             for (int x = (int)Math.Floor(at.X - radius - X0); x <= (int)Math.Floor(at.X + radius - X0); x++)
                 if (x >= 0 && y >= 0 && x < W && y < H) _cells[y * W + x] = s;
@@ -173,6 +178,7 @@ public sealed class AccessGround
     /// </summary>
     public Ways Toward(IEnumerable<SitePoint> goals, int reach = 1600)
     {
+        var price = Prices();
         var dist = new int[_cells.Length];
         var to = new int[_cells.Length];
         Array.Fill(dist, int.MaxValue);
@@ -206,7 +212,7 @@ public sealed class AccessGround
                     if (_cells[n] == AccessSurface.Blocked) continue;
                     // (never between two corners)
                     if (len == 14 && (_cells[y * W + nx] == AccessSurface.Blocked || _cells[ny * W + x] == AccessSurface.Blocked)) continue;
-                    int cost = d + len * Cost(_cells[n]) * (Brushes(nx, ny) ? 3 : 1);
+                    int cost = d + len * price[n];
                     if (cost >= dist[n]) continue;
                     (dist[n], to[n]) = (cost, c);
                     buckets[cost % buckets.Length].Add(n);
@@ -216,6 +222,14 @@ public sealed class AccessGround
             now.Clear();
         }
         return new Ways { Dist = dist, To = to };
+    }
+
+    private int[] Prices()
+    {
+        if (_price is { } known) return known;
+        var price = new int[_cells.Length];
+        for (int c = 0; c < price.Length; c++) price[c] = Cost(_cells[c]) * (_cells[c] != AccessSurface.Blocked && Brushes(c % W, c / W) ? 3 : 1);
+        return _price = price;
     }
 
     private bool Brushes(int x, int y)
@@ -228,13 +242,14 @@ public sealed class AccessGround
     /// <summary>What a straight walk costs in the raster's money, and whether nothing solid is in the way.</summary>
     public (double Cost, bool Clear) Straight(SitePoint a, SitePoint b)
     {
+        var price = Prices();
         double len = a.DistanceTo(b), sum = 0;
         int n = Math.Max(1, (int)Math.Ceiling(len * 2));
         for (int i = 0; i <= n; i++)
         {
             int c = Cell(a + (b - a) * ((double)i / n));
             if (this[c] == AccessSurface.Blocked) return (0, false);
-            if (i > 0) sum += len / n * 10 * Cost(_cells[c]) * (Brushes(c % W, c / W) ? 3 : 1);
+            if (i > 0) sum += len / n * 10 * price[c];
         }
         return (sum, true);
     }

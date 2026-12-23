@@ -22,8 +22,8 @@ public sealed record LandsideLook(Color Panel, Color Ink, Color Arrow, Color Zeb
         return new(inside.Panel.LinearToSrgb(), inside.Words.LinearToSrgb(), inside.Arrow.LinearToSrgb(), paint, paint, language, swiss);
     }
 
-    /// <summary>A word as the signs in the terminal have it: in the place's language, then in English.</summary>
-    private string Both(InfoWord word) => InfoWords.Of(word, InfoWords.Languages(Language));
+    /// <summary>A word as the signs in the terminal have it: in the place's language, then in English while both have room on a finger.</summary>
+    private string Both(InfoWord word) => InfoWords.Of(word, InfoWords.Languages(Language)) is { Length: <= 16 } both ? both : InfoWords.Of(word, Language);
 
     /// <summary>A place's name on a sign.</summary>
     public string Word(AccessPlace? place) => place switch
@@ -53,7 +53,7 @@ public static class LandsideMesh
 {
     /// <summary>The lowest blade's lower edge (over a head), a blade's height, thickness, and the step from one to the next, metres.</summary>
     public const float Lowest = 2.3f, Blade = 0.24f, Thick = 0.03f, StepUp = 0.27f;
-    private const float PoleSide = 0.08f, Tip = 0.16f, Letter = 0.066f, LetterScale = 1.35f;
+    private const float PoleSide = 0.08f, Tip = 0.16f, Letter = 0.066f, LetterScale = 1.75f;
     private static readonly Color Pole = new(0.42f, 0.44f, 0.46f), Edge = new(0.30f, 0.31f, 0.33f);
 
     /// <summary>One blade: what it says and the way it points, as an angle about the post (0 along +X, turning to -Z).</summary>

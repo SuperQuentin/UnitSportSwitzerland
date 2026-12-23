@@ -165,13 +165,13 @@ public partial class LandsideNetProbe : ChatProbe
         {
             // as somebody comes up to it
             double s = KerbPlan.Project(whole, post.On, out _);
-            var from = AccessWalks.Along(whole, Math.Max(0, s - 7)).At;
-            if (s < 7) from = whole[0] - SitePoint.Dir(whole[0].HeadingTo(whole[1])) * (7 - s);
+            // (the first one by somebody coming back: behind the start may be a wall)
+            var from = AccessWalks.Along(whole, s < 5 ? s + 5 : s - 5).At;
             views.Add(($"post{n++}", place.In(from), 1.75f, place.In(post.At), 1.9f));
         }
         // the posts of doors no marked way starts at, as somebody comes out
         foreach (var post in plan.Walks.Posts.Where(p => p.Fingers.All(f => f.Place >= 0) && p.On.DistanceTo(whole[^1]) > 12).Take(3))
-            views.Add(($"door{n++}", place.In(post.On - SitePoint.Dir(post.Fingers[0].Heading) * 7), 1.75f, place.In(post.At), 1.9f));
+            views.Add(($"door{n++}", place.In(post.On - SitePoint.Dir(post.Fingers[0].Heading) * 5), 1.75f, place.In(post.At), 1.9f));
         if (plan.Walks.Crossings.FirstOrDefault(c => SiteGeometry.NearestOnLine(whole, c.From).Distance < 1) is { } c)
         {
             var (a, b) = (place.In(c.From), place.In(c.To));
