@@ -1,8 +1,8 @@
-"""Claude Code PreToolUse hook (#2611): refuses a heavy launch the gaming guard would stop, and tells the session why.
+"""Claude Code hook (#2611): refuses a heavy launch the gaming guard would stop, and tells a session about a run it stopped.
 
-Reads the tool call on stdin and prints a "deny" when a person is playing and the guard has no room for it: a Godot or
+PreToolUse: reads the tool call on stdin and prints a "deny" when a person is playing and the guard has no room for it: a Godot or
 a script that starts one, or a build while RAM is short. Everything else, and any error here, goes through: the service
-still holds the limits. Installed in ~/.claude/settings.json, see docs/notes/general/gaming-guard.md
+still holds the limits. PostToolUse, PostToolUseFailure: says once that a run of this session was stopped, not crashed. Installed in ~/.claude/settings.json, see docs/notes/general/gaming-guard.md
 """
 import json
 import os
@@ -159,18 +159,66 @@ def verdict(call):
         why = f"there is no room for another run ({st.get('free')} MB free, {st.get('running')} going)"
     else:
         return None
-    wait = os.path.join(os.path.dirname(os.path.abspath(__file__)), "wait.sh").replace("\\", "/")
     return (f"The user is playing a video game ({st['game']}) and {why}. The gaming guard would stop this run, so it was not "
-            "started. Restarting it after the game is up to you: unless this session already has one going, start this check loop "
+            "started. " + after_the_game("run what was refused"))
+
+
+def after_the_game(then):
+    wait = os.path.join(os.path.dirname(os.path.abspath(__file__)), "wait.sh").replace("\\", "/")
+    return ("Restarting it after the game is up to you: unless this session already has one going, start this check loop "
             f"now as a background command (Bash, run_in_background: true): bash \"{wait}\" . It looks once a minute and ends when "
-            "the game is over, which wakes you; then run what was refused. Until then go on with work that starts nothing heavy "
+            f"the game is over, which wakes you; then {then}. Until then go on with work that starts nothing heavy "
             "(reading, editing, docs, review), and when only this is left, end your turn saying what still has to be run. Do not "
             "retry the launch itself, look for another way to start it, or turn the guard off.")
 
 
+def stopped(call):
+    """What to tell a session about its own runs the service stopped since it was last told, or None"""
+    stops, told = os.path.join(HOME, "stops"), os.path.join(HOME, "told", re.sub(r"\W", "_", call.get("session_id") or "none"))
+    try:
+        with open(told, encoding="utf-8") as f:
+            since = float(f.read())
+    except (OSError, ValueError):
+        since = 0
+    with open(stops, encoding="utf-8") as f:
+        new = [s for s in map(json.loads, f) if s["t"] > since]
+    if not new:
+        return None
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    sys.dont_write_bytecode = True
+    import gaming_guard as g
+    me = g.session_of(g.psutil.Process())
+    cwd = call.get("cwd") or os.getcwd()
+    try:
+        ran = launch((call.get("tool_input") or {}).get("command") or "", cwd, call.get("tool_name") == "PowerShell")
+    except ValueError:
+        ran = None
+    here = {g.worktree_of(os.path.normpath(d)).replace("\\", "/") for d in (cwd, ran[1] if ran else cwd)}
+    # a run whose starter was gone when the service first saw it is told to who works in its worktree
+    mine = [s for s in new if (s["session"] == me if s["session"] else s["root"] in here and time.time() - s["t"] < 3600)]
+    os.makedirs(os.path.dirname(told), exist_ok=True)
+    with open(told, "w", encoding="utf-8") as f:
+        f.write(repr(new[-1]["t"]))
+    if not mine:
+        return None
+    runs = "; ".join(f"{s['name']} in {s['root'] or 'no worktree'} at {time.strftime('%H:%M:%S', time.localtime(s['t']))} ({s['why']})"
+                     for s in mine[-5:])
+    game = state().get("game")
+    return (f"The gaming guard stopped {len(mine)} run(s) started here, because the user is playing a video game: {runs}. "
+            "That was no crash and no failed check: do not look for a bug in it. A test script that says it runs a stopped check "
+            "again does so itself. " + (after_the_game("run it again") if game else "The game is over now: run it again."))
+
+
 def main():
     try:
-        why = verdict(json.loads(sys.stdin.buffer.read().decode("utf-8", "replace")))
+        call = json.loads(sys.stdin.buffer.read().decode("utf-8", "replace"))
+        event = call.get("hook_event_name") or "PreToolUse"
+        if event != "PreToolUse":
+            said = stopped(call)
+            if said:
+                print(json.dumps({"hookSpecificOutput": {"hookEventName": event, "additionalContext": said}}))
+            return 0
+        why = verdict(call)
         if why:
             print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
                                                      "permissionDecisionReason": why}}))
