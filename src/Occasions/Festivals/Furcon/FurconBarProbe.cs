@@ -119,11 +119,17 @@ public partial class FurconBarProbe : FurconHotelProbe
         Expect(Svc.Drinks == served + 1 && Svc.DrinksSeen == 1, $"E orders the berry fizz and it is served ({Svc.Drinks})");
         Expect(man.Now == HostMove.Serve && man.Line.Contains("berry fizz"), $"he pours and says so ({man.Now}, {man.Line})");
         Expect(Bar.MenuText == "" && Svc.MyDrinkWait > 1100, $"the menu makes room, the next one is known to be {Svc.MyDrinkWait:F0} s off");
+        await Frames(2);
+        var (said, asks) = (_items.Ui.ToastRect, InteriorManager.Instance!.PromptRect);
+        Expect(_items.Ui.ToastShowing && Shown.Contains("Talk to the barman") && !said.Intersects(asks), $"the drink's message and the prompt are both read, neither over the other ({said}, {asks})");
         Expect(await Until(() => man.GlassOut, 2), "a glass is in his hand");
         await Seconds(1.0);
         await Picture("2_serve");
         await Picture("2_serve_close", counter, new Vector3(0.6f, 1.7f, counter.D / 2 + 1.0f), new Vector3(man.Figure.Position.X, 1.2f, 0.4f));
         Expect(await Until(() => man.Now == HostMove.Idle, 5) && man.GlassOut, "and stands on the counter after");
+        Expect(await Until(() => !_items.Ui.ToastShowing, 4), "the message goes");
+        await Frames(2);
+        Expect(InteriorManager.Instance!.PromptRect.Position.Y > asks.Position.Y + 20, "and the prompt is back on its line");
         await Picture("3_glass", counter, new Vector3(-1.0f, 1.8f, counter.D / 2 + 1.0f), new Vector3(0, 1.1f, 0.6f));
 
         // ---- again, too soon ---------------------------------------------------------------------------------
