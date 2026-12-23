@@ -328,6 +328,14 @@ public partial class RoomDoorProbe : ChatProbe
 
     // ---- the real hotel: pictures and frame times ---------------------------------------------------------
 
+    /// <summary>What a spot costs, by the median frame: a hitch of the machine's does not count.</summary>
+    private sealed class Sample
+    {
+        public readonly List<double> Frame = [], Gpu = [], Calls = [], Triangles = [];
+        private static double Mid(List<double> of) => of.Count == 0 ? 0 : of.Order().ElementAt(of.Count / 2);
+        public override string ToString() => FormattableString.Invariant($"frame {Mid(Frame):F1} ms, gpu {Mid(Gpu):F1} ms, {Mid(Calls):F0} draws, {Mid(Triangles) / 1000:F0} k triangles ({Frame.Count} frames)");
+    }
+
     private async Task Shots()
     {
         string dir = CmdArgs.Value(ShotsFlag) is { Length: > 0 } d && !d.StartsWith('-') ? d : "test_output/doors";
@@ -343,7 +351,10 @@ public partial class RoomDoorProbe : ChatProbe
         if (!await Until(() => (door = Im.BotDoorsNear(me, 400f).Select(x => x.Door).FirstOrDefault(x => Im.BotDoorType(x) == BuildingType.ConHotel && DoorKey.TryParse(x, out var k) && k.Slot == 0)) != null, 60)) { Fail("no hotel door"); return; }
         _l = await Im.GetOrCreate(door!) ?? throw new Exception("no plan");
         DoorKey.TryParse(door!, out var dk);
-        if (DoorIndex.Find(dk) is not { } entry || !await GoIn(entry)) { Fail("the player never got into the hotel"); return; }
+        if (DoorIndex.Find(dk) is not { } entry) { Fail("no hotel entrance"); return; }
+        bool inside = false;
+        for (int i = 0; i < 4 && !inside; i++) inside = await GoIn(entry);   // guests crowd that door, and shut it
+        if (!inside) { Fail("the player never got into the hotel"); return; }
         double gather = CmdArgs.Double("--roomdoor-gather") ?? 120;
         var vp = GetViewport().GetViewportRid();
         RenderingServer.ViewportSetMeasureRenderTime(vp, true);
@@ -367,23 +378,39 @@ public partial class RoomDoorProbe : ChatProbe
         {
             await Stand(at, look);
             await Seconds(6);
-            double frame = 0, gpu = 0, cpu = 0;
-            int n = 0;
-            ulong t0 = Time.GetTicksUsec();
-            long calls = 0, prims = 0;
-            while (Time.GetTicksUsec() - t0 < 10_000_000)
+            // every room drawn, then only what is seen, turn about in the same spot and run: the machine's other work weighs on both alike
+            var with = new Sample();
+            var all = new Sample();
+            for (int round = 0; round < (doors ? 4 : 1); round++)
+            {
+                if (doors)
+                {
+                    RoomSight.ShowAll = true;
+                    await Take(all);
+                    RoomSight.ShowAll = false;
+                }
+                await Take(with);
+            }
+            var bots = svc.BotIds.Select(id => BotDirector.Instance?.Get(id)?.Body).OfType<FootPlayer>().ToList();
+            if (doors) GD.Print($"{Log} MEASURE {what}, every room drawn: {all}");
+            GD.Print($"{Log} MEASURE {what}{(doors ? ", only what is seen" : ", no doors")}: {with}; {bots.Count} bots, {bots.Count(b => b.InteriorKey == _l.Key)} in the hotel, {bots.Count(b => b.Visible && b.InteriorKey == _l.Key)} of them drawn, {Crowd()} in the ballroom, rooms {Node.Sight?.Count().Shown ?? -1}");
+            GD.Print($"{Log} drawn: {Node.Sight?.Kinds()}");
+            await Picture($"{tag}{what}");
+        }
+        async Task Take(Sample to)
+        {
+            await Seconds(0.7);
+            ulong t0 = Time.GetTicksUsec(), last = t0;
+            while (last - t0 < 5_000_000)
             {
                 await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
-                n++;
-                gpu += RenderingServer.ViewportGetMeasuredRenderTimeGpu(vp);
-                cpu += RenderingServer.ViewportGetMeasuredRenderTimeCpu(vp);
-                calls += (long)RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalDrawCallsInFrame);
-                prims += (long)RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalPrimitivesInFrame);
+                ulong now = Time.GetTicksUsec();
+                to.Frame.Add((now - last) / 1000.0);
+                last = now;
+                to.Gpu.Add(RenderingServer.ViewportGetMeasuredRenderTimeGpu(vp));
+                to.Calls.Add(RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalDrawCallsInFrame));
+                to.Triangles.Add(RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalPrimitivesInFrame));
             }
-            frame = (Time.GetTicksUsec() - t0) / 1000.0 / n;
-            var bots = svc.BotIds.Select(id => BotDirector.Instance?.Get(id)?.Body).OfType<FootPlayer>().ToList();
-            GD.Print(FormattableString.Invariant($"{Log} MEASURE {(doors ? "after" : "before")} {what}: frame {frame:F1} ms, gpu {gpu / n:F1} ms, render cpu {cpu / n:F1} ms, {calls / n} draws, {prims / n / 1000} k triangles, {bots.Count} bots, {bots.Count(b => b.InteriorKey == _l.Key)} in the hotel, {bots.Count(b => b.Visible && b.InteriorKey == _l.Key)} of them drawn, {Crowd()} in the ballroom, rooms {Node.Sight?.Count().Shown ?? -1}"));
-            await Picture($"{tag}{what}");
         }
         async Task Picture(string name)
         {

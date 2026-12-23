@@ -6,7 +6,7 @@
 #   GODOT=<exe> [PORT=] tools/roomdoornetcheck.sh
 . "$(dirname "$0")/lib/twoclient.sh" roomdoornet
 PORT=${PORT:-7963}
-WORLD=(--world fixture --chunks fixture:town --roomdoors all --traffic 0)
+WORLD=(--world fixture --chunks fixture:town --roomdoors all --traffic 0 --systems interiors,network,physics,ui)
 tc_server 420 120 "$OUT/roomdoor_server.log" --server --port $PORT "${WORLD[@]}"
 rm -f "$OUT/roomdoor_A.log"
 ( tc_userdata "$OUT/userdata_roomdoornet_A"; tc_client 360 "$OUT/roomdoor_A.log" --connect 127.0.0.1:$PORT --name DoorA --cache "$OUT/roomdoor_cache_A" "${WORLD[@]}" --view first --roomdoorcheck A ) &

@@ -43,6 +43,8 @@ public partial class RoomSight : Node
     private bool[] _seeds, _seedsWere, _open, _openWere;
     private readonly bool[] _shown;
     private bool _ran;
+    /// <summary>Draws every room whatever the doors (the measurement's other half, in the same run).</summary>
+    public static bool ShowAll;
 
     /// <summary>A room's number over all the floors of a plan.</summary>
     public static int Number(InteriorLayout l, int floor, int room)
@@ -189,6 +191,7 @@ public partial class RoomSight : Node
         if (GetViewport()?.GetCamera3D() is { } cam) Look(cam.GlobalPosition);
         else Array.Fill(_seeds, true);
         if (im.LocalPlayer?.Invoke() is { } me && IsInstanceValid(me) && me.InteriorKey == _layout.Key) Look(me.GlobalPosition + Vector3.Up);
+        if (ShowAll) Array.Fill(_seeds, true);
         int inner = _layout.InnerDoors.Count;
         for (int i = 0; i < inner; i++) _open[i] = _node.InnerSwing(i) > 0f || im.InnerDoorOpen(_layout.Key, i);
         for (int e = 0; e < _entrances.Count; e++) _open[inner + e] = im.StreetDoorOpen(_entrances[e].Door);
@@ -247,6 +250,10 @@ public partial class RoomSight : Node
 
     /// <summary>How many rooms are drawn, of how many (checks).</summary>
     public (int Shown, int Of) Count() => (_shown.Take(_rooms.Length).Count(s => s), _rooms.Length);
+
+    /// <summary>The kinds of the drawn rooms, floor by floor (checks).</summary>
+    public string Kinds() => string.Join("; ", _layout.Floors.Select((fl, f) => (f, On: fl.Rooms.Where((_, i) => Shown(f, i)).GroupBy(r => r.Type).Select(g => $"{g.Count()} {g.Key}")))
+        .Where(x => x.On.Any()).Select(x => $"floor {x.f}: {string.Join(", ", x.On)}"));
 
     /// <summary>The node a room's things hang under (checks).</summary>
     public Node3D? ContentOf(int floor, int room) => _content[Number(_layout, floor, room)];

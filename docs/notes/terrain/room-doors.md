@@ -29,3 +29,19 @@ Not hidden: loose items on the floor and nameplates' own rules; the phone's lens
 
 **Checks**: `--roomdoorcheck --roomdoors all --bots 1 --world fixture --chunks fixture:town` (quick), `tools/roomdoornetcheck.sh` (net, the second client joins late), `RoomGraphTests`,
 `--furconinside [--real]` (the plan). `--roomdoorshots` on the real tiles: pictures and the times below.
+
+## Measured
+
+Real hotel, day 2 at 22:00, 30 bots (14-15 in the hotel, 10-12 in the ballroom), 1080p, Cartoon. Median frame of 4 x 5 s with every room drawn (`RoomSight.ShowAll`) and
+4 x 5 s with only what is in sight, turn about in one run: two runs compared told nothing, the machine's other work moved them more than the change did.
+
+| Spot | Frame, all / in sight | GPU, all / in sight | Draws | Triangles | Rooms |
+|---|---|---|---|---|---|
+| corridor, doors shut | 21.9 / 21.1 ms | 6.0 / 4.5 ms | 508 / 338 | 1081 / 940 k | 57 |
+| corridor at the bar's door | 36.1 / 26.2 ms | 4.3 / 2.5 ms | 1309 / 1040 | 5534 / 5313 k | 58 |
+| ballroom, its door open | 30.4 / 28.2 ms | 7.6 / 4.9 ms | 234 / 170 | 1000 / 927 k | 58 |
+| bar, door shut | 28.6 / 19.6 ms | 5.1 / 3.8 ms | 660 / 316 | 967 / 675 k | 1 |
+
+- **Every room drawn costs more than the old single mesh** in draws (`--roomdoors off`: about 150-230), so "all" is not quite the hotel before the doors.
+- 57 rooms in a corridor: arches and stairwells join the corridors of all six floors, bare and mostly out of the frustum. Doors on the stairwells would cut them.
+- 5 M triangles at the bar's door are the outdoors through an open street door (`DoorPortals`); behind a shut room door that door's portal is not drawn either.
