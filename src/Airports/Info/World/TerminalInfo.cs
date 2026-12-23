@@ -36,10 +36,12 @@ public partial class TerminalInfo : Node3D
     public InfoSetting Setting { get; private set; } = null!;
     public InfoPlace Place { get; private set; } = null!;
     public WayPlan? Ways { get; private set; }
+    /// <summary>Panels that cut into another, for the check.</summary>
+    public List<string> Crossing { get; private set; } = [];
 
     private readonly List<Board> _boards = [];
     private readonly Queue<(Vector3 Middle, InfoMesh Mesh)> _toHang = new();
-    private Task<(WayPlan Ways, List<(Vector3, InfoMesh)> Cells)>? _job;
+    private Task<(WayPlan Ways, List<(Vector3, InfoMesh)> Cells, List<string> Crossing)>? _job;
     private readonly Dictionary<FlightDirection, (double At, FlightPlanBook Book, InfoSheet Sheet)> _tables = [];
     private Task<InfoMesh>? _letters;
     private Board? _lettersFor;
@@ -60,13 +62,13 @@ public partial class TerminalInfo : Node3D
         {
             node._boards.Add(new Board { Anchor = a, What = InfoBoard.Of(a.Ref), At = new Vector3(a.At.X, plan.Levels[a.Level].Y + a.Y, a.At.Y) });
         }
-        node._job = TerminalBuilding.Aside(() => { var ways = new WayPlan(plan); return (ways, Hang(ways, setting)); });
+        node._job = TerminalBuilding.Aside(() => { var ways = new WayPlan(plan); var cells = Hang(ways, setting, out var crossing); return (ways, cells, crossing); });
         return node;
     }
 
     // ── signs ──
 
-    private static List<(Vector3, InfoMesh)> Hang(WayPlan ways, InfoSetting setting)
+    private static List<(Vector3, InfoMesh)> Hang(WayPlan ways, InfoSetting setting, out List<string> crossing)
     {
         var plan = ways.Plan;
         var look = InfoLayout.Look.Of(setting.Look);
@@ -77,7 +79,8 @@ public partial class TerminalInfo : Node3D
             var key = (level, (int)MathF.Floor(at.X / CellM), (int)MathF.Floor(at.Y / CellM));
             return cells.TryGetValue(key, out var m) ? m : cells[key] = new InfoMesh();
         }
-        foreach (var s in ways.Signs) InfoLayout.Sign(Cell(s.Level, s.At), s, s.Behind >= 0 ? ways.Signs[s.Behind] : null, plan.Levels[s.Level].Y, lang, look);
+        var panels = new InfoPanels(ways, lang);
+        foreach (var s in ways.Signs) InfoLayout.Sign(Cell(s.Level, s.At), s, s.Behind >= 0 ? ways.Signs[s.Behind] : null, panels.Moved[s.Id], plan.Levels[s.Level].Y, lang, look);
         var hung = new List<(int Level, string Ref, Vector2 At, Vector2 Faces)>();
         foreach (var a in plan.Of(AnchorKind.Sign))
         {
@@ -92,7 +95,13 @@ public partial class TerminalInfo : Node3D
             string kind = a.Ref.StartsWith("to ", StringComparison.Ordinal) ? a.Ref[3..] : a.Ref;
             if (WordOf(kind) is { } word) Name(InfoWords.Of(word, lang[0]), lang.Length > 1 ? InfoWords.Of(word, lang[1]) : "", false);
             else if (plan.Gates.Exists(g => g.Ref == kind)) Name(kind, "", true);
-            void Name(string first, string second, bool mark) => InfoLayout.Name(Cell(a.Level, a.At), a.At, faces, floor + a.Y, ceiling, room, first, second, mark, look);
+            void Name(string first, string second, bool mark)
+            {
+                // (a gate's number has to be there; another name gives way to an arrow)
+                var p = InfoLayout.PanelOf(a.Level, a.At, faces, floor + a.Y, room, first, second, mark);
+                if (!mark && !panels.Free(p)) return;
+                InfoLayout.Name(Cell(a.Level, a.At), a.At + panels.Hang(plan, p, false, $"name {first}"), faces, floor + a.Y, ceiling, room, first, second, mark, look);
+            }
         }
         // the way out, over the street's doors
         foreach (var t in ways.Targets.Where(t => t.Kind == WayKind.Exit))
@@ -103,6 +112,7 @@ public partial class TerminalInfo : Node3D
                     int zone = plan.ZoneAt(level, at, patches: false);
                     InfoLayout.Name(Cell(level, at), at - f * 0.55f, f, floor + 2.7f, floor + (zone >= 0 ? plan.Zones[zone].Clear : 4), 4, InfoWords.Of(InfoWord.Exit, lang[0]), lang.Length > 1 ? InfoWords.Of(InfoWord.Exit, lang[1]) : "", false, look);
                 }
+        crossing = panels.Crossing;
         return [.. cells.Where(c => !c.Value.Empty).Select(c => (new Vector3((c.Key.Item2 + 0.5f) * CellM, plan.Levels[c.Key.Item1].Y + 2, (c.Key.Item3 + 0.5f) * CellM), c.Value))];
     }
 
@@ -138,6 +148,7 @@ public partial class TerminalInfo : Node3D
             else
             {
                 Ways = job.Result.Ways;
+                Crossing = job.Result.Crossing;
                 foreach (var c in job.Result.Cells) _toHang.Enqueue(c);
                 GD.Print($"[airport info] {Plan.Key}: {Ways.Signs.Count} signs, {_boards.Count} boards{(Ways.Notes.Count > 0 ? $"; {string.Join("; ", Ways.Notes.Take(3))}" : "")}");
             }
@@ -203,7 +214,7 @@ public partial class TerminalInfo : Node3D
     {
         var node = new MeshInstance3D { Name = name, Mesh = mesh.Commit(this), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, VisibilityRangeEnd = range };
         AddChild(node, forceReadableName: false);
-        return node;
+        return Styles.ZoomRanges.Track(node);
     }
 
     // ── who hears what ──

@@ -97,6 +97,8 @@ public partial class AirportInfoCheck : Node3D
             await Frames(1);
         }
         foreach (var (s, k) in InfoLayout.TooLong.Take(10)) Say(string.Create(CultureInfo.InvariantCulture, $"     too long: '{s}' ({k:F2})"));
+        foreach (string c in _info.Crossing.Take(10)) Say($"     cuts into another: {c}");
+        Expect(_info.Crossing.Count == 0, "no panel cuts into another or into a board");
         Expect(InfoLayout.TooLong.Count == 0, $"every text fits: {sheets} boards of a day, {letters} letters, {ways.Signs.Count} signs");
 
         // in front of the most boards: drawn, then left alone
@@ -115,13 +117,15 @@ public partial class AirportInfoCheck : Node3D
         Expect(_info.Drawn - first <= near * 3, $"{_info.Drawn - first} drawn again in 20 s of {near} near");
         Say(string.Create(CultureInfo.InvariantCulture, $"     main thread: {sum / Math.Max(1, frames):F3} ms a frame, {_info.WorstMs:F2} at worst"));
 
-        // stand where the next announcement will be heard
-        var next = new Announcer(_info.Setting.Languages, _info.Place).Round(book, AirportFlights.Now, AirportFlights.Mode).FirstOrDefault(a => a.Start > AirportFlights.Now.AddSeconds(3));
-        if (next == null) Say("     (nothing is announced in the next minutes)");
+        // stand where the next announcement will be heard (a building without its part of the airport does not hear it)
+        TerminalAnchor? SpeakerOf(InfoArea area) => _plan.Of(AnchorKind.Speaker).FirstOrDefault(s => _plan.Zones[s.Zone] is { IsHall: true } z
+            && (area == InfoArea.Landside ? z.Access == Access.Landside : area == InfoArea.Reclaim ? z.Access == Access.Arrived : z.Access is Access.Airside or Access.International));
+        var next = new Announcer(_info.Setting.Languages, _info.Place).Round(book, AirportFlights.Now, AirportFlights.Mode)
+            .FirstOrDefault(a => a.Start > AirportFlights.Now.AddSeconds(3) && SpeakerOf(a.Area) != null);
+        if (next == null) Say("     (nothing is announced here in the next minutes)");
         else
         {
-            var zone = _plan.Zones.First(z => z.IsHall && (next.Area == InfoArea.Landside ? z.Access == Access.Landside : next.Area == InfoArea.Reclaim ? z.Access == Access.Arrived : z.Access is Access.Airside or Access.International));
-            var speaker = _plan.Of(AnchorKind.Speaker).First(s => s.Zone == zone.Id);
+            var speaker = SpeakerOf(next.Area)!;
             _camera.GlobalPosition = At(speaker.Level, speaker.At, 1.7f);
             Say($"     waiting for {next.Call} in {(next.Start - AirportFlights.Now).TotalSeconds:F0} s: {next.Lines[0]}");
             string said = "";

@@ -21,7 +21,7 @@ public sealed class InfoMesh
     private sealed class Part
     {
         public readonly List<Vector3> V = [];
-        public readonly List<Vector3> N = [];
+        public readonly List<Vector3> Normals = [];
         public readonly List<Color> C = [];
         public readonly List<Vector2> U = [];
         public readonly List<int> I = [];
@@ -39,7 +39,7 @@ public sealed class InfoMesh
     {
         int k = _solid.V.Count;
         var n = (c - a).Cross(b - a).Normalized();
-        foreach (var p in (ReadOnlySpan<Vector3>)[a, b, c, d]) { _solid.V.Add(p); _solid.N.Add(-n); _solid.C.Add(col); }
+        foreach (var p in (ReadOnlySpan<Vector3>)[a, b, c, d]) { _solid.V.Add(p); _solid.Normals.Add(-n); _solid.C.Add(col); }
         // (Godot's front is clockwise)
         foreach (int i in (ReadOnlySpan<int>)[0, 2, 1, 0, 3, 2]) _solid.I.Add(k + i);
     }
@@ -50,7 +50,7 @@ public sealed class InfoMesh
     public void Poly(Face f, float off, Color col, params ReadOnlySpan<Vector2> p)
     {
         int k = _solid.V.Count;
-        foreach (var q in p) { _solid.V.Add(f.At(q.X, q.Y, off)); _solid.N.Add(f.Out); _solid.C.Add(col); }
+        foreach (var q in p) { _solid.V.Add(f.At(q.X, q.Y, off)); _solid.Normals.Add(f.Out); _solid.C.Add(col); }
         for (int i = 1; i + 1 < p.Length; i++) { _solid.I.Add(k); _solid.I.Add(k + i + 1); _solid.I.Add(k + i); }
     }
 
@@ -107,7 +107,7 @@ public sealed class InfoMesh
             int k = _words.V.Count;
             _words.V.Add(f.At(x0, y, off)); _words.V.Add(f.At(x1, y, off)); _words.V.Add(f.At(x1, y + h, off)); _words.V.Add(f.At(x0, y + h, off));
             _words.U.Add(new(g.Cell.U0, g.Cell.V1)); _words.U.Add(new(g.Cell.U1, g.Cell.V1)); _words.U.Add(new(g.Cell.U1, g.Cell.V0)); _words.U.Add(new(g.Cell.U0, g.Cell.V0));
-            for (int i = 0; i < 4; i++) { _words.N.Add(f.Out); _words.C.Add(col); }
+            for (int i = 0; i < 4; i++) { _words.Normals.Add(f.Out); _words.C.Add(col); }
             foreach (int i in (ReadOnlySpan<int>)[0, 2, 1, 0, 3, 2]) _words.I.Add(k + i);
             x += g.Advance * h;
         }
@@ -136,7 +136,7 @@ public sealed class InfoMesh
             var a = new Godot.Collections.Array();
             a.Resize((int)Mesh.ArrayType.Max);
             a[(int)Mesh.ArrayType.Vertex] = p.V.ToArray();
-            a[(int)Mesh.ArrayType.Normal] = p.N.ToArray();
+            a[(int)Mesh.ArrayType.Normal] = p.Normals.ToArray();
             a[(int)Mesh.ArrayType.Color] = p.C.ToArray();
             if (p.U.Count > 0) a[(int)Mesh.ArrayType.TexUV] = p.U.ToArray();
             a[(int)Mesh.ArrayType.Index] = p.I.ToArray();

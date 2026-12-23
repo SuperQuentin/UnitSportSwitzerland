@@ -12,6 +12,8 @@ public sealed class WayPlan
 {
     /// <summary>How far a sign is hung from the last one, and read from, metres.</summary>
     public const float Reach = 25, Read = 30;
+    /// <summary>The least room a sign hangs in: a word and its arrow, still large enough to read.</summary>
+    private const float Narrowest = 0.95f;
     /// <summary>A traveller with a bag, metres a second.</summary>
     public const float Pace = 1.2f;
     public const float RowHeight = 0.34f, Under = 2.5f;
@@ -248,7 +250,7 @@ public sealed class WayPlan
                 var zone = Walk.ZoneOf(level, p);
                 if (zone < 0 || !tight && !Plan.Zones[zone].IsHall) continue;
                 var faces = Square(zone, at - p);
-                if (!InCone(from, arrow, at, p) || !Walk.Sees(level, at, p) || !Hangs(level, p, faces, tight, out var room, out var centre) && !(last && room >= 0.8f)) continue;
+                if (!InCone(from, arrow, at, p) || !Walk.Sees(level, at, p) || !Hangs(level, p, faces, tight, out var room, out var centre) && !(last && room >= Narrowest)) continue;
                 if (!Walk.Sees(level, at, centre) || !InCone(from, arrow, at, centre) || Dir(at - centre).Dot(faces) < WayReader.Aside) continue;
                 if (!tight && Onward(way.Path(level, centre, 8)) is < 4) continue;
                 var hung = new WaySign { Id = Signs.Count, Level = level, At = centre, Faces = faces, Y = Under, Room = room, Clear = Plan.Zones[zone].Clear };
@@ -385,7 +387,7 @@ public sealed class WayPlan
         float half = Math.Min(tight ? 0.8f : 2.2f, (a + b) / 2);
         centre = p + across * (Math.Max(0, half - a) - Math.Max(0, half - b));
         if (tight) room = Math.Min(room, 2 * Math.Min(a, b) + 0.4f);
-        if (room < (tight ? 0.8f : 2.2f) || Plan.Zones[zone].Clear < Under + 2 * RowHeight) return false;
+        if (room < (tight ? Narrowest : 2.2f) || Plan.Zones[zone].Clear < Under + 2 * RowHeight) return false;
         foreach (var s in Signs)
             if (s.Level == level && s.At.DistanceTo(centre) < (tight ? 1.5f : s.Link >= 0 ? 3 : 5) && !(s.Faces.Dot(faces) < -0.9f && Math.Abs((s.At - centre).Dot(faces)) < 0.6f && Math.Abs((s.At - centre).Dot(across)) < 0.6f)) return false;
         foreach (var o in Plan.Anchors)

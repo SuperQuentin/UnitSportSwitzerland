@@ -111,16 +111,10 @@ public static class InfoLayout
         return (less, k, need * k, rows * WayPlan.RowHeight + 0.04f);
     }
 
-    /// <summary>
-    /// A hanging sign with its arrows, words and minutes, its rods up to the ceiling. The two sides of one panel
-    /// (<paramref name="behind"/>) are as large as the larger.
-    /// </summary>
-    public static void Sign(InfoMesh m, WaySign s, WaySign? behind, float floor, StreetLanguage[] lang, Look look)
+    /// <summary>The panel of a sign, with what is on its other side.</summary>
+    public static InfoPanel PanelOf(WaySign s, WaySign? behind, float floor, StreetLanguage[] lang)
     {
-        int rows = s.Rows.Count;
-        var words = s.Rows.Select(r => Words(r, lang)).ToArray();
-        const float h = WayPlan.RowHeight, arrow = h + 0.04f;
-        var (less, k, w, tall) = Size(s, lang);
+        var (_, _, w, tall) = Size(s, lang);
         float y0 = Under(s, tall);
         if (behind != null)
         {
@@ -129,10 +123,26 @@ public static class InfoLayout
             y0 = Math.Min(y0, Under(behind, other.Tall));
             tall = Math.Max(tall, other.Tall);
         }
+        return new InfoPanel(s.Level, s.At, s.Faces, w, y0, y0 + tall, Thick);
         float Under(WaySign one, float high) => floor + Math.Min(one.Y, Math.Max(2.2f, one.Clear - high));
+    }
+
+    /// <summary>
+    /// A hanging sign with its arrows, words and minutes, its rods up to the ceiling. The two sides of one panel
+    /// (<paramref name="behind"/>) are as large as the larger.
+    /// </summary>
+    public static void Sign(InfoMesh m, WaySign s, WaySign? behind, Vector2 moved, float floor, StreetLanguage[] lang, Look look)
+    {
+        int rows = s.Rows.Count;
+        var words = s.Rows.Select(r => Words(r, lang)).ToArray();
+        const float h = WayPlan.RowHeight, arrow = h + 0.04f;
+        var (less, k, _, _) = Size(s, lang);
+        var (_, at0, _, w, y0, y1, _) = PanelOf(s, behind, floor, lang);
+        at0 += moved;
+        float tall = y1 - y0;
         var right = new Vector3(s.Faces.Y, 0, -s.Faces.X);
         var outward = new Vector3(s.Faces.X, 0, s.Faces.Y);
-        var f = new InfoMesh.Face(new Vector3(s.At.X, y0, s.At.Y) - right * (w / 2) + outward * Thick, right, Vector3.Up);
+        var f = new InfoMesh.Face(new Vector3(at0.X, y0, at0.Y) - right * (w / 2) + outward * Thick, right, Vector3.Up);
         m.Box(f, w, tall, behind == null ? Thick * 2 : Thick, look.Panel, Case);
         if (behind == null || s.Id < behind.Id) Rods(m, f, w, tall, floor + s.Clear);
         for (int i = 0; i < rows; i++)
@@ -162,21 +172,32 @@ public static class InfoLayout
         }
     }
 
-    /// <summary>A panel with one name: over a door, a room, a gate (<paramref name="mark"/>: in the colours a gate's number has).</summary>
-    public static void Name(InfoMesh m, Vector2 at, Vector2 faces, float y, float ceiling, float room, string first, string second, bool mark, Look look)
+    private const float NameHeight = 0.34f;
+
+    /// <summary>How a name fits: the English when there is room, the letters' scale, the words' width, the panel's.</summary>
+    private static (string Second, float K, float Words, float W) Size(string first, string second, float room, bool mark)
     {
-        const float h = 0.34f;
         if (second == first) second = "";
         float One(float k) => InfoMesh.Width(first, Letters * k) + (second.Length > 0 ? 0.12f * k + InfoMesh.Width(second, Letters * 0.8f * k) : 0) + 2 * Pad * k;
         float k = Math.Min(1, room / One(1));
         if (k < 0.6f && second.Length > 0) { second = ""; k = Math.Min(1, room / One(1)); }
         if (k < Least) Long[$"name: {first}"] = k;
-        float w = Math.Max(One(k), mark ? 0.6f : 0);
+        return (second, k, One(k), Math.Max(One(k), mark ? 0.6f : 0));
+    }
+
+    public static InfoPanel PanelOf(int level, Vector2 at, Vector2 faces, float y, float room, string first, string second, bool mark) =>
+        new(level, at, faces, Size(first, second, room, mark).W, y, y + NameHeight, Thick);
+
+    /// <summary>A panel with one name: over a door, a room, a gate (<paramref name="mark"/>: in the colours a gate's number has).</summary>
+    public static void Name(InfoMesh m, Vector2 at, Vector2 faces, float y, float ceiling, float room, string first, string second, bool mark, Look look)
+    {
+        const float h = NameHeight;
+        (second, float k, float words, float w) = Size(first, second, room, mark);
         var right = new Vector3(faces.Y, 0, -faces.X);
         var f = new InfoMesh.Face(new Vector3(at.X, y, at.Y) - right * (w / 2) + new Vector3(faces.X, 0, faces.Y) * Thick, right, Vector3.Up);
         m.Box(f, w, h, Thick * 2, mark ? look.Mark : look.Panel, Case);
         Rods(m, f, w, h, ceiling);
-        float size = Letters * k, x = (w - One(k)) / 2 + Pad * k;
+        float size = Letters * k, x = (w - words) / 2 + Pad * k;
         m.Text(f, x, (h - size) / 2, first, size, mark ? look.MarkWords : look.Words);
         if (second.Length > 0) m.Text(f, x + InfoMesh.Width(first, size) + 0.12f * k, (h - size) / 2 + size * 0.05f, second, size * 0.8f, look.Second);
     }

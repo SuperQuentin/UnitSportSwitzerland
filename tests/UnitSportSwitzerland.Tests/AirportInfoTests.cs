@@ -48,6 +48,22 @@ public class AirportInfoTests
         }
     }
 
+    [Theory]
+    [MemberData(nameof(RealOnes))]
+    public void EveryBoardHangsUnderItsCeiling(string name)
+    {
+        var plan = TerminalPlanner.Plan(TerminalSamples.Read(Path.Combine(AppContext.BaseDirectory, "fixtures", "airports", name + ".txt")), out _)!;
+        var high = new List<string>();
+        foreach (var a in plan.Of(AnchorKind.Board))
+            foreach (float x in new[] { -0.5f, 0, 0.5f })
+            {
+                int zone = plan.ZoneAt(a.Level, a.At + a.Frame.AxisX * (x * a.W), patches: false);
+                float top = a.Y + TerminalFootprint.BoardHeight(a.W);
+                if (zone >= 0 && top > plan.Zones[zone].Clear + 0.01f) high.Add(FormattableString.Invariant($"{a.Ref} at {a.At}: top {top:F2}, {plan.Zones[a.Zone].Kind} {plan.Zones[a.Zone].Clear:F2}, there {plan.Zones[zone].Kind} {plan.Zones[zone].Clear:F2}"));
+            }
+        Assert.True(high.Count == 0, $"{name}: {string.Join("; ", high)}");
+    }
+
     [Fact]
     public void AMadeUpTerminalIsSignedToo()
     {
