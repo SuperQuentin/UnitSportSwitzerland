@@ -77,13 +77,18 @@ public sealed class FlightLibrary
     public IEnumerable<(FlightPack Pack, IReadOnlyDictionary<string, Placement> Pins)> Live => _live.Values.Select(p => (p, _pins[p.Airport.Icao]));
 
     /// <summary>The clock changed: how the schedules become flights is worked out again, the plans stay.</summary>
-    public void ClockChanged() => _books.Clear();
+    public void ClockChanged()
+    {
+        _books.Clear();
+        Version++;
+    }
 
     private void Forget(string icao, bool week)
     {
         if (week) _weekPlans.Remove(icao);
         _livePlans.Remove(icao);
         _books.Remove(icao);
+        Version++;
     }
 
     private AirportFacilities SiteOf(string icao)
@@ -100,13 +105,26 @@ public sealed class FlightLibrary
     /// <summary>The airport's book under this clock; null when it has no schedule (<see cref="SetSite"/> gives it one).</summary>
     public FlightPlanBook? Book(string icao, FlightClock clock)
     {
-        if (!_week.TryGetValue(icao, out var week)) return null;
         if (_books.TryGetValue(icao, out var b)) return b;
-        var plan = WeekPlan(icao);
-        IFlightTimeline line = clock.Mode == FlightClockMode.Game && clock.Sky.Count > 0
-            ? new GameTimeline(plan, clock.Sky, clock.SkyToLocal(plan.Zone)) : new RealTimeline(plan, LivePlan(icao));
-        return _books[icao] = new FlightPlanBook(week.Airport, SiteOf(icao), line);
+        return Maker(icao, clock) is { } make ? _books[icao] = make() : null;
     }
+
+    /// <summary>
+    /// Makes books like <see cref="Book"/>'s, for another thread: a book caches as it is read and is one thread's own, what it is made
+    /// from never changes. Another one is due when <see cref="Version"/> changes.
+    /// </summary>
+    public Func<FlightPlanBook>? Maker(string icao, FlightClock clock)
+    {
+        if (!_week.TryGetValue(icao, out var week)) return null;
+        var plan = WeekPlan(icao);
+        var live = LivePlan(icao);
+        var site = SiteOf(icao);
+        return () => new FlightPlanBook(week.Airport, site, clock.Mode == FlightClockMode.Game && clock.Sky.Count > 0
+            ? new GameTimeline(plan, clock.Sky, clock.SkyToLocal(plan.Zone)) : new RealTimeline(plan, live));
+    }
+
+    /// <summary>Raised whenever a book made before may answer otherwise.</summary>
+    public int Version { get; private set; }
 
     /// <summary>The same, written for the wire: <c>key|stand|arrival gate|gate|belt</c>.</summary>
     public static string[] WritePins(IReadOnlyDictionary<string, Placement> pins) =>

@@ -66,7 +66,9 @@
   roof. Remote walkers' bodies are disabled aboard too.
 - **Others** draw a walker from its vehicle's copy: `DeckOn` (a player's id, or `v:` + a parked
   vehicle's name), `DeckSection`, `DeckPos`, `DeckYaw` replicated; eased between sends, snapped on
-  a jump (boarding, standing up), never from its own interpolated stream.
+  a jump (boarding, standing up), never from its own interpolated stream. `DeckOn` comes on change and `DeckPos` in the
+  stream: until the first place on the new deck arrives (a second at most) a boarding walker is drawn where it was, not at
+  the vehicle's origin (#2606: 20 frames under an airliner's belly on a busy PC).
 - **Inertia** (`PassengerService.Inertia`, server `--deck-inertia steady|sway|full`, admin
   `/inertia`, sent on join): the vehicle's level acceleration (from the measured velocity,
   smoothed twice) feeds a **stumble** of its own (the walk eases to the stick at 12 m/s² and ate

@@ -7,7 +7,7 @@ namespace UnitSport.Airports.Terminal;
 /// what is solid, up and down the links the way they run. For routes and walking minutes (signs, crowds) and for the plan's
 /// own check.
 /// </summary>
-public sealed class TerminalWalk
+public sealed partial class TerminalWalk
 {
     public const float Cell = 0.5f;
     /// <summary>Half as wide as who walks here, metres: the players' body, and a hair.</summary>
@@ -25,7 +25,8 @@ public sealed class TerminalWalk
 
     /// <param name="lifts">Whether the lifts are ridden; their shafts stand there either way.</param>
     /// <param name="soft">Things a way may be cut through, dear, to find what has to go.</param>
-    public TerminalWalk(TerminalPlan plan, bool lifts = true, Func<TerminalAnchor, bool>? soft = null)
+    /// <param name="rides">Whether the moving walkways are ridden: signs lead beside them.</param>
+    public TerminalWalk(TerminalPlan plan, bool lifts = true, Func<TerminalAnchor, bool>? soft = null, bool rides = true)
     {
         _plan = plan;
         _o = plan.Outline.Min - new Vector2(1, 1);
@@ -62,7 +63,7 @@ public sealed class TerminalWalk
         }
         foreach (var l in plan.Links)
         {
-            if (l.Kind == LinkKind.Lift && !lifts) continue;
+            if (l.Kind == LinkKind.Lift && !lifts || l.Kind == LinkKind.Travelator && !rides) continue;
             int a = Near(l.LowerLevel, l.Lower), b = Near(l.UpperLevel, l.Upper);
             if (a < 0 || b < 0) continue;
             float cost = l.Kind switch { LinkKind.Lift => 20, LinkKind.Travelator => l.Run * 0.7f, _ => l.Run + l.Rise };

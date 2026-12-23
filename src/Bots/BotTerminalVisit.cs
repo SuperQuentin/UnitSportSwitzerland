@@ -1,13 +1,14 @@
 using System;
 using System.Threading.Tasks;
 using Godot;
+using UnitSport.Airports.Landside;
 using UnitSport.Airports.Terminal;
 
 namespace UnitSport.Bots;
 
 /// <summary>
 /// A bot's visit to an airport's terminal (#2579), a skill any brain may run beside <see cref="BotVisit"/>: in by the
-/// entrance nearest to it, through security to a gate, a pause there, and out to the street again. The way is the plan's own
+/// entrance nearest to it, through security to a gate, a pause there, and out to the street again. One in a car park or at a stop goes to the door by the marked way (#2633). The way inside is the plan's own
 /// (the grid <c>TerminalWalk</c> walks every terminal with), not a surface baked from its collision: a terminal has hectares.
 /// The server stands the same terminal round its bots (<see cref="AirportTerminals"/>), and its escalators carry them.
 /// </summary>
@@ -15,17 +16,23 @@ public sealed class BotTerminalVisit(Random rng)
 {
     /// <summary>How far a terminal is gone to.</summary>
     public const float FindRadius = 160f;
+    /// <summary>How far off a marked way one is followed from.</summary>
+    private const float WayRadius = 25f;
 
-    private enum Phase { Plan, ToDoor, In, Linger, Back, Done }
+    private enum Phase { Plan, Walk, ToDoor, In, Linger, Back, Done }
 
     private Phase _phase;
     private double _since = double.NaN;
     private Task<AirportTerminals.GateTrip?>? _trip;
     private TerminalRoute? _route;
     private string _key = "";
+    private System.Collections.Generic.List<Vector3>? _way;
+    private Core.WorldOrigin? _wayFrame;
+    private int _leg;
 
-    /// <summary>Whether a terminal stands near enough to visit.</summary>
-    public static bool Near(Bot bot) => AirportTerminals.For(bot.Body.Origin)?.At(bot.Body.GlobalPosition, FindRadius) != null;
+    /// <summary>Whether a terminal stands near enough to visit, or a marked way to one begins here.</summary>
+    public static bool Near(Bot bot) => AirportTerminals.For(bot.Body.Origin) is { } here
+        && (here.At(bot.Body.GlobalPosition, FindRadius) != null || LandsideStore.WayFrom(here, bot.Body.GlobalPosition, WayRadius) != null);
 
     /// <summary>One thought. True once the visit is over (in the street again, or given up); the intent is then left standing.</summary>
     public bool Think(Bot bot, double now, PhysicsDirectSpaceState3D space)
@@ -33,7 +40,7 @@ public sealed class BotTerminalVisit(Random rng)
         var body = bot.Body;
         bot.Intent = BotIntent.Stand;
         if (double.IsNaN(_since)) _since = now;
-        if (AirportTerminals.For(body.Origin)?.At(body.GlobalPosition, FindRadius * 1.5f) is not var (_, building)) return true;
+        if (AirportTerminals.For(body.Origin)?.At(body.GlobalPosition, _phase <= Phase.Walk ? 1000 : FindRadius * 1.5f) is not var (_, building)) return true;
         var plan = building.Shape.Plan;
         switch (_phase)
         {
@@ -41,7 +48,15 @@ public sealed class BotTerminalVisit(Random rng)
             {
                 if (_trip == null)
                 {
-                    var at = building.ToLocal(body.GlobalPosition);
+                    var from = body.GlobalPosition;
+                    // the signs may be up in a moment: set off now and it would cut across to the door past every one of them
+                    if (now - _since < 60 && LandsideStore.Planning(AirportTerminals.For(body.Origin), from)) return false;
+                    if (LandsideStore.WayFrom(AirportTerminals.For(body.Origin), from, WayRadius) is var (_, name, way) && way.Count > 0)
+                    {
+                        GD.Print($"[bots] {body.Name} \"{bot.Profile.Name}\" follows the signs from {name} to {plan.Key}");
+                        (_way, _wayFrame, from) = (way, body.Origin, way[^1]);
+                    }
+                    var at = building.ToLocal(from);
                     var flat = new Vector2(at.X, at.Z);
                     int pick = rng.Next(10000);
                     _key = plan.Key;
@@ -50,8 +65,19 @@ public sealed class BotTerminalVisit(Random rng)
                 if (!_trip.IsCompleted) return false;
                 if (_trip.IsFaulted || _trip.Result == null) { GD.Print($"[bots] {body.Name} finds no way into {_key}"); return true; }
                 GD.Print($"[bots] {body.Name} \"{bot.Profile.Name}\" heads for gate {_trip.Result.Gate} of {_key}");
-                Go(Phase.ToDoor, now);
+                Go(_way != null ? Phase.Walk : Phase.ToDoor, now);
                 return false;
+            }
+            case Phase.Walk:
+            {
+                // (its frame changed under it: the points are another's)
+                if (_wayFrame != body.Origin) return true;
+                if (BotSkills.MoveTo(bot, _way![_leg], run: false, 1.2f, space, now) && ++_leg == _way.Count)
+                {
+                    GD.Print($"[bots] {body.Name} came by the signs to the door of {_key} after {now - _since:F0} s");
+                    Go(Phase.ToDoor, now);
+                }
+                return now - _since > 900 && GiveUp(bot, $"lost at point {_leg} of {_way.Count} of the signed way");
             }
             case Phase.ToDoor:
             {
