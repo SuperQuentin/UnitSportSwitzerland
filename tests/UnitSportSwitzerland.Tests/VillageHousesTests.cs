@@ -136,6 +136,14 @@ public sealed class VillageHousesTests
         // too tall, too long, five storeys: the town facade
         Assert.Equal(RegionalLook.None, Look(LowlandRegion.ValaisValley, House(20, 12, 0, floors: 4, h: 19f)));
         Assert.Equal(RegionalLook.None, Look(LowlandRegion.ValaisValley, House(80, 12, 0, floors: 3, h: 12f)));
+        // a whole core joined in one solid on its hill, filed as a shop (Saillon's): stone, whatever its size
+        var row = new List<float>();
+        for (int k = 0; k < 12; k++) row.AddRange(Gabled(k * 8, k * 8 + 8, 0, 14, 500f + k * 3f, 508f + k * 3.5f, 512f + k * 3.5f));
+        var core = new Building { Kind = BuildingKind.Commercial, MinY = 500f, MaxY = 550f, Triangles = row.ToArray() };
+        var (_, cl, _) = VillageHouses.Extent(core);
+        Assert.Equal(RegionalLook.ValaisStone, VillageHouses.Valais(core, cl, true, 1));
+        // but a shop of its own keeps the town facade
+        Assert.Equal(RegionalLook.None, Look(LowlandRegion.ValaisValley, House(12, 10, 0, h: 10f, kind: BuildingKind.Commercial)));
         // the dense core reads as a town's: Region still gives the valley, but not to an old town (Sion's)
         Assert.Equal(LowlandRegion.ValaisValley, VillageHouses.Region("VS", 480f, SettlementClass.CityCentre));
         Assert.Equal(LowlandRegion.ValaisValley, VillageHouses.Region("VS", 480f, SettlementClass.CityResidential));

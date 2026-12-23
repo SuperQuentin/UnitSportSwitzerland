@@ -115,13 +115,24 @@ public static class VillageHouses
     /// </summary>
     public static RegionalLook Valais(Building b, float length, bool town, uint seed)
     {
-        if (b.Kind is not (BuildingKind.House or BuildingKind.Apartment or BuildingKind.Other)) return RegionalLook.None;
+        if (b.Kind is not (BuildingKind.House or BuildingKind.Apartment or BuildingKind.Other or BuildingKind.Commercial))
+            return RegionalLook.None;
         if (b.YearBuilt != 0 && b.YearBuilt >= (town ? OldBefore : FarmBefore)) return RegionalLook.None;
+        // a whole core joined in one solid (Saillon's walls, 160 x 90 m, 60 roof planes, filed by one of its shops): its
+        // height is the hill's, not a house's, and every wall run of it wears the stone
+        if (b.YearBuilt == 0 && b.Floors <= 4 && RoofPlanes(b) >= JoinedCorePlanes) return RegionalLook.ValaisStone;
+        if (b.Kind == BuildingKind.Commercial) return RegionalLook.None;
         float h = b.MaxY - b.MinY;
         if (b.Floors > 4 || h >= ValaisTallest || length > ValaisLongest) return RegionalLook.None;
         bool small = b.Kind != BuildingKind.Apartment && b.Floors <= 3 && h < 13f && length <= 20f;
         return small && seed % TimberShare == 1 ? RegionalLook.ValaisTimber : RegionalLook.ValaisStone;
     }
+
+    /// <summary>
+    /// A solid with this many roof planes and no year is a core of old houses joined in one (each its own roof): Saillon's
+    /// has 60, Riddes' Rue du Village row 22; a block of flats has a handful.
+    /// </summary>
+    public const int JoinedCorePlanes = 20;
 
     /// <summary>One small old Valais valley house in this many is <see cref="RegionalLook.ValaisTimber"/>.</summary>
     public const uint TimberShare = 3;
