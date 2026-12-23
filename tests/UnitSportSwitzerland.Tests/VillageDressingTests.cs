@@ -457,6 +457,22 @@ public sealed class VillageDressingTests
     }
 
     [Fact]
+    public void AForecourtsPathLeavesFromItsEndTowardTheStreet()
+    {
+        var houses = BackDoors();
+        // house 3's main door on its east wall, opening east: its street lies south, past the forecourt's south end
+        var doors = new List<EdgeDoor> { new(3, new Vector2(365, 487.5f), new Vector2(1, 0), 0, 1.0f, Vehicle: false, Main: true, Linked: false) };
+        var ways = Edged(houses, Street(500), doors).Where(i => i.Building == 3 && i.Kind is DressKind.Drive or DressKind.Steps).ToList();
+        var court = Assert.Single(ways, w => (w.Variant & VillagePlan.DriveOver) != 0);
+        Assert.Equal(VillagePlan.ForecourtWidth, court.Length, 3);
+        // the path leaves square from the forecourt's south end (under it), along its middle, straight to the street
+        var path = ways.Where(w => w != court).ToList();
+        Assert.NotEmpty(path);
+        Assert.All(path, p => Assert.InRange(p.At.X, 366.0f, 366.3f));
+        Assert.InRange(path.Min(p => p.At.Y - p.Length * 0.5f), 489.0f, 489.2f);
+    }
+
+    [Fact]
     public void AForecourtIsNotLaidOnABank()
     {
         var houses = BackDoors();

@@ -33,6 +33,9 @@ public static partial class VillagePlan
     /// <summary>A <see cref="DriveVariant"/> bit: a forecourt, drawn a little over the paths that start under its outer edge.</summary>
     public const int DriveOver = 1 << 25;
 
+    /// <summary>A <see cref="DriveVariant"/> bit: a landing leaving a forecourt, drawn between the two (under it, over its turn).</summary>
+    public const int DriveMid = 1 << 26;
+
     /// <summary>A path starts this far inside its forecourt, under it, so the two read as one surface with no seam or corner.</summary>
     public const float ForecourtOverlap = 0.4f;
 
@@ -82,7 +85,7 @@ public static partial class VillagePlan
             return true;
         }
 
-        /// <summary><see cref="Forecourt"/>'s piece, not laid yet (a door way lays it only with its path), or null where none fits.</summary>
+        /// <summary><see cref="Forecourt"/>'s piece, or null where none fits.</summary>
         private DressItem? ForecourtItem(EdgeDoor d, Vector2 o, bool asphalt, RoadReach ways)
         {
             var along = new Vector2(-o.Y, o.X);
@@ -132,11 +135,10 @@ public static partial class VillagePlan
                 if (town && Grade(d.At + o * 2f) <= VillageGround.BankSlope) continue;
                 bool asphalt = U(d.Building, SaltDrive) < 0.3f;
                 float start = WayStart;
-                // the forecourt is laid only with its way: never an apron leading nowhere
-                var forecourt = !town && d.Main && Edged(d.Building) ? ForecourtItem(d, o, asphalt, ways) : null;
-                bool court = forecourt != null;
+                // a main door's forecourt, even where no way reaches a street from it (a yard's door: an apron, not lawn to the sill)
+                bool court = !town && d.Main && Edged(d.Building) && Forecourt(d, o, asphalt, ways);
                 if (court) start = ForecourtDepth - ForecourtOverlap;
-                void Served() { _served.Add(di); if (forecourt is { } f) items.Add(f); }
+                void Served() => _served.Add(di);
                 var from = d.At + o * start;
                 // at the street already (a door on the pavement): nothing to lay
                 if (ways.Edge(from, carriageway: true) < 0.3f) { Served(); continue; }
@@ -144,7 +146,7 @@ public static partial class VillagePlan
                 // else to the nearest edge, leaving the door square first (a landing) when that edge lies off to the side
                 if (Straight(from, o, ways) is { } reach && WayClear_(from, o, reach, gaps))
                 {
-                    Leg(d, from, o, reach, asphalt, false, gaps);
+                    Leg(d, from, o, reach, asphalt, 0, gaps);
                     Served();
                     continue;
                 }
@@ -155,31 +157,59 @@ public static partial class VillagePlan
                 var dir = (to - from) / len;
                 // a path does not turn back into its own house
                 if (dir.Dot(o) < -0.2f) continue;
-                if (!court && dir.Dot(o) < MathF.Cos(Mathf.DegToRad(LandingTurnDeg)))
+                // where it leaves: straight out from the door, or from a forecourt's end when the edge lies that way (square to the
+                // forecourt's side, under it, so the two meet without a corner)
+                Vector2 exit = from, axis = o;
+                if (court)
                 {
-                    // the landing (over the turn's first piece, so the corner is one surface), then on to the nearest edge from it
-                    var land = from + o * Landing;
-                    if (!WayClear_(from, o, Landing + PathWidth * 0.5f, gaps) || ways.Nearest(land) is not { } to2) continue;
-                    float len2 = land.DistanceTo(to2);
-                    if (len2 > WayMax) continue;
-                    var dir2 = len2 > 1e-3f ? (to2 - land) / len2 : o;
-                    if (dir2.Dot(o) < -0.2f || !WayClear_(land, dir2, len2, gaps)) continue;
-                    Leg(d, from, o, Landing + PathWidth * 0.5f, asphalt, true, gaps);
-                    if (len2 >= 0.5f) Leg(d, land, dir2, len2, asphalt, false, gaps);
+                    var along = new Vector2(-o.Y, o.X);
+                    foreach (var side in (ReadOnlySpan<Vector2>)[along, -along])
+                        if (dir.Dot(side) > dir.Dot(axis))
+                            (axis, exit) = (side, d.At + o * (ForecourtDepth * 0.5f + 0.05f) + side * (ForecourtWidth * 0.5f - ForecourtOverlap));
+                    if (exit != from)
+                    {
+                        if (ways.Nearest(exit) is not { } te) continue;
+                        len = exit.DistanceTo(te);
+                        if (len < 0.5f) { Served(); continue; }
+                        if (len > WayMax) continue;
+                        dir = (te - exit) / len;
+                    }
+                }
+                if (dir.Dot(axis) < MathF.Cos(Mathf.DegToRad(LandingTurnDeg)) && Landed(d, exit, axis, asphalt, court ? DriveMid : DriveOver, ways, gaps))
+                {
                     Served();
                     continue;
                 }
-                if (!WayClear_(from, dir, len, gaps)) continue;
-                Leg(d, from, dir, len, asphalt, false, gaps);
+                // no room for a landing (a wall or a fence beside the door): the way goes straight to the edge
+                if (!WayClear_(exit, dir, len, gaps)) continue;
+                Leg(d, exit, dir, len, asphalt, 0, gaps);
                 Served();
             }
         }
 
-        /// <summary>One straight leg of a way, and a gate gap where it crosses the plot edges' line.</summary>
-        private void Leg(EdgeDoor d, Vector2 from, Vector2 dir, float len, bool asphalt, bool over,
+        /// <summary>
+        /// A way leaving its door square as a landing (drawn over the turn's first piece, so the corner is one surface), then on to
+        /// the nearest edge from the landing's end. False, with nothing laid, where either leg is blocked.
+        /// </summary>
+        private bool Landed(EdgeDoor d, Vector2 from, Vector2 o, bool asphalt, int layer, RoadReach ways,
             List<(Vector2 At, float Half, EdgeDoor Door, bool Taken)> gaps)
         {
-            Lay(d, from, dir, len, asphalt, over);
+            var land = from + o * Landing;
+            if (!WayClear_(from, o, Landing + PathWidth * 0.5f, gaps) || ways.Nearest(land) is not { } to) return false;
+            float len = land.DistanceTo(to);
+            if (len > WayMax) return false;
+            var dir = len > 1e-3f ? (to - land) / len : o;
+            if (dir.Dot(o) < -0.2f || !WayClear_(land, dir, len, gaps)) return false;
+            Leg(d, from, o, Landing + PathWidth * 0.5f, asphalt, layer, gaps);
+            if (len >= 0.5f) Leg(d, land, dir, len, asphalt, 0, gaps);
+            return true;
+        }
+
+        /// <summary>One straight leg of a way, and a gate gap where it crosses the plot edges' line.</summary>
+        private void Leg(EdgeDoor d, Vector2 from, Vector2 dir, float len, bool asphalt, int layer,
+            List<(Vector2 At, float Half, EdgeDoor Door, bool Taken)> gaps)
+        {
+            Lay(d, from, dir, len, asphalt, layer);
             if (Cross(from, dir, len) is { } t)
                 gaps.Add((from + dir * t, Gate * 0.5f, d, Covered(from + dir * t)));
         }
@@ -238,7 +268,7 @@ public static partial class VillagePlan
         }
 
         /// <summary>The way itself: pieces of at most 2 m, each on its own ground; gravel or asphalt, stone steps where steep.</summary>
-        private void Lay(EdgeDoor d, Vector2 from, Vector2 dir, float len, bool asphalt, bool over = false)
+        private void Lay(EdgeDoor d, Vector2 from, Vector2 dir, float len, bool asphalt, int layer = 0)
         {
             int n = Math.Max(1, (int)MathF.Ceiling(len / 2f));
             float piece = len / n;
@@ -262,7 +292,7 @@ public static partial class VillagePlan
                 }
                 else
                     items.Add(new DressItem(DressKind.Drive, c, (y0 + y1) * 0.5f, YawOf(new Vector2(-dir.Y, dir.X)), piece,
-                        DriveVariant(PathWidth, y1 - y0, asphalt) | (over ? DriveOver : 0), d.Building));
+                        DriveVariant(PathWidth, y1 - y0, asphalt) | layer, d.Building));
             }
             _waySamples.Add(from + dir * len);
         }

@@ -21,7 +21,7 @@ public static partial class VillagePieces
         var top = asphalt ? Asphalt : Gravel;
         var edge = asphalt ? AsphaltEdge : GravelEdge;
         // a forecourt lies a little over the paths that start under its edge, so their join is one surface (#2570)
-        float lift = (variant & VillagePlan.DriveOver) != 0 ? 0.07f : 0.05f;
+        float lift = (variant & VillagePlan.DriveOver) != 0 ? 0.07f : (variant & VillagePlan.DriveMid) != 0 ? 0.06f : 0.05f;
         float hx = len * 0.5f + 0.02f, hz = w * 0.5f;
         if (g.Ground != null && Draped(g, hx, hz, lift, top, edge)) return;
         Vector3 P(float x, float z, float dy = 0) => new(x, lift + rise * (x / (2f * hx)) + dy, z);
@@ -42,7 +42,7 @@ public static partial class VillagePieces
     private static bool Draped(Geo g, float hx, float hz, float lift, Color top, Color edge)
     {
         int nx = Math.Clamp((int)MathF.Ceiling(2 * hx / DrapeCell), 1, 32), nz = Math.Clamp((int)MathF.Ceiling(2 * hz / DrapeCell), 1, 32);
-        Span<float> y = stackalloc float[(nx + 1) * (nz + 1)];
+        var y = new float[(nx + 1) * (nz + 1)];
         float X(int i) => -hx + 2 * hx * i / nx;
         float Z(int j) => -hz + 2 * hz * j / nz;
         for (int j = 0; j <= nz; j++)
@@ -52,10 +52,7 @@ public static partial class VillagePieces
                 if (float.IsNaN(h)) return false;
                 y[j * (nx + 1) + i] = h + lift;
             }
-        for (int j = 0; j < nz; j++)
-            for (int i = 0; i < nx; i++)
-                g.Quad(new Vector3(X(i), y[j * (nx + 1) + i], Z(j)), new Vector3(X(i + 1), y[j * (nx + 1) + i + 1], Z(j)),
-                    new Vector3(X(i + 1), y[(j + 1) * (nx + 1) + i + 1], Z(j + 1)), new Vector3(X(i), y[(j + 1) * (nx + 1) + i], Z(j + 1)), top);
+        g.Lattice(nx, nz, (i, j) => new Vector3(X(i), y[j * (nx + 1) + i], Z(j)), top);
         // the kerb: a few centimetres show over the ground, the rest is in it
         const float down = 0.2f;
         for (int i = 0; i < nx; i++)

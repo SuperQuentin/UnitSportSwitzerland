@@ -68,6 +68,29 @@ public static partial class VillagePieces
             Indices.Add(i0); Indices.Add(i0 + 2); Indices.Add(i0 + 3);
         }
 
+        /// <summary>
+        /// A grid of <paramref name="nx"/> by <paramref name="nz"/> quads in one colour sharing their corners (a draped slab's top,
+        /// #2570): (nx + 1)(nz + 1) vertices, not four a cell. <paramref name="at"/> gives corner (i, j) in the piece's frame.
+        /// </summary>
+        public void Lattice(int nx, int nz, Func<int, int, Vector3> at, Color col)
+        {
+            if (!Mesh) return;
+            int i0 = Vertices.Count;
+            for (int j = 0; j <= nz; j++)
+                for (int i = 0; i <= nx; i++)
+                {
+                    Vertices.Add(T * at(i, j));
+                    Colors.Add(col);
+                }
+            for (int j = 0; j < nz; j++)
+                for (int i = 0; i < nx; i++)
+                {
+                    int a = i0 + j * (nx + 1) + i, b = a + 1, d = a + nx + 1, c = d + 1;
+                    Indices.Add(a); Indices.Add(b); Indices.Add(c);
+                    Indices.Add(a); Indices.Add(c); Indices.Add(d);
+                }
+        }
+
         public void Tri(Vector3 a, Vector3 b, Vector3 c, Color col)
         {
             if (!Mesh) return;
