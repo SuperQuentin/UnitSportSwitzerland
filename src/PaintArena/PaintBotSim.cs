@@ -34,6 +34,7 @@ public partial class PaintBotSim : Node
     private double _wait = 12.0;   // the first 10 s after the boot settles measure the server with nobody (the baseline)
     private double _idleMs, _worstAt;
     private long _idle, _squadTicks, _matchTicks;
+    private int _from;
     private string _worstWhat = "";
     private int _gc0;
 
@@ -50,6 +51,10 @@ public partial class PaintBotSim : Node
         var skills = (CmdArgs.Value("--paintsimskill") ?? "normal,normal").Split(',');
         sim._first = BotProfile.ParseDifficulty(skills[0]) ?? BotDifficulty.Normal;
         sim._second = BotProfile.ParseDifficulty(skills[^1]) ?? BotDifficulty.Normal;
+        // a run taken up where another stopped: the same match numbers, so the same seeds and sides
+        sim._started = CmdArgs.Int("--paintsimfrom") ?? 0;
+        sim._total += sim._started;
+        sim._from = sim._started;
         return sim;
     }
 
@@ -57,7 +62,7 @@ public partial class PaintBotSim : Node
     {
         if (BotDirector.Instance is not { } director) return;
         int index = _started++;
-        if (index == 0) _gc0 = GC.CollectionCount(2);
+        if (_ticks == 0) _gc0 = GC.CollectionCount(2);
         bool swapped = (index & 1) == 1;
         var state = new PaintMatchState(index + 1, 0, BotDirector.Clock) { Bots = true, BotsOnly = true };
         // the eight seats, the team that goes first in the update order changing with the sides
@@ -87,7 +92,7 @@ public partial class PaintBotSim : Node
                 _worstWhat = $"{_runs[0].Match.State.Phase} at {_runs[0].Match.State.PlayingAt - BotDirector.Clock:F0} s, {GC.CollectionCount(2) - _gc0} gen2 collections so far";
             }
         }
-        else if (_started == 0 && _wait is < 10 and > 0 && _tickAt != 0) { _idleMs += ms; _idle++; }
+        else if (_started == _from && _wait is < 10 and > 0 && _tickAt != 0) { _idleMs += ms; _idle++; }
         _tickAt = now;
         if ((_wait -= delta) > 0) return;
         while (_runs.Count < _parallel && _started < _total)
@@ -113,7 +118,7 @@ public partial class PaintBotSim : Node
             Report(r);
             r.Squad.Close();
             _runs.RemoveAt(i);
-            if (++_done == _total) Finish();
+            if (++_done == _total - _from) Finish();
         }
     }
 

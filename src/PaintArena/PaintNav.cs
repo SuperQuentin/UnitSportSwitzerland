@@ -154,7 +154,12 @@ public sealed class PaintNav
         var p = new Vector3I((int)MathF.Round(x * 1000f), (int)MathF.Round(y * 1000f), (int)MathF.Round(z * 1000f));
         var boxes = layout.Boxes;
         for (int i = 0; i < boxes.Count; i++)
-            if (boxes[i].Contains(p)) return true;
+        {
+            var box = boxes[i];
+            // most boxes are elsewhere: said cheaply in metres before the exact test in millimetres (the graph asks millions of times)
+            if (x < box.Min.X - 0.01f || x > box.Max.X + 0.01f || z < box.Min.Z - 0.01f || z > box.Max.Z + 0.01f || y < box.Min.Y - 0.01f || y > box.Max.Y + 0.01f) continue;
+            if (box.Contains(p)) return true;
+        }
         return false;
     }
 
