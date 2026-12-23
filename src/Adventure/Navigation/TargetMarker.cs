@@ -107,7 +107,7 @@ public partial class TargetMarker : CanvasLayer
         var cam = GetViewport()?.GetCamera3D();
         var me = AdventureCompass.Me?.Invoke();
         if (target is not { } t || cam == null || me is not { } at || Origin?.Invoke() is not { } origin
-            || !AdventureLog.Adventuring || Permissions.InMatch || GameShell.Instance is { Top: not null })
+            || !AdventureLog.Adventuring || Permissions.InMatch || Phone.PhoneController.PictureUp || GameShell.Instance is { Top: not null })
         {
             Hide(true);
             return;

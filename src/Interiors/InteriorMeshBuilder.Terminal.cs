@@ -82,8 +82,9 @@ public static partial class InteriorMeshBuilder
         }
         foreach (var w in shape.WallsOf(tile)) HallWall(s, glass, shape, w);
         foreach (var z in shape.RoomsOf(tile)) TerminalRoom(s, plan, z, y0);
+        // (the signs hang from Airports.Info, #2608, as wide as their words)
         foreach (var a in plan.Anchors)
-            if (a.Level == tile.Level && TerminalTile.Of(tile.Level, a.At) == tile) TerminalFitting(s, glass, steps, a, y0, plan.Zones[a.Zone].Clear);
+            if ((a.Kind != AnchorKind.Sign || a.Ref == "barrier") && a.Level == tile.Level && TerminalTile.Of(tile.Level, a.At) == tile) TerminalFitting(s, glass, steps, a, y0, plan.Zones[a.Zone].Clear);
         foreach (var l in plan.Links)
         {
             if (l.LowerLevel == tile.Level && TerminalTile.Of(tile.Level, l.Frame.Out(new Vector2(0, l.Run / 2))) == tile) Link(s, glass, moving, steps, y0, plan.Levels[l.UpperLevel].Clear, l);

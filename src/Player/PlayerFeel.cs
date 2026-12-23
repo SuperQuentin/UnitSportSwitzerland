@@ -247,6 +247,8 @@ public partial class PlayerFeel : Node3D
         float excite = _player.CreativeFlying ? 0f
             : _player.Vehicle is Flyer flyer
             ? Mathf.Clamp((speed - flyer.Thrill.Calm) / (flyer.Thrill.Fast - flyer.Thrill.Calm), 0f, 1.5f)
+            // a coaster's seat (#2585): calm over the crests, fast at the bottom of the drops
+            : _player.Coaster is { } coaster ? Mathf.Clamp((coaster.Velocity(_player.CoasterSeat).Length() - 12f) / 18f, 0f, 1.5f)
             : Excitement(ride, speed);
 
         UpdateAir(dt, grounded);
@@ -583,7 +585,7 @@ public partial class PlayerFeel : Node3D
         // on foot only: time spent flying a plane is not a jump
         // and neither is being thrown through a windscreen (#214)
         // nor is swimming (#301)
-        if (_player.Ride != RideKind.OnFoot || _player.Ragdolled || _player.IsSwimming || _player.IsClimbing) _airTime = 0;
+        if (_player.Ride != RideKind.OnFoot || _player.Ragdolled || _player.IsSwimming || _player.IsClimbing || _player.CoasterSeat != 0) _airTime = 0;
         else if (!grounded) _airTime += dt;
         else if (!_wasGrounded)
         {

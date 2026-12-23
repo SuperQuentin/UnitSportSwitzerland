@@ -17,8 +17,10 @@ public static class PhotoCapture
     /// the size of the screen (the print keeps its centre square). Resolves after the frame is drawn.
     /// <paramref name="follow"/>: the picture is taken from where the eye is when it is drawn, not when asked (#2342): the lens is on a thing that moves with
     /// a dancing hand, the phone, and left behind for a frame it had the phone itself in the picture.
+    /// <paramref name="snowless"/>: without an occasion's snow (#2639), which is a value of this client's shaders alone. That
+    /// frame is drawn but never shown, so the snow does not blink on the screen.
     /// </summary>
-    public static async Task<Image> Render(Node host, Camera3D eye, float fov, bool follow = false)
+    public static async Task<Image> Render(Node host, Camera3D eye, float fov, bool follow = false, bool snowless = false)
     {
         var screen = host.GetViewport();
         var size = screen.GetTexture().GetSize();
@@ -60,6 +62,11 @@ public static class PhotoCapture
             // two drawn frames: the first one after adding it is the first it is rendered in
             await host.ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
             await host.ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+            if (snowless && World.DayNight.OccasionSnow > 0f)
+            {
+                await host.ToSignal(host.GetTree(), SceneTree.SignalName.ProcessFrame);   // out of the frame being drawn
+                World.DayNight.DrawWithoutSnow();
+            }
             return port.GetTexture().GetImage();
         }
         finally

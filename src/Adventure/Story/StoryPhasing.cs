@@ -28,6 +28,14 @@ public static class StoryPhasing
 
     private static readonly Dictionary<(string, string), string> Keys = new();
 
+    /// <summary>The key of the actor a mission declares for a cast member on a step, or null when it declares none.</summary>
+    public static string? KeyOn(QuestDef mission, int step, string cast)
+    {
+        foreach (var a in mission.Story?.Actors ?? [])
+            if (a.Cast == cast && a.On(step)) return KeyOf(mission.Id, a.Id);
+        return null;
+    }
+
     /// <summary>The key of a mission's actor or a home place, made once and kept (the watch runs at 2 Hz for every player).</summary>
     public static string KeyOf(string mission, string id)
     {

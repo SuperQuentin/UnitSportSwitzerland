@@ -706,6 +706,18 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     /// <summary>The figure the body on screen was built from (a probe checks the owner's own body follows the Character menu).</summary>
     public int DrawnAppearance => _visualAppearance;
 
+    /// <summary>This player's look as a figure of its own (a story cutscene's, #2622): the clothes, the hat, the suit it wears now.</summary>
+    public Avatar.FigureLook StageLook
+    {
+        get
+        {
+            int rider = RiderIndex();
+            if (AppearanceBits != 0) Avatar.Appearance.Register(rider, AppearanceBits);
+            if (FursuitKey.Length != 0) Avatar.FursuitRegistry.Register(rider, FursuitKey);
+            return new(FigurePalette(rider), Hat: Hat);
+        }
+    }
+
     /// <summary>The figure's colours with what it wears: the jersey of whoever owns it, the clothes it has on.</summary>
     private Avatar.HumanPalette FigurePalette(int rider) => Avatar.HumanPalette.ForRider(rider) with { Outfit = new(OutfitBits) };
 
@@ -873,7 +885,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     /// The replicated properties sent only when they change (ride, seat, items, clothes, …). The movie
     /// recorder (#638) keeps the same set as events: <c>--moviecheck</c> fails if the two drift apart.
     /// </summary>
-    public static readonly string[] OnChangeProperties = { ".:RideKindId", ".:CarSetupId", ".:TuningBits", ".:DoorsOpen", ".:TrailerCode", ".:RidingWith", ".:SeatIndex", ".:DeckOn", ".:DeckSection", ".:HeldItemId", ".:ItemAction", ".:PoseKind", ".:HeadwearId", ".:OutfitBits", ".:AppearanceBits", ".:FursuitCode", ".:Soaked", ".:DeviceKind", ".:DanceId", ".:FightPose", ".:AuraPose", ".:SchwingPose", ".:HeldRadio", ".:BackItemId", ".:CarRadio", ".:CarCd", ".:Down", ".:RadioVolume", ".:PhoneState", ".:LiftLine", ".:LiftCarrier", ".:TrackLegs", ".:HeldFace" };
+    public static readonly string[] OnChangeProperties = { ".:RideKindId", ".:CarSetupId", ".:TuningBits", ".:DoorsOpen", ".:TrailerCode", ".:RidingWith", ".:SeatIndex", ".:DeckOn", ".:DeckSection", ".:HeldItemId", ".:ItemAction", ".:PoseKind", ".:HeadwearId", ".:OutfitBits", ".:AppearanceBits", ".:FursuitCode", ".:Soaked", ".:DeviceKind", ".:DanceId", ".:FightPose", ".:AuraPose", ".:SchwingPose", ".:HeldRadio", ".:BackItemId", ".:CarRadio", ".:CarCd", ".:Down", ".:RadioVolume", ".:PhoneState", ".:LiftLine", ".:LiftCarrier", ".:CoasterSeat", ".:TrackLegs", ".:HeldFace" };
 
     // --- figure animation ---
     private Avatar.SkinnedFigure? _walker;
@@ -1470,6 +1482,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     /// </summary>
     public void PlaceAt(Vector3 at, float yaw)
     {
+        LeaveCoaster();
         RequestReplacement();
         GlobalPosition = at;
         Rotation = new Vector3(0, yaw, 0);
@@ -1501,6 +1514,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         if (_ride is Bicycle && FtpRider) Trainer.FtpWatch.RideEnded();
         Terrain?.RemoveAnchor(this);
         Interiors.InteriorNode.BeamBodies.Remove(this);
+        FreeCoasterFigure();
         InTree.Remove(this);
         Explosion.Blast -= OnBlast;
         if (!NetProxy && !Puppet && !Net.NetLink.Dropped(this) && !IsMultiplayerAuthority())
@@ -1545,6 +1559,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         // a ski lift's rider (#915): placed on its carrier from the clock on every peer
         replication.AddProperty(".:LiftLine");
         replication.AddProperty(".:LiftCarrier");
+        // a coaster's rider (#2585): in its seat from the clock on every peer
+        replication.AddProperty(".:CoasterSeat");
         // a train's legs (#71): resolved on every peer to put its cars on the same track
         replication.AddProperty(".:TrackLegs");
         replication.AddProperty(".:HeldItemId");
@@ -1981,6 +1997,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
             float dt = (float)delta;
             PlaceOnLiftNow();
             UpdateLiftSeat();
+            UpdateCoasterSeat();
             if (_flightLeg != 0 && PhoneFlightLeg == 0) EndPhoneFlight();   // before the views below that never reach the phone's camera (#2400)
             // an NPC or a bot reads no keys (#837): a server has no look actions at all
             if (!Npc) ApplyStickLook(dt);
@@ -2021,6 +2038,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
             using (Bots.BodyProfiler.Time(Bots.BodyProfiler.Slot.Publish, Bot)) PublishFootPose(dt);
             if (InCrevasse) PublishCrevassePose();   // #1372: down a hidden crevasse
             StepThrowView(dt);
+            // in a coaster's seat (#2585): the view from it
+            if (CoasterView(dt)) return;
             // a fist fight (#495): its own side-on view
             if (FightView(dt)) return;
             // an aura battle (#907): the phone-filmed view over the waiting battler's shoulder
@@ -2066,7 +2085,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         // someone in another building (or out while we are in) is not here: hidden, and their
         // last replicated position must not stand in a doorway as an invisible wall
         // (a bot's own space, not that of the server that moves it: with the doors shut, every bot in the local player's building vanished, #2342)
-        bool here = !Stowed && InLocalSpace();
+        bool here = !Stowed && !OffStage && InLocalSpace();
         // behind a room's shut door (#2342): here all the same, solid and moving, only not drawn
         _unseen = here && !InShownRoom();
         bool drawn = here && !_unseen;
@@ -2086,7 +2105,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         if (_body.Disabled != off) _body.Disabled = off;
 
         // off a deck, the spot it last stood on one is forgotten: the next is taken as it comes
-        if (DeckOn == "") _deckShownValid = false;
+        if (DeckOn == "") (_deckShownValid, _deckHeld, _deckPosOff) = (false, 0f, DeckPos);
         if (RidingWith != 0 && Host is { } host)
         {
             // where its host's copy is, exactly: not its own interpolated stream, which would shake in the seat
@@ -2121,11 +2140,25 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
             Rotation = new Vector3(0, yaw, 0);
         }
         PlaceRemoteOnLift();
+        PlaceRemoteOnCoaster();
         RefreshVisual();
         AnimateRemote((float)delta);
         UpdateSeated();
         UpdateLiftSeat();
+        UpdateCoasterSeat();
         StepPhone((float)delta);
+    }
+
+    /// <summary>
+    /// The owner's body is held still, its node not processed (a story cutscene, #2622): each frame, what the others are sent. Fresh
+    /// states of a body that stands, where the last one before would have it run on the spot, and silence make it no longer solid.
+    /// </summary>
+    public void PublishStill()
+    {
+        NetVel = Vector3.Zero;
+        // the stride, the strokes and the climb take their pace from Anim.X; elsewhere it is something else (a seat's drop, an engine)
+        if (_ride == null && PoseKind is PoseStride or PoseSwim or PoseWallClimb) Anim = Anim with { X = 0f };
+        NetTime = Time.GetTicksUsec() / 1e6;
     }
 
     /// <summary>
@@ -3061,6 +3094,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         if (InDuel) return true;
         // a ski lift (#912): board at its bottom station, on foot or on skis; let go of a drag lift
         if (TryLift()) return true;
+        // a coaster's platform (#2585): take a seat, or get out again
+        if (TryCoaster()) return true;
         // on a crane's ladder nothing; at its controls, let go of them (#618)
         if (_craneAt != CraneSeat.None) return TryCrane() || true;
         // a walkable vehicle's passenger stands up into the aisle; any other gets out
@@ -3599,8 +3634,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     public void TakeDamage(float amount, long attacker, DamageCause cause)
     {
         if (amount <= 0 || _deadTimer > 0) return;
-        // creative mode (#1002): nothing hurts
-        if (_creative) return;
+        // creative mode (#1002): nothing hurts; nor in a story cutscene (#2622)
+        if (_creative || Spared) return;
         if (Downed)
         {
             HurtDowned(amount, attacker, cause);
@@ -3648,6 +3683,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     /// </summary>
     public void Respawn(Vector3 at)
     {
+        LeaveCoaster();
         Eliminated = false;
         _deadTimer = 0;
         _stunTimer = 0;
@@ -3668,6 +3704,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     /// </summary>
     public void ShotHit(float damage, long attacker = 0)
     {
+        if (Spared) return;
         if (_ride is { IsVehicle: true })
         {
             VehicleHealth -= damage;
@@ -3684,6 +3721,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     /// </summary>
     public void BirdStrike(float damage, bool engineOut)
     {
+        if (Spared) return;
         Shaken?.Invoke(Mathf.Clamp(damage / 40f, 0.15f, 1f));
         bool stop = engineOut && _ride is { HasEngine: true } && EngineOn;
         ShotHit(damage);
@@ -3834,6 +3872,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     /// <summary>Every explosion anywhere: this player decides what it cost them.</summary>
     private void OnBlast(Vector3 at)
     {
+        if (Spared) return;   // an event: it reaches a body held still, too (#2622)
         float d = GlobalPosition.DistanceTo(at);
         if (d < Explosion.ShockRadius) Shaken?.Invoke(1f - d / Explosion.ShockRadius);
         if (d >= Explosion.DamageRadius) return;

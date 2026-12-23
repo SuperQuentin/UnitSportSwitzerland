@@ -80,7 +80,8 @@ Who the story's people and props are, where they stand, and who sees them. Build
   is her `SkinnedFigure` (face uniforms through `FaceAnimator`, a pose by its bones), `NodeOf` her root (turn her to the player);
   `StoryService.Instance.ShownCast("anna")` the data (place, idle). `CastMember.VoiceId` is the babble voice's key (`StoryVoices`); the dialogue is `story-dialogue`. Story lines
   name people with `StoryCast.Get(id).Name`; `StoryRules.CastName` is the first-name form step 1 used.
-- **A cutscene (step 4)** gets the cast's nodes with `StoryActors.Instance.NodeOf(cast)` for every cast member the mission's actors
+- **A cutscene (step 4, built: `story-cutscenes`)** takes the nodes it moves with `StoryActors.Instance.Take(cast)` and hands them back with
+  `GiveBack(cast)`: the drawer leaves them alone meanwhile. Before that it gets the cast's nodes with `StoryActors.Instance.NodeOf(cast)` for every cast member the mission's actors
   put on that step: made on demand even past 400 m and **pinned** (never freed for distance) until `StoryActors.Instance.Release(cast)`;
   call it when the cutscene ends. A pinned node still goes when the player's set drops the actor, so a cutscene that needs someone
   declares an actor for the cutscene's step. A far node is hidden until its tile's ground is loaded: wait for

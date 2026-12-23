@@ -1,4 +1,5 @@
 using Godot;
+using Glyph = UnitSport.Avatar.Face.HeadGlyph;
 
 namespace UnitSport.Avatar.Face;
 
@@ -31,10 +32,7 @@ public partial class HeadFxNode : Node3D
     /// <summary>The visual layers the quads were last put on (<c>FootPlayer.ShowHeadFx</c>): the own-body layer in the owner's eye view (#2495).</summary>
     public uint DrawLayers { get; set; } = 1u;
 
-    /// <summary>The glyph rows of the atlas, in its order.</summary>
-    private enum Glyph { Exclaim, Question, Z, Heart, Puff, Sparkle, Note, Notes, Flake, Star, Line }
-
-    // the glyphs, 16 px cells, centred: k outline, w white, r red, p pink, y yellow, g grey, B blue, b pale blue
+    // the glyphs, 16 px cells, centred: k outline, w white, r red, p pink, y yellow, g grey, B blue, b pale blue, G green
     private static readonly string[][] Art =
     {
         new[] { "kkkkkk", "krrrrk", "krrrrk", "krrrrk", ".krrk.", ".krrk.", ".krrk.", ".kkkk.", "......", ".kkkk.", ".krrk.", ".kkkk." },
@@ -48,6 +46,11 @@ public partial class HeadFxNode : Node3D
         new[] { "....B....", ".B..B..B.", "..B.b.B..", "...bbb...", "BBbbwbbBB", "...bbb...", "..B.b.B..", ".B..B..B.", "....B...." },
         new[] { ".....k.....", "....kyk....", "....kyk....", "kkkkyyykkkk", "kyyyyyyyyyk", ".kyyyyyyyk.", "..kyyyyyk..", "..kyykyyk..", ".kyyk.kyyk.", ".kkk...kkk." },
         new[] { "kkk", "kwk", "kwk", "kwk", "kwk", "kwk", "kwk", "kwk", "kwk", "kkk" },
+        // the concert crowd's faces (#2552): joy, sad (a tear), angry, calm
+        new[] { "...kkkkkk...", "..kyyyyyyk..", ".kyyyyyyyyk.", "kyykkyykkyyk", "kykyykkyykyk", "kyyyyyyyyyyk", "kykkkkkkkkyk", "kykwwwwwwkyk", "kyykwwwwkyyk", ".kyykkkkyyk.", "..kyyyyyyk..", "...kkkkkk..." },
+        new[] { "...kkkkkk...", "..kbbbbbbk..", ".kbbbbbbbbk.", "kbbkkbbkkbbk", "kbbbkbbkbbbk", "kbbBbbbbbbbk", "kbBBBbbbbbbk", "kbBBBkkkkbbk", "kbbBkbbbbkbk", ".kbkbbbbbbk.", "..kbbbbbbk..", "...kkkkkk..." },
+        new[] { "...kkkkkk...", "..krrrrrrk..", ".krrrrrrrrk.", "krkkrrrrkkrk", "krrrkkrkkrrk", "krrrkkrkkrrk", "krrrrrrrrrrk", "krrkkkkkkrrk", "krkwkwkwwkrk", ".rkkkkkkkkr.", "..krrrrrrk..", "...kkkkkk..." },
+        new[] { "...kkkkkk...", "..kGGGGGGk..", ".kGGGGGGGGk.", "kGGGGGGGGGGk", "kGkGGkkGGkGk", "kGGkkGGkkGGk", "kGGGGGGGGGGk", "kGGGGGGGGGGk", "kGGkGGGGkGGk", ".kGGkkkkGGk.", "..kGGGGGGk..", "...kkkkkk..." },
     };
 
     private static Color Ink(char c) => c switch
@@ -60,6 +63,7 @@ public partial class HeadFxNode : Node3D
         'g' => new Color(0.74f, 0.75f, 0.80f),
         'B' => new Color(0.25f, 0.45f, 0.95f),
         'b' => new Color(0.68f, 0.86f, 1.00f),
+        'G' => new Color(0.55f, 0.90f, 0.55f),
         _ => new Color(0f, 0f, 0f, 0f),
     };
 
@@ -84,6 +88,9 @@ public partial class HeadFxNode : Node3D
         }
         return ImageTexture.CreateFromImage(img);
     }
+
+    /// <summary>The atlas's cells across.</summary>
+    public static int GlyphCount => Art.Length;
 
     private static ShaderMaterial Material()
     {

@@ -42,6 +42,9 @@ public static partial class TerrainMeshBuilder
     /// <summary>The walked height of blend cell <paramref name="k"/> over <paramref name="ground"/>: the collision floor's (clearance 0).</summary>
     internal static float WalkHeight(float ground, RoadBlend blend, int k) => BlendedHeight(ground, blend, k, 0.0);
 
+    /// <summary>The height of blend cell <paramref name="k"/> over <paramref name="ground"/> at a clearance: the drawn mesh's at <see cref="VisualBlendClearance"/>.</summary>
+    internal static float ClearedHeight(float ground, RoadBlend blend, int k, double clearance) => BlendedHeight(ground, blend, k, clearance);
+
     /// <summary>Applies a blend to a full-resolution height map in place.</summary>
     public static void ApplyRoadBlend(float[] map, RoadBlend blend, double clearance)
     {
