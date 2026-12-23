@@ -1254,8 +1254,10 @@ public static class BuildingFootprint
 
         // a door at s along wall run c, its front `span` wide round it (cut to what the run holds), or null
         string? refused = null;   // --why: the last reason At gave no door (#2386)
+        (Cand C, float S, float Want) last = default;
         DoorSpot? At(Cand c, float s, float span)
         {
+            last = (c, s, span);
             const float w = UnitDoorWidth, h = DoorBudget.ServiceHeight;
             if (s - w / 2 < c.S0 + 0.3f || s + w / 2 > c.S1 - 0.3f) { refused = "run end"; return null; }
             var t = new Vector2(-c.Normal.Y, c.Normal.X);
@@ -1302,8 +1304,10 @@ public static class BuildingFootprint
             float top = drop <= 0.05f || drop >= StepUnderWindows(storeyH) ? Math.Min(VenueFront.Top, storeyH - InteriorGenerator.Slab - 0.3f) : d.FrontTop;
             return top < DoorBudget.ServiceHeight + VenueTransom - 1e-3f ? d with { Span = 0f, FrontTop = 0f } : d with { FrontTop = top };
         }
+        var runOf = new Dictionary<int, (Cand C, float S, float Want)>();
         void Add(DoorSpot d)
         {
+            runOf[extra.Count] = last;
             placed.Add(d);
             extra.Add(d);
             slot++;
@@ -1439,6 +1443,56 @@ public static class BuildingFootprint
                     var vd = VenueGlass(extra[best]);
                     extra[best] = vd with { Venue = vi + 1, Span = vd.Span >= VenueFront.MinSpan ? vd.Span : 0f };
                 }
+            }
+            // a venue's front wins (#2573): a venue's door whose glass the doors of the units beside it cut short of MinSpan takes
+            // the glass its unit asked for back, and the shop doors in it go (those units are reached through the one beside)
+            var gone = new HashSet<int>();
+            for (int i = 0; i < extra.Count; i++)
+            {
+                var v = extra[i];
+                if (v.Venue == 0 || v.Span >= VenueFront.MinSpan || v.FrontTop <= 0 || !runOf.TryGetValue(i, out var run)) continue;
+                var (c, sAt, want) = run;
+                var t = new Vector2(-c.Normal.Y, c.Normal.X);
+                float span = Math.Min(want, 2 * Math.Min(sAt - c.S0, c.S1 - sAt) - 0.2f);
+                var inside = new List<int>();
+                bool OnWall(DoorSpot q) => Math.Abs(c.Normal.Dot(new Vector2(q.Position.X, q.Position.Z)) - c.Offset) <= 0.5f
+                                           && new Vector2(q.Outward.X, q.Outward.Z).Dot(c.Normal) >= 0.9f;
+                // every other door on the wall still cuts it, but a shop unit's
+                foreach (var q in placed)
+                {
+                    if (!OnWall(q)) continue;
+                    // placed keeps each door as it was added, before a venue took it: found by its place
+                    int j = extra.FindIndex(e => e.Position == q.Position && e.Outward == q.Outward);
+                    if (j == i || j >= 0 && extra[j].Venue == 0) continue;
+                    span = Math.Min(span, 2 * (Math.Abs(t.Dot(new Vector2(q.Position.X, q.Position.Z)) - sAt) - q.Width / 2 - 0.3f));
+                }
+                float fit = VenueFront.Fit(span, v.Width);
+                if (fit < VenueFront.MinSpan) continue;
+                for (int j = 0; j < extra.Count; j++)
+                    if (j != i && extra[j].Venue == 0 && OnWall(extra[j])
+                        && Math.Abs(t.Dot(new Vector2(extra[j].Position.X, extra[j].Position.Z)) - sAt) < fit / 2 + extra[j].Width / 2 + 0.3f)
+                        inside.Add(j);
+                foreach (int j in inside) gone.Add(j);
+                extra[i] = v with { Span = fit };
+            }
+            if (gone.Count > 0)
+            {
+                // the slots stay one after another: every door after one gone moves down
+                var moved = new int[extra.Count];
+                var kept = new List<DoorSpot>();
+                int first = extra[0].Slot;
+                for (int i = 0; i < extra.Count; i++)
+                {
+                    if (gone.Contains(i)) { moved[i] = -1; placed.RemoveAll(q => q.Position == extra[i].Position && q.Outward == extra[i].Outward); continue; }
+                    moved[i] = kept.Count;
+                    kept.Add(extra[i] with { Slot = first + kept.Count });
+                }
+                extra.Clear();
+                extra.AddRange(kept);
+                slot = first + extra.Count;
+                // placed holds the kept doors under their old slots: only their places count there
+                backWork = backWork.Where(w => moved[w.Front] >= 0).Select(w => (moved[w.Front], w.Options)).ToList();
+                sideWork = sideWork.Where(w => moved[w.Front] >= 0).Select(w => (moved[w.Front], w.Options)).ToList();
             }
             // a through shop unit's door on the back street, the same shop's (a through unit no venue took)
             foreach (var (first, options) in backWork)
