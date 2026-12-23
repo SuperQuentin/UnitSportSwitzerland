@@ -39,7 +39,7 @@ public static partial class InteriorMeshBuilder
     public static ShaderMaterial TerminalGlass() => _terminalGlass ??= new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/terminal_glass.gdshader") };
 
     private static readonly Color PaneTint = C(0.62f, 0.78f, 0.86f), BlindTint = C(0.20f, 0.30f, 0.37f);
-    private static readonly Color ShellPanel = C(0.56f, 0.59f, 0.61f), ShellBand = C(0.38f, 0.42f, 0.46f), ShellRoof = C(0.50f, 0.51f, 0.52f), ShellSlab = C(0.60f, 0.60f, 0.58f);
+    private static readonly Color ShellPanel = C(0.56f, 0.59f, 0.61f), ShellBand = C(0.38f, 0.42f, 0.46f), ShellRoof = C(0.50f, 0.51f, 0.52f), ShellSlab = C(0.42f, 0.43f, 0.43f);
 
     private static Color TermFloor(TerminalZone z) => z.Kind switch
     {
@@ -500,7 +500,7 @@ public static partial class InteriorMeshBuilder
         }
     }
 
-    /// <summary>The slab that carries the ground's height to the wall where the floor is below it, and the wall's foot where the ground is lower (#2653).</summary>
+    /// <summary>The slab that carries the ground's height to the wall where the floor is below it, and the wall's foot where the ground is lower (#2653). In the apron's own grey: where the ground comes up through it is not a line.</summary>
     private static void Apron(Scratch s, TermApron apron)
     {
         foreach (var strip in apron.Strips())
