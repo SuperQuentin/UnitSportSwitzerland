@@ -15,7 +15,7 @@ big on screen as one 180 m off walking, and was drawn for 2 km. Phase C0 of #143
   `FramePreDraw`) and rounds it **down** to a step, a power of 1.25 with 5 % hysteresis
   (`ZoomRule.StepFor`): 200 mm is step 10, x9.31. Everything uses the step, the shader global
   included, so they agree on which tree is 3D and nothing rebuilds per frame of a zoom ease.
-  XR and orthographic cameras are 1. `--zoom-lod off` turns it all off (the before/after check).
+  XR and orthographic cameras are 1, and so is a camera close up on the phone over the shoulder (`LodScale.CloseUp`, #2342). `--zoom-lod off` turns it all off (the before/after check).
 - **The view cone.** `LodScale.InCone`: the horizontal half FOV plus a margin of half of it
   (2° to 15°). Only the terrain rings and `NearTrees` test it; the rest relies on frustum culling.
 - **Tree shaders** (`shaders/body/tree.gdshaderinc`): the handover distance is
@@ -43,6 +43,7 @@ big on screen as one 180 m off walking, and was drawn for 2 km. Phase C0 of #143
   step), never under 1 (ring 0's stride for a ring-1 tile is four times the vertices for nothing
   a lens shows). Collision and unloading stay by the ring. The desired set is keyed on the step
   and on the camera's tile and heading in 2.5° steps (`ZoomView`), so a pan re-evaluates.
+  Never from inside a building (`InteriorManager.InInteriorSpace`, #2342): 3 km under the world, a zoom or the phone rebuilt the landscape above.
   The horizon blocks (100 m lattice, one resolution) are unchanged.
 
 ## Measured

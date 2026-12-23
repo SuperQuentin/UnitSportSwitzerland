@@ -289,7 +289,7 @@ public static partial class HumanMeshBuilder
         // a skirt with no measured wind still feels the stride's own (#251)
         if (palette.Wind == Vector3.Zero && speed > 0.05f && Flutters(palette.Outfit))
             palette = palette with { Wind = new Vector3(0, 0, -speed) };
-        AppendRig(scratch, palette, ApplyPoint(ApplyVr(ApplyArms(GaitWithDance(speed, phase, dance), arm, armBlend), vr), point),
+        AppendRig(scratch, palette, ApplyPoint(ApplyVr(ArmsOver(speed, phase, dance, arm, armBlend, 0f), vr), point),
             includeLegs: true, helmet, hat);
         return into == null ? scratch.Build() : scratch.BuildInto(into);
     }
@@ -410,6 +410,34 @@ public static partial class HumanMeshBuilder
         arm is ItemArmPose.PhoneRaised or ItemArmPose.PhoneSelfie or ItemArmPose.PhoneSelfieFar
             ? ApplyArmsOnce(ApplyArmsOnce(rig, ItemArmPose.PhoneOpen, Mathf.Min(blend, 1f)), arm, blend - 1f)
             : ApplyArmsOnce(rig, arm, blend, breath);
+
+    /// <summary>The gait with a dance and an item's arms over it: a phone's over a dance are the phone's hand alone (<see cref="OverDance"/>).</summary>
+    private static Rig ArmsOver(float speed, float phase, in DanceParams? dance, ItemArmPose arm, float blend, float breath) =>
+        dance is { Weight: > 0.001f } d && arm is ItemArmPose.Phone or ItemArmPose.PhoneOpen or ItemArmPose.PhoneOpenDown or ItemArmPose.PhoneRaised or ItemArmPose.PhoneSelfie or ItemArmPose.PhoneSelfieFar
+            ? OverDance(speed, phase, d, arm, blend, breath)
+            : ApplyArms(GaitWithDance(speed, phase, dance), arm, blend, breath);
+
+    /// <summary>
+    /// The phone held through a dance (#2342): its hand stays where the same figure standing (or walking) without the dance holds it, as far as the danced
+    /// shoulder reaches, so the picture the phone takes is steady and a selfie stick does not whip about; the free hand is the dance's by its weight, the
+    /// phone's before and after. With no weight it is <see cref="ApplyArms"/>, with no blend the dance alone, and everything between is continuous.
+    /// </summary>
+    private static Rig OverDance(float speed, float phase, in DanceParams d, ItemArmPose arm, float blend, float breath)
+    {
+        var gait = GaitRig(speed, phase);
+        var still = ApplyArms(gait, arm, blend, breath);
+        var rig = GaitWithDance(speed, phase, d);
+        const float reach = (UpperArmLength + ForearmLength) * 0.995f;
+        var wristL = Reach(rig.ShoulderL, rig.WristL.Lerp(still.WristL, Mathf.Clamp(blend, 0f, 1f)), reach);
+        var wristR = Reach(rig.ShoulderR, still.WristR.Lerp(rig.WristR, DSm(d.Weight)), reach);
+        return rig with
+        {
+            HeadTop = rig.HeadTop + (still.HeadTop - gait.HeadTop),
+            WristL = wristL, ElbowL = Limb.Solve(rig.ShoulderL, wristL, UpperArmLength, ForearmLength, new Vector3(-0.6f, -0.6f, -0.2f)),
+            WristR = wristR, ElbowR = Limb.Solve(rig.ShoulderR, wristR, UpperArmLength, ForearmLength, still.ElbowR.Lerp(rig.ElbowR, DSm(d.Weight)) - rig.ShoulderR),
+            HandDir = still.HandDir,
+        };
+    }
 
     /// <summary><paramref name="breath"/>: metres both wrists are up (#2400: the open phone breathes, arms, hands and phone together; the elbows follow).</summary>
     /// <summary>The suit's reading pose (#2400): the hands this far below the head's base and out in front of it, the head bowed by this much at its crown, m. Tuned for the phone 26 cm from the face.</summary>
@@ -551,7 +579,7 @@ public static partial class HumanMeshBuilder
     /// </summary>
     public static GaitMounts MountsFor(float speed, float phase,
         ItemArmPose arm = ItemArmPose.None, float armBlend = 0f, DanceParams? dance = null, VrArms? vr = null, HandHold? hold = null, float breath = 0f) =>
-        MountsForRig(ApplyVr(ApplyHold(ApplyArms(GaitWithDance(speed, phase, dance), arm, armBlend, breath), hold), vr));
+        MountsForRig(ApplyVr(ApplyHold(ArmsOver(speed, phase, dance, arm, armBlend, breath), hold), vr));
 
     /// <summary>
     /// Mounts for a fixed (non-gait) pose — a cyclist, who does not run, still needs a head to

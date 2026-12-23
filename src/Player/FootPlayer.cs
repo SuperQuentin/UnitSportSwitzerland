@@ -2300,6 +2300,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
             _itemArmBlend = target;
             return;
         }
+        // the microphone goes back to the pocket before the phone comes into that hand (#2342)
+        if (IsPhonePose(want) && !IsPhonePose(_itemArmCur) && MicDrawn) (want, target) = (Avatar.ItemArmPose.None, 0f);
         // the release whips straight out of the wind-up: no easing out of one into the other
         if (want == Avatar.ItemArmPose.ThrowRelease && _itemArmCur == Avatar.ItemArmPose.ThrowWindup) _itemArmCur = want;
         // the phone opening or closing keeps it in the hands: the other hand only slides across. Raised
@@ -2390,7 +2392,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     /// An emote off the wheel (#404) needs no music at all.
     /// </summary>
     private bool DanceAllowed() =>
-        CanEmote
+        CanEmote && DanceFitsPhone(DanceId)
         && (DanceId >= EmoteDanceBase
             || DanceMusic(Items.RadioManager.DanceRadius * 1.15f, heard: false));
 
@@ -2407,7 +2409,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     private Avatar.DanceParams? StepDance(float dt)
     {
         Items.RadioManager.Music? music = null;
-        bool want = DanceId != 0 && Ride == RideKind.OnFoot && !KnockedOut && !_sliding;
+        bool want = DanceId != 0 && DanceFitsPhone(DanceId) && Ride == RideKind.OnFoot && !KnockedOut && !_sliding;
         if (want)
         {
             // a remote copy tolerates a wider ring: its position lags the owner's a little
@@ -2599,7 +2601,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         var arm = _itemArmCur;
         float blend = _itemArmBlend;
         // dancing, the hands are the dance's, unless the item is actually being aimed or used
-        if (dance != null && ItemAction == 0) { arm = Avatar.ItemArmPose.None; blend = 0f; }
+        // (with the phone out its hand keeps the phone and the rest of the body has the dance, or what is left of it: HumanMeshBuilder.OverDance)
+        if (dance != null && ItemAction == 0 && !IsPhonePose(arm)) { arm = Avatar.ItemArmPose.None; blend = 0f; }
         bool armed = arm != Avatar.ItemArmPose.None && blend > 0.001f;
         if (!armed) { arm = Avatar.ItemArmPose.None; blend = 0f; }   // what the builder does with them anyway
         // Posed only when what it shows changes (#221), by its bones (#1202): a figure standing still

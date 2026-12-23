@@ -18,7 +18,14 @@ public partial class FootPlayer
         && (!Indoors || Audio.Cd.CdLibrary.IsRatBeat(music.CdId) || Interiors.InteriorManager.Instance?.OnDanceFloor(this) == true);
 
     /// <summary>Whether E, with nothing else in its reach, starts a dance here (music this machine hears) or stops the one on.</summary>
-    public bool CanToggleDance => DanceId != 0 || DanceMusic(Items.RadioManager.DanceRadius, heard: true);
+    public bool CanToggleDance => PhoneState == PhonePocketState && (DanceId != 0 || DanceMusic(Items.RadioManager.DanceRadius, heard: true));
+
+    /// <summary>
+    /// Whether <paramref name="dance"/> (a <see cref="DanceId"/>) goes with the phone as it is held now (#2342): in the pocket any; out, none, so taking the
+    /// phone out ends the song or the dance. The owner lets go of what does not fit (<see cref="DanceAllowed"/>); every copy draws by the same rule, so
+    /// the order the two properties arrive in never shows.
+    /// </summary>
+    public bool DanceFitsPhone(int dance) => PhoneState == PhonePocketState;
 
     private void ToggleDance() => DanceId = DanceId == 0 ? 1 : 0;
 }

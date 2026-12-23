@@ -87,9 +87,9 @@ public partial class FootPlayer
     /// <summary>
     /// The first-person face mirror (#2495) may be shown: the local owner's figure is drawn from its own eye (first
     /// person, the figure visible: not riding or driving, not in VR, whose eye is the headset), and the player wants it
-    /// (<see cref="Core.GameSettings.FaceMirror"/>).
+    /// (<see cref="Core.GameSettings.FaceMirror"/>). Not with the phone out (#2342): its screen has that corner of the eye, and a selfie shows the face.
     /// </summary>
-    public bool FaceMirrorAllowed => Core.GameSettings.Current.FaceMirror && _camera != null && _walker is { Visible: true } && BodyFromEye && !XR.XrSession.Active
+    public bool FaceMirrorAllowed => PhoneState == PhonePocketState && Core.GameSettings.Current.FaceMirror && _camera != null && _walker is { Visible: true } && BodyFromEye && !XR.XrSession.Active
         && IsInsideTree() && !Net.NetworkManager.DedicatedServer;
 
     /// <summary>

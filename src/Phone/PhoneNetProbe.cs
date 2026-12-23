@@ -10,7 +10,8 @@ namespace UnitSport.Phone;
 /// <c>--phonenet A|B</c> with <c>--connect</c> (driven by <c>tools/phonenetcheck.sh</c>, #889): what
 /// another peer sees of a phone. A takes it out, opens it, puts it away; B checks A's copy each
 /// time: <see cref="FootPlayer.PhoneState"/>, both arms in the phone pose, the phone drawn in the
-/// hands, opened to its hinge's end, then gone with the arms off it. Windowed (<c>SHOTS=1</c>),
+/// hands, opened to its hinge's end, then gone with the arms off it. First (#2342) A sings, then dances, and taking the phone
+/// out ends each: B's copy of A stops, its microphone gone and the phone in its hands. Windowed (<c>SHOTS=1</c>),
 /// B saves its view of A to <c>test_output/phonenet_B_*.png</c>.
 /// </summary>
 public partial class PhoneNetProbe : ChatProbe
@@ -40,6 +41,21 @@ public partial class PhoneNetProbe : ChatProbe
             ready = await Heard("B", "ready", 3);
         }
         if (!ready || PhoneController.Instance is not { } phone) { Fail("B never got ready, or no phone"); return; }
+        // the phone ends a song and a dance (#2342)
+        foreach (var (word, dance) in Dances)
+        {
+            Me!.DanceId = dance;
+            Say(word);
+            Expect(await Heard("B", $"seen {word}", 12), $"B saw A {word}");
+            Expect(phone.TakeOut(), $"A takes the phone out while {word}");
+            Expect(await Until(() => Me!.DanceId == 0, 0.3), $"which ends it ({Me!.DanceId})");
+            Say($"phone-{word}");
+            Expect(await Heard("B", $"seen phone-{word}", 12), $"B saw the {word} end and the phone in A's hands");
+            phone.PutAway();
+            Expect(await Until(() => !phone.IsOut && Me!.PhoneState == FootPlayer.PhonePocketState, 4) && Me!.DanceId == 0, "put away again, and nothing starts by itself");
+            await Seconds(ChatCalm);
+        }
+
         Expect(phone.TakeOut(), "A takes the phone out");
         await Seconds(1.0);
         Say("out");
@@ -75,6 +91,9 @@ public partial class PhoneNetProbe : ChatProbe
         Say("redrawn");
         Expect(await Heard("B", "seen redrawn", 12), "B saw the item back in A's hand");
     }
+
+    /// <summary>What the phone ends (#2342): the Sing emote, and YMCA (catalog index 12).</summary>
+    private static readonly (string Word, int Dance)[] Dances = { ("singing", FootPlayer.SingDanceId), ("dancing", FootPlayer.EmoteDanceBase + 12) };
 
     /// <summary>A pause that lets the chat's flood gate (5 lines, 0.6 a second) refill between the walks' lines and the holster's.</summary>
     private const double ChatCalm = 3.0;
@@ -124,6 +143,19 @@ public partial class PhoneNetProbe : ChatProbe
     {
         if (!await Heard("A", "hello", 60)) { Fail("A never said hello"); return; }
         Say("ready");
+
+        foreach (var (word, dance) in Dances)
+        {
+            bool sings = dance == FootPlayer.SingDanceId;
+            if (!await Heard("A", word, 20)) { Fail($"A never started {word}"); return; }
+            Expect(await Until(() => Copy() is { DrawnDance.Weight: > 0.95f } c && c.DanceId == dance && (!sings || c.MicNode is { Visible: true }), 6), $"A's copy is {word}");
+            Say($"seen {word}");
+            if (!await Heard("A", $"phone-{word}", 20)) { Fail("A never took the phone out"); return; }
+            Expect(await Until(() => Copy() is { DanceId: 0, DrawnDance: null, PhoneState: FootPlayer.PhoneFoldedState, DrawnArmPose: Avatar.ItemArmPose.Phone, PhoneModel.Visible: true, MicNode: not { Visible: true } }, 2),
+                $"A's copy stopped {word}: no microphone, the phone in its hands (dance {Copy()?.DanceId}, drawn {Copy()?.DrawnDance?.Weight:F2}, arms {Copy()?.DrawnArmPose}, mic {Copy()?.MicNode?.Visible})");
+            ShotOfA($"B_after_{word}");
+            Say($"seen phone-{word}");
+        }
 
         if (!await Heard("A", "out", 20)) { Fail("A never took it out"); return; }
         Expect(await Until(() => Copy() is { PhoneState: FootPlayer.PhoneFoldedState, DrawnArmPose: Avatar.ItemArmPose.Phone, PhoneModel.Visible: true }, 4),

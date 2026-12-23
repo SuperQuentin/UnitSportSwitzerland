@@ -20,7 +20,7 @@ public partial class FootPlayer
     /// <summary>
     /// The Sing emote is held, on any peer's copy (the next part's spotlight and cameras ask this of a player on the stage).
     /// </summary>
-    public bool SingingAlong => DanceId == SingDanceId;
+    public bool SingingAlong => DanceId == SingDanceId && PhoneState == PhonePocketState;
 
     private static int _spin = -1, _knee, _star, _windmill, _headspin;
 
@@ -76,7 +76,8 @@ public partial class FootPlayer
     {
         bool out_ = SingingAlong && DanceId != 0 && Ride == RideKind.OnFoot;
         // 0.5 s out or away (the hand goes down to the pocket and comes up: HumanMeshBuilder.MicInHand), quicker when another move takes over (a special)
-        _mic = MicOverride >= 0f ? MicOverride : Mathf.MoveToward(_mic, out_ ? 1f : 0f, dt * (out_ || DanceId == 0 ? 2f : 3.5f));
+        // and at once when the phone comes out (#2342)
+        _mic = MicOverride >= 0f ? MicOverride : Mathf.MoveToward(_mic, out_ ? 1f : 0f, dt * (PhoneState != PhonePocketState ? 7f : out_ || DanceId == 0 ? 2f : 3.5f));
         bool low = _voiceNow >= 0f && GameClock.Now - _voiceAt > PhraseGap;
         _micLow = Mathf.MoveToward(_micLow, MicLowOverride >= 0f ? MicLowOverride : low ? 1f : 0f, dt / 0.35f);
     }

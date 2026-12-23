@@ -435,3 +435,11 @@
   - The jump runs only when a full black frame has been drawn (`TripBlack` 1); the phone goes to the pocket right there, and the black lasts `PocketSeconds` at least. The keys and the mouse are held from the pick to the ordinary view (`UiFocus`); Esc or B cancels until the black; touch has its Cancel button 1.2 s before the lens leaves. A jump that moves nothing (the curtain's jump now says so) or a place not loaded in 20 s comes out with a message. Death, going down, a headset, or `HardLimitSeconds` end it at once: black gone in 0.25 s, camera and keys the game's. What puts the phone away during In (water, a vehicle) stops the trip.
   - A lid that comes down over the held eye has a smooth edge (`face_phone_px`, `lid_line`), not the face's pixel steps.
   - Checks: `--phonecheck --tripchecks [cases|stops|eyes|walls] --world fixture` watches every frame (lens against the posed mesh, walls, jumps between frames, black at the jump, the view after). `<godot> --fixed-fps 30 --path . -- --clip <name>,1,60 --clip-quit --clip-hq --phonecheck --tripfilm --fursuit none|<suit> --view third|first [--tripto E,N] [--pyaw deg]` films one (frame-exact: `record-clip.sh` without `--fixed-fps` plays too fast on a loaded PC); in it the black lasts longer than in play, it waits on the wall clock; `--phonecheck --eyeshots --pblink` saves lids part way down. `--fursuit none` is a run really without the saved suit.
+
+## It ends a song or a dance (#2342, playtest of 23 Dec 2026, note 4)
+
+- **What was broken**: nothing ended the dance when the phone came out. The figure kept the dance's arms (`ApplyFootPose` dropped every item pose for a dance), so no phone was in its hands on any peer while
+  the owner's viewmodel showed one; the microphone, the face mirror (over the phone's corner), the lips and the "Stop dancing" hint stayed.
+- **The rule** (`FootPlayer.DanceFitsPhone`): any state but the pocket ends `DanceId` (the owner, in `DanceAllowed`), and every copy draws by the same rule (`StepDance`, `SingingAlong`), whichever of the two
+  properties comes first. The microphone goes in 0.15 s and only then does the phone come into that hand; the mirror goes at once and is not shown while the phone is out. Nothing starts again by itself.
+- Checks: `tools/phonenetcheck.sh` (a song and a dance ended on the other peer), `--emotewheelcheck`.
