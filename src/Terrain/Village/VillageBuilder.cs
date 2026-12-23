@@ -29,7 +29,7 @@ public static class VillageBuilder
     /// <param name="doors">The tile's doors as the chunk build computed them (<c>BuildingFootprint.ComputeDoors</c>, every building's
     /// main door first): the plan takes each house's main door from here and its box from <c>BuildingTypes</c>, so nothing is
     /// worked out twice.</param>
-    public static (PierMeshBuilder.MeshData?[]? Cells, Vector3[] Faces, int Pieces)? Build(TileId id, BuildingTile? tile, RoadTile? roads,
+    public static (PierMeshBuilder.MeshData?[]? Cells, Vector3[] Faces, int Pieces, IReadOnlyList<DressItem> Items)? Build(TileId id, BuildingTile? tile, RoadTile? roads,
         ChunkGrid grid, IReadOnlyList<DoorSpot>? doors, bool mesh, bool collision)
     {
         if (!Enabled || tile == null || doors == null || tile.Buildings.Count == 0 || grid.Stride != 1 || !(mesh || collision)) return null;
@@ -52,7 +52,7 @@ public static class VillageBuilder
                 if (cells[c] is { Indices.Count: > 0 } g)
                     data[c] = new PierMeshBuilder.MeshData(g.Vertices.ToArray(), g.Colors.ToArray(), g.Indices.ToArray());
         }
-        return (data, faces.Faces.ToArray(), items.Count);
+        return (data, faces.Faces.ToArray(), items.Count, items);
     }
 
     // a tile's plan, kept while its decoded buildings are (#2405): its LOD and collision rebuilds read the same buildings, roads and

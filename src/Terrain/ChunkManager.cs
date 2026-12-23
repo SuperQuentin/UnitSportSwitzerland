@@ -2732,6 +2732,8 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
                                 villageMesh = villageCells.Select(c => c is { } d ? ChunkNode.ToPropMesh(d, pierMaterial!) : null).ToArray();
                             if (wantCollision && village.Faces.Length > 0)
                                 siteFaces = siteFaces is { Length: > 0 } ? [.. siteFaces, .. village.Faces] : village.Faces;
+                            // the villagers stay by its benches, fountain and linden (S32, #2571)
+                            if (streetLife != null) streetLife = streetLife with { Village = village.Items };
                         }
                     }
 
