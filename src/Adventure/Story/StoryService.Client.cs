@@ -105,6 +105,7 @@ public partial class StoryService
     {
         if (id != QuestsProgress.Section.Id) return;
         RefreshNext();
+        RefreshWanted();
         Cue();
     }
 
@@ -228,6 +229,7 @@ public partial class StoryService
             _cued = default;
             _cueAgain = 0;
         }
+        RefreshWanted();
         Cue();
     }
 }

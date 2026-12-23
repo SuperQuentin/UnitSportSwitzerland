@@ -127,7 +127,12 @@ public partial class StoryService : Node
     public override void _Ready()
     {
         _adventure.Quests.AddSource(Main);
-        if (TestChain) _adventure.Quests.AddSource(StoryTestChain.Make(SpawnPoint.DefaultLv95E, SpawnPoint.DefaultLv95N));
+        if (TestChain)
+        {
+            _adventure.Quests.AddSource(StoryTestChain.Make(SpawnPoint.DefaultLv95E, SpawnPoint.DefaultLv95N));
+            Rewards.OldPhotos.Extra.Clear();
+            Rewards.OldPhotos.Extra.Add(StoryTestChain.Photo(SpawnPoint.DefaultLv95E, SpawnPoint.DefaultLv95N));
+        }
         _adventure.SectionChanged += OnSection;
         if (Authority)
         {
