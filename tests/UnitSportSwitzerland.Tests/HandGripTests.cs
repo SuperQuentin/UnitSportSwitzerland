@@ -9,7 +9,7 @@ public class HandGripTests
 {
     private const float Tolerance = 0.003f;   // 3 mm
     private static readonly HandGrip G = HandGrip.Sword;
-    public static IEnumerable<object[]> Grips => new[] { new object[] { GripId.Sword }, new object[] { GripId.Microphone }, new object[] { GripId.LapBar } };
+    public static IEnumerable<object[]> Grips => new[] { new object[] { GripId.Sword }, new object[] { GripId.Microphone }, new object[] { GripId.LapBar }, new object[] { GripId.Case }, new object[] { GripId.Cart } };
 
     private static Vector3[] Ring(HandGrip g, int finger)
     {
@@ -73,6 +73,20 @@ public class HandGripTests
         Assert.True(Math.Abs(Vector3.Dot(th[1] - th[2], G.Axis) - (HandGrip.Offset(0) - HandGrip.Offset(1))) < Tolerance);
         for (float t = 0f; t <= 1f; t += 0.05f)
             Assert.True(G.DistanceToAxis(Vector3.Lerp(th[0], th[1], t)) > G.HandleRadius + HandGrip.ThumbRadius - 0.001f);
+    }
+
+    [Theory, InlineData(GripId.Sword), InlineData(GripId.Case), InlineData(GripId.Cart)]
+    public void The_closing_thumb_never_passes_through_the_handle(GripId id)
+    {
+        var g = HandGrip.Of(id);
+        var th = new Vector3[3];
+        g.ThumbPoints(th);
+        for (int part = 0; part < 2; part++)
+            for (float t = 0f; t <= 1f; t += 0.02f)
+            {
+                float off = g.DistanceToAxis(Vector3.Lerp(th[part], th[part + 1], t)) - g.HandleRadius - HandGrip.ThumbRadius;
+                Assert.True(off > 0f, $"{off * 1000f:F1} mm at {t:F2} of part {part}");
+            }
     }
 
     [Theory, MemberData(nameof(Grips))]
@@ -174,6 +188,8 @@ public class HandGripTests
         Assert.True(HandGrip.Closes(GripId.LapBar, true) && HandGrip.Closes(GripId.LapBar, false));
         Assert.True(HandGrip.Closes(GripId.Microphone, true));
         Assert.False(HandGrip.Closes(GripId.Microphone, false));
+        Assert.True(HandGrip.Closes(GripId.Case, true) && !HandGrip.Closes(GripId.Case, false));
+        Assert.True(HandGrip.Closes(GripId.Cart, true) && HandGrip.Closes(GripId.Cart, false));
         Assert.False(HandGrip.Closes(GripId.None, true) || HandGrip.Closes(GripId.None, false));
     }
 
