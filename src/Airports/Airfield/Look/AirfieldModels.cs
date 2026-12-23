@@ -171,7 +171,7 @@ public static class AirfieldModels
         var node = new Node3D();
         node.AddChild(new MeshInstance3D { Name = "Mast", Mesh = ChunkNode.ToPropMesh(b.Data(), props), VisibilityRangeEnd = 2500 });
         node.AddChild(new MeshInstance3D { Name = "Sock", Mesh = WindsockCloth(), MaterialOverride = WindsockMaterial(speed), Position = new(0, SockMast, 0), VisibilityRangeEnd = 2500 });
-        return node;
+        return ZoomRanges.TrackTree(node);
     }
 
     // ---- the tower ----

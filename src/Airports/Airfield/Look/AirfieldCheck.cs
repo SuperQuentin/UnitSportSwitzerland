@@ -29,10 +29,11 @@ public partial class AirfieldCheck(Func<Player.FootPlayer?> player, Func<IWorldG
 
     private async Task<bool> Until(Func<bool> condition, double seconds)
     {
-        ulong end = Time.GetTicksMsec() + (ulong)(seconds * 1000);
+        // on both clocks: on a loaded machine the game's own runs far behind, and the look waits by it
+        double end = RealClock.Now + seconds, game = GameClock.Now + Math.Min(seconds, 60);
         while (!condition())
         {
-            if (Time.GetTicksMsec() > end) return false;
+            if (RealClock.Now > end && GameClock.Now > game) return false;
             await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
         }
         return true;

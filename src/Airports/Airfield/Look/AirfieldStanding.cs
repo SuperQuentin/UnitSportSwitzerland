@@ -1,4 +1,5 @@
 using Godot;
+using UnitSport.Core;
 using UnitSport.Styles;
 using UnitSport.Terrain;
 using UnitSport.Terrain.Format.Airports;
@@ -36,13 +37,13 @@ public partial class AirfieldStanding : Node3D
     public bool Complete { get; private set; }
     public AirfieldMeshes Made => _made;
 
-    /// <summary>Makes some of what is left, for at most so many microseconds.</summary>
-    public void Go(ulong microseconds)
+    /// <summary>Makes some of what is left, for at most so many seconds.</summary>
+    public void Go(double seconds)
     {
         if (Complete || _work == null) return;
-        ulong end = Time.GetTicksUsec() + microseconds;
+        double end = RealClock.Now + seconds;
         do if (!_work.MoveNext()) { Complete = true; return; }
-        while (Time.GetTicksUsec() < end);
+        while (RealClock.Now < end);
     }
 
     private IEnumerator<bool> Work(AirfieldMeshes m, bool solidOnly)
@@ -154,7 +155,7 @@ public partial class AirfieldStanding : Node3D
     {
         var node = new MeshInstance3D { Mesh = mesh, Transform = at, VisibilityRangeEnd = end, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
         AddChild(node);
-        return node;
+        return end > 0 ? ZoomRanges.Track(node) : node;
     }
 
     // ---- the wind ----

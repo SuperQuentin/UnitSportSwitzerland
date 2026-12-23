@@ -139,11 +139,14 @@ public partial class Herds : Node3D, IOriginContainer
                 if (OnAirfield(list[i].Plan)) { Remove(list[i]); list.RemoveAt(i); }
     }
 
+    /// <summary>The middle of a herd's ground, at a height.</summary>
+    private static GlobalPos PlaceOf(Herd plan, double alt) => GlobalPos.FromLv95(plan.E, plan.N, alt);
+
     /// <summary>A herd on an airport's own ground. Staged ones are the director's; the others keep their numbers, which name the cows on the wire.</summary>
     private bool OnAirfield(Herd plan)
     {
         if (_airfields.Count == 0 || plan.Staged) return false;
-        var at = GlobalPos.OfTileEn(plan.Tile, plan.E, plan.N, 0).ToEcef();
+        var at = PlaceOf(plan, 0).ToEcef();
         foreach (var (site, frame) in _airfields)
         {
             var (x, y, z) = frame.ToLocal(at);
@@ -585,7 +588,7 @@ public partial class Herds : Node3D, IOriginContainer
         foreach (var h in _all)
         {
             if (h.Plan.Staged) continue;
-            var (he, hn, _) = near.OffsetTo(GlobalPos.FromLv95(h.Plan.E, h.Plan.N, near.Alt));
+            var (he, hn, _) = near.OffsetTo(PlaceOf(h.Plan, near.Alt));
             if (he * he + hn * hn > (within + 60) * (within + 60)) continue;
             for (int i = 0; i < h.Cows.Length; i++)
             {

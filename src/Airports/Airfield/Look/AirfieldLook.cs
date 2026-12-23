@@ -20,7 +20,7 @@ public partial class AirfieldLook : Node3D, IOriginContainer, IOriginShiftAware
     /// <summary>Metres from the airport's edge: a runway's lights are looked for from an approach, a bot needs its masts only near.</summary>
     public const float StandM = 11000, DropM = 13000, SolidM = 1500;
     private const double CheckSeconds = 0.5, AgainSeconds = 12;
-    private const ulong BudgetUsec = 1200;
+    private const double BudgetSeconds = 0.0012;
 
     /// <summary>The world's own (a server has one more in every region).</summary>
     public static AirfieldLook? Instance { get; private set; }
@@ -140,7 +140,7 @@ public partial class AirfieldLook : Node3D, IOriginContainer, IOriginShiftAware
     public override void _Process(double delta)
     {
         if (!_came.IsEmpty) Take();
-        foreach (var a in _known) (a.Next ?? a.Standing)?.Go(BudgetUsec);
+        foreach (var a in _known) (a.Next ?? a.Standing)?.Go(BudgetSeconds);
         if ((_wait -= delta) > 0 || _known.Count == 0) return;
         _wait = CheckSeconds;
         _at.Clear();
