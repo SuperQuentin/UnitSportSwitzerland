@@ -8,7 +8,8 @@ except the `AirTraffic*` files. Nothing in it knows an airport by name.
 
 - `AirfieldMap` (lanes, runways, holds, from the site) → `RailPlanner` (every way in and out as one `Rail`: place, height, heading,
   speed limits) → `AirportTraffic.Step(now, obstacles)`: who moves, who waits. `Drain()` gives its decisions (`TrafficEvent`):
-  **what ATC, the ramp and the bridges read**. In the game: `AirTraffic.Said` (deciding peer only).
+  **what ATC, the ramp and the bridges read**. In the game: `AirTraffic.Said` (deciding peer only), told as they fall due (`DueEvents`).
+  Never dequeue in the arguments of `Said?.Invoke(...)`: with nobody listening they are not evaluated, and the game froze.
 - The nose wheel follows the painted line forwards, the main wheels do in a pushback. The whole line is known before it moves.
 - **No deadlock by construction**: movers have an order; one may only wait for one before it. A way in is given when no one in the
   order stands across it. If you add a reason to wait, it must follow that order.
@@ -17,7 +18,7 @@ except the `AirTraffic*` files. Nothing in it knows an airport by name.
 - `SiteFacilities.Of(site, known, kept)` says which stands exist for the timetable: it drops those that block others.
 - `Reset(now)` replays 25 minutes, so a server that wakes an airport has it in full swing at once (0.1 to 1 s on a worker).
 
-## In the world (`World/AirTraffic`, protocol 112)
+## In the world (`World/AirTraffic`, protocol 113)
 
 - **The deciding peer** (server; offline the game) runs one controller per airport with a player within 30 km, on a worker, 1.6 s
   ahead of the flights' clock (times `/speed`), and sends samples twice a second (32 bytes each; one that stands, every 3 s).
@@ -33,13 +34,16 @@ except the `AirTraffic*` files. Nothing in it knows an airport by name.
   taken, damaged or put to sleep.
 - Without a body it is still solid (`Solids`) near a player. Players and vehicles near its way stop it (`Obstacles`).
 - **Every type is drawn as an A320** for now, at 1, 0.66 or 0.41 of its size: other models are phase 12.
+- **Stop bars** (`world/airfield-look`): `TrafficLook.Leave` says it may pass the runway's holding position ahead; each peer puts out
+  the bar in front of it (`AirfieldMap.BarAhead`) and lights it again behind.
 - The parked aircraft of `AirportStands` leave the stands to the flights, all but the heavy, military and space ones and one A320.
 - `--airtraffic 0|1`; off with `--traffic 0` unless asked for.
 
 ## Checks
 
 - `HOUR=1 tools/airtrafficcheck.sh`: an hour at the test airport at eight times the speed, or at a real one with `WHERE`
-  (stand clear of its taxi lines: aircraft stop for you).
-- `--airtrafficshots [dir]`, windowed: pictures of each thing an aircraft does.
+  (stand clear of its taxi lines: aircraft stop for you). It fails on an open door without its stairs.
+- `--airtrafficshots [dir]`, windowed: pictures of each thing an aircraft does, with its pitch and its place on the runway in the log. The
+  player goes to the touchdown zone for a landing: the ground is drawn finely only around the player.
 - `tools/airtrafficcheck.sh`: a server and two clients, where each has every aircraft, A carried aboard.
 - `AirportTrafficTests`, `AircraftTrackTests`.

@@ -43,7 +43,7 @@ tickets and who may pass (9).
   and a point of the network goes through `plan.Frame.In` before it is compared with one of the plan. (Left out once, the
   test terminal stood back to front, its gates on the car park; its box is symmetric, so only the pictures showed it.) The border rule follows the ICAO letter (`TerminalPlace.Country`).
 - **`AirportTerminals`** (a node per frame: the client's, the server's, each server region's): planned on a worker from 6 km,
-  standing from 4 km to 4.8 km. Nothing is sent: every peer plans the same terminal from the same network. A server builds
+  standing from 4 km to 4.8 km. No terminal is sent: every peer plans the same one from the same network. A server builds
   only what is solid (`SolidOnly`) and only round its bots.
 - **The old building goes when the new one is ready**: `TerminalGround.Add`, then `EarthWorld.Redress(leaves)` reads those
   leaves again: the data's solid (55 % of its faces inside) and the trees inside go, the ground is laid 5 cm under the
@@ -56,9 +56,14 @@ tickets and who may pass (9).
 - **Weather stays outside**: a terminal is not an `Indoors` place, the world goes on around it. `TerminalRoof` gives the
   snowfall's shader metres to the walls, `Ambience` turns birds, brooks and wind down to 15 % and `ReverbZones` rings a hall
   while `AirportTerminals.Inside` is true.
-- **No network, no terminal**: networks are region files and are not streamed, so a client without them sees the plain solid
-  while the server's bots walk through halls. `AirportTerminals.Learn(sites)` takes networks at any time, from any thread:
-  whoever sends them calls it, and the terminal is planned and stood then (`--terminallate SECONDS` tries it).
+- **A client without the region's files gets its server's networks** (`AirportSites.Came`, #2580) and stands the same terminal.
+  `AirportTerminals.Learn(sites)` takes networks at any time, from any thread. The same content again is left alone (a hash of
+  the site's JSON); one that differs takes the known one's place, but this copy's own never the server's. The old terminal
+  stands until the new plan is ready, then goes with the ground it had laid. What is kept per terminal is keyed by the
+  `TerminalPlace` or the plan, never by the name: two networks have the same names. `--terminallate SECONDS` holds back
+  this copy's own networks.
+- **A network is planned as its file gives it**: `SitePointConverter` rounds to the centimetre, so one built in memory and the same
+  one sent plan two terminals. `FixtureChunkSource` hands out the read-back copy; anything else that makes a network must too.
 
 ## The building
 
@@ -93,6 +98,8 @@ tickets and who may pass (9).
   side, and up a lift. `--terminalshots DIR` takes pictures.
 - `--world fixture --chunks fixture:airport --terminalnet solo`: the real player in the test world, kerb to gate and back.
 - `tools/terminalnetcheck.sh`: a server, two players and a bot in that terminal.
+- `tools/airportsitesnetcheck.sh`: clients with no files, and with a file that differs, stand the server's terminal; then
+  networks that change it, repeat it and take it away.
 - `--terminalnet look --terminalshots DIR` (same world): pictures from the gates, the check-in hall, the apron and the kerb, and each
   view's frame with the terminal and without it in turns, shadows on and off, and a landing roll past it.
 
@@ -114,9 +121,10 @@ of 24 frames, the median of the differences). A mean over a whole view does not 
 - Alone in the flat world, YXU's 9 726 m²: +57 MB of video memory, +7 native, +12 managed. Geneva T1's 33 424 m²: +97, +10, +33.
   Any place inside adds about 1 ms at most, up to 194 draws and 2.2 ms of GPU.
 - Sections coming and going, Geneva T1 at a run from the street to gate 11 (six runs of about 24 000 frames): median 2 ms, 99 %
-  under 4.6, one piece at most 3.9 ms. One to three frames a run over 8 ms held a piece. Longer frames without one (up to
-  5.7 s, one run in four on a full PC) each get a line from `--terminalperf`: the main thread waits in the physics step with
-  under 50 ms of CPU, or in a garbage collection for threads that get none. Test runs are below normal priority, and any
-  program of that class was left unrun for up to 8.4 s. With the terminal out of the world no frame passed 21 ms.
+  under 4.6, one piece at most 3.9 ms. One to three frames a run over 8 ms held a piece. Longer frames without one get a
+  line each from `--terminalperf`. **Frames of seconds come only at a test run's priority**: below normal, on a full PC, the main
+  thread waited up to 6.5 s in the physics step or in a garbage collection for threads that got no CPU. A player's windowed game is
+  above normal (Godot sets it): there 12 runs with the terminal, in turns with 12 without, had a longest frame of 40 ms, on a PC
+  69-99 % busy where a below-normal program was left unrun for up to 4 s. Why it takes the terminal (none in 14 runs without it) is not known.
 - **Measure with `--gcquiet play`**: a test run compacts the heap whenever loading goes quiet, up to 0.9 s, which players never
   have. `--terminalperf run` measures the run alone.

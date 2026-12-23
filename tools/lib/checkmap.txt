@@ -886,6 +886,13 @@ src/World/AirportSites    quick  --terminalnet solo --world fixture --chunks fix
 # airport terminals (#2579): one built in place, a body walked from the street to its gates and back through its collision
 src/Airports/             quick  --terminalcheck --world flat
 src/Interiors/InteriorMeshBuilder.Terminal quick --terminalcheck --world flat
+# the airfield's paint, lights and signs (#2607)
+src/Airports/Airfield/ quick  --airfieldcheck --world fixture --chunks fixture:airport --frame earth --traffic 0
+shaders/airfield_light quick  --airfieldcheck --world fixture --chunks fixture:airport --frame earth --traffic 0
+shaders/windsock quick  --airfieldcheck --world fixture --chunks fixture:airport --frame earth --traffic 0
+# airport information (#2608): Geneva's terminal with a day of boards, its signs and one announcement (the same on every peer: terminalnetcheck.sh)
+src/Airports/Info/        quick  --airportinfo tests/UnitSportSwitzerland.Tests/fixtures/airports/gva-t1.txt --world flat --systems airports,physics,audio --date 2027-07-15 --time 12 --occasion off
+shaders/airport_info      quick  --airportinfo tests/UnitSportSwitzerland.Tests/fixtures/airports/gva-t1.txt --world flat --systems airports,physics,audio --date 2027-07-15 --time 12 --occasion off
 # aircraft at the airport stands (#422): the fixture airport planned like the real ones, stairs docked, refills
 src/World/AirportStands  quick  --airportcheck --chunks fixture:airport --traffic 0
 src/World/AirportSites   quick  --airportcheck --chunks fixture:airport --traffic 0
@@ -899,6 +906,7 @@ src/Vehicles/VehicleBody net    tools/airportnetcheck.sh
 tools/airportnetcheck    net    tools/airportnetcheck.sh
 # the airports' networks sent to a client without the region's files (#2580)
 src/World/AirportSites   net    tools/airportsitesnetcheck.sh
+src/Airports/Building/AirportTerminals net tools/airportsitesnetcheck.sh
 tools/TerrainFormat/Airports/AirportSite net tools/airportsitesnetcheck.sh
 tools/airportsitesnetche net    tools/airportsitesnetcheck.sh
 src/Player/Airliner      net    tools/airlinernetcheck.sh
@@ -1413,6 +1421,14 @@ src/Adventure/Errands/WorldEventNetProbe net tools/worldeventnetcheck.sh
 tools/worldeventnetcheck.sh  net  tools/worldeventnetcheck.sh
 src/Adventure/Errands/WorldEvents.cs net tools/worldeventnetcheck.sh
 src/Adventure/Errands/ErrandNetProbe net tools/errandnetcheck.sh
+src/Npc/Talk/            quick  --npctalkcheck --npc-fake-model --world fixture --pois fixture --givers fixture --systems ui,terrain,physics,adventure
+src/Npc/Online/          quick  --npctalkcheck --npc-fake-model --world fixture --pois fixture --givers fixture --systems ui,terrain,physics,adventure
+assets/npc/talk.json     quick  --npctalkcheck --npc-fake-model --world fixture --pois fixture --givers fixture --systems ui,terrain,physics,adventure
+src/Adventure/Errands/ErrandDialog quick --npctalkcheck --npc-fake-model --world fixture --pois fixture --givers fixture --systems ui,terrain,physics,adventure
+src/Ui/Bubbles/         quick  --npctalkcheck --npc-fake-model --world fixture --pois fixture --givers fixture --systems ui,terrain,physics,adventure
+src/Npc/Talk/            net    tools/npctalknetcheck.sh
+src/Npc/Online/          net    tools/npctalknetcheck.sh
+tools/npctalknetcheck.sh net    tools/npctalknetcheck.sh
 tools/errandnetcheck.sh  net  tools/errandnetcheck.sh
 src/Adventure/Errands/ErrandService net tools/errandnetcheck.sh
 

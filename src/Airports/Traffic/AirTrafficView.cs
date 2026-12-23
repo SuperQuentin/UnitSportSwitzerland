@@ -2,6 +2,7 @@ using Godot;
 using UnitSport.Audio;
 using UnitSport.Avatar;
 using UnitSport.Core;
+using UnitSport.Terrain.Format.Airports;
 using static UnitSport.Avatar.A320Layout;
 
 namespace UnitSport.Airports.Traffic;
@@ -50,8 +51,27 @@ public partial class AirTraffic
         {
             _pickIn = 0.25;
             Pick();
+            foreach (var f in _fields) StopBars(f, now);
         }
         Cost(ref _drawMs, t0);
+    }
+
+    private readonly HashSet<int> _barsOff = [];
+
+    /// <summary>The red bars across the taxiways before a runway: out for an aircraft with leave to pass, lit behind it again. Every peer from what it sees.</summary>
+    private void StopBars(Field f, double now)
+    {
+        if (Airfield.AirfieldLook.Instance?.For(f.Code) is not { } look || look.Made.Plan.StopBars is not { Count: > 0 } bars) return;
+        _barsOff.Clear();
+        foreach (var c in f.Craft.Values)
+        {
+            if (!c.Track.Any) continue;
+            var s = c.Track.At(now);
+            if ((s.Look & TrafficLook.Leave) == 0) continue;
+            double wheelbase = AirFrame.For(AircraftCode.C).Wheelbase * c.Card.Scale;
+            _barsOff.Add(AirfieldMap.BarAhead(bars, new SitePoint(s.X + Math.Sin(s.Heading) * wheelbase, s.Y + Math.Cos(s.Heading) * wheelbase), s.Heading));
+        }
+        for (int i = 0; i < bars.Count; i++) look.SetStopBar(i, !_barsOff.Contains(i));
     }
 
     private void Draw(Field f, Craft c, double now, Vector3 eye, WorldOrigin origin, float dt)

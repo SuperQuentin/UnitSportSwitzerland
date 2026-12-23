@@ -43,7 +43,7 @@ public class NpcModelDownloadTests : IDisposable
     private static string Sha(byte[] b) => Convert.ToHexString(SHA256.HashData(b)).ToLowerInvariant();
 
     private NpcModelFile File(byte[]? data = null, string? sha = null, long? size = null) =>
-        new("test.gguf", new Uri(_base + "m"), size ?? (data ?? Data).Length, sha ?? Sha(data ?? Data), "test");
+        new("test.gguf", new Uri(_base + "m"), size ?? (data ?? Data).Length, sha ?? Sha(data ?? Data), 1, "test");
 
     private static async Task Serve(HttpListenerContext c, byte[] data, bool honourRange = true, int cut = -1)
     {
@@ -242,8 +242,11 @@ public class NpcModelDownloadTests : IDisposable
         var f = NpcModelFile.Current;
         Assert.Equal(64, f.Sha256.Length);
         Assert.Equal(Uri.UriSchemeHttps, f.Url.Scheme);
-        Assert.Equal("2.1 GB", f.SizeText);
-        Assert.Equal("2.7 GB", f.MemoryText);
+        Assert.Equal("5.0 GB", f.SizeText);
+        Assert.Equal("4.5 GB", f.MemoryText);
+        // the shipped file needs its measured number, a file of the player's own its size and a headroom
+        Assert.Equal(f.MemoryMiB, f.NeedMiB(f.Size));
+        Assert.Equal(2000 + LocalNpcModel.HeadroomMiB, f.NeedMiB(2000L * 1024 * 1024));
     }
 
     // ---- Apple Silicon (docs/notes/npc/model-connection.md: untested on a Mac)

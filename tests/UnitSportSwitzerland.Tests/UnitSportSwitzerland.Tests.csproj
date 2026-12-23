@@ -433,6 +433,8 @@
     <!-- smart NPCs (#2344): sheets, groups and the model connection; NpcPeople and NpcModelHost are Godot's -->
     <Compile Include="..\..\src\Npc\*.cs" Exclude="..\..\src\Npc\NpcPeople.cs" Link="Game\Npc\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Npc\Model\*.cs" Exclude="..\..\src\Npc\Model\NpcModelHost.cs" Link="Game\Npc\%(Filename)%(Extension)" />
+    <!-- conversations (#2345): the engine, the prompt, the validator, the written small talk, the news lead-ins -->
+    <Compile Include="..\..\src\Npc\Talk\*.cs" Link="Game\Npc\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Adventure\Errands\ErrandClock.cs" Link="Game\Adventure\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Adventure\Errands\Specialties.cs" Link="Game\Adventure\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Adventure\Errands\ErrandsProgress.cs" Link="Game\Adventure\%(Filename)%(Extension)" />
@@ -581,7 +583,11 @@
     <Compile Include="..\..\src\Terrain\BuildingMeshProfile.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Interiors\PlanBox.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Interiors\RoomShapes.cs" Link="Game\%(Filename)%(Extension)" />
+    <!-- airport information (#2608): the engine's part is in Info/World -->
+    <Compile Include="..\..\src\Airports\Info\*.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Airports\Terminal\*.cs" Link="Game\%(Filename)%(Extension)" />
+    <!-- the airfield as marked, lit and signed (#2607): its rules, plain .NET (the Godot half is in Airfield\Look) -->
+    <Compile Include="..\..\src\Airports\Airfield\*.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Interiors\BuildingTypes.cs" Link="Game\%(Filename)%(Extension)" />
     <!-- building sites (#606): the planner, Godot maths only -->
     <Compile Include="..\..\src\Terrain\Construction\ConstructionSite.cs" Link="Game\%(Filename)%(Extension)" />

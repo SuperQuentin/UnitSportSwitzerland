@@ -124,6 +124,25 @@ public sealed class AirfieldMap
 
     public static RunwayEnd Other(SiteRunway r, RunwayEnd end) => end == r.A ? r.B : r.A;
 
+    /// <summary>
+    /// The stop bar an aircraft is coming to, or is passing over: the nearest one across its way, up to 90 m ahead of its nose wheel and
+    /// 25 m behind it; -1 for none. <paramref name="heading"/> in radians.
+    /// </summary>
+    public static int BarAhead(IReadOnlyList<Airfield.StopBar> bars, SitePoint nose, double heading)
+    {
+        double ux = Math.Sin(heading), uy = Math.Cos(heading), best = double.PositiveInfinity;
+        int at = -1;
+        for (int i = 0; i < bars.Count; i++)
+        {
+            double x = bars[i].At.X - nose.X, y = bars[i].At.Y - nose.Y, ahead = x * ux + y * uy, far = Math.Sqrt(x * x + y * y);
+            if (ahead is < -25 or > 90 || Math.Abs(x * uy - y * ux) > 40 || far >= best) continue;
+            var toward = SitePoint.Dir(bars[i].Heading);
+            if (toward.X * ux + toward.Y * uy < 0.3) continue;   // one for the way out of the runway, or for another taxiway
+            (best, at) = (far, i);
+        }
+        return at;
+    }
+
     /// <summary>The nodes on a runway's centreline, by the way from an end.</summary>
     internal List<(int Node, double Along)> NodesOn(SiteRunway r, RunwayEnd from)
     {

@@ -1,5 +1,6 @@
 using System.Reflection;
 using UnitSport.Airports.Flights;
+using UnitSport.Airports.Airfield;
 using UnitSport.Airports.Traffic;
 using UnitSport.Terrain.Fixture;
 using UnitSport.Terrain.Format.Airports;
@@ -241,8 +242,11 @@ public class AirportTrafficTests
     public void An_aircraft_shows_its_leave_to_pass_a_holding_position()
     {
         var f = Open("LSXX", At(11));
-        int given = 0;
+        int given = 0, over = 0;
         var had = new HashSet<int>();
+        // the bars a runway lit for low visibility has (this one is not): one at each of its holding positions
+        var bars = new AirfieldGround(f.Facilities.Map.Site).Holds.Where(h => h.Runway != null && h.Kind == TaxiNodeKind.Hold).Select(h => new StopBar(h.Node, h.Runway!.Id, h.At, h.Heading)).ToList();
+        Assert.NotEmpty(bars);
         for (var end = f.Traffic.Now.AddHours(2); f.Traffic.Now < end;)
         {
             var now = f.Traffic.Now.AddSeconds(0.5);
@@ -254,10 +258,15 @@ public class AirportTrafficTests
                 if (a.Phase == TrafficPhase.HoldShort) Assert.False(leave, $"{now:HH:mm:ss} #{a.Number} waits at the line and has leave");
                 if (a.Phase is TrafficPhase.Parked or TrafficPhase.Push or TrafficPhase.TakeOff or TrafficPhase.Climb) Assert.False(leave, $"{now:HH:mm:ss} #{a.Number} {a.Phase} with leave");
                 if (leave && !had.Contains(a.Number)) Assert.Contains(said, e => e.Aircraft == a.Number && e.Kind is TrafficEventKind.LineUp or TrafficEventKind.Cross);
+                // and it is the bar in front of it that goes out: over it, there is one under its nose
+                var nose = a.Rail?.NoseWheel(a.S) ?? default;
+                int bar = leave ? AirfieldMap.BarAhead(bars, nose, a.Pose.Heading) : -1;
+                if (bar >= 0 && bars[bar].At.DistanceTo(nose) < 2) over++;
                 if (leave) { if (had.Add(a.Number)) given++; } else had.Remove(a.Number);
             }
         }
         Assert.True(given > 2, $"leave {given} times");
+        Assert.True(over > 0, "no bar out under an aircraft that passed one with leave");
     }
 
     [Fact]
