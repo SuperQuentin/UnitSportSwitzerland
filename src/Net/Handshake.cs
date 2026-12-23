@@ -167,14 +167,15 @@ public partial class Handshake : Node
     /// 115 (#2606): World/AirTraffic (AirportsAre: the airports and their stands; Here, Gone: aircraft and airlines; Move, Stand: where they are), its bodies veh_air_*.
     /// 116 (#2552): World/ConcertService State's mix is a Vector3 (voice, music, the crowd's emoji level), and CueKind.Emoji.
     /// 117 (#2639): World/Story's old photos (RequestRephoto; TellRephoto): a shot of the story's old photo to the server, and its verdict.
-    /// 118 (#2342): the furry convention, World/Adventure/Festivals/Furcon: TellProgramme (the programme: day, Halloween, the items now, the next);
+    /// 118 (#2637): World/AirTraffic's cards say the type and the airline's colours, no longer a size; bodies of RideKind 207-209, veh_air_*_<airline>.
+    /// 119 (#2342): the furry convention, World/Adventure/Festivals/Furcon: TellProgramme (the programme: day, Halloween, the items now, the next);
     /// FootPlayer.Soaked (a wet fursuit, replicated on change) and the outdoors: TellSoaked, TellWalk, AskJoinWalk, AskPhoto;
     /// the stage: TellContest, TellShow, AskSignUpRpc, AskCheerRpc (the dance contest and the puppet show), the Rosette items 530-533;
     /// the dealers' den and meet board: TellDen, TellDenResult, AskDenRpc, TellMeets, AskMeetRpc (NPC stalls, player tables, the meet board), the items 534-538, the furcon progress section;
     /// the hotel's and hostel's street doors (1.8 x 2.3 m, only those the plan opens), computed on both sides; three places more in the meet board's list (an index travels);
     /// AskRegisterRpc (the con desk).
-    /// 119 (#2342): ConRules 7: the hotel's ballroom is furnished anew (dance floor, DJ booth, loudspeakers) on both sides: a server with the old plan has other solids and seats.
-    public const int Protocol = 119;
+    /// 120 (#2342): ConRules 7: the hotel's ballroom is furnished anew (dance floor, DJ booth, loudspeakers) on both sides: a server with the old plan has other solids and seats.
+    public const int Protocol = 120;
 
     /// <summary>How long either side waits for the other's half of the check.</summary>
     public const double WaitSeconds = 10;

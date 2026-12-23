@@ -25,7 +25,7 @@ namespace UnitSport.Player;
 public partial class AirstairsCheck : Node
 {
     public static bool Requested => CmdArgs.Has("--stairscheck");
-    private static bool Shots => CmdArgs.Value("--stairscheck") == "shots";
+    private static bool Shots => CmdArgs.Value("--stairscheck") is "shots" or "fleetshots";
 
     private readonly System.Func<FootPlayer?> _player;
     private int _failures;
@@ -109,6 +109,12 @@ public partial class AirstairsCheck : Node
         }
         if (_player() is not { } me || !me.IsOnFloor() || VehicleManager.Instance is not { } vehicles) { Finish("no player"); return; }
         await Seconds(1);
+
+        if (Fleet)
+        {
+            await FleetRound(me, vehicles);
+            return;
+        }
 
         // ---- an A320 parked 40 m ahead (north), nose north; L1 and L2 open ----------------------
         var start = me.GlobalPosition;
