@@ -14,6 +14,9 @@ public readonly record struct DeckRect(float X0, float X1, float Z0, float Z1)
 /// <summary>Someone or something on the deck to walk round: its middle and how near its middle an operator's may come.</summary>
 public readonly record struct Keepout(Vector2 At, float Radius);
 
+/// <summary>Somebody on the deck who moves: where they are and how fast they go, stage frame (m, m/s).</summary>
+public readonly record struct Person(Vector2 At, Vector2 Velocity);
+
 /// <summary>Where a Steadicam is to stand for a cut: the operator's place (stage frame) and the lens's height over the deck.</summary>
 public readonly record struct SteadicamMark(Vector2 At, float Height);
 
@@ -23,9 +26,12 @@ public readonly record struct SteadicamMark(Vector2 At, float Height);
 /// </summary>
 public static class SteadicamPlan
 {
-    public const float Walk = 1.5f, Hurry = 2.8f, Accel = 2f;
-    /// <summary>How near an artist or an instrument they come, and how near the deck's edge.</summary>
-    public const float Clear = 0.9f, Edge = 0.5f;
+    public const float Walk = 1.5f, Hurry = 2.5f, Accel = 1.7f;
+    /// <summary>
+    /// How near a person or an instrument the camera comes, and how near the deck's edge. The operator stands up to 0.57 m from their lens
+    /// (<see cref="CameraSight.OperatorBack"/> behind, a little aside), whichever way they turn: this keeps 0.45 m between them and the person, the camera's lag behind the walker included.
+    /// </summary>
+    public const float Clear = 1.2f, Edge = 0.5f;
     /// <summary>The lens's height over the deck, standing at ease.</summary>
     public const float Standing = 1.55f, Low = 0.9f;
     /// <summary>How long before a cut they want to be there, s.</summary>
@@ -53,17 +59,22 @@ public static class SteadicamPlan
     public const float Rigged = CameraSight.OperatorBack + 0.45f;
 
     /// <summary>
-    /// The deck an operator walks, the safe zones taken out (#2597): the strip the fixtures along the front (in the round, every side) leave
-    /// to nobody is a nearer edge, <paramref name="deck"/> being the whole deck.
+    /// The deck an operator walks: far enough in from every edge that the camera (<see cref="Edge"/> further in still, <see cref="Lens"/>) is
+    /// <see cref="Rigged"/> from it, so the operator behind it, whichever way they turn, keeps their feet on the deck; and the safe zones taken out
+    /// (#2597), the strip the fixtures along the front (in the round, every side) leave to nobody a nearer edge. <paramref name="deck"/> is the whole deck.
     /// </summary>
     public static DeckRect Behind(DeckRect deck, ReadOnlySpan<SafeZone> zones, bool round)
     {
         float strip = StageZones.Strip(zones, deck.X1 - deck.X0, deck.Z1 - deck.Z0, round);
-        if (strip <= 0f) return deck;
-        // the edge's own margin (Edge) holds the camera further in than the zones' reach for feet
-        float @in = MathF.Max(0f, strip - Edge + Rigged - StageZones.Body);
-        return round ? new DeckRect(deck.X0 + @in, deck.X1 - @in, deck.Z0 + @in, deck.Z1 - @in) : deck with { Z1 = deck.Z1 - @in };
+        const float side = Rigged - Edge;
+        // the edge's own margin holds the camera further in than the zones' reach for feet
+        float front = strip <= 0f ? side : MathF.Max(side, strip - Edge + Rigged - StageZones.Body);
+        float all = round ? front : side;
+        return new DeckRect(deck.X0 + all, deck.X1 - all, deck.Z0 + all, deck.Z1 - (round ? all : front));
     }
+
+    /// <summary>Where the camera may be on that deck: what its follower brakes inside (a walker stopped dead at an edge is otherwise run past).</summary>
+    public static DeckRect Lens(DeckRect walk) => new(walk.X0 + Edge, walk.X1 - Edge, walk.Z0 + Edge, walk.Z1 - Edge);
 
     /// <summary>The zones left standing within that deck, as things to walk round, into <paramref name="into"/>; how many.</summary>
     public static int Around(DeckRect walk, ReadOnlySpan<SafeZone> zones, Span<Keepout> into)
@@ -173,6 +184,12 @@ public sealed class SteadicamWalker
     public Vector2 Velocity { get; private set; }
     public float Height => _height.Value.X;
     private Follower _height;
+    /// <summary>Which side of somebody's way they are stepping out to, -1 or 1; 0: nobody is coming.</summary>
+    private int _side;
+    /// <summary>How long ahead they see somebody coming, s, and how fast that somebody must go to count, m/s.</summary>
+    private const float Ahead = 2f, Moving = 0.3f;
+    /// <summary>The pace a corner of the way round is taken at, m/s.</summary>
+    private const float Corner = 0.5f;
     /// <summary>How far is still to walk to the mark, m, along the way round.</summary>
     public float Left { get; private set; }
 
@@ -182,6 +199,54 @@ public sealed class SteadicamWalker
         _height.Reset(new Vector3(height, 0f, 0f));
         Velocity = velocity;
         Left = 0f;
+        _side = 0;
+    }
+
+    /// <summary>
+    /// Adds <paramref name="k"/> to the <paramref name="n"/> keep-outs kept nearest first as seen from <paramref name="from"/>: with more than
+    /// there is room for, it is always a far one that is left out.
+    /// </summary>
+    public static void Near(Span<Keepout> into, ref int n, Keepout k, Vector2 from)
+    {
+        float far = Vector2.Distance(k.At, from) - k.Radius;
+        int i = n;
+        while (i > 0 && Vector2.Distance(into[i - 1].At, from) - into[i - 1].Radius > far) i--;
+        if (i >= into.Length) return;
+        if (n < into.Length) n++;
+        for (int j = n - 1; j > i; j--) into[j] = into[j - 1];
+        into[i] = k;
+    }
+
+    /// <summary>
+    /// Out of the way of whoever is coming at them, seen early: null with nobody; else the velocity wanted, out to one side of that one's
+    /// way (the side they are on already, kept until it is past), or standing still once out of it until they have gone by.
+    /// </summary>
+    private Vector2? GiveWay(ReadOnlySpan<Person> people, DeckRect deck)
+    {
+        float soonest = Ahead;
+        Vector2? want = null;
+        int side = 0;
+        foreach (var p in people)
+        {
+            float speed = p.Velocity.Length();
+            if (speed < Moving) continue;
+            var on = p.Velocity / speed;
+            var rel = At - p.At;
+            float along = Vector2.Dot(rel, on), when = along / speed;
+            if (when < -0.2f || when >= soonest) continue;
+            var across = new Vector2(-on.Y, on.X);
+            float off = Vector2.Dot(rel, across), miss = MathF.Abs(off);
+            if (miss > SteadicamPlan.Clear + (_side != 0 ? 0.35f : 0.05f)) continue;
+            int s = _side != 0 && (miss < 0.5f || MathF.Sign(off) == _side) ? _side : off < 0f ? -1 : 1;
+            // dead ahead, or with the deck's edge that way: the other side
+            var to = At + across * (s * MathF.Max(0f, SteadicamPlan.Clear + 0.2f - s * off));
+            if (Vector2.Distance(deck.Inside(to, SteadicamPlan.Edge), to) > 0.2f) s = -s;
+            soonest = MathF.Max(0f, when);
+            side = s;
+            want = s * off < SteadicamPlan.Clear + 0.2f ? across * (s * SteadicamPlan.Hurry) : Vector2.Zero;
+        }
+        _side = side;
+        return want;
     }
 
     /// <summary>The nearest place to <paramref name="p"/> where one may stand: on the deck, outside every keep-out.</summary>
@@ -245,18 +310,27 @@ public sealed class SteadicamWalker
                 if (c < _cost[v] && Sees(_node[u], _node[v], keep)) { _cost[v] = c; _from[v] = u; }
             }
         }
-        // walled in: straight at it, sliding round what is in the way
-        if (_cost[1] == float.MaxValue) return (goal, Vector2.Distance(start, goal));
-        int k = 1;
+        int end = 1;
+        // walled in: as near as there is a way to, and wait there
+        if (_cost[1] == float.MaxValue)
+        {
+            end = 0;
+            for (int i = 2; i < n; i++)
+                if (_cost[i] < float.MaxValue && Vector2.Distance(_node[i], goal) < Vector2.Distance(_node[end], goal)) end = i;
+            if (end == 0) return (start, 0f);
+        }
+        int k = end;
         while (_from[k] != 0) k = _from[k];
-        return (_node[k], _cost[1]);
+        return (_node[k], _cost[end]);
     }
 
     /// <summary>
     /// One frame towards <paramref name="mark"/>, wanted in <paramref name="due"/> s (0: now): at a walk, or faster when that would not get
-    /// there. <paramref name="ride"/> is the mark's own velocity, walked along with (a lead coming at them).
+    /// there. <paramref name="ride"/> is the mark's own velocity, walked along with (a lead coming at them). <paramref name="people"/> are those
+    /// who move: they step out of their way before being reached.
     /// </summary>
-    public void Step(SteadicamMark mark, float due, DeckRect deck, ReadOnlySpan<Keepout> keep, float dt, Vector2 ride = default)
+    public void Step(SteadicamMark mark, float due, DeckRect deck, ReadOnlySpan<Keepout> keep, float dt, Vector2 ride = default,
+        ReadOnlySpan<Person> people = default)
     {
         if (dt <= 0f) return;
         int n = Math.Max(1, (int)MathF.Ceiling(dt / Follower.Step - 1e-3f));
@@ -264,6 +338,7 @@ public sealed class SteadicamWalker
         var (next, length) = Route(mark.At, deck, keep);
         float pace = Math.Clamp(length / MathF.Max(0.3f, due - 0.7f), SteadicamPlan.Walk, SteadicamPlan.Hurry);
         float c = SteadicamPlan.Accel / 4f, travelled = 0f;
+        var aside = GiveWay(people, deck);
         for (int i = 0; i < n; i++)
         {
             var d = next - At;
@@ -274,8 +349,12 @@ public sealed class SteadicamWalker
             var legal = PushedOut(At, deck, keep);
             bool stuck = Vector2.DistanceSquared(legal, At) > 0.15f * 0.15f;
             if (stuck) { d = legal - At; len = d.Length(); rest = len; }
-            var want = len > 1e-4f ? d / len * MathF.Min(pace, MathF.Sqrt(1.6f * SteadicamPlan.Accel * rest + c * c) - c) : Vector2.Zero;
+            float quick = MathF.Min(pace, MathF.Sqrt(1.6f * SteadicamPlan.Accel * rest + c * c) - c);
+            // slow into a corner of the way round: taken at speed it is cut, into somebody, and the camera behind the walker cuts it more
+            if (!stuck && rest > len + 0.05f) quick = MathF.Min(quick, MathF.Sqrt(1.6f * SteadicamPlan.Accel * len) + Corner);
+            var want = len > 1e-4f ? d / len * quick : Vector2.Zero;
             if (!stuck) want += ride;
+            if (aside is { } out_) want = out_;
             float speed = want.Length();
             if (speed > SteadicamPlan.Hurry) want *= SteadicamPlan.Hurry / speed;
             // moved faster than that by another's hands, they slow down from it, never at once
@@ -284,6 +363,12 @@ public sealed class SteadicamWalker
             float l = dv.Length(), most = SteadicamPlan.Accel * h;
             Velocity += l > most ? dv * (most / l) : dv;
             var to = stuck ? At + Velocity * h : PushedOut(At + Velocity * h, deck, keep);
+            // never further into anybody: rather stand
+            foreach (var k in keep)
+            {
+                float then = Vector2.Distance(to, k.At);
+                if (then < k.Radius - 0.1f && then < Vector2.Distance(At, k.At) - 1e-4f) { to = At; break; }
+            }
             var stride = to - At;
             if (stride.Length() > fastest * h) to = At + stride * (fastest * h / stride.Length());
             var moved = (to - At) / h;

@@ -66,7 +66,8 @@ public struct Follower
     /// </param>
     /// <param name="box">
     /// The box itself, when boxed: each axis also brakes for its faces, or a goal ridden into a face and stopped there (a shot clamped to
-    /// the box) is run past, and the camera cut off at the face then leaves it again at full speed at once.
+    /// the box) is run past, and the camera cut off at the face then leaves it again at full speed at once. Given without boxed, only the faces
+    /// are braked for (a carried camera and the deck's edges).
     /// </param>
     public void Follow(Vector3 goal, MotionLimit limit, float dt, bool boxed = false, (Vector3 Min, Vector3 Max)? box = null)
     {
@@ -100,6 +101,14 @@ public struct Follower
                 float len = d.Length();
                 var want = riding;
                 if (len > 1e-6f) want += d / len * (MathF.Sqrt(2f * limit.Accel * len + c * c) - c);
+                // the faces first, the speed limit last: a camera let go outside the box comes back no faster than it may move
+                if (box is var (lo, hi))
+                {
+                    float k = 0.8f * limit.Accel, e = k / Settle;
+                    Vector3 down = lo - Value, up = hi - Value;
+                    want = Vector3.Clamp(want, new Vector3(Brake(down.X, k, e), Brake(down.Y, k, e), Brake(down.Z, k, e)),
+                        new Vector3(Brake(up.X, k, e), Brake(up.Y, k, e), Brake(up.Z, k, e)));
+                }
                 float speed = want.Length();
                 if (speed > limit.Speed) want *= limit.Speed / speed;
                 var dv = want - Velocity;

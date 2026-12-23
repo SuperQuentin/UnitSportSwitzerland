@@ -24,6 +24,18 @@ public partial class ConcertCameras
 
     private readonly List<Carried> _carried = new();
     private readonly Keepout[] _keep = new Keepout[SteadicamWalker.MaxKeepouts];
+
+    /// <summary>Who is on the deck this frame: the artists (as <see cref="Marks"/>), then the players; and the other operator last, per walker.</summary>
+    private readonly Person[] _people = new Person[48];
+    private readonly ulong[] _who = new ulong[48];
+    private System.Numerics.Vector2[] _was = new System.Numerics.Vector2[48], _paces = new System.Numerics.Vector2[48];
+    private ulong[] _wasWho = new ulong[48];
+    private System.Numerics.Vector2[] _now = new System.Numerics.Vector2[48], _going = new System.Numerics.Vector2[48];
+    private ulong[] _nowWho = new ulong[48];
+    private int _count, _artistCount, _wasCount;
+
+    /// <summary>A check's player standing on the deck (rig frame, their feet), beside the real ones (<c>--concertcamshots ... --sets sight</c>).</summary>
+    internal Vector3? StandIn { get; set; }
     /// <summary>How much further than a person each artist's instrument reaches, m (by their place in <see cref="Marks"/>).</summary>
     private readonly List<float> _reach = new();
     private DeckRect _deck, _whole;
@@ -49,6 +61,9 @@ public partial class ConcertCameras
             if (_rigs[i].Kind != RigKind.Steadicam) continue;
             var figure = SteadicamOperator.Build(_carried.Count + 1);
             AddChild(figure);
+            var lens = SteadicamPlan.Lens(_deck);
+            Vector3 lo = FromDeck(new(lens.X0, lens.Z0), -10f), hi = FromDeck(new(lens.X1, lens.Z1), 100f);
+            _rigs[i].CarryBox = (lo.Min(hi).ToNumerics(), lo.Max(hi).ToNumerics());
             _carried.Add(new Carried { Rig = i, Side = _carried.Count == 0 ? 1f : -1f, Figure = figure });
         }
     }
@@ -81,8 +96,63 @@ public partial class ConcertCameras
     private bool PlaysToLens(Shot shot, int cut, int bars) =>
         shot.OnLead && _planned is { } plan && plan.At(PlanBeat((cut + 0.5) * bars * 4)).ToCamera > 0.5f;
 
-    /// <summary>Where the artists and their instruments are now, as things to walk round; the other operator too.</summary>
-    private int Keepouts(Carried self)
+    /// <summary>
+    /// Everybody on the deck or the catwalk this frame, stage frame, with how fast each goes: the artists, and every player this peer draws
+    /// there (their own, others, bots, whoever carries the other Steadicam). Each peer goes by what it sees: nothing on the wire.
+    /// </summary>
+    private void SeePeople(float dt)
+    {
+        var marks = Marks();
+        _count = 0;
+        for (int i = 0; i < marks.Count && _count < _people.Length - 2; i++) See(_artists[i].GetInstanceId(), OnDeck(marks[i]), dt);
+        _artistCount = _count;
+        foreach (var p in Player.FootPlayer.InTree)
+        {
+            if (_count >= _people.Length - 2) break;
+            if (IsInstanceValid(p) && p.IsInsideTree() && p.IsVisibleInTree()) SeePlayer(p.GetInstanceId(), ToLocal(p.GlobalPosition), dt);
+        }
+        if (StandIn is { } stand && _count < _people.Length - 2) SeePlayer(1, stand, dt);
+        // the lead's way is planned: where they are about to go, not where they have been
+        if (_artistCount > 0 && Performers?.Ahead(0.5) is { } ahead)
+            _people[0] = _people[0] with { Velocity = (new System.Numerics.Vector2(ahead.X, ahead.Z) - _people[0].At) / 0.5f };
+        (_was, _now) = (_now, _was);
+        (_paces, _going) = (_going, _paces);
+        (_wasWho, _nowWho) = (_nowWho, _wasWho);
+        _wasCount = _count;
+    }
+
+    /// <summary>A player's feet, rig frame: somebody to keep clear of when they stand at the deck's height, on it or a step off it.</summary>
+    private void SeePlayer(ulong id, Vector3 feet, float dt)
+    {
+        float up = feet.Y - _deckOrigin.Y;
+        var at = OnDeck(feet);
+        if (up < -0.9f || up > 1.2f || at.X < _whole.X0 - 1f || at.X > _whole.X1 + 1f || at.Y < _whole.Z0 - 1f
+            || at.Y > _whole.Z1 + 1f + (_plan.Event.Layout == StageLayout.Thrust ? 45f : 0f)) return;
+        See(id, at, dt);
+    }
+
+    private void See(ulong id, System.Numerics.Vector2 at, float dt)
+    {
+        var pace = System.Numerics.Vector2.Zero;
+        for (int i = 0; i < _wasCount; i++)
+        {
+            if (_wasWho[i] != id) continue;
+            // smoothed over a few frames (an artist is posed in steps); a jump of metres is a teleport, not a run
+            var moved = dt > 0f ? (at - _was[i]) / dt : default;
+            pace = moved.Length() > 8f ? default : System.Numerics.Vector2.Lerp(_paces[i], moved, 1f - MathF.Exp(-dt * 6f));
+            break;
+        }
+        _now[_count] = at;
+        _going[_count] = pace;
+        _nowWho[_count] = _who[_count] = id;
+        _people[_count++] = new Person(at, pace);
+    }
+
+    /// <summary>
+    /// What one walker keeps out of, nearest first: the roof towers, what stands in a safe zone, the artists and their instruments, the
+    /// players, the other operator (their camera and the person behind it). Returns how many; <paramref name="moving"/> those who may come at it.
+    /// </summary>
+    private int Keepouts(Carried self, out int moving)
     {
         var marks = Marks();
         while (_reach.Count < marks.Count)
@@ -98,17 +168,25 @@ public partial class ConcertCameras
                 }
             _reach.Add(Math.Clamp(reach - 0.3f, 0f, 1f));
         }
+        var from = self.Walker.At;
         int n = 0;
         // an end stage's four roof towers stand on the deck (StagePlan.BuildEnd)
         if (!_plan.Round)
             for (int i = 0; i < 4; i++)
-                _keep[n++] = new Keepout(new System.Numerics.Vector2(i < 2 ? _whole.X0 + 0.5f : _whole.X1 - 0.5f, i % 2 == 0 ? -1f : _whole.Z0 + 0.8f), 0.8f);
-        foreach (var z in _zoned)
-            if (n < _keep.Length) _keep[n++] = z;
-        for (int i = 0; i < marks.Count && n < _keep.Length; i++)
-            _keep[n++] = new Keepout(OnDeck(marks[i]), SteadicamPlan.Clear + _reach[i]);
+                SteadicamWalker.Near(_keep, ref n, new Keepout(new System.Numerics.Vector2(i < 2 ? _whole.X0 + 0.5f : _whole.X1 - 0.5f, i % 2 == 0 ? -1f : _whole.Z0 + 0.8f), 0.8f), from);
+        foreach (var z in _zoned) SteadicamWalker.Near(_keep, ref n, z, from);
+        for (int i = 0; i < _count; i++)
+            SteadicamWalker.Near(_keep, ref n, new Keepout(_people[i].At, SteadicamPlan.Clear + (i < _artistCount && i < _reach.Count ? _reach[i] : 0f)), from);
+        moving = _count;
         foreach (var other in _carried)
-            if (other != self && other.Placed && n < _keep.Length) _keep[n++] = new Keepout(other.Walker.At, SteadicamPlan.Clear);
+        {
+            if (other == self || !other.Placed) continue;
+            var r = _rigs[other.Rig];
+            var behind = OnDeck(r.Position - new Vector3(-MathF.Sin(r.Yaw), 0f, -MathF.Cos(r.Yaw)) * CameraSight.OperatorBack);
+            SteadicamWalker.Near(_keep, ref n, new Keepout(other.Walker.At, SteadicamPlan.Clear), from);
+            SteadicamWalker.Near(_keep, ref n, new Keepout(behind, SteadicamPlan.Clear), from);
+            _people[moving++] = new Person(other.Walker.At, other.Walker.Velocity);
+        }
         return n;
     }
 
@@ -125,6 +203,7 @@ public partial class ConcertCameras
 
     private void WalkSteadicams(float dt, bool snap)
     {
+        SeePeople(dt);
         foreach (var c in _carried)
         {
             var r = _rigs[c.Rig];
@@ -158,7 +237,7 @@ public partial class ConcertCameras
                 if (due <= 0f || snap) mark = wanted;
                 else
                 {
-                    int k = Keepouts(c);
+                    int k = Keepouts(c, out _);
                     var way = c.Walker.Route(wanted.At, _deck, _keep.AsSpan(0, k)).Length;
                     if (SteadicamPlan.Departs(way, due)) mark = wanted;
                 }
@@ -173,7 +252,7 @@ public partial class ConcertCameras
                 inTheWay = clear != mark.At;
                 mark = mark with { At = clear };
             }
-            int n = Keepouts(c);
+            int n = Keepouts(c, out int moving);
             var keep = _keep.AsSpan(0, n);
             if (snap || !c.Placed)
             {
@@ -184,7 +263,7 @@ public partial class ConcertCameras
             var ride = coming ?? (dt > 0f ? (mark.At - c.Mark) / dt : default);
             if (ride.Length() > SteadicamPlan.Hurry) ride = default;
             c.Mark = mark.At;
-            c.Walker.Step(mark, inTheWay ? 0.5f : due <= 0f ? 2f : due, _deck, keep, dt, ride);
+            c.Walker.Step(mark, inTheWay ? 0.5f : due <= 0f ? 2f : due, _deck, keep, dt, ride, _people.AsSpan(0, moving));
             r.Carried = FromDeck(c.Walker.At, c.Walker.Height);
             r.Walking = c.Walker.Left > 0.6f;
         }

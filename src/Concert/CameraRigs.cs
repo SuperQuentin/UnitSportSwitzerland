@@ -115,6 +115,8 @@ public sealed class CameraRig
     public float Roll;
     /// <summary>A Steadicam's place as its operator walks it (<see cref="SteadicamPlan"/>): the rig is there, and its own limits already held.</summary>
     public Vector3? Carried;
+    /// <summary>The box a carried camera stays in (rig frame): its follower brakes for the deck's edges, not only for where its operator is.</summary>
+    public (System.Numerics.Vector3 Min, System.Numerics.Vector3 Max)? CarryBox { get; set; }
     /// <summary>The operator is still on the way to the cut's mark.</summary>
     public bool Walking;
     /// <summary>The state an operator elsewhere sent last: the camera follows it.</summary>
@@ -254,7 +256,7 @@ public sealed class CameraRig
         if (snap) _motion.Reset(goal.ToNumerics(), Yaw, Pitch, Fov, Roll);
         // a carried camera follows its operator within its own limits too: whatever their feet do, the picture never jerks
         var now = Kind == RigKind.Wire && ColumnRadius > 0 ? _motion.MoveRound(Clear(goal).ToNumerics(), Column.ToNumerics(), ColumnRadius, limits.Move, dt).ToGodot()
-            : _motion.Move(goal.ToNumerics(), limits.Move, dt, Bounded, WireBox).ToGodot();
+            : _motion.Move(goal.ToNumerics(), limits.Move, dt, Bounded, Carried != null ? CarryBox : WireBox).ToGodot();
         Travelled(now);
 
         var at = Target(t);

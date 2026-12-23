@@ -399,6 +399,21 @@ public partial class ConcertCamProbe
         Vector3 ex = _show.Plan.StagePoint(1, 0, 0) - origin, ez = _show.Plan.StagePoint(0, 0, 1) - origin;
         int inside = 0, checkedFeet = 0, operatorFrames = 0;
         float deepest = float.MaxValue;
+        // and no operator's foot past a side of the deck: how far out, m
+        int over = 0;
+        float furthest = 0f;
+        string furthestWhat = "";
+        void OnTheDeck(string who, Vector3 ankle)
+        {
+            var d = ankle - origin;
+            var e = _show.Event;
+            float x = d.Dot(ex), z = d.Dot(ez), hw = e.Width / 2f;
+            float back = e.Layout == StageLayout.Center ? -hw : -e.Depth, front = e.Layout == StageLayout.Center ? hw : 0f;
+            float @out = MathF.Max(MathF.Abs(x) - hw, MathF.Max(back - z, z - front));
+            if (@out <= 0f) return;
+            over++;
+            if (@out > furthest) (furthest, furthestWhat) = (@out, FormattableString.Invariant($"{who} at beat {Beat:F1}: x {x:F2}, z {z:F2}"));
+        }
         string deepestWhat = "";
         var told = new HashSet<string>();
         var dump = CmdArgs.Value("--zonedump") is { } path ? new System.Text.StringBuilder() : null;
@@ -431,6 +446,54 @@ public partial class ConcertCamProbe
             var d = (l + r) / 2f - origin;
             dump?.AppendLine(FormattableString.Invariant($"track {who.Replace(' ', '_')} {d.Dot(ex):F2} {d.Dot(ez):F2}"));
         }
+        // and no operator's body into anybody: between their middles, m. A stand-in player crosses operator 1's place every 20 s and stands by there
+        const float Apart = 0.45f;
+        const double Every = 20.0;
+        var who = new List<(string Name, Vector3 At)>();
+        var operators = new List<(string Name, Vector3 At)>();
+        int close = 0, pairs = 0, standFrames = 0;
+        float nearest = float.MaxValue;
+        string nearestWhat = "";
+        double standSince = -Every;
+        Vector3 standFrom = default, standTo = default;
+        float standNear = float.MaxValue;
+        void StandIn()
+        {
+            double t = Net.ClockSync.ServerNow - standSince;
+            if (t >= Every)
+            {
+                if (operators.Count == 0) return;
+                var spot = operators[0].At;
+                spot.Y = deck;
+                // from 4 m off, straight through where they are now, to stand a step past it
+                var from = spot - ex * 4f;
+                // nobody walks in out of thin air: it waits while an operator stands where it would appear
+                foreach (var (_, at) in operators)
+                    if (new Vector2(at.X - from.X, at.Z - from.Z).Length() < 1.5f) return;
+                (standSince, t) = (Net.ClockSync.ServerNow, 0.0);
+                standFrom = from;
+                standTo = spot + ex * 0.5f;
+            }
+            cams.StandIn = standFrom.Lerp(standTo, (float)Math.Clamp(t * 1.2 / (standTo - standFrom).Length(), 0.0, 1.0));
+        }
+        void Spacing()
+        {
+            if (cams.StandIn is { } stand) who.Add(("the stand-in player", stand));
+            for (int i = 0; i < operators.Count; i++)
+                for (int k = 0; k < who.Count + i; k++)
+                {
+                    var (name, at) = k < who.Count ? who[k] : operators[k - who.Count];
+                    var d = operators[i].At - at;
+                    float apart = MathF.Sqrt(d.X * d.X + d.Z * d.Z);
+                    pairs++;
+                    if (name == "the stand-in player") { standFrames++; standNear = MathF.Min(standNear, apart); }
+                    if (apart < nearest) (nearest, nearestWhat) = (apart, FormattableString.Invariant($"{operators[i].Name} and {name} at beat {Beat:F1}"));
+                    if (apart >= Apart) continue;
+                    close++;
+                    if (told.Add($"{operators[i].Name} near {name}"))
+                        GD.Print(FormattableString.Invariant($"[concertcam] {operators[i].Name} {apart:F2} m from {name} at beat {Beat:F1}"));
+                }
+        }
         async Task Watch(double until)
         {
             while (Beat < until)
@@ -451,16 +514,23 @@ public partial class ConcertCamProbe
                     if (lost > worst) (worst, worstWhat) = (lost, $"{what} at beat {Beat:F1}, {cams.Rigs[cams.OnAir].Name} {cams.OnAirTechnique}");
                 }
                 else lost = 0;
+                who.Clear();
+                operators.Clear();
                 foreach (var (op, l, r) in cams.OperatorAnkles())
                 {
+                    operators.Add(($"operator {op + 1}", (l + r) / 2f));
                     operatorFrames++;
+                    OnTheDeck($"operator {op + 1}", l);
+                    OnTheDeck($"operator {op + 1}", r);
                     Track($"operator {op + 1}", l, r);
                 }
+                StandIn();
                 if (cams.Performers is not { } p) continue;
                 for (int i = 0; i < p.Count; i++)
                 {
                     var (l, r) = p.Ankles(i);
                     Track($"artist {i}", l, r);
+                    who.Add(($"artist {i}", (l + r) / 2f));
                     // the lower ankle: the one that carries them
                     float low = MathF.Min(l.Y, r.Y) - (float)deck;
                     if (low > highest && low > MostFeet)
@@ -469,6 +539,7 @@ public partial class ConcertCamProbe
                     lowest = MathF.Min(lowest, low);
                     if (low > MostFeet || low < -LeastFeet) floating++;
                 }
+                Spacing();
             }
         }
         for (double next = Math.Ceiling(Beat); next < to; next++)
@@ -493,9 +564,13 @@ public partial class ConcertCamProbe
         }
         Check(spells == 0, $"no face or bust is without its head for over 0.5 s: {spells} spells, {total:F1} s in all, the longest {worst:F2} s ({worstWhat})");
         Check(floating == 0, $"everybody's carrying ankle stays between -{LeastFeet:F2} and {MostFeet:F2} m of the deck: {lowest:F2}..{highest:F2}, {floating} artist frames out");
+        cams.StandIn = null;
+        Check(pairs > 0 && standFrames > 0 && close == 0,
+            $"no operator comes within {Apart:F2} m of anybody: {close} of {pairs} pairs of frames nearer, the nearest {nearest:F2} m ({nearestWhat}); of the stand-in player {standNear:F2} m");
         if (dump != null) System.IO.File.WriteAllText(CmdArgs.Value("--zonedump")!, dump.ToString());
         Check(zones.Length > 0 && checkedFeet > 0 && operatorFrames > 0 && inside == 0,
             $"no artist's or operator's foot enters one of the {zones.Length} safe zones: {inside} of {checkedFeet} ankle frames in, nearest {deepestWhat}");
+        Check(operatorFrames > 0 && over == 0, $"no operator's foot is past an edge of the deck: {over} ankle frames out, the furthest {furthest:F2} m ({furthestWhat})");
         Check(samples > 0 && black == 0, $"the program is nearly black in {black} of {samples} samples outside Blackout");
         Check(own.Count == 0, $"no camera sees its own body ({string.Join(", ", own)})");
     }
