@@ -203,11 +203,11 @@ public partial class VenuePatrons : Node3D
     /// </summary>
     public static float StreetWeather(PatronVenue venue, double now)
     {
-        if (venue is not (PatronVenue.StreetBench or PatronVenue.StreetChat)) return 1f;
+        if (venue is not (PatronVenue.StreetBench or PatronVenue.StreetChat or PatronVenue.StreetDoor)) return 1f;
         if (World.Snow.SnowService.Instance is not { } snow) return 1f;
         double hour = HourAt(now);
         var w = snow.Today;
-        if (w.Snowing(hour)) return venue == PatronVenue.StreetChat ? 0.3f : 0f;
+        if (w.Snowing(hour)) return venue is PatronVenue.StreetChat or PatronVenue.StreetDoor ? 0.3f : 0f;
         return Math.Clamp(0.15f + (w.TempAt(hour, TerraceAltitude) / 12f) * 0.85f, 0.15f, 1f);
     }
 
