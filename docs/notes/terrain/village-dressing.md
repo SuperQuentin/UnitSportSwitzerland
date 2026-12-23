@@ -179,7 +179,9 @@ street walk (so the runs leave the new ways a gate):
 - **On the ground, not on slabs** (the review): every `Drive` piece (S23's drives and paths too) is drawn as a lattice of at most
   1 m cells 5 cm over the drawn ground at each point (`VillagePieces.Draped`, `Geo.Ground`: the stride-1 mesh's own triangles
   with the road blend at the mesh's clearance, `FloorLift.Walk.Surface`), with a 20 cm kerb down into it, so a
-  cross-fall or a dip shows no thick side. A door's steps drawn on the ground are stone blocks (`SteppedBlocks`): each tread
+  cross-fall or a dip shows no thick side. A forecourt instead is level, as one is built (`Pad`): 7 cm over the highest
+  ground under it, with a stone retaining kerb down into the ground on every side, as tall as the ground falls there (the
+  review's Epesses courtyard drops under its forecourt: a deliberate kerb, not a slab's side). A door's steps drawn on the ground are stone blocks (`SteppedBlocks`): each tread
   stays 4 cm over the ground under its whole width (raised where the bank bulges, never below the tread under it), its riser and
   cheeks going down into the ground. The model viewer and the collision targets have no ground: they draw the flat slab.
   A door farther than 10 m from any street or footpath keeps its lawn: most such doors face a back garden.

@@ -393,23 +393,25 @@ public sealed class VillageDressingTests
     }
 
     [Fact]
-    public void APathAndAForecourtLieOnTheGroundTheyCross()
+    public void APathLiesOnTheGroundAndAForecourtIsLevelWithAStoneKerb()
     {
-        // a path piece and a forecourt on ground falling 20 % across them and curving along: every corner of their tops a few
-        // centimetres over the ground under it, not a flat slab standing on its high side (#2570 review)
-        float Ground(Vector2 p) => (p.X - 100f) * 0.2f + 0.05f * (p.Y - 100f) * (p.Y - 100f);
-        foreach (var variant in new[] { VillagePlan.DriveVariant(VillagePlan.PathWidth, 0f, false),
-                     VillagePlan.DriveVariant(VillagePlan.ForecourtDepth, 0f, true) | VillagePlan.DriveOver })
-        {
-            var at = new Vector2(100, 100);
-            var g = new VillagePieces.Geo { Collision = false, Ground = Ground };
-            VillagePieces.Emit(g, new DressItem(DressKind.Drive, at, Ground(at), 0.3f, 4f, variant), "VS");
-            Assert.NotEmpty(g.Vertices);
-            float lift = (variant & VillagePlan.DriveOver) != 0 ? 0.07f : 0.05f;
-            Assert.All(g.Vertices, v => Assert.InRange(v.Y - Ground(new Vector2(v.X, v.Z)), -0.25f, lift + 0.01f));
-            // the tops (the highest vertices of each spot) on the ground's lift
-            Assert.Contains(g.Vertices, v => MathF.Abs(v.Y - Ground(new Vector2(v.X, v.Z)) - lift) < 0.01f);
-        }
+        // ground falling 10 % across and curving along (#2570 review: no flat slab standing on its high side)
+        float Ground(Vector2 p) => (p.X - 100f) * 0.1f + 0.05f * (p.Y - 100f) * (p.Y - 100f);
+        var at = new Vector2(100, 100);
+        // a path: every corner of its top a few centimetres over the ground under it
+        var g = new VillagePieces.Geo { Collision = false, Ground = Ground };
+        VillagePieces.Emit(g, new DressItem(DressKind.Drive, at, Ground(at), 0.3f, 4f, VillagePlan.DriveVariant(VillagePlan.PathWidth, 0f, false)), "VS");
+        Assert.NotEmpty(g.Vertices);
+        Assert.All(g.Vertices, v => Assert.InRange(v.Y - Ground(new Vector2(v.X, v.Z)), -0.25f, 0.06f));
+        Assert.Contains(g.Vertices, v => MathF.Abs(v.Y - Ground(new Vector2(v.X, v.Z)) - 0.05f) < 0.01f);
+        // a forecourt: one level top over the highest ground under it, its kerb reaching into the ground on its low side
+        var f = new VillagePieces.Geo { Collision = false, Ground = Ground };
+        VillagePieces.Emit(f, new DressItem(DressKind.Drive, at, Ground(at), 0.3f, VillagePlan.ForecourtWidth,
+            VillagePlan.DriveVariant(VillagePlan.ForecourtDepth, 0f, true) | VillagePlan.DriveOver), "VS");
+        float top = f.Vertices.Max(v => v.Y);
+        Assert.All(f.Vertices.Where(v => v.Y > top - 1e-3f), v => Assert.True(v.Y >= Ground(new Vector2(v.X, v.Z)) + 0.069f));
+        Assert.All(f.Vertices.Take(4), v => Assert.Equal(top, v.Y, 3));   // the top quad, level
+        Assert.All(f.Vertices.Where(v => v.Y < top - 1e-3f), v => Assert.True(v.Y <= Ground(new Vector2(v.X, v.Z)) - 0.09f, $"a kerb's foot at {v} stands over the ground"));
     }
 
     [Fact]

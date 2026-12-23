@@ -23,7 +23,8 @@ public static partial class VillagePieces
         // a forecourt lies a little over the paths that start under its edge, so their join is one surface (#2570)
         float lift = (variant & VillagePlan.DriveOver) != 0 ? 0.07f : (variant & VillagePlan.DriveMid) != 0 ? 0.06f : 0.05f;
         float hx = len * 0.5f + 0.02f, hz = w * 0.5f;
-        if (g.Ground != null && Draped(g, hx, hz, lift, top, edge)) return;
+        if (g.Ground != null && ((variant & VillagePlan.DriveOver) != 0 ? Pad(g, hx, hz, lift, top) : Draped(g, hx, hz, lift, top, edge)))
+            return;
         Vector3 P(float x, float z, float dy = 0) => new(x, lift + rise * (x / (2f * hx)) + dy, z);
         g.Quad(P(-hx, -hz), P(hx, -hz), P(hx, hz), P(-hx, hz), top);
         g.Quad(P(-hx, hz, -Sink), P(hx, hz, -Sink), P(hx, hz), P(-hx, hz), edge);
@@ -67,6 +68,40 @@ public static partial class VillagePieces
                 float a = y[j * (nx + 1) + i], b = y[(j + 1) * (nx + 1) + i];
                 g.Quad(new Vector3(X(i), a - down, Z(j)), new Vector3(X(i), b - down, Z(j + 1)), new Vector3(X(i), b, Z(j + 1)), new Vector3(X(i), a, Z(j)), edge);
             }
+        return true;
+    }
+
+    /// <summary>
+    /// A forecourt on a tile (#2570 review): level, as one is built, <paramref name="lift"/> over the highest ground under it, with
+    /// a stone retaining kerb down into the ground on every side, as tall as the ground falls away there (at most
+    /// <see cref="VillagePlan.ForecourtFall"/> and the lift: the plan lays none on a steeper fall). False where the ground is not known.
+    /// </summary>
+    private static bool Pad(Geo g, float hx, float hz, float lift, Color top)
+    {
+        int nx = Math.Clamp((int)MathF.Ceiling(2 * hx / DrapeCell), 1, 32), nz = Math.Clamp((int)MathF.Ceiling(2 * hz / DrapeCell), 1, 32);
+        float X(int i) => -hx + 2 * hx * i / nx;
+        float Z(int j) => -hz + 2 * hz * j / nz;
+        float hi = float.MinValue;
+        for (int j = 0; j <= nz; j++)
+            for (int i = 0; i <= nx; i++)
+            {
+                float h = g.GroundAt(X(i), Z(j));
+                if (float.IsNaN(h)) return false;
+                hi = MathF.Max(hi, h);
+            }
+        float y = hi + lift;
+        g.Quad(new Vector3(-hx, y, -hz), new Vector3(hx, y, -hz), new Vector3(hx, y, hz), new Vector3(-hx, y, hz), top);
+        const float foot = 0.1f;
+        var kerb = Shade(StoneCap, 0.92f);
+        // the long sides, then the ends: each segment from the ground under it (and a little into it) up to the top
+        for (int i = 0; i < nx; i++)
+            foreach (float z in (ReadOnlySpan<float>)[-hz, hz])
+                g.Quad(new Vector3(X(i), g.GroundAt(X(i), z) - foot, z), new Vector3(X(i + 1), g.GroundAt(X(i + 1), z) - foot, z),
+                    new Vector3(X(i + 1), y, z), new Vector3(X(i), y, z), kerb);
+        for (int j = 0; j < nz; j++)
+            foreach (float x in (ReadOnlySpan<float>)[-hx, hx])
+                g.Quad(new Vector3(x, g.GroundAt(x, Z(j)) - foot, Z(j)), new Vector3(x, g.GroundAt(x, Z(j + 1)) - foot, Z(j + 1)),
+                    new Vector3(x, y, Z(j + 1)), new Vector3(x, y, Z(j)), kerb);
         return true;
     }
 
