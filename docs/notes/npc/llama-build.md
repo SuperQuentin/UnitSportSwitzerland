@@ -1,6 +1,6 @@
 # The llama-server we ship for Windows (#2377)
 
-Raon-1 nano loads only in KRAFTON's llama.cpp fork (`github.com/krafton-ai/llama.cpp`, branch `raon-1-nano`, pinned to `b662635`), so the game ships its own `llama-server.exe`. `tools/build-llama.ps1` builds it with the **Vulkan** backend, with no CUDA toolkit and no Visual C++ redistributable on the player's side. The CUDA build for the Linux server and the evaluation stays the Docker image (`tools/npc-eval/docker`, `model-eval`).
+The game ships its own `llama-server.exe`, built from KRAFTON's llama.cpp fork (`github.com/krafton-ai/llama.cpp`, branch `raon-1-nano`, pinned to `b662635`). The fork was needed for Raon-1 nano, the first model; the shipped model is now Gemma 4 E4B (`model-eval`), which loads and runs in the fork. An upstream llama.cpp build would probably do for Gemma: not tried. `tools/build-llama.ps1` builds it with the **Vulkan** backend, with no CUDA toolkit and no Visual C++ redistributable on the player's side. The CUDA build for the Linux server and the evaluation stays the Docker image (`tools/npc-eval/docker`, `model-eval`).
 
 ## Build
 
@@ -18,7 +18,7 @@ Raon-1 nano loads only in KRAFTON's llama.cpp fork (`github.com/krafton-ai/llama
 
 - `llama-server.exe` 39 MB (13 MB zipped), static, imports `KERNEL32 SHELL32 ADVAPI32 WS2_32 vulkan-1`.
 - `LICENSE-llama.cpp.txt`: ggml/llama.cpp MIT, nlohmann/json, cpp-httplib, stb_image, miniaudio, subprocess.h, the vendored hash code, the Khronos Vulkan-Headers and SPIRV-Headers. `llama-server-build.txt`: repo, commit, options, tool versions, shader extension support, imports.
-- Raon-1 nano weights are Apache-2.0: the Hugging Face repo has a `LICENSE` (plain Apache text, no copyright holder filled in) and no `NOTICE`. They are not in the package.
+- The model's weights (Gemma 4 E4B, Apache-2.0) are not in the package: a player downloads them (`model-connection`).
 - The `THIRD_PARTY_LICENSES.md` rows and the `Core/Licenses.cs` rows (Settings > About) are in. `LICENSE-llama.cpp.txt` holds the full texts, also Apache-2.0 and MIT for the Vulkan-Headers (its `LICENSE.md` only points at its `LICENSES/` folder).
 
 ## Vulkan or CUDA (RTX 2080 Ti, GPU 0 only, `-ngl 99 --ctx-size 16384 --parallel 4 --jinja`, Raon Q4_K_M, `eval.py --tests speed --lang english --thinking off`, 8 runs after a warm-up; p50 seconds)

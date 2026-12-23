@@ -2,7 +2,8 @@
 # The airport terminal over loopback (#2579, src/Airports/Building/TerminalNetProbe): a dedicated server on the fixture
 # airport and two clients. Each builds the terminal from the airport's network by itself (nothing is sent). A walks from
 # the kerb through security to a gate and back; B, in the first hall, must see A's copy inside, on a floor and at the gate,
-# and one of the server's bots on a visit of its own. B gets the airport's network 15 s late, as if it had been sent. No terrain data needed. Output in test_output/terminalnet_*.log.
+# and one of the server's bots on a visit of its own. B gets the server's network first and
+# reads its own, the same, 15 s later: its terminal must be stood once. No terrain data needed. Output in test_output/terminalnet_*.log.
 #   GODOT=<exe> [PORT=] tools/terminalnetcheck.sh
 . "$(dirname "$0")/lib/twoclient.sh" terminalnet
 PORT=${PORT:-7874}
@@ -24,5 +25,6 @@ crowds() { grep -aoh "\[airport people\] .* crowd [0-9a-f]\{16\}" "$OUT/terminal
 both=$(comm -12 <(crowds A | sed 's/:.*//' | sort -u) <(crowds B | sed 's/:.*//' | sort -u))
 if [ -n "$both" ] && [ "$(crowds A | grep -F "$both")" = "$(crowds B | grep -F "$both")" ]; then echo "[terminalnetcheck] ok   the same people on both clients: $(crowds A | grep -F "$both" | head -1 | cut -c18-)"
 else echo "[terminalnetcheck] FAIL the people differ or are missing:"; crowds A; crowds B; echo "[terminalnetcheck] RESULT: FAILED"; exit 1; fi
+if [ "$(grep -ac "\[terminals\].* stands:" "$OUT/terminalnet_B.log")" != 1 ]; then echo "[terminalnetcheck] FAIL B did not stand its terminal once"; echo "[terminalnetcheck] RESULT: FAILED"; exit 1; fi
 if tc_ok 2 "$OUT/terminalnet_A.log" "$OUT/terminalnet_B.log"; then echo "[terminalnetcheck] RESULT: ok"; exit 0; fi
 echo "[terminalnetcheck] RESULT: FAILED (see $OUT/terminalnet_*.log)"; exit 1

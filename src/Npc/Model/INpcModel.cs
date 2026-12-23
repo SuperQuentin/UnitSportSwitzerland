@@ -26,6 +26,10 @@ public sealed record NpcRequest(string System, IReadOnlyList<NpcMessage> Message
     public int MaxTokens { get; init; } = 320;
     public double Temperature { get; init; } = 0.1;
     public double PresencePenalty { get; init; } = 1.5;
+    /// <summary>Sampling of a model that wants its own (<c>TalkPrompt</c>); null = the server's default.</summary>
+    public double? TopP { get; init; }
+    public int? TopK { get; init; }
+    public double? MinP { get; init; }
     /// <summary>For the whole reply, from the call to its last word.</summary>
     public TimeSpan Timeout { get; init; } = TimeSpan.FromSeconds(12);
 }

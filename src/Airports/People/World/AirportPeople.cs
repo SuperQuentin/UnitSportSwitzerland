@@ -27,7 +27,8 @@ public partial class AirportPeople : Node
         _gone.Clear();
         foreach (var (key, building) in terminals.Standing)
         {
-            if (_people.ContainsKey(key)) continue;
+            // (a terminal a newer network replaced took its people with it: the new one's are worked out from its own plan)
+            if (_people.TryGetValue(key, out var there) && there.GetParent() == building) continue;
             foreach (var p in AirportTerminals.Known)
                 if (p.Key == key)
                 {
