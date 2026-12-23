@@ -3,12 +3,12 @@
 # client A stands on the apron, steps aboard an aircraft with its doors open and stays aboard; client B comes later. Every peer
 # writes where it has each aircraft once a second of the flights' clock; tools/airtrafficcheck.py compares them: A and B
 # with the server and with each other. No terrain data needed. Output in test_output/airtraffic_*.log.
-#   GODOT=<exe> [PORT=] [SECONDS_IN=840] [TIME=13.2] tools/airtrafficcheck.sh
+#   GODOT=<exe> [PORT=] [SECONDS_IN=840] [TIME=13.93] tools/airtrafficcheck.sh
 #   HOUR=1 [MINUTES=60] [WHERE="--frame earth --leaves <dir> --at <lat>,<lon>"] tools/airtrafficcheck.sh   one headless game alone, an hour of flights eight times as
 #                                                     fast: every one at its time, no overlap, nothing stuck, and what it costs
 . "$(dirname "$0")/lib/twoclient.sh" airtraffic
 PORT=${PORT:-7893}
-WORLD=(--world fixture --chunks fixture:airport --systems airports,network,physics,sky,ui --date 2027-07-15 --time "${TIME:-13.2}")
+WORLD=(--world fixture --chunks fixture:airport --systems airports,network,physics,sky,ui --date 2027-07-15 --time "${TIME:-13.93}")
 if [ -n "${HOUR:-}" ]; then
   # shellcheck disable=SC2206
   [ -n "${WHERE:-}" ] && WORLD=($WHERE --date 2027-07-15 --time "${TIME:-12}")
@@ -18,7 +18,7 @@ if [ -n "${HOUR:-}" ]; then
   tc_ok 1 "$OUT/airtraffic_hour.log" && { echo "[airtrafficcheck] RESULT: ok"; exit 0; }
   echo "[airtrafficcheck] RESULT: FAILED (see $OUT/airtraffic_hour.log)"; exit 1
 fi
-# 13.2 h there: A goes to the next one to leave (pushed back at 13:20) and steps aboard
+# 13:56 there: A goes to the next one to leave that one can walk into (pushed back at 14:05) and steps aboard
 S=${SECONDS_IN:-840}
 tc_server $((S + 400)) 120 "$OUT/airtraffic_server.log" --server --port $PORT "${WORLD[@]}" --airtrafficcheck server --serverstats
 tc_client $((S + 300)) "$OUT/airtraffic_A.log" --connect 127.0.0.1:$PORT --name AirA "${WORLD[@]}" --airtrafficcheck a --seconds $((S + 60)) &

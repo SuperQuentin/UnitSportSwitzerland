@@ -162,6 +162,12 @@ public partial class AirTraffic : Node
     }
 
     /// <summary>
+    /// The steepest an aircraft stands or taxies, rad: no real apron is. Where the ground is led down to a terminal's floor (Geneva: 5 m
+    /// over the last 14) it stayed on it with its nose in the ground and its tail in the air.
+    /// </summary>
+    private const float SteepestApron = 0.03f;
+
+    /// <summary>
     /// Where this peer has it: on its own ground while the wheels are on it, over the runways' height once it is well up, and in
     /// between between the two. Pitched with the ground from the nose wheel to the main ones.
     /// </summary>
@@ -181,7 +187,7 @@ public partial class AirTraffic : Node
             grounded = true;
             float yaw = origin.WorldYaw(at, -s.Heading), wheelbase = (float)c.Frame.Wheelbase;
             var nose = at + new Vector3(-Mathf.Sin(yaw), 0, -Mathf.Cos(yaw)) * wheelbase;
-            if (s.H < 3f && _ground.TryGetHeight(nose, out float ahead)) slope = Mathf.Atan((ahead - ground) / wheelbase) * (1f - Smooth(0f, 3f, s.H));
+            if (s.H < 3f && _ground.TryGetHeight(nose, out float ahead)) slope = Mathf.Clamp(Mathf.Atan((ahead - ground) / wheelbase), -SteepestApron, SteepestApron) * (1f - Smooth(0f, 3f, s.H));
         }
         // the wheels have springs: a step in the ground is not a step of the nose
         c.Slope = c.Sloped && !still ? Mathf.Lerp(c.Slope, slope, 1f - Mathf.Exp(-dt * 4f)) : slope;
