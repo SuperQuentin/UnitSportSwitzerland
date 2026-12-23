@@ -83,6 +83,8 @@
     <!-- a recorded week of flights per airport (#2581, tools/FlightService): adsb.lol's data, ODbL -->
     <EmbeddedResource Include="src/Airports/Flights/Data/*.json.gz" LogicalName="flights.%(Filename)%(Extension)" WithCulture="false" />
     <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.30.0" />
+    <!-- the lyric scorer's tokenizer (#2552, Audio/Cd/Lyrics): managed only, so the APK rule above needs nothing -->
+    <PackageReference Include="Microsoft.ML.Tokenizers" Version="3.0.0" />
     <PackageReference Include="ppy.SDL3-CS" Version="2026.722.0" />
   </ItemGroup>
 

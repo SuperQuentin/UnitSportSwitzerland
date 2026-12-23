@@ -97,16 +97,23 @@ public static class MeshBounds
 
     [ThreadStatic] private static System.Collections.Generic.Dictionary<Mesh, System.Collections.Generic.List<Vector3[]>>? _kept;
 
-    /// <summary>Until it is disposed, the vertices of what this thread meshes are remembered, so that bounds are not read back from the renderer.</summary>
-    public static Keeping Keep()
+    /// <summary>Shared parts measured in ever new places (the airstairs at every height): as long as the mesh lives.</summary>
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Mesh, System.Collections.Generic.List<Vector3[]>> Always = new();
+    [ThreadStatic] private static bool _always;
+
+    /// <summary>
+    /// Until it is disposed, the vertices of what this thread meshes are remembered, so that bounds are not read back from the renderer;
+    /// <paramref name="always"/>: of these meshes from then on.
+    /// </summary>
+    public static Keeping Keep(bool always = false)
     {
-        _kept = new();
+        (_kept, _always) = (new(), always);
         return default;
     }
 
     public readonly struct Keeping : IDisposable
     {
-        public void Dispose() => _kept = null;
+        public void Dispose() => (_kept, _always) = (null, false);
     }
 
     internal static void Meshed(Mesh mesh, Vector3[] vertices)
@@ -114,11 +121,13 @@ public static class MeshBounds
         if (_kept is not { } kept) return;
         if (!kept.TryGetValue(mesh, out var l)) kept[mesh] = l = new();
         l.Add(vertices);
+        if (_always) Always.AddOrUpdate(mesh, l);
     }
 
     private static void AddVertices(Mesh mesh, Transform3D t, Action<Vector3> add)
     {
-        if (_kept is { } kept && kept.TryGetValue(mesh, out var known))
+        System.Collections.Generic.List<Vector3[]>? known = null;
+        if (_kept is { } kept && kept.TryGetValue(mesh, out known) || Always.TryGetValue(mesh, out known))
         {
             foreach (var surface in known) foreach (var v in surface) add(t * v);
             return;

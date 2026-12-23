@@ -210,15 +210,17 @@ public static class AirstairsMeshBuilder
         return _wheel = s.Build();
     }
 
+    private static HeavyParts? _parts;
+
     /// <summary>
     /// The drawn airstairs: a heavy rig (cockpit, driver, wheels, lamps, mirrors: everything a truck's
     /// first person has) with the stairs as its child node "Stairs".
     /// </summary>
     /// <param name="driver">The figure at the wheel; null parked.</param>
-    private static HeavyParts? _parts;
-
     public static HeavyRig CreateRig(float height, HumanPalette? driver)
     {
+        // measured at each door's height (Hurtbox.Fit): not read back from the renderer each time (#2645)
+        using var kept = MeshBounds.Keep(always: true);
         var rig = HeavyRig.Create(_parts ??= Parts(), driver);
         rig.Name = "Airstairs";
         // the small gauge is the platform's: no low-air lamp

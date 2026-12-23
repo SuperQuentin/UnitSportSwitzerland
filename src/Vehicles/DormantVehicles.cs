@@ -177,6 +177,59 @@ public partial class DormantVehicles : Node3D, IOriginContainer
         _sinceCheck = CheckEvery;
     }
 
+    private int _ways;
+    private IReadOnlyList<Airports.Terminal.TerminalPlace>? _terminals;
+
+    /// <summary>
+    /// A terminal became known or its marked ways planned (#2633), maybe after the fleets round it stood: those with a vehicle
+    /// in the way are worked out again. The awake ones stay awake.
+    /// </summary>
+    private void KeepClear()
+    {
+        var (ways, known) = (Airports.Landside.LandsideStore.Version, Airports.Terminal.AirportTerminals.Known);
+        if (ways == _ways && known == _terminals) return;
+        (_ways, _terminals) = (ways, known);
+        var clear = Airports.Landside.LandsideStore.Clear();
+        if (clear.Count == 0) return;
+        _drop.Clear();
+        foreach (var (id, slots) in _slots)
+            if (slots.Exists(s => InTheWay(clear, id, s))) _drop.Add(id);
+        foreach (var id in _drop)
+        {
+            Drop(id);
+            if (!_pending.Contains(id)) _pending.Add(id);
+        }
+    }
+
+    private static bool InTheWay(List<(Airports.Terminal.TerminalPlace Place, Airports.Landside.ClearGround Ground)> clear, TileId id, VehicleSlot s)
+    {
+        if (clear.Count == 0) return false;
+        bool goods = s.Train != 0 || s.KindId == (int)RideKind.Trailer || s.KindId is >= HeavyCatalog.First and <= HeavyCatalog.Last;
+        // (an artic's trailer reaches far behind the tractor its slot is of)
+        var (ahead, behind) = s.KindId == (int)RideKind.Trailer ? (7.0, 7.0) : s.Train != 0 ? (4.0, 14.0) : goods ? (5.0, 5.0) : (2.3, 2.3);
+        // a car park's fleet is its tile's, a yard's its building's
+        var (x, _, z) = StateOf(s).Position.InTile(id);
+        return InTheWay(clear, id, x, z, s.Yaw, ahead, behind, goods ? 1.3 : 0.9, yard: s.Owner != id.ToString());
+    }
+
+    private static bool InTheWay(List<(Airports.Terminal.TerminalPlace Place, Airports.Landside.ClearGround Ground)> clear, TileId id, double x, double z, float yaw, double ahead, double behind, double half, bool yard)
+    {
+        if (clear.Count == 0) return false;
+        double dx = -Math.Sin(yaw), dz = -Math.Cos(yaw);
+        foreach (var (place, ground) in clear)
+        {
+            var middle = GlobalPos.FromEcef(place.Frame.Origin);
+            if (GlobalPos.OfTile(id, x, middle.Alt, z).HorizontalDistanceTo(middle) > place.Radius + 1000) continue;
+            Terrain.Format.Airports.SitePoint At(double along)
+            {
+                var g = GlobalPos.OfTile(id, x + dx * along, 0, z + dz * along).Geodetic;
+                return place.Site.FromGeo(g.LatDeg, g.LonDeg);
+            }
+            if (ground.Blocks(At(-behind), At(ahead), half, yard)) return true;
+        }
+        return false;
+    }
+
     private VehicleManager? _watched;
 
     /// <summary>
@@ -538,6 +591,7 @@ public partial class DormantVehicles : Node3D, IOriginContainer
         _sinceCheck += delta;
         if (_sinceCheck < CheckEvery) return;
         _sinceCheck = 0;
+        KeepClear();
         Restock();
         AwaitedLong();
         if (_unposed.Count > 0)
@@ -652,15 +706,18 @@ public partial class DormantVehicles : Node3D, IOriginContainer
                 // has no bay list at all — it derives its standing positions from the building's
                 // plan box and the cover around it — and joins by adding one call here.
                 var ct = _leaving.Token;
+                int ways = Airports.Landside.LandsideStore.Version;
+                var terminals = Airports.Terminal.AirportTerminals.Known;
                 var (slots, pallets) = await Task.Run(() =>
                 {
                     var roads = source.LoadRoadsAsync(id, ct).GetAwaiter().GetResult();
+                    var clear = Airports.Landside.LandsideStore.Clear();
                     var list = new List<VehicleSlot>();
                     var stacks = new List<YardPallet>();
                     if (roads is { Parking.Count: > 0 })
                         DormantSlots.ForParking(id, roads.Parking, ParkedKinds, list);
                     var buildings = source.LoadBuildingsAsync(id, ct).GetAwaiter().GetResult();
-                    Yards(source, id, buildings, roads, list, stacks, ct);
+                    Yards(source, id, buildings, roads, clear, list, stacks, ct);
                     Sites(source, id, buildings, roads, list, stacks, ct);
                     Marina(source, id, list, ct);
                     Farms(source, id, buildings, roads, list, ct);
@@ -668,12 +725,16 @@ public partial class DormantVehicles : Node3D, IOriginContainer
                     if (Terrain.Fixture.FixtureChunkSource.Fleet.TryGetValue(id, out var course)) list.AddRange(course);
                     // nothing parks inside a stadium (#885): the bowl stands on mapped car parks; ordinals stay
                     list.RemoveAll(v => Terrain.Stadiums.StadiumClip.InsideAny(v.E, v.N));
+                    // nor before an airport's terminal or on its marked ways (#2633)
+                    list.RemoveAll(v => InTheWay(clear, id, v));
                     return (list, stacks);
                 }, ct);
                 // the world may have been left (and this node freed) while the worker read
                 if (!IsInstanceValid(this) || !IsInsideTree()) return;
                 // the anchors moved on while the worker read it
                 if (!Within(id, KeepRings)) continue;
+                // an airport came in while it was read
+                if (ways != Airports.Landside.LandsideStore.Version || terminals != Airports.Terminal.AirportTerminals.Known) { _pending.Add(id); continue; }
 
                 Watch();
                 _slots[id] = slots;
@@ -714,13 +775,19 @@ public partial class DormantVehicles : Node3D, IOriginContainer
     /// </summary>
     /// <param name="pallets">The pallets out on the sites' aprons (#583 phase 3), filled from the same
     /// fronts: drawn by <c>PalletService</c>, not by this layer.</param>
-    private static void Yards(IChunkSource source, TileId id, BuildingTile? tile, RoadTile? roads, List<VehicleSlot> into, List<YardPallet> pallets, CancellationToken ct)
+    private static void Yards(IChunkSource source, TileId id, BuildingTile? tile, RoadTile? roads, List<(Airports.Terminal.TerminalPlace Place, Airports.Landside.ClearGround Ground)> clear, List<VehicleSlot> into, List<YardPallet> pallets, CancellationToken ct)
     {
         // most tiles have buildings and no site: their height grid is 2 MB a streaming client
         // would download for nothing (#63)
         if (tile is not { Buildings.Count: > 0 } || !SiteYards.HasSite(tile)) return;
         var grid = source.LoadChunkAsync(id, ct).GetAwaiter().GetResult();
         var fronts = SiteYards.Fronts(tile, roads, grid);
+        // a site whose apron lies before a terminal, or is the terminal's own data building, keeps no yard: no pallets either
+        fronts.RemoveAll(f =>
+        {
+            float v = -f.Yard.Depth / 2 - SiteYards.Apron / 2, cos = MathF.Cos(f.Yard.Heading), sin = MathF.Sin(f.Yard.Heading);
+            return InTheWay(clear, id, f.Yard.X - v * sin, f.Yard.Z - v * cos, f.Yard.Heading - MathF.PI / 2, f.To, -f.From, SiteYards.Apron / 2, yard: true);
+        });
         if (fronts.Count == 0) return;
         var yards = fronts.Select(f => f.Yard).ToList();
 

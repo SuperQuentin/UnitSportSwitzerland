@@ -110,6 +110,7 @@ public partial class AirTrafficBusy : Node
         _apron = await Look("apron", eye, World(heart.At) + Vector3.Up * 4f, 180);
         await Along(me, heart, stands);
         if (Air != null && !CmdArgs.Has("--nostopbar")) await Bar(me);
+        if (Avatar.Fleet.FleetModels.Held() is { Count: > 0 } held) Log($"models made ahead: {held.Count} of type and airline, {held.Mb:0.0} MB");
         Log($"over {MostOnce:0} ms by the wall with less work of its own: {_waited} of {_frames} frames; half a millisecond of nothing in each frame was: {_idleOver} of {_idles}, the longest {_idleWorst:0.0} ms");
         if (Air is { } air && _field is { } f) Log($"worker: {air.StepMs(f).Step:0.00} ms a step of {0.5 * Math.Max(1, SimClock.Scale):0.0} s, worst {air.StepMs(f).Worst:0.0} ms; {f.Craft.Count} aircraft");
         return _over == 0 && !(_apron > Most);
@@ -364,7 +365,7 @@ public partial class AirTrafficBusy : Node
     private async Task Bar(FootPlayer me)
     {
         if (AirfieldLook.Instance?.For(_site.Code)?.Made.Plan.StopBars is not { Count: > 0 } bars) { Log($"no stop bars here"); return; }
-        double Wheelbase(AirTraffic.Craft c) => AirFrame.For(AircraftCode.C).Wheelbase * c.Card.Scale;
+        double Wheelbase(AirTraffic.Craft c) => c.Frame.Wheelbase;
         int Before(AirTraffic.Craft c, AircraftSample s) => (s.Look & TrafficLook.Airborne) != 0 || (s.Look & TrafficLook.Engines) == 0 ? -1
             : AirfieldMap.BarAhead(bars, new SitePoint(s.X + Math.Sin(s.Heading) * Wheelbase(c), s.Y + Math.Cos(s.Heading) * Wheelbase(c)), s.Heading);
         Speed(8);

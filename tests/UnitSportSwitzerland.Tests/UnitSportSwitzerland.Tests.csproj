@@ -44,6 +44,10 @@
     <Compile Include="..\..\src\Npc\News\NewsPackStore.cs" Link="Game\%(Filename)%(Extension)" />
     <!-- the flights (#2581): the schedule's core and its worker; AirportFlights.cs is the node, Program.cs the entry point -->
     <Compile Include="..\..\src\Airports\Flights\*.cs" Exclude="..\..\src\Airports\Flights\AirportFlights.cs;..\..\src\Airports\Flights\FlightsNetProbe.cs" Link="Game\Flights\%(Filename)%(Extension)" />
+    <!-- the airports' aircraft (#2637): types, airline colours, the shape worked out of a type's row -->
+    <Compile Include="..\..\src\Airports\Fleet\*.cs" Link="Game\Fleet\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Avatar\Fleet\FleetShape.cs" Link="Game\Fleet\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Avatar\A320Layout.cs" Link="Game\Fleet\%(Filename)%(Extension)" />
     <!-- air traffic (#2606): rails and the controller; the nodes that draw and send it stay out -->
     <Compile Include="..\..\src\Airports\Traffic\*.cs" Exclude="..\..\src\Airports\Traffic\AirTraffic*.cs" Link="Game\Traffic\%(Filename)%(Extension)" />
     <EmbeddedResource Include="..\..\tools\FlightService\airports.csv" LogicalName="airports.csv" />
@@ -54,6 +58,7 @@
 
     <Compile Include="..\..\src\Terrain\Village\VillagePlan.Town.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\Village\VillagePlan.Edges.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Terrain\Village\VillagePlan.Ways.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\Village\VillagePieces.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\Village\VillagePieces.Edges.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\Vineyard\VineyardPlan.cs" Link="Game\%(Filename)%(Extension)" />
@@ -81,6 +86,7 @@
     <Compile Include="..\..\src\World\TrainTimetable.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\World\TrainServiceRating.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\World\NarrowPass.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\World\LaneWalkway.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\World\Snow\SnowWeather.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\World\Snow\SnowModel.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\World\Snow\WeatherCommand.cs" Link="Game\%(Filename)%(Extension)" />
@@ -166,6 +172,8 @@
     <Compile Include="..\..\src\Items\RadioLoudness.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Items\RadioFocus.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Concert\ConcertAcoustics.cs" Link="Game\%(Filename)%(Extension)" />
+    <!-- #2552: the emoji over the crowd -->
+    <Compile Include="..\..\src\Concert\EmojiRules.cs;..\..\src\Avatar\Face\HeadGlyph.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Audio\Cd\CdUploadRules.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Audio\Cd\CdScanner.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Audio\Cd\CdCommand.cs" Link="Game\%(Filename)%(Extension)" />
@@ -420,6 +428,8 @@
     <Compile Include="..\..\src\Adventure\Rewards\GuideAnimal.cs" Link="Game\Adventure\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Adventure\Rewards\Trials.cs" Link="Game\Adventure\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Adventure\Rewards\PhotoSpots.cs" Link="Game\Adventure\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Adventure\Rewards\OldPhotos.cs" Link="Game\Adventure\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Adventure\Rewards\PairReveal.cs" Link="Game\Adventure\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Adventure\Rewards\Gadgets.cs" Link="Game\Adventure\%(Filename)%(Extension)" />
     <!-- playing together (#1266): the together rule, links, the tether, the shared pot, mentors, the punch card -->
     <Compile Include="..\..\src\Adventure\Together\TogetherRules.cs" Link="Game\Adventure\%(Filename)%(Extension)" />
@@ -591,6 +601,7 @@
     <!-- airport information (#2608): the engine's part is in Info/World -->
     <Compile Include="..\..\src\Airports\Info\*.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Airports\Terminal\*.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Airports\Landside\*.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Airports\People\*.cs" Link="Game\%(Filename)%(Extension)" />
     <!-- the airfield as marked, lit and signed (#2607): its rules, plain .NET (the Godot half is in Airfield\Look) -->
     <Compile Include="..\..\src\Airports\Airfield\*.cs" Link="Game\%(Filename)%(Extension)" />
@@ -645,6 +656,7 @@
     <Compile Include="..\..\tools\TerrainPreprocessor\RoadSpace.cs;..\..\tools\TerrainPreprocessor\TunnelCarver.cs;..\..\tools\TerrainPreprocessor\PolylineClipper.cs;..\..\tools\TerrainPreprocessor\GeoPackageReader.cs;..\..\tools\TerrainPreprocessor\CoverExtractor.cs;..\..\tools\TerrainPreprocessor\FrameCoverSpace.cs;..\..\tools\TerrainPreprocessor\WaterWindow.cs;..\..\tools\TerrainPreprocessor\CubeWaterLattice.cs" Link="Preprocessor\%(Filename)%(Extension)" />
     <!-- OSM maxspeed to km/h for the overlay (#711): pure -->
     <Compile Include="..\..\tools\TerrainPreprocessor\OsmSpeed.cs" Link="Preprocessor\%(Filename)%(Extension)" />
+    <Compile Include="..\..\tools\TerrainPreprocessor\OsmSurface.cs" Link="Preprocessor\%(Filename)%(Extension)" />
     <!-- the build's rules profile per leaf (#2216): boundaries, the decision, the stamping pass -->
     <Compile Include="..\..\tools\TerrainPreprocessor\LeafProfiles.cs" Link="Preprocessor\%(Filename)%(Extension)" />
     <Compile Include="..\..\tools\TerrainPreprocessor\OsmBusLanes.cs" Link="Preprocessor\%(Filename)%(Extension)" />
@@ -655,7 +667,7 @@
     <!-- sources anywhere on Earth (#2195): float GeoTIFFs in their own grid -->
     <Compile Include="..\..\tools\TerrainPreprocessor\TiffFloat.cs;..\..\tools\TerrainPreprocessor\GeoDem.cs" Link="Preprocessor\%(Filename)%(Extension)" />
     <!-- London's buildings, cover and fields (#2218): Canadian open data and OSM areas -->
-    <Compile Include="..\..\tools\TerrainPreprocessor\GeoBuildings.cs;..\..\tools\TerrainPreprocessor\GeoCover.cs;..\..\tools\TerrainPreprocessor\GeoClassRaster.cs;..\..\tools\TerrainPreprocessor\OsmAreas.cs;..\..\tools\TerrainPreprocessor\OsmFields.cs;..\..\tools\TerrainPreprocessor\FieldGeometry.cs;..\..\tools\TerrainPreprocessor\PbfReader.cs;..\..\tools\TerrainPreprocessor\VenueStage.cs;..\..\tools\TerrainPreprocessor\GeoLivingStage.Build.cs;..\..\tools\TerrainPreprocessor\GeoTransitStage.Shape.cs;..\..\tools\TerrainPreprocessor\GeoEras.cs" Link="Preprocessor\%(Filename)%(Extension)" />
+    <Compile Include="..\..\tools\TerrainPreprocessor\GeoBuildings.cs;..\..\tools\TerrainPreprocessor\GeoCover.cs;..\..\tools\TerrainPreprocessor\OsmParking.cs;..\..\tools\TerrainPreprocessor\ParkingAreaExtractor.cs;..\..\tools\TerrainPreprocessor\GeoClassRaster.cs;..\..\tools\TerrainPreprocessor\OsmAreas.cs;..\..\tools\TerrainPreprocessor\OsmFields.cs;..\..\tools\TerrainPreprocessor\FieldGeometry.cs;..\..\tools\TerrainPreprocessor\PbfReader.cs;..\..\tools\TerrainPreprocessor\VenueStage.cs;..\..\tools\TerrainPreprocessor\GeoLivingStage.Build.cs;..\..\tools\TerrainPreprocessor\GeoTransitStage.Shape.cs;..\..\tools\TerrainPreprocessor\GeoEras.cs" Link="Preprocessor\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\OntarioHouses.cs" Link="Game\%(Filename)%(Extension)" />
     <!-- update check (#532): version compare, asset pick, GitHub's JSON, delta updates -->
     <Compile Include="..\..\src\Core\UpdateInfo.cs;..\..\src\Core\BinaryDelta.cs;..\..\src\Core\UpdatePackage.cs;..\..\src\Core\ReleaseNotes.cs" Link="Game\%(Filename)%(Extension)" />
@@ -704,6 +716,8 @@
     <Compile Include="..\..\src\Trailer\FilmCoverage.cs" Link="Game\%(Filename)%(Extension)" />
     <!-- speech bubbles and subtitle tracks (#862): bubble geometry and placement, cues to SRT -->
     <Compile Include="..\..\src\Ui\Bubbles\BubbleGeometry.cs;..\..\src\Ui\Bubbles\BubbleLayout.cs;..\..\src\Trailer\SubtitleTrack.cs" Link="Game\%(Filename)%(Extension)" />
+    <!-- lyric mood (#2552): transcript, config, projection, smoothing, events and whisper JSON -->
+    <Compile Include="..\..\src\Audio\Cd\Lyrics\LyricTypes.cs;..\..\src\Audio\Cd\Lyrics\GemmaTokenizer.cs;..\..\src\Audio\Cd\Lyrics\EmotionMap.cs;..\..\src\Audio\Cd\Lyrics\LyricMetrics.cs;..\..\src\Audio\Cd\Lyrics\LyricConfig.cs;..\..\src\Audio\Cd\Lyrics\ILyricScorer.cs;..\..\src\Audio\Cd\Lyrics\LyricScoring.cs;..\..\src\Audio\Cd\Lyrics\WhisperJson.cs;..\..\src\Audio\Cd\Lyrics\LyricCache.cs;..\..\src\Audio\Cd\Lyrics\LyricGate.cs;..\..\src\Audio\Cd\Lyrics\LyricWire.cs;..\..\src\Audio\Cd\Lyrics\LyricMoodRuntime.cs" Link="Game\%(Filename)%(Extension)" />
   </ItemGroup>
 
 </Project>

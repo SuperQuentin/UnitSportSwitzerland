@@ -109,19 +109,6 @@ public partial class AirlinerRig : Node3D
     /// <summary>The flight deck's live controls, pilot and instruments (#421).</summary>
     public AircraftCockpit? Cockpit { get; private set; }
 
-    /// <summary>Not furnished yet: an airport's aircraft gets its flight deck once somebody comes near enough to look in (#2645).</summary>
-    private (Node3D Model, CockpitLayout Layout)? _bare;
-    private const float DeckSeen = 32f;
-
-    /// <summary>Now and then: the eye is at <paramref name="eye"/>. A flight deck not furnished yet is, within a look's reach of it.</summary>
-    public void Attend(Vector3 eye)
-    {
-        if (_bare is not var (model, layout) || !IsInsideTree() || (GlobalTransform * EyeFrame.Origin).DistanceSquaredTo(eye) > DeckSeen * DeckSeen) return;
-        _bare = null;
-        AddCockpit(model, layout);
-        _settled = false;
-    }
-
     private void AddCockpit(Node3D model, CockpitLayout layout)
     {
         Cockpit = new AircraftCockpit(model, layout, _spec);
@@ -134,11 +121,10 @@ public partial class AirlinerRig : Node3D
     private void SetEye(Vector3 hipAuthored) =>
         EyeFrame = new Transform3D(Basis.Identity, AircraftMeshBuilder.Flip(HumanMeshBuilder.DriverEye(hipAuthored, PilotRecline)));
 
-    /// <param name="shared">One of an airport's many (#2645): the meshes of <see cref="A320Models"/>, and no flight deck until <see cref="Attend"/> asks for it.</param>
-    public static AirlinerRig CreateA320(Color tail, bool shared = false)
+    public static AirlinerRig CreateA320(Color tail)
     {
         var rig = new AirlinerRig { Name = "A320", _spec = AirlinerCatalog.A320 };
-        var model = (shared ? A320Models.Take(tail) : null) ?? A320MeshBuilder.Build(tail);
+        var model = A320MeshBuilder.Build(tail);
         model.Name = "Model";
         rig.AddChild(model);
         rig.Find(model, 2);
@@ -147,8 +133,7 @@ public partial class AirlinerRig : Node3D
         rig._stowR = A320MeshBuilder.GearStowAngle("GearMainR");
         rig._stowNose = A320MeshBuilder.GearStowAngle("GearNose");
         rig.SetEye(A320Layout.CaptainHip);
-        if (shared) rig._bare = (model, CockpitLayout.A320);
-        else rig.AddCockpit(model, CockpitLayout.A320);
+        rig.AddCockpit(model, CockpitLayout.A320);
         for (int i = 0; i < A320Layout.DoorCount; i++)
             if (model.GetNodeOrNull<Node3D>($"Door{i}") is { } door) rig._doorParts.Add((i, door, Vector3.Up, A320MeshBuilder.DoorOpenAngle(i), A320MeshBuilder.DoorOpenAngle(i)));
         return rig;
@@ -421,6 +406,7 @@ public partial class AirlinerRig : Node3D
             if (_gearR != null) _gearR.Rotation = new Vector3(0, 0, stow * _stowR);
         }
         if (_gearNose != null) _gearNose.Rotation = new Vector3(stow * _stowNose, 0, 0);
+        ShowFleetGear();
         if (_kneelDoor >= 0 && _gearNose != null) _gearNose.Position = _noseDown + Vector3.Up * kneel;
 
         foreach (var (door, node, axis, angle, air) in _doorParts)

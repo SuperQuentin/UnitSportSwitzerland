@@ -8,7 +8,7 @@ using UnitSport.Items;
 namespace UnitSport.Concert;
 
 /// <summary>
-/// <c>--concertnet A|B</c> with <c>--connect</c> (driven by <c>tools/concertnetcheck.sh</c>, #885): an
+/// <c>--concertnet A|B|C</c> with <c>--connect</c> (driven by <c>tools/concertnetcheck.sh</c>, #885): an
 /// operator hosts a set and runs it from a controller, another player gets it.
 /// <list type="bullet">
 /// <item>A logs in (admin), hosts set 7 at the nearest stadium, turns its show input on (Art-Net and
@@ -16,6 +16,7 @@ namespace UnitSport.Concert;
 /// to port 9000.</item>
 /// <item>B must hear the set announced (seed 7, A its operator), receive the relayed universes with
 /// the bytes A's controller sent, and get the blackout cue.</item>
+/// <item>A sets the crowd's emoji level (#2552); B and C, a client that joins after, hold it.</item>
 /// <item>Then A pulls a rig over MVR-xchange (#960, loopback) from a station of its own and commits
 /// ours back; B must get the pulled rig.</item>
 /// </list>
@@ -36,7 +37,12 @@ public partial class ConcertNetProbe : ChatProbe
     {
         _role = Role ?? "A";
         if (!await Joined(150)) { await Finish(0); return; }
-        if (_role == "A") await RunA(); else await RunB();
+        switch (_role)
+        {
+            case "A": await RunA(); break;
+            case "B": await RunB(); break;
+            default: await RunLate(); break;
+        }
         await Finish(2.0);
     }
 
@@ -74,6 +80,12 @@ public partial class ConcertNetProbe : ChatProbe
         var blackout = Osc.Encode("/concert/blackout", 1f);
         udp.Send(blackout, blackout.Length, "127.0.0.1", Osc.DefaultPort);
         if (!await Heard("B", "got", 30)) Fail("B never got the show");
+
+        // the desk's level of the emoji over the crowd (#2552): B hears it now, C joins after and must hold it
+        Chat?.Send("/concert cue emoji 0.25");
+        Expect(await Until(() => Svc?.EmojiOf(0) is 0.25f, 10), $"the emoji level is set ({Svc?.EmojiOf(0)})");
+        if (!await Heard("B", "emoji ok", 30)) Fail("B never got the emoji level");
+        if (!await Heard("C", "late ok", 90)) Fail("C, who joined late, never got the emoji level");
 
         // an MVR rig on the set (#941): set 13's patch through the file format, sent as the operator
         var mvr = Mvr.MvrFile.Write(Mvr.RigData.FromPatch(new StagePlan(ConcertPlanner.Plan(Terrain.Stadiums.StadiumCatalog.Geneva, 13)).Patch, "net"), "net");
@@ -157,6 +169,14 @@ public partial class ConcertNetProbe : ChatProbe
         finally { desk.Stop(); }
     }
 
+    /// <summary>C (#2552): joins while the set is hosted and its emoji level already set.</summary>
+    private async Task RunLate()
+    {
+        Expect(await Until(() => Svc?.SeedFor(0) == Seed, 20), $"a late joiner gets the set (seed {Svc?.SeedFor(0)})");
+        Expect(await Until(() => Svc?.EmojiOf(0) is 0.25f, 10), $"with the emoji level ({Svc?.EmojiOf(0)})");
+        Say("late ok");
+    }
+
     private async Task RunB()
     {
         if (!await Heard("A", "hello", 60)) { Fail("A never said hello"); return; }
@@ -167,6 +187,8 @@ public partial class ConcertNetProbe : ChatProbe
         Expect(last is { Length: 512 } && last[1] == 0xAB && last[511] == 0xCD, "with the bytes A's controller sent");
         Expect(await Until(() => Svc?.CuesOf(0) is { Blackout: true }, 20), "the OSC blackout reaches this peer as a cue");
         Say("got");
+        Expect(await Until(() => Svc?.EmojiOf(0) is 0.25f, 20), $"the operator's emoji level reaches this peer ({Svc?.EmojiOf(0)})");
+        Say("emoji ok");
 
         // the rig A imports reaches this peer, and goes with A's "own rig"
         if (await HeardStarting("A", "rig ", 30) is { } said && int.TryParse(said[4..], out int n))

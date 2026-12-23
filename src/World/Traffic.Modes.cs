@@ -36,6 +36,9 @@ public partial class Traffic
         /// a tile with no buildings file): the walkers' busy-ness by place (<see cref="WalkerPlaces"/>).
         /// </summary>
         public Func<Vector3, SettlementClass?>? PlaceAt { get; init; }
+
+        /// <summary>Whether a point of <see cref="Origin"/>'s frame lies in a building's footprint (#2620), null where none was read.</summary>
+        public Func<Vector3, bool>? SolidAt { get; init; }
     }
 
     /// <summary>The walkers', riders' and trams' graphs (#1060); null until their mode is wanted and its builder returns one.</summary>
@@ -117,6 +120,8 @@ public partial class Traffic
         public bool Holding;
         /// <summary>In a car lane (a rider on a road with no bike lane): the cars behind it follow it (<see cref="FollowCrossers"/>).</summary>
         public bool InLane;
+        /// <summary>A walker on a village lane's tarmac (#2620), and whether it stands aside at the lane's edge for a car.</summary>
+        public bool OnLaneWalk, Aside;
         /// <summary>Its own roll, as a car's <see cref="Vehicle.Habit"/>.</summary>
         public uint Habit;
         /// <summary>Free for the mode: a signal group, a wait, an approach, anything it keeps per mover.</summary>
@@ -460,7 +465,8 @@ public partial class Traffic
     /// A walker, rider or tram section as the cars see it (#1060): where it is and how it moves, who it is at a conflict point
     /// (<see cref="ConflictMover"/>), whether it is in a car lane (cars behind follow it) and half its length along its way.
     /// </summary>
-    private readonly record struct Crosser(Vector3 Pos, Vector3 Vel, MoverKind Kind, ConflictMover Who, bool InLane, float Half);
+    private readonly record struct Crosser(Vector3 Pos, Vector3 Vel, MoverKind Kind, ConflictMover Who, bool InLane, float Half,
+        bool OnLane = false, bool Aside = false);
 
     /// <summary>
     /// Every live walker, rider and tram section, refilled at the start of each tick and sorted by X (#1060, like
@@ -475,7 +481,8 @@ public partial class Traffic
     private void CollectCrossers()
     {
         _crossers.Clear();
-        foreach (var m in _walkers) _crossers.Add(new Crosser(m.Head, m.Vel, MoverKind.Walker, ConflictMover.Walker, m.InLane, WalkerLook.Size.Z * 0.5f));
+        foreach (var m in _walkers)
+            _crossers.Add(new Crosser(m.Head, m.Vel, MoverKind.Walker, ConflictMover.Walker, m.InLane, WalkerLook.Size.Z * 0.5f, m.OnLaneWalk, m.Aside));
         foreach (var m in _riders) _crossers.Add(new Crosser(m.Head, m.Vel, MoverKind.Rider, ConflictMover.Bike, m.InLane, RiderLook.Size.Z * 0.5f));
         foreach (var t in _trams)
         {
@@ -485,7 +492,12 @@ public partial class Traffic
         }
         if (_crossers.Count > 1) _crossers.Sort(CrosserByX);
         _crossersInLane = 0;
-        foreach (var c in _crossers) if (c.InLane) _crossersInLane++;
+        _crossersOnLane = 0;
+        foreach (var c in _crossers)
+        {
+            if (c.InLane) _crossersInLane++;
+            if (c.OnLane) _crossersOnLane++;
+        }
     }
 
     /// <summary>How many of <see cref="_crossers"/> are in a car lane (walkers never are): with none, the cars follow none.</summary>

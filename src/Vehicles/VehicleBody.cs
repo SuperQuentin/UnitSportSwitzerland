@@ -197,7 +197,7 @@ public partial class VehicleBody : CharacterBody3D, Net.IInterestEntity, Core.IO
             Owner = state.Owner,
         };
         if (v.Ride is IBed { HasBed: true } bed) v.BedLoad = bed.BedLoad;
-        if (v.Ride is Airliner own) own.Tail = RailTail(state.Name);
+        if (v.Ride is Airliner own) own.Scheme = RailScheme(state.Name);
         if (state.Owner > 0) v.SetMultiplayerAuthority((int)state.Owner);
         return v;
     }
@@ -309,7 +309,7 @@ public partial class VehicleBody : CharacterBody3D, Net.IInterestEntity, Core.IO
             else if (_visual.FindChildren("*", "", true, false).OfType<Items.IBeatReactive>().FirstOrDefault() is { } inner)
                 Items.BeatField.Add(inner, _visual);
             // (a train's cars are top-level sections, posed on the track: no one box round the frame)
-            if (OnRails && A320Models.Bounds is { } hull) Hurtbox.Of(_visual, hull);
+            if (OnRails && Airliner.TypeOf(Ride.Kind) is { } type && Avatar.Fleet.FleetModels.Bounds(type) is { } hull) Hurtbox.Of(_visual, hull);
             else if (Ride is not Train) Hurtbox.Fit(_visual, AlikeOf(Ride));
             // (one on rails gets its engines' sound once they run, VehicleBody.Rail.cs)
             if (!OnRails && Ride is Helicopter or Plane or Airliner or IEngined)

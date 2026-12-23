@@ -1,4 +1,5 @@
 using Godot;
+using UnitSport.Airports.Fleet;
 using UnitSport.Airports.Flights;
 using UnitSport.Core;
 using UnitSport.Net;
@@ -278,7 +279,7 @@ public partial class AirTraffic
                     ushort n = (ushort)a.Number;
                     var s = AircraftWire.Rounded(AircraftSample.Of(a, At(t), t));
                     bool known = h.Last.TryGetValue(n, out var last);
-                    if (!known) work.New.Add(new AircraftCard(n, (float)a.Frame.Scale, a.Kind.Code, a.Flight?.Airline.Icao ?? "", a.Flight?.Callsign ?? ""));
+                    if (!known) work.New.Add(new AircraftCard(n, a.Kind.Code, a.Flight is { } its ? AirlineSchemes.CodeOf(its) : "", a.Flight?.Callsign ?? ""));
                     if (known && s.SameAs(last) && t - last.T < Again) continue;
                     h.Last[n] = s;
                     work.Samples.Add((n, s));
@@ -420,7 +421,7 @@ public partial class AirTraffic
         bool busy = false;
         foreach (var c in f.Craft.Values)
         {
-            if (c.Card.Scale != 1f || !c.Track.Any) continue;
+            if (Airliner.KindOf(c.Dress.Type) is null || !c.Track.Any) continue;
             var s = c.Track.At(now);
             bool aboard = Carries(c);
             float near = float.PositiveInfinity;
@@ -443,14 +444,14 @@ public partial class AirTraffic
             busy |= Stairs(vehicles, body, doors, !busy);
             Took("stairs", t1);
         }
-        if (busy || next == null || _bodies >= MostBodies || Airliner.For(RideKind.A320) is not { } ride) return;
-        if (!Headless && !Avatar.A320Models.Ready(AirTrafficLivery.Of(next.Card.Airline))) return;
+        if (busy || next == null || _bodies >= MostBodies || Airliner.KindOf(next.Dress.Type) is not { } its || Airliner.For(its) is not { } ride) return;
+        if (!Headless && !Avatar.Fleet.FleetModels.Ready(next.Dress.Type, next.Dress.Scheme)) return;
         _bodies++;
         var there0 = next.Track.At(now);
         var (pos, _) = Place(f, next, there0, origin, 1f);
         var place = origin.ToGlobal(pos);
         long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
-        vehicles.Place(new VehicleState(RideKind.A320, place, TrueNorth.OffsetYaw(place, -there0.Heading), Vector3.Zero, ride.MaxHealth, EngineOn: false, Wrecked: false, Throttle: 0f,
+        vehicles.Place(new VehicleState(its, place, TrueNorth.OffsetYaw(place, -there0.Heading), Vector3.Zero, ride.MaxHealth, EngineOn: false, Wrecked: false, Throttle: 0f,
             SpawnedAt: VehicleState.Now, Flags: ride.PackFlags() & ~(15 << 13) | Doors(there0.Look) << 13), BodyName(f, next));
         Took("a body", t0);
     }

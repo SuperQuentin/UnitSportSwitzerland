@@ -149,6 +149,68 @@ public static class AirlinerCatalog
         FlyByWire = true,
     };
 
+    /// <summary>An airport's Embraer 175 (#2637): 38.8 t MTOW, 72.7 m², 2 × 63 kN. One is aboard as a passenger; its flaps are the A320's.</summary>
+    public static readonly AirlinerSpec E175 = new()
+    {
+        Name = "Embraer 175",
+        Engines = 2,
+        EmptyMass = 21900f,
+        MaxTakeoffMass = 38800f,
+        OperatingMass = 33000f,
+        FuelCapacity = 9300f,
+        WingArea = 72.7f,
+        Span = 28.65f,
+        Length = 31.68f,
+        StaticThrust = 63000f,
+        ThrustLapse = 0.0026f,
+        SpoolTime = 6f,
+        Cd0 = 0.022f,
+        InducedK = 0.040f,
+        FlapNames = A320.FlapNames,
+        FlapCl0 = A320.FlapCl0,
+        FlapClMax = A320.FlapClMax,
+        FlapCd = A320.FlapCd,
+        FlapLimit = A320.FlapLimit,
+        FlapAngles = A320.FlapAngles,
+        GearLimit = 250 * Kt,
+        MaxPitchRate = 0.105f,
+        MaxRollRate = 0.26f,
+        TailStrike = 0.18f,
+        Wheelbase = 11.4f,
+        FlyByWire = true,
+    };
+
+    /// <summary>An airport's Boeing 737-800 (#2637): 79 t MTOW, 124.6 m², 2 × 121 kN. One is aboard as a passenger; its flaps are the A320's.</summary>
+    public static readonly AirlinerSpec B737 = new()
+    {
+        Name = "Boeing 737-800",
+        Engines = 2,
+        EmptyMass = 41400f,
+        MaxTakeoffMass = 79000f,
+        OperatingMass = 65000f,
+        FuelCapacity = 20900f,
+        WingArea = 124.6f,
+        Span = 35.79f,
+        Length = 39.47f,
+        StaticThrust = 121000f,
+        ThrustLapse = 0.0026f,
+        SpoolTime = 6f,
+        Cd0 = 0.022f,
+        InducedK = 0.040f,
+        FlapNames = A320.FlapNames,
+        FlapCl0 = A320.FlapCl0,
+        FlapClMax = A320.FlapClMax,
+        FlapCd = A320.FlapCd,
+        FlapLimit = A320.FlapLimit,
+        FlapAngles = A320.FlapAngles,
+        GearLimit = 250 * Kt,
+        MaxPitchRate = 0.105f,
+        MaxRollRate = 0.26f,
+        TailStrike = 0.18f,
+        Wheelbase = 15.6f,
+        FlyByWire = true,
+    };
+
     /// <summary>
     /// Antonov AN-124-100 Ruslan (#419): 405 t MTOW, 628 m², 4 × 229.5 kN D-18T, 69.1 m, 73.3 m span.
     /// Flown conventionally here (steam gauges, trim by hand in Sim).
