@@ -4,7 +4,7 @@
 # Airport street side (#2633, epic #2578)
 
 From the car park, the stop or the station to the check-in hall without a map. `src/Airports/Landside/` plans it, engine-free
-and tested in tier 0 (`AirportLandsideTests`); `Landside/World/` reads the leaves, draws it and hands it to the bots. Every peer
+and tested in tier 0 (`AirportLandsideTests`, `AirportRoutesTests`); `Landside/World/` reads the leaves, draws it and hands it to the bots. Every peer
 works it out from the same data, nothing is sent, and no rule names an airport.
 
 ## The plan
@@ -13,7 +13,7 @@ works it out from the same data, nothing is sent, and no rule names an airport.
   outside) and what the leaves hold there (`LandsideReader`: roads with sidewalks, junctions, car park pads, crossings already
   painted, buildings, trees).
 - **Places** (`LandsidePlan.PlacesOf`): public car parks of 40 places and more within 700 m, at most six, with the number mapped
-  ("P3") or the next free one; bus and tram stops, the station, a taxi rank. A place belongs to the nearest terminal with a street.
+  ("P3") or the next free one; bus and tram stops, the station (by its entrance where one is mapped), a taxi rank. A place belongs to the nearest terminal with a street.
 - **Ground** (`AccessGround`): a raster of square metres saying what each is to somebody on foot. Costs are whole numbers, so
   the ways are the same on every machine. A carriageway is dear: it is crossed square, not walked along. Beside something solid
   costs three times as much.
@@ -35,7 +35,22 @@ works it out from the same data, nothing is sent, and no rule names an airport.
   the tiles have none, nothing on a sidewalk.
 - Look (`LandsideLook`): by the rules profile, the colours of the signs in the terminal (#2608). Yellow crossings and bays in
   Switzerland, white in Ontario. Posts are solid on clients only: the server's bots walk through them.
-- A stop with its pole in the road tiles keeps it; the kerb adds one only where there is none within 25 m.
+- A stop with its pole in the road tiles keeps it; one is added only where there is none within 25 m. A station's entrance gets a board.
+
+## Road signs
+
+- `AccessRoutes` (pure): a graph of the leaves' roads (ends joined in the junctions' paving, or within 1.6 m; a road ending on another
+  cuts it), searched backwards from the kerb by driving time, one-way streets kept. Ways in start where a large road (motorway,
+  expressway, `Major`) is left for a smaller one: the nearest four motorway exits and six main road turns, within 150 s of the best.
+- A sign stands where the way in is not the straightest way on, at the first turn, at a motorway exit (400 m and 60 m before), at every
+  crossing of a large road, and after 900 m without one. Right of the road, clear of other signs, posts, roads, bridges and tunnels.
+- **The proof**: `DriveBySigns` drives each way as somebody who follows only the signs, straight on where there is none. The log says how
+  many ways are lost (`[roadsigns] XXX: n signs on m ways in ...`).
+- `AirportRoadSigns` (clients): plans an airport once when the camera is within 9 km, from the leaves within 3 km of the kerb (5.5 km when no
+  motorway sign came of it), and stands the signs within 700 m. No standing terminal is needed.
+- Text: the airport's name on a motorway, "Flughafen/Aéroport/Aeroporto/Airport" elsewhere, with the aircraft and an arrow. Swiss colours by the
+  road (white on blue, white with black on minor ones, green towards a motorway), Ontario green.
+- Trains into Geneva airport's tunnel: `docs/plans/airport-rail-tunnel.md`, a proposal.
 
 ## Bots
 

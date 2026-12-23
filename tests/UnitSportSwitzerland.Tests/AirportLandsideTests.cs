@@ -51,6 +51,20 @@ public class AirportLandsideTests
     }
 
     [Fact]
+    public void A_station_is_walked_to_by_its_entrance()
+    {
+        var (site, doors, data) = Fixture();
+        site.Landside.Stops.Add(new SiteStop { Id = "station", Kind = LandsideStopKind.Station, Name = "Airport", At = doors[0] + new SitePoint(60, -45) });
+        site.Landside.Stops.Add(new SiteStop { Id = "entrance", Kind = LandsideStopKind.StationEntrance, At = doors[0] + new SitePoint(-60, -32) });
+        var walks = LandsidePlan.Of(site, site.Terminals[0], doors, data).Walks;
+        int at = walks.Places.ToList().FindIndex(p => p.Kind == AccessPlaceKind.Station);
+        Assert.Equal("entrance", walks.Places[at].Id);
+        Assert.Single(walks.Places, p => p.Kind == AccessPlaceKind.Station);
+        Assert.True(doors.Min(d => d.DistanceTo(walks.Whole(walks.Of(at)!)[^1])) < 1.5);
+        Assert.Contains(walks.Posts, p => p.Fingers.Any(f => f.Place == at));
+    }
+
+    [Fact]
     public void A_walk_crosses_the_road_once_and_square()
     {
         var plan = Plan();

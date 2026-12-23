@@ -179,6 +179,38 @@ public static class LandsideMesh
         return root;
     }
 
+    /// <summary>A station's entrance: a board on two legs with a train's front and the word, readable from both sides, its foot at the origin.</summary>
+    public static Node3D StationBoard(string word, LandsideLook look)
+    {
+        var root = new Node3D { Name = "StationBoard" };
+        var b = new Build();
+        var field = look.SwissKerb ? new Color(0.02f, 0.20f, 0.52f) : new Color(0f, 0.43f, 0.26f);
+        var white = new Color(0.95f, 0.95f, 0.93f);
+        float w = 0.95f + word.Length * 0.17f, h = 0.62f, y = 3.2f;
+        foreach (float x in new[] { -w / 2 + 0.12f, w / 2 - 0.12f }) b.Box(new(x, (y - h / 2 - 0.5f) / 2, 0), new(0.08f, y - h / 2 + 0.5f, 0.08f), Pole);
+        b.Box(new(0, y, 0), new(w, h, 0.09f), field);
+        foreach (int face in (ReadOnlySpan<int>)[1, -1])
+        {
+            var right = Vector3.Right * face;
+            var n = Vector3.Back * face;
+            void Rect(float x, float cy, float rw, float rh, float z, Color c)
+            {
+                var m = right * x + Vector3.Up * (y + cy) + n * z;
+                b.Polygon([m - right * (rw / 2) - Vector3.Up * (rh / 2), m + right * (rw / 2) - Vector3.Up * (rh / 2), m + right * (rw / 2) + Vector3.Up * (rh / 2), m - right * (rw / 2) + Vector3.Up * (rh / 2)], n, c);
+            }
+            float at = -w / 2 + 0.38f;
+            // the front of a train: body, window, lamps, the rail
+            Rect(at, 0.03f, 0.32f, 0.38f, 0.052f, white);
+            Rect(at, 0.10f, 0.24f, 0.13f, 0.060f, field);
+            Rect(at - 0.10f, -0.09f, 0.05f, 0.05f, 0.060f, field);
+            Rect(at + 0.10f, -0.09f, 0.05f, 0.05f, 0.060f, field);
+            Rect(at, -0.22f, 0.44f, 0.035f, 0.052f, white);
+            root.AddChild(Words(word, right * (0.29f) + Vector3.Up * y + n * 0.055f, n, w - 0.75f, white, 2.6f));
+        }
+        root.AddChild(b.Node("Board"));
+        return root;
+    }
+
     /// <summary>A kerb's post: a plate over a head, its face to +Z (who drives up), its foot at the origin.</summary>
     public static Node3D KerbPost(KerbUse use, LandsideLook look)
     {
@@ -268,6 +300,7 @@ public static class LandsideMesh
         }
         foreach (var (name, on, onto, turn, look) in new[] { ("motorway", RoadClass.Motorway, RoadClass.Ramp, RouteTurn.HalfRight, "Aéroport"), ("main road", RoadClass.Major, RoadClass.Major, RouteTurn.Left, "Flughafen"), ("side road", RoadClass.Road, RoadClass.Road, RouteTurn.Straight, "Flughafen") })
             yield return ($"Road sign, {name}", () => RoadSign(new RouteSign(default, default, 0, default, turn, 0, on, onto, false), look, LandsideLook.Of(RulesProfile.Switzerland, StreetLanguage.German)));
+        yield return ("Station board", () => StationBoard("Gare", LandsideLook.Of(RulesProfile.Switzerland, StreetLanguage.French)));
         yield return ("Road sign, Ontario", () => RoadSign(new RouteSign(default, default, 0, default, RouteTurn.Right, 0, RoadClass.Major, RoadClass.Road, false), "Airport", LandsideLook.Of(RulesProfile.Ontario, StreetLanguage.English)));
         yield return ("Taxi post", () => KerbPost(KerbUse.Taxi, LandsideLook.Of(RulesProfile.Switzerland, StreetLanguage.German)));
     }

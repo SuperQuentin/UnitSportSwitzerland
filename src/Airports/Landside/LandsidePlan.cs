@@ -51,6 +51,8 @@ public sealed class LandsidePlan
                 LandsideStopKind.Bus => AccessPlaceKind.Bus, LandsideStopKind.Tram => AccessPlaceKind.Tram, LandsideStopKind.TaxiRank => AccessPlaceKind.TaxiRank,
                 _ => AccessPlaceKind.Station,
             };
+            // a station is walked to by its entrance; its own point may lie on the tracks, or under the ground
+            if (s.Kind == LandsideStopKind.Station && site.Landside.Stops.Any(o => o.Kind == LandsideStopKind.StationEntrance && Ours(o.At) && o.At.DistanceTo(s.At) < 400)) continue;
             // poles of one stop, entrances of one station: signed once
             if (places.Any(o => o.Kind == kind && o.At.DistanceTo(s.At) < 40)) continue;
             places.Add(new AccessPlace(s.Id, kind, kind == AccessPlaceKind.Bus && s.Ref is { Length: > 0 and <= 2 } r ? r : "", s.At, s.Provenance));

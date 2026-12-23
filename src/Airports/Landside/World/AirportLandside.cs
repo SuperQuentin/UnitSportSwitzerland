@@ -234,6 +234,23 @@ public partial class AirportLandside : Node3D, IOriginContainer, IOriginShiftAwa
             var post = place.In(bay.Post);
             At(post).Posts.Add(new Stand(post, () => LandsideMesh.KerbPost(bay.Use, look), 2.8f, MathF.Atan2(-ahead.X, -ahead.Y)));
         }
+        // a stop with no pole of its own gets one, a station's entrance its board
+        foreach (var w in plan.Walks.Walks)
+        {
+            var p = plan.Walks.Places[w.Place];
+            bool station = p.Kind == AccessPlaceKind.Station;
+            if (!station && p.Kind is not (AccessPlaceKind.Bus or AccessPlaceKind.Tram)) continue;
+            if (!station && (ready.StopPoles.Any(o => o.DistanceTo(p.At) < 25) || plan.Bays.Any(b => b.Use == KerbUse.Bus && b.Post.DistanceTo(p.At) < 25))) continue;
+            // beside the way, clear of who walks it
+            var line = plan.Walks.Whole(w);
+            if (line.Count < 2) continue;
+            double heading = line[0].HeadingTo(line[1]);
+            var foot = place.In(line[0] + SitePoint.Dir(heading + 90) * 1.7);
+            var ahead = place.In(line[0] + SitePoint.Dir(heading)) - place.In(line[0]);
+            string word = look.Word(p);
+            At(foot).Posts.Add(new Stand(foot, () => station ? LandsideMesh.StationBoard(word, look) : StopFurniture.Node(p.Kind == AccessPlaceKind.Tram ? StopPiece.TramPole : StopPiece.BusPole),
+                station ? 3.6f : 2.8f, MathF.Atan2(ahead.X, ahead.Y)));
+        }
         return s;
     }
 
