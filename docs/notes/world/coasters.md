@@ -17,7 +17,7 @@
   have them at the same place. `CoasterRide` is the node: client with the drawing, server without.
 - **Riding** (`FootPlayer.Coaster`): on the platform, E / pad interact / a VR grip takes the nearest free seat while the bars are open
   (shut 4 s before the departure), and gets out at the next stop; staying in goes round again. Between, interact does nothing.
-  Only `CoasterSeat` (train and seat, protocol 111) is replicated. The rider's figure is a child of its car, holding the lap bar
+  Only `CoasterSeat` (train and seat, protocol 112) is replicated. The rider's figure is a child of its car, holding the lap bar
   (`GripId.LapBar`, `HumanMeshBuilder.PoseLapBar`), so it never lags the train. Two who take one seat at once: the lower name
   keeps it, the other moves over.
 - **Views**: first person rolls with the car, the look free round it; third person follows on the track's own frame. In VR the seat
