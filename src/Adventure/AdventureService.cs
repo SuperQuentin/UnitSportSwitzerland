@@ -131,7 +131,7 @@ public partial class AdventureService : Node
             || Occasions.Festivals.Fasnacht.FasnachtCheck.Requested || Occasions.Festivals.Chalanda.ChalandaCheck.Requested
             || Occasions.Festivals.Sechselaeuten.SechselaeutenCheck.Requested
             || Occasions.Festivals.Furcon.FurconCheck.Requested || Occasions.Festivals.Furcon.FurconOutsideProbe.Requested || Occasions.Festivals.Furcon.FurconStageProbe.Requested   // each run starts from no stamps or Batzen
-            || Occasions.Festivals.Furcon.FurconBotsProbe.Requested || Occasions.Festivals.Furcon.FurconDealersProbe.Requested
+            || Occasions.Festivals.Furcon.FurconDashboardProbe.Requested || Occasions.Festivals.Furcon.FurconBotsProbe.Requested || Occasions.Festivals.Furcon.FurconDealersProbe.Requested
             || Occasions.Festivals.August1.August1Check.Requested) AdventureCheck.ClearScratch();
         if (!_server)
         {
@@ -327,6 +327,7 @@ public partial class AdventureService : Node
         : Occasions.Festivals.Furcon.FurconCheck.Requested ? ProjectSettings.GlobalizePath("res://test_output/furconcheck")
         : Occasions.Festivals.Furcon.FurconOutsideProbe.Requested ? ProjectSettings.GlobalizePath("res://test_output/furconoutsidecheck")   // one each: a stamp or Batzen one probe leaves would count in the next
         : Occasions.Festivals.Furcon.FurconStageProbe.Requested ? ProjectSettings.GlobalizePath("res://test_output/furconstagecheck")
+        : Occasions.Festivals.Furcon.FurconDashboardProbe.Requested ? ProjectSettings.GlobalizePath("res://test_output/furcondashboardcheck")
         : Occasions.Festivals.Furcon.FurconBotsProbe.Requested ? ProjectSettings.GlobalizePath("res://test_output/furconbotscheck")
         : Occasions.Festivals.Furcon.FurconDealersProbe.Requested ? ProjectSettings.GlobalizePath("res://test_output/furcondealerscheck")   // its own: it spends and grants Batzen while the other Furcon checks run beside it
         : Occasions.Festivals.Escalade.EscaladeCheck.Requested ? ProjectSettings.GlobalizePath("res://test_output/escaladecheck")

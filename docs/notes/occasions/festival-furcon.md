@@ -193,13 +193,17 @@ The hotel and hostel plans, the lounges' fans and suit heat, the dining hall's m
   Fondue pots start at the hall's tables (`PotTables` knows `ConDining`, `TogetherService` accepts `FurconService.InDining`); they are not limited to the Thursday
   and Saturday evenings, the programme only lists them.
 - **Bar**: `ServeDrink(peer, kind)` (any peer id, bots included, alcohol-free only for them): `DrinkRules` (three alcohol-free, three cocktails at 8-12 %, 200 ml,
-  free, one per 20 min, only in a bar window, within 2.2 m of the counter); the cocktails go through `AlcoholService.ServeDrink`. Client: E at the counter orders the drink
-  picked, Use steps the pick; `FurconService.AskDrink` is an `AnyPeer` RPC and the answer a `TellText`. Both `TellHeat`, `TellMeal`, `TellText` and `AskDrinkRpc`
+  free, one per 20 min, only in a bar window, within 2.2 m of the counter); the cocktails go through `AlcoholService.ServeDrink`. Client: E at the counter
+  talks to the **barman** (`FurconHost`, a marmot in a teal polo in place of the venue's plain clerk): he greets, and his menu opens at the right of the view (`Ui/SidePicker`,
+  `ui/side-picker`: wheel, D-pad, arrows or Use pick, E orders, Esc / B or walking off leaves), with each drink's strength, the wait and the keys. Served, the menu shuts and he pours,
+  says so and slides a glass over; refused, he shakes his head and says why. `TellBar(peer, kind, line)` tells everyone a drink served (so guests see it) and the asker alone a refusal;
+  the owner reads its wait from it (`MyDrinkWait`). `FurconService.AskDrink` is an `AnyPeer` RPC and the answer a `TellText`. Both `TellHeat`, `TellMeal`, `TellText` and `AskDrinkRpc`
   came with the programme's protocol (119).
 - **Checks**: `--furconinside --systems ui` (boxes, an L, a courtyard and bent outlines: rooms, widths, den spacing, seats, stage, spots, fans, dorms, validator, mesh; SVG plans in `test_output/furconinside/`;
   `--real --chunks <tiles> [--plans name]`: the two real buildings, their wings, doors and storeys, one SVG a floor in `test_output/furcon/interiors/`),
   `--furconcheck` (the insides section: places, heat, fan, stamp, meal, bar on synthetic plans through `FurconInteriors.Override`), `tools/furconnetcheck.sh`
-  (net: `TellHeat` per tenth, the bar's refusal as a toast), `FurconInsideTests` (tier 0).
+  (net: `TellHeat` per tenth, the bar's refusal as a toast), `FurconInsideTests` (tier 0). `--furconbar` (the barman, his menu by real input events, an order, a refusal; windowed
+  through `tools/probe.sh` it keeps pictures), `tools/furconhostnetcheck.sh` (a second player sees the drink handed over).
 - **Gaps**: the hostel's terrace stairs and door (phase 3 needs a door spot in the footprint code); the stage's apron is clear but has no stage lights;
   the real tiles were not planned here (no real-size run of the hotel: see `tests/TO-TEST-BY-HUMAN.md`).
 
@@ -266,10 +270,11 @@ The ballroom's main stage (`FurconPlace.Stage`), the Saturday dance contest, the
   The round runs on **real seconds on the shared clock** and may overrun the programme window (a sky hour is a minute of real time); one sign-up per peer per programme item.
 - **Puppet show**: when the item runs and a human stands in the ballroom the server fixes `ShowStart` on the shared clock (15 s ahead, repeats 25 s after the last while the item runs) and tells
   everyone (`TellShow`, on change). Every client reads curtain, poses and subtitle from `SharedNow - ShowStart`; a line's voice plays once as its time passes (a late joiner misses the earlier ones).
-  Watching 85 % of it from the ballroom gives the `show` stamp (10 Batzen, once a day). Voices are synthesised babble per cue (`FurconStageSounds`, `[SoundShowcase("Puppet show")]`).
+  Watching 85 % of it from the ballroom gives the `show` stamp (10 Batzen, once a day; counted in seconds of the shared clock, not in steps: a slow server steps less often). Voices are synthesised babble per cue (`FurconStageSounds`, `[SoundShowcase("Puppet show")]`).
 - **Parties**: the **concert stack was not reused**: `StagePlan`, DMX universes and `ConcertRig` are bound to a stadium tile. `FurconStage` hangs a venue-style rig instead: four light heads with
   sweeping coloured beams, a mirror ball, all rigid nodes turned from `PartyRules` on the shared clock, lit during a party item or a contest turn; a spotlight follows the dancer. Music is the
-  **rat beat** on a `RadioSpeaker` re-anchored every loop (`StartedAt`), served to indoor dancing through `FurconStage.Music` in `RadioManager.NearestMusic`; silent in a world without the beat CD.
+  **server's song** (`FurconService.Music.cs`, below; the rat beat unless something is queued) on a `RadioSpeaker`, served to indoor dancing through `FurconStage.Music` in
+  `RadioManager.NearestMusic`; silent in a world without the beat CD.
   The end party's **fireworks** are put on the books by `FestivalService.ShowOf` when the sky crosses 02:00 on day 5 (`PartyRules.FireworksStarts`) and launch from the site's middle (the hotel),
   not exactly the station square (the existing `Fireworks` launch point). No NPC crowd (gap).
 - **Client** (`FurconStage.cs`, a child of the hotel's interior node via `InteriorNode.AddCon`; also buildable alone with `FurconStage.AddTo(node, layout)` for a probe): the booth
@@ -334,7 +339,7 @@ Server-run guests (`FurconBrain`, an `IBotBrain` on the bot framework, `bots/bot
   `--furconinside --real` asks the same of the walkable surface for every room in seconds.
 - **The way in stays clear** (`ConWayIn`, 4.5 m): no furniture in front of a street door that opens into a lounge (in a small lobby it would push the reception desk out). A sofa 1.7 m inside the hotel's lounge door stopped anyone walking straight in (`--botdoor`).
 - **The real runs, 30 bots** (Dec 17 2026): contest hour 24 entries by 6 doors, ballroom, conference, den, lounges, lobby and common room visited; dinner (`--botreal-day 2 --botreal-hour 19`) 3 ate in the canteen, 2 in the dining
-  hall; bar (`-day 1 -hour 21.5`) drinks served. At those two hours `--botreal` ends FAILED on "a bot stood in the real ballroom": it expects one at any hour and nothing is on there then. Door crowds (`--botdoor`) den, party and contest: ok.
+  hall; bar (`-day 1 -hour 21.5`) drinks served. With a party on it also sends one to the DJ; `--botreal-force` has an admin start the party at an hour without one (`-day 2 -hour 14.5`). At those two hours `--botreal` ends FAILED on "a bot stood in the real ballroom": it expects one at any hour and nothing is on there then. Door crowds (`--botdoor`) den, party and contest: ok.
 - **Pictures at the real buildings**: `--furconshots <dir> --real` through `tools/probe.sh`, `--style cartoon`, `--chunks X:/UnitSportSwitzerland/terrain_chunks`: lobby from the door, corridor, stairs and each room of both plans.
 - **Hands and tables**: `--furconinside` prints them. Standing still against a 0.78 m top the figure reaches 0.08 m ahead at that height and the body stops 0.32 m off the edge, so the hands stay 0.24 m clear
   (0.12 m in a walking step pressed against it); seated, the wrists rest 0.67 m up, under the top.
@@ -403,7 +408,7 @@ Server-run guests (`FurconBrain`, an `IBotBrain` on the bot framework, `bots/bot
 - **The puppet booth** is on the stage only for the show (`FurconStage.Look`: the show's start, the programme's PuppetShow item, or no festival); contest and party nights have a bare stage.
 - **Ballroom dressing** (`FurconStageModels.BallroomDressing`, `[Showcase("Furcon")]`): bunting along the walls and across, a lighting truss with lamp cans. It uses the Interior
   material with `Room(...)` vertex colours (the prop material rendered black inside interiors: PropColors carry alpha 0/1 for the prop shader, the interior shader reads alpha as lit/light).
-  Built once, never rebuilt. `PartyVeil`: a dark blue unlit film (back faces, render priority 1, the beams 2) shown on party and contest turns, so the room dims and the lights read.
+  Built once, never rebuilt. `PartyVeil`: a dark blue unlit film shown on party and contest turns, so the room dims and the lights read. It hangs 1.2 cm before the walls as drawn (`WallInset`, 6 cm inside the room's lines; at 3 cm they hid it), is seen from inside only and open at every doorway and window, and draws before every other see-through thing (render priority -2), so labels and beams keep their light. `--furconstage` measures it against the drawn walls; pictures: `--furconstage --furconphoto --pscene party [--pfrom corridor|doorway|exit|window]`.
 - **Pots** (`FurconService.PotTableAt`, `TogetherService.ConPotTableAt`): a fondue or raclette pot is only allowed at the dining hall's table on a pot evening (day 2 fondue, day 4 raclette).
 - **The terrace fire is a Fire station** (`FurconTerrace.CookFireNear`, `CraftStations`): the existing toast and potato recipes cook at the lit ring.
 - **Pictures**: `--furconstage --furconphoto --pscene show|contest [--pdist m] [--pstagehud]`, `--furconbots --botphoto ballroom [--pback --pch --pcx]`, `--furcondealers --furconphoto [--pdist m]`,
@@ -431,11 +436,10 @@ The `furcon-real-*` scenarios start on the station square (`FurconPlaces.SquareO
 ## The dance party, playtest of 18 Dec 2026 (session `20261218_001527`, scenario `furcon-real-ballroom-party`)
 
 - **Lights** (note 1, "the light projector doesn't move really"): the four heads leant 0.25-0.75 rad *back* over the deck and their 5 m cones ended in the air, so their
-  ends crept round under the light bar and nothing on the floor moved. Now `PartyRules.Tilt` leans them 0.45-1.05 rad out over the floor before the stage, `Pan`
-  swings a radian either way and back every four beats (1.8 s), each cone is long enough to reach the floor at the steepest lean (the floor hides the rest), and each
-  head carries a `SpotLight3D` (no shadow, its colour the beam's) that lays a moving pool of colour on the floor and the dancers. Nodes turned, nothing rebuilt.
-  `PartyRules.FloorSpot` is where a beam lands (`FurconStageTests`: every spot lands before the stage and crosses 4+ m in a sweep); `--furconstage` reads
-  `FurconStage.BeamOnFloor` (every spot past the stage's front, each moves over a metre in 0.6 s). Picture: `--furconstage --furconphoto --pscene party --ptwice`.
+  ends crept round under the light bar and nothing on the floor moved. Now they lean out over the floor before the stage and sweep it (since 22 Dec 2026 over a patch of the
+  dance floor, below), and each head carries a `SpotLight3D` (no shadow, its colour the beam's) that lays a moving pool of colour on the floor and the dancers.
+  `PartyRules.FloorSpot` is where a beam lands; `--furconstage` reads
+  `FurconStage.BeamOnFloor` (every spot past the stage's front, each moves over 1.2 m in a sweep of 1.8 s). Picture: `--furconstage --furconphoto --pscene party --ptwice`.
 - **Music** (note 2, "the sound is too far on the scene"): the speaker stood at the puppet booth's place at the back of the deck with a boombox's falloff (full within 3 m,
   a quarter at 12 m). It now plays from over the DJ booth (`FurconStage.MusicFrom`; the stage's front edge in a plan without a booth) at full volume within half the
   room's diagonal (`MusicFull`, 12.5 m in the real ballroom), heard to twice that plus 20 m; walls still muffle it outside (`Hearing`). `Music(point)` offers the dance
@@ -454,3 +458,78 @@ The `furcon-real-*` scenarios start on the station square (`FurconPlaces.SquareO
   ballroom, dining, bar, den, lounge, conference), over the doorway that is the fewest rooms from a street door: following them leads out. Placed last, on the wall over
   the doorway, they take no floor. No door of the plan is shut: a street door the plan does not open is left out of the building (see "Street doors"), so there is no
   shut exit to mark; upper floors have none (nothing of the programme is there). `--furconinside` fails on a street door or a public room without one.
+- **Doors to the rooms** (playtest of 22 Dec 2026, note 7): every doorway of the hotel has a leaf that shuts by itself, and a room behind shut doors is not drawn; the ballroom
+  has the same self-closing pairs, not held open. See `terrain/room-doors`.
+
+## The stage, playtest of 22 Dec 2026 (session `20261222_224656`)
+
+- **The puppets** (note 8, "I see no puppet"): the show ran, its booth stood 0.8 m behind the ballroom's wall. A furniture piece's `W` and `D` are its **own** width and depth
+  whichever way it is turned; `StageGeo.Of`, `ConBallroom` (the apron) and `ConPlaces` (the stage's front) swapped them for a stage turned 1 or 3, as the real hotel's is (every
+  hotel the checks plan from a box has it at the back wall). The light bar, the sign-up stand, the spotlight and `OnStage` were off with it. `ConRules` 8: stored plans are planned again.
+  Checks: `--furconinside` (every mesh of the stage node in the room, the booth on the deck) and `--furconstage` (in sight before, during, after, and for a room built in the
+  middle of the show) both use `InteriorGenerator.BallroomAlone`, a ballroom of the real one's size with its stage at the end; pictures with `--furconphoto --pturned`.
+- **The lights** (note 1, "light spot go through walls"): a head swung a radian either way whatever stood there, its cone had one fixed length and its light went 2 m past that, without
+  a shadow: at the ends of a sweep all three went out through the side walls. `PartyRules.Patch` is now the part of the dance floor a head reaches, less what its pool spreads, and
+  `FloorSpot` moves inside it (same tempo). `LightPool.Of` is the exact ellipse a round beam lays on the floor: the cone is one unit mesh whose node is **sheared** so that its foot is
+  that ellipse, flat on the floor (nothing rebuilt), the `SpotLight3D` has the same half angle and ends 1 m past the pool's far edge (inside the slab, not in the room below), its
+  energy making up for the nearer end. The contest's spotlight is 15 degrees instead of 24 and ends at the floor behind the dancer. Checks: `FurconStageTests` (a minute of
+  every pool on the floor), `--furconstage` (`FurconStage.Leaks`: foot, light and range read off the nodes, stage turned 2 and 3).
+- **The song** (note 6, "bots dance too soon, there isn't any song at all; when the contest starts we are at the end of the song"): each client counted one endless loop of the rat beat
+  from the shared clock's zero, so a turn began wherever the loop was. The server now says which CD plays since when (`StageMusic`, pure; `FurconService.Music.cs`, once a second) and
+  tells every peer on change and one that loads later (`TellSong(cd, start)`): at a party songs follow one another, a contest turn starts one **from its beginning at the turn's
+  start** and it lasts the turn and the changeover (`StageMusic.Shortest`, 49 s), otherwise the room is silent. `FurconService.QueueSong(cdId)` puts a CD of the library next (five wait at most).
+  A bot dances only while `SongId >= 0`, and its dance errand ends with the party: the early dancers were the party's, still on theirs. Checks: `FurconStageTests`, `--furconstage`
+  (each turn), `--furconbots` (nobody dances in silence), `tools/furconstagenetcheck.sh` (each turn on both clients; scene `party`: a client that joins in the middle of a song).
+- **The radio at the front** (note 4): nothing stood there. The hotel is a restaurant in the venue data (its sign is over the door), so `VenueMusic.AtDoor` hung a live station over its street
+  door; the log has `listening to SRF 1` each time the player was in front of it. No room of the convention plays one, so a door of a convention building has none now (`DoorSpot.Landmark`).
+- **Frame time** (21.4 ms of GPU on average against 7.6 ms in session `20261218_001527`): not the lights. The slow part is the first 690 s, the player hovering outside the hotel with
+  the same draws and triangles while the GPU time swung between 18 and 60 ms (something else had the card); in the ballroom with the party on it was 8.4-9.3 ms, the same place without
+  the party 7.1 ms, the party before the spotlights 6.0-7.7 ms. The whole party costs 1-3 ms. The four lights alone, on and off in turns in one room (`--furconstage --furconphoto
+  --pscene party --plightcost`): 4.01 against 3.86 ms at 1280 x 720.
+
+## A song from the DJ, playtest of 22 Dec 2026 (note 5)
+
+"I would like to be able to suggest songs with a mini game to decide if the DJ will play it or not."
+
+- **Ask**: at a dance party (never while the contest or the puppet show is on: no prompt then) E at the booth opens the songs in `Ui/SidePicker`, E on one asks. The list is the
+  shared CD library as every radio has it, less what is under 49 s (`FurconService.Askable`), "on now" and "waiting" marked; a player's own CDs are not in it.
+- **Play for it** (`FurconDj`, `SongAudition`): about ten seconds at the song's tempo, four counts in, then a paw on each beat with gaps, coming round on a record to the needle; Use or
+  jump on each. The song asked for is on "headphones" (a `RadioSpeaker` on the player, from a bar about a third in), the room's speaker turned down for that player only.
+  Windows and points are the Guggenmusik's (`GuggenRules`), 55 % is enough. Esc / B or walking off is a no.
+- **The server decides** (`FurconService.Songs.cs`, `SongRules`, pure): in the ballroom before the booth, a party on, no contest or show, the CD known and not on or waiting, one audition and
+  one waiting song a player, three asked songs waiting at most, 45 s after a no and 180 s after a yes. It draws the seed, keeps the start, grades the taps itself, and refuses what no hand
+  played: sent before the song could be through or long after, out of order, two within 50 ms, every paw off by the same millisecond. A program that jitters its taps still passes.
+  Good enough but overtaken (the contest opened meanwhile) costs no wait.
+- **An admin at the music** (the events page, below): while it is stopped the DJ takes no song ("The music is off for now. Ask me when it's back!") and no bot goes to ask
+  (`ErrandContext.MusicOff`); a song on that is skipped or stopped leaves the asked list at once (`SongStep`), so whoever asked may ask again. Those still waiting keep their turn.
+- **Heard by all**: a yes goes to `QueueSong` (above, "The stage"): it plays from its beginning when the song on ends. `TellRequests(cds, names)` tells every peer, and one that loads later, whose
+  songs are on or waiting; the room reads "Now playing ..., asked for by ..." and the DJ (`FurconHost.Dj`, a raccoon who nods to the beat) says whose it is.
+- **RPCs**: `AskSongRpc(cd)`, `SongTapsRpc(taps)` (any peer), `TellAudition(cd, seed)`, `TellDj(peer, yes, line, wait)` (a yes to all, a no to the asker), `TellRequests`.
+- **Bots**: the errand `BotErrandKind.Song` (about one in thirty at a party) goes through `ServeSongAsk` / `ServeSongTaps`; one bot in 15 minutes, only while nobody's asked song waits and nobody plays.
+- **Use** of the held item is held back by `FootPlayer.GameBusy` (`HandsTaken`), not by `ItemController.ActivePlayer` returning null: that falls back to the camera's own player, so a "takes Use" game still used the item.
+- **Checks**: `FurconSongTests` (tier 0), `--furconsongs` (real input; windowed it keeps pictures), `tools/furconhostnetcheck.sh` scene `dj` (forged and rushed answers refused; B, and C who joins late,
+  have the song in the speaker at the shared clock's second).
+
+## The events page (playtest of 22 Dec 2026, note 3: "you should add a dashboard as an admin to manage events")
+
+- **Where**: Esc / Start, **Events** (`Ui/EventsScreen`), shown when `Permissions.AdminTools` (alone offline, or a server's admin, never in a match); `/event` alone opens it too.
+  No new key; keyboard, pad and VR laser as on every page. It closes when the rights go. `/event list | start | end <contest|show|party|fireworks> | next | normal | go | turn |
+  song skip|stop|play|queue <CD> [confirm]` does the same from the chat and the server's console.
+- **What it does**: starts and ends the four events (dance contest, puppet show, party, fireworks), skips to the ballroom's next one, closes the contest's sign-ups, ends a turn, skips / stops /
+  queues songs (`QueueSong`), goes back to the programme, starts and stops any occasion (`OccasionManager.RunCommand`, as `/occasion`), and teleports to a place (`/go`: a room by the square
+  before the hotel or the hostel's terrace). The rest of the day's programme (meals, walks, the den) is listed with its state and how many are there, not controlled.
+- **Overrides** (`FurconOverrides`, pure): laid over the programme's `NowIndex` in `FurconService.Overlaid`, so `State` already holds them when it is sent and everything that reads it (stage,
+  music, HUD, bots) follows with no wire of its own. The programme, the sky clock and the shared clock are never touched. One event by hand at a time; it leads, and the programme's own in
+  the ballroom waits for it. It ends by an admin's word, after 30 real minutes (`ForcedSeconds`), or when the programme reaches the same event, which then takes over. An event of the
+  programme ended by hand stays ended until its hours are over; the next sky day has it again. **Back to the programme** clears everything, except the song queue.
+  Nothing is saved: a restarted server keeps to the programme.
+- **No prizes out of time**: an extra contest round shows its places but gives no Batzen, no rosette and does not use up the programme's one entry; an extra show gives no stamp, extra
+  fireworks no watcher's credit (`FestivalService.HandShow`; the closing evening's own show takes over from one started by hand). Entrants are told.
+- **Asked first** (`EventRules.Question`, decided by the server): a round with entrants, three or more other visitors in the ballroom, stopping an occasion. The people in the room and
+  the entrants get a line, never the admin who did it. A round thrown away gives its entrants their entry back.
+- **Security**: `AskEventRpc` / `AskBoardRpc` check the sender with `ChatManager.IsAdminPeer` (`FurconService.IsAdmin`), the act's range, the argument, the id's length, the festivals'
+  ten requests a second; a refusal is logged. The board goes only to an admin who asks (once a second while the page is up).
+- **Fireworks** already in the air stop with the show (`Fireworks.Cancelled`).
+- **Enter in menus**: Godot leaves a button's Enter unhandled, so the chat opened behind the pause menu and took the focus before the release. `ChatUi` ignores it while a menu is up.
+- Checks: `FurconOverridesTests`; `--furcondashboard` (quick: every button by focus and Enter; `--dashshot <name>` windowed for pictures in `test_output/dashboard`);
+  `tools/furcondashboardnetcheck.sh` (net: a plain client's forged requests refused, what the admin does seen by it, rights taken away); `--furconbots` (the crowd comes and goes).

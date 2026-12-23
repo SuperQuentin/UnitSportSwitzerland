@@ -654,7 +654,7 @@ public static partial class HumanMeshBuilder
                 try { mesh = ItemDefs.HandMesh(def.Id); }
                 catch (Exception) { continue; }
                 if (mesh == null || mesh.GetSurfaceCount() == 0) continue;
-                var r = MeasureHand(g, posed, 0, ObjectAt(mesh, xf));
+                var r = MeasureHand(g, posed, 0, ObjectAt(mesh, xf * ItemDefs.InHand(def.Id)));
                 items.Add((def.Name, r, Broken(r)));
             }
         }

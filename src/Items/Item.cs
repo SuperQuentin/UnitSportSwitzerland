@@ -568,6 +568,24 @@ public static class ItemDefs
         id == ItemId.Photo ? PhotoVisuals.Material(data) : null;
 
     /// <summary>
+    /// How an item sits in the open hand of a figure, over the hand's own frame: identity for most, and for the convention's flat things (#2342) turned
+    /// square to the fingers, their back on them and the thumb over the edge or the ribbon, the face to the holder (docs/notes/avatar/hand-object-rules.md).
+    /// In the hand only: the mesh, the dropped item and the first-person view keep theirs. <c>--gripcheck</c> measures the item where this puts it.
+    /// </summary>
+    public static Transform3D InHand(ItemId id) => id switch
+    {
+        // by its ribbon tails, the rosette above the fist
+        ItemId.RosetteGold or ItemId.RosetteSilver or ItemId.RosetteBronze or ItemId.RosettePumpkin => FlatInHand(132.2f, -0.0939f, 0.184f, -0.0440f),
+        ItemId.ConBadge => FlatInHand(130.7f, -0.0939f, 0.0846f, -0.0773f),
+        // the frame by its side, below the middle
+        ItemId.ArtPrint => FlatInHand(137.9f, -0.1277f, 0.1324f, -0.0983f),
+        ItemId.ConShirt or ItemId.HalloweenShirt => FlatInHand(149.2f, -0.0396f, -0.0036f, -0.0503f),
+        _ => Transform3D.Identity,
+    };
+
+    private static Transform3D FlatInHand(float yawDegrees, float x, float y, float z) => new(new Basis(Vector3.Up, Mathf.DegToRad(yawDegrees)), new Vector3(x, y, z));
+
+    /// <summary>
     /// The item as held: origin at the grip, pointing forward (−Z once built, like every
     /// <see cref="MeshScratch"/> mesh). Real sizes — a 0.12 m camera, not a prop.
     /// </summary>

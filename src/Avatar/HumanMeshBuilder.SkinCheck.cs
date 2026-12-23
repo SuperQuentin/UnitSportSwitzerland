@@ -191,6 +191,10 @@ public static partial class HumanMeshBuilder
         var kemono = Fursuits.Make(FursuitHead.Kemono, FursuitLegs.Digitigrade, FursuitBuild.Padded);
         looks.Add(("suit hat", new FigureLook(p with { Fursuit = kemono }, Hat: Headwear.WitchHat), false));
         looks.Add(("suit helmet", new FigureLook(p with { Fursuit = kemono }, Helmet: true), false));
+        // #2342: what is worn on a digitigrade leg bends with its padding (a skirt hangs round it, on bones of its own)
+        foreach (var g in Garments.All)
+            if (g.Slot is WearSlot.Bottom or WearSlot.Legs or WearSlot.Feet && !IsSkirt(g))
+                looks.Add(($"digi {g.Item}", new FigureLook(p with { Fursuit = kemono, Outfit = Outfit.Empty.With(g.Slot, g.Code) }), false));
         foreach (var g in Garments.All)
             looks.Add(($"{g.Item}", new FigureLook(p with { Outfit = Outfit.Empty.With(g.Slot, g.Code) }), false));
         return looks;

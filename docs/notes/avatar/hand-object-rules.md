@@ -77,6 +77,10 @@ direction of the force and the thumb's place.
   held changes, never per frame); the pose only moves the hand's bone. Paws get `PawFist` (fur, wider rings), gloves close with the hand.
 - **The object is placed from the hand**: `HumanMeshBuilder.GripFrame(grip, wrist, bone)` gives its frame, `MicNodeAt` / `SwordBlade.NodeFor` put
   the node. Nothing aims an object at a target; the arm is solved to the object instead (`MicArms`, `MicWrist`).
+- **A flat thing in the open hand** (`ItemDefs.InHand`, #2342): the hand is a vertical slab, so an item held square to the forearm cuts the palm and misses
+  the fingers. The convention's rosettes, badge, print and shirts are turned 130 to 150 degrees and moved so that their back lies on the fingers, the thumb over the edge,
+  the face to the holder. In the hand only (the mesh, the dropped item and the first-person view keep theirs); `--gripcheck` measures the item there. Look: the
+  model viewer's "Figures / In hand". Any other flat item on the known-gaps list can get a row there and leave the list.
 - **To declare a grip**: add a `GripId`, a `static readonly HandGrip` with the numbers measured on the object, a row in `HandGrip.Of` and
   `Closes` (which hand), set `FigureLook.Grip` where it is held, place the node with `GripFrame`, add its row to `--gripcheck`.
 - **To add a kind**: a `GripKind` value, its fingers and thumb in `HandGrip` (`RingPoints`, `ThumbPoints`), its parts in `FistGrip`, a unit test in

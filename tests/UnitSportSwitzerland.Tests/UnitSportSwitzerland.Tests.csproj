@@ -355,6 +355,7 @@
     <Compile Include="..\..\src\Interiors\InnerDoorLock.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Interiors\ToiletSizing.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Interiors\LodgingRules.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Interiors\RoomGraph.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Interiors\HarmonyGeometry.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Interiors\HarmonyRules.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Interiors\HarmonyPlacer.cs" Link="Game\%(Filename)%(Extension)" />
@@ -583,6 +584,8 @@
     <Compile Include="..\..\src\Occasions\Festivals\Furcon\FurconWalkRules.cs" Link="Game\Festivals\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Occasions\Festivals\Furcon\FurconOutdoorRules.cs" Link="Game\Festivals\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Occasions\Festivals\Furcon\FurconStageRules.cs" Link="Game\Festivals\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Occasions\Festivals\Furcon\FurconSongRules.cs" Link="Game\Festivals\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Occasions\Festivals\Furcon\FurconOverrides.cs" Link="Game\Festivals\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Occasions\Festivals\Furcon\FurconPuppets.cs" Link="Game\Festivals\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Occasions\Festivals\Furcon\FurconDenRules.cs" Link="Game\Festivals\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Occasions\Festivals\Furcon\FurconMeetRules.cs" Link="Game\Festivals\%(Filename)%(Extension)" />

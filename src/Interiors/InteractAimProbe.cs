@@ -13,7 +13,7 @@ namespace UnitSport.Interiors;
 /// entered for real (<see cref="InteriorManager.EnterBeside"/>, its walls' collision built) on the fixture world:
 /// <list type="number">
 /// <item>a bar counter or a con desk (any piece the shared furniture picker <see cref="Loot.LootService.NearestOf"/> finds) seen from the
-/// room next door, within its reach but behind the wall: nothing; from in front of it: the piece (and the bar's "Order" prompt);</item>
+/// room next door, within its reach but behind the wall: nothing; from in front of it: the piece (and the barman's prompt);</item>
 /// <item>a chair stood beside the main entrance, the player at the way out: looking at the chair, "Sit down" and E sits; looking at the
 /// door, its prompt; looking at neither, the door as before.</item>
 /// </list>
@@ -124,19 +124,19 @@ public partial class InteractAimProbe : ChatProbe
                 GD.Print($"{Log} {f.Type} #{i} from behind its wall at plan {behind} ({DistanceTo(f, behind):F2} m from it): picker {found}, prompt \"{prompt}\"");
                 Expect(found != i, $"{f.Type} #{i} behind the wall, {DistanceTo(f, behind):F2} m away: the picker does not find it (found {found})");
                 if (found == i) Rays(me, node, centre, l, f, behind);
-                Expect(!prompt.Contains("Order") && !prompt.Contains("con desk"), $"and E offers nothing of it (\"{prompt}\")");
+                Expect(!prompt.Contains("barman") && !prompt.Contains("con desk"), $"and E offers nothing of it (\"{prompt}\")");
                 if (wantBar) Expect(FurconInside.InteractionFor(me) == null, "the bar's own prompt is off behind the wall");
 
                 // in front of it, facing it: found
                 float a = f.Turns * MathF.PI / 2;
-                float depth = f.Turns % 2 == 0 ? f.D : f.W;
+                float depth = f.D;
                 var front = new Vector2(f.X + MathF.Sin(a) * (depth / 2 + 0.7f), f.Z + MathF.Cos(a) * (depth / 2 + 0.7f));
                 await StandAt(node, new Vector3(front.X, floorY, front.Y), centre);
                 found = Loot.LootService.NearestOf(me, l, node, t => t == f.Type, 1.8f);
                 prompt = Prompt(me);
                 GD.Print($"{Log} {f.Type} #{i} from in front at plan {front}: picker {found}, prompt \"{prompt}\"");
                 Expect(found == i, $"{f.Type} #{i} from in front: the picker finds it (found {found})");
-                if (wantBar && FurconService.Instance is { State.On: true }) Expect(prompt.Contains("Order"), $"and the bar's prompt is up (\"{prompt}\")");
+                if (wantBar && FurconService.Instance is { State.On: true }) Expect(prompt.Contains("Talk to the barman"), $"and the bar's prompt is up (\"{prompt}\")");
             }
         Expect(tried > 0, $"a bar counter or a con desk with a room behind its wall ({tried})");
 

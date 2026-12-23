@@ -10,7 +10,7 @@ using UnitSport.Player;
 namespace UnitSport.Occasions.Festivals.Furcon;
 
 /// <summary>
-/// <c>--furconstagenet A|B</c> with <c>--connect</c> and <c>--stagescene contest|show</c> (driven by <c>tools/furconstagenetcheck.sh</c>, #2342 phase 4): a
+/// <c>--furconstagenet A|B</c> with <c>--connect</c> and <c>--stagescene contest|show|party</c> (driven by <c>tools/furconstagenetcheck.sh</c>, #2342 phase 4): a
 /// server on the flat fixture with <c>--furconstageroom</c> (<see cref="InstallRoom"/>: the dedicated server has no interior manager, so a synthetic hotel's
 /// ballroom stands round the world's origin: a peer at world (x, z) is at plan point apron + (x, z), and outside the room it is nowhere). The clients hang the same
 /// stage in a holder at that offset. <b>contest</b>: A and B sign up, the server fixes the order, each dances on its turn and cheers the other's once (a second
@@ -77,6 +77,7 @@ public partial class FurconStageNetProbe : ChatProbe
             Me.GlobalPosition = new Vector3(_role == "A" ? -1.2f : 1.2f, ground + 0.3f, 0);
             Me.Velocity = Vector3.Zero;
             if (Scene == "show") await Show();
+            else if (Scene == "party") await Party();
             else await Contest();
         }
         catch (Exception e) { Expect(false, $"threw: {e.Message}"); }
@@ -113,6 +114,7 @@ public partial class FurconStageNetProbe : ChatProbe
         Expect(await Until(() => svc.Contest.SignedUp, 20), "signed up (the server's answer)");
         Expect(await Until(() => svc.Contest.Peers.Length == 2, 60), $"both are on the list ({svc.Contest.Peers.Length})");
         var cheered = new HashSet<int>();
+        var heard = new HashSet<int>();
         bool sawDancing = false;
         double t0 = Time.GetTicksMsec() / 1000.0;
         while (svc.Contest.Phase != ContestPhase.Results && Time.GetTicksMsec() / 1000.0 - t0 < 300)
@@ -121,6 +123,9 @@ public partial class FurconStageNetProbe : ChatProbe
             double now = FurconService.SharedNow();
             if (c.Phase == ContestPhase.Turn && c.Cheering(now))
             {
+                if (heard.Add(c.Turn))
+                    Expect(await Until(() => svc.SongId >= 0 && Math.Abs(svc.SongStart - svc.Contest.TurnStart) < 0.001, 5),
+                        FormattableString.Invariant($"turn {c.Turn} has its song, from its beginning at the turn's start (CD {svc.SongId}, {svc.SongStart - c.TurnStart:F2} s off)"));
                 if (c.DancerPeer == id) me.DanceId = FootPlayer.EmoteDanceBase + 1;
                 else
                 {
@@ -149,6 +154,24 @@ public partial class FurconStageNetProbe : ChatProbe
         Expect(mine >= 0 && svc.Contest.Places[mine] is >= 1 and <= 2, $"both place: the cheer of the other is a vote ({string.Join(",", svc.Contest.Places)})");
         Expect(await Until(() => Count(ItemId.RosetteGold) + Count(ItemId.RosetteSilver) == 1, 20), "and a rosette reached the pack");
         Expect(await Until(() => FurconStageHud.Instance?.CardText.Contains("results") == true, 5), "the results card is up");
+    }
+
+    /// <summary>The dance party: B joins while a song plays and is told which and since when; both speakers want the same second of it.</summary>
+    private async Task Party()
+    {
+        var svc = FurconService.Instance!;
+        Expect(await Until(() => svc.SongId >= 0 && _stage!.MusicOn, 120), "the party's music is on");
+        double start = svc.SongStart, into = FurconService.SharedNow() - start;
+        GD.Print(FormattableString.Invariant($"[furconstagenet] the song is on: CD {svc.SongId} since {start:F3}, {into:F1} s in"));
+        // against this process's own age, not a fixed 5 s: a quick start got here 5.0 s in and failed
+        double age = Time.GetTicksMsec() / 1000.0;
+        if (_role == "B") Expect(into > age, FormattableString.Invariant($"it was on before this client came ({into:F2} s in, this client started {age:F2} s ago)"));
+        Expect(Math.Abs(_stage!.Speaker!.WantedPosition - (FurconService.SharedNow() - start)) < 0.05, "the speaker plays that second of it");
+        string song = FormattableString.Invariant($"song {svc.SongId} {start:F2}");
+        Expect(await Until(() => Other() != null, 200), "the other client is here");
+        Say(song);
+        // the same song and start on both, unless it ended in the meantime (then both have the next one)
+        Expect(await Heard(_role == "A" ? "B" : "A", song, 60), $"the other hears the same ({song})");
     }
 
     private async Task Show()

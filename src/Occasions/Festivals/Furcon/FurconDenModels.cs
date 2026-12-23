@@ -34,7 +34,7 @@ public static class FurconDenModels
             case ItemId.ConBadge:
                 // a round badge: a teal disc, a cream face 1 cm proud of it, a rose paw pad and four toes, a pin bar behind
                 s.Tube(new Vector3(0, 0, -0.008f), new Vector3(0, 0, 0.008f), 0.075f, 0.075f, Teal, 16);
-                s.Tube(new Vector3(0, 0, 0.0085f), new Vector3(0, 0, 0.018f), 0.075f, 0.062f, Cream, 16);
+                s.Tube(new Vector3(0, 0, 0.004f), new Vector3(0, 0, 0.018f), 0.067f, 0.062f, Cream, 16);   // from inside the disc: no gap between the two
                 s.Tube(new Vector3(0, -0.012f, 0.003f), new Vector3(0, -0.012f, 0.028f), 0.026f, 0.026f, Rose, 10);
                 foreach (var (x, y) in new[] { (-0.034f, 0.022f), (-0.012f, 0.038f), (0.012f, 0.038f), (0.034f, 0.022f) })
                     s.Tube(new Vector3(x, y, 0.003f), new Vector3(x, y, 0.028f), 0.011f, 0.011f, Rose, 8);

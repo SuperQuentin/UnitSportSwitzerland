@@ -162,6 +162,9 @@ bool fur_covers(int r, int t, vec3 p, vec4 face) {
     if (r == 18) {   // the top of the head: the skull above the eyes
         return t == 1 && p.y > face.x + 0.03;
     }
+    if (r == 32) {   // a digitigrade suit's socks (#2342, FursuitPaint.DigiSock): the leg and its paw
+        return t == 14 || t == 15;
+    }
     return false;
 }
 
@@ -308,12 +311,20 @@ vec3 fur_colour(vec3 base, int tag, vec3 p, vec3 n) {
         if (!fur_covers(region, t, p, face)) {
             continue;
         }
+        if (region == 32 && t == 15 && slot == 2) {   // the claws stay out of the sock
+            continue;
+        }
         float both = texelFetch(fur_paint, ivec2(i, 2), 0).x;
         if (both < 0.5 && p.x < -0.01) {
             continue;
         }
         vec3 q = vec3(both > 0.5 ? abs(p.x) : p.x, p.y, p.z);
         float m = fur_pattern(int(d.y + 0.5), t, q, n, d.z, d.w, face, tail);
+        // a digitigrade suit's sock: a long soft edge, up the padding over the hock
+        if (region == 32) {
+            float top = 0.17 + 0.5 * (d.z + 1.0) / 16.0;
+            m = 1.0 - smoothstep(top - 0.09, top + 0.09, q.y);
+        }
         // the eye patch is the mask pattern, whichever the layer says
         if (region == 4) {
             m = fur_pattern(7, t, q, n, d.z, d.w, face, tail);

@@ -386,6 +386,8 @@ public sealed class BotVisit
                     }
                     return false;
                 }
+                // a shut door on the way (#2342): opened, and waited for a step before it, which is no lack of headway
+                if (im.BotRoomDoor(body, _route, _leg)) { bot.Intent.Wish = Vector3.Zero; _bestAt = now; return false; }
                 Straight(bot, _route[_leg]);
                 _lastWish = bot.Intent.Wish;
                 return false;

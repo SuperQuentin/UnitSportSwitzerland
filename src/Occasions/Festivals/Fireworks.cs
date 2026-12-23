@@ -250,7 +250,7 @@ public partial class Fireworks : Node3D, IOriginContainer
     public override void _Process(double delta)
     {
         double now = Clock + Skew;
-        if (_hooked == null && FestivalService.Instance is { } svc) { _hooked = svc; svc.OwnShowTold += QueueOwn; }
+        if (_hooked == null && FestivalService.Instance is { } svc) { _hooked = svc; svc.OwnShowTold += QueueOwn; svc.Changed += Cancelled; }
         // an own volley takes the sky: a show on the books is found again afterwards, from where it has got to
         if (_show != null && !_playingOwn && NextOwn(now) != null) { _show = null; _nextLook = 0; }
         if (_show == null)
@@ -297,6 +297,18 @@ public partial class Fireworks : Node3D, IOriginContainer
         foreach (var o in _owns)
             if (!o.Done && now >= o.Start - 1 && now < o.Start + o.Seconds + 6) return o;
         return null;
+    }
+
+    /// <summary>A show off the books before its end was stopped (an admin's word, #2342): nothing more goes up; what is in the air burns out.</summary>
+    private void Cancelled()
+    {
+        if (_show == null || _playingOwn || _hooked == null) return;
+        foreach (var r in _hooked.Running)
+            if (r.ShowStart == _start) return;
+        _show = null;
+        _soundCount = 0;
+        _laterCount = 0;
+        foreach (var r in _rockets) Park(r);
     }
 
     private void FindShow()

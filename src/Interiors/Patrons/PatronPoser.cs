@@ -299,7 +299,7 @@ public static class PatronPoser
     // —— pieces ——
 
     /// <summary>0 before <paramref name="a"/>, up to 1 by <paramref name="b"/>, held to <paramref name="c"/>, down to 0 by <paramref name="d"/> (eased).</summary>
-    private static float Bump(double x, double a, double b, double c, double d)
+    internal static float Bump(double x, double a, double b, double c, double d)
     {
         if (x <= a || x >= d) return 0f;
         double u = x < b ? (x - a) / (b - a) : x <= c ? 1 : 1 - (x - c) / (d - c);
@@ -348,7 +348,7 @@ public static class PatronPoser
     }
 
     /// <summary>The upper body bent forward over the hips by <paramref name="angle"/> (rad); the arms are set after.</summary>
-    private static void Lean(Vector3[] j, float angle)
+    internal static void Lean(Vector3[] j, float angle)
     {
         if (angle == 0) return;
         var pivot = j[(int)J.Hip];

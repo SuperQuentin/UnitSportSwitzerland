@@ -4,6 +4,7 @@
 #  contest (Saturday 15:30): A and B sign up, the server fixes the order, each dances on its turn, B sees A as the dancer and dancing, each cheers the
 #          other's turn once (a second cheer does not count), both place and get a rosette.
 #  show (Friday 20:06): both watch the puppet show from the ballroom; at the same shared-clock instant both read the same puppet poses; the server stamps both.
+#  party (Thursday 22:00): B joins while the ballroom's song plays: both have the same song since the same moment.
 #   GODOT=<exe> [PORT=] tools/furconstagenetcheck.sh
 . "$(dirname "$0")/lib/twoclient.sh" furconstagenet
 PORT=${PORT:-7941}
@@ -15,6 +16,7 @@ scene() {
   local DATE="--date $date --festival test --festivalhour $hour"
   local CLIENT="--systems network,physics,ui,occasions,adventure $DATE"
   tc_server 600 120 "$OUT/furconstage_${name}_server.log" --server --port $port $WORLD --systems network,adventure,occasions,sky $DATE --furconstageroom --nofurconbots
+  rm -f "$OUT/furconstage_${name}_A.log" "$OUT/furconstage_${name}_B.log"   # the wait below read the last run's line, and B started with A
   local A_UD="$OUT/userdata_furconstage_${name}_A"; rm -rf "$A_UD"; mkdir -p "$A_UD"
   local B_UD="$OUT/userdata_furconstage_${name}_B"; rm -rf "$B_UD"; mkdir -p "$B_UD"
   ( tc_userdata "$A_UD"; tc_client 480 "$OUT/furconstage_${name}_A.log" --connect 127.0.0.1:$port --name Dancer --furconstagenet A --stagescene $name $WORLD $CLIENT ) &
@@ -37,5 +39,7 @@ if [ "$RESULT" = ok ]; then
   n=$(grep -c "show stamp for peer" "$OUT/furconstage_show_server.log")
   [ "$n" -ge 2 ] || { echo "[furconstagecheck] expected two show stamps, the server gave $n"; RESULT=FAILED; }
 fi
+# B comes in while the party's song plays: told which and since when (playtest of 22 Dec 2026, note 6)
+scene party 2027-10-28 22 "the song is on" $((PORT + 2))
 if [ "$RESULT" = ok ]; then echo "[furconstagecheck] RESULT: ok"; exit 0; fi
 echo "[furconstagecheck] RESULT: FAILED (see $OUT/furconstage_*.log)"; exit 1

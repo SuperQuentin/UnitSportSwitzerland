@@ -1565,14 +1565,14 @@
 # #2168: the head-fx showcase holds a dancing figure; these are its body's own fights, as the Emotes lines above
 382.9	Faces / Head fx - Angry dancing Robot
 96.1	Faces / Head fx - Sleepy dancing Floss
+177.4	Furcon / Barman
+204.7	Furcon / DJ
 7.8	Furcon / Terrace and pool
 1.3	Fursuits / Cream and grey
 2.2	Fursuits / Dressed - Running
 3.2	Fursuits / Dressed - Skinned, aiming
-69.9	Fursuits / Dressed - T-shirt, jeans and sneakers
 13	Fursuits / Dressed - Witch hat
-7.4	Fursuits / Paws - Hooves
-8.7	Fursuits / Preset - Horse
+1.3	Fursuits / Preset - Horse
 1.3	Fursuits / Preset - Tiger
 1.3	Fursuits / Preset - Wolf
 1.3	Fursuits / SemiReal, Digitigrade
@@ -1582,12 +1582,10 @@
 18	Fursuits / Small head, big paws, deep pads
 1.5	Fursuits / Tufts - Crest
 4.1	Fursuits / Tufts - Mullet
-7.4	Fursuits / Preset - Alpine ibex
-12.9	Fursuits / Preset - Chamois
+5.4	Fursuits / Preset - Chamois
 2.2	Fursuits / Pose - Astride, motorbike
 2.2	Fursuits / Pose - Cyclist
-2.2	Fursuits / Pose - Seated, chair, lift or airliner
-2.1	Fursuits / Dressed - Cargo pants and combat boots
+1.1	Fursuits / Pose - Seated, chair, lift or airliner
 1.1	Fursuits / Pose - Driver, kart
 
 321.4	Items / Selfie stick - extended with a phone
@@ -1599,6 +1597,8 @@
 12.4	Unlisted / SelfieStick.GripMesh
 # #2178 models merged after #2310's update: the figure's own head under the phone pose, a hooked ear's own layers; for #2178 to check
 419.5	Figures / Holding - PhoneOpenDown
+3	Figures / In hand - ConShirt
+3	Figures / In hand - HalloweenShirt
 5.4	Fursuits / Ears - Hooked
 # #2548 models merged without a line. The story cast are shared skinned figures: their own face bands and hair caps (5-7 mm, accepted kinds),
 # and the clothes' accepted layers (Striped long-sleeve 2633, Jeans 518, Quiff hair 502 above), nothing of their own: not reworked here.
@@ -1625,3 +1625,11 @@
 439.8	World / Coaster - Front car with riders
 70.9	World / Coaster - Front car
 70.9	World / Coaster - Last car
+# The digitigrade sheets (#2342), rows of figures: the heads', sleeves', wrist straps' and waistbands' own places, times the figures on a sheet
+7.5	Fursuits / Digitigrade - Walk and run
+10.8	Fursuits / Digitigrade - Dances
+29.2	Fursuits / Digitigrade - Seated, driving, riding, crouched, climbing
+20.9	Fursuits / Digitigrade - Dressed
+26.3	Fursuits / Digitigrade - Dressed, running
+3.8	Fursuits / Digitigrade - Species 1
+5.4	Fursuits / Digitigrade - Species 2

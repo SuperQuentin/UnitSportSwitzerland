@@ -81,6 +81,7 @@ public class ClockDisciplineTests
         ["src/Core/HeapKeeper.cs"] = "plumbing: the .NET allocation rate per real second decides when loading went quiet (#2334)",
         ["src/Core/MemTrace.cs"] = "plumbing: the process's memory once a real second (#2334)",
         ["src/Core/SteeringWheel.Force.cs"] = "plumbing: force feedback goes to hardware on the wall clock",
+        ["src/Occasions/Festivals/Furcon/FurconDj.cs"] = "presentation: where the song in the headphones and the one the DJ nods to should be now, on the clock their speakers play by (#2342)",
         ["src/Items/RadioSpeaker.cs"] = "plumbing: the backoff before retrying a failed network stream, and where the CD should be playing now",
         ["src/Occasions/OccasionHunt.cs"] = "plumbing: a probe's wall-clock timeout on a tile load (#522)",
         ["src/Interiors/InteriorManager.cs"] = "plumbing: the re-ask interval on a door request that got no answer",

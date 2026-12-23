@@ -23,7 +23,7 @@ namespace UnitSport.Interiors;
 public static partial class InteriorMeshBuilder
 {
     /// <summary>The static soup, its collision, and the figures that move (a church's rat and congregation, #370).</summary>
-    public sealed record MeshData(Vector3[] Vertices, Color[] Colors, Vector3[] Collision, Figure[]? Figures = null);
+    public sealed record MeshData(Vector3[] Vertices, Color[] Colors, Vector3[] Collision, Figure[]? Figures = null, RoomPart[]? Parts = null);
 
     private sealed class Scratch
     {
@@ -188,6 +188,7 @@ public static partial class InteriorMeshBuilder
         _colony = ColonyColoursOf(l.Colony);
         _shellLook = ShellLookFor(l);
         var s = new Scratch();
+        _parts = InteriorGenerator.HasRoomDoors(l) ? new() : null;
         float h = l.StoreyHeight;
         float clear = h - InteriorGenerator.Slab;
 
@@ -199,16 +200,19 @@ public static partial class InteriorMeshBuilder
             var above = HolesOf(f + 1);
             foreach (var room in floor.Rooms)
             {
+                if (_parts != null) Into(s, RoomSight.Number(l, f, floor.Rooms.IndexOf(room)));
                 Room(s, room, y0, l.ClearOf(room), floor.Holes, HolesOf(f + room.Span));
                 // the convention's lights are lamps, hung from the ceiling over them (#2342)
                 if (InteriorGenerator.IsCon(l.Type)) ConLamps(s, l, f, room);
             }
             foreach (var flight in floor.AllFlights())
             {
+                IntoAt(s, l, f, flight.Area());
                 if (flight.Ramp) Ramp(s, flight, floor, y0, h);
                 else Flight(s, flight, y0, h);
             }
             // a stairwell's half landings (#571): a stone slab, stood on, its underside seen from below
+            Into(s, -1);
             foreach (var g in floor.Landings)
                 s.Box(new Vector3(g.X0 + 0.02f, y0 + h * g.Level - 0.22f, g.Z0), new Vector3(g.X1 - 0.02f, y0 + h * g.Level, g.Z1 - 0.02f), StairStone);
             foreach (var g in floor.Guards) Guard(s, g, y0);
@@ -247,12 +251,13 @@ public static partial class InteriorMeshBuilder
             // parked forklift one to be woken and driven (#630): InteriorManager.AddPallets and
             // AddForklifts draw them
             if (IsCarvedOut(l, p)) continue;
+            IntoAt(s, l, p.Floor, p.X, p.Z);
             // a dining piece takes its woods and cloths from the room it stands in (#1242)
             _room = IsDiningPiece(p.Type) ? RoomOf(l, p) : RoomType.Hall;
             Furniture(s, p, l.FloorY(p.Floor) + p.Lift, figures);
         }
 
-        return new MeshData(s.V.ToArray(), s.C.ToArray(), s.Col.ToArray(), figures.ToArray());
+        return new MeshData(s.V.ToArray(), s.C.ToArray(), s.Col.ToArray(), figures.ToArray(), TakeParts(s));
     }
 
     /// <summary>
@@ -468,6 +473,8 @@ public static partial class InteriorMeshBuilder
             var reveal = col * 0.9f;
             reveal.A = 1;
             Vector3 R(float u, float y, float d) => map(u, y, d);
+            // a doorway between two rooms is seen from either: its reveals and sill are drawn whichever of them is (#2342)
+            int own = shared ? Into(s, -1) : -1;
             s.Quad(R(s0, ob, 0), R(s0, ot, 0), R(s0, ot, depth), R(s0, ob, depth), reveal);
             s.Quad(R(s1, ob, 0), R(s1, ob, depth), R(s1, ot, depth), R(s1, ot, 0), reveal);
             // (no soffit where the opening runs up to the ceiling, as a garage ramp's does, #558: a
@@ -478,6 +485,7 @@ public static partial class InteriorMeshBuilder
             else
                 // threshold: floors stop at the wall face, so the doorway needs its own
                 s.Quad(R(s0, y0, 0), R(s0, y0, depth), R(s1, y0, depth), R(s1, y0, 0), Palette(r.Type).Floor);
+            if (shared) Into(s, own);
 
             if (o.Kind == OpeningKind.Window && o.Other < 0)
             {

@@ -36,7 +36,7 @@ public sealed record ContestView(ContestPhase Phase, int Turn, double TurnStart,
 /// against the stage, who watches the show) and tells peers on change only: <c>TellContest</c> (one message per peer, with its own two flags),
 /// <c>TellShow</c> (the show's start on the shared clock, 0 for none: every peer then reads the puppets off its clock). Requests are one RPC each
 /// (<c>AskSignUpRpc</c>, <c>AskCheerRpc</c>); bots call <see cref="ServeContestSignUp"/> and <see cref="ServeContestCheer"/> on the server. The
-/// party's music and lights are the client's (<see cref="FurconStage"/>), from the programme and the shared clock, nothing sent.
+/// song on is the server's (<c>FurconService.Music.cs</c>); the party's lights are the client's (<see cref="FurconStage"/>), from the programme and the shared clock.
 /// </summary>
 public partial class FurconService
 {
@@ -52,11 +52,13 @@ public partial class FurconService
     private ContestRun? _contest;
     private bool _contestSpooky;
     private int _rounds;
+    private double _showSeen;
+    private bool _contestExtra, _showExtra;   // a round, a show an admin started out of its time: no prizes, no stamp (FurconService.Admin.cs)
     private readonly HashSet<string> _entered = new(StringComparer.Ordinal);
     private double _showStart;
     private bool _showWatching;
     private int _shows;
-    private readonly Dictionary<long, int> _watched = [];
+    private readonly Dictionary<long, double> _watched = [];
 
     /// <summary>Authority: the contest rounds finished (checks).</summary>
     public int RoundsFinished { get; private set; }
@@ -123,16 +125,19 @@ public partial class FurconService
         if (BodyOf?.Invoke(peer) is not { } body || !GodotObject.IsInstanceValid(body)) return "No one there.";
         if (BallroomOf(peer) == null) return "Come into the ballroom to sign up.";
         string key = $"{peer}|{item?.Key ?? "late"}";
-        if (_entered.Contains(key)) return "You have entered this contest.";
+        bool extra = _contest is { Phase: not ContestPhase.Closed } ? _contestExtra : _overrides.IsForced(StageEvent.Contest);
+        if (!extra && _entered.Contains(key)) return "You have entered this contest.";
         if (_contest == null || _contest.Phase == ContestPhase.Closed)
         {
             _contest = new ContestRun(State.Day * 101 + ++_rounds);
             _contestSpooky = ContestRules.Spooky(State.Now);
+            _contestExtra = extra;
         }
         string name = _adventure.NameOf?.Invoke(peer) is { Length: > 0 } n ? n : IsBotPeer(peer) ? "Guest" : $"Guest {peer}";
         string? why = _contest.SignUp(peer, name, IsBotPeer(peer), !string.IsNullOrEmpty(body.FursuitCode), SharedNow());
         if (why != null) return why;
-        _entered.Add(key);
+        if (!extra) _entered.Add(key);
+        else if (!IsBotPeer(peer)) Say(peer, "You are on the list. This is an extra round: places, but no prizes.");
         GD.Print($"[furcon] contest: {name} (peer {peer}) signs up ({_contest.Contestants.Count} on the list)");
         SendContest();
         return null;
@@ -160,6 +165,8 @@ public partial class FurconService
         double now = SharedNow();
         ContestStep(now);
         ShowStep(now);
+        MusicStep(now);
+        SongStep();
     }
 
     private void ContestStep(double now)
@@ -173,7 +180,14 @@ public partial class FurconService
             bool onStage = BallroomOf(dancer.Peer) is { } r && r.Geo.OnStage(r.At.Local.X, r.At.Local.Z);
             _contest.Sample(onStage && body.DanceId != 0, body.DanceId, now);
         }
-        switch (_contest.Update(now))
+        Contested(_contest.Update(now));
+    }
+
+    /// <summary>Authority: what a step of the round (the clock's or an admin's) changed, told to everyone.</summary>
+    private void Contested(ContestEvent e)
+    {
+        if (_contest == null) return;
+        switch (e)
         {
             case ContestEvent.TurnStarted:
                 GD.Print($"[furcon] contest: {_contest.Current!.Name} dances ({_contest.Turn + 1}/{_contest.Contestants.Count})");
@@ -193,6 +207,7 @@ public partial class FurconService
     private void Pay(ContestRun run)
     {
         RoundsFinished++;
+        if (_contestExtra) { GD.Print($"[furcon] contest: an extra round is over ({run.Contestants.Count} on the list), no prizes"); return; }
         foreach (var c in run.Ranking())
         {
             int prize = ContestRun.Prize(c, _contestSpooky);
@@ -219,6 +234,9 @@ public partial class FurconService
         _showWatching = false;
         _showStart = 0;
         if (had) { SendContest(); SendShow(); }
+        bool played = _music.Song >= 0;
+        _music.Clear();
+        if (played) SendSong();
     }
 
     // ---- the puppet show (authority) ----------------------------------------------------------------
@@ -227,6 +245,9 @@ public partial class FurconService
     {
         bool item = State.Now.Any(i => i.Activity == FurconActivity.PuppetShow);
         double end = _showStart + PuppetTimeline.Duration;
+        // the show's own seconds, not the steps: an overloaded server steps less than once a second of the shared clock, and nobody had watched enough (#2342)
+        double since = Math.Clamp(now - _showSeen, 0, 5);
+        _showSeen = now;
         if (_showStart != 0 && now >= end)
         {
             if (_showWatching) FinishShow();
@@ -236,12 +257,7 @@ public partial class FurconService
         bool audience = item && _adventure.Peers.ToArray().Any(p => p > 0 && _adventure.Active(p) && BallroomOf(p) != null);
         if (audience && (_showStart == 0 || now >= end + ShowBreak))
         {
-            _showStart = now + (_shows == 0 ? ShowLead : ShowLead / 3);
-            _shows++;
-            _watched.Clear();
-            _showWatching = true;
-            GD.Print($"[furcon] puppet show #{_shows} starts in {_showStart - now:0} s");
-            SendShow();
+            BeginShow(now);
         }
         else if (_showStart != 0 && !item && now >= end + ShowBreak)
         {
@@ -250,16 +266,29 @@ public partial class FurconService
         }
         if (_showWatching && now >= _showStart && now < end)
             foreach (long peer in _adventure.Peers.ToArray())
-                if (peer > 0 && _adventure.Active(peer) && BallroomOf(peer) != null) _watched[peer] = _watched.GetValueOrDefault(peer) + 1;
+                if (peer > 0 && _adventure.Active(peer) && BallroomOf(peer) != null) _watched[peer] = _watched.GetValueOrDefault(peer) + since;
+    }
+
+    private void BeginShow(double now)
+    {
+        _showStart = now + (_shows == 0 ? ShowLead : ShowLead / 3);
+        _shows++;
+        _watched.Clear();
+        _showWatching = true;
+        _showExtra = _overrides.IsForced(StageEvent.Show);
+        GD.Print($"[furcon] puppet show #{_shows} starts in {_showStart - now:0} s");
+        SendShow();
     }
 
     private void FinishShow()
     {
         ShowsFinished++;
+        if (_showExtra) { _watched.Clear(); return; }
         int need = (int)(PuppetTimeline.Duration * PuppetTimeline.WatchedShare);
         foreach (var (peer, seconds) in _watched)
         {
-            if (seconds < need || !_stamped.Add($"{peer}|show|{State.Day}")) continue;
+            if (seconds < need) { GD.Print(FormattableString.Invariant($"[furcon] peer {peer} watched {seconds:F0} s of the show, {need} for the stamp")); continue; }
+            if (!_stamped.Add($"{peer}|show|{State.Day}")) continue;
             int got = _festivals.Award(peer, FurconBrand.Id, ShowBatzen, "show", FestivalCatalog.FurconShowGame);
             ShowStamps++;
             GD.Print($"[furcon] show stamp for peer {peer}: +{got}");
@@ -269,7 +298,7 @@ public partial class FurconService
     }
 
     /// <summary>Authority: seconds a peer has watched the running show from the ballroom (checks).</summary>
-    public int WatchedOf(long peer) => _watched.GetValueOrDefault(peer);
+    public int WatchedOf(long peer) => (int)_watched.GetValueOrDefault(peer);
 
     // ---- wire (protocol 119) -------------------------------------------------------------------------
 

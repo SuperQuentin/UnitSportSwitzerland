@@ -46,7 +46,7 @@ public sealed class FurconBrain : IBotBrain
     private double _nextEmote, _emoteOff, _cheerAt = double.NaN;
     private int _cheerTurn = -1;
     private long _meetId;
-    private double _lastAte;
+    private double _lastAte, _lookAt = double.PositiveInfinity;
     private string _status = "";
 
     /// <summary>Longest a bot walks to an errand before it gives up and picks another, s.</summary>
@@ -69,6 +69,11 @@ public sealed class FurconBrain : IBotBrain
 
     public string Status => _status;
 
+    private BotErrand? _given;
+
+    /// <summary>Checks: its next errand, begun at once (the rare ones would be waited for).</summary>
+    internal void Give(BotErrand errand) => _given = errand;
+
     /// <summary>The door its visit goes in by (logs).</summary>
     public string? VisitDoor => _visit?.Door;
 
@@ -83,6 +88,14 @@ public sealed class FurconBrain : IBotBrain
         Leaving = true;
         EndErrand();
         _dest = null;
+    }
+
+    /// <summary>An admin started or ended an event (#2342): it looks at what is on again within a few seconds, not all at once. On the walk, at a meal or in a contest round it finishes first.</summary>
+    internal void LookAgain(double now)
+    {
+        _done.RemoveWhere(k => k.StartsWith("contest|", StringComparison.Ordinal));   // a round thrown away or an extra one: it may enter again
+        if (Leaving || _errand.Kind is BotErrandKind.Walk or BotErrandKind.Meal or BotErrandKind.Contest) return;
+        _lookAt = now + 1 + _rng.NextDouble() * 7;
     }
 
     /// <summary>The crowd is to grow again: it stays.</summary>
@@ -103,7 +116,7 @@ public sealed class FurconBrain : IBotBrain
         var body = bot.Body;
         if (!_bot.Alive || body.Eliminated || body.KnockedOut) { bot.Intent = BotIntent.Stand; return 1; }
         if (Leaving) return GoHome(bot, now, bot.World.Space);
-        if (_errand.Place.Length == 0 && _errand.Kind != BotErrandKind.Meet || now - _startedAt > _errand.Seconds + TravelLimit || ErrandOver(now))
+        if (_errand.Place.Length == 0 && _errand.Kind != BotErrandKind.Meet || now - _startedAt > _errand.Seconds + TravelLimit || ErrandOver(now) || _given != null)
             NewErrand(now);
         if (!body.Sitting) bot.Intent = BotIntent.Stand;
         double wait = Run(bot, now, bot.World.Space);
@@ -111,7 +124,7 @@ public sealed class FurconBrain : IBotBrain
         return wait;
     }
 
-    private bool ErrandOver(double now) => GaveUp(now)
+    private bool ErrandOver(double now) => GaveUp(now) || now >= _lookAt
         || !double.IsNaN(_arrivedAt) && now - _arrivedAt >= _errand.Seconds * (0.75 + 0.5 * ((_round * 37 + _n) % 10) / 10.0) && _errand.Kind is not (BotErrandKind.Walk or BotErrandKind.Contest);
 
     /// <summary>Home is the hidden spot the crowd arrives at: the terrace or the station square, by the bot's number.</summary>
@@ -130,10 +143,12 @@ public sealed class FurconBrain : IBotBrain
         foreach (var (door, until) in _badDoors) if (until > now) _tried.Add(door);
         _round++;
         var ctx = new ErrandContext(_svc.NowItems(), _svc.State.Halloween, _svc.HourNow, _n, _round, _suit, _svc.HeatOf(_bot.Id), _done,
-            _svc.OpenMeetIds(_bot.Id), _svc.BotContestEntries());
-        _errand = FurconBotRules.ErrandFor(ctx);
+            _svc.OpenMeetIds(_bot.Id), _svc.BotContestEntries(), _svc.MusicStopped);
+        _errand = _given ?? FurconBotRules.ErrandFor(ctx);
+        _given = null;
         if (_errand.Key.Length > 0) _done.Add(_errand.Key);
         _startedAt = now;
+        _lookAt = double.PositiveInfinity;
         _arrivedAt = double.NaN;
         _stage = 0;
         _dest = null;
@@ -161,6 +176,7 @@ public sealed class FurconBrain : IBotBrain
             case BotErrandKind.Rest: return Stand(bot, now, space, _errand.Place, 3.5f, false);
             case BotErrandKind.Dance: return Dance(bot, now, space);
             case BotErrandKind.Drink: return Drink(bot, now, space);
+            case BotErrandKind.Song: return AskSong(bot, now, space);
             case BotErrandKind.Browse: return Browse(bot, now, space);
             case BotErrandKind.Meet: return Meet(bot, now, space);
             case BotErrandKind.Lounge: return Sit(bot, now, space, RoomType.FurLounge, true, e => _svc.HeatOf(bot.Id) < 0.08f);
@@ -434,6 +450,7 @@ public sealed class FurconBrain : IBotBrain
 
     private double Dance(Bot bot, double now, PhysicsDirectSpaceState3D space)
     {
+        if (!PartyRules.PartyOn(_svc.State.Now)) return EndNow(now);   // the party is over: it finds something else to do
         if (double.IsNaN(_arrivedAt))
         {
             if (!Travel(bot, DanceDest(), now, space)) return GaveUp(now) ? 0.2 : 0.25;
@@ -446,11 +463,55 @@ public sealed class FurconBrain : IBotBrain
             var to = fr.Dir(new Vector2(tx, tz) - fr.Plan(bot.Body.GlobalPosition));
             if (to.LengthSquared() > 0.25f) bot.Intent.FaceYaw = YawOf(to) + FurconBotRules.DanceTurn(_n);
         }
+        // it dances to a song and to nothing else (playtest of 22 Dec 2026, note 6): in a silent room it stands and waits
+        if (_svc.SongId < 0)
+        {
+            if (bot.Body.DanceId != 0) bot.Body.DanceId = 0;
+            _nextEmote = now + _rng.NextDouble() * 2;
+            return 0.5;
+        }
         if (now >= _nextEmote)
         {
             int pick = FurconBotRules.DanceEmotes[(_n + _round + (int)(now / 20)) % FurconBotRules.DanceEmotes.Length];
             bot.Body.DanceId = FootPlayer.EmoteDanceBase + pick;
             _nextEmote = now + 14 + _rng.NextDouble() * 12;
+        }
+        return 1;
+    }
+
+    // ---- a song from the DJ ---------------------------------------------------------------------------------
+
+    private Dest BoothDest() => new()
+    {
+        Id = $"dj|{_round}",
+        Building = BuildingType.ConHotel,
+        Plan = ConPlaces.BoothFront,
+        World = b => Frame(b) is { } f && ConPlaces.BoothFront(f.Layout) is { } p ? f.World(p.Floor, p.X, p.Z) : GroundSpot(b, FurconPlace.Ballroom, 2f),
+        Arrive = 0.8f,
+    };
+
+    private double _songAt;
+
+    /// <summary>Asks for a song as a visitor does: the DJ's yes to try, the paws, the taps sent when the song is through.</summary>
+    private double AskSong(Bot bot, double now, PhysicsDirectSpaceState3D space)
+    {
+        if (double.IsNaN(_arrivedAt))
+        {
+            if (!Travel(bot, BoothDest(), now, space)) return GaveUp(now) ? 0.2 : 0.25;
+            Arrived(now);
+        }
+        if (_stage == 1 && _svc.MusicStopped) _stage = 3;   // an admin turned the music off on its way here: nothing to ask
+        else if (_stage == 1)
+        {
+            string? why = _svc.ServeSongAsk(bot.Id, _svc.BotSong(_n));
+            GD.Print($"[furcon] bot {bot.Profile.Name} asks the DJ for a song: {why ?? "may play"}");
+            _songAt = now;
+            _stage = why == null ? 2 : 3;
+        }
+        else if (_stage == 2 && (_svc.AuditionOf(bot.Id) is not { } song || now - _songAt > song.Seconds + 0.5))
+        {
+            if (_svc.AuditionOf(bot.Id) is { } done && _svc.ServeSongTaps(bot.Id, Fasnacht.GuggenWire.Encode(SongRules.BotTaps(done, _rng)))) _svc.Acted("song");
+            _stage = 3;
         }
         return 1;
     }
@@ -754,7 +815,7 @@ public sealed class FurconBrain : IBotBrain
             if (myTurn)
             {
                 _stage = 3;
-                if (now >= _nextEmote)
+                if (now >= _nextEmote && _svc.SongId >= 0)
                 {
                     // three different moves a turn (the style's variety), always on the stage's apron
                     int pick = FurconBotRules.DanceEmotes[(_n + (int)(now / 12)) % FurconBotRules.DanceEmotes.Length];

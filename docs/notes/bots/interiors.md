@@ -107,6 +107,8 @@ of game time while the programme goes round; fails on a bot inside that keeps wi
 
 - Upper floors and cellars as goals: the surface goes there by the stairs (checked for every room of both convention buildings, `--furconinside --real`), but a visit picks ground-floor rooms. Lifts no.
 - Inner doors: the server's interior has no leaves, so a bot walks through a shut flat or washroom door; nav takes
-  every doorway as open.
+  every doorway as open. In a building with room doors (`terrain/room-doors`, the convention's hotel) it opens them instead: `BotVisit` asks
+  `InteriorManager.BotRoomDoor` before each step along its way, which opens the shut door the next 2.6 m go through and has the bot stand clear of the leaf until it has swung
+  (time that does not count as no headway).
 - Earth leaves' buildings (stand-in tiles) are not found by `BotDoorsNear`.
 - Chairs, loot, venues: the seams are there (`bot-capability-map`); no brain uses them yet.

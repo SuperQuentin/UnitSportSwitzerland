@@ -15,6 +15,12 @@ At an airport of the round world (London's YXU once its leaves are published, or
 - [ ] Headset, at night: the points of light are the same size in both eyes and do not swim when the head turns; signs are read at about 60 m
 - [ ] The windsock turns and lifts with the wind the gliders feel; walk into a floodlight mast → solid
 
+## Digitigrade fursuit legs (branch `feat/2342-legs`, [#2342](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2342), playtest note at 784 s)
+
+- [ ] In the fox suit in third person, stand, walk, run, dance and sit → the legs read as a digitigrade suit's (knee forward, hock back, big paw), one smooth shape, the dark socks run down over the paws with a soft edge
+- [ ] Climb stairs, crouch, ride a bike and a motorbike → no fold or spike at the knee, the paws stay on the leg and the ground
+- [ ] The Fursuit tab, Digitigrade: drag the padding and paw size sliders end to end → the leg goes from nearly straight to a strong hock, the paw stays flat on the floor
+
 ## What E reaches: walls and aim; a saved radio (branch `feat/2342-aim`, [#2342](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2342) playtest notes 5, 6, 8)
 
 At the furcon (`--festival test --date 2027-10-28`), in the hotel, in a window:
@@ -2225,7 +2231,9 @@ The London leaves rebuilt with #2242 (`--cube-roads --cube-osm ...`, then `--cub
 - [ ] The hotel's ground floor has the lobby with the con desk, a dining hall of long tables with a kitchen behind it, the ballroom with its raised stage, the bar, a lounge and the dealers' hall; the stairs work and every room has a doorway.
 - [ ] In a fursuit in the sun the "Suit:" line top left warms from cool to hot over minutes; dancing is faster; sitting on a lounge sofa by a standing fan cools it (the fan's blades turn) and a few sparkles show while cool; the first long rest in the lounge gives the stamp toast.
 - [ ] Sitting at a dining table in a meal window gives the meal (the stamina buff); on Halloween the dinner is pumpkin soup and pumpkins and cobwebs show in the lounges and hall.
-- [ ] At the bar counter in a bar window: E orders the drink picked, Use (mouse button, pad RB) steps through the list (alcohol-free first); a second order within 20 minutes is refused.
+- [ ] The bar at the real hotel in a bar window (Friday 22:30): a marmot in a teal polo stands behind the counter, comes to your side of it and is not hidden by your own suit; E talks to him, the wheel picks in the menu at the right (neither the hotbar nor the zoom moves), E orders, he pours and slides the glass over. Is he cute enough, are his moves natural, is the menu easy to read?
+- [ ] The same on a pad (D-pad up / down, Y, B) and in VR (right stick up / down, a grip on the counter, B; the laser on the menu's rows), and with a finger on the phone (tap a row, tap it again to order).
+- [ ] A song from the DJ at the real hotel (Thursday 22:00): E at the booth, pick with the wheel, tap the paws. Do the paws meet the needle when the beat is heard on the headphones (sound card and Bluetooth delay included)? Is ten seconds fun, is 55 % fair, does the next song start cleanly with your name? Then the same on a pad, in VR (trigger) and on the phone (the Use button).
 - [ ] The hostel has dorms of 2 to 10 bunks and a common room; on a pad and in VR the same E, Y and grip reach the bar and the seats.
 - [ ] Which rooms the real footprints made (the ballroom, the dining hall's seat count, the dealers' hall's stalls) read right for the convention: send a top view.
 
@@ -2242,6 +2250,16 @@ Same flags (`--frame flat --chunks X:/UnitSportSwitzerland/terrain_chunks --at 2
 - [ ] Gamepad: the same walk on the sticks alone, doors and stairs without catching on a jamb; sit and stand up with the pad's button at a table packed with chairs.
 - [ ] VR: the corridors, the stairs and the chairs at scale 1 (no nausea on the stairs, the table top at the right height when seated, the chair beside you not inside you); grip a seat to sit; the hatch and the stall desks at a natural height.
 - [ ] The frame rate in the ballroom, the den and the dining hall with 30 bots, on the desktop, the headset and the phone.
+
+## Furcon hotel: doors between rooms (#2342, branch `feat/2342-doors`)
+
+Same flags as the rooms at their real size, `--furconbotcount 30`, in the hotel; Cartoon first, then PS1 and Realistic:
+- [ ] Walk the corridor from the ballroom to the bar with every door shut -> no room shows through a chink or over a door, and no music or voice stops dead when a door shuts
+- [ ] Open a door with E, with the pad's Y and in VR by gripping it -> the room is there from the first crack, and you walk through the pair without catching on a leaf
+- [ ] Stand by an open door a while, then in the doorway -> it shuts after some ten seconds beside it, never on you in it
+- [ ] Watch a crowd go in and out of the ballroom -> bots open the doors, none walks through a shut one, none stands stuck at it
+- [ ] With a second player: one inside, one in the corridor -> both see the same doors; third person with the camera left in the corridor shows both sides
+- [ ] The way out from the ballroom -> the exit signs read over the doors
 
 ## Furcon stage (#2342, phase 4)
 
@@ -2261,6 +2279,32 @@ The scenario `furcon-real-ballroom-party` (`tools/playtest.sh`, real tiles on `X
 - [ ] The dance floor fills most of the room: a way along the walls to the benches, the door and the stage stays clear, nothing stands on the floor, and nothing z-fights with it
 - [ ] The dancing bots face the stage (a little each their own way), on a server too (a client sees the same); none faces a wall
 - [ ] Green exit signs hang over the street doors and over the way out of the ballroom, the corridors and the other public rooms: following them from the ballroom leads out of the hotel; in the hostel too; none hangs over a door that leads deeper in
+
+## Furcon stage, after the playtest of 22 Dec 2026 (#2342, branch `feat/2342-stage`)
+
+Real tiles on `X:`, in the hotel's ballroom, `--furconbotcount 30`:
+- [ ] Party (Thursday 22:00): each beam, its pool and its light end together on the dance floor; none crosses a wall, seen from the ballroom, the corridor beside it and outside the hotel; all three styles
+- [ ] Friday 20:00: the puppet booth stands on the stage and the puppets are seen from the whole floor; come in before the show, in its middle and after it
+- [ ] Contest (Saturday 15:30): silent during sign-ups and nobody dances; each turn starts a song from its beginning, a friend hears the same second of it, and it lasts the turn
+- [ ] Before the hotel's street door: no radio is heard; the car and the worn radio still play where you turn them on
+
+## Furcon round 4 merged: what meets between the branches (#2342, branch `feat/2342-round4`)
+
+Real tiles on `X:`, in the hotel, Thursday 22:00, `--furconbotcount 30`:
+- [ ] With a list open at the bar or the DJ (keyboard arrows, pad D-pad, VR stick): the list moves, the folded phone in the hand does not, and with the list shut the phone takes them again
+- [ ] VR, at a shooting range lane: the stick still works the lane, and a list opened elsewhere takes it only while it is open
+- [ ] The bar's and the ballroom's doors shut, E on them -> the door, never the barman's or the DJ's list behind it; open, the list
+- [ ] The ballroom on a party night is dim now, walls too (the film stood behind them): is it as dark as you want? Windows, exit signs, the stage and the corridor through an open door keep their light
+
+## Furcon events page (#2342, branch `feat/2342-dashboard`)
+
+Offline on the real tiles (`X:`, `--furcon --date 2027-10-28`, `--furconbotcount 30`), then on a server with `--admin-password` and a friend who is no admin:
+- [ ] Esc › Events with the mouse, with the keyboard only, with a pad only (A presses, B goes back) and with the VR laser: every button reachable, the lists follow the focus, the text readable on the headset
+- [ ] Start the party from the page while standing in the ballroom: lights and music on at once, the bots come and dance; End: dark, silent, they leave
+- [ ] Start and end the puppet show and the contest; stop the fireworks while shells are in the air: they burn out, no more go up
+- [ ] Skip song and Queue song with real CDs: the next song is heard from its beginning by both players
+- [ ] The friend sees each event start and end, gets one short line each time and has no Events entry in the pause menu
+- [ ] "Go there" puts you before the hotel, or on the terrace for the hostel's rooms
 
 ## Furcon dealers' den and meets (#2342, phase 5)
 

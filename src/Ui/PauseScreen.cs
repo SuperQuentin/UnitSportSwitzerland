@@ -54,6 +54,8 @@ public partial class PauseScreen : Screen
         // launch, configure and join (#840): what the console does, as a page
         if (Permissions.Online) Entry(column, "Activities", () => Shell.Push(ActivitiesScreen.Create(
             Net.InviteService.Client is { IncomingCount: > 0 } ? ActivitiesScreen.Tab.Invites : ActivitiesScreen.Tab.BattleRoyale)));
+        // the convention and the occasions by hand (#2342): offline, or a server's admin
+        if (EventsScreen.Allowed && Occasions.Festivals.Furcon.FurconService.Instance != null) Entry(column, "Events", () => Shell.Push(EventsScreen.Create()));
         // the movie studio (#638): what a pad or VR player has instead of F5, and the way in
         if (Shell.World is { } world && Movie.ReplayRecorder.Instance != null)
         {

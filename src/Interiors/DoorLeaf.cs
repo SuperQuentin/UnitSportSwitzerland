@@ -116,20 +116,68 @@ public partial class DoorLeaf : Node3D
         // open, nothing walks into it, but the third-person camera's arm must not end inside it:
         // the lens sat in the leaf's thickness, a screen of brown (#388)
         var lensStop = new StaticBody3D { Name = "LensStop", CollisionLayer = CameraOnlyLayer, CollisionMask = 0 };
-        leaf._lensStop = new CollisionShape3D
+        var stop = new CollisionShape3D
         {
             Shape = new BoxShape3D { Size = new Vector3(width, height, Thickness) },
             Position = new Vector3(width / 2, height / 2, Thickness / 2),
             Disabled = true,
         };
-        lensStop.AddChild(leaf._lensStop);
+        leaf._lensStops.Add(stop);
+        lensStop.AddChild(stop);
         hinge.AddChild(lensStop);
+        return leaf;
+    }
+
+    /// <summary>The widest doorway one leaf shuts between two rooms, m; a wider one has a pair.</summary>
+    private const float SingleRoomLeaf = 1.3f;
+
+    /// <summary>How wide one leaf of a room's doorway is: how far it reaches into the room as it swings, m.</summary>
+    public static float RoomLeafWidth(float doorway) =>
+        doorway > SingleRoomLeaf ? doorway / 2 + InteriorMeshBuilder.RoomLeafLap : doorway + 2 * InteriorMeshBuilder.RoomLeafLap;
+
+    /// <summary>
+    /// A door between two rooms that hides one from the other (#2342), on a doorway frame as <see cref="Create"/>'s: one leaf, or a pair in a public
+    /// doorway. It hangs on the room's face of the wall and laps the jambs, so no chink of a room that is not drawn shows. Solid only while shut.
+    /// </summary>
+    public static DoorLeaf CreateRoom(string door, Transform3D doorway, float width, float height, Material material)
+    {
+        var leaf = new DoorLeaf { Name = "Leaf_" + door, Transform = doorway, _angle = InwardAngle };
+        const float lap = InteriorMeshBuilder.RoomLeafLap;
+        // 2 mm off the wall it laps, 1 cm over the lintel (an exit sign may stand right on it)
+        float z = -InteriorGenerator.WallInset - Thickness - 0.002f, top = height + 0.01f;
+        bool pair = width > SingleRoomLeaf;
+        float across = RoomLeafWidth(width);
+        for (int i = 0; i < (pair ? 2 : 1); i++)
+        {
+            bool mirrored = i == 1;
+            // hinged on the leaf's back edge, at the wall: open, it stands square to the wall beside the opening
+            var hinge = leaf.AddHinge(new Vector3((mirrored ? 1 : -1) * (width / 2 + lap), 0, z), mirrored ? -1 : +1,
+                InteriorMeshBuilder.RoomLeaf(across, top, Thickness, mirrored), 0, material);
+            var stop = new CollisionShape3D
+            {
+                Shape = new BoxShape3D { Size = new Vector3(across, top, Thickness) },
+                Position = new Vector3((mirrored ? -1 : 1) * across / 2, top / 2, Thickness / 2),
+                Disabled = true,
+            };
+            leaf._lensStops.Add(stop);
+            var lensStop = new StaticBody3D { Name = "LensStop", CollisionLayer = CameraOnlyLayer, CollisionMask = 0 };
+            lensStop.AddChild(stop);
+            hinge.AddChild(lensStop);
+        }
+        var body = new StaticBody3D { Name = "Body" };
+        leaf._shape = new CollisionShape3D
+        {
+            Shape = new BoxShape3D { Size = new Vector3(width + 2 * lap, top, Thickness) },
+            Position = new Vector3(0, top / 2, z + Thickness / 2),
+        };
+        body.AddChild(leaf._shape);
+        leaf.AddChild(body);
         return leaf;
     }
 
     /// <summary>A physics layer only the camera arm sweeps (<c>FootPlayer.CameraMask</c>): an open leaf.</summary>
     public const uint CameraOnlyLayer = 1u << 12;
-    private CollisionShape3D? _lensStop;
+    private readonly List<CollisionShape3D> _lensStops = new(2);
 
     /// <summary>
     /// A barn's pair, in world space on the facade doorway frame <paramref name="doorway"/>
@@ -241,7 +289,7 @@ public partial class DoorLeaf : Node3D
             foreach (var (hinge, sign) in _hinges)
                 hinge.Rotation = new Vector3(0, sign * s * _angle, 0);
         if (_shape != null) _shape.Disabled = swing > 0.02f;
-        if (_lensStop != null) _lensStop.Disabled = swing <= 0.02f;
+        foreach (var stop in _lensStops) stop.Disabled = swing <= 0.02f;
         // from the first moment it opens, the portal behind shows the real pair swinging
         if (Shutter) Visible = swing <= 0f;
     }

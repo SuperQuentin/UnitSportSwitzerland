@@ -150,9 +150,11 @@ internal sealed class XrPad
         bool left = Hysteresis(!wide || vertical ? 0f : -r.X, ref _dpadLeftWas);
         bool right = Hysteresis(!wide || vertical ? 0f : r.X, ref _dpadRightWas);
         Button(JoyButton.DpadUp, up);
-        Button(JoyButton.DpadDown, wide && down);
+        // a list open beside the view (#2342) is stepped by the stick both ways: down is D-pad down then, not the next item
+        bool list = Ui.SidePicker.AnyOpen;
+        Button(JoyButton.DpadDown, (wide || list) && down);
         Button(JoyButton.DpadLeft, left);
-        Button(JoyButton.DpadRight, shoulders && !lane ? down : right);
+        Button(JoyButton.DpadRight, shoulders && !lane ? down && !list : right);
 
         // --- R3: a tap is the view switch; a hold belongs to the rig's recentre ---
         bool r3 = _right.IsButtonPressed(XrPad.Inputs.PrimaryClick);
@@ -223,7 +225,7 @@ internal sealed class XrPad
             JoyButton.RightStick => XrControl.RightStickClick,
             JoyButton.DpadUp => XrControl.RightStickUp,
             JoyButton.DpadRight => TriggersAsShoulders && !ShootingRange.RangeSession.Held ? XrControl.RightStickDown : XrControl.RightStickRight,
-            JoyButton.DpadDown when !TriggersAsShoulders || ShootingRange.RangeSession.Held => XrControl.RightStickDown,
+            JoyButton.DpadDown when !TriggersAsShoulders || ShootingRange.RangeSession.Held || Ui.SidePicker.AnyOpen => XrControl.RightStickDown,
             JoyButton.DpadLeft when !TriggersAsShoulders || ShootingRange.RangeSession.Held => XrControl.RightStickLeft,
             JoyButton.Start => XrControl.Menu,
             JoyButton.Back => XrControl.MenuHold,

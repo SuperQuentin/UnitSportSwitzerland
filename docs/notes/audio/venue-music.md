@@ -16,7 +16,8 @@ ffmpeg or internet), they play tracker modules on our own player, also the same 
   venue's door, a hand out from the wall (`AtDoor`, `DoorOut`, beside its neon sign in `VenueSigns`), volume 0.2:
   the street hears it clearly at the door and dulled with distance, within some 22 m. It stood 0.5 m inside the
   door at 0.12 until #1386: `Hearing` then took the building's wall too (10 dB and the highs over 700 Hz), and a
-  playtest found it "extremely muffled". No auditorium or kitchen plays anything.
+  playtest found it "extremely muffled". No auditorium or kitchen plays anything, nor does a door of the furry convention's
+  hotel (a restaurant in the data, #2342): its rooms are the convention's and have no radio.
 - **Which station** (`StationFor`, by venue kind or room kind; ids in `Stations`): bowling One FM,
   arcade SRF Virus, cinema lobby Radio Swiss Pop, a Beiz the first channel in its place's language (SRF 1, La 1ère,
   Rete Uno, and Radio Paradise where the street speaks English: `PlaceRules.LanguageAt`, the place's rules profile, #2403;
