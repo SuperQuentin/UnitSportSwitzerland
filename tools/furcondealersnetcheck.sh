@@ -12,6 +12,7 @@ RESULT=ok
 DATE="--date 2027-10-28 --festival test --festivalhour 15"
 CLIENT="--systems network,physics,ui,occasions,adventure $DATE"
 tc_server 600 120 "$OUT/furcondealers_server.log" --server --port $PORT $WORLD --systems network,adventure,occasions,sky $DATE --furcondealersroom --nofurconbots
+rm -f "$OUT/furcondealers_A.log" "$OUT/furcondealers_B.log"   # else the wait below reads the last run's line
 A_UD="$OUT/userdata_furcondealers_A"; rm -rf "$A_UD"; mkdir -p "$A_UD"
 B_UD="$OUT/userdata_furcondealers_B"; rm -rf "$B_UD"; mkdir -p "$B_UD"
 ( tc_userdata "$A_UD"; tc_client 480 "$OUT/furcondealers_A.log" --connect 127.0.0.1:$PORT --name Mira --furcondealersnet A $WORLD $CLIENT ) &

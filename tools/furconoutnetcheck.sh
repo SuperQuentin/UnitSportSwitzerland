@@ -11,6 +11,7 @@ CLIENT="--systems network,physics,ui,occasions,adventure $DATE"
 RESULT=ok
 
 tc_server 600 120 "$OUT/furconoutnet_server.log" --server --port $PORT $WORLD --systems network,adventure,occasions,sky $DATE --nofurconbots
+rm -f "$OUT/furconoutnet_A.log" "$OUT/furconoutnet_B.log"   # else the wait below reads the last run's line
 A_UD="$OUT/userdata_furconoutnet_A"; rm -rf "$A_UD"; mkdir -p "$A_UD"
 B_UD="$OUT/userdata_furconoutnet_B"; rm -rf "$B_UD"; mkdir -p "$B_UD"
 ( tc_userdata "$A_UD"; tc_client 480 "$OUT/furconoutnet_A.log" --connect 127.0.0.1:$PORT --name Wet --furconoutnet A $WORLD $CLIENT ) &
