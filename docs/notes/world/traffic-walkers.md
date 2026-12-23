@@ -47,6 +47,13 @@ Files: `World/LaneGraph.Walkers.cs` (the graph), `World/Traffic.Walkers.cs` (the
   grass before it, `RoadStreetSection.For`'s bands), at kerb height. A side with no sidewalk but a separated path (`HasTrack`):
   the path's middle (walkers share it with riders). `Class` stays the road's class (spawn weight 1).
 - **Paths**: TLM `Path` (weight 0.4) and `Track` (0.1) centrelines.
+- **Village lanes** (#2620, `LaneWalkway`): each side of a local street (Road, Minor, Lane, ground level) with no sidewalk and
+  no path, where S1's class at its middle is Village, MountainVillage or Hamlet: a walkway 0.45 m in from the tarmac's edge, on
+  the tarmac (clear of the house and garden walls, hedges and fences beside it), points every 2 m, stretches whose point or edge
+  lies in a building footprint left out (`BuildingFootprints`, from the same buildings files as the settlement map), runs under
+  4 m dropped. Spawn weight 0.3. A loose end ties first to another lane walkway within 12 m over the junction's tarmac (the tie
+  is on the lane too), then as any stray end. Unmarked crossings, verge stubs and lit lines tie to lane walkways as to
+  sidewalks. Tagged `LaneGraph.LaneWalkOf(edge)` (its outer side). Only where a settlement map was read: none on earth leaves.
 - **Lit crossings**: each lit junction's `CPAR` walker lines (`SignalSite.Lines`, `Mover == Walker`), each with its pedestrian
   group; a two-stage crossing's halves (#1030) are two lines and two groups, joined across their island by an island link
   (`WalkCrossing.Island`). A walker line runs on past the sidewalk over the paths beside it: each end is cut back to where the line
@@ -77,9 +84,17 @@ Files: `World/LaneGraph.Walkers.cs` (the graph), `World/Traffic.Walkers.cs` (the
   walker code.
 - Its line across the walkway: a little right of the middle, spread by its habit over the width, eased at 0.6 m/s.
 
+- **Village lanes** (#2620, `Traffic.LaneWalkers.cs`): a lane walker with a car coming at it within 16 m (from ahead or
+  behind, until its tail is past) steps out to the tarmac's edge (its side at the edge, never past it: a wall may stand
+  there) and stands. A car meeting one either way within 30 m moves over to pass with 1 m between the bodies (0.4 m past one
+  standing aside), at most 20 km/h (10 past one aside), crawling while not yet over; over the centreline only with no car
+  coming the other way within 45 m, else at most its left side on the centreline. With no such room it waits 3 m short. The
+  rule is in `StepCar` and `StepWalker`, so it is the same in every traffic that has walkers (a server sim has none until
+  server traffic P4). Cars may pull left (a negative `Pull`) only for this.
+
 ## Check
 
-`--trafficcheck --mover walker [--at E,N] [--walkers-near N]`: every 5 s a `walkers:` line (live, waiting, onto lit crossings,
+`--trafficcheck --mover walker [--at E,N] [--walkers-near N]`: every 5 s a `walkers:` line (village lanes: walkers on them, cars that moved over, walkers that stood aside, car-seconds waiting and the longest wait, seconds side by side under 0.15 m; fails past a 20 s wait or 2 s under 0.15 m; live, waiting, onto lit crossings,
 on red, on the clearance amber, waits at a red kerb / on an island / at a zebra, zebras crossed, car-seconds stood for zebras,
 unmarked crossed and waits for a gap, car-seconds at turns for walkers). With `--at` it also spawns walkers within 60 m of it (2 a second). Fails on a step onto a lit crossing at
 red. A walker cleared on green may reach the crossing in the pedestrian group's clearance amber (counted apart: the lights run

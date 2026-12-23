@@ -81,10 +81,9 @@ public class AircraftTrackTests
     [Fact]
     public void Cards_are_read_back()
     {
-        AircraftCard[] cards = [new(1, 1, "A320", "SWR", "SWR12A"), new(2, 0.66f, "CRJ2", "JZA", "JZA\t7")];
+        AircraftCard[] cards = [new(1, "A20N", "SWR", "SWR12A"), new(2, "CRJ2", "", "XYZ\t7")];
         var got = AircraftWire.ReadCards(AircraftWire.WriteCards(cards));
         Assert.Equal(cards[0], got[0]);
-        Assert.Equal("JZA 7", got[1].Callsign);
-        Assert.Equal(0.66f, got[1].Scale);
+        Assert.Equal(cards[1] with { Callsign = "XYZ 7" }, got[1]);
     }
 }

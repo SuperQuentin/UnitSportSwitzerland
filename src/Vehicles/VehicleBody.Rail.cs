@@ -1,4 +1,3 @@
-using System.Globalization;
 using Godot;
 using UnitSport.Player;
 
@@ -11,7 +10,7 @@ namespace UnitSport.Vehicles;
 /// </summary>
 public partial class VehicleBody
 {
-    /// <summary>What air traffic's bodies are called: this, the airport's code, the aircraft's number, the tail's colour (rrggbb).</summary>
+    /// <summary>What air traffic's bodies are called: this, the airport's code, the aircraft's number, its airline's colours (<c>AirlineSchemes.CodeOf</c>, may be empty).</summary>
     public const string RailPrefix = "veh_air_";
 
     /// <summary>One of air traffic's; known from its name, on every peer from the start.</summary>
@@ -24,11 +23,9 @@ public partial class VehicleBody
     /// <summary>What an aircraft on rails does with its parts: gear 0..1, flap setting, spoilers 0..1, spool 0..1.</summary>
     public readonly record struct RailParts(float Gear, int Flaps, float Spoilers, float Spool, bool Engines, bool Reverse, bool Airborne, Avatar.AirlinerLights Lights);
 
-    /// <summary>The colour of the tail in the name of an aircraft on rails; null for any other.</summary>
-    public static Color? RailTail(string name) =>
-        name.StartsWith(RailPrefix, System.StringComparison.Ordinal) && name.LastIndexOf('_') is var at && name.Length == at + 7
-        && int.TryParse(name.AsSpan(at + 1), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out int rgb)
-            ? new Color((rgb >> 16 & 255) / 255f, (rgb >> 8 & 255) / 255f, (rgb & 255) / 255f) : null;
+    /// <summary>Whose colours the name of an aircraft on rails says (#2637); null for any other body.</summary>
+    public static Airports.Fleet.AirlineScheme? RailScheme(string name) =>
+        name.StartsWith(RailPrefix, System.StringComparison.Ordinal) ? Airports.Fleet.AirlineSchemes.For(name[(name.LastIndexOf('_') + 1)..]) : null;
 
     /// <summary>Every peer, each physics step: it is at <paramref name="position"/> (the ground between its main wheels), turned to <paramref name="attitude"/>.</summary>
     public void RailMove(Vector3 position, Basis attitude, Vector3 velocity, in RailParts parts)

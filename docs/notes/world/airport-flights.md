@@ -7,6 +7,7 @@ Phase 3 of `docs/plans/airports.md`: which flights an airport has now, from real
   `Scheduled`, `Blocks` (real on/off blocks), `Runway`, `Stand`, `Gate`, `Desks`, `Belt`, `Turn` (the same aircraft's other
   flight), `StatusAt(now)`, `EstimatedAt(now)` (a delay is not known from the start) and `At(FlightEventKind)`. **Never keep a delay or a
   status: ask again with the new `Now`.** Never compare `Now` with the machine's clock: under the game's clock it is another time.
+  An online client's `Book` is **null until the server's clock has come**: before that it would be a book of another time.
 - **Pure.** The book is a function of its packs, site, clock and the time asked for; nothing is replicated per flight. The server owns
   the clock (`FlightClock`) and the live packs, sends both to each peer (`AirportFlights.SendTo`, RPCs `Clock` and `Live`), and each
   peer works out the rest. The live pack goes with its pins, the stands of the aircraft parked when it arrived.

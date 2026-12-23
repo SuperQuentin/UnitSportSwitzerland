@@ -21,8 +21,8 @@ public sealed partial class RailPlanner(AirfieldMap map)
     /// <summary>A go-around climbs to this and joins the approach this far out, m.</summary>
     private const double Circuit = 450, CircuitWide = 4600;
 
-    private readonly Dictionary<(string Stand, double Scale, int Runway, bool A), Rail?> _out = [];
-    private readonly Dictionary<(string Stand, double Scale, int Runway, bool A), List<Rail>> _in = [];
+    private readonly Dictionary<(string Stand, string Frame, int Runway, bool A), Rail?> _out = [];
+    private readonly Dictionary<(string Stand, string Frame, int Runway, bool A), List<Rail>> _in = [];
 
     private static double Rad(double d) => RailBuilder.Rad(d);
 
@@ -31,7 +31,7 @@ public sealed partial class RailPlanner(AirfieldMap map)
     /// <summary>Every way of landing over an end and reaching a stand, the quickest first; empty when there is none.</summary>
     public IReadOnlyList<Rail> Arrivals(AirFrame frame, int runway, RunwayEnd end, SiteStand stand)
     {
-        var key = (stand.Id, frame.Scale, runway, end == map.Runways[runway].A);
+        var key = (stand.Id, frame.Name, runway, end == map.Runways[runway].A);
         if (_in.TryGetValue(key, out var had)) return had;
         var r = map.Runways[runway];
         var far = AirfieldMap.Other(r, end);
@@ -227,7 +227,7 @@ public sealed partial class RailPlanner(AirfieldMap map)
     /// <summary>The rail from a stand to the climb from a runway end; null when there is no way.</summary>
     public Rail? Departure(AirFrame frame, SiteStand stand, int runway, RunwayEnd end)
     {
-        var key = (stand.Id, frame.Scale, runway, end == map.Runways[runway].A);
+        var key = (stand.Id, frame.Name, runway, end == map.Runways[runway].A);
         if (_out.TryGetValue(key, out var had)) return had;
         return _out[key] = Leaving(frame, stand, runway, end);
     }
