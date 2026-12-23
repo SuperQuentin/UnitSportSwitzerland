@@ -118,6 +118,18 @@ public class TerminalPlaceTests
     }
 
     [Fact]
+    public async Task ACourseGivesItsNetworkAsAFileWould()
+    {
+        // a file rounds to the centimetre: a server planning from the course and a client from what it was sent must plan the same
+        var source = FixtureChunkSource.Create("airport", 2583410, 1113185, earth: true)!;
+        var own = Assert.Single(await source.LoadAirportSitesAsync());
+        var sent = Assert.Single(AirportSitePack.FromBytes(AirportSitePack.ToBytes([own])));
+        ulong Plan(AirportSite s) => TerminalPlanner.Plan(Assert.Single(TerminalPlace.Of(s)).Input, out _)!.Fingerprint();
+        Assert.Equal(Plan(sent), Plan(own));
+        Assert.Equal(sent.Stands.Select(s => s.At), own.Stands.Select(s => s.At));
+    }
+
+    [Fact]
     public void TheMadeUpAirportOfTheNetCheckHasATerminal()
     {
         var site = AirportSite.FromJson(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "fixtures", "airports", "airport_site_TSTA.json")));

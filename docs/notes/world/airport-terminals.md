@@ -62,6 +62,8 @@ tickets and who may pass (9).
   stands until the new plan is ready, then goes with the ground it had laid. What is kept per terminal is keyed by the
   `TerminalPlace` or the plan, never by the name: two networks have the same names. `--terminallate SECONDS` holds back
   this copy's own networks.
+- **A network is planned as its file gives it**: `SitePointConverter` rounds to the centimetre, so one built in memory and the same
+  one sent plan two terminals. `FixtureChunkSource` hands out the read-back copy; anything else that makes a network must too.
 
 ## The building
 
