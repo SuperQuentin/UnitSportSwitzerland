@@ -31,6 +31,9 @@ public partial class FurconSongProbe : FurconHotelProbe
     private static FurconDj Dj => FurconDj.Instance!;
     private double _shift, _waited;
 
+    /// <summary>The highlighted row's song, as drawn.</summary>
+    private static string Row => Dj.Menu.Text.Split('\n').FirstOrDefault(l => l.StartsWith('>'))?[2..].Split("  ")[0] ?? "";
+
     /// <summary>The DJ's waits only, <paramref name="seconds"/> on.</summary>
     private async Task Later(double seconds)
     {
@@ -63,6 +66,17 @@ public partial class FurconSongProbe : FurconHotelProbe
         while (Dj.Picked?.Id != First + 3 && Dj.Menu.Selected < 20) { int was = Dj.Menu.Selected; await Wheel(MouseButton.WheelDown); if (Dj.Menu.Selected == was) break; }
         Expect(Dj.Picked?.Title == "Marmot Shuffle" && Prompt().Contains("Ask for Marmot Shuffle"), $"the wheel picks ({Prompt()})");
         Expect(_items.Inventory.Selected == slot, "and the hotbar stays");
+        // the row and the words on the screen are one song, in the very frame of the notch
+        for (int i = 0; i < 6; i++)
+        {
+            Now(new InputEventMouseButton { ButtonIndex = i % 2 == 0 ? MouseButton.WheelUp : MouseButton.WheelDown, Pressed = true });
+            Expect(Row == Dj.Picked?.Title && Shown.Contains($"Ask for {Row}"), $"notch {i + 1}: the row and the prompt on the screen agree at once ({Row}, {Shown})");
+            await Frames(1);
+        }
+        // one more CD burned meanwhile, sorted in before it: the pick stays on its song
+        lib.ListForCheck(new CdInfo(First + 20, "Aare Waltz", 150, 120, 0.2f, MusicStyle.Pop, 0.6f));
+        Dj.Retell();
+        Expect(await Until(() => Dj.Menu.Text.Contains("Aare Waltz"), 2) && Row == "Marmot Shuffle" && Dj.Picked?.Title == Row && Shown.Contains(Row), $"a new song in the list moves no pick ({Row}, {Shown})");
         await Picture("1_list");
 
         // ---- the paws, played well --------------------------------------------------------------------------

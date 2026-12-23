@@ -106,6 +106,16 @@ public abstract partial class FurconHotelProbe : ChatProbe
 
     protected string Prompt() => InteriorManager.Instance?.Interacting(Me!, out _)?.Text ?? "(none)";
 
+    /// <summary>The prompt as it is on the screen in this frame, not what the rule would answer.</summary>
+    protected static string Shown => InteriorManager.Instance?.PromptShown ?? "";
+
+    /// <summary>One event down, dealt with at once; its release a frame later. For what must hold in the very frame.</summary>
+    protected static void Now(InputEvent down)
+    {
+        Input.ParseInputEvent(down);
+        Input.FlushBufferedEvents();
+    }
+
     protected Task Press(string action) => Event(on => new InputEventAction { Action = action, Pressed = on });
     protected Task Wheel(MouseButton way) => Event(on => new InputEventMouseButton { ButtonIndex = way, Pressed = on });
     protected Task Pad(JoyButton button) => Event(on => new InputEventJoypadButton { ButtonIndex = button, Pressed = on });

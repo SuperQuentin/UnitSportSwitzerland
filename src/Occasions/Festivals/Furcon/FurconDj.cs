@@ -87,9 +87,9 @@ public partial class FurconDj : CanvasLayer
     public override void _Ready()
     {
         AddChild(_menu);
-        _menu.Moved += () => _sel = _menu.Selected;
+        _menu.Moved += () => { _sel = _menu.Selected; InteriorManager.Instance?.RefreshPrompt(); };
         _menu.Accepted += Ask;
-        _menu.Left += () => State = Phase.Idle;
+        _menu.Left += () => Go(Phase.Idle);
         AddChild(_view);
         _tick.Bus = SfxBus.Name;
         AddChild(_tick);
@@ -138,6 +138,9 @@ public partial class FurconDj : CanvasLayer
         return true;
     }
 
+    /// <summary>Checks: the list told anew, as when a song comes on.</summary>
+    internal void Retell() => _stale = true;
+
     private void Talk()
     {
         List();
@@ -145,8 +148,8 @@ public partial class FurconDj : CanvasLayer
         FurconHost.Dj?.Say(hello);
         _menu.Open("The DJ's songs", hello, _rows, _sel, "ask for it");
         _sel = _menu.Selected;
-        State = Phase.Choosing;
         ShowWait();
+        Go(Phase.Choosing);
     }
 
     private double Wait => Math.Max(0, _waitTill - FurconService.WaitNow());
@@ -157,12 +160,14 @@ public partial class FurconDj : CanvasLayer
         _menu.Status(s > 0 ? $"Ask again in {s} s" : "Tap along with the song and it plays next", s > 0 ? UiTheme.Warn : UiTheme.Good);
     }
 
-    /// <summary>The songs as they stand: by title, with what is on or waiting marked.</summary>
+    /// <summary>The songs as they stand: by title, with what is on or waiting marked. The pick stays on its song, wherever that is now.</summary>
     private void List()
     {
         var svc = FurconService.Instance!;
+        int picked = Picked?.Id ?? -1;
         _songs.Clear();
         if (CdLibrary.Instance is { } lib) _songs.AddRange(lib.All.Values.Where(FurconService.Askable).OrderBy(c => c.Title, StringComparer.OrdinalIgnoreCase));
+        _sel = Math.Max(0, _songs.FindIndex(c => c.Id == picked));
         _rows = [.. _songs.Select(c => new PickRow(c.Title,
             c.Id == svc.SongId ? "on now" : svc.AskedBy(c.Id) != null ? "waiting" : FormattableString.Invariant($"{(int)c.Duration / 60}:{(int)c.Duration % 60:00}"),
             FormattableString.Invariant($"{c.Bpm:F0} beats a minute, {Feel(c.Style)}") + (svc.AskedBy(c.Id) is { } who ? $", asked for by {who}" : "")))];
@@ -182,6 +187,7 @@ public partial class FurconDj : CanvasLayer
     {
         State = phase;
         _phaseAt = GameClock.Now;
+        InteriorManager.Instance?.RefreshPrompt();   // E does something else now
     }
 
     private void OnAnswer(long peer, bool yes, string line, double wait)
@@ -345,7 +351,7 @@ public partial class FurconDj : CanvasLayer
         {
             case Phase.Choosing when !here || !Open(svc!) || BoothAt(me!, Stay) < 0: End(); break;
             case Phase.Choosing:
-                if (_stale) { List(); _menu.Refresh(_rows); }
+                if (_stale) { List(); _menu.Refresh(_rows, _sel); InteriorManager.Instance?.RefreshPrompt(); }
                 ShowWait();
                 break;
             case Phase.Playing when !here || BoothAt(me!, Stay) < 0: Leave(); break;

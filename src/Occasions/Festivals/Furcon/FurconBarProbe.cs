@@ -26,6 +26,17 @@ public partial class FurconBarProbe : FurconHotelProbe
 
     private static FurconInside Bar => FurconInside.Instance!;
 
+    /// <summary>The highlighted row's drink, as drawn.</summary>
+    private static string Row => Bar.MenuText.Split('\n').FirstOrDefault(l => l.StartsWith('>'))?[2..].Split("  ")[0] ?? "";
+
+    private static bool Agree() => Row.Length > 0 && Row == DrinkRules.Menu[Bar.Selected].Name && Shown.Contains($"Order: {Row}");
+
+    private static void Notch(MouseButton way)
+    {
+        Now(new InputEventMouseButton { ButtonIndex = way, Pressed = true });
+        Now(new InputEventMouseButton { ButtonIndex = way, Pressed = false });
+    }
+
     protected override async Task Run()
     {
         var me = Me!;
@@ -76,6 +87,13 @@ public partial class FurconBarProbe : FurconHotelProbe
         Expect(Bar.Selected == 4 && Prompt().Contains("Mountain mule"), $"four notches down: the fifth drink ({Bar.Selected})");
         await Wheel(MouseButton.WheelUp);
         Expect(Bar.Selected == 3, $"one up ({Bar.Selected})");
+        // the row, the words on the screen and what E orders are one thing, in the very frame of the notch
+        for (int i = 0; i < 6; i++)
+        {
+            Notch(i is 1 or 3 or 5 ? MouseButton.WheelUp : MouseButton.WheelDown);
+            Expect(Agree(), $"notch {i + 1}: the row and the prompt on the screen agree at once ({Row}, {Shown})");
+            await Frames(1);
+        }
         await Picture("1_menu");
         await Pad(JoyButton.DpadUp);
         Expect(Bar.Selected == 2, $"D-pad up ({Bar.Selected})");
@@ -114,6 +132,30 @@ public partial class FurconBarProbe : FurconHotelProbe
         await Press(PlayerInput.InteractMount);
         Expect(Svc.Drinks == served + 1 && man.Now == HostMove.No && Bar.MenuText.Contains("One drink every 20 minutes"), $"ordering all the same he shakes his head ({man.Line})");
         await Picture("4_refused");
+
+        // ---- E right behind a notch: the drink of the row it is on ---------------------------------------------
+        await Press(PlayerInput.Menu);
+        int given = -2;
+        double later = 0;
+        FurconService.WaitNow = () => GameClock.Now + later;
+        void Heard(long peer, int kind, string line) => given = kind;
+        Svc.BarAnswered += Heard;
+        foreach (int gap in new[] { 0, 1, 2 })
+        {
+            later += DrinkRules.CooldownSeconds + 1;
+            await Frames(2);
+            await Press(PlayerInput.InteractMount);
+            Expect(Bar.MenuText != "" && Agree(), $"the menu open again, its row and the prompt agree ({Row}, {Shown})");
+            Notch(gap == 1 ? MouseButton.WheelUp : MouseButton.WheelDown);
+            for (int i = 0; i < gap; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            string row = Row, shown = Shown;
+            given = -2;
+            await Press(PlayerInput.InteractMount);
+            Expect(await Until(() => given != -2, 2) && given >= 0 && DrinkRules.Menu[given].Name == row && shown.Contains($"Order: {row}"),
+                $"E {gap} frames after a notch: the row {row}, the prompt \"{shown}\", served {(given >= 0 ? DrinkRules.Menu[given].Name : "nothing")}");
+        }
+        Svc.BarAnswered -= Heard;
+        await Press(PlayerInput.InteractMount);
 
         // ---- out of it ---------------------------------------------------------------------------------------
         await Press(PlayerInput.Menu);

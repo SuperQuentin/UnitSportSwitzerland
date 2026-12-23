@@ -67,7 +67,7 @@ public partial class SidePicker : MarginContainer
     /// <summary>The picked row.</summary>
     public int Selected { get; private set; }
 
-    /// <summary>The pick moved.</summary>
+    /// <summary>The pick moved. An owner whose prompt names the pick refreshes it here (<c>InteriorManager.RefreshPrompt</c>), or it lags the row.</summary>
     public event Action? Moved;
 
     /// <summary>The picked row was clicked (touch, a VR laser).</summary>
@@ -167,11 +167,11 @@ public partial class SidePicker : MarginContainer
         Hints();
     }
 
-    /// <summary>The same rows told anew (a song came on, another is waiting): the pick stays.</summary>
-    public void Refresh(IReadOnlyList<PickRow> rows)
+    /// <summary>The rows told anew (a song came on, one more is there), the pick on <paramref name="selected"/>: where the picked one stands now.</summary>
+    public void Refresh(IReadOnlyList<PickRow> rows, int selected)
     {
         _list = rows;
-        Selected = Math.Clamp(Selected, 0, Math.Max(0, rows.Count - 1));
+        Selected = Math.Clamp(selected, 0, Math.Max(0, rows.Count - 1));
         if (IsOpen) Draw();
     }
 

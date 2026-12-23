@@ -1290,6 +1290,16 @@ public partial class InteriorManager : Node3D, Core.IOriginContainer, Core.IOrig
         return text.StartsWith(tag, StringComparison.Ordinal) ? text[tag.Length..] : text;
     }
 
+    /// <summary>The floating line as it stands on the screen (checks), "" when hidden: <see cref="Interacting"/> is what it should say.</summary>
+    public string PromptShown => _prompt is { Visible: true } ? _prompt.Text : "";
+
+    /// <summary>What E does has just changed by the player's own hand (a list's pick moved): the line says so in this frame, not at its next look.</summary>
+    public void RefreshPrompt()
+    {
+        _promptTimer = 0;
+        UpdatePrompt(0);
+    }
+
     private void UpdatePrompt(double delta)
     {
         if (_prompt == null) return;

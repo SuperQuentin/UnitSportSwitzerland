@@ -76,7 +76,8 @@ public partial class FurconInside : CanvasLayer
     {
         var theme = UiTheme.Get();
         AddChild(_menu);
-        _menu.Moved += () => _sel = _menu.Selected;
+        _menu.Moved += () => { _sel = _menu.Selected; InteriorManager.Instance?.RefreshPrompt(); };
+        _menu.Left += () => InteriorManager.Instance?.RefreshPrompt();
         _menu.Accepted += () => FurconService.Instance?.AskDrink(_sel);
         // the heat: top left under the programme's two lines
         _heatRoot = new VBoxContainer { Position = new Vector2(24, 196), Visible = false, MouseFilter = Control.MouseFilterEnum.Ignore, Theme = theme };
@@ -153,6 +154,7 @@ public partial class FurconInside : CanvasLayer
         FurconHost.Barman?.Say(hello);
         _menu.Open("The bar", hello, Rows, _sel, "order");
         ShowWait(svc);
+        InteriorManager.Instance?.RefreshPrompt();
     }
 
     private void ShowWait(FurconService svc) => _menu.Status(DrinkRules.WaitLine(svc.MyDrinkWait), svc.MyDrinkWait > 0 ? UiTheme.Warn : UiTheme.Good);
@@ -161,7 +163,7 @@ public partial class FurconInside : CanvasLayer
     {
         if (!_menu.IsOpen || FurconService.Instance is not { } svc || peer != svc.LocalPeerId) return;
         // served: the menu makes room for the barman handing it over; refused: he says why, the menu stays
-        if (kind >= 0) { _menu.Close(); return; }
+        if (kind >= 0) { _menu.Close(); InteriorManager.Instance?.RefreshPrompt(); return; }
         _menu.Says(line);
         ShowWait(svc);
     }

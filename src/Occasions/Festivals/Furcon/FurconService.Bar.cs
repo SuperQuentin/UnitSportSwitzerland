@@ -12,11 +12,11 @@ namespace UnitSport.Occasions.Festivals.Furcon;
 /// </summary>
 public partial class FurconService
 {
-    /// <summary>When this player may have the next free drink, on <see cref="GameClock.Now"/>; the server judges by its own.</summary>
+    /// <summary>When this player may have the next free drink, on <see cref="WaitNow"/>; the server judges by its own.</summary>
     private double _myNextDrink;
 
     /// <summary>Client: seconds until this player's next free drink, 0 when one may be had.</summary>
-    public double MyDrinkWait => Math.Max(0, _myNextDrink - GameClock.Now);
+    public double MyDrinkWait => Math.Max(0, _myNextDrink - WaitNow());
 
     /// <summary>Client: what the barman last answered (who, the drink or -1, his line); the bar's menu shows it.</summary>
     public event Action<long, int, string>? BarAnswered;
@@ -41,7 +41,7 @@ public partial class FurconService
         if (kind >= 0)
         {
             DrinksSeen++;
-            if (peer == me) _myNextDrink = GameClock.Now + DrinkRules.CooldownSeconds;
+            if (peer == me) _myNextDrink = WaitNow() + DrinkRules.CooldownSeconds;
             var body = BodyOf?.Invoke(peer);
             FurconHost.Barman?.Serve(body != null && GodotObject.IsInstanceValid(body) ? body.GlobalPosition : null, kind, line);
         }
