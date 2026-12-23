@@ -85,7 +85,7 @@ public partial class AirportStands : Node
     }
 
     /// <summary><c>--airports &lt;file&gt;</c> when given (an <c>airports.json</c> tried out beside tiles it was not written into), else the chunk source's.</summary>
-    private static async Task<AirportIndex?> LoadAsync(IChunkSource? source)
+    internal static async Task<AirportIndex?> LoadAsync(IChunkSource? source)
     {
         if (CmdArgs.Value("--airports", notFlag: true) is { } file)
         {
@@ -165,6 +165,8 @@ public partial class AirportStands : Node
             }
             // taken (or wrecked, or cleared as lonely): from now on it waits its time
             if (double.IsNaN(empty)) { _stands[id] = (stand, now); continue; }
+            // where there are flights they have the stands (#2606), all but a few
+            if (Airports.Traffic.AirTraffic.Instance is { } air && !air.Leaves(stand)) continue;
             // a wreck still lying there keeps the name until the housekeeping clears it
             if (there != null) continue;
             if (!double.IsNegativeInfinity(empty) && now - empty < RespawnSeconds) continue;

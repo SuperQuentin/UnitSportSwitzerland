@@ -77,6 +77,10 @@
   unclassified street unless `source:maxspeed=sign`: mappers seldom tag the zone), `50` the built-up area (`CH:urban` there or in
   `zone:traffic`), empty none. The reader's `Row.Zone` goes into the road record's `Zone`, beside the limits per direction
   (`SpeedForward/Backward`, from `maxspeed_fwd/bwd`), both in ATTR's 36-byte record (older tiles: none).
+- **Surface** (v10, #2282, `street-ground`): `surface` after `zone`, OSM's `surface` folded into three grounds
+  (`OsmSurface.Of`): `sett` (setts, cobbles), `paving` (paving stones, concrete plates, bricks), `asphalt`; empty for the rest
+  (concrete, gravel, unknown). The reader's `Row.Paving` goes into the road record's `Paving`, ATTR's last byte (the zone's
+  4 B had it spare: the record stays 36 bytes, older tiles read `Unknown`).
 - **Kerbside parking** (v8, #2258, `kerbside-parking`): `parking_left parking_right` after `profile` (which the preprocessor
   now writes, empty), in TLM drawing order: one word per side (`OsmOverlay.Parking`: `parking:<side>` with its `:orientation`,
   else the older `parking:lane:<side>`), empty unmapped; the reader's `Row.ParkingLeft/Right`.

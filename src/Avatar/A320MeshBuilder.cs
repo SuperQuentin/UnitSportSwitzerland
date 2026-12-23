@@ -17,7 +17,7 @@ namespace UnitSport.Avatar;
 /// towards the aircraft's right, so a positive turn about it drops the trailing edge on both wings.
 /// </para>
 /// </summary>
-public static class A320MeshBuilder
+public static partial class A320MeshBuilder
 {
     // ---- palette -------------------------------------------------------------------------
     private static readonly Color White = new(0.94f, 0.95f, 0.96f);

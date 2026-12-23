@@ -44,6 +44,8 @@
     <Compile Include="..\..\src\Npc\News\NewsPackStore.cs" Link="Game\%(Filename)%(Extension)" />
     <!-- the flights (#2581): the schedule's core and its worker; AirportFlights.cs is the node, Program.cs the entry point -->
     <Compile Include="..\..\src\Airports\Flights\*.cs" Exclude="..\..\src\Airports\Flights\AirportFlights.cs;..\..\src\Airports\Flights\FlightsNetProbe.cs" Link="Game\Flights\%(Filename)%(Extension)" />
+    <!-- air traffic (#2606): rails and the controller; the nodes that draw and send it stay out -->
+    <Compile Include="..\..\src\Airports\Traffic\*.cs" Exclude="..\..\src\Airports\Traffic\AirTraffic*.cs" Link="Game\Traffic\%(Filename)%(Extension)" />
     <EmbeddedResource Include="..\..\tools\FlightService\airports.csv" LogicalName="airports.csv" />
     <Compile Include="..\..\tools\FlightService\*.cs" Exclude="..\..\tools\FlightService\Program.cs" Link="FlightService\%(Filename)%(Extension)" />
     <EmbeddedResource Include="..\..\src\Airports\Flights\Data\*.json.gz" LogicalName="flights.%(Filename)%(Extension)" WithCulture="false" />
@@ -105,6 +107,8 @@
     <Compile Include="..\..\src\Avatar\SnowPose.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\World\Snow\PisteCourse.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\World\Ropeways\Ropeway.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\World\Coasters\CoasterTrack.cs;..\..\src\World\Coasters\CoasterRun.cs;..\..\src\World\Coasters\BlueFire.cs;..\..\src\World\Coasters\CoasterSupports.cs;..\..\src\World\Coasters\CoasterStation.cs" Link="Game\%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\..\src\World\Coasters\blue_fire.tsv" LogicalName="blue_fire.tsv" WithCulture="false" />
     <Compile Include="..\..\src\Concert\Protocols\ShowProtocols.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Concert\Dmx.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Concert\PogoBeat.cs" Link="Game\%(Filename)%(Extension)" />
@@ -163,6 +167,8 @@
     <Compile Include="..\..\src\Items\RadioLoudness.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Items\RadioFocus.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Concert\ConcertAcoustics.cs" Link="Game\%(Filename)%(Extension)" />
+    <!-- #2552: the emoji over the crowd -->
+    <Compile Include="..\..\src\Concert\EmojiRules.cs;..\..\src\Avatar\Face\HeadGlyph.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Audio\Cd\CdUploadRules.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Audio\Cd\CdScanner.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Audio\Cd\CdCommand.cs" Link="Game\%(Filename)%(Extension)" />
@@ -459,6 +465,9 @@
     <!-- the dialogue (#2564): scenes, the runner host and server share, the babble voices; the panel and the playing are Godot's -->
     <Compile Include="..\..\src\Adventure\Story\StoryScene.cs" Link="Game\Adventure\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Adventure\Story\Babble.cs" Link="Game\Adventure\%(Filename)%(Extension)" />
+    <!-- the cutscenes (#2622): the data, their timing, the shared start's rules; and the camera keys and maths they share with the trailer studio -->
+    <Compile Include="..\..\src\Adventure\Story\StoryCutscene.cs" Link="Game\Adventure\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Cinema\CameraKeys.cs;..\..\src\Cinema\ShotCamera.cs" Link="Game\Cinema\%(Filename)%(Extension)" />
     <!-- the givers stage (#1339): which tags make which giver, the thinning: pure -->
     <Compile Include="..\..\tools\TerrainPreprocessor\GiverPick.cs" Link="Preprocessor\%(Filename)%(Extension)" />
     <!-- the NPC areas (#2346): the stage's rules, readers and model client, and the game's catalogue -->
@@ -585,6 +594,8 @@
     <!-- airport information (#2608): the engine's part is in Info/World -->
     <Compile Include="..\..\src\Airports\Info\*.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Airports\Terminal\*.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Airports\Landside\*.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Airports\People\*.cs" Link="Game\%(Filename)%(Extension)" />
     <!-- the airfield as marked, lit and signed (#2607): its rules, plain .NET (the Godot half is in Airfield\Look) -->
     <Compile Include="..\..\src\Airports\Airfield\*.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Interiors\BuildingTypes.cs" Link="Game\%(Filename)%(Extension)" />
@@ -638,6 +649,7 @@
     <Compile Include="..\..\tools\TerrainPreprocessor\RoadSpace.cs;..\..\tools\TerrainPreprocessor\TunnelCarver.cs;..\..\tools\TerrainPreprocessor\PolylineClipper.cs;..\..\tools\TerrainPreprocessor\GeoPackageReader.cs;..\..\tools\TerrainPreprocessor\CoverExtractor.cs;..\..\tools\TerrainPreprocessor\FrameCoverSpace.cs;..\..\tools\TerrainPreprocessor\WaterWindow.cs;..\..\tools\TerrainPreprocessor\CubeWaterLattice.cs" Link="Preprocessor\%(Filename)%(Extension)" />
     <!-- OSM maxspeed to km/h for the overlay (#711): pure -->
     <Compile Include="..\..\tools\TerrainPreprocessor\OsmSpeed.cs" Link="Preprocessor\%(Filename)%(Extension)" />
+    <Compile Include="..\..\tools\TerrainPreprocessor\OsmSurface.cs" Link="Preprocessor\%(Filename)%(Extension)" />
     <!-- the build's rules profile per leaf (#2216): boundaries, the decision, the stamping pass -->
     <Compile Include="..\..\tools\TerrainPreprocessor\LeafProfiles.cs" Link="Preprocessor\%(Filename)%(Extension)" />
     <Compile Include="..\..\tools\TerrainPreprocessor\OsmBusLanes.cs" Link="Preprocessor\%(Filename)%(Extension)" />
@@ -697,6 +709,8 @@
     <Compile Include="..\..\src\Trailer\FilmCoverage.cs" Link="Game\%(Filename)%(Extension)" />
     <!-- speech bubbles and subtitle tracks (#862): bubble geometry and placement, cues to SRT -->
     <Compile Include="..\..\src\Ui\Bubbles\BubbleGeometry.cs;..\..\src\Ui\Bubbles\BubbleLayout.cs;..\..\src\Trailer\SubtitleTrack.cs" Link="Game\%(Filename)%(Extension)" />
+    <!-- lyric mood (#2552): transcript, config, projection, smoothing, events and whisper JSON -->
+    <Compile Include="..\..\src\Audio\Cd\Lyrics\LyricTypes.cs;..\..\src\Audio\Cd\Lyrics\GemmaTokenizer.cs;..\..\src\Audio\Cd\Lyrics\EmotionMap.cs;..\..\src\Audio\Cd\Lyrics\LyricMetrics.cs;..\..\src\Audio\Cd\Lyrics\LyricConfig.cs;..\..\src\Audio\Cd\Lyrics\ILyricScorer.cs;..\..\src\Audio\Cd\Lyrics\LyricScoring.cs;..\..\src\Audio\Cd\Lyrics\WhisperJson.cs;..\..\src\Audio\Cd\Lyrics\LyricCache.cs;..\..\src\Audio\Cd\Lyrics\LyricGate.cs;..\..\src\Audio\Cd\Lyrics\LyricWire.cs;..\..\src\Audio\Cd\Lyrics\LyricMoodRuntime.cs" Link="Game\%(Filename)%(Extension)" />
   </ItemGroup>
 
 </Project>

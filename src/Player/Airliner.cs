@@ -30,6 +30,12 @@ public sealed partial class Airliner : Flyer
     /// <summary>Door leaves the crew opened, one bit per door (#416); 0 until it has doors.</summary>
     public byte DoorsOpen;
 
+    /// <summary>An airline's colour on the tail; null: by who has it.</summary>
+    public Color? Tail;
+
+    /// <summary>The lights as air traffic says them (#2606); null: by the levers.</summary>
+    public AirlinerLights? LightsHeld;
+
     private int _flapsDelta;
     private bool _gear, _speedbrake, _parking, _engines, _autopilot;
 
@@ -302,7 +308,7 @@ public sealed partial class Airliner : Flyer
             RideKind.Freighter => AirlinerRig.CreateFreighter(),
             RideKind.An124 => AirlinerRig.CreateAn124(),
             RideKind.Shuttle => AirlinerRig.CreateShuttle(),
-            _ => AirlinerRig.CreateA320(Color.FromHsv((riderIndex * 0.37f) % 1f, 0.65f, 0.7f)),
+            _ => AirlinerRig.CreateA320(Tail ?? Color.FromHsv((riderIndex * 0.37f) % 1f, 0.65f, 0.7f)),
         };
         rig.Show(Look(State), 0f);
         return rig;
@@ -406,6 +412,7 @@ public sealed partial class Airliner : Flyer
 
     private AirlinerLights LightsFor(in AirlinerFlight.State s)
     {
+        if (LightsHeld is { } held) return held;
         var l = AirlinerLights.None;
         if (s.Spool > 0.05f) l |= AirlinerLights.Nav | AirlinerLights.Beacon;
         if (!s.OnGround || s.Lever > 0.5f) l |= AirlinerLights.Strobe;

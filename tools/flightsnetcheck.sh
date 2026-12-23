@@ -58,7 +58,7 @@ if [ $# = 0 ] || [[ " $* " == *" real "* ]]; then
   live || { echo "[flightsnetcheck] RESULT: FAILED (no live pack made)"; exit 1; }
   P=$(( PORT + 50 + TC_PORT_OFFSET ))
   python -m http.server $P --bind 127.0.0.1 --directory "$LIVE" > /dev/null 2>&1 & WEB=$!
-  L="$OUT/flightsnet_real"; REAL="$WORLD --date today"   # a test run's pinned June day would leave the live packs unused
+  L="$OUT/flightsnet_real"; REAL="$WORLD --date today --flightsawait live"   # a test run's pinned June day would leave the live packs unused
   tc_server 300 120 ${L}_server.log --server --port $PORT $REAL --flights-url http://127.0.0.1:$P/
   tc_client 200 ${L}_O.log $REAL --flights-url http://127.0.0.1:$P/ --flightsnet O --flightsteps 4   # before the clients, not beside them: one Godot less in memory
   tc_client 200 ${L}_A.log --connect 127.0.0.1:$PORT --name FlightsA $REAL --flightsnet A --flightsteps 7 & A=$!
@@ -71,11 +71,11 @@ if [ $# = 0 ] || [[ " $* " == *" real "* ]]; then
   grep -q "^\[flightsboard\].*Live" ${L}_B.log || { echo "  no live flights reached B"; fail=1; }
 fi
 if [ $# = 0 ] || [[ " $* " == *" game "* ]]; then
-  L="$OUT/flightsnet_game"
-  tc_server 300 120 ${L}_server.log --server --port $PORT $WORLD --flightclock game --admin-password test
-  tc_client 200 ${L}_A.log --connect 127.0.0.1:$PORT --name FlightsA $WORLD --flightsnet A --flightsky --flightsteps 9 & A=$!
+  L="$OUT/flightsnet_game"; GAME="$WORLD --flightsawait game"
+  tc_server 300 120 ${L}_server.log --server --port $PORT $GAME --flightclock game --admin-password test
+  tc_client 200 ${L}_A.log --connect 127.0.0.1:$PORT --name FlightsA $GAME --flightsnet A --flightsky --flightsteps 9 & A=$!
   for _ in $(seq 1 200); do grep -q "flightsnet A\]" ${L}_A.log 2>/dev/null && break; kill -0 $A 2>/dev/null || break; guard_nap 0.5; done
-  tc_client 200 ${L}_B.log --connect 127.0.0.1:$PORT --name FlightsB $WORLD --flightsnet B --flightsteps 9 & B=$!
+  tc_client 200 ${L}_B.log --connect 127.0.0.1:$PORT --name FlightsB $GAME --flightsnet B --flightsteps 9 & B=$!
   wait $A $B; tc_stop
   tc_ok 2 ${L}_A.log ${L}_B.log || fail=1
   compare game 5 ${L}_server.log ${L}_A.log ${L}_B.log || fail=1

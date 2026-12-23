@@ -52,6 +52,8 @@ public partial class TerminalInfo : Node3D
     public double WorstMs { get; set; }
     public double StepMs { get; private set; }
     public bool Ready => _job == null && _toHang.Count == 0;
+    /// <summary>The moment the boards tell instead of the flights' own clock, for a check's pictures; null in the game.</summary>
+    public DateTime? At { get; set; }
 
     /// <summary>Whether a board near a point of the world has no words yet: for the pictures.</summary>
     public bool Waits(Vector3 world, float within) { var eye = ToLocal(world); return !Ready || _boards.Exists(b => b.Node == null && b.At.DistanceTo(eye) < within); }
@@ -183,7 +185,7 @@ public partial class TerminalInfo : Node3D
             if (b.At.DistanceSquaredTo(eye) < FreshM * FreshM && now - b.Looked > 1 && (due == null || b.Looked < due.Looked)) due = b;
         if (due == null || AirportFlights.Book(Setting.Code) is not { } book) return;
         due.Looked = now;
-        var sheet = SheetOf(due, book, AirportFlights.Now, now);
+        var sheet = SheetOf(due, book, At ?? AirportFlights.Now, now);
         string key = sheet.Key();
         if (key == due.Key) return;
         due.Key = key;
