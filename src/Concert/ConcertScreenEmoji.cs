@@ -160,7 +160,8 @@ public partial class ConcertScreenEmoji : MultiMeshInstance3D
         var up = new Vector3(0f, wall.Y / 2, 0f);
         root.AddChild(new MeshInstance3D
         {
-            Position = up, Mesh = new QuadMesh { Size = wall },
+            // a little back: --zfightcheck reads the quads without the shader that draws them proud
+            Position = up + new Vector3(0f, 0f, -0.02f), Mesh = new QuadMesh { Size = wall },
             MaterialOverride = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = new Color(0.08f, 0.1f, 0.2f) },
         });
         var material = Material(wall);
