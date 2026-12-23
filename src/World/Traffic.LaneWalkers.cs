@@ -60,6 +60,8 @@ public partial class Traffic
     /// </summary>
     private bool CarComingAt(Vector3 at, float look)
     {
+        // online, the server's cars as this client draws them (#2208): its own sim then has none
+        if (TrafficNet.Instance?.View is { } view && view.CarComingAt(at, look)) return true;
         if (_byX.Count == 0) return false;
         _xKey.Head.X = at.X - look;
         int from = _byX.BinarySearch(_xKey, ByX);
