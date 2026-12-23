@@ -1198,11 +1198,11 @@ public static class BuildingFootprint
     public const float UnitTransom = 0.15f;
 
     /// <summary>
-    /// The least glass over a venue's door, m (#2573): a 2.9 m storey, as before. A venue's guest room is walled off to its glazed
+    /// The least glass over a venue's door, m (#2573), its top 0.3 m under the ceiling as before: a 2.9 m storey. A venue's guest room is walled off to its glazed
     /// front (#1292), and a low storey's front, narrower than its unit, left the rest a room off the guest room's side wall, where
     /// its WCs go (`--diningcheck`'s office).
     /// </summary>
-    public const float VenueTransom = 0.35f;
+    public const float VenueTransom = 0.3f;
 
     /// <summary>
     /// A unit's side doors along its other street walls, one each <see cref="SideDoorEvery"/> m (#2573): an old town's or a centre's
@@ -1294,9 +1294,14 @@ public static class BuildingFootprint
                 StreetShops.Note(fp.Key.ToString(), $"a unit stepped {b.FloorY - spot.Position.Y:F1} m under the floor to its walk, glass to {spot.FrontTop:F1} m");
             return spot;
         }
-        // a venue's door keeps its glass only on a storey of 2.9 m (VenueTransom, #2573), plain below as before
-        static DoorSpot VenueGlass(DoorSpot d) =>
-            d.Span > 0 && d.FrontTop < DoorBudget.ServiceHeight + VenueTransom - 1e-3f ? d with { Span = 0f, FrontTop = 0f } : d;
+        // a venue's door has the glass it had before #2573 (VenueTransom): up to 0.3 m under the ceiling, over 0.3 m of transom
+        DoorSpot VenueGlass(DoorSpot d)
+        {
+            if (d.Span <= 0) return d;
+            float drop = b.FloorY - d.Position.Y;
+            float top = drop <= 0.05f || drop >= StepUnderWindows(storeyH) ? Math.Min(VenueFront.Top, storeyH - InteriorGenerator.Slab - 0.3f) : d.FrontTop;
+            return top < DoorBudget.ServiceHeight + VenueTransom - 1e-3f ? d with { Span = 0f, FrontTop = 0f } : d with { FrontTop = top };
+        }
         void Add(DoorSpot d)
         {
             placed.Add(d);

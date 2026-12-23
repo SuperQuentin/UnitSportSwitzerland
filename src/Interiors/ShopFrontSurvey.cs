@@ -155,7 +155,7 @@ public static class ShopFrontSurvey
                                   $"main door {(main.Position with { Y = 0 }).DistanceTo(near):F0} m away: {reason}");
                     foreach (var d in g)
                         sb.AppendLine($"     door {d.Slot}: {d.Position.X - near.X:F0},{d.Position.Z - near.Z:F0} from the point, out {d.Outward.X:F1},{d.Outward.Z:F1}" +
-                                      $"{(d.Unit ? " unit" : "")}{(d.Span > 0 ? $" front {d.Span:F1} m" : "")}{(d.Unit ? $" glass to {d.FrontTop:F2}, sill {d.Position.Y - b.FloorY:F2}" : "")} {d.Front}");
+                                      $"{(d.Unit ? " unit" : "")}{(d.Span > 0 ? $" front {d.Span:F1} m" : "")}{(d.Unit ? $" glass to {d.FrontTop:F2}, sill {d.Position.Y - b.FloorY:F2}" : "")}{(d.Venue > 0 ? $" venue {d.Venue - 1} {Venues.At(d.Venue - 1).Name}" : "")} {d.Front}");
                 }
                 // the walls by the point, whatever their doors (#2573): a plain ground floor may be a building whose doors
                 // are all round the back, or far along its front
