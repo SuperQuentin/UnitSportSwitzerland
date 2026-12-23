@@ -227,7 +227,8 @@ public static class ShotGrammar
         {
             case Technique.Pan: m.AimX = side * sweep * (tight ? 0.2f : stage ? 0.45f : 0.3f); break;
             case Technique.Tilt: m.AimY = sweep * (tight ? 0.24f : stage ? 0.4f : 0.3f); break;
-            case Technique.WhipPan: m.AimX = p < 0.12f ? side * (stage ? 0.9f : 1.6f) : 0f; m.Whip = true; break;
+            // away for a twelfth of the cut and back: at an eighth, a long cut's singer was out of the frame for over half a second
+            case Technique.WhipPan: m.AimX = p < 0.08f ? side * (stage ? 0.9f : 1.6f) : 0f; m.Whip = true; break;
             case Technique.ZoomIn: m.View = Lerp(1.1f, 0.75f, s); break;
             case Technique.ZoomOut: m.View = Lerp(0.85f, 1.3f, s); break;
             case Technique.CrashZoom: m.View = p < 0.3f ? 1.8f : 0.8f; m.Crash = true; break;
