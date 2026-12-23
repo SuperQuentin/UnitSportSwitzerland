@@ -639,7 +639,7 @@ public partial class SettingsScreen : Screen
             Shell.Back();               // reopened, so the sizes are the new ones
             Shell.Push(Create());
         }, $"{Mb(cached)} on this device · {Mb(Net.ChunkStreamer.SessionBytes)} streamed this session");
-        NpcModelRow.AddTo(rows);   // hidden until the dialogue talks through the model (#2345, NpcModelHost.Offered)
+        NpcModelRow.AddTo(rows);   // hidden until the conversations are better (#2649, NpcModelHost.Offered)
     }
 
     private static string Mb(long bytes) => $"{bytes / (1024.0 * 1024):0} MB";

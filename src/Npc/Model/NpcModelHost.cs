@@ -11,9 +11,9 @@ namespace UnitSport.Npc.Model;
 public static class NpcModelHost
 {
     /// <summary>
-    /// Whether the settings offer the language model download (#2377). On since #2345: the errand givers talk through the model, so the download is worth offering. <c>--npc-model-row</c> shows the row anyway, for checks and screenshots.
+    /// Whether the settings offer the language model download (#2377). Off until the conversations are better (#2649). <c>--npc-model-row</c> shows the row anyway, for checks and screenshots.
     /// </summary>
-    public const bool Offered = true;
+    public const bool Offered = false;
 
     private static INpcModel? _current;
     private static NpcModelDownload? _download;
