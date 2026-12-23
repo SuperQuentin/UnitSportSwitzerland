@@ -90,13 +90,16 @@ itself is not in the repo):
 **Modelled**, by us: how that loss is spread over the glacier. None above 3,200 m, growing towards the tongue, scaled until the volume
 is GLAMOS's; the old surface is carried across the valley's sides and down past today's end until the length is too. It gives +280 m at
 today's end (1,646 m), +170 m at 2,200-2,400 m (below the Bettmerhorn), +100 m at Konkordiaplatz. Where the ice stood higher
-the ground is drawn as glacier. The moraines and the trimline were not used, so a ledge may be off by tens of metres.
+the ground is drawn as glacier; the medial moraine stays, drawn out to a point (today it runs into the bank's rubble, now under the
+ice). The old moraine walls and the trimline were not used, so a ledge may be off by tens of metres.
 
 ## The region
 
 Aletsch is built on E: (not in the repo): `E:/UnitSportSwitzerland/data/aletsch/` (`terrain_chunks`, LV95, 277 tiles from
 Bettmeralp to the Jungfrau; `terrain_chunks_1957`, the raised copy; `tiles.txt`, the selection). `data/tlm3d` in it is a junction
-to D:'s, never delete through it.
+to D:'s, never delete through it. The game's Earth world reads `terrain_chunks_cube` (the leaves) **and needs `cube_global` beside
+them** (a copy of D:'s): the far leaves hang on its levels 5-13. Without it everything past 1-2 km is smooth bare ground, the glacier
+is cut off half way, and then and now shows a loss that is not there.
 
 ## Checks
 

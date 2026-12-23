@@ -55,6 +55,8 @@ public partial class PhoneController : Node
 
     /// <summary>The over-the-shoulder view is on: the chat's idle hint line steps aside (real chat lines keep showing).</summary>
     public static bool HidesHint { get; private set; }
+    /// <summary>Then and now fills the view (#2639): the tracker and the target\'s marker leave the picture alone.</summary>
+    public static bool PictureUp { get; private set; }
 
     private readonly Func<FootPlayer?> _player;
     private readonly Func<bool> _blocked;
@@ -202,7 +204,7 @@ public partial class PhoneController : Node
 
     public override void _ExitTree()
     {
-        if (Instance == this) { Instance = null; HidesHud = false; HidesHint = false; PlayerInput.StickLookTaken = false; }
+        if (Instance == this) { Instance = null; HidesHud = false; HidesHint = false; PictureUp = false; PlayerInput.StickLookTaken = false; }
         if (Teleporter.Curtain == Curtain) Teleporter.Curtain = null;
         EndTrip();
         LeaveStory();
@@ -613,6 +615,7 @@ public partial class PhoneController : Node
         bool eyesUp = p.PhoneEyesWanted && _cover > 0.5f;
         HidesHud = p.PhoneViewShown && _stage == Stage.Open || p.PhoneShoulderOn || eyesUp || TripRunning || p.PhoneHoloOn || open && PairView;
         HidesHint = p.PhoneShoulderOn || eyesUp || TripRunning || p.PhoneHoloOn || open && PairView;
+        PictureUp = open && PairView && !XR.XrSession.Active;
         if (_screens.Shown == PhoneScreens.Page.Camera)
         {
             AimLens(p, dt);
@@ -1157,7 +1160,7 @@ public partial class PhoneController : Node
         if (_tripBody != null && IsInstanceValid(_tripBody)) _tripBody.SetPhoneFlight(0, 0f);
         _tripBody = null;
         if (!was) return;
-        HidesHud = HidesHint = false;
+        HidesHud = HidesHint = false; PictureUp = false;
         if (IsInsideTree()) Grip();
     }
 

@@ -29,6 +29,8 @@ LENGTH_M = 2130.0
 FIRN = 3200.0        # m: no change above (Kropacek et al. 2012: no clear trend in the accumulation area)
 EXPONENT = 0.9
 SIDE_SLOPE = 0.30     # the old surface across the valley's sides
+TAPER = 110.0        # m of height over which the medial moraine comes to its point
+CRUMB = 60           # 10 m cells: smaller pieces of rock on the ice are the edge's crumbs
 TRUNK = (2649000, 1145500)   # a point on the trunk: what hangs together with it below FIRN is this glacier
 GLACIER = 11         # CoverClass.Glacier
 SIDE = 1001
@@ -97,6 +99,44 @@ def closed(m, times):
                 n |= shifted(m == value, dr, dc, False)
             m = n == value
     return m
+
+
+def moraines(rock, z):
+    """
+    The bare rock on the ice, as the older ice shows it (10 m cells). Crumbs along today's edge are gone. The medial moraine,
+    the largest piece, is drawn out to a point: today it runs into the bank's rubble, where the older ice covers everything at
+    once and would cut it off square. Its sides give way over the last TAPER metres of height.
+    """
+    left, pieces = set(zip(*(v.tolist() for v in np.nonzero(rock)))), []
+    while left:
+        piece = [left.pop()]
+        for r, c in piece:
+            for dr, dc, _ in NEAR:
+                q = (r + dr, c + dc)
+                if q in left:
+                    left.remove(q)
+                    piece.append(q)
+        pieces.append(piece)
+    kept = np.zeros(rock.shape, bool)
+    for piece in pieces:
+        if len(piece) >= CRUMB:
+            kept[tuple(np.array(piece).T)] = True
+    if not kept.any():
+        return kept
+    stripe = np.zeros(rock.shape, bool)
+    stripe[tuple(np.array(max(pieces, key=len)).T)] = True
+    end = z[stripe].min()
+    depth, m = np.zeros(z.shape, int), stripe
+    while m.any():
+        depth += m
+        n = m
+        for dr, dc, _ in NEAR[:4]:
+            n = n & shifted(m, dr, dc, False)
+        m = n
+    near = stripe & (z < end + TAPER)
+    need = np.clip(1 - (z - end) / TAPER, 0, 1) * (depth[near].max() + 1)
+    print(f"[ice] the medial moraine ends at {end:.0f} m, narrowing over its last {near.sum() / 100:.0f} ha; {sum(len(q) < CRUMB for q in pieces)} crumbs gone")
+    return kept & ~(near & (depth < need))
 
 
 def spread(z, surface, slope, cell):
@@ -195,6 +235,20 @@ def main():
         rows = g[i] * (1 - f)[:, None] + g[i + 1] * f[:, None]
         return rows[:, i] * (1 - f) + rows[:, i + 1] * f
 
+    # the bare rock on today's ice, 10 m cells
+    p10 = 100
+    rock, z10 = np.zeros(((n1 - n0) * p10, (e1 - e0) * p10), bool), np.full(((n1 - n0) * p10, (e1 - e0) * p10), np.inf)
+    where = {}
+    for (e, n), p in tiles.items():
+        w = np.s_[(n1 - 1 - n) * per:(n1 - n) * per, (e - e0) * per:(e - e0 + 1) * per]
+        if not trunk[w].any():
+            continue
+        t10 = where[e, n] = np.s_[(n1 - 1 - n) * p10:(n1 - n) * p10, (e - e0) * p10:(e - e0 + 1) * p10]
+        on = fine(padice[w[0].start:w[0].stop + 1, w[1].start:w[1].stop + 1].astype(float))[5:-1:10, 5:-1:10] > 0.5
+        rock[t10] = on & (read_cover(os.path.join(a.region, f"cover_{e}_{n}.cover"))[1][5:-1:10, 5:-1:10] != GLACIER)
+        z10[t10] = read_terr(p)[1][5:-1:10, 5:-1:10]
+    gone = rock & ~moraines(rock, z10)
+
     changed = 0
     for (e, n), p in tiles.items():
         w = np.s_[(n1 - 1 - n) * per:(n1 - n) * per + 1, (e - e0) * per:(e - e0 + 1) * per + 1]
@@ -214,6 +268,9 @@ def main():
             write_terr(os.path.join(a.out, f"chunk_{e}_{n}.terrc"), chead, old[::(SIDE - 1) // (ch.shape[0] - 1), ::(SIDE - 1) // (ch.shape[0] - 1)])
         chead, cover = read_cover(os.path.join(a.region, f"cover_{e}_{n}.cover"))
         cover = np.where((old > h + 1) & (on <= 0.5), GLACIER, cover).astype(np.uint8)
+        if (e, n) in where:
+            iced = np.repeat(np.repeat(gone[where[e, n]], 10, 0), 10, 1)
+            cover[:-1, :-1][iced] = GLACIER
         z1 = zlib.compressobj(6, zlib.DEFLATED, -15)
         replace(os.path.join(a.out, f"cover_{e}_{n}.cover"), chead + z1.compress(cover.tobytes()) + z1.flush())
         changed += 1
