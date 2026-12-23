@@ -299,7 +299,7 @@ public static class PatronPoser
     // —— pieces ——
 
     /// <summary>0 before <paramref name="a"/>, up to 1 by <paramref name="b"/>, held to <paramref name="c"/>, down to 0 by <paramref name="d"/> (eased).</summary>
-    private static float Bump(double x, double a, double b, double c, double d)
+    internal static float Bump(double x, double a, double b, double c, double d)
     {
         if (x <= a || x >= d) return 0f;
         double u = x < b ? (x - a) / (b - a) : x <= c ? 1 : 1 - (x - c) / (d - c);
@@ -338,7 +338,7 @@ public static class PatronPoser
     }
 
     /// <summary>The head tipped forward by <paramref name="pitch"/> and to the side by <paramref name="roll"/> (rad) about its base.</summary>
-    private static void Head(Vector3[] j, float pitch, float roll)
+    internal static void Head(Vector3[] j, float pitch, float roll)
     {
         if (pitch == 0 && roll == 0) return;
         var b = j[(int)J.HeadBase];
@@ -348,7 +348,7 @@ public static class PatronPoser
     }
 
     /// <summary>The upper body bent forward over the hips by <paramref name="angle"/> (rad); the arms are set after.</summary>
-    private static void Lean(Vector3[] j, float angle)
+    internal static void Lean(Vector3[] j, float angle)
     {
         if (angle == 0) return;
         var pivot = j[(int)J.Hip];
@@ -365,7 +365,7 @@ public static class PatronPoser
     /// An arm reaching for <paramref name="wrist"/> (clamped to its reach): the elbow solved from the two bones, bent
     /// down and out. <paramref name="right"/> is the figure's own right hand (rig-L, −X).
     /// </summary>
-    private static void Arm(Vector3[] j, bool right, Vector3 wrist)
+    internal static void Arm(Vector3[] j, bool right, Vector3 wrist)
     {
         var sh = j[(int)(right ? J.ShoulderL : J.ShoulderR)];
         var to = wrist - sh;

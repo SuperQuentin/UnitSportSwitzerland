@@ -1642,6 +1642,25 @@ src/World/Traffic.Guests       full  tools/botjunctioncheck.sh
 # #2501 part C (windowed, needs a COPY of the cds folder, so run by hand): src/Concert/ConcertStageProbe: tools/probe.sh -- --chunks <main>/terrain_chunks --at 2498751,1114890 --origin 2498751,1114890 --concert 5 --concertstagecheck <cds copy> --stagecd 39 --style cartoon|ps1
 src/Occasions/Festivals/Furcon/ net    tools/furconoutnetcheck.sh
 tools/furconoutnetcheck.sh   net    tools/furconoutnetcheck.sh
+src/Occasions/Festivals/Furcon/FurconInside quick  --furconbar --festival test --date 2027-10-28 --world fixture --chunks fixture:flat --systems ui,physics,occasions,adventure,interiors
+src/Occasions/Festivals/Furcon/FurconHost quick  --furconbar --festival test --date 2027-10-28 --world fixture --chunks fixture:flat --systems ui,physics,occasions,adventure,interiors
+src/Occasions/Festivals/Furcon/FurconBarProbe quick  --furconbar --festival test --date 2027-10-28 --world fixture --chunks fixture:flat --systems ui,physics,occasions,adventure,interiors
+src/Occasions/Festivals/Furcon/FurconHotelProbe quick  --furconbar --festival test --date 2027-10-28 --world fixture --chunks fixture:flat --systems ui,physics,occasions,adventure,interiors
+src/Occasions/Festivals/Furcon/FurconService.Bar quick  --furconbar --festival test --date 2027-10-28 --world fixture --chunks fixture:flat --systems ui,physics,occasions,adventure,interiors
+src/Interiors/InteriorNode.Staff quick  --furconbar --festival test --date 2027-10-28 --world fixture --chunks fixture:flat --systems ui,physics,occasions,adventure,interiors
+src/Ui/SidePicker quick  --furconbar --festival test --date 2027-10-28 --world fixture --chunks fixture:flat --systems ui,physics,occasions,adventure,interiors
+src/Occasions/Festivals/Furcon/FurconHost net    tools/furconhostnetcheck.sh
+src/Occasions/Festivals/Furcon/FurconService.Bar net    tools/furconhostnetcheck.sh
+tools/furconhostnetcheck.sh net    tools/furconhostnetcheck.sh
+src/Occasions/Festivals/Furcon/FurconDj quick  --furconsongs --festival test --date 2027-10-28 --world fixture --chunks fixture:flat --systems ui,physics,occasions,adventure,interiors
+src/Occasions/Festivals/Furcon/FurconSong quick  --furconsongs --festival test --date 2027-10-28 --world fixture --chunks fixture:flat --systems ui,physics,occasions,adventure,interiors
+src/Occasions/Festivals/Furcon/FurconService.Songs quick  --furconsongs --festival test --date 2027-10-28 --world fixture --chunks fixture:flat --systems ui,physics,occasions,adventure,interiors
+src/Occasions/Festivals/Furcon/FurconHost quick  --furconsongs --festival test --date 2027-10-28 --world fixture --chunks fixture:flat --systems ui,physics,occasions,adventure,interiors
+src/Occasions/Festivals/Furcon/FurconHotelProbe quick  --furconsongs --festival test --date 2027-10-28 --world fixture --chunks fixture:flat --systems ui,physics,occasions,adventure,interiors
+src/Ui/SidePicker quick  --furconsongs --festival test --date 2027-10-28 --world fixture --chunks fixture:flat --systems ui,physics,occasions,adventure,interiors
+src/Occasions/Festivals/Furcon/FurconSong net    tools/furconhostnetcheck.sh
+src/Occasions/Festivals/Furcon/FurconService.Songs net    tools/furconhostnetcheck.sh
+src/Occasions/Festivals/Furcon/FurconService.Music net    tools/furconhostnetcheck.sh
 src/Occasions/Festivals/Furcon/FurconStage quick  --furconstage --festival test --date 2027-10-28 --world fixture --chunks fixture:flat --systems ui,physics,occasions,adventure
 src/Items/RadioManager quick  --furconstage --festival test --date 2027-10-28 --world fixture --chunks fixture:flat --systems ui,physics,occasions,adventure
 src/Occasions/Festivals/Furcon/FurconService.Stage net    tools/furconstagenetcheck.sh
@@ -1660,6 +1679,8 @@ src/Occasions/Festivals/Furcon/FurconBrain quick  --furconbots --festival test -
 src/Occasions/Festivals/Furcon/FurconService.Bots quick  --furconbots --festival test --date 2027-10-28 --world fixture --chunks fixture:flat --systems ui,physics,occasions,adventure
 src/Occasions/Festivals/Furcon/FurconBotRules quick  --furconbots --festival test --date 2027-10-28 --world fixture --chunks fixture:flat --systems ui,physics,occasions,adventure
 src/Occasions/Festivals/Furcon/FurconBotsProbe net    tools/furconbotsnetcheck.sh
+src/Occasions/Festivals/Furcon/FurconService.Music net    tools/furconstagenetcheck.sh
+src/Interiors/VenueProbe      quick  --venuecheck --systems ui
 src/Occasions/Festivals/Furcon/FurconBrain net    tools/furconbotsnetcheck.sh
 src/Occasions/Festivals/Furcon/FurconService.Bots net    tools/furconbotsnetcheck.sh
 src/Occasions/Festivals/Furcon/FurconBotsNetProbe net    tools/furconbotsnetcheck.sh

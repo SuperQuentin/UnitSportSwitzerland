@@ -167,6 +167,10 @@ public partial class InteriorManager : Node3D, Core.IOriginContainer, Core.IOrig
     private CanvasLayer? _ui;
     private Label? _prompt;
     private double _promptTimer;
+    private bool _promptRaised;
+
+    /// <summary>The floating line's top from the bottom of the view, px, and how far it steps up while a toast (its neighbour there) is on.</summary>
+    private const float PromptY = -140, PromptStep = 34;
     private double _hintTimer;
 
     public static InteriorManager Create(Node world, IChunkSource source, WorldOrigin origin)
@@ -196,7 +200,7 @@ public partial class InteriorManager : Node3D, Core.IOriginContainer, Core.IOrig
         _prompt.AddThemeColorOverride("font_outline_color", Colors.Black);
         _prompt.AddThemeConstantOverride("outline_size", 6);
         _prompt.SetAnchorsPreset(Control.LayoutPreset.CenterBottom);
-        _prompt.Position = new Vector2(-150, -140);
+        _prompt.Position = new Vector2(-150, PromptY);
         _prompt.Size = new Vector2(300, 30);
         _ui.AddChild(_prompt);
 
@@ -1256,6 +1260,7 @@ public partial class InteriorManager : Node3D, Core.IOriginContainer, Core.IOrig
         if (_sounds != null && Audio.Ears.Of(this) is { } ear)
             _sounds.Tick(delta, ear, _occupied, StreetSource(ear));
 
+        ClearOfToast();
         UpdatePrompt(delta);
     }
 
@@ -1288,6 +1293,30 @@ public partial class InteriorManager : Node3D, Core.IOriginContainer, Core.IOrig
     {
         string tag = InputHints.Tag(PlayerInput.InteractMount) + " ";
         return text.StartsWith(tag, StringComparison.Ordinal) ? text[tag.Length..] : text;
+    }
+
+    /// <summary>The floating line as it stands on the screen (checks), "" when hidden: <see cref="Interacting"/> is what it should say.</summary>
+    public string PromptShown => _prompt is { Visible: true } ? _prompt.Text : "";
+
+    /// <summary>Where the floating line is written (checks).</summary>
+    public Rect2 PromptRect => _prompt == null ? default : Items.InventoryUi.Words(_prompt);
+
+    /// <summary>A toast is written where the floating line is: the line steps over it while it is read, so both are (#2342).</summary>
+    private void ClearOfToast()
+    {
+        bool toast = Items.ItemController.Instance?.Ui.ToastShowing == true;
+        if (_prompt == null || toast == _promptRaised) return;
+        _promptRaised = toast;
+        float by = toast ? -PromptStep : PromptStep;
+        _prompt.OffsetTop += by;
+        _prompt.OffsetBottom += by;
+    }
+
+    /// <summary>What E does has just changed by the player's own hand (a list's pick moved): the line says so in this frame, not at its next look.</summary>
+    public void RefreshPrompt()
+    {
+        _promptTimer = 0;
+        UpdatePrompt(0);
     }
 
     private void UpdatePrompt(double delta)

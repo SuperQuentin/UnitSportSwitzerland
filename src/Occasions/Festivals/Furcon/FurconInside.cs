@@ -8,9 +8,9 @@ using UnitSport.Ui;
 namespace UnitSport.Occasions.Festivals.Furcon;
 
 /// <summary>
-/// The local player's side of the convention's insides (#2342, phase 2): E at the con desk registers (<c>FurconService.Desk</c>); E at the bar counter orders the drink picked (Use steps to the next one,
-/// the alcohol-free three first; a pad's Y and Use, a VR hand reaching the counter, like every interaction), with a small list of the menu while
-/// at the counter; the suit's heat as one floating line top left for a suit wearer on site (text rebuilt only when the tenth changes); and, while
+/// The local player's side of the convention's insides (#2342, phase 2): E at the con desk registers (<c>FurconService.Desk</c>); E at the bar talks to the barman
+/// (<see cref="FurconHost"/>), who greets and shows his menu beside the view (<see cref="SidePicker"/>, the alcohol-free three first): wheel, D-pad or VR stick
+/// pick, E again orders, Esc or walking away leaves; the suit's heat as one floating line top left for a suit wearer on site (text rebuilt only when the tenth changes); and, while
 /// the suit is cool, a few sparkles round it (a particle node made once, switched on and off). Everything the server decides: the order is a request.
 /// </summary>
 public partial class FurconInside : CanvasLayer
@@ -25,20 +25,26 @@ public partial class FurconInside : CanvasLayer
     public static FurconInside? Instance { get; private set; }
 
     private readonly Func<FootPlayer?> _player;
-    private Control _menu = null!, _heatRoot = null!;
-    private readonly Label[] _lines = new Label[DrinkRules.Menu.Length];
-    private Label _head = null!, _heat = null!;
+    private readonly SidePicker _menu = new();
+    private readonly HandsTaken _hands = new();
+    private Control _heatRoot = null!;
+    private Label _heat = null!;
     private int _sel;
-    private bool _near, _useWas, _suitOn, _sparkleOn;
+    private bool _sparkleOn;
     private int _shownTenths = -1;
     private double _since = LookEvery;
     private CpuParticles3D? _sparkle;
 
-    /// <summary>The picker has Use while the local player is at the counter (the item controller lets go of it).</summary>
-    public static bool TakesUse => Instance is { _near: true };
+    private static readonly PickRow[] Rows = [.. DrinkRules.Menu.Select(d => new PickRow(d.Name, DrinkRules.Strength(d), d.Blurb))];
 
-    /// <summary>The menu lines as drawn (checks), "" when hidden.</summary>
-    public string MenuText => _menu is { Visible: true } ? string.Join("\n", _lines.Select(l => l.Text)) : "";
+    /// <summary>The menu has Use while it is open (the item controller lets go of it).</summary>
+    public static bool TakesUse => Instance is { _menu.IsOpen: true };
+
+    /// <summary>The menu as drawn (checks), "" when shut.</summary>
+    public string MenuText => _menu.Text;
+
+    /// <summary>The menu's panel (checks: where it is on the screen).</summary>
+    public SidePicker Menu => _menu;
 
     /// <summary>The heat line as drawn (checks), "" when hidden.</summary>
     public string HeatText => _heatRoot is { Visible: true } ? _heat.Text : "";
@@ -69,30 +75,16 @@ public partial class FurconInside : CanvasLayer
     public override void _Ready()
     {
         var theme = UiTheme.Get();
-        // the menu: bottom centre, a list of floating lines (no box), the picked one lit
-        _menu = new VBoxContainer { Visible = false, MouseFilter = Control.MouseFilterEnum.Ignore, Theme = theme };
-        _menu.SetAnchorsPreset(Control.LayoutPreset.CenterBottom);
-        _menu.GrowHorizontal = Control.GrowDirection.Both;
-        _menu.GrowVertical = Control.GrowDirection.Begin;
-        _menu.OffsetBottom = -150;
-        _menu.AddThemeConstantOverride("separation", 2);
-        _head = Floating(UiTheme.FontSmall, UiTheme.TextDim);
-        _head.HorizontalAlignment = HorizontalAlignment.Center;
-        _menu.AddChild(_head);
-        for (int i = 0; i < _lines.Length; i++)
-        {
-            _lines[i] = Floating(UiTheme.FontBody, UiTheme.Text);
-            _lines[i].HorizontalAlignment = HorizontalAlignment.Center;
-            _menu.AddChild(_lines[i]);
-        }
         AddChild(_menu);
+        _menu.Moved += () => { _sel = _menu.Selected; InteriorManager.Instance?.RefreshPrompt(); };
+        _menu.Left += () => InteriorManager.Instance?.RefreshPrompt();
+        _menu.Accepted += () => FurconService.Instance?.AskDrink(_sel);
         // the heat: top left under the programme's two lines
         _heatRoot = new VBoxContainer { Position = new Vector2(24, 196), Visible = false, MouseFilter = Control.MouseFilterEnum.Ignore, Theme = theme };
         _heat = Floating(UiTheme.FontSmall, UiTheme.Text);
         _heatRoot.AddChild(_heat);
         AddChild(_heatRoot);
-        RedrawMenu();
-        if (FurconService.Instance is { } svc) svc.HeatChanged += OnHeat;
+        if (FurconService.Instance is { } svc) { svc.HeatChanged += OnHeat; svc.BarAnswered += OnBar; }
     }
 
     private static Label Floating(int size, Color color)
@@ -137,29 +129,43 @@ public partial class FurconInside : CanvasLayer
             ? new Interaction(InputHints.Prompt(PlayerInput.InteractMount, FurconService.Instance.MyBadge ? "Con desk: you are registered, ask what is on" : "Register at the con desk"),
                 Outline.Piece(InteriorManager.Instance!.CurrentNode!, desk)) : null;
         var node = InteriorManager.Instance!.CurrentNode!;
-        var drink = DrinkRules.Menu[Instance._sel];
-        string text = InputHints.Prompt(PlayerInput.InteractMount, $"Order {drink.Name}") + $"   {InputHints.Tag(PlayerInput.UseItem)} next drink";
-        return new Interaction(text, Outline.Piece(node, i));
+        string text = Instance._menu.IsOpen ? $"Order: {DrinkRules.Menu[Instance._sel].Name}" : "Talk to the barman";
+        return new Interaction(InputHints.Prompt(PlayerInput.InteractMount, text), Outline.Piece(node, i));
     }
 
     public static bool TryUse(FootPlayer p)
     {
         if (Instance == null || FurconService.Instance is not { } svc) return false;
-        if (BarAt(p) >= 0) svc.AskDrink(Instance._sel);
+        if (svc.State.On && BarAt(p) >= 0)
+        {
+            if (Instance._menu.IsOpen) svc.AskDrink(Instance._sel);
+            else Instance.TalkToBarman(svc, p);
+        }
         else if (svc.State.On && DeskAt(p) >= 0) svc.AskRegister();
         else return false;
         return true;
     }
 
-    private void RedrawMenu()
+    /// <summary>The barman greets and the menu opens on the drink picked last.</summary>
+    private void TalkToBarman(FurconService svc, FootPlayer p)
     {
-        _head.Text = "The bar: free, one every 20 minutes, alcohol-free first";
-        for (int i = 0; i < _lines.Length; i++)
-        {
-            var d = DrinkRules.Menu[i];
-            _lines[i].Text = $"{(i == _sel ? "> " : "  ")}{d.Name}{(d.Alcoholic ? $"  ({d.Abv:P0})" : "")}";
-            _lines[i].AddThemeColorOverride("font_color", i == _sel ? UiTheme.Amber : d.Alcoholic ? UiTheme.TextDim : UiTheme.Text);
-        }
+        bool open = svc.State.Now.Any(i => i.Activity == FurconActivity.Bar);
+        string hello = DrinkRules.Greeting(open, svc.MyDrinkWait, !string.IsNullOrEmpty(p.FursuitCode));
+        FurconHost.Barman?.Say(hello);
+        _menu.Open("The bar", hello, Rows, _sel, "order");
+        ShowWait(svc);
+        InteriorManager.Instance?.RefreshPrompt();
+    }
+
+    private void ShowWait(FurconService svc) => _menu.Status(DrinkRules.WaitLine(svc.MyDrinkWait), svc.MyDrinkWait > 0 ? UiTheme.Warn : UiTheme.Good);
+
+    private void OnBar(long peer, int kind, string line)
+    {
+        if (!_menu.IsOpen || FurconService.Instance is not { } svc || peer != svc.LocalPeerId) return;
+        // served: the menu makes room for the barman handing it over; refused: he says why, the menu stays
+        if (kind >= 0) { _menu.Close(); InteriorManager.Instance?.RefreshPrompt(); return; }
+        _menu.Says(line);
+        ShowWait(svc);
     }
 
     // ---- the suit's heat --------------------------------------------------------------------------
@@ -201,14 +207,7 @@ public partial class FurconInside : CanvasLayer
 
     public override void _Process(double delta)
     {
-        if (_near)
-        {
-            // Use steps to the next drink, on the press
-            bool use = PlayerInput.Held(PlayerInput.UseItem);
-            if (use && !_useWas) { _sel = DrinkRules.Next(_sel); RedrawMenu(); }
-            _useWas = use;
-        }
-        else _useWas = true;   // a press that began away from the bar is not a step
+        _hands.Step(_player(), _menu.IsOpen);
         _since += delta;
         if (_since < LookEvery) return;
         _since = 0;
@@ -220,16 +219,17 @@ public partial class FurconInside : CanvasLayer
         var svc = FurconService.Instance;
         if (svc == null || _player() is not { } me || !IsInstanceValid(me) || !svc.State.On)
         {
-            _near = false;
-            _menu.Visible = false;
+            _menu.Close();
             _heatRoot.Visible = false;
             if (_sparkleOn && _player() is { } m2 && IsInstanceValid(m2)) Sparkle(m2, false);
             return;
         }
         bool onSite = svc.Site is { } site && site.DistanceTo(me.Global) <= site.RadiusM;
-        bool bar = onSite && BarAt(me) >= 0;
-        _near = bar;
-        _menu.Visible = bar;
+        if (_menu.IsOpen)
+        {
+            if (BarAt(me) < 0) _menu.Close();
+            else ShowWait(svc);
+        }
         bool suit = onSite && !string.IsNullOrEmpty(me.FursuitCode);
         ShowHeat(svc.MyTenths, suit);
         Sparkle(me, suit && SuitHeatRules.IsCool(svc.MyTenths) && svc.MyTenths < 3);

@@ -1203,7 +1203,7 @@ public partial class PhoneController : Node
         }
         if (_stage == Stage.Pocket)
         {
-            if (e.IsActionPressed(PlayerInput.Phone) && !e.IsEcho() && !UiFocus.TextEntryActive && !_blocked())
+            if (e.IsActionPressed(PlayerInput.Phone) && !e.IsEcho() && !UiFocus.TextEntryActive && !Ui.SidePicker.AnyOpen && !_blocked())
             {
                 if (TakeOut()) GetViewport().SetInputAsHandled();
                 // Up in a cab is the excavator's boom: only a body on foot hears why not
@@ -1212,6 +1212,7 @@ public partial class PhoneController : Node
             return;
         }
         if (_blocked()) return;   // a page over the phone (Activities menu) takes its own keys
+        if (Ui.SidePicker.AnyOpen && _stage is Stage.Folded or Stage.Drawing) return;   // a list open in the world (#2342) is stepped with the same arrows and D-pad as a folded phone (#1825)
         if (XR.XrSession.Active)
         {
             VrButtons(e);

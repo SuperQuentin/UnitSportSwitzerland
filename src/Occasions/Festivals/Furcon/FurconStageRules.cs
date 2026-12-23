@@ -4,8 +4,8 @@ namespace UnitSport.Occasions.Festivals.Furcon;
 
 /// <summary>
 /// Where the ballroom's main stage and its dressing stand, worked out from the stage piece of a plan (#2342, phase 4). The plan's frame is x, z in
-/// metres; a piece's <c>Turns</c> (quarter turns) says which way its front faces, <c>W</c> and <c>D</c> are its extents along the plan's x and z
-/// (so a stage facing sideways has them swapped, as <c>ConPlaces</c> reads them). The stage's own frame: <c>lx</c> across (the audience's right
+/// metres; a piece's <c>Turns</c> (quarter turns) says which way its front faces, <c>W</c> and <c>D</c> are its own width and depth whichever way it
+/// faces, as for all furniture. The stage's own frame: <c>lx</c> across (the audience's right
 /// is +lx), <c>lz</c> towards the audience, the origin its middle. A pure reading, so the server (which holds the stored plan) and every client agree.
 /// </summary>
 public readonly record struct StageGeo(float X, float Z, float Across, float Depth, int Turns, float Height)
@@ -13,12 +13,11 @@ public readonly record struct StageGeo(float X, float Z, float Across, float Dep
     /// <summary>The apron the generator keeps clear before the stage: the contest's and the dancers' floor, m deep.</summary>
     public const float Apron = 4f;
 
-    /// <summary>The stage as <c>ConPlaces</c> reads its piece: <paramref name="w"/> and <paramref name="d"/> along the plan's x and z.</summary>
-    public static StageGeo Of(float x, float z, float w, float d, int turns, float height)
-    {
-        bool even = turns % 2 == 0;
-        return new StageGeo(x, z, even ? w : d, even ? d : w, ((turns % 4) + 4) % 4, height);
-    }
+    /// <summary>
+    /// The stage of its piece: <paramref name="w"/> across and <paramref name="d"/> deep, whichever way it is turned. They used to be swapped for a stage facing
+    /// sideways (the real hotel's): its puppet booth stood 0.8 m behind the ballroom's wall (playtest of 22 Dec 2026, note 8), its lights on a 4 m bar.
+    /// </summary>
+    public static StageGeo Of(float x, float z, float w, float d, int turns, float height) => new(x, z, w, d, ((turns % 4) + 4) % 4, height);
 
     private double Theta => Turns * Math.PI / 2;
 
@@ -62,6 +61,14 @@ public readonly record struct StageGeo(float X, float Z, float Across, float Dep
             if (p.X > x0 + 0.6f && p.X < x1 - 0.6f && p.Z > z0 + 0.6f && p.Z < z1 - 0.6f) return p;
         }
         return ToPlan(0, Depth / 2 + Apron + 0.8f);
+    }
+
+    /// <summary>A rectangle of the plan in the stage's frame.</summary>
+    public FloorRect ToLocal(FloorRect plan)
+    {
+        var (ax, az) = ToLocal(plan.X0, plan.Z0);
+        var (bx, bz) = ToLocal(plan.X1, plan.Z1);
+        return new FloorRect(Math.Min(ax, bx), Math.Min(az, bz), Math.Max(ax, bx), Math.Max(az, bz));
     }
 
     /// <summary>The light heads' places along the stage's front edge (their own frame's lx), up to four, inside the stage's width.</summary>
@@ -354,6 +361,110 @@ public sealed class ContestRun
     }
 }
 
+/// <summary>A rectangle of the floor, m, in the stage's frame (x across, z out over the floor) or the plan's.</summary>
+public readonly record struct FloorRect(float X0, float Z0, float X1, float Z1);
+
+/// <summary>
+/// The pool a round beam lays on the floor (#2342): the ellipse where a cone of half angle <paramref name="half"/> from a lamp <c>height</c> m up, aimed at a point
+/// (dx, dz) from under it, meets the floor. The drawn cone ends in exactly this ellipse and the light goes no farther than its far edge.
+/// </summary>
+public readonly record struct LightPool(float X, float Z, float DirX, float DirZ, float Long, float Wide, float Far)
+{
+    /// <summary>The pool: its middle from under the lamp, the way it is drawn out, its half length and half width, and how far its far edge is from the lamp.</summary>
+    public static LightPool Of(float dx, float dz, float height, float half)
+    {
+        float r = MathF.Sqrt(dx * dx + dz * dz), tilt = MathF.Atan2(r, height);
+        float ux = r > 1e-4f ? dx / r : 0, uz = r > 1e-4f ? dz / r : 1;
+        float near = height * MathF.Tan(tilt - half), far = height * MathF.Tan(tilt + half), mid = (near + far) / 2;
+        float sin = MathF.Sin(half), cos = MathF.Cos(tilt);
+        return new LightPool(ux * mid, uz * mid, ux, uz, (far - near) / 2, height * sin / MathF.Sqrt(cos * cos - sin * sin), height / MathF.Cos(tilt + half));
+    }
+
+    /// <summary>The pool's half extents along x and z.</summary>
+    public (float X, float Z) Extents => (MathF.Sqrt(Long * DirX * (Long * DirX) + Wide * DirZ * (Wide * DirZ)), MathF.Sqrt(Long * DirZ * (Long * DirZ) + Wide * DirX * (Wide * DirX)));
+}
+
+/// <summary>
+/// Which song the ballroom plays since when (#2342, playtest of 22 Dec 2026, note 6): the server's, pure, on the clock the caller passes. Songs follow one
+/// another at a party; a contest turn starts one from its beginning, on the turn's own start. It used to be one loop counted from the clock's zero, so a turn
+/// began wherever that loop happened to be, near its end as often as not.
+/// </summary>
+public sealed class StageMusic
+{
+    /// <summary>The most songs that wait, and the shortest that may, s: one lasts a contest turn and its changeover.</summary>
+    public const int MaxQueued = 5;
+    public const double Shortest = ContestRules.TurnSeconds + ContestRules.BreakSeconds;
+
+    private readonly List<int> _queue = [];
+    private double _turn = double.NaN;
+
+    /// <summary>The song on, or -1 while silent.</summary>
+    public int Song { get; private set; } = -1;
+
+    /// <summary>When it started (the caller's clock).</summary>
+    public double Start { get; private set; }
+
+    public IReadOnlyCollection<int> Queued => _queue;
+
+    /// <summary>Puts a song of this length next; false when it is too short, on or waiting already, or the queue is full.</summary>
+    public bool Queue(int song, double length)
+    {
+        if (length < Shortest || song == Song || _queue.Contains(song) || _queue.Count >= MaxQueued) return false;
+        _queue.Add(song);
+        return true;
+    }
+
+    /// <summary>
+    /// Advances to <paramref name="now"/>; true when the song or its start changed. <paramref name="turnStart"/> is the contest turn's on, or NaN;
+    /// <paramref name="house"/> plays when nothing waits (-1: none known); <paramref name="length"/> is a song's, 0 for one that is gone.
+    /// </summary>
+    public bool Step(bool wanted, double now, double turnStart, int house, Func<int, double> length)
+    {
+        if (!wanted)
+        {
+            _turn = double.NaN;
+            if (Song < 0) return false;
+            Song = -1;
+            Start = 0;
+            return true;
+        }
+        if (!double.IsNaN(turnStart) && turnStart != _turn)
+        {
+            _turn = turnStart;
+            return Play(turnStart);
+        }
+        if (Song < 0) return Play(now);
+        double end = Start + length(Song);
+        // the next song follows on the beat the last one ended, unless that is long past (a clock that jumped)
+        return now >= end && Play(now - end < 3 ? end : now);
+
+        bool Play(double at)
+        {
+            int before = Song, next = house;
+            while (_queue.Count > 0)
+            {
+                int q = _queue[0];
+                _queue.RemoveAt(0);
+                if (length(q) <= 0) continue;
+                next = q;
+                break;
+            }
+            if (next < 0 || length(next) <= 0) { Song = -1; Start = 0; return before >= 0; }
+            Song = next;
+            Start = at;
+            return true;
+        }
+    }
+
+    public void Clear()
+    {
+        _queue.Clear();
+        _turn = double.NaN;
+        Song = -1;
+        Start = 0;
+    }
+}
+
 /// <summary>The parties and the end-party fireworks (#2342, phase 4): when the ballroom's music and lights are on, and what the rig does at a time.</summary>
 public static class PartyRules
 {
@@ -385,27 +496,43 @@ public static class PartyRules
     /// <summary>A light head's hue 0..1 at a time: each head a quarter round the wheel from the last, the wheel turning once every 8 s.</summary>
     public static float Hue(int head, double serverNow) => (float)(((head * 0.25 + serverNow / 8.0) % 1.0 + 1.0) % 1.0);
 
-    /// <summary>A light head's pan, rad, about the vertical: a sweep of a radian either way and back over four beats, the heads in a wave.</summary>
-    public static float Pan(int head, double serverNow) => (float)(1.0 * Math.Sin((serverNow * BeatsPerSecond * 0.5 + head * 0.25) * Math.PI));
+    /// <summary>A light head's sweep across, -1..1: from one side of its patch to the other and back over four beats, the heads in a wave.</summary>
+    public static float Across(int head, double serverNow) => (float)Math.Sin((serverNow * BeatsPerSecond * 0.5 + head * 0.25) * Math.PI);
+
+    /// <summary>A light head's sweep out over the floor, -1..1, slower: there and back over eight beats, the heads offset.</summary>
+    public static float Along(int head, double serverNow) => (float)Math.Sin((serverNow * BeatsPerSecond * 0.25 + head * 0.4) * Math.PI);
+
+    /// <summary>Half the angle of a head's beam, rad: the cone that is drawn, the light and its pool on the floor are all this wide.</summary>
+    public const float BeamHalf = 0.105f;
+
+    /// <summary>The most a head leans from straight down, rad: farther out its pool is a long smear.</summary>
+    public const float MaxTilt = 0.96f;
 
     /// <summary>
-    /// A light head's tilt from straight down, rad, out over the floor before the stage: 0.75 rad, nodding 0.3 either way over four beats, the heads offset.
-    /// (Before the playtest of 18 Dec 2026 the beams leant back over the deck, 0.25-0.75 rad: their spots crept round under the bar and nobody saw them move.)
+    /// The patch of the floor a head's beam aims at, in the stage's frame: the dance <paramref name="floor"/> as far as the head reaches, less what its pool spreads
+    /// round the point it aims at, so that a pool never leaves the floor (its rectangle is in the room, clear of the walls). The heads used to swing a radian
+    /// either way whatever stood there: their pools and cones went out through the side walls (playtest of 22 Dec 2026, note 1).
     /// </summary>
-    public static float Tilt(int head, double serverNow) => (float)(0.75 + 0.3 * Math.Sin((serverNow * BeatsPerSecond * 0.25 + head * 0.4) * Math.PI));
-
-    /// <summary>The most a head tilts from straight down, rad (<see cref="Tilt"/>): how long a beam must be to reach the floor.</summary>
-    public const float MaxTilt = 1.05f;
-
-    /// <summary>
-    /// Where a head's beam meets the floor at a time, in the stage's frame (x across, z out over the floor, m from under the head), for a head
-    /// <paramref name="height"/> m over the floor: the head turns by <see cref="Pan"/> about the vertical after leaning out by <see cref="Tilt"/>.
-    /// </summary>
-    public static (float X, float Z) FloorSpot(int head, double serverNow, float height)
+    public static FloorRect Patch(FloorRect floor, float headX, float headZ, float height)
     {
-        double t = Tilt(head, serverNow), p = Pan(head, serverNow), reach = height * Math.Tan(t);
-        return ((float)(reach * Math.Sin(p)), (float)(reach * Math.Cos(p)));
+        float reach = height * MathF.Tan(MaxTilt) / MathF.Sqrt(2);   // each way, so the corner of the patch is at MaxTilt
+        float spread = height * (MathF.Tan(MaxTilt + BeamHalf) - MathF.Tan(MaxTilt));
+        // a floor hardly wider than a pool: the reach, and with it the pool, comes in until something is left to sweep
+        for (int i = 0; i < 6 && 2 * spread > 0.6f * Math.Min(floor.X1 - floor.X0, floor.Z1 - floor.Z0); i++) { reach *= 0.8f; spread = SpreadAt(reach); }
+        float x0 = Math.Max(floor.X0 + spread, headX - reach), x1 = Math.Min(floor.X1 - spread, headX + reach);
+        float z0 = Math.Max(floor.Z0 + spread, headZ), z1 = Math.Min(floor.Z1 - spread, headZ + reach);
+        return new FloorRect(Math.Min(x0, x1), Math.Min(z0, z1), Math.Max(x0, x1), Math.Max(z0, z1));
+
+        float SpreadAt(float r)
+        {
+            float t = MathF.Atan(r * MathF.Sqrt(2) / height);
+            return height * (MathF.Tan(t + BeamHalf) - MathF.Tan(t));
+        }
     }
+
+    /// <summary>Where a head's beam meets the floor at a time: a point of its <see cref="Patch"/>.</summary>
+    public static (float X, float Z) FloorSpot(int head, double serverNow, FloorRect patch) =>
+        ((patch.X0 + patch.X1 + Across(head, serverNow) * (patch.X1 - patch.X0)) / 2, (patch.Z0 + patch.Z1 + Along(head, serverNow) * (patch.Z1 - patch.Z0)) / 2);
 
     /// <summary>The mirror ball's turn at a time, rad (a turn every 12 s).</summary>
     public static float BallTurn(double serverNow) => (float)((serverNow / 12.0 % 1.0) * Math.PI * 2);

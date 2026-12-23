@@ -46,7 +46,7 @@ public partial class FurconInsideProbe : Node
     {
         FurconBots.Cap = 0;   // the convention's own checks run without the crowd (its bots have their own: --furconbots)
         if (CmdArgs.Has("--real")) { foreach (var row in Landmarks.Con) if (Real(row) is { } l) await Walkers(row.Name, l); }
-        else { StandingHands(); FixtureRule(); foreach (var c in Cases) Plan(c); }
+        else { StandingHands(); FixtureRule(); StageThings("a ballroom of the real hotel's size", InteriorGenerator.BallroomAlone(22.5f, 11.1f, 6.72f)); foreach (var c in Cases) Plan(c); }
         GD.Print($"[furconinside] RESULT: {(_ok ? "ok" : "FAILED")}");
         GetTree().Quit(_ok ? 0 : 1);
     }
@@ -86,6 +86,14 @@ public partial class FurconInsideProbe : Node
             var o = new Vector2(d.Outward.X, d.Outward.Z);
             Say(FormattableString.Invariant($"door {d.Slot} at ({q.Dot(fp.AxisU):F1}, {q.Dot(fp.AxisV):F1}) out ({o.Dot(fp.AxisU):F2}, {o.Dot(fp.AxisV):F2}), {d.Width:F2} x {d.Height:F2} m, run {d.Run:F1} m, sill {d.Position.Y - b.FloorY:F2} m over the floor, {d.Steps} steps of {d.Rise:F2} m"));
             Check(d.Steps == 0 || d.Rise <= LodgingRules.RiserMax + 0.001f, $"{row.Name}: a body walks up the steps of street door {d.Slot}");
+        }
+        foreach (var d in BuildingFootprint.ComputeDoors(tile, roads, terrain).Where(d => d.Index == index && d.Venue > 0))
+        {
+            var v = Venues.At(d.Venue - 1);
+            var music = VenueMusic.AtDoor(d, v, fp.Key);
+            var (e, no) = id.Global(d.Position.X, d.Position.Z);
+            Check(music == null, FormattableString.Invariant($"{row.Name}: street door {d.Slot} at E {e:F1} N {no:F1} is a {v.Type}'s in the data and has no radio over it"));
+            music?.Free();
         }
         if (InteriorGenerator.Generate(tile, index, roads, terrain) is not { } l) { Check(false, $"{row.Name}: an interior was planned"); return null; }
         foreach (var d in fp.Doors)
@@ -325,6 +333,21 @@ public partial class FurconInsideProbe : Node
                 if (l.Furniture.Any(p => p.Floor == s.Floor && p.H > 0.3f && Math.Abs(p.X - at.X) < (p.Turns % 2 == 0 ? p.W : p.D) / 2 + 0.3f && Math.Abs(p.Z - at.Y) < (p.Turns % 2 == 0 ? p.D : p.W) / 2 + 0.3f)) wrong.Add($"{s.Place}: the {who} stands in a piece");
             }
         }
+        // the bar's spot is a metre before its front edge, whichever way it is turned (its W and D are its own): asked for all four, the real hotel has it turned 2
+        if (ConPlaces.Of(l).Any(s => s.Place == "bar"))
+        {
+            var bar = l.Furniture.First(p => p.Type == FurnitureType.BarCounter && l.Floors[p.Floor].Rooms.First(r => r.Holds(p.X, p.Z)).Type == RoomType.ConBar);
+            int turns = bar.Turns;
+            var off = new float[4];
+            for (int t = 0; t < 4; t++)
+            {
+                bar.Turns = t;
+                var at = ConPlaces.Of(l).First(s => s.Place == "bar");
+                off[t] = (new Vector2(at.X, at.Z) - new Vector2(bar.X, bar.Z)).Dot(new Vector2(MathF.Sin(t * MathF.PI / 2), MathF.Cos(t * MathF.PI / 2))) - bar.D / 2;
+            }
+            bar.Turns = turns;
+            Check(off.All(o => Math.Abs(o - 1) < 0.05f), FormattableString.Invariant($"{what}: the bar ({bar.W:F1} x {bar.D:F1} m, turned {turns}) is ordered at 1 m from its front edge, turned any way ({off[0]:F2}, {off[1]:F2}, {off[2]:F2}, {off[3]:F2})"));
+        }
         Check(wrong.Count == 0, $"{what}: at the den's {n} desks the dealer stands behind and the customer before{(wrong.Count == 0 ? "" : ": " + string.Join("; ", wrong.Take(6)))}");
     }
 
@@ -421,7 +444,7 @@ public partial class FurconInsideProbe : Node
                 {
                     var floorPiece = here.FirstOrDefault(p => p.Type == FurnitureType.DanceFloor);
                     // the free floor: the room less the stage and its 4 m apron (a metre wider than it)
-                    float across = stage.Turns % 2 == 0 ? stage.W : stage.D, deep = stage.Turns % 2 == 0 ? stage.D : stage.W;
+                    float across = stage.W, deep = stage.D;
                     float free = r.FloorArea - (deep + 4f) * (across + 1f);
                     float share = floorPiece == null ? 0 : floorPiece.W * floorPiece.D / free;
                     GD.Print(FormattableString.Invariant($"[furconinside]      {what}: ballroom {r.Width:F1} x {r.Depth:F1} m, dance floor {floorPiece?.W ?? 0:F1} x {floorPiece?.D ?? 0:F1} m ({share:P0} of the {free:F0} m2 off the stage and its apron)"));
@@ -474,10 +497,44 @@ public partial class FurconInsideProbe : Node
         }
         _seatedPrinted++;
         Essentials(what, l);
+        StageThings(what, l);
         Check(wrong.Count == 0, $"{what}: furnished (tables, hatch, till, lamps, backdrops, seated hands){(wrong.Count == 0 ? "" : ": " + string.Join("; ", wrong.Distinct().Take(8)))}");
     }
 
     private int _seatedPrinted;
+
+    /// <summary>
+    /// What the stage adds to the ballroom stands in the ballroom, whichever way the stage faces (playtest of 22 Dec 2026, note 8: "I see no puppet", the real
+    /// hotel's booth stood behind the back wall): the nodes themselves, as drawn. The booth is wholly over the deck, the light bar over the front half of it.
+    /// </summary>
+    private void StageThings(string what, InteriorLayout l)
+    {
+        if (ConPlaces.StageOf(l) is not { } st) return;
+        var piece = l.Furniture.Last(p => p.Floor == st.Floor && p.Type == FurnitureType.Stage && st.Room.Holds(p.X, p.Z));
+        var holder = new Node3D();
+        AddChild(holder);
+        var wrong = new List<string>();
+        if (FurconStage.AddTo(holder, l) is { } stage)
+        {
+            // the deck and the room as boxes of the plan
+            float hx = (piece.Turns % 2 == 0 ? piece.W : piece.D) / 2, hz = (piece.Turns % 2 == 0 ? piece.D : piece.W) / 2;
+            var deck = new RectPlan(piece.X - hx, piece.Z - hz, piece.X + hx, piece.Z + hz);
+            foreach (var mesh in stage.FindChildren("*", "MeshInstance3D", true, false).OfType<MeshInstance3D>())
+            {
+                string path = stage.GetPathTo(mesh).ToString();
+                if (path.Contains("Beam")) continue;   // PartyRules' spots: their own check
+                var box = holder.GlobalTransform.AffineInverse() * mesh.GlobalTransform * mesh.GetAabb();
+                bool Inside(RectPlan r) => box.Position.X > r.X0 - 0.01f && box.End.X < r.X1 + 0.01f && box.Position.Z > r.Z0 - 0.01f && box.End.Z < r.Z1 + 0.01f;
+                if (!Inside(new RectPlan(st.Room.X0, st.Room.Z0, st.Room.X1, st.Room.Z1)))
+                    wrong.Add(FormattableString.Invariant($"{path} at {box.GetCenter().X:F1}, {box.GetCenter().Z:F1} is out of the room"));
+                else if (path.Contains("PuppetBooth") && !Inside(deck)) wrong.Add($"{path} is off the deck");
+                else if (path.Contains("LightBar") && Math.Max(box.Size.X, box.Size.Z) < Math.Min(piece.W, 7f) - 2f) wrong.Add(FormattableString.Invariant($"the light bar is {Math.Max(box.Size.X, box.Size.Z):F1} m long over a {piece.W:F1} m stage"));
+            }
+        }
+        else wrong.Add("no stage node");
+        holder.Free();
+        Check(wrong.Count == 0, $"{what}: the puppet booth, the lights and the stand are in the ballroom, the booth on the deck (stage turned {piece.Turns}){(wrong.Count == 0 ? "" : ": " + string.Join("; ", wrong.Take(6)))}");
+    }
 
     /// <summary>
     /// Every room of the convention has what makes it that room (#2342): a kitchen its cook line, a fridge, a sink, a work counter and the counter at the hatch; a dorm bunks and a wardrobe;

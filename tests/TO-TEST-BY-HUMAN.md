@@ -2180,7 +2180,9 @@ The London leaves rebuilt with #2242 (`--cube-roads --cube-osm ...`, then `--cub
 - [ ] The hotel's ground floor has the lobby with the con desk, a dining hall of long tables with a kitchen behind it, the ballroom with its raised stage, the bar, a lounge and the dealers' hall; the stairs work and every room has a doorway.
 - [ ] In a fursuit in the sun the "Suit:" line top left warms from cool to hot over minutes; dancing is faster; sitting on a lounge sofa by a standing fan cools it (the fan's blades turn) and a few sparkles show while cool; the first long rest in the lounge gives the stamp toast.
 - [ ] Sitting at a dining table in a meal window gives the meal (the stamina buff); on Halloween the dinner is pumpkin soup and pumpkins and cobwebs show in the lounges and hall.
-- [ ] At the bar counter in a bar window: E orders the drink picked, Use (mouse button, pad RB) steps through the list (alcohol-free first); a second order within 20 minutes is refused.
+- [ ] The bar at the real hotel in a bar window (Friday 22:30): a marmot in a teal polo stands behind the counter, comes to your side of it and is not hidden by your own suit; E talks to him, the wheel picks in the menu at the right (neither the hotbar nor the zoom moves), E orders, he pours and slides the glass over. Is he cute enough, are his moves natural, is the menu easy to read?
+- [ ] The same on a pad (D-pad up / down, Y, B) and in VR (right stick up / down, a grip on the counter, B; the laser on the menu's rows), and with a finger on the phone (tap a row, tap it again to order).
+- [ ] A song from the DJ at the real hotel (Thursday 22:00): E at the booth, pick with the wheel, tap the paws. Do the paws meet the needle when the beat is heard on the headphones (sound card and Bluetooth delay included)? Is ten seconds fun, is 55 % fair, does the next song start cleanly with your name? Then the same on a pad, in VR (trigger) and on the phone (the Use button).
 - [ ] The hostel has dorms of 2 to 10 bunks and a common room; on a pad and in VR the same E, Y and grip reach the bar and the seats.
 - [ ] Which rooms the real footprints made (the ballroom, the dining hall's seat count, the dealers' hall's stalls) read right for the convention: send a top view.
 
@@ -2216,6 +2218,14 @@ The scenario `furcon-real-ballroom-party` (`tools/playtest.sh`, real tiles on `X
 - [ ] The dance floor fills most of the room: a way along the walls to the benches, the door and the stage stays clear, nothing stands on the floor, and nothing z-fights with it
 - [ ] The dancing bots face the stage (a little each their own way), on a server too (a client sees the same); none faces a wall
 - [ ] Green exit signs hang over the street doors and over the way out of the ballroom, the corridors and the other public rooms: following them from the ballroom leads out of the hotel; in the hostel too; none hangs over a door that leads deeper in
+
+## Furcon stage, after the playtest of 22 Dec 2026 (#2342, branch `feat/2342-stage`)
+
+Real tiles on `X:`, in the hotel's ballroom, `--furconbotcount 30`:
+- [ ] Party (Thursday 22:00): each beam, its pool and its light end together on the dance floor; none crosses a wall, seen from the ballroom, the corridor beside it and outside the hotel; all three styles
+- [ ] Friday 20:00: the puppet booth stands on the stage and the puppets are seen from the whole floor; come in before the show, in its middle and after it
+- [ ] Contest (Saturday 15:30): silent during sign-ups and nobody dances; each turn starts a song from its beginning, a friend hears the same second of it, and it lasts the turn
+- [ ] Before the hotel's street door: no radio is heard; the car and the worn radio still play where you turn them on
 
 ## Furcon dealers' den and meets (#2342, phase 5)
 

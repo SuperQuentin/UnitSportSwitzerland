@@ -19,7 +19,7 @@ public class FurconStageTests
     [InlineData(3)]
     public void The_stage_frame_round_trips_and_the_front_faces_the_way_it_says(int turns)
     {
-        var g = StageGeo.Of(12f, 7f, turns % 2 == 0 ? 8f : 4f, turns % 2 == 0 ? 4f : 8f, turns, 0.5f);
+        var g = StageGeo.Of(12f, 7f, 8f, 4f, turns, 0.5f);
         var (px, pz) = g.ToPlan(1.5f, 2.5f);
         var (lx, lz) = g.ToLocal(px, pz);
         Assert.Equal(1.5f, lx, 3);
@@ -31,6 +31,10 @@ public class FurconStageTests
         Assert.Equal(7f + fz * 3f, front.Z, 3);
         Assert.Equal(8f, g.Across);
         Assert.Equal(4f, g.Depth);
+        // the puppet booth stands on the deck, whichever way the stage faces: 1 m from its back edge
+        var booth = g.Booth;
+        Assert.Equal(12f - fx * 1f, booth.X, 3);
+        Assert.Equal(7f - fz * 1f, booth.Z, 3);
     }
 
     [Fact]
@@ -315,8 +319,8 @@ public class FurconStageTests
             {
                 Assert.Equal(PartyRules.Hue(h, t), PartyRules.Hue(h, t));
                 Assert.InRange(PartyRules.Hue(h, t), 0f, 1f);
-                Assert.InRange(PartyRules.Pan(h, t), -1.01f, 1.01f);
-                Assert.InRange(PartyRules.Tilt(h, t), 0.44f, PartyRules.MaxTilt + 0.001f);
+                Assert.InRange(PartyRules.Across(h, t), -1.001f, 1.001f);
+                Assert.InRange(PartyRules.Along(h, t), -1.001f, 1.001f);
             }
         Assert.NotEqual(PartyRules.Hue(0, 1), PartyRules.Hue(1, 1));
         Assert.Equal(PartyRules.Bpm / 60.0, PartyRules.BeatsPerSecond, 9);
@@ -328,28 +332,93 @@ public class FurconStageTests
     }
 
     [Fact]
-    public void The_beams_sweep_their_spots_across_the_floor_before_the_stage()
+    public void The_ballrooms_songs_start_from_their_beginning_and_follow_one_another()
     {
-        // a head 4 m over the floor (the real ballroom's bar hangs 4.5 m over a 0.5 m deck): over one sweep (four beats, 1.8 s) each spot crosses metres of the
-        // floor before the stage. The old rig (pan 1.4 rad about a lean of 0.25-0.75 rad back over the deck) kept every spot on the deck, behind the bar.
-        const float height = 4f;
-        double sweep = 4 / PartyRules.BeatsPerSecond;
-        for (int h = 0; h < 4; h++)
-        foreach (double t0 in new[] { 100.0, 137.3, 250.9 })
-        {
-            float minX = float.MaxValue, maxX = float.MinValue, path = 0;
-            var last = PartyRules.FloorSpot(h, t0, height);
-            for (double t = t0; t <= t0 + sweep; t += 0.02)
+        const int house = 7;
+        double Length(int id) => id switch { house => 120, 1 => 60, 2 => 200, _ => 0 };
+        var m = new StageMusic();
+        // sign-ups: silent
+        Assert.False(m.Step(false, 1000, double.NaN, house, Length));
+        Assert.Equal(-1, m.Song);
+        // a turn: from its beginning, on the turn's own start, and to its end
+        Assert.True(m.Step(true, 1100, 1099.5, house, Length));
+        Assert.Equal((house, 1099.5), (m.Song, m.Start));
+        for (double t = 1101; t < 1099.5 + ContestRules.TurnSeconds + ContestRules.BreakSeconds; t++) Assert.False(m.Step(true, t, 1099.5, house, Length), "the song lasts the turn");
+        // the next turn: from the beginning again, a queued song first
+        Assert.True(m.Queue(2, 200));
+        Assert.False(m.Queue(2, 200), "it waits already");
+        Assert.False(m.Queue(house, 120), "it is on");
+        Assert.False(m.Queue(3, 20), "too short for a turn");
+        Assert.True(m.Step(true, 1149, 1149, house, Length));
+        Assert.Equal((2, 1149.0), (m.Song, m.Start));
+        Assert.Empty(m.Queued);
+        Assert.True(m.Step(false, 1200, double.NaN, house, Length));
+        Assert.Equal(-1, m.Song);
+        // a party: one after the other without a gap; a song that is gone is passed over
+        Assert.True(m.Step(true, 2000, double.NaN, house, Length));
+        Assert.True(m.Queue(9, 100));
+        Assert.True(m.Queue(1, 60));
+        Assert.False(m.Step(true, 2119, double.NaN, house, Length));
+        Assert.True(m.Step(true, 2120.8, double.NaN, house, Length));
+        Assert.Equal((1, 2120.0), (m.Song, m.Start));
+        Assert.True(m.Step(true, 2180.5, double.NaN, house, Length));
+        Assert.Equal((house, 2180.0), (m.Song, m.Start));
+        // no song known at all: silent
+        var none = new StageMusic();
+        Assert.False(none.Step(true, 1, double.NaN, -1, Length));
+        Assert.Equal(-1, none.Song);
+    }
+
+    [Fact]
+    public void The_beams_sweep_the_floor_before_the_stage_and_never_leave_it()
+    {
+        // the real ballroom's rig, 4.7 m over a dance floor of 16.6 x 8.7 m, and a small room's; heads 2.4 m apart. Over a minute every pool (the whole ellipse) stays on the
+        // floor (playtest of 22 Dec 2026, note 1), and over any two sweeps it crosses metres of it (18 Dec 2026, note 1)
+        foreach (var (floor, height, least) in new[] { (new FloorRect(-4.35f, 2.2f, 4.35f, 18.8f), 4.7f, 3.5f), (new FloorRect(-3f, 2.5f, 3f, 6.5f), 2.8f, 1.2f) })
+            foreach (var (head, x) in StageGeo.HeadXs(8f).Select((x, i) => (i, x)))
             {
-                var (x, z) = PartyRules.FloorSpot(h, t, height);
-                Assert.True(z > 0.9f, $"head {h} at {t:F2} s lights the deck or the bar, not the floor (z {z:F2} m)");
-                minX = Math.Min(minX, x);
-                maxX = Math.Max(maxX, x);
-                path += MathF.Sqrt(MathF.Pow(x - last.X, 2) + MathF.Pow(z - last.Z, 2));
-                last = (x, z);
+                const float z = 1.7f;
+                var patch = PartyRules.Patch(floor, x, z, height);
+                float minX = float.MaxValue, maxX = float.MinValue, path = 0;
+                (float X, float Z)? last = null;
+                for (double t = 100; t < 160; t += 0.02)
+                {
+                    var spot = PartyRules.FloorSpot(head, t, patch);
+                    var pool = LightPool.Of(spot.X - x, spot.Z - z, height, PartyRules.BeamHalf);
+                    var (ex, ez) = pool.Extents;
+                    Assert.True(x + pool.X - ex > floor.X0 - 0.01f && x + pool.X + ex < floor.X1 + 0.01f && z + pool.Z - ez > floor.Z0 - 0.01f && z + pool.Z + ez < floor.Z1 + 0.01f,
+                        $"head {head}'s pool leaves the floor at {t:F2} s: middle {x + pool.X:F1}, {z + pool.Z:F1}, half {ex:F1} x {ez:F1}");
+                    if (t < 103.7)
+                    {
+                        minX = Math.Min(minX, spot.X);
+                        maxX = Math.Max(maxX, spot.X);
+                        if (last is { } l) path += MathF.Sqrt(MathF.Pow(spot.X - l.X, 2) + MathF.Pow(spot.Z - l.Z, 2));
+                        last = spot;
+                    }
+                }
+                Assert.True(maxX - minX > least, $"head {head}'s spot sweeps {maxX - minX:F1} m across");
+                Assert.True(path > 3 * least, $"head {head}'s spot travels {path:F1} m in two sweeps");
             }
-            Assert.True(maxX - minX > 4f, $"head {h}'s spot sweeps {maxX - minX:F1} m across in a sweep from {t0} s");
-            Assert.True(path > 9f, $"head {h}'s spot travels {path:F1} m in a sweep from {t0} s");
+    }
+
+    [Fact]
+    public void A_pool_of_light_is_where_the_cone_meets_the_floor()
+    {
+        foreach (var (dx, dz) in new[] { (0f, 0f), (3f, 0f), (-2f, 4f), (0f, 5f) })
+        {
+            const float h = 4.5f, half = 0.105f;
+            var p = LightPool.Of(dx, dz, h, half);
+            var len = MathF.Sqrt(dx * dx + dz * dz + h * h);
+            float most = 0;
+            for (int k = 0; k < 24; k++)
+            {
+                float a = k * MathF.PI / 12, along = MathF.Cos(a) * p.Long, side = MathF.Sin(a) * p.Wide;
+                float x = p.X + p.DirX * along + p.DirZ * side, z = p.Z + p.DirZ * along - p.DirX * side;
+                float d = MathF.Sqrt(x * x + z * z + h * h);
+                Assert.Equal(half, MathF.Acos((x * dx + z * dz + h * h) / (d * len)), 3);
+                most = Math.Max(most, d);
+            }
+            Assert.Equal(p.Far, most, 3);
         }
     }
 }

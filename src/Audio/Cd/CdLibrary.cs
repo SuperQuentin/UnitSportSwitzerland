@@ -120,6 +120,9 @@ public partial class CdLibrary : Node
     /// <summary>Every shared CD known here, by id.</summary>
     public IReadOnlyDictionary<int, CdInfo> All => _all;
 
+    /// <summary>Checks: a CD in this process's list only, never saved, sent or heard (there is no audio).</summary>
+    internal void ListForCheck(CdInfo cd) => _all[cd.Id] = cd;
+
     private readonly Dictionary<int, CdInfo> _personal = new();
 
     /// <summary>This player's own CDs (negative ids), never sent anywhere.</summary>

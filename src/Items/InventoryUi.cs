@@ -698,6 +698,20 @@ public partial class InventoryUi : CanvasLayer
         _toastTimer = 2.6f;
     }
 
+    /// <summary>A toast is on the screen; whatever else is written on its line makes room.</summary>
+    public bool ToastShowing => _toastTimer > 0 && PlayerPresent;
+
+    /// <summary>Where the toast is written (checks): its words, not the wide label.</summary>
+    public Rect2 ToastRect => Words(_toast);
+
+    /// <summary>The middle of a centred label its text takes, on the screen.</summary>
+    public static Rect2 Words(Label l)
+    {
+        var r = l.GetGlobalRect();
+        float w = l.GetMinimumSize().X;
+        return new Rect2(r.GetCenter().X - w / 2, r.Position.Y, w, r.Size.Y);
+    }
+
     public void Flash() { _flash.Visible = true; _flash.Color = new Color(1, 1, 1, 0.85f); }
 
     public void Open()

@@ -58,6 +58,20 @@ public partial class FurconBotsProbe : ChatProbe
         return string.Join(", ", parts);
     }
 
+    /// <summary>Bots that dance (a dance move, not a wave or a cheer) while the ballroom is silent.</summary>
+    private int DancingToNothing(FurconService svc)
+    {
+        if (svc.SongId >= 0) return 0;
+        int n = 0;
+        foreach (long id in svc.BotIds)
+            if (BotDirector.Instance?.Get(id) is { Brain: FurconBrain brain } bot && FurconBotRules.DanceEmotes.Contains(bot.Body.DanceId - FootPlayer.EmoteDanceBase))
+            {
+                n++;
+                GD.Print(FormattableString.Invariant($"{Log} {bot.Profile.Name} dances in silence: {brain.Status}, contest {svc.ContestNow?.Phase}, clock {FurconService.SharedNow():F1}, thinks in {bot.NextThink - GameClock.Now:F1} s"));
+            }
+        return n;
+    }
+
     private int Dancing(FurconService svc) => svc.BotIds.Count(id => BotDirector.Instance?.Get(id)?.Body.DanceId is not null and not 0);
 
     /// <summary>The bots dancing on a dance errand (not posing for a photo), each with whether it stands on the synthetic plan's dance floor.</summary>
@@ -136,9 +150,12 @@ public partial class FurconBotsProbe : ChatProbe
         ContestRun? run = null;
         bool signed = false;
         double t0 = GameClock.Now, danceAt = 0;
-        int emote = 0;
+        int emote = 0, silent = 0, lastIdle = 0;
         while (GameClock.Now - t0 < 480 || run == null)
         {
+            int idle = DancingToNothing(svc);
+            silent = Math.Max(silent, Math.Min(idle, lastIdle));   // twice in a row: a dancer hears the song end at its next thought
+            lastIdle = idle;
             run ??= svc.ContestNow is { Contestants.Count: > 0 } r ? r : null;
             if (!signed && (svc.ContestNow is { Phase: ContestPhase.SignUp } || GameClock.Now - t0 > 150))
             {
@@ -159,6 +176,7 @@ public partial class FurconBotsProbe : ChatProbe
             await Seconds(0.5);
         }
         me.DanceId = 0;
+        Expect(silent == 0, $"nobody dances while the ballroom is silent, before the contest and between its rounds ({silent} at once)");
         Expect(svc.RoundsFinished >= 1, $"a round of the contest was run to its end ({svc.RoundsFinished})");
         GD.Print($"{Log} errands seen so far: {string.Join(", ", _seen)}");
         Expect(_seen.Count >= 4, $"the bots spread over at least four kinds of errand at the contest ({_seen.Count}: {string.Join(", ", _seen)})");
@@ -179,7 +197,7 @@ public partial class FurconBotsProbe : ChatProbe
         Expect(svc.ActsOf("signup") >= 1 && svc.ActsOf("cheer") >= 1, $"bots signed up ({svc.ActsOf("signup")}) and cheered ({svc.ActsOf("cheer")})");
         Expect(svc.BotIds.All(id => AdventureService.Instance?.Progress(id) == null), "no bot has a progress, so no wallet to pay");
 
-        // ---- the dance party: the floor is full -----------------------------------------------------------
+        // ---- the dance party: the floor is full, and one asks the DJ for a song ----------------------------
         await Hour(svc, new DateOnly(2027, 10, 28), 2, 22.0, "the dance party");
         Expect(await Until(() => Dancing(svc) >= 4, 120), $"bots dance at the party ({Dancing(svc)}; {Doing(svc)})");
         Expect(await Until(() => OnFloor(svc).Count >= 8, 120), $"eight and more dance at once ({OnFloor(svc).Count})");
@@ -188,6 +206,22 @@ public partial class FurconBotsProbe : ChatProbe
         // they face the stage, not the way they walked in (playtest of 18 Dec 2026): each within 40 degrees, its own turn of up to 14 included
         Expect(await Until(() => OffStage(svc) is { Count: >= 8 } off && off.All(a => a <= 40f), 10),
             $"every dancer faces the stage ({string.Join(" ", OffStage(svc).Select(a => a.ToString("F0", CultureInfo.InvariantCulture)))} degrees off)");
+        // ---- a song from the DJ: walked to, asked, played for, graded like a visitor's; the next bot waits its turn (#2342 note 5) ---
+        if (Audio.Cd.CdLibrary.Instance is { } lib)
+            for (int i = 0; i < 3; i++) lib.ListForCheck(new Audio.Cd.CdInfo(9000001 + i, $"Song {i}", 150, 124, 0.2f, Audio.Cd.MusicStyle.Pop, 0.5f));
+        int answered = svc.SongsTaken + svc.SongsRefused;
+        var asking = svc.BotIds.Select(id => dir.Get(id)?.Brain as FurconBrain).OfType<FurconBrain>().Take(2).ToArray();
+        asking[0].Give(new BotErrand(BotErrandKind.Song, FurconPlace.Ballroom, 0, 60, ""));
+        Expect(await Until(() => svc.SongsTaken + svc.SongsRefused > answered, 150), $"a bot asks the DJ for a song and plays for it ({svc.SongsTaken} taken, {svc.SongsRefused} not; {asking[0].Status})");
+        long second = svc.BotIds.First(id => dir.Get(id)?.Brain == asking[1]);
+        Expect(svc.ServeSongAsk(second, 9000003) is { } no && svc.AuditionOf(second) == null, "the next bot is told no");
+
+        // the party ends and the contest's item begins, the song with it: whoever danced stops, though its errand had minutes to go (22 Dec 2026, note 6)
+        await Hour(svc, new DateOnly(2027, 10, 30), 4, 15.5, "the contest again");
+        Expect(await Until(() => svc.SongId < 0, 10), "the party over, the song stops");
+        await Seconds(3);
+        Expect(Dancing(svc) == 0 || DancingToNothing(svc) == 0, $"and so do the dancers ({DancingToNothing(svc)} still at it)");
+        Expect(svc.BotsDoing(BotErrandKind.Dance) == 0, $"none keeps a dance errand ({svc.BotsDoing(BotErrandKind.Dance)})");
 
         // ---- a meal: bots sit in the dining hall and eat -------------------------------------------------------
         await Hour(svc, new DateOnly(2027, 10, 28), 2, 19.0, "dinner");
