@@ -30,7 +30,7 @@ the terminal's plan ([[airport-terminals]]), the flights ([[airport-flights]]) a
   right before one, moves to the nearest free place, 1.5 m at most. A name over a door gives way to any panel it would cross; a gate's
   number is moved instead. A sign needs 0.95 m of room (`WayPlan.Narrowest`), less leaves its letters too small.
 - **Boards stay under their ceiling**: `TerminalPlanner.Table` looks nearer to and further from the door for a place where no shop's
-  lower ceiling reaches under the board; where all of it is low, the board is smaller and lower.
+  lower ceiling reaches under the board or hides it from 4 m before it; where all of it is low, the board is smaller and lower.
 - A newer network's terminal has the name of the one it replaces: keep what belongs to a terminal by its plan, never by its key.
 - **`InfoMesh`**: solid shapes and glyph quads from `ShopSignAtlas` (`shaders/airport_info.gdshader`). A sign that does not fit loses
   its minutes, then its English, then size. `InfoLayout.TooLong` lists what was shrunk past reading; the check wants none.

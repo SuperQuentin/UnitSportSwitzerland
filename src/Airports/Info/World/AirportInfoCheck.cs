@@ -234,6 +234,7 @@ public partial class AirportInfoCheck : Node3D
         foreach (var (name, from, to) in Views())
         {
             await Look(from, to);
+            for (int i = 0; i < 2000 && _info.Waits(from, 25); i++) await Frames(1);
             GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, $"{_info.Setting.Code}-{name}.png"));
         }
     }

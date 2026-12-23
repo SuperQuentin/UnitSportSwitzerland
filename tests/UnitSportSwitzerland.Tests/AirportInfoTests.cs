@@ -61,6 +61,11 @@ public class AirportInfoTests
                 float top = a.Y + TerminalFootprint.BoardHeight(a.W);
                 if (zone >= 0 && top > plan.Zones[zone].Clear + 0.01f) high.Add(FormattableString.Invariant($"{a.Ref} at {a.At}: top {top:F2}, {plan.Zones[a.Zone].Kind} {plan.Zones[a.Zone].Clear:F2}, there {plan.Zones[zone].Kind} {plan.Zones[zone].Clear:F2}"));
             }
+        // and nothing as low hides a hall's table from who stands before it
+        foreach (var a in plan.Of(AnchorKind.Board).Where(a => a.Ref is "departures" or "arrivals"))
+            for (int k = 1; k <= 4; k++)
+                if (plan.ZoneAt(a.Level, a.At + a.Frame.AxisZ * k, patches: false) is >= 0 and var before && a.Y + TerminalFootprint.BoardHeight(a.W) > plan.Zones[before].Clear + 0.01f)
+                    high.Add(FormattableString.Invariant($"{a.Ref} at {a.At}: hidden {k} m before it by {plan.Zones[before].Kind}"));
         Assert.True(high.Count == 0, $"{name}: {string.Join("; ", high)}");
     }
 

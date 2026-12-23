@@ -16,13 +16,13 @@ public static partial class TerminalPlanner
         }
 
         /// <summary>
-        /// A table of flights in a hall, about <paramref name="off"/> past a door: nearer or further where a shop stands there,
-        /// lower and smaller where the ceiling is low.
+        /// A table of flights in a hall, about <paramref name="off"/> past a door: nearer or further where a shop stands there or
+        /// hides it from who stands before it, lower and smaller where the ceiling is low.
         /// </summary>
         private void Table(int zone, Vector2 door, Vector2 into, float off, float yaw, float w, string name)
         {
             const float high = 3.2f, low = 2.3f, gap = 0.05f;
-            var across = new Vector2(-into.Y, into.X);
+            Vector2 across = new(-into.Y, into.X), front = new Turn(Vector2.Zero, yaw).AxisZ;
             // (what hangs there is as low as the lowest room under it)
             float Over(float d)
             {
@@ -31,7 +31,12 @@ public static partial class TerminalPlanner
                 {
                     var p = door + into * d + across * (i * w / 4);
                     if (!_zones[zone].Holds(p)) return 0;
-                    foreach (var z in _zones) if (!z.Patch && z.Level == _zones[zone].Level && z.Id != zone && z.Holds(p)) over = Math.Min(over, z.Clear);
+                    // (and what is as low between it and its readers)
+                    for (int k = 0; k <= 4; k++)
+                    {
+                        var q = p + front * k;
+                        foreach (var z in _zones) if (!z.Patch && z.Level == _zones[zone].Level && z.Id != zone && z.Holds(q)) over = Math.Min(over, z.Clear);
+                    }
                 }
                 return over;
             }

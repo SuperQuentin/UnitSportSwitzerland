@@ -71,6 +71,10 @@ public sealed class WayPlan
             lost = Lost();
         }
         if (lost.Count > 0) foreach (var s in Signs) if (s.Behind >= 0) Part(s);
+        // (two that hang in one place were the two sides of a panel from the start: nothing moves)
+        foreach (var a in Signs)
+            foreach (var b in Signs)
+                if (a.Id < b.Id && a.Behind < 0 && b.Behind < 0 && a.Level == b.Level && a.At.DistanceTo(b.At) < 0.05f && a.Faces.Dot(b.Faces) < -0.9f) (a.Behind, b.Behind) = (b.Id, a.Id);
 
         void Part(WaySign s)
         {

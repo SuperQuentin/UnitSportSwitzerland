@@ -53,6 +53,9 @@ public partial class TerminalInfo : Node3D
     public double StepMs { get; private set; }
     public bool Ready => _job == null && _toHang.Count == 0;
 
+    /// <summary>Whether a board near a point of the world has no words yet: for the pictures.</summary>
+    public bool Waits(Vector3 world, float within) { var eye = ToLocal(world); return !Ready || _boards.Exists(b => b.Node == null && b.At.DistanceTo(eye) < within); }
+
     public static TerminalInfo Create(TerminalPlan plan, InfoSetting setting)
     {
         InfoMesh.Warm();
