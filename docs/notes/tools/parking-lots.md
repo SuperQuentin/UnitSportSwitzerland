@@ -55,6 +55,14 @@
   tab-separated text, invariant culture). A ring goes to the tile holding its **centroid**, once,
   so the stage sees the whole polygon and lays out one layout across a seam. The hand-traced
   `cover_overrides.json` rings (#84, Riddes house 15) come through the same path and so get real bays.
+- **Outside Switzerland** (#2650) the rings are OpenStreetMap's `amenity=parking` areas: `OsmParking`
+  says which are lots, `ParkingAreaExtractor.ExtractOsm` files them as raw lots from `--cube-roads
+  --cube-osm` without `--tlm`, and everything after that is the Swiss path. Surface lots only (no
+  `parking` type, or `surface`): multi-storey, underground, rooftop and shed parking is a building,
+  street-side and lane parking belongs to its street. Ground mapped twice is one lot. A lot has one
+  ring, so holes (a building, an island) are cut into it by a line that runs there and back.
+  `service=parking_aisle` ways are no roads of the network (`OsmClasses.SkipReason`), so the planner's
+  own aisles have the ground to themselves; other service roads cross a lot and keep their corridor.
 - **The stage** (`tools/RoadGen/Rewrite/TileRewriter.Parking.cs`): `PlanParking` runs before the
   tiles are assembled, needs the final lines and the ground, and files each piece by the tile it
   falls in. A pad quad that straddles a seam is **halved recursively** until its corners share a

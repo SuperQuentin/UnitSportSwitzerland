@@ -58,7 +58,7 @@ printf '%s\n' "${STAGES[@]}" | grep -qx "$FROM" || { echo "unknown stage $FROM (
 cd "$ROOT"   # the preprocessor reads its shared data (the geoid, the rules) from the repo
 run heights   --cube --cube-out "$OUT" --geo-dem "$DTM" --cube-geo-box "$BOX" --jobs "$JOBS"
 run profiles  --cube-profiles "$OUT" --rules-boundary "$BOUNDARY"
-run roads     --cube-roads --cube-out "$OUT" --cube-osm "$PBF" --cube-temp "$TEMP" --jobs "$JOBS"
+run roads     --cube-roads --cube-out "$OUT" --cube-osm "$PBF" --cube-geo-box "$BOX" --cube-temp "$TEMP" --jobs "$JOBS"
 run buildings --cube-buildings --cube-out "$OUT" --temp "$TEMP" --odb "$ODB" --osm-pbf "$PBF" --geo-dsm "$DSM" --geo-dtm "$DTM" \
   --cube-geo-box "$BOX" --jobs "$JOBS"
 run network   --cube-network --cube-out "$OUT" --cube-temp "$TEMP"
