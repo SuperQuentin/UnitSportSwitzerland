@@ -181,9 +181,17 @@ public sealed partial class StoryCutscenePlayer : Node3D, IOriginShiftAware
     public override void _Process(double delta)
     {
         if (_phase == Phase.Idle) return;
-        if (_cue is not { Live: true } || Permissions.InMatch)
+        if (_cue is not { Live: true })
         {
             Close("the story moved on");
+            return;
+        }
+        if (Permissions.InMatch)
+        {
+            // asked for again, so that a match over before the story's 2 Hz look at it leaves no step without its cutscene
+            var cue = _cue;
+            Close("a match began");
+            cue.Retry();
             return;
         }
         if (_phase == Phase.Waiting)

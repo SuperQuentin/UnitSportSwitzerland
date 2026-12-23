@@ -350,6 +350,7 @@ public partial class StoryCheck : ChatProbe
         Permissions.SetInMatch(true);
         Expect(await Until(() => film.Now == StoryCutscenePlayer.Phase.Idle, 5), "a match begins: it closes");
         ExpectBack(film, "in the match");
+        Expect(await Until(() => Story.PhaseOf(Local) == null, 5), "and the mission waits at the server");
         Svc.InMatch = null;
         Permissions.SetInMatch(false);
         Expect(await Until(() => cuts() >= 3 && film.Now == StoryCutscenePlayer.Phase.Playing, 20), $"after the match it plays from its start ({cuts()}, {film.At:F1} s)");
