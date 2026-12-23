@@ -128,6 +128,43 @@ public class AirportTrafficTests
                 }
     }
 
+    [Theory]
+    [InlineData("LSXX")]
+    [InlineData("CYXU")]
+    public void No_aircraft_goes_through_a_wall(string icao)
+    {
+        var fac = SiteFacilities.Of(Site(icao), null)!;
+        var site = fac.Map.Site;
+        // the walls of terminals and other buildings, a point every half metre
+        var walls = new List<(string What, SitePoint At)>();
+        foreach (var (what, ring) in site.Terminals.Select(t => ($"terminal {t.Name}", t.Outline.Outer)).Concat(site.Buildings.Select(b => ($"{b.Role} {b.Id}", b.Outline.Outer))))
+            for (int i = 0; i < ring.Count; i++)
+            {
+                SitePoint a = ring[i], b = ring[(i + 1) % ring.Count];
+                int n = Math.Max(1, (int)(a.DistanceTo(b) * 2));
+                for (int k = 0; k < n; k++) walls.Add((what, new(a.X + (b.X - a.X) * k / n, a.Y + (b.Y - a.Y) * k / n)));
+            }
+        Assert.NotEmpty(walls);
+        var planner = new RailPlanner(fac.Map);
+        var crossed = new SortedSet<string>();
+        foreach (var stand in site.Stands.Where(s => fac.Usable.Contains(s.Id)))
+        {
+            // as large as that stand takes
+            var frame = AirFrame.For(stand.Size);
+            for (int r = 0; r < fac.Map.Runways.Count; r++)
+                foreach (var end in new[] { fac.Map.Runways[r].A, fac.Map.Runways[r].B })
+                    foreach (var (way, rail) in planner.Arrivals(frame, r, end, stand).Select(x => ("in", x)).Append(("out", planner.Departure(frame, stand, r, end)!)))
+                        for (double s = rail.GroundFrom; s <= rail.GroundTo; s += 2)
+                        {
+                            var p = rail.At(s);
+                            var f = new Footprint(frame, p.X, p.Y, p.Heading);
+                            foreach (var (what, at) in walls)
+                                if (f.Touches(at.X, at.Y, 0.05, tall: true)) crossed.Add($"stand {stand.Id} {way}, {rail.PartAt(s)}: {what}");
+                        }
+        }
+        Assert.True(crossed.Count == 0, string.Join("; ", crossed));
+    }
+
     // ---- a day ------------------------------------------------------------------------------------
 
     [Theory]

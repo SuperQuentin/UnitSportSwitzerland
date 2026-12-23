@@ -127,7 +127,7 @@ an airport has neither. Inferred: scheduled times (rounded to 5 min from repeate
 
 ### Wave 2: it moves
 
-**4. Air traffic.** Server-run aircraft on rails, not physics: approach, landing, roll-out, taxi on the graph, on blocks, pushback, taxi, line-up, take-off, climb. One
+**4. Air traffic** (#2606, PR 2618, in review: `docs/notes/world/airport-traffic.md`). Server-run aircraft on rails, not physics: approach, landing, roll-out, taxi on the graph, on blocks, pushback, taxi, line-up, take-off, climb. One
 runway controller per airport: runway in use from the wind, separation, occupancy, crossings, give way on taxiways, stop for a player in the way. Cheap copies far away, a walkable `VehicleBody` when a player is near or aboard. `PilotMove` learns attitude, gear and flaps.
 
 **5. The airfield's look.** Markings (thresholds, designators, aiming points, holding positions, stand lead-ins, red apron lines), lights (edge, threshold, approach, PAPI, taxiway), taxiway signs, windsock, tower, all by the ICAO Annex 14 rules from `AirportSite`.
