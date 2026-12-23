@@ -216,7 +216,9 @@ public sealed partial class FleetMeshBuilder
         var zs = _k.Between(z0, z1);
         var rings = new Vector3[zs.Count][];
         for (int i = 0; i < zs.Count; i++) rings[i] = Ring(zs[i], zs[i]);
-        m.Loft(rings, [c, c, _t.Walkable ? InnerColour(row, (z0 + z1) / 2) : Dark, c], c);
+        // glass shows the skin's colour where it is cut: at the nose the cut lies nearly flush
+        var side = c == Glass ? RowColour(row) : c;
+        m.Loft(rings, [c, side, _t.Walkable ? InnerColour(row, (z0 + z1) / 2) : Dark, side], side);
     }
 
     private void Pane(MeshScratch m, int sg, int row, float z0, float z1)
@@ -232,14 +234,26 @@ public sealed partial class FleetMeshBuilder
     {
         var (z, sg) = _k.Door(i);
         float half = _t.DoorWidth / 2;
-        const float r = 0.022f;
-        foreach (float at in new[] { z - half, z + half })
-            for (int row = _k.DoorFrom; row <= _k.DoorTo; row++) m.Tube(_k.Out(at, _k.H[row], sg), _k.Out(at, _k.H[row + 1], sg), r, r, Outline, 4);
-        foreach (int level in new[] { _k.DoorFrom, _k.DoorTo + 1 })
+        const float wide = 0.045f, proud = 0.014f;
+        // a flat strip a finger's breadth out of the skin
+        Vector3[] Across(Vector3 a, Vector3 b)
         {
-            var zs = _k.Between(z - half, z + half);
-            for (int j = 0; j + 1 < zs.Count; j++) m.Tube(_k.Out(zs[j], _k.H[level], sg), _k.Out(zs[j + 1], _k.H[level], sg), r, r, Outline, 4);
+            var middle = (a + b) * 0.5f;
+            var o = new Vector3(middle.X, middle.Y - _k.Section(middle.Z).Item2, 0f).Normalized();
+            return [a + o * proud, b + o * proud, b - o * 0.03f, a - o * 0.03f];
         }
+        foreach (float at in new[] { z - half, z + half - wide })
+        {
+            var up = new List<Vector3[]>();
+            for (int level = _k.DoorFrom; level <= _k.DoorTo + 1; level++) up.Add(Across(_k.Out(at, _k.H[level], sg), _k.Out(at + wide, _k.H[level], sg)));
+            m.Loft(up, Rep(Outline, 4), Outline);
+        }
+        foreach (var (level, next) in new[] { (_k.DoorFrom, _k.DoorFrom + 1), (_k.DoorTo + 1, _k.DoorTo) })
+            m.Loft(_k.Between(z - half, z + half).ConvertAll(at =>
+            {
+                Vector3 a = _k.Out(at, _k.H[level], sg), b = _k.Out(at, _k.H[next], sg);
+                return Across(a, a + (b - a).Normalized() * wide);
+            }), Rep(Outline, 4), Outline);
         if (!_t.Walkable && !(_t.OwnStairs && i == 0)) DoorWindow(p => p, m, z, sg);
     }
 
@@ -337,7 +351,7 @@ public sealed partial class FleetMeshBuilder
         for (int j = 0; j < steps; j++)
         {
             float h = up * j / (steps - 1), xc = _k.TipX + 0.12f * h, y = _k.WingY(_k.TipX) + h;
-            float zle = _k.TipLe - 0.55f * h, zte = Mathf.Min(_k.TipTe - 0.15f * h, zle - 0.28f * chord);
+            float zle = _k.TipLe - 0.55f * h, zte = Mathf.Min(_k.TipTe + 0.03f - 0.15f * h, zle - 0.28f * chord);
             float t = Mathf.Lerp(0.13f, 0.05f, h / up) * chord, zq = zle + 0.35f * (zte - zle);
             rings[j] =
             [
@@ -406,11 +420,12 @@ public sealed partial class FleetMeshBuilder
         }
         // the pylon, up into the wing
         float top = at.Y + r, front = V(0.3f).Z, rear = Mathf.Min(V(0.85f).Z, _k.Le(e.Out) - 0.12f * _t.RootChord);
-        float wing = _k.WingSurface(e.Out, 0.12f, 0);
+        float wing = Mathf.Max(_k.WingSurface(e.Out, 0.12f, 0), top + 0.06f), over = _k.WingSurface(e.Out, 0.12f, 1);
+        if (wing > over - 0.04f) wing = over + 0.05f;   // under a low wing it comes out on top, never flush with it
         m.Loft(
         [
             [new(at.X - half, at.Y + 0.6f * r, front), new(at.X + half, at.Y + 0.6f * r, front), new(at.X + half, top + 0.06f, front), new(at.X - half, top + 0.06f, front)],
-            [new(at.X - half, at.Y + 0.5f * r, rear), new(at.X + half, at.Y + 0.5f * r, rear), new(at.X + half, Mathf.Max(wing, top + 0.06f), rear), new(at.X - half, Mathf.Max(wing, top + 0.06f), rear)],
+            [new(at.X - half, at.Y + 0.5f * r, rear), new(at.X + half, at.Y + 0.5f * r, rear), new(at.X + half, wing, rear), new(at.X - half, wing, rear)],
         ], Rep(Hull, 4), Hull);
     }
 
@@ -525,7 +540,7 @@ public sealed partial class FleetMeshBuilder
     private Piece Flap(string name, int sg, float x0, float x1)
     {
         Vector3[] Ring(float x) => [_k.Wing(sg, x, 0.72f, 1), _k.Wing(sg, x, 1f, 1), _k.Wing(sg, x, 1f, -1), _k.Wing(sg, x, 0.72f, -1)];
-        return Hinged(name, sg, _k.Wing(sg, x0, 0.72f, 0), _k.Wing(sg, x1, 0.72f, 0), [Ring(x0), Ring(x1)], [Surface, Edge, WingUnder, Edge]);
+        return Hinged(name, sg, _k.Wing(sg, x0, 0.72f, 0), _k.Wing(sg, x1, 0.72f, 0), [Ring(x0 + 0.02f), Ring(x1 - 0.02f)], [Surface, Edge, WingUnder, Edge]);
     }
 
     /// <summary>Plates lying on the wing ahead of the outer flap.</summary>

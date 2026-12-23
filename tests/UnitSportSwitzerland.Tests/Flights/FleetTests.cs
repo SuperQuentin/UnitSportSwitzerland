@@ -83,6 +83,15 @@ public class FleetTests
     }
 
     [Fact]
+    public void Every_type_is_boarded_by_the_mobile_stairs_or_its_own()
+    {
+        // what AirstairsLayout.MinHeight and MaxHeight reach, the platform 4 cm over the sill
+        foreach (var t in AircraftTypes.All)
+            foreach (float sill in new[] { t.Sill, t.SillAft > 0 ? t.SillAft : t.Sill })
+                Assert.True(t.OwnStairs || sill + 0.04f is >= 2.4f and <= 5.6f, $"{t.Code}: sill {sill}");
+    }
+
+    [Fact]
     public void The_A320_is_the_one_players_walk_in()
     {
         var k = new FleetShape(T("A320"));
