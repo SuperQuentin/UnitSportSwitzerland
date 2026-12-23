@@ -163,7 +163,9 @@ public partial class FurconStageNetProbe : ChatProbe
         Expect(await Until(() => svc.SongId >= 0 && _stage!.MusicOn, 120), "the party's music is on");
         double start = svc.SongStart, into = FurconService.SharedNow() - start;
         GD.Print(FormattableString.Invariant($"[furconstagenet] the song is on: CD {svc.SongId} since {start:F3}, {into:F1} s in"));
-        if (_role == "B") Expect(into > 5, FormattableString.Invariant($"it was on before this client came ({into:F1} s)"));
+        // against this process's own age, not a fixed 5 s: a quick start got here 5.0 s in and failed
+        double age = Time.GetTicksMsec() / 1000.0;
+        if (_role == "B") Expect(into > age, FormattableString.Invariant($"it was on before this client came ({into:F2} s in, this client started {age:F2} s ago)"));
         Expect(Math.Abs(_stage!.Speaker!.WantedPosition - (FurconService.SharedNow() - start)) < 0.05, "the speaker plays that second of it");
         string song = FormattableString.Invariant($"song {svc.SongId} {start:F2}");
         Expect(await Until(() => Other() != null, 200), "the other client is here");
