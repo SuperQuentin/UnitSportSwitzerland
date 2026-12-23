@@ -147,6 +147,10 @@ public enum TaxiNodeKind
     Point,
     /// <summary>A holding position before a runway: <see cref="TaxiNode.Runway"/>.</summary>
     Hold,
+    /// <summary>A holding position further back, for low-visibility (ILS) operations: <see cref="TaxiNode.Runway"/>.</summary>
+    HoldIls,
+    /// <summary>A holding position between taxiways, away from any runway.</summary>
+    HoldTaxi,
     /// <summary>On a runway's centreline, where a taxiway meets it: <see cref="TaxiNode.Runway"/>.</summary>
     Runway,
     /// <summary>The nose stop of a stand: <see cref="TaxiNode.Stand"/>.</summary>
@@ -237,6 +241,8 @@ public sealed class SiteStand : SiteRecord
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Apron { get; set; }
     /// <summary>The terminal's id a contact stand stands at.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Terminal { get; set; }
+    /// <summary>The ids of the stands that cannot be used while an aircraft of this one's size stands here (overlapping positions).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<string>? Excludes { get; set; }
     /// <summary>Its node in the taxi graph.</summary>
     public int Node { get; set; } = -1;
     /// <summary>The ground there, m above the origin's height; NaN unknown.</summary>

@@ -13,6 +13,7 @@ set -u
 here=$(cd "$(dirname "$0")" && pwd)
 tmp=$(mktemp -d)
 export GUARD_LOCK_DIR="$tmp/heavy.lock" GUARD_QUEUE_DIR="$tmp/heavy.queue" GUARD_BEAT=1 GUARD_STALE=4 GUARD_SLOTS=1 GUARD_AUTO_LOCK=0
+export GAMING_GUARD_DIR=/nonexistent   # not the installed gaming guard: a game running now must not hold these tests
 . "$here/guard.sh"
 fails=0
 if _guard_windows; then

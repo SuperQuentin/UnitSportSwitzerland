@@ -109,7 +109,7 @@ public sealed record TerminalLink(LinkKind Kind, int LowerLevel, int UpperLevel,
     public Vector2 Upper => Frame.Out(new Vector2(0, Kind == LinkKind.Lift ? -0.6f : Run + 0.6f));
     /// <summary>Which way it carries people: up, down or both.</summary>
     public bool CarriesUp => Kind is not LinkKind.EscalatorDown;
-    public bool CarriesDown => Kind is not LinkKind.EscalatorUp;
+    public bool CarriesDown => Kind is not (LinkKind.EscalatorUp or LinkKind.Travelator);
 }
 
 /// <summary>A gate: its number, the stand, its door and where its lounge is.</summary>
@@ -152,6 +152,35 @@ public sealed class TerminalPlan
             hall = z.Id;
         }
         return hall;
+    }
+
+    /// <summary>
+    /// A number for everything a body or a rule could meet, every float to its last bit: two peers with the same one have the
+    /// same terminal (<see cref="PlanMath"/>).
+    /// </summary>
+    public ulong Fingerprint()
+    {
+        ulong h = 14695981039346656037;
+        void B(uint v) { for (int i = 0; i < 4; i++, v >>= 8) h = (h ^ (v & 255)) * 1099511628211; }
+        void I(int v) => B((uint)v);
+        void F(float v) => B(BitConverter.SingleToUInt32Bits(v == 0 ? 0 : v));
+        void V(Vector2 v) { F(v.X); F(v.Y); }
+        void S(string? s) { I(s?.Length ?? -1); foreach (char c in s ?? "") I(c); }
+        void R(Region r) { foreach (var ring in r.Rings) { I(ring.Length); foreach (var p in ring) V(p); } }
+        void T(Turn t) { V(t.Origin); F(t.Yaw); }
+        T(Frame); R(Outline); F(Height);
+        foreach (var l in Levels) { I(l.Index); F(l.Y); }
+        foreach (var z in Zones)
+        {
+            I((int)z.Kind); I((int)z.Access); I(z.Level); I(z.Parent); T(z.Frame); F(z.Clear);
+            foreach (var p in z.Pieces) R(p);
+            if (z.Room is { } r) { F(r.X0); F(r.Z0); F(r.X1); F(r.Z1); }
+        }
+        foreach (var d in Doors) { I((int)d.Kind); I(d.Level); I(d.From); I(d.To); V(d.At); V(d.Out); F(d.Width); F(d.Height); I(d.OneWay ? 1 : 0); S(d.Ref); }
+        foreach (var l in Links) { I((int)l.Kind); I(l.LowerLevel); I(l.UpperLevel); T(l.Frame); F(l.Width); F(l.Run); F(l.Rise); I(l.Forward ? 1 : 0); }
+        foreach (var a in Anchors) { I((int)a.Kind); I(a.Zone); I(a.Level); V(a.At); F(a.Yaw); F(a.W); F(a.D); F(a.Y); S(a.Ref); I(a.Solid ? 1 : 0); }
+        foreach (var g in Gates) { S(g.Ref); S(g.Stand); I(g.Zone); I(g.Door); I(g.Seats); }
+        return h;
     }
 
     public IEnumerable<TerminalAnchor> Of(AnchorKind kind) => Anchors.Where(a => a.Kind == kind);

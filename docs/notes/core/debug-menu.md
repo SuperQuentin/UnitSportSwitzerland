@@ -46,6 +46,8 @@
   the viewport, Space, Esc (not the pause menu), `/debug`, clay through a `/style` restyle and back, the lane plan drawn once with its legend and cleared.
   `tools/debugcheck.sh` (net): a server with `--admin-password`; refused, `/login`, offered,
   `/admin remove`, every tool off. The view picker is set through `ItemSelected`, not its popup.
+- **Airport network** (#2580, `World/AirportDebug`, `airport`): the airports' runways, taxi graph, stands, gates and landside,
+  blue as mapped, orange made by a rule (`world/airports`). Checked by `--airportcheck`.
 - **Rail** (#2063, `World/RailDebug`, Traffic section): `tracks` draws the trains' rail graph within 1.2 km over everything:
   each track its own colour (a hue from its ends, never red or magenta), white chevrons every 25 m the way it is run (left-hand
   double track; none on a track run both ways), magenta a generated track, red a double-track axis still drawn as two tracks.

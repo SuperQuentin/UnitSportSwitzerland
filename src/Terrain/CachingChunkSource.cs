@@ -154,6 +154,7 @@ public sealed partial class CachingChunkSource : IChunkSource
 
     /// <summary>Not cached: read once at boot and when a server sends its own.</summary>
     public Task<AirportIndex?> LoadAirportsAsync(CancellationToken ct = default) => _inner.LoadAirportsAsync(ct);
+    public Task<IReadOnlyList<Format.Airports.AirportSite>> LoadAirportSitesAsync(CancellationToken ct = default) => _inner.LoadAirportSitesAsync(ct);
 
     public Task<LandingIndex?> LoadLandingsAsync(CancellationToken ct = default) => _inner.LoadLandingsAsync(ct);
 
