@@ -7,6 +7,15 @@ Something to retest over and over belongs in the playtest suite instead (`tools/
 
 Format: `- [ ] what to do → what should happen` under the feature's heading, with its PR.
 
+## Concerts: camera work, Steadicams, the singer's footwork, screen effects ([#2597](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2597))
+
+At a pop or rock concert with a CD that has a vocal analysis (`--concert 5 --time 22` on the real tiles):
+- [ ] At the desk's Show tab, pick a screen effect with the mouse, then with a pad (D-pad to the picker, A), then in VR with the laser; `/concert cue fx <name>` too → the side screens show it for everyone, "auto" hands it back to the show
+- [ ] "Concert screen effects" Off / Gentle / Full in the settings → Off leaves the camera picture clean, Gentle never flashes or distorts a face
+- [ ] `/concert camera take 6` (a Steadicam), walk it round the singer with keys, then a pad, then in VR → it moves like a carried camera and the black-clad operator walks behind it; leave it mid-walk → the operator carries on from there with no jump
+- [ ] Watch the singer through a whole song from the crowd → the walk reads as a person's (no sliding, no hurrying, no stop-start), stage moves come at sensible moments and the microphone stays at the mouth while the voice is heard
+- [ ] Watch the program feed (`/concert camera program`) for a few minutes → no cut is jarring, the lead turning to a Steadicam's lens reads as playing to the camera
+
 ## Saved looks in the Character menu (PR [#2551](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2551), [#2550](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2550))
 
 Character menu (P on foot, or Start › Character), Look tab, scroll to "Saved looks":
