@@ -76,6 +76,25 @@ public static class StoryRules
     /// </summary>
     public static Reward[] CountedRewards(QuestDef mission) => Array.FindAll(mission.Rewards, r => r is not Cash);
 
+    /// <summary>What completing a quest pays its own player: a story mission opened again (#2662) has paid already.</summary>
+    public static Reward[] RewardsOf(QuestDef quest, QuestsProgress p) =>
+        quest.Story != null && p.Flags.ContainsKey(StoryEnding.AgainFlag(quest.Id)) ? [] : quest.Rewards;
+
+    /// <summary>
+    /// "Start the story anyway" (#2662): the ending's flag, and its mission open again. False when the ending has no way on.
+    /// </summary>
+    public static bool Resume(QuestsProgress p, StoryEnding ending)
+    {
+        if (ending.Resume is not { } resume) return false;
+        p.Flags[resume.Flag] = resume.Value;
+        if (ending.Reopens is { } again)
+        {
+            p.Done.Remove(again);
+            p.Flags[StoryEnding.AgainFlag(again)] = "1";
+        }
+        return true;
+    }
+
     /// <summary>Whether a party member may join a host's attempt now.</summary>
     public static bool Joins(bool inParty, bool adventuring, bool runsOwnStory, bool helpsAnother, double distanceM) =>
         inParty && adventuring && !runsOwnStory && !helpsAnother && distanceM <= JoinM;
@@ -170,8 +189,12 @@ public static class StoryRules
         ["gisler"] = "Gisler", ["remo"] = "Remo", ["lina"] = "Lina",
     };
 
-    /// <summary>A cast member's name for a line ("sepp" -> "Sepp"); the id capitalised when not in the plan's cast.</summary>
-    public static string CastName(string cast) => Names.TryGetValue(cast, out var n) ? n
+    /// <summary>
+    /// A cast member's name for a line ("sepp" -> "Sepp"); the id capitalised when not in the plan's cast. Someone whose name is
+    /// not told yet (<see cref="CastMember.Unknown"/>) is "the old woman", until <paramref name="flag"/> knows the flag that tells it.
+    /// </summary>
+    public static string CastName(string cast, Func<string, string?>? flag = null) => StoryCast.Get(cast) is { } c && !c.Known(flag) ? c.Unknown
+        : Names.TryGetValue(cast, out var n) ? n
         : cast.Length > 0 ? char.ToUpperInvariant(cast[0]) + cast[1..] : cast;
 
     /// <summary>The entity id a story NPC goes by in the shared events (<see cref="Errands.Escorted"/>).</summary>

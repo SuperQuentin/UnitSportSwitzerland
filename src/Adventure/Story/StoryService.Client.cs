@@ -106,6 +106,7 @@ public partial class StoryService
         if (id != QuestsProgress.Section.Id) return;
         RefreshNext();
         RefreshWanted();
+        RefreshRope();
         Cue();
     }
 

@@ -5,11 +5,11 @@ using UnitSport.Core;
 namespace UnitSport.Adventure.Story;
 
 /// <summary>
-/// Five jackdaws pecking at Anna's feet (#2483): the birds system's Western Jackdaw meshes, each a node that pecks (a tilt) and
+/// Five choughs pecking at Anna's feet (#2483): the birds system's Alpine Chough meshes, each a node that pecks (a tilt) and
 /// now and then hops a little way with a wing flap, all on the clock (a transform per bird, never a mesh). Drawn only for the
 /// player who sees Anna (a child of her node), not in the shared bird simulation.
 /// </summary>
-public partial class StoryJackdaws : Node3D
+public partial class StoryChoughs : Node3D
 {
     private const int Count = 5;
     private readonly Node3D[] _birds = new Node3D[Count];
@@ -22,7 +22,7 @@ public partial class StoryJackdaws : Node3D
 
     public override void _Ready()
     {
-        _species ??= Array.Find(BirdCatalog.All, s => s.Name == "Western Jackdaw") ?? BirdCatalog.All[0];
+        _species ??= Array.Find(BirdCatalog.All, s => s.Name == "Alpine Chough") ?? BirdCatalog.All[0];
         var parts = BirdMesh.Get(_species);
         for (int i = 0; i < Count; i++)
         {
@@ -30,7 +30,7 @@ public partial class StoryJackdaws : Node3D
             float r = 0.9f + (i * 37 % 5) * 0.18f;
             _home[i] = new Vector3(Mathf.Sin(a) * r, 0, -Mathf.Cos(a) * r - 0.4f);
             _phase[i] = i * 1.37f;
-            var bird = new MeshInstance3D { Name = $"Jackdaw{i}", Mesh = parts.Body, MaterialOverride = BirdMesh.Material, Position = _home[i] };
+            var bird = new MeshInstance3D { Name = $"Chough{i}", Mesh = parts.Body, MaterialOverride = BirdMesh.Material, Position = _home[i] };
             for (int w = 0; w < 2; w++)
             {
                 var mesh = w == 0 ? parts.WingA : parts.WingB;

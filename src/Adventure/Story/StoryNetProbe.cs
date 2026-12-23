@@ -39,6 +39,8 @@ public partial class StoryNetProbe : ChatProbe
     private double _e0, _n0;
     /// <summary>The scene messages this player was sent (#2564): a stranger none.</summary>
     private int _scenes;
+    /// <summary>What was said on the way (#2662).</summary>
+    private readonly List<string> _said = new();
     private static StoryDialogue Panel => StoryDialogue.Instance!;
 
     public override async void _Ready()
@@ -53,6 +55,7 @@ public partial class StoryNetProbe : ChatProbe
         Expect(await Until(() => Story.Next?.Mission.Id == StoryTestChain.Arrival, 10), $"the next point is Arrival ({Story.Next?.Line})");
         Story.SceneMoved += (_, _, _, _) => _scenes++;
         Story.SceneAnswered += (_, _, _, _) => _scenes++;
+        Story.Overheard += l => _said.Add(l.Text);
         if (_role == "LEAD") await Lead();
         else await Follow();
         await Finish(5);
@@ -154,6 +157,12 @@ public partial class StoryNetProbe : ChatProbe
         Say("near-t3");
         Expect(await Until(() => Q.Joined?.Mission == StoryTestChain.Night, 20), "Lea joins Tom's Night walk");
         Expect(await Until(() => Has("story-test-3/sepp"), 10), $"Tom's Sepp, in his phase, for Lea too ({Keys})");
+        // what is said on the way reaches both (#2662); the pack and the rope are his alone
+        Expect(await Until(() => _said.Contains("Take the pack. And the rope."), 15), $"she hears Sepp too ({string.Join(" | ", _said)})");
+        Expect(Story.Rope is { Host: not 0, Cast: "sepp" } && !Story.Guided && await Until(() => GetParent().GetNodeOrNull<StoryRopeLine>("StoryRope") is { Drawn: true }, 5),
+            $"she sees Tom on Sepp's rope, not herself ({Story.Rope})");
+        Expect(Svc.Pack?.CountPlain(Items.ItemId.SupplyPack) == 0, "she carries nothing");
+        Say("heard");
         int seppMoves = Story.Shown.TryGetValue("story-test-3/sepp", out var sp) ? sp.Moves : 0;
         balance = Bank.Instance?.Balance ?? 0;
         Expect(await Heard("FOLLOW", "at-d", 20), "Tom brings Sepp to D");
@@ -301,9 +310,13 @@ public partial class StoryNetProbe : ChatProbe
         await GoTo(StoryTestChain.T3(_e0, _n0));
         Expect(await Until(() => Q.Active.ContainsKey(StoryTestChain.Night), 15), "at 21:30 it starts");
         Expect(await Until(() => Story.Shown.TryGetValue("story-test-3/sepp", out var s) && s.Follows, 10), "Sepp follows Tom");
+        Expect(await Until(() => Svc.Pack?.CountPlain(Items.ItemId.SupplyPack) == 1, 10) && Story.Guided, "Tom has Sepp's pack and is on his rope (#2662)");
+        Expect(await Until(() => _said.Contains("Take the pack. And the rope."), 15), "and hears what he says on the way");
+        Expect(await Heard("LEAD", "heard", 20), "as Lea does");
         await GoTo(StoryTestChain.D(_e0, _n0));
         Say("at-d");
         Expect(await StoryTalkDriver.Play(this), "Sepp's talk at D");
+        Expect(await Until(() => Svc.Pack?.CountPlain(Items.ItemId.SupplyPack) == 0 && !Story.Guided, 10), "the pack goes back, the rope comes off");
         // the old photo (#2639): the server judges from where it has him, whatever his client says
         var old = StoryTestChain.Photo(_e0, _n0);
         Expect(await Until(() => Q.Active.TryGetValue(StoryTestChain.Night, out var s) && s.Step == 2 && Story.WantedPhoto?.Id == old.Id, 20), "Sepp walked to D by the server, the talk: the old photo is asked for");

@@ -44,6 +44,16 @@ public sealed record CastMember(string Id, string Name, CastKind Kind, string Ro
     /// <summary>What the look is, in words (the model viewer's and the notes' line).</summary>
     public string Look { get; init; } = "";
 
+    /// <summary>What the story calls them before it tells their name (#2662), as inside a sentence ("the old woman"). Empty: the name is no secret.</summary>
+    public string Unknown { get; init; } = "";
+    /// <summary>The player's story flag that tells the name (a later chapter sets it).</summary>
+    public string KnownBy { get; init; } = "";
+
+    public bool Known(Func<string, string?>? flag) => Unknown.Length == 0 || flag?.Invoke(KnownBy) != null;
+
+    /// <summary>The name over a line they say: whole, or what they are called until it is told.</summary>
+    public string Shown(Func<string, string?>? flag) => Known(flag) ? Name : char.ToUpperInvariant(Unknown[0]) + Unknown[1..];
+
     public string VoiceId => Voice.Length > 0 ? Voice : Id;
     public bool IsProp => Kind == CastKind.Prop;
 }
@@ -96,6 +106,9 @@ public static class StoryCast
     // ---- the prologue's missions, by the ids step 6 gives them (a place keyed to one not yet written never holds "after")
     public const string P1 = "story-p1", P2 = "story-p2", P3 = "story-p3";
 
+    /// <summary>The flag of the chapter that tells the old woman's name (#2662); nothing sets it yet.</summary>
+    public const string AnnaKnown = "story.anna";
+
     /// <summary>A circling prop's circle: radius and height over its place, metres; one turn in <see cref="CircleSeconds"/>.</summary>
     public const float CircleRadiusM = 220, CircleHeightM = 160, CircleSeconds = 70;
 
@@ -103,7 +116,7 @@ public static class StoryCast
     public static readonly AreaTarget BeizTerrace = new("Beiz Aletschblick, Bettmeralp", 2648041, 1137895, 1);
     public static readonly AreaTarget BeizDoor = new("Beiz Aletschblick door", 2648052, 1137887, 1);
     public static readonly AreaTarget ErnenSquare = new("Ernen, the village square", 2654378, 1138871, 1);
-    public static readonly AreaTarget ErnenHouse = new("Anna's house, Ernen", 2654338, 1138905, 1);
+    public static readonly AreaTarget ErnenHouse = new("a house in Ernen", 2654338, 1138905, 1);
     public static readonly AreaTarget BettmeralpGuides = new("Bettmeralp, the guides' bench", 2648105, 1137950, 1);
     public static readonly AreaTarget Bettmerhorn = new("Bettmerhorn", 2648823, 1140046, 1);
     public static readonly AreaTarget BrigPolice = new("Kantonspolizei Wallis, Brig", 2642260, 1129980, 1);
@@ -115,8 +128,8 @@ public static class StoryCast
 
     public static readonly CastMember[] All =
     {
-        new("anna", "Anna Imboden", CastKind.Person, "the old woman with the jackdaws; the heart of the story", "Ernen", CastIdle.Sit)
-            { Age = 92, Look = "92, white hair in a bun, a dark cardigan and a long skirt, sturdy shoes; jackdaws at her feet" },
+        new("anna", "Anna Imboden", CastKind.Person, "the old woman with the choughs; the heart of the story", "Ernen", CastIdle.Sit)
+            { Age = 92, Look = "92, white hair in a bun, a dark cardigan and a long skirt, sturdy shoes; choughs at her feet", Unknown = "the old woman", KnownBy = AnnaKnown },
         new("edith", "Edith Zumthurm", CastKind.Person, "runs the Beiz Aletschblick, hires the newcomer", "Bettmeralp", CastIdle.Stand)
             { Age = 55, Look = "mid-fifties, auburn bob, the Beiz's edelweiss blouse and a long dark skirt" },
         new("sepp", "Sepp Kalbermatten", CastKind.Person, "the village guide; leads chapter A", "Bettmeralp", CastIdle.Stand)
@@ -154,7 +167,7 @@ public static class StoryCast
 
     /// <summary>
     /// Where the cast is between missions, in order (the first row of a cast member that holds wins). The prologue's: Anna on
-    /// the Beiz's terrace in the afternoon until P3 is done (met as "the old woman with the jackdaws"), at home in Ernen
+    /// the Beiz's terrace in the afternoon until P3 is done (met as "the old woman", her name told by a later chapter), at home in Ernen
     /// otherwise; Edith at her Beiz by day; Sepp on the guides' bench; Corinne at the Brig post by day; the film lab's man in
     /// his shop by day; Remo at his heliport. Mirjam, Gisler and Lina come with their chapters (step 6 and later).
     /// </summary>
@@ -194,6 +207,7 @@ public static class StoryCast
         {
             if (!seen.Add(c.Id)) bad.Add($"{c.Id}: twice");
             if (string.IsNullOrWhiteSpace(c.Name)) bad.Add($"{c.Id}: no name");
+            if (c.Unknown.Length > 0 != c.KnownBy.Length > 0) bad.Add($"{c.Id}: a hidden name and the flag that tells it go together");
             if (c.Id.Contains('/')) bad.Add($"{c.Id}: '/' is the phasing key's separator");
             if (c.IsProp != (c.Idle is CastIdle.Still or CastIdle.Circle)) bad.Add($"{c.Id}: a {c.Kind} idles {c.Idle}");
         }

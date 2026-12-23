@@ -457,6 +457,7 @@
     <Compile Include="..\..\src\Adventure\Errands\Relief.cs" Link="Game\Adventure\%(Filename)%(Extension)" />
     <!-- the story runtime (#2445): chains, missions, steps, flags, the co-op rules; StoryService and its UI are Godot's -->
     <Compile Include="..\..\src\Adventure\Story\StoryMission.cs" Link="Game\Adventure\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Adventure\Story\StoryBanter.cs" Link="Game\Adventure\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Adventure\Story\StoryChain.cs" Link="Game\Adventure\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Adventure\Story\StorySteps.cs" Link="Game\Adventure\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Adventure\Story\StoryRules.cs" Link="Game\Adventure\%(Filename)%(Extension)" />

@@ -71,6 +71,9 @@ public sealed partial class StoryDialogue : CanvasLayer
     /// <summary>This player leads the talk on now (its presses go on and answer).</summary>
     public bool Leads => _mode == Mode.Leads;
     public bool Watches => _mode == Mode.Watches;
+    /// <summary>A line said on the way or on the phone (#2662): it closes by itself, and gives way to anything else.</summary>
+    public bool Overhears => _mode == Mode.Captions && _overhears;
+    private bool _overhears;
     /// <summary>The speaker's name, the line whole and the answers as they stand on the panel.</summary>
     public string SpeakerName => _name.Text;
     public string Line => _said;
@@ -136,6 +139,7 @@ public sealed partial class StoryDialogue : CanvasLayer
         {
             story.SceneMoved += OnMoved;
             story.SceneAnswered += OnAnswered;
+            story.Overheard += Overhear;
         }
         PlayerInput.DeviceChanged += Hints;
     }
@@ -150,6 +154,7 @@ public sealed partial class StoryDialogue : CanvasLayer
         {
             story.SceneMoved -= OnMoved;
             story.SceneAnswered -= OnAnswered;
+            story.Overheard -= Overhear;
         }
         PlayerInput.DeviceChanged -= Hints;
     }
@@ -175,7 +180,7 @@ public sealed partial class StoryDialogue : CanvasLayer
         if (me.Ride != RideKind.OnFoot)
         {
             // a talk takes the controls: never from someone driving or flying (a passenger's hands are free)
-            if (!_toldToGetOut) Toast?.Invoke(cue.Step is TalkStep t ? $"Get off to talk to {StoryRules.CastName(t.Cast)}." : "Get off to decide.");
+            if (!_toldToGetOut) Toast?.Invoke(cue.Step is TalkStep t ? $"Get off to talk to {StoryRules.CastName(t.Cast, StoryService.Instance!.MyFlag)}." : "Get off to decide.");
             _toldToGetOut = true;
             return false;
         }
@@ -274,6 +279,7 @@ public sealed partial class StoryDialogue : CanvasLayer
 
     private void OnMoved(string mission, int step, int beat, int offers)
     {
+        if (Overhears) Shut();
         if (_mode is Mode.Leads or Mode.Captions) return;
         if (beat < 0)
         {
@@ -293,6 +299,7 @@ public sealed partial class StoryDialogue : CanvasLayer
 
     private void OnAnswered(string mission, int step, int beat, int option)
     {
+        if (Overhears) Shut();
         if (_mode is Mode.Leads or Mode.Captions || !Watch(mission, step)) return;
         if (beat < 0 || beat >= _scene!.Beats.Length || option < 0 || option >= _scene.Beats[beat].Options.Length) return;
         SetEcho($"{HostName}: {Worded(_scene.Beats[beat].Options[option].Text)}");
@@ -329,11 +336,32 @@ public sealed partial class StoryDialogue : CanvasLayer
     public float Caption(string speaker, string text)
     {
         if (Leads) return 0;
+        _overhears = false;
+        Subtitle(speaker, text, flat: false);
+        return _speech.Seconds;
+    }
+
+    private void Subtitle(string speaker, string text, bool flat)
+    {
         _scene = new StoryScene("caption", [new StoryBeat(speaker, text)]);
         SetEcho("");
         if (_mode != Mode.Captions) Show(Mode.Captions);
-        ShowBeat(0);
-        return _speech.Seconds;
+        _closeAt = 0;
+        ShowBeat(0, flat);
+    }
+
+    /// <summary>A line said on the way (#2662): shown and heard while the player goes on; dropped when something else is said or played.</summary>
+    private void Overhear(BanterLine line) => Overhear(line.Speaker, line.Text, flat: false);
+
+    /// <summary>A call answered (#2662): the caller's line, heard without a place.</summary>
+    public void OnThePhone(StoryCall call) => Overhear(call.Cast, call.Line, flat: true);
+
+    private void Overhear(string speaker, string text, bool flat)
+    {
+        if (IsOpen && !Overhears || StoryCutscenePlayer.Instance is { Active: true } || Permissions.InMatch) return;
+        Subtitle(speaker, text, flat);
+        _overhears = true;
+        _closeAt = GameClock.Now + CutTiming.SecondsOf(new CutLine(speaker, text));
     }
 
     public void EndCaptions()
@@ -380,17 +408,17 @@ public sealed partial class StoryDialogue : CanvasLayer
         else _root.Visible = false;
     }
 
-    private void ShowBeat(int beat)
+    private void ShowBeat(int beat, bool flat = false)
     {
         var b = _scene!.Beats[beat];
         _said = Worded(b.Text);
-        _name.Text = b.Speaker == StoryScene.You ? HostName : StoryCast.Get(b.Speaker)?.Name ?? "";
+        _name.Text = b.Speaker == StoryScene.You ? HostName : StoryCast.Get(b.Speaker)?.Shown(StoryService.Instance is { } told ? told.MyFlag : null) ?? "";
         _head.Visible = _name.Text.Length > 0 || Leads && b.Options.Length == 0;   // a bare choice has no name and nothing to skip
         _text.Text = _said;
         _text.VisibleCharacters = 0;
         _ready = false;
         foreach (var a in _answers) a.Visible = false;
-        _speech.Say(b.Speaker, _said);
+        _speech.Say(b.Speaker, _said, flat);
         _beat = b;
         Hints();
     }
@@ -470,7 +498,7 @@ public sealed partial class StoryDialogue : CanvasLayer
 
     public override void _Process(double delta)
     {
-        if (_pending is { } next && _mode != Mode.Captions)
+        if (_pending is { } next && (_mode != Mode.Captions || _overhears))
         {
             if (!next.Live) _pending = null;
             else if (!Leads && Free(next))
