@@ -297,7 +297,7 @@ public partial class ConcertCamProbe
     {
         cams.Forced = null;
         cams.ForcedSnaps = true;
-        SeekBeat(56);
+        SeekBeat(88);
         await Wait(3.0);
         var layer = new CanvasLayer { Layer = 120 };
         var view = new TextureRect { Texture = cams.ProgramTexture, ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize };
@@ -326,9 +326,9 @@ public partial class ConcertCamProbe
         Core.GameSettings.Current.ConcertScreenFx = (int)(CmdArgs.Value("--fx") == "off" ? ScreenFxLevel.Off : ScreenFxLevel.Full);
         var cams = _show.Cameras;
         cams.Forced = null;
-        SeekBeat(56);
+        SeekBeat(88);
         await Wait(8.0);
-        SeekBeat(56);
+        SeekBeat(88);
         var times = new List<double>();
         var effects = new HashSet<ScreenEffect>();
         ulong last = Time.GetTicksUsec(), end = last + (ulong)(seconds * 1e6);
