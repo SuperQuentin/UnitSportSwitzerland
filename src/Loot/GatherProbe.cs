@@ -20,6 +20,7 @@ namespace UnitSport.Loot;
 public partial class GatherProbe : Node
 {
     private readonly ChunkManager _chunks;
+    private readonly IWorldGround _ground;
     private readonly WorldOrigin _origin;
     private readonly Gathering _gathering;
     private readonly ItemController _items;
@@ -28,9 +29,10 @@ public partial class GatherProbe : Node
     private bool _ok = true;
     private int _tested;
 
-    public GatherProbe(ChunkManager chunks, WorldOrigin origin, Gathering gathering, ItemController items, string? shot)
+    public GatherProbe(ChunkManager chunks, IWorldGround ground, WorldOrigin origin, Gathering gathering, ItemController items, string? shot)
     {
         _chunks = chunks;
+        _ground = ground;
         _origin = origin;
         _gathering = gathering;
         _items = items;
@@ -105,7 +107,7 @@ public partial class GatherProbe : Node
             }
         }
 
-        _player = new FootPlayer { Name = "GatherProbe", Terrain = _chunks?.Ground };
+        _player = new FootPlayer { Name = "GatherProbe", Terrain = _ground };
         AddChild(_player);
         _gathering.PlayerOverride = () => _player;
 
@@ -115,7 +117,7 @@ public partial class GatherProbe : Node
 
         Check(_tested > 0, $"found {_tested} kind(s) of resource near the spawn");
         GD.Print(_ok ? "[gather] RESULT: ok" : "[gather] RESULT: FAILED");
-        _chunks.RemoveAnchor(_player);
+        _ground.RemoveAnchor(_player);
         for (int i = 0; i < 600 && !_chunks.Settled; i++)
             await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
         GetTree().Quit(_ok ? 0 : 1);
