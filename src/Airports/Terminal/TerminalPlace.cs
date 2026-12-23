@@ -35,6 +35,9 @@ public sealed class TerminalPlace
     /// <summary>A point of the airport's plan in the terminal's.</summary>
     public Vector2 In(SitePoint p) => In(Frame, Site, p);
 
+    /// <summary>How far to the left of the nose a gate's door is wanted when its bridge is not mapped, m.</summary>
+    private const double BridgeSide = 14;
+
     private static Vector2 In(EnuFrame frame, AirportSite site, SitePoint p)
     {
         var (x, _, z) = frame.ToLocal(site.ToGeo(p).ToEcef());
@@ -79,7 +82,9 @@ public sealed class TerminalPlace
                 if (home != t.Id) continue;
                 var gate = site.Gates.FirstOrDefault(g => g.Stand == s.Id);
                 var bridge = site.JetBridges.FirstOrDefault(b => b.Stand == s.Id);
-                var door = !contact ? s.At : bridge?.Root ?? gate?.At ?? s.At;
+                // a bridge nobody drew leaves the building where it would reach the door: off the aircraft's left, by its nose (#424)
+                var door = !contact ? s.At : bridge == null ? gate?.At ?? s.At
+                    : bridge.Line.Count > 1 ? bridge.Root : s.At + SitePoint.Dir(s.Heading - 90) * BridgeSide;
                 served.Add(new TerminalStand(s.Id, P(door), Seats(s.Size), contact, gate is { Ref.Length: > 0 } ? gate.Ref : s.Ref.Length > 0 ? s.Ref : null));
             }
             var kerb = kerbs[t.Id].OrderBy(k => k.Layer).ThenByDescending(k => k.Line.Count).FirstOrDefault();

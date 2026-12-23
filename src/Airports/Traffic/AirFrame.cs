@@ -25,6 +25,12 @@ public sealed record AirFrame(double Scale)
     public double Wheelbase => A320Wheelbase * Scale;
     public double Length => Nose + Tail;
 
+    /// <summary>
+    /// The front left door, by the reference point: its middle ahead, the sill's outer edge to the left, and the sill over the ground (as
+    /// <c>AirstairsDock.LocalSill</c> reads it from the model's deck). What a jet bridge is fitted to (#424).
+    /// </summary>
+    public (double Ahead, double Side, double Sill) Door => (13.2 * Scale, 2.125 * Scale, 3.3 * Scale);
+
     /// <summary>Over the threshold, when the nose comes up, and the climb, m/s.</summary>
     public double Landing { get; init; } = 69;
     public double Rotate { get; init; } = 74;
