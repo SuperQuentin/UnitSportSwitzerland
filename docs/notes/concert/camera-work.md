@@ -4,6 +4,16 @@
 - A player's camera elsewhere follows its relayed state (quicker limits, `RigMotion.Relayed`); let go, it moves off from where it is. The two cuts after the one on air are prepared, so their cameras set off early; one still travelling at its cut is a moving shot (`CameraRig.Settled` false).
 - **Techniques** (`ShotGrammar`, pure): a table of which rig kind (and `RigTraits`: push, side, high, low, wide lens) can do each, on what framing, in which mood, over how many beats; picked by (cut, seed, section, feel), never twice running (cut parity), wild ones in a peak or wild chorus, one cut in 8 at most. `ShotGrammar.Exempt` marks those meant not to show the face from the front. Rack and shallow focus are left out (depth of field is a post-process the Compatibility renderer does not have).
 - **Steadicams** (rigs 6 and 12; `SteadicamPlan`, `SteadicamWalker`, pure; `ConcertCameras.Steadicam.cs`; figure `SteadicamOperator`): they read the cuts ahead, leave their downstage corner in time, walk round artists and instruments (0.9 m) inside the deck (0.5 m), and take the marks of their techniques round the lead. In a cut where `StageState.ToCamera` is over 0.5 a free one takes it, filming it `FourthWall` (from in front: any other technique may go behind, where nobody can be played to); a free one within 6 m in front of the lead is `ConcertPerformers.LensAt`. Operated by a player, the figure walks with their camera.
+- **Close shots by the plan** (`ConcertCameras.Plan.cs`): the lead walks and turns (66 degrees into a crossing), so each singer-led cut is picked by where
+  the song's `ShowBlocking` has them over its beats, the same on every peer (a catch-up walk, this peer's own, is followed while it lasts). For each rig on the
+  artist `Judge` works out where it would stand at four moments of the cut and how far off the face that is (`ShotRigs.Off`): a face or a bust within 40
+  degrees, a full figure within 60, a Steadicam only where the deck has room in front; with nobody able to, the best within 70, else a wide. Profile,
+  over-shoulder and silhouette are for full figures only. Rigs travel to where the lead will be (0.6 s ahead on air, the cut's start before it) and aim 0.4 s ahead.
+- **Longest lens a rig** (`CameraRig.ShotTight`): box lens on a platform 2.4 degrees, track, jib and wire 5, drone 12, Steadicam 14. A framing that needs
+  more than 1.35 times tighter passes to another rig.
+- **Operators stand by near the singer** (`SteadicamPlan.StandBy`, 7 m to their side, low at the front): the corners of a 48 m deck were too far for a lens
+  window. A lens window takes the operator on the lead's side. On air, a close shot whose camera is past 75 degrees off the body's facing, or a
+  Steadicam more than 6 m from the lead, gives way as a blocked one does.
 - **No camera body is hidden**: a lens sits inside its own camera's boxes and the feeds' near plane (0.7 m) is past all of
   them (the drone's rotors end 0.68 m out), so a spectator sees the camera on air, a Steadicam's included. The crew's
   operator wears black long trousers (`Jeans` with `BottomTint`) and a natural hair colour.
@@ -19,4 +29,4 @@
 - **Pictures**: `--concertcamshots <copy of a CD library> [--stagecd 39] --sets lens,walk,phrase,sheet,drop,clip` (windowed, real
   tiles, `--concert 5 --time 22`; `--concert 7` for side screens) into `test_output/2597/joined/`: HUD hidden and a fill light on the
   lead (`--fill 0` none), so not the show's own light. `--camperf <s> [--fx off|full]` times the show's frames instead.
-- A lens window the operator cannot reach in front of a walking lead still happens: then nobody is played to.
+- A lens window the operator cannot reach in front of a walking lead still happens (at the front edge there is no deck in front): then nobody is played to.

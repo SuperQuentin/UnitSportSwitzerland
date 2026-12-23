@@ -120,6 +120,8 @@ public partial class ConcertStageProbe : Node
         await Wait(3.0);
         await DirectorRun(cams);
         if (CmdArgs.Has("--stagedirector")) { ConcertCameras.ProgramWanted--; Finish(); return; }
+        // the guest's part asks whether the lead turns to them: asked of a lead on their mark, not of one walking past the guest and back
+        cams.Performers!.HoldAtHome();
         await GuestRun(cams, plan);
         ConcertCameras.ProgramWanted--;
         Finish();
@@ -219,6 +221,9 @@ public partial class ConcertStageProbe : Node
             }
             if (MathF.Abs(rd.NdcX) > 0.45f || MathF.Abs(rd.NdcY) > 0.8f) badFrame++;
             if (rd.Covered || rd.OtherSize > rd.LeadSize) badCover++;
+            // the first few of them, to know what to look at
+            if ((rd.AngleDeg > limit || MathF.Abs(rd.NdcX) > 0.45f || MathF.Abs(rd.NdcY) > 0.8f) && (badAngle + badFrame) % 10 == 1)
+                Log($"  off at song {F((float)SongT(), 1)} s: {CameraRig.Names[shot.Cam]} {shot.Kind} {cams.OnAirTechnique}, {F(rd.AngleDeg, 0)} deg, x {F(rd.NdcX)} y {F(rd.NdcY)}, {F((float)(now - shotStart), 1)} s into the cut, lead {cams.Performers!.LeadState.Move} at {F(cams.Performers.LeadState.Speed, 1)} m/s");
             double since = now - shotStart;
             if (!seen.Contains(shot.Kind) && since > 0.8 && shot.OnLead)
             {

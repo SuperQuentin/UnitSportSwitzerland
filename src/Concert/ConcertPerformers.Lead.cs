@@ -33,6 +33,16 @@ public partial class ConcertPerformers
         _source = null;
     }
 
+    private StageRest? _held;
+
+    /// <summary>Puts the lead on their mark and keeps them there: a check of their turning needs one who is not walking off while it looks.</summary>
+    internal void HoldAtHome()
+    {
+        if (_floor == null) return;
+        _held = new StageRest(_floor.HomeX, _floor.HomeZ, _plan.Event.Bpm);
+        Rejoin();
+    }
+
     /// <summary>The genres whose lead sings and walks the stage.</summary>
     private bool Singing => _plan.Event.Genre is Genre.Rock or Genre.Pop or Genre.HipHop or Genre.Ballad;
 
@@ -138,6 +148,8 @@ public partial class ConcertPerformers
             source = _rest ??= new StageRest(_floor!.HomeX, _floor.HomeZ, bpm);
             beat = Net.ClockSync.ServerNow % 86400.0 * bpm / 60.0;
         }
+
+        if (_held != null) source = _held;
 
         // parted from the plan: another plan, or a beat the clock does not account for (a seek, a song cut). A stalled frame or a
         // stretch with the rig not stepped is neither: walking it off would take this peer's lead off everyone else's for bars
