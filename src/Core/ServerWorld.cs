@@ -327,7 +327,14 @@ public partial class ServerWorld : Node3D, IOriginContainer
         AddChild(new World.Steamers.SteamerService(Ground!));
         // jetskis and speedboats along the harbour jetties (#383), put back a while after they are taken
         // A320s with airstairs, the AN-124 and the freighter at the airports' stands (#422), put back a while after they are taken
-        if (Systems.On(Systems.Airports)) AddChild(new World.AirportStands(Ground!));
+        if (Systems.On(Systems.Airports))
+        {
+            // the airports' flights in the world (#2606), before the parked ones: where there are flights those have the stands
+            var airPlayers = _players;
+            if (Airports.Traffic.AirTraffic.Requested)
+                _airTraffic = Airports.Traffic.AirTraffic.Create(this, Ground!, () => airPlayers.GetChildren().OfType<Player.FootPlayer>(), server: true);
+            AddChild(new World.AirportStands(Ground!));
+        }
         // the Moon colonies' airlocks online: the server owns their cycles (#2000), at World/ColonyDoors on every peer
         AddChild(new World.Moon.ColonyDoors());
 
@@ -918,10 +925,12 @@ public partial class ServerWorld : Node3D, IOriginContainer
         _chat?.SendWorldSpeedTo(id);
         _chat?.SendSeaStateTo(id);
         _flights?.SendTo(id);
+        _airTraffic?.SendTo(id);
         GD.Print($"[server] peer {id} accepted: rules sent at {rulesMs} ms, player spawned and state sent at {clock.ElapsedMilliseconds} ms");
     }
 
     private Airports.Flights.AirportFlights? _flights;
+    private Airports.Traffic.AirTraffic? _airTraffic;
 
     private void OnPeerDisconnected(long id)
     {
