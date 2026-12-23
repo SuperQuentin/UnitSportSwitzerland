@@ -498,8 +498,8 @@ public static partial class HumanMeshBuilder
 
     /// <summary>
     /// A fursuit's feetpaw (#2178) in place of a shoe: a rounded, wider paw along ankle to toe in the fur's colour, its sole in the
-    /// pads'. Digitigrade: the heel raised and narrowed, so the foot stands on its toes under the padded calf. Lofted from the
-    /// same frame as <see cref="Boot"/>, so it skins with the foot bone. The suit's <see cref="FursuitPaws"/> adds claws, toe beans or a hoof.
+    /// pads'. Lofted from the same frame as <see cref="Boot"/>, so it skins with the foot bone. The suit's <see cref="FursuitPaws"/> adds
+    /// claws, toe beans or a hoof. A digitigrade suit's is <see cref="DigiPaw"/>.
     /// </summary>
     private static void FeetPaw(MeshScratch s, Vector3 ankle, Vector3 toe, Vector3 sideAxis, BodyLook look, Fursuit suit)
     {
@@ -510,21 +510,19 @@ public static partial class HumanMeshBuilder
         var side = (sideAxis - f * sideAxis.Dot(f)).Normalized();
         var up = f.Cross(side);
         float paw = suit.Factor(Fursuit.Tune.PawSize, 0.35f);
+        if (suit.Legs == FursuitLegs.Digitigrade)
+        {
+            DigiPaw(s, ankle, f, len, up, side, look, suit, paw);
+            return;
+        }
         float k = len / 0.152f * paw * 1.1f;
         float wk = paw * 1.1f;
-        bool digi = suit.Legs == FursuitLegs.Digitigrade;
-        // (along, bottom, top, half width) in the foot's frame: big, round paws; the standing ground line is the boot's, the heel lifted when digitigrade
-        ReadOnlySpan<Vector4> stations = digi
-            ?
-            [
-                new(-0.055f, -0.070f, 0.030f, 0.050f), new(0.000f, -0.074f, 0.056f, 0.066f),
-                new(0.075f, -0.084f, 0.054f, 0.078f), new(0.140f, -0.064f, 0.032f, 0.074f), new(0.178f, -0.050f, 0.004f, 0.060f),
-            ]
-            :
-            [
-                new(-0.055f, -0.108f, 0.036f, 0.058f), new(0.000f, -0.102f, 0.058f, 0.070f),
-                new(0.075f, -0.086f, 0.052f, 0.078f), new(0.140f, -0.064f, 0.032f, 0.074f), new(0.178f, -0.050f, 0.004f, 0.060f),
-            ];
+        // (along, bottom, top, half width) in the foot's frame: big, round paws; the standing ground line is the boot's
+        ReadOnlySpan<Vector4> stations =
+        [
+            new(-0.055f, -0.108f, 0.036f, 0.058f), new(0.000f, -0.102f, 0.058f, 0.070f),
+            new(0.075f, -0.086f, 0.052f, 0.078f), new(0.140f, -0.064f, 0.032f, 0.074f), new(0.178f, -0.050f, 0.004f, 0.060f),
+        ];
         var pool = Rings;
         pool.Begin();
         for (int i = 0; i < stations.Length; i++)
@@ -567,6 +565,84 @@ public static partial class HumanMeshBuilder
             else if (suit.Paws == FursuitPaws.Clawed)
                 using (s.Furring(FursuitRegion.Feet, suit))
                     s.RoundedBox(c + f * 0.030f * k, new Vector3(0.016f * wk, 0.016f * paw, 0.022f * k), suit.Accent.ToColor(), basis, 4, 8);
+        }
+    }
+
+    /// <summary>
+    /// A digitigrade suit's paw (#2342): a big soft dome the metatarsus comes down into, rounded behind the ankle (no heel sticks out, and
+    /// none shows when the foot turns under the leg), three fat toes in front. Laid out over the ground of the standing foot, so its sole
+    /// is flat there at every paw size, then turned with the foot.
+    /// </summary>
+    private static void DigiPaw(MeshScratch s, Vector3 ankle, Vector3 f, float len, Vector3 up, Vector3 side, BodyLook look, Fursuit suit, float paw)
+    {
+        // the ground's forward and up in the foot's own frame, from the standing foot
+        var rest = RestRig;
+        var stand = rest.ToeR - rest.AnkleR;
+        // a foot drawn longer or shorter than that is stretched along itself, as its bone is (FootBone)
+        f *= len / stand.Length();
+        stand = stand.Normalized();
+        var fwd = f * stand.Z - up * stand.Y;
+        var rise = f * stand.Y + up * stand.Z;
+        float sole = rest.AnkleR.Y, high = 1f + (paw - 1f) * 0.4f;
+        // a point z forward of the ankle, y over the ground
+        Vector3 At(float z, float y) => ankle + fwd * (z * paw) + rise * (y * high - sole);
+
+        bool hoof = suit.Paws == FursuitPaws.Hooves;
+        // (forward, bottom, top, half width)
+        ReadOnlySpan<Vector4> stations = hoof
+            ?
+            [
+                new(-0.072f, 0.040f, 0.074f, 0.022f), new(-0.060f, 0.016f, 0.104f, 0.048f), new(-0.030f, 0.004f, 0.126f, 0.062f),
+                new(0.015f, 0.003f, 0.130f, 0.069f), new(0.070f, 0.003f, 0.112f, 0.072f), new(0.115f, 0.006f, 0.092f, 0.068f), new(0.150f, 0.016f, 0.070f, 0.056f),
+            ]
+            :
+            [
+                new(-0.070f, 0.040f, 0.076f, 0.022f), new(-0.058f, 0.016f, 0.108f, 0.050f), new(-0.028f, 0.003f, 0.134f, 0.068f),
+                new(0.020f, 0f, 0.142f, 0.080f), new(0.075f, 0f, 0.134f, 0.092f), new(0.125f, 0.002f, 0.112f, 0.092f), new(0.160f, 0.012f, 0.082f, 0.078f),
+            ];
+        const int sides = 12;
+        var pool = Rings;
+        pool.Begin();
+        foreach (var st in stations)
+        {
+            var ring = pool.Ring(sides);
+            var low = At(st.X, st.Y);
+            var top = At(st.X, st.Z);
+            for (int j = 0; j < sides; j++)
+            {
+                float a = Mathf.Tau * j / sides, y = Mathf.Sin(a);
+                // the underside flattened: a sole, not a barrel
+                if (y < 0f) y = -Mathf.Sqrt(-y);
+                ring[j] = low.Lerp(top, 0.5f + 0.5f * y) + side * (Mathf.Cos(a) * st.W * paw);
+            }
+            pool.Sections.Add(ring);
+        }
+        var colours = pool.Fill(look.Shoes);
+        // the faces between the ring's lowest points are the sole's
+        colours[7] = colours[8] = colours[9] = colours[10] = look.Sole;
+        s.Loft(pool.Sections, colours, look.Shoes, averaged: true);
+
+        var basis = new Basis(side, rise, fwd);
+        var pad = suit.Pads.ToColor();
+        if (hoof)
+        {
+            // one rounded hoof over the front of the paw, in the pads' colour
+            using (s.Furring(FursuitRegion.Pads, suit))
+                s.RoundedBox(At(0.135f, 0.039f), new Vector3(0.146f * paw, 0.076f * high, 0.120f * paw), pad, basis, 4, 8);
+            return;
+        }
+        // three fat toes across the front, the middle one furthest
+        for (int t = -1; t <= 1; t++)
+        {
+            var c = At(t == 0 ? 0.172f : 0.156f, 0.041f) + side * (t * 0.058f * paw);
+            s.RoundedBox(c, new Vector3(0.066f * paw, 0.080f * high, 0.084f * paw), look.Shoes, basis, 4, 8);
+            if (suit.Paws == FursuitPaws.Bare)
+                using (s.Furring(FursuitRegion.Pads, suit))
+                    // toe beans: a small round dark pad on each toe's front
+                    s.RoundedBox(c + fwd * (0.038f * paw) + rise * 0.002f, new Vector3(0.032f * paw, 0.028f * high, 0.016f * paw), pad, basis, 4, 8);
+            else if (suit.Paws == FursuitPaws.Clawed)
+                using (s.Furring(FursuitRegion.Feet, suit))
+                    s.RoundedBox(c + fwd * (0.044f * paw) + rise * 0.002f, new Vector3(0.020f * paw, 0.020f * high, 0.028f * paw), suit.Accent.ToColor(), basis, 4, 8);
         }
     }
 }

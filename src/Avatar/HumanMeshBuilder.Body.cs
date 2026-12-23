@@ -518,14 +518,7 @@ public static partial class HumanMeshBuilder
                 ];
                 using var armRest = s.Resting(ArmRest(r, left));
                 using var armFur = FurOf(s, look, FursuitRegion.Arms);
-                if (look.Suit != null)
-                {
-                    // plush: smooth through its stations
-                    Span<Vector3> keys = stackalloc Vector3[arm.Length];
-                    for (int i = 0; i < keys.Length; i++) keys[i] = new Vector3(arm[i].X, arm[i].Y, 0f);
-                    Span<Vector3> smooth = stackalloc Vector3[(keys.Length - 1) * 2 + 1];
-                    LimbLoft(s, shoulder, elbow, wrist, smooth[..Smoothed(keys, smooth, 2)], armZones, fit.Side);
-                }
+                if (look.Suit != null) PlushLoft(s, shoulder, elbow, wrist, arm, 2, armZones, fit.Side);
                 else LimbLoft(s, shoulder, elbow, wrist, arm, armZones, fit.Side);
                 var palm = look.Gloves ?? look.Skin;
                 var fingers = look.Gloves is { } gloves && !look.Fingerless ? gloves : look.Skin;
@@ -594,29 +587,26 @@ public static partial class HumanMeshBuilder
         var zones = new Zones(look.LegTo, look.LegwearFrom, look.BootFrom, look.Bottom, look.Skin, legwear, look.Shoes, 0.012f);
         // one skin from a little inside the pelvis (so no seam opens when it swings) to the ankle, mitred at the knee
         float thigh = Mathf.Max(hip.DistanceTo(knee), 0.05f);
-        ReadOnlySpan<Vector3> plain =
+        ReadOnlySpan<Vector2> plain =
         [
-            new(-0.035f / thigh, shape.ThighTop, 0f), new(0.4f, shape.ThighMid, 0f), new(1f, shape.Knee, 0f),
-            new(1.3f, shape.Calf, 0f), new(2f, shape.Ankle, 0f),
+            new(-0.035f / thigh, shape.ThighTop), new(0.4f, shape.ThighMid), new(1f, shape.Knee),
+            new(1.3f, shape.Calf), new(2f, shape.Ankle),
         ];
-        if (look.Suit is { } suit)
+        var fur = LegFurOf(look.Suit, sideAxis, left);
+        if (fur is { } digi)
         {
-            // a fursuit leg (#2178): smooth stations; digitigrade bulges the thigh forward and the calf back high up, a slim
-            // shin below it, all inside the one loft (no pads, no seams), on the same bones
-            float pad = suit.Legs == FursuitLegs.Digitigrade ? suit.Factor(Fursuit.Tune.DigiPad, 0.5f) : 0f;
-            float th = shape.ThighMid, ca = shape.Calf;
-            Span<Vector3> digi = stackalloc Vector3[DigiKeyCount];
-            DigiKeys(digi, shape, pad, thigh);
-            ReadOnlySpan<Vector3> keys = pad > 0f ? digi : plain;
-            Span<Vector3> smooth = stackalloc Vector3[(keys.Length - 1) * 3 + 1];
-            LimbLoft(s, hip, knee, ankle, smooth[..Smoothed(keys, smooth, 3)], zones, sideAxis);
+            // a digitigrade suit's leg (#2178, #2342): one padded surface over the same bones
+            Span<Vector4> st = stackalloc Vector4[DigiStationCount];
+            DigiStations(st, shape, digi.Pad);
+            LimbLoft(s, hip, knee, ankle, st, zones, sideAxis, digi.Left);
         }
+        else if (look.Suit != null) PlushLoft(s, hip, knee, ankle, plain, 3, zones, sideAxis);
         else LimbLoft(s, hip, knee, ankle, plain, zones, sideAxis);
         // a net over the bare leg, a few mm proud, from where it starts to the boot
         if (look.LegwearOver && look.Legwear is { } over)
         {
             var outer = _legFur;
-            _legFur = LegFurOf(look.Suit, sideAxis);
+            _legFur = fur;
             LimbBand(s, hip, knee, ankle, Mathf.Clamp(look.LegwearFrom, 0f, 2f), Mathf.Clamp(look.BootFrom, 0f, 2f), shape, arm: false, 0.003f, over);
             _legFur = outer;
         }
@@ -629,64 +619,86 @@ public static partial class HumanMeshBuilder
         else Boot(s, ankle, toe, sideAxis, look);
     }
 
-    /// <summary>The digitigrade fur leg's smooth stations (limb parameter, radius, shift): <see cref="DigiKeyCount"/> keys from the pelvis to the ankle.</summary>
-    private const int DigiKeyCount = 9;
+    private const int DigiKeyCount = 12, DigiPerKey = 2, DigiStationCount = (DigiKeyCount - 1) * DigiPerKey + 1;
 
-    private static void DigiKeys(Span<Vector3> k, Physique shape, float pad, float thigh)
+    /// <summary>
+    /// A digitigrade suit's leg from the side (#2342), as the padding of a real one is cut: a full thigh leaning forward and tapering to a
+    /// knee that leads, the padding crossing over the shin behind it to a hock a third of the way up the leg, then a slim metatarsus coming
+    /// forward and down into the paw. Limb parameter, half width, how far it stands before the bone and behind it (metres, for a standard
+    /// build), and the radius of the leg with no padding at all, which the pad depth is measured from.
+    /// </summary>
+    private static readonly (float T, float Wide, float Front, float Back, float Bare)[] DigiKeys =
+    [
+        (-0.20f, 0.045f, 0.040f, 0.045f, 0.045f), (-0.09f, 0.092f, 0.092f, 0.100f, 0.090f), (0.12f, 0.104f, 0.112f, 0.116f, 0.092f),
+        (0.42f, 0.100f, 0.136f, 0.098f, 0.084f), (0.72f, 0.084f, 0.136f, 0.064f, 0.072f), (0.96f, 0.070f, 0.120f, 0.044f, 0.064f),
+        (1.14f, 0.062f, 0.082f, 0.062f, 0.060f), (1.30f, 0.054f, 0.036f, 0.104f, 0.057f), (1.45f, 0.047f, -0.010f, 0.126f, 0.052f),
+        (1.60f, 0.044f, -0.004f, 0.092f, 0.048f), (1.81f, 0.046f, 0.028f, 0.064f, 0.047f), (2.00f, 0.052f, 0.052f, 0.052f, 0.050f),
+    ];
+
+    /// <summary>The leg's <see cref="DigiStationCount"/> smooth stations (limb parameter, half width, shift forward, half depth), padded by <paramref name="pad"/> (1 as drawn).</summary>
+    private static void DigiStations(Span<Vector4> into, Physique shape, float pad)
     {
-        float th = shape.ThighMid, ca = shape.Calf;
-        k[0] = new(-0.035f / thigh, shape.ThighTop, 0f);
-        k[1] = new(0.25f, th * (1f + 0.22f * pad), th * 0.42f * pad);
-        k[2] = new(0.55f, th * (1f + 0.28f * pad), th * 0.60f * pad);
-        k[3] = new(0.85f, shape.Knee * (1f + 0.12f * pad), th * 0.42f * pad);
-        k[4] = new(1f, shape.Knee * 0.95f, th * 0.24f * pad);
-        k[5] = new(1.13f, ca * (1f + 0.35f * pad), -ca * 1.05f * pad);
-        k[6] = new(1.38f, ca * (1f + 0.20f * pad), -ca * 1.25f * pad);
-        k[7] = new(1.7f, shape.Ankle * 1.0f, -ca * 0.40f * pad);
-        k[8] = new(2f, shape.Ankle * 0.95f, 0f);
+        float build = shape.ThighMid / 0.092f;
+        Span<Vector4> keys = stackalloc Vector4[DigiKeyCount];
+        for (int i = 0; i < DigiKeyCount; i++)
+        {
+            var k = DigiKeys[i];
+            float front = Mathf.Lerp(k.Bare, k.Front, pad), back = Mathf.Lerp(k.Bare, k.Back, pad);
+            keys[i] = new Vector4(k.T, k.Wide * build, (front - back) * 0.5f * build, (front + back) * 0.5f * build);
+        }
+        Smoothed(keys, into, DigiPerKey);
     }
 
-    /// <summary>A digitigrade suit's leg while its garments are laid on it: how padded it is, and the side its rings are carried from.</summary>
-    private readonly record struct LegFurState(float Pad, Vector3 Side);
+    /// <summary>A digitigrade suit's leg while its garments are laid on it: how padded it is, the side its rings are carried from, and which leg.</summary>
+    private readonly record struct LegFurState(float Pad, Vector3 Side, bool Left);
 
     [ThreadStatic] private static LegFurState? _legFur;
 
-    private static LegFurState? LegFurOf(Fursuit? suit, Vector3 side) =>
-        suit is { Legs: FursuitLegs.Digitigrade } su && su.Factor(Fursuit.Tune.DigiPad, 0.5f) > 0f ? new LegFurState(su.Factor(Fursuit.Tune.DigiPad, 0.5f), side) : null;
+    private static LegFurState? LegFurOf(Fursuit? suit, Vector3 side, bool left) =>
+        suit is { Legs: FursuitLegs.Digitigrade } ? new LegFurState(suit.Factor(Fursuit.Tune.DigiPad, 0.5f), side, left) : null;
 
     /// <summary>
-    /// A leg garment's band on a digitigrade fur leg (#2178): the same smoothed (t, radius, shift) stations as the fur leg itself, cut to
+    /// How a point of a digitigrade leg at rest rides its bones (#2342): on the thigh's and the shin's far from the knee, blended across it.
+    /// The padding stands a hand's breadth off the bone, so a knee that bends at one ring folds it into itself behind and spikes in front;
+    /// the joint's own bone (stretched on the mitre) carries only part of the ring there. The builder and the skin's weights both ask here.
+    /// </summary>
+    private static (float Joint, float Lower) DigiKnee(Vector3 p, Vector3 root, Vector3 joint, Vector3 end)
+    {
+        const float reach = 0.15f, share = 0.5f;   // metres either side of the knee, the joint bone's part at it
+        float a = (p - joint).Dot(((joint - root).Normalized() + (end - joint).Normalized()).Normalized()) / reach;
+        float j = share * (1f - Mathf.SmoothStep(0f, 1f, Mathf.Abs(a)));
+        return (j, (1f - j) * Mathf.SmoothStep(-1f, 1f, a));
+    }
+
+    /// <summary>
+    /// A leg garment's band on a digitigrade fur leg (#2178): the same smooth stations as the fur leg itself, cut to
     /// <paramref name="t0"/>..<paramref name="t1"/> and <paramref name="proud"/> over it, lofted by <see cref="LimbLoft"/> so it bends the way the leg does.
     /// </summary>
     private static void FurLegBand(MeshScratch s, LegFurState fur, Vector3 hip, Vector3 knee, Vector3 ankle, Physique shape, float t0, float t1, float proud, Color colour)
     {
-        float thigh = Mathf.Max(hip.DistanceTo(knee), 0.05f);
-        Span<Vector3> keys = stackalloc Vector3[DigiKeyCount];
-        DigiKeys(keys, shape, fur.Pad, thigh);
-        Span<Vector3> smooth = stackalloc Vector3[(DigiKeyCount - 1) * 3 + 1];
-        int n = Smoothed(keys, smooth, 3);
+        Span<Vector4> smooth = stackalloc Vector4[DigiStationCount];
+        DigiStations(smooth, shape, fur.Pad);
         t0 = Mathf.Max(t0, smooth[0].X);
         if (t1 - t0 < 1e-3f) return;
-        Span<Vector3> st = stackalloc Vector3[n + 2];
+        Span<Vector4> st = stackalloc Vector4[DigiStationCount + 2];
         int c = 0;
-        st[c++] = DigiAt(smooth[..n], t0);
-        for (int i = 0; i < n; i++)
-            if (smooth[i].X > t0 + 1e-3f && smooth[i].X < t1 - 1e-3f) st[c++] = smooth[i];
-        st[c++] = DigiAt(smooth[..n], t1);
-        // a hand's breadth over the fur: closer than 8 mm and the two shells fight for the pixels (zfight)
-        proud = Mathf.Max(proud + 0.008f, 0.012f);
-        for (int i = 0; i < c; i++) st[i] = new Vector3(st[i].X, st[i].Y + proud, st[i].Z);
-        LimbLoft(s, hip, knee, ankle, st[..c], new Zones(-1f, 99f, 99f, colour, colour, colour, colour, 0f), fur.Side);
+        st[c++] = DigiAt(smooth, t0);
+        foreach (var at in smooth)
+            if (at.X > t0 + 1e-3f && at.X < t1 - 1e-3f) st[c++] = at;
+        st[c++] = DigiAt(smooth, t1);
+        // well over the fur: closer than 8 mm and the two shells fight for the pixels (zfight), and a bent knee halves what is between them behind it
+        proud = Mathf.Max(proud + 0.008f, 0.015f);
+        for (int i = 0; i < c; i++) st[i] += new Vector4(0f, proud, 0f, proud);
+        LimbLoft(s, hip, knee, ankle, st[..c], new Zones(-1f, 99f, 99f, colour, colour, colour, colour, 0f), fur.Side, fur.Left);
     }
 
-    /// <summary>The smoothed stations' (t, radius, shift) at <paramref name="t"/>.</summary>
-    private static Vector3 DigiAt(ReadOnlySpan<Vector3> smooth, float t)
+    /// <summary>The smooth stations' at <paramref name="t"/>.</summary>
+    private static Vector4 DigiAt(ReadOnlySpan<Vector4> smooth, float t)
     {
         int i = 0;
         while (i + 2 < smooth.Length && smooth[i + 1].X < t) i++;
         var (a, b) = (smooth[i], smooth[i + 1]);
-        float u = b.X - a.X > 1e-5f ? Mathf.Clamp((t - a.X) / (b.X - a.X), 0f, 1f) : 0f;
-        return new Vector3(t, Mathf.Lerp(a.Y, b.Y, u), Mathf.Lerp(a.Z, b.Z, u));
+        return a.Lerp(b, Mathf.Clamp((t - a.X) / (b.X - a.X), 0f, 1f)) with { X = t };
     }
 
     /// <summary>The arm's radius at arm parameter <paramref name="t"/> (shoulder 0, elbow 1, wrist 2), as the body draws it.</summary>
@@ -756,16 +768,25 @@ public static partial class HumanMeshBuilder
     /// </summary>
     private static void LimbLoft(MeshScratch s, Vector3 root, Vector3 joint, Vector3 end, ReadOnlySpan<Vector2> stations, Zones z, Vector3 sideHint)
     {
-        Span<Vector3> st = stackalloc Vector3[stations.Length];
-        for (int i = 0; i < st.Length; i++) st[i] = new Vector3(stations[i].X, stations[i].Y, 0f);
+        Span<Vector4> st = stackalloc Vector4[stations.Length];
+        for (int i = 0; i < st.Length; i++) st[i] = new Vector4(stations[i].X, stations[i].Y, 0f, stations[i].Y);
         LimbLoft(s, root, joint, end, st, z, sideHint);
     }
 
+    /// <summary>A fursuit's round limb (#2178): <see cref="LimbLoft"/> through <paramref name="per"/> smooth stations for each of <paramref name="stations"/>.</summary>
+    private static void PlushLoft(MeshScratch s, Vector3 root, Vector3 joint, Vector3 end, ReadOnlySpan<Vector2> stations, int per, Zones z, Vector3 sideHint)
+    {
+        Span<Vector4> keys = stackalloc Vector4[stations.Length];
+        for (int i = 0; i < keys.Length; i++) keys[i] = new Vector4(stations[i].X, stations[i].Y, 0f, stations[i].Y);
+        Span<Vector4> smooth = stackalloc Vector4[(keys.Length - 1) * per + 1];
+        LimbLoft(s, root, joint, end, smooth[..Smoothed(keys, smooth, per)], z, sideHint);
+    }
+
     /// <summary>
-    /// Smooth stations (#2178): <paramref name="keys"/> (limb parameter, radius, shift) resampled <paramref name="per"/> times between
+    /// Smooth stations (#2178): <paramref name="keys"/> (limb parameter, then what a ring is) resampled <paramref name="per"/> times between
     /// each pair through cubic Hermite curves, so a plush limb has no crease at its stations. Returns how many it wrote.
     /// </summary>
-    private static int Smoothed(ReadOnlySpan<Vector3> keys, Span<Vector3> o, int per)
+    private static int Smoothed(ReadOnlySpan<Vector4> keys, Span<Vector4> o, int per)
     {
         int n = 0;
         for (int i = 0; i + 1 < keys.Length; i++)
@@ -781,9 +802,7 @@ public static partial class HumanMeshBuilder
             {
                 float u = (float)k / per, u2 = u * u, u3 = u2 * u;
                 float h00 = 2f * u3 - 3f * u2 + 1f, h10 = u3 - 2f * u2 + u, h01 = -2f * u3 + 3f * u2, h11 = u3 - u2;
-                float r = h00 * a.Y + h10 * h * m0.Y + h01 * b.Y + h11 * h * m1.Y;
-                float sh = h00 * a.Z + h10 * h * m0.Z + h01 * b.Z + h11 * h * m1.Z;
-                o[n++] = new Vector3(a.X + u * h, r, sh);
+                o[n++] = (a * h00 + m0 * (h10 * h) + b * h01 + m1 * (h11 * h)) with { X = a.X + u * h };
             }
         }
         o[n++] = keys[^1];
@@ -791,13 +810,26 @@ public static partial class HumanMeshBuilder
     }
 
     /// <summary>
-    /// A whole limb as one loft, its stations (limb parameter, radius, <b>shift</b>): the shift moves a ring's centre along the
-    /// limb's forward side (a digitigrade leg's bulges), carried with the bone like the ring itself.
+    /// A whole limb as one loft, its stations (limb parameter, half width, <b>shift</b>, half depth): an ellipse, its middle moved the
+    /// shift along the limb's forward side. <paramref name="digiLeft"/> (a digitigrade leg, #2342: the left one or the right): drawn round
+    /// the standing leg, then carried to this one by the leg's bones, blended across the knee (<see cref="DigiKnee"/>), exactly as its skin is.
     /// </summary>
-    private static void LimbLoft(MeshScratch s, Vector3 root, Vector3 joint, Vector3 end, ReadOnlySpan<Vector3> stations, Zones z, Vector3 sideHint)
+    private static void LimbLoft(MeshScratch s, Vector3 root, Vector3 joint, Vector3 end, ReadOnlySpan<Vector4> stations, Zones z, Vector3 sideHint, bool? digiLeft = null)
     {
+        Span<Transform3D> carry = stackalloc Transform3D[3];
+        if (digiLeft is { } leftLeg)
+        {
+            var rest = RestRig;
+            LimbFrames(root, joint, end, sideHint, carry);
+            (root, joint, end) = leftLeg ? (rest.HipL, rest.KneeL, rest.AnkleL) : (rest.HipR, rest.KneeR, rest.AnkleR);
+            sideHint = Vector3.Right;
+            Span<Transform3D> from = stackalloc Transform3D[3];
+            LimbFrames(root, joint, end, sideHint, from);
+            for (int i = 0; i < 3; i++) carry[i] *= from[i].AffineInverse();
+        }
+
         // the stations, with a cut at every colour change
-        Span<Vector3> at = stackalloc Vector3[stations.Length + 3];
+        Span<Vector4> at = stackalloc Vector4[stations.Length + 3];
         int n = 0;
         foreach (var st in stations) at[n++] = st;
         float first = stations[0].X, last = stations[^1].X;
@@ -807,7 +839,7 @@ public static partial class HumanMeshBuilder
             int k = 1;
             while (stations[k].X < c) k++;
             var (a, b) = (stations[k - 1], stations[k]);
-            at[n++] = new Vector3(c, Mathf.Lerp(a.Y, b.Y, (c - a.X) / (b.X - a.X)), Mathf.Lerp(a.Z, b.Z, (c - a.X) / (b.X - a.X)));
+            at[n++] = a.Lerp(b, (c - a.X) / (b.X - a.X)) with { X = c };
         }
         at = at[..n];
         at.Sort((p, q) => p.X.CompareTo(q.X));
@@ -848,17 +880,23 @@ public static partial class HumanMeshBuilder
                 var ring = pool.Ring(m);
                 var v = dirs[i].Cross(sides[i]);
                 bool atJoint = Mathf.Abs(at[i].X - 1f) < 1e-4f;
-                float r = at[i].Y + inflate;
+                float wide = at[i].Y + inflate, deep = at[i].W + inflate;
                 for (int k = 0; k < m; k++)
                 {
                     float a = Mathf.Tau * k / m;
-                    var off = (sides[i] * Mathf.Cos(a) + v * Mathf.Sin(a)) * r;
+                    var off = sides[i] * (Mathf.Cos(a) * wide) + v * (Mathf.Sin(a) * deep);
                     if (atJoint) off += across * off.Dot(across) * stretch;
-                    ring[k] = centres[i] + off + v * at[i].Z;
+                    var p = centres[i] + off + v * at[i].Z;
+                    if (digiLeft != null)
+                    {
+                        var (onJoint, onLower) = DigiKnee(p, root, joint, end);
+                        p = carry[0] * p * (1f - onJoint - onLower) + carry[1] * p * onJoint + carry[2] * p * onLower;
+                    }
+                    ring[k] = p;
                 }
                 pool.Sections.Add(ring);
             }
-            s.Loft(pool.Sections, pool.Fill(colour), colour);
+            s.Loft(pool.Sections, pool.Fill(colour), colour, averaged: digiLeft != null);
             start = stop;
         }
     }

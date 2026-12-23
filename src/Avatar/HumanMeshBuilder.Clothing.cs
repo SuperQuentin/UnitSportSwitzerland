@@ -104,8 +104,6 @@ public static partial class HumanMeshBuilder
         var look = Dress(palette, o, top, bottom);
         var fit = AppendBody(s, look, rig, includeLegs, body, head, cover);
         var r = rig;
-        // a digitigrade suit's leg garments follow the fur leg's own curve (#2178)
-        _legFur = LegFurOf(palette.Fursuit, fit.Side);
         // what lies over the body rests with the part it lies on (#724): the trunk unless said otherwise
         using var trunkRest = s.Resting(TrunkRest(r));
 
@@ -124,6 +122,8 @@ public static partial class HumanMeshBuilder
                 {
                     var (hip, knee, ankle, toe) = left ? (r.HipL, r.KneeL, r.AnkleL, r.ToeL) : (r.HipR, r.KneeR, r.AnkleR, r.ToeR);
                     using var legRest = s.Resting(LegRest(hip, knee, ankle, fit.Side, left));
+                    // a digitigrade suit's leg garments follow the fur leg's own curve (#2178)
+                    _legFur = LegFurOf(palette.Fursuit, fit.Side, left);
                     LegDetail(s, fit.Shape, fit.Side * side, hip, knee, ankle, toe, bottom, o[WearSlot.Legs], o[WearSlot.Feet]);
                 }
             }
@@ -669,12 +669,10 @@ public static partial class HumanMeshBuilder
             if (_legFur is { } fur)
             {
                 // on a digitigrade thigh: its fatter, forward-shifted station
-                Span<Vector3> keys = stackalloc Vector3[DigiKeyCount];
-                DigiKeys(keys, p, fur.Pad, Mathf.Max(hip.DistanceTo(knee), 0.05f));
-                Span<Vector3> smooth = stackalloc Vector3[(DigiKeyCount - 1) * 3 + 1];
-                var st = DigiAt(smooth[..Smoothed(keys, smooth, 3)], 0.5f);
-                var side = (fur.Side - fl.Up * fur.Side.Dot(fl.Up)).Normalized();
-                at += fl.Up.Cross(side) * st.Z;
+                Span<Vector4> smooth = stackalloc Vector4[DigiStationCount];
+                DigiStations(smooth, p, fur.Pad);
+                var st = DigiAt(smooth, 0.5f);
+                at += fl.Up.Cross(fur.Left ? -o : o) * st.Z;
                 rad = st.Y + 0.006f;
             }
             s.Box(at + o * (rad + 0.006f), new Vector3(0.012f, 0.10f, 0.08f), Cols.Of(bottom).B,
@@ -744,7 +742,7 @@ public static partial class HumanMeshBuilder
         var shape = Physique.Of(look);
         var outward = hip.X < 0 ? Vector3.Left : Vector3.Right;
         DrawLeg(s, look, shape, hip, knee, ankle, toe, Vector3.Right, hip.X < 0);
-        _legFur = LegFurOf(p.Fursuit, Vector3.Right);
+        _legFur = LegFurOf(p.Fursuit, Vector3.Right, hip.X < 0);
         using var legRest = s.Resting(LegRest(hip, knee, ankle, Vector3.Right, hip.X < 0));
         LegDetail(s, shape, outward, hip, knee, ankle, toe, bottom, o[WearSlot.Legs], o[WearSlot.Feet]);
         _legFur = null;
