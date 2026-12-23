@@ -174,7 +174,7 @@ Way down:
 - SEPP: "There. Now you see it. Don't say anything yet. Everybody says 'big'."
 - *(30 s)* SEPP: "So. What do you say?" *(no answer is asked for)* SEPP: "Hm. Better than 'big'."
 - SEPP: "See the pale band in the rock, over the ice? No moss, no lichen. The ice was there. Not in the Stone Age. My mother picnicked level with that."
-- SEPP: "Slowly here. The mountain has time. We've got soup at six, but the mountain has time."
+- SEPP: "Slowly here. The mountain has time. The soup hasn't, but the mountain has."
 - SEPP: "In twenty-two one of those stakes came out by six metres, up at Konkordia. One year. They thought they'd read it wrong."
 
 ### `p2.rope`: the last rock
