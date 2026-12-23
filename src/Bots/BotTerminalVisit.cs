@@ -45,7 +45,7 @@ public sealed class BotTerminalVisit(Random rng)
                     var flat = new Vector2(at.X, at.Z);
                     int pick = rng.Next(10000);
                     _key = plan.Key;
-                    _trip = Task.Run(() => AirportTerminals.TripToGate(plan, flat, pick));
+                    _trip = TerminalBuilding.Aside(() => AirportTerminals.TripToGate(plan, flat, pick));
                 }
                 if (!_trip.IsCompleted) return false;
                 if (_trip.IsFaulted || _trip.Result == null) { GD.Print($"[bots] {body.Name} finds no way into {_key}"); return true; }

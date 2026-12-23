@@ -128,7 +128,7 @@ public partial class AirportTerminals : Node3D, IOriginContainer, IOriginShiftAw
             bool stands = _standing.TryGetValue(p.Key, out var building);
             if (stands && d > DropM) { building!.QueueFree(); _standing.Remove(p.Key); }
             if (stands || d > PlanM) continue;
-            var plan = Plans.GetOrAdd(p.Key, _ => Task.Run(() => Planned(p)));
+            var plan = Plans.GetOrAdd(p.Key, _ => TerminalBuilding.Aside(() => Planned(p)));
             if (!plan.IsCompleted || d > NearM || plan.Result is not { } made) continue;
             // the data's own building goes as this one comes
             TerminalGround.Add(p);

@@ -83,6 +83,15 @@ public partial class TerminalBuilding : Node3D
         return node;
     }
 
+    private static readonly Lazy<Terrain.BuildScheduler> Threads = new(() => new Terrain.BuildScheduler(2));
+
+    /// <summary>
+    /// A terminal's work off the main thread, on threads of its own below normal priority as the ground's builds are (#1381):
+    /// the shared pool's, at normal priority, take the main thread's time on a busy machine.
+    /// </summary>
+    public static Task<T> Aside<T>(Func<T> work) => Core.Platform.IsMobile ? Task.Run(work)
+        : Task.Factory.StartNew(work, CancellationToken.None, TaskCreationOptions.DenyChildAttach, Threads.Value);
+
     /// <summary>The plan made ready and its outside meshed: a second or so, for a worker thread.</summary>
     public static (TerminalShape Shape, InteriorMeshBuilder.TerminalShellMesh Shell) Prepare(TerminalPlan plan)
     {
@@ -188,7 +197,7 @@ public partial class TerminalBuilding : Node3D
         if (want is { } w && working < 2)
         {
             var shape = _shape;
-            _sections[w].Job = Task.Run(() => (InteriorMeshBuilder.TerminalSection(shape, w), TerminalLights.Table(shape, w)));
+            _sections[w].Job = Aside(() => (InteriorMeshBuilder.TerminalSection(shape, w), TerminalLights.Table(shape, w)));
             working++;
         }
         (Working, Drawn) = (working, drawn);

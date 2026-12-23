@@ -62,7 +62,8 @@ tickets and who may pass (9).
 ## The building
 
 - **Halls are meshed per 40 m tile and level** on workers: drawn within 170 m of the eye, solid within 45 m, moving steps
-  within 90 m. Godot objects are made on the main thread only. Before a body goes somewhere, ask `TerminalBuilding.Ready`.
+  within 90 m. Workers are two threads below normal priority (`TerminalBuilding.Aside`), never the shared pool, which takes
+  the main thread's time on a busy machine. Godot objects are made on the main thread only. Before a body goes somewhere, ask `TerminalBuilding.Ready`.
 - **One table says what is solid**: `TerminalFootprint`, read by the plan's walk and by the game's collision.
 - **Lifts, escalators, travelators and carousels run on the shared clock** (`ClockSync.SimNow`), so peers agree with nothing
   sent. Steps are a set slid or turned by less than one gap, never a mesh rebuilt; what carries a body is the constant
@@ -91,5 +92,28 @@ tickets and who may pass (9).
   side, and up a lift. `--terminalshots DIR` takes pictures.
 - `--world fixture --chunks fixture:airport --terminalnet solo`: the real player in the test world, kerb to gate and back.
 - `tools/terminalnetcheck.sh`: a server, two players and a bot in that terminal.
+- `--terminalnet look --terminalshots DIR` (same world): pictures from the gates, the check-in hall, the apron and the kerb, and each
+  view's frame with the terminal and without it in turns, shadows on and off, and a landing roll past it.
 
-MEASURED
+## Cost (Dec 2026, RTX 4070, 1080p, medium)
+
+Limits agreed on #2591: 3 ms a frame added indoors, 1 ms from the apron, 8 ms for one section. Empty terminals, no people. The
+machine was at 100 % from other work, so only differences count: the view with the terminal and without it, turn by turn (20 turns
+of 24 frames, the median of the differences). A mean over a whole view does not do: the card's clock moves between two views.
+
+| test airport (15 695 m²), with neighbours | frame ms | GPU ms | draws | triangles |
+|---|---|---|---|---|
+| gate lounge | +0.5 | +0.3 | +6 | +26k |
+| apron, 45 m from the glass | -0.1 | +0.1 | +138 | +240k |
+| apron, 130 m | +0.8 | +0.1 | +126 | +180k |
+| kerb | +1.0 | +0.2 | +138 | +240k |
+
+- Without sun shadows: -0.1 to +1.0 ms. The check-in hall, by the coarser whole-view medians: -0.1 ms by day, +1.5 at night.
+  A landing roll past it: 12.9 ms with, 12.7 without.
+- Alone in the flat world, YXU's 9 726 m²: +57 MB of video memory, +7 native, +12 managed. Geneva T1's 33 424 m²: +97, +10, +33.
+  Any place inside adds about 1 ms at most, up to 194 draws and 2.2 ms of GPU.
+- Sections coming and going, Geneva T1 at a run from the street to gate 11 (six runs of about 24 000 frames): median 2 ms, 99 %
+  under 4.6, one piece at most 3.9 ms. One to three frames a run over 8 ms held a piece. Longer frames without one (2.5 s
+  twice) fall elsewhere each time: `StallWatch` shows the main thread waiting, not working.
+- **Measure with `--gcquiet play`**: a test run compacts the heap whenever loading goes quiet, up to 0.9 s, which players never
+  have. `--terminalperf run` measures the run alone.
