@@ -2,6 +2,7 @@ using Godot;
 using UnitSport.Airports.Terminal;
 using UnitSport.Terrain.Fixture;
 using UnitSport.Terrain.Format;
+using UnitSport.Terrain.Format.Airports;
 using Xunit;
 
 namespace UnitSport.Tests;
@@ -94,6 +95,62 @@ public class TerminalPlaceTests
                 else if (p.Outline.EdgeDistance(at) > TerminalGround.Blend) { same++; Assert.Equal(heights[k], leaf.Heights.Heights[k]); }
             }
             Assert.True(under > 0 && same > 0);
+        }
+        finally { TerminalGround.Clear(); }
+    }
+
+    [Fact]
+    public void TheServersNetworkTakesTheOwnOnesPlace()
+    {
+        Assert.True(TerminalPlace.Replaces(served: true, 1, knownServed: false, 2));
+        Assert.False(TerminalPlace.Replaces(served: false, 2, knownServed: true, 1));
+        Assert.True(TerminalPlace.Replaces(true, 2, true, 1));
+        Assert.False(TerminalPlace.Replaces(true, 1, true, 2));
+    }
+
+    [Fact]
+    public void ANetworkSentIsTheNetworkItWas()
+    {
+        // what tells "the same again": the server's, written, sent and read, is this copy's own to the last character
+        string own = FixtureAirport.Site(Course).ToJson();
+        Assert.Equal(own, AirportSite.FromJson(own).ToJson());
+        Assert.Equal(own, Assert.Single(AirportSitePack.FromBytes(AirportSitePack.ToBytes([FixtureAirport.Site(Course)]), _ => { })).ToJson());
+    }
+
+    [Fact]
+    public async Task ACourseGivesItsNetworkAsAFileWould()
+    {
+        // a file rounds to the centimetre: a server planning from the course and a client from what it was sent must plan the same
+        var source = FixtureChunkSource.Create("airport", 2583410, 1113185, earth: true)!;
+        var own = Assert.Single(await source.LoadAirportSitesAsync());
+        var sent = Assert.Single(AirportSitePack.FromBytes(AirportSitePack.ToBytes([own])));
+        ulong Plan(AirportSite s) => TerminalPlanner.Plan(Assert.Single(TerminalPlace.Of(s)).Input, out _)!.Fingerprint();
+        Assert.Equal(Plan(sent), Plan(own));
+        Assert.Equal(sent.Stands.Select(s => s.At), own.Stands.Select(s => s.At));
+    }
+
+    [Fact]
+    public void TheMadeUpAirportOfTheNetCheckHasATerminal()
+    {
+        var site = AirportSite.FromJson(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "fixtures", "airports", "airport_site_TSTA.json")));
+        var p = Assert.Single(TerminalPlace.Of(site));
+        var plan = TerminalPlanner.Plan(p.Input, out string why);
+        Assert.True(plan != null, why);
+        Assert.Equal(3, plan!.Gates.Count(g => g.Contact));
+    }
+
+    [Fact]
+    public void GroundIsLaidOnceForATerminalOfTwoNetworks()
+    {
+        var (old, next) = (Fixture, Fixture);
+        try
+        {
+            TerminalGround.Add(old);
+            TerminalGround.Add(next);
+            Assert.Same(next, Assert.Single(TerminalGround.Places));
+            Assert.False(TerminalGround.Has(old));
+            TerminalGround.Remove(next.Key);
+            Assert.Empty(TerminalGround.Places);
         }
         finally { TerminalGround.Clear(); }
     }

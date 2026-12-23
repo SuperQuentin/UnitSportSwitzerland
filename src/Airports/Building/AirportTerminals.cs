@@ -1,4 +1,7 @@
 using System.Collections.Concurrent;
+using System.Runtime.CompilerServices;
+using System.Security.Cryptography;
+using System.Text;
 using Godot;
 using UnitSport.Core;
 using UnitSport.Interiors;
@@ -14,8 +17,8 @@ namespace UnitSport.Airports.Terminal;
 /// The airports' terminals in the world (#2579): each of the networks' (<see cref="World.AirportSites"/>, #2580) planned on a
 /// worker as somebody comes within <see cref="NearM"/> and stood in place on the ground laid for it
 /// (<see cref="TerminalGround"/>). One node a frame: the world's, and on a server one more in every region, which build only what
-/// their bots can touch. Nothing is sent: every peer plans the same terminal from the same network. A peer without the network
-/// keeps the data's own solid. See <c>docs/notes/world/airport-terminals.md</c>.
+/// their bots can touch. No terminal is sent: every peer plans the same one from the same network, its own or, before that, its
+/// server's (<see cref="World.AirportSites.Came"/>). See <c>docs/notes/world/airport-terminals.md</c>.
 /// </summary>
 public partial class AirportTerminals : Node3D, IOriginContainer, IOriginShiftAware
 {
@@ -36,16 +39,18 @@ public partial class AirportTerminals : Node3D, IOriginContainer, IOriginShiftAw
     public static AirportTerminals? Instance { get; private set; }
 
     // planned once for all the frames of this copy of the game
-    private static readonly ConcurrentDictionary<string, Task<(TerminalShape Shape, InteriorMeshBuilder.TerminalShellMesh Shell)?>> Plans = new();
-    private static readonly ConcurrentDictionary<string, Lazy<TerminalWalk>> Walks = new();
+    private static readonly ConcurrentDictionary<TerminalPlace, Task<(TerminalShape Shape, InteriorMeshBuilder.TerminalShellMesh Shell)?>> Plans = new();
+    private static readonly ConditionalWeakTable<TerminalPlan, Lazy<TerminalWalk>> Walks = new();
 
     private readonly IWorldGround? _ground;
     private readonly WorldOrigin _origin;
     private readonly Action<List<Vector3>> _eyes;
     private readonly Action<IReadOnlyCollection<CubeKey>>? _changed;
     private readonly bool _solidOnly;
+    // by key, and which network's terminal each is: a newer network's takes its place
     private readonly Dictionary<string, TerminalBuilding> _standing = [];
-    private readonly HashSet<string> _laid = [];
+    private readonly Dictionary<string, TerminalPlace> _stood = [];
+    private readonly HashSet<TerminalPlace> _laid = [];
     private readonly List<Vector3> _at = [];
     private double _wait;
 
@@ -66,38 +71,56 @@ public partial class AirportTerminals : Node3D, IOriginContainer, IOriginShiftAw
     public static IReadOnlyList<TerminalPlace> Known { get; private set; } = [];
     public IReadOnlyDictionary<string, TerminalBuilding> Standing => _standing;
 
+    public override void _EnterTree()
+    {
+        // (before the own networks are read, so what the server sends meanwhile is not missed)
+        if (_ground != null) World.AirportSites.Came += Learn;
+    }
+
     public override async void _Ready()
     {
         Frames.Add(this);
         // (a region's ground was made with what is laid by now)
-        foreach (var p in TerminalGround.Places) _laid.Add(p.Key);
+        foreach (var p in TerminalGround.Places) _laid.Add(p);
         if (_ground == null) return;
         Instance = this;
         var source = _ground.Content;
         int era = _era;
         var sites = await Task.Run(() => World.AirportSites.LoadAsync(source));
-        // (a check's: the networks come as if sent, this many seconds into the world)
+        // (a check's: this copy's own networks come this many seconds into the world)
         if (CmdArgs.Int("--terminallate") is int late) await ToSignal(GetTree().CreateTimer(late), SceneTreeTimer.SignalName.Timeout);
         if (era != _era) return;
         Learn(sites);
         Loaded = true;
     }
 
-    // terminals of networks that came in, for the world of that number
-    private static readonly ConcurrentQueue<(int Era, List<TerminalPlace> Places)> Came = new();
+    /// <summary>An airport's network as it came in: for the world of that number, with its terminals.</summary>
+    private sealed record Arrival(int Era, int Order, string Code, string Content, bool Served, List<TerminalPlace> Places);
+
+    private static readonly ConcurrentQueue<Arrival> Came = new();
+    // the network each airport's terminals are of (main thread)
+    private static readonly Dictionary<string, Arrival> Learnt = [];
     private static volatile int _era;
+    private static int _order;
 
     /// <summary>
     /// Networks this copy of the game has just got, at any time and from any thread: their terminals are planned and stood as
-    /// those known from the start. An airport already known is left as it is.
+    /// those known from the start. One known with the same content is left as it is. One that differs takes the known one's
+    /// place, except that this copy's own never takes the server's (<see cref="World.AirportSites.Served"/>).
     /// </summary>
     public static void Learn(IEnumerable<AirportSite> sites)
     {
-        int era = _era;
+        int era = _era, order = Interlocked.Increment(ref _order);
+        var served = World.AirportSites.Served;
         Task.Run(() =>
         {
-            try { Came.Enqueue((era, sites.SelectMany(TerminalPlace.Of).ToList())); }
-            catch (Exception e) { GD.PushError($"[terminals] a network that came in: {e}"); }
+            foreach (var site in sites)
+                try
+                {
+                    string content = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(site.ToJson())));
+                    Came.Enqueue(new Arrival(era, order, site.Code, content, served.Contains(site), TerminalPlace.Of(site)));
+                }
+                catch (Exception e) { GD.PushError($"[terminals] the network of {site.Code}: {e}"); }
         });
     }
 
@@ -106,21 +129,37 @@ public partial class AirportTerminals : Node3D, IOriginContainer, IOriginShiftAw
         while (Came.TryDequeue(out var came))
         {
             if (came.Era != _era) continue;
-            var fresh = came.Places.Where(p => !Known.Any(k => k.Key == p.Key)).ToList();
-            if (fresh.Count == 0) continue;
-            Known = [.. Known, .. fresh];
-            GD.Print($"[terminals] {fresh.Count} terminal(s): {string.Join(", ", fresh.Select(p => p.Key))}");
+            bool known = Learnt.TryGetValue(came.Code, out var had);
+            if (known && had!.Content == came.Content)
+            {
+                Learnt[came.Code] = had with { Served = had.Served || came.Served, Order = Math.Max(had.Order, came.Order) };
+                continue;
+            }
+            if (known && !TerminalPlace.Replaces(came.Served, came.Order, had!.Served, had.Order)) continue;
+            Learnt[came.Code] = came;
+            if (known) foreach (var p in had!.Places) Plans.TryRemove(p, out _);
+            if (came.Places.Count == 0 && !(known && had!.Places.Count > 0)) continue;
+            Known = [.. Known.Where(p => p.Site.Code != came.Code), .. came.Places];
+            GD.Print($"[terminals] {came.Places.Count} terminal(s){(came.Served ? " from the server" : "")}: {string.Join(", ", came.Places.Select(p => p.Key))}{(known ? ", in place of those of another network" : "")}");
         }
+    }
+
+    private static bool IsKnown(string key)
+    {
+        foreach (var p in Known) if (p.Key == key) return true;
+        return false;
     }
 
     public override void _ExitTree()
     {
         Frames.Remove(this);
+        if (_ground != null) World.AirportSites.Came -= Learn;
         if (Instance != this) return;
         // (another world has other airports)
         Instance = null;
         _era++;
         (Known, Loaded) = ([], false);
+        Learnt.Clear();
         TerminalGround.Clear();
         Plans.Clear();
         Walks.Clear();
@@ -130,8 +169,7 @@ public partial class AirportTerminals : Node3D, IOriginContainer, IOriginShiftAw
 
     private void Place()
     {
-        foreach (var p in Known)
-            if (_standing.TryGetValue(p.Key, out var b)) b.GlobalTransform = Transform(p, b.Shape.Plan);
+        foreach (var (key, b) in _standing) b.GlobalTransform = Transform(_stood[key], b.Shape.Plan);
     }
 
     /// <summary>A plan's frame, the building's, in this world.</summary>
@@ -150,7 +188,7 @@ public partial class AirportTerminals : Node3D, IOriginContainer, IOriginShiftAw
     public override void _Process(double delta)
     {
         if (Instance == this && !Came.IsEmpty) Take();
-        if ((_wait -= delta) > 0 || Known.Count == 0) return;
+        if ((_wait -= delta) > 0 || Known.Count == 0 && _stood.Count == 0 && _laid.Count == 0) return;
         _wait = CheckSeconds;
         _at.Clear();
         _eyes(_at);
@@ -160,23 +198,43 @@ public partial class AirportTerminals : Node3D, IOriginContainer, IOriginShiftAw
             float d = float.MaxValue;
             foreach (var e in _at) d = Math.Min(d, e.DistanceTo(middle) - p.Radius);
             // ground another frame had laid: this one reads it again too
-            if (TerminalGround.Has(p) && _laid.Add(p.Key)) _changed?.Invoke(TerminalGround.Leaves(p, LeafFrames.LeafLevel));
-            bool stands = _standing.TryGetValue(p.Key, out var building);
-            if (stands && d > DropM) { building!.QueueFree(); _standing.Remove(p.Key); }
-            if (stands || d > PlanM) continue;
-            var plan = Plans.GetOrAdd(p.Key, _ => TerminalBuilding.Aside(() => Planned(p)));
-            if (!plan.IsCompleted || d > NearM || plan.Result is not { } made) continue;
+            if (TerminalGround.Has(p) && _laid.Add(p)) _changed?.Invoke(TerminalGround.Leaves(p, LeafFrames.LeafLevel));
+            bool stands = _stood.TryGetValue(p.Key, out var stood);
+            if (stands && d > DropM) { Leave(p.Key); continue; }
+            if (stood == p || d > PlanM) continue;
+            var plan = Plans.GetOrAdd(p, _ => TerminalBuilding.Aside(() => Planned(p)));
+            if (!plan.IsCompleted || d > NearM) continue;
+            // an older network's stands until this one's is ready
+            if (stands) Leave(p.Key);
+            if (plan.Result is not { } made) { TerminalGround.Remove(p.Key); continue; }
             // the data's own building goes as this one comes
             TerminalGround.Add(p);
-            if (_laid.Add(p.Key)) _changed?.Invoke(TerminalGround.Leaves(p, LeafFrames.LeafLevel));
-            building = TerminalBuilding.Create(made.Shape, made.Shell, _solidOnly);
+            if (_laid.Add(p)) _changed?.Invoke(TerminalGround.Leaves(p, LeafFrames.LeafLevel));
+            var building = TerminalBuilding.Create(made.Shape, made.Shell, _solidOnly);
             building.Name = p.Key;
             building.Eyes = _eyes;
             AddChild(building);
             building.GlobalTransform = Transform(p, made.Shape.Plan);
-            _standing[p.Key] = building;
+            (_standing[p.Key], _stood[p.Key]) = (building, p);
             GD.Print($"[terminals] {p.Key} stands: {made.Shape.Plan.Outline.Area:F0} m2, {made.Shape.Plan.Gates.Count} gates, plan {made.Shape.Plan.Fingerprint():x16}{(_solidOnly ? ", solid only" : "")}");
         }
+        // what a newer network no longer has, and the ground it had laid
+        foreach (var key in _stood.Keys) if (!IsKnown(key)) Leave(key);
+        foreach (var p in TerminalGround.Places) if (!IsKnown(p.Key)) TerminalGround.Remove(p.Key);
+        foreach (var p in _laid)
+            if (!TerminalGround.Has(p) && _laid.Remove(p)) _changed?.Invoke(TerminalGround.Leaves(p, LeafFrames.LeafLevel));
+    }
+
+    private void Leave(string key)
+    {
+        if (_standing.Remove(key, out var building))
+        {
+            // (out of the tree at once: another of its name may come in this frame)
+            RemoveChild(building);
+            building.QueueFree();
+        }
+        _stood.Remove(key);
+        _roofs.Remove(key);
     }
 
     /// <summary>Null, said once, for an outline no terminal fits: the data's own building stays.</summary>
@@ -212,15 +270,14 @@ public partial class AirportTerminals : Node3D, IOriginContainer, IOriginShiftAw
     /// <summary>The terminal a point (this world's) is in or within some metres of; null when none stands there.</summary>
     public (TerminalPlace Place, TerminalBuilding Building)? At(Vector3 world, float within = 0)
     {
-        foreach (var p in Known)
-            if (_standing.TryGetValue(p.Key, out var b))
-            {
-                var q = b.ToLocal(world);
-                if (q.Y < -3 || q.Y > b.Shape.Plan.Height + 3) continue;
-                var at = new Vector2(q.X, q.Z);
-                var outline = b.Shape.Plan.Outline;
-                if (outline.Contains(at) || within > 0 && outline.EdgeDistance(at) <= within) return (p, b);
-            }
+        foreach (var (key, b) in _standing)
+        {
+            var q = b.ToLocal(world);
+            if (q.Y < -3 || q.Y > b.Shape.Plan.Height + 3) continue;
+            var at = new Vector2(q.X, q.Z);
+            var outline = b.Shape.Plan.Outline;
+            if (outline.Contains(at) || within > 0 && outline.EdgeDistance(at) <= within) return (_stood[key], b);
+        }
         return null;
     }
 
@@ -229,7 +286,7 @@ public partial class AirportTerminals : Node3D, IOriginContainer, IOriginShiftAw
     /// travelators as anybody goes; empty when there is none. Some milliseconds to a tenth of a second: for a worker thread.
     /// </summary>
     public static List<(int Level, Vector2 At)> Way(TerminalPlan plan, int fromLevel, Vector2 from, int toLevel, Vector2 to) =>
-        Walks.GetOrAdd(plan.Key, _ => new Lazy<TerminalWalk>(() => new TerminalWalk(plan, lifts: false))).Value.From(fromLevel, from).Path(toLevel, to);
+        Walks.GetValue(plan, p => new Lazy<TerminalWalk>(() => new TerminalWalk(p, lifts: false))).Value.From(fromLevel, from).Path(toLevel, to);
 
     /// <summary>A way from the street to a gate and one from there to the street, points of the building's frame.</summary>
     public sealed record GateTrip(string Gate, List<Vector3> In, List<Vector3> Out);
