@@ -32,7 +32,8 @@ album. A story step (`RephotoStep`), judged by the server. Builds on `photo-spot
    and its `.import`.
 3. **The step**: `new RephotoStep(OldPhotos.Resolve("bettmerhorn-1957")!)` in a mission. The target of the tracker and the map is the
    search circle (300 m). No `LimitSeconds` on it: the step ends 8 s after the shot (below). A `CutsceneStep` after it starts when
-   then and now is over.
+   then and now is over. **Never a mission's last step**: a step without a `When` must follow (unit test). A host who quits during
+   then and now completes the step on the way out, and items are only given to a player who is still there.
 
 The real check: `--chunks` / `--leaves` of the region, stand there, phone out. Aletsch is built on this PC, see "The region".
 

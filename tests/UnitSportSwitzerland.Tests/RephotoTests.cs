@@ -154,4 +154,22 @@ public class RephotoTests
             Assert.True(System.IO.File.Exists(file + ".import"), $"{p.Id}.jpg was never imported");
         }
     }
+
+    /// <summary>
+    /// A host who quits during then and now has the photo settled on the way out. As the last step it would complete the mission
+    /// for a peer already gone, whose items are then lost: a step that always plays must follow.
+    /// </summary>
+    [Fact]
+    public void An_old_photo_is_never_a_missions_last_step()
+    {
+        int seen = 0;
+        foreach (var mission in StoryCatalog.Main.Missions.Concat(StoryTestChain.Make(2600000, 1200000).Missions))
+            for (int i = 0; i < mission.Steps.Length; i++)
+            {
+                if (mission.Steps[i] is not RephotoStep) continue;
+                seen++;
+                Assert.True(mission.Steps.Skip(i + 1).Any(s => s.When is null && s is not RephotoStep), $"{mission.Id}: nothing always plays after its old photo");
+            }
+        Assert.True(seen > 0, "the test chain has an old photo");
+    }
 }
