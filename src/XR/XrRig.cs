@@ -814,7 +814,7 @@ public partial class XrRig : Node3D, Core.IOriginShiftAware
             if (speed < 200f)
             {
                 // sitting in a cockpit gives the eye a frame that moves with it: half as much (a pigeon has none)
-                float frame = player != null && player.Ride is not (RideKind.OnFoot or RideKind.Pigeon) && player.IsFirstPerson ? 0.5f : 1f;
+                float frame = player != null && (player.Ride is not (RideKind.OnFoot or RideKind.Pigeon) && player.IsFirstPerson || player.CoasterSeat != 0) ? 0.5f : 1f;
                 target = (Mathf.Clamp((speed - 1.5f) / 14f, 0f, 0.55f) + Mathf.Clamp((turn - 0.4f) / 2.5f, 0f, 0.45f)) * frame;
             }
         }

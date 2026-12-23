@@ -12,6 +12,8 @@ public enum GripId : byte
     Sword,
     /// <summary>The Sing emote's microphone (#2546), the item hand's fist.</summary>
     Microphone,
+    /// <summary>The two upright handles of a coaster's lap bar (#2585), both fists.</summary>
+    LapBar,
     /// <summary>A rolling case's pulled-up handle (#2609), the item hand's fist: the case stands upright beside the body.</summary>
     Case,
     /// <summary>The two uprights of an airport's luggage trolley (#2609), both fists.</summary>
@@ -65,6 +67,12 @@ public readonly struct HandGrip
     public static readonly HandGrip Microphone = new(GripKind.WrapThumbAlong, 0.0146f, 65f, -0.030f);
 
     /// <summary>
+    /// A coaster's lap bar (#2585): an upright handle for each fist, palms facing each other, the thumb over the fingers as on a
+    /// handlebar's bar end. The handles are built where the hands of a seated rider are (<c>HumanMeshBuilder.LapBarHandles</c>).
+    /// </summary>
+    public static readonly HandGrip LapBar = new(GripKind.Wrap, 0.016f, 20f, 0f);
+
+    /// <summary>
     /// A rolling case's handle: its bar lies fore and aft in the hanging hand, square to the forearm (four wheels under it, pushed along upright). The bar's
     /// middle is the object's origin along its axis.
     /// </summary>
@@ -75,10 +83,10 @@ public readonly struct HandGrip
     public static readonly HandGrip Cart = new(GripKind.Wrap, 0.013f, -18f, 0f);
 
     /// <summary>The grip a look's <see cref="GripId"/> stands for.</summary>
-    public static HandGrip Of(GripId id) => id switch { GripId.Microphone => Microphone, GripId.Case => Case, GripId.Cart => Cart, _ => Sword };
+    public static HandGrip Of(GripId id) => id switch { GripId.Microphone => Microphone, GripId.Case => Case, GripId.Cart => Cart, GripId.LapBar => LapBar, _ => Sword };
 
-    /// <summary>Whether the fist of <paramref name="id"/> is built on a hand: the sword and the trolley on both, the microphone and the case on the item hand alone (the rig's left, <paramref name="left"/>).</summary>
-    public static bool Closes(GripId id, bool left) => id is GripId.Sword or GripId.Cart || id is GripId.Microphone or GripId.Case && left;
+    /// <summary>Whether the fist of <paramref name="id"/> is built on a hand: the sword, the trolley and the lap bar on both, the microphone and the case on the item hand alone (the rig's left, <paramref name="left"/>).</summary>
+    public static bool Closes(GripId id, bool left) => id is GripId.Sword or GripId.Cart or GripId.LapBar || id is GripId.Microphone or GripId.Case && left;
 
     public readonly GripKind Kind;
     /// <summary>The handle's radius where the fingers sit, metres (the item mesh's grip tube).</summary>
