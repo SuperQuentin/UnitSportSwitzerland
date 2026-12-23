@@ -713,6 +713,11 @@ src/Net/ChatManager      net    tools/clocknetcheck.sh
 # the airports' flights (#2581): a server, two clients and an offline game write the same boards at the same instants
 src/Airports/Flights     net    tools/flightsnetcheck.sh
 tools/FlightService      net    tools/flightsnetcheck.sh
+# the airports' aircraft (#2606): the same place on a server and two clients, one carried aboard; an hour of flights alone
+src/Airports/Traffic     net    tools/airtrafficcheck.sh
+src/Vehicles/VehicleBody.Rail net tools/airtrafficcheck.sh
+tools/airtrafficcheck    net    tools/airtrafficcheck.sh
+src/Airports/Traffic     quick  --airtrafficcheck hour --minutes 20 --checkspeed 8 --world fixture --chunks fixture:airport --date 2027-07-15 --time 12
 # #2478: a dedicated server takes --time (and every GameSettings flag) from its command line
 src/Core/GameSettings    net    tools/servertimecheck.sh
 src/Core/Main.cs         net    tools/servertimecheck.sh
@@ -882,6 +887,11 @@ src/Bots/BotTerminalVisit net    tools/terminalnetcheck.sh
 tools/terminalnetcheck    net    tools/terminalnetcheck.sh
 src/Airports/Building/    quick  --terminalnet solo --world fixture --chunks fixture:airport --systems airports,physics,interiors --traffic 0
 src/World/AirportSites    quick  --terminalnet solo --world fixture --chunks fixture:airport --systems airports,physics,interiors --traffic 0
+# from the car park to the check-in hall (#2633): the marked way walked offline; online with two players and a bot
+src/Airports/Landside/    quick  --landside solo --world fixture --chunks fixture:airport --systems airports,physics,interiors --traffic 0
+src/Airports/Landside/    net    tools/landsidenetcheck.sh
+src/Bots/BotTerminalVisit net    tools/landsidenetcheck.sh
+tools/landsidenetcheck    net    tools/landsidenetcheck.sh
 # airport terminals (#2579): one built in place, a body walked from the street to its gates and back through its collision
 src/Airports/             quick  --terminalcheck --world flat
 src/Interiors/InteriorMeshBuilder.Terminal quick --terminalcheck --world flat

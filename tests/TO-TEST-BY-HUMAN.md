@@ -2387,6 +2387,23 @@ A two-storey terminal (Geneva), by day; checked headless with a walked capsule a
 - [ ] In VR: the same three → comfortable, the floor under the feet stays under them
 - [ ] Look out at the apron and in from the apron through the glass, at noon and at night → aircraft clear from inside, the halls lit from outside, no flicker
 
+## Getting to an airport (PR [#2634](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2634), [#2633](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2633))
+
+With an airport's network in the region (London YXU, Geneva), Cartoon, by day:
+- [ ] Drive from the nearest large road without the map, following only the airport signs → you end at the terminal's kerb; each sign reads in time at the road's speed
+- [ ] Drive into a signposted car park, park, walk by the yellow (Ontario: white) lines and the fingerposts → you reach the check-in hall; from the hall's street door the fingers lead back to the same car park
+- [ ] Walk into a fingerpost and a kerb post → you stop; the car is stopped by a road sign's post
+- [ ] In the headset, stand 5 m from a fingerpost → its words read
+
+## Air traffic at the airports (PR [#2618](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2618), [#2606](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2606))
+
+In the test world (`--world fixture --chunks fixture:airport --date 2027-07-15 --time 14`) or at YXU, `/speed 4` to wait less.
+- [ ] Stand by the runway for a landing and a take-off, sound on → the engines come from the aircraft, swell as it passes and fade; no click when it changes from the far model to the near one, no jump in the picture
+- [ ] Walk up the stairs into an aircraft on its stand and stay for the pushback and the take-off → you ride along without shaking or sliding, the doors shut, the stairs leave; it flies on until you get out (the parachute works)
+- [ ] The same in a headset → no sickness from the taxi turns, hands stay on the seat
+- [ ] Stand in front of a taxiing aircraft → it brakes, waits, and goes on when you leave; touching it hurts nobody
+- [ ] At dusk → beacon, strobes, landing and taxi lights come on and go off as the aircraft starts, takes off and parks
+
 ## Airport boards, signs and announcements (PR [#2616](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2616), [#2608](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2608))
 
 Checked headless, by a walker that reads only the signs, and in still pictures.
