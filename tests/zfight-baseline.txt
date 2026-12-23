@@ -285,7 +285,7 @@
 73.5	Birds / Velvet Scoter
 20.6	Birds / Wallcreeper
 20.6	Birds / Water Pipit
-26.3	Birds / Water Rail
+48.6	Birds / Water Rail
 138.1	Birds / Western Barn Owl
 6.8	Birds / Western Bonelli's Warbler
 141.7	Birds / Western Capercaillie
