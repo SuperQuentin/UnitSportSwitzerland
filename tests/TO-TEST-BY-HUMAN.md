@@ -2237,6 +2237,14 @@ Real tiles on `X:`, in the hotel's ballroom, `--furconbotcount 30`:
 - [ ] Contest (Saturday 15:30): silent during sign-ups and nobody dances; each turn starts a song from its beginning, a friend hears the same second of it, and it lasts the turn
 - [ ] Before the hotel's street door: no radio is heard; the car and the worn radio still play where you turn them on
 
+## Furcon round 4 merged: what meets between the branches (#2342, branch `feat/2342-round4`)
+
+Real tiles on `X:`, in the hotel, Thursday 22:00, `--furconbotcount 30`:
+- [ ] With a list open at the bar or the DJ (keyboard arrows, pad D-pad, VR stick): the list moves, the folded phone in the hand does not, and with the list shut the phone takes them again
+- [ ] VR, at a shooting range lane: the stick still works the lane, and a list opened elsewhere takes it only while it is open
+- [ ] The bar's and the ballroom's doors shut, E on them -> the door, never the barman's or the DJ's list behind it; open, the list
+- [ ] The ballroom on a party night looks bright: the dimming film (`PartyVeil`) stands 3 cm inside the room and the walls 6 cm, so the walls hide it. Decide whether the room should be dim
+
 ## Furcon events page (#2342, branch `feat/2342-dashboard`)
 
 Offline on the real tiles (`X:`, `--furcon --date 2027-10-28`, `--furconbotcount 30`), then on a server with `--admin-password` and a friend who is no admin:

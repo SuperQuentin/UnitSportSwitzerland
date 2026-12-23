@@ -95,8 +95,9 @@ public partial class FurconDealersNetProbe : ChatProbe
         Expect(await Until(() => svc.DenBatzen == StartBatzen, 40), $"the server gave the check Batzen ({svc.DenBatzen})");
         StandAtWorld(-0.8f, 0);
         inv.Add(ItemId.Bread, 5);
-        Say("ready");
+        // answered once B is heard: chat is not told again to one who joins later, and B may join after this one is ready
         Expect(await Heard("B", "ready", 120), "both are in the hall");
+        Say("ready");
         // claim table 1; B is told
         svc.AskDen(FurconService.DenClaim, 0);
         Expect(await Until(() => svc.Den.MyTable == 0, 20), "table 1 claimed");
