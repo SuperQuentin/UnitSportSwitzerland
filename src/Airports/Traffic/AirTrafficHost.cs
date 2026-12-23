@@ -28,6 +28,8 @@ public partial class AirTraffic
     {
         public required SiteFacilities Site { get; init; }
         public AirportTraffic? Traffic;
+        /// <summary>The game's wind today, the one gliders and windsocks have.</summary>
+        public (double From, double Speed) Wind;
         public int BookVersion = -1;
         public Task<Work>? Running;
         public bool Awake;
@@ -218,6 +220,8 @@ public partial class AirTraffic
         }
         var obstacles = origin == null ? [] : Obstacles(f, origin);
         var eyes = _eyes.Select(e => { var (x, _, z) = f.Frame.ToLocal(e.Ecef); return (X: x, Y: -z); }).ToArray();
+        var wind = AirLift.WindOf(AirLiftField.Terrain.DayAt(ClockSync.ServerNow));
+        h.Wind = (wind.From, wind.Speed);
         bool fresh = h.Traffic == null || to < h.Until - 5 || to > h.Until + 60;
         h.Running = Task.Run(() => Run(h, book, to, fresh, obstacles, eyes));
     }
@@ -227,7 +231,7 @@ public partial class AirTraffic
     {
         long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
         var work = new Work { Fresh = fresh };
-        if (h.Traffic == null) h.Traffic = new AirportTraffic(h.Site.Map, new BookSource(book!())) { Usable = h.Site.Usable };
+        if (h.Traffic == null) h.Traffic = new AirportTraffic(h.Site.Map, new BookSource(book!())) { Usable = h.Site.Usable, Wind = _ => h.Wind };
         else if (book != null) h.Traffic.Flights = new BookSource(book());
         var traffic = h.Traffic;
         traffic.Watched = (x, y) => Array.Exists(eyes, e => (e.X - x) * (e.X - x) + (e.Y - y) * (e.Y - y) < 1500 * 1500);

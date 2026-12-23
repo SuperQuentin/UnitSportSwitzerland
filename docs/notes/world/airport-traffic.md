@@ -1,0 +1,43 @@
+# Air traffic: an airport's aircraft (#2606)
+
+Aircraft land, taxi to their stand, are pushed back and leave at their flight's times (`world/airport-flights`), on every airport
+with a network (`AirportSite`, `world/airports`). They run on rails, nothing is simulated: `src/Airports/Traffic`, engine-free
+except the `AirTraffic*` files. Nothing in it knows an airport by name.
+
+## The controller (plain C#, unit tests and `AirportTraffic` alone)
+
+- `AirfieldMap` (lanes, runways, holds, from the site) → `RailPlanner` (every way in and out as one `Rail`: place, height, heading,
+  speed limits) → `AirportTraffic.Step(now, obstacles)`: who moves, who waits. `Drain()` gives its decisions (`TrafficEvent`):
+  **what ATC, the ramp and the bridges read**. In the game: `AirTraffic.Said` (deciding peer only).
+- The nose wheel follows the painted line forwards, the main wheels do in a pushback. The whole line is known before it moves.
+- **No deadlock by construction**: movers have an order; one may only wait for one before it. A way in is given when no one in the
+  order stands across it. If you add a reason to wait, it must follow that order.
+- A runway is held to land, to leave or to cross. The runway in use follows the wind, changes as the last ones in the old direction
+  finish. A go-around at most three times, then the flight diverts.
+- `SiteFacilities.Of(site, known, kept)` says which stands exist for the timetable: it drops those that block others.
+- `Reset(now)` replays 25 minutes, so a server that wakes an airport has it in full swing at once (0.1 to 1 s on a worker).
+
+## In the world (`World/AirTraffic`, protocol 112)
+
+- **The deciding peer** (server; offline the game) runs one controller per airport with a player within 30 km, on a worker, 1.6 s
+  ahead of the flights' clock (times `/speed`), and sends samples twice a second (32 bytes each; one that stands, every 3 s).
+- **Every peer** draws `AircraftTrack.At(AirportFlights' clock)`, the server too: same samples, same moment, same place. Never
+  smooth or predict on top of it.
+- **Stands and gates come from the server** (`AirportsAre`): it calls `AirportFlights.SetSite`, each client does with what it is
+  sent, so boards agree even where a client has no network file.
+- Height: a peer's own ground under the wheels, blended into the runways' level between 3 and 60 m up.
+- Looks, by distance to the camera: `A320MeshBuilder.Far` and lamps → the whole `AirlinerRig` within 600 m (six at most) → a body.
+- **A body** (`veh_air_<ICAO>_<number>_<tail colour>`, `VehicleBody.Rail.cs`) is placed by the server when a player is within 150 m of a
+  slow A320 at full size: one can walk in, by the stairs or the bridge's door, and stay aboard; it then flies on until it is empty.
+  Each peer moves it along the track itself (`RailMove`), so `NetPlace.HeldUntil` keeps the replicated place off it. It cannot be
+  taken, damaged or put to sleep.
+- Without a body it is still solid (`Solids`) near a player. Players and vehicles near its way stop it (`Obstacles`).
+- **Every type is drawn as an A320** for now, at 1, 0.66 or 0.41 of its size: other models are phase 12.
+- The parked aircraft of `AirportStands` leave the stands to the flights, all but the heavy, military and space ones and one A320.
+- `--airtraffic 0|1`; off with `--traffic 0` unless asked for.
+
+## Checks
+
+- `HOUR=1 tools/airtrafficcheck.sh`: an hour at the test airport at eight times the speed, or at a real one with `CHUNKS`/`AT`.
+- `tools/airtrafficcheck.sh`: a server and two clients, where each has every aircraft, A carried aboard.
+- `AirportTrafficTests`, `AircraftTrackTests`.

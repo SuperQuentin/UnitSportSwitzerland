@@ -301,6 +301,7 @@ public partial class ServerWorld : Node3D, IOriginContainer
         }
         if (World.TransitCheck.Role == "server") AddChild(new World.TransitCheck("server", () => null));
         if (World.BoardCheck.Role == "server") AddChild(new World.BoardCheck("server", () => null));
+        if (Airports.Traffic.AirTrafficCheck.Role == "server") AddChild(new Airports.Traffic.AirTrafficCheck("server", () => null));
         if (World.TrafficNetCheck.Role == "server") AddChild(new World.TrafficNetCheck("server", () => null));
         // a replicated-traffic bandwidth prototype (#2062 phase 1, tools/trafficnetproto.sh)
         if (Net.TrafficNetProto.Requested) AddChild(new Net.TrafficNetProto(server: true));

@@ -186,6 +186,10 @@ public partial class AirTraffic : Node
         return (at, attitude);
     }
 
+    /// <summary>For the checks: where this peer has an aircraft at a moment, and the ground under a place.</summary>
+    public Vector3 PlaceNow(Field f, Craft c, double now) => _ground.Origin is { } o ? Place(f, c, c.Track.At(now), o, 0f).Position : default;
+    public float? GroundUnder(Vector3 at) => _ground.TryGetHeight(at, out float h) ? h : null;
+
     // ---- the bodies, on every peer ---------------------------------------------------------------------
 
     private bool _listening;
