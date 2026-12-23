@@ -1349,6 +1349,7 @@ public partial class InteriorManager : Node3D, Core.IOriginContainer, Core.IOrig
         if (p != null && IsInstanceValid(p) && p.IsViewing && p.Ride == RideKind.OnFoot && !UiFocus.TextEntryActive)
             hit = Interacting(p, out outranks);
         PointOutline(hit, outranks);
+        Offers = hit != null;
         string? floatingNow = hit is { InBar: false } shown ? shown.Text : null;
         if (floatingNow != _floatingRaw)
         {

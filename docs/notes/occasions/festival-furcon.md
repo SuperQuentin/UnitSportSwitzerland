@@ -533,3 +533,13 @@ The `furcon-real-*` scenarios start on the station square (`FurconPlaces.SquareO
 - **Enter in menus**: Godot leaves a button's Enter unhandled, so the chat opened behind the pause menu and took the focus before the release. `ChatUi` ignores it while a menu is up.
 - Checks: `FurconOverridesTests`; `--furcondashboard` (quick: every button by focus and Enter; `--dashshot <name>` windowed for pictures in `test_output/dashboard`);
   `tools/furcondashboardnetcheck.sh` (net: a plain client's forged requests refused, what the admin does seen by it, rights taken away); `--furconbots` (the crowd comes and goes).
+
+## Dancing yourself (playtest of 23 Dec 2026, note 3: "i can't dance when music is playing")
+
+- **What was wrong**: indoors E danced only to the chess type beat (the church's rule), so the hint was there with one song and gone with the next, and `DanceAllowed` ended the dance.
+- **The rule** (`FootPlayer.DanceMusic.cs`, one for the prompt, E and `DanceAllowed`): outdoors any music heard; indoors any music in a room with a dance floor
+  (`InteriorManager.OnDanceFloor`: a `FurnitureType.DanceFloor` on that storey in the room the feet are in: the ballroom, a club), the chess type beat alone in every other room.
+  A door, the DJ, the stage or a seat in reach keeps E (`InteriorManager.Offers`). An item in the hand is no matter, as outdoors.
+- **Between two songs** the beat is gone for up to a second (the server says the next one once a second): the dance eases out of its last step and into the new song, `DanceId` stays.
+- The DJ's headphones (`FurconDj.Phones`) are no `RadioManager` music: an audition neither starts nor feeds a dance.
+- Check: `--furcondance` (quick). `--furcondance speed`, windowed: what singing and the phone cost a frame.
