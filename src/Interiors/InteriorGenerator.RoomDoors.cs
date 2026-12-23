@@ -64,7 +64,7 @@ public static partial class InteriorGenerator
         var sweep = new RectPlan(cx - hx, cz - hz, cx + hx, cz + hz);
         foreach (var p in l.Furniture)
         {
-            if (p.Floor != d.Floor || p.Lift > d.Top || p.Lift + p.H < 0.05f) continue;
+            if (p.Floor != d.Floor || p.Lift >= d.Top || p.Lift + p.H < 0.05f) continue;
             bool turned = p.Turns % 2 == 1;
             float w = (turned ? p.D : p.W) / 2, dp = (turned ? p.W : p.D) / 2;
             if (sweep.Overlaps(new RectPlan(p.X - w, p.Z - dp, p.X + w, p.Z + dp), 0.05f)) return p;

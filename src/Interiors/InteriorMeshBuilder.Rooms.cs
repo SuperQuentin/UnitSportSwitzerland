@@ -56,7 +56,7 @@ public static partial class InteriorMeshBuilder
         void Box(float x0, float y0, float z0, float x1, float y1, float z1, Color col) =>
             s.Box(new Vector3(mirrored ? -x1 : x0, y0, z0), new Vector3(mirrored ? -x0 : x1, y1, z1), col, false);
         Box(0, 0.005f, 0, width, height, thickness, DoorOak);
-        foreach (var (a, b, c) in new[] { (-0.008f, 0f, -0.05f), (thickness, thickness + 0.008f, thickness + 0.05f) })
+        foreach (var (a, b, c) in new[] { (-0.014f, 0f, -0.05f), (thickness, thickness + 0.014f, thickness + 0.05f) })
         {
             Box(0.08f, 1.32f, a, width - 0.05f, 1.50f, b, DoorBand);
             Box(0.08f, 0.04f, a, width - 0.05f, 0.26f, b, DoorSteel);
