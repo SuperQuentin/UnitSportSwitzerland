@@ -172,6 +172,80 @@ public static class LyricTable
         "I pour the coffee in the morning", "we walk along the railway line", "she opens the window and looks out",
     };
 
+    // the third held-out set (#2552, comparing scorers): three lines a language and pole, eight neutral ones a
+    // language. Invented, written and committed before the classifier was run on any text, never edited since.
+    private static readonly (int Axis, bool Positive, string[] Lines)[] BlindPoles =
+    {
+        (0, true, new[]
+        {
+            "j'ai des ailes depuis ce matin", "chaque jour a le goût du miel", "merci la vie, je danse dans la cuisine",
+            "mir wird ganz leicht ums Herz", "heute passt einfach alles zusammen", "ich grinse wie ein Kind im Sommer",
+            "oggi mi scoppia il cuore di allegria", "che bello svegliarsi così", "ballo da solo e rido di gusto",
+            "I've got sunshine in my pockets", "can't wipe this grin off my face", "thank you, world, for a day like this",
+        }),
+        (0, false, new[]
+        {
+            "ta chaise reste vide et moi je sombre", "je n'ai plus la force de sourire", "il pleut dedans depuis que tu es partie",
+            "ich vermisse dich, es zerreißt mich", "nichts heilt diese Wunde in mir", "die Nacht ist schwer und ich bin leer",
+            "senza di te non respiro più", "ho il petto pieno di lacrime", "addio, e mi crolla il mondo",
+            "I keep your sweater and I fall apart", "nobody calls and the grey won't lift", "I buried all my hopes last winter",
+        }),
+        (1, true, new[]
+        {
+            "tes yeux sont ma maison", "reste encore, ma douce, contre ma peau", "je veux vieillir à côté de toi",
+            "nur bei dir will ich sein", "dein Kuss macht mich ganz warm", "du und ich, für immer zu zweit",
+            "le tue labbra sono casa mia", "voglio invecchiare accanto a te", "dormi sul mio petto, dolcezza",
+            "your hand fits perfectly in mine", "I'd choose you in every lifetime", "stay the night, sweetheart, stay close",
+        }),
+        (1, false, new[]
+        {
+            "j'en ai marre de tes mensonges", "dégage, je ne veux plus voir ta tête", "tu m'as trahi, sale menteur",
+            "verschwinde, ich kann dein Gesicht nicht mehr sehen", "deine Lügen bringen mich zur Weißglut", "du hast mich verraten, du Schwein",
+            "sparisci, non voglio più vederti", "le tue bugie mi fanno schifo", "maledetto, mi hai tradito",
+            "I'm sick of every lie you tell", "get your filthy hands off my life", "you stabbed me in the back, you snake",
+        }),
+        (2, true, new[]
+        {
+            "les basses cognent, montez le son", "cette nuit on brûle la ville", "debout, debout, le sol tremble",
+            "der Bass wummert, alle Hände hoch", "heute reißen wir die Hütte ab", "mein Puls rast, gib Vollgas",
+            "su le mani, pompa il volume", "stanotte la città prende fuoco", "il cuore a mille, non fermarti",
+            "turn it up till the windows shake", "hands in the air, we own tonight", "my pulse is racing, hit the gas",
+        }),
+        (2, false, new[]
+        {
+            "la neige tombe sans un bruit", "ferme les yeux, plus rien ne presse", "une barque glisse sur le lac endormi",
+            "leise schaukelt das Boot im Mondlicht", "schließ die Augen, nichts drängt mehr", "der Schnee fällt lautlos auf die Wiese",
+            "la neve cade senza rumore", "chiudi gli occhi, non c'è fretta", "una barca dondola piano sul lago",
+            "snow is falling without a sound", "close your eyes, there is no hurry", "the boat drifts on a sleepy lake",
+        }),
+        (3, true, new[]
+        {
+            "toi ici ? mais comment c'est possible", "le ciel s'ouvre, je reste bouche bée", "attends, quoi ? répète un peu",
+            "du hier? wie kann das sein", "mir bleibt glatt der Mund offen", "warte mal, hast du das gesehen",
+            "tu qui? ma com'è possibile", "resto a bocca aperta, guarda là", "aspetta, cosa? ripeti un po'",
+            "wait, you? how can that be", "my jaw just hit the floor", "hold on, did you see that",
+        }),
+        (3, false, new[]
+        {
+            "encore un lundi qui ressemble aux autres", "je regarde l'horloge, elle n'avance pas", "tout est plat, tout est gris, tant pis",
+            "schon wieder Montag, alles wie gehabt", "ich starre auf die Uhr, sie steht", "alles so fad, mir ist es gleich",
+            "un altro lunedì uguale agli altri", "guardo l'orologio e non si muove", "tutto piatto, tutto insipido, pazienza",
+            "another Monday just like the last", "I watch the clock, it barely crawls", "it's all so bland, I couldn't care less",
+        }),
+    };
+
+    private static readonly string[] BlindNeutral =
+    {
+        "je range les assiettes dans le placard", "le facteur passe devant la mairie", "il y a deux vélos contre le mur", "on change de train à Lausanne",
+        "tu signes en bas de la page", "la lampe est posée près du lit", "je traverse le parking avec un sac", "nous prenons la deuxième rue à droite",
+        "ich räume die Teller in den Schrank", "der Postbote geht am Rathaus vorbei", "zwei Fahrräder lehnen an der Wand", "wir steigen in Bern um",
+        "du unterschreibst unten auf der Seite", "die Lampe steht neben dem Bett", "ich gehe mit der Tasche über den Parkplatz", "wir nehmen die zweite Straße rechts",
+        "metto i piatti nella credenza", "il postino passa davanti al municipio", "ci sono due bici contro il muro", "cambiamo treno a Lugano",
+        "firmi in fondo alla pagina", "la lampada sta vicino al letto", "attraverso il parcheggio con una borsa", "prendiamo la seconda strada a destra",
+        "I stack the plates in the cupboard", "the postman walks past the town hall", "two bicycles lean against the wall", "we change trains at the next stop",
+        "you sign at the bottom of the page", "the lamp stands next to the bed", "I cross the car park with a bag", "we take the second street on the right",
+    };
+
     private const string Negation = "je ne suis pas content";
 
     private static bool Check(ILyricScorer scorer, LyricConfig config)
