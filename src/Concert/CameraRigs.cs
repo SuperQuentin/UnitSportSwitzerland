@@ -130,6 +130,9 @@ public sealed class CameraRig
     /// <summary>Whether the camera has arrived: its travel, its aim and its lens are on their goals.</summary>
     public bool Settled { get; private set; }
 
+    /// <summary>How far from the middle of the stadium another peer's drone is believed, m.</summary>
+    private const float DroneReach = 1000f;
+
     /// <summary>How far an operator may turn a head-cam from the way the head faces: yaw, pitch (radians).</summary>
     public const float HeadYaw = 0.6f, HeadPitch = 0.4f;
 
@@ -297,8 +300,9 @@ public sealed class CameraRig
         var limits = RigMotion.Relayed(Kind);
         float s0 = S, b0 = Boom;
         var p0 = P;
-        S = v[0]; Boom = v[1]; P = new Vector3(v[2], v[3], v[4]);
+        S = Mathf.Clamp(v[0], -1.02f, 1.02f); Boom = Mathf.Clamp(v[1], 0f, 1f); P = new Vector3(v[2], v[3], v[4]);
         // a state off the wire: never out of where this camera can be
+        if (Kind == RigKind.Drone) P = P.Clamp(new Vector3(-DroneReach, 3f, -DroneReach), new Vector3(DroneReach, BoxMax.Z, DroneReach));
         if (Kind == RigKind.Wire) P = Clear(P);
         if (Kind == RigKind.Steadicam) P = P.Clamp(BoxMin with { Y = P.Y }, BoxMax with { Y = P.Y });
         var goal = Travel();
@@ -306,8 +310,8 @@ public sealed class CameraRig
         if (Kind != RigKind.Head)
             Travelled(Kind == RigKind.Wire && ColumnRadius > 0 ? _motion.MoveRound(goal.ToNumerics(), Column.ToNumerics(), ColumnRadius, limits.Move, dt).ToGodot()
                 : _motion.Move(goal.ToNumerics(), limits.Move, dt, Bounded, WireBox).ToGodot());
-        (Yaw, Pitch) = _motion.Aim(v[5], v[6], limits.Pan, dt);
-        Fov = _motion.Zoom(v[7], limits.Zoom, dt);
+        (Yaw, Pitch) = _motion.Aim(v[5], Mathf.Clamp(v[6], -1.45f, 1.2f), limits.Pan, dt);
+        Fov = _motion.Zoom(Mathf.Clamp(v[7], FovTight, FovWide), limits.Zoom, dt);
         Roll = _motion.Roll(0f, limits.Roll, dt);
         Settled = false;
     }

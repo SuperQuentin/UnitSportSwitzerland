@@ -180,7 +180,8 @@ public partial class ConcertCameras
         {
             var r = _rigs[c.Rig];
             if (r.Operator != 0) Keep(c, dt);
-            c.Figure.Step(r.Position, r.Yaw, _deckOrigin.Y, dt);
+            // the figure is only where its camera is: posing it can wait until somebody looks
+            if (Watched) c.Figure.Step(r.Position, r.Yaw, _deckOrigin.Y, dt);
             if (r.Operator != 0) continue;
             var to = (r.Position - LeadAt) with { Y = 0 };
             float d = to.Length();

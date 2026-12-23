@@ -43,6 +43,8 @@ public partial class ConcertCameras : Node3D
     public int Operating { get; set; } = -1;
 
     public bool ImagWanted { get; set; }
+    /// <summary>Whether anybody gets a picture or sees the stage (the rig's say): unwatched, no sight rays are cast and no operator is posed.</summary>
+    public bool Watched { get; set; } = true;
     /// <summary><c>/concert imag &lt;width&gt;</c>: this run's IMAG width over the setting, 0 to follow it (#996).</summary>
     public static int ImagOverride;
     public static int ImagWidth => ImagOverride > 0 ? ImagOverride : Core.GameSettings.Current.ConcertScreenWidth;
@@ -556,33 +558,31 @@ public partial class ConcertCameras : Node3D
         return true;
     }
 
+    private static readonly float[] RailSamples = { 0f, 0.25f, 0.5f, 0.75f, 1f }, JibSamples = { -0.8f, -0.4f, 0f, 0.4f, 0.8f }, OneSample = { 0f };
+
     /// <summary>The share, 0..1, of the places a rig works from from which another artist stands in the way of the lead (a flat check over the deck).</summary>
     private float Blocked(CameraRig r)
     {
         var marks = Marks();
         if (marks.Count < 2) return 0f;
-        float[] samples = r.Kind == RigKind.Rail ? new[] { 0f, 0.25f, 0.5f, 0.75f, 1f } : r.Kind == RigKind.Jib ? new[] { -0.8f, -0.4f, 0f, 0.4f, 0.8f } : new[] { 0f };
+        float[] samples = r.Kind == RigKind.Rail ? RailSamples : r.Kind == RigKind.Jib ? JibSamples : OneSample;
         int blocked = 0, n = 0;
         float s0 = r.S;
         foreach (float s in samples)
         {
-            var places = new List<Vector3>();
-            if (r.Kind is RigKind.Rail or RigKind.Jib) { r.S = s; places.Add(r.Position); }
-            else places.Add(r.A);
-            foreach (var from in places)
+            var from = r.A;
+            if (r.Kind is RigKind.Rail or RigKind.Jib) { r.S = s; from = r.Position; }
+            n++;
+            var a = new Vector2(from.X, from.Z);
+            var b = new Vector2(_leadMark.X, _leadMark.Z);
+            var ab = b - a;
+            float len2 = Math.Max(1e-4f, ab.LengthSquared());
+            for (int k = 1; k < marks.Count; k++)
             {
-                n++;
-                var a = new Vector2(from.X, from.Z);
-                var b = new Vector2(_leadMark.X, _leadMark.Z);
-                var ab = b - a;
-                float len2 = Math.Max(1e-4f, ab.LengthSquared());
-                for (int k = 1; k < marks.Count; k++)
-                {
-                    var m = new Vector2(marks[k].X, marks[k].Z);
-                    if (m.DistanceTo(b) < 1f) continue;
-                    float t = Math.Clamp((m - a).Dot(ab) / len2, 0f, 1f);
-                    if (m.DistanceTo(a + ab * t) < 0.6f && t < 1f) { blocked++; break; }
-                }
+                var m = new Vector2(marks[k].X, marks[k].Z);
+                if (m.DistanceTo(b) < 1f) continue;
+                float t = Math.Clamp((m - a).Dot(ab) / len2, 0f, 1f);
+                if (m.DistanceTo(a + ab * t) < 0.6f && t < 1f) { blocked++; break; }
             }
         }
         r.S = s0;
@@ -822,7 +822,9 @@ public partial class ConcertCameras : Node3D
             how = Choose(cut, now);
             howNext = Choose(cut + 1, next);
             howAfter = Choose(cut + 2, after);
-            (now, how) = InSight(now, how, cut * 8 + bars, dt, snap);
+            // sight rays only for a picture somebody gets; looked at afresh the moment somebody does again
+            if (Watched) (now, how) = InSight(now, how, cut * 8 + bars, dt, snap);
+            else _sightCut = _instead = -1;
             // a Steadicam the lead plays to stands in front of them: nothing that goes round behind (#2597)
             Technique Choose(int c, in Shot shot) => _rigs[Math.Clamp(shot.Cam, 0, n - 1)].Kind == RigKind.Steadicam && PlaysToLens(shot, c, bars)
                 ? Technique.FourthWall
@@ -932,6 +934,12 @@ public partial class ConcertCameras : Node3D
     /// </summary>
     private (Shot, Technique) InSight(Shot picked, Technique how, int cut, float dt, bool snap)
     {
+        // a camera a player operates is theirs, whatever it sees
+        if (_rigs[Math.Clamp(picked.Cam, 0, _rigs.Count - 1)].Operator != 0)
+        {
+            _instead = -1;
+            return (picked, how);
+        }
         bool fresh = cut != _sightCut;
         if (fresh)
         {
@@ -970,7 +978,7 @@ public partial class ConcertCameras : Node3D
     /// <summary>An operated camera's state from its operator, relayed.</summary>
     public void SetState(int cam, float[] state)
     {
-        if (cam >= 0 && cam < _rigs.Count && cam != Operating && state.Length >= 8) _rigs[cam].Relay = state;
+        if (cam >= 0 && cam < _rigs.Count && cam != Operating && state.Length >= 8 && Array.TrueForAll(state, float.IsFinite)) _rigs[cam].Relay = state;
     }
 
     /// <summary>
