@@ -1,0 +1,94 @@
+using Godot;
+using UnitSport.Core;
+using UnitSport.Ui;
+
+namespace UnitSport.Airports.Radio;
+
+/// <summary>
+/// The radio's subtitles (#2642): the frequency small above, who speaks and the words below it, over the lower part of the screen as
+/// the airport's announcements are (<c>AirportCaption</c>). A canvas layer, so the headset's panel has it too.
+/// </summary>
+public partial class RadioCaption : CanvasLayer
+{
+    private const double TunedSeconds = 4, StandSeconds = 0.6;
+    private static readonly Color PilotColour = new(0.68f, 0.86f, 1f);
+
+    private Label _where = null!, _words = null!;
+    private double _until = -1;
+
+    /// <summary>The words now, empty for none.</summary>
+    public string Said { get; private set; } = "";
+
+    public override void _Ready()
+    {
+        Name = "RadioCaption";
+        Layer = 5;
+        var box = UiKit.VBox(2);
+        box.Theme = UiTheme.Get();
+        box.MouseFilter = Control.MouseFilterEnum.Ignore;
+        box.SetAnchorsPreset(Control.LayoutPreset.CenterBottom);
+        box.GrowHorizontal = Control.GrowDirection.Both;
+        box.GrowVertical = Control.GrowDirection.Begin;
+        box.OffsetBottom = -150;
+        Label Line(int size, Color colour)
+        {
+            var l = UiKit.Text("", size, colour, align: HorizontalAlignment.Center, wrap: true);
+            l.MouseFilter = Control.MouseFilterEnum.Ignore;
+            l.AddThemeColorOverride("font_outline_color", new Color(0, 0, 0, 0.85f));
+            l.AddThemeConstantOverride("outline_size", 6);
+            box.AddChild(l);
+            return l;
+        }
+        _where = Line(UiTheme.FontSmall, UiTheme.Text);
+        _words = Line(UiTheme.FontSpeech, UiTheme.Text);
+        AddChild(box);
+        Visible = false;
+    }
+
+    /// <summary>One transmission: it stands until the next, or until <see cref="Quiet"/>.</summary>
+    public void Say(string where, string who, string words, bool pilot)
+    {
+        Said = $"{who}: {words}";
+        _until = double.PositiveInfinity;
+        _where.Text = where;
+        _words.Text = Said;
+        // who speaks is in the words; the colour helps the eye
+        _words.AddThemeColorOverride("font_color", pilot ? PilotColour : UiTheme.Text);
+        Show(true);
+    }
+
+    /// <summary>The frequency alone, for a few seconds; behind a call it says nothing new.</summary>
+    public void Tuned(string text)
+    {
+        if (Said.Length > 0) return;
+        _where.Text = text;
+        _until = RealClock.Now + TunedSeconds;
+        Show(false);
+    }
+
+    /// <summary>The call is over: its last words go in a moment.</summary>
+    public void Quiet()
+    {
+        if (Said.Length > 0) _until = RealClock.Now + StandSeconds;
+    }
+
+    public void Clear()
+    {
+        (Said, _until) = ("", -1);
+        Visible = false;
+    }
+
+    private void Show(bool words)
+    {
+        _words.Visible = words;
+        // never wider than the screen (a phone upright, a small window)
+        float wide = Math.Min(860, GetViewport().GetVisibleRect().Size.X - 48);
+        _words.CustomMinimumSize = _where.CustomMinimumSize = new Vector2(wide, 0);
+        Visible = Adventure.Story.StoryDialogue.Covers == 0;
+    }
+
+    public override void _Process(double delta)
+    {
+        if (_until >= 0 && RealClock.Now > _until) Clear();
+    }
+}

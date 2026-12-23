@@ -141,6 +141,8 @@ public partial class AirfieldLook : Node3D, IOriginContainer, IOriginShiftAware
     {
         if (!_came.IsEmpty) Take();
         foreach (var a in _known) (a.Next ?? a.Standing)?.Go(BudgetSeconds);
+        if (!_solidOnly && GetViewport()?.GetCamera3D() is { } camera)
+            foreach (var a in _known) a.Standing?.Within(camera.GlobalPosition);
         if ((_wait -= delta) > 0 || _known.Count == 0) return;
         _wait = CheckSeconds;
         _at.Clear();
@@ -227,6 +229,17 @@ public partial class AirfieldLook : Node3D, IOriginContainer, IOriginShiftAware
 
     /// <summary>Every airfield near stands as whole as its ground lets it.</summary>
     public bool Settled => _known.Count > 0 && _known.All(a => a.Work == null && a.Next == null && a.Again <= 0 && a.Standing is null or { Complete: true });
+
+    /// <summary>The airfields that stand in a body's own world: a server has one node for each of its regions.</summary>
+    public static IEnumerable<(AirportSite Site, AirfieldStanding Standing)> Round(Node3D body)
+    {
+        AirfieldLook? its = null;
+        lock (Frames)
+            foreach (var f in Frames)
+                if (IsInstanceValid(f) && f.IsInsideTree() && f.GetWorld3D() == body.GetWorld3D()) its = f;
+        if (its == null) yield break;
+        foreach (var a in its._known) if (a.Standing is { Complete: true } s) yield return (a.Site, s);
+    }
 
     /// <summary>The airfield standing for a code, for the checks.</summary>
     public AirfieldStanding? For(string code) => _known.FirstOrDefault(k => k.Site.Code == code)?.Standing;

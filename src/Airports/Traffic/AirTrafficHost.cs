@@ -42,6 +42,8 @@ public partial class AirTraffic
         /// <summary>Flown out of the airport's hands with somebody aboard.</summary>
         public readonly Dictionary<ushort, AircraftSample> Beyond = [];
         public readonly HashSet<long> Peers = [];
+        /// <summary>What players who fly have asked since the last task (#2642).</summary>
+        public readonly List<(Visitor Who, VisitorAsk What)> Asks = [];
         public double StepMs, WorstMs, Seconds;
     }
 
@@ -235,11 +237,32 @@ public partial class AirTraffic
         var wind = AirLift.WindOf(AirLiftField.Terrain.DayAt(ClockSync.SimNow));
         h.Wind = (wind.FromBearingDeg, wind.Speed);
         bool fresh = h.Traffic == null || to < h.Until - 5 || to > h.Until + 60;
-        h.Running = Task.Run(() => Run(h, book, to, fresh, obstacles, eyes));
+        var pilots = Pilots?.Invoke(f) ?? [];
+        var asks = h.Asks.Count == 0 ? [] : h.Asks.ToArray();
+        h.Asks.Clear();
+        h.Running = Task.Run(() => Run(h, book, to, fresh, obstacles, eyes, pilots, asks));
+    }
+
+    /// <summary>The players near an airport who fly and have talked to it (<c>AirRadio</c>).</summary>
+    public Func<Field, IReadOnlyList<Visitor>>? Pilots { get; set; }
+
+    /// <summary>The deciding peer: a player who flies asks the controller; the answer comes among what is <see cref="Said"/>.</summary>
+    public void Ask(Field f, in Visitor who, VisitorAsk what) => f.Host?.Asks.Add((who, what));
+
+    /// <summary>A player's aircraft as the controller sees it.</summary>
+    public Visitor? See(Field f, FootPlayer p, int number, string callsign)
+    {
+        if (p.Global.Body != BodyId.Earth || _ground.Origin is not { } origin) return null;
+        var at = p.Global;
+        var (x, _, z) = f.Frame.ToLocal(at.Ecef);
+        var world = origin.ToWorld(at);
+        double over = _ground.TryGetHeight(world, out float g) ? world.Y - g : Ellipsoid.Wgs84.ToGeodetic(at.Ecef).H - Level(f.Wire, x, -z);
+        return new Visitor(number, callsign, x, -z, Math.Max(0, over), p.GlobalVelocity.Length());
     }
 
     /// <summary>On a worker, one at a time for an airport: the controller up to <paramref name="to"/>, and what changed.</summary>
-    private static Work Run(Host h, Func<FlightPlanBook>? book, double to, bool fresh, List<Obstacle> obstacles, (double X, double Y)[] eyes)
+    private static Work Run(Host h, Func<FlightPlanBook>? book, double to, bool fresh, List<Obstacle> obstacles, (double X, double Y)[] eyes,
+        IReadOnlyList<Visitor> pilots, (Visitor Who, VisitorAsk What)[] asks)
     {
         long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
         var work = new Work { Fresh = fresh };
@@ -254,6 +277,8 @@ public partial class AirTraffic
             h.Last.Clear();
             traffic.Reset(At(t));
         }
+        traffic.Visitors(pilots);
+        foreach (var (who, what) in asks) traffic.Ask(who, what);
         for (; ; t += Every)
         {
             if (t > h.Until || fresh)

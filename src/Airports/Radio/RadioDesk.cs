@@ -15,7 +15,7 @@ namespace UnitSport.Airports.Radio;
 public sealed class RadioDesk(RadioStation station)
 {
     /// <summary>The quiet after an exchange, and how long before its start one is given out: the way to the clients. Seconds.</summary>
-    public const double After = 1.1, Lead = 0.35;
+    public const double After = 1.1, Lead = 0.6;
 
     private sealed record Item(RadioCall Call, DateTime At, int Rank, double Patience, long Order);
 

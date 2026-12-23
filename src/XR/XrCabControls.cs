@@ -167,6 +167,8 @@ internal sealed partial class XrCabControls : Node3D
             Add(Kind.Spring, new(0.05f, -0.14f, -0.6f), Vector3.Up, PlayerInput.CarDoor, PlayerInput.CarDoor, 0.06f);
             Add(Kind.Poke, new(0.14f, -0.4f, -0.22f), plus: PlayerInput.ParkingBrake);
             Add(Kind.Poke, new(0f, -0.03f, -0.6f), plus: PlayerInput.Autopilot);
+            // the radio (#2642): the next frequency
+            Add(Kind.Poke, new(0.34f, -0.28f, -0.42f), plus: PlayerInput.RadioNext);
             // the trim wheel beside the seat: rolled forward, nose down; back, nose up
             Add(Kind.Hold, new(0.22f, -0.52f, -0.12f), Vector3.Forward, PlayerInput.TrimNoseDown, PlayerInput.TrimNoseUp);
             // the shuttle's cruise drive (#1492): the guarded switch on the centre console, where the model

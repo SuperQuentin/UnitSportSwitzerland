@@ -77,6 +77,10 @@ public partial class PlayerInput : Node
     public const string RadioPrev = "radio_prev";
     /// <summary>In a car, truck or bus (driver or passenger): the radio panel, stations and CDs (#211).</summary>
     public const string RadioPanel = "radio_panel";
+    /// <summary>In an aircraft or a control tower (#2642): the panel of the airport's frequencies and requests (U steps through the frequencies).</summary>
+    public const string AirRadioPanel = "air_radio_panel";
+    /// <summary>At an aircraft's controls: ask the controller for what comes next.</summary>
+    public const string AirRadioAsk = "air_radio_ask";
     // --- trucks and buses (#70) ---
     /// <summary>Couple or uncouple a trailer (<see cref="Player.Truck.Couple"/>).</summary>
     public const string Couple = "couple";
@@ -696,6 +700,10 @@ public partial class PlayerInput : Node
         // R, shared with the travel picker: in a vehicle with a stereo R is the radio (RadioUi takes it
         // first and ClientWorld leaves it alone), on foot it is the picker. Keyboard only, like U / P.
         Bind(RadioPanel, Keys(Key.R));
+        // an aircraft's radio (#2642): U is its next frequency (no car radio there), O asks; on a pad and in VR both are in the
+        // panel, which the quick menu's "Radio" opens
+        Bind(AirRadioPanel, new InputEvent[] { new InputEventKey { PhysicalKeycode = Key.U, ShiftPressed = true } });
+        Bind(AirRadioAsk, Keys(Key.O));
         // A truck has no tricks, boost or hop: its shift paddles take the shoulders (and Shift / Ctrl,
         // which only mean tuck and slide elsewhere), the clutch takes C / B, and the H-pattern's
         // gates the number keys, which only pick hotbar slots on foot.

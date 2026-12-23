@@ -33,6 +33,8 @@ public sealed class AirfieldMeshes
     public StreetLights.PoolData? Pools { get; private set; }
     public List<Vector3> Windsocks { get; } = [];
     public List<(Transform3D At, TowerPlan Plan)> Towers { get; } = [];
+    /// <summary>Each tower's door at the ground (#2642): it looks along -Z, away from the wall it is in.</summary>
+    public List<Transform3D> TowerDoors { get; } = [];
     public List<(Transform3D At, FireStationPlan Plan)> FireStations { get; } = [];
     /// <summary>Of the ground asked for, the share that was not there: over a little, it is built again later.</summary>
     public double Missing { get; private set; }
@@ -271,7 +273,12 @@ public sealed class AirfieldMeshes
     {
         foreach (var m in Plan.Masts) Masts.Add((PropBuilder.Stand(ground.At(m.At), m.Heading), (float)m.Height));
         foreach (var w in Plan.Windsocks) Windsocks.Add(ground.At(w.At));
-        foreach (var t in Plan.Towers) Towers.Add((PropBuilder.Stand(Foot(t.At, t.Building), t.Heading), t));
+        foreach (var t in Plan.Towers)
+        {
+            Towers.Add((PropBuilder.Stand(Foot(t.At, t.Building), t.Heading), t));
+            var (door, outward) = TowerDoor(t);
+            TowerDoors.Add(PropBuilder.Stand(ground.At(door), outward));
+        }
         foreach (var f in Plan.FireStations) FireStations.Add((PropBuilder.Stand(f.Building < 0 ? ground.At(f.At) : Foot(f.At, f.Building), f.Heading), f));
         if (solidOnly) return;
         foreach (var s in Plan.Signs)
@@ -279,6 +286,24 @@ public sealed class AirfieldMeshes
             var b = new PropBuilder();
             AirfieldModels.Sign(b, s.Panels, (float)s.PanelHeight);
             Signs.Add((PropBuilder.Stand(ground.At(s.At), s.Heading + 180), b.Data()));
+        }
+
+        // in the back of the shaft, or in the longest free wall of the building it stands on
+        (SitePoint At, double Outward) TowerDoor(TowerPlan t)
+        {
+            if (t.Building < 0) return (t.At - SitePoint.Dir(t.Heading) * t.Shaft, SiteGeometry.Normalize(t.Heading + 180));
+            var ring = Site.Buildings[t.Building].Outline.Outer;
+            var best = (At: ring[0], Outward: 0.0);
+            double most = double.NegativeInfinity;
+            for (int i = 0; i < ring.Count; i++)
+            {
+                var (p, q) = (ring[i], ring[(i + 1) % ring.Count]);
+                double outward = SiteGeometry.OutwardHeading(ring, i), length = p.DistanceTo(q);
+                var before = (p + q) * 0.5 + SitePoint.Dir(outward) * 2;
+                if (Site.Buildings.Any(b => b.Outline.Outer.Count >= 3 && SiteGeometry.Contains(b.Outline, before))) length -= 1000;
+                if (length > most) (most, best) = (length, ((p + q) * 0.5, outward));
+            }
+            return best;
         }
 
         // a mapped building stands on the lowest ground round it, as its solid does

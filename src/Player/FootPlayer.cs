@@ -1039,6 +1039,17 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         _pivotY = float.NaN;
     }
 
+    /// <summary>A lift between two floors that are both here (#2642, a control tower's): onto the other, at rest, looking along <paramref name="yaw"/>.</summary>
+    public void RideLiftTo(Vector3 at, float yaw)
+    {
+        RideLift(at.Y - GlobalPosition.Y);
+        GlobalPosition = at;
+        _viewYaw = yaw;
+        _motion.Yaw = yaw;
+        Rotation = new Vector3(0, yaw, 0);
+        RememberSafe(at);
+    }
+
     /// <summary>Back outside; null <paramref name="at"/> just drops the state (a teleport is moving us anyway).</summary>
     public void LeaveInterior(Vector3? at, float yaw)
     {
@@ -3032,6 +3043,9 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         if (_ride == null && !_mantling && _deadTimer <= 0 && BattleRoyale.BrCrates.Instance?.TryOpen(this) == true) return true;
         // a zipline's top post, a ladder's foot, a launch pad (#275)
         if (_ride == null && !_mantling && _deadTimer <= 0 && !Indoors && Items.ItemController.Instance?.GadgetTool.TryInteract(this) == true) return true;
+
+        // an airport's control tower (#2642): up at its door, down at the cab's lift
+        if (_ride == null && !_mantling && _deadTimer <= 0 && !Indoors && Airports.Airfield.TowerCabs.TryUse(this)) return true;
 
         // what the view points at and the border outlines (#206): a dropped item is picked up
         if (_ride == null && !_mantling && _deadTimer <= 0 && Items.Highlight.Pointed is Items.DroppedItem dropped

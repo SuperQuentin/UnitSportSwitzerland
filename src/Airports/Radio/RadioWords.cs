@@ -37,7 +37,8 @@ public static class RadioWords
     /// <summary>"Swiss 1013" from <c>SWR1013</c>; an airline without a call sign here goes by its name.</summary>
     public static string Callsign(string icao, string airline)
     {
-        if (icao.Length < 4 || !icao.AsSpan(0, 3).ContainsAnyInRange('A', 'Z') || char.IsAsciiDigit(icao[2])) return icao;
+        // (a registration, "HB-KLA", is said as it is)
+        if (icao.Length < 4 || !char.IsAsciiLetterUpper(icao[0]) || !char.IsAsciiLetterUpper(icao[1]) || !char.IsAsciiLetterUpper(icao[2])) return icao;
         return $"{(Telephony.TryGetValue(icao[..3], out var name) ? name : airline.Length > 0 ? airline : icao[..3])} {icao[3..]}";
     }
 

@@ -2396,6 +2396,16 @@ In the test world (`--world fixture --chunks fixture:airport --date 2027-07-15 -
 - [ ] Stand in front of a taxiing aircraft → it brakes, waits, and goes on when you leave; touching it hurts nobody
 - [ ] At dusk → beacon, strobes, landing and taxi lights come on and go off as the aircraft starts, takes off and parks
 
+## Air traffic control on the radio (PR [#2646](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2646), [#2642](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2642))
+
+At `--world fixture --chunks fixture:airport --frame earth --date 2027-07-15 --time 13.2` or at YXU.
+- [ ] In the control tower (E at the door marked TOWER) → the babble sounds like a radio, one can tell pilot from controller, never too loud
+- [ ] Follow one landing and one departure from the tower by ear and subtitles → each call fits what the aircraft does just then
+- [ ] In a cockpit with the engines running → the radio is heard over them, the subtitles are clear of the instruments
+- [ ] U through the frequencies, Shift+U and pick with the mouse; on a pad hold Back, Radio, D-pad and A → the same, and Esc / B leaves
+- [ ] Fly the light aeroplane: ask for start-up, taxi and take-off with O, take off when cleared, come back and ask to land → you are given a gap between the flights, and the others wait for you
+- [ ] VR: quick menu, Radio, in the tower and in a cockpit; the poke in an airliner's cockpit right of the flap lever → reachable, not pressed by accident
+
 ## Airport boards, signs and announcements (PR [#2616](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2616), [#2608](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2608))
 
 Checked headless, by a walker that reads only the signs, and in still pictures.

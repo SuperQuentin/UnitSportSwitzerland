@@ -894,6 +894,10 @@ src/Interiors/InteriorMeshBuilder.Terminal quick --terminalcheck --world flat
 src/Airports/People/      quick  --airportpeople --world flat --systems airports,physics
 src/Airports/Terminal/TerminalWalk quick --airportpeople --world flat --systems airports,physics
 src/Avatar/HumanMeshBuilder.Luggage quick --airportpeople --world flat --systems airports,physics
+# the controllers' radio, the tower one can stand in (#2642)
+src/Airports/Radio       net    tools/airradiocheck.sh
+src/Airports/Airfield/Look/TowerCabs net tools/airradiocheck.sh
+tools/airradiocheck      net    tools/airradiocheck.sh
 # the airfield's paint, lights and signs (#2607)
 src/Airports/Airfield/ quick  --airfieldcheck --world fixture --chunks fixture:airport --frame earth --traffic 0
 shaders/airfield_light quick  --airfieldcheck --world fixture --chunks fixture:airport --frame earth --traffic 0

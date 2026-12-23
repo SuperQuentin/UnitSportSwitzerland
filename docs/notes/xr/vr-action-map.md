@@ -240,6 +240,8 @@ in VR, **new** planned VR-native way. The work is tracked in #440 (prompts #435,
 | pigeon flap / dive | Space Ctrl / A B | ok: A B, flap the arms (#438) | keep |
 | shuttle cruise drive on / off, above 60 km (#1492) | Z / D-pad ↑ (`engine_toggle`; below 60 km the engines' switch) | ok: R stick ↑, or grip the guarded switch on the centre console and throw it forward (`XrCabControls` "shuttle") | keep |
 | shuttle's target in Space: next body (tap), its hold turns the nose onto the arrival orbit (#1851) | ] / D-pad → (the lights' D-pad → up there) | ok: the right stick → (`XrPad`'s D-pad → when mounted) | new: a target knob on the centre console to grip and turn |
+| an airport's radio in a cockpit or the control tower: next frequency, ask the controller (#2642) | U, O, Shift+U for the panel / quick menu: Radio | ok: quick menu: Radio opens the panel for the pointer; an airliner's cockpit has a poke for the next frequency too | keep |
+| up and down a control tower (#2642) | E / Y at its door, at the cab's lift | ok: Y | keep |
 | shuttle's belly jets below the Space exit of an airless body: lift, slide, gear (#1851) | the levers (the rockets' keys) lift it, the stick slides it, G the gear | ok: the levers by hand, the stick, as the airliner's | keep |
 | floating aboard the shuttle: push off toward the look, up / down, hold on (#1493) | the move stick (view yaw and pitch), Jump / Crouch (Space / Ctrl; pad A / B), let go near something to hold on | ok: the left stick (head's direction), A / B through `XrPad` | new: grip any surface and pull (zero-g hand locomotion) |
 | out of the shuttle by its hatch, inside (#1493) | E (`interact_mount`) by the hatch on the mid deck | ok: Y through `XrPad` | new: grip the hatch's handle |

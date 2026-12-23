@@ -144,7 +144,7 @@ runway controller per airport: runway in use from the wind, separation, occupanc
 
 **10. The ramp.** The turnaround as a timed play round each aircraft: chocks, power, belt loaders and dollies, catering, fuel, cleaners, tug and pushback, marshaller. Vehicles one can drive. Fire service with its drills, follow-me car, bird control, de-icing and snow ploughs in winter.
 
-**11. ATC.** Calls written by templates from the controller's real decisions (phase 4), heard as radio babble with subtitles on the tuned frequency, in every cockpit and in the walkable tower. A player who flies may ask for start, taxi, take-off and landing, and is given a slot.
+**11. ATC.** (#2642, PR 2646, in review: `docs/notes/world/airport-radio.md`.) Calls written by templates from the controller's real decisions (phase 4), heard as radio babble with subtitles on the tuned frequency, in every cockpit and in the walkable tower. A player who flies may ask for start, taxi, take-off and landing, and is given a slot.
 
 **12. Aircraft and airlines.** Airline colours by code, plain name; more types by what the schedules really fly (a turboprop and a regional jet for YXU, A220, A321, 737, a widebody).
 

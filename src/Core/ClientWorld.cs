@@ -768,6 +768,9 @@ public partial class ClientWorld : Node3D, IOriginContainer
         if (Systems.On(Systems.Airports)) AddChild(new Airports.People.AirportPeople());   // their passengers and staff (#2609)
         // their boards, signs and speakers (#2608)
         if (Systems.On(Systems.Airports)) AddChild(new Airports.Info.AirportInfoNode());
+        // the controllers' radio: calls from the server, heard in a cockpit or the tower (#2642)
+        if (Systems.On(Systems.Airports) && Airports.Traffic.AirTraffic.Instance is { } airTraffic)
+            Airports.Radio.AirRadio.Create(this, airTraffic, () => _onFoot ? LocalPlayer : null, server: false);
         // the Moon colonies' airlocks online: the server owns their cycles (#2000), at World/ColonyDoors on every peer
         AddChild(new World.Moon.ColonyDoors());
         if (World.EggProbe.Mode() is { } eggMode) AddChild(new World.EggProbe(eggMode, () => LocalPlayer, _chunks, origin));
@@ -1378,6 +1381,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         if (World.AirportCheck.Requested) AddChild(new World.AirportCheck(() => LocalPlayer));
         if (Airports.Traffic.AirTrafficShots.Requested) AddChild(new Airports.Traffic.AirTrafficShots(() => LocalPlayer));
         if (Airports.Traffic.AirTrafficCheck.Role is { } airRole and not "server") AddChild(new Airports.Traffic.AirTrafficCheck(airRole, () => LocalPlayer));
+        if (Airports.Radio.AirRadioCheck.Role is { } radioRole and not "server") AddChild(new Airports.Radio.AirRadioCheck(radioRole, () => LocalPlayer));
         if (Airports.Airfield.AirfieldCheck.Requested) AddChild(new Airports.Airfield.AirfieldCheck(() => LocalPlayer, () => Ground));
         if (World.AirportSitesCheck.Requested) AddChild(new World.AirportSitesCheck());   // #2580
 
@@ -3096,6 +3100,13 @@ public partial class ClientWorld : Node3D, IOriginContainer
             // a coaster (#2585): its train on the platform, getting out of it again
             else if (p.CoasterInteraction() is { } coaster)
                 yield return (PlayerInput.InteractMount, coaster.Text);
+            // an airport's control tower and its radio, a cockpit's too (#2642)
+            if (p.Ride == RideKind.OnFoot && Airports.Airfield.TowerCabs.Hint(p) is { } tower) yield return (PlayerInput.InteractMount, tower);
+            if (Airports.Radio.AirRadio.Instance is { Listening: true } airRadio)
+            {
+                yield return (PlayerInput.RadioNext, airRadio.TunedText);
+                if (airRadio.AskText is { } ask) yield return (PlayerInput.AirRadioAsk, ask);
+            }
             // a bus door's button in reach, inside or out (#162)
             if (p.DoorButtonInteraction() is { } button)
                 yield return (PlayerInput.InteractMount, button.Text);

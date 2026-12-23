@@ -165,7 +165,8 @@ public partial class Handshake : Node
     /// 113 (#2585): FootPlayer.CoasterSeat (the train and seat of a coaster's rider, on change).
     /// 114 (#2622): World/Story's cutscene RPCs (RequestCutReady; CutGo): a player has a cutscene loaded, and when it starts for everyone in the attempt.
     /// 115 (#2606): World/AirTraffic (AirportsAre: the airports and their stands; Here, Gone: aircraft and airlines; Move, Stand: where they are), its bodies veh_air_*.
-    public const int Protocol = 115;
+    /// 116 (#2642): World/AirRadio (Call: one exchange on an airport's frequency; Asked: a player who flies asks the controller).
+    public const int Protocol = 116;
 
     /// <summary>How long either side waits for the other's half of the check.</summary>
     public const double WaitSeconds = 10;
