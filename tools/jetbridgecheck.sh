@@ -20,12 +20,16 @@ if [ -n "${SOLO:-}" ]; then
   echo "[jetbridgecheck] RESULT: FAILED (see $OUT/jetbridge_solo.log)"; exit 1
 fi
 S=${SECONDS_IN:-2400}
-tc_server $((S + 200)) 200 "$OUT/jetbridge_server.log" --server --port $PORT "${WORLD[@]}" --serverstats --admin-password test
+# at the test airport a bot walks to the gate of the stand the arrival is due at (2), goes through its bridge and comes back
+BOT=(); [ -z "${WHERE:-}" ] && BOT=(--bots 1 --botsat 2583410,1113185 --botsindoors --botlog --botgate 2)
+tc_server $((S + 200)) 200 "$OUT/jetbridge_server.log" --server --port $PORT "${WORLD[@]}" --serverstats --admin-password test "${BOT[@]}"
 tc_client "$S" "$OUT/jetbridge_A.log" --connect 127.0.0.1:$PORT --name BridgeA "${WORLD[@]}" --jetbridge a &
 tc_client "$S" "$OUT/jetbridge_B.log" --connect 127.0.0.1:$PORT --name BridgeB "${WORLD[@]}" --jetbridge b &
 wait %1 %2 2>/dev/null || wait
 tc_stop
 grep -ah "\[jetbridge" "$OUT/jetbridge_A.log" "$OUT/jetbridge_B.log" | grep -v "\] pose "
+grep -ah "\[bots\]" "$OUT/jetbridge_server.log" | grep "gate\|bridge\|cabin\|visit" | head -8
+if [ ${#BOT[@]} -gt 0 ] && ! grep -aq "\[bots\].*is back at gate" "$OUT/jetbridge_server.log"; then echo "[jetbridgecheck] RESULT: FAILED (no bot went aboard and back)"; exit 1; fi
 if tc_ok 2 "$OUT/jetbridge_A.log" "$OUT/jetbridge_B.log" && python tools/jetbridgecheck.py "$OUT/jetbridge_A.log" "$OUT/jetbridge_B.log"; then
   echo "[jetbridgecheck] RESULT: ok"; exit 0
 fi

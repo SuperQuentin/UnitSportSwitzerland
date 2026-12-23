@@ -55,11 +55,12 @@ public static partial class A320MeshBuilder
     };
 
     /// <summary>
-    /// Turn about a door hinge node's local Y that opens door <paramref name="i"/> (0 L1, 1 R1, 2 L2, 3 R2). The
-    /// hinge is the door's forward edge and the leaf extends aft (+Z), so a positive turn swings the aft edge to
-    /// +X: right doors are positive, left doors negative; about 115°, the leaf ending out and forward.
+    /// Turn about a door arm's local Y that opens door <paramref name="i"/> (0 L1, 1 R1, 2 L2, 3 R2). The arm's pivot is half a
+    /// door ahead of the doorway and the arm points aft (+Z), so a positive turn swings it to +X: right doors are positive, left doors
+    /// negative. The leaf (its child <c>Leaf</c>) turns back by as much: it moves out and forward without turning and ends along the
+    /// skin ahead of the doorway, as the real one does, clear of stairs and of a jet bridge's cab (#424).
     /// </summary>
-    public static float DoorOpenAngle(int i) => (i % 2 == 0 ? -1f : 1f) * 2.0f;
+    public static float DoorOpenAngle(int i) => (i % 2 == 0 ? -1f : 1f) * 2.85f;
 
     /// <summary>The whole aircraft, node space, ready to add to a scene.</summary>
     public static Node3D Build(Color tailPaint)
@@ -792,7 +793,11 @@ public static partial class A320MeshBuilder
             return part.P(p);
         }
         part.S.Pane(new[] { At(zm - 0.13f, 4.55f), At(zm - 0.13f, 4.95f), At(zm + 0.13f, 4.95f), At(zm + 0.13f, 4.55f) }, Pane);
-        return part.ToNode($"Door{i}", bm, gm);
+        var leaf = part.ToNode("Leaf", bm, gm);
+        var arm = new Node3D { Name = $"Door{i}", Position = leaf.Position - new Vector3(0, 0, DoorWidth / 2) };
+        leaf.Position = new Vector3(0, 0, DoorWidth / 2);
+        arm.AddChild(leaf);
+        return arm;
     }
 
     // ---- lights ----------------------------------------------------------------------------------------------

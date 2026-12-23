@@ -197,6 +197,13 @@ public partial class JetBridgeProbe : ChatProbe
             Expect(any, "a docked bridge whose aircraft leaves");
             if (at == null) return;
             var b = at;
+            // (out of the way until then: a bot goes through it meanwhile)
+            if (b.Leaves() is { } leaves && (leaves - AirTraffic.At(AirTraffic.Clock)).TotalSeconds > b.Seconds + AirportTraffic.BridgeBefore + 60)
+            {
+                await Pace(Fast);
+                await Until(() => (leaves - AirTraffic.At(AirTraffic.Clock)).TotalSeconds < b.Seconds + AirportTraffic.BridgeBefore + 45, 1500);
+                await Pace(1);
+            }
             await Pace(1);
             GD.Print($"{Log} into the {(doorway ? "doorway" : "tunnel")} at stand {b.Plan.Stand}, which leaves at {b.Leaves():HH:mm:ss}, now {AirTraffic.At(AirTraffic.Clock):HH:mm:ss}");
             var spot = doorway ? new Vector3(0.1f, 0.05f, BridgeSize.Front + 0.02f) : new Vector3(0.3f, 0.05f, -4.5f);
@@ -208,12 +215,6 @@ public partial class JetBridgeProbe : ChatProbe
             await Until(() => Me.IsOnFloor(), 5);
             Expect(BridgeParts.Where(b.Plan, b.Pose, _building.ToLocal(Me.GlobalPosition)) != BridgePart.None, "A stands in the bridge");
             Say($"stands {b.Plan.Stand}");
-            if (b.Leaves() is { } leaves && (leaves - AirTraffic.At(AirTraffic.Clock)).TotalSeconds > b.Seconds + AirportTraffic.BridgeBefore + 60)
-            {
-                await Pace(Fast);
-                await Until(() => (leaves - AirTraffic.At(AirTraffic.Clock)).TotalSeconds < b.Seconds + AirportTraffic.BridgeBefore + 25, 1500);
-                await Pace(1);
-            }
             Expect(await Until(() => b.Order is not { Out: true }, 600), "the bridge is called back");
             double back = AirTraffic.Clock;
             GD.Print(F($"{Log} called back at {AirTraffic.At(back):HH:mm:ss}, {(b.Leaves() is { } t ? (t - AirTraffic.At(back)).TotalSeconds : 0):F0} s before it leaves"));

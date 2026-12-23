@@ -1,9 +1,11 @@
 using System;
+using System.Linq;
 using System.Threading.Tasks;
 using Godot;
 using UnitSport.Airports.Bridges;
 using UnitSport.Airports.Landside;
 using UnitSport.Airports.Terminal;
+using UnitSport.Airports.Traffic;
 
 namespace UnitSport.Bots;
 
@@ -60,7 +62,9 @@ public sealed class BotTerminalVisit(Random rng)
                     }
                     var at = building.ToLocal(from);
                     var flat = new Vector2(at.X, at.Z);
-                    int pick = rng.Next(10000);
+                    // --botgate <stand> (the jet bridge's check): to that stand's gate, and waiting there for its bridge
+                    int asked = s_gate == null ? -1 : plan.Gates.FindIndex(g => building.Shape.Bridges.Any(b => b.Bridge.Stand == s_gate && b.Bridge.Door == g.Door));
+                    int pick = asked >= 0 ? asked : rng.Next(10000);
                     _key = plan.Key;
                     _trip = TerminalBuilding.Aside(() => AirportTerminals.TripToGate(plan, flat, pick));
                 }
@@ -101,13 +105,14 @@ public sealed class BotTerminalVisit(Random rng)
                 if (!_route.Done) return false;
                 if (_phase == Phase.Back) { GD.Print($"[bots] {body.Name} is back in the street from {_key}"); return true; }
                 GD.Print($"[bots] {body.Name} is at gate {_trip!.Result!.Gate} of {_key} after {now - _since:F0} s");
-                _linger = 5 + rng.NextDouble() * 10;
+                _linger = s_gate != null ? 3000 : 5 + rng.NextDouble() * 10;
                 Go(Phase.Linger, now);
                 return false;
             }
             case Phase.Linger:
-                if (now - _since < _linger) return false;
-                if (_bridge == null && BridgeHere(building) is { } bridge && bridge.StaysOpen(BridgeStay))
+                if (now - _since < _linger && s_gate == null) return false;
+                if (_bridge == null && BridgeHere(building) is { } bridge && bridge.StaysOpen(BridgeStay)
+                    && (s_gate == null || AirTraffic.Clock > bridge.Order!.Value.At + bridge.Seconds + 90))
                 {
                     _bridge = bridge;
                     _route = new TerminalRoute(BridgeWay.Aboard(bridge.Plan, bridge.Pose));
@@ -115,6 +120,7 @@ public sealed class BotTerminalVisit(Random rng)
                     Go(Phase.Aboard, now);
                     return false;
                 }
+                if (now - _since < _linger) return false;
                 _route = new TerminalRoute(_trip!.Result!.Out);
                 Go(Phase.Back, now);
                 return false;
@@ -154,6 +160,7 @@ public sealed class BotTerminalVisit(Random rng)
     /// <summary>How long a bridge must stay for a bot to go through it and back, seconds.</summary>
     private const double BridgeStay = 120;
     private JetBridge? _bridge;
+    private static readonly string? s_gate = Core.CmdArgs.Value("--botgate");
 
     private JetBridge? BridgeHere(TerminalBuilding building)
     {

@@ -135,7 +135,12 @@ public partial class AirlinerRig : Node3D
         rig.SetEye(A320Layout.CaptainHip);
         rig.AddCockpit(model, CockpitLayout.A320);
         for (int i = 0; i < A320Layout.DoorCount; i++)
-            if (model.GetNodeOrNull<Node3D>($"Door{i}") is { } door) rig._doorParts.Add((i, door, Vector3.Up, A320MeshBuilder.DoorOpenAngle(i), A320MeshBuilder.DoorOpenAngle(i)));
+            if (model.GetNodeOrNull<Node3D>($"Door{i}") is { } door)
+            {
+                float open = A320MeshBuilder.DoorOpenAngle(i);
+                rig._doorParts.Add((i, door, Vector3.Up, open, open));
+                rig._doorParts.Add((i, door.GetNode<Node3D>("Leaf"), Vector3.Up, -open, -open));
+            }
         return rig;
     }
 
