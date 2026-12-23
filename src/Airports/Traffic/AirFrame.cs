@@ -49,7 +49,7 @@ public sealed record AirFrame(double Scale)
         AircraftCode.B => (24, 27),
         AircraftCode.C => (36, 40),
         AircraftCode.D => (52, 55),
-        AircraftCode.E => (65, 70),
+        < AircraftCode.F => (65, 70),
         _ => (80, 74),
     };
 }

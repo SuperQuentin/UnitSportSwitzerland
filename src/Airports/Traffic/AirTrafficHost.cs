@@ -110,8 +110,7 @@ public partial class AirTraffic
         var taken = new HashSet<string>(StringComparer.Ordinal);
         foreach (var s in scenery)
         {
-            var geo = GlobalPos.FromLv95(s.E, s.N, 0).Geodetic;
-            var at = site.FromGeo(geo.LatDeg, geo.LonDeg);
+            var at = site.FromGeo(s.Place.LatDeg, s.Place.LonDeg);
             var size = AirportPlanner.SizeOf(s.Use);
             var there = new Footprint(size.Span, size.Nose, size.Tail, at.X, at.Y, s.TrueHeading * Math.PI / 180, 0.5, 0);
             foreach (var stand in site.Stands)
@@ -233,7 +232,7 @@ public partial class AirTraffic
         }
         var obstacles = origin == null ? [] : Obstacles(f, origin);
         var eyes = _eyes.Select(e => { var (x, _, z) = f.Frame.ToLocal(e.Ecef); return (X: x, Y: -z); }).ToArray();
-        var wind = AirLift.WindOf(AirLiftField.Terrain.DayAt(ClockSync.ServerNow));
+        var wind = AirLift.WindOf(AirLiftField.Terrain.DayAt(ClockSync.SimNow));
         h.Wind = (wind.FromBearingDeg, wind.Speed);
         bool fresh = h.Traffic == null || to < h.Until - 5 || to > h.Until + 60;
         h.Running = Task.Run(() => Run(h, book, to, fresh, obstacles, eyes));
