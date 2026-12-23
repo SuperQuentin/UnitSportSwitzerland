@@ -1,4 +1,7 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
+using UnitSport.Airports.Fleet;
 using UnitSport.Airports.Flights;
 using UnitSport.Terrain.Format.Airports;
 
@@ -7,40 +10,48 @@ namespace UnitSport.Airports.Traffic;
 // Plain C# (linked into the unit tests).
 
 /// <summary>
-/// An aircraft as air traffic moves it (#2606): its size and its speeds. The reference point is the ground between the main
-/// wheels, as the drawn models have it. Until phase 12 brings more types every flight is drawn as an A320, so the frame is the
-/// A320's, smaller for the types that stand on smaller stands: what is kept apart is what is drawn.
+/// An aircraft as air traffic moves it (#2606): its size, from the type it is drawn as (#2637), and its speeds. The reference point is
+/// the ground between the main wheels, as the drawn models have it.
 /// </summary>
-/// <param name="Scale">How large the drawn A320 is.</param>
-public sealed record AirFrame(double Scale)
+public sealed record AirFrame
 {
-    /// <summary>The A320's own numbers (<c>A320Layout</c>, <c>AirlinerCatalog</c>).</summary>
-    private const double A320Span = 35.8, A320Nose = 17.6, A320Tail = 19.97, A320Wheelbase = 12.64;
-
-    public double Span => A320Span * Scale;
+    /// <summary>What it is the frame of: a type's designator, or a stand's letter. Two frames of one name are the same.</summary>
+    public string Name { get; }
+    public double Span { get; }
     /// <summary>The nose's tip ahead of the main wheels, the tail behind them.</summary>
-    public double Nose => A320Nose * Scale;
-    public double Tail => A320Tail * Scale;
+    public double Nose { get; }
+    public double Tail { get; }
     /// <summary>The nose wheel ahead of the main wheels.</summary>
-    public double Wheelbase => A320Wheelbase * Scale;
+    public double Wheelbase { get; }
     public double Length => Nose + Tail;
 
     /// <summary>Over the threshold, when the nose comes up, and the climb, m/s.</summary>
-    public double Landing { get; init; } = 69;
-    public double Rotate { get; init; } = 74;
-    public double Climb { get; init; } = 92;
+    public double Landing { get; }
+    public double Rotate { get; }
+    public double Climb { get; }
     /// <summary>The runway a take-off is given at least, when there is a choice, m.</summary>
-    public double TakeOffRun { get; init; } = 2200;
+    public double TakeOffRun { get; }
 
-    /// <summary>One can walk aboard: it is drawn at its full size.</summary>
-    public bool Walkable => Scale == 1;
+    private AirFrame(string name, AircraftType t, double span)
+    {
+        (Name, Span, Nose, Tail, Wheelbase) = (name, span, t.Nose, t.Tail, t.Wheelbase);
+        (Landing, Rotate, Climb, TakeOffRun) = t.Propellers ? (60, 62, 82, 1500) : t.Size > StandSize.C ? (72, 78, 92, 2600) : (69, 74, 92, t.Size == StandSize.B ? 1800 : 2200);
+    }
 
-    private static readonly AirFrame Large = new(1), Medium = new(0.66) { Landing = 60, Rotate = 62, Climb = 82, TakeOffRun = 1500 },
-        Small = new(0.41) { Landing = 50, Rotate = 52, Climb = 70, TakeOffRun = 1100 };
+    // made once, read from any thread
+    private static readonly Dictionary<string, AirFrame> Types = AircraftTypes.All.ToDictionary(t => t.Code, t => new AirFrame(t.Code, t, t.Span), StringComparer.Ordinal);
+    private static readonly AirFrame[] Letters = [.. Enum.GetValues<StandSize>().Select(size =>
+    {
+        // the longest of the letter, as wide as its widest; of a letter nothing is drawn for, the smallest there is
+        var fit = AircraftTypes.All.Where(t => t.Size == size).DefaultIfEmpty(AircraftTypes.All.MinBy(t => t.Length)!).ToList();
+        return new AirFrame($"stand {size}", fit.MaxBy(t => t.Length)!, fit.Max(t => t.Span));
+    })];
 
-    public static AirFrame For(AircraftKind kind) => For((AircraftCode)kind.Size);
+    public static AirFrame For(AircraftType type) => Types[type.Code];
+    public static AirFrame For(AircraftKind kind) => For(AircraftTypes.For(kind));
 
-    public static AirFrame For(AircraftCode size) => size switch { AircraftCode.A => Small, AircraftCode.B => Medium, _ => Large };
+    /// <summary>What a stand of a code letter must have room for: the largest aircraft drawn on one.</summary>
+    public static AirFrame For(AircraftCode size) => Letters[(int)size];
 
     /// <summary>The largest aircraft of a code letter, as (span, length): what a stand and its neighbours must have room for.</summary>
     public static (double Span, double Length) Largest(AircraftCode code) => code switch
