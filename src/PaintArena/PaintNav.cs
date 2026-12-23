@@ -27,9 +27,12 @@ public sealed class PaintNav
     private readonly Edge[] _edges;
     private readonly int[] _first;            // edges of node i: _first[i] .. _first[i + 1]
     private readonly int[] _colFirst, _colNodes;
+    private readonly int[] _twin;
     private readonly int _cols, _rows;
 
     public int Count => _nodes.Length;
+    /// <summary>The node half a turn about the middle from <paramref name="i"/>: what the other team sees from its side.</summary>
+    public int Twin(int i) => _twin[i];
     public Vector3 this[int i] => _nodes[i];
     /// <summary>On a spawn platform: left by dropping off, never climbed back to.</summary>
     public bool Platform(int i) => _platform[i];
@@ -134,6 +137,8 @@ public sealed class PaintNav
         _came = new int[n];
         _mark = new int[n];
         _heap = new (float, int)[_edges.Length + 8];
+        _twin = new int[n];
+        for (int i = 0; i < n; i++) _twin[i] = Nearest(new Vector3(-_nodes[i].X, _nodes[i].Y, -_nodes[i].Z));
     }
 
     // ---- geometry ----------------------------------------------------------------------------------------------

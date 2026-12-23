@@ -72,6 +72,9 @@ public static class PaintTactics
     public static bool Retreat(bool retreating, float health, float tank, in PaintSkill skill) =>
         retreating ? health < 75f || tank < 70f : health <= skill.RetreatHealth || tank < skill.RetreatTank;
 
+    /// <summary>The <paramref name="k"/>-th node in <paramref name="team"/>'s order: team B's is team A's turned half way round, so neither side's ties are broken in its favour.</summary>
+    private static int Seen(PaintNav nav, PaintTeam team, int k) => team == PaintTeam.B ? nav.Twin(k) : k;
+
     /// <summary>
     /// What going to paint a block is worth: the ground to take there, less the way to it, less for every team-mate already there or heading there.
     /// </summary>
@@ -85,11 +88,12 @@ public static class PaintTactics
     {
         int best = -1;
         float bestScore = 0f;
-        for (int i = 0; i < nav.Count; i++)
+        for (int k = 0; k < nav.Count; k++)
         {
+            int i = Seen(nav, team, k);
             if (owner[i] == team || nav.Platform(i)) continue;
             var at = nav[i];
-            if (((int)MathF.Floor(at.X) & 1) != 0 || ((int)MathF.Floor(at.Z) & 1) != 0) continue;   // one candidate per 2 m block
+            if (((int)MathF.Floor(MathF.Abs(at.X)) & 1) != 0 || ((int)MathF.Floor(MathF.Abs(at.Z)) & 1) != 0) continue;   // one candidate per 2 m block
             float value = 0f;
             foreach (var e in nav.EdgesOf(i))
                 if (e.Step == PaintStep.Walk && owner[e.To] != team) value += owner[e.To] == PaintTeam.None ? 1f : 1.3f;
@@ -113,15 +117,16 @@ public static class PaintTactics
         Span<int> top = stackalloc int[4];
         Span<float> score = stackalloc float[4];
         int n = 0;
-        for (int i = 0; i < nav.Count; i++)
+        for (int m = 0; m < nav.Count; m++)
         {
+            int i = Seen(nav, team, m);
             if (owner[i] == team) continue;
             var at = nav[i];
             float dx = at.X - feet.X, dz = at.Z - feet.Z, d2 = dx * dx + dz * dz;
             if (d2 < 4f || d2 > 100f || at.Y > feet.Y + 1.3f) continue;
             float off = MathF.Abs(MathF.IEEERemainder(YawTo(feet, at) - yaw, MathF.Tau)) / MathF.PI;
             // a small jitter by the node and the roll, so two bots side by side do not throw at the same spot
-            float s = 1.2f - off + (owner[i] == PaintTeam.None ? 0f : 0.15f) - MathF.Abs(MathF.Sqrt(d2) - 5.5f) * 0.04f + ((uint)(i * 40503) ^ roll) % 97 * 0.003f;
+            float s = 1.2f - off + (owner[i] == PaintTeam.None ? 0f : 0.15f) - MathF.Abs(MathF.Sqrt(d2) - 5.5f) * 0.04f + ((uint)(m * 40503) ^ roll) % 97 * 0.003f;
             int k;
             if (n < 4) k = n++;
             else if (s > score[3]) k = 3;
@@ -142,8 +147,9 @@ public static class PaintTactics
     {
         int best = -1;
         float bd = float.MaxValue;
-        for (int i = 0; i < nav.Count; i++)
+        for (int k = 0; k < nav.Count; k++)
         {
+            int i = Seen(nav, team, k);
             if (owner[i] != team) continue;
             var at = nav[i];
             float d = (at - from).Length() + MathF.Abs(at.Y - from.Y) * 3f;
