@@ -936,7 +936,7 @@ public partial class ConcertCameras : Node3D
             // a Steadicam's operator stands behind it, not under it
             if (r.Kind == RigKind.Steadicam)
             {
-                CameraSight.Steadicam(r.Position.ToNumerics(), r.Yaw, _deckOrigin.Y, _balls);
+                CameraSight.Steadicam(r.Position.ToNumerics(), BodyYaw(i), _deckOrigin.Y, _balls);
                 continue;
             }
             _balls.Add(new(r.Position.ToNumerics(), 0.3f));

@@ -18,6 +18,8 @@ public partial class ConcertCameras
         public required float Side { get; init; }
         public required SteadicamOperator Figure { get; init; }
         public readonly SteadicamWalker Walker = new();
+        /// <summary>Which way round their camera they stand, rig frame.</summary>
+        public OperatorStance Stance;
         public bool Placed, Held;
         public System.Numerics.Vector2 Mark, Last;
     }
@@ -40,6 +42,9 @@ public partial class ConcertCameras
     private readonly List<float> _reach = new();
     private DeckRect _deck, _whole;
     private Keepout[] _zoned = Array.Empty<Keepout>();
+    /// <summary>For the operators' own bodies, rig frame: the zones, and whoever is on the deck with the other operator and their camera last.</summary>
+    private Keepout[] _zonedFeet = Array.Empty<Keepout>();
+    private readonly Person[] _standing = new Person[50];
     private Vector3 _deckOrigin, _deckX, _deckZ;
     private (Shot Now, Technique How, float Progress, Shot Next, Technique HowNext, Shot After, Technique HowAfter) _cue;
     private float _cutSeconds = 8f;
@@ -56,6 +61,7 @@ public partial class ConcertCameras
         _deckOrigin = _plan.StagePoint(0, e.DeckHeight, 0);
         _deckX = _plan.StagePoint(1, e.DeckHeight, 0) - _deckOrigin;
         _deckZ = _plan.StagePoint(0, e.DeckHeight, 1) - _deckOrigin;
+        _zonedFeet = Array.ConvertAll(_zoned, z => new Keepout(Flat(FromDeck(z.At, 0f)), z.Radius - SteadicamPlan.Rigged + StageZones.Body));
         for (int i = 0; i < _rigs.Count; i++)
         {
             if (_rigs[i].Kind != RigKind.Steadicam) continue;
@@ -69,6 +75,16 @@ public partial class ConcertCameras
     }
 
     private System.Numerics.Vector2 OnDeck(Vector3 p) => new((p - _deckOrigin).Dot(_deckX), (p - _deckOrigin).Dot(_deckZ));
+
+    private static System.Numerics.Vector2 Flat(Vector3 p) => new(p.X, p.Z);
+
+    /// <summary>Which way the operator of a camera faces, and so stands round it, rad.</summary>
+    private float BodyYaw(int rig)
+    {
+        foreach (var c in _carried)
+            if (c.Rig == rig) return _rigs[rig].Yaw + c.Stance.Slide;
+        return _rigs[rig].Yaw;
+    }
 
     private Vector3 FromDeck(System.Numerics.Vector2 p, float height) => _deckOrigin + _deckX * p.X + _deckZ * p.Y + Vector3.Up * height;
 
@@ -182,7 +198,8 @@ public partial class ConcertCameras
         {
             if (other == self || !other.Placed) continue;
             var r = _rigs[other.Rig];
-            var behind = OnDeck(r.Position - new Vector3(-MathF.Sin(r.Yaw), 0f, -MathF.Cos(r.Yaw)) * CameraSight.OperatorBack);
+            var feet = OperatorStance.Feet(Flat(r.Position), BodyYaw(other.Rig));
+            var behind = OnDeck(new Vector3(feet.X, 0f, feet.Y));
             SteadicamWalker.Near(_keep, ref n, new Keepout(other.Walker.At, SteadicamPlan.Clear), from);
             SteadicamWalker.Near(_keep, ref n, new Keepout(behind, SteadicamPlan.Clear), from);
             _people[moving++] = new Person(other.Walker.At, other.Walker.Velocity);
@@ -288,6 +305,32 @@ public partial class ConcertCameras
     /// <summary>How near the singer, m, a lens is too near to be played to.</summary>
     private const float TooNear = 1.2f;
 
+    /// <summary>
+    /// The operator round their camera, clear of everybody (<see cref="OperatorStance"/>); one a player carries straight behind it. In the rig's
+    /// frame, not the stage's: that one is mirrored, and turns the other way.
+    /// </summary>
+    private void Stand(Carried self, float dt)
+    {
+        var r = _rigs[self.Rig];
+        if (r.Operator != 0)
+        {
+            self.Stance.Behind(Flat(r.Position), r.Yaw);
+            return;
+        }
+        int n = 0;
+        for (int i = 0; i < _count; i++)
+            _standing[n++] = new Person(Flat(FromDeck(_people[i].At, 0f)), Flat(_deckX * _people[i].Velocity.X + _deckZ * _people[i].Velocity.Y));
+        foreach (var other in _carried)
+        {
+            if (other == self || !other.Placed) continue;
+            var lens = Flat(_rigs[other.Rig].Position);
+            var pace = Flat(_deckX * other.Walker.Velocity.X + _deckZ * other.Walker.Velocity.Y);
+            _standing[n++] = new Person(lens, pace);
+            _standing[n++] = new Person(OperatorStance.Feet(lens, BodyYaw(other.Rig)), pace);
+        }
+        self.Stance.Step(Flat(r.Position), r.Yaw, _standing.AsSpan(0, n), _zonedFeet, dt);
+    }
+
     /// <summary>The operators behind their lenses, and the lens in front of the lead they may play to.</summary>
     private void PlaceSteadicams(float dt)
     {
@@ -297,8 +340,9 @@ public partial class ConcertCameras
         {
             var r = _rigs[c.Rig];
             if (r.Operator != 0) Keep(c, dt);
+            Stand(c, dt);
             // the figure is only where its camera is: posing it can wait until somebody looks
-            if (Watched) c.Figure.Step(r.Position, r.Yaw, _deckOrigin.Y, dt);
+            if (Watched) c.Figure.Step(r.Position, r.Yaw + c.Stance.Slide, _deckOrigin.Y, dt);
             // never to one off air during a close shot from elsewhere: it would film the back of a head turned away
             if (r.Operator != 0 || CloseElsewhere(c.Rig)) continue;
             var to = (r.Position - LeadAt) with { Y = 0 };

@@ -165,6 +165,124 @@ public static class SteadicamPlan
 }
 
 /// <summary>
+/// Which way round their camera an operator stands (#2597). They trail their walk and swing round the lens as it turns, so their own body came within
+/// 0.36 m of a musician the camera was well clear of: the sprung arm lets them stand anywhere round the post, so they step round it out of the way and
+/// back, body, arm and hands turned together (the reach never changes), while the lens and its picture stay as they are. Flat, x and z, any frame.
+/// </summary>
+public struct OperatorStance
+{
+    /// <summary>How near anybody's middle theirs comes, and the furthest round they step (rad).</summary>
+    public const float Room = 0.6f, Most = 2f;
+    /// <summary>How fast they step round, rad/s and rad/s2: at most 1.7 m/s over the deck, beside the camera's own way.</summary>
+    public static readonly MotionLimit Pace = new(3f, 14f);
+    /// <summary>How far ahead they see somebody coming, s, looked at in this many moments.</summary>
+    private const float Ahead = 0.3f;
+    private const int Moments = 3, MostArcs = 32;
+
+    private static readonly float Reach = MathF.Sqrt(CameraSight.OperatorBack * CameraSight.OperatorBack + CameraSight.OperatorAside * CameraSight.OperatorAside);
+
+    private Follower _slide;
+    private Vector2 _lens;
+    private float _yaw;
+    private bool _placed;
+
+    /// <summary>How far round from straight behind the lens they stand, rad: added to the camera's yaw it is the way they face.</summary>
+    public readonly float Slide => _slide.Value.X;
+
+    /// <summary>The feet of one facing <paramref name="yaw"/> behind a lens at <paramref name="lens"/>.</summary>
+    public static Vector2 Feet(Vector2 lens, float yaw)
+    {
+        float s = MathF.Sin(yaw), c = MathF.Cos(yaw);
+        return lens + new Vector2(s, c) * CameraSight.OperatorBack - new Vector2(c, -s) * CameraSight.OperatorAside;
+    }
+
+    /// <summary>Straight behind the lens: another's hands have the camera.</summary>
+    public void Behind(Vector2 lens, float yaw)
+    {
+        this = default;
+        (_lens, _yaw, _placed) = (lens, yaw, true);
+    }
+
+    /// <summary>
+    /// One frame with the camera at <paramref name="lens"/> turned <paramref name="yaw"/>: round out of the way of <paramref name="people"/> (a moment
+    /// ahead) and of what stands on the deck (<paramref name="still"/>, as near as their middle may come), else back behind the lens.
+    /// </summary>
+    public void Step(Vector2 lens, float yaw, ReadOnlySpan<Person> people, ReadOnlySpan<Keepout> still, float dt)
+    {
+        // the clock stands still
+        if (_placed && dt <= 0f && lens == _lens) return;
+        bool moved = _placed && dt > 0f && Vector2.Distance(lens, _lens) < 5f * dt;
+        var pace = moved ? (lens - _lens) / dt : Vector2.Zero;
+        float turn = moved ? Math.Clamp(MathF.IEEERemainder(yaw - _yaw, MathF.Tau) / dt, -1.5f, 1.5f) : 0f;
+        (_lens, _yaw) = (lens, yaw);
+        // the ways round they may not stand, as arcs: their middle and half their width
+        Span<Vector2> arcs = stackalloc Vector2[MostArcs];
+        int n = 0;
+        foreach (var k in still) Arc(k.At - lens, k.Radius, yaw, arcs, ref n);
+        foreach (var p in people)
+            for (int i = 0; i < Moments; i++)
+            {
+                float t = Ahead * i / (Moments - 1);
+                Arc(p.At - lens + (p.Velocity - pace) * t, Room, yaw + turn * t, arcs, ref n);
+            }
+        var goal = new Vector3(Goal(Slide, arcs[..n]), 0f, 0f);
+        // put somewhere (a first frame, a jump of the clock): already round there
+        if (!moved) _slide.Reset(goal);
+        else _slide.Follow(goal, Pace, dt);
+        _placed = true;
+    }
+
+    private static void Arc(Vector2 at, float room, float yaw, Span<Vector2> arcs, ref int n)
+    {
+        float far = at.Length();
+        if (far >= Reach + room || far < 1e-3f || n >= arcs.Length) return;
+        float half = MathF.Acos(Math.Clamp((far * far + Reach * Reach - room * room) / (2f * far * Reach), -0.9f, 1f));
+        var behind = Feet(Vector2.Zero, yaw);
+        arcs[n++] = new Vector2(MathF.IEEERemainder(MathF.Atan2(at.X, at.Y) - MathF.Atan2(behind.X, behind.Y), MathF.Tau), half);
+    }
+
+    /// <summary>
+    /// Where to stand, from <paramref name="now"/>: out of the arcs by the nearer end, then as near straight behind (0) as there is a way without
+    /// crossing one. So nobody is stepped through, and the side taken is kept for as long as the other is past somebody.
+    /// </summary>
+    private static float Goal(float now, ReadOnlySpan<Vector2> arcs)
+    {
+        float up = Out(now, 1f, arcs), down = Out(now, -1f, arcs);
+        float at = up <= Most && (up - now <= now - down || down < -Most) ? up : MathF.Max(down, -Most);
+        // both ends too far round: the nearer
+        if (up > Most && down < -Most) at = up - now <= now - down ? Most : -Most;
+        float way = at > 0f ? -1f : 1f, back = MathF.Abs(at);
+        foreach (var a in arcs) back = MathF.Min(back, MathF.Max(0f, Round(at, way, a.X) - a.Y));
+        return at + way * back;
+    }
+
+    /// <summary>How far <paramref name="to"/> is from <paramref name="from"/> going round <paramref name="way"/>, 0 to a whole turn.</summary>
+    private static float Round(float from, float way, float to)
+    {
+        float d = (to - from) * way % MathF.Tau;
+        return d < 0f ? d + MathF.Tau : d;
+    }
+
+    /// <summary>The first way to stand from <paramref name="at"/> going round <paramref name="way"/> that no arc covers.</summary>
+    private static float Out(float at, float way, ReadOnlySpan<Vector2> arcs)
+    {
+        for (int pass = 0; pass < arcs.Length; pass++)
+        {
+            bool held = false;
+            foreach (var a in arcs)
+            {
+                float d = MathF.IEEERemainder(at - a.X, MathF.Tau);
+                if (MathF.Abs(d) >= a.Y - 1e-3f) continue;
+                at += way * (a.Y - d * way);
+                held = true;
+            }
+            if (!held) break;
+        }
+        return at;
+    }
+}
+
+/// <summary>
 /// One operator walking the deck (#2597): the shortest way round the artists and their instruments (over the points round each), at a
 /// walk, hurrying when the cut is near, no faster than a person starts and stops; never nearer anyone than the keep-outs allow, never off
 /// the deck.

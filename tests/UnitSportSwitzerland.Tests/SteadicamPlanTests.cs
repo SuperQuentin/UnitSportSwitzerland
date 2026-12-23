@@ -279,6 +279,140 @@ public class SteadicamPlanTests
         }
     }
 
+    /// <summary>
+    /// An operator filming a singer while people walk by and marks change on the way (#2597): the camera trails the walker and turns after the singer.
+    /// Counts the frames their body is within 0.45 m of somebody, stepping round their camera or straight behind it, and how many of those just after
+    /// the camera itself was within 0.6 m of that one (these four walk about blind, and the walker is too late for some): no way round is clear then.
+    /// </summary>
+    private static (int Near, int Bumped, float Fastest, int Frames) Crossings(bool steps)
+    {
+        const float Dt = 1f / 60f;
+        int near = 0, bumped = 0, frames = 0;
+        float fastest = 0f;
+        var keep = new Keepout[SteadicamWalker.MaxKeepouts];
+        var lens = SteadicamPlan.Lens(Wide);
+        var box = (new System.Numerics.Vector3(lens.X0, -1f, lens.Z0), new System.Numerics.Vector3(lens.X1, 1f, lens.Z1));
+        var limits = RigMotion.Limits(RigKind.Steadicam);
+        var who = new Person[4];
+        for (int seed = 0; seed < 400; seed++)
+        {
+            var rng = new Random(seed);
+            float R(float a, float b) => a + (float)rng.NextDouble() * (b - a);
+            // three musicians walking between places of their own, and the singer
+            var from = new Vector2[4];
+            var to = new Vector2[4];
+            var pace = new float[4];
+            for (int i = 0; i < 4; i++) (from[i], to[i], pace[i]) = (new(R(-7f, 7f), R(-10f, -2f)), new(R(-7f, 7f), R(-10f, -2f)), R(0.5f, 1.5f));
+            var walker = At(new(-9f, -1f));
+            var goal = new Vector2(R(-7f, 7f), R(-10f, -2f));
+            float turnAt = R(1f, 4f);
+            var next = new Vector2(R(-7f, 7f), R(-10f, -2f));
+            Follower camera = new(), pan = new();
+            camera.Reset(new(walker.At.X, 0f, walker.At.Y));
+            var stance = new OperatorStance();
+            float slid = 0f;
+            var touched = new[] { -9f, -9f, -9f, -9f };
+            for (int f = 0; f < 60 * 12; f++)
+            {
+                float t = f * Dt;
+                int n = 0;
+                for (int i = 0; i < 4; i++)
+                {
+                    var way = to[i] - from[i];
+                    float len = MathF.Max(0.1f, way.Length()), gone = MathF.Min(len, t * pace[i]);
+                    who[i] = new Person(from[i] + way / len * gone, gone < len ? way / len * pace[i] : default);
+                    SteadicamWalker.Near(keep, ref n, new Keepout(who[i].At, SteadicamPlan.Clear), walker.At);
+                }
+                walker.Step(new SteadicamMark(t < turnAt ? goal : next, 1.55f), 0.5f, Wide, keep.AsSpan(0, n), Dt, default, who);
+                camera.Follow(new(walker.At.X, 0f, walker.At.Y), limits.Move, Dt, false, box);
+                var seen = new Vector2(camera.Value.X, camera.Value.Z);
+                var look = who[3].At - seen;
+                float yaw = MathF.Atan2(-look.X, -look.Y);
+                yaw = pan.Goal.X + MathF.IEEERemainder(yaw - pan.Goal.X, MathF.Tau);
+                if (f == 0) pan.Reset(new(yaw, 0f, 0f));
+                else pan.Follow(yaw, limits.Pan, Dt);
+                yaw = pan.Value.X;
+                if (steps) stance.Step(seen, yaw, who, default, Dt);
+                var feet = OperatorStance.Feet(seen, yaw + stance.Slide);
+                if (f > 0) fastest = MathF.Max(fastest, MathF.Abs(stance.Slide - slid) / Dt);
+                slid = stance.Slide;
+                for (int i = 0; i < who.Length; i++)
+                {
+                    var p = who[i];
+                    frames++;
+                    if (Vector2.Distance(seen, p.At) < 0.6f) touched[i] = t;
+                    bool hit = t - touched[i] < 0.7f;
+                    float d = Vector2.Distance(feet, p.At);
+                    if (d >= 0.45f) continue;
+                    near++;
+                    if (hit) bumped++;
+                }
+            }
+        }
+        return (near, bumped, fastest, frames);
+    }
+
+    [Fact]
+    public void TheirBodyStepsRoundTheCameraOutOfEverybodysWay()
+    {
+        var behind = Crossings(false);
+        var round = Crossings(true);
+        Assert.True(behind.Near - behind.Bumped > 50, $"the sweep crosses nobody: {behind}");
+        Assert.True(round.Near == round.Bumped, $"stepping round {round}, straight behind {behind}");
+        Assert.True(round.Near < behind.Near / 3, $"stepping round {round}, straight behind {behind}");
+        Assert.True(round.Fastest <= OperatorStance.Pace.Speed * 1.01f, $"{round.Fastest} rad/s");
+    }
+
+    [Fact]
+    public void WalkedStraightAtTheyStepToOneSideAndComeBack()
+    {
+        // the camera still, looking along -z; somebody comes from behind, through where the operator stands, and passes the camera at 0.75 m
+        foreach (float speed in new[] { 0.5f, 1f, 1.5f })
+            foreach (float off in new[] { -0.02f, 0f, 0.02f, 0.3f })
+            {
+                var stance = new OperatorStance();
+                int sides = 0;
+                float side = 0f, nearest = 9f, reach = 0f;
+                for (int f = 0; f < 60 * 14; f++)
+                {
+                    float t = f / 60f, z = MathF.Max(0.75f, 4f - speed * t), x = OperatorStance.Feet(default, 0f).X + off + MathF.Max(0f, speed * t - 3.25f);
+                    var who = new[] { new Person(new(x, z), z > 0.75f ? new(0f, -speed) : new(speed, 0f)) };
+                    stance.Step(default, 0f, who, default, 1f / 60f);
+                    if (MathF.Abs(stance.Slide) > 0.05f && MathF.Sign(stance.Slide) != side) (side, sides) = (MathF.Sign(stance.Slide), sides + 1);
+                    var feet = OperatorStance.Feet(default, stance.Slide);
+                    nearest = MathF.Min(nearest, Vector2.Distance(feet, who[0].At));
+                    reach = MathF.Max(reach, MathF.Abs(feet.Length() - OperatorStance.Feet(default, 0f).Length()));
+                }
+                Assert.True(nearest >= 0.45f, $"{nearest:F2} m, {speed} m/s, {off}");
+                Assert.True(sides == 1, $"{sides} sides, {speed} m/s, {off}");
+                Assert.True(MathF.Abs(stance.Slide) < 0.01f && reach < 1e-4f, $"left at {stance.Slide}, reach {reach}");
+            }
+    }
+
+    [Fact]
+    public void SteppedRoundTheyStayOnTheDeckAndOutOfAZone()
+    {
+        // the camera in a corner of the deck it may be in, and as near a zone as it may be: every way round leaves the feet their room
+        var whole = new DeckRect(-10, 10, -12, 0);
+        var lens = SteadicamPlan.Lens(SteadicamPlan.Behind(whole, default, false));
+        for (float a = -OperatorStance.Most; a <= OperatorStance.Most; a += 0.1f)
+            for (float yaw = 0f; yaw < 6.3f; yaw += 0.3f)
+            {
+                var feet = OperatorStance.Feet(new(lens.X1, lens.Z1), yaw + a);
+                Assert.True(whole.X1 - feet.X >= StageZones.Body && whole.Z1 - feet.Y >= StageZones.Body, $"{feet}");
+                Assert.True(OperatorStance.Feet(new(SteadicamPlan.Rigged, 0f), yaw + a).Length() >= StageZones.Body);
+            }
+        // and pushed by somebody towards a zone the camera has come too near to, they go the other way or stay between
+        var stance = new OperatorStance();
+        var zone = new[] { new Keepout(new(1f, 0.7f), 0.7f) };
+        for (int f = 0; f < 300; f++)
+        {
+            stance.Step(default, 0f, new[] { new Person(new(-1.6f + f * 0.004f, 0.6f), new(0.24f, 0f)) }, zone, 1f / 60f);
+            var feet = OperatorStance.Feet(default, stance.Slide);
+            Assert.True(Vector2.Distance(feet, zone[0].At) >= 0.69f, $"in the zone at {f}: {Vector2.Distance(feet, zone[0].At)}");
+        }
+    }
+
     [Fact]
     public void MoreThanThereIsRoomForLosesOnlyTheFarthest()
     {

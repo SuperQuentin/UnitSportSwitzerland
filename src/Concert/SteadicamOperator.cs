@@ -77,7 +77,7 @@ public partial class SteadicamOperator : Node3D
         (_figure.GlobalTransform * _figure.BoneAt(HumanMeshBuilder.BoneFootL), _figure.GlobalTransform * _figure.BoneAt(HumanMeshBuilder.BoneFootR));
 
     /// <summary>
-    /// One frame behind a lens at <paramref name="lens"/> turned <paramref name="yaw"/>, on a deck at <paramref name="deck"/>: walks to
+    /// One frame at a lens at <paramref name="lens"/>, facing <paramref name="yaw"/> (the camera's, or stepped round it: <see cref="OperatorStance"/>), on a deck at <paramref name="deck"/>: walks to
     /// keep its place behind it, forwards or backwards as it goes, the hands on the post.
     /// </summary>
     public void Step(Vector3 lens, float yaw, float deck, float dt)
