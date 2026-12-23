@@ -7,6 +7,7 @@ Usage: python tools/gaming-guard/selftest.py   -> prints RESULT: ok / RESULT: FA
 import glob
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -22,6 +23,7 @@ from claude_hook import launch  # noqa: E402
 from gaming_guard import DEFAULTS, Policy, Proc, split_cap  # noqa: E402
 
 fails = 0
+BASH = next((b for b in (r"C:\Program Files\Git\bin\bash.exe", shutil.which("bash")) if b and os.path.exists(b)), "bash")
 
 
 def check(name, ok, more=""):
@@ -180,8 +182,7 @@ class Sandbox:
 
     def bash(self, wt, code, **env):
         guard = os.path.join(os.path.dirname(HERE), "lib", "guard.sh").replace("\\", "/")
-        bash = next(b for b in (r"C:\Program Files\Git\bin\bash.exe", shutil.which("bash")) if b and os.path.exists(b))
-        return subprocess.Popen([bash, "-c", f". '{guard}'; {code}"], cwd=os.path.join(self.dir, wt),
+        return subprocess.Popen([BASH, "-c", f". '{guard}'; {code}"], cwd=os.path.join(self.dir, wt),
                                 env=dict(self.env, **env), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
 
 
@@ -228,6 +229,12 @@ def live():
         check("hook: a game, another worktree's launch refused, saying why", "playing" in said and "wt1" in said, said)
         check("hook: the same worktree's goes through, and so do builds",
               not box.hook("wt1", "$GODOT --path .") and not box.hook("wt2", "dotnet build"))
+        # the command the refusal gives, as a session would run it
+        loop = re.search(r'bash "([^"]+wait\.sh)"', said)
+        check("hook: the refusal gives the check loop, and lets it start",
+              loop and os.path.exists(loop[1]) and not box.hook("wt2", loop[0]), said)
+        loop = subprocess.Popen([BASH, loop[1]], env=dict(box.env, GAMING_GUARD_POLL="1", GAMING_GUARD_RECHECK="1"),
+                                stdout=subprocess.PIPE, text=True)
         g = box.godot.replace("\\", "/")
         run = f"guard_run 60 log.txt '{g}' '{box.script}' 20 - --headless; echo code $?"
         no = box.bash("wt2", run, GUARD_GAME_WAIT="3")
@@ -246,9 +253,12 @@ def live():
         box.free(2000)
         check("critical: the tool is paused, not stopped", until(lambda: tool.status() == "stopped"), tool.status())
 
+        check("the check loop goes on while the game does", loop.poll() is None, loop.poll())
         box.free(20000)
         game.kill()
         check("game over: the tool goes on", until(lambda: tool.status() == "running" and box.state()["level"] == "idle"), box.state())
+        check("game over: the check loop ends, saying to start again", until(lambda: loop.poll() == 0)
+              and "start again" in loop.stdout.read(), loop.poll())
         check("game over: its priority is back", tool.nice() == normal, tool.nice())
         c = box.start(box.godot, 50, "wt2")
         time.sleep(2)

@@ -64,6 +64,10 @@ command through. The entry (the main checkout's path; `|| exit 0` because a miss
       "grep -qs '^game=.' \"$HOME/.unitsport-gaming-guard/state\" || exit 0; python \"<main checkout>/tools/gaming-guard/claude_hook.py\" || exit 0"
     } ] } ] }
 
+**After the game** each session restarts its own work: the refusal gives it `bash <main checkout>/tools/gaming-guard/wait.sh` to
+run as a background command. That looks at the state file once a minute, costs no tokens, and ends when the game is over, which
+wakes the session. The minutes differ per session, so they do not all wake at once. It needs the Claude app to stay open.
+
 ## Limits
 
 - One job per run, not one for all: Windows refuses to put processes that are already in different jobs into the same one.
