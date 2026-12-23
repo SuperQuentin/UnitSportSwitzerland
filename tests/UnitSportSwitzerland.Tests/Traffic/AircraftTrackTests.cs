@@ -1,0 +1,90 @@
+using UnitSport.Airports.Traffic;
+using Xunit;
+
+namespace UnitSportSwitzerland.Tests.Traffic;
+
+public class AircraftTrackTests
+{
+    private static AircraftSample S(double t, float x, float v, TrafficLook look = TrafficLook.None) => new(t, x, 0, 0, v, 0, 0, 0, 0, 0, look, 0.3f, 2);
+
+    [Fact]
+    public void Between_two_samples_place_and_speed_are_kept()
+    {
+        var t = new AircraftTrack();
+        // from 10 m/s, braking at 2 m/s²: 0.5 s later 4.75 m on, at 9 m/s
+        t.Add(S(100, 0, 10));
+        t.Add(S(100.5, 4.75f, 9));
+        var m = t.At(100.25);
+        Assert.Equal(10 * 0.25 - 0.0625, m.X, 3);
+        Assert.Equal(9.5, m.Vx, 3);
+        Assert.Equal(4.75, t.At(100.5).X, 3);
+    }
+
+    [Fact]
+    public void A_heading_turns_the_short_way()
+    {
+        var t = new AircraftTrack();
+        t.Add(S(0, 0, 0) with { Heading = 3.1f });
+        t.Add(S(1, 0, 0) with { Heading = -3.1f });
+        Assert.True(Math.Abs(t.At(0.5).Heading) > 3.1);
+    }
+
+    [Fact]
+    public void With_no_news_it_goes_on_a_little_and_then_stands()
+    {
+        var t = new AircraftTrack();
+        t.Add(S(0, 0, 10));
+        Assert.Equal(10, t.At(1).X, 3);
+        Assert.Equal(t.At(3).X, t.At(30).X, 3);
+    }
+
+    [Fact]
+    public void One_that_stood_does_not_creep_toward_the_next_sample()
+    {
+        var t = new AircraftTrack();
+        t.Add(S(0, 0, 0));
+        t.Add(S(60, 0.5f, 1));
+        Assert.Equal(0, t.At(50).X);
+        Assert.Equal(0.5, t.At(60).X, 3);
+    }
+
+    [Fact]
+    public void Samples_that_come_late_or_twice_are_put_in_order()
+    {
+        var t = new AircraftTrack();
+        t.Add(S(0, 0, 10));
+        t.Add(S(1, 10, 10));
+        t.Add(S(0.5, 5, 10));
+        t.Add(S(0.5, 5, 10));
+        Assert.Equal(2.5, t.At(0.25).X, 3);
+        Assert.Equal(7.5, t.At(0.75).X, 3);
+    }
+
+    [Fact]
+    public void The_wire_keeps_what_is_drawn()
+    {
+        var s = new AircraftSample(1_800_000_000.25, -14321.5f, 812.25f, 640.5f, -71.3f, 22.1f, -3.4f, -2.9f, 0.13f, -0.4f, TrafficLook.GearDown | TrafficLook.Airborne, 0.5f, 5);
+        var list = new List<(ushort, AircraftSample)> { (7, s), (60000, s with { T = s.T + 1.5, X = 3 }) };
+        var got = new List<(ushort Number, AircraftSample S)>();
+        Assert.True(AircraftWire.Read(AircraftWire.Write(3, 9, list, 0, 2), out byte airport, out byte epoch, got));
+        Assert.Equal((3, 9, 2), (airport, epoch, got.Count));
+        Assert.Equal(60000, got[1].Number);
+        Assert.Equal(s.T + 1.5, got[1].S.T, 6);
+        var r = got[0].S;
+        Assert.Equal(s.T, r.T);
+        Assert.Equal((s.X, s.Y, s.H, s.Look, s.Flaps), (r.X, r.Y, r.H, r.Look, r.Flaps));
+        Assert.True(Math.Abs(s.Vx - r.Vx) < 0.003 && Math.Abs(s.Heading - r.Heading) < 1e-4 && Math.Abs(s.Pitch - r.Pitch) < 1e-4 && Math.Abs(s.Spool - r.Spool) < 0.003);
+        Assert.False(AircraftWire.Read(new byte[5], out _, out _, got));
+        Assert.False(AircraftWire.Read(AircraftWire.Write(3, 9, list, 0, 2).AsSpan(0, 40), out _, out _, got));
+    }
+
+    [Fact]
+    public void Cards_are_read_back()
+    {
+        AircraftCard[] cards = [new(1, 1, "A320", "SWR", "SWR12A"), new(2, 0.66f, "CRJ2", "JZA", "JZA\t7")];
+        var got = AircraftWire.ReadCards(AircraftWire.WriteCards(cards));
+        Assert.Equal(cards[0], got[0]);
+        Assert.Equal("JZA 7", got[1].Callsign);
+        Assert.Equal(0.66f, got[1].Scale);
+    }
+}

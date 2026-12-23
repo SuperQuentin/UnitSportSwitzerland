@@ -62,6 +62,9 @@ src/Interiors/DoorPortals quick --ownbodycheck --world flat
 src/Interiors/DoorwayGhosts quick --ownbodycheck --world flat
 src/XR/                  quick  --vrposecheck
 src/Audio/Cd/            quick  --beatcheck
+# #2552: sentences scored by the lyric embedder; SKIPPED without the fetched models (a test run's own user://)
+src/Audio/Cd/Lyrics/     quick  --lyrictable check
+assets/lyrics/           quick  --lyrictable check
 src/Audio/               quick  --earscheck --world fixture --view third
 src/Items/Radio          quick  --radiopanelcheck --world fixture
 # #2126 (windowed, so full): the song a radio shows is the song it plays (a client's own burn kept out of the server's list)
@@ -117,6 +120,12 @@ src/Core/Platform.cs     quick  --touchcheck --mobile --world fixture
 src/Player/FootPlayer.cs quick  --emotewheelcheck --world fixture
 src/Phone/               quick  --phonecheck --world fixture --photo-dir test_output/phone_photos
 src/Player/FootPlayer    quick  --phonecheck --world fixture --photo-dir test_output/phone_photos
+# the trip through the eye (#2400): the lens frame by frame, what stops a trip, the eyes not entered
+src/Phone/               quick  --phonecheck --tripchecks cases --world fixture
+src/Player/FootPlayer.Phone quick --phonecheck --tripchecks cases --world fixture
+src/Phone/               full   --phonecheck --tripchecks stops --world fixture
+src/Phone/               full   --phonecheck --tripchecks eyes --world fixture
+src/Phone/               full   --phonecheck --tripchecks walls --world fixture
 src/Core/Teleporter      quick  --phonecheck --world fixture --photo-dir test_output/phone_photos
 src/Phone/               quick  --phonevrcheck --xrsim --world fixture
 src/Trainer/             quick  --trainingcheck --trainer-sim --world fixture --chunks fixture:hairpin
@@ -150,6 +159,10 @@ src/Terrain/Stadiums/     quick --stadiumcheck --systems ui
 # #885: concerts: the generator's events, rigs, patches and stages, and the desk's DMX
 src/Concert/             quick --concertcheck --systems ui
 src/Concert/             quick --concertwalkcheck --world flat
+# #2552: the lyric emoji over the crowd, a made-up timeline; windowed on the real tiles it also pictures and times them, run by hand
+src/Concert/ConcertEmoji quick --concertemojicheck --world fixture --at 2498751,1114890 --concert 13 --time 22
+src/Concert/ConcertScreenEmoji quick --concertemojicheck --world fixture --at 2498751,1114890 --concert 13 --time 22
+src/Concert/EmojiRules   quick --concertemojicheck --world fixture --at 2498751,1114890 --concert 13 --time 22
 # #1150: the concert pogo QTE: jump on the beat, the Pogo emote on and off
 src/Concert/Pogo         quick --pogocheck --world fixture
 src/Player/FootPlayer.cs quick --pogocheck --world fixture
@@ -690,6 +703,10 @@ src/World/SignalNetProbe net    tools/signalnetcheck.sh
 src/Terrain/SignalLamps  net    tools/signalnetcheck.sh
 src/Net/ClockSync        net    tools/signalnetcheck.sh
 # a lift rider on another peer's screen (#915), on the fun course's chairlift: no terrain data (#1609)
+src/World/Coasters       quick  --coastercheck --world fixture --chunks fixture:fun --systems coasters,physics --traffic 0
+src/Player/FootPlayer.Coaster quick --coastercheck --world fixture --chunks fixture:fun --systems coasters,physics --traffic 0
+src/World/Coasters       net    tools/coasternetcheck.sh
+src/Player/FootPlayer.Coaster net tools/coasternetcheck.sh
 src/World/Ropeways       net    tools/liftnetcheck.sh
 src/Player/FootPlayer.Lift net   tools/liftnetcheck.sh
 src/Terrain/Fixture/FunCourse net tools/liftnetcheck.sh
@@ -700,6 +717,14 @@ src/World/TimeCommand    net    tools/clocknetcheck.sh
 src/World/ClockNetProbe  net    tools/clocknetcheck.sh
 src/Net/ClockSync        net    tools/clocknetcheck.sh
 src/Net/ChatManager      net    tools/clocknetcheck.sh
+# the airports' flights (#2581): a server, two clients and an offline game write the same boards at the same instants
+src/Airports/Flights     net    tools/flightsnetcheck.sh
+tools/FlightService      net    tools/flightsnetcheck.sh
+# the airports' aircraft (#2606): the same place on a server and two clients, one carried aboard; an hour of flights alone
+src/Airports/Traffic     net    tools/airtrafficcheck.sh
+src/Vehicles/VehicleBody.Rail net tools/airtrafficcheck.sh
+tools/airtrafficcheck    net    tools/airtrafficcheck.sh
+src/Airports/Traffic     quick  --airtrafficcheck hour --minutes 20 --checkspeed 8 --world fixture --chunks fixture:airport --date 2027-07-15 --time 12
 # #2478: a dedicated server takes --time (and every GameSettings flag) from its command line
 src/Core/GameSettings    net    tools/servertimecheck.sh
 src/Core/Main.cs         net    tools/servertimecheck.sh
@@ -738,6 +763,10 @@ src/World/               full   tools/racecheck.sh
 src/Audio/               full   tools/radiocheck.sh
 src/Audio/Cd/CdUpload    net    tools/uploadcheck.sh
 src/Audio/Cd/CdScanner   net    tools/uploadcheck.sh
+# #2552: the lyric timeline scored on the server and held by every client (a fake transcript and scorer)
+src/Audio/Cd/Lyrics/     net    tools/lyricnetcheck.sh
+src/Audio/Cd/CdLibrary   net    tools/lyricnetcheck.sh
+src/Audio/Cd/CdInfo      net    tools/lyricnetcheck.sh
 src/Player/              full   tools/switchcheck.sh
 src/Vehicles/            full   tools/switchcheck.sh
 src/Player/              full   tools/decknetcheck.sh
@@ -863,8 +892,35 @@ src/Player/StairsNet     net    tools/stairsnetcheck.sh
 src/Player/Airstairs     net    tools/stairsnetcheck.sh
 src/Avatar/Airstairs     net    tools/stairsnetcheck.sh
 src/Player/FootPlayer.De net    tools/stairsnetcheck.sh
+# and in the world (#2579): the test world's terminal from its network, kerb to gate and back; online with two players and a bot
+src/Airports/             net    tools/terminalnetcheck.sh
+src/Bots/BotTerminalVisit net    tools/terminalnetcheck.sh
+tools/terminalnetcheck    net    tools/terminalnetcheck.sh
+src/Airports/Building/    quick  --terminalnet solo --world fixture --chunks fixture:airport --systems airports,physics,interiors --traffic 0
+src/World/AirportSites    quick  --terminalnet solo --world fixture --chunks fixture:airport --systems airports,physics,interiors --traffic 0
+# from the car park to the check-in hall (#2633): the marked way walked offline; online with two players and a bot
+src/Airports/Landside/    quick  --landside solo --world fixture --chunks fixture:airport --systems airports,physics,interiors --traffic 0
+src/Airports/Landside/    net    tools/landsidenetcheck.sh
+src/Bots/BotTerminalVisit net    tools/landsidenetcheck.sh
+tools/landsidenetcheck    net    tools/landsidenetcheck.sh
+# airport terminals (#2579): one built in place, a body walked from the street to its gates and back through its collision
+src/Airports/             quick  --terminalcheck --world flat
+src/Interiors/InteriorMeshBuilder.Terminal quick --terminalcheck --world flat
+# its passengers and staff (#2609): shown where they can stand, in drawn sections, under the cap; the same hours give the same people
+src/Airports/People/      quick  --airportpeople --world flat --systems airports,physics
+src/Airports/Terminal/TerminalWalk quick --airportpeople --world flat --systems airports,physics
+src/Avatar/HumanMeshBuilder.Luggage quick --airportpeople --world flat --systems airports,physics
+# the airfield's paint, lights and signs (#2607)
+src/Airports/Airfield/ quick  --airfieldcheck --world fixture --chunks fixture:airport --frame earth --traffic 0
+shaders/airfield_light quick  --airfieldcheck --world fixture --chunks fixture:airport --frame earth --traffic 0
+shaders/windsock quick  --airfieldcheck --world fixture --chunks fixture:airport --frame earth --traffic 0
+# airport information (#2608): Geneva's terminal with a day of boards, its signs and one announcement (the same on every peer: terminalnetcheck.sh)
+src/Airports/Info/        quick  --airportinfo tests/UnitSportSwitzerland.Tests/fixtures/airports/gva-t1.txt --world flat --systems airports,physics,audio --date 2027-07-15 --time 12 --occasion off
+shaders/airport_info      quick  --airportinfo tests/UnitSportSwitzerland.Tests/fixtures/airports/gva-t1.txt --world flat --systems airports,physics,audio --date 2027-07-15 --time 12 --occasion off
 # aircraft at the airport stands (#422): the fixture airport planned like the real ones, stairs docked, refills
 src/World/AirportStands  quick  --airportcheck --chunks fixture:airport --traffic 0
+src/World/AirportSites   quick  --airportcheck --chunks fixture:airport --traffic 0
+src/World/AirportDebug   quick  --airportcheck --chunks fixture:airport --traffic 0
 src/World/AirportCheck   quick  --airportcheck --chunks fixture:airport --traffic 0
 src/Terrain/Fixture/FixtureAirport quick --airportcheck --chunks fixture:airport --traffic 0
 tools/TerrainFormat/Airport quick --airportcheck --chunks fixture:airport --traffic 0
@@ -872,6 +928,11 @@ src/Vehicles/AirstairsDock quick --airportcheck --chunks fixture:airport --traff
 src/World/AirportStands  net    tools/airportnetcheck.sh
 src/Vehicles/VehicleBody net    tools/airportnetcheck.sh
 tools/airportnetcheck    net    tools/airportnetcheck.sh
+# the airports' networks sent to a client without the region's files (#2580)
+src/World/AirportSites   net    tools/airportsitesnetcheck.sh
+src/Airports/Building/AirportTerminals net tools/airportsitesnetcheck.sh
+tools/TerrainFormat/Airports/AirportSite net tools/airportsitesnetcheck.sh
+tools/airportsitesnetche net    tools/airportsitesnetcheck.sh
 src/Player/Airliner      net    tools/airlinernetcheck.sh
 src/Avatar/AirlinerRig   net    tools/airlinernetcheck.sh
 src/Avatar/A320Deck      net    tools/airlinernetcheck.sh
@@ -933,6 +994,9 @@ src/Items/Inventory      net    tools/phonenetcheck.sh
 src/Items/ItemController net    tools/phonenetcheck.sh
 src/Phone/               net    tools/phonenetcheck.sh
 src/Player/FootPlayer.Phone net  tools/phonenetcheck.sh
+# the hologram's close bands read the terrain tiles from the server (#1827): a connected client zooms in, another watches
+src/Phone/PhoneHologram   net    tools/hologramnetcheck.sh
+src/Phone/PhoneNetProbe   net    tools/hologramnetcheck.sh
 # the Swiss match items (#478): fondue, smoke and alphorn between two clients
 src/Items/SwissItems     net    tools/swisscheck.sh
 src/Items/SwissNetProbe  net    tools/swisscheck.sh
@@ -1233,6 +1297,9 @@ src/Adventure/Quests/QuestEngine quick --storycheck --world fixture --chunks fix
 src/Ui/QuestTracker      quick  --storycheck --world fixture --chunks fixture:flat --systems ui,physics,adventure
 src/Core/ClientWorld.Story quick --storycheck --world fixture --chunks fixture:flat --systems ui,physics,adventure
 src/Adventure/Story/     net    tools/storynetcheck.sh
+# #2622: the shot camera is the cutscenes' and the trailer studio's
+src/Cinema/              quick  --storycheck --world fixture --chunks fixture:flat --systems ui,physics,adventure
+src/Cinema/              full   tools/trailer.sh stills 2,3,9
 src/Adventure/Quests/QuestEngine net tools/storynetcheck.sh
 src/Core/ServerWorld.Story net  tools/storynetcheck.sh
 src/Net/Invites/         net    tools/storynetcheck.sh
@@ -1381,6 +1448,14 @@ src/Adventure/Errands/WorldEventNetProbe net tools/worldeventnetcheck.sh
 tools/worldeventnetcheck.sh  net  tools/worldeventnetcheck.sh
 src/Adventure/Errands/WorldEvents.cs net tools/worldeventnetcheck.sh
 src/Adventure/Errands/ErrandNetProbe net tools/errandnetcheck.sh
+src/Npc/Talk/            quick  --npctalkcheck --npc-fake-model --world fixture --pois fixture --givers fixture --systems ui,terrain,physics,adventure
+src/Npc/Online/          quick  --npctalkcheck --npc-fake-model --world fixture --pois fixture --givers fixture --systems ui,terrain,physics,adventure
+assets/npc/talk.json     quick  --npctalkcheck --npc-fake-model --world fixture --pois fixture --givers fixture --systems ui,terrain,physics,adventure
+src/Adventure/Errands/ErrandDialog quick --npctalkcheck --npc-fake-model --world fixture --pois fixture --givers fixture --systems ui,terrain,physics,adventure
+src/Ui/Bubbles/         quick  --npctalkcheck --npc-fake-model --world fixture --pois fixture --givers fixture --systems ui,terrain,physics,adventure
+src/Npc/Talk/            net    tools/npctalknetcheck.sh
+src/Npc/Online/          net    tools/npctalknetcheck.sh
+tools/npctalknetcheck.sh net    tools/npctalknetcheck.sh
 tools/errandnetcheck.sh  net  tools/errandnetcheck.sh
 src/Adventure/Errands/ErrandService net tools/errandnetcheck.sh
 

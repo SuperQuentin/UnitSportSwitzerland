@@ -1,6 +1,7 @@
 using Godot;
 using UnitSport.Core;
 using UnitSport.Items;
+using UnitSport.Npc.Talk;
 using UnitSport.Player;
 using UnitSport.Ui;
 
@@ -10,9 +11,11 @@ namespace UnitSport.Adventure.Errands;
 /// The dialogue with an errand giver (#1267 part 3, <c>ui/style-guide</c>, <c>ui/ux-guidelines</c>): bottom centre, a HUD glass panel
 /// while open. The giver's line and name on top, then at most three choices, the primary one first: the card (a postcard with its
 /// stamp, route and reward; "&lt;" and "&gt;" switch between two) or, at a hand-over, "Hand over ...", then "What's on around here?"
-/// (the cell's other cards, each with Track) and the farewell in the giver's language. Keyboard: 1-3, Enter, Esc, Left / Right
-/// between cards; pad: D-pad and A, B leaves, LB / RB between cards; touch and VR: the buttons. Rebuilt on a change only; the body
-/// standing 4 m away closes it.
+/// (the cell's other cards, each with Track), "Chat" and the farewell in the giver's language. Chat (#2345) opens the conversation in
+/// the same panel: the giver's line written out word by word, its question, three answers and a way back to the errands (docs/notes/npc/
+/// conversations.md); the lines are plain labels, never markup. Keyboard: 1-4 (C chats), Enter, Esc (back, then close), Left / Right
+/// between cards; pad: D-pad and A, B goes back and then leaves, LB / RB between cards; touch and VR: the buttons. Rebuilt on a
+/// change only; the body standing 4 m away closes it.
 /// </summary>
 public sealed partial class ErrandDialog : CanvasLayer
 {
@@ -30,6 +33,18 @@ public sealed partial class ErrandDialog : CanvasLayer
     private double _nextCheck;
     private readonly List<Button> _choices = new();
     private string _statusText = "";
+    private bool _chatReady;
+    // chat (#2345)
+    private bool _chat;
+    private TalkView? _view;
+    private Label? _lineLabel;
+    private string _lineFull = "";
+    private int[] _wordEnds = [];
+    private float _revealed;
+    private int _shownWords = -1;
+    private bool _revealDone;
+    private double _hmmAt;
+    private int _hmmStep;
 
     public ErrandDialog(Func<FootPlayer?> me)
     {
@@ -48,6 +63,18 @@ public sealed partial class ErrandDialog : CanvasLayer
     /// <summary>The choices' texts now (checks, screenshots).</summary>
     public IEnumerable<string> Choices => _choices.Select(b => b.Text);
     public string Status => _status.Text;
+    /// <summary>The conversation is showing (checks).</summary>
+    public bool Chatting => _chat && _root.Visible;
+    /// <summary>The turn on show, null while the giver is still thinking (checks).</summary>
+    public TalkView? View => _view;
+    /// <summary>The line's letters on screen now (checks).</summary>
+    public string LineShown => _lineLabel == null ? "" : _lineLabel.Text[..Math.Min(_lineLabel.Text.Length, _lineLabel.VisibleCharacters < 0 ? int.MaxValue : _lineLabel.VisibleCharacters)];
+    /// <summary>The line is all on screen and the answers can be picked (checks).</summary>
+    public bool Answerable => _chat && _view != null && _revealDone;
+    /// <summary>Opens the conversation (what the Chat choice does).</summary>
+    public void StartChat() => EnterChat();
+    /// <summary>Picks answer 0-2 as its key does (checks).</summary>
+    public bool Answer(int i) => PickAnswer(i);
 
     public override void _EnterTree() => Instance = this;
 
@@ -55,6 +82,7 @@ public sealed partial class ErrandDialog : CanvasLayer
     {
         if (Instance == this) Instance = null;
         if (_focused) UiFocus.Set(this, false);
+        Unhook();
         if (AdventureService.Instance is { } svc)
         {
             svc.SectionChanged -= OnSection;
@@ -64,12 +92,7 @@ public sealed partial class ErrandDialog : CanvasLayer
 
     public override void _Ready()
     {
-        _root = new PanelContainer { Theme = UiTheme.Get(), Visible = false, CustomMinimumSize = new Vector2(540, 0) };
-        _root.AddThemeStyleboxOverride("panel", UiTheme.GlassPanel(0.82f, 12, 10));
-        _root.SetAnchorsPreset(Control.LayoutPreset.CenterBottom);
-        _root.GrowHorizontal = Control.GrowDirection.Both;
-        _root.GrowVertical = Control.GrowDirection.Begin;
-        _root.OffsetBottom = -96;
+        _root = UiKit.TalkPanel(540);
         AddChild(_root);
         _col = UiKit.VBox(6);
         _root.AddChild(_col);
@@ -99,6 +122,8 @@ public sealed partial class ErrandDialog : CanvasLayer
         Sheet = Npc.NpcPeople.Of(giver);
         _index = 0;
         _info = false;
+        _chat = false;
+        _view = null;
         _statusText = "";
         _root.Visible = true;
         if (!_focused)
@@ -115,6 +140,7 @@ public sealed partial class ErrandDialog : CanvasLayer
     public void Close()
     {
         if (!_root.Visible) return;
+        if (_chat) LeaveChat(rebuild: false);
         _root.Visible = false;
         _giver = null;
         if (_focused)
@@ -127,6 +153,7 @@ public sealed partial class ErrandDialog : CanvasLayer
 
     public override void _Process(double delta)
     {
+        if (_root.Visible && _chat) Reveal(delta);
         if (!_root.Visible || GameClock.Now < _nextCheck) return;
         _nextCheck = GameClock.Now + 0.25;
         if (_giver is { } g && _me() is { } me && IsInstanceValid(me))
@@ -141,15 +168,24 @@ public sealed partial class ErrandDialog : CanvasLayer
         if (!_root.Visible) return;
         if (e is InputEventKey { Pressed: true, Echo: false } k)
         {
-            int n = k.Keycode switch { Key.Key1 => 1, Key.Key2 => 2, Key.Key3 => 3, _ => 0 };
+            int n = k.Keycode switch { Key.Key1 => 1, Key.Key2 => 2, Key.Key3 => 3, Key.Key4 => 4, _ => 0 };
+            if (_chat)
+            {
+                // the answers, 1-3, once the line is all there; 0 or Esc back to the errands
+                if (n is >= 1 and <= 3) { PickAnswer(n - 1); Handled(); }
+                else if (k.Keycode is Key.Key0 or Key.Escape or Key.Backspace) { LeaveChat(); Handled(); }
+                return;
+            }
             if (n > 0 && n <= _choices.Count) { _choices[n - 1].EmitSignal(BaseButton.SignalName.Pressed); Handled(); }
+            else if (k.Keycode == Key.C && _chatReady) { EnterChat(); Handled(); }
             else if (k.Keycode == Key.Escape) { Close(); Handled(); }
             else if (k.Keycode == Key.Left) { Step(-1); Handled(); }
             else if (k.Keycode == Key.Right) { Step(1); Handled(); }
         }
         else if (e is InputEventJoypadButton { Pressed: true } j)
         {
-            if (j.ButtonIndex == JoyButton.B) { Close(); Handled(); }
+            if (j.ButtonIndex == JoyButton.B) { if (_chat) LeaveChat(); else Close(); Handled(); }
+            else if (_chat) return;
             else if (j.ButtonIndex == JoyButton.LeftShoulder) { Step(-1); Handled(); }
             else if (j.ButtonIndex == JoyButton.RightShoulder) { Step(1); Handled(); }
         }
@@ -178,6 +214,8 @@ public sealed partial class ErrandDialog : CanvasLayer
             if (c != _status) c.QueueFree();
         }
         _choices.Clear();
+        _lineLabel = null;
+        if (_chat && _giver is { } talking) { BuildChat(talking); return; }
         if (_giver is not { } g || ErrandService.Instance is not { } svc || AdventureService.Instance?.Mine is not { } mine) return;
         var errands = mine.Get(ErrandsProgress.Section);
         int level = errands.Level(g.Canton);
@@ -218,17 +256,183 @@ public sealed partial class ErrandDialog : CanvasLayer
         }
 
         Choice(_info ? "2  Back" : "2  What's on around here?", false, () => { _info = !_info; Rebuild(); });
-        Choice($"3  {GiverNames.Farewell(g.Canton, g.Id)}", false, Close);
+        _chatReady = NpcTalk.Instance != null;
+        if (_chatReady) Choice("3  Chat", false, EnterChat);
+        Choice($"{_choices.Count + 1}  {GiverNames.Farewell(g.Canton, g.Id)}", false, Close);
         _status.Text = _statusText;
         _col.AddChild(_status);
+        _col.AddChild(UiKit.Text(InputHints.Format(_chatReady ? "C chats  ·  {ui_cancel} leaves" : "{ui_cancel} leaves"), UiTheme.FontSmall, UiTheme.TextDim));
         // the primary choice first on the pad
         (_choices.FirstOrDefault(b => !b.Disabled) ?? _choices[0]).GrabFocus();
     }
 
+    // ---- the conversation (#2345) ----------------------------------------------------------------------------
+
+    private void EnterChat()
+    {
+        if (_giver is not { } g || NpcTalk.Instance is not { } talk) return;
+        _chat = true;
+        _view = null;
+        _statusText = "";
+        _lineFull = "";
+        _revealDone = false;
+        talk.TurnShown += OnTurn;
+        talk.LineStreaming += OnStreaming;
+        talk.Ended += OnEnded;
+        talk.Refused += OnChatRefused;
+        talk.OpenChat(g.Id);
+        Rebuild();
+    }
+
+    private void Unhook()
+    {
+        if (NpcTalk.Instance is not { } talk) return;
+        talk.TurnShown -= OnTurn;
+        talk.LineStreaming -= OnStreaming;
+        talk.Ended -= OnEnded;
+        talk.Refused -= OnChatRefused;
+    }
+
+    /// <summary>Back to the errands; the giver keeps what it remembers.</summary>
+    private void LeaveChat(bool rebuild = true)
+    {
+        if (!_chat) return;
+        _chat = false;
+        _view = null;
+        Unhook();
+        NpcTalk.Instance?.LeaveChat();
+        if (rebuild) Rebuild();
+    }
+
+    private void OnTurn(TalkView v)
+    {
+        if (!_chat || _giver?.Id != v.NpcId) return;
+        _view = v;
+        _statusText = "";
+        SetLine(v.Turn.Line, restart: _lineFull.Length == 0 || !v.Turn.Line.StartsWith(_lineFull, StringComparison.Ordinal));
+        Rebuild();
+    }
+
+    /// <summary>Words of the line as a model on this PC writes them: shown as they come.</summary>
+    private void OnStreaming(string npc, int turn, string text)
+    {
+        if (!_chat || _giver?.Id != npc || _view != null) return;
+        SetLine(text, restart: false);
+        if (_lineLabel != null) { _lineLabel.Text = text; _shownWords = -1; }
+        else Rebuild();
+    }
+
+    private void OnEnded(string npc)
+    {
+        if (!_chat || _giver?.Id != npc) return;
+        _chat = false;
+        _view = null;
+        Unhook();
+        _statusText = "";
+        Rebuild();
+    }
+
+    private void OnChatRefused(string why)
+    {
+        _statusText = why;
+        _status.Text = why;
+        // an answer that was not taken: the question stays, the player may pick again
+        if (_chat && _view != null && !_revealDone) { _revealed = 999; }
+    }
+
+    private void SetLine(string line, bool restart)
+    {
+        _lineFull = line;
+        var ends = new List<int>();
+        for (int i = 0; i < line.Length; i++)
+            if (line[i] != ' ' && (i + 1 == line.Length || line[i + 1] == ' ')) ends.Add(i + 1);
+        _wordEnds = ends.ToArray();
+        if (restart) { _revealed = 0; _revealDone = false; }
+        _shownWords = -1;
+    }
+
+    private bool PickAnswer(int i)
+    {
+        if (!_chat || _view is not { } v || !_revealDone || i is < 0 or > 2 || NpcTalk.Instance is not { } talk) return false;
+        // the next line comes: the giver "thinks" meanwhile
+        _view = null;
+        _lineFull = "";
+        _revealDone = false;
+        _statusText = "";
+        Rebuild();
+        talk.AnswerChat(i);
+        return true;
+    }
+
+    private void BuildChat(Giver g)
+    {
+        var head = UiKit.HBox(10);
+        var name = UiKit.Text(GiverNames.For(g.Id, g.Kind, g.Canton), UiTheme.FontBody, UiTheme.Text, bold: true);
+        name.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        head.AddChild(name);
+        head.AddChild(UiKit.Text($"{Sheet?.Age} · {Sheet?.Job}", UiTheme.FontSmall, UiTheme.TextDim));
+        _col.AddChild(head);
+        if (_view is { } v)
+        {
+            _lineLabel = UiKit.Text(_lineFull, UiTheme.FontBody, UiTheme.Text, wrap: true);
+            _col.AddChild(UiKit.Card(_lineLabel, 0.45f));
+            // the question and the answers wait until the line is read
+            _col.AddChild(UiKit.Text(v.Turn.Question, UiTheme.FontSmall, UiTheme.Amber, wrap: true));
+            for (int i = 0; i < v.Turn.Options.Count; i++)
+            {
+                int pick = i;
+                var b = Choice($"{i + 1}  {v.Turn.Options[i]}", i == 0, () => PickAnswer(pick));
+                b.Disabled = !_revealDone;
+            }
+        }
+        else
+        {
+            // nothing has arrived yet: a short "hmm" (the line is typed in as it comes when this PC's own model writes it)
+            _lineLabel = UiKit.Text(_lineFull.Length > 0 ? _lineFull : Hmm(), UiTheme.FontBody, _lineFull.Length > 0 ? UiTheme.Text : UiTheme.TextDim, wrap: true);
+            _col.AddChild(UiKit.Card(_lineLabel, 0.45f));
+        }
+        Choice("0  Back to the errands", false, () => LeaveChat());
+        _status.Text = _statusText;
+        _col.AddChild(_status);
+        _col.AddChild(UiKit.Text(InputHints.Format(_view != null ? "1-3 answer  ·  {ui_cancel} back to the errands" : "{ui_cancel} back to the errands"), UiTheme.FontSmall, UiTheme.TextDim));
+        _shownWords = -1;
+        if (_view != null && _revealDone) (_choices.FirstOrDefault(b => !b.Disabled) ?? _choices[0]).GrabFocus();
+        else _choices[^1].GrabFocus();
+    }
+
+    private string Hmm() => (_hmmStep % 3) switch { 0 => "Hmm.", 1 => "Hmm..", _ => "Hmm..." };
+
+    /// <summary>Writes the line word by word; changes the label only when a new word appears. The answers open when it is all there.</summary>
+    private void Reveal(double delta)
+    {
+        if (_view == null)
+        {
+            // "hmm" with its dots, changing a few times a second at most
+            if (_lineFull.Length == 0 && _lineLabel != null && GameClock.Now >= _hmmAt)
+            {
+                _hmmAt = GameClock.Now + 0.45;
+                _hmmStep++;
+                _lineLabel.Text = Hmm();
+            }
+            return;
+        }
+        if (_lineLabel == null || _revealDone) return;
+        _revealed += (float)delta * 18f;   // words a second
+        int words = Math.Min(_wordEnds.Length, (int)_revealed);
+        if (words != _shownWords)
+        {
+            _shownWords = words;
+            _lineLabel.VisibleCharacters = words >= _wordEnds.Length ? -1 : words == 0 ? 0 : _wordEnds[words - 1];
+        }
+        if (words < _wordEnds.Length) return;
+        _revealDone = true;
+        foreach (var b in _choices) b.Disabled = false;
+        if (_choices.Count > 0) _choices[0].GrabFocus();
+    }
+
     private Button Choice(string text, bool primary, Action pressed)
     {
-        var b = UiKit.Button(text, primary);
-        b.Alignment = HorizontalAlignment.Left;
+        var b = UiKit.Answer(text, primary);
         b.Pressed += () => pressed();
         _col.AddChild(b);
         _choices.Add(b);

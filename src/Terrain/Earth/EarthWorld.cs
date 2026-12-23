@@ -148,6 +148,15 @@ public sealed partial class EarthWorld : Node3D, IOriginContainer, IOriginShiftA
         Reread($"{changed.Count} leaves changed ({Store.RemoteCount} from the server)");
     }
 
+    /// <summary>What the game builds itself on some leaves changed (the airports' terminals were read, #2579): read and made again, their ground too. Main thread.</summary>
+    public void Redress(IReadOnlyCollection<CubeKey> leaves)
+    {
+        if (leaves.Count == 0) return;
+        Store.Forget(leaves);
+        Leaves.Refresh(leaves);
+        Reread($"{leaves.Count} leaves dressed again");
+    }
+
     /// <summary>Ticks whenever a leaf is drawn, rebuilt or dropped (<see cref="IWorldGround.Version"/>, #2031).</summary>
     public int GroundVersion { get; private set; }
 

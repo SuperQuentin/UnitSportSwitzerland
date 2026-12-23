@@ -117,6 +117,12 @@ public partial class ReverbZones : Node
         if (space == null) return;
 
         var head = l.GlobalPosition;
+        // an airport terminal stands in place (#2579), its halls too wide for the rays below
+        if (Airports.Terminal.AirportTerminals.Inside(head))
+        {
+            Set("hall", 0.8f, 0.5f, 0.24f, 22f);
+            return;
+        }
         // sideways in the horizontal plane of the listener's heading; a world axis would make the
         // verdict change as the player turns in a tunnel
         var fwd = -l.GlobalTransform.Basis.Z; fwd.Y = 0;

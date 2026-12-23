@@ -184,6 +184,8 @@ public partial class ClientWorld : Node3D, IOriginContainer
         (() => Has("--cdtable"), () => Verdict("cdtable", Audio.Cd.CdTable.Run(CmdArgs.Value("--cdtable")))),
         // a real song's vocal separated both ways, written to test_output/vocal (#1153)
         (() => Has("--vocalstem"), () => Verdict("vocalstem", Audio.Cd.CdBurner.VocalStemProbe(CmdArgs.Value("--vocalstem")))),
+        // a song's words transcribed and scored into test_output/lyrics, or fixed sentences scored (#2552)
+        (() => Has("--lyrictable"), () => Verdict("lyrictable", Audio.Cd.Lyrics.LyricTable.Run(CmdArgs.Value("--lyrictable")))),
         // a VR player's hands packed into the pose and back (#439)
         (() => Has("--vrposecheck"), () => Verdict("vrposecheck", Player.FootPlayer.VrPoseSelfCheck())),
 #if PLAYTEST
@@ -668,7 +670,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         if (Systems.On(Systems.Audio))
         {
             // the listener is the local body's head, not the camera (#375)
-            AddChild(new Audio.Ears(() => LocalPlayer));
+            AddChild(new Audio.Ears(() => Adventure.Story.StoryCutscenePlayer.Hears ? null : LocalPlayer));   // a cutscene is heard from its camera (#2622)
             AddChild(new Audio.ReverbZones(EarNode, () => LocalPlayer?.Indoors == true, chunksForAudio)
                 { Name = "ReverbZones" });
             _ambience = new Audio.Ambience(chunksForAudio, EarNode)
@@ -722,6 +724,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         Interiors.Games.TableGames.Create(this);   // pool, darts, table football, the arcade's games (#1324, #1326)
         Interiors.BowlingLanes.Create(this);   // every bowling centre's games, shown on its lanes (#1323)
         Net.ClockSync.Create(this);
+        Airports.Flights.AirportFlights.Create(this, server: false);   // the airports' flights (#2581)
         // group rides on the home trainer (#1467): the open ones, the one joined, its standings
         Trainer.GroupRides.Create(this).Said += Toast;
         // live stations in cars (#179): offline this machine tunes them itself
@@ -745,7 +748,29 @@ public partial class ClientWorld : Node3D, IOriginContainer
         AddChild(new World.Steamers.SteamerSigns());
         // jetskis and speedboats along the harbour jetties (#383): likewise
         // A320s with airstairs, the AN-124 and the freighter at the airports' stands (#422), put back a while after they are taken
-        if (Systems.On(Systems.Airports)) AddChild(new World.AirportStands(Ground!));
+        if (Systems.On(Systems.Airports))
+        {
+            // (before the parked ones: where there are flights those have the stands, #2606)
+            if (Airports.Traffic.AirTraffic.Requested)
+                Airports.Traffic.AirTraffic.Create(this, Ground!, () => GetTree().GetNodesInGroup(Player.FootPlayer.Group).OfType<Player.FootPlayer>(), server: false);
+            AddChild(new World.AirportStands(Ground!));
+        }
+        // the airports, round the camera, this player and the bots this copy runs: their terminals (#2579), and the airfields' paint, lights and signs (#2607)
+        if (Systems.On(Systems.Airports) && _earth is { } airportEarth)
+        {
+            void Eyes(List<Vector3> eyes)
+            {
+                if (GetViewport()?.GetCamera3D() is { } camera) eyes.Add(camera.GlobalPosition);
+                if (LocalPlayer is { } me && IsInstanceValid(me)) eyes.Add(me.GlobalPosition);
+                if (Bots.BotDirector.Instance is { } bots) foreach (var b in bots.All) eyes.Add(b.Body.GlobalPosition);
+            }
+            AddChild(new Airports.Terminal.AirportTerminals(Ground!, origin, Eyes, solidOnly: false, changed: airportEarth.Redress));
+            AddChild(new Airports.Airfield.AirfieldLook(Ground!, origin, airportEarth.Leaves.HeightsOf, Eyes, solidOnly: false));
+        }
+        if (Systems.On(Systems.Airports)) AddChild(new Airports.People.AirportPeople());   // their passengers and staff (#2609)
+        if (Systems.On(Systems.Airports) && _earth != null) AddChild(new Airports.Landside.AirportLandside(Ground!, origin, drawn: true, _earth.Leaves.RoadsOf));   // their kerbs, walks and signs (#2633)
+        // their boards, signs and speakers (#2608)
+        if (Systems.On(Systems.Airports)) AddChild(new Airports.Info.AirportInfoNode());
         // the Moon colonies' airlocks online: the server owns their cycles (#2000), at World/ColonyDoors on every peer
         AddChild(new World.Moon.ColonyDoors());
         if (World.EggProbe.Mode() is { } eggMode) AddChild(new World.EggProbe(eggMode, () => LocalPlayer, _chunks, origin));
@@ -942,6 +967,8 @@ public partial class ClientWorld : Node3D, IOriginContainer
             AddChild(new World.Fun.FunBackdrop(origin, environment));
             AddChild(new World.Fun.FunRings(origin, () => LocalPlayer));
         }
+        // its coaster (#2585), on the course itself too (a check's fixture:fun)
+        if (Systems.On(Systems.Coasters) && Systems.FixtureCourse == "fun") AddChild(World.Coasters.CoasterRide.InFunWorld(origin, draw: true));
 
         // cars on the roads and trains on the railway, around wherever the view is
         if (!Systems.On(Systems.Trains)) GameSettings.Current.Trains = false;   // this run only: not committed
@@ -1316,6 +1343,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         if (Player.ChairProbe.Requested) AddChild(new Player.ChairProbe(() => LocalPlayer));
         if (Concert.ConcertDeskProbe.Requested) AddChild(new Concert.ConcertDeskProbe(() => LocalPlayer));
         if (Concert.ConcertHardProbe.Requested) AddChild(new Concert.ConcertHardProbe(() => LocalPlayer));
+        if (Concert.ConcertEmojiProbe.Requested) AddChild(new Concert.ConcertEmojiProbe(() => LocalPlayer));
         if (Concert.ConcertDanceProbe.Requested) AddChild(new Concert.ConcertDanceProbe(() => LocalPlayer));
         if (Concert.ConcertStageProbe.Requested) AddChild(new Concert.ConcertStageProbe(() => LocalPlayer));
         if (Concert.ConcertCamProbe.Requested) AddChild(new Concert.ConcertCamProbe(() => LocalPlayer, () => GetNodeOrNull<ChatManager>(ChatManager.NodeName)));
@@ -1360,6 +1388,10 @@ public partial class ClientWorld : Node3D, IOriginContainer
         if (Player.HoldCheck.Requested) AddChild(new Player.HoldCheck(() => LocalPlayer));
         if (Player.AirstairsCheck.Requested) AddChild(new Player.AirstairsCheck(() => LocalPlayer));
         if (World.AirportCheck.Requested) AddChild(new World.AirportCheck(() => LocalPlayer));
+        if (Airports.Traffic.AirTrafficShots.Requested) AddChild(new Airports.Traffic.AirTrafficShots(() => LocalPlayer));
+        if (Airports.Traffic.AirTrafficCheck.Role is { } airRole and not "server") AddChild(new Airports.Traffic.AirTrafficCheck(airRole, () => LocalPlayer));
+        if (Airports.Airfield.AirfieldCheck.Requested) AddChild(new Airports.Airfield.AirfieldCheck(() => LocalPlayer, () => Ground));
+        if (World.AirportSitesCheck.Requested) AddChild(new World.AirportSitesCheck());   // #2580
 
         // The inventory is this machine's, not the player node's: it outlives a respawn or a
         // reconnect, and the player it acts on is resolved per frame like the picker's. One save per
@@ -1499,6 +1531,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         if (Concert.ConcertNetProbe.Role != null) AddChild(new Concert.ConcertNetProbe(items));
         if (Concert.SingNetProbe.Role != null) AddChild(new Concert.SingNetProbe(items));
         if (Concert.ConcertSongProbe.Role != null || Concert.ConcertSongProbe.Requested) AddChild(new Concert.ConcertSongProbe(items, () => LocalPlayer));   // #2126
+        if (Audio.Cd.Lyrics.LyricNetProbe.Role != null) AddChild(new Audio.Cd.Lyrics.LyricNetProbe(items));   // #2552
         if (Phone.PhoneNetProbe.Role != null) AddChild(new Phone.PhoneNetProbe(items));
         if (Player.FightNetProbe.Role != null) AddChild(new Player.FightNetProbe(items));
         if (Combat.SchwingNetProbe.Role != null) AddChild(new Combat.SchwingNetProbe(items));
@@ -1510,8 +1543,14 @@ public partial class ClientWorld : Node3D, IOriginContainer
         if (Items.SwissNetProbe.Role != null) AddChild(new Items.SwissNetProbe(items));
         if (Items.Fishing.FishNetProbe.Role != null) AddChild(new Items.Fishing.FishNetProbe(items));
         if (World.ClockNetProbe.Role != null) AddChild(new World.ClockNetProbe(items));
+        if (Airports.Flights.FlightsBoardLog.Requested) AddChild(new Airports.Flights.FlightsBoardLog { Name = "FlightsBoardLog" });   // #2581
+        if (Airports.Info.InfoBoardLog.Requested) AddChild(new Airports.Info.InfoBoardLog { Name = "InfoBoardLog" });   // #2608
+        if (Airports.Flights.FlightsNetProbe.Role != null) AddChild(new Airports.Flights.FlightsNetProbe(items));
         if (World.LocalTimeNetProbe.Role != null) AddChild(new World.LocalTimeNetProbe(items));   // #1801
         if (World.Ropeways.LiftNetProbe.Role != null) AddChild(new World.Ropeways.LiftNetProbe(items));
+        if (World.Coasters.CoasterProbe.Requested) AddChild(new World.Coasters.CoasterProbe(items));   // #2585
+        if (Airports.Terminal.TerminalNetProbe.Role != null) AddChild(new Airports.Terminal.TerminalNetProbe(items));
+        if (Airports.Landside.LandsideNetProbe.Role != null) AddChild(new Airports.Landside.LandsideNetProbe(items));
         if (SpeedNetProbe.Role != null) AddChild(new SpeedNetProbe(items));
         if (AutoUpdateNetProbe.Role != null) AddChild(new AutoUpdateNetProbe(items));
         if (Net.SleeperProbe.Role != null) AddChild(new Net.SleeperProbe(items));
@@ -3068,6 +3107,9 @@ public partial class ClientWorld : Node3D, IOriginContainer
             }
             else if (p.LiftStationInteraction() is { } take)
                 yield return (PlayerInput.InteractMount, take.Text);
+            // a coaster (#2585): its train on the platform, getting out of it again
+            else if (p.CoasterInteraction() is { } coaster)
+                yield return (PlayerInput.InteractMount, coaster.Text);
             // a bus door's button in reach, inside or out (#162)
             if (p.DoorButtonInteraction() is { } button)
                 yield return (PlayerInput.InteractMount, button.Text);
@@ -3286,7 +3328,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
             var shown = XR.XrSession.Anchor ?? GetViewport().GetCamera3D();
             return new TouchState(shown == _spectator ? TouchMode.Spectator : TouchMode.Passenger, TouchFlags.None);
         }
-        if (p.Lift != null || p.Host != null) return new TouchState(TouchMode.Passenger, TouchFlags.None);
+        if (p.Lift != null || p.Host != null || p.CoasterSeat != 0) return new TouchState(TouchMode.Passenger, TouchFlags.None);
         if (p.CraneWorking) return new TouchState(TouchMode.Crane, TouchFlags.None);
         var flags = TouchFlags.None;
         if (!p.Aboard && p.Vehicle is { } ride)

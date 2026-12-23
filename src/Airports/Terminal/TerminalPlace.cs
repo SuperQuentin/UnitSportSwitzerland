@@ -1,0 +1,150 @@
+using Godot;
+using UnitSport.Terrain.Format;
+using UnitSport.Terrain.Format.Airports;
+
+namespace UnitSport.Airports.Terminal;
+
+/// <summary>
+/// A terminal of an airport's network (#2580) as the planner reads it, and where it stands on the Earth: the plan's frame is the
+/// plane touching the Earth in the middle of its outline, x east and z south, its floor at 0.
+/// </summary>
+public sealed class TerminalPlace
+{
+    public required AirportSite Site { get; init; }
+    public required SiteTerminal Terminal { get; init; }
+    public required TerminalInput Input { get; init; }
+    public required EnuFrame Frame { get; init; }
+    /// <summary>The outline in <see cref="Frame"/>, and its furthest corner from the middle, metres.</summary>
+    public required Region Outline { get; init; }
+    public required float Radius { get; init; }
+    /// <summary>The ground floor, ellipsoidal metres.</summary>
+    public required double Floor { get; init; }
+
+    public string Key => Input.Key;
+
+    /// <summary>
+    /// Where a finished plan stands in <see cref="Frame"/>: the planner turns every terminal to have its street on one side, and
+    /// gives the turn back in <see cref="TerminalPlan.Frame"/>.
+    /// </summary>
+    public static Transform3D Stand(TerminalPlan plan)
+    {
+        var (o, x, z) = (plan.Frame.Origin, plan.Frame.AxisX, plan.Frame.AxisZ);
+        return new Transform3D(new Basis(new Vector3(x.X, 0, x.Y), Vector3.Up, new Vector3(z.X, 0, z.Y)), new Vector3(o.X, 0, o.Y));
+    }
+
+    /// <summary>A point of the airport's plan in the terminal's.</summary>
+    public Vector2 In(SitePoint p) => In(Frame, Site, p);
+
+    private static Vector2 In(EnuFrame frame, AirportSite site, SitePoint p)
+    {
+        var (x, _, z) = frame.ToLocal(site.ToGeo(p).ToEcef());
+        // to the millimetre: the projection's last bits are the platform's, and every peer plans from the same numbers (PlanMath)
+        return new Vector2((float)Math.Round(x, 3), (float)Math.Round(z, 3));
+    }
+
+    /// <summary>
+    /// Every terminal of an airport whose ground is known. Stands go to the terminal they touch; remote ones, boarded by bus, to
+    /// the nearest with a street. A terminal without a kerb where another has one is reached only from airside: a satellite.
+    /// </summary>
+    public static List<TerminalPlace> Of(AirportSite site)
+    {
+        var all = new List<TerminalPlace>();
+        var known = site.Terminals.Where(t => t.Outline.Outer.Count >= 3 && double.IsFinite(t.Base)).OrderBy(t => t.Id, StringComparer.Ordinal).ToList();
+        if (known.Count == 0) return all;
+        var kerbs = site.Landside.Kerbs.Where(k => k.Line.Count > 1).ToLookup(k => k.Terminal);
+        bool Street(SiteTerminal t) => kerbs.Contains(t.Id);
+        var mains = known.Where(Street).ToList();
+        if (mains.Count == 0) mains.Add(known.MaxBy(t => Math.Abs(Area(t.Outline.Outer)))!);
+
+        // positions painted over one another are one stand: the largest
+        var stands = new List<SiteStand>();
+        foreach (var s in site.Stands.Where(s => s.Use == ApronUse.Passenger).OrderByDescending(s => s.Size).ThenBy(s => s.Id, StringComparer.Ordinal))
+            if (!stands.Any(o => o.Excludes?.Contains(s.Id) == true || s.Excludes?.Contains(o.Id) == true)) stands.Add(s);
+        stands.Sort((a, b) => string.CompareOrdinal(a.Id, b.Id));
+
+        foreach (var t in known)
+        {
+            var middle = Middle(t.Outline.Outer);
+            var geo = site.ToGeo(middle, t.Base);
+            var frame = new EnuFrame(new Geodetic(geo.Lat, geo.Lon, geo.H));
+            Vector2 P(SitePoint p) => In(frame, site, p);
+            var outline = t.Outline.Outer.Select(P).ToList();
+            var holes = t.Outline.Holes.Where(h => h.Count >= 3).Select(h => (IReadOnlyList<Vector2>)h.Select(P).ToList()).ToList();
+            bool main = mains.Contains(t);
+            var served = new List<TerminalStand>();
+            foreach (var s in stands)
+            {
+                bool contact = s.Kind == StandKind.Contact && s.Terminal != null;
+                var home = contact ? s.Terminal : mains.MinBy(m => Middle(m.Outline.Outer).DistanceTo(s.At))!.Id;
+                if (home != t.Id) continue;
+                var gate = site.Gates.FirstOrDefault(g => g.Stand == s.Id);
+                var bridge = site.JetBridges.FirstOrDefault(b => b.Stand == s.Id);
+                var door = !contact ? s.At : bridge?.Root ?? gate?.At ?? s.At;
+                served.Add(new TerminalStand(s.Id, P(door), Seats(s.Size), contact, gate is { Ref.Length: > 0 } ? gate.Ref : s.Ref.Length > 0 ? s.Ref : null));
+            }
+            var kerb = kerbs[t.Id].OrderBy(k => k.Layer).ThenByDescending(k => k.Line.Count).FirstOrDefault();
+            var station = site.Landside.Stops.Where(s => s.Kind is LandsideStopKind.Station or LandsideStopKind.StationEntrance)
+                .OrderBy(s => s.At.DistanceTo(middle)).FirstOrDefault(s => s.At.DistanceTo(middle) < 400);
+            var input = new TerminalInput
+            {
+                Key = $"{site.Code}-{t.Id}", Role = main ? TerminalRole.Main : TerminalRole.Satellite, Outline = outline, Holes = holes,
+                BaseY = 0, RoofY = (float)Math.Clamp(t.Height, 5, 45), Levels = t.IsInferred(nameof(SiteTerminal.Levels)) ? null : t.Levels,
+                Stands = served, Kerb = kerb == null ? null : P(Along(kerb.Line)), Station = station == null ? null : P(station.At),
+                Country = Country(site.Code), Pois = t.Pois.Select(p => Poi(p, P(p.At))).OfType<TerminalPoi>().ToList(),
+            };
+            all.Add(new TerminalPlace { Site = site, Terminal = t, Input = input, Frame = frame, Outline = new Region(outline, holes), Radius = outline.Max(p => p.Length()), Floor = geo.H });
+        }
+        return all;
+    }
+
+    /// <summary>
+    /// Whether an airport's network that came in takes the place of a different one known: the server's always that of this copy's
+    /// own, never the other way round, and of two of one origin the later.
+    /// </summary>
+    public static bool Replaces(bool served, int order, bool knownServed, int knownOrder) => served == knownServed ? order > knownOrder : served;
+
+    /// <summary>Seats of a usual aircraft of a size class.</summary>
+    public static int Seats(AircraftCode size) => size switch
+    {
+        AircraftCode.A => 9, AircraftCode.B => 50, AircraftCode.C => 164, AircraftCode.D => 220, AircraftCode.E => 300, _ => 480,
+    };
+
+    /// <summary>The border's rule by the country in the code: Canada and the United States have their own ICAO letters.</summary>
+    public static TerminalCountry Country(string icao) => icao.Length == 4 && icao[0] is 'C' or 'K' ? TerminalCountry.NorthAmerica : TerminalCountry.Schengen;
+
+    private static TerminalPoi? Poi(SitePoi p, Vector2 at)
+    {
+        ZoneKind? kind = p.Tag switch
+        {
+            "amenity=toilets" => ZoneKind.Toilets,
+            "amenity=restaurant" or "amenity=cafe" or "amenity=fast_food" or "amenity=bar" or "amenity=pub" or "amenity=food_court" => ZoneKind.Food,
+            "amenity=car_rental" => ZoneKind.CarRental,
+            _ => p.Tag.StartsWith("shop=", StringComparison.Ordinal) ? ZoneKind.Shop : null,
+        };
+        return kind is { } k ? new TerminalPoi(k, at, p.Name.Length > 0 ? p.Name : null, p.Levels.Count > 0 ? (float)p.Levels[0] : null) : null;
+    }
+
+    /// <summary>The middle of a ring's box: the plan's origin only has to be near.</summary>
+    private static SitePoint Middle(List<SitePoint> ring) => new((ring.Min(p => p.X) + ring.Max(p => p.X)) / 2, (ring.Min(p => p.Y) + ring.Max(p => p.Y)) / 2);
+
+    private static double Area(List<SitePoint> ring)
+    {
+        double a = 0;
+        for (int i = 0; i < ring.Count; i++) { var (p, q) = (ring[i], ring[(i + 1) % ring.Count]); a += p.X * q.Y - q.X * p.Y; }
+        return a / 2;
+    }
+
+    /// <summary>The point halfway along a line.</summary>
+    private static SitePoint Along(List<SitePoint> line)
+    {
+        double half = 0;
+        for (int i = 1; i < line.Count; i++) half += line[i].DistanceTo(line[i - 1]) / 2;
+        for (int i = 1; i < line.Count; i++)
+        {
+            double d = line[i].DistanceTo(line[i - 1]);
+            if (half <= d && d > 0) return line[i - 1] + (line[i] - line[i - 1]) * (half / d);
+            half -= d;
+        }
+        return line[^1];
+    }
+}

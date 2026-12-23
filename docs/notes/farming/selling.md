@@ -57,7 +57,7 @@ peer's own body position, not the claim). Only goods they buy; others: "takes on
   every second (`Settle`: finer tiles change the height after it is built). No road in the data (a
   fixture, the stand-in): on the point. Selling still goes by the yard's circle, not the office.
   Placed on the real map (`--buyercheck`): 20-39 m from each point, ground falling 0-0.3 m.
-- **Map marker**: the game has no in-world map (the title screen's is for terrain, the XR hand map
+- **Map marker**: the game has no in-world map (the title screen's is for terrain, the phone's hologram
   shows relief only), so the co-op panel lists the **three nearest buyers** with distance and compass
   point (`FarmBuyers.FromHere` from the camera, `FarmSales.HereLv95`): "Swissmill, Zürich: wheat,
   barley or maize +15 %, 23 km NE". Three, because the panel's orders box does not scroll. They are

@@ -2,6 +2,8 @@ using System.Collections.Generic;
 using System.Globalization;
 using Godot;
 using UnitSport.Avatar.Transit;
+using UnitSport.Cinema;
+using Key = UnitSport.Cinema.Key;
 
 namespace UnitSport.Trailer;
 

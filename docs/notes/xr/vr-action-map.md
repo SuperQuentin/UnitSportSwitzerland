@@ -103,7 +103,9 @@ in VR, **new** planned VR-native way. The work is tracked in #440 (prompts #435,
 | fishing rod: cast, strike, reel, wind in (#493) | hold LMB + let go, LMB, hold LMB, RMB / the same on RB, LB | ok: R trigger (hold, let go: cast; press: strike; hold: reel), L trigger winds in | gap: **flick the rod hand** to cast (release speed = distance), **crank the reel** with the left hand (R1, R4) |
 | bird_journal: the Journal (#1223: Quests, Birds, Fish and the Adventure plans' tabs; was the bird journal, #493) | J / quick menu › Journal, LB / RB tabs | ok: wrist menu › Journal, phone › Journal; tabs and buttons by pointer | keep |
 | quest: track / start / abandon (#1223) | buttons in the Journal / A on the button | ok: laser + trigger on the button | keep |
-| story mission (#2445): start, talk, choose, "Count this mission for you too?" | none new: a mission starts by walking into its next point; talks, choices and cutscenes are the dialogue and cutscene players' (steps 3-4 of #2393); the opt-in is an invite (F2 / Shift+F2, the pad's quick menu) | ok: walking; the invite in the wrist menu › Invites (laser) | keep; the dialogue's choices get their VR way with step 3 |
+| story mission (#2445): start, talk, choose, "Count this mission for you too?" | none new: a mission starts by walking into its next point; talks, choices and cutscenes are the dialogue and cutscene players' (steps 3-4 of #2393); the opt-in is an invite (F2 / Shift+F2, the pad's quick menu) | ok: walking; the invite in the wrist menu › Invites (laser) | keep |
+| story dialogue: go on, answer, skip (#2564) | E / Space / Enter or a click, 1-3 or arrows + Enter, Esc twice / Y or A, D-pad + A, B twice | ok: closing either hand or the right trigger goes on, laser + trigger on an answer or on Skip | keep |
+| story cutscene: skip (#2622) | hold E 0.8 s, or Esc twice / hold Y, or B twice / touch: the Skip button twice | ok: hold the left Y, or B twice (both through `XrPad`); the picture is a framed screen on the UI panel, the head is never moved | keep |
 | quest: hand over a delivery (#1223) | the Journal's Hand over button / A on it | ok: laser + trigger on the button | gap: `interact` (E / X) or a **grip** on the target's marker, once navigation draws markers (#1226) |
 | place: look out from a viewpoint / use a stamp post (#1224) | `interact_mount` E / Y within 3 m of the cross, telescope or stamp post (`PoiMarkers`) | ok: reach out and grip it (`TryInteract(byHand)`) | keep |
 | hold hands, rope up, let go (#1266) | hold E 0.5 s at a party member (tap stays the fight challenge), `/rope`; E with no target lets go | ok: hold Y; Y with no target | ok: the pad route through `XrPad` (hold Y); **gap**: gripping their hand (15 cm) and opening it to let go (`XrHandHold`) are not built |
@@ -114,6 +116,7 @@ in VR, **new** planned VR-native way. The work is tracked in #440 (prompts #435,
 | haul a roped partner (#1266) | hold E 2 s at the rope | hold Y | ok: the pad route (hold Y); **gap**: pulling the rope hand over hand |
 | talk to an errand giver (#1267) | E / Y within 3 m of the figure (a prompt "Talk to ...") | ok: Y, or reach out and grip toward the giver (`TryInteract(byHand)`) | keep |
 | errand dialogue: choose, next card, leave (#1267) | 1-3, Enter, Left / Right, Esc / D-pad, A, LB / RB, B | ok: laser + trigger on the panel, the pad's route | keep |
+| errand dialogue: Chat, answer, back to the errands (#2345) | C or 3 opens Chat; 1-3 answer; 0, Esc or Backspace back | ok: A on the focused answer, B back (then B leaves), the D-pad between them | ok: laser + trigger on the same panel's buttons | keep |
 | hand a delivery over at a giver (#1267) | E / Y, then "Hand over" in the dialogue (the Journal's button still works) | ok: Y, or the laser on the choice; **closes the gap** of "hand over a delivery" for givers | keep |
 | talk to a lost hiker (#1339) | E / Y within 3 m of the hiker (a prompt "Talk to the lost hiker"), then they follow | ok: Y, or reach out and grip (`TryInteract(byHand)`) | keep |
 | dig out an avalanche burial, beat out a forest fire (#1339) | hold G / X within 3 m of the spot or the burning cell (the prompt "Hold to dig out the person" / "beat out the flames"; `gather` is the one hold) | ok: hold X | **grip and pull** the snow, like gather |
@@ -133,6 +136,7 @@ in VR, **new** planned VR-native way. The work is tracked in #440 (prompts #435,
 | Steinstossen: hold the lift, let go on the meter's peak, press on the drum's beats, push | hold LMB / RB (`use_item`), release, LMB on each beat; the camera's pitch is the angle | new, pad route: the trigger / shoulder (`use_item`), the head or stick sets the pitch; gap: a real two-handed lift and push by hand speed (plan section 3) | keep; the real lift is a later target |
 | adventure map (#1224) | M (`teleport`) while adventuring / quick menu › Map; drag, wheel, click; left stick, LB / RB, A | ok: wrist menu › Map on the `XrUi` panel, ray drag and trigger (the shoulders do not zoom in VR) | keep |
 | the phone's Map app: large see-through map (#1826) | drag / wheel / click, arrows, `=` `-`, Home, `/` / D-pad, LB RB, A, X (drawer), B | keep: the glass list as before (the screen-space map is not in a headset; the hologram is #1827) | the list on the glass, taps |
+| the phone's Map app: the hologram relief (#1827): toggle, turn, zoom, pick, travel | H (`map_hologram`) or the bar's 3D; drag, wheel, click, arrows, `=` `-`, Home, Esc / pad Y; right stick turns and zooms, D-pad pans, LB RB, A picks then travels, X centres, B | new: the default map in VR, 20 cm over the held phone; the free hand's grip turns it, two hands zoom, the fingertip picks, the glass's Travel row goes; the glass's Hologram button toggles; wrist ring *3D map* | keep (headset check of the grab and the fingertip) |
 | Atlas (#1224) | J then Q / E, LB / RB to the Atlas tab; buttons | ok: wrist menu › Journal, laser + trigger | keep |
 | guide: the guiding gust (#1226) | N on foot / mounted (not in a bus, tipper, mixer, mini dumper: N is theirs) / quick menu › Guide | new: the open left hand held palm up 0.5 s (`XrRig.PalmUp`); wrist menu › Guide; a buzz on start | keep (headset check of the palm's sign) |
 | departure board at a travel sign (#1226) | E / Y within 4 m (`interact_mount`) | ok: a grip at the sign (`PoiMarkers.TryInteract` → `TravelSigns`), Y | keep |
@@ -156,6 +160,7 @@ in VR, **new** planned VR-native way. The work is tracked in #440 (prompts #435,
 | tuck_boost / trick / boost | Shift F Q / X RB LB | ok: X, grips | keep |
 | skis: stride (#899): a press of forward, never a hold; skates on the flat, steps off snow | tap W / tap RT or flick L stick ↑ | ok: a **pole push** (`XrRig.UpdateSki`, a pulse per push) | keep |
 | ski lift (#912): board at a bottom station, on foot or on skis; let go of a drag lift | E / the pad's interact | ok: a **grip** reaching out at the station (`XrHands`, on skis too) | keep |
+| coaster (#2585): take a seat on the platform; get out at the stop | E / the pad's interact | ok: a **grip** on the platform or in the seat (`XrHands`); the seat carries the head, stronger vignette | keep; a level-horizon comfort option if riders ask |
 | skis: hockey stop (#899): brake + turn pivots the skis across | S + A/D / LT + stick | ok: L trigger + head lean | keep |
 | skis and board: hop turn (#954): jump, then brake + turn in the air swings them across to stop | Space then S + A/D / A then LT + stick | ok: the pad's jump, then L trigger + head lean | keep |
 | skis: snowplough (#933): brake alone opens a V; slower than 5 m/s brake + turn too | S / LT | ok: L trigger | keep |
@@ -253,8 +258,8 @@ in VR, **new** planned VR-native way. The work is tracked in #440 (prompts #435,
 |---|---|---|---|
 | menu | Esc / Start | ok: Menu tap | keep |
 | accept an invite (#840) | tap F2 / Start › first entry | ok: Menu tap › first entry, wrist menu › Invites | keep |
-| teleport (place search, BR map) | M / — | ok: wrist menu (#437), hand-held map with point and pull (#439) | keep |
-| the place search's body (#2039) | Page Up / Page Down, the ‹ › buttons / LB / RB | ok: the ‹ › buttons with the ray, LB / RB through `XrPad`; the hand map steps on the body you are on | keep |
+| teleport (place search, BR map) | M / — | ok: wrist menu (#437); the phone's hologram (#1827, was #439's hand-held map): fingertip pick, the glass's Travel | keep |
+| the place search's body (#2039) | Page Up / Page Down, the ‹ › buttons / LB / RB | ok: the ‹ › buttons with the ray, LB / RB through `XrPad`; the hologram shows the Earth only | keep |
 | help / debug | F1 F9 / — | help: wrist menu (#437); debug: gap | debug in the wrist menu for admins |
 | traffic endpoints (#971) | debug menu (F9): mouse / — | gap, as the rest of the debug menu | with the debug menu |
 | playtest_panel (Debug `--playtest`, #751) | F10 / L3 + R3 | ok: both stick clicks (XrPad), the panel on the XrUi screen; typing to Claude: gap (no keyboard) | the laser key grid planned for the chat |

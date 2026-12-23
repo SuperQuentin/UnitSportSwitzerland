@@ -51,7 +51,8 @@ Run the cheapest tier that can catch the bug. Heavy tiers only when the change n
   `user://`'s `unitsport/test_window`) `GameSettings` never reads or writes `settings.json`; it starts from
   `GameSettings.TestProfile()` (code defaults, versioned with the repo; 6 rings, horizon off, detail Low,
   render scale 0.5, no AA, 256 px concert screens, no mirrors, 640x360), the same on every machine, and
-  the process runs below normal priority. A check that needs more says so on its command line (`--rings`,
+  the process runs below normal priority (a player's windowed game runs above it, Godot sets that: a stall of a
+  test run on a full PC may be no player's, `world/airport-terminals`). A check that needs more says so on its command line (`--rings`,
   `--horizon`, `--detail`, `--render-scale`, `--aa`, `--mirrors`), never by changing the profile.
   The calendar is pinned too: a test run is on `Calendar.TestDate` (Wed 2026-06-17, outside every
   occasion, #1501), so a season never breaks a check (Christmas snow under the tyres, Nov 2026). A check
@@ -147,6 +148,8 @@ row uses `--car 4` (BNR32, grip). `narrow` puts the AE86 out against the trunks 
   too (DEBUG asserts kept). Unoptimized, the signal test region took 175 s to build against 29 s, and the stage
   319 s against ~90 s (4,655 tests, 16 threads). A fixture several classes read is built once per run through a
   static `Lazy` (`TestRegionBuilds`), never an `IClassFixture` per class: seven classes built that region seven times.
+  Each region is ~150 MB in the temp folder; a killed run leaves its own behind, so a run first deletes those over 3 h old
+  (`TestRegionBuilds.DeleteLeftovers`, #2593). A new region prefix goes in its `RegionFolder` pattern.
   Profile with `dotnet test ... --logger "trx;LogFileName=x.trx"`: each test's start and end show what waits on what.
 
 ## Path-to-check map: `tools/lib/checkmap.txt`
@@ -180,6 +183,7 @@ row uses `--car 4` (BNR32, grip). `narrow` puts the AE86 out against the trunks 
 
 - Sourced by the runner, usable by any script: `guard_wait_ram <GB>`, `guard_lock`/`guard_unlock`,
   `guard_run <timeout_s> <log> cmd...`. Windows (Git Bash) and Linux.
+- **While a person plays a video game** `guard_lock` and `guard_run` wait for the gaming guard's room (`gaming-guard`, #2611).
 - **Auto lock (Dec 12 2026)**: a `guard_run` whose command names a Godot binary takes a heavy-run slot for
   its script (owner `$$`, shared by that script's sibling runs, freed when the script exits) unless one is
   held already (`guard_lock`, `GUARD_LOCK_HELD`) or `GUARD_AUTO_LOCK=0` (`tools/test.sh` sets it: it admits

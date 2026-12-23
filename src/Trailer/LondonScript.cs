@@ -4,6 +4,8 @@ using Godot;
 using UnitSport.Player;
 using static UnitSport.Trailer.TrailerScript;
 using UnitSport.Terrain.Format;
+using UnitSport.Cinema;
+using Key = UnitSport.Cinema.Key;
 
 namespace UnitSport.Trailer;
 

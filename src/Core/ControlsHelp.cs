@@ -92,6 +92,8 @@ public partial class ControlsHelp : CanvasLayer
             new("Gather stone, water, wood (hold)", PlayerInput.Gather),
             new("Journal: quests, birds, fish (tabs: Q / E)", PlayerInput.BirdJournal, Pad: "{quick_menu} (hold) › Journal; LB / RB for the tabs"),
             new("Talk to an errand giver (a figure at a post office, hut, station or landing): take the day's cards, hand cargo over", PlayerInput.InteractMount),
+            new("Story talk: go on (first the rest of the line). 1-3 answer, Esc / B twice skips to the next question", PlayerInput.InteractMount),
+            new("Story cutscene: skip (hold). Esc / B twice skips it too", PlayerInput.InteractMount),
             new("Character: your figure (on foot)", PlayerInput.CharacterMenu, Pad: "{quick_menu} (hold) › Character, or {menu} › Character"),
         }),
         ("Adventure: navigation and travel (#1226)", new Row[]
@@ -169,6 +171,7 @@ public partial class ControlsHelp : CanvasLayer
         {
             new("Quick menu: activities, invites, inventory, vehicles, map, emotes (hold, aim, let go)", PlayerInput.QuickMenu, Pad: "{quick_menu} (hold)"),
             new("Phone: take it out folded, again to open it on the last app, a third time to put it away; WASD walk, folded the mouse looks as ever, open it shows a cursor (click, swipe; hold the right button to look), arrows and Enter select, Esc / Backspace / mouse 4 goes back, hold Esc or sprint puts it away", PlayerInput.Phone, Pad: "{quick_menu} (hold) › Phone"),
+            new("Phone, Map app: the 3D hologram over the phone or the flat map; on it drag turns, the wheel zooms, a click picks a place (its card travels), arrows move, Home centres on you", PlayerInput.MapHologram, Pad: "{map_hologram}; right stick turns and zooms, A picks then travels, X centres"),
             new("Accept the invite on screen", PlayerInput.QuickMenu, Keys: "{quick_menu} (tap)", Pad: "{menu}, then A"),
             new("Decline the invite on screen", PlayerInput.InviteDecline, Pad: "{quick_menu} (hold) › Invites"),
         }),

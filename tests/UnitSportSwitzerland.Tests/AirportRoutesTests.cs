@@ -1,0 +1,163 @@
+using UnitSport.Airports.Landside;
+using UnitSport.Terrain.Format;
+using UnitSport.Terrain.Format.Airports;
+using Xunit;
+
+namespace UnitSport.Tests;
+
+/// <summary>The road signs to an airport (#2633): from the large roads to the kerb by signs alone.</summary>
+public class AirportRoutesTests
+{
+    private static SitePoint P(double x, double y) => new(x, y);
+
+    /// <summary>
+    /// A motorway (Y 0, eastbound and westbound) with an exit up to a main road (X 1000), a junction with a minor street on it, the airport's
+    /// road off it to the east at Y 900, a side street straight on where that road bends, and the kerb's one-way loop.
+    /// </summary>
+    private static (List<AccessRoad> Roads, List<AccessJunction> Junctions, SiteKerb Kerb) Town()
+    {
+        var roads = new List<AccessRoad>();
+        var junctions = new List<AccessJunction>();
+        const double r = 8;
+        void Road(RoadClass c, float w, int oneWay, params SitePoint[] line) => roads.Add(new AccessRoad(line, c, w, oneWay));
+        void Junction(double x, double y) => junctions.Add(new AccessJunction(P(x, y), r, 0));
+        // the motorway eastbound: it parts at 600
+        Road(RoadClass.Motorway, 11, 1, P(-2000, 0), P(-700, 0), P(0, 0));
+        Road(RoadClass.Motorway, 11, 1, P(0, 0), P(600, 0));
+        Road(RoadClass.Motorway, 11, 1, P(600, 0), P(3000, 0));
+        Road(RoadClass.Ramp, 6, 1, P(600, 0), P(700, -12), P(900, -60), P(1000 - r, -100));
+        Junction(1000, -100);
+        // the main road
+        Road(RoadClass.Major, 8, 0, P(1000, -1500), P(1000, -100 - r));
+        Road(RoadClass.Major, 8, 0, P(1000, -100 + r), P(1000, 400 - r));
+        Junction(1000, 400);
+        Road(RoadClass.Minor, 5, 0, P(1000 + r, 400), P(1400, 400));
+        Road(RoadClass.Major, 8, 0, P(1000, 400 + r), P(1000, 900 - r));
+        Junction(1000, 900);
+        Road(RoadClass.Major, 8, 0, P(1000, 900 + r), P(1000, 3000));
+        // the airport's road, in two tiles, then it turns north while a street goes straight on
+        Road(RoadClass.Road, 7, 0, P(1000 + r, 900), P(1200, 900));
+        Road(RoadClass.Road, 7, 0, P(1200.8, 900), P(1500 - r, 900));
+        Junction(1500, 900);
+        Road(RoadClass.Road, 6, 0, P(1500 + r, 900), P(1900, 900));
+        Road(RoadClass.Road, 7, 0, P(1500, 900 + r), P(1500, 1200 - r));
+        Junction(1500, 1200);
+        // the loop: in to the east, round by the terminal, back
+        Road(RoadClass.Road, 7, 1, P(1500 + r, 1200), P(1700, 1200), P(1700, 1300), P(1500, 1300), P(1500, 1200 + r));
+        return (roads, junctions, new SiteKerb { Line = [P(1690, 1300), P(1510, 1300)], Terminal = "t" });
+    }
+
+    [Fact]
+    public void The_signs_alone_lead_from_every_large_road_to_the_kerb()
+    {
+        var (roads, junctions, kerb) = Town();
+        var routes = new AccessRoutes(roads, junctions, kerb, []);
+        Assert.Empty(routes.Notes);
+        // off the motorway, and off the main road from either side
+        Assert.Contains(routes.Routes, r => r[0].X < 600 && r[0].Y == 0);
+        Assert.Contains(routes.Routes, r => r[0].Y > 900);
+        for (int i = 0; i < routes.Routes.Count; i++) Assert.Equal(0, routes.DriveBySigns(i));
+        Assert.Contains(routes.Signs, s => s is { Motorway: true, On: RoadClass.Motorway, Turn: RouteTurn.HalfRight });
+        Assert.Contains(routes.Signs, s => s is { On: RoadClass.Major, Turn: RouteTurn.Right });
+        Assert.Contains(routes.Signs, s => s is { On: RoadClass.Major, Turn: RouteTurn.Left });
+    }
+
+    /// <summary>The test airport: a one-way loop off the middle of a main road, with no junction paved.</summary>
+    [Fact]
+    public void A_road_that_ends_on_another_joins_it()
+    {
+        List<AccessRoad> roads = [new([P(-1200, 0), P(-200, 0)], RoadClass.Major, 8), new([P(-200, 0), P(800, 0)], RoadClass.Major, 8),
+            new([P(0, 1), P(0, 240), P(230, 240), P(230, 1)], RoadClass.Road, 6, 1)];
+        var routes = new AccessRoutes(roads, [], new SiteKerb { Line = [P(15, 240), P(215, 240)] }, []);
+        Assert.Equal(2, routes.Routes.Count);
+        for (int i = 0; i < 2; i++) Assert.Equal(0, routes.DriveBySigns(i));
+        Assert.Contains(routes.Signs, s => s.Turn == RouteTurn.Left);
+        Assert.Contains(routes.Signs, s => s.Turn == RouteTurn.Right);
+    }
+
+    /// <summary>The same with its loop open both ways and every road cut wherever a leaf ends, as the game has it: no way in turns back at a cut.</summary>
+    [Theory]
+    [InlineData(-700)]
+    [InlineData(-9)]
+    [InlineData(3)]
+    [InlineData(120)]
+    [InlineData(300)]
+    public void Roads_cut_at_the_edges_of_leaves_are_one_road(double at)
+    {
+        const double leaf = 610;
+        var roads = new List<AccessRoad>();
+        void Cut(RoadClass c, float w, params SitePoint[] line)
+        {
+            var piece = new List<SitePoint> { line[0] };
+            foreach (var (a, b) in line.Zip(line.Skip(1)))
+            {
+                var cuts = Enumerable.Range(-10, 21).Select(k => at + k * leaf).Where(x => a.X != b.X && x > Math.Min(a.X, b.X) + 0.5 && x < Math.Max(a.X, b.X) - 0.5).Order().ToList();
+                if (b.X < a.X) cuts.Reverse();
+                foreach (double x in cuts) { var p = a + (b - a) * ((x - a.X) / (b.X - a.X)); roads.Add(new([.. piece, p], c, w)); piece = [p]; }
+                piece.Add(b);
+            }
+            roads.Add(new(piece, c, w));
+        }
+        Cut(RoadClass.Major, 8, P(-1200, 0), P(800, 0));
+        Cut(RoadClass.Road, 6, P(0, 0), P(0, 240), P(230, 240), P(230, 0));
+        var routes = new AccessRoutes(roads, [], new SiteKerb { Line = [P(15, 240), P(215, 240)] }, []);
+        Assert.Equal(2, routes.Routes.Count);
+        for (int i = 0; i < 2; i++)
+        {
+            Assert.True(routes.DriveBySigns(i) == 0, $"lost at {routes.LostAt} from {routes.Routes[i][0]}");
+            Assert.True(SiteGeometry.Length(routes.Routes[i]) < 2000);
+        }
+    }
+
+    /// <summary>Past the airport's turning a block lets a driver come round again: that is no way in, and no sign says so.</summary>
+    [Fact]
+    public void Nobody_is_signed_the_way_round_a_block()
+    {
+        var (roads, junctions, kerb) = Town();
+        // north of the turning: a block to the west of the main road
+        roads.RemoveAll(r => r.Class == RoadClass.Major && r.Line[^1].Y == 3000);
+        roads.Add(new([P(1000, 908), P(1000, 1392)], RoadClass.Major, 8));
+        junctions.Add(new AccessJunction(P(1000, 1400), 8, 0));
+        roads.Add(new([P(1000, 1408), P(1000, 3000)], RoadClass.Major, 8));
+        roads.Add(new([P(992, 1400), P(600, 1400), P(600, 900), P(992, 900)], RoadClass.Road, 6));
+        var routes = new AccessRoutes(roads, junctions, kerb, []);
+        Assert.NotEmpty(routes.Routes);
+        Assert.DoesNotContain(routes.Routes, r => r.Any(p => p is { X: 600, Y: > 0 }));
+        for (int i = 0; i < routes.Routes.Count; i++) Assert.Equal(0, routes.DriveBySigns(i));
+    }
+
+    [Fact]
+    public void Without_its_signs_the_way_is_lost()
+    {
+        var (roads, junctions, kerb) = Town();
+        var routes = new AccessRoutes(roads, junctions, kerb, []);
+        routes.Signs.Clear();
+        Assert.All(Enumerable.Range(0, routes.Routes.Count), i => Assert.NotEqual(0, routes.DriveBySigns(i)));
+    }
+
+    [Fact]
+    public void Signs_stand_right_of_the_road_on_none_and_clear_of_others()
+    {
+        var (roads, junctions, kerb) = Town();
+        var other = new AccessRoutes(roads, junctions, kerb, []).Signs[0].At;
+        var routes = new AccessRoutes(roads, junctions, kerb, [other]);
+        foreach (var s in routes.Signs)
+        {
+            Assert.True(SiteGeometry.Cross(SitePoint.Dir(s.Drives), s.At - s.OnRoad) < 0, "right of the way driven");
+            Assert.All(roads, r => Assert.True(SiteGeometry.NearestOnLine(r.Line, s.At).Distance > r.Width / 2 + 0.5));
+            Assert.True(s.At.DistanceTo(other) >= 9);
+        }
+    }
+
+    [Fact]
+    public void One_way_streets_and_closed_roads_are_not_signed_the_wrong_way()
+    {
+        var (roads, junctions, kerb) = Town();
+        for (int i = 0; i < roads.Count; i++)
+            if (roads[i].Line[0].Y == 900 && roads[i].Class == RoadClass.Road && roads[i].Line[0].X < 1100) roads[i] = roads[i] with { Restricted = true };
+        var routes = new AccessRoutes(roads, junctions, kerb, []);
+        Assert.Empty(routes.Routes);
+        Assert.Empty(routes.Signs);
+        Assert.NotEmpty(routes.Notes);
+    }
+}

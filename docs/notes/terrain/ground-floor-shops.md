@@ -90,6 +90,38 @@ shopfront; an old town's blocks of flats showed blank ground floors.
 - `--why` gives each building's unit tally: planned, placed, runs off side, short, roofed, units with no run, and the
   refusal reasons.
 
+## Doors along a town's street fronts (S34, #2573)
+
+The audit's Carouge street ran 40 m of ground floor with no door or shop. swissBUILDINGS3D often draws a whole block as one
+solid, so one "building" can have hundreds of metres of street front. Units were planned only on the plan box's front (the
+main door's side), and a unit's door only on its one wall.
+
+- **A unit's wall in front of it** (`UnitForward` 3.5 m): the planner's units stop at the plan's rectangle, and a facade standing
+  up to 3.5 m in front of it is still the unit's wall (the rooms grow to it when fitted to the outline). Past 1.5 m (`UnitAhead`) it
+  must face a street or lane within `FacingM`. Before, a run more than 1.5 m in front of the unit was refused: Carouge's #208 had
+  its whole north front refused this way.
+- **Rows between two streets** (`Footprint.StreetBack`): a run along the plan's back half, open to the sky, with a street or lane
+  in front. Its units run through as one sales floor (no stockroom or WC at the back wall), and a unit reaching the back wall
+  gets a second street door there, showing the same shop (or venue). A deep block's back strip behind its stairwells is shops too.
+- **Side doors** (`SideDoorEvery` 15 m): in OldTown and CityCentre places, each unit takes a plain door along its other street
+  walls wherever no door on that wall is within 7.5 m. A unit is its sales floor's rectangle, so these doors open into the sales
+  floor; the glass stays on its front. They are placed after the venues take their unit doors, and only for a unit no
+  venue took: a restaurant's room plans its WCs and kitchen along its own walls (`--diningcheck`'s office lost its WCs to one).
+- **Glass on a low storey**: a unit's glass tops out a fascia under the next floor (`storey - FasciaH`, was `storey - 0.5`), and
+  a unit is glazed when that clears its door by `UnitTransom` (0.15 m, was 0.3). A 2.7-2.9 m storey (most of Carouge, about half
+  of the old towns' unit doors) had plain doors with no front. A venue's door keeps the old glass (`VenueTransom`: 0.3 m under the ceiling over 0.3 m of transom, a 2.9 m
+  storey): its guest room is walled off to its glazed front (#1292, `WallToSpan`), and on a low storey's narrow front the rest
+  became a room off the guest room's side wall, where its WCs go (`--diningcheck`'s office).
+- **A venue's front wins**: the doors of the new units beside a venue's door cut its glass short of `MinSpan`, and its front
+  went plain (Nyon's Comptoir de César lost its glass and its parasols). Once the venues take their doors, a venue whose glass was
+  cut short gets back the span its unit asked for, and the shop doors in it go: those units are reached through the one beside.
+- **Share**: a side street's share of shop ground floors is 0.9 in an old town (was 0.8) and 0.8 in a centre (was 0.6).
+- **Measure**: `--shopfrontsurvey` prints the doorless town fronts per tile: every wall run an OldTown or CityCentre street faces
+  within `FacingM`, sampled every 0.5 m, doorless where no door facing that way stands within 7.5 m (`DoorReach`). It splits them
+  by side (the main door's, its back, the ends) and by cause, lists the worst ten buildings with their shop rule, and counts the
+  plain unit doors. `--why E,N` also lists every building whose walls come within 25 m of the point, doors or not.
+- Plan version 46.
+
 ## Checks
 
 - `--shopfrontsurvey[,out] --chunks <dir> [--tiles E_N,...]` (`ShopFrontSurvey`): per tile the places, the fronts off and on,

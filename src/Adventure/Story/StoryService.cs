@@ -73,10 +73,14 @@ public partial class StoryService : Node
         public QuestState State = null!;
         public long Id;
         public readonly HashSet<long> Members = new();
-        /// <summary>The players who finished (or skipped) the current cutscene step.</summary>
+        /// <summary>The players who finished (or skipped) the cutscene on now.</summary>
         public readonly HashSet<long> CutDone = new();
-        public int CutStep = -1;
+        /// <summary>The cutscene on now (#2622); null on any other step.</summary>
+        public Showing? Show;
         public double OutsideSince = double.NaN;
+        /// <summary>The server's run of the talk on now (#2564), for this step and try; null when no scene is open.</summary>
+        public SceneRun? Run;
+        public (int Step, int Tries) RunAt;
     }
 
     private readonly Dictionary<long, Attempt> _byHost = new();
@@ -245,30 +249,34 @@ public partial class StoryService : Node
             case TalkStep talk:
                 if (!host) return Refuse(peer, "The host has this talk.");
                 // the one refusal worth playing the step again for: the client cues the talk again a little later
-                if (talk.At != null && !Near(peer, talk.At)) return RefuseStep(peer, missionId, step, $"Go and see {StoryRules.CastName(talk.Cast)}.");
+                if (talk.At != null && !Near(peer, talk.At)) return RefuseScene(a, step, $"Go and see {StoryRules.CastName(talk.Cast)}.");
                 // a cast member the mission placed: the host stands by it, where the server has it (a follower walked)
                 // (the client cues it only within TalkCueM of its copy; the escort's walker follows the host, so only a snap's reach)
                 if (talk.At == null && TalkReach(peer, talk.Cast) is var (cast, reach) && _adventure.PositionOf?.Invoke(peer) is { } me
                     && me.HorizontalDistanceTo(cast.WithAlt(me.Alt)) is var far && far > reach)
                 {
                     GD.Print($"[story] {talk.Cast} is {far:F1} m from the host, talks within {reach} m");
-                    return RefuseStep(peer, missionId, step, $"Go and see {StoryRules.CastName(talk.Cast)}.");
+                    return RefuseScene(a, step, $"Go and see {StoryRules.CastName(talk.Cast)}.");
                 }
+                // the scene the server followed: every question answered (the lines may be skipped)
+                if (!FinishScene(a, hp, talk)) return RefuseScene(a, step, $"{StoryRules.CastName(talk.Cast)} waits for your answer.");
+                ShutScene(a);
                 _adventure.Events.Raise(new Talked(peer, hp.Key, talk.Cast, talk.Scene));
                 return null;
             case ChoiceStep choice:
                 if (!host) return Refuse(peer, "The host decides.");
-                if (Array.IndexOf(choice.Options, option) < 0) return Refuse(peer, "Not one of the options.");
+                int picked = Array.IndexOf(choice.Options, option);
+                if (picked < 0) return Refuse(peer, "Not one of the options.");
+                // no scene open (a host without the dialogue): no panel to show the answer on, nor to close
+                if (Runs(a)) foreach (long m in a.Members) TellPicked(m, a, 0, picked);
+                ShutScene(a);
                 (a.State.Set ??= new Dictionary<string, string>(StringComparer.Ordinal))[choice.Flag] = option;
                 hp.Touch(QuestsProgress.Section);
                 GD.Print($"[story] {Short(hp.Key)} chose {choice.Flag} = {option} ({missionId})");
                 _adventure.Events.Raise(new Chose(peer, hp.Key, choice.Flag, option));
                 return null;
-            case CutsceneStep cut:
-                if (a.CutStep != step) { a.CutDone.Clear(); a.CutStep = step; }
-                a.CutDone.Add(peer);
-                if (CutsceneOver(a)) _adventure.Events.Raise(new CutsceneDone(a.Host, hp.Key, cut.Cutscene));
-                return null;
+            case CutsceneStep:
+                return CutSeen(peer, a);
             default:
                 return Refuse(peer, "That step is not done that way.");
         }
@@ -284,8 +292,9 @@ public partial class StoryService : Node
         var q = hp.Get(QuestsProgress.Section);
         if (!_adventure.Quests.Restart(q, a.Mission, Now)) return false;
         a.CutDone.Clear();
-        a.CutStep = -1;
+        a.Show = null;
         a.OutsideSince = double.NaN;
+        ShutScene(a);
         hp.Touch(QuestsProgress.Section);
         GD.Print($"[story] {Short(hp.Key)} failed {a.Mission}: {reason}; back to step {a.State.Step + 1}");
         FillPlayers(a);
@@ -454,9 +463,9 @@ public partial class StoryService : Node
             }
         }
         if (!Current(a)) return;
-        // a cutscene whose watchers all left: it ends for the ones still there
-        if (a.CutStep == a.State.Step && a.State.Step < def.Steps.Length && def.Steps[a.State.Step] is CutsceneStep cut && CutsceneOver(a))
-            _adventure.Events.Raise(new CutsceneDone(a.Host, hp.Key, cut.Cutscene));
+        // a cutscene: its start once everyone is ready, its end when the last one is done, has left, or it has run out
+        WatchCutscene(a);
+        if (!Current(a)) return;
         SyncMembers(a);
     }
 
@@ -486,6 +495,7 @@ public partial class StoryService : Node
             _toldWaiting.Remove(m);
             mq.Joined = Mirror(a);
             mp.Touch(QuestsProgress.Section);
+            CatchUp(m, a);
             Tell(m, $"You help {NameOf?.Invoke(a.Host) ?? "your friend"}: {def.Title}.");
             GD.Print($"[story] {Short(mp.Key)} joins {a.Mission} of {(_adventure.KeyOf(a.Host) is { } k ? Short(k) : "?")}");
         }
@@ -544,6 +554,7 @@ public partial class StoryService : Node
 
     private void Close(Attempt a)
     {
+        ShutScene(a);
         _closing.Clear();
         _closing.AddRange(a.Members);
         foreach (long m in _closing) Leave(a, m);
@@ -557,6 +568,7 @@ public partial class StoryService : Node
 
     private void Leave(Attempt a, long member)
     {
+        if (a.Run != null) SendScene(member, a, SceneShut, 0);
         a.Members.Remove(member);
         a.CutDone.Remove(member);
         _hostOf.Remove(member);
@@ -573,14 +585,6 @@ public partial class StoryService : Node
         _players.Clear();
         _players.Add(a.Host);
         _players.AddRange(a.Members);
-    }
-
-    private bool CutsceneOver(Attempt a)
-    {
-        if (!a.CutDone.Contains(a.Host) && _adventure.Progress(a.Host) != null) return false;
-        foreach (long m in a.Members)
-            if (!a.CutDone.Contains(m) && _adventure.Progress(m) != null) return false;
-        return true;
     }
 
     // ---- events: a helper's for its host's mission, and the end of a mission ----------------------------------
@@ -716,7 +720,9 @@ public partial class StoryService : Node
     [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
     private void StepRefused(string missionId, int step)
     {
-        if (_cued.Mission == missionId && _cued.Step == step) _cueAgain = GameClock.Now + CueRetry;
+        if (_cued.Mission != missionId || _cued.Step != step) return;
+        DropCue();
+        _cueAgain = GameClock.Now + CueRetry;
     }
 
     [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
