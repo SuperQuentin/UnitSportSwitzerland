@@ -218,8 +218,9 @@ public partial class ConcertService : Node
                     case "release": ServeCue(stadium, (int)CueKind.Section, -1, when); return "The song runs the sections again.";
                     case "fx":
                         // the screens' video effect (#2597), held until changed: it travels as a shot of an effect whose number is past the rig's groups
+                        if (parts.Length >= 3 && parts[2].Equals("list", StringComparison.OrdinalIgnoreCase))
+                            return "Screen effects: " + string.Join(", ", Enum.GetNames<ScreenEffect>().Skip(1)).ToLowerInvariant() + ", auto, off.";
                         if (parts.Length < 3 || ParseScreenFx(parts[2]) is not { } pick) return ScreenFxUsage;
-                        hc.ScreenFx = pick;
                         ServeCue(stadium, (int)CueKind.Fx, ScreenFxCue + pick, when);
                         return pick == ScreenFx.PickAuto ? "Screen effects: the music picks them."
                             : pick == ScreenFx.PickOff ? "Screen effects off: the clean picture." : $"Screen effect held: {(ScreenEffect)(pick - 1)}.";
@@ -254,6 +255,8 @@ public partial class ConcertService : Node
         SetRig(stadium, Array.Empty<byte>());   // a new set starts on its own rig
         SetSongs(stadium, null);                // and its own setlist from the top of the clock
         Announce(stadium);
+        // hosted again with the same seed, nobody builds the stage anew: the last held screen effect is taken off by name
+        ServeCue(stadium, (int)CueKind.Fx, ScreenFxCue + ScreenFx.PickAuto, ClockSync.ServerNow % 86400.0);
         var e = ConcertPlanner.Plan(StadiumCatalog.All[stadium], seed);
         return $"You host set {seed} at {e.Stadium.Name}: {e}";
     }
@@ -372,6 +375,7 @@ public partial class ConcertService : Node
     private void CamState(int stadium, int cam, float[] state)
     {
         if (!_server || state.Length > 16 || stadium < 0 || stadium >= StadiumCatalog.All.Length) return;
+        if (!Array.TrueForAll(state, float.IsFinite)) return;
         long sender = Multiplayer.GetRemoteSenderId();
         if (!_crew.TryGetValue((stadium, cam), out long op) || op != sender) return;
         var s = StadiumCatalog.All[stadium];
@@ -489,6 +493,8 @@ public partial class ConcertService : Node
             case CueKind.Music: h.Music = Math.Clamp(value, 0f, 1f); break;
             case CueKind.Camera: h.Camera = value < 0 ? -1 : Math.Clamp((int)value, 0, ConcertCameras.Names.Length - 1); break;
             case CueKind.Fx:
+                // a held screen effect is also kept, for who joins later
+                if (value >= ScreenFxCue) h.ScreenFx = Math.Min((int)value - ScreenFxCue, ScreenFx.Count);
                 // a shot of an effect: not state, a moment; every peer fires it at that instant
                 foreach (int peer in Peers()) RpcId(peer, MethodName.Fired, stadium, (int)value, at);
                 if (!Online) Fired(stadium, (int)value, at);

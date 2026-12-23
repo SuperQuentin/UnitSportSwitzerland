@@ -18,6 +18,7 @@ namespace UnitSport.Concert;
 /// the bytes A's controller sent, and get the blackout cue.</item>
 /// <item>Then A pulls a rig over MVR-xchange (#960, loopback) from a station of its own and commits
 /// ours back; B must get the pulled rig.</item>
+/// <item>C joins only then, and must get the set with its held screen effect (#2597).</item>
 /// </list>
 /// </summary>
 public partial class ConcertNetProbe : ChatProbe
@@ -36,7 +37,7 @@ public partial class ConcertNetProbe : ChatProbe
     {
         _role = Role ?? "A";
         if (!await Joined(150)) { await Finish(0); return; }
-        if (_role == "A") await RunA(); else await RunB();
+        if (_role == "A") await RunA(); else if (_role == "B") await RunB(); else await RunC();
         await Finish(2.0);
     }
 
@@ -111,6 +112,9 @@ public partial class ConcertNetProbe : ChatProbe
             if (!await Heard("B", "own ok", 30)) Fail("B never got the set's own rig back");
         }
         await Xchange();
+        // a third player joining now gets the effect still held (the script starts C on this line)
+        Expect(Svc?.ScreenPickOf(0) == ScreenFx.PickOf(ScreenEffect.Kaleidoscope), "late join: the screens' effect is still held");
+        if (!await Heard("C", "late ok", 120)) Fail("C never got the held screen effect");
         Chat?.Send("/concert release");
         Expect(await Until(() => Svc?.SeedFor(0) == null, 10), "released: tonight's show is back");
     }
@@ -159,6 +163,14 @@ public partial class ConcertNetProbe : ChatProbe
             Expect(ConcertMvrTool.Station == null && await Until(() => desk.Peers().All(p => !p.Joined), 10), "off: the game leaves the group");
         }
         finally { desk.Stop(); }
+    }
+
+    /// <summary>The late joiner: the set and its held screen effect were there before it came.</summary>
+    private async Task RunC()
+    {
+        Expect(await Until(() => Svc?.SeedFor(0) == Seed, 30), $"a late joiner gets the hosted set (seed {Svc?.SeedFor(0)})");
+        Expect(await Until(() => Svc?.ScreenPickOf(0) == ScreenFx.PickOf(ScreenEffect.Kaleidoscope), 30), $"and its held screen effect (pick {Svc?.ScreenPickOf(0)})");
+        Say("late ok");
     }
 
     private async Task RunB()
