@@ -149,9 +149,83 @@ public partial class EmoteWheelProbe : Node
         }
         await Wait(0.3);
         Check(me.DanceId == 0, "E stops the emote");
+        await WithThePhone(me, wheel);
 
         Log(_failed == 0 ? "RESULT: ok" : $"RESULT: FAIL {_failed}");
         GetTree().Quit(_failed == 0 ? 0 : 1);
+    }
+
+    /// <summary>The wheel over the phone's camera and a selfie (#2342), by its key and by the pad's: an emote one hand can do plays and the camera stays up, the others are refused.</summary>
+    private async Task WithThePhone(FootPlayer me, EmoteWheel wheel)
+    {
+        var phone = Phone.PhoneController.Instance!;
+        async Task For(double most, Func<bool> done) { for (double t = 0; t < most && !done(); t += 0.05) await Wait(0.05); }
+        me.DanceId = 0;
+        // folded: no emote, a face all the same
+        phone.TakeOut();
+        await For(3, () => me.PhoneState == FootPlayer.PhoneFoldedState);
+        await Wait(0.8);
+        await Hold(true, 0.05);
+        await Hold(false);
+        Check(me.DanceId == 0, "the phone folded in the hands: a tap plays nothing");
+        phone.Open(Phone.PhoneScreens.Page.Camera);
+        await For(4, () => me.PhoneState == FootPlayer.PhoneCameraState && phone.CameraApp);
+        await Wait(1.5);
+        Check(me.PhoneState == FootPlayer.PhoneCameraState, $"the camera is up ({me.PhoneState})");
+        Shot("dance/camera_hint.png");
+        var still = me.HandLocal!.Value.Origin;
+        await Hold(true);
+        Check(wheel.IsOpen && phone.CameraApp, "B opens the wheel over the camera");
+        await TurnTo(wheel, 0);
+        await Aim(0f);
+        Shot("dance/wheel_over_camera.png");
+        float zoom = phone.Screens.Zoom;
+        await WheelDown();
+        Check(phone.Screens.Zoom == zoom, "the mouse wheel turns the wheel's page, not the zoom");
+        await TurnTo(wheel, 0);
+        await Aim(0f);
+        await Hold(false);
+        Check(me.Emote == 0, $"Wave is picked ({me.Emote})");
+        await Wait(1.5);
+        Check(me.PhoneState == FootPlayer.PhoneCameraState && me.DrawnDance is { Weight: > 0.99f, FreeHand: true }, $"and plays with the camera up (state {me.PhoneState}, {me.DrawnDance?.Weight:F2})");
+        Check(me.HandLocal!.Value.Origin.DistanceTo(still) < 0.1f, $"the phone's hand where it was ({me.HandLocal.Value.Origin.DistanceTo(still):F3} m)");
+        // the picture taken: nothing closes, nothing stops
+        await Key(Godot.Key.Enter);
+        await Wait(1);
+        Check(me.PhoneState == FootPlayer.PhoneCameraState && me.Emote == 0, "taking the picture closes nothing and stops nothing");
+        // YMCA (page 2, third slot) needs both hands
+        await Hold(true);
+        await TurnTo(wheel, 1);
+        await Aim(2f * Mathf.Tau / Avatar.HumanMeshBuilder.EmotesPerPage);
+        Shot("dance/wheel_greyed.png");
+        await Hold(false);
+        Check(me.Emote == 0, $"YMCA, for both hands, is refused ({me.Emote})");
+        // round to the selfie: the emote goes on; the pad's own key opens the wheel there too
+        await Key(Godot.Key.F);
+        await For(3, () => me.PhoneState == FootPlayer.PhoneSelfieState);
+        await Wait(1);
+        Check(me.PhoneState == FootPlayer.PhoneSelfieState && me.Emote == 0, $"turned to a selfie, still waving ({me.PhoneState}, {me.Emote})");
+        Shot("dance/selfie_hint.png");
+        foreach (bool down in new[] { true, false })
+        {
+            Input.ParseInputEvent(new InputEventJoypadButton { ButtonIndex = JoyButton.DpadUp, Pressed = down });
+            await Wait(0.4);
+            if (down) Check(wheel.IsOpen, "D-pad up opens it in a selfie");
+        }
+        Check(!wheel.IsOpen && me.PhoneState == FootPlayer.PhoneSelfieState, "and lets go of it, the selfie still up");
+        Check(me.SetHeldFace(Avatar.Face.FaceExpression.Proud) && me.FaceMood == Avatar.Face.FaceExpression.Proud, $"a face picked shows in the selfie ({me.FaceMood})");
+        await Wait(0.5);
+        Check(me.HeadFxShown == Avatar.Face.HeldFaces.HeadFxOf(Avatar.Face.FaceExpression.Proud), $"with its effects over the head ({me.HeadFxShown})");
+        Check(!me.FaceMirrorUp, "and no face mirror over the camera");
+        phone.PutAway();
+        await For(4, () => me.PhoneState == FootPlayer.PhonePocketState);
+        await Wait(0.2);
+        Check(me.DanceId == 0, $"putting the phone away ends the emote ({me.DanceId})");
+    }
+
+    private async Task TurnTo(EmoteWheel wheel, int page)
+    {
+        for (int i = 0; i < 14 && wheel.Page != page; i++) await WheelDown();
     }
 
     private async Task Hold(bool down, double after = 0.3)

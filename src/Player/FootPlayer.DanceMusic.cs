@@ -21,11 +21,13 @@ public partial class FootPlayer
     public bool CanToggleDance => PhoneState == PhonePocketState && (DanceId != 0 || DanceMusic(Items.RadioManager.DanceRadius, heard: true));
 
     /// <summary>
-    /// Whether <paramref name="dance"/> (a <see cref="DanceId"/>) goes with the phone as it is held now (#2342): in the pocket any; out, none, so taking the
-    /// phone out ends the song or the dance. The owner lets go of what does not fit (<see cref="DanceAllowed"/>); every copy draws by the same rule, so
+    /// Whether <paramref name="dance"/> (a <see cref="DanceId"/>) goes with the phone as it is held now (#2342): in the pocket any; raised as a
+    /// camera, an emote that leaves its hand alone (<see cref="Avatar.HumanMeshBuilder.EmoteFitsPhone"/>); folded or open, none, so taking the phone out
+    /// ends the song or the dance and putting the camera away ends the emote. The owner lets go of what does not fit (<see cref="DanceAllowed"/>); every copy draws by the same rule, so
     /// the order the two properties arrive in never shows.
     /// </summary>
-    public bool DanceFitsPhone(int dance) => PhoneState == PhonePocketState;
+    public bool DanceFitsPhone(int dance) => PhoneState == PhonePocketState
+        || PhoneState >= PhoneCameraState && dance >= EmoteDanceBase && Avatar.HumanMeshBuilder.EmoteFitsPhone(dance - EmoteDanceBase);
 
     private void ToggleDance() => DanceId = DanceId == 0 ? 1 : 0;
 }

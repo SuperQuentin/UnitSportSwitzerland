@@ -200,8 +200,8 @@ public partial class FootPlayer
         {
             var mood = FaceMood;
             _face.Step(walker, mood, look, dt);
-            // the eye never sees them (the own-body layer), the mirror does (#2495)
-            ShowHeadFx(walker, posed && (!BodyFromEye || FaceMirrorUp) ? HeldFaces.HeadFxOf(mood) : HeadFx.None, dt);
+            // the eye never sees them (the own-body layer), the mirror does (#2495), and a selfie's lens (#2342)
+            ShowHeadFx(walker, posed && (!BodyFromEye || FaceMirrorUp || PhoneState == PhoneSelfieState) ? HeldFaces.HeadFxOf(mood) : HeadFx.None, dt);
         }
     }
 

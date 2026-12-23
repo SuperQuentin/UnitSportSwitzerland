@@ -1,4 +1,5 @@
 using Godot;
+using UnitSport.Core;
 
 namespace UnitSport.Avatar;
 
@@ -79,6 +80,36 @@ public static class EmoteCheck
             }
             signatures.Add((i, sig));
         }
+
+        // #2342: with the phone's camera or a selfie up, an emote that fits keeps the phone's hand where it is and out of the face, and moves the rest;
+        // with no weight the arms are the phone's, with no phone the emote's
+        int fitting = 0;
+        foreach (var arm in new[] { ItemArmPose.PhoneRaised, ItemArmPose.PhoneSelfie, ItemArmPose.PhoneSelfieFar })
+        {
+            var still = HumanMeshBuilder.MountsFor(0f, 0f, arm, 2f);
+            for (int i = 0; i < count; i++)
+            {
+                if (!HumanMeshBuilder.EmoteFitsPhone(i)) continue;
+                fitting++;
+                float drift = 0f, face = float.MaxValue, free = 0f;
+                for (int f = 0; f < 32; f++)
+                {
+                    float bars = f / 16f;
+                    var dance = new DanceParams(Audio.Cd.MusicStyle.Pop, HumanMeshBuilder.EmoteMoves + i, (bars * 4f) % 1f, bars % 1f, (int)bars, 1f, FreeHand: true);
+                    var m = HumanMeshBuilder.MountsFor(0f, 0f, arm, 2f, dance);
+                    drift = Mathf.Max(drift, m.HandL.DistanceTo(still.HandL));
+                    face = Mathf.Min(face, m.HandL.DistanceTo(m.Head));
+                    free = Mathf.Max(free, m.HandR.DistanceTo(still.HandR));
+                    if (Problem(Vertices(HumanMeshBuilder.BuildStride(palette, 0f, 0f, arm: arm, armBlend: 2f, dance: dance))) is { } why) Fail($"{HumanMeshBuilder.EmoteName(i)} with {arm} at bar {bars:F2}: {why}");
+                    if (HumanMeshBuilder.MountsFor(0f, 0f, arm, 2f, dance with { Weight = 0.0011f }).HandR.DistanceTo(still.HandR) > 0.01f) Fail($"{HumanMeshBuilder.EmoteName(i)} with {arm}: the free hand jumps as the emote starts");
+                }
+                if (CmdArgs.Has("--emotephone")) GD.Print($"[emotecheck] {arm} {HumanMeshBuilder.EmoteName(i)}: phone hand off by {drift:F3} m, {face:F2} m from the head, free hand moves {free:F2} m");
+                if (drift > 0.12f) Fail($"{HumanMeshBuilder.EmoteName(i)} pulls the phone's hand {drift:F2} m off with {arm}");
+                if (face < 0.2f) Fail($"{HumanMeshBuilder.EmoteName(i)} brings the head {face:F2} m to the phone's hand with {arm}");
+                if (free < 0.05f) Fail($"{HumanMeshBuilder.EmoteName(i)} with {arm}: the free hand stays on the phone");
+            }
+        }
+        GD.Print($"[emotecheck] {fitting / 3} of {count} emotes can be played with the phone's camera up");
 
         // #2501: every table move has a tempo range, and every style has a move that fits (at x0.5, x1 or x2) at every tempo 60..200
         foreach (string name in HumanMeshBuilder.MovesWithoutTempo()) Fail($"{name} has no tempo range (DanceTempo)");

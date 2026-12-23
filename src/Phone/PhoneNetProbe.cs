@@ -69,10 +69,31 @@ public partial class PhoneNetProbe : ChatProbe
         Expect(phone.IsCovering, "A's screen covers the view");
         Say("open");
         Expect(await Heard("B", "seen open", 12), "B saw the phone open");
-        await WalkAround("walk-open", "walked-open", new Vector3(0, 0, 1));
+        await WalkAround("walk-open", "walked-open", new Vector3(1, 0, 0));
         Expect(await Heard("B", "seen walk-open", 15), "B saw the copy walk with the open phone");
         await Seconds(ChatCalm);
+        // an emote with the camera and the selfie open (#2342): the phone's hand stays, the rest of the body plays it
+        foreach (var (word, emote, selfie) in Shots)
+        {
+            Me!.DanceId = 0;
+            Me!.SetHeldFace(Avatar.Face.FaceExpression.Neutral);
+            if (!selfie) phone.Open(PhoneScreens.Page.Camera);
+            else if (!phone.Selfie)
+                foreach (bool down in new[] { true, false }) Input.ParseInputEvent(new InputEventKey { Keycode = Key.F, PhysicalKeycode = Key.F, Pressed = down });
+            int state = selfie ? FootPlayer.PhoneSelfieState : FootPlayer.PhoneCameraState;
+            Expect(await Until(() => Me!.PhoneState == state, 4), $"A's {word} is up (state {Me!.PhoneState})");
+            await Seconds(1.5);
+            Say(word);
+            Expect(await Heard("B", $"seen {word}", 12), $"B saw the {word}");
+            Me!.DanceId = FootPlayer.EmoteDanceBase + emote;
+            if (selfie) Me!.SetHeldFace(Avatar.Face.FaceExpression.Proud);
+            Say($"play-{word}");
+            Expect(await Heard("B", $"seen play-{word}", 15), $"B saw A's {Avatar.HumanMeshBuilder.EmoteName(emote)} with the {word}");
+            Expect(Me!.DanceId == FootPlayer.EmoteDanceBase + emote && Me!.PhoneState == state, $"A still plays it, the {word} still up (dance {Me!.DanceId}, state {Me!.PhoneState})");
+            await Seconds(ChatCalm);
+        }
         phone.PutAway();
+        Expect(await Until(() => Me!.DanceId == 0, 1), "putting it away ends the emote");
         await Until(() => !phone.IsOut, 4);
         Expect(!phone.IsOut, "A put it away");
         Say("away");
@@ -95,8 +116,11 @@ public partial class PhoneNetProbe : ChatProbe
     /// <summary>What the phone ends (#2342): the Sing emote, and YMCA (catalog index 12).</summary>
     private static readonly (string Word, int Dance)[] Dances = { ("singing", FootPlayer.SingDanceId), ("dancing", FootPlayer.EmoteDanceBase + 12) };
 
+    /// <summary>The emotes A plays with the camera, then the selfie open (#2342): Wave (0), then Cheer (1), Wave and Floss (10).</summary>
+    private static readonly (string Word, int Emote, bool Selfie)[] Shots = { ("camera", 0, false), ("selfie-a", 1, true), ("selfie-b", 0, true), ("selfie-c", 10, true) };
+
     /// <summary>A pause that lets the chat's flood gate (5 lines, 0.6 a second) refill between the walks' lines and the holster's.</summary>
-    private const double ChatCalm = 3.0;
+    private const double ChatCalm = 4.5;
 
     /// <summary>A walks 3 m the way given through the walk intent (the body's own seam), saying when it starts and stops.</summary>
     private async Task WalkAround(string start, string end, Vector3 way)
@@ -153,14 +177,14 @@ public partial class PhoneNetProbe : ChatProbe
             if (!await Heard("A", $"phone-{word}", 20)) { Fail("A never took the phone out"); return; }
             Expect(await Until(() => Copy() is { DanceId: 0, DrawnDance: null, PhoneState: FootPlayer.PhoneFoldedState, DrawnArmPose: Avatar.ItemArmPose.Phone, PhoneModel.Visible: true, MicNode: not { Visible: true } }, 2),
                 $"A's copy stopped {word}: no microphone, the phone in its hands (dance {Copy()?.DanceId}, drawn {Copy()?.DrawnDance?.Weight:F2}, arms {Copy()?.DrawnArmPose}, mic {Copy()?.MicNode?.Visible})");
-            ShotOfA($"B_after_{word}");
+            await ShotOfA($"B_after_{word}");
             Say($"seen phone-{word}");
         }
 
         if (!await Heard("A", "out", 20)) { Fail("A never took it out"); return; }
         Expect(await Until(() => Copy() is { PhoneState: FootPlayer.PhoneFoldedState, DrawnArmPose: Avatar.ItemArmPose.Phone, PhoneModel.Visible: true }, 4),
             $"A's copy holds the folded phone in both hands (state {Copy()?.PhoneState}, arms {Copy()?.DrawnArmPose})");
-        ShotOfA("B_folded");
+        await ShotOfA("B_folded");
         Say("seen out");
         await WatchWalk("walk-folded", "walked-folded", FootPlayer.PhoneFoldedState, Avatar.ItemArmPose.Phone);
 
@@ -168,16 +192,45 @@ public partial class PhoneNetProbe : ChatProbe
         Expect(await Until(() => Copy() is { PhoneState: FootPlayer.PhoneOpenState, DrawnArmPose: Avatar.ItemArmPose.PhoneOpen }
                                  && Copy()!.PhoneModel is { Visible: true, Fold: > 0.99f }, 4),
             $"A's copy holds it open (state {Copy()?.PhoneState}, hinge {Copy()?.PhoneModel?.Fold:F2})");
-        ShotOfA("B_open");
+        await ShotOfA("B_open");
         Say("seen open");
         await WatchWalk("walk-open", "walked-open", FootPlayer.PhoneOpenState, Avatar.ItemArmPose.PhoneOpen);
+
+        foreach (var (word, emote, selfie) in Shots)
+        {
+            int state = selfie ? FootPlayer.PhoneSelfieState : FootPlayer.PhoneCameraState;
+            if (!await Heard("A", word, 20)) { Fail($"A never opened the {word}"); return; }
+            Expect(await Until(() => Copy()?.PhoneState == state, 4), $"A's copy has the {word} up ({Copy()?.PhoneState})");
+            var still = Copy()!.PhoneModel!.Position;
+            Say($"seen {word}");
+            if (!await Heard("A", $"play-{word}", 20)) { Fail("A never played an emote"); return; }
+            string name = Avatar.HumanMeshBuilder.EmoteName(emote);
+            Expect(await Until(() => Copy() is { DrawnDance: { Weight: > 0.99f, FreeHand: true } d } && d.Move == Avatar.HumanMeshBuilder.EmoteMoves + emote, 6), $"A's copy plays {name} round the phone");
+            // two seconds of it: the phone stays in the hand and the hand where it was
+            float off = 0f;
+            bool held = true;
+            double end = GameClock.Now + 2;
+            while (GameClock.Now < end)
+            {
+                if (Copy() is { } c)
+                {
+                    held &= c.PhoneState == state && c.PhoneModel is { Visible: true } && c.DrawnArmPose is Avatar.ItemArmPose.PhoneRaised or Avatar.ItemArmPose.PhoneSelfie or Avatar.ItemArmPose.PhoneSelfieFar;
+                    off = Mathf.Max(off, c.PhoneModel?.Position.DistanceTo(still) ?? 9f);
+                }
+                await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            }
+            Expect(held && off < 0.1f, $"the {word} in its hand all along ({held}), within 0.1 m of where it was ({off:F3} m)");
+            if (selfie) Expect(Copy()?.FaceMood == Avatar.Face.FaceExpression.Proud, $"with the face picked, not the selfie's ({Copy()?.FaceMood})");
+            await ShotOfA($"B_{word}_{name.ToLowerInvariant()}");
+            Say($"seen play-{word}");
+        }
 
         if (!await Heard("A", "away", 20)) { Fail("A never put it away"); return; }
         // the arms go back to whatever the hotbar holds (Hold for an item, None for an empty hand)
         Expect(await Until(() => Copy() is { PhoneState: FootPlayer.PhonePocketState } c
                                  && c.DrawnArmPose is not (Avatar.ItemArmPose.Phone or Avatar.ItemArmPose.PhoneOpen)
-                                 && c.PhoneModel is not { Visible: true }, 4),
-            $"A's copy has put it away, its arms off the phone (arms {Copy()?.DrawnArmPose})");
+                                 && c.DanceId == 0 && c.PhoneModel is not { Visible: true }, 4),
+            $"A's copy has put it away (dance {Copy()?.DanceId}), its arms off the phone (arms {Copy()?.DrawnArmPose})");
         Say("seen away");
 
         if (!await Heard("A", "drawn", 20)) { Fail("A never drew an item"); return; }
@@ -191,14 +244,19 @@ public partial class PhoneNetProbe : ChatProbe
         Say("seen redrawn");
     }
 
-    /// <summary>Windowed: turn to A's copy and save the view.</summary>
-    private void ShotOfA(string name)
+    /// <summary>Windowed: A's copy as this peer draws it, saved through a camera in front of it.</summary>
+    private async Task ShotOfA(string name)
     {
-        if (DisplayServer.GetName() == "headless" || Copy() is not { } a || Me is not { } me) return;
-        var to = a.GlobalPosition + Vector3.Up - (me.GlobalPosition + Vector3.Up * 1.68f);
-        me.LookYaw = Mathf.Atan2(-to.X, -to.Z);
-        me.LookPitch = Mathf.Atan2(to.Y, new Vector2(to.X, to.Z).Length());
+        if (DisplayServer.GetName() == "headless" || Copy() is not { } a || GetViewport().GetCamera3D() is not { } eye) return;
+        var cam = new Camera3D { Fov = 45f };
+        AddChild(cam);
+        cam.GlobalPosition = a.GlobalPosition + a.GlobalBasis * new Vector3(-1.3f, 1.6f, -2.2f);
+        cam.LookAt(a.GlobalPosition + Vector3.Up * 1.1f, Vector3.Up);
+        cam.MakeCurrent();
+        await Seconds(0.2);
         GD.Print($"{Log} shot {Shot(name)}");
+        eye.MakeCurrent();
+        cam.QueueFree();
     }
 
     /// <summary>A's copy here: the one player node that is not ours.</summary>

@@ -214,11 +214,12 @@ public enum Headwear
 /// Singing along (#2501): <paramref name="Mic"/> (0..1) lays the figure's right hand, with the microphone, over
 /// whatever the move does with it, up at the mouth; <paramref name="MicLow"/> (0..1) lowers it a little to the
 /// chest between sung phrases, and the free hand gestures. 0 leaves the move's own arms.
+/// <paramref name="FreeHand"/> (#2342): the item hand holds the phone's camera, so a one-handed gesture is the other hand's.
 /// </para>
 /// </summary>
 public readonly record struct DanceParams(Audio.Cd.MusicStyle Style, int Move, float BeatPhase, float BarPhase, int Bar, float Weight,
     int PrevMove = -1, float MoveBlend = 1f, float Level = 0.8f, float Kick = 0f, int Section = 1, float Bpm = 0f,
-    float Rise = 0f, float Hold = 0f, float Mic = 0f, float MicLow = 0f, Vector3 MicAt = default);
+    float Rise = 0f, float Hold = 0f, float Mic = 0f, float MicLow = 0f, Vector3 MicAt = default, bool FreeHand = false);
 
 /// <summary>
 /// A low-poly human, built from tubes and boxes at roughly 1.78 m.
@@ -1946,19 +1947,21 @@ public static partial class HumanMeshBuilder
 
     private static Rig DanceVariant(in Rig rig, DanceMove prev, DanceMove move, float flow, in Beat t, float we, bool mv, in DanceParams d)
     {
-        var ch = Channels(move, t, mv, d.Bpm);
-        if (flow < 1f) ch = Mix(Channels(prev, t, mv, d.Bpm), ch, flow);
+        var ch = Channels(move, t, mv, d.Bpm, d.FreeHand);
+        if (flow < 1f) ch = Mix(Channels(prev, t, mv, d.Bpm, d.FreeHand), ch, flow);
         Feel(ref ch, d);
         ch.Mic = d.Mic; ch.MicLow = d.MicLow; ch.MicAt = d.MicAt; ch.Wave = t.D;
         return Compose(rig, ch, we, mv);
     }
 
-    private static DanceCh Channels(DanceMove move, in Beat t, bool mv, float bpm)
+    private static DanceCh Channels(DanceMove move, in Beat t, bool mv, float bpm, bool freeHand)
     {
         var ch = default(DanceCh);
         ch.ArmBlend = 1f;
         Planted(ref ch, 0.098f, 0f);
         EvalMove(move, t, mv, ref ch);
+        if (freeHand && move is DanceMove.Wave or DanceMove.Salute)
+            ch.ArmR = ch.ArmL with { Off = new Vector3(-ch.ArmL.Off.X, ch.ArmL.Off.Y, ch.ArmL.Off.Z), Hint = new Vector3(-ch.ArmL.Hint.X, ch.ArmL.Hint.Y, ch.ArmL.Hint.Z) };
         if (move is not (DanceMove.Pogo or DanceMove.JumpTogether or DanceMove.Salute) && move < DanceMove.FightStand) Groove(ref ch, t, mv, bpm);
         return ch;
     }

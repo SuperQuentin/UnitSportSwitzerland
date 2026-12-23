@@ -114,6 +114,7 @@ public partial class PhoneProbe : Node
         if (CmdArgs.Has("--eyeshots")) { await EyeShots(me, phone); Log("RESULT: ok"); GetTree().Quit(0); return; }
         if (CmdArgs.Has("--gloveshots")) { await GloveShots(me, phone); return; }
         if (CmdArgs.Has("--stickshots")) { await StickShots(me, phone); return; }
+        if (CmdArgs.Has("--emoteshots")) { await EmoteShots(me, phone); return; }
 
         // the camera's own zoom (#1149, #1369): the plain wheel zooms whatever is held (Shift too: it is sprint),
         // in to the face, the hotbar left as it was; - back out
@@ -928,6 +929,54 @@ public partial class PhoneProbe : Node
         await Wait(0.3);
         Shot(dir + "9_stick_gone.png");
         DropOwnCamera();
+        Log(_failed == 0 ? "RESULT: ok" : $"RESULT: FAIL {_failed}");
+        GetTree().Quit(_failed == 0 ? 0 : 1);
+    }
+
+    /// <summary>
+    /// <c>--phonecheck --emoteshots [dir]</c> (#2342, windowed, in a suit or not): the phone opened just after singing (own view and from in front), then
+    /// emotes in a selfie with a face picked: each from in front, in the player's own view and as the picture taken. In <c>test_output/dance/</c> or the folder named.
+    /// </summary>
+    private async Task EmoteShots(FootPlayer me, PhoneController phone)
+    {
+        string dir = CmdArgs.Value("--emoteshots") is { Length: > 0 } to ? $"dance/{to}/" : "dance/";
+        async Task From(Vector3 offset, string file)
+        {
+            OwnCamera(me, offset, 0.25f, 50f);
+            await Wait(0.1);
+            Shot(dir + file);
+            DropOwnCamera();
+            await Wait(0.1);
+        }
+        me.DanceId = FootPlayer.SingDanceId;
+        await Wait(2);
+        Shot(dir + "1_singing.png");
+        await Press(PlayerInput.Phone, 0.1);
+        await Wait(1.2);
+        Shot(dir + "2_phone_after_song.png");
+        await From(new Vector3(0.9f, 0.25f, -1.8f), "2_phone_after_song_front.png");
+        phone.Open();
+        await Wait(1.5);
+        Shot(dir + "3_open_after_song.png");
+        phone.Open(PhoneScreens.Page.Camera);
+        await Wait(1.5);
+        await Key(Godot.Key.F, 0.0);
+        await Wait(2.5);
+        foreach (var (emote, face) in new[] { ("Wave", Avatar.Face.FaceExpression.Proud), ("Floss", Avatar.Face.FaceExpression.Love), ("Griddy", Avatar.Face.FaceExpression.Wink), ("Cheer", Avatar.Face.FaceExpression.Joy), ("Fist pump", Avatar.Face.FaceExpression.Neutral) })
+        {
+            me.DanceId = FootPlayer.EmoteDanceBase + Avatar.HumanMeshBuilder.EmoteIndex(emote);
+            me.SetHeldFace(face);
+            await Wait(1.3);
+            string name = $"4_{emote.Replace(' ', '_').ToLowerInvariant()}";
+            await From(new Vector3(1.7f, 0.3f, -2.4f), name + "_front.png");
+            await From(new Vector3(-1.4f, 0.2f, -1.9f), name + "_left.png");
+            Shot(dir + name + "_own_view.png");
+            string? before = phone.LastPhoto;
+            await Key(Godot.Key.Enter, 1.5);
+            Check(phone.LastPhoto != before && me.PhoneState == FootPlayer.PhoneSelfieState && me.DanceId != 0, $"{emote}: taken, the selfie still up and the emote on");
+            if (phone.LastPhoto is { } shot && Items.PhotoStore.Meta(shot)?.Source is { Length: > 0 } src && Image.LoadFromFile(src) is { } taken)
+                taken.SavePng(ProjectSettings.GlobalizePath("res://test_output/" + dir + name + "_photo.png"));
+        }
         Log(_failed == 0 ? "RESULT: ok" : $"RESULT: FAIL {_failed}");
         GetTree().Quit(_failed == 0 ? 0 : 1);
     }

@@ -15,8 +15,10 @@ public static class PhotoCapture
     /// <summary>
     /// Renders one frame from <paramref name="eye"/>'s pose with vertical FOV <paramref name="fov"/>,
     /// the size of the screen (the print keeps its centre square). Resolves after the frame is drawn.
+    /// <paramref name="follow"/>: the picture is taken from where the eye is when it is drawn, not when asked (#2342): the lens is on a thing that moves with
+    /// a dancing hand, the phone, and left behind for a frame it had the phone itself in the picture.
     /// </summary>
-    public static async Task<Image> Render(Node host, Camera3D eye, float fov)
+    public static async Task<Image> Render(Node host, Camera3D eye, float fov, bool follow = false)
     {
         var screen = host.GetViewport();
         var size = screen.GetTexture().GetSize();
@@ -48,6 +50,11 @@ public static class PhotoCapture
         host.AddChild(port);   // no World3D of its own: it shares the one the screen draws
         camera.GlobalTransform = eye.GlobalTransform;   // frozen at the moment of the shutter
         camera.MakeCurrent();
+        void Follow()
+        {
+            if (GodotObject.IsInstanceValid(eye) && eye.IsInsideTree()) RenderingServer.CameraSetTransform(camera.GetCameraRid(), eye.GlobalTransform.Orthonormalized());
+        }
+        if (follow) RenderingServer.Singleton.FramePreDraw += Follow;
         try
         {
             // two drawn frames: the first one after adding it is the first it is rendered in
@@ -57,6 +64,7 @@ public static class PhotoCapture
         }
         finally
         {
+            if (follow) RenderingServer.Singleton.FramePreDraw -= Follow;
             port.QueueFree();
         }
     }

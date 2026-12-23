@@ -443,3 +443,15 @@
 - **The rule** (`FootPlayer.DanceFitsPhone`): any state but the pocket ends `DanceId` (the owner, in `DanceAllowed`), and every copy draws by the same rule (`StepDance`, `SingingAlong`), whichever of the two
   properties comes first. The microphone goes in 0.15 s and only then does the phone come into that hand; the mirror goes at once and is not shown while the phone is out. Nothing starts again by itself.
 - Checks: `tools/phonenetcheck.sh` (a song and a dance ended on the other peer), `--emotewheelcheck`.
+
+## An emote with the camera up (#2342, playtest of 23 Dec 2026, note 5)
+
+- **The wheel over the camera and the selfie**: its usual keys (B, D-pad up, VR right stick up held, the quick menu, touch More › Emotes), which did nothing there: `CameraInput` lets `emote_wheel` and
+  `quick_menu` through, and while either is open the phone's `_Input` stands back (`WheelUp`), so a click picks and does not shoot. The camera's hint line names the key; a selfie, whose glass faces away, has the line on the HUD.
+- **What plays**: `HumanMeshBuilder.EmoteFitsPhone`, 25 of the 43. Greyed and refused ("Needs both hands"): Clap, Air guitar, Air drums, Macarena, YMCA, Chicken dance, Cabbage patch, Sing, and what throws the
+  body about: Windmill, Headspin, Spin jump, Knee slide, Star jump; and what brings the face into the raised phone (Headbang, Dab, Skank, Sprinkler) or bends too low for the arm (Twerk). Folded or open every emote is greyed ("Phone in hand"); faces go in every state.
+- **The pose** (`HumanMeshBuilder.OverDance`, every peer): the phone's hand stays where the figure without the dance holds it (clamped to the danced shoulder's reach), the free hand and the rest are the
+  emote's. Wave and Salute, the item hand's, go to the free hand (`DanceParams.FreeHand`). A selfie stick follows the hand.
+- **Face**: a held face beats the emote's, which beats the selfie's cycle; its head effects are seen by the selfie's lens (`HeadFxShown`).
+- It ends when the camera is put away, folded or left for another page; turning to a selfie and back, and the shutter, end nothing. The picture is the phone's own viewport: no wheel in it. It is drawn from where the lens is then (`PhotoCapture.Render(follow)`): left a frame behind a dancing hand it had the phone in it.
+- Checks: `--emotecheck` (every fitting emote in the three phone poses: hand kept, clear of the face; `--emotephone` lists them), `--emotewheelcheck` (keys, greyed slot, picture, selfie), `tools/phonenetcheck.sh`.

@@ -2239,7 +2239,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         // seated on a stand (#885): the hands rest in the lap, holding nothing
         if (_walker == null || PoseKind == PoseSit) { HandLocal = null; return; }
         // mounts are already turned to face -Z, where the figure's right is +X
-        var hand = SwordDrawn ? mounts.HandR : mounts.HandL.X > mounts.HandR.X ? mounts.HandL : mounts.HandR;   // a sword is in the right hand even when the off hand crosses to the handle
+        var hand = SwordDrawn ? mounts.HandR : IsPhonePose(_itemArmCur) || mounts.HandL.X > mounts.HandR.X ? mounts.HandL : mounts.HandR;   // a sword, a phone keeps its hand even when the other one crosses over
         HandLocal = _walker.Transform * new Transform3D(mounts.HandBasis, hand);
         // a sword's grip (#1371): from the right hand's own frame, where its skinned bone and its fist are
         GripLocal = SwordDrawn ? _walker.Transform * new Transform3D(mounts.GripBasis, mounts.GripOrigin) : null;
@@ -2603,6 +2603,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         // dancing, the hands are the dance's, unless the item is actually being aimed or used
         // (with the phone out its hand keeps the phone and the rest of the body has the dance, or what is left of it: HumanMeshBuilder.OverDance)
         if (dance != null && ItemAction == 0 && !IsPhonePose(arm)) { arm = Avatar.ItemArmPose.None; blend = 0f; }
+        if (dance is { } held && arm is Avatar.ItemArmPose.PhoneRaised or Avatar.ItemArmPose.PhoneSelfie or Avatar.ItemArmPose.PhoneSelfieFar) dance = DrawnDance = held with { FreeHand = true };
         bool armed = arm != Avatar.ItemArmPose.None && blend > 0.001f;
         if (!armed) { arm = Avatar.ItemArmPose.None; blend = 0f; }   // what the builder does with them anyway
         // Posed only when what it shows changes (#221), by its bones (#1202): a figure standing still

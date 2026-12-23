@@ -56,7 +56,7 @@ in VR, **new** planned VR-native way. The work is tracked in #440 (prompts #435,
 | ride_menu | R / Y with nothing near | ok: Y, wrist menu (#437) | keep |
 | request_stop (#2105 B2): ask a timetabled bus or tram for its next stop | seated aboard: G / X (`request_stop`, before `car_door`); standing: E / Y within 0.6 m of a pole (its button) | ok: seated, grip (the seat's button, `TryInteract(byHand)` → `TryRequestStop`); standing, grip at a pole | keep |
 | car_door / gather | G / X (tap / hold) | ok: X; doors by grip | gather = **grip and pull** the resource |
-| emote_wheel | B / D-pad ↑ | ok: hold R stick ↑, aim with the right hand (#437); Sing (#2501) is its first page's last slot and puts a microphone in the figure's right hand, seen from the eye; the face mirror stays off in VR | keep |
+| emote_wheel | B / D-pad ↑ | ok: hold R stick ↑, aim with the right hand (#437); Sing (#2501) is its first page's last slot and puts a microphone in the figure's right hand, seen from the eye; the face mirror stays off in VR. Over the phone's camera and selfie too (#2342): the same keys, R stick ↑ held; one-handed emotes only | keep |
 | emote wheel's Faces pages (#2168): hold a face, "No face" lets go | B / D-pad ↑ held, pages Q / E / wheel / D-pad ← →, aim, let go | ok: the wheel's own way (hold R stick ↑, aim with the right hand, page as for the emotes); no head effects in one's own eye view | keep |
 | on-foot camera zoom (#1149): far out down to the face | Shift + wheel, = - / hold R3 + right stick up/down (a tap of R3 still switches the view) | n/a: VR is first person (#186), the head is the camera | keep |
 | phone camera app: walk while it is open (#1149) | WASD, Space / left stick, A | ok: the body already walks with the phone out in VR (#920) | keep |
