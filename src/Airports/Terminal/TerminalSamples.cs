@@ -102,11 +102,13 @@ public static class TerminalSamples
         int remote = rng.Next(0, 9);
         for (int i = 0; i < remote; i++) stands.Add(new TerminalStand($"R{i + 1}", new Vector2(w * i / 8, d + 260), 164, false));
         float yaw = F(-3, 3);
-        Vector2 T(Vector2 v) => (v - new Vector2(w / 2, d / 2)).Rotated(yaw);
+        var (sin, cos) = (PlanMath.Sin(yaw), PlanMath.Cos(yaw));
+        Vector2 Turned(Vector2 v) => new(v.X * cos - v.Y * sin, v.X * sin + v.Y * cos);
+        Vector2 T(Vector2 v) => Turned(v - new Vector2(w / 2, d / 2));
         return new TerminalInput
         {
             Key = $"random-{seed:D3}", Outline = p.Select(T).ToList(), Holes = holes.Select(h => (IReadOnlyList<Vector2>)h.Select(T).ToList()).ToList(),
-            RoofY = F(6, 20), Stands = stands.Select(s => s with { Door = T(s.Door) }).ToList(), Landside = new Vector2(0, -1).Rotated(yaw),
+            RoofY = F(6, 20), Stands = stands.Select(s => s with { Door = T(s.Door) }).ToList(), Landside = Turned(new Vector2(0, -1)),
             Country = rng.Next(2) == 0 ? TerminalCountry.Schengen : TerminalCountry.NorthAmerica,
         };
     }

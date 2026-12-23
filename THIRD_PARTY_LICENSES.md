@@ -52,6 +52,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SO
 | GWR / RegBL (building register) | Federal Statistical Office (FSO / BFS) | Open Government Data, source must be cited. <https://www.bfs.admin.ch/bfs/en/home/registers/federal-register-buildings-dwellings.html> | "Source: Federal Statistical Office (FSO), GWR" |
 | Veloland, Mountainbikeland | Federal Roads Office (ASTRA) via geo.admin.ch | Open Government Data, source must be cited | "Source: ASTRA / SwitzerlandMobility" |
 | OpenStreetMap (embedded lists; optional road and slope overlay) | OpenStreetMap contributors | Open Database License (ODbL) 1.0; databases derived from it stay under the ODbL. <https://www.openstreetmap.org/copyright> | "© OpenStreetMap contributors" |
+| adsb.lol flight data (recorded week of flights; live schedules) | adsb.lol and its feeders | Open Database License (ODbL) 1.0; databases derived from it stay under the ODbL. <https://www.adsb.lol/docs/open-data/historical/> | "Contains information from adsb.lol and its feeders, made available under the ODbL" |
+| standing-data (airline and airport names, callsign routes) | Virtual Radar Server users | CC0 1.0. <https://github.com/vradarserver/standing-data> | none required |
 | BD TOPO® (optional cross-border France import) | IGN, via the Géoplateforme WFS | Licence Ouverte 2.0 (Etalab). <https://www.etalab.gouv.fr/licence-ouverte-open-licence/> | "Source: IGN, BD TOPO®" |
 
 Derived files committed to the repository, built from swisstopo data:
@@ -68,6 +70,11 @@ Derived files holding OpenStreetMap data, under the ODbL 1.0 with the OpenStreet
 - `src/Terrain/street_trees.tsv.gz`: street trees.
 - `src/Farming/FarmBuyers.cs`: where farm buyers stand.
 - `src/ShootingRange/shooting_ranges.tsv.gz`: shooting ranges, from swissTLM3D (swisstopo attribution too) with OpenStreetMap names.
+
+Derived files holding adsb.lol data, under the ODbL 1.0 with the adsb.lol attribution above:
+
+- `src/Airports/Flights/Data/*.json.gz`: a recorded week of flights per airport (`tools/FlightService --record` remakes them
+  from adsb.lol's open archive).
 
 ## Vehicle specifications
 

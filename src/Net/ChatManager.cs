@@ -272,6 +272,12 @@ public partial class ChatManager : Node
             LineReceived?.Invoke(clock, ChatKind.Private);
             return;
         }
+        // the airport boards (#2581): every peer works out the same flights, so this one answers
+        if (LocalFlights(text.Trim()) is var (flights, flightsFailed))
+        {
+            foreach (string line in flights) LineReceived?.Invoke(line, flightsFailed ? ChatKind.Error : ChatKind.Private);
+            return;
+        }
         // the own stamina meter (#1225): the owner's, never replicated
         if (Player.FootPlayer.StaminaCommand(text.Trim()) is { } stamina)
         {
@@ -1373,6 +1379,11 @@ public partial class ChatManager : Node
             // anyone may ask; set/add/speed are checked inside, against the same IsAdmin
             case "time": CommandTime(sender, parts[1..]); return;
             case "speed": CommandSpeed(sender, rest); return;
+            // a player's own client answers this; here it is the console or a bot (#2581)
+            case "flights":
+                foreach (string line in Airports.Flights.AirportFlights.Command(parts[1..], PlaceOf(sender), out bool noFlights))
+                    ReplyTo(sender, line, noFlights ? ChatKind.Error : ChatKind.Private);
+                return;
             // anyone may ask; setting it is an admin's (checked inside)
             case "seastate": CommandSeaState(sender, rest); return;
             // CD analysis versions (#1153): anyone may ask, re-analysing is an admin's
@@ -1993,6 +2004,16 @@ public partial class ChatManager : Node
         var zone = request.Zone ?? World.LocalHours.ZoneAt(clock.Place, World.DayNight.RealSun);
         string at = zone.IsSwiss ? clock.Clock : World.TimeCommand.Describe(clock.Hour, zone, date);
         return $"It is {at} ({World.TimeCommand.DescribeSpeed(clock.MinutesPerDay)}).";
+    }
+
+    /// <summary><c>/flights</c> from this screen's own flights (#2581), the nearest airport's by default; null when it is another command.</summary>
+    private static (string[] Lines, bool Failed)? LocalFlights(string text)
+    {
+        if (!text.StartsWith('/')) return null;
+        string[] parts = text[1..].Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length == 0 || !parts[0].Equals("flights", StringComparison.OrdinalIgnoreCase)) return null;
+        string[] lines = Airports.Flights.AirportFlights.Command(parts[1..], World.DayNight.Instance?.Place, out bool failed);
+        return (lines, failed);
     }
 
     /// <summary>Offline <c>/time</c>: this machine's clock, with operator rights. The reply, and whether it failed.</summary>

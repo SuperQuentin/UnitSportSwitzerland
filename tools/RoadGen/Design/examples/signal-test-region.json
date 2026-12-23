@@ -4031,6 +4031,106 @@
       "sidewalk": "yes"
     },
     {
+      "id": "ON-TWW",
+      "points": [[3100, 11400], [3500, 11400]],
+      "class": "10m Strasse",
+      "importance": "Durchgangsstrasse",
+      "owner": "Kanton",
+      "highway": "primary",
+      "profile": [
+        {
+          "kind": "sidewalk",
+          "width": 2
+        },
+        {
+          "kind": "lane",
+          "width": 3.3,
+          "travel": "backward"
+        },
+        {
+          "kind": "lane",
+          "width": 3.3,
+          "travel": "backward"
+        },
+        {
+          "kind": "turnLane",
+          "width": 3.3
+        },
+        {
+          "kind": "lane",
+          "width": 3.3,
+          "travel": "forward"
+        },
+        {
+          "kind": "lane",
+          "width": 3.3,
+          "travel": "forward"
+        },
+        {
+          "kind": "sidewalk",
+          "width": 2
+        }
+      ]
+    },
+    {
+      "id": "ON-TWE",
+      "points": [[3500, 11400], [3900, 11400]],
+      "class": "10m Strasse",
+      "importance": "Durchgangsstrasse",
+      "owner": "Kanton",
+      "highway": "primary",
+      "profile": [
+        {
+          "kind": "sidewalk",
+          "width": 2
+        },
+        {
+          "kind": "lane",
+          "width": 3.3,
+          "travel": "backward"
+        },
+        {
+          "kind": "lane",
+          "width": 3.3,
+          "travel": "backward"
+        },
+        {
+          "kind": "turnLane",
+          "width": 3.3
+        },
+        {
+          "kind": "lane",
+          "width": 3.3,
+          "travel": "forward"
+        },
+        {
+          "kind": "lane",
+          "width": 3.3,
+          "travel": "forward"
+        },
+        {
+          "kind": "sidewalk",
+          "width": 2
+        }
+      ]
+    },
+    {
+      "id": "ON-TWS",
+      "points": [[3500, 11100], [3500, 11400]],
+      "class": "8m Strasse",
+      "importance": "Verbindungsstrasse",
+      "owner": "Gemeinde",
+      "highway": "secondary"
+    },
+    {
+      "id": "ON-TWN",
+      "points": [[3500, 11400], [3500, 11650]],
+      "class": "8m Strasse",
+      "importance": "Verbindungsstrasse",
+      "owner": "Gemeinde",
+      "highway": "secondary"
+    },
+    {
       "id": "ON-BLW",
       "points": [[5100, 11500], [5500, 11500]],
       "class": "10m Strasse",
@@ -6182,6 +6282,17 @@
       "id": "ON-J31-median-arterial",
       "at": [4500, 12500],
       "note": "#2443 a 2+2 arterial with a 4 m raised median (one road, as London's dual carriageways are merged) across a 2-lane street",
+      "expect": {
+        "W": null,
+        "E": null,
+        "S": null,
+        "N": null
+      }
+    },
+    {
+      "id": "ON-J34-turn-lane",
+      "at": [3500, 11400],
+      "note": "#2516 a 2+2 stroad with a two-way left-turn lane (London's tagged ones) across a 2-lane street: the centre lane becomes each approach's left pocket",
       "expect": {
         "W": null,
         "E": null,

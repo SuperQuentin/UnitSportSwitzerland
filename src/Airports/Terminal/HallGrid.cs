@@ -406,7 +406,7 @@ internal sealed class HallGrid
             {
                 for (int k = c; keep; k = before[k] - 1)
                 {
-                    for (int a = -1; a <= 1; a++) for (int b = -1; b <= 1; b++) if (k + a * _w + b is var n && n >= 0 && n < _c.Length) _c[n] |= Keep;
+                    for (int a = -2; a <= 2; a++) for (int b = -2; b <= 2; b++) if (k + a * _w + b is var n && n >= 0 && n < _c.Length) _c[n] |= Keep;
                     if (before[k] == k + 1) break;
                 }
                 _dirty |= keep;

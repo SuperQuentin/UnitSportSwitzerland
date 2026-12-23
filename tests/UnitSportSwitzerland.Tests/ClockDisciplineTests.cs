@@ -57,6 +57,7 @@ public class ClockDisciplineTests
         ["src/Core/RealClock.cs"] = "clock: it is the wall clock",
         ["src/ShootingRange/RangeSession.cs"] = "calendar: how long a gun was away from a range is real time, game closed and a clock set back included (UTC unix seconds, #2498)",
         ["src/Core/GameClock.cs"] = "clock: Pace holds the frames to real time while the world loads",
+        ["src/Airports/Flights/AirportFlights.cs"] = "clock: real flights at their real times, one instant for every peer; the game clock is a setting (#2581)",
         ["src/Net/ClockSync.cs"] = "clock: LocalNow's fallback off --fixed-fps, and the server's Unix offset",
         ["src/Core/DebugMenu.cs"] = "clock: a speed change is scheduled at a server instant (SimClock.Schedule)",
         ["src/Core/SkyClock.cs"] = "calendar: with no world's clock (a tool, a test) the sky's moment is the real sky now; in a world it is WorldClock.Sky, the server's clocks (#1850)",
