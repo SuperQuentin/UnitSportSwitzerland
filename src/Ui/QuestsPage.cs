@@ -18,7 +18,7 @@ public partial class QuestsPage : VBoxContainer
 {
     private AdventureService? _service;
     private Label _header = null!, _status = null!;
-    private VBoxContainer _list = null!, _detail = null!;
+    private VBoxContainer _list = null!, _detail = null!, _story = null!;
     private string? _selected;
     private string _shape = "";
     private double _tick;
@@ -31,6 +31,9 @@ public partial class QuestsPage : VBoxContainer
         _header = UiKit.Text("", UiTheme.FontSmall, UiTheme.TextDim);
         _header.ClipText = true;
         AddChild(_header);
+
+        _story = UiKit.VBox(2);
+        AddChild(_story);
 
         var split = UiKit.HBox(16);
         split.SizeFlagsVertical = SizeFlags.ExpandFill;
@@ -138,6 +141,8 @@ public partial class QuestsPage : VBoxContainer
         foreach (var d in available) _sb.Append("|a:").Append(d.Id);
         foreach (var d in done) _sb.Append("|d:").Append(d.Id);
         _sb.Append('|').Append(HandOverState(out _));
+        var story = StoryLine(q, out var chain);
+        if (story is { } told) _sb.Append("|s:").Append(told.Line).Append(told.Call).Append(told.Resumes);
         if (!force && _sb.Equals(_shape.AsSpan())) return;
         _shape = _sb.ToString();
 
@@ -145,6 +150,8 @@ public partial class QuestsPage : VBoxContainer
         _header.Text = (q.Title is { } worn ? $"\"{worn}\" · " : "") + $"{doneCount} quest{(doneCount == 1 ? "" : "s")} done"
             + (_service?.Unsaved == true ? " · Progress not saved on this server: it ends with this session" : "");
         _header.AddThemeColorOverride("font_color", _service?.Unsaved == true ? UiTheme.Warn : UiTheme.TextDim);
+
+        ShowStory(story, chain);
 
         foreach (var c in _list.GetChildren()) c.QueueFree();
         foreach (var c in _detail.GetChildren()) c.QueueFree();
@@ -159,6 +166,41 @@ public partial class QuestsPage : VBoxContainer
         Group("Available", available, q);
         Group("Done", done, q);
         if (Find(_selected) is { } selected) Detail(selected, q);
+    }
+
+    /// <summary>The story's line (#2662): the first chain that has one, while the story is on here.</summary>
+    private (string Line, string Call, bool Resumes)? StoryLine(QuestsProgress q, out Adventure.Story.StoryChain? chain)
+    {
+        chain = null;
+        if (_service == null || Adventure.Story.StoryService.Instance is not { On: true }) return null;
+        foreach (var c in _service.Quests.Chains)
+            if (c.Journal(q) is { } line)
+            {
+                chain = c;
+                return line;
+            }
+        return null;
+    }
+
+    /// <summary>One line over the quests, the last call under it, and at an ending the way on beside it.</summary>
+    private void ShowStory((string Line, string Call, bool Resumes)? story, Adventure.Story.StoryChain? chain)
+    {
+        foreach (var c in _story.GetChildren()) c.QueueFree();
+        _story.Visible = story != null;
+        if (story is not { } s) return;
+        var row = UiKit.HBox(12);
+        var line = UiKit.Text(s.Line, UiTheme.FontBody, UiTheme.Story, bold: true, wrap: true);
+        line.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        row.AddChild(line);
+        if (s.Resumes)
+        {
+            string id = chain!.Id;
+            var on = UiKit.Button("Start the story anyway", minWidth: 200);
+            on.Pressed += () => Adventure.Story.StoryService.Instance?.AskResume(id);
+            row.AddChild(on);
+        }
+        _story.AddChild(row);
+        if (s.Call.Length > 0) _story.AddChild(UiKit.Text(s.Call, UiTheme.FontSmall, UiTheme.TextDim, wrap: true));
     }
 
     private QuestDef? Find(string? id) => id == null ? null : _service?.Quests.Resolve(id);

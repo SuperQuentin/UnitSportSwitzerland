@@ -144,7 +144,16 @@ In a window, Cartoon, `--date 2027-07-15 --occasion none`, the test chain (`--wo
 - [ ] Arrival's second step → the red RUPPEN helicopter circles over B high up, rotor turning, the name readable on the boom with binoculars
 - [ ] Night walk at 21:30 → Sepp walks after you from the start, runs when you are far, stays beside you; no foot sliding that looks wrong
 - [ ] Two players, not in a party, the second standing at B while the first plays Arrival → the second sees no helicopter; in a party and joined to Lost and found → both see Corinne and the tin at C
-- [ ] Bettmeralp with the region built (step 6 builds it on E:), 15:00 (`--time 15`) → Anna on her bench on the Beiz's terrace with jackdaws pecking at her feet; the bench and Anna on the ground, not floating or sunk; Edith at the door
+- [ ] Bettmeralp with the region built (step 6 builds it on E:), 15:00 (`--time 15`) → Anna on her bench on the Beiz's terrace with choughs pecking at her feet; the bench and Anna on the ground, not floating or sunk; Edith at the door
+
+## Story systems (PR [#2663](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2663), [#2662](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2662))
+
+The test chain (`--world fixture --chunks fixture:flat --story-test`):
+- [ ] Finish Arrival with sound on → the phone rings with the invites' chime, F2 answers, Edith's voice comes from nowhere in particular
+- [ ] The same call on a gamepad (Start menu › Invites) and in VR (wrist menu › Invites) → answers and declines; the caption is readable in VR
+- [ ] The same call on a phone (touch) → the card can be tapped
+- [ ] Night walk with Sepp, walking and running → his rope hangs from your harness to his and does not cut through either body; his lines do not get in the way of walking
+- [ ] After "Hand it in", Journal › Quests → "Start the story anyway" with the pad and in VR
 
 ## Vehicle paths debug drawing (PR [#2447](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2447), [#2436](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2436))
 

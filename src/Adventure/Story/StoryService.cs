@@ -83,6 +83,10 @@ public partial class StoryService : Node
         public (int Step, int Tries) RunAt;
         /// <summary>The old photo the server took for this step and try (#2639), until then and now is over; null when none waits.</summary>
         public TakenPhoto? Photo;
+        /// <summary>The lines said on the way (#2662); null until the mission's first look.</summary>
+        public StoryBanter? Banter;
+        /// <summary>The loads the host carries now (indices of <see cref="StoryMission.Loads"/>).</summary>
+        public readonly HashSet<int> Loaded = new();
     }
 
     private readonly Dictionary<long, Attempt> _byHost = new();
@@ -356,8 +360,8 @@ public partial class StoryService : Node
         if (!Authority || _adventure.Progress(peer) is not { } p) return "Not here.";
         var q = p.Get(QuestsProgress.Section);
         var chain = _adventure.Quests.Chains.FirstOrDefault(c => c.Id == chainId);
-        if (chain?.Ended(q) is not { Resume: { } resume } ending) return Refuse(peer, "The story has not ended here.");
-        q.Flags[resume.Flag] = resume.Value;
+        if (chain?.Ended(q) is not { Resume: not null } ending) return Refuse(peer, "The story has not ended here.");
+        StoryRules.Resume(q, ending);
         p.Touch(QuestsProgress.Section);
         GD.Print($"[story] {Short(p.Key)} starts the story anyway after '{ending.Id}'");
         return null;
@@ -486,6 +490,8 @@ public partial class StoryService : Node
         WatchCutscene(a);
         if (!Current(a)) return;
         SyncMembers(a);
+        WatchLoads(a, story);
+        WatchBanter(a, def, story, q, hostAt, now);
     }
 
     /// <summary>Party members near the host join; helpers out of the party, the adventure or the area leave.</summary>
@@ -576,6 +582,7 @@ public partial class StoryService : Node
     private void Close(Attempt a)
     {
         ShutScene(a);
+        Unload(a);
         _closing.Clear();
         _closing.AddRange(a.Members);
         foreach (long m in _closing) Leave(a, m);
@@ -642,7 +649,7 @@ public partial class StoryService : Node
                     QuestEngine.Count(mq, def, set, Now);
                     mp.Touch(QuestsProgress.Section);
                     _adventure.Note(m, new QuestChange(def.Id, QuestChangeKind.Completed, def.Steps.Length - 1, 0));
-                    foreach (var r in def.Rewards) _adventure.Grant(m, r, "quest:" + def.Id);
+                    foreach (var r in StoryRules.RewardsOf(def, mq)) _adventure.Grant(m, r, "quest:" + def.Id);
                     _adventure.Events.Raise(new QuestCompleted(m, mp.Key, def.Id));
                     break;
                 case CoopCredit.Helped:
@@ -758,10 +765,10 @@ public partial class StoryService : Node
     private void Called(string cast, string line)
     {
         var call = new StoryCall(cast, line);
-        GD.Print($"[story] the phone rings: {StoryRules.CastName(cast)}: {line}");
+        GD.Print($"[story] the phone rings: {cast}: {line}");
         LastCall = call;
         if (StoryHooks.Call is { } ring) ring(call);
-        else Toast?.Invoke($"{StoryRules.CastName(cast)} calls: \"{line}\"");
+        else Toast?.Invoke($"{StoryRules.CastName(cast, MyFlag)} calls: \"{line}\"");
     }
 
     /// <summary>Client: the last line the story told this player, and the last call (checks).</summary>

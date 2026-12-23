@@ -282,8 +282,33 @@ public partial class InviteService : Node
     public void Accept(int id) => Answer(id, true);
     public void Decline(int id) => Answer(id, false);
 
+    // ---- a card of this client's own: the story's phone calls (#2662), offline too ----------------------------------
+
+    /// <summary>Over every id the server gives.</summary>
+    private const int LocalIds = 1 << 30;
+    private int _nextLocal = LocalIds;
+    private readonly Dictionary<int, Action<bool>> _local = new();
+
+    /// <summary>
+    /// Rings like an invite, asked by nobody online and known to this client only. <paramref name="answered"/> hears once
+    /// whether it was accepted; false when it was declined or lapsed.
+    /// </summary>
+    public void OfferLocal(string kind, string from, string title, double seconds, Action<bool> answered)
+    {
+        int id = _nextLocal++;
+        _local[id] = answered;
+        Show(new InviteView { Id = id, Kind = kind, PeerName = from, Title = title, Until = GameClock.Now + seconds, Seconds = seconds });
+    }
+
     private void Answer(int id, bool accept)
     {
+        if (_local.Remove(id, out var answered))
+        {
+            _views.RemoveAll(v => v.Id == id);
+            Changed?.Invoke();
+            answered(accept);
+            return;
+        }
         if (!Online) return;
         RpcId(1, MethodName.RequestAnswer, id, accept);
         // shown gone at once; the server's Gone confirms it
@@ -303,7 +328,16 @@ public partial class InviteService : Node
         _sweepIn -= delta;
         if (_sweepIn > 0) return;
         _sweepIn = 0.5;
+        for (int i = _views.Count - 1; i >= 0; i--)
+            if (_views[i] is { Id: >= LocalIds, Left: <= 0 } v) Answer(v.Id, false);
         if (_views.RemoveAll(v => v.Left <= 0) > 0) Changed?.Invoke();
+    }
+
+    private void Show(InviteView view)
+    {
+        _views.Add(view);
+        Arrived?.Invoke(view);
+        Changed?.Invoke();
     }
 
     [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
@@ -315,10 +349,8 @@ public partial class InviteService : Node
             Id = id, Kind = kind, Peer = from, PeerName = fromName, Title = title, Detail = detail,
             Until = GameClock.Now + seconds, Seconds = seconds,
         };
-        _views.Add(view);
         GD.Print($"[invite] offered #{id} {kind} from {fromName}: {title}");
-        Arrived?.Invoke(view);
-        Changed?.Invoke();
+        Show(view);
     }
 
     [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]

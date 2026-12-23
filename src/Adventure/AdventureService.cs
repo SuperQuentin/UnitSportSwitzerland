@@ -497,7 +497,7 @@ public partial class AdventureService : Node
             Note(peer, c);
             if (c.What != QuestChangeKind.Completed || Quests.Resolve(c.QuestId) is not { } def) continue;
             GD.Print($"[adventure] {Short(p.Key)} completes {c.QuestId}");
-            foreach (var r in def.Rewards) Grant(peer, r, "quest:" + c.QuestId);
+            foreach (var r in Story.StoryRules.RewardsOf(def, p.Get(QuestsProgress.Section))) Grant(peer, r, "quest:" + c.QuestId);
             Events.Raise(new QuestCompleted(peer, p.Key, c.QuestId));
         }
     }
