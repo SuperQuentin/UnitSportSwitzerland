@@ -127,7 +127,10 @@ public static class TransitionPlanner
         var rightSide = mouth.Strips.Skip(anchor).ToList();
         // (a one-way approach has no centre line to open a pocket from: its pockets open from both kerbs, #2381)
         bool oneWay = !mouth.Strips.Any(x => x.Way == StripWay.Out && x.InCarriageway);
-        if (!oneWay && mouth.Strips.Any(x => PocketRules.Of(x.Id) is { CentreSide: true }))
+        // a two-way left-turn lane (#2516) on the street: the centre-side pocket is that lane, no lead-in hatch opens beside it
+        var turnLane = normal.Strips.FirstOrDefault(x => x.Kind == StripKind.TurnLane);
+        bool fromTurnLane = turnLane.Kind == StripKind.TurnLane && mouth.Strips.Any(x => PocketRules.Of(x.Id) is { CentreSide: true });
+        if (!oneWay && !fromTurnLane && mouth.Strips.Any(x => PocketRules.Of(x.Id) is { CentreSide: true }))
             rightSide.Insert(0, new Strip(StripKind.Hatch, 0, StripWay.None, Id: LeadInHatchId));
         MergeInto(left, normal.Strips.Take(nAnchor));
         MergeInto(rightSide, normal.Strips.Skip(nAnchor));
@@ -186,7 +189,20 @@ public static class TransitionPlanner
             int bike = rule.CentreSide ? MouthPlanner.LeftBikeId : MouthPlanner.RightBikeId;
             var ids = mouth.Strips.Where(x => rule.Owns(x.Id) || x.Id == bike).Select(x => x.Id).ToList();
             double width = ids.Sum(id => W(mouth, id));
-            if (rule.CentreSide)
+            if (rule.CentreSide && fromTurnLane)
+            {
+                // the pocket is the two-way left-turn lane (#2516): over the taper the pocket closes as the centre lane opens beside it,
+                // the centre line moving across the lane, the carriageway's width unchanged
+                double end = storage + taper;
+                foreach (int id in ids) widths[id].HoldThen(storage, end, 0);
+                widths[turnLane.Id].HoldThen(storage, end, W(normal, turnLane.Id));
+                ownEased.Add(turnLane.Id);
+                centre.HoldThen(storage, end, cN);
+                centreDone = true;
+                eIn = Math.Max(eIn, end);
+                events.Add(string.Create(inv, $"left-turn lane {turnLane.Id} is pocket {string.Join("+", ids)} for {storage:F0} m, across to {end:F0} m"));
+            }
+            else if (rule.CentreSide)
             {
                 // the pocket gives way to a lead-in hatch along the angled closing line, the hatch closing over the taper; merged
                 // with the exit beyond (#325), the hatch runs on to the far mouth (its median). Two or more lanes (#700, the user

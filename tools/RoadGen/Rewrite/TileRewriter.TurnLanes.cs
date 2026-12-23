@@ -508,11 +508,13 @@ public static partial class TileRewriter
             // painted here when this pocket came first, without the lights' stop line)
             if (!outSlot.Merged && !departure.Painted) departure.Median(Get(paint, outSlot.Tile), stats, StopBefore(pocket));
             Across(approach, departure, exitFar: outSlot.Merged, inSlot.Tile, Get(areas, inSlot.Tile), Get(paint, pocket.Home),
-                pocket.Home, priority.Guides, joined: pocket.RightTurn, guide: pocket.Rules.Has(JunctionRule.EdgeGuides));
+                pocket.Home, priority.Guides, joined: pocket.RightTurn,
+                guide: pocket.Rules.Has(JunctionRule.EdgeGuides) && MarkingRules.For(pocket.Home).PaintsGuide("edge", SignalMoves.Through));   // (#2516)
             // the through lane's guide past the pocket, at every junction, but only where the exit's hatch holds an island to
             // keep off (#711, the user's rule: a guide only for the main road's continuity, an island to avoid, or several
             // lanes turning alike): drawn once the islands are known (the lights' and the refuges, later)
-            if (!outSlot.Merged && ThroughGuide(approach, departure, pocket.Home) is { } throughGuide)
+            if (!outSlot.Merged && MarkingRules.For(pocket.Home).PaintsGuide("through", SignalMoves.Through)   // (#2516)
+                && ThroughGuide(approach, departure, pocket.Home) is { } throughGuide)
                 pendingGuides?.Add((pocket.Home, throughGuide, departure, pocket.Node, pocket.ExitArm));
             // a sign beside the old edge (#121's 3.03) would now stand on the widening
             stats.SignsMoved += approach.PushOut(Get(signs, inSlot.Tile)) + (departure.Framed ? 0 : departure.PushOut(Get(signs, outSlot.Tile)));
