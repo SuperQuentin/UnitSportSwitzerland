@@ -37,6 +37,16 @@ works it out from the same data, nothing is sent, and no rule names an airport.
   Switzerland, white in Ontario. Posts are solid on clients only: the server's bots walk through them.
 - A stop with its pole in the road tiles keeps it; one is added only where there is none within 25 m. A station's entrance gets a board.
 
+## With the terminal's signs (#2608)
+
+- Colours and words are the terminal's own: `InfoLayout.Look` by `RulesProfile.AirportSigns`, `InfoWords` in the place's language, then
+  English ([[airport-info]]). Road signs speak the road's language alone.
+- The way out inside ends at the nearest street door, whichever that is: `AccessWalks.FromDoor` gives **every** street door a post,
+  with the nearest place of each kind first, and leads to each by the shortest way onto its own marked walk. Joining all of them at
+  the main door sent people past the bus stop and back.
+- Reading leaves never happens on `TerminalBuilding.Aside`: it has two threads, and two jobs that waited there for a leaf (the street
+  side, the road signs) kept the leaves' continuations, and every terminal's building, waiting for ever. Read with `Task.Run`, plan aside.
+
 ## Road signs
 
 - `AccessRoutes` (pure): a graph of the leaves' roads (ends joined in the junctions' paving, or within 1.6 m; a road ending on another

@@ -49,7 +49,7 @@ public partial class AirportRoadSigns : Node3D, IOriginContainer
         var eye = camera.GlobalPosition;
         foreach (var place in AirportTerminals.Known)
             if (!_sites.ContainsKey(place.Site) && _origin.ToWorld(GlobalPos.FromEcef(place.Frame.Origin)).DistanceTo(eye) < PlanM && _ground.Content is { } source)
-                _sites[place.Site] = TerminalBuilding.Aside(() => Plan(place.Site, source));
+                _sites[place.Site] = PlanAsync(place.Site, source);
         foreach (var (site, job) in _sites)
         {
             bool known = false;
@@ -92,7 +92,8 @@ public partial class AirportRoadSigns : Node3D, IOriginContainer
         return node;
     }
 
-    private static List<Standing> Plan(AirportSite site, IChunkSource source)
+    /// <summary>As <see cref="LandsideStore"/>: read on the shared pool, planned on a thread of the terminals' own.</summary>
+    private static async Task<List<Standing>> PlanAsync(AirportSite site, IChunkSource source)
     {
         try
         {
@@ -101,13 +102,13 @@ public partial class AirportRoadSigns : Node3D, IOriginContainer
             if (site.Landside.Kerbs.Where(k => k.Line.Count > 1).OrderBy(k => Math.Abs(k.Layer)).ThenByDescending(k => SiteGeometry.Length(k.Line)).FirstOrDefault() is not { } kerb) return [];
             var middle = AccessWalks.Along(kerb.Line, SiteGeometry.Length(kerb.Line) / 2).At;
             var read = new HashSet<CubeKey>();
-            var (roads, junctions, posts) = LandsideReader.ReadRoadsAsync(site, middle, Reach, source, read).GetAwaiter().GetResult();
-            var routes = new AccessRoutes(roads, junctions, kerb, posts);
+            var (roads, junctions, posts) = await Task.Run(() => LandsideReader.ReadRoadsAsync(site, middle, Reach, source, read)).ConfigureAwait(false);
+            var routes = await TerminalBuilding.Aside(() => new AccessRoutes(roads, junctions, kerb, posts)).ConfigureAwait(false);
             if (!routes.Signs.Any(s => s.Motorway))
             {
-                var (r, j, p) = LandsideReader.ReadRoadsAsync(site, middle, Further, source, read).GetAwaiter().GetResult();
+                var (r, j, p) = await Task.Run(() => LandsideReader.ReadRoadsAsync(site, middle, Further, source, read)).ConfigureAwait(false);
                 if (r.Any(x => x.Class is RoadClass.Motorway or RoadClass.Expressway))
-                    routes = new AccessRoutes([.. roads, .. r], [.. junctions, .. j], kerb, [.. posts, .. p]);
+                    routes = await TerminalBuilding.Aside(() => new AccessRoutes([.. roads, .. r], [.. junctions, .. j], kerb, [.. posts, .. p])).ConfigureAwait(false);
             }
             var lost = Enumerable.Range(0, routes.Routes.Count).Where(i => routes.DriveBySigns(i) > 0).ToList();
             GD.Print($"[roadsigns] {site.Code}: {routes.Signs.Count} signs on {routes.Routes.Count} ways in from {read.Count} leaves ({roads.Count} roads), {routes.Signs.Count(s => s.Motorway)} on motorways, "

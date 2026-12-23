@@ -1,4 +1,5 @@
 using Godot;
+using UnitSport.Airports.Info;
 using UnitSport.Core;
 using UnitSport.Terrain;
 using UnitSport.Terrain.Format;
@@ -10,28 +11,35 @@ namespace UnitSport.Airports.Landside;
 public sealed record LandsideLook(Color Panel, Color Ink, Color Arrow, Color Zebra, Color Bay, StreetLanguage Language, bool SwissKerb)
 {
     /// <summary>
-    /// The colours the signs in the terminal have in that country (#2608): dark panels with white words in Switzerland, yellow with
-    /// black in Ontario. Paint: Swiss crossings and stopping places are yellow (SSV Art. 77, 79), Ontario's white (OTM Book 11).
+    /// The colours of the signs in the terminal (<see cref="RulesProfile.AirportSigns"/>, #2608), so that the way reads the same
+    /// from the car park to the gate. Paint: Swiss crossings and stopping places are yellow (SSV Art. 77, 79), Ontario's white (OTM Book 11).
     /// </summary>
-    public static LandsideLook Of(RulesProfile rules, StreetLanguage language) => rules.Id == RulesProfileId.Ontario
-        ? new(new(0.97f, 0.76f, 0.10f), new(0.07f, 0.07f, 0.08f), new(0.07f, 0.07f, 0.08f), new(0.93f, 0.93f, 0.92f), new(0.93f, 0.93f, 0.92f), language, false)
-        : new(new(0.10f, 0.115f, 0.135f), new(0.96f, 0.96f, 0.95f), new(1f, 0.80f, 0.12f), new(0.96f, 0.76f, 0.10f), new(0.96f, 0.76f, 0.10f), language, true);
+    public static LandsideLook Of(RulesProfile rules, StreetLanguage language)
+    {
+        var inside = InfoLayout.Look.Of(rules.AirportSigns);
+        bool swiss = rules.Id != RulesProfileId.Ontario;
+        var paint = swiss ? new Color(0.96f, 0.76f, 0.10f) : new Color(0.93f, 0.93f, 0.92f);
+        return new(inside.Panel.LinearToSrgb(), inside.Words.LinearToSrgb(), inside.Arrow.LinearToSrgb(), paint, paint, language, swiss);
+    }
+
+    /// <summary>A word as the signs in the terminal have it: in the place's language, then in English.</summary>
+    private string Both(InfoWord word) => InfoWords.Of(word, InfoWords.Languages(Language));
 
     /// <summary>A place's name on a sign.</summary>
     public string Word(AccessPlace? place) => place switch
     {
-        null => "Terminal",
+        null => Both(InfoWord.Terminal),
         { Label.Length: > 0, Kind: AccessPlaceKind.CarPark } => place.Label,
         { Kind: AccessPlaceKind.CarPark } => "P",
         { Kind: AccessPlaceKind.Bus } => place.Label.Length > 0 ? $"Bus {place.Label}" : "Bus",
         { Kind: AccessPlaceKind.Tram } => Language == StreetLanguage.English ? "Streetcar" : "Tram",
         { Kind: AccessPlaceKind.TaxiRank } => "Taxi",
-        _ => Language switch { StreetLanguage.German => "Bahnhof", StreetLanguage.French => "Gare", StreetLanguage.Italian => "Stazione", _ => "Station" },
+        _ => Both(InfoWord.Station),
     };
 
-    /// <summary>An airport on a road sign: by its name from a motorway, by the word in a town.</summary>
+    /// <summary>An airport on a road sign: by its name from a motorway, by the word in a town. In the road's language alone, as road signs are.</summary>
     public string Word(AirportSite site, RouteSign sign) => sign.On is RoadClass.Motorway or RoadClass.Expressway && site.Name.Length is > 0 and <= 34 ? site.Name
-        : Language switch { StreetLanguage.German => "Flughafen", StreetLanguage.French => "Aéroport", StreetLanguage.Italian => "Aeroporto", _ => "Airport" };
+        : InfoWords.Of(InfoWord.Airport, Language);
 
     /// <summary>What is written at a stretch of the kerb: on its post and on the road.</summary>
     public string Word(KerbUse use) => use switch { KerbUse.Taxi => "TAXI", KerbUse.Bus => "BUS", _ => SwissKerb ? "K+R" : "DROP-OFF" };

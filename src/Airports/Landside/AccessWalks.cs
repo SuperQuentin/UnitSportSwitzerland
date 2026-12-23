@@ -39,6 +39,8 @@ public sealed class AccessWalks
     public const double Pace = 1.2;
     /// <summary>The next post is never further than this, and a post is read from it.</summary>
     public const double Reach = 60;
+    /// <summary>A metre of a marked walk in the raster's money (<see cref="AccessGround.Straight"/>).</summary>
+    private const double PerMetre = 130;
     /// <summary>A bend sharper than this is a turn a sign must show, degrees.</summary>
     private const double Turn = 30;
     /// <summary>Walks closer together than this at their meeting are one, metres.</summary>
@@ -87,6 +89,7 @@ public sealed class AccessWalks
             if (w.Into >= 0) (w.Line[^1], w.IntoPoint) = PutOn(Walks[w.Into], w.Line[^1]);
         FindCrossings();
         PutPosts();
+        foreach (var d in doors) FromDoor(d);
 
         (int, int)? Near(int c)
         {
@@ -223,8 +226,77 @@ public sealed class AccessWalks
             if (Through(o, walk, along) is not { } done || done < 6) continue;
             list.Add(new(w.Place, Heading(Whole(w), done, -1), Minutes(done)));
         }
-        // the nearest four back
-        return [.. list.Take(1).Where(f => f.Place < 0), .. list.Where(f => f.Place >= 0).OrderBy(f => f.Minutes).ThenBy(f => f.Place).Take(4)];
+        return [.. list.Where(f => f.Place < 0), .. Back(list.Where(f => f.Place >= 0))];
+    }
+
+    /// <summary>The places a post has room for: the nearest of each kind before a second of any, so that nobody loses the station among car parks.</summary>
+    private IEnumerable<AccessFinger> Back(IEnumerable<AccessFinger> all) => all.OrderBy(f => f.Minutes).ThenBy(f => f.Place)
+        .GroupBy(f => Places[f.Place].Kind).SelectMany(g => g.Select((f, i) => (f, i))).OrderBy(x => x.i).ThenBy(x => x.f.Minutes).ThenBy(x => x.f.Place)
+        .Take(5).Select(x => x.f).OrderBy(f => f.Minutes).ThenBy(f => f.Place);
+
+    /// <summary>
+    /// Whoever leaves by any street door (the terminal's signs lead out by the nearest one, #2608): each place a post there has room
+    /// for is led to by the shortest way onto its marked walk, without crossing a road where nobody painted a crossing.
+    /// </summary>
+    private void FromDoor(SitePoint door)
+    {
+        var ways = _ground.Toward([door]);
+        var links = new List<(int Place, List<SitePoint> Way, List<SitePoint> Walk, double Back)>();
+        foreach (var w in Walks)
+        {
+            var whole = Whole(w);
+            double length = SiteGeometry.Length(whole);
+            var entries = new List<(double Cost, double Back, int Cell)>();
+            for (double back = 0; back <= length; back += 2)
+            {
+                int c = _ground.Cell(Along(whole, back).At);
+                if (ways.Reaches(c) && _ground[c] is not (AccessSurface.Carriageway or AccessSurface.Zebra)) entries.Add((ways.CostFrom(c) + back * PerMetre, back, c));
+            }
+            entries.Sort((a, b) => a.Cost.CompareTo(b.Cost));
+            foreach (var e in entries)
+            {
+                var raw = new List<SitePoint>();
+                bool road = false;
+                for (int c = e.Cell; c >= 0 && !road; c = ways.Next(c)) { raw.Add(_ground.Middle(c)); road = _ground[c] == AccessSurface.Carriageway; }
+                if (road) continue;
+                raw.Reverse();
+                links.Add((w.Place, raw.Count > 1 ? Pulled(raw) : raw, whole, e.Back));
+                break;
+            }
+        }
+        // (a way's first heading and its minutes: what a post at the door itself would say)
+        var there = links.Select(l => new AccessFinger(l.Place, 0, Minutes(SiteGeometry.Length(l.Way) + l.Back))).ToList();
+        foreach (var f in Back(there).ToList())
+        {
+            var (place, way, walk, rest) = links.First(l => l.Place == f.Place);
+            double length = SiteGeometry.Length(way);
+            if (length + rest < 6) continue;
+            double along = 0, last = 0;
+            Post(0);
+            for (int i = 1; i < way.Count; i++)
+            {
+                double leg = way[i].DistanceTo(way[i - 1]);
+                while (along + leg - last > Reach) Post(last + Reach * 0.8);
+                along += leg;
+                if (i == way.Count - 1 || SiteGeometry.AngleBetween(way[i - 1].HeadingTo(way[i]), way[i].HeadingTo(way[i + 1])) > Turn) Post(along);
+            }
+
+            // the finger on the post that stands here already, or on a new one
+            void Post(double s)
+            {
+                last = s;
+                var at = way.Count > 1 ? Along(way, s).At : way[0];
+                double left = length - s + rest;
+                if (left < 6) return;
+                // on along the way; from its end back along the walk
+                double heading = length - s > 1 ? Heading(way, s, 1) : Heading(walk, rest, -1);
+                if (Posts.Where(p => p.On.DistanceTo(at) < 5).MinBy(p => p.On.DistanceTo(at)) is { } had)
+                {
+                    if (had.Fingers.All(o => o.Place != place) && had.Fingers.Count < 6) had.Fingers.Add(new(place, heading, Minutes(left)));
+                }
+                else if (Beside(at, heading, way) is { } foot) Posts.Add(new AccessPost(foot, at, [new(place, heading, Minutes(left))]));
+            }
+        }
     }
 
     private static int Minutes(double metres) => Math.Max(1, (int)Math.Round(metres / Pace / 60));
@@ -266,15 +338,16 @@ public sealed class AccessWalks
     }
 
     /// <summary>Beside the way, off every carriageway and every walk, where a post does not stand in anybody's way.</summary>
-    private SitePoint? Stand(int walk, double along, SitePoint at)
+    private SitePoint? Stand(int walk, double along, SitePoint at) => Beside(at, Along(Walks[walk].Line, along).Heading, Walks[walk].Line);
+
+    private SitePoint? Beside(SitePoint at, double heading, List<SitePoint> way)
     {
-        double heading = Along(Walks[walk].Line, along).Heading;
         foreach (double off in new[] { 1.8, 2.4, 3.2, 4.2 })
             foreach (double turn in new[] { 90.0, -90, 135, -135, 45, -45, 180, 0 })
             {
                 var p = at + SitePoint.Dir(heading + turn) * off;
                 if (_ground.At(p) is AccessSurface.Carriageway or AccessSurface.Zebra or AccessSurface.Blocked) continue;
-                if (Walks.All(w => SiteGeometry.NearestOnLine(w.Line, p).Distance > 1.4)) return p;
+                if (SiteGeometry.NearestOnLine(way, p).Distance > 1.4 && Walks.All(w => SiteGeometry.NearestOnLine(w.Line, p).Distance > 1.4)) return p;
             }
         return null;
     }

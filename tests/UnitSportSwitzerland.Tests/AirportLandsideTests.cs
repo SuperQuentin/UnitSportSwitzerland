@@ -108,6 +108,44 @@ public class AirportLandsideTests
         }
     }
 
+    /// <summary>The terminal's signs end at any of its street doors: there the first post takes over, for every kind of place.</summary>
+    [Fact]
+    public void From_every_street_door_the_posts_lead_to_the_marked_ways()
+    {
+        var (site, near, data) = Fixture();
+        var along = (near[1] - near[0]) * (1 / near[0].DistanceTo(near[1]));
+        SitePoint[] doors = [near[0] - along * 45, near[0], near[0] + along * 45, near[0] + along * 125];
+        var walks = LandsidePlan.Of(site, site.Terminals[0], doors, data).Walks;
+        Assert.Empty(walks.Notes);
+        var kinds = walks.Walks.Where(w => SiteGeometry.Length(walks.Whole(w)) > 30).Select(w => walks.Places[w.Place].Kind).Distinct().ToList();
+        Assert.NotEmpty(kinds);
+        foreach (var door in doors)
+            foreach (var kind in kinds)
+            {
+                // from post to post by the fingers for the nearest place of that kind
+                AccessPost? post = null;
+                var at = door;
+                int? want = null;
+                var trail = new List<SitePoint>();
+                double sight = 12, heading = double.NaN;
+                for (int steps = 0; ; steps++)
+                {
+                    Assert.True(steps < 40, $"in a circle from {door} to {kind} {want} at {(want is { } o ? walks.Of(o)!.Line[0] : default)}: {string.Join(" ", trail.TakeLast(6))}");
+                    var next = walks.Posts.Where(p => p != post && p.On.DistanceTo(at) < sight && (double.IsNaN(heading) || SiteGeometry.AngleBetween(heading, at.HeadingTo(p.On)) < 25)
+                        && p.Fingers.Any(f => f.Place >= 0 && (want == null ? walks.Places[f.Place].Kind == kind : f.Place == want))).MinBy(p => p.On.DistanceTo(at));
+                    // the end, or the place itself before the next post
+                    if (next == null || want is { } w && walks.Of(w)!.Line[0] is var there && at.DistanceTo(there) <= at.DistanceTo(next.On) && SiteGeometry.AngleBetween(heading, at.HeadingTo(there)) < 25) break;
+                    trail.Add(next.On);
+                    var finger = next.Fingers.Where(f => f.Place >= 0 && (want == null ? walks.Places[f.Place].Kind == kind : f.Place == want)).MinBy(f => f.Minutes)!;
+                    (post, at, want, heading, sight) = (next, next.On, finger.Place, finger.Heading, AccessWalks.Reach + 12);
+                }
+                Assert.True(want != null, $"no post at the door at {door} names a {kind}");
+                var start = walks.Of(want.Value)!.Line[0];
+                // (the place itself is as far as a next post would be at most, and where the finger points)
+                Assert.True(at.DistanceTo(start) < 12 || at.DistanceTo(start) <= AccessWalks.Reach && SiteGeometry.AngleBetween(heading, at.HeadingTo(start)) < 25, $"from {door} to {kind} {want}: lost at {at}, it is at {start}");
+            }
+    }
+
     [Fact]
     public void The_kerb_has_its_mapped_stop_a_drop_off_and_taxis_apart_from_each_other_and_the_crossings()
     {
