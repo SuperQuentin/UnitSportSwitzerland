@@ -74,6 +74,8 @@ tickets and who may pass (9).
   floor is the higher side's (`TerminalInput.Uphill`, `Storey`), if the building has 50 x 36 m and the height for it. Leftovers are
   halved between both sides. Uphill apron: gates and bus gates on level 1, level 0 has no door to it. Uphill street: the
   entrances are on level 1. Geneva T1: 4.96 m, so level 1 is the apron's.
+- **A side is not one height**: entrances, bus doors and outside staff doors go where the ground at their own stretch of wall is within
+  1.5 m of their floor (`OffGround`). By the side alone, two of Geneva's upstairs bus doors opened 5 m above a lower part of the apron.
 - **`SiteTerminal.Round`** (a height every 5 m of wall, 4.5 m out) and the kerbs' `Ground` are in the network. A file from before
   has neither: `AirportSites.Read` fills them from the folder's own leaves (`SiteLevels.Fill`, once a run), and the server's go to
   its clients, so all plan the same. LV95 folders have no leaves: such a network keeps `Base` for its floor until rebuilt.

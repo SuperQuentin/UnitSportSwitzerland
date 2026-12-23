@@ -47,6 +47,13 @@ public class TerminalLevelTests
             double at = floor + (p.Input.Uphill == UphillSide.Apron ? plan.Levels[1].Y : 0);
             Assert.True(Math.Abs(at - apron) <= Step, $"{name}: its floor at the apron at {at:F2}, the apron at {apron:F2}");
             foreach (var d in plan.Doors.Where(d => d.Kind == DoorKind.Apron && plan.Uphill == UphillSide.Apron)) Assert.Equal(1, d.Level);
+            // and each such door the ground at its own stretch of wall
+            foreach (var d in plan.Doors.Where(d => d.Kind == DoorKind.Entrance || d.Kind == DoorKind.Apron && (plan.Levels.Count == 1 || plan.Uphill == UphillSide.Apron)))
+            {
+                float own = plan.Rim.MinBy(r => r.At.DistanceTo(d.At)).Y, y = plan.Levels[d.Level].Y;
+                Assert.True(Math.Abs(own - y) <= 2.2f, $"{name}: {d.Kind} {d.Ref} at {y:F2}, the ground outside at {own:F2}");
+                Assert.True(Math.Abs(new TerminalApron(plan).HeightAt(d.At + d.Out) - y) < 0.3f, $"{name}: a step at {d.Kind} {d.Ref}");
+            }
             // every gate from the street, and back
             var walk = new TerminalWalk(plan, lifts: false);
             var street = plan.Doors.Where(d => d.Kind == DoorKind.Entrance || d.Ref == "link").ToList();

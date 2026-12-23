@@ -260,6 +260,8 @@ public static partial class TerminalPlanner
                     {
                         var p = f.A + d * u;
                         if (!_zones[f.Zone].Holds(p - f.Out * 2.5f)) continue;
+                        // (an upper floor's own bus doors have stairs down, but where that floor is the apron's one walks straight out)
+                        if (OffGround(p, _in.Uphill == UphillSide.Apron ? _levels[_zones[f.Zone].Level].Y : 0) > (spots.Count == 0 ? 2.2f : DoorStep)) continue;
                         float room = 30;
                         foreach (var o in wants) room = Math.Min(room, o.At.DistanceTo(p));
                         foreach (var o in spots) room = Math.Min(room, o.At.DistanceTo(p) * 1.6f);
