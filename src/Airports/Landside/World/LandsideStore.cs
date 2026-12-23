@@ -51,7 +51,8 @@ public static class LandsideStore
     }
 
     /// <summary>
-    /// The rest of a marked way to a terminal's door for a body that stands on or beside one, points of the frame's world: null when
+    /// The rest of a marked way to a terminal's door for a body that stands on or beside one, from the way's nearest point on
+    /// (straight for the end of a long stretch it would cut across the car park beside the marking), points of the frame's world: null when
     /// none is within <paramref name="within"/> metres, or no terminal stands for this frame yet.
     /// </summary>
     public static (TerminalPlace Place, string From, List<Vector3> Way)? WayFrom(AirportTerminals? terminals, Vector3 world, float within)
@@ -60,19 +61,20 @@ public static class LandsideStore
         var stand = terminals.Transform(place);
         var local = stand.AffineInverse() * world;
         var at = new Vector2(local.X, local.Z);
-        (float Far, AccessWalk Walk, int Leg)? best = null;
+        (float Far, AccessWalk Walk, int Leg, Vector2 On)? best = null;
         foreach (var w in ready.Plan.Walks.Walks)
         {
             var line = w.Line.ConvertAll(place.In);
             for (int i = 1; i < line.Count; i++)
             {
-                float far = Geometry2D.GetClosestPointToSegment(at, line[i - 1], line[i]).DistanceTo(at);
-                if (far <= within && (best == null || far < best.Value.Far - 0.01f)) best = (far, w, i);
+                var on = Geometry2D.GetClosestPointToSegment(at, line[i - 1], line[i]);
+                float far = on.DistanceTo(at);
+                if (far <= within && (best == null || far < best.Value.Far - 0.01f)) best = (far, w, i, on);
             }
         }
         if (best is not { } b) return null;
         var p = ready.Plan.Walks.Places[b.Walk.Place];
-        return (place, p.Label.Length > 0 ? p.Label : p.Kind.ToString(), ready.Way(b.Walk).Skip(b.Leg).Select(q => stand * new Vector3(q.X, 0, q.Y)).ToList());
+        return (place, p.Label.Length > 0 ? p.Label : p.Kind.ToString(), ready.Way(b.Walk).Skip(b.Leg).Prepend(b.On).Select(q => stand * new Vector3(q.X, 0, q.Y)).ToList());
     }
 
     /// <summary>Whether the street side of the terminal round here is still being worked out: a moment later there may be a way to follow.</summary>
