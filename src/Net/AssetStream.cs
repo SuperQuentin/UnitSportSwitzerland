@@ -150,6 +150,13 @@ public enum AssetKind
     /// (no protocol bump), and that tile shows no plates.
     /// </summary>
     Addresses = 24,
+
+    /// <summary>
+    /// <c>airport_sites.json</c>, the networks of every airport the server has (<see cref="Terrain.Format.Airports.AirportSitePack"/>,
+    /// #2580), from all its region folders. Not tile-scoped; built in memory, never read from the chunk directory; asked once per
+    /// join. A server with none, or an older one, answers "missing" (no protocol bump): the client keeps its own.
+    /// </summary>
+    AirportSites = 25,
 }
 
 /// <summary>
@@ -206,6 +213,7 @@ public static class AssetStream
         AssetKind.Ropeways => RopewayInfoIndex.FileName,
         AssetKind.Pois => PoiFile.FileName,
         AssetKind.AtlasFacts => "atlas_facts.json",
+        AssetKind.AirportSites => Terrain.Format.Airports.AirportSitePack.FileName,
         AssetKind.Digest => "",
         AssetKind.LeafIndex => Terrain.Leaves.LeafIndex.FileName,
         AssetKind.Leaf => "",   // by CubeKey: LeafCacheName
@@ -221,7 +229,7 @@ public static class AssetStream
     /// </summary>
     public static bool ServedOverHttp(AssetKind kind) =>
         kind is not (AssetKind.Manifest or AssetKind.Landings or AssetKind.Places or AssetKind.Cd or AssetKind.HttpBase or AssetKind.Digest
-            or AssetKind.LeafIndex or AssetKind.Leaf or AssetKind.PyramidIndex or AssetKind.Pyramid);
+            or AssetKind.LeafIndex or AssetKind.Leaf or AssetKind.PyramidIndex or AssetKind.Pyramid or AssetKind.AirportSites);
 
     /// <summary>
     /// True for kinds whose format already compresses its own payload, so deflating again

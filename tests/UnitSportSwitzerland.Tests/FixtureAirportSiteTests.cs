@@ -50,4 +50,22 @@ public class FixtureAirportSiteTests
                 Assert.Contains(way!, n => site.Taxi.Nodes[n] is { Kind: TaxiNodeKind.Hold } h && h.Runway == r.Id);
             }
     }
+
+    [Fact]
+    public void A_servers_networks_travel_in_one_file()
+    {
+        var a = FixtureAirport.Site(Place);
+        var b = new AirportSite { Code = "AAAA" };
+        byte[] pack = AirportSitePack.ToBytes([a, b]);
+        Assert.Equal(pack, AirportSitePack.ToBytes([b, a]));
+        var back = AirportSitePack.FromBytes(pack);
+        Assert.Equal(["AAAA", a.Code], back.Select(s => s.Code));
+        Assert.Equal(a.ToJson(), back[1].ToJson());
+        // a later version's site is left out, the others kept
+        var skipped = new List<string>();
+        b.Version = AirportSite.CurrentVersion + 1;
+        Assert.Equal(a.Code, Assert.Single(AirportSitePack.FromBytes(AirportSitePack.ToBytes([a, b]), skipped.Add)).Code);
+        Assert.Single(skipped);
+        Assert.Empty(AirportSitePack.FromBytes(AirportSitePack.ToBytes([])));
+    }
 }
