@@ -85,7 +85,7 @@ public sealed class StoryChain : IQuestSource
             if (p.Active.ContainsKey(m.Id)) return ($"{Title}: {m.Title}", "", false);
         if (Next(p) is { Story: { } s } next)
         {
-            string call = s.Call is { } c && _missions.Any(m => p.Done.ContainsKey(m.Id))
+            string call = s.Call is { } c && !p.Flags.ContainsKey(StoryEnding.AgainFlag(next.Id)) && _missions.Any(m => p.Done.ContainsKey(m.Id))
                 ? $"{StoryRules.CastName(c.Cast, f => p.Flags.GetValueOrDefault(f))} called: \"{c.Line}\"" : "";
             return ("Next: " + s.NextLine(next.Title), call, false);
         }

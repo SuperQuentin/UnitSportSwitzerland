@@ -243,7 +243,7 @@ public partial class StoryCheck : ChatProbe
         Story.HourAt = _ => 21.5;
         Expect(await Until(() => Q.Active.ContainsKey(StoryTestChain.Night), 5), "at 21:30 it starts");
         // on the way (#2662): his pack, his rope, and what he says, which stops nobody
-        Expect(await Until(() => CountOf(ItemId.SupplyPack) == 1, 3), "the pack is lent for the way");
+        Expect(await Until(() => CountOf(ItemId.StakeBundle) == 1, 3), "the pack is lent for the way");
         Expect(Story.Guided && await Until(() => GetParent().GetNodeOrNull<StoryRopeLine>("StoryRope") is { Drawn: true }, 5), "on his rope, and it is drawn");
         Expect(await Until(() => said.Contains("Take the pack. And the rope.") && panel.Overhears, 10), $"he says the first line ({string.Join(" | ", said)})");
         Expect(panel.Speech.Placed && !UiFocus.TextEntryActive && !panel.Leads, "from his place, the body free");
@@ -264,7 +264,7 @@ public partial class StoryCheck : ChatProbe
         Expect(!panel.IsOpen, "a second one passes over the talk");
         Expect(Input.IsActionPressed(PlayerInput.Jump) && !PlayerInput.Held(PlayerInput.Jump), "a key still down at its end does not make the body jump");
         Input.ActionRelease(PlayerInput.Jump);
-        Expect(await Until(() => CountOf(ItemId.SupplyPack) == 0 && !Story.Guided, 5), "arrived: the pack goes back and the rope comes off");
+        Expect(await Until(() => CountOf(ItemId.StakeBundle) == 0 && !Story.Guided, 5), "arrived: the pack goes back and the rope comes off");
         await TakeOldPhoto(e0, n0);
         Expect(sepp is { } at && Svc.Quests.Locate(d) is (var de, var dn, var dr)
             && at.HorizontalDistanceTo(GlobalPos.FromLv95(de, dn, 0)) < dr + StoryRules.SlackM,

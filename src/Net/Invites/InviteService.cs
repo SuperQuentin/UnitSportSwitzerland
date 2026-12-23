@@ -260,12 +260,13 @@ public partial class InviteService : Node
 
     // ==== client ================================================================================
 
+    /// <summary>In the order they came: an id says nothing about it (a card of this client's own, <see cref="LocalIds"/>).</summary>
     private readonly List<InviteView> _views = new();
 
     /// <summary>Invites to the local player, newest first.</summary>
-    public IEnumerable<InviteView> Incoming => _views.Where(v => !v.Outgoing && v.Left > 0).OrderByDescending(v => v.Id);
+    public IEnumerable<InviteView> Incoming => _views.Where(v => !v.Outgoing && v.Left > 0).Reverse();
     /// <summary>Invites the local player sent and are still open, newest first.</summary>
-    public IEnumerable<InviteView> Sent => _views.Where(v => v.Outgoing && v.Left > 0).OrderByDescending(v => v.Id);
+    public IEnumerable<InviteView> Sent => _views.Where(v => v.Outgoing && v.Left > 0).Reverse();
     public InviteView? Newest => Incoming.FirstOrDefault();
     public int IncomingCount => Incoming.Count();
 

@@ -197,6 +197,34 @@ public static class StoryRules
         : Names.TryGetValue(cast, out var n) ? n
         : cast.Length > 0 ? char.ToUpperInvariant(cast[0]) + cast[1..] : cast;
 
+    /// <summary>
+    /// What the story lends (#2662), used by nothing else: it cannot be dropped, thrown or sold, and goes back by itself. An errand's
+    /// cargo is never lent, or the player's own would be taken with it.
+    /// </summary>
+    public static readonly Items.ItemId[] LentItems = [Items.ItemId.StakeBundle];
+    public static bool IsLent(Items.ItemId item) => Array.IndexOf(LentItems, item) >= 0;
+
+    /// <summary>How many of an item a mission lends its host on a step (#2662).</summary>
+    public static int Lent(StoryLoad[] loads, Items.ItemId item, int step)
+    {
+        int n = 0;
+        foreach (var l in loads)
+            if (l.Item == item && l.On(step)) n += l.Count;
+        return n;
+    }
+
+    /// <summary>
+    /// The flags a helper who gets the mission takes with it (#2662): what this attempt set, and the host's own answer to a choice it
+    /// was not asked again (a mission opened again skips it). Null: none.
+    /// </summary>
+    public static Dictionary<string, string>? HandedOn(QuestDef def, QuestsProgress host, IReadOnlyDictionary<string, string>? set)
+    {
+        Dictionary<string, string>? all = set == null ? null : new(set);
+        foreach (var s in def.Steps)
+            if (s is ChoiceStep c && all?.ContainsKey(c.Flag) != true && host.Flags.TryGetValue(c.Flag, out var said)) (all ??= new())[c.Flag] = said;
+        return all;
+    }
+
     /// <summary>The entity id a story NPC goes by in the shared events (<see cref="Errands.Escorted"/>).</summary>
     public static string CastEntity(string cast) => "cast:" + cast;
 }

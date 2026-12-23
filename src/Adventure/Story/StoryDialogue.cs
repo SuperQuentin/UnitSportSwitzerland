@@ -353,15 +353,16 @@ public sealed partial class StoryDialogue : CanvasLayer
     /// <summary>A line said on the way (#2662): shown and heard while the player goes on; dropped when something else is said or played.</summary>
     private void Overhear(BanterLine line) => Overhear(line.Speaker, line.Text, flat: false);
 
-    /// <summary>A call answered (#2662): the caller's line, heard without a place.</summary>
-    public void OnThePhone(StoryCall call) => Overhear(call.Cast, call.Line, flat: true);
+    /// <summary>A call answered (#2662): the caller's line, heard without a place. False when something else is said or played: nothing was heard.</summary>
+    public bool OnThePhone(StoryCall call) => Overhear(call.Cast, call.Line, flat: true);
 
-    private void Overhear(string speaker, string text, bool flat)
+    private bool Overhear(string speaker, string text, bool flat)
     {
-        if (IsOpen && !Overhears || StoryCutscenePlayer.Instance is { Active: true } || Permissions.InMatch) return;
+        if (IsOpen && !Overhears || StoryCutscenePlayer.Instance is { Active: true } || Permissions.InMatch) return false;
         Subtitle(speaker, text, flat);
         _overhears = true;
         _closeAt = GameClock.Now + CutTiming.SecondsOf(new CutLine(speaker, text));
+        return true;
     }
 
     public void EndCaptions()

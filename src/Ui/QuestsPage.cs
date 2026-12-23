@@ -256,14 +256,15 @@ public partial class QuestsPage : VBoxContainer
             string count = current && step.Count > 1 ? $"  {state!.Count}/{step.Count}" : "";
             // a tick, an arrow or a dot: never the colour alone
             string glyph = past ? "✓ " : current ? "▶ " : "· ";
-            _detail.AddChild(UiKit.Text(glyph + step.Line + count, UiTheme.FontBody,
+            _detail.AddChild(UiKit.Text(glyph + step.LineFor(Adventure.Story.StoryService.Knows) + count, UiTheme.FontBody,
                 past ? UiTheme.TextDim : current ? UiTheme.Amber : UiTheme.Text, bold: current, wrap: true));
         }
 
-        if (def.Rewards.Length > 0)
+        var rewards = Adventure.Story.StoryRules.RewardsOf(def, q);   // none for a story mission opened again
+        if (rewards.Length > 0)
         {
             _detail.AddChild(UiKit.Section("Rewards"));
-            _detail.AddChild(UiKit.Text(string.Join(" · ", def.Rewards.Select(r => r.Describe())), UiTheme.FontBody, UiTheme.Text, wrap: true));
+            _detail.AddChild(UiKit.Text(string.Join(" · ", rewards.Select(r => r.Describe())), UiTheme.FontBody, UiTheme.Text, wrap: true));
         }
 
         var buttons = UiKit.HBox(10);

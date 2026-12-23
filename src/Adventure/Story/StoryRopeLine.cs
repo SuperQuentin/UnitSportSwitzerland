@@ -26,6 +26,7 @@ public sealed partial class StoryRopeLine(Func<FootPlayer?> me, Func<long, FootP
             return;
         }
         if (_rope == null) AddChild(_rope = new RopeNode { Name = "Rope" });
+        if (r.Host == 0) StoryService.Instance!.GuideAway = host.GlobalPosition.DistanceTo(guide.GlobalPosition);
         var up = Vector3.Up * TogetherService.HarnessHeight;
         _rope.Place(host.GlobalPosition + up, guide.GlobalPosition + up, LinkBook.RopeLength);
     }
