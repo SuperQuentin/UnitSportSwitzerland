@@ -1275,6 +1275,8 @@ public partial class ChatUi : CanvasLayer
 
         if (!_panel.Visible)
         {
+            // a menu page is up: Enter presses its button (Godot leaves the key unhandled then), and the chat behind it took the focus before the release (#2342)
+            if (GameShell.Instance?.MenuOpen == true) return;
             // Enter opens the box; slash opens it pre-filled, the way most games do it.
             if (key.PhysicalKeycode is Key.Enter or Key.KpEnter)
             {
