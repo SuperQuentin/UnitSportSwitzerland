@@ -25,6 +25,12 @@ public partial class InteriorNode
         _ => null,
     };
 
+    /// <summary>A DJ booth's platter on the side <paramref name="side"/> (±1, in the booth's own frame): the middle of its top, near enough for a DJ bent over it to lay a hand on.</summary>
+    internal static Vector3 PlatterAt(FurniturePlan booth, float side) => new(side * 0.52f, 1.15f, booth.D / 2 - 0.44f);
+
+    /// <summary>Half a platter's width, m.</summary>
+    internal const float PlatterHalf = 0.17f;
+
     private static void AddStaff(InteriorNode node)
     {
         var layout = node.Layout;

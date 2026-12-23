@@ -80,11 +80,20 @@ public static class SongRules
     /// <summary>An audition's answer may come this much after its end, s.</summary>
     public const double Late = 15;
 
+    /// <summary>
+    /// How long the DJ's headphones take to change heads, s: the song's first count comes after it. Known to the client only: the answer is that much later, well within
+    /// <see cref="Late"/>, and one sent before the song was through is refused as ever.
+    /// </summary>
+    public const double Handover = 1.0;
+
+    /// <summary>The DJ's word as he takes his headphones off for someone.</summary>
+    public const string Lend = "Here, take my headphones. Tap along!";
+
     /// <summary>Two taps of one hand are farther apart than this, s.</summary>
     public const double FastestTap = 0.05;
 
     /// <summary>Everything the DJ looks at before letting someone play for a song.</summary>
-    public readonly record struct Ask(bool Party, bool Contest, bool Show, bool Near, bool Known, bool OnOrWaiting, bool Playing, bool MineWaits, int Waiting, double Wait, bool Bot, bool BotTurn, bool MusicOff = false);
+    public readonly record struct Ask(bool Party, bool Contest, bool Show, bool Near, bool Known, bool OnOrWaiting, bool Playing, bool MineWaits, int Waiting, double Wait, bool Bot, bool BotTurn, bool MusicOff = false, bool Lent = false);
 
     /// <summary>Why not now, in the DJ's words, or null: go on, play.</summary>
     public static string? Refusal(in Ask a)
@@ -96,6 +105,7 @@ public static class SongRules
         if (!a.Near) return "Come to my booth, I can't hear you from there.";
         if (!a.Known) return "I don't have that one with me.";
         if (a.Playing) return "One at a time: play me the one you began.";
+        if (a.Lent) return "Someone has my headphones on. You're next!";
         if (a.OnOrWaiting) return "That one is on already, or up soon.";
         if (a.MineWaits) return "Your song is still to come. Let the others have a turn!";
         if (a.Wait > 0) return $"Give me a moment: ask again in {(int)Math.Ceiling(a.Wait)} s.";

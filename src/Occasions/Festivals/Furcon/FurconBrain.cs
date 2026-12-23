@@ -508,7 +508,7 @@ public sealed class FurconBrain : IBotBrain
             _songAt = now;
             _stage = why == null ? 2 : 3;
         }
-        else if (_stage == 2 && (_svc.AuditionOf(bot.Id) is not { } song || now - _songAt > song.Seconds + 0.5))
+        else if (_stage == 2 && (_svc.AuditionOf(bot.Id) is not { } song || now - _songAt > song.Seconds + SongRules.Handover + 0.5))
         {
             if (_svc.AuditionOf(bot.Id) is { } done && _svc.ServeSongTaps(bot.Id, Fasnacht.GuggenWire.Encode(SongRules.BotTaps(done, _rng)))) _svc.Acted("song");
             _stage = 3;

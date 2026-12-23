@@ -59,6 +59,7 @@ public partial class FurconBarProbe : FurconHotelProbe
         Expect(man.Figure.Poses > poses && man.Figure.Mesh == mesh, $"he moves by his bones ({man.Figure.Poses - poses} poses, the same mesh)");
         float aside = Math.Abs(man.ToLocal(me.GlobalPosition).X - man.Figure.Position.X);
         Expect(aside is > 0.7f and < 1.7f, $"he has come to the guest, a little aside ({aside:F2} m)");
+        await KeepsTheirPlace(counter);
         await Picture("0_barman");
         await Picture("0_barman_close", counter, new Vector3(-0.4f, 1.6f, counter.D / 2 + 1.0f), man.Figure.Position + new Vector3(0, 1.35f, 0));
 

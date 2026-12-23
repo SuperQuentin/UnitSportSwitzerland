@@ -41,6 +41,12 @@ public partial class FurconService
     /// <summary>Client: the DJ answered (who asked, taken or not, his line, how long this player waits, s).</summary>
     public event Action<long, bool, string, double>? DjAnswered;
 
+    /// <summary>
+    /// Who has the DJ's headphones on, every peer's: whoever plays for a song now (a bot's id is negative), 0 when he has them himself. There is one pair, so one plays at a
+    /// time; a visitor gets them from a bot.
+    /// </summary>
+    public long PhonesWearer { get; private set; }
+
     /// <summary>Authority: auditions passed and failed (checks).</summary>
     public int SongsTaken { get; private set; }
     public int SongsRefused { get; private set; }
@@ -80,8 +86,6 @@ public partial class FurconService
     {
         bool bot = IsBotPeer(peer);
         double now = WaitNow();
-        foreach (var (p, a) in _auditions.ToArray())
-            if (now > a.Since + new SongAudition(a.Seed, Bpm(a.Cd)).Seconds + SongRules.Late) { _auditions.Remove(p); _askAgain[p] = now + SongRules.WaitAfterNo; }
         return SongRules.Refusal(new SongRules.Ask(
             Party: PartyRules.PartyOn(State.Now), Contest: ContestOn, Show: ShowOn(SharedNow()), Near: AtBooth(peer),
             Known: CdLibrary.Instance?.Find(cd) is { } info && Askable(info),
@@ -92,7 +96,8 @@ public partial class FurconService
             Wait: answering ? 0 : Math.Max(0, _askAgain.GetValueOrDefault(peer) - now),
             Bot: bot,
             BotTurn: answering || now - _botAsked >= SongRules.BotEvery && _auditions.Count == 0 && _asked.All(r => r.Song.Cd == _music.Song),
-            MusicOff: _musicStopped));
+            MusicOff: _musicStopped,
+            Lent: !answering && _auditions.Keys.Any(p => p != peer && (bot || !IsBotPeer(p)))));
     }
 
     private static double Bpm(int cd) => CdLibrary.Instance?.Find(cd)?.Bpm ?? 120;
@@ -106,10 +111,13 @@ public partial class FurconService
         if (!Authority || !State.On) return "Not here.";
         if (!IsBotPeer(peer) && !_adventure.Active(peer)) return "No adventuring now.";
         if (BodyOf?.Invoke(peer) is not { } body || !GodotObject.IsInstanceValid(body)) return "No one there.";
+        TakeBack();
         if (NotNow(peer, cd, answering: false) is { } why) return why;
+        foreach (long other in _auditions.Keys.ToArray()) _auditions.Remove(other);   // a bot's: visitors first
         if (IsBotPeer(peer)) _botAsked = WaitNow();
         var a = _auditions[peer] = new Playing(cd, _songRng.Next(1, int.MaxValue), WaitNow());
         GD.Print($"[furcon] {AskerName(peer)} (peer {peer}) plays for CD {cd}");
+        SendPhones();
         if (!_networked) { if (peer == LocalPeerId) TellAudition(a.Cd, a.Seed); }
         else if (Reachable(peer)) RpcId(peer, MethodName.TellAudition, a.Cd, a.Seed);
         return null;
@@ -122,6 +130,7 @@ public partial class FurconService
     public bool ServeSongTaps(long peer, string taps)
     {
         if (!Authority || !_auditions.Remove(peer, out var a)) return false;
+        SendPhones();
         double now = WaitNow();
         var score = GuggenWire.Decode(taps) is { } list ? SongRules.Judge(new SongAudition(a.Seed, Bpm(a.Cd)), list, now - a.Since)
             : new SongScore(SongVerdict.Implausible, 0, 0, 0);
@@ -146,6 +155,25 @@ public partial class FurconService
         return yes;
     }
 
+    /// <summary>Authority: the headphones back from who is gone, walked off, went down or never answered; it costs them the wait, as giving up does.</summary>
+    private void TakeBack()
+    {
+        if (_auditions.Count == 0) return;
+        double now = WaitNow();
+        foreach (var (peer, a) in _auditions.ToArray())
+        {
+            var song = new SongAudition(a.Seed, Bpm(a.Cd));
+            bool here = BodyOf?.Invoke(peer) is { } body && GodotObject.IsInstanceValid(body) && body.Down == 0 && AtBooth(peer);
+            if (here && now <= a.Since + song.Seconds + SongRules.Late) continue;
+            _auditions.Remove(peer);
+            _askAgain[peer] = now + SongRules.WaitAfterNo;
+            SongsRefused++;
+            GD.Print($"[furcon] {AskerName(peer)} (peer {peer}) for CD {a.Cd}: the headphones taken back");
+            AnswerDj(peer, false, SongRules.Word(new(SongVerdict.Left, 0, song.Due.Length, 0), "", "", 0), SongRules.WaitAfterNo);
+        }
+        SendPhones();
+    }
+
     /// <summary>Authority: a CD a bot would ask for, or -1.</summary>
     internal int BotSong(int n)
     {
@@ -165,6 +193,7 @@ public partial class FurconService
     /// <summary>Once a second beside the music, and at once when an admin skips or stops it: a song played (or dropped) leaves the list.</summary>
     private void SongStep()
     {
+        TakeBack();
         if (_asked.Count > 0 && _asked.RemoveAll(r => r.Song.Cd != _music.Song && !_music.Queued.Contains(r.Song.Cd)) > 0) SendRequests();
     }
 
@@ -223,11 +252,31 @@ public partial class FurconService
         Sent++;
     }
 
+    /// <summary>Everyone is told who has the headphones, when that changed.</summary>
+    private void SendPhones()
+    {
+        long wearer = _auditions.Keys.FirstOrDefault();
+        if (wearer == PhonesWearer) return;
+        PhonesWearer = wearer;
+        foreach (long peer in _adventure.Peers) SendPhonesTo(peer);
+    }
+
+    private void SendPhonesTo(long peer)
+    {
+        if (!Reachable(peer)) return;
+        RpcId(peer, MethodName.TellPhones, PhonesWearer);
+        Sent++;
+    }
+
     private void ApplyRequests(SongRequest[] list)
     {
         Requests = list;
         RequestsChanged?.Invoke();
     }
+
+    /// <summary>Server → client: who has the DJ's headphones on, 0 for himself (on a change, and to a peer that loads later).</summary>
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    private void TellPhones(long wearer) => PhonesWearer = wearer;
 
     [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
     private void TellAudition(int cd, int seed) => AuditionGiven?.Invoke(cd, seed);

@@ -131,6 +131,56 @@ public abstract partial class FurconHotelProbe : ChatProbe
         Expect(await Until(() => Node.InnerSwing(door) >= 1f && InteractAim.Sees(me, behind), 3), "and in sight through the open door");
     }
 
+    /// <summary>
+    /// A host stays where they work whatever the guest does (playtest of 23 Dec 2026: the DJ slid out of his booth): one behind <paramref name="piece"/> at every
+    /// Turns, guests to both sides, near and far. The barman within his counter; the DJ's feet on their spot, both hands on the platters, his face to the guest.
+    /// </summary>
+    protected async Task KeepsTheirPlace(FurniturePlan piece)
+    {
+        var me = Me!;
+        var hosts = new List<FurconHost>();
+        for (int turns = 0; turns < 4; turns++)
+        {
+            var host = FurconHost.At(new FurniturePlan { Type = piece.Type, W = piece.W, D = piece.D, H = piece.H, Turns = turns }, 0);
+            Node.AddChild(host);
+            hosts.Add(host);
+        }
+        bool dj = piece.Type == FurnitureType.DjBooth;
+        float front = piece.D / 2;
+        var bad = new List<string>();
+        var mine = Node.ToLocal(me.GlobalPosition);
+        foreach (var (x, z) in new[] { (-4.2f, 0.6f), (-2.2f, 1.2f), (-1.0f, 0.8f), (0f, 0.6f), (1.0f, 0.8f), (2.2f, 1.2f), (4.2f, 0.6f), (0f, 7f) })
+        {
+            // the counter goes round the guest, who stands still
+            foreach (var h in hosts) h.Position = mine - h.Basis * new Vector3(x, 0, front + z);
+            double till = GameClock.Now + (dj ? 1.6 : 4.5), settled = till - 0.4;
+            while (GameClock.Now < till)
+            {
+                await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                foreach (var h in hosts)
+                {
+                    var at = h.Figure.Position;
+                    string who = FormattableString.Invariant($"turned {h.Piece.Turns}, guest {x:F1}/{z:F1}: ");
+                    if (Math.Abs(at.X) > h.Span + 0.001f || Math.Abs(at.Z - InteriorNode.StaffAt(h.Piece)!.Value - (dj ? FurconHost.Nearer : 0)) > 0.001f) bad.Add(FormattableString.Invariant($"{who}stands at {at}, his span is {h.Span:F2}"));
+                    if (!dj) continue;
+                    if (at.X != 0 || h.Figure.Basis.Z.DistanceTo(Vector3.Forward) > 0.001f) bad.Add($"{who}his feet moved ({at})");
+                    foreach (float side in new[] { -1f, 1f })
+                    {
+                        var off = h.WristAt(side < 0) - InteriorNode.PlatterAt(h.Piece, side);
+                        if (Math.Abs(off.X) > InteriorNode.PlatterHalf || Math.Abs(off.Z) > InteriorNode.PlatterHalf || off.Y is < 0 or > 0.12f) bad.Add($"{who}the {(side < 0 ? "right" : "left")} hand is {off} from its platter");
+                    }
+                    if (GameClock.Now < settled) continue;
+                    var face = h.Figure.Basis * h.Figure.HeadPose.Basis * Vector3.Forward;
+                    float turned = Mathf.Atan2(face.X, face.Z), wants = z > 5 ? 0 : Math.Clamp(Mathf.Atan2(x - at.X, front + z - at.Z), -1f, 1f);
+                    if (Math.Abs(turned - wants) > 0.12f) bad.Add(FormattableString.Invariant($"{who}he looks {turned:F2} rad aside, the guest is {wants:F2}"));
+                }
+            }
+        }
+        Expect(bad.Count == 0, dj ? $"the DJ stays at his decks at every turn of the booth, hands on both platters, his head to the guest ({bad.Count}: {bad.FirstOrDefault()})"
+            : $"the barman stays within his counter at every turn of it ({bad.Count}: {bad.FirstOrDefault()})");
+        foreach (var h in hosts) h.Free();
+    }
+
     protected async Task Frames(int n)
     {
         for (int i = 0; i < n; i++)

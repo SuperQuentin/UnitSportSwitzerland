@@ -16,8 +16,8 @@ public enum HostMove : byte { Idle, Greet, Serve, Yes, No }
 /// Someone behind a counter of the convention you talk to (#2342, playtest notes 5 and 9): the hotel bar's barman, a round marmot in a teal polo, and
 /// the ballroom's DJ, a raccoon in a rose hoodie. They stand where a venue's staff does (<see cref="InteriorNode.StaffAt"/>) in place of the plain
 /// clerk, on every peer, and are dressed and posed alike there. Each is one <see cref="SkinnedFigure"/> moved by its bones only; near a camera they
-/// turn to the nearest guest (the barman also steps along his counter to them, a little aside, so your own figure does not hide him), greet, nod or
-/// shake their head, and say a line over their head. The barman hands a glass over the counter (<see cref="Serve"/>), its node made once.
+/// look at the nearest guest, greet, nod or shake their head, and say a line over their head. The barman turns to them and steps along his counter, a
+/// little aside, so your own figure does not hide him; the DJ stays at his decks, a hand on each platter, and turns his head and a little shoulder. The barman hands a glass over the counter (<see cref="Serve"/>), its node made once.
 /// Only for the eye: what is served or played is the server's word (<see cref="FurconService"/>). Nothing runs while no camera is near.
 /// </summary>
 public partial class FurconHost : Node3D
@@ -59,6 +59,9 @@ public partial class FurconHost : Node3D
     /// <summary>Whether a glass stands on the counter or is in the hand (checks).</summary>
     public bool GlassOut => _glass.Visible;
 
+    /// <summary>The DJ's headphones, on his head or lent; null for the barman.</summary>
+    public FurconPhones? Phones { get; }
+
     /// <summary>The beat the DJ nods to: 0..1 through it, or null in silence. Set by the stage's music.</summary>
     public static Func<float?>? Beat { get; set; }
 
@@ -78,20 +81,20 @@ public partial class FurconHost : Node3D
     public static void AddTo(Node3D interior, InteriorLayout layout)
     {
         foreach (var p in layout.Furniture)
-            if (Hosts(p.Type))
-                interior.AddChild(new FurconHost(p)
-                {
-                    Transform = new Transform3D(new Basis(Vector3.Up, p.Turns * Mathf.Pi / 2), new Vector3(p.X, layout.FloorY(p.Floor) + p.Lift, p.Z)),
-                });
+            if (Hosts(p.Type)) interior.AddChild(At(p, layout.FloorY(p.Floor)));
     }
+
+    /// <summary>The host of one piece, whose floor is <paramref name="floorY"/> in the interior's frame.</summary>
+    internal static FurconHost At(FurniturePlan p, float floorY) =>
+        new(p) { Transform = new Transform3D(new Basis(Vector3.Up, p.Turns * Mathf.Pi / 2), new Vector3(p.X, floorY + p.Lift, p.Z)) };
 
     private FurconHost(FurniturePlan piece)
     {
         Piece = piece;
         Name = IsBar ? "FurconBarman" : "FurconDj";
-        _z = InteriorNode.StaffAt(piece) ?? 0;
+        _z = (InteriorNode.StaffAt(piece) ?? 0) + (IsBar ? 0 : Nearer);
         _span = IsBar ? Math.Max(0, piece.W / 2 - 0.7f) : 0;
-        // beside the three taps in the middle of the counter, not behind them
+        // beside the three taps in the middle of the counter, not behind them; the DJ in the middle of his decks, for good
         _x = _wantX = Math.Min(_span, 0.75f);
         Figure = new SkinnedFigure { Name = "Figure", MaterialOverride = HumanMeshBuilder.FigureMaterial() };
         Figure.Show(new FigureLook(Look(IsBar)));
@@ -118,6 +121,7 @@ public partial class FurconHost : Node3D
         });
         AddChild(_glass);
         Pose(0);
+        if (!IsBar) AddChild(Phones = new FurconPhones(this));
     }
 
     private static HumanPalette Look(bool bar)
@@ -197,7 +201,7 @@ public partial class FurconHost : Node3D
     /// Where along the counter to stand for a guest at <paramref name="x"/>: aside of them, on their left, where neither their own figure nor the menu at
     /// the right of their view hides him; on their right when the counter ends there.
     /// </summary>
-    private float AsideOf(float x) => x - Aside >= -_span ? Math.Min(x - Aside, _span) : Math.Min(x + Aside, _span);
+    private float AsideOf(float x) => Math.Clamp(x - Aside >= -_span ? x - Aside : x + Aside, -_span, _span);
 
     /// <summary>Turns to the nearest guest, and steps to them; the same guest on every peer, their places being the replicated ones.</summary>
     private void LookAbout()
@@ -214,7 +218,7 @@ public partial class FurconHost : Node3D
         }
         if (near is { } at)
         {
-            if (Now != HostMove.Serve) _wantX = AsideOf(at.X);
+            if (IsBar && Now != HostMove.Serve) _wantX = AsideOf(at.X);
             _wantYaw = Math.Clamp(MathF.Atan2(at.X - _x, at.Z - _z), -1.0f, 1.0f);
         }
         else _wantYaw = 0;
@@ -236,10 +240,14 @@ public partial class FurconHost : Node3D
         }
         else
         {
+            // bent over them a little, the shoulders turned a little to a guest: the hands are laid after, so they stay where they lie
             float beat = Beat?.Invoke() is { } b ? MathF.Exp(-4f * b) : 0.4f * (0.5f + 0.5f * MathF.Sin(t * 1.7f));
-            PatronPoser.Arm(_j, true, chest + new Vector3(-0.24f, -0.20f + 0.02f * beat, 0.34f));
-            PatronPoser.Arm(_j, false, chest + new Vector3(0.24f + 0.03f * MathF.Sin(t * 1.3f), -0.20f, 0.34f));
-            PatronPoser.Head(_j, 0.16f * beat, 0.04f * MathF.Sin(t * 0.9f));
+            PatronPoser.Lean(_j, Bend);
+            PatronPoser.Twist(_j, _yaw * Shoulder);
+            PatronPoser.Arm(_j, true, OnPlatter(-1f, 0.03f * MathF.Sin(t * 0.8f)));
+            PatronPoser.Arm(_j, false, OnPlatter(1f, 0.03f * MathF.Sin(t * 1.3f)));
+            PatronPoser.Head(_j, -0.7f * Bend * Math.Abs(_yaw) + 0.16f * beat, 0.04f * MathF.Sin(t * 0.9f));
+            Figure.SetGaze(_yaw * (1f - Shoulder));
         }
         bool held = false;
         switch (Now)
@@ -276,10 +284,18 @@ public partial class FurconHost : Node3D
                 Now = HostMove.Idle;
                 break;
         }
+        if (Phones != null)
+        {
+            // his headphones change heads: his right hand takes them there and back, whatever else he says
+            HoldAt = _j[(int)J.ShoulderL] + new Vector3(0.08f, 0.02f, 0.47f);
+            float hand = Phones.Hand(_j[(int)J.HeadBase] + new Vector3(-0.26f, 0.16f, 0.10f), HoldAt, out var there);
+            HoldAt += new Vector3(0, 0, _z + 0.10f);
+            if (hand > 0) PatronPoser.Arm(_j, true, OnPlatter(-1f, 0).Lerp(there, hand));
+        }
         HumanMeshBuilder.PoseJoints(Figure, _j);
-        // the figure is authored looking down its -Z: half a turn round, then toward the guest
+        // the figure is authored looking down its -Z: half a turn round, then toward the guest (the DJ's feet stay)
         var at = new Vector3(_x, 0, _z);
-        Figure.Transform = new Transform3D(new Basis(Vector3.Up, _yaw + Mathf.Pi), at);
+        Figure.Transform = new Transform3D(new Basis(Vector3.Up, (IsBar ? _yaw : 0) + Mathf.Pi), at);
         _line.Position = at + new Vector3(0, 2.3f, 0.1f);
         _glass.Visible = now < _glassTill && (Now != HostMove.Serve || k > 0.5);
         if (!_glass.Visible) return;
@@ -292,6 +308,30 @@ public partial class FurconHost : Node3D
         }
         else _glass.Position = down.Lerp(over, Now == HostMove.Serve ? PatronPoser.Bump(k, 1.7, 2.3, 99, 100) : 1f);
     }
+
+    /// <summary>How much nearer his decks the DJ stands than a venue's clerk, who lays no hand on them, m.</summary>
+    internal const float Nearer = 0.07f;
+
+    /// <summary>How far the DJ bends over his decks, rad, and the share of a look at a guest his shoulders take; the head takes the rest.</summary>
+    private const float Bend = 0.24f, Shoulder = 0.15f;
+
+    /// <summary>The wrist over a platter with the hand lying on it, in the figure's own frame: a little short of its middle, <paramref name="push"/> m along it.</summary>
+    private Vector3 OnPlatter(float side, float push) => InteriorNode.PlatterAt(Piece, side) + new Vector3(-0.07f * side, HandOver, -0.10f + push - _z);
+
+    /// <summary>Where the DJ holds his headphones out to a guest, in the piece's frame.</summary>
+    internal Vector3 HoldAt { get; private set; }
+
+    /// <summary>How high a wrist is over what its hand lies on, m.</summary>
+    private const float HandOver = 0.07f;
+
+    /// <summary>Where the wrist of the figure's own right or left hand is, in the piece's frame (checks).</summary>
+    internal Vector3 WristAt(bool right) => new Vector3(_x, 0, _z) + new Basis(Vector3.Up, IsBar ? _yaw : 0) * _j[(int)(right ? J.WristL : J.WristR)];
+
+    /// <summary>How far along his counter a host may stand from its middle, m (checks).</summary>
+    internal float Span => _span;
+
+    /// <summary>How far he looks to a side now, rad, positive to his left (checks).</summary>
+    internal float LookYaw => _yaw;
 
     /// <summary>How long handing a drink over takes, s.</summary>
     public const double ServeSeconds = 2.8;
