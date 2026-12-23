@@ -1981,6 +1981,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
             float dt = (float)delta;
             PlaceOnLiftNow();
             UpdateLiftSeat();
+            if (_flightLeg != 0 && PhoneFlightLeg == 0) EndPhoneFlight();   // before the views below that never reach the phone's camera (#2400)
             // an NPC or a bot reads no keys (#837): a server has no look actions at all
             if (!Npc) ApplyStickLook(dt);
             TickHeldFace();   // #2168: a picked face's time, mounted or not
@@ -2326,7 +2327,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         }
         if (want != _itemArmCur && _itemArmBlend > 0.02f) target = 0f;   // leave the old pose first
         else if (want != _itemArmCur) _itemArmCur = want;
-        _itemArmBlend = Mathf.MoveToward(_itemArmBlend, target, dt / 0.18f);
+        // the phone comes and goes quickly (#1825): a pocket to the hands in a tenth of a second
+        _itemArmBlend = Mathf.MoveToward(_itemArmBlend, target, dt / (0.18f));
         if (_itemArmBlend <= 0f && want == Avatar.ItemArmPose.None) _itemArmCur = Avatar.ItemArmPose.None;
     }
 
@@ -2424,10 +2426,14 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         }
         _danceWeight = Mathf.MoveToward(_danceWeight, want ? 1f : 0f, dt * 4f);
         if (music != null) _danceMusic = music;
-        if (DanceId == 1) _emoteDrawn = -1;
+        // singing along to music near is the radio's dance with a microphone over it (#2501): the music's own moves
+        // only to music that has a beat to dance on: a CD with no tempo yet, or one that ran out, leaves the emote's own sway, so the
+        // microphone is still out (the music path below returns no pose for it and the hand would stay down)
+        if (DanceId == 1 || SingingAlong && music is { } sung && IsInstanceValid(sung.Source) && sung.BeatAt(sung.Now(Net.ClockSync.ServerNow), out _, out _, out _, out _))
+            _emoteDrawn = -1;
         if (_emoteDrawn >= 0) return StepEmote(music);
         if (_danceWeight <= 0.001f || _danceMusic is not { } m || !IsInstanceValid(m.Source) || !m.Source.IsInsideTree()
-            || !m.BeatAt(Net.ClockSync.ServerNow, out float phase, out int beat, out int bar, out var style))
+            || !m.BeatAt(m.Now(Net.ClockSync.ServerNow), out float phase, out int beat, out int bar, out var style))
         {
             _danceMusic = null;
             _danceWeight = 0f;
@@ -2447,23 +2453,26 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         // in a big part of a HipHop or Electronic song, someone breaks.
         const int per = Avatar.HumanMeshBuilder.BarsPerMove;
         int slot = Mathf.FloorToInt(bar / (float)per);
-        m.SectionOfBar(bar, slot * per, out int sectionStart);
+        var section = m.SectionOfBar(bar, slot * per, out int sectionStart);
         int start = System.Math.Max(slot * per, sectionStart);
-        int move = DanceMoveAt(m, bar, style), prev = DanceMoveAt(m, start - 1, style);
+        int move = SingMove(style, DanceMoveAt(m, bar, style), bar), prev = SingMove(style, DanceMoveAt(m, start - 1, style), start - 1);
         if (DanceMoveOverride >= 0) move = prev = DanceMoveOverride;
-        float barPhase = (beat - bar * 4 + phase) / 4f;
         // beats into this move: the first one flows out of the last move instead of cutting to the next
         float into = (bar - start) * 4 + (beat - bar * 4) + phase;
         // the music's dynamics (#728): level, the analysed kick and section, the tempo, and the
         // melody's climb and long note. All of it from the shared clock and the burnt analysis, so
         // every peer works out the same body with nothing on the wire.
-        double serverNow = Net.ClockSync.ServerNow;
+        double serverNow = m.Now(Net.ClockSync.ServerNow);   // as heard: a concert's PA is late (#2501)
         var groove = Items.RadioGroove.Of(m.CdId, m.StartedAt, serverNow);
+        HearVoice(groove.Voice);
         var cd = Audio.Cd.CdLibrary.Instance?.Find(m.CdId);
         float rise = 0f, hold = 0f;
         if (cd != null) Audio.Cd.CdAnalysisRuntime.MelodyAt(cd, serverNow - m.StartedAt, out rise, out hold, out _);
-        return new Avatar.DanceParams(style, move, phase, barPhase, bar, _danceWeight, prev,
-            Mathf.Clamp(into / 0.9f, 0f, 1f), groove.Level, groove.Kick, (int)groove.Section, cd?.Bpm ?? 0f, rise, hold);
+        // the move's own clock (#2501): at x0.5, x1 or x2 so it runs inside the tempo it is authored for, on the beat and the bar
+        float scale = DanceClockScale(style, move, section.Bpm, cd?.Bpm ?? 0f);
+        Avatar.DanceClock.At(beat + (double)phase, scale, out float movePhase, out float barPhase, out int moveBar);
+        return new Avatar.DanceParams(style, move, movePhase, barPhase, moveBar, _danceWeight, prev,
+            Mathf.Clamp(into / 0.9f, 0f, 1f), groove.Level, groove.Kick, (int)groove.Section, (cd?.Bpm ?? 0f) * scale, rise, hold, _mic, _micLow, MicAimed);
     }
 
     /// <summary>
@@ -2482,7 +2491,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         double now = Net.ClockSync.ServerNow;
         float phase; int beat, bar;
         var style = Audio.Cd.MusicStyle.Pop;
-        if (music is not { } m || !IsInstanceValid(m.Source) || !m.BeatAt(now, out phase, out beat, out bar, out style))
+        if (music is not { } m || !IsInstanceValid(m.Source) || !m.BeatAt(m.Now(now), out phase, out beat, out bar, out style))
         {
             double beats = now * FreeBpm / 60.0;
             beat = (int)System.Math.Floor(beats);
@@ -2493,35 +2502,14 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         int move = Avatar.HumanMeshBuilder.EmoteMoveAt(_emoteDrawn, bar);
         int prev = _emotePrev >= 0 ? Avatar.HumanMeshBuilder.EmoteMoveAt(_emotePrev, bar) : -1;
         float blend = Mathf.Clamp((float)(Time.GetTicksMsec() / 1000.0 - _emoteSince) / 0.25f, 0f, 1f);
-        return new Avatar.DanceParams(style, move, phase, barPhase, bar, _danceWeight, prev, blend);
+        HearVoice(-1f);
+        return new Avatar.DanceParams(style, move, phase, barPhase, bar, _danceWeight, prev, blend, Mic: _mic, MicLow: _micLow, MicAt: MicAimed);
     }
 
     /// <summary>A move forced on every dancer on this machine (a probe's screenshot), -1 for none.</summary>
     internal static int DanceMoveOverride = -1;
 
-    /// <summary>This dancer's move for a bar slot: its own, or the crowd's when the slot is a crowd one.</summary>
-    /// <summary>The move this dancer does at <paramref name="bar"/> of <paramref name="m"/> (#728, <see cref="Avatar.DancePick"/>).</summary>
-    private int DanceMoveAt(Items.RadioManager.Music m, int bar, Audio.Cd.MusicStyle style)
-    {
-        const int per = Avatar.HumanMeshBuilder.BarsPerMove;
-        int slot = Mathf.FloorToInt(bar / (float)per);
-        var now = m.SectionOfBar(bar, slot * per, out _);
-        var prev = m.SectionOfBar((slot - 1) * per, (slot - 1) * per, out _);
-        var prev2 = m.SectionOfBar((slot - 2) * per, (slot - 2) * per, out _);
-        var (kind, index) = Avatar.DancePick.Pick(slot, (int)style, DanceSeed(), _danceCrowd >= 2, now, prev, prev2,
-            Avatar.HumanMeshBuilder.MoveEnergy(style));
-        bool rat = style == Audio.Cd.MusicStyle.RatDance;
-        return kind switch
-        {
-            // to the chess type beat the crowd's move is the rat's swing, the first of its moves (#370)
-            Avatar.DanceSlotKind.CrowdPogo => rat ? 0 : Avatar.HumanMeshBuilder.GroupPogo,
-            Avatar.DanceSlotKind.CrowdJump => rat ? 0 : Avatar.HumanMeshBuilder.GroupJump,
-            Avatar.DanceSlotKind.BreakDown => Avatar.HumanMeshBuilder.BreakDown,
-            Avatar.DanceSlotKind.BreakWindmill => Avatar.HumanMeshBuilder.BreakPowerWindmill,
-            Avatar.DanceSlotKind.BreakHeadspin => Avatar.HumanMeshBuilder.BreakPowerHeadspin,
-            _ => index,
-        };
-    }
+    // DanceMoveAt (the move this dancer does at a bar, #728) and DanceClockScale (#2501): FootPlayer.Dance.cs
 
     /// <summary>A number of this player's own, the same on every peer (FNV-1a of the node name; string.GetHashCode differs per process).</summary>
     private uint DanceSeed()
@@ -2543,7 +2531,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         int n = 0;
         float r = Items.RadioManager.DanceRadius * 1.3f;
         foreach (var node in GetTree().GetNodesInGroup(Group))
-            if (node is FootPlayer p && p.DanceId == 1 && p.Ride == RideKind.OnFoot && p.GlobalPosition.DistanceTo(at) < r)
+            if (node is FootPlayer p && (p.DanceId == 1 || p.SingingAlong) && p.Ride == RideKind.OnFoot && p.GlobalPosition.DistanceTo(at) < r)
                 n++;
         return n;
     }
@@ -2559,7 +2547,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     /// <summary>The owner's figure from its eye or not (<see cref="Avatar.OwnBody"/>), after the pose: its shadow takes the mesh.</summary>
     private void SeeBodyFromEye(bool fromEye)
     {
-        if (_walker != null) Avatar.OwnBody.See(_walker, fromEye && !SeenFromOutside, ref _bodyShadow);
+        if (_walker != null) Avatar.OwnBody.See(_walker, fromEye && !SeenFromOutside, ref _bodyShadow, MirrorLayers);
     }
 
     /// <summary>
@@ -2600,6 +2588,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         if (pose == PoseSwim) { ApplySwimFigure(); StepFace(dt, posed: false); return; }
         if (pose == PoseWallClimb) { ApplyClimbFigure(); StepFace(dt, posed: false); return; }   // #1225
         StepArmPose(dt);
+        StepMic(dt);
         var danced = StepDance(dt);
         // a fighter's pose (#495) over any dance, which eases out underneath
         var dance = DrawnDance = StepSwordPose(dt) ?? StepFightPose(dt) ?? StepAuraPose(dt) ?? StepSchwingPose(dt) ?? danced;
@@ -2629,7 +2618,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         float phase = pose is PoseFall or PoseFly ? _flailClock : _stridePhase;
         // a hand held by a friend's (#1266, ArmHold): keyed to 2 cm, the item hand stays the item's
         var hold = pose == PoseStride && dance == null && vr == null ? HoldPose(armed) : null;
-        var key = new FootPoseKey(_walker, pose, Mathf.Round(Anim.X * 100f), phase, arm, blend, dance, Hat, _walkPalette, smooth, vr, point, wind, hold, SwordDrawn);
+        float breath = pose == PoseStride && dance == null ? PhoneBreath(dt) : 0f;
+        var key = new FootPoseKey(_walker, pose, Mathf.Round(Anim.X * 100f), phase, arm, blend, dance, Hat, _walkPalette, smooth, vr, point, wind, hold, HeldGrip, breath);
         // the hand is placed from fresh mounts every time the pose changes, even while a throttled
         // mesh waits: what carries or aims an item stays exact (cheap: joint math, no mesh)
         if (key != _mountsKey)
@@ -2638,13 +2628,13 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
             _poseMounts = pose switch
             {
                 PoseTucked => Avatar.HumanMeshBuilder.MountsForPose(Avatar.HumanPose.Tucked, arm, blend),
-                PoseAir => Avatar.HumanMeshBuilder.MountsForPose(Avatar.HumanPose.Running, arm, blend),
+                PoseAir => Avatar.HumanMeshBuilder.MountsForPose(Avatar.HumanPose.Running, arm, blend, dance?.Mic ?? 0f, dance?.MicLow ?? 0f, dance?.MicAt ?? default),
                 PoseFall => Avatar.HumanMeshBuilder.MountsForFall(_flailClock, arm, blend),
                 PoseFly => Avatar.HumanMeshBuilder.MountsForFly(Anim.X, _flailClock, arm, blend),
                 PoseHang or PoseClimb => Avatar.HumanMeshBuilder.MountsForPose(CarriedFigure(), arm, blend),
                 PoseSit => Avatar.HumanMeshBuilder.MountsForPose(Avatar.HumanPose.Standing, arm, blend),
                 PoseProne => Avatar.HumanMeshBuilder.MountsForProne(),
-                _ => Avatar.HumanMeshBuilder.MountsFor(Anim.X, _stridePhase, arm, blend, dance, vr, hold),
+                _ => Avatar.HumanMeshBuilder.MountsFor(Anim.X, _stridePhase, arm, blend, dance, vr, hold, breath),
             };
         }
         // the dedicated server draws nothing (#842): a bot it runs walks without its figure being posed;
@@ -2655,18 +2645,18 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
             _poseKey = key;
             _poseWait = 0f;
             // a new look (clothes, hat, style, a finger out to point) is the only thing that builds a mesh
-            _walker.Show(new Avatar.FigureLook(_walkPalette, Hat: Hat, Point: point != null, Fist: SwordDrawn) { Smooth = smooth });
+            _walker.Show(new Avatar.FigureLook(_walkPalette, Hat: Hat, Point: point != null, Grip: HeldGrip) { Smooth = smooth });
             switch (pose)
             {
                 case PoseTucked: Avatar.HumanMeshBuilder.PosePosed(_walker, Avatar.HumanPose.Tucked, arm, blend, wind); break;
-                case PoseAir: Avatar.HumanMeshBuilder.PosePosed(_walker, Avatar.HumanPose.Running, arm, blend, wind); break;
+                case PoseAir: Avatar.HumanMeshBuilder.PosePosed(_walker, Avatar.HumanPose.Running, arm, blend, wind, dance?.Mic ?? 0f, dance?.MicLow ?? 0f, dance?.MicAt ?? default); break;
                 case PoseFall: Avatar.HumanMeshBuilder.PoseFalling(_walker, _flailClock, arm, blend, wind); break;
                 case PoseFly: Avatar.HumanMeshBuilder.PoseFlying(_walker, Anim.X, _flailClock, arm, blend, wind); break;
                 case PoseHang or PoseClimb: Avatar.HumanMeshBuilder.PosePosed(_walker, CarriedFigure(), arm, blend, wind); break;
                 // seated on a stand (#885): the figure round its hip, which BodyPose lifts
                 case PoseSit: Avatar.SeatedFigure.Pose(_walker, new Avatar.SeatAnchor(0, new Vector3(0, Anim.X, 0), Anim.Y, 0f)); break;
                 case PoseProne: Avatar.HumanMeshBuilder.PoseProne(_walker); break;   // a range's mat (#2407)
-                default: Avatar.HumanMeshBuilder.PoseStride(_walker, Anim.X, _stridePhase, arm, blend, dance, vr, point, wind, hold); break;
+                default: Avatar.HumanMeshBuilder.PoseStride(_walker, Anim.X, _stridePhase, arm, blend, dance, vr, point, wind, hold, breath); break;
             }
         }
         var mounts = _poseMounts;
@@ -2680,11 +2670,14 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         }
         // hit by a thrown thing (#261): rocked away from the blow, then a wobble home
         _walker.Transform *= FlinchPose(dt);
+        // a special spin jump turns the whole figure (#2501)
+        _walker.Transform *= SpinPose(dance);
         // stood on a slope, the capsule's round bottom holds the body r(1/cos - 1) over the ground under
         // its origin (#883): the figure goes down by that, so its feet are on the slope, not over it
         _footDrop = Mathf.Lerp(_footDrop, pose is PoseStride or PoseTucked ? SlopeDrop() : 0f, MathX.Damp(12f, dt));
         if (_footDrop > 0.002f) _walker.Position += Vector3.Down * _footDrop;
         PlaceHand(mounts);
+        PlaceMic(mounts);
         PlaceBack(mounts);
         if (!Undrawn) StepFace(dt);   // a face nobody sees (#842)
     }
@@ -2718,7 +2711,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     private readonly record struct FootPoseKey(MeshInstance3D Walker, int Kind, float Speed, float Phase,
         Avatar.ItemArmPose Arm, float Blend, Avatar.DanceParams? Dance, Avatar.Headwear Hat, Avatar.HumanPalette Palette,
         bool Smooth, Avatar.HumanMeshBuilder.VrArms? Vr = null, Avatar.HumanMeshBuilder.Pointing? Point = null, Vector3 Wind = default,
-        Avatar.HumanMeshBuilder.HandHold? Hold = null, bool Fist = false);
+        Avatar.HumanMeshBuilder.HandHold? Hold = null, Avatar.GripId Grip = Avatar.GripId.None, float Breath = 0f);
 
     private FootPoseKey _poseKey, _mountsKey;
     private Avatar.HumanMeshBuilder.GaitMounts _poseMounts;
@@ -2765,8 +2758,11 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     /// </summary>
     private void StepThrowView(float dt)
     {
-        // the phone (#889) lends third person too: its camera is laid over this one (PhoneCamera); not in VR (#920)
-        float want = ScopeView ? 0f : GunAim ? 1f : Mathf.Max(Mathf.Clamp(ThrowAim, 0f, 1f), PhoneLook > 0f && !XR.XrSession.Active ? 1f : 0f);
+        // the phone (#889) lends third person too when its camera moves (the camera app, the travel curtain, touch: PhoneCamera); not in VR (#920).
+        // Folded or open on desktop and pad (#1825) the gameplay camera is left exactly as it is: the phone is a viewmodel
+        StepPhoneShoulder(dt);
+        StepPhoneHolo(dt);
+        float want = ScopeView ? 0f : GunAim ? 1f : Mathf.Max(Mathf.Clamp(ThrowAim, 0f, 1f), PhoneMovesLens || PhoneWantsShoulder || PhoneHoloOn || _holoT > 0f ? 1f : 0f);
         // a prop (#1268) is seen from behind, from the ordinary third-person camera, on a desktop; VR stays first person (comfort)
         bool prop = !XR.XrSession.Active && PropWalk?.Invoke(this) != null;
         float side = Core.GameSettings.Current.LeftShoulder ? -1f : 1f;
@@ -4440,6 +4436,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         // second, and a held key starts the next one — so holding Ctrl became a permanent
         // 7 m/s crouch-run. A slide is one move; you re-press to take another.
         bool spaceDown = (keys ? PlayerInput.Held(PlayerInput.Jump) : acts.Jump) && propWalk == null;
+        // the pad's A is the phone's while it is out (#1825): no jump (the keyboard's Space still jumps)
+        if (keys && PhoneState is PhoneFoldedState or PhoneOpenState && PlayerInput.LastDevice == InputDevice.Gamepad) spaceDown = false;
         bool jumpPressed = spaceDown && !_jumpHeld;
         _jumpHeld = spaceDown;
         // downed (#475): a crawl, nothing more
@@ -6024,6 +6022,9 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
             _camera.Position = new Vector3(bobSide, eye + bobUp + _landingDip, 0);
             _camera.Rotation = new Vector3(_pitch + _punch, 0, roll + lean);
         }
+
+        // the open phone's and a trip's lens is set each frame from the saved field of view (#2400): no easing on top of it
+        if (_flightLeg != 0 || !float.IsNaN(_phoneNear)) return;
 
         // slight FOV widening while running reads as effort without inducing sickness;
         // a slide pushes it further, because the speed is the whole reward

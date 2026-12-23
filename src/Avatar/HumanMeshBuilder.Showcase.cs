@@ -102,6 +102,20 @@ public static partial class HumanMeshBuilder
             return node;
         })));
 
+    // #2556: the stage makeup preset with the stage expressions, then the same expressions on the small-eyed preset
+    [Showcase("Faces", "Stage")]
+    private static IEnumerable<(string, Func<Node3D>)> ShowcaseStageFaces()
+    {
+        var stage = new[] { Face.FaceExpression.Neutral, Face.FaceExpression.Scream, Face.FaceExpression.Belt, Face.FaceExpression.Snarl };
+        foreach (var e in stage)
+            yield return ($"{Face.FaceGenome.PresetName(Face.FaceGenome.PresetCount - 1)} {e}", () =>
+            {
+                var node = Figure(Build(HumanPalette.ForRider(3).With(Appearance.Default with { Face = Face.FaceGenome.PresetCount - 1, Hair = HairStyle.None })));
+                Face.FaceAnimator.Apply(node, Face.FaceExpressions.Of(e));
+                return node;
+            });
+    }
+
     // the held faces' effects over the head (#2168): each face that has some, its effects at the head's mount;
     // then a few held over a wheel dance, as a player shows them
     [Showcase("Faces", "Head fx")]

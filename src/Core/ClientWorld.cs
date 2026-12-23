@@ -134,6 +134,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         (() => Has("--tuningcheck"), Player.GarageProbe.Check),
         (() => Has("--meshcheck"), Avatar.MeshScratch.Check),
         (() => Has("--skincheck"), Avatar.HumanMeshBuilder.SkinCheck),
+        (() => Has("--gripcheck"), Avatar.HumanMeshBuilder.GripCheck),
         (() => Avatar.ZFightCheck.Requested, () => Avatar.ZFightCheck.Run(this)),
         (() => Has("--outfitcheck"), Avatar.OutfitCheck.Run),
         (() => Has("--emotecheck"), Avatar.EmoteCheck.Run),
@@ -178,7 +179,9 @@ public partial class ClientWorld : Node3D, IOriginContainer
         // --frame earth's line of sight on the real cube pyramid (#1513): Mont Blanc from La Dôle, valley floors hidden
         (() => Has("--earthsightcheck"), () => Verdict("earthsightcheck", EarthSight.RealCheck(World.Globe.DataSource))),
         // the CD beat analyser's self-test: synthetic clicks at known tempos
-        (() => Has("--beatcheck"), () => Verdict("beatcheck", Audio.Cd.BeatAnalyzer.SelfCheck() & Audio.Cd.HardDance.SelfCheck() & Audio.Cd.VocalSeparator.SelfCheck())),
+        (() => Has("--beatcheck"), () => Verdict("beatcheck", Audio.Cd.BeatAnalyzer.SelfCheck() & Audio.Cd.HardDance.SelfCheck() & Audio.Cd.VocalSeparator.SelfCheck() & Audio.Cd.SongMoodReader.SelfCheck())),
+        // a copy of a CD library read: tempo, hard verdict and mood per section (#2501)
+        (() => Has("--cdtable"), () => Verdict("cdtable", Audio.Cd.CdTable.Run(CmdArgs.Value("--cdtable")))),
         // a real song's vocal separated both ways, written to test_output/vocal (#1153)
         (() => Has("--vocalstem"), () => Verdict("vocalstem", Audio.Cd.CdBurner.VocalStemProbe(CmdArgs.Value("--vocalstem")))),
         // a VR player's hands packed into the pose and back (#439)
@@ -733,6 +736,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         Interiors.Games.TableGames.Create(this);   // pool, darts, table football, the arcade's games (#1324, #1326)
         Interiors.BowlingLanes.Create(this);   // every bowling centre's games, shown on its lanes (#1323)
         Net.ClockSync.Create(this);
+        Airports.Flights.AirportFlights.Create(this, server: false);   // the airports' flights (#2581)
         // group rides on the home trainer (#1467): the open ones, the one joined, its standings
         Trainer.GroupRides.Create(this).Said += Toast;
         // live stations in cars (#179): offline this machine tunes them itself
@@ -1317,10 +1321,13 @@ public partial class ClientWorld : Node3D, IOriginContainer
         if (Items.RadioPanelProbe.Requested) AddChild(new Items.RadioPanelProbe(() => LocalPlayer));
         if (Player.EmoteWheelProbe.Requested) AddChild(new Player.EmoteWheelProbe(() => LocalPlayer));
         if (Concert.PogoProbe.Requested) AddChild(new Concert.PogoProbe(() => LocalPlayer));
+        if (Concert.SingProbe.Requested) AddChild(new Concert.SingProbe(() => LocalPlayer));
         if (Player.SitProbe.Requested) AddChild(new Player.SitProbe(() => LocalPlayer));
         if (Player.ChairProbe.Requested) AddChild(new Player.ChairProbe(() => LocalPlayer));
         if (Concert.ConcertDeskProbe.Requested) AddChild(new Concert.ConcertDeskProbe(() => LocalPlayer));
         if (Concert.ConcertHardProbe.Requested) AddChild(new Concert.ConcertHardProbe(() => LocalPlayer));
+        if (Concert.ConcertDanceProbe.Requested) AddChild(new Concert.ConcertDanceProbe(() => LocalPlayer));
+        if (Concert.ConcertStageProbe.Requested) AddChild(new Concert.ConcertStageProbe(() => LocalPlayer));
         if (Concert.ConcertCamProbe.Requested) AddChild(new Concert.ConcertCamProbe(() => LocalPlayer, () => GetNodeOrNull<ChatManager>(ChatManager.NodeName)));
         if (Phone.PhoneProbe.Requested) AddChild(new Phone.PhoneProbe(() => LocalPlayer));
         if (Trainer.TrainingProbe.Requested && _chunks != null && _worldOrigin != null) AddChild(new Trainer.TrainingProbe(() => LocalPlayer, _chunks, _worldOrigin));
@@ -1418,7 +1425,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
             () => emotes));
         AddChild(new Ui.InviteToasts());
         // the phone (#889): Up on foot, or the quick menu's Phone
-        AddChild(new Phone.PhoneController(() => _onFoot ? LocalPlayer : null, () => MenuOpen?.Invoke() == true || _places is { IsOpen: true },
+        AddChild(new Phone.PhoneController(() => _onFoot ? LocalPlayer : null, () => MenuOpen?.Invoke() == true || _places is { IsOpen: true } || ShootingRange.RangeSession.Held,
             () => _places, () => GetNodeOrNull<Net.ChatManager>(Net.ChatManager.NodeName)));
         if (Items.InventoryUiProbe.Requested) AddChild(new Items.InventoryUiProbe(items));
         if (Loot.LootSyncProbe.Role != null) AddChild(new Loot.LootSyncProbe(items, origin));
@@ -1500,6 +1507,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         if (Player.TrainNetProbe.Role != null) AddChild(new Player.TrainNetProbe(items));
         if (Occasions.SightingNetProbe.Role != null) AddChild(new Occasions.SightingNetProbe(items));
         if (Concert.ConcertNetProbe.Role != null) AddChild(new Concert.ConcertNetProbe(items));
+        if (Concert.SingNetProbe.Role != null) AddChild(new Concert.SingNetProbe(items));
         if (Concert.ConcertSongProbe.Role != null || Concert.ConcertSongProbe.Requested) AddChild(new Concert.ConcertSongProbe(items, () => LocalPlayer));   // #2126
         if (Phone.PhoneNetProbe.Role != null) AddChild(new Phone.PhoneNetProbe(items));
         if (Player.FightNetProbe.Role != null) AddChild(new Player.FightNetProbe(items));
@@ -1512,6 +1520,8 @@ public partial class ClientWorld : Node3D, IOriginContainer
         if (Items.SwissNetProbe.Role != null) AddChild(new Items.SwissNetProbe(items));
         if (Items.Fishing.FishNetProbe.Role != null) AddChild(new Items.Fishing.FishNetProbe(items));
         if (World.ClockNetProbe.Role != null) AddChild(new World.ClockNetProbe(items));
+        if (Airports.Flights.FlightsBoardLog.Requested) AddChild(new Airports.Flights.FlightsBoardLog { Name = "FlightsBoardLog" });   // #2581
+        if (Airports.Flights.FlightsNetProbe.Role != null) AddChild(new Airports.Flights.FlightsNetProbe(items));
         if (World.LocalTimeNetProbe.Role != null) AddChild(new World.LocalTimeNetProbe(items));   // #1801
         if (World.Ropeways.LiftNetProbe.Role != null) AddChild(new World.Ropeways.LiftNetProbe(items));
         if (SpeedNetProbe.Role != null) AddChild(new SpeedNetProbe(items));
@@ -3181,7 +3191,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
                 else if (Combat.AuraManager.Client?.Current is { MyTurn: false, Phase: Combat.AuraPhase.Perform })
                     yield return (PlayerInput.AuraNext, "Keep a straight face (only when tempted)");
             }
-            else if (p.AtRange && ShootingRange.RangeSession.Instance?.State is { } lane)
+            else if (p.AtRange && ShootingRange.RangeSession.Instance is { State: { } lane } range)
             {
                 // at a held lane of a shooting range (#2407)
                 if (lane.Phase != ShootingRange.RangePhase.Done)
@@ -3189,8 +3199,23 @@ public partial class ClientWorld : Node3D, IOriginContainer
                     yield return (PlayerInput.AimItem, "Hold to aim");
                     yield return (PlayerInput.UseItem, "Shoot, while aiming");
                     yield return (PlayerInput.Sprint, "Hold your breath");
+                    // the sights (#2498), with the setting on: one row per axis showing both keys; a phone's buttons are one each, so four rows there
+                    if (GameSettings.Current.SightDrift && TouchControls.Shown)
+                    {
+                        yield return (PlayerInput.SightLeft, "Hits left");
+                        yield return (PlayerInput.SightRight, "Hits right");
+                        yield return (PlayerInput.SightUp, "Hits up");
+                        yield return (PlayerInput.SightDown, "Hits down");
+                    }
+                    else if (GameSettings.Current.SightDrift)
+                    {
+                        yield return (PlayerInput.SightLeft + "/" + PlayerInput.SightRight, "Move hits left / right");
+                        yield return (PlayerInput.SightDown + "/" + PlayerInput.SightUp, "Move hits down / up");
+                    }
                 }
-                if (lane.Phase != ShootingRange.RangePhase.Series) yield return (PlayerInput.Jump, lane.Phase == ShootingRange.RangePhase.Done ? "New sighting shots" : "Start the series of 10");
+                // the go, and the programmes (#2499)
+                if (range.NextText is { Length: > 0 } next) yield return (PlayerInput.Jump, next);
+                if (range.OffersProgramme) yield return (PlayerInput.RangeProgramme, "Swiss programme: choose");
                 yield return (PlayerInput.InteractMount, "Leave the lane");
             }
             else if (Items.ItemController.Instance is { Inventory.HeldId: Items.ItemId.FishingRod } rodHand && rodHand.UsablePlayer != null)

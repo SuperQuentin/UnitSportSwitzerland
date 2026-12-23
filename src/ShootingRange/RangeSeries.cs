@@ -2,8 +2,11 @@ namespace UnitSport.ShootingRange;
 
 // Plain C#, no Godot: linked into the unit tests (docs/notes/terrain/shooting-ranges.md).
 
-/// <summary>Where a held lane's shooting stands: free sighting shots, the ten that count, or a finished series.</summary>
-public enum RangePhase : byte { Sighting, Series, Done }
+/// <summary>
+/// Where a held lane's shooting stands: free sighting shots, the ten that count, or a finished series. A programme (<see cref="ProgrammeRun"/>, #2499) has its sighting shots and its end
+/// too, and between them <see cref="Ready"/> (waiting for the shooter's go, the last string shown), the two commands and <see cref="Fire"/> (a string is shot).
+/// </summary>
+public enum RangePhase : byte { Sighting, Series, Done, Ready, Command, Attention, Fire }
 
 /// <summary>One shot on a lane: where it met the lane's own card (right and up of the middle, m) and its ring; a miss (0) has no place.</summary>
 public readonly record struct RangeMark(float Right, float Up, byte Rings, bool OnCard);
@@ -27,6 +30,11 @@ public sealed class RangeSeries
     public bool Open => Phase != RangePhase.Done;
 
     public int Total => Sum(_marks);
+
+    /// <summary>Whether a shot taken in this phase counts: the one question "is a scored shot under way" is asked here (#2498), so a programme with several stages, some with no sighting shots, changes it in one place: from its first command to its end all of it counts, the pauses between two strings included.</summary>
+    public static bool Scores(RangePhase phase) => phase is not (RangePhase.Sighting or RangePhase.Done);
+
+    public bool Scored => Scores(Phase);
 
     public static int Sum(IReadOnlyList<RangeMark> marks)
     {

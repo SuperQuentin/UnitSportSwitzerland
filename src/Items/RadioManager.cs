@@ -213,6 +213,13 @@ public partial class RadioManager : Node3D, Core.IOriginContainer
         public bool BeatAt(double now, out float phase, out int beat, out int bar, out MusicStyle style) =>
             RadioBody.BeatOf(CdId, StartedAt, now, out phase, out beat, out bar, out style);
 
+        /// <summary>
+        /// The shared clock as this listener hears this music (#2501): a concert's PA is late by its distance, so a body dances on
+        /// the clock less that delay (<see cref="Concert.ConcertMusic.HeardDelay"/>), as the pogo judge does; a radio is heard on time.
+        /// </summary>
+        public double Now(double serverNow) =>
+            Source.GetParent() is Concert.ConcertMusic pa ? Avatar.HeardClock.Time(serverNow, pa.HeardDelay) : serverNow;
+
         /// <summary>The CD's section at a bar, for picking dance moves (#728, <see cref="RadioBody.SectionOfBar"/>).</summary>
         public Avatar.DanceSlotMusic SectionOfBar(int bar, int slotStart, out int sectionStart) =>
             RadioBody.SectionOfBar(CdId, bar, slotStart, out sectionStart);

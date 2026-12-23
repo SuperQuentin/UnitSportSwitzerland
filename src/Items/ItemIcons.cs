@@ -27,6 +27,8 @@ public static partial class ItemIcons
         ['e'] = C("48a840"), ['E'] = C("2a6a2c"), ['u'] = C("98d472"),
         ['p'] = C("8a5ab0"), ['P'] = C("4e2e70"), ['v'] = C("b894dc"), ['s'] = C("f2a4b4"),
         ['m'] = C("8a9460"), ['M'] = C("5a6640"), ['h'] = C("b4bc90"),                         // olive: the army's aluminium (#716)
+        ['x'] = C("b08a58"), ['X'] = C("7a5a36"), ['z'] = C("9a6a3a"), ['Z'] = C("5a3a22"),    // coyote; a smoky brown magazine (#2489)
+        ['i'] = C("e060b8"), ['I'] = C("a43a86"),                                              // orchid pink
     };
 
     private static Color C(string hex) => new(hex);
@@ -241,6 +243,44 @@ public static partial class ItemIcons
     // ------------------------------------------------------------------------------------
     // authored icons
     // ------------------------------------------------------------------------------------
+
+    /// <summary>Per <see cref="FassColour"/>: what e, E, a, g, G, z, Z turn into (olive keeps the greys, blue turns the receiver blue).</summary>
+    private static readonly string[] Fass90Colours =
+    {
+        "mMagGzZ", "GdagGzZ", "GdcbBzZ", "TtagGzZ", "xXagGzZ", "oOagGzZ", "ueagGzZ", "iIagGzZ", "wagGGzZ",
+    };
+
+    private static readonly string[] Fass90Normal =
+    {
+        "......k.....k...",
+        ".....kGk...kGk..",
+        ".kkkkkgkkkkkGk..",
+        "kEeeeaggeeeeeekk",
+        "kEkkegggeeeeeeGd",
+        "kEkkegggEEEEEEkk",
+        "kEkkeGGGkGGGGGk.",
+        "kEkekEkzzkkkkk..",
+        "kEekEEkzzk......",
+        "kEkkEk.kzzk.....",
+        ".k..k..kZZk.....",
+        "........kk......",
+    };
+
+    private static readonly string[] Fass90Precision =
+    {
+        ".....kkkkkkkkk..",
+        "..kkkdddddddddkk",
+        ".kecdddddddddddc",
+        "kEeeeaggeeeeeeGG",
+        "kEkkegggeeeeeeGG",
+        "kEkkegggEEEEEEkk",
+        "kEkkeGGGkGGGGGk.",
+        "kEkekEkzzkkGGGk.",
+        "kEekEEkzzk.kkk..",
+        "kEkkEk.kzzk.....",
+        ".k..k..kZZk.....",
+        "........kk......",
+    };
 
     private static Dictionary<ItemId, string[]> Grids() => _grids ??= BuildGrids();
 
@@ -1526,19 +1566,9 @@ public static partial class ItemIcons
             "..kkkkkk........",
         };
 
-        d[ItemId.Rifle] = new[]
-        {
-            "................",
-            "...........kk...",
-            "kkkkkkkkkkkykk..",
-            "kEeekkkkGaaaaaak",
-            "keeEkaagggGGGGGk",
-            "kEEEkkkkkkkkkkkk",
-            ".kEEk.kGk.......",
-            "..kkk.kGk.......",
-            "......kGk.......",
-            "......kkk.......",
-        };
+        // the Fass 90 (#2489): one drawing a version, recoloured per colour: e/E the stock, handguard and grip, a/g/G the receiver, z/Z the magazine
+        foreach (var v in Fass90.All)
+            d[v.Id] = Map(v.Precision ? Fass90Precision : Fass90Normal, "eEagGzZ", Fass90Colours[(int)v.Colour]);
 
         d[ItemId.HuntingRifle] = new[]
         {

@@ -118,7 +118,7 @@ All under `src/Occasions/Festivals/Furcon/` unless named; the first four files a
   pool and campfire are provisional.
 - `FurconService` (child `Furcon` of `FestivalService`, on the server, offline and on a full client): ticks the programme every second
   from the sky hour (`Hour` overridable), `State` (`FurconState`: day, Halloween, now, next), `Changed`, `Tick()`, static `Compute`;
-  sends `TellProgramme(day, halloween, now[], next)` to adventure peers on change and on load (protocol 109). Lean and swarm clients
+  sends `TellProgramme(day, halloween, now[], next)` to adventure peers on change and on load (protocol 112). Lean and swarm clients
   have no adventure peer slot and never get it. Place registry: `PlaceOf(place)` (registered spot, else the default),
   `RegisterPlace(place, GlobalPos, interior)`, `UnregisterPlace`: phase 2's interiors and phase 3's terrace register here.
 - `FurconHud`: one now / next line (top left, 24,132) inside the site radius; text rebuilt only when the state changes.
@@ -187,7 +187,7 @@ The hotel and hostel plans, the lounges' fans and suit heat, the dining hall's m
   and 4 (staff office; a piece of the outline no wing of the plan covers) and the hostel's 3. Kept: hotel 0 and 1 (lobby), 2 (conference room), 5 (lounge); hostel 0 and 1 (lobby), 2 (corridor). Their steps have a stair's
   risers (`LodgingRules.RiserMax`, 0.18 m, more of them than the ordinary three of 0.3 m): a body is 0.32 m round on a floor of at most 66 degrees, so it walks up 0.19 m and must jump 0.3 m, which no
   bot does. `--furconinside --real` prints the table and fails on
-  a door the plan does not open; it reads the tiles through `CachingChunkSource`, as the game does: without its floor lift (#2271) the sills, the steps and the list of doors were others. Protocol 113, `ConRules` 4.
+  a door the plan does not open; it reads the tiles through `CachingChunkSource`, as the game does: without its floor lift (#2271) the sills, the steps and the list of doors were others. Protocol 116, `ConRules` 4.
 - **Meals**: served in the hotel's dining hall and in the hostel's canteen (both `ConDining`; one programme row, read as "dining room and hostel canteen", `ProgrammeItem.Where`); seated there in a meal window (`MealRules.Window`: breakfast, lunch, dinner, the fondue and raclette evenings) for 6 s:
   `Eat(peer)` gives the `meal` stamp (6 Batzen), a `TellMeal` with the `Fed` buff (240 s) and the dish's name; Halloween dinner is pumpkin soup.
   Fondue pots start at the hall's tables (`PotTables` knows `ConDining`, `TogetherService` accepts `FurconService.InDining`); they are not limited to the Thursday
@@ -244,7 +244,7 @@ The hotel and hostel plans, the lounges' fans and suit heat, the dining hall's m
   A **group photo** (`ItemController` -> `FurconWalkLead.OnPhoto` -> `ReportGroupPhoto`) at a stop pays one Batzen per suit in frame past the first (`WalkRules.PhotoBonus`, once per stop).
 - **Torch / lantern**: the existing `ItemId.Torch` and `Lampion`, held-item replicated; one `OmniLight3D` on the hand, shadow off. No new pumpkin-lantern item (the Halloween night walk gets
   the lampion): future work if wanted.
-- **Wire** (protocol 110): `FootPlayer.Soaked`, `TellSoaked`, `TellWalk`, `AskJoinWalkRpc`, `AskGroupPhotoRpc`.
+- **Wire** (protocol 113): `FootPlayer.Soaked`, `TellSoaked`, `TellWalk`, `AskJoinWalkRpc`, `AskGroupPhotoRpc`.
 - **Checks**: `FurconOutsideTests` (tier 0: frame, soak and drying, the route, the lead's run, the group photo); `--furconoutside` (quick tier, fixture: terrace, pool level, swim, soak, drying
   by the lamp, campfire window, walk join and completion, stamp, group photo, night walk torch); `tools/furconoutnetcheck.sh` (net: A soaked in the pool, B sees `Soaked`, the wet fur, then dry, and A's torch);
   `--swimcheck` and `swimnetcheck.sh` stay green.
@@ -276,7 +276,7 @@ The ballroom's main stage (`FurconPlace.Stage`), the Saturday dance contest, the
   (`FurconStageModels`: frame, two curtain halves scaled in X, Murmel the marmot and Zottel the goat as rigid nodes eased from the timeline), light heads, ball, spot, sign-up stand with a floating
   label, speaker. `FurconStageHud`: the contest line, the results card, the subtitle (only while standing in the ballroom). E at the stand signs up; E elsewhere in the room cheers
   (`InteractionFor` / `TryUse`, in the interior prompt chain and `FootPlayer`'s use chain). Rows in `xr/vr-action-map` (the VR cheer is the pad fallback: no raised-arms gesture exists) and `bots/bot-capability-map`.
-- **Wire** (protocol 111): `TellContest` (one message per change and peer, with that peer's signed-up and cheered flags), `TellShow` (the start, 0 for none), `AskSignUpRpc`, `AskCheerRpc`.
+- **Wire** (protocol 114): `TellContest` (one message per change and peer, with that peer's signed-up and cheered flags), `TellShow` (the start, 0 for none), `AskSignUpRpc`, `AskCheerRpc`.
 - **Checks**: `FurconStageTests` (tier 0); `--furconstage` (quick, fixture, a warped shared clock `FurconService.SharedNow`: sign-up, order, cheers once, bots at half, places, rosette, Batzen, show poses,
   curtain, voices, stamp once a day, party lights and speaker, the fireworks hour); `tools/furconstagenetcheck.sh` (net: a server with `--furconstageroom`, a synthetic ballroom round the origin; A and B
   sign up, B sees A as the dancer and dancing, each cheer counts once, both place; then the show: both read the same puppet poses at the same shared instant, the server stamps both).
@@ -301,10 +301,10 @@ The ballroom's main stage (`FurconPlace.Stage`), the Saturday dance contest, the
   unit in a pack or on the ledger, a table equals its owner's ledger, one table each).
 - **Server** (`FurconService.Den.cs`, `.Meets.cs`, ticked from `InsideStep`): `ServeDen(peer, op, a, b, c, d, out text)` for all den requests (`DenClaim`, `DenFree`, `DenPut`, `DenTake`, `DenBuy`, `DenBuyStall`,
   `DenReprice`), rate limited to 8 a second; `ServeOpenMeet / ServeJoinMeet / ServeLeaveMeet / ServeCancelMeet`; `DenStep` (once a second: first sight of a peer returns what the den held for them, the den closing or
-  an owner leaving clears the tables, meets expire). **Wire (protocol 112)**: `AskDenRpc` (one op-coded request with a nonce), `TellDenResult` (nonce, ok, text, the peer's Batzen), `TellDen` (the tables and
+  an owner leaving clears the tables, meets expire). **Wire (protocol 115)**: `AskDenRpc` (one op-coded request with a nonce), `TellDenResult` (nonce, ok, text, the peer's Batzen), `TellDen` (the tables and
   lines, one message a change and peer, with the peer's own table and Batzen), `AskMeetRpc`, `TellMeets` (the board with that peer's own flags). No text from a player travels: every choice is an index.
 - **Stalls**: stall 1 con shirts (30 Batzen), 2 badges (6), 3 art prints (15), 4 marmot plush (20), 5 the Halloween corner (Halloween shirt, 30, only on a Halloween edition); stalls 6-8 are empty desks. New
-  items `ConShirt` 534, `ConBadge` 535, `ArtPrint` 536, `HalloweenShirt` 538 (the plush is the arcade's existing `PlushMarmot`); the shirts are garments (`GarmentStyle.Convention`, Top codes 28 and 29, kept out
+  items `ConShirt` 534, `ConBadge` 535, `ArtPrint` 536, `HalloweenShirt` 538 (the plush is the arcade's existing `PlushMarmot`); the shirts are garments (`GarmentStyle.Convention`, Top codes 29 and 30 (28 and 29 before main's rose sweatshirt took 28: a worn shirt in a film recorded before shows as the sweatshirt or the other shirt), kept out
   of loot pools), the badge and the print keepsakes held in the hand (`FurconDenModels.AppendWare`). Models in the viewer under "Furcon": the dealer's stall and the folded shirts.
 - **Client**: `FurconDenDress` (a child of the hotel's interior node via `InteriorNode.AddCon`: stall boards and wares, a card and the goods on each claimed table, rebuilt only when a table's lines change) and
   `FurconDen` (a `CanvasLayer`: at a stall E buys; at a free table E claims; at someone's table E buys the line picked and Use steps the line; at your own table E puts the item in your hand on it at the price picked

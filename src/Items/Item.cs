@@ -40,7 +40,7 @@ public static class ItemDefs
 {
     /// <summary>Every item: the authored rows, then one per look in the wardrobe (<see cref="Garments.All"/>).</summary>
     public static readonly ItemDef[] All = Authored().Select(StaminaFood).Concat(Fishing.FishCatalog.All.Where(f => f.Item != ItemId.None).Select(Fish))
-        .Concat(Garments.All.Select(Cloth)).ToArray();
+        .Concat(Garments.All.Select(Cloth)).Concat(Fass90.All.Where(v => v.Id != ItemId.Rifle).Select(Fass90Def)).ToArray();
 
     private static ItemDef[] Authored() => new[]
     {
@@ -121,9 +121,9 @@ public static class ItemDefs
         // weapons (#178): they hurt players only while the server allows it (/pvp, a Battle Royale match)
         new(ItemId.Pistol, "Pistol", "{aim_item} to raise it, {use_item} to fire. 9 mm.",
             ItemUse.Shoot, 1, new Color(0.18f, 0.18f, 0.20f), "PI", 0, ItemCategory.Gear, 300f),
-        new(ItemId.Rifle, "Assault rifle", "{aim_item} to shoulder it, {use_item} to fire. 7.5 mm, the army's Stgw.",
-            ItemUse.Shoot, 1, new Color(0.24f, 0.28f, 0.20f), "AR", 0, ItemCategory.Gear, 900f),
-        new(ItemId.HuntingRifle, "Hunting rifle", "{aim_item} looks through the scope, {use_item} fires. 7.5 mm, one shot at a time.",
+        // the olive Fass 90, the army's rifle (#2489); its other colours and the precision version are Fass90's rows (Fass90Def)
+        Fass90Def(Fass90.Of(ItemId.Rifle)!.Value),
+        new(ItemId.HuntingRifle, "Hunting rifle", "{aim_item} looks through the scope, {use_item} fires, one shot at a time.",
             ItemUse.Shoot, 1, new Color(0.42f, 0.28f, 0.16f), "HR", 0, ItemCategory.Gear, 1200f),
         new(ItemId.Knife, "Army knife", "{use_item} to stab whoever stands in front of you.",
             ItemUse.Melee, 1, new Color(0.80f, 0.10f, 0.12f), "KN", 0, ItemCategory.Gear, 40f),
@@ -132,7 +132,7 @@ public static class ItemDefs
             ItemUse.Sword, 1, new Color(0.72f, 0.76f, 0.84f), "SW", 0, ItemCategory.Gear, 600f),
         new(ItemId.Ammo9mm, "9 mm rounds", "Ammunition for the pistol.",
             ItemUse.Material, 90, new Color(0.80f, 0.66f, 0.30f), "9M", 0, ItemCategory.Gear, 0.5f),
-        new(ItemId.Ammo75, "7.5 mm rounds", "Ammunition for the assault rifle and the hunting rifle.",
+        new(ItemId.Ammo75, "Rifle rounds", "Ammunition for the Fass 90 and the hunting rifle.",
             ItemUse.Material, 90, new Color(0.70f, 0.52f, 0.22f), "75", 0, ItemCategory.Gear, 1f),
         new(ItemId.ArmorVest, "Armour vest", "{use_item} to put it on: it takes half of every hit until it has soaked up 50.",
             ItemUse.Armor, 1, new Color(0.30f, 0.34f, 0.24f), "AV", 0, ItemCategory.Gear, 200f),
@@ -478,6 +478,10 @@ public static class ItemDefs
     private static string Collectible(string what) =>
         $"{what}: a birthday collectible, one a year in the birthday gift, a new one each year. {{use_item}} puts it on.";
 
+    /// <summary>A Fass 90 (#2489): a rifle or a precision rifle in a colour, worth what its family's gun is.</summary>
+    private static ItemDef Fass90Def(FassVariant v) =>
+        new(v.Id, v.Name, v.Blurb, ItemUse.Shoot, 1, new Color(v.Furniture), v.Precision ? "FP" : "FA", 0, ItemCategory.Gear, v.Precision ? 1200f : 900f);
+
     private static ItemDef Hat(ItemId id, string name, string tint, string glyph) =>
         new(id, name, "{use_item} puts it on your head, in place of what was there. Others see you wearing it.",
             ItemUse.Wear, 1, new Color(tint), glyph, 0, ItemCategory.Cosmetic, 10, Slot: WearSlot.Head);
@@ -491,6 +495,7 @@ public static class ItemDefs
             GarmentStyle.Kawaii => " Kawaii.",
             GarmentStyle.Special => $" Rare: a {Garments.FinishName(g.Finish)} finish that moves.",
             _ when g.Finish == Finish.Camo => " The army's TAZ 90 camouflage.",
+            _ when g.Finish == Finish.Pvc => " Gothic. Glossy PVC.",
             GarmentStyle.Workwear => " Building-site workwear.",
             GarmentStyle.Alien => " From another world.",
             GarmentStyle.Alpine => " The Alpine set, from the mountains' chests.",
@@ -663,18 +668,6 @@ public static class ItemDefs
                 s.Box(new Vector3(0, 0.042f, 0.13f), new Vector3(0.006f, 0.008f, 0.006f), new Color(1f, 0.85f, 0.25f));     // front sight
                 break;
             }
-            case ItemId.Rifle:
-            {
-                var green = new Color(0.24f, 0.28f, 0.20f);
-                var steel = new Color(0.18f, 0.19f, 0.20f);
-                s.Box(new Vector3(0, -0.02f, -0.22f), new Vector3(0.04f, 0.08f, 0.28f), green);        // stock
-                s.Box(new Vector3(0, 0.01f, 0.06f), new Vector3(0.05f, 0.07f, 0.30f), steel);         // receiver
-                s.Box(new Vector3(0, -0.09f, 0.10f), new Vector3(0.03f, 0.13f, 0.05f), steel);        // magazine
-                s.Box(new Vector3(0, 0.02f, 0.30f), new Vector3(0.045f, 0.05f, 0.18f), green);        // hand guard
-                s.Tube(new Vector3(0, 0.03f, 0.38f), new Vector3(0, 0.03f, 0.62f), 0.010f, steel, 6); // barrel
-                s.Box(new Vector3(0, 0.056f, 0.56f), new Vector3(0.009f, 0.012f, 0.012f), new Color(1f, 0.85f, 0.25f));
-                break;
-            }
             case ItemId.HuntingRifle:
             {
                 var wood = new Color(0.42f, 0.28f, 0.16f);
@@ -697,7 +690,7 @@ public static class ItemDefs
                 var leather = new Color(0.30f, 0.18f, 0.12f);
                 var gold = new Color(0.86f, 0.68f, 0.22f);
                 var steel = new Color(0.80f, 0.83f, 0.88f);
-                s.Tube(new Vector3(0, 0, -0.17f), new Vector3(0, 0, 0.05f), Avatar.HandGrip.HandleRadius, leather, 12);   // the handle: two fists long, as thick as the fist's ring (HandGrip)
+                s.Tube(new Vector3(0, 0, -0.17f), new Vector3(0, 0, 0.05f), Avatar.HandGrip.Sword.HandleRadius, leather, 12);   // the handle: two fists long, as thick as the fist's ring (HandGrip)
                 s.Box(new Vector3(0, 0, -0.185f), new Vector3(0.04f, 0.04f, 0.04f), gold);                       // pommel
                 s.Box(new Vector3(0, 0, 0.062f), new Vector3(0.20f, 0.026f, 0.03f), gold);                       // crossguard
                 s.Box(new Vector3(0, 0, 0.45f), new Vector3(0.010f, 0.046f, 0.80f), steel);                      // blade
@@ -928,8 +921,9 @@ public static class ItemDefs
                 AppendRadio(s, new Vector3(0, -0.16f, 0));
                 break;
             default:
-                // no bespoke mesh: a thin card of the item's icon, one box per run of same-coloured pixels
-                AppendIconCard(s, id);
+                // the Fass 90 in its colours (#2489), else no bespoke mesh: a thin card of the item's icon, one box per run of same-coloured pixels
+                if (Fass90.Of(id) is { } fass) Fass90Mesh.Append(s, fass);
+                else AppendIconCard(s, id);
                 break;
         }
 

@@ -442,7 +442,7 @@
 115.4	Clothes / Chain crop top
 96.1	Clothes / Chain necklace
 190.4	Clothes / Combat boots
-115.4	Clothes / Con shirt
+18	Clothes / Con shirt
 96.1	Clothes / Devil horns
 549	Clothes / Disco platforms
 96.1	Clothes / Disco-ball top
@@ -457,7 +457,7 @@
 99.1	Clothes / Glitch tee
 2.8	Clothes / Gothic round shades
 285.1	Clothes / Green polo
-589.6	Clothes / Halloween con shirt
+136.7	Clothes / Halloween con shirt
 154.1	Clothes / Hard hat
 66.3	Clothes / Heart choker
 391.5	Clothes / Heart shades
@@ -513,6 +513,9 @@
 533.3	Clothes / Witch robe
 170.3	Clothes / Zimmermann hat
 199.6	Clothes / Zipfelmütze
+549	Clothes / Rose sweatshirt
+115.4	Clothes / Double hoops
+99.1	Clothes / PVC trousers
 64	Combat / Training dummy
 418	Concert / Stage - Center: Remy Rossi (Pop, screens CenterAndSides)
 313.2	Concert / Stage - EndNorth: Silent Echoes (HipHop, screens None)
@@ -541,8 +544,11 @@
 2.8	Emotes / Running man
 381.4	Emotes / Salute
 100.4	Emotes / Shoulder lean
+115.4	Emotes / Sing
 2.8	Emotes / Skank
+115.4	Emotes / Spin jump
 33.1	Emotes / Sprinkler
+115.4	Emotes / Star jump
 96.1	Emotes / Swim
 117.6	Emotes / Toprock
 96.1	Emotes / Twerk
@@ -576,6 +582,7 @@
 2.8	Figures / Hair - SideSwept
 115.4	Figures / Hair - Spiky
 115.4	Figures / Hair - Twintails
+5.9	Figures / Hair - PunkBeehive
 3.9	Figures / Hat - BalloonHat
 322.1	Figures / Hat - BirthdayCrown
 2.8	Figures / Hat - CakeHat
@@ -800,6 +807,23 @@
 3.1	Items / ErstbesteigungCap
 3	Items / FahrlehrerGloves
 8.1	Items / FarmStand
+7.5	Items / Fass90Black
+7.5	Items / Fass90Blue
+7.5	Items / Fass90BrightGreen
+7.5	Items / Fass90Coyote
+7.5	Items / Fass90Desert
+7.5	Items / Fass90Orange
+7.5	Items / Fass90Pink
+1.3	Items / Fass90PrecisionBlack
+1.3	Items / Fass90PrecisionBlue
+1.3	Items / Fass90PrecisionBrightGreen
+1.3	Items / Fass90PrecisionCoyote
+1.3	Items / Fass90PrecisionDesert
+1.3	Items / Fass90PrecisionOlive
+1.3	Items / Fass90PrecisionOrange
+1.3	Items / Fass90PrecisionPink
+1.3	Items / Fass90PrecisionWhite
+7.5	Items / Fass90White
 9.4	Items / FerryCrate
 3.9	Items / Fertiliser
 12.8	Items / FieldWorkbench
@@ -910,7 +934,7 @@
 5.9	Items / RapeSeed
 3.9	Items / Rapeseed
 2.3	Items / RapeseedOil
-8.5	Items / Rifle
+7.5	Items / Rifle
 2.3	Items / Roach
 3.1	Items / RockSalt
 2.3	Items / Roesti
@@ -1570,6 +1594,8 @@
 579.6	Items / Selfie stick - retracted
 159.1	Items / Selfie stick - extended
 402.3	Items / Selfie stick - half out
+3	Items / RoseSweatshirt
+3.7	Items / PvcTrousers
 12.4	Unlisted / SelfieStick.GripMesh
 # #2178 models merged after #2310's update: the figure's own head under the phone pose, a hooked ear's own layers; for #2178 to check
 419.5	Figures / Holding - PhoneOpenDown

@@ -316,7 +316,7 @@ public partial class FurconDen : CanvasLayer
         if (_items == null) return default;
         var inv = _items.Inventory;
         var h = inv.Held;
-        return inv.Holstered || h.IsEmpty || h.Data != null || !DenRules.Sellable(h.Id) ? default : h;
+        return inv.Holstered || h.IsEmpty || !Inventory.IsPlain(h) || !DenRules.Sellable(h.Id) ? default : h;
     }
 
     /// <summary>Works out what the place offers and what E would do, and the list's text. Called four times a second at most.</summary>

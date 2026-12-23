@@ -100,7 +100,10 @@ public static partial class TileRewriter
                 Get(priority.TeethOf, row.LinkId).Add((source.Tile, paint[source.Tile][^1]));
             }
 
-            if (plan.CentreLine is { } line && counted)
+            // Ontario draws no line through the junction for the main road's through movement (#2516, the user's rule: guides
+            // only between two lanes of one turn; OTM Book 11 s. 3.4: dividing lines discontinued through intersections, p. 35,
+            // lane lines break there, p. 39, edge lines not continued through them, p. 41)
+            if (plan.CentreLine is { } line && counted && MarkingRules.For(home).PaintsGuide("centre", SignalMoves.Through))
             {
                 var anchors = Anchors(junction, net);
                 if (anchors.Count > 0)
