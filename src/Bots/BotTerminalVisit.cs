@@ -24,8 +24,6 @@ public sealed class BotTerminalVisit(Random rng)
     private TerminalRoute? _route;
     private string _key = "";
 
-    public string State => $"terminal {_phase}";
-
     /// <summary>Whether a terminal stands near enough to visit.</summary>
     public static bool Near(Bot bot) => AirportTerminals.For(bot.Body.Origin)?.At(bot.Body.GlobalPosition, FindRadius) != null;
 
