@@ -74,7 +74,7 @@ public static class BotHands
         float spread = weapon.SpreadAt(bot.Heat);
         bot.Heat = weapon.Heat(bot.Heat);
         bot.HeatAt = now;
-        events.ServerSend(bot.Id, ItemEventKind.Shot, ItemEvents.MuzzleOf(body, aim), aim, ((int)weapon.Id).ToString(), body.Origin);
+        events.ServerSend(bot.Id, ItemEventKind.Shot, ItemEvents.MuzzleOf(body, aim, weapon.Id), aim, ((int)weapon.Id).ToString(), body.Origin);
         body.BodyJolt();
         PlayerHits.Shoot(body, eye, aim, weapon, spread, sink);
         return true;

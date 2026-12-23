@@ -1,0 +1,225 @@
+"""Self-test of the gaming guard (#2611), ~1 min: the rules alone, then a real service in a sandbox.
+
+The sandbox service sees only the processes started here (GAMING_GUARD_ONLY) and a made-up free RAM figure
+(GAMING_GUARD_FREE), so it never touches another session's runs or the installed service.
+Usage: python tools/gaming-guard/selftest.py   -> prints RESULT: ok / RESULT: FAILED
+"""
+import glob
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+import psutil
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+sys.dont_write_bytecode = True
+from gaming_guard import DEFAULTS, Policy, Proc, split_cap  # noqa: E402
+
+fails = 0
+
+
+def check(name, ok, more=""):
+    global fails
+    fails += not ok
+    print(f"{'ok  ' if ok else 'FAIL'} {name}{'' if ok else '  ' + str(more)}", flush=True)
+
+
+def killed(d):
+    return sorted(p.pid for p, _ in d.kill)
+
+
+def rules():
+    def godots(*spec):
+        return [Proc(pid, "godot", root, start, mb, **kw) for pid, root, start, mb, kw in spec]
+
+    two_trees = godots((1, "a", 0, 900, {}), (2, "b", 5, 900, {}), (3, "a", 6, 900, {}))
+    check("no game: nothing is touched", not killed(Policy(DEFAULTS).decide(100, False, 9000, two_trees)))
+    d = Policy(DEFAULTS).decide(100, True, 20000, two_trees)
+    check("game: only the worktree going longest stays", killed(d) == [2] and d.owner == "a" and d.room, killed(d))
+    many = godots(*[(i, "a", i, 400, {}) for i in range(1, 6)])
+    d = Policy(DEFAULTS).decide(100, True, 20000, many)
+    check("game: the newest over the maximum go, no room left", killed(d) == [4, 5] and not d.room, killed(d))
+    mine = godots((1, "a", 0, 900, {}), (2, "b", 5, 9000, {"protected": True}))
+    check("a Godot the person uses stays, even with no RAM left",
+          killed(Policy(DEFAULTS).decide(100, True, 100, mine)) == [1])
+    fresh = godots((1, "a", 0, 900, {}), (2, "b", 95, 900, {"headless": False}))
+    p = Policy(DEFAULTS)
+    check("a new window gets time to be the person's", not killed(p.decide(100, True, 20000, fresh))
+          and killed(p.decide(104, True, 20000, fresh)) == [2])
+
+    p, trio = Policy(DEFAULTS), godots((1, "a", 0, 500, {}), (2, "a", 1, 2000, {}), (3, "a", 2, 900, {}))
+    d = p.decide(100, True, 4500, trio)
+    check("tight: the largest goes, no room", killed(d) == [2] and not d.room and d.level == "tight")
+    check("tight: the next one only once the memory has settled",
+          not killed(p.decide(101, True, 4500, trio[::2])) and killed(p.decide(104, True, 4500, trio[::2])) == [3])
+    check("tight holds until there is room for long enough",
+          p.decide(110, True, 7500, []).level == p.decide(130, True, 7500, []).level == "tight"
+          and p.decide(141, True, 7500, []).level == "game")
+
+    tools = [Proc(10, "tool", mb=3000), Proc(11, "tool", mb=50), Proc(12, "cache", mb=2000)]
+    p = Policy(DEFAULTS)
+    d = p.decide(100, True, 2500, trio + tools)
+    check("critical: every instance and the compiler cache stopped, big tools paused",
+          killed(d) == [1, 2, 3, 12] and [t.pid for t in d.suspend] == [10], killed(d))
+    tools[0].suspended = True
+    check("paused tools stay paused while some RAM is left", not killed(p.decide(110, True, 2500, tools[:2])))
+    check("last resort: a paused tool is stopped", killed(p.decide(120, True, 1000, tools[:2])) == [10])
+
+    p = Policy(DEFAULTS)
+    first = p.decide(100, False, 500, trio)
+    check("no game, almost no RAM: the largest goes after 3 s", not killed(first) and killed(p.decide(104, False, 500, trio)) == [2])
+    check("the cap is shared and never passed", split_cap(6000, [1000, 2000]) == [2500, 3500] and split_cap(6000, []) == []
+          and split_cap(1000, [900, 900]) == [900, 900])
+
+
+FAKE = r"""
+import os, sys, time
+grow, held = sys.argv[2], [bytearray(int(sys.argv[1]) << 20)]
+while True:
+    if grow != "-" and os.path.exists(grow):
+        n = 0
+        try:
+            for n in range(1, 31): held.append(bytearray(50 << 20))
+        except MemoryError: pass
+        open(grow + ".out", "w").write(str(n * 50)); grow = "-"
+    time.sleep(.1)
+"""
+
+
+class Sandbox:
+    def __init__(self):
+        self.dir = os.path.realpath(tempfile.mkdtemp(prefix="gaming-guard-selftest-"))
+        self.home, self.procs = os.path.join(self.dir, "home"), []
+        for sub in ("home", "games", "wt1", "wt2", "bin"):
+            os.makedirs(os.path.join(self.dir, sub))
+        for wt in ("wt1", "wt2"):
+            open(os.path.join(self.dir, wt, "project.godot"), "w").close()
+        base = os.path.dirname(sys.executable)
+        for d in ("games", "bin"):   # a renamed python is the fake game, the fake Godot and the fake tool
+            for f in glob.glob(os.path.join(base, "*.dll")):
+                shutil.copy(f, os.path.join(self.dir, d))
+        self.game_exe, self.godot, self.tool = (shutil.copy(sys.executable, os.path.join(self.dir, *p)) for p in
+                                                (("games", "FakeGame.exe"), ("bin", "godot_fake.exe"), ("bin", "terraintool.exe")))
+        self.script = os.path.join(self.dir, "fake.py")
+        with open(self.script, "w") as f:
+            f.write(FAKE)
+        self.env = dict(os.environ, GAMING_GUARD_DIR=self.home, GAMING_GUARD_ONLY=self.dir, PYTHONHOME=base,
+                        GAMING_GUARD_FREE=os.path.join(self.dir, "free"), GUARD_NEED_MB="0", GUARD_SLOTS="2",
+                        GUARD_LOCK_DIR=os.path.join(self.dir, "heavy.lock").replace("\\", "/"))
+        for k in ("GUARD_LOCK_HELD", "GUARD_SLOT", "GUARD_AUTO_LOCK", "GUARD_QUEUE_DIR"):
+            self.env.pop(k, None)
+        self.free(20000)
+        with open(os.path.join(self.home, "config.json"), "w") as f:
+            json.dump({"work_cap_mb": 1000, "game_gone_s": 2, "settle_s": 1, "relax_s": 2}, f)
+
+    def free(self, mb):
+        with open(os.path.join(self.dir, "free"), "w") as f:
+            f.write(str(mb))
+
+    def start(self, exe, mb, wt=".", grow="-", extra=("--headless",)):
+        p = psutil.Popen([exe, self.script, str(mb), grow, *extra], cwd=os.path.join(self.dir, wt), env=self.env)
+        self.procs.append(p)
+        return p
+
+    def state(self):
+        try:
+            with open(os.path.join(self.home, "state")) as f:
+                return dict(line.rstrip("\n").split("=", 1) for line in f if "=" in line)
+        except OSError:
+            return {}
+
+    def bash(self, wt, code, **env):
+        guard = os.path.join(os.path.dirname(HERE), "lib", "guard.sh").replace("\\", "/")
+        bash = next(b for b in (r"C:\Program Files\Git\bin\bash.exe", shutil.which("bash")) if b and os.path.exists(b))
+        return subprocess.Popen([bash, "-c", f". '{guard}'; {code}"], cwd=os.path.join(self.dir, wt),
+                                env=dict(self.env, **env), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+
+
+def until(cond, s=12):
+    end = time.time() + s
+    while time.time() < end:
+        try:
+            if cond():
+                return True
+        except (psutil.Error, OSError):
+            pass
+        time.sleep(0.2)
+    return False
+
+
+def live():
+    box = Sandbox()
+    service = subprocess.Popen([sys.executable, os.path.join(HERE, "gaming_guard.py"), "run"], env=dict(os.environ, **{
+        k: box.env[k] for k in ("GAMING_GUARD_DIR", "GAMING_GUARD_ONLY", "GAMING_GUARD_FREE")}), stdout=subprocess.DEVNULL)
+    box.procs.append(psutil.Process(service.pid))
+    try:
+        check("the service writes its state", until(lambda: box.state().get("level") == "idle"), box.state())
+        grow = os.path.join(box.dir, "grow")
+        a = box.start(box.godot, 50, "wt1", grow)
+        time.sleep(0.5)
+        b, tool = box.start(box.godot, 50, "wt2"), box.start(box.tool, 350)
+        time.sleep(3)
+        check("no game: everything runs", a.is_running() and b.is_running() and tool.is_running())
+        normal = a.nice()
+
+        game = box.start(box.game_exe, 200, extra=())
+        check("the game is seen, the second worktree's Godot stopped", until(lambda: b.poll() is not None)
+              and box.state().get("game") == "fakegame.exe", box.state())
+        check("the first one goes on, at idle priority", a.poll() is None and until(lambda: a.nice() == psutil.IDLE_PRIORITY_CLASS))
+        time.sleep(1.5)
+        open(grow, "w").close()
+        until(lambda: os.path.getsize(grow + ".out") > 0)
+        with open(grow + ".out") as f:
+            got = int(f.read())
+        check(f"the kernel refuses memory over the cap (got {got} MB of 1500, cap 1000 MB)", got < 900 and tool.poll() is None)
+
+        g = box.godot.replace("\\", "/")
+        run = f"guard_run 60 log.txt '{g}' '{box.script}' 20 - --headless; echo code $?"
+        no = box.bash("wt2", run, GUARD_GAME_WAIT="3")
+        yes = box.bash("wt1", run)
+        out = no.communicate(timeout=40)[0]
+        check("guard.sh: another worktree waits, then gives up saying why", "code 75" in out and "is playing" in out, out)
+        check("guard.sh: the same worktree still starts", until(lambda: box.state().get("running") == "2"), box.state())
+
+        box.free(4000)
+        check("tight: the instances go one by one, no room", until(lambda: a.poll() is not None and box.state()["running"] == "0")
+              and box.state()["room"] == "0" and tool.status() != "stopped", box.state())
+        out = yes.communicate(timeout=30)[0]
+        check("guard.sh: a stopped run is a 137, not a failure", "code 137" in out and "gaming guard" in out, out)
+        box.free(2000)
+        check("critical: the tool is paused, not stopped", until(lambda: tool.status() == "stopped"), tool.status())
+
+        box.free(20000)
+        game.kill()
+        check("game over: the tool goes on", until(lambda: tool.status() == "running" and box.state()["level"] == "idle"), box.state())
+        check("game over: its priority is back", tool.nice() == normal, tool.nice())
+        c = box.start(box.godot, 50, "wt2")
+        time.sleep(2)
+        check("game over: any worktree starts again", c.poll() is None)
+
+        open(os.path.join(box.home, "stop"), "w").close()
+        check("asked to stop, it ends", until(lambda: service.poll() is not None))
+    finally:
+        with open(os.path.join(box.home, "guard.log"), encoding="utf-8") as f:
+            log = f.read()
+        check("no error in its log", "tick failed" not in log and "no memory limit" not in log, log)
+        for p in box.procs:   # only the PIDs started here
+            try:
+                p.kill()
+                p.wait(5)
+            except psutil.Error:
+                pass
+        time.sleep(0.5)
+        shutil.rmtree(box.dir, ignore_errors=True)
+
+
+rules()
+if sys.platform == "win32":
+    live()
+print("RESULT: " + ("ok" if not fails else "FAILED"))
+sys.exit(bool(fails))

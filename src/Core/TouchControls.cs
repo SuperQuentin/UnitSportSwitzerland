@@ -54,7 +54,7 @@ public partial class TouchControls : CanvasLayer
     // the stick takes any touch in the lower 70 % of the left 42 % (the right, left-handed)
     private const float StickZoneWidth = 0.42f, StickZoneTop = 0.3f;
     private const double LongPress = 0.5, PillLinger = 0.4, TapUseSeconds = 0.2;
-    private const int MaxPills = 4, MaxPinsPerMode = 2;
+    private const int MaxPills = 6, MaxPinsPerMode = 2;
 
     /// <summary>One control on screen, with the finger on it.</summary>
     private sealed class Btn

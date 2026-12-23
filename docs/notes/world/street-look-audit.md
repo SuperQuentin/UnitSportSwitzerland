@@ -105,3 +105,29 @@ Runners-up:
 - building sites in village cores (scaffolding in a Grandvaux lane, a crane over Trub);
 - the day-sky dots, still at Isérables (#2396);
 - walkers walking into the camera at spots on a pavement.
+
+## Round 4, Dec 22 2026 (main be5efc928): S25-S29 judged
+
+The round-3 spots were reshot by day on main (21 spots). Dusk was skipped: round 3's dusk finding was only the shot tool's fixed sun. Out of `E:/UnitSportSwitzerland/streetlook/r4-be5efc928` (`-de` for Guarda and Trub, `-vines` for the Corniche).
+
+Light settings were used because RAM was tight: `PLAYER="--walkers 60 --traffic 20 --detail high --render-scale 1 --aa fxaa"`, `RINGS=2`, `GUARD_NEED_MB=3000`. Guarda and Trub were rebuilt on E: from the sources already on D: (`MapSetup --no-download` plus the `--buildings-gdb` pass). D: had not been rebuilt, so zone signs and parking bays are missing there; that is not a gap.
+
+Verdicts:
+- **S25 farmhouses (#2529): partly closed.** Coinsins, Gy and Trub have farmhouses with barn ends. Two problems remain:
+  - Hermance's terraced lane turned into windowless barn boards, a regression (S30).
+  - The Valais valley cores are unchanged (S33).
+- **S26 vines (#2530): closed.** The Corniche shows vine rows on posts and dry-stone terrace walls down to the lake.
+- **S27 lowland barns (#2531): closed.** Gy's GARAGE box and banded sheds, Jussy's banded garage and Coinsins' remise are boarded barns on stone, with barn doors.
+- **S28 slopes (#2532): partly closed.** The tractor and the grey pads are gone. Epesses' door still stands off its wall on the slope, with no path to it (folded into S31).
+- **S29 Engadin (#2533): closed.** Guarda shows white Engadin houses with sgraffito bands, deep windows, a woodpile and a setted lane.
+
+Top gaps:
+1. #2569 (S30): the farmhouse dress blanks terraced village houses (Hermance).
+2. #2570 (S31): village houses rise from raw grass; doors have no path or steps.
+3. #2571 (S32): the villages are empty by day.
+4. #2572 (S33): the Valais valley cores are still plain render.
+5. #2573 (S34): town ground floors have no door or shop (Carouge).
+
+Spots moved after round 4 (S31's worker, #2570): the Epesses and Saillon cameras stood inside a house (buildings #66 and #192), whose culled walls showed its own door from behind as a free-standing frame. That is what rounds 3 and 4 logged as "a door off its wall" (S28). Epesses is now at 2546992,1149088 and Saillon at 2580411,1113466. To check a spot: `--groundcheck --ground-tiles E,N --ground-at E,N` flags a point inside a solid and prints the nearest clear one.
+
+Not filed: asphalt village cores (Hermance, Saillon) are covered by #2282, street ground from OSM surface tags, which is still open.

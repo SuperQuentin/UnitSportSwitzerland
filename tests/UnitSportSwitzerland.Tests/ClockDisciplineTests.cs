@@ -55,7 +55,9 @@ public class ClockDisciplineTests
         // ---- the clocks themselves ----
         ["src/Terrain/CubeHarness.cs"] = "clock: a performance harness (#1443 G1) measures real frame times, not game time",
         ["src/Core/RealClock.cs"] = "clock: it is the wall clock",
+        ["src/ShootingRange/RangeSession.cs"] = "calendar: how long a gun was away from a range is real time, game closed and a clock set back included (UTC unix seconds, #2498)",
         ["src/Core/GameClock.cs"] = "clock: Pace holds the frames to real time while the world loads",
+        ["src/Airports/Flights/AirportFlights.cs"] = "clock: real flights at their real times, one instant for every peer; the game clock is a setting (#2581)",
         ["src/Net/ClockSync.cs"] = "clock: LocalNow's fallback off --fixed-fps, and the server's Unix offset",
         ["src/Core/DebugMenu.cs"] = "clock: a speed change is scheduled at a server instant (SimClock.Schedule)",
         ["src/Core/SkyClock.cs"] = "calendar: with no world's clock (a tool, a test) the sky's moment is the real sky now; in a world it is WorldClock.Sky, the server's clocks (#1850)",
@@ -144,6 +146,7 @@ public class ClockDisciplineTests
         ["src/Concert/ConcertBeatDebug.cs"] = "presentation: the beat debug window scrolls its own history in real time",
         ["src/Concert/Mvr/Mdns.cs"] = "plumbing: mDNS answers at most once a second, real time on its receive thread",
         ["src/Concert/Mvr/MvrXchangeStation.cs"] = "plumbing: an MVR-xchange station retries a silent peer after 30 s of real time, on a socket task",
+        ["src/Concert/ConcertCameras.cs"] ="presentation: the lead's glances at a stage guest run on the shared show clock, the same on every peer",
         ["src/Concert/ConcertRig.cs"] ="presentation: a concert's light show runs in real time with the music it lights, the same frame on every peer",
         ["src/Items/RadioTap.cs"] = "presentation: the tap on a playing CD's samples",
         ["src/Items/BeatField.cs"] = "presentation: the beat of the music nearby",

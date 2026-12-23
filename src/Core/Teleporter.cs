@@ -182,9 +182,9 @@ public sealed partial class Teleporter : Node
 
     /// <summary>
     /// Something that can hide a jump (the phone's screen, #889): given where to and the jump, it
-    /// returns true when it will run the jump itself once the view is covered, false to let it go now.
+    /// returns true when it will run the jump itself once the view is covered, false to let it go now. The jump says whether it moved anything.
     /// </summary>
-    public static Func<string, Action, bool>? Curtain { get; set; }
+    public static Func<string, Func<bool>, bool>? Curtain { get; set; }
 
     /// <summary>Raised when a body or camera that was moved has been set down on streamed ground (or given up on).</summary>
     public static event Action? Arrived;

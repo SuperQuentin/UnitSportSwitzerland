@@ -23,6 +23,7 @@ occasions, adventure, core, ui, xr, styles, farming, npc, general. New knowledge
 `linux-deploy` (`tools/deploy-linux.sh` builds and deploys the Linux server over SSH; the earth leaves, and the D2 protocol 96 runbook),
 `twoclient-checks` (server + two-client `tools/*check.sh` go through `tools/lib/twoclient.sh`),
 `testing` (test tiers, `tools/test.sh unit|quick|net|full`, path-to-check map, resource guard; every tier side by side, longest first, admitted by each check's measured peak RAM, `TEST_JOBS`/`TEST_QUICK_JOBS`),
+`gaming-guard` (a Windows service: while a person plays a video game, one worktree at a time, 6 GB in all, nothing new when RAM is short; a run it stopped is a 137, `gaming_guard.py status`),
 `regression-net` (before a coordinate or rendering change: `tools/test.sh coords` + `results.csv` + `tools/test-compare.py` against a `main` baseline; reference screenshots on D: with `tools/refshots.sh` and `tools/refshot-diff.py`, noise floor first),
 `fast-checks` (the quick tier runs `--fixed-fps 60`: time waits with `GameClock.Now`, wait for threads on the wall clock; net checks at `/speed` with `--checkspeed`),
 `check-waits` (wait for the event, never a fixed time: `Until`, `LogIn`, `Finish` ends with the peers, 0.2 s polls, `REAL=1` for the flat-world scripts),
@@ -83,6 +84,9 @@ occasions, adventure, core, ui, xr, styles, farming, npc, general. New knowledge
 - **Every new procedural model is in the model viewer**: tag its builder `[Showcase("Category")]`,
   or extend the set that already covers it (a new enum value or catalog row usually shows by
   itself), and check it with `--models,test_output/models` (`docs/notes/avatar/model-viewer.md`).
+- **A hand and an object follow `avatar/hand-object-rules`**, for anything held, used or touched: choose the real grip
+  first (pictures of the thing in use), one description builds the fingers and places the object, they touch and never cross,
+  the working part stays free, the wrist stays human. Check with `--gripcheck` and close pictures from three sides.
 - **Nothing that moves rebuilds its mesh**: a mesh is built when what it is changes, never per
   frame or per pose. A human figure is a `SkinnedFigure` posed by its bones, a moving rigid part is
   its own node (turned, scaled or sheared), cloth and patterns go in a shader

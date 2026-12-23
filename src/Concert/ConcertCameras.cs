@@ -1,4 +1,5 @@
 using Godot;
+using UnitSport.Audio.Cd;
 using UnitSport.Avatar;
 
 namespace UnitSport.Concert;
@@ -83,6 +84,7 @@ public partial class ConcertCameras : Node3D
         (_program, _programCam) = Port("Program", new Vector2I(1280, 720));
         (_finder, _finderCam) = Port("Viewfinder", new Vector2I(1280, 720));
         BuildKit();
+        BuildShotRigs();
     }
 
     private (SubViewport, Camera3D) Port(string name, Vector2I size)
@@ -254,39 +256,351 @@ public partial class ConcertCameras : Node3D
 
     // ---- who is on air -------------------------------------------------------------------------------
 
-    private static int BarsPerCut(ShowSection s) => s switch
-    {
-        ShowSection.Calm => 8, ShowSection.Groove => 4, ShowSection.Chorus => 2, ShowSection.Peak => 1, _ => 8,
-    };
+    /// <summary>The song, for the director: which part is sung, how it feels (set by <see cref="ConcertRig"/>).</summary>
+    public ConcertMusic? Music { get; set; }
 
-    /// <summary>The auto-director's camera at a beat: the same on every peer; an operated camera gets every other cut.</summary>
-    private int AutoCamera(float beat, ShowSection section)
+    /// <summary>A guest on the stage and how much the show has picked them out, 0..1 (#2501, <see cref="ConcertGuest"/>); where they stand, stadium frame, their feet.</summary>
+    public Vector3? GuestAt { get; set; }
+    public float GuestAttention { get; set; }
+
+    /// <summary>The shot on air, and whether the singer leads it (the lead is singing through this cut).</summary>
+    public Shot OnAirShot { get; private set; }
+    public bool SingerLed { get; private set; }
+    /// <summary>Bars the cut on air lasts (it changes with the section and the singer's part: the cuts are numbered again when it does), for the checks.</summary>
+    internal int CutBars { get; private set; }
+    /// <summary>A shot held on air whatever the director says (a check's: <c>--concertstagecheck</c>); null lets it direct.</summary>
+    internal Shot? Forced { get; set; }
+
+    private ShotRigs _shotRigs = new();
+    private Vector3 _leadMark;
+    /// <summary>The way the lead faces now, flat, smoothed: what a shot of them is framed from the front of (for the checks).</summary>
+    internal Vector3 LeadFace => _leadFace;
+    private Vector3 _stageRight = Vector3.Right;
+
+    /// <summary>The lead's smoothed place, or their mark on the deck before they are posed.</summary>
+    public Vector3 LeadAt => _artistAt ?? _leadMark;
+
+    /// <summary>What each rig can do for the director: how close it can frame the lead with its tightest shot lens, from where it can stand, and whether it can do it from the front.</summary>
+    private void BuildShotRigs()
     {
-        int bars = BarsPerCut(section);
-        int cut = (int)MathF.Floor(beat / 4f / bars);
-        uint Hash(int c)
-        {
-            uint h = (uint)(c * 2654435761u ^ (uint)_plan.Event.Seed);
-            return h ^ (h >> 15);
-        }
         int n = _rigs.Count;
-        int cam = (int)(Hash(cut) % (uint)n);
-        if (cam == (int)(Hash(cut - 1) % (uint)n)) cam = (cam + 1) % n;
-        // the wides and the drone breathe in a calm verse, not at a peak
-        if (section is ShowSection.Chorus or ShowSection.Peak && (cam is 7 or 8 or 9)) cam = (cam + 4) % n;
-        // the crew's shots: every other cut goes to a camera somebody operates
-        if ((cut & 1) == 0)
+        _shotRigs = new ShotRigs { Count = n, MinView = new float[n], Operated = new bool[n], Wide = new bool[n], Frontal = new bool[n], FullOk = new bool[n] };
+        _leadMark = _rigs.FirstOrDefault(r => r.OnArtist)?.Target(0) ?? Vector3.Zero;
+        _stageRight = _plan.StagePoint(1, 0, 0) - _plan.StagePoint(0, 0, 0);
+        var fwd0 = _plan.StagePoint(0, 0, 1) - _plan.StagePoint(0, 0, 0);
+        _leadFace0 = _leadFace = new Vector3(fwd0.X, 0f, fwd0.Z).Normalized();
+        float tan = MathF.Tan(Mathf.DegToRad(CameraRig.ShotMinFov) / 2f);
+        for (int i = 0; i < n; i++)
         {
-            int operated = 0;
-            foreach (var r in _rigs) if (r.Operator != 0) operated++;
-            if (operated > 0)
+            var r = _rigs[i];
+            _shotRigs.Wide[i] = i is 7 or 8 or 9;
+            if (!r.OnArtist) { _shotRigs.MinView[i] = float.PositiveInfinity; continue; }
+            // from where it stands: a track's or a jib's nearest useful place, a wire cam's front arc, a fixed lens where it is
+            float d = r.Kind switch
             {
-                int pick = (int)(Hash(cut + 7919) % (uint)operated);
-                for (int i = 0; i < n; i++)
-                    if (_rigs[i].Operator != 0 && pick-- == 0) return i;
+                RigKind.Rail => MathF.Max(r.A.DistanceTo(_leadMark), r.B.DistanceTo(_leadMark)),
+                RigKind.Jib => r.A.DistanceTo(_leadMark) + r.Arm * 0.5f,
+                RigKind.Wire => WireReach,
+                _ => r.Position.DistanceTo(_leadMark),
+            };
+            _shotRigs.MinView[i] = 2f * d * tan;
+            float best = BestAngle(r);
+            _shotRigs.Frontal[i] = best <= Mathf.DegToRad(35f);
+            // a lens out at the mixing desk films a whole figure through the crowd's heads: it keeps to the shots no one else can take
+            _shotRigs.FullOk[i] = best <= Mathf.DegToRad(65f) && !(r.Kind == RigKind.Fixed && r.Position.DistanceTo(_leadMark) > 25f);
+            // a camera whose view of the lead is mostly through another artist's back takes no close shots of them: it would film a backing singer
+            if (r.Kind is RigKind.Fixed or RigKind.Steadicam && Blocked(r) > 0.5f) _shotRigs.MinView[i] = float.PositiveInfinity;
+        }
+    }
+
+    /// <summary>How far, m, a wire cam keeps from the lead for a shot of them (in front, over the crowd's heads).</summary>
+    private const float WireReach = 12f;
+
+    private Vector3 _leadFace0 = Vector3.Forward, _leadFace = Vector3.Forward;
+
+    /// <summary>The angle, rad, between the way the lead faces and the direction from them to <paramref name="from"/>, flat.</summary>
+    private static float AngleOff(Vector3 lead, Vector3 face, Vector3 from)
+    {
+        var d = new Vector3(from.X - lead.X, 0f, from.Z - lead.Z);
+        if (d.LengthSquared() < 1e-4f) return MathF.PI;
+        return MathF.Acos(Math.Clamp(d.Normalized().Dot(face), -1f, 1f));
+    }
+
+    /// <summary>The smallest angle off the lead's front from any place the rig can work from (about their rest facing).</summary>
+    private float BestAngle(CameraRig r)
+    {
+        float best = MathF.PI, s0 = r.S, b0 = r.Boom;
+        switch (r.Kind)
+        {
+            case RigKind.Rail:
+                for (int k = 0; k <= 20; k++) { r.S = k / 20f; best = MathF.Min(best, AngleOff(_leadMark, _leadFace0, r.Position)); }
+                break;
+            case RigKind.Jib:
+                for (int k = 0; k <= 20; k++) { r.S = -1f + k / 10f; best = MathF.Min(best, AngleOff(_leadMark, _leadFace0, r.Position)); }
+                break;
+            case RigKind.Wire:
+                best = 0f;
+                break;
+            case RigKind.Steadicam:
+                for (int k = 0; k < 8; k++)
+                {
+                    float a = k * MathF.PI / 4f;
+                    best = MathF.Min(best, AngleOff(_leadMark, _leadFace0, r.A + new Vector3(MathF.Sin(a), 0f, MathF.Cos(a)) * r.BoxMax.X));
+                }
+                break;
+            default:
+                best = AngleOff(_leadMark, _leadFace0, r.Position);
+                break;
+        }
+        r.S = s0; r.Boom = b0;
+        return best;
+    }
+
+    /// <summary>
+    /// Where a rig that can move for a shot should stand to film <paramref name="at"/> from the front of the lead: on the ray leaving them
+    /// <paramref name="arc"/> radians off the way they face. A track takes the point where the ray crosses it, a jib the swing that
+    /// comes nearest, a wire cam a place 12 m out on the ray; a fixed lens or a Steadicam stays (its capability decided the pick).
+    /// </summary>
+    private void Place(CameraRig r, Vector3 at, float arc, bool onLead)
+    {
+        // a shot of the lead is taken from where they face, but never from further round than 35 degrees off the stage's front (a camera on the
+        // rail or the wire could not follow a lead turned to a guest further, and from there a three-quarter face is still seen); a shot of the
+        // guest or of the two of them, from the front of the stage
+        var front = _leadFace0;
+        if (onLead)
+        {
+            float turn = MathF.Atan2(_leadFace0.X * _leadFace.Z - _leadFace0.Z * _leadFace.X, _leadFace0.Dot(_leadFace));
+            front = _leadFace0.Rotated(Vector3.Up, Math.Clamp(-turn, -0.61f, 0.61f));
+        }
+        var dir = front.Rotated(Vector3.Up, arc);
+        r.ShotMove = r.Kind is RigKind.Rail or RigKind.Jib or RigKind.Wire;
+        if (!r.ShotMove) return;
+        switch (r.Kind)
+        {
+            case RigKind.Rail:
+                {
+                    float ex = r.B.X - r.A.X, ez = r.B.Z - r.A.Z;
+                    float den = ex * dir.Z - ez * dir.X;
+                    float u = MathF.Abs(den) < 1e-4f ? 0.5f : ((at.X - r.A.X) * dir.Z - (at.Z - r.A.Z) * dir.X) / den;
+                    r.ShotS = Math.Clamp(u, 0f, 1f);
+                    break;
+                }
+            case RigKind.Jib:
+                {
+                    float s0 = r.S, b0 = r.Boom, bestErr = float.MaxValue, bestS = 0f;
+                    r.Boom = 0.4f;
+                    for (int k = 0; k <= 40; k++)
+                    {
+                        r.S = -1f + k / 20f;
+                        var p = r.Position;
+                        var d = new Vector3(p.X - at.X, 0f, p.Z - at.Z);
+                        if (d.LengthSquared() < 1f) continue;
+                        float err = MathF.Acos(Math.Clamp(d.Normalized().Dot(dir), -1f, 1f));
+                        if (err < bestErr) { bestErr = err; bestS = r.S; }
+                    }
+                    r.S = s0; r.Boom = b0;
+                    r.ShotS = bestS;
+                    r.ShotBoom = 0.4f;
+                    break;
+                }
+            case RigKind.Wire:
+                r.ShotP = new Vector3(at.X + dir.X * WireReach, at.Y + 0.8f, at.Z + dir.Z * WireReach);
+                break;
+        }
+    }
+
+    /// <summary>How a shot on the singer stands now, as a camera sees it: for <c>--concertstagecheck</c>, which asserts them.</summary>
+    internal readonly record struct ShotReading(float AngleDeg, float NdcX, float NdcY, float FovDeg, bool Covered, float LeadSize, float OtherSize);
+
+    /// <summary>
+    /// Reads the shot on air: the angle between the way the lead's face looks (the head bone) and the direction to the camera, where the lead's
+    /// head falls in the frame (-1..1 each way), whether another artist nearer the camera covers them, and how tall the lead's and the
+    /// biggest other artist's heads are on screen (fractions of the frame). False when no close shot of the lead is on air.
+    /// </summary>
+    internal bool Read(out ShotReading reading)
+    {
+        reading = default;
+        var shot = OnAirShot;
+        if (!(shot.OnLead || shot.Kind == ShotKind.TwoShot) || Performers?.Lead is not { HasHead: true } lead || !lead.IsInsideTree()) return false;
+        var r = _rigs[Math.Clamp(shot.Cam, 0, _rigs.Count - 1)];
+        var head = GlobalTransform.AffineInverse() * lead.GlobalTransform * lead.HeadPose;
+        float len = head.Basis.Y.Length();
+        var up = head.Basis.Y / Math.Max(1e-4f, len);
+        var fwd = -head.Basis.Z.Normalized();
+        var face = head.Origin + up * (len * 0.55f);
+        var cam = r.Position;
+        var toCam = new Vector3(cam.X - face.X, 0f, cam.Z - face.Z);
+        var flat = new Vector3(fwd.X, 0f, fwd.Z);
+        if (toCam.LengthSquared() < 1e-4f || flat.LengthSquared() < 1e-4f) return false;
+        float angle = Mathf.RadToDeg(MathF.Acos(Math.Clamp(toCam.Normalized().Dot(flat.Normalized()), -1f, 1f)));
+        float tanV = MathF.Tan(Mathf.DegToRad(r.Fov) / 2f), tanH = tanV * 16f / 9f;
+        var local = r.Basis.Inverse() * (face - cam);
+        if (local.Z >= -0.1f) return false;
+        float nx = local.X / -local.Z / tanH, ny = local.Y / -local.Z / tanV;
+        float dl = -local.Z, leadSize = 0.28f / (dl * tanV * 2f);
+        bool covered = false;
+        float biggest = 0f;
+        var marks = Performers.Marks();
+        for (int k = 1; k < marks.Count; k++)
+        {
+            var chest = marks[k] + new Vector3(0f, 1.3f, 0f);
+            var lo = r.Basis.Inverse() * (chest - cam);
+            if (lo.Z >= -0.1f) continue;
+            float d = -lo.Z, ox = lo.X / d / tanH, oy = lo.Y / d / tanV;
+            float size = 0.28f / (d * tanV * 2f);
+            bool inFrame = MathF.Abs(ox) < 1f && MathF.Abs(oy) < 1.2f;
+            if (inFrame) biggest = MathF.Max(biggest, size);
+            // nearer than the lead and across them: their body (0.35 m each side) meets the lead's head
+            if (d < dl && MathF.Abs(ox - nx) < (0.35f / (d * tanH) + 0.15f / (dl * tanH)) * 0.85f) covered = true;
+        }
+        reading = new ShotReading(angle, nx, ny, r.Fov, covered, leadSize, biggest);
+        return true;
+    }
+
+    /// <summary>The share, 0..1, of the places a rig works from from which another artist stands in the way of the lead (a flat check over the deck).</summary>
+    private float Blocked(CameraRig r)
+    {
+        var marks = Performers?.Marks();
+        if (marks == null || marks.Count < 2) return 0f;
+        float[] samples = r.Kind == RigKind.Rail ? new[] { 0f, 0.25f, 0.5f, 0.75f, 1f } : r.Kind == RigKind.Jib ? new[] { -0.8f, -0.4f, 0f, 0.4f, 0.8f } : new[] { 0f };
+        int blocked = 0, n = 0;
+        float s0 = r.S;
+        foreach (float s in samples)
+        {
+            var places = new List<Vector3>();
+            if (r.Kind is RigKind.Rail or RigKind.Jib) { r.S = s; places.Add(r.Position); }
+            else if (r.Kind == RigKind.Steadicam)
+            {
+                float rad = r.BoxMax.X;
+                foreach (var o in new[] { new Vector3(rad, 0, 0), new Vector3(-rad, 0, 0), new Vector3(0, 0, rad), new Vector3(0, 0, -rad), Vector3.Zero }) places.Add(r.A + o);
+            }
+            else places.Add(r.A);
+            foreach (var from in places)
+            {
+                n++;
+                var a = new Vector2(from.X, from.Z);
+                var b = new Vector2(_leadMark.X, _leadMark.Z);
+                var ab = b - a;
+                float len2 = Math.Max(1e-4f, ab.LengthSquared());
+                for (int k = 1; k < marks.Count; k++)
+                {
+                    var m = new Vector2(marks[k].X, marks[k].Z);
+                    if (m.DistanceTo(b) < 1f) continue;
+                    float t = Math.Clamp((m - a).Dot(ab) / len2, 0f, 1f);
+                    if (m.DistanceTo(a + ab * t) < 0.6f && t < 1f) { blocked++; break; }
+                }
             }
         }
-        return cam;
+        r.S = s0;
+        return n == 0 ? 0f : blocked / (float)n;
+    }
+
+    /// <summary>Whether the lead is singing through the cut that holds <paramref name="beat"/> + <paramref name="ahead"/> (beats): the song is sung enough and a 2-bar block of it mostly.</summary>
+    private bool Led(VocalMap map, CdInfo? song, double songT, float beat, float ahead)
+    {
+        if (song == null || songT < 0 || song.Bpm < 1f || _desk.Section is ShowSection.Blackout or ShowSection.WalkIn) return false;
+        double spb = 60.0 / song.Bpm;
+        float block = MathF.Floor((beat + ahead) / 8f) * 8f;
+        double t0 = songT + (block - beat) * spb;
+        return ShotPicker.IsSingerLed(map.SongShare, map.Share(t0, t0 + 8 * spb));
+    }
+
+    /// <summary>Where a shot looks and how tall a view it keeps there, <paramref name="progress"/> 0..1 through its cut: a slow drift to one side and a slow push in.</summary>
+    private Vector3 Subject(in Shot s, float progress, out float view)
+    {
+        var lead = LeadAt;
+        var drift = _stageRight.Normalized() * (s.Side * 0.4f * (progress - 0.5f));
+        view = s.View;
+        switch (s.Kind)
+        {
+            case ShotKind.Guest when GuestAt is { } g:
+                view *= 1f - 0.12f * progress;
+                return g + new Vector3(0, 1.3f, 0) + drift;
+            case ShotKind.TwoShot when GuestAt is { } g:
+                var mid = (lead + g + new Vector3(0, 1.3f, 0)) * 0.5f + new Vector3(0, 0.1f, 0);
+                float sep = new Vector2(lead.X - g.X, lead.Z - g.Z).Length();
+                view = Math.Clamp((sep + 2.6f) / 1.78f, s.View, 7f);
+                return mid + drift;
+            case ShotKind.Face:
+                view *= 1f - 0.18f * progress;
+                return lead + new Vector3(0, 0.27f, 0) + drift * 0.5f;
+            case ShotKind.Full:
+                view *= 1f - 0.08f * progress;
+                return lead + new Vector3(0, -0.25f, 0) + drift;
+            default:
+                // a guest who left between the pick and the shot: the lead from the chest up
+                view = s.Kind is ShotKind.Guest or ShotKind.TwoShot ? ShotRigsBust : s.View;
+                view *= 1f - 0.15f * progress;
+                return lead + new Vector3(0, 0.1f, 0) + drift;
+        }
+    }
+
+    private const float ShotRigsBust = 1.25f;
+
+    private void Ease(CameraRig r, in Shot shot, float progress, float dt, bool on, bool snap)
+    {
+        if (on)
+        {
+            r.ShotAt = Subject(shot, progress, out float view);
+            r.ShotView = view;
+            // a slow arc across the front: a sweep of up to 20 degrees (12 for a face) over the cut, the way it starts by the shot's side
+            float sweep = Mathf.DegToRad(shot.Kind == ShotKind.Face ? 12f : 20f);
+            bool pair = shot.Kind is ShotKind.Guest or ShotKind.TwoShot && GuestAt != null;
+            Place(r, pair ? GuestAt!.Value + new Vector3(0, 1.3f, 0) : LeadAt, sweep * shot.Side * (1f - 2f * progress), onLead: !pair);
+        }
+        else r.ShotMove = false;
+        r.ShotBlend = snap ? (on ? 1f : 0f) : Math.Clamp(r.ShotBlend + (on ? dt * 2.5f : -dt * 1.2f), 0f, 1f);
+    }
+
+    /// <summary>
+    /// The auto-director (#885, #2501): the camera and the framing on air, the same on every peer from the shared beat, the song's own time
+    /// and its vocal lane. While the lead sings (<see cref="ShotPicker"/>) the cuts are on them, closer and steadier for a tender song, and a
+    /// guest on the stage takes a share; otherwise the old rota. The cut after is prepared while this one runs: its camera eases to the next
+    /// framing before it is on air. A camera somebody operates is never reframed or taken.
+    /// </summary>
+    private void Direct(float dt)
+    {
+        int n = _rigs.Count;
+        for (int i = 0; i < n; i++) _shotRigs.Operated[i] = _rigs[i].Operator != 0;
+        Shot now, next = new Shot(-1, ShotKind.Default, 0f);
+        float progress = 0f;
+        bool led = false, snap = false;
+        if (Forced is { } forced)
+        {
+            now = forced;
+            led = snap = true;
+        }
+        else if (_desk.Camera >= 0)
+            now = new Shot(Math.Min(_desk.Camera, n - 1), ShotKind.Default, 0f);
+        else
+        {
+            var song = Music?.Song;
+            var map = song != null ? VocalMaps.For(song) : VocalMap.None;
+            double songT = Music?.SongTime ?? -1.0;
+            var feel = song != null && songT >= 0 ? SongMoodReader.SectionFeel(song, songT) : SongFeel.Neutral;
+            float beat = _desk.Beat;
+            var section = _desk.Section;
+            led = Led(map, song, songT, beat, 0f);
+            int bars = ShotPicker.Bars(section, feel, led);
+            CutBars = bars;
+            int cut = (int)MathF.Floor(beat / 4f / bars);
+            progress = beat / 4f / bars - cut;
+            uint seed = (uint)_plan.Event.Seed;
+            now = ShotPicker.Pick(cut, seed, section, led, feel, led ? GuestAttention : 0f, _shotRigs);
+            bool ledNext = Led(map, song, songT, beat, (cut + 1) * bars * 4f - beat);
+            next = ShotPicker.Pick(cut + 1, seed, section, ledNext, feel, ledNext ? GuestAttention : 0f, _shotRigs);
+        }
+        SingerLed = led;
+        OnAirShot = now;
+        OnAir = Math.Clamp(now.Cam, 0, n - 1);
+        for (int i = 0; i < n; i++)
+        {
+            var r = _rigs[i];
+            if (r.Operator != 0 || r.Kind == RigKind.Head) { r.ShotBlend = 0f; continue; }
+            if (i == OnAir && now.Kind != ShotKind.Default) Ease(r, now, progress, dt, on: true, snap);
+            else if (i == next.Cam && next.Kind != ShotKind.Default) Ease(r, next, 0f, dt, on: true, snap: false);
+            else Ease(r, default, 0f, dt, on: false, snap);
+        }
     }
 
     /// <summary>A player took or left a camera (<see cref="ConcertService"/>).</summary>
@@ -307,10 +621,10 @@ public partial class ConcertCameras : Node3D
         float dt = double.IsNaN(_lastT) ? 0f : (float)Math.Clamp(t - _lastT, 0.0, 0.1);
         _lastT = t;
         FollowLead(dt);
+        Direct(dt);
         foreach (var r in _rigs)
             if (r.Operator == 0) r.Auto(t);
         PlaceKit();
-        OnAir = _desk.Camera >= 0 ? Math.Min(_desk.Camera, _rigs.Count - 1) : AutoCamera(_desk.Beat, _desk.Section);
         var program = Pose(_rigs[OnAir]);
         bool imag = ImagWanted, prog = ProgramWanted > 0, finder = Operating >= 0;
         if (imag) Aim(_imagCam, program, _rigs[OnAir].Fov);
@@ -360,6 +674,9 @@ public partial class ConcertCameras : Node3D
                 : new Transform3D(new Basis(r.Mount.Basis.GetRotationQuaternion().Slerp(turn, 1f - MathF.Exp(-dt * 5f))), r.Mount.Origin.Lerp(eye, 1f - MathF.Exp(-dt * 15f)));
         }
         _artistAt = first || _artistAt is not { } was ? chest : was.Lerp(chest, 1f - MathF.Exp(-dt * 3f));
+        // the way the lead faces, flat and slow (a dancer's head snaps): the front the shots are taken from
+        var flat = new Vector3(fwd.X, 0f, fwd.Z);
+        if (flat.LengthSquared() > 0.04f) _leadFace = (first ? flat.Normalized() : _leadFace.Lerp(flat.Normalized(), 1f - MathF.Exp(-dt * 2f)).Normalized());
         _mounted = true;
     }
 
@@ -417,6 +734,14 @@ public partial class ConcertPerformers : Node3D
     /// <summary>The lead artist (centre stage, the first) sings the song's vocal (#1153); the others keep the shader's idle face.</summary>
     private const int Singer = 0;
 
+    /// <summary>Where the artists stand on the deck (rig frame), the lead first: what stands between a camera and the lead.</summary>
+    public List<Vector3> Marks()
+    {
+        var marks = new List<Vector3>(_people.Count);
+        foreach (var p in _people) marks.Add(p.Node.Position);
+        return marks;
+    }
+
     /// <summary>The lead artist's figure (the singer, the DJ, the saxophonist): its head carries the artist POV (#2059).</summary>
     public SkinnedFigure? Lead => _people.Count > Singer ? _people[Singer].Node : null;
     private readonly Avatar.Face.FaceAnimator _singerFace = new();
@@ -429,6 +754,37 @@ public partial class ConcertPerformers : Node3D
     }
 
     public ConcertPerformers() : this(null!, null!) { }
+
+    /// <summary>
+    /// A guest on the stage and how much the show has picked them out (#2501, <see cref="ConcertGuest"/>): the lead turns to them, the eyes first, then
+    /// the head, then the body (<see cref="LeadGaze"/>), now and then back to the crowd. Rig frame, their feet; null with nobody.
+    /// </summary>
+    public Vector3? GuestAt { get; set; }
+    public float GuestAttention { get; set; }
+    private readonly LeadGaze _gaze = new();
+    private Basis _leadRest = Basis.Identity;
+    /// <summary>How the lead is turned now: for the checks.</summary>
+    public LeadGaze Gaze => _gaze;
+
+    /// <summary>The lead's turn to the guest for this frame: the body about its mark, the head on its neck, the eyes in <see cref="Sing"/>'s face.</summary>
+    private void Turn(float dt)
+    {
+        if (_people.Count <= Singer || _band.Count > 0 || dt <= 0f) return;
+        var lead = _people[Singer].Node;
+        float bearing = 0f;
+        if (GuestAt is { } g)
+        {
+            var d = new Vector2(g.X - lead.Position.X, g.Z - lead.Position.Z);
+            if (d.LengthSquared() > 0.04f)
+            {
+                var f = new Vector2(-_leadRest.Z.X, -_leadRest.Z.Z);
+                bearing = MathF.Atan2(f.Y * d.X - f.X * d.Y, f.X * d.X + f.Y * d.Y);
+            }
+        }
+        _gaze.Step(dt, bearing, GuestAt != null ? GuestAttention : 0f, Net.ClockSync.ServerNow, SeedOf(Singer));
+        lead.Basis = new Basis(Vector3.Up, _gaze.Body) * _leadRest;
+        lead.SetGaze(_gaze.Head);
+    }
 
     public override void _Ready()
     {
@@ -468,6 +824,7 @@ public partial class ConcertPerformers : Node3D
             _people.Add((node, palette, i * 3));
             _showing.Add(long.MinValue);
         }
+        if (_people.Count > Singer) _leadRest = _people[Singer].Node.Basis;
     }
 
     // ---- the jazz quartet (#1394) -------------------------------------------------------------------------
@@ -532,66 +889,126 @@ public partial class ConcertPerformers : Node3D
     }
 
     /// <summary>
-    /// The singer's lips on the CD's vocal at <paramref name="heardT"/> (the listener's delayed song
-    /// time): the jaw on the voice and its syllables, the lips' "oo" and "ee". Without a vocal
-    /// analysis, or between songs, a closed-mouthed smile.
+    /// The singer's face (#1153, #2501) at <paramref name="heardT"/> (the listener's delayed song time): the song's mood on the
+    /// brows, eyes and smile, then the lips on the CD's vocal, the jaw on the voice and its syllables, the lips' "oo" and "ee".
+    /// Without a vocal analysis, or between songs, a closed-mouthed smile.
     /// </summary>
     private void Sing(Audio.Cd.CdInfo? song, double heardT, float dt)
     {
         if (_people.Count <= Singer || dt <= 0f) return;
         var face = Avatar.Face.FaceState.Neutral;
         face.Smile = 0.3f;
-        if (song != null && heardT >= 0
-            && Audio.Cd.CdAnalysisRuntime.SampleVocal(song, heardT + Audio.Cd.CdAnalysisRuntime.LipLead,
-                out float voice, out float syllable, out float vowel, out _, out float aperture, out float consonant))
-            Avatar.Face.DanceFace.Sing(ref face, voice, syllable, vowel, 1f, aperture, consonant);
+        if (song != null && heardT >= 0)
+        {
+            Audio.Cd.CdAnalysisRuntime.Sample(song, heardT, out _, out float kick);
+            Audio.Cd.CdAnalysisRuntime.MelodyAt(song, heardT, out _, out float hold, out _);
+            int phrase = (int)Math.Floor(GridBeats(song, heardT) / 8.0);
+            Avatar.Face.DanceFace.Mood(ref face, Audio.Cd.SongMoodReader.At(song, heardT), kick, hold, phrase, SeedOf(Singer));
+            if (Audio.Cd.CdAnalysisRuntime.SampleVocal(song, heardT + Audio.Cd.CdAnalysisRuntime.LipLead,
+                    out float voice, out float syllable, out float vowel, out _, out float aperture, out float consonant))
+                Avatar.Face.DanceFace.Sing(ref face, voice, syllable, vowel, 1f, aperture, consonant);
+        }
+        // the eyes make up the turn the head and body have not yet made (the lead looking at a guest)
+        face.GazeX = Math.Clamp(face.GazeX + _gaze.Eyes, -1f, 1f);
         _singerFace.Step(_people[Singer].Node, face, null, dt, ease: Avatar.Face.FaceAnimator.LipEase);
     }
 
+    /// <summary>The song's beat count from its real bar one, at <paramref name="songT"/> seconds into it (<c>RadioBody.BeatOf</c>'s count).</summary>
+    private static double GridBeats(Audio.Cd.CdInfo song, double songT) =>
+        (songT - song.BeatOffset) * song.Bpm / 60.0 - (song.Analysis?.Downbeat ?? 0);
+
+    /// <summary>An artist's own number for the move picks and the faces: the same on every peer, from the show's seed.</summary>
+    private uint SeedOf(int person) => Avatar.DancePick.Hash((uint)_plan.Event.Seed ^ (uint)(person + 1) * 0x9E3779B1u) | 1u;
+
+    /// <summary>What an artist's move was picked from: the same key, the same move.</summary>
+    private readonly record struct PickKey(int Cd, int Slot, int Section, float Bpm);
+    private readonly List<PickKey> _pickKeys = new();
+    private readonly List<int> _picks = new();
+
     /// <summary>
-    /// One frame: each artist's move, on the beat; still between songs. Under a fast strobe
-    /// (<paramref name="strobeHz"/>, on the rig's clock <paramref name="strobeT"/>) each flash shows a
-    /// new pose, a move's hit picked at random, held until the next: the freeze-frame dance of a strobe.
+    /// One frame: each artist's move, on the beat. With a song, the dance is the song's (#2501): its own style (not the event's
+    /// genre), the moves picked as a dancer picks them (<see cref="Avatar.DancePick"/>, by the section's feel, the tempo, no
+    /// repeat of the last two), each on its own clock (x0.5, x1 or x2 to stay in the move's tempo range) and at the song as this
+    /// listener hears it (<paramref name="heardT"/>, the PA's delay, eased), the energy from the song's mood. Without one, the desk's
+    /// beat and the genre's style. Still between songs. Under a fast strobe (<paramref name="strobeHz"/>, on the rig's clock
+    /// <paramref name="strobeT"/>) each flash shows a new pose, a move's hit picked at random, held until the next: the
+    /// freeze-frame dance of a strobe.
     /// </summary>
     public void Step(float strobeHz = 0f, float strobeT = 0f, Audio.Cd.CdInfo? song = null, double heardT = -1, float dt = 0f)
     {
+        Turn(dt);
         Sing(song, heardT, dt);
         if (_band.Count > 0)
         {
             StepJazz();
             return;
         }
-        float beat = _desk.Beat, phase = beat - MathF.Floor(beat);
-        int bar = (int)MathF.Floor(beat / 4f);
-        float barPhase = beat / 4f - bar;
         bool dancing = _desk.Section is not (ShowSection.Blackout or ShowSection.WalkIn);
-        int moves = HumanMeshBuilder.MoveCount(_style);
-        // the frame within the move's two bars, snapped
-        int frame = (int)MathF.Floor(((bar & 1) * 4f + barPhase * 4f) * PerBeat) % (8 * PerBeat);
+        var cd = dancing && song is { Bpm: >= 1f } && heardT >= 0 && heardT <= song.Duration ? song : null;
+        var style = cd?.Style ?? _style;
+        double gridBeats = cd != null ? GridBeats(cd, heardT) : _desk.Beat;
+        int bar = (int)Math.Floor(gridBeats / 4.0);
+        int slot = (int)Math.Floor(bar / (double)HumanMeshBuilder.BarsPerMove);
+        var mood = cd != null ? Audio.Cd.SongMoodReader.At(cd, heardT) : Audio.Cd.SongMood.Neutral;
+        int energyStep = Math.Clamp((int)(mood.Energy * 2.999f), 0, 2);
+        int moves = HumanMeshBuilder.MoveCount(style);
         uint flashHash = 0;
+        int flashFrame = 0;
         if (dancing && strobeHz > 0f)
         {
             // a flash's pose: one of each move's eight hits (on the beats), so few poses to build
             flashHash = (uint)(int)MathF.Floor(strobeT * strobeHz) * 2654435761u;
             flashHash ^= flashHash >> 15;
-            frame = (int)(flashHash % 8u) * PerBeat;
-            bar = (int)(flashHash >> 8);
+            flashFrame = (int)(flashHash % 8u) * PerBeat;
         }
-        float fBeats = (frame + 0.5f) / PerBeat;
-        int fBar = (int)(fBeats / 4f);
-        float fBarPhase = fBeats / 4f - fBar, fPhase = fBeats - MathF.Floor(fBeats);
+        var section = cd != null ? Items.RadioBody.SectionOfBar(cd.Id, bar, slot * HumanMeshBuilder.BarsPerMove, out _) : new DanceSlotMusic(1, 0, false);
         for (int p = 0; p < _people.Count; p++)
         {
             var (node, palette, offset) = _people[p];
-            int move = dancing ? ((bar / 2) + offset) % moves : -1;
-            if (flashHash != 0) move = (int)((flashHash >> 4) + (uint)offset * 7u) % moves;
-            long key = ((long)(move + 1) << 20) | (long)(dancing ? frame : 0);
+            int move = -1, frame = 0;
+            float scale = 1f;
+            if (dancing)
+            {
+                move = PickMove(p, style, slot, cd, section);
+                if (flashHash != 0) move = (int)((flashHash >> 4) + (uint)offset * 7u) % moves;
+                else if (cd != null)
+                {
+                    float danceBpm = section.Bpm > 0f ? section.Bpm : cd.Bpm;   // a hard drop's kicks are at twice its grid
+                    scale = DanceTempo.Scale(danceBpm, HumanMeshBuilder.TempoOf(style, move)) * (danceBpm / cd.Bpm);
+                }
+            }
+            DanceClock.At(gridBeats, scale, out _, out float barPhase, out int moveBar);
+            // the frame within the move's two bars, snapped
+            frame = flashHash != 0 ? flashFrame : (int)MathF.Floor(((moveBar & 1) * 4f + barPhase * 4f) * PerBeat) % (8 * PerBeat);
+            long key = ((long)style << 40) | ((long)(move + 1) << 24) | ((long)(section.SectionKind & 3) << 22) | ((long)energyStep << 20) | (long)(dancing ? frame : 0);
             if (_showing[p] == key) continue;
+            float fBeats = (frame + 0.5f) / PerBeat;
+            int fBar = (int)(fBeats / 4f);
+            float fBarPhase = fBeats / 4f - fBar, fPhase = fBeats - MathF.Floor(fBeats);
             // a restyle to or from a lit style (#311) is a new look; a pose only moves the bones
             node.Show(new FigureLook(palette));
-            var dance = dancing ? new DanceParams(_style, move, fPhase, fBarPhase, fBar, 1f) : (DanceParams?)null;
+            var dance = dancing
+                ? new DanceParams(style, move, fPhase, fBarPhase, fBar, 1f, Level: cd != null ? 0.65f + 0.15f * energyStep : 0.8f, Section: section.SectionKind)
+                : (DanceParams?)null;
             HumanMeshBuilder.PoseStride(node, 0f, 0f, dance: dance);
             _showing[p] = key;
         }
+    }
+
+    /// <summary>
+    /// The table move artist <paramref name="person"/> does in move slot <paramref name="slot"/>: with a song, picked by what the
+    /// song is there (section, feel, tempo) and never the last two again; without, by the slot alone. Kept while the music is the same.
+    /// </summary>
+    private int PickMove(int person, Audio.Cd.MusicStyle style, int slot, Audio.Cd.CdInfo? cd, in DanceSlotMusic section)
+    {
+        var key = new PickKey(cd?.Id ?? 0, slot, section.SectionIndex, section.Bpm);
+        while (_picks.Count <= person) { _pickKeys.Add(default); _picks.Add(-1); }
+        if (_picks[person] >= 0 && _pickKeys[person] == key) return _picks[person];
+        var energy = HumanMeshBuilder.MoveEnergy(style);
+        int move = cd != null
+            ? DancePick.Pick(slot, (int)style, SeedOf(person), false, section, new Items.RadioBody.Slots(cd.Id), energy, HumanMeshBuilder.MoveTempo(style), breaks: false).Index
+            : DancePick.Pick(slot, (int)style, SeedOf(person), false, section, section, section, energy).Index;
+        _pickKeys[person] = key;
+        return _picks[person] = move;
     }
 }

@@ -226,6 +226,10 @@ public partial class PlayerInput : Node
     /// <summary>Hold on foot outdoors to collect stone, water or firewood (<see cref="Loot.Gathering"/>).</summary>
     public const string Gather = "gather";
     public const string AimItem = "aim_item";
+    /// <summary>At a held shooting-range lane only (#2498): one click of the sights, the hits one ring left / right / up / down.</summary>
+    public const string SightLeft = "sight_left", SightRight = "sight_right", SightUp = "sight_up", SightDown = "sight_down";
+    /// <summary>At a held shooting-range lane only (#2499): choose a Swiss programme of the lane's distance, round to the free series.</summary>
+    public const string RangeProgramme = "range_programme";
     public const string Inventory = "inventory";
     public const string QuickWheel = "quick_wheel";
     /// <summary>
@@ -237,8 +241,9 @@ public partial class PlayerInput : Node
     /// <summary>Shift+F2 (#840): declines the newest invite. A pad declines from the quick menu's Invites or the Start menu.</summary>
     public const string InviteDecline = "invite_decline";
     /// <summary>
-    /// The phone (#889): on foot, takes it out, and again opens it (<see cref="UnitSport.Phone.PhoneController"/>).
-    /// Up arrow, free on foot (only the excavator's boom in a cab); a pad reaches it from the quick menu.
+    /// The phone (#889, #1825): on foot, takes it out folded, again opens it on the last app, again puts it away
+    /// (<see cref="UnitSport.Phone.PhoneController"/>). Y: the autopilot and the cruise control use it, in vehicles only, where the
+    /// phone is unavailable; a pad reaches it from the quick menu.
     /// </summary>
     public const string Phone = "phone";
     /// <summary>Hold on foot for the emote wheel (<see cref="Player.EmoteWheel"/>, #404): dances and gestures, any time.</summary>
@@ -316,6 +321,8 @@ public partial class PlayerInput : Node
     public const string MapTool = "map_tool";
     /// <summary>Map screen: jump to the place search box.</summary>
     public const string MapSearch = "map_search";
+    /// <summary>The phone's Map app: the hologram relief over the phone, or back to the flat map (#1827). H, or the pad's Y; a menu action, the phone takes it only on the Map.</summary>
+    public const string MapHologram = "map_hologram";
 
     /// <summary>Which hotbar slot action <paramref name="e"/> presses (0-based), or -1.</summary>
     public static int SlotPressed(InputEvent e)
@@ -409,7 +416,7 @@ public partial class PlayerInput : Node
     {
         get
         {
-            if (Blocked) return Vector2.Zero;
+            if (Blocked || StickLookTaken) return Vector2.Zero;
             var v = Input.GetVector(NLookLeft, NLookRight, NLookUp, NLookDown);
             float m = v.Length();
             if (m < 1e-4f) return Vector2.Zero;
@@ -419,6 +426,12 @@ public partial class PlayerInput : Node
             return v;
         }
     }
+
+    /// <summary>The right stick works something else than the view (the phone's hologram turns and zooms with it, #1827): <see cref="LookRate"/> is zero.</summary>
+    public static bool StickLookTaken { get; set; }
+
+    /// <summary>The right stick as it is (-1..1, x right, y down), for what takes it from the view (<see cref="StickLookTaken"/>).</summary>
+    public static Vector2 LookStick => Blocked ? Vector2.Zero : Input.GetVector(NLookLeft, NLookRight, NLookUp, NLookDown);
 
     /// <summary>Held, for buttons. For an axis-bound action it means past the deadzone (a wheel's pedal: half way).</summary>
     public static bool Held(string action) =>
@@ -809,6 +822,14 @@ public partial class PlayerInput : Node
         Bind(TelescopePrev, Keys(Key.Left), Button(JoyButton.X));
         Bind(TelescopeInfo, Keys(Key.Up), Button(JoyButton.Y));
         Bind(AimItem, Mouse(MouseButton.Right), Button(JoyButton.LeftShoulder));
+        // the sights at a shooting-range lane (#2498): the arrows and the D-pad, read only while a lane is held (RangeSession), where the
+        // phone (Up), the emote wheel (D-pad up) and the VR snap turn make way
+        Bind(SightLeft, Keys(Key.Left), Button(JoyButton.DpadLeft));
+        Bind(SightRight, Keys(Key.Right), Button(JoyButton.DpadRight));
+        Bind(SightUp, Keys(Key.Up), Button(JoyButton.DpadUp));
+        Bind(SightDown, Keys(Key.Down), Button(JoyButton.DpadDown));
+        // its programmes (#2499): G and X, a door's and gathering's away from a lane; nobody lying at one is at either
+        Bind(RangeProgramme, Keys(Key.G), Button(JoyButton.X));
         Bind(Inventory, Keys(Key.I, Key.Tab), Button(JoyButton.Back));
         Bind(QuickWheel, Keys(Key.X), Button(JoyButton.DpadLeft));
         // B only looks behind when mounted; D-pad up is the engine in a vehicle and turns the
@@ -824,9 +845,10 @@ public partial class PlayerInput : Node
         Bind(PinballNudge, Keys(Key.W, Key.Up), Button(JoyButton.X));
         Bind(PinballNudgeLeft, Keys(Key.Q));
         Bind(PinballNudgeRight, Keys(Key.R));
-        // the phone (#889): Up, as in the games players know it from; no pad button is free on foot
-        // (D-pad up is the emote wheel), so the pad takes it out from the quick menu
-        Bind(Phone, Keys(Key.Up));
+        // the phone (#889, #1825): Y, free on foot (the autopilot and the cruise control read it in a vehicle, where the phone
+        // does not come out); the arrows stay the highlight's. No pad button is free on foot (D-pad up is the emote wheel),
+        // so the pad takes it out from the quick menu
+        Bind(Phone, Keys(Key.Y));
         // F2 is free everywhere (F1 help, F3 F4 the perf tools); a pad has no free button, so the
         // quick menu is a hold of Back, whose tap stays the inventory (Ui/QuickMenu tells them apart)
         Bind(QuickMenu, Keys(Key.F2), Button(JoyButton.Back));
@@ -874,6 +896,7 @@ public partial class PlayerInput : Node
         Bind(MapZoomOut, Keys(Key.Minus), Button(JoyButton.LeftShoulder));
         Bind(MapTool, Keys(Key.T), Button(JoyButton.Y));
         Bind(MapSearch, Keys(Key.F), Button(JoyButton.X));
+        Bind(MapHologram, Keys(Key.H), Button(JoyButton.Y));
 
         // Godot's built-in UI actions map the D-pad but not the face buttons, so a pad could
         // walk a menu's focus and never press anything. A confirms and B backs out, as on

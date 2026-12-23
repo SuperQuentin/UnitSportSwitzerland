@@ -11,6 +11,7 @@
 //      its clear pixels discarded so the head's skin behind shows through; the iris is the
 //      vertex colour (the eye colour);
 //   12 checker, 13 stripes, 14 studs (#394), 15 camo (#716: the army's TAZ 90);
+//   17 PVC (#2555): shiny black vinyl: a low roughness, a rim of sky and a hard highlight on whichever facet faces the light;
 //   16 a fursuit's fur (#2178): CUSTOM0.w carries the vertex's part (the region it was drawn for) and base-colour
 //      slot (w = 2 + part + 32 * slot); the suit's base colours and up to 8 paint layers are in fur_paint, a tiny
 //      float texture on the suit's own material variant (FursuitPaint), walked per pixel in rest space.
@@ -329,8 +330,25 @@ void fragment() {
         int bayer[16] = int[](0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5);
         if ((float(bayer[q.y * 4 + q.x]) + 0.5) / 16.0 < see_through) discard;
     }
+    if ((CAMERA_VISIBLE_LAYERS & 50331648u) != 0u) {
+        // #2400: the two eye cameras (bit 24 the near layer, bit 25 the world) see through the own head (muzzle, ears and all: the phone is
+        // held where they would hide it); the world camera, at the eye, leaves out the whole own body
+        vec3 w = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
+        if (distance(w, phone_eye_head.xyz) < phone_eye_head.w
+            || (CAMERA_VISIBLE_LAYERS & 33554432u) != 0u && distance(w, phone_world_hide.xyz) < phone_world_hide.w) {
+            discard;
+        }
+    }
     vec3 base = COLOR.rgb;
     ALBEDO = base;
+#if !defined(STYLE_CARTOON) && !defined(STYLE_REAL)
+    // PS1 (#2501): the figures' meshes carry no normals, so no lamp (a concert's key light, a headlight) ever reached them and they showed
+    // only the ambient: black on a night stage. A flat face's own normal, from the derivatives of its view-space position.
+    vec3 face_n = cross(dFdy(VERTEX), dFdx(VERTEX));
+    if (dot(face_n, face_n) > 1e-20) {
+        NORMAL = normalize(face_n);
+    }
+#endif
 #if defined(STYLE_CARTOON)
     // StyleKit.Figure's Cartoon shading, as on the plain figures: toon light and a rim
     ROUGHNESS = 0.9;
@@ -346,11 +364,17 @@ void fragment() {
         // the plain figure
     } else if (v_fx == 11) {
         vec4 face = face_px(UV, v_face, base, TIME);
-        vec4 phone = face_phone.x > 0.0 ? face_phone_px(UV, v_face) : vec4(0.0);
-        if (face.a < 0.5 && phone.a <= 0.0) {
+        // #2400: the eye camera's own picture (cull bit 24, FootPlayer.EyeCamBit) shows no reflection: it would look at itself
+        bool eye_pass = (CAMERA_VISIBLE_LAYERS & 50331648u) != 0u;
+        vec4 phone = face_phone.x > 0.0 && !eye_pass
+            ? face_phone_px(UV, v_face, normalize((INV_VIEW_MATRIX * vec4(VERTEX, 0.0)).xyz), INV_VIEW_MATRIX[3].xyz, TIME) : vec4(0.0);
+        // a reflection that is only coming up shows on the drawn eye, not on the skin round it; under 0, a lid that is over the eye
+        if (phone.a < 0.0 || face.a < 0.5 && phone.a <= 0.5 * (1.0 - clamp(face_phone.x, 0.0, 1.0))) {
             discard;
         }
-        ALBEDO = face.rgb * (1.0 - phone.a);
+        // the held reflection (#2400) over a smooth dark iris, not the face's pixel grid (its iris and shine are hard-edged diamonds at this size)
+        vec3 under = face_phone.z < 0.5 && phone.a > 0.0 ? mix(face.rgb, vec3(0.012, 0.010, 0.025), clamp(face_phone.x, 0.0, 1.0)) : face.rgb;
+        ALBEDO = under * (1.0 - phone.a);
         EMISSION = phone.rgb;
     } else if (v_fx == 16) {
         // a fursuit's fur: the suit's own colours and paint layers, from its texture
@@ -359,6 +383,19 @@ void fragment() {
         // wet: darker and smoother (a sheen where it was dry fluff)
         ALBEDO *= 1.0 - 0.38 * fur_wet;
         ROUGHNESS = mix(ROUGHNESS, 0.3, fur_wet);
+    } else if (v_fx == 17) {
+        // PVC: the figures' meshes carry no normals, so the sheen comes from each facet's own: a glossy surface (GGX and toon
+        // specular pick the low roughness up), a pale rim where it turns away, and a hard highlight where it faces a window light
+        vec3 pn = normalize(cross(dFdx(VERTEX), dFdy(VERTEX)));
+        if (dot(pn, VIEW) < 0.0) {
+            pn = -pn;
+        }
+        ROUGHNESS = 0.12;
+        SPECULAR = 1.0;
+        float rim = pow(1.0 - clamp(dot(pn, VIEW), 0.0, 1.0), 3.0);
+        float glint = pow(max(dot(pn, normalize(vec3(-0.35, 0.55, 0.75))), 0.0), 18.0);
+        ALBEDO = base;
+        EMISSION = vec3(0.10, 0.11, 0.14) * rim * 1.5 + vec3(0.62, 0.64, 0.70) * glint;
     } else if (v_fx >= 12 && v_fx <= 15) {
         vec3 p = v_pos;
         if (v_fx == 12) {

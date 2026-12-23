@@ -134,6 +134,8 @@ public partial class SettingsScreen : Screen
                 "Fade shows it a few seconds after a change; the item in hand stays in the bottom-right corner. Touch keeps it always");
             UiKit.ToggleRow(rows, "Auto holster", s.AutoHolster, on => GameSettings.Current.AutoHolster = on,
                 "The item in hand is put away after 8 seconds of not using it (the key beside M holsters or draws it)");
+            UiKit.OptionRow(rows, "Sight drift", new[] { "Light", "Off" }, s.SightDrift ? 0 : 1, i => GameSettings.Current.SightDrift = i == 0,
+                "At a shooting range a gun new to you is out of adjustment and its sights shift a little with time; click them centred. Off: every gun always shoots centred and the sight keys do nothing; your clicks are kept for when you turn it on again");
             UiKit.ToggleRow(rows, "Speech bubbles", s.ChatBubbles, on => GameSettings.Current.ChatBubbles = on,
                 "What players near you say in the chat, in a comic bubble over their head");
             // the chat itself: readable at any distance, and a place to get a nuisance out of the way
@@ -295,6 +297,8 @@ public partial class SettingsScreen : Screen
             // online the server's world clock decides (#452); a server hosted from here starts from these
             rows.AddChild(UiKit.Text("Solo, and a server you host. On someone else's server, its clock decides.",
                 UiTheme.FontTiny, UiTheme.TextDim, wrap: true));
+            UiKit.OptionRow(rows, "Airport flights", ["Real time", "Game time"], (int)s.FlightClock,
+                i => GameSettings.Current.FlightClock = (Airports.Flights.FlightClockMode)i, "Flights of this moment in the real world, or of the game's time of day");
             UiKit.SliderRow(rows, "Traffic", 0, 150, 5, s.TrafficCars,
                 v => GameSettings.Current.TrafficCars = (int)v, v => v <= 0 ? "off" : $"{v:F0} cars");
             UiKit.ToggleRow(rows, "Trains", s.Trains, on => GameSettings.Current.Trains = on);

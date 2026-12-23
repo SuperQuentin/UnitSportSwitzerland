@@ -93,11 +93,29 @@ public partial class FootPlayer
         && IsInsideTree() && !Net.NetworkManager.DedicatedServer;
 
     /// <summary>
-    /// What the face mirror is wanted for now: a face picked on the wheel, close up for its life, else the body: a gesture of the
-    /// wheel's, a dance of the wheel's or the radio's.
+    /// The face mirror may be shown while singing along (#2501): the local owner's figure is drawn (first person or third),
+    /// on foot, not in VR (whose eye is the headset), not the dedicated server.
+    /// </summary>
+    public bool FaceMirrorSingAllowed => _camera != null && _walker is { Visible: true } && !XR.XrSession.Active
+        && IsInsideTree() && !Net.NetworkManager.DedicatedServer && Ride == RideKind.OnFoot;
+
+    /// <summary>
+    /// How far round from the face's direction the camera is, degrees: 0 looking straight at the face, 180 right behind the
+    /// head (#2501: the mirror comes up for a singer whose face the camera does not see). 0 when it cannot be told.
+    /// </summary>
+    public float FaceCameraDegrees()
+    {
+        if (_walker is not { } w || !w.IsInsideTree() || GetViewport()?.GetCamera3D() is not { } cam || !TryFaceHeadFrame(out var head, out _)) return 0f;
+        var to = cam.GlobalPosition - head.Origin;
+        return to.LengthSquared() < 1e-4f ? 0f : Mathf.RadToDeg((-w.GlobalBasis.Z).AngleTo(to));
+    }
+
+    /// <summary>
+    /// What the face mirror is wanted for now: the singer's face while singing along (#2501, a dance emote whose body the
+    /// microphone hides), a face picked on the wheel, close up for its life, else the body: a gesture of the wheel's, a dance of the wheel's or the radio's.
     /// </summary>
     public FaceMirror.Subject FaceMirrorSubject =>
-        HeldExpression != FaceExpression.Neutral ? FaceMirror.Subject.Face
+        SingingAlong || HeldExpression != FaceExpression.Neutral ? FaceMirror.Subject.Face
         : DanceId == 0 ? FaceMirror.Subject.None
         : Emote is >= 0 and < FaceExpressions.FirstDanceEmote ? FaceMirror.Subject.Gesture
         : FaceMirror.Subject.Dance;
@@ -154,8 +172,8 @@ public partial class FootPlayer
     /// (not swimming or climbing, whose figures are posed apart): the head's effects show only then.</param>
     private void StepFace(float dt, bool posed = true)
     {
-        // the first face, emote or dance in first person: the mirror that shows it (#2495)
-        if (_faceMirror == null && FaceMirrorSubject != FaceMirror.Subject.None && FaceMirrorAllowed) AddChild(_faceMirror = new FaceMirror(this));
+        // the first face, emote or dance in first person: the mirror that shows it (#2495); a singing along, from third person too (#2501)
+        if (_faceMirror == null && (FaceMirrorSubject != FaceMirror.Subject.None && FaceMirrorAllowed || SingingAlong && FaceMirrorSingAllowed)) AddChild(_faceMirror = new FaceMirror(this));
         if (_walker is not { Visible: true } walker) return;
         Vector3? look = null;
         if (GetViewport()?.GetCamera3D() is { } cam)
@@ -196,7 +214,7 @@ public partial class FootPlayer
             walker.AddChild(node = _headFx = new HeadFxNode());
         }
         // seen from its own eye the figure is on the own-body layer, and so are the effects over its head: only the mirror draws them
-        uint layers = BodyFromEye ? Avatar.OwnBody.Layer : Avatar.OwnBody.World;
+        uint layers = BodyFromEye ? Avatar.OwnBody.Layer : Avatar.OwnBody.World | MirrorLayers;
         if (node.DrawLayers != layers)
         {
             node.DrawLayers = layers;
@@ -216,7 +234,8 @@ public partial class FootPlayer
     {
         if (DanceId == 0 || (Emote >= 0 && !FaceExpressions.FollowsMusic(Emote)) || Down == 1 || Downed || DrawnDance is not { Weight: > 0.5f } d
             || _danceMusic is not { } m || !IsInstanceValid(m.Source)) return null;
-        var g = Items.RadioGroove.Of(m.CdId, m.StartedAt, Net.ClockSync.ServerNow);
+        double heard = m.Now(Net.ClockSync.ServerNow);   // the song as the listener hears it (#2501)
+        var g = Items.RadioGroove.Of(m.CdId, m.StartedAt, heard);
         if (!g.Beating) return null;
         // where a break set is: footwork and power moves concentrate, the freeze is cool
         float beats = (d.Bar & 1) * 4f + (d.BarPhase - Mathf.Floor(d.BarPhase)) * 4f;
@@ -225,7 +244,14 @@ public partial class FootPlayer
             : 0;
         var hearing = new DanceHearing((int)d.Style, (int)g.Section, g.Level, g.Kick, g.BarKick, g.Burst, g.Beat, d.Bar, floor,
             g.Voice, g.Syllable, g.Vowel, g.Aperture, g.Consonant);
+        // how the song feels (#2501): the expression follows it, a new one every two bars
+        if (Audio.Cd.CdLibrary.Instance?.Find(m.CdId) is { } cd)
+        {
+            Audio.Cd.CdAnalysisRuntime.MelodyAt(cd, heard - m.StartedAt, out _, out float hold, out _);
+            hearing = hearing with { Mood = Audio.Cd.SongMoodReader.At(cd, heard - m.StartedAt), Hold = hold, Phrase = g.Beat >> 3 };
+        }
         _singing = g.Voice >= 0f;
-        return DanceFace.Target(hearing, DanceSeed());
+        // singing along: the lips sing the line in full, as a singer's do (the seed's low two bits are the personality, 0 the singer)
+        return DanceFace.Target(hearing, SingingAlong ? DanceSeed() & ~3u : DanceSeed());
     }
 }

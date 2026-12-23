@@ -144,7 +144,7 @@ public partial class QuestTracker : CanvasLayer
         // the story's service comes after the tracker (ClientWorld.AddStory): bound once it is there
         if (_story != Adventure.Story.StoryService.Instance) BindStory(Adventure.Story.StoryService.Instance);
         var me = _me();
-        bool busy = Permissions.InMatch || GameShell.Instance?.MenuOpen == true || me is { Speed: > BusySpeed };
+        bool busy = Permissions.InMatch || GameShell.Instance?.MenuOpen == true || Adventure.Story.StoryDialogue.Instance?.IsOpen == true || me is { Speed: > BusySpeed };
         float want = _has && !busy ? 1f : 0f;
         var m = _panel.Modulate;
         if (!Mathf.IsEqualApprox(m.A, want))

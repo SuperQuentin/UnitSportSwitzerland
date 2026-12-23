@@ -669,6 +669,10 @@ public sealed class FixtureChunkSource : IChunkSource
     public Task<AirportIndex?> LoadAirportsAsync(CancellationToken ct = default) =>
         Task.FromResult(_course.Airports?.Invoke(Place));
 
+    /// <summary>The course's airport as a network (#2580), read from its map by the preprocessor's rules.</summary>
+    public Task<IReadOnlyList<Format.Airports.AirportSite>> LoadAirportSitesAsync(CancellationToken ct = default) =>
+        Task.Run(() => (IReadOnlyList<Format.Airports.AirportSite>)(_course.AirportSite is { } site ? [site(Place)] : []), ct);
+
     /// <summary>The course's ground and water for the pier planner, in LV95.</summary>
     private sealed class Shore(FixtureCourse course, CoursePlace place) : IShoreSampler
     {

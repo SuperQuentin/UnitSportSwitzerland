@@ -64,12 +64,7 @@ public sealed partial class ErrandDialog : CanvasLayer
 
     public override void _Ready()
     {
-        _root = new PanelContainer { Theme = UiTheme.Get(), Visible = false, CustomMinimumSize = new Vector2(540, 0) };
-        _root.AddThemeStyleboxOverride("panel", UiTheme.GlassPanel(0.82f, 12, 10));
-        _root.SetAnchorsPreset(Control.LayoutPreset.CenterBottom);
-        _root.GrowHorizontal = Control.GrowDirection.Both;
-        _root.GrowVertical = Control.GrowDirection.Begin;
-        _root.OffsetBottom = -96;
+        _root = UiKit.TalkPanel(540);
         AddChild(_root);
         _col = UiKit.VBox(6);
         _root.AddChild(_col);
@@ -227,8 +222,7 @@ public sealed partial class ErrandDialog : CanvasLayer
 
     private Button Choice(string text, bool primary, Action pressed)
     {
-        var b = UiKit.Button(text, primary);
-        b.Alignment = HorizontalAlignment.Left;
+        var b = UiKit.Answer(text, primary);
         b.Pressed += () => pressed();
         _col.AddChild(b);
         _choices.Add(b);

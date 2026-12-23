@@ -4,13 +4,13 @@ using UnitSport.Terrain.Format;
 namespace UnitSport.ShootingRange;
 
 /// <summary>
-/// <c>--rangefixture</c> (#2407): three made-up ranges by the start of a fixture course, for the checks (<see cref="RangeNetProbe"/>) that need one without the
-/// real tiles: 100 m (4 lanes, the 300 m face), 50 m and 25 m side by side, inside the flat course's leaves, firing south from 10 m north of the start. Given to the server and every client alike:
+/// <c>--rangefixture</c> (#2407): four made-up ranges by the start of a fixture course, for the checks (<see cref="RangeNetProbe"/>) that need one without the
+/// real tiles: 100 m (4 lanes, the 300 m face), 50 m and 25 m side by side, inside the flat course's leaves, firing south from 10 m north of the start, and 300 m (4 lanes) for the programmes (#2499), from 150 m north between the field and the paved strip east of it. Given to the server and every client alike:
 /// the server finds the lanes in the same list.
 /// </summary>
 public static class RangeFixture
 {
-    public const string Row100 = "{rangefixture-100}", Row50 = "{rangefixture-50}", Row25 = "{rangefixture-25}";
+    public const string Row100 = "{rangefixture-100}", Row50 = "{rangefixture-50}", Row25 = "{rangefixture-25}", Row300 = "{rangefixture-300}";
 
     private static bool _used;
 
@@ -20,7 +20,7 @@ public static class RangeFixture
         if (_used || !CmdArgs.Has("--rangefixture")) return;
         _used = true;
         var (e, n) = SpawnPoint.ParseTarget();
-        ShootingRangeRecord[] rows = [Row(Row100, e - 8, e + 4, n, 100), Row(Row50, e + 7, e + 13, n, 50), Row(Row25, e + 16, e + 21, n, 25)];
+        ShootingRangeRecord[] rows = [Row(Row100, e - 8, e + 4, n, 100), Row(Row50, e + 7, e + 13, n, 50), Row(Row25, e + 16, e + 21, n, 25), Row(Row300, e + 107, e + 119, n + 140, 300)];
         var real = RangePlacement.Source;
         RangePlacement.Source = (p, r) =>
         {
