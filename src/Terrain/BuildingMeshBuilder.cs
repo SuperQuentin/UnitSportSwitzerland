@@ -542,7 +542,8 @@ public static partial class BuildingMeshBuilder
                 if (lowland) look = RegionalLook.Barn;
                 // an Engadin house (#2533) wears its own render and sgraffito, not a town block's dress: S1 reads Guarda's
                 // dense core as a town, and the dress would take the wall frame
-                if (look is RegionalLook.Engadin or RegionalLook.EngadinFarm) relief = FacadeDress.None;
+                // so does every look of the dress channel: a Valais valley core's stone (#2572), read as a town's too
+                if (RegionalLooks.Dressed(look)) relief = FacadeDress.None;
             }
             // a farm building's look (#2283) is drawn on a facade in metres, like a garage's: Storeys gives a barn none
             if (look is RegionalLook.Granary or RegionalLook.Barn or RegionalLook.Rustico && storey <= 0f)
@@ -594,7 +595,7 @@ public static partial class BuildingMeshBuilder
                 && type == BuildingType.None && style == OntarioStyle.None && uv2.Y == 0f
                 && !VillageHouses.Farmhouse(look))   // no flower boxes on a barn's boards (#2529)
             {
-                var balconies = Balconies.StyleOf(b, balconyLook, roofSpans.Count > 0, seed, storeyCount);
+                var balconies = Balconies.StyleOf(b, balconyLook, roofSpans.Count > 0, seed, storeyCount, look);
                 if (balconies.Kind != Balconies.BalconyKind.None)
                 {
                     long p0 = Prof.Now;

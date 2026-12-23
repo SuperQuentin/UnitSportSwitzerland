@@ -59,6 +59,10 @@ public static class VillageHouses
     public static LowlandRegion Region(string canton, float altitude, SettlementClass place)
     {
         if (Off || canton.Length == 0) return LowlandRegion.None;
+        // a Valais valley village's core is dense and its stone houses stand three and four storeys: the settlement map
+        // reads Saillon's and Riddes' as a town's (#2572); Of keeps a town's newer houses out
+        if (canton.Equals("VS", StringComparison.OrdinalIgnoreCase) && altitude < RegionalLooks.ChaletFrom && place != SettlementClass.OldTown)
+            return LowlandRegion.ValaisValley;
         if (place is SettlementClass.CityCentre or SettlementClass.OldTown)
             return LowlandRegion.None;
         return canton.ToUpperInvariant() switch
@@ -79,9 +83,10 @@ public static class VillageHouses
     /// with it (<see cref="SharedSides"/>).
     /// </summary>
     public static RegionalLook Of(LowlandRegion region, Building b, bool pitched, float length, float width, bool farmOnly = false,
-        int sides = 0)
+        int sides = 0, bool town = false, uint seed = 0)
     {
         if (region == LowlandRegion.None || !pitched) return RegionalLook.None;
+        if (region == LowlandRegion.ValaisValley) return Valais(b, length, town, seed);
         if (b.Kind is not (BuildingKind.House or BuildingKind.Apartment or BuildingKind.Other)) return RegionalLook.None;
         if (b.YearBuilt != 0 && b.YearBuilt >= FarmBefore) return RegionalLook.None;
         // a farmhouse's roof makes it tall: its storeys count, not its ridge
@@ -89,9 +94,56 @@ public static class VillageHouses
             && b.MaxY - b.MinY < FarmTallest)
             return region == LowlandRegion.Romand ? RegionalLook.VaudFarm : RegionalLook.BerneseFarm;
         if (farmOnly || RegionalLooks.Big(b) || b.Floors > 3 || b.MaxY - b.MinY >= 16f || length > OldLongest) return RegionalLook.None;
-        if (region == LowlandRegion.ValaisValley) return RegionalLook.ValaisStone;
         return b.YearBuilt == 0 || b.YearBuilt < OldBefore ? RegionalLook.OldVillage : RegionalLook.None;
     }
+
+    /// <summary>A Valais valley house may stand this high over its ground (four storeys of stone under a gable), metres.</summary>
+    public const float ValaisTallest = 18f;
+
+    /// <summary>
+    /// A Valais valley row may run this long: the cores' houses are built wall to wall, and swissBUILDINGS3D joins a row
+    /// in one solid (Riddes' Rue du Village, 60 m), which wears the stone whole. Metres.
+    /// </summary>
+    public const float ValaisLongest = 64f;
+
+    /// <summary>
+    /// A Valais valley house's look (#2572, S33): <see cref="RegionalLook.ValaisStone"/>, rubble under a worn lime wash with
+    /// stone quoins, for an old house of up to four storeys, a row of them too; a small old house in three
+    /// (<see cref="TimberShare"/>, by its seed) is <see cref="RegionalLook.ValaisTimber"/>, larch storeys on a stone one.
+    /// In a core the settlement map reads as a town's (<paramref name="town"/>), only a house from before
+    /// <see cref="OldBefore"/> or of no year: Sion's and Martigny's newer flats keep the town facade.
+    /// </summary>
+    public static RegionalLook Valais(Building b, float length, bool town, uint seed)
+    {
+        if (b.Kind is not (BuildingKind.House or BuildingKind.Apartment or BuildingKind.Other or BuildingKind.Commercial))
+            return RegionalLook.None;
+        if (b.YearBuilt != 0 && b.YearBuilt >= (town ? OldBefore : FarmBefore)) return RegionalLook.None;
+        // a whole core joined in one solid (Saillon's walls, 160 x 90 m, 60 roof planes, filed by one of its shops): its
+        // height is the hill's, not a house's, and every wall run of it wears the stone
+        if (b.YearBuilt == 0 && b.Floors <= 4 && RoofPlanes(b) >= JoinedCorePlanes) return RegionalLook.ValaisStone;
+        if (b.Kind == BuildingKind.Commercial) return RegionalLook.None;
+        float h = b.MaxY - b.MinY;
+        if (b.Floors > 4 || h >= ValaisTallest || length > ValaisLongest) return RegionalLook.None;
+        bool small = b.Kind != BuildingKind.Apartment && b.Floors <= 3 && h < 13f && length <= 20f;
+        return small && seed % TimberShare == 1 ? RegionalLook.ValaisTimber : RegionalLook.ValaisStone;
+    }
+
+    /// <summary>
+    /// A solid with this many roof planes and no year is a core of old houses joined in one (each its own roof): Saillon's
+    /// has 60, Riddes' Rue du Village row 22; a block of flats has a handful.
+    /// </summary>
+    public const int JoinedCorePlanes = 20;
+
+    /// <summary>One small old Valais valley house in this many is <see cref="RegionalLook.ValaisTimber"/>.</summary>
+    public const uint TimberShare = 3;
+
+    /// <summary>
+    /// A Valais valley farm building that wears a raccard's or a grange's look (#2572): a barn, granary or annex from
+    /// before 1980 (or of no year), 2.5-14 m high, as <see cref="RegionalLooks.Of(RegionalLook, Building, bool, uint)"/> takes
+    /// them up the side valleys.
+    /// </summary>
+    public static bool ValaisFarm(Building b) =>
+        RegionalLooks.Farm(b) && (b.YearBuilt == 0 || b.YearBuilt < 1980) && b.MaxY - b.MinY is >= 2.5f and < 14f;
 
     /// <summary>
     /// An Emmental farmhouse can be as deep as it is long (house, stable and threshing floor side by side under one hip:

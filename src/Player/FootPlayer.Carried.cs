@@ -37,6 +37,12 @@ public partial class FootPlayer
     /// </summary>
     public bool Stowed { get; set; }
 
+    /// <summary>Another peer's body hidden while this player watches a cutscene both play in (#2622): a figure of its own stands on the stage.</summary>
+    public bool OffStage { get; set; }
+
+    /// <summary>The owner watches a story cutscene (#2622): nothing hurts it or its vehicle meanwhile.</summary>
+    public bool Spared { get; set; }
+
     /// <summary>Called first in <c>_PhysicsProcess</c>: true while carried (and nothing else moves the body).</summary>
     private bool Carried()
     {

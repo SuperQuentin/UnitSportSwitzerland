@@ -201,6 +201,13 @@ internal sealed class XrHands
             Buzz(hand, 0.5f, 0.06f);
             return;
         }
+        // a coaster's platform or its seat (#2585): the grip takes a seat, holds the bar, gets out
+        if ((player.CoasterSeat != 0 || player.CoasterInReach() != null) && player.TryCoaster())
+        {
+            hand.Busy = true;
+            Buzz(hand, 0.5f, 0.06f);
+            return;
+        }
         if (player is not { Ride: RideKind.OnFoot, RidingWith: 0 }) return;
         // up at a bowling lane with the ball: the grip closes on it for a throw (#1323)
         if (Interiors.XrBowling.Grip(player, hand.Ctl))

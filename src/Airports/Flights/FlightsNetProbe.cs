@@ -14,7 +14,8 @@ namespace UnitSport.Airports.Flights;
 /// <summary>
 /// <c>--flightsboard</c>, on a server, a client or offline (<c>tools/flightsnetcheck.sh</c>, #2581): every five seconds of the
 /// flights' clock, at the same instants in every process, one line for each airport with a hash of its boards then. The script
-/// compares the logs.
+/// compares the logs. <c>--flightsawait live|game</c>: the first line waits until what the boards are made from is here, every
+/// airport's live pack or the game's clock; a client that joins has neither for a moment and would write the recorded week.
 /// </summary>
 public partial class FlightsBoardLog : Node
 {
@@ -25,8 +26,29 @@ public partial class FlightsBoardLog : Node
     public int Count { get; private set; }
     private long _last;
 
+    private readonly string? _awaited = CmdArgs.Value("--flightsawait");
+    private double _look;
+    /// <summary>What the boards are made from is here: they can be compared.</summary>
+    public bool Ready { get; private set; }
+
+    private bool Arrived() => _awaited switch
+    {
+        "live" => AirportFlights.Airports.Any() && AirportFlights.Airports.All(a => AirportFlights.Book(a.Icao) is { } book
+            && new[] { FlightDirection.Arrival, FlightDirection.Departure }.Any(d => book.Board(d, AirportFlights.Now, 60).Any(f => f.Source == FlightSource.Live))),
+        "game" => AirportFlights.Mode == FlightClockMode.Game,
+        _ => true,
+    };
+
     public override void _Process(double delta)
     {
+        if (!Ready)
+        {
+            if (RealClock.Now < _look) return;
+            _look = RealClock.Now + 0.2;
+            if (!Arrived()) return;
+            Ready = true;
+            GD.Print($"[flights] boards from here on ({_awaited ?? "nothing awaited"})");
+        }
         // two seconds behind, so that what the server sent at that instant is here
         double now = (AirportFlights.Now - DateTime.UnixEpoch).TotalSeconds - Late;
         long step = (long)Math.Floor(now / Step);
@@ -71,6 +93,12 @@ public partial class FlightsNetProbe : ChatProbe
         if (_role != "O" && !await Joined(150)) { await Finish(0); return; }
         if (!await Until(() => Chat != null && AirportFlights.Instance != null, 60)) { Fail("no chat or no flights"); await Finish(0); return; }
         var log = GetParent().GetNodeOrNull<FlightsBoardLog>("FlightsBoardLog");
+        if (log != null && !await Until(() => log.Ready, 60))
+        {
+            Fail($"no {CmdArgs.Value("--flightsawait")} timetable in 60 s: the boards are still the recorded week's");
+            await Finish(0);
+            return;
+        }
         var said = new List<string>();
         Chat!.LineReceived += (line, _) => said.Add(line);
         foreach (var a in AirportFlights.Airports.ToList())

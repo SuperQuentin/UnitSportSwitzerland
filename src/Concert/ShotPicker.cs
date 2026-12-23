@@ -70,7 +70,7 @@ public static class ShotPicker
         // a close shot of a face wants a few seconds; calm and tender hold longest, a wild song cuts quickest
         return feel switch
         {
-            SongFeel.Tender or SongFeel.Dreamy or SongFeel.Melancholic => s switch { ShowSection.Calm => 8, ShowSection.Groove => 4, ShowSection.Chorus => 4, _ => 2 },
+            SongFeel.Tender or SongFeel.Dreamy or SongFeel.Melancholic or SongFeel.Calm => s switch { ShowSection.Calm => 8, ShowSection.Groove => 4, ShowSection.Chorus => 4, _ => 2 },
             SongFeel.Euphoric or SongFeel.Intense => s switch { ShowSection.Calm => 4, ShowSection.Groove => 2, _ => 1 },
             _ => s switch { ShowSection.Calm => 4, ShowSection.Groove => 4, _ => 2 },
         };
@@ -143,7 +143,7 @@ public static class ShotPicker
         float r = Frac(Hash(cut, seed, 9));
         var (face, bust) = feel switch
         {
-            SongFeel.Tender or SongFeel.Dreamy or SongFeel.Melancholic => (0.45f, 0.85f),
+            SongFeel.Tender or SongFeel.Dreamy or SongFeel.Melancholic or SongFeel.Calm => (0.45f, 0.85f),
             SongFeel.Euphoric or SongFeel.Intense => (0.25f, 0.6f),
             _ => (0.3f, 0.7f),
         };

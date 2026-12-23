@@ -21,6 +21,7 @@ public partial class InteriorManager
         outranks = Outranking.ItemAndVehicle;
         // a ski lift's bottom station (#912), then a Battle Royale crate at your feet (#194), as E takes them first
         if (p.LiftStationInteraction() is { } lift) return lift;
+        if (p.CoasterInteraction() is { } coaster) return coaster;   // its platform (#2585), as E takes it
         if (BattleRoyale.BrCrates.Instance?.InteractionFor(p) is { } crate) return crate;
         outranks = Outranking.None;
         // a world item pointed at (outdoors a radio too: indoors E leaves a radio alone)

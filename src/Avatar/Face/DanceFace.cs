@@ -130,7 +130,7 @@ public static class DanceFace
     /// <summary>
     /// The song's feel on the face (#2501), over whatever the section's face was: tender is soft eyes and a small smile, melancholic
     /// sad brows with the eyes closing on a long note, euphoric a wide grin, joyful a bright smile, intense effort, dreamy a drifting
-    /// half-lidded gaze. Each feel has three looks, one per phrase for each dancer (<paramref name="phrase"/> and
+    /// half-lidded gaze, calm a serene closed smile under lowered lids. Each feel has three looks, one per phrase for each dancer (<paramref name="phrase"/> and
     /// <paramref name="seed"/>), so it varies instead of staying on one. The jaw and the lips' width are set too: sing after it, and
     /// the voice owns the mouth again. A neutral mood changes nothing.
     /// </summary>
@@ -163,6 +163,10 @@ public static class DanceFace
             case SongFeel.Intense:
                 m.Squint = 0.5f + 0.2f * k; m.Brow = -0.5f; m.Smile = v == 2u ? 0.3f : 0f; m.Wide = 0.3f; m.Jaw = 0.25f + 0.35f * k;
                 if (v == 1u) m.Special = FaceEyes.Angry;
+                break;
+            case SongFeel.Calm:   // only the words say calm (#2552): the Calm face, lids lowered but still blinking
+                m.OpenL = m.OpenR = v == 2u ? 0.5f : 0.6f; m.Smile = v == 1u ? 0.45f : 0.35f; m.Wide = -0.2f; m.Brow = 0.2f;
+                m.GazeY = v == 2u ? -0.15f : 0.25f; m.Blush = Math.Max(m.Blush, 0.3f); m.Jaw = 0f; m.Squint = 0f;
                 break;
             case SongFeel.Dreamy:
                 m.OpenL = m.OpenR = 0.45f; m.GazeY = -0.25f; m.GazeX = (v - 1f) * 0.3f; m.Smile = 0.25f; m.Brow = 0.1f; m.Jaw = 0f;

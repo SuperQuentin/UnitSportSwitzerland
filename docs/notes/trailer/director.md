@@ -49,7 +49,7 @@
   front door nearest its spot, the door opened (`InteriorManager.OpenDoorForCamera`). `Aboard` puts
   one on another actor's machine at `Deck` (its frame) once that one is under way, launched with
   its velocity (the steamer's deck, the freighter's hold).
-- **Camera** (`ShotCamera`): keys of eye + look, each a world `Spot` (height above the surface, or
+- **Camera** (`ShotCamera`, in `src/Cinema` with the keys since #2622: every build has it, the story's cutscenes use it): keys of eye + look, each a world `Spot` (height above the surface, or
   `Spot.Alt`), a point in an actor's travel frame (`Pt.On(actor, right, up, back)`), a point on a
   shot's road at an arc (`Pt.Road`), the driver's seat (`Pt.Cockpit`: the rig's `EyeFrame` as the
   cockpit camera has it; with `Cast.FirstPerson` the car draws its cockpit; 0.7 m behind the eye

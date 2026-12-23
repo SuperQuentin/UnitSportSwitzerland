@@ -136,12 +136,21 @@ public static class StoryCastLooks
         if (idle == CastIdle.Sit)
         {
             root.AddChild(Bench());
-            SeatedFigure.Pose(figure, Seat);
-            figure.Position = new Vector3(0, Seat.Hip.Y * look.Scale + BenchSeatY - Seat.Hip.Y, 0);
+            PoseSeated(figure, cast);
         }
         root.AddChild(figure);
         if (cast == "anna") root.AddChild(new StoryJackdaws { Name = "Jackdaws" });
         return root;
+    }
+
+    /// <summary>A cast member's figure sitting on its bench (or a chair as high): its bones, and its place over the ground.</summary>
+    public static void PoseSeated(SkinnedFigure figure, string cast) => PoseSeated(figure, LookOf(cast).Scale);
+
+    /// <summary>The same for any figure of a height (a player's is 1).</summary>
+    public static void PoseSeated(SkinnedFigure figure, float scale)
+    {
+        SeatedFigure.Pose(figure, Seat);
+        figure.Position = new Vector3(0, Seat.Hip.Y * scale + BenchSeatY - Seat.Hip.Y, 0);
     }
 
     // a bench's seat, and the hip over it
