@@ -166,6 +166,7 @@ public partial class StoryCheck : ChatProbe
         invites.Accept(invites.Newest!.Id);
         Expect(await Until(() => panel.Overhears && panel.Line.StartsWith("Somebody left a tin"), 3) && !panel.Speech.Placed && !UiFocus.TextEntryActive && invites.IncomingCount == 0,
             $"answered: her line, from nowhere near, the body free ({panel.Line})");
+        if (Windowed) await Seconds(1.5);
         if (Windowed) GD.Print($"{Log} shot {Shot("call_line")}");
         Expect(await Until(() => !panel.IsOpen, 12), "and it closes by itself");
 
@@ -242,7 +243,7 @@ public partial class StoryCheck : ChatProbe
         // 3. Night walk waits for its hour; the escort and the ride
         Story.HourAt = _ => 12;
         var t3 = StoryTestChain.T3(e0, n0);
-        await GoTo(t3);
+        await GoTo(t3, 3);   // beside Sepp, not on his spot: a rope needs its two ends apart
         Expect(await Until(() => Story.LastTold.Contains("from 21:00"), 5), $"at noon the start waits ({Story.LastTold})");
         Expect(!Q.Active.ContainsKey(StoryTestChain.Night), "and nothing starts");
         Story.HourAt = _ => 21.5;
