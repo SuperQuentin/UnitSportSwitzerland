@@ -227,17 +227,27 @@ public partial class AirTrafficCheck : Node
         switch (_stage)
         {
             case 0:
-                // the one that leaves first: the server's word, as it is not known here (--ride <callsign,callsign>), else any with its doors open
-                string? wish = CmdArgs.Value("--ride", notFlag: true);
-                foreach (var c in f.Craft.Values)
-                    if (c.Body is { DoorsOpen: not 0, Posed: true } b && (wish == null || wish.Split(',').Contains(c.Card.Callsign)) && FootPlayer.SeatStandSpot(b, 40) is { } spot)
-                    {
-                        me.StepAboardAt(spot);
-                        _deck = "v:" + b.Name;
-                        (_stage, _stageAt) = (1, now);
-                        Log($"steps aboard {b.Name} {c.Card.Callsign}");
-                        break;
-                    }
+                // the next to leave of those with their doors open: over to it, and in once it is one to walk into
+                if (_ride == null)
+                {
+                    var next = f.Craft.Values.Where(c => c.Track.Any && c.Card.Scale == 1f && (c.Track.At(now).Look & TrafficLook.DoorsOpen) != 0)
+                        .Select(c => (C: c, D: Leaves(f, c, now))).Where(x => x.D is { } d && d.Blocks > AirTraffic.At(now).AddMinutes(4.5)).OrderBy(x => x.D!.Blocks).FirstOrDefault();
+                    if (next.C == null || VehicleManager.Instance?.Origin is not { } origin) break;
+                    _ride = next.C;
+                    var s = _ride.Track.At(now);
+                    var at = air.PlaceNow(f, _ride, now);
+                    // to its left, behind the wing, where the stairs come
+                    var left = origin.Frame.WorldOfEnu(at, new Vector3(-Mathf.Cos(s.Heading), 0f, -Mathf.Sin(s.Heading)));
+                    me.PlaceAt(at + left * 32f + Vector3.Up, 0f);
+                    Log($"goes to {_ride.Card.Callsign}, which leaves as {next.D!.Callsign} at {next.D.Blocks:HH:mm}");
+                }
+                if (_ride.Body is { DoorsOpen: not 0, Posed: true } b && FootPlayer.SeatStandSpot(b, 40) is { } spot)
+                {
+                    me.StepAboardAt(spot);
+                    _deck = "v:" + b.Name;
+                    (_stage, _stageAt) = (1, now);
+                    Log($"steps aboard {b.Name}");
+                }
                 break;
             case 1:
                 if (me.DeckOn == _deck) { (_stage, _from) = (2, me.GlobalPosition); Log($"aboard"); }
@@ -250,6 +260,17 @@ public partial class AirTrafficCheck : Node
                 if (_carried > 60) _stage = 3;
                 break;
         }
+    }
+
+    private AirTraffic.Craft? _ride;
+
+    /// <summary>The flight an aircraft on its stand leaves as: its own, or the one after the flight it came as.</summary>
+    private static Flight? Leaves(AirTraffic.Field f, AirTraffic.Craft c, double now)
+    {
+        if (AirportFlights.Book(f.Code) is not { } book) return null;
+        var at = AirTraffic.At(now);
+        var its = book.Between(at.AddHours(-12), at.AddHours(3)).Where(x => x.Callsign == c.Card.Callsign).MinBy(x => Math.Abs((x.Blocks - at).TotalMinutes));
+        return its is { Direction: FlightDirection.Arrival, Turn: { } turn } ? book.Find(turn, at) : its;
     }
 
     private int _seenAboard, _seenOff;
