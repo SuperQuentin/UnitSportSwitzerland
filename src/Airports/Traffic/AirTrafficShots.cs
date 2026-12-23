@@ -38,7 +38,7 @@ public partial class AirTrafficShots : Node
     private AirTraffic.Craft? _on;
     private AirTraffic.Field? _field;
     private View? _view;
-    private double _since, _wait;
+    private double _since, _wait, _pressed;
     private bool _writing, _apron;
     private int _written;
 
@@ -59,9 +59,11 @@ public partial class AirTrafficShots : Node
 
     public override void _Process(double delta)
     {
-        if (_writing || AirTraffic.Instance is not { } air || _local() is not { Placed: true } me) return;
+        if (_writing || AirTraffic.Instance is not { } air) return;
         double real = delta / Math.Max(0.05, Engine.TimeScale);
         _wait += real;
+        AirTrafficCheck.OnFoot(_local(), _wait, ref _pressed);
+        if (_local() is not { Placed: true }) { if (_wait > 300) End(false); return; }
         _field ??= air.Fields.FirstOrDefault(f => f.Craft.Count > 0);
         if (_field == null) { if (_wait > 200) End(false); return; }
         air.Eye = () => _on != null ? air.OriginNow?.ToGlobal(_camera.GlobalPosition) : null;

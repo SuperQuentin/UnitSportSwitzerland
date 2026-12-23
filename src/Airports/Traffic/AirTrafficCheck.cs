@@ -47,12 +47,24 @@ public partial class AirTrafficCheck : Node
         if (_role != "server") GetTree().Quit(ok ? 0 : 1);
     }
 
+    /// <summary>An offline tool run starts in the free camera: on foot, as the key does it, asked again until there is a body.</summary>
+    internal static void OnFoot(FootPlayer? me, double clock, ref double pressed)
+    {
+        if (me != null || clock < pressed + 3) return;
+        pressed = clock;
+        Input.ParseInputEvent(new InputEventAction { Action = PlayerInput.ToggleMode, Pressed = true });
+        Input.ParseInputEvent(new InputEventAction { Action = PlayerInput.ToggleMode, Pressed = false });
+    }
+
+    private double _pressed;
+
     private static double Arg(string name, double or) => CmdArgs.Double(name) ?? or;
 
     public override void _PhysicsProcess(double delta)
     {
         if (_done || AirTraffic.Instance is not { } air) return;
         _wait += delta / Math.Max(1, Engine.TimeScale);
+        if (_role == "hour") OnFoot(_local(), _wait, ref _pressed);
         var field = air.Fields.FirstOrDefault(f => f.Craft.Count > 0);
         if (field == null || _role != "server" && _local() is not { Placed: true })
         {

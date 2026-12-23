@@ -75,7 +75,7 @@ public sealed class EarthLeaves : ILeafSource
         Real = real;
         // the data inside a stadium's facade goes as a region's leaf is read (#1723), as an LV95 tile's (StadiumClip)
 #if GODOT // the offline tools (BlendCheck) build without Godot and without stadiums
-        real.Dress ??= Stadiums.StadiumLeaves.Clip;
+        real.Dress ??= Dress;
 #endif
         _generated = generated;
         _roads = roads;
@@ -85,6 +85,15 @@ public sealed class EarthLeaves : ILeafSource
         _fixture = fixture;
         if (generated != null) Blend = new LeafBlend(real.IsReal, real.HeightsOf, pyramid: generated.Pyramid);
     }
+
+#if GODOT
+    /// <summary>What a leaf loses to what the game builds there itself: a stadium's (#1723), a generated terminal's (#2579).</summary>
+    private static void Dress(CubeLeafContent leaf)
+    {
+        Stadiums.StadiumLeaves.Clip(leaf);
+        Airports.Terminal.TerminalGround.Dress(leaf);
+    }
+#endif
 
     /// <summary>The region's leaves alone.</summary>
     public static EarthLeaves Region(LeafStore real) => new(real, null, null, null, null, null, null);
@@ -303,7 +312,7 @@ public sealed class EarthLeaves : ILeafSource
                     // a generated, merged or course leaf loses what stands inside a stadium too (#1723)
                     if (make(k) is not { } made) return null;
 #if GODOT
-                    Stadiums.StadiumLeaves.Clip(made);
+                    Dress(made);
 #endif
                     return made;
                 }
