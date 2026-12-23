@@ -284,7 +284,7 @@ public static partial class InteriorMeshBuilder
             case AnchorKind.Board:
             {
                 float h = TerminalFootprint.BoardHeight(w);
-                B(-x - 0.05f, y - 0.05f, -0.06f, x + 0.05f, y + h + 0.05f, 0.06f, FitDark);
+                B(-x - 0.05f, y - 0.05f, -0.06f, x + 0.05f, y + h + 0.05f, 0.055f, FitDark);
                 s.Quad(new(-x, y, 0.065f), new(x, y, 0.065f), new(x, y + h, 0.065f), new(-x, y + h, 0.065f), GlowBlank, false);
                 Hang(x * 0.7f, y + h + 0.05f);
                 break;
