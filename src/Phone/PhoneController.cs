@@ -175,11 +175,11 @@ public partial class PhoneController : Node
     /// <summary>Out and in the hand, the hinge can be swung by hand (not while travelling).</summary>
     public bool CanSwing => _stage is Stage.Folded or Stage.Opening or Stage.Open or Stage.Closing && _travelSince < 0;
 
-    /// <param name="player">The local body, on foot; null when there is none.</param>
-    /// <param name="blocked">A menu or the loading screen owns the screen.</param>
     /// <summary>The emote wheel or the quick menu is open over the phone (#2342): the keys are theirs.</summary>
     private static bool WheelUp => EmoteWheel.AnyOpen || Ui.QuickMenu.Instance is { IsOpen: true };
 
+    /// <param name="player">The local body, on foot; null when there is none.</param>
+    /// <param name="blocked">A menu or the loading screen owns the screen.</param>
     public PhoneController(Func<FootPlayer?> player, Func<bool> blocked, Func<PlaceSearchUi?> places, Func<ChatManager?> chat)
     {
         _player = player;
