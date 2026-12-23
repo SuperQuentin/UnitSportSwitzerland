@@ -19,7 +19,8 @@ public sealed class OsmOverlayReader
         TurnMove[] TurnLanesFwd, TurnMove[] TurnLanesBwd, int MaxSpeedFwd = 0, int MaxSpeedBwd = 0,
         string BikeLanesFwd = "", string BikeLanesBwd = "", string DestFwd = "", string DestBwd = "", string DestLanesFwd = "", string DestLanesBwd = "",
         sbyte BusLeft = 0, sbyte BusRight = 0, bool TrolleyWire = false, ExplicitSection? Explicit = null,
-        string ParkingLeft = "", string ParkingRight = "", RoadZone Zone = RoadZone.None)
+        string ParkingLeft = "", string ParkingRight = "", RoadZone Zone = RoadZone.None,
+        RoadPaving Paving = RoadPaving.Unknown)
     {
         /// <summary>A bus lane on either edge (#1107, v5).</summary>
         public bool HasBusLane => BusLeft != 0 || BusRight != 0;
@@ -64,11 +65,18 @@ public sealed class OsmOverlayReader
                 c.Length > 30 && c[30] == "1",   // v6: trolley_wire (#1107)
                 c.Length > 31 ? ExplicitSection.Parse(c[31]) : null,   // v7: profile, an explicit cross section (#2113, designs only)
                 c.Length > 33 ? c[32] : "", c.Length > 33 ? c[33] : "",   // v8: parking_left, parking_right (#2258), TLM drawing order
-                c.Length > 34 ? ZoneOf(c[34]) : RoadZone.None));   // v9: zone (#2523)
+                c.Length > 34 ? ZoneOf(c[34]) : RoadZone.None,   // v9: zone (#2523)
+                c.Length > 35 ? PavingOf(c[35]) : RoadPaving.Unknown));   // v10: surface (#2282)
             reader.RowCount++;
         }
         return reader;
     }
+
+    /// <summary>The overlay's <c>surface</c> column (#2282, <c>OsmSurface.Of</c>): <c>sett</c>, <c>paving</c>, <c>asphalt</c> or none.</summary>
+    public static RoadPaving PavingOf(string s) => s switch
+    {
+        "sett" => RoadPaving.Setts, "paving" => RoadPaving.Paving, "asphalt" => RoadPaving.Asphalt, _ => RoadPaving.Unknown,
+    };
 
     /// <summary>The overlay's <c>zone</c> column (#2523, <c>OsmSpeed.Zone</c>): <c>20</c>, <c>ped</c>, <c>30</c>, <c>50</c> or none.</summary>
     public static RoadZone ZoneOf(string s) => s switch
@@ -176,6 +184,8 @@ public sealed class OsmOverlayReader
             WidthCm = widthCm, Left = left, Right = right, More = more, Explicit = row.Explicit ?? a.Explicit,
             // the signed zone and the limits (#2523), in TLM drawing order as the row is
             Zone = row.Zone != RoadZone.None ? row.Zone : a.Zone,
+            // what it is paved with (#2282)
+            Paving = row.Paving != RoadPaving.Unknown ? row.Paving : a.Paving,
             SpeedForward = row.MaxSpeedFwd is > 0 and < 256 ? (byte)row.MaxSpeedFwd : a.SpeedForward,
             SpeedBackward = row.MaxSpeedBwd is > 0 and < 256 ? (byte)row.MaxSpeedBwd : a.SpeedBackward,
         };

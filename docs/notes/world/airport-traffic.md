@@ -25,7 +25,7 @@ except the `AirTraffic*` files. Nothing in it knows an airport by name.
   spun on the spot.
 - `Reset(now)` replays 25 minutes, so a server that wakes an airport has it in full swing at once (0.1 to 1 s on a worker).
 
-## In the world (`World/AirTraffic`, protocol 116)
+## In the world (`World/AirTraffic`, protocol 117)
 
 - **The deciding peer** (server; offline the game) runs one controller per airport with a player within 30 km, on a worker, 1.6 s
   ahead of the flights' clock (times `/speed`), and sends samples twice a second (32 bytes each; one that stands, every 3 s).

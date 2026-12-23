@@ -58,6 +58,7 @@
 
     <Compile Include="..\..\src\Terrain\Village\VillagePlan.Town.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\Village\VillagePlan.Edges.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Terrain\Village\VillagePlan.Ways.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\Village\VillagePieces.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\Village\VillagePieces.Edges.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\Vineyard\VineyardPlan.cs" Link="Game\%(Filename)%(Extension)" />
@@ -170,6 +171,8 @@
     <Compile Include="..\..\src\Items\RadioLoudness.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Items\RadioFocus.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Concert\ConcertAcoustics.cs" Link="Game\%(Filename)%(Extension)" />
+    <!-- #2552: the emoji over the crowd -->
+    <Compile Include="..\..\src\Concert\EmojiRules.cs;..\..\src\Avatar\Face\HeadGlyph.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Audio\Cd\CdUploadRules.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Audio\Cd\CdScanner.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Audio\Cd\CdCommand.cs" Link="Game\%(Filename)%(Extension)" />
@@ -650,6 +653,7 @@
     <Compile Include="..\..\tools\TerrainPreprocessor\RoadSpace.cs;..\..\tools\TerrainPreprocessor\TunnelCarver.cs;..\..\tools\TerrainPreprocessor\PolylineClipper.cs;..\..\tools\TerrainPreprocessor\GeoPackageReader.cs;..\..\tools\TerrainPreprocessor\CoverExtractor.cs;..\..\tools\TerrainPreprocessor\FrameCoverSpace.cs;..\..\tools\TerrainPreprocessor\WaterWindow.cs;..\..\tools\TerrainPreprocessor\CubeWaterLattice.cs" Link="Preprocessor\%(Filename)%(Extension)" />
     <!-- OSM maxspeed to km/h for the overlay (#711): pure -->
     <Compile Include="..\..\tools\TerrainPreprocessor\OsmSpeed.cs" Link="Preprocessor\%(Filename)%(Extension)" />
+    <Compile Include="..\..\tools\TerrainPreprocessor\OsmSurface.cs" Link="Preprocessor\%(Filename)%(Extension)" />
     <!-- the build's rules profile per leaf (#2216): boundaries, the decision, the stamping pass -->
     <Compile Include="..\..\tools\TerrainPreprocessor\LeafProfiles.cs" Link="Preprocessor\%(Filename)%(Extension)" />
     <Compile Include="..\..\tools\TerrainPreprocessor\OsmBusLanes.cs" Link="Preprocessor\%(Filename)%(Extension)" />
@@ -660,7 +664,7 @@
     <!-- sources anywhere on Earth (#2195): float GeoTIFFs in their own grid -->
     <Compile Include="..\..\tools\TerrainPreprocessor\TiffFloat.cs;..\..\tools\TerrainPreprocessor\GeoDem.cs" Link="Preprocessor\%(Filename)%(Extension)" />
     <!-- London's buildings, cover and fields (#2218): Canadian open data and OSM areas -->
-    <Compile Include="..\..\tools\TerrainPreprocessor\GeoBuildings.cs;..\..\tools\TerrainPreprocessor\GeoCover.cs;..\..\tools\TerrainPreprocessor\GeoClassRaster.cs;..\..\tools\TerrainPreprocessor\OsmAreas.cs;..\..\tools\TerrainPreprocessor\OsmFields.cs;..\..\tools\TerrainPreprocessor\FieldGeometry.cs;..\..\tools\TerrainPreprocessor\PbfReader.cs;..\..\tools\TerrainPreprocessor\VenueStage.cs;..\..\tools\TerrainPreprocessor\GeoLivingStage.Build.cs;..\..\tools\TerrainPreprocessor\GeoTransitStage.Shape.cs;..\..\tools\TerrainPreprocessor\GeoEras.cs" Link="Preprocessor\%(Filename)%(Extension)" />
+    <Compile Include="..\..\tools\TerrainPreprocessor\GeoBuildings.cs;..\..\tools\TerrainPreprocessor\GeoCover.cs;..\..\tools\TerrainPreprocessor\OsmParking.cs;..\..\tools\TerrainPreprocessor\ParkingAreaExtractor.cs;..\..\tools\TerrainPreprocessor\GeoClassRaster.cs;..\..\tools\TerrainPreprocessor\OsmAreas.cs;..\..\tools\TerrainPreprocessor\OsmFields.cs;..\..\tools\TerrainPreprocessor\FieldGeometry.cs;..\..\tools\TerrainPreprocessor\PbfReader.cs;..\..\tools\TerrainPreprocessor\VenueStage.cs;..\..\tools\TerrainPreprocessor\GeoLivingStage.Build.cs;..\..\tools\TerrainPreprocessor\GeoTransitStage.Shape.cs;..\..\tools\TerrainPreprocessor\GeoEras.cs" Link="Preprocessor\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\OntarioHouses.cs" Link="Game\%(Filename)%(Extension)" />
     <!-- update check (#532): version compare, asset pick, GitHub's JSON, delta updates -->
     <Compile Include="..\..\src\Core\UpdateInfo.cs;..\..\src\Core\BinaryDelta.cs;..\..\src\Core\UpdatePackage.cs;..\..\src\Core\ReleaseNotes.cs" Link="Game\%(Filename)%(Extension)" />
@@ -709,6 +713,8 @@
     <Compile Include="..\..\src\Trailer\FilmCoverage.cs" Link="Game\%(Filename)%(Extension)" />
     <!-- speech bubbles and subtitle tracks (#862): bubble geometry and placement, cues to SRT -->
     <Compile Include="..\..\src\Ui\Bubbles\BubbleGeometry.cs;..\..\src\Ui\Bubbles\BubbleLayout.cs;..\..\src\Trailer\SubtitleTrack.cs" Link="Game\%(Filename)%(Extension)" />
+    <!-- lyric mood (#2552): transcript, config, projection, smoothing, events and whisper JSON -->
+    <Compile Include="..\..\src\Audio\Cd\Lyrics\LyricTypes.cs;..\..\src\Audio\Cd\Lyrics\GemmaTokenizer.cs;..\..\src\Audio\Cd\Lyrics\EmotionMap.cs;..\..\src\Audio\Cd\Lyrics\LyricMetrics.cs;..\..\src\Audio\Cd\Lyrics\LyricConfig.cs;..\..\src\Audio\Cd\Lyrics\ILyricScorer.cs;..\..\src\Audio\Cd\Lyrics\LyricScoring.cs;..\..\src\Audio\Cd\Lyrics\WhisperJson.cs;..\..\src\Audio\Cd\Lyrics\LyricCache.cs;..\..\src\Audio\Cd\Lyrics\LyricGate.cs;..\..\src\Audio\Cd\Lyrics\LyricWire.cs;..\..\src\Audio\Cd\Lyrics\LyricMoodRuntime.cs" Link="Game\%(Filename)%(Extension)" />
   </ItemGroup>
 
 </Project>
