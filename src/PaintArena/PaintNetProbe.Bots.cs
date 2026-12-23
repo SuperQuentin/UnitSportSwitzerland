@@ -148,10 +148,16 @@ public partial class PaintNetProbe
         Expect(await Until(() => S is { Phase: PaintPhase.Playing } && ClockSync.SimNow >= S.PlayingAt && SeenBots().Count() == 7, 90), "playing against seven bots");
         double start = S!.PlayingAt;
         bool fight = false, swim = false, climb = false, mid = false;
+        double said = 0;
         while (S is { Phase: PaintPhase.Playing } && !(fight && swim && climb && mid))
         {
             double t = ClockSync.SimNow - start;
             var bots = SeenBots().ToList();
+            if (t >= said)
+            {
+                said += 15;
+                GD.Print($"{Log} at {t:F0} s: " + string.Join(" ", bots.Select(b => $"{b.Member.Slot}:({b.At.X:F0},{b.At.Y:F0},{b.At.Z:F0}){(b.Pose.Dive ? "dive" : "")}/{Pm.ShotsSeen[b.Member.Slot]}sh")));
+            }
             if (!mid && t > 75)
             {
                 mid = true;

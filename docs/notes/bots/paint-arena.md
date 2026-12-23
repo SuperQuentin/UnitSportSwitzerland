@@ -10,7 +10,7 @@ Code: `src/Bots/PaintSquad.cs` (bodies), `PaintBrain.cs` + `PaintTactics.cs` (de
 ## Roster
 
 - `PaintMatchState.Bots` (on by default) and `Skill`: `/paint bots [on|off|easy|normal|hard]` (opener or admin, lobby only) and "Fill to 4 v 4" in the
-  Activities tab; a server's default is `--paintbots off|easy|normal|hard`. With bots, one person can start; `Start` fills both teams to four.
+  Activities tab; a server's default is `--paintbots off|easy|normal|hard`. With bots, one person can start; `Start` fills both teams to four. A lone player's lobby never starts by itself when its time is up (else it rematches for ever); it waits for `Start`.
 - A bot is a `PaintMember` with `Bot`, a placeholder peer (negative) until `PaintSquad.Sync` gives it its body's id and name. A leaver becomes a
   bot (same seat and team, a fresh `Player` in `PaintMatch` since the peer changed), a joiner takes a bot's seat on the team with fewer people, a
   match with no person closes, a rematch lobby drops the bots. No careers, `[bot]` in the roster and results.
@@ -32,3 +32,4 @@ Code: `src/Bots/PaintSquad.cs` (bodies), `PaintBrain.cs` + `PaintTactics.cs` (de
   (hurt or low tank: dive in own paint until 75 health and 70 tank).
 - Honest senses: 150 degree sight cone, line of sight, memory; never a hidden swimmer (`PaintMatch.TryBody` hidden / `ExposedMask`).
 - Skill (`PaintSkill.From`): aim error, turn rate, share of the time on the trigger, charged shots, fight range, retreat thresholds, swim travel.
+- `--paintsimfrom i` takes a stopped simulation up at match i.
