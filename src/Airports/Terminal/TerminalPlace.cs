@@ -97,6 +97,12 @@ public sealed class TerminalPlace
         return all;
     }
 
+    /// <summary>
+    /// Whether an airport's network that came in takes the place of a different one known: the server's always that of this copy's
+    /// own, never the other way round, and of two of one origin the later.
+    /// </summary>
+    public static bool Replaces(bool served, int order, bool knownServed, int knownOrder) => served == knownServed ? order > knownOrder : served;
+
     /// <summary>Seats of a usual aircraft of a size class.</summary>
     public static int Seats(AircraftCode size) => size switch
     {

@@ -895,6 +895,11 @@ src/Vehicles/AirstairsDock quick --airportcheck --chunks fixture:airport --traff
 src/World/AirportStands  net    tools/airportnetcheck.sh
 src/Vehicles/VehicleBody net    tools/airportnetcheck.sh
 tools/airportnetcheck    net    tools/airportnetcheck.sh
+# the airports' networks sent to a client without the region's files (#2580)
+src/World/AirportSites   net    tools/airportsitesnetcheck.sh
+src/Airports/Building/AirportTerminals net tools/airportsitesnetcheck.sh
+tools/TerrainFormat/Airports/AirportSite net tools/airportsitesnetcheck.sh
+tools/airportsitesnetche net    tools/airportsitesnetcheck.sh
 src/Player/Airliner      net    tools/airlinernetcheck.sh
 src/Avatar/AirlinerRig   net    tools/airlinernetcheck.sh
 src/Avatar/A320Deck      net    tools/airlinernetcheck.sh
@@ -1407,6 +1412,14 @@ src/Adventure/Errands/WorldEventNetProbe net tools/worldeventnetcheck.sh
 tools/worldeventnetcheck.sh  net  tools/worldeventnetcheck.sh
 src/Adventure/Errands/WorldEvents.cs net tools/worldeventnetcheck.sh
 src/Adventure/Errands/ErrandNetProbe net tools/errandnetcheck.sh
+src/Npc/Talk/            quick  --npctalkcheck --npc-fake-model --world fixture --pois fixture --givers fixture --systems ui,terrain,physics,adventure
+src/Npc/Online/          quick  --npctalkcheck --npc-fake-model --world fixture --pois fixture --givers fixture --systems ui,terrain,physics,adventure
+assets/npc/talk.json     quick  --npctalkcheck --npc-fake-model --world fixture --pois fixture --givers fixture --systems ui,terrain,physics,adventure
+src/Adventure/Errands/ErrandDialog quick --npctalkcheck --npc-fake-model --world fixture --pois fixture --givers fixture --systems ui,terrain,physics,adventure
+src/Ui/Bubbles/         quick  --npctalkcheck --npc-fake-model --world fixture --pois fixture --givers fixture --systems ui,terrain,physics,adventure
+src/Npc/Talk/            net    tools/npctalknetcheck.sh
+src/Npc/Online/          net    tools/npctalknetcheck.sh
+tools/npctalknetcheck.sh net    tools/npctalknetcheck.sh
 tools/errandnetcheck.sh  net  tools/errandnetcheck.sh
 src/Adventure/Errands/ErrandService net tools/errandnetcheck.sh
 

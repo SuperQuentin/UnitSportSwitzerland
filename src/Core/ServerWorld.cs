@@ -681,6 +681,16 @@ public partial class ServerWorld : Node3D, IOriginContainer
             _streamer.LandingsOverride = System.Text.Encoding.UTF8.GetBytes(landings.ToJson());
         // the other regions' places with the chunk folder's (#2236)
         _streamer.PlacesOverride = _placesOverride;
+        // the airports' networks of every region here (#2580): the terminals its bots walk through
+        var siteSource = Ground?.Content;
+        _streamer.AirportSites = Task.Run(async () =>
+        {
+            var sites = await World.AirportSites.LoadAsync(siteSource);
+            if (sites.Count == 0) return null;
+            byte[] pack = Terrain.Format.Airports.AirportSitePack.ToBytes(sites);
+            GD.Print($"[airports] {sites.Count} networks for the clients, {pack.Length / 1024} KB");
+            return (byte[]?)pack;
+        });
         if (ParseStreamBandwidth() is { } megabytesPerSecond)
         {
             _streamer.BytesPerSecondPerPeer = (int)(megabytesPerSecond * 1024 * 1024);

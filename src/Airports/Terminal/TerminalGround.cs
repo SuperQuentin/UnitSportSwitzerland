@@ -26,11 +26,19 @@ public static class TerminalGround
 
     /// <summary>
     /// The ground is laid for one more terminal from here on. Only for one that has a plan: until then the data's own building
-    /// stands there, and one that cannot be planned keeps it. Whoever holds some of its <see cref="Leaves"/> reads them again.
+    /// stands there, and one that cannot be planned keeps it. It takes the place of the one of its key, from an older network.
+    /// Whoever holds some of the <see cref="Leaves"/> of either reads them again.
     /// </summary>
     public static void Add(TerminalPlace place)
     {
-        if (!Has(place)) _places = [.. _places, place];
+        if (!Has(place)) _places = [.. _places.Where(p => p.Key != place.Key), place];
+    }
+
+    /// <summary>The terminal of this key is no more: its ground and the data's building are as they were.</summary>
+    public static void Remove(string key)
+    {
+        foreach (var p in _places)
+            if (p.Key == key) { _places = [.. _places.Where(o => o != p)]; return; }
     }
 
     public static bool Has(TerminalPlace place) => Array.IndexOf(_places, place) >= 0;

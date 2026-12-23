@@ -2,7 +2,8 @@
 # The airport terminal over loopback (#2579, src/Airports/Building/TerminalNetProbe): a dedicated server on the fixture
 # airport and two clients. Each builds the terminal from the airport's network by itself (nothing is sent). A walks from
 # the kerb through security to a gate and back; B, in the first hall, must see A's copy inside, on a floor and at the gate,
-# and one of the server's bots on a visit of its own. B gets the airport's network 15 s late, as if it had been sent. No terrain data needed. Output in test_output/terminalnet_*.log.
+# and one of the server's bots on a visit of its own. B gets the server's network first and
+# reads its own, the same, 15 s later: its terminal must be stood once. No terrain data needed. Output in test_output/terminalnet_*.log.
 #   GODOT=<exe> [PORT=] tools/terminalnetcheck.sh
 . "$(dirname "$0")/lib/twoclient.sh" terminalnet
 PORT=${PORT:-7874}
@@ -19,6 +20,7 @@ grep -h "\[terminalnet" "$OUT/terminalnet_A.log" "$OUT/terminalnet_B.log"
 plans() { for f in server A B; do grep -aoh "plan [0-9a-f]\{16\}" "$OUT/terminalnet_$f.log" | sort -u | sed "s/^/$f /"; done; }
 if [ "$(plans | wc -l)" = 3 ] && [ "$(plans | cut -d' ' -f3 | sort -u | wc -l)" = 1 ]; then echo "[terminalnetcheck] ok   the same plan on the server and both clients"
 else echo "[terminalnetcheck] FAIL the plans differ or are missing:"; plans; echo "[terminalnetcheck] RESULT: FAILED"; exit 1; fi
+if [ "$(grep -ac "\[terminals\].* stands:" "$OUT/terminalnet_B.log")" != 1 ]; then echo "[terminalnetcheck] FAIL B did not stand its terminal once"; echo "[terminalnetcheck] RESULT: FAILED"; exit 1; fi
 # the boards and the loudspeakers (#2608): at the same instant all three say the same, and the clients have drawn them
 if awk '
   /^\[infoboard\]/ { k = $2 " " $3; if (!((FILENAME, k) in had)) { had[FILENAME, k] = 1; n[k]++; if (!(k in first)) first[k] = $4; else if (first[k] != $4) bad++ } if ($7 > most) most = $7; if (match($0, /drawn [0-9]+/)) { d = substr($0, RSTART + 6, RLENGTH - 6) + 0; if (d > drawn[FILENAME]) drawn[FILENAME] = d } }

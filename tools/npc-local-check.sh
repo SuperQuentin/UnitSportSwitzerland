@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # The local NPC model through the real game (#2377, docs/notes/npc/model-connection.md): the game starts the llama-server, asks it one
 # request (--npc-model-check), and the server must go with the game however it ends. Windows (Git Bash). Needs the real llama-server and
-# the model (1.9 GB), so it is not part of any tier of tools/test.sh.
-#   tools/npc-local-check.sh [--server llama-server.exe] [--model raon.gguf]
+# the model (5.0 GB), so it is not part of any tier of tools/test.sh.
+#   tools/npc-local-check.sh [--server llama-server.exe] [--model gemma.gguf]
 # defaults: test_output/llama/windows/llama-server.exe and the model of the LM Studio folder (NPC_SERVER, NPC_MODEL do the same).
 # Cases: a start + valid reply, f listening address (127.0.0.1 only), c game killed hard (taskkill /F on its PID only), b normal exit,
 # d model file missing, e server program missing, g a server program with a missing DLL (no Windows error dialog). Everything is by PID:
@@ -13,7 +13,7 @@ while [ $# -gt 0 ]; do
 done
 . "$(dirname "$0")/lib/twoclient.sh" npc_local
 [ -n "$SERVER" ] || SERVER=$OUT/llama/windows/llama-server.exe
-[ -n "$MODEL" ] || MODEL=$USERPROFILE/.lmstudio/models/KRAFTON/Raon-1-nano-gguf/raon-1-nano-Q4_K_M.gguf
+[ -n "$MODEL" ] || MODEL=$USERPROFILE/.lmstudio/models/unsloth/gemma-4-E4B-it-GGUF/gemma-4-E4B-it-Q4_K_M.gguf
 [ -f "$SERVER" ] || { echo "[npc-local] RESULT: FAILED (no server program: $SERVER)"; exit 1; }
 [ -f "$MODEL" ] || { echo "[npc-local] RESULT: FAILED (no model: $MODEL)"; exit 1; }
 SERVER_W=$(cygpath -w "$(cd "$(dirname "$SERVER")" && pwd)/$(basename "$SERVER")")
@@ -84,14 +84,15 @@ if wait_result 420; then
 else fail "b: no result ($GAME_LOG)"; fi
 
 # ---- h: the opt-in download's file, found with npcModelFile empty (#2377) -------------------------------------------------
-# A hard link of the model in a SCRATCH profile's user://models/npc (never the real user data); removed afterwards, the model itself stays.
+# A hard link (or copy) of the model in a SCRATCH profile's user://models/npc (never the real user data); removed afterwards, the model itself stays.
 SCRATCH=$OUT/npc_scratch_appdata
 SCRATCH_APPDATA=$(cygpath -w "$(pwd)/$SCRATCH")
 MODELS_DIR=$SCRATCH/Godot/app_userdata/UnitSportSwitzerland/models/npc
 rm -rf "$SCRATCH"; mkdir -p "$MODELS_DIR"
 game h_part nohold "$SERVER_W" ""   # nothing downloaded: no model file
 if wait_result 60 && grep -q "local: no model file" "$GAME_LOG"; then pass "h0: no downloaded file, no model"; else fail "h0: expected 'local: no model file' ($GAME_LOG)"; fi
-ps "New-Item -ItemType HardLink -Path '$(cygpath -w "$(pwd)/$MODELS_DIR/raon-1-nano-Q4_K_M.gguf")' -Target '$MODEL_W' | Out-Null"
+# a hard link; a copy when the model is on another drive
+ln "$MODEL" "$MODELS_DIR/gemma-4-E4B-it-Q4_K_M.gguf" 2>/dev/null || cp "$MODEL" "$MODELS_DIR/gemma-4-E4B-it-Q4_K_M.gguf"
 game h_downloaded nohold "$SERVER_W" ""
 if wait_result 420 && grep -q "npc-model-check\] RESULT: ok" "$GAME_LOG"; then
   server_pid
