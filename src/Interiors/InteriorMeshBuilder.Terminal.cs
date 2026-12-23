@@ -18,7 +18,12 @@ public static partial class InteriorMeshBuilder
     public sealed record TerminalMesh(MeshData Inside, MeshData Glass, IReadOnlyList<(Vector3[] Faces, Vector3 Velocity)> Moving, IReadOnlyList<TerminalSteps> Steps);
 
     /// <summary>The steps of a moving stair or walkway: drawn a pitch short and slid by <see cref="Pitch"/> over and over, so nothing is rebuilt.</summary>
-    public sealed record TerminalSteps(MeshData Mesh, Vector3 Pitch, float Speed);
+    public sealed record TerminalSteps(MeshData Mesh, Vector3 Pitch, float Speed)
+    {
+        /// <summary>Turned about <see cref="Pivot"/> by this much instead, radians: a carousel's ends. <see cref="Speed"/> is radians a second then.</summary>
+        public float Turn { get; init; }
+        public Vector3 Pivot { get; init; }
+    }
 
     /// <summary>The outside of a terminal, and per section the dark panes behind its openings while the section is not built.</summary>
     public sealed record TerminalShellMesh(MeshData Outside, IReadOnlyDictionary<TerminalTile, MeshData> Blinds);
@@ -28,6 +33,10 @@ public static partial class InteriorMeshBuilder
     /// <summary>Lights itself (alpha between 0.2 and 0.5, the interior shader's).</summary>
     private static readonly Color LampGlow = new(1f, 0.97f, 0.90f, 0.35f);
     private static readonly Color TermYellow = C(0.95f, 0.76f, 0.16f);
+    private static ShaderMaterial? _terminalGlass;
+    /// <summary>A terminal's panes, one material for all.</summary>
+    public static ShaderMaterial TerminalGlass() => _terminalGlass ??= new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/terminal_glass.gdshader") };
+
     private static readonly Color PaneTint = C(0.62f, 0.78f, 0.86f), BlindTint = C(0.20f, 0.30f, 0.37f);
     private static readonly Color ShellPanel = C(0.56f, 0.59f, 0.61f), ShellBand = C(0.38f, 0.42f, 0.46f), ShellRoof = C(0.50f, 0.51f, 0.52f);
 
@@ -73,9 +82,11 @@ public static partial class InteriorMeshBuilder
         }
         foreach (var w in shape.WallsOf(tile)) HallWall(s, glass, shape, w);
         foreach (var z in shape.RoomsOf(tile)) TerminalRoom(s, plan, z, y0);
+        foreach (var a in plan.Anchors)
+            if (a.Level == tile.Level && TerminalTile.Of(tile.Level, a.At) == tile) TerminalFitting(s, glass, steps, a, y0, plan.Zones[a.Zone].Clear);
         foreach (var l in plan.Links)
         {
-            if (l.LowerLevel == tile.Level && TerminalTile.Of(tile.Level, l.Frame.Out(new Vector2(0, l.Run / 2))) == tile) Link(s, glass, moving, steps, shape, l);
+            if (l.LowerLevel == tile.Level && TerminalTile.Of(tile.Level, l.Frame.Out(new Vector2(0, l.Run / 2))) == tile) Link(s, glass, moving, steps, y0, plan.Levels[l.UpperLevel].Clear, l);
             if (l.Hole && l.UpperLevel == tile.Level && TerminalTile.Of(tile.Level, l.Frame.Out(new Vector2(0, l.Run / 2))) == tile) Shaft(s, glass, shape, l);
         }
         return new TerminalMesh(new MeshData(s.V.ToArray(), s.C.ToArray(), s.Col.ToArray()), new MeshData(glass.V.ToArray(), glass.C.ToArray(), []), moving, steps);
@@ -294,6 +305,9 @@ public static partial class InteriorMeshBuilder
         {
             bool across = side is 0 or 2;
             float from = across ? r.X0 : r.Z0, len = across ? r.W : r.D, line = side switch { 0 => r.Z0, 1 => r.X1, 2 => r.Z1, _ => r.X0 };
+            // a side in the building's own wall has that wall for a back: a second face in its plane would fight with it
+            float outward = side is 0 or 3 ? -0.15f : 0.15f;
+            if (new[] { 0.2f, 0.5f, 0.8f }.All(k => !plan.Outline.Contains(z.Frame.Out(across ? new Vector2(from + len * k, line + outward) : new Vector2(line + outward, from + len * k))))) continue;
             var cuts = new List<(float, float, float, float, bool)>();
             foreach (var q in rooms)
             {
@@ -311,9 +325,9 @@ public static partial class InteriorMeshBuilder
 
     // ---- between floors ---------------------------------------------------------------------------------------------------
 
-    private static void Link(Scratch s, Scratch glass, List<(Vector3[], Vector3)> moving, List<TerminalSteps> steps, TerminalShape shape, TerminalLink l)
+    private static void Link(Scratch s, Scratch glass, List<(Vector3[], Vector3)> moving, List<TerminalSteps> steps, float y0, float headroom, TerminalLink l)
     {
-        float y0 = shape.Y(l.LowerLevel), w = l.Width, run = l.Run, rise = l.Rise, flat = TerminalNorms.EscalatorFlat;
+        float w = l.Width, run = l.Run, rise = l.Rise, flat = TerminalNorms.EscalatorFlat;
         Vector3 P(float x, float y, float z) => V3(l.Frame.Out(new Vector2(x, z)), y0 + y);
         void Box(float x0, float ya, float z0, float x1, float yb, float z1, Color c, bool solid)
         {
@@ -408,7 +422,7 @@ public static partial class InteriorMeshBuilder
         void LiftShaft()
         {
             // a glass shaft with steel corners; its cabin and the doors toward z = 0 on both floors move (TerminalLift)
-            float top = rise + Math.Min(2.9f, shape.Plan.Levels[l.UpperLevel].Clear);
+            float top = rise + Math.Min(2.9f, headroom);
             foreach (var (x, z) in new[] { (-w / 2, 0f), (w / 2 - 0.12f, 0f), (-w / 2, run - 0.12f), (w / 2 - 0.12f, run - 0.12f) }) Box(x, 0, z, x + 0.12f, top, z + 0.12f, TermFrame, true);
             foreach (float y in new[] { 0f, rise })
             {

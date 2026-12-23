@@ -16,14 +16,23 @@ public partial class TerminalBuilding : Node3D
     /// <summary>How near a moving stair is seen to move.</summary>
     private const float StepsM = 90;
 
+    /// <summary>Faster than this, metres a second, an eye only opens what is within <see cref="FastM"/>: an aircraft landing past.</summary>
+    private const float FastMs = 30, FastM = 60;
+    /// <summary>A section is uploaded in pieces of this many corners at most, and made solid in bodies of this many: each well under a millisecond or two.</summary>
+    private const int DrawPiece = 30000, SolidPiece = 6000;
+
     private sealed class Section
     {
+        /// <summary>What is left to make of its look and of its body, in order; a piece at a time within the frame's budget.</summary>
+        public readonly Queue<Action> ToDraw = [], ToSolidify = [];
+        public bool Drawn => Node != null && ToDraw.Count == 0;
+        public bool IsSolid => Solid != null && ToSolidify.Count == 0;
         public Task<(InteriorMeshBuilder.TerminalMesh Mesh, float[] Lights)>? Job;
         public (InteriorMeshBuilder.TerminalMesh Mesh, float[] Lights) Data;
         public Node3D? Node;
         public Node3D? Solid;
         public ShaderMaterial? Lit;
-        public (Node3D Node, Vector3 Pitch, float Rate)[] Steps = [];
+        public (Node3D Node, Vector3 Pitch, float Rate, float Turn, Vector3 Pivot)[] Steps = [];
     }
 
     private TerminalShape _shape = null!;
@@ -55,7 +64,7 @@ public partial class TerminalBuilding : Node3D
             node.AddChild(new MeshInstance3D { Name = "Shell", Mesh = InteriorNode.BuildMesh(shell.Outside, Avatar.HumanMeshBuilder.Material()) });
             foreach (var (t, b) in shell.Blinds)
             {
-                var pane = new MeshInstance3D { Name = $"Blind{t.Level}_{t.I}_{t.J}", Mesh = InteriorNode.BuildMesh(b, Avatar.HumanMeshBuilder.Material()) };
+                var pane = new MeshInstance3D { CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Name = $"Blind{t.Level}_{t.I}_{t.J}", Mesh = InteriorNode.BuildMesh(b, Avatar.HumanMeshBuilder.Material()) };
                 node.AddChild(pane);
                 node._blinds[t] = pane;
             }
@@ -128,13 +137,18 @@ public partial class TerminalBuilding : Node3D
         if (_eyes.Count == 0) return;
         var into = GlobalTransform.AffineInverse();
         for (int i = 0; i < _eyes.Count; i++) _eyes[i] = into * _eyes[i];
-        // one finished section made a frame, and at most two on the workers, the nearest first
-        bool made = false;
+        float moved = _eyes[0].DistanceTo(_lastEye);
+        bool fast = !SolidOnly && moved > FastMs * (float)delta;
+        _lastEye = _eyes[0];
+        // what is ready is made in pieces while the frame's budget lasts, one at least; at most two sections on the workers,
+        // the nearest first
+        _clock.Restart();
+        _worked = false;
         TerminalTile? want = null;
         float nearest = float.MaxValue;
         int working = 0, drawn = 0;
         double clock = Net.ClockSync.SimNow;
-        float reach = SolidOnly ? SolidM : DrawM, drop = SolidOnly ? SolidDropM : DrawDropM;
+        float reach = SolidOnly ? SolidM : fast ? FastM : DrawM, drop = SolidOnly ? SolidDropM : DrawDropM;
         foreach (var (t, s) in _sections)
         {
             float d = Distance(t);
@@ -150,19 +164,26 @@ public partial class TerminalBuilding : Node3D
                 if (d < reach && d < nearest) (nearest, want) = (d, t);
                 continue;
             }
-            if (s.Node == null && !made) { Make(t, s); made = true; }
             if (d > drop) { Drop(t, s); continue; }
-            if (s.Node == null) continue;
+            if (s.Node == null) Make(t, s);
+            Work(s.ToDraw);
+            if (!s.Drawn) continue;
             drawn++;
             if (d < StepsM)
-                foreach (var (treads, pitch, rate) in s.Steps)
+                foreach (var (treads, pitch, rate, turn, pivot) in s.Steps)
                 {
                     // slid by less than a pitch, then back: the same picture again
                     float p = TerminalMotion.Phase(clock, 1, rate);
-                    treads.Position = pitch * p - (pitch.Y < 0 ? pitch : Vector3.Zero);
+                    if (turn != 0)
+                    {
+                        var b = new Basis(Vector3.Up, turn * p);
+                        treads.Transform = new Transform3D(b, pivot - b * pivot);
+                    }
+                    else treads.Position = pitch * p - (pitch.Y < 0 ? pitch : Vector3.Zero);
                 }
-            if (s.Solid == null && d < SolidM && !made) { Solidify(s); made = true; }
-            else if (s.Solid != null && d > SolidDropM) { Soften(s); }
+            if (s.Solid == null && d < SolidM) Solidify(s);
+            else if (s.Solid != null && d > SolidDropM) Soften(s);
+            Work(s.ToSolidify);
         }
         if (want is { } w && working < 2)
         {
@@ -173,6 +194,27 @@ public partial class TerminalBuilding : Node3D
         (Working, Drawn) = (working, drawn);
     }
 
+    private Vector3 _lastEye;
+    private readonly System.Diagnostics.Stopwatch _clock = new();
+    private bool _worked;
+    /// <summary>The longest one piece took, ms: for the measurements.</summary>
+    public double WorstPiece { get; set; }
+    /// <summary>Pieces made so far.</summary>
+    public int Pieces { get; private set; }
+
+    /// <summary>Pieces while the frame's budget (<c>CommitBudgetMs</c>, the ground's) lasts, one a frame at least.</summary>
+    private void Work(Queue<Action> pieces)
+    {
+        while (pieces.Count > 0 && (!_worked || _clock.Elapsed.TotalMilliseconds < Core.GameSettings.Current.CommitBudgetMs / 2))
+        {
+            double from = _clock.Elapsed.TotalMilliseconds;
+            pieces.Dequeue()();
+            WorstPiece = Math.Max(WorstPiece, _clock.Elapsed.TotalMilliseconds - from);
+            _worked = true;
+            Pieces++;
+        }
+    }
+
     /// <summary>Whether everything within a distance of a point (the node's frame) is there: drawn, and solid within <see cref="SolidM"/>.</summary>
     public bool Ready(Vector3 at, float within)
     {
@@ -181,7 +223,7 @@ public partial class TerminalBuilding : Node3D
         foreach (var (t, s) in _sections)
         {
             float d = Distance(t);
-            if (d < within && (s.Node == null || d < SolidM - 1 && s.Solid == null)) return false;
+            if (d < within && (!s.Drawn || d < SolidM - 1 && !s.IsSolid)) return false;
         }
         return true;
     }
@@ -194,18 +236,28 @@ public partial class TerminalBuilding : Node3D
             var lit = Lit(s.Data.Lights, _shape.Y(t.Level));
             lit.SetShaderParameter("interior_frame", new Projection(GlobalTransform.AffineInverse()));
             s.Lit = lit;
-            node.AddChild(new MeshInstance3D { Name = "Inside", Mesh = InteriorNode.BuildMesh(s.Data.Mesh.Inside, lit), MaterialOverride = lit });
-            if (s.Data.Mesh.Glass.Vertices.Length > 0)
-                node.AddChild(new MeshInstance3D { Name = "Glass", Mesh = InteriorNode.BuildMesh(s.Data.Mesh.Glass, World.Moon.ColonyKit.GlassMaterial()) });
-            s.Steps = new (Node3D, Vector3, float)[s.Data.Mesh.Steps.Count];
+            // the shell casts the building's shadow: nothing inside adds to it but passes to draw
+            MeshInstance3D Piece(string name, InteriorMeshBuilder.MeshData mesh, Material look, Material? over)
+            {
+                var piece = new MeshInstance3D { Name = name, Mesh = InteriorNode.BuildMesh(mesh, look), MaterialOverride = over, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+                node.AddChild(piece);
+                return piece;
+            }
+            var inside = s.Data.Mesh.Inside;
+            for (int from = 0; from < inside.Vertices.Length; from += DrawPiece)
+            {
+                int first = from, n = Math.Min(DrawPiece, inside.Vertices.Length - from);
+                s.ToDraw.Enqueue(() => Piece($"Inside{first / DrawPiece}", inside with { Vertices = inside.Vertices[first..(first + n)], Colors = inside.Colors[first..(first + n)], Collision = [] }, lit, lit));
+            }
+            var glass = s.Data.Mesh.Glass;
+            if (glass.Vertices.Length > 0) s.ToDraw.Enqueue(() => Piece("Glass", glass, InteriorMeshBuilder.TerminalGlass(), null));
+            s.Steps = new (Node3D, Vector3, float, float, Vector3)[s.Data.Mesh.Steps.Count];
             for (int i = 0; i < s.Steps.Length; i++)
             {
-                var step = s.Data.Mesh.Steps[i];
-                var treads = new MeshInstance3D { Name = $"Steps{i}", Mesh = InteriorNode.BuildMesh(step.Mesh, lit), MaterialOverride = lit };
-                node.AddChild(treads);
-                s.Steps[i] = (treads, step.Pitch, step.Speed / step.Pitch.Length());
+                var (k, step) = (i, s.Data.Mesh.Steps[i]);
+                s.ToDraw.Enqueue(() => s.Steps[k] = (Piece($"Steps{k}", step.Mesh, lit, lit), step.Pitch, step.Speed / (step.Turn != 0 ? Math.Abs(step.Turn) : step.Pitch.Length()), step.Turn, step.Pivot));
             }
-            if (_blinds.TryGetValue(t, out var blind)) blind.Visible = false;
+            if (_blinds.TryGetValue(t, out var blind)) s.ToDraw.Enqueue(() => blind.Visible = false);
         }
         s.Node = node;
         AddChild(node);
@@ -214,14 +266,20 @@ public partial class TerminalBuilding : Node3D
     private void Solidify(Section s)
     {
         var solid = new Node3D { Name = "Solid" };
-        if (s.Data.Mesh.Inside.Collision.Length > 0) solid.AddChild(Body("Body", s.Data.Mesh.Inside.Collision));
-        foreach (var (faces, v) in s.Data.Mesh.Moving)
+        var all = s.Data.Mesh.Inside.Collision;
+        for (int from = 0; from < all.Length; from += SolidPiece)
         {
-            var body = Body($"Escalator{_next++}", faces);
-            body.ConstantLinearVelocity = GlobalBasis * v;
-            solid.AddChild(body);
-            _stairs.Add((body, v));
+            int first = from;
+            s.ToSolidify.Enqueue(() => solid.AddChild(Body($"Body{first / SolidPiece}", all[first..Math.Min(first + SolidPiece, all.Length)])));
         }
+        foreach (var (faces, v) in s.Data.Mesh.Moving)
+            s.ToSolidify.Enqueue(() =>
+            {
+                var body = Body($"Escalator{_next++}", faces);
+                body.ConstantLinearVelocity = GlobalBasis * v;
+                solid.AddChild(body);
+                _stairs.Add((body, v));
+            });
         s.Solid = solid;
         s.Node!.AddChild(solid);
     }
@@ -229,6 +287,7 @@ public partial class TerminalBuilding : Node3D
     private void Soften(Section s)
     {
         foreach (var c in s.Solid!.GetChildren()) _stairs.RemoveAll(m => m.Body == c);
+        s.ToSolidify.Clear();
         s.Solid.QueueFree();
         s.Solid = null;
     }
@@ -236,6 +295,7 @@ public partial class TerminalBuilding : Node3D
     private void Drop(TerminalTile t, Section s)
     {
         if (s.Solid != null) Soften(s);
+        s.ToDraw.Clear();
         s.Node?.QueueFree();
         (s.Node, s.Lit, s.Data, s.Steps) = (null, null, default, []);
         if (_blinds.TryGetValue(t, out var blind)) blind.Visible = true;

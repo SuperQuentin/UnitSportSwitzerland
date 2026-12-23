@@ -600,22 +600,32 @@ public static partial class TerminalPlanner
             var ends = plan.Doors.Where(d => d.Kind is DoorKind.Gate or DoorKind.Apron).Select(d => (d.Level, At: d.At - d.Out * 0.9f))
                 .Concat(plan.Doors.Where(d => d.Kind == DoorKind.Room).Select(d => (d.Level, At: d.At - d.Out * 0.9f))).ToList();
             var walk = new TerminalWalk(plan).From(street.Level, start);
-            ends.RemoveAll(e => float.IsFinite(walk.To(e.Level, e.At)));
-            if (ends.Count == 0) return;
-            var through = new TerminalWalk(plan, soft: a => a.Kind == AnchorKind.Seat).From(street.Level, start);
-            foreach (var (level, at) in ends)
+            var shut = ends.Where(e => !float.IsFinite(walk.To(e.Level, e.At))).ToList();
+            if (shut.Count > 0)
             {
-                var way = through.Path(level, at);
+                var through = new TerminalWalk(plan, soft: a => a.Kind == AnchorKind.Seat).From(street.Level, start);
+                foreach (var (level, at) in shut) Clear(through.Path(level, at), 0.5f);
+                walk = new TerminalWalk(plan).From(street.Level, start);
+            }
+            // and those a body would brush past where the way is narrowest
+            foreach (var (level, at) in ends) Clear(walk.Path(level, at), TerminalWalk.Body);
+
+            void Clear(List<(int Level, Vector2 At)> way, float room)
+            {
                 for (int i = 1; i < way.Count; i++)
                 {
                     if (way[i].Level != way[i - 1].Level) continue;
                     var (a, b) = (way[i - 1].At, way[i].At);
-                    int n = Math.Max(1, (int)(a.DistanceTo(b) / 0.25f));
-                    for (int k = 0; k <= n; k++)
+                    var (lo, hi) = (a.Min(b) - new Vector2(6, 6), a.Max(b) + new Vector2(6, 6));
+                    plan.Anchors.RemoveAll(s =>
                     {
-                        var p = a.Lerp(b, (float)k / n);
-                        plan.Anchors.RemoveAll(s => s.Kind == AnchorKind.Seat && s.Level == way[i].Level && new Rect(-s.W / 2, -s.D / 2, s.W / 2, s.D / 2).Grow(0.5f).Holds(s.Frame.In(p)));
-                    }
+                        if (s.Kind != AnchorKind.Seat || s.Level != way[i].Level || s.At.X < lo.X || s.At.Y < lo.Y || s.At.X > hi.X || s.At.Y > hi.Y) return false;
+                        var seat = new Rect(-s.W / 2, -s.D / 2, s.W / 2, s.D / 2).Grow(room);
+                        int n = Math.Max(1, (int)(a.DistanceTo(b) / 0.2f));
+                        for (int k = 0; k <= n; k++)
+                            if (seat.Holds(s.Frame.In(a.Lerp(b, (float)k / n)))) return true;
+                        return false;
+                    });
                 }
             }
         }
@@ -628,12 +638,11 @@ public static partial class TerminalPlanner
                 Border = Border ? _in.Country.Border : BorderRule.None, PeakPassengers = _pax, Levels = _levels, Notes = _notes,
                 Zones = _zones, Doors = _doors, Links = _links, Anchors = _anchors, Gates = _gates,
             };
-            Unblock(plan);
-            if (!_mirror) return plan;
+            if (!_mirror) { Unblock(plan); return plan; }
             // back from the mirror: places flip, and what looks right looks left
             Turn T(Turn t) => new(Flip(t.Origin), -t.Yaw);
             static Rect R(Rect r) => new(-r.X1, r.Z0, -r.X0, r.Z1);
-            return new TerminalPlan
+            var seen = new TerminalPlan
             {
                 Key = plan.Key, Role = plan.Role, Frame = plan.Frame, Outline = _outline.Map(Flip), BaseY = plan.BaseY, Height = plan.Height, Border = plan.Border,
                 PeakPassengers = plan.PeakPassengers, Levels = _levels, Notes = _notes,
@@ -647,6 +656,8 @@ public static partial class TerminalPlanner
                 Anchors = _anchors.Select(a => a with { At = Flip(a.At), Yaw = -a.Yaw }).ToList(),
                 Gates = _gates,
             };
+            Unblock(seen);
+            return seen;
         }
     }
 }

@@ -177,6 +177,47 @@ public class TerminalPlanTests
         Assert.NotEmpty(why);
     }
 
+    /// <summary>A way on the plan's cells is one a body walks: it never cuts through furniture, nor brushes past it.</summary>
+    [Theory]
+    [MemberData(nameof(RealOnes))]
+    public void ABodyFitsEveryWayBetweenTheStreetAndTheGates(string name)
+    {
+        var plan = Plan(Real(name));
+        var walk = new TerminalWalk(plan, lifts: false);
+        var solids = plan.Anchors.SelectMany(a => TerminalFootprint.Solids(a).Select(r => (a, a.Frame, R: r))).ToList();
+        const float body = 0.32f;
+        var street = plan.Doors.First(d => d.Kind == DoorKind.Entrance || d.Ref == "link");
+        static Vector2 In(TerminalDoor d) => d.At - d.Out * 1.1f;
+        var ways = new List<List<(int Level, Vector2 At)>>();
+        var there = walk.From(street.Level, In(street));
+        foreach (var g in plan.Gates.Select(g => plan.Doors[g.Door]))
+        {
+            ways.Add(there.Path(g.Level, In(g)));
+            ways.Add(walk.From(g.Level, In(g)).Path(street.Level, In(street)));
+        }
+        // (each leg once: the ways share most of theirs)
+        var done = new HashSet<(Vector2, Vector2)>();
+        foreach (var way in ways)
+            for (int i = 1; i < way.Count; i++)
+            {
+                if (!done.Add((way[i - 1].At, way[i].At))) continue;
+                if (way[i].Level != way[i - 1].Level) continue;
+                var (a, b) = (way[i - 1].At, way[i].At);
+                int n = Math.Max(1, (int)(a.DistanceTo(b) / 0.1f));
+                for (int s = 0; s <= n; s++)
+                {
+                    var p = a.Lerp(b, (float)s / n);
+                    foreach (var (thing, f, r) in solids)
+                    {
+                        if (thing.Level != way[i].Level) continue;
+                        var q = f.In(p);
+                        float dx = Math.Max(0, Math.Max(r.X0 - q.X, q.X - r.X1)), dz = Math.Max(0, Math.Max(r.Z0 - q.Y, q.Y - r.Z1));
+                        if (dx * dx + dz * dz < body * body - 1e-3f) Assert.Fail($"{name}: {thing.Kind} {thing.Ref} at {thing.At} is brushed at {p}");
+                    }
+                }
+            }
+    }
+
     [Fact]
     public void LongPiersHaveTravelatorsBothWays()
     {
@@ -210,5 +251,50 @@ public class TerminalPlanTests
         Assert.True(low && high);
         // and again the same a period later
         Assert.InRange(TerminalMotion.Lift(12345.6 + period, rise, 2).Y - TerminalMotion.Lift(12345.6, rise, 2).Y, -0.01f, 0.01f);
+    }
+
+    /// <summary>
+    /// A Linux server and a Windows client plan the same terminal, to the last bit: these numbers are the same on both (made on
+    /// Windows, checked on Ubuntu with <c>tools/TerminalPlans</c>, which prints them). A change of the planner changes them:
+    /// take the new ones from that tool, on both. A difference between two machines is a bug (<see cref="PlanMath"/>).
+    /// </summary>
+    [Theory]
+    [InlineData("yxu", 0x755dcc26d39bfd8c)]
+    [InlineData("gva-east", 0x6a5401569e861381)]
+    [InlineData("gva-sat30", 0xb0c2b405d819b4fd)]
+    [InlineData("zrh-asc", 0x2d6f92a475b37aa9)]
+    [InlineData("zrh-e", 0x3be1b9fc8ed66e5d)]
+    public void EveryMachineMakesTheSamePlan(string name, ulong fingerprint)
+    {
+        ulong is_ = Plan(Real(name)).Fingerprint();
+        Assert.True(is_ == fingerprint, $"{name}: {is_:x16}");
+    }
+
+    [Fact]
+    public void ItsAnglesAreItsOwn()
+    {
+        for (float a = -12; a < 12; a += 0.0137f)
+        {
+            Assert.Equal(MathF.Sin(a), PlanMath.Sin(a), 1e-6f);
+            Assert.Equal(MathF.Cos(a), PlanMath.Cos(a), 1e-6f);
+            Assert.Equal(Math.Atan2(MathF.Sin(a), MathF.Cos(a)), PlanMath.Atan2(MathF.Sin(a), MathF.Cos(a)), 1e-6);
+            Assert.Equal(1, PlanMath.Exp(a) / MathF.Exp(a), 1e-6f);
+        }
+        // the platform's own may differ in the last bit from machine to machine
+        var library = new System.Text.RegularExpressions.Regex(@"\b(Math|MathF|Mathf)\.(Sin|Cos|Tan|Asin|Acos|Atan|Atan2|SinCos|Exp|Pow|Log\w*|Cbrt)\(|\.Rotated\(|\.Angle(To)?\(|GetHashCode\(");
+        string folder = Path.Combine(RepoRoot(), "src", "Airports", "Terminal");
+        foreach (string file in Directory.GetFiles(folder, "*.cs").Append(Path.Combine(RepoRoot(), "src", "Interiors", "RoomShapes.cs")))
+        {
+            int n = 0;
+            foreach (string line in File.ReadLines(file))
+                Assert.False(++n > 0 && library.IsMatch(line), $"{Path.GetFileName(file)}:{n} uses the platform's maths library: PlanMath instead");
+        }
+    }
+
+    private static string RepoRoot()
+    {
+        var at = new DirectoryInfo(AppContext.BaseDirectory);
+        while (at != null && !File.Exists(Path.Combine(at.FullName, "project.godot"))) at = at.Parent;
+        return at!.FullName;
     }
 }
