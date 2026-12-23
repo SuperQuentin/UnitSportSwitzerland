@@ -18,6 +18,7 @@ import psutil
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.dont_write_bytecode = True
+from claude_hook import launch  # noqa: E402
 from gaming_guard import DEFAULTS, Policy, Proc, split_cap  # noqa: E402
 
 fails = 0
@@ -77,6 +78,42 @@ def rules():
           and split_cap(1000, [900, 900]) == [900, 900])
 
 
+def hook_reads():
+    """what claude_hook.py takes for a launch, and what only talks about one"""
+    repo = os.path.dirname(os.path.dirname(HERE))
+    heavy = [
+        ("godot", '"C:/x y/Godot_v4.7.2-stable_mono_win64_console.exe" --headless --path . -- --server'),
+        ("godot", 'cd src && timeout -k 5 60 $GODOT --path . > log 2>&1 &'),
+        ("godot", 'APPDATA=/e/x "${GODOT}" --headless'),
+        ("godot", "tools/test.sh quick"),
+        ("godot", "nice -n 10 timeout 60 bash tools/busnetcheck.sh"),
+        ("godot", "for i in 1 2; do bash tools/busnetcheck.sh; done"),
+        ("godot", "git pull\nbash -c 'cd . && tools/test.sh net'"),
+        ("build", "dotnet build UnitSportSwitzerland.csproj | tail -3"),
+    ]
+    light = ["grep -rn 'godot --headless' docs", "git commit -m 'run $GODOT; tools/test.sh quick'", "tools/test.sh stop",
+             "cat tools/test.sh", "cat > a.sh <<'E'\n$GODOT --path .\nE\nls", "godot-ai attach", "$GODOT --version", "dotnet --version",
+             "echo unbalanced \"", "ls | grep godot", "python tools/gaming-guard/gaming_guard.py status"]
+    for kind, c in heavy:
+        try:
+            got = launch(c, repo)
+        except ValueError as e:
+            got = e
+        check(f"hook: a launch: {c[:60]!r}", got and got[0] == kind, got)
+    for c in light:
+        try:
+            got = launch(c, repo)
+        except ValueError:
+            got = None   # as in the hook: unreadable goes through
+        check(f"hook: not a launch: {c[:60]!r}", got is None, got)
+    for c in ['& "C:\\x y\\Godot_v4_console.exe" --path .', "$p = Start-Process -FilePath godot.exe -ArgumentList '--path .' -PassThru",
+              "$env:APPDATA = 'E:\\x'; & $godot --headless"]:
+        got = launch(c, repo, True)
+        check(f"hook: a PowerShell launch: {c[:60]!r}", got and got[0] == "godot", got)
+    got = launch("cd /e/wt/a && $GODOT --path ../b", repo)
+    check("hook: the folder a launch is for", os.path.normpath(got[1]) == os.path.normpath("e:/wt/b"), got)
+
+
 FAKE = r"""
 import os, sys, time
 grow, held = sys.argv[2], [bytearray(int(sys.argv[1]) << 20)]
@@ -133,6 +170,14 @@ class Sandbox:
         except OSError:
             return {}
 
+    def hook(self, wt, command):
+        """the reason claude_hook.py refuses the command with, "" when it goes through"""
+        call = {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": os.path.join(self.dir, wt)}
+        out = subprocess.run([sys.executable, os.path.join(HERE, "claude_hook.py")], input=json.dumps(call), env=self.env,
+                             capture_output=True, text=True)
+        check("the hook itself never fails", out.returncode == 0 and not out.stderr, out)
+        return json.loads(out.stdout)["hookSpecificOutput"]["permissionDecisionReason"] if out.stdout else ""
+
     def bash(self, wt, code, **env):
         guard = os.path.join(os.path.dirname(HERE), "lib", "guard.sh").replace("\\", "/")
         bash = next(b for b in (r"C:\Program Files\Git\bin\bash.exe", shutil.which("bash")) if b and os.path.exists(b))
@@ -166,6 +211,7 @@ def live():
         time.sleep(3)
         check("no game: everything runs", a.is_running() and b.is_running() and tool.is_running())
         normal = a.nice()
+        check("hook: no game, nothing refused", not box.hook("wt2", "$GODOT --path ."))
 
         game = box.start(box.game_exe, 200, extra=())
         check("the game is seen, the second worktree's Godot stopped", until(lambda: b.poll() is not None)
@@ -178,6 +224,10 @@ def live():
             got = int(f.read())
         check(f"the kernel refuses memory over the cap (got {got} MB of 1500, cap 1000 MB)", got < 900 and tool.poll() is None)
 
+        said = box.hook("wt2", "$GODOT --path .")
+        check("hook: a game, another worktree's launch refused, saying why", "playing" in said and "wt1" in said, said)
+        check("hook: the same worktree's goes through, and so do builds",
+              not box.hook("wt1", "$GODOT --path .") and not box.hook("wt2", "dotnet build"))
         g = box.godot.replace("\\", "/")
         run = f"guard_run 60 log.txt '{g}' '{box.script}' 20 - --headless; echo code $?"
         no = box.bash("wt2", run, GUARD_GAME_WAIT="3")
@@ -189,6 +239,8 @@ def live():
         box.free(4000)
         check("tight: the instances go one by one, no room", until(lambda: a.poll() is not None and box.state()["running"] == "0")
               and box.state()["room"] == "0" and tool.status() != "stopped", box.state())
+        check("hook: RAM short, launches and builds refused everywhere",
+              box.hook("wt1", "$GODOT --path .") and box.hook("wt2", "dotnet build") and not box.hook("wt1", "git status"))
         out = yes.communicate(timeout=30)[0]
         check("guard.sh: a stopped run is a 137, not a failure", "code 137" in out and "gaming guard" in out, out)
         box.free(2000)
@@ -219,6 +271,7 @@ def live():
 
 
 rules()
+hook_reads()
 if sys.platform == "win32":
     live()
 print("RESULT: " + ("ok" if not fails else "FAILED"))
