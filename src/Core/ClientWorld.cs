@@ -1236,10 +1236,11 @@ public partial class ClientWorld : Node3D, IOriginContainer
                     TilesStatus = () => EarthStatus,
                 };
             }),
-            new(() => ShotRunner.ParseQueueArg() != null, ToolAnchor.Own, _ =>
+            // --oldphoto (#2639): a queue of one, from an old photo's stand
+            new(() => ShotRunner.ParseQueueArg() != null || OldPhotoShot.Requested != null, ToolAnchor.Own, _ =>
             {
                 FreeSpectator();
-                var runner = ShotRunner.ForQueue(_spectator!, ShotRunner.ParseQueueArg()!, _worldOrigin);
+                var runner = ShotRunner.ForQueue(_spectator!, ShotRunner.ParseQueueArg() ?? OldPhotoShot.Queue(OldPhotoShot.Requested!, _worldOrigin!), _worldOrigin);
                 runner.GroundHeight = at => Ground is { } gr && gr.TryGetSurface(at, out float h) ? h : null;
                 runner.TilesComplete = at => _earth != null ? EarthIdle : (chunks.SettledNear(at, 3) && chunks.CompleteNear(at, 3));
                 runner.TilesStatus = () => EarthStatus;

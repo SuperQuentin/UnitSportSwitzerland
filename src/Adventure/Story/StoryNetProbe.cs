@@ -1,5 +1,6 @@
 using System.Threading.Tasks;
 using Godot;
+using UnitSport.Adventure.Rewards;
 using UnitSport.Core;
 using UnitSport.Items;
 using UnitSport.Player;
@@ -20,7 +21,8 @@ namespace UnitSport.Adventure.Story;
 /// <item>Tom hosts Arrival, Lea joins: she is past it, so "helped" (CHF 60), her story unchanged; the cutscene (#2622) starts at the same moment for both,
 /// Lea skips it, and the mission waits for Tom to see it.</item>
 /// <item>Lea sets the clock to 21:30 (admin); Night walk is next for both: Tom walks in, Lea joins, both on the same mission:
-/// full credit for Lea (done, CHF 30); her next is Drive.</item>
+/// the old photo (#2639) refused to Tom from the wrong place, framing and lens, taken from Lea, the helper; full credit for
+/// Lea (done, CHF 30); her next is Drive.</item>
 /// </list>
 /// </summary>
 public partial class StoryNetProbe : ChatProbe
@@ -158,10 +160,31 @@ public partial class StoryNetProbe : ChatProbe
         Expect(await Until(() => Story.Shown.TryGetValue("story-test-3/sepp", out var s) && s.Moves > seppMoves + 2, 15),
             "the server walks Sepp after Tom: his moves reach Lea");
         await GoTo(StoryTestChain.D(_e0, _n0), 0, 5);
-        Expect(await Until(() => Q.Done.ContainsKey(StoryTestChain.Night), 20), "full credit: Night walk done for Lea too");
+        // the old photo: Tom's wrong shots are refused, hers, the helper's, is the one that counts
+        var old = StoryTestChain.Photo(_e0, _n0);
+        Expect(await Until(() => Story.WantedPhoto?.Id == old.Id, 25), "helping, the old photo is asked of her too");
+        Expect(await Heard("FOLLOW", "photo-refused", 40), "Tom's shots were refused");
+        await GoTo(new AreaTarget("the stand", old.StandE, old.StandN, 1), 1, 1);
+        double asked = RealClock.Now;
+        var said = await Judged(old, old.Heading + 2, old.Fov);
+        Expect(said == PhotoVerdict.Taken, $"on the stand, lined up: the server takes it ({said})");
+        Expect(await Until(() => Q.Done.ContainsKey(StoryTestChain.Night), 30), "full credit: Night walk done for Lea too");
+        Expect(RealClock.Now - asked > PairReveal.Seconds - 1, $"after her then and now ({RealClock.Now - asked:F1} s)");
         Expect(await Until(() => Bank.Instance?.Balance >= balance + 30, 10), "with its CHF 30");
         Expect(await Until(() => Story.Next?.Mission.Id == StoryTestChain.Drive || Q.Active.ContainsKey(StoryTestChain.Drive), 10),
             "her next is Drive (standing at its start, it may have started)");
+    }
+
+    /// <summary>Asks the server about a shot of the old photo and waits for its word.</summary>
+    private async Task<PhotoVerdict?> Judged(OldPhoto photo, float yaw, float fov)
+    {
+        PhotoVerdict? said = null;
+        void Hear(OldPhoto p, PhotoVerdict v) => said = v;
+        Story.RephotoJudged += Hear;
+        Story.AskRephoto(photo.Id, yaw, photo.Pitch, fov);
+        await Until(() => said != null, 15);
+        Story.RephotoJudged -= Hear;
+        return said;
     }
 
     private bool _watchedTom;
@@ -275,7 +298,21 @@ public partial class StoryNetProbe : ChatProbe
         await GoTo(StoryTestChain.D(_e0, _n0));
         Say("at-d");
         Expect(await StoryTalkDriver.Play(this), "Sepp's talk at D");
-        Expect(await Until(() => Q.Done.ContainsKey(StoryTestChain.Night), 20), "Sepp walked to D by the server, the talk: Night walk done");
+        // the old photo (#2639): the server judges from where it has him, whatever his client says
+        var old = StoryTestChain.Photo(_e0, _n0);
+        Expect(await Until(() => Q.Active.TryGetValue(StoryTestChain.Night, out var s) && s.Step == 2 && Story.WantedPhoto?.Id == old.Id, 20), "Sepp walked to D by the server, the talk: the old photo is asked for");
+        await GoTo(new AreaTarget("off the stand", old.StandE + 40, old.StandN, 1));
+        var said = await Judged(old, old.Heading, old.Fov);
+        Expect(said == PhotoVerdict.NotThere, $"the right framing 40 m off the stand: the server refuses it ({said})");
+        await GoTo(new AreaTarget("the stand", old.StandE, old.StandN, 1));
+        said = await Judged(old, old.Heading + 30, old.Fov);
+        Expect(said == PhotoVerdict.OffTarget, $"on the stand, looking beside it: refused ({said})");
+        said = await Judged(old, old.Heading, OldPhoto.FovOf(1));
+        Expect(said == PhotoVerdict.OffZoom, $"with another lens: refused ({said})");
+        await Until(() => false, 1);
+        Expect(Q.Active[StoryTestChain.Night].Step == 2, "the step waits");
+        Say("photo-refused");
+        Expect(await Until(() => Q.Done.ContainsKey(StoryTestChain.Night), 40), "Lea's shot counts for him: Night walk done");
     }
 
     private static bool Has(string key) => Story.Shown.ContainsKey(key);

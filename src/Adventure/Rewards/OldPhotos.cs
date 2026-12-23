@@ -65,6 +65,12 @@ public static class OldPhotos
 {
     public static readonly OldPhoto[] All =
     [
+        // the edge of the summit plateau, a few metres north of the top: nothing in front, the ice from its bend to Konkordia
+        new("bettmerhorn-1957", "The Aletsch from the Bettmerhorn", 1957, 2649326, 1140558, 341, -8, 1, 2648549, 1143455, 2195, "the Great Aletsch Glacier")
+        {
+            Caption = "\"Papa says the ice has always been here.\"",
+            Hunt = (30, -45),
+        },
     ];
 
     /// <summary>The checks' photos (<c>--story-test</c>); empty for players.</summary>

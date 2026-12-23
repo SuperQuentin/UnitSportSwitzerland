@@ -1276,6 +1276,12 @@ src/Adventure/Quests/QuestEngine quick --storycheck --world fixture --chunks fix
 src/Ui/QuestTracker      quick  --storycheck --world fixture --chunks fixture:flat --systems ui,physics,adventure
 src/Core/ClientWorld.Story quick --storycheck --world fixture --chunks fixture:flat --systems ui,physics,adventure
 src/Adventure/Story/     net    tools/storynetcheck.sh
+# #2639: the old photos: the ghost and then/now on the phone, the server's judge
+src/Adventure/Rewards/OldPhotos quick --storycheck --world fixture --chunks fixture:flat --systems ui,physics,adventure
+src/Phone/PhoneController.Rephoto quick --storycheck --world fixture --chunks fixture:flat --systems ui,physics,adventure
+src/Phone/PhoneScreens.Pair quick --storycheck --world fixture --chunks fixture:flat --systems ui,physics,adventure
+src/Phone/RephotoGhost   quick  --storycheck --world fixture --chunks fixture:flat --systems ui,physics,adventure
+src/Adventure/Rewards/OldPhotos net tools/storynetcheck.sh
 # #2622: the shot camera is the cutscenes' and the trailer studio's
 src/Cinema/              quick  --storycheck --world fixture --chunks fixture:flat --systems ui,physics,adventure
 src/Cinema/              full   tools/trailer.sh stills 2,3,9

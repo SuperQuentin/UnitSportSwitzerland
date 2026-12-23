@@ -15,7 +15,7 @@ namespace UnitSport.Adventure.Story;
 /// and its own end; the pause menu over it); the rewards and the
 /// phone's call. Lost and found: leaving its area ends the attempt (the warning, then the marker back); again, the choice
 /// "forget" on the panel skips the talk for the credits; the chain at its ending, then "Start the story anyway". Night walk waits for
-/// 21:00; the escort, the talk; Drive's ride. Phasing (#2483): the actors this player was sent and drawn on each step (Edith
+/// 21:00; the escort, the talk, the old photo taken again (#2639, StoryCheck.Photo.cs); Drive's ride. Phasing (#2483): the actors this player was sent and drawn on each step (Edith
 /// waiting, the circling helicopter, Corinne and the tin at C, Sepp walked to D by the server), gone when their step range or
 /// the attempt ends. The save file holds the flags. Progress in <c>test_output/storycheck</c>; windowed it saves
 /// <c>test_output/story_*.png</c> (the tracker and compass at the next point, the map).
@@ -213,11 +213,11 @@ public partial class StoryCheck : ChatProbe
         Expect(!panel.IsOpen, "a second one passes over the talk");
         Expect(Input.IsActionPressed(PlayerInput.Jump) && !PlayerInput.Held(PlayerInput.Jump), "a key still down at its end does not make the body jump");
         Input.ActionRelease(PlayerInput.Jump);
-        Expect(await Until(() => Q.Done.ContainsKey(StoryTestChain.Night), 15),
-            "Sepp walked to D by the server, the talk there");
+        await TakeOldPhoto(e0, n0);
         Expect(sepp is { } at && Svc.Quests.Locate(d) is (var de, var dn, var dr)
             && at.HorizontalDistanceTo(GlobalPos.FromLv95(de, dn, 0)) < dr + StoryRules.SlackM,
             $"his server place was at D ({sepp?.Lv95})");
+        await GoTo(d);
         Expect(await Until(() => Q.Active.ContainsKey(StoryTestChain.Drive), 5), "standing at D, Drive starts");
         Story.RideOf = _ => "car/Test";
         Expect(await Until(() => Q.Done.ContainsKey(StoryTestChain.Drive), 5), "in a car: the ride, and the chain is done");
