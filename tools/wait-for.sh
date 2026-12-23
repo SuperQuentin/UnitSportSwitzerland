@@ -2,7 +2,8 @@
 # Waits for a run to end by watching its log, instead of sleeping a fixed time (docs/notes/general/agent-waits.md).
 #   tools/wait-for.sh [-t seconds] [-p pid] <log> [regex]
 # Returns as soon as <log> (which may not exist yet) has a line matching the extended regex, by default one of the
-# project's end lines: "RESULT:" (a check), "[test] results:" (tools/test.sh), "exit N" (at a line's start).
+# project's end lines: "RESULT:" (a check), "[test] results:" (tools/test.sh), "exit N" (at a line's start), or the
+# guard's word that it killed the run (timeout, RAM).
 # A log left by an earlier run matches at once: give each run a new log, or delete the old one first.
 #   exit 0    matched: the last matching line is printed
 #   exit 3    -p: that process ended without a match (in Git Bash the shell's own PID, $!, not a Windows one)
@@ -19,10 +20,16 @@ done
 shift $((OPTIND - 1))
 [ $# -ge 1 ] || { echo "usage: tools/wait-for.sh [-t seconds] [-p pid] <log> [regex]" >&2; exit 2; }
 log=$1
-re=${2:-'RESULT:|^\[test\] results:|^exit '}
+re=${2:-}
+end_re='RESULT:|^exit |^\[guard\] (timeout after|only .*killing|PID .*killing|stopped by the gaming guard)'
 
-matched() { [ -f "$log" ] && grep -qaE -e "$re" "$log"; }
-done_ok() { grep -aE -e "$re" "$log" | tail -n 1; exit 0; }
+# tools/test.sh runs a check the guard killed again: only its own last line is its end
+matched() {
+  [ -f "$log" ] || return 1
+  if [ -z "$re" ]; then grep -qa '^\[test\] ' "$log" && use='^\[test\] results:' || use=$end_re; else use=$re; fi
+  grep -qaE -e "$use" "$log"
+}
+done_ok() { grep -aE -e "$use" "$log" | tail -n 1; exit 0; }
 give_up() { # code, why
   echo "[wait-for] $2: $log"
   if [ -f "$log" ]; then tail -n 15 "$log"; else echo "[wait-for] no such file yet"; fi

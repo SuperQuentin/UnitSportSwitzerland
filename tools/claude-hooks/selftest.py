@@ -79,6 +79,13 @@ with tempfile.TemporaryDirectory() as tmp:
     check("wait-for 3", r.returncode == 3 and "x: PASS" in r.stdout)
     r = shell('bash tools/wait-for.sh -t 1 "$1"', log)
     check("wait-for 124", r.returncode == 124 and "x: PASS" in r.stdout)
+    # a check the guard killed has ended; in a test.sh log the check runs again, so only its own last line is the end
+    killed = "[guard] only 1058 MB free (floor 1500 MB): killing PID 1342 and its children\n"
+    for before, code in (("", 0), ("[test] shared C# compiler false\n", 124)):
+        with open(log, "w", encoding="utf-8") as f:
+            f.write(before + killed)
+        r = shell('bash tools/wait-for.sh -t 1 "$1"', log)
+        check(f"wait-for killed {code}", r.returncode == code)
 
 print(f"[claudehooks] RESULT: {'FAILED (' + str(len(failed)) + ')' if failed else 'ok'}")
 sys.exit(1 if failed else 0)
