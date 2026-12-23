@@ -389,6 +389,7 @@ public partial class AirlinerRig : Node3D
             if (_gearR != null) _gearR.Rotation = new Vector3(0, 0, stow * _stowR);
         }
         if (_gearNose != null) _gearNose.Rotation = new Vector3(stow * _stowNose, 0, 0);
+        ShowFleetGear();
         if (_kneelDoor >= 0 && _gearNose != null) _gearNose.Position = _noseDown + Vector3.Up * kneel;
 
         _fanSpin = Mathf.Wrap(_fanSpin + look.Spool * 30f * dt, 0f, Mathf.Tau);
