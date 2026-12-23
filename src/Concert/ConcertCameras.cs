@@ -592,6 +592,35 @@ public partial class ConcertCameras : Node3D
         return ShotPicker.IsSingerLed(map.SongShare, map.Share(t0, t0 + 8 * spb));
     }
 
+    /// <summary>
+    /// The director's picks over a whole song, a cut at a time with no camera moved (<c>--concertstagecheck --stagetally</c>): how often each rig, framing and
+    /// technique is taken.
+    /// </summary>
+    internal List<(Shot Shot, Technique How)> Tally(CdInfo song)
+    {
+        var picks = new List<(Shot, Technique)>();
+        var map = VocalMaps.For(song);
+        uint seed = (uint)_plan.Event.Seed;
+        (int Cut, int Bars) last = (int.MinValue, 0);
+        for (double t = song.BeatOffset; t < song.Duration; t += 60.0 / song.Bpm)
+        {
+            float beat = (float)((t - song.BeatOffset) * song.Bpm / 60.0 - (song.Analysis?.Downbeat ?? 0));
+            var section = CdAnalysisRuntime.SectionAt(song, t, out _) switch
+            {
+                SectionKind.Calm => ShowSection.Calm, SectionKind.Peak => ShowSection.Peak, SectionKind.Chorus => ShowSection.Chorus, _ => ShowSection.Groove,
+            };
+            var feel = SongMoodReader.SectionFeel(song, t);
+            bool led = Led(map, song, t, beat, 0f);
+            int bars = ShotPicker.Bars(section, feel, led);
+            int cut = (int)MathF.Floor(beat / 4f / bars);
+            if ((cut, bars) == last) continue;
+            last = (cut, bars);
+            var shot = ShotPicker.Pick(cut, seed, section, led, feel, 0f, _shotRigs);
+            picks.Add((shot, ShotGrammar.Pick(cut, seed, section, feel, shot.Kind, _traits[Math.Clamp(shot.Cam, 0, _rigs.Count - 1)], bars * 4f)));
+        }
+        return picks;
+    }
+
     /// <summary>Where a shot looks and how tall a view it keeps there, <paramref name="progress"/> 0..1 through its cut: a slow drift to one side and a slow push in.</summary>
     private Vector3 Subject(in Shot s, float progress, out float view)
     {

@@ -103,6 +103,7 @@ public partial class ConcertStageProbe : Node
         CdLibrary.Instance?.AddForCheck(_cd!);
         _begin = Net.ClockSync.ServerNow;
         var me = _me;
+        if (CmdArgs.Has("--stagetally")) { await Wait(1.0); TallyRun(_rig.Cameras); Finish(); return; }
         if (CmdArgs.Has("--stagereal")) { await RealRun(plan); Finish(); return; }
         if (CmdArgs.Has("--stagecost")) { await CostRun(plan); await AllocRun(); Finish(); return; }
         // no stand-in music (#2501): the player hears the concert's own PA, as in a game (the first pictures were taken with a stand-in and hid a missing microphone)
@@ -141,6 +142,22 @@ public partial class ConcertStageProbe : Node
         if (_cd == null) return false;
         Log($"CD {_cd.Id} \"{_cd.Title}\", sung window {F((float)_t0, 1)}..{F((float)(_t0 + _span), 1)} s (share {F((float)bestShare)}), mood {SongMoodReader.At(_cd, _t0 + 5).Feel}, {F(_cd.Bpm, 0)} bpm");
         return true;
+    }
+
+    /// <summary><c>--stagetally</c>: the director's rigs, framings and techniques over the whole song.</summary>
+    private void TallyRun(ConcertCameras cams)
+    {
+        var picks = cams.Tally(_cd!);
+        static string Counts(IEnumerable<string> of) => string.Join(", ", of.GroupBy(x => x).OrderByDescending(g => g.Count()).ThenBy(g => g.Key).Select(g => $"{g.Key} {g.Count()}"));
+        Log($"tally: {picks.Count} cuts over the song");
+        Log($"  rigs: {Counts(picks.Select(p => CameraRig.Names[p.Shot.Cam]))}");
+        Log($"  framings: {Counts(picks.Select(p => p.Shot.Kind.ToString()))}");
+        Log($"  techniques: {Counts(picks.Select(p => p.How.ToString()))}");
+        foreach (var kind in new[] { ShotKind.Face, ShotKind.Bust, ShotKind.Full })
+        {
+            Log($"  {kind}: {Counts(picks.Where(p => p.Shot.Kind == kind).Select(p => CameraRig.Names[p.Shot.Cam]))}");
+            Log($"  {kind} techniques: {Counts(picks.Where(p => p.Shot.Kind == kind).Select(p => p.How.ToString()))}");
+        }
     }
 
     // ---- the director over a sung section ----------------------------------------------------------
