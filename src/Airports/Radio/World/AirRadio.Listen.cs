@@ -27,7 +27,9 @@ public partial class AirRadio
         public required RadioLine[] Lines { get; init; }
         public required double[] Times { get; init; }
         public Task<float[]>? Sound;
-        public double Into(double clock) => (clock - Call.Start) / Call.Rate;
+        /// <summary>Since it is being heard, by the real clock: a change of the flights' clock's speed does not tear it.</summary>
+        public double From = double.NaN;
+        public double Into(double clock) => double.IsNaN(From) ? (clock - Call.Start) / Call.Rate : RealClock.Now - From;
         public double Seconds => Times[^1];
     }
 
@@ -259,8 +261,7 @@ public partial class AirRadio
         if (_now is { } on)
         {
             double into = on.Into(t);
-            // over, or the clock was set
-            if (into >= on.Seconds + 0.1 || into < -5) Over(on);
+            if (into >= on.Seconds + 0.1) Over(on);
             else Follow(on, into);
         }
         if (_now == null || _chosen == null && _seat != Seat.Tower && _now.Call.Number != _number) Pick(t);
@@ -282,6 +283,7 @@ public partial class AirRadio
         if (best == null) return;
         if (_now != null) Stop();
         (_now, _line) = (best, -1);
+        best.From = RealClock.Now - best.Into(t);
         if (_seat != Seat.Tower && best.Call.Number == _number) { _own = best.Call.Channel; _lastOwn = best.Call.Kind; Texts(); }
         Follow(best, best.Into(t));
     }

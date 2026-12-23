@@ -19,7 +19,8 @@ public partial class AirRadioPanel(AirRadio radio) : CanvasLayer
 
     public AirRadioPanel() : this(null!) { }
 
-    public bool IsOpen => _root is { Visible: true };
+    private bool _open;
+    public bool IsOpen => _open;
 
     public override void _Ready()
     {
@@ -76,7 +77,7 @@ public partial class AirRadioPanel(AirRadio radio) : CanvasLayer
         var close = UiKit.Button("Close", minWidth: Wide);
         close.Pressed += Close;
         _list.AddChild(close);
-        _root.Visible = true;
+        _open = _root.Visible = true;
         UiMotion.Open(_box);
         UiFocus.Set(this, true);
         MouseCapture.Mode = Input.MouseModeEnum.Visible;
@@ -86,7 +87,10 @@ public partial class AirRadioPanel(AirRadio radio) : CanvasLayer
     public void Close()
     {
         if (!IsOpen) return;
-        _root.Visible = false;
+        // no more input from here on: the closing is only to look at
+        _open = false;
+        foreach (var c in _list.GetChildren()) if (c is Button b) { b.Disabled = true; b.ReleaseFocus(); }
+        UiMotion.Close(_box, () => { if (!_open) _root.Visible = false; });
         UiFocus.Set(this, false);
         MouseCapture.Capture();
     }

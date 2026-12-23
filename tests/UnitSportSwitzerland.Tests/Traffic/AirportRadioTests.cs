@@ -143,6 +143,21 @@ public class AirportRadioTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void A_clock_that_slows_down_does_not_hold_the_frequency()
+    {
+        var desk = new RadioDesk(Big);
+        TrafficEvent Land(int n, DateTime at) => new(at, TrafficEventKind.ClearedToLand, n, "", $"SWR{n}", "22", "", "", "");
+        desk.Hear(Land(1, At(9)), (220, 4), c => c);
+        Assert.NotNull(desk.Next(At(9), 8));
+        // at eight times the speed it holds the frequency for minutes of the clock; back at one, for its own dozen seconds
+        desk.Hear(Land(2, At(9)), (220, 4), c => c);
+        Assert.Null(desk.Next(At(9).AddSeconds(1), 1));
+        var next = desk.Next(At(9).AddSeconds(29), 1);
+        Assert.NotNull(next);
+        Assert.Equal(1, next.Rate);
+    }
+
+    [Fact]
     public void A_call_comes_out_of_the_wire_as_it_went_in()
     {
         var c = new RadioCall(RadioChannel.Tower, RadioKind.Land, 1.8e9 + 0.25, 8, 412, "Swiss 23K", true, "22", "B32", "C A3", "Zürich", "A1", 220, 8);

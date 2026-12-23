@@ -99,6 +99,8 @@ public sealed class RadioDesk(RadioStation station)
         }
     }
 
+    private double _rate = 1;
+
     /// <summary>The frequency an aircraft listens to as far as the desk has sent it.</summary>
     private RadioChannel On(int aircraft) => _on.GetValueOrDefault(aircraft, RadioChannel.Ground);
 
@@ -109,6 +111,13 @@ public sealed class RadioDesk(RadioStation station)
     public RadioCall? Next(DateTime now, double rate)
     {
         rate = Math.Max(rate, 0.1);
+        if (rate != _rate)
+        {
+            // the clock goes at another speed: what is being said takes as long as before, and so more or less of the clock
+            for (int i = 0; i < _free.Length; i++) _free[i] = Rescaled(_free[i]);
+            foreach (int n in new List<int>(_busy.Keys)) _busy[n] = Rescaled(_busy[n]);
+            _rate = rate;
+        }
         for (int i = _waiting.Count - 1; i >= 0; i--)
             if ((now - _waiting[i].At).TotalSeconds > _waiting[i].Patience * Math.Max(1, rate)) { _waiting.RemoveAt(i); Dropped++; }
         int best = -1;
@@ -139,5 +148,7 @@ public sealed class RadioDesk(RadioStation station)
         }
         Said++;
         return call;
+
+        DateTime Rescaled(DateTime until) => until <= now ? until : now + (until - now) * (rate / _rate);
     }
 }

@@ -1,5 +1,6 @@
 using Godot;
 using UnitSport.Airports.Airfield;
+using UnitSport.Airports.Flights;
 using UnitSport.Airports.Traffic;
 using UnitSport.Avatar;
 using UnitSport.Core;
@@ -25,7 +26,7 @@ public partial class AirRadioCheck : Node
 
     private readonly string _role;
     private readonly Func<FootPlayer?> _local;
-    private bool _done, _on, _shooting;
+    private bool _done, _on, _shooting, _told, _panelSeen;
     private double _wait, _pressed, _stageAt, _nextTry;
     private int _stage, _calls, _pictures;
     private string _dir = "";
@@ -79,13 +80,19 @@ public partial class AirRadioCheck : Node
         }
         if (_role == "server") return;
         if (_role == "shots") AirTrafficCheck.OnFoot(_local(), _wait, ref _pressed);
-        var field = air.Fields.FirstOrDefault(f => f.Epoch > 0 && f.Craft.Count > 0);
+        var field = air.Fields.FirstOrDefault(f => f.Epoch > 0);
         if (_local() is not { Placed: true } me || field == null)
         {
             if (_stage == 0 && _wait > 500) Finish(false, $"no airport with aircraft after {_wait:0} s: {air.Fields.Count} known, player {_local() != null}");
             if (_stage == 0) return;
             if (_local() == null || field == null) return;
             me = _local()!;
+        }
+        if (!_told && field != null && AirportFlights.Book(field.Code) is { } book)
+        {
+            _told = true;
+            var now = AirTraffic.At(AirTraffic.Clock);
+            Log($"flights: {string.Join(", ", book.Between(now.AddMinutes(-30), now.AddMinutes(150)).Where(x => x.Stand != null).OrderBy(x => x.Blocks).Select(x => $"{x.Blocks:HH:mm} {x.Direction} {x.Callsign}"))} UTC");
         }
         Notice(radio);
         double since = _wait - _stageAt;
@@ -117,6 +124,7 @@ public partial class AirRadioCheck : Node
             case 0:
                 if (TowerCabs.Door(f.Code) is not { } door) { if (_wait > 500) Finish(false, $"no tower stands at {f.Code}"); return; }
                 me.PlaceAt(door.At + Vector3.Up * 0.3f, door.Yaw);
+                if (Shots) Key(PlayerInput.Holster);   // hands free, for the pictures
                 Go(1, $"at the tower's door");
                 break;
             case 1:
@@ -141,7 +149,7 @@ public partial class AirRadioCheck : Node
                 if (Shots && radio.On is { } c && f.Craft.TryGetValue(c.Number, out var craft) && craft.Position != default)
                 {
                     // the words with who they are about, once each
-                    if (c.Kind is RadioKind.Land or RadioKind.TakeOff or RadioKind.Taxi or RadioKind.StartPush or RadioKind.TaxiIn) Look(me, craft.Position);
+                    if (c.Kind is RadioKind.Land or RadioKind.LineUp or RadioKind.TakeOff or RadioKind.Taxi or RadioKind.StartPush or RadioKind.TaxiIn) Look(me, craft.Position);
                     string name = $"tower-{c.Kind}".ToLowerInvariant();
                     if (_kinds.Contains(c.Kind) && !radio.Caption.EndsWith(c.Callsign + ".", StringComparison.Ordinal)) Take(name, after: 1.6);
                 }
@@ -193,6 +201,7 @@ public partial class AirRadioCheck : Node
     /// <summary>Start-up, taxi, take-off, each asked by the key once the one before is answered.</summary>
     private void Pilot(AirRadio radio, double since)
     {
+        if (Shots) Speed(1);
         if (_mine.Contains(RadioKind.TakeOff))
         {
             if (Shots && !_taken.Contains("own-takeoff")) { if (radio.On != null) { Take("own-takeoff", after: 1.6); return; } }
@@ -203,10 +212,12 @@ public partial class AirRadioCheck : Node
         }
         if (Shots && radio.On is { } on && on.Number == Mine) Take($"own-{on.Kind}".ToLowerInvariant(), after: 1.6);
         if (_wait < _nextTry || radio.On != null) return;
-        if (_mine.Contains(RadioKind.OwnTaxi) && Shots && !_taken.Contains("own-panel"))
+        if (_mine.Contains(RadioKind.OwnTaxi) && Shots && !_panelSeen)
         {
-            radio.OpenPanel();
-            if (_nextTry > 0 && since > 1 && Take("own-panel", after: 1)) Key(PlayerInput.Menu);
+            if (!_taken.Contains("own-panel")) { radio.OpenPanel(); Take("own-panel", after: 1); return; }
+            _panelSeen = true;
+            Key(PlayerInput.Menu);
+            _nextTry = _wait + 1;
             return;
         }
         var want = _mine.Contains(RadioKind.OwnTaxi) ? "take-off" : _mine.Contains(RadioKind.OwnStart) ? "taxi" : "start-up";

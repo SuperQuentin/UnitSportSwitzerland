@@ -9,7 +9,7 @@
 PORT=${PORT:-7896}
 WORLD=(--world fixture --chunks fixture:airport --frame earth --systems airports,network,physics,sky,ui --occasion off --date 2027-07-15 --time "${TIME:-13.2}")
 if [ -n "${SHOTS:-}" ]; then
-  tc_godot 2400 "$OUT/airradio_shots.log" --resolution 1600x900 --path . -- "${WORLD[@]}" --view first --airradiocheck shots --airradiodir "$SHOTS"
+  tc_godot 2400 "$OUT/airradio_shots.log" --resolution 1600x900 --path . -- "${WORLD[@]}" --view first --render-scale 1 --aa Fxaa --airradiocheck shots --airradiodir "$SHOTS"
   grep -ah "\[airradiocheck" "$OUT/airradio_shots.log" | grep -v "\] call " | tail -60
   tc_ok 1 "$OUT/airradio_shots.log"; exit
 fi
