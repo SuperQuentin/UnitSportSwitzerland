@@ -144,6 +144,14 @@ public static class StoryTestChain
         ]),
     ];
 
+    /// <summary>One mission round one of the game's own old photos, for <c>--rephotocheck</c> (#2639): it starts near the stand, takes it, ends there.</summary>
+    public static StoryChain Real(OldPhoto photo)
+    {
+        var near = new AreaTarget("the stand", photo.StandE, photo.StandN, 60);
+        return new StoryChain(Id, "Old photo test", StoryChain.M(Arrival, photo.Title, "Take the old photo again.", Id, "the stand", near,
+            [new RephotoStep(photo), new ReachStep(near)], []));
+    }
+
     public static StoryChain Make(double e, double n) => new(Id, "Story test",
         StoryChain.M(Arrival, "Arrival", "Edith waits at the first marker. Then walk to B.", Id, "the spawn", T1(e, n),
             [

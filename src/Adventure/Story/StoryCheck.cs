@@ -22,12 +22,13 @@ namespace UnitSport.Adventure.Story;
 /// </summary>
 public partial class StoryCheck : ChatProbe
 {
-    public static bool Requested => CmdArgs.Has("--storycheck");
+    public static bool Requested => CmdArgs.Has("--storycheck") || RealPhoto != null;
 
     private readonly Func<FootPlayer?> _me;
+    private readonly Func<bool> _loaded = () => true;
 
-    public StoryCheck(ItemController items, Func<FootPlayer?> me) : base(items, "storycheck", "", "story_") => _me = me;
-    public StoryCheck() : this(null!, () => null) { }
+    public StoryCheck(ItemController items, Func<FootPlayer?> me, Func<bool> loaded) : base(items, "storycheck", "", "story_") => (_me, _loaded) = (me, loaded);
+    public StoryCheck() : this(null!, () => null, () => true) { }
 
     protected override FootPlayer? Me => _me();
 
@@ -51,6 +52,12 @@ public partial class StoryCheck : ChatProbe
         if (!await Until(() => AdventureService.Instance != null && StoryService.Instance != null && Me is { } me && me.IsOnFloor(), 90))
         {
             Fail($"no story service ({StoryService.Instance != null}) or no player on the ground ({Me?.Global})");
+            return;
+        }
+        if (RealPhoto is { } real)
+        {
+            await TakeRealPhoto(real);
+            await Finish(0);
             return;
         }
         double e0 = SpawnPoint.DefaultLv95E, n0 = SpawnPoint.DefaultLv95N;

@@ -35,7 +35,10 @@ album. A story step (`RephotoStep`), judged by the server. Builds on `photo-spot
    then and now is over. **Never a mission's last step**: a step without a `When` must follow (unit test). A host who quits during
    then and now completes the step on the way out, and items are only given to a player who is still there.
 
-The real check: `--chunks` / `--leaves` of the region, stand there, phone out. Aletsch is built on this PC, see "The region".
+4. **The real check**: `tools/probe.sh --resolution 1440x900 -- --rephotocheck <id> --at <stand E,N> --chunks <region> --photo-dir
+   test_output/ph --date 2027-07-15 --time 10:30 --occasion none`. It stands there, asks the server's own line of sight from the
+   whole circle, lines the ghost up, shoots with the phone's shutter and plays then and now; pictures `test_output/story_real_*.png`.
+   Aletsch is built on this PC, see "The region".
 
 ## What the player sees
 

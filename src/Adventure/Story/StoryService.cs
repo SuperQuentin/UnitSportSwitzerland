@@ -130,7 +130,8 @@ public partial class StoryService : Node
     public override void _Ready()
     {
         _adventure.Quests.AddSource(Main);
-        if (TestChain)
+        if (StoryCheck.RealPhoto is { } real) _adventure.Quests.AddSource(StoryTestChain.Real(real));
+        else if (TestChain)
         {
             _adventure.Quests.AddSource(StoryTestChain.Make(SpawnPoint.DefaultLv95E, SpawnPoint.DefaultLv95N));
             Rewards.OldPhotos.Extra.Clear();

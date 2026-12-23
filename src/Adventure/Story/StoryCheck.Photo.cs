@@ -1,3 +1,4 @@
+using System;
 using System.Threading.Tasks;
 using Godot;
 using UnitSport.Adventure.Rewards;
@@ -137,5 +138,81 @@ public partial class StoryCheck
             me.LookPitch += Mathf.DegToRad(tilt);
             await Seconds(0.25);
         }
+    }
+
+    /// <summary>
+    /// <c>--rephotocheck &lt;id&gt;</c>: one of the game's own old photos (<see cref="OldPhotos.All"/>) on the terrain given, for whoever
+    /// adds one; null when not asked for.
+    /// </summary>
+    public static OldPhoto? RealPhoto => CmdArgs.Value("--rephotocheck") is { } id ? OldPhotos.Resolve(id) : null;
+
+    /// <summary>
+    /// The photo where it really is: its marker and its ghost, a walkable stand, the server's own line of sight from the whole
+    /// circle, then the shot by the phone's own shutter and then and now. Windowed: the pictures to look at.
+    /// </summary>
+    private async Task TakeRealPhoto(OldPhoto old)
+    {
+        PhotoVerdict? said = null;
+        void Hear(OldPhoto p, PhotoVerdict v) => said = v;
+        Story.RephotoJudged += Hear;
+        Expect(await Until(() => Story.WantedPhoto?.Id == old.Id, 10), $"the story asks for {old.Id} ({Story.Next?.Line})");
+        var phone = PhoneController.Instance!;
+        await GoTo(new AreaTarget("stand", old.StandE, old.StandN, 1));
+        await Until(() => Me!.IsOnFloor(), 20);
+        await Seconds(2);
+        await Until(() => _loaded(), 180);
+        Expect(Me!.IsOnFloor() && Me.Global.HorizontalDistanceTo(GlobalPos.FromLv95(old.StandE, old.StandN, Me.Global.Alt)) < old.Radius,
+            $"a body stands there and does not slide off ({Me.Global})");
+
+        // every part of the circle must see the target, or a player lined up in it is refused for no reason to be seen
+        var map = RewardService.Instance!.Map;
+        int blocked = 0, unknown = 0, asked = 0;
+        for (int ring = 0; ring <= 2; ring++)
+            for (int i = 0; i < (ring == 0 ? 1 : 12); i++)
+            {
+                double a = i * Math.PI / 6, r = old.Radius * 0.49 * ring, e = old.StandE + r * Math.Sin(a), n = old.StandN + r * Math.Cos(a);
+                var from = GlobalPos.FromLv95(e, n, 0);
+                var ground = await map.SightGround(from, old.TargetE, old.TargetN);
+                asked++;
+                if (ground(e, n) is not { } alt) { unknown++; continue; }
+                var verdict = Rephoto.Judge(old, from, alt + 1.6f, old.Heading, old.Pitch, old.Fov, ground);
+                if (verdict != PhotoVerdict.Taken)
+                {
+                    blocked++;
+                    GD.Print($"{Log} {r:F1} m off towards {i * 30}°: {verdict}");
+                }
+            }
+        Expect(unknown == 0, $"the server has the ground of the whole circle ({unknown} of {asked} unknown)");
+        Expect(blocked == 0, $"and sees the target from all of it ({blocked} of {asked} blocked)");
+
+        phone.Open(PhoneScreens.Page.Camera);
+        Expect(await Until(() => phone.CameraApp && phone.Screens.Ghost.Photo?.Id == old.Id && phone.GhostAim is { There: true }, 10), $"the camera app shows its ghost ({phone.GhostAim})");
+        phone.Screens.SetZoom(Array.IndexOf(OldPhoto.Lenses, old.Zoom));
+        await Turn(phone, 9);
+        await Until(() => _loaded(), 120);
+        if (Windowed) GD.Print($"{Log} shot {Shot("real_ghost")}");
+        await Turn(phone, 0);
+        Expect(await Until(() => phone.GhostAim is { Match: true } && phone.Screens.Ghost.State.Closed > 0.9f, 8), $"lined up, the golden frame closes ({phone.GhostAim})");
+        await Until(() => _loaded(), 120);
+        if (Windowed) GD.Print($"{Log} shot {Shot("real_match")}");
+        if (!Windowed) Story.AskRephoto(old.Id, old.Heading, old.Pitch, old.Fov);
+        else
+        {
+            Input.ParseInputEvent(new InputEventKey { Keycode = Key.Enter, PhysicalKeycode = Key.Enter, Pressed = true });
+            await Seconds(0.1);
+            Input.ParseInputEvent(new InputEventKey { Keycode = Key.Enter, PhysicalKeycode = Key.Enter, Pressed = false });
+        }
+        Expect(await Until(() => said != null, 20) && said == PhotoVerdict.Taken, $"the server takes the shot ({said})");
+        if (Windowed)
+        {
+            Expect(phone.Screens.Shown == PhoneScreens.Page.Pair, "then and now opens");
+            await Until(() => phone.Screens.PairSplit is > 0.35f and < 0.65f, 8);
+            GD.Print($"{Log} shot {Shot("real_reveal")}");
+            Expect(await Until(() => phone.Screens.PairSplit < 0.02f, 8) && await Until(() => !phone.Screens.Revealing, 8), "it plays to its end");
+            await Seconds(0.5);
+            GD.Print($"{Log} shot {Shot("real_pair")}");
+        }
+        Expect(await Until(() => Q.Done.ContainsKey(StoryTestChain.Arrival), 15), "and the mission is done");
+        Story.RephotoJudged -= Hear;
     }
 }
