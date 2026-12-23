@@ -20,7 +20,7 @@ namespace UnitSport.Concert;
 /// </summary>
 public partial class ConcertCamProbe : Node
 {
-    public static bool Requested => CmdArgs.Has("--concertcamcheck");
+    public static bool Requested => CmdArgs.Has("--concertcamcheck") || CmdArgs.Has("--concertcamshots");
 
     private readonly Func<FootPlayer?> _local;
     private readonly Func<ChatManager?> _chat;

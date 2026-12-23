@@ -55,7 +55,7 @@ public partial class ConcertCameras
     /// </summary>
     private Shot ToLens(Shot shot, int cut, int bars)
     {
-        if (!shot.OnLead || Performers?.Blocking is not { } blocking || blocking.At((cut + 0.5) * bars * 4).ToCamera <= 0.5f) return shot;
+        if (!PlaysToLens(shot, cut, bars)) return shot;
         for (int k = 0; k < _carried.Count; k++)
         {
             var c = _carried[(cut + k & 1) % _carried.Count];
@@ -63,6 +63,9 @@ public partial class ConcertCameras
         }
         return shot;
     }
+
+    private bool PlaysToLens(Shot shot, int cut, int bars) =>
+        shot.OnLead && Performers?.Blocking is { } blocking && blocking.At((cut + 0.5) * bars * 4).ToCamera > 0.5f;
 
     /// <summary>Where the artists and their instruments are now, as things to walk round; the other operator too.</summary>
     private int Keepouts(Carried self)

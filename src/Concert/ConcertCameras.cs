@@ -750,7 +750,10 @@ public partial class ConcertCameras : Node3D
             how = Choose(cut, now);
             howNext = Choose(cut + 1, next);
             howAfter = Choose(cut + 2, after);
-            Technique Choose(int c, in Shot shot) => ShotGrammar.Pick(c, seed, section, feel, shot.Kind, _traits[Math.Clamp(shot.Cam, 0, n - 1)], bars * 4f);
+            // a Steadicam the lead plays to stands in front of them: nothing that goes round behind (#2597)
+            Technique Choose(int c, in Shot shot) => _rigs[Math.Clamp(shot.Cam, 0, n - 1)].Kind == RigKind.Steadicam && PlaysToLens(shot, c, bars)
+                ? Technique.FourthWall
+                : ShotGrammar.Pick(c, seed, section, feel, shot.Kind, _traits[Math.Clamp(shot.Cam, 0, n - 1)], bars * 4f);
         }
         SingerLed = led;
         _cue = (now, how, progress, next, howNext, after, howAfter);
