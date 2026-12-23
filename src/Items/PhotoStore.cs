@@ -157,6 +157,14 @@ public static class PhotoStore
         return id;
     }
 
+    /// <summary>What a photo turned out to frame (an old photo the server said yes to, #2639), written to its sidecar.</summary>
+    public static void SetSpot(string id, string spot)
+    {
+        if (Meta(id) is not { } meta || meta.Spot == spot) return;
+        meta.Spot = spot;
+        Core.JsonStore.Save(Path.Combine(LocalDir, id + ".json"), meta, Core.JsonStore.Indented);
+    }
+
     // ---- reading --------------------------------------------------------------------------------
 
     /// <summary>The JPEG of a print this machine has (taken here or fetched), or null.</summary>

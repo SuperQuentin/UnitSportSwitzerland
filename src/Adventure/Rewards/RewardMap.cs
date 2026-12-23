@@ -207,6 +207,13 @@ public sealed class RewardMap
         return (float)(Math.Atan(Math.Sqrt(dx * dx + dy * dy)) * 180 / Math.PI);
     }
 
+    /// <summary>The same from where a body stands.</summary>
+    public Task<Func<double, double, float?>> SightGround(GlobalPos from, double e1, double n1)
+    {
+        var (e, n, _) = from.Lv95;
+        return SightGround(e, n, e1, n1);
+    }
+
     /// <summary>Loads the coarse grids of the tiles a sight line crosses (the server's photo judge), then answers heights from them.</summary>
     public async Task<Func<double, double, float?>> SightGround(double e0, double n0, double e1, double n1)
     {

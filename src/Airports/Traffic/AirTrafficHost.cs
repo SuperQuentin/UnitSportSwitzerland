@@ -233,7 +233,7 @@ public partial class AirTraffic
         }
         var obstacles = origin == null ? [] : Obstacles(f, origin);
         var eyes = _eyes.Select(e => { var (x, _, z) = f.Frame.ToLocal(e.Ecef); return (X: x, Y: -z); }).ToArray();
-        var wind = AirLift.WindOf(AirLiftField.Terrain.DayAt(ClockSync.SimNow));
+        var wind = AirLiftField.WindNow;
         h.Wind = (wind.FromBearingDeg, wind.Speed);
         bool fresh = h.Traffic == null || to < h.Until - 5 || to > h.Until + 60;
         h.Running = Task.Run(() => Run(h, book, to, fresh, obstacles, eyes));
@@ -458,6 +458,9 @@ public partial class AirTraffic
         if (more.Count > 0) Send(f, h.Peers, more, MethodName.Move);
         return true;
     }
+
+    /// <summary>The wind its runway in use was last chosen by (from, m/s).</summary>
+    public (double From, double Speed) WindAt(Field f) => f.Host?.Wind ?? default;
 
     /// <summary>For the checks: an airport's controller's cost, ms for a step and the worst one.</summary>
     public (double Step, double Worst) StepMs(Field f) => f.Host is { } h ? (h.StepMs, h.WorstMs) : (0, 0);
