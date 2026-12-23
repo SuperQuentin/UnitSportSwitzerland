@@ -1,34 +1,37 @@
 #!/usr/bin/env python3
 """Compares the radio of the peers of tools/airradiocheck.sh (#2642): <server log> <A log> <B log>.
 
-Lines "[airradiocheck <role>] call <start> <airport> <channel> <kind> <number> takes <s> at <now> <callsign>", "... heard <start> <channel> <kind>
-<number> late <s> ..." and, the server's, "... event <time> <kind> <number>"; times on the flights' clock. ok: from its first on a client has every
-exchange the server gave out, with the same start; none cuts into the one before it on its frequency; what is heard begins within 1 s of
-its start; a landing or take-off clearance is given within 25 s of its decision; and B, who came late, has none from before it came.
+Lines "[airradiocheck <role>] call <start> <airport> <channel> <kind> <number> takes <s> at <now> <callsign>", "... read" (its words) and
+"... heard" (its sound) "<start> <channel> <kind> <number> late <s> ..." and, the server's, "... event <time> <kind> <number>"; times on the flights' clock. ok: from its first on a client has every
+exchange the server gave out, with the same start; none cuts into the one before it on its frequency; what is followed begins within 1 s of
+its start, nearly all of it with its sound; a landing or take-off clearance is given within 25 s of its decision; and B, who came late, has none from before it came.
 """
 import re
 import sys
 
-CALL = re.compile(r"\] call ([\d.]+) (\S+) (\w+) (\w+) (\d+) takes ([\d.]+) at ([\d.]+)")
+CALL = re.compile(r"\] call ([\d.]+) (\S+) (\w+) (\w+) (\d+) takes ([\d.]+) at ([\d.]+) rate (\d+)")
+READ = re.compile(r"\] read ([\d.]+) (\w+) (\w+) (\d+) late (-?[\d.]+)")
 HEARD = re.compile(r"\] heard ([\d.]+) (\w+) (\w+) (\d+) late (-?[\d.]+)")
 EVENT = re.compile(r"\] event ([\d.]+) (\w+) (\d+)")
 
 
 def read(path):
-    calls, heard, events = [], [], []
+    calls, read_, heard, events = [], [], [], []
     with open(path, encoding="utf-8", errors="replace") as f:
         for line in f:
             if m := CALL.search(line):
-                calls.append((float(m[1]), m[2], m[3], m[4], int(m[5]), float(m[6]), float(m[7])))
+                calls.append((float(m[1]), m[2], m[3], m[4], int(m[5]), float(m[6]), float(m[7]), int(m[8])))
+            elif m := READ.search(line):
+                read_.append((float(m[1]), m[2], m[3], int(m[4]), float(m[5])))
             elif m := HEARD.search(line):
                 heard.append((float(m[1]), m[2], m[3], int(m[4]), float(m[5])))
             elif m := EVENT.search(line):
                 events.append((float(m[1]), m[2], int(m[3])))
-    return calls, heard, events
+    return calls, read_, heard, events
 
 
 def main():
-    (sc, _, events), (ac, ah, _), (bc, bh, _) = (read(p) for p in sys.argv[1:4])
+    (sc, _, _, events), (ac, ar, ah, _), (bc, br, bh, _) = (read(p) for p in sys.argv[1:4])
     bad = []
     if not (sc and ac and bc and ah and bh):
         print(f"[airradiocheck] calls: server {len(sc)}, A {len(ac)}, B {len(bc)}; heard: A {len(ah)}, B {len(bh)}")
@@ -43,16 +46,21 @@ def main():
         if late > 0:
             print(f"[airradiocheck] {name}: the latest came {late:.2f} s after its start")
     last = {}
-    for start, _, channel, kind, number, takes, _ in sorted(sc):
+    for start, _, channel, kind, number, takes, _, rate in sorted(sc):
         if start < last.get(channel, 0):
             bad.append(f"{kind} for {number} cuts into the one before on {channel}")
-        last[channel] = start + takes
-    for name, heard in (("A", ah), ("B", bh)):
-        late = [h for h in heard if h[4] > 1.0]
+        # (begun while the clock ran faster it lasts longer on it only until the server slows down for it)
+        last[channel] = start + takes / rate
+    for name, seen, heard in (("A", ar, ah), ("B", br, bh)):
+        # the sound is made aside at a low priority: on a machine with no time left a call has its words alone
+        silent = len(seen) - len(heard)
+        if silent > 1 + len(seen) * 0.2:
+            bad.append(f"{name} had no sound for {silent} of {len(seen)}")
+        late = [h for h in seen if h[4] > 1.0]
         # (coming to a frequency in the middle of a call is heard from there)
-        if len(late) > 1 + len(heard) * 0.1:
-            bad.append(f"{name} heard {len(late)} of {len(heard)} late: {late[:3]}")
-        print(f"[airradiocheck] {name}: {len(heard)} heard, begun {sorted(h[4] for h in heard)[len(heard) // 2]:.2f} s after their start (median)")
+        if len(late) > 1 + len(seen) * 0.1:
+            bad.append(f"{name} read {len(late)} of {len(seen)} late: {late[:3]}")
+        print(f"[airradiocheck] {name}: {len(seen)} followed, their words {sorted(h[4] for h in seen)[len(seen) // 2]:.2f} s and their sound {sorted(h[4] for h in heard)[len(heard) // 2]:.2f} s after the start (median), {silent} without sound")
     said = 0
     for event, call in (("ClearedToLand", "Land"), ("ClearedForTakeOff", "TakeOff")):
         for t, kind, number in events:

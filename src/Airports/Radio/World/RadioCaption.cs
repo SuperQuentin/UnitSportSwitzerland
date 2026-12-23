@@ -81,8 +81,8 @@ public partial class RadioCaption : CanvasLayer
     private void Show(bool words)
     {
         _words.Visible = words;
-        // never wider than the screen (a phone upright, a small window)
-        float wide = Math.Min(860, GetViewport().GetVisibleRect().Size.X - 48);
+        // clear of the key prompts at the right; never wider than the screen (a phone upright, a small window)
+        float wide = Math.Min(680, GetViewport().GetVisibleRect().Size.X - 48);
         _words.CustomMinimumSize = _where.CustomMinimumSize = new Vector2(wide, 0);
         Visible = Adventure.Story.StoryDialogue.Covers == 0;
     }

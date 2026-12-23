@@ -26,8 +26,8 @@ public partial class AirRadioCheck : Node
 
     private readonly string _role;
     private readonly Func<FootPlayer?> _local;
-    private bool _done, _on, _shooting, _told, _panelSeen;
-    private double _wait, _pressed, _stageAt, _nextTry;
+    private bool _done, _on, _shooting, _told, _panelSeen, _sounded;
+    private double _paceFrom, _quietFrom, _wait, _pressed, _stageAt, _nextTry;
     private int _stage, _calls, _pictures;
     private string _dir = "";
     private RadioCall? _heard;
@@ -73,12 +73,13 @@ public partial class AirRadioCheck : Node
             radio.Came += (code, c) =>
             {
                 _calls++;
-                Log($"call {c.Start:F2} {code} {c.Channel} {c.Kind} {c.Number} takes {RadioWords.Times(c, RadioWords.Lines(c, radio.Station(air.Fields.First(f => f.Code == code))))[^1] * c.Rate:F2} at {AirTraffic.Clock:F2} {c.Callsign}");
+                _quietFrom = Math.Max(_quietFrom, RealClock.Now + RadioWords.Times(c, RadioWords.Lines(c, radio.Station(air.Fields.First(f => f.Code == code))))[^1] + 2);
+                Log($"call {c.Start:F2} {code} {c.Channel} {c.Kind} {c.Number} takes {RadioWords.Times(c, RadioWords.Lines(c, radio.Station(air.Fields.First(f => f.Code == code))))[^1] * c.Rate:F2} at {AirTraffic.Clock:F2} rate {c.Rate:F0} {c.Callsign}");
             };
             if (_role == "server") air.Said += (_, e) => Log($"event {(e.At - DateTime.UnixEpoch).TotalSeconds:F2} {e.Kind} {e.Aircraft}");
             _dir = ProjectSettings.GlobalizePath(CmdArgs.Value("--airradiodir", notFlag: true) ?? "res://test_output/airradio");
         }
-        if (_role == "server") return;
+        if (_role == "server") { Pace(air); return; }
         if (_role == "shots") AirTrafficCheck.OnFoot(_local(), _wait, ref _pressed);
         var field = air.Fields.FirstOrDefault(f => f.Epoch > 0);
         if (_local() is not { Placed: true } me || field == null)
@@ -101,17 +102,41 @@ public partial class AirRadioCheck : Node
         else Tower(radio, air, field!, me, since);
     }
 
-    /// <summary>What is heard, when its words and its sound are both there.</summary>
+    /// <summary>
+    /// What is followed: its words on the screen (<c>read</c>) and its sound (<c>heard</c>), each as it begins. The sound is made aside at a low
+    /// priority: a machine with nothing left for it shows the words alone, and says so here (<c>silent</c>).
+    /// </summary>
     private void Notice(AirRadio radio)
     {
-        if (radio.On is not { } c || c == _heard || !radio.Sounding || radio.Caption.Length == 0) return;
-        _heard = c;
+        if (_heard is { } was && !_sounded && radio.On != was) { _sounded = true; Log($"silent {was.Start:F2} {was.Channel} {was.Kind} {was.Number}"); }
+        if (radio.On is not { } c || radio.Caption.Length == 0) return;
+        if (c == _heard)
+        {
+            if (_sounded || !radio.Sounding) return;
+            _sounded = true;
+            Log($"heard {c.Start:F2} {c.Channel} {c.Kind} {c.Number} late {(AirTraffic.Clock - c.Start) / c.Rate:F2}");
+            return;
+        }
+        (_heard, _sounded) = (c, false);
         _kinds.Add(c.Kind);
         if (c.Number == Mine) _mine.Add(c.Kind);
-        Log($"heard {c.Start:F2} {c.Channel} {c.Kind} {c.Number} late {(AirTraffic.Clock - c.Start) / c.Rate:F2} \"{radio.Caption}\"");
+        Log($"read {c.Start:F2} {c.Channel} {c.Kind} {c.Number} late {(AirTraffic.Clock - c.Start) / c.Rate:F2} \"{radio.Caption}\"");
     }
 
     private int Mine => _local() is { } me ? AirRadio.NumberOf(me.Name) : 0;
+
+    /// <summary>The server: the empty minutes go four times as fast once both listen, everything said at the clock's own pace.</summary>
+    private void Pace(AirTraffic air)
+    {
+        if (!_told)
+        {
+            if (Multiplayer.GetPeers().Length < 2) return;
+            (_told, _paceFrom) = (true, _wait + 75);
+        }
+        double want = _wait > _paceFrom && RealClock.Now > _quietFrom && !air.Fields.Any(f => Soon(air, f)) ? 4 : 1;
+        if (SimClock.HasPending || Math.Abs(SimClock.Scale - want) < 1e-6) return;
+        GetParent().GetNodeOrNull<ChatManager>(ChatManager.NodeName)?.SetWorldSpeed(want);
+    }
 
     // ---- the tower, then an aeroplane of one's own -------------------------------------------------------
 
@@ -121,6 +146,12 @@ public partial class AirRadioCheck : Node
     {
         switch (_stage)
         {
+            case 0 when Shots && CmdArgs.Has("--airradioown"):
+                // the tower's pictures are there already
+                me.PlaceAt((TowerCabs.Door(f.Code)?.At ?? me.GlobalPosition) + Vector3.Up * 0.3f, 0);
+                Key(PlayerInput.Holster);
+                Go(6, $"straight to an aeroplane");
+                break;
             case 0:
                 if (TowerCabs.Door(f.Code) is not { } door) { if (_wait > 500) Finish(false, $"no tower stands at {f.Code}"); return; }
                 me.PlaceAt(door.At + Vector3.Up * 0.3f, door.Yaw);
@@ -284,7 +315,7 @@ public partial class AirRadioCheck : Node
                 if (_heard is { } h && h.Number == _ride!.Card.Number) _mine.Add(h.Kind);
                 if (!_mine.Contains(RadioKind.TakeOff) || radio.On != null) return;
                 bool all = _mine.IsSupersetOf([RadioKind.StartPush, RadioKind.Taxi, RadioKind.LineUp]);
-                Finish(all && (!Shots || _pictures >= 10), $"{_calls} exchanges came, {radio.Played} heard, this aircraft's: {string.Join(' ', _mine)}{(Shots ? $"; {_pictures} pictures in {_dir}" : "")}");
+                Finish(all && (!Shots || _pictures >= 6), $"{_calls} exchanges came, {radio.Played} heard, this aircraft's: {string.Join(' ', _mine)}{(Shots ? $"; {_pictures} pictures in {_dir}" : "")}");
                 break;
         }
     }
