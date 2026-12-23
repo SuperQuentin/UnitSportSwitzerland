@@ -62,6 +62,9 @@ src/Interiors/DoorPortals quick --ownbodycheck --world flat
 src/Interiors/DoorwayGhosts quick --ownbodycheck --world flat
 src/XR/                  quick  --vrposecheck
 src/Audio/Cd/            quick  --beatcheck
+# #2552: sentences scored by the lyric embedder; SKIPPED without the fetched models (a test run's own user://)
+src/Audio/Cd/Lyrics/     quick  --lyrictable check
+assets/lyrics/           quick  --lyrictable check
 src/Audio/               quick  --earscheck --world fixture --view third
 src/Items/Radio          quick  --radiopanelcheck --world fixture
 # #2126 (windowed, so full): the song a radio shows is the song it plays (a client's own burn kept out of the server's list)
@@ -156,6 +159,10 @@ src/Terrain/Stadiums/     quick --stadiumcheck --systems ui
 # #885: concerts: the generator's events, rigs, patches and stages, and the desk's DMX
 src/Concert/             quick --concertcheck --systems ui
 src/Concert/             quick --concertwalkcheck --world flat
+# #2552: the lyric emoji over the crowd, a made-up timeline; windowed on the real tiles it also pictures and times them, run by hand
+src/Concert/ConcertEmoji quick --concertemojicheck --world fixture --at 2498751,1114890 --concert 13 --time 22
+src/Concert/ConcertScreenEmoji quick --concertemojicheck --world fixture --at 2498751,1114890 --concert 13 --time 22
+src/Concert/EmojiRules   quick --concertemojicheck --world fixture --at 2498751,1114890 --concert 13 --time 22
 # #1150: the concert pogo QTE: jump on the beat, the Pogo emote on and off
 src/Concert/Pogo         quick --pogocheck --world fixture
 src/Player/FootPlayer.cs quick --pogocheck --world fixture
@@ -756,6 +763,10 @@ src/World/               full   tools/racecheck.sh
 src/Audio/               full   tools/radiocheck.sh
 src/Audio/Cd/CdUpload    net    tools/uploadcheck.sh
 src/Audio/Cd/CdScanner   net    tools/uploadcheck.sh
+# #2552: the lyric timeline scored on the server and held by every client (a fake transcript and scorer)
+src/Audio/Cd/Lyrics/     net    tools/lyricnetcheck.sh
+src/Audio/Cd/CdLibrary   net    tools/lyricnetcheck.sh
+src/Audio/Cd/CdInfo      net    tools/lyricnetcheck.sh
 src/Player/              full   tools/switchcheck.sh
 src/Vehicles/            full   tools/switchcheck.sh
 src/Player/              full   tools/decknetcheck.sh

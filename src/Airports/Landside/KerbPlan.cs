@@ -19,7 +19,8 @@ public static class KerbPlan
 {
     private const double DropMax = 60, DropMin = 15, TaxiLength = 30, TaxiMin = 12, BusLength = 22, Gap = 4;
     /// <summary>A bay's depth, and the carriageway that must stay beside it, metres.</summary>
-    private const double Bay = 2.4, Through = 3;
+    public const double Bay = 2.4;
+    private const double Through = 3;
 
     /// <param name="keepClear">Points no bay may lie across: where the walks cross.</param>
     public static List<KerbBay> Of(SiteKerb kerb, SiteTerminal terminal, IReadOnlyList<SitePoint> doors, IReadOnlyList<SiteStop> stops, IReadOnlyList<AccessRoad> roads, IReadOnlyList<SitePoint> keepClear)

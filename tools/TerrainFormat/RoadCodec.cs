@@ -845,7 +845,7 @@ public static class RoadCodec
         w.Write(a.Left.ShiftStartCm); w.Write(a.Left.ShiftEndCm);
         w.Write(a.Right.ShiftStartCm); w.Write(a.Right.ShiftEndCm);
         // #2523: the zone and the limits, after the 32 B older readers stop at
-        w.Write((byte)a.Zone); w.Write(a.SpeedForward); w.Write(a.SpeedBackward); w.Write((byte)0);
+        w.Write((byte)a.Zone); w.Write(a.SpeedForward); w.Write(a.SpeedBackward); w.Write((byte)a.Paving);   // #2282: the paving in the spare byte
     }
 
     private static void WriteSide(BinaryWriter w, RoadSide s)
@@ -885,16 +885,20 @@ public static class RoadCodec
         }
         var zone = RoadZone.None;
         byte speedFwd = 0, speedBwd = 0;
+        var paving = RoadPaving.Unknown;
         if (recordSize >= RoadAttributes.RecordSize)
         {
             zone = (RoadZone)r.ReadByte();
             if (zone > RoadZone.Pedestrian) zone = RoadZone.None;
-            speedFwd = r.ReadByte(); speedBwd = r.ReadByte(); r.ReadByte();
+            speedFwd = r.ReadByte(); speedBwd = r.ReadByte();
+            // #2282: the paving (0 in every tile before it)
+            paving = (RoadPaving)r.ReadByte();
+            if (paving > RoadPaving.Paving) paving = RoadPaving.Unknown;
             read = RoadAttributes.RecordSize;
         }
         Skip(r, recordSize - read);
         return new RoadAttributes(flags, oneWay, layer, fwd, bwd, priority, width, left, right, more,
-            Zone: zone, SpeedForward: speedFwd, SpeedBackward: speedBwd);
+            Zone: zone, SpeedForward: speedFwd, SpeedBackward: speedBwd, Paving: paving);
     }
 
     /// <summary>A record from before #120: OSM's cycleway tags, never planned, are not drawn (<see cref="RoadTileFlags.Bikes"/>).</summary>
