@@ -2,8 +2,10 @@ using System.Diagnostics;
 using System.Globalization;
 using Godot;
 using UnitSport.Airports.Flights;
+using UnitSport.Airports.Info;
 using UnitSport.Airports.Terminal;
 using UnitSport.Core;
+using UnitSport.Terrain.Format;
 
 namespace UnitSport.Airports.People;
 
@@ -28,6 +30,7 @@ public partial class TerminalPeopleCheck : Node3D
     private TerminalPlan _plan = null!;
     private TerminalBuilding _building = null!;
     private TerminalPeople _people = null!;
+    private TerminalInfo? _info;
     private Camera3D _camera = null!;
     private DateTime _day;
     private int _failures;
@@ -62,9 +65,17 @@ public partial class TerminalPeopleCheck : Node3D
         for (int i = 0; i < 20000 && !_people.Ready; i++) await Frames(1);
         Expect(_people.Ready, $"the crowd is worked out: {_people.Crowd?.People.Length} people of two hours, still poses made");
         if (!_people.Ready) { Done(); return; }
+        string? shots = CmdArgs.Value("--airportpeopleshots", notFlag: true);
+        if (shots != null)
+        {
+            // (its boards and signs too, #2608: the pictures are of the terminal as it is played)
+            var language = code == "YXU" ? StreetLanguage.English : code == "GVA" ? StreetLanguage.French : StreetLanguage.German;
+            _info = TerminalInfo.Create(plan, new InfoSetting(code, InfoWords.Languages(language), code == "YXU" ? AirportSignLook.YellowPanel : AirportSignLook.DarkPanel));
+            _building.AddChild(_info);
+        }
         var places = Places();
         Scan(places, 4 * hour + 2 * CrowdFlight.Minute, 6 * hour - 2 * CrowdFlight.Minute);
-        if (CmdArgs.Value("--airportpeopleshots", notFlag: true) is { } dir) await Shots(places, dir);
+        if (shots != null) await Shots(places, shots);
         else if (CmdArgs.Has("--airportpeopleperf")) await Measure(places);
         else await Check(places);
         Done();
@@ -96,9 +107,15 @@ public partial class TerminalPeopleCheck : Node3D
                 l.Add(new Place(line.Servers[0].Kind == ServerKind.Desk ? "checkin" : "security", line.Level, line.Slots[Math.Min(3, line.Slots.Length - 1)].At, 8, Waits));
         foreach (var g in p.Gates.Where(g => g.Waits.Length > 0))
             l.Add(new Place("gate", g.Waits[0].Level, g.Waits[Math.Min(6, g.Waits.Length - 1)].At, 12, c => c.Act is CrowdAct.Sit or CrowdAct.Queue));
+        // (a table of flights, seen over the heads in front of it)
+        foreach (var b in _plan.Of(AnchorKind.Board))
+            if (_info != null && InfoBoard.Of(b.Ref).Table != null && p.Walk.Free(b.Level, b.Frame.Out(new Vector2(0, 9.5f))))
+                l.Add(new Place("board", b.Level, b.Frame.Out(new Vector2(0, 5)), 5, _ => true) { From = Above(b, 9.5f, 2.2f), To = Above(b, 0, b.Y - 0.5f) });
         foreach (var b in p.Belts) l.Add(new Place("belt", b.Anchor.Level, b.Anchor.At, 12, c => c.Act is CrowdAct.Stand or CrowdAct.Busy));
         return l;
     }
+
+    private Vector3 Above(TerminalAnchor b, float ahead, float up) => At3(b.Level, b.Frame.Out(new Vector2(0, ahead)), up);
 
     private void Scan(List<Place> all, int from, int to)
     {
@@ -140,6 +157,7 @@ public partial class TerminalPeopleCheck : Node3D
         await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
         var space = GetWorld3D().DirectSpaceState;
         var to = At3(p.Level, p.Middle, 0.9f);
+        var seen = (p.From, p.To);
         float best = -1;
         var heads = new List<Vector2>();
         foreach (var who in _people.Crowd!.People) { int h = 0; if (who.Track.At(p.T + 3000, ref h, out var c) && Math.Abs(c.At.Y - to.Y) < 2) heads.Add(new Vector2(c.At.X, c.At.Z)); }
@@ -160,7 +178,8 @@ public partial class TerminalPeopleCheck : Node3D
                 }
                 if (room > best) (best, p.From, p.To) = (room, from, to);
             }
-        if (best < 0) (p.From, p.To) = (At3(p.Level, p.Middle, eye + 2), to);
+        if (p.Name == "board") (p.From, p.To) = seen;
+        else if (best < 0) (p.From, p.To) = (At3(p.Level, p.Middle, eye + 2), to);
         _camera.LookAtFromPosition(p.From, p.To);
         for (int i = 0; i < 4000 && !_building.Ready(_building.ToLocal(p.From), 90); i++) await Frames(1);
     }
@@ -172,6 +191,7 @@ public partial class TerminalPeopleCheck : Node3D
         while (GameClock.Now - from < seconds)
         {
             _people.At = _day.AddMilliseconds(p.T).AddSeconds(GameClock.Now - from);
+            if (_info != null) _info.At = _people.At;
             await Frames(1);
             each?.Invoke();
         }
@@ -220,6 +240,9 @@ public partial class TerminalPeopleCheck : Node3D
             {
                 await View(p, far, eye);
                 await Run(p, 3);
+                // (the boards in sight get their words one at a time)
+                for (int i = 0; i < 1200 && _info!.Waits(_camera.GlobalPosition, TerminalInfo.FreshM); i++) await Run(p, 0.05);
+                await Run(p, 1);
                 GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, $"{_plan.Key}-{p.Name}{name}.png"));
                 Say($"{p.Name}{name}: {_people.People} people, {_people.Skinned} figures, {_people.Things} bags");
             }
