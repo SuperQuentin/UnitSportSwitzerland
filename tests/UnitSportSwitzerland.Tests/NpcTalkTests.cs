@@ -179,8 +179,17 @@ public class NpcTalkTests
         var memory = new TalkMemory();
         var plain = TalkPrompt.Build(c, memory, []);
         memory.Add(new TalkExchange("I bake at three.", "Do you eat bread?", "Not much.", Attitude.Curt, "Lea"));
-        var first = TalkPrompt.Build(c, memory, []);
-        Assert.Contains("you said \"I bake at three.\" and Lea answered \"Not much.\"", first.Messages[^1].Text);
+        var first = TalkPrompt.Build(c, memory, [], "Lea");
+        Assert.Contains("Lea, whom you talked with before, is back. Last time you said \"I bake at three.\" and Lea answered \"Not much.\"", first.Messages[^1].Text);
+        Assert.DoesNotContain("You have in mind", first.Messages[^1].Text);
+        var other = TalkPrompt.Build(c, memory, [], "Tom").Messages[^1].Text;
+        Assert.Contains("A new visitor walks up to you. Earlier you talked with Lea: you said \"I bake at three.\"", other);
+        Assert.DoesNotContain("is back", other);
+        Assert.DoesNotContain("You have in mind", other);
+        Assert.DoesNotContain("A new visitor", TalkPrompt.Build(c, memory, []).Messages[^1].Text);   // no name: neither is claimed
+        var unnamed = new TalkMemory();
+        unnamed.Add(new TalkExchange("I bake.", "Bread?", "No.", Attitude.Curt, ""));
+        Assert.Contains("talked with another visitor", TalkPrompt.Build(c, unnamed, [], "").Messages[^1].Text);
         Assert.Equal(plain.System, first.System);   // the model server's prefix stays shared
         Assert.Equal(plain.Messages.Take(TalkPrompt.ExampleMessages), first.Messages.Take(TalkPrompt.ExampleMessages));
         var next = TalkPrompt.Build(c, memory, [new TalkStep(new TalkTurn("I bake.", "Bread?", ["Yes.", "Why?", "No."]), "No.", Attitude.Curt)]);
@@ -237,6 +246,30 @@ public class NpcTalkTests
         Assert.Equal(3, inner.Requests.Count);
     }
 
+    [Theory]
+    [InlineData("I bake at dawn. Do you like bread?", "I bake at dawn.")]
+    [InlineData("Simple, you say? I like a *sturdy* gingerbread. And you...?", "I like a sturdy gingerbread.")]
+    [InlineData("My gran asks \"why?\" at every single meal.", null)]
+    [InlineData("I bake at dawn every day. She asked, \"Why?\"", "I bake at dawn every day.")]
+    [InlineData("\"Too early?\" That is what they all say.", "That is what they all say.")]
+    [InlineData("Do you know Mr. Smith from the mill?", null)]
+    [InlineData("Do you like bread?", null)]
+    [InlineData("Simple? Fine. Do you like bread?", null)]
+    public async Task AQuestionInTheLineIsDroppedWhenAStatementIsLeft(string written, string? kept)
+    {
+        var inner = new FakeModel
+        {
+            Reply = (r, _) => r.Schema == TalkPrompt.Schema ? JsonSerializer.Serialize(new { line = written, question = "Bread?" }) : "{\"options\":[\"Yes.\",\"Why?\",\"No.\"]}",
+        };
+        using var model = new TwoStepNpcModel(inner);
+        var reply = await model.Ask(TalkPrompt.Build(Ctx(3), new TalkMemory(), []));
+        Assert.True(reply.Ok);   // so the engine reads it, and asks again when it refuses it
+        var turn = TalkValidator.Parse(reply.Text).Turn!;
+        Assert.Equal(kept ?? written, turn.Line);
+        Assert.Equal(kept == null ? "a question inside the line" : null, TalkQuality.Problem(turn, []));
+        Assert.Equal(kept == null ? 1 : 2, inner.Requests.Count);   // no answers are asked for a turn that will be refused
+    }
+
     [Fact]
     public async Task AModelThatIsStillLoadingIsNotAskedAndTheWrittenLineIsThereAtOnce()
     {
@@ -273,6 +306,14 @@ public class NpcTalkTests
         Assert.True(m.Beats.Count <= TalkMemory.MaxMarks);
         Assert.True(m.Size < 20_000, $"{m.Size}");
         Assert.All(m.Exchanges, e => Assert.True(e.Line.Length <= TalkMemory.MaxText && e.Who.Length <= 24));
+    }
+
+    [Fact]
+    public void ALongLineIsRememberedToAWholeWord()
+    {
+        var m = new TalkMemory();
+        m.Add(new TalkExchange(new string('a', TalkMemory.MaxText - 4) + " hamlet", "q", "c", Attitude.Warm, ""));
+        Assert.Equal(new string('a', TalkMemory.MaxText - 4), m.Exchanges[0].Line);
     }
 
     [Fact]

@@ -111,7 +111,10 @@ public class NpcTalkRealModelTests(ITestOutputHelper output)
     }
 
     /// <summary>The givers visited a second time.</summary>
-    private static readonly int[] SecondVisits = [2, 7, 12];
+    private static readonly int[] SecondVisits = [2, 5, 7, 12];
+
+    /// <summary>Of those, the ones where somebody else comes the second time.</summary>
+    private const int OtherVisitor = 5;
 
     [Fact]
     public async Task RealConversations()
@@ -153,10 +156,11 @@ public class NpcTalkRealModelTests(ITestOutputHelper output)
             var moment = new NpcMoment(new DateOnly(2026, c.Month, 3 + c.N), c.Hour);
             var sheet = NpcSheet.ForGiver(giver, pois, moment, tables);
             var ctx = new TalkContext { NpcId = giver.Id, Sheet = sheet, Canton = c.Canton, Kind = GiverCatalogue.Tag(c.Kind), Moment = moment, Weather = c.Weather };
+            string visitor = "Lea";
             using var engine = new TalkEngine(new TalkHost
             {
                 Context = _ => ctx, Distance = (_, _) => 2, ServerModel = model, Written = written, Now = () => Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency,
-                Patience = patience, MinAnswerGap = 0, MaxParallel = 3, Trace = m => { if (m.Contains("rejected") || m.Contains("failed")) lock (text) text.AppendLine("    [trace] " + m); }, NameOf = _ => "Lea",
+                Patience = patience, MinAnswerGap = 0, MaxParallel = 3, Trace = m => { if (m.Contains("rejected") || m.Contains("failed")) lock (text) text.AppendLine("    [trace] " + m); }, NameOf = _ => visitor,
             });
             var shown = new List<(TalkShown S, long At)>();
             var clock = Stopwatch.StartNew();
@@ -226,6 +230,7 @@ public class NpcTalkRealModelTests(ITestOutputHelper output)
             {
                 // the same giver again, the same memory: not counted in the numbers above
                 engine.Leave(1, giver.Id);
+                if (c.N == OtherVisitor) visitor = "Tom";
                 await Task.Delay(500);
                 lock (shown) seen = shown.Count;
                 opened = clock.ElapsedMilliseconds;
@@ -234,8 +239,8 @@ public class NpcTalkRealModelTests(ITestOutputHelper output)
                 if (got.S.Turn != null)
                 {
                     var memory = engine.Memory.Of(giver.Id, Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency);
-                    string told = TalkPrompt.Build(ctx, memory, []).Messages[^1].Text;
-                    text.AppendLine("  --- second visit; the model was told: " + told);
+                    string told = TalkPrompt.Build(ctx, memory, [], visitor).Messages[^1].Text;
+                    text.AppendLine($"  --- second visit ({visitor}); the model was told: " + told);
                     Print(got.S.Turn, 0, got.At - opened);
                     second = new { told, by = got.S.Turn.By.ToString(), line = got.S.Turn.Line, question = got.S.Turn.Question, options = got.S.Turn.Options };
                 }

@@ -266,7 +266,7 @@ public sealed class TalkEngine : IDisposable
         if (code == null && turnNo < TalkLimits.MaxTurns - 1)
         {
             var modelSteps = steps.Where(x => x.Turn.By != TalkBy.News).ToList();
-            var request = TalkPrompt.Build(ctx, memory, modelSteps);
+            var request = TalkPrompt.Build(ctx, memory, modelSteps, s.Lead != 0 ? _h.NameOf(s.Lead) : "");
             facts = TalkPrompt.Facts(request, memory, steps);
             if (s.Lead != 0 && _h.HasModel(s.Lead) && _h.AskPeer != null && !_h.IsMuted(s.Lead)) sources.Add(new Source(request, s.Lead, TalkBy.PlayerModel));
             if (_h.ServerModel is { Available: true } && _h.Now() >= _modelDownUntil) sources.Add(new Source(request, 0, TalkBy.ServerModel));
@@ -405,6 +405,12 @@ public sealed class TalkEngine : IDisposable
             if (_viewing.TryGetValue(peer, out var was) && was != npcId) LeaveLocked(peer, was);
             s = SessionOf(npcId);
             _viewing[peer] = npcId;
+            // a greeting prepared for somebody else would greet this one by the other's name
+            if (s.Turn == null && s.Viewers.Count == 0 && s.Greeting != null && s.Lead != peer && _memory.Of(npcId, _h.Now()).Exchanges.Count > 0)
+            {
+                Cancel(s);
+                s.Greeting = null;
+            }
             if (s.Viewers.Count == 0 || s.Lead == 0) s.Lead = peer;
             s.Viewers.Add(peer);
             join = s.Turn != null;

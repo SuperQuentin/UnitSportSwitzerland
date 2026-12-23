@@ -31,11 +31,14 @@ public sealed class TalkMemory
 
     public void Add(TalkExchange e)
     {
-        _exchanges.Add(e with { Line = Cut(e.Line), Question = Cut(e.Question), Chose = Cut(e.Chose), Who = Cut(e.Who, 24) });
+        _exchanges.Add(e with { Line = Cut(e.Line), Question = Cut(e.Question), Chose = Cut(e.Chose), Who = Name(e.Who) });
         if (_exchanges.Count > MaxExchanges) _exchanges.RemoveAt(0);
         if (e.Attitude == Attitude.Warm) _warm++;
         else if (e.Attitude == Attitude.Curt) _curt++;
     }
+
+    /// <summary>A visitor's name as it is remembered.</summary>
+    public static string Name(string who) => Cut(who, 24);
 
     public void Use(string beat)
     {
@@ -62,7 +65,8 @@ public sealed class TalkMemory
     /// <summary>A rough size in characters, for the bound a test holds it to.</summary>
     public int Size => _exchanges.Sum(e => e.Line.Length + e.Question.Length + e.Chose.Length + e.Who.Length) + _beats.Sum(b => b.Length);
 
-    private static string Cut(string s, int max = MaxText) => s.Length <= max ? s : s[..max];
+    // at a word's end where there is one: the NPC is told this text again, and would say half a word back
+    private static string Cut(string s, int max = MaxText) => s.Length <= max ? s : s[..(s.LastIndexOf(' ', max) is > 0 and var i ? i : max)];
 }
 
 /// <summary>

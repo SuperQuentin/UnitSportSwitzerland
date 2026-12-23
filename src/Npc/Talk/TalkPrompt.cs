@@ -61,7 +61,7 @@ public static class TalkPrompt
         var t = new StringBuilder();
         t.Append(CultureInfo.InvariantCulture, $"You are {s.Name}, {WithArticle(s.Job)}, {s.Age} years old.");
         if (s.Traits.Count > 0) t.Append(" You are ").AppendJoin(", ", s.Traits).Append('.');
-        t.Append(" You speak English. A visitor you have never met walks up to you, in a game set in Switzerland.\n\n");
+        t.Append(" You speak English. A visitor walks up to you, in a game set in Switzerland.\n\n");
         t.Append("Each of your turns is about one thing that you are told. Speak about it in your own voice, like a real person.\n");
         t.Append("Reply with one JSON object: {\"line\": ..., \"question\": ...}.\n");
         t.Append("- line: one or two short sentences, under 25 words. Put something of your own in it: a small story, a detail or an opinion that fits who you are. Use fresh words, and end it as a statement.\n");
@@ -71,9 +71,10 @@ public static class TalkPrompt
 
     /// <summary>
     /// The request for the next turn: <paramref name="answered"/> are the turns of this conversation so far, each with the answer picked (the
-    /// last one's answer is what the next turn reacts to); empty = the first turn, which also says what the NPC remembers of earlier talks.
+    /// last one's answer is what the next turn reacts to); empty = the first turn, which is about what the NPC remembers of earlier talks,
+    /// when there are any: <paramref name="visitor"/> (the name of who walked up, "" when unknown) tells an old acquaintance from a new one.
     /// </summary>
-    public static NpcRequest Build(TalkContext c, TalkMemory memory, IReadOnlyList<TalkStep> answered)
+    public static NpcRequest Build(TalkContext c, TalkMemory memory, IReadOnlyList<TalkStep> answered, string visitor = "")
     {
         var messages = new List<NpcMessage>
         {
@@ -81,7 +82,7 @@ public static class TalkPrompt
             NpcMessage.Assistant(Json(ExampleLine1, ExampleQuestion1)),
             NpcMessage.User(Follow("What colour is it now?", "You like to talk about the village choir.", same: false)),
             NpcMessage.Assistant(Json(ExampleLine2, ExampleQuestion2)),
-            NpcMessage.User($"Now it is your turn, you are {c.Sheet.Name}. " + Opening(TopicOf(c, 0), answered.Count == 0 ? memory : null)),
+            NpcMessage.User($"Now it is your turn, you are {c.Sheet.Name}. " + (answered.Count == 0 && memory.Exchanges.Count > 0 ? Return(memory.Exchanges[^1], visitor) : Opening(TopicOf(c, 0)))),
         };
         for (int i = 0; i < answered.Count; i++)
         {
@@ -136,15 +137,17 @@ public static class TalkPrompt
 
     private static string WithArticle(string job) => job.Length > 0 && "aeiou".Contains(char.ToLowerInvariant(job[0])) ? "an " + job : "a " + job;
 
-    private static string Opening(string fact, TalkMemory? memory = null)
+    private static string Opening(string fact) => "A visitor walks up to you. You have in mind: " + fact;
+
+    /// <summary>The opening when the NPC remembers somebody: that is what is on its mind, so no thing of the sheet.</summary>
+    private static string Return(TalkExchange last, string visitor)
     {
-        var s = new StringBuilder("A visitor walks up to you. ");
-        var earlier = memory?.Exchanges.TakeLast(2).ToList();
-        if (earlier is { Count: > 0 })
-            s.Append("You remember from before: ")
-                .AppendJoin(" ", earlier.Select(e => $"you said \"{e.Line}\" and {(e.Who.Length > 0 ? e.Who : "a visitor")} answered \"{e.Chose}\"."))
-                .Append(' ');
-        return s.Append("You have in mind: ").Append(fact).ToString();
+        if (last.Who.Length > 0 && string.Equals(last.Who, TalkMemory.Name(visitor), StringComparison.Ordinal))
+            return $"{last.Who}, whom you talked with before, is back. Last time you said \"{last.Line}\" and {last.Who} answered \"{last.Chose}\". "
+                + $"Open your line with a statement, not a question, that tells {last.Who} you remember what they said, naming the thing. Then add something new about it.";
+        string who = last.Who.Length > 0 ? last.Who : "another visitor";
+        return $"{(visitor.Length > 0 ? "A new visitor" : "A visitor")} walks up to you. Earlier you talked with {who}: you said \"{last.Line}\" and {who} answered \"{last.Chose}\". "
+            + $"Open your line with a statement, not a question, that names {who} and what the two of you talked about. Then add something new about it.";
     }
 
     private static string Follow(string answer, string fact, bool same, string mood = "")

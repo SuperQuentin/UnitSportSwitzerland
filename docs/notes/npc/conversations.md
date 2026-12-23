@@ -19,12 +19,18 @@ Code: `src/Npc/Talk/` is plain C# (tier 0, `NpcTalkTests`); `src/Npc/Online/NpcT
   the topic, what it remembers, what visitors answered.
 - `TalkPrompt` (measured with Gemma 4 E4B, `model-eval`): the system message is the NPC in the second person and three rules (speak about the one
   thing you are told, a line of your own with a small story or opinion, one question about it). Then a fixed worked example with an invented
-  character. The **code picks what each turn is about** (job, hobby, goal, home, season) and holds it for two turns. The first turn's message also
-  carries what the NPC remembers (the last two exchanges, with the visitor's name), and the last answer's carries its mood. All of that is in the
+  character. The **code picks what each turn is about** (job, hobby, goal, home, season) and holds it for two turns. When the NPC remembers somebody, the first turn is about
+  that instead of a topic: the last exchange, told as "Lea is back" when the same name walks up (`TalkHost.NameOf` of the session's lead) and as
+  "a new visitor" who is told about Lea otherwise, both asking for a statement, not a question, that recalls it (asked only to "show you
+  remember", E4B recalled in a question, which is dropped, or not at all). A greeting prepared for another player is remade on opening. Later
+  turns go on with the usual topics, and the last answer's message carries the mood. The written lines do not recall. All of that is in the
   messages, never the system text, so the model server reuses its cache. English only, the language never named; the sheet's `Greeting` is put in
   front in code. The sampling is Gemma's (`TalkPrompt.Sampled`) and travels with the request to a player's PC.
 - **Two requests a turn** (`TwoStepNpcModel`): the first writes `{line, question}` (streamed, so the panel writes it as it comes), the second the
-  three answers (warm, curious, curt). It runs **on the machine that has the model** (`NpcModelHost.Current` is wrapped): a player's PC still gets
+  three answers (warm, curious, curt). Between the two, `*` is
+  removed and sentences ending in `?` are cut from the line when a statement of four words or more is left (the model's most common fault, and the
+  validator still refuses the rest; a line that keeps its `?` skips the second request and is asked again). The streamed words may show the
+  question before the final line replaces it. It runs **on the machine that has the model** (`NpcModelHost.Current` is wrapped): a player's PC still gets
   one ask a turn and sends back one `{line, question, options}`. Both fit in the request's one timeout (14 s).
 - `TalkMemory` / `TalkMemoryBook`: what was said and chosen, the beats used, a mood from the answers; bounded (12 exchanges, 160 chars each, 48 beats,
   256 NPCs); dropped once nobody was within 400 m for 5 minutes. It belongs to the NPC, so a second player meets one that remembers.
@@ -97,9 +103,13 @@ Chat; the pad's D-pad and A; touch and VR through the same panel's buttons (row 
   land in the same millisecond: the tie is the unit test's (`FirstAnswerWinsAndLateOrWrongTurnAnswersAreRefused`).
 - Real model (`NpcTalkRealModelTests`, off unless `UNITSPORT_NPC_REAL=1`, `UNITSPORT_NPC_LLAMA`, `UNITSPORT_NPC_MODEL_FILE`; also
   `UNITSPORT_NPC_PATIENCE`, `_GPU` (nvidia-smi index), `_ROUND`, `_ONLY`): 14 givers of other kinds, cantons, weather and hours, four turns each,
-  three of them visited twice, through the shipped path (`WarmedModel` over `TwoStepNpcModel` over `local`). Writes
+  four of them visited twice (one the second time under another name), through the shipped path (`WarmedModel` over `TwoStepNpcModel` over `local`). Writes
   `test_output/npc-talk/<round>.txt`, `.json`, `-metrics.json` (rejected turns with reasons, written turns split into late and refused, reply and
   wait percentiles), `-raw.jsonl` (every request and reply).
+
+  Last run (Dec 23 2026, E4B on one RTX 2080 Ti, patience 6 s, CPU 97 % at the start, 68 % midway, 46 % at the end): 2 of 181 asks rejected (both
+  an invented number; 18 of 194 before the questions were cut from lines and second visits reworded), 0 of 56 turns written, reply p50 / p90
+  3.1 / 4.2 s, player wait p50 / p90 1.9 / 3.5 s. All four second visits recalled the last talk. One run.
 
 ## Not here
 
