@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace UnitSport.Airports.Traffic;
 
@@ -40,3 +41,25 @@ public readonly record struct TrafficEvent(DateTime At, TrafficEventKind Kind, i
 
 /// <summary>Someone or something that is not air traffic's, in site metres. <see cref="Tall"/>: a wing does not pass over it.</summary>
 public readonly record struct Obstacle(double X, double Y, double Radius, bool Tall, double Height = 0);
+
+/// <summary>What the controller decided ahead of the clock, told once its moment has come.</summary>
+public sealed class DueEvents
+{
+    private readonly Queue<TrafficEvent> _waiting = new();
+    public int Count => _waiting.Count;
+    public void Add(TrafficEvent e) => _waiting.Enqueue(e);
+    public void Clear() => _waiting.Clear();
+
+    /// <summary>
+    /// Takes out what is due at <paramref name="now"/>, in order, and tells it to whoever listens. Out of the queue first, never as the
+    /// argument of a <c>?.Invoke</c>: with nobody listening that argument is not evaluated, and the loop goes on for ever.
+    /// </summary>
+    public void Tell(string code, DateTime now, Action<string, TrafficEvent>? listener)
+    {
+        while (_waiting.TryPeek(out var e) && e.At <= now)
+        {
+            _waiting.Dequeue();
+            listener?.Invoke(code, e);
+        }
+    }
+}

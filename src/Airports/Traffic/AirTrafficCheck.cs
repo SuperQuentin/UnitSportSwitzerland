@@ -90,7 +90,9 @@ public partial class AirTrafficCheck : Node
     private readonly HashSet<(ushort, ushort)> _overlaps = [];
     private readonly Dictionary<ushort, AircraftSample> _was = [];
     private readonly Dictionary<ushort, double> _still = [];
-    private readonly HashSet<string> _bodies = [], _stairs = [];
+    private readonly HashSet<string> _bodies = [], _stairs = [], _bare = [];
+    /// <summary>Since when a rear door is open with no stairs docked at it.</summary>
+    private readonly Dictionary<string, double> _open = [];
     private int _jumps, _off, _checks, _bodyOff, _shown;
     private double _physics, _worstPhysics, _longest, _minutes;
     private long _frames;
@@ -142,7 +144,13 @@ public partial class AirTrafficCheck : Node
                 _bodies.Add(b.Name);
                 if (_role == "hour" && b.GlobalPosition.DistanceTo(c.Position) > 0.02 && _bodyOff++ < 5) Log($"BODY OFF {b.Name}: {b.GlobalPosition} not {c.Position}");
                 if (s.H == 0 && air.GroundUnder(c.Position) is { } g && Math.Abs(g - c.Position.Y) > 0.1 && _off++ < 5) Log($"OFF THE GROUND #{n}: {c.Position.Y - g:0.00} m");
-                if (VehicleManager.Instance?.GetNodeOrNull<VehicleBody>($"{AirTraffic.StairsPrefix}{b.Name.ToString()[VehicleBody.RailPrefix.Length..]}_2") is { StairsDockedAt: not null }) _stairs.Add(b.Name);
+                string name = b.Name;
+                var stairs = VehicleManager.Instance?.GetNodeOrNull<VehicleBody>($"{AirTraffic.StairsPrefix}{name[VehicleBody.RailPrefix.Length..]}_2");
+                if (stairs is { StairsDockedAt: not null }) _stairs.Add(name);
+                // an open door is no door without its stairs: half a minute of the clock to bring them
+                if ((b.DoorsOpen & 4) == 0 || stairs is { StairsDockedAt: not null }) _open.Remove(name);
+                else if (!_open.TryGetValue(name, out double since)) _open[name] = now;
+                else if (now - since > 30 && _bare.Add(name)) Log($"NO STAIRS at {name}: {(stairs == null ? "none there" : $"{b.GlobalPosition.DistanceTo(stairs.GlobalPosition):0.0} m from its middle, not docked")}");
             }
         }
         for (int i = 0; i < on.Count; i++)
@@ -163,10 +171,10 @@ public partial class AirTrafficCheck : Node
         var (step, worst) = air.StepMs(f);
         Log($"{string.Join(", ", _said.OrderBy(k => k.Key).Select(k => $"{k.Key} {k.Value}"))}");
         Log($"on blocks late, min: {Late(_lateIn)}; pushed back late, min: {Late(_lateOut)}; {due.Count} flights due, {never.Count} never came or left");
-        Log($"{_checks} places looked at: {_overlaps.Count} overlaps, {_jumps} jumps, {_off} off the ground, {_bodyOff} bodies off their track; {_bodies.Count} bodies, {_stairs.Count} with stairs; longest stop with engines running {_longest:0} s");
+        Log($"{_checks} places looked at: {_overlaps.Count} overlaps, {_jumps} jumps, {_off} off the ground, {_bodyOff} bodies off their track; {_bodies.Count} bodies, {_stairs.Count} with stairs, {_bare.Count} with an open door and none; longest stop with engines running {_longest:0} s");
         Log($"cost: main thread {_physics / Math.Max(1, _frames):0.000} ms a physics frame (worst mean {_worstPhysics:0.00}); worker {step:0.00} ms for {0.5 * Math.Max(1, SimClock.Scale):0.0} s, worst {worst:0.0} ms; {Engine.GetFramesPerSecond()} fps");
         bool flew = _said.GetValueOrDefault(TrafficEventKind.OnBlocks) > 0 && _said.GetValueOrDefault(TrafficEventKind.Pushback) > 0 && _said.GetValueOrDefault(TrafficEventKind.Airborne) > 0;
-        bool ok = flew && _overlaps.Count == 0 && _jumps == 0 && _off == 0 && _bodyOff == 0 && never.Count == 0 && _longest < 900 && _bodies.Count > 0;
+        bool ok = flew && _overlaps.Count == 0 && _jumps == 0 && _off == 0 && _bodyOff == 0 && never.Count == 0 && _longest < 900 && _bodies.Count > 0 && _bare.Count == 0;
         Finish(ok, $"{_minutes:0} minutes at {f.Code}: {_said.GetValueOrDefault(TrafficEventKind.OnBlocks)} came, {_said.GetValueOrDefault(TrafficEventKind.Airborne)} left");
     }
 

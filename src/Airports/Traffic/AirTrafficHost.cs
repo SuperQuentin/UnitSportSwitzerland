@@ -36,7 +36,7 @@ public partial class AirTraffic
         /// <summary>The end of what was worked out; the kinds of stands by aircraft are the controller's own.</summary>
         public double Until = double.NegativeInfinity;
         public readonly Dictionary<ushort, AircraftSample> Last = [];
-        public readonly Queue<TrafficEvent> Said = new();
+        public readonly DueEvents Said = new();
         /// <summary>Gone from the controller, and when its last sample is over.</summary>
         public readonly List<(ushort Number, double At)> Leaving = [];
         /// <summary>Flown out of the airport's hands with somebody aboard.</summary>
@@ -156,6 +156,8 @@ public partial class AirTraffic
         {
             if (f.Host is not { } h) continue;
             if (look) Watch(f, h);
+            // on game time (a check under --fixed-fps) the frames outrun the worker: they wait for it
+            if (GameClock.Fixed && h.Running is { IsCompleted: false } late && now > h.Until - 0.5) Task.WaitAny(late);
             if (h.Running is { IsCompleted: true } done)
             {
                 h.Running = null;
@@ -165,7 +167,7 @@ public partial class AirTraffic
             if (!h.Awake) { if (h.Running == null && h.Traffic != null) Sleep(f, h); continue; }
             double ahead = Ahead * Math.Max(1, Math.Min(SimClock.Scale, 20));
             if (h.Running == null && now + ahead > h.Until + Every * 0.5 || h.Until > now + 5 * ahead) Launch(f, h, now + ahead);
-            while (h.Said.TryPeek(out var said) && (said.At - DateTime.UnixEpoch).TotalSeconds <= now) Said?.Invoke(f.Code, h.Said.Dequeue());
+            h.Said.Tell(f.Code, At(now), Said);
             for (int i = h.Leaving.Count - 1; i >= 0; i--)
             {
                 var (n, at) = h.Leaving[i];
@@ -231,10 +233,7 @@ public partial class AirTraffic
         var wind = AirLift.WindOf(AirLiftField.Terrain.DayAt(ClockSync.ServerNow));
         h.Wind = (wind.FromBearingDeg, wind.Speed);
         bool fresh = h.Traffic == null || to < h.Until - 5 || to > h.Until + 60;
-        h.Running = new Task<Work>(() => Run(h, book, to, fresh, obstacles, eyes));
-        // on game time (a check under --fixed-fps) the frames outrun a worker, and waiting for one can wait for ever: done here
-        if (GameClock.Fixed) h.Running.RunSynchronously(TaskScheduler.Default);
-        else h.Running.Start(TaskScheduler.Default);
+        h.Running = Task.Run(() => Run(h, book, to, fresh, obstacles, eyes));
     }
 
     /// <summary>On a worker, one at a time for an airport: the controller up to <paramref name="to"/>, and what changed.</summary>
@@ -298,7 +297,7 @@ public partial class AirTraffic
         foreach (var card in w.New) Meet(f, card);
         foreach (var (n, s) in w.Samples) if (f.Craft.TryGetValue(n, out var c)) c.Track.Add(s);
         foreach (var n in w.Gone) if (f.Craft.TryGetValue(n, out var c)) h.Leaving.Add((n, c.Track.Last.T));
-        foreach (var e in w.Said) h.Said.Enqueue(e);
+        foreach (var e in w.Said) h.Said.Add(e);
         if (h.Peers.Count == 0) return;
         if (w.Fresh) { foreach (long peer in h.Peers) All(f, h, peer); return; }
         if (w.New.Count > 0)
