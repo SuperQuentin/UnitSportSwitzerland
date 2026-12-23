@@ -28,7 +28,7 @@ At `/speed 8` a call takes the same real time, so eight times as much of the fli
 ## Listening
 
 - **Where**: the cockpit of any aircraft (helicopter and light aeroplane: every seat; airliners: the two in front, or on foot ahead of the
-  cockpit's wall, the airport's own aircraft too), and the cab of the control tower.
+  cockpit's wall; an airport's own aircraft has a shut flight deck: before its door, ahead of the first row), and the cab of the control tower.
 - **Tuning**: by itself, or by hand (U, `AirRadioPanel`). The tower's set listens to all, and joins a call only at its beginning. An
   aircraft's goes where its controller sends it (`RadioCall.Next`).
 - Sound on the `Player` bus: a headset is not behind the cabin's glass.

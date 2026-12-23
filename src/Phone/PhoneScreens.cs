@@ -18,7 +18,7 @@ namespace UnitSport.Phone;
 /// </summary>
 public partial class PhoneScreens : Node
 {
-    public enum Page { Home, Map, Contacts, Camera, Activities, Photos, Photo, Travel, Training }
+    public enum Page { Home, Map, Contacts, Camera, Activities, Photos, Photo, Travel, Training, Pair }
 
     /// <summary>One quick action on the cover: its label and, when it is a call, who and what.</summary>
     public readonly record struct Quick(string Label, string? Detail = null, Color? Tint = null);
@@ -474,6 +474,7 @@ public partial class PhoneScreens : Node
         _training = Page_(BuildTraining());
         _photos = Page_(BuildPhotos());
         _photo = Page_(BuildPhoto());
+        _pair = Page_(BuildPair());
         (_innerRing, _innerRingBox) = Ring(40f);
         _innerRoot.AddChild(_innerRing);
         _travel = Page_(BuildTravel());
@@ -1457,6 +1458,9 @@ public partial class PhoneScreens : Node
         row.Alignment = BoxContainer.AlignmentMode.Center;
         _photoLock = Small("Set as lock screen", new Color(0.20f, 0.42f, 0.80f), () => { if (_photoShown != null) WallpaperPicked?.Invoke(_photoShown, true); });
         _photoHome = Small("Set as home screen", new Color(0.18f, 0.55f, 0.36f), () => { if (_photoShown != null) WallpaperPicked?.Invoke(_photoShown, false); });
+        _photoPair = Small("Then and now", new Color(0.42f, 0.33f, 0.22f), () => { if (_photoShown != null) ShowPair(_photoShown, reveal: false); });
+        _photoPair.Visible = false;
+        row.AddChild(_photoPair);
         row.AddChild(_photoLock);
         row.AddChild(_photoHome);
         foreach (var b in row.GetChildren().OfType<Button>()) b.CustomMinimumSize = new Vector2(260, 54);
@@ -1466,6 +1470,9 @@ public partial class PhoneScreens : Node
         {
             _photoLock.FocusNeighborBottom = _photoLock.GetPathTo(_photoHome);
             _photoHome.FocusNeighborTop = _photoHome.GetPathTo(_photoLock);
+            _photoLock.FocusNeighborTop = _photoLock.GetPathTo(_photoPair);
+            _photoPair.FocusNeighborBottom = _photoPair.GetPathTo(_photoLock);
+            _photoPair.FocusNeighborLeft = _photoPair.FocusNeighborRight = _photoPair.GetPathTo(_photoPair);
             _photoLock.FocusNeighborLeft = _photoLock.GetPathTo(_photoLock);
             _photoHome.FocusNeighborRight = _photoHome.GetPathTo(_photoHome);
         }).CallDeferred();
@@ -1486,6 +1493,7 @@ public partial class PhoneScreens : Node
     {
         _photoShown = id;
         _photoView.Texture = PhoneWallpaper.FullOf(id);
+        OfferPair(id);
         int at = _photoIds.IndexOf(id);
         SetText(_photoCaption, Items.PhotoStore.ShortCaption(id) + (at >= 0 ? $"   {at + 1} / {_photoIds.Count}" : ""));
         if (_photoPrev != null)
@@ -1520,10 +1528,12 @@ public partial class PhoneScreens : Node
         };
         finder.SetAnchorsPreset(Control.LayoutPreset.FullRect);
         page.AddChild(finder);
+        BuildGhost(page);
 
         var back = BackChevron();
         back.Position = new Vector2(40, 64);
         page.AddChild(back);
+        BuildCompare(page);
 
         var side = new VBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
         side.AddThemeConstantOverride("separation", 26);
@@ -1674,6 +1684,7 @@ public partial class PhoneScreens : Node
         _activities.Visible = page == Page.Activities;
         _photos.Visible = page == Page.Photos;
         _photo.Visible = page == Page.Photo;
+        _pair.Visible = page == Page.Pair;
         _travel.Visible = page == Page.Travel;
         _training.Visible = page == Page.Training;
         switch (page)
@@ -1703,6 +1714,9 @@ public partial class PhoneScreens : Node
             case Page.Photo:
                 Callable.From(() => FocusFirst(_photo)).CallDeferred();
                 break;
+            case Page.Pair:
+                Inner.GuiReleaseFocus();   // the arrows are the line's
+                break;
             case Page.Training:
                 _trShown = "";
                 RefreshTraining(force: true);
@@ -1730,6 +1744,7 @@ public partial class PhoneScreens : Node
             _homeDate.Text = date;
         }
         FollowInvites();
+        if (Shown == Page.Pair) TickPair(dt);
         if (Shown == Page.Activities) RefreshActivities(force: false);
         if (Shown == Page.Training) RefreshTraining(force: false);
         if (Shown == Page.Travel) SetText(_travelDots, ((int)(RealClock.Now * 3) % 3) switch { 0 => "●  ○  ○", 1 => "○  ●  ○", _ => "○  ○  ●" });

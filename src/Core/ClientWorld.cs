@@ -184,6 +184,8 @@ public partial class ClientWorld : Node3D, IOriginContainer
         (() => Has("--cdtable"), () => Verdict("cdtable", Audio.Cd.CdTable.Run(CmdArgs.Value("--cdtable")))),
         // a real song's vocal separated both ways, written to test_output/vocal (#1153)
         (() => Has("--vocalstem"), () => Verdict("vocalstem", Audio.Cd.CdBurner.VocalStemProbe(CmdArgs.Value("--vocalstem")))),
+        // a song's words transcribed and scored into test_output/lyrics, or fixed sentences scored (#2552)
+        (() => Has("--lyrictable"), () => Verdict("lyrictable", Audio.Cd.Lyrics.LyricTable.Run(CmdArgs.Value("--lyrictable")))),
         // a VR player's hands packed into the pose and back (#439)
         (() => Has("--vrposecheck"), () => Verdict("vrposecheck", Player.FootPlayer.VrPoseSelfCheck())),
 #if PLAYTEST
@@ -766,6 +768,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
             AddChild(new Airports.Airfield.AirfieldLook(Ground!, origin, airportEarth.Leaves.HeightsOf, Eyes, solidOnly: false));
         }
         if (Systems.On(Systems.Airports)) AddChild(new Airports.People.AirportPeople());   // their passengers and staff (#2609)
+        if (Systems.On(Systems.Airports) && _earth != null) AddChild(new Airports.Landside.AirportLandside(Ground!, origin, drawn: true, _earth.Leaves.RoadsOf));   // their kerbs, walks and signs (#2633)
         // their boards, signs and speakers (#2608)
         if (Systems.On(Systems.Airports)) AddChild(new Airports.Info.AirportInfoNode());
         // the controllers' radio: calls from the server, heard in a cockpit or the tower (#2642)
@@ -1245,10 +1248,11 @@ public partial class ClientWorld : Node3D, IOriginContainer
                     TilesStatus = () => EarthStatus,
                 };
             }),
-            new(() => ShotRunner.ParseQueueArg() != null, ToolAnchor.Own, _ =>
+            // --oldphoto (#2639): a queue of one, from an old photo's stand
+            new(() => ShotRunner.ParseQueueArg() != null || OldPhotoShot.Requested != null, ToolAnchor.Own, _ =>
             {
                 FreeSpectator();
-                var runner = ShotRunner.ForQueue(_spectator!, ShotRunner.ParseQueueArg()!, _worldOrigin);
+                var runner = ShotRunner.ForQueue(_spectator!, ShotRunner.ParseQueueArg() ?? OldPhotoShot.Queue(OldPhotoShot.Requested!, _worldOrigin!), _worldOrigin);
                 runner.GroundHeight = at => Ground is { } gr && gr.TryGetSurface(at, out float h) ? h : null;
                 runner.TilesComplete = at => _earth != null ? EarthIdle : (chunks.SettledNear(at, 3) && chunks.CompleteNear(at, 3));
                 runner.TilesStatus = () => EarthStatus;
@@ -1335,6 +1339,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         if (Player.ChairProbe.Requested) AddChild(new Player.ChairProbe(() => LocalPlayer));
         if (Concert.ConcertDeskProbe.Requested) AddChild(new Concert.ConcertDeskProbe(() => LocalPlayer));
         if (Concert.ConcertHardProbe.Requested) AddChild(new Concert.ConcertHardProbe(() => LocalPlayer));
+        if (Concert.ConcertEmojiProbe.Requested) AddChild(new Concert.ConcertEmojiProbe(() => LocalPlayer));
         if (Concert.ConcertDanceProbe.Requested) AddChild(new Concert.ConcertDanceProbe(() => LocalPlayer));
         if (Concert.ConcertStageProbe.Requested) AddChild(new Concert.ConcertStageProbe(() => LocalPlayer));
         if (Concert.ConcertCamProbe.Requested) AddChild(new Concert.ConcertCamProbe(() => LocalPlayer, () => GetNodeOrNull<ChatManager>(ChatManager.NodeName)));
@@ -1523,6 +1528,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         if (Concert.ConcertNetProbe.Role != null) AddChild(new Concert.ConcertNetProbe(items));
         if (Concert.SingNetProbe.Role != null) AddChild(new Concert.SingNetProbe(items));
         if (Concert.ConcertSongProbe.Role != null || Concert.ConcertSongProbe.Requested) AddChild(new Concert.ConcertSongProbe(items, () => LocalPlayer));   // #2126
+        if (Audio.Cd.Lyrics.LyricNetProbe.Role != null) AddChild(new Audio.Cd.Lyrics.LyricNetProbe(items));   // #2552
         if (Phone.PhoneNetProbe.Role != null) AddChild(new Phone.PhoneNetProbe(items));
         if (Player.FightNetProbe.Role != null) AddChild(new Player.FightNetProbe(items));
         if (Combat.SchwingNetProbe.Role != null) AddChild(new Combat.SchwingNetProbe(items));
@@ -1541,6 +1547,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         if (World.Ropeways.LiftNetProbe.Role != null) AddChild(new World.Ropeways.LiftNetProbe(items));
         if (World.Coasters.CoasterProbe.Requested) AddChild(new World.Coasters.CoasterProbe(items));   // #2585
         if (Airports.Terminal.TerminalNetProbe.Role != null) AddChild(new Airports.Terminal.TerminalNetProbe(items));
+        if (Airports.Landside.LandsideNetProbe.Role != null) AddChild(new Airports.Landside.LandsideNetProbe(items));
         if (SpeedNetProbe.Role != null) AddChild(new SpeedNetProbe(items));
         if (AutoUpdateNetProbe.Role != null) AddChild(new AutoUpdateNetProbe(items));
         if (Net.SleeperProbe.Role != null) AddChild(new Net.SleeperProbe(items));

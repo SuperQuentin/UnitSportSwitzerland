@@ -3,6 +3,7 @@ using UnitSport.Airports.Airfield;
 using UnitSport.Airports.Flights;
 using UnitSport.Airports.Traffic;
 using UnitSport.Avatar;
+using UnitSport.Avatar.Fleet;
 using UnitSport.Core;
 using UnitSport.Net;
 using UnitSport.Player;
@@ -278,7 +279,7 @@ public partial class AirRadioCheck : Node
                     if (Shots && _nextTry == 0) { me.SetRide(RideKind.OnFoot); _nextTry = 1; }
                     if (Shots) Speed(4);
                     // one whose doors are open, and that was not spoken to yet
-                    _ride = f.Craft.Values.Where(c => c.Track.Any && c.Card.Scale == 1f && !_left.Contains(c.Card.Number) && (c.Track.At(now).Look & TrafficLook.DoorsOpen) != 0).MinBy(c => c.Card.Number);
+                    _ride = f.Craft.Values.Where(c => c.Track.Any && c.Dress.Type.Walkable && !_left.Contains(c.Card.Number) && (c.Track.At(now).Look & TrafficLook.DoorsOpen) != 0).MinBy(c => c.Card.Number);
                     if (_ride == null || VehicleManager.Instance?.Origin is not { } origin) { _ride = null; return; }
                     Speed(Shots ? 1 : SimClock.Scale);
                     var s = _ride.Track.At(now);
@@ -293,8 +294,8 @@ public partial class AirRadioCheck : Node
             case 1:
                 if (since < 2) return;
                 if (!me.Aboard || me.DeckFrame is not { } deck) { if (since > 15) Finish(false, $"not aboard"); return; }
-                // between the seats, behind the pedestal
-                me.RideLiftTo(deck * new Vector3(0, me.DeckPos.Y + 0.05f, -15.2f), me.GlobalRotation.Y);
+                // before the flight deck's door
+                me.RideLiftTo(deck * new Vector3(0, me.DeckPos.Y + 0.05f, -FleetCabin.Of(_ride!.Dress.Type).Front + 0.6f), me.GlobalRotation.Y);
                 To(2, $"to the cockpit");
                 break;
             case 2:

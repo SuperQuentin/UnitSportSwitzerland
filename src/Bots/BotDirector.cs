@@ -86,13 +86,25 @@ public partial class BotDirector : Node
 
     /// <summary>
     /// <c>--bots N [--botsat E,N]</c>: N bots round that point (the default spawn) a second after the
-    /// server starts, for the checks and for a quick look; <c>--botlog</c> prints where each one is
+    /// server starts, or with <c>--botsafter text</c> once a chat line holds that text (a check whose player must
+    /// be watching first), for the checks and for a quick look; <c>--botlog</c> prints where each one is
     /// every 5 s (<c>[bots] status</c>).
     /// </summary>
     public override void _Ready()
     {
         if (CmdArgs.Int("--bots") is int n && n > 0)
-            GetTree().CreateTimer(1.0).Timeout += () => AddAround(SpawnPoint.ParseLv95("--botsat") ?? (SpawnPoint.DefaultLv95E, SpawnPoint.DefaultLv95N), n);
+            GetTree().CreateTimer(1.0).Timeout += () =>
+            {
+                void Add() => AddAround(SpawnPoint.ParseLv95("--botsat") ?? (SpawnPoint.DefaultLv95E, SpawnPoint.DefaultLv95N), n);
+                if (CmdArgs.Value("--botsafter") is not { } word) { Add(); return; }
+                void Heard(string line)
+                {
+                    if (!line.Contains(word, StringComparison.Ordinal) || !IsInstanceValid(this)) return;
+                    ChatManager.Told -= Heard;
+                    Add();
+                }
+                ChatManager.Told += Heard;
+            };
         _log = CmdArgs.Has("--botlog");
     }
 

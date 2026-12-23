@@ -60,6 +60,8 @@ public enum FaceExpression
     Starstruck, Nauseous, Proud,
     /// <summary>#2556 stage faces, from the measured concert clusters: a full scream, a held note, a snarl.</summary>
     Scream, Belt, Snarl,
+    /// <summary>#2552: serene, for a calm song: lids softly lowered (still blinking), a small closed smile.</summary>
+    Calm,
 }
 
 /// <summary>
@@ -221,6 +223,10 @@ public static class FaceExpressions
                 s.Special = FaceEyes.Half; s.Brow = 0.7f; s.Smile = -0.3f; s.Jaw = 0.85f; s.MouthKind = FaceMouth.Belt; break;
             case FaceExpression.Snarl:   // head fx: none
                 s.Special = FaceEyes.Angry; s.Brow = -0.9f; s.Squint = 0.4f; s.Jaw = 0.5f; s.Smile = -0.2f; s.MouthKind = FaceMouth.Snarl; break;
+
+            // #2552: held long, so no special eyes: the lids are only lowered and it still blinks
+            case FaceExpression.Calm:   // head fx: none
+                s.OpenL = s.OpenR = 0.5f; s.GazeY = 0.35f; s.Smile = 0.55f; s.Wide = -0.3f; s.Brow = 0.4f; s.Blush = 0.35f; break;
         }
         return s;
     }

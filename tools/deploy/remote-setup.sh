@@ -66,6 +66,12 @@ elif runuser -u "$TARGET_USER" -- mkdir -p "$udata/models" && bash "$HERE/get-vo
   && chown -R "$TARGET_USER": "$udata/models"; then ok "vocal model" "$udata/models"
 else echo "  vocal model                  WARN download failed; CDs use the centre-pan fallback"; fi
 
+# --- lyric models (#2552): whisper.cpp, its small model and the embedder, about 1 GB, fetched once -------
+if [ "$DRY" = 1 ]; then echo "  [dry] get-lyric-models.sh $udata"
+elif runuser -u "$TARGET_USER" -- mkdir -p "$udata/models" && bash "$HERE/get-lyric-models.sh" "$udata" >/dev/null \
+  && chown -R "$TARGET_USER": "$udata/models"; then ok "lyric models" "$udata/models/lyrics"
+else echo "  lyric models                 WARN download failed; CDs get no lyric mood"; fi
+
 # --- .NET runtime (only when the export does not bundle it) ----------------
 if [ "$NEED_DOTNET" = 1 ]; then
   if command -v dotnet >/dev/null && dotnet --list-runtimes | grep -q "Microsoft.NETCore.App $DOTNET_MAJOR\."; then

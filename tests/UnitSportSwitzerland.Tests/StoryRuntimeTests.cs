@@ -378,6 +378,10 @@ public class StoryRuntimeTests
         Assert.Null(engine.Start(p, StoryTestChain.Night, Now, given: true));
         Feed(engine, p, new Escorted(1, "k", "cast:sepp", StoryTestChain.D(E0, N0).Id));
         Feed(engine, p, new Talked(1, "k", "sepp", "night"));
+        Feed(engine, p, new Rephotographed(1, "k", "another"));
+        Assert.True(p.Active.ContainsKey(StoryTestChain.Night));
+        Feed(engine, p, new Rephotographed(1, "k", StoryTestChain.Photo(E0, N0).Id));
+        At(engine, p, StoryTestChain.T3(E0, N0));
         Assert.Null(engine.Start(p, StoryTestChain.Drive, Now, given: true));
         Feed(engine, p, new Rode(1, "k", "car/Golf", null));
         Assert.True(chain.Finished(p));

@@ -81,6 +81,8 @@ public partial class StoryService : Node
         /// <summary>The server's run of the talk on now (#2564), for this step and try; null when no scene is open.</summary>
         public SceneRun? Run;
         public (int Step, int Tries) RunAt;
+        /// <summary>The old photo the server took for this step and try (#2639), until then and now is over; null when none waits.</summary>
+        public TakenPhoto? Photo;
     }
 
     private readonly Dictionary<long, Attempt> _byHost = new();
@@ -120,6 +122,7 @@ public partial class StoryService : Node
             {
                 _adventure.Events.Raised -= OnEvent;
                 _adventure.Loaded -= OnLoaded;
+                _adventure.Leaving -= OnLeaving;
             }
         }
     }
@@ -127,13 +130,20 @@ public partial class StoryService : Node
     public override void _Ready()
     {
         _adventure.Quests.AddSource(Main);
-        if (TestChain) _adventure.Quests.AddSource(StoryTestChain.Make(SpawnPoint.DefaultLv95E, SpawnPoint.DefaultLv95N));
+        if (StoryCheck.RealPhoto is { } real) _adventure.Quests.AddSource(StoryTestChain.Real(real));
+        else if (TestChain)
+        {
+            _adventure.Quests.AddSource(StoryTestChain.Make(SpawnPoint.DefaultLv95E, SpawnPoint.DefaultLv95N));
+            Rewards.OldPhotos.Extra.Clear();
+            Rewards.OldPhotos.Extra.Add(StoryTestChain.Photo(SpawnPoint.DefaultLv95E, SpawnPoint.DefaultLv95N));
+        }
         _adventure.SectionChanged += OnSection;
         if (Authority)
         {
             SetOn(StoryRules.ParseOn(CmdArgs.Value("--story")));
             _adventure.Events.Raised += OnEvent;
             _adventure.Loaded += OnLoaded;
+            _adventure.Leaving += OnLeaving;
             EscortWith ??= CastWithin;
             if (_server && _networked)
             {
@@ -289,6 +299,8 @@ public partial class StoryService : Node
     public bool Fail(long peer, string reason)
     {
         if (!Authority || AttemptOf(peer) is not { } a || _adventure.Progress(a.Host) is not { } hp) return false;
+        SettlePhoto(a);
+        if (!Current(a)) return false;   // the photo was its last step: done, not failed
         var q = hp.Get(QuestsProgress.Section);
         if (!_adventure.Quests.Restart(q, a.Mission, Now)) return false;
         a.CutDone.Clear();
@@ -314,6 +326,8 @@ public partial class StoryService : Node
     public bool End(long peer, string reason)
     {
         if (!Authority || !_byHost.TryGetValue(peer, out var a)) return false;
+        SettlePhoto(a);
+        if (!Current(a)) return true;   // the photo was its last step
         Tell(peer, $"Mission ended: {reason}. Its start is marked again.");
         foreach (long m in a.Members) Tell(m, $"The mission ended: {reason}.");
         GD.Print($"[story] {(_adventure.KeyOf(peer) is { } k ? Short(k) : peer.ToString())} ends {a.Mission}: {reason}");
@@ -415,6 +429,11 @@ public partial class StoryService : Node
     private void WatchAttempt(Attempt a, PlayerProgress hp, QuestsProgress q, double now)
     {
         if (_adventure.Quests.Resolve(a.Mission) is not { Story: { } story } def) return;
+        if (a.Photo is { } photo && now >= photo.Until)
+        {
+            SettlePhoto(a);
+            if (!Current(a)) return;
+        }
         var hostAt = _adventure.PositionOf?.Invoke(a.Host);
         // the area: leaving it ends the attempt after a grace the tracker warns about
         if (story.Area is { } area && hostAt is { } ha)
@@ -526,6 +545,8 @@ public partial class StoryService : Node
     /// </summary>
     private void Pause(Attempt a, PlayerProgress hp, QuestsProgress q)
     {
+        SettlePhoto(a);
+        if (!Current(a)) return;
         foreach (long m in a.Members) Tell(m, "The mission waits: its host left the adventure.");
         Close(a);
         if (!_adventure.Quests.Restart(q, a.Mission, Now)) return;

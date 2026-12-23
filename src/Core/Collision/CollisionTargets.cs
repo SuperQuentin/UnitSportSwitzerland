@@ -107,6 +107,9 @@ public static class CollisionTargets
         yield return ("Gate posts", I(Terrain.Village.DressKind.GatePosts, Terrain.Village.VillagePlan.YardGate, (int)Terrain.Village.DressKind.Hedge));
         yield return ("Letterbox", I(Terrain.Village.DressKind.Letterbox));
         yield return ("Drive", I(Terrain.Village.DressKind.Drive, 4f, Terrain.Village.VillagePlan.DriveVariant(3f, 0f, false)));
+        // a door's steps up its path (#2570): collided as their ramp
+        yield return ("Door steps", I(Terrain.Village.DressKind.Steps, 2f,
+            Terrain.Village.VillagePlan.StepsVariant(0.5f, Terrain.Village.VillagePlan.PathWidth) | Terrain.Village.VillagePlan.StepsRamp));
     }
 
     /// <summary>A village piece as its tile draws and collides it, its foot at <paramref name="at"/>.</summary>

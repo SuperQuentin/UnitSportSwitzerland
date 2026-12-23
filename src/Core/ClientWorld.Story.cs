@@ -37,7 +37,7 @@ public partial class ClientWorld
             Home = () => _onFoot && LocalPlayer is { } me ? me.Camera : _spectator,
             Toast = Toast,
         }));
-        if (StoryCheck.Requested) AddChild(new StoryCheck(items, () => LocalPlayer));
+        if (StoryCheck.Requested) AddChild(new StoryCheck(items, () => LocalPlayer, () => _earth != null ? EarthIdle : _chunks!.Settled, () => _earth != null ? EarthStatus : ""));
         if (StoryNetProbe.Role != null) AddChild(new StoryNetProbe(items));
     }
 

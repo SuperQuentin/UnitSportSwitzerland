@@ -16,8 +16,8 @@ public class AirLiftTests
         public long Day = day;
         public bool TryHeight(double e, double n, out float h) { h = (float)height(e, n); return true; }
         public bool TryCover(double e, double n, out CoverClass c) { c = cover; return true; }
-        public double HourAt(double serverNow) => Hour;
-        public long DayAt(double serverNow) => Day;
+        public double HourAt(double simNow) => Hour;
+        public long DayAt(double simNow) => Day;
     }
 
     private const double E0 = 2_600_000, N0 = 1_200_000;
@@ -145,7 +145,7 @@ public class AirLiftTests
         Assert.Equal(0f, AirLift.Volumes.LiftAt(e, n, 505, 0));
 
         // a bottled gust runs out on the server's clock
-        long gust = AirLift.Volumes.Add(e, n, 500, 5f, 10, serverNow: 100);
+        long gust = AirLift.Volumes.Add(e, n, 500, 5f, 10, simNow: 100);
         Assert.True(AirLift.Volumes.LiftAt(e, n, 510, 105) > 0f);
         Assert.Equal(0f, AirLift.Volumes.LiftAt(e, n, 510, 111));
         AirLift.Volumes.Prune(111);

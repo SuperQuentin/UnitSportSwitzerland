@@ -41,6 +41,8 @@ public static class OsmOverlay
         "maxspeed", "maxspeed:forward", "maxspeed:backward",
         // the signed zone (#2523): Tempo-30-Zone, Begegnungszone, the built-up area's 50
         .. OsmSpeed.ZoneKeys,
+        // what the street is paved with (#2282): setts, paving stones, asphalt
+        .. OsmSurface.Keys,
         "bicycle:lanes", "bicycle:lanes:forward", "bicycle:lanes:backward",
         // the signs' destinations (#1110): where the way leads, per lane
         "destination", "destination:forward", "destination:backward",
@@ -71,7 +73,7 @@ public static class OsmOverlay
         string TurnFwd, string TurnBwd, bool Roundabout, bool Tram, string MaxSpeedFwd = "", string MaxSpeedBwd = "",
         string BikeFwd = "", string BikeBwd = "", string DestFwd = "", string DestBwd = "", string DestLanesFwd = "", string DestLanesBwd = "",
         string BusLeft = "", string BusRight = "", string TrolleyWire = "", string ParkingLeft = "", string ParkingRight = "",
-        string Profile = "", string Zone = "");
+        string Profile = "", string Zone = "", string Surface = "");
 
     public sealed record Conflict(string Uuid, int Part, double From, double To, long Way, double E, double N, string Reason);
 
@@ -463,7 +465,8 @@ public static class OsmOverlay
             t.GetValueOrDefault("trolley_wire") switch { "yes" => "1", "no" => "0", _ => "" },
             // kerbside parking (#2258), per side of the way, swapped against TLM's drawing
             same ? Parking(t, "left") : Parking(t, "right"), same ? Parking(t, "right") : Parking(t, "left"),
-            Zone: OsmSpeed.Zone(t));   // the signed zone (#2523)
+            Zone: OsmSpeed.Zone(t),   // the signed zone (#2523)
+            Surface: OsmSurface.Of(t));   // what it is paved with (#2282)
     }
 
     /// <summary>
@@ -498,13 +501,13 @@ public static class OsmOverlay
 
     public const string Header = "uuid\tpart\tfrom_m\tto_m\tosm_way\tdir\thighway\toneway\tlanes\tlanes_fwd\tlanes_bwd\twidth"
         + "\tsidewalk_left\tsidewalk_right\tcycleway_left\tcycleway_right\tturn_lanes_fwd\tturn_lanes_bwd\troundabout\ttram\tmaxspeed_fwd\tmaxspeed_bwd\tbicycle_lanes_fwd\tbicycle_lanes_bwd"
-        + "\tdestination_fwd\tdestination_bwd\tdestination_lanes_fwd\tdestination_lanes_bwd\tbus_left\tbus_right\ttrolley_wire\tprofile\tparking_left\tparking_right\tzone";
+        + "\tdestination_fwd\tdestination_bwd\tdestination_lanes_fwd\tdestination_lanes_bwd\tbus_left\tbus_right\ttrolley_wire\tprofile\tparking_left\tparking_right\tzone\tsurface";
 
     public static string Format(List<Row> rows, string pbfName, string tlmName, double minE, double minN, double maxE, double maxN)
     {
         var sb = new StringBuilder();
         sb.Append(CultureInfo.InvariantCulture,
-            $"# osm_overlay v9 osm={pbfName} tlm={tlmName} bbox={minE:F0},{minN:F0},{maxE:F0},{maxN:F0} (c) OpenStreetMap contributors, ODbL\n");
+            $"# osm_overlay v10 osm={pbfName} tlm={tlmName} bbox={minE:F0},{minN:F0},{maxE:F0},{maxN:F0} (c) OpenStreetMap contributors, ODbL\n");
         sb.Append(Header).Append('\n');
         foreach (var r in rows)
             sb.Append(CultureInfo.InvariantCulture,
@@ -512,7 +515,7 @@ public static class OsmOverlay
                 + $"\t{Clean(r.SidewalkLeft)}\t{Clean(r.SidewalkRight)}\t{Clean(r.CyclewayLeft)}\t{Clean(r.CyclewayRight)}"
                 + $"\t{Clean(r.TurnFwd)}\t{Clean(r.TurnBwd)}\t{(r.Roundabout ? 1 : 0)}\t{(r.Tram ? 1 : 0)}\t{r.MaxSpeedFwd}\t{r.MaxSpeedBwd}\t{Clean(r.BikeFwd)}\t{Clean(r.BikeBwd)}"
                 + $"\t{Clean(r.DestFwd)}\t{Clean(r.DestBwd)}\t{Clean(r.DestLanesFwd)}\t{Clean(r.DestLanesBwd)}\t{r.BusLeft}\t{r.BusRight}\t{r.TrolleyWire}"
-                + $"\t{Clean(r.Profile)}\t{Clean(r.ParkingLeft)}\t{Clean(r.ParkingRight)}\t{Clean(r.Zone)}\n");   // v9: zone (#2523); v7's profile: a design's, or a merged dual carriageway's (#2439)
+                + $"\t{Clean(r.Profile)}\t{Clean(r.ParkingLeft)}\t{Clean(r.ParkingRight)}\t{Clean(r.Zone)}\t{Clean(r.Surface)}\n");   // v10: surface (#2282); v9: zone (#2523); v7's profile: a design's, or a merged dual carriageway's (#2439)
         return sb.ToString();
     }
 

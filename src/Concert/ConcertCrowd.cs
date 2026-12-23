@@ -39,6 +39,8 @@ public partial class ConcertCrowd : Node3D
     private readonly StagePlan _plan;
     private ShaderMaterial _material = null!;
     public int People { get; private set; }
+    /// <summary>The emoji over their heads for what the words lean to (#2552).</summary>
+    internal ConcertEmoji Emoji { get; private set; } = null!;
 
     /// <summary>The crowd's one material, for the hard-crowd probe (#2130) to read its uniforms.</summary>
     internal ShaderMaterial Material => _material;
@@ -65,6 +67,16 @@ public partial class ConcertCrowd : Node3D
         if (_plan.Event.Genre == Genre.Jazz) _material.SetShaderParameter("seated", 1f);
         var places = Places();
         People = places.Count;
+        // the top of each head, for the emoji (#2552): the figure's 1.72 m at their scale, 0.45 m lower seated
+        float seated = _plan.Event.Genre == Genre.Jazz ? 0.45f : 0f;
+        var heads = new Vector3[places.Count];
+        for (int i = 0; i < heads.Length; i++)
+        {
+            var at = places[i].Item1;
+            heads[i] = at.Origin + Vector3.Up * ((1.72f - seated) * at.Basis.Y.Length());
+        }
+        Emoji = new ConcertEmoji(heads);
+        AddChild(Emoji);
         var mesh = Figure();
         int per = (places.Count + Batches - 1) / Batches;
         for (int b = 0; b < Batches; b++)
@@ -128,6 +140,15 @@ public partial class ConcertCrowd : Node3D
             _hardStage = stage;
             _material.SetShaderParameter(UHardStage, stage);
         }
+    }
+
+    /// <summary>The emoji over the crowd (#2552), every frame: the song, its time as heard, the desk's level.</summary>
+    public void DriveEmoji(Audio.Cd.CdInfo? song, double songT, float level, float dt)
+    {
+        var cam = GetViewport()?.GetCamera3D();
+        var eye = cam != null ? ToLocal(cam.GlobalPosition) : Vector3.Zero;
+        var look = cam != null ? GlobalBasis.Inverse() * -cam.GlobalBasis.Z : Vector3.Zero;
+        Emoji.Drive(song, songT, level, eye, look, dt);
     }
 
     /// <summary>The wristbands' emitters and transmitter (#986), sent only when they changed.</summary>

@@ -4,6 +4,7 @@ using UnitSport.Airports.Terminal;
 using UnitSport.Airports.Traffic;
 using UnitSport.Audio;
 using UnitSport.Avatar;
+using UnitSport.Avatar.Fleet;
 using UnitSport.Core;
 using UnitSport.Net;
 using UnitSport.Player;
@@ -96,12 +97,13 @@ public partial class AirRadio
         number = 0;
         if (me.Aboard)
         {
-            // walking about in an airliner: ahead of the cockpit's wall
-            if (-me.DeckPos.Z < A320Layout.CockpitWallZ) return false;
-            if (me.DeckOn.StartsWith("v:" + VehicleBody.RailPrefix, StringComparison.Ordinal))
-                return me.DeckOn[(2 + VehicleBody.RailPrefix.Length)..].Split('_') is { Length: 3 } p && int.TryParse(p[1], out number);
+            // walking about in an airliner: ahead of the cockpit's wall; where that is shut (an airline's), before its door, ahead of the seats
             string name = me.DeckOn[2..];
-            return (me.DeckOn[0] == 'v' ? VehicleManager.Instance?.GetNodeOrNull<VehicleBody>(name)?.Ride.Kind : me.GetParent()?.GetNodeOrNull<FootPlayer>(name)?.Ride) == RideKind.A320;
+            var kind = me.DeckOn[0] == 'v' ? VehicleManager.Instance?.GetNodeOrNull<VehicleBody>(name)?.Kind : me.GetParent()?.GetNodeOrNull<FootPlayer>(name)?.Ride;
+            if (kind == RideKind.A320) return -me.DeckPos.Z >= A320Layout.CockpitWallZ;
+            return kind is { } k && Airliner.TypeOf(k) is { Walkable: true } type && -me.DeckPos.Z >= FleetCabin.Of(type).FirstRow
+                && name.StartsWith(VehicleBody.RailPrefix, StringComparison.Ordinal)
+                && name[VehicleBody.RailPrefix.Length..].Split('_') is { Length: 3 } p && int.TryParse(p[1], out number);
         }
         if (me.Host is { } host) return HasRadio(host.Ride) && (!Airliner.IsAirliner(host.Ride) || me.SeatIndex <= 1);
         return HasRadio(me.Ride) && me.SeatIndex <= 1;

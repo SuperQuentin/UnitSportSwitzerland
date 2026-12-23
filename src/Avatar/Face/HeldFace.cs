@@ -31,7 +31,7 @@ public enum HeadFx
 public static class HeldFaces
 {
     /// <summary>The last expression there is: a replicated number past it draws as none.</summary>
-    public const FaceExpression Last = FaceExpression.Snarl;
+    public const FaceExpression Last = FaceExpression.Calm;
 
     /// <summary>How long a picked face shows before it eases back to none, s.</summary>
     public const double LifeSeconds = 6.0;
@@ -65,7 +65,7 @@ public static class HeldFaces
     public static readonly FaceExpression[][] Pages =
     {
         new[] { FaceExpression.Neutral, FaceExpression.Happy, FaceExpression.Joy, FaceExpression.Laughing, FaceExpression.Excited,
-            FaceExpression.Proud, FaceExpression.Starstruck, FaceExpression.Love, FaceExpression.InLove },
+            FaceExpression.Proud, FaceExpression.Starstruck, FaceExpression.Love, FaceExpression.InLove, FaceExpression.Calm },
         new[] { FaceExpression.Wink, FaceExpression.Smug, FaceExpression.Mischievous, FaceExpression.Blep, FaceExpression.Whistling,
             FaceExpression.Rock, FaceExpression.Determined, FaceExpression.Deadpan, FaceExpression.Belt },
         new[] { FaceExpression.Sad, FaceExpression.Crying, FaceExpression.Pleading, FaceExpression.Pouting, FaceExpression.Angry,
