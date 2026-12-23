@@ -112,6 +112,9 @@ main door's side), and a unit's door only on its one wall.
   of the old towns' unit doors) had plain doors with no front. A venue's door keeps the old glass (`VenueTransom`: 0.3 m under the ceiling over 0.3 m of transom, a 2.9 m
   storey): its guest room is walled off to its glazed front (#1292, `WallToSpan`), and on a low storey's narrow front the rest
   became a room off the guest room's side wall, where its WCs go (`--diningcheck`'s office).
+- **A venue's front wins**: the doors of the new units beside a venue's door cut its glass short of `MinSpan`, and its front
+  went plain (Nyon's Comptoir de César lost its glass and its parasols). Once the venues take their doors, a venue whose glass was
+  cut short gets back the span its unit asked for, and the shop doors in it go: those units are reached through the one beside.
 - **Share**: a side street's share of shop ground floors is 0.9 in an old town (was 0.8) and 0.8 in a centre (was 0.6).
 - **Measure**: `--shopfrontsurvey` prints the doorless town fronts per tile: every wall run an OldTown or CityCentre street faces
   within `FacingM`, sampled every 0.5 m, doorless where no door facing that way stands within 7.5 m (`DoorReach`). It splits them
