@@ -30,6 +30,9 @@ public sealed partial class Airliner : Flyer
     /// <summary>Door leaves the crew opened, one bit per door (#416); 0 until it has doors.</summary>
     public byte DoorsOpen;
 
+    /// <summary>The airline's colours of an airport's aircraft (#2637); null: none. Set before it is drawn.</summary>
+    public Airports.Fleet.AirlineScheme? Scheme;
+
     private int _flapsDelta;
     private bool _gear, _speedbrake, _parking, _engines, _autopilot;
 
@@ -52,10 +55,11 @@ public sealed partial class Airliner : Flyer
         RideKind.Shuttle => new Airliner(kind, AirlinerCatalog.Shuttle),
         RideKind.E175 => new Airliner(kind, AirlinerCatalog.E175),
         RideKind.B737 => new Airliner(kind, AirlinerCatalog.B737),
+        RideKind.AirlineA320 => new Airliner(kind, AirlinerCatalog.A320),
         _ => null,
     };
 
-    public static bool IsAirliner(RideKind kind) => kind is RideKind.A320 or RideKind.Freighter or RideKind.An124 or RideKind.Shuttle or RideKind.E175 or RideKind.B737;
+    public static bool IsAirliner(RideKind kind) => kind is RideKind.A320 or RideKind.Freighter or RideKind.An124 or RideKind.Shuttle or RideKind.E175 or RideKind.B737 or RideKind.AirlineA320;
 
     /// <summary>Every airliner kind one flies, in the picker's order (an airport's own, #2637, are boarded, not flown).</summary>
     public static readonly RideKind[] Kinds = { RideKind.A320, RideKind.Freighter, RideKind.An124, RideKind.Shuttle };
@@ -94,7 +98,7 @@ public sealed partial class Airliner : Flyer
         VehicleDeck[] Decks, SeatAnchor[] Seats, Vector3 Entry, int Doors, int GDoors, string GDoorsName,
         System.Func<int, Vector3?> Stand);
 
-    private static Shape? _a320, _freighter, _an124, _shuttle, _e175, _b737;
+    private static Shape? _a320, _freighter, _an124, _shuttle, _e175, _b737, _airlineA320;
     private Shape Body => Kind switch
     {
         RideKind.Freighter => _freighter ??= FreighterShape(),
@@ -102,6 +106,7 @@ public sealed partial class Airliner : Flyer
         RideKind.Shuttle => _shuttle ??= ShuttleShape(),
         RideKind.E175 => _e175 ??= FleetHull(RideKind.E175),
         RideKind.B737 => _b737 ??= FleetHull(RideKind.B737),
+        RideKind.AirlineA320 => _airlineA320 ??= FleetHull(RideKind.AirlineA320),
         _ => _a320 ??= A320Shape(),
     };
 
@@ -158,14 +163,14 @@ public sealed partial class Airliner : Flyer
     {
         RideKind.E175 => Airports.Fleet.AircraftTypes.For("E75S"),
         RideKind.B737 => Airports.Fleet.AircraftTypes.For("B738"),
-        RideKind.A320 => Airports.Fleet.AircraftTypes.For("A320"),
+        RideKind.AirlineA320 => Airports.Fleet.AircraftTypes.For("A320"),
         _ => null,
     };
 
     /// <summary>The kind one boards an airport's type as; null when its doors stay shut (#2637).</summary>
     public static RideKind? KindOf(Airports.Fleet.AircraftType type) => type.Code switch
     {
-        "A320" => RideKind.A320,
+        "A320" => RideKind.AirlineA320,
         "E75S" => RideKind.E175,
         "B738" => RideKind.B737,
         _ => null,
@@ -337,7 +342,7 @@ public sealed partial class Airliner : Flyer
             RideKind.Freighter => AirlinerRig.CreateFreighter(),
             RideKind.An124 => AirlinerRig.CreateAn124(),
             RideKind.Shuttle => AirlinerRig.CreateShuttle(),
-            RideKind.E175 or RideKind.B737 => AirlinerRig.CreateFleet(TypeOf(Kind)!, Airports.Fleet.AirlineSchemes.Plain),
+            RideKind.E175 or RideKind.B737 or RideKind.AirlineA320 => AirlinerRig.CreateFleet(TypeOf(Kind)!, Scheme ?? Airports.Fleet.AirlineSchemes.Plain),
             _ => AirlinerRig.CreateA320(Color.FromHsv((riderIndex * 0.37f) % 1f, 0.65f, 0.7f)),
         };
         rig.Show(Look(State), 0f);

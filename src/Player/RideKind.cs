@@ -70,5 +70,7 @@ public enum RideKind
     E175 = 207,
     /// <summary>A Boeing 737-800 of an airport (#2637), like the <c>E175</c>.</summary>
     B737 = 208,
-    // The next other mount is 209.
+    /// <summary>An airline's Airbus A320 at an airport (#2637), like the <c>E175</c>: in the airline's colours; the <c>A320</c> is the one players fly.</summary>
+    AirlineA320 = 209,
+    // The next other mount is 210.
 }

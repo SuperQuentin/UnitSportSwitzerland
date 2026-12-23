@@ -12,6 +12,8 @@
 - **`FleetShape.Sill(door)`**: the middle of a door's sill on the skin, node space, **true metres** (not Swiss grid ones). Stairs and
   jet bridges dock there. A long aircraft stands nose down: `Sill` is the first door's, `SillAft` the last one's, straight between
   (0.4 to 1.1 m on the widebodies). A walkable type is level, or its deck would slope: the 737 is at the middle of its two (±0.19 m).
+- **Ways up**: the airport's stairs reach 2.4 to 5.6 m, every type but four. Those (Saab, Dash 8, both CRJs) have `OwnStairs`: the
+  first door folds down with steps on it, on the same door bit as any other (`AirlinerLook.Doors`).
 - **Airline colours**: `AirlineSchemes`, by ICAO code: the real name in the game's own font, the colours, **no logo and no copied
   lettering** (owner's rule). Fin in one to three bands, `Rear` for a fuselage painted under the fin, `Line` under the windows.
   Unknown: white, grey fin, no name.
@@ -21,9 +23,10 @@
   (8 mm is where `--zfightcheck` begins to see a fight). Windows and the flight deck's glass of a closed type are dark pieces *of*
   the skin, not plates on it, for the same reason.
 - **Boarding**: `Walkable` types have a cabin (`FleetCabin`: model, deck and seats from one layout) and a `RideKind`
-  (`Airliner.KindOf(type)`): the A320 (the game's own, also for the A20N), the Embraer 175 and the 737-800. The flight deck of the
-  two new ones is a shut wall and they are not in the vehicle picker. All the others keep their doors shut.
-- **The A320's row describes `A320Layout`**, which stays the one players fly; `FleetTests` holds the two together.
+  (`Airliner.KindOf(type)`): the A320 (`AirlineA320`, also for the A20N), the Embraer 175 and the 737-800. Their flight deck is a
+  shut wall and they are not in the vehicle picker. All the others keep their doors shut.
+- **The A320 players fly (`RideKind.A320`, `A320Layout`, its live cockpit) is untouched**: an airline's is this builder's, so that it has
+  titles and colours like the others. `FleetTests` holds its row to `A320Layout`'s numbers.
 
 ## Where the numbers are from
 

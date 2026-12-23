@@ -50,7 +50,7 @@ public static class PlacesRules
     public static bool ClearsFog(int rideKind) => rideKind switch
     {
         (int)RideKind.A320 or (int)RideKind.Freighter or (int)RideKind.An124 or (int)RideKind.Ufo or (int)RideKind.Shuttle
-            or (int)RideKind.E175 or (int)RideKind.B737
+            or (int)RideKind.E175 or (int)RideKind.B737 or (int)RideKind.AirlineA320
             or (int)RideKind.Trailer or Aboard => false,
         _ => true,
     };
@@ -76,7 +76,7 @@ public static class PlacesRules
         (int)RideKind.OnFoot or (int)RideKind.Skis or (int)RideKind.Snowboard or (int)RideKind.Pigeon => 40,
         (int)RideKind.Wingsuit or (int)RideKind.Parachute or (int)RideKind.Paraglider => 70,
         (int)RideKind.Helicopter or (int)RideKind.Plane or (int)RideKind.A320 or (int)RideKind.Freighter
-            or (int)RideKind.An124 or (int)RideKind.Ufo or (int)RideKind.E175 or (int)RideKind.B737 => 320,
+            or (int)RideKind.An124 or (int)RideKind.Ufo or (int)RideKind.E175 or (int)RideKind.B737 or (int)RideKind.AirlineA320 => 320,
         Aboard => 320,
         _ => 90,
     };

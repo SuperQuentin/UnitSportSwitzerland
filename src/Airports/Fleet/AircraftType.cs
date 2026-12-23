@@ -94,6 +94,9 @@ public sealed record AircraftType
     /// <summary>How far the tail surfaces stand out behind the fuselage's end.</summary>
     public float TailOverhang { get; init; }
 
+    /// <summary>Its first door folds down as its own stairs: too low for the airport's (which reach 2.4 to 5.6 m).</summary>
+    public bool OwnStairs => Sill < 2.35f;
+
     /// <summary>Has a cabin one can walk into; the others keep their doors shut.</summary>
     public bool Walkable { get; init; }
     /// <summary>The cabin's seats left and right of the aisle.</summary>

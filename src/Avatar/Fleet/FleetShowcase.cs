@@ -23,6 +23,7 @@ public static class FleetShowcase
         foreach (var t in AircraftTypes.All)
         {
             yield return ($"{t.Code} {t.Name}", () => AirlinerRig.CreateFleet(t, Scheme(t)));
+            if (t.Walkable || t.OwnStairs) yield return ($"{t.Code} {t.Name}, doors open", () => Open(AirlinerRig.CreateFleet(t, Scheme(t))));
             yield return ($"{t.Code} {t.Name}, far", () => FarModel(t, Scheme(t)));
         }
     }
@@ -34,6 +35,12 @@ public static class FleetShowcase
         var a319 = AircraftTypes.For("A319")!;
         foreach (var some in AirlineSchemes.All.DistinctBy(s => s.Title).Append(AirlineSchemes.Plain).Chunk(12))
             yield return (string.Join(", ", some.Select(s => s.Code.Length > 0 ? s.Code : "none")), () => Apron(some.Select(s => (a319, s)).ToArray(), 4));
+    }
+
+    private static AirlinerRig Open(AirlinerRig rig)
+    {
+        rig.Snap(new AirlinerLook { Gear = 1f, Doors = 15 });
+        return rig;
     }
 
     private static Node3D FarModel(AircraftType t, AirlineScheme s)

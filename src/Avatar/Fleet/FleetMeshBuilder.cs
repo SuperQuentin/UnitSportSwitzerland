@@ -103,6 +103,7 @@ public sealed partial class FleetMeshBuilder
         if (_t.BellyWheels > 0) yield return BellyGear();
         if (_t.Walkable)
             for (int i = 0; i < _t.Doors.Length; i++) yield return DoorLeaf(i);
+        else if (_t.OwnStairs) yield return DoorStairs();
     }
 
     private static Piece Of(string name, AircraftPart part, Vector3 pivot, Basis basis) => new(name, new Transform3D(basis, Flip(pivot)), part.S.Build(), true);
@@ -143,8 +144,8 @@ public sealed partial class FleetMeshBuilder
     {
         var holes = new List<Hole>();
         float half = _t.DoorWidth / 2;
-        if (_t.Walkable && row >= _k.DoorFrom && row <= _k.DoorTo)
-            for (int i = 0; i < _t.Doors.Length; i++)
+        if (row >= _k.DoorFrom && row <= _k.DoorTo)
+            for (int i = 0; i < (_t.Walkable ? _t.Doors.Length : _t.OwnStairs ? 1 : 0); i++)
                 if (_k.Door(i) is var (z, side) && side == sg) holes.Add(new(z - half, z + half, Fill.Door));
         if (row == _k.WindowRow || row == _k.UpperRow)
         {
@@ -221,7 +222,43 @@ public sealed partial class FleetMeshBuilder
             var zs = _k.Between(z - half, z + half);
             for (int j = 0; j + 1 < zs.Count; j++) m.Tube(_k.Out(zs[j], _k.H[level], sg), _k.Out(zs[j + 1], _k.H[level], sg), r, r, Outline, 4);
         }
-        if (!_t.Walkable) DoorWindow(p => p, m, z, sg);
+        if (!_t.Walkable && !(_t.OwnStairs && i == 0)) DoorWindow(p => p, m, z, sg);
+    }
+
+    /// <summary>How far the door with the stairs in it folds down, rad: its foot by the ground, no steeper than one climbs.</summary>
+    public static float StairsAngle(AircraftType t) => Mathf.Pi / 2 + Mathf.Min(Mathf.Asin(Mathf.Min((t.Sill - 0.12f) / t.DoorHeight, 1f)), 0.9f);
+
+    /// <summary>The first door of a low aircraft: hinged at the sill, steps and rails on its inside, which are in the cabin while it is shut.</summary>
+    private Piece DoorStairs()
+    {
+        var (z, sg) = _k.Door(0);
+        float half = _t.DoorWidth / 2, z0 = z - half, z1 = z + half, turn = StairsAngle(_t);
+        int from = _k.DoorFrom, n = _k.DoorTo - from + 2;
+        var pivot = _k.Out(z, _k.H[from], sg);
+        var part = new AircraftPart(pivot, Basis.Identity);
+        Vector3[] Ring(float at)
+        {
+            var r = new Vector3[n * 2];
+            for (int j = 0; j < n; j++) (r[j], r[n * 2 - 1 - j]) = (_k.Out(at, _k.H[from + j], sg), _k.In(at, _k.H[from + j], sg));
+            return r;
+        }
+        var edges = new Color[n * 2];
+        for (int j = 0; j < edges.Length; j++) edges[j] = j < n ? RowColour(Mathf.Min(from + j, _k.DoorTo)) : Grey;
+        part.Loft([Ring(z0), Ring(z1)], edges, _body);
+        DoorWindow(part.P, part.S, z, sg);
+        // along the leaf, and into the cabin from it, as it stands shut
+        Vector3 top = _k.In(z, _k.H[from + n - 1], sg), foot = _k.In(z, _k.H[from], sg), up = (top - foot).Normalized(), into = new(-sg * up.Y, sg * up.X, 0f);
+        float length = (top - foot).Length();
+        // a tread is level once the door is down
+        var level = new Basis(Vector3.Back, sg * turn);
+        for (float s = 0.3f; s < length - 0.1f; s += 0.29f) part.Box(foot + up * s + into * 0.1f, new Vector3(0.24f, 0.035f, _t.DoorWidth - 0.16f), Metal, level);
+        foreach (float side in new[] { z0 + 0.06f, z1 - 0.06f })
+        {
+            Vector3 At(float s, float o) => (foot + up * s + into * o) with { Z = side };
+            part.Tube(At(0.25f, 0.75f), At(length - 0.15f, 0.75f), 0.018f, 0.018f, Metal, 5);
+            foreach (float s in new[] { 0.3f, length - 0.2f }) part.Tube(At(s, 0f), At(s, 0.75f), 0.015f, 0.015f, Metal, 5);
+        }
+        return Of("Door0", part, pivot, Basis.Identity);
     }
 
     /// <summary>A small dark slab in the window row, standing 15 mm out of the skin.</summary>

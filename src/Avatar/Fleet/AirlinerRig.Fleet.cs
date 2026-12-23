@@ -39,6 +39,13 @@ public partial class AirlinerRig
             for (int i = 0; i < type.Doors.Length; i++)
                 if (model.GetNodeOrNull<Node3D>($"Door{i}") is { } door)
                     rig._doorParts.Add((i, door, Vector3.Up, A320MeshBuilder.DoorOpenAngle(i), A320MeshBuilder.DoorOpenAngle(i)));
+        else if (type.OwnStairs && model.GetNodeOrNull<Node3D>("Door0") is { } stairs)
+        {
+            // out and down, to the aircraft's left (-X)
+            float down = FleetMeshBuilder.StairsAngle(type);
+            rig._doorRate[0] = 0.2f;
+            rig._doorParts.Add((0, stairs, Vector3.Back, down, down));
+        }
         return rig;
     }
 

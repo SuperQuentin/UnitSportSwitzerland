@@ -97,7 +97,7 @@ internal static class FleetTable
         },
         new()
         {
-            // the game's own A320 (A320Layout, A320MeshBuilder): one walks and flies in it, so this row says what that one is
+            // the same aircraft as the one players fly (A320Layout), to its numbers
             Code = "A320", Name = "Airbus A320", Size = C, Length = 37.57f, Span = 35.80f, Height = 11.76f, Width = 3.95f, Depth = 4.14f,
             NoseGear = 4.96f, Wheelbase = 12.64f, Track = 7.59f, Sill = 3.30f, Doors = Pairs(4.40f, 29.20f),
             Mount = EngineMount.UnderWing, Engines = [new(5.75f, 0.57f, 9.9f, 2.1f, 4.5f)],
