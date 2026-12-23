@@ -1,3 +1,4 @@
+using System.Linq;
 using System.Threading.Tasks;
 using Godot;
 using UnitSport.Airports.Fleet;
@@ -35,7 +36,10 @@ public partial class AirstairsCheck
         await Seconds(2);
         plane.ToggleDoor(1 | 4);
         await Seconds(2);
-        Transform3D Frame() => (plane.Visual ?? (Node3D)plane).GlobalTransform.Orthonormalized();
+        // looked up each time: sitting down and standing up again puts another body in its place
+        VehicleBody? Now() => vehicles.GetChildren().OfType<VehicleBody>().FirstOrDefault(v => v.Kind == kind && !v.IsQueuedForDeletion() && v.Posed);
+        var last = plane.GlobalTransform;
+        Transform3D Frame() => last = Now() is { } p ? (p.Visual ?? (Node3D)p).GlobalTransform.Orthonormalized() : last;
         Vector3 Cabin(float x, float z, float up = 0.05f) => Frame() * AircraftMeshBuilder.Flip(new Vector3(x, cabin.Floor + up, z));
         Vector3 Here() => AircraftMeshBuilder.Flip(Frame().AffineInverse() * me.GlobalPosition);
         int placed = AirstairsDock.PlaceAt(vehicles, plane.Capture(), name + "_stairs", 0, 2);
@@ -75,7 +79,8 @@ public partial class AirstairsCheck
         bool back = await WalkTo(me, () => Cabin(0f, z2), 40) && await WalkTo(me, () => Cabin(0.9f, z2), 10) && await WalkTo(me, () => r * new Vector3(0, 0, -3f), 15);
         bool down = back && await WalkTo(me, () => r * new Vector3(0, 0, 6.5f), 20);
         Expect(down && !me.Aboard && me.GlobalPosition.Y - rear.GlobalPosition.Y < 0.3f, $"{t.Code}: out by the rear door and down (last at {Here().X:F2}, {Here().Y:F2}, {Here().Z:F2})");
-        foreach (var body in new[] { front, rear, plane }) body.QueueFree();
+        me.WalkControls = null;
+        foreach (var body in new[] { front, rear, Now() }) if (body != null && IsInstanceValid(body)) body.QueueFree();
         await Seconds(1);
     }
 }
