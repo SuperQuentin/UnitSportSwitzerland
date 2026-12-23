@@ -623,6 +623,8 @@ public partial class ConcertCameras : Node3D
             if ((cut, bars) == last) continue;
             last = (cut, bars);
             PlanFor(song, t, beat);
+            // the song's own plan: this peer's lead may still be walking in from between songs
+            _planned = Performers?.PlanFor(song);
             var shot = PickCut(cut, bars, seed, section, led, feel, 0f);
             picks.Add((shot, ShotGrammar.Pick(cut, seed, section, feel, shot.Kind, _traits[Math.Clamp(shot.Cam, 0, _rigs.Count - 1)], bars * 4f)));
         }
@@ -916,7 +918,10 @@ public partial class ConcertCameras : Node3D
         if (shot.Kind == ShotKind.Default || r.ShotBlend <= 0f)
             return CameraSight.Fills(lens.ToNumerics(), (-r.Basis.Z).ToNumerics(), r.Fov, _balls);
         var who = shot.Kind == ShotKind.Guest && GuestAt is { } g ? g + new Vector3(0, 1.3f, 0) : LeadAt;
-        int hidden = (Hidden(lens, who + new Vector3(0, 0.27f, 0)) ? 1 : 0) + (Hidden(lens, who) ? 1 : 0);
+        bool head = Hidden(lens, who + new Vector3(0, 0.27f, 0));
+        // a face or a bust is the head: an operator's camera across it is enough (the chest under it still shows)
+        if (head && shot.Kind is ShotKind.Face or ShotKind.Bust) return true;
+        int hidden = (head ? 1 : 0) + (Hidden(lens, who) ? 1 : 0);
         return hidden == 2 || hidden == 1 && Hidden(lens, r.ShotAt);
     }
 

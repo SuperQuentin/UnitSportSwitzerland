@@ -14,6 +14,7 @@
 - **Operators stand by near the singer** (`SteadicamPlan.StandBy`, 7 m to their side, low at the front): the corners of a 48 m deck were too far for a lens
   window. A lens window takes the operator on the lead's side. On air, a close shot whose camera is past 75 degrees off the body's facing, or a
   Steadicam more than 6 m from the lead, gives way as a blocked one does.
+- A face or bust whose head alone is hidden (an operator's camera across it) gives way as a blocked shot does.
 - **The jib never films its own arm** (`CameraRig.ArmInView`): a lead near its base is behind its pivot seen from a far swing, so it goes to the nearest
   swing that keeps the arm out, on air or not, and where none does (the lead past its pivot) it looks out along the arm; a shot that would need that passes to another rig.
 - **No camera body is hidden**: a lens sits inside its own camera's boxes and the feeds' near plane (0.7 m) is past all of
