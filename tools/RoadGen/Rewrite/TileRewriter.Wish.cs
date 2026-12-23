@@ -1,5 +1,6 @@
 namespace UnitSport.Tools.RoadGen.Rewrite;
 
+using System.Globalization;
 using UnitSport.Terrain.Format;
 using UnitSport.Tools.RoadGen.Geometry;
 using UnitSport.Tools.RoadGen.Import;
@@ -65,6 +66,12 @@ public static partial class TileRewriter
         return lanes.Skip(bike + 1).Any(l => l != "designated");
     }
 
+    /// <summary>
+    /// The OSM pieces' ends where an unmarked lane was given only the turns no marked lane makes (#2183), once each over a run
+    /// (frames overlap and an approach is asked for its lanes more than once): the network log counts them.
+    /// </summary>
+    public static readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> UnmarkedLeftTurns = new();
+
     private static SignalMoves[]? WishedLanes(OsmOverlayReader? overlay, RoadLink link, LinkEnd end, SignalMoves allowed)
     {
         if (overlay is null || link.Tag is not Source { Key: { } key } source || source.Plan.Length < 2) return null;
@@ -89,7 +96,10 @@ public static partial class TileRewriter
         }
         // the unmarked lanes: every allowed move, or on Ontario's tiles the turns no marked lane makes (#2183)
         var at = atEnd ? link.Centreline[^1] : link.Centreline[0];
-        return DataLanes.Unmarked(marked, allowed, Plane.Rules(Plane.TileAt(at.X, at.Y)).UnmarkedLanesLeaveTurns);
+        var result = DataLanes.Unmarked(marked, allowed, Plane.Rules(Plane.TileAt(at.X, at.Y)).UnmarkedLanesLeaveTurns);
+        if (!result.AsSpan().SequenceEqual(DataLanes.Unmarked(marked, allowed, leaveTurns: false)))
+            UnmarkedLeftTurns.TryAdd(string.Create(CultureInfo.InvariantCulture, $"{key.Uuid}:{key.Part}:{(atEnd ? 'e' : 's')}"), 0);
+        return result;
     }
 
     /// <summary>
