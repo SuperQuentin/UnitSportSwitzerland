@@ -49,6 +49,38 @@ public static class SteadicamPlan
         return new(corner.At with { X = x }, Low);
     }
 
+    /// <summary>Half an operator across, and how far past the singer another camera still sees one as part of its picture, m.</summary>
+    private const float Across = 0.4f, Past = 1.5f;
+
+    /// <summary>
+    /// Where one who is off air goes instead of <paramref name="mark"/> so as not to stand in the picture of the camera that is on (#2597): at
+    /// <paramref name="lens"/>, on a close shot of the singer at <paramref name="lead"/>, <paramref name="half"/> m of it either side of them.
+    /// Out to the side of that view on which they are <paramref name="now"/>, so they never walk across it; a mark already out of it is kept.
+    /// </summary>
+    public static Vector2 OutOfView(Vector2 mark, Vector2 now, Vector2 lens, Vector2 lead, float half)
+    {
+        var u = lead - lens;
+        float far = u.Length();
+        if (far < 0.1f) return mark;
+        u /= far;
+        var n = new Vector2(-u.Y, u.X);
+        float side = Vector2.Dot(now - lens, n);
+        if (MathF.Abs(side) < 0.05f) side = Vector2.Dot(mark - lens, n);
+        side = side < 0f ? -1f : 1f;
+        // the camera at the mark, and the operator behind it, away from the singer
+        var back = mark - lead;
+        back = back.LengthSquared() > 1e-4f ? Vector2.Normalize(back) * CameraSight.OperatorBack : Vector2.Zero;
+        float shift = 0f;
+        for (int i = 0; i < 2; i++)
+        {
+            var p = i == 0 ? mark : mark + back;
+            float along = Vector2.Dot(p - lens, u);
+            if (along <= 0f || along >= far + Past) continue;
+            shift = MathF.Max(shift, half * MathF.Min(1f, along / far) + Across - Vector2.Dot(p - lens, n) * side);
+        }
+        return mark + n * (side * shift);
+    }
+
     /// <summary>Whether they must be on their way to a mark <paramref name="way"/> m away, wanted in <paramref name="due"/> s.</summary>
     public static bool Departs(float way, float due) => due <= way / Walk + Walk / Accel + Early;
 

@@ -33,6 +33,20 @@ public class SteadicamPlanTests
         }
     }
 
+    [Fact]
+    public void OffAirOneKeepsOutOfTheViewOfTheCameraOnAirAndNeverCrossesIt()
+    {
+        // the camera on air 4 m in front of the singer, 1.1 m of the picture either side of them
+        Vector2 lens = new(0f, 4f), lead = Vector2.Zero, mark = new(0f, 2.3f);
+        var right = SteadicamPlan.OutOfView(mark, new(3f, 1f), lens, lead, 1.1f);
+        var left = SteadicamPlan.OutOfView(mark, new(-3f, 1f), lens, lead, 1.1f);
+        Assert.True(right.X > 0.8f && left.X < -0.8f, $"{right} {left}");
+        Assert.Equal(mark.Y, right.Y, 3);
+        // already out of it, and far behind the singer: left alone
+        Assert.Equal(new Vector2(3f, 1f), SteadicamPlan.OutOfView(new(3f, 1f), new(3f, 1f), lens, lead, 1.1f));
+        Assert.Equal(new Vector2(0f, -4f), SteadicamPlan.OutOfView(new(0f, -4f), new(3f, 1f), lens, lead, 1.1f));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

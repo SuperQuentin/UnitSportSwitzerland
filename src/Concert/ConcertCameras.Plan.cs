@@ -59,6 +59,17 @@ public partial class ConcertCameras
         return AngleOff(LeadAt, face, r.Position) > MostOff;
     }
 
+    /// <summary>
+    /// Whether a face or a bust has lost its head out of the frame: a camera that has not caught up with the singer (a whip pan is away for a moment
+    /// by design). Only given way to after the grace: at a cut a camera still travelling has a moment to arrive.
+    /// </summary>
+    private bool HeadGone(in Shot shot, Technique how)
+    {
+        if (!shot.OnLead || shot.Kind is not (ShotKind.Face or ShotKind.Bust) || how == Technique.WhipPan) return false;
+        var r = _rigs[Math.Clamp(shot.Cam, 0, _rigs.Count - 1)];
+        return r.Kind != RigKind.Head && HeadOff(r) != null;
+    }
+
     /// <summary>The shot of a cut: every rig judged by what it would see of the lead through it, then <see cref="ShotPicker"/>.</summary>
     private Shot PickCut(int cut, int bars, uint seed, ShowSection section, bool led, SongFeel feel, float guest)
     {

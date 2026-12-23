@@ -367,6 +367,9 @@ public partial class ConcertCamProbe
         Finish(null);
     }
 
+    /// <summary>How far over the deck an artist's lower ankle may be (a jump), and under it (the catwalk, 0.6 m down), m.</summary>
+    private const float MostFeet = 0.75f, LeastFeet = 0.65f;
+
     /// <summary>A program picture's mean brightness under this is nearly black (a lens against something).</summary>
     private const float NearlyBlack = 0.02f;
 
@@ -384,9 +387,49 @@ public partial class ConcertCamProbe
         await Wait(3.0);
         int samples = 0, black = 0;
         var own = new SortedSet<int>();
+        // every frame: how long a face or a bust stays without its head, and how high anybody's feet are over the deck
+        double last = Net.ClockSync.ServerNow, lost = 0, worst = 0, total = 0;
+        int spells = 0, floating = 0;
+        float highest = 0f, lowest = 0f;
+        string worstWhat = "";
+        var deck = _show.Plan!.StagePoint(0, _show.Event.DeckHeight, 0).Y;
+        async Task Watch(double until)
+        {
+            while (Beat < until)
+            {
+                await Next();
+                double now = Net.ClockSync.ServerNow, dt = now - last;
+                last = now;
+                if (cams.HeadLost() is { } what)
+                {
+                    lost += dt;
+                    total += dt;
+                    if (lost > 0.5 && lost - dt <= 0.5)
+                    {
+                        spells++;
+                        var r = cams.Rigs[cams.OnAir];
+                        GD.Print($"[concertcam] head {what} over 0.5 s at beat {Beat:F1}: {r.Name} {cams.OnAirShot.Kind} {cams.OnAirTechnique}");
+                    }
+                    if (lost > worst) (worst, worstWhat) = (lost, $"{what} at beat {Beat:F1}, {cams.Rigs[cams.OnAir].Name} {cams.OnAirTechnique}");
+                }
+                else lost = 0;
+                if (cams.Performers is not { } p) continue;
+                for (int i = 0; i < p.Count; i++)
+                {
+                    var (l, r) = p.Ankles(i);
+                    // the lower ankle: the one that carries them
+                    float low = MathF.Min(l.Y, r.Y) - (float)deck;
+                    if (low > highest && low > MostFeet)
+                        GD.Print($"[concertcam] artist {i} {low:F2} m over the deck at beat {Beat:F1}: L {l}, R {r}");
+                    highest = MathF.Max(highest, low);
+                    lowest = MathF.Min(lowest, low);
+                    if (low > MostFeet || low < -LeastFeet) floating++;
+                }
+            }
+        }
         for (double next = Math.Ceiling(Beat); next < to; next++)
         {
-            await Until(next);
+            await Watch(next);
             await Drawn();
             var img = cams.ProgramTexture.GetImage();
             img.Resize(64, 36, Image.Interpolation.Bilinear);
@@ -404,6 +447,8 @@ public partial class ConcertCamProbe
             var r = cams.Rigs[cams.OnAir];
             GD.Print($"[concertcam] nearly black at beat {Beat:F1}: mean {luma:F3}, fov {r.Fov:F1}, lead {r.Position.DistanceTo(cams.LeadAt):F1} m off, {Lead()}");
         }
+        Check(spells == 0, $"no face or bust is without its head for over 0.5 s: {spells} spells, {total:F1} s in all, the longest {worst:F2} s ({worstWhat})");
+        Check(floating == 0, $"everybody's carrying ankle stays between -{LeastFeet:F2} and {MostFeet:F2} m of the deck: {lowest:F2}..{highest:F2}, {floating} artist frames out");
         Check(samples > 0 && black == 0, $"the program is nearly black in {black} of {samples} samples outside Blackout");
         Check(own.Count == 0, $"no camera sees its own body ({string.Join(", ", own)})");
     }

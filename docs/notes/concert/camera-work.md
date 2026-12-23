@@ -15,12 +15,21 @@
 - **Operators stand by near the singer** (`SteadicamPlan.StandBy`, 7 m to their side, low at the front): the corners of a 48 m deck were too far for a lens
   window. A lens window takes the operator on the lead's side. On air, a close shot whose camera is past 75 degrees off the body's facing, or a
   Steadicam more than 6 m from the lead, gives way as a blocked one does.
+- A face or bust whose head is out of the frame (a camera or an operator that has not caught up) gives way too, after 0.15 s and never at the cut itself.
 - A face or bust whose head alone is hidden (an operator's camera across it) gives way as a blocked shot does.
 - **The jib never films its own arm** (`CameraRig.ArmInView`): a lead near its base is behind its pivot seen from a far swing, so it goes to the nearest
   swing that keeps the arm out, on air or not, and where none does (the lead past its pivot) it looks out along the arm; a shot that would need that passes to another rig.
 - **No camera body is hidden**: a lens sits inside its own camera's boxes and the feeds' near plane (0.7 m) is past all of
   them (the drone's rotors end 0.68 m out), so a spectator sees the camera on air, a Steadicam's included. The crew's
   operator wears black long trousers (`Jeans` with `BottomTint`) and a natural hair colour.
+- **Off air, a Steadicam keeps out of a close shot** (`SteadicamPlan.OutOfView`, pure): while a face or a bust is on from another camera, the operator goes out to
+  the side of that view they are on (never across it) until their own cut, and the singer does not play to them (nor to a lens nearer than 1.2 m).
+  For the sight test a Steadicam is its camera, hood and sled and the operator behind it (`CameraSight.Steadicam`).
+- **A close shot keeps the head**: a `Reveal` of a face or a bust comes in from the side (from below only on a full figure or the stage), `Gesture` is a little
+  looser and lower and counts as a frontal technique (`ShotGrammarTests`). `--concertcamshots ... --sets sight` also fails on a face or a bust without its head
+  for over 0.5 s (eyes or crown out of frame, hidden, or seen from behind; every frame of the song) and on an artist whose carrying ankle leaves the deck
+  (-0.65..0.75 m).
+- A figure that seems to float at head height in a long-lens shot from the wire cam is someone standing on the deck metres behind the singer: the lens looks down.
 - **A blocked shot gives way** (`CameraSight`, pure, tier 0; `ConcertCameras.Blocked`): a moving head on the deck, 1 m in
   front of the jib's 2.4 degree lens (lead 31 m off, `--concert 5` around beat 64), filled the program black. The heads,
   cells, other artists and other cameras have no collider, so they are balls; colliders (stage, PA, players) are a ray.

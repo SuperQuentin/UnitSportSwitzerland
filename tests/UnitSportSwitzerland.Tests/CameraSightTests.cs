@@ -24,4 +24,15 @@ public class CameraSightTests
         // small in a wide picture
         Assert.False(CameraSight.Fills(new Vector3(0, 0, -9), Vector3.UnitZ, 60f, Head));
     }
+
+    [Fact]
+    public void AnOperatorStandingInFrontHidesTheFaceBehindTheCameraHeCarries()
+    {
+        var balls = new System.Collections.Generic.List<CameraSight.Ball>();
+        // their lens 1.6 m up at the origin looking +z (yaw pi): they stand 0.55 m behind it, at -z and +x
+        CameraSight.Steadicam(new Vector3(0, 1.6f, 0), System.MathF.PI, 0f, balls);
+        var from = new Vector3(0.16f, 1.2f, -4f);
+        Assert.True(CameraSight.Hides(from, new Vector3(0.16f, 1.2f, 3f), balls));
+        Assert.False(CameraSight.Hides(from + new Vector3(1.5f, 0, 0), new Vector3(1.66f, 1.2f, 3f), balls));
+    }
 }

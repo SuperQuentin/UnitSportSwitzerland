@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using System.Numerics;
 
 namespace UnitSport.Concert;
@@ -11,6 +13,26 @@ public static class CameraSight
 {
     /// <summary>A thing in the way: a ball.</summary>
     public readonly record struct Ball(Vector3 At, float Radius);
+
+    /// <summary>How far behind its lens and to its left a Steadicam's operator stands, m (<c>SteadicamOperator</c>).</summary>
+    public const float OperatorBack = 0.55f, OperatorAside = 0.16f;
+
+    /// <summary>
+    /// A Steadicam as a thing in another camera's way (#2597): the camera at <paramref name="lens"/> turned <paramref name="yaw"/> with its hood,
+    /// the sled under it, and the operator behind, from the deck at <paramref name="deck"/> to their head.
+    /// </summary>
+    public static void Steadicam(Vector3 lens, float yaw, float deck, List<Ball> into)
+    {
+        var ahead = new Vector3(-MathF.Sin(yaw), 0f, -MathF.Cos(yaw));
+        var right = new Vector3(MathF.Cos(yaw), 0f, -MathF.Sin(yaw));
+        into.Add(new(lens, 0.35f));
+        into.Add(new(lens + ahead * 0.4f, 0.2f));
+        into.Add(new(lens - Vector3.UnitY * 0.75f, 0.18f));
+        var feet = (lens - ahead * OperatorBack - right * OperatorAside) with { Y = deck };
+        foreach (float y in Heights) into.Add(new(feet + Vector3.UnitY * y, 0.28f));
+    }
+
+    private static readonly float[] Heights = { 0.3f, 0.75f, 1.2f, 1.62f };
 
     /// <summary>The feeds' near plane, m: nearer than this nothing is in the picture.</summary>
     public const float Near = 0.7f;

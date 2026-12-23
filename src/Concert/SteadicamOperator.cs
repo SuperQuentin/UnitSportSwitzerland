@@ -13,7 +13,7 @@ namespace UnitSport.Concert;
 public partial class SteadicamOperator : Node3D
 {
     /// <summary>How far behind the lens and to its left the operator stands, m.</summary>
-    private const float Back = 0.55f, Aside = 0.16f;
+    private const float Back = CameraSight.OperatorBack, Aside = CameraSight.OperatorAside;
     /// <summary>The post from the camera down to the sled.</summary>
     private const float PostLength = 0.65f;
     /// <summary>The figure's eyes over its feet.</summary>

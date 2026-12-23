@@ -124,6 +124,31 @@ public class ShotGrammarTests
                 }
     }
 
+    /// <summary>A close shot of the singer never loses the top of their head for more than half a second, whatever it is filmed with.</summary>
+    [Theory]
+    [InlineData(ShotKind.Face, 0.55f, 0.18f, 0.27f)]
+    [InlineData(ShotKind.Bust, 1.25f, 0.15f, 0.1f)]
+    public void A_close_shot_keeps_the_head_in_the_frame(ShotKind shot, float view, float closes, float aim)
+    {
+        // over the chest, m: the top of the head; the view and aim are ConcertCameras.Subject's
+        const float crown = 0.43f, seconds = 8f;
+        foreach (var t in ShotGrammar.Techniques().Where(t => ShotGrammar.Suits(t, shot)))
+        {
+            float cropped = 0f;
+            for (int k = 0; k < 800; k++)
+            {
+                float p = (k + 0.5f) / 800f;
+                var m = ShotGrammar.At(t, p, 1f, shot, p * seconds);
+                float high = view * (1f - closes * p) * m.View;
+                if (aim + m.AimY * high + high / 2f < crown) cropped += seconds / 800f;
+            }
+            Assert.True(cropped <= 0.5f, $"{t} on a {shot}: the head cropped for {cropped:F1} s");
+        }
+    }
+
+    [Fact]
+    public void Hands_are_filmed_from_the_front() => Assert.False(ShotGrammar.Exempt(Technique.Gesture));
+
     [Fact]
     public void Behind_or_side_on_is_never_how_a_face_or_a_bust_is_filmed()
     {

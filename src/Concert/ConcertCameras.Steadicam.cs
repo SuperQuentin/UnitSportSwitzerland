@@ -154,6 +154,16 @@ public partial class ConcertCameras
                     if (SteadicamPlan.Departs(way, due)) mark = wanted;
                 }
             }
+            // off air, they stand out of the picture of a face or a bust of the singer, and get out of it at once
+            bool inTheWay = false;
+            if (CloseElsewhere(c.Rig))
+            {
+                var on = _rigs[OnAir];
+                var from = snap || !c.Placed ? mark.At : c.Walker.At;
+                var clear = SteadicamPlan.OutOfView(mark.At, from, OnDeck(on.Position), OnDeck(LeadAt), on.ShotView * 8f / 9f);
+                inTheWay = clear != mark.At;
+                mark = mark with { At = clear };
+            }
             int n = Keepouts(c);
             var keep = _keep.AsSpan(0, n);
             if (snap || !c.Placed)
@@ -165,11 +175,17 @@ public partial class ConcertCameras
             var ride = coming ?? (dt > 0f ? (mark.At - c.Mark) / dt : default);
             if (ride.Length() > SteadicamPlan.Hurry) ride = default;
             c.Mark = mark.At;
-            c.Walker.Step(mark, due <= 0f ? 2f : due, _deck, keep, dt, ride);
+            c.Walker.Step(mark, inTheWay ? 0.5f : due <= 0f ? 2f : due, _deck, keep, dt, ride);
             r.Carried = FromDeck(c.Walker.At, c.Walker.Height);
             r.Walking = c.Walker.Left > 0.6f;
         }
     }
+
+    /// <summary>Whether a face or a bust of the singer is on air from a camera other than rig <paramref name="rig"/>.</summary>
+    private bool CloseElsewhere(int rig) => OnAir != rig && OnAirShot.OnLead && OnAirShot.Kind is ShotKind.Face or ShotKind.Bust;
+
+    /// <summary>How near the singer, m, a lens is too near to be played to.</summary>
+    private const float TooNear = 1.2f;
 
     /// <summary>The operators behind their lenses, and the lens in front of the lead they may play to.</summary>
     private void PlaceSteadicams(float dt)
@@ -182,10 +198,11 @@ public partial class ConcertCameras
             if (r.Operator != 0) Keep(c, dt);
             // the figure is only where its camera is: posing it can wait until somebody looks
             if (Watched) c.Figure.Step(r.Position, r.Yaw, _deckOrigin.Y, dt);
-            if (r.Operator != 0) continue;
+            // never to one off air during a close shot from elsewhere: it would film the back of a head turned away
+            if (r.Operator != 0 || CloseElsewhere(c.Rig)) continue;
             var to = (r.Position - LeadAt) with { Y = 0 };
             float d = to.Length();
-            if (d < near && to.Dot(_leadFace) > 0f) { near = d; lens = r.Position; }
+            if (d > TooNear && d < near && to.Dot(_leadFace) > 0f) { near = d; lens = r.Position; }
         }
         if (Performers != null) Performers.LensAt = lens;
     }

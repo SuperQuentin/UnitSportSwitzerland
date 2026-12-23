@@ -558,6 +558,44 @@ public partial class ConcertCameras : Node3D
         return true;
     }
 
+    /// <summary>
+    /// What is wrong with a face or a bust of the lead on air, or null (for the checks): their eyes or the top of their head out of the
+    /// frame, something across their eyes, or the camera behind their head.
+    /// </summary>
+    internal string? HeadLost()
+    {
+        var shot = OnAirShot;
+        if (shot.Kind is not (ShotKind.Face or ShotKind.Bust) || Performers?.Lead is not { HasHead: true } lead || !lead.IsInsideTree()) return null;
+        var r = _rigs[OnAir];
+        if (r.Kind == RigKind.Head || r.Operator != 0) return null;
+        if (HeadOff(r) is { } off) return off;
+        var head = GlobalTransform.AffineInverse() * lead.GlobalTransform * lead.HeadPose;
+        float len = head.Basis.Y.Length();
+        var eyes = head.Origin + head.Basis.Y / Math.Max(1e-4f, len) * (len * 0.55f);
+        var lens = r.Position;
+        Balls(OnAir);
+        if (Hidden(lens, eyes)) return "hidden";
+        var fwd = -head.Basis.Z.Normalized();
+        return AngleOff(eyes, new Vector3(fwd.X, 0f, fwd.Z).Normalized(), lens) > Mathf.DegToRad(100f) ? "from behind" : null;
+    }
+
+    /// <summary>Whether a rig's picture, as it stands, lacks the lead's eyes or the top of their head: which, or null.</summary>
+    private string? HeadOff(CameraRig r)
+    {
+        if (Performers?.Lead is not { HasHead: true } lead || !lead.IsInsideTree()) return null;
+        var head = GlobalTransform.AffineInverse() * lead.GlobalTransform * lead.HeadPose;
+        float len = head.Basis.Y.Length();
+        var up = head.Basis.Y / Math.Max(1e-4f, len);
+        var into = new Transform3D(r.Basis, r.Position).AffineInverse();
+        float tall = MathF.Tan(Mathf.DegToRad(r.Fov) / 2f), wide = tall * 16f / 9f;
+        bool Out(Vector3 p)
+        {
+            var l = into * p;
+            return l.Z >= -CameraSight.Near || MathF.Abs(l.X) > -l.Z * wide || MathF.Abs(l.Y) > -l.Z * tall;
+        }
+        return Out(head.Origin + up * (len * 0.55f)) ? "out of frame" : Out(head.Origin + up * (len * 0.95f)) ? "cropped" : null;
+    }
+
     private static readonly float[] RailSamples = { 0f, 0.25f, 0.5f, 0.75f, 1f }, JibSamples = { -0.8f, -0.4f, 0f, 0.4f, 0.8f }, OneSample = { 0f };
 
     /// <summary>The share, 0..1, of the places a rig works from from which another artist stands in the way of the lead (a flat check over the deck).</summary>
@@ -887,6 +925,12 @@ public partial class ConcertCameras : Node3D
         {
             var r = _rigs[i];
             if (i == cam || r.Hidden) continue;
+            // a Steadicam's operator stands behind it, not under it
+            if (r.Kind == RigKind.Steadicam)
+            {
+                CameraSight.Steadicam(r.Position.ToNumerics(), r.Yaw, _deckOrigin.Y, _balls);
+                continue;
+            }
             _balls.Add(new(r.Position.ToNumerics(), 0.3f));
             if (r.Crewed > 0f) _balls.Add(new((r.Position - new Vector3(0, r.Crewed / 2f, 0)).ToNumerics(), 0.35f));
         }
@@ -930,7 +974,7 @@ public partial class ConcertCameras : Node3D
     /// <summary>
     /// The director never cuts to, nor stays on, a shot whose view is blocked (#2597): a blocked one gives way for the rest of
     /// its cut to a fixed lens or the drone with a clear view. Looked at on each new cut and ten times a second, the shot on
-    /// air given a quarter second (a camera passing behind a post).
+    /// air given a quarter second (a camera passing behind a post); a face or a bust with its head out of the frame, less.
     /// </summary>
     private (Shot, Technique) InSight(Shot picked, Technique how, int cut, float dt, bool snap)
     {
@@ -955,8 +999,10 @@ public partial class ConcertCameras : Node3D
         if ((_sightIn -= dt) <= 0f)
         {
             _sightIn = 0.1f;
-            _wasBlocked = Blocked(shot) || Behind(shot, how);
-            if (_wasBlocked && (fresh || _blockedFor >= 0.25f))
+            bool blocked = Blocked(shot), behind = !blocked && Behind(shot, how), gone = !blocked && !behind && HeadGone(shot, how);
+            _wasBlocked = blocked || behind || gone;
+            // a head gone from the frame has less grace than something passing: with a poll either side of it that stays under half a second
+            if (_wasBlocked && (fresh && !gone || _blockedFor >= (gone ? 0.15f : 0.25f)))
                 foreach (int c in Fallbacks)
                     if (c < _rigs.Count && c != shot.Cam && _rigs[c].Operator == 0 && !Blocked(new Shot(c, ShotKind.Default, 0f)))
                     {

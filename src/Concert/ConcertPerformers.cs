@@ -75,6 +75,17 @@ public partial class ConcertPerformers : Node3D
         return marks;
     }
 
+    /// <summary>How many artists stand on the deck: for the checks.</summary>
+    internal int Count => _people.Count;
+
+    /// <summary>Artist <paramref name="i"/>'s two ankles, rig frame, as last posed: for the checks.</summary>
+    internal (Vector3 L, Vector3 R) Ankles(int i)
+    {
+        var node = _people[i].Node;
+        var to = GlobalTransform.AffineInverse() * node.GlobalTransform;
+        return (to * node.BoneAt(HumanMeshBuilder.BoneFootL), to * node.BoneAt(HumanMeshBuilder.BoneFootR));
+    }
+
     /// <summary>
     /// The lead's planned blocking (#2597), readable ahead of time by the cameras and the Steadicam operators; null when the lead keeps to a post
     /// (a DJ, the jazz quartet) or no plan is made yet.

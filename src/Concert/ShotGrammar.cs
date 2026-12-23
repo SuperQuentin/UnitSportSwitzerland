@@ -118,7 +118,7 @@ public static class ShotGrammar
     /// frontal and framing rules of a face or a bust do not apply to it (<c>--concertstagecheck</c>).
     /// </summary>
     public static bool Exempt(Technique t) => t is Technique.Profile or Technique.OverShoulder or Technique.Silhouette or Technique.Orbit
-        or Technique.Reveal or Technique.Gesture or Technique.Overhead or Technique.FirstPerson or Technique.WhipPan or Technique.Fpv;
+        or Technique.Reveal or Technique.Overhead or Technique.FirstPerson or Technique.WhipPan or Technique.Fpv;
 
     /// <summary>Whether this camera can do this at all, whatever the moment.</summary>
     public static bool Can(Technique t, RigTraits rig)
@@ -242,7 +242,15 @@ public static class ShotGrammar
             case Technique.Pedestal: m.Height = sweep * (stage ? 6f : 1.6f); break;
             case Technique.Arc: m.Arc = side * sweep * (tight ? 0.45f : 0.9f); break;
             case Technique.Orbit: m.Arc = side * sweep * 3.2f; break;
-            case Technique.Reveal: { float open = MathF.Max(0f, 1f - p * 2.5f); m.AimY = -1.1f * open * open; m.Height = -0.8f * open; break; }
+            // up onto them from below; a face or a bust comes in from the side, or it would open on a headless body
+            case Technique.Reveal:
+            {
+                float open = MathF.Max(0f, 1f - p * 2.5f);
+                if (tight) m.AimX = side * 0.5f * open * open;
+                else m.AimY = -1.1f * open * open;
+                m.Height = -0.8f * open;
+                break;
+            }
             case Technique.Drop: { float fall = MathF.Max(0f, 1f - p * 2f); m.Height = (stage ? 8f : 3.5f) * fall * fall; break; }
             case Technique.HighAngle: m.Height = stage ? 5f : 2.2f; break;
             case Technique.LowAngle: m.Height = -1.1f; break;
@@ -255,7 +263,8 @@ public static class ShotGrammar
             case Technique.Roll: m.Roll = side * sweep * 0.55f; break;
             case Technique.Handheld: m.AimX = 0.025f * (Wave(5.3) + 0.6f * Wave(8.9, 1f)); m.AimY = 0.02f * (Wave(6.7, 2f) + 0.5f * Wave(11.3)); m.Roll = 0.012f * Wave(3.1); break;
             case Technique.Wandering: m.AimX = 0.12f * Wave(0.7); m.AimY = 0.08f * Wave(0.9, 1.7f); m.Slide = 0.6f * Wave(0.4, 0.5f); break;
-            case Technique.Gesture: m.View = 0.8f; m.AimY = -0.22f; break;
+            // a little looser and lower, to take in the hands: the head stays in
+            case Technique.Gesture: m.View = 1.1f; m.AimY = -0.1f; break;
             case Technique.Aerial: m.Height = 10f; m.View = 1.2f; break;
             case Technique.Fpv: m.Slide = side * sweep * 24f; m.Push = 0.3f * s; m.Roll = side * 0.25f * MathF.Sin(MathF.PI * p); break;
             case Technique.Wide: m.View = 1.15f; break;
