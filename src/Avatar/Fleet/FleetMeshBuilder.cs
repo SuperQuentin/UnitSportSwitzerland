@@ -181,6 +181,25 @@ public sealed partial class FleetMeshBuilder
     {
         if (z1 - z0 < 0.02f) return;
         float rear = plain ? float.NegativeInfinity : RearFrom(row);
+        // cut along the fin's own line, where nothing else cuts the row
+        float low = _s.Rear && !plain ? _k.FinFront(_k.Levels[row]) : rear, high = _s.Rear && !plain ? _k.FinFront(_k.Levels[row + 1]) : rear;
+        if (high > z0 + 0.02f && low < z1 - 0.02f)
+        {
+            var inside = _t.Walkable ? InnerColour(row, low) : Dark;
+            if (_t.Walkable && z1 > CabinFront + 0.02f && high < CabinFront)
+            {
+                Slab(m, sg, row, CabinFront, z1, c, true);
+                z1 = CabinFront;
+            }
+            var behind = _k.Between(z0, high).ConvertAll(z => Ring(z, z));
+            behind.Add(Ring(low, high));
+            m.Loft(behind, [_fin[0], _fin[0], inside, _fin[0]], _fin[0]);
+            var ahead = _k.Between(low, z1).ConvertAll(z => Ring(z, z));
+            ahead[0] = Ring(low, high);
+            m.Loft(ahead, [c, c, inside, c], c);
+            return;
+        }
+        Vector3[] Ring(float a, float b) => [_k.Out(a, _k.H[row], sg), _k.Out(b, _k.H[row + 1], sg), _k.In(b, _k.H[row + 1], sg), _k.In(a, _k.H[row], sg)];
         if (rear > z0 + 0.02f && rear < z1 - 0.02f)
         {
             Slab(m, sg, row, z0, rear, _fin[0], true);
@@ -196,8 +215,7 @@ public sealed partial class FleetMeshBuilder
         }
         var zs = _k.Between(z0, z1);
         var rings = new Vector3[zs.Count][];
-        for (int i = 0; i < zs.Count; i++)
-            rings[i] = [_k.Out(zs[i], _k.H[row], sg), _k.Out(zs[i], _k.H[row + 1], sg), _k.In(zs[i], _k.H[row + 1], sg), _k.In(zs[i], _k.H[row], sg)];
+        for (int i = 0; i < zs.Count; i++) rings[i] = Ring(zs[i], zs[i]);
         m.Loft(rings, [c, c, _t.Walkable ? InnerColour(row, (z0 + z1) / 2) : Dark, c], c);
     }
 
@@ -345,9 +363,10 @@ public sealed partial class FleetMeshBuilder
             float c = _t.RootChord;
             m.Loft([Section(_k.RootTe - 0.26f * c, 0.35f), Section(_k.RootTe + 0.07f * c, 1f), Section(_k.RootLe + 0.06f * c, 1f), Section(_k.RootLe + 0.3f * c, 0.35f)], Rep(_belly, 8), _belly);
         }
-        float nz = _t.Wheelbase + 0.35f;
-        var (_, cy, b) = _k.Section(nz);
-        m.Box(new Vector3(0, cy - b + 0.02f, nz), new Vector3(0.2f * _t.Width, 0.06f, 0.33f * _t.Width), Dark);
+        float nz = _t.Wheelbase + 0.35f, deep = 0.33f * _t.Width, low = float.MaxValue;
+        foreach (float z in new[] { nz - deep / 2, nz + deep / 2 })
+            if (_k.Section(z) is var (_, cy, b)) low = Mathf.Min(low, cy - b);
+        m.Box(new Vector3(0, low + 0.03f, nz), new Vector3(0.2f * _t.Width, 0.09f, deep), Dark);
     }
 
     // ---- engines ------------------------------------------------------------------------------------------
@@ -390,8 +409,8 @@ public sealed partial class FleetMeshBuilder
         float wing = _k.WingSurface(e.Out, 0.12f, 0);
         m.Loft(
         [
-            [new(at.X - half, at.Y + 0.6f * r, front), new(at.X + half, at.Y + 0.6f * r, front), new(at.X + half, top + 0.02f, front), new(at.X - half, top + 0.02f, front)],
-            [new(at.X - half, at.Y + 0.5f * r, rear), new(at.X + half, at.Y + 0.5f * r, rear), new(at.X + half, Mathf.Max(wing, top - 0.1f * r), rear), new(at.X - half, Mathf.Max(wing, top - 0.1f * r), rear)],
+            [new(at.X - half, at.Y + 0.6f * r, front), new(at.X + half, at.Y + 0.6f * r, front), new(at.X + half, top + 0.06f, front), new(at.X - half, top + 0.06f, front)],
+            [new(at.X - half, at.Y + 0.5f * r, rear), new(at.X + half, at.Y + 0.5f * r, rear), new(at.X + half, Mathf.Max(wing, top + 0.06f), rear), new(at.X - half, Mathf.Max(wing, top + 0.06f), rear)],
         ], Rep(Hull, 4), Hull);
     }
 
@@ -622,11 +641,11 @@ public sealed partial class FleetMeshBuilder
         }
         var t = k.T;
         float x = k.TipX, y = k.WingY(x), rear = k.TipTe - 0.05f;
-        Add("NavL", new(x - 0.12f, y, k.TipLe - 0.02f), new(0.16f, 0.14f, 0.16f), 0);
-        Add("NavR", new(-x + 0.12f, y, k.TipLe - 0.02f), new(0.16f, 0.14f, 0.16f), 1);
+        Add("NavL", new(x - 0.12f, y, k.TipLe + 0.05f), new(0.16f, 0.16f, 0.16f), 0);
+        Add("NavR", new(-x + 0.12f, y, k.TipLe + 0.05f), new(0.16f, 0.16f, 0.16f), 1);
         Add("NavTail", new(0, k.FinTop - 0.35f, k.FinRear(k.FinTop - 0.35f) - 0.05f), new(0.14f, 0.2f, 0.12f), 2);
         Add("BeaconTop", new(0, k.TopY + k.Lift(0.1f * t.Length) + 0.05f, 0.1f * t.Length), new(0.22f, 0.12f, 0.22f), 0);
-        Add("BeaconBottom", new(0, k.BellyY + k.Lift(0f) - 0.08f, -0.04f * t.Length), new(0.22f, 0.12f, 0.22f), 0);
+        Add("BeaconBottom", new(0, k.BellyY + k.Lift(0f) - 0.035f * k.HalfH - 0.05f, -0.04f * t.Length), new(0.22f, 0.12f, 0.22f), 0);
         Add("StrobeL", new(x - 0.12f, y, rear), new(0.12f, 0.1f, 0.12f), 2);
         Add("StrobeR", new(-x + 0.12f, y, rear), new(0.12f, 0.1f, 0.12f), 2);
         float lx = k.RootX + 0.5f, ly = k.WingY(lx), lz = k.Le(lx) + 0.02f;

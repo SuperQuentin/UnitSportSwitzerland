@@ -13,16 +13,10 @@ public sealed partial class FleetMeshBuilder
     private const float TitleOut = 0.014f;
     private static Font? _font;
 
-    private static Font? TitleFont()
-    {
-        if (_font != null) return _font;
-        if (ResourceLoader.Load<FontFile>("res://assets/fonts/Saira-Variable.ttf") is not { } file) return null;
-        return _font = new FontVariation
-        {
-            BaseFont = file,
-            VariationOpentype = new Godot.Collections.Dictionary { { TextServerManager.GetPrimaryInterface().NameToTag("weight"), 640 } },
-        };
-    }
+    // (the static font: the variable Saira's R and Q are drawn with crossing outlines, which TextMesh leaves out)
+    private static Font? TitleFont() => _font ??= ResourceLoader.Load<FontFile>("res://assets/fonts/SairaCondensed-SemiBold.ttf");
+    /// <summary>The condensed letters drawn wider.</summary>
+    private const float Wide = 1.18f;
 
     /// <summary>A word as flat triangles: x along it from 0, y up from its foot, capitals 1 high.</summary>
     private static (Vector2[] Points, float Width)? Word(string text)
@@ -46,9 +40,9 @@ public sealed partial class FleetMeshBuilder
         for (int i = 0; i < n; i++)
         {
             var v = at[index.Length > 0 ? index[i] : i];
-            points[i] = new Vector2((v.X - left) / size, (v.Y - foot) / size);
+            points[i] = new Vector2((v.X - left) / size * Wide, (v.Y - foot) / size);
         }
-        return (points, (right - left) / size);
+        return (points, (right - left) / size * Wide);
     }
 
     private ArrayMesh? Titles()
@@ -59,6 +53,13 @@ public sealed partial class FleetMeshBuilder
         float room = (_k.UpperRow > 0 ? _k.Levels[_k.UpperRow] - 0.15f : _k.CentreY + 0.84f * _k.HalfH) - foot;
         float front = Mathf.Min(_k.BarrelFront, _k.Door(0).Z - _t.DoorWidth / 2 - 0.45f);
         float size = Mathf.Min(Mathf.Min(0.25f * _t.Depth, room), 0.55f * (front - _k.BarrelRear) / word.Width);
+        // over a second door, not across its joint
+        foreach (var d in _t.Doors)
+            if (_k.Z(d.FromNose) is var at && at < front && at > front - word.Width * size - 0.5f)
+            {
+                foot = Mathf.Max(foot, _k.Levels[_k.DoorTo + 1] + 0.12f);
+                size = Mathf.Min(size, (_k.UpperRow > 0 ? _k.Levels[_k.UpperRow] - 0.15f : _k.CentreY + 0.84f * _k.HalfH) - foot);
+            }
         if (size < 0.15f) return null;
         var m = new MeshScratch();
         var colour = Rgb(_s.Letters);

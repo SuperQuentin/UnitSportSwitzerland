@@ -66,7 +66,7 @@ public sealed class FleetShape
 
         float tail = Lift(HullEnd);
         FinFoot = tail + CentreY + 0.88f * HalfH;
-        FinTop = t.TTail ? t.Height - 0.12f : t.Height;
+        FinTop = t.TTail ? t.Height - 0.19f : t.Height;   // (a T-tail's fin ends inside the tailplane)
         FinHeight = FinTop - FinFoot;
         float h = FinHeight;
         if (t.TTail)
@@ -151,7 +151,7 @@ public sealed class FleetShape
         {
             float t = Mathf.Clamp((z - BarrelFront) / (NoseZ - BarrelFront), 0f, 1f);
             float top = TopY - 0.773f * HalfH * t * t * t * t, bottom = BellyY + 0.58f * HalfH * t * t;
-            return (Mathf.Max(0.05f * HalfW, HalfW * Mathf.Sqrt(1f - t * t)), (top + bottom) / 2f, (top - bottom) / 2f);
+            return (Mathf.Max(0.05f * HalfW, HalfW * Mathf.Sqrt(1f - t * t)), (top + bottom) / 2f, (top - bottom) / 2f * Mathf.Max(0.1f, Mathf.Sqrt(1f - Mathf.Pow(t, 10f))));   // rounded off at the tip
         }
         if (z < BarrelRear)
         {

@@ -26,7 +26,7 @@ internal static class FleetTable
             Code = "SF34", Name = "Saab 340", Size = B, Length = 19.73f, Span = 21.44f, Height = 6.97f, Width = 2.31f, Depth = 2.31f,
             NoseGear = 1.99f, Wheelbase = 7.14f, Track = 6.71f, WheelRadius = 0.32f, Sill = 1.64f, Doors = [new(4.4f, 1), new(4.9f, -1)], DoorWidth = 0.69f, DoorHeight = 1.6f,
             Windows = (5.6f, 14.2f), WindowPitch = 0.76f, Window = (0.24f, 0.34f), FloorDrop = 0.12f,
-            Mount = EngineMount.PropLowWing, Engines = [new(3.35f, 2.19f, 5.7f, 1.05f, 5.5f)], Propeller = 3.35f, Blades = 4,
+            Mount = EngineMount.PropLowWing, Engines = [new(3.35f, 2.19f, 5.7f, 0.95f, 5.5f)], Propeller = 3.35f, Blades = 4,
             WingAt = 8.0f, RootChord = 2.9f, TipChord = 1.1f, Sweep = 4f, Dihedral = 7f, TailSpan = 9.25f,
         },
         new()

@@ -27,14 +27,16 @@ public sealed partial class FleetMeshBuilder
             Mathf.Lerp(_k.BarrelFront, _k.NoseZ, 0.35f), Mathf.Lerp(_k.BarrelFront, _k.NoseZ, 0.62f), Mathf.Lerp(_k.BarrelFront, _k.NoseZ, 0.85f), _k.NoseZ,
         ];
         int rows = _k.Levels.Length - 1;
-        // each half of the hull closed by its middle plane would double it: one ring round both sides
+        // one ring round both sides, cut across where a colour changes: the tail's, the windscreen's
         float fin = _s.Rear ? _k.FinFront(_k.CentreY) : float.NegativeInfinity;
-        void Part(List<float> zs, bool rear)
+        void Part(float from, float to, bool rear, bool glass)
         {
-            if (zs.Count < 2) return;
+            var zs = new List<float> { from };
+            foreach (float z in stations) if (z > from + 0.01f && z < to - 0.01f) zs.Add(z);
+            zs.Add(to);
             var colours = new Color[rows * 2];
             for (int k = 0; k < rows; k++)
-                colours[k] = colours[rows * 2 - 1 - k] = !rear && (k == _k.WindowRow || k == _k.UpperRow) ? WindowBand : rear ? _fin[0] : RowColour(k);
+                colours[k] = colours[rows * 2 - 1 - k] = rear ? _fin[0] : glass ? InSight(k, (from + to) / 2) ? Glass : RowColour(k) : k == _k.WindowRow || k == _k.UpperRow ? WindowBand : RowColour(k);
             var rings = new Vector3[zs.Count][];
             for (int i = 0; i < zs.Count; i++)
             {
@@ -43,23 +45,15 @@ public sealed partial class FleetMeshBuilder
             }
             m.Loft(rings, colours, rear ? _fin[0] : _body);
         }
-        var back = new List<float>();
-        var front = new List<float>();
-        foreach (float z in stations) (z < fin ? back : front).Add(z);
-        if (back.Count > 0) { back.Add(fin); front.Insert(0, fin); }
-        Part(back, true);
-        Part(front, false);
-        // the windscreen, a dark patch over the nose
+        float nose = _k.NoseZ - _k.BarrelFront, screen = _k.BarrelFront + 0.6f * nose, tip = _k.BarrelFront + 0.965f * nose, start = _k.HullEnd;
+        if (fin > start) Part(start, start = fin, true, false);
+        Part(start, screen, false, false);
+        Part(screen, tip, false, true);
+        Part(tip, _k.NoseZ, false, true);
+        Underside(m);
         foreach (int sg in new[] { 1, -1 })
         {
-            float z0 = Mathf.Lerp(_k.BarrelFront, _k.NoseZ, 0.62f), z1 = Mathf.Lerp(_k.BarrelFront, _k.NoseZ, 0.93f);
-            Vector3[] Ring(float z, float low, float high) =>
-                [_k.Out(z, low, sg) + new Vector3(sg * 0.03f, 0.02f, 0.02f), _k.Out(z, high, sg) + new Vector3(sg * 0.03f, 0.03f, 0.02f), _k.Out(z, (low + high) / 2, sg) * new Vector3(0.9f, 1f, 1f)];
-            m.Loft([Ring(z0, 0.35f, 0.68f), Ring(z1, 0.3f, 0.8f)], Rep(Glass, 3), Glass);
-        }
-        foreach (int sg in new[] { 1, -1 })
-        {
-            m.Loft([WingRing(sg, 0f, 1f), WingRing(sg, _k.RootX, 1f), WingRing(sg, _k.KinkX, 1f), WingRing(sg, _k.TipX, 1f)], WingEdges, Edge);
+            m.Loft([WingRing(sg, _k.RootX * 0.7f, 1f), WingRing(sg, _k.RootX, 1f), WingRing(sg, _k.KinkX, 1f), WingRing(sg, _k.TipX, 1f)], WingEdges, Edge);
             if (_t.Tip == WingTip.Winglet) Winglet(m, sg, 2);
             Vector3[] Across(float x) => [_k.Stab(sg, x, 0f, 0), _k.Stab(sg, x, 0.3f, 1), _k.Stab(sg, x, 1f, 1), _k.Stab(sg, x, 1f, -1), _k.Stab(sg, x, 0.3f, -1)];
             m.Loft([Across(0f), Across(_k.StabTipX)], StabEdges, Edge);
