@@ -47,9 +47,23 @@ public partial class MapScreen : Screen
         ["Riddes", "Zermatt", "Bern", "Zürich", "Luzern", "Interlaken", "Lugano", "Lausanne", "St. Moritz", "Genève"];
 
     /// <summary>Where the main story begins (#2659): offered while the story is on and the place is on the played map; first, and where the marker starts, for someone new.</summary>
-    private static readonly Town StoryTown = new("Betten Talstation", "VS", StoryPrologue.Platform.E, StoryPrologue.Platform.N, PlaceKind.Town, 0);
+    private static readonly Town StoryTown = Of(StoryPrologue.Platform);
 
-    private bool OffersStory => _role == Role.Landing && StoryRules.ParseOn(CmdArgs.Value("--story")) && _local.Built.Contains(TileId.FromLv95(StoryTown.E, StoryTown.N));
+    private static Town Of(Adventure.AreaTarget place)
+    {
+        var (name, e, n, _) = place;
+        return new(name, "VS", e, n, PlaceKind.Town, 0);
+    }
+
+    private static (double E, double N) StoryAt { get { var (_, _, e, n, _, _) = StoryTown; return (e, n); } }
+
+    private static TileId TileOf((double, double) at)
+    {
+        var (e, n) = at;
+        return TileId.FromLv95(e, n);
+    }
+
+    private bool OffersStory => _role == Role.Landing && StoryRules.ParseOn(CmdArgs.Value("--story")) && _local.Built.Contains(TileOf(StoryAt));
 
     private static bool SomeoneNew => GameSettings.Current is { TutorialDone: false, LastLanding: null };
 
@@ -213,7 +227,7 @@ public partial class MapScreen : Screen
         };
         _map.SelectionChanged += RefreshSummary;
         _map.LandingMoved += (_, _) => RefreshMarker();
-        var start = OffersStory && SomeoneNew ? (StoryTown.E, StoryTown.N) : StartMarker ?? (_local.Built.Count > 0 ? Middle(Centre(_local.Built))
+        var start = OffersStory && SomeoneNew ? StoryAt : StartMarker ?? (_local.Built.Count > 0 ? Middle(Centre(_local.Built))
             : (SpawnPoint.DefaultLv95E, SpawnPoint.DefaultLv95N));
         _map.SetLanding(start.E, start.N);
         _map.FocusOn(start.E, start.N, 8);

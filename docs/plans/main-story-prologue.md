@@ -396,3 +396,14 @@ Way down:
 - **Betten Talstation is the first suggestion** for a brand-new player only when the story is on and the played map has the place; otherwise Riddes, as today.
 - **The walk-away ending** pays the same as P3, and P3 opens again without paying twice.
 - **P3's last shot** is the first hint of who the old woman is, and the only shot without the player.
+
+# Changed while staging it (Dec 23)
+
+What the map and the engine asked for. The lines are the approved ones unless listed here.
+
+- **The ice is 2.6 km from the lift**, without a path. A new cutscene, `p2-down`, takes the first half: the look back and "the bar" from the gondola, the first sight of the Aletsch, then a cut further down. The walk that is left is 1.2 km, about four minutes, with the other lines on it.
+- **Sepp takes the cabin in front**: a companion cannot be drawn inside a cabin. SEPP: "First the gondola. I'll take the cabin in front, they don't hold still. After that we walk."
+- **He follows, so he does not say "Stay behind me"**: "There's no path here. My father came down this way. If you go wrong, I'll say so."
+- **The film lab is round the corner** from the police (70 m, not 170): the two places are on open ground, off the tracks and the road.
+- **`p3-forgotten` is four cutscenes**, one a place (the desk, the notice over the glacier, the empty bench, the credits), with the picture black between them.
+- **The Beiz, the guides' bench, the police and the house in Ernen moved** a few tens of metres: the first points were on a track, in a road or inside a wall.

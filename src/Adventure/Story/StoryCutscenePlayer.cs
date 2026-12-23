@@ -358,7 +358,8 @@ public sealed partial class StoryCutscenePlayer : Node3D, IOriginContainer, IOri
     private void PutDown(AreaTarget at, float heading)
     {
         var body = _world.Me();
-        if (Teleporter.Instance is not { } jump || !jump.TeleportTo(at.E, at.N, at.Name) || body == null || _world.Origin() is not { } origin)
+        var (_, e, n, _) = at;
+        if (Teleporter.Instance is not { } jump || !jump.TeleportTo(GlobalPos.FromLv95(e, n, 0), at.Name) || body == null || _world.Origin() is not { } origin)
         {
             _screen.Release();
             return;

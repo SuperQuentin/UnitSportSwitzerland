@@ -20,7 +20,6 @@ public partial class StoryCheck
     public static bool Prologue => CmdArgs.Has("--prologuecheck");
 
     private readonly HashSet<string> _looked = new(StringComparer.Ordinal);
-    private FootPlayer? _walker;
 
     private async Task PlayPrologue()
     {
@@ -150,7 +149,7 @@ public partial class StoryCheck
         Expect(await Until(() => film.Scene != id, scene.Seconds + 10), $"{id} ends");
         if (scene.EndsAt is { } end)
         {
-            Expect(await Until(() => Me is { } me && me.IsOnFloor() && me.Global.HorizontalDistanceTo(GlobalPos.FromLv95(end.E, end.N, me.Global.Alt)) < 25, 60), $"put down at {end.Name} ({Me?.Global})");
+            Expect(await Until(() => Me is { } me && me.IsOnFloor() && me.Global.HorizontalDistanceTo(Pos(end).WithAlt(me.Global.Alt)) < 25, 60), $"put down at {end.Name} ({Me?.Global})");
             await Seconds(1.5);
             Picture($"{id}_after");
         }
@@ -182,9 +181,8 @@ public partial class StoryCheck
         if (cast.Length == 0) return;
         var actor = mission.Story!.Actors.First(a => a.Cast == cast && a.On(Q.Active[mission.Id].Step));
         if (!await Until(() => Story.ShownMissionCast(cast) != null, 10)) { Fail($"{cast} is not shown"); return; }
-        var at = Story.ShownMissionCast(cast)!.At.Lv95;
         double turn = Mathf.DegToRad(actor.Heading);
-        await Go(new AreaTarget(cast, at.E + 2 * Math.Sin(turn), at.N + 2 * Math.Cos(turn), 1));
+        await Go(Story.ShownMissionCast(cast)!.At.Moved(2 * Math.Sin(turn), 2 * Math.Cos(turn)), cast);
         if (!await Until(() => StoryActors.Instance?.Undirected(cast) != null, 20)) { Fail($"{cast} is not drawn"); return; }
         var node = StoryActors.Instance!.Undirected(cast)!;
         Clear(node.GlobalPosition, $"{mission.Id}/{scene}: {cast}");
@@ -192,18 +190,39 @@ public partial class StoryCheck
         Me.LookYaw = Mathf.Atan2(-to.X, -to.Z);
     }
 
-    /// <summary>To a place: a step when it is near, else a jump, and the ground there waited for.</summary>
-    private async Task Go(AreaTarget at)
+    private static GlobalPos Pos(AreaTarget at)
     {
-        var here = Me!.Global;
-        if (here.HorizontalDistanceTo(GlobalPos.FromLv95(at.E, at.N, here.Alt)) < 60) { await GoTo(at); await Until(() => Me!.IsOnFloor(), 10); return; }
+        var (_, e, n, _) = at;
+        return GlobalPos.FromLv95(e, n, 0);
+    }
+
+    private Task Go(AreaTarget at) => Go(Pos(at), at.Name);
+
+    /// <summary>To a place: a step when it is near, else a jump, and the ground there waited for.</summary>
+    private async Task Go(GlobalPos at, string name)
+    {
+        if (Me!.Global.HorizontalDistanceTo(at.WithAlt(Me.Global.Alt)) < 60) { await StepTo(at); return; }
         bool landed = false;
         void Landed() => landed = true;
         Teleporter.Arrived += Landed;
-        Teleporter.Instance!.TeleportTo(at.E, at.N, at.Name);
+        Teleporter.Instance!.TeleportTo(at, name);
         await Until(() => landed && Me!.IsOnFloor(), 120);
         Teleporter.Arrived -= Landed;
         if (Windowed) await Settled();
+    }
+
+    /// <summary>A place near by, set down on its ground.</summary>
+    private async Task StepTo(GlobalPos at)
+    {
+        var me = Me!;
+        var to = me.Origin!.ToWorld(at.WithAlt(me.Global.Alt));
+        var ray = PhysicsRayQueryParameters3D.Create(to + Vector3.Up * 60, to + Vector3.Down * 200);
+        ray.Exclude = [me.GetRid()];
+        if (GetViewport().World3D.DirectSpaceState.IntersectRay(ray) is { Count: > 0 } hit) to = hit["position"].AsVector3();
+        me.GlobalPosition = to + Vector3.Up * 0.3f;
+        me.Velocity = Vector3.Zero;
+        await Seconds(0.6);
+        await Until(() => Me!.IsOnFloor(), 10);
     }
 
     /// <summary>Follower and all in steps of 25 m.</summary>
@@ -211,16 +230,17 @@ public partial class StoryCheck
     {
         for (int i = 0; i < 200; i++)
         {
-            var (e, n, _) = Me!.Global.Lv95;
-            double de = to.E - e, dn = to.N - n, d = Math.Sqrt(de * de + dn * dn);
-            double k = Math.Min(1, 25 / Math.Max(1, d));
-            await GoTo(new AreaTarget("on", e + de * k, n + dn * k, 1));
-            if (d < 25) break;
+            var (east, north, _) = Me!.Global.OffsetTo(Pos(to).WithAlt(Me.Global.Alt));
+            double far = Me.Global.HorizontalDistanceTo(Pos(to).WithAlt(Me.Global.Alt)), k = Math.Min(1, 25 / Math.Max(1, far));
+            await StepTo(Me.Global.Moved(east * k, north * k));
+            if (far < 25) break;
         }
+        // the one who follows has caught up
+        await Seconds(4);
     }
 
     /// <summary>The way down as a player runs it: from where the cutscene ends, by the easy side, to the last rock before the ice.</summary>
-    private static readonly (double E, double N)[] Way = [(2648810, 1141090), (2648670, 1141300), (2648580, 1141630)];
+    private static readonly AreaTarget[] Way = [new("way 1", 2648810, 1141090, 20), new("way 2", 2648670, 1141300, 20), new("way 3", 2648580, 1141630, 20)];
 
     private async Task WalkDown(AreaTarget to)
     {
@@ -233,28 +253,34 @@ public partial class StoryCheck
         Input.ActionPress(PlayerInput.Sprint);
         while (GameClock.Now - from < 900)
         {
-            _walker = Me!;
-            var (e, n, alt) = _walker.Global.Lv95;
-            var (toE, toN) = point < Way.Length ? Way[point] : (to.E, to.N);
-            double d = Math.Sqrt((toE - e) * (toE - e) + (toN - n) * (toN - n));
-            if (d < (point < Way.Length ? 20 : 5)) { if (point++ >= Way.Length) break; best = double.MaxValue; continue; }
-            var goal = _walker.GlobalPosition + _walker.Origin!.Frame.WorldOfEnu(_walker.Global, new Vector3((float)(toE - e), 0, -(float)(toN - n)));
-            var dir = goal - _walker.GlobalPosition;
-            _walker.LookYaw = Mathf.Atan2(-dir.X, -dir.Z);
+            var me = Me!;
+            var here = me.Global;
+            var next = point < Way.Length ? Way[point] : to with { RadiusM = 4 };
+            var goal = Pos(next).WithAlt(here.Alt);
+            double d = here.HorizontalDistanceTo(goal);
+            if (d < next.RadiusM)
+            {
+                if (point++ >= Way.Length) break;
+                (best, since) = (double.MaxValue, GameClock.Now);
+                continue;
+            }
+            var dir = me.Origin!.ToWorld(goal) - me.GlobalPosition;
+            me.LookYaw = Mathf.Atan2(-dir.X, -dir.Z);
             if (d < best - 1) (best, since) = (d, GameClock.Now);
             if (GameClock.Now - since > 6)
             {
                 stuck++;
-                GD.Print(FormattableString.Invariant($"{Log} stuck at {e:F0}/{n:F0}, {alt:F0} m, on the way to point {point}"));
-                await GoTo(new AreaTarget("past", e + (toE - e) / d * 8, n + (toN - n) / d * 8, 1));
+                GD.Print($"{Log} stuck at {here}, on the way to {next.Name}");
+                var (east, north, _) = here.OffsetTo(goal);
+                await StepTo(here.Moved(east / d * 8, north / d * 8));
                 (best, since) = (double.MaxValue, GameClock.Now);
             }
-            double step = _walker.Global.HorizontalDistanceTo(last.WithAlt(_walker.Global.Alt));
+            double step = here.HorizontalDistanceTo(last.WithAlt(here.Alt));
             if (step > 5)
             {
-                steepest = Mathf.Max(steepest, (float)Mathf.RadToDeg(Math.Atan2(Math.Abs(_walker.Global.Alt - last.Alt), step)));
+                steepest = Mathf.Max(steepest, (float)Mathf.RadToDeg(Math.Atan2(Math.Abs(here.Alt - last.Alt), step)));
                 walked += step;
-                last = _walker.Global;
+                last = here;
             }
             if (GameClock.Now - from > picture * 45) Picture($"way_{++picture}");
             await Seconds(0.1);
@@ -262,8 +288,8 @@ public partial class StoryCheck
         Input.ActionRelease(PlayerInput.MoveForward);
         Input.ActionRelease(PlayerInput.Sprint);
         double took = GameClock.Now - from;
-        GD.Print(FormattableString.Invariant($"{Log} the way down: {walked:F0} m in {took:F0} s, steepest {steepest:F0}°, stuck {stuck} times"));
-        Expect(took is > 100 and < 330 && stuck == 0, $"the way down is a walk of two to five and a half minutes, never stuck ({took:F0} s, {stuck})");
+        GD.Print(FormattableString.Invariant($"{Log} the way down: {walked:F0} m in {took:F0} s, steepest {steepest:F0} degrees, stuck {stuck} times"));
+        Expect(took is > 100 and < 330 && stuck == 0, FormattableString.Invariant($"the way down is a run of two to five and a half minutes, never stuck ({took:F0} s, {stuck})"));
     }
 
     private void Picture(string name)
