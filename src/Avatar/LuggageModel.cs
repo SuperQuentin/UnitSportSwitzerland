@@ -90,7 +90,7 @@ public static class LuggageModel
 
     private static void Trolley(MeshScratch s)
     {
-        const float x = HumanMeshBuilder.CartHandX, top = 1.17f, rear = 0.13f, front = 0.98f;
+        const float x = HumanMeshBuilder.CartHandX, top = 1.215f, rear = 0.13f, front = 0.98f;
         foreach (int side in new[] { -1, 1 })
         {
             // upright where it is held, then forward over the feet to the deck

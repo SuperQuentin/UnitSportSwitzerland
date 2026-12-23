@@ -70,8 +70,9 @@ public readonly struct HandGrip
     /// </summary>
     public static readonly HandGrip Case = new(GripKind.Wrap, 0.012f, 0f, 0f);
 
-    /// <summary>A luggage trolley's upright, held with the palms facing each other: upright while the forearm slopes down by the angle the hand gives back.</summary>
-    public static readonly HandGrip Cart = new(GripKind.Wrap, 0.013f, -28f, 0f);
+    /// <summary>A luggage trolley's upright, held with the palms facing each other: upright while the forearm slopes down by the angle the hand
+    /// gives back. (Past 20 degrees the thumb goes through the upright on its way over the fingers.)</summary>
+    public static readonly HandGrip Cart = new(GripKind.Wrap, 0.013f, -18f, 0f);
 
     /// <summary>The grip a look's <see cref="GripId"/> stands for.</summary>
     public static HandGrip Of(GripId id) => id switch { GripId.Microphone => Microphone, GripId.Case => Case, GripId.Cart => Cart, _ => Sword };

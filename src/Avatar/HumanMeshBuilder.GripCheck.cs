@@ -599,14 +599,18 @@ public static partial class HumanMeshBuilder
                         // (the working part: the case itself, the trolley below its uprights)
                         var obj = ObjectAt(mesh, at, c => c.Y < 0.72f);
                         var posed = PoseGripSkin(g, rig);
+                        var body = BodyGrid(g, posed);
+                        var near = new Aabb(posed[0], Vector3.Zero);
+                        foreach (var p in posed) near = near.Expand(p);
+                        near = near.Grow(0.05f);
+                        float clear = 0.05f;
+                        // (most of a trolley is far from anybody: only what is within reach of the figure is measured)
+                        foreach (var v in obj.V) if (near.HasPoint(v)) clear = Mathf.Min(clear, SignedClear(body, g.Orient, v));
+                        for (int t = 0; t < g.ForearmTris.Length; t += 4) clear = Mathf.Min(clear, SignedClear(body, g.Orient, posed[g.Tri[g.ForearmTris[t]]]));
                         for (int hand = 0; hand < (kind == GripId.Cart ? 2 : 1); hand++)
                         {
                             var r = MeasureHand(g, posed, hand, obj);
                             var bad = Broken(r);
-                            var body = BodyGrid(g, posed);
-                            float clear = float.MaxValue;
-                            foreach (var v in obj.V) clear = Mathf.Min(clear, SignedClear(body, g.Orient, v));
-                            for (int t = 0; t < g.ForearmTris.Length; t += 4) clear = Mathf.Min(clear, SignedClear(body, g.Orient, posed[g.Tri[g.ForearmTris[t]]]));
                             luggage.BodyClear = Mathf.Min(luggage.BodyClear, clear);
                             if (clear < GripBodyClear) bad.Add("through the body");
                             luggage.Add(r, bad, $"{speed:F2} m/s at {phase:F2}, hand {hand}");

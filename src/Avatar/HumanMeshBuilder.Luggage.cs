@@ -12,8 +12,8 @@ public static partial class HumanMeshBuilder
     /// <summary>The case's handle: over the floor and out from the body's middle, m. Its middle is <see cref="LuggageModel"/>'s case's origin, at that height.</summary>
     public const float CaseHandleY = 0.92f, CaseHandleX = 0.36f;
     /// <summary>Where the hands are on the trolley's uprights: over the floor and out from the middle, m.</summary>
-    public const float CartHandY = 1.066f, CartHandX = 0.27f;
-    private const float CartSlope = 28f * Mathf.Pi / 180f;
+    public const float CartHandY = 1.115f, CartHandX = 0.27f;
+    private static readonly float CartSlope = -HandGrip.Cart.DiagonalDeg * Mathf.Pi / 180f;
 
     /// <summary>
     /// Poses <paramref name="f"/> (its look built with <see cref="GripId.Case"/> or <see cref="GripId.Cart"/>) walking at <paramref name="speed"/> with its

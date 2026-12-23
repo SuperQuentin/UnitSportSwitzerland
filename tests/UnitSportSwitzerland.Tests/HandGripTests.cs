@@ -75,6 +75,20 @@ public class HandGripTests
             Assert.True(G.DistanceToAxis(Vector3.Lerp(th[0], th[1], t)) > G.HandleRadius + HandGrip.ThumbRadius - 0.001f);
     }
 
+    [Theory, InlineData(GripId.Sword), InlineData(GripId.Case), InlineData(GripId.Cart)]
+    public void The_closing_thumb_never_passes_through_the_handle(GripId id)
+    {
+        var g = HandGrip.Of(id);
+        var th = new Vector3[3];
+        g.ThumbPoints(th);
+        for (int part = 0; part < 2; part++)
+            for (float t = 0f; t <= 1f; t += 0.02f)
+            {
+                float off = g.DistanceToAxis(Vector3.Lerp(th[part], th[part + 1], t)) - g.HandleRadius - HandGrip.ThumbRadius;
+                Assert.True(off > 0f, $"{off * 1000f:F1} mm at {t:F2} of part {part}");
+            }
+    }
+
     [Theory, MemberData(nameof(Grips))]
     public void The_palm_does_not_intersect_the_handle(GripId id)
     {
