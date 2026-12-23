@@ -81,6 +81,11 @@ cache in `test_output/lyrics/`), `--lyrictable text:"..."`, `--lyrictable check`
 - **+1/-1 is mean + 1 standard deviation of that pole's anchors**, not its centroid (which every short sentence reached).
 - **Threshold**: per axis and side, config `on` raised to the 95th percentile of the neutral anchors' scores
   (`LyricScoring.Thresholds`); `off` = `offRatio` x that. Today it engages once (`excitement_calm` +0.53).
+- **Bored is off** (owner's call): `"negativeEvents": false` on `surprise_boredom`. It was mostly noise: on set 3 it
+  caught 1 of 12 bored lines and fired on 5 of 32 neutral ones (phase G). Surprise stays, with the same scores: the
+  bored anchors and threshold still exist, `LyricScoring.AxisEvents` just starts no event on that side, so no Z emoji.
+  To turn it back on, remove the line (any axis takes the flag; default true). The file is in the config hash, so
+  either change makes stored timelines stale and rescores them from the cached transcripts.
 - **Cache miss** also when the vocal gate or the allowed languages differ from the transcript's.
 - The scoring maths has a version in the scorer's name (`EmbeddingLyricScorer.Algorithm`), so in the config hash: bump it
   when the maths changes.
@@ -90,7 +95,8 @@ cache in `test_output/lyrics/`), `--lyrictable text:"..."`, `--lyrictable check`
 
 Measured (Dec 22 2026, loaded machine, 3 whisper threads): ASR 48-247 s a song, scoring 1-8 s, peak 1.3 GB.
 
-`--lyrictable check` (two held-out sets, never anchors; do not edit them to pass):
+`--lyrictable check` (two held-out sets, never anchors; do not edit them to pass). A neutral line fails on a side that
+makes events; the figures below were measured with bored still on:
 
 | | pairs | neutral lines |
 |---|---|---|
@@ -98,7 +104,7 @@ Measured (Dec 22 2026, loaded machine, 3 whisper threads): ASR 48-247 s a song, 
 | set 2 (lyric register), before -> after | 7/8 -> 7/8 | 1/12 -> 6/12 |
 
 Still failing: "bored" yawning German line leans surprised (+0.27); neutral lyric lines read excited (up to +0.68)
-or bored (down to -0.74). Over 8 sung CDs, per-song median of the smoothed score: joy 0.00, love -0.06,
+or bored (down to -0.74; no bored event since bored is off). Over 8 sung CDs, per-song median of the smoothed score: joy 0.00, love -0.06,
 excitement +0.27 (positive on 8/8, events +17 -0), surprise +0.08. So `excitement_calm` is still one-sided; a
 song's own mean is deliberately not subtracted. mpnet (not fetched here) is worth comparing on set 2.
 
@@ -127,7 +133,7 @@ song's own mean is deliberately not subtracted. mpnet (not fetched here) is wort
 
 - One MultiMesh of 96 quads under `ConcertCrowd`, `shaders/concert/crowd_emoji.gdshader`: an instance is written once
   (head, glyph row, birth, seed, size); billboard, rise and dithered fade run in the shader off `now`.
-- Glyphs are `HeadFxNode`'s atlas (`HeadGlyph`, + pole first): joy/sad face, heart/angry face, star/calm face, "!"/Z.
+- Glyphs are `HeadFxNode`'s atlas (`HeadGlyph`, + pole first): joy/sad face, heart/angry face, star/calm face, "!"/Z (Z unused while bored is off).
 - Driven from `ConcertRig.DriveCrowd` with the time the listener hears (or `CrowdSong`); a song change or a jump of
   0.5 s starts afresh. 14 a second per axis at full strength, so about 35 in the air per axis.
 - Heads: in view, mostly within 60 m of the camera, never within 3 m, 15 % anywhere; picked per client, not replicated.

@@ -61,6 +61,8 @@
     {
       "name": "surprise_boredom",
       "on": 0.5,
+      // bored is mostly noise (1 of 12 bored lines, 5 of 32 neutral ones): no events. Its phrases stay, surprise is measured against them
+      "negativeEvents": false,
       "positive": {
         "fr": ["quoi, c'est pas vrai", "ça alors", "je n'en reviens pas", "quelle surprise", "incroyable", "tout à coup, waouh", "je ne m'y attendais pas"],
         "de": ["was, das gibt's nicht", "na so was", "ich fasse es nicht", "was für eine Überraschung", "unglaublich", "plötzlich, wow", "damit hab ich nicht gerechnet"],

@@ -143,6 +143,37 @@ public class LyricMoodTests
         Assert.Equal(new[] { 2f, 22f }, e.Select(x => x.T1));
     }
 
+    [Fact]
+    public void TheShippedConfigMakesNoBoredEventsAndKeepsSurprise()
+    {
+        Assert.Equal(new[] { true, true, true, false }, Config.Axes.Select(a => a.NegativeEvents));
+        List<LyricEvent> Of(byte axis, params (float T, float S)[] points) => LyricScoring.AxisEvents(
+            points.Select(p => p.T).ToArray(), points.Select(p => p.S).ToArray(), axis, new LyricThreshold(0.5f, 0.5f), Config);
+
+        Assert.Empty(Of(3, Run(0, 5, -1f)));
+        Assert.True(Assert.Single(Of(3, Run(0, 5, 1f))).Positive);
+        for (byte a = 0; a < 3; a++)
+        {
+            Assert.True(Assert.Single(Of(a, Run(0, 5, 1f))).Positive);
+            Assert.False(Assert.Single(Of(a, Run(0, 5, -1f))).Positive);
+        }
+        // a muted dip neither cools the next surprise down nor keeps two close ones apart
+        Assert.Equal(3f, Assert.Single(Of(3, [.. Run(0, 2, -1f), .. Run(3, 5, 0.6f)])).T0);
+        var merged = Assert.Single(Of(3, [.. Run(0, 2, 0.6f), .. Run(2.5f, 4, -1f), .. Run(4.5f, 6, 0.6f)]));
+        Assert.Equal((0f, 6f), (merged.T0, merged.T1));
+    }
+
+    [Fact]
+    public void TurningASideOffMakesStoredTimelinesStale()
+    {
+        const string flag = "\"negativeEvents\": false";
+        string text = ConfigText();
+        Assert.Contains(flag, text);
+        var on = LyricConfig.Parse(text.Replace(flag, "\"negativeEvents\": true"));
+        Assert.True(on.Axes[3].NegativeEvents);
+        Assert.True(LyricGate.IsStale(new LyricTimeline { ConfigHash = LyricGate.Hash(on, "a") }, LyricGate.Hash(Config, "a")));
+    }
+
     private static byte[] Json(string language, params (string Text, int From, int To)[] segments)
     {
         var sb = new StringBuilder("{\"result\":{\"language\":\"" + language + "\"},\"transcription\":[");

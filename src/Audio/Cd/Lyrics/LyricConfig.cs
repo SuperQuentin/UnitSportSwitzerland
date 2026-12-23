@@ -8,9 +8,13 @@ using System.Text.Json;
 
 namespace UnitSport.Audio.Cd.Lyrics;
 
-/// <summary>One emotion axis: its anchor phrases per pole and language, and the score that starts an event.</summary>
+/// <summary>
+/// One emotion axis: its anchor phrases per pole and language, and the score that starts an event.
+/// <paramref name="NegativeEvents"/> false (<c>negativeEvents</c>): the negative anchors still shape the scores, but
+/// that side never makes an event.
+/// </summary>
 public sealed record LyricAxis(string Name, float On,
-    IReadOnlyDictionary<string, string[]> Positive, IReadOnlyDictionary<string, string[]> Negative);
+    IReadOnlyDictionary<string, string[]> Positive, IReadOnlyDictionary<string, string[]> Negative, bool NegativeEvents = true);
 
 /// <summary><c>assets/lyrics/lyric_mood.json</c> (#2552): the axes, their anchors and every threshold. Pure.</summary>
 public sealed class LyricConfig
@@ -56,7 +60,8 @@ public sealed class LyricConfig
             using var doc = JsonDocument.Parse(json, new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip });
             var root = doc.RootElement;
             var axes = root.GetProperty("axes").EnumerateArray().Select(a => new LyricAxis(
-                a.GetProperty("name").GetString()!, Number(a, "on"), Phrases(a.GetProperty("positive")), Phrases(a.GetProperty("negative")))).ToArray();
+                a.GetProperty("name").GetString()!, Number(a, "on"), Phrases(a.GetProperty("positive")), Phrases(a.GetProperty("negative")),
+                !a.TryGetProperty("negativeEvents", out var dips) || dips.GetBoolean())).ToArray();
             if (!axes.Select(a => a.Name).SequenceEqual(AxisNames))
                 throw new InvalidDataException("axes must be " + string.Join(", ", AxisNames) + ", in that order");
             var window = root.GetProperty("window");

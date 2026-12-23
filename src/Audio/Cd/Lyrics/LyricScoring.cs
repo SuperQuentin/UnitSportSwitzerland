@@ -151,13 +151,14 @@ public static class LyricScoring
     /// <summary>
     /// The events of one axis from its smoothed scores: on at its side of <paramref name="on"/>, off below
     /// <see cref="LyricConfig.OffRatio"/> of it (or across a silence); close events of the same pole merged,
-    /// short ones dropped, and nothing within the cooldown after the one before.
+    /// short ones dropped, and nothing within the cooldown after the one before. A side the axis has turned off
+    /// (<see cref="LyricAxis.NegativeEvents"/>) never starts one, so it counts for none of these.
     /// </summary>
     public static List<LyricEvent> AxisEvents(IReadOnlyList<float> times, IReadOnlyList<float> scores,
         byte axis, LyricThreshold on, LyricConfig config)
     {
         var found = new List<(float T0, float T1, bool Positive, float Peak)>();
-        bool active = false, positive = false;
+        bool active = false, positive = false, dips = config.Axes[axis].NegativeEvents;
         float t0 = 0f, t1 = 0f, peak = 0f;
         for (int i = 0; i < times.Count; i++)
         {
@@ -167,7 +168,7 @@ public static class LyricScoring
                 found.Add((t0, t1, positive, peak));
                 active = false;
             }
-            if (!active && (s >= on.Positive || -s >= on.Negative)) { active = true; positive = s > 0f; t0 = times[i]; peak = 0f; }
+            if (!active && (s >= on.Positive || dips && -s >= on.Negative)) { active = true; positive = s > 0f; t0 = times[i]; peak = 0f; }
             if (active) { t1 = times[i]; peak = Math.Max(peak, Math.Abs(s)); }
         }
         if (active) found.Add((t0, t1, positive, peak));

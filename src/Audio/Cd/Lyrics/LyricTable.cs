@@ -268,7 +268,7 @@ public static partial class LyricTable
         return failed == 0;
     }
 
-    /// <summary>One set's failures: a pair that does not lean both ways, a neutral line that reaches a threshold.</summary>
+    /// <summary>One set's failures: a pair that does not lean both ways, a neutral line that reaches a threshold that makes events.</summary>
     private static int CheckSet(string name, (int Axis, string Positive, string Negative)[] pairs, string[] neutral,
         Func<string, float[]> score, LyricConfig config, LyricThreshold[] on)
     {
@@ -284,7 +284,7 @@ public static partial class LyricTable
         foreach (string text in neutral)
         {
             var scores = score(text);
-            bool ok = Enumerable.Range(0, scores.Length).All(a => scores[a] < on[a].Positive && -scores[a] < on[a].Negative);
+            bool ok = Enumerable.Range(0, scores.Length).All(a => scores[a] < on[a].Positive && (!config.Axes[a].NegativeEvents || -scores[a] < on[a].Negative));
             GD.Print($"[lyrictable] {(ok ? "ok  " : "FAIL")} {name} neutral '{text}': {Axes(config, scores)}");
             if (!ok) badNeutral++;
         }
