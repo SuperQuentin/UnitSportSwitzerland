@@ -432,7 +432,7 @@ public static class StoryCutscenes
 /// </summary>
 public static class CutStart
 {
-    public const double LoadSeconds = 12, LeadSeconds = 0.4, GraceSeconds = 6;
+    public const double LoadSeconds = 12, LeadSeconds = 0.4, GraceSeconds = 12;
     /// <summary>With less than this left, someone who comes late does not begin it.</summary>
     public const double WorthSeconds = 2;
 

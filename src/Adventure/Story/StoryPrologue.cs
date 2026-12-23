@@ -61,6 +61,7 @@ public static partial class StoryPrologue
                     new StoryActor("train", "train", Platform, StoryActor.WaitingAtStart, 0),
                     new StoryActor("edith", "edith", StoryCast.BeizDoor, 1, 4) { Heading = 160 },
                     new StoryActor("anna", "anna", StoryCast.BeizTerrace, 1, 4) { Heading = 150 },
+                    new StoryActor("board", "board", StoryCast.BeizBoard, 1, 4) { Heading = 175 },
                 ],
                 Banter =
                 [

@@ -71,7 +71,7 @@ public partial class StoryService
             foreach (long p in show.Players) if (show.Ready.Contains(p)) SendGo(p, a, show);
             return;
         }
-        bool late = CutStart.Over(show.WentAt, show.Seconds, now);
+        bool late = StoryCutscenePlayer.Instance is not { HeldAt: not null } && CutStart.Over(show.WentAt, show.Seconds, now);
         if (!late && !CutsceneOver(a, show)) return;
         if (late) GD.Print($"[story] cutscene {show.Cutscene} of {a.Mission} ran out: on without waiting any longer");
         if (_adventure.Progress(a.Host) is not { } hp) return;

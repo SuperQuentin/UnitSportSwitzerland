@@ -186,7 +186,7 @@ public static class StoryRules
     private static readonly Dictionary<string, string> Names = new(StringComparer.Ordinal)
     {
         ["anna"] = "Anna", ["edith"] = "Edith", ["sepp"] = "Sepp", ["corinne"] = "Corinne", ["mirjam"] = "Mirjam",
-        ["gisler"] = "Gisler", ["remo"] = "Remo", ["lina"] = "Lina",
+        ["gisler"] = "Gisler", ["remo"] = "Remo", ["lina"] = "Lina", ["filmlab"] = "Bruno",
     };
 
     /// <summary>

@@ -210,6 +210,7 @@ public static class StoryCastLooks
         "train" => Train(),
         "stake" => Stake(),
         "bench" => EmptyBench(),
+        "board" => Board(),
         _ => new Node3D { Name = "Prop" },
     };
 
@@ -251,6 +252,40 @@ public static class StoryCastLooks
         return root;
     }
 
+    /// <summary>Edith's folding chalkboard, 1.1 m high, written on both sides.</summary>
+    private static Node3D Board()
+    {
+        _board ??= BuildBoard();
+        var root = new Node3D { Name = "Board" };
+        root.AddChild(new MeshInstance3D { Mesh = _board, MaterialOverride = HumanMeshBuilder.Material() });
+        foreach (float side in new[] { -1f, 1f })
+            root.AddChild(new Label3D
+            {
+                Name = side < 0 ? "Front" : "Back", Text = "Beiz\nAletschblick\n\nBarley soup", FontSize = 48, PixelSize = 0.0017f, Modulate = new Color("f2efe4"),
+                OutlineSize = 0, Position = new Vector3(0, 0.6f, side * (BoardLean(0.6f) + 0.017f)),
+                Rotation = side < 0 ? new Vector3(-BoardTilt, Mathf.Pi, 0) : new Vector3(-BoardTilt, 0, 0), DoubleSided = false, Shaded = true,
+            });
+        return root;
+    }
+
+    private static ArrayMesh? _board;
+    private const float BoardTilt = 0.2f;
+    /// <summary>How far each leaf stands from the middle at a height, m.</summary>
+    private static float BoardLean(float height) => (1.1f - height) * Mathf.Tan(BoardTilt) + 0.012f;
+
+    private static ArrayMesh BuildBoard()
+    {
+        ShowcaseTrace.Mark();
+        var s = new MeshScratch();
+        foreach (float side in new[] { -1f, 1f })
+        {
+            var turn = Basis.FromEuler(new Vector3(-side * BoardTilt, 0, 0));
+            s.Box(new Vector3(0, 0.55f, side * (BoardLean(0.55f) - 0.004f)), new Vector3(0.66f, 1.1f, 0.018f), new Color("8a5a34"), turn);
+            s.Box(new Vector3(0, 0.6f, side * (BoardLean(0.6f) + 0.004f)), new Vector3(0.56f, 0.86f, 0.018f), new Color("23282a"), turn);
+        }
+        return s.Build();
+    }
+
     /// <summary>A glaciologists' stake, 2.2 m out of the ice: the red ring where the ice stood when it was read last.</summary>
     private static Node3D Stake()
     {
@@ -278,11 +313,13 @@ public static class StoryCastLooks
     {
         _tin ??= BuildTin();
         var root = new Node3D { Name = "Tin" };
-        root.AddChild(new MeshInstance3D { Mesh = _tin, MaterialOverride = HumanMeshBuilder.Material(), Rotation = new Vector3(0.12f, 0.5f, 0.05f) });
-        root.AddChild(new Label3D
+        var lying = new Node3D { Rotation = new Vector3(0.12f, 0.5f, 0.05f) };
+        root.AddChild(lying);
+        lying.AddChild(new MeshInstance3D { Mesh = _tin, MaterialOverride = HumanMeshBuilder.Material() });
+        lying.AddChild(new Label3D
         {
-            Name = "Lid", Text = "A.I. · 1957", FontSize = 32, PixelSize = 0.0012f, Modulate = new Color("4a4c50"), OutlineSize = 0,
-            Position = new Vector3(0, 0.062f, 0), Rotation = new Vector3(-Mathf.Pi / 2 + 0.12f, 0.5f, 0), Shaded = true,
+            Name = "Lid", Text = "A.I. · 1957", FontSize = 64, PixelSize = 0.00042f, Modulate = new Color("2e3034"), OutlineSize = 0,
+            Position = new Vector3(0, 0.0615f, 0), Rotation = new Vector3(-Mathf.Pi / 2, 0, 0), Shaded = true,
         });
         return root;
     }

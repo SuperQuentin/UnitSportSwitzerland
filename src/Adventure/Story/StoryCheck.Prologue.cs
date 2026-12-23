@@ -13,6 +13,7 @@ namespace UnitSport.Adventure.Story;
 /// end, walks Sepp down to the ice at a run with the time told, takes the photo, answers <c>keep</c> or <c>forget</c>. Every
 /// cast member must stand on open ground. Windowed: a picture of each shot and talk (<c>test_output/story_*.png</c>).
 /// <c>--prologue-from p2|p3</c> starts at a later mission. <c>--prologue-quick</c> skips the cutscenes and the walk.
+/// <c>--prologue-scout &lt;file&gt;</c>: orders read from a file while the game runs (<see cref="Scout"/>), to stage the scenes.
 /// Online with a helper: <c>tools/prologuenetcheck.sh</c>.
 /// <c>--prologue-again</c>: after "forget", the story started anyway and played to its other end.
 /// </summary>
@@ -50,6 +51,11 @@ public partial class StoryCheck
             await Seconds(3);
             Chat!.Send("/party invite Tom");
             Expect(await Until(() => Net.Parties.Client?.InParty == true, 60), "in a party");
+        }
+        if (CmdArgs.Value("--prologue-scout") is { } orders)
+        {
+            await Scout(orders);
+            return;
         }
         await PlayOn(tin, quick);
         var line = chain.Journal(Q)?.Line;
@@ -189,7 +195,14 @@ public partial class StoryCheck
         {
             double at = scene.Timing.StartOf(i) + scene.Timing.LengthOf(i) * 0.55;
             if (!await Until(() => film.At >= at || film.Scene != id, scene.Seconds + 10) || film.Scene != id) { Fail($"{id} stops before shot {i + 1}"); return; }
+            // still for the picture, or a slow computer shows the frame before
+            if (Windowed && !Permissions.Online)
+            {
+                film.HeldAt = at;
+                await Seconds(0.5);
+            }
             Picture($"{id}_{i + 1}");
+            film.HeldAt = null;
             if (scene.Marks.Length > 0) Standing(id, scene, film);
             if (quick) break;
         }
