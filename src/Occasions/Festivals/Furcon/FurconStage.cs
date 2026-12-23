@@ -40,7 +40,7 @@ public partial class FurconStage : Node3D
     private MeshInstance3D _veil = null!;
     private Material _roomMaterial = null!;
     private SpotLight3D _spot = null!;
-    private readonly List<(Node3D Pivot, StandardMaterial3D Beam, SpotLight3D Light)> _heads = [];
+    private readonly List<(Node3D Pivot, MeshInstance3D Beam, StandardMaterial3D Mat, SpotLight3D Light, FloorRect Patch)> _heads = [];
     private readonly AudioStreamPlayer3D[] _voices = new AudioStreamPlayer3D[2];
     private RadioSpeaker? _speaker;
     private float _murmelY = PuppetFrames.HiddenDrop, _zottelY = PuppetFrames.HiddenDrop;
@@ -79,6 +79,33 @@ public partial class FurconStage : Node3D
         float floorY = ToGlobal(new Vector3(0, _layout.FloorY(_floor), 0)).Y;
         if (dir.Y > -0.05f) return null;
         return t.Origin + dir * ((floorY - t.Origin.Y) / dir.Y);
+    }
+
+    /// <summary>
+    /// What is wrong with the lights as they are drawn now, or null (checks): a beam whose foot or whose light's edge is out of the ballroom or not where the light
+    /// points, or a light that goes on more than a metre past its pool. Sixteen points round each beam's foot, read off the node.
+    /// </summary>
+    public string? Leaks()
+    {
+        float floor = _layout.FloorY(_floor);
+        for (int i = 0; i < _heads.Count; i++)
+        {
+            var (_, beam, _, light, _) = _heads[i];
+            var lamp = ToLocal(light.GlobalPosition);
+            var aim = GlobalTransform.Basis.Inverse() * -light.GlobalTransform.Basis.Z;
+            float far = 0;
+            for (int k = 0; k < 16; k++)
+            {
+                float a = k * Mathf.Tau / 16;
+                var foot = ToLocal(beam.ToGlobal(new Vector3(Mathf.Cos(a), -0.5f, Mathf.Sin(a))));
+                if (Math.Abs(foot.Y - floor) > 0.01f || !_room.Holds(foot.X, foot.Z)) return FormattableString.Invariant($"beam {i} ends at {foot.X:F1}, {foot.Y - floor:F2} up, {foot.Z:F1}, out of the room");
+                float off = Mathf.RadToDeg((foot - lamp).AngleTo(aim));
+                if (Math.Abs(off - light.SpotAngle) > 0.3f) return FormattableString.Invariant($"beam {i} and its light part: {off:F1} degrees off the light's middle, the light {light.SpotAngle:F1} wide");
+                far = Math.Max(far, foot.DistanceTo(lamp));
+            }
+            if (light.SpotRange > far + LightPast + 0.05f || light.SpotRange < far) return FormattableString.Invariant($"light {i} reaches {light.SpotRange:F1} m, its pool {far:F1} m");
+        }
+        return null;
     }
 
     /// <summary>The ballroom's speaker (checks): where the music comes from, null before the first frame.</summary>
@@ -160,21 +187,17 @@ public partial class FurconStage : Node3D
             var head = FurconStageModels.LightHead();
             head.Position = new Vector3(xs[i], hy, _geo.Depth / 2 - 0.3f);
             var pivot = new Node3D { Name = "Pivot" };
-            // long enough to reach the floor at the steepest lean (the floor hides the rest), and a real spot along it: a moving pool of colour on the
-            // floor and the dancers, which the cone alone never made (playtest of 18 Dec 2026, "the light projector doesn't move really")
-            float reach = Math.Min((hy + _deckY - _layout.FloorY(_floor) + 0.3f) / MathF.Cos(PartyRules.MaxTilt), 16f);
-            var beam = FurconStageModels.BeamCone(reach, 0.12f * reach);
+            // a cone from the lens to the pool it lays on the floor, and a real spot along it: a moving pool of colour on the floor and the dancers, which
+            // the cone alone never made (playtest of 18 Dec 2026, "the light projector doesn't move really")
+            pivot.Position = new Vector3(0, -FurconStageModels.Lens, 0);
+            var beam = FurconStageModels.BeamCone();
             var mat = (StandardMaterial3D)beam.MaterialOverride!;
             pivot.AddChild(beam);
-            var light = new SpotLight3D
-            {
-                Name = "Light", SpotRange = reach + 2f, SpotAngle = 7f, SpotAttenuation = 0.4f, LightEnergy = 9f, ShadowEnabled = false,
-                Position = new Vector3(0, -0.26f, 0), Basis = new Basis(Vector3.Right, -Mathf.Pi / 2),
-            };
+            var light = new SpotLight3D { Name = "Light", SpotAngle = Mathf.RadToDeg(PartyRules.BeamHalf), SpotAttenuation = 0.4f, ShadowEnabled = false };
             pivot.AddChild(light);
             head.AddChild(pivot);
             _frame.AddChild(head);
-            _heads.Add((pivot, mat, light));
+            _heads.Add((pivot, beam, mat, light, PartyRules.Patch(_geo.ToLocal(LitFloor()), xs[i], _geo.Depth / 2 - 0.3f, LampHeight)));
         }
 
         // the ceiling's bunting and truss, and the dimming film a party draws (the room less 3 cm each side: no face shares the walls')
@@ -193,7 +216,7 @@ public partial class FurconStage : Node3D
 
         _spot = new SpotLight3D
         {
-            Name = "Spot", SpotAngle = 24f, SpotRange = 9f, LightEnergy = 6f, LightColor = new Color(1f, 0.93f, 0.8f), ShadowEnabled = false,
+            Name = "Spot", SpotAngle = 15f, SpotRange = 9f, LightEnergy = 6f, LightColor = new Color(1f, 0.93f, 0.8f), ShadowEnabled = false,
             Visible = false, Position = new Vector3(_geo.X, _hangY, _geo.Z) + new Basis(Vector3.Up, _geo.Turns * Mathf.Pi / 2) * new Vector3(0, 0, _geo.Depth / 2 + 1.5f),
         };
         AddChild(_spot);
@@ -286,9 +309,17 @@ public partial class FurconStage : Node3D
         {
             for (int i = 0; i < _heads.Count; i++)
             {
-                var (pivot, mat, light) = _heads[i];
-                // leant out over the floor before the stage (the frame's +Z), then swung about the vertical: PartyRules.FloorSpot is where it lands
-                pivot.Basis = new Basis(Vector3.Up, PartyRules.Pan(i, now)) * new Basis(Vector3.Right, -PartyRules.Tilt(i, now));
+                var (pivot, beam, mat, light, patch) = _heads[i];
+                var lamp = ((Node3D)pivot.GetParent()).Position + pivot.Position;
+                var (sx, sz) = PartyRules.FloorSpot(i, now, patch);
+                float dx = sx - lamp.X, dz = sz - lamp.Z, h = LampHeight;
+                var pool = LightPool.Of(dx, dz, h, PartyRules.BeamHalf);
+                // the cone's mesh is one unit high and wide: sheared so that its foot is the pool itself, flat on the floor (nothing is rebuilt)
+                beam.Transform = new Transform3D(new Vector3(pool.DirZ, 0, -pool.DirX) * pool.Wide, new Vector3(-pool.X, h, -pool.Z), new Vector3(pool.DirX, 0, pool.DirZ) * pool.Long, new Vector3(pool.X, -h, pool.Z) / 2);
+                var to = new Vector3(dx, -h, dz);
+                light.Basis = Basis.LookingAt(to, Vector3.Back);
+                light.SpotRange = pool.Far + LightPast;
+                light.LightEnergy = BeamEnergy / Window(to.Length() / light.SpotRange);
                 var c = Color.FromHsv(PartyRules.Hue(i, now), 0.8f, 1f);
                 mat.AlbedoColor = new Color(c.R, c.G, c.B, 0.13f);
                 light.LightColor = c;
@@ -301,6 +332,7 @@ public partial class FurconStage : Node3D
         if (spot)
         {
             var at = svc!.BodyOf!.Invoke(contest.DancerPeer)!.GlobalPosition + Vector3.Up * 1f;
+            _spot.SpotRange = _spot.GlobalPosition.DistanceTo(at) + 2f;   // to the floor behind the dancer and no farther: it casts no shadow either
             if (_spot.GlobalPosition.DistanceSquaredTo(at) > 0.01f && Mathf.Abs((at - _spot.GlobalPosition).Normalized().Y) < 0.999f) _spot.LookAt(at, Vector3.Forward);
         }
         // the music: the song the server says, since when it says
@@ -320,7 +352,24 @@ public partial class FurconStage : Node3D
     {
         LightsOn = on;
         _veil.Visible = on;
-        foreach (var (pivot, _, _) in _heads) pivot.Visible = on;
+        foreach (var (pivot, _, _, _, _) in _heads) pivot.Visible = on;
+    }
+
+    // the lights cast no shadow, so nothing but their range stops them: it ends this far past the pool's far edge (0.5 m under the floor: inside the slab, not in the room below)
+    private const float LightPast = 1f, BeamEnergy = 7.5f;
+
+    /// <summary>What is left of a light at a share of its range (the engine's own window): the energy makes up for it, so a pool is as bright near and far.</summary>
+    private static float Window(float share) => Mathf.Max(0.15f, Mathf.Pow(1 - Mathf.Pow(share, 4), 2));
+
+    /// <summary>The lenses over the ballroom's floor, m.</summary>
+    private float LampHeight => _hangY - FurconStageModels.Lens - _layout.FloorY(_floor);
+
+    /// <summary>The floor the beams may light, in the plan: the dance floor, else the room less 0.6 m along its walls.</summary>
+    private FloorRect LitFloor()
+    {
+        if (ConPlaces.DanceFloorOf(_layout) is not { } d || d.Floor != _floor) return new FloorRect(_room.X0 + 0.6f, _room.Z0 + 0.6f, _room.X1 - 0.6f, _room.Z1 - 0.6f);
+        float hx = (d.Turns % 2 == 0 ? d.W : d.D) / 2, hz = (d.Turns % 2 == 0 ? d.D : d.W) / 2;
+        return new FloorRect(d.X - hx, d.Z - hz, d.X + hx, d.Z + hz);
     }
 
     /// <summary>

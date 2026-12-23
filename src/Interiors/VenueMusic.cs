@@ -128,6 +128,8 @@ public static class VenueMusic
     /// <param name="building">The building's key (<see cref="BuildingKey"/>), the same salt as its rooms' sources, so the street hears the bar the room plays.</param>
     public static VenueMusicSource? AtDoor(DoorSpot d, VenueRecord v, BuildingKey building)
     {
+        // the convention's hotel is a restaurant in the data: a radio played over its street door, though none of its rooms has one (#2342, playtest of 22 Dec 2026, note 4)
+        if (InteriorGenerator.IsCon(d.Landmark)) return null;
         var outward = d.Outward with { Y = 0 };
         var language = LanguageOf(v);
         int station = StationFor(v.Type, v.Cuisine, language);

@@ -1643,6 +1643,8 @@ src/Occasions/Festivals/Furcon/FurconBrain quick  --furconbots --festival test -
 src/Occasions/Festivals/Furcon/FurconService.Bots quick  --furconbots --festival test --date 2027-10-28 --world fixture --chunks fixture:flat --systems ui,physics,occasions,adventure
 src/Occasions/Festivals/Furcon/FurconBotRules quick  --furconbots --festival test --date 2027-10-28 --world fixture --chunks fixture:flat --systems ui,physics,occasions,adventure
 src/Occasions/Festivals/Furcon/FurconBotsProbe net    tools/furconbotsnetcheck.sh
+src/Occasions/Festivals/Furcon/FurconService.Music net    tools/furconstagenetcheck.sh
+src/Interiors/VenueProbe      quick  --venuecheck --systems ui
 src/Occasions/Festivals/Furcon/FurconBrain net    tools/furconbotsnetcheck.sh
 src/Occasions/Festivals/Furcon/FurconService.Bots net    tools/furconbotsnetcheck.sh
 src/Occasions/Festivals/Furcon/FurconBotsNetProbe net    tools/furconbotsnetcheck.sh

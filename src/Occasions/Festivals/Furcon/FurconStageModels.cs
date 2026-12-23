@@ -324,23 +324,26 @@ public static class FurconStageModels
     [Showcase("Furcon", "Mirror ball")]
     public static Node3D MirrorBallProp() => MirrorBall();
 
-    /// <summary>The beam of a light head: a long open cone down from the head, additive and unlit; its colour is set by the stage.</summary>
-    public static MeshInstance3D BeamCone(float length = 5f, float radius = 0.8f)
+    /// <summary>How far under its plate a light head's lens is, m: where its beam starts.</summary>
+    public const float Lens = 0.26f;
+
+    /// <summary>
+    /// The beam of a light head, additive and unlit: an open cone one unit high and one in radius at its foot, about its middle. The stage scales and shears the node
+    /// so that the foot is the pool of light on the floor, and sets the colour.
+    /// </summary>
+    public static MeshInstance3D BeamCone() => new()
     {
-        var beam = new MeshInstance3D
+        Name = "Beam",
+        Mesh = _beam ??= new CylinderMesh { TopRadius = 0.07f, BottomRadius = 1, Height = 1, RadialSegments = 16, Rings = 1, CapTop = false, CapBottom = false },
+        MaterialOverride = new StandardMaterial3D
         {
-            Name = "Beam",
-            Mesh = new CylinderMesh { TopRadius = 0.04f, BottomRadius = radius, Height = length, RadialSegments = 10, Rings = 1, CapTop = false, CapBottom = false },
-            MaterialOverride = new StandardMaterial3D
-            {
-                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, BlendMode = BaseMaterial3D.BlendModeEnum.Add, Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-                AlbedoColor = new Color(1, 1, 1, 0.13f), CullMode = BaseMaterial3D.CullModeEnum.Disabled, RenderPriority = 2,
-            },
-            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-            Position = new Vector3(0, -0.26f - length / 2, 0),
-        };
-        return beam;
-    }
+            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, BlendMode = BaseMaterial3D.BlendModeEnum.Add, Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+            AlbedoColor = new Color(1, 1, 1, 0.13f), CullMode = BaseMaterial3D.CullModeEnum.Disabled, RenderPriority = 2,
+        },
+        CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+    };
+
+    private static CylinderMesh? _beam;
 
     // ---- the ballroom's dressing ---------------------------------------------------------------------
 
