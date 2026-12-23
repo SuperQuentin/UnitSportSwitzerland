@@ -1330,6 +1330,7 @@ public static class BuildingFootprint
             var twins = new List<(int Back, int Front)>();
             // a unit's front door and its street runs, for its side doors (#2573)
             var sideWork = new List<(int Front, List<(Cand C, float S, float Lo, float Hi, float Rank)> Options)>();
+            var backWork = new List<(int Front, List<(Cand C, float S, float Lo, float Hi, float Rank)> Options)>();
             Interlocked.Add(ref StreetUnitsTicks, System.Diagnostics.Stopwatch.GetTimestamp() - t0);
             foreach (var u in units)
             {
@@ -1396,38 +1397,17 @@ public static class BuildingFootprint
                     }
                     if (done) break;
                 }
-                // a unit running through to a back street (#2573, StreetBack: the planner made it one sales floor) gets a door on
-                // that street too, the same shop's
+                // a unit running through to a back street (#2573, StreetBack: the planner made it one sales floor): its back door is
+                // placed once the venues have taken their doors, a venue's WCs walled off its back wall
                 if (done && fp.StreetBack && u.Z1 - u.Z0 >= fp.Depth - 0.05f)
-                {
-                    int first = extra.Count - 1;
-                    var o0 = new Vector2(extra[first].Outward.X, extra[first].Outward.Z);
-                    bool twin = false;
-                    foreach (var (c, s, lo, hi, _) in options.Where(o => o.C.Normal.Dot(o0) <= -0.9f).OrderByDescending(o => o.Hi - o.Lo))
-                    {
-                        var t = new Vector2(-c.Normal.Y, c.Normal.X);
-                        if (streetAhead(c.Normal * c.Offset + t * ((lo + hi) / 2), c.Normal) > StreetShops.FacingM) continue;
-                        float min = lo + UnitDoorWidth / 2 + 0.3f, max = hi - UnitDoorWidth / 2 - 0.3f;
-                        float mid = Mathf.Clamp(s, min, max);
-                        for (int k = 0; !twin && k <= 2 * UnitSlides; k++)
-                        {
-                            float at = mid + (k % 2 == 1 ? 1 : -1) * ((k + 1) / 2) * UnitSlideStep;
-                            if (at < min - 1e-3f || at > max + 1e-3f) continue;
-                            if (At(c, at, 2 * Math.Min(at - lo, hi - at) - 0.4f) is { } d) { Add(d); twins.Add((extra.Count - 1, first)); twin = true; }
-                        }
-                        if (twin) break;
-                    }
-                    if (StreetShops.Why != null && !twin) refusals.Add("no back door for a through unit");
-                }
+                    backWork.Add((extra.Count - 1, options));
                 // its other street walls in a town (#2573): placed once the venues have taken their doors, a venue's room planned round
                 // its own walls (its WCs along a side wall)
                 if (done && SideDoors && StreetShops.PlaceAt(tile, extra[^1].Position.X, extra[^1].Position.Z) is SettlementClass.OldTown or SettlementClass.CityCentre)
-                    sideWork.Add((twins.Count > 0 && twins[^1].Back == extra.Count - 1 ? twins[^1].Front : extra.Count - 1, options));
+                    sideWork.Add((extra.Count - 1, options));
                 if (!done && StreetShops.Why != null) { tally[options.Count == 0 ? 3 : 4]++; if (options.Count > 0) refusals.Add(refused ?? "?"); }
                 if (!done && options.Count == 0 && StreetShops.Why != null) refusals.Add(NearestRun(u));
             }
-            if (StreetShops.Why != null)
-                StreetShops.Note(fp.Key.ToString(), $"{units.Count} units planned, {extra.Count} unit doors placed (runs off side {tally[0]}, short {tally[1]}, roofed {tally[2]}; units with no run {tally[3]}, door refused {tally[4]}{(refusals.Count > 0 ? ": " + string.Join(", ", refusals) : "")})");
             // each venue takes the free unit door nearest its point (a through unit's back door goes with its front one)
             foreach (int vi in dining)
             {
@@ -1440,6 +1420,28 @@ public static class BuildingFootprint
                 // a venue's front is its bays round the door (MinSpan, #1292): a narrow unit's front (#2432) is a shop's, so a venue
                 // taking that door keeps it plain, its name on a board over it
                 if (best >= 0) extra[best] = extra[best] with { Venue = vi + 1, Span = extra[best].Span >= VenueFront.MinSpan ? extra[best].Span : 0f };
+            }
+            // a through shop unit's door on the back street, the same shop's (a through unit no venue took)
+            foreach (var (first, options) in backWork)
+            {
+                if (extra[first].Venue != 0) continue;
+                var o0 = new Vector2(extra[first].Outward.X, extra[first].Outward.Z);
+                bool twin = false;
+                foreach (var (c, s, lo, hi, _) in options.Where(o => o.C.Normal.Dot(o0) <= -0.9f).OrderByDescending(o => o.Hi - o.Lo))
+                {
+                    var t = new Vector2(-c.Normal.Y, c.Normal.X);
+                    if (streetAhead(c.Normal * c.Offset + t * ((lo + hi) / 2), c.Normal) > StreetShops.FacingM) continue;
+                    float min = lo + UnitDoorWidth / 2 + 0.3f, max = hi - UnitDoorWidth / 2 - 0.3f;
+                    float mid = Mathf.Clamp(s, min, max);
+                    for (int k = 0; !twin && k <= 2 * UnitSlides; k++)
+                    {
+                        float at = mid + (k % 2 == 1 ? 1 : -1) * ((k + 1) / 2) * UnitSlideStep;
+                        if (at < min - 1e-3f || at > max + 1e-3f) continue;
+                        if (At(c, at, 2 * Math.Min(at - lo, hi - at) - 0.4f) is { } d) { Add(d); twins.Add((extra.Count - 1, first)); twin = true; }
+                    }
+                    if (twin) break;
+                }
+                if (StreetShops.Why != null && !twin) refusals.Add("no back door for a through unit");
             }
             // a shop unit's plain side doors along its other street walls: a plain door every SideDoorEvery m where no door on that
             // wall is within half of it, as near the middle of each stretch as the wall lets it stand
@@ -1494,6 +1496,8 @@ public static class BuildingFootprint
                     Span = f0.Venue > 0 && extra[bi].Span < VenueFront.MinSpan ? 0f : f0.Span > 0 || f0.Venue > 0 ? extra[bi].Span : 0f,
                 };
             }
+            if (StreetShops.Why != null)
+                StreetShops.Note(fp.Key.ToString(), $"{units.Count} units planned, {extra.Count} unit doors placed (runs off side {tally[0]}, short {tally[1]}, roofed {tally[2]}; units with no run {tally[3]}, door refused {tally[4]}{(refusals.Count > 0 ? ": " + string.Join(", ", refusals) : "")})");
             return extra;
         }
 
