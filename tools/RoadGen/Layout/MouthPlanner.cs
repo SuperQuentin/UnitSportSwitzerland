@@ -66,6 +66,23 @@ public readonly record struct DataLanes(SignalMoves[] Left, SignalMoves[] Own, S
     }
 
     /// <summary>
+    /// OSM's lanes with the unmarked ones (<see cref="SignalMoves.None"/>: empty or <c>none</c>, or marked only for moves not
+    /// <paramref name="allowed"/>) given their moves. Under Switzerland's rule every allowed move. Under
+    /// <paramref name="leaveTurns"/> (Ontario, #2183) the turns no marked lane makes: a lane marked for a turn is that turn's,
+    /// so the unmarked lanes beside it go straight on; a turn no marked lane makes stays theirs, and where nothing is left (a
+    /// T's stem with its one turn marked and no straight on) they keep every allowed move.
+    /// </summary>
+    public static SignalMoves[] Unmarked(SignalMoves[] marked, SignalMoves allowed, bool leaveTurns)
+    {
+        var served = SignalMoves.None;
+        foreach (var m in marked) served |= m & allowed;
+        var turns = SignalMoves.Left | SignalMoves.Right;
+        var rest = leaveTurns ? allowed & ~(served & turns) : allowed;
+        if (rest == SignalMoves.None) rest = allowed;
+        return marked.Select(m => (m & allowed) == SignalMoves.None ? rest : m & allowed).ToArray();
+    }
+
+    /// <summary>
     /// The own lanes with no pocket (#2246, a one-way or divided carriageway at Ontario's lights): what OSM lists past the
     /// carriageway's own folds its moves onto the outer lanes (the left pockets' onto the first, the right ones' onto the last).
     /// </summary>

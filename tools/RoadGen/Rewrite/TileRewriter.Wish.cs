@@ -4,6 +4,7 @@ using UnitSport.Terrain.Format;
 using UnitSport.Tools.RoadGen.Geometry;
 using UnitSport.Tools.RoadGen.Import;
 using UnitSport.Tools.RoadGen.Junctions;
+using UnitSport.Tools.RoadGen.Layout;
 using UnitSport.Tools.RoadGen.Meshing;
 using UnitSport.Tools.RoadGen.Network;
 
@@ -77,17 +78,18 @@ public static partial class TileRewriter
         if (row.HasBusLane && InfoOf(link) is not null)
             lanes = TurnLanes.WithoutBusLanes(lanes, CrossSectionPlanner.Finish(OsmOverlayReader.Apply(CrossSectionPlanner.Attributes(source.Line), row), source.Line),
                 withDrawing: atEnd);
-        var result = new SignalMoves[lanes.Length];
+        var marked = new SignalMoves[lanes.Length];
         for (int i = 0; i < lanes.Length; i++)
         {
             var moves = SignalMoves.None;
             if ((lanes[i] & TurnLanes.AnyLeft) != 0) moves |= SignalMoves.Left;
             if ((lanes[i] & TurnMove.Through) != 0) moves |= SignalMoves.Through;
             if ((lanes[i] & TurnLanes.AnyRight) != 0) moves |= SignalMoves.Right;
-            moves &= allowed;
-            result[i] = moves == SignalMoves.None ? allowed : moves;
+            marked[i] = moves & allowed;
         }
-        return result;
+        // the unmarked lanes: every allowed move, or on Ontario's tiles the turns no marked lane makes (#2183)
+        var at = atEnd ? link.Centreline[^1] : link.Centreline[0];
+        return DataLanes.Unmarked(marked, allowed, Plane.Rules(Plane.TileAt(at.X, at.Y)).UnmarkedLanesLeaveTurns);
     }
 
     /// <summary>
