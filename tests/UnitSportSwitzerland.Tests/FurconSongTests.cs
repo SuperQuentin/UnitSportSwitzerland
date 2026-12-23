@@ -83,6 +83,7 @@ public class FurconSongTests
         Assert.Contains("contest", SongRules.Refusal(Fine with { Contest = true }));
         Assert.Contains("puppets", SongRules.Refusal(Fine with { Show = true }));
         Assert.Contains("parties", SongRules.Refusal(Fine with { Party = false }));
+        Assert.Contains("music is off", SongRules.Refusal(Fine with { MusicOff = true }));
         Assert.Contains("booth", SongRules.Refusal(Fine with { Near = false }));
         Assert.Contains("don't have", SongRules.Refusal(Fine with { Known = false }));
         Assert.NotNull(SongRules.Refusal(Fine with { OnOrWaiting = true }));
@@ -113,6 +114,10 @@ public class FurconSongTests
             for (int round = 1; round <= 40; round++, all++)
                 if (FurconBotRules.ErrandFor(new ErrandContext(party, false, 22, n, round, true, 0, new HashSet<string>(), [], 0)).Kind == BotErrandKind.Song) asks++;
         Assert.InRange((double)asks / all, 0.005, 0.05);
+        // an admin has the music off (the events page): none goes to ask
+        for (int n = 1; n <= 30; n++)
+            for (int round = 1; round <= 40; round++)
+                Assert.NotEqual(BotErrandKind.Song, FurconBotRules.ErrandFor(new ErrandContext(party, false, 22, n, round, true, 0, new HashSet<string>(), [], 0, MusicOff: true)).Kind);
     }
 
     [Theory]

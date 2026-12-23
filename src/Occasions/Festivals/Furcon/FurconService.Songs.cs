@@ -91,7 +91,8 @@ public partial class FurconService
             Waiting: _asked.Count(r => r.Song.Cd != _music.Song),
             Wait: answering ? 0 : Math.Max(0, _askAgain.GetValueOrDefault(peer) - now),
             Bot: bot,
-            BotTurn: answering || now - _botAsked >= SongRules.BotEvery && _auditions.Count == 0 && _asked.All(r => r.Song.Cd == _music.Song)));
+            BotTurn: answering || now - _botAsked >= SongRules.BotEvery && _auditions.Count == 0 && _asked.All(r => r.Song.Cd == _music.Song),
+            MusicOff: _musicStopped));
     }
 
     private static double Bpm(int cd) => CdLibrary.Instance?.Find(cd)?.Bpm ?? 120;
@@ -161,7 +162,7 @@ public partial class FurconService
 
     private bool Reachable(long peer) => _networked && peer > 0 && Multiplayer.MultiplayerPeer != null && Multiplayer.GetPeers().Contains((int)peer);
 
-    /// <summary>Once a second beside the music: a song played (or dropped) leaves the list.</summary>
+    /// <summary>Once a second beside the music, and at once when an admin skips or stops it: a song played (or dropped) leaves the list.</summary>
     private void SongStep()
     {
         if (_asked.Count > 0 && _asked.RemoveAll(r => r.Song.Cd != _music.Song && !_music.Queued.Contains(r.Song.Cd)) > 0) SendRequests();

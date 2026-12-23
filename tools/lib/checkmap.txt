@@ -1686,3 +1686,14 @@ src/Occasions/Festivals/Furcon/FurconService.Bots net    tools/furconbotsnetchec
 src/Occasions/Festivals/Furcon/FurconBotsNetProbe net    tools/furconbotsnetcheck.sh
 src/Occasions/Festivals/Furcon/FurconBotsRoom net    tools/furconbotsnetcheck.sh
 tools/furconbotsnetcheck.sh net    tools/furconbotsnetcheck.sh
+src/Occasions/Festivals/Furcon/FurconDashboard quick  --furcondashboard --festival test --date 2027-10-28 --world fixture --chunks fixture:flat --systems ui,physics,occasions,adventure
+src/Occasions/Festivals/Furcon/FurconOverrides quick  --furcondashboard --festival test --date 2027-10-28 --world fixture --chunks fixture:flat --systems ui,physics,occasions,adventure
+src/Occasions/Festivals/Furcon/FurconService.Admin quick  --furcondashboard --festival test --date 2027-10-28 --world fixture --chunks fixture:flat --systems ui,physics,occasions,adventure
+src/Occasions/Festivals/Furcon/FurconService.Admin quick  --furconsongs --festival test --date 2027-10-28 --world fixture --chunks fixture:flat --systems ui,physics,occasions,adventure,interiors
+src/Ui/EventsScreen quick  --furcondashboard --festival test --date 2027-10-28 --world fixture --chunks fixture:flat --systems ui,physics,occasions,adventure
+src/Ui/PauseScreen quick  --furcondashboard --festival test --date 2027-10-28 --world fixture --chunks fixture:flat --systems ui,physics,occasions,adventure
+src/Occasions/Festivals/Furcon/FurconDashboard net    tools/furcondashboardnetcheck.sh
+src/Occasions/Festivals/Furcon/FurconOverrides net    tools/furcondashboardnetcheck.sh
+src/Occasions/Festivals/Furcon/FurconService.Admin net    tools/furcondashboardnetcheck.sh
+src/Ui/EventsScreen net    tools/furcondashboardnetcheck.sh
+tools/furcondashboardnetcheck.sh net    tools/furcondashboardnetcheck.sh

@@ -35,7 +35,7 @@ public partial class FurconService
     private void MusicStep(double now)
     {
         bool turn = _contest is { Phase: ContestPhase.Turn };
-        bool wanted = PartyRules.MusicOn(PartyRules.PartyOn(State.Now), turn ? ContestPhase.Turn : ContestPhase.Closed);
+        bool wanted = PartyRules.MusicOn(PartyRules.PartyOn(State.Now), turn ? ContestPhase.Turn : ContestPhase.Closed) && !_musicStopped;
         if (!_music.Step(wanted, now, turn ? _contest!.TurnStart : double.NaN, CdLibrary.Instance?.RatBeatId ?? -1, SongLength)) return;
         GD.Print(_music.Song < 0 ? "[furcon] the ballroom's music stops" : $"[furcon] the ballroom plays CD {_music.Song} from its beginning");
         SendSong();

@@ -143,6 +143,7 @@ public sealed class ChatCompleter
         ("bot", true, true, "add [n] [easy|normal|hard] | arm <weapon> [rounds] | fire | clear | list", "Admin", "server-run bots (offline: run here)"),
         ("despawn", true, true, "<vehicles | items | all> [radius m | everywhere]", "Admin", "remove parked vehicles or dropped items around you"),
         ("debug", true, true, "", "Admin", "the debug menu"),
+        ("event", true, true, "[list | start | end <contest | show | party | fireworks> | next | normal | go | turn | song skip|stop|play|queue <CD>] [confirm]", "Admin", "the convention's events by hand (alone: the events page)"),
         ("update", true, false, "", "Admin", "update and restart the server"),
         // the adventure's travel (#1226): last in the table, so the short offline list keeps its first commands; /help groups them under Travel
         ("travel", false, true, "[list] | to <point id> | unlock <id | all> [player] | lock <id | all> [player]", "Travel", "the adventure's travel network (unlock and lock: admins)"),
@@ -483,6 +484,16 @@ public sealed class ChatCompleter
             case "weather":
                 options = argIndex == 0 && (!Permissions.Online || Permissions.IsAdmin)
                     ? ["snow", "fall", "temp", "clear", "cloudy", "reroll", "hold", "auto"] : [];
+                break;
+
+            case "event":
+                options = argIndex switch
+                {
+                    0 => UnitSport.Occasions.Festivals.Furcon.FurconService.EventWords,
+                    1 when words[1].ToLowerInvariant() is "start" or "end" => UnitSport.Occasions.Festivals.Furcon.StageEvents.Words,
+                    1 when words[1].ToLowerInvariant() == "song" => UnitSport.Occasions.Festivals.Furcon.FurconService.SongWords,
+                    _ => [],
+                };
                 break;
 
             case "occasion":

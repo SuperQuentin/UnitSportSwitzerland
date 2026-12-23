@@ -595,6 +595,7 @@ public partial class ServerWorld : Node3D, IOriginContainer
             festivals.Start = () => SpawnPoint.ParseTarget();
             Occasions.Festivals.SteinService.Create(festivals, adventure, server: true, networked: true);   // Steinstossen (#1269 part 3)
             var furcon = Occasions.Festivals.Furcon.FurconService.Create(festivals, adventure, server: true, networked: true);   // the furry convention's programme (#2342)
+            furcon.IsAdmin = _chat.IsAdminPeer;   // the events page and its requests
             // its insides: a player's body, a server-run bot's (they sit in the lounges and order alcohol-free drinks)
             furcon.BodyOf = peer => Net.PlayerReplication.IsBotId(peer) ? Bots.BotDirector.Instance?.Get(peer)?.Body : _players?.GetNodeOrNull<Player.FootPlayer>(peer.ToString());
             if (CmdArgs.Has("--furcondealersroom")) Occasions.Festivals.Furcon.FurconDealersNetProbe.InstallRoom(furcon);   // check only: a synthetic dealers' hall round the origin (#2342 phase 5)

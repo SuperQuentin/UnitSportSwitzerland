@@ -144,7 +144,7 @@ public partial class FurconService : Node
     public void Tick()
     {
         if (!Authority) return;
-        var next = Compute(Running, (Hour ?? _festivals.Hour)(), OccasionManager.Instance?.IsActive(OccasionIds.Halloween) == true);
+        var next = Overlaid(Compute(Running, (Hour ?? _festivals.Hour)(), OccasionManager.Instance?.IsActive(OccasionIds.Halloween) == true));
         if (next.SameAs(State)) return;
         Apply(next);
         if (State.Headline is { } h) GD.Print($"[furcon] day {State.Day}: now {h.Title} ({h.Hours}, {h.Where}){(State.Next is { } n ? $", next {n.Title} at {ProgrammeItem.Clock(n.From)}" : "")}{(State.Halloween ? " [halloween]" : "")}");

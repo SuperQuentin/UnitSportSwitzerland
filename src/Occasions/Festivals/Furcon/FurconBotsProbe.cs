@@ -223,6 +223,18 @@ public partial class FurconBotsProbe : ChatProbe
         Expect(Dancing(svc) == 0 || DancingToNothing(svc) == 0, $"and so do the dancers ({DancingToNothing(svc)} still at it)");
         Expect(svc.BotsDoing(BotErrandKind.Dance) == 0, $"none keeps a dance errand ({svc.BotsDoing(BotErrandKind.Dance)})");
 
+        // ---- an admin's events (#2342, the events page): the crowd comes at once and goes at once ------------------
+        await Hour(svc, new DateOnly(2027, 10, 28), 2, 14.5, "an afternoon without a party");
+        Expect(svc.RunEvent(Peer, EventAct.Start, (int)StageEvent.Party) is { Status: EventStatus.Done }, "an admin starts a party in the afternoon");
+        Expect(await Until(() => Dancing(svc) >= 4, 120), $"the bots come and dance ({Dancing(svc)}; {Doing(svc)})");
+        Expect(svc.RunEvent(Peer, EventAct.End, (int)StageEvent.Party) is { Status: EventStatus.Done }, "and ends it");
+        Expect(await Until(() => Dancing(svc) == 0 && svc.BotsDoing(BotErrandKind.Dance) == 0, 15), $"they stop and find something else ({Dancing(svc)} dancing; {Doing(svc)})");
+        Expect(svc.RunEvent(Peer, EventAct.Start, (int)StageEvent.Show) is { Status: EventStatus.Done }, "a puppet show out of its time");
+        Expect(await Until(() => svc.BotsDoing(BotErrandKind.Audience) >= 3, 120), $"they come to watch ({svc.BotsDoing(BotErrandKind.Audience)}; {Doing(svc)})");
+        svc.RunEvent(Peer, EventAct.End, (int)StageEvent.Show);
+        Expect(await Until(() => svc.BotsDoing(BotErrandKind.Audience) == 0, 15), $"and leave when it is ended ({svc.BotsDoing(BotErrandKind.Audience)}; {Doing(svc)})");
+        svc.RunEvent(Peer, EventAct.Normal, 0);
+
         // ---- a meal: bots sit in the dining hall and eat -------------------------------------------------------
         await Hour(svc, new DateOnly(2027, 10, 28), 2, 19.0, "dinner");
         Expect(await Until(() => svc.ActsOf("eat") >= 1, 240), $"a bot sat in the dining hall and ate ({svc.ActsOf("eat")}; seated {Seated(svc)}; {Doing(svc)})");

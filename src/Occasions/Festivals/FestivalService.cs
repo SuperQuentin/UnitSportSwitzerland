@@ -283,7 +283,9 @@ public partial class FestivalService : Node
         var (start, seed, count) = _shows.GetValueOrDefault(instance);
         bool starts = furcon ? Furcon.PartyRules.FireworksStarts(day, _lastHour, hour)
             : lakes ? August1Rules.ShowStarts(_lastHour, hour) : day >= length && FestivalShows.Starts(_lastHour, hour);
-        if (starts && !FestivalShows.Active(start, seed, now))
+        bool active = FestivalShows.Active(start, seed, now);
+        if (!active) _handShows.Remove(instance);
+        if (starts && (!active || _handShows.Remove(instance)))   // the festival's own show takes over from one an admin started
         {
             count++;
             start = now + FestivalShows.StartLead;
@@ -292,6 +294,36 @@ public partial class FestivalService : Node
             GD.Print($"[festival] {def.Id}: the closing show #{count} starts in {FestivalShows.StartLead:F0} s (game hour {hour:F2}), {FireworkShow.DurationOf(seed) / 60:F0} minutes");
         }
         return FestivalShows.Active(start, seed, now) ? (start, seed) : (0, 0);
+    }
+
+    /// <summary>The festival instances whose show on the books was started by an admin: nobody is credited with watching it, and the festival's own takes over.</summary>
+    private readonly HashSet<string> _handShows = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Authority: whether the show on the books was started by hand.</summary>
+    public bool HandShow(string id) => RunningOf(id) is { ShowStart: > 0 } run && _handShows.Contains(run.Instance);
+
+    /// <summary>Authority (the events page, #2342): a festival's fireworks now, out of their time. False when it is not on, held nowhere, or a show is on already.</summary>
+    public bool StartShow(string id)
+    {
+        double now = Net.ClockSync.SimNow;
+        if (!Authority || RunningOf(id) is not { Site: not null } run) return false;
+        var (start, seed, count) = _shows.GetValueOrDefault(run.Instance);
+        if (FestivalShows.Active(start, seed, now)) return false;
+        count++;
+        _shows[run.Instance] = (now + FestivalShows.StartLead, FestivalShows.SeedOf(run.Instance, count), count);
+        _handShows.Add(run.Instance);
+        Evaluate();
+        return true;
+    }
+
+    /// <summary>Authority: takes a festival's show off the books, its own or one started by hand; its next evening has its own again.</summary>
+    public bool StopShow(string id)
+    {
+        if (!Authority || RunningOf(id) is not { ShowStart: > 0 } run) return false;
+        _shows[run.Instance] = (0, 0, _shows.GetValueOrDefault(run.Instance).Count);
+        _handShows.Remove(run.Instance);
+        Evaluate();
+        return true;
     }
 
     private static (string From, string To)[] WindowsOf(FestivalDef def, OccasionEntry entry) =>
@@ -477,7 +509,7 @@ public partial class FestivalService : Node
         double now = Net.ClockSync.SimNow;
         foreach (var run in Running)
         {
-            if (run.ShowStart <= 0 || now < run.ShowStart || run.Site is not { } site) continue;
+            if (run.ShowStart <= 0 || now < run.ShowStart || run.Site is not { } site || _handShows.Contains(run.Instance)) continue;
             foreach (long peer in _adventure.Peers.ToArray())
             {
                 var key = (peer, run.Instance);

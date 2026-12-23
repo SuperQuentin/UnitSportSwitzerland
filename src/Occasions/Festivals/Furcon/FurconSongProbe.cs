@@ -201,7 +201,14 @@ public partial class FurconSongProbe : FurconHotelProbe
 
         // the contest opens while someone plays: a kind no, no wait
         await PlayNext(First);
-        Expect(Ask(First + 1) == "", "the first one on, they may ask again");
+        // an admin skips it from the events page: it leaves the list with the skip, not when its time would be up
+        Expect(Svc.AskedBy(First) != null, "it plays under the asker's name");
+        Expect(Svc.RunEvent(me, EventAct.SongSkip, 0) is { Status: EventStatus.Done } && Svc.SongId != First && Svc.AskedBy(First) == null && Svc.Requests.Count == 0,
+            $"skipped by an admin: off the list at once ({Svc.SongId}, {Svc.Requests.Count} asked)");
+        Expect(Svc.RunEvent(me, EventAct.SongStop, 0) is { Status: EventStatus.Done } && Svc.SongId < 0, "an admin turns the music off");
+        Expect(Ask(First + 1).Contains("music is off") && Svc.AuditionOf(me) == null, $"the DJ says so and takes no song ({Ask(First + 1)})");
+        Expect(Svc.RunEvent(me, EventAct.SongPlay, 0) is { Status: EventStatus.Done } && Svc.SongId >= 0, "and on again");
+        Expect(Ask(First + 1) == "", "the first one done, they may ask again");
         song = Svc.AuditionOf(me)!;
         await Seconds(song.Seconds + 0.2);
         Expect(await At(new DateOnly(2027, 10, 30), 4, 15.5) && Svc.State.Now.Any(i => i.Activity == FurconActivity.DanceContest), "Saturday 15:30: the contest");

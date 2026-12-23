@@ -84,7 +84,7 @@ public static class SongRules
     public const double FastestTap = 0.05;
 
     /// <summary>Everything the DJ looks at before letting someone play for a song.</summary>
-    public readonly record struct Ask(bool Party, bool Contest, bool Show, bool Near, bool Known, bool OnOrWaiting, bool Playing, bool MineWaits, int Waiting, double Wait, bool Bot, bool BotTurn);
+    public readonly record struct Ask(bool Party, bool Contest, bool Show, bool Near, bool Known, bool OnOrWaiting, bool Playing, bool MineWaits, int Waiting, double Wait, bool Bot, bool BotTurn, bool MusicOff = false);
 
     /// <summary>Why not now, in the DJ's words, or null: go on, play.</summary>
     public static string? Refusal(in Ask a)
@@ -92,6 +92,7 @@ public static class SongRules
         if (a.Contest) return "Not during the contest: the dancers choose the pace now.";
         if (a.Show) return "Hush, the puppets are on. Ask me at the party!";
         if (!a.Party) return "I play at the dance parties. Ask me then!";
+        if (a.MusicOff) return "The music is off for now. Ask me when it's back!";
         if (!a.Near) return "Come to my booth, I can't hear you from there.";
         if (!a.Known) return "I don't have that one with me.";
         if (a.Playing) return "One at a time: play me the one you began.";

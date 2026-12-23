@@ -270,7 +270,7 @@ The ballroom's main stage (`FurconPlace.Stage`), the Saturday dance contest, the
   The round runs on **real seconds on the shared clock** and may overrun the programme window (a sky hour is a minute of real time); one sign-up per peer per programme item.
 - **Puppet show**: when the item runs and a human stands in the ballroom the server fixes `ShowStart` on the shared clock (15 s ahead, repeats 25 s after the last while the item runs) and tells
   everyone (`TellShow`, on change). Every client reads curtain, poses and subtitle from `SharedNow - ShowStart`; a line's voice plays once as its time passes (a late joiner misses the earlier ones).
-  Watching 85 % of it from the ballroom gives the `show` stamp (10 Batzen, once a day). Voices are synthesised babble per cue (`FurconStageSounds`, `[SoundShowcase("Puppet show")]`).
+  Watching 85 % of it from the ballroom gives the `show` stamp (10 Batzen, once a day; counted in seconds of the shared clock, not in steps: a slow server steps less often). Voices are synthesised babble per cue (`FurconStageSounds`, `[SoundShowcase("Puppet show")]`).
 - **Parties**: the **concert stack was not reused**: `StagePlan`, DMX universes and `ConcertRig` are bound to a stadium tile. `FurconStage` hangs a venue-style rig instead: four light heads with
   sweeping coloured beams, a mirror ball, all rigid nodes turned from `PartyRules` on the shared clock, lit during a party item or a contest turn; a spotlight follows the dancer. Music is the
   **server's song** (`FurconService.Music.cs`, below; the rat beat unless something is queued) on a `RadioSpeaker`, served to indoor dancing through `FurconStage.Music` in
@@ -498,6 +498,8 @@ The `furcon-real-*` scenarios start on the station square (`FurconPlaces.SquareO
   one waiting song a player, three asked songs waiting at most, 45 s after a no and 180 s after a yes. It draws the seed, keeps the start, grades the taps itself, and refuses what no hand
   played: sent before the song could be through or long after, out of order, two within 50 ms, every paw off by the same millisecond. A program that jitters its taps still passes.
   Good enough but overtaken (the contest opened meanwhile) costs no wait.
+- **An admin at the music** (the events page, below): while it is stopped the DJ takes no song ("The music is off for now. Ask me when it's back!") and no bot goes to ask
+  (`ErrandContext.MusicOff`); a song on that is skipped or stopped leaves the asked list at once (`SongStep`), so whoever asked may ask again. Those still waiting keep their turn.
 - **Heard by all**: a yes goes to `QueueSong` (above, "The stage"): it plays from its beginning when the song on ends. `TellRequests(cds, names)` tells every peer, and one that loads later, whose
   songs are on or waiting; the room reads "Now playing ..., asked for by ..." and the DJ (`FurconHost.Dj`, a raccoon who nods to the beat) says whose it is.
 - **RPCs**: `AskSongRpc(cd)`, `SongTapsRpc(taps)` (any peer), `TellAudition(cd, seed)`, `TellDj(peer, yes, line, wait)` (a yes to all, a no to the asker), `TellRequests`.
@@ -505,3 +507,27 @@ The `furcon-real-*` scenarios start on the station square (`FurconPlaces.SquareO
 - **Use** of the held item is held back by `FootPlayer.GameBusy` (`HandsTaken`), not by `ItemController.ActivePlayer` returning null: that falls back to the camera's own player, so a "takes Use" game still used the item.
 - **Checks**: `FurconSongTests` (tier 0), `--furconsongs` (real input; windowed it keeps pictures), `tools/furconhostnetcheck.sh` scene `dj` (forged and rushed answers refused; B, and C who joins late,
   have the song in the speaker at the shared clock's second).
+
+## The events page (playtest of 22 Dec 2026, note 3: "you should add a dashboard as an admin to manage events")
+
+- **Where**: Esc / Start, **Events** (`Ui/EventsScreen`), shown when `Permissions.AdminTools` (alone offline, or a server's admin, never in a match); `/event` alone opens it too.
+  No new key; keyboard, pad and VR laser as on every page. It closes when the rights go. `/event list | start | end <contest|show|party|fireworks> | next | normal | go | turn |
+  song skip|stop|play|queue <CD> [confirm]` does the same from the chat and the server's console.
+- **What it does**: starts and ends the four events (dance contest, puppet show, party, fireworks), skips to the ballroom's next one, closes the contest's sign-ups, ends a turn, skips / stops /
+  queues songs (`QueueSong`), goes back to the programme, starts and stops any occasion (`OccasionManager.RunCommand`, as `/occasion`), and teleports to a place (`/go`: a room by the square
+  before the hotel or the hostel's terrace). The rest of the day's programme (meals, walks, the den) is listed with its state and how many are there, not controlled.
+- **Overrides** (`FurconOverrides`, pure): laid over the programme's `NowIndex` in `FurconService.Overlaid`, so `State` already holds them when it is sent and everything that reads it (stage,
+  music, HUD, bots) follows with no wire of its own. The programme, the sky clock and the shared clock are never touched. One event by hand at a time; it leads, and the programme's own in
+  the ballroom waits for it. It ends by an admin's word, after 30 real minutes (`ForcedSeconds`), or when the programme reaches the same event, which then takes over. An event of the
+  programme ended by hand stays ended until its hours are over; the next sky day has it again. **Back to the programme** clears everything, except the song queue.
+  Nothing is saved: a restarted server keeps to the programme.
+- **No prizes out of time**: an extra contest round shows its places but gives no Batzen, no rosette and does not use up the programme's one entry; an extra show gives no stamp, extra
+  fireworks no watcher's credit (`FestivalService.HandShow`; the closing evening's own show takes over from one started by hand). Entrants are told.
+- **Asked first** (`EventRules.Question`, decided by the server): a round with entrants, three or more other visitors in the ballroom, stopping an occasion. The people in the room and
+  the entrants get a line, never the admin who did it. A round thrown away gives its entrants their entry back.
+- **Security**: `AskEventRpc` / `AskBoardRpc` check the sender with `ChatManager.IsAdminPeer` (`FurconService.IsAdmin`), the act's range, the argument, the id's length, the festivals'
+  ten requests a second; a refusal is logged. The board goes only to an admin who asks (once a second while the page is up).
+- **Fireworks** already in the air stop with the show (`Fireworks.Cancelled`).
+- **Enter in menus**: Godot leaves a button's Enter unhandled, so the chat opened behind the pause menu and took the focus before the release. `ChatUi` ignores it while a menu is up.
+- Checks: `FurconOverridesTests`; `--furcondashboard` (quick: every button by focus and Enter; `--dashshot <name>` windowed for pictures in `test_output/dashboard`);
+  `tools/furcondashboardnetcheck.sh` (net: a plain client's forged requests refused, what the admin does seen by it, rights taken away); `--furconbots` (the crowd comes and goes).
