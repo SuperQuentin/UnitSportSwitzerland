@@ -138,6 +138,7 @@ public partial class JetBridge : Node3D
             Mesh = _lamp ??= new BoxMesh { Size = new Vector3(0.2f, 0.16f, 0.2f), Material = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = new Color(1f, 0.62f, 0.1f) } },
         };
         _cab.AddChild(_beacon);
+        Styles.ZoomRanges.TrackTree(this);
         Put(_pose);
         Gate(0);
     }
