@@ -2,6 +2,7 @@ using Godot;
 using UnitSport.Core;
 using UnitSport.Terrain;
 using UnitSport.Terrain.Format;
+using UnitSport.Terrain.Format.Airports;
 
 namespace UnitSport.Airports.Landside;
 
@@ -27,6 +28,10 @@ public sealed record LandsideLook(Color Panel, Color Ink, Color Arrow, Color Zeb
         { Kind: AccessPlaceKind.TaxiRank } => "Taxi",
         _ => Language switch { StreetLanguage.German => "Bahnhof", StreetLanguage.French => "Gare", StreetLanguage.Italian => "Stazione", _ => "Station" },
     };
+
+    /// <summary>An airport on a road sign: by its name from a motorway, by the word in a town.</summary>
+    public string Word(AirportSite site, RouteSign sign) => sign.On is RoadClass.Motorway or RoadClass.Expressway && site.Name.Length is > 0 and <= 34 ? site.Name
+        : Language switch { StreetLanguage.German => "Flughafen", StreetLanguage.French => "Aéroport", StreetLanguage.Italian => "Aeroporto", _ => "Airport" };
 
     /// <summary>What is written at a stretch of the kerb: on its post and on the road.</summary>
     public string Word(KerbUse use) => use switch { KerbUse.Taxi => "TAXI", KerbUse.Bus => "BUS", _ => SwissKerb ? "K+R" : "DROP-OFF" };
@@ -192,6 +197,50 @@ public static class LandsideMesh
         return root;
     }
 
+    /// <summary>An arrow, one metre high in its own square, pointing up.</summary>
+    private static readonly Vector2[][] ArrowUp = [[new(-0.09f, -0.5f), new(0.09f, -0.5f), new(0.09f, 0.1f), new(-0.09f, 0.1f)], [new(-0.36f, 0.05f), new(0.36f, 0.05f), new(0, 0.5f)]];
+
+    /// <summary>
+    /// A direction sign to the airport, its face to +Z, its foot at the origin: the aircraft in its white (or black) square, the
+    /// name, the arrow. Swiss colours by the road it sends to (SSV Art. 51), Ontario's green (OTM Book 8).
+    /// </summary>
+    public static Node3D RoadSign(RouteSign sign, string name, LandsideLook look)
+    {
+        bool large = sign.On is RoadClass.Motorway or RoadClass.Expressway;
+        var white = new Color(0.95f, 0.95f, 0.93f);
+        var black = new Color(0.06f, 0.06f, 0.06f);
+        var green = new Color(0f, 0.43f, 0.26f);
+        // (an exit's signs are blue: to the places it serves, Art. 84)
+        var (field, ink) = !look.SwissKerb || sign.Onto is RoadClass.Motorway or RoadClass.Expressway ? (green, white)
+            : large || sign.On is RoadClass.Ramp or RoadClass.Major || sign.Onto == RoadClass.Major ? (new Color(0f, 0.33f, 0.62f), white) : (white, black);
+        float em = large ? 0.46f : sign.On is RoadClass.Major or RoadClass.Ramp ? 0.26f : 0.2f, pad = em * 0.7f, box = em * 1.7f;
+        float text = Math.Max(em * 2, name.Length * em * 0.56f), w = pad * 4 + box * 2 + text, h = box + 2 * pad, low = large ? 1.6f : 2.1f, y = low + h / 2;
+        var root = new Node3D { Name = "AirportRoadSign" };
+        var b = new Build();
+        float legs = w > 2.4f ? w * 0.32f : 0;
+        float side = large ? 0.14f : 0.08f;
+        foreach (float x in legs > 0 ? new[] { -legs, legs } : [0f]) b.Box(new(x, (low + h - 0.1f - 1f) / 2, -side / 2 - 0.02f), new(side, low + h - 0.1f + 1f, side), Pole);
+        b.Box(new(0, y, 0), new(w, h, 0.04f), new Color(0.60f, 0.62f, 0.64f));
+        void Rect(float x, float cy, float rw, float rh, float z, Color c) =>
+            b.Polygon([new(x - rw / 2, cy - rh / 2, z), new(x + rw / 2, cy - rh / 2, z), new(x + rw / 2, cy + rh / 2, z), new(x - rw / 2, cy + rh / 2, z)], Vector3.Back, c);
+        Rect(0, y, w, h, 0.032f, ink);
+        Rect(0, y, w - em * 0.24f, h - em * 0.24f, 0.044f, field);
+        // the arrow on the side it points to
+        bool left = sign.Turn is RouteTurn.Left or RouteTurn.HalfLeft;
+        float arrow = (w / 2 - pad - box / 2) * (left ? -1 : 1), plane = left ? -w / 2 + pad * 2 + box * 1.5f : -w / 2 + pad + box / 2, words = plane + box / 2 + pad + text / 2;
+        Rect(plane, y, box, box, 0.056f, ink);
+        DrawPlane(b, new(plane, y, 0.068f), Vector3.Right, Vector3.Up, box * 0.86f, MathF.PI / 4, field);
+        float turn = sign.Turn switch { RouteTurn.HalfLeft => -MathF.PI / 4, RouteTurn.HalfRight => MathF.PI / 4, RouteTurn.Left => -MathF.PI / 2, RouteTurn.Right => MathF.PI / 2, RouteTurn.Back => MathF.PI, _ => 0 };
+        var (s, c) = MathF.SinCos(turn);
+        foreach (var piece in ArrowUp)
+            b.Polygon(Array.ConvertAll(piece, p => new Vector3(arrow + (p.X * c + p.Y * s) * box, y + (p.Y * c - p.X * s) * box, 0.057f)), Vector3.Back, ink);
+        root.AddChild(b.Node("Panel"));
+        var label = Words(name, new(words, y, 0.06f), Vector3.Back, text * 1.2f, ink, em / 0.1f);
+        label.VisibilityRangeEnd = large ? 500 : 250;
+        root.AddChild(label);
+        return root;
+    }
+
     /// <summary>Letters on a face, seen from its front.</summary>
     public static Label3D Words(string text, Vector3 at, Vector3 front, float width, Color ink, float scale)
     {
@@ -217,6 +266,9 @@ public static class LandsideMesh
             yield return ($"Fingerpost, {country}", () => Fingerpost([new($"{look.Word((AccessPlace?)null)} 4 min", 0.3f, true), new("P1 3 min", 2.6f, false), new($"{look.Word(new AccessPlace("", AccessPlaceKind.Station, "", default, default))} 6 min", -2.2f, false)], look));
             yield return ($"Drop-off post, {country}", () => KerbPost(KerbUse.DropOff, look));
         }
+        foreach (var (name, on, onto, turn, look) in new[] { ("motorway", RoadClass.Motorway, RoadClass.Ramp, RouteTurn.HalfRight, "Aéroport"), ("main road", RoadClass.Major, RoadClass.Major, RouteTurn.Left, "Flughafen"), ("side road", RoadClass.Road, RoadClass.Road, RouteTurn.Straight, "Flughafen") })
+            yield return ($"Road sign, {name}", () => RoadSign(new RouteSign(default, default, 0, default, turn, 0, on, onto, false), look, LandsideLook.Of(RulesProfile.Switzerland, StreetLanguage.German)));
+        yield return ("Road sign, Ontario", () => RoadSign(new RouteSign(default, default, 0, default, RouteTurn.Right, 0, RoadClass.Major, RoadClass.Road, false), "Airport", LandsideLook.Of(RulesProfile.Ontario, StreetLanguage.English)));
         yield return ("Taxi post", () => KerbPost(KerbUse.Taxi, LandsideLook.Of(RulesProfile.Switzerland, StreetLanguage.German)));
     }
 }

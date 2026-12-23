@@ -28,6 +28,7 @@ public partial class AirportLandside : Node3D, IOriginContainer, IOriginShiftAwa
     private readonly bool _drawn;
     private readonly Dictionary<TerminalPlace, Street> _streets = [];
     private double _wait;
+    private AirportRoadSigns? _signs;
 
     public static AirportLandside? Instance { get; private set; }
 
@@ -62,6 +63,9 @@ public partial class AirportLandside : Node3D, IOriginContainer, IOriginShiftAwa
         public readonly Dictionary<(int, int), Patch> Cells = [];
     }
 
+    /// <summary>The road signs of an airport, null while they are planned.</summary>
+    public List<(RouteSign Sign, Vector3 At, Vector3 Ahead)>? RoadSigns(AirportSite site) => _signs?.Of(site);
+
     /// <summary>Whether everything near a point of this world is drawn: for pictures.</summary>
     public bool Settled(Vector3 at) => _streets.Count > 0 && _streets.Values.All(s => s.Cells.All(c => c.Value.Node != null || Far(s, c.Key, at) > Near - 20));
 
@@ -69,6 +73,7 @@ public partial class AirportLandside : Node3D, IOriginContainer, IOriginShiftAwa
     {
         Instance = this;
         LandsideStore.Use(_ground?.Content);
+        if (_drawn && _signs == null) AddChild(_signs = new AirportRoadSigns(_ground!, _origin));
     }
 
     public override void _ExitTree()

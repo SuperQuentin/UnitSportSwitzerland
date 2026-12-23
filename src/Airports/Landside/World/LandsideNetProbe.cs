@@ -198,6 +198,31 @@ public partial class LandsideNetProbe : ChatProbe
             GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, $"{name}.png"));
             GD.Print($"{Log} wrote {name}.png");
         }
+
+        // the road signs as a driver sees them: every one from a motorway, and a few of each kind of road
+        await Until(() => AirportLandside.Instance!.RoadSigns(place.Site) != null, 120);
+        var signs = AirportLandside.Instance!.RoadSigns(place.Site) ?? [];
+        Expect(signs.Count > 0, $"{signs.Count} road signs lead here");
+        var picked = signs.Select((s, i) => (s.Sign, i)).GroupBy(s => (s.Sign.On, s.Sign.Turn)).SelectMany(g => g.Take(1)).Take(8).ToList();
+        foreach (var (sign, i) in picked)
+        {
+            float back = sign.On is Terrain.Format.RoadClass.Motorway or Terrain.Format.RoadClass.Expressway ? 38 : 16;
+            Vector3 At(float along, float up)
+            {
+                var (_, at, ahead) = AirportLandside.Instance!.RoadSigns(place.Site)![i];
+                var p = at + ahead * along + ahead.Cross(Vector3.Up).Normalized() * (along < 0 ? -3.5f : 0);
+                return p with { Y = (Me?.Terrain is { } t && t.TryGetHeight(p, out float y) ? y : p.Y) + up };
+            }
+            Me!.DebugLaunch(At(-back - 8, 1), Vector3.Zero);
+            await Seconds(6);
+            await Until(() => Me is { } me && me.IsOnFloor(), 30);
+            camera.LookAtFromPosition(At(-back, 1.5f), At(0, 2.4f));
+            await Seconds(3);
+            camera.LookAtFromPosition(At(-back, 1.5f), At(0, 2.4f));
+            await Seconds(1);
+            GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, $"sign{i}_{sign.On}_{sign.Turn}.png"));
+            GD.Print($"{Log} wrote sign{i}_{sign.On}_{sign.Turn}.png");
+        }
     }
 
     /// <summary>The ground's height in the terminal's frame, 0 where it is not in yet.</summary>

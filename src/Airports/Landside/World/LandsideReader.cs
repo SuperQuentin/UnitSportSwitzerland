@@ -76,6 +76,42 @@ public static class LandsideReader
     /// <summary>The leaves are found by a sample this often, metres (a level-14 leaf is ~610 m a side).</summary>
     private const double Step = 200;
 
+    /// <summary>The roads of the leaves within some metres of a point, for the road signs: with their junctions, and where signs and poles stand.</summary>
+    public static async Task<(List<AccessRoad> Roads, List<AccessJunction> Junctions, List<SitePoint> Posts)> ReadRoadsAsync(AirportSite site, SitePoint round, double radius, IChunkSource source, HashSet<CubeKey> read)
+    {
+        var (roads, junctions, posts) = (new List<AccessRoad>(), new List<AccessJunction>(), new List<SitePoint>());
+        var plane = site.Frame();
+        int n = (int)Math.Ceiling(radius / Step);
+        for (int j = -n; j <= n; j++)
+            for (int i = -n; i <= n; i++)
+            {
+                if (i * i + j * j > n * n) continue;
+                var g = site.ToGeo(round + new SitePoint(i * Step, j * Step));
+                var key = LeafFrames.LeafAt(g.Lat, g.Lon);
+                if (!read.Add(key)) continue;
+                var id = LeafStandIn.Id(key);
+                if (await source.LoadRoadsAsync(id) is not { } tile) continue;
+                SitePoint P(double x, double y, double z) { var (e, _, s) = plane.ToLocal(GlobalPos.OfTile(id, x, y, z).Ecef); return new(Math.Round(e, 2), Math.Round(-s, 2)); }
+                foreach (var s in tile.Segments)
+                {
+                    if (s.Class > RoadClass.Square || s.Class is RoadClass.Track or RoadClass.Path || (s.Attributes.Flags & RoadAttrFlags.BusOnly) != 0) continue;
+                    var line = Enumerable.Range(0, s.PointCount).Select(k => P(s.Points[3 * k], s.Points[3 * k + 1], s.Points[3 * k + 2])).ToList();
+                    var a = s.Attributes;
+                    roads.Add(new AccessRoad(line, s.Class, s.Width, a.OneWay, a.Layer, (s.Flags & RoadFlags.Restricted) != 0, a.Left.Reach, a.Right.Reach, (s.Flags & RoadFlags.Tunnel) != 0, (s.Flags & RoadFlags.Bridge) != 0));
+                }
+                foreach (var c in tile.Junctions)
+                {
+                    if (c.VertexCount == 0) continue;
+                    var ring = Enumerable.Range(0, c.VertexCount).Select(k => P(c.Vertices[3 * k], c.Vertices[3 * k + 1], c.Vertices[3 * k + 2])).ToList();
+                    var middle = new SitePoint(ring.Average(p => p.X), ring.Average(p => p.Y));
+                    junctions.Add(new AccessJunction(middle, ring.Max(p => p.DistanceTo(middle)), c.Layer));
+                }
+                foreach (var p in tile.PointProps) posts.Add(P(p.X, p.Y, p.Z));
+                foreach (var m in tile.MotorwaySigns) posts.Add(P(m.X, m.Y, m.Z));
+            }
+        return (roads, junctions, posts);
+    }
+
     public static async Task<(LandsideData Data, LandsideHeights Heights, List<SitePoint> StopPoles)> ReadAsync(Terminal.TerminalPlace place, IChunkSource source)
     {
         var (site, data, heights, poles) = (place.Site, new LandsideData(), new LandsideHeights(), new List<SitePoint>());
