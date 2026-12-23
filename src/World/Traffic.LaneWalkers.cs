@@ -17,6 +17,16 @@ public partial class Traffic
     public int LaneWalkAsides { get; private set; }
     public float LaneWalkWaitSeconds { get; private set; }
     public float LaneWalkLongestWait { get; private set; }
+    /// <summary>Car-seconds side by side with a lane walker with under 0.15 m between the two bodies (the check fails on it).</summary>
+    public float LaneWalkCloseSeconds { get; private set; }
+
+    /// <summary>The walkers on a village lane's tarmac now (the check).</summary>
+    public int LaneWalkersLive()
+    {
+        int n = 0;
+        foreach (var w in _walkers) if (w.OnLaneWalk) n++;
+        return n;
+    }
 
     /// <summary>How many of <see cref="_crossers"/> are lane walkers: with none, the cars skip the rule.</summary>
     private int _crossersOnLane;
@@ -93,6 +103,8 @@ public partial class Traffic
                 if (along < -5f || along > LaneWalkway.PassLook || Mathf.Abs(d.Y) > 3f) continue;
                 float walker = mine + across;
                 if (Mathf.Abs(walker) > half + 1f) continue;   // not on this carriageway
+                // side by side (its head past the walker, its tail not): the room between the bodies, for the check
+                if (along < 0f && along > -4.5f && Mathf.Abs(across) - NarrowPass.HalfBody - c.Half < 0.15f) LaneWalkCloseSeconds += dt;
                 oncoming ??= twoWay && OncomingNear(car, dir, rightOf, edge.Width);
                 float lo = oncoming.Value ? Mathf.Min(keep, NarrowPass.HalfBody) : -hi;
                 bool onRight = across > 0f;
