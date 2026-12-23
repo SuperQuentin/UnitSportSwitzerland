@@ -274,6 +274,8 @@ public partial class AirTrafficCheck : Node
     }
 
     private int _seenAboard, _seenOff;
+    private double _seenFrom = double.NaN;
+    private bool _seenIn;
 
     /// <summary>B: A's copy stands in the cabin of B's own copy of the aircraft, wherever that is.</summary>
     private void Watch(AirTraffic.Field f, double now)
@@ -285,7 +287,11 @@ public partial class AirTrafficCheck : Node
             var inside = b.GlobalTransform.AffineInverse() * p.GlobalPosition;
             _seenAboard++;
             // the cabin: 27 rows, 1.9 m either side, its floor 3.4 m up; the body's pitch is not in its own transform
-            if (Math.Abs(inside.X) > 2.2 || inside.Y is < 1f or > 8f || Math.Abs(inside.Z) > 19) { if (_seenOff++ < 5) Log($"A out of place in {b.Name}: {inside}"); }
+            bool off = Math.Abs(inside.X) > 2.2 || inside.Y is < 1f or > 8f || Math.Abs(inside.Z) > 19;
+            // as it boards, that it is aboard may come before where: a second at most, drawn where it was and never at the origin
+            if (double.IsNaN(_seenFrom)) _seenFrom = now;
+            _seenIn |= !off;
+            if (off && (_seenIn || now > _seenFrom + 1 || inside.Length() < 0.5f) && _seenOff++ < 5) Log($"A out of place in {b.Name}: {inside}");
         }
     }
 }

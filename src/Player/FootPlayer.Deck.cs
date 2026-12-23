@@ -156,8 +156,11 @@ public partial class FootPlayer
     private int _deckShownSection;
     /// <summary>The last published place seen, and how long the shown one has been held for its section to agree (#2135).</summary>
     private Vector3 _deckPosSeen;
+    /// <summary>On other peers: the place as it was before it boarded; still that, its place on this deck has not come yet.</summary>
+    private Vector3 _deckPosOff;
     private float _deckHeld;
     private const float DeckHoldMax = 0.3f;
+    private const float BoardHoldMax = 1f;
 
     // ---- hosts ---------------------------------------------------------------------------------
 
@@ -1097,6 +1100,8 @@ public partial class FootPlayer
         // the place not, or the place a jump in the same section), the last spot is held, a moment at most
         int section = DeckSection;
         var pos = DeckPos;
+        // just boarded, and only that is known so far (#2606): drawn where it was, not at the vehicle's origin
+        if (!_deckShownValid && pos == _deckPosOff && _deckHeld < BoardHoldMax) { _deckHeld += dt; return false; }
         bool newSection = _deckShownValid && section != _deckShownSection && pos == _deckPosSeen;
         bool jumped = _deckShownValid && section == _deckShownSection && _deckShown.DistanceTo(pos) >= 1f;
         bool hold = (newSection || jumped) && _deckHeld < DeckHoldMax;
