@@ -174,15 +174,18 @@ public partial class ConcertCamProbe : Node
                 $"{r.Name}: a rail runs end to end under the lens ({End(e0):F2}, {End(e1):F2} m from the track's ends)");
             var dolly = cams.GetNode<Node3D>($"Cam{i + 1}Dolly");
             var along = ((r.B - r.A) with { Y = 0 }).Normalized();
-            float s0 = r.S;
+            // how far it got from where it was at any look, not at the last one alone: at an end of its track it turns back,
+            // and two looks either side of the turn read the same place (#2597)
+            float s0 = r.S, ran = 0f;
             for (int k = 0; k < 2; k++)
             {
                 var t = dolly.Transform;
                 Check(t.Origin.DistanceTo(r.Position) < 0.15f && t.Basis.Y.Dot(Vector3.Up) > 0.999f && MathF.Abs(t.Basis.Z.Dot(along)) > 0.999f,
                     $"{r.Name}: the dolly under the lens at {r.S:F2}, upright, along its rails ({t.Origin.DistanceTo(r.Position):F2} m)");
                 await Wait(1.5);
+                ran = MathF.Max(ran, MathF.Abs(r.S - s0));
             }
-            Check(MathF.Abs(r.S - s0) > 0.005f, $"{r.Name}: it ran along on its own ({s0:F3} -> {r.S:F3})");
+            Check(ran > 0.005f, $"{r.Name}: it ran along on its own ({s0:F3} -> {r.S:F3})");
         }
         var w = cams.Rigs[3];
         var anchors = cams.Anchors();
