@@ -2344,3 +2344,13 @@ A two-storey terminal (Geneva), by day; checked headless with a walked capsule a
 - [ ] Ride the lift between floors, alone and with a second player → doors, cabin and body move together; nobody falls through or is left behind
 - [ ] In VR: the same three → comfortable, the floor under the feet stays under them
 - [ ] Look out at the apron and in from the apron through the glass, at noon and at night → aircraft clear from inside, the halls lit from outside, no flicker
+
+## Story cutscenes (PR [#2623](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2623), [#2622](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2622))
+
+In a window, Cartoon, `--date 2027-07-15 --time 13 --occasion none`, the test chain (`--world fixture --chunks fixture:flat --story-test`): play Arrival to B (the talk with Edith, then the marker).
+- [ ] The cutscene → the fades, the cuts and the voices feel right; nothing of the HUD is seen; at its end the view is the player's again without a jump
+- [ ] Hold E, then hold Y on a pad, then Esc twice, B twice → each skips; nothing is mounted, talked to or jumped after it
+- [ ] Arrive at B driving fast, on a horse, falling → the body stands (drives, falls) on from where it was, unhurt
+- [ ] On a phone: the Skip button twice → it skips
+- [ ] In VR: the cutscene is a framed picture in front, the world stays where it was and the head is free; its subtitles are readable; hold the left Y → it skips
+- [ ] Two players in one party → it starts together; one skips, the other sees it through, then the mission goes on for both

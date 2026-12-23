@@ -160,7 +160,8 @@ public partial class Handshake : Node
     /// 109 (#2499): World/Ranges: AskStart and Unstarted (a programme), the programme's state in the held lane's message, phases 3 to 6.
     /// 110 (#2564): World/Story's dialogue RPCs (RequestScene, RequestPick; SceneAt, ScenePicked): a talk's line and answer to the server and on to the attempt's members.
     /// 111 (#2581): World/Flights Clock and Live (the flights' clock with its sky history; a live schedule pack and where the parked aircraft stand).
-    public const int Protocol = 111;
+    /// 112 (#2622): World/Story's cutscene RPCs (RequestCutReady; CutGo): a player has a cutscene loaded, and when it starts for everyone in the attempt.
+    public const int Protocol = 112;
 
     /// <summary>How long either side waits for the other's half of the check.</summary>
     public const double WaitSeconds = 10;

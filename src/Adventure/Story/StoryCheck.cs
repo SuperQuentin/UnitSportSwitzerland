@@ -11,7 +11,8 @@ namespace UnitSport.Adventure.Story;
 /// test chain round the spawn (<see cref="StoryTestChain"/>). The next point marked (tracked target, tracker line); walking
 /// into it starts Arrival; the talk
 /// on the dialogue panel (#2564: typed and voiced from Edith's place, a wrong answer and an unanswered end refused by the
-/// server's run, left when carried off and cued again, E and 1 pressed, the branch, the flag kept by the attempt); a failure back to the checkpoint; the cutscene stub; the rewards and the
+/// server's run, left when carried off and cued again, E and 1 pressed, the branch, the flag kept by the attempt); a failure back to the checkpoint; the cutscene (#2622: the view, the body, the HUD and the keys taken and given back after a failure, a match, a skip
+/// and its own end; the pause menu over it); the rewards and the
 /// phone's call. Lost and found: leaving its area ends the attempt (the warning, then the marker back); again, the choice
 /// "forget" on the panel skips the talk for the credits; the chain at its ending, then "Start the story anyway". Night walk waits for
 /// 21:00; the escort, the talk; Drive's ride. Phasing (#2483): the actors this player was sent and drawn on each step (Edith
@@ -68,12 +69,16 @@ public partial class StoryCheck : ChatProbe
             if (talks == 1) held = cue;
             else play?.Invoke(cue);
         };
-        int cuts = 0;   // the first cutscene is left playing, then the attempt fails: back at the checkpoint it plays again
+        int cuts = 0;
+        var film = StoryCutscenePlayer.Instance;
+        var roll = StoryHooks.Cutscene;
+        Expect(film != null && roll != null, "the cutscene player plays the story's cutscenes");
+        if (film == null) { await Finish(0); return; }
         StoryHooks.Cutscene = cue =>
         {
             cuts++;
             GD.Print($"{Log} cutscene cue {((CutsceneStep)cue.Step).Cutscene} ({cuts})");
-            if (cuts > 1) cue.Done();
+            roll?.Invoke(cue);
         };
 
         Expect(Story.On, "the story is on by default");
@@ -128,9 +133,8 @@ public partial class StoryCheck : ChatProbe
         var b = StoryTestChain.B(e0, n0);
         await GoTo(b);
         Expect(await Until(() => cuts == 1 && Q.Active.TryGetValue(StoryTestChain.Arrival, out var s) && s.Step == 2, 5), "at B the cutscene plays");
-        Expect(Story.Fail(Local, "a cutscene interrupted"), "a failure during the cutscene");
-        Expect(await Until(() => cuts == 2, 5), $"back at the checkpoint (B, where the player stands) the cutscene plays again ({cuts})");
-        Expect(await Until(() => Q.Done.ContainsKey(StoryTestChain.Arrival), 5), "the cutscene's end completes Arrival");
+        await Film(film, () => cuts);
+        Expect(await Until(() => Q.Done.ContainsKey(StoryTestChain.Arrival), 5), "the cutscene skipped, Arrival is complete");
         Expect(await Until(() => !Has("story-test-1/heli"), 5), "the mission over, its helicopter is gone");
         Expect(await Until(() => Bank.Instance?.Balance == balance + 20, 5), $"CHF 20 ({balance} -> {Bank.Instance?.Balance})");
         Expect(Q.Titles.Contains("Newcomer"), "the title");
@@ -171,7 +175,11 @@ public partial class StoryCheck : ChatProbe
         Permissions.SetInMatch(false);
         Expect(await StoryTalkDriver.ToQuestion(this) && panel.Line == "Keep the tin?", $"after the match it is asked again ({panel.Line})");
         Expect(panel.PickRow(1), "forget it");
-        Expect(await Until(() => Q.Done.ContainsKey(StoryTestChain.Lost), 5), "C, the choice and the credits complete it");
+        Expect(await Until(() => film.Now == StoryCutscenePlayer.Phase.Playing && film.Screen.CardText == "The end", 15), $"the credits play, their title on the picture ({film.Scene}, {film.Screen.CardText})");
+        Expect(film.On("corinne") == null, "Corinne, whom the credits do not move, is left to the story");
+        if (Windowed && await Until(() => film.At > 1.4, 5)) GD.Print($"{Log} shot {Shot("cut_title")}");
+        Expect(await Until(() => Q.Done.ContainsKey(StoryTestChain.Lost), 10), "C, the choice and the credits, seen to their end, complete it");
+        ExpectBack(film, "seen to its end");
         Expect(Q.Flags.GetValueOrDefault(StoryTestChain.Flag) == "forget", "the choice is the player's flag");
         Expect(talks == talksBefore, "Corinne's talk was skipped (its condition failed)");
         Expect(CountOf(ItemId.Chocolate) >= 1, "the notebook stand-in (a chocolate) is in the pack");
@@ -277,6 +285,90 @@ public partial class StoryCheck : ChatProbe
         Expect(panel.Advance() && panel.Line.StartsWith("Now, ") && !panel.Line.Contains('{'), $"the other branch passed over, the player's name said ({panel.Line})");
         Expect(await StoryTalkDriver.Play(this), "on to the end");
         Expect(!panel.IsOpen && !UiFocus.TextEntryActive, "the panel is gone, the body free");
+    }
+
+    /// <summary>The body, the view, the controls and the HUD are the player's again.</summary>
+    private void ExpectBack(StoryCutscenePlayer film, string after)
+    {
+        var me = Me!;
+        Expect(film.Now == StoryCutscenePlayer.Phase.Idle, $"{after}: the cutscene is over ({film.Now})");
+        Expect(me.Visible && !me.Spared && me.ProcessMode != ProcessModeEnum.Disabled, $"{after}: the body stands there again ({me.Visible}, {me.Spared}, {me.ProcessMode})");
+        Expect(GetViewport().GetCamera3D() == me.Camera, $"{after}: the view is the player's ({GetViewport().GetCamera3D()?.Name})");
+        Expect(film.Screen.HudAway == 0 && !UiFocus.TextEntryActive, $"{after}: so are the HUD and the controls ({film.Screen.HudAway} layers away)");
+        Expect(MouseCapture.Mode == Input.MouseModeEnum.Captured, $"{after}: and the mouse ({MouseCapture.Mode})");
+        Expect(!StoryDialogue.Instance!.IsOpen, $"{after}: no subtitle is left");
+    }
+
+    /// <summary>
+    /// The cutscene at B, offline: what it takes, the keys and the damage it keeps out, a menu and the chat over it, a failure in
+    /// the middle, a match, then again and skipped by a hold.
+    /// </summary>
+    private async Task Film(StoryCutscenePlayer film, Func<int> cuts)
+    {
+        var me = Me!;
+        var where = me.GlobalPosition;
+        Expect(await Until(() => film.Now == StoryCutscenePlayer.Phase.Playing && film.At > 0, 15), $"its place loaded, it plays ({film.Scene}, {film.Now})");
+        Expect(GetViewport().GetCamera3D() == film.Camera && film.Screen.HudAway > 0, $"from its own camera, the HUD off the screen ({film.Screen.HudAway} layers)");
+        Expect(!me.Visible && me.ProcessMode == ProcessModeEnum.Disabled && UiFocus.TextEntryActive, "the body is held and hidden");
+        float health = me.Health;
+        me.TakeDamage(60);
+        Expect(me.Health == health, $"and unhurt meanwhile ({me.Health})");
+        Expect(film.Screen.CardText == "The meadow", $"the place card ({film.Screen.CardText})");
+        var you = film.On(StoryCutscene.You);
+        Expect(you?.GetNodeOrNull<Avatar.SkinnedFigure>("Figure") != null && film.On("edith") != null && film.On("friend1") == null, "a figure of the player and Edith on the stage, no friend when alone");
+        var from = you?.GlobalPosition ?? default;
+        if (Windowed && await Until(() => film.At > 2, 5)) GD.Print($"{Log} shot {Shot("cut_wide")}");
+        Expect(await Until(() => film.At > 2 && you!.GlobalPosition.DistanceTo(from) > 1, 5), $"the player's figure walks ({you?.GlobalPosition.DistanceTo(from):F1} m)");
+        Expect(me.GlobalPosition.DistanceTo(where) < 0.5f, "the body has not moved");
+
+        // the keys stay out of the world; the pause menu and the chat open over it, the film plays on
+        bool kept = Press(Key.T) & Press(Key.F) & Press(Key.Space) & Press(Key.M) & Press(JoyButton.DpadDown);
+        Expect(kept && GameShell.Instance?.Top == null, $"the mode, light, jump and map keys do nothing ({GameShell.Instance?.Top})");
+        Press(JoyButton.Start);
+        Expect(await Until(() => GameShell.Instance?.Top != null, 3), "the pad's Start opens the pause menu over it");
+        double at = film.At;
+        Input.ActionPress(PlayerInput.InteractMount);
+        await Seconds(1.2);
+        Expect(film.Now == StoryCutscenePlayer.Phase.Playing && film.At > at, "under the menu it plays on, and a hold there skips nothing");
+        GameShell.Instance?.Back();
+        Expect(await Until(() => GameShell.Instance?.Top == null, 3), "the menu closed");
+        await Seconds(1);
+        Expect(film.Now == StoryCutscenePlayer.Phase.Playing && UiFocus.TextEntryActive, "the press from before still down skips nothing either");
+        Input.ActionRelease(PlayerInput.InteractMount);
+        Expect(await Until(() => film.Shot == 1 && StoryDialogue.Instance!.SpeakerName == "Edith Zumthurm" && StoryDialogue.Instance.Speech.Placed, 8),
+            $"Edith's line, from her place ({StoryDialogue.Instance!.SpeakerName}: {StoryDialogue.Instance.Line})");
+        if (Windowed && await Until(() => film.At > film.StartShot + 1.5, 5)) GD.Print($"{Log} shot {Shot("cut_line")}");
+
+        // a failure in the middle: everything back at once, then the checkpoint's cutscene again
+        Expect(Story.Fail(Local, "a cutscene interrupted"), "a failure during the cutscene");
+        Expect(await Until(() => !film.Active, 3), "stops it");
+        Expect(me.Visible && !me.Spared && film.Screen.HudAway == 0, "and gives the body and the HUD back");
+        Expect(await Until(() => cuts() == 2 && film.Now == StoryCutscenePlayer.Phase.Playing, 20), $"back at the checkpoint (B, where the player stands) it plays again ({cuts()})");
+
+        // a match begins
+        Svc.InMatch = _ => true;
+        Permissions.SetInMatch(true);
+        Expect(await Until(() => film.Now == StoryCutscenePlayer.Phase.Idle, 5), "a match begins: it closes");
+        ExpectBack(film, "in the match");
+        Svc.InMatch = null;
+        Permissions.SetInMatch(false);
+        Expect(await Until(() => cuts() >= 3 && film.Now == StoryCutscenePlayer.Phase.Playing, 20), $"after the match it plays from its start ({cuts()}, {film.At:F1} s)");
+
+        // skipping: Esc once asks, a hold does it, and the hold's key does nothing in the world after it
+        Expect(await Until(() => film.At > 0.3, 5), "running");
+        string hint = film.Screen.HintText;
+        Expect(hint.Contains("skip"), $"how to skip is on the screen ({hint})");
+        Press(Key.Escape);
+        Expect(await Until(() => film.Screen.HintText.Contains("again"), 2) && film.Now == StoryCutscenePlayer.Phase.Playing && GameShell.Instance?.Top == null,
+            $"Esc once asks for a second one ({film.Screen.HintText})");
+        Input.ActionPress(PlayerInput.InteractMount);
+        await Seconds(0.3);
+        Expect(film.Now == StoryCutscenePlayer.Phase.Playing, "a short press is no skip");
+        Expect(await Until(() => film.Now == StoryCutscenePlayer.Phase.Idle, 3), "held, it is skipped");
+        Expect(Input.IsActionPressed(PlayerInput.InteractMount) && !PlayerInput.Held(PlayerInput.InteractMount), "the key still down does not act on the world");
+        ExpectBack(film, "skipped");
+        Input.ActionRelease(PlayerInput.InteractMount);
+        Expect(me.GlobalPosition.DistanceTo(where) < 1f, "the body is where it was");
     }
 
     /// <summary>Presses and lets go of a key; true when something took the press.</summary>

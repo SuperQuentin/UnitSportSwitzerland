@@ -1,5 +1,7 @@
 using System;
+using UnitSport.Cinema;
 using UnitSport.Items;
+using Key = UnitSport.Cinema.Key;
 
 namespace UnitSport.Adventure.Story;
 
@@ -20,7 +22,7 @@ public static class StoryCatalog
 /// placeholder missions a few tens of metres round a point (the spawn), on the flat or fixture world, that use every part of
 /// the runtime. Not the prologue: never offered to players (only a server or offline client started with the flag adds it).
 /// <list type="number">
-/// <item><b>Arrival</b> at T1: talk to Edith there (scene <c>hello</c>: a question with two branches that sets <c>test.greet</c>), reach B (a checkpoint, 90 s to get there), a cutscene. Pays CHF 20 and a
+/// <item><b>Arrival</b> at T1: talk to Edith there (scene <c>hello</c>: a question with two branches that sets <c>test.greet</c>), reach B (a checkpoint, 90 s to get there), the cutscene <c>test-arrival</c> with her. Pays CHF 20 and a
 /// title. Edith waits at the start; the RUPPEN helicopter circles B from the reach on (a phased prop).</item>
 /// <item><b>Lost and found</b> at T2, in a 120 m area, canton VS: reach C (a checkpoint), decide <c>test.tin</c> (keep or
 /// forget); keep: talk to Corinne; forget: the credits' cutscene. Pays CHF 40 and a notebook. Edith calls after Arrival.
@@ -43,6 +45,8 @@ public static class StoryTestChain
 
     public static AreaTarget T1(double e, double n) => new("story start 1", e + 40, n, 6);
     public static AreaTarget B(double e, double n) => new("story B", e + 40, n + 25, 6);
+    /// <summary>Where Edith stands for the cutscene at B.</summary>
+    public static AreaTarget B2(double e, double n) => new("story B, Edith", e + 44, n + 31, 1);
     public static AreaTarget T2(double e, double n) => new("story start 2", e - 30, n + 30, 6);
     public static AreaTarget Area2(double e, double n) => new("story area 2", e - 30, n + 30, 120);
     public static AreaTarget C(double e, double n) => new("story C", e - 30, n + 70, 6);
@@ -78,6 +82,57 @@ public static class StoryTestChain
             StoryScene.L("sepp", "Listen... Do you hear it? The ice never sleeps.")),
     ];
 
+    /// <summary>
+    /// The chain's cutscenes (#2622), placeholders that use every part of the player: a place card, a wide view that looks at a
+    /// prop, the players' figures, a walk, turns and poses, lines by a cast member and by the player, fades, a title.
+    /// </summary>
+    public static readonly StoryCutscene[] Cutscenes =
+    [
+        new("test-arrival", CutStage.Of("edith"),
+        [
+            new CutShot
+            {
+                Seconds = 3.5, FadeIn = 0.6, Card = "The meadow", CardSub = "A quarter to nine",
+                Keys =
+                [
+                    new Key(0, Pt.Set(9, 5, 13), Pt.Set(0, 1.2f, -1), 28),
+                    new Key(3.5, Pt.Set(5.5f, 2.6f, 8.5f), Pt.Set(0, 1.2f, -1), 32),
+                ],
+                Acts = [CutAct.Walk(0, StoryCutscene.You, 0, -1.6f, 1.3f), CutAct.Walk(0.4, "friend1", 1.1f, -1.9f, 1.3f)],
+            },
+            new CutShot
+            {
+                Keys = [new Key(0, Pt.On(StoryCutscene.You, 0.55f, 1.62f, 0.85f), Pt.On("edith", 0, 1.5f), 50)],
+                Shake = 0.25f,
+                Lines = [new CutLine("edith", "There. That's the whole valley, {player}.")],
+                Acts = [CutAct.Face(0, StoryCutscene.You, "edith"), CutAct.Face(0, "friend1", "edith"), CutAct.Pose(0.6, "edith", CutPose.Show)],
+            },
+            new CutShot
+            {
+                FadeOut = 0.6,
+                Keys =
+                [
+                    new Key(0, Pt.On("edith", -0.6f, 1.6f, 0.9f), Pt.On(StoryCutscene.You, 0, 1.5f), 45),
+                    new Key(4, Pt.On("edith", -0.9f, 1.65f, 1.5f), Pt.On(StoryCutscene.You, 0, 1.5f), 45),
+                ],
+                Smooth = 0.2f,
+                Lines = [new CutLine(StoryCutscene.You, "And that helicopter?")],
+                Acts = [CutAct.Pose(0, "edith", CutPose.Stand), CutAct.Pose(0.4, StoryCutscene.You, CutPose.Look)],
+            },
+        ])
+        {
+            Marks = [new CutMark("edith", 0, 0), new CutMark(StoryCutscene.You, 1.2f, -6, 180), new CutMark("friend1", 2.4f, -6.4f, 180)],
+        },
+        new("test-credits", CutStage.Of("corinne"),
+        [
+            new CutShot
+            {
+                Seconds = 3, FadeIn = 0.6, FadeOut = 0.6, Card = "The end", CardSub = "of the test", CardTitle = true,
+                Keys = [new Key(0, Pt.Set(12, 8, 16), Pt.Set(0, 2, 0), 28), new Key(3, Pt.Set(14, 11, 20), Pt.Set(0, 3, 0), 28)],
+            },
+        ]),
+    ];
+
     public static StoryChain Make(double e, double n) => new(Id, "Story test",
         StoryChain.M(Arrival, "Arrival", "Edith waits at the first marker. Then walk to B.", Id, "the spawn", T1(e, n),
             [
@@ -92,6 +147,8 @@ public static class StoryTestChain
                 [
                     new StoryActor("edith", "edith", T1(e, n), StoryActor.WaitingAtStart, 0) { Heading = 180 },
                     new StoryActor("heli", "ruppen-heli", B(e, n), 1, 2),
+                    // she has walked over for the cutscene: a cutscene's people are actors on its step
+                    new StoryActor("edith-b", "edith", B2(e, n), 2, 2) { Heading = 200 },
                 ],
             }),
         StoryChain.M(Lost, "Lost and found", "A tin at C. Keep it, or forget it.", Id, "the meadow", T2(e, n),

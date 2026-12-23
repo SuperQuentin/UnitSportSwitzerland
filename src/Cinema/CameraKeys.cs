@@ -62,6 +62,12 @@ public sealed record Pt
     public static Pt On(int actor, float right = 0f, float up = 1f, float back = 0f) =>
         new() { Actor = actor, Offset = new Vector3(right, up, back) };
 
+    /// <summary>In the frame of someone known by name (a story cutscene's cast: <c>edith</c>, <c>you</c>): metres to their right, above their feet, behind them.</summary>
+    public static Pt On(string who, float right = 0f, float up = 1f, float back = 0f) =>
+        new() { Who = who, Offset = new Vector3(right, up, back) };
+
+    public string? Who { get; private init; }
+
     /// <summary>
     /// On the shot's road <paramref name="route"/>, <paramref name="arc"/> m along it (counted like
     /// <c>Trailer.Cast.Arc</c>), <paramref name="right"/> m to the right of its way, <paramref name="up"/> m
@@ -89,7 +95,7 @@ public sealed record Pt
     /// <summary>A direction's bearing less <paramref name="degrees"/> (a script's grid bearing turned to true north, #1504); others as they are.</summary>
     public Pt TurnedBy(float degrees) => IsDirection ? this with { Bearing = Bearing - degrees } : this;
 
-    /// <summary>A point of the shot's set (<c>Trailer.Shot.Set</c>), in its own metres (the dormitory's: see <c>DormSet</c>).</summary>
+    /// <summary>A point of the shot's set (<c>Trailer.Shot.Set</c>), in its own metres (the dormitory's: see <c>DormSet</c>); of a story cutscene's stage: metres right, up, back.</summary>
     public static Pt Set(float x, float y, float z) => new() { InSet = new Vector3(x, y, z) };
 
     public Vector3? InSet { get; private init; }

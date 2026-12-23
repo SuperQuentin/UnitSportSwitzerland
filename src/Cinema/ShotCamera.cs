@@ -20,6 +20,9 @@ public sealed class ShotCamera
     /// <summary>An actor's first-person eye and the way its body faces, or null when it rides nothing.</summary>
     public Func<int, (Vector3 Eye, Vector3 Ahead)?> Seat { get; init; } = _ => null;
 
+    /// <summary>The same as <see cref="Actor"/> for someone known by name (<see cref="Pt.Who"/>).</summary>
+    public Func<string, (Vector3 At, Vector3 Ahead)?> Named { get; init; } = _ => null;
+
     /// <summary>A point on a shot's road: (route, arc, right, up), or null while it is not built.</summary>
     public Func<string, Vector3, Vector3?> Road { get; init; } = (_, _) => null;
     /// <summary>A point of the shot's set, in world space (<see cref="Pt.Set"/>); null with no set.</summary>
@@ -120,7 +123,7 @@ public sealed class ShotCamera
         if (p.World is { } spot) return Place(spot);
         if (p.Route is { } route) return Road(route, p.Offset);
         if (p.Seat) return Seat(p.Actor) is { } seat ? seat.Eye + seat.Ahead * p.Offset.Z + Vector3.Up * p.Offset.Y : null;
-        if (Actor(p.Actor) is not { } frame) return null;
+        if ((p.Who is { } who ? Named(who) : Actor(p.Actor)) is not { } frame) return null;
         var right = frame.Ahead.Cross(Vector3.Up).Normalized();
         return frame.At + right * p.Offset.X + Vector3.Up * p.Offset.Y - frame.Ahead * p.Offset.Z;
     }

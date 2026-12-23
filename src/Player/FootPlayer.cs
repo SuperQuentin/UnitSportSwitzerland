@@ -677,6 +677,18 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     /// <summary>The figure the body on screen was built from (a probe checks the owner's own body follows the Character menu).</summary>
     public int DrawnAppearance => _visualAppearance;
 
+    /// <summary>This player's look as a figure of its own (a story cutscene's, #2622): the clothes, the hat, the suit it wears now.</summary>
+    public Avatar.FigureLook StageLook
+    {
+        get
+        {
+            int rider = RiderIndex();
+            if (AppearanceBits != 0) Avatar.Appearance.Register(rider, AppearanceBits);
+            if (FursuitKey.Length != 0) Avatar.FursuitRegistry.Register(rider, FursuitKey);
+            return new(FigurePalette(rider), Hat: Hat);
+        }
+    }
+
     /// <summary>The figure's colours with what it wears: the jersey of whoever owns it, the clothes it has on.</summary>
     private Avatar.HumanPalette FigurePalette(int rider) => Avatar.HumanPalette.ForRider(rider) with { Outfit = new(OutfitBits) };
 
@@ -2018,7 +2030,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
 
         // someone in another building (or out while we are in) is not here: hidden, and their
         // last replicated position must not stand in a doorway as an invisible wall
-        bool here = !Stowed && Interiors.InteriorManager.Instance?.SameSpaceAsLocal(GetMultiplayerAuthority()) != false;
+        bool here = !Stowed && !OffStage && Interiors.InteriorManager.Instance?.SameSpaceAsLocal(GetMultiplayerAuthority()) != false;
         if (Visible != here)
         {
             Visible = here;
@@ -3554,8 +3566,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     public void TakeDamage(float amount, long attacker, DamageCause cause)
     {
         if (amount <= 0 || _deadTimer > 0) return;
-        // creative mode (#1002): nothing hurts
-        if (_creative) return;
+        // creative mode (#1002): nothing hurts; nor in a story cutscene (#2622)
+        if (_creative || Spared) return;
         if (Downed)
         {
             HurtDowned(amount, attacker, cause);
@@ -3623,6 +3635,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     /// </summary>
     public void ShotHit(float damage, long attacker = 0)
     {
+        if (Spared) return;
         if (_ride is { IsVehicle: true })
         {
             VehicleHealth -= damage;
