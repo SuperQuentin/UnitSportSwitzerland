@@ -1025,8 +1025,11 @@ bool lowland_barn(float place, float u) {
 
 // A farmhouse barn's big door by the dwelling, on a long wall (its barn place a split, not a whole run): x the door's
 // shape across (0 outside, else 1), y its timber's u. A Vaud barn's door is arched in a stone surround, a Bernese one's square.
-vec2 lowland_door(int reg, float place, float u, float y) {
+// A split on a half metre marks a wall with too little barn for the door (VillageHouses.Frame, #2569): none there, so it never
+// runs past the wall's corner. storey_h: a Vaud or Bernese door's head stays within 0.4 m over the first floor (#2569).
+vec2 lowland_door_h(int reg, float place, float u, float y, float storey_h) {
     if (place > 998.5 || (place > 498.5 && place < 499.5) || place <= 0.0) return vec2(0.0);
+    if (abs(fract(place) - 0.5) < 0.25) return vec2(0.0);
     float s = place < 498.5 ? place : place - 500.0;
     float near_ = place < 498.5 ? u - s : s - u;   // metres into the barn from the split
     // an Engadin gate (#2533): a full round arch right by the house, its springing at 2.2 m
@@ -1035,7 +1038,8 @@ vec2 lowland_door(int reg, float place, float u, float y) {
     float rim = reg == 16 ? 0.35 : 0.25;
     if (abs(x) > half_w + rim) return vec2(0.0);
     float arch = sqrt(max(half_w * half_w - x * x, 0.0));
-    float top = reg == 7 ? 2.6 + arch * 0.9 : reg == 16 ? 2.2 + arch : 3.8;
+    float head = reg == 16 ? 99.0 : storey_h + 0.4;   // the door's highest, m
+    float top = reg == 7 ? min(2.6, head - 0.9 * half_w) + arch * 0.9 : reg == 16 ? 2.2 + arch : min(3.8, head);
     if (reg == 16) {
         float r = length(vec2(x, max(y - 2.2, 0.0)));
         if (y > 2.2 ? r > half_w + rim : abs(x) > half_w + rim) return vec2(0.0);
@@ -1045,6 +1049,10 @@ vec2 lowland_door(int reg, float place, float u, float y) {
     if (y > top + 0.25) return vec2(0.0);
     bool inside = abs(x) < half_w && y < top;
     return vec2(inside ? 1.0 : (reg == 7 ? 0.5 : 0.0), near_);
+}
+
+vec2 lowland_door(int reg, float place, float u, float y) {
+    return lowland_door_h(reg, place, u, y, 99.0);
 }
 
 // sgraffito (#2533): the grey under-render scratched through the white lime, a pattern a unit across at p
@@ -1132,7 +1140,7 @@ vec3 lowland_wall(int reg, vec3 col, bool barn, float place, float u, float y, f
     vec3 wood = reg == 8 ? col * 0.92 : vec3(0.46, 0.37, 0.28);
     vec3 masonry = reg == 8 ? white : col * 0.95;
     vec3 c = y < (reg == 8 ? 1.0 : 2.8) ? masonry : barn_boards(wood, u, y, px);
-    vec2 door = lowland_door(reg, place, u, y);
+    vec2 door = lowland_door_h(reg, place, u, y, storey_h);
     if (door.x > 0.75) {
         c = barn_boards(reg == 8 ? col * 0.7 : vec3(0.30, 0.22, 0.15), door.y, y, px);
     } else if (door.x > 0.25) {
