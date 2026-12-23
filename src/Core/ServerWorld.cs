@@ -226,6 +226,7 @@ public partial class ServerWorld : Node3D, IOriginContainer
         // the airports' terminals (#2579), solid round its bots: players' proxies touch nothing here
         if (Systems.On(Systems.Airports) && _earth is { } airportEarth)
             AddChild(new Airports.Terminal.AirportTerminals(Ground, origin, BotsIn(origin), solidOnly: true, changed: airportEarth.Redress));
+        if (Systems.On(Systems.Airports) && _earth != null) AddChild(new Airports.Landside.AirportLandside(Ground, origin, drawn: false));   // the ways its bots walk to them (#2633)
         // the server's traffic round its regions' players and bots (#2062 P2; opt-in until it is sent, P3): on leaves only
         // without --servertraffic, rules only: the junctions' rules round its bots at the wheel, nothing sent (#2248)
         if (_earth is { } trafficEarth)

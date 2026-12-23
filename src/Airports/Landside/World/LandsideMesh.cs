@@ -1,0 +1,222 @@
+using Godot;
+using UnitSport.Core;
+using UnitSport.Terrain;
+using UnitSport.Terrain.Format;
+
+namespace UnitSport.Airports.Landside;
+
+/// <summary>What the signs of an airport's street side look like in a country (#2633), and the words on them.</summary>
+public sealed record LandsideLook(Color Panel, Color Ink, Color Arrow, Color Zebra, Color Bay, StreetLanguage Language, bool SwissKerb)
+{
+    /// <summary>
+    /// The colours the signs in the terminal have in that country (#2608): dark panels with white words in Switzerland, yellow with
+    /// black in Ontario. Paint: Swiss crossings and stopping places are yellow (SSV Art. 77, 79), Ontario's white (OTM Book 11).
+    /// </summary>
+    public static LandsideLook Of(RulesProfile rules, StreetLanguage language) => rules.Id == RulesProfileId.Ontario
+        ? new(new(0.97f, 0.76f, 0.10f), new(0.07f, 0.07f, 0.08f), new(0.07f, 0.07f, 0.08f), new(0.93f, 0.93f, 0.92f), new(0.93f, 0.93f, 0.92f), language, false)
+        : new(new(0.10f, 0.115f, 0.135f), new(0.96f, 0.96f, 0.95f), new(1f, 0.80f, 0.12f), new(0.96f, 0.76f, 0.10f), new(0.96f, 0.76f, 0.10f), language, true);
+
+    /// <summary>A place's name on a sign.</summary>
+    public string Word(AccessPlace? place) => place switch
+    {
+        null => "Terminal",
+        { Label.Length: > 0, Kind: AccessPlaceKind.CarPark } => place.Label,
+        { Kind: AccessPlaceKind.CarPark } => "P",
+        { Kind: AccessPlaceKind.Bus } => place.Label.Length > 0 ? $"Bus {place.Label}" : "Bus",
+        { Kind: AccessPlaceKind.Tram } => Language == StreetLanguage.English ? "Streetcar" : "Tram",
+        { Kind: AccessPlaceKind.TaxiRank } => "Taxi",
+        _ => Language switch { StreetLanguage.German => "Bahnhof", StreetLanguage.French => "Gare", StreetLanguage.Italian => "Stazione", _ => "Station" },
+    };
+
+    /// <summary>What is written at a stretch of the kerb: on its post and on the road.</summary>
+    public string Word(KerbUse use) => use switch { KerbUse.Taxi => "TAXI", KerbUse.Bus => "BUS", _ => SwissKerb ? "K+R" : "DROP-OFF" };
+}
+
+/// <summary>
+/// The low-poly pieces of an airport's street side: fingerposts whose blades point the way, the kerb's plates, and paint and paving
+/// as flat quads. Each mesh is built once. Lit, vertex coloured, one shared material (<see cref="StopFurniture.BodyMaterial"/>).
+/// </summary>
+public static class LandsideMesh
+{
+    /// <summary>The lowest blade's lower edge (over a head), a blade's height, thickness, and the step from one to the next, metres.</summary>
+    public const float Lowest = 2.3f, Blade = 0.24f, Thick = 0.03f, StepUp = 0.27f;
+    private const float PoleSide = 0.08f, Tip = 0.16f, Letter = 0.066f, LetterScale = 1.35f;
+    private static readonly Color Pole = new(0.42f, 0.44f, 0.46f), Edge = new(0.30f, 0.31f, 0.33f);
+
+    /// <summary>One blade: what it says and the way it points, as an angle about the post (0 along +X, turning to -Z).</summary>
+    public readonly record struct Finger(string Text, float Turn, bool Plane);
+
+    /// <summary>Triangles under construction.</summary>
+    public sealed class Build
+    {
+        private readonly List<Vector3> _at = [], _normals = [];
+        private readonly List<Color> _colours = [];
+
+        /// <summary>A flat convex polygon seen from the side of <paramref name="normal"/>.</summary>
+        public void Polygon(ReadOnlySpan<Vector3> p, Vector3 normal, Color c)
+        {
+            c = c.SrgbToLinear();
+            for (int i = 1; i + 1 < p.Length; i++)
+            {
+                // (Godot's front is clockwise)
+                bool turned = (p[i] - p[0]).Cross(p[i + 1] - p[0]).Dot(normal) > 0;
+                _at.Add(p[0]); _at.Add(turned ? p[i + 1] : p[i]); _at.Add(turned ? p[i] : p[i + 1]);
+                for (int k = 0; k < 3; k++) { _normals.Add(normal); _colours.Add(c); }
+            }
+        }
+
+        /// <summary>A convex outline in the plane of two axes, given a thickness.</summary>
+        public void Slab(ReadOnlySpan<Vector2> outline, Vector3 at, Vector3 x, Vector3 y, float thick, Color face, Color edge)
+        {
+            var z = x.Cross(y).Normalized();
+            Span<Vector3> front = stackalloc Vector3[outline.Length], back = stackalloc Vector3[outline.Length];
+            var middle = Vector3.Zero;
+            for (int i = 0; i < outline.Length; i++)
+            {
+                front[i] = at + x * outline[i].X + y * outline[i].Y + z * (thick / 2);
+                back[i] = front[i] - z * thick;
+                middle += (front[i] + back[i]) / (2 * outline.Length);
+            }
+            Polygon(front, z, face);
+            Polygon(back, -z, face);
+            for (int i = 0; i < outline.Length; i++)
+            {
+                int j = (i + 1) % outline.Length;
+                var n = (front[j] - front[i]).Cross(z).Normalized();
+                if (n.Dot((front[i] + back[j]) / 2 - middle) < 0) n = -n;
+                Polygon([front[i], front[j], back[j], back[i]], n, edge);
+            }
+        }
+
+        public void Box(Vector3 middle, Vector3 size, Color c)
+        {
+            Vector2[] ring = [new(-size.X / 2, -size.Y / 2), new(size.X / 2, -size.Y / 2), new(size.X / 2, size.Y / 2), new(-size.X / 2, size.Y / 2)];
+            Slab(ring, middle, Vector3.Right, Vector3.Up, size.Z, c, c);
+        }
+
+        public bool Empty => _at.Count == 0;
+
+        public ArrayMesh Mesh()
+        {
+            ShowcaseTrace.Mark();
+            var arrays = new Godot.Collections.Array();
+            arrays.Resize((int)Godot.Mesh.ArrayType.Max);
+            arrays[(int)Godot.Mesh.ArrayType.Vertex] = _at.ToArray();
+            arrays[(int)Godot.Mesh.ArrayType.Normal] = _normals.ToArray();
+            arrays[(int)Godot.Mesh.ArrayType.Color] = _colours.ToArray();
+            var mesh = new ArrayMesh();
+            mesh.AddSurfaceFromArrays(Godot.Mesh.PrimitiveType.Triangles, arrays);
+            return mesh;
+        }
+
+        public MeshInstance3D Node(string name) => new() { Name = name, Mesh = Mesh(), MaterialOverride = StopFurniture.BodyMaterial };
+    }
+
+    /// <summary>
+    /// The aircraft of the signs (SSV 5.50 "Flugplatz"), climbing to the upper right as on the Swiss sign, in convex pieces, one
+    /// metre high in its own square.
+    /// </summary>
+    public static readonly Vector2[][] Plane =
+    [
+        [new(-0.055f, -0.42f), new(0.055f, -0.42f), new(0.065f, 0.36f), new(0.03f, 0.47f), new(-0.03f, 0.47f), new(-0.065f, 0.36f)],
+        [new(-0.46f, -0.13f), new(-0.05f, 0.03f), new(-0.05f, 0.19f), new(-0.46f, -0.04f)],
+        [new(0.46f, -0.13f), new(0.05f, 0.03f), new(0.05f, 0.19f), new(0.46f, -0.04f)],
+        [new(-0.18f, -0.46f), new(-0.04f, -0.38f), new(-0.04f, -0.27f), new(-0.18f, -0.39f)],
+        [new(0.18f, -0.46f), new(0.04f, -0.38f), new(0.04f, -0.27f), new(0.18f, -0.39f)],
+    ];
+
+    /// <summary>The aircraft on a face: its size, and turned so many radians to the right from straight up.</summary>
+    public static void DrawPlane(Build b, Vector3 at, Vector3 right, Vector3 up, float size, float turn, Color c)
+    {
+        var (s, k) = MathF.SinCos(turn);
+        foreach (var piece in Plane)
+        {
+            var p = new Vector3[piece.Length];
+            for (int i = 0; i < p.Length; i++)
+                p[i] = at + right * ((piece[i].X * k + piece[i].Y * s) * size) + up * ((piece[i].Y * k - piece[i].X * s) * size);
+            b.Polygon(p, right.Cross(up).Normalized(), c);
+        }
+    }
+
+    public static float LengthOf(Finger f) => 0.30f + f.Text.Length * Letter * LetterScale + (f.Plane ? 0.24f : 0) + Tip;
+
+    /// <summary>The height of a post with so many fingers.</summary>
+    public static float HeightOf(int fingers) => Lowest + fingers * StepUp;
+
+    /// <summary>A post with its blades, the first the highest, readable from both sides; its foot at the origin.</summary>
+    public static Node3D Fingerpost(IReadOnlyList<Finger> fingers, LandsideLook look)
+    {
+        var root = new Node3D { Name = "Fingerpost" };
+        var b = new Build();
+        float top = HeightOf(fingers.Count);
+        b.Box(new(0, (top + 0.05f - 0.5f) / 2, 0), new(PoleSide, top + 0.05f + 0.5f, PoleSide), Pole);
+        for (int i = 0; i < fingers.Count; i++)
+        {
+            var f = fingers[i];
+            float y = top - i * StepUp - Blade / 2, length = LengthOf(f), from = PoleSide / 2;
+            var along = new Vector3(MathF.Cos(f.Turn), 0, -MathF.Sin(f.Turn));
+            var side = along.Cross(Vector3.Up);
+            var at = Vector3.Up * y;
+            float h = Blade / 2, end = from + length;
+            b.Slab([new(from, -h), new(end - Tip, -h), new(end, 0), new(end - Tip, h), new(from, h)], at, along, Vector3.Up, Thick, look.Panel, look.Panel);
+            foreach (int face in (ReadOnlySpan<int>)[1, -1])
+            {
+                var (n, right) = (side * face, along * face);
+                // the arrow's head, in its own colour
+                var proud = at + n * (Thick / 2 + 0.006f);
+                b.Polygon([proud + along * (end - Tip - 0.05f) + Vector3.Up * (h * 0.55f), proud + along * (end - 0.05f), proud + along * (end - Tip - 0.05f) - Vector3.Up * (h * 0.55f)], n, look.Arrow);
+                float text = from + 0.06f, room = length - Tip - 0.12f;
+                if (f.Plane) { DrawPlane(b, proud + along * (text + 0.12f), right, Vector3.Up, 0.19f, MathF.PI / 4, look.Ink); text += 0.24f; room -= 0.24f; }
+                root.AddChild(Words(f.Text, at + n * (Thick / 2 + 0.008f) + along * (text + room / 2), n, room + 0.1f, look.Ink, LetterScale));
+            }
+        }
+        root.AddChild(b.Node("Post"));
+        return root;
+    }
+
+    /// <summary>A kerb's post: a plate over a head, its face to +Z (who drives up), its foot at the origin.</summary>
+    public static Node3D KerbPost(KerbUse use, LandsideLook look)
+    {
+        // a bus stop is the street's own pole
+        if (use == KerbUse.Bus) return StopFurniture.Node(StopPiece.BusPole);
+        var root = new Node3D { Name = $"Kerb{use}" };
+        var b = new Build();
+        string word = look.Word(use);
+        float w = Math.Max(0.6f, word.Length * 0.115f + 0.16f), h = 0.5f, y = 2.3f + h / 2;
+        b.Box(new(0, (y + h / 2 - 0.5f) / 2, -0.04f), new(PoleSide, y + h / 2 + 0.5f, PoleSide), Pole);
+        var (plate, ink) = use == KerbUse.Taxi ? (new Color(0.98f, 0.80f, 0.08f), new Color(0.07f, 0.07f, 0.08f)) : (new Color(0.05f, 0.28f, 0.62f), new Color(0.97f, 0.97f, 0.97f));
+        b.Box(new(0, y, 0.02f), new(w, h, 0.03f), Edge);
+        b.Polygon([new(-w / 2 + 0.02f, y - h / 2 + 0.02f, 0.041f), new(w / 2 - 0.02f, y - h / 2 + 0.02f, 0.041f), new(w / 2 - 0.02f, y + h / 2 - 0.02f, 0.041f), new(-w / 2 + 0.02f, y + h / 2 - 0.02f, 0.041f)], Vector3.Back, plate);
+        root.AddChild(b.Node("Post"));
+        root.AddChild(Words(word, new(0, y, 0.046f), Vector3.Back, w, ink, 2.2f));
+        return root;
+    }
+
+    /// <summary>Letters on a face, seen from its front.</summary>
+    public static Label3D Words(string text, Vector3 at, Vector3 front, float width, Color ink, float scale)
+    {
+        var label = RoadSignBuilder.Make(new RoadSignBuilder.Label(at, front, text, width, ink, scale));
+        (label.VisibilityRangeEnd, label.AutowrapMode) = (90, TextServer.AutowrapMode.Off);
+        return label;
+    }
+
+    /// <summary>Letters painted on the road for who drives along <paramref name="ahead"/>.</summary>
+    public static Label3D OnRoad(string text, Vector3 at, Vector3 ahead, Color ink)
+    {
+        var label = Words(text, at, Vector3.Up, 6, ink, 9);
+        label.Transform = new Transform3D(new Basis(ahead.Cross(Vector3.Up).Normalized(), ahead.Normalized() * 1.6f, Vector3.Up), at);
+        label.VisibilityRangeEnd = 120;
+        return label;
+    }
+
+    [Showcase("World", "Airport kerb and walks")]
+    public static IEnumerable<(string Name, Func<Node3D> Make)> Showcase()
+    {
+        foreach (var (country, look) in new[] { ("Swiss", LandsideLook.Of(RulesProfile.Switzerland, StreetLanguage.German)), ("Ontario", LandsideLook.Of(RulesProfile.Ontario, StreetLanguage.English)) })
+        {
+            yield return ($"Fingerpost, {country}", () => Fingerpost([new($"{look.Word((AccessPlace?)null)} 4 min", 0.3f, true), new("P1 3 min", 2.6f, false), new($"{look.Word(new AccessPlace("", AccessPlaceKind.Station, "", default, default))} 6 min", -2.2f, false)], look));
+            yield return ($"Drop-off post, {country}", () => KerbPost(KerbUse.DropOff, look));
+        }
+        yield return ("Taxi post", () => KerbPost(KerbUse.Taxi, LandsideLook.Of(RulesProfile.Switzerland, StreetLanguage.German)));
+    }
+}
