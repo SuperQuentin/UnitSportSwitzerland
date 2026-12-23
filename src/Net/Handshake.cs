@@ -166,7 +166,9 @@ public partial class Handshake : Node
     /// 114 (#2622): World/Story's cutscene RPCs (RequestCutReady; CutGo): a player has a cutscene loaded, and when it starts for everyone in the attempt.
     /// 115 (#2606): World/AirTraffic (AirportsAre: the airports and their stands; Here, Gone: aircraft and airlines; Move, Stand: where they are), its bodies veh_air_*.
     /// 116 (#2552): World/ConcertService State's mix is a Vector3 (voice, music, the crowd's emoji level), and CueKind.Emoji.
-    public const int Protocol = 116;
+    /// 117 (#2639): World/Story's old photos (RequestRephoto; TellRephoto): a shot of the story's old photo to the server, and its verdict.
+    /// 118 (#2637): World/AirTraffic's cards say the type and the airline's colours, no longer a size; bodies of RideKind 207-209, veh_air_*_<airline>.
+    public const int Protocol = 118;
 
     /// <summary>How long either side waits for the other's half of the check.</summary>
     public const double WaitSeconds = 10;

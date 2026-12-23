@@ -23,6 +23,9 @@ public static class VillageBuilder
     /// <summary>The plot edges along village streets (#2461), off for a before/after (<c>--noplotedges</c>).</summary>
     public static bool PlotEdges = !Core.CmdArgs.Has("--noplotedges");
 
+    /// <summary>Every door's way to its street, forecourts and plot edges closed to their house (#2570), off for a before/after (<c>--nodoorways</c>).</summary>
+    public static bool DoorWays = !Core.CmdArgs.Has("--nodoorways");
+
     /// <param name="doors">The tile's doors as the chunk build computed them (<c>BuildingFootprint.ComputeDoors</c>, every building's
     /// main door first): the plan takes each house's main door from here and its box from <c>BuildingTypes</c>, so nothing is
     /// worked out twice.</param>
@@ -35,10 +38,18 @@ public static class VillageBuilder
         // one mesh per cell, so each is drawn by its own distance (a whole tile's box middle is up to 700 m off a piece)
         var cells = new VillagePieces.Geo[Cells * Cells];
         var faces = new VillagePieces.Geo { Mesh = false, Collision = collision };
+        // paths, forecourts and door steps are drawn on the ground as it is drawn (#2570: the tile's heights with the road blend at
+        // the mesh's clearance, lower than the walked ground beside a street); their collision does not read it
+        Func<Vector2, float>? Ground = null;
+        if (mesh && DoorWays)
+        {
+            var drawn = new FloorLift.Walk(grid, roads != null ? TerrainMeshBuilder.ComputeRoadBlend(roads) : null, TerrainMeshBuilder.VisualBlendClearance);
+            Ground = p => drawn.Surface(p.X, p.Y);
+        }
         foreach (var it in items)
         {
             int cx = Math.Clamp((int)(it.At.X / CellM), 0, Cells - 1), cz = Math.Clamp((int)(it.At.Y / CellM), 0, Cells - 1);
-            if (mesh) VillagePieces.Emit(cells[cz * Cells + cx] ??= new VillagePieces.Geo { Collision = false }, it, canton);
+            if (mesh) VillagePieces.Emit(cells[cz * Cells + cx] ??= new VillagePieces.Geo { Collision = false, Ground = Ground }, it, canton);
             if (collision) VillagePieces.Emit(faces, it, canton);
         }
         PierMeshBuilder.MeshData?[]? data = null;
@@ -107,7 +118,7 @@ public static class VillageBuilder
         var edgeDoors = farmsOnly ? [] : doors.Where(d => d.Width > 0).Select(d => new EdgeDoor(d.Index, new Vector2(d.Position.X, d.Position.Z),
             new Vector2(d.Outward.X, d.Outward.Z), d.Position.Y, d.Width, d.Vehicle, d.Slot == 0, d.Link.Kind != LinkKind.None)).ToList();
         return VillagePlan.Plan(new VillagePlan.VillageInput(id, tile, plots, roads, Ground, canton, region)
-            { FarmsOnly = farmsOnly, Fronts = fronts, Overhead = Overhead, Doors = edgeDoors, Edges = PlotEdges,
+            { FarmsOnly = farmsOnly, Fronts = fronts, Overhead = Overhead, Doors = edgeDoors, Edges = PlotEdges, DoorWays = DoorWays,
                 Shapes = boxes.Select(b => b is { } x ? (x.Center, x.AxisU, x.Width, x.Depth) : ((Vector2, Vector2, float, float)?)null).ToList() });
     }
 

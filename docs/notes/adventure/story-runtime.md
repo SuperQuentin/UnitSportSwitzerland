@@ -74,7 +74,7 @@ The story's step kinds (all `Plan = "story"`):
   `StoryService.EscortWith(peer, cast, area)`: the server walks the cast member after the host and counts it inside the area (`story-cast`).
 - **The phone (piece 7)**: `StoryHooks.Call` gets the `StoryCall` (cast, line) after a mission when the next one has one;
   today it toasts.
-- **Rephotography (step 5)** is a new step kind in its own file, like the ones above (an event, `Matches`, `Plan = "story"`).
+- **Rephotography (step 5, built: `rephotography`)**: `RephotoStep(photo)`, its event `Rephotographed`.
 
 ## Flags
 

@@ -39,7 +39,9 @@ public partial class TrafficProbe
             + $"unmarked crossed {_traffic.WalkerGapCrossings}, waits for a gap {_traffic.WalkerGapWaits}; "
             + $"unlit stages over tram tracks crossed {_traffic.WalkerTramGapCrossings}, waits for the trams {_traffic.WalkerTramWaits}, "
             + $"stepped on with a tram within its braking distance {_traffic.WalkerTramCloseSteps} (#1176); "
-            + $"cars stood at a turn for walkers {_carsForWalkers:F0} s";
+            + $"cars stood at a turn for walkers {_carsForWalkers:F0} s; "
+            + $"village lanes (#2620): {_traffic.LaneWalkersLive()} on them, cars moved over to pass {_traffic.LaneWalkPasses}, stood aside {_traffic.LaneWalkAsides}, "
+            + $"cars waited {_traffic.LaneWalkWaitSeconds:F0} s (longest {_traffic.LaneWalkLongestWait:F1} s), beside one under 0.15 m {_traffic.LaneWalkCloseSeconds:F1} s";
     }
 
     partial void WalkersReport(ref string? failure)
@@ -50,5 +52,10 @@ public partial class TrafficProbe
             failure = $"{_traffic.WalkerRedStarts} walkers stepped onto a lit crossing at red";
         if (failure is null && _traffic.WalkerTramCloseSteps > 0)
             failure = $"{_traffic.WalkerTramCloseSteps} walkers stepped onto an unlit stage over tram tracks with a tram within its braking distance";
+        // (#2620) no car stays behind a lane walker, none brushes one
+        if (failure is null && _traffic.LaneWalkLongestWait > 20f)
+            failure = $"a car waited {_traffic.LaneWalkLongestWait:F0} s behind a walker on a village lane";
+        if (failure is null && _traffic.LaneWalkCloseSeconds > 2f)
+            failure = $"cars were beside walkers on a village lane with under 0.15 m between them for {_traffic.LaneWalkCloseSeconds:F1} s";
     }
 }

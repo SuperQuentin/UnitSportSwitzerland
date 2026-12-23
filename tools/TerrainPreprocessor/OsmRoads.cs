@@ -758,10 +758,18 @@ public static partial class OsmRoads
         var (lat0, lon0) = plane.ToLatLon(-50, -150);
         // two dual carriageways crossing (#2472), 14 m apart each way, sharing the four nodes where the carriageways cross
         var dualTags = (string name) => T("highway", "secondary", "oneway", "yes", "lanes", "2", "name", name);
-        Way(15, dualTags("Wonder"), (710, 800, 993), (701, 993, 993), (702, 1007, 993), (711, 1200, 993));
-        Way(16, dualTags("Wonder"), (712, 1200, 1007), (704, 1007, 1007), (703, 993, 1007), (713, 800, 1007));
+        Way(15, dualTags("Wonder"), (710, 800, 993), (752, 850, 993), (753, 855, 993), (750, 900, 993), (701, 993, 993), (702, 1007, 993), (740, 1030, 993), (711, 1200, 993));
+        Way(16, dualTags("Wonder"), (712, 1200, 1007), (704, 1007, 1007), (703, 993, 1007), (751, 906, 1007), (713, 800, 1007));
         Way(17, dualTags("South"), (720, 993, 800), (701, 993, 993), (703, 993, 1007), (721, 993, 1200));
-        Way(18, dualTags("South"), (722, 1007, 1200), (704, 1007, 1007), (702, 1007, 993), (723, 1007, 800));
+        Way(18, dualTags("South"), (722, 1007, 1200), (730, 1007, 1100), (704, 1007, 1007), (702, 1007, 993), (723, 1007, 800));
+        // (#2629) a left turn from South's southbound carriageway into Wonder's eastbound one, mapped as its own links in South's median
+        // (London's Wellington Rd at Exeter Rd), with a crossing on it: part of South, its crossing on South's middle
+        var innerTurn = Way(23, T("highway", "secondary_link", "oneway", "yes"), (730, 1007, 1100), (731, 1004, 1080), (732, 1003, 1040), (736, 1003, 1020), (704, 1007, 1007));
+        var innerOn = Way(24, T("highway", "secondary_link", "oneway", "yes"), (704, 1007, 1007), (737, 1010, 999), (740, 1030, 993));
+        var innerCrossing = new OsmNodes.Point(736, 1003, 1020, T("highway", "crossing", "crossing", "traffic_signals"));
+        // (#2629) a crosswalk across Wonder at a slant, a node on each carriageway 6 m apart, and two on one carriageway 5 m apart
+        var slant = new[] { new OsmNodes.Point(750, 900, 993, T("highway", "crossing", "crossing", "marked")), new OsmNodes.Point(751, 906, 1007, T("highway", "crossing", "crossing", "marked")) };
+        var oneSide = new[] { new OsmNodes.Point(752, 850, 993, T("highway", "crossing", "crossing", "marked")), new OsmNodes.Point(753, 855, 993, T("highway", "crossing", "crossing", "marked")) };
         // two-way left-turn lanes (#2516): one tagged with its split, one tagged with lanes alone, none untagged on five lanes or four
         Way(19, T("highway", "secondary", "lanes", "5", "lanes:both_ways", "1", "sidewalk", "both"), (801, 1500, 0), (802, 1700, 0));
         Way(20, T("highway", "secondary", "lanes", "6", "lanes:forward", "2", "lanes:backward", "3", "turn:lanes:both_ways", "left"), (803, 1500, 100), (804, 1700, 100));
@@ -771,7 +779,7 @@ public static partial class OsmRoads
         var region = new Region
         {
             Pbf = "selfcheck.osm.pbf", Crs = "tm:43,-81,1,0,0:wgs84", Plane = plane, Box = (lat0, lon0, lat1, lon1), Roads = roads, Rails = [],
-            Platforms = [], Points = [stop], RailPoints = [], Relations = [ban, noRed], Nodes = nodes,
+            Platforms = [], Points = [stop, innerCrossing, .. slant, .. oneSide], RailPoints = [], Relations = [ban, noRed], Nodes = nodes,
             Rules = RulesProfile.Ontario,
         };
         Prepare(region);
@@ -805,6 +813,14 @@ public static partial class OsmRoads
         Expect(wonder.Concat(southRd).All(p => p.Length >= 1 && p.Merged!.All(s => s.From >= -1e-6 && s.To <= p.Length + 1e-6)),
             "the crossing roads' ways keep their length and their spans inside them");
         Expect(new long[] { 701, 702, 703, 704 }.All(id => region.Nodes[id] == (1000, 1000)), "the four carriageway crossings' nodes are on the crossing");
+        Expect(!region.Roads.Contains(innerTurn) && !region.Roads.Contains(innerOn),
+            "a turn mapped as links between a merged road's carriageways is part of that road (#2629): no arm of its own, no loop at the crossing");
+        Expect(region.Points.First(q => q.Id == 736) is var ic && Math.Abs(ic.E - 1000) < 0.01 && Math.Abs(ic.N - 1020) < 0.5,
+            $"its crossing is on the merged road's middle ({region.Points.First(q => q.Id == 736).E:F2}, {region.Points.First(q => q.Id == 736).N:F2})");
+        (double E, double N) PointAt(long id) { var q = region.Points.First(x => x.Id == id); return (q.E, q.N); }
+        Expect(PointAt(750) == PointAt(751) && Math.Abs(PointAt(750).E - 903) < 0.01 && Math.Abs(PointAt(750).N - 1000) < 0.01,
+            $"a crossing mapped on both carriageways is one crosswalk on the middle (#2629: {PointAt(750)}, {PointAt(751)})");
+        Expect(Math.Abs(PointAt(753).E - PointAt(752).E - 5) < 0.01, $"two crossings on one carriageway stay two ({PointAt(752)}, {PointAt(753)})");
         Expect((south.Flags & RoadFlags.Divided) == 0, "a two-way street is not divided");
         Expect(west.Attr.WidthCm == 660, $"a two-way residential street is 2 x 3.3 m ({west.Attr.WidthCm} cm)");
         Expect(couplet2.Attr.OneWay == 1, "a one-way keeps its direction");

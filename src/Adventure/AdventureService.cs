@@ -177,6 +177,8 @@ public partial class AdventureService : Node
     /// their full state then.
     /// </summary>
     public event Action<long>? Loaded;
+    /// <summary>Server: a peer is leaving, its progress still loaded and not saved yet: what a plan owes it goes in now.</summary>
+    public event Action<long>? Leaving;
 
     /// <summary>Authority: a progress is about to be saved: plans that keep a working copy write it into their section now.</summary>
     public event Action<PlayerProgress>? Saving;
@@ -232,6 +234,7 @@ public partial class AdventureService : Node
     /// <summary>Server: a peer left. Its progress is saved, then unloaded.</summary>
     public void PeerLeft(long peer)
     {
+        if (_keyOf.ContainsKey(peer)) Leaving?.Invoke(peer);
         _toldUnsaved.Remove(peer);
         if (!_keyOf.Remove(peer, out var key)) return;
         _lastSync.Remove(peer);

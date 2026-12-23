@@ -7,6 +7,7 @@ using UnitSport.Core;
 using UnitSport.Net;
 using UnitSport.Player;
 using UnitSport.Vehicles;
+using UnitSport.World;
 
 namespace UnitSport.Airports.Traffic;
 
@@ -94,6 +95,8 @@ public partial class AirTrafficCheck : Node
     /// <summary>Since when a rear door is open with no stairs docked at it.</summary>
     private readonly Dictionary<string, double> _open = [];
     private int _jumps, _off, _checks, _bodyOff, _shown;
+    private double _windSince = double.PositiveInfinity;
+    private int _windOff;
     private double _physics, _worstPhysics, _longest, _minutes;
     private long _frames;
     private double _frameMs;
@@ -137,7 +140,7 @@ public partial class AirTrafficCheck : Node
                 _longest = Math.Max(_longest, _still[n]);
             }
             _was[n] = s;
-            if (s.H < 15) on.Add((n, c, new Footprint(35.8 * c.Card.Scale, 17.6 * c.Card.Scale, 19.97 * c.Card.Scale, s.X, s.Y, s.Heading, 0, 0)));
+            if (s.H < 15) on.Add((n, c, new Footprint(c.Frame, s.X, s.Y, s.Heading)));
             // on the ground it is on the ground, and a body is where the track is
             if (c.Body is { } b && IsInstanceValid(b) && b.Posed)
             {
@@ -157,6 +160,11 @@ public partial class AirTrafficCheck : Node
             for (int j = i + 1; j < on.Count; j++)
                 if (on[i].F.Touches(on[j].F) && _overlaps.Add((on[i].N, on[j].N)) && _shown++ < 8)
                     Log($"OVERLAP {AirTraffic.At(now):HH:mm:ss} #{on[i].N} {on[i].C.Card.Callsign} and #{on[j].N} {on[j].C.Card.Callsign}");
+        // the runway in use goes by the air's own wind (#2643); a new day's takes a turn of the worker (offline the wind never changes)
+        var wind = AirLiftField.WindNow;
+        bool blows = air.WindAt(f) == (wind.FromBearingDeg, wind.Speed);
+        if (blows) _windSince = now;
+        else if (now - _windSince > 60 && _windOff++ < 3) Log($"WIND {air.WindAt(f)}, the air's {wind} on day {AirLiftField.DayNow}");
         if (now < _started + _minutes * 60) return;
         Verdict(air, f, now);
     }
@@ -172,9 +180,10 @@ public partial class AirTrafficCheck : Node
         Log($"{string.Join(", ", _said.OrderBy(k => k.Key).Select(k => $"{k.Key} {k.Value}"))}");
         Log($"on blocks late, min: {Late(_lateIn)}; pushed back late, min: {Late(_lateOut)}; {due.Count} flights due, {never.Count} never came or left");
         Log($"{_checks} places looked at: {_overlaps.Count} overlaps, {_jumps} jumps, {_off} off the ground, {_bodyOff} bodies off their track; {_bodies.Count} bodies, {_stairs.Count} with stairs, {_bare.Count} with an open door and none; longest stop with engines running {_longest:0} s");
+        Log($"wind: {(_windOff == 0 ? "the runway's the same as the air's" : "the runway's NOT the air's")}");
         Log($"cost: main thread {_physics / Math.Max(1, _frames):0.000} ms a physics frame (worst mean {_worstPhysics:0.00}); worker {step:0.00} ms for {0.5 * Math.Max(1, SimClock.Scale):0.0} s, worst {worst:0.0} ms; {Engine.GetFramesPerSecond()} fps");
         bool flew = _said.GetValueOrDefault(TrafficEventKind.OnBlocks) > 0 && _said.GetValueOrDefault(TrafficEventKind.Pushback) > 0 && _said.GetValueOrDefault(TrafficEventKind.Airborne) > 0;
-        bool ok = flew && _overlaps.Count == 0 && _jumps == 0 && _off == 0 && _bodyOff == 0 && never.Count == 0 && _longest < 900 && _bodies.Count > 0 && _bare.Count == 0;
+        bool ok = flew && _overlaps.Count == 0 && _jumps == 0 && _off == 0 && _bodyOff == 0 && never.Count == 0 && _longest < 900 && _bodies.Count > 0 && _bare.Count == 0 && _windOff == 0;
         Finish(ok, $"{_minutes:0} minutes at {f.Code}: {_said.GetValueOrDefault(TrafficEventKind.OnBlocks)} came, {_said.GetValueOrDefault(TrafficEventKind.Airborne)} left");
     }
 
@@ -230,7 +239,7 @@ public partial class AirTrafficCheck : Node
                 // the next to leave of those with their doors open: over to it, and in once it is one to walk into
                 if (_ride == null)
                 {
-                    var next = f.Craft.Values.Where(c => c.Track.Any && c.Card.Scale == 1f && (c.Track.At(now).Look & TrafficLook.DoorsOpen) != 0)
+                    var next = f.Craft.Values.Where(c => c.Track.Any && c.Dress.Type.Walkable && (c.Track.At(now).Look & TrafficLook.DoorsOpen) != 0)
                         .Select(c => (C: c, D: Leaves(f, c, now))).Where(x => x.D is { } d && d.Blocks > AirTraffic.At(now).AddMinutes(4.5)).OrderBy(x => x.D!.Blocks).FirstOrDefault();
                     if (next.C == null || VehicleManager.Instance?.Origin is not { } origin) break;
                     _ride = next.C;

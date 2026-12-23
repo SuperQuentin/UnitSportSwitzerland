@@ -113,9 +113,32 @@ public partial class AirfieldCheck(Func<Player.FootPlayer?> player, Func<IWorldG
         }
 
         // ---- the wind ----
-        var wind = AirLift.WindOf(AirLiftField.Terrain.DayAt(ClockSync.SimNow));
+        var wind = AirLiftField.WindNow;
         bool blows = await Until(() => Mathf.IsEqualApprox(field.Wind.Speed, wind.Speed) && Mathf.IsEqualApprox(field.Wind.From, wind.FromBearingDeg), 5);
         Expect(made.Windsocks.Count > 0 && blows, $"{made.Windsocks.Count} windsocks in a wind from {wind.FromBearingDeg:F0} at {wind.Speed:F1} m/s");
+        // days of a minute at 8x: the wind's day is the sky's all along, and the windsocks turn with each (#2643)
+        double was = SimClock.Scale;
+        SimClock.Schedule(8, ClockSync.ServerNow);
+        await Until(() => SimClock.Scale == 8 && !SimClock.HasPending, 10);
+        WorldClock.Set(0, ClockSync.SimNow, 0, 1);
+        int right = 0, wrong = 0;
+        var turned = new HashSet<long>();
+        while (WorldClock.EnvNow < 3.5 * TimeCommand.DaySeconds)
+        {
+            double day = WorldClock.EnvNow / TimeCommand.DaySeconds;
+            // (they look at the wind now and then: not in the first moments of a day)
+            if (day % 1 is > 0.4 and < 0.98)
+            {
+                var air = AirLift.WindOf((long)day);
+                if (AirLiftField.WindNow == air && Mathf.IsEqualApprox(field.Wind.From, air.FromBearingDeg) && Mathf.IsEqualApprox(field.Wind.Speed, air.Speed)) right++;
+                else if (wrong++ == 0) GD.Print(FormattableString.Invariant($"[airfieldcheck] day {day:F2} of the sky: wind {air}, the air's {AirLiftField.WindNow}, the windsocks' {field.Wind}"));
+                turned.Add((long)day);
+            }
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        }
+        Expect(right > 100 && wrong == 0 && turned.Count == 4, $"at 8x through four days: the air's wind and the windsocks' the sky's own day {right} times, not {wrong} times, {turned.Select(AirLift.WindOf).Distinct().Count()} winds");
+        WorldClock.Reset();
+        SimClock.Schedule(was, ClockSync.ServerNow);
         Expect(made.Towers.Count > 0 && made.FireStations.Count > 0, $"{made.Towers.Count} tower, {made.FireStations.Count} fire station");
     }
 

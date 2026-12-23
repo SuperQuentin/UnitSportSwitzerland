@@ -197,7 +197,7 @@ public partial class VehicleBody : CharacterBody3D, Net.IInterestEntity, Core.IO
             Owner = state.Owner,
         };
         if (v.Ride is IBed { HasBed: true } bed) v.BedLoad = bed.BedLoad;
-        if (v.Ride is Airliner own) own.Tail = RailTail(state.Name);
+        if (v.Ride is Airliner own) own.Scheme = RailScheme(state.Name);
         if (state.Owner > 0) v.SetMultiplayerAuthority((int)state.Owner);
         return v;
     }

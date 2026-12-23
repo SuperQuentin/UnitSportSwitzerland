@@ -73,6 +73,20 @@ TerrainPreprocessor --cube-network --cube-out <region>
     nodes two merged roads share near one another (each road counting the other side's nodes it put on its points) now go
     to the one point where the two middles cross, under the least id; the run between becomes that point on each way, and
     the spans follow the new drawing. `--osm-check` builds such a crossing.
+  - **ways between the carriageways** (#2629, `AbsorbInnerWays`): a car way lying between one merged road's two
+    carriageways all along (within half the gap of the middle and 1 m, checked every 5 m) is part of that road. It goes
+    and its nodes go onto the middle. London maps left turns in the median as their own `*_link` ways (Wellington Rd at
+    Exeter Rd): left in place, each became a second arm 5 degrees beside the road with its own crosswalk, and a loop where
+    both its ends went to the crossing. Its lane comes back as a pocket in the median. A busway, a structure, a slip lane
+    outside a carriageway and a street across the road stay. Turn restrictions on such a way are lost (counted with the
+    removed ways').
+  - **one crosswalk across a merged road** (#2629, `OneCrossingAcross`): OSM maps a crossing of a dual carriageway as a node
+    on each carriageway (and on a turn link between them). The merge put each on the middle where it was, metres apart where
+    the crossing runs at a slant, and each junction that reached one drew its own crosswalk (a stack up the arm). Crossing
+    nodes moved onto one merged way's middle from opposite sides of its median (or from between), of one `crossing` kind and
+    within the road's gap of each other, go to their mean. Two crossings never lie on one side, so a junction's crosswalks
+    either side of it stay two. London: 147 ways between carriageways (about 126 were median-crossing pieces already dropped),
+    361 crossings made one, 199 crossing nodes moved (median 1.1 m, at most 6.8 m). `--osm-check` builds both cases.
 - **Divided carriageways** (what is left): a one-way car way (not a link or a ring) with a one-way of its highway family
   2-40 m away, running the other way, over half its length. Every motorway carriageway is divided too. These are TLM's
   `richtungsgetrennt` lines.

@@ -1,4 +1,5 @@
 using System;
+using UnitSport.Adventure.Rewards;
 using UnitSport.Cinema;
 using UnitSport.Items;
 using Key = UnitSport.Cinema.Key;
@@ -28,7 +29,7 @@ public static class StoryCatalog
 /// forget); keep: talk to Corinne; forget: the credits' cutscene. Pays CHF 40 and a notebook. Edith calls after Arrival.
 /// Corinne stands at C for the whole mission, the tin lies there until the choice.</item>
 /// <item><b>Night walk</b> at T3 from 21:00, only when the tin was kept: bring Sepp to D (a checkpoint; he waits at T3 and the
-/// server walks him after the host), talk to him there.
+/// server walks him after the host), talk to him there, take the old photo <see cref="Photo"/> again (#2639), walk back to T3.
 /// The ending "forgotten" holds when the tin was forgotten, and "Start the story anyway" sets it kept. Sepp calls after
 /// Lost and found.</item>
 /// <item><b>Drive</b> at D, on the same branch as Night walk: take a car (the ride step; the quick check rides, the net check
@@ -56,6 +57,14 @@ public static class StoryTestChain
     public static AreaTarget C3(double e, double n) => new("story C, the credits", e - 60, n + 95, 1);
     public static AreaTarget T3(double e, double n) => new("story start 3", e, n - 40, 6);
     public static AreaTarget D(double e, double n) => new("story D", e + 20, n - 60, 8);
+
+    /// <summary>
+    /// The chain's old photo (#2639), 12 m past D looking south over the plain at a point 80 m up and 1.5 km off. It has no
+    /// picture file: the phone draws a placeholder (<c>OldPhotoPictures</c>). Its search is marked 10 m off the stand.
+    /// </summary>
+    public static OldPhoto Photo(double e, double n) =>
+        new("test-plain", "The plain", 1957, e + 20, n - 72, 180, 3, 2, e + 20, n - 1572, 580, "the far end")
+        { Radius = 4, Hunt = (0, 10), Caption = "Summer 1957. Somebody wrote on the back: come back and look." };
 
     /// <summary>
     /// The chain's scenes (#2564), placeholders that use every part of the dialogue: a question with branches and a flag, a line
@@ -135,6 +144,14 @@ public static class StoryTestChain
         ]),
     ];
 
+    /// <summary>One mission round one of the game's own old photos, for <c>--rephotocheck</c> (#2639): it starts near the stand, takes it, ends there.</summary>
+    public static StoryChain Real(OldPhoto photo)
+    {
+        var near = new AreaTarget("the stand", photo.StandE, photo.StandN, 60);
+        return new StoryChain(Id, "Old photo test", StoryChain.M(Arrival, photo.Title, "Take the old photo again.", Id, "the stand", near,
+            [new RephotoStep(photo), new ReachStep(near)], []));
+    }
+
     public static StoryChain Make(double e, double n) => new(Id, "Story test",
         StoryChain.M(Arrival, "Arrival", "Edith waits at the first marker. Then walk to B.", Id, "the spawn", T1(e, n),
             [
@@ -170,6 +187,8 @@ public static class StoryTestChain
             [
                 new EscortNpcStep("sepp", D(e, n)) { Checkpoint = true },
                 new TalkStep("sepp", "night"),
+                new RephotoStep(Photo(e, n)),
+                new ReachStep(T3(e, n)),
             ],
             [new Cash(30)],
             s => s with
