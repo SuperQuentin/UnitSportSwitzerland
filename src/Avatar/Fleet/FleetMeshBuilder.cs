@@ -272,6 +272,9 @@ public sealed partial class FleetMeshBuilder
         {
             var r = new Vector3[n * 2];
             for (int j = 0; j < n; j++) (r[j], r[n * 2 - 1 - j]) = (_k.Out(at, _k.H[from + j], sg), _k.In(at, _k.H[from + j], sg));
+            // clear of the sill it turns on
+            r[0].Y += 0.012f;
+            r[^1].Y += 0.012f;
             return r;
         }
         var edges = new Color[n * 2];

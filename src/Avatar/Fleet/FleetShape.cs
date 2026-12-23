@@ -142,6 +142,14 @@ public sealed class FleetShape
     public (float A, float Cy, float B) Section(float z)
     {
         var (a, cy, b) = Level(z);
+        // straight between two stations, as the skin is drawn: a cut for a window or a door then lies in it
+        int i = Stations == null || z <= Stations[0] || z >= Stations[^1] ? -1 : Array.BinarySearch(Stations, z);
+        if (i < -1 && Stations != null && ~i is var next && next > 0 && next < Stations.Length)
+        {
+            var (from, to) = (Level(Stations[next - 1]), Level(Stations[next]));
+            float t = (z - Stations[next - 1]) / (Stations[next] - Stations[next - 1]);
+            (a, cy, b) = (Mathf.Lerp(from.A, to.A, t), Mathf.Lerp(from.Cy, to.Cy, t), Mathf.Lerp(from.B, to.B, t));
+        }
         return (a, cy + Lift(z), b);
     }
 
@@ -181,7 +189,7 @@ public sealed class FleetShape
         return Mathf.Abs(h) >= 1f ? 0f : ai * Mathf.Sqrt(1f - h * h);
     }
 
-    public readonly float[] Stations;
+    public readonly float[]? Stations;
 
     private float[] MakeStations()
     {
@@ -196,7 +204,7 @@ public sealed class FleetShape
     public List<float> Between(float a, float b)
     {
         var r = new List<float> { a };
-        foreach (float z in Stations) if (z > a + 0.01f && z < b - 0.01f) r.Add(z);
+        foreach (float z in Stations!) if (z > a + 0.01f && z < b - 0.01f) r.Add(z);
         r.Add(b);
         return r;
     }

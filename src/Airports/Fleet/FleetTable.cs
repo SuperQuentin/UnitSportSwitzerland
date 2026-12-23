@@ -128,8 +128,9 @@ internal static class FleetTable
         },
         new()
         {
+            // the aft sill 4 cm under the document's 5.59 m: the airport's stairs end there
             Code = "A333", Name = "Airbus A330-300", Size = E, Length = 63.67f, Span = 60.30f, Height = 16.95f, Width = 5.64f, Depth = 5.64f,
-            NoseGear = 6.67f, Wheelbase = 25.38f, Track = 10.68f, Wheels = 4, WheelRadius = 0.69f, Sill = 4.48f, SillAft = 5.59f, FloorDrop = 0.11f, Doors = Pairs(5.85f, 17.74f, 35.96f, 50.96f),
+            NoseGear = 6.67f, Wheelbase = 25.38f, Track = 10.68f, Wheels = 4, WheelRadius = 0.69f, Sill = 4.48f, SillAft = 5.55f, FloorDrop = 0.11f, Doors = Pairs(5.85f, 17.74f, 35.96f, 50.96f),
             DoorWidth = 1.07f, DoorHeight = 1.93f, Mount = EngineMount.UnderWing, Engines = [new(9.37f, 0.80f, 21.28f, 3.0f, 6.0f)],
             WingAt = 22.6f, RootChord = 12.0f, TipChord = 2.6f, Sweep = 32f, Dihedral = 6f, Tip = WingTip.Winglet, TipHeight = 1.7f, TailSpan = 19.40f,
         },
