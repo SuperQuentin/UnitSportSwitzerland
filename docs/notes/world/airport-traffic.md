@@ -37,6 +37,10 @@ except the `AirTraffic*` files. Nothing in it knows an airport by name.
 - **Stop bars** (`world/airfield-look`): `TrafficLook.Leave` says it may pass the runway's holding position ahead; each peer puts out
   the bar in front of it (`AirfieldMap.BarAhead`) and lights it again behind.
 - The parked aircraft of `AirportStands` leave the stands to the flights, all but the heavy, military and space ones and one A320.
+- **Held up for more than 1.6 s** (the server or a client on a full PC), aircraft wait at the last sample they have, then stand where
+  they should be again: a jump, not smoothed on purpose. `airtrafficcheck.py` leaves those seconds out and counts them.
+- **Cost** (Dec 2026, 1-3 aircraft): main thread 0.12-0.21 ms a physics frame, the worker about 0.1 ms for 4 s of an airport, a restart
+  (25 min replayed) 45-350 ms on the worker; drawing 0.1-0.4 ms a frame; 0.1 KiB/s to each client.
 - `--airtraffic 0|1`; off with `--traffic 0` unless asked for.
 
 ## Checks
@@ -45,5 +49,6 @@ except the `AirTraffic*` files. Nothing in it knows an airport by name.
   (stand clear of its taxi lines: aircraft stop for you). It fails on an open door without its stairs.
 - `--airtrafficshots [dir]`, windowed: pictures of each thing an aircraft does, with its pitch and its place on the runway in the log. The
   player goes to the touchdown zone for a landing: the ground is drawn finely only around the player.
-- `tools/airtrafficcheck.sh`: a server and two clients, where each has every aircraft, A carried aboard.
+- `tools/airtrafficcheck.sh`: a server and two clients, where each has every aircraft, A finds the next one
+  to leave in the book, boards it and is carried off.
 - `AirportTrafficTests`, `AircraftTrackTests`.
