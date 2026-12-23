@@ -158,21 +158,32 @@ door opened onto lawn, and a house's front was lawn up to its wall. `VillagePlan
 street walk (so the runs leave the new ways a gate):
 
 - **Forecourt:** a house's or a block's main door gets a gravel or asphalt (30 %) apron (`Drive` piece) 4 m along the facade
-  and 2.2 m out (`ForecourtWidth`, `ForecourtDepth`), its path going on from its outer edge. Only on ground that falls at most
-  0.3 m across it (`ForecourtFall`: no wedge on a bank), off every building and the street.
+  and 2.2 m out (`ForecourtWidth`, `ForecourtDepth`), its path starting 0.4 m under its outer edge (`ForecourtOverlap`; the
+  forecourt is drawn 2 cm higher, `DriveOver`, so the join is one surface with no seam or corner). Only on ground that falls at
+  most 0.3 m across it (`ForecourtFall`: no wedge on a bank), off every building and the street.
 - **A way for every other door** (people's doors of houses, flats and farm buildings; in a town only where its ground is a bank
   steeper than `VillageGround.BankSlope`, which S28 leaves grass: Saillon's old village is a town by the vote): from 0.9 m out (past the
-  stoop) straight to the nearest point of a street's or a footpath's edge (`RoadReach` with paths, `Nearest`) within 10 m
-  (`WayMax`), never turning back into its own house (its direction at most a little behind the door's), 0.4 m clear of every
+  stoop) straight out where that reaches a street's or a footpath's edge, else to the nearest point of one (`RoadReach` with
+  paths, `Nearest`) within 10 m (`WayMax`). When that point lies more than 35° off straight out (`LandingTurnDeg`) the way first
+  leaves the door square, a 1.5 m landing (`Landing`, drawn over the turn), then turns: a way never sets off sideways along the
+  facade from beside the stoop (the review's Saillon #193, whose flight read as starting at the house's corner). Never turning
+  back into its own house (its direction at most a little behind the door's), 0.4 m clear of every
   building, crossing no frontage laid already. A 1.2 m path in pieces of at most 2 m, each on its own ground; a piece climbing
-  `StepsGrade` (15 %) or more is stone steps (`Steps` with `StepsRamp`). Where it crosses the plot edges' line it adds a gate gap.
+  `StepsGrade` (15 %) or more is stone steps (`Steps` with `StepsRamp`), from the highest ground across the flight at either end
+  (no ramp under a bank falling across it). Where it crosses the plot edges' line it adds a gate gap.
+- **On the ground, not on slabs** (the review): every `Drive` piece (S23's drives and paths too) is drawn as a lattice of at most
+  1 m cells 5 cm over the drawn ground at each point (`VillagePieces.Draped`, `Geo.Ground`), with a 20 cm kerb down into it, so a
+  cross-fall or a dip shows no thick side. A door's steps drawn on the ground are stone blocks (`SteppedBlocks`): each tread
+  stays 4 cm over the ground under its whole width (raised where the bank bulges, never below the tread under it), its riser and
+  cheeks going down into the ground. The model viewer and the collision targets have no ground: they draw the flat slab.
   A door farther than 10 m from any street or footpath keeps its lawn: most such doors face a back garden.
 - **Door steps collide as their ramp** (a quad along the treads' noses, `Geo.Surface`), on the server too (site faces): a
   walker climbs them, a car rolls over them. A footpath's steps (S11) still do not collide (their path's ramp is the ground).
 - **Returns:** a plot-edge run that stops in the grass (not against a building, a gate, a way or another run) closes its
   front yard back to its own house in the same frontage: square to the street as far in as the house's front (at most 14 m,
   `ReturnMax`), then along the house's front line to its wall (at most 20 m, `ReturnAlong`); a leg is laid only where its line is
-  clear of other buildings, streets, the doors' ways and the gates. Collided like every frontage.
+  clear of other buildings, streets, the doors' ways and the gates. Collided like every frontage. Every collision box
+  (`Geo.Solid`) has no bottom face since the review: each reaches the ground or below it, so nothing meets it from underneath.
 - **Bots:** nothing new to use. Ways and forecourts are flat (not collided); door steps are a ramp a bot's `WalkControls`
   climbs like the ground; the returns are frontage, walked round like S23's (`bots/bot-capability-map`, village dressing row).
 - `--nodoorways` turns S31 off (before/after shots; S23 as it was).

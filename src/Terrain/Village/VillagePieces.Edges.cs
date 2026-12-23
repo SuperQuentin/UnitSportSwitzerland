@@ -11,8 +11,8 @@ public static partial class VillagePieces
 
     /// <summary>
     /// A drive or a path: a slab of gravel or asphalt along +X, lying a few centimetres over the ground and climbing with it
-    /// (its rise over its length), with its sides down into the ground so a dip under it does not show a gap. Not collided: the
-    /// ground under it is.
+    /// (its rise over its length), with its sides down into the ground so a dip under it does not show a gap. On a tile it is
+    /// draped on the ground instead (<see cref="Draped"/>, #2570). Not collided: the ground under it is.
     /// </summary>
     private static void Drive(Geo g, float len, int variant)
     {
