@@ -746,7 +746,13 @@ public partial class ClientWorld : Node3D, IOriginContainer
         AddChild(new World.Steamers.SteamerSigns());
         // jetskis and speedboats along the harbour jetties (#383): likewise
         // A320s with airstairs, the AN-124 and the freighter at the airports' stands (#422), put back a while after they are taken
-        if (Systems.On(Systems.Airports)) AddChild(new World.AirportStands(Ground!));
+        if (Systems.On(Systems.Airports))
+        {
+            // (before the parked ones: where there are flights those have the stands, #2606)
+            if (Airports.Traffic.AirTraffic.Requested)
+                Airports.Traffic.AirTraffic.Create(this, Ground!, () => GetTree().GetNodesInGroup(Player.FootPlayer.Group).OfType<Player.FootPlayer>(), server: false);
+            AddChild(new World.AirportStands(Ground!));
+        }
         // the airports, round the camera, this player and the bots this copy runs: their terminals (#2579), and the airfields' paint, lights and signs (#2607)
         if (Systems.On(Systems.Airports) && _earth is { } airportEarth)
         {
@@ -1371,6 +1377,8 @@ public partial class ClientWorld : Node3D, IOriginContainer
         if (Player.HoldCheck.Requested) AddChild(new Player.HoldCheck(() => LocalPlayer));
         if (Player.AirstairsCheck.Requested) AddChild(new Player.AirstairsCheck(() => LocalPlayer));
         if (World.AirportCheck.Requested) AddChild(new World.AirportCheck(() => LocalPlayer));
+        if (Airports.Traffic.AirTrafficShots.Requested) AddChild(new Airports.Traffic.AirTrafficShots(() => LocalPlayer));
+        if (Airports.Traffic.AirTrafficCheck.Role is { } airRole and not "server") AddChild(new Airports.Traffic.AirTrafficCheck(airRole, () => LocalPlayer));
         if (Airports.Airfield.AirfieldCheck.Requested) AddChild(new Airports.Airfield.AirfieldCheck(() => LocalPlayer, () => Ground));
         if (World.AirportSitesCheck.Requested) AddChild(new World.AirportSitesCheck());   // #2580
 
