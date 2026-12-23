@@ -21,7 +21,7 @@ public partial class PhoneScreens
     private static readonly StringName ThenTex = "then_tex", NowTex = "now_tex", InnerShare = "inner", NowScale = "now_scale", Split = "split";
     private Button _compareButton = null!, _photoPair = null!;
     private Label _compareHint = null!;
-    private Control _pair = null!;
+    private Control _pair = null!, _pairPrint = null!;
     private ShaderMaterial _pairMat = null!;
     private Label _pairTitle = null!, _pairThen = null!, _pairNow = null!, _pairCaption = null!;
     /// <summary>The share of the picture that shows the old one, and where it glides to.</summary>
@@ -90,14 +90,7 @@ public partial class PhoneScreens
         _pairMat = new ShaderMaterial { Shader = GD.Load<Shader>("res://src/Phone/old_photo_pair.gdshader") };
         _pairMat.SetShaderParameter(InnerShare, OldPhotoPictures.Inner);
         var print = new ColorRect { Material = _pairMat, TooltipText = "Tap to move the line", MouseDefaultCursorShape = Control.CursorShape.Hsize };
-        // a press anywhere on the picture puts the line there, a drag takes it along
-        print.GuiInput += e =>
-        {
-            bool at = e is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true } || e is InputEventMouseMotion { ButtonMask: MouseButtonMask.Left };
-            if (!at || e is not InputEventMouse m || print.Size.X <= 0f) return;
-            _reveal = -1f;
-            _splitWant = Mathf.Clamp((m.Position.X / print.Size.X - 0.5f) / OldPhotoPictures.Inner.X + 0.5f, 0f, 1f);
-        };
+        _pairPrint = print;
         // the years, on the picture's own corners
         _pairThen = Big("", 34);
         _pairThen.SetAnchorsPreset(Control.LayoutPreset.BottomLeft);
@@ -142,6 +135,24 @@ public partial class PhoneScreens
         TickPair(0f);
         return true;
     }
+
+    /// <summary>
+    /// A finger, the mouse or a VR fingertip on the picture, in the inner screen's pixels: the line goes under it. A press must
+    /// be on the picture (false: it is not, or this is another page); a drag holds the line to its edges.
+    /// </summary>
+    internal bool DragPair(Vector2 at, bool press)
+    {
+        if (Shown != Page.Pair) return false;
+        var place = _pairPrint.GetGlobalTransformWithCanvas().AffineInverse() * at;
+        if (_pairPrint.Size.X <= 0f || press && !new Rect2(Vector2.Zero, _pairPrint.Size).HasPoint(place)) return false;
+        _reveal = -1f;
+        _splitWant = Mathf.Clamp((place.X / _pairPrint.Size.X - 0.5f) / OldPhotoPictures.Inner.X + 0.5f, 0f, 1f);
+        return true;
+    }
+
+    /// <summary>A point of the picture on the inner screen, 0..1 (<paramref name="share"/> across it), for the checks.</summary>
+    internal Vector2 PairUv(float share) =>
+        _pairPrint.GetGlobalTransformWithCanvas() * new Vector2(((share - 0.5f) * OldPhotoPictures.Inner.X + 0.5f) * _pairPrint.Size.X, _pairPrint.Size.Y / 2) / (Vector2)Inner.Size;
 
     /// <summary>The line moves by a share of the picture.</summary>
     internal void MovePair(float by)

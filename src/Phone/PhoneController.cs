@@ -121,6 +121,8 @@ public partial class PhoneController : Node
     private PhoneWallpaper.Choice _walls = new();
     // a mouse press waiting to be a click or a swipe
     private bool _pressed, _dragging;
+    /// <summary>The press is on then and now's picture (#2639): it moves the line, and is no tap or swipe.</summary>
+    private bool _pairDrag, _vrPairDrag;
     private Vector2 _pressAt, _lastAt;
     private Vector2? _pressUv;
     /// <summary>Canvas pixels in a millimetre (the finger's slop, swipe and targets are millimetres, #1253), measured each frame.</summary>
@@ -414,7 +416,7 @@ public partial class PhoneController : Node
         _stowWhenFolded = false;
         _cursorUv = null;
         HidesHud = HidesHint = TripRunning;
-        _pressed = _dragging = _lookHeld = false;
+        _pressed = _dragging = _pairDrag = _lookHeld = false;
         _map.PointerEnabled = true;
         SyncMap();
         DropHolo();
@@ -463,7 +465,7 @@ public partial class PhoneController : Node
         if (_lookHeld || Platform.IsTouch) return;
         _lookHeld = true;
         _lookFrom = GetViewport().GetMousePosition();
-        _pressed = _dragging = false;
+        _pressed = _dragging = _pairDrag = false;
         _map.PointerEnabled = false;
         Grip();
     }
@@ -788,7 +790,7 @@ public partial class PhoneController : Node
             var aim = GhostAim;
             var (yaw, pitch) = old != null ? Adventure.Rewards.RewardPhotos.Aim(_screens.Lens, p.Origin) : default;
             bool match = old != null && aim is { Match: true };
-            var image = await Items.PhotoCapture.Render(this, match ? Straight(old!, p) : _screens.Lens, match ? old!.Fov : fov);
+            var image = await Items.PhotoCapture.Render(this, match ? Straight(old!, p) : _screens.Lens, match ? CoverFov(old!) : fov);
             // what the screen showed, no more: the lens's frame cropped to the viewfinder's shape (the tall
             // cover for a selfie, the inner screen otherwise), the same height of view
             var finder = _screens.Finder.Size;
@@ -817,6 +819,17 @@ public partial class PhoneController : Node
         {
             _shooting = false;
         }
+    }
+
+    /// <summary>
+    /// The field of view to render a matched shot at: the old photo's; in a window narrower than its shape (a phone held
+    /// upright) wider, so that the crop to that shape is the old photo's view again and not a magnified one.
+    /// </summary>
+    private float CoverFov(Adventure.Rewards.OldPhoto old)
+    {
+        var size = GetViewport().GetTexture().GetSize();
+        float narrow = Mathf.Max(1f, Adventure.Rewards.OldPhoto.Aspect * size.Y / Mathf.Max(size.X, 1f));
+        return Mathf.RadToDeg(2f * Mathf.Atan(Mathf.Tan(Mathf.DegToRad(old.Fov) / 2f) * narrow));
     }
 
     /// <summary>The middle of <paramref name="image"/> at <paramref name="aspect"/> (width over height), as a screen covered by it shows.</summary>
@@ -1555,10 +1568,16 @@ public partial class PhoneController : Node
             _vrDrag = false;
             _vrFrom = _vrLast = at;
             _vrCover = cover;
+            _vrPairDrag = !cover && _stage == Stage.Open && _screens.DragPair(ToPixels(at), press: true);
             return;
         }
         if (down)
         {
+            if (_vrPairDrag)
+            {
+                _screens.DragPair(ToPixels(at), press: false);
+                return;
+            }
             // past about 8 mm across the glass, a slide
             if (!_vrDrag && (at - _vrFrom).Length() > 0.05f) _vrDrag = true;
             if (_vrDrag && !cover && _stage == Stage.Open && _screens.ScrollAt(ToPixels(_vrFrom)) is { } list)
@@ -1569,6 +1588,7 @@ public partial class PhoneController : Node
         if (_vrDown)
         {
             _vrDown = false;
+            if (_vrPairDrag) return;
             var moved = at - _vrFrom;
             if (_vrDrag)
             {
@@ -1647,10 +1667,16 @@ public partial class PhoneController : Node
                 _pressAt = _lastAt = m.Position;
                 _pressUv = _cursorUv;
                 _pressFinger = finger;
+                _pairDrag = inner && _pressUv is { } on && _screens.DragPair(ToPixels(on), press: true);
                 return;
             }
             if (!_pressed) return;
             _pressed = false;
+            if (_pairDrag)
+            {
+                _pairDrag = false;
+                return;
+            }
             var moved = m.Position - _pressAt;
             if (_dragging)
             {
@@ -1679,6 +1705,11 @@ public partial class PhoneController : Node
         }
         if (m is InputEventMouseMotion)
         {
+            if (_pressed && _pairDrag)
+            {
+                if (inner && _cursorUv is { } to) _screens.DragPair(ToPixels(to), press: false);
+                return;
+            }
             if (_pressed && !_dragging && TouchLayout.Beyond(m.Position - _pressAt, slop)) _dragging = true;
             // a list follows the finger up and down
             if (_dragging && inner && _pressUv is { } from && _screens.ScrollAt(ToPixels(from)) is { } list)

@@ -102,7 +102,7 @@ public class RephotoTests
             Assert.Contains(p.Zoom, OldPhoto.Lenses);
             Assert.True(p.Caption.Length > 0, $"{p.Id} has no caption");
             Assert.Same(p, OldPhotos.Resolve(p.SpotId));
-            Assert.True(Math.Sqrt(p.Hunt.E * p.Hunt.E + p.Hunt.N * p.Hunt.N) < Rephoto.GhostRange, $"{p.Id}: the search leaves the stand outside the ghost's reach");
+            Assert.True(Math.Sqrt(p.Hunt.East * p.Hunt.East + p.Hunt.North * p.Hunt.North) < Rephoto.GhostRange, $"{p.Id}: the search leaves the stand outside the ghost's reach");
             // its own framing holds its target: an eye as high as the target's line asks
             double dist = Math.Sqrt(Math.Pow(p.TargetE - p.StandE, 2) + Math.Pow(p.TargetN - p.StandN, 2));
             float eye = (float)(p.TargetAlt - dist * Math.Tan(p.Pitch * Math.PI / 180));
@@ -139,5 +139,19 @@ public class RephotoTests
     {
         foreach (var v in Enum.GetValues<PhotoVerdict>())
             Assert.Equal(v == PhotoVerdict.Taken, Rephoto.Why(v).Length == 0);
+    }
+
+    /// <summary>A missing picture would show the checks' drawn hill to players.</summary>
+    [Fact]
+    public void Every_old_photo_has_its_picture()
+    {
+        var dir = new System.IO.DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !System.IO.File.Exists(System.IO.Path.Combine(dir.FullName, "project.godot"))) dir = dir.Parent;
+        foreach (var p in OldPhotos.All)
+        {
+            string file = System.IO.Path.Combine(dir!.FullName, "assets", "adventure", "oldphotos", p.Id + ".jpg");
+            Assert.True(System.IO.File.Exists(file), $"no picture for {p.Id}: tools/oldphoto.sh {p.Id}");
+            Assert.True(System.IO.File.Exists(file + ".import"), $"{p.Id}.jpg was never imported");
+        }
     }
 }

@@ -29,7 +29,7 @@ public static class StoryCatalog
 /// forget); keep: talk to Corinne; forget: the credits' cutscene. Pays CHF 40 and a notebook. Edith calls after Arrival.
 /// Corinne stands at C for the whole mission, the tin lies there until the choice.</item>
 /// <item><b>Night walk</b> at T3 from 21:00, only when the tin was kept: bring Sepp to D (a checkpoint; he waits at T3 and the
-/// server walks him after the host), talk to him there, take the old photo <see cref="Photo"/> again (#2639).
+/// server walks him after the host), talk to him there, take the old photo <see cref="Photo"/> again (#2639), walk back to T3.
 /// The ending "forgotten" holds when the tin was forgotten, and "Start the story anyway" sets it kept. Sepp calls after
 /// Lost and found.</item>
 /// <item><b>Drive</b> at D, on the same branch as Night walk: take a car (the ride step; the quick check rides, the net check
@@ -180,6 +180,7 @@ public static class StoryTestChain
                 new EscortNpcStep("sepp", D(e, n)) { Checkpoint = true },
                 new TalkStep("sepp", "night"),
                 new RephotoStep(Photo(e, n)),
+                new ReachStep(T3(e, n)),
             ],
             [new Cash(30)],
             s => s with

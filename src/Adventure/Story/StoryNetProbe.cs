@@ -21,7 +21,7 @@ namespace UnitSport.Adventure.Story;
 /// <item>Tom hosts Arrival, Lea joins: she is past it, so "helped" (CHF 60), her story unchanged; the cutscene (#2622) starts at the same moment for both,
 /// Lea skips it, and the mission waits for Tom to see it.</item>
 /// <item>Lea sets the clock to 21:30 (admin); Night walk is next for both: Tom walks in, Lea joins, both on the same mission:
-/// the old photo (#2639) refused to Tom from the wrong place, framing and lens, taken from Lea, the helper; full credit for
+/// the old photo (#2639) refused to Tom from the wrong place, framing and lens, taken from Lea, the helper, who leaves the party at once: it counts; back in it, full credit for
 /// Lea (done, CHF 30); her next is Drive.</item>
 /// </list>
 /// </summary>
@@ -165,11 +165,17 @@ public partial class StoryNetProbe : ChatProbe
         Expect(await Until(() => Story.WantedPhoto?.Id == old.Id, 25), "helping, the old photo is asked of her too");
         Expect(await Heard("FOLLOW", "photo-refused", 40), "Tom's shots were refused");
         await GoTo(new AreaTarget("the stand", old.StandE, old.StandN, 1), 1, 1);
-        double asked = RealClock.Now;
         var said = await Judged(old, old.Heading + 2, old.Fov);
         Expect(said == PhotoVerdict.Taken, $"on the stand, lined up: the server takes it ({said})");
+        // gone during her then and now: the accepted photo is the attempt's, not hers
+        Chat.Send("/party leave");
+        Expect(await Until(() => Q.Joined == null, 6), "out of the party, she is off the mission before its step is done");
+        Say("photo-left");
+        Expect(await Heard("FOLLOW", "photo-counts", 30), "her photo counts for Tom all the same");
+        Chat.Send("/party invite Tom");
+        Expect(await Until(() => Q.Joined?.Mission == StoryTestChain.Night && Q.Joined.Step == 3, 30), "in a party again she helps on the last step");
+        Say("photo-back");
         Expect(await Until(() => Q.Done.ContainsKey(StoryTestChain.Night), 30), "full credit: Night walk done for Lea too");
-        Expect(RealClock.Now - asked > PairReveal.Seconds - 1, $"after her then and now ({RealClock.Now - asked:F1} s)");
         Expect(await Until(() => Bank.Instance?.Balance >= balance + 30, 10), "with its CHF 30");
         Expect(await Until(() => Story.Next?.Mission.Id == StoryTestChain.Drive || Q.Active.ContainsKey(StoryTestChain.Drive), 10),
             "her next is Drive (standing at its start, it may have started)");
@@ -312,7 +318,14 @@ public partial class StoryNetProbe : ChatProbe
         await Until(() => false, 1);
         Expect(Q.Active[StoryTestChain.Night].Step == 2, "the step waits");
         Say("photo-refused");
-        Expect(await Until(() => Q.Done.ContainsKey(StoryTestChain.Night), 40), "Lea's shot counts for him: Night walk done");
+        Expect(await Heard("LEAD", "photo-left", 40), "Lea took it and left the party at once");
+        Expect(await Until(() => Q.Active.TryGetValue(StoryTestChain.Night, out var s) && s.Step == 3, 20), "her shot still counts for him: the step is done");
+        Say("photo-counts");
+        Expect(await Until(() => Net.InviteService.Client?.Incoming.Any(v => v.Kind == "party") == true, 30), "Lea asks him into a party again");
+        Net.InviteService.Client!.Accept(Net.InviteService.Client.Incoming.First(v => v.Kind == "party").Id);
+        Expect(await Heard("LEAD", "photo-back", 30), "she is back on the mission");
+        await GoTo(StoryTestChain.T3(_e0, _n0));
+        Expect(await Until(() => Q.Done.ContainsKey(StoryTestChain.Night), 20), "back at the start: Night walk done");
     }
 
     private static bool Has(string key) => Story.Shown.ContainsKey(key);

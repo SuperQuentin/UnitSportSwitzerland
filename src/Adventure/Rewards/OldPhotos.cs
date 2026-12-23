@@ -29,7 +29,7 @@ public sealed record OldPhoto(string Id, string Title, int Year, double StandE, 
     /// How far the search's centre lies from the stand, metres east and north: the quest marker shows that centre, so the last
     /// steps are found with the ghost. (0, 0) marks the stand itself.
     /// </summary>
-    public (double E, double N) Hunt { get; init; }
+    public (double East, double North) Hunt { get; init; }
     /// <summary>Extra slack for the framing (1: the usual): for a picture whose edges are hard to tell.</summary>
     public float Slack { get; init; } = 1;
 
@@ -65,11 +65,13 @@ public static class OldPhotos
 {
     public static readonly OldPhoto[] All =
     [
-        // the edge of the summit plateau, a few metres north of the top: nothing in front, the ice from its bend to Konkordia
-        new("bettmerhorn-1957", "The Aletsch from the Bettmerhorn", 1957, 2649326, 1140558, 341, -8, 1, 2648549, 1143455, 2195, "the Great Aletsch Glacier")
+        // the edge of the summit plateau, some 10 m north of the top: nothing in front, the ice from its bend to Konkordia. From
+        // further back the ridge hides it: every point of these 5 m has its line of sight a metre clear of the ground or more
+        new("bettmerhorn-1957", "The Aletsch from the Bettmerhorn", 1957, 2649326, 1140566, 341, -8, 1, 2648549, 1143455, 2195, "the Great Aletsch Glacier")
         {
             Caption = "\"Papa says the ice has always been here.\"",
             Hunt = (30, -45),
+            Radius = 5,
         },
     ];
 
@@ -136,7 +138,7 @@ public static class Rephoto
             : metres >= GhostRange ? 0
             : (float)(Math.Log(GhostRange / metres) / Math.Log(GhostRange / p.Radius));
         return new RephotoAim(metres, metres < 0.01 ? 0 : PhotoJudge.AngleDiff(bearing, yawDeg), turn, tilt, zoom,
-            PhotoSpots.Inside(p.Spot, e, n), Math.Abs(across) <= slack && Math.Abs(tilt) <= slack, zoom <= ZoomSlack && zoom >= 1 / ZoomSlack)
+            metres <= p.Radius, Math.Abs(across) <= slack && Math.Abs(tilt) <= slack, zoom <= ZoomSlack && zoom >= 1 / ZoomSlack)
         { Warmth = warmth };
     }
 

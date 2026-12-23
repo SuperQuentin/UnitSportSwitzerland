@@ -121,6 +121,8 @@ def main():
     ap.add_argument("--grid", type=int, default=50, help="m: the model's grid (a divisor of 1000)")
     ap.add_argument("--preview", help="a map of the rise, PNG")
     a = ap.parse_args()
+    if os.path.realpath(a.region) == os.path.realpath(a.out):
+        raise SystemExit("OUT must be another folder: REGION is never changed")
     cell, per = a.grid, 1000 // a.grid
 
     tiles = {tuple(map(int, re.findall(r"\d+", os.path.basename(p)))): p for p in glob.glob(os.path.join(a.region, "chunk_*.terr"))}

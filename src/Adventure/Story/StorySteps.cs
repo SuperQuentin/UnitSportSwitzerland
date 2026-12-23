@@ -114,7 +114,7 @@ public sealed record EscortNpcStep(string Cast, AreaTarget At) : Step
 /// </summary>
 public sealed record RephotoStep(OldPhoto Photo) : Step
 {
-    private readonly AreaTarget _search = new("photo " + Photo.Id, Photo.StandE + Photo.Hunt.E, Photo.StandN + Photo.Hunt.N, Rephoto.GhostRange);
+    private readonly AreaTarget _search = new("photo " + Photo.Id, Photo.StandE + Photo.Hunt.East, Photo.StandN + Photo.Hunt.North, Rephoto.GhostRange);
     public override TargetRef? Target => _search;
     public override string? Plan => StoryMission.Plan;
     public override bool Matches(AdventureEvent e) => e is Rephotographed r && r.Photo == Photo.Id;

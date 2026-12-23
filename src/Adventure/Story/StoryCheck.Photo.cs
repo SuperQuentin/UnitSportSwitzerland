@@ -80,13 +80,14 @@ public partial class StoryCheck
             Expect(await Ask(old.Heading + 2, old.Pitch - 1, old.Fov) == PhotoVerdict.Taken, $"2° beside it is close enough: taken ({said})");
             Expect(phone.Screens.ShowPair(id, reveal: true) && phone.Screens.PairSplit > 0.9f, "then and now opens on the old picture");
         }
-        Expect(!Q.Done.ContainsKey(StoryTestChain.Night), "the story waits for it");
+        Expect(Q.Active[StoryTestChain.Night].Step == 2, "the story waits for it");
         Expect(await Until(() => phone.Screens.PairSplit is > 0.35f and < 0.65f, 8), "today comes in over it");
         if (Windowed) GD.Print($"{Log} shot {Shot("photo_reveal")}");
         Expect(await Until(() => phone.Screens.PairSplit < 0.02f, 8), "until it is all today's");
         Expect(await Until(() => !phone.Screens.Revealing, 8) && Mathf.Abs(phone.Screens.PairSplit - 0.5f) < 0.05f, $"then half and half ({phone.Screens.PairSplit:F2})");
         if (Windowed) GD.Print($"{Log} shot {Shot("photo_pair")}");
-        Expect(await Until(() => Q.Done.ContainsKey(StoryTestChain.Night), 10), "and Night walk is done");
+        Expect(await Until(() => Q.Active.TryGetValue(StoryTestChain.Night, out var s) && s.Step == 3, 10), "and the step is done");
+        Expect(Story.Fail(Local, "a check") && Q.Active[StoryTestChain.Night].Step == 3, "a failure after it does not ask for the photo again");
         Expect(await Until(() => Story.WantedPhoto == null && phone.Screens.Ghost.Photo == null, 3), "nothing more to photograph: the ghost is gone");
 
         // kept: from the album photo, whenever
@@ -95,11 +96,33 @@ public partial class StoryCheck
         Expect(id != null && phone.Screens.ShowPair(id, reveal: false) && phone.Screens.PairShown?.Then.Id == old.Id && !phone.Screens.Revealing, "the pair opens again, still");
         phone.Screens.FlipPair();
         Expect(await Until(() => phone.Screens.PairSplit is < 0.02f or > 0.98f, 3), "and flips from one to the other");
+        await DragLine(phone);
         phone.PutAway();
+        Expect(await Until(() => !phone.IsOut, 5), "the phone is away");
+        await GoTo(StoryTestChain.T3(e0, n0));
+        Expect(await Until(() => Q.Done.ContainsKey(StoryTestChain.Night), 10), "back at the start: Night walk is done");
         Story.RephotoJudged -= Hear;
     }
 
     private static string Kept(Image image, OldPhoto old) => Items.PhotoStore.Save(image, old.StandE, old.StandN, 500, 24, "", old.SpotId);
+
+    /// <summary>The VR fingertip, which takes the same path as a finger and the mouse, drags the line both ways and stays on the page.</summary>
+    private async Task DragLine(PhoneController phone)
+    {
+        foreach (var (from, to) in new[] { (0.2f, 0.8f), (0.8f, 0.3f) })
+        {
+            phone.VrPointer(phone.Screens.PairUv(from), cover: false, down: true);
+            for (int i = 1; i <= 5; i++)
+            {
+                await Seconds(0.05);
+                phone.VrPointer(phone.Screens.PairUv(Mathf.Lerp(from, to, i / 5f)), cover: false, down: true);
+            }
+            phone.VrPointer(phone.Screens.PairUv(to), cover: false, down: false);
+            Expect(await Until(() => Mathf.Abs(phone.Screens.PairSplit - to) < 0.03f, 3) && phone.Screens.Shown == PhoneScreens.Page.Pair,
+                $"a finger drags the line from {from} to {to} ({phone.Screens.PairSplit:F2}, {phone.Screens.Shown})");
+        }
+        phone.VrPointer(null, cover: false, down: false);
+    }
 
     /// <summary>Turns the body and the view until the camera looks <paramref name="off"/>° to the right of the old photo's own way.</summary>
     private async Task Turn(PhoneController phone, float off)

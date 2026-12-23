@@ -24,7 +24,9 @@ album. A story step (`RephotoStep`), judged by the server. Builds on `photo-spot
    - Heading and pitch in degrees, **from true north** (LV95 grid bearing minus the convergence, 0.5° there). `zoom` is one
      of the phone's lenses: 1, 2, 5. The id is the file's name and is in players' albums: never renamed.
    - The target is a point the stand sees, inside the frame: the server checks the line of sight to it over the 10 m
-     terrain. Pick a stand on open, walkable ground; `Radius` (8 m) wider only where nobody could stand closer.
+     terrain. Pick a stand on open, walkable ground; `Radius` (8 m) wider only where nobody could stand closer,
+     and narrower where a part of the circle does not see the target: check the line of sight from the whole circle, not its middle
+     (the Bettmerhorn has 5 m: 8 m further back its own ridge hides the glacier).
    - `Hunt` moves the centre of the search (the quest marker) off the stand, so the last steps are found with the ghost.
 2. **The picture**: `dotnet build`, then `REGION=<terrain_chunks> tools/oldphoto.sh <id>`. Look at it (`OUT=` first), commit the jpg
    and its `.import`.
@@ -55,10 +57,12 @@ The real check: `--chunks` / `--leaves` of the region, stand there, phone out. A
   `StoryService.ServeRephoto` answers with a `PhotoVerdict` (`TellRephoto`).
 - **Server's own**: the attempt is on that step (host or joined helper), the body's position, the line of sight. **The client's
   word**: where the camera looked, as for every photo spot (the server has no camera of a player).
-- Forgiving on purpose: 8 m round the stand, a tenth of the picture's height off either way (5.8° at 1×, never under 1.8°).
+- Forgiving on purpose: 8 m round the stand (5 m on the Bettmerhorn), a tenth of the picture's height off either way (5.8° at 1×, never under 1.8°).
   Zoom is a lens to pick, so it must be that one. `Slack` on a photo widens it.
 - **Co-op**: whoever of the attempt takes it, the step is done for all, by the existing credit table. Only the photographer
-  gets the pair. The step's event is raised `PairReveal.Seconds` after the verdict, so that no cutscene cuts then and now.
+  gets the pair. The attempt keeps the accepted shot (`TakenPhoto`), and its step is done `PairReveal.Seconds` later, so that no
+  cutscene cuts then and now. Whatever happens meanwhile (the photographer leaves, the attempt fails or pauses, the host quits) it
+  is settled first, once (`SettlePhoto`), and the step after it becomes the checkpoint: an accepted photo is never asked again.
 
 ## The pictures
 

@@ -43,7 +43,7 @@ public partial class StoryService
 
     /// <summary>
     /// A shot of an old photo by a player of an attempt, host or helper (or a companion bot standing in for one): judged from
-    /// the body's own position. Taken: <see cref="Rephotographed"/>, which completes the step for the attempt.
+    /// the body's own position. Taken: the attempt keeps it (<see cref="SettlePhoto"/>), and its step is done for everyone in it.
     /// </summary>
     public async Task<PhotoVerdict> ServeRephoto(long peer, string photoId, float yawDeg, float pitchDeg, float fovDeg)
     {
@@ -59,22 +59,45 @@ public partial class StoryService
             _judging.Add(peer);
             try
             {
-                var ground = await rewards.Map.SightGround(at.Lv95.E, at.Lv95.N, photo.TargetE, photo.TargetN);
+                var ground = await rewards.Map.SightGround(at, photo.TargetE, photo.TargetN);
                 verdict = Rephoto.Judge(photo, at, (float)at.Alt + EyeM, yawDeg, pitchDeg, fovDeg, ground);
             }
             finally { _judging.Remove(peer); }
             if (!IsInstanceValid(this)) return PhotoVerdict.Unknown;
             if (Wanted(peer) != photo) return TellVerdict(peer, photoId, PhotoVerdict.Unknown);   // the story moved on meanwhile
         }
-        TellVerdict(peer, photoId, verdict);
-        if (verdict != PhotoVerdict.Taken) return verdict;
-        // the photographer looks at then and now first; the story (a cutscene, the end of the mission) goes on after it
-        _judging.Add(peer);
-        await ToSignal(GetTree().CreateTimer(PairReveal.Seconds), SceneTreeTimer.SignalName.Timeout);
-        if (!IsInstanceValid(this)) return verdict;
-        _judging.Remove(peer);
-        if (Wanted(peer) == photo && _adventure.KeyOf(peer) is { } key) _adventure.Events.Raise(new Rephotographed(peer, key, photo.Id));
-        return verdict;
+        if (verdict == PhotoVerdict.Taken && AttemptOf(peer) is { } a)
+        {
+            // it is the attempt's from now on, whatever becomes of who took it; the story goes on after then and now, the last
+            // photographer's when two took it (a second shot of the same one waits no longer)
+            double until = GameClock.Now + PairReveal.Seconds;
+            if (a.Photo is not { } p || p.Step != a.State.Step || p.Tries != a.State.Tries)
+                a.Photo = new TakenPhoto(peer, _adventure.KeyOf(peer) ?? "", photo.Id, a.State.Step, a.State.Tries, until);
+            else if (p.Peer != peer) a.Photo = p with { Peer = peer, Key = _adventure.KeyOf(peer) ?? "", Until = until };
+        }
+        return TellVerdict(peer, photoId, verdict);
+    }
+
+    /// <summary>An accepted shot: who took it, for which step and try of the attempt, and when its step is done (the game's clock).</summary>
+    private sealed record TakenPhoto(long Peer, string Key, string Photo, int Step, int Tries, double Until);
+
+    /// <summary>
+    /// The accepted photo's step is done, once: when then and now is over, or before it as the attempt fails, ends or pauses
+    /// or its host leaves. An accepted photo is never asked again: the step after it becomes the checkpoint.
+    /// </summary>
+    private void SettlePhoto(Attempt a)
+    {
+        if (a.Photo is not { } taken) return;
+        a.Photo = null;
+        if (a.State.Step != taken.Step || a.State.Tries != taken.Tries || _adventure.Progress(a.Host) is not { } hp) return;
+        var changes = _adventure.Quests.OnEvent(hp.Get(QuestsProgress.Section), new Rephotographed(taken.Peer, taken.Key, taken.Photo), Now, only: a.Mission);
+        if (changes.Count > 0) a.State.Checkpoint = Math.Max(a.State.Checkpoint, a.State.Step);
+        _adventure.ApplyChanges(a.Host, changes);
+    }
+
+    private void OnLeaving(long peer)
+    {
+        if (_byHost.TryGetValue(peer, out var a)) SettlePhoto(a);
     }
 
     private const float EyeM = 1.6f;
@@ -87,7 +110,8 @@ public partial class StoryService
 
     private PhotoVerdict TellVerdict(long peer, string photo, PhotoVerdict verdict)
     {
-        GD.Print($"[story] peer {peer}: old photo {photo}: {verdict}");
+        // the id is the client's word: only a known one is logged
+        GD.Print($"[story] peer {peer}: old photo {OldPhotos.Resolve(photo)?.Id ?? "?"}: {verdict}");
         if (Connected(peer)) RpcId(peer, MethodName.TellRephoto, photo, (byte)verdict);
         else if (!_networked && peer == AdventureService.LocalPeer) TellRephoto(photo, (byte)verdict);
         return verdict;
