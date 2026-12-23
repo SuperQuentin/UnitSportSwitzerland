@@ -2336,6 +2336,15 @@ In a window, Cartoon, `--date 2027-07-15 --time 13`, the test region's Ontario z
 - [ ] Drive toward the lights in it → it becomes the left-turn pocket with no hatched lead-in and no jog in the kerbs; a left arrow in the pocket
 - [ ] Watch traffic at ON-J34 with `--traffic 150` → cars turning left wait in the pocket and turn; nobody drives through along the centre lane mid-block
 
+## Airport terminals (PR [#2591](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2591), [#2579](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2579))
+
+A two-storey terminal (Geneva), by day; checked headless with a walked capsule and in still pictures only.
+- [ ] Step on an escalator and stand still, up and down, then walk on it → carried smoothly, no jolt at either comb, the camera does not shake
+- [ ] A travelator, standing and running, and stepping off its side end → no slide, no push once off it
+- [ ] Ride the lift between floors, alone and with a second player → doors, cabin and body move together; nobody falls through or is left behind
+- [ ] In VR: the same three → comfortable, the floor under the feet stays under them
+- [ ] Look out at the apron and in from the apron through the glass, at noon and at night → aircraft clear from inside, the halls lit from outside, no flicker
+
 ## Every door reaches its street (#2570, PR #2575)
 
 - [ ] Saillon or Chamoson on foot: walk up and down a door's stone steps → smooth, no snag on a tread, no floating above the path; then drive a car over a forecourt and a path → no bump

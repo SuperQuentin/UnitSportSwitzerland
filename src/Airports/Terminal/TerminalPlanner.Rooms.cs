@@ -210,12 +210,39 @@ public static partial class TerminalPlanner
                 if (at.Zone < 0 || off > 70) { bus.Add(s); if (at.Zone >= 0) _notes.Add($"stand {s.Ref}: no airside wall within 70 m, served by bus"); continue; }
                 wants.Add((s, at.Zone, at.At, at.Out, off));
             }
+            var busFacade = _bus >= 0 ? Facade(_bus).Select(f => (Zone: _bus, _zones[_bus].Access, f.A, f.B, f.Out)).Where(f => f.A.DistanceTo(f.B) >= 3).ToList() : walls;
+            // stands without a wall of their own share doors to the buses (or to the apron on foot), one for three stands
+            int doors = bus.Count == 0 ? 0 : Math.Clamp((bus.Count + 2) / 3, 1, 8);
+            var spots = new List<(int Zone, Vector2 At, Vector2 Out)>();
+            for (int i = 0; i < doors; i++)
+            {
+                float best = 0;
+                (int Zone, Vector2 At, Vector2 Out) at = (-1, default, default);
+                foreach (var f in busFacade)
+                {
+                    float len = f.A.DistanceTo(f.B);
+                    var d = (f.B - f.A) / len;
+                    for (float u = 2; u <= len - 2; u += 2)
+                    {
+                        var p = f.A + d * u;
+                        if (!_zones[f.Zone].Holds(p - f.Out * 2.5f)) continue;
+                        float room = 30;
+                        foreach (var o in wants) room = Math.Min(room, o.At.DistanceTo(p));
+                        foreach (var o in spots) room = Math.Min(room, o.At.DistanceTo(p) * 1.6f);
+                        if (_bus < 0 && f.Access != Access.Airside) room -= 6;
+                        if (f.Out.Y < -0.7f) room -= 10;   // not onto the street
+                        room -= 0.01f * p.X;               // ties: from one side, always the same
+                        if (room > best && room > 5) (best, at) = (room, (f.Zone, p, f.Out));
+                    }
+                }
+                if (at.Zone < 0) break;
+                spots.Add(at);
+            }
             // the ways out to doors on walkways stay free of other gates' lounges
-            foreach (var w in wants)
+            foreach (var w in wants.Select(w => (w.Zone, w.At, w.Out)).Concat(spots.Where(b => !(WideBy(b.Zone, b.At - b.Out * 1.5f) is { } near && near.At.DistanceTo(b.At) < 7))))
                 if (!Grid(w.Zone).Open(Around(Grid(w.Zone).Frame.In(w.At - w.Out * 4), 3))) WideBy(w.Zone, w.At - w.Out * 1.5f, keep: true);
             static Rect Around(Vector2 p, float by) => new(p.X - by, p.Y - by, p.X + by, p.Y + by);
             DutyFree();
-            var busFacade = _bus >= 0 ? Facade(_bus).Select(f => (Zone: _bus, _zones[_bus].Access, f.A, f.B, f.Out)).Where(f => f.A.DistanceTo(f.B) >= 3).ToList() : walls;
 
             int number = 0;
             var placed = new List<(Turn F, Rect R, int Level)>();
@@ -235,31 +262,10 @@ public static partial class TerminalPlanner
                 _gates.Add(new TerminalGate(name, w.Stand.Ref, true, _zones[w.Zone].Access, zone, door, w.Stand.Seats, w.Stand.Gate != null, w.Off));
             }
             if (bus.Count == 0) return;
-            // stands without a wall of their own share doors to the buses (or to the apron on foot), one for three stands
-            int doors = Math.Clamp((bus.Count + 2) / 3, 1, 8), made = 0;
+            int made = 0;
             var ids = new List<(int Door, int Zone, string Name)>();
-            for (int i = 0; i < doors; i++)
+            foreach (var at in spots)
             {
-                float best = 0;
-                (int Zone, Vector2 At, Vector2 Out) at = (-1, default, default);
-                foreach (var f in busFacade)
-                {
-                    float len = f.A.DistanceTo(f.B);
-                    var d = (f.B - f.A) / len;
-                    for (float u = 2; u <= len - 2; u += 2)
-                    {
-                        var p = f.A + d * u;
-                        if (!_zones[f.Zone].Holds(p - f.Out * 2.5f)) continue;
-                        float room = 30;
-                        foreach (var o in wants) room = Math.Min(room, o.At.DistanceTo(p));
-                        foreach (var (dd, _, _) in ids) room = Math.Min(room, _doors[dd].At.DistanceTo(p) * 1.6f);
-                        if (_bus < 0 && f.Access != Access.Airside) room -= 6;
-                        if (f.Out.Y < -0.7f) room -= 10;   // not onto the street
-                        room -= 0.01f * p.X;               // ties: from one side, always the same
-                        if (room > best && room > 5) (best, at) = (room, (f.Zone, p, f.Out));
-                    }
-                }
-                if (at.Zone < 0) break;
                 number++;
                 string name = $"{number}";
                 int door = _doors.Count;
@@ -585,6 +591,45 @@ public static partial class TerminalPlanner
 
         // ---- the finished plan ----------------------------------------------------------------------------------------
 
+        /// <summary>The plan walked from the street to every gate and room: seats a way has to go through are taken out.</summary>
+        private static void Unblock(TerminalPlan plan)
+        {
+            var street = plan.Doors.FirstOrDefault(d => d.Kind == DoorKind.Entrance || d.Ref == "link");
+            if (street == null) return;
+            var start = street.At - street.Out * 0.9f;
+            var ends = plan.Doors.Where(d => d.Kind is DoorKind.Gate or DoorKind.Apron).Select(d => (d.Level, At: d.At - d.Out * 0.9f))
+                .Concat(plan.Doors.Where(d => d.Kind == DoorKind.Room).Select(d => (d.Level, At: d.At - d.Out * 0.9f))).ToList();
+            var walk = new TerminalWalk(plan).From(street.Level, start);
+            var shut = ends.Where(e => !float.IsFinite(walk.To(e.Level, e.At))).ToList();
+            if (shut.Count > 0)
+            {
+                var through = new TerminalWalk(plan, soft: a => a.Kind == AnchorKind.Seat).From(street.Level, start);
+                foreach (var (level, at) in shut) Clear(through.Path(level, at), 0.5f);
+                walk = new TerminalWalk(plan).From(street.Level, start);
+            }
+            // and those a body would brush past where the way is narrowest
+            foreach (var (level, at) in ends) Clear(walk.Path(level, at), TerminalWalk.Body);
+
+            void Clear(List<(int Level, Vector2 At)> way, float room)
+            {
+                for (int i = 1; i < way.Count; i++)
+                {
+                    if (way[i].Level != way[i - 1].Level) continue;
+                    var (a, b) = (way[i - 1].At, way[i].At);
+                    var (lo, hi) = (a.Min(b) - new Vector2(6, 6), a.Max(b) + new Vector2(6, 6));
+                    plan.Anchors.RemoveAll(s =>
+                    {
+                        if (s.Kind != AnchorKind.Seat || s.Level != way[i].Level || s.At.X < lo.X || s.At.Y < lo.Y || s.At.X > hi.X || s.At.Y > hi.Y) return false;
+                        var seat = new Rect(-s.W / 2, -s.D / 2, s.W / 2, s.D / 2).Grow(room);
+                        int n = Math.Max(1, (int)(a.DistanceTo(b) / 0.2f));
+                        for (int k = 0; k <= n; k++)
+                            if (seat.Holds(s.Frame.In(a.Lerp(b, (float)k / n)))) return true;
+                        return false;
+                    });
+                }
+            }
+        }
+
         public TerminalPlan Finish()
         {
             var plan = new TerminalPlan
@@ -593,11 +638,11 @@ public static partial class TerminalPlanner
                 Border = Border ? _in.Country.Border : BorderRule.None, PeakPassengers = _pax, Levels = _levels, Notes = _notes,
                 Zones = _zones, Doors = _doors, Links = _links, Anchors = _anchors, Gates = _gates,
             };
-            if (!_mirror) return plan;
+            if (!_mirror) { Unblock(plan); return plan; }
             // back from the mirror: places flip, and what looks right looks left
             Turn T(Turn t) => new(Flip(t.Origin), -t.Yaw);
             static Rect R(Rect r) => new(-r.X1, r.Z0, -r.X0, r.Z1);
-            return new TerminalPlan
+            var seen = new TerminalPlan
             {
                 Key = plan.Key, Role = plan.Role, Frame = plan.Frame, Outline = _outline.Map(Flip), BaseY = plan.BaseY, Height = plan.Height, Border = plan.Border,
                 PeakPassengers = plan.PeakPassengers, Levels = _levels, Notes = _notes,
@@ -611,6 +656,8 @@ public static partial class TerminalPlanner
                 Anchors = _anchors.Select(a => a with { At = Flip(a.At), Yaw = -a.Yaw }).ToList(),
                 Gates = _gates,
             };
+            Unblock(seen);
+            return seen;
         }
     }
 }

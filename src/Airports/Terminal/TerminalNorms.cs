@@ -31,6 +31,8 @@ public static class TerminalNorms
     public const float EntranceWidth = 4.2f;
     /// <summary>An escalator climbs at 30° with a flat step at both ends; its machine's width.</summary>
     public const float EscalatorSlope = 1.732f, EscalatorFlat = 0.8f, EscalatorWidth = 1.6f, StairsWidth = 2.4f;
+    /// <summary>A travelator, and the piers long enough for one: from this length on, in stretches so nobody is carried past a gate far.</summary>
+    public const float TravelatorWidth = 1.8f, TravelatorPier = 90, TravelatorLong = 50, TravelatorShort = 25;
     /// <summary>Slab between two floors, metres.</summary>
     public const float Slab = 0.6f;
 
