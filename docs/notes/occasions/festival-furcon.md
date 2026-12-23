@@ -199,6 +199,11 @@ The hotel and hostel plans, the lounges' fans and suit heat, the dining hall's m
   says so and slides a glass over; refused, he shakes his head and says why. `TellBar(peer, kind, line)` tells everyone a drink served (so guests see it) and the asker alone a refusal;
   the owner reads its wait from it (`MyDrinkWait`). `FurconService.AskDrink` is an `AnyPeer` RPC and the answer a `TellText`. Both `TellHeat`, `TellMeal`, `TellText` and `AskDrinkRpc`
   came with the programme's protocol (113).
+- **Hosts keep their place** (playtest of 23 Dec 2026, "the dj is comming closer but drift away from the platine"): `AsideOf`, the barman's step aside of a guest, had no lower bound and
+  moved the DJ too, so a guest to his left drew him out of his booth, his hands on nothing. The barman's step is now held within `Span`; the DJ's feet never move, and he looks at a guest with
+  his head (`SkinnedFigure.SetGaze`) and a little shoulder (`PatronPoser.Twist`). The booth's platters were 0.7 m from his shoulder, his arm 0.5 m long: they and he (`StaffAt`) are
+  nearer now, he bends a little, and each hand is laid on `InteriorNode.PlatterAt`, which the mesh draws from as well. `KeepsTheirPlace` in `--furconbar` and `--furconsongs` holds
+  both to it at every `Turns`, guests near and far on both sides.
 - **Checks**: `--furconinside --systems ui` (boxes, an L, a courtyard and bent outlines: rooms, widths, den spacing, seats, stage, spots, fans, dorms, validator, mesh; SVG plans in `test_output/furconinside/`;
   `--real --chunks <tiles> [--plans name]`: the two real buildings, their wings, doors and storeys, one SVG a floor in `test_output/furcon/interiors/`),
   `--furconcheck` (the insides section: places, heat, fan, stamp, meal, bar on synthetic plans through `FurconInteriors.Override`), `tools/furconnetcheck.sh`

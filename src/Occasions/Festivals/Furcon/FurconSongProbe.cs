@@ -58,6 +58,17 @@ public partial class FurconSongProbe : FurconHotelProbe
         var man = FurconHost.Dj;
         Expect(man is { Figure.Mesh: not null } && Node.IsAncestorOf(man), "a DJ stands in the booth");
         if (man == null) return;
+        await KeepsTheirPlace(booth);
+        foreach (float aside in new[] { -2.6f, 2.6f })
+        {
+            await Before(booth, 0.6f, aside);
+            await Seconds(1.2);
+            string side = aside < 0 ? "left" : "right";
+            await Picture($"0_dj_{side}_front", booth, new Vector3(0.5f, 1.75f, 2.1f), new Vector3(0, 1.25f, 0));
+            await Picture($"0_dj_{side}_side", booth, new Vector3(-1.7f, 1.7f, 0.5f), new Vector3(0, 1.2f, -0.1f));
+            await Picture($"0_dj_{side}_above", booth, new Vector3(0.05f, 3.0f, 1.0f), new Vector3(0, 1.1f, 0));
+        }
+        await Before(booth, 0.9f);
         Expect(Prompt().Contains("Ask the DJ for a song"), $"E offers to ask him ({Prompt()})");
         await Press(PlayerInput.InteractMount);
         string text = Dj.Menu.Text;
