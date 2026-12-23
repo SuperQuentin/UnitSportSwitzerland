@@ -45,7 +45,9 @@ public static class TownBlocks
         for (int i = 0; i < tile.Buildings.Count; i++)
         {
             var b = tile.Buildings[i];
-            if (!Minor(b.Kind) || b.MaxY - b.MinY < Math.Min(MinWallM, RemiseWallM)) continue;
+            // a kind the cadastre gave a GWR record (#2672): a generated house (an earth leaf's, which no tile flag marks) and a
+            // tank or greenhouse that only swissBUILDINGS3D files have none, and keep their kind
+            if (!Minor(b.Kind) || b.Egid == 0 || b.MaxY - b.MinY < Math.Min(MinWallM, RemiseWallM)) continue;
             map ??= SettlementMap.For(tile, tile.Id);
             var (x, z, _) = SettlementMap.Footprint(b);
             var place = map.At(x, z);

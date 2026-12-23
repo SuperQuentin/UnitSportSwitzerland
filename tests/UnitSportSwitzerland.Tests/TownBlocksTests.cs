@@ -76,6 +76,22 @@ public class TownBlocksTests
         Assert.Equal(0, TownBlocks.Apply(tile));
         Assert.Same(shed, tile.Buildings[0]);
     }
+
+    [Fact]
+    public void Only_a_cadastre_records_kind_is_read_again()
+    {
+        // #2672: a 20 m "garage" filling a whole town tile is a town block when the GWR matched it (an EGID), but a
+        // generated house (an earth leaf's, EGID 0) or a tank the cadastre files without a record keeps its kind
+        TownBlocks.Off = false;
+        Building Block(uint egid) => new()
+        {
+            Kind = BuildingKind.Garage, Egid = egid, Floors = 0, MinY = 400f, MaxY = 420f,
+            Triangles = [0, 420, 0, 1000, 420, 0, 0, 420, 1000, 1000, 420, 0, 1000, 420, 1000, 0, 420, 1000],
+        };
+        var generated = new BuildingTile { Id = new TileId(2500, 1117), Buildings = [Block(0)] };
+        Assert.Equal(0, TownBlocks.Apply(generated));
+        Assert.Equal(BuildingKind.Garage, generated.Buildings[0].Kind);
+    }
     [Fact]
     public void A_town_blocks_dress_follows_its_era()
     {
