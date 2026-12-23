@@ -63,6 +63,11 @@
   ring, so holes (a building, an island) are cut into it by a line that runs there and back.
   `service=parking_aisle` ways are no roads of the network (`OsmClasses.SkipReason`), so the planner's
   own aisles have the ground to themselves; other service roads cross a lot and keep their corridor.
+  YXU's leaves: 19 lots, 2,177 bays, 1,429 of them in the airport's 5.3 ha lot. What the larger lots
+  show of the planner's rules: a row drops the cells more than 0.35 m off its first bay (`FlatTolerance`),
+  so a long row on a gentle slope stops part way; a lot whose lanes are mapped as plain service roads
+  keeps few bays beside them (6,576 m2: 20 bays); the entrance is looked for from the centroid (35 m),
+  so a large lot has none of its own.
 - **The stage** (`tools/RoadGen/Rewrite/TileRewriter.Parking.cs`): `PlanParking` runs before the
   tiles are assembled, needs the final lines and the ground, and files each piece by the tile it
   falls in. A pad quad that straddles a seam is **halved recursively** until its corners share a
