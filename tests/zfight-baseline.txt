@@ -1565,6 +1565,8 @@
 # #2168: the head-fx showcase holds a dancing figure; these are its body's own fights, as the Emotes lines above
 382.9	Faces / Head fx - Angry dancing Robot
 96.1	Faces / Head fx - Sleepy dancing Floss
+177.4	Furcon / Barman
+204.7	Furcon / DJ
 7.8	Furcon / Terrace and pool
 1.3	Fursuits / Cream and grey
 2.2	Fursuits / Dressed - Running

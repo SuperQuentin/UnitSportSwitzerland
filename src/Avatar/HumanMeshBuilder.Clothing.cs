@@ -590,7 +590,8 @@ public static partial class HumanMeshBuilder
                     for (int i = 1; i < 6; i += 2) LimbBand(s, shoulder, elbow, wrist, i / 3f, (i + 1) / 3f, p, arm: true, 0.004f, c.B);
                     break;
                 case GarmentShape.Hoodie:
-                    LimbBand(s, shoulder, elbow, wrist, 1.86f, 2f, p, arm: true, 0.006f, c.B);
+                    // the cuff, short of the wrist: its end lay in the sleeve's (seen round a fursuit's paw, the convention's DJ)
+                    LimbBand(s, shoulder, elbow, wrist, 1.82f, 1.95f, p, arm: true, 0.006f, c.B);
                     break;
                 case GarmentShape.Sweatshirt:
                     // #2555: wide sleeves (4 cm off the arm at the shoulder, 3 below the elbow) narrowing to a ribbed cuff at the
