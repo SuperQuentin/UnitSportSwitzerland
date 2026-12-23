@@ -18,7 +18,7 @@ public static class ActorIo
         "RideKindId", "CarSetupId", "TuningBits", "DoorsOpen", "TrailerCode", "RidingWith", "SeatIndex", "DeckOn",
         "DeckSection", "HeldItemId", "ItemAction", "PoseKind", "HeadwearId", "OutfitBits", "AppearanceBits", "DanceId",
         "FightPose", "HeldRadio", "BackItemId", "CarRadio", "CarCd", "Down", "RadioVolume", "PhoneState",
-        "AuraPose", "LiftLine", "LiftCarrier", "DeviceKind", "SchwingPose", "FursuitCode", "HeldFace", "CoasterSeat",
+        "AuraPose", "LiftLine", "LiftCarrier", "DeviceKind", "SchwingPose", "FursuitCode", "HeldFace", "CoasterSeat", "Soaked",
     };
 
     public const int RideKind = 0, RidingWith = 5;
@@ -69,6 +69,7 @@ public static class ActorIo
         n[28] = p.SchwingPose;
         n[30] = p.HeldFace;   // #2168; slot 29 is FursuitCode's string (#2178)
         n[31] = p.CoasterSeat;   // #2585
+        n[32] = p.Soaked ? 1 : 0;   // #2342: a wet fursuit
         s.Str[7] = p.DeckOn; s.Str[17] = p.HeldRadio; s.Str[20] = p.CarCd;
         s.Str[29] = p.FursuitCode ?? "";
     }
@@ -95,6 +96,7 @@ public static class ActorIo
         p.SchwingPose = n.Length > 28 ? (int)n[28] : 0;
         p.HeldFace = n.Length > 30 ? (int)n[30] : 0;
         p.CoasterSeat = n.Length > 31 ? (int)n[31] : 0;
+        p.Soaked = n.Length > 32 && n[32] != 0;
         if (p.DeckOn != s.Str[7]) p.DeckOn = s.Str[7];
         if (p.HeldRadio != s.Str[17]) p.HeldRadio = s.Str[17];
         if (p.CarCd != s.Str[20]) p.CarCd = s.Str[20];

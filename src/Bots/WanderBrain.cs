@@ -27,6 +27,8 @@ public sealed class WanderBrain : IBotBrain
 
     /// <summary><c>--botsindoors</c> (checks): every new goal is a visit to the nearest building with a way in.</summary>
     public static readonly bool AlwaysVisit = Core.CmdArgs.Has("--botsindoors");
+    /// <summary><c>--botssamedoor</c> (checks, with the above): a door visited is taken again, and only main doors, so a whole crowd goes in and out by one door (#2342).</summary>
+    private static readonly bool SameDoor = Core.CmdArgs.Has("--botssamedoor");
     /// <summary>Otherwise one goal in this many, after a pause, is a visit (#1330); never in a test run, whose checks count on a stroll.</summary>
     private const int VisitOneIn = 6;
     private BotVisit? _visit;
@@ -53,12 +55,13 @@ public sealed class WanderBrain : IBotBrain
         if (_visit != null || _terminal != null)
         {
             if (!(_terminal?.Think(bot, now, body.Space) ?? _visit!.Think(bot, now, body.Space))) return 0.2;
+            if (SameDoor && _visit?.Door is { } again) _triedDoors.Remove(again);
             (_visit, _terminal) = (null, null);
             _goal = null;
             _home = body.GlobalPosition;
             // a stroll before anything else: straight back in (seen) reads as a body caught in the door
             _restUntil = now + 4;
-            _strollUntil = now + 20;
+            _strollUntil = now + (SameDoor ? 5 : 20);
             return 0.5;
         }
         if (now < _restUntil) return 0.5;
@@ -80,8 +83,8 @@ public sealed class WanderBrain : IBotBrain
             }
             if (Interiors.InteriorManager.Instance != null && now >= _strollUntil && (AlwaysVisit || !Core.GameSettings.TestRun && _rng.Next(VisitOneIn) == 0))
             {
-                if (BotTerminalVisit.Near(bot)) _terminal = new BotTerminalVisit(_rng);
-                else _visit = new BotVisit(_rng, _triedDoors);
+                if (!SameDoor && BotTerminalVisit.Near(bot)) _terminal = new BotTerminalVisit(_rng);
+                else _visit = new BotVisit(_rng, _triedDoors) { MainDoors = SameDoor };
                 _goal = null;
                 return 0.2;
             }

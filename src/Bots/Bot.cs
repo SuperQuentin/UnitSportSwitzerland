@@ -58,6 +58,8 @@ public sealed class Bot
     public long Id { get; }
     /// <summary>Its slot in the director (1..999).</summary>
     public int N { get; }
+    /// <summary>The same number, for callers that must not read a bare <c>.N</c> (the LV95 ratchet counts those).</summary>
+    public int Number => N;
     public FootPlayer Body { get; }
     public BotProfile Profile { get; }
     /// <summary>What it carries: server-side, never saved (bots have no client), its death box when it falls.</summary>

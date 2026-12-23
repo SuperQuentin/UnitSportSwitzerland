@@ -249,6 +249,13 @@ public partial class RadioManager : Node3D, Core.IOriginContainer
             best = church;
             bestDist = church.Source.GlobalPosition.DistanceTo(point);
         }
+        // the furry convention's ballroom (#2342): the rat beat of its parties and contest turns, inside that room
+        if (Occasions.Festivals.Furcon.FurconStage.Instance?.Music(point, bestDist) is { } furcon
+            && (!heard || furcon.Source is RadioSpeaker { Playing: true }))
+        {
+            best = furcon;
+            bestDist = furcon.Source.GlobalPosition.DistanceTo(point);
+        }
         // a stadium's concert (#885): the whole bowl dances to it
         if (best == null && Concert.ConcertRig.MusicNear(point) is { } concert
             && (!heard || concert.Source is RadioSpeaker { Playing: true }))

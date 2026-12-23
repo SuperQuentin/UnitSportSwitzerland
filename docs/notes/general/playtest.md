@@ -123,6 +123,14 @@ These are not scenarios:
 - bots in London: a two-client check, `tools/botlondoncheck.sh`;
 - pad, VR and server rows: they stay in `tests/TO-TEST-BY-HUMAN.md`.
 
+### The Furcon set (`furcon-*`, #2342)
+
+`src/Playtest/Scenarios/FurconScenarios.cs`, category "Furcon (#2342)": the whole convention judged in one game. Four scenarios run on the fixture world
+(`furcon-site-day`, `furcon-terrace-evening`, `furcon-pool`, `furcon-walk`) and seven on the real site (`furcon-real-hotel-lobby`, `-dining`,
+`-ballroom-party`, `-contest`, `-puppets`, `-den`, `-hostel`): each sets the festival day and hour (`Adv3.Festival`), stands the player at the place
+(`Adv3.Stand`) and asks what to judge. The real ones need the X: tiles: `--frame flat --chunks X:/UnitSportSwitzerland/terrain_chunks --at 2658804,1176024
+--playtest --playtest-batch --playtest-only furcon-real` (the header of the file has the whole line; `--furconbotcount 30` fills the rooms).
+
 ## Ledger
 
 `tests/playtests/<id>.json`, one file per scenario (no merge conflicts between people): verdict,

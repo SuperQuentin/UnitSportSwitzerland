@@ -1190,6 +1190,17 @@ src/Bots/BotVisit        net    tools/botindoorcheck.sh
 # bots offline (single-player): the same visit with no server
 src/Bots/BotDirector     net    tools/botindoorsolo.sh
 src/Bots/BotIndoorSolo   net    tools/botindoorsolo.sh
+src/Bots/BotDoorCrowd    quick  --botindoorsolo --botdoorcrowd --bots 30 --botsindoors --botssamedoor --world fixture --chunks fixture:town --traffic 0
+src/Bots/BotDoorCrowd    net    tools/botdoorcrowdcheck.sh
+src/Bots/BotVisit        quick  --botindoorsolo --botdoorcrowd --bots 30 --botsindoors --botssamedoor --world fixture --chunks fixture:town --traffic 0
+src/Bots/BotVisit        net    tools/botdoorcrowdcheck.sh
+src/Interiors/InteriorManager.BotPass quick  --botindoorsolo --botdoorcrowd --bots 30 --botsindoors --botssamedoor --world fixture --chunks fixture:town --traffic 0
+src/Interiors/InteriorManager.BotPass net tools/botdoorcrowdcheck.sh
+src/Player/FootPlayer.Overlap quick  --botindoorsolo --botdoorcrowd --bots 30 --botsindoors --botssamedoor --world fixture --chunks fixture:town --traffic 0
+src/Player/FootPlayer.Overlap net tools/botdoorcrowdcheck.sh
+src/Interiors/InteriorManager.Bots quick  --botindoorsolo --botdoorcrowd --bots 30 --botsindoors --botssamedoor --world fixture --chunks fixture:town --traffic 0
+src/Interiors/InteriorManager.Bots net tools/botdoorcrowdcheck.sh
+tools/botdoorcrowdcheck.sh net  tools/botdoorcrowdcheck.sh
 src/Bots/Bot.cs          net    tools/botindoorsolo.sh
 src/Bots/WanderBrain     net    tools/botindoorcheck.sh
 src/Interiors/InteriorManager.Bots net tools/botindoorcheck.sh
@@ -1495,6 +1506,23 @@ src/Concert/JazzSet quick  --concertcheck --systems ui
 src/Concert/JazzInstruments quick  --concertcheck --systems ui
 src/Occasions/Festivals/MontreuxJazz/ net    tools/montreuxnetcheck.sh
 src/Occasions/Festivals/FestivalService.MontreuxJazz net    tools/montreuxnetcheck.sh
+# #2342: the furry convention: its def and programme clock, the place registry, the HUD line, the site props, the Journal and travel
+src/Occasions/Festivals/Furcon/ quick  --furconcheck --festival test --date 2027-10-28 --world fixture --chunks fixture:flat --systems ui,physics,occasions,adventure
+src/Occasions/Festivals/FestivalCatalog.Furcon quick  --furconcheck --festival test --date 2027-10-28 --world fixture --chunks fixture:flat --systems ui,physics,occasions,adventure
+src/Occasions/Festivals/FestivalPage quick  --furconcheck --festival test --date 2027-10-28 --world fixture --chunks fixture:flat --systems ui,physics,occasions,adventure
+# #2342 phase 2: the convention's insides: the hotel and hostel planned in boxes (rooms, seats, stage, stalls, fans, dorms), the heat over the wire
+src/Occasions/Festivals/Furcon/ quick  --furconinside --systems ui
+src/Interiors/InteriorGenerator.Con quick  --furconinside --systems ui
+src/Interiors/InteriorGenerator.Lodging quick  --furconinside --systems ui
+src/Interiors/LodgingRules quick  --furconinside --systems ui
+src/Interiors/InteriorMeshBuilder.Con quick  --furconinside --systems ui
+src/Interiors/InteriorNode.Con quick  --furconinside --systems ui
+src/Occasions/Festivals/Furcon/ quick  --furconoutside --festival test --date 2027-10-28 --world fixture --chunks fixture:flat --systems ui,physics,occasions,adventure
+src/Player/FootPlayer.Soak quick  --furconoutside --festival test --date 2027-10-28 --world fixture --chunks fixture:flat --systems ui,physics,occasions,adventure
+src/Interiors/InteriorGenerator.Con quick  --furconcheck --festival test --date 2027-10-28 --world fixture --chunks fixture:flat --systems ui,physics,occasions,adventure
+src/Occasions/Festivals/Furcon/ net    tools/furconnetcheck.sh
+src/Interiors/InteriorGenerator.Con net    tools/furconnetcheck.sh
+tools/furconnetcheck.sh      net    tools/furconnetcheck.sh
 tools/montreuxnetcheck.sh    net    tools/montreuxnetcheck.sh
 
 # #1429: the regression net before a coordinate or rendering change (docs/notes/general/regression-net.md)
@@ -1673,3 +1701,28 @@ tools/rangecheck.sh        net    tools/rangecheck.sh
 src/Bots/BotJunctions          full  tools/botjunctioncheck.sh
 src/World/Traffic.Guests       full  tools/botjunctioncheck.sh
 # #2501 part C (windowed, needs a COPY of the cds folder, so run by hand): src/Concert/ConcertStageProbe: tools/probe.sh -- --chunks <main>/terrain_chunks --at 2498751,1114890 --origin 2498751,1114890 --concert 5 --concertstagecheck <cds copy> --stagecd 39 --style cartoon|ps1
+src/Occasions/Festivals/Furcon/ net    tools/furconoutnetcheck.sh
+tools/furconoutnetcheck.sh   net    tools/furconoutnetcheck.sh
+src/Occasions/Festivals/Furcon/FurconStage quick  --furconstage --festival test --date 2027-10-28 --world fixture --chunks fixture:flat --systems ui,physics,occasions,adventure
+src/Items/RadioManager quick  --furconstage --festival test --date 2027-10-28 --world fixture --chunks fixture:flat --systems ui,physics,occasions,adventure
+src/Occasions/Festivals/Furcon/FurconService.Stage net    tools/furconstagenetcheck.sh
+src/Occasions/Festivals/Furcon/FurconStage net    tools/furconstagenetcheck.sh
+tools/furconstagenetcheck.sh net    tools/furconstagenetcheck.sh
+src/Occasions/Festivals/Furcon/FurconDen quick  --furcondealers --festival test --date 2027-10-28 --world fixture --chunks fixture:flat --systems ui,physics,occasions,adventure
+src/Occasions/Festivals/Furcon/FurconService.Den quick  --furcondealers --festival test --date 2027-10-28 --world fixture --chunks fixture:flat --systems ui,physics,occasions,adventure
+src/Occasions/Festivals/Furcon/FurconService.Meets quick  --furcondealers --festival test --date 2027-10-28 --world fixture --chunks fixture:flat --systems ui,physics,occasions,adventure
+src/Occasions/Festivals/Furcon/FurconDealersProbe quick  --furcondealers --festival test --date 2027-10-28 --world fixture --chunks fixture:flat --systems ui,physics,occasions,adventure
+src/Occasions/Festivals/Furcon/FurconService.Den net    tools/furcondealersnetcheck.sh
+src/Occasions/Festivals/Furcon/FurconService.Meets net    tools/furcondealersnetcheck.sh
+src/Occasions/Festivals/Furcon/FurconDen net    tools/furcondealersnetcheck.sh
+tools/furcondealersnetcheck.sh net    tools/furcondealersnetcheck.sh
+src/Occasions/Festivals/Furcon/FurconBotsProbe quick  --furconbots --festival test --date 2027-10-28 --world fixture --chunks fixture:flat --systems ui,physics,occasions,adventure
+src/Occasions/Festivals/Furcon/FurconBrain quick  --furconbots --festival test --date 2027-10-28 --world fixture --chunks fixture:flat --systems ui,physics,occasions,adventure
+src/Occasions/Festivals/Furcon/FurconService.Bots quick  --furconbots --festival test --date 2027-10-28 --world fixture --chunks fixture:flat --systems ui,physics,occasions,adventure
+src/Occasions/Festivals/Furcon/FurconBotRules quick  --furconbots --festival test --date 2027-10-28 --world fixture --chunks fixture:flat --systems ui,physics,occasions,adventure
+src/Occasions/Festivals/Furcon/FurconBotsProbe net    tools/furconbotsnetcheck.sh
+src/Occasions/Festivals/Furcon/FurconBrain net    tools/furconbotsnetcheck.sh
+src/Occasions/Festivals/Furcon/FurconService.Bots net    tools/furconbotsnetcheck.sh
+src/Occasions/Festivals/Furcon/FurconBotsNetProbe net    tools/furconbotsnetcheck.sh
+src/Occasions/Festivals/Furcon/FurconBotsRoom net    tools/furconbotsnetcheck.sh
+tools/furconbotsnetcheck.sh net    tools/furconbotsnetcheck.sh

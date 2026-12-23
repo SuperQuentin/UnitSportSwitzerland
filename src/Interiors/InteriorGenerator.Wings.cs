@@ -171,7 +171,7 @@ public static partial class InteriorGenerator
     }
 
     /// <summary>The point of a room's wall an opening's centre names.</summary>
-    private static (float X, float Z) WallPoint(RoomPlan r, Side s, float center) => s switch
+    internal static (float X, float Z) WallPoint(RoomPlan r, Side s, float center) => s switch
     {
         Side.Front => (center, r.Z0),
         Side.Back => (center, r.Z1),

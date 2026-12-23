@@ -209,6 +209,14 @@ public static class OccasionConfig
             Schedule = { new DateWindow("07-31", "08-01") },
             Facets = new FacetToggles { Atmosphere = false, Loot = false, Hunt = false, Hats = false },
         });
+        // the furry convention (#2342): the fourth Wednesday of October and four days on, at its hotel in Hasliberg Reuti (no stand-in town).
+        // Atmosphere off: Halloween, which runs over its first days, keeps its sky; the programme takes Halloween's editions then
+        entries.Add(new OccasionEntry
+        {
+            Id = Festivals.FestivalCatalog.FurconId, Priority = 8,
+            Schedule = { new DateWindow(Festivals.FestivalCatalog.FurconSchedule[0].From, Festivals.FestivalCatalog.FurconSchedule[0].To) },
+            Facets = new FacetToggles { Atmosphere = false, Loot = false, Hunt = false, Hats = false },
+        });
         return entries;
     }
 

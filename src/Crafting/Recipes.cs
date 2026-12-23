@@ -179,6 +179,8 @@ public static class Recipes
         ItemId.Candy, ItemId.Pumpkin, ItemId.Biberli, ItemId.Mandarin,
         ItemId.Grittibaenz, ItemId.Gluehwein,
         ItemId.WitchHat, ItemId.PumpkinHead, ItemId.SantaHat, ItemId.ReindeerAntlers,
+        ItemId.RosetteGold, ItemId.RosetteSilver, ItemId.RosetteBronze, ItemId.RosettePumpkin,   // the furry convention's dance contest (#2342)
+        ItemId.ConBadge, ItemId.ArtPrint,   // the convention's dealers' den (#2342, phase 5)
         ItemId.JazzPass,   // the Montreux Jazz wristband, from its Listening game (#1394)
         ItemId.Zwiebelzopf, ItemId.Zibelechueche, ItemId.Mehlsuppe, ItemId.Konfettiei,   // the Zibelemärit's, from its stalls (#1373)
         ItemId.Raeppli, ItemId.LarveWaggis, ItemId.LarveDante, ItemId.LarveHarlekin, ItemId.LarveTeufel,   // the Fasnacht's, from its stall (#1357)

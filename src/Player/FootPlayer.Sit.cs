@@ -151,6 +151,9 @@ public partial class FootPlayer
         }
     }
 
+    /// <summary>Sits on a seat a server-run bot chose from data (the convention's lounges and dining chairs, #2342): the server knows no chair nodes, so a bot's brain gives the spot itself.</summary>
+    public void SitOnSpot(SitSpot seat) => SitAt(seat);
+
     private void SitAt(SitSpot seat)
     {
         _sitStand = seat.Stand;

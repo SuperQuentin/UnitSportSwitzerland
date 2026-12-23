@@ -88,6 +88,8 @@ public enum GarmentStyle
     Alpine,
     /// <summary>#1266: earned playing together only (a mentor's milestone, the tenth punch card), never in a pool, a chest or a workbench.</summary>
     Together,
+    /// <summary>#2342: the furry convention's shirts, sold at its dealers' den only, never in a pool, a chest or a workbench.</summary>
+    Convention,
 }
 
 /// <summary>
@@ -328,6 +330,10 @@ public static class Garments
         new(ItemId.DoubleHoops, "Double hoops", WearSlot.Ears, 6, GarmentShape.DoubleHoops, GarmentStyle.Gothic, new("d9a93a"), new("d9a93a"), new("d9a93a")),
         new(ItemId.RoseSweatshirt, "Rose sweatshirt", WearSlot.Top, 28, GarmentShape.Sweatshirt, GarmentStyle.Gothic, new("0a0a0b"), new("c0102a"), new("5c0c18")),
         new(ItemId.PvcTrousers, "PVC trousers", WearSlot.Bottom, 14, GarmentShape.Pants, GarmentStyle.Gothic, new("0e0e12"), Silver, new("0e0e12"), Finish.Pvc),
+
+        // the furry convention's dealers' den (#2342, phase 5): the con shirt in the event's teal, cream and rose, and the Halloween edition's in plum and pumpkin orange
+        new(ItemId.ConShirt, "Con shirt", WearSlot.Top, 29, GarmentShape.PrintTee, GarmentStyle.Convention, new("1c8588"), new("faf0d9"), new("e87799")),
+        new(ItemId.HalloweenShirt, "Halloween con shirt", WearSlot.Top, 30, GarmentShape.PrintTee, GarmentStyle.Convention, new("2e1a3e"), new("e8741c"), new("faf0d9")),
     };
 
     private static readonly Dictionary<ItemId, Garment> ById = All.ToDictionary(g => g.Item);

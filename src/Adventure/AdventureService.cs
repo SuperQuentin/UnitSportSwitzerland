@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using Godot;
+using UnitSport.Adventure.Navigation;
 using UnitSport.Core;
 using UnitSport.Items;
 
@@ -129,6 +130,8 @@ public partial class AdventureService : Node
             || Occasions.Festivals.Escalade.EscaladeCheck.Requested || Occasions.Festivals.Zibelemaerit.ZibeleCheck.Requested || Occasions.Festivals.MontreuxJazz.JazzCheck.Requested
             || Occasions.Festivals.Fasnacht.FasnachtCheck.Requested || Occasions.Festivals.Chalanda.ChalandaCheck.Requested
             || Occasions.Festivals.Sechselaeuten.SechselaeutenCheck.Requested
+            || Occasions.Festivals.Furcon.FurconCheck.Requested || Occasions.Festivals.Furcon.FurconOutsideProbe.Requested || Occasions.Festivals.Furcon.FurconStageProbe.Requested   // each run starts from no stamps or Batzen
+            || Occasions.Festivals.Furcon.FurconBotsProbe.Requested || Occasions.Festivals.Furcon.FurconDealersProbe.Requested
             || Occasions.Festivals.August1.August1Check.Requested) AdventureCheck.ClearScratch();
         if (!_server)
         {
@@ -321,6 +324,11 @@ public partial class AdventureService : Node
         : Occasions.Festivals.Desalpe.DesalpeCheck.Requested ? ProjectSettings.GlobalizePath("res://test_output/desalpecheck")
         : Occasions.Festivals.Zibelemaerit.ZibeleCheck.Requested ? ProjectSettings.GlobalizePath("res://test_output/zibelecheck")
         : Occasions.Festivals.MontreuxJazz.JazzCheck.Requested ? ProjectSettings.GlobalizePath("res://test_output/montreuxcheck")
+        : Occasions.Festivals.Furcon.FurconCheck.Requested ? ProjectSettings.GlobalizePath("res://test_output/furconcheck")
+        : Occasions.Festivals.Furcon.FurconOutsideProbe.Requested ? ProjectSettings.GlobalizePath("res://test_output/furconoutsidecheck")   // one each: a stamp or Batzen one probe leaves would count in the next
+        : Occasions.Festivals.Furcon.FurconStageProbe.Requested ? ProjectSettings.GlobalizePath("res://test_output/furconstagecheck")
+        : Occasions.Festivals.Furcon.FurconBotsProbe.Requested ? ProjectSettings.GlobalizePath("res://test_output/furconbotscheck")
+        : Occasions.Festivals.Furcon.FurconDealersProbe.Requested ? ProjectSettings.GlobalizePath("res://test_output/furcondealerscheck")   // its own: it spends and grants Batzen while the other Furcon checks run beside it
         : Occasions.Festivals.Escalade.EscaladeCheck.Requested ? ProjectSettings.GlobalizePath("res://test_output/escaladecheck")
         : Occasions.Festivals.Fasnacht.FasnachtCheck.Requested ? ProjectSettings.GlobalizePath("res://test_output/fasnachtcheck")
         : Occasions.Festivals.August1.August1Check.Requested ? ProjectSettings.GlobalizePath("res://test_output/august1check")
@@ -672,20 +680,27 @@ public partial class AdventureService : Node
     // ---- the tracked target (navigation's contract, §5.3) -------------------------------------------------
 
     private (string Label, double E, double N, float RadiusM)? _place;
+    private TrackMark _markTold;
 
     /// <summary>
     /// Client: tracks a place that is no quest's (the adventure map's and the Atlas's Track button, #1224):
     /// it is the <see cref="TrackedTarget"/> until another place or a quest is tracked, or
     /// <see cref="UntrackPlace"/>. Kept on this client only, for the session (navigation may persist it later).
     /// </summary>
-    public void TrackPlace(string label, double e, double n, float radiusM)
+    public void TrackPlace(string label, double e, double n, float radiusM, TrackMark mark = default)
     {
         _place = (label, e, n, radiusM);
+        _mark = mark;
         UpdateTracked();
     }
 
-    /// <summary><see cref="TrackPlace(string, double, double, float)"/> for a place held as a <see cref="GlobalPos"/>.</summary>
-    public void TrackPlace(string label, GlobalPos at, float radiusM) => TrackPlace(label, at.Lv95.E, at.Lv95.N, radiusM);
+    /// <summary><see cref="TrackPlace(string, double, double, float, TrackMark)"/> for a place held as a <see cref="GlobalPos"/>.</summary>
+    public void TrackPlace(string label, GlobalPos at, float radiusM, TrackMark mark = default) => TrackPlace(label, at.Lv95.E, at.Lv95.N, radiusM, mark);
+
+    private TrackMark _mark;
+
+    /// <summary>Client: how the tracked target is marked (the default for a quest's, the story's and an ordinary place's).</summary>
+    public TrackMark TrackedMark => _place != null ? _mark : default;
 
     /// <summary>Client: drops a tracked place (reached, or the button again); the tracked quest's target shows again.</summary>
     public void UntrackPlace()
@@ -728,7 +743,8 @@ public partial class AdventureService : Node
             target = (next.Line, next.StartE, next.StartN, next.RadiusM);
             story = true;
         }
-        if (target == TrackedTarget && story == TrackedIsStory) return;
+        if (target == TrackedTarget && story == TrackedIsStory && TrackedMark == _markTold) return;
+        _markTold = TrackedMark;
         TrackedTarget = target;
         TrackedIsStory = story;
         TrackedChanged?.Invoke();

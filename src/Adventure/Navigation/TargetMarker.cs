@@ -11,7 +11,8 @@ namespace UnitSport.Adventure.Navigation;
 /// Within max(radius, 15 m) it pulses once, and a place or pin tracked from the map is let go. Each part is a child
 /// node: per frame only positions and a rotation move, the text is set when the rounded distance changes, the shapes
 /// redraw only when their size does. In the headset the same as a world-space billboard (<see cref="Label3D"/>, no
-/// depth test) and a haptic tick on the left hand when the target first comes within 100 m.
+/// depth test) and a haptic tick on the left hand when the target first comes within 100 m. A place may ask for a beacon
+/// (<see cref="TrackMark.Tall"/>, #2342): the diamond higher the farther it is, on a line down to the spot.
 /// </summary>
 public partial class TargetMarker : CanvasLayer
 {
@@ -26,6 +27,7 @@ public partial class TargetMarker : CanvasLayer
     private Arrow _arrow = null!;
     private Label _label = null!, _edgeLabel = null!;
     private Label3D _vr = null!;
+    private ColorRect _stem = null!, _stemEdge = null!;
     private int _step = int.MinValue, _climb = int.MinValue, _version = -1;
     private bool _arrived, _near;
     private double _pulse;
@@ -34,6 +36,10 @@ public partial class TargetMarker : CanvasLayer
     public bool OnScreen { get; private set; }
     public bool Showing { get; private set; }
     public Vector2 At { get; private set; }
+
+    /// <summary>The marked point itself, world space (the place, not the diamond over it), and the diamond's height over it (checks).</summary>
+    public Vector3 Foot { get; private set; }
+    public float Height { get; private set; }
 
     public override void _EnterTree() => Instance = this;
 
@@ -53,6 +59,8 @@ public partial class TargetMarker : CanvasLayer
         _arrow = new Arrow { MouseFilter = Control.MouseFilterEnum.Ignore, Size = new Vector2(36, 36), PivotOffset = new Vector2(18, 18) };
         _label = Text();
         _edgeLabel = Text();
+        root.AddChild(_stemEdge = new ColorRect { Color = new Color(0, 0, 0, 0.55f), MouseFilter = Control.MouseFilterEnum.Ignore });
+        root.AddChild(_stem = new ColorRect { MouseFilter = Control.MouseFilterEnum.Ignore });
         root.AddChild(_diamond);
         root.AddChild(_arrow);
         root.AddChild(_label);
@@ -80,7 +88,7 @@ public partial class TargetMarker : CanvasLayer
 
     private void Hide(bool all)
     {
-        _diamond.Visible = _arrow.Visible = _label.Visible = _edgeLabel.Visible = false;
+        _diamond.Visible = _arrow.Visible = _label.Visible = _edgeLabel.Visible = _stem.Visible = _stemEdge.Visible = false;
         if (all) _vr.Visible = false;
         Showing = false;
     }
@@ -93,7 +101,7 @@ public partial class TargetMarker : CanvasLayer
         {
             _version = version; _arrived = false; _near = false; _step = int.MinValue;
             // the story's colour for the story's target (#2445), amber for the rest
-            _vr.Modulate = Tint;
+            _vr.Modulate = _stem.Color = Tint;
             _arrow.QueueRedraw();
         }
         var cam = GetViewport()?.GetCamera3D();
@@ -106,11 +114,15 @@ public partial class TargetMarker : CanvasLayer
         }
         double d = at.HorizontalDistanceTo(GlobalPos.FromLv95(t.E, t.N, at.Alt));
         float alt = NavTarget.Alt ?? (float)at.Alt;
-        var world = origin.ToWorld(t.E, t.N, alt + HeightM);
+        var mark = NavTarget.Mark;
+        float over = mark.HeightM > 0 ? mark.HeightM : HeightM;
+        Height = mark.Tall ? NavMath.BeaconHeight(d, over) : over;
+        var world = origin.ToWorld(t.E, t.N, alt + Height);
         // where the place is drawn: lower by the Earth's drop round the camera (#187, 61 m at 30 km), or on round leaves higher by refraction's lift (#1512)
         if (Curvature.Drawn) world.Y -= (float)Curvature.DrawnDrop(d);
+        Foot = world - new Vector3(0, Height, 0);
         UpdateText(t.Label, d, alt - at.Alt, t.RadiusM);
-        Arrival(t, d);
+        Arrival(t, d, mark.OwnEnd);
         if (XR.XrSession.Active)
         {
             Hide(false);
@@ -127,7 +139,7 @@ public partial class TargetMarker : CanvasLayer
         var screen = GetViewport()!.GetVisibleRect().Size;
         bool behind = cam.IsPositionBehind(world);
         var p = cam.UnprojectPosition(world);
-        float size = NavMath.Size(d);
+        float size = mark.Tall ? 28f : NavMath.Size(d);
         bool inside = !behind && p.X >= 24 && p.Y >= 24 && p.X <= screen.X - 24 && p.Y <= screen.Y - 24;
         OnScreen = inside;
         if (inside)
@@ -139,6 +151,21 @@ public partial class TargetMarker : CanvasLayer
             _diamond.Visible = _label.Visible = true;
             _arrow.Visible = _edgeLabel.Visible = false;
             At = p;
+            bool stem = mark.Tall && !cam.IsPositionBehind(Foot);
+            if (stem)
+            {
+                // from under the label, so the text is never struck through
+                var down = cam.UnprojectPosition(Foot) - p;
+                float skip = size * 0.6f + _label.Size.Y, long_ = down.Length();
+                stem = long_ > skip;
+                if (stem)
+                {
+                    var from = p + down * (skip / long_);
+                    Line(_stemEdge, from, down * (1 - skip / long_), 5);
+                    Line(_stem, from, down * (1 - skip / long_), 3);
+                }
+            }
+            _stem.Visible = _stemEdge.Visible = stem;
         }
         else
         {
@@ -149,10 +176,19 @@ public partial class TargetMarker : CanvasLayer
             _arrow.Rotation = dir.Angle();
             _edgeLabel.Position = edge - dir.Normalized() * 34 - new Vector2(_edgeLabel.Size.X / 2, _edgeLabel.Size.Y / 2);
             _arrow.Visible = _edgeLabel.Visible = true;
-            _diamond.Visible = _label.Visible = false;
+            _diamond.Visible = _label.Visible = _stem.Visible = _stemEdge.Visible = false;
             At = edge;
         }
         if (_pulse > 0) _pulse = Math.Max(0, _pulse - delta * 1.5);
+    }
+
+    /// <summary>A rectangle laid from a point along a screen vector.</summary>
+    private static void Line(ColorRect r, Vector2 from, Vector2 along, float width)
+    {
+        r.Size = new Vector2(width, along.Length());
+        r.PivotOffset = new Vector2(width / 2, 0);
+        r.Position = from - r.PivotOffset;
+        r.Rotation = along.Angle() - Mathf.Pi / 2;
     }
 
     private void UpdateText(string name, double d, double dz, float radius)
@@ -168,14 +204,14 @@ public partial class TargetMarker : CanvasLayer
         _edgeLabel.ResetSize();
     }
 
-    private void Arrival(in (string Label, double E, double N, float RadiusM) t, double d)
+    private void Arrival(in (string Label, double E, double N, float RadiusM) t, double d, bool ownEnd)
     {
         if (!_near && d <= HapticM)
         {
             _near = true;
             if (XR.XrSession.Active) XR.XrSession.Rig?.PulseLeft(0.3f, 0.05f);
         }
-        if (_arrived || d > Math.Max(t.RadiusM, ArriveM)) return;
+        if (_arrived || ownEnd || d > Math.Max(t.RadiusM, ArriveM)) return;
         _arrived = true;
         _pulse = 1;
         // a place or a pin tracked from the map is done; a quest's step finishes by the quest's own rules

@@ -79,6 +79,12 @@ public static class NavMath
         return d.Normalized();
     }
 
+    /// <summary>
+    /// How high a beacon stands over its place (#2342): <paramref name="near"/> within 30 m, up to 40 m from 400 m on, so the line under it
+    /// shows over roofs and trees from far and comes down to the door as one arrives.
+    /// </summary>
+    public static float BeaconHeight(double m, float near) => Mathf.Lerp(near, Mathf.Max(near, 40f), Mathf.Clamp((float)((m - 30) / 370), 0f, 1f));
+
     /// <summary>The marker's size: 28 px far (2 km and more) to 18 px near (50 m and less).</summary>
     public static float Size(double m) => Mathf.Lerp(18f, 28f, Mathf.Clamp((float)((m - 50) / 1950), 0f, 1f));
 }

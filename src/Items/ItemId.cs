@@ -290,6 +290,25 @@ public enum ItemId
     Lampion = 520,
     /// <summary>A box of fireworks from the 1 August stand, bought with Batzen: Use lights a 40 s volley of your own, at night.</summary>
     FireworkBox = 521,
+    // ---- the furry convention (#2342, docs/notes/occasions/festival-furcon.md; 530-539 are its block: the dance contest's rosettes; phase 5's items follow from 534) ----
+    /// <summary>The dance contest's first-place rosette: a keepsake, worth nothing but the look in the hand.</summary>
+    RosetteGold = 530,
+    /// <summary>The dance contest's second-place rosette.</summary>
+    RosetteSilver = 531,
+    /// <summary>The dance contest's third-place rosette.</summary>
+    RosetteBronze = 532,
+    /// <summary>The Halloween edition's "spookiest suit" rosette, from the same vote.</summary>
+    RosettePumpkin = 533,
+    // phase 5, the dealers' den: the con shirt and the Halloween shirt are garments (Avatar.Garments, GarmentStyle.Convention), the badge and the print keepsakes. 537 and 539 are free
+    /// <summary>The con shirt: a T-shirt in the convention's teal, cream and rose (a garment, worn in the top slot). Sold by the den's shirt dealer.</summary>
+    ConShirt = 534,
+    /// <summary>A convention badge: a round name badge with the edelweiss-paw logo. A keepsake.</summary>
+    ConBadge = 535,
+    /// <summary>An art print: a framed picture of the marmot mascot in the meadow. A keepsake.</summary>
+    ArtPrint = 536,
+    // 537 is free: the den's plush is the arcade's existing PlushMarmot (663)
+    /// <summary>The Halloween edition's con shirt (a garment): sold only while the Halloween edition runs.</summary>
+    HalloweenShirt = 538,
     // ---- the action-RPG combat (#1370; 600-619 are its block) ----
     /// <summary>The sword (#1371): held, the combat controls are on (<see cref="ItemUse.Sword"/>, <c>docs/notes/combat/sword-combat.md</c>).</summary>
     Sword = 600,

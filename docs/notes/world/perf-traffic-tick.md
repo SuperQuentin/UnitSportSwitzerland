@@ -3,7 +3,8 @@
 ## Rule
 - In `Traffic.StepCar`, sample the car's road (`_roadPos` / `_roadDir`, 51 `Route.At` calls) only
   inside the obstacle loop, after the distance skip (the `sampled` flag). Never sample it for every
-  car up front: the local player is always an obstacle.
+  car up front: the local player is always an obstacle. Since #2342 an obstacle further than any rule looks for one that slow (`reach`: 40 m for someone standing, 75 m + 9 s of its
+  speed otherwise, or the stopping distance) is skipped before the sampling: 30 bots on foot near the roads made traffic a fifth of the main thread. A new rule that looks further must widen `reach`.
 - The gap to the car ahead walks `_byX` (cars sorted by `Head.X` once per tick) within
   ±`GapWindow` (45 m), not all of `_cars`. A new car-to-car rule with a radius of at most 40 m can use
   the same window. A larger radius needs a larger `GapWindow`.

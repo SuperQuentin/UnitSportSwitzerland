@@ -265,13 +265,28 @@ public partial class DoorPortals : Node3D, Core.IOriginContainer
         return mesh;
     }
 
+    /// <summary>The side a quad is seen from, in world space: from behind its mouth, not the doorway's plane (between the two, a camera is in the tunnel).</summary>
+    private static void Face(ShaderMaterial material, Transform3D frame, Vector3 facing, float mouth) =>
+        material.SetShaderParameter("facing", new Vector4(facing.X, facing.Y, facing.Z, facing.Dot(frame * new Vector3(0, 0, mouth))));
+
+    /// <summary>
+    /// The origin moved and <paramref name="link"/>'s doorways with it (#2342): its quads are nodes and have moved too, but the plane
+    /// each is seen from is in its material. Left where it was, the camera stood behind it and the open doorway drew nothing.
+    /// </summary>
+    public static void Moved(DoorLink link)
+    {
+        for (int d = 0; d < QuadLayers.Length; d++)
+        {
+            if (link.OutsideQuads[d]?.MaterialOverride is ShaderMaterial o) Face(o, link.Outside, link.Outside.Basis.Z, DoorLink.OutsideQuadOffset);
+            if (link.InsideQuads[d]?.MaterialOverride is ShaderMaterial i) Face(i, link.Inside, -link.Inside.Basis.Z, DoorLink.InsideQuadOffset);
+        }
+    }
+
     private MeshInstance3D Quad(ArrayMesh mesh, Transform3D frame, int depth, Vector3 facing, float mouth)
     {
         // its own material: which picture it shows is decided per quad, every frame
         var material = new ShaderMaterial { Shader = _shader };
-        // seen from behind its mouth, not the doorway's plane: between the two, a camera is in the tunnel
-        var plane = facing.Dot(frame * new Vector3(0, 0, mouth));
-        material.SetShaderParameter("facing", new Vector4(facing.X, facing.Y, facing.Z, plane));
+        Face(material, frame, facing, mouth);
         var quad = new MeshInstance3D
         {
             Name = "Doorway",

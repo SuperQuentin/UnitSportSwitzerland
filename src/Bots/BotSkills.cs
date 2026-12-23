@@ -92,7 +92,7 @@ public static class BotSkills
                 nav.Stuck++;
                 // boxed in under a roof: only the late collision put it there (a building built round it after
                 // it landed); out to the nearest open ground, as the void rescue puts a body back on the ground
-                if (nav.Stuck >= 4 && nav.LastOpen >= 0f && nav.LastOpen < 3f && Roofed(space, body, pos) && OpenGroundNear(space, body, pos) is { } outside)
+                if (nav.Stuck >= 4 && nav.LastOpen >= 0f && nav.LastOpen < 3f && Roofed(space, body, pos) && OpenGroundNear(space, body, pos) is { } outside && Unseen(bot, outside))
                 {
                     GD.Print($"[bots] {body.Name} \"{bot.Profile.Name}\" boxed in under a roof at {body.Global}: out to {outside}");
                     body.DebugLaunch(outside, Vector3.Zero);
@@ -102,7 +102,7 @@ public static class BotSkills
                 // wedged (half a minute without headway: a courtyard, a gap between a wall and a fence it
                 // keeps jumping at): out to open ground nearer the goal. Seen: bots running on the spot in
                 // a 10 m patch, or standing still, until the zone killed them
-                else if (nav.Stuck >= Wedged && OpenGroundNear(space, body, pos, target) is { } nearer)
+                else if (nav.Stuck >= Wedged && OpenGroundNear(space, body, pos, target) is { } nearer && Unseen(bot, nearer))
                 {
                     GD.Print($"[bots] {body.Name} \"{bot.Profile.Name}\" wedged at {body.Global} (stuck {nav.Stuck}): out to {nearer}");
                     body.DebugLaunch(nearer, Vector3.Zero);
@@ -231,6 +231,12 @@ public static class BotSkills
         nav.StillAt = to;
         nav.StillSince = now;
     }
+
+    /// <summary>
+    /// Such a hop is for when nobody looks (#2342: players saw bots jump by the buildings); until then it keeps trying on foot. Not in a round: a bot held in a courtyard
+    /// there is one the zone kills.
+    /// </summary>
+    private static bool Unseen(Bot bot, Vector3 to) => Core.Rounds.PlayingIn(bot.Id) != null || BotDirector.Instance?.Unseen(bot, to) != false;
 
     /// <summary>Something solid over the head (a roof, a ceiling) within 30 m.</summary>
     private static bool Roofed(PhysicsDirectSpaceState3D space, Player.FootPlayer body, Vector3 pos)

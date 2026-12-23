@@ -123,7 +123,10 @@ public sealed class FestivalOccasion : Occasion
     {
         if (SiteOf(Id) is not { } site) return;
         int salt = (int)(Salt ^ (uint)Id.GetHashCode());
-        foreach (var (e, n, yaw) in PolesOf(site))
+        // the furry convention (#2342) flies its own logo flags round its arch (Furcon.FurconSite): a ring of Swiss poles 60 m out
+        // round the hotel would stand in its walls and the hostel's
+        bool ownRing = string.Equals(Id, FestivalCatalog.FurconId, StringComparison.OrdinalIgnoreCase);
+        foreach (var (e, n, yaw) in ownRing ? Enumerable.Empty<(double E, double N, float Yaw)>() : PolesOf(site))
         {
             if (TileId.FromLv95(e, n) != tile.Id) continue;   // each pole belongs to one tile
             var local = tile.Local(e, n);

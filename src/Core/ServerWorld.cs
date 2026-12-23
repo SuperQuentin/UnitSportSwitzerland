@@ -610,6 +610,12 @@ public partial class ServerWorld : Node3D, IOriginContainer
             festivals.PartyOf = rewards.PartyOf;
             festivals.Start = () => SpawnPoint.ParseTarget();
             Occasions.Festivals.SteinService.Create(festivals, adventure, server: true, networked: true);   // Steinstossen (#1269 part 3)
+            var furcon = Occasions.Festivals.Furcon.FurconService.Create(festivals, adventure, server: true, networked: true);   // the furry convention's programme (#2342)
+            // its insides: a player's body, a server-run bot's (they sit in the lounges and order alcohol-free drinks)
+            furcon.BodyOf = peer => Net.PlayerReplication.IsBotId(peer) ? Bots.BotDirector.Instance?.Get(peer)?.Body : _players?.GetNodeOrNull<Player.FootPlayer>(peer.ToString());
+            if (CmdArgs.Has("--furcondealersroom")) Occasions.Festivals.Furcon.FurconDealersNetProbe.InstallRoom(furcon);   // check only: a synthetic dealers' hall round the origin (#2342 phase 5)
+            if (CmdArgs.Has("--furconbotsroom")) Occasions.Festivals.Furcon.FurconBotsRoom.Install(furcon, origin);   // check only: a synthetic hotel round the origin for the convention's bots (#2342 phase 6)
+            if (CmdArgs.Has("--furconstageroom")) Occasions.Festivals.Furcon.FurconStageNetProbe.InstallRoom(furcon);   // check only: a synthetic ballroom round the origin (#2342 phase 4)
             // climbs higher than the stamina rules allow, logged (#1225): no correction
             AddChild(new Net.StaminaWatch(_players!, _chat.NameOfPeer));
             AddTogether(adventure);   // #1266, ServerWorld.Together.cs

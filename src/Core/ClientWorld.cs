@@ -390,6 +390,20 @@ public partial class ClientWorld : Node3D, IOriginContainer
             AddChild(new Interiors.VenueProbe { Name = "VenueProbe" });
             return;
         }
+        // the convention's hotel and hostel planned in boxes on their landmark points (#2342): no terrain, no server
+        if (Occasions.Festivals.Furcon.FurconInsideProbe.ParseArgs())
+        {
+            MouseCapture.Disabled = true;
+            AddChild(new Occasions.Festivals.Furcon.FurconInsideProbe { Name = "FurconInsideProbe" });
+            return;
+        }
+        // the convention's rooms as pictures (#2342): the same boxes, a camera in them
+        if (Occasions.Festivals.Furcon.FurconShotsProbe.ParseArgs())
+        {
+            MouseCapture.Disabled = true;
+            AddChild(new Occasions.Festivals.Furcon.FurconShotsProbe { Name = "FurconShotsProbe" });
+            return;
+        }
         // the nine IKEA stores and one store built in code (#501): no terrain, no server
         if (Interiors.IkeaProbe.ParseArgs())
         {
@@ -857,6 +871,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
             // the festivals' closing shows (#1269 part 2): the server's start and seed played from the shared clock
             Occasions.Festivals.Fireworks.Create(this, _chunks, origin);
             Occasions.Festivals.Sechselaeuten.BooggStage.Create(this, _chunks, origin);
+            Occasions.Festivals.Furcon.FurconSite.Create(this, Ground!, origin);   // the convention's banner arch and logo flags (#2342)
             Combat.SchwingRing.Create(this, _chunks, origin);
             if (Occasions.SightingShots.Dir != null) AddChild(new Occasions.SightingShots(_chunks, origin, () => LocalPlayer));
         }
@@ -986,7 +1001,9 @@ public partial class ClientWorld : Node3D, IOriginContainer
                 Obstacles = () =>
                 {
                     obstacles.Clear();
-                    foreach (var s in PlayerSnapshot.Of(GetTree())) obstacles.Add((s.Pos, s.Vel));
+                    // not one inside a building: its room lies under the map, at the road's own east and north (#2342)
+                    foreach (var s in PlayerSnapshot.Of(GetTree()))
+                        if (!Interiors.InteriorManager.InInteriorSpace(s.Pos)) obstacles.Add((s.Pos, s.Vel));
                     return obstacles;
                 },
             };
@@ -1400,7 +1417,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
             || Items.PvpProbe.Role != null || Bots.BotProbe.Role != null || Bots.BotIndoorProbe.Role != null || BattleRoyale.BrBotProbe.Requested || Bots.BotFilmProbe.Requested || Bots.ShuttleBotNetProbe.Requested || BattleRoyale.BrProbe.Role != null || Items.InteractCheck.Requested || Items.RadioPanelProbe.Requested
             || ShootingRange.RangeNetProbe.Role != null || ShootingRange.RangePlayShots.Role != null || Items.BonkCheck.Requested || Build.BuildProbe.Requested || Build.BuildNetProbe.Role != null || Build.GadgetProbe.Requested || Build.GadgetNetProbe.Role != null || BattleRoyale.PrefabProbe.Requested || Crafting.CampfireProbe.Requested || Items.TelescopeProbe.Requested || Items.TelescopeNetProbe.Role != null || Crafting.CampfireNetProbe.Role != null || Loot.ShopProbe.Role != null || Player.SwimCheck.Requested || SpectatorSwitchCheck.Requested || Items.Fishing.FishProbe.Requested || Items.Fishing.FishNetProbe.Role != null || Player.SwimNetProbe.Role != null || Player.ClimbNetProbe.Role != null || Player.BoatNetProbe.Role != null || Player.SteamerNetProbe.Role != null || Vehicles.ParkingNetProbe.Mode() != null
             || World.ContainerNetProbe.Role != null || Adventure.AdventureCheck.Requested || Adventure.AdventureNetProbe.Role != null
-            || Adventure.Alcohol.AlcoholCheck.Requested || Adventure.Alcohol.AlcoholNetProbe.Role != null
+            || Adventure.Alcohol.AlcoholCheck.Requested || Adventure.Alcohol.AlcoholNetProbe.Role != null || Occasions.Festivals.Furcon.FurconNetProbe.Role != null || Occasions.Festivals.Furcon.FurconOutsideNetProbe.Role != null || Occasions.Festivals.Furcon.FurconStageProbe.Requested || Occasions.Festivals.Furcon.FurconStageNetProbe.Role != null || Occasions.Festivals.Furcon.FurconDealersProbe.Requested || Occasions.Festivals.Furcon.FurconDealersNetProbe.Role != null || Occasions.Festivals.Furcon.FurconBotsProbe.Requested || Occasions.Festivals.Furcon.FurconBotsNetProbe.Role != null || Occasions.Festivals.Furcon.FurconDeskProbe.Requested
             || Occasions.Birthdays.BirthdayCheck.Requested || Occasions.Birthdays.BirthdayNetProbe.Role != null
             || Occasions.Festivals.Chalanda.ChalandaCheck.Requested || Occasions.Festivals.Chalanda.ChalandaNetProbe.Role != null
             || Occasions.Festivals.Escalade.EscaladeCheck.Requested || Occasions.Festivals.Escalade.EscaladeNetProbe.Role != null
@@ -1425,7 +1442,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         Items.Bank.Create(this, inventory);
         var items = new Items.ItemController(inventory, origin)
         {
-            ActivePlayer = () => _onFoot && !Occasions.Festivals.Fahnen.FahnenGame.Swinging && !Occasions.Festivals.Desalpe.DesalpeGame.TakesUse && !Occasions.Festivals.Sechselaeuten.SechseGame.TakesUse ? LocalPlayer : null,
+            ActivePlayer = () => _onFoot && !Occasions.Festivals.Fahnen.FahnenGame.Swinging && !Occasions.Festivals.Desalpe.DesalpeGame.TakesUse && !Occasions.Festivals.Sechselaeuten.SechseGame.TakesUse && !Occasions.Festivals.Furcon.FurconInside.TakesUse && !Occasions.Festivals.Furcon.FurconDen.TakesUse ? LocalPlayer : null,
         };
         AddChild(items);
         _items = items;
@@ -1565,6 +1582,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         // path the server's node routes RPCs to, so the name cannot change between the two.
         _chat = ChatManager.CreateClient();
         _chat.Teleporter = _teleporter;
+        if (Interiors.InteriorManager.Instance is { } insides) _chat.HookBeside(insides);
         _chat.PutInOrbit = km => LocalPlayer?.PutInOrbit(km) ?? "No player to put in orbit.";
         _chat.GoTo = GoToBody;
         _chat.Inventory = inventory;
@@ -1586,6 +1604,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
             Places = (query, limit) => _places!.Search(query, limit).Select(p => p.Name),
             Occasions = () => Occasions.OccasionManager.Instance?.Known.Select(e => e.Id) ?? [],
             Players = () => _chat.PlayerNames,
+            Bots = () => _players?.GetChildren().OfType<FootPlayer>().Where(p => p.Bot && p.BotName.Length > 0).Select(p => p.BotName).Distinct() ?? [],
             PlayersWanted = _chat.RequestPlayerNames,
         });
         AddChild(_chatUi);
@@ -1694,6 +1713,29 @@ public partial class ClientWorld : Node3D, IOriginContainer
             festivals.InRegion = (e, n) => _chunks != null && _chunks.AvailableTiles.Contains(Terrain.Format.TileId.FromLv95(e, n));
             festivals.Start = () => _fixtureStart ?? (SpawnPoint.DefaultLv95E, SpawnPoint.DefaultLv95N);
             Occasions.Festivals.FestivalPage.Register();
+            // the furry convention (#2342): the programme's clock and the place registry, the HUD's now / next line
+            var furcon = Occasions.Festivals.Furcon.FurconService.Create(festivals, adventure, server: false, networked: Launch.Networked);
+            furcon.BodyOf = peer => peer == Multiplayer.GetUniqueId() || !Launch.Networked && peer == Adventure.AdventureService.LocalPeer
+                ? LocalPlayer : _players?.GetNodeOrNull<FootPlayer>(PlayerReplication.NodeName(peer));
+            furcon.Toast = Toast;
+            AddChild(new Occasions.Festivals.Furcon.FurconHud(() => LocalPlayer));
+            AddChild(new Occasions.Festivals.Furcon.FurconTrack(() => _onFoot ? LocalPlayer : null));
+            AddChild(new Occasions.Festivals.Furcon.FurconInside(() => _onFoot ? LocalPlayer : null));
+            AddChild(new Occasions.Festivals.Furcon.FurconDen(() => _onFoot ? LocalPlayer : null, items));   // the dealers' stalls and player tables (#2342, phase 5)
+            AddChild(new Occasions.Festivals.Furcon.FurconStageHud(() => LocalPlayer));   // the ballroom's contest line, results card and the puppets' subtitle (#2342, phase 4)
+            if (Occasions.Festivals.Furcon.FurconCheck.Requested) AddChild(new Occasions.Festivals.Furcon.FurconCheck(items, () => LocalPlayer));
+            if (Occasions.Festivals.Furcon.FurconOutsideProbe.Requested) AddChild(new Occasions.Festivals.Furcon.FurconOutsideProbe(items, () => LocalPlayer));
+            if (Occasions.Festivals.Furcon.FurconNetProbe.Role != null) AddChild(new Occasions.Festivals.Furcon.FurconNetProbe(items));
+            if (Occasions.Festivals.Furcon.FurconOutsideNetProbe.Role != null) AddChild(new Occasions.Festivals.Furcon.FurconOutsideNetProbe(items));
+            if (Occasions.Festivals.Furcon.FurconStageProbe.Requested) AddChild(new Occasions.Festivals.Furcon.FurconStageProbe(items, () => LocalPlayer));
+            if (Occasions.Festivals.Furcon.FurconStageNetProbe.Role != null) AddChild(new Occasions.Festivals.Furcon.FurconStageNetProbe(items));
+            if (Occasions.Festivals.Furcon.FurconDealersProbe.Requested) AddChild(new Occasions.Festivals.Furcon.FurconDealersProbe(items, () => LocalPlayer));
+            if (Occasions.Festivals.Furcon.FurconDealersNetProbe.Role != null) AddChild(new Occasions.Festivals.Furcon.FurconDealersNetProbe(items));
+            if (Occasions.Festivals.Furcon.FurconBotsProbe.Requested) AddChild(new Occasions.Festivals.Furcon.FurconBotsProbe(items, () => LocalPlayer));
+            if (Interiors.DoorSeenProbe.Requested && _worldOrigin is { } seenOrigin) AddChild(new Interiors.DoorSeenProbe(items, () => _onFoot ? LocalPlayer : null, seenOrigin));
+            if (Occasions.Festivals.Furcon.FurconTrackProbe.Requested) AddChild(new Occasions.Festivals.Furcon.FurconTrackProbe(items, () => _onFoot ? LocalPlayer : null));
+            if (Occasions.Festivals.Furcon.FurconDeskProbe.Requested) AddChild(new Occasions.Festivals.Furcon.FurconDeskProbe(items, () => _onFoot ? LocalPlayer : null));
+            if (Occasions.Festivals.Furcon.FurconBotsNetProbe.Role != null) AddChild(new Occasions.Festivals.Furcon.FurconBotsNetProbe(items));
             // Steinstossen (#1269 part 3): the attempt's wire, the stone, its arc and its stakes
             Occasions.Festivals.SteinService.Create(festivals, adventure, server: false, networked: Launch.Networked);
             if (_worldOrigin is { } steinOrigin)

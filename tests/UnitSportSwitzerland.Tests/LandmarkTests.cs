@@ -260,4 +260,66 @@ public class LandmarkTests
         // and not 200: an id is never reused, so the one that was taken is simply skipped
         Assert.Equal(222, (int)UnitSport.Items.ItemId.RoundGoby);
     }
+
+    // ---- the furry convention's hotel and hostel (#2342): two landmarks in one tile, each in its own band ----
+
+    private static (TileId Id, double X, double Z) LocalIn(TileId id, Landmark l) => (id, l.E - id.MinE, id.MaxN - l.N);
+
+    [Fact]
+    public void The_convention_rows_are_two_and_stand_in_one_tile()
+    {
+        Assert.Equal(2, Landmarks.Con.Length);
+        Assert.Equal(Landmarks.Ikea.Length + Landmarks.Con.Length, Landmarks.All.Length);
+        Assert.Equal(BuildingType.ConHotel, Landmarks.Con[0].Type);
+        Assert.Equal(BuildingType.ConHostel, Landmarks.Con[1].Type);
+        Assert.Equal(TileId.FromLv95(Landmarks.Con[0].E, Landmarks.Con[0].N), TileId.FromLv95(Landmarks.Con[1].E, Landmarks.Con[1].N));
+        // the IKEA rows keep the store band
+        Assert.All(Landmarks.Ikea, l => Assert.Equal(Landmarks.StoreBand, l.Band));
+    }
+
+    [Fact]
+    public void One_tile_holds_both_the_hotel_and_the_hostel()
+    {
+        var hotel = Landmarks.Con[0];
+        var hostel = Landmarks.Con[1];
+        var id = TileId.FromLv95(hotel.E, hotel.N);
+        var (_, hx, hz) = LocalIn(id, hotel);
+        var (_, ox, oz) = LocalIn(id, hostel);
+        // a 26.6 m hotel in a 60 x 50 m box and a 16 m hostel in a 30 x 45 m box, 90 m apart, and an ordinary house
+        var tile = Tile(id, Box(hx, hz, 60, 50, 26.6f), Box(ox, oz, 30, 45, 16f, BuildingKind.Other), Box(hx + 200, hz, 12, 10, 8, BuildingKind.House));
+        var map = BuildingTypes.Detect(tile);
+        Assert.Equal(BuildingType.ConHotel, map.TypeOf(0));
+        Assert.Equal(BuildingType.ConHostel, map.TypeOf(1));
+        Assert.Equal(BuildingType.None, map.TypeOf(2));
+        // in any order
+        var swapped = BuildingTypes.Detect(Tile(id, Box(ox, oz, 30, 45, 16f, BuildingKind.Other), Box(hx, hz, 60, 50, 26.6f)));
+        Assert.Equal(BuildingType.ConHostel, swapped.TypeOf(0));
+        Assert.Equal(BuildingType.ConHotel, swapped.TypeOf(1));
+    }
+
+    [Theory]
+    // a hostel-sized block on the hotel's point: too small and too low for the hotel
+    [InlineData(0, 30f, 45f, 16f)]
+    // a shed on the hotel's point: too low
+    [InlineData(0, 60f, 50f, 6f)]
+    // a hotel-sized block on the hostel's point: too big and too tall for the hostel
+    [InlineData(1, 60f, 50f, 26.6f)]
+    // a garden shed on the hostel's point: too small
+    [InlineData(1, 12f, 10f, 9f)]
+    public void Each_row_keeps_to_its_own_band(int row, float w, float d, float h)
+    {
+        var l = Landmarks.Con[row];
+        var id = TileId.FromLv95(l.E, l.N);
+        var (_, x, z) = LocalIn(id, l);
+        Assert.Equal(BuildingType.None, BuildingTypes.Detect(Tile(id, Box(x, z, w, d, h))).TypeOf(0));
+    }
+
+    [Fact]
+    public void The_convention_types_are_appended()
+    {
+        // stored plans hold these as numbers: they go on the end, after the arcade
+        Assert.Equal(13, (int)BuildingType.Arcade);
+        Assert.Equal(14, (int)BuildingType.ConHotel);
+        Assert.Equal(15, (int)BuildingType.ConHostel);
+    }
 }

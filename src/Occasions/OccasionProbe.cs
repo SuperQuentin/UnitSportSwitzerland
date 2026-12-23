@@ -35,8 +35,12 @@ public static class OccasionProbe
         var defaults = OccasionConfig.Defaults();
         Expect("before halloween", defaults, "2026-08-31");
         Expect("halloween opens", defaults, "2026-09-01", "halloween-2026");
-        Expect("halloween closes", defaults, "2026-10-31", "halloween-2026");
-        Expect("christmas opens", defaults, "2026-11-01", "christmas-2026");
+        // the furry convention (#2342): the fourth Wednesday of October and four days on (2026-10-28 to 11-01), over Halloween's end
+        Expect("furcon: day before", defaults, "2026-10-27", "halloween-2026");
+        Expect("furcon: opens with halloween", defaults, "2026-10-28", "halloween-2026", "furcon-2026");
+        Expect("halloween closes", defaults, "2026-10-31", "halloween-2026", "furcon-2026");
+        Expect("christmas opens", defaults, "2026-11-01", "christmas-2026", "furcon-2026");
+        Expect("furcon: day after", defaults, "2026-11-02", "christmas-2026");
         Expect("christmas closes", defaults, "2026-12-31", "christmas-2026");
         Expect("new year", defaults, "2027-01-04");
         // UFO sightings (#863): the first Friday of every month and the morning after

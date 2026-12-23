@@ -50,6 +50,7 @@ public partial class BotIndoorSolo : Node
         // the bot on its ground first (the tiles round --at in), then the player onto it, out of the free camera
         if (!await Until(() => BotDirector.Instance?.All.FirstOrDefault() is { } b && b.Body.IsOnFloor(), 300)) { Expect(false, "a bot stands on the ground"); return; }
         _onFoot();
+        if (CmdArgs.Has("--botdoorcrowd")) { await Crowd(); return; }
         if (!await Until(() => _me() is { } me && me.IsOnFloor(), 60)) { Expect(false, "the player stands on the ground"); return; }
         var bot = BotDirector.Instance!.All.First();
         var body = bot.Body;
@@ -84,6 +85,94 @@ public partial class BotIndoorSolo : Node
                 && Mathf.Abs(body.GlobalPosition.Y - g) < 2f, 4);
             Expect(grounded, $"it stands on the street ({body.GlobalPosition.Y:F1} m)");
         }
+    }
+
+    /// <summary>
+    /// <c>--botdoorcrowd</c> with <c>--bots 30 --botsindoors --botssamedoor</c> on the town fixture (#2342, quick tier): thirty bots go in and out by one street door, and the player
+    /// walks in and out by it among them, again and again, once after a game-made move from inside (a playtest's reset). No bot stays stuck in the doorway.
+    /// </summary>
+    private async Task Crowd()
+    {
+        if (!await Until(() => _me() is { } m && m.IsOnFloor(), 60)) { Expect(false, "the player stands on the ground"); return; }
+        var bots = () => BotDirector.Instance!.All.Select(b => b.Body).Where(GodotObject.IsInstanceValid).ToList();
+        if (await BotDoorCrowd.FirstDoor(bots, Seconds, 300) is not { } door) { Expect(false, "a bot went in by a door"); return; }
+        GD.Print($"{Log} {bots().Count} bots, the door is {door}");
+        if (!CmdArgs.Has("--botstuck")) await new BotDoorCrowd(_me()!, door, bots, Seconds).Rounds(Expect, 4, 1.2f, 8);
+        await Stuck(door, bots);
+    }
+
+    /// <summary>
+    /// The last resort of a bot stuck inside (#2342), the player watching. Walled in where it stands it is walked out, at walking pace; shut up with the player on a ledge
+    /// the walkable surface does not reach it is left there while they look, and put at the door once they are gone. Both come out on the street. (<c>--botstuck</c>: only this.)
+    /// </summary>
+    private async Task Stuck(string door, Func<System.Collections.Generic.List<FootPlayer>> bots)
+    {
+        var me = _me()!;
+        var im = InteriorManager.Instance!;
+        var crowd = new BotDoorCrowd(me, door, bots, Seconds);
+        // the rescues of the bot looked at: the crowd's other bots are let out meanwhile too, and BotVisit.Rescues counts theirs (one of them during the 90 s on the ledge
+        // failed the check 4 runs in 5)
+        int RescuesOf(FootPlayer b) => BotDirector.Instance!.All.FirstOrDefault(x => x.Body == b) is { } x ? BotVisit.RescuesOf(x.Id) : 0;
+        FootPlayer? Inside() => bots().FirstOrDefault(b => b.Indoors && im.BuiltLink(door) is { } l && b.InteriorKey == l.Plan && (l.Inside.AffineInverse() * b.GlobalPosition).Z < -1.5f);
+
+        crowd.PutBefore(3f);
+        if (!await crowd.Ready(60) || await crowd.Walk(true, 1.2f) != null) { Expect(false, "the player stands inside to watch"); return; }
+        FootPlayer? bot = null;
+        if (!await Until(() => (bot = Inside()) != null, 120)) { Expect(false, "a bot is inside"); return; }
+        int let = RescuesOf(bot!), all = BotVisit.Rescues;
+        var cage = Cage(bot!.GlobalPosition, 0.45f);
+        float jump = 0;
+        var was = bot.GlobalPosition;
+        bool indoors = true;
+        void Track()
+        {
+            if (bot.Indoors == indoors) jump = Math.Max(jump, bot.GlobalPosition.DistanceTo(was) - 6f * (float)GetPhysicsProcessDeltaTime());
+            (was, indoors) = (bot.GlobalPosition, bot.Indoors);
+        }
+        GetTree().PhysicsFrame += Track;
+        double t0 = GameClock.Now;
+        bool gotOut = await Until(() => !bot.Indoors, 300);
+        GetTree().PhysicsFrame -= Track;
+        cage.QueueFree();
+        Expect(gotOut && RescuesOf(bot) > let, $"a bot walled in inside is let out ({(gotOut ? "out" : "still in")} after {GameClock.Now - t0:F0} s, {RescuesOf(bot) - let} times; {BotVisit.Rescues - all} bots in all)");
+        Expect(jump < 0.1f, $"in the player's sight, and it never jumps ({jump:F2} m more than a step)");
+
+        crowd.PutBefore(3f);
+        if (!await crowd.Ready(60) || !await Until(() => (bot = Inside()) != null, 120)) { Expect(false, "another bot is inside"); return; }
+        // a ledge of its own 60 m over the building, in the interiors' space: no way leads there. Not beside it: a neighbour's interior built round the ledge
+        // meanwhile put its wall between the two, and the bot was rightly unseen
+        var ledge = bot!.GlobalPosition + new Vector3(0, 60, 0);
+        cage = Cage(ledge, 1.5f, floor: true);
+        await Seconds(0.2);
+        string plan = bot.InteriorKey!;
+        bot.GlobalPosition = ledge + Vector3.Up * 0.05f;
+        bot.ResetPhysicsInterpolation();
+        me.CrossDoor(plan, ledge + new Vector3(0.8f, 0.05f, 0.8f), 0, Basis.Identity);
+        (let, all) = (RescuesOf(bot), BotVisit.Rescues);
+        await Seconds(90);
+        Expect(bot.GlobalPosition.DistanceTo(ledge) < 3 && RescuesOf(bot) == let,
+            $"a bot off every way is not moved while the player sees it ({bot.GlobalPosition.DistanceTo(ledge):F1} m off after 90 s, let out {RescuesOf(bot) - let} times; other bots {BotVisit.Rescues - all - (RescuesOf(bot) - let)})");
+        crowd.PutBefore(25f, 25f);
+        t0 = GameClock.Now;
+        gotOut = await Until(() => !bot.Indoors, 240);
+        cage.QueueFree();
+        Expect(gotOut && RescuesOf(bot) > let, $"and is put at the door and walks out once nobody does ({(gotOut ? "out" : "still in")} after {GameClock.Now - t0:F0} s)");
+    }
+
+    /// <summary>Four walls (and a floor) round a point.</summary>
+    private StaticBody3D Cage(Vector3 at, float half, bool floor = false)
+    {
+        var cage = new StaticBody3D { Name = "Cage" };
+        void Box(Vector3 size, Vector3 pos) => cage.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = size }, Position = pos });
+        foreach (int side in new[] { -1, 1 })
+        {
+            Box(new Vector3(0.1f, 2.4f, half * 2 + 0.2f), new Vector3(side * (half + 0.05f), 1.2f, 0));
+            Box(new Vector3(half * 2 + 0.2f, 2.4f, 0.1f), new Vector3(0, 1.2f, side * (half + 0.05f)));
+        }
+        if (floor) Box(new Vector3(half * 2 + 0.2f, 0.2f, half * 2 + 0.2f), new Vector3(0, -0.1f, 0));
+        AddChild(cage);
+        cage.GlobalPosition = at;
+        return cage;
     }
 
     // ---- pictures (as BotIndoorProbe's) ----

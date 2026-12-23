@@ -25,6 +25,10 @@ arrow on an inset ellipse (`NavMath.EdgePoint`), and a target behind always poin
 the camera's pitch). Within max(radius, 15 m) it pulses, and a place or pin tracked from the map is let go. VR: a
 `Label3D` billboard (no depth test, at most 400 m away) and a haptic tick within 100 m.
 
+**Beacon** (`TrackMark`, the last argument of `TrackPlace`, #2342): `Tall` raises the diamond with the distance (`NavMath.BeaconHeight`: its own
+height within 30 m, 40 m up from 400 m on) over a line down to the spot (the line is not drawn in VR); `Alt` is an altitude of
+its own (a door's sill, a room of an interior); `OwnEnd` leaves arrival to whoever tracks it. The default is the usual marker.
+
 ## Guiding gust
 
 `GuidingWind`: the `guide` action (N on foot or mounted, not in the vehicles where N is theirs; quick menu › Guide; VR

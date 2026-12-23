@@ -68,7 +68,7 @@ public partial class InteriorManager
     public bool InnerDoorOpen(string key, int door) => _innerOpen.Contains((key, door));
     public bool InnerDoorLocked(InteriorLayout l, int door) => l.InnerDoors[door].Locked && !_innerUnlocked.Contains((l.Key, door));
 
-    private bool TryInnerDoor(FootPlayer p, Vector3 local) => WorkInnerDoor(p, InnerDoorAt(_current!, local, InnerDoorReach));
+    internal bool TryInnerDoor(FootPlayer p, Vector3 local) => WorkInnerDoor(p, InnerDoorAt(_current!, local, InnerDoorReach));
 
     private bool TryInnerDoorByHand(FootPlayer p, Vector3 hand) => WorkInnerDoor(p, InnerDoorAt(_current!, hand, HandInnerReach));
 
