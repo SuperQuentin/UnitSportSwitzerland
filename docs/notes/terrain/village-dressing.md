@@ -166,7 +166,11 @@ street walk (so the runs leave the new ways a gate):
   stoop) straight out where that reaches a street's or a footpath's edge, else to the nearest point of one (`RoadReach` with
   paths, `Nearest`) within 10 m (`WayMax`). When that point lies more than 35° off straight out (`LandingTurnDeg`) the way first
   leaves the door square, a 1.5 m landing (`Landing`, drawn over the turn), then turns: a way never sets off sideways along the
-  facade from beside the stoop (the review's Saillon #193, whose flight read as starting at the house's corner). Never turning
+  facade from beside the stoop (the review's Saillon #193, whose flight read as starting at the house's corner). Where a wall
+  or a fence leaves no room for the landing, the way goes straight to the edge. A forecourt's path leaves it square, under it,
+  from its front or from the end the edge lies toward (a landing drawn between the two, `DriveMid`, when it then turns), so
+  path and forecourt never meet at an angle. A main door's forecourt is laid even when no way reaches a street from it (a
+  yard's door: an apron, not lawn to the sill). Never turning
   back into its own house (its direction at most a little behind the door's), 0.4 m clear of every
   building, crossing no frontage laid already. A 1.2 m path in pieces of at most 2 m, each on its own ground; a piece climbing
   `StepsGrade` (15 %) or more is stone steps (`Steps` with `StepsRamp`), from the highest ground across the flight at either end
