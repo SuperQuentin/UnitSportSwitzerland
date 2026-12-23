@@ -1620,6 +1620,11 @@
 # faces as the accepted Ontario furniture - LightSingle and WoodPoleLight lines
 390.1	World / Street lights - CobraSteel
 729	World / Street lights - CobraDavit
+# the coaster (#2585): supports entering the spine, heads against the headrests, trim ends
+746.4	World / Coaster - Blue Fire
+439.8	World / Coaster - Front car with riders
+70.9	World / Coaster - Front car
+70.9	World / Coaster - Last car
 # The digitigrade sheets (#2342), rows of figures: the heads', sleeves', wrist straps' and waistbands' own places, times the figures on a sheet
 7.5	Fursuits / Digitigrade - Walk and run
 10.8	Fursuits / Digitigrade - Dances

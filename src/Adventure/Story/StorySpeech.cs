@@ -83,7 +83,7 @@ public partial class StorySpeech : Node3D
         _line = BabbleLine.Plan(text, voice);
         _bank = voice != null ? BankOf(voice) : null;
         _speaker = speaker == StoryScene.You ? _you() : voice != null ? CastNode(speaker) : null;
-        _figure = speaker == StoryScene.You ? null : _speaker?.GetNodeOrNull<SkinnedFigure>("Figure");
+        _figure = _speaker?.GetNodeOrNull<SkinnedFigure>("Figure");
         _face.Reset();
         _from = GameClock.Now;
         _next = 0;

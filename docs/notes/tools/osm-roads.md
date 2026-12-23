@@ -11,10 +11,12 @@ P4's profile.
 ## Commands
 
 ```
-TerrainPreprocessor --cube-roads --cube-out <region> --cube-osm <ontario-YYMMDD.osm.pbf> --jobs 8
+TerrainPreprocessor --cube-roads --cube-out <region> --cube-osm <ontario-YYMMDD.osm.pbf> [--cube-geo-box S,W,N,E] --jobs 8
 TerrainPreprocessor --cube-network --cube-out <region>
 ```
 
+- `--cube-geo-box` (#2650): the region's box, as the buildings and cover stages take it, so that the car parks' read of the
+  extract is the one those stages find cached. Without it the areas are read over the leaves' own box. Peak 4.1 GB.
 - `--cube-osm` reads the PBF once over the leaves' latitude and longitude box plus 2.6 km (the frames' margin and some
   room). Ontario's 1 GB extract takes about 90 s. The run writes the region's OSM files into the temporary folder
   (`<region>_temp`), where `--cube-network` finds them by default.

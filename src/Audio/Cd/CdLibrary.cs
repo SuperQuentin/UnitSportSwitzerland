@@ -164,6 +164,9 @@ public partial class CdLibrary : Node
     private readonly ConcurrentQueue<(int Id, bool Personal, CdAnalysis? Analysis, bool NoFfmpeg)> _reanalysed = new();
     private bool _reanalysing, _noFfmpeg;
 
+    /// <summary>Client: every CD dictionary received, as it came over the wire, for a check.</summary>
+    internal static event Action<Godot.Collections.Dictionary>? Received;
+
     /// <summary>
     /// Stops this library's re-analysis when it leaves the tree (#1169): a world left behind used to
     /// keep separating its CD on a worker, and every join queued another beside it.
@@ -268,7 +271,7 @@ public partial class CdLibrary : Node
     public void RemovePersonal(int id)
     {
         if (!_personal.Remove(id)) return;
-        foreach (string ext in new[] { ".ogg", ".json", ".voc.ogg", ".inst.ogg" })
+        foreach (string ext in new[] { ".ogg", ".json", ".voc.ogg", ".inst.ogg", ".lyr.json" })
         {
             try { File.Delete(Path.Combine(PersonalDirectory, $"{id}{ext}")); }
             catch (Exception e) { GD.PushWarning($"[cd] could not delete personal CD {id}: {e.Message}"); }
@@ -284,6 +287,7 @@ public partial class CdLibrary : Node
     [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
     private void Added(Godot.Collections.Dictionary cd)
     {
+        Received?.Invoke(cd);
         var info = CdInfo.FromDict(cd);
         _all[info.Id] = Note(info);
         Changed?.Invoke();
@@ -296,6 +300,7 @@ public partial class CdLibrary : Node
         RatBeatId = -1;
         foreach (var v in cds)
         {
+            Received?.Invoke(v.AsGodotDictionary());
             var info = CdInfo.FromDict(v.AsGodotDictionary());
             _all[info.Id] = Note(info);
         }
@@ -434,6 +439,7 @@ public partial class CdLibrary : Node
         }
         while (_reanalysed.TryDequeue(out var r)) Reanalysed(r.Id, r.Personal, r.Analysis, r.NoFfmpeg);
         if (owns && !_reanalysing && !_noFfmpeg && _stale.TryDequeue(out var stale)) Reanalyse(stale.Id, stale.Personal);
+        ProcessLyrics(owns);
     }
 
     // ---- analysis backfill (#725) ---------------------------------------------------------------
@@ -467,6 +473,7 @@ public partial class CdLibrary : Node
             foreach (var cd in _all.Values) if (CdAnalysis.IsStale(cd)) _stale.Enqueue((cd.Id, false));
         foreach (var cd in _personal.Values) if (CdAnalysis.IsStale(cd)) _stale.Enqueue((cd.Id, true));
         if (_stale.Count > 0) GD.Print($"[cd] analysing {_stale.Count} older CD(s) again");
+        QueueLyricBackfill();
     }
 
     /// <summary>
@@ -481,8 +488,10 @@ public partial class CdLibrary : Node
             .Concat(_personal.Values.Select(c => (c, true))).ToList();
         if (op == CdCommand.Op.Report)
             return CdCommand.Describe(cds.Select(c => (c.Item1.Analysis?.Version ?? 0, c.Item1.Analysis?.VocalSource ?? "")),
-                CdAnalysis.CurrentVersion, _reanalysing, _stale.Count);
+                    CdAnalysis.CurrentVersion, _reanalysing, _stale.Count) + " "
+                + CdCommand.DescribeLyrics(cds.Count(c => c.Item1.Lyrics != null), cds.Count, _lyricQueue.Count, _lyricRunning != null);
         if (!mayChange) return "Re-analysing CDs is an admin command.";
+        if (op is CdCommand.Op.LyricsStale or CdCommand.Op.LyricsAll or CdCommand.Op.LyricsOne) return LyricCommand(op, id, cds);
         if (_noFfmpeg) return "ffmpeg is missing here: CDs cannot be analysed again.";
         int queued = 0;
         foreach (var (cd, personal) in cds)
@@ -540,18 +549,30 @@ public partial class CdLibrary : Node
         // that id is another song, so the block goes to the own list only
         if (!personal && !Owns)
         {
-            if (analysis != null) KeepOwn(id, mine => mine == null ? null : mine with { Analysis = analysis });
+            if (analysis == null) return;
+            DeleteTranscript(Directory, id);
+            KeepOwn(id, mine => mine == null ? null : mine with { Analysis = analysis, Lyrics = Outdated(mine.Lyrics) });
             return;
         }
         var list = personal ? _personal : _all;
         if (analysis == null || !list.TryGetValue(id, out var cd)) return;
-        cd = cd with { Analysis = analysis };
-        list[id] = cd;
+        // another stem: the words heard in the old one, and what was made of them, are due again (#2552)
+        DeleteTranscript(personal ? PersonalDirectory : Directory, id);
+        cd = cd with { Analysis = analysis, Lyrics = Outdated(cd.Lyrics) };
+        GD.Print($"[cd] CD {id} analysed again (v{analysis.Version}, vocal {analysis.VocalSource}): {analysis.SectionStarts.Length} section(s), downbeat {analysis.Downbeat}");
+        Store(cd, personal);
+        AutoLyrics(cd, personal, force: true);
+    }
+
+    /// <summary>Main thread: a listed CD replaced in the list and its files, and the server's given to every client.</summary>
+    private void Store(CdInfo cd, bool personal)
+    {
+        var list = personal ? _personal : _all;
+        list[cd.Id] = cd;
         string dir = personal ? PersonalDirectory : Directory;
         SaveIndex(dir, list);
-        try { Core.JsonStore.Save(Path.Combine(dir, $"{id}.json"), cd, CdInfo.Json); }
-        catch (Exception e) { GD.PushWarning($"[cd] could not save CD {id}: {e.Message}"); }
-        GD.Print($"[cd] CD {id} analysed again (v{analysis.Version}, vocal {analysis.VocalSource}): {analysis.SectionStarts.Length} section(s), downbeat {analysis.Downbeat}");
+        try { Core.JsonStore.Save(Path.Combine(dir, $"{cd.Id}.json"), cd, CdInfo.Json); }
+        catch (Exception e) { GD.PushWarning($"[cd] could not save CD {cd.Id}: {e.Message}"); }
         Changed?.Invoke();
         // Added replaces a listed id on the clients
         if (!personal && _server && Online) Rpc(MethodName.Added, cd.ToDict());
@@ -608,7 +629,7 @@ public partial class CdLibrary : Node
         {
             cds.Remove(cd.Id);
             any = true;
-            foreach (string ext in new[] { ".ogg", ".json", ".voc.ogg", ".inst.ogg" })
+            foreach (string ext in new[] { ".ogg", ".json", ".voc.ogg", ".inst.ogg", ".lyr.json" })
             {
                 try { File.Delete(Path.Combine(directory, $"{cd.Id}{ext}")); }
                 catch (Exception e) { GD.PushWarning($"[cd] could not delete fixture CD {cd.Id}{ext}: {e.Message}"); }

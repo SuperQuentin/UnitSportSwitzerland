@@ -51,7 +51,8 @@ Run the cheapest tier that can catch the bug. Heavy tiers only when the change n
   `user://`'s `unitsport/test_window`) `GameSettings` never reads or writes `settings.json`; it starts from
   `GameSettings.TestProfile()` (code defaults, versioned with the repo; 6 rings, horizon off, detail Low,
   render scale 0.5, no AA, 256 px concert screens, no mirrors, 640x360), the same on every machine, and
-  the process runs below normal priority. A check that needs more says so on its command line (`--rings`,
+  the process runs below normal priority (a player's windowed game runs above it, Godot sets that: a stall of a
+  test run on a full PC may be no player's, `world/airport-terminals`). A check that needs more says so on its command line (`--rings`,
   `--horizon`, `--detail`, `--render-scale`, `--aa`, `--mirrors`), never by changing the profile.
   The calendar is pinned too: a test run is on `Calendar.TestDate` (Wed 2026-06-17, outside every
   occasion, #1501), so a season never breaks a check (Christmas snow under the tyres, Nov 2026). A check

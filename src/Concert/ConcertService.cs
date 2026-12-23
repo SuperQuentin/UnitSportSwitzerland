@@ -10,7 +10,7 @@ using UnitSport.Terrain.Stadiums;
 namespace UnitSport.Concert;
 
 /// <summary>What an operator's cue does to the desk on every peer.</summary>
-public enum CueKind : byte { Go = 0, Section = 1, Bpm = 2, Blackout = 3, Master = 4, Fx = 5, Camera = 6, Voice = 7, Music = 8 }
+public enum CueKind : byte { Go = 0, Section = 1, Bpm = 2, Blackout = 3, Master = 4, Fx = 5, Camera = 6, Voice = 7, Music = 8, Emoji = 9 }
 
 /// <summary>
 /// Hosting a set and running it live (#885), at <c>World/Concerts</c> on the server and every client.
@@ -65,6 +65,8 @@ public partial class ConcertService : Node
         public float Master = 1f, Bpm;
         /// <summary>The PA's voice/music mix (#1153), 0..1 each.</summary>
         public float Voice = 1f, Music = 1f;
+        /// <summary>How many lyric emoji, over the crowd and on the screens (#2552), 0..1.</summary>
+        public float Emoji = 1f;
         public int Camera = -1;
         public double BpmAt;
     }
@@ -138,6 +140,9 @@ public partial class ConcertService : Node
     public (int Held, bool Blackout, float Master)? CuesOf(int stadium) =>
         _hosted.TryGetValue(stadium, out var h) ? (h.Held, h.Blackout, h.Master) : null;
 
+    /// <summary>The emoji level held at a stadium (#2552), if a set is hosted there.</summary>
+    public float? EmojiOf(int stadium) => _hosted.TryGetValue(stadium, out var h) ? h.Emoji : null;
+
     public long OperatorOf(int stadium) => _hosted.TryGetValue(stadium, out var h) ? h.Operator : 0;
 
     /// <summary>The cues in force, put on a rig as it is built (a tile loaded after they came).</summary>
@@ -151,6 +156,7 @@ public partial class ConcertService : Node
         d.Master = h.Master;
         d.Camera = h.Camera;
         rig.Music.Mix = new Vector2(h.Voice, h.Music);
+        rig.EmojiLevel = h.Emoji;
         if (h.Bpm > 0) d.SetTempo(h.Bpm, h.BpmAt % 86400.0);
     }
 
@@ -212,6 +218,8 @@ public partial class ConcertService : Node
                     // the PA's mix (#1153): the singer and the band, on CDs burnt with their stems
                     case "voice": ServeCue(stadium, (int)CueKind.Voice, arg, when); return $"Voice {arg:F2}.";
                     case "music": ServeCue(stadium, (int)CueKind.Music, arg, when); return $"Music {arg:F2}.";
+                    // the emoji over the crowd and on the screens for what the words lean to (#2552)
+                    case "emoji": ServeCue(stadium, (int)CueKind.Emoji, arg, when); return $"Lyric emoji {EmojiRules.Level(arg):F2}.";
                     case "release": ServeCue(stadium, (int)CueKind.Section, -1, when); return "The song runs the sections again.";
                     case "camera":
                         int cam = parts.Length > 2 && int.TryParse(parts[2], out int n) ? n - 1 : -1;
@@ -224,7 +232,7 @@ public partial class ConcertService : Node
                     case "pyro": ServeCue(stadium, (int)CueKind.Fx, (int)RigGroup.Airbursts, when); return "Airbursts!";
                     default:
                         if (Enum.TryParse<ShowSection>(what, true, out var sec)) { ServeCue(stadium, (int)CueKind.Section, (int)sec, when); return $"Held: {sec}."; }
-                        return "/concert cue go | calm|groove|chorus|peak|blackout | release | bpm <n> | master <0..1> | voice <0..1> | music <0..1> | flames|co2|confetti|gerbs|pyro | camera <1..11|auto>";
+                        return "/concert cue go | calm|groove|chorus|peak|blackout | release | bpm <n> | master <0..1> | voice <0..1> | music <0..1> | emoji <0..1> | flames|co2|confetti|gerbs|pyro | camera <1..11|auto>";
                 }
             case "status":
                 return _hosted.TryGetValue(stadium, out var h) && h.Seed >= 0
@@ -269,7 +277,7 @@ public partial class ConcertService : Node
     private void SendState(long peer, int stadium)
     {
         var h = _hosted.GetValueOrDefault(stadium) ?? new Hosted();
-        RpcId(peer, MethodName.State, stadium, h.Seed, h.Operator, h.Held, h.Blackout, h.Master, h.Bpm, h.BpmAt, h.Camera, new Vector2(h.Voice, h.Music));
+        RpcId(peer, MethodName.State, stadium, h.Seed, h.Operator, h.Held, h.Blackout, h.Master, h.Bpm, h.BpmAt, h.Camera, new Vector3(h.Voice, h.Music, h.Emoji));
     }
 
     /// <summary>Server: what a joining player must know (<c>ServerWorld.OnPeerAccepted</c>).</summary>
@@ -458,6 +466,7 @@ public partial class ConcertService : Node
             case CueKind.Master: h.Master = Math.Clamp(value, 0f, 1f); break;
             case CueKind.Voice: h.Voice = Math.Clamp(value, 0f, 1f); break;
             case CueKind.Music: h.Music = Math.Clamp(value, 0f, 1f); break;
+            case CueKind.Emoji: h.Emoji = EmojiRules.Level(value); break;
             case CueKind.Camera: h.Camera = value < 0 ? -1 : Math.Clamp((int)value, 0, ConcertCameras.Names.Length - 1); break;
             case CueKind.Fx:
                 // a shot of an effect: not state, a moment; every peer fires it at that instant
@@ -487,13 +496,13 @@ public partial class ConcertService : Node
     // ---- the clients ------------------------------------------------------------------------------
 
     [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
-    private void State(int stadium, int seed, long op, int held, bool blackout, float master, float bpm, double bpmAt, int camera, Vector2 mix)
+    private void State(int stadium, int seed, long op, int held, bool blackout, float master, float bpm, double bpmAt, int camera, Vector3 mix)
     {
         if (seed < 0) { _hosted.Remove(stadium); _rigs.Remove(stadium); }
         else _hosted[stadium] = new Hosted
         {
             Seed = seed, Operator = op, Held = held, Blackout = blackout, Master = master, Bpm = bpm, BpmAt = bpmAt, Camera = camera,
-            Voice = mix.X, Music = mix.Y,
+            Voice = mix.X, Music = mix.Y, Emoji = mix.Z,
         };
         ApplyState(stadium);
     }

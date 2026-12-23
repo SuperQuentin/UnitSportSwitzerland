@@ -75,4 +75,5 @@ Dec 14-20 2026, `Data/<ICAO>.json.gz` (56 KB for the three), from adsb.lol's arc
 ## Checks
 
 Unit tests `Flights/FlightPlanTests`, `Flights/FlightServiceTests`. `tools/flightsnetcheck.sh [real] [game]`: server, two clients (one joins later) and an offline game write a
-hash of every board at the same instants.
+hash of every board at the same instants, each from when its live packs (`game`: the server's clock) are there (`--flightsawait live|game`, 60 s at most):
+a client that joins has the recorded week for a moment.

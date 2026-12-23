@@ -55,6 +55,8 @@ public partial class PhoneController : Node
 
     /// <summary>The over-the-shoulder view is on: the chat's idle hint line steps aside (real chat lines keep showing).</summary>
     public static bool HidesHint { get; private set; }
+    /// <summary>Then and now fills the view (#2639): the tracker and the target\'s marker leave the picture alone.</summary>
+    public static bool PictureUp { get; private set; }
 
     private readonly Func<FootPlayer?> _player;
     private readonly Func<bool> _blocked;
@@ -121,6 +123,8 @@ public partial class PhoneController : Node
     private PhoneWallpaper.Choice _walls = new();
     // a mouse press waiting to be a click or a swipe
     private bool _pressed, _dragging;
+    /// <summary>The press is on then and now's picture (#2639): it moves the line, and is no tap or swipe.</summary>
+    private bool _pairDrag, _vrPairDrag;
     private Vector2 _pressAt, _lastAt;
     private Vector2? _pressUv;
     /// <summary>Canvas pixels in a millimetre (the finger's slop, swipe and targets are millimetres, #1253), measured each frame.</summary>
@@ -200,9 +204,10 @@ public partial class PhoneController : Node
 
     public override void _ExitTree()
     {
-        if (Instance == this) { Instance = null; HidesHud = false; HidesHint = false; PlayerInput.StickLookTaken = false; }
+        if (Instance == this) { Instance = null; HidesHud = false; HidesHint = false; PictureUp = false; PlayerInput.StickLookTaken = false; }
         if (Teleporter.Curtain == Curtain) Teleporter.Curtain = null;
         EndTrip();
+        LeaveStory();
         Teleporter.Arrived -= OnArrived;
         if (_invites != null) _invites.Arrived -= OnCall;
         UiFocus.Set(this, false);
@@ -215,6 +220,7 @@ public partial class PhoneController : Node
         AddChild(_screens);
         AddChild(_map);
         ReadyHologram();
+        ReadyRephoto();
         _map.TravelAsked += Travel;
         _map.BackPressed += () => { if (_stage is Stage.Open or Stage.Opening) Back(); };
         _map.NoteChanged += note => _screens.SetMapNote(note.Length > 0 ? note : "Drag to move, wheel to zoom, click a place.");
@@ -240,7 +246,8 @@ public partial class PhoneController : Node
         _screens.PageShown += page =>
         {
             if (page != PhoneScreens.Page.Camera && _selfie) SetSelfie(false);
-            if (page is not (PhoneScreens.Page.Home or PhoneScreens.Page.Travel)) _lastApp = page == PhoneScreens.Page.Photo ? PhoneScreens.Page.Photos : page;
+            _compareOn = false;
+            if (page is not (PhoneScreens.Page.Home or PhoneScreens.Page.Travel)) _lastApp = page is PhoneScreens.Page.Photo or PhoneScreens.Page.Pair ? PhoneScreens.Page.Photos : page;
             Grip();
         };
         _walls = PhoneWallpaper.Load();
@@ -308,6 +315,13 @@ public partial class PhoneController : Node
         }
         if (_screens.Shown == PhoneScreens.Page.Contacts && _screens.CloseContactsSheet())
         {
+            Play(PhoneSounds.Tap);
+            return;
+        }
+        if (_screens.Shown == PhoneScreens.Page.Pair)
+        {
+            if (_screens.PairFresh || _screens.PairShown is not { } pair) _screens.ShowPage(PhoneScreens.Page.Camera);
+            else _screens.ShowPhoto(pair.Now);
             Play(PhoneSounds.Tap);
             return;
         }
@@ -388,6 +402,7 @@ public partial class PhoneController : Node
     /// <summary>Into the pocket at once, without the camera's way back (no body, a vehicle, swimming).</summary>
     private void Drop()
     {
+        if (GhostAim != null) DropGhost();
         _stage = Stage.Pocket;
         _look = _cover = _fold = _camApp = 0f;
         _vrHinge = null;
@@ -404,7 +419,8 @@ public partial class PhoneController : Node
         _stowWhenFolded = false;
         _cursorUv = null;
         HidesHud = HidesHint = TripRunning;
-        _pressed = _dragging = _lookHeld = false;
+        PictureUp = false;   // no frame of a phone in the pocket would clear it: the tracker and the toasts would stay hidden
+        _pressed = _dragging = _pairDrag = _lookHeld = false;
         _map.PointerEnabled = true;
         SyncMap();
         DropHolo();
@@ -453,7 +469,7 @@ public partial class PhoneController : Node
         if (_lookHeld || Platform.IsTouch) return;
         _lookHeld = true;
         _lookFrom = GetViewport().GetMousePosition();
-        _pressed = _dragging = false;
+        _pressed = _dragging = _pairDrag = false;
         _map.PointerEnabled = false;
         Grip();
     }
@@ -482,7 +498,10 @@ public partial class PhoneController : Node
     }
 
     /// <summary>Only the travelling curtain is seen square on, close, the world black behind (#1825); every app is in the hands, the world visible. A suit's eyes (#2178) show the open phone as their reflection instead.</summary>
-    private bool FullView => _screens.Shown == PhoneScreens.Page.Travel || TouchSquare || EyesView;
+    private bool FullView => _screens.Shown == PhoneScreens.Page.Travel || PairView || TouchSquare || EyesView;
+
+    /// <summary>Then and now (#2639) is a picture to look at, not an app to use: seen square on and close, the world still round it.</summary>
+    private bool PairView => _screens.Shown == PhoneScreens.Page.Pair;
 
     /// <summary>A suit's eyes (#2178): every app but the camera is seen in the reflection, then filling the window (open only; folded the camera is the gameplay one).</summary>
     private bool EyesView => _screens.Shown != PhoneScreens.Page.Camera && !BigMap && _player() is { PhoneInEyes: true };
@@ -576,7 +595,7 @@ public partial class PhoneController : Node
         p.PhoneCameraApp = _camApp;
         // black behind the phone only once the lens is all the way in: first closer, then the fade
         // a suit's eyes keep the world in view (#2178): no black sheet; the curtain still counts the held framing as covered (PhoneBackdropShown)
-        p.PhoneBackdrop = _cover >= 1f && !p.PhoneInEyes && !(TripRunning && _tripSeconds > 0) ? 1f : 0f;
+        p.PhoneBackdrop = _cover >= 1f && !p.PhoneInEyes && !(PairView && !TouchSquare) && !(TripRunning && _tripSeconds > 0) ? 1f : 0f;
         p.PhoneTilt = open && !FullView && _screens.Shown != PhoneScreens.Page.Camera && _cursorUv is { } c
             ? new Vector2(Mathf.Clamp(c.X * 2f - 1f, -1f, 1f), Mathf.Clamp(c.Y * 2f - 1f, -1f, 1f)) * 0.6f : Vector2.Zero;
         p.PhoneCursorOnScreen = open && _cursorUv is { } cu && cu.X is > 0f and < 1f && cu.Y is > 0f and < 1f;
@@ -595,9 +614,15 @@ public partial class PhoneController : Node
         // the viewmodel fills the lower right while open: the corner's key list and hand chip step aside
         // the corner phone covers the corner key list and the hand chip; the shoulder view has no corner phone but wants the picture clean as on main
         bool eyesUp = p.PhoneEyesWanted && _cover > 0.5f;
-        HidesHud = p.PhoneViewShown && _stage == Stage.Open || p.PhoneShoulderOn || eyesUp || TripRunning || p.PhoneHoloOn;
-        HidesHint = p.PhoneShoulderOn || eyesUp || TripRunning || p.PhoneHoloOn;
-        if (_screens.Shown == PhoneScreens.Page.Camera) AimLens(p, dt);
+        HidesHud = p.PhoneViewShown && _stage == Stage.Open || p.PhoneShoulderOn || eyesUp || TripRunning || p.PhoneHoloOn || open && PairView;
+        HidesHint = p.PhoneShoulderOn || eyesUp || TripRunning || p.PhoneHoloOn || open && PairView;
+        PictureUp = open && PairView && !XR.XrSession.Active;
+        if (_screens.Shown == PhoneScreens.Page.Camera)
+        {
+            AimLens(p, dt);
+            StepGhost(p, dt);
+        }
+        else if (GhostAim != null) DropGhost();
         _screens.Tick(ClockText(), DateText(), dt);
         RefreshQuick();
         _screens.ShowCover(_quicks, _quick, _callText);
@@ -755,6 +780,7 @@ public partial class PhoneController : Node
         lens.Fov = Mathf.Lerp(lens.Fov, fov, MathX.Damp(7f, dt));
         // what the eye sees, less the viewmodel layer; a selfie also sees the body the eye leaves out
         lens.CullMask = (eye.CullMask | (_selfie ? Avatar.OwnBody.Layer : 0u)) & ~Items.HeldItemVisual.ViewmodelLayer;
+        if (lens.Far != eye.Far) lens.Far = eye.Far;   // a range 10 km off is in the picture, as it is to the eye
         if (lens.Environment != eye.Environment) lens.Environment = eye.Environment;
         if (lens.Attributes != eye.Attributes) lens.Attributes = eye.Attributes;
     }
@@ -768,11 +794,16 @@ public partial class PhoneController : Node
         {
             Play(PhoneSounds.Shutter);
             float fov = _screens.Lens.Fov;
-            var image = await Items.PhotoCapture.Render(this, _screens.Lens, fov);
+            // an old photo wanted near here (#2639): how the player had it framed, before anything moves
+            var old = _screens.Ghost.Photo;
+            var aim = GhostAim;
+            var (yaw, pitch) = old != null ? Adventure.Rewards.RewardPhotos.Aim(_screens.Lens, p.Origin) : default;
+            bool match = old != null && aim is { Match: true };
+            var image = await Items.PhotoCapture.Render(this, match ? Straight(old!, p) : _screens.Lens, match ? CoverFov(old!) : fov, snowless: match);
             // what the screen showed, no more: the lens's frame cropped to the viewfinder's shape (the tall
             // cover for a selfie, the inner screen otherwise), the same height of view
             var finder = _screens.Finder.Size;
-            image = CropTo(image, (float)finder.X / finder.Y);
+            image = CropTo(image, match ? Adventure.Rewards.OldPhoto.Aspect : (float)finder.X / finder.Y);
             // beside the album's prints (--photo-dir moves both, for the checks)
             string dir = System.IO.Path.GetDirectoryName(Items.PhotoStore.LocalDir)!;
             System.IO.Directory.CreateDirectory(dir);
@@ -787,6 +818,7 @@ public partial class PhoneController : Node
             LastPhoto = id;
             _screens.Shot(Items.PhotoStore.Texture(id));
             InviteToasts.Instance?.Flash("Photo saved to your album");
+            if (old != null && aim is { } framed) AskRephoto(id, old, framed, yaw, pitch, fov);
         }
         catch (Exception e)
         {
@@ -796,6 +828,17 @@ public partial class PhoneController : Node
         {
             _shooting = false;
         }
+    }
+
+    /// <summary>
+    /// The field of view to render a matched shot at: the old photo's; in a window narrower than its shape (a phone held
+    /// upright) wider, so that the crop to that shape is the old photo's view again and not a magnified one.
+    /// </summary>
+    private float CoverFov(Adventure.Rewards.OldPhoto old)
+    {
+        var size = GetViewport().GetTexture().GetSize();
+        float narrow = Mathf.Max(1f, Adventure.Rewards.OldPhoto.Aspect * size.Y / Mathf.Max(size.X, 1f));
+        return Mathf.RadToDeg(2f * Mathf.Atan(Mathf.Tan(Mathf.DegToRad(old.Fov) / 2f) * narrow));
     }
 
     /// <summary>The middle of <paramref name="image"/> at <paramref name="aspect"/> (width over height), as a screen covered by it shows.</summary>
@@ -1118,7 +1161,7 @@ public partial class PhoneController : Node
         if (_tripBody != null && IsInstanceValid(_tripBody)) _tripBody.SetPhoneFlight(0, 0f);
         _tripBody = null;
         if (!was) return;
-        HidesHud = HidesHint = false;
+        HidesHud = HidesHint = false; PictureUp = false;
         if (IsInsideTree()) Grip();
     }
 
@@ -1376,6 +1419,14 @@ public partial class PhoneController : Node
             if (!e.IsEcho()) StepPhoto(side.X < 0f ? -1 : 1);
             return;
         }
+        // then and now (#2639): Left and Right move the line, Enter / A shows one whole, then the other
+        if (_screens.Shown == PhoneScreens.Page.Pair && (Direction(e) != null || IsSelect(e)))
+        {
+            if (!e.IsPressed()) return;
+            if (Direction(e) is { } move) _screens.MovePair(move.X * (e is InputEventKey ? 0.05f : 0.1f));
+            else if (!e.IsEcho()) _screens.FlipPair();
+            return;
+        }
         if (!typing && Direction(e) is { } dir)
         {
             if (!e.IsPressed()) return;
@@ -1527,10 +1578,16 @@ public partial class PhoneController : Node
             _vrDrag = false;
             _vrFrom = _vrLast = at;
             _vrCover = cover;
+            _vrPairDrag = !cover && _stage == Stage.Open && _screens.DragPair(ToPixels(at), press: true);
             return;
         }
         if (down)
         {
+            if (_vrPairDrag)
+            {
+                _screens.DragPair(ToPixels(at), press: false);
+                return;
+            }
             // past about 8 mm across the glass, a slide
             if (!_vrDrag && (at - _vrFrom).Length() > 0.05f) _vrDrag = true;
             if (_vrDrag && !cover && _stage == Stage.Open && _screens.ScrollAt(ToPixels(_vrFrom)) is { } list)
@@ -1541,6 +1598,7 @@ public partial class PhoneController : Node
         if (_vrDown)
         {
             _vrDown = false;
+            if (_vrPairDrag) return;
             var moved = at - _vrFrom;
             if (_vrDrag)
             {
@@ -1619,10 +1677,16 @@ public partial class PhoneController : Node
                 _pressAt = _lastAt = m.Position;
                 _pressUv = _cursorUv;
                 _pressFinger = finger;
+                _pairDrag = inner && _pressUv is { } on && _screens.DragPair(ToPixels(on), press: true);
                 return;
             }
             if (!_pressed) return;
             _pressed = false;
+            if (_pairDrag)
+            {
+                _pairDrag = false;
+                return;
+            }
             var moved = m.Position - _pressAt;
             if (_dragging)
             {
@@ -1651,6 +1715,11 @@ public partial class PhoneController : Node
         }
         if (m is InputEventMouseMotion)
         {
+            if (_pressed && _pairDrag)
+            {
+                if (inner && _cursorUv is { } to) _screens.DragPair(ToPixels(to), press: false);
+                return;
+            }
             if (_pressed && !_dragging && TouchLayout.Beyond(m.Position - _pressAt, slop)) _dragging = true;
             // a list follows the finger up and down
             if (_dragging && inner && _pressUv is { } from && _screens.ScrollAt(ToPixels(from)) is { } list)

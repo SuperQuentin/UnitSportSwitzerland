@@ -251,7 +251,8 @@ public partial class VehicleManager : Node3D, Core.IOriginContainer
         IsInstanceValid(v) && v.GetParent() == this && !v.Wrecked && v.Trailer == null && !OnTrailer(v) && !_claimed.Contains(v.Name)
         // a transit vehicle on a line (#2105) is walked into and ridden, never driven or claimed; a player's parked train
         // (#2135, on no line) is got back into at its cab as before
-        && World.TransitService.Instance?.OnLine(v) != true;
+        // (nor an airport's aircraft, #2606: air traffic has it)
+        && !v.OnRails && World.TransitService.Instance?.OnLine(v) != true;
 
     /// <summary>
     /// A boat strapped to its trailer (#463): carried, launched only from the towing vehicle (or
@@ -265,7 +266,7 @@ public partial class VehicleManager : Node3D, Core.IOriginContainer
         VehicleBody? best = null;
         float bestDist = reach;
         foreach (var node in GetChildren())
-            if (node is VehicleBody { Wrecked: false, Trailer: null } v && !OnTrailer(v) && !_claimed.Contains(v.Name) && World.TransitService.Instance?.OnLine(v) != true)
+            if (node is VehicleBody { Wrecked: false, Trailer: null, OnRails: false } v && !OnTrailer(v) && !_claimed.Contains(v.Name) && World.TransitService.Instance?.OnLine(v) != true)
             {
                 // measured to the door where there is one (a truck's cab, a bus's front door, metres
                 // from the middle), else to the box, roughly: a plane's cockpit is metres from its origin

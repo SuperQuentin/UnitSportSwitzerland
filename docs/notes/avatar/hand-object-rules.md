@@ -72,6 +72,7 @@ direction of the force and the thumb's place.
   the hand's own coordinates (thumb side, along the forearm, towards the palm); `RingPoints` and `ThumbPoints` are the fist's fingers and thumb.
   `HandGrip.Sword` and `HandGrip.Microphone` are the two declared so far; `GripId` names them (`None`, `Sword`, `Microphone`) and travels in
   `FigureLook.Grip`, `Rig.Grip` and `FootPoseKey`.
+- `HandGrip.Case` (a suitcase's pulled handle, the item hand) and `HandGrip.Cart` (a trolley's bar, both hands) are the airport travellers' (#2609): `HumanMeshBuilder.PoseLuggage` solves the arm to the handle and gives the thing's frame.
 - **The fist is part of the look**, not of the pose: `FigureLook.Grip` builds the closed hand when the look is built (a figure rebuilt when WHAT is
   held changes, never per frame); the pose only moves the hand's bone. Paws get `PawFist` (fur, wider rings), gloves close with the hand.
 - **The object is placed from the hand**: `HumanMeshBuilder.GripFrame(grip, wrist, bone)` gives its frame, `MicNodeAt` / `SwordBlade.NodeFor` put

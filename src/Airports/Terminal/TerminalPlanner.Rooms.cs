@@ -15,6 +15,40 @@ public static partial class TerminalPlanner
                 foreach (var r in TerminalFootprint.Solids(a)) g.Mark(r, a.Frame, solid: true);
         }
 
+        /// <summary>
+        /// A table of flights in a hall, about <paramref name="off"/> past a door: nearer or further where a shop stands there or
+        /// hides it from who stands before it, lower and smaller where the ceiling is low.
+        /// </summary>
+        private void Table(int zone, Vector2 door, Vector2 into, float off, float yaw, float w, string name)
+        {
+            const float high = 3.2f, low = 2.3f, gap = 0.05f;
+            Vector2 across = new(-into.Y, into.X), front = new Turn(Vector2.Zero, yaw).AxisZ;
+            // (what hangs there is as low as the lowest room under it)
+            float Over(float d)
+            {
+                float over = _zones[zone].Clear;
+                for (int i = -2; i <= 2; i++)
+                {
+                    var p = door + into * d + across * (i * w / 4);
+                    if (!_zones[zone].Holds(p)) return 0;
+                    // (and what is as low between it and its readers)
+                    for (int k = 0; k <= 4; k++)
+                    {
+                        var q = p + front * k;
+                        foreach (var z in _zones) if (!z.Patch && z.Level == _zones[zone].Level && z.Id != zone && z.Holds(q)) over = Math.Min(over, z.Clear);
+                    }
+                }
+                return over;
+            }
+            float best = off, most = Over(off);
+            foreach (float more in new[] { 1.5f, 3, -1.5f, -3, 4.5f, 6, 8, 10, 12, 15, 18 })
+                if (Over(off + more) is var c && c > most + 0.1f) (best, most) = (off + more, c);
+            var at = door + into * best;
+            float clear = (most > 0 ? most : _zones[zone].Clear) - gap;
+            w = Math.Min(w, Math.Max(1.6f, (clear - low) / 0.36f));
+            Anchor(AnchorKind.Board, zone, at, yaw, w, 0.2f, Math.Clamp(clear - TerminalFootprint.BoardHeight(w), low, high), name);
+        }
+
         private int HallOf(int zone) => _zones[zone].Parent >= 0 ? _zones[zone].Parent : zone;
 
         // ---- controls -------------------------------------------------------------------------------------------------
@@ -567,9 +601,9 @@ public static partial class TerminalPlanner
             // big boards over where the way divides: past the entrances, past security, past the way out
             foreach (var d in _doors.ToList())
             {
-                if (d.Kind == DoorKind.Entrance) Anchor(AnchorKind.Board, d.From, d.At - d.Out * 7, Turn.Facing(d.Out), 4, 0.2f, 3.2f, "departures");
-                else if (d.Ref == "airside") Anchor(AnchorKind.Board, d.To, d.At + d.Out * 6, Turn.Facing(-d.Out), 5, 0.2f, 3.2f, "departures");
-                else if (d.Ref == "arrivals") Anchor(AnchorKind.Board, d.To, d.At + d.Out * 6, Turn.Facing(d.Out), 4, 0.2f, 3.2f, "arrivals");
+                if (d.Kind == DoorKind.Entrance) Table(d.From, d.At, -d.Out, 7, Turn.Facing(d.Out), 4, "departures");
+                else if (d.Ref == "airside") Table(d.To, d.At, d.Out, 6, Turn.Facing(-d.Out), 5, "departures");
+                else if (d.Ref == "arrivals") Table(d.To, d.At, d.Out, 6, Turn.Facing(d.Out), 4, "arrivals");
                 // and a sign over every way on, read from both sides it may be passed from
                 if (d.Kind is DoorKind.OneWay or DoorKind.Room or DoorKind.Gate or DoorKind.Apron)
                     Anchor(AnchorKind.Sign, d.From, d.At - d.Out * 0.25f, Turn.Facing(-d.Out), Math.Min(d.Width, 4), 0.1f, d.Height + 0.1f, d.Ref ?? (d.To >= 0 ? _zones[d.To].Kind.ToString() : null));
