@@ -2067,12 +2067,15 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         // last replicated position must not stand in a doorway as an invisible wall
         // (a bot's own space, not that of the server that moves it: with the doors shut, every bot in the local player's building vanished, #2342)
         bool here = !Stowed && InLocalSpace();
-        if (Visible != here)
+        // behind a room's shut door (#2342): here all the same, solid and moving, only not drawn
+        _unseen = here && !InShownRoom();
+        bool drawn = here && !_unseen;
+        if (Visible != drawn) Visible = drawn;
+        if (!here)
         {
-            Visible = here;
-            _body.Disabled = !here;
+            if (!_body.Disabled) _body.Disabled = true;
+            return;
         }
-        if (!here) return;
         // A sender publishes 30 times a second, standing still or not: silent this long, it has
         // crashed or frozen, and ENet takes up to 30 s to say so. Its body, frozen mid-road, must
         // not be a wall the whole field piles into (#50: every car stopped on a crashed leader).
@@ -2696,7 +2699,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     private void HideBotElsewhere()
     {
         if (!Bot || _carried || Net.NetworkManager.DedicatedServer) return;
-        bool away = !InLocalSpace();
+        bool away = !InLocalSpace() || !InShownRoom();
         if (_botAway == away) return;
         _botAway = away;
         Visible = !away;
@@ -2704,8 +2707,14 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
 
     private bool _botAway;
 
+    /// <summary>A remote copy in a room no eye of this client's is in or sees into (<see cref="Interiors.RoomSight"/>): not drawn, nor posed.</summary>
+    private bool _unseen;
+
+    private bool InShownRoom() =>
+        Interiors.InteriorManager.Instance is not { } im || im.RoomShown(Interiors.InteriorManager.InInteriorSpace(GlobalPosition) ? im.SpaceOf(_spaceId) : "", GlobalPosition);
+
     /// <summary>Whether nobody here can see this figure: a dedicated server's (#842), or a bot's in another building (<see cref="HideBotElsewhere"/>).</summary>
-    private bool Undrawn => Net.NetworkManager.DedicatedServer || _botAway;
+    private bool Undrawn => Net.NetworkManager.DedicatedServer || _botAway || _unseen;
 
     /// <summary>What the figure was last built from: the same key, the same mesh (#221).</summary>
     private readonly record struct FootPoseKey(MeshInstance3D Walker, int Kind, float Speed, float Phase,
@@ -2725,6 +2734,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     /// </summary>
     private bool HoldRemoteFigure()
     {
+        if (_unseen) return true;
         if (_poseWait >= 1f / 15f || !Bot && IsMultiplayerAuthority() || XR.XrSession.Active) return false;
         var cam = GetViewport().GetCamera3D();
         if (cam == null || _walker == null) return false;

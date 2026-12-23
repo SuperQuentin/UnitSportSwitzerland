@@ -128,6 +128,9 @@ public static partial class InteriorValidator
             if (!l.Floors[d.Floor].Rooms[d.Room].Openings.Any(o => (o.Kind == OpeningKind.Door || o.Kind == OpeningKind.Window && o.Open
                     && Math.Abs(o.Bottom - d.Bottom) < 0.01f) && o.Side == d.Side && Math.Abs(o.Center - d.Center) < 0.01f))
                 errors.Add($"floor {d.Floor} inner door at {d.Center:F1} has no doorway");
+            // a room's leaf swings into its room (#2342): nothing solid in the way of it
+            else if (InteriorGenerator.HasRoomDoors(l) && InteriorGenerator.InTheSwing(l, d) is { } p)
+                errors.Add($"floor {d.Floor} {p.Type} at {p.X:F1},{p.Z:F1} stands in the swing of the door at {d.Center:F1} of room {d.Room}");
         }
 
         // a vehicle door of a block of flats (#558) leads to a ramp down to its car park, wide enough

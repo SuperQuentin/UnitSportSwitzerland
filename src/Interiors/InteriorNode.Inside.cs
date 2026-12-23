@@ -99,7 +99,8 @@ public partial class InteriorNode
                 _ => (new Vector3(r.X1, y, d.Center), new Vector3(1, 0, 0)),
             };
             var doorway = new Transform3D(new Basis(Vector3.Up.Cross(z), Vector3.Up, z), at);
-            var leaf = DoorLeaf.Create($"flat{i}", doorway, d.Width, d.Top - d.Bottom, Terrain.Format.BuildingKind.Apartment, material);
+            var leaf = InteriorGenerator.HasRoomDoors(l) ? DoorLeaf.CreateRoom($"flat{i}", doorway, d.Width, d.Top - d.Bottom, material)
+                : DoorLeaf.Create($"flat{i}", doorway, d.Width, d.Top - d.Bottom, Terrain.Format.BuildingKind.Apartment, material);
             node.AddChild(leaf);
             leaf.SetSwing(0);
             node._innerLeaves[i] = leaf;

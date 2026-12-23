@@ -63,6 +63,11 @@ public abstract partial class FurconHotelProbe : ChatProbe
         var sill = new Vector3(e.X, hotel.EntranceY(e) + 0.05f, e.Z) + new Vector3(e.InX, 0, e.InZ).Normalized() * 0.8f;
         if (!await im.EnterBeside(Me!, hotel, () => sill) || im.CurrentNode is not { } node) { Expect(false, "the player is inside the hotel"); return false; }
         Node = node;
+        // the hotel stands on its real tile, 100 km from the fixture's where it was built: the shift there tilted its node by the arc between them. Put where the server
+        // has it (a door's reach is judged by that), the player with it
+        var mine = node.ToLocal(Me!.GlobalPosition);
+        node.GlobalTransform = InteriorManager.PlacementFor(hotel, im.Origin!);
+        Me.GlobalPosition = node.ToGlobal(mine);
         if (MouseCapture.TestWindow) MouseCapture.Mode = Input.MouseModeEnum.Captured;   // in game, as a player is (a test window takes no real pointer)
         // the space tables know no synthetic building: say where the one player stands
         FurconInteriors.Override = _ => Stands();
@@ -93,6 +98,37 @@ public abstract partial class FurconHotelProbe : ChatProbe
         me.LookYaw = Mathf.Atan2(-to.X, -to.Z) - me.GlobalRotation.Y;
         me.LookPitch = Mathf.Atan2(to.Y, new Vector2(to.X, to.Z).Length());
         await Frames(3);
+    }
+
+    /// <summary>
+    /// What stands in a room goes with it (<see cref="RoomSight"/>): from outside its shut door <paramref name="things"/> are not drawn and nothing in there
+    /// is in reach; they are drawn as soon as the door is told open. <paramref name="piece"/> says which room.
+    /// </summary>
+    protected async Task BehindItsDoor(FurniturePlan piece, string offer, params (string Name, Node3D? Thing)[] things)
+    {
+        var me = Me!;
+        var im = InteriorManager.Instance!;
+        int room = InteriorNav.RoomAt(Hotel.Floors[piece.Floor], new Vector2(piece.X, piece.Z));
+        string what = Hotel.Floors[piece.Floor].Rooms[room].Type.ToString();
+        int door = Hotel.InnerDoors.FindIndex(d => d.Floor == piece.Floor && d.Room == room);
+        if (Node.Sight is not { } sight || door < 0) { Expect(false, $"the {what} has a door of its own"); return; }
+        var content = sight.ContentOf(piece.Floor, room);
+        foreach (var (name, thing) in things) Expect(thing != null && content?.IsAncestorOf(thing) == true, $"{name} hangs under the {what}");
+        var (at, outward) = InteriorManager.InnerDoorway(Hotel, Hotel.InnerDoors[door]);
+        var way = Node.GlobalBasis * -outward;
+        me.Velocity = Vector3.Zero;
+        me.GlobalPosition = Node.ToGlobal(at + outward * 1.0f + Vector3.Up * 0.05f);
+        me.LookYaw = Mathf.Atan2(-way.X, -way.Z) - me.GlobalRotation.Y;
+        me.LookPitch = 0;
+        bool Shut() => Enumerable.Range(0, Hotel.InnerDoors.Count).All(i => !im.InnerDoorOpen(Hotel.Key, i) && Node.InnerSwing(i) <= 0f);
+        bool Seen(Node3D? thing) => thing?.IsVisibleInTree() == true;
+        var behind = Node.ToGlobal(at - outward * 1.2f + Vector3.Up * 1.3f);
+        await Frames(5);
+        Expect(await Until(() => Shut() && things.All(t => !Seen(t.Thing)), 20), $"behind the {what}'s shut door nothing of it is drawn ({string.Join(", ", things.Where(t => Seen(t.Thing)).Select(t => t.Name))})");
+        Expect(!InteractAim.Sees(me, behind) && Prompt().Contains("Open the door") && !Prompt().Contains(offer), $"and E is the door's, not what is behind it ({Prompt()})");
+        await Press(PlayerInput.InteractMount);
+        Expect(im.InnerDoorOpen(Hotel.Key, door) && things.All(t => Seen(t.Thing)), $"E opens it: all of it is there ({string.Join(", ", things.Where(t => !Seen(t.Thing)).Select(t => t.Name))} missing)");
+        Expect(await Until(() => Node.InnerSwing(door) >= 1f && InteractAim.Sees(me, behind), 3), "and in sight through the open door");
     }
 
     protected async Task Frames(int n)

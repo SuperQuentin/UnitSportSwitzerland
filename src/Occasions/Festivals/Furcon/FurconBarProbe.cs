@@ -173,6 +173,7 @@ public partial class FurconBarProbe : FurconHotelProbe
         await Before(counter, 4.0f);
         Expect(await Until(() => Bar.MenuText == "", 3), "walking off shuts it");
         Expect(!Prompt().Contains("barman"), $"and nobody is talked to from there ({Prompt()})");
+        await BehindItsDoor(counter, "barman", ("the barman", man), ("his figure", man.Figure));
         await At(new DateOnly(2027, 10, 29), 3, 12);
         await Before(counter, 0.8f);
         await Press(PlayerInput.InteractMount);

@@ -458,6 +458,8 @@ The `furcon-real-*` scenarios start on the station square (`FurconPlaces.SquareO
   ballroom, dining, bar, den, lounge, conference), over the doorway that is the fewest rooms from a street door: following them leads out. Placed last, on the wall over
   the doorway, they take no floor. No door of the plan is shut: a street door the plan does not open is left out of the building (see "Street doors"), so there is no
   shut exit to mark; upper floors have none (nothing of the programme is there). `--furconinside` fails on a street door or a public room without one.
+- **Doors to the rooms** (playtest of 22 Dec 2026, note 7): every doorway of the hotel has a leaf that shuts by itself, and a room behind shut doors is not drawn; the ballroom
+  has the same self-closing pairs, not held open. See `terrain/room-doors`.
 
 ## The stage, playtest of 22 Dec 2026 (session `20261222_224656`)
 

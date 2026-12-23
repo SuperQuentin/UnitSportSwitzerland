@@ -454,6 +454,15 @@ public partial class FurconInsideProbe : Node
                     if (here.FirstOrDefault(p => p.Type == FurnitureType.DjBooth) is { } booth && floorPiece != null
                         && Ahead(booth.X, booth.Z) > Ahead(floorPiece.X, floorPiece.Z))
                         wrong.Add($"floor {f}: the DJ booth stands farther from the stage than the dance floor's middle");
+                    // the double doors swing in beside the dancers, never through one: nobody dances where a leaf goes
+                    if (floorPiece != null)
+                    {
+                        const float by = FurconBotRules.DanceMargin - 0.35f;   // from the floor's edge to a dancer's shoulder
+                        float hx = (floorPiece.Turns % 2 == 0 ? floorPiece.W : floorPiece.D) / 2 - by, hz = (floorPiece.Turns % 2 == 0 ? floorPiece.D : floorPiece.W) / 2 - by;
+                        var danced = new RectPlan(floorPiece.X - hx, floorPiece.Z - hz, floorPiece.X + hx, floorPiece.Z + hz);
+                        foreach (var door in l.InnerDoors.Where(d => d.Floor == f && l.Floors[f].Rooms[d.Room] == r))
+                            if (InteriorGenerator.SwingOf(l, door).Overlaps(danced)) wrong.Add(FormattableString.Invariant($"floor {f}: a leaf of the ballroom's door at {door.Side} {door.Center:F1} swings through the dancers"));
+                    }
                 }
                 if (r.Type != RoomType.Lobby && f == l.Below && here.Any(p => p.Type == FurnitureType.ShopCounter)) wrong.Add($"a till in the {r.Type}");
                 // every light is a lamp on a ceiling: under the room's, clear of the holes in it

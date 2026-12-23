@@ -156,6 +156,19 @@ public partial class FurconStageProbe : ChatProbe
         if (!Setup(out var stage)) return;
         Expect(_geo.Across >= 4 && _geo.Depth >= 3 && _geo.Height > 0.3f, $"the plan's stage is {_geo.Across:F1} x {_geo.Depth:F1} m, {_geo.Height:F2} m high, facing turn {_geo.Turns}");
         Expect(stage!.LightsOn == false && stage.CurtainOpen == 0, "the stage starts dark with the curtain shut");
+        // in the built hotel the stage goes with its room (RoomSight), the stage at the back wall as here and at an end as in the real ballroom
+        foreach (var plan in new[] { _hotel, InteriorGenerator.BallroomAlone(22.5f, 11.1f, 6.72f)! })
+        {
+            var built = InteriorNode.Create(plan, InteriorMeshBuilder.Build(plan), Styles.StyleKit.Material(Styles.MaterialRole.Interior), Transform3D.Identity);
+            AddChild(built);
+            var at = ConPlaces.StageOf(plan)!.Value;
+            var its = built.FindChildren("*", "Node3D", true, false).OfType<FurconStage>().SingleOrDefault();
+            var dj = built.FindChildren("*", "Node3D", true, false).OfType<FurconHost>().FirstOrDefault(h => h.Piece.Type == FurnitureType.DjBooth);
+            var content = built.Sight?.ContentOf(at.Floor, plan.Floors[at.Floor].Rooms.IndexOf(at.Room));
+            Expect(content != null && its != null && content.IsAncestorOf(its) && (dj == null || content.IsAncestorOf(dj)), $"the stage, turned {at.Geo.Turns}, hangs under the ballroom{(dj != null ? ", the DJ too" : "")}: behind shut doors neither is drawn");
+            built.Free();
+        }
+        FurconStage.Restore(stage);
 
         Expect(await Until(() => CdLibrary.Instance is { RatBeatId: >= 0 }, 90), "the rat beat is burnt: the ballroom has a song");
 

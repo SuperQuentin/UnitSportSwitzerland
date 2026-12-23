@@ -67,7 +67,7 @@ public static partial class InteriorGenerator
             null when Venues.HallOf(BuildingTypes.For(tile), index) == VenueType.Cinema => $"Cinema{CinemaRules}",
             null when Venues.HallOf(BuildingTypes.For(tile), index) == VenueType.Arcade => $"Arcade{ArcadeRules}",
             _ => "",
-        };
+        } + RoomDoorsPrint;
 
     private sealed class Part
     {

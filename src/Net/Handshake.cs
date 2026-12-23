@@ -167,7 +167,10 @@ public partial class Handshake : Node
     /// 116 (#2342): the convention's hotel and hostel: their street doors (1.8 x 2.3 m, only those the plan opens) are computed on both sides; three places more in the meet board's list (an index travels).
     /// 117 (#2342): AskRegisterRpc at the convention (the con desk).
     /// 118 (#2342): ConRules 7: the hotel's ballroom is furnished anew (dance floor, DJ booth, loudspeakers) on both sides: a server with the old plan has other solids and seats.
-    public const int Protocol = 118;
+    /// 119 (#2342, round 4): Furcon's bar and DJ (TellBar, TellSong, AskSongRpc, SongTapsRpc, TellAudition, TellDj, TellRequests), the admin's events page (AskEventRpc,
+    /// AskBoardRpc, TellEventReply, TellEventBoard); an inner door's SetInnerDoor to every peer, the open ones to who joins; ConRules 10 (the stage turned right, a leaf in
+    /// every doorway of the hotel) on both sides.
+    public const int Protocol = 119;
 
     /// <summary>How long either side waits for the other's half of the check.</summary>
     public const double WaitSeconds = 10;

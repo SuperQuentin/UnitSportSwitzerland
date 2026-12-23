@@ -1563,6 +1563,7 @@ public static partial class InteriorGenerator
         if (l.Shop != Loot.ShopType.None) ShopCounter(l, rooms, rng);
         Secure(l, rooms);
         if (IsCon(l.Type) && fromFloor <= l.Below) ConExitSigns(l);
+        if (HasRoomDoors(l) && fromFloor == 0) AddRoomDoors(l);
         if (Harmonic(l)) HarmonyFinish(l);
     }
 

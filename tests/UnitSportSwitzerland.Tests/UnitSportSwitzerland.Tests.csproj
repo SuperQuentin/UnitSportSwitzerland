@@ -343,6 +343,7 @@
     <Compile Include="..\..\src\Interiors\InnerDoorLock.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Interiors\ToiletSizing.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Interiors\LodgingRules.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Interiors\RoomGraph.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Interiors\HarmonyGeometry.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Interiors\HarmonyRules.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Interiors\HarmonyPlacer.cs" Link="Game\%(Filename)%(Extension)" />

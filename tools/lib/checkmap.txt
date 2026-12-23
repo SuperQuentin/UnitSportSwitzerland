@@ -663,6 +663,22 @@ src/Interiors/InteriorManager.InnerDoors net tools/liftsynccheck.sh
 src/Interiors/InteriorNode.Inside net tools/liftsynccheck.sh
 src/Interiors/LiftSyncProbe net tools/liftsynccheck.sh
 src/Interiors/FloorPicker net tools/liftsynccheck.sh
+# #2342: the doors between rooms and the rooms they hide (every building has them under --roomdoors all)
+src/Interiors/InteriorManager.RoomDoors quick  --roomdoorcheck --roomdoors all --bots 1 --world fixture --chunks fixture:town --traffic 0
+src/Interiors/InteriorManager.InnerDoors quick  --roomdoorcheck --roomdoors all --bots 1 --world fixture --chunks fixture:town --traffic 0
+src/Interiors/InteriorGenerator.RoomDoors quick  --roomdoorcheck --roomdoors all --bots 1 --world fixture --chunks fixture:town --traffic 0
+src/Interiors/InteriorMeshBuilder.Rooms quick  --roomdoorcheck --roomdoors all --bots 1 --world fixture --chunks fixture:town --traffic 0
+src/Interiors/RoomGraph quick  --roomdoorcheck --roomdoors all --bots 1 --world fixture --chunks fixture:town --traffic 0
+src/Interiors/RoomSight quick  --roomdoorcheck --roomdoors all --bots 1 --world fixture --chunks fixture:town --traffic 0
+src/Interiors/RoomDoorProbe quick  --roomdoorcheck --roomdoors all --bots 1 --world fixture --chunks fixture:town --traffic 0
+src/Interiors/DoorLeaf quick  --roomdoorcheck --roomdoors all --bots 1 --world fixture --chunks fixture:town --traffic 0
+src/Interiors/InteriorNode.Inside quick  --roomdoorcheck --roomdoors all --bots 1 --world fixture --chunks fixture:town --traffic 0
+src/Bots/BotVisit quick  --roomdoorcheck --roomdoors all --bots 1 --world fixture --chunks fixture:town --traffic 0
+src/Interiors/InteriorManager.RoomDoors net tools/roomdoornetcheck.sh
+src/Interiors/InteriorManager.InnerDoors net tools/roomdoornetcheck.sh
+src/Interiors/RoomSight net tools/roomdoornetcheck.sh
+src/Interiors/RoomDoorProbe net tools/roomdoornetcheck.sh
+tools/roomdoornetcheck.sh net tools/roomdoornetcheck.sh
 src/Interiors/BuildingFootprint net tools/baycheck.sh
 src/Interiors/DoorBudget net    tools/baycheck.sh
 src/Interiors/InteriorGenerator net tools/baycheck.sh

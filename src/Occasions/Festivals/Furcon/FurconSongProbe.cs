@@ -79,6 +79,15 @@ public partial class FurconSongProbe : FurconHotelProbe
         Expect(await Until(() => Dj.Menu.Text.Contains("Aare Waltz"), 2) && Row == "Marmot Shuffle" && Dj.Picked?.Title == Row && Shown.Contains(Row), $"a new song in the list moves no pick ({Row}, {Shown})");
         await Picture("1_list");
 
+        // ---- the room with the door shut ----------------------------------------------------------------------
+        await Press(PlayerInput.Menu);
+        await BehindItsDoor(booth, "DJ", ("the DJ", man), ("the stage", FurconStage.Instance),
+            ("a party light", Part("Light")));
+        Expect(FurconStage.Instance?.IsAncestorOf(Part("Spot")) == true && FurconStage.Instance.IsAncestorOf(Part("PuppetBooth")), "the contest's spotlight and the puppets' booth (off now) hang on the stage, so they go with the room too");
+        await Before(booth, 0.9f);
+        await Press(PlayerInput.InteractMount);
+        Expect(Dj.State == FurconDj.Phase.Choosing && Dj.Picked?.Title == "Marmot Shuffle", $"back at the booth, his list on the same song ({Dj.State}, {Dj.Picked?.Title})");
+
         // ---- the paws, played well --------------------------------------------------------------------------
         await Press(PlayerInput.InteractMount);
         Expect(Dj.State == FurconDj.Phase.Playing && !Dj.Menu.IsOpen && _items.UsablePlayer == null, $"he lets one play for it ({Dj.State})");
@@ -219,6 +228,8 @@ public partial class FurconSongProbe : FurconHotelProbe
         Expect(await At(new DateOnly(2027, 10, 26).AddDays(show.Day), show.Day, show.From + 0.1) && Svc.State.Now.Any(i => i.Activity == FurconActivity.PuppetShow), "the puppet show");
         Expect(Ask(First + 1).Contains("puppets") && !Prompt().Contains("DJ"), "not in the show either");
     }
+
+    private static Node3D? Part(string name) => FurconStage.Instance?.FindChild(name, true, false) as Node3D;
 
     private async Task<bool> Good(int cd)
     {

@@ -58,6 +58,9 @@ public partial class InteriorManager
     /// <summary>A thing E acts on: its prompt (null when there is none in reach) and E on it (false when it did nothing).</summary>
     private readonly record struct Reachable(Func<FootPlayer, Interaction?> Prompt, Func<FootPlayer, bool> Act);
 
+    /// <summary>The way out in <see cref="Inside"/>; its E is <see cref="TryDoor"/>'s.</summary>
+    private static readonly Reachable WayOut = new(p => Instance?.ExitAt(p) is { } exit ? Instance.ExitInteraction(exit) : null, _ => false);
+
     /// <summary>
     /// Indoors, in <see cref="FootPlayer.TryInteract"/>'s order: an elevator's button or cabin, a flat's door (#557); the church radio; a
     /// cinema's booth panel (#1238); a bowling centre's shoe counter, ball rack, hood and approach (#1323); the convention's bar, stage and
@@ -79,14 +82,14 @@ public partial class InteriorManager
         new(p => Games.TableGames.InteractionFor(p), p => Games.TableGames.TryUse(p)),
         new(p => Games.ArcadeCounters.InteractionFor(p), p => Games.ArcadeCounters.TryUse(p)),
         new(p => Occasions.Birthdays.BirthdayService.InteractionFor(p), p => Occasions.Birthdays.BirthdayService.TryInteract(p)),
-        new(p => Instance?.ExitAt(p) is { } exit ? Instance.ExitInteraction(exit) : null, _ => false),
+        WayOut,
         new(p => Loot.LootService.Instance?.ServiceInteractionFor(p), p => Loot.LootService.Instance?.TryService(p) == true),
         new(p => p.SeatInteraction(), p => p.TrySit()),
         new(p => Loot.LootService.Instance?.InteractionFor(p), p => Loot.LootService.Instance?.TrySearch(p) == true),
     ];
 
     /// <summary><see cref="Inside"/>'s way out: before it in the old order, what comes after it is only for away from the door, unless looked at.</summary>
-    private const int ExitSlot = 11;
+    private static readonly int ExitSlot = Array.IndexOf(Inside, WayOut);
 
     /// <summary>
     /// Outdoors, before a vehicle, in E's order: a birthday cake (#1423), a farm stand or a buyer (#494), a telescope (#1440), a chest or a

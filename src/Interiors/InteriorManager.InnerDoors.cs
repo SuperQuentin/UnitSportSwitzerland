@@ -37,7 +37,7 @@ public partial class InteriorManager
     private const float InnerDoorWidth = 0.9f;
 
     /// <summary>Where a flat's doorway is in its plan's frame, and which way is out of the flat.</summary>
-    private static (Vector3 At, Vector3 Out) InnerDoorway(InteriorLayout l, InnerDoorPlan d)
+    internal static (Vector3 At, Vector3 Out) InnerDoorway(InteriorLayout l, InnerDoorPlan d)
     {
         var r = l.Floors[d.Floor].Rooms[d.Room];
         float y = l.FloorY(d.Floor) + d.Bottom;
@@ -126,7 +126,11 @@ public partial class InteriorManager
             return;
         }
         if (InnerDoorLocked(l, door)) { Refuse(sender, "This door is locked."); return; }
-        if (InnerDoorOpen(key, door) != open) BroadcastInner(key, door, open, false);
+        if (InnerDoorOpen(key, door) == open) return;
+        if (!InteriorGenerator.HasRoomDoors(l)) BroadcastInner(key, door, open, false);
+        else if (open) OpenRoomDoor(key, door);
+        else if (SomeoneInDoorway(l, door)) Refuse(sender, "Someone is in the doorway.");
+        else BroadcastInner(key, door, false, false);
     }
 
     [Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
@@ -154,9 +158,8 @@ public partial class InteriorManager
     private void BroadcastInner(string key, int door, bool open, bool unlocked)
     {
         SetInnerDoor(key, door, open, unlocked);
-        if (!Online) return;
-        foreach (var (peer, space) in _spaces)
-            if (space == key && peer != MyId) RpcId(peer, MethodName.SetInnerDoor, key, door, open, unlocked);
+        // everyone, as a street door's: who looks in from the street sees it too, and who comes back finds it as it is (#2342)
+        if (Online) Rpc(MethodName.SetInnerDoor, key, door, open, unlocked);
     }
 
     [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
