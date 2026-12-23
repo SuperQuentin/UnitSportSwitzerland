@@ -562,9 +562,11 @@ public static partial class HumanMeshBuilder
         }
 
         // ---- the sword, over every move
+        bool Wanted(string name) => only == null || name.Contains(only, StringComparison.OrdinalIgnoreCase);
         var sword = new GripGroup { Name = "sword, cartoon" };
-        groups.Add(sword);
+        if (Wanted(sword.Name))
         {
+            groups.Add(sword);
             var g = GripSkinOf("sword", new FigureLook(palette, Grip: GripId.Sword));
             mislabelled += g.Mislabelled;
             var mesh = ItemDefs.HandMesh(ItemId.Sword)!;
@@ -579,6 +581,23 @@ public static partial class HumanMeshBuilder
                     var r = MeasureHand(g, posed, 1, obj);
                     sword.Add(r, Broken(r), $"{move} at {progress:F2}");
                 }
+        }
+
+        // ---- a coaster's lap bar (#2585): each fist on its own handle, every build of hand
+        foreach (bool smooth in new[] { true, false })
+        {
+            var group = new GripGroup { Name = $"coaster lap bar, {(smooth ? "cartoon" : "ps1")}" };
+            if (!Wanted(group.Name)) continue;
+            groups.Add(group);
+            var g = GripSkinOf($"lap bar {smooth}", new FigureLook(palette, Grip: GripId.LapBar) { Smooth = smooth });
+            mislabelled += g.Mislabelled;
+            var rig = LapBarRig();
+            var posed = PoseGripSkin(g, rig);
+            for (int hand = 0; hand < 2; hand++)
+            {
+                var r = MeasureHand(g, posed, hand, ObjectAt(LapBarHandleMesh(), LapBarHandles()[hand]));
+                group.Add(r, Broken(r), hand == 0 ? "left handle" : "right handle");
+            }
         }
 
         // ---- every other held item, in its idle pose

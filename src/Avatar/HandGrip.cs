@@ -12,6 +12,8 @@ public enum GripId : byte
     Sword,
     /// <summary>The Sing emote's microphone (#2546), the item hand's fist.</summary>
     Microphone,
+    /// <summary>The two upright handles of a coaster's lap bar (#2585), both fists.</summary>
+    LapBar,
 }
 
 /// <summary>The kinds of grip built so far (docs/notes/avatar/hand-object-rules.md, "Which grip"): add a kind to the table there, then here.</summary>
@@ -60,11 +62,17 @@ public readonly struct HandGrip
     /// </summary>
     public static readonly HandGrip Microphone = new(GripKind.WrapThumbAlong, 0.0146f, 65f, -0.030f);
 
+    /// <summary>
+    /// A coaster's lap bar (#2585): an upright handle for each fist, palms facing each other, the thumb over the fingers as on a
+    /// handlebar's bar end. The handles are built where the hands of a seated rider are (<c>HumanMeshBuilder.LapBarHandles</c>).
+    /// </summary>
+    public static readonly HandGrip LapBar = new(GripKind.Wrap, 0.016f, 20f, 0f);
+
     /// <summary>The grip a look's <see cref="GripId"/> stands for.</summary>
-    public static HandGrip Of(GripId id) => id == GripId.Microphone ? Microphone : Sword;
+    public static HandGrip Of(GripId id) => id switch { GripId.Microphone => Microphone, GripId.LapBar => LapBar, _ => Sword };
 
     /// <summary>Whether the fist of <paramref name="id"/> is built on a hand: the sword on both, the microphone on the item hand alone (the rig's left, <paramref name="left"/>).</summary>
-    public static bool Closes(GripId id, bool left) => id == GripId.Sword || id == GripId.Microphone && left;
+    public static bool Closes(GripId id, bool left) => id is GripId.Sword or GripId.LapBar || id == GripId.Microphone && left;
 
     public readonly GripKind Kind;
     /// <summary>The handle's radius where the fingers sit, metres (the item mesh's grip tube).</summary>

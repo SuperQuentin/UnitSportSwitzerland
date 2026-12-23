@@ -36,6 +36,14 @@ On a real phone, landscape (the PR was only checked on desktop `--mobile`).
 - [ ] Multiplayer list → server name and ping are readable, star / edit / remove are separate targets.
 - [ ] Settings and Multiplayer are not cramped: note any page that needs too much scrolling or any text still too small (#2173).
 
+## Blue Fire coaster (PR [#2586](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2586), [#2585](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2585))
+
+Fun world, west of the avenue:
+- [ ] A whole lap in first person, then third (V) → it feels like the real ride: the launch's push, smooth transitions, no jerk or stutter; the third-person camera never goes through track or supports in a way that bothers
+- [ ] On a pad: board and get out with interact, look round with the stick, the rumble at the launch and in the bottoms of the drops
+- [ ] In VR: a grip boards, the head sits at the rider's eye, a whole lap is bearable (loop, corkscrews, roll); say if a level-horizon option is wanted
+- [ ] The sounds: wheel roar rising with speed, the launch's whine, the brakes; heard from the platform and from the seat
+
 ## Saved looks in the Character menu (PR [#2551](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2551), [#2550](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2550))
 
 Character menu (P on foot, or Start › Character), Look tab, scroll to "Saved looks":
