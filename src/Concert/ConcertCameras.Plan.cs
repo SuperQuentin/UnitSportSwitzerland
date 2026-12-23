@@ -66,8 +66,10 @@ public partial class ConcertCameras
     private bool HeadGone(in Shot shot, Technique how)
     {
         if (!shot.OnLead || shot.Kind is not (ShotKind.Face or ShotKind.Bust) || how == Technique.WhipPan) return false;
-        var r = _rigs[Math.Clamp(shot.Cam, 0, _rigs.Count - 1)];
-        return r.Kind != RigKind.Head && HeadOff(r) != null;
+        int cam = Math.Clamp(shot.Cam, 0, _rigs.Count - 1);
+        var r = _rigs[cam];
+        // out of the frame, behind somebody (an operator held up or giving way) or turned away
+        return r.Kind != RigKind.Head && LostBy(cam) != null;
     }
 
     /// <summary>The shot of a cut: every rig judged by what it would see of the lead through it, then <see cref="ShotPicker"/>.</summary>

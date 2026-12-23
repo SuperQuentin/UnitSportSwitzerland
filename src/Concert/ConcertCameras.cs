@@ -568,12 +568,20 @@ public partial class ConcertCameras : Node3D
         if (shot.Kind is not (ShotKind.Face or ShotKind.Bust) || Performers?.Lead is not { HasHead: true } lead || !lead.IsInsideTree()) return null;
         var r = _rigs[OnAir];
         if (r.Kind == RigKind.Head || r.Operator != 0) return null;
+        return LostBy(OnAir);
+    }
+
+    /// <summary>What has taken the lead's head from a rig's picture, or null: out of the frame, hidden, or turned away.</summary>
+    private string? LostBy(int cam)
+    {
+        if (Performers?.Lead is not { HasHead: true } lead || !lead.IsInsideTree()) return null;
+        var r = _rigs[cam];
         if (HeadOff(r) is { } off) return off;
         var head = GlobalTransform.AffineInverse() * lead.GlobalTransform * lead.HeadPose;
         float len = head.Basis.Y.Length();
         var eyes = head.Origin + head.Basis.Y / Math.Max(1e-4f, len) * (len * 0.55f);
         var lens = r.Position;
-        Balls(OnAir);
+        Balls(cam);
         if (Hidden(lens, eyes)) return "hidden";
         var fwd = -head.Basis.Z.Normalized();
         return AngleOff(eyes, new Vector3(fwd.X, 0f, fwd.Z).Normalized(), lens) > Mathf.DegToRad(100f) ? "from behind" : null;
