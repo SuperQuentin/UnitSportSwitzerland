@@ -129,15 +129,22 @@ public partial class RoomDoorProbe : ChatProbe
         me.Velocity = Vector3.Zero;
         await Seconds(1);
         await Until(() => me.IsOnFloor(), 10);
-        for (int i = 0; i < 6 && Im.BuiltNode(_l.Key) == null; i++)
+        // this door's own link, not the building: a guest who went in by another door has it built already
+        for (int i = 0; i < 6 && (Im.BuiltLink(door) == null || !Im.IsOpen(door)); i++)
         {
             if (!Im.IsOpen(door)) me.TryInteract();
-            await Until(() => Im.BuiltNode(_l.Key) != null, 8);
+            await Until(() => Im.BuiltLink(door) != null && Im.IsOpen(door), 8);
         }
-        if (Im.BuiltNode(_l.Key) == null) return false;
+        if (Im.BuiltLink(door) is not { } link)
+        {
+            GD.Print($"{Log} {door} did not open: open {Im.IsOpen(door)}, the player at {me.GlobalPosition}, the door at {entry.World}, on the floor {me.IsOnFloor()}, looked at {Im.Interacting(me, out _)}");
+            return false;
+        }
         await Seconds(1);
-        if (Im.BuiltLink(door) is not { } link) return false;
-        return await WalkInThrough(me, link.Outside, () => me.Indoors && Im.Current?.Key == _l.Key);
+        if (await WalkInThrough(me, link.Outside, () => me.Indoors && Im.Current?.Key == _l.Key)) return true;
+        var to = me.GlobalPosition - link.Outside.Origin;
+        GD.Print(FormattableString.Invariant($"{Log} walked at {door} and not in: open {Im.IsOpen(door)}, swing {link.Swing:F2}, {to.Dot(link.Outside.Basis.Z):F2} m before the door, {to.Dot(link.Outside.Basis.X):F2} m aside, {to.Y:F2} m up, indoors {me.Indoors}, in {Im.Current?.Key ?? "none"}, wanted {_l.Key}, sitting {me.Sitting}, prompt {Im.Interacting(me, out _)?.Text}"));
+        return false;
     }
 
     // ---- offline ----------------------------------------------------------------------------------------
@@ -355,6 +362,7 @@ public partial class RoomDoorProbe : ChatProbe
         bool inside = false;
         for (int i = 0; i < 4 && !inside; i++) inside = await GoIn(entry);   // guests crowd that door, and shut it
         if (!inside) { Fail("the player never got into the hotel"); return; }
+        if (CmdArgs.Has("--roomdoor-getin")) { GD.Print($"{Log} in"); return; }
         double gather = CmdArgs.Double("--roomdoor-gather") ?? 120;
         var vp = GetViewport().GetViewportRid();
         RenderingServer.ViewportSetMeasureRenderTime(vp, true);
