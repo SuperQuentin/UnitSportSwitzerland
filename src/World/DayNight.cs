@@ -471,6 +471,14 @@ public partial class DayNight : Node
     private bool _mistTopKnown;
     private float _mistSampleIn;
 
+    /// <summary>One frame drawn off the screen with no occasion's snow, for a picture of the ground as it is (#2639); then the snow is back.</summary>
+    public static void DrawWithoutSnow()
+    {
+        RenderingServer.GlobalShaderParameterSet(GSnow, 0f);
+        RenderingServer.ForceDraw(swapBuffers: false);
+        RenderingServer.GlobalShaderParameterSet(GSnow, OccasionSnow);
+    }
+
     /// <summary>
     /// Snow, lights and valley mist. All zero with no occasion running, which the shader include
     /// treats as "change nothing".
