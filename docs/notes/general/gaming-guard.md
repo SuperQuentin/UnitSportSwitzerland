@@ -15,7 +15,7 @@ started it, and its memory cap is a Windows job object: the kernel refuses the m
     python tools/gaming-guard/gaming_guard.py auto        end on / off
     python tools/gaming-guard/gaming_guard.py install     from the MAIN checkout, once per machine (needs `pip install psutil`)
     python tools/gaming-guard/gaming_guard.py stop | uninstall
-    python tools/gaming-guard/selftest.py                 ~25 s, sandboxed: never sees real runs
+    python tools/gaming-guard/selftest.py                 ~30 s, sandboxed: never sees real runs
 
 `install` makes a scheduled task started every 5 min and ignored while the service runs, so it is back after a logon or
 a crash. After a change to the script: `stop`, then `install`. Files are in `~/.unitsport-gaming-guard/`: `guard.log`
@@ -48,7 +48,21 @@ Launchers and helpers are left out by name. It must be gone 45 s to count as ove
 - A run the service stopped returns **137** with "[guard] stopped by the gaming guard" in its log: not a verdict,
   `tools/test.sh` runs it again alone at the end. Do not retry it in a loop: do work that starts nothing heavy.
 - A Godot started past `guard_run`, or by a worktree without this change, is not told: it is just stopped.
-  `~/.unitsport-gaming-guard/guard.log` says so.
+  `~/.unitsport-gaming-guard/guard.log` says so. The hook below is what tells a Claude session.
+
+## The Claude Code hook
+
+`claude_hook.py`, a `PreToolUse` hook on Bash, PowerShell and Monitor in the user's `~/.claude/settings.json`, so it holds
+for every session and every worktree. While a game runs it refuses a command that starts a Godot (directly, or a script that
+does) when the guard has no room for it, and a `dotnet` build when RAM is short; the session gets the reason and is told to do
+light work. Where the guard has room (the worktree whose turn it is), the launch goes through. No game: one `grep`, no Python.
+It reads the command's own words, so a grep, a commit message or a heredoc naming Godot goes through; a launch it cannot
+read (a variable not named `*GODOT*`, a Python script) goes through too, and the service stops it. Any error lets the
+command through. The entry (the main checkout's path; `|| exit 0` because a missing script would exit 2, which blocks):
+
+    "hooks": { "PreToolUse": [ { "matcher": "Bash|PowerShell|Monitor", "hooks": [ { "type": "command", "timeout": 15, "command":
+      "grep -qs '^game=.' \"$HOME/.unitsport-gaming-guard/state\" || exit 0; python \"<main checkout>/tools/gaming-guard/claude_hook.py\" || exit 0"
+    } ] } ] }
 
 ## Limits
 
