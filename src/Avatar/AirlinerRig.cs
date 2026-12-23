@@ -135,12 +135,7 @@ public partial class AirlinerRig : Node3D
         rig.SetEye(A320Layout.CaptainHip);
         rig.AddCockpit(model, CockpitLayout.A320);
         for (int i = 0; i < A320Layout.DoorCount; i++)
-            if (model.GetNodeOrNull<Node3D>($"Door{i}") is { } door)
-            {
-                float open = A320MeshBuilder.DoorOpenAngle(i);
-                rig._doorParts.Add((i, door, Vector3.Up, open, open));
-                rig._doorParts.Add((i, door.GetNode<Node3D>("Leaf"), Vector3.Up, -open, -open));
-            }
+            if (model.GetNodeOrNull<Node3D>($"Door{i}") is { } door) rig.SlideDoor(i, door, A320Layout.DoorWidth);
         return rig;
     }
 
@@ -394,6 +389,7 @@ public partial class AirlinerRig : Node3D
             if (_gearR != null) _gearR.Rotation = new Vector3(0, 0, stow * _stowR);
         }
         if (_gearNose != null) _gearNose.Rotation = new Vector3(stow * _stowNose, 0, 0);
+        ShowFleetGear();
         if (_kneelDoor >= 0 && _gearNose != null) _gearNose.Position = _noseDown + Vector3.Up * kneel;
 
         _fanSpin = Mathf.Wrap(_fanSpin + look.Spool * 30f * dt, 0f, Mathf.Tau);
@@ -423,6 +419,24 @@ public partial class AirlinerRig : Node3D
     {
         _fresh = true;
         Show(look, 0f);
+    }
+
+    /// <summary>
+    /// An airliner's door, a leaf with its origin in its front edge: hung on an arm half a door ahead, it moves out and forward without
+    /// turning and ends along the skin (<see cref="A320MeshBuilder.DoorOpenAngle"/>).
+    /// </summary>
+    private void SlideDoor(int i, Node3D leaf, float width)
+    {
+        var half = new Vector3(0, 0, width / 2);
+        var arm = new Node3D { Name = $"{leaf.Name}Arm", Position = leaf.Position - half };
+        var model = leaf.GetParent();
+        model.RemoveChild(leaf);
+        model.AddChild(arm);
+        arm.AddChild(leaf);
+        leaf.Position = half;
+        float open = A320MeshBuilder.DoorOpenAngle(i);
+        _doorParts.Add((i, arm, Vector3.Up, open, open));
+        _doorParts.Add((i, leaf, Vector3.Up, -open, -open));
     }
 
     /// <summary>Door leaves open now, 0..1, for the deck (#416): a leaf half open is not a way in yet.</summary>

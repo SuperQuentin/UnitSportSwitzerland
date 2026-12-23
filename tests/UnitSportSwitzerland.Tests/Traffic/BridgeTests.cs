@@ -13,7 +13,7 @@ namespace UnitSportSwitzerland.Tests.Traffic;
 /// The jet bridges' rule and motion (#424) on the test world's airport and the real networks of London (Ontario), Geneva and Zurich:
 /// where one can stand, that it reaches the door at a walkable slope, and that its floors are one floor wherever it is.
 /// </summary>
-public class BridgeTests
+public class BridgeTests(Xunit.Abstractions.ITestOutputHelper output)
 {
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Lazy<(AirportSite Site, SiteBridges All)>> Made = new();
 
@@ -191,10 +191,26 @@ public class BridgeTests
                 }
     }
 
+    [Theory]
+    [MemberData(nameof(Airports))]
+    public void The_types_of_its_stand_are_reached(string code, int _)
+    {
+        // a bridge is laid out for the longest of its letter; the others' doors are a metre or two off and up to one lower
+        var said = new List<string>();
+        foreach (var t in UnitSport.Airports.Fleet.AircraftTypes.All)
+        {
+            var fits = Get(code).All.ByStand.Values.Where(b => (int)t.Size <= (int)b.Stand.Size).ToList();
+            int reached = fits.Count(b => b.Dock(AirFrame.For(t)) != null);
+            said.Add($"{t.Code} {reached}/{fits.Count}");
+            if (t.Walkable) Assert.True(reached >= fits.Count * 0.7, $"{code}: {t.Code} at {reached} of {fits.Count}");
+        }
+        output.WriteLine($"{code}: {string.Join(", ", said)}");
+    }
+
     /// <summary>Whether something round touches the fuselage, the engines or the wing of an aircraft on the ground.</summary>
     private static bool Touches(AirFrame f, RailPose p, SitePoint q, double r)
     {
-        double dx = q.X - p.X, dy = q.Y - p.Y, s = Math.Sin(p.Heading), c = Math.Cos(p.Heading), k = f.Scale;
+        double dx = q.X - p.X, dy = q.Y - p.Y, s = Math.Sin(p.Heading), c = Math.Cos(p.Heading), k = f.Length / 37.57;
         double along = dx * s + dy * c, aside = Math.Abs(dx * c - dy * s);
         return aside < 2 * k + r && along > -f.Tail - r && along < f.Nose + r || aside < 7.2 * k + r && along > -4 * k - r && along < 8.4 * k + r
             || aside < f.Span / 2 + r && along > -4.5 * k - r && along < 3 * k + r;

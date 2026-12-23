@@ -112,7 +112,7 @@ public partial class JetBridgeProbe : ChatProbe
             var at = AirTraffic.At(AirTraffic.Clock);
             var field = air.Fields.First(f => f.Code == Code);
             foreach (var f in AirportFlights.Book(Code)?.Between(at.AddMinutes(-2), at.AddMinutes(25)).Where(f => f is { Direction: FlightDirection.Arrival, Cancelled: false }).OrderBy(f => f.Blocks) ?? Enumerable.Empty<Flight>())
-                if (BridgeAt(f.Stand) is { Order: null } b && field.Craft.Values.FirstOrDefault(c => c.Card.Callsign == f.Callsign && c.Card.Scale == 1 && c.Bridge == null) is { } craft) { next = (f, b, craft); return true; }
+                if (BridgeAt(f.Stand) is { Order: null } b && field.Craft.Values.FirstOrDefault(c => c.Card.Callsign == f.Callsign && c.Dress.Type.Walkable && c.Bridge == null) is { } craft) { next = (f, b, craft); return true; }
             return false;
         }, 1500);
         Expect(next != null, "a flight comes in to a stand with a bridge");
@@ -147,8 +147,8 @@ public partial class JetBridgeProbe : ChatProbe
         var lounge = _building.Shape.Plan.Doors[bridge.Plan.Door];
         var inside = AirportTerminals.At3(_building.Shape.Plan, lounge.Level, lounge.At - lounge.Out * 4);
         // out
-        Vector3 Cabin(float x, float z) => plane.Visual!.GlobalTransform * new Vector3(x, 3.4f, z);
-        float doorZ = -(float)AirFrame.For(Terrain.Format.Airports.AircraftCode.C).Door.Ahead;
+        Vector3 Cabin(float x, float z) => plane.Visual!.GlobalTransform * new Vector3(x, craft.Dress.Type.Sill + 0.1f, z);
+        float doorZ = -(float)craft.Frame.Door.Ahead;
         List<Func<Vector3>> way = [() => Cabin(0, doorZ + 1.6f), () => Cabin(0, doorZ), () => Cabin(-1.3f, doorZ)];
         foreach (var p in Enumerable.Reverse(BridgeWay.Points(bridge.Plan, bridge.Pose))) way.Add(() => _building.ToGlobal(p));
         way.Add(() => _building.ToGlobal(inside));

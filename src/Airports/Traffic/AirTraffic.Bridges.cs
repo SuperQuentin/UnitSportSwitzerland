@@ -25,7 +25,7 @@ public partial class AirTraffic
             {
                 if (c.Bridge == null || !c.Track.Any) continue;
                 var s = c.Track.At(now);
-                double h = bridge.Stand.Heading * Math.PI / 180, back = AFrame.Wheelbase * c.Card.Scale;
+                double h = bridge.Stand.Heading * Math.PI / 180, back = c.Frame.Wheelbase;
                 double dx = bridge.Stand.At.X - Math.Sin(h) * back - s.X, dy = bridge.Stand.At.Y - Math.Cos(h) * back - s.Y;
                 if (dx * dx + dy * dy < 9) return new Served(f, c);
             }
@@ -33,16 +33,13 @@ public partial class AirTraffic
         return null;
     }
 
-    private static readonly AirFrame AFrame = AirFrame.For(Terrain.Format.Airports.AircraftCode.C);
-
     /// <summary>An aircraft's front door as this peer has it, in the building's frame of the bridge: where its bridge has to be here.</summary>
     public BridgeSill? DoorOf(in Served of, SiteBridges.Built bridge)
     {
         if (_ground.Origin is not { } origin || !of.Craft.Track.Any) return null;
         var (at, attitude) = Place(of.Field, of.Craft, of.Craft.Track.At(Clock), origin, 0f);
-        var door = AFrame.Door;
-        float k = of.Craft.Card.Scale;
-        var edge = at + attitude * new Vector3(-(float)door.Side, (float)door.Sill, -(float)door.Ahead) * k;
+        var door = of.Craft.Frame.Door;
+        var edge = at + attitude * new Vector3(-(float)door.Side, (float)door.Sill, -(float)door.Ahead);
         var from = bridge.In(origin.ToGlobal(edge).Ecef);
         var to = bridge.In(origin.ToGlobal(edge - attitude.X.Normalized() * 4f).Ecef);
         var way = new Vector2(to.X - from.X, to.Z - from.Z);

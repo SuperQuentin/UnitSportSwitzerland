@@ -1,5 +1,6 @@
 using Godot;
 using UnitSport.Airports.Bridges;
+using UnitSport.Airports.Fleet;
 using UnitSport.Airports.Flights;
 using UnitSport.Core;
 using UnitSport.Net;
@@ -237,7 +238,7 @@ public partial class AirTraffic
         var walkers = new List<(EcefPos At, Obstacle Self)>();
         var obstacles = origin == null ? [] : Obstacles(f, origin, walkers);
         var eyes = _eyes.Select(e => { var (x, _, z) = f.Frame.ToLocal(e.Ecef); return (X: x, Y: -z); }).ToArray();
-        var wind = AirLift.WindOf(AirLiftField.Terrain.DayAt(ClockSync.SimNow));
+        var wind = AirLiftField.WindNow;
         h.Wind = (wind.FromBearingDeg, wind.Speed);
         bool fresh = h.Traffic == null || to < h.Until - 5 || to > h.Until + 60;
         h.Running = Task.Run(() => Run(h, book, to, fresh, obstacles, walkers, eyes));
@@ -275,7 +276,7 @@ public partial class AirTraffic
                     if (!known || h.Told.GetValueOrDefault(n) != a.Bridge)
                     {
                         work.New.RemoveAll(c => c.Number == n);
-                        work.New.Add(new AircraftCard(n, (float)a.Frame.Scale, a.Kind.Code, a.Flight?.Airline.Icao ?? "", a.Flight?.Callsign ?? "", a.Bridge));
+                        work.New.Add(new AircraftCard(n, a.Kind.Code, a.Flight is { } its ? AirlineSchemes.CodeOf(its) : "", a.Flight?.Callsign ?? "", a.Bridge));
                         h.Told[n] = a.Bridge;
                     }
                     if (known && s.SameAs(last) && t - last.T < Again) continue;
@@ -423,7 +424,7 @@ public partial class AirTraffic
         foreach (var c in f.Craft.Values) if (c.Body != null) _bodies++;
         foreach (var c in f.Craft.Values)
         {
-            if (c.Card.Scale != 1f || !c.Track.Any) continue;
+            if (Airliner.KindOf(c.Dress.Type) is not { } kind || !c.Track.Any) continue;
             var s = c.Track.At(now);
             bool aboard = Carries(c);
             float near = float.PositiveInfinity;
@@ -436,12 +437,12 @@ public partial class AirTraffic
             byte doors = Doors(s.Look);
             if (c.Body == null)
             {
-                if (_bodies >= MostBodies || Airliner.For(RideKind.A320) is not { } ride) continue;
+                if (_bodies >= MostBodies || Airliner.For(kind) is not { } ride) continue;
                 _bodies++;
                 var (pos, attitude) = Place(f, c, s, origin, 1f);
                 var place = origin.ToGlobal(pos);
                 float yaw = TrueNorth.OffsetYaw(place, -s.Heading);
-                vehicles.Place(new VehicleState(RideKind.A320, place, yaw, Vector3.Zero, ride.MaxHealth, EngineOn: false, Wrecked: false, Throttle: 0f, SpawnedAt: VehicleState.Now,
+                vehicles.Place(new VehicleState(kind, place, yaw, Vector3.Zero, ride.MaxHealth, EngineOn: false, Wrecked: false, Throttle: 0f, SpawnedAt: VehicleState.Now,
                     Flags: ride.PackFlags() & ~(15 << 13) | doors << 13), BodyName(f, c));
                 continue;
             }
@@ -502,6 +503,9 @@ public partial class AirTraffic
         if (more.Count > 0) Send(f, h.Peers, more, MethodName.Move);
         return true;
     }
+
+    /// <summary>The wind its runway in use was last chosen by (from, m/s).</summary>
+    public (double From, double Speed) WindAt(Field f) => f.Host?.Wind ?? default;
 
     /// <summary>For the checks: an airport's controller's cost, ms for a step and the worst one.</summary>
     public (double Step, double Worst) StepMs(Field f) => f.Host is { } h ? (h.StepMs, h.WorstMs) : (0, 0);

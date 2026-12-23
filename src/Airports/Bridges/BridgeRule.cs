@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Godot;
+using UnitSport.Airports.Fleet;
 using UnitSport.Airports.Terminal;
 using UnitSport.Airports.Traffic;
 using UnitSport.Terrain.Format.Airports;
@@ -97,7 +98,12 @@ public static class BridgeRule
             if (!gate.Contact || !wanted.Contains(gate.Stand) || plan.Doors[gate.Door].Kind != DoorKind.Gate) continue;
             if (near.FirstOrDefault(s => s.Stand.Id == gate.Stand) is not { } own || made.Any(m => m.Stand == gate.Stand)) continue;
             string reason = "no room";
-            var best = Best(plan, g, own, near, taken, ref reason);
+            // for the usual aircraft of the stand, and if it can be had for all the others that may stand there: those a
+            // player can walk into first
+            var fits = AircraftTypes.All.Where(t => (int)t.Size <= (int)own.Stand.Size).ToList();
+            BridgeSill[] walked = [.. fits.Where(t => t.Walkable).Select(Sill)], all = [.. walked, .. fits.Where(t => !t.Walkable && t.Size == own.Stand.Size).Select(Sill)];
+            var best = Best(plan, g, own, all, near, taken, ref reason) ?? Best(plan, g, own, walked, near, taken, ref reason) ?? Best(plan, g, own, [], near, taken, ref reason);
+            BridgeSill Sill(AircraftType t) => SillOn(place, plan, own.Stand, AirFrame.For(t));
             if (best is not { } b) { why?.Invoke($"gate {gate.Ref} stand {gate.Stand}: {reason}"); continue; }
             made.Add(b.Plan);
             taken.Add(b.Room);
@@ -105,7 +111,7 @@ public static class BridgeRule
         return made;
     }
 
-    private static (BridgePlan Plan, Slab[] Room)? Best(TerminalPlan plan, int g, Parked own, List<Parked> near, List<Slab[]> taken, ref string reason)
+    private static (BridgePlan Plan, Slab[] Room)? Best(TerminalPlan plan, int g, Parked own, BridgeSill[] also, List<Parked> near, List<Slab[]> taken, ref string reason)
     {
         var door = plan.Doors[plan.Gates[g].Door];
         float y0 = plan.Levels[door.Level].Y, top = own.Sill.Y + BridgeSize.AboveSill;
@@ -132,12 +138,12 @@ public static class BridgeRule
             }
         foreach (var (_, p) in tries.OrderBy(t => t.Cost))
             for (int n = 2; n <= 3; n++)
-                if (Stood(plan, p, n, own, near, taken, ref reason) is { } ok) return ok;
+                if (Stood(plan, p, n, own, also, near, taken, ref reason) is { } ok) return ok;
         return null;
     }
 
     /// <summary>The bridge with its tunnels cut and its resting place found, when it can stand there and nothing is in its way.</summary>
-    private static (BridgePlan, Slab[])? Stood(TerminalPlan plan, BridgePlan p, int n, Parked own, List<Parked> near, List<Slab[]> taken, ref string reason)
+    private static (BridgePlan, Slab[])? Stood(TerminalPlan plan, BridgePlan p, int n, Parked own, BridgeSill[] also, List<Parked> near, List<Slab[]> taken, ref string reason)
     {
         float far = MathF.Max(p.Rotunda.DistanceTo(own.Sill.Edge + own.Sill.Out * BridgeSize.CabOut),
             p.Rotunda.DistanceTo(own.Sill.Edge + own.Sill.Out * (BridgeSize.CabOut + BridgeSize.BackOff)));
@@ -145,6 +151,7 @@ public static class BridgeRule
         float tunnel = MathF.Max(2.6f, (far + 1.5f - 2 * BridgeSize.Hinge + (n - 1) * BridgeSize.Overlap) / n);
         p = p with { Tunnels = n, Tunnel = MathF.Round(tunnel * 20) / 20 };
         if (BridgeMotion.Dock(p, own.Sill) is not { } dock) { reason = "too near, too steep or round the nose"; return null; }
+        foreach (var other in also) if (BridgeMotion.Dock(p, other, 1) == null) return null;
         var link = Link(p);
         foreach (var s in link)
         {
