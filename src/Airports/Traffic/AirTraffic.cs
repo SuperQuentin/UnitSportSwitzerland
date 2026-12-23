@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Godot;
+using UnitSport.Airports.Bridges;
 using UnitSport.Airports.Flights;
 using UnitSport.Core;
 using UnitSport.Net;
@@ -89,6 +90,8 @@ public partial class AirTraffic : Node
     {
         public required AircraftCard Card { get; init; }
         public AircraftTrack Track { get; } = new();
+        /// <summary>What the bridge at its door was told last (#424); null while it has none.</summary>
+        public BridgeOrder? Bridge { get; internal set; }
         /// <summary>The one to walk into, while there is one here.</summary>
         public VehicleBody? Body { get; internal set; }
         internal Drawn? Drawn;
@@ -344,8 +347,10 @@ public partial class AirTraffic : Node
 
     private static Craft Meet(Field f, AircraftCard card)
     {
-        if (f.Craft.TryGetValue(card.Number, out var c)) return c;
-        return f.Craft[card.Number] = new Craft { Card = card };
+        // one that is known is said again when its bridge is told something
+        if (!f.Craft.TryGetValue(card.Number, out var c)) f.Craft[card.Number] = c = new Craft { Card = card };
+        c.Bridge = card.Bridge;
+        return c;
     }
 
     private void Drop(Field f, ushort number)

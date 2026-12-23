@@ -122,6 +122,39 @@ public class BridgeTests
         }
     }
 
+    /// <summary>Whoever stands anywhere in a bridge is still in it, on its floor, after it went to the aircraft and back.</summary>
+    [Theory]
+    [MemberData(nameof(Airports))]
+    public void Who_stands_in_it_goes_with_it(string code, int _)
+    {
+        foreach (var b in Get(code).All.ByStand.Values.Take(12))
+        {
+            var p = b.Bridge;
+            var dock = b.Dock(AirFrame.For(b.Stand.Size))!.Value;
+            float all = BridgeMotion.Seconds(p);
+            var at = BridgeWay.Points(p, p.Parked).Skip(3).SkipLast(1).ToList();
+            // between the points too, and to the sides
+            var on = at.Zip(at.Skip(1)).SelectMany(s => new[] { 0f, 0.25f, 0.5f, 0.75f }.Select(u => s.First.Lerp(s.Second, u)))
+                .SelectMany(q => new[] { new Vector3(-0.35f, 0, 0), default, new Vector3(0.3f, 0, 0.2f) }.Select(o => q + o)).ToArray();
+            foreach (bool outward in new[] { true, false })
+            {
+                var was = BridgeMotion.At(p, dock, outward, 0);
+                for (float t = 0.05f; t <= all; t += 0.05f)
+                {
+                    var now = BridgeMotion.At(p, dock, outward, t);
+                    for (int i = 0; i < on.Length; i++)
+                    {
+                        var to = BridgeParts.Carry(p, was, now, on[i]) * on[i];
+                        Assert.True(to.DistanceTo(on[i]) < 0.09f, $"{code} {p.Stand} at {t:F1} s: thrown {to.DistanceTo(on[i]):F2} m");
+                        on[i] = to;
+                        Assert.True(BridgeParts.Where(p, now, to) != BridgePart.None, $"{code} {p.Stand} at {t:F1} s: number {i} has nothing under it at {to}");
+                    }
+                    was = now;
+                }
+            }
+        }
+    }
+
     /// <summary>A bridge that waits is in nobody's way: neither its own aircraft's nor anyone's who passes.</summary>
     [Theory]
     [InlineData("LSXX")]

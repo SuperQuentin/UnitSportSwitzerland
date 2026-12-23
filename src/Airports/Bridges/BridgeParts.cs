@@ -52,6 +52,24 @@ public static class BridgeParts
         _ => Transform3D.Identity,
     };
 
+    /// <summary>
+    /// How a bridge going from one pose to another takes along what stands at <paramref name="q"/>: with the part under it, and in the
+    /// opening between a round room and the tunnel with that opening, whose sides would otherwise come round at it.
+    /// </summary>
+    public static Transform3D Carry(BridgePlan p, in BridgePose was, in BridgePose now, Vector3 q)
+    {
+        var part = Where(p, was, q);
+        if (part is BridgePart.None or BridgePart.Link) return Transform3D.Identity;
+        bool Opening(Transform3D frame, float side)
+        {
+            var at = frame.AffineInverse() * q;
+            return at.Z * side > 0.8f && MathF.Abs(at.X) < BridgeSize.Walk + 0.1f;
+        }
+        if (part == BridgePart.Rotunda) return Opening(Rotunda(p, was), 1) ? Rotunda(p, now) * Rotunda(p, was).AffineInverse() : Transform3D.Identity;
+        if (part == BridgePart.Cab && Opening(TunnelEnd(p, was), -1)) return TunnelEnd(p, now) * TunnelEnd(p, was).AffineInverse();
+        return Of(p, now, part) * Of(p, was, part).AffineInverse();
+    }
+
     /// <summary>The link's floor at a distance behind the flight's beginning.</summary>
     public static float FlightY(BridgePlan p, float along) => p.DoorY + p.Rise * (p.Run > 0.01f ? Math.Clamp(along / p.Run, 0, 1) : 1);
 
