@@ -13,7 +13,11 @@ mkdir -p "$OUT/userdata_terminalnet_B"
 ( tc_userdata "$OUT/userdata_terminalnet_B"; tc_client 540 "$OUT/terminalnet_B.log" "${WORLD[@]}" --connect 127.0.0.1:$PORT --name TermB --terminalnet B --terminalbot ) & B=$!
 wait $A $B
 tc_stop
-grep -h "\[terminals\]\|\[bots\].*gate\|\[bots\].*visit\|\[bots\].*street" "$OUT/terminalnet_server.log" | head -12
+grep -h "\[terminals\]\|\[bots\].*gate\|\[bots\].*visit\|\[bots\].*street" "$OUT/terminalnet_server.log" | grep -v "status" | head -12
 grep -h "\[terminalnet" "$OUT/terminalnet_A.log" "$OUT/terminalnet_B.log"
+# nothing is sent: all three must have planned the same terminal, to the last bit
+plans() { for f in server A B; do grep -aoh "plan [0-9a-f]\{16\}" "$OUT/terminalnet_$f.log" | sort -u | sed "s/^/$f /"; done; }
+if [ "$(plans | wc -l)" = 3 ] && [ "$(plans | cut -d' ' -f3 | sort -u | wc -l)" = 1 ]; then echo "[terminalnetcheck] ok   the same plan on the server and both clients"
+else echo "[terminalnetcheck] FAIL the plans differ or are missing:"; plans; echo "[terminalnetcheck] RESULT: FAILED"; exit 1; fi
 if tc_ok 2 "$OUT/terminalnet_A.log" "$OUT/terminalnet_B.log"; then echo "[terminalnetcheck] RESULT: ok"; exit 0; fi
 echo "[terminalnetcheck] RESULT: FAILED (see $OUT/terminalnet_*.log)"; exit 1
