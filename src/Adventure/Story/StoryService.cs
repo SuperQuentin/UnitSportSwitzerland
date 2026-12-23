@@ -133,7 +133,8 @@ public partial class StoryService : Node
 
     public override void _Ready()
     {
-        _adventure.Quests.AddSource(Main);
+        // a check's chain stands alone: the prologue's start would be the next point before its own
+        if (!TestChain && StoryCheck.RealPhoto == null) _adventure.Quests.AddSource(Main);
         if (StoryCheck.RealPhoto is { } real) _adventure.Quests.AddSource(StoryTestChain.Real(real));
         else if (TestChain)
         {

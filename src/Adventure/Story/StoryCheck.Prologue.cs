@@ -13,6 +13,7 @@ namespace UnitSport.Adventure.Story;
 /// end, walks Sepp down to the ice at a run with the time told, takes the photo, answers <c>keep</c> or <c>forget</c>. Every
 /// cast member must stand on open ground. Windowed: a picture of each shot and talk (<c>test_output/story_*.png</c>).
 /// <c>--prologue-from p2|p3</c> starts at a later mission. <c>--prologue-quick</c> skips the cutscenes and the walk.
+/// Online with a helper: <c>tools/prologuenetcheck.sh</c>.
 /// <c>--prologue-again</c>: after "forget", the story started anyway and played to its other end.
 /// </summary>
 public partial class StoryCheck
@@ -38,6 +39,18 @@ public partial class StoryCheck
         }
         Story.Overheard += l => GD.Print($"{Log} said on the way: {l.Text}");
         double began = RealClock.Now;
+        if (CmdArgs.Has("--prologue-help"))
+        {
+            await Help();
+            return;
+        }
+        if (Permissions.Online)
+        {
+            Expect(await Until(() => Other() != null, 300), "the helper is on the server");
+            await Seconds(3);
+            Chat!.Send("/party invite Tom");
+            Expect(await Until(() => Net.Parties.Client?.InParty == true, 60), "in a party");
+        }
         await PlayOn(tin, quick);
         var line = chain.Journal(Q)?.Line;
         if (tin == "forget")
@@ -56,6 +69,41 @@ public partial class StoryCheck
         else Expect(chain.Ended(Q) == null && line == chain.DoneLine, $"the way on is told ({line})");
         Expect(Story.Next == null, $"no marker is left ({Story.Next?.Line})");
         GD.Print(FormattableString.Invariant($"{Log} the prologue took {(RealClock.Now - began) / 60:F1} min"));
+    }
+
+    private FootPlayer? Other() => Me?.GetParent().GetChildren().OfType<FootPlayer>().FirstOrDefault(p => p != Me);
+
+    /// <summary>
+    /// <c>--prologue-help</c>, beside a <c>--prologuecheck keep</c> on the same server (<c>tools/prologuenetcheck.sh</c>): in the host's party, never
+    /// far from them, this player joins every mission, sees every cutscene, is put down where it leaves them and gets each mission done.
+    /// </summary>
+    private async Task Help()
+    {
+        var film = StoryCutscenePlayer.Instance!;
+        var seen = new List<string>();
+        var joined = new HashSet<string>(StringComparer.Ordinal);
+        string? now = null;
+        double end = RealClock.Now + 2400, lost = 0;
+        while (RealClock.Now < end && !Q.Done.ContainsKey(StoryCast.P3))
+        {
+            await Seconds(0.25);
+            if (Net.InviteService.Client?.Incoming.FirstOrDefault(v => v.Kind == "party") is { } invite) Net.InviteService.Client.Accept(invite.Id);
+            if (Q.Joined is { } j && joined.Add(j.Mission)) GD.Print($"{Log} helps on {j.Mission}, step {j.Step}");
+            if (film.Now == StoryCutscenePlayer.Phase.Playing && film.Scene != now) seen.Add(now = film.Scene ?? "");
+            if (film.Active || Net.Parties.Client?.InParty != true || Other() is not { } host) continue;
+            // beside them on a mission; between two, near enough to join and not in the start's circle, which would make this one the host
+            double far = Me!.Global.HorizontalDistanceTo(host.Global.WithAlt(Me.Global.Alt));
+            if (Q.Joined != null ? far < 25 : far is > 28 and < 50) { lost = 0; continue; }
+            if ((lost += 0.25) < 1) continue;   // the host is on the way
+            lost = 0;
+            var to = host.Global.Moved(Q.Joined != null ? 3 : 35, 0);
+            if (far < 60) await StepTo(to);
+            else await Go(to, "the host");
+        }
+        Expect(joined.SetEquals([StoryCast.P1, StoryCast.P2, StoryCast.P3]), $"helped on every mission ({string.Join(", ", joined)})");
+        var all = StoryCatalog.Main.Missions.SelectMany(m => m.Steps).Where(s => s is CutsceneStep && s.When is not { Is: "forget" }).Select(s => ((CutsceneStep)s).Cutscene).ToList();
+        Expect(seen.SequenceEqual(all), $"saw every cutscene ({string.Join(", ", seen)})");
+        Expect(StoryCatalog.Main.Missions.All(m => Q.Done.ContainsKey(m.Id)), $"each counts for the helper too ({string.Join(", ", Q.Done.Keys)})");
     }
 
     private async Task PlayOn(string tin, bool quick)

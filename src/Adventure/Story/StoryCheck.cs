@@ -50,7 +50,7 @@ public partial class StoryCheck : ChatProbe
         Bank.Scratch = true;
         await Until(() => GetViewport().GetCamera3D() != null, 60);
         if (Me == null) GetParent<ClientWorld>().ToggleMode();
-        if (!await Until(() => AdventureService.Instance != null && StoryService.Instance != null && Me is { } me && me.IsOnFloor(), 90))
+        if (!await Until(() => AdventureService.Instance != null && StoryService.Instance != null && Me is { } me && me.IsOnFloor(), CmdArgs.Has("--connect") ? 300 : 90))
         {
             Fail($"no story service ({StoryService.Instance != null}) or no player on the ground ({Me?.Global})");
             return;

@@ -38,4 +38,5 @@ Sepp is four minutes and his lines sit close together.
 - `--prologuecheck [keep|forget]` on a map with the places (`--chunks <dir>`): plays it all offline, goes down to the ice at a run and
   tells the time, looks that everyone stands clear of walls. Windowed: a picture of each talk and shot, `test_output/story_prologue_*.png`.
   `--prologue-from p2|p3`, `--prologue-quick` (cutscenes skipped, no walk), `--prologue-again` (after `forget`, on to the other end).
+- `CHUNKS=<dir> tools/prologuenetcheck.sh`: the same online, with a helper who joins every mission and sees every cutscene.
 - To judge it by playing: `tools/playtest.sh story` (five scenarios, on a copy of your settings).

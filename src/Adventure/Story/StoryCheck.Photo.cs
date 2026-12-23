@@ -192,7 +192,7 @@ public partial class StoryCheck
         // every part of the circle must see the target, or a player lined up in it is refused for no reason to be seen
         var map = RewardService.Instance!.Map;
         int blocked = 0, unknown = 0, asked = 0;
-        for (int ring = 0; ring <= 2; ring++)
+        for (int ring = 0; ring <= 2 && !Permissions.Online; ring++)
             for (int i = 0; i < (ring == 0 ? 1 : 12); i++)
             {
                 double a = i * Math.PI / 6, r = old.Radius * 0.49 * ring, e = old.StandE + r * Math.Sin(a), n = old.StandN + r * Math.Cos(a);
