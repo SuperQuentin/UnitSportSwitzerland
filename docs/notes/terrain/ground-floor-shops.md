@@ -109,7 +109,9 @@ main door's side), and a unit's door only on its one wall.
   venue took: a restaurant's room plans its WCs and kitchen along its own walls (`--diningcheck`'s office lost its WCs to one).
 - **Glass on a low storey**: a unit's glass tops out a fascia under the next floor (`storey - FasciaH`, was `storey - 0.5`), and
   a unit is glazed when that clears its door by `UnitTransom` (0.15 m, was 0.3). A 2.7-2.9 m storey (most of Carouge, about half
-  of the old towns' unit doors) had plain doors with no front.
+  of the old towns' unit doors) had plain doors with no front. A venue's door keeps the old bar (`VenueTransom` 0.35 m, a 2.9 m
+  storey): its guest room is walled off to its glazed front (#1292, `WallToSpan`), and on a low storey's narrow front the rest
+  became a room off the guest room's side wall, where its WCs go (`--diningcheck`'s office).
 - **Share**: a side street's share of shop ground floors is 0.9 in an old town (was 0.8) and 0.8 in a centre (was 0.6).
 - **Measure**: `--shopfrontsurvey` prints the doorless town fronts per tile: every wall run an OldTown or CityCentre street faces
   within `FacingM`, sampled every 0.5 m, doorless where no door facing that way stands within 7.5 m (`DoorReach`). It splits them

@@ -1198,6 +1198,13 @@ public static class BuildingFootprint
     public const float UnitTransom = 0.15f;
 
     /// <summary>
+    /// The least glass over a venue's door, m (#2573): a 2.9 m storey, as before. A venue's guest room is walled off to its glazed
+    /// front (#1292), and a low storey's front, narrower than its unit, left the rest a room off the guest room's side wall, where
+    /// its WCs go (`--diningcheck`'s office).
+    /// </summary>
+    public const float VenueTransom = 0.35f;
+
+    /// <summary>
     /// A unit's side doors along its other street walls, one each <see cref="SideDoorEvery"/> m (#2573): an old town's or a centre's
     /// shop on a corner, or running deep along a side street, has a door on that street too. Each lands in the unit's sales
     /// floor (a unit is its sales floor's rectangle), plain: the glass stays on the unit's front.
@@ -1287,6 +1294,9 @@ public static class BuildingFootprint
                 StreetShops.Note(fp.Key.ToString(), $"a unit stepped {b.FloorY - spot.Position.Y:F1} m under the floor to its walk, glass to {spot.FrontTop:F1} m");
             return spot;
         }
+        // a venue's door keeps its glass only on a storey of 2.9 m (VenueTransom, #2573), plain below as before
+        static DoorSpot VenueGlass(DoorSpot d) =>
+            d.Span > 0 && d.FrontTop < DoorBudget.ServiceHeight + VenueTransom - 1e-3f ? d with { Span = 0f, FrontTop = 0f } : d;
         void Add(DoorSpot d)
         {
             placed.Add(d);
@@ -1419,7 +1429,11 @@ public static class BuildingFootprint
                         best = i;
                 // a venue's front is its bays round the door (MinSpan, #1292): a narrow unit's front (#2432) is a shop's, so a venue
                 // taking that door keeps it plain, its name on a board over it
-                if (best >= 0) extra[best] = extra[best] with { Venue = vi + 1, Span = extra[best].Span >= VenueFront.MinSpan ? extra[best].Span : 0f };
+                if (best >= 0)
+                {
+                    var vd = VenueGlass(extra[best]);
+                    extra[best] = vd with { Venue = vi + 1, Span = vd.Span >= VenueFront.MinSpan ? vd.Span : 0f };
+                }
             }
             // a through shop unit's door on the back street, the same shop's (a through unit no venue took)
             foreach (var (first, options) in backWork)
@@ -1537,7 +1551,7 @@ public static class BuildingFootprint
                     float s = s0 + (k % 2 == 1 ? 1 : -1) * ((k + 1) / 2) * SlideStep;
                     var xz = c.Normal * c.Offset + t * s;
                     if (!Backed(xz, c.Normal)) continue;
-                    d = At(c, s, want);
+                    d = At(c, s, want) is { } at ? VenueGlass(at) : null;
                     // the glass only where a wing is behind it: a bay pair off at a time until both its ends are
                     if (d is { Span: > 0 } fronted)
                     {
