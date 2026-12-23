@@ -152,7 +152,7 @@ public partial class StallWatch : Node
     private static readonly bool HasThreadClock = OperatingSystem.IsAndroid() || OperatingSystem.IsLinux();
 
     /// <summary>This thread's CPU time, microseconds, or -1 where there is no such clock.</summary>
-    private static long ThreadCpuUs()
+    internal static long ThreadCpuUs()
     {
         if (OperatingSystem.IsWindows()) return WindowsThreadCpuUs();
         if (!HasThreadClock) return -1;
