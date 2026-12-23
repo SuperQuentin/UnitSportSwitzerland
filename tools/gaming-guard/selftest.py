@@ -180,6 +180,15 @@ class Sandbox:
         check("the hook itself never fails", out.returncode == 0 and not out.stderr, out)
         return json.loads(out.stdout)["hookSpecificOutput"]["permissionDecisionReason"] if out.stdout else ""
 
+    def after(self, wt, session="s1"):
+        """what claude_hook.py says once a command has run"""
+        call = {"hook_event_name": "PostToolUse", "session_id": session, "tool_name": "Bash", "tool_input": {"command": "ls"},
+                "cwd": os.path.join(self.dir, wt)}
+        out = subprocess.run([sys.executable, os.path.join(HERE, "claude_hook.py")], input=json.dumps(call), env=self.env,
+                             capture_output=True, text=True)
+        check("the hook itself never fails", out.returncode == 0 and not out.stderr, out)
+        return json.loads(out.stdout)["hookSpecificOutput"]["additionalContext"] if out.stdout else ""
+
     def bash(self, wt, code, **env):
         guard = os.path.join(os.path.dirname(HERE), "lib", "guard.sh").replace("\\", "/")
         return subprocess.Popen([BASH, "-c", f". '{guard}'; {code}"], cwd=os.path.join(self.dir, wt),
@@ -229,6 +238,9 @@ def live():
         check("hook: a game, another worktree's launch refused, saying why", "playing" in said and "wt1" in said, said)
         check("hook: the same worktree's goes through, and so do builds",
               not box.hook("wt1", "$GODOT --path .") and not box.hook("wt2", "dotnet build"))
+        said = box.after("wt2")
+        check("hook: a stopped run is told, with the check loop", "wt2" in said and "no crash" in said and "wait.sh" in said, said)
+        check("hook: told once", not box.after("wt2"))
         # the command the refusal gives, as a session would run it
         loop = re.search(r'bash "([^"]+wait\.sh)"', said)
         check("hook: the refusal gives the check loop, and lets it start",
@@ -259,6 +271,11 @@ def live():
         check("game over: the tool goes on", until(lambda: tool.status() == "running" and box.state()["level"] == "idle"), box.state())
         check("game over: the check loop ends, saying to start again", until(lambda: loop.poll() == 0)
               and "start again" in loop.stdout.read(), loop.poll())
+        said = box.after("wt1", "s2")
+        check("hook: told after the game, run it again", "game is over" in said and "wait.sh" not in said, said)
+        with open(os.path.join(box.home, "stops"), "w", encoding="utf-8") as f:
+            f.write(json.dumps({"t": time.time(), "session": "1:1", "name": "g", "root": os.path.join(box.dir, "wt1"), "why": "w"}))
+        check("hook: another session's stopped run is not told", not box.after("wt1", "s3"))
         check("game over: its priority is back", tool.nice() == normal, tool.nice())
         c = box.start(box.godot, 50, "wt2")
         time.sleep(2)

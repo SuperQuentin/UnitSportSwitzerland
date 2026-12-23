@@ -304,6 +304,17 @@ def worktree_of(path):
     return norm(path)
 
 
+def session_of(proc):
+    """The Claude session a process was started by, as "PID:start" of the nearest claude.exe above it; "" for none."""
+    try:
+        for p in proc.parents():
+            if p.name().lower() in ("claude.exe", "claude"):
+                return f"{p.pid}:{int(p.create_time())}"
+    except (psutil.Error, OSError):
+        pass
+    return ""
+
+
 # --- the service ---------------------------------------------------------------------------------------------------
 
 class Seen:
@@ -315,6 +326,7 @@ class Seen:
         self.front_s = 0.0
         self.suspended = False
         self.nice = None
+        self.session = ""
 
 
 class Guard:
@@ -381,6 +393,8 @@ class Guard:
                 try:
                     s = self.seen[pid] = Seen(psutil.Process(pid))
                     self.classify(s)
+                    if s.kind in ("godot", "tool"):
+                        s.session = session_of(s.p)   # now: the shell in between may be gone later
                 except (psutil.Error, OSError):
                     self.seen.setdefault(pid, None)
         front = self.seen.get(foreground_pid())
@@ -474,6 +488,7 @@ class Guard:
             return
         with open(os.path.join(HOME, "killed"), "a", encoding="utf-8", newline="\n") as f:
             f.write(f"{int(time.time())}|{p.root.replace(chr(92), '/')}|{why}\n")
+        self.note_stop(p, why)
         for pid in reversed(members):
             s = self.seen.get(pid)
             try:
@@ -483,6 +498,16 @@ class Guard:
                     s.p.kill()
             except (psutil.Error, OSError) as e:
                 log(f"  {pid}: {e}")
+
+    def note_stop(self, p, why):
+        """For claude_hook.py: whose run it was. The last 200, oldest first."""
+        try:
+            with open(os.path.join(HOME, "stops"), encoding="utf-8") as f:
+                old = f.readlines()[-199:]
+        except OSError:
+            old = []
+        write("stops", "".join(old) + json.dumps({"t": time.time(), "session": self.seen[p.pid].session, "name": p.name,
+                                                  "root": p.root.replace("\\", "/"), "why": why}) + "\n")
 
     def pause(self, p, free):
         s = self.seen[p.pid]

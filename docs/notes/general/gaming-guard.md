@@ -64,6 +64,13 @@ command through. The entry (the main checkout's path; `|| exit 0` because a miss
       "grep -qs '^game=.' \"$HOME/.unitsport-gaming-guard/state\" || exit 0; python \"<main checkout>/tools/gaming-guard/claude_hook.py\" || exit 0"
     } ] } ] }
 
+The same script on `PostToolUse` and `PostToolUseFailure` tells a session, once, that a run of its own was stopped (no crash, no
+failed check) and how to go on. The service writes each stop to `stops` with the session it belongs to: the nearest `claude.exe`
+above the process, taken when the process first appears. With no such parent left, whoever works in that worktree is told. A
+background run is told of at the session's next command. Its entry, under both events, with the same matcher:
+
+    [ -n "$(find "$HOME/.unitsport-gaming-guard/stops" -mtime -1 2>/dev/null)" ] || exit 0; python "<main checkout>/tools/gaming-guard/claude_hook.py" || exit 0
+
 **After the game** each session restarts its own work: the refusal gives it `bash <main checkout>/tools/gaming-guard/wait.sh` to
 run as a background command. That looks at the state file once a minute, costs no tokens, and ends when the game is over, which
 wakes the session. The minutes differ per session, so they do not all wake at once. It needs the Claude app to stay open.
