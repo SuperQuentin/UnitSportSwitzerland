@@ -121,7 +121,7 @@ public sealed class GeoCover
         ("sand", a => a.Tag("natural") is "beach" or "sand", CoverClass.Sand),
         ("pitch", a => a.Tag("leisure") is "pitch" or "track" or "stadium" or "sports_centre" && a.Tag("building") == null, CoverClass.SportsField),
         ("pool", a => a.Tag("leisure") == "swimming_pool" || a.Tag("amenity") == "swimming_pool", CoverClass.Pool),
-        ("parking", a => a.Tag("amenity") == "parking" && a.Tag("parking") is null or "surface" && a.Tag("building") == null, CoverClass.ParkingPublic),
+        ("parking", OsmParking.IsSurfaceLot, CoverClass.ParkingPublic),
         ("water", a => a.Tag("natural") == "water" || a.Tag("waterway") == "riverbank" || a.Tag("landuse") is "reservoir" or "basin", CoverClass.Water),
     ];
 
