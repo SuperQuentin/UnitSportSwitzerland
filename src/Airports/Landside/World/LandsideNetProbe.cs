@@ -149,8 +149,7 @@ public partial class LandsideNetProbe : ChatProbe
         }, 420);
         Expect(on > 100 && off * 50 < on && first < 5 && last < 4, string.Create(CultureInfo.InvariantCulture, $"B saw A on the way B worked out ({on} frames on it, {off} off it), from {first:F0} m of its start to {last:F0} m of the door"));
         if (CmdArgs.Has("--landsidebot"))
-            // (it sets off when it likes, maybe before B stands here: half the way at least)
-            Expect(bot > 100 && botFirst < line[0].DistanceTo(line[^1]) / 2 && botLast < 4, string.Create(CultureInfo.InvariantCulture, $"B saw the server's bot follow it ({bot} frames), from {botFirst:F0} m of its start to {botLast:F0} m of the door"));
+            Expect(bot > 100 && botFirst < 30 && botLast < 4, string.Create(CultureInfo.InvariantCulture, $"B saw the server's bot follow it ({bot} frames), from {botFirst:F0} m of its start to {botLast:F0} m of the door"));
     }
 
     private async Task Look(TerminalPlace place, LandsideReady ready, AccessWalk walk)

@@ -7,7 +7,7 @@
 . "$(dirname "$0")/lib/twoclient.sh" landsidenet
 PORT=${PORT:-7996}
 WORLD=(--world fixture --chunks fixture:airport --systems airports,physics,network,interiors --traffic 0 --date 2027-07-15 --time 12 --occasion off)
-tc_server 600 120 "$OUT/landsidenet_server.log" --server --port $PORT "${WORLD[@]}" --bots 1 --botsat "${BOT_AT:-2583410,1113080}" --botsindoors --botlog
+tc_server 600 120 "$OUT/landsidenet_server.log" --server --port $PORT "${WORLD[@]}" --bots 1 --botsat "${BOT_AT:-2583410,1113080}" --botsafter "LS B watching" --botsindoors --botlog
 tc_client 540 "$OUT/landsidenet_A.log" "${WORLD[@]}" --connect 127.0.0.1:$PORT --name LandA --landside A & A=$!
 mkdir -p "$OUT/userdata_landsidenet_B"
 ( tc_userdata "$OUT/userdata_landsidenet_B"; tc_client 540 "$OUT/landsidenet_B.log" "${WORLD[@]}" --connect 127.0.0.1:$PORT --name LandB --landside B --landsidebot ) & B=$!
