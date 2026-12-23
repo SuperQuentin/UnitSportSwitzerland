@@ -105,6 +105,19 @@ public partial class StoryCheck
         Story.RephotoJudged -= Hear;
     }
 
+    /// <summary>The ground out to the horizon stands (three looks in a row, as the globe rests between two plans): a picture before that shows bare slopes for the glacier.</summary>
+    private async Task Settled()
+    {
+        double from = RealClock.Now;
+        int still = 0;
+        while (still < 3 && RealClock.Now - from < 240)
+        {
+            still = _loaded() ? still + 1 : 0;
+            await Seconds(0.5);
+        }
+        Expect(still >= 3, $"the ground out to the horizon is there after {RealClock.Now - from:F0} s ({_status()})");
+    }
+
     private static string Kept(Image image, OldPhoto old) => Items.PhotoStore.Save(image, old.StandE, old.StandN, 500, 24, "", old.SpotId);
 
     /// <summary>The VR fingertip, which takes the same path as a finger and the mouse, drags the line both ways and stays on the page.</summary>
@@ -160,7 +173,7 @@ public partial class StoryCheck
         await GoTo(new AreaTarget("stand", old.StandE, old.StandN, 1));
         await Until(() => Me!.IsOnFloor(), 20);
         await Seconds(2);
-        await Until(() => _loaded(), 180);
+        await Settled();
         Expect(Me!.IsOnFloor() && Me.Global.HorizontalDistanceTo(GlobalPos.FromLv95(old.StandE, old.StandN, Me.Global.Alt)) < old.Radius,
             $"a body stands there and does not slide off ({Me.Global})");
 
@@ -189,11 +202,11 @@ public partial class StoryCheck
         Expect(await Until(() => phone.CameraApp && phone.Screens.Ghost.Photo?.Id == old.Id && phone.GhostAim is { There: true }, 10), $"the camera app shows its ghost ({phone.GhostAim})");
         phone.Screens.SetZoom(Array.IndexOf(OldPhoto.Lenses, old.Zoom));
         await Turn(phone, 9);
-        await Until(() => _loaded(), 120);
+        await Settled();
         if (Windowed) GD.Print($"{Log} shot {Shot("real_ghost")}");
         await Turn(phone, 0);
         Expect(await Until(() => phone.GhostAim is { Match: true } && phone.Screens.Ghost.State.Closed > 0.9f, 8), $"lined up, the golden frame closes ({phone.GhostAim})");
-        await Until(() => _loaded(), 120);
+        await Settled();
         if (Windowed) GD.Print($"{Log} shot {Shot("real_match")}");
         if (!Windowed) Story.AskRephoto(old.Id, old.Heading, old.Pitch, old.Fov);
         else

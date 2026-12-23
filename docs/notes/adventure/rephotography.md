@@ -10,7 +10,7 @@ album. A story step (`RephotoStep`), judged by the server. Builds on `photo-spot
 |---|---|---|
 | `Rewards/OldPhotos.cs` | `OldPhoto` (the data), `OldPhotos.All`, `Rephoto.Aim` (how a camera stands to one) and `Rephoto.Judge` | no (unit tested) |
 | `Rewards/PairReveal.cs` | the then/now moment's timing, 8 s | no (unit tested) |
-| `Story/StoryService.Rephoto.cs` | the wanted photo, the server's judging, its RPCs (protocol 115) | yes |
+| `Story/StoryService.Rephoto.cs` | the wanted photo, the server's judging, its RPCs (protocol 116) | yes |
 | `src/Phone/RephotoGhost.cs`, `old_photo_ghost.gdshader` | the ghost and its guides, one shader on one rectangle | yes |
 | `src/Phone/PhoneController.Rephoto.cs` | the camera app's part: when the ghost shows, the match, the shot, the verdict | yes |
 | `src/Phone/PhoneScreens.Pair.cs`, `old_photo_pair.gdshader` | then and now, and its way back from the album | yes |
@@ -54,6 +54,11 @@ album. A story step (`RephotoStep`), judged by the server. Builds on `photo-spot
 - **Then and now**: the shot is taken along the old photo's own axes and lens, so the two lie on each other to the pixel. The old
   picture stands alone 2.2 s, today comes in over it in 3.4 s, then both, with a line to move (Left / Right, D-pad, a finger)
   and a flip (Enter / A). The album photo carries `old:<id>` (`PhotoMeta.Spot`), and its "Then and now" opens the pair again.
+- **Nothing covers it**: the mission card, the target marker and the toasts are off while it is up (`PhoneController.PictureUp`); a toast
+  that came meanwhile shows, with its sound, once the player leaves the picture.
+- **In winter** the occasion snow (Christmas) would hide where the ice ends, so a matched shot is drawn without it
+  (`PhotoCapture.Render(snowless)`): one frame off the screen, on this client alone; the world stays white. The light, the grey sky and
+  the falling flakes stay in the picture. Seen on 2026-12-23: the glacier's edge and its bend still read, paler than in July.
 
 ## The judge
 
@@ -98,8 +103,11 @@ ice). The old moraine walls and the trimline were not used, so a ledge may be of
 Aletsch is built on E: (not in the repo): `E:/UnitSportSwitzerland/data/aletsch/` (`terrain_chunks`, LV95, 277 tiles from
 Bettmeralp to the Jungfrau; `terrain_chunks_1957`, the raised copy; `tiles.txt`, the selection). `data/tlm3d` in it is a junction
 to D:'s, never delete through it. The game's Earth world reads `terrain_chunks_cube` (the leaves) **and needs `cube_global` beside
-them** (a copy of D:'s): the far leaves hang on its levels 5-13. Without it everything past 1-2 km is smooth bare ground, the glacier
-is cut off half way, and then and now shows a loss that is not there.
+them**, holding the region's own levels 5-13: the globe only reaches a far leaf through its ancestors. Without them everything past
+1-2 km is smooth bare ground, the glacier is cut off half way, and then and now shows a loss that is not there. D:'s copy has none for
+Aletsch, so they are made for the region, after any change to its leaves (3 min, 6 GB; then 10 min, or the globe draws them white):
+`TerrainPreprocessor --cube-swiss --cube-leaves <region>_cube --etopo <etopo2022> --cube-out <cube_global>`, then
+`--globealbedo <cube_global> --ours <region>`. A full published map has them all.
 
 ## Checks
 

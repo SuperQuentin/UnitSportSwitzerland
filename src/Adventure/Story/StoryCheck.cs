@@ -26,9 +26,10 @@ public partial class StoryCheck : ChatProbe
 
     private readonly Func<FootPlayer?> _me;
     private readonly Func<bool> _loaded = () => true;
+    private readonly Func<string> _status = () => "";
 
-    public StoryCheck(ItemController items, Func<FootPlayer?> me, Func<bool> loaded) : base(items, "storycheck", "", "story_") => (_me, _loaded) = (me, loaded);
-    public StoryCheck() : this(null!, () => null, () => true) { }
+    public StoryCheck(ItemController items, Func<FootPlayer?> me, Func<bool> loaded, Func<string> status) : base(items, "storycheck", "", "story_") => (_me, _loaded, _status) = (me, loaded, status);
+    public StoryCheck() : this(null!, () => null, () => true, () => "") { }
 
     protected override FootPlayer? Me => _me();
 

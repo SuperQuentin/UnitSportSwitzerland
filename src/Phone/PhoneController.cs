@@ -798,7 +798,7 @@ public partial class PhoneController : Node
             var aim = GhostAim;
             var (yaw, pitch) = old != null ? Adventure.Rewards.RewardPhotos.Aim(_screens.Lens, p.Origin) : default;
             bool match = old != null && aim is { Match: true };
-            var image = await Items.PhotoCapture.Render(this, match ? Straight(old!, p) : _screens.Lens, match ? CoverFov(old!) : fov);
+            var image = await Items.PhotoCapture.Render(this, match ? Straight(old!, p) : _screens.Lens, match ? CoverFov(old!) : fov, snowless: match);
             // what the screen showed, no more: the lens's frame cropped to the viewfinder's shape (the tall
             // cover for a selfie, the inner screen otherwise), the same height of view
             var finder = _screens.Finder.Size;
