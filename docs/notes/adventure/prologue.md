@@ -15,9 +15,10 @@ way), `StoryPrologue.Talks.cs`, `StoryPrologue.Cutscenes.cs`. Change a line ther
 | the cable car's top, Bettmeralp | 2647636 / 1137408, 70 m | any way up counts |
 | Beiz Aletschblick, door and terrace | 2648067 / 1137942, 2648058 / 1137936 | Edith; the old woman |
 | the guides' bench | 2648114 / 1138063 | beside the gondola; P2 starts |
-| the Bettmergrat station | 2649066 / 1140106 | `p2-down` begins here |
+| the Bettmergrat station | 2649066 / 1140106 | Sepp waits here. The ridge still hides the ice |
+| the edge above the glacier | 2649020 / 1140258 | 150 m on with Sepp: the whole glacier opens up; `p2-down` begins here |
 | the way down | 2648880 / 1140740 | and leaves the players here: 1.2 km above the ice |
-| the last rock, the stake, the tin | 2648545 / 1141893, 2648560 / 1141952, 2648518 / 1141962 | |
+| the last rock, the stake, the tin | 2648540 / 1141902, 2648560 / 1141952, 2648518 / 1141962 | |
 | Kantonspolizei and the film lab, Brig | 2642388 / 1129860, 2642320 / 1129848 | P3 starts |
 | the Bettmerhorn photo's stand | 2649326 / 1140566 | `OldPhotos` `bettmerhorn-1957` |
 
@@ -28,7 +29,7 @@ Sepp is four minutes and his lines sit close together.
 
 - **She has no name.** "The old woman" everywhere until a later chapter sets `StoryCast.AnnaKnown`; `StoryPrologueTests` reads every line for it.
 - No line holds the player's name, gender or past. No hour, no time limit, the shared clock never touched: it plays in snow and at night.
-- Boots are a present (`StoryLoad.Kept`): given to who has none, never taken back. The stakes are lent.
+- Boots are a present (`StoryMission.Presents`): given once ever to a player, to keep (the flag `story-p2.given.MountainBoots`). The stakes are lent.
 - Both ends are ends: no marker, no call after them. Handed in, "Start the story anyway" opens P3 again at Corinne's second talk, unpaid.
 - **The start map** offers Betten Talstation while the story is on and that map is built: first, with the marker on it, for someone new (`MapScreen.OffersStory`).
 
@@ -38,5 +39,7 @@ Sepp is four minutes and his lines sit close together.
 - `--prologuecheck [keep|forget]` on a map with the places (`--chunks <dir>`): plays it all offline, goes down to the ice at a run and
   tells the time, looks that everyone stands clear of walls. Windowed: a picture of each talk and shot, `test_output/story_prologue_*.png`.
   `--prologue-from p2|p3`, `--prologue-quick` (cutscenes skipped, no walk), `--prologue-again` (after `forget`, on to the other end).
+- **To stage a scene**: `--prologue-scout <file>` keeps the game open and does each line added to the file (`StoryCheck.Scout.cs`): any step of
+  any mission, a cutscene held at a second, another camera, a figure moved, a picture. One launch instead of a build for each try.
 - `CHUNKS=<dir> tools/prologuenetcheck.sh`: the same online, with a helper who joins every mission and sees every cutscene.
 - To judge it by playing: `tools/playtest.sh story` (five scenarios, on a copy of your settings).

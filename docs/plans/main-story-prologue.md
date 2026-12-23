@@ -401,7 +401,8 @@ Way down:
 
 What the map and the engine asked for. The lines are the approved ones unless listed here.
 
-- **The ice is 2.6 km from the lift**, without a path. A new cutscene, `p2-down`, takes the first half: the look back and "the bar" from the gondola, the first sight of the Aletsch, then a cut further down. The walk that is left is 1.2 km, about four minutes, with the other lines on it.
+- **The ice is 2.6 km from the lift**, without a path. A new cutscene, `p2-down`, takes the first half: the first sight of the Aletsch, then a cut further down. The walk that is left is 1.2 km, about four minutes, with the other lines on it.
+- **The first sight is walked to.** From the station a ridge hides the ice completely. So Sepp and the player walk 150 m out to the edge where it opens up, and only then, after four silent seconds: "There. That's the Aletsch." On those 150 m he says the two gondola lines, the first one changed because the village is out of sight there: "You saw a roof with one window open, from the gondola. That's Edith's. The window is yours."
 - **Sepp takes the cabin in front**: a companion cannot be drawn inside a cabin. SEPP: "First the gondola. I'll take the cabin in front, they don't hold still. After that we walk."
 - **He follows, so he does not say "Stay behind me"**: "There's no path here. My father came down this way. If you go wrong, I'll say so."
 - **The film lab is round the corner** from the police (70 m, not 170): the two places are on open ground, off the tracks and the road.
