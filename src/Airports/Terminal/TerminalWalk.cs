@@ -7,7 +7,7 @@ namespace UnitSport.Airports.Terminal;
 /// what is solid, up and down the links the way they run. For routes and walking minutes (signs, crowds) and for the plan's
 /// own check.
 /// </summary>
-public sealed class TerminalWalk
+public sealed partial class TerminalWalk
 {
     public const float Cell = 0.5f;
     /// <summary>Half as wide as who walks here, metres: the players' body, and a hair.</summary>

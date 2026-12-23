@@ -1,0 +1,894 @@
+using Godot;
+using UnitSport.Airports.Terminal;
+
+namespace UnitSport.Airports.People;
+
+public enum CrowdPropKind : byte { Case, Tray }
+
+/// <summary>Luggage on its own way: on a scale, through the X-ray, round a belt.</summary>
+public sealed record CrowdProp(CrowdPropKind Kind, CrowdTrack Track);
+
+public enum CrowdRole : byte { Departs, Arrives, Staff }
+
+/// <summary>Somebody in the building.</summary>
+public sealed record CrowdPerson(CrowdRole Role, CrowdTrack Track, string Flight)
+{
+    /// <summary>Through the gate, or out of the last door.</summary>
+    public bool Done { get; init; }
+    /// <summary>When the building let them go, ms.</summary>
+    public int Until { get; init; }
+    public ServerKind? Post { get; init; }
+}
+
+/// <summary>
+/// Everybody in a terminal for <see cref="Length"/> from a moment (#2609), worked out from its flights alone. The building is
+/// played from empty some hours earlier, event after event: a passenger joins the shortest line, waits for who is before
+/// them, takes a seat nobody has. Whole milliseconds, whole-number dice and one order of events, so every peer gets the
+/// same people whatever it asked before.
+/// </summary>
+public sealed class CrowdPlan
+{
+    public const int Length = 2 * 60 * CrowdFlight.Minute, WarmUp = 3 * 60 * CrowdFlight.Minute;
+    /// <summary>How far before and after the chunk's start its flights' blocks are asked for, hours.</summary>
+    public const int HoursBefore = 5, HoursAfter = 6;
+
+    public required CrowdPerson[] People { get; init; }
+    public required CrowdProp[] Props { get; init; }
+
+    /// <param name="flights">In any order; the outcome does not depend on it.</param>
+    /// <param name="length">How long it goes on, ms; a test plays a whole day at once.</param>
+    public static CrowdPlan Of(CrowdPlaces places, IEnumerable<CrowdFlight> flights, int length = Length) => new Sim(places, flights, length).Run();
+
+    /// <summary>A number for every key of everybody: two peers with the same one see the same people.</summary>
+    public ulong Fingerprint()
+    {
+        ulong h = 14695981039346656037;
+        void B(uint v) => h = (h ^ v) * 1099511628211;
+        void Track(CrowdTrack t)
+        {
+            B((uint)t.Id); B((uint)(t.Id >> 32));
+            foreach (ref readonly var k in t.Keys.AsSpan())
+            {
+                B((uint)k.T); B(BitConverter.SingleToUInt32Bits(k.X)); B(BitConverter.SingleToUInt32Bits(k.Y)); B(BitConverter.SingleToUInt32Bits(k.Z));
+                B(float.IsNaN(k.Yaw) ? 1 : BitConverter.SingleToUInt32Bits(k.Yaw)); B((uint)k.Act << 8 | (uint)k.Carry);
+            }
+        }
+        foreach (var p in People) Track(p.Track);
+        foreach (var p in Props) Track(p.Track);
+        return h;
+    }
+
+    private sealed class Person
+    {
+        public required int Seq { get; init; }
+        public required ulong Id { get; init; }
+        public required CrowdFlight Flight { get; init; }
+        public required int Start { get; init; }
+        /// <summary>Its own dice, and those its party decides by.</summary>
+        public CrowdDice Dice, Shared;
+        public float Speed;
+        public int Side;
+        public IEnumerator<int> Life = null!;
+        public readonly List<CrowdKey> Keys = [];
+        public CrowdSpot Here = null!;
+        public CrowdCarry Carry;
+        public CrowdServer? Got;
+        public int Until = -1;
+        public bool Done;
+        public int T => Keys[^1].T;
+        public bool Waiting;
+        // what it decided before it came
+        public bool Drops, Bag;
+        public int Party;
+        public ulong PartyId;
+    }
+
+    private sealed class Sim
+    {
+        private const int Never = int.MaxValue, Minute = CrowdFlight.Minute;
+        private readonly CrowdPlaces _p;
+        private readonly int _end;
+        private readonly CrowdFlight[] _flights;
+        private readonly List<Person> _people = [];
+        private readonly PriorityQueue<Person, (int T, int Seq)> _due = new();
+        private readonly bool[] _taken;
+        private readonly List<Person>[] _line;
+        private readonly int[] _coming;
+        private readonly Person?[] _served;
+        private readonly List<(int From, int To)>[] _open;
+        private readonly Dictionary<ulong, (CrowdLine Line, int T)> _partyLine = [];
+        private readonly List<CrowdProp> _props = [];
+        private int _now;
+
+        public Sim(CrowdPlaces places, IEnumerable<CrowdFlight> flights, int length)
+        {
+            _p = places;
+            _end = length;
+            _flights = [.. flights.Where(f => f.To > -WarmUp && f.From < length).OrderBy(f => f.Id, StringComparer.Ordinal)];
+            _taken = new bool[places.Spots];
+            _line = [.. places.Lines.Select(_ => new List<Person>())];
+            _coming = new int[places.Lines.Count];
+            _served = new Person?[places.Servers.Count];
+            _open = [.. places.Servers.Select(_ => new List<(int, int)>())];
+        }
+
+        public CrowdPlan Run()
+        {
+            foreach (var f in _flights)
+            {
+                var g = _p.Gates[f.Gate];
+                if (f.Arrives ? g.Leaves : g.Reached) Passengers(f);
+            }
+            Shifts();
+            foreach (var p in _people) _due.Enqueue(p, (p.Start, p.Seq));
+            while (_due.TryDequeue(out var p, out var at))
+            {
+                if (at.T >= _end) break;
+                _now = at.T;
+                p.Waiting = false;
+                if (!p.Life.MoveNext()) continue;
+                int next = p.Life.Current;
+                if (next == Never) { p.Waiting = p.Got == null; if (!p.Waiting) _due.Enqueue(p, (Math.Max(_now, p.T), p.Seq)); }
+                else _due.Enqueue(p, (Math.Max(_now, next), p.Seq));
+            }
+            var people = new List<CrowdPerson>();
+            foreach (var p in _people)
+            {
+                if (p.Keys.Count == 0) continue;
+                // whoever is still at it when the chunk ends stays as they are
+                if (!p.Done) { if (p.T < _end) Key(p, _end, p.Keys[^1].Act, p.Keys[^1].Yaw); }
+                if (p.T <= 0 || p.Keys.Count < 2) continue;
+                people.Add(new CrowdPerson(p.Flight.Arrives ? CrowdRole.Arrives : CrowdRole.Departs, new CrowdTrack { Id = p.Id, Keys = Cut(p.Keys) }, p.Flight.Id) { Done = p.Done, Until = p.Until });
+            }
+            Staff(people);
+            return new CrowdPlan { People = [.. people], Props = [.. _props.Where(p => p.Track.To > 0 && p.Track.From < _end)] };
+        }
+
+        /// <summary>Without what was over before the chunk began.</summary>
+        private static CrowdKey[] Cut(List<CrowdKey> keys)
+        {
+            int from = 0;
+            while (from + 2 < keys.Count && keys[from + 1].T <= 0) from++;
+            return [.. keys.Skip(from)];
+        }
+
+        // ---- who comes, and when ------------------------------------------------------------------------------------------
+
+        private void Passengers(CrowdFlight f)
+        {
+            int n = f.People, party = 0, left = 0, off = f.DoorsOpen;
+            ulong flight = CrowdDice.Seed(f.Id);
+            for (int i = 0; i < n; i++)
+            {
+                var dice = new CrowdDice(CrowdDice.Seed(f.Id, i + 1));
+                if (left == 0)
+                {
+                    party++;
+                    int d = new CrowdDice(flight + (ulong)party * 77).Next(100);
+                    left = d < 52 ? 1 : d < 84 ? 2 : d < 94 ? 3 : 4;
+                }
+                left--;
+                var shared = new CrowdDice(flight ^ (ulong)party * 0x9E3779B97F4A7C15);
+                bool bag = shared.Chance(f.Border ? 65 : 45);
+                int start;
+                if (f.Arrives) { off += dice.Between(1600, 4600); start = off; }
+                else
+                {
+                    // more in the middle than at the ends of the hour they come in
+                    int late = bag ? 62 : 50, early = bag ? 112 : 98, extra = f.Border ? 28 : 0;
+                    int lead = (shared.Between(late, early) + shared.Between(late, early)) / 2 + extra;
+                    start = f.Meant - lead * Minute - shared.Next(Minute);
+                    if (bag) start = Math.Clamp(start, f.CheckInOpens - 4 * Minute, Math.Max(f.CheckInOpens - 4 * Minute, f.CheckInCloses - 16 * Minute));
+                    start += i % 7 * 900;
+                }
+                if (start >= _end || start < -WarmUp && f.To <= 0) continue;
+                var p = new Person { Seq = _people.Count, Id = CrowdDice.Seed(f.Id, i + 1), Flight = f, Start = start, Dice = dice, Shared = shared, Drops = bag, Bag = bag, PartyId = flight + (ulong)party };
+                var pace = new CrowdDice(p.PartyId * 3 + 1);
+                p.Speed = 1.05f + pace.Next(40) * 0.01f + p.Dice.Next(5) * 0.01f;
+                p.Side = p.Dice.Next(5) - 2;
+                p.Party = party;
+                p.Life = (f.Arrives ? Arrives(p) : Departs(p)).GetEnumerator();
+                _people.Add(p);
+            }
+        }
+
+        private const int Slot = 15 * Minute;
+
+        /// <summary>Which desks, lanes and booths are open when: as many as those who are due then need, half an hour ahead.</summary>
+        private void Shifts()
+        {
+            int from = -WarmUp - 2 * Slot, n = (_end - from) / Slot + 3;
+            var lanes = new int[n + 8];
+            var outward = new int[n + 8];
+            var inward = new int[n + 8];
+            void Count(int[] into, int at) { int k = (at - from) / Slot; if (k >= 0 && k < into.Length) into[k]++; }
+            foreach (var p in _people)
+            {
+                var g = _p.Gates[p.Flight.Gate];
+                if (p.Flight.Arrives) { if (g.ArrivesAbroad) Count(inward, p.Start + 3 * Minute); continue; }
+                Count(lanes, p.Start + (p.Drops ? 9 : 4) * Minute);
+                if (g.Abroad) Count(outward, p.Start + 15 * Minute);
+            }
+            Man(_p.Lanes, lanes, 23);
+            Man(_p.BoothsOut, outward, 30);
+            Man(_p.BoothsIn, inward, 30);
+
+            void Man(CrowdServer[] all, int[] due, int seconds)
+            {
+                // from the middle outward; the e-gates stand open by themselves
+                var order = all.Where(s => s.Kind != ServerKind.EGate).Select((s, i) => (s, i)).ToList();
+                order = [.. order.OrderBy(o => Math.Abs(2 * o.i - (order.Count - 1))).ThenBy(o => o.i)];
+                int alone = all.Count(s => s.Kind == ServerKind.EGate);
+                foreach (var s in all) if (s.Kind == ServerKind.EGate) _open[s.Id].Add((int.MinValue, int.MaxValue));
+                for (int k = 0; k < due.Length; k++)
+                {
+                    int most = due[k];
+                    if (k > 0) most = Math.Max(most, due[k - 1]);
+                    if (k + 1 < due.Length) most = Math.Max(most, due[k + 1]);
+                    int need = Math.Clamp((most * seconds * 10 / 8 + Slot / 1000 - 1) / (Slot / 1000) - alone, alone > 0 && most == 0 ? 0 : 1, Math.Max(1, order.Count));
+                    for (int i = 0; i < Math.Min(need, order.Count); i++) Open(order[i].s, from + k * Slot, from + (k + 1) * Slot);
+                }
+            }
+
+            foreach (var f in _flights)
+            {
+                if (f.Arrives) continue;
+                var g = _p.Gates[f.Gate];
+                Open(g.Line.Servers[0], f.Boarding - 4 * Minute, f.OffBlocks);
+                if (_p.DeskCount == 0) continue;
+                int bags = _people.Count(p => p.Flight == f && p.Drops);
+                int span = Math.Max(10 * Minute, f.CheckInCloses - f.CheckInOpens), need = Math.Clamp((bags * 105 * 1000 / (span / 100 * 45) + 1), 1, Math.Clamp(f.Desks, 1, _p.DeskCount));
+                for (int k = 0; k < need; k++)
+                {
+                    int number = (Math.Max(1, f.FirstDesk) - 1 + k) % _p.DeskCount + 1;
+                    foreach (var s in _p.Desks) if (s.Number == number) Open(s, f.CheckInOpens - 5 * Minute, f.CheckInCloses);
+                }
+            }
+        }
+
+        private void Open(CrowdServer s, int from, int to)
+        {
+            var l = _open[s.Id];
+            l.Add((from, to));
+        }
+
+        private bool IsOpen(CrowdServer s, int t)
+        {
+            foreach (var (a, b) in _open[s.Id]) if (t >= a && t < b) return true;
+            return false;
+        }
+
+        // ---- moving -------------------------------------------------------------------------------------------------------
+
+        private static void Key(Person p, int t, CrowdAct act, float yaw)
+        {
+            var k = p.Keys[^1];
+            (k.T, k.Act, k.Yaw, k.Carry) = (t, act, yaw, p.Carry);
+            if (p.Keys[^1].T == t) p.Keys[^1] = k; else p.Keys.Add(k);
+        }
+
+        /// <summary>From the last key on they stay there and do this.</summary>
+        private static void Stay(Person p, CrowdAct act, float yaw, int ms = 0)
+        {
+            Key(p, p.T, act, yaw);
+            if (ms > 0) Key(p, p.T + ms, act, yaw);
+        }
+
+        private static void Move(Person p, float x, float y, float z, float speed, CrowdAct act = CrowdAct.Walk)
+        {
+            Key(p, p.T, act, float.NaN);
+            var k = p.Keys[^1];
+            float dx = x - k.X, dy = y - k.Y, dz = z - k.Z, len = MathF.Sqrt(dx * dx + dy * dy + dz * dz);
+            if (len < 0.02f) return;
+            (k.X, k.Y, k.Z) = (x, y, z);
+            k.T += Math.Max(1, (int)(len / speed * 1000));
+            p.Keys.Add(k);
+        }
+
+        private void Step(Person p, CrowdSpot to, float slower = 1)
+        {
+            Move(p, to.At.X, _p.Plan.Levels[to.Level].Y, to.At.Y, p.Speed * slower);
+            p.Here = to;
+        }
+
+        private void Go(Person p, List<TerminalWalk.WayPoint> way, CrowdSpot to)
+        {
+            float pace = p.Speed * (p.Carry is CrowdCarry.Cart or CrowdCarry.LoadedCart ? 0.88f : 1);
+            for (int i = 1; i < way.Count; i++)
+            {
+                var w = way[i];
+                var ride = way[i - 1].Ride;
+                var at = w.At;
+                // side by side, not all on one line
+                if (ride == null && w.Ride == null && i + 1 < way.Count && p.Side != 0)
+                {
+                    var along = way[i + 1].At - way[i - 1].At;
+                    float len = along.Length();
+                    if (len > 1)
+                    {
+                        var q = at + new Vector2(-along.Y, along.X) / len * (p.Side * 0.28f);
+                        var last = p.Keys[^1];
+                        if (_p.Walk.Clear(to.Level, new Vector2(last.X, last.Z), q) && w.Y == last.Y && way[i + 1].Y == w.Y && _p.Walk.Clear(LevelAt(w.Y), q, way[i + 1].At)) at = q;
+                    }
+                }
+                if (ride == null) Move(p, at.X, w.Y, at.Y, pace);
+                else if (ride is LinkKind.EscalatorUp or LinkKind.EscalatorDown) Move(p, at.X, w.Y, at.Y, TerminalMotion.EscalatorSpeed, CrowdAct.Ride);
+                else if (ride == LinkKind.Travelator) Move(p, at.X, w.Y, at.Y, TerminalMotion.TravelatorSpeed + pace);
+                else Move(p, at.X, w.Y, at.Y, 0.62f);
+            }
+            p.Here = to;
+        }
+
+        private int LevelAt(float y)
+        {
+            for (int i = 0; i < _p.Plan.Levels.Count; i++) if (_p.Plan.Levels[i].Y == y) return i;
+            return 0;
+        }
+
+        /// <summary>Walks there; false when there is no way.</summary>
+        private bool Go(Person p, int flow, CrowdSpot to)
+        {
+            if (_p.Way(flow, p.Here, to) is not { } way) return false;
+            Go(p, way, to);
+            return true;
+        }
+
+        private int Time(Person p, int flow, CrowdSpot from, CrowdSpot to) => _p.Way(flow, from, to) is { } w ? (int)(CrowdPlaces.Length(w) / p.Speed * 1150) : Never / 4;
+
+        private CrowdSpot? Free(IReadOnlyList<CrowdSpot> spots, int first)
+        {
+            for (int i = 0; i < spots.Count; i++) { var s = spots[(first + i) % spots.Count]; if (!_taken[s.Id]) return s; }
+            return null;
+        }
+
+        // ---- lines --------------------------------------------------------------------------------------------------------
+
+        /// <summary>Joins the shortest line of these, waits, and comes to who serves it: <see cref="Person.Got"/> then, on the way to the first place there.</summary>
+        private IEnumerable<int> Queue(Person p, int flow, CrowdServer[] servers)
+        {
+            CrowdLine? best = null;
+            // a party stays together
+            if (_partyLine.TryGetValue(p.PartyId, out var with) && _now - with.T < 12000 && servers.Any(s => s.Line == with.Line)) best = with.Line;
+            else
+            {
+                int least = int.MaxValue;
+                foreach (bool open in new[] { true, false })
+                {
+                    foreach (var s in servers)
+                    {
+                        if (open && !IsOpen(s, _now)) continue;
+                        int k = 0;
+                        foreach (var o in s.Line.Servers) if (IsOpen(o, _now)) k++;
+                        int price = (_line[s.Line.Id].Count + _coming[s.Line.Id]) * 60 / Math.Max(1, k) + (int)(p.Keys.Count > 0 ? s.Line.Mouth.At.DistanceTo(p.Here.At) : 0);
+                        if (price < least) (least, best) = (price, s.Line);
+                    }
+                    if (best != null) break;
+                }
+            }
+            if (best == null) yield break;
+            _partyLine[p.PartyId] = (best, _now);
+            var line = _line[best.Id];
+            int rank = Math.Min(line.Count + _coming[best.Id], best.Slots.Length - 1);
+            _coming[best.Id]++;
+            Approach(p, flow, best, rank);
+            if (p.T > _now) yield return p.T;
+            _coming[best.Id]--;
+            int true_ = Math.Min(line.Count, best.Slots.Length - 1);
+            line.Add(p);
+            if (true_ != rank) Step(p, best.Slots[true_], 0.8f);
+            Stay(p, CrowdAct.Queue, best.Slots[true_].Yaw);
+            Serve(best);
+            while (p.Got == null) yield return Never;
+            if (p.T > _now) yield return p.T;
+        }
+
+        private void Approach(Person p, int flow, CrowdLine line, int rank)
+        {
+            var slot = line.Slots[rank];
+            if (rank >= line.Taped)
+            {
+                if (Go(p, flow, slot)) return;
+                if (Go(p, flow, line.Mouth)) { Step(p, slot); return; }
+            }
+            else
+            {
+                Go(p, flow, line.Mouth);
+                Step(p, slot);
+                return;
+            }
+            Step(p, slot);
+        }
+
+        /// <summary>The first of a line go to whoever is free, the others move up.</summary>
+        private void Serve(CrowdLine line)
+        {
+            var l = _line[line.Id];
+            while (l.Count > 0)
+            {
+                CrowdServer? free = null;
+                bool any = false;
+                foreach (var s in line.Servers)
+                {
+                    bool open = IsOpen(s, _now);
+                    any |= open;
+                    if (_served[s.Id] == null && open) { free = s; break; }
+                }
+                // the last ones in line are still served after hours
+                if (free == null && !any) foreach (var s in line.Servers) if (_served[s.Id] == null) { free = s; break; }
+                if (free == null) return;
+                var first = l[0];
+                l.RemoveAt(0);
+                _served[free.Id] = first;
+                first.Got = free;
+                if (first.Waiting) { first.Waiting = false; _due.Enqueue(first, (Math.Max(_now, first.T), first.Seq)); }
+                for (int r = 0; r < l.Count; r++)
+                {
+                    var q = l[r];
+                    if (r + 1 >= line.Slots.Length) continue;
+                    var to = line.Slots[r];
+                    int at = Math.Max(q.T, _now + 300 * (r + 1));
+                    if (at > q.T) Key(q, at, CrowdAct.Queue, line.Slots[r + 1].Yaw);
+                    Step(q, to, 0.75f);
+                    Stay(q, CrowdAct.Queue, to.Yaw);
+                }
+            }
+        }
+
+        private void Release(Person p)
+        {
+            var s = p.Got!;
+            p.Got = null;
+            _served[s.Id] = null;
+            Serve(s.Line);
+        }
+
+        // ---- a departure --------------------------------------------------------------------------------------------------
+
+        private void Begin(Person p, CrowdSpot at, CrowdAct act = CrowdAct.Walk)
+        {
+            p.Here = at;
+            p.Keys.Add(new CrowdKey { T = p.Start, X = at.At.X, Y = _p.Plan.Levels[at.Level].Y, Z = at.At.Y, Yaw = float.NaN, Act = act, Carry = p.Carry });
+        }
+
+        private IEnumerable<int> Departs(Person p)
+        {
+            var f = p.Flight;
+            var g = _p.Gates[f.Gate];
+            p.Carry = p.Drops && _p.DeskCount > 0 && _p.ToSecurity >= 0 ? CrowdCarry.Case : p.Dice.Chance(62) ? CrowdCarry.Cabin : CrowdCarry.None;
+            bool cabin = p.Dice.Chance(35);
+            int call = Call(p), flow = g.FlowId;
+            if (_p.ToSecurity >= 0)
+            {
+                var doors = _p.Doors;
+                var (inside, outside) = doors[p.Shared.Next(doors.Length)];
+                if (!_p.Reaches(_p.ToSecurity, inside)) (inside, outside) = doors.First(d => _p.Reaches(_p.ToSecurity, d.In));
+                Begin(p, outside);
+                Step(p, inside);
+                int land = _p.ToSecurity;
+                if (p.Drops ? p.Shared.Chance(25) : p.Shared.Chance(30))
+                {
+                    if (Nearest(_p.Kiosks, p) is { } kiosk && _p.Way(land, p.Here, kiosk) != null)
+                    {
+                        _taken[kiosk.Id] = true;
+                        Go(p, land, kiosk);
+                        Stay(p, CrowdAct.Busy, kiosk.Yaw, p.Dice.Between(35, 75) * 1000);
+                        yield return p.T;
+                        _taken[kiosk.Id] = false;
+                    }
+                }
+                if (p.Drops && _p.DeskCount > 0)
+                {
+                    var desks = _p.Desks.Where(s => Ours(s, f)).ToArray();
+                    foreach (int t in Queue(p, land, desks.Length > 0 ? desks : _p.Desks)) yield return t;
+                    var s = p.Got!;
+                    Step(p, s.Way[0]);
+                    int ms = p.Dice.Between(55, 115) * 1000;
+                    int at = p.T;
+                    Stay(p, CrowdAct.Busy, s.Way[0].Yaw, 7000);
+                    p.Carry = cabin ? CrowdCarry.Cabin : CrowdCarry.None;
+                    Stay(p, CrowdAct.Stand, s.Way[0].Yaw, ms - 7000);
+                    OnScale(p, s, at + 6500, p.T - 9000);
+                    yield return p.T;
+                    Release(p);
+                }
+                // time for a coffee before security, for a few
+                if (_p.LandVisits.Length > 0 && p.Shared.Chance(14) && call - _now > 55 * Minute)
+                    foreach (int t in Visit(p, land, _p.LandVisits[p.Shared.Next(_p.LandVisits.Length)])) yield return t;
+                foreach (int t in Queue(p, land, _p.Lanes)) yield return t;
+                foreach (int t in Lane(p)) yield return t;
+                int calm = 0;
+                if (g.Abroad)
+                {
+                    for (int k = 0; k < 2 && call - _now > 42 * Minute && p.Shared.Chance(65); k++)
+                        if (Choose(p, _p.MidVisits, _p.ToBorderOut, calm++) is { } v) foreach (int t in Visit(p, _p.ToBorderOut, v)) yield return t;
+                    foreach (int t in Queue(p, _p.ToBorderOut, _p.BoothsOut)) yield return t;
+                    foreach (int t in Border(p)) yield return t;
+                }
+                else if (_now < f.GateShown && Rest(p, _p.MidSeats, flow) is { } wait)
+                {
+                    // the gate is not on the board yet
+                    _taken[wait.Id] = true;
+                    Go(p, flow, wait);
+                    Sit(p, wait, f.GateShown + p.Shared.Next(4 * Minute));
+                    yield return p.T;
+                    _taken[wait.Id] = false;
+                    Rise(p, wait);
+                }
+                for (int k = 0; k < 3; k++)
+                {
+                    int walk = Time(p, flow, p.Here, g.Line.Mouth);
+                    if (call - _now - walk < 9 * Minute || !p.Shared.Chance(k == 0 ? 78 : 45)) break;
+                    if (Choose(p, g.Visits, flow, k) is not { } v) break;
+                    foreach (int t in Visit(p, flow, v, call - walk - 5 * Minute)) yield return t;
+                }
+            }
+            else
+            {
+                // a satellite: out of the passage from the main building
+                var (inside, outside) = _p.Doors[p.Shared.Next(_p.Doors.Length)];
+                Begin(p, outside);
+                Step(p, inside);
+                if (call - _now > 25 * Minute && Choose(p, g.Visits, flow, 0) is { } v) foreach (int t in Visit(p, flow, v, call - 12 * Minute)) yield return t;
+            }
+            // the gate: a seat until the group is called
+            if (call - _now > 90000 + Time(p, flow, p.Here, g.Line.Mouth) && Rest(p, g.Waits, flow) is { } seat)
+            {
+                _taken[seat.Id] = true;
+                Go(p, flow, seat);
+                Sit(p, seat, Math.Max(call, p.T + 20000));
+                yield return p.T;
+                _taken[seat.Id] = false;
+                Rise(p, seat);
+            }
+            foreach (int t in Queue(p, flow, [g.Line.Servers[0]])) yield return t;
+            var reader = p.Got!;
+            Step(p, reader.Way[0]);
+            Stay(p, CrowdAct.Busy, reader.Way[0].Yaw, p.Dice.Between(3500, 6500));
+            yield return p.T;
+            Release(p);
+            Go(p, flow, g.Door);
+            var door = _p.Plan.Doors[g.Gate.Door];
+            var o = door.At + door.Out * 0.45f;
+            Move(p, o.X, p.Keys[^1].Y, o.Y, p.Speed);
+            p.Done = true;
+            p.Until = p.T;
+        }
+
+        /// <summary>When somebody's group is called: four groups, each a quarter of the time later, and the eager ones before.</summary>
+        private int Call(Person p)
+        {
+            var f = p.Flight;
+            int span = Math.Max(4 * Minute, f.GateClosed - f.Boarding), n = f.People, serve = n * 7500;
+            int apart = Math.Clamp((span - serve - 3 * Minute) / 4, 20000, 5 * Minute), group = p.Shared.Next(4);
+            return f.Boarding + group * apart + p.Dice.Next(45000) - (group == 0 && p.Dice.Chance(40) ? 3 * Minute : 0);
+        }
+
+        private bool Ours(CrowdServer s, CrowdFlight f)
+        {
+            int k = (s.Number - Math.Max(1, f.FirstDesk) % _p.DeskCount + 2 * _p.DeskCount) % _p.DeskCount;
+            return k < Math.Clamp(f.Desks, 1, _p.DeskCount) && IsOpen(s, _now);
+        }
+
+        private CrowdSpot? Nearest(CrowdSpot[] spots, Person p)
+        {
+            CrowdSpot? best = null;
+            float near = float.MaxValue;
+            foreach (var s in spots)
+                if (!_taken[s.Id] && s.Level == p.Here.Level && s.At.DistanceTo(p.Here.At) is var d && d < near) (near, best) = (d, s);
+            return best;
+        }
+
+        private CrowdVisit? Choose(Person p, CrowdVisit[] all, int flow, int round)
+        {
+            if (all.Length == 0) return null;
+            // three thrown, the nearest of them taken: most go where they pass anyway
+            CrowdVisit? best = null;
+            int least = int.MaxValue;
+            for (int i = 0; i < 3; i++)
+            {
+                var v = all[p.Shared.Next(all.Length)];
+                int t = Time(p, flow, p.Here, v.Spots[0]);
+                if (t < least) (least, best) = (t, v);
+            }
+            return least < 6 * Minute ? best : null;
+        }
+
+        private IEnumerable<int> Visit(Person p, int flow, CrowdVisit v, int before = Never)
+        {
+            if (Free(v.Spots, p.Dice.Next(v.Spots.Length)) is not { } s || _p.Way(flow, p.Here, s) is not { } way) yield break;
+            int ms = v.Kind switch
+            {
+                ZoneKind.Toilets => p.Dice.Between(100, 240), ZoneKind.Food => p.Dice.Between(150, 420), ZoneKind.Lounge or ZoneKind.Observation or ZoneKind.KidsArea => p.Dice.Between(500, 1100),
+                ZoneKind.Prayer => p.Dice.Between(240, 420), _ => p.Dice.Between(80, 330),
+            } * 1000;
+            if (before != Never)
+            {
+                ms = Math.Min(ms, before - _now - Time(p, flow, p.Here, s));
+                if (ms < 40000) yield break;
+            }
+            _taken[s.Id] = true;
+            Go(p, way, s);
+            if (s.Hides) Stay(p, CrowdAct.Hidden, s.Yaw, ms);
+            else
+                for (int left = ms, turn = 0; left > 0; turn++)
+                {
+                    // looks along the shelf
+                    int part = Math.Min(left, 9000 + p.Dice.Next(14000));
+                    if (left - part < 3000) part = left;
+                    Stay(p, turn % 3 == 1 ? CrowdAct.Busy : CrowdAct.Stand, s.Yaw + (p.Dice.Next(5) - 2) * 0.22f, part);
+                    left -= part;
+                }
+            yield return p.T;
+            _taken[s.Id] = false;
+        }
+
+        /// <summary>A free seat, beside nobody when there is one, that can be walked to.</summary>
+        private CrowdSpot? Rest(Person p, CrowdSpot[] seats, int flow)
+        {
+            CrowdSpot? any = null;
+            int first = p.Shared.Next(Math.Max(1, Math.Min(seats.Length, 60)));
+            for (int i = 0; i < seats.Length; i++)
+            {
+                int k = (first + i) % seats.Length;
+                var s = seats[k];
+                if (_taken[s.Id] || i > 0 && s.Seat == null && any != null) continue;
+                bool room = (k == 0 || !_taken[seats[k - 1].Id]) && (k + 1 >= seats.Length || !_taken[seats[k + 1].Id]);
+                if (!room && any != null) continue;
+                if (_p.Way(flow, p.Here, s) == null) continue;
+                if (s.Seat != null && (room || i > 40)) return s;
+                any ??= s;
+            }
+            return any;
+        }
+
+        private static void Sit(Person p, CrowdSpot s, int until)
+        {
+            if (s.Seat is { } seat)
+            {
+                Key(p, p.T, CrowdAct.Stand, s.Yaw);
+                var k = p.Keys[^1];
+                (k.X, k.Z, k.T, k.Act) = (seat.X, seat.Y, k.T + 900, CrowdAct.Sit);
+                p.Keys.Add(k);
+                Stay(p, CrowdAct.Sit, s.Yaw, Math.Max(1000, until - p.T));
+            }
+            else Stay(p, CrowdAct.Stand, s.Yaw, Math.Max(1000, until - p.T));
+        }
+
+        private static void Rise(Person p, CrowdSpot s)
+        {
+            if (s.Seat == null) return;
+            Key(p, p.T, CrowdAct.Stand, s.Yaw);
+            var k = p.Keys[^1];
+            (k.X, k.Z, k.T) = (s.At.X, s.At.Y, k.T + 800);
+            p.Keys.Add(k);
+        }
+
+        private IEnumerable<int> Lane(Person p)
+        {
+            var s = p.Got!;
+            var bag = p.Carry;
+            Step(p, s.Way[0]);
+            Step(p, s.Way[1]);
+            int put = p.T + 5000;
+            Stay(p, CrowdAct.Busy, s.Way[1].Yaw, 5000);
+            p.Carry = CrowdCarry.None;
+            Stay(p, CrowdAct.Busy, s.Way[1].Yaw, p.Dice.Between(4000, 8000));
+            Step(p, s.Way[2], 0.8f);
+            Stay(p, CrowdAct.Stand, s.Way[2].Yaw, 1200);
+            Step(p, s.Way[3], 0.7f);
+            yield return p.T;
+            Release(p);
+            Step(p, s.Way[4]);
+            int take = Math.Max(p.T + p.Dice.Between(3500, 7000), put + 14000);
+            Stay(p, CrowdAct.Busy, s.Way[4].Yaw, take - p.T);
+            Tray(p, s, put, take, bag == CrowdCarry.Cabin);
+            p.Carry = bag;
+            Step(p, s.Way[5]);
+            yield return p.T;
+        }
+
+        private IEnumerable<int> Border(Person p)
+        {
+            var s = p.Got!;
+            Step(p, s.Way[0]);
+            Step(p, s.Way[1]);
+            Stay(p, s.Kind == ServerKind.EGate ? CrowdAct.Stand : CrowdAct.Busy, s.Way[1].Yaw, (s.Kind == ServerKind.EGate ? p.Dice.Between(7, 13) : p.Dice.Between(14, 32)) * 1000);
+            yield return p.T;
+            Step(p, s.Way[2]);
+            yield return p.T;
+            Release(p);
+        }
+
+        // ---- an arrival ---------------------------------------------------------------------------------------------------
+
+        private IEnumerable<int> Arrives(Person p)
+        {
+            var f = p.Flight;
+            var g = _p.Gates[f.Gate];
+            var door = _p.Plan.Doors[g.Gate.Door];
+            p.Carry = p.Dice.Chance(p.Bag ? 30 : 65) ? CrowdCarry.Cabin : CrowdCarry.None;
+            Begin(p, g.Door with { At = door.At + door.Out * 0.45f });
+            Step(p, g.Door);
+            if (g.ArrivesAbroad)
+            {
+                foreach (int t in Queue(p, _p.ToBorderIn, _p.BoothsIn)) yield return t;
+                foreach (int t in Border(p)) yield return t;
+            }
+            var ways = _p.Exits.Where(e => _p.Way(e.Flow, p.Here, e.In) != null).ToArray();
+            if (ways.Length == 0) ways = _p.Exits;
+            var exit = ways[p.Shared.Next(ways.Length)];
+            if (p.Bag && _p.Belts.Length > 0 && f.Belt > 0 && _p.Belts.FirstOrDefault(b => b.Number == (f.Belt - 1) % _p.Belts.Length + 1) is { } belt && belt.Spots.Length > 0)
+            {
+                bool cart = p.Shared.Chance(22);
+                if (cart && _p.Trolleys.Where(t => _p.Plan.Zones[ZoneOf(t)].Kind == ZoneKind.Reclaim).ToArray() is { Length: > 0 } stands && Go(p, exit.Flow, stands[p.Dice.Next(stands.Length)]))
+                {
+                    Stay(p, CrowdAct.Busy, p.Here.Yaw, 3500);
+                    p.Carry = CrowdCarry.Cart;
+                }
+                if (Free(belt.Spots, p.Shared.Next(belt.Spots.Length)) is { } at && _p.Way(exit.Flow, p.Here, at) is { } to)
+                {
+                    _taken[at.Id] = true;
+                    Go(p, to, at);
+                    // its bag goes round until it is taken
+                    int comes = f.FirstBag + p.Dice.Next(Math.Max(1, f.LastBag - f.FirstBag));
+                    int taken = Bag(p, belt, at, comes, p.T + 1500);
+                    Stay(p, CrowdAct.Stand, at.Yaw, taken - 900 - p.T);
+                    yield return taken - 900;
+                    var (on, _) = belt.Point(at.Along);
+                    if (on.DistanceTo(at.At) > 1.35f)
+                    {
+                        // from the second row up to the belt
+                        var near = on + (at.At - on) * (1.0f / on.DistanceTo(at.At));
+                        Move(p, near.X, p.Keys[^1].Y, near.Y, 1.1f);
+                    }
+                    if (p.T < taken) Stay(p, CrowdAct.Busy, at.Yaw, taken - p.T);
+                    p.Carry = p.Carry == CrowdCarry.Cart ? CrowdCarry.LoadedCart : CrowdCarry.Case;
+                    Stay(p, CrowdAct.Busy, at.Yaw, 1500);
+                    yield return p.T;
+                    _taken[at.Id] = false;
+                    Step(p, at);
+                }
+            }
+            if (_p.Rentals.Length > 0 && p.Shared.Chance(8) && _p.Rentals[p.Shared.Next(_p.Rentals.Length)] is var rent)
+                foreach (int t in Visit(p, exit.Flow, rent)) yield return t;
+            Go(p, exit.Flow, exit.In);
+            Step(p, exit.Out);
+            p.Done = true;
+            p.Until = p.T;
+        }
+
+        private int ZoneOf(CrowdSpot s) => Math.Max(0, _p.Walk.ZoneIn(s.Level, s.At));
+
+        // ---- luggage on its own -------------------------------------------------------------------------------------------
+
+        private sealed class Track(ulong id)
+        {
+            private readonly List<CrowdKey> _k = [];
+            public void Put(int t, Vector2 at, float y, float yaw)
+            {
+                if (_k.Count > 0 && t <= _k[^1].T) t = _k[^1].T + 1;
+                _k.Add(new CrowdKey { T = t, X = at.X, Y = y, Z = at.Y, Yaw = yaw, Act = CrowdAct.Stand });
+            }
+            public int T => _k[^1].T;
+            public CrowdTrack Done => new() { Id = id, Keys = [.. _k] };
+        }
+
+        private void Add(CrowdPropKind kind, Track t) { if (t.T > 0) _props.Add(new CrowdProp(kind, t.Done)); }
+
+        /// <summary>A checked bag: on the scale, back over the belt behind it and away along the row.</summary>
+        private void OnScale(Person p, CrowdServer s, int from, int to)
+        {
+            var a = s.Anchor;
+            var f = a.Frame;
+            bool alone = s.Kind == ServerKind.BagDrop;
+            float x = alone ? 0 : 0.49f, z = a.D / 2, y = _p.Plan.Levels[a.Level].Y, yaw = a.Yaw + MathF.PI / 2;
+            Vector2 P(float px, float pz) => f.Out(new Vector2(px, pz));
+            var t = new Track(p.Id);
+            t.Put(from, P(x, z - 0.45f), y + (alone ? 0.33f : 0.265f), yaw);
+            t.Put(Math.Max(from + 4000, to), P(x, z - 0.45f), y + (alone ? 0.33f : 0.265f), yaw);
+            t.Put(t.T + 2200, P(x, z - 1.15f), y + 0.345f, yaw);
+            float back = a.D - 1.5f;
+            t.Put(t.T + (int)(back / 0.45f * 1000), P(x, -z + 0.8f), y + 0.345f, yaw);
+            t.Put(t.T + 1100, P(x, -z + 0.36f), y + 0.447f, yaw);
+            // along the row to its end, where the belt goes through the wall
+            var end = a.At;
+            foreach (var d in _p.Desks) if (d.Anchor.Zone == a.Zone && Math.Abs(f.In(d.Anchor.At).Y) < 0.5f && f.In(d.Anchor.At).X < f.In(end).X) end = d.Anchor.At;
+            float way = f.In(end).X - a.W / 2 + 0.3f;
+            t.Put(t.T + (int)((x - way) / 0.55f * 1000), P(way, -z + 0.36f), y + 0.447f, yaw);
+            Add(CrowdPropKind.Case, t);
+        }
+
+        private void Tray(Person p, CrowdServer s, int from, int to, bool bag)
+        {
+            var a = s.Anchor;
+            float x = -a.W / 2 + 0.85f, z0 = -a.D / 2 + 1.1f, z1 = a.D / 2 - 1.1f, y = _p.Plan.Levels[a.Level].Y + 0.815f;
+            foreach (int k in bag ? new[] { 0, 1 } : [0])
+            {
+                var t = new Track(p.Id + (ulong)k);
+                float off = k * 0.62f;
+                t.Put(from - 2500 + k * 2000, a.Frame.Out(new Vector2(x, z0 - off * 0.5f)), y, a.Yaw);
+                t.Put(from + 3500 + k * 1200, a.Frame.Out(new Vector2(x, z0 - off * 0.5f)), y, a.Yaw);
+                t.Put(from + 12500 + k * 1200, a.Frame.Out(new Vector2(x, z1 - off)), y, a.Yaw);
+                t.Put(to - (k == 1 ? 900 : 0), a.Frame.Out(new Vector2(x, z1 - off)), y, a.Yaw);
+                Add(k == 0 ? CrowdPropKind.Tray : CrowdPropKind.Case, t);
+            }
+        }
+
+        /// <summary>A bag round the belt: out of the hood at <paramref name="comes"/>, taken when it passes who waits for it. When that is.</summary>
+        private int Bag(Person p, CrowdBelt belt, CrowdSpot at, int comes, int ready)
+        {
+            float y = _p.Plan.Levels[belt.Anchor.Level].Y, round = belt.Round;
+            var (hatch, along) = belt.Mouth;
+            var t = new Track(p.Id);
+            t.Put(comes, hatch, y + 0.76f, belt.Point(along).Yaw);
+            t.Put(comes + 1800, belt.Point(along).At, y + CrowdBelt.High, belt.Point(along).Yaw);
+            int start = t.T;
+            float way = at.Along - along;
+            while (way < 0) way += round;
+            int Reached(float m) => start + (int)(m / CrowdBelt.Speed * 1000);
+            while (Reached(way) < ready) way += round;
+            const float step = 0.55f;
+            for (float m = step; m < way; m += step) t.Put(Reached(m), belt.Point(along + m).At, y + CrowdBelt.High, belt.Point(along + m).Yaw);
+            t.Put(Reached(way), belt.Point(at.Along).At, y + CrowdBelt.High, belt.Point(at.Along).Yaw);
+            Add(CrowdPropKind.Case, t);
+            return Math.Max(t.T, ready);
+        }
+
+        // ---- who works here -----------------------------------------------------------------------------------------------
+
+        private void Staff(List<CrowdPerson> people)
+        {
+            if (_flights.Length == 0) return;
+            foreach (var s in _p.Servers)
+            {
+                var a = s.Anchor;
+                var hours = Merged(_open[s.Id]);
+                float z = a.D / 2;
+                foreach (var (from, to) in hours)
+                    switch (s.Kind)
+                    {
+                        case ServerKind.Desk: Post(s.Kind, a, -0.5f, z - 1.25f, 0, CrowdAct.ClerkSits, from, to); break;
+                        case ServerKind.Lane:
+                            // one watches the arch from behind it, one the trays before the tunnel
+                            Post(s.Kind, a, TerminalFootprint.ArchX(a) + 1.0f, 1.0f, -MathF.PI * 0.75f, CrowdAct.ClerkStands, from, to);
+                            if (a.D > 7) Post(s.Kind, a, -a.W / 2 + 1.84f, -1.9f, -MathF.PI / 2, CrowdAct.ClerkStands, from, to, 1);
+                            break;
+                        case ServerKind.Booth: Post(s.Kind, a, a.W / 2 - 2 * TerminalFootprint.ArchHalf - 0.62f, 0.1f, MathF.PI / 2, CrowdAct.ClerkStands, from, to); break;
+                        case ServerKind.Reader:
+                            // on the other side of the reader from those who pass
+                            Post(s.Kind, a, a.Frame.In(s.Way[0].At).X > 0 ? -0.55f : 0.55f, 0.05f, a.Frame.In(s.Way[0].At).X > 0 ? 0.6f : -0.6f, CrowdAct.ClerkStands, from - 8 * Minute, to - 4 * Minute);
+                            break;
+                    }
+            }
+            foreach (var a in _p.Plan.Anchors)
+            {
+                if (a.Kind is AnchorKind.TicketDesk or AnchorKind.RentalDesk && a.Ref is "1" or "3") Post(null, a, 0, -a.D / 2 - 0.32f, 0, CrowdAct.ClerkStands, -WarmUp, _end);
+                if (a.Kind == AnchorKind.InfoDesk) Post(null, a, 0, -0.1f, 0, CrowdAct.ClerkSits, -WarmUp, _end);
+                if (a.Kind == AnchorKind.GateDesk)
+                    foreach (var (from, to) in Merged([.. _p.Gates.Where(g => g.Gate.Zone == a.Zone).SelectMany(g => _open[g.Line.Servers[0].Id]).Distinct()]))
+                        Post(ServerKind.Reader, a, -0.3f, -a.D / 2 - 0.3f, 0, CrowdAct.ClerkStands, from - 14 * Minute, to - 3 * Minute);
+            }
+
+            void Post(ServerKind? kind, TerminalAnchor a, float x, float z, float yaw, CrowdAct act, int from, int to, int more = 0)
+            {
+                (from, to) = (Math.Max(from, -WarmUp), Math.Min(to, _end));
+                if (to <= 0 || from >= _end || to <= from) return;
+                var at = a.Frame.Out(new Vector2(x, z));
+                float y = _p.Plan.Levels[a.Level].Y;
+                CrowdKey K(int t) => new() { T = t, X = at.X, Y = y, Z = at.Y, Yaw = a.Yaw + yaw, Act = act };
+                // another one each shift of the day would do; the post alone says who, so nobody changes at a chunk's edge
+                ulong id = CrowdDice.Seed(_p.Plan.Key, (int)(a.At.X * 8) * 5003 + (int)(a.At.Y * 8) * 11 + a.Level * 3 + more);
+                people.Add(new CrowdPerson(CrowdRole.Staff, new CrowdTrack { Id = id, Keys = [K(from), K(to)] }, "") { Post = kind });
+            }
+        }
+
+        private static List<(int From, int To)> Merged(List<(int From, int To)> l)
+        {
+            var o = new List<(int From, int To)>();
+            foreach (var (a, b) in l.OrderBy(x => x.From).ThenBy(x => x.To))
+                if (o.Count > 0 && a <= o[^1].To + 12 * Minute) o[^1] = (o[^1].From, Math.Max(o[^1].To, b));
+                else o.Add((a, b));
+            return o;
+        }
+    }
+}
