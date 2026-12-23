@@ -125,6 +125,15 @@ public class AirportTrafficTests
                     var up = leave.At(leave.Runway);
                     Assert.True(AirfieldMap.On(end, AirfieldMap.Other(fac.Map.Runways[r], end), new(up.X, up.Y)).Along < fac.Map.Runways[r].Length, $"{what}: runs out of runway");
                     Assert.InRange(leave.At(leave.Runway + 3000).H, 200, 700);
+
+                    // the nose: 2 to 4 degrees up on the glide path, 5 to 7 at the touch, some 15 after take-off, and never a nod
+                    double Nose(Rail rail, double s) => rail.At(s).Pitch * 180 / Math.PI;
+                    for (double s = way.Threshold - 8000; s < way.Threshold; s += 10) Assert.InRange(Nose(way, s), 2, 4);
+                    Assert.InRange(Nose(way, way.Runway), 5, 7);
+                    Assert.InRange(Nose(leave, leave.Runway), 7, 10);
+                    Assert.InRange(Enumerable.Range(0, 200).Max(i => Nose(leave, leave.Runway + i * 10)), 13, 15.1);
+                    for (double s = leave.Runway - 600; s < leave.Runway + 1500; s += 10)
+                        Assert.True(Nose(leave, s + 10) > Nose(leave, s) - 0.01, $"{what}: the nose drops from {Nose(leave, s):F1}° to {Nose(leave, s + 10):F1}° at {s - leave.Runway:F0} m from lifting off");
                 }
     }
 
@@ -225,6 +234,30 @@ public class AirportTrafficTests
             string[] There(Field f) => [.. f.Traffic.Aircraft.Where(x => x.Departure != null && x.Phase < TrafficPhase.TakeOff && x.Departure.Blocks < f.Traffic.Now.AddMinutes(25)).Select(x => x.Departure!.Id).Order()];
             Assert.Equal(There(a), There(late));
         }
+    }
+
+    /// <summary>What switches the stop bars: leave comes with the clearance, not before, and ends once it is over the line.</summary>
+    [Fact]
+    public void An_aircraft_shows_its_leave_to_pass_a_holding_position()
+    {
+        var f = Open("LSXX", At(11));
+        int given = 0;
+        var had = new HashSet<int>();
+        for (var end = f.Traffic.Now.AddHours(2); f.Traffic.Now < end;)
+        {
+            var now = f.Traffic.Now.AddSeconds(0.5);
+            f.Traffic.Step(now, Nothing);
+            var said = f.Traffic.Drain();
+            foreach (var a in f.Traffic.Aircraft)
+            {
+                bool leave = (a.Look(now) & TrafficLook.Leave) != 0;
+                if (a.Phase == TrafficPhase.HoldShort) Assert.False(leave, $"{now:HH:mm:ss} #{a.Number} waits at the line and has leave");
+                if (a.Phase is TrafficPhase.Parked or TrafficPhase.Push or TrafficPhase.TakeOff or TrafficPhase.Climb) Assert.False(leave, $"{now:HH:mm:ss} #{a.Number} {a.Phase} with leave");
+                if (leave && !had.Contains(a.Number)) Assert.Contains(said, e => e.Aircraft == a.Number && e.Kind is TrafficEventKind.LineUp or TrafficEventKind.Cross);
+                if (leave) { if (had.Add(a.Number)) given++; } else had.Remove(a.Number);
+            }
+        }
+        Assert.True(given > 2, $"leave {given} times");
     }
 
     [Fact]

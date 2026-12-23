@@ -396,12 +396,13 @@ public sealed partial class RailPlanner(AirfieldMap map)
         for (double d = 5; d < Leave;)
         {
             double up = d - lift;
-            double pitch = Rad(12) * Math.Clamp((d - rotate) / (f.Rotate * 4), 0, 1);
+            // the nose comes up to 9° by the time it lifts, and on to 15° with the path (the angle of attack is what is left)
+            double pitch = Rad(9) * Math.Clamp((d - rotate) / (lift - rotate), 0, 1);
             // the path bends up over a few hundred metres, and flattens as it speeds up
-            double want = up <= 0 ? 0 : h < 450 ? 0.15 : 0.085;
+            double want = up <= 0 ? 0 : h < 450 ? 0.17 : 0.085;
             double step = d < lift + 1500 ? 10 : 25;
             slope += Math.Clamp(want - slope, -0.00012 * step, 0.00045 * step);
-            if (up > 0) { h += slope * step; pitch = Math.Clamp(slope + Rad(4), 0, Rad(13)); }
+            if (up > 0) { h += slope * step; pitch = Math.Clamp(slope + Rad(5.2), Rad(9), Rad(15)); }
             double v = h < 450 ? f.Climb : f.Climb + 35;
             b.Add(x + ux * d, y + uy * d, h, heading, pitch, 0, v, up < 0 ? accelerate : 0.6, 1.5, up < 0 ? RailPart.TakeOff : RailPart.Climb);
             d += step;

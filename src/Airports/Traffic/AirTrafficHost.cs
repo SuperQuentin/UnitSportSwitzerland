@@ -138,6 +138,9 @@ public partial class AirTraffic
     private readonly List<GlobalPos> _eyes = [];
     private double _lookIn;
 
+    /// <summary>Worked out further ahead than any speed of the clock asks for: the clock went back, and it starts anew. Going slower again is no reason to.</summary>
+    private const double Farthest = Ahead * 20 + 5;
+
     private void Decide(double now, double delta)
     {
         _lookIn -= delta;
@@ -166,7 +169,7 @@ public partial class AirTraffic
             }
             if (!h.Awake) { if (h.Running == null && h.Traffic != null) Sleep(f, h); continue; }
             double ahead = Ahead * Math.Max(1, Math.Min(SimClock.Scale, 20));
-            if (h.Running == null && now + ahead > h.Until + Every * 0.5 || h.Until > now + 5 * ahead) Launch(f, h, now + ahead);
+            if (h.Running == null && now + ahead > h.Until + Every * 0.5 || h.Until > now + Farthest) Launch(f, h, now + ahead);
             h.Said.Tell(f.Code, At(now), Said);
             for (int i = h.Leaving.Count - 1; i >= 0; i--)
             {

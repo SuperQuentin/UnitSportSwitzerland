@@ -16,6 +16,8 @@ public enum TrafficLook : ushort
     None = 0, GearDown = 1, Engines = 2, Reverse = 4, Spoilers = 8, Nav = 16, Beacon = 32, Strobe = 64, Landing = 128, DoorsOpen = 256, Airborne = 512,
     /// <summary>The front door too: on a remote stand, where stairs go to both; at a gate it is the jet bridge's.</summary>
     FrontDoor = 1024,
+    /// <summary>It has leave to pass the runway's holding position ahead of it, until it is over it: the stop bar there is off.</summary>
+    Leave = 2048,
 }
 
 /// <summary>An aircraft at an airport, from the approach to the climb (#2606), as <see cref="AirportTraffic"/> runs it.</summary>
@@ -94,6 +96,7 @@ public sealed class TrafficAircraft
     public TrafficLook Look(DateTime now)
     {
         var l = TrafficLook.None;
+        if (Rail != null && NextStop > 0 && Rail.Stops[NextStop - 1] is { Kind: StopKind.Cross or StopKind.EnterRunway } given && S < given.S + Frame.Wheelbase + 10) l |= TrafficLook.Leave;
         var pose = Pose;
         bool air = pose.H > 0.05 || Phase is TrafficPhase.Approach or TrafficPhase.GoAround;
         if (air) l |= TrafficLook.Airborne;
