@@ -149,6 +149,8 @@ public partial class AirTraffic
             foreach (var p in _players())
                 if (IsInstanceValid(p) && !p.Npc && p.Global.Body == BodyId.Earth) _eyes.Add(p.Global);
             if (Eye?.Invoke() is { } eye && eye.Body == BodyId.Earth) _eyes.Add(eye);
+            _aboard.Clear();
+            foreach (var p in _players()) if (IsInstanceValid(p) && p.Aboard) _aboard.Add(p.DeckOn);
         }
         foreach (var f in _fields)
         {
@@ -160,7 +162,7 @@ public partial class AirTraffic
                 if (done.IsCompletedSuccessfully) Take(f, h, done.Result);
                 else if (done.Exception is { } e) GD.PushError($"[airtraffic] {f.Code}: {e.GetBaseException()}");
             }
-            if (!h.Awake) { if (h.Running == null && f.Craft.Count > 0) Sleep(f, h); continue; }
+            if (!h.Awake) { if (h.Running == null && h.Traffic != null) Sleep(f, h); continue; }
             double ahead = Ahead * Math.Max(1, Math.Min(SimClock.Scale, 20));
             if (h.Running == null && now + ahead > h.Until + Every * 0.5 || h.Until > now + 5 * ahead) Launch(f, h, now + ahead);
             while (h.Said.TryPeek(out var said) && (said.At - DateTime.UnixEpoch).TotalSeconds <= now) Said?.Invoke(f.Code, h.Said.Dequeue());
@@ -169,6 +171,7 @@ public partial class AirTraffic
                 var (n, at) = h.Leaving[i];
                 if (now < at || Beyond(f, h, n, now)) continue;
                 h.Leaving.RemoveAt(i);
+                if (f.Craft.TryGetValue(n, out var left)) Unbody(left);
                 Drop(f, n);
                 foreach (long peer in h.Peers) RpcId(peer, MethodName.Gone, (int)f.Index, (int)f.Epoch, new[] { (int)n });
             }
@@ -181,18 +184,23 @@ public partial class AirTraffic
     {
         double near = double.PositiveInfinity;
         foreach (var e in _eyes) near = Math.Min(near, e.HorizontalDistanceTo(f.At));
-        h.Awake = near < (h.Awake ? Rest : Wake);
+        // whoever is aboard one of its aircraft is still with it, however far that has flown
+        bool carries = false;
+        foreach (var c in f.Craft.Values) carries |= Carries(c);
+        h.Awake = carries || near < (h.Awake ? Rest : Wake);
         if (!_server || !Online) return;
         foreach (var p in _players())
         {
             if (!IsInstanceValid(p) || p.Npc || p.GetMultiplayerAuthority() is var peer && (peer == 1 || !_told.Contains(peer))) continue;
             double d = p.Global.Body == BodyId.Earth ? p.Global.HorizontalDistanceTo(f.At) : double.PositiveInfinity;
-            if (h.Peers.Contains(peer)) { if (d > Rest) { h.Peers.Remove(peer); RpcId(peer, MethodName.Here, (int)f.Index, (int)f.Epoch, true, ""); } }
+            if (h.Peers.Contains(peer)) { if (d > Rest && !(p.Aboard && f.Craft.Values.Any(c => c.Body is { } b && IsInstanceValid(b) && p.DeckOn == "v:" + b.Name))) { h.Peers.Remove(peer); RpcId(peer, MethodName.Here, (int)f.Index, (int)f.Epoch, true, ""); } }
             else if (d < Wake && h.Traffic != null && h.Running == null) { h.Peers.Add(peer); All(f, h, peer); }
         }
         if (h.Peers.Count > 0) h.Peers.RemoveWhere(p => !Multiplayer.GetPeers().Contains((int)p));
         if (_told.Count > 0) _told.RemoveWhere(p => !Multiplayer.GetPeers().Contains((int)p));
     }
+
+    private bool Carries(Craft c) => c.Body is { } b && IsInstanceValid(b) && _aboard.Contains("v:" + b.Name);
 
     private void Sleep(Field f, Host h)
     {
@@ -221,7 +229,7 @@ public partial class AirTraffic
         var obstacles = origin == null ? [] : Obstacles(f, origin);
         var eyes = _eyes.Select(e => { var (x, _, z) = f.Frame.ToLocal(e.Ecef); return (X: x, Y: -z); }).ToArray();
         var wind = AirLift.WindOf(AirLiftField.Terrain.DayAt(ClockSync.ServerNow));
-        h.Wind = (wind.From, wind.Speed);
+        h.Wind = (wind.FromBearingDeg, wind.Speed);
         bool fresh = h.Traffic == null || to < h.Until - 5 || to > h.Until + 60;
         h.Running = Task.Run(() => Run(h, book, to, fresh, obstacles, eyes));
     }
@@ -363,15 +371,13 @@ public partial class AirTraffic
     private void Bodies(Field f, Host h, double now)
     {
         if (VehicleManager.Instance is not { } vehicles || _ground.Origin is not { } origin) return;
-        _aboard.Clear();
-        foreach (var p in _players()) if (IsInstanceValid(p) && p.Aboard) _aboard.Add(p.DeckOn);
         _bodies = 0;
         foreach (var c in f.Craft.Values) if (c.Body != null) _bodies++;
         foreach (var c in f.Craft.Values)
         {
             if (c.Card.Scale != 1f || !c.Track.Any) continue;
             var s = c.Track.At(now);
-            bool aboard = c.Body != null && _aboard.Contains("v:" + c.Body.Name);
+            bool aboard = Carries(c);
             float near = float.PositiveInfinity;
             var there = f.Frame.ToEcef(s.X, 0, -s.Y);
             var at = GlobalPos.FromEcef(there);
@@ -426,7 +432,7 @@ public partial class AirTraffic
     /// </summary>
     private bool Beyond(Field f, Host h, ushort number, double now)
     {
-        if (!f.Craft.TryGetValue(number, out var c) || c.Body is not { } body || !IsInstanceValid(body) || !_aboard.Contains("v:" + body.Name)) { h.Beyond.Remove(number); return false; }
+        if (!f.Craft.TryGetValue(number, out var c) || !Carries(c)) { h.Beyond.Remove(number); return false; }
         if (!h.Beyond.TryGetValue(number, out var s)) s = c.Track.Last;
         var more = new List<(ushort, AircraftSample)>();
         while (s.T < now + Ahead)
