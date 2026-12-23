@@ -87,6 +87,7 @@ public partial class ConcertCameras : Node3D
         BuildKit();
         BuildShotRigs();
         BuildSteadicams();
+        BuildSight();
     }
 
     private (SubViewport, Camera3D) Port(string name, Vector2I size)
@@ -254,6 +255,34 @@ public partial class ConcertCameras : Node3D
                 arm.Transform = Span(pivot - (at - pivot) * 0.3f, at);
             }
         }
+    }
+
+    /// <summary>
+    /// Whether a rig's lens has its own body, dolly or arm in its picture (not the cables it hangs from), past the feeds' near plane (for the checks): points
+    /// through each of its boxes' volumes against the lens's view.
+    /// </summary>
+    internal bool SeesOwnKit(int i)
+    {
+        var r = _rigs[i];
+        if (r.Hidden) return false;
+        var into = (GlobalTransform * new Transform3D(r.Basis, r.Position)).AffineInverse();
+        float tall = MathF.Tan(Mathf.DegToRad(r.Fov) / 2f), wide = tall * 16f / 9f;
+        bool Seen(MeshInstance3D m)
+        {
+            var box = m.GetAabb();
+            var at = into * m.GlobalTransform;
+            for (int x = 0; x <= 2; x++)
+                for (int y = 0; y <= 2; y++)
+                    for (int z = 0; z <= 20; z++)
+                    {
+                        var p = at * (box.Position + box.Size * new Vector3(x / 2f, y / 2f, z / 20f));
+                        if (p.Z < -0.7f && MathF.Abs(p.X) < -p.Z * wide && MathF.Abs(p.Y) < -p.Z * tall) return true;
+                    }
+            return false;
+        }
+        foreach (var n in _bodies[i].GetChildren().Concat(_dollies[i]?.GetChildren() ?? new()))
+            if (n is MeshInstance3D m && Seen(m)) return true;
+        return _arms[i] is { } arm && Seen(arm);
     }
 
     // ---- who is on air -------------------------------------------------------------------------------
@@ -514,6 +543,8 @@ public partial class ConcertCameras : Node3D
             // nearer than the lead and across them: their body (0.35 m each side) meets the lead's head
             if (d < dl && MathF.Abs(ox - nx) < (0.35f / (d * tanH) + 0.15f / (dl * tanH)) * 0.85f) covered = true;
         }
+        // and by what has no artist's mark: a fixture's body, a camera, the stage (#2597)
+        covered |= Blocked(shot);
         reading = new ShotReading(angle, nx, ny, r.Fov, covered, leadSize, biggest);
         return true;
     }
@@ -750,6 +781,7 @@ public partial class ConcertCameras : Node3D
             how = Choose(cut, now);
             howNext = Choose(cut + 1, next);
             howAfter = Choose(cut + 2, after);
+            (now, how) = InSight(now, how, cut * 8 + bars, dt, snap);
             // a Steadicam the lead plays to stands in front of them: nothing that goes round behind (#2597)
             Technique Choose(int c, in Shot shot) => _rigs[Math.Clamp(shot.Cam, 0, n - 1)].Kind == RigKind.Steadicam && PlaysToLens(shot, c, bars)
                 ? Technique.FourthWall
@@ -769,6 +801,120 @@ public partial class ConcertCameras : Node3D
             else if (i == after.Cam) Frame(r, after, howAfter, 0f, dt, snap);
             else Frame(r, none, Technique.LockedOn, 0f, dt, snap);
         }
+    }
+
+    // ---- what stands in the way (#2597) ----------------------------------------------------------------
+
+    /// <summary>The fixtures' bodies (they have no collider), then what moves, refilled for each test.</summary>
+    private readonly List<CameraSight.Ball> _balls = new();
+    private int _fixtureBalls;
+    private PhysicsRayQueryParameters3D? _ray;
+    /// <summary>The fallbacks of a blocked shot, the first with a clear view: the FOH long lens, the two wides, the drone.</summary>
+    private static readonly int[] Fallbacks = { 0, 7, 8, 9 };
+    private int _sightCut = -1, _instead = -1;
+    private float _blockedFor, _sightIn;
+    private bool _wasBlocked;
+
+    private void BuildSight()
+    {
+        foreach (var f in _plan.Patch.Fixtures)
+            switch (f.Type.Kind)
+            {
+                case FixtureKind.Spot or FixtureKind.Beam or FixtureKind.Wash or FixtureKind.Blinder or FixtureKind.Strobe:
+                    _balls.Add(new(f.Position.ToNumerics(), 0.35f));
+                    break;
+                case FixtureKind.PixelBar:
+                    // 2.4 m long across its face
+                    var across = f.Home.Cross(Vector3.Up).LengthSquared() > 1e-4f ? f.Home.Cross(Vector3.Up).Normalized() : Vector3.Right;
+                    for (int k = -4; k <= 4; k++) _balls.Add(new((f.Position + across * (k * 0.3f)).ToNumerics(), 0.18f));
+                    break;
+            }
+        _fixtureBalls = _balls.Count;
+    }
+
+    /// <summary>The balls as they stand now, for camera <paramref name="cam"/>: the fixtures, the other artists, the other cameras and who works them.</summary>
+    private void Balls(int cam)
+    {
+        _balls.RemoveRange(_fixtureBalls, _balls.Count - _fixtureBalls);
+        var marks = Marks();
+        for (int k = 1; k < marks.Count; k++)
+            foreach (float y in new[] { 0.5f, 1f, 1.55f })
+                _balls.Add(new((marks[k] + new Vector3(0, y, 0)).ToNumerics(), 0.3f));
+        for (int i = 0; i < _rigs.Count; i++)
+        {
+            var r = _rigs[i];
+            if (i == cam || r.Hidden) continue;
+            _balls.Add(new(r.Position.ToNumerics(), 0.3f));
+            if (r.Crewed > 0f) _balls.Add(new((r.Position - new Vector3(0, r.Crewed / 2f, 0)).ToNumerics(), 0.35f));
+        }
+    }
+
+    /// <summary>Whether something the picture shows stands between the lens and a point: a ball, or a collider (the stage, the PA, a player).</summary>
+    private bool Hidden(Vector3 lens, Vector3 point)
+    {
+        if (CameraSight.Hides(lens.ToNumerics(), point.ToNumerics(), _balls)) return true;
+        var line = point - lens;
+        float len = line.Length();
+        if (len < CameraSight.Near + 0.5f || !IsInsideTree()) return false;
+        _ray ??= new PhysicsRayQueryParameters3D();
+        _ray.From = GlobalTransform * (lens + line * (CameraSight.Near / len));
+        // short of the subject: a guest's own body is not in their way
+        _ray.To = GlobalTransform * (point - line * (0.45f / len));
+        return GetWorld3D().DirectSpaceState.IntersectRay(_ray).Count > 0;
+    }
+
+    /// <summary>
+    /// Whether a shot's view is blocked from where its camera is now: of the lead (or the guest), two of their head, chest and
+    /// the shot's aim hidden; a picture with no one subject, something filling its middle.
+    /// </summary>
+    internal bool Blocked(in Shot shot)
+    {
+        int cam = Math.Clamp(shot.Cam, 0, _rigs.Count - 1);
+        var r = _rigs[cam];
+        if (r.Kind == RigKind.Head) return false;
+        Balls(cam);
+        var lens = r.Position;
+        if (shot.Kind == ShotKind.Default || r.ShotBlend <= 0f)
+            return CameraSight.Fills(lens.ToNumerics(), (-r.Basis.Z).ToNumerics(), r.Fov, _balls);
+        var who = shot.Kind == ShotKind.Guest && GuestAt is { } g ? g + new Vector3(0, 1.3f, 0) : LeadAt;
+        int hidden = (Hidden(lens, who + new Vector3(0, 0.27f, 0)) ? 1 : 0) + (Hidden(lens, who) ? 1 : 0);
+        return hidden == 2 || hidden == 1 && Hidden(lens, r.ShotAt);
+    }
+
+    /// <summary>
+    /// The director never cuts to, nor stays on, a shot whose view is blocked (#2597): a blocked one gives way for the rest of
+    /// its cut to a fixed lens or the drone with a clear view. Looked at on each new cut and ten times a second, the shot on
+    /// air given a quarter second (a camera passing behind a post).
+    /// </summary>
+    private (Shot, Technique) InSight(Shot picked, Technique how, int cut, float dt, bool snap)
+    {
+        bool fresh = cut != _sightCut;
+        if (fresh)
+        {
+            _sightCut = cut;
+            _instead = -1;
+            _blockedFor = _sightIn = 0f;
+            _wasBlocked = false;
+        }
+        var shot = _instead < 0 ? picked : new Shot(_instead, ShotKind.Default, 0f);
+        // on a snap the cameras are not there yet
+        if (snap) return (shot, _instead < 0 ? how : Technique.LockedOn);
+        _blockedFor = _wasBlocked ? _blockedFor + dt : 0f;
+        if ((_sightIn -= dt) <= 0f)
+        {
+            _sightIn = 0.1f;
+            _wasBlocked = Blocked(shot);
+            if (_wasBlocked && (fresh || _blockedFor >= 0.25f))
+                foreach (int c in Fallbacks)
+                    if (c < _rigs.Count && c != shot.Cam && _rigs[c].Operator == 0 && !Blocked(new Shot(c, ShotKind.Default, 0f)))
+                    {
+                        _instead = c;
+                        _wasBlocked = false;
+                        shot = new Shot(c, ShotKind.Default, 0f);
+                        break;
+                    }
+        }
+        return (shot, _instead < 0 ? how : Technique.LockedOn);
     }
 
     /// <summary>A player took or left a camera (<see cref="ConcertService"/>).</summary>

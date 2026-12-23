@@ -7,6 +7,14 @@
 - **No camera body is hidden**: a lens sits inside its own camera's boxes and the feeds' near plane (0.7 m) is past all of
   them (the drone's rotors end 0.68 m out), so a spectator sees the camera on air, a Steadicam's included. The crew's
   operator wears black long trousers (`Jeans` with `BottomTint`) and a natural hair colour.
+- **A blocked shot gives way** (`CameraSight`, pure, tier 0; `ConcertCameras.Blocked`): a moving head on the deck, 1 m in
+  front of the jib's 2.4 degree lens (lead 31 m off, `--concert 5` around beat 64), filled the program black. The heads,
+  cells, other artists and other cameras have no collider, so they are balls; colliders (stage, PA, players) are a ray.
+  A shot is blocked when two of the lead's head, chest and the aim are hidden (no subject: a ball fills the middle). On
+  each new cut and ten times a second the director swaps a blocked shot (a quarter second's grace on air), for the rest
+  of the cut, to the FOH long lens, a wide or the drone. The crowd is not tested. A held or operated camera is never swapped.
+  Check: `--concertcamshots <cds> --sets sight` (the whole song, a sample a beat: none nearly black outside Blackout, no
+  camera sees its own body). The wire cam's own cables can be in its picture.
 - **Checks**: `--concertcamcheck` ends with 240 held cuts, repeats and take/release included, asserting speed, acceleration, pan and zoom on every frame (`--concertcamold` drives the old way and fails it); tier 0 `CameraMotionTests`, `ShotGrammarTests`, `SteadicamPlanTests`.
 - **Pictures**: `--concertcamshots <copy of a CD library> [--stagecd 39] --sets lens,walk,phrase,sheet,drop,clip` (windowed, real
   tiles, `--concert 5 --time 22`; `--concert 7` for side screens) into `test_output/2597/joined/`: HUD hidden and a fill light on the

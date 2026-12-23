@@ -14,7 +14,8 @@ namespace UnitSport.Concert;
 /// <c>--concertcamcheck</c>: the camera work photographed on a real song, into <c>test_output/2597/joined/&lt;style&gt;_*.png</c>: the lead
 /// playing to a Steadicam (from the crowd and through its lens), the operator waiting and walking to a mark, a phrase from the front of
 /// house, each technique, a drop on the screens. The HUD is hidden and a fill light is put on the lead (<c>--fill energy</c>, 0 none), so
-/// these are not the show's own light. <c>--sets lens,walk,phrase,sheet,drop,clip</c> picks; <c>--camperf seconds</c> instead times the
+/// these are not the show's own light. <c>--sets lens,walk,phrase,sheet,drop,clip</c> picks (<c>sight</c>: a check that the program is never
+/// nearly black, <c>--from</c>/<c>--to</c> beats, the whole song by default); <c>--camperf seconds</c> instead times the
 /// frames of the show as it runs (<c>--fx off|full</c>).
 /// </summary>
 public partial class ConcertCamProbe
@@ -102,6 +103,7 @@ public partial class ConcertCamProbe
         if (sets.Contains("sheet")) await SheetSet(cams);
         if (sets.Contains("drop")) await DropSet(cams, eye);
         if (sets.Contains("clip")) await ClipSet(cams);
+        if (sets.Contains("sight")) await SightSet(cams);
         ConcertCameras.ProgramWanted--;
         Finish(null);
     }
@@ -347,4 +349,45 @@ public partial class ConcertCamProbe
         ConcertCameras.ProgramWanted--;
         Finish(null);
     }
+
+    /// <summary>A program picture's mean brightness under this is nearly black (a lens against something).</summary>
+    private const float NearlyBlack = 0.02f;
+
+    /// <summary>
+    /// The program as the director runs it, sampled once a beat over <c>--from</c>..<c>--to</c> (the whole song): outside the Blackout
+    /// sections no picture is nearly black (something right in front of a long lens: a moving head on the deck), and no auto camera
+    /// sees its own body.
+    /// </summary>
+    private async Task SightSet(ConcertCameras cams)
+    {
+        cams.Forced = null;
+        cams.ForcedSnaps = true;
+        double from = CmdArgs.Value("--from")?.ToFloat() ?? 0f, to = CmdArgs.Value("--to")?.ToFloat() ?? Beats;
+        SeekBeat(from);
+        await Wait(3.0);
+        int samples = 0, black = 0;
+        var own = new SortedSet<int>();
+        for (double next = Math.Ceiling(Beat); next < to; next++)
+        {
+            await Until(next);
+            await Drawn();
+            var img = cams.ProgramTexture.GetImage();
+            img.Resize(64, 36, Image.Interpolation.Bilinear);
+            float luma = 0f;
+            for (int y = 0; y < 36; y++)
+                for (int x = 0; x < 64; x++) luma += img.GetPixel(x, y).Luminance;
+            luma /= 64 * 36;
+            for (int i = 0; i < cams.Rigs.Count; i++)
+                if (cams.SeesOwnKit(i)) own.Add(i + 1);
+            if (_show.Desk.Section == ShowSection.Blackout) continue;
+            samples++;
+            if (luma >= NearlyBlack) continue;
+            black++;
+            var r = cams.Rigs[cams.OnAir];
+            GD.Print($"[concertcam] nearly black at beat {Beat:F1}: mean {luma:F3}, fov {r.Fov:F1}, lead {r.Position.DistanceTo(cams.LeadAt):F1} m off, {Lead()}");
+        }
+        Check(samples > 0 && black == 0, $"the program is nearly black in {black} of {samples} samples outside Blackout");
+        Check(own.Count == 0, $"no camera sees its own body ({string.Join(", ", own)})");
+    }
+
 }
