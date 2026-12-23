@@ -95,8 +95,10 @@ public sealed class AircraftTrack
     }
 }
 
-/// <summary>What an aircraft is, told once: its number at the airport, how large it is drawn, and whose it is.</summary>
-public readonly record struct AircraftCard(ushort Number, float Scale, string Type, string Airline, string Callsign);
+/// <summary>What an aircraft is, told once: its number at the airport, the type that flies, whose colours it has, its flight.</summary>
+/// <param name="Type">ICAO designator; <c>AircraftTypes.For</c> says what it is drawn as.</param>
+/// <param name="Airline"><c>AirlineSchemes.CodeOf</c>: empty for one with no colours of its own here.</param>
+public readonly record struct AircraftCard(ushort Number, string Type, string Airline, string Callsign);
 
 /// <summary>The bytes of <c>World/AirTraffic</c> (#2606). Little endian; positions in the site's plane, times on the flights' clock.</summary>
 public static class AircraftWire
@@ -173,7 +175,7 @@ public static class AircraftWire
     {
         var sb = new System.Text.StringBuilder();
         foreach (var c in cards)
-            sb.Append(FormattableString.Invariant($"{c.Number}\t{c.Scale}\t{Plain(c.Type)}\t{Plain(c.Airline)}\t{Plain(c.Callsign)}\n"));
+            sb.Append(FormattableString.Invariant($"{c.Number}\t{Plain(c.Type)}\t{Plain(c.Airline)}\t{Plain(c.Callsign)}\n"));
         return sb.ToString();
         static string Plain(string s) => s.Replace('\t', ' ').Replace('\n', ' ');
     }
@@ -183,9 +185,8 @@ public static class AircraftWire
         var l = new List<AircraftCard>();
         var inv = System.Globalization.CultureInfo.InvariantCulture;
         foreach (string line in text.Split('\n', StringSplitOptions.RemoveEmptyEntries))
-            if (line.Split('\t') is { Length: 5 } c && ushort.TryParse(c[0], System.Globalization.NumberStyles.None, inv, out var n)
-                && float.TryParse(c[1], System.Globalization.NumberStyles.Float, inv, out float scale) && scale is > 0.05f and < 5f)
-                l.Add(new AircraftCard(n, scale, c[2], c[3], c[4]));
+            if (line.Split('\t') is { Length: 4 } c && ushort.TryParse(c[0], System.Globalization.NumberStyles.None, inv, out var n))
+                l.Add(new AircraftCard(n, c[1], c[2], c[3]));
         return l;
     }
 }
