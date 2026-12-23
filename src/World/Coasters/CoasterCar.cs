@@ -64,7 +64,7 @@ public static class CoasterCar
             m.Box(head, new Vector3(0.22f, 0.26f, 0.07f), Shell, lean);
             m.Box(head + lean * new Vector3(0, 0, -0.04f), new Vector3(0.18f, 0.20f, 0.03f), Cushion, lean);
             foreach (float s in new[] { -1f, 1f })
-                m.Box(back + lean * new Vector3(s * 0.18f, 0.34f, 0f), new Vector3(0.14f, 0.03f, 0.10f), Blue, lean);
+                m.Box(back + lean * new Vector3(s * 0.18f, 0.346f, 0f), new Vector3(0.14f, 0.03f, 0.10f), Blue, lean);
             m.Box(head + lean * new Vector3(0, 0.14f, 0f), new Vector3(0.22f, 0.02f, 0.08f), Blue, lean);
         }
         // the chassis and its wheels: on top of the rails, inside them, and under them

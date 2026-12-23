@@ -80,7 +80,7 @@ public static class CoasterMeshBuilder
         {
             m.Box(s.Foot + new Vector3(0, 0.1f, 0), new Vector3(s.Radius * 4.4f, 0.24f, s.Radius * 4.4f), Concrete);
             m.Tube(s.Foot, s.Head, s.Radius, Steel, sides, s.Radius * 0.85f, caps: true);
-            if (s.Head.DistanceSquaredTo(s.Spine) > 0.01f) m.Tube(s.Head, s.Spine, s.Radius * 0.85f, Steel, sides, s.Radius * 0.6f);
+            if (s.Head.DistanceSquaredTo(s.Spine) > 0.01f) m.Tube(s.Head, s.Spine, s.Radius * 0.85f, Steel, sides, Mathf.Min(s.Radius * 0.6f, SpineRadius * 0.7f));   // thinner than the spine it enters, so their faces never lie together
             if (s.Brace is { } brace)
             {
                 m.Box(brace + new Vector3(0, 0.1f, 0), new Vector3(s.Radius * 3.4f, 0.24f, s.Radius * 3.4f), Concrete);
