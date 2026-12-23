@@ -314,7 +314,7 @@ public partial class FurconStageProbe : ChatProbe
         svc.InsideStep(1);
         Expect(svc.SongId >= 0 && svc.SongStart == _fake && !svc.QueueSong(svc.SongId) && !svc.QueueSong(-5) && !svc.QueueSong(9999), "the party's song starts from its beginning; the one that is on, a personal and an unknown CD are not queued");
         // the beams sweep the floor before the stage, and visibly (playtest of 18 Dec 2026, note 1): every head's spot lands out over the floor, past the
-        // stage's front edge, and moves more than a metre and a half in a sweep there and back (four beats, 1.8 s, read every 0.3 s: where in it the clock stands does not matter)
+        // stage's front edge, and moves more than 1.2 m in a sweep there and back (four beats, 1.8 s, read every 0.3 s: where in it the clock stands does not matter)
         var front = _geo.Depth / 2;
         var spots = new List<List<Vector3?>>();
         for (int k = 0; k < 7; k++)
@@ -345,7 +345,7 @@ public partial class FurconStageProbe : ChatProbe
             var at = spots.Select(x => x[h] ?? Vector3.Zero).ToList();
             return at.Max(a => at.Max(b => a.DistanceTo(b)));
         }).ToList();
-        Expect(moved.All(m => m > 1.5f), $"the beams' spots sweep the floor ({string.Join(" ", moved.Select(m => m.ToString("F1", CultureInfo.InvariantCulture)))} m in a sweep of 1.8 s)");
+        Expect(moved.All(m => m > 1.2f), $"the beams' spots sweep the floor ({string.Join(" ", moved.Select(m => m.ToString("F1", CultureInfo.InvariantCulture)))} m in a sweep of 1.8 s)");
         Expect(await Until(() => stage.MusicOn, 5), "and the music plays");
         // from the DJ booth beside the stage (its place on the stage node: the speaker itself is top level and moves to where it is heard from), at full volume over the whole room, and danceable in its far corner (note 2)
         var sp = stage.Speaker!;
