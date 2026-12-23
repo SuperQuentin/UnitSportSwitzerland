@@ -156,8 +156,6 @@ public partial class AirTraffic
         {
             if (f.Host is not { } h) continue;
             if (look) Watch(f, h);
-            // on game time (a check under --fixed-fps) the frames outrun the worker: they wait for it
-            if (GameClock.Fixed && h.Running is { IsCompleted: false } late && now > h.Until - 0.5) Task.WaitAny(late);
             if (h.Running is { IsCompleted: true } done)
             {
                 h.Running = null;
@@ -233,7 +231,10 @@ public partial class AirTraffic
         var wind = AirLift.WindOf(AirLiftField.Terrain.DayAt(ClockSync.ServerNow));
         h.Wind = (wind.FromBearingDeg, wind.Speed);
         bool fresh = h.Traffic == null || to < h.Until - 5 || to > h.Until + 60;
-        h.Running = Task.Run(() => Run(h, book, to, fresh, obstacles, eyes));
+        h.Running = new Task<Work>(() => Run(h, book, to, fresh, obstacles, eyes));
+        // on game time (a check under --fixed-fps) the frames outrun a worker, and waiting for one can wait for ever: done here
+        if (GameClock.Fixed) h.Running.RunSynchronously(TaskScheduler.Default);
+        else h.Running.Start(TaskScheduler.Default);
     }
 
     /// <summary>On a worker, one at a time for an airport: the controller up to <paramref name="to"/>, and what changed.</summary>

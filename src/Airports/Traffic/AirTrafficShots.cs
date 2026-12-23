@@ -27,7 +27,7 @@ public partial class AirTrafficShots : Node
         new("rollout", s => !Up(s) && (s.Look & TrafficLook.Reverse) != 0, (50, 40, 5), 50, 0.8f),
         new("taxi", s => !Up(s) && Along(s) is > 4 and < 12 && (s.Look & TrafficLook.Engines) != 0, (42, 26, 6), 55),
         new("stand", s => (s.Look & TrafficLook.FrontDoor) != 0, (34, 34, 9), 60, 3f),
-        new("gate", s => (s.Look & TrafficLook.DoorsOpen) != 0 && (s.Look & TrafficLook.FrontDoor) == 0, (30, 40, 14), 60, 3f),
+        new("gate", s => (s.Look & TrafficLook.DoorsOpen) != 0 && (s.Look & TrafficLook.FrontDoor) == 0, (-24, 46, 15), 58, 3f),
         new("pushback", s => Along(s) < -0.8f, (34, 32, 7), 58, 2f),
         new("takeoff", s => Up(s) && s.Vz > 2 && s.H is > 3 and < 40, (75, 40, 4), 50, 0.7f),
     ];
@@ -41,6 +41,7 @@ public partial class AirTrafficShots : Node
     private double _since, _wait, _pressed;
     private bool _writing, _apron;
     private int _written;
+    private ulong _told;
 
     public AirTrafficShots(Func<FootPlayer?> local)
     {
@@ -68,6 +69,11 @@ public partial class AirTrafficShots : Node
         if (_field == null) { if (_wait > 200) End(false); return; }
         air.Eye = () => _on != null ? air.OriginNow?.ToGlobal(_camera.GlobalPosition) : null;
         double now = AirTraffic.Clock;
+        if (Time.GetTicksMsec() > _told + 30_000)
+        {
+            _told = Time.GetTicksMsec();
+            GD.Print(FormattableString.Invariant($"[airtrafficshots] {AirTraffic.At(now):HH:mm:ss} x{SimClock.Scale:0.#}, {_view?.Name ?? "looking"}: {string.Join(", ", _field.Craft.Values.Where(c => c.Track.Any).Select(c => $"{c.Card.Callsign} {c.Track.At(now).Speed:0} m/s {c.Track.At(now).H:0} m"))}"));
+        }
         if (_view == null)
         {
             if (_wait > 900 || _views.Count == 0) { if (!_apron) Apron(air); else End(_views.Count <= 2); return; }
@@ -117,7 +123,8 @@ public partial class AirTrafficShots : Node
     private async void Write(string name, AirTraffic.Craft? c)
     {
         _writing = true;
-        await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+        foreach (var layer in GetTree().Root.FindChildren("*", nameof(CanvasLayer), true, false).OfType<CanvasLayer>()) layer.Visible = false;
+        for (int i = 0; i < 2; i++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
         string path = $"{_dir}/{name}.png";
         GetViewport().GetTexture().GetImage().SavePng(path);
         _written++;
