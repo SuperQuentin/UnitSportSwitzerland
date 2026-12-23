@@ -581,6 +581,39 @@ public static partial class HumanMeshBuilder
                 }
         }
 
+        // ---- luggage (#2609): a case beside the walker, a trolley ahead of them, over the stride and standing
+        foreach (var kind in new[] { GripId.Case, GripId.Cart })
+            foreach (bool smooth in new[] { true, false })
+                foreach (var build in Enum.GetValues<BodyBuild>())
+                {
+                    string name = $"{(kind == GripId.Case ? "case" : "trolley")}, {(smooth ? "cartoon" : "ps1")} {build}";
+                    if (only != null && !name.Contains(only, StringComparison.OrdinalIgnoreCase)) continue;
+                    var g = GripSkinOf(name, new FigureLook(palette.With(new Appearance(build, 1, 0, 2, HairStyle.Short, 2)), Grip: kind) { Smooth = smooth });
+                    mislabelled += g.Mislabelled;
+                    var luggage = new GripGroup { Name = name };
+                    groups.Add(luggage);
+                    var mesh = LuggageModel.Mesh(kind == GripId.Case ? LuggageKind.Case : LuggageKind.Cart);
+                    foreach (var (speed, phase) in new[] { (0f, 0f), (1.1f, 0.05f), (1.1f, 0.3f), (1.35f, 0.2f), (1.35f, 0.55f), (1.35f, 0.8f), (1.7f, 0.1f), (1.7f, 0.6f) })
+                    {
+                        var rig = LuggageRig(speed, phase, kind == GripId.Cart, out var at);
+                        // (the working part: the case itself, the trolley below its uprights)
+                        var obj = ObjectAt(mesh, at, c => c.Y < 0.72f);
+                        var posed = PoseGripSkin(g, rig);
+                        for (int hand = 0; hand < (kind == GripId.Cart ? 2 : 1); hand++)
+                        {
+                            var r = MeasureHand(g, posed, hand, obj);
+                            var bad = Broken(r);
+                            var body = BodyGrid(g, posed);
+                            float clear = float.MaxValue;
+                            foreach (var v in obj.V) clear = Mathf.Min(clear, SignedClear(body, g.Orient, v));
+                            for (int t = 0; t < g.ForearmTris.Length; t += 4) clear = Mathf.Min(clear, SignedClear(body, g.Orient, posed[g.Tri[g.ForearmTris[t]]]));
+                            luggage.BodyClear = Mathf.Min(luggage.BodyClear, clear);
+                            if (clear < GripBodyClear) bad.Add("through the body");
+                            luggage.Add(r, bad, $"{speed:F2} m/s at {phase:F2}, hand {hand}");
+                        }
+                    }
+                }
+
         // ---- every other held item, in its idle pose
         var items = new List<(string Name, GripResult Result, List<string> Bad)>();
         {

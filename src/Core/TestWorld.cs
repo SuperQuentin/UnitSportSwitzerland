@@ -98,6 +98,7 @@ public partial class TestWorld : Node3D
             : Avatar.FigureLampCheck.Requested ? new Avatar.FigureLampCheck()
             : CreativeCheck.Requested ? new CreativeCheck()
             : Airports.Terminal.TerminalWalkCheck.Requested ? new Airports.Terminal.TerminalWalkCheck()
+            : Airports.People.TerminalPeopleCheck.Requested ? new Airports.People.TerminalPeopleCheck()
             : Concert.ConcertWalkCheck.Requested ? new Concert.ConcertWalkCheck()
             : null;
         if (probe == null)

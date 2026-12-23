@@ -2336,6 +2336,14 @@ In a window, Cartoon, `--date 2027-07-15 --time 13`, the test region's Ontario z
 - [ ] Drive toward the lights in it → it becomes the left-turn pocket with no hatched lead-in and no jog in the kerbs; a left arrow in the pocket
 - [ ] Watch traffic at ON-J34 with `--traffic 150` → cars turning left wait in the pocket and turn; nobody drives through along the centre lane mid-block
 
+## Airport passengers and staff (PR [#2627](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2627), [#2609](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2609))
+
+In Geneva's or Zurich's terminal, in the morning by the sun; checked in still pictures and headless only.
+- [ ] Walk through a check-in queue, security and a lounge → people step round you, nobody pops in or out near you, figures do not visibly change as you come within 15 m
+- [ ] Follow one passenger from the door to the gate → the walk is smooth, the case stays in the hand, turns and stops look natural
+- [ ] Watch a belt after a landing → bags come round, people step up, take theirs and leave with it
+- [ ] In VR, stand next to somebody walking with a case or a trolley → the hands hold the handle, the size is right
+
 ## Airport terminals (PR [#2591](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2591), [#2579](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2579))
 
 A two-storey terminal (Geneva), by day; checked headless with a walked capsule and in still pictures only.

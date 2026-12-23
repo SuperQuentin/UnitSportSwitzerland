@@ -6,7 +6,11 @@ namespace UnitSport.Airports.People;
 public enum CrowdPropKind : byte { Case, Tray }
 
 /// <summary>Luggage on its own way: on a scale, through the X-ray, round a belt.</summary>
-public sealed record CrowdProp(CrowdPropKind Kind, CrowdTrack Track);
+public sealed record CrowdProp(CrowdPropKind Kind, CrowdTrack Track)
+{
+    /// <summary>A cabin case, not a checked one.</summary>
+    public bool Small { get; init; }
+}
 
 public enum CrowdRole : byte { Departs, Arrives, Staff }
 
@@ -827,7 +831,7 @@ public sealed class CrowdPlan
             public CrowdTrack Done => new() { Id = id, Keys = [.. _k] };
         }
 
-        private void Add(CrowdPropKind kind, Track t) { if (t.T > _from) _props.Add(new CrowdProp(kind, t.Done)); }
+        private void Add(CrowdPropKind kind, Track t, bool small = false) { if (t.T > _from) _props.Add(new CrowdProp(kind, t.Done) { Small = small }); }
 
         /// <summary>A checked bag: on the scale, back over the belt behind it and away along the row.</summary>
         private void OnScale(Person p, CrowdServer s, int from, int to)
@@ -864,7 +868,7 @@ public sealed class CrowdPlan
                 t.Put(from + 3500 + k * 1200, a.Frame.Out(new Vector2(x, z0 - off * 0.5f)), y, a.Yaw);
                 t.Put(from + 12500 + k * 1200, a.Frame.Out(new Vector2(x, z1 - off)), y, a.Yaw);
                 t.Put(to - (k == 1 ? 900 : 0), a.Frame.Out(new Vector2(x, z1 - off)), y, a.Yaw);
-                Add(k == 0 ? CrowdPropKind.Tray : CrowdPropKind.Case, t);
+                Add(k == 0 ? CrowdPropKind.Tray : CrowdPropKind.Case, t, small: k == 1);
             }
         }
 

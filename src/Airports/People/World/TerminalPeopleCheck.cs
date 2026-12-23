@@ -1,0 +1,266 @@
+using System.Diagnostics;
+using System.Globalization;
+using Godot;
+using UnitSport.Airports.Flights;
+using UnitSport.Airports.Terminal;
+using UnitSport.Core;
+
+namespace UnitSport.Airports.People;
+
+/// <summary>
+/// <c>--airportpeople [outline.txt]</c> (#2609, <c>--world flat</c>): a terminal of one of the real outlines with its people, at the
+/// fullest moments of a morning: a queue at the desks, at security, a lounge before boarding, a belt. Everybody shown has to stand on
+/// open floor in a section that is drawn, the numbers must keep their caps, the same hours worked out again give the same crowd.
+/// <c>--airportpeopleshots DIR</c>: pictures instead; <c>--airportpeopleperf</c>: what they add to a frame, in turns with and
+/// without. Prints a RESULT line.
+/// </summary>
+public partial class TerminalPeopleCheck : Node3D
+{
+    public static bool Requested => CmdArgs.Has("--airportpeople") || CmdArgs.Has("--airportpeopleshots") || CmdArgs.Has("--airportpeopleperf");
+
+    private sealed record Place(string Name, int Level, Vector2 At, float Radius, Func<CrowdPose, bool> Counts)
+    {
+        public int Most = -1, T;
+        public Vector2 Middle;
+        public Vector3 From, To;
+    }
+
+    private TerminalPlan _plan = null!;
+    private TerminalBuilding _building = null!;
+    private TerminalPeople _people = null!;
+    private Camera3D _camera = null!;
+    private DateTime _day;
+    private int _failures;
+
+    private static void Say(string s) => GD.Print("[airportpeople] " + s);
+    private void Expect(bool ok, string what) { if (!ok) _failures++; Say($"{(ok ? "ok  " : "FAIL")} {what}"); }
+    private async Task Frames(int n) { for (int i = 0; i < n; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); }
+
+    public override async void _Ready()
+    {
+        string what = CmdArgs.Value("--airportpeople", notFlag: true) ?? "tests/UnitSportSwitzerland.Tests/fixtures/airports/yxu.txt";
+        var input = TerminalSamples.Read(ProjectSettings.GlobalizePath("res://" + what));
+        if (TerminalPlanner.Plan(input, out string why) is not { } plan) { Expect(false, $"no plan: {why}"); Done(); return; }
+        _plan = plan;
+        AirportFlights.Create(this, server: false);
+        string file = Path.GetFileNameWithoutExtension(what);
+        string code = file.StartsWith("gva", StringComparison.Ordinal) ? "GVA" : file.StartsWith("zrh", StringComparison.Ordinal) ? "ZRH" : "YXU";
+        var airport = AirportFlights.Airports.First(a => a.Iata == code);
+        AirportFlights.SetSite(airport, code == "YXU" ? "America/Toronto" : "Europe/Zurich", FacilitiesOf(plan));
+        var (shape, shell) = TerminalBuilding.Prepare(plan);
+        _building = TerminalBuilding.Create(shape, shell);
+        _building.Position = new Vector3(0, 0.03f, 0);
+        AddChild(_building);
+        AddChild(_camera = new Camera3D { Fov = 65, Far = 4000, Current = true });
+        _camera.GlobalPosition = At3(0, (plan.Outline.Min + plan.Outline.Max) / 2, 2);
+        _people = TerminalPeople.Create(_building, code, airport.Lon);
+        // seven to nine in the morning, by the sun
+        (_day, _) = CrowdPlan.When(AirportFlights.Now, airport.Lon);
+        const int hour = 60 * CrowdFlight.Minute;
+        _people.At = _day.AddMilliseconds(4 * hour + CrowdFlight.Minute);
+        _building.AddChild(_people);
+        for (int i = 0; i < 20000 && !_people.Ready; i++) await Frames(1);
+        Expect(_people.Ready, $"the crowd is worked out: {_people.Crowd?.People.Length} people of two hours, still poses made");
+        if (!_people.Ready) { Done(); return; }
+        var places = Places();
+        Scan(places, 4 * hour + 2 * CrowdFlight.Minute, 6 * hour - 2 * CrowdFlight.Minute);
+        if (CmdArgs.Value("--airportpeopleshots", notFlag: true) is { } dir) await Shots(places, dir);
+        else if (CmdArgs.Has("--airportpeopleperf")) await Measure(places);
+        else await Check(places);
+        Done();
+    }
+
+    private void Done()
+    {
+        Say($"RESULT: {(_failures == 0 ? "ok" : $"FAILED ({_failures})")}");
+        GetTree().Quit(_failures == 0 ? 0 : 1);
+    }
+
+    /// <summary>What an airport of this one terminal has, for a check's flights.</summary>
+    private static AirportFacilities FacilitiesOf(TerminalPlan plan) => new(
+        [.. plan.Gates.Select(g => new StandSpot(g.Stand, g.Seats > 200 ? StandSize.E : StandSize.C, g.Contact, plan.Key, [g.Ref]))],
+        [.. plan.Gates.Select(g => new GateSpot(g.Ref, plan.Key, null, !g.Contact))],
+        Math.Max(8, plan.Of(AnchorKind.Desk).Count() + plan.Of(AnchorKind.BagDrop).Count()), Math.Max(1, plan.Of(AnchorKind.Belt).Count()), 3000);
+
+    private Vector3 At3(int level, Vector2 p, float up) => _building.ToGlobal(new Vector3(p.X, _plan.Levels[level].Y + up, p.Y));
+
+    // ---- the fullest moments ---------------------------------------------------------------------------------------------------------
+
+    private List<Place> Places()
+    {
+        var p = _people.Places!;
+        var l = new List<Place>();
+        static bool Waits(CrowdPose c) => c.Act is CrowdAct.Queue or CrowdAct.Busy;
+        foreach (var line in p.Lines.Where(l => l.Slots.Length > 0))
+            if (line.Servers[0].Kind is ServerKind.Desk or ServerKind.Lane)
+                l.Add(new Place(line.Servers[0].Kind == ServerKind.Desk ? "checkin" : "security", line.Level, line.Slots[Math.Min(3, line.Slots.Length - 1)].At, 8, Waits));
+        foreach (var g in p.Gates.Where(g => g.Waits.Length > 0))
+            l.Add(new Place("gate", g.Waits[0].Level, g.Waits[Math.Min(6, g.Waits.Length - 1)].At, 12, c => c.Act is CrowdAct.Sit or CrowdAct.Queue));
+        foreach (var b in p.Belts) l.Add(new Place("belt", b.Anchor.Level, b.Anchor.At, 12, c => c.Act is CrowdAct.Stand or CrowdAct.Busy));
+        return l;
+    }
+
+    private void Scan(List<Place> all, int from, int to)
+    {
+        var people = _people.Crowd!.People.Where(p => p.Role != CrowdRole.Staff).ToList();
+        for (int t = from; t < to; t += 2 * CrowdFlight.Minute)
+        {
+            var now = new List<CrowdPose>();
+            foreach (var p in people) { int h = 0; if (p.Track.At(t, ref h, out var c)) now.Add(c); }
+            foreach (var place in all)
+            {
+                float y = _plan.Levels[place.Level].Y;
+                int n = 0;
+                var sum = Vector2.Zero;
+                foreach (var c in now)
+                    if (place.Counts(c) && Math.Abs(c.At.Y - y) < 1 && new Vector2(c.At.X, c.At.Z) is var at && at.DistanceTo(place.At) < place.Radius) { n++; sum += at; }
+                if (n > place.Most) (place.Most, place.T, place.Middle) = (n, t, n > 0 ? sum / n : place.At);
+            }
+        }
+        // the fullest of each kind
+        foreach (var kind in all.GroupBy(p => p.Name).ToList())
+        {
+            var best = kind.MaxBy(p => p.Most)!;
+            all.RemoveAll(p => p.Name == kind.Key && p != best);
+            Say($"     {best.Name}: {best.Most} people at {_day.AddMilliseconds(best.T):HH:mm} UTC");
+        }
+    }
+
+    /// <summary>A place to look from: open floor a few metres off with nothing between, seen over the heads.</summary>
+    private async Task View(Place p, float far, float eye)
+    {
+        _people.At = _day.AddMilliseconds(p.T);
+        var walk = _people.Places!.Walk;
+        _camera.GlobalPosition = At3(p.Level, p.Middle, eye);
+        for (int i = 0; i < 4000 && !_building.Ready(_building.ToLocal(_camera.GlobalPosition), 60); i++) await Frames(1);
+        await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
+        var space = GetWorld3D().DirectSpaceState;
+        var to = At3(p.Level, p.Middle, 0.9f);
+        float best = -1;
+        for (float d = far; d > 3 && best < 0; d -= 1)
+            for (int k = 0; k < 24; k++)
+            {
+                var at = p.Middle + Vector2.Right.Rotated(k * MathF.Tau / 24) * d;
+                if (!walk.Free(p.Level, at)) continue;
+                var from = At3(p.Level, at, eye);
+                if (space.IntersectRay(PhysicsRayQueryParameters3D.Create(from, to with { Y = from.Y - 0.5f })).Count > 0) continue;
+                // the light and the depth of a hall behind them
+                var behind = space.IntersectRay(PhysicsRayQueryParameters3D.Create(from, from + (to - from) with { Y = 0 } * 6));
+                float room = behind.Count > 0 ? from.DistanceTo(behind["position"].AsVector3()) : 80;
+                if (room > best) (best, p.From, p.To) = (room, from, to);
+            }
+        if (best < 0) (p.From, p.To) = (At3(p.Level, p.Middle, eye + 2), to);
+        _camera.LookAtFromPosition(p.From, p.To);
+        for (int i = 0; i < 4000 && !_building.Ready(_building.ToLocal(p.From), 90); i++) await Frames(1);
+    }
+
+    /// <summary>The clock of the crowd let run from a place's moment, for so many seconds of it.</summary>
+    private async Task Run(Place p, double seconds, Action? each = null)
+    {
+        double from = GameClock.Now;
+        while (GameClock.Now - from < seconds)
+        {
+            _people.At = _day.AddMilliseconds(p.T).AddSeconds(GameClock.Now - from);
+            await Frames(1);
+            each?.Invoke();
+        }
+    }
+
+    // ---- what is checked ---------------------------------------------------------------------------------------------------------------
+
+    private async Task Check(List<Place> places)
+    {
+        foreach (var p in places)
+        {
+            await View(p, 9, 2.1f);
+            await Run(p, 3);
+            int most = 0, figures = 0, things = 0, bad = 0;
+            _people.WorstMs = 0;
+            double sum = 0;
+            int frames = 0;
+            await Run(p, 6, () =>
+            {
+                (most, figures, things) = (Math.Max(most, _people.People), Math.Max(figures, _people.Skinned), Math.Max(things, _people.Things));
+                bad += _people.Astray();
+                sum += _people.StepMs;
+                frames++;
+            });
+            Expect(most > 0 && most <= TerminalPeople.Cap && figures > 0 && figures <= 24 && bad == 0,
+                string.Create(CultureInfo.InvariantCulture, $"{p.Name}: {most} shown, {figures} figures, {things} bags and trays, {bad} astray; {sum / Math.Max(1, frames):F2} ms a frame here, {_people.WorstMs:F2} at worst"));
+        }
+        // the same hours again, from nothing
+        ulong first = _people.Crowd!.Fingerprint();
+        var again = TerminalPeople.Create(_building, _people.Code, _people.Longitude);
+        again.At = _day.AddMilliseconds(places[0].T);
+        _people.QueueFree();
+        _building.AddChild(again);
+        for (int i = 0; i < 20000 && !again.Ready; i++) await Frames(1);
+        Expect(again.Ready && again.Crowd!.Fingerprint() == first, $"the same crowd worked out again: {first:x16}");
+        _people = again;
+    }
+
+    // ---- pictures and cost ---------------------------------------------------------------------------------------------------------------
+
+    private async Task Shots(List<Place> places, string dir)
+    {
+        Directory.CreateDirectory(dir);
+        foreach (var p in places)
+            foreach (var (name, far, eye) in new[] { ("", 9f, 2.3f), ("-near", 4.5f, 1.65f) })
+            {
+                await View(p, far, eye);
+                await Run(p, 3);
+                GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, $"{_plan.Key}-{p.Name}{name}.png"));
+                Say($"{p.Name}{name}: {_people.People} people, {_people.Skinned} figures, {_people.Things} bags");
+            }
+    }
+
+    private async Task Measure(List<Place> places)
+    {
+        DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled);
+        Engine.MaxFps = 0;
+        var view = GetViewport().GetViewportRid();
+        RenderingServer.ViewportSetMeasureRenderTime(view, true);
+        var clock = Stopwatch.StartNew();
+        double worst = 0;
+        foreach (var p in places)
+        {
+            await View(p, 9, 2.1f);
+            await Run(p, 3);
+            var (cpu, gpu) = (new List<double>(), new List<double>());
+            double draws = 0, step = 0;
+            int steps = 0, people = 0, figures = 0;
+            double started = GameClock.Now;
+            _people.WorstMs = 0;
+            async Task<(double, double, double)> Turn(bool on)
+            {
+                _people.Visible = on;
+                _people.ProcessMode = on ? ProcessModeEnum.Inherit : ProcessModeEnum.Disabled;
+                await Frames(4);
+                var (f, g) = (new List<double>(), new List<double>());
+                for (int i = 0; i < 24; i++)
+                {
+                    _people.At = _day.AddMilliseconds(p.T).AddSeconds(GameClock.Now - started);
+                    clock.Restart();
+                    await Frames(1);
+                    f.Add(clock.Elapsed.TotalMilliseconds);
+                    g.Add(RenderingServer.ViewportGetMeasuredRenderTimeGpu(view));
+                    if (on) { step += _people.StepMs; steps++; people = Math.Max(people, _people.People); figures = Math.Max(figures, _people.Skinned); }
+                }
+                f.Sort(); g.Sort();
+                return (f[12], g[12], Performance.GetMonitor(Performance.Monitor.RenderTotalDrawCallsInFrame));
+            }
+            for (int k = 0; k < 16; k++)
+            {
+                var a = await Turn(true);
+                var b = await Turn(false);
+                cpu.Add(a.Item1 - b.Item1); gpu.Add(a.Item2 - b.Item2); draws = a.Item3 - b.Item3;
+            }
+            _people.Visible = true;
+            _people.ProcessMode = ProcessModeEnum.Inherit;
+            cpu.Sort(); gpu.Sort();
+            worst = Math.Max(worst, cpu[8]);
+            Say(string.Create(CultureInfo.InvariantCulture, $"{p.Name,-10} {people} people, {figures} figures: frame {cpu[8]:+0.00;-0.00} ms, GPU {gpu[8]:+0.00;-0.00} ms, {draws:+0;-0} draws; own step {step / Math.Max(1, steps):F2} ms, {_people.WorstMs:F2} at worst"));
+        }
+        Expect(worst < 3, string.Create(CultureInfo.InvariantCulture, $"the people add at most {worst:F2} ms a frame ({GameSettings.Current.EffectiveDetail})"));
+    }
+}
