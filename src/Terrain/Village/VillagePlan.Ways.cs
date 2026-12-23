@@ -77,31 +77,38 @@ public static partial class VillagePlan
         /// </summary>
         private bool Forecourt(EdgeDoor d, Vector2 o, bool asphalt, RoadReach ways)
         {
+            if (ForecourtItem(d, o, asphalt, ways) is not { } f) return false;
+            items.Add(f);
+            return true;
+        }
+
+        /// <summary><see cref="Forecourt"/>'s piece, not laid yet (a door way lays it only with its path), or null where none fits.</summary>
+        private DressItem? ForecourtItem(EdgeDoor d, Vector2 o, bool asphalt, RoadReach ways)
+        {
             var along = new Vector2(-o.Y, o.X);
             float hw = ForecourtWidth * 0.5f;
             Span<Vector2> corners = [d.At + along * hw + o * 0.05f, d.At - along * hw + o * 0.05f,
                 d.At + along * hw + o * ForecourtDepth, d.At - along * hw + o * ForecourtDepth];
             foreach (var c in corners)
             {
-                if (c.X < 0.5f || c.Y < 0.5f || c.X > ChunkFormat.TileSizeM - 0.5f || c.Y > ChunkFormat.TileSizeM - 0.5f) return false;
-                if (float.IsNaN(G(c))) return false;
+                if (c.X < 0.5f || c.Y < 0.5f || c.X > ChunkFormat.TileSizeM - 0.5f || c.Y > ChunkFormat.TileSizeM - 0.5f) return null;
+                if (float.IsNaN(G(c))) return null;
             }
             // its outer half off every building (its own wall included: an L's wing in front of the door) and off the street
             for (int k = 0; k < 5; k++)
             {
                 var p = d.At + o * (ForecourtDepth * 0.5f + 0.1f) + along * (hw * (k - 2) / 2f);
                 var q = d.At + o * ForecourtDepth + along * (hw * (k - 2) / 2f);
-                if (OnFootprint(p) || OnFootprint(q) || ways.Edge(q, carriageway: true) < 0.1f) return false;
+                if (OnFootprint(p) || OnFootprint(q) || ways.Edge(q, carriageway: true) < 0.1f) return null;
             }
             // the cross-fall, wall to street, at either end: a forecourt is level across, like a drive (no wedge on a bank)
             float fallA = MathF.Abs(G(corners[0]) - G(corners[2])), fallB = MathF.Abs(G(corners[1]) - G(corners[3]));
-            if (MathF.Max(fallA, fallB) > ForecourtFall) return false;
+            if (MathF.Max(fallA, fallB) > ForecourtFall) return null;
             float y0 = (G(corners[1]) + G(corners[3])) * 0.5f, y1 = (G(corners[0]) + G(corners[2])) * 0.5f;
             // its +X runs along the facade (from -along to +along), its width out from the wall
             var c0 = d.At + o * (ForecourtDepth * 0.5f + 0.05f);
-            items.Add(new DressItem(DressKind.Drive, c0, (y0 + y1) * 0.5f, YawOf(new Vector2(-along.Y, along.X)), ForecourtWidth,
-                DriveVariant(ForecourtDepth, y1 - y0, asphalt) | DriveOver, d.Building));
-            return true;
+            return new DressItem(DressKind.Drive, c0, (y0 + y1) * 0.5f, YawOf(new Vector2(-along.Y, along.X)), ForecourtWidth,
+                DriveVariant(ForecourtDepth, y1 - y0, asphalt) | DriveOver, d.Building);
         }
 
         /// <summary>
@@ -125,22 +132,25 @@ public static partial class VillagePlan
                 if (town && Grade(d.At + o * 2f) <= VillageGround.BankSlope) continue;
                 bool asphalt = U(d.Building, SaltDrive) < 0.3f;
                 float start = WayStart;
-                bool court = !town && d.Main && Edged(d.Building) && Forecourt(d, o, asphalt, ways);
+                // the forecourt is laid only with its way: never an apron leading nowhere
+                var forecourt = !town && d.Main && Edged(d.Building) ? ForecourtItem(d, o, asphalt, ways) : null;
+                bool court = forecourt != null;
                 if (court) start = ForecourtDepth - ForecourtOverlap;
+                void Served() { _served.Add(di); if (forecourt is { } f) items.Add(f); }
                 var from = d.At + o * start;
                 // at the street already (a door on the pavement): nothing to lay
-                if (ways.Edge(from, carriageway: true) < 0.3f) { _served.Add(di); continue; }
+                if (ways.Edge(from, carriageway: true) < 0.3f) { Served(); continue; }
                 // straight out from the door where that reaches a street or a footpath (square to the facade and its forecourt);
                 // else to the nearest edge, leaving the door square first (a landing) when that edge lies off to the side
                 if (Straight(from, o, ways) is { } reach && WayClear_(from, o, reach, gaps))
                 {
                     Leg(d, from, o, reach, asphalt, false, gaps);
-                    _served.Add(di);
+                    Served();
                     continue;
                 }
                 if (ways.Nearest(from) is not { } to) continue;
                 float len = from.DistanceTo(to);
-                if (len < 0.5f) { _served.Add(di); continue; }
+                if (len < 0.5f) { Served(); continue; }
                 if (len > WayMax) continue;
                 var dir = (to - from) / len;
                 // a path does not turn back into its own house
@@ -156,12 +166,12 @@ public static partial class VillagePlan
                     if (dir2.Dot(o) < -0.2f || !WayClear_(land, dir2, len2, gaps)) continue;
                     Leg(d, from, o, Landing + PathWidth * 0.5f, asphalt, true, gaps);
                     if (len2 >= 0.5f) Leg(d, land, dir2, len2, asphalt, false, gaps);
-                    _served.Add(di);
+                    Served();
                     continue;
                 }
                 if (!WayClear_(from, dir, len, gaps)) continue;
                 Leg(d, from, dir, len, asphalt, false, gaps);
-                _served.Add(di);
+                Served();
             }
         }
 

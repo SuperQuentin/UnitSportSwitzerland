@@ -38,8 +38,14 @@ public static class VillageBuilder
         // one mesh per cell, so each is drawn by its own distance (a whole tile's box middle is up to 700 m off a piece)
         var cells = new VillagePieces.Geo[Cells * Cells];
         var faces = new VillagePieces.Geo { Mesh = false, Collision = collision };
-        // paths, forecourts and door steps are drawn on the ground (#2570); their collision does not read it (the ground is the floor)
-        float Ground(Vector2 p) { var (e, n) = id.Global(p.X, p.Y); return (float)grid.SampleMeshHeight(e, n); }
+        // paths, forecourts and door steps are drawn on the ground as it is drawn (#2570: the tile's heights with the road blend at
+        // the mesh's clearance, lower than the walked ground beside a street); their collision does not read it
+        Func<Vector2, float>? Ground = null;
+        if (mesh && DoorWays)
+        {
+            var drawn = new FloorLift.Walk(grid, roads != null ? TerrainMeshBuilder.ComputeRoadBlend(roads) : null, TerrainMeshBuilder.VisualBlendClearance);
+            Ground = p => drawn.Sample(p.X, p.Y);
+        }
         foreach (var it in items)
         {
             int cx = Math.Clamp((int)(it.At.X / CellM), 0, Cells - 1), cz = Math.Clamp((int)(it.At.Y / CellM), 0, Cells - 1);

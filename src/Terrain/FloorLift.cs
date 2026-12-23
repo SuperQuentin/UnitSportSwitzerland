@@ -80,12 +80,16 @@ public static class FloorLift
         private readonly ChunkGrid _grid;
         private readonly TerrainMeshBuilder.RoadBlend? _blend;
         private readonly int[] _cells, _index;
+        private readonly double _clearance;
         public int Size { get; }
 
-        public Walk(ChunkGrid grid, TerrainMeshBuilder.RoadBlend? blend)
+        /// <param name="clearance">0: the walked ground (the collision floor); <see cref="TerrainMeshBuilder.VisualBlendClearance"/>:
+        /// the drawn ground, which village paths are laid on (#2570).</param>
+        public Walk(ChunkGrid grid, TerrainMeshBuilder.RoadBlend? blend, double clearance = 0)
         {
             _grid = grid;
             _blend = blend;
+            _clearance = clearance;
             Size = grid.Size;
             int n = blend?.Cells.Length ?? 0;
             _cells = n > 0 ? (int[])blend!.Cells.Clone() : [];
@@ -99,7 +103,8 @@ public static class FloorLift
         {
             float h = (float)_grid.HeightMetersAt(c, r);
             int k = _cells.Length > 0 ? Array.BinarySearch(_cells, r * Size + c) : -1;
-            return k < 0 ? h : TerrainMeshBuilder.WalkHeight(h, _blend!, _index[k]);
+            return k < 0 ? h : _clearance == 0 ? TerrainMeshBuilder.WalkHeight(h, _blend!, _index[k])
+                : TerrainMeshBuilder.ClearedHeight(h, _blend!, _index[k], _clearance);
         }
 
         /// <summary>Bilinear between the four vertices round (x, z), tile-local metres; NaN off the tile.</summary>
