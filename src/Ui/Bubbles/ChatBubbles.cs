@@ -45,6 +45,12 @@ public partial class ChatBubbles : CanvasLayer
     {
         public long Peer;
         public FootPlayer? Body;
+        /// <summary>An NPC's bubble (#2345): its figure and how far over its origin the head is; Peer is 0.</summary>
+        public string? Npc;
+        public Node3D? Anchor;
+        public float Lift;
+        public bool Alive => Body != null ? IsInstanceValid(Body) : Anchor != null && IsInstanceValid(Anchor);
+        public Vector3 Head => Body != null ? Body.HeadTop : Anchor!.GlobalPosition + Vector3.Up * Lift;
         public BubbleShape Shape;
         public double Born, Seconds;
         public SpeechBubble View = null!;
@@ -64,8 +70,14 @@ public partial class ChatBubbles : CanvasLayer
         _speaker = speaker;
     }
 
+    public static ChatBubbles? Instance { get; private set; }
+
+    /// <summary>Bubbles up now (checks).</summary>
+    public int Showing => _entries.Count;
+
     public override void _Ready()
     {
+        Instance = this;
         _chat.Spoken += OnSpoken;
         if (CheckRequested)
         {
@@ -117,17 +129,36 @@ public partial class ChatBubbles : CanvasLayer
         tree.Quit(problems.Count == 0 ? 0 : 1);
     }
 
-    public override void _ExitTree() => _chat.Spoken -= OnSpoken;
+    public override void _ExitTree()
+    {
+        _chat.Spoken -= OnSpoken;
+        if (Instance == this) Instance = null;
+    }
 
     private void OnSpoken(long peer, string text)
     {
         if (!GameSettings.Current.ChatBubbles || text.Length == 0) return;
         if (_speaker(peer) is not { } body) return;
-        var e = _entries.Find(x => x.Peer == peer);
+        Show(peer, null, body, null, 0, text);
+    }
+
+    /// <summary>
+    /// An NPC says a line (#2345, docs/notes/npc/conversations.md): the same bubble over its figure's head. The text is plain:
+    /// <see cref="SpeechBubble"/> draws letters and never reads markup.
+    /// </summary>
+    public void SaidByNpc(string npcId, Node3D anchor, float lift, string text)
+    {
+        if (!GameSettings.Current.ChatBubbles || text.Length == 0) return;
+        Show(0, npcId, null, anchor, lift, text);
+    }
+
+    private void Show(long peer, string? npc, FootPlayer? body, Node3D? anchor, float lift, string text)
+    {
+        var e = _entries.Find(x => x.Peer == peer && x.Npc == npc);
         if (e == null)
         {
             if (_entries.Count >= Max) Drop(_entries[0]);
-            e = new Entry { Peer = peer, View = new SpeechBubble { Visible = false } };
+            e = new Entry { Peer = peer, Npc = npc, View = new SpeechBubble { Visible = false } };
             _entries.Add(e);
         }
         else
@@ -137,6 +168,8 @@ public partial class ChatBubbles : CanvasLayer
             _entries.Add(e);
         }
         e.Body = body;
+        e.Anchor = anchor;
+        e.Lift = lift;
         e.Shape = ShapeOf(text);
         e.Born = RealClock.Now;
         e.Seconds = BubbleGeometry.ReadingTime(text.Length, e.Shape) + 1.0;
@@ -204,7 +237,7 @@ public partial class ChatBubbles : CanvasLayer
         for (int i = _entries.Count - 1; i >= 0; i--)
         {
             var e = _entries[i];
-            if (now - e.Born > e.Seconds || e.Body == null || !IsInstanceValid(e.Body) || !GameSettings.Current.ChatBubbles) Drop(e);
+            if (now - e.Born > e.Seconds || !e.Alive || !GameSettings.Current.ChatBubbles) Drop(e);
         }
         if (_entries.Count == 0 || GetViewport().GetCamera3D() is not { } camera) return;
         var eye = camera.GlobalPosition;
@@ -212,7 +245,7 @@ public partial class ChatBubbles : CanvasLayer
         int n = 0;
         foreach (var e in _entries)
         {
-            var head = e.Body!.HeadTop;
+            var head = e.Head;
             float distance = eye.DistanceTo(head);
             // in range, in front, and not one's own head seen from inside it (first person)
             bool near = distance <= Range && distance > 1.2f && !camera.IsPositionBehind(head);

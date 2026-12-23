@@ -218,10 +218,14 @@ public partial class ServerWorld : Node3D, IOriginContainer
                 if (fallback != null) c.UseFallback(fallback, source.Invalidate);
                 return (c, c.Ground);
             },
-            MakeExtras = (terrain, frame) => terrain is ChunkManager c ? new World.TreeColliders(c, frame) : null,
+            MakeExtras = (terrain, frame) => terrain is ChunkManager c ? new World.TreeColliders(c, frame)
+                : Systems.On(Systems.Airports) ? new Airports.Terminal.AirportTerminals(null, frame, BotsIn(frame), solidOnly: true, changed: (terrain as Terrain.Earth.EarthWorld) is { } e ? e.Redress : null) : null,
             // a region on another body (#1852, under --frame earth): collision generated from that body's heights
             MakeBodyGround = _earth != null ? World.Bodies.ServerBodies.Ground : null,
         });
+        // the airports' terminals (#2579), solid round its bots: players' proxies touch nothing here
+        if (Systems.On(Systems.Airports) && _earth is { } airportEarth)
+            AddChild(new Airports.Terminal.AirportTerminals(Ground, origin, BotsIn(origin), solidOnly: true, changed: airportEarth.Redress));
         // the server's traffic round its regions' players and bots (#2062 P2; opt-in until it is sent, P3): on leaves only
         // without --servertraffic, rules only: the junctions' rules round its bots at the wheel, nothing sent (#2248)
         if (_earth is { } trafficEarth)
@@ -676,6 +680,16 @@ public partial class ServerWorld : Node3D, IOriginContainer
             _streamer.LandingsOverride = System.Text.Encoding.UTF8.GetBytes(landings.ToJson());
         // the other regions' places with the chunk folder's (#2236)
         _streamer.PlacesOverride = _placesOverride;
+        // the airports' networks of every region here (#2580): the terminals its bots walk through
+        var siteSource = Ground?.Content;
+        _streamer.AirportSites = Task.Run(async () =>
+        {
+            var sites = await World.AirportSites.LoadAsync(siteSource);
+            if (sites.Count == 0) return null;
+            byte[] pack = Terrain.Format.Airports.AirportSitePack.ToBytes(sites);
+            GD.Print($"[airports] {sites.Count} networks for the clients, {pack.Length / 1024} KB");
+            return (byte[]?)pack;
+        });
         if (ParseStreamBandwidth() is { } megabytesPerSecond)
         {
             _streamer.BytesPerSecondPerPeer = (int)(megabytesPerSecond * 1024 * 1024);
@@ -1000,6 +1014,13 @@ public partial class ServerWorld : Node3D, IOriginContainer
         interest.BodyGround = World.Bodies.ServerBodies.HeightUnder;
         return interest;
     }
+
+    /// <summary>Adds where the bots of one of this server's frames are, in that frame (#2579: what a terminal is solid round).</summary>
+    private Action<List<Vector3>> BotsIn(WorldOrigin frame) => eyes =>
+    {
+        if (Bots.BotDirector.Instance is not { } bots) return;
+        foreach (var b in bots.All) if (b.Body.Origin == frame) eyes.Add(b.Body.GlobalPosition);
+    };
 
     /// <summary>
     /// Whether a place (LV95 notation) stands on the region's own data, not the generated fill: a real leaf under
