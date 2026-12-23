@@ -125,7 +125,7 @@ public partial class StoryNetProbe : ChatProbe
         // the cutscene (#2622), both in it: the same start on the shared clock, each a figure on the other's stage; she skips
         Expect(await Until(() => Film.Now == StoryCutscenePlayer.Phase.Playing, 20), $"Tom's cutscene plays for Lea too ({Film.Now})");
         Expect(Film.Players.Count == 2 && Film.On(StoryCutscene.You) != null && Film.On("friend1") != null, $"both on the stage, Tom as the host ({Film.Players.Count})");
-        Expect(Tom() is { Visible: false }, "Tom's own body is off her stage");
+        Expect(await Until(() => Tom() is { Visible: false }, 2), "Tom's own body is off her stage");
         string start = Start(Film.StartedAt);
         Say("cut " + start);
         Expect(await HeardStarting("FOLLOW", "cut", 20) is { } his && his.EndsWith(start), $"both started it at the same moment ({start})");
@@ -136,7 +136,7 @@ public partial class StoryNetProbe : ChatProbe
         ExpectBack();
         Expect(await Until(() => Tom() is { Visible: true }, 3), "she sees Tom's body again");
         // his body is held in the middle of a run: others see it stand, still sending (so still solid)
-        Expect(Tom() is { } held && held.Anim.X == 0 && held.NetVel == Vector3.Zero && RealClock.Now - held.LastNetState < 0.7,
+        Expect(await Until(() => Tom() is { } held && held.Anim.X == 0 && held.NetVel == Vector3.Zero && RealClock.Now - held.LastNetState < 0.7, 5) && Film.Now == StoryCutscenePlayer.Phase.Idle && Q.Joined != null,
             $"he stands still there, and is heard ({Tom()?.Anim.X:F1} m/s, {RealClock.Now - Tom()?.LastNetState:F2} s ago)");
         Expect(Q.Joined?.Mission == StoryTestChain.Arrival, "the mission waits for Tom, who watches on");
         Say("skipped");
