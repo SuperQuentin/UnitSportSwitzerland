@@ -17,7 +17,8 @@ namespace UnitSport.Adventure.Story;
 /// choice ("keep", on her dialogue panel) is hers; Tom watches it and Corinne's talk line by line (#2564), and cannot answer. Tom is not there yet: CHF 60 and the question "Count ... for you too?", which he
 /// accepts: Lost and found is done for him, with Lea's "keep" as his flag; his next point stays Arrival. Joined, he sees Lea's
 /// phase: Corinne and the tin at C.</item>
-/// <item>Tom hosts Arrival, Lea joins: she is past it, so "helped" (CHF 60), her story unchanged; the cutscene waits for both.</item>
+/// <item>Tom hosts Arrival, Lea joins: she is past it, so "helped" (CHF 60), her story unchanged; the cutscene (#2622) starts at the same moment for both,
+/// Lea skips it, and the mission waits for Tom to see it.</item>
 /// <item>Lea sets the clock to 21:30 (admin); Night walk is next for both: Tom walks in, Lea joins, both on the same mission:
 /// full credit for Lea (done, CHF 30); her next is Drive.</item>
 /// </list>
@@ -71,7 +72,9 @@ public partial class StoryNetProbe : ChatProbe
         Say("heli");
         Expect(await Heard("FOLLOW", "no-heli", 30), "Tom, standing at B, never got it");
         await GoTo(StoryTestChain.B(_e0, _n0));
-        Expect(await Until(() => Q.Done.ContainsKey(StoryTestChain.Arrival), 10), "B and the cutscene: Arrival done");
+        Expect(await Until(() => Film.Now == StoryCutscenePlayer.Phase.Playing, 20) && Film.Players.Count == 1, $"at B the cutscene plays for her alone ({Film.Players.Count})");
+        Expect(await Until(() => Q.Done.ContainsKey(StoryTestChain.Arrival), 30), "B and the cutscene, seen to its end: Arrival done");
+        ExpectBack();
         Expect(await Until(() => Bank.Instance?.Balance >= balance + 20, 10), "CHF 20 credited");
         Expect(await Until(() => Story.Next?.Mission.Id == StoryTestChain.Lost, 10), "the next point is Lost and found");
         Expect(await Until(() => Story.LastCall?.Cast == "edith", 10), $"Edith's call arrived ({Story.LastCall})");
@@ -119,7 +122,25 @@ public partial class StoryNetProbe : ChatProbe
         Expect(hint.StartsWith("Tom ") && Story.SceneHost.Name == "Tom", $"named as his from the first line ({hint})");
         Expect(await Heard("FOLLOW", "at-b", 20), "Tom walks to B");
         await GoTo(StoryTestChain.B(_e0, _n0), 0, -10);
-        Expect(await Until(() => Q.Joined == null, 15), "Tom's Arrival is over");
+        // the cutscene (#2622), both in it: the same start on the shared clock, each a figure on the other's stage; she skips
+        Expect(await Until(() => Film.Now == StoryCutscenePlayer.Phase.Playing, 20), $"Tom's cutscene plays for Lea too ({Film.Now})");
+        Expect(Film.Players.Count == 2 && Film.On(StoryCutscene.You) != null && Film.On("friend1") != null, $"both on the stage, Tom as the host ({Film.Players.Count})");
+        Expect(await Until(() => Other() is { Visible: false }, 2), "Tom's own body is off her stage");
+        string start = Start(Film.StartedAt);
+        Say("cut " + start);
+        Expect(await HeardStarting("FOLLOW", "cut", 20) is { } his && his.EndsWith(start), $"both started it at the same moment ({start})");
+        if (DisplayServer.GetName() != "headless" && await Until(() => Film.At > 2.2, 5)) GD.Print($"{Log} shot {Shot("cut_both")}");
+        Input.ActionPress(PlayerInput.InteractMount);
+        Expect(await Until(() => !Film.Active, 5), "Lea holds to skip: hers is over");
+        Input.ActionRelease(PlayerInput.InteractMount);
+        ExpectBack();
+        Expect(await Until(() => Other() is { Visible: true }, 3), "she sees Tom's body again");
+        // his body is held in the middle of a run: others see it stand, still sending (so still solid)
+        Expect(await Until(() => Other() is { } held && held.Anim.X == 0 && held.NetVel == Vector3.Zero && RealClock.Now - held.LastNetState < 0.7, 5) && Film.Now == StoryCutscenePlayer.Phase.Idle && Q.Joined != null,
+            $"he stands still there, and is heard ({Other()?.Anim.X:F1} m/s, {RealClock.Now - Other()?.LastNetState:F2} s ago)");
+        Expect(Q.Joined?.Mission == StoryTestChain.Arrival, "the mission waits for Tom, who watches on");
+        Say("skipped");
+        Expect(await Until(() => Q.Joined == null, 30), "Tom's Arrival is over");
         Expect(await Until(() => Bank.Instance?.Balance >= balance + StoryRules.HelpedChf, 10), $"helped: CHF {StoryRules.HelpedChf} ({balance} -> {Bank.Instance?.Balance})");
         Expect(Q.Done.ContainsKey(StoryTestChain.Arrival) && !Q.Active.ContainsKey(StoryTestChain.Arrival), "her own story unchanged");
 
@@ -145,11 +166,22 @@ public partial class StoryNetProbe : ChatProbe
 
     private bool _watchedTom;
 
+    private static StoryCutscenePlayer Film => StoryCutscenePlayer.Instance!;
+    private static string Start(double at) => at.ToString("F2", System.Globalization.CultureInfo.InvariantCulture);
+    private FootPlayer? Other() => Me?.GetParent().GetChildren().OfType<FootPlayer>().FirstOrDefault(p => p != Me);
+
+    /// <summary>After a cutscene: the body, the view, the controls and the HUD are this player's again.</summary>
+    private void ExpectBack() => Expect(!Film.Active && Me is { Visible: true, Spared: false } me && me.ProcessMode != ProcessModeEnum.Disabled
+        && GetViewport().GetCamera3D() == me.Camera && Film.Screen.HudAway == 0 && !UiFocus.TextEntryActive,
+        $"the view, the body and the HUD are back ({Film.Now}, {GetViewport().GetCamera3D()?.Name}, {Film.Screen.HudAway} layers away)");
+
     private async Task Follow()
     {
         // 1. a stranger beside Lea's Arrival: standing at its B, he never gets her actors (#2483)
         await GoTo(StoryTestChain.B(_e0, _n0), 4, 0);
         Expect(await Until(() => Has("story-test-1/edith"), 10), $"his own next point's Edith waits for him ({Keys})");
+        // said once: not before Lea is there to hear it (a slow PC had him speak before she had connected)
+        Expect(await Until(() => Other() != null, 120), "Lea is on the server");
         Say("stranger-at-b");
         Expect(await Heard("LEAD", "heli", 60), "Lea's helicopter is up over B");
         await Until(() => false, 2);   // a few of the server's passes
@@ -215,9 +247,24 @@ public partial class StoryNetProbe : ChatProbe
         Expect(await Heard("LEAD", "watches-tom", 30), "Lea joined and watches");
         Expect(await StoryTalkDriver.Play(this, 0), "Tom's own answer");
         Expect(await Until(() => Q.Active.TryGetValue(StoryTestChain.Arrival, out var s) && s.Step == 1, 15), "Tom's Arrival runs, past the talk");
-        await GoTo(StoryTestChain.B(_e0, _n0));
+        // he runs through B from the north, so the cutscene catches him running
+        await GoTo(StoryTestChain.B(_e0, _n0), 0, 10);
         Say("at-b");
-        Expect(await Until(() => Q.Done.ContainsKey(StoryTestChain.Arrival), 15), "the cutscene ended for both: Arrival done");
+        var runner = Me!;
+        var south = runner.Origin!.Frame.WorldOfEnu(runner.Global, Vector3.Back);
+        runner.LookYaw = Mathf.Atan2(-south.X, -south.Z);
+        Input.ActionPress(PlayerInput.MoveForward);
+        Expect(await Until(() => Film.Active, 15), "at B his cutscene comes");
+        Expect(runner.Velocity.Length() > 1, $"in the middle of a run ({runner.Velocity.Length():F1} m/s)");
+        Input.ActionRelease(PlayerInput.MoveForward);
+        Expect(await Until(() => Film.Now == StoryCutscenePlayer.Phase.Playing, 20), $"the cutscene plays for Tom ({Film.Now})");
+        Expect(Film.On(StoryCutscene.You) != null && Film.On("friend1") != null, "with Lea's figure beside his");
+        Say("cut " + Start(Film.StartedAt));
+        Expect(await Heard("LEAD", "skipped", 20), "Lea skipped hers");
+        await Until(() => false, 1);   // a few of the server's passes
+        Expect(Film.Now == StoryCutscenePlayer.Phase.Playing && Q.Active.TryGetValue(StoryTestChain.Arrival, out var cut) && cut.Step == 2, "his plays on, the mission waits for him");
+        Expect(await Until(() => Q.Done.ContainsKey(StoryTestChain.Arrival), 30), "seen to its end: Arrival done");
+        ExpectBack();
 
         // 4. Night walk: Tom hosts, Lea on the same mission
         Expect(await Heard("LEAD", "near-t3", 40), "Lea set the clock and waits by the third start");

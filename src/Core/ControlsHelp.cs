@@ -93,6 +93,7 @@ public partial class ControlsHelp : CanvasLayer
             new("Journal: quests, birds, fish (tabs: Q / E)", PlayerInput.BirdJournal, Pad: "{quick_menu} (hold) › Journal; LB / RB for the tabs"),
             new("Talk to an errand giver (a figure at a post office, hut, station or landing): take the day's cards, hand cargo over", PlayerInput.InteractMount),
             new("Story talk: go on (first the rest of the line). 1-3 answer, Esc / B twice skips to the next question", PlayerInput.InteractMount),
+            new("Story cutscene: skip (hold). Esc / B twice skips it too", PlayerInput.InteractMount),
             new("Character: your figure (on foot)", PlayerInput.CharacterMenu, Pad: "{quick_menu} (hold) › Character, or {menu} › Character"),
         }),
         ("Adventure: navigation and travel (#1226)", new Row[]

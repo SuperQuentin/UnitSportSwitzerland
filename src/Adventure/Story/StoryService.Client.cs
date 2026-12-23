@@ -20,8 +20,8 @@ public sealed class StoryCue
     public required Step Step { get; init; }
     /// <summary>This player hosts the attempt (a helper only watches the host's talks and choices; it plays the cutscenes too).</summary>
     public required bool Host { get; init; }
-    /// <summary>The players of the attempt besides this one, for a cutscene's cast (their peers; empty alone).</summary>
-    public long[] With { get; init; } = [];
+    /// <summary>The attempt's try (a restart at a checkpoint is a new one): a cutscene's start is for one try (<see cref="StoryService.CutGoes"/>).</summary>
+    public int Tries { get; init; }
     internal Action<string>? OnDone;
     internal Action? OnRetry;
     private bool _done;
@@ -53,7 +53,7 @@ public sealed class StoryCue
 
 /// <summary>
 /// The client hooks the later steps of #2393 fill (#2445): the dialogue (<see cref="StoryDialogue"/>) sets <see cref="Talk"/> and <see cref="Choice"/>,
-/// the cutscene player (step 4) <see cref="Cutscene"/>, the phone <see cref="Call"/>. Unset (no
+/// the cutscene player (<see cref="StoryCutscenePlayer"/>) <see cref="Cutscene"/>, the phone <see cref="Call"/>. Unset (no
 /// UI here), a stub walks a talk's scene through and ends a cutscene at once, and picks a choice's
 /// <see cref="ChoiceStep.Default"/>, so the runtime is whole without them.
 /// </summary>
@@ -157,6 +157,7 @@ public partial class StoryService
         }
         else if (q.Joined is { } j) (mission, step, attempt, tries) = (j.Mission, j.Step, j.Attempt, j.Tries);
         if (_cue != null && _cued != (mission ?? "", step, attempt, tries)) DropCue();
+        if (mission == null) _cued = default;   // out of the attempt: joining it again (a helper), its step is cued again
         if (mission == null || _adventure.Quests.Resolve(mission) is not { } def || step >= def.Steps.Length || _adventure.Quests.Paused(def)) return;
         if (_cued == (mission, step, attempt, tries)) return;
         var s = def.Steps[step];
@@ -181,7 +182,7 @@ public partial class StoryService
         }
         _cued = (mission, step, attempt, tries);
         _cueAgain = 0;
-        var cue = new StoryCue { Mission = def, StepIndex = step, Step = s, Host = host };
+        var cue = new StoryCue { Mission = def, StepIndex = step, Step = s, Host = host, Tries = tries };
         cue.OnDone = option => AskStepDone(def.Id, step, option);
         cue.OnRetry = () =>
         {
@@ -191,12 +192,6 @@ public partial class StoryService
         };
         _cue = cue;
         hook(cue);
-    }
-
-    private static void StubCutscene(StoryCue cue)
-    {
-        GD.Print($"[story] cutscene {((CutsceneStep)cue.Step).Cutscene}: no player yet, done");
-        cue.Done();
     }
 
     private void StubChoice(StoryCue cue)

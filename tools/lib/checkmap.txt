@@ -696,6 +696,10 @@ src/World/SignalNetProbe net    tools/signalnetcheck.sh
 src/Terrain/SignalLamps  net    tools/signalnetcheck.sh
 src/Net/ClockSync        net    tools/signalnetcheck.sh
 # a lift rider on another peer's screen (#915), on the fun course's chairlift: no terrain data (#1609)
+src/World/Coasters       quick  --coastercheck --world fixture --chunks fixture:fun --systems coasters,physics --traffic 0
+src/Player/FootPlayer.Coaster quick --coastercheck --world fixture --chunks fixture:fun --systems coasters,physics --traffic 0
+src/World/Coasters       net    tools/coasternetcheck.sh
+src/Player/FootPlayer.Coaster net tools/coasternetcheck.sh
 src/World/Ropeways       net    tools/liftnetcheck.sh
 src/Player/FootPlayer.Lift net   tools/liftnetcheck.sh
 src/Terrain/Fixture/FunCourse net tools/liftnetcheck.sh
@@ -886,6 +890,10 @@ src/World/AirportSites    quick  --terminalnet solo --world fixture --chunks fix
 # airport terminals (#2579): one built in place, a body walked from the street to its gates and back through its collision
 src/Airports/             quick  --terminalcheck --world flat
 src/Interiors/InteriorMeshBuilder.Terminal quick --terminalcheck --world flat
+# its passengers and staff (#2609): shown where they can stand, in drawn sections, under the cap; the same hours give the same people
+src/Airports/People/      quick  --airportpeople --world flat --systems airports,physics
+src/Airports/Terminal/TerminalWalk quick --airportpeople --world flat --systems airports,physics
+src/Avatar/HumanMeshBuilder.Luggage quick --airportpeople --world flat --systems airports,physics
 # the airfield's paint, lights and signs (#2607)
 src/Airports/Airfield/ quick  --airfieldcheck --world fixture --chunks fixture:airport --frame earth --traffic 0
 shaders/airfield_light quick  --airfieldcheck --world fixture --chunks fixture:airport --frame earth --traffic 0
@@ -1273,6 +1281,9 @@ src/Adventure/Quests/QuestEngine quick --storycheck --world fixture --chunks fix
 src/Ui/QuestTracker      quick  --storycheck --world fixture --chunks fixture:flat --systems ui,physics,adventure
 src/Core/ClientWorld.Story quick --storycheck --world fixture --chunks fixture:flat --systems ui,physics,adventure
 src/Adventure/Story/     net    tools/storynetcheck.sh
+# #2622: the shot camera is the cutscenes' and the trailer studio's
+src/Cinema/              quick  --storycheck --world fixture --chunks fixture:flat --systems ui,physics,adventure
+src/Cinema/              full   tools/trailer.sh stills 2,3,9
 src/Adventure/Quests/QuestEngine net tools/storynetcheck.sh
 src/Core/ServerWorld.Story net  tools/storynetcheck.sh
 src/Net/Invites/         net    tools/storynetcheck.sh
