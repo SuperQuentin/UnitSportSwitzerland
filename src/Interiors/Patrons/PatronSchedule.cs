@@ -6,6 +6,8 @@ public enum PatronVenue
     Beiz, Pizzeria, Cafe, FastFood, Bar, Pub, Club, Bowling, Arcade, Cinema,
     /// <summary>The street's own (#2318): a bench, a stop, a shop window, a pair stopped for a chat.</summary>
     StreetBench, StreetStop, StreetWindow, StreetChat,
+    /// <summary>A village's own (S32, #2571): someone out at their door, a farmer in the farmyard.</summary>
+    StreetDoor, StreetFarm,
 }
 
 /// <summary>What a patron does on its spot: how long a stay lasts and how the figure moves.</summary>
@@ -56,6 +58,9 @@ public static class PatronSchedule
             PatronVenue.StreetStop => Open(h, 5.5, 24.5) * (float)Math.Max(0.2, Math.Max(Peak(h, 7.5, 1.2), Math.Max(Peak(h, 17.5, 1.5), Peak(h, 12.5, 1.0) * 0.6))),
             PatronVenue.StreetWindow => Open(h, 8.5, 19.5) * (float)Math.Max(0.3, Math.Max(Peak(h, 11, 1.5), Peak(h, 16, 2.0))),
             PatronVenue.StreetChat => Open(h, 8, 22) * (float)Math.Max(0.2, Math.Max(Peak(h, 12.5, 1.2), Peak(h, 18, 1.5))),
+            // a village (S32): out at the door through the morning and the evening, the farmyard from milking to dusk
+            PatronVenue.StreetDoor => Open(h, 7.5, 21.5) * (float)Math.Max(0.3, Math.Max(Peak(h, 10, 2.0), Peak(h, 18, 2.0))),
+            PatronVenue.StreetFarm => Open(h, 6, 20.5) * (float)Math.Max(0.4, Math.Max(Peak(h, 8, 2.0), Peak(h, 17, 2.0))),
             _ => 0f,
         };
     }

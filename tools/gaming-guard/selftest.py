@@ -20,7 +20,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.dont_write_bytecode = True
 from claude_hook import launch  # noqa: E402
-from gaming_guard import DEFAULTS, Policy, Proc, split_cap  # noqa: E402
+from gaming_guard import DEFAULTS, Policy, Proc, is_build, split_cap  # noqa: E402
 
 fails = 0
 BASH = next((b for b in (r"C:\Program Files\Git\bin\bash.exe", shutil.which("bash")) if b and os.path.exists(b)), "bash")
@@ -78,6 +78,16 @@ def rules():
     check("no game, almost no RAM: the largest goes after 3 s", not killed(first) and killed(p.decide(104, False, 500, trio)) == [2])
     check("the cap is shared and never passed", split_cap(6000, [1000, 2000]) == [2500, 3500] and split_cap(6000, []) == []
           and split_cap(1000, [900, 900]) == [900, 900])
+
+
+def builds():
+    sdk = r"C:\Program Files\dotnet\sdk\9.0.318"
+    for name, cmd in (("dotnet.exe", ["dotnet", "build", "x.csproj"]), ("dotnet.exe", ["dotnet", "exec", sdk + r"\Roslyn\bincore\csc.dll", "@a.rsp"]),
+                      ("dotnet.exe", ["dotnet", sdk + "/MSBuild.dll", "/nodemode:1"]), ("vbcscompiler.exe", []), ("msbuild.exe", [])):
+        check(f"a build: {name} {' '.join(cmd[1:])[-40:]}", is_build(name, cmd))
+    for name, cmd in (("dotnet.exe", ["dotnet", "test"]), ("dotnet.exe", ["dotnet", "RoadGen.dll", "build"]), ("dotnet.exe", ["dotnet"]),
+                      ("python.exe", ["python", "csc.dll"]), ("dotnet.exe", [])):
+        check(f"no build: {name} {' '.join(cmd[1:])}", not is_build(name, cmd))
 
 
 def hook_reads():
@@ -144,6 +154,7 @@ class Sandbox:
                 shutil.copy(f, os.path.join(self.dir, d))
         self.game_exe, self.godot, self.tool = (shutil.copy(sys.executable, os.path.join(self.dir, *p)) for p in
                                                 (("games", "FakeGame.exe"), ("bin", "godot_fake.exe"), ("bin", "terraintool.exe")))
+        self.dotnet = shutil.copy(sys.executable, os.path.join(self.dir, "bin", "dotnet.exe"))
         self.script = os.path.join(self.dir, "fake.py")
         with open(self.script, "w") as f:
             f.write(FAKE)
@@ -218,7 +229,10 @@ def live():
         a = box.start(box.godot, 50, "wt1", grow)
         time.sleep(0.5)
         b, tool = box.start(box.godot, 50, "wt2"), box.start(box.tool, 350)
+        build = box.start(box.dotnet, 20, "wt1", extra=("csc.dll",))
+        check("no game: a build goes behind the person's programs", until(lambda: build.nice() == psutil.BELOW_NORMAL_PRIORITY_CLASS), build.nice())
         time.sleep(3)
+        check("no game: other tools keep their priority", tool.nice() == psutil.Process().nice(), tool.nice())
         check("no game: everything runs", a.is_running() and b.is_running() and tool.is_running())
         normal = a.nice()
         check("hook: no game, nothing refused", not box.hook("wt2", "$GODOT --path ."))
@@ -226,7 +240,8 @@ def live():
         game = box.start(box.game_exe, 200, extra=())
         check("the game is seen, the second worktree's Godot stopped", until(lambda: b.poll() is not None)
               and box.state().get("game") == "fakegame.exe", box.state())
-        check("the first one goes on, at idle priority", a.poll() is None and until(lambda: a.nice() == psutil.IDLE_PRIORITY_CLASS))
+        check("the first one goes on, at idle priority", a.poll() is None and until(lambda: a.nice() == psutil.IDLE_PRIORITY_CLASS)
+              and until(lambda: build.nice() == psutil.IDLE_PRIORITY_CLASS))
         time.sleep(1.5)
         open(grow, "w").close()
         until(lambda: os.path.getsize(grow + ".out") > 0)
@@ -277,6 +292,7 @@ def live():
             f.write(json.dumps({"t": time.time(), "session": "1:1", "name": "g", "root": os.path.join(box.dir, "wt1"), "why": "w"}))
         check("hook: another session's stopped run is not told", not box.after("wt1", "s3"))
         check("game over: its priority is back", tool.nice() == normal, tool.nice())
+        check("game over: the build is back behind, no further", build.nice() == psutil.BELOW_NORMAL_PRIORITY_CLASS, build.nice())
         c = box.start(box.godot, 50, "wt2")
         time.sleep(2)
         check("game over: any worktree starts again", c.poll() is None)
@@ -298,6 +314,7 @@ def live():
 
 
 rules()
+builds()
 hook_reads()
 if sys.platform == "win32":
     live()

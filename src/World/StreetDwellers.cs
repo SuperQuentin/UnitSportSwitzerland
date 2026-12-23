@@ -57,7 +57,7 @@ public partial class StreetDwellers : Node
         if (!Enabled || density <= 0 || node.StreetLife is not { } life) return;
         var fronts = new List<FrontDoor>(doors.Length);
         foreach (var d in doors)
-            if (!d.Vehicle && d.Width > 0) fronts.Add(new FrontDoor(d.Position, d.Outward, d.Width, d.Shop != Loot.ShopType.None || d.Bank || d.Unit));
+            if (d.Width > 0) fronts.Add(new FrontDoor(d.Position, d.Outward, d.Width, d.Shop != Loot.ShopType.None || d.Bank || d.Unit, d.Kind, d.Vehicle));
         float? Ground(Vector3 local)
         {
             var world = node.ToGlobal(local);
@@ -122,8 +122,8 @@ public partial class StreetDwellers : Node
     public static PatronActivity ActivityOf(DwellerKind k) => k switch
     {
         DwellerKind.Bench => PatronActivity.Rest,
-        DwellerKind.StopSeat or DwellerKind.StopStand => PatronActivity.Wait,
-        DwellerKind.Window => PatronActivity.Browse,
+        DwellerKind.StopSeat or DwellerKind.StopStand or DwellerKind.Doorstep or DwellerKind.Farm => PatronActivity.Wait,
+        DwellerKind.Window or DwellerKind.Garden => PatronActivity.Browse,
         _ => PatronActivity.Chat,
     };
 
@@ -132,6 +132,8 @@ public partial class StreetDwellers : Node
         DwellerKind.Bench => PatronVenue.StreetBench,
         DwellerKind.StopSeat or DwellerKind.StopStand => PatronVenue.StreetStop,
         DwellerKind.Window => PatronVenue.StreetWindow,
+        DwellerKind.Doorstep => PatronVenue.StreetDoor,
+        DwellerKind.Farm or DwellerKind.Garden => PatronVenue.StreetFarm,
         _ => PatronVenue.StreetChat,
     };
 
