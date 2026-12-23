@@ -9,7 +9,7 @@ their babble voices, a shared start for a party, a skip for each. In `src/Advent
 | File | What | Godot? |
 |---|---|---|
 | `StoryCutscene.cs` | the data (`StoryCutscene`, `CutStage`, `CutMark`, `CutShot`, `CutLine`, `CutAct`), its timing (`CutTiming`), the catalog (`StoryCutscenes`) and its `Problems`, the shared start's rules (`CutStart`) | maths only (unit tested) |
-| `StoryService.Cutscene.cs` | the server's start and end of a showing, its RPCs (protocol 113) | yes |
+| `StoryService.Cutscene.cs` | the server's start and end of a showing, its RPCs (protocol 114) | yes |
 | `StoryCutscenePlayer.cs` | the client's player: takes the view, the controls and the body, stages the shots, gives everything back | yes |
 | `CutsceneScreen.cs` | black, film bars, cards, the skip hint, the HUD off the screen, the framed picture in VR | yes |
 | `src/Cinema/CameraKeys.cs`, `ShotCamera.cs` | keys (`Key`, `Pt`, `Spot`) and the camera that follows them, shared with the trailer studio (`trailer/director`) | yes |

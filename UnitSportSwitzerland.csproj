@@ -75,6 +75,7 @@
     <EmbeddedResource Include="src/ShootingRange/shooting_ranges.tsv.gz" LogicalName="shooting_ranges.tsv.gz" WithCulture="false" />
     <EmbeddedResource Include="src/Interiors/shops.tsv.gz" LogicalName="shops.tsv.gz" WithCulture="false" />
     <EmbeddedResource Include="src/Terrain/street_trees.tsv.gz" LogicalName="street_trees.tsv.gz" WithCulture="false" />
+    <EmbeddedResource Include="src/World/Coasters/blue_fire.tsv" LogicalName="blue_fire.tsv" WithCulture="false" />
     <!-- the errand givers OSM and the tiles know (#1339, the preprocessor givers stage): ODbL; left out until a build has written the file -->
     <EmbeddedResource Include="src/Adventure/Errands/givers.tsv.gz" LogicalName="givers.tsv.gz" WithCulture="false" Condition="Exists('src/Adventure/Errands/givers.tsv.gz')" />
     <!-- the neighbourhoods and localities NPCs talk about (#2346, the preprocessor npc-areas stage): BFS and GWR figures; left out until a build has written the file -->

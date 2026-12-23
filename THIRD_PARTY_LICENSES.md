@@ -70,6 +70,7 @@ Derived files holding OpenStreetMap data, under the ODbL 1.0 with the OpenStreet
 - `src/Terrain/street_trees.tsv.gz`: street trees.
 - `src/Farming/FarmBuyers.cs`: where farm buyers stand.
 - `src/ShootingRange/shooting_ranges.tsv.gz`: shooting ranges, from swissTLM3D (swisstopo attribution too) with OpenStreetMap names.
+- `src/World/Coasters/blue_fire.tsv`: the Blue Fire coaster's layout, its plan from OpenStreetMap (`tools/coasters/blue_fire_plan.csv`).
 
 Derived files holding adsb.lol data, under the ODbL 1.0 with the adsb.lol attribution above:
 

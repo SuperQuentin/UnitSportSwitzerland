@@ -121,11 +121,10 @@ of 24 frames, the median of the differences). A mean over a whole view does not 
 - Alone in the flat world, YXU's 9 726 m²: +57 MB of video memory, +7 native, +12 managed. Geneva T1's 33 424 m²: +97, +10, +33.
   Any place inside adds about 1 ms at most, up to 194 draws and 2.2 ms of GPU.
 - Sections coming and going, Geneva T1 at a run from the street to gate 11 (six runs of about 24 000 frames): median 2 ms, 99 %
-  under 4.6, one piece at most 3.9 ms. One to three frames a run over 8 ms held a piece. Longer frames without one (up to
-  5.7 s, one run in four on a full PC) each get a line from `--terminalperf`: the main thread waits in the physics step with
-  under 50 ms of CPU, or in a garbage collection for threads that get none. Test runs are below normal priority, and any
-  program of that class was left unrun for up to 8.4 s. With the terminal out of the world no frame of 14 runs passed 23 ms,
-  and with one ball that never sleeps in it, none of 6 passed 106 ms. So the frames of seconds need the terminal; why is open,
-  and so is whether a game at normal priority has them.
+  under 4.6, one piece at most 3.9 ms. One to three frames a run over 8 ms held a piece. Longer frames without one get a
+  line each from `--terminalperf`. **Frames of seconds come only at a test run's priority**: below normal, on a full PC, the main
+  thread waited up to 6.5 s in the physics step or in a garbage collection for threads that got no CPU. A player's windowed game is
+  above normal (Godot sets it): there 12 runs with the terminal, in turns with 12 without, had a longest frame of 40 ms, on a PC
+  69-99 % busy where a below-normal program was left unrun for up to 4 s. Why it takes the terminal (none in 14 runs without it) is not known.
 - **Measure with `--gcquiet play`**: a test run compacts the heap whenever loading goes quiet, up to 0.9 s, which players never
   have. `--terminalperf run` measures the run alone.

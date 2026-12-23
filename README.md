@@ -357,7 +357,7 @@ OpenStreetMap (ODbL, below): an optional overlay, and lists embedded in the game
 
 The OpenStreetMap data is © OpenStreetMap contributors, available under the
 [Open Database License](https://www.openstreetmap.org/copyright) (ODbL). The lists embedded in the game (venues, shops, castles,
-street trees, farm buyers, shooting ranges) hold OSM data and are under the ODbL in every build. Road tiles built with it
+street trees, farm buyers, shooting ranges, the Blue Fire coaster's plan) hold OSM data and are under the ODbL in every build. Road tiles built with it
 and slope tiles (`pistes_E_N.pst`) are a derived database: if they are ever distributed, they must be offered under the ODbL too
 (`docs/notes/tools/osm-odbl-licence.md`). The in-game **Settings > About** tab lists every source.
 
@@ -585,7 +585,7 @@ changing the formats, the shaders, or anything that has to line up with the terr
     (swissALTI3D, swissALTIRegio, swissTLM3D, swissBUILDINGS3D).
   - Building register: **Source: Federal Statistical Office (FSO), GWR**.
   - Cycle routes: **Source: ASTRA / SwitzerlandMobility**.
-  - Venues, shops, castles, street trees, farm buyers, shooting range names, and the optional road and slope overlay:
+  - Venues, shops, castles, street trees, farm buyers, shooting range names, the Blue Fire coaster's plan, and the optional road and slope overlay:
     **© OpenStreetMap contributors**, under the ODbL 1.0.
   - Airport flights: **Contains information from adsb.lol**, made available under the ODbL 1.0; the schedules made from it are under the ODbL too.
   - Optional French border data: **Source: IGN, BD TOPO®**, under Licence Ouverte 2.0.
