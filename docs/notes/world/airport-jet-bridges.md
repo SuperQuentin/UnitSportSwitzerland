@@ -12,7 +12,10 @@ the aircraft is on blocks, carries whoever stands in it, and is away before the 
   chooses the link (straight, or along the wall for a high gate floor: steps down to the aircraft's height), the rotunda, two or
   three tunnels and the waiting place, tested against every aircraft's outline on this stand and its neighbours. A door it cannot
   reach at a slope of 10 % or less has **no bridge**: stairs, as on a remote stand. Test airport 4 of 4, London 4 of 4, Geneva 8 of
-  15, Zurich 42 of 52. No airport's name anywhere.
+  15, Zurich 44 of 52. No airport's name anywhere.
+- **For which aircraft**: laid out for the largest of the stand's letter, and where it can be had, where every type of the table
+  (`airport-fleet`) that may stand there is reached too, those one can walk into first. A type out of reach at such a stand (mostly the
+  small ones with their own stairs, sill 1.2 to 1.6 m) gets no bridge, but stairs. `The_types_of_its_stand_are_reached` prints the table.
 - `BridgeSize`: one set of sizes for the rule, the motion, the model and the floor. The corridor is the same width all the way:
   no part sliding into another has an edge that could catch somebody. No step anywhere: a body on foot is stopped by 9 mm.
 - `BridgeMotion.At(plan, dock, order, now)`: **where it is is a pure function of its last order and the flights' clock**. Nothing of
@@ -26,7 +29,9 @@ the aircraft is on blocks, carries whoever stands in it, and is away before the 
   back 150 s before it leaves, held up to 3 minutes while somebody stands in the doorway. Nothing moves before it is away, and the
   front door is only open while it is docked (`TrafficLook.FrontDoor`). No stairs come to door 0 of an aircraft with a bridge.
 - **The door's place comes from this peer's own aircraft** (`AirTraffic.DoorOf`), as drawn on its own ground; its numbers from
-  `AirFrame.Door`, the one place an aircraft type plugs into.
+  `AirFrame.Door`, which is the type's first sill (`FleetShape.Sill(0)`) and 15 cm out, as the cabins' decks have it.
+- An airliner's door goes out and forward without turning and ends along the skin (`AirlinerRig.SlideDoor`): a leaf that swings
+  stands in the cab.
 
 ## In the world (`Building/JetBridge`, child of `TerminalBuilding`)
 
@@ -37,7 +42,7 @@ the aircraft is on blocks, carries whoever stands in it, and is away before the 
 - What could squeeze somebody is soft while it moves: the wheels until nobody is within 2.2 m, the shutter until it is down. Who stands
   in the doorway is led back into the cab as it closes. The gate's glass leaves open for anybody within 2.6 m, on each peer by itself.
 - Solid within 60 m of an eye (a server: of its bots), its insides drawn within 160 m.
-- The flap lies over the sill inside the A320's deck layer: the deck takes over there (`player/walk-aboard`).
+- The flap lies over the sill inside the cabin's deck layer: the deck takes over there (`player/walk-aboard`).
 
 ## Checks
 
