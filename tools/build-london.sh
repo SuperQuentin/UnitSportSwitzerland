@@ -54,6 +54,14 @@ run() {  # run <stage> <args...>: skipped before FROM, logged, stops the build o
   echo "[london] $stage: done in $((SECONDS - t0)) s"
 }
 printf '%s\n' "${STAGES[@]}" | grep -qx "$FROM" || { echo "unknown stage $FROM (${STAGES[*]})" >&2; exit 2; }
+# A finished store's ground is already carved by the water stage: rerunning it from profiles..water carves the beds twice
+# (#2656: London's levels ~2 m lower, the check's mesh against the DEM off by 1.2 m). Heights rewrites the ground first.
+case $FROM in profiles|roads|buildings|network|cover|water)
+  if grep -q '(WaterBed)' "$OUT/cube_manifest.json" 2>/dev/null; then
+    echo "[london] $OUT already has carved water beds: FROM=$FROM would carve them twice. Start from heights in an empty folder, or FROM=paving or later (#2656)" >&2
+    exit 2
+  fi ;;
+esac
 
 cd "$ROOT"   # the preprocessor reads its shared data (the geoid, the rules) from the repo
 run heights   --cube --cube-out "$OUT" --geo-dem "$DTM" --cube-geo-box "$BOX" --jobs "$JOBS"
