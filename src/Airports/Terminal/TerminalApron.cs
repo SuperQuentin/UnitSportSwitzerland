@@ -109,13 +109,20 @@ public sealed class TerminalApron
         return false;
     }
 
-    /// <summary>How far a strip goes out before it meets a building, this one's other wing or the next one.</summary>
-    public float Reach(in Strip s)
+    /// <summary>
+    /// How far either end of a strip goes out before it meets a building, this one's other wing or the next one. Each end by
+    /// itself, looked at a little inside the strip: in an inner corner an end runs along the other wall, and is not stopped by it.
+    /// </summary>
+    public (float A, float B) Reach(in Strip s)
     {
-        for (float d = 0.25f; d <= Flat + Flange; d += 0.25f)
-            foreach (var p in new[] { s.A + s.OutA * d, s.B + s.OutB * d })
-                if (Built(p) || _plan.Outline.Contains(p)) return d - 0.25f;
-        return Flat + Flange;
+        var along = s.A == s.B ? Vector2.Zero : (s.B - s.A).Normalized() * 0.05f;
+        return (Free(s.A + along, s.OutA), Free(s.B - along, s.OutB));
+        float Free(Vector2 from, Vector2 o)
+        {
+            for (float d = 0.1f; d <= Flat + Flange; d += 0.1f)
+                if (from + o * d is var p && (Built(p) || _plan.Outline.Contains(p))) return d - 0.1f;
+            return Flat + Flange;
+        }
     }
 
     /// <summary>The walls all round in stretches of 2 m, with the way out at each end: two stretches meet in one line at a corner.</summary>

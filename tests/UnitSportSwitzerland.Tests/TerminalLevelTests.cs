@@ -93,6 +93,36 @@ public class TerminalLevelTests
         Assert.True(atDoors * 5 <= kept, $"{atDoors} stands at a door's level, {kept} at their own");
     }
 
+    [Theory]
+    [InlineData("LSGG")]
+    [InlineData("LSZH")]
+    [InlineData("CYXU")]
+    public void NoLowGroundIsLeftOpenAtAWall(string icao)
+    {
+        foreach (var p in TerminalPlace.Of(Site(icao)))
+        {
+            if (Plan(p) is not { } plan) continue;
+            var apron = new TerminalApron(plan);
+            var strips = apron.Strips().Select(s => (S: s, R: apron.Reach(s))).ToList();
+            int open = 0, seen = 0;
+            var worst = Vector2.Zero;
+            foreach (var (s, _) in strips.Where(s => s.S.A != s.S.B))
+                foreach (float u in new[] { 0.1f, 0.5f, 0.9f })
+                {
+                    // where the ground is held down under the floor and wanted higher
+                    var at = s.A.Lerp(s.B, u) + s.OutA * 1.2f;
+                    if (plan.Outline.Contains(at) || apron.Ground(at, 0) == null || apron.HeightAt(at) < 0.1f) continue;
+                    seen++;
+                    if (strips.Any(o => Over(o.S, o.R, at))) continue;
+                    open++;
+                    worst = at;
+                }
+            Assert.True(open * 200 <= seen, $"{p.Key}: {open} of {seen} places open, one at {worst}");
+        }
+        static bool Over(TerminalApron.Strip s, (float A, float B) r, Vector2 at) =>
+            UnitSport.Interiors.RoomShapes.Contains([s.A, s.B, s.B + s.OutB * r.B, s.A + s.OutA * r.A], at);
+    }
+
     [Fact]
     public void GenevasUpperFloorIsItsAprons()
     {

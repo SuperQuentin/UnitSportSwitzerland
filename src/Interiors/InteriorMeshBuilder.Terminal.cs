@@ -506,25 +506,23 @@ public static partial class InteriorMeshBuilder
         foreach (var strip in apron.Strips())
         {
             var (a, b, oa, ob) = strip;
-            float reach = apron.Reach(strip);
-            if (reach <= 0) continue;
+            var (ra, rb) = apron.Reach(strip);
+            if (Math.Max(ra, rb) <= 0) continue;
             float ya = apron.HeightAt(a + oa * 0.05f), yb = apron.HeightAt(b + ob * 0.05f);
             if (Math.Min(ya, yb) < -0.02f && a != b)
                 s.Quad(V3(a, Math.Min(ya, 0) - 0.4f), V3(b, Math.Min(yb, 0) - 0.4f), V3(b, 0), V3(a, 0), ShellBand, true);
             if (Math.Max(ya, yb) < 0.02f) continue;
             // out in two: the middle is not on the line between the ends beside a door
+            const float end = TermApron.Flat + TermApron.Flange;
             float from = 0;
-            foreach (float until in new[] { TermApron.Flat / 2, TermApron.Flat })
+            foreach (float to in new[] { TermApron.Flat / 2, TermApron.Flat, end })
             {
-                if (from >= reach) break;
-                float to = Math.Min(until, reach);
-                s.Quad(P(a, oa, from), P(b, ob, from), P(b, ob, to), P(a, oa, to), ShellSlab, true);
+                if (from >= Math.Max(ra, rb)) break;
+                s.Quad(P(a, oa, Math.Min(from, ra)), P(b, ob, Math.Min(from, rb)), Edge(b, ob, Math.Min(to, rb)), Edge(a, oa, Math.Min(to, ra)), ShellSlab, true);
                 from = to;
             }
-            const float end = TermApron.Flat + TermApron.Flange;
-            if (reach < end) continue;
-            Vector3 Down(Vector2 at, Vector2 o) { var p = P(at, o, end); return p with { Y = p.Y - TermApron.Under - 0.12f }; }
-            s.Quad(P(a, oa, from), P(b, ob, from), Down(b, ob), Down(a, oa), ShellSlab, true);
+            // (its outer edge dips into the ground, one that ends at a wall does not)
+            Vector3 Edge(Vector2 at, Vector2 o, float d) { var p = P(at, o, d); return d < end ? p : p with { Y = p.Y - TermApron.Under - 0.12f }; }
         }
         Vector3 P(Vector2 at, Vector2 o, float d) => V3(at + o * d, apron.HeightAt(at + o * Math.Max(0.05f, d)));
     }
