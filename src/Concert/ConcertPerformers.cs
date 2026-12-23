@@ -107,7 +107,7 @@ public partial class ConcertPerformers : Node3D
     public Vector3? GuestAt { get; set; }
     public float GuestAttention { get; set; }
     private readonly LeadGaze _gaze = new();
-    private float _spin;
+    private float _spin, _turned;
     private Basis _leadRest = Basis.Identity;
     /// <summary>How the lead is turned now: for the checks.</summary>
     public LeadGaze Gaze => _gaze;
@@ -117,24 +117,29 @@ public partial class ConcertPerformers : Node3D
     {
         if (_people.Count <= Singer || _band.Count > 0 || dt <= 0f) return;
         var lead = _people[Singer].Node;
-        float bearing = 0f, attention = 0f;
         // a guest comes first; with none, the Steadicam they are to play to (#2597)
         bool guest = GuestAt != null && GuestAttention > 0.05f;
-        if ((guest ? GuestAt : LensAt) is { } g)
+        var at = guest ? GuestAt : LensAt;
+        float attention = at == null ? 0f : guest ? GuestAttention : _shown.ToCamera;
+        // whoever has them also has them out of a walk's turn: the body comes back to the crowd's side first, then turns from there
+        float off = LeadOffCrowd(), back = off * Mathf.Clamp(attention * 3f, 0f, 1f);
+        var rest = new Basis(Vector3.Up, back) * _leadRest;
+        float bearing = 0f;
+        if (at is { } g)
         {
-            attention = guest ? GuestAttention : _shown.ToCamera;
             var d = new Vector2(g.X - lead.Position.X, g.Z - lead.Position.Z);
             if (d.LengthSquared() > 0.04f)
             {
-                var f = new Vector2(-_leadRest.Z.X, -_leadRest.Z.Z);
+                var f = new Vector2(-rest.Z.X, -rest.Z.Z);
                 bearing = MathF.Atan2(f.Y * d.X - f.X * d.Y, f.X * d.X + f.Y * d.Y);
             }
         }
         // no glance away from a lens: its window is only a bar or two
         _gaze.Step(dt, bearing, attention, Net.ClockSync.ServerNow, SeedOf(Singer), glances: guest);
-        lead.Basis = new Basis(Vector3.Up, _gaze.Body - _spin) * _leadRest;
-        // turned into a crossing, the head stays with the crowd, unless they are looking at somebody or a lens
-        lead.SetGaze(Mathf.Clamp(_gaze.Head + LeadOffCrowd() * (1f - Mathf.Clamp(attention * 3f, 0f, 1f)), -LeadGaze.HeadMax, LeadGaze.HeadMax));
+        lead.Basis = new Basis(Vector3.Up, _gaze.Body - _spin) * rest;
+        _turned = back + _gaze.Body;
+        // turned into a crossing, the head stays with the crowd
+        lead.SetGaze(Mathf.Clamp(_gaze.Head + off - back, -LeadGaze.HeadMax, LeadGaze.HeadMax));
     }
 
     public override void _Ready()

@@ -164,7 +164,7 @@ public partial class ConcertPerformers
         var plan = Blocking!;
         double stepBeats = Math.Clamp(_bpm / 60.0 / _shown.StepsPerSecond, 0.5, 2.0);
         // the body as turned to a guest or a lens (positive left, a stage yaw positive right), so the feet stay where they are planted
-        var step = HumanMeshBuilder.StageStep.From(StageFeet.At(plan, _beat, stepBeats), _shown with { Yaw = _shown.Yaw - _gaze.Body });
+        var step = HumanMeshBuilder.StageStep.From(StageFeet.At(plan, _beat, stepBeats), _shown with { Yaw = _shown.Yaw - _turned });
         float speed = Math.Max(_shown.Speed, Math.Max(plan.At(_beat - stepBeats).Speed, plan.At(_beat + stepBeats).Speed));
         step = step with { Moving = Mathf.Clamp(speed / 0.25f, 0f, 1f) };
         if (!_air) return step;
