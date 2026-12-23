@@ -2086,6 +2086,18 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     }
 
     /// <summary>
+    /// The owner's body is held still, its node not processed (a story cutscene, #2622): each frame, what the others are sent. Fresh
+    /// states of a body that stands, where the last one before would have it run on the spot, and silence make it no longer solid.
+    /// </summary>
+    public void PublishStill()
+    {
+        NetVel = Vector3.Zero;
+        // the stride, the strokes and the climb take their pace from Anim.X; elsewhere it is something else (a seat's drop, an engine)
+        if (_ride == null && PoseKind is PoseStride or PoseSwim or PoseWallClimb) Anim = Anim with { X = 0f };
+        NetTime = Time.GetTicksUsec() / 1e6;
+    }
+
+    /// <summary>
     /// Draws a remote player from the pose its owner published, never from anything this peer
     /// guesses. The gait phase is taken fresh whenever a new one arrives and only integrated in
     /// between (updates come at the network's rate, not every frame), so the feet land when the
