@@ -101,6 +101,17 @@ public static class CubeRoadStage
         var driver = new FrameDriver(wanted, MarginM, heights.SeaLevel, heights.FrameLevel);
         // without swissTLM3D (France alone, Brest) only BD TOPO's roads are written
         var extractor = tlm != null ? new RoadExtractor(tlm, routeKeys) : osmPbf != null ? new RoadExtractor() : null;
+        List<OsmAreas.Area>? osmLots = null;
+        if (osmPbf != null && tlm == null)
+        {
+            var b = geoBox ?? LatLonBox(wanted, 0);
+            OsmAreas.Data? areas = OsmAreas.Load(osmPbf, (b.S - OsmAreas.MarginDeg, b.W - OsmAreas.MarginDeg, b.N + OsmAreas.MarginDeg, b.E + OsmAreas.MarginDeg),
+                Path.Combine(temp, "osm"), jobs);
+            osmLots = OsmParking.SurfaceLots(areas.Areas);
+            Console.WriteLine($"  OSM car parks: {osmLots.Count:N0} surface lots of {areas.Areas.Count(a => a.Tag("amenity") == "parking"):N0} parking areas");
+            areas = null;
+            GC.Collect();   // two reads of the extract follow each other: the first one's buffers go before the second's come
+        }
         // OSM's roads (#2217): read once over the leaves and the frames' margin, the region's files into the temp folder
         OsmRoads.Region? osm = null;
         if (osmPbf != null)
@@ -111,15 +122,6 @@ public static class CubeRoadStage
             Console.WriteLine($"  OSM roads under the {osmRules.Name} rules");
             osm = OsmRoads.Load(osmPbf, LatLonBox(wanted, MarginM + 1000), osmRules, jobs);
             OsmRoads.WriteFiles(osm, temp);
-        }
-        List<OsmAreas.Area>? osmLots = null;
-        if (osmPbf != null && tlm == null)
-        {
-            var b = geoBox ?? LatLonBox(wanted, 0);
-            var areas = OsmAreas.Load(osmPbf, (b.S - OsmAreas.MarginDeg, b.W - OsmAreas.MarginDeg, b.N + OsmAreas.MarginDeg, b.E + OsmAreas.MarginDeg),
-                Path.Combine(temp, "osm"), jobs);
-            osmLots = OsmParking.SurfaceLots(areas.Areas);
-            Console.WriteLine($"  OSM car parks: {osmLots.Count:N0} surface lots of {areas.Areas.Count(a => a.Tag("amenity") == "parking"):N0} parking areas");
         }
         Console.WriteLine($"cube roads: {wanted.Count} leaves in {driver.Frames.Count} frames; "
             + (extractor != null ? $"{extractor.CycleKeyCount} cycle / {extractor.MtbKeyCount} MTB route keys" : "no swissTLM3D"));
