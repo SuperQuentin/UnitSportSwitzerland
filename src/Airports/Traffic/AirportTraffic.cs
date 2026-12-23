@@ -184,6 +184,7 @@ public sealed partial class AirportTraffic
         if (Now >= _look) { _look = Now.AddSeconds(10); Look(); }
         if (Now >= _wind) { _wind = Now.AddSeconds(60); Rethink(); }
         Inbound();
+        Bridges();
         Outbound();
         // the first in the order first: the later ones see where it is now
         for (int i = 0; i < _movers.Count; i++) Roll(_movers[i], i, dt);
@@ -239,7 +240,7 @@ public sealed partial class AirportTraffic
         for (int i = _all.Count - 1; i >= 0; i--)
         {
             var a = _all[i];
-            if (a.Phase != TrafficPhase.Parked || a.Departure != null || Now < a.Since.AddMinutes(a.Kind.Turnaround + 10)) continue;
+            if (a.Phase != TrafficPhase.Parked || a.Departure != null || Now < a.Since.AddMinutes(a.Kind.Turnaround + 10) || !BridgeClear(a)) continue;
             bool needed = _due.Concat(_leaving).Any(f => f.Stand == a.Stand.Id && f.Blocks < Now.AddMinutes(12));
             if (needed || Watched?.Invoke(a.Stand.At.X, a.Stand.At.Y) != true) _all.RemoveAt(i);
         }
@@ -501,6 +502,7 @@ public sealed partial class AirportTraffic
             var a = _all[i];
             if (first != null && a != first) continue;
             if (a.Phase != TrafficPhase.Parked || a.Departure is not { } f || f.Blocks > Now || a.ReadyAt > Now) continue;
+            if (!BridgeClear(a)) continue;
             a.ReadyAt = Now.AddSeconds(2);   // asked again in a moment
             if (_movers.Count(m => m.Leaving) < 8 && Push(a)) continue;
             if (a.ToldToWait) continue;
@@ -732,7 +734,7 @@ public sealed partial class AirportTraffic
         {
             _seen.Add(a.Departure.Id);
             // late in: the time on the ground is not cut to nothing
-            a.ReadyAt = Now.AddMinutes(Math.Min(15, a.Kind.Turnaround * 0.5));
+            a.ReadyAt = a.Earliest = Now.AddMinutes(Math.Min(15, a.Kind.Turnaround * 0.5));
         }
     }
 

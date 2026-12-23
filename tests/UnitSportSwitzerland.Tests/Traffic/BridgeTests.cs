@@ -1,0 +1,183 @@
+using System.IO.Compression;
+using Godot;
+using UnitSport.Airports.Bridges;
+using UnitSport.Airports.Terminal;
+using UnitSport.Airports.Traffic;
+using UnitSport.Terrain.Fixture;
+using UnitSport.Terrain.Format.Airports;
+using Xunit;
+
+namespace UnitSportSwitzerland.Tests.Traffic;
+
+/// <summary>
+/// The jet bridges' rule and motion (#424) on the test world's airport and the real networks of London (Ontario), Geneva and Zurich:
+/// where one can stand, that it reaches the door at a walkable slope, and that its floors are one floor wherever it is.
+/// </summary>
+public class BridgeTests
+{
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Lazy<(AirportSite Site, SiteBridges All)>> Made = new();
+
+    private static (AirportSite Site, SiteBridges All) Get(string code) => Made.GetOrAdd(code, c => new(() =>
+    {
+        var site = Read(c);
+        return (site, SiteBridges.Of(site));
+    })).Value;
+
+    private static AirportSite Read(string code)
+    {
+        if (code == "LSXX") return FixtureAirport.Site(CoursePlace.Flat(2600000, 1200000));
+        using var gz = new GZipStream(File.OpenRead(Path.Combine(AppContext.BaseDirectory, "fixtures", "airports", $"airport_site_{code}.json.gz")), CompressionMode.Decompress);
+        var site = AirportSite.FromJson(new StreamReader(gz).ReadToEnd());
+        // the fixtures of Geneva and Zurich were made without terrain: on the level
+        foreach (var t in site.Terminals) if (!double.IsFinite(t.Base)) t.Base = 0;
+        foreach (var s in site.Stands) if (!double.IsFinite(s.Ground)) s.Ground = 0;
+        return site;
+    }
+
+    public static TheoryData<string, int> Airports => new() { { "LSXX", 4 }, { "CYXU", 4 }, { "LSGG", 6 }, { "LSZH", 35 } };
+
+    [Theory]
+    [MemberData(nameof(Airports))]
+    public void Gates_with_a_bridge_in_the_network_get_one_where_it_can_stand(string code, int atLeast)
+    {
+        var (site, all) = Get(code);
+        Assert.InRange(all.ByStand.Count, atLeast, site.JetBridges.Count);
+        // the same again: every peer works it out for itself
+        var again = SiteBridges.Of(Read(code));
+        Assert.Equal(all.ByStand.Values.Select(b => b.Bridge), again.ByStand.Values.Select(b => b.Bridge));
+        foreach (var b in all.ByStand.Values)
+        {
+            Assert.Contains(site.JetBridges, j => j.Stand == b.Stand.Id);
+            Assert.InRange(BridgeMotion.Seconds(b.Bridge), 20, 100);
+            Assert.InRange(MathF.Abs(b.Bridge.Rise), 0, 6);
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Airports))]
+    public void It_moves_smoothly_and_its_floors_stay_one(string code, int _)
+    {
+        foreach (var b in Get(code).All.ByStand.Values)
+        {
+            var p = b.Bridge;
+            var dock = Assert.NotNull(b.Dock(AirFrame.For(b.Stand.Size)));
+            float all = BridgeMotion.Seconds(p);
+            Assert.Equal(p.Parked, BridgeMotion.At(p, dock, null, 0));
+            Assert.Equal(dock.At with { Flap = 1, Hood = 1, Door = 1 }, BridgeMotion.At(p, dock, true, all));
+            var was = p.Parked;
+            for (float t = 0; t <= all + 1; t += 0.1f)
+            {
+                var at = BridgeMotion.At(p, dock, true, t);
+                string where = $"{code} {p.Stand} at {t:F1} s";
+                var back = BridgeMotion.At(p, dock, false, all - t);
+                Assert.True(BridgeParts.CabAt(p, at).DistanceTo(BridgeParts.CabAt(p, back)) < 0.001f && MathF.Abs(back.Flap + back.Hood + back.Door - at.Flap - at.Hood - at.Door) < 0.001f, where);
+                if (t > 0) Assert.True(BridgeParts.CabAt(p, at).DistanceTo(BridgeParts.CabAt(p, was)) < 0.11f, $"{where}: the cab goes {BridgeParts.CabAt(p, at).DistanceTo(BridgeParts.CabAt(p, was)) * 10:F2} m/s");
+                was = at;
+                Assert.InRange(at.Length, p.Shortest - 0.01f, p.Longest + 0.01f);
+                Assert.True(MathF.Abs(at.Y - p.RotundaY) / (at.Length - 2 * BridgeSize.Hinge) < 0.13f, $"{where}: {(at.Y - p.RotundaY) / (at.Length - 2 * BridgeSize.Hinge):F3} steep");
+                Assert.True(MathF.Abs(BridgeMotion.Wrap(at.Yaw - Turn.Facing(p.LinkOut))) <= BridgeSize.Swing + 0.01f, $"{where}: the rotunda turned too far");
+                Assert.True(MathF.Abs(BridgeMotion.Wrap(at.CabYaw - at.Yaw)) <= BridgeSize.CabSwing + 0.01f, $"{where}: the cab turned too far");
+                // the first tunnel begins at the rotunda's floor, the last ends at the cab's, and each lies in the next
+                var first = BridgeParts.Tunnel(p, at, 0);
+                Assert.True(first.Origin.DistanceTo(BridgeParts.At(p.Rotunda + at.Along * BridgeSize.Hinge, p.RotundaY)) < 0.002f, where);
+                var end = BridgeParts.Tunnel(p, at, p.Tunnels - 1) * new Vector3(0, 0, p.Tunnel);
+                Assert.True(end.DistanceTo(BridgeParts.At(BridgeParts.CabAt(p, at) - at.Along * BridgeSize.Hinge, at.Y)) < 0.005f, where);
+                for (int i = 1; i < p.Tunnels; i++)
+                {
+                    var next = first.AffineInverse() * BridgeParts.Tunnel(p, at, i).Origin;
+                    Assert.True(MathF.Abs(next.Y) < 0.002f && MathF.Abs(next.X) < 0.002f, where);
+                    float from = (BridgeParts.Tunnel(p, at, i - 1).AffineInverse() * BridgeParts.Tunnel(p, at, i).Origin).Z;
+                    Assert.InRange(from, 0.1f, p.Tunnel - BridgeSize.Overlap + 0.1f);
+                }
+            }
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Airports))]
+    public void One_can_stand_on_every_metre_from_the_gate_to_the_door(string code, int _)
+    {
+        foreach (var b in Get(code).All.ByStand.Values)
+        {
+            var p = b.Bridge;
+            var dock = b.Dock(AirFrame.For(b.Stand.Size))!.Value;
+            foreach (float t in new[] { 0, 10, 20, BridgeMotion.Seconds(p) })
+            {
+                var at = BridgeMotion.At(p, dock, true, t);
+                var parts = new List<BridgePart>();
+                var way = BridgeWay.Points(p, at);
+                for (int i = 1; i < way.Count; i++)
+                {
+                    int n = (int)MathF.Ceiling(way[i].DistanceTo(way[i - 1]) / 0.1f) + 1;
+                    for (int k = 0; k < n; k++)
+                    {
+                        var q = way[i - 1].Lerp(way[i], (float)k / n);
+                        var part = BridgeParts.Where(p, at, q);
+                        Assert.True(part != BridgePart.None, $"{code} {p.Stand} at {t} s: nothing under {q}, {i} of {way.Count}");
+                        if (parts.Count == 0 || parts[^1] != part) parts.Add(part);
+                    }
+                }
+                Assert.Equal([BridgePart.Link, BridgePart.Rotunda, .. Enumerable.Range(0, p.Tunnels).Select(i => BridgePart.Tunnel + i), BridgePart.Cab, BridgePart.Doorway], parts);
+            }
+        }
+    }
+
+    /// <summary>A bridge that waits is in nobody's way: neither its own aircraft's nor anyone's who passes.</summary>
+    [Theory]
+    [InlineData("LSXX")]
+    [InlineData("CYXU")]
+    public void Nobody_rolls_into_a_bridge_that_waits(string code)
+    {
+        var (site, all) = Get(code);
+        var fac = SiteFacilities.Of(site, null)!;
+        var planner = new RailPlanner(fac.Map);
+        var posts = new List<(string Stand, SitePoint At)>();
+        foreach (var b in all.ByStand.Values)
+        {
+            // back from the building's frame, by two points of it
+            SitePoint Site(Vector2 q)
+            {
+                var (x, z) = (b.Plan.Frame.Out(q).X, b.Plan.Frame.Out(q).Y);
+                var g = UnitSport.Terrain.Format.Ellipsoid.Wgs84.ToGeodetic(b.Place.Frame.ToEcef(x, 0, z));
+                return site.FromGeo(g.LatDeg, g.LonDeg);
+            }
+            for (float s = 0; s <= b.Bridge.Parked.Length; s += 1.5f) posts.Add((b.Stand.Id, Site(b.Bridge.Rotunda + b.Bridge.Parked.Along * s)));
+        }
+        foreach (var stand in site.Stands.Where(s => fac.Usable.Contains(s.Id)))
+            for (int r = 0; r < fac.Map.Runways.Count; r++)
+                foreach (var end in new[] { fac.Map.Runways[r].A, fac.Map.Runways[r].B })
+                {
+                    var frame = AirFrame.For(stand.Size);
+                    foreach (var rail in planner.Arrivals(frame, r, end, stand).Append(planner.Departure(frame, stand, r, end)!))
+                        for (double s = 0; s < rail.Length; s += 1)
+                        {
+                            var at = rail.At(s);
+                            if (at.H > 0.5) { s += 20; continue; }
+                            foreach (var (of, post) in posts) Assert.False(Touches(frame, at, post, BridgeSize.Drum), $"{code}: on the way to or from {stand.Id} it meets the bridge of {of}, {rail.Length - s:F0} m before the end of {rail.Length:F0}, heading {(at.Heading * 57.3 - stand.Heading) % 360:F0} off the stand's");
+                        }
+                }
+    }
+
+    /// <summary>Whether something round touches the fuselage, the engines or the wing of an aircraft on the ground.</summary>
+    private static bool Touches(AirFrame f, RailPose p, SitePoint q, double r)
+    {
+        double dx = q.X - p.X, dy = q.Y - p.Y, s = Math.Sin(p.Heading), c = Math.Cos(p.Heading), k = f.Scale;
+        double along = dx * s + dy * c, aside = Math.Abs(dx * c - dy * s);
+        return aside < 2 * k + r && along > -f.Tail - r && along < f.Nose + r || aside < 7.2 * k + r && along > -4 * k - r && along < 8.4 * k + r
+            || aside < f.Span / 2 + r && along > -4.5 * k - r && along < 3 * k + r;
+    }
+
+    [Fact]
+    public void An_aircraft_that_leaves_at_once_gets_none_and_a_door_out_of_reach_neither()
+    {
+        var (_, all) = Get("LSXX");
+        var b = all.ByStand.Values.First();
+        Assert.Null(all.Seconds("11", AirFrame.For(AircraftCode.C)));
+        // four metres higher than anything on such a stand
+        var sill = BridgeRule.SillOn(b.Place, b.Plan, b.Stand, AirFrame.For(AircraftCode.C));
+        Assert.NotNull(BridgeMotion.Dock(b.Bridge, sill));
+        Assert.Null(BridgeMotion.Dock(b.Bridge, sill with { Y = sill.Y + 4 }, 1));
+        // facing away: round the nose
+        Assert.Null(BridgeMotion.Dock(b.Bridge, sill with { Out = -sill.Out }, 1));
+    }
+}

@@ -1,6 +1,7 @@
 using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
+using UnitSport.Airports.Bridges;
 using System.Linq;
 
 namespace UnitSport.Airports.Traffic;
@@ -95,8 +96,11 @@ public sealed class AircraftTrack
     }
 }
 
-/// <summary>What an aircraft is, told once: its number at the airport, how large it is drawn, and whose it is.</summary>
-public readonly record struct AircraftCard(ushort Number, float Scale, string Type, string Airline, string Callsign);
+/// <summary>
+/// What an aircraft is, told once: its number at the airport, how large it is drawn, and whose it is. And what its stand's jet bridge was
+/// last told (#424), for which the card is told again: with the clock that is where the bridge is, also for who comes in the middle of it.
+/// </summary>
+public readonly record struct AircraftCard(ushort Number, float Scale, string Type, string Airline, string Callsign, BridgeOrder? Bridge = null);
 
 /// <summary>The bytes of <c>World/AirTraffic</c> (#2606). Little endian; positions in the site's plane, times on the flights' clock.</summary>
 public static class AircraftWire
@@ -173,7 +177,7 @@ public static class AircraftWire
     {
         var sb = new System.Text.StringBuilder();
         foreach (var c in cards)
-            sb.Append(FormattableString.Invariant($"{c.Number}\t{c.Scale}\t{Plain(c.Type)}\t{Plain(c.Airline)}\t{Plain(c.Callsign)}\n"));
+            sb.Append(FormattableString.Invariant($"{c.Number}\t{c.Scale}\t{Plain(c.Type)}\t{Plain(c.Airline)}\t{Plain(c.Callsign)}\t{(c.Bridge is { } b ? $"{(b.Out ? '+' : '-')}{b.At:R}" : "")}\n"));
         return sb.ToString();
         static string Plain(string s) => s.Replace('\t', ' ').Replace('\n', ' ');
     }
@@ -183,9 +187,10 @@ public static class AircraftWire
         var l = new List<AircraftCard>();
         var inv = System.Globalization.CultureInfo.InvariantCulture;
         foreach (string line in text.Split('\n', StringSplitOptions.RemoveEmptyEntries))
-            if (line.Split('\t') is { Length: 5 } c && ushort.TryParse(c[0], System.Globalization.NumberStyles.None, inv, out var n)
+            if (line.Split('\t') is { Length: 6 } c && ushort.TryParse(c[0], System.Globalization.NumberStyles.None, inv, out var n)
                 && float.TryParse(c[1], System.Globalization.NumberStyles.Float, inv, out float scale) && scale is > 0.05f and < 5f)
-                l.Add(new AircraftCard(n, scale, c[2], c[3], c[4]));
+                l.Add(new AircraftCard(n, scale, c[2], c[3], c[4],
+                    c[5].Length > 1 && double.TryParse(c[5].AsSpan(1), System.Globalization.NumberStyles.Float, inv, out double at) && double.IsFinite(at) ? new BridgeOrder(at, c[5][0] == '+') : null));
         return l;
     }
 }

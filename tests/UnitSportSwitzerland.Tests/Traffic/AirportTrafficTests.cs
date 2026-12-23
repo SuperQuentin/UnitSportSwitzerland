@@ -1,6 +1,7 @@
 using System.Reflection;
 using UnitSport.Airports.Flights;
 using UnitSport.Airports.Airfield;
+using UnitSport.Airports.Bridges;
 using UnitSport.Airports.Traffic;
 using UnitSport.Terrain.Fixture;
 using UnitSport.Terrain.Format.Airports;
@@ -33,10 +34,13 @@ public class AirportTrafficTests
         var fac = SiteFacilities.Of(site, lib.Airports.FirstOrDefault(a => a.Icao == site.Code))!;
         lib.SetSite(fac.Airport, fac.Zone, fac.Facilities);
         var book = lib.Book(fac.Airport.Icao, new FlightClock(FlightClockMode.Real, null, DateOnly.FromDateTime(start), []))!;
-        var t = new AirportTraffic(fac.Map, new BookSource(book)) { Usable = fac.Usable, Wind = wind };
+        var t = new AirportTraffic(fac.Map, new BookSource(book)) { Usable = fac.Usable, Wind = wind, BridgeTime = Bridged(icao).Seconds };
         if (reset) t.Reset(start);
         return new Field { Facilities = fac, Book = book, Traffic = t };
     }
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Lazy<SiteBridges>> Bridges = new();
+    private static SiteBridges Bridged(string icao) => Bridges.GetOrAdd(icao, i => new Lazy<SiteBridges>(() => SiteBridges.Of(Site(i)))).Value;
 
     private static DateTime At(int hour, int minute = 0) => new(2027, 7, 15, hour, minute, 0, DateTimeKind.Utc);
 
@@ -54,6 +58,13 @@ public class AirportTrafficTests
             foreach (var a in f.Traffic.Aircraft)
             {
                 var p = a.Pose;
+                // nobody moves with a bridge at the door, and the door is open only while it is there
+                if (a.Bridge is { } bridge)
+                {
+                    double clock = (now - DateTime.UnixEpoch).TotalSeconds, takes = Bridged(f.Facilities.Airport.Icao).Seconds(a.Stand.Id, a.Frame)!.Value;
+                    if (a.Phase != TrafficPhase.Parked) Assert.True(bridge.Away(clock, takes), $"{now:HH:mm:ss} #{a.Number} {a.Phase} with the bridge of stand {a.Stand.Id} still out");
+                    Assert.Equal(a.Phase == TrafficPhase.Parked && bridge.Docked(clock, takes), (a.Look(now) & TrafficLook.FrontDoor) != 0);
+                }
                 if (had.TryGetValue(a.Number, out var q))
                 {
                     double moved = Math.Sqrt((p.X - q.X) * (p.X - q.X) + (p.Y - q.Y) * (p.Y - q.Y) + (p.H - q.H) * (p.H - q.H));
