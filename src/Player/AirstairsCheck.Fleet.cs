@@ -53,6 +53,10 @@ public partial class AirstairsCheck
             float sill = (Frame() * AirstairsDock.LocalSill(plane.Ride.Decks[0], door)!.Value.Edge).Y - truck.GlobalPosition.Y;
             float up = (truck.Ride as Airstairs)?.Height ?? 0f;
             Expect(Mathf.Abs(up - sill - AirstairsLayout.DockAbove) < 0.05f, $"{t.Code}: door {door}, platform {up:F2} m at a sill of {sill:F2} m");
+            // still where it was put, square to the door
+            var local = Frame().AffineInverse() * truck.GlobalTransform;
+            float off = Mathf.Abs(AircraftMeshBuilder.Flip(local.Origin).Z - cabin.K.Door(door).Z), askew = Mathf.RadToDeg(Mathf.Asin(Mathf.Clamp(local.Basis.Orthonormalized().Z.Z, -1f, 1f)));
+            Expect(off < 0.1f && Mathf.Abs(local.Basis.Z.Z) < 0.05f, $"{t.Code}: door {door}, stairs {off * 100f:F0} cm off its middle, {askew:F0}° askew");
         }
         Transform3D f = front.GlobalTransform.Orthonormalized(), r = rear.GlobalTransform.Orthonormalized();
         await Shot(t.Code + "-stairs", Frame() * new Vector3(-24f, 7f, -t.Nose - 2f), Frame() * new Vector3(0, 2.5f, -t.Nose + 14f));

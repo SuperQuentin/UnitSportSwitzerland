@@ -183,7 +183,10 @@ public sealed partial class Airliner : Flyer
         var cabin = Avatar.Fleet.FleetCabin.Of(k.T);
         var fuselage = new Aabb(new Vector3(-k.HalfW, k.BellyY, -k.BarrelFront + 0.6f), new Vector3(k.HalfW * 2f, k.HalfH * 2f, k.BarrelFront - 0.6f - k.BarrelRear + 3f));
         float front = -(k.Door(0).Z + 1.2f), rear = fuselage.End.Z;
-        var parked = (new Vector3(0, k.TopY * 0.5f, (front + rear) * 0.5f), new Vector3(fuselage.Size.X, k.TopY, rear - front));
+        // no wider than the skin at the narrowest door: stairs docked there would stand in it and be shoved off
+        float half = k.HalfW;
+        for (int i = 0; i < k.T.Doors.Length; i++) half = Mathf.Min(half, Mathf.Abs(k.Sill(i).X));
+        var parked = (new Vector3(0, k.TopY * 0.5f, (front + rear) * 0.5f), new Vector3(half * 2f, k.TopY, rear - front));
         var wing = (new Vector3(0, k.RootY, -(k.RootLe + k.TipTe) * 0.5f), new Vector3(k.TipX * 2f, 0.5f, k.RootLe - k.RootTe));
         var entry = k.Sill(0);
         return new Shape(fuselage, parked, wing, new[] { cabin.Deck }, cabin.Seats, entry with { Y = 0f }, k.T.Doors.Length, 1 | 4, "doors", cabin.StandSpot);
