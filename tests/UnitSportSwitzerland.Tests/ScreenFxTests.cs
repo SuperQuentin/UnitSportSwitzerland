@@ -185,4 +185,99 @@ public class ScreenFxTests
             }
         }
     }
+
+    // a chorus (or a peak) of eight bars beginning on bar 8k, and a drop on its own on a groove's bar line
+    private static ScreenFxInput Chorus(float beat, int seed, int startBar) =>
+        new(beat, seed, ShowSection.Chorus, SongFeel.Neutral, false, (int)(beat / 4f) - startBar, 0f, float.PositiveInfinity,
+            ScreenFxLevel.Full, ScreenFx.PickAuto, false, SectionStartBar: startBar);
+
+    private static ScreenFxInput Drop(float beat, int seed, float dropBeat) =>
+        new(beat, seed, ShowSection.Groove, SongFeel.Neutral, false, 0, 0f, beat - dropBeat, ScreenFxLevel.Full, ScreenFx.PickAuto, false);
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ACentreWallFilmsAboutHalfOfTheBigMoments_OncePerMoment_UntilABarLine(bool drop)
+    {
+        int taken = 0, all = 0;
+        for (int seed = 1; seed <= 50; seed++)
+            for (int k = 1; k <= 20; k++)
+            {
+                int start = k * 8;
+                float from = start * 4f;
+                var changes = new List<float>();
+                bool was = false, ran = false;
+                for (float b = from; b < from + 32f; b += 0.0625f)
+                {
+                    var s = drop ? Drop(b, seed, from) : Chorus(b, seed, start);
+                    bool on = ScreenFx.WallOnCamera(s);
+                    // the same again from the same numbers, and whatever the player's setting, pick or strobe
+                    Assert.Equal(on, ScreenFx.WallOnCamera(s with { Level = ScreenFxLevel.Off, Pick = ScreenFx.PickOff, Strobe = true }));
+                    if (on != was) changes.Add(b);
+                    was = on;
+                    // the automatic effect is there while the wall films
+                    if (on && b - from is > 0.5f and < 6f) ran |= ScreenFx.At(s).Effect != ScreenEffect.None;
+                }
+                all++;
+                if (changes.Count == 0) continue;
+                taken++;
+                Assert.Equal(from, changes[0]);
+                Assert.True(changes.Count <= 2, $"{changes.Count} changes (seed {seed}, bar {start})");
+                foreach (float b in changes) Assert.Equal(0f, b % 4f, 3);
+                Assert.True(ran, $"no effect on the filmed moment (seed {seed}, bar {start})");
+            }
+        Assert.InRange(taken / (float)all, 0.4f, 0.6f);
+    }
+
+    [Fact]
+    public void ACentreWallKeepsItsGraphicsOutsideTheBigMoments()
+    {
+        for (int seed = 1; seed <= 50; seed++)
+        {
+            // late in a chorus, a groove, between songs, and a gentle song's drop
+            Assert.False(ScreenFx.WallOnCamera(Chorus(56f * 4f, seed, 48)));
+            Assert.False(ScreenFx.WallOnCamera(Chorus(48f * 4f, seed, 48) with { Section = ShowSection.Groove }));
+            Assert.False(ScreenFx.WallOnCamera(Chorus(48f * 4f, seed, 48) with { Section = ShowSection.Blackout }));
+            Assert.False(ScreenFx.WallOnCamera(Drop(129f, seed, 128f) with { Feel = SongFeel.Tender }));
+        }
+    }
+
+    [Fact]
+    public void ABigMomentRunsForItsBarsWhateverTheSettingOrPick()
+    {
+        for (int seed = 1; seed <= 50; seed++)
+        {
+            foreach (var s in new[] { Chorus(48f * 4f, seed, 48), Drop(129f, seed, 128f) })
+            {
+                Assert.True(ScreenFx.InBigMoment(s));
+                Assert.True(ScreenFx.InBigMoment(s with { Level = ScreenFxLevel.Off, Pick = ScreenFx.PickOff, Strobe = true }));
+            }
+            Assert.False(ScreenFx.InBigMoment(Chorus(56f * 4f, seed, 48)));
+            Assert.False(ScreenFx.InBigMoment(Chorus(48f * 4f, seed, 48) with { Section = ShowSection.Groove }));
+        }
+    }
+
+    [Fact]
+    public void AHeldEffectIsObviousOnACloseFace()
+    {
+        for (int i = 1; i < ScreenFx.Count; i++)
+        {
+            var e = (ScreenEffect)i;
+            var f = ScreenFx.At(At(100f, 3, pick: ScreenFx.PickOf(e), face: true));
+            Assert.Equal(e, f.Effect);
+            Assert.True(f.Strength >= 0.85f, $"{e} held at {f.Strength:F2} on a close shot");
+        }
+    }
+
+    [Fact]
+    public void AHeldEffectTakesTheScreensOnlyWhereItIsDrawn()
+    {
+        int vivid = ScreenFx.PickOf(ScreenEffect.Kaleidoscope), soft = ScreenFx.PickOf(ScreenEffect.Glow);
+        Assert.True(ScreenFx.HeldShows(vivid, ScreenFxLevel.Full));
+        Assert.True(ScreenFx.HeldShows(soft, ScreenFxLevel.Gentle));
+        Assert.False(ScreenFx.HeldShows(vivid, ScreenFxLevel.Gentle));
+        Assert.False(ScreenFx.HeldShows(vivid, ScreenFxLevel.Off));
+        Assert.False(ScreenFx.HeldShows(ScreenFx.PickAuto, ScreenFxLevel.Full));
+        Assert.False(ScreenFx.HeldShows(ScreenFx.PickOff, ScreenFxLevel.Full));
+    }
 }
