@@ -1,6 +1,7 @@
 using Godot;
 using UnitSport.Avatar;
 using UnitSport.Core;
+using UnitSport.Items;
 
 namespace UnitSport.Concert;
 
@@ -39,9 +40,13 @@ public partial class SteadicamOperator : Node3D
     public static SteadicamOperator Build(int number)
     {
         var op = new SteadicamOperator { Name = $"Steadicam{number}" };
-        var palette = HumanPalette.ForRider(number * 17 + 5) with
+        // black long trousers and a natural hair colour (black to auburn): a crew member, whatever its seeded figure wears
+        var rider = HumanPalette.ForRider(number * 17 + 5);
+        var black = new Color(0.09f, 0.09f, 0.11f);
+        var palette = rider.With(rider.Appearance with { HairColour = number % 4 }) with
         {
-            Jersey = new Color(0.06f, 0.06f, 0.07f), Shorts = new Color(0.09f, 0.09f, 0.11f), Shoes = new Color(0.05f, 0.05f, 0.05f),
+            Jersey = new Color(0.06f, 0.06f, 0.07f), Shorts = black, Shoes = new Color(0.05f, 0.05f, 0.05f),
+            Outfit = Outfit.Of([ItemId.Jeans]), BottomTint = black, Fursuit = null,
         };
         op._figure.MaterialOverride = HumanMeshBuilder.FigureMaterial();
         // both fists closed round a rod: the post
