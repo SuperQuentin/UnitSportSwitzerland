@@ -106,7 +106,8 @@ public static partial class TerminalPlanner
                 _customs = Hall(0, ZoneKind.Customs, Access.Arrived, new Rect(xl, _z1, c.X1, zc));
                 _reclaim = Hall(0, ZoneKind.Reclaim, Access.Arrived, new Rect(xl, zc, c.X1, _z2));
                 int store = Hall(0, ZoneKind.BaggageHall, Access.Staff, new Rect(c.X0, _z1, xl, _z2));
-                int remote = _stands.Count(s => !s.Contact);
+                // (under an uphill apron there is no door to it: the buses are boarded from the floor above)
+                int remote = _in.Uphill == UphillSide.Apron ? 0 : _stands.Count(s => !s.Contact);
                 float xb = c.X0;
                 if (remote > 0)
                 {
@@ -273,7 +274,7 @@ public static partial class TerminalPlanner
                     if (p.Access == Access.Staff) continue;
                     OpenBetween(i, j);
                 }
-            Entrances(Two ? _arrivals : _checkIn, Two ? 1f : 0.6f, _bag);
+            Entrances(Two && _in.Uphill != UphillSide.Street ? _arrivals : _checkIn, Two ? 1f : 0.6f, _bag);
             if (!Two) Entrances(_arrivals, 0.4f, (_public + _core.X1) / 2);
 
             float sx = (_bag + _sec) / 2, wide = Math.Min(12, Math.Max(1.6f, _sec - _bag - 1.4f));
@@ -403,7 +404,7 @@ public static partial class TerminalPlanner
                 Machines(_arrivals, _checkIn, [LinkKind.Lift], new Vector2(x, _z1 - 4), quarter: [0, 2, 1, 3]);
                 Machines(_reclaim, _exit, [LinkKind.EscalatorDown, LinkKind.EscalatorDown, LinkKind.Stairs], new Vector2(_claim + 14, _z2 - 9), quarter: [0, 1, 3], up: false);
                 Machines(_reclaim, _exit, [LinkKind.Lift], new Vector2(_claim + 5, _z2 - 5), quarter: [0, 2, 1, 3]);
-                if (_stands.Any(s => !s.Contact)) BusLinks();
+                if (_in.Uphill != UphillSide.Apron && _stands.Any(s => !s.Contact)) BusLinks();
             }
             Mezzanine();
         }

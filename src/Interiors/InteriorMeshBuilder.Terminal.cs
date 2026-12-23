@@ -1,5 +1,6 @@
 using Godot;
 using UnitSport.Airports.Terminal;
+using TermApron = UnitSport.Airports.Terminal.TerminalApron;
 using TermLink = UnitSport.Airports.Terminal.LinkKind;
 
 namespace UnitSport.Interiors;
@@ -38,7 +39,7 @@ public static partial class InteriorMeshBuilder
     public static ShaderMaterial TerminalGlass() => _terminalGlass ??= new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/terminal_glass.gdshader") };
 
     private static readonly Color PaneTint = C(0.62f, 0.78f, 0.86f), BlindTint = C(0.20f, 0.30f, 0.37f);
-    private static readonly Color ShellPanel = C(0.56f, 0.59f, 0.61f), ShellBand = C(0.38f, 0.42f, 0.46f), ShellRoof = C(0.50f, 0.51f, 0.52f);
+    private static readonly Color ShellPanel = C(0.56f, 0.59f, 0.61f), ShellBand = C(0.38f, 0.42f, 0.46f), ShellRoof = C(0.50f, 0.51f, 0.52f), ShellSlab = C(0.60f, 0.60f, 0.58f);
 
     private static Color TermFloor(TerminalZone z) => z.Kind switch
     {
@@ -499,6 +500,35 @@ public static partial class InteriorMeshBuilder
         }
     }
 
+    /// <summary>The slab that carries the ground's height to the wall where the floor is below it, and the wall's foot where the ground is lower (#2653).</summary>
+    private static void Apron(Scratch s, TermApron apron)
+    {
+        foreach (var strip in apron.Strips())
+        {
+            var (a, b, oa, ob) = strip;
+            float reach = apron.Reach(strip);
+            if (reach <= 0) continue;
+            float ya = apron.HeightAt(a + oa * 0.05f), yb = apron.HeightAt(b + ob * 0.05f);
+            if (Math.Min(ya, yb) < -0.02f && a != b)
+                s.Quad(V3(a, Math.Min(ya, 0) - 0.4f), V3(b, Math.Min(yb, 0) - 0.4f), V3(b, 0), V3(a, 0), ShellBand, true);
+            if (Math.Max(ya, yb) < 0.02f) continue;
+            // out in two: the middle is not on the line between the ends beside a door
+            float from = 0;
+            foreach (float until in new[] { TermApron.Flat / 2, TermApron.Flat })
+            {
+                if (from >= reach) break;
+                float to = Math.Min(until, reach);
+                s.Quad(P(a, oa, from), P(b, ob, from), P(b, ob, to), P(a, oa, to), ShellSlab, true);
+                from = to;
+            }
+            const float end = TermApron.Flat + TermApron.Flange;
+            if (reach < end) continue;
+            Vector3 Down(Vector2 at, Vector2 o) { var p = P(at, o, end); return p with { Y = p.Y - TermApron.Under - 0.12f }; }
+            s.Quad(P(a, oa, from), P(b, ob, from), Down(b, ob), Down(a, oa), ShellSlab, true);
+        }
+        Vector3 P(Vector2 at, Vector2 o, float d) => V3(at + o * d, apron.HeightAt(at + o * Math.Max(0.05f, d)));
+    }
+
     // ---- the outside -------------------------------------------------------------------------------------------------------
 
     /// <summary>The whole building from outside: panels and glass openings as the sections have them, the roof, a canopy over each street door.</summary>
@@ -529,6 +559,7 @@ public static partial class InteriorMeshBuilder
                     if (c.Kind == WallCutKind.Door && plan.Doors[c.Door].Kind == DoorKind.Entrance) Canopy(w, c, hi);
                 }
             }
+        Apron(s, new TermApron(plan));
         var t = plan.Outline.Triangles();
         for (int i = 0; i + 2 < t.Count; i += 3) s.Tri(V3(t[i], plan.Height), V3(t[i + 1], plan.Height), V3(t[i + 2], plan.Height), ShellRoof, true);
         return new TerminalShellMesh(new MeshData(s.V.ToArray(), s.C.ToArray(), s.Col.ToArray()),
