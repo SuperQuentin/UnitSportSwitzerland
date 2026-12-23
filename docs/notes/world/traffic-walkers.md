@@ -30,7 +30,7 @@ Files: `World/LaneGraph.Walkers.cs` (the graph), `World/Traffic.Walkers.cs` (the
   at most one new skin or bake a frame (`PickLook` takes a built look meanwhile).
 - **How many, where** (`WalkerPlaces`, built with the walk graph on the worker): each 100 m cell with a walkway takes the mean
   busy-ness of S1's settlement class (#2252, #2285) at its 16 25 m points: old town and centre 1, city residential 0.45, suburb
-  0.2, village 0.12, mountain village 0.08, hamlet 0.03, open country 0 (`WalkerPlaces.BusyOf`). The traffic reads the 3 x 3
+  0.2, village 0.2, mountain village 0.14, hamlet 0.05 (S32, #2571: 0.12 put nobody in view in a village), open country 0 (`WalkerPlaces.BusyOf`). The traffic reads the 3 x 3
   tiles' buildings for it (`Traffic.PlacesAround`, flat frame only). Where no map was read (the earth frame's leaves, a tile
   with no buildings) the old stand-in: the cell's sidewalk metres, a quarter of its footpaths and its crossings (lit 30, zebra
   20, unmarked 8), busy = ((3 x 3 sum - 500) / 4000)^0.8. They spawn

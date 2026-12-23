@@ -37,9 +37,10 @@ public sealed class WalkerPlaces
         SettlementClass.OldTown or SettlementClass.CityCentre => 1f,
         SettlementClass.CityResidential => 0.45f,
         SettlementClass.Suburb => 0.2f,
-        SettlementClass.Village => 0.12f,
-        SettlementClass.MountainVillage => 0.08f,
-        SettlementClass.Hamlet => 0.03f,
+        // a village's few walkways carry a little more (S32, #2571: 0.12 put nobody in view at five villages)
+        SettlementClass.Village => 0.2f,
+        SettlementClass.MountainVillage => 0.14f,
+        SettlementClass.Hamlet => 0.05f,
         _ => 0f,
     };
 

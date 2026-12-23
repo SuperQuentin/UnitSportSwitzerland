@@ -1,0 +1,46 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Text;
+using UnitSport.Airports.Terminal;
+using UnitSport.Tools.TerminalPlans;
+
+// TerminalPlans <out folder> <plan input .txt | random:<count>> ...
+// Draws each terminal's levels as one PNG and prints what its check finds.
+CultureInfo.DefaultThreadCurrentCulture = CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+if (args.Length < 2) { Console.WriteLine("TerminalPlans <out folder> <input.txt | random:<count>> ..."); return 1; }
+Directory.CreateDirectory(args[0]);
+var inputs = new List<TerminalInput>();
+foreach (string a in args.Skip(1))
+{
+    if (a.StartsWith("random:", StringComparison.Ordinal)) for (int i = a.Contains('=') ? int.Parse(a[8..]) : 0; i < (a.Contains('=') ? int.Parse(a[8..]) + 1 : int.Parse(a[7..])); i++) inputs.Add(TerminalSamples.Random(i));
+    else inputs.Add(TerminalSamples.Read(a));
+}
+int bad = 0;
+var said = new string[inputs.Count];
+Parallel.For(0, inputs.Count, new ParallelOptions { MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount / 2, 1, 6) }, i =>
+{
+    var o = new StringBuilder();
+    var input = inputs[i];
+    var clock = Stopwatch.StartNew();
+    double cpu = Process.GetCurrentProcess().TotalProcessorTime.TotalMilliseconds;
+    var plan = TerminalPlanner.Plan(input, out string why);
+    double ms = inputs.Count == 1 ? Process.GetCurrentProcess().TotalProcessorTime.TotalMilliseconds - cpu : clock.Elapsed.TotalMilliseconds;
+    if (plan == null) { said[i] = $"{input.Key}: no plan ({why})\n"; return; }
+    var problems = TerminalCheck.Problems(plan);
+    if (problems.Count > 0) Interlocked.Increment(ref bad);
+    PlanPicture.Write(plan, Path.Combine(args[0], input.Key + ".png"));
+    o.Append($"{input.Key}: {plan.Outline.Area:F0} m2, {plan.Levels.Count} level(s), {plan.PeakPassengers:F0} pax/h, {plan.Zones.Count} zones, {plan.Gates.Count} gates, {plan.Anchors.Count} anchors, used {TerminalCheck.Used(plan):P0}, {ms:F0} ms, {problems.Count} problem(s), {plan.Fingerprint():x16}\n");
+    foreach (string s in problems.Take(12)) o.Append("   ! " + s + "\n");
+    foreach (string s in plan.Notes) o.Append("   - " + s + "\n");
+    if (Environment.GetEnvironmentVariable("PLANS_DUMP") != null)
+    {
+        foreach (var z in plan.Zones) o.Append($"   z {z.Id} {z.Kind} {z.Access} level {z.Level} in {z.Parent}: {(z.IsHall ? string.Join(" ", z.Pieces.Select(p => $"[{p.Min}..{p.Max} {p.Area:F0}]")) : z.Room)}\n");
+        foreach (var d in plan.Doors) o.Append($"   d {d.Kind} {d.Ref} {d.From} > {d.To} at {d.At} w {d.Width:F1}\n");
+        foreach (var a in plan.Anchors) o.Append($"   a {a.Kind} {a.Ref} in {a.Zone} level {a.Level} at {a.At} yaw {a.Yaw:F2} {a.W:F1} x {a.D:F1} up {a.Y:F1}{(a.Solid ? " solid" : "")}\n");
+    }
+    said[i] = o.ToString();
+    if (Environment.GetEnvironmentVariable("PLANS_LIVE") != null) Console.WriteLine($"done {input.Key} {clock.ElapsedMilliseconds}");
+});
+foreach (string s in said) Console.Write(s);
+Console.WriteLine($"{inputs.Count} terminals, {bad} with problems");
+return bad > 0 ? 2 : 0;

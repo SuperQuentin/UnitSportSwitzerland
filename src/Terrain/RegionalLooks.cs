@@ -79,7 +79,7 @@ public static class RegionalLooks
     /// the balconies ask.
     /// </summary>
     public static RegionalLook Pick(string canton, float altitude, SettlementClass place, Building b, bool pitched, uint seed, out RegionalLook village,
-        bool engadin = false)
+        bool engadin = false, BuildingTile? tile = null, int index = -1)
     {
         village = canton.Length == 0 ? RegionalLook.None : MountainVillage(canton, altitude, place);
         // the Engadin (#2533): its masonry houses, never a log chalet; a farm building on its own keeps S11's barn
@@ -95,7 +95,9 @@ public static class RegionalLooks
         var region = VillageHouses.Region(canton, altitude, place);
         if (region == LowlandRegion.None || !pitched) return RegionalLook.None;
         var (_, length, width) = VillageHouses.Extent(b);
-        return VillageHouses.Of(region, b, pitched, length, width, place == SettlementClass.CityResidential);
+        // a farmhouse stands apart from a terrace (#2569): the tile's neighbours, where the caller has them
+        int sides = tile != null ? VillageHouses.SharedSides(tile, index) : 0;
+        return VillageHouses.Of(region, b, pitched, length, width, place == SettlementClass.CityResidential, sides);
     }
 
     /// <summary>The first dress code of a look carried in the wall dress channel (CUSTOM0.w, as S21's town dress, #2459).</summary>

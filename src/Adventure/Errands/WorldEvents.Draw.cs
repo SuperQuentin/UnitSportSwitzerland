@@ -495,5 +495,11 @@ public partial class WorldEvents
         }
 
         public bool Click(Vector2 lv95, MouseButton button) => false;
+
+        public void Markers(List<MapMarker> into)
+        {
+            if (WorldEvents.Instance is not { } events) return;
+            foreach (var (_, e, n, kind, label) in events.Markers) into.Add(new MapMarker(MapMarkerKind.Quest, GlobalPos.FromLv95(e, n, 0), label, ColorOf(kind)));
+        }
     }
 }

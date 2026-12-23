@@ -133,7 +133,7 @@ song's own mean is deliberately not subtracted. mpnet (not fetched here) is wort
 - Heads: in view, mostly within 60 m of the camera, never within 3 m, 15 % anywhere; picked per client, not replicated.
 - Size grows with distance (0.5 to 3.5 m), about the same on screen from floor to bowl.
 - Desk level: `CueKind.Emoji`, `/concert cue emoji <0..1>`, the Lights page's "Lyric emoji" (named "Crowd emoji" until phase E); in `State`'s `Vector3` mix
-  (protocol 111). Like Master and the PA mix, the fader does not move to show another peer's level.
+  (protocol 112). Like Master and the PA mix, the fader does not move to show another peer's level.
 - `/concert debug`: a bar a lyric axis (-1..1), "no lyrics" without a timeline.
 - **Check**: `--concertemojicheck` (made-up timeline through `CrowdSong`; headless on the fixture for the logic,
   windowed on the real tiles with `--style` for pictures `test_output/concert/emoji_*` and frame times);

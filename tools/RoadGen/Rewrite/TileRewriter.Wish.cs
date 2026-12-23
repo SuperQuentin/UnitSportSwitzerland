@@ -214,6 +214,7 @@ public static partial class TileRewriter
         List<(int Arm, RoadApproach Record)> records, List<(Vec2 At, float Height)> anchors, JunctionRules? rules = null)
     {
         bool stopLine = (rules ?? JunctionRules.Lights).Has(JunctionRule.StopLine);
+        var marks = MarkingRules.For(home);   // (#2516: Ontario's only between two lanes of one turn, none between two through lanes)
         int drawn = 0;
         foreach (var (arm, record) in records)
         {
@@ -232,6 +233,7 @@ public static partial class TileRewriter
                     double dot = Vec2.FromHeading(junction.Arms[k].OutwardHeading).Dot(way);
                     if (dot > best) { best = dot; to = k; }
                 }
+                if (!marks.PaintsGuide("pair", move)) continue;
                 if (to < 0 || DepartingLanes(junction, to, net) is not { } exit) continue;
                 // the lanes showing the turn, left to right; each neighbouring pair gets a line, the r-th pair onto the exit's r-th
                 var showing = Enumerable.Range(0, cars.Count).Where(k => (cars[k].Moves & move) != 0).ToList();

@@ -355,6 +355,10 @@ public sealed class GameSettings
     public float DayLengthMinutes { get; set; } = 24f;
     public float StartHour { get; set; } = 10f;
 
+    /// <summary>Which clock the airports' flights follow (#2581): the real one, or the sky's hour. A server's holds for its players.</summary>
+    [JsonConverter(typeof(JsonStringEnumConverter))]
+    public Airports.Flights.FlightClockMode FlightClock { get; set; } = Airports.Flights.FlightClockMode.Real;
+
     /// <summary>Cars around the player in daytime (about half at night); 0 turns traffic off.</summary>
     public int TrafficCars { get; set; } = 35;
     public bool Trains { get; set; } = true;
@@ -1114,7 +1118,8 @@ public sealed class GameSettings
                 // #880: this run's figure, an alien preset by name (zorp, zib…) or packed bits, for a screenshot; not saved
                 case "--appearance" when Avatar.Aliens.Named(v) is { } alien: AppearanceBits = alien.Looks.Pack(); break;
                 case "--appearance" when int.TryParse(v, out int bits): AppearanceBits = bits; break;
-                // #2178: this run's fursuit, a preset by name (fox, wolf, "toonie dragon") or a share code; not saved
+                // #2178: this run's fursuit, a preset by name (fox, wolf, "toonie dragon") or a share code, or none; not saved
+                case "--fursuit" when v is "none" or "off": FursuitCode = ""; break;
                 case "--fursuit" when Avatar.Fursuits.Named(v) is { } suit: FursuitCode = suit.Encode(); break;
                 case "--commit" when double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out double c):
                     CommitBudgetMs = c; break;
@@ -1160,6 +1165,8 @@ public sealed class GameSettings
                 // a fixed time of day, for screenshots: --time 21.5 is half past nine at night
                 case "--time" when float.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out float hour):
                     StartHour = hour; DayLengthMinutes = 0; break;
+                case "--flightclock":
+                    FlightClock = v.Equals("game", StringComparison.OrdinalIgnoreCase) ? Airports.Flights.FlightClockMode.Game : Airports.Flights.FlightClockMode.Real; break;
                 // --traffic 0 is no traffic: the riders (#1056, 30 by default) too, unless --bikes asks for some;
                 // a cyclist on the lake fixture's slipway kept --boattrailercheck's pickup out of the water
                 case "--traffic" when int.TryParse(v, out int cars):

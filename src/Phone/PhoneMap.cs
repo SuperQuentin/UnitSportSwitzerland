@@ -66,6 +66,8 @@ public sealed partial class PhoneMap : Node, IMapHost
     public event Action<GlobalPos, string>? TravelAsked;
     /// <summary>The back chevron on the map's bar was clicked.</summary>
     public event Action? BackPressed;
+    /// <summary>The bar's 3D button: the hologram instead of this map (#1827).</summary>
+    public event Action? HologramPressed;
     /// <summary>What is selected changed: the line the phone's glass says (empty: nothing).</summary>
     public event Action<string>? NoteChanged;
 
@@ -215,6 +217,9 @@ public sealed partial class PhoneMap : Node, IMapHost
         row.AddChild(back);
         row.AddChild(UiKit.Text("Map", UiTheme.FontBody, UiTheme.Amber, bold: true));
         row.AddChild(UiKit.Spacer(expand: true));
+        var holo = Tool("3D  " + InputHints.Label(PlayerInput.MapHologram), "The hologram: the relief over your phone", () => HologramPressed?.Invoke());
+        holo.FocusMode = Control.FocusModeEnum.None;
+        row.AddChild(holo);
         var search = Tool("Search  /", "Search places", () => ToggleDrawer(typing: true));
         var centre = Tool("Me  Home", "Centre on you", Recentre);
         var out_ = Tool("−", "Zoom out", () => Zoom(-1), 30);
@@ -637,8 +642,8 @@ public sealed partial class PhoneMap : Node, IMapHost
     {
         _pad = InputHints.Pad;
         string text = _pad
-            ? "D-pad  move      LB RB  zoom      A  select, then travel      X  places      B  back"
-            : "Drag  move      Wheel  zoom      Click  select      /  search      Home  centre      Esc  back";
+            ? "D-pad  move      LB RB  zoom      A  select, then travel      X  places      " + InputHints.Label(PlayerInput.MapHologram) + "  3D      B  back"
+            : "Drag  move      Wheel  zoom      Click  select      /  search      Home  centre      " + InputHints.Label(PlayerInput.MapHologram) + "  3D      Esc  back";
         if (text != _hintShown) _hint.Text = _hintShown = text;
     }
 
@@ -664,18 +669,27 @@ public sealed partial class PhoneMap : Node, IMapHost
     private void ScanPeers()
     {
         _sincePeers = 0;
-        _peerBodies.Clear();
-        _peerNames.Clear();
-        if (!IsInsideTree()) return;
-        var names = _chat()?.TagNames;
-        foreach (var node in GetTree().GetNodesInGroup(FootPlayer.Group))
+        if (!IsInsideTree()) { _peerBodies.Clear(); _peerNames.Clear(); return; }
+        FindPeers(GetTree(), _chat(), _peerBodies, _peerNames);
+    }
+
+    /// <summary>The other players this client has, with their names (the map's friends layer and the hologram's, #1827).</summary>
+    internal static void FindPeers(SceneTree tree, ChatManager? chat, List<FootPlayer> bodies, List<string> names)
+    {
+        bodies.Clear();
+        names.Clear();
+        var tags = chat?.TagNames;
+        foreach (var node in tree.GetNodesInGroup(FootPlayer.Group))
         {
             if (node is not FootPlayer other || other.IsMultiplayerAuthority() || other.Puppet) continue;
-            string name = names != null && names.TryGetValue(other.GetMultiplayerAuthority(), out var n) ? n : other.BotName;
-            _peerBodies.Add(other);
-            _peerNames.Add(name);
+            string name = tags != null && tags.TryGetValue(other.GetMultiplayerAuthority(), out var n) ? n : other.BotName;
+            bodies.Add(other);
+            names.Add(name);
         }
     }
+
+    /// <summary>The place search's places this map lists and shows (the check's own when set).</summary>
+    internal IReadOnlyList<Place>? Places => CurrentIndex?.Places;
 
     /// <summary>Players near this client as dots with their names (the phone's friends layer), drawn after the shared overlays.</summary>
     private sealed class PeersOverlay : IMapOverlay

@@ -92,6 +92,7 @@ public sealed class ChatCompleter
         ("orbit", true, true, "<km>", "Travel", "your UFO onto a circular orbit, 100 km up and more"),
         ("goto", true, true, "<body> <lat> <lon> [km]", "Travel", "the fly camera to a place on any body: moon, mars, io... (offline)"),
         ("time", false, true, "[query] | set <hh:mm | noon | night ...> | add <hours> | speed <minutes>", "World", "the time of day"),
+        ("flights", false, true, "[airport] [arrivals | departures]", "World", "an airport's flights now"),
         ("speed", false, true, "[<0.05 .. 8> | normal]", "World", "how fast the simulation runs"),
         ("movespeed", true, true, "[<factor> | normal] [player]", "Admin", "how fast you (or a player, a bot) move: any factor, 1 = normal"),
         ("weather", false, true, "[snow <cm> | fall <cm> | temp <°C> | clear | cloudy | reroll | hold | auto]", "World", "the weather and snow"),
@@ -454,6 +455,15 @@ public sealed class ChatCompleter
 
             case "clip":
                 options = argIndex == 0 ? ClipRecorder.Words : [];
+                break;
+
+            case "flights":
+                options = argIndex switch
+                {
+                    0 => Airports.Flights.AirportFlights.Airports.Select(a => a.Iata).Concat(Airports.Flights.FlightsText.Ways),
+                    1 => Airports.Flights.FlightsText.Ways,
+                    _ => [],
+                };
                 break;
 
             case "seastate":

@@ -17,8 +17,8 @@ namespace UnitSport.Terrain.Fixture;
 /// <item><c>verge</c>: two bends with 6 m of grass verge then a tree line on each side.</item>
 /// <item><c>lake</c> (#299): a 2.6 x 2 km lake east of the start, with a beach, a 150 m shelf, a
 /// drop-off to 25 m and a river coming in from the west; a slipway road runs into it.</item>
-/// <item><c>airport</c> (#422): flat, a 2.7 km runway, a taxiway, a terminal apron with six stands and
-/// a cargo apron with two (<see cref="FixtureAirport"/>).</item>
+/// <item><c>airport</c> (#422): a full small airport (#2580), flat: a 2.7 km runway, a taxiway, a terminal with eight stands,
+/// a cargo apron, a tower, a car park and its kerb road (<see cref="FixtureAirport"/>).</item>
 /// <item><c>site</c> (#619): three building sites with pits on a street, flat: a block at its foundations, a
 /// shell over its basement, a house plot turned 25° (<c>--pitcheck</c>).</item>
 /// </list>
@@ -83,6 +83,9 @@ public sealed class FixtureCourse
     public (double DoorX, double DoorY, double FloorAreaM2, bool Retail)? Store { get; init; }
     /// <summary>The course's airports (#422) planned where the course is laid (<see cref="CoursePlace"/>); null: none.</summary>
     public Func<CoursePlace, AirportIndex>? Airports { get; init; }
+
+    /// <summary>The course's airport as a network (#2580), read from its map where the course is laid; null: none.</summary>
+    public Func<CoursePlace, Format.Airports.AirportSite>? AirportSite { get; init; }
 
     /// <summary>A road's own width (m), by its index in <see cref="Roads"/>; the others are their class's default.</summary>
     public Dictionary<int, float> RoadWidths { get; } = new();
