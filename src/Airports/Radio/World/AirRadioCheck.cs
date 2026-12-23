@@ -34,6 +34,7 @@ public partial class AirRadioCheck : Node
     private readonly HashSet<RadioKind> _kinds = [], _mine = [];
     private readonly HashSet<string> _taken = [];
     private AirTraffic.Craft? _ride;
+    private readonly HashSet<int> _left = [];
 
     public AirRadioCheck(string role, Func<FootPlayer?> local)
     {
@@ -114,6 +115,7 @@ public partial class AirRadioCheck : Node
         {
             if (_sounded || !radio.Sounding) return;
             _sounded = true;
+            if (radio.Loudest is var loud && !(loud > 0.3f)) { Finish(false, $"{c.Kind} plays, but is silent (peak {loud:F3})"); return; }
             Log($"heard {c.Start:F2} {c.Channel} {c.Kind} {c.Number} late {(AirTraffic.Clock - c.Start) / c.Rate:F2}");
             return;
         }
@@ -237,7 +239,7 @@ public partial class AirRadioCheck : Node
         {
             if (Shots && !_taken.Contains("own-takeoff")) { if (radio.On != null) { Take("own-takeoff", after: 1.6); return; } }
             if (radio.On != null) return;
-            if (Shots) { Go(8, $"to a cockpit of the airport's"); return; }
+            if (Shots) { _mine.Clear(); Go(8, $"to a cockpit of the airport's"); return; }
             Finish(true, $"{_calls} exchanges came, {radio.Played} heard, its own: {string.Join(' ', _mine)}");
             return;
         }
@@ -276,7 +278,7 @@ public partial class AirRadioCheck : Node
                     if (Shots && _nextTry == 0) { me.SetRide(RideKind.OnFoot); _nextTry = 1; }
                     if (Shots) Speed(4);
                     // one whose doors are open, and that was not spoken to yet
-                    _ride = f.Craft.Values.Where(c => c.Track.Any && c.Card.Scale == 1f && (c.Track.At(now).Look & TrafficLook.DoorsOpen) != 0).MinBy(c => c.Card.Number);
+                    _ride = f.Craft.Values.Where(c => c.Track.Any && c.Card.Scale == 1f && !_left.Contains(c.Card.Number) && (c.Track.At(now).Look & TrafficLook.DoorsOpen) != 0).MinBy(c => c.Card.Number);
                     if (_ride == null || VehicleManager.Instance?.Origin is not { } origin) { _ride = null; return; }
                     Speed(Shots ? 1 : SimClock.Scale);
                     var s = _ride.Track.At(now);
@@ -315,7 +317,17 @@ public partial class AirRadioCheck : Node
                 if (_heard is { } h && h.Number == _ride!.Card.Number) _mine.Add(h.Kind);
                 if (!_mine.Contains(RadioKind.TakeOff) || radio.On != null) return;
                 bool all = _mine.IsSupersetOf([RadioKind.StartPush, RadioKind.Taxi, RadioKind.LineUp]);
-                Finish(all && (!Shots || _pictures >= 6), $"{_calls} exchanges came, {radio.Played} heard, this aircraft's: {string.Join(' ', _mine)}{(Shots ? $"; {_pictures} pictures in {_dir}" : "")}");
+                if (!all && !Shots && _left.Count < 2 && TowerCabs.Door(f.Code) is { } door)
+                {
+                    // a machine that stood still for seconds missed some: the rest from the next one that leaves
+                    Log($"{_ride!.Card.Callsign} is gone, heard of it: {string.Join(' ', _mine)}; to the next");
+                    _left.Add(_ride.Card.Number);
+                    _ride = null;
+                    me.PlaceAt(door.At + Vector3.Up * 0.3f, door.Yaw);
+                    To(0, $"off, at the tower's door");
+                    return;
+                }
+                Finish(all && (!Shots || _pictures >= 6), $"{_calls} exchanges came, {radio.Played} heard, {_left.Count + 1} aircraft's: {string.Join(' ', _mine)}{(Shots ? $"; {_pictures} pictures in {_dir}" : "")}");
                 break;
         }
     }

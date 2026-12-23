@@ -23,8 +23,8 @@ public static class RadioSounds
             int into = (int)(RadioWords.Key * Dsp.Rate);
             for (int i = 0; i < words.Length && into + i < n; i++) x[into + i] = words[i];
             // the set's own narrow band, and what it does to a loud voice; a pilot's has the engines behind it
-            x = Dsp.BandPass(x, 420, 2700);
-            var hiss = Dsp.BandPass(Dsp.Noise(rng, n), 700, 3400);
+            x = Dsp.BandPass(x, Dsp.Coef(420), Dsp.Coef(2700));
+            var hiss = Dsp.BandPass(Dsp.Noise(rng, n), Dsp.Coef(700), Dsp.Coef(3400));
             float bed = lines[k].Pilot ? 0.075f : 0.035f, rumble = 0;
             int tail = (int)(RadioWords.Tail * Dsp.Rate), click = (int)(0.012f * Dsp.Rate);
             for (int i = 0; i < n; i++)

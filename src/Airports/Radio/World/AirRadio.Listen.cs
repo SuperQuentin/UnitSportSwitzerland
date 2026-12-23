@@ -66,6 +66,8 @@ public partial class AirRadio
     public RadioCall? On => _now?.Call;
     public string Caption => _caption?.Said ?? "";
     public bool Sounding => _headset is { Playing: true };
+    /// <summary>The loudest sample of what plays, 0 to 1 (a check's: it goes through all of it).</summary>
+    public float Loudest => _headset.Stream is AudioStreamWav { Data: var d } ? Enumerable.Range(0, d.Length / 2).Max(i => Math.Abs((int)BitConverter.ToInt16(d, i * 2))) / 32768f : 0;
     public int Played { get; private set; }
 
     private void ReadyToListen()
