@@ -107,6 +107,8 @@ public partial class TerminalPeopleCheck : Node3D
         {
             var now = new List<CrowdPose>();
             foreach (var p in people) { int h = 0; if (p.Track.At(t, ref h, out var c)) now.Add(c); }
+            var bags = new List<Vector3>();
+            foreach (var b in _people.Crowd!.Props) { int h = 0; if (b.Kind == CrowdPropKind.Case && b.Track.At(t, ref h, out var c)) bags.Add(c.At); }
             foreach (var place in all)
             {
                 float y = _plan.Levels[place.Level].Y;
@@ -114,6 +116,8 @@ public partial class TerminalPeopleCheck : Node3D
                 var sum = Vector2.Zero;
                 foreach (var c in now)
                     if (place.Counts(c) && Math.Abs(c.At.Y - y) < 1 && new Vector2(c.At.X, c.At.Z) is var at && at.DistanceTo(place.At) < place.Radius) { n++; sum += at; }
+                // (a belt with its bags on it)
+                if (place.Name == "belt" && n > 0) n += 3 * bags.Count(b => Math.Abs(b.Y - y) < 1.5f && new Vector2(b.X, b.Z).DistanceTo(place.At) < place.Radius);
                 if (n > place.Most) (place.Most, place.T, place.Middle) = (n, t, n > 0 ? sum / n : place.At);
             }
         }
@@ -122,7 +126,7 @@ public partial class TerminalPeopleCheck : Node3D
         {
             var best = kind.MaxBy(p => p.Most)!;
             all.RemoveAll(p => p.Name == kind.Key && p != best);
-            Say($"     {best.Name}: {best.Most} people at {_day.AddMilliseconds(best.T):HH:mm} UTC");
+            Say($"     {best.Name}: {best.Most} people (a bag on a belt counts three) at {_day.AddMilliseconds(best.T):HH:mm} UTC");
         }
     }
 
@@ -137,16 +141,23 @@ public partial class TerminalPeopleCheck : Node3D
         var space = GetWorld3D().DirectSpaceState;
         var to = At3(p.Level, p.Middle, 0.9f);
         float best = -1;
+        var heads = new List<Vector2>();
+        foreach (var who in _people.Crowd!.People) { int h = 0; if (who.Track.At(p.T + 3000, ref h, out var c) && Math.Abs(c.At.Y - to.Y) < 2) heads.Add(new Vector2(c.At.X, c.At.Z)); }
         for (float d = far; d > 3 && best < 0; d -= 1)
             for (int k = 0; k < 24; k++)
             {
                 var at = p.Middle + Vector2.Right.Rotated(k * MathF.Tau / 24) * d;
-                if (!walk.Free(p.Level, at)) continue;
+                if (!walk.Free(p.Level, at) || heads.Exists(h => h.DistanceTo(at) < 1.4f)) continue;
                 var from = At3(p.Level, at, eye);
                 if (space.IntersectRay(PhysicsRayQueryParameters3D.Create(from, to with { Y = from.Y - 0.5f })).Count > 0) continue;
                 // the light and the depth of a hall behind them
-                var behind = space.IntersectRay(PhysicsRayQueryParameters3D.Create(from, from + (to - from) with { Y = 0 } * 6));
-                float room = behind.Count > 0 ? from.DistanceTo(behind["position"].AsVector3()) : 80;
+                float room = 80;
+                for (int side = -2; side <= 2; side++)
+                {
+                    var way = ((to - from) with { Y = 0 }).Normalized().Rotated(Vector3.Up, side * 0.3f);
+                    var behind = space.IntersectRay(PhysicsRayQueryParameters3D.Create(from, from + way * 60));
+                    if (behind.Count > 0) room = Math.Min(room, from.DistanceTo(behind["position"].AsVector3()) * (side == 0 ? 1 : 2));
+                }
                 if (room > best) (best, p.From, p.To) = (room, from, to);
             }
         if (best < 0) (p.From, p.To) = (At3(p.Level, p.Middle, eye + 2), to);

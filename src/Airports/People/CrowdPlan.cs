@@ -22,6 +22,8 @@ public sealed record CrowdPerson(CrowdRole Role, CrowdTrack Track, string Flight
     /// <summary>When the building let them go, ms.</summary>
     public int Until { get; init; }
     public ServerKind? Post { get; init; }
+    /// <summary>A passenger's looks, one of <see cref="CrowdPlan.Looks"/>: who waits or sits side by side does not share them.</summary>
+    public int Look { get; init; }
 }
 
 /// <summary>
@@ -36,6 +38,9 @@ public sealed class CrowdPlan
     public const int Length = 2 * 60 * CrowdFlight.Minute, WarmUp = 3 * 60 * CrowdFlight.Minute;
     /// <summary>Flights are asked for by their blocks from this many hours before the day to this many after the part's end.</summary>
     public const int HoursBefore = 5, HoursAfter = 6;
+
+    /// <summary>How many looks passengers have.</summary>
+    public const int Looks = 18;
 
     /// <summary>
     /// The day a moment belongs to and the part of it: a day starts at three in the morning by the sun at the airport, when a
@@ -73,7 +78,7 @@ public sealed class CrowdPlan
                 B(float.IsNaN(k.Yaw) ? 1 : BitConverter.SingleToUInt32Bits(k.Yaw)); B((uint)k.Act << 8 | (uint)k.Carry);
             }
         }
-        foreach (var p in People) Track(p.Track);
+        foreach (var p in People) { Track(p.Track); B((uint)p.Look); }
         foreach (var p in Props) Track(p.Track);
         return h;
     }
@@ -99,7 +104,9 @@ public sealed class CrowdPlan
         public bool Waiting;
         // what it decided before it came
         public bool Drops, Bag;
-        public int Party;
+        public int Party, Look = -1;
+        /// <summary>The looks of everybody they waited or sat beside, a bit each.</summary>
+        public uint Near;
         public ulong PartyId;
     }
 
@@ -114,6 +121,11 @@ public sealed class CrowdPlan
         private readonly List<Person> _people = [];
         private readonly PriorityQueue<Person, (int T, int Seq)> _due = new();
         private readonly bool[] _taken;
+        // who has each spot, and the looks of the last who came: of each flight, of all
+        private readonly Person?[] _on;
+        private readonly Dictionary<string, int[]> _came = [];
+        private readonly int[] _last = [-1, -1, -1];
+        private int _lasts;
         private readonly List<Person>[] _line;
         private readonly int[] _coming;
         private readonly Person?[] _served;
@@ -128,6 +140,7 @@ public sealed class CrowdPlan
             (_from, _end) = (from, to);
             _flights = [.. flights.Where(f => f.To > -WarmUp && f.From < to + Ahead).OrderBy(f => f.Id, StringComparer.Ordinal)];
             _taken = new bool[places.Spots];
+            _on = new Person?[places.Spots];
             _line = [.. places.Lines.Select(_ => new List<Person>())];
             _coming = new int[places.Lines.Count];
             _served = new Person?[places.Servers.Count];
@@ -148,6 +161,7 @@ public sealed class CrowdPlan
                 if (at.T >= _end) break;
                 _now = at.T;
                 p.Waiting = false;
+                if (p.Look < 0) p.Look = Look(p);
                 // what they waited for came now, not when they began to wait
                 if (p.Keys.Count > 0 && p.T < _now) Key(p, _now, p.Keys[^1].Act, p.Keys[^1].Yaw);
                 if (!p.Life.MoveNext()) continue;
@@ -162,7 +176,7 @@ public sealed class CrowdPlan
                 // whoever is still at it when the chunk ends stays as they are
                 if (!p.Done) { if (p.T < _end) Key(p, _end, p.Keys[^1].Act, p.Keys[^1].Yaw); }
                 if (p.T <= _from || p.Keys.Count < 2) continue;
-                people.Add(new CrowdPerson(p.Flight.Arrives ? CrowdRole.Arrives : CrowdRole.Departs, new CrowdTrack { Id = p.Id, Keys = Cut(p.Keys) }, p.Flight.Id) { Done = p.Done, Until = p.Until });
+                people.Add(new CrowdPerson(p.Flight.Arrives ? CrowdRole.Arrives : CrowdRole.Departs, new CrowdTrack { Id = p.Id, Keys = Cut(p.Keys) }, p.Flight.Id) { Done = p.Done, Until = p.Until, Look = p.Look });
             }
             Staff(people);
             return new CrowdPlan { People = [.. people], Props = [.. _props.Where(p => p.Track.To > _from && p.Track.From < _end)] };
@@ -174,6 +188,56 @@ public sealed class CrowdPlan
             int from = 0;
             while (from + 2 < keys.Count && keys[from + 1].T <= _from) from++;
             return [.. keys.Skip(from)];
+        }
+
+        // ---- what they look like: told by who came before them alone, so that every part of the day says the same ----------
+
+        private int Look(Person p)
+        {
+            if (!_came.TryGetValue(p.Flight.Id, out var mine)) Array.Fill(_came[p.Flight.Id] = mine = new int[10], -1);
+            int look = (int)(p.Id >> 20) & 0xffff;
+            do look = (look + 1) % Looks; while (Array.IndexOf(mine, look) >= 0 || Array.IndexOf(_last, look) >= 0);
+            Array.Copy(mine, 0, mine, 1, mine.Length - 1);
+            mine[0] = _last[_lasts++ % _last.Length] = look;
+            return look;
+        }
+
+        private readonly List<Person> _beside = [];
+
+        /// <summary>
+        /// They come to wait beside <see cref="_beside"/>: they take other looks than those there and those they waited with before (where one
+        /// <paramref name="stays"/> a while the ones there count for more), unless they have been seen already in a part of the day before this one.
+        /// </summary>
+        private void Meet(Person p, bool stays)
+        {
+            uint there = 0;
+            foreach (var o in _beside) there |= 1u << o.Look;
+            if ((there >> p.Look & 1) != 0 && Math.Max(0, p.Start) / CrowdPlan.Length == Math.Max(0, _now) / CrowdPlan.Length)
+                foreach (uint not in stackalloc[] { there | p.Near, stays ? there : uint.MaxValue })
+                {
+                    int look = p.Look, i = 1;
+                    for (; i < Looks; i++) if ((not >> (look = (look + 7) % Looks) & 1) == 0) break;
+                    if (i == Looks) continue;
+                    p.Look = look;
+                    break;
+                }
+            p.Near |= there;
+            foreach (var o in _beside) o.Near |= 1u << p.Look;
+            _beside.Clear();
+        }
+
+        private void Take(CrowdSpot s, Person p)
+        {
+            foreach (int o in _p.Beside[s.Id]) if (_taken[o] && _on[o] is { } who) _beside.Add(who);
+            Meet(p, true);
+            (_taken[s.Id], _on[s.Id]) = (true, p);
+        }
+
+        /// <summary>Somebody of the same looks is right beside this place.</summary>
+        private bool Alike(CrowdSpot s, Person p)
+        {
+            foreach (int o in _p.Beside[s.Id]) if (_taken[o] && _on[o]!.Look == p.Look) return true;
+            return false;
         }
 
         // ---- who comes, and when ------------------------------------------------------------------------------------------
@@ -367,10 +431,17 @@ public sealed class CrowdPlan
 
         private int Time(Person p, int flow, CrowdSpot from, CrowdSpot to) => _p.Way(flow, from, to) is { } w ? (int)(CrowdPlaces.Length(w) / p.Speed * 1150) : Never / 4;
 
-        private CrowdSpot? Free(IReadOnlyList<CrowdSpot> spots, int first)
+        private CrowdSpot? Free(IReadOnlyList<CrowdSpot> spots, int first, Person p)
         {
-            for (int i = 0; i < spots.Count; i++) { var s = spots[(first + i) % spots.Count]; if (!_taken[s.Id]) return s; }
-            return null;
+            CrowdSpot? any = null;
+            for (int i = 0; i < spots.Count; i++)
+            {
+                var s = spots[(first + i) % spots.Count];
+                if (_taken[s.Id]) continue;
+                if (!Alike(s, p)) return s;
+                any ??= s;
+            }
+            return any;
         }
 
         // ---- lines --------------------------------------------------------------------------------------------------------
@@ -386,9 +457,9 @@ public sealed class CrowdPlan
             if (_partyLine.TryGetValue(p.PartyId, out var with) && _now - with.T < 12000 && !Full(with.Line) && servers.Any(s => s.Line == with.Line)) best = with.Line;
             else best = Shortest(p, servers, more);
             // no room left in any: they wait near by until there is
-            if (Full(best) && _p.Holds.TryGetValue(flow, out var holds) && Free(holds, p.Dice.Next(Math.Max(1, holds.Length))) is { } hold && _p.Way(flow, p.Here, hold) is { } aside)
+            if (Full(best) && _p.Holds.TryGetValue(flow, out var holds) && Free(holds, p.Dice.Next(Math.Max(1, holds.Length)), p) is { } hold && _p.Way(flow, p.Here, hold) is { } aside)
             {
-                _taken[hold.Id] = true;
+                Take(hold, p);
                 Go(p, aside, hold);
                 Stay(p, CrowdAct.Queue, hold.Yaw);
                 if (p.T > _now) yield return p.T;
@@ -407,6 +478,8 @@ public sealed class CrowdPlan
             if (p.T > _now) yield return p.T;
             _coming[best.Id]--;
             int place = Math.Min(line.Count, best.Slots.Length - 1);
+            for (int i = Math.Max(0, line.Count - 2); i < line.Count; i++) _beside.Add(line[i]);
+            Meet(p, false);
             line.Add(p);
             // it got shorter or longer on the way: along it, round its corners
             for (int i = rank; i != place;) Step(p, best.Slots[i += i < place ? 1 : -1], 0.8f);
@@ -431,6 +504,8 @@ public sealed class CrowdPlan
                         int k = 0;
                         foreach (var o in s.Line.Servers) if (IsOpen(o, _now)) k++;
                         int price = Length(s.Line) * 60 / Math.Max(1, k) + (int)s.Line.Mouth.At.DistanceTo(p.Here.At) + (Full(s.Line) ? 100000 : 0);
+                        // behind somebody else than their double
+                        if (_line[s.Line.Id] is { Count: > 0 } l && l[^1].Look == p.Look) price += 90;
                         if (price < least) (least, best) = (price, s.Line);
                     }
             return best!;
@@ -526,7 +601,7 @@ public sealed class CrowdPlan
                 {
                     if (Nearest(_p.Kiosks, p) is { } kiosk && _p.Way(desk, p.Here, kiosk) != null)
                     {
-                        _taken[kiosk.Id] = true;
+                        Take(kiosk, p);
                         Go(p, desk, kiosk);
                         Stay(p, CrowdAct.Busy, kiosk.Yaw, p.Dice.Between(35, 75) * 1000);
                         yield return p.T;
@@ -565,7 +640,7 @@ public sealed class CrowdPlan
                 else if (_now < f.GateShown && Rest(p, _p.MidSeats, flow) is { } wait)
                 {
                     // the gate is not on the board yet
-                    _taken[wait.Id] = true;
+                    Take(wait, p);
                     Go(p, flow, wait);
                     Sit(p, wait, f.GateShown + p.Shared.Next(4 * Minute));
                     yield return p.T;
@@ -591,7 +666,7 @@ public sealed class CrowdPlan
             // the gate: a seat until the group is called
             if (call - _now > 90000 + Time(p, flow, p.Here, g.Line.Mouth) && Rest(p, g.Waits, flow) is { } seat)
             {
-                _taken[seat.Id] = true;
+                Take(seat, p);
                 Go(p, flow, seat);
                 Sit(p, seat, Math.Max(call, p.T + 20000));
                 yield return p.T;
@@ -653,7 +728,7 @@ public sealed class CrowdPlan
 
         private IEnumerable<int> Visit(Person p, int flow, CrowdVisit v, int before = Never)
         {
-            if (Free(v.Spots, p.Dice.Next(v.Spots.Length)) is not { } s || _p.Way(flow, p.Here, s) is not { } way) yield break;
+            if (Free(v.Spots, p.Dice.Next(v.Spots.Length), p) is not { } s || _p.Way(flow, p.Here, s) is not { } way) yield break;
             int ms = v.Kind switch
             {
                 ZoneKind.Toilets => p.Dice.Between(100, 240), ZoneKind.Food => p.Dice.Between(150, 420), ZoneKind.Lounge or ZoneKind.Observation or ZoneKind.KidsArea => p.Dice.Between(500, 1100),
@@ -664,7 +739,7 @@ public sealed class CrowdPlan
                 ms = Math.Min(ms, before - _now - Time(p, flow, p.Here, s));
                 if (ms < 40000) yield break;
             }
-            _taken[s.Id] = true;
+            Take(s, p);
             Go(p, way, s);
             if (s.Hides) Stay(p, CrowdAct.Hidden, s.Yaw, ms);
             else
@@ -684,17 +759,21 @@ public sealed class CrowdPlan
         private CrowdSpot? Rest(Person p, CrowdSpot[] seats, int flow)
         {
             CrowdSpot? any = null;
+            // how much is wrong with it: a double beside it, no seat, somebody beside it
+            int wrong = 8;
             int first = p.Shared.Next(Math.Max(1, Math.Min(seats.Length, 60)));
             for (int i = 0; i < seats.Length; i++)
             {
                 int k = (first + i) % seats.Length;
                 var s = seats[k];
-                if (_taken[s.Id] || i > 0 && s.Seat == null && any != null) continue;
+                if (_taken[s.Id]) continue;
                 bool room = (k == 0 || !_taken[seats[k - 1].Id]) && (k + 1 >= seats.Length || !_taken[seats[k + 1].Id]);
-                if (!room && any != null) continue;
-                if (_p.Way(flow, p.Here, s) == null) continue;
-                if (s.Seat != null && (room || i > 40)) return s;
-                any ??= s;
+                int bad = (s.Seat == null ? 2 : 0) + (room ? 0 : 1);
+                if (bad >= wrong) continue;
+                if (Alike(s, p)) bad += 4;
+                if (bad >= wrong || _p.Way(flow, p.Here, s) == null) continue;
+                (any, wrong) = (s, bad);
+                if (bad == 0 || bad == 1 && i > 40) return s;
             }
             return any;
         }
@@ -783,9 +862,9 @@ public sealed class CrowdPlan
                     Stay(p, CrowdAct.Busy, p.Here.Yaw, 3500);
                     p.Carry = CrowdCarry.Cart;
                 }
-                if (Free(belt.Spots, p.Shared.Next(belt.Spots.Length)) is { } at && _p.Way(exit.Flow, p.Here, at) is { } to)
+                if (Free(belt.Spots, p.Shared.Next(belt.Spots.Length), p) is { } at && _p.Way(exit.Flow, p.Here, at) is { } to)
                 {
-                    _taken[at.Id] = true;
+                    Take(at, p);
                     Go(p, to, at);
                     // its bag goes round until it is taken
                     int comes = f.FirstBag + p.Dice.Next(Math.Max(1, f.LastBag - f.FirstBag));
@@ -927,15 +1006,20 @@ public sealed class CrowdPlan
                         Post(ServerKind.Reader, a, -0.3f, -a.D / 2 - 0.3f, 0, CrowdAct.ClerkStands, from - 14 * Minute, to - 3 * Minute);
             }
 
-            void Post(ServerKind? kind, TerminalAnchor a, float x, float z, float yaw, CrowdAct act, int from, int to, int more = 0)
+            foreach (var k in _p.Keepers) At(null, k.Level, k.At, k.Yaw, CrowdAct.ClerkStands, -WarmUp, _end, 7);
+
+            void Post(ServerKind? kind, TerminalAnchor a, float x, float z, float yaw, CrowdAct act, int from, int to, int more = 0) =>
+                At(kind, a.Level, a.Frame.Out(new Vector2(x, z)), a.Yaw + yaw, act, from, to, more, a.At);
+
+            void At(ServerKind? kind, int level, Vector2 at, float yaw, CrowdAct act, int from, int to, int more, Vector2? of = null)
             {
                 (from, to) = (Math.Max(from, _from), Math.Min(to, _end));
                 if (to <= _from || from >= _end || to <= from) return;
-                var at = a.Frame.Out(new Vector2(x, z));
-                float y = _p.Plan.Levels[a.Level].Y;
-                CrowdKey K(int t) => new() { T = t, X = at.X, Y = y, Z = at.Y, Yaw = a.Yaw + yaw, Act = act };
+                float y = _p.Plan.Levels[level].Y;
+                var post = of ?? at;
+                CrowdKey K(int t) => new() { T = t, X = at.X, Y = y, Z = at.Y, Yaw = yaw, Act = act };
                 // another one each shift of the day would do; the post alone says who, so nobody changes at a chunk's edge
-                ulong id = CrowdDice.Seed(_p.Plan.Key, (int)(a.At.X * 8) * 5003 + (int)(a.At.Y * 8) * 11 + a.Level * 3 + more);
+                ulong id = CrowdDice.Seed(_p.Plan.Key, (int)(post.X * 8) * 5003 + (int)(post.Y * 8) * 11 + level * 3 + more);
                 people.Add(new CrowdPerson(CrowdRole.Staff, new CrowdTrack { Id = id, Keys = [K(from), K(to)] }, "") { Post = kind });
             }
         }

@@ -12,7 +12,7 @@ namespace UnitSport.Airports.People;
 /// </summary>
 public static class CrowdLooks
 {
-    public const int Travellers = 14, Uniforms = 3, UniformBuilds = 2, Count = Travellers + Uniforms * UniformBuilds;
+    public const int Travellers = CrowdPlan.Looks, Uniforms = 4, UniformBuilds = 2, Count = Travellers + Uniforms * UniformBuilds;
     /// <summary>The still poses of a look.</summary>
     public const int Walk = 0, Stand = 4, Sit = 5, CaseWalk = 6, CaseStand = 10, CartWalk = 11, CartStand = 15, Busy = 16, ClerkSits = 17, ClerkStands = 18, Poses = 19;
     private const float FarSpeed = 1.3f;
@@ -29,21 +29,28 @@ public static class CrowdLooks
     public static bool Ready => _next >= Stills.Length;
 
     /// <summary>Which look somebody has.</summary>
-    public static int Of(CrowdPerson p) => p.Role != CrowdRole.Staff ? (int)(p.Track.Id / 7 % Travellers)
-        : Travellers + UniformBuilds * (p.Post switch { ServerKind.Lane => 1, ServerKind.Booth or ServerKind.EGate => 2, _ => 0 }) + (int)(p.Track.Id % UniformBuilds);
+    public static int Of(CrowdPerson p) => p.Role != CrowdRole.Staff ? p.Look
+        : Travellers + UniformBuilds * (p.Post switch { ServerKind.Lane => 1, ServerKind.Booth or ServerKind.EGate => 2, null => 3, _ => 0 }) + (int)(p.Track.Id % UniformBuilds);
 
     public static StreetPerson Person(int look) => People[look] ??= look < Travellers ? StreetPeople.Adult(look * 3 + 1) : Uniform((look - Travellers) / UniformBuilds, (look - Travellers) % UniformBuilds);
 
-    /// <summary>A uniform of no company's: a jacket or shirt in one colour, dark trousers.</summary>
+    /// <summary>
+    /// A uniform of no company's, one a trade: navy with a light scarf at the desks and gates, a dark vest with light bands over a grey
+    /// shirt at security, dark green at the border, teal in the shops, at tickets, rentals and information.
+    /// </summary>
     private static StreetPerson Uniform(int kind, int build)
     {
         var a = Appearance.ForSeed(kind * 31 + build * 7 + 5) with { Build = build == 0 ? BodyBuild.Slim : BodyBuild.Broad };
-        var top = kind switch { 0 => new Color("23355c"), 1 => new Color("dfe6ec"), _ => new Color("4a5a4c") };
-        var bottom = kind == 0 ? new Color("1c2740") : new Color("23262b");
+        var (top, bottom, items) = kind switch
+        {
+            0 => (new Color("22355f"), new Color("1a2440"), new[] { ItemId.NavyPolo, ItemId.Jeans, ItemId.GletscherScarf }),
+            1 => (new Color("1b2233"), new Color("15181f"), new[] { ItemId.HiVisVest, ItemId.Jeans }),
+            2 => (new Color("3c5140"), new Color("222a24"), new[] { ItemId.NavyPolo, ItemId.Jeans, ItemId.BlackBeanie }),
+            _ => (new Color("1f7d78"), new Color("d9d2c0"), new[] { ItemId.NavyPolo, ItemId.Jeans }),
+        };
         var palette = (HumanPalette.Default with
         {
-            Jersey = top, Shorts = bottom, Shoes = new Color("1a1a1a"), TopTint = top, BottomTint = bottom,
-            Outfit = Outfit.Of([kind == 0 ? ItemId.StripedLongsleeve : ItemId.GreenPolo, ItemId.Jeans]),
+            Jersey = top, Shorts = bottom, Shoes = new Color("1a1a1a"), TopTint = top, BottomTint = bottom, HatTint = new Color("2b3a2f"), Outfit = Outfit.Of(items),
         }).With(a);
         return new StreetPerson(new FigureLook(palette), build == 0 ? 0.97f : 1.02f, 1, StreetBag.None, Colors.White, false);
     }

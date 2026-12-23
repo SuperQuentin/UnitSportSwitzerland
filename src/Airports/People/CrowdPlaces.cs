@@ -137,6 +137,8 @@ public sealed class CrowdPlaces
     public (CrowdSpot In, CrowdSpot Out, int Flow)[] Exits { get; }
     public CrowdSpot[] Kiosks { get; }
     /// <summary>Before security, and between it and the border.</summary>
+    /// <summary>Where who keeps a shop or a counter for food stands: inside, across from its front.</summary>
+    public List<CrowdSpot> Keepers { get; } = [];
     public CrowdVisit[] LandVisits { get; }
     public CrowdVisit[] MidVisits { get; }
     public CrowdVisit[] Rentals { get; }
@@ -208,7 +210,38 @@ public sealed class CrowdPlaces
 
     // ---- places ---------------------------------------------------------------------------------------------------------
 
-    private CrowdSpot Spot(int level, Vector2 at, float yaw = float.NaN) => new(Spots++, level, at, yaw);
+    private CrowdSpot Spot(int level, Vector2 at, float yaw = float.NaN) { _spots.Add((level, at)); return new(Spots++, level, at, yaw); }
+    private readonly List<(int Level, Vector2 At)> _spots = [];
+    private int[][] _beside = [];
+
+    /// <summary>For each spot, those right beside it, whoever they are for.</summary>
+    public int[][] Beside
+    {
+        get
+        {
+            if (_beside.Length == Spots) return _beside;
+            var by = new Dictionary<(int, int, int), List<int>>();
+            for (int i = 0; i < Spots; i++)
+            {
+                var k = Cell(i, 0, 0);
+                if (!by.TryGetValue(k, out var l)) by[k] = l = [];
+                l.Add(i);
+            }
+            var all = new int[Spots][];
+            for (int i = 0; i < all.Length; i++)
+            {
+                var l = new List<int>();
+                for (int x = -1; x <= 1; x++)
+                    for (int y = -1; y <= 1; y++)
+                        if (by.TryGetValue(Cell(i, x, y), out var there)) foreach (int o in there) if (o != i && _spots[o].At.DistanceSquaredTo(_spots[i].At) < 1.7f * 1.7f) l.Add(o);
+                l.Sort();
+                all[i] = [.. l];
+            }
+            return _beside = all;
+
+            (int, int, int) Cell(int i, int x, int y) => (_spots[i].Level, (int)MathF.Floor(_spots[i].At.X / 1.7f) + x, (int)MathF.Floor(_spots[i].At.Y / 1.7f) + y);
+        }
+    }
     private CrowdSpot Spot(TerminalAnchor a, float x, float z, float yaw) => Spot(a.Level, a.Frame.Out(new Vector2(x, z)), a.Yaw + yaw);
 
     private CrowdServer Made(CrowdServer s) { Servers.Add(s); return s; }
@@ -375,6 +408,15 @@ public sealed class CrowdPlaces
             var p = d.At - d.Out * 0.8f + side * s * (d.Width / 2 + 0.5f);
             if (Walk.Free(d.Level, p) && Plan.ZoneAt(d.Level, p, false) == d.From) spots.Add(Spot(d.Level, p, into));
         }
+        // one keeper a room, deeper in than its customers go
+        for (float deep = 4; deep >= 2.2f; deep -= 0.3f)
+        {
+            var p = d.At + d.Out * deep;
+            if (Keepers.Exists(k => k.Level == d.Level && Plan.ZoneAt(d.Level, k.At, false) == d.To)) break;
+            if (!Walk.Free(d.Level, p) || Plan.ZoneAt(d.Level, p, false) != d.To) continue;
+            Keepers.Add(new CrowdSpot(0, d.Level, p, Turn.Facing(-d.Out)));
+            break;
+        }
         return new CrowdVisit(kind, [.. spots]);
     }
 
@@ -388,7 +430,10 @@ public sealed class CrowdPlaces
                 float x = (i - (n - 1) / 2f) * a.W / n;
                 var at = a.Frame.Out(new Vector2(x, side * (a.D / 2 + 0.42f)));
                 if (!Walk.Free(a.Level, at)) continue;
-                l.Add(Spot(a.Level, at, a.Yaw + (side > 0 ? 0 : MathF.PI)) with { Seat = a.Frame.Out(new Vector2(x, side * (a.D > 1 ? 0.31f : 0))) });
+                var seat = Spot(a.Level, at, a.Yaw + (side > 0 ? 0 : MathF.PI)) with { Seat = a.Frame.Out(new Vector2(x, side * (a.D > 1 ? 0.31f : 0))) };
+                // (beside whom one is: from where one sits, back to back too)
+                _spots[seat.Id] = (a.Level, seat.Seat.Value);
+                l.Add(seat);
             }
         return [.. l];
     }

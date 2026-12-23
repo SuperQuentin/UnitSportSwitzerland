@@ -162,6 +162,29 @@ public class AirportCrowdTests(ITestOutputHelper log)
         Assert.True(met <= 4, $"{met} pairs stand in each other");
     }
 
+    /// <summary>Who waits or sits beside somebody does not look like them: one pair in eighteen would by chance.</summary>
+    [Fact]
+    public void NeighboursDoNotLookAlike()
+    {
+        var (_, _, crowd) = For("gva-t1", 4, 6);
+        int pairs = 0, alike = 0;
+        for (int t = 2 * CrowdPlan.Length + 1; t < 3 * CrowdPlan.Length; t += 10 * CrowdFlight.Minute)
+        {
+            var at = new List<(Vector3 At, int Look)>();
+            foreach (var p in crowd.People)
+            {
+                int h = 0;
+                if (p.Role != CrowdRole.Staff && p.Track.At(t, ref h, out var c) && c.Act is CrowdAct.Queue or CrowdAct.Sit or CrowdAct.Stand) at.Add((c.At, p.Look));
+            }
+            for (int i = 0; i < at.Count; i++)
+                for (int k = 0; k < i; k++)
+                    if (at[i].At.DistanceTo(at[k].At) < 1.1f) { pairs++; if (at[i].Look == at[k].Look) alike++; }
+        }
+        log.WriteLine($"{alike} of {pairs} pairs alike");
+        Assert.True(pairs > 300 && alike * 100 < pairs, $"{alike} of {pairs} pairs alike");
+        Assert.Contains(crowd.People, p => p is { Role: CrowdRole.Staff, Post: null });
+    }
+
     [Fact]
     public void EveryPeerSeesTheSamePeopleWhateverItAskedBefore()
     {
@@ -202,7 +225,7 @@ public class AirportCrowdTests(ITestOutputHelper log)
         static Dictionary<ulong, Vector3> Now(CrowdPlan c, int t)
         {
             var d = new Dictionary<ulong, Vector3>();
-            foreach (var p in c.People) { int h = 0; if (p.Role != CrowdRole.Staff && p.Track.At(t, ref h, out var q)) d[p.Track.Id] = q.At; }
+            foreach (var p in c.People) { int h = 0; if (p.Role != CrowdRole.Staff && p.Track.At(t, ref h, out var q)) d[p.Track.Id * 31 + (ulong)p.Look] = q.At; }
             return d;
         }
     }

@@ -20,6 +20,10 @@ press, nothing sent. Two parts: `src/Airports/People/` decides (engine-free, tie
   use the desks' own flow (`ToDesks`): the others go round the lines.
 - **`CrowdTrack`**: a person's or a bag's day as legs; `At(t, ref hint, out pose)` gives place, heading, act and what they carry, at any
   moment, without the moments before.
+- **Neighbours do not look alike** (`CrowdPerson.Look`, 18 of them; 5 pairs in 3 679, one in 18 by chance): a passenger takes other looks when they come
+  to wait or sit beside a double, or another seat once a part of the day has shown them (nobody changes clothes at a part's edge).
+- **Staff wear one uniform a trade** (`CrowdLooks.Uniform`, the catalogue's garments in plain colours): navy with a light scarf at desks and gates, a
+  dark vest over grey at security, green with a cap at the border, teal for shops (one keeper each), tickets, rentals and information.
 - **Tested for a whole day** at the seven real outlines (ZRH's Dock E: 568 flights, 26 000 people): nobody stuck, left behind, through a
   thing, on another's seat or place in the line, or back airside.
 
@@ -30,7 +34,7 @@ press, nothing sent. Two parts: `src/Airports/People/` decides (engine-free, tie
 - **Four times a second** it picks who is drawn: within 110 m, in a section that is drawn (`TerminalBuilding.Shows`), the nearest first,
   other floors and what is behind the camera last, up to the quality's cap (30 / 70 / 140 / 220). Staff come and go only unseen.
 - **The nearest 24 within 15 m are `SkinnedFigure`s** (kept to 19 m); at most five are posed in a frame, the longest overdue and nearest first.
-  **The rest are still poses** baked once (`CrowdLooks`, 14 travellers and 3 uniforms, a few a frame) in one `CrowdBatch` (MultiMesh) each: a walk is four of them.
+  **The rest are still poses** baked once (`CrowdLooks`, 18 travellers and 4 uniforms, a few a frame) in one `CrowdBatch` (MultiMesh) each: a walk is four of them.
 - **Luggage** (`LuggageModel`) is batches tinted per bag: a case keeps its colour from the hand to the belt (`CrowdProp.Id` is its owner's, +1 the cabin bag).
 - **How they hold themselves**: `TerminalPoser`, over the patrons' idle moves (`world/venue-patrons`) and `HumanMeshBuilder.PoseLuggage`, whose arm is
   solved to the handle (`GripId.Case`, `GripId.Cart`, `--gripcheck`).

@@ -23,8 +23,8 @@ public static class TerminalPoser
         _ => GripId.None,
     };
 
-    /// <summary>Beside the knees of who sits, in the figure's own space.</summary>
-    public static readonly Transform3D Parked = new(Basis.Identity, new Vector3(0.36f, 0, -0.42f));
+    /// <summary>Beside the feet of who sits, clear of the next seat, in the figure's own space.</summary>
+    public static readonly Transform3D Parked = new(Basis.Identity, new Vector3(0.34f, 0, -0.68f));
 
     /// <param name="who">A number of the person's: no two fidget together.</param>
     /// <param name="sit">How far they have sat down, 0 to 1.</param>

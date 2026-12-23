@@ -593,7 +593,7 @@ public static partial class HumanMeshBuilder
                     var luggage = new GripGroup { Name = name };
                     groups.Add(luggage);
                     var mesh = LuggageModel.Mesh(kind == GripId.Case ? LuggageKind.Case : LuggageKind.Cart);
-                    foreach (var (speed, phase) in new[] { (0f, 0f), (1.1f, 0.05f), (1.1f, 0.3f), (1.35f, 0.2f), (1.35f, 0.55f), (1.35f, 0.8f), (1.7f, 0.1f), (1.7f, 0.6f) })
+                    foreach (var (speed, phase) in new[] { (0f, 0f), (1.1f, 0.05f), (1.35f, 0.3f), (1.35f, 0.8f), (1.7f, 0.6f) })
                     {
                         var rig = LuggageRig(speed, phase, kind == GripId.Cart, out var at);
                         // (the working part: the case itself, the trolley below its uprights)

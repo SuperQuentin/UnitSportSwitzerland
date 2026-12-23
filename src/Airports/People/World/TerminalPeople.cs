@@ -415,7 +415,9 @@ public partial class TerminalPeople : Node3D
 
     private CrowdBatch Thing(LuggageKind kind) => _luggage[(int)kind];
 
-    private static Color Tint(ulong id) => LuggageModel.Colours[(int)(id * 0x9E3779B97F4A7C15 >> 40) % LuggageModel.Colours.Length];
+    // (a MultiMesh takes its colours as they are lit, not as they are written)
+    private static readonly Color[] Tints = [.. LuggageModel.Colours.Select(c => c.SrgbToLinear())];
+    private static Color Tint(ulong id) => Tints[(int)(id * 0x9E3779B97F4A7C15 >> 40) % Tints.Length];
 
     private static readonly Transform3D OnDeck = new(new Basis(Vector3.Up, MathF.PI / 2), new Vector3(0, LuggageModel.DeckY, -LuggageModel.DeckZ + 0.12f)),
         OnTop = new(new Basis(Vector3.Up, MathF.PI / 2), new Vector3(0, LuggageModel.DeckY + 0.275f, -LuggageModel.DeckZ + 0.1f));
