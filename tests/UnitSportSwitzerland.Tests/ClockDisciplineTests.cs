@@ -144,7 +144,7 @@ public class ClockDisciplineTests
         ["src/Concert/ConcertBeatDebug.cs"] = "presentation: the beat debug window scrolls its own history in real time",
         ["src/Concert/Mvr/Mdns.cs"] = "plumbing: mDNS answers at most once a second, real time on its receive thread",
         ["src/Concert/Mvr/MvrXchangeStation.cs"] = "plumbing: an MVR-xchange station retries a silent peer after 30 s of real time, on a socket task",
-        ["src/Concert/ConcertCameras.cs"] ="presentation: the lead's glances at a stage guest run on the shared show clock, the same on every peer",
+        ["src/Concert/ConcertPerformers.cs"] = "presentation: the lead's glances at a stage guest run on the shared show clock, the same on every peer",
         ["src/Concert/ConcertRig.cs"] ="presentation: a concert's light show runs in real time with the music it lights, the same frame on every peer",
         ["src/Items/RadioTap.cs"] = "presentation: the tap on a playing CD's samples",
         ["src/Items/BeatField.cs"] = "presentation: the beat of the music nearby",
