@@ -203,6 +203,7 @@ public partial class PhoneController : Node
         if (Instance == this) { Instance = null; HidesHud = false; HidesHint = false; PlayerInput.StickLookTaken = false; }
         if (Teleporter.Curtain == Curtain) Teleporter.Curtain = null;
         EndTrip();
+        LeaveStory();
         Teleporter.Arrived -= OnArrived;
         if (_invites != null) _invites.Arrived -= OnCall;
         UiFocus.Set(this, false);
@@ -215,6 +216,7 @@ public partial class PhoneController : Node
         AddChild(_screens);
         AddChild(_map);
         ReadyHologram();
+        ReadyRephoto();
         _map.TravelAsked += Travel;
         _map.BackPressed += () => { if (_stage is Stage.Open or Stage.Opening) Back(); };
         _map.NoteChanged += note => _screens.SetMapNote(note.Length > 0 ? note : "Drag to move, wheel to zoom, click a place.");
@@ -240,7 +242,8 @@ public partial class PhoneController : Node
         _screens.PageShown += page =>
         {
             if (page != PhoneScreens.Page.Camera && _selfie) SetSelfie(false);
-            if (page is not (PhoneScreens.Page.Home or PhoneScreens.Page.Travel)) _lastApp = page == PhoneScreens.Page.Photo ? PhoneScreens.Page.Photos : page;
+            _compareOn = false;
+            if (page is not (PhoneScreens.Page.Home or PhoneScreens.Page.Travel)) _lastApp = page is PhoneScreens.Page.Photo or PhoneScreens.Page.Pair ? PhoneScreens.Page.Photos : page;
             Grip();
         };
         _walls = PhoneWallpaper.Load();
@@ -308,6 +311,13 @@ public partial class PhoneController : Node
         }
         if (_screens.Shown == PhoneScreens.Page.Contacts && _screens.CloseContactsSheet())
         {
+            Play(PhoneSounds.Tap);
+            return;
+        }
+        if (_screens.Shown == PhoneScreens.Page.Pair)
+        {
+            if (_screens.PairFresh || _screens.PairShown is not { } pair) _screens.ShowPage(PhoneScreens.Page.Camera);
+            else _screens.ShowPhoto(pair.Now);
             Play(PhoneSounds.Tap);
             return;
         }
@@ -597,7 +607,11 @@ public partial class PhoneController : Node
         bool eyesUp = p.PhoneEyesWanted && _cover > 0.5f;
         HidesHud = p.PhoneViewShown && _stage == Stage.Open || p.PhoneShoulderOn || eyesUp || TripRunning || p.PhoneHoloOn;
         HidesHint = p.PhoneShoulderOn || eyesUp || TripRunning || p.PhoneHoloOn;
-        if (_screens.Shown == PhoneScreens.Page.Camera) AimLens(p, dt);
+        if (_screens.Shown == PhoneScreens.Page.Camera)
+        {
+            AimLens(p, dt);
+            StepGhost(p, dt);
+        }
         _screens.Tick(ClockText(), DateText(), dt);
         RefreshQuick();
         _screens.ShowCover(_quicks, _quick, _callText);
@@ -755,6 +769,7 @@ public partial class PhoneController : Node
         lens.Fov = Mathf.Lerp(lens.Fov, fov, MathX.Damp(7f, dt));
         // what the eye sees, less the viewmodel layer; a selfie also sees the body the eye leaves out
         lens.CullMask = (eye.CullMask | (_selfie ? Avatar.OwnBody.Layer : 0u)) & ~Items.HeldItemVisual.ViewmodelLayer;
+        if (lens.Far != eye.Far) lens.Far = eye.Far;   // a range 10 km off is in the picture, as it is to the eye
         if (lens.Environment != eye.Environment) lens.Environment = eye.Environment;
         if (lens.Attributes != eye.Attributes) lens.Attributes = eye.Attributes;
     }
@@ -768,11 +783,16 @@ public partial class PhoneController : Node
         {
             Play(PhoneSounds.Shutter);
             float fov = _screens.Lens.Fov;
-            var image = await Items.PhotoCapture.Render(this, _screens.Lens, fov);
+            // an old photo wanted near here (#2639): how the player had it framed, before anything moves
+            var old = _screens.Ghost.Photo;
+            var aim = GhostAim;
+            var (yaw, pitch) = old != null ? Adventure.Rewards.RewardPhotos.Aim(_screens.Lens, p.Origin) : default;
+            bool match = old != null && aim is { Match: true };
+            var image = await Items.PhotoCapture.Render(this, match ? Straight(old!, p) : _screens.Lens, match ? old!.Fov : fov);
             // what the screen showed, no more: the lens's frame cropped to the viewfinder's shape (the tall
             // cover for a selfie, the inner screen otherwise), the same height of view
             var finder = _screens.Finder.Size;
-            image = CropTo(image, (float)finder.X / finder.Y);
+            image = CropTo(image, match ? Adventure.Rewards.OldPhoto.Aspect : (float)finder.X / finder.Y);
             // beside the album's prints (--photo-dir moves both, for the checks)
             string dir = System.IO.Path.GetDirectoryName(Items.PhotoStore.LocalDir)!;
             System.IO.Directory.CreateDirectory(dir);
@@ -787,6 +807,7 @@ public partial class PhoneController : Node
             LastPhoto = id;
             _screens.Shot(Items.PhotoStore.Texture(id));
             InviteToasts.Instance?.Flash("Photo saved to your album");
+            if (old != null && aim is { } framed) AskRephoto(id, old, framed, yaw, pitch, fov);
         }
         catch (Exception e)
         {
@@ -1373,6 +1394,14 @@ public partial class PhoneController : Node
         if (!typing && _screens.Shown == PhoneScreens.Page.Photo && e.IsPressed() && Direction(e) is { } side && side.Y == 0f)
         {
             if (!e.IsEcho()) StepPhoto(side.X < 0f ? -1 : 1);
+            return;
+        }
+        // then and now (#2639): Left and Right move the line, Enter / A shows one whole, then the other
+        if (_screens.Shown == PhoneScreens.Page.Pair && (Direction(e) != null || IsSelect(e)))
+        {
+            if (!e.IsPressed()) return;
+            if (Direction(e) is { } move) _screens.MovePair(move.X * (e is InputEventKey ? 0.05f : 0.1f));
+            else if (!e.IsEcho()) _screens.FlipPair();
             return;
         }
         if (!typing && Direction(e) is { } dir)

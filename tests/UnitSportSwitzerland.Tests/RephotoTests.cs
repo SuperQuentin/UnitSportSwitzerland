@@ -123,6 +123,18 @@ public class RephotoTests
     }
 
     [Fact]
+    public void The_reveal_goes_from_then_to_now_and_rests_between()
+    {
+        Assert.Equal(1, PairReveal.SplitAt(0));
+        Assert.Equal(1, PairReveal.SplitAt(PairReveal.Hold));
+        Assert.Equal(0.5f, PairReveal.SplitAt(PairReveal.Hold + PairReveal.Wipe / 2), 3);
+        Assert.Equal(0, PairReveal.SplitAt(PairReveal.Hold + PairReveal.Wipe + PairReveal.Rest / 2));
+        Assert.Equal(0.5f, PairReveal.SplitAt(PairReveal.Seconds + 5));
+        for (float t = PairReveal.Hold; t < PairReveal.Hold + PairReveal.Wipe; t += 0.05f)
+            Assert.True(PairReveal.SplitAt(t + 0.05f) <= PairReveal.SplitAt(t));
+    }
+
+    [Fact]
     public void Every_refusal_says_something()
     {
         foreach (var v in Enum.GetValues<PhotoVerdict>())

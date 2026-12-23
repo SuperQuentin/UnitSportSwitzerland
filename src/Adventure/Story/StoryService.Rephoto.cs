@@ -50,12 +50,13 @@ public partial class StoryService
         if (!Authority || Wanted(peer) is not { } photo || photo.Id != photoId) return TellVerdict(peer, photoId, PhotoVerdict.Unknown);
         if (!float.IsFinite(yawDeg) || !float.IsFinite(pitchDeg) || !float.IsFinite(fovDeg) || fovDeg is < 1 or > 120)
             return TellVerdict(peer, photoId, PhotoVerdict.OffTarget);
+        if (_judging.Contains(peer)) return PhotoVerdict.Unknown;
         if (_adventure.PositionOf?.Invoke(peer) is not { } at) return TellVerdict(peer, photoId, PhotoVerdict.NotThere);
         // the sight line loads terrain: one shot of a peer at a time, and none for a shot that is off anyway
         var verdict = Rephoto.Judge(photo, at, (float)at.Alt + EyeM, yawDeg, pitchDeg, fovDeg, NoGround);
         if (verdict == PhotoVerdict.Taken && RewardService.Instance is { } rewards)
         {
-            if (!_judging.Add(peer)) return PhotoVerdict.Unknown;
+            _judging.Add(peer);
             try
             {
                 var ground = await rewards.Map.SightGround(at.Lv95.E, at.Lv95.N, photo.TargetE, photo.TargetN);
@@ -66,7 +67,13 @@ public partial class StoryService
             if (Wanted(peer) != photo) return TellVerdict(peer, photoId, PhotoVerdict.Unknown);   // the story moved on meanwhile
         }
         TellVerdict(peer, photoId, verdict);
-        if (verdict == PhotoVerdict.Taken && _adventure.KeyOf(peer) is { } key) _adventure.Events.Raise(new Rephotographed(peer, key, photo.Id));
+        if (verdict != PhotoVerdict.Taken) return verdict;
+        // the photographer looks at then and now first; the story (a cutscene, the end of the mission) goes on after it
+        _judging.Add(peer);
+        await ToSignal(GetTree().CreateTimer(PairReveal.Seconds), SceneTreeTimer.SignalName.Timeout);
+        if (!IsInstanceValid(this)) return verdict;
+        _judging.Remove(peer);
+        if (Wanted(peer) == photo && _adventure.KeyOf(peer) is { } key) _adventure.Events.Raise(new Rephotographed(peer, key, photo.Id));
         return verdict;
     }
 
