@@ -54,7 +54,13 @@ public sealed partial class EarthWorld : Node3D, IOriginContainer, IOriginShiftA
     /// Whether leaves are meshed and drawn: off on the dedicated server (#1513), which asks the leaves' heights and stands
     /// its bots on the collision patches, but draws nothing.
     /// </summary>
-    public bool BuildMeshes { get; init; } = true;
+    public bool BuildMeshes
+    {
+        get => _buildMeshes;
+        init => _collisionSource.Drawn = _buildMeshes = value;
+    }
+
+    private readonly bool _buildMeshes = true;
 
     /// <summary>Every leaf this world stands on: the region's, the fill's, a fixture course's.</summary>
     public EarthLeaves Leaves { get; }
@@ -543,7 +549,7 @@ public sealed partial class EarthWorld : Node3D, IOriginContainer, IOriginShiftA
         // the building sites' pits, cut into the drawn ground as into the collision (#1653)
         var pits = prepared.Stand.Pits.Count > 0 ? prepared.Stand.PitsInAnchor() : null;
         Godot.Collections.Dictionary? lods = null;
-        var arrays = BuildMeshes ? Mesh(drawn, side, content, pits, out lods) : null;
+        var arrays = BuildMeshes ? Mesh(drawn, side, content, prepared.Stand.Cover, pits, out lods) : null;
         return new Near
         {
             Key = key,
@@ -895,14 +901,14 @@ public sealed partial class EarthWorld : Node3D, IOriginContainer, IOriginShiftA
     /// Triangles split as the collision's: along (i, j)–(i+1, j+1), front faces up. The building sites' pits are cut
     /// out and lined (<see cref="Construction.PitTerrain.CutMesh"/>, #1653), as the collision's patches are.
     /// </summary>
-    private static Godot.Collections.Array? Mesh(float[] v, int n, CubeLeafContent content, List<Construction.PitCut>? pits, out Godot.Collections.Dictionary? lods)
+    private static Godot.Collections.Array? Mesh(float[] v, int n, CubeLeafContent content, byte[]? ground, List<Construction.PitCut>? pits, out Godot.Collections.Dictionary? lods)
     {
         lods = null;
         var pos = new Vector3[n * n];
         for (int k = 0; k < pos.Length; k++) pos[k] = new Vector3(v[3 * k], v[3 * k + 1], v[3 * k + 2]);
         var normals = new Vector3[n * n];
         var colours = new Color[n * n];
-        var cover = content.Cover is { } cells && cells.Length >= n * n ? cells : null;
+        var cover = ground is { } cells && cells.Length >= n * n ? cells : null;
         // the anchor is on the ellipsoid: a height in its frame less the geoid is an altitude (the palette bands by it)
         float geoid = (float)-SwissGeodesy.FromEcef(content.Key.Anchor.Origin).H;
         // no cover past Switzerland (#2195): the globe's photo there, as the ground round the leaf is painted
@@ -1275,7 +1281,7 @@ public sealed partial class EarthWorld : Node3D, IOriginContainer, IOriginShiftA
     {
         cover = default;
         if (!LeafAt(worldPos, out var leaf, out double x, out double y, out double z)) return false;
-        if (leaf.Content.Cover is not { } cells || leaf.Lattice is not { } t) return false;
+        if (leaf.Prepared.Stand.Cover is not { } cells || leaf.Lattice is not { } t) return false;
         var (i, j, _) = t.LocalToLattice(x, y, z);
         int n = leaf.Side, ci = (int)Math.Round(i), cj = (int)Math.Round(j);
         if ((uint)ci >= n || (uint)cj >= n) return false;

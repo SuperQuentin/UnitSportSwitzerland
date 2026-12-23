@@ -15,6 +15,10 @@
 #   SETTLE   least settle per view, s (15; each view also waits for its tiles, src/Core/ShotRunner.cs)
 #   SIZE     the window (1600x900)
 #   PLAYER   the player's settings on top of the test profile (--walkers 120 --traffic 35 --detail high ...)
+#   FRAME    the world: earth (the default, the game's own: the region's cube leaves) or flat (the LV95 tiles, for a rollback
+#            or a pair with shots taken before Dec 23 2026, #2676)
+#   LEAVES   the region's cube leaves (FRAME=earth; D:/UnitSportSwitzerland/test_b3/b4/terrain_chunks_cube, as the other
+#            earth checks; LEAVES=auto: the game's own search, next to CHUNKS)
 #   ARGS     more game arguments
 # Heavy: about 3 min a spot, 17 spots. Runs in turns of the machine-wide guard (tools/lib/guard.sh), 6 spots a
 # turn, each launch waiting for GUARD_NEED_MB (5000 by default here) free; a launch the guard turned away (75) is taken
@@ -30,6 +34,19 @@ SETTLE=${SETTLE:-15}
 # half render scale): the audit judges what a player sees
 PLAYER=${PLAYER:---walkers 120 --traffic 35 --detail high --render-scale 1 --aa fxaa}
 SIZE=${SIZE:-1600x900}
+FRAME=${FRAME:-earth}
+case $FRAME in
+  # the globe is the far view of the earth world, so it stays on there; over flat tiles it is not needed
+  earth)
+    LEAVES=${LEAVES:-D:/UnitSportSwitzerland/test_b3/b4/terrain_chunks_cube}
+    WORLD=(--frame earth)
+    if [ "$LEAVES" != auto ]; then
+      [ -d "$LEAVES" ] || { echo "[streetlook] no leaves at $LEAVES: set LEAVES (or FRAME=flat)"; exit 1; }
+      WORLD+=(--leaves "$LEAVES")
+    fi ;;
+  flat)  WORLD=(--frame flat --globe off) ;;
+  *) echo "[streetlook] FRAME is earth or flat, not '$FRAME'"; exit 2 ;;
+esac
 export GUARD_NEED_MB=${GUARD_NEED_MB:-5000}
 export GUARD_WHAT=${GUARD_WHAT:-"streetlook: street views, 6 spots a turn (~20 min)"}
 if [ -z "${GODOT:-}" ] && _guard_windows; then
@@ -82,7 +99,7 @@ shoot() { # name E,N yaw high: one launch; returns guard_run's code
   done
   echo quit >> "$q"
   guard_run 900 "$out/$name.log" "$GODOT" --resolution "$SIZE" --audio-driver Dummy --path . -- \
-    --chunks "$CHUNKS" --at "$at" --origin "$at" --frame flat --globe off --nohud --style cartoon \
+    --chunks "$CHUNKS" --at "$at" --origin "$at" "${WORLD[@]}" --nohud --style cartoon \
     --date 2027-07-15 --time 11 --occasion none --weather clear --rings 3 $PLAYER --title "streetlook $name" \
     ${ARGS:-} --shot-queue "$q" < /dev/null
 }

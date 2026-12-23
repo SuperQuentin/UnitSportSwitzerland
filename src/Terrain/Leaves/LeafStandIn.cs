@@ -191,6 +191,27 @@ public static class LeafStandIn
         return new BuildingTile { Id = id, Buildings = list, Profile = leafBuildings.Profile };
     }
 
+    /// <summary>
+    /// A leaf's land cover on its stand-in tile's 1 m grid (row 0 north, #2676): each point takes the class of the lattice
+    /// vertex nearest it, open ground off the leaf. The affine lattice guess is within a fraction of a metre, under a cell.
+    /// </summary>
+    public static byte[] Cover(byte[] leafCover, LeafTransform t, int side)
+    {
+        var cover = new byte[N * N];
+        Array.Fill(cover, (byte)CoverClass.Open);
+        if (leafCover.Length != side * side) return cover;
+        // the leaf's lattice may be stored coarser or finer than the transform's
+        double k = (side - 1) / (double)t.Cells;
+        for (int r = 0; r < N; r++)
+            for (int c = 0; c < N; c++)
+            {
+                var (i, j) = t.LocalToLatticeGuess(c - Offset, r - Offset);
+                int ci = (int)Math.Round(i * k), cj = (int)Math.Round(j * k);
+                if ((uint)ci < (uint)side && (uint)cj < (uint)side) cover[r * N + c] = leafCover[cj * side + ci];
+            }
+        return cover;
+    }
+
     /// <summary>A leaf's trees in its stand-in tile.</summary>
     public static List<TreeInstance> Trees(IReadOnlyList<TreeInstance> trees)
     {

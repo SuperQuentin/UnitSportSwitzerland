@@ -8,8 +8,9 @@ chunk build from the tile's own buildings, doors and roads.
 - `src/Terrain/Village/`: `VillageSense` (settlement from S1's class, region), `VillagePlan` (the pure plan), `VillagePieces` (meshes and
   collision boxes), `VillageBuilder` (the chunk build's call, the canton lookup, the farms' tractors), `VillageShowcase` (model
   viewer, category "Village"), `VillageSurvey` (`--villagesurvey`).
-- `ChunkManager.StartBuild` calls `VillageBuilder.Build` after the doors are known (`doors`, or the collision build's
-  `linkDoors`). The mesh is cut into 4 x 4 cells of 250 m (by where each piece stands), each its own `ChunkNode.SetVillage`
+- `TileDressing` (`src/Terrain/TileDressing.cs`, #2676) plans, collides and draws it, with the vineyards, for both ground
+  pipelines: `ChunkManager.StartBuild` after the doors are known (`doors`, or the collision build's `linkDoors`), and an earth
+  leaf's stand-in (see "On the earth world"). The mesh is cut into 4 x 4 cells of 250 m (by where each piece stands), each its own `ChunkNode.SetVillage`
   instance with the prop material, drawn to `VillageBuilder.DrawToM` (300 m) plus the cell's half diagonal from its middle;
   near field only (stride <= `MaxHoleStride`). One tile-wide instance does not work: Godot measures a visibility range to the
   instance's middle, up to 700 m from a piece at the tile's edge, so the first cut drew nothing near a tile's corner. The solid pieces' faces join `siteFaces`, so a
@@ -18,7 +19,21 @@ chunk build from the tile's own buildings, doors and roads.
   the canton): every peer lays the same pieces, no new format and no region rebuild. It is not baked into tiles because it
   follows the doors, which are themselves computed at runtime.
 - `--novillage` turns it off (before/after shots, frame-time comparisons).
-- Not on earth leaves yet (`EarthWorld.Furnish` and the collision patches): a follow-up.
+
+## On the earth world (#2676)
+
+- `LeafStand.Make` plans it on the leaf's stand-in tile with the leaf's collision, on every peer alike; `EarthWorld.Furnish`
+  draws that same plan (`LeafStand.Dressing`). Its faces go with the ground (`SiteFaces`), both ways round: a patch collides
+  front faces only, a flat tile's road cells both.
+- **The leaf's own ground only** (`Leaves/TileArea`): a leaf is a ~610 m quad inside its 1 km stand-in square, and past it the
+  grid is a filled-in copy of the edge's heights where the next leaf lays its own pieces. Every "inside the tile" test of the
+  plan asks `VillageInput.Area`; an LV95 tile's is the whole square, as before.
+- **Where it lies** (`TileArea.PlaceOf`, `CantonOf`): canton, region and the communes' flags go by the LV95 tile the leaf's
+  anchor lies in, never by the stand-in's name, and the region's ground height is taken above sea level (a leaf's heights
+  stand on the ellipsoid, ~50 m more).
+- **Swiss places only**: a tile whose rules profile has another street look (Ontario, which exists on leaves alone) is left bare.
+- The village ground (`street-ground`, `VillageGround.OnLeaf`) is remapped on the leaf's own lattice (`LeafStand.Cover`), what
+  the ground is drawn and asked with. The globe's far leaves keep the raw cover.
 
 ## The settlement (S1's class, #2285)
 

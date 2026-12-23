@@ -11,14 +11,20 @@ the steps on them, near the player.
   - `VineyardPieces`: the wall, steps and vine module geometry.
   - `VineyardBuilder`: the chunk build's call, a memo on the grid, the cells and the instance buffers.
   - `VineyardShowcase`: the model viewer, category "Vineyard".
-- `ChunkManager.StartBuild` calls `VineyardBuilder.Build` after the village dressing. It runs in the building stage
-  (`wantBuildings || wantCollision`) on the 1 m lattice only (stride 1). `ChunkNode.SetVineyard` commits it with the buildings
+- `TileDressing` (#2676) plans, collides and draws it with the village dressing, for the flat world's chunk build
+  (`ChunkManager.StartBuild`, in the building stage: `wantBuildings || wantCollision`) and for an earth leaf's stand-in alike,
+  on the 1 m lattice only (stride 1). `ChunkNode.SetVineyard` commits it with the buildings
   and clears it with them.
 - It is a pure function of the tile's lattice, cover, roads and buildings' plan boxes, so every peer lays the same walls. There is
   no new format and no region rebuild.
 - `--novineyards` turns it off, for before/after shots and frame times from one build. `--novinerows` and `--nowallstones` turn
   off just the rows or the walls' stones, to see what each costs.
-- It is not on earth leaves (like the village dressing): a follow-up.
+- **On the earth world** (#2676): planned in `LeafStand.Make` with the leaf's collision, drawn by `EarthWorld.Furnish` (see
+  `village-dressing`, "On the earth world", for the leaf's own area and its canton).
+  - The leaf's cover is put on the stand-in's 1 m grid first (`LeafStandIn.Cover`), open ground off the leaf.
+  - A dedicated server plans the walls alone (`LeafCollisionSource.Drawn` off): the rows do not collide.
+  - A leaf's node is turned by its place on the globe, so `NearVines` takes the camera into the tile's frame and brings each
+    module out through the tile's whole transform.
 
 ## Terrace walls
 
