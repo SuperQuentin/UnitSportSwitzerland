@@ -2103,6 +2103,14 @@ The scenario `furcon-real-ballroom-party` (`tools/playtest.sh`, real tiles on `X
 - [ ] The dancing bots face the stage (a little each their own way), on a server too (a client sees the same); none faces a wall
 - [ ] Green exit signs hang over the street doors and over the way out of the ballroom, the corridors and the other public rooms: following them from the ballroom leads out of the hotel; in the hostel too; none hangs over a door that leads deeper in
 
+## Furcon stage, after the playtest of 22 Dec 2026 (#2342, branch `feat/2342-stage`)
+
+Real tiles on `X:`, in the hotel's ballroom, `--furconbotcount 30`:
+- [ ] Party (Thursday 22:00): each beam, its pool and its light end together on the dance floor; none crosses a wall, seen from the ballroom, the corridor beside it and outside the hotel; all three styles
+- [ ] Friday 20:00: the puppet booth stands on the stage and the puppets are seen from the whole floor; come in before the show, in its middle and after it
+- [ ] Contest (Saturday 15:30): silent during sign-ups and nobody dances; each turn starts a song from its beginning, a friend hears the same second of it, and it lasts the turn
+- [ ] Before the hotel's street door: no radio is heard; the car and the worn radio still play where you turn them on
+
 ## Furcon dealers' den and meets (#2342, phase 5)
 
 Real hotel at Reuti on `X:/UnitSportSwitzerland/terrain_chunks` with `--frame flat`; `--furcon --date 2027-10-28 --festivalhour 15` (Thursday 15:00, a Halloween edition) or `2027-10-30` at 14:00. Two players on a server make the table checks.
