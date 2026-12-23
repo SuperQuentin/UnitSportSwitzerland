@@ -25,6 +25,12 @@
   are ignored while `XrSession.Active`, because the trigger also presses the shoulders; the footer
   hint says the VR way. There is no VR keyboard: the popular places are the search. The table-top
   relief map is still #535.
+- **It builds what the game opens** (#2680): the Earth leaves alone (`Layers.Cube | CubeOnly`), whatever the saved state says;
+  under `--frame flat` the LV95 tiles alone (`LayerSets.For`). "Ready" everywhere on the screen (marker line, legend, map
+  tint, "Already ready") is `LocalState.Ready`: the leaves on disk, or the LV95 tiles in the flat world. LV95 tiles from an
+  older version therefore read as not ready in the default world, which does not draw them. A selection that is all ready
+  says so and Download is disabled. The state file is read again when a download ends and before one starts: the job
+  writes which tiles it finished there.
 - **The work is `tools/MapCore`**, shared with the terminal wizard (`tools/MapSetup`): `CountryData`
   (embedded `switzerland.bin`, read once per run by `MapScreen.SharedCountry`), `Selection`,
   `LocalState`, and `Planner`, whose estimates the panel shows and `DownloadJob` runs. The game builds

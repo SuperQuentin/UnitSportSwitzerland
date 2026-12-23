@@ -35,24 +35,46 @@ public enum Layers
     /// </summary>
     Pistes = 256,
     /// <summary>
-    /// The same map as cube-sphere leaves in true Earth positions (#1507, G2), into <see cref="Paths.CubeRegion"/> beside
-    /// the LV95 build, which stays until the flip: every cube stage over the selection's box, the region-wide files in
-    /// latitude and longitude, and the pyramid where a global region is built. Off unless picked by name.
+    /// The map as cube-sphere leaves in true Earth positions (#1507, G2), into <see cref="Paths.CubeRegion"/>: what the
+    /// default world reads (#2680). Every cube stage over the selection's box, the region-wide files in latitude and
+    /// longitude, and the pyramid where a global region is built.
     /// </summary>
     Cube = 512,
     /// <summary>
     /// With <see cref="Cube"/>: the cube region alone, from the sources, no LV95 build (#1711, G2 D1): every LV95 step is skipped
-    /// (terrain, the features pass, RoadGen, places, fields, pistes, fingerprints); the downloads and unpacks stay. Off unless
-    /// picked by name (<c>cube-only</c>): the game reads the LV95 build until G2's D3, so a saved state without it keeps building it.
+    /// (terrain, the features pass, RoadGen, places, fields, pistes, fingerprints); the downloads and unpacks stay. The default
+    /// (#2680): only <c>--frame flat</c> reads the LV95 tiles. MapSetup's <c>lv95</c> layer builds them too.
     /// </summary>
     CubeOnly = 1024,
+}
+
+/// <summary>Which of the two builds a set of layers asks for (#2680).</summary>
+public static class LayerSets
+{
+    /// <summary>The Earth leaves alone: what a build makes unless told otherwise.</summary>
+    public const Layers Earth = Layers.Cube | Layers.CubeOnly;
+
+    /// <summary>The same layers for the world that will show them: leaves, or LV95 tiles for <c>--frame flat</c>.</summary>
+    public static Layers For(this Layers layers, bool flat) => flat ? layers & ~Earth : layers | Earth;
+
+    public static bool BuildsLeaves(this Layers layers) => layers.HasFlag(Layers.Cube);
+
+    public static bool BuildsLv95(this Layers layers) => !layers.HasFlag(Earth);
 }
 
 /// <summary>What MapSetup remembers between runs, in terrain_chunks_temp/mapsetup.json.</summary>
 public sealed class SetupState
 {
+    /// <summary>2 (#2680): the layers say which build is meant. Files before it hold no version (0) and only ever meant LV95 tiles.</summary>
+    public const int CurrentVersion = 2;
+
+    public int Version { get; set; }
     public List<string> Tiles { get; set; } = new();
-    public Layers Layers { get; set; } = Layers.Terrain | Layers.Roads | Layers.Buildings | Layers.Cadastre | Layers.Places;
+    public Layers Layers { get; set; } = Layers.Terrain | Layers.Roads | Layers.Buildings | Layers.Cadastre | Layers.Places | LayerSets.Earth;
+    /// <summary>Tiles ("E-N") whose leaves a run began to write and has not finished: they are built again.</summary>
+    public HashSet<string> LeavesStarted { get; set; } = new();
+    /// <summary>The layers in the leaves of each tile a run finished. Leaves made elsewhere (a copied region) have no entry and count as whole.</summary>
+    public Dictionary<string, Layers> LeavesDone { get; set; } = new();
     /// <summary>Feature layers already extracted per tile ("E-N"), so a re-run does not redo them.</summary>
     public Dictionary<string, Layers> FeaturesDone { get; set; } = new();
     /// <summary>Cantons (lower-case codes, or "ch") the extracted GWR data.sqlite was made from; null = unknown.</summary>
@@ -65,8 +87,13 @@ public sealed class SetupState
     {
         try
         {
-            if (File.Exists(paths.StateFile))
-                return JsonSerializer.Deserialize<SetupState>(File.ReadAllText(paths.StateFile)) ?? new();
+            if (File.Exists(paths.StateFile) && JsonSerializer.Deserialize<SetupState>(File.ReadAllText(paths.StateFile)) is { } state)
+            {
+                // saved before the Earth world was the default: the same selection and layers, for the world the game opens now
+                if (state.Version < CurrentVersion) state.Layers = state.Layers.For(flat: false);
+                state.Version = CurrentVersion;
+                return state;
+            }
         }
         catch (Exception) { /* start over rather than refuse to run */ }
         return new();
@@ -74,8 +101,12 @@ public sealed class SetupState
 
     public void Save(Paths paths)
     {
+        Version = CurrentVersion;
         Directory.CreateDirectory(paths.Temp);
-        File.WriteAllText(paths.StateFile, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
+        // whole or not at all: the map screen reads it while a download writes it, and a half file would read as no state
+        string part = paths.StateFile + ".part";
+        File.WriteAllText(part, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
+        SafeReplace.Move(part, paths.StateFile);
     }
 
     public static string Key(TileId t) => $"{t.E}-{t.N}";
@@ -142,24 +173,51 @@ public static partial class Planner
     /// network's source files (OSM overlay, tram stops) go into the region's temp. The leaves' photos are a Godot tool mode
     /// (<c>--cubephotos</c>), run apart.
     /// </summary>
-    private static void AddCubeSteps(SetupContext c, List<Step> steps, bool wantFields, bool wantPistes, bool wantBuildings,
+    private static void AddCubeSteps(SetupContext c, CubeWork work, List<Step> steps, bool wantFields, bool wantPistes, bool wantBuildings,
         Func<List<string>> buildingSources)
     {
         var p = c.Paths;
         string region = p.CubeRegion;
-        string? skip = !c.Layers.HasFlag(Layers.Cube) ? "cube layer off" : c.Selection.Bounds() == null ? "nothing selected" : null;
+        string? skip = !c.Layers.HasFlag(Layers.Cube) ? "cube layer off" : c.Selection.Count == 0 ? "nothing selected"
+            : !work.Any ? "every selected tile is ready" : null;
         string Box()
         {
-            var (e0, n0, e1, n1) = c.Selection.Bounds()!.Value;
+            var (e0, n0, e1, n1) = work.Box!.Value;
             return string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{e0:F0},{n0:F0},{e1:F0},{n1:F0}");
         }
-        int tiles = c.Selection.Tiles.Count;
-        void Add(string title, string detail, double seconds, string? why, Func<List<string>?> args) => steps.Add(new Step
+        int tiles = work.Tiles.Count();
+        // the stages that work over the whole region, not the box
+        int regionTiles = c.Local.LeafReady.Union(work.ToBuild).Count();
+        bool wantRoads = c.Layers.HasFlag(Layers.Roads);
+        void Add(string title, string detail, double seconds, string? why, Func<List<string>?> args, long diskBytes = 0,
+            Action? before = null, Action? after = null, bool needsTlm = false) => steps.Add(new Step
         {
-            Title = title, Detail = detail, Seconds = seconds, Skip = skip ?? why,
-            Run = r => args() is { } a ? r.Tool("TerrainPreprocessor", a, LineProgress.None) : Task.FromResult(false),
+            Title = title, Detail = detail, Seconds = seconds, Skip = skip ?? (needsTlm && !wantRoads ? "roads layer off" : why),
+            DiskBytes = diskBytes, DiskPath = region,
+            Run = async r =>
+            {
+                // asked when the step runs, not when the plan is made: on a fresh machine this very run downloads it
+                if (needsTlm && p.TlmGpkg == null) { r.Fail("no swissTLM3D GeoPackage in " + p.TlmDir); return false; }
+                before?.Invoke();
+                if (args() is not { } a) { r.Fail($"{title}: a source file it reads is not in {p.Data}"); return false; }
+                if (!await r.Tool("TerrainPreprocessor", a, LineProgress.None)) return false;
+                after?.Invoke();
+                return true;
+            },
         });
-        string? tlm = p.TlmGpkg;
+        void Started()
+        {
+            foreach (var t in work.Tiles.Concat(work.Partly)) c.State.LeavesStarted.Add(SetupState.Key(t));
+            c.State.Save(p);
+        }
+        void Finished()
+        {
+            // a stage that did not run left the leaves its kinds from before
+            foreach (var key in work.ToBuild.Select(SetupState.Key))
+                c.State.LeavesDone[key] = c.State.LeavesDone.GetValueOrDefault(key) | (c.Layers & CubeWork.InLeaves);
+            foreach (var t in work.Tiles) c.State.LeavesStarted.Remove(SetupState.Key(t));
+            c.State.Save(p);
+        }
         // every height source here (#1578): swissALTI3D 0.5 m, then 2 m where 0.5 m has none (the stage takes the finest), and
         // IGN RGE ALTI where swissALTI3D has nothing (France, its own dz)
         string? alti2m = Directory.Exists(p.Alti2mDir) ? p.Alti2mDir : null;
@@ -173,9 +231,14 @@ public static partial class Planner
                 if (rgeAlti != null) a.AddRange(["--rgealti", rgeAlti]);
                 a.AddRange(["--cube-box", Box(), "--cube-cache", Path.Combine(p.Temp, "cube_cache")]);
                 return a;
-            });
-        Add("Cube roads", "raw roads, tunnel holes and car parks per leaf (swissTLM3D)", 10 + tiles * 0.06, tlm == null ? "no swissTLM3D" : null,
-            () => ["--cube-roads", "--cube-out", region, "--tlm", tlm!, "--cube-box", Box()]);
+            }, diskBytes: tiles * CubeCacheBytesPerTile + work.ToBuild.Count * LeafBytesPerTile, before: Started);
+        Add("Cube roads", "raw roads, tunnel holes and car parks per leaf (swissTLM3D)", 10 + tiles * 0.06, null,
+            () =>
+            {
+                var a = new List<string> { "--cube-roads", "--cube-out", region, "--tlm", p.TlmGpkg!, "--cube-box", Box() };
+                if (File.Exists(p.RouteKeys)) a.AddRange(["--route-keys", p.RouteKeys]);
+                return a;
+            }, needsTlm: true);
         // frames side by side (#1508): RoadGen is one thread a frame, a frame wants up to ~5 GB; as many as the free memory
         // holds after 6 GB kept for the rest of the machine, 1-4 (the memory in use, not the total: the total says nothing of other work)
         var gc = GC.GetGCMemoryInfo();
@@ -185,27 +248,42 @@ public static partial class Planner
             () => ["--cube-buildings", "--cube-out", region, .. buildingSources(), "--cube-box", Box()]);
         // the network's source files over the region's own extent (#1711): the OSM overlay and nodes (OSM layer), the tram stops
         bool osm = c.Layers.HasFlag(Layers.Osm) && c.Layers.HasFlag(Layers.Roads);
-        Add("Cube road sources", (osm ? "the OpenStreetMap overlay and nodes, " : "") + "tram stops, into the region's temp", 10 + tiles * 0.01,
-            tlm == null ? "no swissTLM3D" : null,
-            () => osm && p.OsmPbf is { } pbf ? ["--cube-sources", "--cube-out", region, "--tlm", tlm!, "--osm-pbf", pbf] : ["--cube-sources", "--cube-out", region, "--tlm", tlm!]);
+        Add("Cube road sources", (osm ? "the OpenStreetMap overlay and nodes, " : "") + "tram stops, into the region's temp", 10 + regionTiles * 0.01, null,
+            () => osm && p.OsmPbf is { } pbf ? ["--cube-sources", "--cube-out", region, "--tlm", p.TlmGpkg!, "--osm-pbf", pbf] : ["--cube-sources", "--cube-out", region, "--tlm", p.TlmGpkg!],
+            needsTlm: true);
+        // before the network, which stands the lines' stops
+        Add("Cube timetabled lines", "the listed bus and tram lines' weekday hour from GTFS on their OSM routes (transit_lines.json)", 60,
+            !osm ? "OSM layer off" : p.Root == null ? NoLineList : null,
+            () => p.OsmPbf is { } pbf && p.GtfsZip is { } gtfs
+                ? ["--transit", "--cube-out", region, "--tlm", p.TlmGpkg!, "--osm", pbf, "--gtfs", gtfs, "--transit-lines", LineList(p)] : null,
+            needsTlm: true);
         bool wantPlaces = c.Layers.HasFlag(Layers.Places);
+        PlaceIndex? placesBefore = null;
         Add("Cube places", "places.json from the GWR towns and the TLM's summits and passes, in Earth positions", 6, !wantPlaces ? "places layer off" : null,
             () =>
             {
                 var a = new List<string> { "--cube-places", "--cube-out", region, "--gwr", p.GwrSqlite };
-                if (tlm != null) a.AddRange(["--tlm", tlm]);
+                if (p.TlmGpkg is { } tlm) a.AddRange(["--tlm", tlm]);
                 return a;
+            },
+            before: () => placesBefore = ReadPlaces(region),
+            // the register on disk may be this selection's canton alone: the towns of a region built before from another stay
+            after: () =>
+            {
+                if (placesBefore == null || ReadPlaces(region) is not { } now || now.Merge(placesBefore) == 0) return;
+                File.WriteAllText(Path.Combine(region, PlaceIndex.FileName), now.ToJson());
             });
-        Add("Cube road network", $"RoadGen's network stage on the work frames, {frames} at a time", 30 + tiles * 15.0 / frames, tlm == null ? "no swissTLM3D" : null,
-            () => ["--cube-network", "--cube-out", region, "--cube-box", Box(), "--frames-parallel", frames.ToString(System.Globalization.CultureInfo.InvariantCulture)]);
-        Add("Cube land cover", "the cover classes at every leaf vertex", 10 + tiles * 0.03, tlm == null ? "no swissTLM3D" : null,
-            () => ["--cube-cover", "--cube-out", region, "--tlm", tlm!, "--cube-box", Box()]);
-        Add("Cube water", "lakes and rivers, beds and still levels on the leaves", 20 + tiles * 0.1, null,
+        Add("Cube road network", $"RoadGen's network stage on the work frames, {frames} at a time", 30 + tiles * 15.0 / frames, null,
+            () => ["--cube-network", "--cube-out", region, "--cube-box", Box(), "--frames-parallel", frames.ToString(System.Globalization.CultureInfo.InvariantCulture)],
+            needsTlm: true);
+        Add("Cube land cover", "the cover classes at every leaf vertex", 10 + tiles * 0.03, null,
+            () => ["--cube-cover", "--cube-out", region, "--tlm", p.TlmGpkg!, "--cube-box", Box()], needsTlm: true);
+        Add("Cube water", "lakes and rivers, beds and still levels on the leaves", 20 + regionTiles * 0.1, null,
             () => Directory.Exists(p.BathyDir) ? ["--cube-water", "--cube-out", region, "--bathy", p.BathyDir] : ["--cube-water", "--cube-out", region]);
         Add("Cube cover from the network", "street paving, tunnel roofs and laid-out car parks", 10 + tiles * 0.05, null,
-            () => ["--cube-cover-network", "--cube-out", region, "--cube-box", Box()]);
-        Add("Cube trees", "surveyed trees and the scatter, seeded from the global lattice", 10 + tiles * 0.05, tlm == null ? "no swissTLM3D" : null,
-            () => ["--cube-trees", "--cube-out", region, "--tlm", tlm!, "--cube-box", Box()]);
+            () => ["--cube-cover-network", "--cube-out", region, "--cube-box", Box()], needsTlm: true);
+        Add("Cube trees", "surveyed trees and the scatter, seeded from the global lattice", 10 + tiles * 0.05, null,
+            () => ["--cube-trees", "--cube-out", region, "--tlm", p.TlmGpkg!, "--cube-box", Box()], needsTlm: true);
         Add("Cube farm fields", "the fields whole into every leaf they touch", 30 + tiles * 0.01, !wantFields ? "fields layer off" : null,
             () =>
             {
@@ -213,30 +291,48 @@ public static partial class Planner
                 if (p.OsmPbf is { } pbf && File.Exists(p.GwrSqlite)) a.AddRange(["--osm-pbf", pbf, "--gwr", p.GwrSqlite]);
                 return a;
             });
-        Add("Cube ski slopes", "the slopes at every leaf vertex (OSM, ODbL)", 20 + tiles * 0.01, !wantPistes ? "pistes layer off" : p.OsmPbf == null ? "no OpenStreetMap extract" : null,
-            () => ["--cube-pistes", "--cube-out", region, "--osm-pbf", p.OsmPbf!, "--cube-box", Box()]);
-        Add("Cube region files", "POIs, landings, airports, lifts from the sources on the leaves, in latitude, longitude and ellipsoidal height", 20, null,
+        Add("Cube ski slopes", "the slopes at every leaf vertex (OSM, ODbL)", 20 + tiles * 0.01, !wantPistes ? "pistes layer off" : null,
+            () => p.OsmPbf is { } pbf ? ["--cube-pistes", "--cube-out", region, "--osm-pbf", pbf, "--cube-box", Box()] : null);
+        Add("Cube region files", "POIs, landings, airports, lifts from the sources on the leaves, in latitude, longitude and ellipsoidal height", 20 + regionTiles * 0.05, null,
             () =>
             {
                 var a = new List<string> { "--cube-region-files", "--cube-out", region };
-                if (tlm != null) a.AddRange(["--tlm", tlm]);
+                if (p.TlmGpkg is { } tlm) a.AddRange(["--tlm", tlm]);
                 if (p.OsmPbf is { } pbf) a.AddRange(["--osm-pbf", pbf]);
                 if (File.Exists(p.GwrSqlite)) a.AddRange(["--gwr", p.GwrSqlite]);
                 var bake = Path.Combine(p.Temp, "mapsetup_bake");
                 if (Directory.Exists(bake) && Directory.GetFiles(bake, "swissboundaries3d_*.gpkg").OrderDescending(StringComparer.Ordinal).FirstOrDefault() is { } boundaries)
                     a.AddRange(["--boundaries", boundaries]);
                 return a;
-            });
+            }, after: Finished);
         bool global = Directory.Exists(p.CubeGlobal) && Directory.Exists(p.EtopoDir);
         Add("Cube pyramid", "levels 5-13 from the leaves into the global region", 60 + tiles * 0.3, global ? null : "no global region or ETOPO",
             () => ["--cube-swiss", "--cube-leaves", region, "--etopo", p.EtopoDir, "--cube-out", p.CubeGlobal]);
+    }
+
+    /// <summary>A km² of leaves with every layer (~0.94 MB measured over Geneva's region), and the parsed heights kept in the cache.</summary>
+    private const long LeafBytesPerTile = 950_000, CubeCacheBytesPerTile = 20_000_000;
+
+    /// <summary>What a finished km² takes on disk, for a quick total before there is a plan.</summary>
+    public static long BuiltBytes(Layers layers) => (layers.BuildsLv95() ? BuiltBytesPerTile : 0)
+        + (layers.BuildsLeaves() ? LeafBytesPerTile + CubeCacheBytesPerTile : 0);
+
+    private const string NoLineList = "the list of lines is in the repository, which the game does not have";
+
+    private static string LineList(Paths p) => Path.Combine(p.RepoRoot, "docs", "data", "transit_lines.txt");
+
+    private static PlaceIndex? ReadPlaces(string dir)
+    {
+        var path = Path.Combine(dir, PlaceIndex.FileName);
+        try { return File.Exists(path) ? PlaceIndex.FromJson(File.ReadAllText(path)) : null; }
+        catch (Exception e) when (e is IOException or JsonException) { return null; }
     }
 
     /// <summary>The steps that build the LV95 tiles, skipped by <see cref="Layers.CubeOnly"/> (#1711).</summary>
     public static readonly IReadOnlySet<string> Lv95Steps = new HashSet<string>(StringComparer.Ordinal)
     {
         "Build terrain", "OpenStreetMap overlay", "Extract roads, cover and buildings", "Road network (RoadGen)", "Place index",
-        "Farm fields", "Ski slopes", "Fingerprint tiles",
+        "Farm fields", "Ski slopes", "Fingerprint tiles", "Street addresses", "Timetabled lines",
     };
 
     public static List<Step> Build(SetupContext c)
@@ -247,7 +343,15 @@ public static partial class Planner
         var stats = c.Stats;
 
         // ---- which tiles need what -------------------------------------------------------
-        var toDownload = sel.Where(t => !c.Local.Downloaded.Contains(t) && !c.Local.Built.Contains(t)).ToList();
+        bool lv95 = c.Layers.BuildsLv95();
+        var cube = c.Layers.BuildsLeaves() ? CubeWork.For(sel, c.Local, c.State, c.Layers) : CubeWork.None;
+        // with the leaves alone and every one of them here, there is nothing to fetch or unpack either
+        bool work = lv95 || cube.Any;
+        const string nothing = "every selected tile is ready";
+        // a tile outside the country has no swissALTI3D to fetch
+        var toDownload = (lv95 ? sel.Where(t => !c.Local.Built.Contains(t)) : [])
+            .Union(cube.ToBuild).Union(cube.Again.Where(t => c.Country.SizeBytes(t) > 0))
+            .Where(t => !c.Local.Downloaded.Contains(t)).ToList();
         var toBuild = sel.Where(t => !c.Local.Built.Contains(t)).ToList();
         bool wantRoads = c.Layers.HasFlag(Layers.Roads);
         // No GDAL gate since #537: the preprocessor reads the FileGDB itself, so the buildings
@@ -269,7 +373,7 @@ public static partial class Planner
             Seconds = downloadBytes / stats.EffectiveDownload + (toDownload.Count > 0 ? 5 : 0),
             // No Python needed since #515 phase 1: SwissDownload talks to the STAC API itself, and
             // shares swiss_data.py's manifest, so neither tool re-downloads what the other fetched.
-            Skip = toDownload.Count == 0 ? "all tiles already downloaded or built" : null,
+            Skip = toDownload.Count == 0 ? (work ? "all tiles already downloaded or built" : nothing) : null,
             Run = r =>
             {
                 // still written: the terminal tool's --resume and swiss_data.py --tiles-file read it
@@ -280,7 +384,7 @@ public static partial class Planner
 
         // ---- swissTLM3D --------------------------------------------------------------------
         long tlmZip = c.Country.Extras.GetValueOrDefault("swisstlm3d", 4_800_000_000);
-        bool needTlm = wantRoads && !c.Local.TlmExtracted;
+        bool needTlm = work && wantRoads && !c.Local.TlmExtracted;
         steps.Add(new Step
         {
             Title = "Download swissTLM3D",
@@ -294,7 +398,9 @@ public static partial class Planner
         });
 
         // ---- buildings sheets -----------------------------------------------------------------
-        var sheets = c.Country.Sheets.Where(s => sel.Any(s.Touches)).ToList();
+        // the leaves shared with a finished tile are written again, so its buildings are needed as well
+        var buildingTiles = (lv95 ? sel : []).Union(cube.Tiles).ToList();
+        var sheets = c.Country.Sheets.Where(s => buildingTiles.Any(s.Touches)).ToList();
         // the buildings' sources for a stage (the LV95 features pass, the cube's buildings, #1508)
         List<string> BuildingSources()
         {
@@ -320,7 +426,7 @@ public static partial class Planner
         }
         bool haveNationwideZip = File.Exists(NationwideBuildingsZip(p));
         var sheetsToGet = sheets.Where(s => !c.Local.BuildingSheets.Contains(s.Key)).ToList();
-        bool needSheets = wantBuildings && featureTiles.Count > 0 && !haveNationwideGpkg && !haveNationwideZip;
+        bool needSheets = wantBuildings && ((lv95 && featureTiles.Count > 0) || cube.Any) && !haveNationwideGpkg && !haveNationwideZip;
         long sheetBytes = sheetsToGet.Sum(s => s.Size);
         steps.Add(new Step
         {
@@ -337,16 +443,16 @@ public static partial class Planner
             {
                 // still written: the terminal tool's --resume and swiss_data.py --tiles-file read it
                 WriteTiles(SelectionTilesFile(p), sel);
-                return r.Download(() => SwissDownload.BuildingsAsync(p.BuildingsDir, sel, r.Progress, r.Cancellation));
+                return r.Download(() => SwissDownload.BuildingsAsync(p.BuildingsDir, buildingTiles, r.Progress, r.Cancellation));
             },
         });
 
         // ---- GWR cadastre ----------------------------------------------------------------------
-        var cantons = sel.Select(t => c.Country.CantonAt(t)?.Code.ToLowerInvariant()).OfType<string>().Distinct().ToList();
+        var cantons = (work ? sel.Union(cube.Again) : sel).Select(t => c.Country.CantonAt(t)?.Code.ToLowerInvariant()).OfType<string>().Distinct().ToList();
         string gwrPick = cantons.Count == 1 ? cantons[0] : "ch";
         bool gwrCovered = c.Local.GwrSqlite && (c.State.GwrCantons is not { } had
                                                 || had.Contains("ch") || cantons.All(had.Contains));
-        bool wantGwr = c.Layers.HasFlag(Layers.Cadastre) || c.Layers.HasFlag(Layers.Places);
+        bool wantGwr = work && (c.Layers.HasFlag(Layers.Cadastre) || c.Layers.HasFlag(Layers.Places));
         long gwrZip = c.Country.Extras.GetValueOrDefault("gwr_" + gwrPick, gwrPick == "ch" ? 945_000_000 : 60_000_000);
         long gwrSqlite = gwrPick == "ch" ? 1_710_000_000 : gwrZip * 2;
         steps.Add(new Step
@@ -357,13 +463,13 @@ public static partial class Planner
             DiskBytes = wantGwr && !gwrCovered && !c.Local.GwrZips.Contains(gwrPick) ? gwrZip : 0,
             DiskPath = p.GwrDir,
             Seconds = gwrZip / stats.EffectiveDownload + 3,
-            Skip = !wantGwr ? "cadastre and places off" : gwrCovered ? "data.sqlite already covers the selection"
+            Skip = !work ? nothing : !wantGwr ? "cadastre and places off" : gwrCovered ? "data.sqlite already covers the selection"
                  : c.Local.GwrZips.Contains(gwrPick) ? "already here" : null,
             Run = r => r.Download(() => SwissDownload.GwrAsync(p.GwrDir, gwrPick, r.Progress, r.Cancellation)),
         });
 
         // ---- cycle routes -----------------------------------------------------------------------
-        bool wantRoutes = c.Layers.HasFlag(Layers.Routes) && wantRoads;
+        bool wantRoutes = work && c.Layers.HasFlag(Layers.Routes) && wantRoads;
         long routesZip = c.Country.Extras.GetValueOrDefault("veloland", 40_000_000) + c.Country.Extras.GetValueOrDefault("mountainbikeland", 50_000_000);
         steps.Add(new Step
         {
@@ -375,7 +481,7 @@ public static partial class Planner
             Seconds = routesZip / stats.EffectiveDownload + 4,
             // Neither Python nor GDAL since #537: the zips come down through SwissDownload and the
             // FileGDB inside them is read in-process.
-            Skip = !wantRoutes ? "routes layer off"
+            Skip = !work ? nothing : !wantRoutes ? "routes layer off"
                  : c.Local.RouteKeys || c.Local.RoutesZips ? "already here" : null,
             Run = async r =>
             {
@@ -389,7 +495,7 @@ public static partial class Planner
 
         // ---- OpenStreetMap (optional) -----------------------------------------------------------
         bool wantPistes = c.Layers.HasFlag(Layers.Pistes);
-        bool wantOsm = (c.Layers.HasFlag(Layers.Osm) && wantRoads) || wantPistes;
+        bool wantOsm = work && ((c.Layers.HasFlag(Layers.Osm) && wantRoads) || wantPistes);
         long osmPbf = c.Country.Extras.GetValueOrDefault("osm", 550_000_000);
         steps.Add(new Step
         {
@@ -399,12 +505,12 @@ public static partial class Planner
             DiskBytes = wantOsm && p.OsmPbf == null ? osmPbf : 0,
             DiskPath = p.OsmDir,
             Seconds = osmPbf / stats.EffectiveDownload + 3,
-            Skip = !wantOsm ? "OSM layer off" : p.OsmPbf != null ? "already here" : null,
+            Skip = !work ? nothing : !wantOsm ? "OSM layer off" : p.OsmPbf != null ? "already here" : null,
             Run = r => r.Download(() => SwissDownload.OsmAsync(p.OsmDir, r.Progress, r.Cancellation)),
         });
 
         // ---- the Swiss GTFS timetable (#2064), for the timetabled lines: with the OSM layer, whose route relations they follow
-        bool wantTransit = c.Layers.HasFlag(Layers.Osm) && wantRoads;
+        bool wantTransit = work && p.Root != null && c.Layers.HasFlag(Layers.Osm) && wantRoads;
         const long gtfsZip = 290_000_000;
         steps.Add(new Step
         {
@@ -414,7 +520,7 @@ public static partial class Planner
             DiskBytes = wantTransit && p.GtfsZip == null ? gtfsZip : 0,
             DiskPath = p.GtfsDir,
             Seconds = gtfsZip / stats.EffectiveDownload + 3,
-            Skip = !wantTransit ? "OSM layer off" : p.GtfsZip != null ? "already here" : null,
+            Skip = !work ? nothing : p.Root == null ? NoLineList : !wantTransit ? "OSM layer off" : p.GtfsZip != null ? "already here" : null,
             Run = r => r.Download(() => SwissDownload.GtfsAsync(p.GtfsDir, r.Progress, r.Cancellation)),
         });
 
@@ -425,11 +531,11 @@ public static partial class Planner
         {
             Title = "Download farm fields",
             Detail = "LWB Nutzungsflaechen per canton (geodienste.ch, the freely published ones)",
-            DownloadBytes = wantFields && !haveLwb ? 1_150_000_000 : 0,
-            DiskBytes = wantFields && !haveLwb ? 1_150_000_000 : 0,
+            DownloadBytes = work && wantFields && !haveLwb ? 1_150_000_000 : 0,
+            DiskBytes = work && wantFields && !haveLwb ? 1_150_000_000 : 0,
             DiskPath = p.LwbDir,
             Seconds = 1_150_000_000 / stats.EffectiveDownload + 5,
-            Skip = !wantFields ? "fields layer off" : haveLwb ? "already here" : null,
+            Skip = !work ? nothing : !wantFields ? "fields layer off" : haveLwb ? "already here" : null,
             Run = r => r.Download(() => SwissDownload.LwbAsync(p.LwbDir, r.Progress, r.Cancellation)),
         });
 
@@ -451,7 +557,7 @@ public static partial class Planner
             DiskBytes = wantGwr && !gwrCovered ? gwrSqlite : 0,
             DiskPath = p.GwrDir,
             Seconds = gwrSqlite / stats.ExtractBytesPerSec,
-            Skip = !wantGwr ? "cadastre and places off" : gwrCovered ? "data.sqlite already covers the selection" : null,
+            Skip = !work ? nothing : !wantGwr ? "cadastre and places off" : gwrCovered ? "data.sqlite already covers the selection" : null,
             Run = async r =>
             {
                 bool ok = await r.Extract(p.GwrDir, $"gwr_{gwrPick}.zip", e => e.Name == "data.sqlite", p.GwrDir, overwrite: true);
@@ -470,7 +576,7 @@ public static partial class Planner
             Title = "Export cycle routes",
             Detail = "route_keys.sqlite: which roads are on a signed route",
             Seconds = 20,
-            Skip = !wantRoutes ? "routes layer off" : c.Local.RouteKeys ? "already exported" : null,
+            Skip = !work ? nothing : !wantRoutes ? "routes layer off" : c.Local.RouteKeys ? "already exported" : null,
             Run = r => r.Tool("TerrainPreprocessor",
                 ["--export-route-keys", p.RoutesDir, "--temp", p.Temp], LineProgress.None),
         });
@@ -528,14 +634,14 @@ public static partial class Planner
             Title = "Timetabled lines",
             Detail = "the listed bus and tram lines' weekday hour from GTFS on their OSM routes (transit_lines.json)",
             Seconds = 60,
-            Skip = !transitLayer ? "OSM layer off"
+            Skip = p.Root == null ? NoLineList : !transitLayer ? "OSM layer off"
                  : toBuild.Count == 0 && featureTiles.Count == 0 && File.Exists(Path.Combine(p.Chunks, TransitLineFile.FileName)) ? "lines up to date" : null,
             Run = r =>
             {
                 if (p.TlmGpkg is not { } tlm) { r.Fail("no swissTLM3D GeoPackage in " + p.TlmDir); return Task.FromResult(false); }
                 if (p.OsmPbf is not { } pbf) { r.Fail("no switzerland-*.osm.pbf in " + p.OsmDir); return Task.FromResult(false); }
                 if (p.GtfsZip is not { } gtfs) { r.Fail("no gtfs_fp*.zip in " + p.GtfsDir); return Task.FromResult(false); }
-                var list = Path.Combine(p.RepoRoot, "docs", "data", "transit_lines.txt");
+                var list = LineList(p);
                 return r.Tool("TerrainPreprocessor", ["--transit", "--out", p.Chunks, "--tlm", tlm, "--osm", pbf, "--gtfs", gtfs, "--transit-lines", list], LineProgress.None);
             },
         });
@@ -666,7 +772,7 @@ public static partial class Planner
             },
         });
 
-        AddCubeSteps(c, steps, wantFields, wantPistes, wantBuildings, BuildingSources);
+        AddCubeSteps(c, cube, steps, wantFields, wantPistes, wantBuildings, BuildingSources);
 
         // last: every preprocessor pass refreshes the tiles' content hashes itself, but RoadGen's
         // rewrite runs on its own; incremental (a file is read again only when its size or time
@@ -680,7 +786,7 @@ public static partial class Planner
         });
 
         // the cube region alone (#1711): no LV95 step, the cube steps read the sources and their own leaves
-        if (c.Layers.HasFlag(Layers.CubeOnly) && c.Layers.HasFlag(Layers.Cube))
+        if (!lv95)
             foreach (var st in steps.Where(st => Lv95Steps.Contains(st.Title)))
                 st.Skip = "cube only: no LV95 build (#1711)";
 
@@ -695,7 +801,7 @@ public static partial class Planner
             // .NET SDK to build anything with: there is nothing for this step to do there.
             Seconds = p.Root == null ? 0
                 : File.Exists(StepRun.ToolDll(p, "TerrainPreprocessor")) && File.Exists(StepRun.ToolDll(p, "RoadGen")) ? 8 : 45,
-            Skip = p.Root == null ? "built into the game" : anyTool ? null : "nothing to process",
+            Skip = p.Root == null ? "built into the game" : !lv95 ? "the cube stages run in this process" : anyTool ? null : "nothing to process",
             Run = r => r.BuildTools(),
         });
         return steps;

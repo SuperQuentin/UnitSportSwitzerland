@@ -337,6 +337,8 @@ unit_stage() {
   local slow=(--filter "Speed!=Slow"); [ "$TIER" = full ] && slow=()
   unit_one "unit (dotnet test)" "$OUT/unit.log" tests/UnitSportSwitzerland.Tests ${slow[@]+"${slow[@]}"}
   # RideLink (#901, tools/RideLink): the trainer library's own tests (parsers, the FTMS handshake, the router)
+  # the region setup's plan (#2680): what the map screen and MapSetup build
+  unit_one "unit MapCore (dotnet test)" "$OUT/mapcore.log" tests/MapCore.Tests
   unit_one "unit RideLink (dotnet test)" "$OUT/ridelink.log" tools/RideLink/tests/RideLink.Tests
 }
 unit_rows() { # the unit stage's rows into the table, first
