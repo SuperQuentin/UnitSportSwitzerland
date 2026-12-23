@@ -400,6 +400,7 @@ public partial class PhoneController : Node
     /// <summary>Into the pocket at once, without the camera's way back (no body, a vehicle, swimming).</summary>
     private void Drop()
     {
+        if (GhostAim != null) DropGhost();
         _stage = Stage.Pocket;
         _look = _cover = _fold = _camApp = 0f;
         _vrHinge = null;
@@ -494,7 +495,10 @@ public partial class PhoneController : Node
     }
 
     /// <summary>Only the travelling curtain is seen square on, close, the world black behind (#1825); every app is in the hands, the world visible. A suit's eyes (#2178) show the open phone as their reflection instead.</summary>
-    private bool FullView => _screens.Shown == PhoneScreens.Page.Travel || TouchSquare || EyesView;
+    private bool FullView => _screens.Shown == PhoneScreens.Page.Travel || PairView || TouchSquare || EyesView;
+
+    /// <summary>Then and now (#2639) is a picture to look at, not an app to use: seen square on and close, the world still round it.</summary>
+    private bool PairView => _screens.Shown == PhoneScreens.Page.Pair;
 
     /// <summary>A suit's eyes (#2178): every app but the camera is seen in the reflection, then filling the window (open only; folded the camera is the gameplay one).</summary>
     private bool EyesView => _screens.Shown != PhoneScreens.Page.Camera && !BigMap && _player() is { PhoneInEyes: true };
@@ -588,7 +592,7 @@ public partial class PhoneController : Node
         p.PhoneCameraApp = _camApp;
         // black behind the phone only once the lens is all the way in: first closer, then the fade
         // a suit's eyes keep the world in view (#2178): no black sheet; the curtain still counts the held framing as covered (PhoneBackdropShown)
-        p.PhoneBackdrop = _cover >= 1f && !p.PhoneInEyes && !(TripRunning && _tripSeconds > 0) ? 1f : 0f;
+        p.PhoneBackdrop = _cover >= 1f && !p.PhoneInEyes && !(PairView && !TouchSquare) && !(TripRunning && _tripSeconds > 0) ? 1f : 0f;
         p.PhoneTilt = open && !FullView && _screens.Shown != PhoneScreens.Page.Camera && _cursorUv is { } c
             ? new Vector2(Mathf.Clamp(c.X * 2f - 1f, -1f, 1f), Mathf.Clamp(c.Y * 2f - 1f, -1f, 1f)) * 0.6f : Vector2.Zero;
         p.PhoneCursorOnScreen = open && _cursorUv is { } cu && cu.X is > 0f and < 1f && cu.Y is > 0f and < 1f;
@@ -607,13 +611,14 @@ public partial class PhoneController : Node
         // the viewmodel fills the lower right while open: the corner's key list and hand chip step aside
         // the corner phone covers the corner key list and the hand chip; the shoulder view has no corner phone but wants the picture clean as on main
         bool eyesUp = p.PhoneEyesWanted && _cover > 0.5f;
-        HidesHud = p.PhoneViewShown && _stage == Stage.Open || p.PhoneShoulderOn || eyesUp || TripRunning || p.PhoneHoloOn;
-        HidesHint = p.PhoneShoulderOn || eyesUp || TripRunning || p.PhoneHoloOn;
+        HidesHud = p.PhoneViewShown && _stage == Stage.Open || p.PhoneShoulderOn || eyesUp || TripRunning || p.PhoneHoloOn || open && PairView;
+        HidesHint = p.PhoneShoulderOn || eyesUp || TripRunning || p.PhoneHoloOn || open && PairView;
         if (_screens.Shown == PhoneScreens.Page.Camera)
         {
             AimLens(p, dt);
             StepGhost(p, dt);
         }
+        else if (GhostAim != null) DropGhost();
         _screens.Tick(ClockText(), DateText(), dt);
         RefreshQuick();
         _screens.ShowCover(_quicks, _quick, _callText);

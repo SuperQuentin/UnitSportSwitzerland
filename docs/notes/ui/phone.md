@@ -118,7 +118,7 @@
   finger comes up from below the glass instead (`PhoneFingerWay(graze: true)`: straight in it is a fist in the middle of the page),
   and the shots put the cursor at the right end of a list row: only the fingertip is on the row, the names stay
   in view (`branch_open_contacts_*`).
-- **Views** (until #1825: now no app goes square on, see the end of this note): folded, high over the shoulder; open on an app, the same a third closer onto the open
+- **Views** (until #1825: now no app goes square on but then and now (#2639), a picture to look at, the world still round it; see the end of this note): folded, high over the shoulder; open on an app, the same a third closer onto the open
   phone, the hand working it in view; **only the map** (and Travelling) went square on: the lens closes
   in first (`PhoneCover`), then the world fades to black behind it over 0.4 s (`PhoneBackdrop` set only
   once the cover is 1); a held teleport waits for the black. The **camera app** puts the lens behind the

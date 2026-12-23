@@ -18,7 +18,7 @@ mkdir -p test_output/oldphoto assets/adventure/oldphotos
 view=$(cd test_output/oldphoto && { pwd -W 2>/dev/null || pwd; })/$id.png
 rm -f "$view"
 # the stand's whole km: where the world opens
-read -r e n < <(grep "new(\"$id\"" src/Adventure/Rewards/OldPhotos.cs | grep -oE '[0-9]{7}' | head -2 | tr '\n' ' ')
+read -r e n < <(grep "new(\"$id\"" src/Adventure/Rewards/OldPhotos.cs | grep -oE '[0-9]{7}' | head -2 | tr '\n' ' '; echo)
 # flat: the raised ice is LV95 tiles; nothing that moves, and the horizon far and clear
 PROBE_USERDATA=test_output/oldphoto/userdata tools/probe.sh --resolution 1440x1080 --audio-driver Dummy -- --frame flat --chunks "$REGION" \
   --at "$e,$n" --origin "$((e / 1000 * 1000)),$((n / 1000 * 1000))" --oldphoto "$id,$view,20" --nohud --nocapture \
