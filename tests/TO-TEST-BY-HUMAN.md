@@ -78,6 +78,10 @@ In a window, Cartoon, `--world fixture --pois fixture --givers fixture` (offline
 - [ ] Two players at one giver: the second sees the same line; both answer at once → one is told "Somebody else answered first."
 - [ ] A second player, minutes later, at a giver somebody chatted to → its first line is another one and the model has been told what was said before
 - [ ] With the model set to `local` and downloaded: the first talk after the game start is not stalled, and no error shows while the model loads
+- [ ] Read a few talks with Gemma (the prompt and model changed after the owner's comparison) → in character, about one thing, no made-up figures, the answers sound like the visitor
+- [ ] Talk in the first seconds after the start with `local` → a written line at once, not "Hmm." for 6 s; a minute later the model writes
+- [ ] On a graphics card with 6 GB or 8 GB, the game in Realistic at full screen → the model loads beside the game, no stutter; on a card with less than 4.5 GB free → written lines and no error
+- [ ] An hour of play with many talks → the computer's memory use by `llama-server` stays near 5 GB
 - [ ] A giver of a news-following kind in a canton with news: it brings the news up as a lead-in with no figures, and the full line only when you ask
 - [ ] Another player near the giver (not in the chat) sees its line over its head, and not with the player on the chat's ignore list
 
@@ -2203,9 +2207,9 @@ Petit-Lancy, `--at 2497509,1117037`: 300 m, 50 m and 25 m.
 
 ## NPC language model download (PR [#2378](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2378), [#2377](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2377))
 
-Not offered to players until [#2345](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2345): run with `--npc-model-row` and a llama-server (`--npc-llama-server`) to see Settings > Data > NPC language model.
+Offered since [#2345](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2345) on a desktop with a llama-server (a release's `bin/llama`, or `--npc-llama-server`): Settings > Data > NPC language model. The model is Gemma 4 E4B.
 
-- [ ] Download the real 2.1 GB model from Hugging Face; cancel at 30 %, start again, quit the game at 50 %, start again → the bar restarts after a cancel, resumes after the quit; at the end "Checking", then "Use it" is on and the file is in `user://models/npc`
+- [ ] Download the real 5.0 GB model from Hugging Face (never done in the game, only its address, size and hash were checked); cancel at 30 %, start again, quit the game at 50 %, start again → the bar restarts after a cancel, resumes after the quit; at the end "Checking", then "Use it" is on and the file is in `user://models/npc`
 - [ ] With a full disk or a cut network → the row says why, "Try again" resumes
 - [ ] Delete → frees the file, the toggle goes back to the server's lines
 - [ ] Reach every button of the row with a gamepad (D-pad, A, B for the popups) and on the VR panel with the pad or the laser → focus never lost after a state change
