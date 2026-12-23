@@ -44,7 +44,7 @@ public static class VillageBuilder
         if (mesh && DoorWays)
         {
             var drawn = new FloorLift.Walk(grid, roads != null ? TerrainMeshBuilder.ComputeRoadBlend(roads) : null, TerrainMeshBuilder.VisualBlendClearance);
-            Ground = p => drawn.Sample(p.X, p.Y);
+            Ground = p => drawn.Surface(p.X, p.Y);
         }
         foreach (var it in items)
         {

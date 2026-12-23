@@ -118,6 +118,25 @@ public static class FloorLift
             return a + (d - a) * fv;
         }
 
+        /// <summary>
+        /// The height on the stride-1 terrain mesh's own triangles at (x, z), tile-local metres (each cell split along its
+        /// (c+1, r)-(c, r+1) diagonal, as <see cref="TerrainMeshBuilder.BuildSurfaceCore"/> and Jolt split it); NaN off the tile.
+        /// What a village path is laid on (#2570): bilinear differs from the drawn ground by tenths of a metre on a road's cut.
+        /// </summary>
+        public float Surface(float x, float z)
+        {
+            if (x < 0 || z < 0 || x > Size - 1 || z > Size - 1) return float.NaN;
+            float u = MathF.Min(x, Size - 1.001f), v = MathF.Min(z, Size - 1.001f);
+            int c = (int)u, r = (int)v; float fu = u - c, fv = v - r;
+            if (fu + fv <= 1f)
+            {
+                float h00 = At(c, r);
+                return h00 + (At(c + 1, r) - h00) * fu + (At(c, r + 1) - h00) * fv;
+            }
+            float h11 = At(c + 1, r + 1);
+            return h11 + (At(c, r + 1) - h11) * (1f - fu) + (At(c + 1, r) - h11) * (1f - fv);
+        }
+
         /// <summary>Whether a road's blend reaches within <paramref name="reach"/> cells of (x, z).</summary>
         public bool NearStreet(float x, float z, int reach)
         {

@@ -168,7 +168,8 @@ street walk (so the runs leave the new ways a gate):
   leaves the door square, a 1.5 m landing (`Landing`, drawn over the turn), then turns: a way never sets off sideways along the
   facade from beside the stoop (the review's Saillon #193, whose flight read as starting at the house's corner). Where a wall
   or a fence leaves no room for the landing, the way goes straight to the edge. A forecourt's path leaves it square, under it,
-  from its front or from the end the edge lies toward (a landing drawn between the two, `DriveMid`, when it then turns), so
+  from its front or from the end the edge lies toward, and turns more than 10° (`CourtTurnDeg`) only at a landing's end (the
+  landing drawn between the two, `DriveMid`), so
   path and forecourt never meet at an angle. A main door's forecourt is laid even when no way reaches a street from it (a
   yard's door: an apron, not lawn to the sill). Never turning
   back into its own house (its direction at most a little behind the door's), 0.4 m clear of every
@@ -176,7 +177,8 @@ street walk (so the runs leave the new ways a gate):
   `StepsGrade` (15 %) or more is stone steps (`Steps` with `StepsRamp`), from the highest ground across the flight at either end
   (no ramp under a bank falling across it). Where it crosses the plot edges' line it adds a gate gap.
 - **On the ground, not on slabs** (the review): every `Drive` piece (S23's drives and paths too) is drawn as a lattice of at most
-  1 m cells 5 cm over the drawn ground at each point (`VillagePieces.Draped`, `Geo.Ground`), with a 20 cm kerb down into it, so a
+  1 m cells 5 cm over the drawn ground at each point (`VillagePieces.Draped`, `Geo.Ground`: the stride-1 mesh's own triangles
+  with the road blend at the mesh's clearance, `FloorLift.Walk.Surface`), with a 20 cm kerb down into it, so a
   cross-fall or a dip shows no thick side. A door's steps drawn on the ground are stone blocks (`SteppedBlocks`): each tread
   stays 4 cm over the ground under its whole width (raised where the bank bulges, never below the tread under it), its riser and
   cheeks going down into the ground. The model viewer and the collision targets have no ground: they draw the flat slab.

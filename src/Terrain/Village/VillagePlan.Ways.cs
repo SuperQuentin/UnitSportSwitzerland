@@ -45,6 +45,9 @@ public static partial class VillagePlan
     /// </summary>
     public const float LandingTurnDeg = 35f, Landing = 1.5f;
 
+    /// <summary>From a forecourt even a slight turn (more than this, degrees) is made at a landing's end, never at its edge.</summary>
+    public const float CourtTurnDeg = 10f;
+
     private sealed partial class Ctx
     {
         /// <summary>The doors that got a way (index into <see cref="VillageInput.Doors"/>), and points along every way laid.</summary>
@@ -175,7 +178,7 @@ public static partial class VillagePlan
                         dir = (te - exit) / len;
                     }
                 }
-                if (dir.Dot(axis) < MathF.Cos(Mathf.DegToRad(LandingTurnDeg)) && Landed(d, exit, axis, asphalt, court ? DriveMid : DriveOver, ways, gaps))
+                if (dir.Dot(axis) < MathF.Cos(Mathf.DegToRad(court ? CourtTurnDeg : LandingTurnDeg)) && Landed(d, exit, axis, asphalt, court ? DriveMid : DriveOver, ways, gaps))
                 {
                     Served();
                     continue;
