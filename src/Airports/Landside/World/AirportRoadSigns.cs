@@ -106,7 +106,7 @@ public partial class AirportRoadSigns : Node3D, IOriginContainer
             var routes = await TerminalBuilding.Aside(() => new AccessRoutes(roads, junctions, kerb, posts)).ConfigureAwait(false);
             if (!routes.Signs.Any(s => s.Motorway))
             {
-                var (r, j, p) = await Task.Run(() => LandsideReader.ReadRoadsAsync(site, middle, Further, source, read)).ConfigureAwait(false);
+                var (r, j, p) = await Task.Run(() => LandsideReader.FollowAsync(site, middle, Further, source, read, roads)).ConfigureAwait(false);
                 if (r.Any(x => x.Class is RoadClass.Motorway or RoadClass.Expressway))
                     routes = await TerminalBuilding.Aside(() => new AccessRoutes([.. roads, .. r], [.. junctions, .. j], kerb, [.. posts, .. p])).ConfigureAwait(false);
             }

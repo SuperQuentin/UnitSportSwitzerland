@@ -292,7 +292,8 @@ public static class LandsideMesh
     /// <summary>Letters painted on the road for who drives along <paramref name="ahead"/>.</summary>
     public static Label3D OnRoad(string text, Vector3 at, Vector3 ahead, Color ink)
     {
-        var label = Words(text, at, Vector3.Up, 6, ink, 9);
+        // (made upright and then laid down: a label's own turn is about the upright)
+        var label = Words(text, at, Vector3.Back, 6, ink, 9);
         label.Transform = new Transform3D(new Basis(ahead.Cross(Vector3.Up).Normalized(), ahead.Normalized() * 1.6f, Vector3.Up), at);
         label.VisibilityRangeEnd = 120;
         return label;

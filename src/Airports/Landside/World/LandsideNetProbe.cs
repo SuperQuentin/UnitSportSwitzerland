@@ -26,6 +26,10 @@ public partial class LandsideNetProbe : ChatProbe
 
     private bool Solo => _role is "SOLO" or "LOOK";
 
+    /// <summary>The player, kept while the pictures' own camera is the current one.</summary>
+    private Player.FootPlayer? _body;
+    protected override Player.FootPlayer? Me => _body ?? base.Me;
+
     public override async void _Ready()
     {
         _role = Role ?? "A";
@@ -183,6 +187,7 @@ public partial class LandsideNetProbe : ChatProbe
         var middle = place.In(AccessWalks.Along(whole, length * 0.6).At);
         views.Add(("above", middle + (place.In(whole[0]) - place.In(whole[^1])).Normalized() * 90, 70, place.In(whole[^1]), 0));
 
+        _body = Me;
         var camera = new Camera3D { Fov = 65, Near = 0.1f, Far = 60000 };
         AddChild(camera);
         camera.MakeCurrent();

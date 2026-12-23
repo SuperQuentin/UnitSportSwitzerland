@@ -73,13 +73,15 @@ public static class LandsideStore
         {
             var clock = System.Diagnostics.Stopwatch.StartNew();
             var read = await Task.Run(() => LandsideReader.ReadAsync(place, source)).ConfigureAwait(false);
-            return await TerminalBuilding.Aside(() => Make(place, plan, read, clock)).ConfigureAwait(false);
+            long came = clock.ElapsedMilliseconds;
+            return await TerminalBuilding.Aside(() => Make(place, plan, read, came)).ConfigureAwait(false);
         }
         catch (Exception e) { GD.PushError($"[landside] {place.Key}: {e}"); return null; }
     }
 
-    private static LandsideReady Make(TerminalPlace place, TerminalPlan plan, (LandsideData Data, LandsideHeights Heights, List<SitePoint> StopPoles) read, System.Diagnostics.Stopwatch clock)
+    private static LandsideReady Make(TerminalPlace place, TerminalPlan plan, (LandsideData Data, LandsideHeights Heights, List<SitePoint> StopPoles) read, long came)
     {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
         var stand = TerminalPlace.Stand(plan);
         // a step outside each street door of the ground floor
         var doors = plan.Doors.Where(d => d.Kind == DoorKind.Entrance && d.Level == plan.Doors.Where(o => o.Kind == DoorKind.Entrance).Min(o => o.Level)).Select(d =>
@@ -93,7 +95,7 @@ public static class LandsideStore
         var (data, heights, poles) = read;
         var made = LandsidePlan.Of(place.Site, place.Terminal, doors, data);
         GD.Print($"[landside] {place.Key}: {made.Walks.Walks.Count} of {made.Walks.Places.Count} walks, {made.Walks.Posts.Count} posts, {made.Walks.Crossings.Count} crossings, "
-            + $"{made.Bays.Count} bays ({string.Join(", ", made.Bays.Select(b => b.Use))}), ways {made.Fingerprint():x16}, {data.Roads.Count} roads, {clock.ElapsedMilliseconds} ms");
+            + $"{made.Bays.Count} bays ({string.Join(", ", made.Bays.Select(b => b.Use))}), ways {made.Fingerprint():x16}, {data.Roads.Count} roads, read in {came} ms, planned in {clock.ElapsedMilliseconds} ms");
         foreach (string note in made.Walks.Notes) GD.Print($"[landside] {place.Key}: {note}");
         return new LandsideReady(place, made, heights, poles);
     }

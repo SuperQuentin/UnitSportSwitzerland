@@ -33,12 +33,16 @@ public sealed class AccessRoutes
         public int From, To;
         public double Length, Cost;
         public Edge? Back;
+        /// <summary>The way on to the kerb from its end, and what that costs; the kerb's own road has none.</summary>
+        public Edge? Next;
+        public double Rest = double.MaxValue;
+        public bool Kerb;
     }
 
     private readonly List<SitePoint> _nodes = [];
     private readonly List<List<Edge>> _out = [], _in = [];
-    private readonly double[] _dist;
-    private readonly Edge?[] _next;
+    /// <summary>Where a driver of each route is first seen, before its first sign.</summary>
+    private readonly List<Edge> _starts = [];
 
     /// <summary>The whole ways signed, from a large road to the kerb, as they are driven.</summary>
     public List<List<SitePoint>> Routes { get; } = [];
@@ -59,11 +63,14 @@ public sealed class AccessRoutes
     public AccessRoutes(IReadOnlyList<AccessRoad> roads, IReadOnlyList<AccessJunction> junctions, SiteKerb kerb, IReadOnlyList<SitePoint> keepClear)
     {
         Join(Stitched(roads, junctions), junctions);
-        (_dist, _next) = (new double[_nodes.Count], new Edge?[_nodes.Count]);
-        Array.Fill(_dist, double.MaxValue);
         Search(kerb);
         var ways = Gateways().Select(Way).Where(w => w.Count > 0).ToList();
-        foreach (var w in ways) Routes.Add(w.SelectMany((e, i) => i == 0 ? e.Line : e.Line.Skip(1)).ToList());
+        foreach (var w in ways)
+        {
+            var whole = Before(w[0], Fast(w[0].Road.Class) ? 900 : 300);
+            _starts.Add(whole.Count > 0 ? whole[0] : w[0]);
+            Routes.Add(whole.Concat(w).SelectMany((e, i) => i == 0 ? e.Line : e.Line.Skip(1)).ToList());
+        }
         if (ways.Count == 0) Notes.Add("no large road leads here");
         PutSigns(ways, keepClear);
     }
@@ -90,7 +97,8 @@ public sealed class AccessRoutes
                     double s = KerbPlan.Project(roads[k].Line, end, out double off);
                     if (off > reach || off >= (hit?.Far ?? double.MaxValue)) continue;
                     // (its own end: the nodes join those)
-                    if (s < 5 || s > SiteGeometry.Length(roads[k].Line) - 5) { if (off < Snap) { hit = null; break; } continue; }
+                    if (end.DistanceTo(roads[k].Line[0]) < Snap || end.DistanceTo(roads[k].Line[^1]) < Snap) { hit = null; break; }
+                    if (s < 0.5 || s > SiteGeometry.Length(roads[k].Line) - 0.5) continue;
                     hit = (k, s, AccessWalks.Along(roads[k].Line, s).At, off);
                 }
                 if (hit is not { } h || junctions.Any(j => j.At.DistanceTo(end) <= j.Radius + JunctionReach)) continue;
@@ -181,11 +189,16 @@ public sealed class AccessRoutes
         }
     }
 
-    /// <summary>Every node's quickest way to the kerb, searched from the kerb against the traffic.</summary>
+    /// <summary>
+    /// The quickest way to the kerb from the end of every road, searched from the kerb against the traffic. From road to road, not from
+    /// junction to junction: nobody turns back where a road was only cut (a leaf's edge), nor drives in at the kerb's far end to do so.
+    /// </summary>
     private void Search(SiteKerb kerb)
     {
-        var queue = new PriorityQueue<int, (double, int)>();
-        var line = kerb.Line;
+        var queue = new PriorityQueue<Edge, (double, int)>();
+        int order = 0;
+        // (step by step: the road may be cut anywhere along it)
+        var line = LandsideRules.Every(kerb.Line, 4).ToList();
         // the edges the kerb lies on, driven as the kerb is; arriving at the head of one is arriving
         double heading = line[0].HeadingTo(line[^1]);
         foreach (var e in _out.SelectMany(o => o))
@@ -195,25 +208,24 @@ public sealed class AccessRoutes
             if (on < 2 && on < line.Count) continue;
             var (a, b) = (KerbPlan.Project(e.Line, line[0], out _), KerbPlan.Project(e.Line, line[^1], out _));
             if (b < a || SiteGeometry.AngleBetween(heading, e.Line[0].HeadingTo(e.Line[^1])) > 120 && e.Length < 200) continue;
-            _next[e.From] = e;
-            _dist[e.From] = 0;
-            queue.Enqueue(e.From, (0, e.From));
+            (e.Kerb, e.Rest) = (true, 0);
+            queue.Enqueue(e, (0, order++));
         }
         if (queue.Count == 0) Notes.Add("the kerb lies on no road");
-        while (queue.TryDequeue(out int n, out var d))
+        while (queue.TryDequeue(out var on, out var d))
         {
-            if (d.Item1 > _dist[n]) continue;
-            foreach (var e in _in[n])
+            if (d.Item1 > on.Rest) continue;
+            // (arriving at the head of the kerb's road is arriving)
+            double cost = on.Kerb ? 0 : on.Rest + on.Cost;
+            if (cost > 1500) continue;
+            foreach (var e in _in[on.From])
             {
-                double cost = _dist[n] + e.Cost;
-                if (cost >= _dist[e.From] || cost > 1500) continue;
-                (_dist[e.From], _next[e.From]) = (cost, e);
-                queue.Enqueue(e.From, (cost, e.From));
+                if (e == on.Back || cost >= e.Rest) continue;
+                (e.Rest, e.Next) = (cost, on);
+                queue.Enqueue(e, (cost, order++));
             }
         }
     }
-
-    private bool Reaches(int node) => _dist[node] != double.MaxValue;
 
     // ---- the ways in ----------------------------------------------------------------------------
 
@@ -226,8 +238,13 @@ public sealed class AccessRoutes
         var starts = new List<(Edge Large, double Cost)>();
         foreach (var e in _out.SelectMany(o => o))
         {
-            if (!Large(e.Road.Class) || !Reaches(e.To) || _next[e.To] is not { } on || on == e.Back || Large(on.Road.Class) && !(Fast(e.Road.Class) && !Fast(on.Road.Class))) continue;
-            starts.Add((e, _dist[e.To]));
+            if (!Large(e.Road.Class) || e.Next is not { } on || Large(on.Road.Class) && !(Fast(e.Road.Class) && !Fast(on.Road.Class))) continue;
+            // (whoever comes back by the road they were on was driving away from the airport)
+            // (nor past the turning: where this road begins, another is the better way)
+            if (_out[e.From].Any(o => o != e && o.Rest + o.Cost < e.Rest + e.Cost - 1)) continue;
+            var way = Way(e);
+            if (way.Count == 0 || way.Any(w => w.Back != null && way.Contains(w.Back))) continue;
+            starts.Add((e, e.Rest));
         }
         // each kind of large road for itself: the motorway's way in may be long after the main road's
         var list = new List<Edge>();
@@ -242,13 +259,26 @@ public sealed class AccessRoutes
     private List<Edge> Way(Edge start)
     {
         var list = new List<Edge> { start };
-        for (int n = start.To; _next[n] is { } e; n = e.To)
+        for (var e = start.Next; e != null && list.Count < 400; e = e.Next)
         {
             list.Add(e);
-            if (_dist[n] == 0) return list;
-            if (list.Count > 400) break;
+            if (e.Kerb) return list;
         }
         return [];
+    }
+
+    /// <summary>The road a driver came by, as far back as it is plainly the one before.</summary>
+    private List<Edge> Before(Edge e, double metres)
+    {
+        var list = new List<Edge>();
+        for (double far = e.Length; far < metres && Came(e) is { } b && !list.Contains(b); far += b.Length) list.Insert(0, e = b);
+        return list;
+    }
+
+    private Edge? Came(Edge e)
+    {
+        var into = _in[e.From].Where(p => p != e.Back && p.Road.Class == e.Road.Class && Unsigned(p) == e).ToList();
+        return into.Count == 1 ? into[0] : null;
     }
 
     // ---- signs ----------------------------------------------------------------------------------
@@ -321,14 +351,18 @@ public sealed class AccessRoutes
                 double[] before = leaves ? [400, 60] : [e.Road.Class == RoadClass.Major ? 70 : e.Road.Class == RoadClass.Road ? 40 : 22];
                 foreach (double b in before)
                     if (Place(way, i, b, on, leaves, keepClear) is { } sign) { Signs.Add(sign); since = 0; }
-                if (since > 0) Notes.Add($"no room for the sign at {_nodes[e.To]}");
+                if (since > 0) Notes.Add($"no room for the sign at {_nodes[e.To]}, off {e.Road.Class} of {e.Length:F0} m: {string.Join(", ", _why.Distinct())}");
             }
         }
     }
 
+    /// <summary>What was in the way of the last sign tried.</summary>
+    private readonly List<string> _why = [];
+
     /// <summary>Beside the road, so far before the end of an edge: nearer or further where a bridge, a tunnel or another sign is in the way.</summary>
     private RouteSign? Place(List<Edge> way, int at, double before, Edge on, bool leaves, IReadOnlyList<SitePoint> keepClear)
     {
+        _why.Clear();
         var node = way[at];
         var turn = TurnAt(node, on);
         foreach (double shift in new[] { 0.0, -8, 8, -15, 15, -25, 25, 40, 60, 90 })
@@ -340,24 +374,26 @@ public sealed class AccessRoutes
             for (int hops = 0; rest > e.Length - 4 && hops < 12; hops++)
             {
                 rest -= e.Length;
-                var into = _in[e.From].Where(p => p != e.Back && p.Road.Class == e.Road.Class && Unsigned(p) == e).ToList();
-                if (into.Count != 1) { rest = double.MaxValue; break; }
-                e = into[0];
+                if (Came(e) is not { } b) { rest = double.MaxValue; break; }
+                e = b;
             }
-            if (rest > e.Length - 4) continue;
+            if (rest > e.Length - 4) { _why.Add("the road before is not plain"); continue; }
             var road = e.Road;
-            if (road.Tunnel || road.Bridge) continue;
+            if (road.Tunnel || road.Bridge) { _why.Add("a bridge or tunnel"); continue; }
             var (p, heading) = AccessWalks.Along(e.Line, e.Length - rest);
             bool drawn = e.Line[0] == road.Line[0];
             double off = road.Width / 2 + (drawn ? road.WalkRight : road.WalkLeft) + (Fast(road.Class) ? 2.2 : 0.9);
             var foot = p + SitePoint.Dir(heading + 90) * off;
-            if (Signs.Any(s => s.At.DistanceTo(foot) < 12) || keepClear.Any(k => k.DistanceTo(foot) < (Fast(road.Class) ? 45 : 9))) continue;
+            if (Signs.Any(s => s.At.DistanceTo(foot) < 12) || keepClear.Any(k => k.DistanceTo(foot) < (Fast(road.Class) ? 45 : 9))) { _why.Add("another sign or post"); continue; }
             // never on another road beside it
-            if (_out.SelectMany(o => o).Any(o => o.Road != road && o.Road.Layer == road.Layer && SiteGeometry.NearestOnLine(o.Line, foot).Distance < o.Road.Width / 2 + 0.6)) continue;
+            if (_out.SelectMany(o => o).Any(o => o.Road != road && o.Road.Layer == road.Layer && SiteGeometry.NearestOnLine(o.Line, foot).Distance < o.Road.Width / 2 + 0.6)) { _why.Add("another road"); continue; }
             return new RouteSign(foot, p, heading, _nodes[node.To], turn, back, road.Class, on.Road.Class, leaves);
         }
         return null;
     }
+
+    /// <summary>Where the last driver of <see cref="DriveBySigns"/> gave up.</summary>
+    public SitePoint LostAt { get; private set; }
 
     // ---- the proof ------------------------------------------------------------------------------
 
@@ -367,23 +403,26 @@ public sealed class AccessRoutes
     /// </summary>
     public double DriveBySigns(int route)
     {
-        var e = _out.SelectMany(o => o).First(o => o.Line.Count <= Routes[route].Count && o.Line.SequenceEqual(Routes[route].Take(o.Line.Count)));
-        RouteSign? told = null;
+        var e = _starts[route];
+        // (what was read and not come to yet: a sign may stand before a side street that has nothing to do with it)
+        var told = new List<RouteSign>();
+        LostAt = default;
         for (int hops = 0; hops < 400; hops++)
         {
             foreach (var s in Signs)
-                if (SiteGeometry.NearestOnLine(e.Line, s.OnRoad).Distance < 0.05 && SiteGeometry.AngleBetween(s.Drives, AccessWalks.Along(e.Line, KerbPlan.Project(e.Line, s.OnRoad, out _)).Heading) < 30
-                    && (told == null || told.Speaks.DistanceTo(_nodes[e.To]) > 0.01)) told = s;
-            if (_dist[e.From] == 0 && _next[e.From] == e) return 0;
+                if (SiteGeometry.NearestOnLine(e.Line, s.OnRoad).Distance < 0.05 && SiteGeometry.AngleBetween(s.Drives, AccessWalks.Along(e.Line, KerbPlan.Project(e.Line, s.OnRoad, out _)).Heading) < 30 && !told.Contains(s))
+                    told.Add(s);
+            if (e.Kerb) return 0;
             if (Unsigned(e) is not { } on) break;
-            if (told != null && told.Speaks.DistanceTo(_nodes[e.To]) < 0.01)
+            if (told.FindLast(s => s.Speaks.DistanceTo(_nodes[e.To]) < 0.01) is { } here)
             {
-                var turns = _out[e.To].Where(o => o != e.Back && TurnAt(e, o) == told.Turn).ToList();
+                var turns = _out[e.To].Where(o => o != e.Back && TurnAt(e, o) == here.Turn).ToList();
                 if (turns.Count > 0 && !turns.Contains(on)) on = turns.OrderBy(o => o.Road.Class).First();
-                told = null;
+                told.RemoveAll(s => s.Speaks.DistanceTo(_nodes[e.To]) < 0.01);
             }
             e = on;
         }
-        return Math.Max(1, _nodes[e.To].DistanceTo(Routes[route][^1]));
+        LostAt = _nodes[e.To];
+        return Math.Max(1, LostAt.DistanceTo(Routes[route][^1]));
     }
 }

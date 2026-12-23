@@ -80,36 +80,63 @@ public static class LandsideReader
     public static async Task<(List<AccessRoad> Roads, List<AccessJunction> Junctions, List<SitePoint> Posts)> ReadRoadsAsync(AirportSite site, SitePoint round, double radius, IChunkSource source, HashSet<CubeKey> read)
     {
         var (roads, junctions, posts) = (new List<AccessRoad>(), new List<AccessJunction>(), new List<SitePoint>());
-        var plane = site.Frame();
         int n = (int)Math.Ceiling(radius / Step);
         for (int j = -n; j <= n; j++)
             for (int i = -n; i <= n; i++)
             {
                 if (i * i + j * j > n * n) continue;
                 var g = site.ToGeo(round + new SitePoint(i * Step, j * Step));
-                var key = LeafFrames.LeafAt(g.Lat, g.Lon);
-                if (!read.Add(key)) continue;
-                var id = LeafStandIn.Id(key);
-                if (await source.LoadRoadsAsync(id) is not { } tile) continue;
-                SitePoint P(double x, double y, double z) { var (e, _, s) = plane.ToLocal(GlobalPos.OfTile(id, x, y, z).Ecef); return new(Math.Round(e, 2), Math.Round(-s, 2)); }
-                foreach (var s in tile.Segments)
-                {
-                    if (s.Class > RoadClass.Square || s.Class is RoadClass.Track or RoadClass.Path || (s.Attributes.Flags & RoadAttrFlags.BusOnly) != 0) continue;
-                    var line = Enumerable.Range(0, s.PointCount).Select(k => P(s.Points[3 * k], s.Points[3 * k + 1], s.Points[3 * k + 2])).ToList();
-                    var a = s.Attributes;
-                    roads.Add(new AccessRoad(line, s.Class, s.Width, a.OneWay, a.Layer, (s.Flags & RoadFlags.Restricted) != 0, a.Left.Reach, a.Right.Reach, (s.Flags & RoadFlags.Tunnel) != 0, (s.Flags & RoadFlags.Bridge) != 0));
-                }
-                foreach (var c in tile.Junctions)
-                {
-                    if (c.VertexCount == 0) continue;
-                    var ring = Enumerable.Range(0, c.VertexCount).Select(k => P(c.Vertices[3 * k], c.Vertices[3 * k + 1], c.Vertices[3 * k + 2])).ToList();
-                    var middle = new SitePoint(ring.Average(p => p.X), ring.Average(p => p.Y));
-                    junctions.Add(new AccessJunction(middle, ring.Max(p => p.DistanceTo(middle)), c.Layer));
-                }
-                foreach (var p in tile.PointProps) posts.Add(P(p.X, p.Y, p.Z));
-                foreach (var m in tile.MotorwaySigns) posts.Add(P(m.X, m.Y, m.Z));
+                await ReadLeafAsync(site, LeafFrames.LeafAt(g.Lat, g.Lon), source, read, roads, junctions, posts);
             }
         return (roads, junctions, posts);
+    }
+
+    /// <summary>
+    /// The leaves the large roads run on into, out to some metres from a point: a motorway is found by the road that leads to it. All
+    /// leaves out there would be hundreds, and where the region ends each is generated only to be asked (minutes, at London).
+    /// </summary>
+    public static async Task<(List<AccessRoad> Roads, List<AccessJunction> Junctions, List<SitePoint> Posts)> FollowAsync(AirportSite site, SitePoint round, double radius, IChunkSource source, HashSet<CubeKey> read, IReadOnlyList<AccessRoad> known)
+    {
+        var (roads, junctions, posts) = (new List<AccessRoad>(), new List<AccessJunction>(), new List<SitePoint>());
+        var ends = new Queue<SitePoint>(known.Where(r => AccessRoutes.Large(r.Class)).SelectMany(Past));
+        while (ends.TryDequeue(out var end))
+        {
+            if (end.DistanceTo(round) > radius) continue;
+            var g = site.ToGeo(end);
+            int had = roads.Count;
+            await ReadLeafAsync(site, LeafFrames.LeafAt(g.Lat, g.Lon), source, read, roads, junctions, posts);
+            for (int i = had; i < roads.Count; i++)
+                if (AccessRoutes.Large(roads[i].Class)) foreach (var p in Past(roads[i])) ends.Enqueue(p);
+        }
+        return (roads, junctions, posts);
+
+        // a little past either end
+        static IEnumerable<SitePoint> Past(AccessRoad r) => [r.Line[0] + SitePoint.Dir(r.Line[1].HeadingTo(r.Line[0])) * 30, r.Line[^1] + SitePoint.Dir(r.Line[^2].HeadingTo(r.Line[^1])) * 30];
+    }
+
+    private static async Task ReadLeafAsync(AirportSite site, CubeKey key, IChunkSource source, HashSet<CubeKey> read, List<AccessRoad> roads, List<AccessJunction> junctions, List<SitePoint> posts)
+    {
+        if (!read.Add(key)) return;
+        var plane = site.Frame();
+        var id = LeafStandIn.Id(key);
+        if (await source.LoadRoadsAsync(id) is not { } tile) return;
+        SitePoint P(double x, double y, double z) { var (e, _, s) = plane.ToLocal(GlobalPos.OfTile(id, x, y, z).Ecef); return new(Math.Round(e, 2), Math.Round(-s, 2)); }
+        foreach (var s in tile.Segments)
+        {
+            if (s.Class > RoadClass.Square || s.Class is RoadClass.Track or RoadClass.Path || (s.Attributes.Flags & RoadAttrFlags.BusOnly) != 0) continue;
+            var line = Enumerable.Range(0, s.PointCount).Select(k => P(s.Points[3 * k], s.Points[3 * k + 1], s.Points[3 * k + 2])).ToList();
+            var a = s.Attributes;
+            roads.Add(new AccessRoad(line, s.Class, s.Width, a.OneWay, a.Layer, (s.Flags & RoadFlags.Restricted) != 0, a.Left.Reach, a.Right.Reach, (s.Flags & RoadFlags.Tunnel) != 0, (s.Flags & RoadFlags.Bridge) != 0));
+        }
+        foreach (var c in tile.Junctions)
+        {
+            if (c.VertexCount == 0) continue;
+            var ring = Enumerable.Range(0, c.VertexCount).Select(k => P(c.Vertices[3 * k], c.Vertices[3 * k + 1], c.Vertices[3 * k + 2])).ToList();
+            var middle = new SitePoint(ring.Average(p => p.X), ring.Average(p => p.Y));
+            junctions.Add(new AccessJunction(middle, ring.Max(p => p.DistanceTo(middle)), c.Layer));
+        }
+        foreach (var p in tile.PointProps) posts.Add(P(p.X, p.Y, p.Z));
+        foreach (var m in tile.MotorwaySigns) posts.Add(P(m.X, m.Y, m.Z));
     }
 
     public static async Task<(LandsideData Data, LandsideHeights Heights, List<SitePoint> StopPoles)> ReadAsync(Terminal.TerminalPlace place, IChunkSource source)
