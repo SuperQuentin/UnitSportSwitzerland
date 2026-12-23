@@ -17,7 +17,18 @@ public interface IMapOverlay
     void Draw(EarthMapView view, CanvasItem on);
     /// <summary>A click on the map, before it selects a place; true when the overlay took it.</summary>
     bool Click(Vector2 lv95, MouseButton button);
+    /// <summary>
+    /// What it draws as points, for a map that is not a canvas (the phone's hologram, #1827): added to
+    /// <paramref name="into"/>. Asked a few times a second, not per frame. An overlay without points adds none.
+    /// </summary>
+    void Markers(List<MapMarker> into) { }
 }
+
+/// <summary>The kinds of point a map shows besides places (#1827): the hologram gives each its own marker.</summary>
+public enum MapMarkerKind { Friend, Pin, Quest, Travel }
+
+/// <summary>A point an overlay shows (#1827): what it is, where (an Earth place), its name, its colour on the flat map.</summary>
+public readonly record struct MapMarker(MapMarkerKind Kind, GlobalPos At, string Label, Color Colour);
 
 /// <summary>
 /// What a <see cref="AdventureMap.MapCanvasView"/> asks of the screen it sits in (#1826): the adventure's map
@@ -59,6 +70,12 @@ public partial class AdventureMap : Screen, IMapHost
     }
 
     public static void RemoveOverlay(IMapOverlay overlay) => Overlays.Remove(overlay);
+
+    /// <summary>Every registered overlay's points (#1827, the hologram's markers), into a list kept by the caller.</summary>
+    public static void CollectMarkers(List<MapMarker> into)
+    {
+        foreach (var overlay in Overlays) overlay.Markers(into);
+    }
 
     /// <summary>The local player's position and heading (radians from true north, as <c>Rotation.Y</c>), set by the client world.</summary>
     public static Func<(GlobalPos At, float Yaw)?>? Me { get; set; }
