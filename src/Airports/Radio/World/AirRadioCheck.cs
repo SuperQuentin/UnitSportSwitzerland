@@ -164,7 +164,7 @@ public partial class AirRadioCheck : Node
             case 1:
                 if (!me.Placed || since < 3) return;
                 if (Shots && !Take("door")) return;
-                if (TowerCabs.Hint(me) != "Go up the tower") { if (since > 60) Finish(false, $"no way up at the door ({me.GlobalPosition})"); return; }
+                if (TowerCabs.InteractionFor(me)?.Text != "Go up the tower") { if (since > 60) Finish(false, $"no way up at the door ({me.GlobalPosition})"); return; }
                 if (!me.TryInteract()) { Finish(false, $"E does nothing at the door"); return; }
                 Go(2, $"up the tower");
                 break;
@@ -202,10 +202,10 @@ public partial class AirRadioCheck : Node
                 break;
             case 5:
                 if (since < 2) return;
-                if (TowerCabs.Hint(me) != "Go down")
+                if (TowerCabs.InteractionFor(me)?.Text != "Go down")
                 {
                     // back to the lift, if a look round moved us
-                    Finish(false, $"no way down at the lift ({TowerCabs.Hint(me)})");
+                    Finish(false, $"no way down at the lift ({TowerCabs.InteractionFor(me)?.Text})");
                     return;
                 }
                 me.TryInteract();

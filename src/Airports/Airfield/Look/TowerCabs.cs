@@ -1,4 +1,5 @@
 using Godot;
+using UnitSport.Items;
 using UnitSport.Player;
 using UnitSport.Terrain.Format.Airports;
 
@@ -12,7 +13,7 @@ public static class TowerCabs
 {
     private const float DoorReach = 2.0f, LiftReach = 1.9f;
 
-    public readonly record struct Ride(bool Up, Vector3 To, float Yaw);
+    public readonly record struct Ride(bool Up, Vector3 To, float Yaw, Outline Door);
 
     /// <summary>The airport whose tower a body stands in the cab of, null in none.</summary>
     public static AirportSite? In(Node3D body)
@@ -34,8 +35,10 @@ public static class TowerCabs
                 var (lift, box) = AirfieldModels.CabLift(t);
                 var before = tower * (lift + new Vector3(0, 0.05f, -box.Z / 2 - 0.75f));
                 if (s.CabAt(feet + Vector3.Up * 0.5f) == i)
-                    return feet.DistanceTo(before) < LiftReach ? new(false, door * new Vector3(0, 0.15f, -1.1f), Facing(door.Basis)) : null;
-                if (feet.DistanceTo(door.Origin) < DoorReach && (door.AffineInverse() * feet).Z < 0.4f) return new(true, before, Facing(tower.Basis));
+                    return feet.DistanceTo(before) < LiftReach ? new(false, door * new Vector3(0, 0.15f, -1.1f), Facing(door.Basis),
+                        Outline.Box(s, at * new Transform3D(Basis.Identity, lift + new Vector3(0, 1.02f, -box.Z / 2)), new(1.0f, 2.04f, 0.1f))) : null;
+                if (feet.DistanceTo(door.Origin) < DoorReach && (door.AffineInverse() * feet).Z < 0.4f) return new(true, before, Facing(tower.Basis),
+                    Outline.Box(s, s.Made.TowerDoors[i] * new Transform3D(Basis.Identity, new(0, 1.02f, -0.11f)), new(1.1f, 2.08f, 0.12f)));
             }
         return null;
     }
@@ -50,7 +53,9 @@ public static class TowerCabs
         return true;
     }
 
-    public static string? Hint(FootPlayer player) => At(player) is { } ride ? ride.Up ? "Go up the tower" : "Go down" : null;
+    /// <summary>The prompt bar's row and what it outlines: the door, the lift's.</summary>
+    public static Interaction? InteractionFor(FootPlayer player) => player is { Ride: RideKind.OnFoot, Indoors: false } && At(player) is { } ride
+        ? new(ride.Up ? "Go up the tower" : "Go down", ride.Door, InBar: true) : null;
 
     /// <summary>For the checks: where one stands before the door of an airport's tower, and what it looks at.</summary>
     public static (Vector3 At, float Yaw)? Door(string code)

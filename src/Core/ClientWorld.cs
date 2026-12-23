@@ -3108,7 +3108,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
             else if (p.CoasterInteraction() is { } coaster)
                 yield return (PlayerInput.InteractMount, coaster.Text);
             // an airport's control tower and its radio, a cockpit's too (#2642)
-            if (p.Ride == RideKind.OnFoot && Airports.Airfield.TowerCabs.Hint(p) is { } tower) yield return (PlayerInput.InteractMount, tower);
+            if (Airports.Airfield.TowerCabs.InteractionFor(p) is { } tower) yield return (PlayerInput.InteractMount, tower.Text);
             if (Airports.Radio.AirRadio.Instance is { Listening: true } airRadio)
             {
                 yield return (PlayerInput.RadioNext, airRadio.TunedText);
