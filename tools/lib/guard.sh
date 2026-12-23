@@ -12,6 +12,10 @@
 #   guard_unlock                       release it (put it in your EXIT trap)
 #                                      While a person plays a video game (#2611) guard_lock and guard_run first
 #                                      wait for the gaming guard's room (docs/notes/general/gaming-guard.md)
+#   guard_build cmd...                 run cmd (a function too, such as guard_run) when this machine's one build slot is ours
+#                                      and BUILD_NEED_MB (6144) are free: compilers of several sessions take turns
+#                                      (#2611). Its own lock and queue, apart from the heavy-run slots; from a command
+#                                      line: tools/build.sh. 75 when its turn or the RAM never came, else cmd's code
 #   guard_status                       who holds the lock, since when, last heartbeat, then the queue in order
 #                                      (also `bash tools/lib/guard.sh status`)
 # Queue (#2280): a waiter drops a ticket, $GUARD_QUEUE_DIR/<20-digit ns time>-<pid> (its info; its mtime is the
@@ -694,6 +698,45 @@ guard_run() {
   return "$code"
 }
 
+# One compiler at a time (#2611). Sessions that each waited for 6 GB free saw the same free memory within minutes and
+# started together; a compiler of the game only reaches 4-5 GB after a while, so eight of them left 0.6 GB (Dec 23
+# 2026). The build slot is the heavy lock's code on a lock of its own with one slot: queue, heartbeat and stale rules
+# are the same. RAM is waited for with the slot kept. cmd runs with the caller's own guard variables, so a guard_run
+# in it still knows the caller's heavy slot. Never take a heavy slot inside cmd: a check holding one may wait here.
+_guard_build_env() {
+  GUARD_LOCK_DIR=${BUILD_LOCK_DIR:-${TMPDIR:-${TEMP:-/tmp}}/unitsport-build.lock}
+  _guard_lock_base=$GUARD_LOCK_DIR GUARD_QUEUE_DIR=${GUARD_LOCK_DIR%.lock}.queue GUARD_SLOTS=1 GUARD_SLOT=0
+}
+guard_build() (
+  # a compiler on its own takes its turn whoever plays, but starts only when the gaming guard is not short of RAM
+  _guard_game_wait tool || exit 75
+  slot=${GUARD_SLOT:-0} held=${GUARD_LOCK_HELD:-} have=$_guard_have_lock slots=$GUARD_SLOTS dir=$GUARD_LOCK_DIR
+  base=$_guard_lock_base queue=$GUARD_QUEUE_DIR game=$GUARD_GAME_DIR need=${BUILD_NEED_MB:-6144} waited=0
+  _guard_build_env
+  GUARD_GAME_DIR=/nonexistent _guard_have_lock=0 GUARD_WHAT=${BUILD_WHAT:-$PWD: $*}
+  trap guard_unlock EXIT
+  trap 'exit 143' INT TERM
+  guard_lock "${BUILD_WAIT:-7200}" 7200 || exit 75
+  cap=$(guard_ram_cap_mb); [ "$cap" -gt 0 ] && [ "$need" -gt "$cap" ] && need=$cap
+  while [ "$_guard_have_lock" = 1 ]; do   # a build inside a build has the turn already
+    _guard_free_into
+    [ "$GUARD_FREE" -ge "$need" ] && break
+    if [ "$waited" -ge "${BUILD_RAM_WAIT:-3600}" ]; then
+      echo "[guard] build not started: only ${GUARD_FREE} MB free after ${waited}s, it needs ${need} MB (BUILD_NEED_MB)" >&2
+      exit 75
+    fi
+    [ $(( waited % 300 )) -eq 0 ] && echo "[guard] our turn to build: ${GUARD_FREE} MB free, waiting for ${need} MB" >&2
+    sleep "$GUARD_POLL"; waited=$(( waited + GUARD_POLL ))
+  done
+  (
+    trap - EXIT INT TERM
+    GUARD_SLOT=$slot GUARD_SLOTS=$slots GUARD_LOCK_DIR=$dir _guard_lock_base=$base GUARD_QUEUE_DIR=$queue
+    GUARD_GAME_DIR=$game _guard_have_lock=$have
+    if [ -n "$held" ]; then export GUARD_LOCK_HELD=$held; else unset GUARD_LOCK_HELD; fi
+    "$@"
+  )
+)
+
 # GUARD_PEAK_FILE (#1702): every guard_run appends the peak its Godot printed as it quit ("[mem] peak N MB",
 # GameSettings.PrintTestPeakMemory), one line in MB. tools/test.sh sets it per check, so a two-client script's
 # server and clients add up there: their sum, an upper bound of the check's peak, admits its next run.
@@ -768,6 +811,7 @@ guard_frame_check() {
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
   case ${1:-status} in
     status) guard_status ;;
-    *) echo "usage: bash tools/lib/guard.sh status" >&2; exit 2 ;;
+    builds) _guard_build_env; guard_status ;;
+    *) echo "usage: bash tools/lib/guard.sh status|builds" >&2; exit 2 ;;
   esac
 fi

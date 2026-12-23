@@ -779,6 +779,7 @@ src/Net/                 full   tools/loadtest.sh 4 testsh 60
 src/Trailer/             full   tools/trailer.sh stills 2,3,9
 tools/lib/               quick  tools/lib/guard_selftest.sh
 tools/lib/               quick  tools/lib/guard_queue_test.sh
+tools/lib/               quick  tools/lib/build_selftest.sh
 tools/lib/               quick  tools/lib/guard_killtree_test.sh
 src/Player/Pigeon        quick  --flycheck pigeon --world flat
 src/Player/FlightCheck   quick  --flycheck pigeon --world flat
