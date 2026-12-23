@@ -128,6 +128,18 @@ public partial class PaintNetProbe
         own.QueueFree();
     }
 
+    /// <summary>A place <paramref name="away"/> metres round <paramref name="at"/> and above it with nothing solid in between.</summary>
+    private Vector3 ClearEye(Vector3 at, float away)
+    {
+        var eye = at + Vector3.Up * 3f;
+        for (int i = 0; i < 8; i++)
+        {
+            var side = at + new Vector3(MathF.Cos(i * MathF.Tau / 8) * away, 1.8f, MathF.Sin(i * MathF.Tau / 8) * away);
+            if (Pm.Arena!.Layout.Bounds.HasPoint(side) && !Pm.Arena.Layout.Raycast(at, side, out _, out _, out _)) return side;
+        }
+        return eye;
+    }
+
     /// <summary>The bots this client sees: where each is (arena-local) and its pose.</summary>
     private IEnumerable<(PaintMember Member, Vector3 At, PaintPose Pose)> SeenBots()
     {
@@ -180,7 +192,7 @@ public partial class PaintNetProbe
                 }
             foreach (var b in bots)
             {
-                if (!climb && b.Pose.Climbing) { climb = true; await SnapFrom("5_climbing", b.At + new Vector3(-b.At.X, 0, -b.At.Z).Normalized() * 5f + Vector3.Up * 2.5f, b.At + Vector3.Up * 0.6f); break; }
+                if (!climb && b.Pose.Climbing) { climb = true; await SnapFrom("5_climbing", ClearEye(b.At + Vector3.Up * 0.6f, 3.5f), b.At + Vector3.Up * 0.6f); break; }
                 if (!swim && t > 30 && b.Pose.Dive) { swim = true; await SnapFrom("6_swimming", b.At + new Vector3(-2.2f, 2.0f, 1.6f), b.At + Vector3.Up * 0.2f); break; }
             }
             await Frames(1);
