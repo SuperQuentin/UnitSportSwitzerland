@@ -126,6 +126,8 @@ public partial class TerminalNetProbe : ChatProbe
         views.Add(("apron_far", P(0, g.At + g.Out * 130 + g.Out.Orthogonal() * 60, 12), P(0, g.At, 4)));
         views.Add(("kerb", P(0, plan.Doors.First(d => d.Kind == DoorKind.Entrance) is var e ? e.At + e.Out * 40 + e.Out.Orthogonal() * 20 : default, 4), P(0, plan.Doors.First(d => d.Kind == DoorKind.Entrance).At, 4)));
 
+        if (CmdArgs.Value("--terminalviews", notFlag: true) is { } only) views.RemoveAll(v => !only.Split(',').Contains(v.Name));
+
         DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled);
         Engine.MaxFps = 0;
         var rid = GetViewport().GetViewportRid();
@@ -149,6 +151,7 @@ public partial class TerminalNetProbe : ChatProbe
             if (suns.Count > 0) GD.Print($"{Log} {"",-5}no shadows {await Compare(rid, building)}");
             foreach (var l in suns) l.ShadowEnabled = true;
         }
+        if (CmdArgs.Value("--terminalviews", notFlag: true) != null) return;
         // a landing roll past the glass, twice: with it and without
         var side = g.Out.Orthogonal();
         for (int pass = 0; pass < 3; pass++)
@@ -177,9 +180,12 @@ public partial class TerminalNetProbe : ChatProbe
     /// <summary>A frame with the terminal and without it, in short turns: whatever else the machine does falls on both.</summary>
     private async Task<string> Compare(Rid view, TerminalBuilding building)
     {
-        const int turns = 8, frames = 45;
+        const int turns = 20, frames = 24;
         var ms = new[] { new List<double>(), new List<double>() };
-        var (gpu, draws, triangles) = (new double[2], new double[2], new double[2]);
+        var gpu = new[] { new List<double>(), new List<double>() };
+        var (draws, triangles) = (new double[2], new double[2]);
+        // each turn against the one after it: a card changing its clock between two views falls out
+        var (frameOf, gpuOf) = (new double[turns * 2], new double[turns * 2]);
         var clock = System.Diagnostics.Stopwatch.StartNew();
         for (int turn = 0; turn < turns * 2; turn++)
         {
@@ -191,15 +197,18 @@ public partial class TerminalNetProbe : ChatProbe
                 clock.Restart();
                 await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
                 ms[k].Add(clock.Elapsed.TotalMilliseconds);
-                gpu[k] += RenderingServer.ViewportGetMeasuredRenderTimeGpu(view) / (turns * frames);
+                gpu[k].Add(RenderingServer.ViewportGetMeasuredRenderTimeGpu(view));
                 draws[k] += Performance.GetMonitor(Performance.Monitor.RenderTotalDrawCallsInFrame) / (turns * frames);
                 triangles[k] += Performance.GetMonitor(Performance.Monitor.RenderTotalPrimitivesInFrame) / (turns * frames);
             }
+            frameOf[turn] = ms[k].TakeLast(frames).Order().ElementAt(frames / 2);
+            gpuOf[turn] = gpu[k].TakeLast(frames).Order().ElementAt(frames / 2);
         }
         building.Visible = true;
-        foreach (var l in ms) l.Sort();
+        foreach (var l in ms.Concat(gpu)) l.Sort();
         double At(int k, int percent) => ms[k][ms[k].Count * percent / 100];
-        return string.Create(CultureInfo.InvariantCulture, $"median {At(0, 50):F2} ms ({At(1, 50):F2} without it), 99 % {At(0, 99):F1} ({At(1, 99):F1}), GPU {gpu[0]:F2} ({gpu[1]:F2}), {draws[0]:F0} draws ({draws[1]:F0}), {triangles[0] / 1000:F0}k triangles ({triangles[1] / 1000:F0}k)");
+        double Added(double[] of) => Enumerable.Range(0, turns).Select(i => of[2 * i] - of[2 * i + 1]).Order().ElementAt(turns / 2);
+        return string.Create(CultureInfo.InvariantCulture, $"median {At(0, 50):F2} ms ({At(1, 50):F2} without it), 99 % {At(0, 99):F1} ({At(1, 99):F1}), GPU {gpu[0][gpu[0].Count / 2]:F2} ({gpu[1][gpu[1].Count / 2]:F2}), turn by turn {Added(frameOf):+0.00;-0.00} ms and GPU {Added(gpuOf):+0.00;-0.00}, {draws[0]:F0} draws ({draws[1]:F0}), {triangles[0] / 1000:F0}k triangles ({triangles[1] / 1000:F0}k)");
     }
 
     private async Task Walk(TerminalBuilding building, AirportTerminals.GateTrip trip)

@@ -49,6 +49,7 @@ public sealed class WanderBrain : IBotBrain
         // a player's birthday near (#1423): walk up and wish them a happy birthday
         if (BotBirthday.React(bot, now)) return 0.25;
         // a building's inside (#1330): through a door, to a room, back out; strolling on from where it comes out
+        if (_visit?.DoorGone(bot) == true) _visit = null;
         if (_visit != null || _terminal != null)
         {
             if (!(_terminal?.Think(bot, now, body.Space) ?? _visit!.Think(bot, now, body.Space))) return 0.2;
