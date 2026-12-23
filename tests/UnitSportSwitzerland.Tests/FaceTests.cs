@@ -87,6 +87,22 @@ public class FaceTests
     }
 
     [Fact]
+    public void The_calm_face_is_held_like_the_rest_and_keeps_blinking()
+    {
+        var calm = FaceExpressions.Of(FaceExpression.Calm);
+        // no special eyes and no drawn mouth: the shader's blink and glances go on, the lids only lowered
+        Assert.Equal(FaceEyes.Normal, calm.Special);
+        Assert.Equal(FaceMouth.Auto, calm.MouthKind);
+        Assert.InRange(calm.OpenL, 0.4f, 0.8f);
+        Assert.Equal(calm.OpenL, calm.OpenR);
+        Assert.True(calm.Smile > 0f && calm.Jaw == 0f && calm.Blush > 0f);
+        Assert.Equal(FaceExpression.Calm, HeldFaces.Clamp((int)FaceExpression.Calm));
+        Assert.Contains(FaceExpression.Calm, HeldFaces.Pages[0]);
+        Assert.Equal(HeadFx.None, HeldFaces.HeadFxOf(FaceExpression.Calm));
+        Assert.Equal(HeldFaces.LifeSeconds, HeldFaces.LifeOf(FaceExpression.Calm));
+    }
+
+    [Fact]
     public void Steps_out_of_range_are_clamped_not_spilled()
     {
         var g = FaceGenome.Preset(0) with { EyeSize = 9, Iris = -2, MouthWidth = 4 };
@@ -218,6 +234,7 @@ public class FaceTests
         Assert.Equal(40, (int)FaceExpression.Proud);
         Assert.Equal(41, (int)FaceExpression.Scream);
         Assert.Equal(43, (int)FaceExpression.Snarl);
+        Assert.Equal(44, (int)FaceExpression.Calm);
         Assert.Equal(14, (int)FaceMouth.O);
         Assert.Equal(15, (int)FaceMouth.Roar);
         Assert.Equal(17, (int)FaceMouth.Snarl);

@@ -184,6 +184,8 @@ public partial class ClientWorld : Node3D, IOriginContainer
         (() => Has("--cdtable"), () => Verdict("cdtable", Audio.Cd.CdTable.Run(CmdArgs.Value("--cdtable")))),
         // a real song's vocal separated both ways, written to test_output/vocal (#1153)
         (() => Has("--vocalstem"), () => Verdict("vocalstem", Audio.Cd.CdBurner.VocalStemProbe(CmdArgs.Value("--vocalstem")))),
+        // a song's words transcribed and scored into test_output/lyrics, or fixed sentences scored (#2552)
+        (() => Has("--lyrictable"), () => Verdict("lyrictable", Audio.Cd.Lyrics.LyricTable.Run(CmdArgs.Value("--lyrictable")))),
         // a VR player's hands packed into the pose and back (#439)
         (() => Has("--vrposecheck"), () => Verdict("vrposecheck", Player.FootPlayer.VrPoseSelfCheck())),
 #if PLAYTEST
@@ -1334,6 +1336,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         if (Player.ChairProbe.Requested) AddChild(new Player.ChairProbe(() => LocalPlayer));
         if (Concert.ConcertDeskProbe.Requested) AddChild(new Concert.ConcertDeskProbe(() => LocalPlayer));
         if (Concert.ConcertHardProbe.Requested) AddChild(new Concert.ConcertHardProbe(() => LocalPlayer));
+        if (Concert.ConcertEmojiProbe.Requested) AddChild(new Concert.ConcertEmojiProbe(() => LocalPlayer));
         if (Concert.ConcertDanceProbe.Requested) AddChild(new Concert.ConcertDanceProbe(() => LocalPlayer));
         if (Concert.ConcertStageProbe.Requested) AddChild(new Concert.ConcertStageProbe(() => LocalPlayer));
         if (Concert.ConcertCamProbe.Requested) AddChild(new Concert.ConcertCamProbe(() => LocalPlayer, () => GetNodeOrNull<ChatManager>(ChatManager.NodeName)));
@@ -1521,6 +1524,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         if (Concert.ConcertNetProbe.Role != null) AddChild(new Concert.ConcertNetProbe(items));
         if (Concert.SingNetProbe.Role != null) AddChild(new Concert.SingNetProbe(items));
         if (Concert.ConcertSongProbe.Role != null || Concert.ConcertSongProbe.Requested) AddChild(new Concert.ConcertSongProbe(items, () => LocalPlayer));   // #2126
+        if (Audio.Cd.Lyrics.LyricNetProbe.Role != null) AddChild(new Audio.Cd.Lyrics.LyricNetProbe(items));   // #2552
         if (Phone.PhoneNetProbe.Role != null) AddChild(new Phone.PhoneNetProbe(items));
         if (Player.FightNetProbe.Role != null) AddChild(new Player.FightNetProbe(items));
         if (Combat.SchwingNetProbe.Role != null) AddChild(new Combat.SchwingNetProbe(items));

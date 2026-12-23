@@ -227,13 +227,15 @@ public static class LandsideMesh
         var root = new Node3D { Name = $"Kerb{use}" };
         var b = new Build();
         string word = look.Word(use);
-        float w = Math.Max(0.6f, word.Length * 0.115f + 0.16f), h = 0.5f, y = 3f + h / 2;   // (over the fingerposts beside it)
+        float h = 0.5f, y = 3f + h / 2;   // (over the fingerposts beside it)
         b.Box(new(0, (y + h / 2 - 0.5f) / 2, -0.04f), new(PoleSide, y + h / 2 + 0.5f, PoleSide), Pole);
         var (plate, ink) = use == KerbUse.Taxi ? (new Color(0.98f, 0.80f, 0.08f), new Color(0.07f, 0.07f, 0.08f)) : (new Color(0.05f, 0.28f, 0.62f), new Color(0.97f, 0.97f, 0.97f));
+        var label = Words(word, new(0, y, 0.046f), Vector3.Back, 6, ink, 2.2f);
+        float w = Math.Max(0.6f, WidthOf(label) + 0.2f);
         b.Box(new(0, y, 0.02f), new(w, h, 0.03f), Edge);
         b.Polygon([new(-w / 2 + 0.02f, y - h / 2 + 0.02f, 0.041f), new(w / 2 - 0.02f, y - h / 2 + 0.02f, 0.041f), new(w / 2 - 0.02f, y + h / 2 - 0.02f, 0.041f), new(-w / 2 + 0.02f, y + h / 2 - 0.02f, 0.041f)], Vector3.Back, plate);
         root.AddChild(b.Node("Post"));
-        root.AddChild(Words(word, new(0, y, 0.046f), Vector3.Back, w, ink, 2.2f));
+        root.AddChild(label);
         return root;
     }
 
@@ -275,29 +277,38 @@ public static class LandsideMesh
         foreach (var piece in ArrowUp)
             b.Polygon(Array.ConvertAll(piece, p => new Vector3(arrow + (p.X * c + p.Y * s) * box, y + (p.Y * c - p.X * s) * box, 0.057f)), Vector3.Back, ink);
         root.AddChild(b.Node("Panel"));
-        var label = Words(name, new(words, y, 0.06f), Vector3.Back, text * 1.2f, ink, em / 0.1f);
-        label.VisibilityRangeEnd = large ? 500 : 250;
+        var label = Words(name, new(words, y, 0.06f), Vector3.Back, text * 1.2f, ink, em / 0.1f, seen: large ? 500 : 250);
         root.AddChild(label);
         return root;
     }
 
     /// <summary>Letters on a face, seen from its front.</summary>
-    public static Label3D Words(string text, Vector3 at, Vector3 front, float width, Color ink, float scale)
+    /// <param name="seen">From how far they are drawn, metres; a zoomed camera sees them from further.</param>
+    public static Label3D Words(string text, Vector3 at, Vector3 front, float width, Color ink, float scale, float seen = 90)
     {
         var label = RoadSignBuilder.Make(new RoadSignBuilder.Label(at, front, text, width, ink, scale));
-        (label.VisibilityRangeEnd, label.AutowrapMode) = (90, TextServer.AutowrapMode.Off);
+        label.AutowrapMode = TextServer.AutowrapMode.Off;
+        label.VisibilityRangeEnd = seen;
+        return Styles.ZoomRanges.Track(label);
+    }
+
+    /// <summary>How wide a label's one line is, metres.</summary>
+    private static float WidthOf(Label3D label) =>
+        (ThemeDB.GetDefaultTheme()?.DefaultFont ?? ThemeDB.FallbackFont).GetStringSize(label.Text, fontSize: label.FontSize).X * label.PixelSize;
+
+    /// <summary>Letters painted on the road for who drives along <paramref name="ahead"/>, narrowed where the word is wider than its bay.</summary>
+    /// <param name="width">What the word has to fit into, across the road, metres.</param>
+    public static Label3D OnRoad(string text, Vector3 at, Vector3 ahead, Color ink, float width)
+    {
+        // (made upright and then laid down: a label's own turn is about the upright)
+        var label = Words(text, at, Vector3.Back, 6, ink, 9, seen: 120);
+        float natural = WidthOf(label), fit = natural > width ? width / natural : 1;
+        label.Transform = new Transform3D(new Basis(ahead.Cross(Vector3.Up).Normalized() * fit, ahead.Normalized() * 1.6f, Vector3.Up), at);
         return label;
     }
 
-    /// <summary>Letters painted on the road for who drives along <paramref name="ahead"/>.</summary>
-    public static Label3D OnRoad(string text, Vector3 at, Vector3 ahead, Color ink)
-    {
-        // (made upright and then laid down: a label's own turn is about the upright)
-        var label = Words(text, at, Vector3.Back, 6, ink, 9);
-        label.Transform = new Transform3D(new Basis(ahead.Cross(Vector3.Up).Normalized(), ahead.Normalized() * 1.6f, Vector3.Up), at);
-        label.VisibilityRangeEnd = 120;
-        return label;
-    }
+    /// <summary>What a painted word leaves free of its bay, both sides together, metres.</summary>
+    public const float WordMargin = 0.5f;
 
     [Showcase("World", "Airport kerb and walks")]
     public static IEnumerable<(string Name, Func<Node3D> Make)> Showcase()
@@ -311,6 +322,18 @@ public static class LandsideMesh
             yield return ($"Road sign, {name}", () => RoadSign(new RouteSign(default, default, 0, default, turn, 0, on, onto, false), look, LandsideLook.Of(RulesProfile.Switzerland, StreetLanguage.German)));
         yield return ("Station board", () => StationBoard("Gare", LandsideLook.Of(RulesProfile.Switzerland, StreetLanguage.French)));
         yield return ("Road sign, Ontario", () => RoadSign(new RouteSign(default, default, 0, default, RouteTurn.Right, 0, RoadClass.Major, RoadClass.Road, false), "Airport", LandsideLook.Of(RulesProfile.Ontario, StreetLanguage.English)));
+        foreach (var (country, look) in new[] { ("Swiss", LandsideLook.Of(RulesProfile.Switzerland, StreetLanguage.German)), ("Ontario", LandsideLook.Of(RulesProfile.Ontario, StreetLanguage.English)) })
+            foreach (var use in Enum.GetValues<KerbUse>())
+                yield return ($"Painted bay, {use}, {country}", () =>
+                {
+                    // a bay's end: as deep as a kerb's, its word inside
+                    var root = new Node3D { Name = "PaintedBay" };
+                    var b = new Build();
+                    b.Box(new(0, -0.03f, 0), new((float)KerbPlan.Bay, 0.04f, 4), new Color(0.2f, 0.2f, 0.22f));
+                    root.AddChild(b.Node("Bay"));
+                    root.AddChild(OnRoad(look.Word(use), Vector3.Up * 0.01f, Vector3.Forward, new Color(0.95f, 0.95f, 0.93f), (float)KerbPlan.Bay - WordMargin));
+                    return root;
+                });
         yield return ("Taxi post", () => KerbPost(KerbUse.Taxi, LandsideLook.Of(RulesProfile.Switzerland, StreetLanguage.German)));
     }
 }

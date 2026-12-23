@@ -10,7 +10,7 @@ album. A story step (`RephotoStep`), judged by the server. Builds on `photo-spot
 |---|---|---|
 | `Rewards/OldPhotos.cs` | `OldPhoto` (the data), `OldPhotos.All`, `Rephoto.Aim` (how a camera stands to one) and `Rephoto.Judge` | no (unit tested) |
 | `Rewards/PairReveal.cs` | the then/now moment's timing, 8 s | no (unit tested) |
-| `Story/StoryService.Rephoto.cs` | the wanted photo, the server's judging, its RPCs (protocol 116) | yes |
+| `Story/StoryService.Rephoto.cs` | the wanted photo, the server's judging, its RPCs (protocol 117) | yes |
 | `src/Phone/RephotoGhost.cs`, `old_photo_ghost.gdshader` | the ghost and its guides, one shader on one rectangle | yes |
 | `src/Phone/PhoneController.Rephoto.cs` | the camera app's part: when the ghost shows, the match, the shot, the verdict | yes |
 | `src/Phone/PhoneScreens.Pair.cs`, `old_photo_pair.gdshader` | then and now, and its way back from the album | yes |

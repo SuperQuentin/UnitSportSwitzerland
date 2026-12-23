@@ -45,7 +45,7 @@ public partial class AirportLandside : Node3D, IOriginContainer, IOriginShiftAwa
     /// <summary>A flat quad in a terminal's frame (x east, z south), at the height of what is under it.</summary>
     private readonly record struct Flat(Vector2 A, Vector2 B, Vector2 C, Vector2 D, Color Colour, float Lift);
     private sealed record Stand(Vector2 At, Func<Node3D> Make, float Height, float Turn);
-    private sealed record Writing(Vector2 At, Vector2 Ahead, string Text);
+    private sealed record Writing(Vector2 At, Vector2 Ahead, string Text, float Width);
 
     private sealed class Patch
     {
@@ -229,7 +229,7 @@ public partial class AirportLandside : Node3D, IOriginContainer, IOriginShiftAwa
                 Line(Off(0, 0.1), Off(0, bay.Depth), 0.12f, paint);
                 Line(Off(edge.Count - 1, 0.1), Off(edge.Count - 1, bay.Depth), 0.12f, paint);
                 int at = Math.Min(edge.Count - 1, 2);
-                At(Off(at, bay.Depth / 2)).Words.Add(new Writing(Off(at, bay.Depth / 2), ahead.Normalized(), look.Word(bay.Use)));
+                At(Off(at, bay.Depth / 2)).Words.Add(new Writing(Off(at, bay.Depth / 2), ahead.Normalized(), look.Word(bay.Use), (float)bay.Depth - LandsideMesh.WordMargin));
             }
             // a stop that has its pole already keeps it
             if (bay.Use == KerbUse.Bus && ready.StopPoles.Any(p => p.DistanceTo(bay.Post) < 25)) continue;
@@ -307,7 +307,7 @@ public partial class AirportLandside : Node3D, IOriginContainer, IOriginShiftAwa
             node.AddChild(post);
         }
         for (int i = 0; i < words.Count; i++)
-            node.AddChild(LandsideMesh.OnRoad(cell.Words[i].Text, words[i], new Vector3(cell.Words[i].Ahead.X, 0, cell.Words[i].Ahead.Y), WhitePaint));
+            node.AddChild(LandsideMesh.OnRoad(cell.Words[i].Text, words[i], new Vector3(cell.Words[i].Ahead.X, 0, cell.Words[i].Ahead.Y), WhitePaint, cell.Words[i].Width));
         s.Root.AddChild(node);
         cell.Node = node;
         return true;
