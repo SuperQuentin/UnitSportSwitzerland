@@ -69,6 +69,19 @@ public class FurconSongTests
         Assert.Equal(SongVerdict.Left, SongRules.Judge(s, [], 2).Verdict);
     }
 
+    /// <summary>The headphones take a second to change heads and the first count comes after it: the taps are still from the first count, the answer that much later.</summary>
+    [Theory]
+    [InlineData(45)] [InlineData(120)] [InlineData(220)]
+    public void The_handover_costs_no_time_and_opens_no_door(double bpm)
+    {
+        var s = new SongAudition(3, bpm);
+        var good = Played(s, 0.05);
+        Assert.Equal(SongVerdict.Yes, SongRules.Judge(s, good, s.Seconds + SongRules.Handover + 0.3).Verdict);
+        Assert.Equal(SongVerdict.Yes, SongRules.Judge(s, good, s.Seconds + SongRules.Handover + 5).Verdict);         // a slow line
+        Assert.Equal(SongVerdict.Implausible, SongRules.Judge(s, good, s.Seconds - 0.6).Verdict);
+        Assert.Equal(SongVerdict.Implausible, SongRules.Judge(s, good, s.Seconds + SongRules.Late + 0.1).Verdict);
+    }
+
     [Fact]
     public void The_wire_keeps_a_good_play_good()
     {
@@ -88,6 +101,7 @@ public class FurconSongTests
         Assert.Contains("don't have", SongRules.Refusal(Fine with { Known = false }));
         Assert.NotNull(SongRules.Refusal(Fine with { OnOrWaiting = true }));
         Assert.NotNull(SongRules.Refusal(Fine with { Playing = true }));
+        Assert.Contains("headphones", SongRules.Refusal(Fine with { Lent = true }));
         Assert.NotNull(SongRules.Refusal(Fine with { MineWaits = true }));
         Assert.Contains("12 s", SongRules.Refusal(Fine with { Wait = 11.2 }));
         Assert.Contains("full", SongRules.Refusal(Fine with { Waiting = SongRules.MaxWaiting }));

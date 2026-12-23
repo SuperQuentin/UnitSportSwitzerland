@@ -1,5 +1,6 @@
 using System.Threading.Tasks;
 using Godot;
+using UnitSport.Avatar;
 using UnitSport.Core;
 using UnitSport.Interiors;
 using UnitSport.Items;
@@ -15,7 +16,7 @@ namespace UnitSport.Occasions.Festivals.Furcon;
 /// origin, the counter's front before it), and two clients with the same hosts in a holder there. What A asks of the barman, B sees: the drink handed over at A's
 /// place, his line; what is A's alone (the wait, a refusal) stays A's. <c>dj</c> (note 5): the server burns two click tracks (<c>--cdfixture</c>); A forges
 /// answers and is refused, then plays well and is taken; B hears the DJ, reads who asked and has the same song at the same second in its speaker, and so has
-/// C, who joins while it plays.
+/// C, who joins while it plays. The DJ's headphones too: B sees them on A's head and not on the DJ's while A plays, and is told to wait; then B has them on as C joins, and C sees that.
 /// </summary>
 public partial class FurconHostNetProbe : ChatProbe
 {
@@ -83,7 +84,7 @@ public partial class FurconHostNetProbe : ChatProbe
     /// <summary>What the room's speaker is at, a peer late or not: the server's song, its audio here and in step.</summary>
     private async Task Hears(FurconService svc, int cd)
     {
-        Expect(await Until(() => svc.SongId == cd, 90), $"CD {cd} is on here ({svc.SongId})");
+        Expect(await Until(() => svc.SongId == cd, 150), $"CD {cd} is on here ({svc.SongId})");   // the one on (140 s) plays out first
         Expect(await Until(() => svc.AskedBy(cd) == "Asker", 10), $"under the name of who asked ({svc.AskedBy(cd)})");
         var speaker = FurconStage.Instance?.Speaker;
         Expect(await Until(() => (speaker = FurconStage.Instance?.Speaker) is { On: true } s && s.LoadedCd == cd && !double.IsNaN(s.HeardPosition), 60), $"the room's speaker has it, fetched from the server ({speaker?.LoadedCd})");
@@ -101,8 +102,17 @@ public partial class FurconHostNetProbe : ChatProbe
         int[] Songs() => CdLibrary.Instance?.All.Values.Where(FurconService.Askable).Select(c => c.Id).Where(i => i != svc.SongId).Order().ToArray() ?? [];
         Expect(await Until(() => svc.SongId >= 0 && Songs().Length > 0, 120), $"songs to ask for ({Songs().Length}, CD {svc.SongId} on)");
         if (Songs().Length == 0) return;
+        // whose head the headphones are on here, near enough to be on it, and only there: there is one pair
+        bool On(long wearer, SkinnedFigure? head) => svc.PhonesWearer == wearer && man.Phones is { Worn: true } p && p.Wearer == wearer && head != null && p.Head == head && p.GapTo(head) < 0.05f;
         if (_role == "C")
         {
+            // B has them on since before C was here
+            Expect(await Until(() => svc.PhonesWearer != 0, 30), "somebody has the DJ's headphones as one comes in");
+            var b = GetParent().GetNodeOrNull($"Players/{svc.PhonesWearer}") as FootPlayer;
+            Expect(await Until(() => On(svc.PhonesWearer, b?.HeadFigure), 10) && svc.PhonesWearer != Multiplayer.GetUniqueId(), $"on B's head, the DJ without ({b?.Name}, {man.Phones?.Head?.GetPath()})");
+            Expect(double.IsPositiveInfinity(man.Phones!.Since), "found so, not seen handed over: the server told whoever came in");
+            Say("seen");
+            Expect(await Until(() => On(0, man.Figure), 60), "and later the DJ has them again");
             // late: the song has been on for a while, and it is the asked one
             await Hears(svc, svc.SongId);
             Expect(Net.ClockSync.ServerNow - svc.SongStart > 5, $"from the second it is at ({Net.ClockSync.ServerNow - svc.SongStart:F1} s), not from its beginning");
@@ -110,11 +120,26 @@ public partial class FurconHostNetProbe : ChatProbe
         }
         if (_role == "B")
         {
+            string told = "";
+            svc.DjAnswered += (who, yes, line, _) => { if (who == Multiplayer.GetUniqueId()) told = $"{yes}: {line}"; };
+            long asker = long.Parse(Other()!.Name);
+            Expect(await Until(() => On(asker, Other()?.HeadFigure), 150), "A has the DJ's headphones on, seen from here, and the DJ has none");
+            Expect(Other()!.HeadFigure!.Layers == OwnBody.World && man.Phones!.IsVisibleInTree(), "drawn for everyone");
+            svc.AskSong(Songs()[0]);
+            Expect(await Until(() => told.Contains("headphones"), 15), $"B has to wait for them ({told})");
             Expect(await Until(() => man.Line.Contains("Good ears"), 150), $"the DJ tells the room ({man.Line})");
             int cd = svc.Requests.Count > 0 ? svc.Requests[^1].Cd : -1;
             Expect(cd >= 0 && svc.Requests[^1].Name == "Asker", "whose song is coming");
+            Expect(await Until(() => On(0, man.Figure), 5), "the DJ has his headphones back");
             await Hears(svc, cd);
             Say("heard it");
+            // C comes in: B takes the headphones now and keeps them until C has seen it
+            Expect(await Until(() => GetParent().GetNodeOrNull("Players")?.GetChildren().OfType<FootPlayer>().Count(p => !p.Npc) >= 3, 120), "a third client connects");
+            svc.AskSong(Songs().First(i => svc.AskedBy(i) == null));
+            Expect(await Until(() => On(Multiplayer.GetUniqueId(), Me!.HeadFigure), 15), $"B has them on ({told})");
+            Expect(await Heard("C", "seen", 60), "C has seen it");
+            svc.SendSongTaps("");
+            Expect(await Until(() => On(0, man.Figure), 5), "given up: he has them back");
             return;
         }
         // A: the real client's own calls, from the ask to the taps
@@ -144,13 +169,16 @@ public partial class FurconHostNetProbe : ChatProbe
         await Seconds(SongRules.WaitAfterNo + 1);
         song = await Asked();
         if (song == null) return;
+        Expect(await Until(() => On(Multiplayer.GetUniqueId(), Me!.HeadFigure), 5), "his headphones are on one's own head");
         await Seconds(song.Seconds + 0.3);
         said = "";
         svc.SendSongTaps(GuggenWire.Encode(song.Due.Select((t, i) => t + (i % 3 - 1) * 0.03)));
         Expect(await Until(() => said.StartsWith("True"), 15), $"played well: taken ({said})");
         await Hears(svc, want);
         Expect(await Heard("B", "heard it", 60), "B heard it too");
-        await Seconds(25);   // C joins meanwhile
+        await Until(() => svc.PhonesWearer != 0, 120);   // C joins meanwhile, B with the headphones on
+        await Until(() => svc.PhonesWearer == 0, 60);
+        await Seconds(3);
 
         async Task<SongAudition?> Asked()
         {

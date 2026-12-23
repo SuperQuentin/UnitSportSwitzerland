@@ -21,11 +21,11 @@ public partial class InteriorNode
         // #1242: behind a fast food's or a kebab's counter, a café's pastry case, at the DJ's decks
         FurnitureType.OrderCounter or FurnitureType.KebabCounter => -p.D / 2 + 0.6f + (p.D - 0.6f - 0.8f) / 2,
         FurnitureType.PastryCase => -p.D / 2 + 0.5f + (p.D - 0.5f - 0.8f) / 2,
-        FurnitureType.DjBooth => -p.D / 2 + 0.37f,
+        FurnitureType.DjBooth => -p.D / 2 + 0.3f,
         _ => null,
     };
 
-    /// <summary>A DJ booth's platter on the side <paramref name="side"/> (±1, in the booth's own frame): the middle of its top, near enough to lay a hand on from <see cref="StaffAt"/>.</summary>
+    /// <summary>A DJ booth's platter on the side <paramref name="side"/> (±1, in the booth's own frame): the middle of its top, near enough for a DJ bent over it to lay a hand on.</summary>
     internal static Vector3 PlatterAt(FurniturePlan booth, float side) => new(side * 0.52f, 1.15f, booth.D / 2 - 0.44f);
 
     /// <summary>Half a platter's width, m.</summary>

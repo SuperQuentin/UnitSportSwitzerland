@@ -58,6 +58,8 @@ public partial class FurconSongProbe : FurconHotelProbe
         var man = FurconHost.Dj;
         Expect(man is { Figure.Mesh: not null } && Node.IsAncestorOf(man), "a DJ stands in the booth");
         if (man == null) return;
+        // the ears on the body, as in the game: without the audio system the camera stands in for them, wherever it is
+        if (Audio.Ears.Instance == null) AddChild(new Audio.Ears(() => Me));
         await KeepsTheirPlace(booth);
         foreach (float aside in new[] { -2.6f, 2.6f })
         {
@@ -103,7 +105,20 @@ public partial class FurconSongProbe : FurconHotelProbe
         await Press(PlayerInput.InteractMount);
         Expect(Dj.State == FurconDj.Phase.Playing && !Dj.Menu.IsOpen && _items.UsablePlayer == null, $"he lets one play for it ({Dj.State})");
         Expect(Dj.Phones is { On: true, CdId: First + 3 }, "the song asked for is on the headphones");
-        Expect(FurconStage.Instance?.Speaker is null or { Volume: < 0.2f }, "and the room is turned down");
+        // ---- his headphones, handed over -----------------------------------------------------------------------
+        var phones = man.Phones!;
+        var room = FurconStage.Instance?.Speaker;
+        if (room == null) { Expect(false, "the room has its speaker"); return; }
+        var (roomCd, roomStart, roomVolume) = (room.CdId, room.StartedAt, room.Volume);
+        Expect(Dj.SongTime < 0 && man.Line == SongRules.Lend, $"he takes his headphones off for one, before the first count ({Dj.SongTime:F2} s, {man.Line})");
+        Expect(await Until(() => phones.Worn, 2) && Dj.SongTime < 0.1 && phones.Wearer == Svc.LocalPeerId && me.HeadFigure is { } my && phones.Head == my && phones.GapTo(my) < 0.05f,
+            $"they are on the player's head as the count begins, and not on his ({Dj.SongTime:F2} s, {(me.HeadFigure is { } hf ? phones.GapTo(hf) : -1):F3} m)");
+        Expect(await Until(() => Dj.Worn == 1, 1) && Dj.SongTime < Dj.Audition.Step, "over the ears within the first count");
+        await Frames(2);
+        Expect(Dj.Phones!.SourceDb is > -14 and < -6 && Dj.Phones.AttenuationModel == AudioStreamPlayer3D.AttenuationModelEnum.Disabled, $"the song in them at a moderate level ({Dj.Phones.SourceDb:F1} dB)");
+        float away = room.GlobalPosition.DistanceTo(Audio.Ears.Of(room)!.Value);
+        Expect(room.On && room.UnitSize < away && room.UnitSize > away * 0.4f && room.AttenuationFilterCutoffHz < 700 && room.AttenuationFilterDb < -50, $"the room's is still there behind them, quiet and dull ({room.UnitSize:F1} of {away:F1} m, {room.AttenuationFilterCutoffHz:F0} Hz, {room.HeardThrough})");
+        Expect(room.CdId == roomCd && room.StartedAt == roomStart && room.Volume == roomVolume, "and it is the same song, at the same second and its own volume");
         float y = me.GlobalPosition.Y;
         string held = _items.Inventory.Held.ToString();
         await PlayPaws(0, "2_paws");
@@ -111,9 +126,18 @@ public partial class FurconSongProbe : FurconHotelProbe
         Expect(man.Now == HostMove.Yes && man.Line.Contains("Good ears") && man.Line.Contains("Marmot Shuffle"), $"he says so ({man.Line})");
         Expect(Svc.QueuedSongs.Contains(First + 3) && Svc.AskedBy(First + 3) != null, "it waits in the queue under the asker's name");
         Expect(Math.Abs(me.GlobalPosition.Y - y) < 0.1f, $"no jump came of it ({me.GlobalPosition.Y - y:F2} m)");
-        Expect(Dj.State == FurconDj.Phase.Idle && Dj.Phones is { On: false }, "the headphones are off");
+        Expect(Dj.State == FurconDj.Phase.Idle && Svc.PhonesWearer == 0, "the headphones are off");
+        float most = 0, last = room.Under;
+        for (double till = GameClock.Now + 1; GameClock.Now < till; last = room.Under)
+        {
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            most = Math.Max(most, Math.Abs(last - room.Under));
+        }
+        Expect(Dj.Phones is { On: false } && room.Under == 0 && Dj.Worn == 0, "silent, and nothing over the ears");
+        Expect(room.UnitSize == (room.Unit ?? 3) && room.AttenuationFilterCutoffHz > 1500 && room.AttenuationFilterDb == -24 && room.Volume == roomVolume, $"the room is loud and clear again ({room.UnitSize:F1} m, {room.AttenuationFilterCutoffHz:F0} Hz)");
+        if (!Windowed) Expect(most < 0.1f, $"smoothly ({most:F2} of the way in the largest frame)");
+        Expect(phones.Worn && phones.Wearer == 0 && phones.GapTo(man.Figure) < 0.05f, $"and the DJ has them on again ({phones.GapTo(man.Figure):F3} m)");
         Expect(await Until(() => _items.UsablePlayer == me, 1), "the hand has its Use back");
-        Expect(FurconStage.Instance?.Speaker is null or { Volume: > 0.7f }, "the room is loud again");
         Expect(_items.Inventory.Held.ToString() == held, "and the held item was not used");
         await Picture("3_yes");
 
@@ -143,7 +167,7 @@ public partial class FurconSongProbe : FurconHotelProbe
         await Later(SongRules.WaitAfterNo + 1);
         await Press(PlayerInput.InteractMount);
         await Press(PlayerInput.InteractMount);
-        await Seconds(1);
+        await Handover(booth);
         await Press(PlayerInput.Menu);
         Expect(Dj.State == FurconDj.Phase.Idle && Svc.SongsRefused == 2 && MouseCapture.Mode != Input.MouseModeEnum.Visible, $"Esc gives the headphones back ({man.Line})");
         await Later(SongRules.WaitAfterNo + 1);
@@ -151,8 +175,54 @@ public partial class FurconSongProbe : FurconHotelProbe
         await Press(PlayerInput.InteractMount);
         await Before(booth, 4.5f);
         Expect(await Until(() => Dj.State == FurconDj.Phase.Idle && Svc.SongsRefused == 3, 3), "so does walking off");
+        Expect(await Until(() => phones.Worn && phones.Wearer == 0 && room.Under == 0, 3), "the DJ has them back, the room is clear");
+        await Before(booth, 0.9f);
+        await Later(SongRules.WaitAfterNo + 1);
+        if (Windowed && !me.IsFirstPerson) await Press(PlayerInput.CameraToggle);
+        await Press(PlayerInput.InteractMount);
+        await Press(PlayerInput.InteractMount);
+        if (Windowed)
+            foreach (var (name, at) in new[] { ("8_first_held", -0.56), ("8_first_over", -0.36), ("8_first_near", -0.24), ("8_first_on", 0.3) })
+            {
+                await Until(() => Dj.SongTime >= at, 2);
+                await Picture(name);
+            }
+        Expect(await Until(() => phones.Worn && phones.Wearer == Svc.LocalPeerId, 2), "on once more");
+        me.Down = 1;   // as a knock-out sets it
+        Expect(await Until(() => Dj.State == FurconDj.Phase.Idle && Svc.PhonesWearer == 0 && Svc.SongsRefused == 4, 3), $"knocked down: they go back to him ({Dj.State}, {Svc.SongsRefused})");
+        me.Down = 0;
+        if (Windowed && me.IsFirstPerson) await Press(PlayerInput.CameraToggle);
+        await Before(booth, 4.5f);
 
         await Alone(booth);
+    }
+
+    /// <summary>
+    /// Windowed: the headphones on their way and on the head, from an eye beside the booth and from the player's own; the audition runs meanwhile, unanswered. Headless
+    /// it waits as long as it takes to have them on.
+    /// </summary>
+    private async Task Handover(FurniturePlan booth)
+    {
+        var me = Me!;
+        if (Windowed)
+        {
+            var (eye, look) = (new Vector3(2.3f, 1.9f, 0.9f), new Vector3(0, 1.35f, 0.5f));
+            foreach (var (name, at) in new[] { ("6_lifted", -0.78), ("6_held", -0.56), ("6_over", -0.33) })
+            {
+                await Until(() => Dj.SongTime >= at, 2);
+                await Picture(name, booth, eye, look);
+            }
+            await Until(() => Dj.SongTime > 0.3, 3);
+            await Picture("7_on_fox", booth, eye, look);
+            await Picture("7_on_fox_front", booth, new Vector3(0.5f, 1.75f, 0.2f), new Vector3(0, 1.55f, booth.D / 2 + 0.9f));
+            GameSettings.Current.FursuitCode = me.FursuitCode = "";
+            await Seconds(0.5);
+            await Picture("7_on_human", booth, new Vector3(0.5f, 1.75f, 0.2f), new Vector3(0, 1.55f, booth.D / 2 + 0.9f));
+            GameSettings.Current.FursuitCode = me.FursuitCode = Fursuits.Presets[0].Suit.Encode();
+            await Until(() => Dj.SongTime > 5, 3);
+            await Picture("7_own_eyes");
+        }
+        else await Until(() => Dj.SongTime > 0.2, 3);
     }
 
     /// <summary>Real presses on every paw, Use and jump by turns, <paramref name="late"/> counts late, each a little off as a hand is.</summary>
@@ -202,6 +272,10 @@ public partial class FurconSongProbe : FurconHotelProbe
         var song = Svc.AuditionOf(me)!;
         Expect(!Svc.ServeSongTaps(me, GuggenWire.Encode(Human(song, 1))) && Svc.SongsTaken == taken, "a perfect answer before the song is through: refused");
         Expect(Ask(First).Contains("ask again"), "and it costs the wait");
+        await Later(SongRules.WaitAfterNo + 1);
+        Expect(Ask(First) == "" && Svc.PhonesWearer == me, "the headphones are his who plays");
+        await Later(40);
+        Expect(await Until(() => Svc.PhonesWearer == 0 && Svc.AuditionOf(me) == null, 3), "never answered: the server takes them back by itself");
         await Later(SongRules.WaitAfterNo + 1);
         Ask(First);
         song = Svc.AuditionOf(me)!;

@@ -1693,6 +1693,12 @@ src/Occasions/Festivals/Furcon/FurconService.Songs quick  --furconsongs --festiv
 src/Occasions/Festivals/Furcon/FurconHost quick  --furconsongs --festival test --date 2027-10-28 --world fixture --chunks fixture:flat --systems ui,physics,occasions,adventure,interiors
 src/Occasions/Festivals/Furcon/FurconHotelProbe quick  --furconsongs --festival test --date 2027-10-28 --world fixture --chunks fixture:flat --systems ui,physics,occasions,adventure,interiors
 src/Ui/SidePicker quick  --furconsongs --festival test --date 2027-10-28 --world fixture --chunks fixture:flat --systems ui,physics,occasions,adventure,interiors
+src/Occasions/Festivals/Furcon/FurconPhones quick  --furconsongs --festival test --date 2027-10-28 --world fixture --chunks fixture:flat --systems ui,physics,occasions,adventure,interiors
+src/Avatar/HeadsetFit quick  --furconsongs --festival test --date 2027-10-28 --world fixture --chunks fixture:flat --systems ui,physics,occasions,adventure,interiors
+src/Player/FootPlayer.Headset quick  --furconsongs --festival test --date 2027-10-28 --world fixture --chunks fixture:flat --systems ui,physics,occasions,adventure,interiors
+src/Items/RadioSpeaker quick  --furconsongs --festival test --date 2027-10-28 --world fixture --chunks fixture:flat --systems ui,physics,occasions,adventure,interiors
+src/Interiors/InteriorNode.Staff quick  --furconsongs --festival test --date 2027-10-28 --world fixture --chunks fixture:flat --systems ui,physics,occasions,adventure,interiors
+src/Occasions/Festivals/Furcon/FurconPhones net    tools/furconhostnetcheck.sh
 src/Occasions/Festivals/Furcon/FurconSong net    tools/furconhostnetcheck.sh
 src/Occasions/Festivals/Furcon/FurconService.Songs net    tools/furconhostnetcheck.sh
 src/Occasions/Festivals/Furcon/FurconService.Music net    tools/furconhostnetcheck.sh

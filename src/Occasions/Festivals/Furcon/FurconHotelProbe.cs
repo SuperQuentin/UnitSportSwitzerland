@@ -161,7 +161,7 @@ public abstract partial class FurconHotelProbe : ChatProbe
                 {
                     var at = h.Figure.Position;
                     string who = FormattableString.Invariant($"turned {h.Piece.Turns}, guest {x:F1}/{z:F1}: ");
-                    if (Math.Abs(at.X) > h.Span + 0.001f || Math.Abs(at.Z - InteriorNode.StaffAt(h.Piece)!.Value) > 0.001f) bad.Add(FormattableString.Invariant($"{who}stands at {at}, his span is {h.Span:F2}"));
+                    if (Math.Abs(at.X) > h.Span + 0.001f || Math.Abs(at.Z - InteriorNode.StaffAt(h.Piece)!.Value - (dj ? FurconHost.Nearer : 0)) > 0.001f) bad.Add(FormattableString.Invariant($"{who}stands at {at}, his span is {h.Span:F2}"));
                     if (!dj) continue;
                     if (at.X != 0 || h.Figure.Basis.Z.DistanceTo(Vector3.Forward) > 0.001f) bad.Add($"{who}his feet moved ({at})");
                     foreach (float side in new[] { -1f, 1f })

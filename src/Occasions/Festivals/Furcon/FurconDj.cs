@@ -13,8 +13,8 @@ namespace UnitSport.Occasions.Festivals.Furcon;
 
 /// <summary>
 /// The player's side of asking the ballroom's DJ for a song (#2342, playtest note 5): E at the booth during a party opens the song list (<see cref="SidePicker"/>, the
-/// bar's), E on a song asks; the DJ then hands over the headphones: the song asked for is heard close by, the room's turned down for this player, and a record turns
-/// at the right of the view with a paw for every beat that comes round to the needle. Use or jump on each, about ten seconds; the server grades (<see cref="FurconService.ServeSongTaps"/>).
+/// bar's), E on a song asks; the DJ then hands over his headphones (<see cref="FurconPhones"/>, a second): the song asked for is heard in them, by this player only, the
+/// room's plays on behind them, quiet and dull (<see cref="RadioSpeaker.Under"/>), and a record turns at the right of the view with a paw for every beat that comes round to the needle. Use or jump on each, about ten seconds; the server grades (<see cref="FurconService.ServeSongTaps"/>).
 /// Also the ballroom's line "now playing ..., asked for by ...", and the beat the DJ nods to. Nothing is built per frame; the record is drawn only while it turns.
 /// </summary>
 public partial class FurconDj : CanvasLayer
@@ -24,8 +24,8 @@ public partial class FurconDj : CanvasLayer
     /// <summary>How far from the booth's front E reaches, m, and how far one may step while playing.</summary>
     private const float Reach = 1.8f, Stay = 2.3f;
 
-    /// <summary>The room's speaker for this player while they wear the headphones.</summary>
-    private const float Ducked = 0.12f;
+    /// <summary>How loud the headphones are (a room's party is far louder), and how long they take to close over the ears and to open again, s.</summary>
+    private const float Loud = 0.6f, Closing = 0.45f;
 
     public static FurconDj? Instance { get; private set; }
 
@@ -44,7 +44,7 @@ public partial class FurconDj : CanvasLayer
     private double _t0, _since, _waitTill, _phaseAt, _gradeAt = double.NegativeInfinity;
     private int _cd = -1, _sel, _count, _hits;
     private bool _useWas, _stale = true;
-    private float _room = float.NaN;
+    private float _worn;
     private string _title = "", _grade = "", _hits_ = "", _hint = "", _nowText = "";
     private Color _gradeColour = UiTheme.Text;
 
@@ -56,6 +56,9 @@ public partial class FurconDj : CanvasLayer
     public double SongTime => GameClock.Now - _t0;
     public int Hits => _hits;
     public RadioSpeaker? Phones => _phones;
+
+    /// <summary>How far the headphones are over the ears, 0..1: the song in them comes up as the room goes under.</summary>
+    public float Worn => _worn;
     public string NowText => _now.Visible ? _now.Text : "";
     public CdInfo? Picked => _sel >= 0 && _sel < _songs.Count ? _songs[_sel] : null;
     public Rect2 Panel => _view.GetGlobalRect();
@@ -82,6 +85,7 @@ public partial class FurconDj : CanvasLayer
         Instance = null;
         FurconHost.Beat = null;
         if (_phones != null && IsInstanceValid(_phones)) _phones.QueueFree();
+        if (FurconStage.Instance?.Speaker is { } room && IsInstanceValid(room)) room.Under = 0;
     }
 
     public override void _Ready()
@@ -234,19 +238,20 @@ public partial class FurconDj : CanvasLayer
         _grade = "";
         Hits_();
         Hint();
-        _t0 = GameClock.Now;
+        // the first count comes once the headphones are on
+        _t0 = GameClock.Now + SongRules.Handover;
         Go(Phase.Playing);
-        // the headphones: the song asked for, at the ear, from a bar in full swing; the room's speaker steps back for this player only
+        // in the headphones: the song asked for, from a bar in full swing, at its own loudness wherever the head turns
         if (_phones == null || !IsInstanceValid(_phones))
         {
-            _phones = new RadioSpeaker { Name = "DjHeadphones", Position = new Vector3(0, 1.6f, 0), Unit = 60f, Reach = 200f, Volume = 0.8f };
+            _phones = new RadioSpeaker { Name = "DjHeadphones", Position = new Vector3(0, 1.6f, 0), Reach = 200f, Volume = 0f };
             me.AddChild(_phones);
+            _phones.AttenuationModel = AudioStreamPlayer3D.AttenuationModelEnum.Disabled;
         }
         _phones.CdId = cd.Id;
         _phones.Length = cd.Duration;
-        _phones.StartedAt = ClockSync.ServerNow - SongAudition.From(cd.Duration, cd.Bpm, cd.BeatOffset, cd.Analysis?.Downbeat ?? 0, _audition.Seconds);
+        _phones.StartedAt = ClockSync.ServerNow - SongAudition.From(cd.Duration, cd.Bpm, cd.BeatOffset, cd.Analysis?.Downbeat ?? 0, _audition.Seconds) + SongRules.Handover;
         _phones.On = true;
-        if (FurconStage.Instance?.Speaker is { } room && float.IsNaN(_room)) { _room = room.Volume; room.Volume = Ducked; }
         _view.Visible = true;
     }
 
@@ -285,14 +290,24 @@ public partial class FurconDj : CanvasLayer
         End();
     }
 
+    /// <summary>Over the ears or off them, eased both ways: the one song up as the other goes under. The room's own song and level are never touched.</summary>
+    private void Close(float dt)
+    {
+        float want = State == Phase.Sent || State == Phase.Playing && SongTime > -Closing ? 1 : 0;
+        if (_worn == want && want == 0) return;
+        _worn = Mathf.MoveToward(_worn, want, dt / Closing);
+        if (FurconStage.Instance?.Speaker is { } room && IsInstanceValid(room)) room.Under = _worn;
+        if (_phones == null || !IsInstanceValid(_phones)) return;
+        _phones.Volume = Loud * _worn;
+        if (_worn == 0) _phones.On = false;
+    }
+
     /// <summary>The headphones off, whatever it was.</summary>
     private void End()
     {
         _menu.Close();
         _view.Visible = false;
-        if (_phones != null && IsInstanceValid(_phones)) _phones.On = false;
-        if (!float.IsNaN(_room) && FurconStage.Instance?.Speaker is { } room) room.Volume = _room;
-        _room = float.NaN;
+        if (_worn == 0 && _phones != null && IsInstanceValid(_phones)) _phones.On = false;   // else as they come off (Close)
         if (State == Phase.Playing && _player() is { } me && IsInstanceValid(me)) me.JumpTaken = false;
         Go(Phase.Idle);
     }
@@ -315,6 +330,7 @@ public partial class FurconDj : CanvasLayer
             if (me == null || !IsInstanceValid(me)) { Leave(); return; }
             Play(me);
         }
+        Close((float)delta);
         _since += delta;
         if (_since < 0.25) return;
         _since = 0;
@@ -354,7 +370,7 @@ public partial class FurconDj : CanvasLayer
                 if (_stale) { List(); _menu.Refresh(_rows, _sel); InteriorManager.Instance?.RefreshPrompt(); }
                 ShowWait();
                 break;
-            case Phase.Playing when !here || BoothAt(me!, Stay) < 0: Leave(); break;
+            case Phase.Playing when !here || me!.Down != 0 || BoothAt(me!, Stay) < 0: Leave(); break;
             case Phase.Asking or Phase.Sent when GameClock.Now - _phaseAt > 6: End(); break;   // no answer
         }
         string text = here && svc!.State.On && svc.Contest.Phase == ContestPhase.Closed && FurconStage.Instance?.InRoom(me!) == true && svc.AskedBy(svc.SongId) is { } who
@@ -371,7 +387,7 @@ public partial class FurconDj : CanvasLayer
     {
         public FurconDj Game = null!;
 
-        private const float W = 340, H = 420, R = 122, Groove = 92;
+        private const float W = 340, H = 440, R = 122, Groove = 92;
 
         /// <summary>How far a paw turns in one count: eight counts to a round.</summary>
         private const float Turn = Mathf.Tau / 8;
@@ -393,7 +409,8 @@ public partial class FurconDj : CanvasLayer
             var g = Game;
             DrawStyleBox(_box ??= UiTheme.GlassPanel(0.82f, 12, 16), new Rect2(Vector2.Zero, new Vector2(W, H)));
             Text(g._title, 32, UiTheme.FontHeading, UiTheme.Text, true);
-            var c = new Vector2(W / 2, 192);
+            Text("In the DJ's headphones: only you hear it", 54, UiTheme.FontSmall, UiTheme.TextDim, false);
+            var c = new Vector2(W / 2, 212);
             double beat = g.SongTime / g._audition.Step;
             float pulse = MathF.Exp(-5f * (float)(beat - Math.Floor(beat)));
             DrawCircle(c, R, Vinyl);
@@ -417,11 +434,12 @@ public partial class FurconDj : CanvasLayer
                 float fade = ahead > 5 ? (float)(6 - ahead) : ahead < 0 ? (float)Math.Max(0, 1 + ahead / 1.2) : 1f;
                 Paw(at, a, new Color(g._taken[i] ? UiTheme.Good : ahead < -0.35 ? UiTheme.Bad : UiTheme.Text, fade));
             }
-            if (beat < SongAudition.LeadBeats) Text(Counts[Math.Clamp((int)beat, 0, 3)], 206, UiTheme.FontTitle, UiTheme.Text, true);
+            if (beat < 0) Text("Put them on, then tap along", 360, UiTheme.FontBody, UiTheme.Amber, true);
+            else if (beat < SongAudition.LeadBeats) Text(Counts[Math.Clamp((int)beat, 0, 3)], 226, UiTheme.FontTitle, UiTheme.Text, true);
             float age = (float)(GameClock.Now - g._gradeAt);
-            if (g._grade.Length > 0 && age < 0.5f) Text(g._grade, 340, UiTheme.FontHeading, new Color(g._gradeColour, 1 - age * 1.6f), true);
-            Text(g._hits_, 366, UiTheme.FontBody, UiTheme.TextDim, false);
-            DrawMultilineString(UiTheme.Font, new Vector2(16, 388), g._hint, HorizontalAlignment.Center, W - 32, UiTheme.FontSmall, 2, UiTheme.TextDim);
+            if (g._grade.Length > 0 && age < 0.5f) Text(g._grade, 360, UiTheme.FontHeading, new Color(g._gradeColour, 1 - age * 1.6f), true);
+            Text(g._hits_, 386, UiTheme.FontBody, UiTheme.TextDim, false);
+            DrawMultilineString(UiTheme.Font, new Vector2(16, 408), g._hint, HorizontalAlignment.Center, W - 32, UiTheme.FontSmall, 2, UiTheme.TextDim);
         }
 
         private StyleBox? _box;
