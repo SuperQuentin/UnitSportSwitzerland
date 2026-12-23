@@ -747,6 +747,14 @@ public partial class ClientWorld : Node3D, IOriginContainer
         // jetskis and speedboats along the harbour jetties (#383): likewise
         // A320s with airstairs, the AN-124 and the freighter at the airports' stands (#422), put back a while after they are taken
         if (Systems.On(Systems.Airports)) AddChild(new World.AirportStands(Ground!));
+        // the airfields' paint, lights and signs (#2607), round the camera, this player and the bots this copy runs
+        if (Systems.On(Systems.Airports) && _earth is { } airfieldEarth)
+            AddChild(new Airports.Airfield.AirfieldLook(Ground!, origin, airfieldEarth.Leaves.HeightsOf, eyes =>
+            {
+                if (GetViewport()?.GetCamera3D() is { } camera) eyes.Add(camera.GlobalPosition);
+                if (LocalPlayer is { } me && IsInstanceValid(me)) eyes.Add(me.GlobalPosition);
+                if (Bots.BotDirector.Instance is { } bots) foreach (var b in bots.All) eyes.Add(b.Body.GlobalPosition);
+            }, solidOnly: false));
         // the Moon colonies' airlocks online: the server owns their cycles (#2000), at World/ColonyDoors on every peer
         AddChild(new World.Moon.ColonyDoors());
         if (World.EggProbe.Mode() is { } eggMode) AddChild(new World.EggProbe(eggMode, () => LocalPlayer, _chunks, origin));

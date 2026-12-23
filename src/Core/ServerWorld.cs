@@ -218,10 +218,15 @@ public partial class ServerWorld : Node3D, IOriginContainer
                 if (fallback != null) c.UseFallback(fallback, source.Invalidate);
                 return (c, c.Ground);
             },
-            MakeExtras = (terrain, frame) => terrain is ChunkManager c ? new World.TreeColliders(c, frame) : null,
+            MakeExtras = (terrain, frame) => terrain is ChunkManager c ? new World.TreeColliders(c, frame)
+                // the airfields' masts and buildings (#2607), solid round the region's bots
+                : Systems.On(Systems.Airports) && terrain is Terrain.Earth.EarthWorld e ? new Airports.Airfield.AirfieldLook(null, frame, e.Leaves.HeightsOf, BotsIn(frame), solidOnly: true) : null,
             // a region on another body (#1852, under --frame earth): collision generated from that body's heights
             MakeBodyGround = _earth != null ? World.Bodies.ServerBodies.Ground : null,
         });
+        // the airfields' masts, towers and fire stations (#2607), solid round this world's bots: players' proxies touch nothing here
+        if (Systems.On(Systems.Airports) && _earth is { } airfieldEarth)
+            AddChild(new Airports.Airfield.AirfieldLook(Ground, origin, airfieldEarth.Leaves.HeightsOf, BotsIn(origin), solidOnly: true));
         // the server's traffic round its regions' players and bots (#2062 P2; opt-in until it is sent, P3): on leaves only
         // without --servertraffic, rules only: the junctions' rules round its bots at the wheel, nothing sent (#2248)
         if (_earth is { } trafficEarth)
@@ -1000,6 +1005,13 @@ public partial class ServerWorld : Node3D, IOriginContainer
         interest.BodyGround = World.Bodies.ServerBodies.HeightUnder;
         return interest;
     }
+
+    /// <summary>Adds where the bots of one of this server's frames are, in that frame (#2607: what an airfield is solid round).</summary>
+    private Action<List<Vector3>> BotsIn(WorldOrigin frame) => eyes =>
+    {
+        if (Bots.BotDirector.Instance is not { } bots) return;
+        foreach (var b in bots.All) if (b.Body.Origin == frame) eyes.Add(b.Body.GlobalPosition);
+    };
 
     /// <summary>
     /// Whether a place (LV95 notation) stands on the region's own data, not the generated fill: a real leaf under
