@@ -7,6 +7,7 @@ Usage: python tools/gaming-guard/selftest.py   -> prints RESULT: ok / RESULT: FA
 import glob
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -18,9 +19,11 @@ import psutil
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.dont_write_bytecode = True
-from gaming_guard import DEFAULTS, Policy, Proc, split_cap  # noqa: E402
+from claude_hook import launch  # noqa: E402
+from gaming_guard import DEFAULTS, Policy, Proc, is_build, split_cap  # noqa: E402
 
 fails = 0
+BASH = next((b for b in (r"C:\Program Files\Git\bin\bash.exe", shutil.which("bash")) if b and os.path.exists(b)), "bash")
 
 
 def check(name, ok, more=""):
@@ -77,6 +80,52 @@ def rules():
           and split_cap(1000, [900, 900]) == [900, 900])
 
 
+def builds():
+    sdk = r"C:\Program Files\dotnet\sdk\9.0.318"
+    for name, cmd in (("dotnet.exe", ["dotnet", "build", "x.csproj"]), ("dotnet.exe", ["dotnet", "exec", sdk + r"\Roslyn\bincore\csc.dll", "@a.rsp"]),
+                      ("dotnet.exe", ["dotnet", sdk + "/MSBuild.dll", "/nodemode:1"]), ("vbcscompiler.exe", []), ("msbuild.exe", [])):
+        check(f"a build: {name} {' '.join(cmd[1:])[-40:]}", is_build(name, cmd))
+    for name, cmd in (("dotnet.exe", ["dotnet", "test"]), ("dotnet.exe", ["dotnet", "RoadGen.dll", "build"]), ("dotnet.exe", ["dotnet"]),
+                      ("python.exe", ["python", "csc.dll"]), ("dotnet.exe", [])):
+        check(f"no build: {name} {' '.join(cmd[1:])}", not is_build(name, cmd))
+
+
+def hook_reads():
+    """what claude_hook.py takes for a launch, and what only talks about one"""
+    repo = os.path.dirname(os.path.dirname(HERE))
+    heavy = [
+        ("godot", '"C:/x y/Godot_v4.7.2-stable_mono_win64_console.exe" --headless --path . -- --server'),
+        ("godot", 'cd src && timeout -k 5 60 $GODOT --path . > log 2>&1 &'),
+        ("godot", 'APPDATA=/e/x "${GODOT}" --headless'),
+        ("godot", "tools/test.sh quick"),
+        ("godot", "nice -n 10 timeout 60 bash tools/busnetcheck.sh"),
+        ("godot", "for i in 1 2; do bash tools/busnetcheck.sh; done"),
+        ("godot", "git pull\nbash -c 'cd . && tools/test.sh net'"),
+        ("build", "dotnet build UnitSportSwitzerland.csproj | tail -3"),
+    ]
+    light = ["grep -rn 'godot --headless' docs", "git commit -m 'run $GODOT; tools/test.sh quick'", "tools/test.sh stop",
+             "cat tools/test.sh", "cat > a.sh <<'E'\n$GODOT --path .\nE\nls", "godot-ai attach", "$GODOT --version", "dotnet --version",
+             "echo unbalanced \"", "ls | grep godot", "python tools/gaming-guard/gaming_guard.py status"]
+    for kind, c in heavy:
+        try:
+            got = launch(c, repo)
+        except ValueError as e:
+            got = e
+        check(f"hook: a launch: {c[:60]!r}", got and got[0] == kind, got)
+    for c in light:
+        try:
+            got = launch(c, repo)
+        except ValueError:
+            got = None   # as in the hook: unreadable goes through
+        check(f"hook: not a launch: {c[:60]!r}", got is None, got)
+    for c in ['& "C:\\x y\\Godot_v4_console.exe" --path .', "$p = Start-Process -FilePath godot.exe -ArgumentList '--path .' -PassThru",
+              "$env:APPDATA = 'E:\\x'; & $godot --headless"]:
+        got = launch(c, repo, True)
+        check(f"hook: a PowerShell launch: {c[:60]!r}", got and got[0] == "godot", got)
+    got = launch("cd /e/wt/a && $GODOT --path ../b", repo)
+    check("hook: the folder a launch is for", os.path.normpath(got[1]) == os.path.normpath("e:/wt/b"), got)
+
+
 FAKE = r"""
 import os, sys, time
 grow, held = sys.argv[2], [bytearray(int(sys.argv[1]) << 20)]
@@ -105,6 +154,7 @@ class Sandbox:
                 shutil.copy(f, os.path.join(self.dir, d))
         self.game_exe, self.godot, self.tool = (shutil.copy(sys.executable, os.path.join(self.dir, *p)) for p in
                                                 (("games", "FakeGame.exe"), ("bin", "godot_fake.exe"), ("bin", "terraintool.exe")))
+        self.dotnet = shutil.copy(sys.executable, os.path.join(self.dir, "bin", "dotnet.exe"))
         self.script = os.path.join(self.dir, "fake.py")
         with open(self.script, "w") as f:
             f.write(FAKE)
@@ -133,10 +183,26 @@ class Sandbox:
         except OSError:
             return {}
 
+    def hook(self, wt, command):
+        """the reason claude_hook.py refuses the command with, "" when it goes through"""
+        call = {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": os.path.join(self.dir, wt)}
+        out = subprocess.run([sys.executable, os.path.join(HERE, "claude_hook.py")], input=json.dumps(call), env=self.env,
+                             capture_output=True, text=True)
+        check("the hook itself never fails", out.returncode == 0 and not out.stderr, out)
+        return json.loads(out.stdout)["hookSpecificOutput"]["permissionDecisionReason"] if out.stdout else ""
+
+    def after(self, wt, session="s1"):
+        """what claude_hook.py says once a command has run"""
+        call = {"hook_event_name": "PostToolUse", "session_id": session, "tool_name": "Bash", "tool_input": {"command": "ls"},
+                "cwd": os.path.join(self.dir, wt)}
+        out = subprocess.run([sys.executable, os.path.join(HERE, "claude_hook.py")], input=json.dumps(call), env=self.env,
+                             capture_output=True, text=True)
+        check("the hook itself never fails", out.returncode == 0 and not out.stderr, out)
+        return json.loads(out.stdout)["hookSpecificOutput"]["additionalContext"] if out.stdout else ""
+
     def bash(self, wt, code, **env):
         guard = os.path.join(os.path.dirname(HERE), "lib", "guard.sh").replace("\\", "/")
-        bash = next(b for b in (r"C:\Program Files\Git\bin\bash.exe", shutil.which("bash")) if b and os.path.exists(b))
-        return subprocess.Popen([bash, "-c", f". '{guard}'; {code}"], cwd=os.path.join(self.dir, wt),
+        return subprocess.Popen([BASH, "-c", f". '{guard}'; {code}"], cwd=os.path.join(self.dir, wt),
                                 env=dict(self.env, **env), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
 
 
@@ -163,14 +229,19 @@ def live():
         a = box.start(box.godot, 50, "wt1", grow)
         time.sleep(0.5)
         b, tool = box.start(box.godot, 50, "wt2"), box.start(box.tool, 350)
+        build = box.start(box.dotnet, 20, "wt1", extra=("csc.dll",))
+        check("no game: a build goes behind the person's programs", until(lambda: build.nice() == psutil.BELOW_NORMAL_PRIORITY_CLASS), build.nice())
         time.sleep(3)
+        check("no game: other tools keep their priority", tool.nice() == psutil.Process().nice(), tool.nice())
         check("no game: everything runs", a.is_running() and b.is_running() and tool.is_running())
         normal = a.nice()
+        check("hook: no game, nothing refused", not box.hook("wt2", "$GODOT --path ."))
 
         game = box.start(box.game_exe, 200, extra=())
         check("the game is seen, the second worktree's Godot stopped", until(lambda: b.poll() is not None)
               and box.state().get("game") == "fakegame.exe", box.state())
-        check("the first one goes on, at idle priority", a.poll() is None and until(lambda: a.nice() == psutil.IDLE_PRIORITY_CLASS))
+        check("the first one goes on, at idle priority", a.poll() is None and until(lambda: a.nice() == psutil.IDLE_PRIORITY_CLASS)
+              and until(lambda: build.nice() == psutil.IDLE_PRIORITY_CLASS))
         time.sleep(1.5)
         open(grow, "w").close()
         until(lambda: os.path.getsize(grow + ".out") > 0)
@@ -178,6 +249,19 @@ def live():
             got = int(f.read())
         check(f"the kernel refuses memory over the cap (got {got} MB of 1500, cap 1000 MB)", got < 900 and tool.poll() is None)
 
+        said = box.hook("wt2", "$GODOT --path .")
+        check("hook: a game, another worktree's launch refused, saying why", "playing" in said and "wt1" in said, said)
+        check("hook: the same worktree's goes through, and so do builds",
+              not box.hook("wt1", "$GODOT --path .") and not box.hook("wt2", "dotnet build"))
+        said = box.after("wt2")
+        check("hook: a stopped run is told, with the check loop", "wt2" in said and "no crash" in said and "wait.sh" in said, said)
+        check("hook: told once", not box.after("wt2"))
+        # the command the refusal gives, as a session would run it
+        loop = re.search(r'bash "([^"]+wait\.sh)"', said)
+        check("hook: the refusal gives the check loop, and lets it start",
+              loop and os.path.exists(loop[1]) and not box.hook("wt2", loop[0]), said)
+        loop = subprocess.Popen([BASH, loop[1]], env=dict(box.env, GAMING_GUARD_POLL="1", GAMING_GUARD_RECHECK="1"),
+                                stdout=subprocess.PIPE, text=True)
         g = box.godot.replace("\\", "/")
         run = f"guard_run 60 log.txt '{g}' '{box.script}' 20 - --headless; echo code $?"
         no = box.bash("wt2", run, GUARD_GAME_WAIT="3")
@@ -189,15 +273,26 @@ def live():
         box.free(4000)
         check("tight: the instances go one by one, no room", until(lambda: a.poll() is not None and box.state()["running"] == "0")
               and box.state()["room"] == "0" and tool.status() != "stopped", box.state())
+        check("hook: RAM short, launches and builds refused everywhere",
+              box.hook("wt1", "$GODOT --path .") and box.hook("wt2", "dotnet build") and not box.hook("wt1", "git status"))
         out = yes.communicate(timeout=30)[0]
         check("guard.sh: a stopped run is a 137, not a failure", "code 137" in out and "gaming guard" in out, out)
         box.free(2000)
         check("critical: the tool is paused, not stopped", until(lambda: tool.status() == "stopped"), tool.status())
 
+        check("the check loop goes on while the game does", loop.poll() is None, loop.poll())
         box.free(20000)
         game.kill()
         check("game over: the tool goes on", until(lambda: tool.status() == "running" and box.state()["level"] == "idle"), box.state())
+        check("game over: the check loop ends, saying to start again", until(lambda: loop.poll() == 0)
+              and "start again" in loop.stdout.read(), loop.poll())
+        said = box.after("wt1", "s2")
+        check("hook: told after the game, run it again", "game is over" in said and "wait.sh" not in said, said)
+        with open(os.path.join(box.home, "stops"), "w", encoding="utf-8") as f:
+            f.write(json.dumps({"t": time.time(), "session": "1:1", "name": "g", "root": os.path.join(box.dir, "wt1"), "why": "w"}))
+        check("hook: another session's stopped run is not told", not box.after("wt1", "s3"))
         check("game over: its priority is back", tool.nice() == normal, tool.nice())
+        check("game over: the build is back behind, no further", build.nice() == psutil.BELOW_NORMAL_PRIORITY_CLASS, build.nice())
         c = box.start(box.godot, 50, "wt2")
         time.sleep(2)
         check("game over: any worktree starts again", c.poll() is None)
@@ -219,6 +314,8 @@ def live():
 
 
 rules()
+builds()
+hook_reads()
 if sys.platform == "win32":
     live()
 print("RESULT: " + ("ok" if not fails else "FAILED"))

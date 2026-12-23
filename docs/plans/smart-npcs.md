@@ -3,7 +3,7 @@
 
 # Smart NPCs: character sheets from the place, small talk from a small model, real Swiss news
 
-Status: **planned; step 1 measured** (`docs/notes/npc/model-eval.md`: Raon-1 nano, English only, thinking off). Issues: #2343 (1 model test), #2344 (2 sheets), #2345 (3 dialogue), #2346 (4 areas),
+Status: **steps 1, 2, 3 part A, 4 and 5 built** (step 3 part A in PR #2506); step 3 part B and step 6 open. The model is Gemma 4 E4B (owner, Dec 22 2026; `docs/notes/npc/model-eval.md`), English only, thinking off. Issues: #2343 (1 model test), #2344 (2 sheets), #2345 (3 dialogue), #2346 (4 areas),
 #2347 (5 news), #2348 (6 live events). Overlaps #217 (server-kept pedestrians): step 3 adopts walkers on
 top of it if it lands first.
 
@@ -121,7 +121,7 @@ fire kind (famous building as itself, else a similar one close by). Helping is t
 |---|---|---|---|
 | 1 Test Raon-1 nano: languages, turn shape, facts, speed; a fallback model if it fails | #2343 | nothing | measurement |
 | 2 Model connection, sheets, group sheets, givers get sheets. **Built** (PR #2357; notes `npc/sheets`, `npc/model-connection`) | #2344 | 1 (defaults only) | 0, quick |
-| 3 Multiple-choice dialogue, server-made lines, memory, chatter, pedestrian takeover | #2345 | 2 | quick, net |
+| 3 Multiple-choice dialogue, server-made lines, memory: **part A built** (PR #2506; `npc/conversations`: Chat in the errand dialogue, written small talk, news as small talk, the server asking a player's own model). Chatter and pedestrian takeover: part B, open | #2345 | 2 | quick, net |
 | 4 `--npc-areas` neighbourhood stage (**built**, `docs/notes/npc/areas-stage.md`; the nationwide file not made yet) | #2346 | 1 | 0 |
 | 5 News service, fact checker, daily packs: **built** (PR #2358), worker live since Dec 15 2026; `npc/news-service` | #2347 | 1 | 0, quick (no replicated state, so no net) |
 | 6 Real jams and building fires as world events | #2348 | 5 | quick, net |
@@ -131,13 +131,12 @@ by side.
 
 ## Risks
 
-- **Raon-1 is tuned for Korean.** German, French and Italian quality is unknown until step 1.
+- **Only English is measured good.** Raon-1 nano's German and Italian were not usable; other languages were not tried with Gemma 4 E4B.
 - **Speed without a GPU**: nine replies at once may not feel instant on a CPU; the packs and the written
   lines cover it.
 - **The Linux server has no GPU** (a small-form-factor desktop, owner, Dec 15 2026). On a desktop CPU with 6 threads one
   turn took 5 s and three at once 10 s (`npc/model-eval`); the server itself is not measured. So step 3 cannot count on it
   for three replies at once: live talk belongs on players' GPUs, the server writes packs ahead of time.
-- **Raon-1 mini** is to be tested before step 3 (owner, Dec 15 2026).
 - **Small models make things up**: hence facts in, a checker out, and a source named.
 - **Neighbourhood figures**: income and crime are mostly published per municipality; finer data exists
   only for some cities.

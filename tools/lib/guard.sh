@@ -402,7 +402,7 @@ _guard_game_wait() {
     esac
     [ $ok = 1 ] && return 0
     if [ "$waited" -ge "$max" ]; then
-      echo "[guard] a person is playing $GUARD_GAME: still no room after ${waited}s, not started. Do work that starts nothing heavy, or come back after the game" >&2
+      echo "[guard] a person is playing $GUARD_GAME: still no room after ${waited}s, not started. Do work that starts nothing heavy, or run 'bash tools/gaming-guard/wait.sh' in the background: it ends when the game is over" >&2
       return 1
     fi
     [ $(( waited % 300 )) -eq 0 ] && echo "[guard] a person is playing $GUARD_GAME: waiting for room (${GUARD_GAME_OWNER:-no run} going, level $GUARD_GAME_LEVEL)" >&2

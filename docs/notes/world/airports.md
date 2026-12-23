@@ -105,8 +105,11 @@ no AI traffic.
 
   `--airports` (LV95 tiles) and the cube region files write the sites too, beside `airports.json`. An airport is written when its
   longest runway's middle is on built ground; "A RUNWAY LEAVES THE BUILT GROUND" and "STANDS CUT OFF" are warnings to read.
-- **In the game**: `AirportSites.LoadAsync(chunkSource)`: the source's own, then every region folder's. **Not streamed**: a client
-  without the region's files has none.
+- **In the game**: `AirportSites.LoadAsync(chunkSource)`: the source's own, then every region folder's. **Streamed** (#2580): the
+  server packs all it has (`AirportSitePack`, `AssetKind.AirportSites`, no protocol bump: an older peer says "missing") and a client pulls
+  them on join, cached, in the digest. They come first, before the client's own of the same code. They can come late: a reader that
+  loads once also subscribes to `AirportSites.Came` (any thread), as the terminals do. Left at `Forget`, with the server. A client whose own disk has an
+  airport the server lacks still keeps it. Check: `tools/airportsitesnetcheck.sh` (`LEAVES=` a real region).
 - **Seen**: F9 "Airport network", `--debugview airport`, `/debug airport` (`World/AirportDebug`): blue mapped, orange inferred, red
   holding bars (broken when inferred), within 6 km of the camera.
 
@@ -121,8 +124,8 @@ no AI traffic.
 | ZRH 14/32 | 3300 × 60 m, 14 displaced 149 m | 3300 × 60 m, displaced 150 m | 0 |
 | ZRH 10/28 | 2500 × 60 m | 2500 × 60 m | 0 |
 
-- **No pavement from OSM yet**: the leaves' cover does not read `aeroway` areas, so outside swissTLM3D (YXU) runways, taxiways and
-  aprons are grass under the network. The areas are in the site file (`aprons`; runways and taxiways as line and width).
+- **Pavement** outside swissTLM3D: `--cube-cover`'s geo form paves the network (`AirfieldPaving`, `tools/geo-cover`): runways at the site's width,
+  taxiways and lead-ins along their lines, aprons. No fillets, shoulders or markings yet (the plan's phase 5).
 - Every designator is as published. YXU's widths are not in OSM; 45 m is ICAO's usual width for the length. An open runway table
   (OurAirports) would give them: not one of the sources agreed on yet.
 
