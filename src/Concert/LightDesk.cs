@@ -1,4 +1,5 @@
 using Godot;
+using UnitSport.Audio.Cd;
 
 namespace UnitSport.Concert;
 
@@ -78,6 +79,8 @@ public sealed class LightDesk
         _groups = new Fixture[groups][];
         for (int g = 0; g < groups; g++)
             _groups[g] = plan.Patch.Fixtures.Where(f => (int)f.Group == g).ToArray();
+        var screens = _groups[(int)RigGroup.Screens];
+        WallOnly = screens.Length > 0 && screens.All(f => !IsSideScreen(f));
         var walkIn = _pal[0].Lerp(new Color(0.15f, 0.25f, 1f), 0.6f);
         _walkInWash = i => walkIn;
         _walkInPixels = i => _pal[0] * 0.25f;
@@ -121,6 +124,11 @@ public sealed class LightDesk
     public int Camera { get; set; } = -1;
     /// <summary>The song playing (<see cref="ConcertMusic"/>), or null: the desk then makes its songs up.</summary>
     public MusicMoment? Music { get; set; }
+    /// <summary>The mood of the song's section now (the rig reads it), and whether an operator's held effect is drawn here: what the screens' source reads.</summary>
+    public SongFeel Feel { get; set; }
+    public bool ScreenHeld { get; set; }
+    /// <summary>The stage's only screens are a centre wall.</summary>
+    public bool WallOnly { get; }
     public bool Blackout { get; set; }
     public float Master { get; set; } = 1f;
     private float? _bpm;
@@ -230,7 +238,11 @@ public sealed class LightDesk
             p.Set01(f, Attr.Fan, 0.5f);
         }
 
-        if (_e.Genre == Genre.Jazz && Section is ShowSection.Calm or ShowSection.Groove or ShowSection.Chorus or ShowSection.Peak) JazzLook(beat, bar);
+        if (_e.Genre == Genre.Jazz && Section is ShowSection.Calm or ShowSection.Groove or ShowSection.Chorus or ShowSection.Peak)
+        {
+            JazzLook(beat, bar);
+            Screens(clip: 0, speed: 0.1f, _pal[0], _pal[1], 0.6f, auto: false);   // the walk-in's picture, the camera only under a held effect
+        }
         else switch (Section)
         {
             case ShowSection.WalkIn:
@@ -937,15 +949,25 @@ public sealed class LightDesk
     /// <summary>The media-server clip that shows the program camera (IMAG).</summary>
     public const int CameraClip = 5;
 
-    private void Screens(int clip, float speed, Color a, Color b, float dim)
+    private static bool IsSideScreen(Fixture f) => f.ScreenSize.X < 15f;
+
+    /// <summary>The screens' effect director's view of this moment; the rig adds the player's setting and what only it sees.</summary>
+    public ScreenFxInput FxInput => new(Beat, _e.Seed, Section, Feel, _e.Genre is Genre.Ballad or Genre.Jazz, SectionBar, Music?.Build ?? 0f,
+        Music is { } m ? m.SinceDrop * (m.Bpm > 0f ? m.Bpm : _e.Bpm) / 60f : float.PositiveInfinity,
+        ScreenFxLevel.Full, ScreenFx.PickAuto, false, SectionStartBar: Music?.SectionStartBar ?? int.MinValue);
+
+    private void Screens(int clip, float speed, Color a, Color b, float dim, bool auto = true)
     {
         var p = _plan.Patch;
+        bool held = ScreenHeld && Section != ShowSection.WalkIn;
+        bool wall = auto && WallOnly && ScreenFx.WallOnCamera(FxInput);
         foreach (var f in G(RigGroup.Screens))
         {
             p.Set01(f, Attr.Dimmer, dim);
-            // the side screens show the cameras (IMAG) through verse, groove, chorus and drop; the centre wall in a calm verse
-            bool side = f.ScreenSize.X < 15f;
-            bool imag = Section is ShowSection.Calm || side && Section is ShowSection.Groove or ShowSection.Chorus or ShowSection.Peak;
+            // the side screens show the cameras (IMAG) through verse, groove, chorus and drop; the centre wall in a calm verse, and where it is the
+            // only screen in some big moments (ScreenFx.WallOnCamera); a held effect takes every screen (#2597)
+            bool imag = held || wall
+                || auto && (Section is ShowSection.Calm || IsSideScreen(f) && Section is ShowSection.Groove or ShowSection.Chorus or ShowSection.Peak);
             p.Set(f, f.Type.Offset(Attr.Clip), (byte)((imag ? CameraClip : clip) * 32 + 4));
             p.Set01(f, Attr.ClipSpeed, Math.Clamp(speed / 4f, 0f, 1f));
             p.Set01(f, Attr.Red, a.R); p.Set01(f, Attr.Green, a.G); p.Set01(f, Attr.Blue, a.B);

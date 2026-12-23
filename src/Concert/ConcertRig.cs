@@ -325,7 +325,8 @@ public partial class ConcertRig : Node3D
             _feeds[s] = new MeshInstance3D
             {
                 Name = $"Feed{s}", Position = f.Position, Basis = Facing(-f.Home), Visible = false,
-                Mesh = new QuadMesh { Size = new Vector2(f.ScreenSize.X, f.ScreenSize.Y) }, MaterialOverride = feed,
+                // 16:9 as the camera films: a wider wall keeps dark sides rather than stretch the singer (#2597)
+                Mesh = new QuadMesh { Size = new Vector2(Math.Min(f.ScreenSize.X, f.ScreenSize.Y * 16f / 9f), f.ScreenSize.Y) }, MaterialOverride = feed,
             };
             AddChild(_feeds[s]);
             if (s < videoRows.Length && ConcertScreenVideo.For(videoRows[s], f) is { } video)
@@ -390,15 +391,11 @@ public partial class ConcertRig : Node3D
             return;
         }
         var song = _music.Song;
-        double songT = _music.SongTime;
-        float bpm = song is { Bpm: > 0 } ? (float)song.Bpm : Event.Bpm;
-        var music = _desk.Music;
-        var input = new ScreenFxInput(_desk.Beat, Event.Seed, _desk.Section,
-            song != null && songT >= 0 ? Audio.Cd.SongMoodReader.SectionFeel(song, songT) : Audio.Cd.SongFeel.Neutral,
-            Event.Genre is Genre.Ballad or Genre.Jazz, _desk.SectionBar, music?.Build ?? 0f,
-            music is { } m ? m.SinceDrop * bpm / 60f : float.PositiveInfinity,
-            (ScreenFxLevel)Core.GameSettings.Current.ConcertScreenFx, ScreenPick, _cameras.SingerLed,
-            _cameras.ScreenInFrame(), bar == _strobeBar);
+        var input = _desk.FxInput with
+        {
+            Level = (ScreenFxLevel)Core.GameSettings.Current.ConcertScreenFx, Pick = ScreenPick, FaceClose = _cameras.SingerLed,
+            ScreenInShot = _cameras.ScreenInFrame(), Strobe = bar == _strobeBar,
+        };
         ScreenEffectNow = ScreenFx.At(input);
         if (_fx == null)
         {
@@ -486,7 +483,13 @@ public partial class ConcertRig : Node3D
         _desk.Music = _music.Step(now, ShowOn());
         if (ExternalLive)
             for (int u = 0; u < _external.Length; u++) _external[u].CopyTo(p.Universes[u], 0);
-        else _desk.Write(ShowOn() ? now % 86400.0 : -1.0);
+        else
+        {
+            // what the screens' source reads; an outside console's own clip channel stands (above)
+            _desk.Feel = _music.Song is { } sung && _music.SongTime >= 0 ? Audio.Cd.SongMoodReader.SectionFeel(sung, _music.SongTime) : Audio.Cd.SongFeel.Neutral;
+            _desk.ScreenHeld = ScreenFx.HeldShows(ScreenPick, (ScreenFxLevel)Core.GameSettings.Current.ConcertScreenFx);
+            _desk.Write(ShowOn() ? now % 86400.0 : -1.0);
+        }
         // the song's loudness rides the master: a quiet bridge dims the rig a little
         float master = Math.Clamp(_desk.Master, 0f, 1f) * (_desk.Music is { } song ? 0.6f + 0.4f * song.Level : 1f);
         _sfx.Step(now);

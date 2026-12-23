@@ -29,10 +29,14 @@ public enum ScreenFxLevel : byte { Off, Gentle, Full }
 /// <summary>
 /// The show at this moment, as the desk reads it. <paramref name="Pick"/>: the operator's cue (<see cref="ScreenFx.PickAuto"/>).
 /// <paramref name="ScreenInShot"/>: the camera on air films a stage screen. <paramref name="Strobe"/>: a strobe burst flashes the
-/// picture in this bar.
+/// picture in this bar. <paramref name="SectionStartBar"/>: the bar the section began on, when the song knows it.
 /// </summary>
 public readonly record struct ScreenFxInput(float Beat, int Seed, ShowSection Section, SongFeel Feel, bool SoftGenre, int SectionBar,
-    float Build, float BeatsSinceDrop, ScreenFxLevel Level, int Pick, bool FaceClose, bool ScreenInShot = false, bool Strobe = false);
+    float Build, float BeatsSinceDrop, ScreenFxLevel Level, int Pick, bool FaceClose, bool ScreenInShot = false, bool Strobe = false, int SectionStartBar = int.MinValue);
+
+/// <summary>A big moment of the show: a drop's first bars, or a chorus' or peak's. <paramref name="Since"/> and <paramref name="Length"/> in beats;
+/// <paramref name="EndBar"/>: the bar line a drop's ends on.</summary>
+public readonly record struct ScreenFxMoment(bool Drop, int Key, float Since, float Length, int EndBar);
 
 /// <summary>The effect to show: its strength 0..1 (the mix over the clean picture), the beats since it came in and a 0..1 draw for its variations.</summary>
 public readonly record struct ScreenFxFrame(ScreenEffect Effect, float Strength, float Since, float Variant);
@@ -90,6 +94,57 @@ public static class ScreenFx
         _ => 1f,
     };
 
+    /// <summary>Whether a held effect is drawn for a player with this setting.</summary>
+    public static bool HeldShows(int pick, ScreenFxLevel level) =>
+        pick > PickOff && level != ScreenFxLevel.Off && (level != ScreenFxLevel.Gentle || IsGentle(Held(pick)));
+
+    private static ScreenEffect Held(int pick) => (ScreenEffect)Math.Min(pick - 1, Count - 1);
+
+    /// <summary>A show that gets the gentle effects only, whatever the player's setting.</summary>
+    private static bool Soft(in ScreenFxInput s) => s.SoftGenre || s.Section == ShowSection.Calm
+        || s.Feel is SongFeel.Tender or SongFeel.Dreamy or SongFeel.Melancholic;
+
+    /// <summary>The big moment running now, if any: a drop (not in a gentle show) comes before a chorus or a peak coming in.</summary>
+    private static bool Moment(in ScreenFxInput s, bool gentle, out ScreenFxMoment moment)
+    {
+        float beat = MathF.Max(0f, s.Beat);
+        int bar = (int)(beat / 4f);
+        // the drop: four or eight bars from the hit
+        if (!gentle && s.BeatsSinceDrop >= 0f && s.BeatsSinceDrop < 32f)
+        {
+            int dropBeat = Math.Max(0, (int)MathF.Round(beat - s.BeatsSinceDrop));
+            int key = dropBeat / 16;
+            float len = (Hash(s.Seed, key, 1) & 1) == 0 ? 16f : 32f;
+            if (s.BeatsSinceDrop < len)
+            {
+                moment = new ScreenFxMoment(true, key, s.BeatsSinceDrop, len, (dropBeat + (int)len + 2) / 4);
+                return true;
+            }
+        }
+        // a chorus or a peak coming in: two to four bars (the desk's bars since the section began)
+        if (s.Section is ShowSection.Chorus or ShowSection.Peak && s.SectionBar >= 0)
+        {
+            int start = s.SectionStartBar != int.MinValue ? s.SectionStartBar : bar - s.SectionBar;
+            int key = Math.Max(0, start) / 4;
+            int bars = 2 + (int)(Hash(s.Seed, key, 2) % 3);
+            if (s.SectionBar < bars)
+            {
+                moment = new ScreenFxMoment(false, key, s.SectionBar * 4f + (beat - bar * 4f), bars * 4f, int.MaxValue);
+                return true;
+            }
+        }
+        moment = default;
+        return false;
+    }
+
+    /// <summary>
+    /// Whether a stage with only a centre wall gives it to the camera for this moment: about half of the drops, choruses and peaks, for the bars
+    /// the automatic effect lasts there, from the seed and where the moment starts, so every peer agrees. The player's setting plays no part.
+    /// </summary>
+    public static bool WallOnCamera(in ScreenFxInput s) =>
+        s.Section is not (ShowSection.WalkIn or ShowSection.Blackout) && Moment(s, Soft(s), out var m)
+        && (int)(MathF.Max(0f, s.Beat) / 4f) < m.EndBar && (Hash(s.Seed, m.Key, m.Drop ? 11 : 12) & 1) == 0;
+
     public static ScreenFxFrame At(in ScreenFxInput s)
     {
         if (s.Level == ScreenFxLevel.Off || s.Pick == PickOff) return default;
@@ -99,38 +154,18 @@ public static class ScreenFx
         float beat = MathF.Max(0f, s.Beat);
         if (s.Pick > PickOff)
         {
-            var held = (ScreenEffect)Math.Min(s.Pick - 1, Count - 1);
-            if (s.Level == ScreenFxLevel.Gentle && !IsGentle(held)) return default;
-            return Frame(held, 1f, beat % 32f, 0.5f, s);
+            return HeldShows(s.Pick, s.Level) ? Frame(Held(s.Pick), 1f, beat % 32f, 0.5f, s) : default;
         }
 
-        bool gentle = s.Level == ScreenFxLevel.Gentle || s.SoftGenre || s.Section == ShowSection.Calm
-            || s.Feel is SongFeel.Tender or SongFeel.Dreamy or SongFeel.Melancholic;
+        bool gentle = s.Level == ScreenFxLevel.Gentle || Soft(s);
         int bar = (int)(beat / 4f);
         int slot = bar / 4;
-        bool big = s.Section is ShowSection.Chorus or ShowSection.Peak;
 
-        // the drop: its own pool, four or eight bars from the hit
-        if (!gentle && s.BeatsSinceDrop >= 0f && s.BeatsSinceDrop < 32f)
-        {
-            int dropBeat = (int)MathF.Round(beat - s.BeatsSinceDrop);
-            int key = Math.Max(0, dropBeat) / 16;
-            float len = (Hash(s.Seed, key, 1) & 1) == 0 ? 16f : 32f;
-            if (s.BeatsSinceDrop < len) return Windowed(Pool(Impact, s.Seed, key), s.BeatsSinceDrop, len, 0.2f, 1f, key, s);
-        }
-
-        // a chorus or a peak coming in: two to four bars (the desk's bars since the section began)
-        if (big && s.SectionBar >= 0)
-        {
-            int start = bar - s.SectionBar;
-            int key = Math.Max(0, start) / 4;
-            int bars = 2 + (int)(Hash(s.Seed, key, 2) % 3);
-            if (s.SectionBar < bars)
-            {
-                float since = s.SectionBar * 4f + (beat - bar * 4f);
-                return Windowed(Pool(gentle ? Gentle : Impact, s.Seed, key), since, bars * 4f, gentle ? 2f : 0.2f, 2f, key, s);
-            }
-        }
+        // a drop or a chorus coming in; a drop has its own pool
+        if (Moment(s, gentle, out var m))
+            return m.Drop
+                ? Windowed(Pool(Impact, s.Seed, m.Key), m.Since, m.Length, 0.2f, 1f, m.Key, s)
+                : Windowed(Pool(gentle ? Gentle : Impact, s.Seed, m.Key), m.Since, m.Length, gentle ? 2f : 0.2f, 2f, m.Key, s);
 
         if (!gentle)
         {

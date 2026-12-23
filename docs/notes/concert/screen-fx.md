@@ -26,8 +26,14 @@ The mixer effects a show puts on the camera picture of the LED screens. The prog
   strobe (Full keeps the 0.3/1.6 flash). Freeze keeps its one frame: the ring of earlier frames stands still under it.
 - **Checks**: `tools/screenfxcheck.sh` (windowed, a minute; sheet in `test_output/2597/screens/`), `--screenfxshots` on the
   real tiles for the screens in the show (`ScreenFxShots`).
-- A screen shows the camera only when the desk says so (`LightDesk`): side screens in groove, chorus and peak (a drop), the
-  centre wall in calm.
+- A screen shows the camera only when the desk says so (`LightDesk.Screens`): side screens in groove, chorus and peak (a
+  drop), every screen in calm. A screen 15 m wide or more is a centre wall.
+- **Only a centre wall** (`LightDesk.WallOnly`): about half of the drops and chorus/peak starts give it the camera, for the
+  bars the automatic effect there lasts (`ScreenFx.WallOnCamera`: seed + the moment's start, the same `Moment` as `At`), off
+  on a bar line. Not the player's setting, not a strobe. Music sections start on `MusicMoment.SectionStartBar`.
+- **A held effect** puts every screen on camera (jazz nights too) except in the walk-in and between songs, where
+  `ScreenFx.HeldShows` says this peer draws it. An outside console's clip channel is never touched.
+- The camera quad is at most 16:9: a wider wall has dark sides instead of a stretched singer.
 - The automatic **Title** is left out while the camera on air films a stage screen (`ConcertCameras.ScreenInFrame`): a filmed
   screen shows the title already, and a second one over it read as a mistake. A held cue still shows it.
 - Not screen effects, left out: stop motion sets and dioramas (built sets); a true datamosh needs motion vectors (`smear`
