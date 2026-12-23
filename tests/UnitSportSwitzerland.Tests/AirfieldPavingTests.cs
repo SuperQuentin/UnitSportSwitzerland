@@ -1,12 +1,11 @@
 using UnitSport.Terrain.Fixture;
 using UnitSport.Terrain.Format;
 using UnitSport.Terrain.Format.Airports;
-using UnitSport.Tools.Preprocessor;
 using Xunit;
 
 namespace UnitSport.Tests;
 
-/// <summary>The ground an airport's network paves, and the streams that stop at it (#2580).</summary>
+/// <summary>The ground an airport's network paves (#2580).</summary>
 public class AirfieldPavingTests
 {
     private static bool Paved(IEnumerable<AirfieldPaving.Shape> shapes, SitePoint p) =>
@@ -36,18 +35,5 @@ public class AirfieldPavingTests
         var site = FixtureAirport.Site(CoursePlace.Flat(2600000, 1200000));
         foreach (var r in site.Runways) r.Surface = SiteSurface.Grass;
         Assert.Empty(AirfieldPaving.Of(site));
-    }
-
-    [Fact]
-    public void A_stream_stops_at_the_paving_and_goes_on_beyond_it()
-    {
-        var square = new GeoCover.Paving([[(43.0, -81.0), (43.0, -80.9), (43.1, -80.9), (43.1, -81.0), (43.0, -81.0)]], CoverClass.PavedArea);
-        (double, double)[] line = [(43.05, -81.02), (43.05, -81.01), (43.05, -80.95), (43.05, -80.89), (43.05, -80.88)];
-        var runs = GeoCover.Outside(line, [square]).ToList();
-        Assert.Equal(2, runs.Count);
-        Assert.Equal(line[..2], runs[0]);
-        Assert.Equal(line[3..], runs[1]);
-        (double, double)[] far = [(42.0, -81.0), (42.0, -80.9)];
-        Assert.Same(far, Assert.Single(GeoCover.Outside(far, [square])));
     }
 }

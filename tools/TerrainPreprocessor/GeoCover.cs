@@ -13,10 +13,11 @@ namespace UnitSport.Tools.Preprocessor;
 /// streets);</item>
 /// <item>OSM areas over it in <see cref="Layers"/>' order, coarse uses first and finer ones over them (a park, then the
 /// wood in it, then its pitch);</item>
-/// <item>the airfields' paving (<see cref="Airfield"/>, #2580): OSM draws a runway and a taxiway as lines, so no area above holds them;</item>
-/// <item>water last: the Ontario Hydro Network's waterbodies and OSM's, and its streams as narrow channels laid in the
+/// <item>water: the Ontario Hydro Network's waterbodies and OSM's, and its streams as narrow channels laid in the
 /// ground model's lowest line (an OHN line is "within 5 metres"; a creek drawn on its bank would hang water down the
-/// slope). Water is never overwritten (<see cref="CoverExtractor.Stamped"/>).</item>
+/// slope). No area above overwrites water (<see cref="CoverExtractor.Stamped"/>);</item>
+/// <item>the airfields' paving last, over the water (<see cref="Airfield"/>, #2580): OSM draws a runway and a taxiway as
+/// lines, so no area holds them, and a creek under them is in a culvert.</item>
 /// </list>
 /// The water pass (<c>--cube-water</c>) then gives the Water class its level from the ground model and a bed.
 /// </summary>
@@ -53,8 +54,6 @@ public sealed class GeoCover
         var lines = ohnCourses.SelectMany(f => ReadLines(f, p => p.GetValueOrDefault("WATERCOURSE_TYPE") is null or "Stream")).ToList();
         // the streams inside a waterbody are the river's own centreline: its polygon already draws it
         _streams = lines.Select(l => dtm == null ? l : Snap(l, dtm, stats)).ToList();
-        // under an airfield's paving a stream runs in a culvert
-        if (_airfields.Count > 0) _streams = _streams.SelectMany(l => Outside(l, _airfields)).ToList();
         stats.Streams = _streams.Count;
         _paved = new GeoBuildings.AreaIndex(osm.Areas.Where(a => a.Tag("landuse") is "commercial" or "retail" or "industrial"));
     }
@@ -64,24 +63,6 @@ public sealed class GeoCover
         AirfieldPaving.Of(site).Select(s => new Paving(
             s.Rings.Select(r => r.Select(p => { var g = site.ToGeo(p); return (g.Lat, g.Lon); }).ToArray()).ToList(),
             s.Surface == SiteSurface.Gravel ? CoverClass.Gravel : CoverClass.PavedArea)).ToList();
-
-    /// <summary>The runs of a line's points that lie on none of the paved shapes (a line of two points or more each).</summary>
-    public static IEnumerable<(double Lat, double Lon)[]> Outside((double Lat, double Lon)[] line, IReadOnlyList<Paving> paved)
-    {
-        if (line.Length == 0) yield break;
-        double s = line.Min(p => p.Lat), n = line.Max(p => p.Lat), w = line.Min(p => p.Lon), e = line.Max(p => p.Lon);
-        var near = paved.Where(a => a.Rings[0].Max(p => p.Lat) >= s && a.Rings[0].Min(p => p.Lat) <= n
-            && a.Rings[0].Max(p => p.Lon) >= w && a.Rings[0].Min(p => p.Lon) <= e).ToList();
-        if (near.Count == 0) { yield return line; yield break; }
-        var run = new List<(double Lat, double Lon)>();
-        foreach (var p in line)
-        {
-            if (!near.Any(a => OsmAreas.Contains(a.Rings[0], p.Lat, p.Lon) && !a.Rings.Skip(1).Any(h => OsmAreas.Contains(h, p.Lat, p.Lon)))) { run.Add(p); continue; }
-            if (run.Count > 1) yield return run.ToArray();
-            run.Clear();
-        }
-        if (run.Count > 1) yield return run.ToArray();
-    }
 
     /// <summary>Ontario Land Cover v1.0's codes (its legend, <c>olc-v1-legend.json</c>) onto the cover classes; impervious ground is decided by the caller.</summary>
     public static CoverClass OlcClass(int code) => code switch
@@ -186,9 +167,6 @@ public sealed class GeoCover
 
         foreach (var (_, isLayer, cls) in Layers)
         {
-            if (cls == CoverClass.Water)
-                foreach (var a in _airfields)
-                    if (Touches(a.Rings[0])) { space.StampPlane(a.Rings.Select(OnPlane).ToList(), a.Class); stats.Stamped++; }
             foreach (var a in _osm.Areas)
             {
                 if (GeoBuildings.IsOsmBuilding(a) && cls != CoverClass.ParkingPublic) continue;
@@ -208,6 +186,13 @@ public sealed class GeoCover
             if (!Touches(line)) continue;
             foreach (var band in Bands(line.Select(p => plan.Frame.Plane.ToPlane(p.Lat, p.Lon)).ToList(), StreamHalfWidthM))
                 space.StampPlane([band], CoverClass.Water);
+        }
+        // last, over the water: a creek mapped across a runway, as a line or as an area, runs under it in a culvert
+        foreach (var a in _airfields)
+        {
+            if (!Touches(a.Rings[0])) continue;
+            space.StampPlane(a.Rings.Select(OnPlane).ToList(), a.Class, overWater: true);
+            stats.Stamped++;
         }
     }
 
