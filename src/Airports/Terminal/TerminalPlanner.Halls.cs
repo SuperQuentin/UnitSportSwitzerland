@@ -516,6 +516,60 @@ public static partial class TerminalPlanner
             }
         }
 
+        /// <summary>
+        /// Moving walkways down the middle of a long pier, one each way side by side, in stretches with a gap to step off at.
+        /// Placed once the gates have their lounges and before any shop: they keep the way they lie in.
+        /// </summary>
+        private void Travelators()
+        {
+            const float pair = 2 * N.TravelatorWidth + 0.4f, gap = 9;
+            foreach (var z in _zones.Where(z => z.IsHall && z.Level == _top && z.Kind is ZoneKind.Pier or ZoneKind.Circulation && z.Access is Access.Airside or Access.International).ToList())
+            {
+                var g = Grid(z.Id);
+                g.Settle();
+                var b = g.Bounds;
+                bool across = b.W > b.D;
+                float len = across ? b.W : b.D, wide = across ? b.D : b.W;
+                if (len < N.TravelatorPier) continue;
+                Rect Box(float u, float v, float run) => across ? new Rect(u, v - pair / 2, u + run, v + pair / 2) : new Rect(v - pair / 2, u, v + pair / 2, u + run);
+                float u0 = across ? b.X0 : b.Z0, u1 = u0 + len, v0 = across ? b.Z0 : b.X0;
+                for (float u = u0 + 6; u < u1 - N.TravelatorShort - 6;)
+                {
+                    (float V, float Run) best = (0, 0);
+                    for (float run = N.TravelatorLong; run >= N.TravelatorShort && best.Run == 0; run -= 5)
+                    {
+                        // the most room on both sides of it
+                        float room = 0;
+                        for (float v = v0 + pair / 2; v <= v0 + wide - pair / 2; v += 0.5f)
+                        {
+                            var r = Box(u, v, run);
+                            if (!g.Free(r)) continue;
+                            float side = 0;
+                            while (side < 6 && g.Open(r.Grow(side + 0.5f))) side += 0.5f;
+                            if (side <= room || side < 2.5f || !g.Joins(r)) continue;
+                            (room, best) = (side, (v, run));
+                        }
+                    }
+                    if (best.Run == 0) { u += 3; continue; }
+                    var body = Box(u, best.V, best.Run);
+                    // a way along both sides: people walk past, and step off
+                    g.Take(body);
+                    g.Reserve(body.Grow(2));
+                    var c = body.Center;
+                    foreach (int way in new[] { 1, -1 })
+                    {
+                        // keep right: each runs the way of the people on its side
+                        float yaw = (across ? MathF.PI / 2 : 0) + (way > 0 ? 0 : MathF.PI);
+                        var f = new Turn(c, yaw);
+                        var at = f.Out(new Vector2(-(N.TravelatorWidth + 0.4f) / 2, -best.Run / 2));
+                        _links.Add(new TerminalLink(LinkKind.Travelator, z.Level, z.Level, z.Id, z.Id, new Turn(g.Frame.Out(at), g.Frame.Yaw + yaw), N.TravelatorWidth, best.Run, 0, false));
+                        KeepFree(z.Id, g.Frame.Out(f.Out(new Vector2(0, best.Run / 2))), new Turn(default, g.Frame.Yaw + yaw).AxisZ, pair, 4);
+                    }
+                    u += best.Run + gap;
+                }
+            }
+        }
+
         private static readonly LinkKind[] GalleryKinds = [LinkKind.EscalatorUp, LinkKind.EscalatorDown, LinkKind.Stairs];
 
         /// <summary>Where stairs and escalators go from a tall hall's floor up to a mezzanine's edge along its side (no hole: their head meets it), or null.</summary>
@@ -567,6 +621,7 @@ public static partial class TerminalPlanner
             }
             else _notes.Add("no room for the way up from the link");
             Gates();
+            Travelators();
             Rooms();
             Fittings();
         }

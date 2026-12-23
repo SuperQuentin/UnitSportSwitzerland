@@ -872,6 +872,9 @@ src/Player/StairsNet     net    tools/stairsnetcheck.sh
 src/Player/Airstairs     net    tools/stairsnetcheck.sh
 src/Avatar/Airstairs     net    tools/stairsnetcheck.sh
 src/Player/FootPlayer.De net    tools/stairsnetcheck.sh
+# airport terminals (#2579): one built in place, a body walked from the street to its gates and back through its collision
+src/Airports/             quick  --terminalcheck --world flat
+src/Interiors/InteriorMeshBuilder.Terminal quick --terminalcheck --world flat
 # aircraft at the airport stands (#422): the fixture airport planned like the real ones, stairs docked, refills
 src/World/AirportStands  quick  --airportcheck --chunks fixture:airport --traffic 0
 src/World/AirportSites   quick  --airportcheck --chunks fixture:airport --traffic 0

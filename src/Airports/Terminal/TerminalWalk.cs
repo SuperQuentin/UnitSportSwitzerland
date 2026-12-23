@@ -15,10 +15,14 @@ public sealed class TerminalWalk
     private readonly Vector2 _o;
     private readonly short[] _zone;      // the hall or room a cell is in, -1 outside
     private readonly bool[] _solid;
+    private readonly bool[] _soft;
+    private readonly bool[] _tight;     // beside a wall or something solid: walked only when there is no other way
     private readonly Dictionary<(int, int), List<TerminalDoor>> _doors = [];
     private readonly Dictionary<int, List<(int To, float Cost)>> _jump = [];
 
-    public TerminalWalk(TerminalPlan plan)
+    /// <param name="lifts">Whether the lifts are ridden; their shafts stand there either way.</param>
+    /// <param name="soft">Things a way may be cut through, dear, to find what has to go.</param>
+    public TerminalWalk(TerminalPlan plan, bool lifts = true, Func<TerminalAnchor, bool>? soft = null)
     {
         _plan = plan;
         _o = plan.Outline.Min - new Vector2(1, 1);
@@ -27,13 +31,14 @@ public sealed class TerminalWalk
         _n = _w * _d;
         _zone = new short[_n * plan.Levels.Count];
         _solid = new bool[_zone.Length];
+        _soft = new bool[_zone.Length];
         Array.Fill(_zone, (short)-1);
         foreach (var z in plan.Zones.Where(z => z.IsHall))
             foreach (var p in z.Pieces) Paint(z.Level, p.Min, p.Max, p.Contains, z.Id);
         foreach (var z in plan.Zones.Where(z => !z.IsHall && !z.Patch))
             Paint(z.Level, z.Frame, z.Room!.Value, k => _zone[k] = (short)z.Id);
         foreach (var a in plan.Anchors)
-            foreach (var r in TerminalFootprint.Solids(a)) Paint(a.Level, a.Frame, r, k => _solid[k] = true);
+            foreach (var r in TerminalFootprint.Solids(a)) Paint(a.Level, a.Frame, r, k => { if (soft?.Invoke(a) ?? false) _soft[k] = true; else _solid[k] = true; });
         foreach (var d in plan.Doors)
         {
             if (d.To < 0) continue;
@@ -51,11 +56,32 @@ public sealed class TerminalWalk
         }
         foreach (var l in plan.Links)
         {
+            if (l.Kind == LinkKind.Lift && !lifts) continue;
             int a = Near(l.LowerLevel, l.Lower), b = Near(l.UpperLevel, l.Upper);
             if (a < 0 || b < 0) continue;
-            float cost = l.Kind == LinkKind.Lift ? 20 : l.Run + l.Rise;
+            float cost = l.Kind switch { LinkKind.Lift => 20, LinkKind.Travelator => l.Run * 0.7f, _ => l.Run + l.Rise };
             if (l.CarriesUp) Jump(a, b, cost);
             if (l.CarriesDown) Jump(b, a, cost);
+        }
+        // half a metre between two things is no way for anybody
+        bool Shut(int k) => _zone[k] < 0 || _solid[k];
+        var slits = new List<int>();
+        for (int k = 0; k < _zone.Length; k++)
+            if (!Shut(k) && k % _n % _w is > 0 and var i && i < _w - 1 && k % _n / _w is > 0 and var j && j < _d - 1 && (Shut(k - 1) && Shut(k + 1) || Shut(k - _w) && Shut(k + _w))) slits.Add(k);
+        foreach (int k in slits) _solid[k] = true;
+        _tight = new bool[_zone.Length];
+        for (int k = 0; k < _zone.Length; k++)
+        {
+            if (_zone[k] < 0 || _solid[k]) continue;
+            int i = k % _n % _w, j = k % _n / _w;
+            for (int b = -1; b <= 1 && !_tight[k]; b++)
+                for (int a = -1; a <= 1 && !_tight[k]; a++)
+                {
+                    if (a == 0 && b == 0) continue;
+                    if (i + a < 0 || j + b < 0 || i + a >= _w || j + b >= _d) { _tight[k] = true; continue; }
+                    int q = k + b * _w + a;
+                    _tight[k] = _zone[q] < 0 || _solid[q] || _zone[q] != _zone[k] && !Passes(k, q, staff: true, beside: true);
+                }
         }
     }
 
@@ -151,16 +177,18 @@ public sealed class TerminalWalk
     public Field From(int level, Vector2 p, bool staff = false, Func<TerminalZone, bool>? shut = null)
     {
         var dist = new float[_zone.Length];
+        var price = new float[_zone.Length];    // the metres, dearer along walls: a body is wider than a line
         var prev = new int[_zone.Length];
         Array.Fill(dist, float.PositiveInfinity);
+        Array.Fill(price, float.PositiveInfinity);
         Array.Fill(prev, -1);
         var closed = _plan.Zones.Select(z => shut?.Invoke(z) ?? false).ToArray();
         var queue = new PriorityQueue<int, float>();
         int s = Near(level, p);
-        if (s >= 0) { dist[s] = 0; queue.Enqueue(s, 0); }
+        if (s >= 0) { dist[s] = price[s] = 0; queue.Enqueue(s, 0); }
         while (queue.TryDequeue(out int k, out float at))
         {
-            if (at > dist[k]) continue;
+            if (at > price[k]) continue;
             int i = k % _n % _w, j = k % _n / _w;
             for (int m = 0; m < 4; m++)
             {
@@ -170,11 +198,13 @@ public sealed class TerminalWalk
             }
             if (_jump.TryGetValue(k, out var jumps)) foreach (var (to, c) in jumps) Go(to, c);
 
-            void Go(int to, float cost)
+            void Go(int to, float metres)
             {
-                if (_solid[to] || _zone[to] < 0 || closed[_zone[to]] || dist[to] <= at + cost) return;
+                float cost = metres + (_soft[to] ? 15 : _tight[to] ? 2 * Cell : 0);
+                if (_solid[to] || _zone[to] < 0 || closed[_zone[to]] || price[to] <= at + cost) return;
                 if (to / _n == k / _n && _zone[to] != _zone[k] && !Passes(k, to, staff)) return;
-                dist[to] = at + cost;
+                price[to] = at + cost;
+                dist[to] = dist[k] + metres;
                 prev[to] = k;
                 queue.Enqueue(to, at + cost);
             }
@@ -182,15 +212,16 @@ public sealed class TerminalWalk
         return new Field { Walk = this, Dist = dist, Prev = prev };
     }
 
-    private bool Passes(int k, int to, bool staff)
+    private bool Passes(int k, int to, bool staff, bool beside = false)
     {
         if (!_doors.TryGetValue((_zone[k], _zone[to]), out var doors)) return false;
-        var mid = (Middle(k) + Middle(to)) / 2;
+        // beside: whether the cell over there is itself in the doorway, so a way through it keeps off the jambs
+        var mid = beside ? Middle(to) : (Middle(k) + Middle(to)) / 2;
         foreach (var d in doors)
         {
-            if (d.OneWay && d.From != _zone[k] || d.Kind == DoorKind.Staff && !staff) continue;
+            if (d.OneWay && !beside && d.From != _zone[k] || d.Kind == DoorKind.Staff && !staff) continue;
             var r = mid - d.At;
-            if (Math.Abs(r.Dot(d.Out)) <= 0.6f && Math.Abs(r.Dot(new Vector2(-d.Out.Y, d.Out.X))) <= d.Width / 2 + 0.1f) return true;
+            if (Math.Abs(r.Dot(d.Out)) <= (beside ? 0.9f : 0.6f) && Math.Abs(r.Dot(new Vector2(-d.Out.Y, d.Out.X))) <= d.Width / 2 + 0.1f) return true;
         }
         return false;
     }
