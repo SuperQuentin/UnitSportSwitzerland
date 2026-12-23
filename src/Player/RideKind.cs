@@ -66,5 +66,9 @@ public enum RideKind
     Shuttle = 205,
     /// <summary>A train driven from its cab along the track (#71): one kind for all rolling stock, its consist in <c>FootPlayer.TrailerCode</c>.</summary>
     Train = 206,
-    // The next other mount is 207.
+    /// <summary>An Embraer 175 of an airport (#2637): an <c>Airliner</c> one boards as a passenger, its flight deck shut; not in the picker.</summary>
+    E175 = 207,
+    /// <summary>A Boeing 737-800 of an airport (#2637), like the <c>E175</c>.</summary>
+    B737 = 208,
+    // The next other mount is 209.
 }

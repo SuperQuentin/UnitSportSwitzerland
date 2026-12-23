@@ -1,0 +1,55 @@
+using Godot;
+using UnitSport.Airports.Fleet;
+using UnitSport.Avatar.Fleet;
+using UnitSport.Player;
+
+namespace UnitSport.Avatar;
+
+/// <summary>
+/// The rig of an airport's aircraft (#2637): any <see cref="AircraftType"/> in an airline's colours, moved by the same
+/// <see cref="Show"/> as the ones a player flies. No cockpit: its flight deck is shut.
+/// </summary>
+public partial class AirlinerRig
+{
+    private Node3D? _gearBelly;
+    private Vector3 _gearBellyDown;
+    private float _bellyLift;
+    /// <summary>Legs with no doors to close behind them are hidden once they are up.</summary>
+    private bool _hideStowed;
+
+    public static AirlinerRig CreateFleet(AircraftType type, AirlineScheme scheme)
+    {
+        var rig = new AirlinerRig { Name = type.Code, _spec = type.Propellers ? AirlinerCatalog.Freighter : AirlinerCatalog.A320, _hideStowed = true };
+        var model = FleetMeshBuilder.Build(type, scheme);
+        model.Name = "Model";
+        rig.AddChild(model);
+        rig.Find(model, type.EngineCount);
+        rig._fanSign = new float[type.EngineCount];
+        for (int i = 0; i < rig._fanSign.Length; i++) rig._fanSign[i] = type.Propellers || i % 2 == 0 ? 1f : -1f;
+        rig._gearLift = FleetMeshBuilder.GearLift(type);
+        rig._gearLDown = rig._gearL?.Position ?? Vector3.Zero;
+        rig._gearRDown = rig._gearR?.Position ?? Vector3.Zero;
+        rig._stowL = A320MeshBuilder.GearStowAngle("GearMainL");
+        rig._stowR = A320MeshBuilder.GearStowAngle("GearMainR");
+        rig._stowNose = A320MeshBuilder.GearStowAngle("GearNose");
+        rig._gearBelly = model.GetNodeOrNull<Node3D>("GearBelly");
+        rig._gearBellyDown = rig._gearBelly?.Position ?? Vector3.Zero;
+        rig._bellyLift = FleetMeshBuilder.BellyLift(type);
+        if (type.Walkable)
+            for (int i = 0; i < type.Doors.Length; i++)
+                if (model.GetNodeOrNull<Node3D>($"Door{i}") is { } door)
+                    rig._doorParts.Add((i, door, Vector3.Up, A320MeshBuilder.DoorOpenAngle(i), A320MeshBuilder.DoorOpenAngle(i)));
+        return rig;
+    }
+
+    private void ShowFleetGear()
+    {
+        if (_gearBelly != null) _gearBelly.Position = _gearBellyDown + Vector3.Up * ((1f - _gear) * _bellyLift);
+        if (!_hideStowed) return;
+        bool down = _gear > 0.01f;
+        if (_gearL != null) _gearL.Visible = down;
+        if (_gearR != null) _gearR.Visible = down;
+        if (_gearNose != null) _gearNose.Visible = down;
+        if (_gearBelly != null) _gearBelly.Visible = down;
+    }
+}

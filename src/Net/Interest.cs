@@ -51,6 +51,8 @@ public static class Interest
         RideKind.Helicopter => 11f,
         RideKind.Plane => 10f,
         RideKind.A320 => 37f,
+        RideKind.E175 => 31f,
+        RideKind.B737 => 39f,
         RideKind.Freighter => 40f,
         RideKind.An124 => 75f,
         RideKind.Shuttle => 37f,

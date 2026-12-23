@@ -50,12 +50,14 @@ public sealed partial class Airliner : Flyer
         RideKind.Freighter => new Airliner(kind, AirlinerCatalog.Freighter),
         RideKind.An124 => new Airliner(kind, AirlinerCatalog.An124),
         RideKind.Shuttle => new Airliner(kind, AirlinerCatalog.Shuttle),
+        RideKind.E175 => new Airliner(kind, AirlinerCatalog.E175),
+        RideKind.B737 => new Airliner(kind, AirlinerCatalog.B737),
         _ => null,
     };
 
-    public static bool IsAirliner(RideKind kind) => kind is RideKind.A320 or RideKind.Freighter or RideKind.An124 or RideKind.Shuttle;
+    public static bool IsAirliner(RideKind kind) => kind is RideKind.A320 or RideKind.Freighter or RideKind.An124 or RideKind.Shuttle or RideKind.E175 or RideKind.B737;
 
-    /// <summary>Every airliner kind, in the picker's order.</summary>
+    /// <summary>Every airliner kind one flies, in the picker's order (an airport's own, #2637, are boarded, not flown).</summary>
     public static readonly RideKind[] Kinds = { RideKind.A320, RideKind.Freighter, RideKind.An124, RideKind.Shuttle };
 
     public override RideKind Kind => _kind;
@@ -92,12 +94,14 @@ public sealed partial class Airliner : Flyer
         VehicleDeck[] Decks, SeatAnchor[] Seats, Vector3 Entry, int Doors, int GDoors, string GDoorsName,
         System.Func<int, Vector3?> Stand);
 
-    private static Shape? _a320, _freighter, _an124, _shuttle;
+    private static Shape? _a320, _freighter, _an124, _shuttle, _e175, _b737;
     private Shape Body => Kind switch
     {
         RideKind.Freighter => _freighter ??= FreighterShape(),
         RideKind.An124 => _an124 ??= An124Shape(),
         RideKind.Shuttle => _shuttle ??= ShuttleShape(),
+        RideKind.E175 => _e175 ??= FleetHull(RideKind.E175),
+        RideKind.B737 => _b737 ??= FleetHull(RideKind.B737),
         _ => _a320 ??= A320Shape(),
     };
 
@@ -147,6 +151,37 @@ public sealed partial class Airliner : Flyer
         return new Shape(fuselage, parked, wing, new[] { A320Deck.Deck }, seats,
             AircraftMeshBuilder.Flip(new Vector3(A320Layout.HalfWidth, 0f, A320Layout.ForwardDoorZ)), A320Layout.DoorCount,
             1 | 4, "doors", Stand);
+    }
+
+    /// <summary>The airport type (#2637) a kind is; null for the others.</summary>
+    public static Airports.Fleet.AircraftType? TypeOf(RideKind kind) => kind switch
+    {
+        RideKind.E175 => Airports.Fleet.AircraftTypes.For("E75S"),
+        RideKind.B737 => Airports.Fleet.AircraftTypes.For("B738"),
+        RideKind.A320 => Airports.Fleet.AircraftTypes.For("A320"),
+        _ => null,
+    };
+
+    /// <summary>The kind one boards an airport's type as; null when its doors stay shut (#2637).</summary>
+    public static RideKind? KindOf(Airports.Fleet.AircraftType type) => type.Code switch
+    {
+        "A320" => RideKind.A320,
+        "E75S" => RideKind.E175,
+        "B738" => RideKind.B737,
+        _ => null,
+    };
+
+    /// <summary>An airport's aircraft from its row (#2637), the same boxes as the A320's.</summary>
+    private static Shape FleetHull(RideKind kind)
+    {
+        var k = Avatar.Fleet.FleetShape.Of(TypeOf(kind)!);
+        var cabin = Avatar.Fleet.FleetCabin.Of(k.T);
+        var fuselage = new Aabb(new Vector3(-k.HalfW, k.BellyY, -k.BarrelFront + 0.6f), new Vector3(k.HalfW * 2f, k.HalfH * 2f, k.BarrelFront - 0.6f - k.BarrelRear + 3f));
+        float front = -(k.Door(0).Z + 1.2f), rear = fuselage.End.Z;
+        var parked = (new Vector3(0, k.TopY * 0.5f, (front + rear) * 0.5f), new Vector3(fuselage.Size.X, k.TopY, rear - front));
+        var wing = (new Vector3(0, k.RootY, -(k.RootLe + k.TipTe) * 0.5f), new Vector3(k.TipX * 2f, 0.5f, k.RootLe - k.RootTe));
+        var entry = k.Sill(0);
+        return new Shape(fuselage, parked, wing, new[] { cabin.Deck }, cabin.Seats, entry with { Y = 0f }, k.T.Doors.Length, 1 | 4, "doors", cabin.StandSpot);
     }
 
     private static Shape FreighterShape()
@@ -302,6 +337,7 @@ public sealed partial class Airliner : Flyer
             RideKind.Freighter => AirlinerRig.CreateFreighter(),
             RideKind.An124 => AirlinerRig.CreateAn124(),
             RideKind.Shuttle => AirlinerRig.CreateShuttle(),
+            RideKind.E175 or RideKind.B737 => AirlinerRig.CreateFleet(TypeOf(Kind)!, Airports.Fleet.AirlineSchemes.Plain),
             _ => AirlinerRig.CreateA320(Color.FromHsv((riderIndex * 0.37f) % 1f, 0.65f, 0.7f)),
         };
         rig.Show(Look(State), 0f);
