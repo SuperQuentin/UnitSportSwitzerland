@@ -95,11 +95,25 @@ public class ScreenFxTests
         Assert.True(new HashSet<ScreenEffect>(runs).Count >= 30, $"{new HashSet<ScreenEffect>(runs).Count} effects in 12 minutes");
     }
 
-    [Fact]
-    public void TheSameMomentGivesTheSameEffect()
+    // fixed values: every peer and every build must show these at these moments. A change of the director changes them on purpose
+    [Theory]
+    [InlineData(6.3f, ScreenEffect.Tiles, 1f, 6.3f, 0.6455f)]
+    [InlineData(38.5f, ScreenEffect.Split, 1f, 6.5f, 0.9951f)]
+    [InlineData(70.7f, ScreenEffect.ZoomPulse, 1f, 6.7f, 0.8223f)]
+    [InlineData(182f, ScreenEffect.Cmyk, 0.5625f, 3f, 0.7661f)]
+    [InlineData(231.7f, ScreenEffect.Freeze, 0.2169f, 7.699f, 0.5377f)]
+    [InlineData(511.7f, ScreenEffect.OneColour, 0.6374f, 3.704f, 0.5589f)]
+    [InlineData(644f, ScreenEffect.Shatter, 1f, 4.006f, 0.7457f)]
+    public void TheSameMomentGivesTheSameEffect(float beat, ScreenEffect effect, float strength, float since, float variant)
     {
-        for (float b = 0; b < 800f; b += 0.7f)
-            Assert.Equal(ScreenFx.At(At(b, 5)), ScreenFx.At(At(b, 5)));
+        // the beats as a walk in steps of 0.7 reaches them
+        float b = 0f;
+        while (b < beat - 0.35f) b += 0.7f;
+        var f = ScreenFx.At(At(b, 5));
+        Assert.Equal(effect, f.Effect);
+        Assert.Equal(strength, f.Strength, 3);
+        Assert.Equal(since, f.Since, 2);
+        Assert.Equal(variant, f.Variant, 3);
     }
 
     [Theory]
@@ -124,6 +138,17 @@ public class ScreenFxTests
         Assert.Equal(ScreenEffect.None, ScreenFx.At(at with { Level = ScreenFxLevel.Gentle }).Effect);
         Assert.Equal(ScreenEffect.None, ScreenFx.At(at with { Level = ScreenFxLevel.Off }).Effect);
         Assert.Equal(ScreenEffect.None, ScreenFx.At(at with { Pick = ScreenFx.PickOff }).Effect);
+    }
+
+    [Fact]
+    public void AStrobeFlashedPictureIsLeftClean()
+    {
+        foreach (var level in new[] { ScreenFxLevel.Gentle, ScreenFxLevel.Full })
+            for (float b = 0; b < 1500f; b += 0.5f)
+                Assert.Equal(ScreenEffect.None, ScreenFx.At(At(b, 7, level: level) with { Strobe = true }).Effect);
+        // a held one too
+        for (int i = 1; i < ScreenFx.Count; i++)
+            Assert.Equal(ScreenEffect.None, ScreenFx.At(At(100f, 3, pick: ScreenFx.PickOf((ScreenEffect)i)) with { Strobe = true }).Effect);
     }
 
     [Fact]

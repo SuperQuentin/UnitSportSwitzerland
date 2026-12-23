@@ -22,6 +22,7 @@ public partial class ScreenFxPipeline : Node
     private SubViewport? _out;
     private ColorRect _rect = null!;
     private Label _title = null!;
+    private string? _titled;
     private SubViewport[]? _ring;
     private TextureRect[] _copies = null!;
     private ScreenEffect _effect;
@@ -83,8 +84,10 @@ public partial class ScreenFxPipeline : Node
             mat.SetShaderParameter(ColA, new Vector3(ColourA.R, ColourA.G, ColourA.B));
             mat.SetShaderParameter(ColB, new Vector3(ColourB.R, ColourB.G, ColourB.B));
             _title.Visible = f.Effect == ScreenEffect.Title;
-            if (f.Effect == ScreenEffect.Title) SetTitle(title, size);
+            _titled = null;
         }
+        // the words are laid out when the effect comes in and when the song's change under it
+        if (f.Effect == ScreenEffect.Title && title != _titled) SetTitle(_titled = title, size);
         mat.SetShaderParameter(Amt, f.Strength);
         mat.SetShaderParameter(BeatName, beat);
         mat.SetShaderParameter(Since, f.Since);
@@ -179,7 +182,8 @@ public partial class ScreenFxPipeline : Node
             }
             mat.SetShaderParameter(Head, _head);
         }
-        else if (quarter != _quarter)
+        // the freeze shows the frame it came in on: its ring stands still
+        else if (quarter != _quarter && _effect != ScreenEffect.Freeze)
         {
             _quarter = quarter;
             _head = (_head + 1) % Past.Length;

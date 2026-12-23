@@ -10,7 +10,8 @@ namespace UnitSport.Concert;
 /// <c>--screenfxcheck</c> (#2597, windowed, <c>--world flat</c>; <c>tools/screenfxcheck.sh</c>): every screen effect drawn over a
 /// test picture with a face, colour bars and hard edges. Each must compile, differ from the clean picture, not be one colour, be the
 /// same when drawn again, and not flash (the whole picture or a quarter of it, more than three times a second, over two seconds at
-/// 174 bpm). Saves <c>test_output/2597/screens/sheet.png</c> (and <c>sizes.png</c>, the print effects at 256 and 1024 wide), and
+/// 174 bpm, at variants 0.3 and 0.8). A picture a strobe flashes is shown clean, held effects too; what each effect would have made
+/// of its swing is printed. Saves <c>test_output/2597/screens/sheet.png</c> (and <c>sizes.png</c>, the print effects at 256 and 1024 wide), and
 /// says what the passes cost at 1024x576.
 /// </summary>
 public partial class ScreenFxProbe : Node3D
@@ -67,6 +68,7 @@ public partial class ScreenFxProbe : Node3D
         Check(!fx.Busy && !fx.History, $"no effect on: nothing is held ({fx.Busy}, {fx.History})");
 
         await Flashes(fx, size);
+        await Strobed(fx, size);
         await Sheet(sheet, 6, new Vector2I(320, 180), "sheet.png");
 
         var sizes = new List<(string, Image)>();
@@ -134,13 +136,14 @@ public partial class ScreenFxProbe : Node3D
         int worst = 0;
         string worstName = "none";
         for (int i = 1; i < ScreenFx.Count; i++)
+        foreach (float variant in new[] { 0.3f, 0.8f })
         {
             var e = (ScreenEffect)i;
             var levels = new List<float[]>(Samples);
             for (int k = 0; k < Samples; k++)
             {
                 float beat = 8f + k / Second * Bpm / 60f;
-                var shown = fx.Step(_feed, size, new ScreenFxFrame(e, 1f, beat - 8f, 0.3f), beat, "Title");
+                var shown = fx.Step(_feed, size, new ScreenFxFrame(e, 1f, beat - 8f, variant), beat, "Title");
                 await Frames(1);
                 if (k == 0) continue;
                 levels.Add(Regions(shown.GetImage()));
@@ -148,10 +151,48 @@ public partial class ScreenFxProbe : Node3D
             fx.Idle();
             int most = 0;
             for (int r = 0; r < levels[0].Length; r++) most = Math.Max(most, FlashesIn(levels, r, (int)Second));
-            if (most > worst) (worst, worstName) = (most, e.ToString());
-            if (most > 3) Check(false, $"{e}: {most} flashes in a second");
+            if (most > worst) (worst, worstName) = (most, $"{e} at {variant}");
+            if (most > 3) Check(false, $"{e} at {variant}: {most} flashes in a second");
         }
         Check(worst <= 3, $"flashes in any second, whole picture or a quarter: {worst} at most ({worstName})");
+    }
+
+    // a picture the strobes light: every effect asked for by name gets the clean one, and nothing is held
+    private async Task Strobed(ScreenFxPipeline fx, Vector2I size)
+    {
+        var lit = Picture(size, 0);
+        var dark = (Image)lit.Duplicate();
+        dark.AdjustBcs(0.3f, 1f, 1f);
+        var (bright, dim) = (ImageTexture.CreateFromImage(lit), ImageTexture.CreateFromImage(dark));
+        float clean = Regions((Image)lit.Duplicate())[0] - Regions((Image)dark.Duplicate())[0];
+        bool allClean = true;
+        float most = 0f;
+        string mostName = "none";
+        for (int i = 1; i < ScreenFx.Count; i++)
+        {
+            var e = (ScreenEffect)i;
+            var held = new ScreenFxInput(10f, 7, ShowSection.Peak, Audio.Cd.SongFeel.Neutral, false, 0, 0f, float.PositiveInfinity,
+                ScreenFxLevel.Full, ScreenFx.PickOf(e), false, Strobe: true);
+            allClean &= fx.Step(bright, size, ScreenFx.At(held), 10f, "Title") == bright && !fx.Busy;
+            // what it would have made of the flash: the picture's swing through it against the clean swing
+            var swing = new float[2];
+            for (int k = 0; k < 2; k++)
+            {
+                var feed = k == 0 ? bright : dim;
+                Texture2D shown = feed;
+                for (int n = 0; n < 2; n++)
+                {
+                    shown = fx.Step(feed, size, new ScreenFxFrame(e, 1f, 6f, 0.3f), 10.3f, "Title");
+                    await Frames(2);
+                }
+                swing[k] = Regions(shown.GetImage())[0];
+                fx.Idle();
+            }
+            float times = (swing[0] - swing[1]) / clean;
+            if (MathF.Abs(times) > most) (most, mostName) = (MathF.Abs(times), e.ToString());
+        }
+        Check(allClean, $"under a strobe every held effect shows the clean picture and holds nothing");
+        GD.Print(FormattableString.Invariant($"[screenfx] (not shown under a strobe) the flash's swing through an effect: up to {most:F2} times the clean one ({mostName})"));
     }
 
     /// <summary>Mean relative luminance of the picture and of its four quarters, then their saturated red shares.</summary>
