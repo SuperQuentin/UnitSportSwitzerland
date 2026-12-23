@@ -80,9 +80,12 @@ public class ShotGrammarTests
     [Fact]
     public void TheSameOnEveryPeer()
     {
-        var a = Picks(100).Select(p => p.T).ToArray();
-        var b = Picks(100).Select(p => p.T).ToArray();
-        Assert.Equal(a, b);
+        // fixed picks, one in 1499 of them: every peer and every build must take these
+        Assert.Equal(new[]
+        {
+            Technique.Tilt, Technique.Handheld, Technique.Pedestal, Technique.Pull,
+            Technique.ZoomIn, Technique.Pan, Technique.CentralFraming, Technique.ZoomOut,
+        }, Picks(100).Select(p => p.T).Where((_, i) => i % 1499 == 750).ToArray());
     }
 
     [Fact]
