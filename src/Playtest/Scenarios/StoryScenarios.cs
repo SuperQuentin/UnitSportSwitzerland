@@ -38,7 +38,7 @@ public static class StoryScenarios
             q.Done.Remove(m.Id);
             q.Flags.Remove(StoryEnding.AgainFlag(m.Id));
         }
-        foreach (string key in q.Flags.Keys.Where(k => k.StartsWith("p1.") || k.StartsWith("p2.") || k.StartsWith("p3.")).ToList()) q.Flags.Remove(key);
+        foreach (string key in q.Flags.Keys.Where(k => k.StartsWith("story-p") || k.StartsWith("p1.") || k.StartsWith("p2.") || k.StartsWith("p3.")).ToList()) q.Flags.Remove(key);
         foreach (var m in StoryCatalog.Main.Missions.TakeWhile(m => m.Id != mission)) q.Done[m.Id] = 1;
         foreach (var (flag, value) in flags) q.Flags[flag] = value;
         p.Touch(QuestsProgress.Section);

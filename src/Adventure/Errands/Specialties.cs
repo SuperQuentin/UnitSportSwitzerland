@@ -33,5 +33,5 @@ public static class Specialties
     };
 
     /// <summary>The cargo and specialty items an errand may hand out (taken back when the card ends).</summary>
-    public static bool IsCargo(ItemId id) => id is ItemId.MailSack or ItemId.FerryCrate or ItemId.SupplyPack or ItemId.StakeBundle or ItemId.Postcard;
+    public static bool IsCargo(ItemId id) => id is ItemId.MailSack or ItemId.FerryCrate or ItemId.SupplyPack or ItemId.Postcard;
 }

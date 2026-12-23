@@ -15,7 +15,7 @@ public partial class StoryCheck
     /// <list type="bullet">
     /// <item><c>step p2 2 [keep|forget]</c>: the mission's step 2 is on (a cutscene waits at its second 0); <c>at 7.5</c>: its second.</item>
     /// <item><c>cam lens x y z x y z</c>: eye and look on the stage (<see cref="Pt.Set"/>); <c>map lens E N h E N h</c>: over the ground;
-    /// <c>on who lens x y z x y z</c>: both from that figure; <c>shot</c>: the scene's own camera again.</item>
+    /// <c>on who lens x y z x y z</c>: both from that figure; <c>put who right back heading [pose]</c>: a figure; <c>shot</c>: the scene's own again.</item>
     /// <item><c>go E N</c>, <c>beside cast</c>, <c>look heading</c>; <c>who</c>: where everyone is; <c>say /command</c>; <c>occlusion off</c>;
     /// <c>pic name</c>; <c>wait s</c>; <c>quit</c>.</item>
     /// </list>
@@ -57,7 +57,8 @@ public partial class StoryCheck
             case "cam": Try(Pt.Set(V(2).X, V(2).Y, V(2).Z), Pt.Set(V(5).X, V(5).Y, V(5).Z), F(a[1])); break;
             case "map": Try(S(2), S(5), F(a[1])); break;
             case "on": Try(Pt.On(a[1], V(3).X, V(3).Y, V(3).Z), Pt.On(a[1], V(6).X, V(6).Y, V(6).Z), F(a[2])); break;
-            case "shot": film.Tried = null; break;
+            case "shot": film.Tried = null; film.TriedAt.Clear(); break;
+            case "put": film.TriedAt[a[1]] = new CutState(F(a[2]), F(a[3]), F(a[4]), 0, 0, a.Length > 5 ? Enum.Parse<CutPose>(a[5]) : CutPose.Stand, true); break;
             case "go": await Go(new AreaTarget("a place", double.Parse(a[1], CultureInfo.InvariantCulture), double.Parse(a[2], CultureInfo.InvariantCulture), 1)); break;
             case "beside": await Beside(Svc.Quests.Resolve(Svc.Quests.RunningStory(Q)!)!, a[1], "scout"); break;
             case "look": Me!.LookYaw = Mathf.DegToRad(-F(a[1])); break;
@@ -81,6 +82,7 @@ public partial class StoryCheck
     private async Task Jump(StoryCutscenePlayer film, string id, int step, string? tin)
     {
         film.Tried = null;
+        film.TriedAt.Clear();
         film.HeldAt = null;
         Q.Active.Clear();
         Q.Done.Clear();

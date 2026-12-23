@@ -305,6 +305,8 @@ public partial class StoryCheck
 
     private async Task WalkDown(AreaTarget to)
     {
+        bool down = to == StoryPrologue.LastRock;
+        var way = down ? Way : [];
         double from = GameClock.Now;
         int point = 0, stuck = 0, picture = 0;
         double best = double.MaxValue, since = from, walked = 0;
@@ -316,12 +318,12 @@ public partial class StoryCheck
         {
             var me = Me!;
             var here = me.Global;
-            var next = point < Way.Length ? Way[point] : to with { RadiusM = 4 };
+            var next = point < way.Length ? way[point] : to with { RadiusM = 4 };
             var goal = Pos(next).WithAlt(here.Alt);
             double d = here.HorizontalDistanceTo(goal);
             if (d < next.RadiusM)
             {
-                if (point++ >= Way.Length) break;
+                if (point++ >= way.Length) break;
                 (best, since) = (double.MaxValue, GameClock.Now);
                 continue;
             }
@@ -349,8 +351,9 @@ public partial class StoryCheck
         Input.ActionRelease(PlayerInput.MoveForward);
         Input.ActionRelease(PlayerInput.Sprint);
         double took = GameClock.Now - from;
-        GD.Print(FormattableString.Invariant($"{Log} the way down: {walked:F0} m in {took:F0} s, steepest {steepest:F0} degrees, stuck {stuck} times"));
-        Expect(took is > 100 and < 330 && stuck == 0, FormattableString.Invariant($"the way down is a run of two to five and a half minutes, never stuck ({took:F0} s, {stuck})"));
+        GD.Print(FormattableString.Invariant($"{Log} the way to {to.Name}: {walked:F0} m in {took:F0} s, steepest {steepest:F0} degrees, stuck {stuck} times"));
+        if (!down) Expect(took < 60 && stuck == 0, FormattableString.Invariant($"a short walk ({took:F0} s, stuck {stuck})"));
+        else Expect(took is > 100 and < 330 && stuck == 0, FormattableString.Invariant($"the way down is a run of two to five and a half minutes, never stuck ({took:F0} s, {stuck})"));
     }
 
     private void Picture(string name)

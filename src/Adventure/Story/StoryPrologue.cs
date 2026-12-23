@@ -25,10 +25,12 @@ public static partial class StoryPrologue
     /// <summary>The paved ground in front of the Bettmergrat station, on the glacier's side.</summary>
     public static readonly AreaTarget Station = new("the Bettmergrat, by the gondola", 2649066, 1140106, 40);
     private static readonly AreaTarget StationSepp = new("the Bettmergrat, Sepp", 2649066, 1140112, 1);
+    /// <summary>Where the ground falls away and the whole glacier lies there: from the station the ridge still hides it.</summary>
+    public static readonly AreaTarget View = new("the edge above the glacier", 2649020, 1140258, 10);
     /// <summary>Where the cutscene <c>p2-down</c> leaves them: 1.2 km above the ice, about four minutes at a run.</summary>
     public static readonly AreaTarget WayDown = new("the way down", 2648880, 1140740, 4);
-    public static readonly AreaTarget LastRock = new("the last rock before the ice", 2648545, 1141893, 8);
-    private static readonly AreaTarget LastRockSepp = new("the last rock, Sepp", 2648541, 1141896, 1);
+    public static readonly AreaTarget LastRock = new("the last rock before the ice", 2648540, 1141902, 8);
+    private static readonly AreaTarget LastRockSepp = new("the last rock, Sepp", 2648537, 1141907, 1);
     /// <summary>The old measuring stake, 60 m out on the ice.</summary>
     public static readonly AreaTarget Stake = new("the old stake on the ice", 2648560, 1141952, 6);
     /// <summary>The meltwater channel with the tin.</summary>
@@ -76,7 +78,8 @@ public static partial class StoryPrologue
             [
                 new TalkStep("sepp", "p2.bench"),
                 new ReachStep(Station) { Checkpoint = true },
-                new CutsceneStep("p2-down"),
+                new EscortNpcStep("sepp", View) { Text = "Walk to the edge with Sepp" },
+                new CutsceneStep("p2-down") { Checkpoint = true },
                 new EscortNpcStep("sepp", LastRock) { Checkpoint = true },
                 new TalkStep("sepp", "p2.rope") { Checkpoint = true },
                 new ReachStep(Stake),
@@ -93,26 +96,25 @@ public static partial class StoryPrologue
                 Actors =
                 [
                     new StoryActor("sepp", "sepp", StoryCast.BettmeralpGuides, StoryActor.WaitingAtStart, 0) { Heading = 300 },
-                    new StoryActor("sepp-station", "sepp", StationSepp, 1, 2) { Heading = 160 },
+                    new StoryActor("sepp-station", "sepp", StationSepp, 1, 3) { Heading = 160 },
                     // the escort walks him after the player, and he stays with them on the ice
-                    new StoryActor("sepp-way", "sepp", WayDown, 3, 8) { Heading = 340 },
-                    new StoryActor("sepp-rock", "sepp", LastRockSepp, 9, 9) { Heading = 20 },
-                    new StoryActor("stake", "stake", Stake, 3, 9),
-                    new StoryActor("tin", "tin", Glint, 5, 8),
+                    new StoryActor("sepp-way", "sepp", WayDown, 4, 9) { Heading = 340 },
+                    new StoryActor("sepp-rock", "sepp", LastRockSepp, 10, 10) { Heading = 20 },
+                    new StoryActor("stake", "stake", Stake, 4, 10),
+                    new StoryActor("tin", "tin", Glint, 6, 9),
                 ],
-                Loads =
-                [
-                    new StoryLoad(ItemId.MountainBoots, 1, 9) { Kept = true },
-                    new StoryLoad(ItemId.StakeBundle, 1, 6),
-                ],
-                Ropes = [new StoryRope("sepp", 5, 8)],
+                Presents = [new StoryPresent(ItemId.MountainBoots, 1)],
+                Loads = [new StoryLoad(ItemId.StakeBundle, 1, 7)],
+                Ropes = [new StoryRope("sepp", 6, 9)],
                 Banter =
                 [
-                    new BanterLine("sepp", "There's no path here. My father came down this way. If you go wrong, I'll say so.") { FromStep = 3, ToStep = 3, After = 5 },
-                    new BanterLine("sepp", "See the pale rock above the ice? No moss on it. In my great-great-grandfather's time the ice was up there. The sheep walked off the grass straight onto it.") { FromStep = 3, ToStep = 3, After = 25 },
-                    new BanterLine("sepp", "Slowly here. The mountain has time. We've got soup waiting.") { FromStep = 3, ToStep = 3, After = 25 },
-                    new BanterLine("sepp", "In 2022 the ice at Konkordia lost six metres. In one year.") { FromStep = 3, ToStep = 3, After = 30 },
-                    new BanterLine("sepp", "What are you looking at?") { FromStep = 7, ToStep = 7 },
+                    new BanterLine("sepp", "You saw a roof with one window open, from the gondola. That's Edith's. The window is yours.") { FromStep = 2, ToStep = 2, After = 0 },
+                    new BanterLine("sepp", "Sixty-four, and I still hold on to the bar.") { FromStep = 2, ToStep = 2, After = 5, Follows = true },
+                    new BanterLine("sepp", "There's no path here. My father came down this way. If you go wrong, I'll say so.") { FromStep = 4, ToStep = 4, After = 5 },
+                    new BanterLine("sepp", "See the pale rock above the ice? No moss on it. In my great-great-grandfather's time the ice was up there. The sheep walked off the grass straight onto it.") { FromStep = 4, ToStep = 4, After = 25 },
+                    new BanterLine("sepp", "Slowly here. The mountain has time. We've got soup waiting.") { FromStep = 4, ToStep = 4, After = 25 },
+                    new BanterLine("sepp", "In 2022 the ice at Konkordia lost six metres. In one year.") { FromStep = 4, ToStep = 4, After = 30 },
+                    new BanterLine("sepp", "What are you looking at?") { FromStep = 8, ToStep = 8 },
                 ],
             }) with { Canton = "VS" },
 

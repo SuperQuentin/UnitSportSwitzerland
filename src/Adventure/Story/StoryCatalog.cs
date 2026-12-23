@@ -204,7 +204,7 @@ public static class StoryTestChain
                 Window = new HourWindow(21), When = [new FlagCond(Flag, Not: "forget")],
                 Call = new StoryCall("sepp", "Come by tonight, after nine."),
                 Actors = [new StoryActor("sepp", "sepp", T3(e, n), StoryActor.WaitingAtStart, 1)],
-                Loads = [new StoryLoad(ItemId.SupplyPack, 0, 1)],
+                Loads = [new StoryLoad(ItemId.StakeBundle, 0, 1)],
                 Ropes = [new StoryRope("sepp", 0, 1)],
                 Banter =
                 [

@@ -21,7 +21,7 @@ public sealed partial class StoryPhone : Node
 
     public StoryPhone() => Name = "StoryPhone";
 
-    /// <summary>Missed or declined: where the message is.</summary>
+    /// <summary>Not heard: where the message is.</summary>
     public Action<string>? Toast { get; set; }
 
     /// <summary>The caller whose call was answered last (checks).</summary>
@@ -56,15 +56,12 @@ public sealed partial class StoryPhone : Node
         _waiting = null;
         SetProcess(false);
         string who = StoryRules.CastName(call.Cast, StoryService.Instance!.MyFlag);
-        invites.OfferLocal(Kind, who, $"{char.ToUpperInvariant(who[0])}{who[1..]} is calling", RingSeconds, answered =>
+        invites.OfferLocal(Kind, "Phone", $"{char.ToUpperInvariant(who[0])}{who[1..]} is calling", RingSeconds, answered =>
         {
             if (!IsInstanceValid(this)) return;
-            if (answered)
-            {
-                Answered = call.Cast;
-                StoryDialogue.Instance?.OnThePhone(call);
-            }
-            else Toast?.Invoke($"Missed call from {who}. The Journal keeps the message.");
+            // a round began or a friend's talk opened while it rang: answered, and not heard
+            if (answered && StoryDialogue.Instance?.OnThePhone(call) == true) Answered = call.Cast;
+            else Toast?.Invoke($"The Journal keeps what {who} wanted to say.");
         });
     }
 }

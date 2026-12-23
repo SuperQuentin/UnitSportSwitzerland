@@ -94,8 +94,8 @@ public partial class QuestToasts : CanvasLayer
             QuestChangeKind.Started => ($"{noun} started", def.Title, Chime),
             QuestChangeKind.Failed => ($"{noun} failed: {def.Title}", "Back to the last checkpoint", Chime),
             QuestChangeKind.Helped => ($"You helped: {def.Title}", string.Join(" · ", Adventure.Story.StoryRules.HelpedRewards(def).Select(r => r.Describe())), Chime),
-            QuestChangeKind.StepDone => ($"Step done: {def.Steps[Math.Max(0, step - 1)].Line}",
-                step < def.Steps.Length ? "Next: " + def.Steps[step].Line : def.Title, Chime),
+            QuestChangeKind.StepDone => ($"Step done: {def.Steps[Math.Max(0, step - 1)].LineFor(Adventure.Story.StoryService.Knows)}",
+                step < def.Steps.Length ? "Next: " + def.Steps[step].LineFor(Adventure.Story.StoryService.Knows) : def.Title, Chime),
             QuestChangeKind.Completed => ($"{noun} complete: {def.Title}", string.Join(" · ", Adventure.Story.StoryRules.RewardsOf(def, _service!.Mine.Get(QuestsProgress.Section)).Select(r => r.Describe())), Fanfare),
             _ => ("", "", null),
         };

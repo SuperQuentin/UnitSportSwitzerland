@@ -31,6 +31,8 @@ public sealed record StoryMission(string Chain, string Place, TargetRef StartAt)
     public BanterLine[] Banter { get; init; } = [];
     /// <summary>What the host carries on some steps: lent, and taken back (#2662).</summary>
     public StoryLoad[] Loads { get; init; } = [];
+    /// <summary>What it gives the host to keep on the way (#2659): once ever for a player.</summary>
+    public StoryPresent[] Presents { get; init; } = [];
     /// <summary>Who the host is roped to on some steps (#2662).</summary>
     public StoryRope[] Ropes { get; init; } = [];
     /// <summary>
@@ -100,11 +102,11 @@ public sealed record StoryActor(string Id, string Cast, TargetRef At, int FromSt
 /// </summary>
 public sealed record StoryLoad(Items.ItemId Item, int FromStep, int ToStep, int Count = 1)
 {
-    /// <summary>A present (#2659): given to a host who has none, in the pack or worn, and never taken back.</summary>
-    public bool Kept { get; init; }
-
     public bool On(int step) => step >= FromStep && step <= ToStep;
 }
+
+/// <summary>A thing the mission gives its host for good once step <see cref="FromStep"/> is on (#2659).</summary>
+public sealed record StoryPresent(Items.ItemId Item, int FromStep);
 
 /// <summary>
 /// The host is on a cast member's rope while on steps <see cref="FromStep"/>..<see cref="ToStep"/> (#2662): drawn between them. The

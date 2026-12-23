@@ -117,6 +117,8 @@ public sealed partial class StoryCutscenePlayer : Node3D, IOriginContainer, IOri
     public double? HeldAt { get; set; }
     /// <summary>Checks: a shot tried in place of the one on now.</summary>
     public CutShot? Tried { get => _tried; set => (_tried, _triedMove) = (value, value == null ? null : MoveOf(value)); }
+    /// <summary>Checks: where and how a figure stands, in place of its mark.</summary>
+    public Dictionary<string, CutState> TriedAt { get; } = new(StringComparer.Ordinal);
     private CutShot? _tried;
     private ShotCamera? _triedMove;
     /// <summary>
@@ -604,6 +606,7 @@ public sealed partial class StoryCutscenePlayer : Node3D, IOriginContainer, IOri
                 f.Pose = (CutPose)(-1);
             }
             if (f.Node == null || !IsInstanceValid(f.Node) || _scene!.Timing.At(f.Who, t) is not { } s) continue;
+            if (TriedAt.Count > 0 && TriedAt.TryGetValue(f.Who, out var tried)) s = tried;
             var p = _at + _right * s.Right - _ahead * s.Back;
             if (_world.Ground(p) is { } y) p.Y = y;
             float yaw = frame.WorldYaw(_at, -Mathf.DegToRad(_heading + s.Heading));

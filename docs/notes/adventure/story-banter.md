@@ -9,7 +9,7 @@ chain (`StoryTestChain`, Night walk) has one of each to copy.
 | Data | What it does | Code |
 |---|---|---|
 | `StoryMission.Banter` = `BanterLine[]` | lines said while the player walks or rides; no controls taken, nothing waits | `StoryBanter.cs` (pure), `StoryService.Banter.cs` |
-| `StoryMission.Loads` = `StoryLoad(item, fromStep, toStep, count)` | an item lent to the host for those steps, taken back after them or when the attempt ends | `StoryService.Banter.cs` |
+| `StoryMission.Loads` = `StoryLoad(item, fromStep, toStep, count)` | an item lent to the host for those steps, gone after them or when the mission is not running | `StoryService.Banter.cs` |
 | `StoryMission.Ropes` = `StoryRope(cast, fromStep, toStep)` | the host on a guide's rope: drawn for everyone in the attempt | `StoryRopeLine.cs` |
 | `StoryMission.Call` | the phone rings after the mission before it | `StoryPhone.cs` |
 | `StoryChain.DoneLine`, `StoryEnding.Line` | the Journal's line when there is no more, or at an ending | `StoryChain.Journal`, `Ui/QuestsPage` |
@@ -28,9 +28,14 @@ Banter =
 ```
 
 - The server picks the line, twice a second, one track per attempt; everyone in the attempt gets it (`Bantered`), nobody else.
-- Lines come **in order**, each after `After` seconds of silence (4 at least, counted from the end of the line before, of a talk or
-  of a cutscene). A line with a place, reached early, passes over those before it. A line whose steps are over is never said, and
-  none is said twice in an attempt, also after a failure.
+- What is said next: the answer to the line just said (`Follows = true`, right after it or never), then a line whose place the host
+  has come to, then the others in their order. Each waits for `After` seconds of silence (4 at least, counted from the end of the line
+  before, of a talk or of a cutscene).
+- **Nothing is lost by going fast or another way.** A place counts once the host was in it on one of the line's steps, also while
+  something else was said or played. A line that cannot be said now (speaker too far, no ride, a flag) holds nobody up and keeps its
+  turn until `ToStep` is over. So give a line that only makes sense at its place a tight `ToStep`, and one that needs the line before it
+  `Follows`.
+- None is said twice in an attempt, also after a failure.
 - The speaker must stand within `HearM` (25 m) of the host. `StoryScene.You` and an empty speaker are always heard.
 - On the client it is a caption that closes by itself (`StoryDialogue.Overhears`). A talk, a choice, a cutscene or a match cuts it.
   The quest tracker stays on the screen under it. Nothing is said while the player leads a talk.
@@ -39,26 +44,30 @@ Banter =
 
 `StoryPhone` rings on the invites' own card (`InviteService.OfferLocal`, kind `storycall`): the chime, the phone's buzz, F2 / Shift+F2,
 the pad's Start menu, the VR wrist menu. It waits for a free moment (no talk, cutscene or match), then rings 25 s. Answered, the line is
-spoken without a place. Declined or missed, a toast says so and the **Journal keeps the line** while that next mission waits; nothing
+spoken without a place. Declined, missed or answered when it cannot be heard (a round began, a friend's talk is on), a toast says so and the **Journal keeps the line** while that next mission waits; nothing
 is stored for it (`StoryChain.Journal` derives it). The card is this client's own: its ids start at 2^30, no server knows it, and it works
 offline, where `ClientWorld.Story` makes the invite service.
 
 ## The load and the rope
 
-- The pack is the player's own data, so the server only says how much should be there (`Lent`): topping up is safe to repeat.
+- The host's own client keeps the pack at what the running step lends (`WatchLoads`, 2 Hz, from the progress): nothing is told or owed, so a
+  quit, a crash or a match leaves nothing behind and loses nothing. A full pack says so once, and gets it when there is room.
+- What is lent is an item of its own, in `StoryRules.LentItems` (`StakeBundle`), **never an errand's cargo**: it cannot be dropped, thrown or sold.
 - The rope is read from the step on each client (`StoryService.Rope`; `Host` 0 = this player) and drawn with the party rope's `RopeNode`.
-- **No crevasse opens under a roped host** (`StoryService.Guided`, asked in `TogetherService.StepCrevasses`): the guide knows the way.
+- **No crevasse opens under a roped host** (`StoryService.Guided`, asked in `TogetherService.StepCrevasses`): the guide knows the way, unless the player left them more than 40 m behind.
   There is no catch by a cast member. A helper is not on the rope and falls as ever.
 
 ## A name not told yet
 
 `CastMember.Unknown` ("the old woman") and `KnownBy` (a flag): until this player's flag is set, `Shown(flag)` and `StoryRules.CastName`
-give the unknown name everywhere: the dialogue, objectives, calls, toasts. Anna's is `StoryCast.AnnaKnown`; no mission sets it yet.
+give the unknown name everywhere: the dialogue, objectives, calls, toasts. A step's line is `Step.LineFor(flag)`, never `Line`, where a player reads it.
+Anna's is `StoryCast.AnnaKnown`; no mission sets it yet.
 
 ## An ending that opens its mission again
 
 `Reopens` takes the mission out of the done ones and sets `StoryEnding.AgainFlag(mission)` (`<mission>.again`). Steps and the choice can
-read it through `When`, so what was answered is not asked again. A mission done again **pays nothing** (`StoryRules.RewardsOf`).
+read it through `When`, so what was answered is not asked again. A mission done again **pays nothing** (`StoryRules.RewardsOf`)
+and does not call again. Its helpers get the host's stored answer to the choice it skipped (`StoryRules.HandedOn`).
 
 ## Checks
 

@@ -71,41 +71,34 @@ public static partial class StoryPrologue
         { Marks = [new CutMark(Me, 2.1f, 0.1f), new CutMark("friend1", 3.2f, 0.4f)] },
 
         // ---- P2 --------------------------------------------------------------------------------------------------------
-        new("p2-down", CutStage.Place(Station, 340),
+        // they have just walked out to the edge and seen it; first nobody says anything
+        new("p2-down", CutStage.Place(View, 330),
         [
             new CutShot
             {
-                FadeIn = 0.6,
-                Keys = [new Key(0, Pt.Set(2.6f, 1.7f, 4.2f), Pt.Set(0.6f, 1.5f, 0), 38), new Key(8, Pt.Set(2.2f, 1.7f, 3.8f), Pt.Set(0.6f, 1.5f, 0), 38)],
-                Lines = [new CutLine("sepp", "Look back. That's Edith's roof. The open window is yours."), new CutLine("sepp", "Sixty-four, and I still hold on to the bar.") { Wait = 0.8 }],
-                Acts = [CutAct.Pose(0.3, "sepp", CutPose.Show)],
-            },
-            new CutShot
-            {
-                Seconds = 7,
-                Keys = [new Key(0, Pt.Set(1.1f, 2, 3.4f), Aletsch, 35), new Key(7, Pt.Set(1.1f, 2.2f, 2.6f), Aletsch, 35)],
-                Lines = [new CutLine("sepp", "There. That's the Aletsch.") { At = 1.6 }],
-                Acts = [CutAct.Pose(0, "sepp", CutPose.Stand), CutAct.Turn(0, "sepp", 0), CutAct.Turn(0, Me, 0), CutAct.Turn(0, "friend1", 0)],
+                Seconds = 8, FadeIn = 0.4,
+                Keys = [new Key(0, Pt.Set(1.9f, 1.9f, 4.2f), Aletsch, 40), new Key(8, Pt.Set(1.9f, 1.8f, 3.4f), Aletsch, 40)],
+                Lines = [new CutLine("sepp", "There. That's the Aletsch.") { At = 4 }],
             },
             new CutShot
             {
                 Seconds = 9,
-                Keys = [new Key(0, Pt.Set(1, 4, 8), Aletsch, 26), new Key(9, Pt.Set(1, 9, 13), Aletsch, 26)],
+                Keys = [new Key(0, Pt.Set(1, 5, 9), Aletsch, 28), new Key(9, Pt.Set(1, 10, 14), Aletsch, 28)],
                 Lines = [new CutLine("sepp", "You don't have to say anything.") { At = 5 }],
             },
             new CutShot
             {
                 Seconds = 6, FadeIn = 0.6, FadeOut = 0.8, Card = "Further down",
-                Keys = [new Key(0, new Spot(2649034, 1140196, 7), new Spot(2649010, 1140262, 0), 32), new Key(6, new Spot(2649034, 1140196, 9), new Spot(2649005, 1140278, 0), 32)],
+                Keys = [new Key(0, Pt.Set(74, 9, -276), Pt.Set(71, 0, -296), 32), new Key(6, Pt.Set(74, 11, -276), Pt.Set(71, 0, -306), 32)],
                 Acts =
                 [
-                    CutAct.Put(0, "sepp", 0, -140, 0), CutAct.Put(0, Me, 1.2f, -137, 0), CutAct.Put(0, "friend1", -1, -135, 0),
-                    CutAct.Walk(0.05, "sepp", 0, -150), CutAct.Walk(0.05, Me, 1.2f, -147), CutAct.Walk(0.05, "friend1", -1, -145),
+                    CutAct.Put(0, "sepp", 71, -295, 0), CutAct.Put(0, Me, 72.2f, -292, 0), CutAct.Put(0, "friend1", 70, -290, 0),
+                    CutAct.Walk(0.05, "sepp", 71, -305), CutAct.Walk(0.05, Me, 72.2f, -302), CutAct.Walk(0.05, "friend1", 70, -300),
                 ],
             },
         ])
         {
-            Marks = [new CutMark("sepp", 0, 0, 170), new CutMark(Me, 1.5f, 0.3f, 180), new CutMark("friend1", 2.7f, 0, 190)],
+            Marks = [new CutMark("sepp", 0, 0), new CutMark(Me, 1.4f, 0.4f), new CutMark("friend1", 2.6f, 0.9f)],
             EndsAt = WayDown, EndsHeading = 344,
         },
 

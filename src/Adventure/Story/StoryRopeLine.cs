@@ -19,14 +19,20 @@ public sealed partial class StoryRopeLine(Func<FootPlayer?> me, Func<long, FootP
 
     public override void _Process(double delta)
     {
-        if (StoryService.Instance?.Rope is not { } r || StoryActors.Instance?.Undirected(r.Cast) is not { Visible: true } guide
-            || (r.Host == 0 ? me() : body(r.Host)) is not { Visible: true } host)
+        if (StoryService.Instance?.Rope is not { } r || Ends(r.Host, r.Cast) is not ({ Visible: true } host, { Visible: true } guide))
         {
             if (_rope is { Visible: true }) _rope.Visible = false;
             return;
         }
         if (_rope == null) AddChild(_rope = new RopeNode { Name = "Rope" });
+        if (r.Host == 0) StoryService.Instance!.GuideAway = host.GlobalPosition.DistanceTo(guide.GlobalPosition);
         var up = Vector3.Up * TogetherService.HarnessHeight;
         _rope.Place(host.GlobalPosition + up, guide.GlobalPosition + up, LinkBook.RopeLength);
     }
+
+    /// <summary>The host's body and the guide's; in a cutscene the figures that stand for them there, the host the first of the players.</summary>
+    private (Node3D?, Node3D?) Ends(long host, string cast) =>
+        StoryCutscenePlayer.Instance is { Now: StoryCutscenePlayer.Phase.Playing } film
+            ? (film.On(StoryCutscene.You), film.On(cast))
+            : (host == 0 ? me() : body(host), StoryActors.Instance?.Undirected(cast));
 }

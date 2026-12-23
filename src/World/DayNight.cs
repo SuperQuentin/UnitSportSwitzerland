@@ -485,11 +485,17 @@ public partial class DayNight : Node
     {
         var sky = Instance is { Night: > 0.02f } d ? d : null;
         double hour = sky?.Hour ?? 0;
-        sky?.Stand(PictureHour);
-        RenderingServer.GlobalShaderParameterSet(GSnow, 0f);
-        RenderingServer.ForceDraw(swapBuffers: false);
-        if (sky != null) sky.Stand(hour);   // its snow with it
-        else RenderingServer.GlobalShaderParameterSet(GSnow, OccasionSnow);
+        try
+        {
+            sky?.Stand(PictureHour);
+            RenderingServer.GlobalShaderParameterSet(GSnow, 0f);
+            RenderingServer.ForceDraw(swapBuffers: false);
+        }
+        finally
+        {
+            if (sky != null) sky.Stand(hour);   // its snow with it
+            else RenderingServer.GlobalShaderParameterSet(GSnow, OccasionSnow);
+        }
     }
 
     /// <summary>The whole light of an hour at once, the sun's node with it (a moved node reaches the renderer only at the frame's end).</summary>
