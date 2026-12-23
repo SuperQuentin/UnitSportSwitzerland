@@ -106,7 +106,7 @@ public partial class AirfieldStanding : Node3D
             var mesh = new ArrayMesh();
             mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
             var pool = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/street_light_pool.gdshader") };
-            pool.SetShaderParameter("strength", 0.34f);
+            pool.SetShaderParameter("strength", 0.27f);
             mesh.SurfaceSetMaterial(0, pool);
             Show(mesh, Transform3D.Identity, 6000).Name = "Pools";
             yield return true;
@@ -220,7 +220,7 @@ public partial class AirfieldStanding : Node3D
             var (mast, height) = _made.Masts[_nearest[i]];
             s.Visible = true;
             s.Transform = mast * new Transform3D(new Basis(Vector3.Right, -0.85f), new(0, height, -0.5f));
-            s.LightEnergy = 2.2f * night * Mathf.Clamp((RealFrom - _distance[i]) / (RealFrom - RealFull), 0, 1);
+            s.LightEnergy = 7f * night * Mathf.Clamp((RealFrom - _distance[i]) / (RealFrom - RealFull), 0, 1);
         }
         for (int i = found; i < _spots.Count; i++) _spots[i].Visible = false;
     }

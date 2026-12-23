@@ -58,7 +58,7 @@ public static class AirfieldModels
             if (p.Look == SignLook.Location)
             {
                 // its yellow line round
-                float o = 0.06f, t = 0.035f;
+                float o = 0.06f, t = 0.05f;
                 foreach (var (x0, x1, y0, y1) in new[] { (o, w - o, o, o + t), (o, w - o, height - o - t, height - o), (o, o + t, o + t, height - o - t), (w - o - t, w - o, o + t, height - o - t) })
                     b.Quad(new(left - x0, SignFoot + y0, -0.024f), new(left - x1, SignFoot + y0, -0.024f), new(left - x1, SignFoot + y1, -0.024f), new(left - x0, SignFoot + y1, -0.024f), text);
             }

@@ -76,6 +76,7 @@ public partial class AirfieldLook : Node3D, IOriginContainer, IOriginShiftAware
             if (_ground == null) { _came.Enqueue(Heard.ToArray()); return; }
         }
         Instance = this;
+        AirportSites.Came += Learn;   // a client's come from its server, maybe long after
         var source = _ground.Content;
         var sites = await Task.Run(() => AirportSites.LoadAsync(source));
         if (Instance == this) Learn(sites);
@@ -89,6 +90,7 @@ public partial class AirfieldLook : Node3D, IOriginContainer, IOriginShiftAware
             if (Instance == this) Heard.Clear();
         }
         if (Instance != this) return;
+        AirportSites.Came -= Learn;
         Instance = null;
         Plans.Clear();
     }

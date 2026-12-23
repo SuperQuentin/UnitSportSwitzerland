@@ -747,14 +747,18 @@ public partial class ClientWorld : Node3D, IOriginContainer
         // jetskis and speedboats along the harbour jetties (#383): likewise
         // A320s with airstairs, the AN-124 and the freighter at the airports' stands (#422), put back a while after they are taken
         if (Systems.On(Systems.Airports)) AddChild(new World.AirportStands(Ground!));
-        // the airfields' paint, lights and signs (#2607), round the camera, this player and the bots this copy runs
-        if (Systems.On(Systems.Airports) && _earth is { } airfieldEarth)
-            AddChild(new Airports.Airfield.AirfieldLook(Ground!, origin, airfieldEarth.Leaves.HeightsOf, eyes =>
+        // the airports, round the camera, this player and the bots this copy runs: their terminals (#2579), and the airfields' paint, lights and signs (#2607)
+        if (Systems.On(Systems.Airports) && _earth is { } airportEarth)
+        {
+            void Eyes(List<Vector3> eyes)
             {
                 if (GetViewport()?.GetCamera3D() is { } camera) eyes.Add(camera.GlobalPosition);
                 if (LocalPlayer is { } me && IsInstanceValid(me)) eyes.Add(me.GlobalPosition);
                 if (Bots.BotDirector.Instance is { } bots) foreach (var b in bots.All) eyes.Add(b.Body.GlobalPosition);
-            }, solidOnly: false));
+            }
+            AddChild(new Airports.Terminal.AirportTerminals(Ground!, origin, Eyes, solidOnly: false, changed: airportEarth.Redress));
+            AddChild(new Airports.Airfield.AirfieldLook(Ground!, origin, airportEarth.Leaves.HeightsOf, Eyes, solidOnly: false));
+        }
         // the Moon colonies' airlocks online: the server owns their cycles (#2000), at World/ColonyDoors on every peer
         AddChild(new World.Moon.ColonyDoors());
         if (World.EggProbe.Mode() is { } eggMode) AddChild(new World.EggProbe(eggMode, () => LocalPlayer, _chunks, origin));
@@ -1362,6 +1366,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         if (Player.AirstairsCheck.Requested) AddChild(new Player.AirstairsCheck(() => LocalPlayer));
         if (World.AirportCheck.Requested) AddChild(new World.AirportCheck(() => LocalPlayer));
         if (Airports.Airfield.AirfieldCheck.Requested) AddChild(new Airports.Airfield.AirfieldCheck(() => LocalPlayer, () => Ground));
+        if (World.AirportSitesCheck.Requested) AddChild(new World.AirportSitesCheck());   // #2580
 
         // The inventory is this machine's, not the player node's: it outlives a respawn or a
         // reconnect, and the player it acts on is resolved per frame like the picker's. One save per
@@ -1516,6 +1521,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         if (Airports.Flights.FlightsNetProbe.Role != null) AddChild(new Airports.Flights.FlightsNetProbe(items));
         if (World.LocalTimeNetProbe.Role != null) AddChild(new World.LocalTimeNetProbe(items));   // #1801
         if (World.Ropeways.LiftNetProbe.Role != null) AddChild(new World.Ropeways.LiftNetProbe(items));
+        if (Airports.Terminal.TerminalNetProbe.Role != null) AddChild(new Airports.Terminal.TerminalNetProbe(items));
         if (SpeedNetProbe.Role != null) AddChild(new SpeedNetProbe(items));
         if (AutoUpdateNetProbe.Role != null) AddChild(new AutoUpdateNetProbe(items));
         if (Net.SleeperProbe.Role != null) AddChild(new Net.SleeperProbe(items));

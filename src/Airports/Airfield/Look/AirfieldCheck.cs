@@ -99,15 +99,16 @@ public partial class AirfieldCheck(Func<Player.FootPlayer?> player, Func<IWorldG
         Expect(await Until(Hit, 5), $"a floodlight's mast ({height:F0} m) is solid");
 
         // ---- a stop bar switched by its node ----
-        Expect(plan.StopBars.Count > 0, $"{plan.StopBars.Count} stop bars");
+        // the fixture's runway is not one for low visibility, so it has none by rule: the switch alone there
+        field.SetStopBar(3, false);
+        bool wentOut = !field.StopBarLit(3) && field.StopBarLit(2);
+        field.SetStopBar(3, true);
+        Expect(wentOut && field.StopBarLit(3), $"a stop bar out and lit again ({plan.StopBars.Count} here)");
         if (plan.StopBars.Count > 0)
         {
-            string code = made.Site.Code;
-            int node = plan.StopBars[0].Node;
-            AirfieldLook.Instance!.SetStopBar(code, node, false);
-            bool wentOut = !field.StopBarLit(0);
-            AirfieldLook.Instance.SetStopBar(code, node, true);
-            Expect(wentOut && field.StopBarLit(0), $"the stop bar at node {node} out, and lit again");
+            AirfieldLook.Instance!.SetStopBar(made.Site.Code, plan.StopBars[0].Node, false);
+            Expect(!field.StopBarLit(0), $"the stop bar at node {plan.StopBars[0].Node} out, by its node");
+            AirfieldLook.Instance.SetStopBar(made.Site.Code, plan.StopBars[0].Node, true);
         }
 
         // ---- the wind ----

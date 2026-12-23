@@ -6,7 +6,7 @@
 //             with another colour behind
 //   UV2.y     2: the angle it turns white at, degrees; 3: its place in the run, 0..1; 4: 0 or 1; 5: the bar's number; 7: the back colour's number
 shader_type spatial;
-render_mode unshaded, blend_add, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled, skip_vertex_transform;
+render_mode unshaded, blend_premul_alpha, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled, skip_vertex_transform;
 
 #include "res://shaders/common/curvature.gdshaderinc"
 
@@ -90,5 +90,8 @@ void vertex() {
 void fragment() {
 	float a = clamp(1.0 - length(corner), 0.0, 1.0);
 	// a hard bright heart in a soft ring
-	ALBEDO = light * (a * a * 0.9 + smoothstep(0.55, 0.8, a) * 1.6);
+	float heart = smoothstep(0.55, 0.8, a);
+	ALBEDO = light * (a * a * 0.9 + heart * 1.6);
+	// the heart hides what is behind it, or a red light on a sunlit meadow turns orange; the ring only adds
+	ALPHA = heart * clamp(max(light.r, max(light.g, light.b)), 0.0, 1.0);
 }

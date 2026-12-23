@@ -46,6 +46,7 @@ public partial class AirportDebug : Node3D, IOriginShiftAware
     private readonly List<(Vector3 At, string Text, Color Colour)> _names = new();
     private IReadOnlyList<AirportSite>? _sites;
     private bool _on, _dirty, _loading;
+    private volatile bool _came;
     private Vector3 _builtAt;
     private int _builtVersion;
     private double _poll, _sinceBuilt;
@@ -74,6 +75,16 @@ public partial class AirportDebug : Node3D, IOriginShiftAware
     /// <summary>What is drawn now: airports, vertices, labels (for checks).</summary>
     public (int Sites, int Vertices, int Labels) Drawn { get; private set; }
 
+    /// <summary>The networks it has read, near or not (for checks).</summary>
+    public IReadOnlyList<AirportSite> Known => _sites ?? [];
+
+    public override void _EnterTree() => AirportSites.Came += OnCame;
+
+    public override void _ExitTree() => AirportSites.Came -= OnCame;
+
+    // the server's networks came after ours were read (any thread): read again
+    private void OnCame(IReadOnlyList<AirportSite> sites) => _came = true;
+
     public override void _Ready()
     {
         AddChild(_mesh);
@@ -92,6 +103,7 @@ public partial class AirportDebug : Node3D, IOriginShiftAware
     {
         if (!_on || (_poll -= delta) > 0) return;
         _poll = PollSeconds;
+        if (_came && !_loading) _sites = null;
         if (_sites == null)
         {
             if (!_loading) Load();
@@ -109,8 +121,10 @@ public partial class AirportDebug : Node3D, IOriginShiftAware
     private async void Load()
     {
         _loading = true;
+        _came = false;
         var sites = await AirportSites.LoadAsync(_ground.Content);
         if (!IsInstanceValid(this)) return;
+        _loading = false;
         _sites = sites;
         _dirty = _on;
         GD.Print($"[airports] debug view: {sites.Count} networks ({string.Join(", ", sites.Select(s => s.Code))})");

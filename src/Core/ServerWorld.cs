@@ -219,14 +219,13 @@ public partial class ServerWorld : Node3D, IOriginContainer
                 return (c, c.Ground);
             },
             MakeExtras = (terrain, frame) => terrain is ChunkManager c ? new World.TreeColliders(c, frame)
-                // the airfields' masts and buildings (#2607), solid round the region's bots
-                : Systems.On(Systems.Airports) && terrain is Terrain.Earth.EarthWorld e ? new Airports.Airfield.AirfieldLook(null, frame, e.Leaves.HeightsOf, BotsIn(frame), solidOnly: true) : null,
+                // the airports (#2579, #2607), solid round the region's bots
+                : Systems.On(Systems.Airports) ? AirportSolids(null, terrain as Terrain.Earth.EarthWorld, frame) : null,
             // a region on another body (#1852, under --frame earth): collision generated from that body's heights
             MakeBodyGround = _earth != null ? World.Bodies.ServerBodies.Ground : null,
         });
-        // the airfields' masts, towers and fire stations (#2607), solid round this world's bots: players' proxies touch nothing here
-        if (Systems.On(Systems.Airports) && _earth is { } airfieldEarth)
-            AddChild(new Airports.Airfield.AirfieldLook(Ground, origin, airfieldEarth.Leaves.HeightsOf, BotsIn(origin), solidOnly: true));
+        // the airports, solid round this world's bots: players' proxies touch nothing here
+        if (Systems.On(Systems.Airports) && _earth is { } airportEarth) AddChild(AirportSolids(Ground, airportEarth, origin));
         // the server's traffic round its regions' players and bots (#2062 P2; opt-in until it is sent, P3): on leaves only
         // without --servertraffic, rules only: the junctions' rules round its bots at the wheel, nothing sent (#2248)
         if (_earth is { } trafficEarth)
@@ -681,6 +680,16 @@ public partial class ServerWorld : Node3D, IOriginContainer
             _streamer.LandingsOverride = System.Text.Encoding.UTF8.GetBytes(landings.ToJson());
         // the other regions' places with the chunk folder's (#2236)
         _streamer.PlacesOverride = _placesOverride;
+        // the airports' networks of every region here (#2580): the terminals its bots walk through
+        var siteSource = Ground?.Content;
+        _streamer.AirportSites = Task.Run(async () =>
+        {
+            var sites = await World.AirportSites.LoadAsync(siteSource);
+            if (sites.Count == 0) return null;
+            byte[] pack = Terrain.Format.Airports.AirportSitePack.ToBytes(sites);
+            GD.Print($"[airports] {sites.Count} networks for the clients, {pack.Length / 1024} KB");
+            return (byte[]?)pack;
+        });
         if (ParseStreamBandwidth() is { } megabytesPerSecond)
         {
             _streamer.BytesPerSecondPerPeer = (int)(megabytesPerSecond * 1024 * 1024);
@@ -1006,7 +1015,17 @@ public partial class ServerWorld : Node3D, IOriginContainer
         return interest;
     }
 
-    /// <summary>Adds where the bots of one of this server's frames are, in that frame (#2607: what an airfield is solid round).</summary>
+    /// <summary>What a bot can walk into at an airport: the terminals (#2579), the airfield's masts, towers and fire stations (#2607).</summary>
+    private Node AirportSolids(IWorldGround? ground, Terrain.Earth.EarthWorld? earth, WorldOrigin frame)
+    {
+        // a plain node: what stands under it keeps its place in the world when the origin moves
+        var all = new Node { Name = "AirportSolids" };
+        all.AddChild(new Airports.Terminal.AirportTerminals(ground, frame, BotsIn(frame), solidOnly: true, changed: earth != null ? earth.Redress : null));
+        if (earth != null) all.AddChild(new Airports.Airfield.AirfieldLook(ground, frame, earth.Leaves.HeightsOf, BotsIn(frame), solidOnly: true));
+        return all;
+    }
+
+    /// <summary>Adds where the bots of one of this server's frames are, in that frame (#2579, #2607: what an airport is solid round).</summary>
     private Action<List<Vector3>> BotsIn(WorldOrigin frame) => eyes =>
     {
         if (Bots.BotDirector.Instance is not { } bots) return;

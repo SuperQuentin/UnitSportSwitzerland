@@ -101,6 +101,7 @@ public partial class Herds : Node3D, IOriginContainer
 
     public override void _ExitTree()
     {
+        World.AirportSites.Came -= OnAirportsCame;
         FarmField.TileReady -= OnTileReady;
         FarmField.TileNoFields -= OnTileNoFields;
         FarmField.TileGone -= OnTileGone;
@@ -114,12 +115,16 @@ public partial class Herds : Node3D, IOriginContainer
         if (FarmField.Instance is { } farm)
             foreach (var tile in farm.LoadedData) OnTileReady(tile);
         if (!_dedicated) ReadyDraw();
+        World.AirportSites.Came += OnAirportsCame;
         LoadAirfields();
     }
 
     // ---- no herd inside an aerodrome's fence (#2607) ---------------------------------------------
 
     private List<(AirportSite Site, EnuFrame Frame)> _airfields = [];
+
+    /// <summary>A client's networks come from its server, maybe after its herds; raised on any thread.</summary>
+    private void OnAirportsCame(IReadOnlyList<AirportSite> sites) => Callable.From(LoadAirfields).CallDeferred();
 
     private async void LoadAirfields()
     {

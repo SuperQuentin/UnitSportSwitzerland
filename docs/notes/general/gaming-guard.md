@@ -25,7 +25,7 @@ a crash. After a change to the script: `stop`, then `install`. Files are in `~/.
 
 | Level | When | What |
 |---|---|---|
-| idle | no game | nothing; only under 1 GB free for 3 s is the largest project Godot stopped |
+| idle | no game | .NET builds run at below-normal priority, level with the Godot runs, so the person's own programs go first (`off` leaves new ones alone); only under 1 GB free for 3 s is the largest project Godot stopped |
 | game | a game runs | **one worktree at a time** (the longest going), **3 Godots at most** (a server and two clients), the others stopped; all project processes together capped at **6 GB**, at idle priority |
 | tight | under 5 GB free | nothing new starts; Godots stopped one by one, largest first; compiler cache stopped. Ends 2 GB above, after 30 s |
 | critical | under 3 GB free | every Godot stopped, tools over 300 MB (terrain, builds) **paused** and moved out of RAM; they go on when the game ends |
