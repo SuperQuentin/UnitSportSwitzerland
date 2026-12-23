@@ -382,7 +382,9 @@ public sealed class AccessRoutes
             if (road.Tunnel || road.Bridge) { _why.Add("a bridge or tunnel"); continue; }
             var (p, heading) = AccessWalks.Along(e.Line, e.Length - rest);
             bool drawn = e.Line[0] == road.Line[0];
-            double off = road.Width / 2 + (drawn ? road.WalkRight : road.WalkLeft) + (Fast(road.Class) ? 2.2 : 0.9);
+            // over a sidewalk rather than behind it: the houses there stand up to its edge, and one would hide the board from the lane
+            double walk = drawn ? road.WalkRight : road.WalkLeft;
+            double off = road.Width / 2 + (Fast(road.Class) ? walk + 2.2 : walk > 0 ? Math.Min(walk + 0.9, 1.5) : 0.9);
             var foot = p + SitePoint.Dir(heading + 90) * off;
             if (Signs.Any(s => s.At.DistanceTo(foot) < 12) || keepClear.Any(k => k.DistanceTo(foot) < (Fast(road.Class) ? 45 : 9))) { _why.Add("another sign or post"); continue; }
             // never on another road beside it

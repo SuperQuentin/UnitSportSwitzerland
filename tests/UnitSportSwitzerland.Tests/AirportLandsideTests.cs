@@ -179,4 +179,18 @@ public class AirportLandsideTests
         var parks = LandsidePlan.PlacesOf(site, site.Terminals[0]).Where(p => p.Kind == AccessPlaceKind.CarPark).ToList();
         Assert.Equal(["P1", "P2", "P51"], parks.Select(p => p.Label).Order(StringComparer.Ordinal));
     }
+
+    [Fact]
+    public void Nothing_is_parked_on_a_marked_way_nor_a_yards_lorry_before_the_terminal()
+    {
+        List<SitePoint> terminal = [new(0, 0), new(100, 0), new(100, 40), new(0, 40)];
+        var ground = new ClearGround(terminal, [[new(50, 0), new(50, -200)]]);
+        // a lorry before the doors, one further off, one whose trailer alone reaches over the way
+        Assert.True(ground.Blocks(new(20, -20), new(20, -10), 1.3, yard: true));
+        Assert.False(ground.Blocks(new(20, -60), new(20, -45), 1.3, yard: true));
+        Assert.True(ground.Blocks(new(52, -60), new(70, -60), 1.3, yard: true));
+        // a car in its bay beside the way and at the terminal stays, one across the way goes
+        Assert.False(ground.Blocks(new(53, -12), new(57, -12), 0.9, yard: false));
+        Assert.True(ground.Blocks(new(48, -12), new(52, -12), 0.9, yard: false));
+    }
 }

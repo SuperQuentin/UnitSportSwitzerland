@@ -73,3 +73,14 @@ works it out from the same data, nothing is sent, and no rule names an airport.
   car park into the hall.
 - `tools/landsidenetcheck.sh`: the same online, seen by a second client, with one of the server's bots; the ways must be the same on all three.
 - Pictures: `--landside look --landsideshots DIR` in a window: each post as one comes up to it, the crossing, the kerb, from above.
+
+## Reading the roads, parked vehicles, what the driver sees
+
+- **Road signs read a leaf's roads alone** (`EarthLeaves.RoadsOf`, as the traffic does), never through the chunk source, which
+  decodes everything a leaf holds and generates the ones past the region's edge: London's 109 leaves are half a second instead of
+  minutes. A leaf of the fill counts only once the view has made it.
+- **Nothing is parked in the way** (`ClearGround`): `DormantVehicles` leaves out any vehicle on a marked way, and a goods yard's
+  within 30 m of a terminal. The data's building of a terminal can read as a warehouse, with a lorry park before its doors
+  (London). Terminals and ways become known after the first fleets: `KeepClear` works the fleets in the way out again.
+- **On a street with a sidewalk the airport's sign stands over it, near the kerb**, not behind it: houses stand up to its edge there.
+- A kerb's plate (taxi, drop-off) hangs over the fingerposts' height, so that none covers it.

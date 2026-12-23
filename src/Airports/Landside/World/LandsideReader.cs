@@ -77,7 +77,8 @@ public static class LandsideReader
     private const double Step = 200;
 
     /// <summary>The roads of the leaves within some metres of a point, for the road signs: with their junctions, and where signs and poles stand.</summary>
-    public static async Task<(List<AccessRoad> Roads, List<AccessJunction> Junctions, List<SitePoint> Posts)> ReadRoadsAsync(AirportSite site, SitePoint round, double radius, IChunkSource source, HashSet<CubeKey> read)
+    /// <param name="roadsOf">A leaf's roads alone (<see cref="EarthLeaves.RoadsOf"/>): with all else a leaf holds, London's took minutes.</param>
+    public static (List<AccessRoad> Roads, List<AccessJunction> Junctions, List<SitePoint> Posts) ReadRoads(AirportSite site, SitePoint round, double radius, Func<CubeKey, RoadTile?> roadsOf, HashSet<CubeKey> read)
     {
         var (roads, junctions, posts) = (new List<AccessRoad>(), new List<AccessJunction>(), new List<SitePoint>());
         int n = (int)Math.Ceiling(radius / Step);
@@ -86,16 +87,16 @@ public static class LandsideReader
             {
                 if (i * i + j * j > n * n) continue;
                 var g = site.ToGeo(round + new SitePoint(i * Step, j * Step));
-                await ReadLeafAsync(site, LeafFrames.LeafAt(g.Lat, g.Lon), source, read, roads, junctions, posts);
+                ReadLeaf(site, LeafFrames.LeafAt(g.Lat, g.Lon), roadsOf, read, roads, junctions, posts);
             }
         return (roads, junctions, posts);
     }
 
     /// <summary>
     /// The leaves the large roads run on into, out to some metres from a point: a motorway is found by the road that leads to it. All
-    /// leaves out there would be hundreds, and where the region ends each is generated only to be asked (minutes, at London).
+    /// leaves out there would be hundreds.
     /// </summary>
-    public static async Task<(List<AccessRoad> Roads, List<AccessJunction> Junctions, List<SitePoint> Posts)> FollowAsync(AirportSite site, SitePoint round, double radius, IChunkSource source, HashSet<CubeKey> read, IReadOnlyList<AccessRoad> known)
+    public static (List<AccessRoad> Roads, List<AccessJunction> Junctions, List<SitePoint> Posts) Follow(AirportSite site, SitePoint round, double radius, Func<CubeKey, RoadTile?> roadsOf, HashSet<CubeKey> read, IReadOnlyList<AccessRoad> known)
     {
         var (roads, junctions, posts) = (new List<AccessRoad>(), new List<AccessJunction>(), new List<SitePoint>());
         var ends = new Queue<SitePoint>(known.Where(r => AccessRoutes.Large(r.Class)).SelectMany(Past));
@@ -104,7 +105,7 @@ public static class LandsideReader
             if (end.DistanceTo(round) > radius) continue;
             var g = site.ToGeo(end);
             int had = roads.Count;
-            await ReadLeafAsync(site, LeafFrames.LeafAt(g.Lat, g.Lon), source, read, roads, junctions, posts);
+            ReadLeaf(site, LeafFrames.LeafAt(g.Lat, g.Lon), roadsOf, read, roads, junctions, posts);
             for (int i = had; i < roads.Count; i++)
                 if (AccessRoutes.Large(roads[i].Class)) foreach (var p in Past(roads[i])) ends.Enqueue(p);
         }
@@ -114,13 +115,13 @@ public static class LandsideReader
         static IEnumerable<SitePoint> Past(AccessRoad r) => [r.Line[0] + SitePoint.Dir(r.Line[1].HeadingTo(r.Line[0])) * 30, r.Line[^1] + SitePoint.Dir(r.Line[^2].HeadingTo(r.Line[^1])) * 30];
     }
 
-    private static async Task ReadLeafAsync(AirportSite site, CubeKey key, IChunkSource source, HashSet<CubeKey> read, List<AccessRoad> roads, List<AccessJunction> junctions, List<SitePoint> posts)
+    private static void ReadLeaf(AirportSite site, CubeKey key, Func<CubeKey, RoadTile?> roadsOf, HashSet<CubeKey> read, List<AccessRoad> roads, List<AccessJunction> junctions, List<SitePoint> posts)
     {
         if (!read.Add(key)) return;
         var plane = site.Frame();
-        var id = LeafStandIn.Id(key);
-        if (await source.LoadRoadsAsync(id) is not { } tile) return;
-        SitePoint P(double x, double y, double z) { var (e, _, s) = plane.ToLocal(GlobalPos.OfTile(id, x, y, z).Ecef); return new(Math.Round(e, 2), Math.Round(-s, 2)); }
+        if (roadsOf(key) is not { } tile) return;
+        var anchor = key.Anchor;
+        SitePoint P(double x, double y, double z) { var (e, _, s) = plane.ToLocal(anchor.ToEcef(x, y, z)); return new(Math.Round(e, 2), Math.Round(-s, 2)); }
         foreach (var s in tile.Segments)
         {
             if (s.Class > RoadClass.Square || s.Class is RoadClass.Track or RoadClass.Path || (s.Attributes.Flags & RoadAttrFlags.BusOnly) != 0) continue;

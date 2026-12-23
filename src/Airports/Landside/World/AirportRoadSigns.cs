@@ -27,16 +27,17 @@ public partial class AirportRoadSigns : Node3D, IOriginContainer
 
     private readonly IWorldGround _ground;
     private readonly WorldOrigin _origin;
+    private readonly Func<CubeKey, RoadTile?> _roadsOf;
     private readonly Dictionary<AirportSite, Task<List<Standing>>> _sites = [];
     private double _wait;
 
-    public AirportRoadSigns(IWorldGround ground, WorldOrigin origin)
+    public AirportRoadSigns(IWorldGround ground, WorldOrigin origin, Func<CubeKey, RoadTile?> roadsOf)
     {
         Name = "RoadSigns";
-        (_ground, _origin) = (ground, origin);
+        (_ground, _origin, _roadsOf) = (ground, origin, roadsOf);
     }
 
-    public AirportRoadSigns() : this(null!, null!) { }
+    public AirportRoadSigns() : this(null!, null!, null!) { }
 
     /// <summary>The signs of an airport and where they stand in this world: for pictures. Null while they are planned.</summary>
     public List<(RouteSign Sign, Vector3 At, Vector3 Ahead)>? Of(AirportSite site) => _sites.TryGetValue(site, out var job) && job.IsCompletedSuccessfully
@@ -48,8 +49,8 @@ public partial class AirportRoadSigns : Node3D, IOriginContainer
         _wait = 0.5;
         var eye = camera.GlobalPosition;
         foreach (var place in AirportTerminals.Known)
-            if (!_sites.ContainsKey(place.Site) && _origin.ToWorld(GlobalPos.FromEcef(place.Frame.Origin)).DistanceTo(eye) < PlanM && _ground.Content is { } source)
-                _sites[place.Site] = PlanAsync(place.Site, source);
+            if (!_sites.ContainsKey(place.Site) && _origin.ToWorld(GlobalPos.FromEcef(place.Frame.Origin)).DistanceTo(eye) < PlanM)
+                _sites[place.Site] = PlanAsync(place.Site, _roadsOf);
         foreach (var (site, job) in _sites)
         {
             bool known = false;
@@ -93,7 +94,7 @@ public partial class AirportRoadSigns : Node3D, IOriginContainer
     }
 
     /// <summary>As <see cref="LandsideStore"/>: read on the shared pool, planned on a thread of the terminals' own.</summary>
-    private static async Task<List<Standing>> PlanAsync(AirportSite site, IChunkSource source)
+    private static async Task<List<Standing>> PlanAsync(AirportSite site, Func<CubeKey, RoadTile?> roadsOf)
     {
         try
         {
@@ -102,17 +103,18 @@ public partial class AirportRoadSigns : Node3D, IOriginContainer
             if (site.Landside.Kerbs.Where(k => k.Line.Count > 1).OrderBy(k => Math.Abs(k.Layer)).ThenByDescending(k => SiteGeometry.Length(k.Line)).FirstOrDefault() is not { } kerb) return [];
             var middle = AccessWalks.Along(kerb.Line, SiteGeometry.Length(kerb.Line) / 2).At;
             var read = new HashSet<CubeKey>();
-            var (roads, junctions, posts) = await Task.Run(() => LandsideReader.ReadRoadsAsync(site, middle, Reach, source, read)).ConfigureAwait(false);
+            var (roads, junctions, posts) = await Task.Run(() => LandsideReader.ReadRoads(site, middle, Reach, roadsOf, read)).ConfigureAwait(false);
+            long came = clock.ElapsedMilliseconds;
             var routes = await TerminalBuilding.Aside(() => new AccessRoutes(roads, junctions, kerb, posts)).ConfigureAwait(false);
             if (!routes.Signs.Any(s => s.Motorway))
             {
-                var (r, j, p) = await Task.Run(() => LandsideReader.FollowAsync(site, middle, Further, source, read, roads)).ConfigureAwait(false);
+                var (r, j, p) = await Task.Run(() => LandsideReader.Follow(site, middle, Further, roadsOf, read, roads)).ConfigureAwait(false);
                 if (r.Any(x => x.Class is RoadClass.Motorway or RoadClass.Expressway))
                     routes = await TerminalBuilding.Aside(() => new AccessRoutes([.. roads, .. r], [.. junctions, .. j], kerb, [.. posts, .. p])).ConfigureAwait(false);
             }
             var lost = Enumerable.Range(0, routes.Routes.Count).Where(i => routes.DriveBySigns(i) > 0).ToList();
             GD.Print($"[roadsigns] {site.Code}: {routes.Signs.Count} signs on {routes.Routes.Count} ways in from {read.Count} leaves ({roads.Count} roads), {routes.Signs.Count(s => s.Motorway)} on motorways, "
-                + $"{lost.Count} ways lost by the signs alone, {clock.ElapsedMilliseconds} ms");
+                + $"{lost.Count} ways lost by the signs alone, {clock.ElapsedMilliseconds} ms, the first {came} of them reading");
             foreach (string note in routes.Notes) GD.Print($"[roadsigns] {site.Code}: {note}");
             foreach (int i in lost) GD.Print($"[roadsigns] {site.Code}: lost from {routes.Routes[i][0]}, {SiteGeometry.Length(routes.Routes[i]):F0} m");
             GlobalPos At(SitePoint p) { var g = site.ToGeo(p, site.Origin.H); return GlobalPos.FromEcef(g.ToEcef()); }

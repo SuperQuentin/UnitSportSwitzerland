@@ -227,7 +227,7 @@ public static class LandsideMesh
         var root = new Node3D { Name = $"Kerb{use}" };
         var b = new Build();
         string word = look.Word(use);
-        float w = Math.Max(0.6f, word.Length * 0.115f + 0.16f), h = 0.5f, y = 2.3f + h / 2;
+        float w = Math.Max(0.6f, word.Length * 0.115f + 0.16f), h = 0.5f, y = 3f + h / 2;   // (over the fingerposts beside it)
         b.Box(new(0, (y + h / 2 - 0.5f) / 2, -0.04f), new(PoleSide, y + h / 2 + 0.5f, PoleSide), Pole);
         var (plate, ink) = use == KerbUse.Taxi ? (new Color(0.98f, 0.80f, 0.08f), new Color(0.07f, 0.07f, 0.08f)) : (new Color(0.05f, 0.28f, 0.62f), new Color(0.97f, 0.97f, 0.97f));
         b.Box(new(0, y, 0.02f), new(w, h, 0.03f), Edge);

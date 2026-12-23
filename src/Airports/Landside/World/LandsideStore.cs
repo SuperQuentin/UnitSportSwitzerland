@@ -23,11 +23,31 @@ public static class LandsideStore
     private static readonly ConcurrentDictionary<TerminalPlace, Task<LandsideReady?>> Plans = new();
     private static IChunkSource? _source;
 
+    private static int _version;
+    /// <summary>Goes up as a street side is planned: what <see cref="Clear"/> says may have changed. Any thread.</summary>
+    public static int Version => Volatile.Read(ref _version);
+
+    /// <summary>
+    /// The ground of the known terminals where nothing is parked: their fronts, and their marked ways once planned. The same on
+    /// every peer, as the terminals and the ways are. Any thread.
+    /// </summary>
+    public static List<(TerminalPlace Place, ClearGround Ground)> Clear()
+    {
+        var list = new List<(TerminalPlace, ClearGround)>();
+        foreach (var p in AirportTerminals.Known)
+        {
+            var ways = Plans.TryGetValue(p, out var job) && job.IsCompletedSuccessfully && job.Result is { } ready ? ready.Plan.Walks.Walks.Select(w => (IReadOnlyList<SitePoint>)w.Line).ToList() : [];
+            list.Add((p, new ClearGround(p.Terminal.Outline.Outer, ways)));
+        }
+        return list;
+    }
+
     /// <summary>The world's leaves, as its node comes; null as it goes.</summary>
     public static void Use(IChunkSource? source)
     {
         _source = source;
         Plans.Clear();
+        Interlocked.Increment(ref _version);
     }
 
     /// <summary>
@@ -63,7 +83,12 @@ public static class LandsideStore
     public static LandsideReady? Of(TerminalPlace place, TerminalPlan plan)
     {
         if (_source is not { } source || plan.Doors.All(d => d.Kind != DoorKind.Entrance)) return null;
-        var job = Plans.GetOrAdd(place, p => MakeAsync(p, plan, source));
+        var job = Plans.GetOrAdd(place, p =>
+        {
+            var made = MakeAsync(p, plan, source);
+            made.ContinueWith(_ => Interlocked.Increment(ref _version), TaskScheduler.Default);
+            return made;
+        });
         return job.IsCompletedSuccessfully ? job.Result : null;
     }
 

@@ -29,13 +29,15 @@ public partial class AirportLandside : Node3D, IOriginContainer, IOriginShiftAwa
     private readonly Dictionary<TerminalPlace, Street> _streets = [];
     private double _wait;
     private AirportRoadSigns? _signs;
+    private readonly Func<CubeKey, RoadTile?>? _roadsOf;
 
     public static AirportLandside? Instance { get; private set; }
 
-    public AirportLandside(IWorldGround ground, WorldOrigin origin, bool drawn)
+    /// <param name="roadsOf">A leaf's roads alone, for the road signs; null where nothing is drawn.</param>
+    public AirportLandside(IWorldGround ground, WorldOrigin origin, bool drawn, Func<CubeKey, RoadTile?>? roadsOf = null)
     {
         Name = "AirportLandside";
-        (_ground, _origin, _drawn) = (ground, origin, drawn);
+        (_ground, _origin, _drawn, _roadsOf) = (ground, origin, drawn, roadsOf);
     }
 
     public AirportLandside() : this(null!, null!, false) { }
@@ -73,7 +75,7 @@ public partial class AirportLandside : Node3D, IOriginContainer, IOriginShiftAwa
     {
         Instance = this;
         LandsideStore.Use(_ground?.Content);
-        if (_drawn && _signs == null) AddChild(_signs = new AirportRoadSigns(_ground!, _origin));
+        if (_drawn && _signs == null && _roadsOf is { } roadsOf) AddChild(_signs = new AirportRoadSigns(_ground!, _origin, roadsOf));
     }
 
     public override void _ExitTree()

@@ -217,8 +217,10 @@ public partial class LandsideNetProbe : ChatProbe
             float back = sign.On is Terrain.Format.RoadClass.Motorway or Terrain.Format.RoadClass.Expressway ? 38 : 16;
             Vector3 At(float along, float up)
             {
-                var (_, at, ahead) = AirportLandside.Instance!.RoadSigns(place.Site)![i];
-                var p = at + ahead * along + ahead.Cross(Vector3.Up).Normalized() * (along < 0 ? -3.5f : 0);
+                var (s, at, ahead) = AirportLandside.Instance!.RoadSigns(place.Site)![i];
+                // (the driver, a little right of the middle of the road)
+                float left = (float)s.At.DistanceTo(s.OnRoad) - 1.6f;
+                var p = at + ahead * along + ahead.Cross(Vector3.Up).Normalized() * (along < 0 ? -left : 0);
                 return p with { Y = (Me?.Terrain is { } t && t.TryGetHeight(p, out float y) ? y : p.Y) + up };
             }
             Me!.DebugLaunch(At(-back - 8, 1), Vector3.Zero);
