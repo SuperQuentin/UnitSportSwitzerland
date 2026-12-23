@@ -65,6 +65,7 @@ public partial class AirTraffic : Node
     {
         if (Instance == this) Instance = null;
         _stop.Cancel();
+        Avatar.A320Models.Clear();
         if (VehicleManager.Instance is { } v) v.ChildEnteredTree -= OnVehicle;
     }
 
@@ -96,6 +97,7 @@ public partial class AirTraffic : Node
         internal float Slope;
         internal bool Sloped;
         internal AnimatableBody3D? Solid;
+        internal Transform3D? SolidAt;
         /// <summary>Taken off this peer's list.</summary>
         internal bool Gone;
         internal string? BodyName;
@@ -229,9 +231,10 @@ public partial class AirTraffic : Node
             manager.ChildEnteredTree += OnVehicle;
             foreach (var n in manager.GetChildren()) OnVehicle(n);
         }
-        long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+        long t0 = Begin();
         double now = Clock;
         if (Decides) Decide(now, delta);
+        long t1 = System.Diagnostics.Stopwatch.GetTimestamp();
         // the aircraft one can walk into, before whoever walks in them
         if (_ground.Origin is { } origin)
             foreach (var f in _fields)
@@ -256,7 +259,10 @@ public partial class AirTraffic : Node
                     c.Body.RailMove(at, attitude, origin.WorldOfEnu(at, new Vector3(s.Vx, s.Vz, -s.Vy)), Parts(s));
                 }
             }
+        Took("moving them", t1);
+        t1 = System.Diagnostics.Stopwatch.GetTimestamp();
         Hear(now, delta);
+        Took("their sound", t1);
         if (_server) ServerStats.Ran("air traffic", t0);
         Cost(ref _physicsMs, t0);
     }
@@ -273,7 +279,48 @@ public partial class AirTraffic : Node
     private double _physicsMs, _drawMs;
     /// <summary>Main thread, ms a frame, averaged over the last second or so: the moving and the drawing.</summary>
     public (double Physics, double Draw) Ms => (_physicsMs, _drawMs);
-    private static void Cost(ref double ms, long t0) => ms += (System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds - ms) * 0.02;
+    /// <summary>All of it so far, ms, and what took longer than a millisecond at once since somebody last emptied it: for the measuring.</summary>
+    internal double SpentMs { get; private set; }
+    /// <summary>The main thread's own work in it, ms, where a check gives its clock (<see cref="CpuNow"/>): without what the machine gave to others.</summary>
+    internal double WorkedMs { get; private set; }
+    internal static Func<double>? CpuNow { get; set; }
+    private double _cpu0;
+    private long Begin()
+    {
+        _cpu0 = CpuNow?.Invoke() ?? 0;
+        return System.Diagnostics.Stopwatch.GetTimestamp();
+    }
+    internal string Longest { get; set; } = "";
+    private void Cost(ref double ms, long t0)
+    {
+        double took = System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
+        SpentMs += took;
+        if (CpuNow is { } cpu) WorkedMs += cpu() - _cpu0;
+        ms += (took - ms) * 0.02;
+    }
+    private void Took(string what, long t0)
+    {
+        if (System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds is > 1 and var took && Longest.Length < 200) Longest += FormattableString.Invariant($"{what} {took:0.0} ms; ");
+    }
+
+    /// <summary>
+    /// What the first aircraft to walk into, and its stairs, need measured and meshed once: done while the world loads, not in the
+    /// frame somebody walks up to them (#2645).
+    /// </summary>
+    private void Warm()
+    {
+        if (Headless || _fields.Count == 0 || _ground.Origin is not { } origin || Airliner.For(RideKind.A320) is not { } jet) return;
+        _ = jet.ParkedBox;
+        Avatar.A320Models.Ready(AirTrafficLivery.Of(""));
+        var plane = new VehicleState(RideKind.A320, _fields[0].At, 0f, Vector3.Zero, jet.MaxHealth, EngineOn: false, Wrecked: false, Throttle: 0f, SpawnedAt: 0);
+        if (AirstairsDock.DockedTo(plane, AirstairsDock.A320Doors[0]) is not { } docked) return;
+        var stairs = VehicleBody.Create(docked, null, origin);
+        _ = stairs.Ride.ParkedBox;
+        var visual = stairs.Ride.BuildParkedVisual(1);
+        Hurtbox.Fit(visual, VehicleBody.AlikeOf(stairs.Ride));
+        visual.Free();
+        stairs.Free();
+    }
 
     // ---- the wire ---------------------------------------------------------------------------------------
 
@@ -299,6 +346,7 @@ public partial class AirTraffic : Node
         _fields.Clear();
         foreach (var w in all) Add(w);
         _ready = true;
+        Warm();
         GD.Print($"[airtraffic] the server's airports: {string.Join(' ', _fields.Select(f => $"{f.Code} {f.Wire.Facilities.Stands.Length}"))}");
     }
 

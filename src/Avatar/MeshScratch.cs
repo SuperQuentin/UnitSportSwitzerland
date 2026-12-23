@@ -871,6 +871,7 @@ public sealed class MeshScratch
             var v = vertices[i] - pivot;
             facing[i] = new Vector3(-v.X, v.Y, -v.Z);
         }
+        MeshBounds.Meshed(mesh, facing);
 
         using var arrays = new Godot.Collections.Array();
         arrays.Resize((int)Mesh.ArrayType.Max);

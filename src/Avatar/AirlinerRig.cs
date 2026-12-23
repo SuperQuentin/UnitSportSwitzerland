@@ -8,7 +8,7 @@ namespace UnitSport.Avatar;
 /// parked one where they are going (lever positions from the replicated pose); the rig moves them at
 /// the aircraft's own rates either way, so both see the same travel.
 /// </summary>
-public struct AirlinerLook
+public record struct AirlinerLook
 {
     /// <summary>Gear 0 up .. 1 down; flaps in settings; spoilers 0..1; door leaves 0..1, one per door.</summary>
     public float Gear, Flaps, Spoilers;
@@ -109,6 +109,19 @@ public partial class AirlinerRig : Node3D
     /// <summary>The flight deck's live controls, pilot and instruments (#421).</summary>
     public AircraftCockpit? Cockpit { get; private set; }
 
+    /// <summary>Not furnished yet: an airport's aircraft gets its flight deck once somebody comes near enough to look in (#2645).</summary>
+    private (Node3D Model, CockpitLayout Layout)? _bare;
+    private const float DeckSeen = 32f;
+
+    /// <summary>Now and then: the eye is at <paramref name="eye"/>. A flight deck not furnished yet is, within a look's reach of it.</summary>
+    public void Attend(Vector3 eye)
+    {
+        if (_bare is not var (model, layout) || !IsInsideTree() || (GlobalTransform * EyeFrame.Origin).DistanceSquaredTo(eye) > DeckSeen * DeckSeen) return;
+        _bare = null;
+        AddCockpit(model, layout);
+        _settled = false;
+    }
+
     private void AddCockpit(Node3D model, CockpitLayout layout)
     {
         Cockpit = new AircraftCockpit(model, layout, _spec);
@@ -121,10 +134,11 @@ public partial class AirlinerRig : Node3D
     private void SetEye(Vector3 hipAuthored) =>
         EyeFrame = new Transform3D(Basis.Identity, AircraftMeshBuilder.Flip(HumanMeshBuilder.DriverEye(hipAuthored, PilotRecline)));
 
-    public static AirlinerRig CreateA320(Color tail)
+    /// <param name="shared">One of an airport's many (#2645): the meshes of <see cref="A320Models"/>, and no flight deck until <see cref="Attend"/> asks for it.</param>
+    public static AirlinerRig CreateA320(Color tail, bool shared = false)
     {
         var rig = new AirlinerRig { Name = "A320", _spec = AirlinerCatalog.A320 };
-        var model = A320MeshBuilder.Build(tail);
+        var model = (shared ? A320Models.Take(tail) : null) ?? A320MeshBuilder.Build(tail);
         model.Name = "Model";
         rig.AddChild(model);
         rig.Find(model, 2);
@@ -133,7 +147,8 @@ public partial class AirlinerRig : Node3D
         rig._stowR = A320MeshBuilder.GearStowAngle("GearMainR");
         rig._stowNose = A320MeshBuilder.GearStowAngle("GearNose");
         rig.SetEye(A320Layout.CaptainHip);
-        rig.AddCockpit(model, CockpitLayout.A320);
+        if (shared) rig._bare = (model, CockpitLayout.A320);
+        else rig.AddCockpit(model, CockpitLayout.A320);
         for (int i = 0; i < A320Layout.DoorCount; i++)
             if (model.GetNodeOrNull<Node3D>($"Door{i}") is { } door) rig._doorParts.Add((i, door, Vector3.Up, A320MeshBuilder.DoorOpenAngle(i), A320MeshBuilder.DoorOpenAngle(i)));
         return rig;
@@ -334,10 +349,27 @@ public partial class AirlinerRig : Node3D
         return i < 0 ? a[0] : Mathf.Lerp(a[i], a[i + 1], f - i);
     }
 
+    /// <summary>Every part has got to where <see cref="_shown"/> has it: the same look again moves nothing (#2645).</summary>
+    private bool _settled;
+    private AirlinerLook _shown;
+
     /// <summary>Moves the parts toward <paramref name="look"/> at the aircraft's rates; the first call snaps there.</summary>
     public void Show(in AirlinerLook look, float dt)
     {
         _clock += dt;
+        if (_fresh || _shuttle || !_settled || look != _shown) Move(look, dt);
+        if (look.Spool > 0f)
+        {
+            _fanSpin = Mathf.Wrap(_fanSpin + look.Spool * 30f * dt, 0f, Mathf.Tau);
+            for (int i = 0; i < _fans.Length; i++)
+                if (_fans[i] is { } fan) fan.Rotation = new Vector3(0, 0, _fanSign[i] * _fanSpin);
+        }
+        Blink(look.Lights);
+        Cockpit?.Show(look, _flaps, _gear, _stick, dt);
+    }
+
+    private void Move(in AirlinerLook look, float dt)
+    {
         if (_fresh)
         {
             _fresh = false;
@@ -391,26 +423,33 @@ public partial class AirlinerRig : Node3D
         if (_gearNose != null) _gearNose.Rotation = new Vector3(stow * _stowNose, 0, 0);
         if (_kneelDoor >= 0 && _gearNose != null) _gearNose.Position = _noseDown + Vector3.Up * kneel;
 
-        _fanSpin = Mathf.Wrap(_fanSpin + look.Spool * 30f * dt, 0f, Mathf.Tau);
-        for (int i = 0; i < _fans.Length; i++)
-            if (_fans[i] is { } fan) fan.Rotation = new Vector3(0, 0, _fanSign[i] * _fanSpin);
-
         foreach (var (door, node, axis, angle, air) in _doorParts)
             node.Basis = new Basis(axis, _doorAt[door] * Mathf.Lerp(angle, air, _air));
         foreach (var (door, node, axis, angle, k) in _kneelParts)
             node.Basis = new Basis(axis, _doorAt[door] * (angle + kneelAt * k));
 
-        bool nav = (look.Lights & AirlinerLights.Nav) != 0;
-        Lit(_navL, nav); Lit(_navR, nav); Lit(_navTail, nav);
+        _shown = look;
+        _settled = _gear == look.Gear && _flaps == look.Flaps && _spoilers == look.Spoilers && _air == (look.Airborne ? 1f : 0f) && _stick == look.Stick;
+        for (int i = 0; i < _doorAt.Length; i++) _settled &= _doorAt[i] == ((look.Doors >> i & 1) != 0 ? 1f : 0f);
+    }
+
+    private int _lit = -1;
+
+    private void Blink(AirlinerLights lights)
+    {
+        bool nav = (lights & AirlinerLights.Nav) != 0;
         // the beacon a short red flash a second; the strobes a double white flash every 1.2 s
-        bool beacon = (look.Lights & AirlinerLights.Beacon) != 0 && Mathf.PosMod(_clock, 1f) < 0.12f;
-        Lit(_beaconTop, beacon); Lit(_beaconBottom, beacon);
+        bool beacon = (lights & AirlinerLights.Beacon) != 0 && Mathf.PosMod(_clock, 1f) < 0.12f;
         float s = Mathf.PosMod(_clock, 1.2f);
-        bool strobe = (look.Lights & AirlinerLights.Strobe) != 0 && (s < 0.05f || s is > 0.15f and < 0.2f);
+        bool strobe = (lights & AirlinerLights.Strobe) != 0 && (s < 0.05f || s is > 0.15f and < 0.2f);
+        bool landing = (lights & AirlinerLights.Landing) != 0;
+        int lit = (nav ? 1 : 0) | (beacon ? 2 : 0) | (strobe ? 4 : 0) | (landing ? 8 : 0);
+        if (lit == _lit) return;
+        _lit = lit;
+        Lit(_navL, nav); Lit(_navR, nav); Lit(_navTail, nav);
+        Lit(_beaconTop, beacon); Lit(_beaconBottom, beacon);
         Lit(_strobeL, strobe); Lit(_strobeR, strobe);
-        bool landing = (look.Lights & AirlinerLights.Landing) != 0;
         Lit(_landingL, landing); Lit(_landingR, landing);
-        Cockpit?.Show(look, _flaps, _gear, _stick, dt);
     }
 
     /// <summary>Puts every part where <paramref name="look"/> has it at once, as the first <see cref="Show"/> does.</summary>

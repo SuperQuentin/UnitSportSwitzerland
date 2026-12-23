@@ -25,6 +25,12 @@ public partial class AirTraffic
         public required MeshInstance3D[] Lamps;
         public AirlinerRig? Rig;
         public float Distance = float.PositiveInfinity;
+        /// <summary>What it shows now: only a change is written to its nodes.</summary>
+        public Transform3D At;
+        public int On;
+        public float LampsFor;
+        private bool _seen = true;
+        public bool Seen { get => _seen; set { if (_seen != value) Root.Visible = _seen = value; } }
 
         public void Free()
         {
@@ -35,23 +41,28 @@ public partial class AirTraffic
     private static readonly bool Headless = DisplayServer.GetName() == "headless";
     private readonly List<Craft> _near = [];
     private double _pickIn;
+    private bool _madeOne;
     private double _time;
 
     public override void _Process(double delta)
     {
         if (Headless || _ground.Origin is not { } origin || GetViewport().GetCamera3D() is not { } camera) return;
-        long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+        long t0 = Begin();
         double now = Clock;
         var eye = camera.GlobalPosition;
         _time += delta;
+        _madeOne = false;
         foreach (var f in _fields)
             foreach (var c in f.Craft.Values) Draw(f, c, now, eye, origin, (float)delta);
+        Took("drawing them", t0);
         _pickIn -= delta;
         if (_pickIn <= 0)
         {
             _pickIn = 0.25;
             Pick();
+            long t1 = System.Diagnostics.Stopwatch.GetTimestamp();
             foreach (var f in _fields) StopBars(f, now);
+            Took("stop bars", t1);
         }
         Cost(ref _drawMs, t0);
     }
@@ -80,8 +91,7 @@ public partial class AirTraffic
         bool body = c.Body is { } b && IsInstanceValid(b) && b.Posed;
         if (body)
         {
-            if (c.Drawn is { Root.Visible: true } hidden) hidden.Root.Visible = false;
-            if (c.Drawn is { } d0) d0.Distance = c.Position.DistanceTo(eye);
+            if (c.Drawn is { } d0) (d0.Seen, d0.Distance) = (false, c.Position.DistanceTo(eye));
             return;
         }
         var s = c.Track.At(now);
@@ -91,14 +101,22 @@ public partial class AirTraffic
         bool airborne = (s.Look & TrafficLook.Airborne) != 0;
         if (distance > (airborne ? Sight : GroundSight))
         {
-            if (c.Drawn is { Root.Visible: true } far) far.Root.Visible = false;
-            if (c.Drawn is { } d1) d1.Distance = distance;
+            if (c.Drawn is { } d1) (d1.Seen, d1.Distance) = (false, distance);
             return;
         }
-        var d = c.Drawn ??= Make(c.Card);
+        if (c.Drawn is not { } d)
+        {
+            // one new one a frame: an airport wakes up with dozens
+            if (_madeOne) return;
+            _madeOne = true;
+            long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+            d = c.Drawn = Make(c.Card);
+            Took("a plain one", t0);
+        }
         d.Distance = distance;
-        if (!d.Root.Visible) d.Root.Visible = true;
-        d.Root.GlobalTransform = new Transform3D(attitude.Scaled(Vector3.One * c.Card.Scale), at);
+        d.Seen = true;
+        var there = new Transform3D(attitude.Scaled(Vector3.One * c.Card.Scale), at);
+        if (d.At != there) d.Root.GlobalTransform = d.At = there;
         if (d.Rig is { } rig)
         {
             rig.Show(LookOf(s), dt);
@@ -158,13 +176,17 @@ public partial class AirTraffic
     private void Lamps(Drawn d, TrafficLook look, float distance, AircraftCard card)
     {
         double t = _time + card.Number * 0.37;
+        // their size follows the distance, by steps nobody sees
+        bool resize = Mathf.Abs(distance - d.LampsFor) > d.LampsFor * 0.03f;
+        if (resize) d.LampsFor = distance;
         for (int i = 0; i < LampAt.Length; i++)
         {
             var (_, when, _, size) = LampAt[i];
             bool on = (look & when) != 0 && (when != TrafficLook.Beacon || t % 1.1 < 0.18) && (when != TrafficLook.Strobe || t % 1.3 is < 0.06 or > 0.16 and < 0.22);
+            bool was = (d.On >> i & 1) != 0;
             var lamp = d.Lamps[i];
-            if (lamp.Visible != on) lamp.Visible = on;
-            if (on) lamp.Scale = Vector3.One * Mathf.Max(size, distance * size * 0.0045f) / card.Scale;
+            if (was != on) { lamp.Visible = on; d.On ^= 1 << i; }
+            if (on && (resize || !was)) lamp.Scale = Vector3.One * Mathf.Max(size, distance * size * 0.0045f) / card.Scale;
         }
     }
 
@@ -181,7 +203,7 @@ public partial class AirTraffic
         for (int i = 0; i < _near.Count; i++)
         {
             var d = _near[i].Drawn!;
-            if (d.Rig != null && (i >= MostWhole + 2 || !d.Root.Visible)) Unrig(d);
+            if (d.Rig != null && (i >= MostWhole + 2 || !d.Seen)) Unrig(d);
         }
         foreach (var f in _fields)
             foreach (var c in f.Craft.Values)
@@ -190,12 +212,15 @@ public partial class AirTraffic
         {
             var c = _near[i];
             var d = c.Drawn!;
-            if (d.Rig != null || !d.Root.Visible || d.Distance > Whole) continue;
+            if (d.Rig != null || !d.Seen || d.Distance > Whole) continue;
             var tail = AirTrafficLivery.Of(c.Card.Airline);
-            var rig = d.Rig = AirlinerRig.CreateA320(tail);
+            if (!A320Models.Ready(tail)) continue;
+            long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+            var rig = d.Rig = AirlinerRig.CreateA320(tail, shared: true);
             d.Root.AddChild(rig);
             rig.Show(LookOf(c.Track.At(Clock)), 0f);
             Shown(d, false);
+            Took("a whole model", t0);
             break;
         }
     }
@@ -203,7 +228,9 @@ public partial class AirTraffic
     private static void Shown(Drawn d, bool plain)
     {
         d.Hull.Visible = d.Gear.Visible = plain;
-        if (!plain) foreach (var l in d.Lamps) l.Visible = false;
+        if (plain) return;
+        foreach (var l in d.Lamps) l.Visible = false;
+        d.On = 0;
     }
 
     private static void Unrig(Drawn d)
@@ -234,13 +261,14 @@ public partial class AirTraffic
             }
             if (!near)
             {
-                if (c.Solid != null) { if (IsInstanceValid(c.Solid)) c.Solid.QueueFree(); c.Solid = null; }
+                if (c.Solid != null) { if (IsInstanceValid(c.Solid)) c.Solid.QueueFree(); (c.Solid, c.SolidAt) = (null, null); }
                 continue;
             }
             // (drawn and moved from the same samples; on a server nothing else works out where it is)
             var (at, attitude) = Place(f, c, c.Track.At(now), origin, dt);
             c.Solid ??= Boxes(c.Card);
-            c.Solid.GlobalTransform = new Transform3D(attitude, at);
+            var there = new Transform3D(attitude, at);
+            if (c.SolidAt != there) (c.Solid.GlobalTransform, c.SolidAt) = (there, there);
         }
     }
 
@@ -314,7 +342,7 @@ public partial class AirTraffic
                     if (free < 0) continue;
                 }
                 _voiceOf[free] = c;
-                if (_voices[free] == null) AddChild(_voices[free] = new EngineSynth(EngineProfile.Turbofan, spatial: true, seed: 20 + free));
+                if (_voices[free] == null) AddChild(_voices[free] = new EngineSynth(EngineProfile.Turbofan, spatial: true, seed: 20 + free) { Aside = true });
             }
     }
 }

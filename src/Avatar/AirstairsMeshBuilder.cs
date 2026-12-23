@@ -215,9 +215,11 @@ public static class AirstairsMeshBuilder
     /// first person has) with the stairs as its child node "Stairs".
     /// </summary>
     /// <param name="driver">The figure at the wheel; null parked.</param>
+    private static HeavyParts? _parts;
+
     public static HeavyRig CreateRig(float height, HumanPalette? driver)
     {
-        var rig = HeavyRig.Create(Parts(), driver);
+        var rig = HeavyRig.Create(_parts ??= Parts(), driver);
         rig.Name = "Airstairs";
         // the small gauge is the platform's: no low-air lamp
         rig.AirLowAt = -1f;

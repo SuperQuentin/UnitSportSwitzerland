@@ -95,8 +95,34 @@ public static class MeshBounds
         return hull ?? t * mesh.GetAabb();
     }
 
+    [ThreadStatic] private static System.Collections.Generic.Dictionary<Mesh, System.Collections.Generic.List<Vector3[]>>? _kept;
+
+    /// <summary>Until it is disposed, the vertices of what this thread meshes are remembered, so that bounds are not read back from the renderer.</summary>
+    public static Keeping Keep()
+    {
+        _kept = new();
+        return default;
+    }
+
+    public readonly struct Keeping : IDisposable
+    {
+        public void Dispose() => _kept = null;
+    }
+
+    internal static void Meshed(Mesh mesh, Vector3[] vertices)
+    {
+        if (_kept is not { } kept) return;
+        if (!kept.TryGetValue(mesh, out var l)) kept[mesh] = l = new();
+        l.Add(vertices);
+    }
+
     private static void AddVertices(Mesh mesh, Transform3D t, Action<Vector3> add)
     {
+        if (_kept is { } kept && kept.TryGetValue(mesh, out var known))
+        {
+            foreach (var surface in known) foreach (var v in surface) add(t * v);
+            return;
+        }
         for (int s = 0; s < mesh.GetSurfaceCount(); s++)
         {
             var arrays = mesh.SurfaceGetArrays(s);

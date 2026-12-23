@@ -1377,6 +1377,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         if (Player.AirstairsCheck.Requested) AddChild(new Player.AirstairsCheck(() => LocalPlayer));
         if (World.AirportCheck.Requested) AddChild(new World.AirportCheck(() => LocalPlayer));
         if (Airports.Traffic.AirTrafficShots.Requested) AddChild(new Airports.Traffic.AirTrafficShots(() => LocalPlayer));
+        if (Airports.Traffic.AirTrafficBusy.Requested) AddChild(new Airports.Traffic.AirTrafficBusy(() => LocalPlayer, () => Ground));
         if (Airports.Traffic.AirTrafficCheck.Role is { } airRole and not "server") AddChild(new Airports.Traffic.AirTrafficCheck(airRole, () => LocalPlayer));
         if (Airports.Airfield.AirfieldCheck.Requested) AddChild(new Airports.Airfield.AirfieldCheck(() => LocalPlayer, () => Ground));
         if (World.AirportSitesCheck.Requested) AddChild(new World.AirportSitesCheck());   // #2580

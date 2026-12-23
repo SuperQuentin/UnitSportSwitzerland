@@ -308,7 +308,7 @@ public sealed partial class Airliner : Flyer
             RideKind.Freighter => AirlinerRig.CreateFreighter(),
             RideKind.An124 => AirlinerRig.CreateAn124(),
             RideKind.Shuttle => AirlinerRig.CreateShuttle(),
-            _ => AirlinerRig.CreateA320(Tail ?? Color.FromHsv((riderIndex * 0.37f) % 1f, 0.65f, 0.7f)),
+            _ => Tail is { } airline ? AirlinerRig.CreateA320(airline, shared: true) : AirlinerRig.CreateA320(Color.FromHsv((riderIndex * 0.37f) % 1f, 0.65f, 0.7f)),
         };
         rig.Show(Look(State), 0f);
         return rig;

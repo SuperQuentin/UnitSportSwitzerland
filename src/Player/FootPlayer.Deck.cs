@@ -827,30 +827,41 @@ public partial class FootPlayer
     public static void WatchGuests(Node node, Rideable? ride, HashSet<FootPlayer> guests, IReadOnlyList<PhysicsBody3D> bodies,
         Func<int, Node3D?> frameOf)
     {
-        var near = new HashSet<FootPlayer>();
-        if (ride != null)
-            foreach (var p in node.GetTree().GetNodesInGroup(Group).OfType<FootPlayer>())
+        // every walkable vehicle asks each physics step (#2645): nothing is allocated, and nobody far off is looked at twice
+        if (ride == null && guests.Count == 0) return;
+        var here = ((Node3D)node).GlobalPosition;
+        foreach (var p in InTree)
+        {
+            if (ride != null && p.GlobalPosition.DistanceSquaredTo(here) < GuestReach * GuestReach && !bodies.Contains(p) && AboutDecks(p, ride, frameOf))
             {
-                if (bodies.Contains(p)) continue;
-                foreach (var deck in ride.Decks)
-                    if (frameOf(deck.Section) is { } frame
-                        && (deck.Contains(frame.GlobalTransform.AffineInverse() * p.GlobalPosition, 1f)
-                            // a car driven into its hold (#418), or up the ramp to it
-                            || InAnyBay(deck, frame.GlobalTransform.AffineInverse() * p.GlobalPosition, 1.5f)))
-                    {
-                        near.Add(p);
-                        break;
-                    }
+                if (guests.Add(p))
+                    foreach (var body in bodies) body.AddCollisionExceptionWith(p);
             }
-        foreach (var p in near)
-            if (guests.Add(p))
-                foreach (var body in bodies) body.AddCollisionExceptionWith(p);
-        foreach (var p in guests.Where(g => !near.Contains(g)).ToList())
+            else if (guests.Count > 0 && guests.Remove(p)) LetGo(p);
+        }
+        if (guests.Count == 0 || guests.IsSubsetOf(InTree)) return;
+        foreach (var p in guests.Where(g => !InTree.Contains(g)).ToList())
         {
             guests.Remove(p);
-            if (!IsInstanceValid(p)) continue;
+            if (IsInstanceValid(p)) LetGo(p);
+        }
+
+        void LetGo(FootPlayer p)
+        {
             foreach (var body in bodies) if (IsInstanceValid(body)) body.RemoveCollisionExceptionWith(p);
         }
+    }
+
+    /// <summary>Longer than any walkable vehicle from its origin to its end, m.</summary>
+    private const float GuestReach = 150f;
+
+    /// <summary>Within a metre of a deck, a car driven into its hold (#418), or up the ramp to it.</summary>
+    private static bool AboutDecks(FootPlayer p, Rideable ride, Func<int, Node3D?> frameOf)
+    {
+        foreach (var deck in ride.Decks)
+            if (frameOf(deck.Section) is { } frame && frame.GlobalTransform.AffineInverse() * p.GlobalPosition is var at
+                && (deck.Contains(at, 1f) || InAnyBay(deck, at, 1.5f))) return true;
+        return false;
     }
 
     // ---- door buttons, inside and out -----------------------------------------------------------

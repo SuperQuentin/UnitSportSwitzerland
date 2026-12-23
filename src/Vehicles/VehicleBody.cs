@@ -309,8 +309,10 @@ public partial class VehicleBody : CharacterBody3D, Net.IInterestEntity, Core.IO
             else if (_visual.FindChildren("*", "", true, false).OfType<Items.IBeatReactive>().FirstOrDefault() is { } inner)
                 Items.BeatField.Add(inner, _visual);
             // (a train's cars are top-level sections, posed on the track: no one box round the frame)
-            if (Ride is not Train) Hurtbox.Fit(_visual);
-            if (Ride is Helicopter or Plane or Airliner or IEngined)
+            if (OnRails && A320Models.Bounds is { } hull) Hurtbox.Of(_visual, hull);
+            else if (Ride is not Train) Hurtbox.Fit(_visual, AlikeOf(Ride));
+            // (one on rails gets its engines' sound once they run, VehicleBody.Rail.cs)
+            if (!OnRails && Ride is Helicopter or Plane or Airliner or IEngined)
             {
                 var profile = Ride is IEngined parked ? parked.Sound
                     : Ride is Helicopter ? EngineProfile.Turboshaft : Ride is Airliner parkedJet ? parkedJet.Sound : EngineProfile.PistonAero;
@@ -456,6 +458,8 @@ public partial class VehicleBody : CharacterBody3D, Net.IInterestEntity, Core.IO
     }
 
     private readonly HashSet<FootPlayer> _guests = new();
+    private PhysicsBody3D[]? _self;
+    private Func<int, Node3D?>? _frameOf;
 
     /// <summary>
     /// Too high to wait for the ground (#1741): more than <see cref="CollisionReach.AirGapM"/> over it, where no world
@@ -474,7 +478,7 @@ public partial class VehicleBody : CharacterBody3D, Net.IInterestEntity, Core.IO
     {
         // a parked bus: people walking in it or up to its doors do not shove it (#162)
         // (a parked train's cars are kinematic and never shoved: nothing to watch, #2135)
-        if (Ride.Walkable && Ride is not Train) FootPlayer.WatchGuests(this, Ride, _guests, new PhysicsBody3D[] { this }, k => k == 0 ? Visual ?? this : Visual?.GetNodeOrNull<Node3D>($"Section{k}"));
+        if (Ride.Walkable && Ride is not Train) FootPlayer.WatchGuests(this, Ride, _guests, _self ??= new PhysicsBody3D[] { this }, _frameOf ??= k => k == 0 ? Visual ?? this : Visual?.GetNodeOrNull<Node3D>($"Section{k}"));
         float dt = (float)delta;
         _life += dt;
         ReleaseIgnored();
@@ -692,6 +696,7 @@ public partial class VehicleBody : CharacterBody3D, Net.IInterestEntity, Core.IO
         // in a hold (#418): where the carrier is drawn now, before anything is drawn from it
         if (_inHold && !Wrecked) FollowCarrier(dt);
         if (RestingFar()) return;
+        if (OnRails) { RailDraw(dt); return; }
         // a parked train's cars on the track (#2135), on change only
         if (Ride is Train) StandTrain(dt);
 

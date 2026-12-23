@@ -56,6 +56,9 @@ public partial class VehicleBody
         }
     }
 
+    /// <summary>What a ride drawn the same each time is called for <see cref="Hurtbox.Fit"/>; null for one that is measured each time.</summary>
+    internal static string? AlikeOf(Rideable ride) => ride is Airstairs up ? System.FormattableString.Invariant($"Airstairs{up.Height:0.0}") : null;
+
     /// <summary>Each kind's level footprint, node space: x half width, z from and to (wings and all).</summary>
     private static readonly Dictionary<RideKind, (float HalfX, float Z0, float Z1)> Envelopes = new();
 
