@@ -145,6 +145,7 @@ in VR, **new** planned VR-native way. The work is tracked in #440 (prompts #435,
 | compass (#1226) | the HUD strip (free roam) | new: the watch's bezel turns its N north, an amber notch toward the target, the distance on the dial; the target as a billboard, a tick within 100 m | keep (headset playtest: open question 6) |
 | place card: Track / Show on map / Show in Atlas (#1224) | the card's buttons / A on them | ok: laser + trigger | keep |
 | character_menu (the figure editor, #1127) | P on foot / quick menu › Character, Start › Character | ok: the quick menu ring aimed by the hand, the pause menu; the page by pointer | keep |
+| the convention's events by hand (admin, #2342) | Esc / Start › Events, or `/event` | ok: the pause menu and the page by pointer, no key of its own | keep |
 | server console (#1088): Multiplayer › a server's console button, or the refusal banner | click / A on the focused button; commands and messages are typed | ok: the menu panel and the laser; typing needs a keyboard (an admin tool, no pad or VR way to type) | keep |
 | traffic tool: place / open a generator (#971) | LMB / RB with the tool in hand | ok: R trigger (`use_item`, no new action); the window by the laser | keep |
 | farm by hand (#494) | LMB / RB with a hoe, seed or fertiliser in hand | ok: R trigger (`use_item`, no new action) | a hoe **swung down** at the ground |

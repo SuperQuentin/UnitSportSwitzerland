@@ -45,6 +45,7 @@ public static class ChatCheck
         // sub-commands and ids
         ExpectTexts(completer, "/occasion s", ["/occasion start", "/occasion stop"], "occasion sub-commands");
         ExpectTexts(completer, "/occasion start h", ["/occasion start halloween"], "occasion ids");
+        ExpectTexts(completer, "/event start p", ["/event start party"], "events by hand (#2342)");
         ExpectTexts(completer, "/time s", ["/time set", "/time speed"], "time sub-commands");
         ExpectTexts(completer, "/time set n", ["/time set noon", "/time set night"], "named times");
         ExpectTexts(completer, "/time speed ", ["/time speed normal", "/time speed real"], "named speeds");

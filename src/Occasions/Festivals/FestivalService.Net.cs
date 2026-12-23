@@ -55,7 +55,7 @@ public partial class FestivalService
     }
 
     /// <summary>10 requests a second a peer at most (a remote one: the local player offline has no wire to flood).</summary>
-    private bool Allowed(long peer)
+    internal bool Allowed(long peer)
     {
         long second = (long)GameClock.Now;
         var (s, n) = _rate.GetValueOrDefault(peer);

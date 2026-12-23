@@ -404,6 +404,10 @@ public partial class OccasionManager : Node
         return ListLines();
     }
 
+    /// <summary>The authority's occasions for the events page (#2342): running now, started or stopped by hand.</summary>
+    public IEnumerable<(string Id, bool Running, bool Started, bool Stopped)> Status() =>
+        _config.Select(e => (e.Id, _authority.Any(w => w.Id == e.Id), _started.Contains(e.Id), _stopped.Contains(e.Id)));
+
     private List<string> ListLines()
     {
         var lines = new List<string> { $"Calendar date {Today:yyyy-MM-dd}. Running: {Describe(_authority)}" };

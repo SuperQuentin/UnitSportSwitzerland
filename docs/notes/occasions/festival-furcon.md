@@ -480,3 +480,27 @@ The `furcon-real-*` scenarios start on the station square (`FurconPlaces.SquareO
   the same draws and triangles while the GPU time swung between 18 and 60 ms (something else had the card); in the ballroom with the party on it was 8.4-9.3 ms, the same place without
   the party 7.1 ms, the party before the spotlights 6.0-7.7 ms. The whole party costs 1-3 ms. The four lights alone, on and off in turns in one room (`--furconstage --furconphoto
   --pscene party --plightcost`): 4.01 against 3.86 ms at 1280 x 720.
+
+## The events page (playtest of 22 Dec 2026, note 3: "you should add a dashboard as an admin to manage events")
+
+- **Where**: Esc / Start, **Events** (`Ui/EventsScreen`), shown when `Permissions.AdminTools` (alone offline, or a server's admin, never in a match); `/event` alone opens it too.
+  No new key; keyboard, pad and VR laser as on every page. It closes when the rights go. `/event list | start | end <contest|show|party|fireworks> | next | normal | go | turn |
+  song skip|stop|play|queue <CD> [confirm]` does the same from the chat and the server's console.
+- **What it does**: starts and ends the four events (dance contest, puppet show, party, fireworks), skips to the ballroom's next one, closes the contest's sign-ups, ends a turn, skips / stops /
+  queues songs (`QueueSong`), goes back to the programme, starts and stops any occasion (`OccasionManager.RunCommand`, as `/occasion`), and teleports to a place (`/go`: a room by the square
+  before the hotel or the hostel's terrace). The rest of the day's programme (meals, walks, the den) is listed with its state and how many are there, not controlled.
+- **Overrides** (`FurconOverrides`, pure): laid over the programme's `NowIndex` in `FurconService.Overlaid`, so `State` already holds them when it is sent and everything that reads it (stage,
+  music, HUD, bots) follows with no wire of its own. The programme, the sky clock and the shared clock are never touched. One event by hand at a time; it leads, and the programme's own in
+  the ballroom waits for it. It ends by an admin's word, after 30 real minutes (`ForcedSeconds`), or when the programme reaches the same event, which then takes over. An event of the
+  programme ended by hand stays ended until its hours are over; the next sky day has it again. **Back to the programme** clears everything, except the song queue.
+  Nothing is saved: a restarted server keeps to the programme.
+- **No prizes out of time**: an extra contest round shows its places but gives no Batzen, no rosette and does not use up the programme's one entry; an extra show gives no stamp, extra
+  fireworks no watcher's credit (`FestivalService.HandShow`; the closing evening's own show takes over from one started by hand). Entrants are told.
+- **Asked first** (`EventRules.Question`, decided by the server): a round with entrants, three or more other visitors in the ballroom, stopping an occasion. The people in the room and
+  the entrants get a line, never the admin who did it. A round thrown away gives its entrants their entry back.
+- **Security**: `AskEventRpc` / `AskBoardRpc` check the sender with `ChatManager.IsAdminPeer` (`FurconService.IsAdmin`), the act's range, the argument, the id's length, the festivals'
+  ten requests a second; a refusal is logged. The board goes only to an admin who asks (once a second while the page is up).
+- **Fireworks** already in the air stop with the show (`Fireworks.Cancelled`).
+- **Enter in menus**: Godot leaves a button's Enter unhandled, so the chat opened behind the pause menu and took the focus before the release. `ChatUi` ignores it while a menu is up.
+- Checks: `FurconOverridesTests`; `--furcondashboard` (quick: every button by focus and Enter; `--dashshot <name>` windowed for pictures in `test_output/dashboard`);
+  `tools/furcondashboardnetcheck.sh` (net: a plain client's forged requests refused, what the admin does seen by it, rights taken away); `--furconbots` (the crowd comes and goes).

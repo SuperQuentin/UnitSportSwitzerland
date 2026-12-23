@@ -2111,6 +2111,16 @@ Real tiles on `X:`, in the hotel's ballroom, `--furconbotcount 30`:
 - [ ] Contest (Saturday 15:30): silent during sign-ups and nobody dances; each turn starts a song from its beginning, a friend hears the same second of it, and it lasts the turn
 - [ ] Before the hotel's street door: no radio is heard; the car and the worn radio still play where you turn them on
 
+## Furcon events page (#2342, branch `feat/2342-dashboard`)
+
+Offline on the real tiles (`X:`, `--furcon --date 2027-10-28`, `--furconbotcount 30`), then on a server with `--admin-password` and a friend who is no admin:
+- [ ] Esc › Events with the mouse, with the keyboard only, with a pad only (A presses, B goes back) and with the VR laser: every button reachable, the lists follow the focus, the text readable on the headset
+- [ ] Start the party from the page while standing in the ballroom: lights and music on at once, the bots come and dance; End: dark, silent, they leave
+- [ ] Start and end the puppet show and the contest; stop the fireworks while shells are in the air: they burn out, no more go up
+- [ ] Skip song and Queue song with real CDs: the next song is heard from its beginning by both players
+- [ ] The friend sees each event start and end, gets one short line each time and has no Events entry in the pause menu
+- [ ] "Go there" puts you before the hotel, or on the terrace for the hostel's rooms
+
 ## Furcon dealers' den and meets (#2342, phase 5)
 
 Real hotel at Reuti on `X:/UnitSportSwitzerland/terrain_chunks` with `--frame flat`; `--furcon --date 2027-10-28 --festivalhour 15` (Thursday 15:00, a Halloween edition) or `2027-10-30` at 14:00. Two players on a server make the table checks.

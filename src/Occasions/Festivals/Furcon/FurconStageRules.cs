@@ -262,6 +262,17 @@ public sealed class ContestRun
         return ContestEvent.None;
     }
 
+    /// <summary>Closes the sign-ups now (an admin's word): the round starts with who is on the list. Nothing without an entrant.</summary>
+    public ContestEvent Begin(double now)
+    {
+        if (Phase != ContestPhase.SignUp || Contestants.TrueForAll(c => c.Gone)) return ContestEvent.None;
+        _signUpEnds = now;
+        return Update(now);
+    }
+
+    /// <summary>Ends the turn on now (an admin's word): what it was given counts, the next dancer comes up, after the last the results.</summary>
+    public ContestEvent EndTurn(double now) => Phase == ContestPhase.Turn ? NextTurn(now) : ContestEvent.None;
+
     private ContestEvent NextTurn(double now)
     {
         do Turn++; while (Turn < Contestants.Count && Contestants[Turn].Gone);
@@ -454,6 +465,14 @@ public sealed class StageMusic
             Start = at;
             return true;
         }
+    }
+
+    /// <summary>Leaves the song on for the next one (the queue's, else the house's) at <paramref name="now"/>; true when one was on.</summary>
+    public bool Skip(double now, int house, Func<int, double> length)
+    {
+        if (Song < 0) return false;
+        Start = now - length(Song);   // it ends here: Step plays what follows
+        return Step(true, now, double.NaN, house, length);
     }
 
     public void Clear()

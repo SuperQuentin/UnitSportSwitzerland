@@ -316,6 +316,8 @@ public partial class ChatManager : Node
             else CatalogueRequested();
             return;
         }
+        // the events page alone; "/event start party" and the like go to the server (#2342)
+        if (text.Trim().ToLowerInvariant() is "/event" or "/events" && Ui.EventsScreen.Allowed && Ui.EventsScreen.Open()) return;
         // the debug menu draws on this screen only; a server never hears of it (#339)
         // "/debug <tools>" (#1743): the --debugview words switched on (or "off" for all), the panel left as it is
         if (text.Trim().ToLowerInvariant() is var debug && (debug == "/debug" || debug.StartsWith("/debug ")))
@@ -810,6 +812,13 @@ public partial class ChatManager : Node
                 if (Occasions.OccasionManager.Instance is not { } occasions) Show("Occasions are not running.", ChatKind.Error);
                 else
                     foreach (string line in occasions.RunCommand(parts[1..], isAdmin: true))
+                        Show(line, ChatKind.Private);
+                return;
+
+            case "event" or "events":
+                if (Occasions.Festivals.Furcon.FurconService.Instance is not { } events) Show("No events here.", ChatKind.Error);
+                else
+                    foreach (string line in events.EventCommand(Adventure.AdventureService.LocalPeer, parts[1..], admin: true))
                         Show(line, ChatKind.Private);
                 return;
 
@@ -1387,6 +1396,13 @@ public partial class ChatManager : Node
                     ReplyTo(sender, "Occasions are not running on this server.", ChatKind.Error);
                 else
                     foreach (string line in occasions.RunCommand(parts[1..], IsAdmin(sender)))
+                        ReplyTo(sender, line, ChatKind.Private);
+                return;
+            // the convention's events by hand (#2342): an admin's (checked inside); the page asks FurconService itself
+            case "event" or "events":
+                if (Occasions.Festivals.Furcon.FurconService.Instance is not { } events) ReplyTo(sender, "No events on this server.", ChatKind.Error);
+                else
+                    foreach (string line in events.EventCommand(sender, parts[1..], IsAdmin(sender)))
                         ReplyTo(sender, line, ChatKind.Private);
                 return;
             // how standing passengers feel a vehicle move (#162): anyone may ask, an admin may change it
