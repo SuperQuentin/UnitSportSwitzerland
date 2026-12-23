@@ -34,7 +34,8 @@ public class AirClockTests
         Assert.Equal(1, Clock.DayAt(SimClock.SimAt(793)));
     }
 
-    /// <summary>The gliders' air, the windsocks and the runway in use: whoever works the day out alone may take another clock.</summary>
+    /// <summary>The gliders' air, the windsocks and the runway in use: whoever works the day out alone may take another clock.
+    /// Only <c>--airfieldcheck</c> does, to compare the air's wind with the sky's own day.</summary>
     [Fact]
     public void Everyone_takes_the_wind_from_one_place()
     {
@@ -43,7 +44,7 @@ public class AirClockTests
         Assert.NotNull(dir);
         var own = new Regex(@"\bAirLift\.WindOf\(|\bTerrain\.(DayAt|HourAt)\(");
         var found = Directory.EnumerateFiles(Path.Combine(dir!.FullName, "src"), "*.cs", SearchOption.AllDirectories)
-            .Where(f => !Path.GetFileName(f).StartsWith("AirLift", StringComparison.Ordinal) && own.IsMatch(File.ReadAllText(f)))
+            .Where(f => !Path.GetFileName(f).StartsWith("AirLift", StringComparison.Ordinal) && Path.GetFileName(f) != "AirfieldCheck.cs" && own.IsMatch(File.ReadAllText(f)))
             .Select(f => Path.GetRelativePath(dir.FullName, f)).ToList();
         Assert.True(found.Count == 0, "ask AirLiftField.WindNow (or DayNow) for the wind: " + string.Join(", ", found));
     }
