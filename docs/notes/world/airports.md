@@ -108,7 +108,7 @@ no AI traffic.
 - **In the game**: `AirportSites.LoadAsync(chunkSource)`: the source's own, then every region folder's. **Streamed** (#2580): the
   server packs all it has (`AirportSitePack`, `AssetKind.AirportSites`, no protocol bump: an older peer says "missing") and a client pulls
   them on join, cached, in the digest. They come first, before the client's own of the same code. They can come late: a reader that
-  loads once also subscribes to `AirportSites.Came` (any thread). Left at `Forget`, with the server. A client whose own disk has an
+  loads once also subscribes to `AirportSites.Came` (any thread), as the terminals do. Left at `Forget`, with the server. A client whose own disk has an
   airport the server lacks still keeps it. Check: `tools/airportsitesnetcheck.sh` (`LEAVES=` a real region).
 - **Seen**: F9 "Airport network", `--debugview airport`, `/debug airport` (`World/AirportDebug`): blue mapped, orange inferred, red
   holding bars (broken when inferred), within 6 km of the camera.

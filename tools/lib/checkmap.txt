@@ -894,6 +894,7 @@ src/Vehicles/VehicleBody net    tools/airportnetcheck.sh
 tools/airportnetcheck    net    tools/airportnetcheck.sh
 # the airports' networks sent to a client without the region's files (#2580)
 src/World/AirportSites   net    tools/airportsitesnetcheck.sh
+src/Airports/Building/AirportTerminals net tools/airportsitesnetcheck.sh
 tools/TerrainFormat/Airports/AirportSite net tools/airportsitesnetcheck.sh
 tools/airportsitesnetche net    tools/airportsitesnetcheck.sh
 src/Player/Airliner      net    tools/airlinernetcheck.sh
