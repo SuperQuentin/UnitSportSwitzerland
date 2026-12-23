@@ -435,7 +435,7 @@ The `furcon-real-*` scenarios start on the station square (`FurconPlaces.SquareO
   ends crept round under the light bar and nothing on the floor moved. Now they lean out over the floor before the stage and sweep it (since 22 Dec 2026 over a patch of the
   dance floor, below), and each head carries a `SpotLight3D` (no shadow, its colour the beam's) that lays a moving pool of colour on the floor and the dancers.
   `PartyRules.FloorSpot` is where a beam lands; `--furconstage` reads
-  `FurconStage.BeamOnFloor` (every spot past the stage's front, each moves over a metre in 0.6 s). Picture: `--furconstage --furconphoto --pscene party --ptwice`.
+  `FurconStage.BeamOnFloor` (every spot past the stage's front, each moves over 1.5 m in a sweep of 1.8 s). Picture: `--furconstage --furconphoto --pscene party --ptwice`.
 - **Music** (note 2, "the sound is too far on the scene"): the speaker stood at the puppet booth's place at the back of the deck with a boombox's falloff (full within 3 m,
   a quarter at 12 m). It now plays from over the DJ booth (`FurconStage.MusicFrom`; the stage's front edge in a plan without a booth) at full volume within half the
   room's diagonal (`MusicFull`, 12.5 m in the real ballroom), heard to twice that plus 20 m; walls still muffle it outside (`Hearing`). `Music(point)` offers the dance
