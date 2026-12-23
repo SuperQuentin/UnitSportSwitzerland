@@ -9,7 +9,8 @@ namespace UnitSport.Airports.Traffic;
 /// <summary>
 /// <c>--airtrafficshots [dir]</c>, windowed and offline: pictures of an airport's aircraft at work, each as soon as one does it (an
 /// approach, the last metres, the roll-out, taxiing, a stand with its stairs, a pushback, a take-off), the camera going with it, and
-/// the apron from above. Fast between them, at normal speed for each. Into <c>test_output/airtraffic</c>.
+/// the apron from above. Fast between them, at normal speed for each. Into <c>test_output/airtraffic</c>. With <c>--airlinesatgates</c>
+/// only three airlines side by side at their gates (<c>airlines.png</c>), at an airport large enough to have them.
 /// </summary>
 public partial class AirTrafficShots : Node
 {
@@ -79,6 +80,13 @@ public partial class AirTrafficShots : Node
         }
         air.Eye = () => _on != null ? air.OriginNow?.ToGlobal(_camera.GlobalPosition) : null;
         double now = AirTraffic.Clock;
+        if (CmdArgs.Has("--airlinesatgates"))
+        {
+            if (AtGates(now) is { } three) Airlines(air, three, now);
+            else if (_wait > 900) End(false);
+            else Speed(8);
+            return;
+        }
         if (Time.GetTicksMsec() > _told + 30_000)
         {
             _told = Time.GetTicksMsec();
@@ -175,6 +183,58 @@ public partial class AirTrafficShots : Node
         if (_view != null) _views.Remove(_view);
         if (name == "rollout") Stand(AirTraffic.Instance, null);
         (_view, _on, _writing) = (null, null, false);
+    }
+
+    /// <summary>Three aircraft of three airlines side by side at gates, the closest together; null while there are none.</summary>
+    private List<AirTraffic.Craft>? AtGates(double now)
+    {
+        var there = _field!.Craft.Values.Where(c => c.Track.Any && c.Position != default && c.Dress.Scheme.Code.Length > 0
+            && c.Track.At(now) is var s && (s.Look & (TrafficLook.Airborne | TrafficLook.Engines)) == 0 && Math.Abs(Along(s)) < 0.05f).ToList();
+        List<AirTraffic.Craft>? best = null;
+        float least = 130f;
+        foreach (var mid in there)
+        {
+            float h = mid.Track.At(now).Heading;
+            var beside = there.Where(o => o != mid && Mathf.Abs(Mathf.AngleDifference(o.Track.At(now).Heading, h)) < 0.35f && o.Position.DistanceTo(mid.Position) < 75f)
+                .OrderBy(o => o.Position.DistanceTo(mid.Position)).ToList();
+            for (int i = 0; i < beside.Count; i++)
+                for (int k = i + 1; k < beside.Count; k++)
+                {
+                    var (a, b) = (beside[i], beside[k]);
+                    float far = a.Position.DistanceTo(b.Position);
+                    if (far >= least || far < 40f || new[] { a, b, mid }.Select(c => c.Dress.Scheme.Code).Distinct().Count() < 3) continue;
+                    (least, best) = (far, [a, mid, b]);
+                }
+        }
+        return best;
+    }
+
+    /// <summary>From the taxiway behind them, over their tails to the terminal, and from in front of them.</summary>
+    private async void Airlines(AirTraffic air, List<AirTraffic.Craft> three, double now)
+    {
+        _writing = true;
+        Speed(1);
+        float h = three[1].Track.At(now).Heading, length = three.Max(c => (float)c.Frame.Length);
+        var ahead = air.OriginNow!.Frame.WorldOfEnu(three[1].Position, new Vector3(Mathf.Sin(h), 0f, -Mathf.Cos(h)));
+        var left = Vector3.Up.Cross(ahead).Normalized();
+        // the ground is drawn finely around the player only
+        if (_local() is { } me) me.PlaceAt(three[1].Position - ahead * (length + 45f) + Vector3.Up * 2f, 0f);
+        await ToSignal(GetTree().CreateTimer(45), SceneTreeTimer.SignalName.Timeout);
+        foreach (var (name, back, side, up) in new[] { ("airlines", 78f, 34f, 17f), ("airlines_low", 62f, -40f, 5f) })
+        {
+            _writing = true;
+            var mid = (three[0].Position + three[1].Position + three[2].Position) / 3f;
+            _camera.Fov = 60f;
+            _camera.GlobalPosition = mid - ahead * back + left * side + Vector3.Up * up;
+            _camera.LookAt(mid + Vector3.Up * 4f, Vector3.Up);
+            _camera.MakeCurrent();
+            await ToSignal(GetTree().CreateTimer(4), SceneTreeTimer.SignalName.Timeout);
+            GD.Print($"[airtrafficshots] at the gates: {string.Join("; ", three.Select(c => $"{c.Card.Callsign} {c.Card.Type} as {c.Dress.Type.Code} in the colours of \"{c.Dress.Scheme.Title}\""))}");
+            Write(name, three[1]);
+            while (_writing) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            _writing = true;
+        }
+        End(_written == 2);
     }
 
     /// <summary>All that is on the ground, from above.</summary>
