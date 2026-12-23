@@ -3,7 +3,7 @@ using UnitSport.Airports.Terminal;
 
 namespace UnitSport.Airports.People;
 
-/// <summary>One flight as the crowd needs it: its gate in this terminal and its times, milliseconds from the chunk's start.</summary>
+/// <summary>One flight as the crowd needs it: its gate in this terminal and its times, milliseconds from the day's start (<see cref="CrowdPlan.When"/>).</summary>
 public sealed record CrowdFlight(string Id, bool Arrives, int Gate, int Seats, bool Border)
 {
     /// <summary>What a crowd shows of a flight's passengers: two in five, few enough to draw and enough to fill a gate.</summary>

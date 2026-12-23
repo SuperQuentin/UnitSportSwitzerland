@@ -145,8 +145,13 @@ public sealed class CrowdPlaces
     /// <summary>Desks and belts as the plan numbers them.</summary>
     public int DeskCount { get; }
 
+    /// <summary>Floor near the end of a control's lines, by the flow there: for those the lines have no room for.</summary>
+    public Dictionary<int, CrowdSpot[]> Holds { get; } = [];
+
     private readonly List<TerminalWalk.Flow?> _flows = [];
     private readonly Dictionary<(int Flow, int From, int To), List<TerminalWalk.WayPoint>?> _ways = [];
+    /// <summary>The flows to behind the lines of the desks, of security and of the border.</summary>
+    public int ToDesks { get; } = -1;
     public int ToSecurity { get; } = -1;
     public int ToBorderOut { get; } = -1;
     public int ToBorderIn { get; } = -1;
@@ -168,9 +173,10 @@ public sealed class CrowdPlaces
         BoothsOut = Booths(ZoneKind.PassportOut);
         BoothsIn = Booths(ZoneKind.PassportIn);
 
-        ToSecurity = Tail(Lanes, "security");
-        ToBorderOut = Tail(BoothsOut, "passport");
-        ToBorderIn = Tail(BoothsIn, "passport");
+        ToDesks = Tail(Desks);
+        ToSecurity = Tail(Lanes);
+        ToBorderOut = Tail(BoothsOut);
+        ToBorderIn = Tail(BoothsIn);
 
         var streets = plan.Doors.Where(d => d.Kind == DoorKind.Entrance).ToList();
         if (streets.Count == 0) streets = [.. plan.Doors.Where(d => d.Ref == "link")];
@@ -248,6 +254,9 @@ public sealed class CrowdPlaces
     {
         var made = new Dictionary<(int, int), CrowdLine>();
         var queues = Plan.Anchors.Select((a, i) => (A: a, I: i)).Where(q => q.A.Kind == AnchorKind.Queue && q.A.Ref != null && q.A.Ref.StartsWith(queue, StringComparison.Ordinal)).ToList();
+        // without tapes a control has one line for three of its booths, or they would run into each other
+        int row = 0;
+        CrowdLine? shared = null;
         foreach (var s in servers)
         {
             var front = s.Way[0];
@@ -257,10 +266,12 @@ public sealed class CrowdPlaces
             {
                 // (a desk's front looks at its passengers, a control's the way they go)
                 bool faces = s.Kind is ServerKind.Desk or ServerKind.BagDrop;
+                if (!faces && row++ % 3 is var third && (third != 0 || shared != null && servers.Length - row + 1 < 2)) { s.Line = shared!; shared!.Servers.Add(s); continue; }
                 var back = s.Anchor.Frame.AxisZ * (faces ? 1 : -1);
                 var at = front.At + back * gap;
                 var line = new CrowdLine { Id = Lines.Count, Level = front.Level, Mouth = Spot(front.Level, at, Turn.Facing(-back)) };
                 Join(s, line, [at], back, 0);
+                if (!faces) shared = line;
                 continue;
             }
             var a = q.A;
@@ -320,11 +331,23 @@ public sealed class CrowdPlaces
     }
 
     /// <summary>The flow to behind the lines of a control; -1 when there is none.</summary>
-    private int Tail(CrowdServer[] servers, string queue)
+    private int Tail(CrowdServer[] servers)
     {
         if (servers.Length == 0) return -1;
         var lines = servers.Select(s => s.Line).Distinct().ToList();
-        return Flow(lines[lines.Count / 2].Mouth);
+        var tail = lines[lines.Count / 2].Mouth;
+        int flow = Flow(tail);
+        var spots = new List<CrowdSpot>();
+        for (int j = -14; j <= 14; j++)
+            for (int i = -14; i <= 14; i++)
+            {
+                var p = tail.At + new Vector2(i * 0.95f + (j & 1) * 0.4f, j * 0.95f);
+                if (!Walk.Free(tail.Level, p) || _taken.Any(t => t.Level == tail.Level && t.At.DistanceTo(p) < 0.85f)) continue;
+                var s = new CrowdSpot(0, tail.Level, p, 0);
+                if (Reaches(flow, s) && Walk.ZoneIn(tail.Level, p) == Walk.ZoneIn(tail.Level, tail.At)) spots.Add(s);
+            }
+        Holds[flow] = [.. spots.OrderBy(s => (int)(s.At.DistanceTo(tail.At) * 8)).ThenBy(s => s.At.X).ThenBy(s => s.At.Y).Take(60).Select(s => Spot(s.Level, s.At, Turn.Facing(tail.At - s.At)))];
+        return flow;
     }
 
     private int Flow(CrowdSpot to) { _flows.Add(Walk.Into(to.Level, to.At)); return _flows.Count - 1; }
@@ -383,7 +406,11 @@ public sealed class CrowdPlaces
         else
         {
             var f = z.Patch ? z.Frame : new Turn(d.At, Turn.Facing(d.Out));
-            door = Spot(d.Level, d.At - d.Out * 0.7f, Turn.Facing(d.Out));
+            var inside = d.At - d.Out * 0.7f;
+            var across = new Vector2(-d.Out.Y, d.Out.X);
+            foreach (var (back, off) in new[] { (0.7f, 0f), (0.5f, 0f), (0.95f, 0f), (0.7f, 0.3f), (0.7f, -0.3f), (0.5f, 0.3f), (0.5f, -0.3f), (0.5f, 0.5f), (0.5f, -0.5f), (1.3f, 0f) })
+                if (d.At - d.Out * back + across * off is var q && Walk.Free(d.Level, q)) { inside = q; break; }
+            door = Spot(d.Level, inside, Turn.Facing(d.Out));
             flow = Flow(door);
             var reader = Plan.Anchors.FirstOrDefault(a => a.Kind == AnchorKind.GateReader && a.Zone == g.Zone)
                 ?? new TerminalAnchor(AnchorKind.GateReader, g.Zone, d.Level, f.Out(new Vector2(-0.95f, -1.4f)), f.Yaw + MathF.PI, 0.35f, 0.5f);
@@ -409,6 +436,7 @@ public sealed class CrowdPlaces
                     l.Add(Spot(d.Level, p, f.Yaw + (i % 3 - 1) * 0.8f));
                 }
             waits = [.. l.Where(s => Reaches(flow, s))];
+            Holds[flow] = waits;
         }
         var o = new CrowdGate { Gate = g, Line = line, Door = door, Flow = _flows[flow]!, FlowId = flow, Waits = waits };
         o.Abroad = home != null && !Reaches(flow, home);

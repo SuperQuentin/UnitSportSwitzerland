@@ -25,7 +25,7 @@ public enum CrowdCarry : byte { None, Cabin, Case, Cart, LoadedCart }
 /// <summary>From <see cref="T"/> until the next key somebody does this, moving straight to the next key's place.</summary>
 public struct CrowdKey
 {
-    /// <summary>Milliseconds from the chunk's start.</summary>
+    /// <summary>Milliseconds from the day's start (<see cref="CrowdPlan.When"/>).</summary>
     public int T;
     /// <summary>The plan's frame, <see cref="Y"/> over the ground floor.</summary>
     public float X, Y, Z;
