@@ -105,6 +105,7 @@ in VR, **new** planned VR-native way. The work is tracked in #440 (prompts #435,
 | quest: track / start / abandon (#1223) | buttons in the Journal / A on the button | ok: laser + trigger on the button | keep |
 | story mission (#2445): start, talk, choose, "Count this mission for you too?" | none new: a mission starts by walking into its next point; talks, choices and cutscenes are the dialogue and cutscene players' (steps 3-4 of #2393); the opt-in is an invite (F2 / Shift+F2, the pad's quick menu) | ok: walking; the invite in the wrist menu › Invites (laser) | keep |
 | story dialogue: go on, answer, skip (#2564) | E / Space / Enter or a click, 1-3 or arrows + Enter, Esc twice / Y or A, D-pad + A, B twice | ok: closing either hand or the right trigger goes on, laser + trigger on an answer or on Skip | keep |
+| story cutscene: skip (#2622) | hold E 0.8 s, or Esc twice / hold Y, or B twice / touch: the Skip button twice | ok: hold the left Y, or B twice (both through `XrPad`); the picture is a framed screen on the UI panel, the head is never moved | keep |
 | quest: hand over a delivery (#1223) | the Journal's Hand over button / A on it | ok: laser + trigger on the button | gap: `interact` (E / X) or a **grip** on the target's marker, once navigation draws markers (#1226) |
 | place: look out from a viewpoint / use a stamp post (#1224) | `interact_mount` E / Y within 3 m of the cross, telescope or stamp post (`PoiMarkers`) | ok: reach out and grip it (`TryInteract(byHand)`) | keep |
 | hold hands, rope up, let go (#1266) | hold E 0.5 s at a party member (tap stays the fight challenge), `/rope`; E with no target lets go | ok: hold Y; Y with no target | ok: the pad route through `XrPad` (hold Y); **gap**: gripping their hand (15 cm) and opening it to let go (`XrHandHold`) are not built |
@@ -159,6 +160,7 @@ in VR, **new** planned VR-native way. The work is tracked in #440 (prompts #435,
 | tuck_boost / trick / boost | Shift F Q / X RB LB | ok: X, grips | keep |
 | skis: stride (#899): a press of forward, never a hold; skates on the flat, steps off snow | tap W / tap RT or flick L stick ↑ | ok: a **pole push** (`XrRig.UpdateSki`, a pulse per push) | keep |
 | ski lift (#912): board at a bottom station, on foot or on skis; let go of a drag lift | E / the pad's interact | ok: a **grip** reaching out at the station (`XrHands`, on skis too) | keep |
+| coaster (#2585): take a seat on the platform; get out at the stop | E / the pad's interact | ok: a **grip** on the platform or in the seat (`XrHands`); the seat carries the head, stronger vignette | keep; a level-horizon comfort option if riders ask |
 | skis: hockey stop (#899): brake + turn pivots the skis across | S + A/D / LT + stick | ok: L trigger + head lean | keep |
 | skis and board: hop turn (#954): jump, then brake + turn in the air swings them across to stop | Space then S + A/D / A then LT + stick | ok: the pad's jump, then L trigger + head lean | keep |
 | skis: snowplough (#933): brake alone opens a V; slower than 5 m/s brake + turn too | S / LT | ok: L trigger | keep |

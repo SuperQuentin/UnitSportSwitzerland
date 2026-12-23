@@ -219,13 +219,13 @@ public partial class ServerWorld : Node3D, IOriginContainer
                 return (c, c.Ground);
             },
             MakeExtras = (terrain, frame) => terrain is ChunkManager c ? new World.TreeColliders(c, frame)
-                : Systems.On(Systems.Airports) ? new Airports.Terminal.AirportTerminals(null, frame, BotsIn(frame), solidOnly: true, changed: (terrain as Terrain.Earth.EarthWorld) is { } e ? e.Redress : null) : null,
+                // the airports (#2579, #2607), solid round the region's bots
+                : Systems.On(Systems.Airports) ? AirportSolids(null, terrain as Terrain.Earth.EarthWorld, frame) : null,
             // a region on another body (#1852, under --frame earth): collision generated from that body's heights
             MakeBodyGround = _earth != null ? World.Bodies.ServerBodies.Ground : null,
         });
-        // the airports' terminals (#2579), solid round its bots: players' proxies touch nothing here
-        if (Systems.On(Systems.Airports) && _earth is { } airportEarth)
-            AddChild(new Airports.Terminal.AirportTerminals(Ground, origin, BotsIn(origin), solidOnly: true, changed: airportEarth.Redress));
+        // the airports, solid round this world's bots: players' proxies touch nothing here
+        if (Systems.On(Systems.Airports) && _earth is { } airportEarth) AddChild(AirportSolids(Ground, airportEarth, origin));
         // the server's traffic round its regions' players and bots (#2062 P2; opt-in until it is sent, P3): on leaves only
         // without --servertraffic, rules only: the junctions' rules round its bots at the wheel, nothing sent (#2248)
         if (_earth is { } trafficEarth)
@@ -306,6 +306,7 @@ public partial class ServerWorld : Node3D, IOriginContainer
         }
         if (World.TransitCheck.Role == "server") AddChild(new World.TransitCheck("server", () => null));
         if (World.BoardCheck.Role == "server") AddChild(new World.BoardCheck("server", () => null));
+        if (Airports.Traffic.AirTrafficCheck.Role == "server") AddChild(new Airports.Traffic.AirTrafficCheck("server", () => null));
         if (World.TrafficNetCheck.Role == "server") AddChild(new World.TrafficNetCheck("server", () => null));
         // a replicated-traffic bandwidth prototype (#2062 phase 1, tools/trafficnetproto.sh)
         if (Net.TrafficNetProto.Requested) AddChild(new Net.TrafficNetProto(server: true));
@@ -332,7 +333,14 @@ public partial class ServerWorld : Node3D, IOriginContainer
         AddChild(new World.Steamers.SteamerService(Ground!));
         // jetskis and speedboats along the harbour jetties (#383), put back a while after they are taken
         // A320s with airstairs, the AN-124 and the freighter at the airports' stands (#422), put back a while after they are taken
-        if (Systems.On(Systems.Airports)) AddChild(new World.AirportStands(Ground!));
+        if (Systems.On(Systems.Airports))
+        {
+            // the airports' flights in the world (#2606), before the parked ones: where there are flights those have the stands
+            var airPlayers = _players;
+            if (Airports.Traffic.AirTraffic.Requested)
+                _airTraffic = Airports.Traffic.AirTraffic.Create(this, Ground!, () => airPlayers.GetChildren().OfType<Player.FootPlayer>(), server: true);
+            AddChild(new World.AirportStands(Ground!));
+        }
         // the Moon colonies' airlocks online: the server owns their cycles (#2000), at World/ColonyDoors on every peer
         AddChild(new World.Moon.ColonyDoors());
 
@@ -364,6 +372,8 @@ public partial class ServerWorld : Node3D, IOriginContainer
         if (Systems.On(Systems.Snow)) _snow = World.Snow.SnowService.Create(this, Ground!);
         // the ski lifts (#912): the same lines, for bots that ride them
         if (Systems.On(Systems.Lifts)) World.Ropeways.RopewayService.Create(this, () => source, Ground!);
+        // the fun world's coaster (#2585): the same trains on the same clock, for the bots that ride them, and what it stands on
+        if (Systems.On(Systems.Coasters) && Systems.FixtureCourse == "fun") AddChild(World.Coasters.CoasterRide.InFunWorld(origin, draw: false));
         // the UFO sightings (#863): planned here, played back by every peer from the shared clock
         Occasions.UfoSightings.Create(this, Ground!, origin, dedicated: true);
 
@@ -933,10 +943,12 @@ public partial class ServerWorld : Node3D, IOriginContainer
         _chat?.SendWorldSpeedTo(id);
         _chat?.SendSeaStateTo(id);
         _flights?.SendTo(id);
+        _airTraffic?.SendTo(id);
         GD.Print($"[server] peer {id} accepted: rules sent at {rulesMs} ms, player spawned and state sent at {clock.ElapsedMilliseconds} ms");
     }
 
     private Airports.Flights.AirportFlights? _flights;
+    private Airports.Traffic.AirTraffic? _airTraffic;
 
     private void OnPeerDisconnected(long id)
     {
@@ -1016,7 +1028,17 @@ public partial class ServerWorld : Node3D, IOriginContainer
         return interest;
     }
 
-    /// <summary>Adds where the bots of one of this server's frames are, in that frame (#2579: what a terminal is solid round).</summary>
+    /// <summary>What a bot can walk into at an airport: the terminals (#2579), the airfield's masts, towers and fire stations (#2607).</summary>
+    private Node AirportSolids(IWorldGround? ground, Terrain.Earth.EarthWorld? earth, WorldOrigin frame)
+    {
+        // a plain node: what stands under it keeps its place in the world when the origin moves
+        var all = new Node { Name = "AirportSolids" };
+        all.AddChild(new Airports.Terminal.AirportTerminals(ground, frame, BotsIn(frame), solidOnly: true, changed: earth != null ? earth.Redress : null));
+        if (earth != null) all.AddChild(new Airports.Airfield.AirfieldLook(ground, frame, earth.Leaves.HeightsOf, BotsIn(frame), solidOnly: true));
+        return all;
+    }
+
+    /// <summary>Adds where the bots of one of this server's frames are, in that frame (#2579, #2607: what an airport is solid round).</summary>
     private Action<List<Vector3>> BotsIn(WorldOrigin frame) => eyes =>
     {
         if (Bots.BotDirector.Instance is not { } bots) return;

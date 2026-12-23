@@ -33,6 +33,9 @@ public sealed partial class Airliner : Flyer
     /// <summary>The airline's colours of an airport's aircraft (#2637); null: none. Set before it is drawn.</summary>
     public Airports.Fleet.AirlineScheme? Scheme;
 
+    /// <summary>The lights as air traffic says them (#2606); null: by the levers.</summary>
+    public AirlinerLights? LightsHeld;
+
     private int _flapsDelta;
     private bool _gear, _speedbrake, _parking, _engines, _autopilot;
 
@@ -450,6 +453,7 @@ public sealed partial class Airliner : Flyer
 
     private AirlinerLights LightsFor(in AirlinerFlight.State s)
     {
+        if (LightsHeld is { } held) return held;
         var l = AirlinerLights.None;
         if (s.Spool > 0.05f) l |= AirlinerLights.Nav | AirlinerLights.Beacon;
         if (!s.OnGround || s.Lever > 0.5f) l |= AirlinerLights.Strobe;

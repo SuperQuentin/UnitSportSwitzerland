@@ -696,6 +696,10 @@ src/World/SignalNetProbe net    tools/signalnetcheck.sh
 src/Terrain/SignalLamps  net    tools/signalnetcheck.sh
 src/Net/ClockSync        net    tools/signalnetcheck.sh
 # a lift rider on another peer's screen (#915), on the fun course's chairlift: no terrain data (#1609)
+src/World/Coasters       quick  --coastercheck --world fixture --chunks fixture:fun --systems coasters,physics --traffic 0
+src/Player/FootPlayer.Coaster quick --coastercheck --world fixture --chunks fixture:fun --systems coasters,physics --traffic 0
+src/World/Coasters       net    tools/coasternetcheck.sh
+src/Player/FootPlayer.Coaster net tools/coasternetcheck.sh
 src/World/Ropeways       net    tools/liftnetcheck.sh
 src/Player/FootPlayer.Lift net   tools/liftnetcheck.sh
 src/Terrain/Fixture/FunCourse net tools/liftnetcheck.sh
@@ -709,6 +713,11 @@ src/Net/ChatManager      net    tools/clocknetcheck.sh
 # the airports' flights (#2581): a server, two clients and an offline game write the same boards at the same instants
 src/Airports/Flights     net    tools/flightsnetcheck.sh
 tools/FlightService      net    tools/flightsnetcheck.sh
+# the airports' aircraft (#2606): the same place on a server and two clients, one carried aboard; an hour of flights alone
+src/Airports/Traffic     net    tools/airtrafficcheck.sh
+src/Vehicles/VehicleBody.Rail net tools/airtrafficcheck.sh
+tools/airtrafficcheck    net    tools/airtrafficcheck.sh
+src/Airports/Traffic     quick  --airtrafficcheck hour --minutes 20 --checkspeed 8 --world fixture --chunks fixture:airport --date 2027-07-15 --time 12
 # #2478: a dedicated server takes --time (and every GameSettings flag) from its command line
 src/Core/GameSettings    net    tools/servertimecheck.sh
 src/Core/Main.cs         net    tools/servertimecheck.sh
@@ -883,6 +892,14 @@ src/World/AirportSites    quick  --terminalnet solo --world fixture --chunks fix
 # airport terminals (#2579): one built in place, a body walked from the street to its gates and back through its collision
 src/Airports/             quick  --terminalcheck --world flat
 src/Interiors/InteriorMeshBuilder.Terminal quick --terminalcheck --world flat
+# its passengers and staff (#2609): shown where they can stand, in drawn sections, under the cap; the same hours give the same people
+src/Airports/People/      quick  --airportpeople --world flat --systems airports,physics
+src/Airports/Terminal/TerminalWalk quick --airportpeople --world flat --systems airports,physics
+src/Avatar/HumanMeshBuilder.Luggage quick --airportpeople --world flat --systems airports,physics
+# the airfield's paint, lights and signs (#2607)
+src/Airports/Airfield/ quick  --airfieldcheck --world fixture --chunks fixture:airport --frame earth --traffic 0
+shaders/airfield_light quick  --airfieldcheck --world fixture --chunks fixture:airport --frame earth --traffic 0
+shaders/windsock quick  --airfieldcheck --world fixture --chunks fixture:airport --frame earth --traffic 0
 # airport information (#2608): Geneva's terminal with a day of boards, its signs and one announcement (the same on every peer: terminalnetcheck.sh)
 src/Airports/Info/        quick  --airportinfo tests/UnitSportSwitzerland.Tests/fixtures/airports/gva-t1.txt --world flat --systems airports,physics,audio --date 2027-07-15 --time 12 --occasion off
 shaders/airport_info      quick  --airportinfo tests/UnitSportSwitzerland.Tests/fixtures/airports/gva-t1.txt --world flat --systems airports,physics,audio --date 2027-07-15 --time 12 --occasion off
@@ -1266,6 +1283,9 @@ src/Adventure/Quests/QuestEngine quick --storycheck --world fixture --chunks fix
 src/Ui/QuestTracker      quick  --storycheck --world fixture --chunks fixture:flat --systems ui,physics,adventure
 src/Core/ClientWorld.Story quick --storycheck --world fixture --chunks fixture:flat --systems ui,physics,adventure
 src/Adventure/Story/     net    tools/storynetcheck.sh
+# #2622: the shot camera is the cutscenes' and the trailer studio's
+src/Cinema/              quick  --storycheck --world fixture --chunks fixture:flat --systems ui,physics,adventure
+src/Cinema/              full   tools/trailer.sh stills 2,3,9
 src/Adventure/Quests/QuestEngine net tools/storynetcheck.sh
 src/Core/ServerWorld.Story net  tools/storynetcheck.sh
 src/Net/Invites/         net    tools/storynetcheck.sh
