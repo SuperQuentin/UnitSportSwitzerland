@@ -21,7 +21,7 @@ public partial class PaintNetProbe
 
     private static bool IsArenaRole(string role) => role is "E" or "F" or "G" or "H" or "K" or "L" or "R" or "M" or "N" or "Q" or "V" or "W" or "P" or "U" or "X" or "I" or "J" or "Y" or "Z" or "D";
     /// <summary>The bots phase (tools/paintbotcheck.sh, #2590): <c>bq</c> opens alone against bots, <c>bw</c> joins late and leaves.</summary>
-    private static bool IsBotRole(string role) => role is "BQ" or "BW";
+    private static bool IsBotRole(string role) => role is "BQ" or "BW" or "BS";
 
     private async Task ArenaRole()
     {

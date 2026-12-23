@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using Godot;
 using UnitSport.Core;
@@ -18,6 +19,7 @@ public partial class PaintNetProbe
         Say("ready");
         Prepare();
         if (_role == "BQ") await BotHost();
+        else if (_role == "BS") await BotPictures();
         else await BotLate();
     }
 
@@ -100,6 +102,90 @@ public partial class PaintNetProbe
         Command("/paint leave");
         Expect(await Until(() => S == null && Pm.Games.Count == 0, 20), "left, and the lobby closed");
         Say("done");
+    }
+
+    // ---- the pictures (SHOTS=1 tools/paintbotcheck.sh): one windowed client against seven bots, test_output/paint_bots/ ----
+
+    private async Task Snap(string name)
+    {
+        await Frames(10);
+        string dir = ProjectSettings.GlobalizePath("res://test_output/paint_bots");
+        System.IO.Directory.CreateDirectory(dir);
+        var err = GetViewport().GetTexture().GetImage().SavePng($"{dir}/{name}.png");
+        Expect(err == Error.Ok, $"picture {dir}/{name}.png ({err})");
+    }
+
+    /// <summary>A picture from a camera of the probe's own at <paramref name="eye"/> looking at <paramref name="at"/> (arena-local).</summary>
+    private async Task SnapFrom(string name, Vector3 eye, Vector3 at)
+    {
+        var mine = GetViewport().GetCamera3D();
+        var own = new Camera3D { Environment = ArenaNode.Sky(), Fov = 70f };
+        Pm.Arena!.AddChild(own);
+        own.GlobalTransform = new Transform3D(Basis.LookingAt((Pm.Arena.ToGlobal(at) - Pm.Arena.ToGlobal(eye)).Normalized(), Vector3.Up), Pm.Arena.ToGlobal(eye));
+        own.MakeCurrent();
+        await Snap(name);
+        mine.MakeCurrent();
+        own.QueueFree();
+    }
+
+    /// <summary>The bots this client sees: where each is (arena-local) and its pose.</summary>
+    private IEnumerable<(PaintMember Member, Vector3 At, PaintPose Pose)> SeenBots()
+    {
+        if (S == null || Pm.Arena == null) yield break;
+        foreach (var m in S.Present)
+            if (m.Bot && BodyOf(m) is { } body && PaintPose.TryUnpack(body.PaintPoseBits, out var pose))
+                yield return (m, Pm.Arena.ToLocal(body.GlobalPosition), pose);
+    }
+
+    private async Task BotPictures()
+    {
+        Ui.ActivitiesScreen.Open(Ui.ActivitiesScreen.Tab.Paint);
+        Command("/paint open");
+        Expect(await Until(() => S is { Phase: PaintPhase.Lobby }, 60) && await Until(() => HasText("Fill to 4 v 4"), 30), "the lobby shows the bots setting");
+        await Snap("1_lobby");
+        Command("/paint start");
+        await InSky(_role);
+        Expect(await Until(() => S is { Phase: PaintPhase.Playing } && ClockSync.SimNow >= S.PlayingAt && SeenBots().Count() == 7, 90), "playing against seven bots");
+        double start = S!.PlayingAt;
+        bool fight = false, swim = false, climb = false, mid = false;
+        while (S is { Phase: PaintPhase.Playing } && !(fight && swim && climb && mid))
+        {
+            double t = ClockSync.SimNow - start;
+            var bots = SeenBots().ToList();
+            if (!mid && t > 75)
+            {
+                mid = true;
+                await SnapFrom("3_arena_midmatch", new Vector3(0f, 34f, 22f), new Vector3(0f, 0f, 1f));
+                await Snap("4_own_view_midmatch");
+                continue;
+            }
+            if (!fight && t > 20)
+                foreach (var a in bots)
+                {
+                    if (a.Pose.Dive) continue;
+                    var foe = bots.FirstOrDefault(b => b.Member.Team != a.Member.Team && !b.Pose.Dive && a.At.DistanceTo(b.At) is > 4f and < 11f
+                        && !Pm.Arena!.Layout.Raycast(a.At + Vector3.Up * 1.5f, b.At + Vector3.Up, out _, out _, out _));
+                    if (foe.Member == null) continue;
+                    var back = (a.At - foe.At).Normalized();
+                    var side = new Vector3(-back.Z, 0, back.X);
+                    fight = true;
+                    await SnapFrom("2_fight", a.At + back * 3f + side * 1.6f + Vector3.Up * 2.6f, (a.At + foe.At) / 2 + Vector3.Up);
+                    break;
+                }
+            foreach (var b in bots)
+            {
+                if (!climb && b.Pose.Climbing) { climb = true; await SnapFrom("5_climbing", b.At + new Vector3(-b.At.X, 0, -b.At.Z).Normalized() * 5f + Vector3.Up * 2.5f, b.At + Vector3.Up * 0.6f); break; }
+                if (!swim && t > 30 && b.Pose.Dive) { swim = true; await SnapFrom("6_swimming", b.At + new Vector3(-2.2f, 2.0f, 1.6f), b.At + Vector3.Up * 0.2f); break; }
+            }
+            await Frames(1);
+        }
+        GD.Print($"{Log} pictures: fight {fight}, swim {swim}, climb {climb}, mid {mid}");
+        Expect(fight && swim && mid, "a fight, a swimmer and the arena mid-match were pictured");
+        Expect(await Until(() => S is { Phase: PaintPhase.Results }, 240), "the results");
+        await Frames(60);
+        await Snap("7_results");
+        Command("/paint leave");
+        Expect(await Until(() => S == null, 30), "left");
     }
 
     private async Task BotLate()
