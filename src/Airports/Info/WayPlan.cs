@@ -84,8 +84,9 @@ public sealed class WayPlan
         Add(WayKind.Reclaim, null, Access.Arrived, Plan.Anchors.Where(a => a.Kind == AnchorKind.Board && a.Ref?.StartsWith("belt", StringComparison.Ordinal) == true)
             .Select(a => (a.Level, Beside(a), (Vector2?)null)));
         Add(WayKind.Exit, null, Access.Landside, Plan.Doors.Where(IsStreet).Select(d => (d.Level, d.At - d.Out * 0.8f, (Vector2?)-d.Out)));
-        foreach (var g in Plan.Gates.Where(g => g.Door >= 0).OrderBy(g => g.Ref, GateOrder))
-            Add(WayKind.Gate, g.Ref, g.Side, [(Plan.Doors[g.Door].Level, Plan.Doors[g.Door].At - Plan.Doors[g.Door].Out * 0.8f, -Plan.Doors[g.Door].Out)]);
+        // (two doors with one number are one gate to whoever looks for it)
+        foreach (var g in Plan.Gates.Where(g => g.Door >= 0).GroupBy(g => g.Ref).OrderBy(g => g.Key, GateOrder))
+            Add(WayKind.Gate, g.Key, g.First().Side, g.Select(k => Plan.Doors[k.Door]).Select(d => (d.Level, d.At - d.Out * 0.8f, (Vector2?)-d.Out)));
     }
 
     /// <summary>A free place beside something solid that a board hangs over: round it in widening rings.</summary>
@@ -159,34 +160,41 @@ public sealed class WayPlan
             float d = way.From(s.Level, s.At);
             if (d < left - 4 && d < bestLeft) { bestLeft = d; best = s; }
         }
-        // a new one, unless that one is nearly as good; first where it hangs well, then where it hangs at all
-        for (int pass = 0; pass < 2 && best == null | pass == 0; pass++)
+        // or the back of one
+        WaySign? back = null;
+        foreach (var s in Signs)
         {
-            bool tight = pass == 1;
-            for (int j = Math.Min(end, (int)(2.5f * Reach / TerminalWalk.Cell)); j >= 3; j--)
+            if (s.Link >= 0 || s.Level != level || s == from || at.DistanceTo(s.At) is <= 3 or > Reach || s.Faces.Dot(at - s.At) > 0 || !NearPath(path, end, s.At)) continue;
+            float d = way.From(s.Level, s.At);
+            if (d >= left - 4 || d >= bestLeft - 6 || Signs.Exists(o => o != s && o.Level == level && o.At.DistanceTo(s.At) < 0.7f)) continue;
+            var other = new WaySign { Id = Signs.Count, Level = level, At = s.At, Faces = -s.Faces, Y = Under, Room = s.Room, Clear = s.Clear };
+            if (!CanLead(from, arrow, level, at, other) || !Fits(other, target, path, way) || Onward(way.Path(level, s.At, 8)) < 4) continue;
+            (bestLeft, back) = (d, other);
+        }
+        if (back != null) best = back;
+        // a new one, unless that one is nearly as good; first where it hangs well, then where it hangs at all
+        for (int pass = 0; pass < 3 && best == null | pass == 0; pass++)
+        {
+            bool tight = pass > 0, last = pass > 1;
+            for (int j = Math.Min(end, (int)(2.5f * Reach / TerminalWalk.Cell)); j >= (last ? 2 : 3); j--)
             {
                 var p = path[j].At;
                 float d = p.DistanceTo(at);
-                if (d < 1.5f || d > Reach) continue;
+                if (d < (last ? 1.01f : 1.5f) || d > Reach) continue;
                 if (best != null && bestLeft <= left - j * TerminalWalk.Cell + 12) break;
                 var zone = Walk.ZoneOf(level, p);
-                if (zone < 0 || !Plan.Zones[zone].IsHall) continue;
+                if (zone < 0 || !tight && !Plan.Zones[zone].IsHall) continue;
                 var faces = Square(zone, at - p);
-                if (!InCone(from, arrow, at, p) || !Walk.Sees(level, at, p) || !Hangs(level, p, faces, tight, out var room, out var centre)) continue;
+                if (!InCone(from, arrow, at, p) || !Walk.Sees(level, at, p) || !Hangs(level, p, faces, tight, out var room, out var centre) && !(last && room >= 0.8f)) continue;
                 if (!Walk.Sees(level, at, centre) || !InCone(from, arrow, at, centre) || Dir(at - centre).Dot(faces) < WayReader.Aside) continue;
                 if (!tight && Onward(way.Path(level, centre, 8)) is < 4) continue;
-                best = new WaySign { Id = Signs.Count, Level = level, At = centre, Faces = faces, Y = Under, Room = room, Clear = Plan.Zones[zone].Clear };
-                Signs.Add(best);
+                var hung = new WaySign { Id = Signs.Count, Level = level, At = centre, Faces = faces, Y = Under, Room = room, Clear = Plan.Zones[zone].Clear };
+                if (!tight && Backward(ArrowOn(hung, way.Path(level, centre, Read)))) continue;
+                best = hung;
                 break;
             }
         }
-        if (best == null && System.Environment.GetEnvironmentVariable("WAYDBG") != null)
-            for (int j = 1; j <= Math.Min(end, 40); j++)
-            {
-                var p = path[j].At; int zone = Walk.ZoneOf(level, p);
-                bool h = Hangs(level, p, Square(zone, at - p), true, out var room, out var centre);
-                Notes.Add($"   {j} {p} z{zone} {Plan.Zones[zone].Kind} {(Plan.Zones[zone].IsHall ? "hall" : "room")} cone {InCone(from, arrow, at, p)} sees {Walk.Sees(level, at, p)} hangs {h} room {room:F1} centre {centre} seesc {Walk.Sees(level, at, centre)} conec {InCone(from, arrow, at, centre)} link {link} end {end}");
-            }
+        if (best != null && best.Id == Signs.Count) Signs.Add(best);
         if (best == null) { Notes.Add($"no sign can lead from {at} on level {level} to {Name(target)}, {left:0} m to go"); return; }
         var on = way.Path(level, best.At, Read);
         Name(best, target, on);
@@ -204,6 +212,7 @@ public sealed class WayPlan
         if (s.Names.ContainsKey(target)) return true;
         var kind = Targets[target].Kind;
         var arrow = ArrowOn(s, way.Path(s.Level, s.At, Read));
+        if (Backward(arrow)) return false;
         var lines = s.Names.Select(n => (Targets[n.Key].Kind, n.Value)).ToHashSet();
         lines.Add((kind, arrow));
         return lines.Count <= MaxRows && Under + lines.Count * RowHeight <= s.Clear;
@@ -221,6 +230,9 @@ public sealed class WayPlan
         }
         return far;
     }
+
+    /// <summary>A sign that sends people back where they came from hangs in the wrong place.</summary>
+    private static bool Backward(WayArrow a) => a is WayArrow.Back or WayArrow.BackLeft or WayArrow.BackRight;
 
     /// <summary>The arrow for a way that starts under a sign: towards the furthest of it that is seen from there.</summary>
     private WayArrow ArrowOn(WaySign s, List<(int Level, Vector2 At)> on)
@@ -333,7 +345,7 @@ public sealed class WayPlan
             bool all = false;
             if (group.Key.Kind == WayKind.Gate)
             {
-                all = gates.Count > 1 && group.Count() == gates.Count;
+                all = gates.Count > 2 && group.Count() == gates.Count;
                 names = Runs(gates.Select(g => g.Ref!).ToList(), group.Select(n => gates.FindIndex(g => g.Id == n.Key)).OrderBy(i => i).ToList());
             }
             bool here = wc == group.Key.Value;

@@ -24,9 +24,9 @@ public static class WayReader
         foreach (var s in plan.Signs)
         {
             if (s.Level != level || s == from || !s.Says(target) || (read?.Contains(s.Id) ?? false)) continue;
-            float d = s.At.DistanceTo(at);
-            if (d >= bestD || d > 1 && !Faces(s.At, s.Faces, at, s.Link >= 0)) continue;
-            if (d > 1 && !WayPlan.InCone(arrow == null ? null : from, arrow, at, s.At) || !plan.Walk.Sees(level, at, s.At)) continue;
+            float d = s.At.DistanceTo(at), under = s.Link >= 0 ? 2.5f : 1;
+            if (d >= bestD || d > under && !Faces(s.At, s.Faces, at, s.Link >= 0)) continue;
+            if (d > under && !WayPlan.InCone(arrow == null ? null : from, arrow, at, s.At) || !plan.Walk.Sees(level, at, s.At)) continue;
             (best, bestD) = (s, d);
         }
         return best;

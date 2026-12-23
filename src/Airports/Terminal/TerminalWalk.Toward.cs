@@ -135,7 +135,7 @@ public sealed partial class TerminalWalk
 
     /// <summary>
     /// Whether what hangs over people's heads at one point is seen from another on the same floor: over the furniture, through wide
-    /// openings and controls, not through walls, rooms or doors.
+    /// openings, controls and open shop fronts, not through walls or doors.
     /// </summary>
     public bool Sees(int level, Vector2 from, Vector2 to)
     {
@@ -154,7 +154,7 @@ public sealed partial class TerminalWalk
                 var mid = (last + p) / 2;
                 bool through = false;
                 foreach (var d in doors)
-                    through |= d.Kind is DoorKind.Opening or DoorKind.OneWay && Math.Abs((mid - d.At).Dot(d.Out)) <= 0.9f
+                    through |= (d.Kind is DoorKind.Opening or DoorKind.OneWay || d.Kind == DoorKind.Room && d.Width >= 2.5f) && Math.Abs((mid - d.At).Dot(d.Out)) <= 0.9f
                         && Math.Abs((mid - d.At).Dot(new Vector2(-d.Out.Y, d.Out.X))) <= d.Width / 2 + 0.1f;
                 if (!through) return false;
                 zone = z;

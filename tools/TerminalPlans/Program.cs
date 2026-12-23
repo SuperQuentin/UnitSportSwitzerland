@@ -48,7 +48,7 @@ Parallel.For(0, inputs.Count, new ParallelOptions { MaxDegreeOfParallelism = Mat
                 if (!trip.Found && lost++ < 12) o.Append($"   ? from {from} at {at} on {level} to {t.Kind} {t.Ref}: {trip.Why}; read {string.Join(",", trip.Signs)}\n");
             }
         o.Append($"   {ways.Signs.Count} signs in {took:F0} ms, {trips} trips, {lost} lost, rows {string.Join("/", ways.Signs.GroupBy(q => q.Rows.Count).OrderBy(g => g.Key).Select(g => $"{g.Key}:{g.Count()}"))}\n");
-        foreach (string q in ways.Notes.Take(Environment.GetEnvironmentVariable("WAYDBG") != null ? 60 : 12)) o.Append("   ~ " + q + "\n");
+        foreach (string q in ways.Notes.Take(12)) o.Append("   ~ " + q + "\n");
         if (signs == "2") foreach (var q in ways.Signs) o.Append($"   s {q.Id} level {q.Level} at {q.At} reads {q.Reads} room {q.Room:F1}{(q.Link >= 0 ? $" link {q.Link}" : "")}: {string.Join(" | ", q.Rows.Select(r => $"{r.Arrow} {r.Kind} {(r.All ? "ALL " : "")}{r.Gates} {r.Minutes}'{(r.Toilets ? " wc" : "")}"))}\n");
     }
     if (Environment.GetEnvironmentVariable("PLANS_DUMP") != null)

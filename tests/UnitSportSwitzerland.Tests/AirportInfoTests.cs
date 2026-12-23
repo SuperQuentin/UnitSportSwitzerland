@@ -1,0 +1,191 @@
+using UnitSport.Airports.Flights;
+using UnitSport.Airports.Info;
+using UnitSport.Airports.Terminal;
+using UnitSport.Terrain.Format;
+using Xunit;
+
+namespace UnitSport.Tests;
+
+/// <summary>Airport information (#2608): signs that lead, boards and announcements that are the same for everybody.</summary>
+public class AirportInfoTests
+{
+    private static WayPlan Ways(TerminalInput input) => new(TerminalPlanner.Plan(input, out _)!);
+
+    public static IEnumerable<object[]> RealOnes() => TerminalPlanTests.RealOnes();
+
+    private static (int Trips, List<string> Lost) WalkAll(WayPlan ways)
+    {
+        int trips = 0;
+        var lost = new List<string>();
+        foreach (var (level, at, from) in ways.Starts())
+            foreach (var t in ways.Targets.Where(t => WayPlan.Wanted(from, t)))
+            {
+                trips++;
+                var trip = WayReader.Find(ways, level, at, t.Id);
+                if (!trip.Found) lost.Add($"{from} {at} to {t.Kind} {t.Ref}: {trip.Why}");
+            }
+        return (trips, lost);
+    }
+
+    [Theory]
+    [MemberData(nameof(RealOnes))]
+    public void WhoOnlyReadsTheSignsFindsEveryGateAndTheStreet(string name)
+    {
+        var ways = Ways(TerminalSamples.Read(Path.Combine(AppContext.BaseDirectory, "fixtures", "airports", name + ".txt")));
+        var (trips, lost) = WalkAll(ways);
+        Assert.True(lost.Count == 0, $"{name}: {lost.Count} of {trips} lost: {string.Join("; ", lost.Take(5))}");
+        // every gate from every way in, and the street from every gate
+        int streets = ways.Starts().Count(s => s.From == WayKind.Exit), doors = ways.Plan.Gates.Count(g => g.Door >= 0);
+        Assert.True(streets > 0 && doors > 0);
+        Assert.Equal(ways.Plan.Gates.Where(g => g.Door >= 0).Select(g => g.Ref).Distinct().Count(), ways.Targets.Count(t => t.Kind == WayKind.Gate));
+        Assert.Single(ways.Targets, t => t.Kind == WayKind.Exit);
+        Assert.True(trips >= streets * ways.Targets.Count(t => t.Kind == WayKind.Gate) + doors);
+        foreach (var s in ways.Signs)
+        {
+            Assert.InRange(s.Rows.Count, 1, WayPlan.MaxRows);
+            Assert.True(s.Y + s.Rows.Count * WayPlan.RowHeight <= s.Clear + 0.01f, $"{name}: sign {s.Id} is in the ceiling");
+            Assert.DoesNotContain(s.Rows, r => r.Arrow is WayArrow.Back or WayArrow.BackLeft or WayArrow.BackRight);
+        }
+    }
+
+    [Fact]
+    public void AMadeUpTerminalIsSignedToo()
+    {
+        int trips = 0, lost = 0;
+        Parallel.For(0, 12, new ParallelOptions { MaxDegreeOfParallelism = 3 }, i =>
+        {
+            var (t, l) = WalkAll(Ways(TerminalSamples.Random(i)));
+            Interlocked.Add(ref trips, t);
+            Interlocked.Add(ref lost, l.Count);
+        });
+        Assert.True(lost <= trips / 100, $"{lost} of {trips} lost");
+    }
+
+    [Fact]
+    public void TheReaderNeedsTheSigns()
+    {
+        var ways = Ways(TerminalSamples.Read(Path.Combine(AppContext.BaseDirectory, "fixtures", "airports", "yxu.txt")));
+        ways.Signs.Clear();
+        Assert.True(WalkAll(ways).Lost.Count > 15);
+    }
+
+    [Theory]
+    [InlineData("A1,A2,A3,A4,B1", "0,1,2,3", "A1–A4")]
+    [InlineData("1,2,3,4,5", "0,1,4", "1, 2, 5")]
+    [InlineData("1,2,3,4,5", "0,1,2,4", "1–3, 5")]
+    public void GatesAreNamedInFewWords(string order, string picked, string said) =>
+        Assert.Equal(said, WayPlan.Runs([.. order.Split(',')], [.. picked.Split(',').Select(int.Parse)]));
+
+    [Fact]
+    public void GatesAreCountedAsPeopleDo() =>
+        Assert.Equal(["2", "10", "A2", "A2B", "A10", "B1"], new[] { "B1", "A10", "10", "A2B", "2", "A2" }.OrderBy(s => s, WayPlan.GateOrder));
+
+    // ── boards and speakers ──
+
+    private static readonly InfoPlace Site = new(20, 5);
+    private static readonly DateTime Noon = new(2027, 7, 15, 10, 0, 0, DateTimeKind.Utc);
+
+    private static FlightPlanBook Book(string code)
+    {
+        var library = new FlightLibrary(FlightLibrary.Recorded(typeof(AirportInfoTests).Assembly));
+        return library.Book(library.FindAirport(code)!.Icao, new FlightClock(FlightClockMode.Real, Noon, new DateOnly(2027, 7, 15), []))!;
+    }
+
+    [Theory]
+    [InlineData("GVA", StreetLanguage.French)]
+    [InlineData("ZRH", StreetLanguage.German)]
+    [InlineData("YXU", StreetLanguage.English)]
+    public void TwoPeersHaveTheSameBoards(string code, StreetLanguage language)
+    {
+        var lang = InfoWords.Languages(language);
+        var (a, b) = (Book(code), Book(code));
+        // (one of them has looked before, at other times)
+        InfoBoards.Table(b, Site, FlightDirection.Arrival, Noon.AddHours(-5), FlightClockMode.Real, lang);
+        foreach (var way in new[] { FlightDirection.Departure, FlightDirection.Arrival })
+        {
+            var sheet = InfoBoards.Table(a, Site, way, Noon, FlightClockMode.Real, lang);
+            Assert.Equal(sheet.Key(), InfoBoards.Table(b, Site, way, Noon, FlightClockMode.Real, lang).Key());
+            Assert.InRange(sheet.Rows.Count, 3, sheet.Lines);
+            Assert.All(sheet.Rows.Skip(1), r => Assert.True(r.Length <= sheet.Columns.Length));
+        }
+    }
+
+    [Fact]
+    public void ADayAtTheBoardsShowsEveryState()
+    {
+        var book = Book("GVA");
+        var lang = InfoWords.Languages(StreetLanguage.French);
+        var said = new HashSet<string>();
+        bool gate = false, belt = false, desk = false;
+        var g = book.Between(Noon, Noon.AddHours(4)).First(f => !f.Arrives && f.Gate != null).Gate!;
+        for (var t = Noon; t < Noon.AddHours(6); t = t.AddMinutes(1.7))
+        {
+            foreach (var way in new[] { FlightDirection.Departure, FlightDirection.Arrival })
+                foreach (var r in InfoBoards.Table(book, Site, way, t, FlightClockMode.Real, lang).Rows.Skip(2)) said.Add(r[^1].Text.Split(" · ")[0]);
+            gate |= InfoBoards.Gate(book, g, t, FlightClockMode.Real, lang).Rows.Count == 4;
+            for (int k = 1; k <= Site.Belts; k++) belt |= InfoBoards.Belt(book, Site, k, t, lang).Rows.Count > 1;
+            desk |= InfoBoards.Desks(book, Site, 1, 5, t, lang).Rows[1][0].Tone != InfoTone.Dim;
+        }
+        foreach (string s in new[] { "Embarquement", "Dernier appel", "Porte fermée", "Retardé", "Atterri", "Parti", "Allez en porte" }) Assert.Contains(s, said);
+        Assert.True(gate && belt && desk, $"gate {gate}, belt {belt}, desk {desk}");
+    }
+
+    [Fact]
+    public void UnderTheGamesClockABoardSaysTheMinutesLeft()
+    {
+        var f = Book("GVA").Board(FlightDirection.Departure, Noon, 9).First(f => f.Blocks > Noon.AddMinutes(20));
+        Assert.EndsWith(" min", InfoBoards.Remark(f, Noon, FlightClockMode.Game, InfoWords.Languages(StreetLanguage.French)).Text);
+    }
+
+    [Theory]
+    [InlineData("GVA", StreetLanguage.French)]
+    [InlineData("ZRH", StreetLanguage.German)]
+    public void SpeakersSayOneThingAtATimeAndTheSameToAll(string code, StreetLanguage language)
+    {
+        var lang = InfoWords.Languages(language);
+        var (a, b) = (new Announcer(lang, Site), new Announcer(lang, Site));
+        var (x, y) = (Book(code), Book(code));
+        var heard = new HashSet<string>();
+        var kinds = new HashSet<InfoCall>();
+        for (var t = Noon.AddHours(-1); t < Noon.AddHours(3); t = t.AddSeconds(20))
+        {
+            foreach (var area in a.Round(x, t, FlightClockMode.Real).GroupBy(q => q.Area))
+            {
+                Announcement? last = null;
+                foreach (var q in area) { Assert.True(last == null || q.Start >= last.Start.AddSeconds(last.Seconds)); last = q; }
+            }
+            // the other peer joins after an hour
+            if (t < Noon) continue;
+            foreach (var area in Enum.GetValues<InfoArea>())
+            {
+                var (p, q) = (a.Saying(x, area, t, FlightClockMode.Real), b.Saying(y, area, t, FlightClockMode.Real));
+                Assert.Equal(p?.Id, q?.Id);
+                if (p == null) continue;
+                Assert.Equal(p.Start, q!.Start);
+                heard.Add(p.Id);
+                kinds.Add(p.Call);
+                Assert.Equal(lang.Length, p.Lines.Length);
+                Assert.All(p.Lines, l => Assert.DoesNotContain("{", l));
+            }
+        }
+        Assert.True(heard.Count > 20, $"{heard.Count} heard");
+        Assert.Superset(new HashSet<InfoCall> { InfoCall.Boarding, InfoCall.FinalCall, InfoCall.Belt }, kinds);
+    }
+
+    [Fact]
+    public void EveryWordIsThereInEveryLanguage()
+    {
+        foreach (var l in Enum.GetValues<StreetLanguage>())
+        {
+            Assert.All(Enum.GetValues<InfoWord>(), w => Assert.NotEmpty(InfoWords.Of(w, l)));
+            foreach (var c in Enum.GetValues<InfoCall>())
+            {
+                string s = InfoWords.Call(c, l, "Airline", "LX 1", "City", "A9", "12:34");
+                Assert.Contains("LX 1", s);
+                Assert.Contains("City", s);
+            }
+        }
+        Assert.Equal([StreetLanguage.English], InfoWords.Languages(StreetLanguage.English));
+        Assert.Equal("Check-in", InfoWords.Of(InfoWord.CheckIn, InfoWords.Languages(StreetLanguage.German)));
+    }
+}
