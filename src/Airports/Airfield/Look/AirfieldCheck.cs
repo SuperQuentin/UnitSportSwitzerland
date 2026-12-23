@@ -146,15 +146,25 @@ public partial class AirfieldCheck(Func<Player.FootPlayer?> player, Func<IWorldG
             cam.GlobalPosition = eye;
             cam.LookAt(to, Vector3.Up);
             cam.MakeCurrent();
-            await ToSignal(GetTree().CreateTimer(12), SceneTreeTimer.SignalName.Timeout);
+            double ready = RealClock.Now + 12;
+            // the game's own camera takes the view back when its player does: this one holds it
+            while (RealClock.Now < ready)
+            {
+                if (!cam.Current) cam.MakeCurrent();
+                await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            }
+            string file = $"{OS.GetUserDataDir()}/cost-{name.Replace(' ', '-').Replace(",", "")}.png";
+            GetViewport().GetTexture().GetImage().SavePng(file);
             var sum = new double[2, 4];
             var n = new int[2];
+            int taken = 0;
             for (int turn = 0; turn < 8; turn++)
             {
                 int hidden = turn % 2;
                 field.Visible = hidden == 0;
                 for (int i = 0; i < 70; i++)
                 {
+                    if (!cam.Current) { cam.MakeCurrent(); taken++; }
                     await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
                     if (i < 10) continue;
                     sum[hidden, 0] += RenderingServer.ViewportGetMeasuredRenderTimeGpu(view);
@@ -166,7 +176,7 @@ public partial class AirfieldCheck(Func<Player.FootPlayer?> player, Func<IWorldG
             }
             field.Visible = true;
             double A(int h, int k) => sum[h, k] / n[h];
-            GD.Print(FormattableString.Invariant($"[airfieldcheck] cost {name}, night {DayNight.Instance?.Night ?? 0:F1}: GPU {A(1, 0):F2} -> {A(0, 0):F2} ms, render CPU {A(1, 1):F2} -> {A(0, 1):F2} ms, draw calls {A(1, 2):F0} -> {A(0, 2):F0}, triangles {A(1, 3) / 1000:F0}k -> {A(0, 3) / 1000:F0}k"));
+            GD.Print(FormattableString.Invariant($"[airfieldcheck] cost {name}, night {DayNight.Instance?.Night ?? 0:F1}: GPU {A(1, 0):F2} -> {A(0, 0):F2} ms, render CPU {A(1, 1):F2} -> {A(0, 1):F2} ms, draw calls {A(1, 2):F0} -> {A(0, 2):F0}, triangles {A(1, 3) / 1000:F0}k -> {A(0, 3) / 1000:F0}k, view lost {taken} times"));
         }
     }
 }

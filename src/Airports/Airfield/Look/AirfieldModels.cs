@@ -80,7 +80,7 @@ public static class AirfieldModels
     /// <summary>A PAPI unit: a low box on legs, its lamps toward <c>-Z</c>.</summary>
     public static void PapiUnit(PropBuilder b)
     {
-        foreach (float x in (float[])[-0.45f, 0.45f]) b.Box(new(x, 0.17f, 0.1f), new(0.06f, 0.34f, 0.7f), Dark);
+        foreach (float x in (float[])[-0.45f, 0.45f]) b.Box(new(x, 0.18f, 0.1f), new(0.06f, 0.36f, 0.7f), Dark);
         b.Box(new(0, 0.5f, 0.1f), new(1.15f, 0.32f, 1.1f), Orange, floor: true);
         foreach (float x in (float[])[-0.36f, 0, 0.36f]) b.Box(new(x, 0.5f, -0.46f), new(0.24f, 0.18f, 0.03f), Dark);
     }
@@ -231,19 +231,19 @@ public static class AirfieldModels
         {
             float deep = (float)f.Depth;
             b.Box(new(0, height / 2 - 0.5f, deep / 2), new(width, height + 1f, deep), Brick);
-            b.Box(new(0, height + 0.15f, deep / 2), new(width + 0.6f, 0.3f, deep + 0.6f), RoofGrey, floor: true);
+            b.Box(new(0, height + 0.12f, deep / 2), new(width + 0.6f, 0.36f, deep + 0.6f), RoofGrey, floor: true);
             b.Box(new(width / 2 - 2.2f, height + 2.2f, deep - 2.2f), new(3.4f, 3.8f, 3.4f), Brick);   // the hose tower
         }
         float bay = Math.Min(4.4f, (width - 1) / f.Bays - 0.6f), up = Math.Min(4.6f, height - 1.3f), pitch = (width - 1) / f.Bays;
         for (int i = 0; i < f.Bays; i++)
         {
             float x = (i - (f.Bays - 1) / 2f) * Math.Min(pitch, 5.6f);
-            b.Box(new(x, up / 2 + 0.1f, -0.06f), new(bay + 0.4f, up + 0.2f, 0.12f), White);
-            b.Box(new(x, up / 2, -0.15f), new(bay, up, 0.06f), Door);
-            b.Box(new(x, up * 0.62f, -0.2f), new(bay * 0.86f, 0.55f, 0.04f), Glass, floor: true);
-            b.Box(new(x, up + 0.45f, -0.2f), new(0.5f, 0.16f, 0.4f), Paint(1f, 0.93f, 0.8f, 0.95f), floor: true);
+            b.Box(new(x, up / 2 + 0.1f, -0.04f), new(bay + 0.4f, up + 0.2f, 0.16f), White);
+            b.Box(new(x, up / 2, -0.14f), new(bay, up, 0.08f), Door);
+            b.Box(new(x, up * 0.62f, -0.18f), new(bay * 0.86f, 0.55f, 0.08f), Glass, floor: true);
+            b.Box(new(x, up + 0.45f, -0.18f), new(0.5f, 0.16f, 0.44f), Paint(1f, 0.93f, 0.8f, 0.95f), floor: true);
         }
-        if (height - up > 1.2f) b.Text("FIRE", new(0, up + 0.7f, -0.16f), Math.Min(0.8f, height - up - 0.6f), 0.12f, Door);
+        if (height - up > 1.2f) b.Text("FIRE", new(0, up + 0.7f, -0.025f), Math.Min(0.8f, height - up - 0.6f), 0.12f, Door);
     }
 
     // ---- the model viewer ----
