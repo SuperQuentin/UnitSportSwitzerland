@@ -128,7 +128,8 @@ public partial class AirfieldCheck(Func<Player.FootPlayer?> player, Func<IWorldG
         var papi = plan.Papis[0];
         var threshold = plan.Approaches.First(a => a.Runway == papi.Runway && a.Designator == papi.Designator).Threshold;
         var ahead = SitePoint.Dir(papi.Heading);
-        Vector3 At(SitePoint p, double up) => field.GlobalTransform * new Vector3((float)p.X, 0, (float)-p.Y) + Vector3.Up * ((float)up + field.Made.Signs[0].At.Origin.Y);
+        // in the airfield's own axes: the world re-anchors under a camera that goes far, and moves the airfield with it
+        Vector3 At(SitePoint p, double up) => new((float)p.X, (float)up + field.Made.Signs[0].At.Origin.Y, (float)-p.Y);
         var mast = plan.Masts[0];
         var apron = SitePoint.Dir(mast.Heading);
         var views = new (string Name, Vector3 Eye, Vector3 To)[]
@@ -143,14 +144,17 @@ public partial class AirfieldCheck(Func<Player.FootPlayer?> player, Func<IWorldG
         RenderingServer.ViewportSetMeasureRenderTime(view, true);
         foreach (var (name, eye, to) in views)
         {
-            cam.GlobalPosition = eye;
-            cam.LookAt(to, Vector3.Up);
-            cam.MakeCurrent();
+            void Hold()
+            {
+                var pose = field.GlobalTransform;
+                cam.LookAtFromPosition(pose * eye, pose * to, pose.Basis.Y.Normalized());
+                if (!cam.Current) cam.MakeCurrent();
+            }
             double ready = RealClock.Now + 12;
             // the game's own camera takes the view back when its player does: this one holds it
             while (RealClock.Now < ready)
             {
-                if (!cam.Current) cam.MakeCurrent();
+                Hold();
                 await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
             }
             string file = $"{OS.GetUserDataDir()}/cost-{name.Replace(' ', '-').Replace(",", "")}.png";
@@ -164,7 +168,8 @@ public partial class AirfieldCheck(Func<Player.FootPlayer?> player, Func<IWorldG
                 field.Visible = hidden == 0;
                 for (int i = 0; i < 70; i++)
                 {
-                    if (!cam.Current) { cam.MakeCurrent(); taken++; }
+                    if (!cam.Current) taken++;
+                    Hold();
                     await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
                     if (i < 10) continue;
                     sum[hidden, 0] += RenderingServer.ViewportGetMeasuredRenderTimeGpu(view);

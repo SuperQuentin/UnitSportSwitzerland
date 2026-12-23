@@ -80,7 +80,7 @@ public static class AirfieldModels
     /// <summary>A PAPI unit: a low box on legs, its lamps toward <c>-Z</c>.</summary>
     public static void PapiUnit(PropBuilder b)
     {
-        foreach (float x in (float[])[-0.45f, 0.45f]) b.Box(new(x, 0.18f, 0.1f), new(0.06f, 0.36f, 0.7f), Dark);
+        foreach (float x in (float[])[-0.45f, 0.45f]) b.Box(new(x, 0.21f, 0.1f), new(0.06f, 0.42f, 0.7f), Dark);
         b.Box(new(0, 0.5f, 0.1f), new(1.15f, 0.32f, 1.1f), Orange, floor: true);
         foreach (float x in (float[])[-0.36f, 0, 0.36f]) b.Box(new(x, 0.5f, -0.46f), new(0.24f, 0.18f, 0.03f), Dark);
     }
