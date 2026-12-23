@@ -129,6 +129,7 @@ public partial class ScreenFxShots : Node
         {
             if (cd != null) Play(rig, cd, System.Math.Max(0f, start - 2f));
             double until = GameClock.Now + (cd != null ? 14 : 240);
+            await Wait(1.0);   // the seek and the released pick have reached the screen
             while (!(auto = Auto()) && GameClock.Now < until) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
             GD.Print(System.FormattableString.Invariant($"[screenfxshots] moment at {start:F1} s: wall filmed {filmed} frames so far, with an effect {drawn}{(auto ? ", taken" : "")}"));
             if (auto) break;

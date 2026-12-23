@@ -31,6 +31,9 @@ The mixer effects a show puts on the camera picture of the LED screens. The prog
 - **Only a centre wall** (`LightDesk.WallOnly`): about half of the drops and chorus/peak starts give it the camera, for the
   bars the automatic effect there lasts (`ScreenFx.WallOnCamera`: seed + the moment's start, the same `Moment` as `At`), off
   on a bar line. Not the player's setting, not a strobe. Music sections start on `MusicMoment.SectionStartBar`.
+- The desk skips its snare strobe pops while such a wall films, or an effect is held: a pop holds the picture clean to the
+  end of its bar, and a real song's snare pops in most bars (measured: an effect on 4 of 1115 filmed frames with them). Side
+  screens' automatic effects still lose to the snare.
 - **A held effect** puts every screen on camera (jazz nights too) except in the walk-in and between songs, where
   `ScreenFx.HeldShows` says this peer draws it. An outside console's clip channel is never touched.
 - The camera quad is at most 16:9: a wider wall has dark sides instead of a stretched singer.

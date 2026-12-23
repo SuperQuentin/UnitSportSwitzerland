@@ -40,6 +40,8 @@ public sealed class LightDesk
     // the moment being written, for the delegates below
     private int _beatN;
     private int _n;
+    /// <summary>A lone centre wall films this moment (<see cref="ScreenFx.WallOnCamera"/>).</summary>
+    private bool _wallMoment;
 
     // made once (perf-no-per-frame-allocations): each reads the moment from the fields above
     private readonly Func<int, Color> _walkInWash, _walkInPixels, _calmWash, _calmPixels, _grooveWash, _groovePixels,
@@ -224,6 +226,7 @@ public sealed class LightDesk
         bool syncUp = Section == ShowSection.Chorus && SectionBar < 2 || Music is { Build: > 0f } || Music is { SinceDrop: < 4f };
         _phrase = syncUp || Section == ShowSection.Calm || _e.Genre == Genre.Jazz ? Phrase.Sync : (Phrase)(ph32 % 8);
         _kick = kick;
+        _wallMoment = WallOnly && _e.Genre != Genre.Jazz && ScreenFx.WallOnCamera(FxInput);
         _pump = Section switch
         {
             ShowSection.Calm => 0.2f, ShowSection.Groove => 0.65f, ShowSection.Chorus => 0.4f, ShowSection.Peak => 0.8f, _ => 0f,
@@ -511,7 +514,8 @@ public sealed class LightDesk
             Pixels(_buildPixels);
             Off(RigGroup.Blinders);
         }
-        else if (Section != ShowSection.Peak && m.Snare > 0.45f)
+        // not while the screens are meant to show an effect: a pop holds them clean to the end of its bar, and a song's snare lands in most bars
+        else if (Section != ShowSection.Peak && m.Snare > 0.45f && !ScreenHeld && !_wallMoment)
             Strobes(m.Snare, rate: 1f);
         if (m.SinceDrop < 2.5f)
             Blinders(MathF.Exp(-m.SinceDrop * 1.5f));
@@ -960,13 +964,12 @@ public sealed class LightDesk
     {
         var p = _plan.Patch;
         bool held = ScreenHeld && Section != ShowSection.WalkIn;
-        bool wall = auto && WallOnly && ScreenFx.WallOnCamera(FxInput);
         foreach (var f in G(RigGroup.Screens))
         {
             p.Set01(f, Attr.Dimmer, dim);
             // the side screens show the cameras (IMAG) through verse, groove, chorus and drop; the centre wall in a calm verse, and where it is the
             // only screen in some big moments (ScreenFx.WallOnCamera); a held effect takes every screen (#2597)
-            bool imag = held || wall
+            bool imag = held || auto && _wallMoment
                 || auto && (Section is ShowSection.Calm || IsSideScreen(f) && Section is ShowSection.Groove or ShowSection.Chorus or ShowSection.Peak);
             p.Set(f, f.Type.Offset(Attr.Clip), (byte)((imag ? CameraClip : clip) * 32 + 4));
             p.Set01(f, Attr.ClipSpeed, Math.Clamp(speed / 4f, 0f, 1f));
