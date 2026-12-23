@@ -24,6 +24,9 @@ TerrainPreprocessor --cube-cover --cube-out REGION --cube-geo-box S,W,N,E --osm-
 - Then OSM areas stamped in order (`GeoCover.Layers`: institution, cemetery, park, golf, campsite, leisure,
   allotment, orchard, nursery, vineyard, quarry, landfill, works, forest, scrub, wetland, sand, pitch, pool, surface
   parking, water), outer rings with their holes (`FrameCoverSpace.StampPlane`, even-odd across all rings).
+- Before the water, the airfields' paving (#2580, `AirfieldPaving`): OSM draws runways and taxiways as lines, so their widths come from
+  the airport's network (`world/airports`), with the aprons; a gravel runway is Gravel, a grass one nothing. A stream stops at the paving
+  (a culvert). The network is built here from the extract, before `--airport-sites` writes it.
 - Then OHN waterbodies (100 polygons: ponds, the Thames' reaches, lakes) as Water.
 - Then OHN streams (`Stream`, not `Virtual Flow`): each line moved onto the DTM's channel (the lowest point ±8 m
   across it every 0.5 m, densified to 2 m, smoothed over ±3 points) and stamped as a 4 m band (`GeoCover.Bands`).
