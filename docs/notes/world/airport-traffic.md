@@ -38,6 +38,8 @@ except the `AirTraffic*` files. Nothing in it knows an airport by name.
 
 ## Checks
 
-- `HOUR=1 tools/airtrafficcheck.sh`: an hour at the test airport at eight times the speed, or at a real one with `CHUNKS`/`AT`.
+- `HOUR=1 tools/airtrafficcheck.sh`: an hour at the test airport at eight times the speed, or at a real one with `WHERE`
+  (stand clear of its taxi lines: aircraft stop for you).
+- `--airtrafficshots [dir]`, windowed: pictures of each thing an aircraft does.
 - `tools/airtrafficcheck.sh`: a server and two clients, where each has every aircraft, A carried aboard.
 - `AirportTrafficTests`, `AircraftTrackTests`.
