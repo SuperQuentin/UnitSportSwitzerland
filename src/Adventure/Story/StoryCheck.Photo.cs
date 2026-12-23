@@ -88,6 +88,18 @@ public partial class StoryCheck
         Expect(await Until(() => !phone.Screens.Revealing, 8) && Mathf.Abs(phone.Screens.PairSplit - 0.5f) < 0.05f, $"then half and half ({phone.Screens.PairSplit:F2})");
         if (Windowed) GD.Print($"{Log} shot {Shot("photo_pair")}");
         Expect(await Until(() => Q.Active.TryGetValue(StoryTestChain.Night, out var s) && s.Step == 3, 10), "and the step is done");
+
+        // the phone taken away under the picture, as a fight, water or a vehicle does: what it hid comes back
+        var toasts = GetParent().GetNodeOrNull<Ui.QuestToasts>("QuestToasts");
+        Expect(PhoneController.PictureUp && toasts is { Held: true, Showing: false }, $"nothing covers then and now: the step's toast waits ({toasts?.Last})");
+        Me!.FightPose = 1;
+        Expect(await Until(() => !phone.IsOut, 3), "a fight takes the phone away at once");
+        Me!.FightPose = 0;
+        Expect(!PhoneController.PictureUp, "the picture is not up any more");
+        Expect(await Until(() => toasts is { Showing: true }, 2) && toasts!.Last.StartsWith("Step done"), $"and the toast it held shows ({toasts?.Last})");
+        phone.Open(PhoneScreens.Page.Home);
+        Expect(await Until(() => phone.IsOut, 3), "the phone comes out again");
+        await Seconds(1.5);
         Expect(Story.Fail(Local, "a check") && Q.Active[StoryTestChain.Night].Step == 3, "a failure after it does not ask for the photo again");
         Expect(await Until(() => Story.WantedPhoto == null && phone.Screens.Ghost.Photo == null, 3), "nothing more to photograph: the ghost is gone");
 

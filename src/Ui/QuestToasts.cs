@@ -46,6 +46,12 @@ public partial class QuestToasts : CanvasLayer
     /// <summary>The last toast's two lines (checks).</summary>
     public string Last { get; private set; } = "";
 
+    /// <summary>A toast waits for then and now to be left (checks).</summary>
+    public bool Held => _held;
+
+    /// <summary>A toast is on the screen now (checks).</summary>
+    public bool Showing => !_held && GameClock.Now < _until && !Phone.PhoneController.PictureUp;
+
     public override void _Ready()
     {
         Name = "QuestToasts";

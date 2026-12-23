@@ -419,6 +419,7 @@ public partial class PhoneController : Node
         _stowWhenFolded = false;
         _cursorUv = null;
         HidesHud = HidesHint = TripRunning;
+        PictureUp = false;   // no frame of a phone in the pocket would clear it: the tracker and the toasts would stay hidden
         _pressed = _dragging = _pairDrag = _lookHeld = false;
         _map.PointerEnabled = true;
         SyncMap();
