@@ -277,18 +277,19 @@ public static class LandsideMesh
         foreach (var piece in ArrowUp)
             b.Polygon(Array.ConvertAll(piece, p => new Vector3(arrow + (p.X * c + p.Y * s) * box, y + (p.Y * c - p.X * s) * box, 0.057f)), Vector3.Back, ink);
         root.AddChild(b.Node("Panel"));
-        var label = Words(name, new(words, y, 0.06f), Vector3.Back, text * 1.2f, ink, em / 0.1f);
-        label.VisibilityRangeEnd = large ? 500 : 250;
+        var label = Words(name, new(words, y, 0.06f), Vector3.Back, text * 1.2f, ink, em / 0.1f, seen: large ? 500 : 250);
         root.AddChild(label);
         return root;
     }
 
     /// <summary>Letters on a face, seen from its front.</summary>
-    public static Label3D Words(string text, Vector3 at, Vector3 front, float width, Color ink, float scale)
+    /// <param name="seen">From how far they are drawn, metres; a zoomed camera sees them from further.</param>
+    public static Label3D Words(string text, Vector3 at, Vector3 front, float width, Color ink, float scale, float seen = 90)
     {
         var label = RoadSignBuilder.Make(new RoadSignBuilder.Label(at, front, text, width, ink, scale));
-        (label.VisibilityRangeEnd, label.AutowrapMode) = (90, TextServer.AutowrapMode.Off);
-        return label;
+        label.AutowrapMode = TextServer.AutowrapMode.Off;
+        label.VisibilityRangeEnd = seen;
+        return Styles.ZoomRanges.Track(label);
     }
 
     /// <summary>How wide a label's one line is, metres.</summary>
@@ -300,10 +301,9 @@ public static class LandsideMesh
     public static Label3D OnRoad(string text, Vector3 at, Vector3 ahead, Color ink, float width)
     {
         // (made upright and then laid down: a label's own turn is about the upright)
-        var label = Words(text, at, Vector3.Back, 6, ink, 9);
+        var label = Words(text, at, Vector3.Back, 6, ink, 9, seen: 120);
         float natural = WidthOf(label), fit = natural > width ? width / natural : 1;
         label.Transform = new Transform3D(new Basis(ahead.Cross(Vector3.Up).Normalized() * fit, ahead.Normalized() * 1.6f, Vector3.Up), at);
-        label.VisibilityRangeEnd = 120;
         return label;
     }
 
