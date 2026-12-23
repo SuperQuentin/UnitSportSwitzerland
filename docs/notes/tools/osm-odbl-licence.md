@@ -19,5 +19,7 @@
 - **Embedded lists do ship in every release** and are derived databases under the ODbL: `venues.tsv.gz`, `shops.tsv.gz`,
   `street_trees.tsv.gz`, `shooting_ranges.tsv.gz`, `Castles.List.cs`, `FarmBuyers.cs`. `Licenses.cs`, the README and
   `THIRD_PARTY_LICENSES.md` name them (2026-12-16): a new list made from OSM is added to all three.
+- **adsb.lol data is ODbL too** (#2581): the recorded week in `src/Airports/Flights/Data/` and the live packs of `tools/FlightService` are derived
+  databases, attributed in the same three places and marked in the files (`world/airport-flights`).
 - The layer is therefore off unless named: `--layers osm` or ticking it in MapSetup; `all` does
   not include it.

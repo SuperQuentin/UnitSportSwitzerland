@@ -273,8 +273,8 @@ public partial class TerminalWalkCheck : Node3D
         // along the way to the last gate at a run: sections come and go
         var plan = _plan;
         var entrance = plan.Doors.First(d => d.Kind == DoorKind.Entrance || d.Ref == "link");
-        // twice: what only the first run has is paid once (a pipeline made, a section never yet seen)
-        for (int pass = 1; pass <= 2; pass++)
+        // twice at least: what only the first run has is paid once (a pipeline made, a section never yet seen)
+        for (int pass = 1; pass <= (CmdArgs.Int("--terminalpasses") ?? 2); pass++)
         if (AirportTerminals.TripToGate(plan, entrance.At, plan.Gates.Count - 1) is { } trip)
         {
             var ms = new List<double>();
@@ -289,6 +289,7 @@ public partial class TerminalWalkCheck : Node3D
                 for (float s = 0; s < length;)
                 {
                     var (pieces, collections, made) = (_building.Pieces, GC.CollectionCount(0), Pipelines());
+                    var (cpu, paused) = (StallWatch.ThreadCpuUs(), GC.GetTotalPauseDuration());
                     clock.Restart();
                     _camera!.GlobalPosition = a.Lerp(b, s / length);
                     var ahead = (b - a) with { Y = 0 };
@@ -296,6 +297,8 @@ public partial class TerminalWalkCheck : Node3D
                     await Frames(1);
                     double t = clock.Elapsed.TotalMilliseconds;
                     ms.Add(t);
+                    // a long frame's own line: whether the main thread worked or waited, and how much of it was the building's
+                    if (t > 250) GD.Print(string.Create(CultureInfo.InvariantCulture, $"[terminal] a frame of {t:F0} ms at {ms.Count} of run {pass}: the building's step {_building.StepMs:F1} ms, {_building.Pieces - pieces} pieces; the main thread on the CPU {(StallWatch.ThreadCpuUs() - cpu) / 1000.0:F0} ms, stopped for garbage {(GC.GetTotalPauseDuration() - paused).TotalMilliseconds:F0} ms"));
                     if (t > 8) slow.Add((t, ms.Count, _building.Pieces - pieces, GC.CollectionCount(0) - collections, Pipelines() - made));
                     s += (float)Math.Min(t / 1000, 0.1) * 6;
                 }

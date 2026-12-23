@@ -722,6 +722,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         Interiors.Games.TableGames.Create(this);   // pool, darts, table football, the arcade's games (#1324, #1326)
         Interiors.BowlingLanes.Create(this);   // every bowling centre's games, shown on its lanes (#1323)
         Net.ClockSync.Create(this);
+        Airports.Flights.AirportFlights.Create(this, server: false);   // the airports' flights (#2581)
         // group rides on the home trainer (#1467): the open ones, the one joined, its standings
         Trainer.GroupRides.Create(this).Said += Toast;
         // live stations in cars (#179): offline this machine tunes them itself
@@ -1510,6 +1511,8 @@ public partial class ClientWorld : Node3D, IOriginContainer
         if (Items.SwissNetProbe.Role != null) AddChild(new Items.SwissNetProbe(items));
         if (Items.Fishing.FishNetProbe.Role != null) AddChild(new Items.Fishing.FishNetProbe(items));
         if (World.ClockNetProbe.Role != null) AddChild(new World.ClockNetProbe(items));
+        if (Airports.Flights.FlightsBoardLog.Requested) AddChild(new Airports.Flights.FlightsBoardLog { Name = "FlightsBoardLog" });   // #2581
+        if (Airports.Flights.FlightsNetProbe.Role != null) AddChild(new Airports.Flights.FlightsNetProbe(items));
         if (World.LocalTimeNetProbe.Role != null) AddChild(new World.LocalTimeNetProbe(items));   // #1801
         if (World.Ropeways.LiftNetProbe.Role != null) AddChild(new World.Ropeways.LiftNetProbe(items));
         if (Airports.Terminal.TerminalNetProbe.Role != null) AddChild(new Airports.Terminal.TerminalNetProbe(items));

@@ -52,19 +52,9 @@ tools/publish-region.sh OUT LEAF_ROOT london [--dry-run]
 - `build-london.sh`: heights (HRDEM DTM), profiles (Ontario boundary), roads (OSM), buildings (ODB + OSM + DSM), network
   (P5a's junction control), cover (OLC + OSM + OHN), water, paving (`--cube-cover-network`), trees (DSM canopy), fields
   (ACI), P7a's living (`--cube-living`: names, venues, shops), counts (`--cube-counts`: the city's and MTO's AADT) and
-  gtfs (`--cube-gtfs`: LTC's buses), airports (`--airport-sites`, `world/airports`) and `--cube-check-only`. Sources under
+  gtfs (`--cube-gtfs`: LTC's buses), and `--cube-check-only`. Sources under
   `E:/UnitSportSwitzerland/data/ontario` (each overridable by environment); the preprocessor is built into `OUT.bin`, the
   logs in `OUT.logs`, the temp in `OUT_temp`.
-- **The box** reaches the airport, YXU, since #2580 (42.925,-81.31,43.065,-81.115; before 43.035, -81.19): its leaves share a level-9
-  bundle with London's, so it could not be a region of its own. The sources cut to a box are in `BOX_SOURCES`
-  (`data/ontario/london-yxu`); for another box, before the build:
-
-  ```
-  MapSetup --hrdem S,W,N,E --hrdem-out BOX_SOURCES                                    DTM and DSM, 3.5 GB here (it says so first)
-  python tools/ontario_sources.py S,W,N,E BOX_SOURCES --odb-zip ODB_v3_ON_3.zip       ODB, OLC, ACI, OHN: a few MB
-  ```
-  A new folder for each box: MapSetup names its files after the source tile and would overwrite another box's. The Ontario Hydro
-  Network's server cuts pages short without saying so (435 of 1,282 streams came), so the script asks by id and counts.
 - `publish-region.sh`: checks first and changes nothing on a failure (the manifest, the bundles, a plain lower-case name,
   no bundle already in the leaf folder or another region), copies into `regions/NAME.incoming`, compares every file's
   SHA-256, then swaps, keeping the replaced copy as `NAME.pre-<stamp>`. The game reads it at its next start; an earth

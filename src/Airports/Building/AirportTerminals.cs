@@ -5,6 +5,7 @@ using UnitSport.Interiors;
 using UnitSport.Player;
 using UnitSport.Terrain;
 using UnitSport.Terrain.Format;
+using UnitSport.Terrain.Format.Airports;
 using UnitSport.Terrain.Leaves;
 
 namespace UnitSport.Airports.Terminal;
@@ -73,10 +74,43 @@ public partial class AirportTerminals : Node3D, IOriginContainer, IOriginShiftAw
         if (_ground == null) return;
         Instance = this;
         var source = _ground.Content;
-        var places = await Task.Run(async () => (await World.AirportSites.LoadAsync(source)).SelectMany(TerminalPlace.Of).ToList());
-        if (Instance != this) return;
-        (Known, Loaded) = (places, true);
-        if (places.Count > 0) GD.Print($"[terminals] {places.Count} terminal(s): {string.Join(", ", places.Select(p => p.Key))}");
+        int era = _era;
+        var sites = await Task.Run(() => World.AirportSites.LoadAsync(source));
+        // (a check's: the networks come as if sent, this many seconds into the world)
+        if (CmdArgs.Int("--terminallate") is int late) await ToSignal(GetTree().CreateTimer(late), SceneTreeTimer.SignalName.Timeout);
+        if (era != _era) return;
+        Learn(sites);
+        Loaded = true;
+    }
+
+    // terminals of networks that came in, for the world of that number
+    private static readonly ConcurrentQueue<(int Era, List<TerminalPlace> Places)> Came = new();
+    private static volatile int _era;
+
+    /// <summary>
+    /// Networks this copy of the game has just got, at any time and from any thread: their terminals are planned and stood as
+    /// those known from the start. An airport already known is left as it is.
+    /// </summary>
+    public static void Learn(IEnumerable<AirportSite> sites)
+    {
+        int era = _era;
+        Task.Run(() =>
+        {
+            try { Came.Enqueue((era, sites.SelectMany(TerminalPlace.Of).ToList())); }
+            catch (Exception e) { GD.PushError($"[terminals] a network that came in: {e}"); }
+        });
+    }
+
+    private static void Take()
+    {
+        while (Came.TryDequeue(out var came))
+        {
+            if (came.Era != _era) continue;
+            var fresh = came.Places.Where(p => !Known.Any(k => k.Key == p.Key)).ToList();
+            if (fresh.Count == 0) continue;
+            Known = [.. Known, .. fresh];
+            GD.Print($"[terminals] {fresh.Count} terminal(s): {string.Join(", ", fresh.Select(p => p.Key))}");
+        }
     }
 
     public override void _ExitTree()
@@ -85,6 +119,7 @@ public partial class AirportTerminals : Node3D, IOriginContainer, IOriginShiftAw
         if (Instance != this) return;
         // (another world has other airports)
         Instance = null;
+        _era++;
         (Known, Loaded) = ([], false);
         TerminalGround.Clear();
         Plans.Clear();
@@ -114,6 +149,7 @@ public partial class AirportTerminals : Node3D, IOriginContainer, IOriginShiftAw
 
     public override void _Process(double delta)
     {
+        if (Instance == this && !Came.IsEmpty) Take();
         if ((_wait -= delta) > 0 || Known.Count == 0) return;
         _wait = CheckSeconds;
         _at.Clear();

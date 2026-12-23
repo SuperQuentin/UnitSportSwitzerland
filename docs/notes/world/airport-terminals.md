@@ -57,7 +57,8 @@ tickets and who may pass (9).
   snowfall's shader metres to the walls, `Ambience` turns birds, brooks and wind down to 15 % and `ReverbZones` rings a hall
   while `AirportTerminals.Inside` is true.
 - **No network, no terminal**: networks are region files and are not streamed, so a client without them sees the plain solid
-  while the server's bots walk through halls.
+  while the server's bots walk through halls. `AirportTerminals.Learn(sites)` takes networks at any time, from any thread:
+  whoever sends them calls it, and the terminal is planned and stood then (`--terminallate SECONDS` tries it).
 
 ## The building
 

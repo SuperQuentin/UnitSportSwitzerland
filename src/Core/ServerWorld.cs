@@ -287,6 +287,7 @@ public partial class ServerWorld : Node3D, IOriginContainer
         Interiors.Games.TableGames.Create(this);   // pool, darts, table football, the arcade's games (#1324, #1326)
         Interiors.BowlingLanes.Create(this);   // every bowling centre's games (#1323)
         Net.ClockSync.Create(this);
+        _flights = Airports.Flights.AirportFlights.Create(this, server: true);   // the airports' flights (#2581): their clock and the live packs
         // group rides on the home trainer (#1467): who rides which course, and how far along
         Trainer.GroupRides.Create(this, peer => _chat?.NameOfPeer(peer) ?? $"Player {peer}");
         // the time of day, one for everyone (#452): sent to each joiner and on every /time
@@ -294,6 +295,7 @@ public partial class ServerWorld : Node3D, IOriginContainer
         // the fun world's sky is held at dusk (#1396): its clock stopped there
         if (WorldChoice.FunActive) World.WorldClock.Start(World.Fun.FunWorld.DuskHour, 0);
         // the traffic lights' group states on the server clock, for tools/signalnetcheck.sh (#353)
+        if (Airports.Flights.FlightsBoardLog.Requested) AddChild(new Airports.Flights.FlightsBoardLog { Name = "FlightsBoardLog" });   // #2581
         if (World.SignalNetProbe.Requested) AddChild(new World.SignalNetProbe(server: true));
         // boarding the vehicles the server runs on lines (#2105): World/Transit, the same path on every client
         {
@@ -919,8 +921,11 @@ public partial class ServerWorld : Node3D, IOriginContainer
         _chat?.SendWorldTimeTo(id);
         _chat?.SendWorldSpeedTo(id);
         _chat?.SendSeaStateTo(id);
+        _flights?.SendTo(id);
         GD.Print($"[server] peer {id} accepted: rules sent at {rulesMs} ms, player spawned and state sent at {clock.ElapsedMilliseconds} ms");
     }
+
+    private Airports.Flights.AirportFlights? _flights;
 
     private void OnPeerDisconnected(long id)
     {
