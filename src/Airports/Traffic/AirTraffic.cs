@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Godot;
+using UnitSport.Airports.Fleet;
 using UnitSport.Airports.Flights;
 using UnitSport.Core;
 using UnitSport.Net;
@@ -88,6 +89,11 @@ public partial class AirTraffic : Node
     public sealed class Craft
     {
         public required AircraftCard Card { get; init; }
+        /// <summary>What it is drawn as, and in whose colours.</summary>
+        public required AircraftDress Dress { get; init; }
+        /// <summary>Its size: the same the controller moves it by.</summary>
+        public AirFrame Frame => _frame ??= AirFrame.For(Dress.Type);
+        private AirFrame? _frame;
         public AircraftTrack Track { get; } = new();
         /// <summary>The one to walk into, while there is one here.</summary>
         public VehicleBody? Body { get; internal set; }
@@ -173,7 +179,7 @@ public partial class AirTraffic : Node
             float air = Smooth(3f, 60f, s.H);
             at.Y = Mathf.Lerp(ground + s.H, up.Y, air);
             grounded = true;
-            float yaw = origin.WorldYaw(at, -s.Heading), wheelbase = (float)AirFrame.For(StandSize.C.Code()).Wheelbase * c.Card.Scale;
+            float yaw = origin.WorldYaw(at, -s.Heading), wheelbase = (float)c.Frame.Wheelbase;
             var nose = at + new Vector3(-Mathf.Sin(yaw), 0, -Mathf.Cos(yaw)) * wheelbase;
             if (s.H < 3f && _ground.TryGetHeight(nose, out float ahead)) slope = Mathf.Atan((ahead - ground) / wheelbase) * (1f - Smooth(0f, 3f, s.H));
         }
@@ -210,7 +216,7 @@ public partial class AirTraffic : Node
     }
 
     private static string BodyName(Field f, Craft c) =>
-        c.BodyName ??= $"{VehicleBody.RailPrefix}{f.Code}_{c.Card.Number}_{AirTrafficLivery.Hex(c.Card.Airline)}";
+        c.BodyName ??= $"{VehicleBody.RailPrefix}{f.Code}_{c.Card.Number}_{c.Dress.Scheme.Code}";
 
     private static VehicleBody.RailParts Parts(in AircraftSample s) => new((s.Look & TrafficLook.GearDown) != 0 ? 1f : 0f, s.Flaps, (s.Look & TrafficLook.Spoilers) != 0 ? 1f : 0f, s.Spool,
         (s.Look & TrafficLook.Engines) != 0, (s.Look & TrafficLook.Reverse) != 0, (s.Look & TrafficLook.Airborne) != 0, Lights(s.Look));
@@ -218,8 +224,11 @@ public partial class AirTraffic : Node
     private static Avatar.AirlinerLights Lights(TrafficLook l) => ((l & TrafficLook.Nav) != 0 ? Avatar.AirlinerLights.Nav : 0) | ((l & TrafficLook.Beacon) != 0 ? Avatar.AirlinerLights.Beacon : 0)
         | ((l & TrafficLook.Strobe) != 0 ? Avatar.AirlinerLights.Strobe : 0) | ((l & TrafficLook.Landing) != 0 ? Avatar.AirlinerLights.Landing : 0);
 
-    /// <summary>Doors as the A320 numbers them: L1 and L2.</summary>
+    /// <summary>Doors as every type one can board numbers them, L1 and L2.</summary>
     private static byte Doors(TrafficLook l) => (byte)(((l & TrafficLook.FrontDoor) != 0 ? 1 : 0) | ((l & TrafficLook.DoorsOpen) != 0 ? 4 : 0));
+
+    /// <summary>The door that is its own stairs, on any stand: a small aircraft gets no bridge.</summary>
+    private static byte OwnDoor(TrafficLook l) => (byte)((l & TrafficLook.DoorsOpen) != 0 ? 1 : 0);
 
     public override void _PhysicsProcess(double delta)
     {
@@ -345,7 +354,7 @@ public partial class AirTraffic : Node
     private static Craft Meet(Field f, AircraftCard card)
     {
         if (f.Craft.TryGetValue(card.Number, out var c)) return c;
-        return f.Craft[card.Number] = new Craft { Card = card };
+        return f.Craft[card.Number] = new Craft { Card = card, Dress = AircraftDress.Of(card.Type, card.Airline) };
     }
 
     private void Drop(Field f, ushort number)
@@ -362,9 +371,4 @@ public partial class AirTraffic : Node
     {
         foreach (var n in f.Craft.Keys.ToList()) Drop(f, n);
     }
-}
-
-internal static class StandSizes
-{
-    public static AircraftCode Code(this StandSize s) => (AircraftCode)s;
 }

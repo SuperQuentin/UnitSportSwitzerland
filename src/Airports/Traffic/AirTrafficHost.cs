@@ -1,4 +1,5 @@
 using Godot;
+using UnitSport.Airports.Fleet;
 using UnitSport.Airports.Flights;
 using UnitSport.Core;
 using UnitSport.Net;
@@ -264,7 +265,7 @@ public partial class AirTraffic
                     ushort n = (ushort)a.Number;
                     var s = AircraftWire.Rounded(AircraftSample.Of(a, At(t), t));
                     bool known = h.Last.TryGetValue(n, out var last);
-                    if (!known) work.New.Add(new AircraftCard(n, (float)a.Frame.Scale, a.Kind.Code, a.Flight?.Airline.Icao ?? "", a.Flight?.Callsign ?? ""));
+                    if (!known) work.New.Add(new AircraftCard(n, a.Kind.Code, a.Flight is { } its ? AirlineSchemes.CodeOf(its) : "", a.Flight?.Callsign ?? ""));
                     if (known && s.SameAs(last) && t - last.T < Again) continue;
                     h.Last[n] = s;
                     work.Samples.Add((n, s));
@@ -379,7 +380,7 @@ public partial class AirTraffic
         foreach (var c in f.Craft.Values) if (c.Body != null) _bodies++;
         foreach (var c in f.Craft.Values)
         {
-            if (c.Card.Scale != 1f || !c.Track.Any) continue;
+            if (Airliner.KindOf(c.Dress.Type) is not { } kind || !c.Track.Any) continue;
             var s = c.Track.At(now);
             bool aboard = Carries(c);
             float near = float.PositiveInfinity;
@@ -392,12 +393,12 @@ public partial class AirTraffic
             byte doors = Doors(s.Look);
             if (c.Body == null)
             {
-                if (_bodies >= MostBodies || Airliner.For(RideKind.A320) is not { } ride) continue;
+                if (_bodies >= MostBodies || Airliner.For(kind) is not { } ride) continue;
                 _bodies++;
                 var (pos, attitude) = Place(f, c, s, origin, 1f);
                 var place = origin.ToGlobal(pos);
                 float yaw = TrueNorth.OffsetYaw(place, -s.Heading);
-                vehicles.Place(new VehicleState(RideKind.A320, place, yaw, Vector3.Zero, ride.MaxHealth, EngineOn: false, Wrecked: false, Throttle: 0f, SpawnedAt: VehicleState.Now,
+                vehicles.Place(new VehicleState(kind, place, yaw, Vector3.Zero, ride.MaxHealth, EngineOn: false, Wrecked: false, Throttle: 0f, SpawnedAt: VehicleState.Now,
                     Flags: ride.PackFlags() & ~(15 << 13) | doors << 13), BodyName(f, c));
                 continue;
             }

@@ -91,6 +91,15 @@ public class FleetTests
                 Assert.True(t.OwnStairs || sill + 0.04f is >= 2.4f and <= 5.6f, $"{t.Code}: sill {sill}");
     }
 
+    /// <summary>Air traffic opens doors 0 and 2 and brings stairs there: the first and the last on the left of all one can board.</summary>
+    [Fact]
+    public void Those_one_can_board_have_their_left_doors_where_the_stairs_come()
+    {
+        var boarded = AircraftTypes.All.Where(t => t.Walkable).ToList();
+        Assert.NotEmpty(boarded);
+        Assert.All(boarded, t => Assert.True(t.Doors.Length == 4 && t.Doors[0].Side == 1 && t.Doors[2].Side == 1 && t.Doors[0].FromNose < t.Length / 3 && t.Doors[2].FromNose > t.Length / 2 && !t.OwnStairs, t.Code));
+    }
+
     [Fact]
     public void The_A320_is_the_one_players_walk_in()
     {

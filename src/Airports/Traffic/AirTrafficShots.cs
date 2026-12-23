@@ -112,7 +112,7 @@ public partial class AirTrafficShots : Node
     {
         var at = c.Position;
         var (ahead, left, up) = _view!.From;
-        float k = Mathf.Max(0.55f, c.Card.Scale);
+        float k = Mathf.Max(0.55f, (float)c.Frame.Length / 37.6f);
         var s = c.Track.At(now);
         var frame = air.OriginNow!.Frame;
         var to = frame.WorldOfEnu(at, new Vector3(Mathf.Sin(s.Heading), 0f, -Mathf.Cos(s.Heading)));
@@ -171,7 +171,7 @@ public partial class AirTrafficShots : Node
         GetViewport().GetTexture().GetImage().SavePng(path);
         _written++;
         var s = c?.Track.At(AirTraffic.Clock);
-        GD.Print(FormattableString.Invariant($"[airtrafficshots] wrote {path}: {c?.Card.Callsign} {c?.Card.Type} {(c?.Body != null ? "walkable" : "drawn")} at {s?.Speed:0} m/s, {s?.H:0} m up{(s is { } spot ? FormattableString.Invariant($", nose {Mathf.RadToDeg(spot.Pitch):0.0}° up") + OnRunway(spot) : "")}; {AirTraffic.Instance!.Ms.Draw:0.00} ms to draw, {AirTraffic.Instance.Ms.Physics:0.00} ms to move, {Engine.GetFramesPerSecond()} fps"));
+        GD.Print(FormattableString.Invariant($"[airtrafficshots] wrote {path}: {c?.Card.Callsign} {c?.Card.Type} as {c?.Dress.Type.Code} in the colours of \"{c?.Dress.Scheme.Title}\" {(c?.Body != null ? "walkable" : "drawn")} at {s?.Speed:0} m/s, {s?.H:0} m up{(s is { } spot ? FormattableString.Invariant($", nose {Mathf.RadToDeg(spot.Pitch):0.0}° up") + OnRunway(spot) : "")}; {AirTraffic.Instance!.Ms.Draw:0.00} ms to draw, {AirTraffic.Instance.Ms.Physics:0.00} ms to move, {Engine.GetFramesPerSecond()} fps"));
         if (_view != null) _views.Remove(_view);
         if (name == "rollout") Stand(AirTraffic.Instance, null);
         (_view, _on, _writing) = (null, null, false);

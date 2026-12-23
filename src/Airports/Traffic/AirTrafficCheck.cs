@@ -137,7 +137,7 @@ public partial class AirTrafficCheck : Node
                 _longest = Math.Max(_longest, _still[n]);
             }
             _was[n] = s;
-            if (s.H < 15) on.Add((n, c, new Footprint(35.8 * c.Card.Scale, 17.6 * c.Card.Scale, 19.97 * c.Card.Scale, s.X, s.Y, s.Heading, 0, 0)));
+            if (s.H < 15) on.Add((n, c, new Footprint(c.Frame, s.X, s.Y, s.Heading)));
             // on the ground it is on the ground, and a body is where the track is
             if (c.Body is { } b && IsInstanceValid(b) && b.Posed)
             {
@@ -230,7 +230,7 @@ public partial class AirTrafficCheck : Node
                 // the next to leave of those with their doors open: over to it, and in once it is one to walk into
                 if (_ride == null)
                 {
-                    var next = f.Craft.Values.Where(c => c.Track.Any && c.Card.Scale == 1f && (c.Track.At(now).Look & TrafficLook.DoorsOpen) != 0)
+                    var next = f.Craft.Values.Where(c => c.Track.Any && c.Dress.Type.Walkable && (c.Track.At(now).Look & TrafficLook.DoorsOpen) != 0)
                         .Select(c => (C: c, D: Leaves(f, c, now))).Where(x => x.D is { } d && d.Blocks > AirTraffic.At(now).AddMinutes(4.5)).OrderBy(x => x.D!.Blocks).FirstOrDefault();
                     if (next.C == null || VehicleManager.Instance?.Origin is not { } origin) break;
                     _ride = next.C;
