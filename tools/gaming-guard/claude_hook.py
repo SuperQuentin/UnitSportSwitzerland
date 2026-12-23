@@ -159,10 +159,13 @@ def verdict(call):
         why = f"there is no room for another run ({st.get('free')} MB free, {st.get('running')} going)"
     else:
         return None
+    wait = os.path.join(os.path.dirname(os.path.abspath(__file__)), "wait.sh").replace("\\", "/")
     return (f"The user is playing a video game ({st['game']}) and {why}. The gaming guard would stop this run, so it was not "
-            "started. Do not retry it in a loop, look for another way to launch it, or turn the guard off. Go on with work that "
-            "starts nothing heavy (reading, editing, docs, review). If only this is left, end your turn and say what still has to "
-            "be run; `python tools/gaming-guard/gaming_guard.py status` tells whether the game is over.")
+            "started. Restarting it after the game is up to you: unless this session already has one going, start this check loop "
+            f"now as a background command (Bash, run_in_background: true): bash \"{wait}\" . It looks once a minute and ends when "
+            "the game is over, which wakes you; then run what was refused. Until then go on with work that starts nothing heavy "
+            "(reading, editing, docs, review), and when only this is left, end your turn saying what still has to be run. Do not "
+            "retry the launch itself, look for another way to start it, or turn the guard off.")
 
 
 def main():
