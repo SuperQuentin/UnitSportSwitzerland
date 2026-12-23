@@ -43,7 +43,7 @@ public partial class AirfieldCheck(Func<Player.FootPlayer?> player, Func<IWorldG
         AirfieldStanding? Near() => AirfieldLook.Instance?.GetChildren().OfType<AirfieldStanding>().FirstOrDefault(s => !s.IsQueuedForDeletion());
         var clock = Stopwatch.StartNew();
         // whole, on ground that was all there (the first may be built while the leaves still come)
-        bool stands = await Until(() => Near() is { Complete: true, Visible: true, Made.Missing: 0 }, 150);
+        bool stands = await Until(() => AirfieldLook.Instance is { Settled: true } && Near() is { Visible: true, Made.Missing: < 0.01 }, 150);
         Expect(stands, $"the airfield stands whole after {clock.Elapsed.TotalSeconds:F0} s, {(Near()?.Made.Missing ?? 1) * 100:F1} % of its ground missing");
         if (Near() is { } field)
         {
@@ -58,6 +58,13 @@ public partial class AirfieldCheck(Func<Player.FootPlayer?> player, Func<IWorldG
     {
         var made = field.Made;
         var plan = made.Plan;
+        // a run that starts in the vehicle or free camera mode: on foot
+        for (int i = 0; i < 20 && player() == null; i++)
+        {
+            Input.ParseInputEvent(new InputEventAction { Action = PlayerInput.ToggleMode, Pressed = true });
+            Input.ParseInputEvent(new InputEventAction { Action = PlayerInput.ToggleMode, Pressed = false });
+            await Until(() => player() != null, 1);
+        }
         Expect(await Until(() => player() is { } p && p.IsOnFloor(), 60), $"a player on the ground");
         if (player() is not { } me || ground() is not { } g) return;
 

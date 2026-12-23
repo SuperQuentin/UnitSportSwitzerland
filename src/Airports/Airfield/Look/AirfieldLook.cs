@@ -35,6 +35,8 @@ public partial class AirfieldLook : Node3D, IOriginContainer, IOriginShiftAware
         public Task<AirfieldMeshes?>? Work;
         public AirfieldStanding? Standing, Next;
         public double Again;
+        /// <summary>The ground missing when it was last built: no less the next time, and it is ground nobody has (a data region's edge).</summary>
+        public double Missed = 1;
     }
 
     private readonly IWorldGround? _ground;
@@ -155,7 +157,7 @@ public partial class AirfieldLook : Node3D, IOriginContainer, IOriginShiftAware
         {
             a.Standing?.QueueFree();
             a.Next?.QueueFree();
-            (a.Standing, a.Next, a.Work, a.Again) = (null, null, null, 0);
+            (a.Standing, a.Next, a.Work, a.Again, a.Missed) = (null, null, null, 0, 1);
             return;
         }
         if (a.Next is { Complete: true })
@@ -174,7 +176,8 @@ public partial class AirfieldLook : Node3D, IOriginContainer, IOriginShiftAware
                 AddChild(node);
                 node.GlobalTransform = Transform(a.Frame);
                 if (a.Standing == null) a.Standing = node; else a.Next = node;
-                a.Again = made.Missing > 0.002 ? AgainSeconds : 0;
+                a.Again = made.Missing > 0 && made.Missing < a.Missed ? AgainSeconds : 0;
+                a.Missed = made.Missing;
                 GD.Print(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"[airfield] {a.Site.Code}: {made.Plan.Paint.Count} lines in {made.Paint.Count} cells, {made.PaintTriangles} triangles, {made.Plan.Lights.Count} lights, {made.Signs.Count} signs, {made.Masts.Count} masts, {made.Missing:P1} of its ground missing{(_solidOnly ? ", solid only" : "")}"));
             }
             _day = long.MinValue;
@@ -219,6 +222,9 @@ public partial class AirfieldLook : Node3D, IOriginContainer, IOriginShiftAware
 
     /// <summary>An airport's plan, once it is made; its holding positions, stop bars and PAPIs.</summary>
     public static AirfieldPlan? PlanOf(AirportSite site) => Plans.TryGetValue(site, out var p) && p.IsValueCreated ? p.Value : null;
+
+    /// <summary>Every airfield near stands as whole as its ground lets it.</summary>
+    public bool Settled => _known.Count > 0 && _known.All(a => a.Work == null && a.Next == null && a.Again <= 0 && a.Standing is null or { Complete: true });
 
     /// <summary>The airfield standing for a code, for the checks.</summary>
     public AirfieldStanding? For(string code) => _known.FirstOrDefault(k => k.Site.Code == code)?.Standing;
