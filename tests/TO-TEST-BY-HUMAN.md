@@ -2370,3 +2370,20 @@ With an airport's network in the region (London YXU, Geneva), Cartoon, by day:
 - [ ] Drive into a signposted car park, park, walk by the yellow (Ontario: white) lines and the fingerposts → you reach the check-in hall; from the hall's street door the fingers lead back to the same car park
 - [ ] Walk into a fingerpost and a kerb post → you stop; the car is stopped by a road sign's post
 - [ ] In the headset, stand 5 m from a fingerpost → its words read
+
+## Airport boards, signs and announcements (PR [#2616](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2616), [#2608](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2608))
+
+Checked headless, by a walker that reads only the signs, and in still pictures.
+- [ ] Geneva or London, from the street, pick a flight on the departures board and walk to its gate by the signs alone → you never have to guess; the minutes feel right
+- [ ] From that gate, follow Exit to the street → the same
+- [ ] Wait in the gate hall for an announcement → chime and babble from the ceiling, loud enough but not over a talk or music; the caption is readable and gone when the voice stops
+- [ ] Walk from the check-in hall through security during an announcement → it changes to the other hall's without a click
+- [ ] In VR: boards, signs and the caption → readable at the distance you would stop at, no shimmer
+
+## Doors along town ground floors (PR [#2582](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2582), [#2573](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2573))
+
+On foot in Carouge (`--at 2499851,1115696`), Geneva's old town, Lausanne Flon and Nyon's Grand-Rue, summer daytime:
+- [ ] Walk a street of blocks → a shop door or front at least every 15 m or so on both sides; no door that stands in the air, on a step, or half in a neighbour's wall
+- [ ] Open a few of the new doors: a shop's side door on a side street, a back door of a shop running through to the back street → each opens into that shop's sales floor (the same shop as its front), none into a flat, a stairwell or a wall
+- [ ] A shop on a low storey (2.7-2.9 m, Carouge) → its glass front with the fascia under the first floor's windows, nothing overlapping them
+- [ ] A restaurant or café in a block → only its own front door; its WCs and kitchen still reachable inside
