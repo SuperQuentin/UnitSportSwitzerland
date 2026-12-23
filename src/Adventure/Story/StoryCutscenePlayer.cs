@@ -565,7 +565,7 @@ public sealed partial class StoryCutscenePlayer : Node3D, IOriginShiftAware
     {
         if (_world.Origin() is not { } origin) return null;
         // over the ground there; while that is not in, over the stage's (a far view comes in with its tiles)
-        var w = origin.ToWorld(s.E, s.N, s.Agl ? _stage.Alt : s.H);
+        var w = origin.ToWorld(s.Global(_stage.Alt));
         if (s.Agl) w.Y = (_world.Ground(w) ?? w.Y) + s.H;
         return w;
     }
@@ -590,11 +590,12 @@ public sealed partial class StoryCutscenePlayer : Node3D, IOriginShiftAware
     /// <summary>The cutscene has the player's hands: no menu and no chat over it.</summary>
     private bool Mine => UiFocus.HeldOnlyBy(this) && GameShell.Instance?.Top == null;
 
-    /// <summary>Hold the interact key (E, the pad's Y, the left hand's Y): a press from before it does not count.</summary>
+    /// <summary>Hold the interact key (E, the pad's Y, the left hand's Y): a press from before it, or from under a menu, does not count.</summary>
     private void Skipping(float dt)
     {
-        bool down = Mine && Input.IsActionPressed(Skip);
-        if (!down) _released |= Mine;
+        bool down = Input.IsActionPressed(Skip);
+        // let go while the cutscene has the keys; one pressed under a menu or the chat starts no hold when that closes
+        _released = Mine && (_released || !down);
         // in real time: /speed does not shorten a hold
         _held = down && _released ? _held + dt / (float)Math.Max(1e-3, Engine.TimeScale) : 0;
         if (_againUntil > 0 && RealClock.Now > _againUntil) _againUntil = 0;

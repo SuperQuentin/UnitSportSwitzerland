@@ -25,6 +25,9 @@ public readonly record struct Spot(double E, double N, float H = 0f, bool Agl = 
     /// <summary>The same place, <paramref name="h"/> above the sea.</summary>
     public static Spot Alt(double e, double n, float h) => new(e, n, h, Agl: false);
 
+    /// <summary>Where it is on the Earth: at its own height above the sea, or at <paramref name="ground"/> while it counts from the ground.</summary>
+    public Core.GlobalPos Global(double ground) => Core.GlobalPos.FromLv95(E, N, Agl ? ground : H);
+
     /// <summary>
     /// <paramref name="metres"/> along a bearing on the LV95 grid (0 north, 90 east), same height: a script writing its
     /// places, in grid numbers like its spots (the trailer turns its bearings to true north at load, #1504).
