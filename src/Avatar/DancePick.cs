@@ -25,7 +25,7 @@ public enum DanceSlotKind : byte
 /// Kinds as <c>Audio.Cd.SectionKind</c>: 0 calm, 1 groove, 2 peak, 3 chorus.
 /// </summary>
 /// <param name="Bpm">The tempo the dancers move at in this slot (#2501): the CD's, doubled where a hard drop's grid took every other kick; 0 unknown.</param>
-/// <param name="Feel">The section's <c>SongFeel</c> number (#2501): 0 neutral, 1 joyful, 2 euphoric, 3 tender, 4 melancholic, 5 intense, 6 dreamy.</param>
+/// <param name="Feel">The section's <c>SongFeel</c> number (#2501): 0 neutral, 1 joyful, 2 euphoric, 3 tender, 4 melancholic, 5 intense, 6 dreamy, 7 calm.</param>
 public readonly record struct DanceSlotMusic(int SectionKind, int SectionIndex, bool FitsTwoSlots, float Bpm = 0f, int Feel = 0);
 
 /// <summary>The music at the start of any slot of a song (#2501): what the no-repeat history reads for the slots before this one.</summary>
@@ -179,7 +179,7 @@ public static class DancePick
     }
 
     /// <summary>
-    /// How much a feel (<c>SongFeel</c>: 0 neutral, 1 joyful, 2 euphoric, 3 tender, 4 melancholic, 5 intense, 6 dreamy) wants a
+    /// How much a feel (<c>SongFeel</c>: 0 neutral, 1 joyful, 2 euphoric, 3 tender, 4 melancholic, 5 intense, 6 dreamy, 7 calm) wants a
     /// move of this energy (0 calm, 1 middle, 2 big): the happy ones the lively moves, the soft ones the gentle ones.
     /// </summary>
     public static int FeelWeight(int feel, byte energy) => (feel, energy) switch
@@ -189,7 +189,7 @@ public static class DancePick
         (3, 0) => 4, (3, 1) => 3, (3, _) => 1,
         (4, 0) => 5, (4, 1) => 2, (4, _) => 1,
         (5, 0) => 1, (5, 1) => 3, (5, _) => 5,
-        (6, 0) => 5, (6, 1) => 3, (6, _) => 1,
+        (6 or 7, 0) => 5, (6 or 7, 1) => 3, (6 or 7, _) => 1,
         _ => 1,
     };
 
