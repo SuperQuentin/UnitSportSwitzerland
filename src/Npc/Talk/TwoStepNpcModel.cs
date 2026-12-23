@@ -73,7 +73,7 @@ public sealed class TwoStepNpcModel(INpcModel inner) : INpcModel
     }
 
     // a sentence ends at its marks (and closing quotes) before a capital or the end, so a quoted question in mid-sentence stays whole
-    private static readonly Regex SentenceEnd = new(@"(?<=[.!?…][""'”’»]*)(?<!\b(?:Mr|Mrs|Ms|Dr|St|Mt)\.)\s+(?=[""'“‘«]*\p{Lu})", RegexOptions.CultureInvariant);
+    internal static readonly Regex SentenceEnd = new(@"(?<=[.!?…][""'”’»]*)(?<!\b(?:Mr|Mrs|Ms|Dr|St|Mt)\.)\s+(?=[""'“‘«]*\p{Lu})", RegexOptions.CultureInvariant);
     private static readonly Regex Asks = new(@"\?[.!?…""'”’»]*$", RegexOptions.CultureInvariant);
 
     /// <summary>

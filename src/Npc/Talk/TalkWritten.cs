@@ -72,9 +72,15 @@ public sealed class TalkWritten
 
     private static readonly string[][] Generic =
     [
-        ["Good to hear it.", "That is kind of you.", "Well, that makes two of us."],
-        ["Fair question.", "You are curious, I like that.", "Ask away, I do not mind."],
-        ["Right, straight to the point.", "Fine, fine.", "Not a talker, then. That is all right."],
+        ["Thank you for that.", "That is kind of you.", "Good of you to say so."],
+        ["Good question. I would have to think about that one.", "I could not tell you properly right now.", "You have got me there, I have no good answer ready."],
+        ["All right.", "Fair enough.", "Not a talker, then. That is all right."],
+    ];
+
+    // said before a written line that leaves what a model was talking about
+    private static readonly string[] Bridges =
+    [
+        "That reminds me of something else.", "Let me tell you something else instead.", "While I have you, here is another thing.", "Anyway, something else.",
     ];
 
     /// <summary>The first turn, without the hello (the engine puts the NPC's greeting in front).</summary>
@@ -84,17 +90,36 @@ public sealed class TalkWritten
     public TalkTurn Next(TalkContext c, TalkMemory m, TalkTurn prev, int choice, ulong salt, string? reaction = null)
     {
         reaction ??= Reaction(prev, choice, salt);
-        return Build(c, m, reaction, salt, prev.Topic);
+        // after a model's turn: stay on its subject when a written line can, else say that it changes
+        return Build(c, m, reaction, salt, prev.Topic, prev.Beat.Length == 0 ? prev.Subject : null);
     }
 
-    private string Reaction(TalkTurn prev, int choice, ulong salt)
+    /// <summary>What is said back to the answer picked: the beat's own reply, else one that does not pretend to answer.</summary>
+    public string Reaction(TalkTurn prev, int choice, ulong salt)
     {
         if (prev.Beat.Length > 0 && Beats.FirstOrDefault(b => b.Id == prev.Beat) is { } beat && choice < beat.Replies.Length) return beat.Replies[choice];
         var pool = Generic[Math.Clamp(choice, 0, 2)];
         return pool[(int)(salt % (ulong)pool.Length)];
     }
 
-    private TalkTurn Build(TalkContext c, TalkMemory m, string reaction, ulong salt, string? lastTopic)
+    /// <summary>The beat speaks of the same kind of thing as <see cref="TalkTurn.Subject"/>.</summary>
+    public static bool About(TalkBeat b, TalkContext c, string subject)
+    {
+        bool Has(string token) => b.Line.Contains(token, StringComparison.Ordinal);
+        bool If(params string[] kinds) => b.If.Any(p => kinds.Any(k => p.StartsWith(k, StringComparison.Ordinal)));
+        if (subject.StartsWith("topic:", StringComparison.Ordinal))
+            return (Has("{topic}") && c.Sheet.Topics.Count > 0 && subject == "topic:" + c.Sheet.Topics[0]) || (If("topic") && b.If.Any(p => p.StartsWith("topic", StringComparison.Ordinal) && Matches([p], [subject])));
+        return subject switch
+        {
+            "job" => Has("{activity}") || If("job", "giver"),
+            "goal" => Has("{goal}") || If("goal"),
+            "home" => !If("topic") && (Has("{place}") || If("status")),
+            "place" => !If("topic") && If("weather", "time", "season"),
+            _ => false,
+        };
+    }
+
+    private TalkTurn Build(TalkContext c, TalkMemory m, string reaction, ulong salt, string? lastTopic, string? subject = null)
     {
         var tags = c.Tags;
         var eligible = new List<(TalkBeat Beat, double W)>();
@@ -108,6 +133,12 @@ public sealed class TalkWritten
                 // what speaks to this NPC in particular weighs more than what fits everybody
                 eligible.Add((b, b.W * (1 + b.If.Length * 0.5)));
             }
+        }
+        if (subject != null)
+        {
+            var same = eligible.Where(e => About(e.Beat, c, subject)).ToList();
+            if (same.Count > 0) eligible = same;
+            else reaction += " " + Bridges[(int)(ErrandHash.Mix(salt ^ 0xB41D6E) % (ulong)Bridges.Length)];
         }
         if (eligible.Count == 0) return Fallback(c, reaction);
         double total = eligible.Sum(e => e.W), roll = ErrandHash.Unit(ErrandHash.Mix(salt ^ 0x9E3779B97F4A7C15UL)) * total;

@@ -47,7 +47,8 @@ public sealed class TalkHost
 }
 
 /// <summary>A turn published: who sees it, what was picked to get here (empty for the first), by whom, and who wrote it (a peer, 0 for the server or the written lines).</summary>
-public readonly record struct TalkShown(string NpcId, int TurnNo, TalkTurn Turn, IReadOnlyList<long> Viewers, string Chose, long ChosenBy, long Writer);
+/// <param name="Reason">Why no model wrote it: "no model", "late", "refused: ...", "news" (a news line by code); "" when a model did.</param>
+public readonly record struct TalkShown(string NpcId, int TurnNo, TalkTurn Turn, IReadOnlyList<long> Viewers, string Chose, long ChosenBy, long Writer, string Reason = "");
 
 public enum TalkAnswer { Ok, NoConversation, WrongTurn, BadChoice, Taken, TooFast, TooFar, Ended }
 
@@ -70,6 +71,7 @@ public sealed class TalkEngine : IDisposable
         public int TurnNo = -1;
         public TalkTurn? Turn;
         public long Writer;
+        public string Reason = "";
         public bool Answered;
         public readonly List<TalkStep> Steps = [];
         public readonly HashSet<long> Viewers = [];
@@ -83,11 +85,16 @@ public sealed class TalkEngine : IDisposable
         public double Touched, PreparedAt;
     }
 
-    private readonly record struct Made(TalkTurn Turn, long Writer);
+    private readonly record struct Made(TalkTurn Turn, long Writer, string Reason);
 
     private sealed record Source(NpcRequest Request, long Peer, TalkBy By);
 
-    private sealed record Plan(TalkTurn? Code, TalkTurn Written, List<Source> Sources, List<string> Asked, List<string> Said, List<string> Offered, string Greeting, string Facts);
+    /// <summary>
+    /// How a turn is to be made. A model's line may get hand-written parts around it: the greeting or <see cref="Before"/> in front, and from
+    /// <see cref="Tail"/> its line behind (the news remark; "" for the goodbye) with its question, answers and flags.
+    /// </summary>
+    private sealed record Plan(TalkTurn? Code, TalkTurn Written, List<Source> Sources, List<string> Asked, List<string> Said, List<string> Offered, string Greeting, string Facts,
+        string Before, TalkTurn? Tail, string Subject);
 
     private readonly TalkHost _h;
     private readonly object _gate = new();
@@ -259,29 +266,53 @@ public sealed class TalkEngine : IDisposable
         var memory = _memory.Of(s.NpcId, _h.Now());
         ulong salt = Salt(s.NpcId, turnNo, steps, ctx);
         string greeting = turnNo == 0 ? ctx.Sheet.Greeting : "";
-        var written = WrittenTurn(ctx, memory, steps, turnNo, salt);
-        var code = CodeTurn(s, ctx, memory, steps, turnNo, salt);
-        var sources = new List<Source>();
-        string facts = "";
-        if (code == null && turnNo < TalkLimits.MaxTurns - 1)
+        if (turnNo == NewsTurn && !s.NewsPicked)
         {
-            var modelSteps = steps.Where(x => x.Turn.By != TalkBy.News).ToList();
-            var request = TalkPrompt.Build(ctx, memory, modelSteps, s.Lead != 0 ? _h.NameOf(s.Lead) : "");
+            s.NewsPicked = true;
+            var items = _h.News().For(ctx.Canton, _h.UtcNow());
+            s.News = TalkNews.Pick(ctx, items, _h.UtcNow(), id => _claims.Taken(id, s.NpcId, _h.Apart));
+            if (s.News != null) _claims.Claim(s.News.Fact.Id, s.NpcId);
+        }
+        var written = WrittenTurn(s, ctx, memory, steps, turnNo, salt);
+        var code = CodeTurn(s, ctx, memory, steps, salt);
+        var sources = new List<Source>();
+        string facts = "", before = "", subject = "";
+        TalkTurn? tail = null;
+        if (code == null)
+        {
+            if (steps.Count > 0) before = NewsReaction(steps[^1]) ?? "";
+            if (turnNo >= TalkLimits.MaxTurns - 1 && steps.Count > 0)
+                tail = _h.Written.Close(ctx, memory, steps[^1].Turn, (int)steps[^1].Attitude, salt, "") with { Line = "" };
+            else if (turnNo == NewsTurn && s.News != null) tail = TalkNews.Lead(ctx, s.News, salt);
+            else if (turnNo > 0 || memory.Exchanges.Count == 0) subject = TalkPrompt.SubjectOf(ctx, turnNo, steps);
+            var request = TalkPrompt.Build(ctx, memory, steps, s.Lead != 0 ? _h.NameOf(s.Lead) : "", aside: tail?.Beat == "news-lead");
             facts = TalkPrompt.Facts(request, memory, steps);
             if (s.Lead != 0 && _h.HasModel(s.Lead) && _h.AskPeer != null && !_h.IsMuted(s.Lead)) sources.Add(new Source(request, s.Lead, TalkBy.PlayerModel));
             if (_h.ServerModel is { Available: true } && _h.Now() >= _modelDownUntil) sources.Add(new Source(request, 0, TalkBy.ServerModel));
         }
         _h.Trace?.Invoke($"plan {s.NpcId} turn {turnNo}: code {code != null}, sources {string.Join('+', sources.Select(x => x.By))}, lead {s.Lead}");
-        return new Plan(code, written, sources, memory.Asked.Concat(steps.Select(x => x.Turn.Question)).ToList(), memory.Said.Concat(steps.Select(x => x.Turn.Line)).ToList(), steps.SelectMany(x => x.Turn.Options).ToList(), greeting, facts);
+        return new Plan(code, written, sources, memory.Asked.Concat(steps.Select(x => x.Turn.Question)).ToList(), memory.Said.Concat(steps.Select(x => x.Turn.Line)).ToList(),
+            steps.SelectMany(x => x.Turn.Options).ToList(), greeting, facts, before, tail, subject);
     }
 
-    private TalkTurn WrittenTurn(TalkContext ctx, TalkMemory memory, List<TalkStep> steps, int turnNo, ulong salt)
+    /// <summary>The turn an NPC who follows the news brings it up on.</summary>
+    private const int NewsTurn = 2;
+
+    /// <summary>The hand-written turn: what speaks when the model does not.</summary>
+    private TalkTurn WrittenTurn(Session s, TalkContext ctx, TalkMemory memory, List<TalkStep> steps, int turnNo, ulong salt)
     {
         var w = _h.Written;
         if (steps.Count == 0) return w.First(ctx, memory, salt);
         var last = steps[^1];
-        if (turnNo >= TalkLimits.MaxTurns - 1) return w.Close(ctx, memory, last.Turn, (int)last.Attitude, salt, NewsReaction(last));
-        return w.Next(ctx, memory, last.Turn, (int)last.Attitude, salt, NewsReaction(last));
+        int choice = (int)last.Attitude;
+        if (turnNo >= TalkLimits.MaxTurns - 1) return w.Close(ctx, memory, last.Turn, choice, salt, NewsReaction(last));
+        if (turnNo == NewsTurn && s.News != null)
+        {
+            var lead = TalkNews.Lead(ctx, s.News, salt);
+            string reaction = w.Reaction(last.Turn, choice, salt);
+            return lead with { Line = Join(reaction, lead.Line), Told = lead.Told.Length > 0 ? Join(reaction, lead.Told) : "" };
+        }
+        return w.Next(ctx, memory, last.Turn, choice, salt, NewsReaction(last));
     }
 
     /// <summary>What the NPC says first after a news turn: the written answers of <see cref="TalkNews"/>; null for any other turn.</summary>
@@ -292,71 +323,61 @@ public sealed class TalkEngine : IDisposable
         _ => null,
     };
 
-    /// <summary>A turn the code makes by itself, with no model: the checked news line, the answer after news, the news lead-in, the closing. Null when the model or the written lines make it.</summary>
-    private TalkTurn? CodeTurn(Session s, TalkContext ctx, TalkMemory memory, List<TalkStep> steps, int turnNo, ulong salt)
+    /// <summary>A turn the code makes by itself, with no model: the checked news line, when it was asked for. Null for any other turn.</summary>
+    private TalkTurn? CodeTurn(Session s, TalkContext ctx, TalkMemory memory, List<TalkStep> steps, ulong salt)
     {
-        if (steps.Count > 0)
-        {
-            var last = steps[^1];
-            if (last.Turn.MoreAt >= 0 && last.Turn.MoreAt == (int)last.Attitude)
-            {
-                // the checked line, only while it is still true: a fact that expired meanwhile is not said
-                if (s.News != null && s.News.Fact.Id == last.Turn.NewsId && s.News.Fact.Expires > _h.UtcNow()) return TalkNews.Full(s.News);
-                return _h.Written.Next(ctx, memory, last.Turn, (int)last.Attitude, salt, "I have forgotten the details, to be honest.");
-            }
-            if (NewsReaction(last) != null) return WrittenTurn(ctx, memory, steps, turnNo, salt);
-            if (turnNo >= TalkLimits.MaxTurns - 1) return WrittenTurn(ctx, memory, steps, turnNo, salt);
-        }
-        if (turnNo == 1 && steps.Count == 1)
-        {
-            if (!s.NewsPicked)
-            {
-                s.NewsPicked = true;
-                var items = _h.News().For(ctx.Canton, _h.UtcNow());
-                s.News = TalkNews.Pick(ctx, items, _h.UtcNow(), id => _claims.Taken(id, s.NpcId, _h.Apart));
-                if (s.News != null) _claims.Claim(s.News.Fact.Id, s.NpcId);
-            }
-            if (s.News != null) return TalkNews.Lead(ctx, s.News, salt);
-        }
-        return null;
+        if (steps.Count == 0) return null;
+        var last = steps[^1];
+        if (last.Turn.MoreAt < 0 || last.Turn.MoreAt != (int)last.Attitude) return null;
+        // the checked line, only while it is still true: a fact that expired meanwhile is not said
+        if (s.News != null && s.News.Fact.Id == last.Turn.NewsId && s.News.Fact.Expires > _h.UtcNow()) return TalkNews.Full(s.News);
+        return _h.Written.Next(ctx, memory, last.Turn, (int)last.Attitude, salt, "I have forgotten the details, to be honest.");
     }
 
     // ---- making the turn (off the lock) --------------------------------------------------------------------------
 
     private async Task<Made> RunAsync(Session s, int turnNo, Plan plan, CancellationToken ct)
     {
-        Made Done(TalkTurn t, long writer) => new(Greet(t, plan.Greeting), writer);
+        Made Written(string why) => new(Greet(plan.Written, plan.Greeting), 0, why);
+        string reason = "no model";
         try
         {
-            if (plan.Code != null) return Done(plan.Code, 0);
+            if (plan.Code != null) return new Made(Greet(plan.Code, plan.Greeting), 0, "news");
             foreach (var src in plan.Sources)
             {
                 for (int attempt = 0; attempt < 2; attempt++)
                 {
                     ct.ThrowIfCancellationRequested();
                     Stats.Ask();
-                    string? text = await AskAsync(src, src.Request, s.NpcId, turnNo, ct).ConfigureAwait(false);
+                    var (text, none) = await AskAsync(src, plan, s.NpcId, turnNo, ct).ConfigureAwait(false);
                     _h.Trace?.Invoke($"turn {turnNo} of {s.NpcId} from {src.By}: {(text == null ? "nothing" : text.Length + " chars")}");
-                    if (text == null) break;   // nothing came: the next source
+                    if (text == null)
+                    {
+                        if (!reason.StartsWith("refused", StringComparison.Ordinal)) reason = none;
+                        break;   // nothing came: the next source
+                    }
                     var parse = TalkValidator.Parse(text);
                     string? problem = parse.Ok ? TalkQuality.Problem(parse.Turn!, plan.Asked, plan.Said, plan.Offered) : parse.Why;
                     problem ??= TalkNumbers.Problem(parse.Turn!, plan.Facts);
-                    if (problem != null)
+                    TalkTurn? turn = problem == null ? Compose(parse.Turn!, plan) : null;
+                    if (turn == null)
                     {
+                        problem ??= "a line too long for what goes with it";
+                        reason = "refused: " + problem;
                         Stats.Reject(problem);
                         _h.Trace?.Invoke($"turn {turnNo} of {s.NpcId} from {src.By} rejected: {problem}");
                         if (src.By == TalkBy.PlayerModel && !parse.Ok) _h.PeerRefused(src.Peer);
                         continue;
                     }
                     Stats.Good();
-                    return Done(parse.Turn! with { By = src.By }, src.By == TalkBy.PlayerModel ? src.Peer : 0);
+                    return new Made(turn with { By = src.By }, src.By == TalkBy.PlayerModel ? src.Peer : 0, "");
                 }
             }
             if (plan.Sources.Count > 0 && !ct.IsCancellationRequested) Stats.Fell();
-            return Done(plan.Written, 0);
+            return Written(reason);
         }
         catch (OperationCanceledException) { throw; }
-        catch (Exception e) { _h.Trace?.Invoke($"turn {turnNo} of {s.NpcId} failed: {e}"); Stats.Fell(); return Done(plan.Written, 0); }
+        catch (Exception e) { _h.Trace?.Invoke($"turn {turnNo} of {s.NpcId} failed: {e}"); Stats.Fell(); return Written("error"); }
     }
 
     private static TalkTurn Greet(TalkTurn t, string greeting)
@@ -365,7 +386,50 @@ public sealed class TalkEngine : IDisposable
         return t with { Line = greeting + "! " + t.Line };
     }
 
-    private async Task<string?> AskAsync(Source src, NpcRequest req, string npcId, int turnNo, CancellationToken ct)
+    /// <summary>What goes in front of a model's <paramref name="line"/>: the greeting unless the line starts with it, else the written reaction.</summary>
+    private static string Front(Plan plan, string line)
+    {
+        string g = plan.Greeting;
+        if (g.Length == 0) return plan.Before;
+        // while the line is still being written it may be the greeting's first letters
+        return line.StartsWith(g, StringComparison.OrdinalIgnoreCase) || g.StartsWith(line, StringComparison.OrdinalIgnoreCase) ? "" : g + "!";
+    }
+
+    private static string Join(params string[] parts) => string.Join(' ', parts.Where(p => p.Length > 0));
+
+    private static int Words(string s) => s.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length;
+
+    /// <summary>
+    /// A model's turn with the hand-written parts of the plan, inside <see cref="TalkLimits"/>: only as many of its own leading sentences as
+    /// fit are kept; null when not even the first one does.
+    /// </summary>
+    private static TalkTurn? Compose(TalkTurn said, Plan plan)
+    {
+        string front = Front(plan, said.Line), behind = plan.Tail?.Line ?? "";
+        bool Fits(string own)
+        {
+            string whole = Join(front, own, behind);
+            return whole.Length <= TalkLimits.LineChars && Words(whole) <= TalkLimits.LineWords;
+        }
+        string line = said.Line;
+        if (!Fits(line))
+        {
+            var sentences = TwoStepNpcModel.SentenceEnd.Split(line);
+            int n = sentences.Length - 1;
+            while (n > 0 && !Fits(string.Join(' ', sentences.Take(n)))) n--;
+            if (n == 0) return null;
+            line = string.Join(' ', sentences.Take(n));
+        }
+        var turn = plan.Tail ?? said;
+        return turn with
+        {
+            Line = Join(front, line, behind), Subject = plan.Subject,
+            Told = plan.Tail is { Told.Length: > 0 } tail ? Join(front, line, tail.Told) : "",
+        };
+    }
+
+    /// <summary>The raw reply of one source; with none, why: "late" or "no model".</summary>
+    private async Task<(string? Text, string None)> AskAsync(Source src, Plan plan, string npcId, int turnNo, CancellationToken ct)
     {
         var so_far = new System.Text.StringBuilder();
         void Words(string piece)
@@ -374,19 +438,19 @@ public sealed class TalkEngine : IDisposable
             lock (so_far)
             {
                 so_far.Append(piece);
-                if (PartialLine.Of(so_far.ToString()) is { Length: > 0 } line) Partial.Invoke(npcId, turnNo, line);
+                if (PartialLine.Of(so_far.ToString()) is { Length: > 0 } line) Partial.Invoke(npcId, turnNo, Join(Front(plan, line), line));
             }
         }
         try
         {
-            if (src.By == TalkBy.PlayerModel) return await _h.AskPeer!(src.Peer, req, npcId, turnNo, Words, ct).ConfigureAwait(false);
-            var reply = await _h.ServerModel!.Ask(req, Words, ct).ConfigureAwait(false);
-            if (reply.Ok) return reply.Text;
-            if (reply.State == NpcReplyState.TimedOut) Stats.Timeout();
-            else if (reply.State == NpcReplyState.Unavailable) { Stats.Unavail(); lock (_gate) _modelDownUntil = Math.Max(_modelDownUntil, _h.Now() + 20); }
-            return null;
+            if (src.By == TalkBy.PlayerModel) return (await _h.AskPeer!(src.Peer, src.Request, npcId, turnNo, Words, ct).ConfigureAwait(false), "late");
+            var reply = await _h.ServerModel!.Ask(src.Request, Words, ct).ConfigureAwait(false);
+            if (reply.Ok) return (reply.Text, "");
+            if (reply.State == NpcReplyState.TimedOut) { Stats.Timeout(); return (null, "late"); }
+            if (reply.State == NpcReplyState.Unavailable) { Stats.Unavail(); lock (_gate) _modelDownUntil = Math.Max(_modelDownUntil, _h.Now() + 20); }
+            return (null, "no model");
         }
-        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return null; }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return (null, "late"); }
     }
 
     // ---- opening, answering, leaving -----------------------------------------------------------------------------
@@ -432,7 +496,7 @@ public sealed class TalkEngine : IDisposable
         lock (_gate)
         {
             if (!_sessions.TryGetValue(npcId, out var s) || s.Turn == null) return;
-            shown = new TalkShown(npcId, s.TurnNo, s.Turn, [peer], "", 0, s.Writer);
+            shown = new TalkShown(npcId, s.TurnNo, s.Turn, [peer], "", 0, s.Writer, s.Reason);
         }
         Shown?.Invoke(shown);
     }
@@ -449,24 +513,24 @@ public sealed class TalkEngine : IDisposable
             {
                 cts?.Cancel();
                 Stats.Fell();
-                made = WrittenNow(s, turnNo);
+                made = WrittenNow(s, turnNo, "late");
             }
         }
-        catch (Exception) { made = WrittenNow(s, turnNo); }
+        catch (Exception) { made = WrittenNow(s, turnNo, "error"); }
         Publish(s, turnNo, made, chose, by);
     }
 
     /// <summary>The written turn for a turn number, when the model did not come in time.</summary>
-    private Made WrittenNow(Session s, int turnNo)
+    private Made WrittenNow(Session s, int turnNo, string reason)
     {
         lock (_gate)
         {
             var ctx = _h.Context(s.NpcId);
-            if (ctx == null) return new Made(new TalkTurn("Hello there.", "Can I help you?", ["Yes, please.", "Tell me more.", "No, thanks."]), 0);
+            if (ctx == null) return new Made(new TalkTurn("Hello there.", "Can I help you?", ["Yes, please.", "Tell me more.", "No, thanks."]), 0, reason);
             var steps = s.Steps.Take(turnNo).ToList();
             var memory = _memory.Of(s.NpcId, _h.Now());
-            var turn = WrittenTurn(ctx, memory, steps, turnNo, Salt(s.NpcId, turnNo, steps, ctx));
-            return new Made(Greet(turn, turnNo == 0 ? ctx.Sheet.Greeting : ""), 0);
+            var turn = WrittenTurn(s, ctx, memory, steps, turnNo, Salt(s.NpcId, turnNo, steps, ctx));
+            return new Made(Greet(turn, turnNo == 0 ? ctx.Sheet.Greeting : ""), 0, reason);
         }
     }
 
@@ -479,11 +543,14 @@ public sealed class TalkEngine : IDisposable
             s.TurnNo = turnNo;
             s.Turn = made.Turn;
             s.Writer = made.Writer;
+            s.Reason = made.Reason;
             s.Answered = false;
             s.Greeting = null;
             if (made.Turn.Beat.Length > 0) _memory.Of(s.NpcId, _h.Now()).Use(made.Turn.Beat);
             Stats.Turn();
-            shown = new TalkShown(s.NpcId, turnNo, made.Turn, s.Viewers.ToArray(), chose, by, made.Writer);
+            shown = new TalkShown(s.NpcId, turnNo, made.Turn, s.Viewers.ToArray(), chose, by, made.Writer, made.Reason);
+            var t = made.Turn;
+            _h.Trace?.Invoke($"published npc={s.NpcId} turn={turnNo} by={t.By} beat={t.Beat} reason={made.Reason} chose=\"{chose}\" line=\"{t.Line}\" question=\"{t.Question}\" options=\"{string.Join('|', t.Options)}\"");
             if (!made.Turn.Ends && turnNo + 1 < TalkLimits.MaxTurns) Prefetch(s);
         }
         Shown?.Invoke(shown);
@@ -536,7 +603,8 @@ public sealed class TalkEngine : IDisposable
                 Closed?.Invoke(npcId, who);
                 return TalkAnswer.Ended;
             }
-            _memory.Of(npcId, now).Add(new TalkExchange(s.Turn.Line, s.Turn.Question, chose, (Attitude)choice, _h.NameOf(peer)));
+            // a news turn is not remembered: the memory is quoted to the model on a later visit, which is never to tell news
+            if (s.Turn.NewsId.Length == 0) _memory.Of(npcId, now).Add(new TalkExchange(s.Turn.Line, s.Turn.Question, chose, (Attitude)choice, _h.NameOf(peer)));
             s.Steps.Add(new TalkStep(s.Turn, chose, (Attitude)choice));
             next = s.TurnNo + 1;
             ready = s.Next[choice];
@@ -551,7 +619,7 @@ public sealed class TalkEngine : IDisposable
                 var steps = new List<TalkStep>(s.Steps);
                 var plan = MakePlan(s, next, steps);
                 cts = new CancellationTokenSource();
-                ready = plan == null ? Task.FromResult(new Made(WrittenTurn(_h.Context(npcId)!, _memory.Of(npcId, now), steps, next, 0), 0)) : RunAsync(s, next, plan, cts.Token);
+                ready = plan == null ? Task.FromResult(new Made(WrittenTurn(s, _h.Context(npcId)!, _memory.Of(npcId, now), steps, next, 0), 0, "no model")) : RunAsync(s, next, plan, cts.Token);
             }
         }
         _ = Deliver(s, next, ready!, cts, chose, peer);
