@@ -39,11 +39,13 @@ public partial class SteadicamOperator : Node3D
 
     public static SteadicamOperator Build(int number)
     {
-        var op = new SteadicamOperator { Name = $"Steadicam{number}" };
-        // black long trousers and a natural hair colour (black to auburn): a crew member, whatever its seeded figure wears
+        // unseen until the first step places it: not standing at the origin (in the other one) before anybody watches
+        var op = new SteadicamOperator { Name = $"Steadicam{number}", Visible = false };
+        // black long trousers, a bob (its cap lies clear of the head: zfight) in a natural colour (black to auburn): a crew member,
+        // whatever its seeded figure wears
         var rider = HumanPalette.ForRider(number * 17 + 5);
         var black = new Color(0.09f, 0.09f, 0.11f);
-        var palette = rider.With(rider.Appearance with { HairColour = number % 4 }) with
+        var palette = rider.With(rider.Appearance with { Hair = HairStyle.Bob, HairColour = number % 4 }) with
         {
             Jersey = new Color(0.06f, 0.06f, 0.07f), Shorts = black, Shoes = new Color(0.05f, 0.05f, 0.05f),
             Outfit = Outfit.Of([ItemId.Jeans]), BottomTint = black, Fursuit = null,
@@ -81,7 +83,7 @@ public partial class SteadicamOperator : Node3D
         var feet = (lens - ahead * Back - right * Aside) with { Y = deck + 0.012f };
         var moved = _placed && dt > 0f ? (feet - _feet) / dt : Vector3.Zero;
         _feet = feet;
-        _placed = true;
+        _placed = Visible = true;
         float speed = MathF.Min(moved.Length(), 3f);
         float next = HumanMeshBuilder.AdvancePhase(_phase, speed, dt);
         // walking backwards, the steps run the other way
