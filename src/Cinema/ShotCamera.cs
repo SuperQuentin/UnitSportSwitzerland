@@ -2,13 +2,13 @@ using System;
 using System.Collections.Generic;
 using Godot;
 
-namespace UnitSport.Trailer;
+namespace UnitSport.Cinema;
 
 /// <summary>
 /// Where a shot's camera is at a key time: each key's eye and look worked out in this frame's world
 /// space (actor-relative keys move with their actor, world keys follow the floating origin), then a
 /// cubic through them with Catmull-Rom slopes per second, so the move keeps its speed through every
-/// key. The lens eases from key to key; the result is damped by <see cref="Shot.Smooth"/> and never
+/// key. The lens eases from key to key; the result is damped by <see cref="ICameraMove.Smooth"/> and never
 /// goes under the ground.
 /// </summary>
 public sealed class ShotCamera
@@ -34,12 +34,12 @@ public sealed class ShotCamera
     /// <summary>The lowest the eye may go over the surface, m.</summary>
     public float Clearance { get; set; } = 0.5f;
 
-    private readonly Shot _shot;
+    private readonly ICameraMove _shot;
     private readonly Vector3[] _eyes, _looks;
     private Vector3 _eye, _look;
     private bool _primed;
 
-    public ShotCamera(Shot shot)
+    public ShotCamera(ICameraMove shot)
     {
         _shot = shot;
         _eyes = new Vector3[shot.Keys.Count];
