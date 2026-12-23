@@ -434,6 +434,7 @@ public sealed class FurconBrain : IBotBrain
 
     private double Dance(Bot bot, double now, PhysicsDirectSpaceState3D space)
     {
+        if (!PartyRules.PartyOn(_svc.State.Now)) return EndNow(now);   // the party is over: it finds something else to do
         if (double.IsNaN(_arrivedAt))
         {
             if (!Travel(bot, DanceDest(), now, space)) return GaveUp(now) ? 0.2 : 0.25;
@@ -445,6 +446,13 @@ public sealed class FurconBrain : IBotBrain
         {
             var to = fr.Dir(new Vector2(tx, tz) - fr.Plan(bot.Body.GlobalPosition));
             if (to.LengthSquared() > 0.25f) bot.Intent.FaceYaw = YawOf(to) + FurconBotRules.DanceTurn(_n);
+        }
+        // it dances to a song and to nothing else (playtest of 22 Dec 2026, note 6): in a silent room it stands and waits
+        if (_svc.SongId < 0)
+        {
+            if (bot.Body.DanceId != 0) bot.Body.DanceId = 0;
+            _nextEmote = now + _rng.NextDouble() * 2;
+            return 0.5;
         }
         if (now >= _nextEmote)
         {
@@ -754,7 +762,7 @@ public sealed class FurconBrain : IBotBrain
             if (myTurn)
             {
                 _stage = 3;
-                if (now >= _nextEmote)
+                if (now >= _nextEmote && _svc.SongId >= 0)
                 {
                     // three different moves a turn (the style's variety), always on the stage's apron
                     int pick = FurconBotRules.DanceEmotes[(_n + (int)(now / 12)) % FurconBotRules.DanceEmotes.Length];

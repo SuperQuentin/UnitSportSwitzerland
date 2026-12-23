@@ -157,6 +157,8 @@ public partial class FurconStageProbe : ChatProbe
         Expect(_geo.Across >= 4 && _geo.Depth >= 3 && _geo.Height > 0.3f, $"the plan's stage is {_geo.Across:F1} x {_geo.Depth:F1} m, {_geo.Height:F2} m high, facing turn {_geo.Turns}");
         Expect(stage!.LightsOn == false && stage.CurtainOpen == 0, "the stage starts dark with the curtain shut");
 
+        Expect(await Until(() => CdLibrary.Instance is { RatBeatId: >= 0 }, 90), "the rat beat is burnt: the ballroom has a song");
+
         // ---- Saturday 15:30: the contest -------------------------------------------------------------------
         om.OverrideDate(new DateOnly(2027, 10, 30));
         Expect(await Until(() => svc.Running?.Day == 4, 15), "day 4");
@@ -177,6 +179,7 @@ public partial class FurconStageProbe : ChatProbe
         Expect(svc.Contest.Peers.Length == 3, "three on the list");
         StandAt(Apron);
         me.DanceId = 0;
+        Expect(svc.SongId < 0 && !stage.MusicOn, "no music while the contest waits for its dancers");
         // sign-ups close after 40 s: the server fixes the order
         int turns = 0;
         long lastDancer = 0;
@@ -193,6 +196,10 @@ public partial class FurconStageProbe : ChatProbe
                 dancers.Add(lastDancer);
                 turns++;
                 cheerBefore = 0;
+                // each turn has a song from its beginning (22 Dec 2026, note 6), long enough for the turn
+                await Seconds(0.15);
+                Expect(svc.SongId >= 0 && svc.SongStart == c.TurnStart && stage.MusicOn && stage.Speaker!.StartedAt == c.TurnStart && stage.Speaker.Length >= ContestRules.TurnSeconds,
+                    FormattableString.Invariant($"turn {turns}: the song starts with it (CD {svc.SongId}, {_fake - svc.SongStart:F1} s in, {stage.Speaker?.Length:F0} s long)"));
             }
             if (c.Phase != ContestPhase.Turn || !c.Cheering(_fake)) continue;
             bool mine = c.DancerPeer == Peer;
@@ -304,6 +311,8 @@ public partial class FurconStageProbe : ChatProbe
         svc.Tick();
         Expect(svc.State.Now.Any(i => i.Activity == FurconActivity.Party), "22:00 on day 2: the dance party");
         Expect(await Until(() => stage.LightsOn, 5), "the light rig comes on");
+        svc.InsideStep(1);
+        Expect(svc.SongId >= 0 && svc.SongStart == _fake && !svc.QueueSong(svc.SongId) && !svc.QueueSong(-5) && !svc.QueueSong(9999), "the party's song starts from its beginning; the one that is on, a personal and an unknown CD are not queued");
         // the beams sweep the floor before the stage, and visibly (playtest of 18 Dec 2026, note 1): every head's spot lands out over the floor, past the
         // stage's front edge, and moves more than a metre within a third of the pan's sweep (0.6 s; read at its start, middle and end)
         var front = _geo.Depth / 2;
@@ -337,25 +346,21 @@ public partial class FurconStageProbe : ChatProbe
             return Math.Max(at[0].DistanceTo(at[1]), Math.Max(at[0].DistanceTo(at[2]), at[1].DistanceTo(at[2])));
         }).ToList();
         Expect(moved.All(m => m > 1f), $"the beams' spots sweep the floor ({string.Join(" ", moved.Select(m => m.ToString("F1", CultureInfo.InvariantCulture)))} m in 0.6 s)");
-        bool rat = CdLibrary.Instance is { RatBeatId: >= 0 } lib && lib.Find(lib.RatBeatId) != null;
-        if (rat)
-        {
-            Expect(await Until(() => stage.MusicOn, 5), "and the music plays");
-            // from the DJ booth beside the stage (its place on the stage node: the speaker itself is top level and moves to where it is heard from), at full volume over the whole room, and danceable in its far corner (note 2)
-            var sp = stage.Speaker!;
-            var booth = _hotel.Furniture.FirstOrDefault(p => p.Floor == _floor && p.Type == FurnitureType.DjBooth && _hotel.Floors[_floor].Rooms[_roomIdx].Holds(p.X, p.Z));
-            var room = _hotel.Floors[_floor].Rooms[_roomIdx];
-            Expect(booth != null && new Vector2(sp.SourceOffset.X - booth.X, sp.SourceOffset.Z - booth.Z).Length() < 0.1f, FormattableString.Invariant($"the music comes from the DJ booth (speaker at {sp.SourceOffset.X:F1}, {sp.SourceOffset.Z:F1} in the plan, booth {(booth == null ? "none" : $"at {booth.X:F1}, {booth.Z:F1}")})"));
-            float half = new Vector2(room.X1 - room.X0, room.Z1 - room.Z0).Length() / 2;
-            Expect(sp.UnitSize >= half - 0.01f && sp.MaxDistance > 2 * half, FormattableString.Invariant($"it fills the room: full volume within {sp.UnitSize:F1} m (half the room's diagonal {half:F1}), heard to {sp.MaxDistance:F0} m"));
-            var corner = stage.ToGlobal(new Vector3(room.X0 + 0.6f, _hotel.FloorY(_floor) + 0.9f, room.Z0 + 0.6f));
-            var far = stage.ToGlobal(new Vector3(room.X1 - 0.6f, _hotel.FloorY(_floor) + 0.9f, room.Z1 - 0.6f));
-            var farther = corner.DistanceTo(sp.GlobalPosition) > far.DistanceTo(sp.GlobalPosition) ? corner : far;
-            Expect(stage.Music(farther, 1f) != null, FormattableString.Invariant($"the room's far corner ({farther.DistanceTo(sp.GlobalPosition):F1} m from the speaker) dances to it"));
-        }
-        else GD.Print($"{Log} (no rat beat CD in this world: the speaker is not checked)");
+        Expect(await Until(() => stage.MusicOn, 5), "and the music plays");
+        // from the DJ booth beside the stage (its place on the stage node: the speaker itself is top level and moves to where it is heard from), at full volume over the whole room, and danceable in its far corner (note 2)
+        var sp = stage.Speaker!;
+        var booth = _hotel.Furniture.FirstOrDefault(p => p.Floor == _floor && p.Type == FurnitureType.DjBooth && _hotel.Floors[_floor].Rooms[_roomIdx].Holds(p.X, p.Z));
+        var room = _hotel.Floors[_floor].Rooms[_roomIdx];
+        Expect(booth != null && new Vector2(sp.SourceOffset.X - booth.X, sp.SourceOffset.Z - booth.Z).Length() < 0.1f, FormattableString.Invariant($"the music comes from the DJ booth (speaker at {sp.SourceOffset.X:F1}, {sp.SourceOffset.Z:F1} in the plan, booth {(booth == null ? "none" : $"at {booth.X:F1}, {booth.Z:F1}")})"));
+        float half = new Vector2(room.X1 - room.X0, room.Z1 - room.Z0).Length() / 2;
+        Expect(sp.UnitSize >= half - 0.01f && sp.MaxDistance > 2 * half, FormattableString.Invariant($"it fills the room: full volume within {sp.UnitSize:F1} m (half the room's diagonal {half:F1}), heard to {sp.MaxDistance:F0} m"));
+        var corner = stage.ToGlobal(new Vector3(room.X0 + 0.6f, _hotel.FloorY(_floor) + 0.9f, room.Z0 + 0.6f));
+        var far = stage.ToGlobal(new Vector3(room.X1 - 0.6f, _hotel.FloorY(_floor) + 0.9f, room.Z1 - 0.6f));
+        var farther = corner.DistanceTo(sp.GlobalPosition) > far.DistanceTo(sp.GlobalPosition) ? corner : far;
+        Expect(stage.Music(farther, 1f) != null, FormattableString.Invariant($"the room's far corner ({farther.DistanceTo(sp.GlobalPosition):F1} m from the speaker) dances to it"));
         svc.Hour = () => 12;
         svc.Tick();
+        svc.InsideStep(1);
         Expect(await Until(() => !stage.LightsOn && !stage.MusicOn, 5), "after the party: dark and silent again");
 
         // ---- the end party's fireworks -----------------------------------------------------------------------------
