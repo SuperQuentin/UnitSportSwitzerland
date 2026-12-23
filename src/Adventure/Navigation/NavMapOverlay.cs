@@ -101,6 +101,17 @@ public sealed partial class NavMapOverlay : IMapOverlay
         _drawnPins.Add((pin, owner, head));
     }
 
+    /// <summary>The unlocked travel points, this player's pins and the party's, as the hologram's markers (#1827).</summary>
+    public void Markers(List<MapMarker> into)
+    {
+        if (AdventureTravel.Instance is not { } travel || PlacesService.Instance is not { } places) return;
+        foreach (string id in travel.MyBook.Unlocked)
+            if (places.Catalogue.Resolve(id) is { } poi) into.Add(new MapMarker(MapMarkerKind.Travel, poi.Pos, PlaceCard.TitleOf(poi), PointBlue));
+        foreach (var (_, (name, pins)) in travel.PartyPins)
+            foreach (var pin in pins) into.Add(new MapMarker(MapMarkerKind.Pin, pin.At, pin.Note.Length > 0 ? name + ": " + pin.Note : name, NavIcons.ColorOf(pin.Icon)));
+        foreach (var pin in travel.MyPins.Pins) into.Add(new MapMarker(MapMarkerKind.Pin, pin.At, pin.Note, NavIcons.ColorOf(pin.Icon)));
+    }
+
     public bool Click(Vector2 lv95, MouseButton button)
     {
         if (GameShell.Instance?.Top is not AdventureMap map || AdventureTravel.Instance == null) return false;

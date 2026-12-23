@@ -147,6 +147,8 @@ row uses `--car 4` (BNR32, grip). `narrow` puts the AE86 out against the trunks 
   too (DEBUG asserts kept). Unoptimized, the signal test region took 175 s to build against 29 s, and the stage
   319 s against ~90 s (4,655 tests, 16 threads). A fixture several classes read is built once per run through a
   static `Lazy` (`TestRegionBuilds`), never an `IClassFixture` per class: seven classes built that region seven times.
+  Each region is ~150 MB in the temp folder; a killed run leaves its own behind, so a run first deletes those over 3 h old
+  (`TestRegionBuilds.DeleteLeftovers`, #2593). A new region prefix goes in its `RegionFolder` pattern.
   Profile with `dotnet test ... --logger "trx;LogFileName=x.trx"`: each test's start and end show what waits on what.
 
 ## Path-to-check map: `tools/lib/checkmap.txt`
@@ -180,6 +182,7 @@ row uses `--car 4` (BNR32, grip). `narrow` puts the AE86 out against the trunks 
 
 - Sourced by the runner, usable by any script: `guard_wait_ram <GB>`, `guard_lock`/`guard_unlock`,
   `guard_run <timeout_s> <log> cmd...`. Windows (Git Bash) and Linux.
+- **While a person plays a video game** `guard_lock` and `guard_run` wait for the gaming guard's room (`gaming-guard`, #2611).
 - **Auto lock (Dec 12 2026)**: a `guard_run` whose command names a Godot binary takes a heavy-run slot for
   its script (owner `$$`, shared by that script's sibling runs, freed when the script exits) unless one is
   held already (`guard_lock`, `GUARD_LOCK_HELD`) or `GUARD_AUTO_LOCK=0` (`tools/test.sh` sets it: it admits

@@ -679,6 +679,8 @@ public static partial class TileRewriter
                     }
             }
             // where the left turn exits beside an island it is guided through the junction: two dashed lines along its path (#682)
+            // (#2516: Ontario's guides only between two lanes of one turn, so none for a single left lane)
+            if (MarkingRules.For(home).PaintsGuide("left", SignalMoves.Left))
             foreach (int gi in leftGuides)
                 if (EmitLeftGuides(paint, home, junction, gi, pockets.GetValueOrDefault((junction.NodeId, gi))?.Approach, anchors, islandArms, exitArms) is int into and >= 0)
                     priority.LeftGuideInto.Add((junction.NodeId, into));   // a through guide to the same exit is left out (#711)

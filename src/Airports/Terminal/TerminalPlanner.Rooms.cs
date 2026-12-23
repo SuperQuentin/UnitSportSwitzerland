@@ -1,0 +1,663 @@
+using Godot;
+using N = UnitSport.Airports.Terminal.TerminalNorms;
+
+namespace UnitSport.Airports.Terminal;
+
+public static partial class TerminalPlanner
+{
+    private sealed partial class Work
+    {
+        private void Anchor(AnchorKind kind, int zone, Vector2 at, float yaw, float w = 0, float d = 0, float y = 0, string? name = null, bool solid = false)
+        {
+            var a = new TerminalAnchor(kind, zone, _zones[zone].Level, at, yaw, w, d, y, name, solid);
+            _anchors.Add(a);
+            if (_grids.TryGetValue(HallOf(zone), out var g))
+                foreach (var r in TerminalFootprint.Solids(a)) g.Mark(r, a.Frame, solid: true);
+        }
+
+        private int HallOf(int zone) => _zones[zone].Parent >= 0 ? _zones[zone].Parent : zone;
+
+        // ---- controls -------------------------------------------------------------------------------------------------
+
+        /// <summary>The check-in desks' strip along the wall the bags go through, or null when there is no length for one.</summary>
+        private Rect? DeskRow()
+        {
+            float x0 = _core.X0 + _sleeveL + 1, x1 = _bag - 1;
+            return x1 - x0 < N.DeskPitch * 2 ? null : new Rect(x0, _z1 - N.DeskDepth, x1, _z1);
+        }
+
+        private void Controls()
+        {
+            CheckInDesks();
+            Lanes();
+            if (_passOut >= 0) Booths(_passOut, new Vector2(1, 0));
+            if (_passIn >= 0) Booths(_passIn, ClaimFirst ? new Vector2(0, -1) : new Vector2(-1, 0));
+            Belts();
+            if (_customs >= 0)
+            {
+                // the red channel's benches at one end, the green way free
+                var c = _zones[_customs].Pieces.MaxBy(p => p.Area)!;
+                var g = Grid(_customs);
+                for (float x = c.Max.X - 2.2f; x > c.Min.X + 2 && _anchors.Count(a => a.Kind == AnchorKind.CustomsBench) < 3; x -= 3.4f)
+                {
+                    var r = new Rect(x - 1.2f, (c.Min.Y + c.Max.Y) / 2 - 0.4f, x + 1.2f, (c.Min.Y + c.Max.Y) / 2 + 0.4f);
+                    if (g.Free(r)) Anchor(AnchorKind.CustomsBench, _customs, r.Center, MathF.PI, r.W, r.D, solid: true);
+                }
+            }
+        }
+
+        private void CheckInDesks()
+        {
+            var g = Grid(_checkIn);
+            float served = _pax * N.Originating;
+            if (DeskRow() is { } row)
+            {
+                // blocks of ten with a gap to walk behind; every other one of a block's first desks takes bags only
+                int n = (int)(row.W / N.DeskPitch), k = 0;
+                float x = row.X0;
+                for (int i = 0; i < n; i++)
+                {
+                    float at = x + N.DeskPitch / 2;
+                    bool drop = i % 10 >= 7;
+                    Anchor(drop ? AnchorKind.BagDrop : AnchorKind.Desk, _checkIn, new Vector2(at, _z1 - N.DeskDepth / 2), MathF.PI, N.DeskPitch - 0.02f, N.DeskDepth - 0.1f, name: $"{++k}", solid: true);
+                    if (i % 5 == 0 && at + 4 * N.DeskPitch <= row.X1) Anchor(AnchorKind.Board, _checkIn, new Vector2(at + 2 * N.DeskPitch, _z1 - 0.2f), MathF.PI, 5 * N.DeskPitch - 0.6f, 0.1f, 2.6f, $"desks {k}-{k + 4}");
+                    if (i % 5 == 0)
+                    {
+                        float qw = Math.Min(5, n - i) * N.DeskPitch - 0.8f, depth = Math.Clamp(_z1 - _core.Z0 - N.DeskDepth - 8, 0, 6);
+                        if (qw > 2.4f && depth >= 2.4f) Anchor(AnchorKind.Queue, _checkIn, new Vector2(x + qw / 2 + 0.4f, _z1 - N.DeskDepth - 1.4f - depth / 2), 0, qw, depth, name: $"desks {k}");
+                    }
+                    x += N.DeskPitch;
+                }
+                g.Take(row);
+            }
+            // self-service in rows between the street and the queues
+            int kiosks = Math.Clamp((int)MathF.Ceiling(served * N.KioskShare / N.PerKiosk), 2, 40);
+            for (int put = 0; put < kiosks;)
+            {
+                int row4 = Math.Min(4, kiosks - put);
+                if (g.Place(row4 * 1.2f + 0.3f, 1.5f, new Vector2((_core.X0 + _bag) / 2, _core.Z0 + (_z1 - _core.Z0) * 0.45f), 14, 2, lean: 0) is not { } at) break;
+                for (int i = 0; i < row4; i++) Anchor(AnchorKind.Kiosk, _checkIn, at.Out(new Vector2((i - (row4 - 1) / 2f) * 1.2f, 0)), at.Yaw, 0.7f, 0.6f, name: $"{++put}", solid: true);
+                // room to stand at them
+                g.Mark(new Rect(-row4 * 0.6f, 0, row4 * 0.6f, 2), at, solid: false);
+            }
+        }
+
+        private void Lanes()
+        {
+            var room = new Rect(_bag, _z1, _sec, _z2);
+            int n = Math.Max(1, (int)((room.W - 0.6f) / N.LanePitch));
+            float pitch = Math.Min((room.W - 0.6f) / n, 6), depth = room.D, len = Math.Clamp(depth - 9, 4, N.LaneLength);
+            float z = _z2 - 3 - len / 2, x = room.Center.X - pitch * n / 2;
+            for (int i = 0; i < n; i++)
+                Anchor(AnchorKind.Lane, _security, new Vector2(x + pitch * (i + 0.5f), z), 0, pitch, len, name: $"{i + 1}");
+            // what the lanes leave at the sides is walled: nobody walks round an arch
+            float side = x - room.X0;
+            if (side > 0.35f)
+                foreach (float sx in new[] { room.X0 + side / 2, room.X1 - side / 2 })
+                    Anchor(AnchorKind.Sign, _security, new Vector2(sx, z), MathF.PI, side, 0.3f, name: "barrier", solid: true);
+            float q = z - len / 2 - _z1 - 3;
+            if (q >= 2.4f) Anchor(AnchorKind.Queue, _security, new Vector2(room.Center.X, _z1 + 1.8f + q / 2), 0, Math.Max(2.4f, pitch * n - 1), q, name: "security");
+        }
+
+        /// <summary>A row of booths and e-gates across a control room, passed in <paramref name="way"/>'s direction only.</summary>
+        private void Booths(int zone, Vector2 way)
+        {
+            var piece = _zones[zone].Pieces.MaxBy(p => p.Area)!;
+            var f = new Turn((piece.Min + piece.Max) / 2, Turn.Facing(way));
+            var (a, b) = (f.In(piece.Min), f.In(piece.Max));
+            float half = Math.Abs(a.X - b.X) / 2, deep = Math.Abs(a.Y - b.Y);
+            float z = Math.Min(1.5f, deep / 2 - 3.2f);
+            int booths = Math.Max(1, (int)(2 * half * (1 - _in.Country.EGateShare) / N.BoothPitch));
+            float x = -half;
+            var units = new List<(AnchorKind Kind, float W)>();
+            for (int i = 0; i < booths; i++) units.Add((AnchorKind.PassportBooth, N.BoothPitch));
+            while (units.Sum(u => u.W) + N.EGatePitch <= 2 * half) units.Add((AnchorKind.EGate, N.EGatePitch));
+            float spare = 2 * half - units.Sum(u => u.W);
+            int no = 0;
+            foreach (var (kind, w) in units)
+            {
+                Anchor(kind, zone, f.Out(new Vector2(x + w / 2, z)), f.Yaw, w, 1.8f, name: $"{++no}", solid: true);
+                x += w;
+            }
+            if (spare > 0.05f) Anchor(AnchorKind.Sign, zone, f.Out(new Vector2(half - spare / 2, z)), f.Yaw + MathF.PI, spare, 0.3f, name: "barrier", solid: true);
+            float q = deep / 2 + z - 1.8f - 2.5f;
+            if (q >= 2) Anchor(AnchorKind.Queue, zone, f.Out(new Vector2(0, -deep / 2 + 1.5f + q / 2)), f.Yaw, Math.Max(2.4f, 2 * half - 2), q, name: "passport");
+        }
+
+        private void Belts()
+        {
+            if (_reclaim < 0) return;
+            var g = Grid(_reclaim);
+            var b = _zones[_reclaim].Pieces.MaxBy(p => p.Area)!;
+            float w = b.Max.X - b.Min.X, d = b.Max.Y - b.Min.Y;
+            // as many as the hall holds, the long way of the hall's depth, at least one
+            float len = Math.Clamp(d - 7, 6, 22), pitch = N.BeltWidth + 6;
+            int n = Math.Clamp((int)((w - 3) / pitch), 1, 12);
+            for (int i = 0, k = 0; i < n; i++)
+            {
+                float x = b.Min.X + w * (i + 0.5f) / n;
+                for (float l = len; l >= 5; l -= 2)
+                {
+                    bool put = false;
+                    for (float dx = 0; dx <= 3 && !put; dx += 1)
+                        foreach (int s in dx == 0 ? new[] { 1 } : [1, -1])
+                        {
+                            var r = new Rect(x + s * dx - N.BeltWidth / 2, (b.Min.Y + b.Max.Y) / 2 - l / 2, x + s * dx + N.BeltWidth / 2, (b.Min.Y + b.Max.Y) / 2 + l / 2);
+                            if (!g.Free(r) || !g.Joins(r)) continue;
+                            Anchor(AnchorKind.Belt, _reclaim, r.Center, 0, r.W, r.D, name: $"{++k}", solid: true);
+                            Anchor(AnchorKind.Board, _reclaim, r.Center, MathF.PI, 1.6f, 0.2f, 2.6f, $"belt {k}");
+                            put = true;
+                            break;
+                        }
+                    if (put) break;
+                }
+            }
+            // a shallow hall: one along it, where the ways through leave the floor
+            for (float l = 14; l >= 5 && !_anchors.Any(a => a.Kind == AnchorKind.Belt); l -= 1)
+                if (g.Place(l, 3.4f, g.Frame.In((b.Min + b.Max) / 2), 2, 0, lean: 0) is { } at)
+                {
+                    Anchor(AnchorKind.Belt, _reclaim, at.Origin, at.Yaw + MathF.PI / 2, 3.4f, l, name: "1", solid: true);
+                    Anchor(AnchorKind.Board, _reclaim, at.Origin, MathF.PI, 1.6f, 0.2f, 2.6f, "belt 1");
+                }
+            if (!_anchors.Any(a => a.Kind == AnchorKind.Belt)) _notes.Add("no room for a baggage belt");
+            if (g.Place(4, 1.2f, null, 0, 0.5f) is { } t) { Anchor(AnchorKind.Trolleys, _reclaim, t.Origin, t.Yaw, 4, 1, solid: true); }
+        }
+
+        // ---- gates ----------------------------------------------------------------------------------------------------
+
+        private void Gates()
+        {
+            var halls = _zones.Where(z => z.IsHall && z.Level == _top && z.Kind is ZoneKind.Pier or ZoneKind.Circulation && z.Access is Access.Airside or Access.International).ToList();
+            var walls = halls.SelectMany(z => Facade(z.Id).Select(f => (Zone: z.Id, z.Access, f.A, f.B, f.Out))).Where(f => f.A.DistanceTo(f.B) >= 3).ToList();
+            var wants = new List<(TerminalStand Stand, int Zone, Vector2 At, Vector2 Out, float Off)>();
+            var bus = _stands.Where(s => !s.Contact).ToList();
+            var stands = new Queue<TerminalStand>(_stands.Where(s => s.Contact).OrderBy(s => s.Door.X).ThenBy(s => s.Door.Y));
+            while (stands.TryDequeue(out var s))
+            {
+                float best = float.MaxValue, off = 0;
+                (int Zone, Vector2 At, Vector2 Out) at = (-1, default, default);
+                foreach (var f in walls)
+                {
+                    float len = f.A.DistanceTo(f.B), m = Math.Min(2.5f, len / 2);
+                    var d = (f.B - f.A) / len;
+                    float u0 = Math.Clamp(d.Dot(s.Door - f.A), m, len - m);
+                    // beside the gates already there: the nearest free place along the wall
+                    foreach (float shift in Shifts)
+                    {
+                        float u = u0 + shift;
+                        if (u < m - 0.01f || u > len - m + 0.01f) continue;
+                        var p = f.A + d * u;
+                        float dist = p.DistanceTo(s.Door);
+                        float cost = dist + (s.International is { } abroad && abroad != (f.Access == Access.International) ? 25 : 0);
+                        // a door behind the wall's back is reached round the corner
+                        if (f.Out.Dot(s.Door - p) < -1) cost += 8;
+                        if (!_zones[f.Zone].Holds(p - f.Out * 2.5f)) continue;
+                        if (cost >= best) continue;
+                        // and beside a passage or an escalator
+                        if (!Grid(f.Zone).Unbuilt(new Rect(-3, -4, 3, -0.7f), new Turn(p, Turn.Facing(f.Out)), kept: false)) cost += 12;
+                        if (cost >= best) continue;
+                        if (wants.Any(w => w.At.DistanceTo(p) < 5)) continue;
+                        (best, off, at) = (cost, dist, (f.Zone, p, f.Out));
+                    }
+                }
+                if (at.Zone >= 0 && off <= 70 && WideBy(at.Zone, at.At - at.Out * 1.5f) == null)
+                {
+                    // a wall of a slit nobody walks out of: the next best one
+                    walls.RemoveAll(f => f.Zone == at.Zone && f.Out == at.Out && Math.Abs((at.At - f.A).Dot(f.Out)) < 0.01f && (at.At - f.A).Dot(at.At - f.B) <= 0);
+                    stands.Enqueue(s);
+                    continue;
+                }
+                if (at.Zone < 0 || off > 70) { bus.Add(s); if (at.Zone >= 0) _notes.Add($"stand {s.Ref}: no airside wall within 70 m, served by bus"); continue; }
+                wants.Add((s, at.Zone, at.At, at.Out, off));
+            }
+            var busFacade = _bus >= 0 ? Facade(_bus).Select(f => (Zone: _bus, _zones[_bus].Access, f.A, f.B, f.Out)).Where(f => f.A.DistanceTo(f.B) >= 3).ToList() : walls;
+            // stands without a wall of their own share doors to the buses (or to the apron on foot), one for three stands
+            int doors = bus.Count == 0 ? 0 : Math.Clamp((bus.Count + 2) / 3, 1, 8);
+            var spots = new List<(int Zone, Vector2 At, Vector2 Out)>();
+            for (int i = 0; i < doors; i++)
+            {
+                float best = 0;
+                (int Zone, Vector2 At, Vector2 Out) at = (-1, default, default);
+                foreach (var f in busFacade)
+                {
+                    float len = f.A.DistanceTo(f.B);
+                    var d = (f.B - f.A) / len;
+                    for (float u = 2; u <= len - 2; u += 2)
+                    {
+                        var p = f.A + d * u;
+                        if (!_zones[f.Zone].Holds(p - f.Out * 2.5f)) continue;
+                        float room = 30;
+                        foreach (var o in wants) room = Math.Min(room, o.At.DistanceTo(p));
+                        foreach (var o in spots) room = Math.Min(room, o.At.DistanceTo(p) * 1.6f);
+                        if (_bus < 0 && f.Access != Access.Airside) room -= 6;
+                        if (f.Out.Y < -0.7f) room -= 10;   // not onto the street
+                        room -= 0.01f * p.X;               // ties: from one side, always the same
+                        if (room > best && room > 5) (best, at) = (room, (f.Zone, p, f.Out));
+                    }
+                }
+                if (at.Zone < 0) break;
+                spots.Add(at);
+            }
+            // the ways out to doors on walkways stay free of other gates' lounges
+            foreach (var w in wants.Select(w => (w.Zone, w.At, w.Out)).Concat(spots.Where(b => !(WideBy(b.Zone, b.At - b.Out * 1.5f) is { } near && near.At.DistanceTo(b.At) < 7))))
+                if (!Grid(w.Zone).Open(Around(Grid(w.Zone).Frame.In(w.At - w.Out * 4), 3))) WideBy(w.Zone, w.At - w.Out * 1.5f, keep: true);
+            static Rect Around(Vector2 p, float by) => new(p.X - by, p.Y - by, p.X + by, p.Y + by);
+            DutyFree();
+
+            int number = 0;
+            var placed = new List<(Turn F, Rect R, int Level)>();
+            // numbered as they are walked past, along the building
+            foreach (var w in wants.OrderBy(w => _zones[w.Zone].Access).ThenBy(w => _mirror ? -w.At.X : w.At.X).ThenBy(w => w.At.Y))
+            {
+                float gap = 48;
+                foreach (var o in wants) if (o.Stand != w.Stand && o.Zone == w.Zone && o.Out.Dot(w.Out) > 0.5f) gap = Math.Min(gap, o.At.DistanceTo(w.At));
+                float seats = w.Stand.Seats * N.LoadFactor * N.LoungeArea;
+                number++;
+                string name = w.Stand.Gate ?? $"{number}";
+                int door = _doors.Count;
+                _doors.Add(new TerminalDoor(DoorKind.Gate, _top, w.Zone, TerminalDoor.Outside, w.At, w.Out, 1.6f, 2.4f, false, name));
+                Anchor(AnchorKind.BridgeDoor, w.Zone, w.At, Turn.Facing(w.Out), 1.6f, 0, name: name);
+                int zone = GateLounge(w.Zone, w.At, w.Out, Math.Clamp(gap - 0.5f, 6, 26), seats, placed, name, ZoneKind.GateLounge);
+                KeepFree(w.Zone, w.At, -w.Out, 1.6f);
+                _gates.Add(new TerminalGate(name, w.Stand.Ref, true, _zones[w.Zone].Access, zone, door, w.Stand.Seats, w.Stand.Gate != null, w.Off));
+            }
+            if (bus.Count == 0) return;
+            int made = 0;
+            var ids = new List<(int Door, int Zone, string Name)>();
+            foreach (var at in spots)
+            {
+                number++;
+                string name = $"{number}";
+                int door = _doors.Count;
+                _doors.Add(new TerminalDoor(DoorKind.Apron, _zones[at.Zone].Level, at.Zone, TerminalDoor.Outside, at.At, at.Out, 2.4f, 2.4f, false, name));
+                Anchor(AnchorKind.BusDoor, at.Zone, at.At, Turn.Facing(at.Out), 2.4f, 0, name: name);
+                int zone = GateLounge(at.Zone, at.At, at.Out, 14, 150, placed, name, ZoneKind.BusGate);
+                KeepFree(at.Zone, at.At, -at.Out, 2.4f);
+                ids.Add((door, zone, name));
+                made++;
+            }
+            if (made == 0) { _notes.Add("no wall for a bus gate"); return; }
+            for (int i = 0; i < bus.Count; i++)
+            {
+                var (door, zone, name) = ids[i % ids.Count];
+                _gates.Add(new TerminalGate(bus[i].Gate ?? name, bus[i].Ref, false, _zones[_doors[door].From].Access, zone, door, bus[i].Seats, bus[i].Gate != null, 0));
+            }
+        }
+
+        /// <summary>The big shop right behind security, before the lounges take the floor: a tenth of the common hall.</summary>
+        private void DutyFree()
+        {
+            if (_lounge < 0) return;
+            var z = _zones[_lounge];
+            var g = Grid(_lounge);
+            g.Settle();
+            var near = g.Frame.In(_security >= 0 ? new Vector2((_bag + _sec) / 2, _z2 + 8) : z.Middle);
+            Programme(ZoneKind.DutyFree, out float w, out float d);
+            // (what the lounges need comes first: a dock with a gate every 20 m has a small one)
+            float seats = _in.Role == TerminalRole.Satellite ? _stands.Sum(q => q.Seats) * N.LoadFactor * N.LoungeArea : 0;
+            float area = Math.Min(z.Area * 0.1f, Math.Max(0, z.Area * 0.6f - seats) * 0.25f);
+            for (float s = Math.Clamp(MathF.Sqrt(area / 384), 0.45f, 2.4f); s >= 0.3f; s *= 0.8f)
+                if (Put(_lounge, new Want(ZoneKind.DutyFree, MathF.Round(w * s), MathF.Round(d * MathF.Sqrt(s)), 6, near)) != null) return;
+        }
+
+        /// <summary>The wide floor nearest a door by foot, in its hall or the one a walkway leads to; null for a slit nobody walks out of.</summary>
+        private (int Hall, Vector2 At)? WideBy(int hall, Vector2 from, bool keep = false)
+        {
+            var seen = new HashSet<int>();
+            while (seen.Add(hall))
+            {
+                var ways = _doors.Where(d => d.Kind == DoorKind.Opening && d.Ref == null && (d.From == hall && !seen.Contains(d.To) || d.To == hall && !seen.Contains(d.From))).ToList();
+                if (Grid(hall).Mouth(from, ways.Select(d => d.At).ToList(), out int met, keep) is { } at) return (hall, at);
+                if (met < 0) return null;
+                var way = ways[met];
+                bool on = way.From == hall;
+                from = way.At + way.Out * (on ? 1 : -1);
+                hall = on ? way.To : way.From;
+            }
+            return null;
+        }
+
+        private static readonly float[] Shifts = [0, 3, -3, 6, -6, 9, -9, 14, -14, 20, -20, 28, -28];
+
+        /// <summary>
+        /// A gate's lounge along the glass by its door: as wide as its neighbours leave, deep enough for its passengers, never
+        /// over the way past it. Its zone, or the hall's when nothing fits.
+        /// </summary>
+        private int GateLounge(int hall, Vector2 at, Vector2 outward, float width, float area, List<(Turn F, Rect R, int Level)> placed, string name, ZoneKind kind)
+        {
+            var h = _zones[hall];
+            var f = new Turn(at, Turn.Facing(outward));
+            // how much floor there is straight in: past the lounge a way must stay
+            float through = 0;
+            while (through < 40 && h.Pieces.Any(p => p.Contains(at - outward * (through + 0.5f)))) through += 0.5f;
+            float deepest = through < 12 ? through - 4.5f : (through - 5) / 2;
+            // as deep as its passengers need, else as deep as it goes
+            foreach (float share in new[] { 1, 0.7f, 0.45f, 0.25f })
+                for (float w = width; w >= 5; w -= 1)
+                {
+                    float d = Math.Min(Math.Clamp(area / w, 4, 14), deepest) * share;
+                    if (d < 3) continue;
+                    // slid along the wall when a corner is near, off it by a step where it bends
+                    foreach (var (dx, off) in new[] { (0, 0.3f), (0, 1), (w / 4, 0.3f), (-w / 4, 0.3f), (w / 2 - 1.2f, 0.3f), (1.2f - w / 2, 0.3f), (w / 2 - 1.2f, 1), (1.2f - w / 2, 1) })
+                    {
+                        var q = new Rect(dx - w / 2, -d - off, dx + w / 2, -off);
+                        if (d + off > through - 1) continue;
+                        if (!Inside(h, f, q) || !Grid(hall).Unbuilt(q, f, kept: false) || placed.Any(p => p.Level == h.Level && Meets(p.F, p.R, f, q))) continue;
+                        placed.Add((f, q, h.Level));
+                        int id = _zones.Count;
+                        _zones.Add(new TerminalZone { Id = id, Kind = kind, Access = h.Access, Level = h.Level, Parent = hall, Patch = true, Frame = f, Room = q, Clear = h.Clear, Name = name });
+                        Grid(hall).Mark(q, f, solid: false);
+                        Seats(id, f, q);
+                        return id;
+                    }
+                }
+            // the door at the end of a walkway: the lounge is where the walkway leaves the hall
+            if (WideBy(hall, at - outward * 1.5f) is { } wide)
+            {
+                var (room, mouth) = wide;
+                var g = Grid(room);
+                g.Settle();
+                foreach (float share in new[] { 1, 0.7f, 0.45f, 0.3f })
+                {
+                    float d = MathF.Round(Math.Clamp(MathF.Sqrt(area * share / 1.7f), 5, 11)), w = MathF.Round(Math.Clamp(area * share / d, 7, 24));
+                    if (g.Place(w, d, g.Frame.In(mouth), 30, -1) is not { } spot || spot.Origin.DistanceTo(mouth) > 60) continue;
+                    var front = new Turn(spot.Out(new Vector2(0, d / 2)), spot.Yaw);
+                    var q = new Rect(-w / 2, -d, w / 2, 0);
+                    placed.Add((front, q, h.Level));
+                    int id = _zones.Count;
+                    _zones.Add(new TerminalZone { Id = id, Kind = kind, Access = h.Access, Level = h.Level, Parent = room, Patch = true, Frame = front, Room = q, Clear = h.Clear, Name = name });
+                    g.Mark(q, front, solid: false);
+                    Seats(id, front, q);
+                    return id;
+                }
+            }
+            _notes.Add($"gate {name}: no floor for a lounge");
+            return hall;
+        }
+
+        /// <summary>A gate's desk and reader by its door, its seats in rows across, a way kept from the hall to the door.</summary>
+        private void Seats(int zone, Turn f, Rect r)
+        {
+            bool right = r.X1 > -r.X0;    // the longer side of the door
+            float s = right ? 1 : -1, side = right ? r.X1 : -r.X0;
+            string name = _zones[zone].Name!;
+            if (side >= 3.2f)
+            {
+                Anchor(AnchorKind.GateDesk, zone, f.Out(new Vector2(s * 2.6f, -1.6f)), f.Yaw + MathF.PI, 1.8f, 0.8f, name: name, solid: true);
+                Anchor(AnchorKind.Board, zone, f.Out(new Vector2(s * 2.6f, -0.5f)), f.Yaw + MathF.PI, 1.8f, 0.1f, 2.7f, $"gate {name}");
+            }
+            Anchor(AnchorKind.GateReader, zone, f.Out(new Vector2(-s * 0.95f, -1.4f)), f.Yaw + MathF.PI, 0.35f, 0.5f, name: name, solid: true);
+            // back-to-back pairs across the lounge, an aisle of 1.8 m between them, the door's way free down the middle
+            for (float z = r.Z0 + 0.8f; z <= -3.6f; z += N.SeatRowPitch)
+            {
+                Row(r.X0 + 0.5f, -1.3f);
+                Row(1.3f, r.X1 - 0.5f);
+                void Row(float a, float b)
+                {
+                    int n = Math.Min((int)((b - a) / N.SeatPitch), 14);
+                    if (n < 2) return;
+                    float w = n * N.SeatPitch;
+                    float x = a < 0 ? b - w / 2 : a + w / 2;
+                    Anchor(AnchorKind.Seat, zone, f.Out(new Vector2(x, z)), f.Yaw, w, 1.4f, name: name, solid: true);
+                }
+            }
+        }
+
+        private static bool Inside(TerminalZone h, Turn f, Rect r)
+        {
+            const int n = 6;
+            for (int i = 0; i <= n; i++)
+                for (int j = 0; j <= n; j++)
+                {
+                    var p = f.Out(new Vector2(r.X0 + 0.05f + (r.W - 0.1f) * i / n, r.Z0 + 0.05f + (r.D - 0.1f) * j / n));
+                    if (!h.Pieces.Any(q => q.Contains(p))) return false;
+                }
+            return true;
+        }
+
+        /// <summary>Whether two turned rectangles overlap (their four axes tried).</summary>
+        internal static bool Meets(Turn fa, Rect a, Turn fb, Rect b)
+        {
+            static Vector2[] Corners(Turn f, Rect r) => [f.Out(new(r.X0, r.Z0)), f.Out(new(r.X1, r.Z0)), f.Out(new(r.X1, r.Z1)), f.Out(new(r.X0, r.Z1))];
+            var (p, q) = (Corners(fa, a), Corners(fb, b));
+            foreach (var axis in new[] { fa.AxisX, fa.AxisZ, fb.AxisX, fb.AxisZ })
+            {
+                float p0 = p.Min(axis.Dot), p1 = p.Max(axis.Dot), q0 = q.Min(axis.Dot), q1 = q.Max(axis.Dot);
+                if (p1 <= q0 + 0.02f || q1 <= p0 + 0.02f) return false;
+            }
+            return true;
+        }
+
+        // ---- shops, food and the rest ---------------------------------------------------------------------------------
+
+        private sealed record Want(ZoneKind Kind, float W, float D, float Pull = 0, Vector2? Near = null, string? Name = null, bool Mapped = false);
+
+        private void Rooms()
+        {
+            foreach (var g in _grids.Values) g.Settle();
+            // what a map knows is inside comes first, where it says
+            foreach (var poi in _in.Pois)
+            {
+                if (!Programme(poi.Kind, out float w, out float d)) continue;
+                var at = _frame.In(poi.At);
+                if (_mirror) at = Flip(at);
+                var hall = _zones.Where(z => z.IsHall && z.Access is Access.Landside or Access.Airside or Access.International && !Control(z.Kind))
+                    .Where(z => poi.Level is not { } l || z.Level == Math.Clamp((int)MathF.Round(l), 0, _top))
+                    .FirstOrDefault(z => z.Holds(at));
+                if (hall != null) Put(hall.Id, new Want(poi.Kind, w, d, 30, at, poi.Name, true));
+            }
+            var halls = _zones.Where(z => z.IsHall && !Control(z.Kind) && z.Kind != ZoneKind.BusGate).OrderByDescending(z => z.Area).ToList();
+            foreach (var z in halls) Fill(z);
+        }
+
+        private static bool Programme(ZoneKind kind, out float w, out float d)
+        {
+            (w, d) = kind switch
+            {
+                ZoneKind.DutyFree => (24f, 16f), ZoneKind.Shop => (9, 8), ZoneKind.Food => (13, 11), ZoneKind.Toilets => (11, 7), ZoneKind.Lounge => (18, 12),
+                ZoneKind.Prayer => (6, 5), ZoneKind.KidsArea => (9, 8), ZoneKind.TicketOffice => (10, 6), ZoneKind.CarRental => (12, 6), ZoneKind.Observation => (12, 8), ZoneKind.Staff => (10, 7),
+                _ => (0f, 0f),
+            };
+            return w > 0;
+        }
+
+        /// <summary>
+        /// A hall's rooms: the ones it must have, then shops, food and toilets in turn until the share of floor built on is
+        /// reached or nothing more fits. Doors, lounges and the ways between them stay free.
+        /// </summary>
+        private void Fill(TerminalZone z)
+        {
+            float area = z.Area;
+            bool main = z.Id == _lounge || z.Id == _abroad || z.Id == _checkIn || z.Id == _arrivals;
+            float share = z.Access switch { Access.Landside => 0.24f, Access.Staff => z.Id == _bags || z.Id == _offices ? 0.35f : 0.2f, Access.Arrived => 0.12f, _ => main ? 0.38f : 0.22f };
+            if (_levels[z.Level].Mezzanine) share = 0.25f;
+            var list = new List<Want>();
+            int toilets = Math.Max(area > 250 ? 1 : 0, (int)(area / 2200));
+            var must = new List<Want>();
+            void Add(ZoneKind k, float scale = 1, float pull = 0, Vector2? near = null)
+            {
+                Programme(k, out float w, out float d);
+                must.Add(new Want(k, MathF.Round(w * scale), MathF.Round(d * MathF.Sqrt(scale)), pull, near));
+            }
+            if (z.Id == _checkIn) Add(ZoneKind.TicketOffice);
+            if (z.Id == (_arrivals >= 0 ? _arrivals : _checkIn)) { for (int i = 0; i < Math.Clamp((int)(_pax / 700), 1, 4); i++) Add(ZoneKind.CarRental, 1, 3, z.Frame.In(new Vector2(_core.X1, _core.Z0))); }
+            if (z.Id == _lounge)
+            {
+                if (area > 2500) Add(ZoneKind.Lounge, Math.Clamp(area / 6000, 0.8f, 2));
+                if (area > 1800) Add(ZoneKind.KidsArea);
+                if (area > 4000) Add(ZoneKind.Prayer);
+            }
+            if (z.Id == _abroad && area > 900) Add(ZoneKind.DutyFree, Math.Clamp(area / 4000, 0.45f, 1.2f));
+            for (int i = 0; i < toilets; i++) Add(ZoneKind.Toilets);
+            ZoneKind[] cycle = z.Access switch
+            {
+                Access.Staff => [ZoneKind.Staff],
+                Access.Arrived => [ZoneKind.Toilets],
+                _ => [ZoneKind.Food, ZoneKind.Shop, ZoneKind.Shop, ZoneKind.Food, ZoneKind.Shop],
+            };
+            var grid = Grid(z.Id);
+            var wash = new List<Vector2>();
+            foreach (var w in must)
+                if (Put(z.Id, w, w.Kind == ZoneKind.Toilets ? wash : null) is { } at && w.Kind == ZoneKind.Toilets) wash.Add(grid.Frame.In(at));
+            int misses = 0;
+            for (int i = 0; misses < cycle.Length && i < 200; i++)
+            {
+                var (floor, built) = grid.Areas();
+                if (built >= share * floor || floor < 120) break;
+                var k = cycle[i % cycle.Length];
+                if (z.Access == Access.Arrived && i > 0) break;
+                Programme(k, out float w, out float d);
+                // bigger units in a bigger hall, one step smaller where the first size has no place
+                float s = Math.Clamp(MathF.Sqrt(area / 2500), 0.8f, 1.6f);
+                misses = Put(z.Id, new Want(k, MathF.Round(w * s), MathF.Round(d * MathF.Sqrt(s)))) != null || Put(z.Id, new Want(k, MathF.Round(w * 0.7f), MathF.Round(d * 0.8f))) != null ? 0 : misses + 1;
+            }
+        }
+
+        /// <summary>A room put in a hall, its door in its front; where its middle is, or null when there is no place.</summary>
+        private Vector2? Put(int hall, Want want, IReadOnlyList<Vector2>? apart = null)
+        {
+            var z = _zones[hall];
+            var g = Grid(hall);
+            float glass = z.Access == Access.Staff ? 0 : 2.2f;
+            if (g.Place(want.W, want.D, want.Near, want.Pull, glass, apart) is not { } at) return null;
+            var half = new Vector2(want.W / 2, want.D / 2);
+            g.Take(Box(new Turn(g.Frame.In(at.Origin), at.Yaw - g.Frame.Yaw), new Rect(-half.X, -half.Y, half.X, half.Y)));
+            int id = _zones.Count;
+            float clear = Math.Min(z.Clear - 0.05f, want.Kind is ZoneKind.DutyFree or ZoneKind.Food ? 3.6f : 3.2f);
+            _zones.Add(new TerminalZone { Id = id, Kind = want.Kind, Access = z.Access, Level = z.Level, Parent = hall, Frame = at, Room = new Rect(-half.X, -half.Y, half.X, half.Y), Clear = clear, Name = want.Name, Mapped = want.Mapped });
+            bool open = want.Kind is ZoneKind.DutyFree or ZoneKind.Shop or ZoneKind.Food or ZoneKind.CarRental or ZoneKind.TicketOffice;
+            float w = open ? Math.Min(want.W - 1.6f, 8) : want.Kind == ZoneKind.Toilets ? 1.6f : 1.4f;
+            _doors.Add(new TerminalDoor(want.Kind == ZoneKind.Staff ? DoorKind.Staff : DoorKind.Room, z.Level, hall, id, at.Out(new Vector2(0, half.Y)), -at.AxisZ, w, open ? 2.8f : 2.2f));
+            g.Joined.Add(g.Frame.In(at.Out(new Vector2(0, half.Y + 1.6f))));
+            g.Mark(new Rect(-w / 2, half.Y, w / 2, half.Y + 2), at, solid: false);
+            return at.Origin;
+        }
+
+        // ---- the rest of the furniture --------------------------------------------------------------------------------
+
+        private void Fittings()
+        {
+            // the counters in their rooms
+            foreach (var z in _zones.Where(z => z.Kind is ZoneKind.TicketOffice or ZoneKind.CarRental && !z.IsHall).ToList())
+            {
+                var r = z.Room!.Value;
+                int n = Math.Max(1, (int)((r.W - 1.5f) / 2.4f));
+                for (int i = 0; i < n; i++)
+                    Anchor(z.Kind == ZoneKind.CarRental ? AnchorKind.RentalDesk : AnchorKind.TicketDesk, z.Id, z.Frame.Out(new Vector2((i - (n - 1) / 2f) * 2.4f, r.Z0 + 2)), z.Frame.Yaw, 2.2f, 0.8f, name: $"{i + 1}", solid: true);
+            }
+            foreach (int hall in new[] { _checkIn, _arrivals })
+            {
+                if (hall < 0) continue;
+                var g = Grid(hall);
+                if (g.Place(4, 2, null, 0, 1.5f) is { } at) Anchor(AnchorKind.InfoDesk, hall, at.Origin, at.Yaw, 3.6f, 1.6f, solid: true);
+                if (g.Place(4, 1.2f, null, 0, 0.2f) is { } t) Anchor(AnchorKind.Trolleys, hall, t.Origin, t.Yaw, 4, 1, solid: true);
+            }
+            // seats on the floor that is left, in blocks of two back-to-back rows
+            foreach (var z in _zones.Where(z => z.IsHall && z.Access is Access.Landside or Access.Airside or Access.International && !Control(z.Kind)).ToList())
+            {
+                var g = Grid(z.Id);
+                int n = Math.Clamp((int)(z.Area / (z.Access == Access.Landside ? 350 : 160)), 0, 60);
+                g.Scatter(4.8f, 1.5f, n, 0, at =>
+                {
+                    Anchor(AnchorKind.Seat, z.Id, at.Origin, at.Yaw, 4.8f, 1.4f, solid: true);
+                    // the aisles round it
+                    g.Mark(new Rect(-3, -2, 3, 2), at, solid: false);
+                });
+            }
+            // big boards over where the way divides: past the entrances, past security, past the way out
+            foreach (var d in _doors.ToList())
+            {
+                if (d.Kind == DoorKind.Entrance) Anchor(AnchorKind.Board, d.From, d.At - d.Out * 7, Turn.Facing(d.Out), 4, 0.2f, 3.2f, "departures");
+                else if (d.Ref == "airside") Anchor(AnchorKind.Board, d.To, d.At + d.Out * 6, Turn.Facing(-d.Out), 5, 0.2f, 3.2f, "departures");
+                else if (d.Ref == "arrivals") Anchor(AnchorKind.Board, d.To, d.At + d.Out * 6, Turn.Facing(d.Out), 4, 0.2f, 3.2f, "arrivals");
+                // and a sign over every way on, read from both sides it may be passed from
+                if (d.Kind is DoorKind.OneWay or DoorKind.Room or DoorKind.Gate or DoorKind.Apron)
+                    Anchor(AnchorKind.Sign, d.From, d.At - d.Out * 0.25f, Turn.Facing(-d.Out), Math.Min(d.Width, 4), 0.1f, d.Height + 0.1f, d.Ref ?? (d.To >= 0 ? _zones[d.To].Kind.ToString() : null));
+            }
+            foreach (var l in _links.Where(l => l.Kind != LinkKind.Travelator))
+            {
+                Anchor(AnchorKind.Sign, l.LowerZone, l.Frame.Out(new Vector2(0, -0.1f)), l.Frame.Yaw + MathF.PI, l.Width, 0.1f, 2.6f, $"to {_zones[l.UpperZone].Kind}");
+                Anchor(AnchorKind.Sign, l.UpperZone, l.Kind == LinkKind.Lift ? l.Frame.Out(new Vector2(0, -0.1f)) : l.Frame.Out(new Vector2(0, l.Run + 0.1f)), l.Kind == LinkKind.Lift ? l.Frame.Yaw + MathF.PI : l.Frame.Yaw, l.Width, 0.1f, 2.6f, $"to {_zones[l.LowerZone].Kind}");
+            }
+            // loudspeakers on a 14 m lattice of each hall
+            foreach (var z in _zones.Where(z => z.IsHall && z.Access != Access.Staff).ToList())
+            {
+                var b = Grid(z.Id).Bounds;
+                for (float x = b.X0 + 7; x < b.X1; x += 14)
+                    for (float y = b.Z0 + 7; y < b.Z1; y += 14)
+                        if (z.Holds(z.Frame.Out(new Vector2(x, y)))) Anchor(AnchorKind.Speaker, z.Id, z.Frame.Out(new Vector2(x, y)), 0, 0.3f, 0.3f, z.Clear - 0.1f);
+            }
+        }
+
+        // ---- the finished plan ----------------------------------------------------------------------------------------
+
+        /// <summary>The plan walked from the street to every gate and room: seats a way has to go through are taken out.</summary>
+        private static void Unblock(TerminalPlan plan)
+        {
+            var street = plan.Doors.FirstOrDefault(d => d.Kind == DoorKind.Entrance || d.Ref == "link");
+            if (street == null) return;
+            var start = street.At - street.Out * 0.9f;
+            var ends = plan.Doors.Where(d => d.Kind is DoorKind.Gate or DoorKind.Apron).Select(d => (d.Level, At: d.At - d.Out * 0.9f))
+                .Concat(plan.Doors.Where(d => d.Kind == DoorKind.Room).Select(d => (d.Level, At: d.At - d.Out * 0.9f))).ToList();
+            var walk = new TerminalWalk(plan).From(street.Level, start);
+            var shut = ends.Where(e => !float.IsFinite(walk.To(e.Level, e.At))).ToList();
+            if (shut.Count > 0)
+            {
+                var through = new TerminalWalk(plan, soft: a => a.Kind == AnchorKind.Seat).From(street.Level, start);
+                foreach (var (level, at) in shut) Clear(through.Path(level, at), 0.5f);
+                walk = new TerminalWalk(plan).From(street.Level, start);
+            }
+            // and those a body would brush past where the way is narrowest
+            foreach (var (level, at) in ends) Clear(walk.Path(level, at), TerminalWalk.Body);
+
+            void Clear(List<(int Level, Vector2 At)> way, float room)
+            {
+                for (int i = 1; i < way.Count; i++)
+                {
+                    if (way[i].Level != way[i - 1].Level) continue;
+                    var (a, b) = (way[i - 1].At, way[i].At);
+                    var (lo, hi) = (a.Min(b) - new Vector2(6, 6), a.Max(b) + new Vector2(6, 6));
+                    plan.Anchors.RemoveAll(s =>
+                    {
+                        if (s.Kind != AnchorKind.Seat || s.Level != way[i].Level || s.At.X < lo.X || s.At.Y < lo.Y || s.At.X > hi.X || s.At.Y > hi.Y) return false;
+                        var seat = new Rect(-s.W / 2, -s.D / 2, s.W / 2, s.D / 2).Grow(room);
+                        int n = Math.Max(1, (int)(a.DistanceTo(b) / 0.2f));
+                        for (int k = 0; k <= n; k++)
+                            if (seat.Holds(s.Frame.In(a.Lerp(b, (float)k / n)))) return true;
+                        return false;
+                    });
+                }
+            }
+        }
+
+        public TerminalPlan Finish()
+        {
+            var plan = new TerminalPlan
+            {
+                Key = _in.Key, Role = _in.Role, Frame = _frame, Outline = _outline, BaseY = _in.BaseY, Height = _in.RoofY - _in.BaseY,
+                Border = Border ? _in.Country.Border : BorderRule.None, PeakPassengers = _pax, Levels = _levels, Notes = _notes,
+                Zones = _zones, Doors = _doors, Links = _links, Anchors = _anchors, Gates = _gates,
+            };
+            if (!_mirror) { Unblock(plan); return plan; }
+            // back from the mirror: places flip, and what looks right looks left
+            Turn T(Turn t) => new(Flip(t.Origin), -t.Yaw);
+            static Rect R(Rect r) => new(-r.X1, r.Z0, -r.X0, r.Z1);
+            var seen = new TerminalPlan
+            {
+                Key = plan.Key, Role = plan.Role, Frame = plan.Frame, Outline = _outline.Map(Flip), BaseY = plan.BaseY, Height = plan.Height, Border = plan.Border,
+                PeakPassengers = plan.PeakPassengers, Levels = _levels, Notes = _notes,
+                Zones = _zones.Select(z => new TerminalZone
+                {
+                    Id = z.Id, Kind = z.Kind, Access = z.Access, Level = z.Level, Parent = z.Parent, Patch = z.Patch, Clear = z.Clear, Name = z.Name, Mapped = z.Mapped,
+                    Pieces = z.Pieces.Select(p => p.Map(Flip)).ToList(), Frame = T(z.Frame), Room = z.Room is { } r ? R(r) : null,
+                }).ToList(),
+                Doors = _doors.Select(d => d with { At = Flip(d.At), Out = Flip(d.Out) }).ToList(),
+                Links = _links.Select(l => l with { Frame = T(l.Frame) }).ToList(),
+                Anchors = _anchors.Select(a => a with { At = Flip(a.At), Yaw = -a.Yaw }).ToList(),
+                Gates = _gates,
+            };
+            Unblock(seen);
+            return seen;
+        }
+    }
+}

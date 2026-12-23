@@ -128,6 +128,7 @@ public static partial class Preprocessor
         // the ski slopes on work frames (#1507, G2 B3 row 7)
         if (CubePisteStage.Wants(args)) return CubePisteStage.Run(args);
         // the region-wide files in Earth positions (#1507, G2 B3 row 8)
+        if (args.Contains("--airport-sites")) return AirportStage.RunSites(args);
         if (CubeRegionFiles.Wants(args)) return CubeRegionFiles.Run(args);
         if (CubeTestRegion.Wants(args)) return CubeTestRegion.Run(args);
         // two cube regions section by section (#1711, D1's bar)

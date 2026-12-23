@@ -39,8 +39,14 @@
     <Compile Include="..\..\tools\MapCore\CountryData.cs" Link="Map\%(Filename)%(Extension)" />
     <EmbeddedResource Include="..\..\tools\MapCore\switzerland.bin" LogicalName="switzerland.bin" WithCulture="false" />
     <None Update="fixtures\news\*" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="fixtures\airports\*" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="..\..\src\Npc\News\NewsBook.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Npc\News\NewsPackStore.cs" Link="Game\%(Filename)%(Extension)" />
+    <!-- the flights (#2581): the schedule's core and its worker; AirportFlights.cs is the node, Program.cs the entry point -->
+    <Compile Include="..\..\src\Airports\Flights\*.cs" Exclude="..\..\src\Airports\Flights\AirportFlights.cs;..\..\src\Airports\Flights\FlightsNetProbe.cs" Link="Game\Flights\%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\..\tools\FlightService\airports.csv" LogicalName="airports.csv" />
+    <Compile Include="..\..\tools\FlightService\*.cs" Exclude="..\..\tools\FlightService\Program.cs" Link="FlightService\%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\..\src\Airports\Flights\Data\*.json.gz" LogicalName="flights.%(Filename)%(Extension)" WithCulture="false" />
     <Compile Include="..\..\src\Terrain\Village\VillageSense.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\Village\VillagePlan.cs" Link="Game\%(Filename)%(Extension)" />
 
@@ -573,6 +579,7 @@
     <Compile Include="..\..\src\Terrain\BuildingMeshProfile.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Interiors\PlanBox.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Interiors\RoomShapes.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Airports\Terminal\*.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Interiors\BuildingTypes.cs" Link="Game\%(Filename)%(Extension)" />
     <!-- building sites (#606): the planner, Godot maths only -->
     <Compile Include="..\..\src\Terrain\Construction\ConstructionSite.cs" Link="Game\%(Filename)%(Extension)" />
