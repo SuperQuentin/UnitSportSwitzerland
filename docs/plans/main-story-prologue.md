@@ -3,7 +3,7 @@
 
 # The prologue: script (#2659, step 6 of #2393)
 
-Status: **script, being edited** (Dec 23 2026). No line goes into code before the coordinating session has read it. Plan: `main-story.md` section 2.
+Status: **script, edited and approved** (Dec 23 2026). Plan: `main-story.md` section 2.
 Lines are at most 210 characters, answers at most 60 (`story-dialogue`). `>` is the player's answer. *Italics* are staging.
 
 | Mission | Where | Minutes | What the player is left with |
@@ -18,7 +18,9 @@ Lines are at most 210 characters, answers at most 60 (`story-dialogue`). `>` is 
 - **The player** is a newcomer and nothing else: no past, name, gender, or reason for coming. They speak rarely, and mostly to ask.
 - **Any hour, any weather, any season.** A game day lasts 24 minutes, so nothing waits for an hour: mission people stand there at night too. No line says "this morning", "summer job" or "nice day". Snow may lie everywhere (at Christmas it does); lines about ice and water are true all year.
 - **Nobody is slowed down.** The goal of every journey is a place, never a vehicle. Who takes the cable car gets the ride and its talk; who flies or jumps by the map is simply there.
-- **The old woman is never named**: not in a line, the panel, the tracker, a prompt or a subtitle. She is "The old woman".
+- **The old woman is never named**, and not after the prologue either, until a later chapter does it: not in a line, the panel, the tracker, a prompt or a subtitle, on the terrace or at her house in Ernen. She is "The old woman".
+- **No line knows what cannot be known**: the player's body, clothes, name (online ones are often jokes), or how they travelled.
+- **Each voice alone.** Edith talks long and warm and runs on past the point. Sepp is plain and practical, and his jokes are rare. Corinne is exact and official; her kindness is in what she does. Bruno wanders and talks to objects. The old woman gives instructions and never explains.
 - **1957 is planted, not told**: two letters and a year, an aeroplane on one frame, Sepp's silence.
 
 ## What was checked
@@ -30,8 +32,11 @@ Lines are at most 210 characters, answers at most 60 (`story-dialogue`). `>` is 
 | P2 | Glaciologists read the melt on stakes. Konkordiaplatz lost 6.3 m of ice in 2022, against 2.5 m a year in 1950-1980 | [University of Zurich, GLAMOS 2023](https://geo.uzh.ch/en/news/2023/glamos-2023.html) |
 | P2, P3 | Human remains on a glacier: do not touch, tell the **Kantonspolizei**. Archaeological finds: the **cantonal archaeologists** | [SRF](https://www.srf.ch/news/schweiz/gletscherleichen-den-knochen-einen-namen-geben), [Canton of Valais](https://www.vs.ch/de/web/archeologie/archeologie-glaciaire) |
 | P3 | A finder must report a find worth more than ten francs. If no owner comes in **five years** it is the finder's (Civil Code, art. 720 and 722) | [Art. 722](https://lawbrary.ch/law/art/ZGB-v2022.07-en-art-722), [Beobachter](https://www.beobachter.ch/gesetze-recht/gehoren-strassenfunde-mir-14255) |
-| P3 | Exposed film of the 1950s has been developed about 70 years later, with pictures. **None found that lay in ice**: that part is invented, and Bruno doubts it aloud | [Smithsonian](https://www.smithsonianmag.com/smart-news/a-man-bought-a-13-camera-at-a-thrift-shopand-found-70-year-old-film-still-inside-do-you-recognize-the-faces-in-the-photos-180988217/) |
-| P3 | The ice below the Bettmerhorn stood about 170 m higher in 1957: **our estimate** from GLAMOS's measured loss (`adventure/rephotography`). Sepp only says it would cover Bern's Minster, about 100 m | `rephotography`; the Minster's height is still to be sourced |
+| P2 | The pale band above the ice marks the glacier's last maximum, **1856-60** | [Hydrological Atlas of Switzerland](https://hydrologicalatlas.ch/downloads/01/content/Tafel_38.pdf), [UNESCO brochure](https://jungfraualetsch.ch/wp-content/uploads/2021/03/unesco_regionalbroschuere_eisstroeme_small.pdf) |
+| P3 | Film has survived ice: Andrée's balloon expedition of 1897 was found in 1930 on White Island in the Arctic, and John Hertzberg developed pictures from it after 33 years | [Atlas Obscura](https://atlasobscura.com/articles/the-andree-balloon-crash-a-photographic-journey-through-to-most-surreal-of-arctic-disasters), [Wikipedia](https://en.wikipedia.org/wiki/Andr%C3%A9e%27s_Arctic_balloon_expedition) |
+| P3 | Exposed film of the 1950s has been developed about 70 years later, with pictures | [Smithsonian](https://www.smithsonianmag.com/smart-news/a-man-bought-a-13-camera-at-a-thrift-shopand-found-70-year-old-film-still-inside-do-you-recognize-the-faces-in-the-photos-180988217/) |
+| P3 | The ice below the Bettmerhorn stood about 170 m higher in 1957: **our estimate** from GLAMOS's measured loss (`adventure/rephotography`). Bern's Minster is 100.6 m high | `rephotography`; [Bern Minster](https://en.wikipedia.org/wiki/Bern_Minster) |
+| credits | The Great Aletsch Glacier changed by **-4.534 km³** from 1957-09-01 to 2023-08-23 (97.5 % of it covered) | read in the dataset: GLAMOS, *Swiss Glacier Volume Change*, release 2025, [doi:10.18750/volumechange.2025.r2025](https://doi.glamos.ch/data/volumechange/volumechange_2025_r2025.html) |
 | later | First Swiss woman mountain guide: Nicole Niquille, **1986**. Not used here | [Canton of Valais](https://www.vs.ch/de/web/egalite/valloton-josette), [Wikipedia](https://en.wikipedia.org/wiki/Nicole_Niquille) |
 
 The police rule found is about human remains. For a mere object no official text was found, so no line claims "the law says the police": Corinne explains it by the finder's law and by what a tin like this may belong to.
@@ -68,30 +73,29 @@ The police rule found is about human remains. For a mere object no official text
 
 It plays when the player boards here, and never holds the controls. The cabin's loudspeaker is a narrator, not a person.
 
-- LOUDSPEAKER: "Grüezi mitenand. Bettmeralp, seven minutes. The village has no cars. Please do not ask the driver where to park."
-- *(at 60 s)* LOUDSPEAKER: "On your left, the Rhone. It starts at a glacier. Most things here do."
-- *(at 150 s)* LOUDSPEAKER: "If your ears hurt, swallow. If your heart hurts, that is the view."
-- *(near the top)* LOUDSPEAKER: "Bettmeralp. Mind the gap. It is a long one."
+- LOUDSPEAKER: "Grüezi mitenand. Bettmeralp has no cars. Please do not ask the driver where to park."
+- *(at 90 s)* LOUDSPEAKER: "Below you, the Rhone. It starts at a glacier. Most things here do."
+- *(near the top)* LOUDSPEAKER: "Bettmeralp."
 
 ### `p1.edith`: the Beiz Aletschblick, at the door
 
-- EDITH: "You'll be the new one. No, don't tell me. Nobody else gets off that cable car and looks for the road."
-- EDITH: "Edith. This is the Aletschblick. We do soup, Rösti, and opinions."
+- EDITH: "You'll be the new one. No, don't tell me. Nobody else stands in this village and looks for the road."
+- EDITH: "Edith. And this is the Aletschblick, and that's the soup you can smell, it's barley, it's always barley, people ask for the other one but there is no other one."
 - ASK EDITH: "Did you eat?"
   - > "Not yet." `p1.ate=no`
-  - > "On the train." `p1.ate=yes`
-  - > "What kind of opinions?" `p1.ate=opinions`
-- EDITH *(no)*: "Then that's the first job. A person who carries for me doesn't carry on an empty stomach."
-- EDITH *(yes)*: "Train food. So, no."
-- EDITH *(opinions)*: "That you're too thin, that the weather was better before, and that my neighbour's cheese is a disgrace. You'll get the rest by Sunday."
-- EDITH: "The room's under the roof. The window sticks and the third stair complains. But you wake up looking at the mountain, and nobody has asked for their money back."
-- EDITH: "Work's simple. Things come up by cable, and somebody carries them where the cable stops. That's you."
-- EDITH: "And here. Yesterday's bread. Take it out to the terrace, to the woman with the jackdaws."
-- ASK EDITH: "Go on. She won't bite. She may not look up either."
+  - > "On the way." `p1.ate=yes`
+  - > "Is there really only barley?" `p1.ate=barley`
+- EDITH *(no)*: "Then you'll eat first, and after that you'll eat again, because what I call a first bowl other people call a taste."
+- EDITH *(yes)*: "On the way, that's a sandwich, a sandwich isn't eating. You'll have a bowl when you're back, and bread, and then we'll see."
+- EDITH *(barley)*: "There was a pumpkin once. My sister's idea. We don't speak of it, well, I do, I speak of it all the time, but she doesn't."
+- EDITH: "The room's under the roof. The window sticks, you have to lift it and then push, and the third stair complains, but you wake up looking at the mountain, and I put the good blanket in."
+- EDITH: "The work is carrying. Things come up by cable and somebody takes them where the cable stops. That's you, if you like."
+- EDITH: "And here, yesterday's bread. Would you take it out to the terrace, to the woman with the jackdaws?"
+- ASK EDITH: "She won't look up. It isn't you, she doesn't look up for me either, and I've known her for years."
   - > "Who is she?" to `who`
   - > "I'll take it to her." to `go`
-- EDITH `who`: "She comes up with the first cabin and goes down when the birds do. She pays for her coffee. The rest is hers to tell, and she doesn't."
-- EDITH `go`: "Put it down where she can reach it. And don't call them pigeons."
+- EDITH `who`: "She comes, she has her coffee, she feeds her birds, and she goes home. The rest is hers to tell. I did ask, once. I got a very nice answer about the weather."
+- EDITH `go`: "Put it where she can reach it. And then come in, or stay out, or have a look round, there's no hurry, there's never any hurry with barley."
 
 ### `p1.birds`: the terrace
 
@@ -102,25 +106,26 @@ It plays when the player boards here, and never holds the controls. The cabin's 
   - > *(Step aside.)* `p1.bench=aside`
   - > "Edith sends the bread." `p1.bench=bread`
   - > "Are those jackdaws?" `p1.bench=birds`
-- *(aside)*: "Hm. Most people ask why."
-- *(bread)*: "Edith sends bread, and Edith sends people. The bread is usually more use."
-- *(birds)*: "Choughs. Look at the beak: yellow. Edith says jackdaws. Edith also says that's coffee."
-- THE OLD WOMAN: "Break it small. Smaller. The one with the bad foot eats last, so you throw his far."
+- *(aside)*: "Further."
+- *(bread)*: "Then don't hold it. Break it."
+- *(birds)*: "Choughs. Look at the beak."
+- THE OLD WOMAN: "Small. Smaller. The one with the bad foot eats last. Throw his far."
 - *(pause)* YOU: "Like this?"
 - THE OLD WOMAN: "No."
 - THE OLD WOMAN: "But he's got it."
-- *(pause)* THE OLD WOMAN: "Those shoes are for a platform. If anybody takes you near the ice, borrow Edith's boots. And walk where the guide walks, not where it looks easy."
+- *(pause)* THE OLD WOMAN: "Lift your foot. Let me see the sole."
+- THE OLD WOMAN: "Not on the ice, with those. And walk where the guide walks. Not where it looks easy."
 - ASK THE OLD WOMAN: "..."
   - > "Do you know the ice?" to `ice`
   - > "Thank you." to `thanks`
-- `ice`: "Everybody here knows it. It's what's behind the hill." to the end
-- `thanks`: "It isn't kindness. I don't like the noise when somebody falls." to the end
+- `ice`: "Watch the bird. He's limping towards you." to the end
+- `thanks`: "Don't thank me. Look where you step." to the end
 
 ### `p1-terrace` (24 s)
 
 1. *Close: the crumbs, a yellow bill, the lame bird hopping in last.* 5 s.
 2. *From behind the bench: two backs, a good gap between them, the mountains.* 6 s.
-   - THE OLD WOMAN: "You can come back. They don't mind you."
+   - THE OLD WOMAN: "You can come back. Sit down, next time."
 3. *All the birds go up at once. The camera goes up with them, over the roofs and the ridge, until the far mountains stand behind it.* Title: **What the Ice Gives Back**. 13 s. Fade.
 
 **Phone after it** (Sepp, once; missing it changes nothing):
@@ -145,41 +150,40 @@ It plays when the player boards here, and never holds the controls. The cabin's 
 | 7 | Cutscene `p2-tin` | |
 | 8 | Talk to Sepp, `p2.after` | |
 
-**Reward:** CHF 60, Edith's boots.
+**Reward:** CHF 60. Edith's boots come at the start: Sepp hands them over.
 
 ### `p2.bench`
 
-- SEPP: "You're the one who carries."
-- SEPP: "Good. I'm the one who complains."
-- SEPP: "Stakes. For the glacier people. They drill them into the ice, and then they come back and look how much of the stake is standing in the air."
-- ASK SEPP: "Heavy?"
-  - > "It's fine." `p2.load=fine`
-  - > "Yes." `p2.load=yes`
-- *(fine)*: "Tell me again at the bottom."
-- *(yes)*: "An honest one. We'll get on."
-- SEPP *(p1.ate=no)*: "Edith fed you? Then you'll live."
-- SEPP: "Gondola first. After that there's no more cable, only knees."
+- SEPP: "You're the one who carries. Good."
+- SEPP: "These are for you." *Boots.* "From Edith. Somebody told her about your shoes."
+- SEPP: "And these are stakes, for the glacier people. They drill them into the ice. Later they come back and measure how much is standing in the air."
+- ASK SEPP: "Can you take them?"
+  - > "They're fine." `p2.load=fine`
+  - > "They're heavy." `p2.load=heavy`
+- *(fine)*: "Say so if it changes."
+- *(heavy)*: "Yes. We'll go slowly."
+- SEPP *(p1.ate=no)*: "Did Edith give you something to eat? Good."
+- SEPP: "First the gondola. After that we walk."
 
 ### Banter on the gondola and the way down
 
 *One at a time, 40-70 s apart, dropped if the player is far ahead or busy.*
 
 Gondola:
-- SEPP: "Sixty-four, and I still hold on to the bar. Don't tell anybody."
-- SEPP: "Down there on the left, that's Edith's roof. The window that's open is yours. She's airing it. She does that when she likes somebody."
-- SEPP: "When I was small there was no gondola here. We walked, and we were bored. Now they sit, and they're bored. Progress."
+- SEPP: "Look back. That's Edith's roof. The open window is yours."
+- SEPP: "Sixty-four, and I still hold on to the bar."
 
 Way down:
-- SEPP: "This is no path. My father came down here, so I come down here. That's most of what a guide is."
-- SEPP: "There. Now you see it. Don't say anything yet. Everybody says 'big'."
-- *(30 s)* SEPP: "So. What do you say?" *(no answer is asked for)* SEPP: "Hm. Better than 'big'."
-- SEPP: "See the pale band in the rock, over the ice? No moss, no lichen. The ice was there. Not in the Stone Age. My mother picnicked level with that."
-- SEPP: "Slowly here. The mountain has time. The soup hasn't, but the mountain has."
-- SEPP: "In twenty-two one of those stakes came out by six metres, up at Konkordia. One year. They thought they'd read it wrong."
+- SEPP: "There's no path here. My father came down this way. Stay behind me."
+- SEPP: "There. That's the Aletsch."
+- *(20 s)* SEPP: "You don't have to say anything."
+- SEPP: "See the pale rock above the ice? No moss on it. In my great-great-grandfather's time the ice was up there. The sheep walked off the grass straight onto it."
+- SEPP: "Slowly here. The mountain has time. We've got soup waiting."
+- SEPP: "In 2022 the ice at Konkordia lost six metres. In one year."
 
 ### `p2.rope`: the last rock
 
-- SEPP: "Stop. From here you're not walking with me. You're walking tied to me. That's different."
+- SEPP: "Stop. From here we rope up."
 - SEPP: "I go, you go. I stop, you stop. If the snow takes you, sit down and shout. I'll do the rest."
 - ASK SEPP: "Clear?"
   - > "What if it takes you?" to `you`
@@ -189,7 +193,7 @@ Way down:
 - YOU: "Is it safe?"
 - SEPP: "No. It's careful."
 
-*On the ice.* SEPP: "Put them down here, by the old one. That red mark? Last time I stood here it was at my boots." *The mark is on a stake at the height of his chest.*
+*On the ice.* SEPP: "Put them down here, by the old one. See the red mark? Last time I stood here it was at my boots." *The mark is on a stake at the height of his chest.*
 
 *A few seconds later, no marker for the first ten.* SEPP: "What are you looking at?"
 
@@ -225,7 +229,7 @@ Way down:
 *He stays where he is and looks at the ice. There is no more banter; that is the point.*
 
 **Phone after it** (Edith):
-- EDITH: "Sepp's back. He sat down, looked at his soup and went home. Sepp! What did you two find up there? ...No. Don't tell me on the telephone."
+- EDITH: "It's Edith. Sepp came in, sat down, looked at his soup and went home, and he has never left soup, not once. What did you two find up there? No. Don't tell me on the telephone."
 
 ---
 
@@ -251,19 +255,19 @@ Way down:
 
 ### `p3.corinne`
 
-- CORINNE: "Bregy. You're wet to the knees and you're holding that like an egg. Glacier?"
-- YOU: "It was in a channel, below the Bettmerhorn. Sepp said to come to you."
-- CORINNE: "Did he. How much did he say?"
-- YOU: "Not much."
-- CORINNE: "No."
-- CORINNE: "If it's a thousand years old, the archaeologists in Sion want it. If it's younger, it may belong to somebody who is still being missed. That's why it comes to me first."
-- CORINNE: "Let's see." *She opens it.* "A notebook. Wet through, one block. And a roll of film, in wax paper. Somebody packed this to last."
-- CORINNE: "One page has come loose. A list, in pencil. 'One: Papa says the ice has always been here.' Two to twelve I can't read."
-- CORINNE: "So. I write it down: place, day, your name. If nobody claims it in five years, it's yours. That's the law, and mostly that's the end of it."
+- CORINNE: "Kantonspolizei Wallis, Bregy. Is that from the glacier?"
+- YOU: "From a channel, below the Bettmerhorn. Sepp said to come to you."
+- CORINNE: "Sepp Kalbermatten. Did he say anything about it?"
+- YOU: "No."
+- CORINNE: "Then I won't write that he did."
+- CORINNE: "Very old finds go to the archaeologists in Sion. A newer one may belong to a person who is still missing. That is why it comes to me first."
+- CORINNE: "I'm opening it now." *She opens it.* "One notebook, wet through. One roll of film, in wax paper, exposed."
+- CORINNE: "One loose page, in pencil. A list. 'One: Papa says the ice has always been here.' Two to twelve are not legible."
+- CORINNE: "I record the place, the date and your name. If nobody claims it within five years, it is yours. That is the law."
 
 ### The choice (CORINNE asks)
 
-"You can sign here and go home. Or you can want to know."
+"You can sign here, and it is finished for you. Or you can help me find out whose it is."
 - > "I want to know whose it is." `keep`
 - > "I'll hand it in and forget it. (Ends the story)" `forget`
 
@@ -271,22 +275,23 @@ Way down:
 
 ### `p3.copy`
 
-- CORINNE: "I thought so. Forget-it people don't dry the lid with their sleeve."
-- CORINNE: "The tin stays here. But a film is no evidence until it's a picture, and the lab I'm supposed to use says ten weeks."
-- CORINNE: "Round the corner there's a man who says two hours. Eyer. He'll talk to the film. Let him."
-- CORINNE: "I want the negatives back. The prints, I haven't seen."
+- CORINNE: "Good."
+- CORINNE: "The tin stays here. The film has to go to a laboratory. The official one takes ten weeks."
+- CORINNE: "Herr Eyer, round the corner, takes two hours. I may choose the laboratory. I have just chosen."
+- CORINNE: "The negatives come back to me. The prints are not in my report."
 
 ### `p3.lab`: Bruno Eyer, outside his shop
 
-- BRUNO: "Closed. Since the year 2009, in fact. I just never found a moment to stop."
+- BRUNO: "Closed, closed since 2009, I only came to see to the enlarger, she sticks if nobody visits. Now what have I done with the... what's that you've got?"
 - YOU: "Corinne Bregy sent me. It's from the glacier."
 - BRUNO: "Oh. Oh, you poor thing." *He means the film.*
-- BRUNO: "Exposed, never developed. Seventy years in the dark, waiting for somebody to ask. Cold is good for it. Water is not. I promise nothing."
-- ASK BRUNO: "You'll wait?"
+- BRUNO: "Exposed, and nobody ever came back for you. Cold you like. Water, no, water you don't like at all. We'll use the old tank, the dented one, he's patient."
+- ASK BRUNO: "It takes a while. Will you wait?"
   - > "As long as it takes." `p3.wait=long`
   - > "Can it still work?" `p3.wait=work`
-- *(long)*: "That's what it said, too."
-- *(work)*: "They've had pictures out of film this old. Never out of ice, that I heard of. Sit down. If I shout, it's good."
+- *(long)*: "Did you hear that? Somebody's waiting for you."
+- *(work)*: "Nineteen thirty, an island in the Arctic. Film from a lost balloon, thirty-three years in the ice. They got pictures. This one has had twice as long."
+- BRUNO: "Sit down. If I shout, it's good."
 
 ### `p3-print` (40 s)
 
@@ -296,10 +301,10 @@ Way down:
    - BRUNO: "Number one."
 4. *The print fills the frame: the Aletsch from the Bettmerhorn, 1957. It is held, silent, for 8 s.*
 5. *The two of them over the print.* 14 s.
-   - BRUNO: "That's from the Bettmerhorn. I've sold that postcard for forty years. But that isn't my postcard."
+   - BRUNO: "The Bettmerhorn. I sold that postcard for thirty years. But you're not my postcard, are you. No."
    - YOU: "What's wrong with it?"
    - BRUNO: "Nothing. Go and stand there. Take the same one. Then you tell me."
-   - BRUNO: "The others need longer. There's an aeroplane on one. On the ice, on skis." Fade.
+   - BRUNO: "The others are still in the bath. There's an aeroplane on one, look at you, on the ice, on skis." Fade.
 
 ### The Bettmerhorn
 
@@ -327,9 +332,9 @@ Way down:
    - SEPP: "Nobody here talks about the Imboden plane."
    - SEPP: "Not to strangers."
 4. *He goes. After three steps he stops, his back to us.* 6 s.
-   - SEPP: "Come down before dark, {player}."
+   - SEPP: "Careful on the way down."
 
-*It is the first time he uses the name. ("Before dark" is said at any hour; it is what guides say.)*
+*It answers "No. It's careful." from P2.*
 
 ### `p3-bench` (22 s)
 
@@ -345,7 +350,7 @@ Way down:
 
 ### `p3-forgotten` (3 min; skippable like every cutscene)
 
-1. *Corinne stamps a form.* 6 s. CORINNE: "Good. Then have a nice stay."
+1. *Corinne signs under the player's name and tears off a sheet.* 6 s. CORINNE: "Thank you. This copy is yours."
 2. *Black.* Card: **Six months later**. 3 s.
 3. *The glacier from the Bettmerhorn. Over it, a small paragraph from the local paper, read by a narrator:* 16 s.
    - "Bettmeralp. A tin found on the Aletsch glacier has not been claimed. According to the police, it held a notebook and a film, neither of them legible. It will be kept for the period required by law."
@@ -357,7 +362,6 @@ Way down:
    - **Between 1957 and 2023 it lost 4.5 cubic kilometres of ice.** / GLAMOS, Swiss Glacier Volume Change 2025
    - **Landscape** / swisstopo
    - **Made by the people of UnitSportSwitzerland**
-   - **You did nothing wrong.**
    - **Somebody else may still ask.** Fade.
 
 *"Neither of them legible" is the sting: nobody tried.*
@@ -366,7 +370,7 @@ Way down:
 
 ### `p3.again`
 
-- CORINNE: "I kept it on my desk. Don't ask me why."
+- CORINNE: "You signed. I didn't close the file."
 - *(then `p3.copy` from its second line)*
 
 ---
@@ -377,18 +381,18 @@ Way down:
 2. **A name not yet known:** a cast member shown as "The old woman" until a mission says otherwise, everywhere a name is written.
 3. **Choughs** instead of jackdaws at her feet (`BirdSpecies` has the Alpine Chough). In December and at night too: they are hers, not the bird simulation's.
 4. **A load for a step:** the mission gives an item and takes it back, also when it ends or fails.
-5. **A rope to a cast member:** drawn from the player to Sepp; a hidden crevasse catches at the rope's 3 m as with a friend.
+5. **A rope to a cast member:** drawn from the player to Sepp; the crevasse catch only if the existing rope code gives it cheaply.
 6. **A picture in a cutscene** (the print), and a title with a line under it held longer.
 7. **A prop that moves in a cutscene:** the train pulling out.
-8. **A phone call that rings** with Answer and Decline, its lines spoken; missed, it stays readable. Today it is a toast.
-9. **An ending that reopens its mission** (P3) without paying twice, and the Journal's story page with the button.
+8. **A phone call that rings**, on the ringing the invites already have; its lines spoken; missed, it stays readable. Today it is a toast.
+9. **An ending that reopens its mission** (P3) without paying twice, and a line and a button in the Journal.
 10. **The "now" picture at night:** the kept picture is rendered in daylight, as the snow is already left out, or it is black and the scene is lost. The world does not change.
 11. **The cable car's data** for the region (`ropeways.json`): today its lines run as unnamed gondolas.
 
-# For the editor
+# Decided in the edit (Dec 23)
 
-- **"That's what it said, too"** (Bruno) and **"You did nothing wrong"** (credits): too much?
-- **The loudspeaker's jokes** on the first ride: the lightest place in the prologue. Cut to two if the tone slips.
-- **Sepp's "my mother picnicked level with that"**: the pale band is real; the height is meant loosely.
-- **The old woman in the last shot of P3**: a player may guess here. I think that is the right place to begin to guess. The shot can go without breaking anything.
-- **The caption under then and now** ("Papa says the ice has always been here.") is explained by Corinne's loose page. It gives away "Papa", nothing more.
+- **Two pull requests**: the systems above first, tested in the test chain; then this content.
+- **The way down** is walked in the game before anything is built on it, and shortened to four or five minutes.
+- **Betten Talstation is the first suggestion** for a brand-new player only when the story is on and the played map has the place; otherwise Riddes, as today.
+- **The walk-away ending** pays the same as P3, and P3 opens again without paying twice.
+- **P3's last shot** is the first hint of who the old woman is, and the only shot without the player.
