@@ -117,6 +117,27 @@ public partial class FurconStageProbe : ChatProbe
         return true;
     }
 
+    /// <summary><c>--plightcost</c>: the GPU's time for a frame with the four beams' lights on and off, in turns (medians: another program may have the card too).</summary>
+    private async Task LightCost(FurconStage stage)
+    {
+        var vp = GetViewport().GetViewportRid();
+        RenderingServer.ViewportSetMeasureRenderTime(vp, true);
+        var lights = stage.FindChildren("Light", "SpotLight3D", true, false).OfType<SpotLight3D>().ToList();
+        var ms = new[] { new List<double>(), new List<double>() };
+        for (int k = 0; k < 12; k++)
+        {
+            foreach (var l in lights) l.Visible = k % 2 == 0;
+            for (int i = 0; i < 70; i++)
+            {
+                await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                if (i >= 10) ms[k % 2].Add(RenderingServer.ViewportGetMeasuredRenderTimeGpu(vp));
+            }
+        }
+        foreach (var l in lights) l.Visible = true;
+        double Median(List<double> v) { v.Sort(); return v[v.Count / 2]; }
+        GD.Print(FormattableString.Invariant($"{Log} GPU a frame, median: {Median(ms[0]):F2} ms with the {lights.Count} beams' lights, {Median(ms[1]):F2} ms without"));
+    }
+
     // ---- the check ------------------------------------------------------------------------------------
 
     private async Task Check()
@@ -295,6 +316,19 @@ public partial class FurconStageProbe : ChatProbe
         }
         float Out(Vector3 w) { var l = stage.ToLocal(w); return new Vector2(l.X - _geo.X, l.Z - _geo.Z).Rotated(_geo.Turns * Mathf.Pi / 2).Y; }
         var all = spots.SelectMany(x => x).ToList();
+        // the light stays in the room (22 Dec 2026, note 1: "light spot go through walls"): a minute of the sweep, here and in a room of the real one's size
+        foreach (var plan in new[] { _hotel, InteriorGenerator.BallroomAlone(22.5f, 11.1f, 6.72f) })
+        {
+            var holder = new Node3D { Position = Me!.GlobalPosition + Vector3.Up * 60 };
+            AddChild(holder);
+            var rig = FurconStage.AddTo(holder, plan)!;
+            string? leak = null;
+            int looks = 0;
+            for (double from = _fake; _fake < from + 60 && leak == null; Warp(0.27)) { rig._Process(0.02); leak = rig.Leaks(); looks++; }
+            Expect(leak == null && rig.LightsOn, $"each beam, its light and its pool are one and in the ballroom, {looks} looks (stage turned {rig.Geo.Turns}): {leak ?? "none out"}");
+            holder.Free();
+        }
+        FurconStage.Restore(stage);
         Expect(all.All(p => p is { } w && Out(w) > front + 0.5f),
             $"every beam lands on the floor before the stage ({string.Join(" ", all.Select(p => p is { } w ? Out(w).ToString("F1", CultureInfo.InvariantCulture) : "none"))} m out, the front at {front:F1})");
         var moved = Enumerable.Range(0, 4).Select(h =>
@@ -415,6 +449,7 @@ public partial class FurconStageProbe : ChatProbe
             if (layer != FurconStageHud.Instance || !CmdArgs.Has("--pstagehud")) layer.Visible = false;
         await Seconds(0.2);
         GD.Print($"{Log} shot {Shot(CmdArgs.Value("--pname") ?? scene)}");
+        if (CmdArgs.Has("--plightcost")) await LightCost(stage!);
         if (CmdArgs.Has("--ptwice"))
         {
             Warp(0.6);
