@@ -53,3 +53,6 @@ a rule, nothing is authored, nothing is sent. Every peer makes the same from the
   `tools/airfield-plan-draw.py <code>.txt out.png x y metres` draws it.
 - `--airfieldcheck --world fixture --chunks fixture:airport --frame earth --traffic 0` (quick): paint on the ground, lights, signs, a solid mast, a stop bar, the wind.
 - `--airfieldcheck cost` windowed, any place: the frame at five views with the airfield shown and hidden in turn.
+  Its camera hangs on the airfield's own axes: far moves re-anchor the world, and fixed positions ended kilometres away. It saves each view: look at them.
+  Dec 2026, 1920x1080, High, the test world and London, day and night: 25 to 103 more draw calls, 5k to 25k more triangles.
+  GPU time from 0.5 ms less to 1.0 ms more a frame (mean +0.2 ms, on 3 to 5 ms), as noisy as the runs themselves on a shared PC.
