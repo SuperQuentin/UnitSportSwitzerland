@@ -54,11 +54,11 @@ public sealed class InfoMesh
         for (int i = 1; i + 1 < p.Length; i++) { _solid.I.Add(k); _solid.I.Add(k + i + 1); _solid.I.Add(k + i); }
     }
 
-    /// <summary>A box whose front is the face, <paramref name="deep"/> behind it.</summary>
-    public void Box(Face f, float w, float h, float deep, Color col)
+    /// <summary>A box whose front is the face, <paramref name="deep"/> behind it, in a case of another colour.</summary>
+    public void Box(Face f, float w, float h, float deep, Color col, Color? cased = null)
     {
         Rect(f, 0, 0, w, h, 0, col);
-        var dark = col * 0.7f;
+        var dark = cased ?? col * 0.7f;
         Quad(f.At(w, 0, -deep), f.At(0, 0, -deep), f.At(0, h, -deep), f.At(w, h, -deep), dark);
         Quad(f.At(0, 0, -deep), f.At(0, 0), f.At(0, h), f.At(0, h, -deep), dark);
         Quad(f.At(w, 0), f.At(w, 0, -deep), f.At(w, h, -deep), f.At(w, h), dark);
@@ -95,7 +95,7 @@ public sealed class InfoMesh
     }
 
     /// <summary>Writes a text from its lower left corner; <paramref name="h"/> is the letters' band, a capital about 0.6 of it.</summary>
-    public void Text(Face f, float x, float y, string s, float h, Color col, float off = 0.004f)
+    public void Text(Face f, float x, float y, string s, float h, Color col, float off = 0.006f)
     {
         foreach (char c in Drawable(s))
         {

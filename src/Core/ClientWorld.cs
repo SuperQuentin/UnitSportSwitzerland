@@ -1514,6 +1514,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         if (Items.Fishing.FishNetProbe.Role != null) AddChild(new Items.Fishing.FishNetProbe(items));
         if (World.ClockNetProbe.Role != null) AddChild(new World.ClockNetProbe(items));
         if (Airports.Flights.FlightsBoardLog.Requested) AddChild(new Airports.Flights.FlightsBoardLog { Name = "FlightsBoardLog" });   // #2581
+        if (Airports.Info.InfoBoardLog.Requested) AddChild(new Airports.Info.InfoBoardLog { Name = "InfoBoardLog" });   // #2608
         if (Airports.Flights.FlightsNetProbe.Role != null) AddChild(new Airports.Flights.FlightsNetProbe(items));
         if (World.LocalTimeNetProbe.Role != null) AddChild(new World.LocalTimeNetProbe(items));   // #1801
         if (World.Ropeways.LiftNetProbe.Role != null) AddChild(new World.Ropeways.LiftNetProbe(items));

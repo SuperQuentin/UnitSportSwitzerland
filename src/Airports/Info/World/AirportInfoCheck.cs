@@ -39,11 +39,7 @@ public partial class AirportInfoCheck : Node3D
         string file = Path.GetFileNameWithoutExtension(what);
         var (code, language, look) = file.StartsWith("gva", StringComparison.Ordinal) ? ("GVA", StreetLanguage.French, AirportSignLook.DarkPanel)
             : file.StartsWith("zrh", StringComparison.Ordinal) ? ("ZRH", StreetLanguage.German, AirportSignLook.DarkPanel) : ("YXU", StreetLanguage.English, AirportSignLook.YellowPanel);
-        var place = InfoPlace.Of(plan);
-        var airport = AirportFlights.Airports.First(a => a.Iata == code);
-        AirportFlights.SetSite(airport, language == StreetLanguage.English ? "America/Toronto" : "Europe/Zurich", new AirportFacilities(
-            [.. plan.Gates.Select(g => new StandSpot(g.Stand, g.Seats > 200 ? StandSize.E : StandSize.C, g.Contact, plan.Key, [g.Ref]))],
-            [.. plan.Gates.Select(g => new GateSpot(g.Ref, plan.Key, null, !g.Contact))], Math.Max(8, place.Desks), Math.Max(1, place.Belts), 3000));
+        AirportFlights.SetSite(AirportFlights.Airports.First(a => a.Iata == code), language == StreetLanguage.English ? "America/Toronto" : "Europe/Zurich", FacilitiesOf(plan));
         var (shape, shell) = TerminalBuilding.Prepare(plan);
         _building = TerminalBuilding.Create(shape, shell);
         _building.Position = new Vector3(0, 0.03f, 0);
@@ -60,6 +56,15 @@ public partial class AirportInfoCheck : Node3D
         if (CmdArgs.Has("--airportinfoperf")) { await Measure(); Done(); return; }
         await Check();
         Done();
+    }
+
+    /// <summary>What an airport of this one terminal has, for a check's flights.</summary>
+    public static AirportFacilities FacilitiesOf(TerminalPlan plan)
+    {
+        var place = InfoPlace.Of(plan);
+        return new AirportFacilities(
+            [.. plan.Gates.Select(g => new StandSpot(g.Stand, g.Seats > 200 ? StandSize.E : StandSize.C, g.Contact, plan.Key, [g.Ref]))],
+            [.. plan.Gates.Select(g => new GateSpot(g.Ref, plan.Key, null, !g.Contact))], Math.Max(8, place.Desks), Math.Max(1, place.Belts), 3000);
     }
 
     private async Task Frames(int n) { for (int i = 0; i < n; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); }
@@ -83,7 +88,7 @@ public partial class AirportInfoCheck : Node3D
             var when = now.AddMinutes(k * 61);
             foreach (var a in _plan.Of(AnchorKind.Board))
             {
-                var sheet = _info.SheetFor(a, book, when);
+                var sheet = InfoBoard.Of(a.Ref).Sheet(book, _info.Place, when, AirportFlights.Mode, _info.Setting.Languages);
                 var m = new InfoMesh();
                 InfoLayout.Sheet(m, new InfoMesh.Face(Vector3.Zero, Vector3.Right, Vector3.Up), a.W, TerminalFootprint.BoardHeight(a.W), sheet);
                 sheets++;
@@ -125,10 +130,11 @@ public partial class AirportInfoCheck : Node3D
             while (GameClock.Now < until && heard.Count < next.Lines.Length)
             {
                 _voice.Listen(_info, _camera.GlobalPosition);
-                if (_voice.Caption.Length > 0) heard.Add(said = _voice.Caption);
+                // (one before it may still be speaking)
+                if (next.Lines.Contains(_voice.Caption)) heard.Add(said = _voice.Caption);
                 await Frames(1);
             }
-            Expect(_voice.Played > 0 && next.Lines.All(heard.Contains), $"announced, with its captions: {said}");
+            Expect(_voice.On?.Id == next.Id && next.Lines.All(heard.Contains), $"announced, with its captions: {said}");
         }
     }
 
@@ -187,8 +193,18 @@ public partial class AirportInfoCheck : Node3D
         {
             string kind = a.Ref!.Split(' ')[0] + (a.Ref == "departures" && _plan.Zones[a.Zone].Access != Access.Landside ? "-airside" : "");
             if (!seen.Add(kind)) continue;
-            float back = Math.Max(2.6f, a.W * 0.85f), h = TerminalFootprint.BoardHeight(a.W);
+            float back = Math.Max(2.6f, a.W * 0.85f);
+            if (!Free(a.Level, a.At, a.Frame.AxisZ, ref back)) { seen.Remove(kind); continue; }
+            float h = TerminalFootprint.BoardHeight(a.W);
             l.Add((kind, At(a.Level, a.At + a.Frame.AxisZ * back, 1.75f), At(a.Level, a.At, a.Y + h * 0.4f)));
+        }
+        // (with nothing in between)
+        bool Free(int level, Vector2 at, Vector2 faces, ref float off)
+        {
+            var walk = _info.Ways!.Walk;
+            for (; off >= 2; off -= 0.5f)
+                if (walk.Open(level, at + faces * off) && walk.Sees(level, at + faces * off, at)) return true;
+            return false;
         }
         var ways = _info.Ways!;
         foreach (bool back in new[] { false, true })
@@ -201,7 +217,7 @@ public partial class AirportInfoCheck : Node3D
             {
                 var s = ways.Signs[id];
                 float off = 5;
-                while (off > 2.5f && !ways.Walk.Open(s.Level, s.At + s.Faces * off)) off -= 0.5f;
+                Free(s.Level, s.At, s.Faces, ref off);
                 l.Add(($"{(back ? "out" : "in")}{++n}", At(s.Level, s.At + s.Faces * off, 1.75f), At(s.Level, s.At, 2.4f)));
             }
         }

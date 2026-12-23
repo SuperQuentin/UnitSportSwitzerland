@@ -15,6 +15,15 @@ public static partial class TerminalPlanner
                 foreach (var r in TerminalFootprint.Solids(a)) g.Mark(r, a.Frame, solid: true);
         }
 
+        /// <summary>A table of flights, lower and smaller where the ceiling is low.</summary>
+        private void Table(int zone, Vector2 at, float yaw, float w, string name)
+        {
+            const float high = 3.2f, low = 2.3f, gap = 0.05f;
+            float clear = _zones[zone].Clear - gap;
+            w = Math.Min(w, Math.Max(1.6f, (clear - low) / 0.36f));
+            Anchor(AnchorKind.Board, zone, at, yaw, w, 0.2f, Math.Clamp(clear - TerminalFootprint.BoardHeight(w), low, high), name);
+        }
+
         private int HallOf(int zone) => _zones[zone].Parent >= 0 ? _zones[zone].Parent : zone;
 
         // ---- controls -------------------------------------------------------------------------------------------------
@@ -567,9 +576,9 @@ public static partial class TerminalPlanner
             // big boards over where the way divides: past the entrances, past security, past the way out
             foreach (var d in _doors.ToList())
             {
-                if (d.Kind == DoorKind.Entrance) Anchor(AnchorKind.Board, d.From, d.At - d.Out * 7, Turn.Facing(d.Out), 4, 0.2f, 3.2f, "departures");
-                else if (d.Ref == "airside") Anchor(AnchorKind.Board, d.To, d.At + d.Out * 6, Turn.Facing(-d.Out), 5, 0.2f, 3.2f, "departures");
-                else if (d.Ref == "arrivals") Anchor(AnchorKind.Board, d.To, d.At + d.Out * 6, Turn.Facing(d.Out), 4, 0.2f, 3.2f, "arrivals");
+                if (d.Kind == DoorKind.Entrance) Table(d.From, d.At - d.Out * 7, Turn.Facing(d.Out), 4, "departures");
+                else if (d.Ref == "airside") Table(d.To, d.At + d.Out * 6, Turn.Facing(-d.Out), 5, "departures");
+                else if (d.Ref == "arrivals") Table(d.To, d.At + d.Out * 6, Turn.Facing(d.Out), 4, "arrivals");
                 // and a sign over every way on, read from both sides it may be passed from
                 if (d.Kind is DoorKind.OneWay or DoorKind.Room or DoorKind.Gate or DoorKind.Apron)
                     Anchor(AnchorKind.Sign, d.From, d.At - d.Out * 0.25f, Turn.Facing(-d.Out), Math.Min(d.Width, 4), 0.1f, d.Height + 0.1f, d.Ref ?? (d.To >= 0 ? _zones[d.To].Kind.ToString() : null));

@@ -36,6 +36,13 @@ public static class InfoLayout
     public static void Sheet(InfoMesh m, InfoMesh.Face f, float w, float h, InfoSheet sheet)
     {
         float edge = Math.Min(0.06f, h * 0.05f), row = (h - 2 * edge) / sheet.Lines, inner = w - 2 * edge, gap = Math.Min(0.05f, row * 0.35f);
+        float Wide(int c, bool last) => (last ? 1 - sheet.Columns.Take(c).Sum(o => o.Share) : sheet.Columns[c].Share) * inner - (last ? 0 : gap);
+        // one size of letters for the whole sheet, down to where a long name would make all the others small
+        float same = 1;
+        foreach (var cells in sheet.Rows)
+            for (int c = 0; c < cells.Length; c++)
+                if (cells[c].Text.Length > 0) same = Math.Min(same, Wide(c, c == cells.Length - 1) / InfoMesh.Width(cells[c].Text, row * 0.94f));
+        same = Math.Max(same, 0.72f);
         for (int r = 0; r < sheet.Rows.Count; r++)
         {
             var cells = sheet.Rows[r];
@@ -49,7 +56,7 @@ public static class InfoLayout
                 string s = cells[c].Text;
                 if (s.Length > 0)
                 {
-                    float size = row * 0.94f, room = wide - (last ? 0 : gap), k = Fit(s, size, room);
+                    float size = row * 0.94f, room = wide - (last ? 0 : gap), k = Math.Min(same, Fit(s, size, room));
                     float across = InfoMesh.Width(s, size * k);
                     bool right = c < sheet.Columns.Length && sheet.Columns[c].Right;
                     m.Text(f, right ? x + room - across : x, y + (row - size * k) / 2, s, size * k, Tones[(int)cells[c].Tone]);
@@ -68,6 +75,7 @@ public static class InfoLayout
             : new(InfoMesh.Srgb(0.10f, 0.115f, 0.135f), InfoMesh.Srgb(0.96f, 0.96f, 0.95f), InfoMesh.Srgb(0.66f, 0.69f, 0.73f), InfoMesh.Srgb(1.0f, 0.80f, 0.12f), InfoMesh.Srgb(1.0f, 0.80f, 0.12f), InfoMesh.Srgb(0.07f, 0.07f, 0.08f));
     }
 
+    private static readonly Color Case = InfoMesh.Srgb(0.34f, 0.35f, 0.37f);
     private static readonly Color Rod = InfoMesh.Srgb(0.45f, 0.46f, 0.48f);
     private const float Letters = 0.29f, Pad = 0.09f, Thick = 0.05f;
 
@@ -81,16 +89,14 @@ public static class InfoLayout
         return (first, second, FormattableString.Invariant($"{r.Minutes} min"));
     }
 
-    /// <summary>A hanging sign with its arrows, words and minutes, its rods up to the ceiling. Null when it fitted; else what did not.</summary>
-    public static void Sign(InfoMesh m, WaySign s, float floor, StreetLanguage[] lang, Look look)
+    /// <summary>How a sign's lines fit: what is left out (the minutes first, then English), the letters' scale, the size.</summary>
+    private static (int Less, float K, float W, float Tall) Size(WaySign s, StreetLanguage[] lang)
     {
         int rows = s.Rows.Count;
         var words = s.Rows.Select(r => Words(r, lang)).ToArray();
-        const float h = WayPlan.RowHeight, arrow = h + 0.04f;
-        float Need(int drop, int i) => arrow + 2 * Pad + InfoMesh.Width(words[i].First, Letters)
+        float Need(int drop, int i) => WayPlan.RowHeight + 0.04f + 2 * Pad + InfoMesh.Width(words[i].First, Letters)
             + (drop < 2 && words[i].Second.Length > 0 ? 0.12f + InfoMesh.Width(words[i].Second, Letters * 0.8f) : 0)
             + (drop < 1 ? 0.25f + InfoMesh.Width(words[i].Minutes, Letters * 0.8f) : 0) + (s.Rows[i].Toilets ? 0.5f : 0);
-        // the minutes go first, then English, then the letters' size
         int less = 0;
         float need = 0;
         for (; less < 3; less++)
@@ -102,15 +108,36 @@ public static class InfoLayout
         less = Math.Min(less, 2);
         float k = Math.Min(1, s.Room / need);
         if (k < Least) for (int i = 0; i < rows; i++) if (s.Room / Need(less, i) < Least) Long[$"sign {s.Id}: {words[i].First}"] = s.Room / Need(less, i);
-        float w = need * k, tall = rows * h + 0.04f, y0 = floor + Math.Min(s.Y, Math.Max(2.2f, s.Clear - tall));
+        return (less, k, need * k, rows * WayPlan.RowHeight + 0.04f);
+    }
+
+    /// <summary>
+    /// A hanging sign with its arrows, words and minutes, its rods up to the ceiling. The two sides of one panel
+    /// (<paramref name="behind"/>) are as large as the larger.
+    /// </summary>
+    public static void Sign(InfoMesh m, WaySign s, WaySign? behind, float floor, StreetLanguage[] lang, Look look)
+    {
+        int rows = s.Rows.Count;
+        var words = s.Rows.Select(r => Words(r, lang)).ToArray();
+        const float h = WayPlan.RowHeight, arrow = h + 0.04f;
+        var (less, k, w, tall) = Size(s, lang);
+        float y0 = Under(s, tall);
+        if (behind != null)
+        {
+            var other = Size(behind, lang);
+            w = Math.Max(w, other.W);
+            y0 = Math.Min(y0, Under(behind, other.Tall));
+            tall = Math.Max(tall, other.Tall);
+        }
+        float Under(WaySign one, float high) => floor + Math.Min(one.Y, Math.Max(2.2f, one.Clear - high));
         var right = new Vector3(s.Faces.Y, 0, -s.Faces.X);
         var outward = new Vector3(s.Faces.X, 0, s.Faces.Y);
         var f = new InfoMesh.Face(new Vector3(s.At.X, y0, s.At.Y) - right * (w / 2) + outward * Thick, right, Vector3.Up);
-        m.Box(f, w, tall, Thick, look.Panel);
-        Rods(m, f, w, tall, floor + s.Clear);
+        m.Box(f, w, tall, behind == null ? Thick * 2 : Thick, look.Panel, Case);
+        if (behind == null || s.Id < behind.Id) Rods(m, f, w, tall, floor + s.Clear);
         for (int i = 0; i < rows; i++)
         {
-            float y = tall - 0.02f - (i + 1) * h, size = Letters * k, at = Pad * k + arrow * k + Pad * k;
+            float y = (tall + rows * h) / 2 - (i + 1) * h, size = Letters * k, at = Pad * k + arrow * k + Pad * k;
             Arrow(m, f, (Pad + arrow / 2) * k, y + h / 2, h * 0.40f * k, s.Rows[i].Arrow, look.Arrow);
             m.Text(f, at, y + (h - size) / 2, words[i].First, size, look.Words);
             at += InfoMesh.Width(words[i].First, size);
@@ -124,8 +151,8 @@ public static class InfoLayout
             {
                 at += 0.1f * k;
                 float wc = InfoMesh.Width("WC", size * 0.7f);
-                m.Rect(f, at, y + h * 0.18f, at + wc + 0.08f * k, y + h * 0.82f, 0.003f, look.Mark);
-                m.Text(f, at + 0.04f * k, y + (h - size * 0.7f) / 2, "WC", size * 0.7f, look.MarkWords, 0.007f);
+                m.Rect(f, at, y + h * 0.18f, at + wc + 0.08f * k, y + h * 0.82f, 0.006f, look.Mark);
+                m.Text(f, at + 0.04f * k, y + (h - size * 0.7f) / 2, "WC", size * 0.7f, look.MarkWords, 0.012f);
             }
             if (less < 1)
             {
@@ -147,7 +174,7 @@ public static class InfoLayout
         float w = Math.Max(One(k), mark ? 0.6f : 0);
         var right = new Vector3(faces.Y, 0, -faces.X);
         var f = new InfoMesh.Face(new Vector3(at.X, y, at.Y) - right * (w / 2) + new Vector3(faces.X, 0, faces.Y) * Thick, right, Vector3.Up);
-        m.Box(f, w, h, Thick * 2, mark ? look.Mark : look.Panel);
+        m.Box(f, w, h, Thick * 2, mark ? look.Mark : look.Panel, Case);
         Rods(m, f, w, h, ceiling);
         float size = Letters * k, x = (w - One(k)) / 2 + Pad * k;
         m.Text(f, x, (h - size) / 2, first, size, mark ? look.MarkWords : look.Words);
@@ -170,17 +197,17 @@ public static class InfoLayout
         var (sin, cos) = MathF.SinCos(a);
         if (floors) (cx, cy) = (cx - r * 0.25f, cy + r * 0.35f);
         Vector2 P(float x, float y) => new(cx + (x * cos + y * sin) * size, cy + (y * cos - x * sin) * size);
-        m.Poly(f, 0.004f, col, P(-0.14f, -1), P(0.14f, -1), P(0.14f, 0.5f), P(-0.14f, 0.5f));
+        m.Poly(f, 0.006f, col, P(-0.14f, -1), P(0.14f, -1), P(0.14f, 0.5f), P(-0.14f, 0.5f));
         // the head: two bars, as on every airport's signs
-        m.Poly(f, 0.004f, col, P(0, 1), P(-0.72f, 0.28f), P(-0.52f, 0.08f), P(0, 0.6f));
-        m.Poly(f, 0.004f, col, P(0, 1), P(0, 0.6f), P(0.52f, 0.08f), P(0.72f, 0.28f));
+        m.Poly(f, 0.006f, col, P(0, 1), P(-0.72f, 0.28f), P(-0.52f, 0.08f), P(0, 0.6f));
+        m.Poly(f, 0.006f, col, P(0, 1), P(0, 0.6f), P(0.52f, 0.08f), P(0.72f, 0.28f));
         if (!floors) return;
         if (up) (cx, cy) = (cx + r * 0.25f, cy - r * 0.35f);
         else (cx, cy) = (cx + r * 0.25f, cy - r * 0.35f);
         for (int i = 0; i < 4; i++)
         {
             float x0 = cx - r + i * r * 0.5f, high = r * 0.28f * (up ? i + 1 : 4 - i);
-            m.Rect(f, x0, cy - r, x0 + r * 0.5f, cy - r + high * (up ? 0.9f : 0.9f), 0.003f, col * 0.8f);
+            m.Rect(f, x0, cy - r, x0 + r * 0.5f, cy - r + high * 0.9f, 0.006f, col * 0.8f);
         }
     }
 }

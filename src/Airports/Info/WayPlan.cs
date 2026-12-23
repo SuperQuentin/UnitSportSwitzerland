@@ -45,8 +45,71 @@ public sealed class WayPlan
                 if (Wanted(side, t) && float.IsFinite(_ways[t.Id]!.From(level, at))) Lead(null, level, at, t.Id);
         while (_todo.TryDequeue(out var next))
             Follow(Signs[next.Sign], next.Target);
+        PairUp();
         foreach (var s in Signs) s.Rows = RowsOf(s);
         _ways.Clear();
+    }
+
+    /// <summary>
+    /// Signs hung back to back (<see cref="Pair"/>), as far as nobody loses the way by it: a pair near a place where someone
+    /// would is taken apart again.
+    /// </summary>
+    private void PairUp()
+    {
+        var before = Signs.ConvertAll(s => s.At);
+        Pair();
+        var lost = Lost();
+        for (int k = 0; k < 12 && lost.Count > 0; k++)
+        {
+            foreach (var trip in lost)
+            {
+                var moved = Signs.Where(s => s.Behind >= 0 && s.Level == trip.Level && (s.At != before[s.Id] || Signs[s.Behind].At != before[s.Behind])).ToList();
+                if (moved.Count > 0) Part(moved.MinBy(s => s.At.DistanceTo(trip.At))!);
+            }
+            lost = Lost();
+        }
+        if (lost.Count > 0) foreach (var s in Signs) if (s.Behind >= 0) Part(s);
+
+        void Part(WaySign s)
+        {
+            var other = Signs[s.Behind];
+            (s.At, other.At) = (before[s.Id], before[other.Id]);
+            s.Behind = other.Behind = -1;
+        }
+
+        List<(int Level, Vector2 At)> Lost()
+        {
+            var l = new List<(int, Vector2)>();
+            foreach (var (level, at, from) in Starts())
+                foreach (var t in Targets)
+                    if (Wanted(from, t) && WayReader.Find(this, level, at, t.Id) is { Found: false } trip) l.Add((trip.EndLevel, trip.End));
+            return l;
+        }
+    }
+
+    /// <summary>
+    /// Two signs that look opposite ways and hang close become the two sides of one panel: apart, the back of one would hide
+    /// the other. A link's sign stays over its link.
+    /// </summary>
+    private void Pair()
+    {
+        const float along = 3f, aside = 1.6f;
+        foreach (var a in Signs)
+        {
+            if (a.Behind >= 0) continue;
+            WaySign? with = null;
+            foreach (var b in Signs)
+            {
+                if (b.Id <= a.Id || b.Behind >= 0 || b.Level != a.Level || a.Link >= 0 && b.Link >= 0 || a.Faces.Dot(b.Faces) > -0.94f) continue;
+                var d = b.At - a.At;
+                if (Math.Abs(d.Dot(a.Faces)) > along || Math.Abs(d.Dot(new Vector2(a.Faces.Y, -a.Faces.X))) > aside || !Walk.Sees(a.Level, a.At, b.At)) continue;
+                if (with == null || d.Length() < with.At.DistanceTo(a.At)) with = b;
+            }
+            if (with == null) continue;
+            (a.Behind, with.Behind) = (with.Id, a.Id);
+            if (with.Link >= 0) a.At = with.At;
+            else with.At = a.At;
+        }
     }
 
     /// <summary>Where people set out: the street's doors (a satellite's way in), and every gate for who lands there.</summary>

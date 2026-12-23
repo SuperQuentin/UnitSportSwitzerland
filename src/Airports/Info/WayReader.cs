@@ -32,8 +32,8 @@ public static class WayReader
         return best;
     }
 
-    /// <summary>One walk: whether the place was found, the metres walked, the signs read in order, and where it was lost.</summary>
-    public sealed record Trip(bool Found, float Metres, List<int> Signs, string Why);
+    /// <summary>One walk: whether the place was found, the metres walked, the signs read in order, and where it ended or was lost.</summary>
+    public sealed record Trip(bool Found, float Metres, List<int> Signs, string Why, int EndLevel, Vector2 End);
 
     public static Trip Find(WayPlan plan, int level, Vector2 at, int target)
     {
@@ -48,11 +48,11 @@ public static class WayReader
             if (plan.SeesMark(last, arrow, level, at, t))
             {
                 float to = t.Marks.Where(m => m.Level == level).Min(m => plan.Walk.Between(level, at, m.At, 3 * WayPlan.Read));
-                return new Trip(float.IsFinite(to), metres + to, list, float.IsFinite(to) ? "" : $"sees it from {at} but cannot walk there");
+                return new Trip(float.IsFinite(to), metres + to, list, float.IsFinite(to) ? "" : $"sees it from {at} but cannot walk there", level, at);
             }
-            if (Next(plan, last, level, at, target, read) is not { } s) return new Trip(false, metres, list, $"lost at {at} on level {level} after sign {last?.Id ?? -1} ({arrow})");
+            if (Next(plan, last, level, at, target, read) is not { } s) return new Trip(false, metres, list, $"lost at {at} on level {level} after sign {last?.Id ?? -1} ({arrow})", level, at);
             float d = plan.Walk.Between(level, at, s.At, 3 * WayPlan.Read);
-            if (!float.IsFinite(d)) return new Trip(false, metres, list, $"cannot walk from {at} to sign {s.Id} at {s.At} on level {level}");
+            if (!float.IsFinite(d)) return new Trip(false, metres, list, $"cannot walk from {at} to sign {s.Id} at {s.At} on level {level}", level, at);
             metres += d;
             read.Add(s.Id);
             list.Add(s.Id);
@@ -65,6 +65,6 @@ public static class WayReader
             }
             else (at, last) = (s.At, s);
         }
-        return new Trip(false, metres, list, "walks in circles");
+        return new Trip(false, metres, list, "walks in circles", level, at);
     }
 }

@@ -23,7 +23,7 @@ public sealed class InfoSheet
     public required InfoColumn[] Columns { get; init; }
     public List<InfoCell[]> Rows { get; } = [];
     /// <summary>The rows there is room for: a board does not change its letters' size with the traffic.</summary>
-    public required int Lines { get; init; }
+    public required int Lines { get; set; }
 
     /// <summary>The same for two sheets that look the same.</summary>
     public string Key()
@@ -61,6 +61,30 @@ public sealed record InfoPlace(int Desks, int Belts, IReadOnlyDictionary<string,
     }
 }
 
+/// <summary>What a board of the plan is for, from its anchor's name: <c>departures</c>, <c>desks 1-5</c>, <c>gate 12</c>…</summary>
+public readonly record struct InfoBoard(string Kind, int First, int Last, string Gate)
+{
+    public static InfoBoard Of(string? name)
+    {
+        static int Number(string s) => int.TryParse(s, NumberStyles.None, CultureInfo.InvariantCulture, out int n) ? n : 0;
+        string[] r = (name ?? "").Split(' ', 2);
+        if (r.Length < 2) return new(r[0], 0, 0, "");
+        string[] of = r[1].Split('-');
+        return r[0] == "gate" ? new(r[0], 0, 0, r[1]) : new(r[0], Number(of[0]), Number(of[^1]), "");
+    }
+
+    /// <summary>The flights a table is of, null for the board of one desk, belt or gate.</summary>
+    public FlightDirection? Table => Kind switch { "desks" or "belt" or "gate" => null, "arrivals" => FlightDirection.Arrival, _ => FlightDirection.Departure };
+
+    public InfoSheet Sheet(FlightPlanBook book, InfoPlace site, DateTime now, FlightClockMode mode, StreetLanguage[] lang) => Kind switch
+    {
+        "desks" => InfoBoards.Desks(book, site, First, Last, now, lang),
+        "belt" => InfoBoards.Belt(book, site, First, now, lang),
+        "gate" => InfoBoards.Gate(book, site, Gate, now, mode, lang),
+        _ => InfoBoards.Table(book, site, Table!.Value, now, mode, lang),
+    };
+}
+
 /// <summary>The boards of an airport (#2608) as a function of its flights and the moment: the same on every peer.</summary>
 public static class InfoBoards
 {
@@ -87,6 +111,8 @@ public static class InfoBoards
             sheet.Rows.Add([Time(f), new(f.Other.City), new(f.Airline.Name), new(f.Number), new(place), Remark(f, now, mode, lang)]);
         }
         if (sheet.Rows.Count == 2) sheet.Rows.Add([new(""), new(InfoWords.Of(InfoWord.NoFlights, lang), InfoTone.Dim)]);
+        // a small airport's few flights in larger letters
+        if (pages == 1) sheet.Lines = Math.Clamp(sheet.Rows.Count, 8, Flights + 2);
         return sheet;
     }
 

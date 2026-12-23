@@ -25,9 +25,7 @@ public partial class TerminalInfo : Node3D
     private sealed class Board
     {
         public required TerminalAnchor Anchor;
-        public required string What;
-        public int First, Last;
-        public string Gate = "";
+        public required InfoBoard What;
         public required Vector3 At;
         public MeshInstance3D? Node;
         public string Key = "";
@@ -43,6 +41,8 @@ public partial class TerminalInfo : Node3D
     private readonly Queue<(Vector3 Middle, InfoMesh Mesh)> _toHang = new();
     private Task<(WayPlan Ways, List<(Vector3, InfoMesh)> Cells)>? _job;
     private readonly Dictionary<FlightDirection, (double At, FlightPlanBook Book, InfoSheet Sheet)> _tables = [];
+    private Task<InfoMesh>? _letters;
+    private Board? _lettersFor;
     private double _next;
 
     /// <summary>Times a board was drawn, and the main thread's longest step here, ms: for the checks.</summary>
@@ -58,18 +58,11 @@ public partial class TerminalInfo : Node3D
         node.Place = InfoPlace.Of(plan);
         foreach (var a in plan.Of(AnchorKind.Board))
         {
-            string[] r = (a.Ref ?? "").Split(' ', 2);
-            var b = new Board { Anchor = a, What = r[0], At = new Vector3(a.At.X, plan.Levels[a.Level].Y + a.Y, a.At.Y) };
-            if (r[0] == "desks" && r[1].Split('-') is [var from, var to]) (b.First, b.Last) = (Number(from), Number(to));
-            else if (r[0] == "belt") b.First = Number(r[1]);
-            else if (r[0] == "gate") b.Gate = r[1];
-            node._boards.Add(b);
+            node._boards.Add(new Board { Anchor = a, What = InfoBoard.Of(a.Ref), At = new Vector3(a.At.X, plan.Levels[a.Level].Y + a.Y, a.At.Y) });
         }
         node._job = TerminalBuilding.Aside(() => { var ways = new WayPlan(plan); return (ways, Hang(ways, setting)); });
         return node;
     }
-
-    private static int Number(string s) => int.TryParse(s, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int n) ? n : 0;
 
     // ── signs ──
 
@@ -84,13 +77,17 @@ public partial class TerminalInfo : Node3D
             var key = (level, (int)MathF.Floor(at.X / CellM), (int)MathF.Floor(at.Y / CellM));
             return cells.TryGetValue(key, out var m) ? m : cells[key] = new InfoMesh();
         }
-        foreach (var s in ways.Signs) InfoLayout.Sign(Cell(s.Level, s.At), s, plan.Levels[s.Level].Y, lang, look);
+        foreach (var s in ways.Signs) InfoLayout.Sign(Cell(s.Level, s.At), s, s.Behind >= 0 ? ways.Signs[s.Behind] : null, plan.Levels[s.Level].Y, lang, look);
+        var hung = new List<(int Level, string Ref, Vector2 At, Vector2 Faces)>();
         foreach (var a in plan.Of(AnchorKind.Sign))
         {
             if (a.Ref is null or "barrier") continue;
             var faces = a.Frame.AxisZ;
             // an arrow hangs there already
-            if (ways.Signs.Exists(s => s.Level == a.Level && s.Faces.Dot(faces) > 0.7f && s.At.DistanceTo(a.At) < 1.2f)) continue;
+            if (ways.Signs.Exists(s => s.Level == a.Level && s.At.DistanceTo(a.At) < (Math.Abs(s.Faces.Dot(faces)) > 0.7f ? 1.6f : 2.2f)) && !plan.Gates.Exists(g => g.Ref == a.Ref)) continue;
+            // one name for the doors and the stairs side by side
+            if (hung.Exists(n => n.Level == a.Level && n.Ref == a.Ref && n.Faces.Dot(faces) > 0.7f && n.At.DistanceTo(a.At) < 6)) continue;
+            hung.Add((a.Level, a.Ref, a.At, faces));
             float floor = plan.Levels[a.Level].Y, ceiling = floor + plan.Zones[a.Zone].Clear, room = Math.Max(a.W, 1.4f) + 0.6f;
             string kind = a.Ref.StartsWith("to ", StringComparison.Ordinal) ? a.Ref[3..] : a.Ref;
             if (WordOf(kind) is { } word) Name(InfoWords.Of(word, lang[0]), lang.Length > 1 ? InfoWords.Of(word, lang[1]) : "", false);
@@ -152,6 +149,17 @@ public partial class TerminalInfo : Node3D
             return;
         }
         double now = Core.GameClock.Now;
+        if (_letters is { } set)
+        {
+            if (!set.IsCompleted) return;
+            _letters = null;
+            if (set.IsFaulted) { GD.PushError($"[airport info] {Plan.Key}: {set.Exception!.InnerException}"); return; }
+            var b = _lettersFor!;
+            if (b.Node == null) b.Node = Piece("Board", set.Result, BoardM);
+            else b.Node.Mesh = set.Result.Commit(this);
+            Drawn++;
+            return;
+        }
         if (now < _next || GetViewport()?.GetCamera3D() is not { } camera) return;
         _next = now + Every;
         var eye = ToLocal(camera.GlobalPosition);
@@ -170,21 +178,16 @@ public partial class TerminalInfo : Node3D
 
     private InfoSheet SheetOf(Board b, FlightPlanBook book, DateTime when, double now)
     {
-        var (mode, lang) = (AirportFlights.Mode, Setting.Languages);
-        switch (b.What)
-        {
-            case "desks": return InfoBoards.Desks(book, Place, b.First, b.Last, when, lang);
-            case "belt": return InfoBoards.Belt(book, Place, b.First, when, lang);
-            case "gate": return InfoBoards.Gate(book, Place, b.Gate, when, mode, lang);
-            default:
-                var way = b.What == "arrivals" ? FlightDirection.Arrival : FlightDirection.Departure;
-                if (_tables.TryGetValue(way, out var t) && t.Book == book && now - t.At < 1) return t.Sheet;
-                var sheet = InfoBoards.Table(book, Place, way, when, mode, lang);
-                _tables[way] = (now, book, sheet);
-                return sheet;
-        }
+        InfoSheet Sheet() => b.What.Sheet(book, Place, when, AirportFlights.Mode, Setting.Languages);
+        // (the tables of a hall are all the same)
+        if (b.What.Table is not { } way) return Sheet();
+        if (_tables.TryGetValue(way, out var t) && t.Book == book && now - t.At < 1) return t.Sheet;
+        var sheet = Sheet();
+        _tables[way] = (now, book, sheet);
+        return sheet;
     }
 
+    /// <summary>Has a board's words set on a worker; <see cref="Step"/> hangs them when they are ready.</summary>
     private void Draw(Board b, InfoSheet sheet)
     {
         float w = b.Anchor.W, h = TerminalFootprint.BoardHeight(w);
@@ -192,11 +195,8 @@ public partial class TerminalInfo : Node3D
         Vector3 V(Vector2 p, float y) => new(p.X, y, p.Y);
         var right = V(f.AxisX, 0);
         var face = new InfoMesh.Face(V(f.Out(new Vector2(-w / 2, 0.068f)), b.At.Y), right, Vector3.Up);
-        var mesh = new InfoMesh();
-        InfoLayout.Sheet(mesh, face, w, h, sheet);
-        if (b.Node == null) b.Node = Piece("Board", mesh, BoardM);
-        else b.Node.Mesh = mesh.Commit(this);
-        Drawn++;
+        _lettersFor = b;
+        _letters = TerminalBuilding.Aside(() => { var mesh = new InfoMesh(); InfoLayout.Sheet(mesh, face, w, h, sheet); return mesh; });
     }
 
     private MeshInstance3D Piece(string name, InfoMesh mesh, float range)
@@ -204,27 +204,6 @@ public partial class TerminalInfo : Node3D
         var node = new MeshInstance3D { Name = name, Mesh = mesh.Commit(this), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, VisibilityRangeEnd = range };
         AddChild(node, forceReadableName: false);
         return node;
-    }
-
-    /// <summary>What the board at an anchor says at a moment.</summary>
-    public InfoSheet SheetFor(TerminalAnchor anchor, FlightPlanBook book, DateTime when)
-    {
-        _tables.Clear();
-        var sheet = SheetOf(_boards.Find(b => b.Anchor == anchor)!, book, when, -1e9);
-        _tables.Clear();
-        return sheet;
-    }
-
-    /// <summary>What every board says now, whether anybody is near or not: for the check that all peers' are the same.</summary>
-    public IEnumerable<(string Board, string Says)> Say(FlightPlanBook book, DateTime when)
-    {
-        double at = -1e9;
-        foreach (var b in _boards)
-        {
-            _tables.Clear();
-            yield return (b.Anchor.Ref ?? "", SheetOf(b, book, when, at).Key());
-        }
-        _tables.Clear();
     }
 
     // ── who hears what ──

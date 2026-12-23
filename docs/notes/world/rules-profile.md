@@ -27,6 +27,9 @@ Columns at #2216, most only declared: `SignalHeads` (near side / far side), `Rig
 `Houses`. Only the zone has behaviour yet (the clock). P2's branch put Ontario's speeds in `OsmSpeed`; they should
 come from `RulesProfile.Ontario.Speeds` (`RulesProfile.ImplicitSpeed`).
 
+Later: `AirportSigns` (#2608), the look of an airport's way signs (dark panels with yellow arrows / yellow panels with black
+words); read by `AirportInfoNode.SettingAt`, their words follow `LanguageAt`. Not exported to the web sim, which has no airports.
+
 ## Where it is stored
 
 - **Leaf**: head byte 10 (`CubeLeafCodec.ProfileOffset`), which was a reserved zero. Every old leaf reads as

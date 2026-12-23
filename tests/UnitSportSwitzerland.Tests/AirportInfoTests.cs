@@ -188,4 +188,17 @@ public class AirportInfoTests
         Assert.Equal([StreetLanguage.English], InfoWords.Languages(StreetLanguage.English));
         Assert.Equal("Check-in", InfoWords.Of(InfoWord.CheckIn, InfoWords.Languages(StreetLanguage.German)));
     }
+
+    [Theory]
+    [InlineData("departures", "departures", 0, 0, "", FlightDirection.Departure)]
+    [InlineData("arrivals", "arrivals", 0, 0, "", FlightDirection.Arrival)]
+    [InlineData("desks 6-10", "desks", 6, 10, "", null)]
+    [InlineData("belt 3", "belt", 3, 3, "", null)]
+    [InlineData("gate A 12-B", "gate", 0, 0, "A 12-B", null)]
+    public void A_board_is_what_its_anchor_is_named(string name, string kind, int first, int last, string gate, FlightDirection? table)
+    {
+        var b = InfoBoard.Of(name);
+        Assert.Equal(new InfoBoard(kind, first, last, gate), b);
+        Assert.Equal(table, b.Table);
+    }
 }

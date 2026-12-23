@@ -23,7 +23,9 @@ public sealed class WaySign
 {
     public int Id { get; init; }
     public int Level { get; init; }
-    public Vector2 At { get; init; }
+    public Vector2 At { get; internal set; }
+    /// <summary>The sign on the other side of the same panel, -1 for none.</summary>
+    public int Behind { get; internal set; } = -1;
     /// <summary>Where the side looks, a unit vector.</summary>
     public Vector2 Faces { get; init; }
     /// <summary>The underside over the floor, and the room for it across, metres.</summary>
