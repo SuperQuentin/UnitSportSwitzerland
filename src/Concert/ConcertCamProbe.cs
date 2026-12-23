@@ -75,7 +75,7 @@ public partial class ConcertCamProbe : Node
         await Wait(3.0);
         Shot("crew_kit.png");
         var cams = rig.Cameras;
-        if (CmdArgs.Has("--concertcamshots")) { await Pictures(cams); Finish(null); return; }
+        if (CmdArgs.Has("--concertcamshots")) { await Pictures(rig); return; }
         string tag = $"{rig.Event.Stadium.Name.Split(' ', ',')[^1]}_{rig.Event.Seed}_{rig.Event.Layout}";
         GD.Print($"[concertcam] seed {rig.Event.Seed}: {rig.Event.Layout} at {rig.Event.Stadium.Name}, deck {rig.Event.DeckHeight:F2} m");
         await KitShots(cams, tag);
@@ -380,64 +380,6 @@ public partial class ConcertCamProbe : Node
         float[] allowed = { 1.1f, 2f, 1.05f, 1.05f };
         for (int k = 0; k < 4; k++)
             Check(worst[k] <= allowed[k], $"{what[k]} never over {allowed[k]:F2} of the camera's limit on any frame: worst {worst[k]:F2} ({where[k]})");
-    }
-
-    /// <summary>
-    /// <c>--concertcamshots</c> (windowed): the program's picture of a cut filmed with each of some techniques, and the Steadicam operators
-    /// seen from a free eye, into <c>test_output/2597/cameras/</c>.
-    /// </summary>
-    private async Task Pictures(ConcertCameras cams)
-    {
-        string dir = ProjectSettings.GlobalizePath("res://test_output/2597/cameras");
-        DirAccess.MakeDirRecursiveAbsolute(dir);
-        ConcertCameras.ProgramWanted++;
-        async Task Frames(int n) { for (int f = 0; f < n; f++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); }
-        void Save(Image image, string name)
-        {
-            image.SavePng($"{dir}/{name}.png");
-            GD.Print($"[concertcam] picture {dir}/{name}.png");
-        }
-        (int Cam, ShotKind Kind, Technique T)[] wanted =
-        {
-            (5, ShotKind.Bust, Technique.LockedOn), (5, ShotKind.Bust, Technique.Profile), (5, ShotKind.Bust, Technique.OverShoulder),
-            (5, ShotKind.Full, Technique.Silhouette), (11, ShotKind.Full, Technique.LowAngle), (5, ShotKind.Bust, Technique.Dutch),
-            (3, ShotKind.Full, Technique.Overhead), (1, ShotKind.Face, Technique.LockedOn), (2, ShotKind.Full, Technique.Push),
-            (0, ShotKind.Bust, Technique.Gesture), (9, ShotKind.Default, Technique.Aerial), (7, ShotKind.Default, Technique.Wide),
-        };
-        foreach (var (cam, kind, technique) in wanted)
-        {
-            cams.ForcedTechnique = technique;
-            cams.Forced = new Shot(cam, kind, 1f);
-            await Wait(1.6);
-            await Frames(3);
-            Save(cams.ProgramTexture.GetImage(), $"{technique.ToString().ToLowerInvariant()}_cam{cam + 1}_{kind.ToString().ToLowerInvariant()}");
-        }
-        // the operators themselves, from a few steps off each: at work, and waiting low in their corner
-        var before = GetViewport().GetCamera3D();
-        var eye = new Camera3D { Name = "ProbeEye", Far = 3000f, Fov = 45f };
-        cams.AddChild(eye);
-        eye.MakeCurrent();
-        cams.ForcedTechnique = Technique.LockedOn;
-        cams.Forced = new Shot(5, ShotKind.Bust, 1f);
-        await Wait(2.0);
-        foreach (var (rig, name) in new[] { (5, "working"), (11, "waiting") })
-        {
-            var r = cams.Rigs[rig];
-            var at = r.Position + r.Basis.Z * 0.4f + Vector3.Down * 0.5f;
-            var inward = (cams.LeadAt - r.Position) with { Y = 0 };
-            inward = inward.Normalized();
-            var across = inward.Cross(Vector3.Up);
-            foreach (var (from, view) in new[] { (inward * 2.6f + across * 1.2f + Vector3.Up * 0.6f, "side"), (inward * 1.5f - across * 2.2f + Vector3.Up * 0.3f, "front") })
-            {
-                eye.Transform = new Transform3D(Basis.Identity, at + from + Vector3.Up * 0.4f).LookingAt(at, Vector3.Up);
-                await Frames(4);
-                Save(GetViewport().GetTexture().GetImage(), $"steadicam_{name}_{view}");
-            }
-        }
-        before?.MakeCurrent();
-        eye.QueueFree();
-        cams.Forced = null;
-        ConcertCameras.ProgramWanted--;
     }
 
     private void Finish(string? error)
