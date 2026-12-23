@@ -8,17 +8,27 @@ namespace UnitSport.Npc.Model;
 
 /// <summary>
 /// The language model file players may download (#2377): its name, where it comes from, its exact size and checksum. The one place that names
-/// it, so another model (Raon-1 mini) is an edit of <see cref="Current"/> alone.
+/// it, so another model is an edit of <see cref="Current"/> alone.
 /// </summary>
-public sealed record NpcModelFile(string Name, Uri Url, long Size, string Sha256, string Source)
+public sealed record NpcModelFile(string Name, Uri Url, long Size, string Sha256, long MemoryMiB, string Source)
 {
-    /// <summary>Raon-1 nano, Q4_K_M, KRAFTON's Hugging Face repository at a pinned revision (never "main", so the checksum stays true).</summary>
-    public static readonly NpcModelFile Current = new("raon-1-nano-Q4_K_M.gguf",
-        new("https://huggingface.co/KRAFTON/Raon-1-nano-gguf/resolve/680b8f82004a5de0a0726c8611739baeb20bea3a/raon-1-nano-Q4_K_M.gguf"),
-        2_082_677_632, "90e9ea83613626457c1249bb85e8d8471dd8874e62b4fa707d40c96737d764b6", "Hugging Face (KRAFTON)");
+    /// <summary>
+    /// Gemma 4 E4B, Q4_K_M, Unsloth's conversion on Hugging Face at a pinned revision (never "main", so the checksum stays true).
+    /// <see cref="MemoryMiB"/> is measured, with a margin: less than the file, part of which stays in the computer's own memory
+    /// (docs/notes/npc/model-connection.md).
+    /// </summary>
+    public static readonly NpcModelFile Current = new("gemma-4-E4B-it-Q4_K_M.gguf",
+        new("https://huggingface.co/unsloth/gemma-4-E4B-it-GGUF/resolve/bfc15c382204943c3a8fff0c750b94ae2364d7a3/gemma-4-E4B-it-Q4_K_M.gguf"),
+        4_977_171_584, "85a896a047553e842f25297ee5b031d64ff30147d9c4af17b1e4b394cd1fab87", 4608, "Hugging Face (Unsloth)");
 
-    /// <summary>Memory the model needs on its GPU, in GiB as video cards state it: the file plus <see cref="LocalNpcModel.HeadroomMiB"/>.</summary>
-    public string MemoryText => ((Size / (1024.0 * 1024) + LocalNpcModel.HeadroomMiB) / 1024).ToString("0.0", CultureInfo.InvariantCulture) + " GB";
+    /// <summary>Memory the model needs on its GPU, in GiB as video cards state it.</summary>
+    public string MemoryText => (MemoryMiB / 1024.0).ToString("0.0", CultureInfo.InvariantCulture) + " GB";
+
+    /// <summary>
+    /// What a .gguf of <paramref name="bytes"/> needs on its GPU: this file's measured number, else (a file of the player's own,
+    /// <c>npcModelFile</c>) its size plus <see cref="LocalNpcModel.HeadroomMiB"/>.
+    /// </summary>
+    public long NeedMiB(long bytes) => bytes == Size ? MemoryMiB : bytes / (1024 * 1024) + LocalNpcModel.HeadroomMiB;
 
     public string SizeText => Gb(Size);
 

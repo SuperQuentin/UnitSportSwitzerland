@@ -15,7 +15,7 @@ started it, and its memory cap is a Windows job object: the kernel refuses the m
     python tools/gaming-guard/gaming_guard.py auto        end on / off
     python tools/gaming-guard/gaming_guard.py install     from the MAIN checkout, once per machine (needs `pip install psutil`)
     python tools/gaming-guard/gaming_guard.py stop | uninstall
-    python tools/gaming-guard/selftest.py                 ~25 s, sandboxed: never sees real runs
+    python tools/gaming-guard/selftest.py                 ~30 s, sandboxed: never sees real runs
 
 `install` makes a scheduled task started every 5 min and ignored while the service runs, so it is back after a logon or
 a crash. After a change to the script: `stop`, then `install`. Files are in `~/.unitsport-gaming-guard/`: `guard.log`
@@ -25,7 +25,7 @@ a crash. After a change to the script: `stop`, then `install`. Files are in `~/.
 
 | Level | When | What |
 |---|---|---|
-| idle | no game | nothing; only under 1 GB free for 3 s is the largest project Godot stopped |
+| idle | no game | .NET builds run at below-normal priority, level with the Godot runs, so the person's own programs go first (`off` leaves new ones alone); only under 1 GB free for 3 s is the largest project Godot stopped |
 | game | a game runs | **one worktree at a time** (the longest going), **3 Godots at most** (a server and two clients), the others stopped; all project processes together capped at **6 GB**, at idle priority |
 | tight | under 5 GB free | nothing new starts; Godots stopped one by one, largest first; compiler cache stopped. Ends 2 GB above, after 30 s |
 | critical | under 3 GB free | every Godot stopped, tools over 300 MB (terrain, builds) **paused** and moved out of RAM; they go on when the game ends |
@@ -48,7 +48,32 @@ Launchers and helpers are left out by name. It must be gone 45 s to count as ove
 - A run the service stopped returns **137** with "[guard] stopped by the gaming guard" in its log: not a verdict,
   `tools/test.sh` runs it again alone at the end. Do not retry it in a loop: do work that starts nothing heavy.
 - A Godot started past `guard_run`, or by a worktree without this change, is not told: it is just stopped.
-  `~/.unitsport-gaming-guard/guard.log` says so.
+  `~/.unitsport-gaming-guard/guard.log` says so. The hook below is what tells a Claude session.
+
+## The Claude Code hook
+
+`claude_hook.py`, a `PreToolUse` hook on Bash, PowerShell and Monitor in the user's `~/.claude/settings.json`, so it holds
+for every session and every worktree. While a game runs it refuses a command that starts a Godot (directly, or a script that
+does) when the guard has no room for it, and a `dotnet` build when RAM is short; the session gets the reason and is told to do
+light work. Where the guard has room (the worktree whose turn it is), the launch goes through. No game: one `grep`, no Python.
+It reads the command's own words, so a grep, a commit message or a heredoc naming Godot goes through; a launch it cannot
+read (a variable not named `*GODOT*`, a Python script) goes through too, and the service stops it. Any error lets the
+command through. The entry (the main checkout's path; `|| exit 0` because a missing script would exit 2, which blocks):
+
+    "hooks": { "PreToolUse": [ { "matcher": "Bash|PowerShell|Monitor", "hooks": [ { "type": "command", "timeout": 15, "command":
+      "grep -qs '^game=.' \"$HOME/.unitsport-gaming-guard/state\" || exit 0; python \"<main checkout>/tools/gaming-guard/claude_hook.py\" || exit 0"
+    } ] } ] }
+
+The same script on `PostToolUse` and `PostToolUseFailure` tells a session, once, that a run of its own was stopped (no crash, no
+failed check) and how to go on. The service writes each stop to `stops` with the session it belongs to: the nearest `claude.exe`
+above the process, taken when the process first appears. With no such parent left, whoever works in that worktree is told. A
+background run is told of at the session's next command. Its entry, under both events, with the same matcher:
+
+    [ -n "$(find "$HOME/.unitsport-gaming-guard/stops" -mtime -1 2>/dev/null)" ] || exit 0; python "<main checkout>/tools/gaming-guard/claude_hook.py" || exit 0
+
+**After the game** each session restarts its own work: the refusal gives it `bash <main checkout>/tools/gaming-guard/wait.sh` to
+run as a background command. That looks at the state file once a minute, costs no tokens, and ends when the game is over, which
+wakes the session. The minutes differ per session, so they do not all wake at once. It needs the Claude app to stay open.
 
 ## Limits
 

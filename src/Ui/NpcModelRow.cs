@@ -38,7 +38,7 @@ public partial class NpcModelRow : VBoxContainer
             "downloading" => (NpcDownloadState.Downloading, (long)(f.Size * 0.38), "", false),
             "checking" => (NpcDownloadState.Checking, f.Size, "", false),
             "ready" => (NpcDownloadState.Ready, f.Size, "", false),
-            "failed" => (NpcDownloadState.Failed, 0, "Not enough free disk space: 2.1 GB needed, 0.6 GB free.", false),
+            "failed" => (NpcDownloadState.Failed, 0, "Not enough free disk space: 5.0 GB needed, 0.6 GB free.", false),
             _ => NpcModelHost.Download is var d ? (d.State, d.Done, d.Error, d.PartBytes > 0) : default,
         };
     }

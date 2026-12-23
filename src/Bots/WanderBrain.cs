@@ -32,8 +32,12 @@ public sealed class WanderBrain : IBotBrain
     /// <summary>Otherwise one goal in this many, after a pause, is a visit (#1330); never in a test run, whose checks count on a stroll.</summary>
     private const int VisitOneIn = 6;
     private BotVisit? _visit;
+    /// <summary>The same for an airport's terminal (#2579), when one is as near as a door may be.</summary>
+    private BotTerminalVisit? _terminal;
     private double _strollUntil;
     private readonly System.Collections.Generic.HashSet<string> _triedDoors = new();
+
+    public string Status => _terminal != null ? $"terminal visit: {_terminal.State}" : _visit != null ? $"visit: {_visit.State}" : _goal != null ? "strolling" : "standing";
 
     public double Think(Bot bot, double now)
     {
@@ -47,11 +51,12 @@ public sealed class WanderBrain : IBotBrain
         // a player's birthday near (#1423): walk up and wish them a happy birthday
         if (BotBirthday.React(bot, now)) return 0.25;
         // a building's inside (#1330): through a door, to a room, back out; strolling on from where it comes out
-        if (_visit != null)
+        if (_visit?.DoorGone(bot) == true) _visit = null;
+        if (_visit != null || _terminal != null)
         {
-            if (!_visit.Think(bot, now, body.Space)) return 0.2;
-            if (SameDoor && _visit.Door is { } again) _triedDoors.Remove(again);
-            _visit = null;
+            if (!(_terminal?.Think(bot, now, body.Space) ?? _visit!.Think(bot, now, body.Space))) return 0.2;
+            if (SameDoor && _visit?.Door is { } again) _triedDoors.Remove(again);
+            (_visit, _terminal) = (null, null);
             _goal = null;
             _home = body.GlobalPosition;
             // a stroll before anything else: straight back in (seen) reads as a body caught in the door
@@ -78,7 +83,8 @@ public sealed class WanderBrain : IBotBrain
             }
             if (Interiors.InteriorManager.Instance != null && now >= _strollUntil && (AlwaysVisit || !Core.GameSettings.TestRun && _rng.Next(VisitOneIn) == 0))
             {
-                _visit = new BotVisit(_rng, _triedDoors) { MainDoors = SameDoor };
+                if (!SameDoor && BotTerminalVisit.Near(bot)) _terminal = new BotTerminalVisit(_rng);
+                else _visit = new BotVisit(_rng, _triedDoors) { MainDoors = SameDoor };
                 _goal = null;
                 return 0.2;
             }
