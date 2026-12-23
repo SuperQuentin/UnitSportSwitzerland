@@ -7,7 +7,7 @@ namespace UnitSport.Tests;
 
 /// <summary>
 /// Which overlapping junctions merge (#2625, <see cref="JunctionPlan.OverlapGroups"/>): a merged core is lit where any member is,
-/// its signal at the members' middle, so a lit and an unlit junction held apart where both cores pass stay two. London's lights at
+/// its signal at the members' middle, so a lit and an unlit junction held apart stay two unless the lit core fails (#2655). London's lights at
 /// Talbot St and York St (42.980725,-81.250622) were merged with the three driveways up Talbot (one of which a road joins short of
 /// its mouth) into one 8-arm core: the signal on the north mouth, the north and south crosswalks gone. Pairs alike in lights keep
 /// today's groups (only their paving is at stake).
@@ -61,6 +61,19 @@ public sealed class OverlapGroupsTests
     }
 
     [Fact]
+    public void Lights_laid_well_do_not_take_in_an_unlit_neighbour_whose_core_fails()
+    {
+        // London, Dundas St (42.982546,-81.244080, #2655): the lights' 5-arm core passes, a T 26 m west fails its own check. Merged,
+        // the core had 6 arms, its signal at the members' middle 13 m off the OSM node and the west crosswalk 9 m out. The T falls
+        // back alone; the lights keep their core
+        var lights = Junction(1, lights: true, fails: false, 0);
+        var tee = Junction(2, lights: false, fails: true, 0);
+        Street(lights, 0, tee, 0);
+        Assert.True(lights.CoresOverlap && tee.CoreFails && !lights.CoreFails);
+        Assert.DoesNotContain(JunctionPlan.OverlapGroups([lights, tee]), g => g.Contains(lights) && g.Contains(tee));
+    }
+
+    [Fact]
     public void Neighbours_alike_in_lights_held_apart_keep_their_group()
     {
         // two unlit junctions held apart, both passing, one of them joined to a third: one group of three, as before #2625
@@ -73,7 +86,7 @@ public sealed class OverlapGroupsTests
     }
 
     [Fact]
-    public void A_pair_where_one_core_fails_merges()
+    public void A_pair_where_the_lit_or_either_unlit_core_fails_merges()
     {
         var a = Junction(1, lights: true, fails: true, 0);
         var b = Junction(2, lights: false, fails: false, 0);

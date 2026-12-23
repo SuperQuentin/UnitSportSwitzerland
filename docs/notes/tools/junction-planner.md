@@ -516,8 +516,10 @@ off, `--junctions new` plans and reports without writing.
   halves (#682's rule), without lights only along the main road; a core's corner a band along its kerb (`CornerPlanner.Build`
   `bandOnly`); overlapping cores held apart at half the street first, merged only where that fails a check
   (`JunctionPlan.CoreFails`; #2625: a merged core is lit where any member is, its signal at the members' middle, so a lit and
-  an unlit junction held apart where both cores pass are no link of a merge group: London's lights at Talbot and York became
-  one 8-arm core with three driveways up Talbot, one of them joined to the next, the signal on the north mouth); the inner left-turn guide only
+  an unlit junction held apart are no link of a merge group unless the lit core fails: London's lights at Talbot and York became
+  one 8-arm core with three driveways up Talbot, one of them joined to the next, the signal on the north mouth; #2655: the
+  lights on Dundas St at 42.982546,-81.244080 took in a T 26 m west whose own core failed, the signal 13 m off its node, and the
+  T now falls back alone); the inner left-turn guide only
   with an island on the exit, the outer one only beside a left-turning bike lane; an in-line kerb (`InLineKerb`) pushed only
   where a connector passes more than `OutsideTolerance` beyond it (lane edges' mitred points made it wave). Bike boxes per bike
   lane (`ExteriorPlanner.BikeBoxes`), merged where they touch, unfilled; the inner left guide needs a raised island. A
