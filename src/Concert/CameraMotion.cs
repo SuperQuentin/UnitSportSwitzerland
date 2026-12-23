@@ -64,7 +64,11 @@ public struct Follower
     /// <param name="boxed">
     /// Each axis brakes on its own: between goals inside a box it never leaves the box, whatever it was doing (a wire cam's).
     /// </param>
-    public void Follow(Vector3 goal, MotionLimit limit, float dt, bool boxed = false)
+    /// <param name="box">
+    /// The box itself, when boxed: each axis also brakes for its faces, or a goal ridden into a face and stopped there (a shot clamped to
+    /// the box) is run past, and the camera cut off at the face then leaves it again at full speed at once.
+    /// </param>
+    public void Follow(Vector3 goal, MotionLimit limit, float dt, bool boxed = false, (Vector3 Min, Vector3 Max)? box = null)
     {
         if (dt <= 0f) return;
         var move = goal - _goal;
@@ -80,6 +84,12 @@ public struct Follower
             {
                 float a = limit.Accel / 1.4f, most = a * h, k = 0.8f * a, e = k / Settle;
                 var want = new Vector3(Brake(d.X, k, e), Brake(d.Y, k, e), Brake(d.Z, k, e)) + riding;
+                if (box is var (lo, hi))
+                {
+                    Vector3 down = lo - Value, up = hi - Value;
+                    want = Vector3.Clamp(want, new Vector3(Brake(down.X, k, e), Brake(down.Y, k, e), Brake(down.Z, k, e)),
+                        new Vector3(Brake(up.X, k, e), Brake(up.Y, k, e), Brake(up.Z, k, e)));
+                }
                 float fast = want.Length();
                 if (fast > limit.Speed) want *= limit.Speed / fast;
                 var dv = want - Velocity;
@@ -185,11 +195,11 @@ public struct RigMotion
         _roll.Reset(new Vector3(roll, 0f, 0f));
     }
 
-    public Vector3 Move(Vector3 goal, MotionLimit limit, float dt, bool boxed = false)
+    public Vector3 Move(Vector3 goal, MotionLimit limit, float dt, bool boxed = false, (Vector3 Min, Vector3 Max)? box = null)
     {
         _orbiting = false;
         if (Unlimited) _move.Reset(goal);
-        else _move.Follow(goal, limit, dt, boxed);
+        else _move.Follow(goal, limit, dt, boxed, box);
         return _move.Value;
     }
 

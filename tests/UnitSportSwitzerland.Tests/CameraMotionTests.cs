@@ -154,6 +154,25 @@ public class CameraMotionTests
     }
 
     [Fact]
+    public void AGoalRiddenIntoAWallIsNotRunPast()
+    {
+        var f = new Follower();
+        f.Reset(Vector3.Zero);
+        var limit = RigMotion.Limits(RigKind.Wire).Move;
+        var box = (new Vector3(-30f, -8f, -45f), new Vector3(30f, 8f, 45f));
+        var last = Vector3.Zero;
+        for (int i = 0; i < 1800; i++)
+        {
+            // a shot clamped to the box: it slides at 3 m/s and stops dead on the face
+            f.Follow(new Vector3(MathF.Min(30f, i * 0.05f), 0f, 0f), limit, 1f / 60f, boxed: true, box);
+            Assert.True(f.Value.X <= 30.01f, $"{f.Value}");
+            Assert.True((f.Velocity - last).Length() * 60f <= limit.Accel * 1.8f, $"acceleration {(f.Velocity - last).Length() * 60f} at {i}");
+            last = f.Velocity;
+        }
+        Assert.InRange(f.Value.X, 29.9f, 30.01f);
+    }
+
+    [Fact]
     public void TheColumnIsNeverEntered()
     {
         var rng = new Random(3);

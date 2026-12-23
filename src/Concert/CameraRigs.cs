@@ -222,7 +222,7 @@ public sealed class CameraRig
         if (snap) _motion.Reset(goal.ToNumerics(), Yaw, Pitch, Fov, Roll);
         // a carried camera follows its operator within its own limits too: whatever their feet do, the picture never jerks
         var now = Kind == RigKind.Wire && ColumnRadius > 0 ? _motion.MoveRound(Clear(goal).ToNumerics(), Column.ToNumerics(), ColumnRadius, limits.Move, dt).ToGodot()
-            : _motion.Move(goal.ToNumerics(), limits.Move, dt, Bounded).ToGodot();
+            : _motion.Move(goal.ToNumerics(), limits.Move, dt, Bounded, WireBox).ToGodot();
         Travelled(now);
 
         var at = Target(t);
@@ -274,7 +274,7 @@ public sealed class CameraRig
         (S, Boom, P) = (s0, b0, p0);
         if (Kind != RigKind.Head)
             Travelled(Kind == RigKind.Wire && ColumnRadius > 0 ? _motion.MoveRound(goal.ToNumerics(), Column.ToNumerics(), ColumnRadius, limits.Move, dt).ToGodot()
-                : _motion.Move(goal.ToNumerics(), limits.Move, dt, Bounded).ToGodot());
+                : _motion.Move(goal.ToNumerics(), limits.Move, dt, Bounded, WireBox).ToGodot());
         (Yaw, Pitch) = _motion.Aim(v[5], v[6], limits.Pan, dt);
         Fov = _motion.Zoom(v[7], limits.Zoom, dt);
         Roll = _motion.Roll(0f, limits.Roll, dt);
@@ -359,6 +359,8 @@ public sealed class CameraRig
                 break;
         }
     }
+
+    private (System.Numerics.Vector3, System.Numerics.Vector3)? WireBox => Kind == RigKind.Wire ? (BoxMin.ToNumerics(), BoxMax.ToNumerics()) : null;
 
     /// <summary>A wire cam's point pushed out of its no-fly column (<see cref="Column"/>), then kept in its box.</summary>
     private Vector3 Clear(Vector3 p)
