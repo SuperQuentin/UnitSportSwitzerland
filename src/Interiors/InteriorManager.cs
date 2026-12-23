@@ -285,6 +285,16 @@ public partial class InteriorManager : Node3D, Core.IOriginContainer, Core.IOrig
         return best;
     }
 
+    /// <summary>Client: whether a street door shows what is behind it: open, or its leaf still swinging shut.</summary>
+    public bool StreetDoorOpen(string door) => _doors.ContainsKey(door) || _links.TryGetValue(door, out var link) && link.Swing > 0f;
+
+    /// <summary>
+    /// Client: whether a body in the building <paramref name="space"/> is in a room that is drawn here (#2342): behind a shut room door it is not, and need not
+    /// be posed. Always in a building without room doors, or outdoors.
+    /// </summary>
+    public bool RoomShown(string space, Vector3 at) =>
+        space.Length == 0 || !_built.TryGetValue(space, out var node) || node.Sight is not { } sight || !InInteriorSpace(at) || sight.Shows(at);
+
     /// <summary>
     /// The free camera stands in <paramref name="plan"/>'s rooms, or back outside (null): the
     /// building then stays built and shown, as for a player inside it. Offline, with no player.
@@ -381,6 +391,8 @@ public partial class InteriorManager : Node3D, Core.IOriginContainer, Core.IOrig
     {
         foreach (var (p, key) in _spaces) RpcId(peer, MethodName.SetPlayerSpace, p, key);
         foreach (var (door, plan) in _doors) RpcId(peer, MethodName.SetDoor, door, plan, true);
+        foreach (var (key, door) in _innerOpen.Union(_innerUnlocked))
+            RpcId(peer, MethodName.SetInnerDoor, key, door, _innerOpen.Contains((key, door)), _innerUnlocked.Contains((key, door)));
     }
 
     /// <summary>Server: a player left; they are no longer inside anything.</summary>
@@ -799,13 +811,13 @@ public partial class InteriorManager : Node3D, Core.IOriginContainer, Core.IOrig
             // mesh arrays and the ArrayMesh off the main thread (RenderingServer calls are queued,
             // as for terrain tiles); a tall block is a few thousand boxes
             var material = _material ??= Styles.StyleKit.Material(Styles.MaterialRole.Interior);
-            var (data, mesh) = await Task.Run(() =>
+            var (data, meshes) = await Task.Run(() =>
             {
                 var d = InteriorMeshBuilder.Build(layout);
-                return (d, InteriorNode.BuildMesh(d, material));
+                return (d, InteriorNode.BuildMeshes(d, material));
             });
             if (!IsInsideTree() || _built.ContainsKey(layout.Key)) return;
-            var node = InteriorNode.Create(layout, data, material, PlacementFor(layout, Origin), mesh, Origin);
+            var node = InteriorNode.Create(layout, data, material, PlacementFor(layout, Origin), meshes, Origin);
             AddChild(node);
             _built[layout.Key] = node;
             // the collision BVH a frame later, so the two costs do not land on one frame (#221)
@@ -1228,6 +1240,7 @@ public partial class InteriorManager : Node3D, Core.IOriginContainer, Core.IOrig
             TickDoors(delta);
             TickLifts();
             TickBotRooms(delta);
+            TickRoomDoors(delta);
         }
         if (!_presenting) return;
         PresentLifts();
@@ -1593,16 +1606,41 @@ public partial class InteriorNode : Node3D
         return mesh;
     }
 
+    /// <summary>
+    /// The meshes of an interior, worker-safe as <see cref="BuildMesh"/>: the whole of it, or in a building drawn a room at a time (#2342) first what is
+    /// always drawn, then each room's at its number + 1 (null for a room with nothing to draw).
+    /// </summary>
+    public static ArrayMesh?[] BuildMeshes(InteriorMeshBuilder.MeshData data, Material material)
+    {
+        if (data.Parts is not { } parts) return [BuildMesh(data, material)];
+        var meshes = new ArrayMesh?[parts.Max(p => p.Room) + 2];
+        foreach (var room in parts.GroupBy(p => p.Room))
+        {
+            var v = new List<Vector3>();
+            var c = new List<Color>();
+            foreach (var p in room)
+            {
+                v.AddRange(data.Vertices.AsSpan(p.From, p.To - p.From));
+                c.AddRange(data.Colors.AsSpan(p.From, p.To - p.From));
+            }
+            if (v.Count > 0) meshes[room.Key + 1] = BuildMesh(new InteriorMeshBuilder.MeshData(v.ToArray(), c.ToArray(), []), material);
+        }
+        return meshes;
+    }
+
+    /// <summary>Which rooms are drawn, in a building with room doors (#2342); null in any other, drawn whole.</summary>
+    public RoomSight? Sight { get; private set; }
+
     /// <summary>A bare interior node for a plan, nothing built in it: the outline check's (#1286) stand-in.</summary>
     internal static InteriorNode ForCheck(InteriorLayout layout) => new() { Name = "Interior_" + layout.Key, Layout = layout };
 
     /// <summary>
-    /// Builds the node. Given a prebuilt <paramref name="mesh"/>, the caller adds the collision
+    /// Builds the node. Given prebuilt <paramref name="meshes"/> (<see cref="BuildMeshes"/>), the caller adds the collision
     /// itself (<see cref="AddBody"/>); without one, both are built here.
     /// </summary>
 
     public static InteriorNode Create(InteriorLayout layout, InteriorMeshBuilder.MeshData data, Material material, Transform3D placement,
-        ArrayMesh? mesh = null, WorldOrigin? origin = null)
+        ArrayMesh?[]? meshes = null, WorldOrigin? origin = null)
     {
         var node = new InteriorNode { Name = "Interior_" + layout.Key, Transform = placement, Layout = layout };
         // lit by its own windows and lamps (#388): its own material, holding the building's light
@@ -1616,9 +1654,11 @@ public partial class InteriorNode : Node3D
         node._lit = lit;
         node.SetNotifyTransform(true);
         material = lit;
-        var room = new MeshInstance3D { Name = "Mesh", Mesh = mesh ?? BuildMesh(data, material), MaterialOverride = lit };
+        bool alone = meshes == null;
+        meshes ??= BuildMeshes(data, material);
+        var room = new MeshInstance3D { Name = "Mesh", Mesh = meshes[0], MaterialOverride = lit };
         node.AddChild(room);
-        if (mesh == null) node.AddBody(data.Collision);
+        if (alone) node.AddBody(data.Collision);
         // a church's rat and congregation, which dance to the chess type beat (#370)
         if (data.Figures is { Length: > 0 } figures) node.AddChild(ChurchStage.Create(node, figures, material, room));
 
@@ -1655,6 +1695,7 @@ public partial class InteriorNode : Node3D
         AddInnerDoors(node, material);
         // a mirror over each washbasin (#439)
         WallMirror.AddTo(node, layout);
+        if (InteriorGenerator.HasRoomDoors(layout)) node.Sight = RoomSight.AddTo(node, meshes, material);   // last: it sorts what hangs here by room (#2342)
         return node;
     }
 

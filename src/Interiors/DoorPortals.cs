@@ -527,6 +527,7 @@ public partial class DoorPortals : Node3D, Core.IOriginContainer
         foreach (var l in links)
         {
             if (l == through || l.Swing <= 0.001f || (inside && l.Plan != plan)) continue;
+            if (inside && InteriorManager.Instance?.BuiltNode(l.Plan)?.Sight?.ShowsDoor(l.Door) == false) continue;   // behind a shut room door (#2342)
             var frame = inside ? l.Inside : l.Outside;
             var local = frame.AffineInverse() * eye;
             // on the doorway's own side (a little slack for a lens right in the doorway)

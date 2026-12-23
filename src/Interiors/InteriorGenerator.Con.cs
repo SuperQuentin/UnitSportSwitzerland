@@ -16,7 +16,7 @@ namespace UnitSport.Interiors;
 public static partial class InteriorGenerator
 {
     /// <summary>Bumped when these rules change, so stored plans of the convention's buildings are planned again.</summary>
-    public const int ConRules = 7;
+    public const int ConRules = 9;
 
     /// <summary>How far in from a street door a lounge is kept clear of furniture, m: people coming in spread out there.</summary>
     private const float ConWayIn = 4.5f;

@@ -2084,6 +2084,16 @@ Same flags (`--frame flat --chunks X:/UnitSportSwitzerland/terrain_chunks --at 2
 - [ ] VR: the corridors, the stairs and the chairs at scale 1 (no nausea on the stairs, the table top at the right height when seated, the chair beside you not inside you); grip a seat to sit; the hatch and the stall desks at a natural height.
 - [ ] The frame rate in the ballroom, the den and the dining hall with 30 bots, on the desktop, the headset and the phone.
 
+## Furcon hotel: doors between rooms (#2342, branch `feat/2342-doors`)
+
+Same flags as the rooms at their real size, `--furconbotcount 30`, in the hotel; Cartoon first, then PS1 and Realistic:
+- [ ] Walk the corridor from the ballroom to the bar with every door shut -> no room shows through a chink or over a door, and no music or voice stops dead when a door shuts
+- [ ] Open a door with E, with the pad's Y and in VR by gripping it -> the room is there from the first crack, and you walk through the pair without catching on a leaf
+- [ ] Stand by an open door a while, then in the doorway -> it shuts after some ten seconds beside it, never on you in it
+- [ ] Watch a crowd go in and out of the ballroom -> bots open the doors, none walks through a shut one, none stands stuck at it
+- [ ] With a second player: one inside, one in the corridor -> both see the same doors; third person with the camera left in the corridor shows both sides
+- [ ] The way out from the ballroom -> the exit signs read over the doors
+
 ## Furcon stage (#2342, phase 4)
 
 Real hotel at Reuti on `X:/UnitSportSwitzerland/terrain_chunks` with `--frame flat`; `--furcon --date 2027-10-30` (Saturday, 15:30 for the contest), `--date 2027-10-29` at 20:00 for the puppet show.

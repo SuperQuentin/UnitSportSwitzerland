@@ -52,6 +52,7 @@ in VR, **new** planned VR-native way. The work is tracked in #440 (prompts #435,
 | elevator call / floor list (#557) | E / Y at the call button or in the cabin | ok: Y, or grip the call button or the cabin's panel; the list is a pointable panel (`XrUi`) | keep |
 | flat door, its lock (#557) | E / Y at the door | ok: Y, or grip the door; the dial on the stick | keep |
 | public toilet doors: washrooms, stalls, WCs (#1285) | E / Y at the door (the flat door's action) | ok: Y, or grip the door | keep |
+| room doors of the convention's hotel (#2342; they shut by themselves) | E / Y at the door (the flat door's action) | ok: Y, or grip the door | keep |
 | ride_menu | R / Y with nothing near | ok: Y, wrist menu (#437) | keep |
 | request_stop (#2105 B2): ask a timetabled bus or tram for its next stop | seated aboard: G / X (`request_stop`, before `car_door`); standing: E / Y within 0.6 m of a pole (its button) | ok: seated, grip (the seat's button, `TryInteract(byHand)` → `TryRequestStop`); standing, grip at a pole | keep |
 | car_door / gather | G / X (tap / hold) | ok: X; doors by grip | gather = **grip and pull** the resource |
