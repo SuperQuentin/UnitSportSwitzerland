@@ -73,6 +73,10 @@ Flickering faces have two causes, and each test catches what the other cannot.
 
 ## Fixing
 
+- Airport furniture (#2578, `InteriorMeshBuilder.TerminalFurniture`): boxes stacked at the same height. What lies flush on
+  another has no underside (`Scratch.Laid`, `On`; `Lintel` where a way passes under it), a post goes 2 cm into what it
+  carries, a front's end is 1 cm short of its body's, overlays 1 cm proud. A box on the floor draws no underside, so what
+  is inside it counts as seen from below. 400 000 -> 0 cm² with the collision unchanged.
 - Buses (#755, `BusMeshBuilder`): the wall's arch band rose over the belt band (two colours in
   both faces), the lining lay on the wall's inner face, the side walls' ends lay in the end walls'
   faces (now the end walls are full width and the side walls stop at them), things on the floor
