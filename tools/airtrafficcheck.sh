@@ -8,11 +8,12 @@
 #                                                     fast: every one at its time, no overlap, nothing stuck, and what it costs
 . "$(dirname "$0")/lib/twoclient.sh" airtraffic
 PORT=${PORT:-7893}
-WORLD=(--world fixture --chunks fixture:airport --date 2027-07-15 --time "${TIME:-12}")
+WORLD=(--world fixture --chunks fixture:airport --systems airports,network,physics,sky,ui --date 2027-07-15 --time "${TIME:-12}")
 if [ -n "${HOUR:-}" ]; then
   # shellcheck disable=SC2206
   [ -n "${WHERE:-}" ] && WORLD=($WHERE --date 2027-07-15 --time "${TIME:-12}")
-  tc_client 1500 "$OUT/airtraffic_hour.log" "${WORLD[@]}" --airtrafficcheck hour --minutes "${MINUTES:-60}" --checkspeed "${SPEED:-8}"
+  # on game time: a busy machine makes it slower, not wrong
+  tc_godot "${LIMIT:-2300}" "$OUT/airtraffic_hour.log" --headless --fixed-fps 60 --path . -- "${WORLD[@]}" --airtrafficcheck hour --minutes "${MINUTES:-60}" --checkspeed "${SPEED:-8}"
   grep -ah "\[airtraffic\]\|\[airtrafficcheck hour\]" "$OUT/airtraffic_hour.log" | grep -v "OnBlocks\|Pushback \|Airborne \|Touchdown " | tail -30
   tc_ok 1 "$OUT/airtraffic_hour.log" && { echo "[airtrafficcheck] RESULT: ok"; exit 0; }
   echo "[airtrafficcheck] RESULT: FAILED (see $OUT/airtraffic_hour.log)"; exit 1

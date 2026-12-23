@@ -156,6 +156,8 @@ public partial class AirTraffic
         {
             if (f.Host is not { } h) continue;
             if (look) Watch(f, h);
+            // on game time (a check under --fixed-fps) the frames outrun the worker: they wait for it
+            if (GameClock.Fixed && h.Running is { IsCompleted: false } late && now > h.Until - 0.5) Task.WaitAny(late);
             if (h.Running is { IsCompleted: true } done)
             {
                 h.Running = null;

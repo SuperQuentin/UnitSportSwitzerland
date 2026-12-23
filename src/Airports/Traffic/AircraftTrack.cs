@@ -39,8 +39,9 @@ public readonly record struct AircraftSample(double T, float X, float Y, float H
 /// </summary>
 public sealed class AircraftTrack
 {
-    /// <summary>With no later sample it goes on as it went for this long, s, then stands.</summary>
-    private const double Coast = 1.5;
+    /// <summary>With no later sample it goes on as it went for this long, s, then stands: longer in the air and on the runway, where
+    /// the way is straight and to stop dead is the worse sight.</summary>
+    private const double Coast = 1.5, CoastFast = 5, Fast = 25;
     private const int Most = 256;
     private readonly List<AircraftSample> _s = [];
 
@@ -67,7 +68,7 @@ public sealed class AircraftTrack
         if (_s.Count == 1 || _s[1].T <= t)
         {
             if (_s.Count > 1) a = _s[1];
-            float dt = (float)Math.Min(t - a.T, Coast);
+            float dt = (float)Math.Min(t - a.T, a.Speed > Fast ? CoastFast : Coast);
             return a with { T = t, X = a.X + a.Vx * dt, Y = a.Y + a.Vy * dt, H = Math.Max(0, a.H + a.Vz * dt) };
         }
         var b = _s[1];

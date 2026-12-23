@@ -68,7 +68,7 @@ public partial class AirTrafficCheck : Node
         var field = air.Fields.FirstOrDefault(f => f.Craft.Count > 0);
         if (field == null || _role != "server" && _local() is not { Placed: true })
         {
-            if (_wait > 240 && _role != "server") Finish(false, $"no air traffic after {_wait:0} s: {air.Fields.Count} airports, player {_local() != null}");
+            if (_wait > 400 && _role != "server") Finish(false, $"no air traffic after {_wait:0} s: {air.Fields.Count} airports, player {_local() != null}");
             return;
         }
         double now = AirTraffic.Clock;
