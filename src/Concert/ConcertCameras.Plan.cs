@@ -96,7 +96,7 @@ public partial class ConcertCameras
                     var lens = r.Kind == RigKind.Steadicam ? Carry(state, kind) : stood;
                     var to = new Vector3(lens.X - at.X, 0f, lens.Z - at.Z);
                     float far = to.Length(), view = new Shot(i, kind, 0f).View;
-                    float off = far < 1.2f || 2f * far * MathF.Tan(Mathf.DegToRad(r.ShotTight) / 2f) > view * Looser
+                    float off = far < 1.2f || 2f * far * MathF.Tan(Mathf.DegToRad(r.ShotTight) / 2f) > view * Looser || r.ArmInView(lens, at)
                         ? float.PositiveInfinity
                         : MathF.Acos(Math.Clamp(to.Dot(face) / far, -1f, 1f));
                     ref float worst = ref _shotRigs.Off[i * 3 + (int)kind - (int)ShotKind.Face];

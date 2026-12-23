@@ -159,6 +159,10 @@ public sealed class CameraRig
         return A + new Vector3(0, 1.8f, 0) + Turn(dir) * Arm;
     }
 
+    /// <summary>Whether a jib looking at <paramref name="at"/> from <paramref name="lens"/> looks back along its own arm: it would film itself.</summary>
+    public bool ArmInView(Vector3 lens, Vector3 at) =>
+        Kind == RigKind.Jib && (A + new Vector3(0, 1.8f, 0) - lens).Normalized().Dot((at - lens).Normalized()) > MathF.Cos(Mathf.DegToRad(60f));
+
     /// <summary>A jib's arm points along B (from its base) at swing 0.</summary>
     private Vector3 Turn(Vector3 d)
     {
@@ -225,6 +229,17 @@ public sealed class CameraRig
             Reach(subject + from * (1f - style.Push) + right * style.Slide + Vector3.Up * style.Height);
         }
         if (Carried is { } c) P = c;
+        // a lead near its base: the jib swings round to their side, or the arm it hangs from is in the picture
+        if (Kind == RigKind.Jib)
+        {
+            var seen = ShotBlend > 0f && ShotView > 0f ? ShotAt : Target(t);
+            if (ArmInView(JibHead(), seen))
+            {
+                float keep = Boom;
+                Reach(seen);
+                Boom = keep;
+            }
+        }
         var goal = Travel();
         (S, Boom, P) = (s0, b0, p0);
         if (snap) _motion.Reset(goal.ToNumerics(), Yaw, Pitch, Fov, Roll);

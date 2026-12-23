@@ -14,6 +14,8 @@
 - **Operators stand by near the singer** (`SteadicamPlan.StandBy`, 7 m to their side, low at the front): the corners of a 48 m deck were too far for a lens
   window. A lens window takes the operator on the lead's side. On air, a close shot whose camera is past 75 degrees off the body's facing, or a
   Steadicam more than 6 m from the lead, gives way as a blocked one does.
+- **The jib never films its own arm** (`CameraRig.ArmInView`): a lead near its base is behind its pivot seen from a far swing, so it swings round to their
+  side, on air or not; a shot that would need that passes to another rig.
 - **No camera body is hidden**: a lens sits inside its own camera's boxes and the feeds' near plane (0.7 m) is past all of
   them (the drone's rotors end 0.68 m out), so a spectator sees the camera on air, a Steadicam's included. The crew's
   operator wears black long trousers (`Jeans` with `BottomTint`) and a natural hair colour.
