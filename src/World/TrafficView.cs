@@ -279,6 +279,27 @@ public partial class TrafficView : Node3D, Core.IOriginShiftAware
         }
     }
 
+    /// <summary>
+    /// A drawn car within <paramref name="look"/> m of <paramref name="at"/> heading for it, or beside it until its tail is past, or
+    /// standing within 8 m pointed at it (#2620: a client's own walker on a village lane steps aside for the server's cars as for
+    /// its own). No allocation: asked per lane walker per tick.
+    /// </summary>
+    public bool CarComingAt(Vector3 at, float look)
+    {
+        double now = ClockSync.SimNow;
+        foreach (var c in _cars.Values)
+        {
+            if (Place(c, now, 0) is not var (pos, forward) || forward.LengthSquared() < 1e-6f) continue;
+            var d = at - pos;
+            if (Mathf.Abs(d.Y) > 3f || Mathf.Abs(d.X) > look + 6f || Mathf.Abs(d.Z) > look + 6f) continue;
+            var dir = new Vector3(forward.X, 0f, forward.Z).Normalized();
+            float along = d.Dot(dir);
+            if (along < -6f || along > look || Mathf.Abs(d.Dot(new Vector3(-dir.Z, 0f, dir.X))) > 3.5f) continue;
+            if (TrafficMotion.Predict(c.Motion, now).Speed > 0.3f || along < 8f) return true;
+        }
+        return false;
+    }
+
     /// <summary>Adds every drawn unit within <paramref name="range"/> (flat) of <paramref name="at"/> to <paramref name="into"/> (<see cref="Traffic.MovingBodiesNear"/>).</summary>
     public void MovingBodiesNear(Vector3 at, float range, List<PhysicsBody3D> into)
     {

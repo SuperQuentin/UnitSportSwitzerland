@@ -66,7 +66,7 @@ public partial class StoryCheck
         {
             GD.Print($"{Log} ---- {mission.Id} {mission.Title}");
             await Until(() => Story.Next != null, 5);
-            var start = (AreaTarget)mission.Story!.;
+            var start = (AreaTarget)mission.Story!.StartAt;
             await Go(start);
             if (!await Until(() => Q.Active.ContainsKey(mission.Id), 15)) { Fail($"{mission.Id} does not start at {start.Name}"); return; }
             double from = RealClock.Now;

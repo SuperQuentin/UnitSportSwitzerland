@@ -60,6 +60,8 @@
   default two at an A320's L1 and L2 (`A320Doors` = 0, 2).
 - **Getting in**: by the cab door, E from outside always (`Rideable.DrivenFromInside` false), even
   with "Get in buses and ships from outside" off.
+- **Check, the airports' types** (#2637): `--stairscheck fleet|fleetshots` with the same arguments: each walkable type boarded by the
+  front stairs, its aisle walked, a seat taken, left by the rear stairs.
 - **Check**: `--stairscheck [shots] --world fixture --traffic 0 --airliner arcade` (quick): an A320
   parked, stairs placed docked at L1 by `PlaceAt`, a player walked from the ground up the stairs
   through L1 into the cabin and back down, a second truck driven at L2 from 8 m askew and let go
