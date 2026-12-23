@@ -155,3 +155,21 @@ song's own mean is deliberately not subtracted. mpnet (not fetched here) is wort
 - Same desk level as the crowd (`/concert cue emoji`, "Lyric emoji").
 - `--concertemojicheck` covers both (pictures `screen_emoji_*`); it sets the screens' DMX from outside.
 - No check queues lyric jobs on its own (an arg ending in `check`, without the lyric check's hook): in a window it wrote into the player's own CDs.
+
+## Phase F: the words in the song's mood, the Calm face
+
+- `SongMoodReader.MusicAt` is the music alone; `At` and `SectionFeel` add the words (`SongMoodMath.WithWords`).
+  **The music gate and `--cdtable`'s valence and energy read `MusicAt`**: with the words in, a stored timeline would
+  change its own gate. `LyricGate.Version` is unchanged.
+- Valence: pulled up to 0.7 of the way to the words' side (joy + love, sadness and anger against). Energy: at most
+  0.15 (excited +0.08, calm -0.12, anger +0.1, sadness -0.1), since the scores lean excited on every song.
+  Surprise/bored changes nothing. All three axes 0: the music, bit for bit.
+- Feel: an axis at 0.45 or more names it (`ClearWords`: calm -> `Calm`, love below energy 0.65 -> Tender, anger ->
+  Intense, sadness below 0.65 -> Melancholic), else `FeelOf` of the blended numbers.
+- **A CD with lyrics picks `At`'s feel once a 2 s slot of song time** (`FeelSlot`: the section's steady mood, the
+  strongest event through half the slot), a pure function of song time. Recomputed every frame from the eased axes and
+  the live loudness it flickered. `SectionFeel` takes the words' mean over the section, cached on the timeline
+  (`LyricTimeline.Feels`, tied to the analysis; a field, so neither saved nor sent).
+- Measured (`--cdtable`, 10 of the sung CDs, events rescored from the cached transcripts), feel switches a minute,
+  shortest feel held: music alone 1.1-3.9 (6.3 s); per frame 2.5-34.9 (0.05 s); per slot 1.4-5.4 (2.0 s). No CD's words
+  said calm.

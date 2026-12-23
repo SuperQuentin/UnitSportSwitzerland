@@ -49,6 +49,13 @@ public sealed class LyricTimeline
 
     private float _longest = -1f;
 
+    /// <summary>
+    /// <see cref="SongMoodMath.SectionFeels"/>' cache and the analysis it was built from. Fields: never serialised, sent
+    /// or compared.
+    /// </summary>
+    internal object? FeelsOf;
+    internal SongFeel[]? Feels;
+
     /// <summary>The longest event's seconds, measured once: how far back a sample has to look. Events are not changed after.</summary>
     internal float Longest
     {
