@@ -1578,9 +1578,9 @@ public partial class PhoneScreens : Node
         side.AddChild(turn);
         LightZoom();
 
-        var hint = Big(_vr ? "tap  shutter, zoom, selfie      trigger  shoot      B  back"
-            : _touch ? "stick  walk      drag  look      tap  shutter, zoom, selfie"
-            : InputHints.Pad ? "L stick  walk      RT  shoot      LB RB  zoom      Y  selfie      B  back" : "WASD  walk      Click / Enter  shoot      Wheel  zoom      F  selfie      Esc  back", 22, Ink);
+        var hint = Big(_vr ? "tap  shutter, zoom, selfie      trigger  shoot      hold R stick ↑  emotes      B  back"
+            : _touch ? "stick  walk      drag  look      tap  shutter, zoom, selfie      More  emotes"
+            : InputHints.Pad ? "L stick  walk      RT  shoot      LB RB  zoom      Y  selfie      hold D-pad ↑  emotes      B  back" : "WASD  walk      Click / Enter  shoot      Wheel  zoom      F  selfie      hold B  emotes      Esc  back", 22, Ink);
         hint.SetAnchorsPreset(Control.LayoutPreset.BottomWide);
         hint.OffsetTop = -54; hint.OffsetBottom = -20; hint.OffsetLeft = 40;
         page.AddChild(hint);

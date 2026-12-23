@@ -12,7 +12,8 @@ namespace UnitSport.Player;
 /// plays the last one again. What is picked is only <see cref="FootPlayer.DanceId"/>, already
 /// replicated; every peer draws the move off the shared clock. After the emotes come the Faces pages
 /// (#2168, <see cref="HeldFaces.Pages"/>): a face picked there is held (<see cref="FootPlayer.SetHeldFace"/>)
-/// and leaves the dance as it is; each slot shows that face on the big-eyed anime preset, in the player's skin and eye colour.
+/// and leaves the dance as it is. With the phone's camera up (#2342) the emotes one hand can do play round it and the others are greyed; with the phone
+/// folded or open every emote is, the faces never. Each slot shows that face on the big-eyed anime preset, in the player's skin and eye colour.
 /// </summary>
 public partial class EmoteWheel : CanvasLayer
 {
@@ -33,6 +34,12 @@ public partial class EmoteWheel : CanvasLayer
 
     public bool IsOpen => _view.Visible;
 
+    /// <summary>The page shown, for the checks.</summary>
+    internal int Page => _view.Page;
+
+    /// <summary>The player's wheel is up: the phone leaves it the keys.</summary>
+    public static bool AnyOpen { get; private set; }
+
     public override void _Ready()
     {
         Layer = 6;
@@ -43,7 +50,7 @@ public partial class EmoteWheel : CanvasLayer
 
     public override void _ExitTree()
     {
-        if (IsOpen) UiFocus.Set(this, false);
+        if (IsOpen) UiFocus.Set(this, AnyOpen = false);
     }
 
     /// <summary>The local body if it may emote now: on foot, upright, not holding the hammer (its D-pad up turns the piece).</summary>
@@ -71,6 +78,7 @@ public partial class EmoteWheel : CanvasLayer
         _view.Highlight = -1;
         _view.Playing = p.Emote;
         _view.Held = p.HeldExpression;
+        _view.Player = p;
         // back on the Faces page last used, else the emote being played
         if (!_view.FacePage && p.Emote >= 0) _view.Page = Avatar.HumanMeshBuilder.EmotePageOf(p.Emote);
         _view.Look(p.WalkPalette.Appearance);
@@ -79,7 +87,7 @@ public partial class EmoteWheel : CanvasLayer
         _openedAt = GameClock.Now;
         // in VR the right hand aims, from where it is now (#437)
         if (XR.XrSession.Active) XR.XrSession.ZeroHandAim();
-        UiFocus.Set(this, true);
+        UiFocus.Set(this, AnyOpen = true);
         return true;
     }
 
@@ -131,7 +139,7 @@ public partial class EmoteWheel : CanvasLayer
     {
         if (!IsOpen) return;
         _view.Visible = false;
-        UiFocus.Set(this, false);
+        UiFocus.Set(this, AnyOpen = false);
         if (!choose || Emoter is not { } p) return;
         if (_view.Highlight >= 0 && _view.FacePage)
         {
@@ -141,7 +149,7 @@ public partial class EmoteWheel : CanvasLayer
         else if (_view.Highlight >= 0)
         {
             int emote = Avatar.HumanMeshBuilder.EmoteAt(_view.Page, _view.Highlight);
-            if (emote < 0) return;
+            if (emote < 0 || !p.DanceFitsPhone(FootPlayer.EmoteDanceBase + emote)) return;
             p.DanceId = FootPlayer.EmoteDanceBase + emote;
             _lastEmote = emote;
         }
@@ -149,7 +157,7 @@ public partial class EmoteWheel : CanvasLayer
         {
             // a tap: stop whatever dance is on, else the last emote again
             if (p.DanceId != 0) p.DanceId = 0;
-            else if (_lastEmote >= 0) p.DanceId = FootPlayer.EmoteDanceBase + _lastEmote;
+            else if (_lastEmote >= 0 && p.DanceFitsPhone(FootPlayer.EmoteDanceBase + _lastEmote)) p.DanceId = FootPlayer.EmoteDanceBase + _lastEmote;
         }
     }
 
@@ -180,6 +188,8 @@ public partial class EmoteWheel : CanvasLayer
         private const int IconFace = 0;
         public int Highlight = -1, Page, Playing = -1;
         public FaceExpression Held;
+        /// <summary>Whose wheel it is: what its phone leaves of the emotes.</summary>
+        public FootPlayer? Player;
 
         private static int EmotePageCount => Avatar.HumanMeshBuilder.EmotePages.Length;
         public static int PageCount => EmotePageCount + HeldFaces.Pages.Length;
@@ -222,6 +232,9 @@ public partial class EmoteWheel : CanvasLayer
 
         private string SlotName(int i) => FacePage ? HeldFaces.Name(HeldFaces.Pages[FacePageIndex][i])
             : Avatar.HumanMeshBuilder.EmoteName(Avatar.HumanMeshBuilder.EmoteAt(Page, i));
+
+        /// <summary>The slot cannot be picked with the phone as it is held (<see cref="FootPlayer.DanceFitsPhone"/>).</summary>
+        private bool SlotOff(int i) => !FacePage && Player?.DanceFitsPhone(FootPlayer.EmoteDanceBase + Avatar.HumanMeshBuilder.EmoteAt(Page, i)) == false;
 
         private bool SlotOn(int i) => FacePage ? HeldFaces.Pages[FacePageIndex][i] == Held
             : Avatar.HumanMeshBuilder.EmoteAt(Page, i) == Playing;
@@ -273,13 +286,15 @@ public partial class EmoteWheel : CanvasLayer
             int n = SlotsOnPage;
             var font = UiTheme.Font;
             Radial.Draw(this, centre, Inner, Outer, n, Highlight, SlotName,
-                i => i == Highlight || SlotOn(i) ? UiTheme.Amber : UiTheme.Text, labelDrop: FacePage ? 26f : 0f);
+                i => SlotOff(i) ? UiTheme.TextFaint : i == Highlight || SlotOn(i) ? UiTheme.Amber : UiTheme.Text, labelDrop: FacePage ? 26f : 0f);
 
             // the middle: what letting go does
-            string middle = Highlight >= 0 ? SlotName(Highlight)
+            bool off = Highlight >= 0 && SlotOff(Highlight);
+            string middle = off ? Player!.PhoneState >= FootPlayer.PhoneCameraState ? "Needs both hands" : "Phone in hand"
+                : Highlight >= 0 ? SlotName(Highlight)
                 : Playing >= 0 ? "Tap: stop" : "Aim, let go";
             DrawString(UiTheme.Bold, centre + new Vector2(-Inner, 6f), middle, HorizontalAlignment.Center, Inner * 2f,
-                UiTheme.FontBody, Highlight >= 0 ? UiTheme.Amber : UiTheme.TextDim);
+                UiTheme.FontBody, Highlight >= 0 && !off ? UiTheme.Amber : UiTheme.TextDim);
 
             // the page under the ring: its name and a dot per page
             string page = FacePage ? HeldFaces.PageNames[FacePageIndex] : Avatar.HumanMeshBuilder.EmotePages[Page];

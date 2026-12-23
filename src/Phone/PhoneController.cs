@@ -179,6 +179,9 @@ public partial class PhoneController : Node
     /// <summary>Out and in the hand, the hinge can be swung by hand (not while travelling).</summary>
     public bool CanSwing => _stage is Stage.Folded or Stage.Opening or Stage.Open or Stage.Closing && _travelSince < 0;
 
+    /// <summary>The emote wheel or the quick menu is open over the phone (#2342): the keys are theirs.</summary>
+    private static bool WheelUp => EmoteWheel.AnyOpen || Ui.QuickMenu.Instance is { IsOpen: true };
+
     /// <param name="player">The local body, on foot; null when there is none.</param>
     /// <param name="blocked">A menu or the loading screen owns the screen.</param>
     public PhoneController(Func<FootPlayer?> player, Func<bool> blocked, Func<PlaceSearchUi?> places, Func<ChatManager?> chat)
@@ -364,7 +367,7 @@ public partial class PhoneController : Node
     /// <summary>Esc or the pad's B held for <see cref="StowHoldSeconds"/> puts the phone away from wherever it is (#1253).</summary>
     private void HoldBackToStow(float dt)
     {
-        bool held = _stage is Stage.Folded or Stage.Open && !_blocked() && !XR.XrSession.Active && !Typing && !TripRunning
+        bool held = _stage is Stage.Folded or Stage.Open && !_blocked() && !WheelUp && !XR.XrSession.Active && !Typing && !TripRunning
             && _screens.Shown != PhoneScreens.Page.Travel && (Input.IsActionPressed("ui_cancel") || Input.IsActionPressed(PlayerInput.Menu));
         _backHeld = held ? _backHeld + dt : 0f;
         if (_backHeld < StowHoldSeconds) return;
@@ -675,6 +678,10 @@ public partial class PhoneController : Node
             : Platform.IsTouch ? "tap  open     swipe  choose     swipe down, or tap outside  put away"
             : InputHints.Pad ? "D-pad ↑ open     ← →  choose     A  select     B  put away     ·     L stick  walk     R stick  look"
                 : "Y  open     ← →  choose     Enter  select     1-6  run     Y  or  ↓  put away     ·     WASD  walk     mouse  look"
+            // turned to the face the glass with its own line is out of sight (#2342)
+            : CameraApp && _selfie && !XR.XrSession.Active ? Platform.IsTouch ? "tap the cover  shoot     More  emotes"
+            : InputHints.Pad ? "RT  shoot     Y  turn back     hold D-pad ↑  emotes     B  back"
+                : "Click, Enter  shoot     F  turn back     hold B  emotes     Esc  back"
             : "";
         _hint.Visible = text.Length > 0 && !_blocked();
         if (text != _hintShown) _hint.Text = _hintShown = text;
@@ -799,7 +806,7 @@ public partial class PhoneController : Node
             var aim = GhostAim;
             var (yaw, pitch) = old != null ? Adventure.Rewards.RewardPhotos.Aim(_screens.Lens, p.Origin) : default;
             bool match = old != null && aim is { Match: true };
-            var image = await Items.PhotoCapture.Render(this, match ? Straight(old!, p) : _screens.Lens, match ? CoverFov(old!) : fov, snowless: match);
+            var image = await Items.PhotoCapture.Render(this, match ? Straight(old!, p) : _screens.Lens, match ? CoverFov(old!) : fov, follow: !match, snowless: match);
             // what the screen showed, no more: the lens's frame cropped to the viewfinder's shape (the tall
             // cover for a selfie, the inner screen otherwise), the same height of view
             var finder = _screens.Finder.Size;
@@ -1254,7 +1261,7 @@ public partial class PhoneController : Node
             }
             return;
         }
-        if (_blocked()) return;   // a page over the phone (Activities menu) takes its own keys
+        if (_blocked() || WheelUp) return;   // a page over the phone (Activities menu) takes its own keys, the emote wheel and the quick menu too
         if (Ui.SidePicker.AnyOpen && _stage is Stage.Folded or Stage.Drawing) return;   // a list open in the world (#2342) is stepped with the same arrows and D-pad as a folded phone (#1825)
         if (XR.XrSession.Active)
         {
@@ -1759,6 +1766,8 @@ public partial class PhoneController : Node
     /// </summary>
     private void CameraInput(InputEvent e)
     {
+        // the emote wheel and the quick menu open over the camera with their own keys (#2342), which do nothing in it
+        if (e.IsAction(PlayerInput.EmoteWheel) || e.IsAction(PlayerInput.QuickMenu)) return;
         GetViewport().SetInputAsHandled();
         if (e is InputEventMouseMotion motion)
         {

@@ -178,7 +178,8 @@ public partial class Handshake : Node
     /// 121 (#2342, round 4): Furcon's bar and DJ (TellBar, TellSong, AskSongRpc, SongTapsRpc, TellAudition, TellDj, TellRequests), the admin's events page (AskEventRpc,
     /// AskBoardRpc, TellEventReply, TellEventBoard); an inner door's SetInnerDoor to every peer, the open ones to who joins; ConRules 10 (the stage turned right, a leaf in
     /// every doorway of the hotel) on both sides.
-    public const int Protocol = 121;
+    /// 122 (#2342, round 5): Furcon's TellPhones (who has the DJ's headphones on: a change to everyone, and to who joins).
+    public const int Protocol = 122;
 
     /// <summary>How long either side waits for the other's half of the check.</summary>
     public const double WaitSeconds = 10;

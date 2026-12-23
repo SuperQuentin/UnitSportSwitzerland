@@ -155,7 +155,8 @@ tc_server() {
 tc_client() {
   local timeout_s=$(( $1 + _tc_earth_slack )) log=$2 headless=--headless
   shift 2
-  [ "${1:-}" = --windowed ] && { headless=; shift; }
+  # TC_WINDOW: engine arguments of a windowed client (--position off the screen, --resolution)
+  [ "${1:-}" = --windowed ] && { headless=${TC_WINDOW:-}; shift; }
   [ -n "${WINDOWED:-}" ] && headless=
   _tc_register "$log" "$@"
   _tc_ports "$@"; set -- ${_tc_args[@]+"${_tc_args[@]}"}

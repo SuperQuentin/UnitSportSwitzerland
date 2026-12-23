@@ -74,6 +74,13 @@ public partial class RadioSpeaker : AudioStreamPlayer3D, IMusicSpeaker
     public float? Unit { get; init; }
     private float _rangeFor = float.NaN;
 
+    /// <summary>
+    /// How far this machine's ears are under headphones, 0..1 (#2342, the DJ's): the speaker plays on where it was, quieter and dull, as from outside the cushions. For this
+    /// player only, nothing of it is anyone else's; whoever sets it eases it.
+    /// </summary>
+    public float Under { get; set; }
+    private bool _wasUnder;
+
     /// <summary>The path the sound takes to this machine's ear: "open", "wall", "door", "walls". For the probes.</summary>
     public string HeardThrough => _hearing.Path;
 
@@ -114,6 +121,7 @@ public partial class RadioSpeaker : AudioStreamPlayer3D, IMusicSpeaker
         // another radio louder at the ears: this one plays under it (#813)
         DuckDb = RadioFocus.Step(DuckDb, MusicFocus.Full(this), (float)delta);
         VolumeDb = SourceDb + DuckDb;
+        if (Under > 0f || _wasUnder) Muffle();
         if (Volume != _rangeFor) { _rangeFor = Volume; MaxDistance = Reach ?? RadioLoudness.Radius(Volume); }
         _sinceSeek += delta;
         double want = WantedPosition;
@@ -147,6 +155,23 @@ public partial class RadioSpeaker : AudioStreamPlayer3D, IMusicSpeaker
             _sinceSeek = 0;
         }
     }
+
+    /// <summary>
+    /// The engine dulls a source only as far as distance weakens it, and here one stands within the full-volume zone: the zone shrinks to a little short of the ears, and the
+    /// filter behind it cuts deep and low (<see cref="Hearing"/> has set this frame's open cutoff).
+    /// </summary>
+    private void Muffle()
+    {
+        float unit = Unit ?? 3f, under = Mathf.Clamp(Under, 0f, 1f);
+        float near = Mathf.Min(unit, 0.7f * Mathf.Max(1f, GlobalPosition.DistanceTo(Ears.Of(this) ?? GlobalPosition)));
+        UnitSize = Mathf.Lerp(unit, near, under);
+        AttenuationFilterDb = Mathf.Lerp(ClearFilterDb, -60f, under);
+        AttenuationFilterCutoffHz *= Mathf.Pow(600f / Mathf.Max(600f, AttenuationFilterCutoffHz), under);
+        _wasUnder = under > 0f;
+    }
+
+    /// <summary>The engine's own depth of the distance filter, dB.</summary>
+    private const float ClearFilterDb = -24f;
 
     private void Silence()
     {

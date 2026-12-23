@@ -356,6 +356,15 @@ public static class PatronPoser
         foreach (var k in UpperBody) j[(int)k] = pivot + turn * (j[(int)k] - pivot);
     }
 
+    /// <summary>The upper body turned over the hips by <paramref name="angle"/> (rad, positive to the figure's left); the feet stay, the arms are set after.</summary>
+    internal static void Twist(Vector3[] j, float angle)
+    {
+        if (angle == 0) return;
+        var pivot = j[(int)J.Hip];
+        var turn = new Basis(Vector3.Up, angle);
+        foreach (var k in UpperBody) j[(int)k] = pivot + turn * (j[(int)k] - pivot);
+    }
+
     private static readonly J[] UpperBody =
     {
         J.HeadTop, J.HeadBase, J.Neck, J.Chest, J.Waist, J.ShoulderL, J.ElbowL, J.WristL, J.ShoulderR, J.ElbowR, J.WristR,

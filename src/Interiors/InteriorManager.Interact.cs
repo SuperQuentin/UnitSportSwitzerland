@@ -54,6 +54,24 @@ public partial class InteriorManager
             ?? p.FighterInteraction() ?? p.LightDeskInteraction() ?? p.SeatInteraction();
     }
 
+    /// <summary>Whether the prompt names something E would act on, as of its last look: a dance is offered only where nothing else is.</summary>
+    public bool Offers { get; private set; }
+
+    /// <summary>Whether <paramref name="p"/>, in the local player's building, is in a room with a dance floor: the convention's ballroom (#2342), a club.</summary>
+    public bool OnDanceFloor(FootPlayer p)
+    {
+        if (!p.Indoors || _current is not { } l || CurrentNode is not { } node) return false;
+        var at = node.ToLocal(p.GlobalPosition);
+        int f = FloorAt(l, at.Y);
+        if (f < 0 || f >= l.Floors.Count) return false;
+        int r = InteriorNav.RoomAt(l.Floors[f], new Vector2(at.X, at.Z));
+        if (r < 0) return false;
+        var room = l.Floors[f].Rooms[r];
+        foreach (var piece in l.Furniture)
+            if (piece.Type == FurnitureType.DanceFloor && piece.Floor == f && room.Holds(piece.X, piece.Z)) return true;
+        return false;
+    }
+
     // ---- what E acts on, one list for the prompt and for E (#2342 notes 5, 6) -------------------------------
 
     /// <summary>A thing E acts on: its prompt (null when there is none in reach) and E on it (false when it did nothing).</summary>

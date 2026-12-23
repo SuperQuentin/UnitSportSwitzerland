@@ -58,11 +58,19 @@ public static class LodScale
     /// <summary>The horizontal half angle of the view cone, margin included, degrees.</summary>
     public static float ConeHalfDeg { get; private set; } = 180f;
 
+    /// <summary>
+    /// The camera while it is close up on a thing in the hands (the open phone over the shoulder, 32 degrees, #2342): its narrow view is no
+    /// zoom onto the world, whose tiles would be rebuilt as the phone opens and again as it folds. Said again every frame.
+    /// </summary>
+    public static Camera3D? CloseUp { get; set; }
+
     /// <summary>From the camera that draws the frame. Main thread, before drawing.</summary>
     internal static void Update(Camera3D cam)
     {
         float value = 1f;
-        if (Enabled && cam.Projection != Camera3D.ProjectionType.Orthogonal && !XR.XrSession.Active)
+        bool closeUp = cam == CloseUp;
+        CloseUp = null;
+        if (Enabled && !closeUp && cam.Projection != Camera3D.ProjectionType.Orthogonal && !XR.XrSession.Active)
         {
             // below 1° (the telescope, #1440) the camera is a frustum of the same angle
             float fov = Core.CameraLens.FovOf(cam);

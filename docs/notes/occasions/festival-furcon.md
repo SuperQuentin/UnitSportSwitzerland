@@ -199,6 +199,11 @@ The hotel and hostel plans, the lounges' fans and suit heat, the dining hall's m
   says so and slides a glass over; refused, he shakes his head and says why. `TellBar(peer, kind, line)` tells everyone a drink served (so guests see it) and the asker alone a refusal;
   the owner reads its wait from it (`MyDrinkWait`). `FurconService.AskDrink` is an `AnyPeer` RPC and the answer a `TellText`. Both `TellHeat`, `TellMeal`, `TellText` and `AskDrinkRpc`
   came with the programme's protocol (119).
+- **Hosts keep their place** (playtest of 23 Dec 2026, "the dj is comming closer but drift away from the platine"): `AsideOf`, the barman's step aside of a guest, had no lower bound and
+  moved the DJ too, so a guest to his left drew him out of his booth, his hands on nothing. The barman's step is now held within `Span`; the DJ's feet never move, and he looks at a guest with
+  his head (`SkinnedFigure.SetGaze`) and a little shoulder (`PatronPoser.Twist`). The booth's platters were 0.7 m from his shoulder, his arm 0.5 m long: they and he are
+  nearer now, he bends a little, and each hand is laid on `InteriorNode.PlatterAt`, which the mesh draws from as well. `KeepsTheirPlace` in `--furconbar` and `--furconsongs` holds
+  both to it at every `Turns`, guests near and far on both sides.
 - **Checks**: `--furconinside --systems ui` (boxes, an L, a courtyard and bent outlines: rooms, widths, den spacing, seats, stage, spots, fans, dorms, validator, mesh; SVG plans in `test_output/furconinside/`;
   `--real --chunks <tiles> [--plans name]`: the two real buildings, their wings, doors and storeys, one SVG a floor in `test_output/furcon/interiors/`),
   `--furconcheck` (the insides section: places, heat, fan, stamp, meal, bar on synthetic plans through `FurconInteriors.Override`), `tools/furconnetcheck.sh`
@@ -494,21 +499,36 @@ The `furcon-real-*` scenarios start on the station square (`FurconPlaces.SquareO
 - **Ask**: at a dance party (never while the contest or the puppet show is on: no prompt then) E at the booth opens the songs in `Ui/SidePicker`, E on one asks. The list is the
   shared CD library as every radio has it, less what is under 49 s (`FurconService.Askable`), "on now" and "waiting" marked; a player's own CDs are not in it.
 - **Play for it** (`FurconDj`, `SongAudition`): about ten seconds at the song's tempo, four counts in, then a paw on each beat with gaps, coming round on a record to the needle; Use or
-  jump on each. The song asked for is on "headphones" (a `RadioSpeaker` on the player, from a bar about a third in), the room's speaker turned down for that player only.
+  jump on each. The song asked for is in the DJ's headphones (below), from a bar about a third in.
   Windows and points are the Guggenmusik's (`GuggenRules`), 55 % is enough. Esc / B or walking off is a no.
 - **The server decides** (`FurconService.Songs.cs`, `SongRules`, pure): in the ballroom before the booth, a party on, no contest or show, the CD known and not on or waiting, one audition and
   one waiting song a player, three asked songs waiting at most, 45 s after a no and 180 s after a yes. It draws the seed, keeps the start, grades the taps itself, and refuses what no hand
   played: sent before the song could be through or long after, out of order, two within 50 ms, every paw off by the same millisecond. A program that jitters its taps still passes.
   Good enough but overtaken (the contest opened meanwhile) costs no wait.
+- **The DJ's headphones** (playtest of 23 Dec 2026: "i didn't understood why it put the music fully instead may be you should maybe make im visually giving me his headphone"): he wears a pair
+  (`FurconPhones`), and while someone plays for a song they have it on: lifted off his head, held out over the decks, over to theirs in `SongRules.Handover` (1 s, "Here, take my headphones. Tap
+  along!"), and back the same way at the end, on giving up, walking off, a knock-down or a lost line. In first person and VR they come at one's face and are then drawn where one's own head is
+  (mirrors, others), out of the eye's way.
+  - **One pair, one wearer**: `FurconService.PhonesWearer` is whoever's audition runs (a bot's id is negative), told by `TellPhones(peer)` on a change and to a peer that loads later (protocol 122).
+    Another player is told to wait ("Someone has my headphones on. You're next!", no wait added); a visitor gets them from a bot, whose audition just ends. `TakeBack`, once a second and at each
+    ask, ends an audition whose player is gone, down, off the booth or 15 s late, at the price of giving up.
+  - **The beat does not move**: the first count comes after the handover and the song in the headphones starts as much earlier, so taps are still seconds from the first count. The answer reaches the
+    server a second later than before, inside `Late`; what is sent before the song could be through is refused as ever.
+  - **It sounds like headphones**: only this player hears it, at a radio's middling level with no distance law (`Loud`; before, a 60 m full-volume zone at the ear clamped it to the loudest there
+    is). The room's own song plays on, untouched, `RadioSpeaker.Under` them: about 20 dB down and cut at 600 Hz. The engine's distance filter does nothing within the full-volume zone, so
+    `Muffle` shrinks the zone to just short of the ears. Both ease over 0.45 s, on and off. The panel says "In the DJ's headphones: only you hear it".
+  - **They fit any head** (`Avatar/HeadsetFit`): measured once a look on its mesh at rest: the cups over the ears or a suit's cheeks, the band as high as what stands in its plane, leaned back until
+    nothing tall is in the way, so before it are a suit's ears and over it a hat's brim. Two meshes in three nodes, placed and scaled, never rebuilt; in the viewer under Furcon, "Headphones" and
+    "Headphones worn".
 - **An admin at the music** (the events page, below): while it is stopped the DJ takes no song ("The music is off for now. Ask me when it's back!") and no bot goes to ask
   (`ErrandContext.MusicOff`); a song on that is skipped or stopped leaves the asked list at once (`SongStep`), so whoever asked may ask again. Those still waiting keep their turn.
 - **Heard by all**: a yes goes to `QueueSong` (above, "The stage"): it plays from its beginning when the song on ends. `TellRequests(cds, names)` tells every peer, and one that loads later, whose
   songs are on or waiting; the room reads "Now playing ..., asked for by ..." and the DJ (`FurconHost.Dj`, a raccoon who nods to the beat) says whose it is.
-- **RPCs**: `AskSongRpc(cd)`, `SongTapsRpc(taps)` (any peer), `TellAudition(cd, seed)`, `TellDj(peer, yes, line, wait)` (a yes to all, a no to the asker), `TellRequests`.
-- **Bots**: the errand `BotErrandKind.Song` (about one in thirty at a party) goes through `ServeSongAsk` / `ServeSongTaps`; one bot in 15 minutes, only while nobody's asked song waits and nobody plays.
+- **RPCs**: `AskSongRpc(cd)`, `SongTapsRpc(taps)` (any peer), `TellAudition(cd, seed)`, `TellDj(peer, yes, line, wait)` (a yes to all, a no to the asker), `TellRequests`, `TellPhones(peer)`.
+- **Bots**: the errand `BotErrandKind.Song` (about one in thirty at a party) goes through `ServeSongAsk` / `ServeSongTaps`; one bot in 15 minutes, only while nobody's asked song waits and nobody plays. It has the headphones on meanwhile, as a visitor.
 - **Use** of the held item is held back by `FootPlayer.GameBusy` (`HandsTaken`), not by `ItemController.ActivePlayer` returning null: that falls back to the camera's own player, so a "takes Use" game still used the item.
 - **Checks**: `FurconSongTests` (tier 0), `--furconsongs` (real input; windowed it keeps pictures), `tools/furconhostnetcheck.sh` scene `dj` (forged and rushed answers refused; B, and C who joins late,
-  have the song in the speaker at the shared clock's second).
+  have the song in the speaker at the shared clock's second; B sees the headphones on A and not on the DJ, C comes in while B has them on and sees that).
 
 ## The events page (playtest of 22 Dec 2026, note 3: "you should add a dashboard as an admin to manage events")
 
@@ -533,3 +553,13 @@ The `furcon-real-*` scenarios start on the station square (`FurconPlaces.SquareO
 - **Enter in menus**: Godot leaves a button's Enter unhandled, so the chat opened behind the pause menu and took the focus before the release. `ChatUi` ignores it while a menu is up.
 - Checks: `FurconOverridesTests`; `--furcondashboard` (quick: every button by focus and Enter; `--dashshot <name>` windowed for pictures in `test_output/dashboard`);
   `tools/furcondashboardnetcheck.sh` (net: a plain client's forged requests refused, what the admin does seen by it, rights taken away); `--furconbots` (the crowd comes and goes).
+
+## Dancing yourself (playtest of 23 Dec 2026, note 3: "i can't dance when music is playing")
+
+- **What was wrong**: indoors E danced only to the chess type beat (the church's rule), so the hint was there with one song and gone with the next, and `DanceAllowed` ended the dance.
+- **The rule** (`FootPlayer.DanceMusic.cs`, one for the prompt, E and `DanceAllowed`): outdoors any music heard; indoors any music in a room with a dance floor
+  (`InteriorManager.OnDanceFloor`: a `FurnitureType.DanceFloor` on that storey in the room the feet are in: the ballroom, a club), the chess type beat alone in every other room.
+  A door, the DJ, the stage or a seat in reach keeps E (`InteriorManager.Offers`). An item in the hand is no matter, as outdoors.
+- **Between two songs** the beat is gone for up to a second (the server says the next one once a second): the dance eases out of its last step and into the new song, `DanceId` stays.
+- The DJ's headphones (`FurconDj.Phones`) are no `RadioManager` music: an audition neither starts nor feeds a dance.
+- Check: `--furcondance` (quick). `--furcondance speed`, windowed: what singing and the phone cost a frame.

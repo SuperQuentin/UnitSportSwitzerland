@@ -241,7 +241,7 @@ public static partial class HumanMeshBuilder
         // a skirt with no measured wind still feels the stride's own (#251)
         if (wind == Vector3.Zero && speed > 0.05f && f.Skin is { Flutters: true }) wind = new Vector3(0, 0, -speed);
         // a held hand (#1266) over the item's arms; VR hands over both
-        PoseRig(f, ApplyPoint(ApplyVr(ApplyHold(ApplyArms(GaitWithDance(speed, phase, dance), arm, armBlend, breath), hold), vr), point), wind, speed, phase);
+        PoseRig(f, ApplyPoint(ApplyVr(ApplyHold(ArmsOver(speed, phase, dance, arm, armBlend, breath), hold), vr), point), wind, speed, phase);
     }
 
     /// <summary>

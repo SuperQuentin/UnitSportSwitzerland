@@ -38,3 +38,6 @@
   heard through an interior's front door (`BuildingSounds`) eases in and out rather than Play/Stop.
 - **Settings › Audio › Sound occlusion** (`GameSettings.SoundOcclusion`, default on, #1281): off, `Hearing.Step` casts no
   occlusion rays and every source in the ears' space is heard as in the open (doors and closed cars still apply).
+- **Trap: a cutoff alone does nothing within a speaker's full-volume zone.** The engine's distance filter is as deep as the
+  distance weakens the source; nearer than `UnitSize` it is open whatever the cutoff. `RadioSpeaker.Under` (headphones over
+  this machine's ears, #2342) shrinks the zone to short of the ears for that.

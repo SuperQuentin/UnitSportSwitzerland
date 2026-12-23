@@ -238,6 +238,7 @@ public partial class FootPlayer
         // folded or open on desktop and pad the gameplay camera is not touched (#1825): only the camera app, the selfie and
         // the travel curtain (and the touch screen) move it
         float shoulder = PhoneShoulder;
+        if (shoulder > 0f) Styles.LodScale.CloseUp = _camera;
         if (shoulder > 0f && _phoneModel is { Visible: true } && !XR.XrSession.Active && cover <= 0f && camApp <= 0f)
         {
             // open in third person (#1825): the camera is main's over the shoulder, high and close onto the phone (PhoneShoulderView, 32 degrees), eased in

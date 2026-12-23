@@ -279,10 +279,13 @@ public static partial class InteriorMeshBuilder
                 for (int i = 0; i < 5; i++)
                     B(-w + 0.1f, 0.2f + i * 0.17f, d - sink, w - 0.1f, 0.26f + i * 0.17f, d + sink,
                         Lit(0.30f + 0.6f * Hash(p, 30 + i), 0.20f, 0.90f - 0.5f * Hash(p, 31 + i)));
-                foreach (float dx in new[] { -0.75f, 0.75f })
+                // each platter where the DJ's hand lies on it (#2342)
+                foreach (float side in new[] { -1f, 1f })
                 {
-                    B(dx - 0.25f, 1.1f - sink, d - 0.6f, dx + 0.25f, 1.15f, d - 0.15f, C(0.30f, 0.30f, 0.32f));
-                    B(dx - 0.17f, 1.15f - sink, d - 0.55f, dx + 0.17f, 1.15f + sink, d - 0.21f, Lit(0.20f, 0.85f, 0.95f));
+                    var o = InteriorNode.PlatterAt(p, side);
+                    float r = InteriorNode.PlatterHalf;
+                    B(o.X - 0.25f, 1.1f - sink, o.Z - 0.225f, o.X + 0.25f, o.Y, o.Z + 0.225f, C(0.30f, 0.30f, 0.32f));
+                    B(o.X - r, o.Y - sink, o.Z - r, o.X + r, o.Y + sink, o.Z + r, Lit(0.20f, 0.85f, 0.95f));
                 }
                 B(-0.25f, 1.1f - sink, d - 0.6f, 0.25f, 1.17f, d - 0.15f, C(0.18f, 0.18f, 0.20f));
                 B(-0.2f, 1.17f - sink, d - 0.5f, 0.2f, 1.17f + sink, d - 0.25f, Lit(0.98f, 0.30f, 0.70f));
