@@ -2243,7 +2243,7 @@ Real tiles on `X:`, in the hotel, Thursday 22:00, `--furconbotcount 30`:
 - [ ] With a list open at the bar or the DJ (keyboard arrows, pad D-pad, VR stick): the list moves, the folded phone in the hand does not, and with the list shut the phone takes them again
 - [ ] VR, at a shooting range lane: the stick still works the lane, and a list opened elsewhere takes it only while it is open
 - [ ] The bar's and the ballroom's doors shut, E on them -> the door, never the barman's or the DJ's list behind it; open, the list
-- [ ] The ballroom on a party night looks bright: the dimming film (`PartyVeil`) stands 3 cm inside the room and the walls 6 cm, so the walls hide it. Decide whether the room should be dim
+- [ ] The ballroom on a party night is dim now, walls too (the film stood behind them): is it as dark as you want? Windows, exit signs, the stage and the corridor through an open door keep their light
 
 ## Furcon events page (#2342, branch `feat/2342-dashboard`)
 

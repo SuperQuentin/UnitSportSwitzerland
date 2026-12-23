@@ -117,6 +117,73 @@ public partial class FurconStageProbe : ChatProbe
         return true;
     }
 
+    /// <summary>
+    /// What is wrong with the party's dimming film against the room as it is drawn, or null: looked at straight on every 0.4 m of every wall (and the floor and ceiling
+    /// along the room's middle line), its front must be before the drawn wall, by 8 mm at least (nearer they flicker), and nowhere before a doorway or a window. Its walls
+    /// stood 3 cm inside the room's lines and the drawn ones 6: they hid it and the room stayed bright (22 Dec 2026).
+    /// </summary>
+    private static string? FilmWrong(FurconStage stage, InteriorLayout plan, out int looks)
+    {
+        looks = 0;
+        var (_, f, room) = ConPlaces.StageOf(plan)!.Value;
+        if (stage.Veil.MaterialOverride is not StandardMaterial3D { CullMode: BaseMaterial3D.CullModeEnum.Back, RenderPriority: < -1 }) return "the film is not drawn from inside only and before the labels";
+        var film = stage.Veil.Mesh.GetFaces().Select(v => stage.Veil.Transform * v).ToArray();
+        var drawn = InteriorMeshBuilder.Build(plan).Vertices;
+        float y0 = plan.FloorY(f), clear = plan.ClearOf(room);
+        // the faces met along a ray within reach, nearest first: only their fronts (wound clockwise as seen), or both sides, as the rooms are drawn
+        static List<float> Fronts(Vector3[] tris, Vector3 from, Vector3 dir, float reach, bool bothSides = false)
+        {
+            var hits = new List<float>();
+            for (int i = 0; i + 2 < tris.Length; i += 3)
+            {
+                Vector3 a = tris[i], b = tris[i + 1], c = tris[i + 2];
+                if (!bothSides && (b - a).Cross(c - a).Dot(dir) <= 0) continue;
+                var hit = Geometry3D.RayIntersectsTriangle(from, dir, a, b, c);
+                if (hit.VariantType == Variant.Type.Vector3 && (hit.AsVector3() - from).Dot(dir) is var d && d <= reach && !hits.Any(x => Math.Abs(x - d) < 1e-4f)) hits.Add(d);
+            }
+            hits.Sort();
+            return hits;
+        }
+        string? Look(Vector3 from, Vector3 dir, float reach, bool open)
+        {
+            var veil = Fronts(film, from, dir, reach);
+            string at = FormattableString.Invariant($"{from.X:F1}, {from.Y - y0:F1} up, {from.Z:F1}");
+            if (open) return veil.Count == 0 ? null : $"the film hides an opening at {at}";
+            var wall = Fronts(drawn, from, dir, reach, bothSides: true);
+            if (wall.Count == 0) return $"no wall drawn at {at}";
+            if (veil.Count != 1) return $"{veil.Count} films before the wall at {at}";
+            return veil[0] < wall[^1] - 0.008f ? null : FormattableString.Invariant($"the film is {(veil[0] - wall[^1]) * 1000:F0} mm behind the wall at {at}");
+        }
+        var corners = room.Corners();
+        const float back = 0.2f;   // from this far inside the room's line out to the line itself: the wall drawn is the last front met
+        for (int k = 0; k < corners.Length; k++)
+        {
+            Vector2 p0 = corners[k], p1 = corners[(k + 1) % corners.Length];
+            var dir = (p1 - p0).Normalized();
+            var outward = new Vector2(dir.Y, -dir.X);
+            var cuts = room.Openings.Select(o => (O: o, room.WallFrame(o).At)).Where(x => RoomShapes.SegmentDistance(p0, p1, x.At) < 0.03f).ToList();
+            for (float u = 0.25f; u < p0.DistanceTo(p1) - 0.2f; u += 0.4f)
+                for (float y = 0.15f; y < clear - 0.1f; y += 0.4f)
+                {
+                    // how far inside an opening the look goes (negative beside it); on its very edge neither answer is asked for
+                    float Within(OpeningPlan o, Vector2 at) => Math.Min(o.Width / 2 - Math.Abs((at - p0).Dot(dir) - u), Math.Min(y - o.Bottom, o.Top - y));
+                    float inside = cuts.Count == 0 ? -1 : cuts.Max(x => Within(x.O, x.At));
+                    if (Math.Abs(inside) < 0.03f) continue;
+                    var eye = p0 + dir * u - outward * back;
+                    looks++;
+                    if (Look(new Vector3(eye.X, y0 + y, eye.Y), new Vector3(outward.X, 0, outward.Y), back, inside > 0) is { } wrong) return wrong;
+                }
+        }
+        for (float t = 0.05f; t < 1; t += 0.05f)
+            foreach (float up in new[] { -1f, 1f })
+            {
+                looks++;
+                var from = new Vector3(Mathf.Lerp(room.X0, room.X1, t), up < 0 ? y0 + 0.1f : y0 + clear - 0.1f, (room.Z0 + room.Z1) / 2 + 0.013f);
+                if (Fronts(film, from, new Vector3(0, up, 0), 0.1f).Count != 1) return FormattableString.Invariant($"no film on the {(up < 0 ? "floor" : "ceiling")} at {from.X:F1}, {from.Z:F1}");
+            }
+        return null;
+    }
+
     /// <summary><c>--plightcost</c>: the GPU's time for a frame with the four beams' lights on and off, in turns (medians: another program may have the card too).</summary>
     private async Task LightCost(FurconStage stage)
     {
@@ -348,6 +415,8 @@ public partial class FurconStageProbe : ChatProbe
             int looks = 0;
             for (double from = _fake; _fake < from + 60 && leak == null; Warp(0.27)) { rig._Process(0.02); leak = rig.Leaks(); looks++; }
             Expect(leak == null && rig.LightsOn, $"each beam, its light and its pool are one and in the ballroom, {looks} looks (stage turned {rig.Geo.Turns}): {leak ?? "none out"}");
+            string? film = FilmWrong(rig, plan, out int filmLooks);
+            Expect(film == null && rig.Veil.IsVisibleInTree(), $"the party's film dims every wall, the floor and the ceiling, and no doorway or window, {filmLooks} looks (stage turned {rig.Geo.Turns}): {film ?? "none missed"}");
             holder.Free();
         }
         FurconStage.Restore(stage);
@@ -374,7 +443,7 @@ public partial class FurconStageProbe : ChatProbe
         svc.Hour = () => 12;
         svc.Tick();
         svc.InsideStep(1);
-        Expect(await Until(() => !stage.LightsOn && !stage.MusicOn, 5), "after the party: dark and silent again");
+        Expect(await Until(() => !stage.LightsOn && !stage.MusicOn, 5) && !stage.Veil.Visible, "after the party: dark and silent again, the film gone");
 
         // ---- the end party's fireworks -----------------------------------------------------------------------------
         om.OverrideDate(new DateOnly(2027, 10, 31));
@@ -393,6 +462,27 @@ public partial class FurconStageProbe : ChatProbe
 
     // ---- the pictures ------------------------------------------------------------------------------------------
 
+    /// <summary>
+    /// The party's other eyes (<c>--pfrom</c>), every room door open: <c>corridor</c> 2.5 m outside the ballroom's first doorway looking in, <c>doorway</c> 4 m before
+    /// it inside looking out, <c>exit</c> the same from nearer and higher, <c>window</c> 4 m before the first window.
+    /// </summary>
+    private void LookFrom(string from, Node3D built)
+    {
+        RoomSight.ShowAll = true;
+        foreach (var leaf in built.FindChildren("*", "Node3D", true, false).OfType<DoorLeaf>()) leaf.SetSwing(1f);
+        var r = _hotel.Floors[_floor].Rooms[_roomIdx];
+        var o = r.Openings.FirstOrDefault(o => from == "window" ? o.Kind == OpeningKind.Window : o.Kind is OpeningKind.Door or OpeningKind.Arch && o.Other >= 0);
+        if (o == null) { Fail($"the ballroom has no {from}"); return; }
+        var (w, outward, _) = r.WallFrame(o);
+        float back = from == "corridor" ? 2.5f : from == "exit" ? -2.5f : -4f, look = from == "exit" ? 2.6f : 1.5f;
+        var eye = (X: w.X + outward.X * back, Z: w.Y + outward.Y * back);
+        var at = (X: w.X - outward.X * back, Z: w.Y - outward.Y * back);
+        StandAt(eye);
+        var d = new Vector3(at.X - eye.X, look - 1.7f, at.Z - eye.Z);
+        Me!.LookYaw = Mathf.Atan2(-d.X, -d.Z);
+        Me.LookPitch = Mathf.Atan2(d.Y, new Vector2(d.X, d.Z).Length());
+    }
+
     private async Task Photo()
     {
         if (!await Until(() => FurconService.Instance is { } s && s.Running != null, 60)) { Fail("no convention"); return; }
@@ -410,6 +500,9 @@ public partial class FurconStageProbe : ChatProbe
         var room = InteriorNode.Create(_hotel, InteriorMeshBuilder.Build(_hotel), Styles.StyleKit.Material(Styles.MaterialRole.Interior), Transform3D.Identity);
         foreach (var body in room.FindChildren("*", "CollisionObject3D", true, false).OfType<CollisionObject3D>()) { body.CollisionLayer = 0; body.CollisionMask = 0; }
         _holder.AddChild(room);
+        // the built room brings a stage of its own: one is enough (two films dimmed the picture twice)
+        foreach (var second in room.FindChildren("*", "Node3D", true, false).OfType<FurconStage>().ToList()) second.Free();
+        FurconStage.Restore(stage!);
         _holder.AddChild(new OmniLight3D { Position = new Vector3(_geo.X, _hotel.FloorY(_floor) + 3f, _geo.Z), OmniRange = 14, LightEnergy = 1.6f, ShadowEnabled = false });
         if (scene == "show")
         {
@@ -441,6 +534,7 @@ public partial class FurconStageProbe : ChatProbe
             me.LookYaw = Mathf.Atan2(-d.X, -d.Z);
             me.LookPitch = Mathf.Atan2(d.Y, new Vector2(d.X, d.Z).Length()) - 0.12f;
             _fake = 5000 + CmdDouble("--pt", 0);
+            if (CmdArgs.Value("--pfrom") is { } from) LookFrom(from, room);
         }
         else
         {

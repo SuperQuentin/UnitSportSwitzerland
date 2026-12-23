@@ -108,6 +108,9 @@ public partial class FurconStage : Node3D
         return null;
     }
 
+    /// <summary>The dimming film (checks): shown while the rig is on.</summary>
+    public MeshInstance3D Veil => _veil;
+
     /// <summary>The ballroom's speaker (checks): where the music comes from, null before the first frame.</summary>
     public RadioSpeaker? Speaker => _speaker;
 
@@ -200,12 +203,11 @@ public partial class FurconStage : Node3D
             _heads.Add((pivot, beam, mat, light, PartyRules.Patch(_geo.ToLocal(LitFloor()), xs[i], _geo.Depth / 2 - 0.3f, LampHeight)));
         }
 
-        // the ceiling's bunting and truss, and the dimming film a party draws (the room less 3 cm each side: no face shares the walls')
+        // the ceiling's bunting and truss, and the dimming film a party draws
         float ceiling = _layout.FloorY(_floor) + _layout.ClearOf(_room);
         var mid = new Vector3((_room.X0 + _room.X1) / 2, ceiling, (_room.Z0 + _room.Z1) / 2);
         AddChild(FurconStageModels.Mount("Dressing", FurconStageModels.BallroomDressing(_room.X1 - _room.X0, _room.Z1 - _room.Z0), _roomMaterial, mid));
-        _veil = FurconStageModels.PartyVeil(new Vector3(_room.X1 - _room.X0 - 0.06f, ceiling - _layout.FloorY(_floor) - 0.06f, _room.Z1 - _room.Z0 - 0.06f));
-        _veil.Position = new Vector3(mid.X, _layout.FloorY(_floor) + (ceiling - _layout.FloorY(_floor)) / 2, mid.Z);
+        _veil = FurconStageModels.PartyVeil(_room, _layout.FloorY(_floor), ceiling);
         AddChild(_veil);
 
         // the mirror ball over the dance floor (the room's middle)

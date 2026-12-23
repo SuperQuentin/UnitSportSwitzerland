@@ -1,6 +1,7 @@
 using Godot;
 using UnitSport.Avatar;
 using UnitSport.Core;
+using UnitSport.Interiors;
 using UnitSport.Items;
 using static UnitSport.Occasions.PropColors;
 
@@ -427,17 +428,67 @@ public static class FurconStageModels
         return n;
     }
 
-    /// <summary>The party veil: the inside faces of a box (the room's size), a dark blue unlit film drawn after the room and before the beams (priority 1, the beams 2), so the room dims and the lights read.</summary>
-    public static MeshInstance3D PartyVeil(Vector3 size) => new()
+    /// <summary>How far before the walls as drawn (<see cref="InteriorGenerator.WallInset"/> inside the room's lines) the party film hangs: over the 8 mm at which two faces flicker, and behind an exit sign or a door leaf.</summary>
+    private const float VeilOff = 0.012f;
+
+    /// <summary>
+    /// The party veil: a dark blue unlit film just inside the room's walls, floor and ceiling, seen from the inside only, open at every doorway and window (what is through
+    /// them keeps its own light), so the room dims and the lights read. Drawn before every other see-through thing, the beams and the labels: it dims what is behind it, never them.
+    /// </summary>
+    public static MeshInstance3D PartyVeil(RoomPlan room, float floorY, float ceilingY)
     {
-        Name = "PartyVeil",
-        Mesh = new BoxMesh { Size = size },
-        MaterialOverride = new StandardMaterial3D
+        const float inset = InteriorGenerator.WallInset + VeilOff;
+        float y0 = floorY + 0.03f, y1 = ceilingY - 0.03f;
+        var corners = room.Corners();
+        var inner = RoomShapes.Inset(corners, inset);
+        var v = new List<Vector3>();
+        void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d) => v.AddRange([a, b, c, a, c, d]);
+        var tris = RoomShapes.Triangulate(inner);
+        for (int i = 0; i + 2 < tris.Count; i += 3)
         {
-            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, Transparency = BaseMaterial3D.TransparencyEnum.Alpha, CullMode = BaseMaterial3D.CullModeEnum.Front,
-            AlbedoColor = new Color(0.02f, 0.01f, 0.07f, 0.68f), RenderPriority = 1,
-        },
-        CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-        Visible = false,
-    };
+            Vector2 a = inner[tris[i]], b = inner[tris[i + 1]], c = inner[tris[i + 2]];
+            v.AddRange([new(a.X, y0, a.Y), new(b.X, y0, b.Y), new(c.X, y0, c.Y), new(a.X, y1, a.Y), new(c.X, y1, c.Y), new(b.X, y1, b.Y)]);
+        }
+        for (int k = 0; k < corners.Length; k++)
+        {
+            Vector2 p0 = corners[k], p1 = corners[(k + 1) % corners.Length];
+            if (p0.DistanceTo(p1) < 1e-3f) continue;
+            var dir = (p1 - p0).Normalized();
+            var face = p0 + new Vector2(-dir.Y, dir.X) * inset;
+            Vector3 P(float u, float y) => new(face.X + dir.X * u, y, face.Y + dir.Y * u);
+            void Panel(float u0, float u1, float ya, float yb)
+            {
+                if (u1 - u0 > 1e-3f && yb - ya > 1e-3f) Quad(P(u0, ya), P(u0, yb), P(u1, yb), P(u1, ya));   // clockwise from inside: its front
+            }
+            float from = (inner[k] - p0).Dot(dir), to = (inner[(k + 1) % corners.Length] - p0).Dot(dir);
+            var cuts = room.Openings.Select(o => (O: o, room.WallFrame(o).At)).Where(x => RoomShapes.SegmentDistance(p0, p1, x.At) < 0.03f)
+                .Select(x => (x.O, U: (x.At - p0).Dot(dir))).OrderBy(x => x.U);
+            foreach (var (o, u) in cuts)
+            {
+                float u0 = Math.Max(from, u - o.Width / 2), u1 = Math.Min(to, u + o.Width / 2);
+                Panel(from, u0, y0, y1);
+                Panel(u0, u1, y0, floorY + o.Bottom);
+                Panel(u0, u1, floorY + o.Top, y1);
+                from = Math.Max(from, u1);
+            }
+            Panel(from, to, y0, y1);
+        }
+        var arrays = new Godot.Collections.Array();
+        arrays.Resize((int)Mesh.ArrayType.Max);
+        arrays[(int)Mesh.ArrayType.Vertex] = v.ToArray();
+        var mesh = new ArrayMesh();
+        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+        return new MeshInstance3D
+        {
+            Name = "PartyVeil",
+            Mesh = mesh,
+            MaterialOverride = new StandardMaterial3D
+            {
+                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                AlbedoColor = new Color(0.02f, 0.01f, 0.07f, 0.68f), RenderPriority = -2,   // under a label's outline (-1)
+            },
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            Visible = false,
+        };
+    }
 }
