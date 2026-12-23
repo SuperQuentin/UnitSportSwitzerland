@@ -104,6 +104,7 @@ public partial class ConcertCamProbe
         if (sets.Contains("drop")) await DropSet(cams, eye);
         if (sets.Contains("clip")) await ClipSet(cams);
         if (sets.Contains("sight")) await SightSet(cams);
+        if (sets.Contains("random")) await RandomSet(cams);
         ConcertCameras.ProgramWanted--;
         Finish(null);
     }
@@ -263,6 +264,22 @@ public partial class ConcertCamProbe
         }
     }
 
+    /// <summary>The program as the director runs it at 16 moments of the song, one at random in each sixteenth of it.</summary>
+    private async Task RandomSet(ConcertCameras cams)
+    {
+        cams.Forced = null;
+        var rng = new Random(2597);
+        SeekBeat(0);
+        await Wait(3.0);
+        for (int i = 0; i < 16; i++)
+        {
+            await Until(Beats * (i + rng.NextDouble()) / 16.0);
+            var shot = cams.OnAirShot;
+            GD.Print($"[concertcam] moment {i:D2}: {CameraRig.Names[shot.Cam]} {shot.Kind} {cams.OnAirTechnique}");
+            await Save(cams.ProgramTexture, $"random_{i:D2}");
+        }
+    }
+
     /// <summary>The lead's head well inside the picture on air, hat and all, nobody across it and not a dot.</summary>
     private static bool HeadFramed(ConcertCameras cams) =>
         cams.Read(out var r) && !r.Covered && MathF.Abs(r.NdcX) < 0.6f && r.NdcY > -0.7f && r.NdcY + r.LeadSize * 2.5f < 0.95f && r.LeadSize > 0.05f;
@@ -378,7 +395,8 @@ public partial class ConcertCamProbe
                 for (int x = 0; x < 64; x++) luma += img.GetPixel(x, y).Luminance;
             luma /= 64 * 36;
             for (int i = 0; i < cams.Rigs.Count; i++)
-                if (cams.SeesOwnKit(i)) own.Add(i + 1);
+                if (cams.SeesOwnKit(i) && own.Add(i + 1))
+                    GD.Print($"[concertcam] camera {i + 1} sees itself at beat {Beat:F1}: on air {cams.OnAir == i}, fov {cams.Rigs[i].Fov:F1}, at {cams.Rigs[i].Position}, s {cams.Rigs[i].S:F2} boom {cams.Rigs[i].Boom:F2}, yaw {cams.Rigs[i].Yaw:F2} pitch {cams.Rigs[i].Pitch:F2}, lead at {cams.LeadAt}");
             if (_show.Desk.Section == ShowSection.Blackout) continue;
             samples++;
             if (luma >= NearlyBlack) continue;

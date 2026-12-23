@@ -163,6 +163,22 @@ public sealed class CameraRig
     public bool ArmInView(Vector3 lens, Vector3 at) =>
         Kind == RigKind.Jib && (A + new Vector3(0, 1.8f, 0) - lens).Normalized().Dot((at - lens).Normalized()) > MathF.Cos(Mathf.DegToRad(60f));
 
+    /// <summary>
+    /// A lead near its base is seen past the arm: the jib goes to the nearest swing from <paramref name="from"/> (where it is, so it stays on its side of
+    /// them) that keeps the arm out of the picture of <paramref name="seen"/>.
+    /// </summary>
+    private void ClearArm(Vector3 seen, float from)
+    {
+        if (!ArmInView(JibHead(), seen)) return;
+        float wanted = S, best = float.MaxValue, at = wanted;
+        for (int k = 0; k <= 40; k++)
+        {
+            S = -1f + k / 20f;
+            if (MathF.Abs(S - from) < best && !ArmInView(JibHead(), seen)) (best, at) = (MathF.Abs(S - from), S);
+        }
+        S = at;
+    }
+
     /// <summary>A jib's arm points along B (from its base) at swing 0.</summary>
     private Vector3 Turn(Vector3 d)
     {
@@ -229,17 +245,7 @@ public sealed class CameraRig
             Reach(subject + from * (1f - style.Push) + right * style.Slide + Vector3.Up * style.Height);
         }
         if (Carried is { } c) P = c;
-        // a lead near its base: the jib swings round to their side, or the arm it hangs from is in the picture
-        if (Kind == RigKind.Jib)
-        {
-            var seen = ShotBlend > 0f && ShotView > 0f ? ShotAt : Target(t);
-            if (ArmInView(JibHead(), seen))
-            {
-                float keep = Boom;
-                Reach(seen);
-                Boom = keep;
-            }
-        }
+        if (Kind == RigKind.Jib) ClearArm(ShotBlend > 0f && ShotView > 0f ? ShotAt : Target(t), s0);
         var goal = Travel();
         (S, Boom, P) = (s0, b0, p0);
         if (snap) _motion.Reset(goal.ToNumerics(), Yaw, Pitch, Fov, Roll);
@@ -266,6 +272,8 @@ public sealed class CameraRig
             var across = to.Cross(Vector3.Up).Normalized();
             aim += across * (style.AimX * high) + Vector3.Up * (style.AimY * high);
         }
+        // past the pivot no swing sees them clear of the arm: it looks on past its own head instead, out from the pivot
+        if (Kind == RigKind.Jib && ArmInView(Position, aim)) aim = (Position * 2f - A) with { Y = Position.Y };
         var (yaw, pitch) = Look(aim);
         if (snap) _motion.ResetLook(yaw, pitch, fov, style.Roll);
         (Yaw, Pitch) = _motion.Aim(yaw, pitch, limits.Pan, dt);

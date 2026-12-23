@@ -52,6 +52,8 @@ public partial class ConcertCameras
         var r = _rigs[Math.Clamp(shot.Cam, 0, _rigs.Count - 1)];
         // an operator still crossing the deck: their wide hand-held lens has nobody in it
         if (r.Kind == RigKind.Steadicam && Flat(r.Position, LeadAt) > StillAway) return true;
+        // a jib with the lead past its pivot would film its own arm
+        if (r.ArmInView(r.Position, LeadAt)) return true;
         if (ShotGrammar.Exempt(how)) return false;
         var (_, face) = Planned(here);
         return AngleOff(LeadAt, face, r.Position) > MostOff;
