@@ -96,7 +96,8 @@ cache in `test_output/lyrics/`), `--lyrictable text:"..."`, `--lyrictable check`
 Measured (Dec 22 2026, loaded machine, 3 whisper threads): ASR 48-247 s a song, scoring 1-8 s, peak 1.3 GB.
 
 `--lyrictable check` (two held-out sets, never anchors; do not edit them to pass). A neutral line fails on a side that
-makes events; the figures below were measured with bored still on:
+makes events; the figures below were measured with bored still on
+(off: set 2 neutral 2/12 fail, both excited; the rest is the same):
 
 | | pairs | neutral lines |
 |---|---|---|
