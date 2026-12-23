@@ -1711,6 +1711,10 @@ public static partial class HumanMeshBuilder
         BodyRoll, Charleston, Skank, AirDrums, Shuffle, Wop,
         // #2501: singing along, and the special moves of a new best (HumanMeshBuilder.Sing.cs)
         Sing, SpinJump, KneeSlide, StarJump,
+        // #2597: a performer's stage moves (HumanMeshBuilder.StageMoves.cs), in StageMove's order
+        StageStrut, StageNod, StagePointOut, StageReachUp, StageArmSweep, StageHandToHeart, StageOverheadWave, StageOverheadClap,
+        StageMicToCrowd, StageConduct, StageLookToBand, StageStepTouch, StageGrapevine, StageLean, StageCrouch, StageKneel, StageSpin,
+        StageJump, StageBow,
         // #495: fist fights (HumanMeshBuilder.Fight.cs); keep them last, Channels skips the groove from FightStand on
         FightStand, FightGuardHigh, FightCrouch, FightGuardLow, FightAir, FightHit, FightDazed, FightVictory,
         FightBlockStun, FightJab, FightKick, FightLowJab, FightSweep, FightJumpKick, FightUppercut,
@@ -1888,6 +1892,7 @@ public static partial class HumanMeshBuilder
     {
         if (index == GroupPogo) return DanceMove.Pogo;
         if (index == GroupJump) return DanceMove.JumpTogether;
+        if (index >= StageMoves) return StageResolve((Concert.StageMove)(index - StageMoves));
         if (index >= SwordMoves) return DanceMove.SwordPose;
         if (index >= SchwingMoves) return SchwingResolve(index - SchwingMoves);
         if (index >= AuraMoves) return AuraResolve(index - AuraMoves);
@@ -2028,6 +2033,11 @@ public static partial class HumanMeshBuilder
         public float Mic, MicLow, Wave;
         /// <summary>Where the grille is held from the human mouth for the head worn (<see cref="HumanMeshBuilder.MicAtFor"/>); zero is the default aim.</summary>
         public Vector3 MicAt;
+        /// <summary>A stage move's own place for the microphone (#2597): how far it has gone there, and where the grille goes from its shoulder.</summary>
+        public float MicOut;
+        public Vector3 MicTo;
+        /// <summary>The free hand is the move's: no gesture laid over it while the microphone is down.</summary>
+        public float OwnHand;
         public ArmAim ArmL, ArmR;
         public Vector3 AnkleL, AnkleR, ToeL, ToeR;
     }
@@ -2042,6 +2052,9 @@ public static partial class HumanMeshBuilder
         r.PhH = Mathf.Lerp(a.PhH, b.PhH, t); r.ShL = Mathf.Lerp(a.ShL, b.ShL, t);
         r.ShR = Mathf.Lerp(a.ShR, b.ShR, t); r.ArmBlend = Mathf.Lerp(a.ArmBlend, b.ArmBlend, t);
         r.MicAt = b.MicAt; r.Mic = Mathf.Lerp(a.Mic, b.Mic, t); r.MicLow = Mathf.Lerp(a.MicLow, b.MicLow, t); r.Wave = Mathf.Lerp(a.Wave, b.Wave, t);
+        r.MicOut = Mathf.Lerp(a.MicOut, b.MicOut, t); r.OwnHand = Mathf.Lerp(a.OwnHand, b.OwnHand, t);
+        // one side may have no place of its own: keep the other's rather than passing through the shoulder
+        r.MicTo = a.MicOut <= 0f ? b.MicTo : b.MicOut <= 0f ? a.MicTo : a.MicTo.Lerp(b.MicTo, t);
         r.ArmL = MixArm(a.ArmL, b.ArmL, t); r.ArmR = MixArm(a.ArmR, b.ArmR, t);
         r.AnkleL = a.AnkleL.Lerp(b.AnkleL, t); r.AnkleR = a.AnkleR.Lerp(b.AnkleR, t);
         r.ToeL = a.ToeL.Lerp(b.ToeL, t); r.ToeR = a.ToeR.Lerp(b.ToeR, t);
@@ -2238,7 +2251,8 @@ public static partial class HumanMeshBuilder
         SolveArm(ch.ArmR, 1f, sp, shoulderR, kneeR, hip, neck, headBase, headTop,
             rig.ShoulderR, rig.ElbowR, rig.WristR, bl, out var elbowR, out var wristR);
 
-        if (ch.Mic > 0.001f) MicArms(ch.Mic * we, ch.MicLow, ch.MicAt, ch.Wave, sp, shoulderL, shoulderR, hip, neck, chest, headBase, headTop, ref elbowL, ref wristL, ref elbowR, ref wristR);
+        if (ch.Mic > 0.001f) MicArms(ch.Mic * we, ch.MicLow, ch.MicAt, ch.Wave, sp, shoulderL, shoulderR, hip, neck, chest, headBase, headTop, ref elbowL, ref wristL, ref elbowR, ref wristR,
+            ch.MicOut * we, ch.MicTo, ch.OwnHand);
 
         return new Rig(
             HeadTop: headTop, HeadBase: headBase, Neck: neck,
@@ -2429,6 +2443,7 @@ public static partial class HumanMeshBuilder
             case DanceMove.SpinJump: SpinJump(ref ch, t, mv); break;
             case DanceMove.KneeSlide: KneeSlide(ref ch, t, mv); break;
             case DanceMove.StarJump: StarJump(ref ch, t, mv); break;
+            case >= DanceMove.StageStrut and <= DanceMove.StageBow: EvalStage(move, t, mv, ref ch); break;
             // a floor move's channels (only asked for when walking, or mixing): its toprock
             case DanceMove.Toprock or DanceMove.BreakDown or DanceMove.BreakWindmill or DanceMove.BreakHeadspin:
                 Toprock(ref ch, t, mv); break;

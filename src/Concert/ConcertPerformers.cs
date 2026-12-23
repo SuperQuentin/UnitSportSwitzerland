@@ -107,6 +107,7 @@ public partial class ConcertPerformers : Node3D
     public Vector3? GuestAt { get; set; }
     public float GuestAttention { get; set; }
     private readonly LeadGaze _gaze = new();
+    private float _spin;
     private Basis _leadRest = Basis.Identity;
     /// <summary>How the lead is turned now: for the checks.</summary>
     public LeadGaze Gaze => _gaze;
@@ -116,9 +117,12 @@ public partial class ConcertPerformers : Node3D
     {
         if (_people.Count <= Singer || _band.Count > 0 || dt <= 0f) return;
         var lead = _people[Singer].Node;
-        float bearing = 0f;
-        if (GuestAt is { } g)
+        float bearing = 0f, attention = 0f;
+        // a guest comes first; with none, the Steadicam they are to play to (#2597)
+        bool guest = GuestAt != null && GuestAttention > 0.05f;
+        if ((guest ? GuestAt : LensAt) is { } g)
         {
+            attention = guest ? GuestAttention : _shown.ToCamera;
             var d = new Vector2(g.X - lead.Position.X, g.Z - lead.Position.Z);
             if (d.LengthSquared() > 0.04f)
             {
@@ -126,10 +130,11 @@ public partial class ConcertPerformers : Node3D
                 bearing = MathF.Atan2(f.Y * d.X - f.X * d.Y, f.X * d.X + f.Y * d.Y);
             }
         }
-        _gaze.Step(dt, bearing, GuestAt != null ? GuestAttention : 0f, Net.ClockSync.ServerNow, SeedOf(Singer));
-        lead.Basis = new Basis(Vector3.Up, _gaze.Body) * _leadRest;
-        // turned into a crossing, the head stays with the crowd
-        lead.SetGaze(Mathf.Clamp(_gaze.Head + LeadOffCrowd(), -LeadGaze.HeadMax, LeadGaze.HeadMax));
+        // no glance away from a lens: its window is only a bar or two
+        _gaze.Step(dt, bearing, attention, Net.ClockSync.ServerNow, SeedOf(Singer), glances: guest);
+        lead.Basis = new Basis(Vector3.Up, _gaze.Body - _spin) * _leadRest;
+        // turned into a crossing, the head stays with the crowd, unless they are looking at somebody or a lens
+        lead.SetGaze(Mathf.Clamp(_gaze.Head + LeadOffCrowd() * (1f - Mathf.Clamp(attention * 3f, 0f, 1f)), -LeadGaze.HeadMax, LeadGaze.HeadMax));
     }
 
     public override void _Ready()
@@ -174,7 +179,8 @@ public partial class ConcertPerformers : Node3D
                 2 => JazzInstruments.Kind.ElectricBass,
                 _ => JazzInstruments.Kind.Kit,
             } : null;
-            GripId grip = instrument is JazzInstruments.Kind.Guitar or JazzInstruments.Kind.ElectricBass ? GripId.Guitar
+            GripId grip = i == Singer && Singing ? GripId.Microphone   // the singer's fist is closed on it (#2597)
+                : instrument is JazzInstruments.Kind.Guitar or JazzInstruments.Kind.ElectricBass ? GripId.Guitar
                 : instrument is JazzInstruments.Kind.Kit ? GripId.Stick : GripId.None;
             HumanMeshBuilder.InstrumentKind? play = instrument is JazzInstruments.Kind.Guitar ? HumanMeshBuilder.InstrumentKind.Guitar
                 : instrument is JazzInstruments.Kind.ElectricBass ? HumanMeshBuilder.InstrumentKind.Bass
@@ -441,12 +447,23 @@ public partial class ConcertPerformers : Node3D
                     }
                 }
             }
-            else step = LeadStep();
+            else
+            {
+                step = LeadStep();
+                LeadMove(dancing, ref move, ref phaseNow, ref barNow, ref barCount);
+            }
             // a restyle to or from a lit style (#311) is a new look; a pose only moves the bones
             node.Show(new FigureLook(person.Palette, Grip: person.Grip));
             var dance = dancing && !musician
                 ? new DanceParams(style, move, phaseNow, barNow, barCount, 1f, Level: cd != null ? 0.65f + 0.15f * energyStep : 0.8f, Section: section.SectionKind)
                 : (DanceParams?)null;
+            if (walks)
+            {
+                var lead = LeadDance(style, move, phaseNow, barNow, barCount, dance, song, heardT, dt);
+                // a spin turns the figure itself; applied by Turn from the next frame on
+                _spin = HumanMeshBuilder.SpinYaw(lead);
+                dance = lead;
+            }
             HumanMeshBuilder.InstrumentPlay? play = person.Play is { } pk ? new HumanMeshBuilder.InstrumentPlay(pk, beatFrac) : null;
             if (play is { Kind: HumanMeshBuilder.InstrumentKind.Drums } pd)
             {
@@ -459,6 +476,7 @@ public partial class ConcertPerformers : Node3D
             else
             {
                 HumanMeshBuilder.PoseStride(node, 0f, 0f, ItemArmPose.None, 0f, dance: dance, instrument: play, step: step);
+                if (walks) PlaceMic(node, dance, step);
                 if (play is { } pl)
                 {
                     // the instrument placed from the hand's grip frame at this pose (rule 2: the object is the hand's child)

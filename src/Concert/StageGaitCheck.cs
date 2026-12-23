@@ -61,8 +61,32 @@ public static class StageGaitCheck
                 };
                 ok &= Measure($"{c.Name} at {bpm:F0} bpm", walk, bpm);
             }
+        Cost();
         GD.Print(ok ? "[stagegait] RESULT: ok" : "[stagegait] RESULT: FAILED");
         return ok ? 0 : 1;
+    }
+
+    /// <summary>What posing the lead costs a frame (#2597): the footwork, the pose and the microphone's mounts. Printed, not judged.</summary>
+    private static void Cost()
+    {
+        const int Frames = 5000;
+        var walk = new Walk { Dz = 1, StepBeats = 1, Rate = 2, StepLength = 0.6f, Steps = 100 };
+        var figure = new SkinnedFigure();
+        figure.Show(new FigureLook(HumanPalette.ForRider(1)));
+        var aim = HumanMeshBuilder.MicAtFor(figure.Skin);
+        var watch = new System.Diagnostics.Stopwatch();
+        for (int i = -500; i < Frames; i++)
+        {
+            if (i == 0) watch.Restart();
+            double beat = Math.Abs(i) / 30.0;
+            var step = HumanMeshBuilder.StageStep.From(StageFeet.At(walk, beat, 1.0), walk.At(beat));
+            var dance = new DanceParams(Audio.Cd.MusicStyle.Pop, HumanMeshBuilder.StageMoveIndex(StageMove.Strut),
+                (float)(beat % 1.0), (float)(beat / 4 % 1.0), (int)(beat / 4), 1f, Mic: 1f, MicAt: aim);
+            HumanMeshBuilder.PoseStride(figure, 0f, 0f, dance: dance, step: step);
+            _ = HumanMeshBuilder.MicNodeAt(HumanMeshBuilder.MountsFor(0f, 0f, dance: dance, step: step));
+        }
+        GD.Print(string.Create(CultureInfo.InvariantCulture, $"[stagegait] the lead's pose: {watch.Elapsed.TotalMilliseconds / Frames:F3} ms a frame over {Frames}"));
+        figure.Free();
     }
 
     private static bool Measure(string name, Walk walk, float bpm)

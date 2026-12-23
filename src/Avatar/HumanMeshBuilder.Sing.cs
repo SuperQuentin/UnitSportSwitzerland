@@ -53,7 +53,8 @@ public static partial class HumanMeshBuilder
     /// kept off the body (<see cref="ClearOfBody"/>) and in reach, the elbows re-solved.
     /// </summary>
     private static void MicArms(float micIn, float lowIn, Vector3 micAt, float wave, in Spine sp, Vector3 shoulderL, Vector3 shoulderR, Vector3 hip, Vector3 neck, Vector3 chest,
-        Vector3 headBase, Vector3 headTop, ref Vector3 elbowL, ref Vector3 wristL, ref Vector3 elbowR, ref Vector3 wristR)
+        Vector3 headBase, Vector3 headTop, ref Vector3 elbowL, ref Vector3 wristL, ref Vector3 elbowR, ref Vector3 wristR,
+        float outward = 0f, Vector3 to = default, float ownHand = 0f)
     {
         float mic = Mathf.Clamp(micIn, 0f, 1f), low = DSm(lowIn);
         // the aim turns with the head (a head banged forward takes the mouth, and the grille held to it, with it)
@@ -68,7 +69,10 @@ public static partial class HumanMeshBuilder
         // taking it out and putting it away (rules 5 and 9): the hand goes down to the back of the hip, the fist and the microphone are there (at
         // MicInHand, drawn by whoever draws them, hidden from the front by the hip), and it comes up from there; the one eased value both ways
         var pocket = MicPocket(shoulderL, hip);
-        var target = MicWrist(shoulderL, raised.Lerp(lowered, low));
+        var grille = raised.Lerp(lowered, low);
+        // a stage move may carry it elsewhere (#2597): held out to the crowd, up over the head, down in a bow
+        if (outward > 0.001f) grille = grille.Lerp(shoulderL + sp.Rot(to), DSm(outward));
+        var target = MicWrist(shoulderL, grille);
         // coming up it swings out from the hip so the handle clears it (a bulge to the side, nothing at either end)
         float up = DSm(Mathf.Max(0f, mic - MicInHand) / (1f - MicInHand));
         float side = pocket.X >= hip.X ? 1f : -1f;
@@ -80,7 +84,7 @@ public static partial class HumanMeshBuilder
         wristL = w;
         elbowL = Limb.Solve(shoulderL, w, UpperArmLength, ForearmLength, MicBend);
         // between phrases the free hand opens out to the side and forward, a little up and down with the beat
-        float gesture = DSm(low * DSm(Mathf.Max(0f, mic - MicInHand) / (1f - MicInHand)));
+        float gesture = DSm(low * DSm(Mathf.Max(0f, mic - MicInHand) / (1f - MicInHand))) * (1f - ownHand);
         if (gesture <= 0.001f) return;
         var open = shoulderR + sp.Rot(new Vector3(0.30f, 0.08f + 0.07f * wave, 0.22f));
         var g = ClearOfBody(wristR.Lerp(open, gesture), hip, neck, headBase, headTop);
@@ -248,7 +252,11 @@ public static partial class HumanMeshBuilder
     /// </summary>
     public static float SpinYaw(in DanceParams d)
     {
-        if (Resolve(d.Style, d.Move) != DanceMove.SpinJump || d.Weight <= 0.001f) return 0f;
+        if (d.Weight <= 0.001f) return 0f;
+        var move = Resolve(d.Style, d.Move);
+        // a stage spin (#2597): once round over its first two beats
+        if (move == DanceMove.StageSpin) return Mathf.Tau * DSm((d.Bar * 4f + DFrac(d.BarPhase) * 4f) / 2f);
+        if (move != DanceMove.SpinJump) return 0f;
         var t = new Beat(d.BarPhase, d.Bar);
         float x = DSm((t.C - SpinOff) / (SpinOn - SpinOff));
         return (t.Par == 0 ? 1f : -1f) * Mathf.Tau * x;

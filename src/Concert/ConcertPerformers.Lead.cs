@@ -163,7 +163,8 @@ public partial class ConcertPerformers
     {
         var plan = Blocking!;
         double stepBeats = Math.Clamp(_bpm / 60.0 / _shown.StepsPerSecond, 0.5, 2.0);
-        var step = HumanMeshBuilder.StageStep.From(StageFeet.At(plan, _beat, stepBeats), _shown);
+        // the body as turned to a guest or a lens (positive left, a stage yaw positive right), so the feet stay where they are planted
+        var step = HumanMeshBuilder.StageStep.From(StageFeet.At(plan, _beat, stepBeats), _shown with { Yaw = _shown.Yaw - _gaze.Body });
         float speed = Math.Max(_shown.Speed, Math.Max(plan.At(_beat - stepBeats).Speed, plan.At(_beat + stepBeats).Speed));
         step = step with { Moving = Mathf.Clamp(speed / 0.25f, 0f, 1f) };
         if (!_air) return step;
@@ -181,6 +182,61 @@ public partial class ConcertPerformers
         if (_floor == null) return 0f;
         float crowd = _floor.Round ? Mathf.Atan2(_shown.X, _shown.Z) : 0f;
         return StageFeet.Wrap(_shown.Yaw - crowd);
+    }
+
+    // ---- the moves and the microphone ------------------------------------------------------------------
+
+    private int _songMove;
+    private float _micLow = 1f;
+    private MicModel? _mic;
+    private FigureSkin? _micSkin;
+    private Vector3 _micAim;
+
+    /// <summary>
+    /// The lead's move this frame: the plan's stage move, timed from where it began, or the song's own dance where the plan says so (a
+    /// move that fights the microphone swapped for one that takes it, as for a player who sings).
+    /// </summary>
+    private void LeadMove(bool dancing, ref int move, ref float beatPhase, ref float barPhase, ref int bar)
+    {
+        if (move >= 0 && !HumanMeshBuilder.SingFits(_style, move)) move = HumanMeshBuilder.SingFallback(bar);
+        _songMove = Math.Max(move, 0);
+        if (!dancing || _shown.Move == StageMove.Dance) return;
+        move = HumanMeshBuilder.StageMoveIndex(_shown.Move);
+        float beats = MathF.Max(0f, _shown.MoveBeats);
+        bar = (int)(beats / 4f);
+        barPhase = beats / 4f - bar;
+        beatPhase = beats - MathF.Floor(beats);
+    }
+
+    /// <summary>
+    /// The lead's dance with the microphone (the Sing emote's own arm): at the mouth while the CD's vocal is sung, lower otherwise, crossfaded
+    /// out of the move before over a beat. Between songs they keep it low and nod along.
+    /// </summary>
+    private DanceParams LeadDance(MusicStyle style, int move, float beatPhase, float barPhase, int bar, DanceParams? dancing, CdInfo? song, double heardT, float dt)
+    {
+        bool sung = dancing != null && song != null && heardT >= 0 && VocalMaps.For(song).SungAt(heardT + CdAnalysisRuntime.LipLead);
+        _micLow = Mathf.MoveToward(_micLow, sung ? 0f : 1f, dt * 3f);
+        var skin = _people[Singer].Node.Skin;
+        if (skin != _micSkin) { _micSkin = skin; _micAim = HumanMeshBuilder.MicAtFor(skin); }
+        var dance = dancing ?? new DanceParams(style, HumanMeshBuilder.StageMoveIndex(StageMove.HeadNodGroove),
+            (float)(_beat - Math.Floor(_beat)), (float)(_beat / 4 - Math.Floor(_beat / 4)), 0, 1f, Level: 0.5f);
+        int prev = -1;
+        float blend = 1f;
+        if (dancing != null && _shown.MoveBeats < 1f && Blocking != null)
+        {
+            var before = Blocking.At(_beat - _shown.MoveBeats - 0.05).Move;
+            prev = before == StageMove.Dance ? _songMove : HumanMeshBuilder.StageMoveIndex(before);
+            blend = Math.Max(0f, _shown.MoveBeats);
+        }
+        return dance with { Mic = 1f, MicLow = _micLow, MicAt = _micAim, PrevMove = prev, MoveBlend = blend };
+    }
+
+    /// <summary>The microphone node in the lead's fist, placed from the hand's grip frame at this pose.</summary>
+    private void PlaceMic(SkinnedFigure lead, DanceParams? dance, HumanMeshBuilder.StageStep? step)
+    {
+        if (!Singing) return;
+        if (_mic == null) lead.AddChild(_mic = new MicModel());
+        _mic.Transform = HumanMeshBuilder.MicNodeAt(HumanMeshBuilder.MountsFor(0f, 0f, ItemArmPose.None, 0f, dance, step: step));
     }
 
     // ---- the others' walk ----------------------------------------------------------------------------
