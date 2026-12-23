@@ -1,6 +1,7 @@
 using Godot;
 using UnitSport.Combat;
 using UnitSport.Core;
+using UnitSport.Items;
 
 namespace UnitSport.Avatar;
 
@@ -30,6 +31,21 @@ public static partial class HumanMeshBuilder
     private static IEnumerable<(string, Func<Node3D>)> ShowcaseArmPoses() =>
         Each(Enum.GetValues<ItemArmPose>().Where(arm => arm != ItemArmPose.None),
             (arm, i) => BuildPosed(HumanPalette.ForRider(i), HumanPose.Standing, arm, 1f));
+
+    // the items with a place of their own in the open hand (ItemDefs.InHand), held: the close look the hand and object rules ask for
+    [Showcase("Figures", "In hand")]
+    private static IEnumerable<(string, Func<Node3D>)> ShowcaseInHand() =>
+        Enum.GetValues<ItemId>().Where(id => ItemDefs.InHand(id) != Transform3D.Identity).Select(id => (id.ToString(), (Func<Node3D>)(() =>
+        {
+            var figure = Skinned(HumanPalette.ForRider(3), f => PoseStride(f, 0f, 0f, ItemArmPose.Hold, 1f));
+            var mounts = MountsForRig(ApplyArms(GaitWithDance(0f, 0f, null), ItemArmPose.Hold, 1f));
+            figure.AddChild(new MeshInstance3D
+            {
+                Mesh = ItemDefs.HandMesh(id), MaterialOverride = ItemDefs.Material,
+                Transform = new Transform3D(mounts.HandBasis, mounts.HandL + mounts.HandBasis * new Vector3(0f, -0.05f, -0.03f)) * ItemDefs.InHand(id),
+            });
+            return figure;
+        })));
 
     // #1202: skinned figures (built once, posed by their bones on the GPU), to set beside the rebuilt ones
     [Showcase("Figures", "Skinned")]

@@ -1595,6 +1595,8 @@
 12.4	Unlisted / SelfieStick.GripMesh
 # #2178 models merged after #2310's update: the figure's own head under the phone pose, a hooked ear's own layers; for #2178 to check
 419.5	Figures / Holding - PhoneOpenDown
+3	Figures / In hand - ConShirt
+3	Figures / In hand - HalloweenShirt
 5.4	Fursuits / Ears - Hooked
 # #2548 models merged without a line. The story cast are shared skinned figures: their own face bands and hair caps (5-7 mm, accepted kinds),
 # and the clothes' accepted layers (Striped long-sleeve 2633, Jeans 518, Quiff hair 502 above), nothing of their own: not reworked here.
