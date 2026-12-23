@@ -97,7 +97,6 @@ public partial class AirTrafficCheck : Node
     private int _jumps, _off, _checks, _bodyOff, _shown;
     private double _windSince = double.PositiveInfinity;
     private int _windOff;
-    private readonly HashSet<long> _winds = [];
     private double _physics, _worstPhysics, _longest, _minutes;
     private long _frames;
     private double _frameMs;
@@ -161,12 +160,11 @@ public partial class AirTrafficCheck : Node
             for (int j = i + 1; j < on.Count; j++)
                 if (on[i].F.Touches(on[j].F) && _overlaps.Add((on[i].N, on[j].N)) && _shown++ < 8)
                     Log($"OVERLAP {AirTraffic.At(now):HH:mm:ss} #{on[i].N} {on[i].C.Card.Callsign} and #{on[j].N} {on[j].C.Card.Callsign}");
-        // the runway in use goes by the wind of the world clock's own day, whatever the speed (#2643); a new day takes a turn of the worker
+        // the runway in use goes by the air's own wind (#2643); a new day's takes a turn of the worker (offline the wind never changes)
         var wind = AirLiftField.WindNow;
-        bool blows = air.WindAt(f) == (wind.FromBearingDeg, wind.Speed) && AirLiftField.DayNow == (long)Math.Floor(WorldClock.EnvNow / TimeCommand.DaySeconds);
+        bool blows = air.WindAt(f) == (wind.FromBearingDeg, wind.Speed);
         if (blows) _windSince = now;
-        else if (now - _windSince > 60 && _windOff++ < 3) Log($"WIND {air.WindAt(f)}, the air's {wind} on day {AirLiftField.DayNow} of the world clock's {WorldClock.EnvNow / TimeCommand.DaySeconds:0.00}");
-        _winds.Add(AirLiftField.DayNow);
+        else if (now - _windSince > 60 && _windOff++ < 3) Log($"WIND {air.WindAt(f)}, the air's {wind} on day {AirLiftField.DayNow}");
         if (now < _started + _minutes * 60) return;
         Verdict(air, f, now);
     }
@@ -182,7 +180,7 @@ public partial class AirTrafficCheck : Node
         Log($"{string.Join(", ", _said.OrderBy(k => k.Key).Select(k => $"{k.Key} {k.Value}"))}");
         Log($"on blocks late, min: {Late(_lateIn)}; pushed back late, min: {Late(_lateOut)}; {due.Count} flights due, {never.Count} never came or left");
         Log($"{_checks} places looked at: {_overlaps.Count} overlaps, {_jumps} jumps, {_off} off the ground, {_bodyOff} bodies off their track; {_bodies.Count} bodies, {_stairs.Count} with stairs, {_bare.Count} with an open door and none; longest stop with engines running {_longest:0} s");
-        Log($"wind: {_winds.Count} days of the world clock at {SimClock.Scale:0}x, {(_windOff == 0 ? "the runway's the same as the air's" : "the runway's NOT the air's")}");
+        Log($"wind: {(_windOff == 0 ? "the runway's the same as the air's" : "the runway's NOT the air's")}");
         Log($"cost: main thread {_physics / Math.Max(1, _frames):0.000} ms a physics frame (worst mean {_worstPhysics:0.00}); worker {step:0.00} ms for {0.5 * Math.Max(1, SimClock.Scale):0.0} s, worst {worst:0.0} ms; {Engine.GetFramesPerSecond()} fps");
         bool flew = _said.GetValueOrDefault(TrafficEventKind.OnBlocks) > 0 && _said.GetValueOrDefault(TrafficEventKind.Pushback) > 0 && _said.GetValueOrDefault(TrafficEventKind.Airborne) > 0;
         bool ok = flew && _overlaps.Count == 0 && _jumps == 0 && _off == 0 && _bodyOff == 0 && never.Count == 0 && _longest < 900 && _bodies.Count > 0 && _bare.Count == 0 && _windOff == 0;
