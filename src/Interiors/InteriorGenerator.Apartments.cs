@@ -159,6 +159,8 @@ public static partial class InteriorGenerator
         public RampColumn? Ramp;
         public List<Well> Wells = new();
         public bool Mixed;
+        /// <summary>The block's back faces a street too (#2573, <see cref="Footprint.StreetBack"/>): shop units run through to it.</summary>
+        public bool StreetBack;
         /// <summary>The flat size this building runs to, m²: one block is studios, the next family flats.</summary>
         public float Target;
         /// <summary>Where another wing joins this one off its front (#577): a corridor runs to each.</summary>
@@ -223,7 +225,7 @@ public static partial class InteriorGenerator
         var a = new Apt
         {
             L = l, Hw = hw, Hd = hd, RunZ0 = runZ0, RunZ1 = runZ1, ZM = zM, ZB1 = zB1, CoreW = coreW, Clear = clear,
-            Tread = tread, Lift = lift, Stairs = stairs, Passage = passage, Floors = floors, Below = below, Mixed = mixed,
+            Tread = tread, Lift = lift, Stairs = stairs, Passage = passage, Floors = floors, Below = below, Mixed = mixed, StreetBack = fp.StreetBack,
             Target = 55f + 60f * (float)new Random(StableHash(l.Key + "|flatsize")).NextDouble(),
             Links = o.Links,
         };
@@ -652,8 +654,10 @@ public static partial class InteriorGenerator
                 break;
             case AptFloor.Shops:
                 foreach (var r in regions)
-                    // a shop only where it has the street in front of it
-                    if (r.Side is Side.Left or Side.Right && r.R.Z0 <= -hd + 0.01f) Shop(a, floor, r, f, rng, ref unit);
+                    // a shop only where it has the street in front of it: the front, and a back street's side too (#2573), a unit
+                    // reaching it one sales floor through from street to street (or, behind a deep block's stairwells, from its spine)
+                    if (r.Side is Side.Left or Side.Right && (r.R.Z0 <= -hd + 0.01f || a.StreetBack && r.R.Z1 >= a.Hd - 0.01f))
+                        Shop(a, floor, r, f, rng, ref unit, a.StreetBack && r.R.Z1 >= a.Hd - 0.01f);
                     else FillFlats(a, floor, r, f, rng, ref unit);
                 break;
             default:
@@ -1677,7 +1681,7 @@ public static partial class InteriorGenerator
     /// street, its stockroom and WC behind. It opens onto the lobby; a street door that lands in it
     /// is its own entrance (<see cref="AptEntrances"/>).
     /// </summary>
-    private static void Shop(Apt a, FloorPlan floor, Region reg, int f, Random rng, ref int unit)
+    private static void Shop(Apt a, FloorPlan floor, Region reg, int f, Random rng, ref int unit, bool through = false)
     {
         var R = reg.R;
         if ((R.X1 - R.X0) * (R.Z1 - R.Z0) < 20f || R.X1 - R.X0 < 2.6f) return;
@@ -1691,7 +1695,7 @@ public static partial class InteriorGenerator
         {
             float x0 = fromLeft ? R.X0 + k * w : R.X1 - (k + 1) * w;
             var part = new Region(new RectPlan(x0, R.Z0, x0 + w, R.Z1), reg.Side, k == 0 ? reg.Ways : new List<Way>());
-            int shop = ShopUnit(a, floor, part, f, rng, ref unit);
+            int shop = ShopUnit(a, floor, part, f, rng, ref unit, through);
             if (prev >= 0 && shop >= 0)
             {
                 // the two sales floors share their wall over the shallower one's depth
@@ -1715,13 +1719,16 @@ public static partial class InteriorGenerator
     /// <summary>About how wide a unit cut from a wide shop is (#1292), m.</summary>
     internal const float UnitWidth = 8f;
 
-    /// <summary>One shop unit filling <paramref name="reg"/>; its sales floor's index, -1 if it is too small for one.</summary>
-    private static int ShopUnit(Apt a, FloorPlan floor, Region reg, int f, Random rng, ref int unit)
+    /// <summary>
+    /// One shop unit filling <paramref name="reg"/>; its sales floor's index, -1 if it is too small for one. A unit running
+    /// <paramref name="through"/> to a back street (#2573) is its sales floor alone, so both its street doors open into it.
+    /// </summary>
+    private static int ShopUnit(Apt a, FloorPlan floor, Region reg, int f, Random rng, ref int unit, bool through = false)
     {
         var R = reg.R;
         if ((R.X1 - R.X0) * (R.Z1 - R.Z0) < 20f || R.X1 - R.X0 < 2.6f) return -1;
         var items = new List<FlatItem> { new(RoomType.Shop, 5f, 10) };
-        if (R.Z1 - R.Z0 >= 8f) items.Add(new FlatItem(RoomType.Storage, 1.3f, 5));
+        if (R.Z1 - R.Z0 >= 8f && !through) items.Add(new FlatItem(RoomType.Storage, 1.3f, 5));
         int first = floor.Rooms.Count;
         foreach (var (it, z0, z1) in Strip(R.Z0, R.Z1, items, new List<FlatItem>()))
         {

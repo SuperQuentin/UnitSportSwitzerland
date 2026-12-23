@@ -1,0 +1,151 @@
+using Godot;
+using UnitSport.Interiors;
+using UnitSport.Terrain.Format;
+
+namespace UnitSport.Airports.Terminal;
+
+/// <summary>
+/// What a generated terminal (#2579) takes from the ground it stands on, as a leaf is read or made: the data's own solid of that
+/// building goes (the terminal draws its outside itself), so do trees inside it, and the ground is laid level under its floor and
+/// led back to its own height over <see cref="Blend"/> metres. A function of the airport's network alone, so every peer that has
+/// it stands on the same ground. Any thread; <see cref="Add"/> on the main one.
+/// </summary>
+public static class TerminalGround
+{
+    /// <summary>The ground is this far under the floor, and back at its own height this far from the walls, metres.</summary>
+    public const float Under = 0.05f, Blend = 14;
+    /// <summary>A solid of the data with this much of its faces inside the outline is that terminal's, and goes whole.</summary>
+    private const float Same = 0.55f;
+    /// <summary>A leaf's points are within this of its anchor, m (a level-14 leaf is ~610 m a side).</summary>
+    private const double LeafReach = 600;
+
+    private static volatile TerminalPlace[] _places = [];
+
+    /// <summary>The terminals the ground is laid for.</summary>
+    public static IReadOnlyList<TerminalPlace> Places => _places;
+
+    /// <summary>
+    /// The ground is laid for one more terminal from here on. Only for one that has a plan: until then the data's own building
+    /// stands there, and one that cannot be planned keeps it. It takes the place of the one of its key, from an older network.
+    /// Whoever holds some of the <see cref="Leaves"/> of either reads them again.
+    /// </summary>
+    public static void Add(TerminalPlace place)
+    {
+        if (!Has(place)) _places = [.. _places.Where(p => p.Key != place.Key), place];
+    }
+
+    /// <summary>The terminal of this key is no more: its ground and the data's building are as they were.</summary>
+    public static void Remove(string key)
+    {
+        foreach (var p in _places)
+            if (p.Key == key) { _places = [.. _places.Where(o => o != p)]; return; }
+    }
+
+    public static bool Has(TerminalPlace place) => Array.IndexOf(_places, place) >= 0;
+
+    /// <summary>Another world has other airports.</summary>
+    public static void Clear() => _places = [];
+
+    /// <summary>The leaves a terminal's ground reaches.</summary>
+    public static HashSet<CubeKey> Leaves(TerminalPlace p, int leafLevel)
+    {
+        var leaves = new HashSet<CubeKey>();
+        var (lo, hi) = (p.Outline.Min - new Vector2(Blend, Blend), p.Outline.Max + new Vector2(Blend, Blend));
+        int nx = (int)MathF.Ceiling((hi.X - lo.X) / 60), nz = (int)MathF.Ceiling((hi.Y - lo.Y) / 60);
+        for (int j = 0; j <= nz; j++)
+            for (int i = 0; i <= nx; i++)
+                leaves.Add(CubeKey.FromEcef(p.Frame.ToEcef(Mathf.Lerp(lo.X, hi.X, (float)i / nx), 0, Mathf.Lerp(lo.Y, hi.Y, (float)j / nz)), leafLevel));
+        return leaves;
+    }
+
+    public static void Dress(CubeLeafContent leaf)
+    {
+        foreach (var p in _places)
+        {
+            var anchor = leaf.Key.Anchor;
+            var (dx, dy, dz) = (anchor.Origin.X - p.Frame.Origin.X, anchor.Origin.Y - p.Frame.Origin.Y, anchor.Origin.Z - p.Frame.Origin.Z);
+            double reach = LeafReach + p.Radius + Blend;
+            if (dx * dx + dy * dy + dz * dz > reach * reach) continue;
+            var into = Into(anchor, p.Frame);
+            Vector2 At(float x, float z) { var q = into * new Vector3(x, 0, z); return new Vector2(q.X, q.Z); }
+
+            if (leaf.Buildings is { } tile)
+            {
+                List<Building>? left = null;
+                for (int i = 0; i < tile.Buildings.Count; i++)
+                    if (Without(tile.Buildings[i], p.Outline, At) is { } b) (left ??= [.. tile.Buildings])[i] = b;
+                if (left != null) leaf.Buildings = new BuildingTile { Id = tile.Id, Buildings = left };
+            }
+            if (leaf.Trees is { } trees && trees.Any(t => p.Outline.Contains(At(t.X, t.Z)))) leaf.Trees = trees.Where(t => !p.Outline.Contains(At(t.X, t.Z))).ToList();
+            if (leaf.Heights is { } ground && Level(ground, p, into) is { } level) leaf.Heights = level;
+        }
+    }
+
+    /// <summary>A building without what is inside the outline, null when nothing is. Its place in the list stays, with no triangles.</summary>
+    private static Building? Without(Building b, Region outline, Func<float, float, Vector2> at)
+    {
+        var t = b.Triangles;
+        float all = 0, inside = 0;
+        var drop = new bool[t.Length / 9];
+        for (int k = 0; k + 8 < t.Length; k += 9)
+        {
+            var (p, q, r) = (new Vector3(t[k], t[k + 1], t[k + 2]), new Vector3(t[k + 3], t[k + 4], t[k + 5]), new Vector3(t[k + 6], t[k + 7], t[k + 8]));
+            var mid = at((p.X + q.X + r.X) / 3, (p.Z + q.Z + r.Z) / 3);
+            float area = (q - p).Cross(r - p).Length() / 2;
+            all += area;
+            // (its walls stand on the outline)
+            if (mid.X < outline.Min.X - 2 || mid.Y < outline.Min.Y - 2 || mid.X > outline.Max.X + 2 || mid.Y > outline.Max.Y + 2) continue;
+            bool isIn = outline.Contains(mid);
+            drop[k / 9] = isIn;
+            if (isIn || outline.EdgeDistance(mid) < 1.5f) inside += area;
+        }
+        if (inside <= 0) return null;
+        float[] kept = [];
+        if (inside < Same * all)
+        {
+            if (!drop.Contains(true)) return null;
+            kept = drop.SelectMany((d, i) => d ? [] : t.Skip(i * 9).Take(9)).ToArray();
+        }
+        return new Building { Kind = b.Kind, Egid = b.Egid, YearBuilt = b.YearBuilt, Floors = b.Floors, MinY = b.MinY, MaxY = b.MaxY, FloorLift = b.FloorLift, Triangles = kept };
+    }
+
+    /// <summary>The leaf's ground laid under the terminal, null when it does not reach it.</summary>
+    private static CubeTile? Level(CubeTile ground, TerminalPlace p, Transform3D into)
+    {
+        int n = ground.Side;
+        var v = CubeGeometry.Vertices(ground.Key, ground.Bits, ground.Heights);
+        float[]? heights = null;
+        var (lo, hi) = (p.Outline.Min - new Vector2(Blend, Blend), p.Outline.Max + new Vector2(Blend, Blend));
+        for (int k = 0; k < n * n; k++)
+        {
+            float h = ground.Heights[k];
+            if (float.IsNaN(h)) continue;
+            var q = into * new Vector3(v[k * 3], v[k * 3 + 1], v[k * 3 + 2]);
+            if (q.X < lo.X || q.Z < lo.Y || q.X > hi.X || q.Z > hi.Y) continue;
+            var at = new Vector2(q.X, q.Z);
+            float near = p.Outline.EdgeDistance(at);
+            // level under the building and three metres round it (the doorsteps), then back
+            float w = p.Outline.Contains(at) || near < 3 ? 1 : 1 - Mathf.SmoothStep(3, Blend, near);
+            // (a courtyard's middle keeps its own only when it is wide enough)
+            if (w <= 0) continue;
+            // the plan's floor is a plane, the heights are over the ellipsoid: q.Y is how far over the plane the vertex is
+            float to = h - q.Y - Under;
+            (heights ??= [.. ground.Heights])[k] = Mathf.Lerp(h, to, w);
+        }
+        if (heights == null) return null;
+        return new CubeTile { Key = ground.Key, Bits = ground.Bits, Heights = heights, Quantum = ground.Quantum, Roads = ground.Roads, Buildings = ground.Buildings };
+    }
+
+    /// <summary>From a leaf's anchor frame into the terminal's.</summary>
+    private static Transform3D Into(EnuFrame from, EnuFrame to)
+    {
+        var o = to.ToLocal(from.Origin);
+        Vector3 Axis(double x, double y, double z)
+        {
+            var e = from.ToEcef(x, y, z);
+            var (ax, ay, az) = to.ToLocal(e);
+            return new Vector3((float)(ax - o.X), (float)(ay - o.Y), (float)(az - o.Z));
+        }
+        return new Transform3D(new Basis(Axis(1, 0, 0), Axis(0, 1, 0), Axis(0, 0, 1)), new Vector3((float)o.X, (float)o.Y, (float)o.Z));
+    }
+}

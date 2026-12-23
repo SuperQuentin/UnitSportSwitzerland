@@ -166,12 +166,13 @@ public static class StreetShops
 
     /// <summary>
     /// The share of street-facing blocks of flats whose ground floor is shops, by place and street (#2261): nearly every one
-    /// in an old town or a centre, some on a residential quarter's main street, a few elsewhere.
+    /// in an old town or a centre, some on a residential quarter's main street, a few elsewhere. An old town's or a centre's side
+    /// street has nearly as many as its main one (#2573: Carouge's lanes, a shop, café or workshop in almost every house).
     /// </summary>
     public static float ShopShare(SettlementClass place, bool main) => place switch
     {
-        SettlementClass.OldTown => main ? 0.95f : 0.8f,
-        SettlementClass.CityCentre => main ? 0.9f : 0.6f,
+        SettlementClass.OldTown => main ? 0.95f : 0.9f,
+        SettlementClass.CityCentre => main ? 0.9f : 0.8f,
         SettlementClass.CityResidential => main ? 0.45f : 0.08f,
         SettlementClass.Suburb => main ? 0.2f : 0f,
         SettlementClass.Village or SettlementClass.MountainVillage => main ? 0.3f : 0.05f,
