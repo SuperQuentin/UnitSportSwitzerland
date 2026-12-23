@@ -87,9 +87,9 @@ public partial class FootPlayer
     /// <summary>
     /// The first-person face mirror (#2495) may be shown: the local owner's figure is drawn from its own eye (first
     /// person, the figure visible: not riding or driving, not in VR, whose eye is the headset), and the player wants it
-    /// (<see cref="Core.GameSettings.FaceMirror"/>).
+    /// (<see cref="Core.GameSettings.FaceMirror"/>). Not with the phone out (#2342): its screen has that corner of the eye, and a selfie shows the face.
     /// </summary>
-    public bool FaceMirrorAllowed => Core.GameSettings.Current.FaceMirror && _camera != null && _walker is { Visible: true } && BodyFromEye && !XR.XrSession.Active
+    public bool FaceMirrorAllowed => PhoneState == PhonePocketState && Core.GameSettings.Current.FaceMirror && _camera != null && _walker is { Visible: true } && BodyFromEye && !XR.XrSession.Active
         && IsInsideTree() && !Net.NetworkManager.DedicatedServer;
 
     /// <summary>
@@ -200,8 +200,8 @@ public partial class FootPlayer
         {
             var mood = FaceMood;
             _face.Step(walker, mood, look, dt);
-            // the eye never sees them (the own-body layer), the mirror does (#2495)
-            ShowHeadFx(walker, posed && (!BodyFromEye || FaceMirrorUp) ? HeldFaces.HeadFxOf(mood) : HeadFx.None, dt);
+            // the eye never sees them (the own-body layer), the mirror does (#2495), and a selfie's lens (#2342)
+            ShowHeadFx(walker, posed && (!BodyFromEye || FaceMirrorUp || PhoneState == PhoneSelfieState) ? HeldFaces.HeadFxOf(mood) : HeadFx.None, dt);
         }
     }
 

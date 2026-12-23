@@ -1901,7 +1901,8 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
         foreach (var anchor in _anchors)
             _keyNow.Add((_origin!.TileAt(anchor.GlobalPosition), _collisionAnchors.Contains(anchor), ReachKey(anchor)));
         // zoomed, the detail depends on where the camera points too (ZoomedDist): its tile and heading
-        int zoom = BuildMeshes ? Styles.LodScale.StepIndex : 0;
+        // (not from inside a building: it stands far under the world, and a zoom in a room rebuilt the landscape's tiles, #2342)
+        int zoom = BuildMeshes && !Interiors.InteriorManager.InInteriorSpace(ViewPosition) ? Styles.LodScale.StepIndex : 0;
         (LodPolicy? Lod, long Version, bool Meshes, int Zoom, ZoomView ZoomView) rest
             = (Lod, _worldVersion, BuildMeshes, zoom, zoom > 0 ? CurrentZoomView() : default);
         if (rest == _desiredKeyRest   // the policy by reference: a new one is a new key

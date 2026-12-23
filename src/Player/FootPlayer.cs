@@ -2239,7 +2239,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         // seated on a stand (#885): the hands rest in the lap, holding nothing
         if (_walker == null || PoseKind == PoseSit) { HandLocal = null; return; }
         // mounts are already turned to face -Z, where the figure's right is +X
-        var hand = SwordDrawn ? mounts.HandR : mounts.HandL.X > mounts.HandR.X ? mounts.HandL : mounts.HandR;   // a sword is in the right hand even when the off hand crosses to the handle
+        var hand = SwordDrawn ? mounts.HandR : IsPhonePose(_itemArmCur) || mounts.HandL.X > mounts.HandR.X ? mounts.HandL : mounts.HandR;   // a sword, a phone keeps its hand even when the other one crosses over
         HandLocal = _walker.Transform * new Transform3D(mounts.HandBasis, hand);
         // a sword's grip (#1371): from the right hand's own frame, where its skinned bone and its fist are
         GripLocal = SwordDrawn ? _walker.Transform * new Transform3D(mounts.GripBasis, mounts.GripOrigin) : null;
@@ -2300,6 +2300,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
             _itemArmBlend = target;
             return;
         }
+        // the microphone goes back to the pocket before the phone comes into that hand (#2342)
+        if (IsPhonePose(want) && !IsPhonePose(_itemArmCur) && MicDrawn) (want, target) = (Avatar.ItemArmPose.None, 0f);
         // the release whips straight out of the wind-up: no easing out of one into the other
         if (want == Avatar.ItemArmPose.ThrowRelease && _itemArmCur == Avatar.ItemArmPose.ThrowWindup) _itemArmCur = want;
         // the phone opening or closing keeps it in the hands: the other hand only slides across. Raised
@@ -2386,23 +2388,17 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     /// <summary>
     /// Whether the owner may go on dancing: on foot, upright, and a radio still playing within a
     /// little more than the radius that let it start (hysteresis, so the edge of earshot does not
-    /// flicker). Outdoors, or indoors to the chess type beat (#370): the rat dance goes anywhere.
+    /// flicker), by the rule E started it with (<see cref="DanceMusic"/>): a song that follows another keeps it on.
     /// An emote off the wheel (#404) needs no music at all.
     /// </summary>
     private bool DanceAllowed() =>
-        CanEmote
+        CanEmote && DanceFitsPhone(DanceId)
         && (DanceId >= EmoteDanceBase
-            || Items.RadioManager.Instance?.NearestMusic(GlobalPosition, Items.RadioManager.DanceRadius * 1.15f) is { } music
-            && (!Indoors || Audio.Cd.CdLibrary.IsRatBeat(music.CdId)));
+            || DanceMusic(Items.RadioManager.DanceRadius * 1.15f, heard: false));
 
     /// <summary>On foot and free to move the body: what an emote (#404), or any dance, needs.</summary>
     public bool CanEmote => Ride == RideKind.OnFoot && !KnockedOut && !Downed && !_sliding && !_swimming && !_carried && _deadTimer <= 0 && !InDuel
         && PropWalk?.Invoke(this) == null;
-
-    /// <summary>Indoors, the chess type beat heard here (#370): E dances, as outdoors to any music.</summary>
-    public bool RatBeatHere(bool heard) =>
-        Indoors && Items.RadioManager.Instance?.NearestMusic(GlobalPosition, Items.RadioManager.DanceRadius, heard) is { } music
-        && Audio.Cd.CdLibrary.IsRatBeat(music.CdId);
 
     /// <summary>
     /// The beat-driven pose for this frame, or null. Everything comes off the replicated
@@ -2413,7 +2409,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     private Avatar.DanceParams? StepDance(float dt)
     {
         Items.RadioManager.Music? music = null;
-        bool want = DanceId != 0 && Ride == RideKind.OnFoot && !KnockedOut && !_sliding;
+        bool want = DanceId != 0 && DanceFitsPhone(DanceId) && Ride == RideKind.OnFoot && !KnockedOut && !_sliding;
         if (want)
         {
             // a remote copy tolerates a wider ring: its position lags the owner's a little
@@ -2438,7 +2434,11 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         if (_danceWeight <= 0.001f || _danceMusic is not { } m || !IsInstanceValid(m.Source) || !m.Source.IsInsideTree()
             || !m.BeatAt(m.Now(Net.ClockSync.ServerNow), out float phase, out int beat, out int bar, out var style))
         {
+            // the song ran out: eased out of the last step (the weight above still rises while a dance is wanted), into the next song's
+            _danceWeight = Mathf.MoveToward(_danceWeight, 0f, dt * 8f);
+            if (_danceWeight > 0.001f && _danceLast is { } last) return last with { Weight = _danceWeight };
             _danceMusic = null;
+            _danceLast = null;
             _danceWeight = 0f;
             return null;
         }
@@ -2474,9 +2474,12 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         // the move's own clock (#2501): at x0.5, x1 or x2 so it runs inside the tempo it is authored for, on the beat and the bar
         float scale = DanceClockScale(style, move, section.Bpm, cd?.Bpm ?? 0f);
         Avatar.DanceClock.At(beat + (double)phase, scale, out float movePhase, out float barPhase, out int moveBar);
-        return new Avatar.DanceParams(style, move, movePhase, barPhase, moveBar, _danceWeight, prev,
+        return _danceLast = new Avatar.DanceParams(style, move, movePhase, barPhase, moveBar, _danceWeight, prev,
             Mathf.Clamp(into / 0.9f, 0f, 1f), groove.Level, groove.Kick, (int)groove.Section, (cd?.Bpm ?? 0f) * scale, rise, hold, _mic, _micLow, MicAimed);
     }
+
+    /// <summary>The last step danced to music: what a song's end eases out of.</summary>
+    private Avatar.DanceParams? _danceLast;
 
     /// <summary>
     /// The pose for an emote off the wheel (#404): the nearby music's beat when there is some,
@@ -2598,7 +2601,9 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         var arm = _itemArmCur;
         float blend = _itemArmBlend;
         // dancing, the hands are the dance's, unless the item is actually being aimed or used
-        if (dance != null && ItemAction == 0) { arm = Avatar.ItemArmPose.None; blend = 0f; }
+        // (with the phone out its hand keeps the phone and the rest of the body has the dance, or what is left of it: HumanMeshBuilder.OverDance)
+        if (dance != null && ItemAction == 0 && !IsPhonePose(arm)) { arm = Avatar.ItemArmPose.None; blend = 0f; }
+        if (dance is { } held && arm is Avatar.ItemArmPose.PhoneRaised or Avatar.ItemArmPose.PhoneSelfie or Avatar.ItemArmPose.PhoneSelfieFar) dance = DrawnDance = held with { FreeHand = true };
         bool armed = arm != Avatar.ItemArmPose.None && blend > 0.001f;
         if (!armed) { arm = Avatar.ItemArmPose.None; blend = 0f; }   // what the builder does with them anyway
         // Posed only when what it shows changes (#221), by its bones (#1202): a figure standing still
@@ -3107,10 +3112,10 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
             // stalls (#2342), pinball (#1325), a table game, the arcade (#1324, #1326), a birthday cake (#1423); away from the way
             // out a bank or shop counter or a PAUSA machine before a chair beside it, a seat (#1279), a cupboard
             if (interiors?.TryIndoors(this) == true) return true;
-            // the chess type beat in here: E dances to it, as outdoors (#370)
-            if (!byHand && interiors?.AtExit(this) != true && (DanceId != 0 || RatBeatHere(heard: true)))
+            // music to dance to in here (DanceMusic): any on a dance floor (#2342), the chess type beat anywhere (#370)
+            if (!byHand && interiors?.AtExit(this) != true && CanToggleDance)
             {
-                DanceId = DanceId == 0 ? 1 : 0;
+                ToggleDance();
                 return true;
             }
             return interiors?.TryDoor(this) ?? true;
@@ -3173,13 +3178,9 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         if (!byHand && TryTogetherInteract()) return true;
         if (byHand) return false;
         // music heard here: E starts the dance; stopping works for as long as it lasts
-        if (Items.RadioManager.Instance?.NearestMusic(GlobalPosition, Items.RadioManager.DanceRadius, heard: DanceId == 0) != null)
-        {
-            DanceId = DanceId == 0 ? 1 : 0;
-            return true;
-        }
-        if (DanceId != 0) { DanceId = 0; return true; }
-        return false;
+        if (!CanToggleDance) return false;
+        ToggleDance();
+        return true;
     }
 
     /// <summary>

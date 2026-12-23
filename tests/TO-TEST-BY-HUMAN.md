@@ -2526,3 +2526,13 @@ On foot in Carouge (`--at 2499851,1115696`), Geneva's old town, Lausanne Flon an
 - [ ] Open a few of the new doors: a shop's side door on a side street, a back door of a shop running through to the back street → each opens into that shop's sales floor (the same shop as its front), none into a flat, a stairwell or a wall
 - [ ] A shop on a low storey (2.7-2.9 m, Carouge) → its glass front with the fascia under the first floor's windows, nothing overlapping them
 - [ ] A restaurant or café in a block → only its own front door; its WCs and kitchen still reachable inside
+
+## Dancing in the ballroom, the phone, and emotes in photos (#2342, branch `feat/2342-dance`)
+
+Real tiles on `X:`, in the hotel, Thursday 22:00, `--furconbotcount 30`; checked headless, over loopback and in still pictures only.
+- [ ] Ask the DJ for an ordinary song and press E on the dance floor → you dance, and go on through the next songs until E; in the lobby E offers no dance
+- [ ] Sing or dance, then Y → the song or dance ends at once, the microphone is gone before the phone is in the hand, no mirror in the corner, no "Stop dancing" hint
+- [ ] The camera open, then a selfie: hold B, pick Wave, then a face, take the picture → the emote and the face are in it, the phone does not shake, the view is comfortable while a dance moves the body
+- [ ] The same with a real pad (D-pad up held, right stick) and on a touch screen (More › Emotes) → the wheel opens over the camera, a tap picks and does not shoot
+- [ ] VR: the camera in the hand, right stick up held → the wheel opens, the phone stays in the real hand while the figure plays the emote
+- [ ] In a fursuit with the selfie stick: Floss, Griddy, Pogo → the stick stays still in the hand and out of the head

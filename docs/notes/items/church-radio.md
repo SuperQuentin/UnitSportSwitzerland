@@ -42,7 +42,7 @@
 - **Players.** `RadioBody.BeatOf` reports `MusicStyle.RatDance` (never analysed) for the beat, so
   every radio (world, hand, car, church) dances the `RatDance` row: `RatSwing`, `RatArmPump`,
   `RatHeadBob`, `RatHop`; the crowd slot is `RatSwing`. `NearestMusic` includes the church speaker,
-  and dancing indoors is allowed to the beat (`FootPlayer.RatBeatHere`, `DanceAllowed`).
+  and dancing indoors is allowed to the beat (`FootPlayer.DanceMusic`, `FootPlayer.DanceMusic.cs`: any song on a dance floor, only this one in other rooms, #2342).
 - **Check:** `--churchstagecheck[,shot.png]` (`ChurchStageProbe`): a hand-made church, the beat
   burnt, played, five cuts, own camera back, everyone up and varied, disco on; stopped: parts,
   lights, shader and camera back in one frame; windowed, `_rest` vs `_stopped` pixel diff.

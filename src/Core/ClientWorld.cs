@@ -1394,7 +1394,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
             || Items.PvpProbe.Role != null || Bots.BotProbe.Role != null || Bots.BotIndoorProbe.Role != null || BattleRoyale.BrBotProbe.Requested || Bots.BotFilmProbe.Requested || Bots.ShuttleBotNetProbe.Requested || BattleRoyale.BrProbe.Role != null || Items.InteractCheck.Requested || Items.RadioPanelProbe.Requested
             || ShootingRange.RangeNetProbe.Role != null || ShootingRange.RangePlayShots.Role != null || Items.BonkCheck.Requested || Build.BuildProbe.Requested || Build.BuildNetProbe.Role != null || Build.GadgetProbe.Requested || Build.GadgetNetProbe.Role != null || BattleRoyale.PrefabProbe.Requested || Crafting.CampfireProbe.Requested || Items.TelescopeProbe.Requested || Items.TelescopeNetProbe.Role != null || Crafting.CampfireNetProbe.Role != null || Loot.ShopProbe.Role != null || Player.SwimCheck.Requested || SpectatorSwitchCheck.Requested || Items.Fishing.FishProbe.Requested || Items.Fishing.FishNetProbe.Role != null || Player.SwimNetProbe.Role != null || Player.ClimbNetProbe.Role != null || Player.BoatNetProbe.Role != null || Player.SteamerNetProbe.Role != null || Vehicles.ParkingNetProbe.Mode() != null
             || World.ContainerNetProbe.Role != null || Adventure.AdventureCheck.Requested || Adventure.AdventureNetProbe.Role != null
-            || Adventure.Alcohol.AlcoholCheck.Requested || Adventure.Alcohol.AlcoholNetProbe.Role != null || Occasions.Festivals.Furcon.FurconNetProbe.Role != null || Occasions.Festivals.Furcon.FurconOutsideNetProbe.Role != null || Occasions.Festivals.Furcon.FurconStageProbe.Requested || Occasions.Festivals.Furcon.FurconStageNetProbe.Role != null || Occasions.Festivals.Furcon.FurconHostNetProbe.Role != null || Occasions.Festivals.Furcon.FurconDealersProbe.Requested || Occasions.Festivals.Furcon.FurconDealersNetProbe.Role != null || Interiors.InteractAimProbe.Requested || Occasions.Festivals.Furcon.FurconBarProbe.Requested || Occasions.Festivals.Furcon.FurconSongProbe.Requested || Occasions.Festivals.Furcon.FurconBotsProbe.Requested || Occasions.Festivals.Furcon.FurconBotsNetProbe.Role != null || Occasions.Festivals.Furcon.FurconDeskProbe.Requested
+            || Adventure.Alcohol.AlcoholCheck.Requested || Adventure.Alcohol.AlcoholNetProbe.Role != null || Occasions.Festivals.Furcon.FurconNetProbe.Role != null || Occasions.Festivals.Furcon.FurconOutsideNetProbe.Role != null || Occasions.Festivals.Furcon.FurconStageProbe.Requested || Occasions.Festivals.Furcon.FurconStageNetProbe.Role != null || Occasions.Festivals.Furcon.FurconHostNetProbe.Role != null || Occasions.Festivals.Furcon.FurconDealersProbe.Requested || Occasions.Festivals.Furcon.FurconDealersNetProbe.Role != null || Interiors.InteractAimProbe.Requested || Occasions.Festivals.Furcon.FurconBarProbe.Requested || Occasions.Festivals.Furcon.FurconSongProbe.Requested || Occasions.Festivals.Furcon.FurconDanceProbe.Requested || Occasions.Festivals.Furcon.FurconBotsProbe.Requested || Occasions.Festivals.Furcon.FurconBotsNetProbe.Role != null || Occasions.Festivals.Furcon.FurconDeskProbe.Requested
             || Occasions.Festivals.Furcon.FurconDashboardProbe.Requested || Occasions.Festivals.Furcon.FurconDashboardNetProbe.Role != null
             || Occasions.Birthdays.BirthdayCheck.Requested || Occasions.Birthdays.BirthdayNetProbe.Role != null
             || Occasions.Festivals.Chalanda.ChalandaCheck.Requested || Occasions.Festivals.Chalanda.ChalandaNetProbe.Role != null
@@ -1711,6 +1711,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
             if (Occasions.Festivals.Furcon.FurconDealersProbe.Requested) AddChild(new Occasions.Festivals.Furcon.FurconDealersProbe(items, () => LocalPlayer));
             if (Occasions.Festivals.Furcon.FurconBarProbe.Requested) AddChild(new Occasions.Festivals.Furcon.FurconBarProbe(items, () => _onFoot ? LocalPlayer : null));
             if (Occasions.Festivals.Furcon.FurconSongProbe.Requested) AddChild(new Occasions.Festivals.Furcon.FurconSongProbe(items, () => _onFoot ? LocalPlayer : null));
+            if (Occasions.Festivals.Furcon.FurconDanceProbe.Requested) AddChild(new Occasions.Festivals.Furcon.FurconDanceProbe(items, () => _onFoot ? LocalPlayer : null));
             if (Interiors.InteractAimProbe.Requested) AddChild(new Interiors.InteractAimProbe(items, () => _onFoot ? LocalPlayer : null));   // what E picks indoors: walls, aim (#2342 notes 5, 6)
             if (Occasions.Festivals.Furcon.FurconDealersNetProbe.Role != null) AddChild(new Occasions.Festivals.Furcon.FurconDealersNetProbe(items));
             if (Occasions.Festivals.Furcon.FurconBotsProbe.Requested) AddChild(new Occasions.Festivals.Furcon.FurconBotsProbe(items, () => LocalPlayer));
@@ -3074,7 +3075,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
     /// Short on purpose — the loot, door and gather prompts are already centred on screen, and
     /// the whole list is one F1 away.
     /// </summary>
-    private IEnumerable<(string, string)> Prompts()
+    internal IEnumerable<(string Action, string Text)> Prompts()
     {
         if (MenuOpen?.Invoke() == true || _gpx is { Active: true } || _rides is { IsOpen: true }) yield break;
         // stepped up to bowl (#1353): its own steps label the phone's keys
@@ -3286,9 +3287,9 @@ public partial class ClientWorld : Node3D, IOriginContainer
                 // seated in a cinema (#1279): E stands up (the seat itself is offered by InteriorManager.Interacting);
                 // at a restaurant's table (#1385) E is the fondue, so standing up is the jump
                 if (p.Sitting) yield return (Interiors.PotTables.Near(p.GlobalPosition) != null ? PlayerInput.Jump : PlayerInput.InteractMount, "Stand up");
-                // the chess type beat in a church (#370): dance to it, away from its radio and the door
-                if (Interiors.ChurchRadios.At(p) == null && Interiors.InteriorManager.Instance?.AtExit(p) != true
-                    && (p.DanceId != 0 || p.RatBeatHere(heard: true)))
+                // music to dance to in here (#370, #2342): E's last choice, so away from the door and from anything E acts on first
+                else if (Interiors.ChurchRadios.At(p) == null && Interiors.InteriorManager.Instance is not { Offers: true } && Interiors.InteriorManager.Instance?.AtExit(p) != true
+                    && p.CanToggleDance)
                     yield return (PlayerInput.InteractMount, p.DanceId == 0 ? "Dance" : "Stop dancing");
                 yield return (PlayerInput.Inventory, "Inventory");
             }
@@ -3300,7 +3301,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
                 else if (p.Sitting) yield return (Interiors.PotTables.Near(p.GlobalPosition) != null ? PlayerInput.Jump : PlayerInput.InteractMount, "Stand up");
                 else if (p.SeatInteraction() is { } seat) yield return (PlayerInput.InteractMount, seat.Text);
                 else if (Interiors.InteriorManager.Instance?.OutsideDoorInReach(p) == null
-                    && Items.RadioManager.Instance?.NearestMusic(p.GlobalPosition, Items.RadioManager.DanceRadius, heard: p.DanceId == 0) != null)
+                    && p.CanToggleDance)
                     yield return (PlayerInput.InteractMount, p.DanceId == 0 ? "Dance" : "Stop dancing");
                 // tied to a friend (#1266): hold to haul a hanging partner up, tap to let go
                 else if (Adventure.Together.TogetherService.Instance?.InteractPrompt(p) is { } together)

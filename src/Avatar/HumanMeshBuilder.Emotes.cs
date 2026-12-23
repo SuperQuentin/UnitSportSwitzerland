@@ -90,6 +90,16 @@ public static partial class HumanMeshBuilder
     public static string EmoteName(int index) =>
         (uint)index < (uint)EmoteTable.Length ? EmoteTable[index].Name : "";
 
+    /// <summary>
+    /// Whether emote <paramref name="index"/> can be played while one hand holds the phone's camera (#2342): not what needs both hands together (clapping,
+    /// an air instrument, YMCA's letters, a microphone in the phone's hand) nor what throws or turns the whole body, phone and all,
+    /// nor what brings the face into the raised phone or bends so low that the arm cannot keep it up (<c>--emotecheck</c> measures both).
+    /// </summary>
+    public static bool EmoteFitsPhone(int index) => (uint)index < (uint)EmoteTable.Length && EmoteTable[index].Move is not
+        (DanceMove.ClapBackbeat or DanceMove.AirGuitar or DanceMove.AirDrums or DanceMove.Macarena or DanceMove.Ymca or DanceMove.ChickenDance or DanceMove.CabbagePatch
+        or DanceMove.BreakWindmill or DanceMove.BreakHeadspin or DanceMove.Sing or DanceMove.SpinJump or DanceMove.KneeSlide or DanceMove.StarJump
+        or DanceMove.Headbang or DanceMove.Dab or DanceMove.Skank or DanceMove.Sprinkler or DanceMove.Twerk);
+
     private static DanceMove EmoteMove(int index) =>
         EmoteTable[Mathf.PosMod(index, EmoteTable.Length)].Move;
 

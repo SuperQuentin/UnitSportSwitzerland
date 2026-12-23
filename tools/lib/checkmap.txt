@@ -1689,6 +1689,9 @@ src/Occasions/Festivals/Furcon/FurconService.Bar net    tools/furconhostnetcheck
 tools/furconhostnetcheck.sh net    tools/furconhostnetcheck.sh
 src/Occasions/Festivals/Furcon/FurconDj quick  --furconsongs --festival test --date 2027-10-28 --world fixture --chunks fixture:flat --systems ui,physics,occasions,adventure,interiors
 src/Occasions/Festivals/Furcon/FurconSong quick  --furconsongs --festival test --date 2027-10-28 --world fixture --chunks fixture:flat --systems ui,physics,occasions,adventure,interiors
+src/Occasions/Festivals/Furcon/FurconDanceProbe quick  --furcondance --festival test --date 2027-10-28 --world fixture --chunks fixture:flat --systems ui,physics,occasions,adventure,interiors
+src/Player/FootPlayer.DanceMusic quick  --furcondance --festival test --date 2027-10-28 --world fixture --chunks fixture:flat --systems ui,physics,occasions,adventure,interiors
+src/Interiors/InteriorManager.Interact quick  --furcondance --festival test --date 2027-10-28 --world fixture --chunks fixture:flat --systems ui,physics,occasions,adventure,interiors
 src/Occasions/Festivals/Furcon/FurconService.Songs quick  --furconsongs --festival test --date 2027-10-28 --world fixture --chunks fixture:flat --systems ui,physics,occasions,adventure,interiors
 src/Occasions/Festivals/Furcon/FurconHost quick  --furconsongs --festival test --date 2027-10-28 --world fixture --chunks fixture:flat --systems ui,physics,occasions,adventure,interiors
 src/Occasions/Festivals/Furcon/FurconHotelProbe quick  --furconsongs --festival test --date 2027-10-28 --world fixture --chunks fixture:flat --systems ui,physics,occasions,adventure,interiors
