@@ -226,7 +226,8 @@ public static class MouthPlanner
         var pocket = Lanes(PocketRules.Left);
         // a two-way left-turn lane (#2516, OTM Book 11 Fig. 34: a designated left lane before the junction) is the arriving left pocket
         // wherever a left turn may be made, as wide as it (TransitionPlanner turns the one into the other)
-        if (turnLane is not null && pocket.Length == 0 && (allowedHere & PocketRules.Left.Move) != 0) pocket = [PocketRules.Left.Move];
+        bool turnLanePocket = turnLane is not null && pocket.Length == 0 && (allowedHere & PocketRules.Left.Move) != 0;
+        if (turnLanePocket) pocket = [PocketRules.Left.Move];
         for (int k = 0; k < pocket.Length; k++)
             arriving.Add(new Strip(StripKind.CarLane, k == 0 && turnLane is { } tl ? tl.Width : laneIn, StripWay.In, pocket[k] & allowed, LeftPocketId + k));
         if (pocket.Length > 0 && w.LeftTurnBikeLane)
@@ -244,6 +245,9 @@ public static class MouthPlanner
         for (int k = 0; k < inCars.Count; k++)
         {
             var moves = w.OwnMoves is { } o && k < o.Length ? o[k] & allowed : rest;
+            // beside the pocket a two-way left-turn lane became (#2516), the lanes shared out without OSM's data (#711, made before
+            // that pocket was known) leave the left turn to it: the lane beside goes straight on; OSM's own turn:lanes stay as tagged
+            if (turnLanePocket && !w.FromData) moves &= ~PocketRules.Left.Move;
             if (moves == SignalMoves.None) moves = rest;
             // where nothing is added the street's own lanes run on as they are
             arriving.Add(new Strip(StripKind.CarLane, adds ? laneIn : inCars[k].Width, StripWay.In, moves, inCars[k].Id));

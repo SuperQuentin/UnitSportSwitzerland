@@ -117,6 +117,25 @@ public sealed class TwoWayLeftTurnLaneTests
             + string.Join("; ", straight.Take(8).Select(p => $"{p.Vertices[0]:0},{p.Vertices[2]:0} -> {p.Vertices[^3]:0},{p.Vertices[^1]:0}")));
     }
 
+    /// <summary>
+    /// Only the pocket turns left (#2516): beside the pocket the centre lane became, the own lanes (shared out without OSM's
+    /// turn:lanes before that pocket was known, #711) go straight on, as on a London stroad; no second left lane OSM does not tag.
+    /// </summary>
+    [Fact]
+    public void Beside_the_centre_lanes_pocket_no_lane_turns_left()
+    {
+        var mouths = DesignBuild.Run(Design("ontario")).RoadTiles.Concat(OntarioBikePaintTests.OntarioTiles()).SelectMany(t => t.Transitions)
+            .Where(t => t.Strips.Any(s => s.Kind == StripKind.TurnLane) && t.Strips.Any(s => s.Id == MouthPlanner.LeftPocketId)).ToList();
+        Assert.True(mouths.Count >= 4, $"{mouths.Count} mouths where the centre lane is the pocket");   // the design's two, ON-J34's two
+        foreach (var t in mouths)
+        {
+            var lefts = t.Strips.Where(s => s.Kind == StripKind.CarLane && (s.Moves & SignalMoves.Left) != 0).ToList();
+            Assert.True(lefts.Count == 1 && lefts[0].Id == MouthPlanner.LeftPocketId,
+                string.Join(", ", t.Strips.Where(s => s.Moves != 0).Select(s => $"#{s.Id} {s.Moves}")));
+            Assert.Contains(t.Strips, s => s.Kind == StripKind.CarLane && s.Id != MouthPlanner.LeftPocketId && (s.Moves & SignalMoves.Through) != 0);
+        }
+    }
+
     [Fact]
     public void The_test_regions_Ontario_zone_has_the_case()
     {
