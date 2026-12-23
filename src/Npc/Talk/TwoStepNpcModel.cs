@@ -45,20 +45,31 @@ public sealed class TwoStepNpcModel(INpcModel inner) : INpcModel
         question = question.Replace("*", "");
         // no answers for a turn that will be refused: the stand-ins make it a whole reply, so the engine refuses it for the line and asks again
         if (line.Contains('?')) return new(NpcReplyState.Ok, JsonSerializer.Serialize(new { line, question, options = new[] { "Yes.", "Why?", "No." } }));
-        var left = request.Timeout - clock.Elapsed;
-        if (left <= TimeSpan.Zero) return new(NpcReplyState.TimedOut, first.Text, "no time left for the answers");
-        var second = await inner.Ask(TalkPrompt.OptionsRequest(line, question, left), null, cancel).ConfigureAwait(false);
-        if (!second.Ok) return second;
-        try
+        // answers that are the instruction itself are asked for once more; if they come again, the engine gets them, refuses them and asks anew
+        string[]? options = null;
+        for (int attempt = 0; attempt < 2; attempt++)
         {
-            using var doc = JsonDocument.Parse(second.Text);
-            var options = doc.RootElement.GetProperty("options").EnumerateArray().Select(o => o.GetString() ?? "").ToArray();
-            return new(NpcReplyState.Ok, JsonSerializer.Serialize(new { line, question, options }));
+            var left = request.Timeout - clock.Elapsed;
+            if (left <= TimeSpan.Zero) break;
+            var second = await inner.Ask(TalkPrompt.OptionsRequest(line, question, left), null, cancel).ConfigureAwait(false);
+            if (!second.Ok)
+            {
+                if (options == null) return second;
+                break;
+            }
+            try
+            {
+                using var doc = JsonDocument.Parse(second.Text);
+                options = doc.RootElement.GetProperty("options").EnumerateArray().Select(o => o.GetString() ?? "").ToArray();
+            }
+            catch (Exception e) when (e is JsonException or InvalidOperationException or KeyNotFoundException)
+            {
+                return new(NpcReplyState.BadReply, second.Text, "not three answers: " + e.Message);
+            }
+            if (!options.Any(TalkPrompt.IsEcho)) break;
         }
-        catch (Exception e) when (e is JsonException or InvalidOperationException or KeyNotFoundException)
-        {
-            return new(NpcReplyState.BadReply, second.Text, "not three answers: " + e.Message);
-        }
+        if (options == null) return new(NpcReplyState.TimedOut, first.Text, "no time left for the answers");
+        return new(NpcReplyState.Ok, JsonSerializer.Serialize(new { line, question, options }));
     }
 
     // a sentence ends at its marks (and closing quotes) before a capital or the end, so a quoted question in mid-sentence stays whole

@@ -270,6 +270,43 @@ public class NpcTalkTests
         Assert.Equal(kept == null ? 1 : 2, inner.Requests.Count);   // no answers are asked for a turn that will be refused
     }
 
+    [Theory]
+    [InlineData(1, 2, null)]
+    [InlineData(2, 2, "an answer that repeats the instructions")]
+    [InlineData(0, 1, null)]
+    public async Task AnswersThatAreTheInstructionAreAskedForOnceMore(int echoes, int asked, string? problem)
+    {
+        int options = 0;
+        var inner = new FakeModel
+        {
+            Reply = (r, _) => r.Schema == TalkPrompt.Schema ? "{\"line\":\"I bake.\",\"question\":\"Bread?\"}"
+                : options++ < echoes ? "{\"options\":[\"Warm and friendly.\",\"curious, asks for more\",\"Curt, dry or in a hurry!\"]}" : "{\"options\":[\"Yes.\",\"Why?\",\"No.\"]}",
+        };
+        using var model = new TwoStepNpcModel(inner);
+        var reply = await model.Ask(TalkPrompt.Build(Ctx(3), new TalkMemory(), []));
+        Assert.True(reply.Ok);   // so the engine reads it, and asks again when it refuses it
+        var turn = TalkValidator.Parse(reply.Text).Turn!;
+        Assert.Equal("I bake.", turn.Line);
+        Assert.Equal(problem, TalkQuality.Problem(turn, []));
+        Assert.Equal(1 + asked, inner.Requests.Count);
+    }
+
+    [Theory]
+    [InlineData("warm and friendly", true)]
+    [InlineData("Curious and asking for more.", true)]
+    [InlineData("\"Curt, dry, or hurried\"", true)]
+    [InlineData("Curt, dry or in a hurry.", true)]
+    [InlineData("I'm curious, tell me.", false)]
+    [InlineData("Sorry, I'm in a hurry.", false)]
+    [InlineData("Curious.", false)]
+    [InlineData("Everyone here is warm and friendly.", false)]
+    public void OnlyTheInstructionsOwnWordsAreAnEcho(string option, bool echo)
+    {
+        Assert.Equal(echo, TalkPrompt.IsEcho(option));
+        var turn = new TalkTurn("I bake.", "Bread?", [option, "Yes, please.", "No."]);
+        Assert.Equal(echo ? "an answer that repeats the instructions" : null, TalkQuality.Problem(turn, []));
+    }
+
     [Fact]
     public async Task AModelThatIsStillLoadingIsNotAskedAndTheWrittenLineIsThereAtOnce()
     {
@@ -850,6 +887,18 @@ public class NpcTalkTests
         Assert.Equal(TalkAnswer.Ok, rig.Engine.Answer(1, "npc:5", 0, 0));
         Assert.True(rig.WaitFor(() => rig.Count() == 2));
         Assert.Equal(TalkBy.PlayerModel, rig.Last().Turn.By);
+    }
+
+    [Fact]
+    public void AnEchoFromAClientIsNeverShownAndIsNoStrike()
+    {
+        using var rig = new Rig();
+        rig.Peers[1] = (_, _, _) => "{\"line\":\"I bake.\",\"question\":\"Bread?\",\"options\":[\"warm and friendly\",\"curious, asks for more\",\"curt, dry or in a hurry\"]}";
+        rig.Engine.Open(1, "npc:5");
+        Assert.True(rig.WaitFor(() => rig.Count() == 1));
+        Assert.Equal(TalkBy.Written, rig.Last().Turn.By);
+        Assert.True(rig.Engine.Stats.Reasons["an answer that repeats the instructions"] >= 2);   // asked twice, then again for the prepared replies
+        Assert.Empty(rig.Refused);
     }
 
     [Fact]

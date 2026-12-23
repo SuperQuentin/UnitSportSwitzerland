@@ -27,7 +27,9 @@ Code: `src/Npc/Talk/` is plain C# (tier 0, `NpcTalkTests`); `src/Npc/Online/NpcT
   messages, never the system text, so the model server reuses its cache. English only, the language never named; the sheet's `Greeting` is put in
   front in code. The sampling is Gemma's (`TalkPrompt.Sampled`) and travels with the request to a player's PC.
 - **Two requests a turn** (`TwoStepNpcModel`): the first writes `{line, question}` (streamed, so the panel writes it as it comes), the second the
-  three answers (warm, curious, curt). Between the two, `*` is
+  three answers (warm, curious, curt). E4B can write the tones back as the answers (seen once in 56 turns: "warm and friendly", ...): an
+  answer that is only that (`TalkPrompt.IsEcho`, the tones' words defined beside the prompt) gets the options asked once more, and
+  `TalkQuality` refuses it if it stays or comes from a player's PC. Between the two, `*` is
   removed and sentences ending in `?` are cut from the line when a statement of four words or more is left (the model's most common fault, and the
   validator still refuses the rest; a line that keeps its `?` skips the second request and is asked again). The streamed words may show the
   question before the final line replaces it. It runs **on the machine that has the model** (`NpcModelHost.Current` is wrapped): a player's PC still gets
@@ -110,6 +112,9 @@ Chat; the pad's D-pad and A; touch and VR through the same panel's buttons (row 
   Last run (Dec 23 2026, E4B on one RTX 2080 Ti, patience 6 s, CPU 97 % at the start, 68 % midway, 46 % at the end): 2 of 181 asks rejected (both
   an invented number; 18 of 194 before the questions were cut from lines and second visits reworded), 0 of 56 turns written, reply p50 / p90
   3.1 / 4.2 s, player wait p50 / p90 1.9 / 3.5 s. All four second visits recalled the last talk. One run.
+  A second run the same day beside the game's net checks (CPU 79 % at the start, 97-100 % after, the model's card shared with a Godot test):
+  2 of 174 rejected (a generic question), 10 of 56 turns written, all because late, reply p50 / p90 4.5 / 5.9 s, wait 3.3 / 6.0 s. No answer
+  echoed the instructions, and the four second visits recalled. So a busy PC, not the text, is what costs written turns.
 
 ## Not here
 

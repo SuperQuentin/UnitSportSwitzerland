@@ -49,10 +49,22 @@ public static class TalkPrompt
         additionalProperties = false,
     });
 
-    private const string OptionsSystem =
+    // the three tones asked for; a small model sometimes writes them back as the answers (IsEcho)
+    private static readonly string[] Tones = ["warm and friendly", "curious and asking for more", "curt, dry or hurried"];
+
+    // the tones, and how they were worded before (a player's PC may still run that), as letters only
+    private static readonly HashSet<string> Echoes = [.. Tones.Concat(["curious, asks for more", "curt, dry or in a hurry", "asks for more"]).Select(Letters)];
+
+    /// <summary>An answer that is the instruction's own words and nothing else; one that only uses some of them is an answer.</summary>
+    public static bool IsEcho(string option) => Echoes.Contains(Letters(option));
+
+    private static string Letters(string s) =>
+        string.Join(' ', new string([.. s.ToLowerInvariant().Select(c => char.IsLetter(c) ? c : ' ')]).Split(' ', StringSplitOptions.RemoveEmptyEntries));
+
+    private static readonly string OptionsSystem =
         "You write short answers for somebody in a game conversation. A villager in Switzerland says something and asks a question. " +
-        "Write three things the other person could answer to the question, each in their own first-person voice, under 10 words, in this order: " +
-        "1 warm and friendly, 2 curious, asks for more, 3 curt, dry or in a hurry.\n" +
+        "Write three things the other person could answer to the question, each in their own first-person voice, under 10 words, in this order. " +
+        $"The first reply is {Tones[0]}, the second is {Tones[1]}, the third is {Tones[2]}. Write the words they say, never a name for the tone.\n" +
         "Reply with one JSON object: {\"options\": [..., ..., ...]}.";
 
     public static string System(TalkContext c)
