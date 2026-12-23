@@ -55,6 +55,10 @@ public static class LandsideStore
         return (place, p.Label.Length > 0 ? p.Label : p.Kind.ToString(), ready.Way(b.Walk).Skip(b.Leg).Select(q => stand * new Vector3(q.X, 0, q.Y)).ToList());
     }
 
+    /// <summary>Whether the street side of the terminal round here is still being worked out: a moment later there may be a way to follow.</summary>
+    public static bool Planning(AirportTerminals? terminals, Vector3 world) => terminals?.At(world, 1000) is var (place, building)
+        && Of(place, building.Shape.Plan) == null && Plans.TryGetValue(place, out var job) && !job.IsCompleted;
+
     /// <summary>The street side of a terminal that stands, null while it is planned or when it has none.</summary>
     public static LandsideReady? Of(TerminalPlace place, TerminalPlan plan)
     {

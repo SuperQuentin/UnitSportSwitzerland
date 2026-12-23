@@ -49,6 +49,8 @@ public sealed class BotTerminalVisit(Random rng)
                 if (_trip == null)
                 {
                     var from = body.GlobalPosition;
+                    // the signs may be up in a moment: set off now and it would cut across to the door past every one of them
+                    if (now - _since < 60 && LandsideStore.Planning(AirportTerminals.For(body.Origin), from)) return false;
                     if (LandsideStore.WayFrom(AirportTerminals.For(body.Origin), from, WayRadius) is var (_, name, way) && way.Count > 0)
                     {
                         GD.Print($"[bots] {body.Name} \"{bot.Profile.Name}\" follows the signs from {name} to {plan.Key}");
