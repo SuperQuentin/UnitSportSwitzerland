@@ -387,38 +387,52 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
                 }
             var near = tiles.Where(t => Math.Abs(t.Id.E - here.E) <= 2 && Math.Abs(t.Id.N - here.N) <= 2).ToList();
             // S1's settlement maps of the walk graph's 3 x 3 tiles (#2285): how busy the sidewalks are by place
-            var placeAt = (wanted & Bit(MoverKind.Walker)) != 0 ? await PlacesAround(source, here, origin) : null;
-            BuildGraphs(tiles, near, origin, wanted, epoch, here.ToString(), null, () => _builtAround = here, placeAt);
+            var (placeAt, solidAt) = (wanted & Bit(MoverKind.Walker)) != 0 ? await PlacesAround(source, here, origin) : default;
+            BuildGraphs(tiles, near, origin, wanted, epoch, here.ToString(), null, () => _builtAround = here, placeAt, solidAt);
         });
     }
 
     /// <summary>
     /// On a worker: S1's settlement maps (#2252) of the 3 x 3 tiles round <paramref name="here"/> (the walk graph's reach), as a
     /// sampler of <paramref name="origin"/>'s frame for <see cref="WalkerPlaces"/>. The caching source keeps the decoded
-    /// tiles, and the maps are cached per tile: a rebuild on the next tile reads mostly the same ones.
+    /// tiles, and the maps are cached per tile: a rebuild on the next tile reads mostly the same ones. With it, whether a point
+    /// lies in a building's footprint (#2620: the village lane walkways keep off them).
     /// </summary>
-    private static async Task<Func<Vector3, SettlementClass?>?> PlacesAround(IChunkSource source, TileId here, OriginFrame origin)
+    private static async Task<(Func<Vector3, SettlementClass?>? PlaceAt, Func<Vector3, bool>? SolidAt)> PlacesAround(IChunkSource source,
+        TileId here, OriginFrame origin)
     {
         var maps = new Dictionary<TileId, SettlementMap>();
+        var footprints = new Dictionary<TileId, BuildingFootprints>();
         for (int dx = -1; dx <= 1; dx++)
             for (int dz = -1; dz <= 1; dz++)
             {
                 var id = here.Neighbour(dx, dz);
                 try
                 {
-                    if (await source.LoadBuildingsAsync(id) is { } b) maps[id] = SettlementMap.For(b, id);
+                    if (await source.LoadBuildingsAsync(id) is { } b)
+                    {
+                        maps[id] = SettlementMap.For(b, id);
+                        footprints[id] = BuildingFootprints.Of(b);
+                    }
                 }
                 catch (Exception) { /* no buildings there: the walkers' own stand-in */ }
             }
-        if (maps.Count == 0) return null;
-        return at =>
+        if (maps.Count == 0) return default;
+        return (at =>
         {
             var (e, n) = origin.ToLv95(at);
             var id = TileId.FromLv95(e, n);
             if (!maps.TryGetValue(id, out var map)) return null;
             var local = origin.TileLocal(id, at);
             return map.At(local.X, local.Z);
-        };
+        }, at =>
+        {
+            var (e, n) = origin.ToLv95(at);
+            var id = TileId.FromLv95(e, n);
+            if (!footprints.TryGetValue(id, out var f)) return false;
+            var local = origin.TileLocal(id, at);
+            return f.Covers(local.X, local.Z);
+        });
     }
 
     /// <summary>
@@ -428,7 +442,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
     /// moves on (before, the exception was lost and the traffic never rebuilt again).
     /// </summary>
     private void BuildGraphs(List<RoadTile> tiles, List<RoadTile> near, OriginFrame origin, uint wanted, int epoch, string here,
-        Vector3? around, Action built, Func<Vector3, SettlementClass?>? placeAt = null)
+        Vector3? around, Action built, Func<Vector3, SettlementClass?>? placeAt = null, Func<Vector3, bool>? solidAt = null)
     {
         try
         {
@@ -443,7 +457,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
             double railsMs = Ms();
             // the modes' own graphs (#1060), each from its builder in its own file: none unless its density asks for movers
             var (walks, rides, trams) = wanted == 0 ? default
-                : BuildModeGraphs(new ModeTiles(tiles, near, origin, roads, rails) { Around = around, PlaceAt = placeAt }, wanted);
+                : BuildModeGraphs(new ModeTiles(tiles, near, origin, roads, rails) { Around = around, PlaceAt = placeAt, SolidAt = solidAt }, wanted);
             if (walks is not null || rides is not null || trams is not null)
                 GD.Print($"[traffic] around {here}: {walks?.Edges.Count ?? 0} walk edges, {rides?.Edges.Count ?? 0} ride edges, {trams?.Edges.Count ?? 0} tram edges");
             int divided = roads.Edges.Count(x => (x.Flags & RoadFlags.Divided) != 0);
@@ -1091,6 +1105,8 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
             car.Squeezing = true;
         }
         else car.Squeezing = false;
+        // walkers on a village lane's tarmac (#2620): passed with room, or waited behind while they step aside
+        PassLaneWalkers(car, dir, rightOf, edge, keep, twoWay, dt, ref target, ref wantPull, ref maxPull);
         bool yield = false, hold = false, blocked = false, stopFor = false;
         (Vector3 At, float Distance, bool Yields)? junction = null;
         bool junctionLooked = false;
@@ -1329,7 +1345,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         if (!car.Route.Advance(car.Speed * dt, leg => NextRoad(leg, car))) car.Stuck += 21f;
         if (car.Route.Edge != legEdge) HandOver(car, legEdge, legForward);
         car.Route.Trim(90f);   // the road behind it too: whoever is closing from behind is found on it
-        float pull = car.Startle > 0f ? Mathf.Clamp(car.Pull + 0.12f * Mathf.Sin(car.Startle * 14f), 0f, maxPull) : car.Pull;
+        float pull = car.Startle > 0f ? Mathf.Clamp(car.Pull + 0.12f * Mathf.Sin(car.Startle * 14f), Mathf.Min(0f, car.Pull), maxPull) : car.Pull;
         // lane changes (#353): following a taper at its speed, else over ~2.5 s; after the line back to its usual line
         // (#1134, the user: one lane at a time, the changes spaced, planned ahead: LaneChoice.Aim)
         float planTo = Mathf.Min(car.ToLine, tailAhead - QueueSpacing);
@@ -3417,6 +3433,9 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         public bool NarrowHeld;
         /// <summary>Passing one coming the other way on a narrow carriageway, moved over at a crawl (#1180).</summary>
         public bool Squeezing;
+        /// <summary>Passing a lane walker (#2620), and how long it has stood waiting behind one (s).</summary>
+        public bool LanePassing;
+        public float LaneWait;
         /// <summary>How long it has stood body on body with another standing car (s, #1134).</summary>
         public float Overlap;
         public Vehicle? OverlapWith;
