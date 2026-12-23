@@ -18,7 +18,7 @@ part() {   # part <activity> <port>
   esac
   rm -f "$OUT/activity_${act}_"[ABC].log
   tc_server 400 120 "$S" --server --port "$p" "${world[@]}" --systems network,adventure --adventure-test --admin-password actpw \
-    --paintmatch --paintmin 2 --vsmin 2
+    --paintmatch --paintmin 2 --paintbots off --vsmin 2
   local pids=() r ud
   for r in A B C; do
     ud="$OUT/userdata_activity_${act}_$r"; rm -rf "$ud"; mkdir -p "$ud"

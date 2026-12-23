@@ -197,6 +197,7 @@ public partial class PaintManager
                 if (n > 0) ToPeer(peer, MShots, buf[..n].ToArray());
             }
         }
+        live.Squad?.Told(events);
         events.Clear();
     }
 
@@ -216,6 +217,6 @@ public partial class PaintManager
         double seconds = Math.Max(0.001, Now - live.OpenedAt);
         double ms = live.CostTicks * 1000.0 / Stopwatch.Frequency;
         GD.Print($"[paint] match {id}: server cost {ms:F1} ms of traffic in {seconds:F0} s ({ms / seconds / 10.0:F2} % of a core), {live.Ticks} frames, worst {live.PeakMs:F2} ms; "
-            + $"sent {live.Bytes} B ({live.Bytes / seconds:F0} B/s in all), {live.Match.Log.Count} splats");
+            + $"sent {live.Bytes} B ({live.Bytes / seconds:F0} B/s in all), {live.Match.Log.Count} splats; bots' seats {live.BotTicks * 1000.0 / Stopwatch.Frequency:F1} ms");
     }
 }

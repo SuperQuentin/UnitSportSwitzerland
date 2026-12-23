@@ -28,6 +28,9 @@ public partial class PaintManager : Node
     /// <summary>Server: <c>--paintmin n</c> players a game starts with (default 2; a check runs with fewer than a real game would).</summary>
     private static readonly int Min = CmdArgs.Int("--paintmin") is int m && m >= 1 ? m : PaintLobbies.DefaultMin;
 
+    /// <summary>Server: <c>--paintbots off|easy|normal|hard</c>, what new games start with (bots on, normal, without it).</summary>
+    private static readonly string BotsFlag = CmdArgs.Value("--paintbots") ?? "normal";
+
     private bool _server;
 
     /// <summary>The server's node, null on a client.</summary>

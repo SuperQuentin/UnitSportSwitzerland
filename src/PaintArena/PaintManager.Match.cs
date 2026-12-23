@@ -26,6 +26,9 @@ public partial class PaintManager
         public PaintPhase Phase;
         public long CostTicks, Bytes;
         public int Ticks;
+        /// <summary>The match's bots (#2590): their bodies and brains. Null on a server with no bot director.</summary>
+        public Bots.PaintSquad? Squad;
+        public long BotTicks;
     }
 
     /// <summary>One entrant: its game, where it goes back to, and the last state of its body the match took in.</summary>
@@ -63,7 +66,14 @@ public partial class PaintManager
     public (GlobalPos At, float Yaw)? ReturnPlaceOf(long peer) => _inside.TryGetValue(peer, out var i) ? (i.Return, i.ReturnYaw) : null;
 
     /// <summary>Server: the match <paramref name="peer"/> is inside (0: none).</summary>
-    public int InsideOf(long peer) => _inside.TryGetValue(peer, out var i) ? i.GameId : 0;
+    public int InsideOf(long peer)
+    {
+        if (_inside.TryGetValue(peer, out var i)) return i.GameId;
+        if (peer < 0)
+            foreach (var (id, live) in _live)
+                if (live.Squad?.Has(peer) == true) return id;
+        return 0;
+    }
 
     /// <summary>Server: <paramref name="viewer"/> does not get <paramref name="target"/> (exactly one is in a match, or two different ones). Wins over every rule that shows nearby players.</summary>
     public bool Withheld(long viewer, long target) => InsideOf(viewer) != InsideOf(target);
@@ -77,7 +87,11 @@ public partial class PaintManager
     {
         double now = Now;
         _lag.Pump(now);
-        foreach (var live in _live.Values) live.Match.Tick(dt, now);
+        foreach (var live in _live.Values)
+        {
+            FillSeats(live);   // before the match takes the roster in
+            live.Match.Tick(dt, now);
+        }
         foreach (var g in _lobbies.Games)
         {
             if (g.Phase is not (PaintPhase.Countdown or PaintPhase.Playing) || _live.ContainsKey(g.Id)) continue;
@@ -95,13 +109,17 @@ public partial class PaintManager
             {
                 ReleaseGame(id);
                 ReportCost(id, live);
+                live.Squad?.Close();
                 _sites[live.Slot] = false;
                 _live.Remove(id);
                 GD.Print($"[paint] match {id}: arena slot {live.Slot} freed");
                 continue;
             }
             live.Match.Observe(now);
-            foreach (var m in g.Present)
+            long b0 = System.Diagnostics.Stopwatch.GetTimestamp();
+            live.Squad?.Step();
+            live.BotTicks += System.Diagnostics.Stopwatch.GetTimestamp() - b0;
+            foreach (var m in g.Humans)
             {
                 if (!_inside.ContainsKey(m.Peer)) TryEnter(live, id, m);
                 else Follow(live, m, now);
@@ -131,11 +149,25 @@ public partial class PaintManager
         long o1 = System.Diagnostics.Stopwatch.GetTimestamp();
         var anchor = GlobalPos.FromLv95(SpawnPoint.DefaultLv95E, SpawnPoint.DefaultLv95N, PaintSite.AltitudeM).Moved(PaintSite.EastOf(slot), 0);
         var live = new Live { Match = new PaintMatch(g, layout), Slot = slot, Anchor = anchor, Axes = FrameAxes.Enu(anchor.Ecef), OpenedAt = now };
+        if (Bots.BotDirector.Instance is { } director && _players != null)
+        {
+            live.Squad = Bots.PaintSquad.Create(live.Match, director, _players, anchor, () => Now, (int)(Now * 1000) + g.Id);
+            AddChild(live.Squad);
+            long b = System.Diagnostics.Stopwatch.GetTimestamp();
+            FillSeats(live);
+            GD.Print($"[paint] match {g.Id}: bots ready (waypoints {(b - o1) * 1000.0 / System.Diagnostics.Stopwatch.Frequency:F0} ms, bodies {System.Diagnostics.Stopwatch.GetElapsedTime(b).TotalMilliseconds:F0} ms)");
+        }
         live.Match.Observe(now);
         _sites[slot] = true;
         _live[g.Id] = live;
         long o2 = System.Diagnostics.Stopwatch.GetTimestamp();
         GD.Print($"[paint] match {g.Id}: arena slot {slot} at {anchor} (layout {(o1 - o0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency:F0} ms, match {(o2 - o1) * 1000.0 / System.Diagnostics.Stopwatch.Frequency:F0} ms)");
+    }
+
+    /// <summary>Bodies for the roster's bot seats; a seat that took its bot's id and name is told to everyone.</summary>
+    private void FillSeats(Live live)
+    {
+        if (live.Squad?.Sync() == true) Push();
     }
 
     /// <summary>Sends one member in: the return place kept, then <c>Enter</c>. Waits for a body that has sent its first state; refuses a rider.</summary>
@@ -228,6 +260,7 @@ public partial class PaintManager
         _peers.Clear();
         _peers.AddRange(_inside.Keys);
         foreach (long peer in _peers) Release(peer);
+        foreach (var live in _live.Values) live.Squad?.Close();
         _live.Clear();
     }
 

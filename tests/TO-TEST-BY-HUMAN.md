@@ -2107,3 +2107,10 @@ Nobody had a headset: `--vrposecheck` and the unit tier ran, nothing below did. 
 - [ ] The wrist menu has "Paint match: clock and score" in a match, and it floats the clock.
 - [ ] The reveal moves no camera (no sickness) and the bar and the results are readable on the panel; A stays for another round, B leaves, and the pointer still works on the buttons.
 - [ ] The controls overlay (F1 or the wrist) lists the in-match group with the VR column.
+
+## Paint arena bots (issue [#2590](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2590), PR [#2592](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2592))
+
+Server with `--paintmatch`, then `/paint open`, `/paint start` alone (Activities > Paint arena):
+- [ ] Play a match on easy, normal and hard → easy is beatable by a beginner, normal is a fair opponent, hard is challenging and never seems to see through walls or paint.
+- [ ] Watch the bots swim, climb and fight → nothing looks stuck, circling or shooting at nothing.
+- [ ] "Fill to 4 v 4" in the Activities tab with a mouse, a gamepad and in VR → reachable and selectable in the lobby; a player who is not the opener only reads it.

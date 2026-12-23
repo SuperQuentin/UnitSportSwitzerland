@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The paint arena's lobby over loopback (#2408 phase 2 step 9, src/PaintArena/PaintManager + PaintNetProbe): a dedicated server with
-# --paintmatch --paintmin 2 and three clients. A opens, B is invited and accepts and changes team, B's forged start (not the opener) is refused,
+# --paintmatch --paintmin 2 --paintbots off and three clients. A opens, B is invited and accepts and changes team, B's forged start (not the opener) is refused,
 # C opens a second match at the same time and floods requests (the server drops them), A starts and every phase reaches A and B on the stamps'
 # clock, A leaves the rematch and the opener role passes to B, C closes its own match and joins B's, B's process is killed and the role passes to
 # C. Then a server WITHOUT --paintmatch refuses /paint (the mode is off by default).
@@ -14,7 +14,7 @@ S="$OUT/paintcheck_server.log"
 
 if [ -n "${SHOTS:-}" ]; then
   mkdir -p "$OUT/paint_lobby"
-  tc_server 300 120 "$S" --server --port $PORT $WORLD --systems network --paintmatch --paintmin 2
+  tc_server 300 120 "$S" --server --port $PORT $WORLD --systems network --paintmatch --paintmin 2 --paintbots off
   tc_client 240 "$OUT/paintcheck_T.log" --connect 127.0.0.1:$PORT --name PaintT $WORLD $CLIENT --paintnet t &
   T=$!
   TC_ENGINE_ARGS="--resolution 1280x720" tc_client 240 "$OUT/paintcheck_S.log" --windowed --connect 127.0.0.1:$PORT --name PaintS --render-scale 1 $WORLD --systems network,physics,ui --paintnet s &
@@ -35,7 +35,7 @@ tc_client 150 "$OUT/paintcheck_O.log" --connect 127.0.0.1:$((PORT + 1)) --name P
 tc_stop
 
 # 2. the lobby and the clock
-tc_server 480 120 "$S" --server --port $PORT $WORLD --systems network --admin-password ptpw --paintmatch --paintmin 2
+tc_server 480 120 "$S" --server --port $PORT $WORLD --systems network --admin-password ptpw --paintmatch --paintmin 2 --paintbots off
 client() { tc_client 420 "$OUT/paintcheck_$1.log" --connect 127.0.0.1:$PORT --name "Paint$1" $WORLD $CLIENT --paintnet "$1" --checkspeed ${CHECKSPEED:-4} ${STAMP_SLACK:+--stampslack $STAMP_SLACK}; }
 client A & A=$!
 client B & B=$!
@@ -60,7 +60,7 @@ if want arena; then
 # 0.3 m and nothing else; H leaves mid-match and, back on the ground, receives neither; G leaves after it; E and F play to the end. All four
 # come back to their start place with pack and cash. Slots 0 and 1 of the sky site are both used.
 A3="$OUT/paintcheck_arena_server.log"
-tc_server 700 120 "$A3" --server --port $((PORT + 2)) $WORLD --systems network --admin-password ptpw --paintmatch --paintmin 2
+tc_server 700 120 "$A3" --server --port $((PORT + 2)) $WORLD --systems network --admin-password ptpw --paintmatch --paintmin 2 --paintbots off
 arena() { tc_client 900 "$OUT/paintcheck_$1.log" --connect 127.0.0.1:$((PORT + 2)) --name "Paint$1" $WORLD $CLIENT --paintnet "$1" --checkspeed ${CHECKSPEED:-4} ${STAMP_SLACK:+--stampslack $STAMP_SLACK}; }
 arena E & E=$!
 arena F & F=$!
@@ -82,7 +82,7 @@ if want kill; then
 # 4. a process killed in the sky: K (its own user:// to keep its identity), L stays. The server lays K down at its start place (never in the
 # sky) and K's identity, connected again as R, wakes there with its pack and cash.
 A4="$OUT/paintcheck_kill_server.log"
-tc_server 700 120 "$A4" --server --port $((PORT + 3)) $WORLD --systems network --paintmatch --paintmin 2
+tc_server 700 120 "$A4" --server --port $((PORT + 3)) $WORLD --systems network --paintmatch --paintmin 2 --paintbots off
 P4=$((PORT + 3))
 mkdir -p "$OUT/userdata_paintcheck_K"; rm -f "$OUT/paintcheck_K.log" "$OUT/paintcheck_R.log"
 ( tc_userdata "$OUT/userdata_paintcheck_K"; tc_client 400 "$OUT/paintcheck_K.log" --connect 127.0.0.1:$P4 --name PaintK $WORLD $CLIENT --paintnet K ) & K=$!
@@ -107,7 +107,7 @@ fi
 if want crash; then
 # 5. the server killed in the sky (user://paint_returns.json) and started again: M's identity wakes at its start place with pack and cash
 A5="$OUT/paintcheck_crash_server.log"
-tc_server 400 120 "$A5" --server --port $((PORT + 4)) $WORLD --systems network --paintmatch --paintmin 2
+tc_server 400 120 "$A5" --server --port $((PORT + 4)) $WORLD --systems network --paintmatch --paintmin 2 --paintbots off
 P5=$((PORT + 4))
 mkdir -p "$OUT/userdata_paintcheck_M"; rm -f "$OUT/paintcheck_M.log" "$OUT/paintcheck_N.log" "$OUT/paintcheck_Q.log"
 ( tc_userdata "$OUT/userdata_paintcheck_M"; tc_client 300 "$OUT/paintcheck_M.log" --connect 127.0.0.1:$P5 --name PaintM $WORLD $CLIENT --paintnet M ) & M=$!
@@ -118,7 +118,7 @@ tc_stop
 wait $M $N
 HOME_M=$(grep -ao "\[paintnet M\] home [-0-9.,]*" "$OUT/paintcheck_M.log" | head -1 | sed 's/.*home //')
 echo "[paintcheck] the server was killed in the sky; M started at $HOME_M; the file: $(find "$OUT/userdata_paintcheck" -name paint_returns.json | head -1)"
-tc_server 300 120 "$A5.2" --server --port $P5 $WORLD --systems network --paintmatch --paintmin 2
+tc_server 300 120 "$A5.2" --server --port $P5 $WORLD --systems network --paintmatch --paintmin 2 --paintbots off
 ( tc_userdata "$OUT/userdata_paintcheck_M"; tc_client 300 "$OUT/paintcheck_Q.log" --connect 127.0.0.1:$P5 --name PaintM $WORLD $CLIENT --paintnet Q --painthome "$HOME_M" )
 tc_stop
 grep -ah "FAIL" "$OUT/paintcheck_Q.log" || true
@@ -141,7 +141,7 @@ if want fight; then
 A7="$OUT/paintcheck_fight_server.log"
 P7=$((PORT + 6))
 mkdir -p "$OUT/paint_fight"
-tc_server 900 120 "$A7" --server --port $P7 $WORLD --systems network --admin-password ptpw --paintmatch --paintmin 2
+tc_server 900 120 "$A7" --server --port $P7 $WORLD --systems network --admin-password ptpw --paintmatch --paintmin 2 --paintbots off
 LAGARG=(); [ -n "${LAG:-}" ] && LAGARG=(--paintlag "$LAG")
 fight() { tc_client 780 "$OUT/paintcheck_$1.log" --connect 127.0.0.1:$P7 --name "Paint$1" $WORLD $CLIENT ${LAGARG[@]+"${LAGARG[@]}"} --paintnet "$1"; }
 if [ -n "${PICS:-}" ]; then PIC_ARG="--paintshots"; else PIC_ARG=""; fi
@@ -188,7 +188,7 @@ if want match; then
 A8="$OUT/paintcheck_match_server.log"
 P8=$((PORT + 7))
 mkdir -p "$OUT/paint_match"
-tc_server 1500 120 "$A8" --server --port $P8 $WORLD --systems network --admin-password ptpw --paintmatch --paintmin 2
+tc_server 1500 120 "$A8" --server --port $P8 $WORLD --systems network --admin-password ptpw --paintmatch --paintmin 2 --paintbots off
 LAGARG=(); [ -n "${LAG:-}" ] && LAGARG=(--paintlag "$LAG")
 if [ -n "${PICS:-}" ]; then PIC_ARG="--paintshots"; SPEED=(); else PIC_ARG=""; SPEED=(--checkspeed ${CHECKSPEED:-4}); fi
 rm -f "$OUT/paintcheck_Y.log"
@@ -219,7 +219,7 @@ fi
 if want pics; then
   mkdir -p "$OUT/paint_enter"
   A6="$OUT/paintcheck_pics_server.log"
-  tc_server 400 120 "$A6" --server --port $((PORT + 5)) $WORLD --systems network --paintmatch --paintmin 2
+  tc_server 400 120 "$A6" --server --port $((PORT + 5)) $WORLD --systems network --paintmatch --paintmin 2 --paintbots off
   tc_client 360 "$OUT/paintcheck_W.log" --connect 127.0.0.1:$((PORT + 5)) --name PaintW $WORLD $CLIENT ${PICS_ARGS:-} --paintnet W & W=$!
   TC_ENGINE_ARGS="--resolution 1280x720" tc_client 360 "$OUT/paintcheck_V.log" --windowed --connect 127.0.0.1:$((PORT + 5)) --name PaintV --render-scale 1 $WORLD --systems ${PICS_SYSTEMS:-network,physics,ui} ${PICS_ARGS:-} --paintnet V & V=$!
   wait $V $W

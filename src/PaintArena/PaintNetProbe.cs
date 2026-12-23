@@ -36,6 +36,7 @@ public partial class PaintNetProbe : ChatProbe
         else if (_role == "S") await Pictures();
         else if (_role == "T") await Partner();
         else if (IsArenaRole(_role)) await ArenaRole();
+        else if (IsBotRole(_role)) await BotRole();
         else
         {
             Say("ready");

@@ -318,7 +318,7 @@ public sealed class ArenaLayout
     private static readonly System.Lazy<ArenaLayout> _dorfplatz = new(Dorfplatz);
 
     /// <summary>Builds the named layouts on a worker thread, so the first match finds them ready: a server at start, a client when it learns the arena is on.</summary>
-    public static void Prebuild() => System.Threading.Tasks.Task.Run(() => _dorfplatz.Value);
+    public static void Prebuild() => System.Threading.Tasks.Task.Run(() => PaintNav.Of(_dorfplatz.Value));   // and the bots' waypoints (#2590)
 
     public static ArenaLayout Dorfplatz()
     {

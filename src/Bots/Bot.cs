@@ -68,6 +68,8 @@ public sealed class Bot
     public double NextThink;
     /// <summary>Whether a human is near enough to see it act (the near level of detail).</summary>
     public bool Watched;
+    /// <summary>Thinks at its own rate with nobody near too (a match whose players may be far from their bodies, #2590).</summary>
+    public bool FullRate;
     /// <summary>The hands' state (<see cref="BotHands"/>): when the weapon is ready again, the barrel's heat and since when.</summary>
     public double NextShotAt;
     /// <summary>The sword's machine (#1371): the combo, the dodge and their stamina, stepped by <see cref="BotHands.Tick"/>; the same rules as a player's.</summary>
