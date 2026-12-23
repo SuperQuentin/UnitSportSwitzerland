@@ -1,0 +1,77 @@
+using UnitSport.Terrain.Format;
+using UnitSport.Tools.RoadGen.Geometry;
+using UnitSport.Tools.RoadGen.Layout;
+using Xunit;
+
+namespace UnitSport.Tests;
+
+/// <summary>
+/// Which overlapping junctions merge (#2625, <see cref="JunctionPlan.OverlapGroups"/>): a pair held apart where both cores pass
+/// stays two, so a junction laid well beside its neighbour is not pulled into the neighbour's merge. London's lights at Talbot
+/// St and York St (42.980725,-81.250622) were merged with the three driveways up Talbot (one of which a road joins short of
+/// its mouth) into one 8-arm core: the signal on the north mouth, the north and south crosswalks gone.
+/// </summary>
+public sealed class OverlapGroupsTests
+{
+    private static readonly RoadSide Town = new(SidewalkDm: 20, KerbCm: 12);
+    private const SignalMoves AllMoves = SignalMoves.Left | SignalMoves.Through | SignalMoves.Right;
+
+    private static ArmPlan Arm(int arm, bool internalArm)
+    {
+        var normal = Section.Normal(new RoadAttributes(LanesForward: 1, LanesBackward: 1, WidthCm: 700, Left: Town, Right: Town), 7f, junctionAtEnd: true);
+        var wants = new ArmWants(false, AllMoves, SignalMoves.None, [], null, [], false, false);
+        var mouth = MouthPlanner.Wanted(normal, wants);
+        return new ArmPlan { Arm = arm, LinkId = arm, AtEnd = true, Heading = arm, Normal = normal, Wants = wants, Wanted = mouth, Mouth = mouth,
+            Length = 13, TransitionRoom = 4, Internal = internalArm };
+    }
+
+    /// <summary>A junction whose arm <paramref name="held"/> (internal) was held at half the street to its neighbour; its core passing or not.</summary>
+    private static JunctionPlan Junction(int node, bool lights, bool fails, params int[] held)
+    {
+        var core = new JunctionCore { Simple = !fails };
+        foreach (int k in held) core.ArmsAtReach.Add(k);
+        var jp = new JunctionPlan { Node = node, Centre = new Vec2(0, node * 13), Lights = lights, Core = core };
+        for (int k = 0; k < 3; k++) jp.Arms.Add(Arm(k, held.Contains(k)));
+        return jp;
+    }
+
+    private static void Street(JunctionPlan a, int armA, JunctionPlan b, int armB)
+    {
+        a.Arms[armA].FarArm = b.Arms[armB];
+        b.Arms[armB].FarArm = a.Arms[armA];
+    }
+
+    [Fact]
+    public void A_pair_held_apart_where_both_cores_pass_stays_two_beside_a_merge()
+    {
+        // the lights, a driveway 13 m up the street (both laid fine, mouths held at half the street), a second driveway a road
+        // joins short of the first's mouth: the driveways merge, the lights stay their own junction
+        var lights = Junction(1, lights: true, fails: false, 0);
+        var drive = Junction(2, lights: false, fails: false, 0);
+        var drive2 = Junction(3, lights: false, fails: false);
+        Street(lights, 0, drive, 0);
+        Assert.True(lights.CoresOverlap && drive.CoresOverlap && !lights.CoreFails && !drive.CoreFails);
+
+        var groups = JunctionPlan.OverlapGroups([lights, drive, drive2], [(drive, drive2)]);
+        var withDrive = Assert.Single(groups, g => g.Contains(drive));
+        Assert.DoesNotContain(lights, withDrive);
+        Assert.Contains(drive2, withDrive);
+        Assert.DoesNotContain(groups, g => g.Contains(lights));
+    }
+
+    [Fact]
+    public void A_pair_where_one_core_fails_merges()
+    {
+        var a = Junction(1, lights: true, fails: true, 0);
+        var b = Junction(2, lights: false, fails: false, 0);
+        Street(a, 0, b, 0);
+        var group = Assert.Single(JunctionPlan.OverlapGroups([a, b]));
+        Assert.Equal(2, group.Count);
+
+        // the other way round: the far core failing pulls the passing one in too
+        var c = Junction(3, lights: false, fails: false, 0);
+        var d = Junction(4, lights: false, fails: true);
+        Street(c, 0, d, 0);
+        Assert.Equal(2, Assert.Single(JunctionPlan.OverlapGroups([c, d])).Count);
+    }
+}

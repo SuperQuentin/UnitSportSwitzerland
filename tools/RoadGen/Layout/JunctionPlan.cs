@@ -165,7 +165,8 @@ public sealed class JunctionPlan
 
     /// <summary>
     /// The junctions whose cores overlap, in groups to merge (phase 5c): each joined to the one past an inner street where a mouth
-    /// was held at half of it (the far junction too, whether or not its own mouth was held there), and the pairs in
+    /// was held at half of it (the far junction too, whether or not its own mouth was held there) where either core fails a check
+    /// (#2625: a pair held apart where both pass stays two, whatever else either joins), and the pairs in
     /// <paramref name="also"/> (a car road joining an arm short of its mouth, #854).
     /// </summary>
     public static List<List<JunctionPlan>> OverlapGroups(IReadOnlyList<JunctionPlan> plans, IEnumerable<(JunctionPlan, JunctionPlan)>? also = null)
@@ -177,10 +178,12 @@ public sealed class JunctionPlan
             (links.TryGetValue(x, out var lx) ? lx : links[x] = []).Add(y);
             (links.TryGetValue(y, out var ly) ? ly : links[y] = []).Add(x);
         }
+        // (#2625) a pair held apart where both cores pass stays two: a junction laid well beside its neighbour is not pulled into
+        // the neighbour's merge (London's lights at Talbot and York, with the driveways 13 m up Talbot merged into one 8-arm core)
         foreach (var p in plans.Where(p => p.CoresOverlap))
             foreach (var a in p.Arms.Where(a => a.Internal && p.Core!.ArmsAtReach.Contains(a.Arm)))
-                if (a.FarArm is { } f && planOf.TryGetValue(f, out var q) && q != p) Join(p, q);
-                else Join(p, p);
+                if (a.FarArm is { } f && planOf.TryGetValue(f, out var q) && q != p) { if (p.CoreFails || q.CoreFails) Join(p, q); }
+                else if (p.CoreFails) Join(p, p);
         foreach (var (x, y) in also ?? []) Join(x, y);
         var groups = new List<List<JunctionPlan>>();
         var seen = new HashSet<JunctionPlan>();

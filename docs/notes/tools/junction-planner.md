@@ -515,7 +515,9 @@ off, `--junctions new` plans and reports without writing.
 - **Phase 6 review** (in progress, Oct 17; page of renders with SWISSIMAGE for 8 Sion junctions): red on a riders' crossing by
   halves (#682's rule), without lights only along the main road; a core's corner a band along its kerb (`CornerPlanner.Build`
   `bandOnly`); overlapping cores held apart at half the street first, merged only where that fails a check
-  (`JunctionPlan.CoreFails`); the inner left-turn guide only
+  (`JunctionPlan.CoreFails`; #2625: a pair held apart where both cores pass is no link of a merge group, so a junction laid
+  well beside its neighbour is not pulled into a merge the neighbour joins for another reason: London's lights at Talbot and
+  York became one 8-arm core with three driveways up Talbot, the signal on the north mouth); the inner left-turn guide only
   with an island on the exit, the outer one only beside a left-turning bike lane; an in-line kerb (`InLineKerb`) pushed only
   where a connector passes more than `OutsideTolerance` beyond it (lane edges' mitred points made it wave). Bike boxes per bike
   lane (`ExteriorPlanner.BikeBoxes`), merged where they touch, unfilled; the inner left guide needs a raised island. A
