@@ -44,6 +44,8 @@
     <Compile Include="..\..\src\Npc\News\NewsPackStore.cs" Link="Game\%(Filename)%(Extension)" />
     <!-- the flights (#2581): the schedule's core and its worker; AirportFlights.cs is the node, Program.cs the entry point -->
     <Compile Include="..\..\src\Airports\Flights\*.cs" Exclude="..\..\src\Airports\Flights\AirportFlights.cs;..\..\src\Airports\Flights\FlightsNetProbe.cs" Link="Game\Flights\%(Filename)%(Extension)" />
+    <!-- air traffic (#2606): rails and the controller; the nodes that draw and send it stay out -->
+    <Compile Include="..\..\src\Airports\Traffic\*.cs" Exclude="..\..\src\Airports\Traffic\AirTraffic*.cs" Link="Game\Traffic\%(Filename)%(Extension)" />
     <EmbeddedResource Include="..\..\tools\FlightService\airports.csv" LogicalName="airports.csv" />
     <Compile Include="..\..\tools\FlightService\*.cs" Exclude="..\..\tools\FlightService\Program.cs" Link="FlightService\%(Filename)%(Extension)" />
     <EmbeddedResource Include="..\..\src\Airports\Flights\Data\*.json.gz" LogicalName="flights.%(Filename)%(Extension)" WithCulture="false" />

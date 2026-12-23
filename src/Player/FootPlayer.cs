@@ -2054,7 +2054,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         if (_body.Disabled != off) _body.Disabled = off;
 
         // off a deck, the spot it last stood on one is forgotten: the next is taken as it comes
-        if (DeckOn == "") _deckShownValid = false;
+        if (DeckOn == "") (_deckShownValid, _deckHeld, _deckPosOff) = (false, 0f, DeckPos);
         if (RidingWith != 0 && Host is { } host)
         {
             // where its host's copy is, exactly: not its own interpolated stream, which would shake in the seat
