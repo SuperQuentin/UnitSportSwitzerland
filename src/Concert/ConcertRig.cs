@@ -391,7 +391,8 @@ public partial class ConcertRig : Node3D
             song != null && songT >= 0 ? Audio.Cd.SongMoodReader.SectionFeel(song, songT) : Audio.Cd.SongFeel.Neutral,
             Event.Genre is Genre.Ballad or Genre.Jazz, _desk.SectionBar, music?.Build ?? 0f,
             music is { } m ? m.SinceDrop * bpm / 60f : float.PositiveInfinity,
-            (ScreenFxLevel)Core.GameSettings.Current.ConcertScreenFx, ScreenPick, _cameras.SingerLed);
+            (ScreenFxLevel)Core.GameSettings.Current.ConcertScreenFx, ScreenPick, _cameras.SingerLed,
+            _cameras.ScreenInFrame());
         ScreenEffectNow = ScreenFx.At(input);
         if (_fx == null)
         {

@@ -22,7 +22,9 @@ The mixer effects a show puts on the camera picture of the LED screens. The prog
   picture and quarters, 3 a second at most), the unit tests the director's cuts.
 - **Checks**: `tools/screenfxcheck.sh` (windowed, a minute; sheet in `test_output/2597/screens/`), `--screenfxshots` on the
   real tiles for the screens in the show (`ScreenFxShots`).
-- A screen shows the camera only when the desk says so (`LightDesk`): side screens in groove and chorus, the centre wall in
-  calm. A drop in a Peak section has no camera picture to work on.
+- A screen shows the camera only when the desk says so (`LightDesk`): side screens in groove, chorus and peak (a drop), the
+  centre wall in calm.
+- The automatic **Title** is left out while the camera on air films a stage screen (`ConcertCameras.ScreenInFrame`): a filmed
+  screen shows the title already, and a second one over it read as a mistake. A held cue still shows it.
 - Not screen effects, left out: stop motion sets and dioramas (built sets); a true datamosh needs motion vectors (`smear`
   imitates it).

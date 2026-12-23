@@ -268,6 +268,26 @@ public partial class ConcertCameras : Node3D
     /// <summary>The shot on air, and whether the singer leads it (the lead is singing through this cut).</summary>
     public Shot OnAirShot { get; private set; }
     public bool SingerLed { get; private set; }
+
+    /// <summary>Whether the camera on air has a stage screen in its picture (#2597): a grid of points over each screen's face.</summary>
+    public bool ScreenInFrame()
+    {
+        var r = _rigs[OnAir];
+        var into = new Transform3D(r.Basis, r.Position).AffineInverse();
+        float tall = MathF.Tan(Mathf.DegToRad(r.Fov) / 2f), wide = tall * 16f / 9f;
+        foreach (var f in _plan.Patch.Fixtures)
+        {
+            if (f.Group != RigGroup.Screens || (r.Position - f.Position).Dot(f.Home) <= 0f) continue;
+            var across = f.Home.Cross(Vector3.Up).Normalized();
+            for (int x = -2; x <= 2; x++)
+                for (int y = -1; y <= 1; y++)
+                {
+                    var p = into * (f.Position + across * (x * f.ScreenSize.X / 4f) + Vector3.Up * (y * f.ScreenSize.Y / 2f));
+                    if (p.Z < 0f && MathF.Abs(p.X) < -p.Z * wide && MathF.Abs(p.Y) < -p.Z * tall) return true;
+                }
+        }
+        return false;
+    }
     /// <summary>Bars the cut on air lasts (it changes with the section and the singer's part: the cuts are numbered again when it does), for the checks.</summary>
     internal int CutBars { get; private set; }
     /// <summary>A shot held on air whatever the director says (a check's: <c>--concertstagecheck</c>); null lets it direct.</summary>
@@ -796,12 +816,7 @@ public partial class ConcertCameras : Node3D
         else if (!imag && _imag.RenderTargetUpdateMode != SubViewport.UpdateMode.Disabled) _imag.RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled;
         Mode(_program, prog);
         Mode(_finder, finder);
-        // an operator's own camera hides its body from its own lens
-        for (int i = 0; i < _bodies.Length; i++)
-        {
-            bool hide = i == Operating || i == OnAir && prog;
-            if (_bodies[i].Visible == hide) _bodies[i].Visible = !hide;
-        }
+        // no body is ever hidden: a lens sits inside its own camera, and the feeds' near plane (0.7 m) is past all of it (#2597)
     }
 
     /// <summary>

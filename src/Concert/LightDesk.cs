@@ -922,9 +922,9 @@ public sealed class LightDesk
         foreach (var f in G(RigGroup.Screens))
         {
             p.Set01(f, Attr.Dimmer, dim);
-            // the side screens show the cameras (IMAG) through verse, groove and chorus; the centre wall in a calm verse
+            // the side screens show the cameras (IMAG) through verse, groove, chorus and drop; the centre wall in a calm verse
             bool side = f.ScreenSize.X < 15f;
-            bool imag = Section is ShowSection.Calm || side && Section is ShowSection.Groove or ShowSection.Chorus;
+            bool imag = Section is ShowSection.Calm || side && Section is ShowSection.Groove or ShowSection.Chorus or ShowSection.Peak;
             p.Set(f, f.Type.Offset(Attr.Clip), (byte)((imag ? CameraClip : clip) * 32 + 4));
             p.Set01(f, Attr.ClipSpeed, Math.Clamp(speed / 4f, 0f, 1f));
             p.Set01(f, Attr.Red, a.R); p.Set01(f, Attr.Green, a.G); p.Set01(f, Attr.Blue, a.B);

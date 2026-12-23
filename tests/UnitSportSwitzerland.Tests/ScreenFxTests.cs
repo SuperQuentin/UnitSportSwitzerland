@@ -47,6 +47,14 @@ public class ScreenFxTests
         return runs;
     }
 
+    [Fact]
+    public void NoAutomaticTitleWhileAScreenIsFilmed()
+    {
+        for (float b = 0; b < 6000f; b += 0.5f)
+            Assert.NotEqual(ScreenEffect.Title, ScreenFx.At(At(b, 7) with { ScreenInShot = true }).Effect);
+        Assert.Equal(ScreenEffect.Title, ScreenFx.At(At(10f, 7, pick: ScreenFx.PickOf(ScreenEffect.Title)) with { ScreenInShot = true }).Effect);
+    }
+
     [Theory]
     [InlineData(1)]
     [InlineData(12345)]

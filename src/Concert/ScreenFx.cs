@@ -26,9 +26,12 @@ public enum ScreenEffect : byte
 /// <summary>The player's "Concert screen effects" setting.</summary>
 public enum ScreenFxLevel : byte { Off, Gentle, Full }
 
-/// <summary>The show at this moment, as the desk reads it. <paramref name="Pick"/>: the operator's cue (<see cref="ScreenFx.PickAuto"/>).</summary>
+/// <summary>
+/// The show at this moment, as the desk reads it. <paramref name="Pick"/>: the operator's cue (<see cref="ScreenFx.PickAuto"/>).
+/// <paramref name="ScreenInShot"/>: the camera on air films a stage screen.
+/// </summary>
 public readonly record struct ScreenFxInput(float Beat, int Seed, ShowSection Section, SongFeel Feel, bool SoftGenre, int SectionBar,
-    float Build, float BeatsSinceDrop, ScreenFxLevel Level, int Pick, bool FaceClose);
+    float Build, float BeatsSinceDrop, ScreenFxLevel Level, int Pick, bool FaceClose, bool ScreenInShot = false);
 
 /// <summary>The effect to show: its strength 0..1 (the mix over the clean picture), the beats since it came in and a 0..1 draw for its variations.</summary>
 public readonly record struct ScreenFxFrame(ScreenEffect Effect, float Strength, float Since, float Variant);
@@ -159,6 +162,8 @@ public static class ScreenFx
 
     private static ScreenFxFrame Frame(ScreenEffect e, float strength, float since, float variant, in ScreenFxInput s)
     {
+        // a filmed screen already shows the title: a second one over the picture reads as a mistake
+        if (e == ScreenEffect.Title && s.ScreenInShot && s.Pick == PickAuto) return default;
         if (s.FaceClose) strength = MathF.Min(strength, FaceMix(e));
         if (s.Level == ScreenFxLevel.Gentle) strength *= 0.7f;
         return new ScreenFxFrame(e, strength, since, variant);
