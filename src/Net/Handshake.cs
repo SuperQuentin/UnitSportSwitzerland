@@ -170,6 +170,12 @@ public partial class Handshake : Node
     /// 118 (#2637): World/AirTraffic's cards say the type and the airline's colours, no longer a size; bodies of RideKind 207-209, veh_air_*_<airline>.
     public const int Protocol = 118;
 
+    /// <summary>
+    /// The set of [Rpc] signatures this <see cref="Protocol"/> is of, as "protocol:hash" (#2677): RpcFingerprintTests
+    /// fails when they change without a bump, and says what to write here.
+    /// </summary>
+    public const string RpcFingerprint = "118:0";
+
     /// <summary>How long either side waits for the other's half of the check.</summary>
     public const double WaitSeconds = 10;
 

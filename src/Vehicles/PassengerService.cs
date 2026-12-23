@@ -309,13 +309,22 @@ public partial class PassengerService : Node
         if (!Multiplayer.IsServer()) return;
         long sender = Multiplayer.GetRemoteSenderId();
         if (!_byHost.TryGetValue(sender, out var ride) || ride.PendingTo != to) return;
+        var state = VehicleState.FromDict(data);
+        if (VehicleManager.Instance?.GiveUp(sender, state) == false)
+        {
+            // it is out of it already, and nobody gets it: everyone aboard is put off
+            _byHost.Remove(sender);
+            PutOff(ride, state);
+            foreach (long peer in new[] { sender, to }) RpcId(peer, MethodName.Eject, Lv95Grid.ToEnu(state.Position, state.Velocity));
+            return;
+        }
         // the old host stays in the seat it sat in, now a rider like the others
         int toSeat = ride.Riders.FirstOrDefault(r => r.Peer == to).Seat;
         ride.Riders.RemoveAll(r => r.Peer == to);
         _byRider.Remove(to);
         ride.Riders.Insert(0, (sender, ride.HostSeat));
         _byRider[sender] = ride;
-        Rehost(ride, sender, to, 0, VehicleState.FromDict(data));
+        Rehost(ride, sender, to, 0, state);
         GD.Print($"[passengers] {to} takes the wheel from {sender} (it was in seat {toSeat})");
     }
 
@@ -331,16 +340,21 @@ public partial class PassengerService : Node
     /// Server: <paramref name="host"/> is out of its vehicle (got out, or gone). With riders aboard
     /// it rolls on driverless with the first of them as its host, sat where they were; a motorbike
     /// cannot, so its pillion is put off; with nobody left it is parked as if the host had parked it.
+    /// One the host never took, nor may conjure, goes nowhere (#2677): <see cref="VehicleManager.GiveUp"/>.
     /// </summary>
     private void LeaveVehicle(long host, VehicleState state)
     {
         _byHost.Remove(host, out var ride);
         var riders = ride?.Riders ?? new List<(long Peer, int Seat)>();
+        if (VehicleManager.Instance?.GiveUp(host, state) == false)
+        {
+            if (ride != null) PutOff(ride, state);
+            return;
+        }
         bool rolls = Rideable.Create(state.Kind).Driverless;
         if (riders.Count == 0 || !rolls)
         {
-            var enu = Lv95Grid.ToEnu(state.Position, state.Velocity);   // the state's velocity is in GlobalPos's axes (#1503)
-            foreach (var (peer, _) in riders) { _byRider.Remove(peer); RpcId(peer, MethodName.Eject, enu); }
+            if (ride != null) PutOff(ride, state);
             VehicleManager.Instance?.ParkFor(host, state);
             return;
         }
@@ -355,6 +369,13 @@ public partial class PassengerService : Node
         GD.Print($"[passengers] {host} got out of its {state.Kind}: it rolls on driverless with {next} aboard ({riders.Count} more)");
     }
 
+    /// <summary>Server: every rider of a vehicle nobody goes on in is put off it, moving as it did.</summary>
+    private void PutOff(Ride ride, VehicleState state)
+    {
+        var enu = Lv95Grid.ToEnu(state.Position, state.Velocity);   // the state's velocity is in GlobalPos's axes (#1503)
+        foreach (var (peer, _) in ride.Riders) { _byRider.Remove(peer); RpcId(peer, MethodName.Eject, enu); }
+    }
+
     /// <summary>Server: <paramref name="ride"/> now lives in <paramref name="to"/> (sat in <paramref name="seat"/>), taken from <paramref name="from"/>.</summary>
     private void Rehost(Ride ride, long from, long to, int seat, VehicleState state)
     {
@@ -363,7 +384,7 @@ public partial class PassengerService : Node
         ride.PendingTo = 0;
         _byHost.Remove(from);
         _byHost[to] = ride;
-        VehicleManager.Instance?.TransferDriving(from, to, state.Units);
+        VehicleManager.Instance?.HandDriving(to, state);
         RpcId(to, MethodName.TakeVehicle, state.ToDict(), seat);
         foreach (var (peer, s) in ride.Riders) RpcId(peer, MethodName.Moved, (int)to, s);
     }

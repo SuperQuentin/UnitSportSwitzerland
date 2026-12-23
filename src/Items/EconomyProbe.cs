@@ -16,6 +16,8 @@ namespace UnitSport.Items;
 /// park is then spawned by the server;</item>
 /// <item>cash deposited away from a bank is refused by the server and stays in the pocket (#213:
 /// money moves only at a bank's counter; <c>tools/bankcheck.sh</c> checks the counter itself).</item>
+/// <item>#2677: a vehicle it says it got out of but never drove, an item dropped a kilometre off and a vehicle taken from
+/// 400 m are refused; the near bike and stone are still taken.</item>
 /// <item>as an admin, <c>/despawn all</c> takes the bike and a dropped stone out of this client's world (#1200).</item>
 /// </list>
 /// Runs on a scratch inventory.
@@ -56,6 +58,21 @@ public partial class EconomyProbe : ChatProbe
         await Seconds(1);
         Expect(Count(vehicles) == count, "and no vehicle appeared");
 
+        // #2677: nor by saying it got out of one with passengers aboard, the other way a vehicle enters the world
+        _refused = null;
+        PassengerService.Instance!.HostLeaving(bike);
+        Expect(await Until(() => _refused != null, 5), $"server refused the bike it never drove: \"{_refused}\"");
+        await Seconds(1);
+        Expect(Count(vehicles) == count, "and no vehicle appeared that way either");
+
+        // #2677: an item goes down where its dropper is, not a kilometre off
+        ItemStack? back = null;
+        void DropRefused(string why, ItemStack stack) => back = stack;
+        DroppedItems.Refused += DropRefused;
+        DroppedItems.Instance!.Drop(new ItemStack(ItemId.Stone, 1), at + new Vector3(1000, 0, 0), Vector3.Zero, Vector3.Zero, Vector3.Zero);
+        Expect(await Until(() => back != null, 5) && back is { Id: ItemId.Stone, Count: 1 }, "a stone dropped 1 km away is refused, and given back");
+        DroppedItems.Refused -= DropRefused;
+
         // #262: the admin item and money commands are refused to a plain player
         int cash0 = _inventory.Cash;
         _chat.Send("/money 100");
@@ -71,6 +88,23 @@ public partial class EconomyProbe : ChatProbe
         _refused = null;
         vehicles.Park(bike);
         Expect(await Until(() => Count(vehicles) > count, 5) && _refused == null, "the admin's bike is spawned by the server");
+
+        // #2677: a vehicle is taken from beside it, by an admin too
+        count = Count(vehicles);
+        var away = bike with { Position = vehicles.Origin.ToGlobal(at + new Vector3(400, 0, 0)) };
+        vehicles.Park(away);
+        VehicleBody? Far() => vehicles.GetChildren().OfType<VehicleBody>().FirstOrDefault(v => v.GlobalPosition.DistanceTo(at) > 300f);
+        Expect(await Until(() => Count(vehicles) > count && Far() != null, 5), "a second bike stands 400 m away");
+        bool got = false;
+        if (Far() is { } far) vehicles.Claim(far, _ => got = true);
+        Expect(await Until(() => !vehicles.Claiming, 5) && !got && Far() != null, "taking it from here is refused, and it stays");
+        // the near one: taken, and put back as the one it is
+        var near = vehicles.GetChildren().OfType<VehicleBody>().First(v => v.GlobalPosition.DistanceTo(at) < 25f);
+        VehicleState? mine = null;
+        vehicles.Claim(near, state => mine = state);
+        Expect(await Until(() => mine != null, 5), "the near bike is taken");
+        if (mine is { } taken) vehicles.Park(taken);
+        Expect(await Until(() => Near(vehicles.GetChildren().OfType<VehicleBody>(), at) == 1, 5), "and parked again");
 
         _inventory.Add(ItemId.Francs, 25);
         Bank.Instance!.ClaimAll();
@@ -98,6 +132,12 @@ public partial class EconomyProbe : ChatProbe
         var dropped = DroppedItems.Instance!;
         dropped.Drop(new ItemStack(ItemId.Stone, 1), at + new Vector3(-2, 1, 0), Vector3.Zero, Vector3.Zero, Vector3.Zero);
         Expect(await Until(() => Near(dropped.Items.Where(i => !i.Proxy), at) > 0, 5), "the dropped stone is spawned by the server");
+        // #2677: one in reach is picked up as before
+        bool picked = false;
+        if (dropped.Items.FirstOrDefault(i => !i.Proxy && i.GlobalPosition.DistanceTo(at) < 25f) is { } stone) dropped.PickUp(stone, _ => picked = true);
+        Expect(await Until(() => picked, 5), "the stone is picked up");
+        dropped.Drop(new ItemStack(ItemId.Stone, 1), at + new Vector3(-2, 1, 0), Vector3.Zero, Vector3.Zero, Vector3.Zero);
+        Expect(await Until(() => Near(dropped.Items.Where(i => !i.Proxy), at) > 0, 5), "and another dropped");
         Expect(Near(vehicles.GetChildren().OfType<VehicleBody>(), at) > 0, "the admin's bike stands near");
         _chat.Send("/despawn all");
         Expect(await Until(() => Near(vehicles.GetChildren().OfType<VehicleBody>(), at) == 0
