@@ -53,21 +53,7 @@ public static class FishJournal
     /// <summary>Forgets everything in memory (the checks start from an empty book).</summary>
     public static void Reset() => _data = new();
 
-    private static Dictionary<string, Entry> Load()
-    {
-        if (!Persist) return new();
-        try
-        {
-            if (!Godot.FileAccess.FileExists(File)) return new();
-            using var f = Godot.FileAccess.Open(File, Godot.FileAccess.ModeFlags.Read);
-            return JsonSerializer.Deserialize<Dictionary<string, Entry>>(f.GetAsText()) ?? new();
-        }
-        catch (Exception ex)
-        {
-            GD.PushWarning($"[fishing] could not read {File}: {ex.Message}; starting a new catch book");
-            return new();
-        }
-    }
+    private static Dictionary<string, Entry> Load() => Persist ? Core.JsonStore.Load<Dictionary<string, Entry>>(File) : new();
 
     private static void Save()
     {

@@ -34,6 +34,7 @@ public partial class LeaveCheck : Node
     }
 
     private int _hostedPid = -1;
+    private DateTime _hostedLeave;
 
     /// <summary>The longest a leave may hold the main thread between two frames (wall clock): a freeze the player sees.</summary>
     private const double MaxStallMs = 1000;
@@ -83,6 +84,7 @@ public partial class LeaveCheck : Node
                 GD.Print($"[leavecheck] in world {_index} ({_sessions[_index].Mode}), {Performance.GetMonitor(Performance.Monitor.ObjectNodeCount)} nodes");
                 _leaveStartUs = _lastFrameUs = Time.GetTicksUsec();
                 _maxGapMs = 0;
+                _hostedLeave = DateTime.UtcNow;
                 _shell.LeaveWorld(null);
                 _entering = false;
                 _wait = 0;
@@ -118,6 +120,9 @@ public partial class LeaveCheck : Node
         var leftovers = new List<string>();
         if (GetTree().Root.GetNodeOrNull("Main/World") != null) leftovers.Add("Main/World");
         if (Net.HostedServer.Alive(_hostedPid)) leftovers.Add($"the hosted server (pid {_hostedPid}) still running");
+        else if (_hostedPid > 0 && LastSave() is var saved && saved <= _hostedLeave)
+            leftovers.Add($"the hosted server ended without its last save (#2679): its newest progress file is from {saved:HH:mm:ss.fff}, the leave was at {_hostedLeave:HH:mm:ss.fff}");
+        else if (_hostedPid > 0) GD.Print($"[leavecheck] ok   the hosted server saved as it stopped, {(LastSave() - _hostedLeave).TotalMilliseconds:0} ms after the leave");
         _hostedPid = -1;
         void Gone(string name, object? instance) { if (instance != null) leftovers.Add(name + ".Instance"); }
         Gone("CdLibrary", Audio.Cd.CdLibrary.Instance);
@@ -148,6 +153,18 @@ public partial class LeaveCheck : Node
         if (nodes > _baselineNodes * 1.5 + 200) leftovers.Add($"{nodes - _baselineNodes} more nodes than the title alone");
         if (leftovers.Count > 0) Fail("left behind: " + string.Join(", ", leftovers));
         else GD.Print($"[leavecheck] ok   leave {_index}: nothing left behind");
+    }
+
+    /// <summary>
+    /// When the server last wrote a player's progress (UTC). It does so every 5 s at most while something changes, and once
+    /// more when it stops: a server killed on the leave never makes that last one.
+    /// </summary>
+    private static DateTime LastSave()
+    {
+        string dir = ProjectSettings.GlobalizePath(WorldChoice.SavePath("user://adventure/players"));
+        return System.IO.Directory.Exists(dir)
+            ? System.IO.Directory.GetFiles(dir, "*.json").Select(System.IO.File.GetLastWriteTimeUtc).DefaultIfEmpty().Max()
+            : default;
     }
 
     private void Fail(string why)
