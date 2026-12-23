@@ -28,6 +28,8 @@ public partial class ConcertStageProbe : Node
     private double _t0, _span = 40, _begin;
     /// <summary>The sung window comes round after this long: past the director's run, which a seek would cut in two.</summary>
     private const double Loop = 60;
+    /// <summary>How far the key's beam axis may pass from a walking lead's chest, m: well inside its cone.</summary>
+    private const float KeyMiss = 0.6f;
     private FootPlayer? _me;
     private int _failed;
     private StagePlan? _plan;
@@ -177,6 +179,8 @@ public partial class ConcertStageProbe : Node
         double shotStart = 0;
         int cuts = 0, frames = 0, badAngle = 0, badFrame = 0, badCover = 0, repeats = 0, paired = 0, exempt = 0;
         float worstAngle = 0f, worstX = 0f, worstY = 0f;
+        int liveFrames = 0, unlit = 0, walked = 0, offBeam = 0;
+        float worstBeam = 0f;
         int arc = 0, lastBars = 0;
         double arcStart = -1, lastSong = 0;
         double end = Net.ClockSync.ServerNow + 44;
@@ -184,6 +188,20 @@ public partial class ConcertStageProbe : Node
         {
             await Frame();
             double now = Net.ClockSync.ServerNow;
+            // the key on a walking lead (#2597): how far its beam's axis passes from their chest, in every live section
+            if (_rig!.Desk.Section is not (ShowSection.Blackout or ShowSection.WalkIn) && cams.Performers?.Lead is { } figure && _rig.KeyLamp is { } key)
+            {
+                liveFrames++;
+                if (key.LightEnergy <= 0f) unlit++;
+                else if (cams.Performers.LeadState.Speed > 0.3f)
+                {
+                    walked++;
+                    var chest = figure.GlobalTransform * new Vector3(0f, 1.25f, 0f);
+                    float miss = (chest - key.GlobalPosition).Cross(-key.GlobalBasis.Z.Normalized()).Length();
+                    worstBeam = MathF.Max(worstBeam, miss);
+                    if (miss > KeyMiss) offBeam++;
+                }
+            }
             var shot = cams.OnAirShot;
             if (shot != last)
             {
@@ -241,6 +259,9 @@ public partial class ConcertStageProbe : Node
         Log($"director: {cuts} cuts in 44 s, {frames} close-shot frames measured ({paired} sharing the frame with somebody else, {exempt} more on techniques that are meant to differ), same camera twice running {repeats} time(s)");
         foreach (var kv in shots.OrderBy(k => k.Key)) Log($"  {kv.Key}: {kv.Value} cut(s)");
         Log($"worst angle {F(worstAngle, 0)} deg, worst head offset in frame x {F(worstX)} y {F(worstY)}; frames over the angle limit {badAngle}, off-centre {badFrame}, covered or out-sized {badCover}");
+        Log($"key light: {liveFrames} live frames, unlit in {unlit}; lead walking in {walked}, the beam's axis worst {F(worstBeam)} m from their chest, over {F(KeyMiss)} m in {offBeam}");
+        Check(liveFrames > 100 && unlit <= liveFrames / 50, $"the lead is kept lit through the live sections ({unlit} of {liveFrames} frames unlit)");
+        Check(walked > 100 && offBeam == 0, $"the key follows a walking lead: its axis within {F(KeyMiss)} m of their chest (worst {F(worstBeam)} m, {offBeam}/{walked} frames over)");
         Check(cuts >= 6, $"the director cut at least 6 times over a sung section ({cuts})");
         Check(frames > 100, $"close shots of the singer were on air ({frames} frames)");
         // the picker is a function of the cut alone: the cut after takes the other half of the rigs, but a kind only one rig can give (a Full from a

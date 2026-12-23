@@ -49,6 +49,9 @@ public partial class ConcertPerformers
     /// <summary>Where the lead is and what they do now, stage frame: for the cameras' checks.</summary>
     public StageState LeadState => _shown;
 
+    /// <summary>Where the lead's feet are, stadium frame, for the lights; null before they are placed on a plan.</summary>
+    public Vector3? LeadAt => _placed ? _people[Singer].Node.Position : null;
+
     /// <summary>The lead on their plan <paramref name="seconds"/> from now, for the cameras that move before they do; null when they keep to a post.</summary>
     public StageState? Ahead(double seconds) => Blocking?.At(_beat + seconds * _bpm / 60.0);
 

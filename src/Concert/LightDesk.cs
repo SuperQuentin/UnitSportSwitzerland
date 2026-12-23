@@ -442,8 +442,8 @@ public sealed class LightDesk
         return new Vector3(p.X, 1.3f + Math.Max(0f, d - front) * 0.6f, p.Y);
     }
 
-    /// <summary>An IR head on, aimed at a point, in a colour code, its beam <paramref name="zoom"/> open.</summary>
-    private void IrSpot(Fixture f, Vector3 target, Color c, float zoom)
+    /// <summary>A head turned onto a point of the stadium frame.</summary>
+    private void AimAt(Fixture f, Vector3 target)
     {
         var d = (target - f.Position).Normalized();
         var up = f.Up;
@@ -457,6 +457,12 @@ public sealed class LightDesk
         pan += 360f * MathF.Round((was - pan) / 360f);
         if (MathF.Abs(pan) > f.Type.PanRange / 2f) pan -= 360f * MathF.Sign(pan);
         Aim(f, pan, Math.Min(tilt, f.Type.TiltRange / 2f));
+    }
+
+    /// <summary>An IR head on, aimed at a point, in a colour code, its beam <paramref name="zoom"/> open.</summary>
+    private void IrSpot(Fixture f, Vector3 target, Color c, float zoom)
+    {
+        AimAt(f, target);
         Paint(f, c);
         _plan.Patch.Set01(f, Attr.Dimmer, 1f);
         _plan.Patch.Set01(f, Attr.Zoom, zoom);
@@ -509,7 +515,7 @@ public sealed class LightDesk
     public bool OnSinger { get; private set; }
 
     /// <summary>
-    /// The front spots find the singer (centre stage): through a long note, full and narrow; as the
+    /// The front spots find the singer (where they stand, <see cref="LeadAt"/>): through a long note, full and narrow; as the
     /// voice comes back after a break, snapped on and fading over four seconds.
     /// </summary>
     private void Singer(in MelodyMoment m, float beat)
@@ -528,6 +534,14 @@ public sealed class LightDesk
     /// </summary>
     public Vector3? GuestAt { get; set; }
     public float GuestAttention { get; set; }
+    /// <summary>
+    /// Where the lead stands (#2597), stadium frame, their feet: the performers' (<see cref="ConcertPerformers.LeadAt"/>), so the key, the spots
+    /// on the singer and the follow spot's start walk with them. Null: their mark at centre stage.
+    /// </summary>
+    public Vector3? LeadAt { get; set; }
+
+    /// <summary>The chest the spots aim at, the lead's own or their mark's.</summary>
+    private Vector3 LeadChest => (LeadAt ?? _plan.StagePoint(0f, _e.DeckHeight, _plan.Round ? 0f : -_e.Depth * 0.35f)) + new Vector3(0f, 1.25f, 0f);
 
     /// <summary>
     /// The front-truss spot that keys the lead while they sing: the lead's face lit as a singer's is, through the desk and the rig's real
@@ -540,6 +554,8 @@ public sealed class LightDesk
     /// <summary>How much the guest's spot is on, 0..1.</summary>
     public float GuestLevel { get; private set; }
     private double _keyAt = double.NaN;
+    /// <summary>The key's level on a lead who is not singing, in a live section: the follow spot a show keeps on its artist (#2597).</summary>
+    private const float KeyStandby = 0.4f;
     /// <summary>The key light off, as the desk was before it (a check's before and after, <c>--concertstagecheck</c>).</summary>
     internal static bool NoKey;
 
@@ -547,8 +563,9 @@ public sealed class LightDesk
     private static readonly Color KeyColour = new(1f, 0.93f, 0.82f), FollowColour = new(0.9f, 0.95f, 1f);
 
     /// <summary>
-    /// While the lead sings (the vocal lane over its gate, held 1.5 s past the last syllable) one front spot is on their chest and head, full
-    /// and narrow, whatever the section's look does with the rest: the face a camera frames is a lit one. A guest the show has picked out gets
+    /// In a live section one front spot is on the lead's chest and head, narrow, wherever they walk and whatever the section's look does with
+    /// the rest: full while they sing (the vocal lane over its gate), falling over 1.5 s to <see cref="KeyStandby"/> after the last syllable,
+    /// so the face a camera frames is a lit one. A guest the show has picked out gets
     /// another, sliding to them from the lead as the attention rises and fading in over its first half; the lead's stays.
     /// </summary>
     private void Follows()
@@ -560,8 +577,10 @@ public sealed class LightDesk
         _keyAt = _now;
         bool live = Section is not (ShowSection.Blackout or ShowSection.WalkIn);
         bool sung = live && !NoKey && Music is { Melody: { Has: true, Vocal: > 0.1f } };
-        KeyLevel = Math.Clamp(KeyLevel + (sung ? (float)dt * 4f : -(float)dt / 1.5f), 0f, 1f);
-        var lead = _plan.StagePoint(0f, _e.DeckHeight + 1.25f, _plan.Round ? 0f : -_e.Depth * 0.35f);
+        float level = sung ? 1f : !NoKey ? KeyStandby : 0f;
+        KeyLevel = !live ? 0f   // a blackout is a cut, the key with it
+            : KeyLevel < level ? Math.Min(level, KeyLevel + (float)dt * 4f) : Math.Max(level, KeyLevel - (float)dt / 1.5f);
+        var lead = LeadChest;
         if (KeyHead is { } key && KeyLevel > 0f)
         {
             IrSpot(key, lead, KeyColour, 0.22f);
@@ -788,14 +807,16 @@ public sealed class LightDesk
         {
             float off = g.Length <= 1 ? 0 : (i / (float)(g.Length - 1) - 0.5f);
             // a hung head over the deck's front: tilting back aims onto the stage
-            if (aimCentre) Aim(g[i], -off * 50f, -30f);
+            if (aimCentre && LeadAt != null) AimAt(g[i], LeadChest);
+            else if (aimCentre) Aim(g[i], -off * 50f, -30f);
             else
             {
                 float w = (beat - Lag(i, g.Length)) * MathF.PI / 2f;
                 Aim(g[i], off * 60f + MathF.Sin(w) * 14f * Mirror(i, g.Length), 30f + MathF.Cos(w * 0.5f) * 15f);
             }
             Paint(g[i], color);
-            Open(g[i], aimCentre ? dim : dim * Mask(i, g.Length) * Rhythm(i, g.Length, 0.8f), zoom);
+            // cones converging on the lead add up to a white-out in a camera looking through them: together as bright as one (#2597)
+            Open(g[i], !aimCentre ? dim * Mask(i, g.Length) * Rhythm(i, g.Length, 0.8f) : LeadAt == null ? dim : dim / g.Length, zoom);
         }
     }
 
