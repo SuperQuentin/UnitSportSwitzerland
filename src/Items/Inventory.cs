@@ -755,6 +755,14 @@ public sealed class Inventory
         else Refused?.Invoke($"Only something for the {Garments.SlotName(WearSlotAt(slot))} goes there.");
     }
 
+    /// <summary>A garment is on the body now.</summary>
+    public bool Wears(ItemId id)
+    {
+        for (int i = 0; i < _slots.Length; i++)
+            if (IsWearSlot(i) && !_slots[i].IsEmpty && _slots[i].Id == id) return true;
+        return false;
+    }
+
     /// <summary>
     /// Puts on the clothes in <paramref name="slot"/> (Use on them): what was worn in their body
     /// slot takes their place. False when they are not clothes or the change was refused.

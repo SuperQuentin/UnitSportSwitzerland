@@ -22,7 +22,7 @@ namespace UnitSport.Adventure.Story;
 /// </summary>
 public partial class StoryCheck : ChatProbe
 {
-    public static bool Requested => CmdArgs.Has("--storycheck") || RealPhoto != null;
+    public static bool Requested => CmdArgs.Has("--storycheck") || RealPhoto != null || Prologue;
 
     private readonly Func<FootPlayer?> _me;
     private readonly Func<bool> _loaded = () => true;
@@ -58,6 +58,12 @@ public partial class StoryCheck : ChatProbe
         if (RealPhoto is { } real)
         {
             await TakeRealPhoto(real);
+            await Finish(0);
+            return;
+        }
+        if (Prologue)
+        {
+            await PlayPrologue();
             await Finish(0);
             return;
         }

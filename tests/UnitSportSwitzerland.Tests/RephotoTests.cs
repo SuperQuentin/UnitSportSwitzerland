@@ -168,7 +168,7 @@ public class RephotoTests
             {
                 if (mission.Steps[i] is not RephotoStep) continue;
                 seen++;
-                Assert.True(mission.Steps.Skip(i + 1).Any(s => s.When is null && s is not RephotoStep), $"{mission.Id}: nothing always plays after its old photo");
+                Assert.True(mission.Steps.Skip(i + 1).Any(s => (s.When is null || s.When == mission.Steps[i].When) && s is not RephotoStep), $"{mission.Id}: nothing always plays after its old photo");
             }
         Assert.True(seen > 0, "the test chain has an old photo");
     }

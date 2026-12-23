@@ -102,7 +102,7 @@ public static class StoryPhasing
     // ---- the escort: the server walks the escorted cast member after its host -------------------------------------
 
     /// <summary>A follower keeps this far behind its host; it walks within <see cref="RunM"/>, runs beyond, and is put beside the host past <see cref="SnapM"/> (a ride, a trip).</summary>
-    public const double KeepM = 2.5, RunM = 8, SnapM = 40, WalkMps = 1.5, RunMps = 4.5;
+    public const double KeepM = 2.5, RunM = 8, SnapM = 40, WalkMps = 1.5, RunMps = 6.2;
 
     /// <summary>
     /// One step of a follower toward its host, in the host's local east and north (metres from the follower): how far to move

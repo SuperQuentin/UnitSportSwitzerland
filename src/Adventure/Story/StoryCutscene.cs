@@ -60,6 +60,7 @@ public sealed record CutAct(double T, string Who)
     public string? Toward { get; private init; }
     public CutPose? Holds { get; private init; }
     public bool? Seen { get; private init; }
+    public bool Startles { get; private init; }
 
     /// <summary>There at once, facing a way: a new place for a new shot.</summary>
     public static CutAct Put(double t, string who, float right, float back, float heading) => new(t, who) { To = (right, back), Heading = heading };
@@ -68,6 +69,8 @@ public sealed record CutAct(double T, string Who)
     /// <summary>Turns to someone with a place on the stage, and keeps facing them.</summary>
     public static CutAct Face(double t, string who, string toward) => new(t, who) { Toward = toward };
     public static CutAct Pose(double t, string who, CutPose pose) => new(t, who) { Holds = pose };
+    /// <summary>The choughs at their feet go up, all at once (Anna's, and the empty bench's). No mark needed.</summary>
+    public static CutAct Startle(double t, string who) => new(t, who) { Startles = true };
     public static CutAct Hide(double t, string who) => new(t, who) { Seen = false };
     public static CutAct Show(double t, string who) => new(t, who) { Seen = true };
 }
@@ -115,6 +118,10 @@ public sealed record StoryCutscene(string Id, CutStage Stage, CutShot[] Shots)
     public static readonly string[] Friends = ["friend1", "friend2", "friend3"];
 
     public CutMark[] Marks { get; init; } = [];
+    /// <summary>Where the players are put down when it is over, seen or skipped (#2659): a stretch of the way the story leaves out. Null: where they were.</summary>
+    public AreaTarget? EndsAt { get; init; }
+    /// <summary>Which way they look there, degrees from true north.</summary>
+    public float EndsHeading { get; init; }
 
     private CutTiming? _timing;
     /// <summary>When each shot, line and act comes: the same on every peer.</summary>
@@ -270,6 +277,13 @@ public sealed class CutTiming
     public double StartOf(int shot) => _starts[shot];
     public double LengthOf(int shot) => _starts[shot + 1] - _starts[shot];
 
+    /// <summary>The first startle after one moment and up to another: who it is for, or null.</summary>
+    public string? StartledIn(double after, double upTo)
+    {
+        foreach (var (at, a) in _acts) if (a.Startles && at > after && at <= upTo) return a.Who;
+        return null;
+    }
+
     /// <summary>The shot on at a time (the last one past the end).</summary>
     public int ShotAt(double t)
     {
@@ -371,8 +385,8 @@ public sealed class CutTiming
 /// </summary>
 public static class StoryCutscenes
 {
-    /// <summary>The main story's: ids <c>p2-tin</c>, ... (mission first). None written yet.</summary>
-    public static readonly StoryCutscene[] Main = [];
+    /// <summary>The main story's: ids <c>p2-tin</c>, ... (mission first). See <see cref="StoryPrologue"/>.</summary>
+    public static readonly StoryCutscene[] Main = StoryPrologue.Cutscenes;
 
     private static readonly Dictionary<string, StoryCutscene> ById = Index();
 

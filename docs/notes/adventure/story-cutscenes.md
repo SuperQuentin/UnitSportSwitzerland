@@ -55,6 +55,10 @@ new("p2-tin", CutStage.Of("sepp"),
 - `StoryCutsceneTests` runs `Problems` over every written cutscene and mission: unknown people, keys out of order, a line cut off by its shot, a
   walk without a mark, a step with no cutscene written.
 
+- `CutAct.Startle(t, who)`: the choughs at someone's feet go up at once (Anna's, the empty bench's); needs no mark.
+- `EndsAt` / `EndsHeading`: seen or skipped, the players are put down there (#2659), under black until the ground is in (12 s at most).
+- A `CutsceneStep` right after another one on the same branch: the picture stays black between them (3 s at most).
+
 ## How a showing goes
 
 1. The cue comes (`StoryHooks.Cutscene`). The player waits for a free moment: no menu, no chat, on their feet.

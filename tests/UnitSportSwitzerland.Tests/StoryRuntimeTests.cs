@@ -482,10 +482,9 @@ public class StoryRuntimeTests
     }
 
     [Fact]
-    public void The_main_chain_ships_empty_until_the_prologue()
+    public void The_main_chain_starts_with_the_prologues_first_mission()
     {
         Assert.Equal(StoryChain.MainId, StoryCatalog.Main.Id);
-        Assert.Empty(StoryCatalog.Main.Missions);
-        Assert.Null(StoryCatalog.Main.Next(new QuestsProgress()));
+        Assert.Equal(StoryCast.P1, StoryCatalog.Main.Next(new QuestsProgress())?.Id);
     }
 }

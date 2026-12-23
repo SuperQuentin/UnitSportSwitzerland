@@ -237,7 +237,7 @@ public partial class StoryCheck
             await Seconds(0.5);
             GD.Print($"{Log} shot {Shot("real_pair")}");
         }
-        Expect(await Until(() => Q.Done.ContainsKey(StoryTestChain.Arrival), 15), "and the mission is done");
+        if (!Prologue) Expect(await Until(() => Q.Done.ContainsKey(StoryTestChain.Arrival), 15), "and the mission is done");
         Story.RephotoJudged -= Hear;
     }
 }

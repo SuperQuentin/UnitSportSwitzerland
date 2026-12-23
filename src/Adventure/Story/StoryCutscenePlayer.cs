@@ -59,6 +59,7 @@ public sealed partial class StoryCutscenePlayer : Node3D, IOriginContainer, IOri
     private long[] _players = [];
     private int _shot = -1, _line = -1;
     private bool _asked, _captioned;
+    private double _startledTo;
 
     // the view
     private Camera3D? _camera, _own;
@@ -130,7 +131,11 @@ public sealed partial class StoryCutscenePlayer : Node3D, IOriginContainer, IOri
 
     // ---- life ----------------------------------------------------------------------------------------------------
 
-    public override void _EnterTree() => Instance = this;
+    public override void _EnterTree()
+    {
+        Instance = this;
+        Teleporter.Arrived += OnArrived;
+    }
 
     public override void _Ready()
     {
@@ -143,6 +148,7 @@ public sealed partial class StoryCutscenePlayer : Node3D, IOriginContainer, IOri
 
     public override void _ExitTree()
     {
+        Teleporter.Arrived -= OnArrived;
         GiveBack();
         if (Instance == this) Instance = null;
         if (StoryHooks.Cutscene == Play) StoryHooks.Cutscene = null;
@@ -227,6 +233,7 @@ public sealed partial class StoryCutscenePlayer : Node3D, IOriginContainer, IOri
         _againUntil = 0;
         _asked = false;
         _shot = _line = -1;
+        _startledTo = -1;
 
         // the body: held where it is, a ride and its speed with it. A passenger, someone aboard or carried goes on with what
         // carries it, which is not this player's to stop
@@ -272,7 +279,8 @@ public sealed partial class StoryCutscenePlayer : Node3D, IOriginContainer, IOri
     /// The one way out: everything taken is the player's again. The picture cuts to black and opens on the game. Nothing is done
     /// when nothing was taken.
     /// </summary>
-    private void GiveBack()
+    /// <param name="hold">Seconds the picture may stay black after it.</param>
+    private void GiveBack(float hold = 0)
     {
         bool had = Active;
         _phase = Phase.Idle;
@@ -301,7 +309,7 @@ public sealed partial class StoryCutscenePlayer : Node3D, IOriginContainer, IOri
                 }
                 _camera.QueueFree();
             }
-            _screen.Close();
+            _screen.Close(hold);
             UiFocus.Set(this, false);
             // the press that skipped it is still down: it must not talk, jump or mount
             PlayerInput.HoldOff();
@@ -332,10 +340,33 @@ public sealed partial class StoryCutscenePlayer : Node3D, IOriginContainer, IOri
         var cue = _cue;
         bool others = _players.Length > 1;
         GD.Print($"[cutscene] {Scene} {(skipped ? $"skipped at {At:F1} s" : "seen")}");
-        GiveBack();
+        // black until the next cutscene has its stage, or until the ground is under the players where this one leaves them
+        var (ends, heading) = (_scene?.EndsAt, _scene?.EndsHeading ?? 0);
+        GiveBack(ends != null ? ArriveSeconds : NextIsCutscene(cue) ? NextSeconds : 0);
+        if (ends != null && cue is { Live: true }) PutDown(ends, heading);
         if (skipped && others) _world.Toast?.Invoke("Skipped. The mission goes on when the others have seen it.");
         cue?.Done();
     }
+
+    /// <summary>The longest the picture stays black for a next cutscene to begin, and for the ground to be there after <see cref="StoryCutscene.EndsAt"/>.</summary>
+    private const float NextSeconds = 3, ArriveSeconds = 12;
+
+    /// <summary>The step after this one is a cutscene too, on the same branch.</summary>
+    private static bool NextIsCutscene(StoryCue? cue) =>
+        cue is { Live: true } c && c.StepIndex + 1 < c.Mission.Steps.Length && c.Mission.Steps[c.StepIndex + 1] is CutsceneStep next && Equals(next.When, c.Mission.Steps[c.StepIndex].When);
+
+    private void PutDown(AreaTarget at, float heading)
+    {
+        var body = _world.Me();
+        if (Teleporter.Instance is not { } jump || !jump.TeleportTo(at.E, at.N, at.Name) || body == null || _world.Origin() is not { } origin)
+        {
+            _screen.Release();
+            return;
+        }
+        body.LookYaw = origin.Frame.WorldYaw(body.GlobalPosition, -Mathf.DegToRad(heading));
+    }
+
+    private void OnArrived() => _screen.Release();
 
     /// <summary>Each frame: what others may have taken meanwhile is taken back.</summary>
     private void Hold()
@@ -579,6 +610,9 @@ public sealed partial class StoryCutscenePlayer : Node3D, IOriginContainer, IOri
         }
         Lay();
         double at = Math.Max(0, t);
+        if (timing.StartledIn(_startledTo, at) is { } flock)
+            StoryActors.Instance?.Undirected(flock)?.FindChild("Choughs", owned: false)?.Call(StoryChoughs.MethodName.Startle);
+        _startledTo = at;
         int shot = timing.ShotAt(at);
         bool cut = shot != _shot;
         if (cut)

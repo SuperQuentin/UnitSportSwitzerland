@@ -1,4 +1,5 @@
 using Godot;
+using UnitSport.Adventure.Story;
 using UnitSport.Core;
 using UnitSport.Map;
 using UnitSport.Terrain.Format;
@@ -44,6 +45,13 @@ public partial class MapScreen : Screen
     /// <summary>Places offered as one-click starts, by name; any the country map does not know are left out.</summary>
     private static readonly string[] Popular =
         ["Riddes", "Zermatt", "Bern", "Zürich", "Luzern", "Interlaken", "Lugano", "Lausanne", "St. Moritz", "Genève"];
+
+    /// <summary>Where the main story begins (#2659): offered while the story is on and the place is on the played map; first, and where the marker starts, for someone new.</summary>
+    private static readonly Town StoryTown = new("Betten Talstation", "VS", StoryPrologue.Platform.E, StoryPrologue.Platform.N, PlaceKind.Town, 0);
+
+    private bool OffersStory => _role == Role.Landing && StoryRules.ParseOn(CmdArgs.Value("--story")) && _local.Built.Contains(TileId.FromLv95(StoryTown.E, StoryTown.N));
+
+    private static bool SomeoneNew => GameSettings.Current is { TutorialDone: false, LastLanding: null };
 
     /// <summary>The radius the one-click download takes round the marker, km.</summary>
     private const int QuickKm = 8;
@@ -205,7 +213,7 @@ public partial class MapScreen : Screen
         };
         _map.SelectionChanged += RefreshSummary;
         _map.LandingMoved += (_, _) => RefreshMarker();
-        var start = StartMarker ?? (_local.Built.Count > 0 ? Middle(Centre(_local.Built))
+        var start = OffersStory && SomeoneNew ? (StoryTown.E, StoryTown.N) : StartMarker ?? (_local.Built.Count > 0 ? Middle(Centre(_local.Built))
             : (SpawnPoint.DefaultLv95E, SpawnPoint.DefaultLv95N));
         _map.SetLanding(start.E, start.N);
         _map.FocusOn(start.E, start.N, 8);
@@ -335,9 +343,10 @@ public partial class MapScreen : Screen
         var popular = new HFlowContainer();
         popular.AddThemeConstantOverride("h_separation", 6);
         popular.AddThemeConstantOverride("v_separation", 6);
-        foreach (string name in Popular)
+        var towns = Popular.Select(name => _country.Search(name, 1).FirstOrDefault()).OfType<Town>().ToList();
+        if (OffersStory) towns.Insert(SomeoneNew ? 0 : towns.Count, StoryTown);
+        foreach (var town in towns)
         {
-            if (_country.Search(name, 1).FirstOrDefault() is not { } town) continue;
             var chip = UiKit.Button(town.Name);
             chip.Pressed += () => GoTo(town);
             popular.AddChild(chip);

@@ -113,18 +113,18 @@ public static class StoryCast
     public const float CircleRadiusM = 220, CircleHeightM = 160, CircleSeconds = 70;
 
     // the places, from the map (WGS84 → LV95, to be checked in game with the region built; docs/notes/adventure/story-cast.md)
-    public static readonly AreaTarget BeizTerrace = new("Beiz Aletschblick, Bettmeralp", 2648041, 1137895, 1);
-    public static readonly AreaTarget BeizDoor = new("Beiz Aletschblick door", 2648052, 1137887, 1);
+    public static readonly AreaTarget BeizTerrace = new("Beiz Aletschblick, Bettmeralp", 2648058, 1137936, 1);
+    public static readonly AreaTarget BeizDoor = new("Beiz Aletschblick door", 2648067.5, 1137942.5, 1);
     public static readonly AreaTarget ErnenSquare = new("Ernen, the village square", 2654378, 1138871, 1);
-    public static readonly AreaTarget ErnenHouse = new("a house in Ernen", 2654338, 1138905, 1);
-    public static readonly AreaTarget BettmeralpGuides = new("Bettmeralp, the guides' bench", 2648105, 1137950, 1);
-    public static readonly AreaTarget Bettmerhorn = new("Bettmerhorn", 2648823, 1140046, 1);
-    public static readonly AreaTarget BrigPolice = new("Kantonspolizei Wallis, Brig", 2642260, 1129980, 1);
-    public static readonly AreaTarget BrigFilmLab = new("Fotolabor, Brig", 2642390, 1129870, 1);
+    public static readonly AreaTarget ErnenHouse = new("a house in Ernen", 2654348, 1138900, 1);
+    public static readonly AreaTarget BettmeralpGuides = new("Bettmeralp, the guides' bench", 2648114, 1138063, 1);
+    public static readonly AreaTarget Bettmerhorn = new("Bettmerhorn", 2649322, 1140558, 1);
+    public static readonly AreaTarget BrigPolice = new("Kantonspolizei Wallis, Brig", 2642388, 1129860.5, 1);
+    public static readonly AreaTarget BrigFilmLab = new("Fotolabor, Brig", 2642320, 1129848, 1);
     public static readonly AreaTarget SionHeliport = new("Ruppen Heli, Sion", 2591887, 1118900, 1);
     public static readonly AreaTarget Jungfraujoch = new("Jungfraujoch research station", 2641927, 1155291, 1);
     public static readonly AreaTarget GotthardFortress = new("Gotthard fortress museum", 2686450, 1156722, 1);
-    public static readonly AreaTarget MeltwaterChannel = new("Aletsch glacier's edge, meltwater channel", 2648600, 1140700, 1);
+    public static readonly AreaTarget MeltwaterChannel = new("Aletsch glacier's edge, meltwater channel", 2648518, 1141962, 1);
 
     public static readonly CastMember[] All =
     {
@@ -151,6 +151,12 @@ public static class StoryCast
             { Look = "a light helicopter in red and white, RUPPEN on the boom" },
         new("tin", "The aluminium tin", CastKind.Prop, "the 1957 tin the ice gives back, \"A.I. · 1957\" on the lid", "the Aletsch glacier", CastIdle.Still)
             { Look = "a dented aluminium tin, a hand long, scratched lid" },
+        new("train", "The red train", CastKind.Prop, "the train that brings the newcomer and goes on to Brig", "Betten Talstation", CastIdle.Still)
+            { Look = "a red metre-gauge train of two cars" },
+        new("stake", "The old measuring stake", CastKind.Prop, "last year's stake on the ice, its red mark at chest height", "the Aletsch glacier", CastIdle.Still)
+            { Look = "a pale pole with a red ring, a cairn at its foot" },
+        new("bench", "The empty bench", CastKind.Prop, "the terrace without the old woman, her choughs still waiting", "Bettmeralp", CastIdle.Still)
+            { Look = "a wooden bench, five choughs before it" },
     };
 
     private static readonly Dictionary<string, CastMember> ById = Index();
@@ -173,12 +179,12 @@ public static class StoryCast
     /// </summary>
     public static readonly CastPlace[] Places =
     {
-        new("anna", BeizTerrace, 200) { Before = P3, Hours = new HourWindow(13, 18) },
-        new("anna", ErnenHouse, 160) { Hours = new HourWindow(7, 21) },
-        new("edith", BeizDoor, 200) { Hours = new HourWindow(7, 23) },
-        new("sepp", BettmeralpGuides, 180) { Hours = new HourWindow(6, 20) },
-        new("corinne", BrigPolice, 90) { Hours = new HourWindow(7, 18) },
-        new("filmlab", BrigFilmLab, 0) { Hours = new HourWindow(8, 18) },
+        new("anna", BeizTerrace, 150) { Before = P3, Hours = new HourWindow(13, 18) },
+        new("anna", ErnenHouse, 140) { Hours = new HourWindow(7, 21) },
+        new("edith", BeizDoor, 160) { Hours = new HourWindow(7, 23) },
+        new("sepp", BettmeralpGuides, 300) { Hours = new HourWindow(6, 20) },
+        new("corinne", BrigPolice, 0) { Hours = new HourWindow(7, 18) },
+        new("filmlab", BrigFilmLab, 90) { Hours = new HourWindow(8, 18) },
         new("remo", SionHeliport, 270) { Hours = new HourWindow(7, 19) },
     };
 

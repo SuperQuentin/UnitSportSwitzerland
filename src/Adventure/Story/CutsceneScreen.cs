@@ -30,7 +30,7 @@ public sealed partial class CutsceneScreen : CanvasLayer
 
     private readonly Dictionary<CanvasLayer, Vector2> _away = new();
     private bool _open, _framed, _again, _chat, _dirty = true;
-    private float _veil;
+    private float _veil, _stay;
     private int _panelLayer;
 
     public CutsceneScreen()
@@ -210,7 +210,8 @@ public sealed partial class CutsceneScreen : CanvasLayer
     }
 
     /// <summary>The cutscene is over: the game's view is back behind the black, which opens on it; the HUD with it.</summary>
-    public void Close()
+    /// <param name="hold">Seconds it may stay black: another cutscene comes next, or the players are being put down elsewhere.</param>
+    public void Close(float hold = 0)
     {
         if (!_open) return;
         _open = false;
@@ -225,8 +226,12 @@ public sealed partial class CutsceneScreen : CanvasLayer
         _view = null;
         _bars.Visible = _back.Visible = _place.Visible = _title.Visible = _corner.Visible = false;
         _veil = _framed ? 0 : 1;
+        _stay = _framed ? 0 : hold;
         Fade();
     }
+
+    /// <summary>The black it held after a cutscene (<see cref="Close"/>) may open now.</summary>
+    public void Release() => _stay = Mathf.Min(_stay, 0.3f);
 
     private void Fade()
     {
@@ -241,6 +246,8 @@ public sealed partial class CutsceneScreen : CanvasLayer
         float dt = (float)(delta / Math.Max(1e-3, Engine.TimeScale));
         if (!_open)
         {
+            _stay -= dt;
+            if (_stay > 0) return;
             _veil = Mathf.MoveToward(_veil, 0, dt / OutSeconds);
             Fade();
             return;

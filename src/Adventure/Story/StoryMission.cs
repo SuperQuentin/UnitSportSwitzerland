@@ -100,6 +100,9 @@ public sealed record StoryActor(string Id, string Cast, TargetRef At, int FromSt
 /// </summary>
 public sealed record StoryLoad(Items.ItemId Item, int FromStep, int ToStep, int Count = 1)
 {
+    /// <summary>A present (#2659): given to a host who has none, in the pack or worn, and never taken back.</summary>
+    public bool Kept { get; init; }
+
     public bool On(int step) => step >= FromStep && step <= ToStep;
 }
 

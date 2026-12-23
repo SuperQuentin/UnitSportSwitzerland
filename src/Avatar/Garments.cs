@@ -320,6 +320,7 @@ public static class Garments
         new(ItemId.StammgastHat, "Stammgast felt hat", WearSlot.Head, 44, GarmentShape.FeltHat, GarmentStyle.Together, new("6a2a2a"), new("1c1a1a"), new("f4f2ea")),
         // the hire shoes a bowling centre's counter lends (#1323): two-tone, red and cream with a blue heel; last,
         // as every new row: a row's place picks its wearer in the model viewer (and the z-fight baseline)
+        new(ItemId.MountainBoots, "Mountain boots", WearSlot.Feet, 8, GarmentShape.CombatBoots, GarmentStyle.Alpine, new("6a4428"), new("c8a878"), new("2a2018")),
         new(ItemId.BowlingShoes, "Bowling shoes", WearSlot.Feet, 7, GarmentShape.Sneakers, GarmentStyle.Basic, new("b8202a"), new("efe6d2"), new("2a3c8c")),
 
         // ---- #2555: a late-70s punk stage look (docs/notes/avatar/clothing.md). Double hoops: the brass of the big hoop and of the

@@ -245,6 +245,8 @@ public enum ItemId
     /// <summary>Cantonal specialties (<c>Adventure.Errands.Specialties</c>): food, eaten or sold; the cards' trade goods (Gruyère is <see cref="Cheese"/>).</summary>
     RacletteCheese = 434, BaslerLaeckerli = 435, EngadinerNusstorte = 436, Marroni = 437, ZugerKirschtorte = 438, Appenzeller = 439,
     TeteDeMoine = 440, StGallerBratwurst = 441, SaucissonVaudois = 442, ZuercherTirggel = 443, Sbrinz = 444,
+    /// <summary>The main story's (#2659): the glacier people's measuring stakes, lent for the way, and the boots Edith gives (Avatar.Garments).</summary>
+    StakeBundle = 445, MountainBoots = 446,
 
     // ---- Versteckis (#1268, docs/notes/adventure/versteckis.md); 460-479 are this plan's (adventure-phase3) ----
     /// <summary>The round kit (<see cref="ItemUse.Round"/>), lent for a game only: the seeker's tag ("Gfunde!") and sniff ("Schnüffle").</summary>

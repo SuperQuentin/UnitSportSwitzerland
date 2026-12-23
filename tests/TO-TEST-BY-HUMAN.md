@@ -155,6 +155,18 @@ The test chain (`--world fixture --chunks fixture:flat --story-test`):
 - [ ] Night walk with Sepp, walking and running → his rope hangs from your harness to his and does not cut through either body; his lines do not get in the way of walking
 - [ ] After "Hand it in", Journal › Quests → "Start the story anyway" with the pad and in VR
 
+## The prologue (PR [#2661](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2661), [#2659](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2659))
+
+How it feels to play is the playtest's (`tools/playtest.sh story`, five scenarios). Here what only another device shows:
+- [ ] Gamepad, "Ankunft" from the platform to the title → every talk, answer and skip by the pad; the cable car boarded with it; no prompt names a key
+- [ ] Gamepad, "Fundbüro" → the phone's camera, its lens and the shutter for the old photo by the pad
+- [ ] VR, "Ankunft" → the cutscenes on their screen in front of you, nobody's face cut off; the lines and the answers readable; the black between two cutscenes is not a lost picture
+- [ ] VR, "First errand" → after the cutscene at the ridge you stand on the way down, looking down the valley, without a lurch; Sepp's rope from your waist
+- [ ] VR, "Fundbüro" → the 1957 print fills the cutscene screen; the photo taken with the phone in the hand
+- [ ] Phone (touch), "Ankunft" → answers tapped, Skip tapped twice, the captions not under the on-screen buttons
+- [ ] Two people, one helps in each mission → the helper is in the cutscenes, comes along to the way down after `p2-down`, and is never left waiting
+- [ ] A new profile (no settings), the start map → Betten Talstation is the first suggestion and the marker is on it when that map is built
+
 ## Vehicle paths debug drawing (PR [#2447](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2447), [#2436](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2436))
 
 In a window, a busy town with traffic at 150 or more (Geneva, `--at 2499901,1118599`), debug menu Traffic > Vehicle paths on:

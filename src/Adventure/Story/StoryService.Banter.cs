@@ -77,6 +77,7 @@ public partial class StoryService
 
     private void TellLoad(long host, StoryLoad load, bool on)
     {
+        if (load.Kept && !on) return;
         GD.Print($"[story] {(on ? "lends" : "takes back")} {load.Count} {load.Item}");
         if (Connected(host)) RpcId(host, MethodName.Lent, (int)load.Item, load.Count, on);
         else if (!_networked && host == AdventureService.LocalPeer) Lent((int)load.Item, load.Count, on);
@@ -100,6 +101,7 @@ public partial class StoryService
         if (_adventure.Pack is not { } pack) return;
         var id = (ItemId)item;
         int has = pack.CountPlain(id);
+        if (on && has < count && pack.Wears(id)) return;   // a present put on already
         if (!on) pack.TakePlain(id, Math.Min(has, count));
         else if (has < count) _adventure.GiveItems?.Invoke(new ItemStack(id, count - has));
         GD.Print($"[story] {(on ? "carrying" : "handed back")} {count} {id}");

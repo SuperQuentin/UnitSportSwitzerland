@@ -30,7 +30,7 @@ public partial class StoryService : Node
     public static StoryService? Instance { get; private set; }
 
     /// <summary><c>--story-test</c> (server or offline): the checks' tiny chain round the spawn (<see cref="StoryTestChain"/>). Never for players.</summary>
-    public static bool TestChain => CmdArgs.Has("--story-test") || StoryCheck.Requested;
+    public static bool TestChain => CmdArgs.Has("--story-test") || StoryCheck.Requested && !StoryCheck.Prologue;
 
     private bool _server, _networked;
     private AdventureService _adventure = null!;

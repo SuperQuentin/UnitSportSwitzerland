@@ -157,7 +157,7 @@ public static class StoryCastLooks
     private const float BenchSeatY = 0.46f;
     private static readonly SeatAnchor Seat = new(0, new Vector3(0, BenchSeatY + 0.06f, 0), 0.12f, 0f);
 
-    private static ArrayMesh? _bench, _cap, _tin;
+    private static ArrayMesh? _bench, _cap, _tin, _stake;
 
     private static MeshInstance3D Bench()
     {
@@ -207,6 +207,9 @@ public static class StoryCastLooks
     {
         "ruppen-heli" => Helicopter(),
         "tin" => Tin(),
+        "train" => Train(),
+        "stake" => Stake(),
+        "bench" => EmptyBench(),
         _ => new Node3D { Name = "Prop" },
     };
 
@@ -228,6 +231,46 @@ public static class StoryCastLooks
             });
         root.AddChild(body);
         return root;
+    }
+
+    /// <summary>The metre-gauge train at Betten Talstation: the game's own, its two end cars, standing along −Z with its middle here.</summary>
+    private static Node3D Train()
+    {
+        var whole = Player.RollingStock.Consists[2];
+        var root = TrainMeshBuilder.Straight(whole with { Name = "Regional", Slots = [whole.Slots[0], whole.Slots[^1]] });
+        root.Name = "Train";
+        return root;
+    }
+
+    /// <summary>The empty bench of the walk-away ending: Anna's, with her choughs and without her.</summary>
+    private static Node3D EmptyBench()
+    {
+        var root = new Node3D { Name = "EmptyBench" };
+        root.AddChild(Bench());
+        root.AddChild(new StoryChoughs { Name = "Choughs" });
+        return root;
+    }
+
+    /// <summary>A glaciologists' stake, 2.2 m out of the ice: the red ring where the ice stood when it was read last.</summary>
+    private static Node3D Stake()
+    {
+        _stake ??= BuildStake();
+        var root = new Node3D { Name = "Stake" };
+        root.AddChild(new MeshInstance3D { Mesh = _stake, MaterialOverride = HumanMeshBuilder.Material(), Rotation = new Vector3(0.05f, 0, 0.04f) });
+        return root;
+    }
+
+    private static ArrayMesh BuildStake()
+    {
+        ShowcaseTrace.Mark();
+        var s = new MeshScratch();
+        s.Tube(new Vector3(0, -0.4f, 0), new Vector3(0, 2.2f, 0), 0.022f, 0.022f, new Color("e6dcc0"), 8);
+        s.Tube(new Vector3(0, 1.3f, 0), new Vector3(0, 1.42f, 0), 0.027f, 0.027f, new Color("c8202a"), 8);
+        var stone = new Color("77787a");
+        s.Box(new Vector3(0.12f, 0.04f, 0.05f), new Vector3(0.22f, 0.14f, 0.18f), stone, Basis.FromEuler(new Vector3(0.1f, 0.5f, 0.1f)));
+        s.Box(new Vector3(-0.1f, 0.03f, 0.08f), new Vector3(0.18f, 0.12f, 0.2f), stone.Darkened(0.12f), Basis.FromEuler(new Vector3(0, 1.1f, 0.15f)));
+        s.Box(new Vector3(0.01f, 0.04f, -0.13f), new Vector3(0.24f, 0.13f, 0.16f), stone.Lightened(0.08f), Basis.FromEuler(new Vector3(0.12f, -0.3f, 0)));
+        return s.Build();
     }
 
     /// <summary>The 1957 tin: dented aluminium, a hand long, "A.I. · 1957" scratched into the lid.</summary>
