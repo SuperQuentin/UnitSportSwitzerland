@@ -49,7 +49,7 @@ public partial class TerminalPeopleCheck : Node3D
         string file = Path.GetFileNameWithoutExtension(what);
         string code = file.StartsWith("gva", StringComparison.Ordinal) ? "GVA" : file.StartsWith("zrh", StringComparison.Ordinal) ? "ZRH" : "YXU";
         var airport = AirportFlights.Airports.First(a => a.Iata == code);
-        AirportFlights.SetSite(airport, code == "YXU" ? "America/Toronto" : "Europe/Zurich", FacilitiesOf(plan));
+        AirportFlights.SetSite(airport, code == "YXU" ? "America/Toronto" : "Europe/Zurich", AirportInfoCheck.FacilitiesOf(plan));
         var (shape, shell) = TerminalBuilding.Prepare(plan);
         _building = TerminalBuilding.Create(shape, shell);
         _building.Position = new Vector3(0, 0.03f, 0);
@@ -86,12 +86,6 @@ public partial class TerminalPeopleCheck : Node3D
         Say($"RESULT: {(_failures == 0 ? "ok" : $"FAILED ({_failures})")}");
         GetTree().Quit(_failures == 0 ? 0 : 1);
     }
-
-    /// <summary>What an airport of this one terminal has, for a check's flights.</summary>
-    internal static AirportFacilities FacilitiesOf(TerminalPlan plan) => new(
-        [.. plan.Gates.Select(g => new StandSpot(g.Stand, g.Seats > 200 ? StandSize.E : StandSize.C, g.Contact, plan.Key, [g.Ref]))],
-        [.. plan.Gates.Select(g => new GateSpot(g.Ref, plan.Key, null, !g.Contact))],
-        Math.Max(8, plan.Of(AnchorKind.Desk).Count() + plan.Of(AnchorKind.BagDrop).Count()), Math.Max(1, plan.Of(AnchorKind.Belt).Count()), 3000);
 
     private Vector3 At3(int level, Vector2 p, float up) => _building.ToGlobal(new Vector3(p.X, _plan.Levels[level].Y + up, p.Y));
 

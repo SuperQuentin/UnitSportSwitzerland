@@ -47,7 +47,7 @@ public partial class TerminalNetProbe : ChatProbe
         // flights by the rules for this airport with no schedule: each client's own, the same, for its people (#2609)
         if (_role is "A" or "B" && Flights.AirportFlights.Book(place.Site.Code) == null)
             Flights.AirportFlights.SetSite(new Flights.AirportInfo(place.Site.Code, place.Site.Iata, place.Site.Name, place.Site.Name, "CH", place.Site.Origin.Lat, place.Site.Origin.Lon),
-                "Europe/Zurich", People.TerminalPeopleCheck.FacilitiesOf(building!.Shape.Plan));
+                "Europe/Zurich", Info.AirportInfoCheck.FacilitiesOf(building!.Shape.Plan));
         // the right way round: every door to a contact stand is where the airport's network has it
         float worst = 0;
         foreach (var g in building!.Shape.Plan.Gates.Where(g => g.Contact))
