@@ -49,6 +49,41 @@ public static class SteadicamPlan
         return new(corner.At with { X = x }, Low);
     }
 
+    /// <summary>How much further than its zone an operator's camera keeps: they stand behind it and a little to its side, and step about there.</summary>
+    public const float Rigged = CameraSight.OperatorBack + 0.45f;
+
+    /// <summary>
+    /// The deck an operator walks, the safe zones taken out (#2597): the strip the fixtures along the front (in the round, every side) leave
+    /// to nobody is a nearer edge, <paramref name="deck"/> being the whole deck.
+    /// </summary>
+    public static DeckRect Behind(DeckRect deck, ReadOnlySpan<SafeZone> zones, bool round)
+    {
+        float strip = StageZones.Strip(zones, deck.X1 - deck.X0, deck.Z1 - deck.Z0, round);
+        if (strip <= 0f) return deck;
+        // the edge's own margin (Edge) holds the camera further in than the zones' reach for feet
+        float @in = MathF.Max(0f, strip - Edge + Rigged - StageZones.Body);
+        return round ? new DeckRect(deck.X0 + @in, deck.X1 - @in, deck.Z0 + @in, deck.Z1 - @in) : deck with { Z1 = deck.Z1 - @in };
+    }
+
+    /// <summary>The zones left standing within that deck, as things to walk round, into <paramref name="into"/>; how many.</summary>
+    public static int Around(DeckRect walk, ReadOnlySpan<SafeZone> zones, Span<Keepout> into)
+    {
+        int n = 0;
+        foreach (var s in zones)
+        {
+            float r = s.R + Rigged, long_ = MathF.Sqrt((s.X1 - s.X) * (s.X1 - s.X) + (s.Z1 - s.Z) * (s.Z1 - s.Z));
+            int parts = 1 + (int)MathF.Ceiling(long_ / s.R);
+            for (int i = 0; i < parts && n < into.Length; i++)
+            {
+                float t = parts == 1 ? 0f : i / (float)(parts - 1);
+                var at = new Vector2(s.X + (s.X1 - s.X) * t, s.Z + (s.Z1 - s.Z) * t);
+                // one whose circle no camera can be in anyway (the deck's edges see to it) is nothing to walk round
+                if (Vector2.Distance(walk.Inside(at, Edge), at) < r) into[n++] = new Keepout(at, r);
+            }
+        }
+        return n;
+    }
+
     /// <summary>Half an operator across, and how far past the singer another camera still sees one as part of its picture, m.</summary>
     private const float Across = 0.4f, Past = 1.5f;
 
@@ -126,7 +161,7 @@ public static class SteadicamPlan
 public sealed class SteadicamWalker
 {
     /// <summary>The most things on a deck it walks round.</summary>
-    public const int MaxKeepouts = 16;
+    public const int MaxKeepouts = 24;
     private const int Points = 8, Nodes = 2 + MaxKeepouts * Points;
 
     private readonly Vector2[] _node = new Vector2[Nodes];
@@ -149,7 +184,8 @@ public sealed class SteadicamWalker
         Left = 0f;
     }
 
-    private static Vector2 PushedOut(Vector2 p, DeckRect deck, ReadOnlySpan<Keepout> keep)
+    /// <summary>The nearest place to <paramref name="p"/> where one may stand: on the deck, outside every keep-out.</summary>
+    public static Vector2 PushedOut(Vector2 p, DeckRect deck, ReadOnlySpan<Keepout> keep)
     {
         for (int pass = 0; pass < 3; pass++)
         {

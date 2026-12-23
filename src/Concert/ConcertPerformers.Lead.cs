@@ -72,16 +72,8 @@ public partial class ConcertPerformers
             if (p.Instrument is JazzInstruments.Kind.Kit) areas.Add(new StageArea(p.MarkX, p.MarkZ, 1.2f, 1.2f, false));
             else areas.Add(new StageArea(p.MarkX, p.MarkZ, p.Roam, p.Roam * 0.55f, true));
         }
-        float catwalk = 0f, bStage = 0f;
-        if (e.Layout == StageLayout.Thrust)
-        {
-            // as StagePlan.BuildEnd lays it
-            float ahead = 2 * e.Stadium.FrontHalfV - 1.5f - e.Depth;
-            catwalk = Math.Min(30f, ahead * 0.32f);
-            bStage = Math.Min(12f, ahead * 0.12f);
-        }
         var home = _people[Singer];
-        return new StageFloor(e.Width, _plan.Round ? e.Width : e.Depth, _plan.Round, catwalk, bStage, 0.6f, home.MarkX, home.MarkZ, areas.ToArray());
+        return StageFloor.Of(e, areas.ToArray(), home.MarkX, home.MarkZ, _plan.SafeZones);
     }
 
     private ShowBlocking PlanOf(CdInfo cd)
@@ -275,31 +267,5 @@ public partial class ConcertPerformers
         if (!Singing) return;
         if (_mic == null) lead.AddChild(_mic = new MicModel());
         _mic.Transform = HumanMeshBuilder.MicNodeAt(HumanMeshBuilder.MountsFor(0f, 0f, ItemArmPose.None, 0f, dance, step: step));
-    }
-
-    // ---- the others' walk ----------------------------------------------------------------------------
-
-    /// <summary>
-    /// An artist's slow roam about their mark as a path for <see cref="StageFeet"/>: its "beat" is a step, <see cref="Rate"/> of
-    /// them a second on the shared clock.
-    /// </summary>
-    private sealed class RoamPath : IStageBlocking
-    {
-        public const float Rate = 1.6f;
-        private const float Wx = 0.33f, Wz = 0.21f;
-        public required float MarkX, MarkZ, Roam, Phase, MinX, MaxX, MinZ, MaxZ;
-
-        public StageState At(double step)
-        {
-            double t = step / Rate;
-            float ax = (float)(t * Wx % Math.Tau) + Phase, az = (float)(t * Wz % Math.Tau) + Phase * 1.7f + 1.3f;
-            float x = MarkX + Roam * MathF.Sin(ax), z = MarkZ + Roam * 0.55f * MathF.Sin(az);
-            float vx = x < MinX || x > MaxX ? 0f : Roam * Wx * MathF.Cos(ax);
-            float vz = z < MinZ || z > MaxZ ? 0f : Roam * 0.55f * Wz * MathF.Cos(az);
-            // they face the audience with a slow look round
-            float yaw = -0.3f * MathF.Sin((float)(t * 0.09 % Math.Tau) + Phase * 2.3f);
-            return new StageState(Math.Clamp(x, MinX, MaxX), Math.Clamp(z, MinZ, MaxZ), vx, vz, yaw, (float)(step * 0.5 % 1.0), Rate,
-                StageMove.Dance, 0f, 0f);
-        }
     }
 }

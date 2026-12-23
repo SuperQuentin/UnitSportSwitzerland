@@ -72,6 +72,10 @@ public partial class SteadicamOperator : Node3D
         return op;
     }
 
+    /// <summary>The operator's two ankles, world, as last posed: for the checks.</summary>
+    public (Vector3 L, Vector3 R) Ankles =>
+        (_figure.GlobalTransform * _figure.BoneAt(HumanMeshBuilder.BoneFootL), _figure.GlobalTransform * _figure.BoneAt(HumanMeshBuilder.BoneFootR));
+
     /// <summary>
     /// One frame behind a lens at <paramref name="lens"/> turned <paramref name="yaw"/>, on a deck at <paramref name="deck"/>: walks to
     /// keep its place behind it, forwards or backwards as it goes, the hands on the post.

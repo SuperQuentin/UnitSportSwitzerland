@@ -393,6 +393,44 @@ public partial class ConcertCamProbe
         float highest = 0f, lowest = 0f;
         string worstWhat = "";
         var deck = _show.Plan!.StagePoint(0, _show.Event.DeckHeight, 0).Y;
+        // nobody's foot in a safe zone (#2597), stage frame; --zonedump writes what everybody walked, for a plot
+        var zones = _show.Plan.SafeZones;
+        var origin = _show.Plan.StagePoint(0, 0, 0);
+        Vector3 ex = _show.Plan.StagePoint(1, 0, 0) - origin, ez = _show.Plan.StagePoint(0, 0, 1) - origin;
+        int inside = 0, checkedFeet = 0, operatorFrames = 0;
+        float deepest = float.MaxValue;
+        string deepestWhat = "";
+        var told = new HashSet<string>();
+        var dump = CmdArgs.Value("--zonedump") is { } path ? new System.Text.StringBuilder() : null;
+        if (dump != null)
+        {
+            var e = _show.Event;
+            dump.AppendLine(FormattableString.Invariant($"stage {e.Width} {e.Depth} {(int)e.Layout}"));
+            foreach (var z in zones) dump.AppendLine(FormattableString.Invariant($"zone {z.X} {z.Z} {z.X1} {z.Z1} {z.R} {z.Kind}"));
+        }
+        void Feet(string who, Vector3 ankle)
+        {
+            var d = ankle - origin;
+            float x = d.Dot(ex), z = d.Dot(ez);
+            checkedFeet++;
+            foreach (var s in zones)
+            {
+                float off = s.Off(x, z);
+                if (off < deepest) (deepest, deepestWhat) = (off, FormattableString.Invariant($"{who} at beat {Beat:F1}: {off + s.R:F2} m from {s.Kind} {s.Fixture} (zone {s.R:F1} m)"));
+                if (off >= 0f) continue;
+                inside++;
+                if (told.Add($"{who} {s.Fixture}"))
+                    GD.Print(FormattableString.Invariant($"[concertcam] {who} in the zone of {s.Kind} {s.Fixture} at beat {Beat:F1}: {off + s.R:F2} m from it, zone {s.R:F1} m"));
+                break;
+            }
+        }
+        void Track(string who, Vector3 l, Vector3 r)
+        {
+            Feet(who, l);
+            Feet(who, r);
+            var d = (l + r) / 2f - origin;
+            dump?.AppendLine(FormattableString.Invariant($"track {who.Replace(' ', '_')} {d.Dot(ex):F2} {d.Dot(ez):F2}"));
+        }
         async Task Watch(double until)
         {
             while (Beat < until)
@@ -413,10 +451,16 @@ public partial class ConcertCamProbe
                     if (lost > worst) (worst, worstWhat) = (lost, $"{what} at beat {Beat:F1}, {cams.Rigs[cams.OnAir].Name} {cams.OnAirTechnique}");
                 }
                 else lost = 0;
+                foreach (var (op, l, r) in cams.OperatorAnkles())
+                {
+                    operatorFrames++;
+                    Track($"operator {op + 1}", l, r);
+                }
                 if (cams.Performers is not { } p) continue;
                 for (int i = 0; i < p.Count; i++)
                 {
                     var (l, r) = p.Ankles(i);
+                    Track($"artist {i}", l, r);
                     // the lower ankle: the one that carries them
                     float low = MathF.Min(l.Y, r.Y) - (float)deck;
                     if (low > highest && low > MostFeet)
@@ -449,6 +493,9 @@ public partial class ConcertCamProbe
         }
         Check(spells == 0, $"no face or bust is without its head for over 0.5 s: {spells} spells, {total:F1} s in all, the longest {worst:F2} s ({worstWhat})");
         Check(floating == 0, $"everybody's carrying ankle stays between -{LeastFeet:F2} and {MostFeet:F2} m of the deck: {lowest:F2}..{highest:F2}, {floating} artist frames out");
+        if (dump != null) System.IO.File.WriteAllText(CmdArgs.Value("--zonedump")!, dump.ToString());
+        Check(zones.Length > 0 && checkedFeet > 0 && operatorFrames > 0 && inside == 0,
+            $"no artist's or operator's foot enters one of the {zones.Length} safe zones: {inside} of {checkedFeet} ankle frames in, nearest {deepestWhat}");
         Check(samples > 0 && black == 0, $"the program is nearly black in {black} of {samples} samples outside Blackout");
         Check(own.Count == 0, $"no camera sees its own body ({string.Join(", ", own)})");
     }

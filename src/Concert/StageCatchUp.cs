@@ -132,6 +132,30 @@ public sealed class StageCatchUp : IStageBlocking
     }
 }
 
+/// <summary>
+/// An artist's slow roam about their mark as a path for <see cref="StageFeet"/>: its "beat" is a step, <see cref="Rate"/> of
+/// them a second on the shared clock.
+/// </summary>
+public sealed class RoamPath : IStageBlocking
+{
+    public const float Rate = 1.6f;
+    private const float Wx = 0.33f, Wz = 0.21f;
+    public required float MarkX, MarkZ, Roam, Phase, MinX, MaxX, MinZ, MaxZ;
+
+    public StageState At(double step)
+    {
+        double t = step / Rate;
+        float ax = (float)(t * Wx % Math.Tau) + Phase, az = (float)(t * Wz % Math.Tau) + Phase * 1.7f + 1.3f;
+        float x = MarkX + Roam * MathF.Sin(ax), z = MarkZ + Roam * 0.55f * MathF.Sin(az);
+        float vx = x < MinX || x > MaxX ? 0f : Roam * Wx * MathF.Cos(ax);
+        float vz = z < MinZ || z > MaxZ ? 0f : Roam * 0.55f * Wz * MathF.Cos(az);
+        // they face the audience with a slow look round
+        float yaw = -0.3f * MathF.Sin((float)(t * 0.09 % Math.Tau) + Phase * 2.3f);
+        return new StageState(Math.Clamp(x, MinX, MaxX), Math.Clamp(z, MinZ, MaxZ), vx, vz, yaw, (float)(step * 0.5 % 1.0), Rate,
+            StageMove.Dance, 0f, 0f);
+    }
+}
+
 /// <summary>A show with no CD: the desk's made-up songs, one plan a song, on the desk's own beat.</summary>
 public sealed class DeskBlocking : IStageBlocking
 {

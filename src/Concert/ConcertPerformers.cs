@@ -180,7 +180,10 @@ public partial class ConcertPerformers : Node3D
         {
             // the drummer (a band's fourth) sits back on a riser
             float back = e.Genre == Genre.Rock && i == 3 ? -4f : 0f;
-            var at = _plan.StagePoint(xs[i], h, z + back);
+            // nobody's mark, nor the reach of their roam, is in a safe zone (#2597)
+            var (mx, mz, mr) = StageZones.Settle(_plan.SafeZones, xs[i], z + back,
+                e.Genre == Genre.Rock && i == 3 || i == Singer ? 0f : e.Genre == Genre.Rock && i > Singer ? 1.0f : 1.7f);
+            var at = _plan.StagePoint(mx, h, mz);
             var face = (_plan.StagePoint(xs[i], h, z + back + 10f) - at) with { Y = 0 };
             float yaw = Mathf.Atan2(-face.X, -face.Z);
             var node = new SkinnedFigure
@@ -208,9 +211,9 @@ public partial class ConcertPerformers : Node3D
             var performer = new Performer
             {
                 Node = node, Palette = palette, Offset = i * 3,
-                MarkX = xs[i], MarkZ = z + back, Yaw = yaw,
+                MarkX = mx, MarkZ = mz, Yaw = yaw,
                 // the lead goes by the blocking, a DJ keeps to the decks
-                Roam = instrument is JazzInstruments.Kind.Kit || i == Singer ? 0f : instrument != null ? 1.0f : 1.7f,
+                Roam = mr,
                 Phase = i * 2.399f,
                 Instrument = instrument, Grip = grip, Play = play,
             };
@@ -398,8 +401,13 @@ public partial class ConcertPerformers : Node3D
         // the deck, shrunk by a metre at its edges: how far a roam may carry an artist
         var ev = _plan.Event;
         float deckHw = ev.Width / 2f;
+        if (_floor != null)
+        {
+            // behind the strip the fixtures at the front leave to nobody (#2597)
+            if (_plan.Round) deckHw = Math.Min(deckHw, _floor.Rim + 1f);
+        }
         float minX = -deckHw + 1f, maxX = deckHw - 1f;
-        float minZ = _plan.Round ? -deckHw + 1f : -ev.Depth + 1f, maxZ = _plan.Round ? deckHw - 1f : -1f;
+        float minZ = _plan.Round ? -deckHw + 1f : -ev.Depth + 1f, maxZ = _plan.Round ? deckHw - 1f : Math.Min(-1f, _floor?.Front ?? -1f);
         float deckY = ev.DeckHeight;
         // the roam runs on the shared show clock (the same on every peer, as the concert itself does)
         double roamT = Net.ClockSync.ServerNow % 86400.0;

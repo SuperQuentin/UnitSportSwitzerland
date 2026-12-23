@@ -45,3 +45,4 @@
   tiles, `--concert 5 --time 22`; `--concert 7` for side screens) into `test_output/2597/joined/`: HUD hidden and a fill light on the
   lead (`--fill 0` none), so not the show's own light. `--camperf <s> [--fx off|full]` times the show's frames instead.
 - A lens window the operator cannot reach in front of a walking lead still happens (at the front edge there is no deck in front): then nobody is played to.
+- **Operators keep out of the safe zones** (`concert/stage-blocking`): the front strip is a nearer deck edge for them (`SteadicamPlan.Behind`, held further in by 1 m: they stand behind the lens and step about), what stands further in is walked round (`Around`, `MaxKeepouts` 24). With the singer at the front there is often no Steadicam room in front: the shot passes to another rig. A player carrying the camera is not stopped.

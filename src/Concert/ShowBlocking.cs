@@ -21,12 +21,47 @@ public sealed record StageFloor(float Width, float Depth, bool Round, float Catw
     /// <summary>Half widths of the catwalk and the B-stage (<c>StagePlan.BuildEnd</c>).</summary>
     public const float CatwalkHalf = 2f, BStageHalf = 6f;
 
+    private readonly SafeZone[] _zones = Array.Empty<SafeZone>();
+
+    /// <summary>The stage's safe zones: <see cref="Clear"/> keeps a body's middle out of them.</summary>
+    public SafeZone[] Zones
+    {
+        get => _zones;
+        init { _zones = value; Strip = StageZones.Strip(value, Width, Depth, Round); }
+    }
+
+    /// <summary>How far in from the deck's front (in the round, from every side) the zones there push everybody, m.</summary>
+    public float Strip { get; private init; }
+
+    /// <summary>The furthest downstage a body's middle comes (an end stage), and the line the front of the stage is played from.</summary>
+    public float Front => Math.Min(-0.3f, -Strip);
+    public float Line => Math.Min(-0.45f, Front - 0.1f);
+    /// <summary>The same in the round: how far from the middle, across and along.</summary>
+    public float Rim => Width / 2f - Math.Max(0.55f, Strip);
+
+    /// <summary>The floor of <paramref name="e"/>'s stage, the others on it as <paramref name="areas"/>, the lead's mark and the stage's safe zones.</summary>
+    public static StageFloor Of(ConcertEvent e, StageArea[] areas, float homeX, float homeZ, SafeZone[] zones)
+    {
+        bool round = e.Layout == StageLayout.Center;
+        float catwalk = 0f, bStage = 0f;
+        if (e.Layout == StageLayout.Thrust)
+        {
+            // as StagePlan.BuildEnd lays it
+            float ahead = 2 * e.Stadium.FrontHalfV - 1.5f - e.Depth;
+            catwalk = Math.Min(30f, ahead * 0.32f);
+            bStage = Math.Min(12f, ahead * 0.12f);
+        }
+        return new StageFloor(e.Width, round ? e.Width : e.Depth, round, catwalk, bStage, 0.6f, homeX, homeZ, areas) { Zones = zones };
+    }
+
     public bool OnDeck(float x, float z)
     {
         float hw = Width / 2f;
-        if (Round) return MathF.Abs(x) <= hw - 0.55f && MathF.Abs(z) <= hw - 0.55f;
-        if (MathF.Abs(x) <= hw - 0.55f && z >= -Depth + 0.75f && z <= -0.3f) return true;
+        if (Round) return MathF.Abs(x) <= Rim && MathF.Abs(z) <= Rim;
+        if (MathF.Abs(x) <= hw - 0.55f && z >= -Depth + 0.75f && z <= Front) return true;
         if (Catwalk <= 0f) return false;
+        // the way through the front strip to the catwalk: the gap its rows leave at the mouth
+        if (MathF.Abs(x) <= StageZones.Mouth - StageZones.Flame - StageZones.Body && z > Front && z <= -0.3f) return true;
         return MathF.Abs(x) <= CatwalkHalf - 0.55f && z >= -0.55f && z <= Catwalk + 0.55f
             || MathF.Abs(x) <= BStageHalf - 0.55f && z >= Catwalk + 0.5f && z <= Catwalk + BStage - 0.55f;
     }
@@ -38,7 +73,7 @@ public sealed record StageFloor(float Width, float Depth, bool Round, float Catw
             float dx = (x - a.X) / (a.Rx + Keep), dz = (z - a.Z) / (a.Rz + Keep);
             if (dx * dx + dz * dz < 1f) return false;
         }
-        return true;
+        return StageZones.Free(_zones, x, z);
     }
 
     /// <summary>A straight walk that stays on the deck and clear of everyone.</summary>
@@ -84,7 +119,7 @@ public sealed record StageFloor(float Width, float Depth, bool Round, float Catw
             return;
         }
         // round by a clear lane: in front of the band first, else behind it
-        foreach (float lane in new[] { -0.45f, -1.4f, -2.4f, HomeZ, HomeZ + 1.8f, HomeZ - 1.8f, 2.4f, -2.4f - HomeZ })
+        foreach (float lane in new[] { Line, Line - 0.95f, Line - 1.95f, HomeZ, HomeZ + 1.8f, HomeZ - 1.8f, 2.4f, -2.4f - HomeZ })
         {
             if (!Open(ax, az, ax, lane) || !Open(ax, lane, x, lane) || !Open(x, lane, x, z)) continue;
             legs.Add((ax, lane, false));
@@ -271,12 +306,12 @@ public sealed class ShowBlocking : IStageBlocking
             while (drop < _song.Drops.Length && _song.Drops[drop] <= _t) drop++;
             double next = drop < _song.Drops.Length ? _song.Drops[drop] : double.MaxValue;
             // beats to the front edge from here: leave for the drop in time
-            double toFront = (_floor.Round ? _floor.Width / 2f : MathF.Abs(-0.45f - _z)) / StepForward * StepBeats + 4.0;
+            double toFront = (_floor.Round ? _floor.Width / 2f : MathF.Abs(_floor.Line - _z)) / StepForward * StepBeats + 4.0;
             if (next < end && next - _t < Math.Max(16.0, toFront))
             {
                 // at the front edge in good time for the drop, and stay there for what follows it
                 float fx = (float)(rng.NextDouble() * 3.0 - 1.5);
-                var front = _floor.Round ? RoundSide(rng.Next(4), 0f) : new Spot(fx, -0.45f, 1, false);
+                var front = _floor.Round ? RoundSide(rng.Next(4), 0f) : new Spot(fx, _floor.Line, 1, false);
                 Go(front, Math.Min(next - 1.0 - _t, end - _t - HomeFrom(front.X, front.Z)), false);
                 _t = Math.Max(_t, Math.Min(end, next + 16.0));
                 continue;
@@ -309,7 +344,7 @@ public sealed class ShowBlocking : IStageBlocking
 
     private Spot RoundSide(int side, float along)
     {
-        float r = _floor.Width / 2f - 0.75f;
+        float r = Math.Min(_floor.Width / 2f - 0.75f, _floor.Rim - 0.1f);
         return side switch
         {
             0 => new Spot(along, r, 0, false), 1 => new Spot(r, along, 1, false),
@@ -337,12 +372,12 @@ public sealed class ShowBlocking : IStageBlocking
         {
             foreach (var (s, sign) in new[] { (0, -1f), (1, 1f) })
             {
-                Add(sign * (hw - 1.0f), -0.5f, s);
-                Add(sign * hw * 0.55f, -0.45f, s);
+                Add(sign * (hw - 1.0f), _floor.Line - 0.05f, s);
+                Add(sign * hw * 0.55f, _floor.Line, s);
                 Add(sign * hw * 0.35f, _floor.HomeZ + 1.6f, s);
             }
-            Add(0f, -0.45f, 2);
-            Add((float)(rng.NextDouble() - 0.5) * 3f, -1.2f, 2);
+            Add(0f, _floor.Line, 2);
+            Add((float)(rng.NextDouble() - 0.5) * 3f, _floor.Line - 0.75f, 2);
             Add(0f, _floor.HomeZ, 2);
             Add(0f, _floor.HomeZ - 1.8f, 2);
             if (_floor.Catwalk > 0f)
@@ -462,7 +497,7 @@ public sealed class ShowBlocking : IStageBlocking
             bool sung = _song.Sung[bar] > 0.02f || bar + 1 < _song.Sung.Length && _song.Sung[bar + 1] > 0.02f;
             var here = At(t + 4.0);
             bool walking = WalksIn(t, t1);
-            bool front = !_floor.Round && here.Z > -0.9f || _floor.Round && MathF.Max(MathF.Abs(here.X), MathF.Abs(here.Z)) > _floor.Width / 2f - 1.2f;
+            bool front = !_floor.Round && here.Z > _floor.Line - 0.45f || _floor.Round && MathF.Max(MathF.Abs(here.X), MathF.Abs(here.Z)) > _floor.Rim - 0.65f;
             bool lens = _lens.Exists(w => w.T0 < t1 && w.T1 > t);
             var pool = new List<StageMove>();
             if (lens)

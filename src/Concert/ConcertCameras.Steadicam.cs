@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using Godot;
 
 namespace UnitSport.Concert;
@@ -24,7 +26,8 @@ public partial class ConcertCameras
     private readonly Keepout[] _keep = new Keepout[SteadicamWalker.MaxKeepouts];
     /// <summary>How much further than a person each artist's instrument reaches, m (by their place in <see cref="Marks"/>).</summary>
     private readonly List<float> _reach = new();
-    private DeckRect _deck;
+    private DeckRect _deck, _whole;
+    private Keepout[] _zoned = Array.Empty<Keepout>();
     private Vector3 _deckOrigin, _deckX, _deckZ;
     private (Shot Now, Technique How, float Progress, Shot Next, Technique HowNext, Shot After, Technique HowAfter) _cue;
     private float _cutSeconds = 8f;
@@ -33,7 +36,11 @@ public partial class ConcertCameras
     {
         var e = _plan.Event;
         float hw = e.Width / 2f;
-        _deck = new DeckRect(-hw, hw, _plan.Round ? -hw : -e.Depth, _plan.Round ? hw : 0f);
+        _whole = new DeckRect(-hw, hw, _plan.Round ? -hw : -e.Depth, _plan.Round ? hw : 0f);
+        // the safe zones (#2597): a nearer edge for the strips, circles for what stands further in
+        _deck = SteadicamPlan.Behind(_whole, _plan.SafeZones, _plan.Round);
+        var zoned = new Keepout[SteadicamWalker.MaxKeepouts];
+        _zoned = zoned[..SteadicamPlan.Around(_deck, _plan.SafeZones, zoned)];
         _deckOrigin = _plan.StagePoint(0, e.DeckHeight, 0);
         _deckX = _plan.StagePoint(1, e.DeckHeight, 0) - _deckOrigin;
         _deckZ = _plan.StagePoint(0, e.DeckHeight, 1) - _deckOrigin;
@@ -95,7 +102,9 @@ public partial class ConcertCameras
         // an end stage's four roof towers stand on the deck (StagePlan.BuildEnd)
         if (!_plan.Round)
             for (int i = 0; i < 4; i++)
-                _keep[n++] = new Keepout(new System.Numerics.Vector2(i < 2 ? _deck.X0 + 0.5f : _deck.X1 - 0.5f, i % 2 == 0 ? -1f : _deck.Z0 + 0.8f), 0.8f);
+                _keep[n++] = new Keepout(new System.Numerics.Vector2(i < 2 ? _whole.X0 + 0.5f : _whole.X1 - 0.5f, i % 2 == 0 ? -1f : _whole.Z0 + 0.8f), 0.8f);
+        foreach (var z in _zoned)
+            if (n < _keep.Length) _keep[n++] = z;
         for (int i = 0; i < marks.Count && n < _keep.Length; i++)
             _keep[n++] = new Keepout(OnDeck(marks[i]), SteadicamPlan.Clear + _reach[i]);
         foreach (var other in _carried)
@@ -168,7 +177,7 @@ public partial class ConcertCameras
             var keep = _keep.AsSpan(0, n);
             if (snap || !c.Placed)
             {
-                c.Walker.Reset(mark.At, mark.Height);
+                c.Walker.Reset(SteadicamWalker.PushedOut(mark.At, _deck, keep), mark.Height);
                 c.Placed = true;
             }
             // a mark that moves with its subject is walked along with
@@ -178,6 +187,19 @@ public partial class ConcertCameras
             c.Walker.Step(mark, inTheWay ? 0.5f : due <= 0f ? 2f : due, _deck, keep, dt, ride);
             r.Carried = FromDeck(c.Walker.At, c.Walker.Height);
             r.Walking = c.Walker.Left > 0.6f;
+        }
+    }
+
+    /// <summary>The ankles of each operator the show walks (a player's is where the player takes it), rig frame: for the checks.</summary>
+    internal IEnumerable<(int Operator, Vector3 L, Vector3 R)> OperatorAnkles()
+    {
+        for (int i = 0; i < _carried.Count; i++)
+        {
+            var c = _carried[i];
+            if (!c.Placed || _rigs[c.Rig].Operator != 0 || !c.Figure.IsVisibleInTree()) continue;
+            var (l, r) = c.Figure.Ankles;
+            var to = GlobalTransform.AffineInverse();
+            yield return (i, to * l, to * r);
         }
     }
 
