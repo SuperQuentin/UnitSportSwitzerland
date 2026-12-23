@@ -189,7 +189,7 @@ public class StageBlockingTests
         for (double to = 8.0; to < plan.Beats; to += 13.0)
         {
             var from = plan.At(2.0) with { X = -20f, Z = -0.45f, Vx = 1.1f, Vz = 0.6f };
-            var walk = new StageCatchUp(from, to, plan, 128f);
+            var walk = new StageCatchUp(from, to, plan, 128f, floor);
             var end = walk.At(walk.Until);
             for (double beat = to; beat < walk.Until; beat += 0.1)
             {
@@ -208,7 +208,7 @@ public class StageBlockingTests
         for (double to = 8.0; to < plan.Beats; to += 33.0)
         {
             var from = plan.At(2.0);
-            var walk = new StageCatchUp(from, to, plan, 128f);
+            var walk = new StageCatchUp(from, to, plan, 128f, floor);
             var last = walk.At(to);
             Assert.Equal(from.X, last.X, 3);
             for (double beat = to; beat < walk.Until + 4.0; beat += 0.04)
@@ -216,6 +216,30 @@ public class StageBlockingTests
                 var s = walk.At(beat);
                 Assert.True(MathF.Abs(s.X - last.X) + MathF.Abs(s.Z - last.Z) < 0.08f, $"jumped at {beat:F1} after a seek to {to}");
                 last = s;
+            }
+        }
+    }
+
+    // the walk back to the plan must not cross the crowd (a catwalk's lip) nor the band, on any layout
+    [Fact]
+    public void ACatchUpWalkNeverLeavesTheFloor()
+    {
+        var rng = new Random(5);
+        foreach (var floor in Floors())
+        {
+            var plan = new ShowBlocking(floor, Song(128f, 11u));
+            var other = new ShowBlocking(floor, Song(128f, 912u));
+            for (int i = 0; i < 400; i++)
+            {
+                double beat = rng.NextDouble() * (plan.Beats - 80.0);
+                var from = other.At(rng.NextDouble() * other.Beats);
+                var walk = new StageCatchUp(from, beat, plan, 128f, floor);
+                for (double b = beat; b < walk.Until + 1.0; b += 0.1)
+                {
+                    var s = walk.At(b);
+                    Assert.True(floor.OnDeck(s.X, s.Z) && floor.Clear(s.X, s.Z),
+                        $"{s.X:F2}, {s.Z:F2} from {from.X:F2}, {from.Z:F2} on {floor.Width}x{floor.Depth} catwalk {floor.Catwalk}");
+                }
             }
         }
     }

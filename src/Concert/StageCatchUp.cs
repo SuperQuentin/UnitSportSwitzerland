@@ -26,18 +26,22 @@ public sealed class StageRest : IStageBlocking
 
 /// <summary>
 /// A walk from where the lead is to where the plan has them, when the two part (a seek, a song cut short, a late join): no jump, an
-/// easy walk that meets the plan at its place and speed, then the plan.
+/// easy walk that meets the plan at its place and speed, then the plan. Where that line would leave the floor or cross somebody (the
+/// crowd beside a catwalk, the band) it goes the floor's way round (<see cref="StageFloor.Route"/>), and with no way they are put
+/// straight on the plan.
 /// </summary>
 public sealed class StageCatchUp : IStageBlocking
 {
     private readonly StageState _from, _to;
     private readonly double _t0, _t1;
     private readonly float _bps;
+    /// <summary>The way round's corners and how far along it each is, when the straight walk will not do.</summary>
+    private readonly (float X, float Z, float At)[]? _way;
 
     public IStageBlocking Plan { get; }
     public double Until => _t1;
 
-    public StageCatchUp(StageState from, double beat, IStageBlocking plan, float bpm)
+    public StageCatchUp(StageState from, double beat, IStageBlocking plan, float bpm, StageFloor floor)
     {
         Plan = plan;
         _from = from;
@@ -54,6 +58,44 @@ public sealed class StageCatchUp : IStageBlocking
             _t1 = need;
         }
         _to = plan.At(_t1);
+        if (OnFloor(floor)) return;
+        // the plan has moved on by the time a longer way is walked: find where it will be, and the way there, again
+        for (int i = 0; i < 8; i++)
+        {
+            _way = WayTo(floor, _to);
+            if (_way == null) break;
+            double need = beat + Math.Max(4.0, Math.Ceiling(_way[^1].At * _bps / 0.9f));
+            if (need <= _t1) return;
+            _t1 = need;
+            _to = plan.At(_t1);
+        }
+        // no way there over the floor: no walk at all
+        _way = null;
+        _t1 = beat;
+    }
+
+    private bool OnFloor(StageFloor floor)
+    {
+        for (int i = 0; i <= 200; i++)
+        {
+            var s = At(_t0 + (_t1 - _t0) * (i / 200.0));
+            if (!floor.OnDeck(s.X, s.Z) || !floor.Clear(s.X, s.Z)) return false;
+        }
+        return true;
+    }
+
+    private (float X, float Z, float At)[]? WayTo(StageFloor floor, in StageState to)
+    {
+        var legs = floor.Route(_from.X, _from.Z, to.X, to.Z);
+        if (legs.Count == 0 || legs[^1].X != to.X || legs[^1].Z != to.Z) return null;
+        var way = new (float X, float Z, float At)[legs.Count + 1];
+        way[0] = (_from.X, _from.Z, 0f);
+        for (int i = 0; i < legs.Count; i++)
+        {
+            float dx = legs[i].X - way[i].X, dz = legs[i].Z - way[i].Z;
+            way[i + 1] = (legs[i].X, legs[i].Z, way[i].At + MathF.Sqrt(dx * dx + dz * dz));
+        }
+        return way;
     }
 
     private static float Tangent(float want, float way) => Math.Clamp(want, MathF.Min(0f, way) - 0.3f, MathF.Max(0f, way) + 0.3f);
@@ -73,6 +115,17 @@ public sealed class StageCatchUp : IStageBlocking
         float z = a * _from.Z + b * az + c * _to.Z + d * bz;
         float vx = (da * _from.X + db * ax + dc * _to.X + dd * bx) / seconds;
         float vz = (da * _from.Z + db * az + dc * _to.Z + dd * bz) / seconds;
+        if (_way != null)
+        {
+            // along the way round, setting off and arriving gently
+            float far = _way[^1].At, gone = far * q2 * (3 - 2 * q), pace = far * 6 * q * (1 - q) / seconds;
+            int i = 1;
+            while (i < _way.Length - 1 && _way[i].At < gone) i++;
+            float leg = MathF.Max(1e-4f, _way[i].At - _way[i - 1].At), k = Math.Clamp((gone - _way[i - 1].At) / leg, 0f, 1f);
+            float lx = _way[i].X - _way[i - 1].X, lz = _way[i].Z - _way[i - 1].Z;
+            x = _way[i - 1].X + lx * k; z = _way[i - 1].Z + lz * k;
+            vx = lx / leg * pace; vz = lz / leg * pace;
+        }
         var s = Plan.At(beat);
         float yaw = _from.Yaw + StageFeet.Wrap(_to.Yaw - _from.Yaw) * (q2 * (3 - 2 * q));
         return s with { X = x, Z = z, Vx = vx, Vz = vz, Yaw = yaw, Move = StageMove.Strut };

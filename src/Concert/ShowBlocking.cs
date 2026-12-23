@@ -53,6 +53,47 @@ public sealed record StageFloor(float Width, float Depth, bool Round, float Catw
         }
         return true;
     }
+
+    /// <summary>
+    /// The walk from a to b over the floor, leg by leg: straight, or by a clear lane round whoever stands there, and on and off the
+    /// lower catwalk by its lip. Where there is no way it stops short of b, or is empty.
+    /// </summary>
+    public List<(float X, float Z, bool Hop)> Route(float ax, float az, float x, float z)
+    {
+        var legs = new List<(float, float, bool)>();
+        bool Out(float pz) => !Round && Catwalk > 0f && pz > 0f;
+        if (Out(az) != Out(z))
+        {
+            // the catwalk lies lower: to the lip, off it with a jump, then on (and the same way back)
+            float lip = Out(z) ? -0.45f : 0.45f;
+            Add(legs, ref ax, ref az, 0f, lip);
+            if (MathF.Abs(ax) > 0.01f || MathF.Abs(az - lip) > 0.3f) return new();
+            legs.Add((0f, -lip, true));
+            ax = 0f; az = -lip;
+        }
+        Add(legs, ref ax, ref az, x, z);
+        return legs;
+    }
+
+    private void Add(List<(float, float, bool)> legs, ref float ax, ref float az, float x, float z)
+    {
+        if (Open(ax, az, x, z))
+        {
+            legs.Add((x, z, false));
+            ax = x; az = z;
+            return;
+        }
+        // round by a clear lane: in front of the band first, else behind it
+        foreach (float lane in new[] { -0.45f, -1.4f, -2.4f, HomeZ, HomeZ + 1.8f, HomeZ - 1.8f, 2.4f, -2.4f - HomeZ })
+        {
+            if (!Open(ax, az, ax, lane) || !Open(ax, lane, x, lane) || !Open(x, lane, x, z)) continue;
+            legs.Add((ax, lane, false));
+            legs.Add((x, lane, false));
+            legs.Add((x, z, false));
+            ax = x; az = z;
+            return;
+        }
+    }
 }
 
 /// <summary>A song as the blocking reads it: its bars (4 beats each, beat 0 the first downbeat), their sections and how much each is sung.</summary>
@@ -325,7 +366,7 @@ public sealed class ShowBlocking : IStageBlocking
     /// <summary>A walk there, by the front lane when the straight way is taken, cut short to the <paramref name="room"/> in beats.</summary>
     private void Go(Spot to, double room, bool slow)
     {
-        var legs = Route(to.X, to.Z);
+        var legs = _floor.Route(_x, _z, to.X, to.Z);
         double stop = room >= double.MaxValue ? double.MaxValue : _t + room;
         foreach (var (lx, lz, hop) in legs)
         {
@@ -369,44 +410,6 @@ public sealed class ShowBlocking : IStageBlocking
             _walks.Add(new Walk(t0, t0 + 2 * StepBeats, _x, _z, _x, _z, _yaw, _crowd, _crowd, 2, false));
             _yaw = _crowd;
             _t = t0 + 2 * StepBeats;
-        }
-    }
-
-    private List<(float X, float Z, bool Hop)> Route(float x, float z)
-    {
-        var legs = new List<(float, float, bool)>();
-        float ax = _x, az = _z;
-        bool Out(float pz) => !_floor.Round && _floor.Catwalk > 0f && pz > 0f;
-        if (Out(az) != Out(z))
-        {
-            // the catwalk lies lower: to the lip, off it with a jump, then on (and the same way back)
-            float lip = Out(z) ? -0.45f : 0.45f;
-            Add(legs, ref ax, ref az, 0f, lip);
-            if (MathF.Abs(ax) > 0.01f || MathF.Abs(az - lip) > 0.3f) return new();
-            legs.Add((0f, -lip, true));
-            ax = 0f; az = -lip;
-        }
-        Add(legs, ref ax, ref az, x, z);
-        return legs;
-    }
-
-    private void Add(List<(float, float, bool)> legs, ref float ax, ref float az, float x, float z)
-    {
-        if (_floor.Open(ax, az, x, z))
-        {
-            legs.Add((x, z, false));
-            ax = x; az = z;
-            return;
-        }
-        // round by a clear lane: in front of the band first, else behind it
-        foreach (float lane in new[] { -0.45f, -1.4f, -2.4f, _floor.HomeZ, _floor.HomeZ + 1.8f, _floor.HomeZ - 1.8f, 2.4f, -2.4f - _floor.HomeZ })
-        {
-            if (!_floor.Open(ax, az, ax, lane) || !_floor.Open(ax, lane, x, lane) || !_floor.Open(x, lane, x, z)) continue;
-            legs.Add((ax, lane, false));
-            legs.Add((x, lane, false));
-            legs.Add((x, z, false));
-            ax = x; az = z;
-            return;
         }
     }
 

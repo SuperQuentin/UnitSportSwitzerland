@@ -163,7 +163,7 @@ public partial class ConcertPerformers
             now = source;
             var there = source.At(beat);
             if (_placed && (new Vector2(there.X - _shown.X, there.Z - _shown.Z).Length() > 0.3f))
-                now = new StageCatchUp(_shown, beat, source, bpm);
+                now = new StageCatchUp(_shown, beat, source, bpm, _floor!);
         }
         else if (now is StageCatchUp walk && beat >= walk.Until) now = source;
         Blocking = now;
