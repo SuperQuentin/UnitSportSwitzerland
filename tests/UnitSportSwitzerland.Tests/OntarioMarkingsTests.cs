@@ -75,8 +75,14 @@ public class OntarioMarkingsTests
     [Fact]
     public void Ontario_centre_lines_are_never_broken()
     {
-        var paint = OntarioBikePaintTests.OntarioTiles().SelectMany(t => t.Paint).Where(p => p.Rgba == MarkingRules.CentreYellow).ToList();
-        Assert.NotEmpty(paint);
+        var all = OntarioBikePaintTests.OntarioTiles().SelectMany(t => t.Paint).Where(p => p.Rgba == MarkingRules.CentreYellow).ToList();
+        Assert.NotEmpty(all);
+        // the one exception: a two-way left-turn lane's edges are broken on the lane's side (#2516, OTM Book 11 Fig. 34), 3 m and
+        // 3 m, along a piece or approach that carries the lane; every other centre line stays solid
+        static bool TurnLaneEdge(RoadPaint p) => p.Dash == 3f && p.Gap == 3f
+            && p.Transition is { } t && t.Strips.Any(s => s.Kind == StripKind.TurnLane);
+        Assert.Contains(all, TurnLaneEdge);   // ON-J34
+        var paint = all.Where(p => !TurnLaneEdge(p)).ToList();
         Assert.All(paint, p => Assert.Equal(0f, p.Dash));
         Assert.DoesNotContain(paint, p => p.Type == PaintType.YellowDashed);
     }
