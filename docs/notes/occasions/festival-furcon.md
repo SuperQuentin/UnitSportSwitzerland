@@ -266,7 +266,7 @@ The ballroom's main stage (`FurconPlace.Stage`), the Saturday dance contest, the
   The round runs on **real seconds on the shared clock** and may overrun the programme window (a sky hour is a minute of real time); one sign-up per peer per programme item.
 - **Puppet show**: when the item runs and a human stands in the ballroom the server fixes `ShowStart` on the shared clock (15 s ahead, repeats 25 s after the last while the item runs) and tells
   everyone (`TellShow`, on change). Every client reads curtain, poses and subtitle from `SharedNow - ShowStart`; a line's voice plays once as its time passes (a late joiner misses the earlier ones).
-  Watching 85 % of it from the ballroom gives the `show` stamp (10 Batzen, once a day). Voices are synthesised babble per cue (`FurconStageSounds`, `[SoundShowcase("Puppet show")]`).
+  Watching 85 % of it from the ballroom gives the `show` stamp (10 Batzen, once a day; counted in seconds of the shared clock, not in steps: a slow server steps less often). Voices are synthesised babble per cue (`FurconStageSounds`, `[SoundShowcase("Puppet show")]`).
 - **Parties**: the **concert stack was not reused**: `StagePlan`, DMX universes and `ConcertRig` are bound to a stadium tile. `FurconStage` hangs a venue-style rig instead: four light heads with
   sweeping coloured beams, a mirror ball, all rigid nodes turned from `PartyRules` on the shared clock, lit during a party item or a contest turn; a spotlight follows the dancer. Music is the
   **server's song** (`FurconService.Music.cs`, below; the rat beat unless something is queued) on a `RadioSpeaker`, served to indoor dancing through `FurconStage.Music` in

@@ -52,12 +52,13 @@ public partial class FurconService
     private ContestRun? _contest;
     private bool _contestSpooky;
     private int _rounds;
+    private double _showSeen;
     private bool _contestExtra, _showExtra;   // a round, a show an admin started out of its time: no prizes, no stamp (FurconService.Admin.cs)
     private readonly HashSet<string> _entered = new(StringComparer.Ordinal);
     private double _showStart;
     private bool _showWatching;
     private int _shows;
-    private readonly Dictionary<long, int> _watched = [];
+    private readonly Dictionary<long, double> _watched = [];
 
     /// <summary>Authority: the contest rounds finished (checks).</summary>
     public int RoundsFinished { get; private set; }
@@ -243,6 +244,9 @@ public partial class FurconService
     {
         bool item = State.Now.Any(i => i.Activity == FurconActivity.PuppetShow);
         double end = _showStart + PuppetTimeline.Duration;
+        // the show's own seconds, not the steps: an overloaded server steps less than once a second of the shared clock, and nobody had watched enough (#2342)
+        double since = Math.Clamp(now - _showSeen, 0, 5);
+        _showSeen = now;
         if (_showStart != 0 && now >= end)
         {
             if (_showWatching) FinishShow();
@@ -261,7 +265,7 @@ public partial class FurconService
         }
         if (_showWatching && now >= _showStart && now < end)
             foreach (long peer in _adventure.Peers.ToArray())
-                if (peer > 0 && _adventure.Active(peer) && BallroomOf(peer) != null) _watched[peer] = _watched.GetValueOrDefault(peer) + 1;
+                if (peer > 0 && _adventure.Active(peer) && BallroomOf(peer) != null) _watched[peer] = _watched.GetValueOrDefault(peer) + since;
     }
 
     private void BeginShow(double now)
@@ -282,7 +286,8 @@ public partial class FurconService
         int need = (int)(PuppetTimeline.Duration * PuppetTimeline.WatchedShare);
         foreach (var (peer, seconds) in _watched)
         {
-            if (seconds < need || !_stamped.Add($"{peer}|show|{State.Day}")) continue;
+            if (seconds < need) { GD.Print(FormattableString.Invariant($"[furcon] peer {peer} watched {seconds:F0} s of the show, {need} for the stamp")); continue; }
+            if (!_stamped.Add($"{peer}|show|{State.Day}")) continue;
             int got = _festivals.Award(peer, FurconBrand.Id, ShowBatzen, "show", FestivalCatalog.FurconShowGame);
             ShowStamps++;
             GD.Print($"[furcon] show stamp for peer {peer}: +{got}");
@@ -292,7 +297,7 @@ public partial class FurconService
     }
 
     /// <summary>Authority: seconds a peer has watched the running show from the ballroom (checks).</summary>
-    public int WatchedOf(long peer) => _watched.GetValueOrDefault(peer);
+    public int WatchedOf(long peer) => (int)_watched.GetValueOrDefault(peer);
 
     // ---- wire (protocol 111) -------------------------------------------------------------------------
 
