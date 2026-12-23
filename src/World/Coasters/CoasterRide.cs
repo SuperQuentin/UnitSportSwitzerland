@@ -101,7 +101,7 @@ public partial class CoasterRide : Node3D
     {
         var node = new MeshInstance3D { Name = name, Mesh = mesh, MaterialOverride = material ?? StyleKit.Material(MaterialRole.Prop), VisibilityRangeEnd = range };
         parent.AddChild(node);
-        return node;
+        return ZoomRanges.Track(node);
     }
 
     private void Draw(float rail)
@@ -126,7 +126,7 @@ public partial class CoasterRide : Node3D
             // one for those who come up, one for those on the platform: a label's back reads mirrored
             var board = new Label3D { Name = $"Board{side}", FontSize = 72, PixelSize = 0.006f, OutlineSize = 10, DoubleSided = false, VisibilityRangeEnd = 120 };
             board.Transform = _station * new Transform3D(new Basis(Vector3.Up, side == 0 ? Mathf.Pi / 2 : -Mathf.Pi / 2), new Vector3(x, CoasterStation.RoofHigh - 0.35f, 0));
-            AddChild(_boards[side] = board);
+            AddChild(_boards[side] = ZoomRanges.Track(board));
         }
         AddChild(new Label3D { Name = "Sign", Text = "BLUE FIRE", FontSize = 220, PixelSize = 0.007f, OutlineSize = 24, DoubleSided = false, Modulate = new Color(0.35f, 0.85f, 1f), Transform = _station * new Transform3D(turn, new Vector3(x, CoasterStation.RoofHigh + 1.15f, 0)) });
 

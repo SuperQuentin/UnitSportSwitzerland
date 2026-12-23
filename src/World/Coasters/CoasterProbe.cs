@@ -183,7 +183,6 @@ public partial class CoasterProbe : Core.ChatProbe
         Expect(await Stand(ride.PlatformSpot(_role == "A" ? -0.25f : 0.25f)), $"stands on the platform ({ride.OnPlatform(Me!.GlobalPosition)})");
         Say("ready");
         if (!await Heard(other, "ready", 120)) { Expect(false, $"{other} was never ready"); return; }
-        if (_role == "A") { if (!await SpeedUp("coaster")) return; }
         var me = Me!;
         // a stop with time left to settle who sits where
         bool Open() => ride.Boarding() is var t and >= 0 && ride.Timetable.Phase(t, CoasterRide.Now) < 8;
@@ -195,7 +194,9 @@ public partial class CoasterProbe : Core.ChatProbe
         await Seconds(2);
         GD.Print($"{Log} seat {me.CoasterSeat}, the other's {Other?.CoasterSeat}");
         Expect(Other is { } o && o.CoasterSeat != 0 && o.CoasterSeat != me.CoasterSeat && CoasterRide.TrainOf(o.CoasterSeat) == train, "each in a seat of its own in the same train");
-        int samples = 0, there = 0, seated = 0, fast = 0;
+        // boarded at normal speed (a hitch at x3 is a missed train), the lap at the faster one
+        if (_role == "A" && !await SpeedUp("coaster")) return;
+        int samples = 0, there = 0, seated = 0, fast = 0, hitches = 0;
         float worst = 0;
         // the body was placed during this frame or the one before, the clock runs on: a hitch between the two is not a rider out of place
         double thisFrame = CoasterRide.Now, lastFrame = thisFrame;
@@ -203,8 +204,10 @@ public partial class CoasterProbe : Core.ChatProbe
         GetTree().ProcessFrame += Frame;
         while (ride.Boarding() != train)
         {
-            await Seconds(0.2);
+            await Seconds(0.1);
             if (ride.Boarding() == train || Other is not { } b) continue;
+            // too long a frame says nothing about the place
+            if (CoasterRide.Now - lastFrame > 0.4) { hitches++; continue; }
             samples++;
             if (b.CoasterExpected() is not { } want) continue;
             float off = b.GlobalPosition.DistanceTo(want);
@@ -215,7 +218,7 @@ public partial class CoasterProbe : Core.ChatProbe
             if (ride.Velocity(b.CoasterSeat).Length() > 15) fast++;
         }
         GetTree().ProcessFrame -= Frame;
-        Expect(samples > 60 && there == samples && seated == samples, $"{other} in its seat all the way: {samples} samples, {there} in place, {seated} drawn seated, worst {worst:F2} m");
+        Expect(samples > 60 && there == samples && seated == samples, $"{other} in its seat all the way: {samples} samples, {there} in place, {seated} drawn seated, worst {worst:F2} m, {hitches} hitches left out");
         Expect(fast > 10, $"{other} seen at speed in {fast} samples");
         Say("round");
         await Heard(other, "round", 30);

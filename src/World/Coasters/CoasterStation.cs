@@ -50,7 +50,7 @@ public static class CoasterStation
         float run = RampTop - RampFoot, slope = Mathf.Atan2(top, run), long_ = Mathf.Sqrt(run * run + top * top);
         var turn = new Basis(Vector3.Right, -slope);
         var middle = new Vector3((Outer + RampOuter) / 2, top / 2, (RampFoot + RampTop) / 2);
-        list.Add(new(middle - turn * new Vector3(0, 0.1f, 0), new Vector3(RampOuter - Outer, 0.2f, long_), turn, false));
+        list.Add(new(middle - turn * new Vector3(0, 0.1f, 0), new Vector3(RampOuter - Outer - 0.04f, 0.2f, long_), turn, false));
         foreach (float x in new[] { Outer + 0.03f, RampOuter - 0.03f })
             list.Add(new(middle with { X = x } + new Vector3(0, 0.55f, 0), new Vector3(0.06f, 1.1f, long_), turn, true));
         Fence(RampOuter - 0.06f, RampOuter, RampTop, RampTop + 3.2f, top);

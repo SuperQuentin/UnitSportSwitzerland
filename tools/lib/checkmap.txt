@@ -710,6 +710,9 @@ src/World/TimeCommand    net    tools/clocknetcheck.sh
 src/World/ClockNetProbe  net    tools/clocknetcheck.sh
 src/Net/ClockSync        net    tools/clocknetcheck.sh
 src/Net/ChatManager      net    tools/clocknetcheck.sh
+# the airports' flights (#2581): a server, two clients and an offline game write the same boards at the same instants
+src/Airports/Flights     net    tools/flightsnetcheck.sh
+tools/FlightService      net    tools/flightsnetcheck.sh
 # #2478: a dedicated server takes --time (and every GameSettings flag) from its command line
 src/Core/GameSettings    net    tools/servertimecheck.sh
 src/Core/Main.cs         net    tools/servertimecheck.sh
@@ -873,8 +876,13 @@ src/Player/StairsNet     net    tools/stairsnetcheck.sh
 src/Player/Airstairs     net    tools/stairsnetcheck.sh
 src/Avatar/Airstairs     net    tools/stairsnetcheck.sh
 src/Player/FootPlayer.De net    tools/stairsnetcheck.sh
+# airport terminals (#2579): one built in place, a body walked from the street to its gates and back through its collision
+src/Airports/             quick  --terminalcheck --world flat
+src/Interiors/InteriorMeshBuilder.Terminal quick --terminalcheck --world flat
 # aircraft at the airport stands (#422): the fixture airport planned like the real ones, stairs docked, refills
 src/World/AirportStands  quick  --airportcheck --chunks fixture:airport --traffic 0
+src/World/AirportSites   quick  --airportcheck --chunks fixture:airport --traffic 0
+src/World/AirportDebug   quick  --airportcheck --chunks fixture:airport --traffic 0
 src/World/AirportCheck   quick  --airportcheck --chunks fixture:airport --traffic 0
 src/Terrain/Fixture/FixtureAirport quick --airportcheck --chunks fixture:airport --traffic 0
 tools/TerrainFormat/Airport quick --airportcheck --chunks fixture:airport --traffic 0

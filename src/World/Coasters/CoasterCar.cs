@@ -38,7 +38,7 @@ public static class CoasterCar
         var m = new CoasterMesh();
         float half = pitch / 2 - 0.05f, rail = -heart;
         // the tub: floor, sides cut low by the seats, the front and back walls
-        m.Box(new Vector3(0, Floor - 0.05f, 0), new Vector3(1.8f, 0.1f, half * 2), Dark);
+        m.Box(new Vector3(0, Floor - 0.05f, 0), new Vector3(1.8f, 0.1f, half * 2 - 0.04f), Dark);   // its ends inside the walls, never flush with them
         ReadOnlySpan<(float, float)> side = [(-half, -0.40f), (-0.95f, -0.30f), (-0.50f, -0.24f), (-0.12f, -0.40f), (0.12f, -0.42f), (0.35f, -0.28f), (0.75f, -0.22f), (half, -0.36f)];
         ReadOnlySpan<(float, float)> stripe = [(-half, -0.60f), (0f, -0.56f), (half, -0.60f)];
         foreach (float s in new[] { -1f, 1f })
@@ -122,7 +122,7 @@ public static class CoasterCar
                 if (along.Y < 0) along = -along;
                 m.Tube(at - along, at + along, HandGrip.LapBar.HandleRadius, Dark, 10, caps: true);
                 m.Tube(at + along, at + along * 1.12f, HandGrip.LapBar.HandleRadius * 1.35f, Silver, 8, caps: true);
-                m.Tube(at - along, new Vector3(Mathf.Clamp(at.X, pad.X - 0.17f, pad.X + 0.17f), pad.Y + 0.02f, pad.Z), HandGrip.LapBar.HandleRadius, Silver, 8);
+                m.Tube(at - along, new Vector3(Mathf.Clamp(at.X, pad.X - 0.17f, pad.X + 0.17f), pad.Y, pad.Z), HandGrip.LapBar.HandleRadius, Silver, 8);
             }
         }
         return m.Build();
