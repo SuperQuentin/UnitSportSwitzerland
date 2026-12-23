@@ -338,6 +338,7 @@ public sealed partial class FallbackChunkSource : IChunkSource
     /// </summary>
     /// <summary>The real region's landings: the generated lakes have none.</summary>
     public Task<AirportIndex?> LoadAirportsAsync(CancellationToken ct = default) => _inner.LoadAirportsAsync(ct);
+    public Task<IReadOnlyList<Format.Airports.AirportSite>> LoadAirportSitesAsync(CancellationToken ct = default) => _inner.LoadAirportSitesAsync(ct);
 
     public Task<LandingIndex?> LoadLandingsAsync(CancellationToken ct = default) => _inner.LoadLandingsAsync(ct);
 
