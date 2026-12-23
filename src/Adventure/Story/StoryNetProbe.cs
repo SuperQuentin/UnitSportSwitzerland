@@ -307,7 +307,7 @@ public partial class StoryNetProbe : ChatProbe
         // 4. Night walk: Tom hosts, Lea on the same mission
         Expect(await Heard("LEAD", "near-t3", 40), "Lea set the clock and waits by the third start");
         Expect(await Until(() => Story.Next?.Mission.Id == StoryTestChain.Night, 10), "Night walk is Tom's next too");
-        await GoTo(StoryTestChain.T3(_e0, _n0));
+        await GoTo(StoryTestChain.T3(_e0, _n0), 3);
         Expect(await Until(() => Q.Active.ContainsKey(StoryTestChain.Night), 15), "at 21:30 it starts");
         Expect(await Until(() => Story.Shown.TryGetValue("story-test-3/sepp", out var s) && s.Follows, 10), "Sepp follows Tom");
         Expect(await Until(() => Svc.Pack?.CountPlain(Items.ItemId.SupplyPack) == 1, 10) && Story.Guided, "Tom has Sepp's pack and is on his rope (#2662)");

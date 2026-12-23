@@ -236,7 +236,7 @@ public partial class StoryCheck : ChatProbe
         // 3. Night walk waits for its hour; the escort and the ride
         Story.HourAt = _ => 12;
         var t3 = StoryTestChain.T3(e0, n0);
-        await GoTo(t3);
+        await GoTo(t3, 3);   // beside Sepp, not on his spot: a rope needs its two ends apart
         Expect(await Until(() => Story.LastTold.Contains("from 21:00"), 5), $"at noon the start waits ({Story.LastTold})");
         Expect(!Q.Active.ContainsKey(StoryTestChain.Night), "and nothing starts");
         Story.HourAt = _ => 21.5;
