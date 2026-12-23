@@ -293,7 +293,7 @@ public partial class JetBridgeProbe : ChatProbe
             foreach (var p in FootPlayer.InTree)
             {
                 if (p == Me || p.Npc || p.IsMultiplayerAuthority() || FootPlayer.NetId(p.Name) is not > 0) continue;
-                if (p.Aboard) { aboard++; if (p.Sitting) seated++; continue; }
+                if (p.Aboard) { aboard++; if (p.PoseKind == FootPlayer.PoseSit) seated++; continue; }
                 var q = _building.ToLocal(p.GlobalPosition);
                 foreach (var x in _building.Bridges.All)
                 {
