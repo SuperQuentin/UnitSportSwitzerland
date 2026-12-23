@@ -1276,6 +1276,9 @@ src/Adventure/Quests/QuestEngine quick --storycheck --world fixture --chunks fix
 src/Ui/QuestTracker      quick  --storycheck --world fixture --chunks fixture:flat --systems ui,physics,adventure
 src/Core/ClientWorld.Story quick --storycheck --world fixture --chunks fixture:flat --systems ui,physics,adventure
 src/Adventure/Story/     net    tools/storynetcheck.sh
+# #2622: the shot camera is the cutscenes' and the trailer studio's
+src/Cinema/              quick  --storycheck --world fixture --chunks fixture:flat --systems ui,physics,adventure
+src/Cinema/              full   tools/trailer.sh stills 2,3,9
 src/Adventure/Quests/QuestEngine net tools/storynetcheck.sh
 src/Core/ServerWorld.Story net  tools/storynetcheck.sh
 src/Net/Invites/         net    tools/storynetcheck.sh

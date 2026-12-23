@@ -20,11 +20,28 @@ public partial class ClientWorld
         AddChild(new StoryActors(() => LocalPlayer, () => _worldOrigin,
             p => Ground is { } ground && ground.TryGetHeight(p, out float h) ? h : null));
         // the dialogue (#2564): the talks and choices of the attempt, and the host's for whoever helps it
-        AddChild(new StoryDialogue(() => _onFoot ? LocalPlayer : null, peer => _players?.GetNodeOrNull<Player.FootPlayer>(peer.ToString(System.Globalization.CultureInfo.InvariantCulture)))
+        AddChild(new StoryDialogue(() => _onFoot ? LocalPlayer : null, StoryBody)
         {
             Toast = Toast,
         });
+        // the cutscenes (#2622): the view, the controls and the HUD are its own while one plays, and given back by it
+        AddChild(new StoryCutscenePlayer(new StoryCutscenePlayer.World
+        {
+            Me = () => LocalPlayer,
+            Body = StoryBody,
+            Origin = () => _worldOrigin,
+            Ground = p => Ground is { } ground && ground.TryGetHeight(p, out float h) ? h : null,
+            Loaded = at => _earth != null ? EarthIdle : _chunks!.SettledNear(at, 2) && _chunks.CompleteNear(at, 2),
+            AddAnchor = n => Ground?.AddAnchor(n),
+            RemoveAnchor = n => Ground?.RemoveAnchor(n),
+            Home = () => _onFoot && LocalPlayer is { } me ? me.Camera : _spectator,
+            Toast = Toast,
+        }));
         if (StoryCheck.Requested) AddChild(new StoryCheck(items, () => LocalPlayer));
         if (StoryNetProbe.Role != null) AddChild(new StoryNetProbe(items));
     }
+
+    /// <summary>A peer's body here, or null.</summary>
+    private Player.FootPlayer? StoryBody(long peer) =>
+        _players?.GetNodeOrNull<Player.FootPlayer>(peer.ToString(System.Globalization.CultureInfo.InvariantCulture));
 }

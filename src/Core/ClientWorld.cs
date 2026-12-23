@@ -668,7 +668,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         if (Systems.On(Systems.Audio))
         {
             // the listener is the local body's head, not the camera (#375)
-            AddChild(new Audio.Ears(() => LocalPlayer));
+            AddChild(new Audio.Ears(() => Adventure.Story.StoryCutscenePlayer.Hears ? null : LocalPlayer));   // a cutscene is heard from its camera (#2622)
             AddChild(new Audio.ReverbZones(EarNode, () => LocalPlayer?.Indoors == true, chunksForAudio)
                 { Name = "ReverbZones" });
             _ambience = new Audio.Ambience(chunksForAudio, EarNode)
