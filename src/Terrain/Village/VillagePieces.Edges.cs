@@ -20,12 +20,57 @@ public static partial class VillagePieces
         bool asphalt = (variant & 1 << 24) != 0;
         var top = asphalt ? Asphalt : Gravel;
         var edge = asphalt ? AsphaltEdge : GravelEdge;
-        const float lift = 0.05f;
+        // a forecourt lies a little over the paths that start under its edge, so their join is one surface (#2570)
+        float lift = (variant & VillagePlan.DriveOver) != 0 ? 0.07f : 0.05f;
         float hx = len * 0.5f + 0.02f, hz = w * 0.5f;
+        if (g.Ground != null && Draped(g, hx, hz, lift, top, edge)) return;
         Vector3 P(float x, float z, float dy = 0) => new(x, lift + rise * (x / (2f * hx)) + dy, z);
         g.Quad(P(-hx, -hz), P(hx, -hz), P(hx, hz), P(-hx, hz), top);
         g.Quad(P(-hx, hz, -Sink), P(hx, hz, -Sink), P(hx, hz), P(-hx, hz), edge);
         g.Quad(P(-hx, -hz, -Sink), P(hx, -hz, -Sink), P(hx, -hz), P(-hx, -hz), edge);
+    }
+
+    /// <summary>A draped slab's cells are at most this long each way (the ground's lattice is 1 m), metres.</summary>
+    private const float DrapeCell = 1f;
+
+    /// <summary>
+    /// A drive, a path or a forecourt laid on the drawn ground (#2570): a lattice of at most <see cref="DrapeCell"/> cells
+    /// <paramref name="lift"/> over the ground at each of its points, so it follows a cross-fall and a dip instead of standing on
+    /// it as a slab with a thick side, and a shallow kerb down into the ground along its sides and ends. False (nothing drawn)
+    /// where the ground is not known under it.
+    /// </summary>
+    private static bool Draped(Geo g, float hx, float hz, float lift, Color top, Color edge)
+    {
+        int nx = Math.Clamp((int)MathF.Ceiling(2 * hx / DrapeCell), 1, 32), nz = Math.Clamp((int)MathF.Ceiling(2 * hz / DrapeCell), 1, 32);
+        Span<float> y = stackalloc float[(nx + 1) * (nz + 1)];
+        float X(int i) => -hx + 2 * hx * i / nx;
+        float Z(int j) => -hz + 2 * hz * j / nz;
+        for (int j = 0; j <= nz; j++)
+            for (int i = 0; i <= nx; i++)
+            {
+                float h = g.GroundAt(X(i), Z(j));
+                if (float.IsNaN(h)) return false;
+                y[j * (nx + 1) + i] = h + lift;
+            }
+        for (int j = 0; j < nz; j++)
+            for (int i = 0; i < nx; i++)
+                g.Quad(new Vector3(X(i), y[j * (nx + 1) + i], Z(j)), new Vector3(X(i + 1), y[j * (nx + 1) + i + 1], Z(j)),
+                    new Vector3(X(i + 1), y[(j + 1) * (nx + 1) + i + 1], Z(j + 1)), new Vector3(X(i), y[(j + 1) * (nx + 1) + i], Z(j + 1)), top);
+        // the kerb: a few centimetres show over the ground, the rest is in it
+        const float down = 0.2f;
+        for (int i = 0; i < nx; i++)
+            foreach (int j in (ReadOnlySpan<int>)[0, nz])
+            {
+                float a = y[j * (nx + 1) + i], b = y[j * (nx + 1) + i + 1];
+                g.Quad(new Vector3(X(i), a - down, Z(j)), new Vector3(X(i + 1), b - down, Z(j)), new Vector3(X(i + 1), b, Z(j)), new Vector3(X(i), a, Z(j)), edge);
+            }
+        for (int j = 0; j < nz; j++)
+            foreach (int i in (ReadOnlySpan<int>)[0, nx])
+            {
+                float a = y[j * (nx + 1) + i], b = y[(j + 1) * (nx + 1) + i];
+                g.Quad(new Vector3(X(i), a - down, Z(j)), new Vector3(X(i), b - down, Z(j + 1)), new Vector3(X(i), b, Z(j + 1)), new Vector3(X(i), a, Z(j)), edge);
+            }
+        return true;
     }
 
     /// <summary>A letterbox on a post, 1 m to its foot: a painted box with its slot to the street (+Z), its newspaper tube under it.</summary>

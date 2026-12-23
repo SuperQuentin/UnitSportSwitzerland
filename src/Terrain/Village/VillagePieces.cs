@@ -43,6 +43,20 @@ public static partial class VillagePieces
         public bool Mesh = true, Collision = true;
         public Transform3D T = Transform3D.Identity;
 
+        /// <summary>
+        /// The drawn ground's height at a tile-local point (x, z), when the pieces are drawn on a tile (#2570): a path, a forecourt
+        /// and a door's steps follow it instead of lying as flat slabs. Null in the model viewer and the collision targets.
+        /// </summary>
+        public Func<Vector2, float>? Ground;
+
+        /// <summary>The ground under a point of the piece's frame, in that frame's height (NaN without <see cref="Ground"/>).</summary>
+        public float GroundAt(float x, float z)
+        {
+            if (Ground == null) return float.NaN;
+            var w = T * new Vector3(x, 0, z);
+            return Ground(new Vector2(w.X, w.Z)) - T.Origin.Y;
+        }
+
         public void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Color col)
         {
             if (!Mesh) return;
@@ -174,8 +188,8 @@ public static partial class VillagePieces
             Vector3 P(float x, float y, float z) => T * (centre + new Vector3(x * h.X, y * h.Y, z * h.Z));
             foreach (var (a, b, c, d) in (ReadOnlySpan<(Vector3, Vector3, Vector3, Vector3)>)
             [
+                // no bottom face (#2570): every solid reaches the ground or below it (Sink), nothing meets it from underneath
                 (P(-1, 1, -1), P(1, 1, -1), P(1, 1, 1), P(-1, 1, 1)),
-                (P(-1, -1, -1), P(-1, -1, 1), P(1, -1, 1), P(1, -1, -1)),
                 (P(-1, -1, 1), P(1, -1, 1), P(1, 1, 1), P(-1, 1, 1)),
                 (P(1, -1, -1), P(-1, -1, -1), P(-1, 1, -1), P(1, 1, -1)),
                 (P(-1, -1, -1), P(-1, 1, -1), P(-1, 1, 1), P(-1, -1, 1)),
@@ -278,6 +292,7 @@ public static partial class VillagePieces
             g.Surface(new Vector3(-h, 0, -w), new Vector3(h, rise, -w), new Vector3(h, rise, w), new Vector3(-h, 0, w));
         }
         if (!g.Mesh) return;   // nothing else collided: the collision pass skips the treads (#2405)
+        if (ramp && g.Ground != null && SteppedBlocks(g, len, rise, width)) return;
         int n = Math.Clamp((int)MathF.Round(len / 0.32f), 1, 64);
         float run = len / n, step = rise / n, hw = width * 0.5f, x0 = -len * 0.5f;
         for (int k = 0; k < n; k++)
@@ -288,6 +303,45 @@ public static partial class VillagePieces
             g.Quad(new Vector3(xa, top, -hw), new Vector3(xa, top, hw), new Vector3(xb, top, hw), new Vector3(xb, top, -hw), Shade(col, 1.12f));
             g.Quad(new Vector3(xa, foot, hw), new Vector3(xa, top, hw), new Vector3(xa, top, -hw), new Vector3(xa, foot, -hw), Shade(col, 0.7f));
         }
+    }
+
+    /// <summary>
+    /// A door's steps on the drawn ground (#2570): each tread a stone block whose top stays above the ground over its whole width
+    /// (raised where the bank under it bulges or falls across, never lower than the tread below) and whose front and sides go
+    /// down into the ground, so a flight across a bank stands on it as cut stone instead of sinking into it or leaving gaps.
+    /// </summary>
+    private static bool SteppedBlocks(Geo g, float len, float rise, float width)
+    {
+        int n = Math.Clamp((int)MathF.Round(len / 0.32f), 1, 64);
+        float run = len / n, step = rise / n, hw = width * 0.5f, x0 = -len * 0.5f;
+        const float clear = 0.04f, foot = 0.12f;
+        float last = float.MinValue;
+        for (int k = 0; k < n; k++)
+        {
+            float xa = x0 + k * run, xb = xa + run;
+            // the ground's highest point under the tread, across and along it
+            float hi = float.MinValue;
+            float loA = float.MaxValue, loL = float.MaxValue, loR = float.MaxValue;
+            for (int s = 0; s <= 2; s++)
+            {
+                float z = -hw + hw * s;
+                float ga = g.GroundAt(xa, z), gb = g.GroundAt(xb, z);
+                if (float.IsNaN(ga) || float.IsNaN(gb)) return false;
+                hi = MathF.Max(hi, MathF.Max(ga, gb));
+                loA = MathF.Min(loA, ga);
+            }
+            loL = MathF.Min(g.GroundAt(xa, -hw), g.GroundAt(xb, -hw));
+            loR = MathF.Min(g.GroundAt(xa, hw), g.GroundAt(xb, hw));
+            float top = MathF.Max(MathF.Max((k + 1) * step, hi + clear), last);
+            last = top;
+            var col = (k & 1) == 0 ? StoneValais : Shade(StoneValais, 1.08f);
+            g.Quad(new Vector3(xa, top, -hw), new Vector3(xa, top, hw), new Vector3(xb, top, hw), new Vector3(xb, top, -hw), Shade(col, 1.12f));
+            // the riser, and both cheeks, down into the ground
+            g.Quad(new Vector3(xa, loA - foot, hw), new Vector3(xa, top, hw), new Vector3(xa, top, -hw), new Vector3(xa, loA - foot, -hw), Shade(col, 0.7f));
+            g.Quad(new Vector3(xa, loL - foot, -hw), new Vector3(xb, loL - foot, -hw), new Vector3(xb, top, -hw), new Vector3(xa, top, -hw), Shade(col, 0.82f));
+            g.Quad(new Vector3(xa, loR - foot, hw), new Vector3(xb, loR - foot, hw), new Vector3(xb, top, hw), new Vector3(xa, top, hw), Shade(col, 0.82f));
+        }
+        return true;
     }
 
     /// <summary>

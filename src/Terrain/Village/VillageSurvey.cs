@@ -60,7 +60,8 @@ public static class VillageSurvey
             var t0 = System.Diagnostics.Stopwatch.GetTimestamp();
             var items = VillageBuilder.Plan(id, tile, roads, grid, doors, out string? canton);
             var t1 = System.Diagnostics.Stopwatch.GetTimestamp();
-            var g = new VillagePieces.Geo();
+            // drawn on the tile's ground, as the chunk build draws it (#2570: paths and steps follow it)
+            var g = new VillagePieces.Geo { Ground = p => { var (e, n) = id.Global(p.X, p.Y); return (float)grid.SampleMeshHeight(e, n); } };
             foreach (var it in items) VillagePieces.Emit(g, it, canton);
             var t2 = System.Diagnostics.Stopwatch.GetTimestamp();
             // the landmarks of a listed tile, for a camera: the church squares, the farms and their tractors

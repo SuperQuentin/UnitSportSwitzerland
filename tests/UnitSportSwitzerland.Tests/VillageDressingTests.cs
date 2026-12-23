@@ -360,17 +360,81 @@ public sealed class VillageDressingTests
     public void ASideDoorGetsAPathToTheStreetThroughTheEdge()
     {
         var houses = BackDoors();
-        // a side door on house 3's east wall (x 365), 1.5 m from its front corner, opening east
+        // a side door on house 3's east wall (x 365), 1.5 m from its front corner, opening east; its street lies south, to its side
         var doors = new List<EdgeDoor> { new(3, new Vector2(365, 487.5f), new Vector2(1, 0), 0, 1.0f, Vehicle: false, Main: false, Linked: false) };
         var items = Edged(houses, Street(500), doors);
         var path = items.Where(i => i.Building == 3 && i.Kind is DressKind.Drive or DressKind.Steps).ToList();
         Assert.NotEmpty(path);
-        // it runs from just past the stoop (x 365.9) south to the street's edge (z 497), a path's width
-        Assert.All(path, p => Assert.InRange(p.At.X, 365.8f, 366.0f));
         Assert.All(path, p => Assert.Equal((int)(VillagePlan.PathWidth * 100), p.Variant & 4095));
-        Assert.InRange(path.Sum(p => p.Length), 8f, 9.5f);
+        // it leaves the door square first (#2570 review: never sideways along the wall from beside the stoop): a landing east,
+        // drawn over the turn
+        var landing = path.Where(p => (p.Variant & VillagePlan.DriveOver) != 0).ToList();
+        Assert.NotEmpty(landing);
+        Assert.All(landing, p => Assert.InRange(p.At.Y, 487.4f, 487.6f));
+        Assert.InRange(landing.Max(p => p.At.X + p.Length * 0.5f), 367.9f, 368.1f);
+        // then south from its end (x 367.4) to the street's edge (z 497)
+        var run = path.Except(landing).ToList();
+        Assert.All(run, p => Assert.InRange(p.At.X, 367.3f, 367.5f));
+        Assert.InRange(run.Sum(p => p.Length), 7.5f, 10f);
         // the plot edge leaves it a gate
-        Assert.DoesNotContain(items, f => Fronts.Contains(f.Kind) && f.At.Y > 494 && Math.Abs(f.At.X - 365.9f) < f.Length * 0.5f + 0.3f);
+        Assert.DoesNotContain(items, f => Fronts.Contains(f.Kind) && f.At.Y > 494 && Math.Abs(f.At.X - 367.4f) < f.Length * 0.5f + 0.3f);
+    }
+
+    [Fact]
+    public void ADoorFacingItsStreetGoesStraightToIt()
+    {
+        var houses = BackDoors();
+        // a back house's side door facing the street (south), 1 m off the wall line: the way runs straight out, not to the nearest edge
+        var doors = new List<EdgeDoor> { new(3, new Vector2(363, 489), new Vector2(0, 1), 0, 1.0f, Vehicle: false, Main: false, Linked: false) };
+        var path = Edged(houses, Street(500), doors).Where(i => i.Building == 3 && i.Kind is DressKind.Drive or DressKind.Steps).ToList();
+        Assert.NotEmpty(path);
+        Assert.All(path, p => Assert.Equal(363f, p.At.X, 2));
+        Assert.DoesNotContain(path, p => (p.Variant & VillagePlan.DriveOver) != 0);
+    }
+
+    [Fact]
+    public void APathAndAForecourtLieOnTheGroundTheyCross()
+    {
+        // a path piece and a forecourt on ground falling 20 % across them and curving along: every corner of their tops a few
+        // centimetres over the ground under it, not a flat slab standing on its high side (#2570 review)
+        float Ground(Vector2 p) => (p.X - 100f) * 0.2f + 0.05f * (p.Y - 100f) * (p.Y - 100f);
+        foreach (var variant in new[] { VillagePlan.DriveVariant(VillagePlan.PathWidth, 0f, false),
+                     VillagePlan.DriveVariant(VillagePlan.ForecourtDepth, 0f, true) | VillagePlan.DriveOver })
+        {
+            var at = new Vector2(100, 100);
+            var g = new VillagePieces.Geo { Collision = false, Ground = Ground };
+            VillagePieces.Emit(g, new DressItem(DressKind.Drive, at, Ground(at), 0.3f, 4f, variant), "VS");
+            Assert.NotEmpty(g.Vertices);
+            float lift = (variant & VillagePlan.DriveOver) != 0 ? 0.07f : 0.05f;
+            Assert.All(g.Vertices, v => Assert.InRange(v.Y - Ground(new Vector2(v.X, v.Z)), -0.25f, lift + 0.01f));
+            // the tops (the highest vertices of each spot) on the ground's lift
+            Assert.Contains(g.Vertices, v => MathF.Abs(v.Y - Ground(new Vector2(v.X, v.Z)) - lift) < 0.01f);
+        }
+    }
+
+    [Fact]
+    public void ADoorsStepsStayOverABankFallingAcrossThem()
+    {
+        var houses = BackDoors();
+        var doors = new List<EdgeDoor> { new(3, new Vector2(363, 489), new Vector2(0, 1), 0, 1.0f, Vehicle: false, Main: false, Linked: false) };
+        // the ground rises 35 % toward the street and falls 25 % across the flight
+        float Ground(Vector2 p) => (p.Y - 489f) * 0.35f - (p.X - 363f) * 0.25f;
+        var input = Input(houses, Street(500)) with { Doors = doors, Ground = Ground };
+        var steps = VillagePlan.Plan(input).Where(i => i.Building == 3 && i.Kind == DressKind.Steps).ToList();
+        Assert.NotEmpty(steps);
+        // each flight's foot is the highest ground across its lower end (its west side), so its ramp is not under the bank
+        foreach (var s in steps)
+        {
+            float low = s.At.Y - s.Length * 0.5f;
+            Assert.True(s.Y >= Ground(new Vector2(363f - VillagePlan.PathWidth * 0.5f, low)) - 0.02f, $"flight at z {s.At.Y:F1} starts under the bank");
+        }
+        // drawn on that ground, every tread's top stands over the ground at its corners
+        var g = new VillagePieces.Geo { Collision = false, Ground = Ground };
+        VillagePieces.Emit(g, steps[0], "VS");
+        Assert.NotEmpty(g.Vertices);
+        // the highest vertex at each corner is a tread's
+        foreach (var top in g.Vertices.GroupBy(v => (MathF.Round(v.X * 100), MathF.Round(v.Z * 100))).Select(c => c.MaxBy(v => v.Y)))
+            Assert.True(top.Y >= Ground(new Vector2(top.X, top.Z)) + 0.02f, $"a tread at {top} is in the bank");
     }
 
     [Fact]
@@ -384,10 +448,12 @@ public sealed class VillageDressingTests
         Assert.Equal(VillagePlan.ForecourtWidth, court.Length, 3);
         Assert.Equal(420f, court.At.X, 2);
         Assert.InRange(court.At.Y, 489.9f, 490.3f);
-        // the path starts at its outer edge
+        // drawn over the path, which starts under its outer edge and goes straight on to the street
+        Assert.NotEqual(0, court.Variant & VillagePlan.DriveOver);
         var path = ways.Where(w => (w.Variant & 4095) == (int)(VillagePlan.PathWidth * 100)).ToList();
         Assert.NotEmpty(path);
-        Assert.InRange(path.Min(p => p.At.Y - p.Length * 0.5f), 491.1f, 491.3f);
+        Assert.InRange(path.Min(p => p.At.Y - p.Length * 0.5f), 490.7f, 490.9f);
+        Assert.All(path, p => Assert.Equal(420f, p.At.X, 2));
     }
 
     [Fact]

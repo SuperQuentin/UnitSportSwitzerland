@@ -154,8 +154,8 @@ public static partial class VillagePlan
                 if (!drive && !path) continue;
                 if (Trace(d.At, o, 0f) is not { } reach || reach < 1f) continue;
                 bool asphalt = drive ? U(d.Building, SaltDrive) < 0.45f : input.DoorWays && U(d.Building, SaltDrive) < 0.3f;
-                // a house's main door gets its forecourt (#2570), the path going on from its outer edge
-                float start = input.DoorWays && path && PlaceOf(d.At) != Settlement.Town && Forecourt(d, o, asphalt, ways) ? ForecourtDepth : 0.6f;
+                // a house's main door gets its forecourt (#2570), the path going on from under its outer edge
+                float start = input.DoorWays && path && PlaceOf(d.At) != Settlement.Town && Forecourt(d, o, asphalt, ways) ? ForecourtDepth - ForecourtOverlap : 0.6f;
                 Strip(d, o, reach, drive ? DriveWidth : PathWidth, asphalt, start);
                 _served.Add(di);
             }

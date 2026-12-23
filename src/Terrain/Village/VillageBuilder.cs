@@ -38,10 +38,12 @@ public static class VillageBuilder
         // one mesh per cell, so each is drawn by its own distance (a whole tile's box middle is up to 700 m off a piece)
         var cells = new VillagePieces.Geo[Cells * Cells];
         var faces = new VillagePieces.Geo { Mesh = false, Collision = collision };
+        // paths, forecourts and door steps are drawn on the ground (#2570); their collision does not read it (the ground is the floor)
+        float Ground(Vector2 p) { var (e, n) = id.Global(p.X, p.Y); return (float)grid.SampleMeshHeight(e, n); }
         foreach (var it in items)
         {
             int cx = Math.Clamp((int)(it.At.X / CellM), 0, Cells - 1), cz = Math.Clamp((int)(it.At.Y / CellM), 0, Cells - 1);
-            if (mesh) VillagePieces.Emit(cells[cz * Cells + cx] ??= new VillagePieces.Geo { Collision = false }, it, canton);
+            if (mesh) VillagePieces.Emit(cells[cz * Cells + cx] ??= new VillagePieces.Geo { Collision = false, Ground = Ground }, it, canton);
             if (collision) VillagePieces.Emit(faces, it, canton);
         }
         PierMeshBuilder.MeshData?[]? data = null;
