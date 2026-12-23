@@ -595,6 +595,7 @@
     <!-- airport information (#2608): the engine's part is in Info/World -->
     <Compile Include="..\..\src\Airports\Info\*.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Airports\Terminal\*.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Airports\Landside\*.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Airports\People\*.cs" Link="Game\%(Filename)%(Extension)" />
     <!-- the airfield as marked, lit and signed (#2607): its rules, plain .NET (the Godot half is in Airfield\Look) -->
     <Compile Include="..\..\src\Airports\Airfield\*.cs" Link="Game\%(Filename)%(Extension)" />

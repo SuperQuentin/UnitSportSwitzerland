@@ -50,7 +50,7 @@ public static class FixtureAirport
             Cover = (x, y) => Paved(x, y) ? CoverClass.PavedArea : CoverClass.Open,
             Airports = Plan,
             AirportSite = Site,
-        }.Road(RoadClass.Road, new FixtureCourse.Pen(-200, LandsideY, FixtureCourse.FlatHeight, 0, 0).Straight(1000).Points)   // the landside road, east
+        }.Road(RoadClass.Major, new FixtureCourse.Pen(-200, LandsideY, FixtureCourse.FlatHeight, 0, 0).Straight(1000).Points)   // the landside road, east: a main road, its signs show the way in (#2633)
             .Road(RoadClass.Road, Loop().Points);
         void Box(double x0, double y0, double x1, double y1, float height, BuildingKind kind, byte floors) =>
             c.Blocks.Add(new FixtureCourse.Block((x0 + x1) / 2, (y0 + y1) / 2, (float)(x1 - x0), (float)(y1 - y0), height, Kind: kind, Floors: floors));
