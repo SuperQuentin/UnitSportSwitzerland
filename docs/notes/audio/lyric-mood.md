@@ -40,7 +40,7 @@ those languages are untested.
   midpoint must be calibrated on neutral sentences (or the score's mean over a song taken off) in phase B.
 - **Licences**: whisper.cpp MIT; Whisper weights MIT (openai/whisper); both embedders Apache-2.0. Classifier
   candidate for the second scorer: `MilaNLProc/xlm-emo-t` (XLM-R base, anger/fear/joy/sadness, PyTorch only, no
-  licence on its card, its GitHub repo MIT): confirm before use; it has no love/surprise/calm labels.
+  licence on its card, its GitHub repo MIT): not used; phase G tried another one (below).
 
 ## Pinned downloads (for `tools/deploy/get-lyric-models.sh`, never shipped, into `user://models/`)
 
@@ -69,7 +69,7 @@ whisper.cpp release `b5907` (a CI pre-release of 20 Nov 2026; v1.9.6 has no asse
 
 ## Phase B: transcript, scorer, events (`src/Audio/Cd/Lyrics/`)
 
-No display yet; phase C (below) runs it by itself. Models: `tools/deploy/get-lyric-models.sh [--mpnet]` into
+No display yet; phase C (below) runs it by itself. Models: `tools/deploy/get-lyric-models.sh [--mpnet] [--emotions]` into
 `user://models/lyrics/`. Probe: `--lyrictable <CD ogg> [--lyriclang fr] [--lyricmodel mpnet]` (CSV and transcript
 cache in `test_output/lyrics/`), `--lyrictable text:"..."`, `--lyrictable check`. Anchors and thresholds:
 `assets/lyrics/lyric_mood.json`.
@@ -173,3 +173,59 @@ song's own mean is deliberately not subtracted. mpnet (not fetched here) is wort
 - Measured (`--cdtable`, 10 of the sung CDs, events rescored from the cached transcripts), feel switches a minute,
   shortest feel held: music alone 1.1-3.9 (6.3 s); per frame 2.5-34.9 (0.05 s); per slot 1.4-5.4 (2.0 s). No CD's words
   said calm.
+
+## Phase G: an emotion classifier as a second scorer (`--lyrictable` only; server and backfill keep the embedder)
+
+`EmotionLyricScorer`: `Horizon-Labs/multilingual-emotions-small` (mmBERT-small), 28 GoEmotions labels, sigmoid over the
+ONNX `logits`. `EmotionMap` puts them on the axes (+joy: joy amusement gratitude optimism; -sadness: sadness grief
+disappointment remorse; +love: love caring desire; -anger: anger annoyance disgust disapproval; +excitement; +surprise);
+a label at its publisher's threshold scores `on`, a side is its strongest label. **No calm and no boredom label.**
+Its `tokenizer.json` is a Gemma-style BPE: `Microsoft.ML.Tokenizers` 3.0.0 has no byte fallback for it, so
+`GemmaTokenizer` does it (ids equal Hugging Face `tokenizers` 0.23.3 on 25 sentences, `LyricEmotionTests`).
+Probe: `--lyrictable check --lyricmodel emotions|compare`, `--lyrictable "<folder, .lyr.json or audio>;..." --lyricmodel
+compare`; "combined" takes calm and boredom from the embedder, the rest from the classifier.
+Licences: Apache-2.0 (base mmBERT-small MIT). `get-lyric-models.sh --emotions` (off by default), revision
+`15d0dcbd7a1bf94af6449a98215e479926e97cdd`: `onnx/model.onnx` (563 MB)
+`1acefdb8a54c1052b4f1ce4c762958f302d57e58864c93f767a61785756be9ec`, `tokenizer.json` (34 MB)
+`4379fe7f4a7af10b1ac15ffc8ae90f446f92082393699e9dd54b8c3b5ec0abad`.
+
+Measured Dec 23 2026 (4 threads). Set 3 was committed before the classifier saw any text: 12 invented lines a pole,
+32 neutral ones. r = lines reaching the pole's threshold, p = precision over all of set 3, n = neutral lines firing.
+
+| set 3 | MiniLM | classifier | combined |
+|---|---|---|---|
+| joy | r 3, p 1.00 | r 4, p 1.00 | r 4, p 1.00 |
+| sadness | r 4, p 0.40 | r 6, p 0.60 | r 6, p 0.60 |
+| love | r 6, p 1.00 | r 2, p 1.00 | r 2, p 1.00 |
+| anger | r 5, p 0.83 | r 9, p 0.56 | r 9, p 0.56 |
+| excitement | r 1, p 0.50 | r 0 | r 0 |
+| surprise | r 3, p 0.50 | r 0 | r 0 |
+| calm | r 1, p 1.00 | n/a | r 1, p 1.00 |
+| boredom | r 1, p 0.10, n 5/32 | n/a | r 1, p 0.10, n 5/32 |
+| mean of the classifier's 6 | r 31 %, p 0.71 | r 29 %, p 0.53 | r 29 %, p 0.53 |
+
+Recall on those 6 poles a language (of 18), MiniLM / classifier: fr 4/5, de 6/5, it 5/6, en 7/5.
+
+| sets 1, 2 | MiniLM | classifier | combined |
+|---|---|---|---|
+| set 1 pairs, neutrals | 16/16, 8/8 | joy and love 8/8, rest n/a; 8/8 | 16/16, 8/8 |
+| set 2 pairs, neutrals | 7/8, 6/12 | joy and love 3/4, rest n/a; 12/12 | 6/8, 8/12 |
+
+9 cached songs (fr, en), events before the music gate, +/- and seconds covered:
+
+| axis | MiniLM | classifier | combined | r | overlaps agreeing |
+|---|---|---|---|---|---|
+| joy / sadness | +3 -6, 21 s | +1 -0, 2 s | +1 -0, 2 s | 0.55 | none overlap |
+| love / anger | +6 -5, 40 s | +4 -12, 71 s | +4 -12, 71 s | 0.58 | 6/6 |
+| excitement / calm | +18 -0, 114 s | +0, n/a, 0 s | +0 -0, 0 s | 0.52 | none overlap |
+| surprise / boredom | +8 -3, 40 s | +1, n/a, 13 s | +1 -4, 23 s | 0.47 | 1/1 |
+
+| cost | MiniLM | classifier |
+|---|---|---|
+| load (with the neutral anchors) | 2.9-3.2 s | 2.3-2.4 s |
+| a window (2620 of them) | 2.6 ms | 4.1 ms |
+| working set over the start | 0.82 GB | 1.0 GB |
+
+**Not switched.** The classifier is quiet on neutral lines and recalls more anger and sadness, but misses love, is less precise on anger, never
+hears excitement or surprise in a lyric line (its top label there is `neutral` on 12/12, the same in Python), and has no
+calm or boredom. Recall is low for both. Its empty excitement is not a fix for the embedder's one-sided one.

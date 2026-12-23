@@ -195,10 +195,15 @@ public static class LyricScoring
     {
         var windows = Windows(words, config.WindowWords, config.WindowSeconds);
         var raw = scorer.Score(windows.Select(w => w.Text).ToArray(), ct);
+        return Events(windows, raw, Thresholds(config, scorer, ct), config);
+    }
+
+    /// <summary>Scored windows (window x axis) to smoothed scores and events.</summary>
+    public static LyricScores Events(LyricWindow[] windows, float[][] raw, LyricThreshold[] on, LyricConfig config)
+    {
         var times = windows.Select(w => w.Time).ToArray();
         var smoothed = windows.Select(_ => new float[config.Axes.Length]).ToArray();
         var events = new List<LyricEvent>();
-        var on = Thresholds(config, scorer, ct);
         for (int a = 0; a < config.Axes.Length; a++)
         {
             var s = Smooth(times, raw.Select(r => r[a]).ToArray(), config.SmoothingSeconds);

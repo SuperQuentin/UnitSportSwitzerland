@@ -19,7 +19,6 @@ public sealed class EmbeddingLyricScorer : ILyricScorer
     public const string Default = "minilm";
     /// <summary>Bump when the scoring maths changes: it is in <see cref="Name"/>, so in the config hash.</summary>
     private const int Algorithm = 2;
-    private const int Batch = 8, MaxTokens = 128;
     private const long PadId = 1;   // XLM-R; masked anyway
 
     private readonly InferenceSession _session;
@@ -58,14 +57,7 @@ public sealed class EmbeddingLyricScorer : ILyricScorer
         Name = NameOf(model);
         using (var s = File.OpenRead(tokens))
             _tokenizer = SentencePieceTokenizer.CreateFromTokenizerJson(s, addBeginningOfSentence: true, addEndOfSentence: true);
-        // few threads: more were slower on short windows (spike)
-        using var options = new SessionOptions
-        {
-            GraphOptimizationLevel = GraphOptimizationLevel.ORT_ENABLE_ALL,
-            IntraOpNumThreads = Math.Min(4, VocalSeparator.Threads),
-            InterOpNumThreads = 1,
-        };
-        _session = new InferenceSession(onnx, options);
+        _session = LyricOnnx.Open(onnx);
         try
         {
             float[][] Anchors(IReadOnlyDictionary<string, string[]> phrases) =>
@@ -83,34 +75,18 @@ public sealed class EmbeddingLyricScorer : ILyricScorer
     private float[][] Embed(IReadOnlyList<string> texts, CancellationToken ct)
     {
         var result = new float[texts.Count][];
-        for (int from = 0; from < texts.Count; from += Batch)
+        for (int from = 0; from < texts.Count; from += LyricOnnx.Batch)
         {
             ct.ThrowIfCancellationRequested();
-            var ids = new List<int[]>(Batch);
-            for (int i = from; i < Math.Min(from + Batch, texts.Count); i++)
+            var ids = new List<int[]>(LyricOnnx.Batch);
+            for (int i = from; i < Math.Min(from + LyricOnnx.Batch, texts.Count); i++)
             {
                 var t = _tokenizer.EncodeToIds(texts[i]).ToArray();
-                if (t.Length > MaxTokens) t = t.Take(MaxTokens - 1).Append(t[^1]).ToArray();
+                if (t.Length > LyricOnnx.MaxTokens) t = t.Take(LyricOnnx.MaxTokens - 1).Append(t[^1]).ToArray();
                 ids.Add(t);
             }
-            int count = ids.Count, length = ids.Max(t => t.Length);
-            var shape = new[] { count, length };
-            var input = new DenseTensor<long>(shape);
-            var mask = new DenseTensor<long>(shape);
-            for (int b = 0; b < count; b++)
-                for (int k = 0; k < length; k++)
-                {
-                    input[b, k] = k < ids[b].Length ? ids[b][k] : PadId;
-                    mask[b, k] = k < ids[b].Length ? 1 : 0;
-                }
-            var inputs = new List<NamedOnnxValue>
-            {
-                NamedOnnxValue.CreateFromTensor("input_ids", input),
-                NamedOnnxValue.CreateFromTensor("attention_mask", mask),
-            };
-            if (_session.InputMetadata.ContainsKey("token_type_ids"))
-                inputs.Add(NamedOnnxValue.CreateFromTensor("token_type_ids", new DenseTensor<long>(shape)));
-            using var results = _session.Run(inputs);
+            int count = ids.Count;
+            using var results = LyricOnnx.Run(_session, ids, PadId, out int length);
             var output = results.First(r => r.Name is "token_embeddings" or "last_hidden_state").AsTensor<float>().ToDenseTensor();
             int width = output.Dimensions[2];
             var span = output.Buffer.Span;

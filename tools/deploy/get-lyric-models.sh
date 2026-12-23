@@ -2,13 +2,14 @@
 # Downloads what lyric mood analysis needs (#2552) into the game's user data (user://models/lyrics/):
 # the whisper.cpp executable and its small model (MIT), and the MiniLM sentence embedder (Apache-2.0).
 # Never shipped. Every file is checked against a pinned sha256; an archive is unpacked only after that.
-# Usage: tools/deploy/get-lyric-models.sh [--mpnet] [user data dir]   (default: this OS's Godot app_userdata)
+# Usage: tools/deploy/get-lyric-models.sh [--mpnet] [--emotions] [user data dir]   (default: this OS's Godot app_userdata)
 # --mpnet adds the larger embedder (1.1 GB), used with --lyrictable --lyricmodel mpnet.
+# --emotions adds the emotion classifier (0.6 GB, Apache-2.0), used with --lyrictable --lyricmodel emotions|compare.
 set -euo pipefail
 
-mpnet=0 data=
+mpnet=0 emotions=0 data=
 for a in "$@"; do
-  case $a in --mpnet) mpnet=1 ;; *) data=$a ;; esac
+  case $a in --mpnet) mpnet=1 ;; --emotions) emotions=1 ;; *) data=$a ;; esac
 done
 if [ -z "$data" ]; then
   if [ -n "${APPDATA:-}" ]; then data="$APPDATA/Godot/app_userdata/UnitSportSwitzerland"
@@ -77,4 +78,10 @@ if [ $mpnet = 1 ]; then
   base=$hf/sentence-transformers/paraphrase-multilingual-mpnet-base-v2/resolve/main
   fetch "$base/onnx/model.onnx" "$root/mpnet/model.onnx" 253e00bb467fcdcac714a7b2443330c28ffbecb6d1f791c92caaf2af468bfbaa
   fetch "$base/tokenizer.json" "$root/mpnet/tokenizer.json" $tokenizer
+fi
+if [ $emotions = 1 ]; then
+  # Horizon-Labs/multilingual-emotions-small (Apache-2.0; mmBERT-small base, MIT), pinned to one revision
+  base=$hf/Horizon-Labs/multilingual-emotions-small/resolve/15d0dcbd7a1bf94af6449a98215e479926e97cdd
+  fetch "$base/onnx/model.onnx" "$root/emotions/model.onnx" 1acefdb8a54c1052b4f1ce4c762958f302d57e58864c93f767a61785756be9ec
+  fetch "$base/tokenizer.json" "$root/emotions/tokenizer.json" 4379fe7f4a7af10b1ac15ffc8ae90f446f92082393699e9dd54b8c3b5ec0abad
 fi

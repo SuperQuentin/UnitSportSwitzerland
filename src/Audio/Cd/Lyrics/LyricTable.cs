@@ -11,21 +11,23 @@ using UnitSport.Core;
 namespace UnitSport.Audio.Cd.Lyrics;
 
 /// <summary>
-/// <c>--lyrictable &lt;audio or CD ogg&gt; [--lyriclang fr] [--lyricmodel minilm|mpnet]</c> (#2552): a song's words
+/// <c>--lyrictable &lt;audio or CD ogg&gt; [--lyriclang fr] [--lyricmodel minilm|mpnet|emotions|compare]</c> (#2552): a song's words
 /// scored, one row a window, into <c>test_output/lyrics/&lt;name&gt;.csv</c>; the console gets counts, times,
 /// percentiles and events, never words. <c>--lyrictable text:"..."</c> scores one sentence (anchor tuning);
 /// <c>--lyrictable check</c> scores fixed sentences that are not anchors. The transcript is cached in
 /// test_output, never in the player's CD folder.
 /// </summary>
-public static class LyricTable
+public static partial class LyricTable
 {
     public static bool Run(string? what)
     {
         if (string.IsNullOrEmpty(what)) { GD.PrintErr("[lyrictable] a file, text:\"...\" or check"); return false; }
         var config = LyricConfig.Parse(Godot.FileAccess.GetFileAsString(LyricConfig.ResourcePath));
         string model = CmdArgs.Value("--lyricmodel") ?? EmbeddingLyricScorer.Default;
+        if (model == "compare" || model == EmotionLyricScorer.Model && what == "check")
+            return Compare(what, config, model == "compare");
         var watch = Stopwatch.StartNew();
-        using var scorer = EmbeddingLyricScorer.TryCreate(config, model);
+        using var scorer = Scorer(config, model);
         double load = watch.Elapsed.TotalSeconds;
         if (scorer == null)
         {
@@ -38,25 +40,9 @@ public static class LyricTable
             GD.Print("[lyrictable] " + Axes(config, scorer.Score(new[] { what[5..] }, CancellationToken.None)[0]));
             return true;
         }
-        if (!File.Exists(what)) { GD.PrintErr($"[lyrictable] no file '{what}'"); return false; }
-        if (!WhisperTranscriber.Available) { GD.PrintErr("[lyrictable] no whisper model (tools/deploy/get-lyric-models.sh)"); return false; }
-
-        string dir = Path.Combine(ProjectSettings.GlobalizePath("res://"), "test_output", "lyrics");
-        Directory.CreateDirectory(dir);
+        string dir = TableDir;
         string name = Path.GetFileNameWithoutExtension(what);
-        string cache = LyricCache.PathFor(what, dir), language = CmdArgs.Value("--lyriclang") ?? "auto";
-        var transcript = LyricCache.Load(cache, WhisperTranscriber.Model, config, language);
-        if (transcript == null)
-        {
-            watch.Restart();
-            string counts = "";
-            transcript = System.Threading.Tasks.Task.Run(() => WhisperTranscriber.TranscribeAsync(what, language, config,
-                CancellationToken.None, (kept, dropped) => counts = $"{kept} word(s) kept, {dropped} dropped")).GetAwaiter().GetResult();
-            if (transcript == null) { GD.PrintErr("[lyrictable] transcription failed"); return false; }
-            LyricCache.Save(cache, transcript);
-            GD.Print(FormattableString.Invariant($"[lyrictable] {name}: transcribed in {watch.Elapsed.TotalSeconds:F1} s: {counts}"));
-        }
-        else GD.Print($"[lyrictable] {name}: cached transcript, {transcript.Words.Length} word(s)");
+        if (Transcript(what, config, name) is not { } transcript) return false;
 
         watch.Restart();
         var s = LyricScoring.Run(transcript.Words, scorer, config, CancellationToken.None);
@@ -76,6 +62,30 @@ public static class LyricTable
                 $"[lyrictable]   {e.T0,6:F1}..{e.T1,6:F1} s {config.Axes[e.Axis].Name} {(e.Positive ? "+" : "-")} {e.Intensity}"));
         Gate(what, config, s.Events);
         return true;
+    }
+
+    private static string TableDir => Path.Combine(ProjectSettings.GlobalizePath("res://"), "test_output", "lyrics");
+
+    /// <summary>The cached transcript in test_output, else a new one; <paramref name="name"/> is what the console calls it.</summary>
+    private static LyricTranscript? Transcript(string what, LyricConfig config, string name)
+    {
+        if (!File.Exists(what)) { GD.PrintErr($"[lyrictable] no file '{what}'"); return null; }
+        if (!WhisperTranscriber.Available) { GD.PrintErr("[lyrictable] no whisper model (tools/deploy/get-lyric-models.sh)"); return null; }
+        Directory.CreateDirectory(TableDir);
+        string cache = LyricCache.PathFor(what, TableDir), language = CmdArgs.Value("--lyriclang") ?? "auto";
+        var transcript = LyricCache.Load(cache, WhisperTranscriber.Model, config, language);
+        if (transcript == null)
+        {
+            var watch = Stopwatch.StartNew();
+            string counts = "";
+            transcript = System.Threading.Tasks.Task.Run(() => WhisperTranscriber.TranscribeAsync(what, language, config,
+                CancellationToken.None, (kept, dropped) => counts = $"{kept} word(s) kept, {dropped} dropped")).GetAwaiter().GetResult();
+            if (transcript == null) { GD.PrintErr("[lyrictable] transcription failed"); return null; }
+            LyricCache.Save(cache, transcript);
+            GD.Print(FormattableString.Invariant($"[lyrictable] {name}: transcribed in {watch.Elapsed.TotalSeconds:F1} s: {counts}"));
+        }
+        else GD.Print($"[lyrictable] {name}: cached transcript, {transcript.Words.Length} word(s)");
+        return transcript;
     }
 
     /// <summary>With the CD's <c>&lt;id&gt;.json</c> beside the audio (read only): what the music gate keeps.</summary>
