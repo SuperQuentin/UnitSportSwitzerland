@@ -215,6 +215,19 @@ public class AirportTrafficTests
     }
 
     [Fact]
+    public void Whenever_it_starts_no_aircraft_is_missing()
+    {
+        var a = Open("LSXX", At(8));
+        for (int i = 0; i < 40; i++)
+        {
+            Run(a, 7.3);
+            var late = Open("LSXX", a.Traffic.Now);
+            string[] There(Field f) => [.. f.Traffic.Aircraft.Where(x => x.Departure != null && x.Phase < TrafficPhase.TakeOff && x.Departure.Blocks < f.Traffic.Now.AddMinutes(25)).Select(x => x.Departure!.Id).Order()];
+            Assert.Equal(There(a), There(late));
+        }
+    }
+
+    [Fact]
     public void The_wind_turns_and_they_land_from_the_other_side()
     {
         var f = Open("LSXX", At(6), now => now < At(8) ? (90, 6) : (270, 6));

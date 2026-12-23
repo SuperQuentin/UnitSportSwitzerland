@@ -65,7 +65,7 @@ public partial class AirTrafficCheck : Node
         if (_done || AirTraffic.Instance is not { } air) return;
         _wait += delta / Math.Max(1, Engine.TimeScale);
         if (_role == "hour") OnFoot(_local(), _wait, ref _pressed);
-        var field = air.Fields.FirstOrDefault(f => f.Craft.Count > 0);
+        var field = air.Fields.FirstOrDefault(f => f.Craft.Count > 0 || _role == "hour" && f.Epoch > 0);
         if (field == null || _role != "server" && _local() is not { Placed: true })
         {
             if (_wait > 400 && _role != "server") Finish(false, $"no air traffic after {_wait:0} s: {air.Fields.Count} airports, player {_local() != null}");
@@ -219,10 +219,10 @@ public partial class AirTrafficCheck : Node
         switch (_stage)
         {
             case 0:
-                // the one that leaves first: the server's word, as it is not known here (--ride <callsign>), else any with its doors open
+                // the one that leaves first: the server's word, as it is not known here (--ride <callsign,callsign>), else any with its doors open
                 string? wish = CmdArgs.Value("--ride", notFlag: true);
                 foreach (var c in f.Craft.Values)
-                    if (c.Body is { DoorsOpen: not 0, Posed: true } b && (wish == null || c.Card.Callsign == wish) && FootPlayer.SeatStandSpot(b, 40) is { } spot)
+                    if (c.Body is { DoorsOpen: not 0, Posed: true } b && (wish == null || wish.Split(',').Contains(c.Card.Callsign)) && FootPlayer.SeatStandSpot(b, 40) is { } spot)
                     {
                         me.StepAboardAt(spot);
                         _deck = "v:" + b.Name;

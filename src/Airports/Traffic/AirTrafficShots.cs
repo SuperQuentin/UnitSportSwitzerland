@@ -64,7 +64,7 @@ public partial class AirTrafficShots : Node
         _wait += real;
         AirTrafficCheck.OnFoot(_local(), _wait, ref _pressed);
         if (_local() is not { Placed: true }) { if (_wait > 300) End(false); return; }
-        _field ??= air.Fields.FirstOrDefault(f => f.Craft.Count > 0);
+        _field ??= air.Fields.FirstOrDefault(f => f.Epoch > 0);
         if (_field == null) { if (_wait > 200) End(false); return; }
         air.Eye = () => _on != null ? air.OriginNow?.ToGlobal(_camera.GlobalPosition) : null;
         double now = AirTraffic.Clock;

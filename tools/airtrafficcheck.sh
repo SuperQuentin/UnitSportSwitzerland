@@ -8,7 +8,7 @@
 #                                                     fast: every one at its time, no overlap, nothing stuck, and what it costs
 . "$(dirname "$0")/lib/twoclient.sh" airtraffic
 PORT=${PORT:-7893}
-WORLD=(--world fixture --chunks fixture:airport --systems airports,network,physics,sky,ui --date 2027-07-15 --time "${TIME:-12}")
+WORLD=(--world fixture --chunks fixture:airport --systems airports,network,physics,sky,ui --date 2027-07-15 --time "${TIME:-13.1}")
 if [ -n "${HOUR:-}" ]; then
   # shellcheck disable=SC2206
   [ -n "${WHERE:-}" ] && WORLD=($WHERE --date 2027-07-15 --time "${TIME:-12}")
@@ -18,7 +18,9 @@ if [ -n "${HOUR:-}" ]; then
   tc_ok 1 "$OUT/airtraffic_hour.log" && { echo "[airtrafficcheck] RESULT: ok"; exit 0; }
   echo "[airtrafficcheck] RESULT: FAILED (see $OUT/airtraffic_hour.log)"; exit 1
 fi
-S=${SECONDS_IN:-200}
+# 13.1 h there: two aircraft on their stands, one pushed back at 13:10, the other at 13:20 with A aboard
+S=${SECONDS_IN:-840}
+RIDE=${RIDE:-AFR974,AFR975}
 tc_server $((S + 400)) 120 "$OUT/airtraffic_server.log" --server --port $PORT "${WORLD[@]}" --airtrafficcheck server --serverstats
 tc_client $((S + 300)) "$OUT/airtraffic_A.log" --connect 127.0.0.1:$PORT --name AirA "${WORLD[@]}" --airtrafficcheck a --seconds $((S + 60)) ${RIDE:+--ride "$RIDE"} &
 A=$!

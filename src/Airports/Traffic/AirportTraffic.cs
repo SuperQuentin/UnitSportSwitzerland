@@ -47,6 +47,8 @@ public sealed partial class AirportTraffic
     public const double Tick = 0.25;
     /// <summary>What is worked through again to start in the middle of a day, minutes.</summary>
     private const double Before = 25;
+    /// <summary>An arrival with less than this to its blocks can no longer be put on the approach, min.</summary>
+    private const double Close = 6;
     /// <summary>Between two landings, s: enough for a departure when one waits.</summary>
     private const double Gap = 100, GapWithDeparture = 150;
     /// <summary>A landing is cleared from this far out, m, and goes round when it is not by this.</summary>
@@ -150,6 +152,10 @@ public sealed partial class AirportTraffic
                 var turn = f.Turn is { } t && f.Arrives ? Flights.Find(t, Now) : null;
                 Park(f, turn, stand);
             }
+        // too close to its stand then to be brought in from the approach (Look): there already
+        foreach (var f in Flights.Between(Now, Now.AddMinutes(Close)))
+            if (f is { Arrives: true, Cancelled: false, Stand: { } at } && f.Blocks >= Now && f.Blocks < Now.AddMinutes(Close) && !_seen.Contains(f.Id) && _stands.TryGetValue(at, out var close) && Free(close, null))
+                Park(f, f.Turn is { } next ? Flights.Find(next, Now) : null, close);
         bool quiet = Quiet;
         Quiet = true;
         while (Now < now) Move(0.5);
@@ -212,7 +218,7 @@ public sealed partial class AirportTraffic
             if (f.Cancelled || f.Stand == null || !_stands.ContainsKey(f.Stand)) continue;
             if (f.Arrives)
             {
-                if (f.Blocks < Now.AddMinutes(6) || !_seen.Add(f.Id)) continue;
+                if (f.Blocks < Now.AddMinutes(Close) || !_seen.Add(f.Id)) continue;
                 _due.Add(f);
             }
             else if (f.Blocks > Now.AddMinutes(-10) && !_seen.Contains(f.Id)) _leaving.Add(f);
