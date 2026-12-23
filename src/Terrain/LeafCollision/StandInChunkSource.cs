@@ -50,6 +50,7 @@ public sealed class StandInChunkSource(IChunkSource inner, Func<CubeKey, LeafSta
     public Task<RopewayInfoIndex?> LoadRopewayInfoAsync(CancellationToken ct = default) => Inner.LoadRopewayInfoAsync(ct);
     public Task<byte[]?> LoadPoisAsync(CancellationToken ct = default) => Inner.LoadPoisAsync(ct);
     public Task<AirportIndex?> LoadAirportsAsync(CancellationToken ct = default) => Inner.LoadAirportsAsync(ct);
+    public Task<IReadOnlyList<Format.Airports.AirportSite>> LoadAirportSitesAsync(CancellationToken ct = default) => Inner.LoadAirportSitesAsync(ct);
 
     public Task<AddressTile?> LoadAddressesAsync(TileId id, CancellationToken ct = default) =>
         LeafStandIn.IsStandIn(id) ? Task.FromResult<AddressTile?>(null) : Inner.LoadAddressesAsync(id, ct);

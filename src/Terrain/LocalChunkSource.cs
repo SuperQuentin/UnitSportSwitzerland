@@ -159,6 +159,10 @@ public sealed class LocalChunkSource : IChunkSource
         }
     }, ct);
 
+    /// <summary>The airports' networks (#2580), <c>airport_site_*.json</c>.</summary>
+    public Task<IReadOnlyList<Format.Airports.AirportSite>> LoadAirportSitesAsync(CancellationToken ct = default) =>
+        Task.Run(() => (IReadOnlyList<Format.Airports.AirportSite>)World.AirportSites.Read(_dir), ct);
+
     /// <summary><c>airports.json</c> (#422), or null; a file that does not parse is logged and skipped.</summary>
     public Task<AirportIndex?> LoadAirportsAsync(CancellationToken ct = default) => Task.Run(() =>
     {

@@ -10,6 +10,8 @@
 #                                      first served (#2280): see "Queue" below. A slot a parent process
 #                                      holds counts as held: the call returns at once and owns nothing
 #   guard_unlock                       release it (put it in your EXIT trap)
+#                                      While a person plays a video game (#2611) guard_lock and guard_run first
+#                                      wait for the gaming guard's room (docs/notes/general/gaming-guard.md)
 #   guard_status                       who holds the lock, since when, last heartbeat, then the queue in order
 #                                      (also `bash tools/lib/guard.sh status`)
 # Queue (#2280): a waiter drops a ticket, $GUARD_QUEUE_DIR/<20-digit ns time>-<pid> (its info; its mtime is the
@@ -363,6 +365,63 @@ _guard_take_slot() {
 _guard_self_pid() { if [ -n "${BASHPID:-}" ]; then echo "$BASHPID"; else sh -c 'echo $PPID'; fi; }
 _guard_my_pid=
 
+# Gaming guard (#2611, docs/notes/general/gaming-guard.md): the Windows service that shrinks the project's use of the
+# machine while a person plays writes what it allows to $GUARD_GAME_DIR/state. guard_game_into sets GUARD_GAME (the
+# game, empty for none, or when the service has been silent for 60 s), GUARD_GAME_ROOM, GUARD_GAME_LEVEL, GUARD_GAME_OWNER.
+GUARD_GAME_DIR=${GAMING_GUARD_DIR:-${USERPROFILE:-$HOME}/.unitsport-gaming-guard}
+guard_game_into() {
+  GUARD_GAME= GUARD_GAME_ROOM=1 GUARD_GAME_LEVEL= GUARD_GAME_OWNER=
+  [ -r "$GUARD_GAME_DIR/state" ] || return 0
+  local k v beat=0
+  while IFS='=' read -r k v; do
+    case $k in beat) beat=$v ;; game) GUARD_GAME=$v ;; room) GUARD_GAME_ROOM=$v ;; level) GUARD_GAME_LEVEL=$v ;; owner) GUARD_GAME_OWNER=$v ;; esac
+  done 2>/dev/null < "$GUARD_GAME_DIR/state"
+  [ -n "$GUARD_GAME" ] && [ $(( $(date +%s) - ${beat:-0} )) -gt 60 ] && GUARD_GAME=
+  return 0
+}
+# this checkout as the service names it: c:/users/.../unitsportswitzerland-123
+_guard_checkout_into() {
+  _guard_checkout=$(pwd -W 2>/dev/null || pwd)
+  while [ ! -f "$_guard_checkout/project.godot" ] && [[ $_guard_checkout == */*/* ]]; do _guard_checkout=${_guard_checkout%/*}; done
+  _guard_checkout=$(printf %s "$_guard_checkout" | tr '[:upper:]' '[:lower:]')
+}
+# _guard_game_wait lock|godot|tool: wait while a game runs and the service has no room for this (one worktree at a
+# time; a tool waits only when RAM is short). A Godot also claims its launch, so two waiters never start into the same
+# room. False after GUARD_GAME_WAIT (3600) s.
+_guard_game_wait() {
+  guard_game_into
+  [ -n "$GUARD_GAME" ] || return 0
+  local waited=0 max=${GUARD_GAME_WAIT:-3600} ok
+  _guard_checkout_into
+  while [ -n "$GUARD_GAME" ]; do
+    ok=0
+    case $1 in
+      tool) [ "$GUARD_GAME_LEVEL" = game ] && ok=1 ;;
+      *) [ -z "$GUARD_GAME_OWNER" ] || [ "$GUARD_GAME_OWNER" = "$_guard_checkout" ] && [ "$GUARD_GAME_ROOM" = 1 ] && ok=1
+         [ $ok = 1 ] && [ "$1" = godot ] && { mkdir "$GUARD_GAME_DIR/claim" 2>/dev/null || ok=0; } ;;
+    esac
+    [ $ok = 1 ] && return 0
+    if [ "$waited" -ge "$max" ]; then
+      echo "[guard] a person is playing $GUARD_GAME: still no room after ${waited}s, not started. Do work that starts nothing heavy, or run 'bash tools/gaming-guard/wait.sh' in the background: it ends when the game is over" >&2
+      return 1
+    fi
+    [ $(( waited % 300 )) -eq 0 ] && echo "[guard] a person is playing $GUARD_GAME: waiting for room (${GUARD_GAME_OWNER:-no run} going, level $GUARD_GAME_LEVEL)" >&2
+    sleep 2; waited=$(( waited + 2 ))
+    guard_game_into
+  done
+  return 0
+}
+# true when the service stopped a Godot of this checkout since $1 (epoch s)
+_guard_game_stopped() {
+  [ -n "$1" ] && [ -r "$GUARD_GAME_DIR/killed" ] || return 1
+  local t root why
+  _guard_checkout_into
+  while IFS='|' read -r t root why; do
+    [ "${t:-0}" -ge "$1" ] && [ "$root" = "$_guard_checkout" ] && { _guard_game_why=$why; return 0; }
+  done < <(tail -n 200 "$GUARD_GAME_DIR/killed" 2>/dev/null)
+  return 1
+}
+
 guard_lock() {
   local max=${1:-3600} hold=${2:-3600} waited=0 s what=${GUARD_WHAT:-$0 $*}
   if _guard_held_above; then
@@ -370,6 +429,7 @@ guard_lock() {
     echo "[guard] heavy-run slot $GUARD_SLOT is held by PID $(_guard_lock_pid), a parent of this one: running under it" >&2
     return 0
   fi
+  _guard_game_wait lock || return 1   # before the queue: a waiter for a game must not block the others behind it
   _guard_ticket_new "$what" "$hold"
   while :; do
     # our turn: the first free slot, slot 0 first (a lone run keeps today's lock and ports)
@@ -571,8 +631,13 @@ _guard_need_wait() {
 }
 
 guard_run() {
-  local timeout_s=$1 log=$2 pid wd code why
+  local timeout_s=$1 log=$2 pid wd code why a kind=tool since=
   shift 2
+  if [ -d "$GUARD_GAME_DIR" ]; then
+    for a; do [[ "${a##*/}" == *[Gg][Oo][Dd][Oo][Tt]* ]] && { kind=godot; break; }; done
+    _guard_game_wait $kind || return 75
+    since=$(date +%s)
+  fi
   _guard_auto_lock "$@" || return 1
   mkdir -p "$(dirname "$log")"
   : > "$log"
@@ -619,6 +684,11 @@ guard_run() {
   # its timeout, #2280); else it is still polling and goes
   if [ -s "$why" ]; then wait "$wd" 2>/dev/null; else kill "$wd" 2>/dev/null; wait "$wd" 2>/dev/null; fi
   [ -s "$why" ] && code=$(cat "$why")
+  if [ "$code" != 0 ] && [ "$code" != 137 ] && _guard_game_stopped "$since"; then
+    # not a verdict on the check: test.sh runs a RAM-floor stop again, alone, at the end
+    echo "[guard] stopped by the gaming guard, as at the RAM floor: $_guard_game_why" | tee -a "$log" >&2
+    code=137
+  fi
   rm -f "$why"
   _guard_note_peak "$log"
   return "$code"

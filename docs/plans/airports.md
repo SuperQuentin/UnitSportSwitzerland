@@ -120,7 +120,7 @@ replaced by a **generated shell with real glass and openings**, its rooms **in p
 distance (that is how it passes the 120 m clamp). Escalators, travelators, tall halls. Terminal furniture: desks, belts, security lanes, gates, carousels, booths. Server collision for bots.
 *Done when*: you walk from the kerb to a gate, and from a gate to the kerb, in the test world and at YXU, and see the apron through the glass.
 
-**3. The flights.** `FlightPlanBook` and its sources: `tools/FlightService` (NewsService's pattern) polls adsb.lol within its free limits,
+**3. The flights** (#2581, built: `docs/notes/world/airport-flights.md`; the live worker is not deployed). `FlightPlanBook` and its sources: `tools/FlightService` (NewsService's pattern) polls adsb.lol within its free limits,
 turns movements into flights and publishes a pack per airport; a recorded week per airport ships with the game; a rule-made schedule when
 an airport has neither. Inferred: scheduled times (rounded to 5 min from repeated days), gates by size and border side, desks, belts. The clock setting. ODbL attribution.
 *Done when*: `/flights` lists today's flights at YXU, GVA and ZRH, the same on every peer, offline included.
