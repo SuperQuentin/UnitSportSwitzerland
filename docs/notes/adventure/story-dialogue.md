@@ -79,13 +79,13 @@ RPCs: `RequestScene`, `RequestPick` (to the server), `SceneAt`, `ScenePicked` (t
 - **A party member in the attempt** sees the same lines, the options greyed ("Lea decides") and the answer given ("Lea: ..."), wherever in the
   mission they are; nothing is taken from them (they walk and drive on). Joining late, they get the beat the talk is at. A stranger gets no message.
 
-## Subtitles and voices for cutscenes (step 4)
+## Subtitles and voices for cutscenes (`story-cutscenes`)
 
 - `StoryDialogue.Instance.Caption(speaker, text)` shows one line with its voice, no keys, and **returns how long it takes** in seconds. The next
   call replaces it; `EndCaptions()` closes the panel. It never takes the player's input: skipping the cutscene is the cutscene player's.
   Each client calls it from its own cutscene clock. It does nothing while that player leads a talk.
 - The voice alone: a `StorySpeech` node, `Say(speaker, text)`, `Shown` (letters to show), `Finished`, `Finish()`, `Release()`.
-  It speaks from `StoryActors.NodeOf(speaker)`'s head and moves the jaw of `FigureOf(speaker)`; for `"you"` the host's body.
+  It speaks from `StoryActors.NodeOf(speaker)`'s head and moves the jaw of `FigureOf(speaker)`; for `"you"` the host's body, in a cutscene its figure on the stage (`StageYou`).
 - `StoryCue.Live` turns false when the story has left the step under you (failed, ended, refused): stop what you play. `cue.Retry()` asks for
   the step to be cued again.
 

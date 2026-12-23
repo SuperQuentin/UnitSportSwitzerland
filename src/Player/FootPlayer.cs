@@ -677,6 +677,18 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     /// <summary>The figure the body on screen was built from (a probe checks the owner's own body follows the Character menu).</summary>
     public int DrawnAppearance => _visualAppearance;
 
+    /// <summary>This player's look as a figure of its own (a story cutscene's, #2622): the clothes, the hat, the suit it wears now.</summary>
+    public Avatar.FigureLook StageLook
+    {
+        get
+        {
+            int rider = RiderIndex();
+            if (AppearanceBits != 0) Avatar.Appearance.Register(rider, AppearanceBits);
+            if (FursuitKey.Length != 0) Avatar.FursuitRegistry.Register(rider, FursuitKey);
+            return new(FigurePalette(rider), Hat: Hat);
+        }
+    }
+
     /// <summary>The figure's colours with what it wears: the jersey of whoever owns it, the clothes it has on.</summary>
     private Avatar.HumanPalette FigurePalette(int rider) => Avatar.HumanPalette.ForRider(rider) with { Outfit = new(OutfitBits) };
 
@@ -2025,7 +2037,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
 
         // someone in another building (or out while we are in) is not here: hidden, and their
         // last replicated position must not stand in a doorway as an invisible wall
-        bool here = !Stowed && Interiors.InteriorManager.Instance?.SameSpaceAsLocal(GetMultiplayerAuthority()) != false;
+        bool here = !Stowed && !OffStage && Interiors.InteriorManager.Instance?.SameSpaceAsLocal(GetMultiplayerAuthority()) != false;
         if (Visible != here)
         {
             Visible = here;
@@ -2080,6 +2092,18 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         UpdateLiftSeat();
         UpdateCoasterSeat();
         StepPhone((float)delta);
+    }
+
+    /// <summary>
+    /// The owner's body is held still, its node not processed (a story cutscene, #2622): each frame, what the others are sent. Fresh
+    /// states of a body that stands, where the last one before would have it run on the spot, and silence make it no longer solid.
+    /// </summary>
+    public void PublishStill()
+    {
+        NetVel = Vector3.Zero;
+        // the stride, the strokes and the climb take their pace from Anim.X; elsewhere it is something else (a seat's drop, an engine)
+        if (_ride == null && PoseKind is PoseStride or PoseSwim or PoseWallClimb) Anim = Anim with { X = 0f };
+        NetTime = Time.GetTicksUsec() / 1e6;
     }
 
     /// <summary>
@@ -3565,8 +3589,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     public void TakeDamage(float amount, long attacker, DamageCause cause)
     {
         if (amount <= 0 || _deadTimer > 0) return;
-        // creative mode (#1002): nothing hurts
-        if (_creative) return;
+        // creative mode (#1002): nothing hurts; nor in a story cutscene (#2622)
+        if (_creative || Spared) return;
         if (Downed)
         {
             HurtDowned(amount, attacker, cause);
@@ -3635,6 +3659,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     /// </summary>
     public void ShotHit(float damage, long attacker = 0)
     {
+        if (Spared) return;
         if (_ride is { IsVehicle: true })
         {
             VehicleHealth -= damage;
@@ -3651,6 +3676,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     /// </summary>
     public void BirdStrike(float damage, bool engineOut)
     {
+        if (Spared) return;
         Shaken?.Invoke(Mathf.Clamp(damage / 40f, 0.15f, 1f));
         bool stop = engineOut && _ride is { HasEngine: true } && EngineOn;
         ShotHit(damage);
@@ -3801,6 +3827,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     /// <summary>Every explosion anywhere: this player decides what it cost them.</summary>
     private void OnBlast(Vector3 at)
     {
+        if (Spared) return;   // an event: it reaches a body held still, too (#2622)
         float d = GlobalPosition.DistanceTo(at);
         if (d < Explosion.ShockRadius) Shaken?.Invoke(1f - d / Explosion.ShockRadius);
         if (d >= Explosion.DamageRadius) return;
