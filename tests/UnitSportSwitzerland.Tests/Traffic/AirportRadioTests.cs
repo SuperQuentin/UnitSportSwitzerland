@@ -1,0 +1,312 @@
+using System.Reflection;
+using UnitSport.Airports.Flights;
+using UnitSport.Airports.Radio;
+using UnitSport.Airports.Traffic;
+using UnitSport.Terrain.Fixture;
+using UnitSport.Terrain.Format.Airports;
+using Xunit;
+using Xunit.Abstractions;
+
+namespace UnitSportSwitzerland.Tests.Traffic;
+
+/// <summary>The radio of an airport (#2642): the words, the order on each frequency, and a player who asks for the runway.</summary>
+public class AirportRadioTests(ITestOutputHelper output)
+{
+    private static readonly List<Obstacle> Nothing = [];
+    private static readonly RadioStation Small = new("CYXU", "London", 8), Big = new("LSGG", "Geneva", 90);
+
+    private static (AirportTraffic Traffic, FlightPlanBook Book, SiteFacilities Site) Open(string icao, DateTime start)
+    {
+        var lib = new FlightLibrary(FlightLibrary.Recorded(Assembly.GetExecutingAssembly()));
+        var site = icao == "LSXX" ? FixtureAirport.Site(CoursePlace.Flat(2600000, 1200000))
+            : AirportSite.FromJson(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "fixtures", "airports", $"airport_site_{icao}.json")));
+        var fac = SiteFacilities.Of(site, lib.Airports.FirstOrDefault(a => a.Icao == site.Code))!;
+        lib.SetSite(fac.Airport, fac.Zone, fac.Facilities);
+        var book = lib.Book(fac.Airport.Icao, new FlightClock(FlightClockMode.Real, null, DateOnly.FromDateTime(start), []))!;
+        var t = new AirportTraffic(fac.Map, new BookSource(book)) { Usable = fac.Usable, Wind = _ => (220, 4) };
+        t.Reset(start);
+        return (t, book, fac);
+    }
+
+    private static DateTime At(int hour, int minute = 0) => new(2027, 7, 15, hour, minute, 0, DateTimeKind.Utc);
+    private static double Secs(DateTime t) => (t - DateTime.UnixEpoch).TotalSeconds;
+
+    /// <summary>Hours of an airport on its radio: what was decided, and what was said.</summary>
+    private static (List<TrafficEvent> Events, List<RadioCall> Calls, RadioDesk Desk, RadioStation Station) Listen(string icao, DateTime from, double minutes, double rate = 1)
+    {
+        var (t, book, site) = Open(icao, from);
+        var station = new RadioStation(site.Airport.Icao, site.Airport.City, site.Usable.Count);
+        var desk = new RadioDesk(station);
+        var (events, calls) = (new List<TrafficEvent>(), new List<RadioCall>());
+        for (var now = from; now < from.AddMinutes(minutes); now = now.AddSeconds(0.5))
+        {
+            t.Step(now, Nothing);
+            foreach (var e in t.Drain()) { events.Add(e); desk.Hear(e, (220, 4), c => RadioWords.Callsign(c, "")); }
+            while (desk.Next(now, rate) is { } c) calls.Add(c);
+        }
+        return (events, calls, desk, station);
+    }
+
+    [Theory]
+    [InlineData("LSXX", 10, 120, 1)]
+    [InlineData("CYXU", 12, 240, 1)]
+    [InlineData("LSXX", 10, 120, 8)]
+    public void One_call_at_a_time_and_no_queue_is_left(string icao, int hour, double minutes, double rate)
+    {
+        var (events, calls, desk, station) = Listen(icao, At(hour), minutes, rate);
+        output.WriteLine($"{icao}: {events.Count} decisions, {calls.Count} exchanges, {desk.Dropped} dropped, {desk.Waiting} waiting");
+        Assert.NotEmpty(calls);
+        foreach (var on in calls.GroupBy(c => c.Channel))
+        {
+            double end = 0, talk = 0;
+            foreach (var c in on)
+            {
+                Assert.True(c.Start >= end, $"{c.Kind} for {c.Callsign} cuts into the one before");
+                double takes = RadioWords.Times(c, RadioWords.Lines(c, station))[^1] * c.Rate;
+                Assert.True(takes < 40 * c.Rate, $"{c.Kind} takes {takes:F0} s: {string.Join(" / ", RadioWords.Lines(c, station).Select(l => l.Text))}");
+                (end, talk) = (c.Start + takes, talk + takes);
+            }
+            output.WriteLine($"  {on.Key} {station.Frequency(on.Key)}: {on.Count()} exchanges, {talk / (minutes * 60) * 100:F0} % of the time");
+        }
+        foreach (var one in calls.Where(c => c.Number != 0).GroupBy(c => c.Number))
+        {
+            double end = 0;
+            foreach (var c in one.OrderBy(c => c.Start))
+            {
+                Assert.True(c.Start >= end, $"{c.Callsign} is spoken to on two frequencies at once");
+                end = c.Start + RadioWords.Times(c, RadioWords.Lines(c, station))[^1] * c.Rate;
+            }
+        }
+        if (rate > 1) return;
+        // what an aircraft may not do without is said, and at its moment
+        foreach (var (kind, say, late) in new[] { (TrafficEventKind.ClearedToLand, RadioKind.Land, 25.0), (TrafficEventKind.ClearedForTakeOff, RadioKind.TakeOff, 25.0), (TrafficEventKind.GoAround, RadioKind.GoAround, 25.0) })
+        {
+            var due = events.Where(e => e.Kind == kind && e.At < At(hour).AddMinutes(minutes - 2)).ToList();
+            var delays = due.Select(e => calls.Where(c => c.Kind == say && c.Number == e.Aircraft && c.Start >= Secs(e.At)).Select(c => c.Start - Secs(e.At)).DefaultIfEmpty(999).Min()).ToList();
+            if (delays.Count == 0) continue;
+            output.WriteLine($"  {kind}: {due.Count}, said {delays.Average():F1} s after on average, {delays.Max():F1} at most");
+            Assert.True(delays.Count(d => d > late) <= due.Count / 50, $"{kind}: {delays.Count(d => d > late)} of {due.Count} said late or not at all");
+        }
+    }
+
+    [Fact]
+    public void A_busy_hour_drops_the_least_important_and_builds_no_queue()
+    {
+        // eighty movements an hour through one runway: more than one tower's microphone has room for with every courtesy
+        var station = Big;
+        var desk = new RadioDesk(station);
+        var events = new List<TrafficEvent>();
+        for (int i = 0; i < 80; i++)
+        {
+            double t0 = i * 45;
+            void Say(double at, TrafficEventKind k, string via = "", string other = "") => events.Add(new(At(9).AddSeconds(t0 + at), k, i + 1, $"f{i}", $"SWR{100 + i}", "22", $"{i % 40 + 1}", via, other));
+            if (i % 2 == 0)
+            {
+                Say(0, TrafficEventKind.Inbound); Say(240, TrafficEventKind.ClearedToLand); Say(330, TrafficEventKind.Vacated); Say(330, TrafficEventKind.TaxiIn, "C A3 B"); Say(480, TrafficEventKind.OnBlocks);
+                if (i % 10 == 0) Say(280, TrafficEventKind.GoAround, "traffic on the runway");
+            }
+            else
+            {
+                Say(0, TrafficEventKind.Clearance, "Porto"); Say(300, TrafficEventKind.Pushback); Say(400, TrafficEventKind.TaxiOut, "B A3 C", "A1"); Say(420, TrafficEventKind.GiveWay, other: "EZY12B"); Say(440, TrafficEventKind.Resume);
+                Say(600, TrafficEventKind.LineUp, other: "A1"); Say(650, TrafficEventKind.ClearedForTakeOff); Say(690, TrafficEventKind.Airborne);
+            }
+        }
+        events.Sort((a, b) => a.At.CompareTo(b.At));
+        var calls = new List<RadioCall>();
+        int most = 0, next = 0;
+        for (var now = At(9); now < At(10, 20); now = now.AddSeconds(0.5))
+        {
+            for (; next < events.Count && events[next].At <= now; next++) desk.Hear(events[next], (220, 4), c => RadioWords.Callsign(c, ""));
+            while (desk.Next(now, 1) is { } c) calls.Add(c);
+            most = Math.Max(most, desk.Waiting);
+        }
+        output.WriteLine($"{events.Count} decisions, {calls.Count} exchanges, {calls.Count(c => c.Short)} short, {desk.Dropped} dropped, {most} waiting at most");
+        foreach (var g in events.GroupBy(e => e.Kind)) output.WriteLine($"  {g.Key}: {g.Count()}");
+        foreach (var g in calls.GroupBy(c => c.Kind)) output.WriteLine($"  {g.Key}: {g.Count()} said");
+        Assert.Equal(0, desk.Waiting);
+        Assert.True(most < 14, $"{most} waiting");
+        Assert.Contains(calls, c => c.Short);
+        foreach (var (kind, say) in new[] { (TrafficEventKind.ClearedForTakeOff, RadioKind.TakeOff), (TrafficEventKind.GoAround, RadioKind.GoAround) })
+            Assert.All(events.Where(e => e.Kind == kind), e => Assert.Contains(calls, c => c.Kind == say && c.Number == e.Aircraft && c.Start - Secs(e.At) is > 0 and < 40));
+        var land = events.Where(e => e.Kind == TrafficEventKind.ClearedToLand).ToList();
+        Assert.True(land.Count(e => calls.Exists(c => c.Kind == RadioKind.Land && c.Number == e.Aircraft)) >= land.Count - 2);
+    }
+
+    [Fact]
+    public void A_flight_is_followed_from_the_approach_to_the_stand_and_out_again()
+    {
+        var (_, calls, _, station) = Listen("LSXX", At(10), 180);
+        foreach (var c in calls.Take(60))
+            foreach (var l in RadioWords.Lines(c, station)) output.WriteLine($"{DateTime.UnixEpoch.AddSeconds(c.Start):HH:mm:ss} {station.Frequency(c.Channel),-8} {(l.Pilot ? "  " : "")}{l.Text}");
+        RadioKind[] whole = [RadioKind.Arrival, RadioKind.Land, RadioKind.Vacate, RadioKind.TaxiIn, RadioKind.OnStand, RadioKind.Clearance, RadioKind.StartPush, RadioKind.Taxi, RadioKind.LineUp, RadioKind.TakeOff, RadioKind.Departure];
+        Assert.Contains(calls.GroupBy(c => c.Number), g => whole.All(k => g.Any(c => c.Kind == k)));
+    }
+
+    [Fact]
+    public void A_call_comes_out_of_the_wire_as_it_went_in()
+    {
+        var c = new RadioCall(RadioChannel.Tower, RadioKind.Land, 1.8e9 + 0.25, 8, 412, "Swiss 23K", true, "22", "B32", "C A3", "Zürich", "A1", 220, 8);
+        Assert.Equal(c, RadioCall.Read(c.Write()));
+        Assert.True(c.Write().Length < 80);
+        Assert.Null(RadioCall.Read([1, 2, 3]));
+        Assert.Null(RadioCall.Read([9, 0, 0, 0, 0, 0, 0, 0, 0, 0]));
+        Assert.Null(RadioCall.Read([]));
+    }
+
+    [Fact]
+    public void Every_kind_has_words_and_a_readback()
+    {
+        foreach (var station in new[] { Small, Big })
+            foreach (var kind in Enum.GetValues<RadioKind>())
+                foreach (bool brief in new[] { false, true })
+                {
+                    var c = new RadioCall(RadioChannel.Tower, kind, 0, 1, 7, "Speedbird 743", brief, "04/22", "14", "C A3", kind == RadioKind.Clearance ? "Porto" : "Easy 12B", "A1", 218, 8);
+                    var lines = RadioWords.Lines(c, station);
+                    Assert.Contains(lines, l => !l.Pilot);
+                    if (kind != RadioKind.RunwayChange) Assert.Contains(lines, l => l.Pilot);
+                    foreach (var l in lines)
+                    {
+                        Assert.EndsWith(".", l.Text);
+                        Assert.DoesNotContain("  ", l.Text);
+                        Assert.DoesNotContain(", ,", l.Text);
+                        Assert.DoesNotContain("04/22", l.Text);
+                        Assert.False(RadioWords.Spoken(l.Text).Any(char.IsAsciiDigit), RadioWords.Spoken(l.Text));
+                    }
+                    var times = RadioWords.Times(c, lines);
+                    Assert.Equal(0, RadioWords.LineAt(times, 0.1));
+                    Assert.Equal(lines.Length - 1, RadioWords.LineAt(times, times[^1] - 0.1));
+                    Assert.Equal(-1, RadioWords.LineAt(times, times[^1] + 0.1));
+                }
+    }
+
+    [Fact]
+    public void Figures_are_spoken_one_by_one()
+    {
+        Assert.Equal("Swiss two three Kilo, wind two two zero degrees eight knots, runway two two left, cleared to land.",
+            RadioWords.Spoken("Swiss 23K, wind 220 degrees 8 knots, runway 22L, cleared to land."));
+        Assert.Equal("Contact Tower one one eight decimal seven.", RadioWords.Spoken("Contact Tower 118.7."));
+        Assert.Equal("Hotel Bravo Kilo Lima Alfa, taxi via Charlie, Alfa three.", RadioWords.Spoken("HB-KLA, taxi via C, A3."));
+        Assert.Equal("Speedbird 743", RadioWords.Callsign("BAW743", "British Airways"));
+        Assert.Equal("Air Montenegro 12", RadioWords.Callsign("MNE12", "Air Montenegro"));
+    }
+
+    [Fact]
+    public void Frequencies_and_registrations_are_an_airports_own()
+    {
+        foreach (string code in new[] { "LSXX", "CYXU", "LSGG", "LSZH", "EGLL", "KJFK" })
+        {
+            var s = new RadioStation(code, "Somewhere", 90);
+            Assert.Equal(4, s.Channels.Select(s.Khz).Distinct().Count());
+            Assert.All(s.Channels, c => Assert.InRange(s.Khz(c), 118000, 136975));
+            Assert.Equal(RadioWords.Registration(code, "Lea"), RadioWords.Registration(code, "Lea"));
+        }
+        Assert.StartsWith("HB-", RadioWords.Registration("LSGG", "Lea"));
+        Assert.Equal(6, RadioWords.Registration("LSGG", "Lea").Length);
+        Assert.StartsWith("C-", RadioWords.Registration("CYXU", "Lea"));
+        Assert.Equal(3, Small.Channels.Count());
+        Assert.Equal(RadioChannel.Ground, Small.At(RadioChannel.Delivery));
+    }
+
+    /// <summary>The test airport so many seconds before one is over the threshold.</summary>
+    private static AirportTraffic BeforeALanding(double seconds, out DateTime at)
+    {
+        var (t, _, _) = Open("LSXX", At(10));
+        for (at = At(10); at < At(16); at = at.AddSeconds(0.5))
+        {
+            t.Step(at, Nothing);
+            t.Drain();
+            var now = at;
+            if (t.Aircraft.Any(a => a.Phase == TrafficPhase.Approach && (a.ThresholdAt - now).TotalSeconds < seconds)) return t;
+        }
+        throw new InvalidOperationException("nobody lands");
+    }
+
+    [Fact]
+    public void A_player_gets_the_runway_between_two_flights()
+    {
+        var t = BeforeALanding(80, out var at);
+        var end = t.Leaving.End;
+        var hold = t.Map.Site.Taxi.Nodes.Where(n => n.Kind == TaxiNodeKind.Hold).MinBy(n => n.At.DistanceTo(end.At))!.At;
+        var me = new Visitor(AirportTraffic.FirstVisitor, "HB-KLA", hold.X, hold.Y, 0, 0);
+        t.Ask(me, VisitorAsk.Start);
+        t.Ask(me, VisitorAsk.Taxi);
+        t.Ask(me, VisitorAsk.TakeOff);
+        var said = new List<TrafficEvent>();
+        DateTime? given = null;
+        double x = 0;
+        for (var now = at; now < at.AddMinutes(30); now = now.AddSeconds(0.5))
+        {
+            // off it goes once it may
+            if (given is { } g)
+            {
+                x = Math.Pow((now - g).TotalSeconds, 2);
+                var dir = SitePoint.Dir(end.Heading);
+                me = me with { X = end.At.X + dir.X * x, Y = end.At.Y + dir.Y * x, H = Math.Max(0, (x - 900) * 0.1), Speed = 40 };
+                // nobody else is on the runway or lands on them meanwhile
+                if (me.H < 60) Assert.DoesNotContain(t.Aircraft, a => a.Runway == t.Leaving.Runway && a.Phase is TrafficPhase.Rollout or TrafficPhase.TakeOff or TrafficPhase.LineUp && a.Runway == t.Leaving.Runway);
+            }
+            t.Visitors([me]);
+            t.Step(now, Nothing);
+            foreach (var e in t.Drain())
+                if (e.Aircraft == me.Number) { said.Add(e); if (e.Kind == TrafficEventKind.ClearedForTakeOff) given = now; }
+            if (said.Exists(e => e.Kind == TrafficEventKind.Airborne)) break;
+        }
+        foreach (var e in said) output.WriteLine(e.ToString());
+        Assert.Equal(TrafficEventKind.OwnStart, said[0].Kind);
+        Assert.Equal(TrafficEventKind.OwnTaxi, said[1].Kind);
+        Assert.NotNull(given);
+        // it waited for the landing, and not for ever
+        Assert.Equal(TrafficEventKind.OwnHold, said[2].Kind);
+        Assert.InRange((given.Value - at).TotalSeconds, 80, 600);
+        Assert.Contains(said, e => e.Kind == TrafficEventKind.Airborne);
+    }
+
+    [Fact]
+    public void A_player_lands_between_two_flights_and_the_runway_is_free_again()
+    {
+        var t = BeforeALanding(150, out var at);
+        var end = t.Landing.End;
+        var r = t.Map.Runways[t.Landing.Runway];
+        var dir = SitePoint.Dir(end.Heading);
+        double out_ = 9000;
+        var me = new Visitor(AirportTraffic.FirstVisitor + 1, "HB-KLB", 0, 0, 450, 60);
+        var said = new List<TrafficEvent>();
+        bool cleared = false, asked = false;
+        for (var now = at; now < at.AddMinutes(30); now = now.AddSeconds(0.5))
+        {
+            // holds 5 km out until it may land, then comes down, rolls out and turns off
+            if (out_ > 5000 || cleared) out_ -= out_ > 0 ? 30 : 10;
+            double beside = out_ < -1500 ? 60 : 0;
+            me = me with { X = end.Threshold.X - dir.X * out_ + dir.Y * beside, Y = end.Threshold.Y - dir.Y * out_ - dir.X * beside, H = Math.Max(0, out_ * 0.05), Speed = out_ > 0 ? 60 : 20 };
+            if (!asked) { t.Ask(me, VisitorAsk.Land); asked = true; }
+            t.Visitors([me]);
+            t.Step(now, Nothing);
+            if (cleared && out_ < 500 && beside == 0) Assert.DoesNotContain(t.Aircraft, a => a.Runway == t.Landing.Runway && a.Phase is TrafficPhase.Rollout or TrafficPhase.TakeOff or TrafficPhase.LineUp);
+            foreach (var e in t.Drain())
+                if (e.Aircraft == me.Number) { said.Add(e); cleared |= e.Kind == TrafficEventKind.ClearedToLand; }
+            if (said.Exists(e => e.Kind == TrafficEventKind.OwnPark)) break;
+        }
+        foreach (var e in said) output.WriteLine(e.ToString());
+        Assert.Equal(TrafficEventKind.OwnContinue, said[0].Kind);
+        Assert.True(cleared, "never cleared");
+        Assert.Contains(said, e => e.Kind == TrafficEventKind.Vacated);
+        Assert.Contains(said, e => e.Kind == TrafficEventKind.OwnPark);
+    }
+
+    [Fact]
+    public void One_who_does_not_leave_loses_the_runway()
+    {
+        var (t, _, _) = Open("LSXX", At(10));
+        var me = new Visitor(AirportTraffic.FirstVisitor, "HB-KLA", t.Leaving.End.At.X, t.Leaving.End.At.Y, 0, 0);
+        t.Ask(me, VisitorAsk.TakeOff);
+        var said = new List<TrafficEvent>();
+        for (var now = At(10); now < At(10, 25); now = now.AddSeconds(0.5))
+        {
+            t.Visitors([me]);
+            t.Step(now, Nothing);
+            said.AddRange(t.Drain().Where(e => e.Aircraft == me.Number));
+        }
+        Assert.Contains(said, e => e.Kind == TrafficEventKind.ClearedForTakeOff);
+        Assert.Contains(said, e => e.Kind == TrafficEventKind.OwnCancel);
+    }
+}

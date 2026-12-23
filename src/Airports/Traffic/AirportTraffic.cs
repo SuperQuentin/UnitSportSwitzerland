@@ -142,6 +142,7 @@ public sealed partial class AirportTraffic
         _debt = 0;
         foreach (var u in _use) u.Clear();
         Array.Clear(_lastOff);
+        _visitors.Clear();
         Now = now.AddMinutes(-Before);
         _look = _wind = default;
         if (Map.Runways.Count == 0) { Now = now; return; }
@@ -185,6 +186,7 @@ public sealed partial class AirportTraffic
         if (Now >= _wind) { _wind = Now.AddSeconds(60); Rethink(); }
         Inbound();
         Outbound();
+        Visit();
         // the first in the order first: the later ones see where it is now
         for (int i = 0; i < _movers.Count; i++) Roll(_movers[i], i, dt);
         for (int i = _all.Count - 1; i >= 0; i--)
@@ -369,6 +371,7 @@ public sealed partial class AirportTraffic
     {
         bool leaving = _all.Any(a => a.Leaving && a.Phase < TrafficPhase.TakeOff && Map.Tied(a.Runway, Landing.Runway) || a.Phase == TrafficPhase.Parked && a.Departure is { } d && Math.Abs((d.Runway - at).TotalMinutes) < 4);
         double gap = leaving ? GapWithDeparture : Gap;
+        if (!RoomForVisitors(at)) return false;
         foreach (var a in _all)
             if (a.Phase is TrafficPhase.Approach or TrafficPhase.GoAround)
             {
@@ -499,8 +502,14 @@ public sealed partial class AirportTraffic
         for (int i = 0; i < _all.Count; i++)
         {
             var a = _all[i];
-            if (first != null && a != first) continue;
-            if (a.Phase != TrafficPhase.Parked || a.Departure is not { } f || f.Blocks > Now || a.ReadyAt > Now) continue;
+            if (first != null && a != first) continue;   // (its clearance too: the ground is full)
+            if (a.Phase != TrafficPhase.Parked || a.Departure is not { } f) continue;
+            if (!a.HasClearance && f.Blocks < Now.AddMinutes(ClearanceBefore(f)))
+            {
+                a.HasClearance = true;
+                Say(TrafficEventKind.Clearance, a, Leaving.End.Designator, a.Stand.Id, via: f.Other.City);
+            }
+            if (f.Blocks > Now || a.ReadyAt > Now) continue;
             a.ReadyAt = Now.AddSeconds(2);   // asked again in a moment
             if (_movers.Count(m => m.Leaving) < 8 && Push(a)) continue;
             if (a.ToldToWait) continue;
@@ -698,7 +707,7 @@ public sealed partial class AirportTraffic
         {
             a.Phase = TrafficPhase.TaxiOut;
             Say(TrafficEventKind.Started, a);
-            Say(TrafficEventKind.TaxiOut, a, a.End!.Designator, via: string.Join(' ', rail.Via));
+            Say(TrafficEventKind.TaxiOut, a, a.End!.Designator, via: string.Join(' ', rail.Via), other: HoldName(a.Runway, rail));
         }
         else if (a.Phase is TrafficPhase.TaxiOut or TrafficPhase.HoldShort)
         {
@@ -712,7 +721,7 @@ public sealed partial class AirportTraffic
         {
             a.Phase = TrafficPhase.TaxiOut;
             Say(TrafficEventKind.Started, a);
-            Say(TrafficEventKind.TaxiOut, a, a.End!.Designator, via: string.Join(' ', rail.Via));
+            Say(TrafficEventKind.TaxiOut, a, a.End!.Designator, via: string.Join(' ', rail.Via), other: HoldName(a.Runway, rail));
         }
         if (a.Phase == TrafficPhase.LineUp && a.NextStop == rail.Stops.Count) a.Phase = TrafficPhase.TakeOff;
     }
@@ -727,6 +736,7 @@ public sealed partial class AirportTraffic
         a.WaitsFor = null;
         LeaveOrder(a);
         Say(TrafficEventKind.OnBlocks, a, stand: a.Stand.Id);
+        a.HasClearance = false;
         a.Departure = a.Arrival?.Turn is { } t && Flights.Find(t, Now) is { Cancelled: false } next ? next : null;
         if (a.Departure != null)
         {
@@ -775,7 +785,7 @@ public sealed partial class AirportTraffic
                 }
                 if (NextLanding(a.Runway, a.End) < Math.Max(lining, busy) + 62) return false;
                 _use[a.Runway].Add((a, Use.Leave));
-                Say(TrafficEventKind.LineUp, a, a.End!.Designator);
+                Say(TrafficEventKind.LineUp, a, a.End!.Designator, other: HoldName(a.Runway, rail));
                 return true;
             }
             default:
@@ -796,7 +806,7 @@ public sealed partial class AirportTraffic
         return (at.X - from.X) * Math.Sin(h) + (at.Y - from.Y) * Math.Cos(h);
     }
 
-    private bool NobodyOn(int runway, TrafficAircraft but, bool crossing)
+    private bool NobodyOn(int runway, TrafficAircraft? but, bool crossing)
     {
         for (int r = 0; r < _use.Length; r++)
         {
@@ -808,6 +818,7 @@ public sealed partial class AirportTraffic
 
     private bool Done(TrafficAircraft a, Use use, int runway) => use switch
     {
+        _ when a.Visits => false,   // a player's: Visit() ends it
         Use.Land => a.Rail == null || a.S >= a.Rail.Vacated,
         Use.Leave => a.Phase == TrafficPhase.Climb || a.Rail == null,
         _ => a.Rail == null || !a.Rail.Stops.Any(s => s.Kind == StopKind.Cross && s.Runway == runway && a.S > s.S - 60 && a.S < s.Clear),
@@ -895,13 +906,15 @@ public sealed partial class AirportTraffic
     }
 
     /// <summary>Someone on a runway, or flying low over it or its approach.</summary>
-    private bool RunwayObstructed(int runway, RunwayEnd end)
+    private bool RunwayObstructed(int runway, RunwayEnd end, SitePoint? but = null)
     {
         if (_obstacles.Count == 0) return false;
         var r = Map.Runways[runway];
         var far = AirfieldMap.Other(r, end);
         foreach (var o in _obstacles)
         {
+            // a player who asks for the runway is not in their own way
+            if (but is { } self && self.DistanceTo(new(o.X, o.Y)) < 30) continue;
             var (along, side) = AirfieldMap.On(end, far, new(o.X, o.Y));
             if (o.Height > 5 ? o.Height < 180 && along > -2500 && along < r.Length + 1500 && Math.Abs(side) < 250
                 : along > -150 && along < r.Length + 60 && Math.Abs(side) < r.Width / 2 + 12) return true;

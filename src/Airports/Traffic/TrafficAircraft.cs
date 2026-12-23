@@ -50,10 +50,13 @@ public sealed class TrafficAircraft
     public TrafficAircraft? WaitsFor { get; internal set; }
     public bool Obstructed { get; internal set; }
 
+    /// <summary>Stands for a player who has the runway (<c>AirportTraffic.Ask</c>): on no rail, never drawn.</summary>
+    internal bool Visits { get; init; }
+
     internal int NextStop, Rounds;
     /// <summary>Why it was not cleared to land the last time it asked: what a go-around is told.</summary>
     internal string Refused = "";
-    internal bool Cleared, ToldToWait, TaxiGiven;
+    internal bool Cleared, ToldToWait, TaxiGiven, HasClearance;
     internal double Stopped, Blocked, Pace = 1;
     internal DateTime ReadyAt, Since;
     internal readonly HashSet<int> LetPast = [];

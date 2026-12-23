@@ -1,0 +1,205 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using UnitSport.Airports.Flights;
+using UnitSport.Terrain.Format.Airports;
+
+namespace UnitSport.Airports.Traffic;
+
+// Plain C# (linked into the unit tests).
+
+/// <summary>What a player who flies may ask the controller for.</summary>
+public enum VisitorAsk : byte { Start, Taxi, TakeOff, Land }
+
+/// <summary>A player's aircraft near the airport, in site metres; <paramref name="H"/> above the ground. <paramref name="Number"/>: 60001 and up.</summary>
+public readonly record struct Visitor(int Number, string Callsign, double X, double Y, double H, double Speed);
+
+/// <summary>
+/// The players who fly there themselves (#2642): they are on no rail and may do as they like, as before. Who asks is answered, and given
+/// the runway between two flights: it is then held for them as for any other, until they have used it or let it go.
+/// </summary>
+public sealed partial class AirportTraffic
+{
+    public const int FirstVisitor = 60001;
+    /// <summary>A take-off not begun by then, a landing not made by then: the runway is needed, s.</summary>
+    private const double UseIt = 150, LandIt = 420;
+    /// <summary>Waiting longer than this, new arrivals leave them room, s.</summary>
+    private const double Patient = 90;
+
+    private sealed class Asked
+    {
+        public required int Number;
+        public Visitor Now;
+        public VisitorAsk? Wants;
+        public DateTime Since, Seen;
+        public bool Told, Lifted, Down;
+        public int Runway = -1;
+        public RunwayEnd? End;
+        /// <summary>Holds the runway for them.</summary>
+        public TrafficAircraft? Holds;
+        public Use Use;
+    }
+
+    private readonly List<Asked> _visitors = [];
+    private static readonly AirFrame VisitorFrame = AirFrame.For(AircraftKind.Of("A320"));
+
+    /// <summary>Where the players' aircraft are now; one that is not among them for a while has gone.</summary>
+    public void Visitors(IReadOnlyList<Visitor> here)
+    {
+        foreach (var v in here)
+            if (_visitors.Find(a => a.Number == v.Number) is { } a) { a.Now = v; a.Seen = Now; }
+    }
+
+    /// <summary>A player asks; the answer is among what is said, at once or when the runway is theirs.</summary>
+    public void Ask(in Visitor who, VisitorAsk what)
+    {
+        if (Map.Runways.Count == 0) return;
+        int number = who.Number;
+        var a = _visitors.Find(v => v.Number == number);
+        if (a == null) _visitors.Add(a = new Asked { Number = number });
+        (a.Now, a.Seen) = (who, Now);
+        switch (what)
+        {
+            case VisitorAsk.Start: Tell(a, TrafficEventKind.OwnStart, Leaving.End); break;
+            case VisitorAsk.Taxi: Tell(a, TrafficEventKind.OwnTaxi, Leaving.End, other: HoldNear(Leaving.Runway, Leaving.End)); break;
+            default:
+                if (a.Holds != null || a.Wants == what) break;
+                (a.Wants, a.Since, a.Told) = (what, Now, false);
+                break;
+        }
+    }
+
+    private void Tell(Asked a, TrafficEventKind kind, RunwayEnd end, string via = "", string other = "")
+    {
+        if (!Quiet) _events.Add(new TrafficEvent(Now, kind, a.Number, "", a.Now.Callsign, end.Designator, "", via, other));
+    }
+
+    /// <summary>Seconds until one who wants to land is over the threshold, flying straight there.</summary>
+    private static double Eta(Asked a, RunwayEnd end) => new SitePoint(a.Now.X, a.Now.Y).DistanceTo(end.Threshold) / Math.Max(a.Now.Speed, 25);
+
+    private void Visit()
+    {
+        for (int i = _visitors.Count - 1; i >= 0; i--)
+        {
+            var a = _visitors[i];
+            if ((Now - a.Seen).TotalSeconds > 15) { Release(a); _visitors.RemoveAt(i); continue; }
+            if (a.Holds != null) { Watch(a); continue; }
+            if (a.Wants is not { } want) { if ((Now - a.Since).TotalMinutes > 30) _visitors.RemoveAt(i); continue; }
+            if (want == VisitorAsk.TakeOff) MayLeave(a); else MayLand(a);
+        }
+    }
+
+    private void Give(Asked a, int runway, RunwayEnd end, Use use)
+    {
+        a.Holds = new TrafficAircraft { Number = a.Number, Kind = AircraftKind.Of("A320"), Frame = VisitorFrame, Visits = true, Phase = TrafficPhase.HoldShort, Runway = runway, End = end };
+        (a.Runway, a.End, a.Use, a.Wants, a.Since, a.Lifted, a.Down) = (runway, end, use, null, Now, false, false);
+        _use[runway].Add((a.Holds, use));
+        Tell(a, use == Use.Leave ? TrafficEventKind.ClearedForTakeOff : TrafficEventKind.ClearedToLand, end);
+    }
+
+    private void Release(Asked a)
+    {
+        if (a.Holds is not { } holds) return;
+        foreach (var u in _use) u.RemoveAll(x => x.Who == holds);
+        for (int r = 0; r < _lastOff.Length; r++) if (Map.Tied(a.Runway, r)) _lastOff[r] = Now;
+        (a.Holds, a.Since) = (null, Now);
+    }
+
+    private void MayLeave(Asked a)
+    {
+        var (runway, end) = Leaving;
+        string why = !NobodyOn(runway, null, crossing: false) ? "traffic on the runway"
+            : NextLanding(runway, end) < 90 ? "traffic on the approach"
+            : (Now - _lastOff[runway]).TotalSeconds < 50 ? "traffic departing"
+            : RunwayObstructed(runway, end, new SitePoint(a.Now.X, a.Now.Y)) ? "runway obstructed" : "";
+        if (why.Length == 0) { Give(a, runway, end, Use.Leave); return; }
+        if (a.Told) return;
+        a.Told = true;
+        Tell(a, TrafficEventKind.OwnHold, end, why);
+    }
+
+    private void MayLand(Asked a)
+    {
+        var (runway, end) = Landing;
+        double eta = Eta(a, end);
+        int before = 0;
+        bool close = false;
+        foreach (var o in _all)
+            if (o.Phase is TrafficPhase.Approach or TrafficPhase.GoAround && Map.Tied(o.Runway, runway))
+            {
+                double t = (o.ThresholdAt - Now).TotalSeconds;
+                if (t < eta) before++;
+                if (Math.Abs(t - eta) < 80) close = true;
+            }
+        if (eta < 200 && !close && NobodyOn(runway, null, crossing: false) && !RunwayObstructed(runway, end, new SitePoint(a.Now.X, a.Now.Y))) { Give(a, runway, end, Use.Land); return; }
+        if (a.Told) return;
+        a.Told = true;
+        Tell(a, TrafficEventKind.OwnContinue, end, $"number {before + 1}");
+    }
+
+    /// <summary>One who has the runway: whether they have used it.</summary>
+    private void Watch(Asked a)
+    {
+        var end = a.End!;
+        var r = Map.Runways[a.Runway];
+        var (along, side) = AirfieldMap.On(end, AirfieldMap.Other(r, end), new(a.Now.X, a.Now.Y));
+        double held = (Now - a.Since).TotalSeconds;
+        if (a.Use == Use.Leave)
+        {
+            a.Lifted |= a.Now.H > 15;
+            if (a.Lifted && (a.Now.H > 60 || along > r.Length)) { Release(a); Tell(a, TrafficEventKind.Airborne, end); }
+            else if (held > UseIt && a.Now.Speed < 15) { Release(a); Tell(a, TrafficEventKind.OwnCancel, end, "time expired"); }
+            else if (held > LandIt) Release(a);
+            return;
+        }
+        a.Down |= a.Now.H < 3 && Math.Abs(side) < r.Width / 2 + 10 && along > -100 && along < r.Length + 100;
+        if (a.Down && a.Now.H < 3 && (Math.Abs(side) > r.Width / 2 + 15 || along < -60 || along > r.Length + 60))
+        {
+            Release(a);
+            Tell(a, TrafficEventKind.Vacated, end);
+            Tell(a, TrafficEventKind.OwnPark, end);
+        }
+        else if (a.Down && a.Now.H > 60) { Release(a); Tell(a, TrafficEventKind.Airborne, end); }
+        else if (held > LandIt) { Release(a); Tell(a, TrafficEventKind.OwnCancel, end, "time expired"); }
+    }
+
+    /// <summary>Whether an arrival over the threshold at a moment leaves a player their landing, or a long wait its end.</summary>
+    private bool RoomForVisitors(DateTime at)
+    {
+        foreach (var a in _visitors)
+        {
+            if (a.Holds != null && a.Use == Use.Land && a.End is { } end && !a.Down && Math.Abs((at - Now).TotalSeconds - Eta(a, end)) < GapWithDeparture) return false;
+            if (a.Wants != null && (Now - a.Since).TotalSeconds > Patient) return false;
+        }
+        return true;
+    }
+
+    // ---- names --------------------------------------------------------------------------------------
+
+    /// <summary>Minutes before it leaves that a departure asks for its clearance: not all at the same moment.</summary>
+    private static double ClearanceBefore(Flight f) => 6 + FlightRules.Hash(f.Id) % 50 / 10.0;
+
+    /// <summary>The holding point a rail comes to its runway by: its own name, else the taxiway's.</summary>
+    private string HoldName(int runway, Rail rail)
+    {
+        var stop = rail.Stops.FirstOrDefault(s => s.Kind == StopKind.EnterRunway);
+        if (stop == null) return "";
+        var p = rail.At(stop.S);
+        return HoldAt(runway, new(p.X, p.Y), 90) ?? (rail.Via.Count > 0 ? rail.Via[^1] : "");
+    }
+
+    private string? HoldAt(int runway, SitePoint at, double within)
+    {
+        string? name = null;
+        foreach (var n in Map.Site.Taxi.Nodes)
+        {
+            if (n.Kind != TaxiNodeKind.Hold || n.Runway != Map.Runways[runway].Id || string.IsNullOrEmpty(n.Ref)) continue;
+            double d = n.At.DistanceTo(at);
+            if (d < within) (name, within) = (n.Ref, d);
+        }
+        return name;
+    }
+
+    /// <summary>The named holding point nearest a runway's end, for one who comes from anywhere.</summary>
+    private string HoldNear(int runway, RunwayEnd end) => HoldAt(runway, end.At, double.PositiveInfinity) ?? "";
+}
