@@ -1,3 +1,4 @@
+using System;
 using Godot;
 
 namespace UnitSport.World;
@@ -90,6 +91,7 @@ public partial class Traffic
         ref float target, ref float wantPull, ref float maxPull)
     {
         bool passing = false, held = false;
+        Vector3 passed = default;
         if (_crossersOnLane > 0)
         {
             float half = edge.Width * 0.5f, mine = keep + car.Pull;
@@ -124,6 +126,7 @@ public partial class Traffic
                     // not over yet and close: a crawl while it moves over (a car moves sideways only while it rolls)
                     bool over = onRight ? mine <= centre + 0.1f : mine >= centre - 0.1f;
                     if (!over && along > 0f && along < 10f) target = Mathf.Min(target, 1.2f);
+                    if (!passing) passed = c.Pos;
                     passing = true;
                 }
                 else if (along > 0f)
@@ -133,7 +136,11 @@ public partial class Traffic
                 }
             }
         }
-        if (passing && !car.LanePassing) LaneWalkPasses++;
+        if (passing && !car.LanePassing)
+        {
+            LaneWalkPasses++;
+            if (WalkerLog) LogLanePass(car, dir, passed);
+        }
         car.LanePassing = passing;
         if (held && car.Speed < 0.5f)
         {
@@ -142,6 +149,22 @@ public partial class Traffic
             LaneWalkLongestWait = Mathf.Max(LaneWalkLongestWait, car.LaneWait);
         }
         else car.LaneWait = 0f;
+    }
+
+    private double _lanePassLogAt = double.NegativeInfinity;
+
+    /// <summary>
+    /// <c>--walkerlog</c>: a car starting to pass a lane walker, at most every 2 s, in the world's frame (a picture of it is
+    /// taken from these through <c>--shot-queue</c>): the walker's and the car's positions and the car's heading.
+    /// </summary>
+    private void LogLanePass(Vehicle car, Vector3 dir, Vector3 walker)
+    {
+        if (_now - _lanePassLogAt < 2.0) return;
+        _lanePassLogAt = _now;
+        var w = ToGlobal(walker);
+        var c = ToGlobal(car.Head);
+        float yaw = Mathf.RadToDeg(Mathf.Atan2(-dir.X, -dir.Z));
+        GD.Print(FormattableString.Invariant($"[walkers] lane pass at {_now:0.0} s: walker {w.X:0.0},{w.Y:0.0},{w.Z:0.0}; car {c.X:0.0},{c.Y:0.0},{c.Z:0.0} heading {yaw:0}"));
     }
 
     /// <summary>A car coming the other way on this carriageway within <see cref="NarrowPass.Look"/> m ahead.</summary>
