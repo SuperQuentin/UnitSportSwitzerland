@@ -1,0 +1,70 @@
+using Godot;
+using UnitSport.Airports.Terminal;
+
+namespace UnitSport.Airports.Info;
+
+/// <summary>
+/// Somebody who does not know the terminal and has only its signs (#2608): sees what looks their way within reading
+/// distance, on the side the last arrow sent them to, walks there, reads the next arrow. The check that the signs lead.
+/// </summary>
+public static class WayReader
+{
+    /// <summary>Cosines: how far off straight on a sign is still read, and how far off an arrow people look.</summary>
+    public const float Aside = 0.35f, Cone = 0.5f;
+
+    /// <summary>Whether a side is read from a point. A staircase or a door is known for what it is from close by, even from beside it.</summary>
+    public static bool Faces(Vector2 sign, Vector2 faces, Vector2 at, bool thing) => WayPlan.Dir(at - sign).Dot(faces) >= (thing && at.DistanceTo(sign) < 8 ? -0.2f : Aside);
+
+    /// <summary>The next sign that names a target: the nearest in sight, none of those already read.</summary>
+    public static WaySign? Next(WayPlan plan, WaySign? from, int level, Vector2 at, int target, HashSet<int>? read)
+    {
+        WaySign? best = null;
+        float bestD = WayPlan.Read;
+        WayArrow? arrow = from != null && from.Link < 0 ? from.Names[target] : null;
+        foreach (var s in plan.Signs)
+        {
+            if (s.Level != level || s == from || !s.Says(target) || (read?.Contains(s.Id) ?? false)) continue;
+            float d = s.At.DistanceTo(at);
+            if (d >= bestD || d > 1 && !Faces(s.At, s.Faces, at, s.Link >= 0)) continue;
+            if (d > 1 && !WayPlan.InCone(arrow == null ? null : from, arrow, at, s.At) || !plan.Walk.Sees(level, at, s.At)) continue;
+            (best, bestD) = (s, d);
+        }
+        return best;
+    }
+
+    /// <summary>One walk: whether the place was found, the metres walked, the signs read in order, and where it was lost.</summary>
+    public sealed record Trip(bool Found, float Metres, List<int> Signs, string Why);
+
+    public static Trip Find(WayPlan plan, int level, Vector2 at, int target)
+    {
+        var t = plan.Targets[target];
+        var read = new HashSet<int>();
+        var list = new List<int>();
+        WaySign? last = null;
+        float metres = 0;
+        for (int step = 0; step < 200; step++)
+        {
+            WayArrow? arrow = last?.Names[target];
+            if (plan.SeesMark(last, arrow, level, at, t))
+            {
+                float to = t.Marks.Where(m => m.Level == level).Min(m => plan.Walk.Between(level, at, m.At, 3 * WayPlan.Read));
+                return new Trip(float.IsFinite(to), metres + to, list, float.IsFinite(to) ? "" : $"sees it from {at} but cannot walk there");
+            }
+            if (Next(plan, last, level, at, target, read) is not { } s) return new Trip(false, metres, list, $"lost at {at} on level {level} after sign {last?.Id ?? -1} ({arrow})");
+            float d = plan.Walk.Between(level, at, s.At, 3 * WayPlan.Read);
+            if (!float.IsFinite(d)) return new Trip(false, metres, list, $"cannot walk from {at} to sign {s.Id} at {s.At} on level {level}");
+            metres += d;
+            read.Add(s.Id);
+            list.Add(s.Id);
+            if (s.Link >= 0)
+            {
+                var l = plan.Plan.Links[s.Link];
+                (level, at) = s.Up ? (l.UpperLevel, l.Upper) : (l.LowerLevel, l.Lower);
+                metres += l.Run;
+                last = null;
+            }
+            else (at, last) = (s.At, s);
+        }
+        return new Trip(false, metres, list, "walks in circles");
+    }
+}
