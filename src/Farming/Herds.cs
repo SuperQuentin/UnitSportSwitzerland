@@ -4,6 +4,7 @@ using UnitSport.Net;
 using UnitSport.Player;
 using UnitSport.Terrain;
 using UnitSport.Terrain.Format;
+using UnitSport.Terrain.Format.Airports;
 
 namespace UnitSport.Farming;
 
@@ -113,6 +114,38 @@ public partial class Herds : Node3D, IOriginContainer
         if (FarmField.Instance is { } farm)
             foreach (var tile in farm.LoadedData) OnTileReady(tile);
         if (!_dedicated) ReadyDraw();
+        LoadAirfields();
+    }
+
+    // ---- no herd inside an aerodrome's fence (#2607) ---------------------------------------------
+
+    private List<(AirportSite Site, EnuFrame Frame)> _airfields = [];
+
+    private async void LoadAirfields()
+    {
+        var source = _terrain?.Content;
+        var sites = await Task.Run(() => World.AirportSites.LoadAsync(source));
+        if (!IsInstanceValid(this) || !IsInsideTree()) return;
+        _airfields = sites.Where(s => s.Boundary.Outer.Count > 2).Select(s => (s, s.Frame())).ToList();
+        if (_airfields.Count == 0) return;
+        // the herds that were there before the networks came
+        foreach (var list in _byTile.Values)
+            for (int i = list.Count - 1; i >= 0; i--)
+                if (OnAirfield(list[i].Plan)) { Remove(list[i]); list.RemoveAt(i); }
+    }
+
+    /// <summary>A herd on an airport's own ground. Staged ones are the director's; the others keep their numbers, which name the cows on the wire.</summary>
+    private bool OnAirfield(Herd plan)
+    {
+        if (_airfields.Count == 0 || plan.Staged) return false;
+        var at = GlobalPos.OfTileEn(plan.Tile, plan.E, plan.N, 0).ToEcef();
+        foreach (var (site, frame) in _airfields)
+        {
+            var (x, y, z) = frame.ToLocal(at);
+            // the other side of the world is no neighbour: its flat place would be anywhere
+            if (Math.Abs(y) < 5000 && SiteGeometry.Contains(site.Boundary, new SitePoint(x, -z))) return true;
+        }
+        return false;
     }
 
     // ---- who decides -----------------------------------------------------------------------------
@@ -136,7 +169,8 @@ public partial class Herds : Node3D, IOriginContainer
     {
         if (_byTile.ContainsKey(tile.Id)) return;
         var list = new List<Live>();
-        foreach (var plan in HerdPlan.For(tile)) list.Add(Add(plan));
+        foreach (var plan in HerdPlan.For(tile))
+            if (!OnAirfield(plan)) list.Add(Add(plan));
         _byTile[tile.Id] = list;
     }
 
@@ -173,7 +207,8 @@ public partial class Herds : Node3D, IOriginContainer
         {
             if (!_landPending.Remove(done.Id) || _byTile.ContainsKey(done.Id)) continue;
             var list = new List<Live>();
-            foreach (var plan in done.Herds) list.Add(Add(plan));
+            foreach (var plan in done.Herds)
+                if (!OnAirfield(plan)) list.Add(Add(plan));
             _byTile[done.Id] = list;
             if (done.Herds.Count > 0) GD.Print($"[herds] {done.Id}: {done.Herds.Count} herd(s) on open land (no farm layer)");
         }

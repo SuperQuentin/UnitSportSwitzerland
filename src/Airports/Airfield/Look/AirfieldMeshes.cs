@@ -75,7 +75,8 @@ public sealed class AirfieldMeshes
         {
             bool fine = line.Part is not (PaintPart.ThresholdStripe or PaintPart.ThresholdBar or PaintPart.Designator or PaintPart.CentreLine or PaintPart.SideStripe
                 or PaintPart.AimingPoint or PaintPart.Touchdown or PaintPart.DisplacedArrow);
-            Lay(sheets, ground, line.Points, line.Width, line.Colour, fine);
+            Lay(sheets, ground, line.Points, line.Width, line.Colour, fine,
+                far: line.Part is PaintPart.ThresholdStripe or PaintPart.ThresholdBar or PaintPart.Designator or PaintPart.DisplacedArrow);
         }
         foreach (var w in Plan.Windsocks.Where(w => w.Circle))   // the ring a windsock stands in, 15 m across
             Lay(sheets, ground, Enumerable.Range(0, 25).Select(i => w.At + SitePoint.Dir(i * 15) * 6.9).ToArray(), 1.2, PaintColour.White, fine: true);
@@ -86,7 +87,7 @@ public sealed class AirfieldMeshes
         }
     }
 
-    private static void Lay(Dictionary<(int, int, bool), Sheet> sheets, AirfieldSurvey ground, SitePoint[] points, double width, PaintColour paint, bool fine)
+    private static void Lay(Dictionary<(int, int, bool), Sheet> sheets, AirfieldSurvey ground, SitePoint[] points, double width, PaintColour paint, bool fine, bool far = false)
     {
         var colour = paint switch { PaintColour.White => White, PaintColour.Yellow => Yellow, _ => Red };
         var side = new SitePoint[points.Length];
@@ -144,8 +145,10 @@ public sealed class AirfieldMeshes
                 int v = s.V.Count;
                 s.V.AddRange([pa, pb, pc, pd]);
                 for (int k = 0; k < 4; k++) { s.C.Add(colour); s.Uv2.Add(new(6, 0)); }
-                s.Uv.Add(new((float)from, (float)l)); s.Uv.Add(new((float)from, (float)r));
-                s.Uv.Add(new((float)(from + len), (float)l)); s.Uv.Add(new((float)(from + len), (float)r));
+                // the road shader dissolves a line once it is thin on the screen, by how fast v runs; what is read from an approach keeps a level v and stays
+                float v0 = far ? 0 : (float)l, v1 = far ? 0 : (float)r;
+                s.Uv.Add(new((float)from, v0)); s.Uv.Add(new((float)from, v1));
+                s.Uv.Add(new((float)(from + len), v0)); s.Uv.Add(new((float)(from + len), v1));
                 s.I.AddRange([v, v + 2, v + 3, v, v + 3, v + 1]);   // left to right, forward: seen from above
             }
         }

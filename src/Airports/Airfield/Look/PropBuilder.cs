@@ -65,7 +65,7 @@ public sealed class PropBuilder
             var a = foot + new Vector3((float)-x0, (float)y0, 0);
             var b = foot + new Vector3((float)-x1, (float)y1, 0);
             var side = (b - a).Normalized().Cross(Vector3.Back) * (float)(w / 2);
-            Quad(a - side, a + side, b + side, b - side, colour);
+            Quad(a + side, a - side, b - side, b + side, colour);
         }
     }
 
