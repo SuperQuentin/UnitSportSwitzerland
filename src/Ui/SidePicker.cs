@@ -1,10 +1,33 @@
 using Godot;
 using UnitSport.Core;
+using UnitSport.Player;
 
 namespace UnitSport.Ui;
 
 /// <summary>One line of a <see cref="SidePicker"/>: its name, a short detail at the right edge, and what the line under the list says while it is picked.</summary>
 public readonly record struct PickRow(string Name, string Detail = "", string Note = "");
+
+/// <summary>
+/// Takes the held item's Use from the player while a list or a small game wants it (<see cref="FootPlayer.GameBusy"/>), and gives it back once Use is let go,
+/// so the last press of the game does not use the item too. The item stays in the hand. Step it every frame.
+/// </summary>
+public sealed class HandsTaken
+{
+    private FootPlayer? _body;
+
+    public void Step(FootPlayer? me, bool wanted)
+    {
+        if (_body != null && (!GodotObject.IsInstanceValid(_body) || _body != me)) Give();
+        if (wanted && _body == null && me != null && GodotObject.IsInstanceValid(me)) (_body = me).GameBusy = true;
+        else if (!wanted && _body != null && !PlayerInput.Held(PlayerInput.UseItem) && PlayerInput.Strength(PlayerInput.TriggerRight) < 0.5f) Give();
+    }
+
+    private void Give()
+    {
+        if (GodotObject.IsInstanceValid(_body)) _body!.GameBusy = false;
+        _body = null;
+    }
+}
 
 /// <summary>
 /// A short list at the right edge of the view, picked while standing in the world with the pointer captured (#2342: the bar's drinks, the DJ's songs).
@@ -68,6 +91,7 @@ public partial class SidePicker : MarginContainer
         GrowHorizontal = GrowDirection.Begin;
         GrowVertical = GrowDirection.Both;
         AddThemeConstantOverride("margin_right", 24);
+        AddThemeConstantOverride("margin_bottom", 90);   // off the key hints and the held item in the corner
     }
 
     public override void _Ready()
@@ -141,6 +165,14 @@ public partial class SidePicker : MarginContainer
         Says(says);
         Draw();
         Hints();
+    }
+
+    /// <summary>The same rows told anew (a song came on, another is waiting): the pick stays.</summary>
+    public void Refresh(IReadOnlyList<PickRow> rows)
+    {
+        _list = rows;
+        Selected = Math.Clamp(Selected, 0, Math.Max(0, rows.Count - 1));
+        if (IsOpen) Draw();
     }
 
     /// <summary>The line of whoever serves here, under the title.</summary>

@@ -2068,6 +2068,7 @@ The London leaves rebuilt with #2242 (`--cube-roads --cube-osm ...`, then `--cub
 - [ ] Sitting at a dining table in a meal window gives the meal (the stamina buff); on Halloween the dinner is pumpkin soup and pumpkins and cobwebs show in the lounges and hall.
 - [ ] The bar at the real hotel in a bar window (Friday 22:30): a marmot in a teal polo stands behind the counter, comes to your side of it and is not hidden by your own suit; E talks to him, the wheel picks in the menu at the right (neither the hotbar nor the zoom moves), E orders, he pours and slides the glass over. Is he cute enough, are his moves natural, is the menu easy to read?
 - [ ] The same on a pad (D-pad up / down, Y, B) and in VR (right stick up / down, a grip on the counter, B; the laser on the menu's rows), and with a finger on the phone (tap a row, tap it again to order).
+- [ ] A song from the DJ at the real hotel (Thursday 22:00): E at the booth, pick with the wheel, tap the paws. Do the paws meet the needle when the beat is heard on the headphones (sound card and Bluetooth delay included)? Is ten seconds fun, is 55 % fair, does the next song start cleanly with your name? Then the same on a pad, in VR (trigger) and on the phone (the Use button).
 - [ ] The hostel has dorms of 2 to 10 bunks and a common room; on a pad and in VR the same E, Y and grip reach the bar and the seats.
 - [ ] Which rooms the real footprints made (the ballroom, the dining hall's seat count, the dealers' hall's stalls) read right for the convention: send a top view.
 

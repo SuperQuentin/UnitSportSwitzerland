@@ -179,7 +179,7 @@ public partial class FurconBotsProbe : ChatProbe
         Expect(svc.ActsOf("signup") >= 1 && svc.ActsOf("cheer") >= 1, $"bots signed up ({svc.ActsOf("signup")}) and cheered ({svc.ActsOf("cheer")})");
         Expect(svc.BotIds.All(id => AdventureService.Instance?.Progress(id) == null), "no bot has a progress, so no wallet to pay");
 
-        // ---- the dance party: the floor is full -----------------------------------------------------------
+        // ---- the dance party: the floor is full, and one asks the DJ for a song ----------------------------
         await Hour(svc, new DateOnly(2027, 10, 28), 2, 22.0, "the dance party");
         Expect(await Until(() => Dancing(svc) >= 4, 120), $"bots dance at the party ({Dancing(svc)}; {Doing(svc)})");
         Expect(await Until(() => OnFloor(svc).Count >= 8, 120), $"eight and more dance at once ({OnFloor(svc).Count})");
@@ -188,6 +188,16 @@ public partial class FurconBotsProbe : ChatProbe
         // they face the stage, not the way they walked in (playtest of 18 Dec 2026): each within 40 degrees, its own turn of up to 14 included
         Expect(await Until(() => OffStage(svc) is { Count: >= 8 } off && off.All(a => a <= 40f), 10),
             $"every dancer faces the stage ({string.Join(" ", OffStage(svc).Select(a => a.ToString("F0", CultureInfo.InvariantCulture)))} degrees off)");
+
+        // ---- a song from the DJ: walked to, asked, played for, graded like a visitor's; the next bot waits its turn (#2342 note 5) ---
+        if (Audio.Cd.CdLibrary.Instance is { } lib)
+            for (int i = 0; i < 3; i++) lib.ListForCheck(new Audio.Cd.CdInfo(9000001 + i, $"Song {i}", 150, 124, 0.2f, Audio.Cd.MusicStyle.Pop, 0.5f));
+        int answered = svc.SongsTaken + svc.SongsRefused;
+        var asking = svc.BotIds.Select(id => dir.Get(id)?.Brain as FurconBrain).OfType<FurconBrain>().Take(2).ToArray();
+        asking[0].Give(new BotErrand(BotErrandKind.Song, FurconPlace.Ballroom, 0, 60, ""));
+        Expect(await Until(() => svc.SongsTaken + svc.SongsRefused > answered, 150), $"a bot asks the DJ for a song and plays for it ({svc.SongsTaken} taken, {svc.SongsRefused} not; {asking[0].Status})");
+        long second = svc.BotIds.First(id => dir.Get(id)?.Brain == asking[1]);
+        Expect(svc.ServeSongAsk(second, 9000003) is { } no && svc.AuditionOf(second) == null, "the next bot is told no");
 
         // ---- a meal: bots sit in the dining hall and eat -------------------------------------------------------
         await Hour(svc, new DateOnly(2027, 10, 28), 2, 19.0, "dinner");

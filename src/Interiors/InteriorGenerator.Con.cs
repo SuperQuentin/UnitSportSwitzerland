@@ -365,6 +365,15 @@ public static class ConPlaces
         l.Furniture.FirstOrDefault(p => p.Type == FurnitureType.DanceFloor && p.Floor >= 0 && p.Floor < l.Floors.Count
             && l.Floors[p.Floor].Rooms.Any(r => r.Type == RoomType.Ballroom && r.Holds(p.X, p.Z)));
 
+    /// <summary>The ballroom's DJ booth, or null.</summary>
+    public static FurniturePlan? BoothOf(InteriorLayout l) =>
+        l.Furniture.FirstOrDefault(p => p.Type == FurnitureType.DjBooth && p.Floor >= 0 && p.Floor < l.Floors.Count
+            && l.Floors[p.Floor].Rooms.Any(r => r.Type == RoomType.Ballroom && r.Holds(p.X, p.Z)));
+
+    /// <summary>Where one stands to talk to the DJ: a metre before the booth's middle.</summary>
+    public static (int Floor, float X, float Z)? BoothFront(InteriorLayout l) =>
+        BoothOf(l) is { } p ? (p.Floor, p.X + MathF.Sin(p.Turns * MathF.PI / 2) * (p.D / 2 + 1f), p.Z + MathF.Cos(p.Turns * MathF.PI / 2) * (p.D / 2 + 1f)) : null;
+
     /// <summary>The seats of the dining hall: every seat of every table in a hall of the <see cref="RoomType.ConDining"/> type.</summary>
     public static int DiningSeats(InteriorLayout l)
     {

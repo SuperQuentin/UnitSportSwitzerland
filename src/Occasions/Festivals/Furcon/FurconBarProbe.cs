@@ -89,6 +89,7 @@ public partial class FurconBarProbe : FurconHotelProbe
         Expect(Bar.Selected == 5, $"it stops at the last ({Bar.Selected})");
         await Press(PlayerInput.UseItem);
         Expect(Bar.Selected == 0, $"Use goes round to the first ({Bar.Selected})");
+        Expect(_items.UsablePlayer == null, "and leaves the held item alone");
         await Wheel(MouseButton.WheelDown);
         await Seconds(0.4);
         Expect(_items.Inventory.Selected == slot && Math.Abs(me.ViewZoom - zoom) < 0.02f, $"the hotbar and the zoom stayed ({_items.Inventory.Selected}, {me.ViewZoom:F2} from {zoom:F2})");
@@ -117,6 +118,8 @@ public partial class FurconBarProbe : FurconHotelProbe
         // ---- out of it ---------------------------------------------------------------------------------------
         await Press(PlayerInput.Menu);
         Expect(Bar.MenuText == "" && MouseCapture.Mode != Input.MouseModeEnum.Visible, "Esc leaves the menu, and opens no other");
+        await Frames(2);
+        Expect(_items.UsablePlayer == me, "the hand has its Use back");
         await Press(PlayerInput.InteractMount);
         Expect(Bar.MenuText != "", "E opens it again");
         await Before(counter, 4.0f);

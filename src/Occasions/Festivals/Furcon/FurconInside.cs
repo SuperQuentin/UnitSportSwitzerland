@@ -26,6 +26,7 @@ public partial class FurconInside : CanvasLayer
 
     private readonly Func<FootPlayer?> _player;
     private readonly SidePicker _menu = new();
+    private readonly HandsTaken _hands = new();
     private Control _heatRoot = null!;
     private Label _heat = null!;
     private int _sel;
@@ -204,6 +205,7 @@ public partial class FurconInside : CanvasLayer
 
     public override void _Process(double delta)
     {
+        _hands.Step(_player(), _menu.IsOpen);
         _since += delta;
         if (_since < LookEvery) return;
         _since = 0;

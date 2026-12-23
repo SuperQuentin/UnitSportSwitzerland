@@ -33,6 +33,7 @@ public abstract partial class FurconHotelProbe : ChatProbe
         try { if (await Enter()) await Run(); }
         catch (Exception e) { Expect(false, $"threw: {e.Message}\n{e.StackTrace}"); }
         FurconService.SharedNow = () => Net.ClockSync.ServerNow;
+        FurconService.WaitNow = () => GameClock.Now;
         await Finish(0);
     }
 

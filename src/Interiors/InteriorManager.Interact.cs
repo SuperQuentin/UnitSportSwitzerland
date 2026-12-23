@@ -72,6 +72,7 @@ public partial class InteriorManager
         new(p => CinemaBooths.InteractionFor(p), p => CinemaBooths.TryUse(p)),
         new(p => BowlingLanes.InteractionFor(p), p => BowlingLanes.TryUse(p)),
         new(p => Occasions.Festivals.Furcon.FurconInside.InteractionFor(p), p => Occasions.Festivals.Furcon.FurconInside.TryUse(p)),
+        new(p => Occasions.Festivals.Furcon.FurconDj.InteractionFor(p), p => Occasions.Festivals.Furcon.FurconDj.TryUse(p)),
         new(p => Occasions.Festivals.Furcon.FurconStage.InteractionFor(p), p => Occasions.Festivals.Furcon.FurconStage.TryUse(p)),
         new(p => Occasions.Festivals.Furcon.FurconDen.InteractionFor(p), p => Occasions.Festivals.Furcon.FurconDen.TryUse(p)),
         new(p => Pinball.PinballTables.InteractionFor(p), p => Pinball.PinballTables.TryUse(p)),

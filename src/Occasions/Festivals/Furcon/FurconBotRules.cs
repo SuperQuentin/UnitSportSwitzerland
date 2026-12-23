@@ -29,6 +29,8 @@ public enum BotErrandKind
     Walk,
     /// <summary>Rest in the hotel lobby or the hostel's common room (the quiet hours).</summary>
     Rest,
+    /// <summary>Ask the ballroom's DJ for a song at a party (rarely, and never before a visitor).</summary>
+    Song,
 }
 
 /// <summary>One errand: what, where, an index (a stall, a drink, a meet's id), how long, and a key for "done once per programme item".</summary>
@@ -187,6 +189,7 @@ public static class FurconBotRules
                     break;
                 case FurconActivity.Party or FurconActivity.EndParty:
                     Add(8, BotErrandKind.Dance, FurconPlace.Ballroom, 0, 45 + c.Number % 4 * 15);
+                    Add(0.4, BotErrandKind.Song, FurconPlace.Ballroom, 0, 40, "song|" + key);   // one errand in thirty or so; the DJ takes one bot in a quarter of an hour
                     break;
                 case FurconActivity.Bar:
                     Add(3.5, BotErrandKind.Drink, FurconPlace.Bar, c.Number % DrinkRules.FreeCount, 30, "drink|" + key);

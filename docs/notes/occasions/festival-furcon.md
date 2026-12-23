@@ -466,3 +466,24 @@ The `furcon-real-*` scenarios start on the station square (`FurconPlaces.SquareO
   hotel the checks plan from a box has it at the back wall). The light bar, the sign-up stand, the spotlight and `OnStage` were off with it. `ConRules` 8: stored plans are planned again.
   Checks: `--furconinside` (every mesh of the stage node in the room, the booth on the deck) and `--furconstage` (in sight before, during, after, and for a room built in the
   middle of the show) both use `InteriorGenerator.BallroomAlone`, a ballroom of the real one's size with its stage at the end; pictures with `--furconphoto --pturned`.
+
+## A song from the DJ, playtest of 22 Dec 2026 (note 5)
+
+"I would like to be able to suggest songs with a mini game to decide if the DJ will play it or not."
+
+- **Ask**: at a dance party (never while the contest or the puppet show is on: no prompt then) E at the booth opens the songs in `Ui/SidePicker`, E on one asks. The list is the
+  shared CD library as every radio has it, less what is under 49 s (`FurconService.Askable`), "on now" and "waiting" marked; a player's own CDs are not in it.
+- **Play for it** (`FurconDj`, `SongAudition`): about ten seconds at the song's tempo, four counts in, then a paw on each beat with gaps, coming round on a record to the needle; Use or
+  jump on each. The song asked for is on "headphones" (a `RadioSpeaker` on the player, from a bar about a third in), the room's speaker turned down for that player only.
+  Windows and points are the Guggenmusik's (`GuggenRules`), 55 % is enough. Esc / B or walking off is a no.
+- **The server decides** (`FurconService.Songs.cs`, `SongRules`, pure): in the ballroom before the booth, a party on, no contest or show, the CD known and not on or waiting, one audition and
+  one waiting song a player, three asked songs waiting at most, 45 s after a no and 180 s after a yes. It draws the seed, keeps the start, grades the taps itself, and refuses what no hand
+  played: sent before the song could be through or long after, out of order, two within 50 ms, every paw off by the same millisecond. A program that jitters its taps still passes.
+  Good enough but overtaken (the contest opened meanwhile) costs no wait.
+- **Heard by all**: a yes goes to `QueueSong` (above, "The stage"): it plays from its beginning when the song on ends. `TellRequests(cds, names)` tells every peer, and one that loads later, whose
+  songs are on or waiting; the room reads "Now playing ..., asked for by ..." and the DJ (`FurconHost.Dj`, a raccoon who nods to the beat) says whose it is.
+- **RPCs**: `AskSongRpc(cd)`, `SongTapsRpc(taps)` (any peer), `TellAudition(cd, seed)`, `TellDj(peer, yes, line, wait)` (a yes to all, a no to the asker), `TellRequests`.
+- **Bots**: the errand `BotErrandKind.Song` (about one in thirty at a party) goes through `ServeSongAsk` / `ServeSongTaps`; one bot in 15 minutes, only while nobody's asked song waits and nobody plays.
+- **Use** of the held item is held back by `FootPlayer.GameBusy` (`HandsTaken`), not by `ItemController.ActivePlayer` returning null: that falls back to the camera's own player, so a "takes Use" game still used the item.
+- **Checks**: `FurconSongTests` (tier 0), `--furconsongs` (real input; windowed it keeps pictures), `tools/furconhostnetcheck.sh` scene `dj` (forged and rushed answers refused; B, and C who joins late,
+  have the song in the speaker at the shared clock's second).

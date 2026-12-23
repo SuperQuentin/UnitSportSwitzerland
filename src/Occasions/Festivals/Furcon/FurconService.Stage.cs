@@ -161,6 +161,7 @@ public partial class FurconService
         ContestStep(now);
         ShowStep(now);
         MusicStep(now);
+        SongStep();
     }
 
     private void ContestStep(double now)

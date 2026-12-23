@@ -1616,6 +1616,15 @@ src/Ui/SidePicker quick  --furconbar --festival test --date 2027-10-28 --world f
 src/Occasions/Festivals/Furcon/FurconHost net    tools/furconhostnetcheck.sh
 src/Occasions/Festivals/Furcon/FurconService.Bar net    tools/furconhostnetcheck.sh
 tools/furconhostnetcheck.sh net    tools/furconhostnetcheck.sh
+src/Occasions/Festivals/Furcon/FurconDj quick  --furconsongs --festival test --date 2027-10-28 --world fixture --chunks fixture:flat --systems ui,physics,occasions,adventure,interiors
+src/Occasions/Festivals/Furcon/FurconSong quick  --furconsongs --festival test --date 2027-10-28 --world fixture --chunks fixture:flat --systems ui,physics,occasions,adventure,interiors
+src/Occasions/Festivals/Furcon/FurconService.Songs quick  --furconsongs --festival test --date 2027-10-28 --world fixture --chunks fixture:flat --systems ui,physics,occasions,adventure,interiors
+src/Occasions/Festivals/Furcon/FurconHost quick  --furconsongs --festival test --date 2027-10-28 --world fixture --chunks fixture:flat --systems ui,physics,occasions,adventure,interiors
+src/Occasions/Festivals/Furcon/FurconHotelProbe quick  --furconsongs --festival test --date 2027-10-28 --world fixture --chunks fixture:flat --systems ui,physics,occasions,adventure,interiors
+src/Ui/SidePicker quick  --furconsongs --festival test --date 2027-10-28 --world fixture --chunks fixture:flat --systems ui,physics,occasions,adventure,interiors
+src/Occasions/Festivals/Furcon/FurconSong net    tools/furconhostnetcheck.sh
+src/Occasions/Festivals/Furcon/FurconService.Songs net    tools/furconhostnetcheck.sh
+src/Occasions/Festivals/Furcon/FurconService.Music net    tools/furconhostnetcheck.sh
 src/Occasions/Festivals/Furcon/FurconStage quick  --furconstage --festival test --date 2027-10-28 --world fixture --chunks fixture:flat --systems ui,physics,occasions,adventure
 src/Items/RadioManager quick  --furconstage --festival test --date 2027-10-28 --world fixture --chunks fixture:flat --systems ui,physics,occasions,adventure
 src/Occasions/Festivals/Furcon/FurconService.Stage net    tools/furconstagenetcheck.sh
