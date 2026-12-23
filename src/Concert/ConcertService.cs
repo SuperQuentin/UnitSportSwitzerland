@@ -66,6 +66,8 @@ public partial class ConcertService : Node
         /// <summary>The PA's voice/music mix (#1153), 0..1 each.</summary>
         public float Voice = 1f, Music = 1f;
         public int Camera = -1;
+        /// <summary>Server: the screens' effect pick (#2597), for late joiners.</summary>
+        public int ScreenFx;
         public double BpmAt;
     }
 
@@ -144,6 +146,7 @@ public partial class ConcertService : Node
     public void ApplyCues(int stadium, ConcertRig rig)
     {
         rig.Music.Held = SetOf(stadium);
+        rig.ScreenPick = _screenPick.GetValueOrDefault(stadium);
         if (!_hosted.TryGetValue(stadium, out var h)) return;
         var d = rig.Desk;
         d.HeldSection = h.Held >= 0 ? (ShowSection)h.Held : null;
@@ -213,6 +216,13 @@ public partial class ConcertService : Node
                     case "voice": ServeCue(stadium, (int)CueKind.Voice, arg, when); return $"Voice {arg:F2}.";
                     case "music": ServeCue(stadium, (int)CueKind.Music, arg, when); return $"Music {arg:F2}.";
                     case "release": ServeCue(stadium, (int)CueKind.Section, -1, when); return "The song runs the sections again.";
+                    case "fx":
+                        // the screens' video effect (#2597), held until changed: it travels as a shot of an effect whose number is past the rig's groups
+                        if (parts.Length < 3 || ParseScreenFx(parts[2]) is not { } pick) return ScreenFxUsage;
+                        hc.ScreenFx = pick;
+                        ServeCue(stadium, (int)CueKind.Fx, ScreenFxCue + pick, when);
+                        return pick == ScreenFx.PickAuto ? "Screen effects: the music picks them."
+                            : pick == ScreenFx.PickOff ? "Screen effects off: the clean picture." : $"Screen effect held: {(ScreenEffect)(pick - 1)}.";
                     case "camera":
                         int cam = parts.Length > 2 && int.TryParse(parts[2], out int n) ? n - 1 : -1;
                         ServeCue(stadium, (int)CueKind.Camera, cam, when);
@@ -224,7 +234,7 @@ public partial class ConcertService : Node
                     case "pyro": ServeCue(stadium, (int)CueKind.Fx, (int)RigGroup.Airbursts, when); return "Airbursts!";
                     default:
                         if (Enum.TryParse<ShowSection>(what, true, out var sec)) { ServeCue(stadium, (int)CueKind.Section, (int)sec, when); return $"Held: {sec}."; }
-                        return "/concert cue go | calm|groove|chorus|peak|blackout | release | bpm <n> | master <0..1> | voice <0..1> | music <0..1> | flames|co2|confetti|gerbs|pyro | camera <1..12|auto>";
+                        return "/concert cue go | calm|groove|chorus|peak|blackout | release | bpm <n> | master <0..1> | voice <0..1> | music <0..1> | flames|co2|confetti|gerbs|pyro | camera <1..12|auto> | fx <name|auto|off>";
                 }
             case "status":
                 return _hosted.TryGetValue(stadium, out var h) && h.Seed >= 0
@@ -266,6 +276,22 @@ public partial class ConcertService : Node
         if (!Online) ApplyState(stadium);
     }
 
+    /// <summary>A shot's number from here on is the screens' effect pick (<see cref="ScreenFx.PickAuto"/> and up), not a rig group: an older peer ignores it.</summary>
+    private const int ScreenFxCue = 1000;
+    private const string ScreenFxUsage = "/concert cue fx <name|auto|off>: kaleidoscope, mirror, tunnel, thermal, halftone, vhs, glitch, echo... ('/concert cue fx list' names them all)";
+    /// <summary>This peer's copy of each stadium's pick: put on a rig built again.</summary>
+    private readonly Dictionary<int, int> _screenPick = new();
+
+    /// <summary>This peer's copy of the screens' effect pick at a stadium (<see cref="ScreenFx.PickAuto"/> when never cued).</summary>
+    public int ScreenPickOf(int stadium) => _screenPick.GetValueOrDefault(stadium);
+
+    private static int? ParseScreenFx(string word) => word.ToLowerInvariant() switch
+    {
+        "auto" => ScreenFx.PickAuto,
+        "off" => ScreenFx.PickOff,
+        _ => !char.IsDigit(word[0]) && Enum.TryParse<ScreenEffect>(word, true, out var e) && e != ScreenEffect.None ? ScreenFx.PickOf(e) : null,
+    };
+
     private void SendState(long peer, int stadium)
     {
         var h = _hosted.GetValueOrDefault(stadium) ?? new Hosted();
@@ -278,6 +304,9 @@ public partial class ConcertService : Node
         // the rig before the set, so the joiner builds the stage once with it
         foreach (var (stadium, r) in _rigs) RpcId(peer, MethodName.RigSet, stadium, r.Packed);
         foreach (int stadium in _hosted.Keys) SendState(peer, stadium);
+        // a late joiner gets the held screen effect too
+        foreach (var (stadium, h) in _hosted)
+            if (h.ScreenFx != ScreenFx.PickAuto) RpcId(peer, MethodName.Fired, stadium, ScreenFxCue + h.ScreenFx, ClockSync.ServerNow % 86400.0);
         SendSongsTo(peer);
         foreach (var ((stadium, cam), op) in _crew) RpcId(peer, MethodName.Operated, stadium, cam, op);
     }
@@ -505,6 +534,7 @@ public partial class ConcertService : Node
         if (_built.GetValueOrDefault(stadium) != seed)
         {
             _built[stadium] = seed;
+            _screenPick.Remove(stadium);   // another set: the last one's screen effect does not carry over
             GetParent()?.GetNodeOrNull<ConcertDirector>(nameof(ConcertDirector))?.Rebuild(stadium);
         }
         if (RigOf(stadium) is { } rig)
@@ -519,7 +549,12 @@ public partial class ConcertService : Node
     [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
     private void Fired(int stadium, int group, double at)
     {
-        if (group >= 0 && group < Enum.GetValues<RigGroup>().Length) RigOf(stadium)?.Desk.FireNow((RigGroup)group, at);
+        if (group >= ScreenFxCue)
+        {
+            _screenPick[stadium] = group - ScreenFxCue;
+            if (RigOf(stadium) is { } rig) rig.ScreenPick = group - ScreenFxCue;
+        }
+        else if (group >= 0 && group < Enum.GetValues<RigGroup>().Length) RigOf(stadium)?.Desk.FireNow((RigGroup)group, at);
     }
 
     [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.UnreliableOrdered, TransferChannel = Channel)]

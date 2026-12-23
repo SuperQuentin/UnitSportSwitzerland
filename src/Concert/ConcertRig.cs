@@ -362,6 +362,58 @@ public partial class ConcertRig : Node3D
 
     private static int CellsOf(Fixture f) => f.Type.Cells;
 
+    // ---- the video mixer's effects on the camera picture (#2597) -----------------------------------
+
+    private ScreenFxPipeline? _fx;
+    private Texture2D? _feedTexture, _clean;
+    private Audio.Cd.CdInfo? _titled;
+    private string _title = "";
+
+    /// <summary>The operator's cue for the screens' effect (<see cref="ScreenFx.PickAuto"/>), the same on every peer.</summary>
+    public int ScreenPick { get; set; }
+    /// <summary>The effect on the screens now (a check's and the desk's).</summary>
+    public ScreenFxFrame ScreenEffectNow { get; private set; }
+
+    /// <summary>Which effect the music asks for now (<see cref="ScreenFx"/>), drawn and put on the camera feeds; the program and NDI stay clean.</summary>
+    private void DriveScreenFx(bool onScreens)
+    {
+        if (!onScreens)
+        {
+            ScreenEffectNow = default;
+            _fx?.Idle();
+            return;
+        }
+        var song = _music.Song;
+        double songT = _music.SongTime;
+        float bpm = song is { Bpm: > 0 } ? (float)song.Bpm : Event.Bpm;
+        var music = _desk.Music;
+        var input = new ScreenFxInput(_desk.Beat, Event.Seed, _desk.Section,
+            song != null && songT >= 0 ? Audio.Cd.SongMoodReader.SectionFeel(song, songT) : Audio.Cd.SongFeel.Neutral,
+            Event.Genre is Genre.Ballad or Genre.Jazz, _desk.SectionBar, music?.Build ?? 0f,
+            music is { } m ? m.SinceDrop * bpm / 60f : float.PositiveInfinity,
+            (ScreenFxLevel)Core.GameSettings.Current.ConcertScreenFx, ScreenPick, _cameras.SingerLed);
+        ScreenEffectNow = ScreenFx.At(input);
+        if (_fx == null)
+        {
+            if (ScreenEffectNow.Effect == ScreenEffect.None) return;
+            AddChild(_fx = new ScreenFxPipeline { Name = "ScreenFx", ColourA = Event.Palette[^1], ColourB = Event.Palette[0] });
+        }
+        // the title's words, built when the song changes: the artist and the song by turns
+        if (song != _titled || _title.Length == 0)
+        {
+            _titled = song;
+            _title = song == null ? Event.Artist : $"{Event.Artist} \u00b7 {song.Title}";
+        }
+        var clean = _clean ??= _cameras.ImagTexture;
+        int wide = ConcertCameras.ImagWidth;
+        var show = _fx.Step(clean, new Vector2I(wide, wide * 9 / 16), ScreenEffectNow, input.Beat, _title);
+        var want = show == clean ? null : show;
+        if (ReferenceEquals(want, _feedTexture)) return;
+        _feedTexture = want;
+        foreach (var feed in _feeds)
+            if (feed.MaterialOverride is StandardMaterial3D fm) fm.AlbedoTexture = want ?? clean;
+    }
+
     /// <summary>A basis whose −Z looks along <paramref name="dir"/> (what a screen or a cell faces).</summary>
     private static Basis Facing(Vector3 dir)
     {
@@ -460,7 +512,7 @@ public partial class ConcertRig : Node3D
             if (_feeds[s].Visible != camera)
             {
                 _feeds[s].Visible = camera;
-                if (camera && _feeds[s].MaterialOverride is StandardMaterial3D m) m.AlbedoTexture = _cameras.ImagTexture;
+                if (camera && _feeds[s].MaterialOverride is StandardMaterial3D m) m.AlbedoTexture = _feedTexture ?? _cameras.ImagTexture;
             }
             if (_pixelNodes[s].Visible != (!camera && !video)) _pixelNodes[s].Visible = !camera && !video;
             imag |= camera;
@@ -486,6 +538,7 @@ public partial class ConcertRig : Node3D
         }
         _cameras.ImagWanted = imag && near;
         _cameras.Step(now % 86400.0);
+        DriveScreenFx(imag && near);
         if (near) _crew.Step(ShowOn() || ExternalLive, dt);
         // the PA bounces on the kick
         if (near)
