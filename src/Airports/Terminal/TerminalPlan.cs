@@ -1,0 +1,158 @@
+using Godot;
+
+namespace UnitSport.Airports.Terminal;
+
+/// <summary>What a zone is for. Pinned in docs/plans/airports.md: add at the end, never rename.</summary>
+public enum ZoneKind
+{
+    Kerb, CheckIn, TicketOffice, Security, DutyFree, Shop, Food, Lounge, PassportOut, PassportIn, GateLounge, BusGate, Pier,
+    Reclaim, Customs, ArrivalsHall, CarRental, Toilets, Prayer, KidsArea, Observation, Staff, BaggageHall, Circulation,
+}
+
+/// <summary>Who may be somewhere: what security, the border and customs separate.</summary>
+public enum Access
+{
+    Landside,
+    /// <summary>Past security, no border crossed.</summary>
+    Airside,
+    /// <summary>Past security and the border.</summary>
+    International,
+    /// <summary>Arrived, on the way out: reclaim and customs. No way back airside.</summary>
+    Arrived,
+    Staff,
+}
+
+public enum DoorKind
+{
+    /// <summary>The street's sliding doors.</summary>
+    Entrance,
+    /// <summary>A wide opening without a leaf.</summary>
+    Opening,
+    /// <summary>A room's or a shop's front.</summary>
+    Room,
+    /// <summary>The way through a control, passed in one direction only.</summary>
+    OneWay,
+    Staff,
+    /// <summary>To a jet bridge.</summary>
+    Gate,
+    /// <summary>To the apron on foot or by bus.</summary>
+    Apron,
+}
+
+public enum AnchorKind
+{
+    Desk, BagDrop, Kiosk, Lane, Queue, Seat, GateDesk, GateReader, BridgeDoor, BusDoor, Belt, PassportBooth, EGate, Board, Sign, Speaker,
+    TicketDesk, RentalDesk, InfoDesk, Trolleys, CustomsBench,
+}
+
+public enum LinkKind { EscalatorUp, EscalatorDown, Stairs, Lift, Travelator }
+
+/// <summary>A floor passengers walk on: its height over the ground floor, and the room under the next one or the roof.</summary>
+public sealed record TerminalLevel(int Index, float Y, float Clear, bool Mezzanine = false);
+
+/// <summary>
+/// One zone. A hall (<see cref="Room"/> null) is the floor between the walls, exact pieces of the outline; a room is a
+/// turned rectangle with its own walls and ceiling standing in its hall (<see cref="Parent"/>); a patch
+/// (<see cref="Patch"/>) is a part of its hall's floor without walls: a gate's lounge.
+/// </summary>
+public sealed class TerminalZone
+{
+    public int Id { get; init; }
+    public ZoneKind Kind { get; internal set; }
+    public Access Access { get; internal set; }
+    public int Level { get; init; }
+    public int Parent { get; init; } = -1;
+    public bool Patch { get; init; }
+    public List<Region> Pieces { get; init; } = [];
+    /// <summary>The frame its furniture and rooms line up with.</summary>
+    public Turn Frame { get; init; }
+    /// <summary>A room's or a patch's rectangle in <see cref="Frame"/>; its front is +z.</summary>
+    public Rect? Room { get; init; }
+    /// <summary>Headroom, metres.</summary>
+    public float Clear { get; internal set; }
+    public string? Name { get; init; }
+    public bool Mapped { get; init; }
+
+    public bool IsHall => Room == null;
+    /// <summary>Floor, square metres (a hall's with its rooms still in it).</summary>
+    public float Area => Room is { } r ? r.Area : Pieces.Sum(p => p.Area);
+    public bool Holds(Vector2 p) => Room is { } r ? r.Holds(Frame.In(p)) : Pieces.Any(q => q.Contains(p));
+    public Vector2 Middle => Room is { } r ? Frame.Out(r.Center) : Pieces.OrderByDescending(p => p.Area).Select(p => (p.Min + p.Max) / 2).First();
+}
+
+/// <summary>
+/// A way between two zones on one level, or out of the building (<see cref="To"/> = <see cref="Outside"/>).
+/// <see cref="Out"/> points from <see cref="From"/> to <see cref="To"/>; a one-way door lets nobody back.
+/// </summary>
+public sealed record TerminalDoor(DoorKind Kind, int Level, int From, int To, Vector2 At, Vector2 Out, float Width, float Height, bool OneWay = false, string? Ref = null)
+{
+    public const int Outside = -1;
+}
+
+/// <summary>
+/// A thing at a place: where phases 6 to 9 put screens, queues and people, and what the furniture is built from.
+/// <see cref="Yaw"/> is where its front looks (<see cref="Turn.Facing"/>), <see cref="W"/> across, <see cref="D"/> deep.
+/// </summary>
+public sealed record TerminalAnchor(AnchorKind Kind, int Zone, int Level, Vector2 At, float Yaw, float W = 0, float D = 0, float Y = 0, string? Ref = null, bool Solid = false)
+{
+    public Turn Frame => new(At, Yaw);
+}
+
+/// <summary>
+/// A way between floors, or a moving walkway on one. <see cref="Frame"/> is at the lower end's edge, its z along the run;
+/// the machine covers <see cref="Width"/> by <see cref="Run"/>, with a landing clear at both ends. When
+/// <see cref="Hole"/>, the upper floor is open over it.
+/// </summary>
+public sealed record TerminalLink(LinkKind Kind, int LowerLevel, int UpperLevel, int LowerZone, int UpperZone, Turn Frame, float Width, float Run, float Rise, bool Hole, bool Forward = true)
+{
+    public Vector2 Lower => Frame.Out(new Vector2(0, -0.6f));
+    public Vector2 Upper => Frame.Out(new Vector2(0, Kind == LinkKind.Lift ? -0.6f : Run + 0.6f));
+    /// <summary>Which way it carries people: up, down or both.</summary>
+    public bool CarriesUp => Kind is not LinkKind.EscalatorDown;
+    public bool CarriesDown => Kind is not LinkKind.EscalatorUp;
+}
+
+/// <summary>A gate: its number, the stand, its door and where its lounge is.</summary>
+public sealed record TerminalGate(string Ref, string Stand, bool Contact, Access Side, int Zone, int Door, int Seats, bool Mapped, float Displaced);
+
+/// <summary>
+/// A terminal's plan, and the only copy of where anything in it is: levels, zones, doors, links and anchors in the plan's
+/// frame (x along the street front, z from the street to the apron). Built by <see cref="TerminalPlanner"/>, a pure
+/// function of <see cref="TerminalInput"/>.
+/// </summary>
+public sealed class TerminalPlan
+{
+    public required string Key { get; init; }
+    public TerminalRole Role { get; init; }
+    /// <summary>The plan's frame in the input's: <c>Frame.Out(p)</c> is where a plan point stands.</summary>
+    public Turn Frame { get; init; }
+    public required Region Outline { get; init; }
+    public float BaseY { get; init; }
+    public float Height { get; init; }
+    public BorderRule Border { get; init; }
+    public List<TerminalLevel> Levels { get; init; } = [];
+    public List<TerminalZone> Zones { get; init; } = [];
+    public List<TerminalDoor> Doors { get; init; } = [];
+    public List<TerminalLink> Links { get; init; } = [];
+    public List<TerminalAnchor> Anchors { get; init; } = [];
+    public List<TerminalGate> Gates { get; init; } = [];
+    /// <summary>Peak hour's departing passengers the plan was sized for.</summary>
+    public float PeakPassengers { get; init; }
+    /// <summary>What a rule could not do, in words: for the check and the debug view.</summary>
+    public List<string> Notes { get; init; } = [];
+
+    /// <summary>The zone standing at a point of a level: its room or patch before its hall; -1 outside.</summary>
+    public int ZoneAt(int level, Vector2 p, bool patches = true)
+    {
+        int hall = -1;
+        foreach (var z in Zones)
+        {
+            if (z.Level != level || z.Patch && !patches || !z.Holds(p)) continue;
+            if (!z.IsHall) return z.Id;
+            hall = z.Id;
+        }
+        return hall;
+    }
+
+    public IEnumerable<TerminalAnchor> Of(AnchorKind kind) => Anchors.Where(a => a.Kind == kind);
+}

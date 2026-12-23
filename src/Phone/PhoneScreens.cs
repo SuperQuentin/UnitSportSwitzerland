@@ -540,7 +540,7 @@ public partial class PhoneScreens : Node
         _mapRemote.SizeFlagsVertical = Control.SizeFlags.ExpandFill;
         _mapRemote.Visible = false;
         _mapRemote.AddChild(UiKit.Spacer(expand: true));
-        var big = Big("The map is over your view.", 34);
+        var big = _mapBig = Big("The map is over your view.", 34);
         big.HorizontalAlignment = HorizontalAlignment.Center;
         _mapRemote.AddChild(big);
         _mapNote = Big("", 26, InkDim);
@@ -569,6 +569,19 @@ public partial class PhoneScreens : Node
             chips.AddChild(chip);
         }
         col.AddChild(chips);
+        // the hologram over the phone (#1827): on and off here in VR (where it is the default) and on touch; the place it
+        // picks is travelled to from this row, as the list's rows are
+        var holo = UiKit.HBox(10);
+        _holoToggle = Small("Hologram", new Color(0.10f, 0.42f, 0.52f), () => HologramToggled?.Invoke());
+        _holoToggle.CustomMinimumSize = new Vector2(220, 54);
+        _holoToggle.TooltipText = "The relief map over the phone";
+        holo.AddChild(_holoToggle);
+        _holoTravel = Small("", new Color(0.86f, 0.62f, 0.10f), () => HoloTravelPressed?.Invoke());
+        _holoTravel.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        _holoTravel.ClipText = true;
+        _holoTravel.Visible = false;
+        holo.AddChild(_holoTravel);
+        col.AddChild(holo);
         _mapHint = Big("", 22, InkDim);
         col.AddChild(_mapHint);
         var scroll = new ScrollContainer { SizeFlagsVertical = Control.SizeFlags.ExpandFill, HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
@@ -581,6 +594,38 @@ public partial class PhoneScreens : Node
     }
 
     private VBoxContainer _mapRemote = null!, _mapList = null!;
+    private Button _holoToggle = null!, _holoTravel = null!;
+    private Label _mapBig = null!;
+    private bool _holoOn;
+
+    /// <summary>The hologram button on the glass was pressed (#1827).</summary>
+    public event Action? HologramToggled;
+    /// <summary>The glass's Travel row for the hologram's pick was pressed.</summary>
+    public event Action? HoloTravelPressed;
+
+    /// <summary>The hologram is up over the phone: the glass's button says so, and the remote note names it.</summary>
+    public bool HoloOn
+    {
+        get => _holoOn;
+        set
+        {
+            if (_holoOn == value) return;
+            _holoOn = value;
+            _holoToggle.Text = value ? "● Hologram" : "Hologram";
+            SetText(_mapBig, value ? "The map is over your phone." : "The map is over your view.");
+            if (!value) SetHoloPick(null);
+        }
+    }
+
+    /// <summary>What the hologram picked, as a Travel row on the glass (null: none).</summary>
+    public void SetHoloPick(string? title)
+    {
+        _holoTravel.Visible = title != null;
+        if (title != null) _holoTravel.Text = "Travel to " + title;
+    }
+
+    /// <summary>The glass's hologram Travel row is shown (checks).</summary>
+    internal bool HoloTravelShown => _holoTravel.Visible;
     private Label _mapNote = null!;
     private bool _mapOnView;
 

@@ -26,7 +26,8 @@ public partial class PhoneNetProbe : ChatProbe
     {
         _role = Role ?? "A";
         if (!await Joined(150)) { await Finish(0); return; }
-        if (_role == "A") await RunA(); else await RunB(Me!);
+        if (Holo) { if (_role == "A") await RunHoloA(); else await RunHoloB(); }
+        else if (_role == "A") await RunA(); else await RunB(Me!);
         await Finish(2.0);
     }
 

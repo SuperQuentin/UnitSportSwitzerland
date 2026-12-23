@@ -64,6 +64,22 @@ no AI traffic.
 - **Licence**: `airports.json` holds positions derived from OpenStreetMap, so it is ODbL like the
   `.road` overlay (`tools/osm-odbl-licence`). It stays on the server and is never streamed.
 
+## The airport's network: `AirportSite` (#2580, living airports phase 1)
+
+`tools/TerrainFormat/Airports/` (namespace `UnitSport.Terrain.Format.Airports`): one file per airport,
+`airport_site_<ICAO>.json` in its region's folder. The terminal generator, the flights and the traffic all read it.
+
+- **Records** (`SiteRecords.cs`): runways with two `RunwayEnd`s, `TaxiGraph` (nodes by index, edges with `Via`
+  points), **all** stands (the few parked aircraft of #422 stay in `airports.json`), gates, jet bridges, aprons,
+  terminals with their indoor POIs, buildings (tower, fire station, hangars), landside (kerbs, car parks, stops).
+- **Provenance**: every record is `Mapped` or `Inferred`; a mapped record whose field a rule filled in names it in
+  `InferredFields` (ask `IsInferred(nameof(SiteRunway.Width))`).
+- **Positions**: metres east and true north of `Origin` (a `GeoPoint`), on the plane touching the Earth there.
+  `ToGeo`/`FromGeo` go to the Earth and back, so no grid (LV95, UTM) is in the file. Headings are from true north.
+  Heights are metres above `Origin.H` (ellipsoidal), NaN when the ground was unknown.
+- **Version**: `CurrentVersion` is raised only when an old reader would misread the file; a later version is refused.
+- `AirportSiteTests`: the round trip with every record, the refusal, plan points to the Earth and back at YXU, GVA and Sydney.
+
 ## Runtime
 
 - `World/AirportStands` (`Systems.Airports`, created in `ClientWorld`/`ServerWorld` beside

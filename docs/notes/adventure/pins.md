@@ -13,4 +13,4 @@ control characters out), six icons (`PinIcon`, drawn by `Ui/NavIcons`: flag, sta
 - **Party**: a `Shared` pin goes to the other members by `PartyPinsState` (the whole set, replacing what they had) on
   a change and on every party change (`Parties.StateSent`); never written into their books; leaving empties it.
 - **Shown**: on the map (party pins outlined, with the owner's name) and on the compass (icon, distance). Tracking a
-  pin is `AdventureService.TrackPlace` (the plan's `NavTracking` was not needed). Not on the VR hand map yet.
+  pin is `AdventureService.TrackPlace` (the plan's `NavTracking` was not needed). On the phone's hologram too (#1827, `IMapOverlay.Markers`).
