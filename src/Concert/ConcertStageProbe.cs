@@ -26,6 +26,8 @@ public partial class ConcertStageProbe : Node
     private string _style = "cartoon";
     private CdInfo? _cd;
     private double _t0, _span = 40, _begin;
+    /// <summary>The sung window comes round after this long: past the director's run, which a seek would cut in two.</summary>
+    private const double Loop = 60;
     private FootPlayer? _me;
     private int _failed;
     private StagePlan? _plan;
@@ -52,7 +54,7 @@ public partial class ConcertStageProbe : Node
     private async Task Frame() => await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 
     /// <summary>The song's time now: the sung window, looped.</summary>
-    private double SongT() => _t0 + (Net.ClockSync.ServerNow - _begin) % _span;
+    private double SongT() => _t0 + (Net.ClockSync.ServerNow - _begin) % Loop;
 
     public override void _Process(double delta)
     {
@@ -112,6 +114,9 @@ public partial class ConcertStageProbe : Node
         foreach (var old in DirAccess.GetFilesAt(stage)) if (old.EndsWith(".png") && old.StartsWith(_style + "_")) DirAccess.RemoveAbsolute(Path.Combine(stage, old));
         var cams = _rig.Cameras;
         ConcertCameras.ProgramWanted++;
+        // the song starts in the middle: the lead is put where its plan has them, not walked there from between the songs
+        await Wait(0.5);
+        cams.Performers!.Rejoin();
         await Wait(3.0);
         await DirectorRun(cams);
         if (CmdArgs.Has("--stagedirector")) { ConcertCameras.ProgramWanted--; Finish(); return; }
@@ -133,7 +138,7 @@ public partial class ConcertStageProbe : Node
             catch (Exception) { continue; }
             if (cd == null) continue;
             var map = VocalMaps.For(cd);
-            for (double t = 12; t < cd.Duration - 45; t += 2)
+            for (double t = 12; t < cd.Duration - Loop - 5; t += 2)
             {
                 float share = map.Share(t, t + _span);
                 if (share > bestShare + 0.001) { bestShare = share; _cd = cd; _t0 = t; }
@@ -541,11 +546,14 @@ public partial class ConcertStageProbe : Node
     {
         var lead = cams.Performers!.Lead!;
         int stared = 0, samples = 0;
+        double held = 0;
         float best = 9f, want = 0f;
         float allowedFor = 15f;
-        for (int i = 0; i < 1000; i++)
+        for (int i = 0; i < 1500; i++)
         {
             await Frame();
+            // a glance back to the crowd and the turn there and back are not the turn to the guest: counted once the stare has held for 3 s
+            held = cams.Performers.Staring(Net.ClockSync.ServerNow) ? held + GetProcessDeltaTime() : 0;
             var head = lead.GlobalTransform * lead.HeadPose;
             var fwd = -head.Basis.Z;
             var to = me.GlobalPosition + Vector3.Up * 1.4f - head.Origin;
@@ -557,18 +565,21 @@ public partial class ConcertStageProbe : Node
             want = MathF.Acos(Math.Clamp(new Vector2(rest.X, rest.Z).Normalized().Dot(t2), -1f, 1f));
             if (i < 120) continue;
             allowedFor = 15f + Math.Max(0f, Mathf.RadToDeg(want) - Mathf.RadToDeg(LeadGaze.HeadMax + LeadGaze.BodyMax));
-            samples++;
             best = MathF.Min(best, err);
-            if (err < Mathf.DegToRad(allowedFor + 0.001f)) stared++;
+            if (held >= 3.0)
+            {
+                samples++;
+                if (err < Mathf.DegToRad(allowedFor + 0.001f)) stared++;
+            }
             if (i % 60 == 0) Log($"  {name}: error {F(Mathf.RadToDeg(err), 0)} deg (body {F(Mathf.RadToDeg(cams.Performers.Gaze.Body), 0)}, head {F(Mathf.RadToDeg(cams.Performers.Gaze.Head), 0)}, eyes {F(cams.Performers.Gaze.Eyes)})");
         }
         // up to what the neck and the waist allow: the head 55 deg and the body 70 deg
         float limit = Mathf.RadToDeg(LeadGaze.HeadMax + LeadGaze.BodyMax);
         float reachable = Math.Min(Mathf.RadToDeg(want), limit);
-        Log($"turn to a guest at the {name}: {F(Mathf.RadToDeg(want), 0)} deg off the crowd, reachable {F(reachable, 0)}; best error {F(Mathf.RadToDeg(best), 0)} deg, within 15 deg for {stared}/{samples} frames");
+        Log($"turn to a guest at the {name}: {F(Mathf.RadToDeg(want), 0)} deg off the crowd, reachable {F(reachable, 0)}; best error {F(Mathf.RadToDeg(best), 0)} deg, within 15 deg for {stared}/{samples} frames of a held stare");
         float allowed = 15f + Math.Max(0f, Mathf.RadToDeg(want) - limit);
         Check(Mathf.RadToDeg(best) <= allowed - 3f, $"the lead points at the guest at the {name} within {F(allowed, 0)} deg (best {F(Mathf.RadToDeg(best), 0)})");
-        Check(stared >= samples * 0.45f, $"and does so for most of the time, glances back to the crowd apart ({stared}/{samples})");
+        Check(samples > 100 && stared >= samples * 0.9f, $"and holds it for as long as they stare, glances back to the crowd apart ({stared}/{samples})");
     }
 
     /// <summary>The pictures of the guest at one attention: a two-shot and (from a little attention on) the guest alone, and a wide.</summary>

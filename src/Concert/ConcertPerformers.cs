@@ -112,6 +112,9 @@ public partial class ConcertPerformers : Node3D
     /// <summary>How the lead is turned now: for the checks.</summary>
     public LeadGaze Gaze => _gaze;
 
+    /// <summary>Whether the lead holds their guest at <paramref name="t"/> (the shared clock), not glancing back to the crowd: for the checks.</summary>
+    internal bool Staring(double t) => LeadGaze.Staring(t, SeedOf(Singer));
+
     /// <summary>The lead's turn to the guest for this frame: the body about its mark, the head on its neck, the eyes in <see cref="Sing"/>'s face.</summary>
     private void Turn(float dt)
     {
@@ -331,7 +334,7 @@ public partial class ConcertPerformers : Node3D
     }
 
     /// <summary>The song's beat count from its real bar one, at <paramref name="songT"/> seconds into it (<c>RadioBody.BeatOf</c>'s count).</summary>
-    private static double GridBeats(Audio.Cd.CdInfo song, double songT) =>
+    internal static double GridBeats(Audio.Cd.CdInfo song, double songT) =>
         (songT - song.BeatOffset) * song.Bpm / 60.0 - (song.Analysis?.Downbeat ?? 0);
 
     /// <summary>An artist's own number for the move picks and the faces: the same on every peer, from the show's seed.</summary>

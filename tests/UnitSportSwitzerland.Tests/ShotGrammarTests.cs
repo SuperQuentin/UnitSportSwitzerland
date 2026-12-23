@@ -120,4 +120,14 @@ public class ShotGrammarTests
                     Assert.True(MathF.Abs(m.AimX) <= 0.2f && MathF.Abs(m.AimY) <= 0.2f, $"{t}: {m.AimX}, {m.AimY}");
                 }
     }
+
+    [Fact]
+    public void Behind_or_side_on_is_never_how_a_face_or_a_bust_is_filmed()
+    {
+        foreach (var t in new[] { Technique.OverShoulder, Technique.Silhouette, Technique.Profile })
+        {
+            Assert.False(ShotGrammar.Suits(t, ShotKind.Face), $"{t} on a face");
+            Assert.False(ShotGrammar.Suits(t, ShotKind.Bust), $"{t} on a bust");
+        }
+    }
 }

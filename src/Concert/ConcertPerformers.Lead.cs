@@ -23,11 +23,30 @@ public partial class ConcertPerformers
     private double _lastBeat, _lastAt;
     private float _lift;
 
+    /// <summary>
+    /// Puts the lead on their plan at the next frame instead of walking them to it: a check that starts in the middle of a song measures the show, not the
+    /// walk there.
+    /// </summary>
+    internal void Rejoin()
+    {
+        _placed = false;
+        _source = null;
+    }
+
     /// <summary>The genres whose lead sings and walks the stage.</summary>
     private bool Singing => _plan.Event.Genre is Genre.Rock or Genre.Pop or Genre.HipHop or Genre.Ballad;
 
     /// <summary>Where the lead is and what they do now, stage frame: for the cameras' checks.</summary>
     public StageState LeadState => _shown;
+
+    /// <summary>The lead on their plan <paramref name="seconds"/> from now, for the cameras that move before they do; null when they keep to a post.</summary>
+    public StageState? Ahead(double seconds) => Blocking?.At(_beat + seconds * _bpm / 60.0);
+
+    /// <summary>
+    /// The plan the lead walks to <paramref name="song"/>, the same on every peer (not this peer's catch-up walk, <see cref="Blocking"/>): a CD's own on its
+    /// grid (<see cref="GridBeats"/>), else whatever they keep now, on the desk's beat.
+    /// </summary>
+    internal IStageBlocking? PlanFor(CdInfo? song) => _floor == null ? null : song is { Bpm: >= 1f } ? PlanOf(song) : Blocking;
 
     /// <summary>The ground the lead has: the deck, the catwalk, and the others to walk round.</summary>
     private StageFloor FloorOf()

@@ -35,6 +35,20 @@ public static class SteadicamPlan
     public static SteadicamMark Corner(DeckRect deck, float side) =>
         new(deck.Inside(new Vector2(side < 0 ? deck.X0 + 2.2f : deck.X1 - 2.2f, deck.Z1), Edge + 0.2f), Low);
 
+    /// <summary>How far to the side of the lead an operator with no cut to take keeps, m.</summary>
+    public const float Aside = 7f;
+
+    /// <summary>
+    /// Where one with no cut coming stands by: low at the front, <see cref="Aside"/> to their side of where the lead is going, never further out than their
+    /// corner. A wide deck's corners are twenty metres from the singer, and a lens window wanted them there in a few seconds.
+    /// </summary>
+    public static SteadicamMark StandBy(DeckRect deck, float side, Vector2 lead)
+    {
+        var corner = Corner(deck, side);
+        float x = Math.Clamp(lead.X + side * Aside, Math.Min(deck.X0 + 2.2f, corner.At.X), Math.Max(deck.X1 - 2.2f, corner.At.X));
+        return new(corner.At with { X = x }, Low);
+    }
+
     /// <summary>Whether they must be on their way to a mark <paramref name="way"/> m away, wanted in <paramref name="due"/> s.</summary>
     public static bool Departs(float way, float due) => due <= way / Walk + Walk / Accel + Early;
 

@@ -56,16 +56,23 @@ public partial class ConcertCameras
     private Shot ToLens(Shot shot, int cut, int bars)
     {
         if (!PlaysToLens(shot, cut, bars)) return shot;
+        // the operator on the singer's side of the deck first; near the middle they take turns
+        float x = _planned!.At(PlanBeat((cut + 0.5) * bars * 4)).X;
+        int first = MathF.Abs(x) > 3f ? (x > 0f ? 0 : 1) : cut & 1;
         for (int k = 0; k < _carried.Count; k++)
         {
-            var c = _carried[(cut + k & 1) % _carried.Count];
-            if (_rigs[c.Rig].Operator == 0) return shot with { Cam = c.Rig };
+            var c = _carried[(first + k) % _carried.Count];
+            // only where its operator can stand in front of them
+            if (_rigs[c.Rig].Operator == 0 && _shotRigs.Sees(c.Rig, shot.Kind)) return shot with { Cam = c.Rig };
         }
         return shot;
     }
 
+    /// <summary>How far ahead, s, an operator standing by looks for where the singer is going.</summary>
+    private const double StandByAhead = 4.0;
+
     private bool PlaysToLens(Shot shot, int cut, int bars) =>
-        shot.OnLead && Performers?.Blocking is { } blocking && blocking.At((cut + 0.5) * bars * 4).ToCamera > 0.5f;
+        shot.OnLead && _planned is { } plan && plan.At(PlanBeat((cut + 0.5) * bars * 4)).ToCamera > 0.5f;
 
     /// <summary>Where the artists and their instruments are now, as things to walk round; the other operator too.</summary>
     private int Keepouts(Carried self)
@@ -125,20 +132,20 @@ public partial class ConcertCameras
                 : _cue.Next.Cam == c.Rig ? (_cue.Next, _cue.HowNext, 0f, (1f - _cue.Progress) * _cutSeconds)
                 : _cue.After.Cam == c.Rig ? (_cue.After, _cue.HowAfter, 0f, (2f - _cue.Progress) * _cutSeconds)
                 : (new Shot(-1, ShotKind.Default, 0f), Technique.LockedOn, 0f, float.PositiveInfinity);
-            var mark = SteadicamPlan.Corner(_deck, c.Side);
+            var mark = SteadicamPlan.StandBy(_deck, c.Side, LeadOnDeck(StandByAhead).At);
+            System.Numerics.Vector2? coming = null;
             if (shot.Cam >= 0)
             {
-                var lead = OnDeck(LeadAt);
-                var face = OnDeck(_deckOrigin + _leadFace);
-                // where the lead will be at that cut, when their blocking is planned
-                if (due > 0f && Performers?.Blocking is { } blocking)
-                {
-                    var at = blocking.At(_desk.Beat + due * _plan.Event.Bpm / 60.0);
-                    lead = new System.Numerics.Vector2(at.X, at.Z);
-                    face = new System.Numerics.Vector2(MathF.Sin(at.Yaw), MathF.Cos(at.Yaw));
-                }
                 float side = shot.Side != 0f ? shot.Side : c.Side;
-                var wanted = SteadicamPlan.Mark(how, shot.Kind, progress, side, lead, System.Numerics.Vector2.Normalize(face));
+                // round where the lead will be: a moment ahead on air (an operator walks before the singer gets there), at the cut before it
+                double ahead = due > 0f ? due + 1.0 : Anticipate;
+                SteadicamMark At(double seconds)
+                {
+                    var (at, face) = LeadOnDeck(seconds);
+                    return SteadicamPlan.Mark(how, shot.Kind, progress, side, at, face);
+                }
+                var wanted = At(ahead);
+                if (due <= 0f) coming = (At(ahead + 0.1).At - wanted.At) / 0.1f;
                 if (due <= 0f || snap) mark = wanted;
                 else
                 {
@@ -155,8 +162,8 @@ public partial class ConcertCameras
                 c.Placed = true;
             }
             // a mark that moves with its subject is walked along with
-            var ride = dt > 0f ? (mark.At - c.Mark) / dt : default;
-            if (ride.Length() > SteadicamPlan.Walk) ride = default;
+            var ride = coming ?? (dt > 0f ? (mark.At - c.Mark) / dt : default);
+            if (ride.Length() > SteadicamPlan.Hurry) ride = default;
             c.Mark = mark.At;
             c.Walker.Step(mark, due <= 0f ? 2f : due, _deck, keep, dt, ride);
             r.Carried = FromDeck(c.Walker.At, c.Walker.Height);

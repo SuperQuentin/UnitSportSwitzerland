@@ -56,6 +56,8 @@ public sealed class StageCatchUp : IStageBlocking
         _to = plan.At(_t1);
     }
 
+    private static float Tangent(float want, float way) => Math.Clamp(want, MathF.Min(0f, way) - 0.3f, MathF.Max(0f, way) + 0.3f);
+
     public StageState At(double beat)
     {
         if (beat >= _t1) return Plan.At(beat);
@@ -64,10 +66,13 @@ public sealed class StageCatchUp : IStageBlocking
         float q2 = q * q, q3 = q2 * q;
         float a = 2 * q3 - 3 * q2 + 1, b = q3 - 2 * q2 + q, c = -2 * q3 + 3 * q2, d = q3 - q2;
         float da = 6 * q2 - 6 * q, db = 3 * q2 - 4 * q + 1, dc = -da, dd = 3 * q2 - 2 * q;
-        float x = a * _from.X + b * _from.Vx * seconds + c * _to.X + d * _to.Vx * seconds;
-        float z = a * _from.Z + b * _from.Vz * seconds + c * _to.Z + d * _to.Vz * seconds;
-        float vx = (da * _from.X + db * _from.Vx * seconds + dc * _to.X + dd * _to.Vx * seconds) / seconds;
-        float vz = (da * _from.Z + db * _from.Vz * seconds + dc * _to.Z + dd * _to.Vz * seconds) / seconds;
+        // the ends' speeds, held to the ground between them: over a long walk they swung the lead metres past both, off the front of the deck
+        float ax = Tangent(_from.Vx * seconds, _to.X - _from.X), bx = Tangent(_to.Vx * seconds, _to.X - _from.X);
+        float az = Tangent(_from.Vz * seconds, _to.Z - _from.Z), bz = Tangent(_to.Vz * seconds, _to.Z - _from.Z);
+        float x = a * _from.X + b * ax + c * _to.X + d * bx;
+        float z = a * _from.Z + b * az + c * _to.Z + d * bz;
+        float vx = (da * _from.X + db * ax + dc * _to.X + dd * bx) / seconds;
+        float vz = (da * _from.Z + db * az + dc * _to.Z + dd * bz) / seconds;
         var s = Plan.At(beat);
         float yaw = _from.Yaw + StageFeet.Wrap(_to.Yaw - _from.Yaw) * (q2 * (3 - 2 * q));
         return s with { X = x, Z = z, Vx = vx, Vz = vz, Yaw = yaw, Move = StageMove.Strut };

@@ -342,7 +342,7 @@ public partial class ConcertCameras : Node3D
     private void BuildShotRigs()
     {
         int n = _rigs.Count;
-        _shotRigs = new ShotRigs { Count = n, MinView = new float[n], Operated = new bool[n], Wide = new bool[n], Frontal = new bool[n], FullOk = new bool[n] };
+        _shotRigs = new ShotRigs { Count = n, MinView = new float[n], Operated = new bool[n], Wide = new bool[n], Frontal = new bool[n], FullOk = new bool[n], Off = new float[n * 3] };
         _leadMark = _rigs.FirstOrDefault(r => r.OnArtist)?.Target(0) ?? Vector3.Zero;
         _stageRight = _plan.StagePoint(1, 0, 0) - _plan.StagePoint(0, 0, 0);
         var fwd0 = _plan.StagePoint(0, 0, 1) - _plan.StagePoint(0, 0, 0);
@@ -453,18 +453,25 @@ public partial class ConcertCameras : Node3D
     /// </summary>
     private void Place(CameraRig r, Vector3 at, float arc, bool onLead)
     {
-        // a shot of the lead is taken from where they face, but never from further round than 35 degrees off the stage's front (a camera on the
-        // rail or the wire could not follow a lead turned to a guest further, and from there a three-quarter face is still seen); a shot of the
-        // guest or of the two of them, from the front of the stage
-        var front = _leadFace0;
-        if (onLead)
-        {
-            float turn = MathF.Atan2(_leadFace0.X * _leadFace.Z - _leadFace0.Z * _leadFace.X, _leadFace0.Dot(_leadFace));
-            front = _leadFace0.Rotated(Vector3.Up, Math.Clamp(-turn, -0.61f, 0.61f));
-        }
-        var dir = front.Rotated(Vector3.Up, arc);
+        // a shot of the lead is taken from where they face; a shot of the guest or of the two of them, from the front of the stage
+        var dir = (onLead ? Front(_shotFace) : _leadFace0).Rotated(Vector3.Up, arc);
         r.ShotMove = r.Kind is RigKind.Rail or RigKind.Jib or RigKind.Wire;
-        if (!r.ShotMove) return;
+        if (r.ShotMove) Stand(r, at, dir);
+    }
+
+    /// <summary>
+    /// The side a shot of a lead facing <paramref name="face"/> is taken from: their own, but never further round than 35 degrees off the stage's front
+    /// (a camera on the rail or the wire could not follow a lead turned to a guest further, and from there a three-quarter face is still seen).
+    /// </summary>
+    private Vector3 Front(Vector3 face)
+    {
+        float turn = MathF.Atan2(_leadFace0.X * face.Z - _leadFace0.Z * face.X, _leadFace0.Dot(face));
+        return _leadFace0.Rotated(Vector3.Up, Math.Clamp(-turn, -0.61f, 0.61f));
+    }
+
+    /// <summary>A moving rig's <see cref="CameraRig.ShotS"/>, boom or place for a shot of <paramref name="at"/> from <paramref name="dir"/>.</summary>
+    private static void Stand(CameraRig r, Vector3 at, Vector3 dir)
+    {
         switch (r.Kind)
         {
             case RigKind.Rail:
@@ -615,7 +622,8 @@ public partial class ConcertCameras : Node3D
             int cut = (int)MathF.Floor(beat / 4f / bars);
             if ((cut, bars) == last) continue;
             last = (cut, bars);
-            var shot = ShotPicker.Pick(cut, seed, section, led, feel, 0f, _shotRigs);
+            PlanFor(song, t, beat);
+            var shot = PickCut(cut, bars, seed, section, led, feel, 0f);
             picks.Add((shot, ShotGrammar.Pick(cut, seed, section, feel, shot.Kind, _traits[Math.Clamp(shot.Cam, 0, _rigs.Count - 1)], bars * 4f)));
         }
         return picks;
@@ -624,7 +632,7 @@ public partial class ConcertCameras : Node3D
     /// <summary>Where a shot looks and how tall a view it keeps there, <paramref name="progress"/> 0..1 through its cut: a slow drift to one side and a slow push in.</summary>
     private Vector3 Subject(in Shot s, float progress, out float view)
     {
-        var lead = LeadAt;
+        var lead = _shotLead;
         var drift = _stageRight.Normalized() * (s.Side * 0.4f * (progress - 0.5f));
         view = s.View;
         switch (s.Kind)
@@ -665,7 +673,7 @@ public partial class ConcertCameras : Node3D
     /// </summary>
     private void Pair(CameraRig r, float dt, bool snap)
     {
-        var lead = LeadAt;   // their feet
+        var lead = _shotLead;
         Vector3? near = null;
         float nearD = PairRange;
         void Take(Vector3 who)
@@ -689,7 +697,7 @@ public partial class ConcertCameras : Node3D
             {
                 var dir = aim / dist;
                 var look = Basis.LookingAt(dir, MathF.Abs(dir.Y) > 0.99f ? Vector3.Forward : Vector3.Up);
-                float fov = Mathf.Clamp(Mathf.RadToDeg(2f * MathF.Atan(r.ShotView / 2f / dist)), CameraRig.ShotMinFov, r.FovWide);
+                float fov = Mathf.Clamp(Mathf.RadToDeg(2f * MathF.Atan(r.ShotView / 2f / dist)), r.ShotTight, r.FovWide);
                 float tanV = MathF.Tan(Mathf.DegToRad(fov) / 2f), tanH = tanV * 16f / 9f;
                 var local = look.Inverse() * (c + new Vector3(0, 1.3f, 0) - cam);
                 if (local.Z < -0.1f)
@@ -734,12 +742,13 @@ public partial class ConcertCameras : Node3D
     private static float Flat(Vector3 a, Vector3 b) => new Vector2(a.X - b.X, a.Z - b.Z).Length();
 
     /// <summary>What a rig is asked to film this frame: a shot of the singer or a guest, or (Default) its own framing.</summary>
-    private void Frame(CameraRig r, in Shot shot, Technique technique, float progress, float dt, bool snap)
+    private void Frame(CameraRig r, in Shot shot, Technique technique, float progress, float due, float dt, bool snap)
     {
+        Foresee(due);
         float side = shot.Side != 0f ? shot.Side : (shot.Cam & 1) == 0 ? 1f : -1f;
         // a camera that cannot go round goes the way it already stands
         if (technique == Technique.Profile && r.Kind is RigKind.Fixed or RigKind.Rail or RigKind.Jib)
-            side = _leadFace0.Cross(r.Position - LeadAt).Y >= 0f ? 1f : -1f;
+            side = _leadFace0.Cross(r.Position - _shotLead).Y >= 0f ? 1f : -1f;
         r.Style = shot.Cam < 0 ? TechniqueMove.None : ShotGrammar.At(technique, progress, side, shot.Kind, _clock);
         bool still = technique is Technique.LockedOn or Technique.CentralFraming or Technique.Tableau or Technique.FourthWall;
         if (shot.Kind == ShotKind.Default)
@@ -754,7 +763,7 @@ public partial class ConcertCameras : Node3D
         // a slow arc across the front: a sweep of up to 20 degrees (12 for a face) over the cut, the way it starts by the shot's side
         float sweep = Mathf.DegToRad(shot.Kind == ShotKind.Face ? 12f : 20f);
         bool pair = shot.Kind is ShotKind.Guest or ShotKind.TwoShot && GuestAt != null;
-        Place(r, pair ? GuestAt!.Value + new Vector3(0, 1.3f, 0) : LeadAt, still ? 0f : sweep * shot.Side * (1f - 2f * progress), onLead: !pair);
+        Place(r, pair ? GuestAt!.Value + new Vector3(0, 1.3f, 0) : _shotLead, still ? 0f : sweep * shot.Side * (1f - 2f * progress), onLead: !pair);
         // somebody else in the frame with the lead: the shot widens to film the two of them
         if (shot.OnLead) Pair(r, dt, snap);
         else r.ShotPair = 0f;
@@ -795,17 +804,18 @@ public partial class ConcertCameras : Node3D
             var feel = song != null && songT >= 0 ? SongMoodReader.SectionFeel(song, songT) : SongFeel.Neutral;
             float beat = _desk.Beat;
             var section = _desk.Section;
+            PlanFor(song, songT, beat);
             led = Led(map, song, songT, beat, 0f);
             int bars = ShotPicker.Bars(section, feel, led);
             CutBars = bars;
             int cut = (int)MathF.Floor(beat / 4f / bars);
             progress = beat / 4f / bars - cut;
             uint seed = (uint)_plan.Event.Seed;
-            now = ToLens(ShotPicker.Pick(cut, seed, section, led, feel, led ? GuestAttention : 0f, _shotRigs), cut, bars);
+            now = PickCut(cut, bars, seed, section, led, feel, led ? GuestAttention : 0f);
             bool ledNext = Led(map, song, songT, beat, (cut + 1) * bars * 4f - beat);
-            next = ToLens(ShotPicker.Pick(cut + 1, seed, section, ledNext, feel, ledNext ? GuestAttention : 0f, _shotRigs), cut + 1, bars);
+            next = PickCut(cut + 1, bars, seed, section, ledNext, feel, ledNext ? GuestAttention : 0f);
             bool ledAfter = Led(map, song, songT, beat, (cut + 2) * bars * 4f - beat);
-            after = ToLens(ShotPicker.Pick(cut + 2, seed, section, ledAfter, feel, ledAfter ? GuestAttention : 0f, _shotRigs), cut + 2, bars);
+            after = PickCut(cut + 2, bars, seed, section, ledAfter, feel, ledAfter ? GuestAttention : 0f);
             _cutSeconds = bars * 4f * 60f / Math.Max(40f, song is { Bpm: >= 1f } ? song.Bpm : _plan.Event.Bpm);
             how = Choose(cut, now);
             howNext = Choose(cut + 1, next);
@@ -825,10 +835,10 @@ public partial class ConcertCameras : Node3D
         {
             var r = _rigs[i];
             if (r.Operator != 0 || r.Kind == RigKind.Head) { r.ShotBlend = 0f; r.ShotPair = 0f; r.Style = TechniqueMove.None; continue; }
-            if (i == OnAir) Frame(r, now, how, progress, dt, snap);
-            else if (i == next.Cam) Frame(r, next, howNext, 0f, dt, snap);
-            else if (i == after.Cam) Frame(r, after, howAfter, 0f, dt, snap);
-            else Frame(r, none, Technique.LockedOn, 0f, dt, snap);
+            if (i == OnAir) Frame(r, now, how, progress, 0f, dt, snap);
+            else if (i == next.Cam) Frame(r, next, howNext, 0f, (1f - progress) * _cutSeconds, dt, snap);
+            else if (i == after.Cam) Frame(r, after, howAfter, 0f, (2f - progress) * _cutSeconds, dt, snap);
+            else Frame(r, none, Technique.LockedOn, 0f, 0f, dt, snap);
         }
     }
 
@@ -932,7 +942,7 @@ public partial class ConcertCameras : Node3D
         if ((_sightIn -= dt) <= 0f)
         {
             _sightIn = 0.1f;
-            _wasBlocked = Blocked(shot);
+            _wasBlocked = Blocked(shot) || Behind(shot, how);
             if (_wasBlocked && (fresh || _blockedFor >= 0.25f))
                 foreach (int c in Fallbacks)
                     if (c < _rigs.Count && c != shot.Cam && _rigs[c].Operator == 0 && !Blocked(new Shot(c, ShotKind.Default, 0f)))
@@ -1023,7 +1033,9 @@ public partial class ConcertCameras : Node3D
             r.Mount = first ? new Transform3D(new Basis(turn), eye)
                 : new Transform3D(new Basis(r.Mount.Basis.GetRotationQuaternion().Slerp(turn, 1f - MathF.Exp(-dt * 5f))), r.Mount.Origin.Lerp(eye, 1f - MathF.Exp(-dt * 15f)));
         }
-        _artistAt = first || _artistAt is not { } was ? chest : was.Lerp(chest, 1f - MathF.Exp(-dt * 3f));
+        // their height quicker than their place: a crouch and the rise from it left a close shot's head at the frame's edge
+        _artistAt = first || _artistAt is not { } was ? chest
+            : was.Lerp(chest, 1f - MathF.Exp(-dt * 3f)) with { Y = Mathf.Lerp(was.Y, chest.Y, 1f - MathF.Exp(-dt * 8f)) };
         // the way the lead faces, flat and slow (a dancer's head snaps): the front the shots are taken from
         var flat = new Vector3(fwd.X, 0f, fwd.Z);
         if (flat.LengthSquared() > 0.04f) _leadFace = (first ? flat.Normalized() : _leadFace.Lerp(flat.Normalized(), 1f - MathF.Exp(-dt * 2f)).Normalized());

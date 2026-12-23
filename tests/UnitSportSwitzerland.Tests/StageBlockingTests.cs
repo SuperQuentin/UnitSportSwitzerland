@@ -182,6 +182,25 @@ public class StageBlockingTests
     }
 
     [Fact]
+    public void ACatchUpWalkStaysBetweenItsEnds()
+    {
+        var floor = End(48f, 16f);
+        var plan = new ShowBlocking(floor, Song(128f, 11u));
+        for (double to = 8.0; to < plan.Beats; to += 13.0)
+        {
+            var from = plan.At(2.0) with { X = -20f, Z = -0.45f, Vx = 1.1f, Vz = 0.6f };
+            var walk = new StageCatchUp(from, to, plan, 128f);
+            var end = walk.At(walk.Until);
+            for (double beat = to; beat < walk.Until; beat += 0.1)
+            {
+                var s = walk.At(beat);
+                Assert.InRange(s.Z, MathF.Min(from.Z, end.Z) - 0.1f, MathF.Max(from.Z, end.Z) + 0.1f);
+                Assert.InRange(s.X, MathF.Min(from.X, end.X) - 0.1f, MathF.Max(from.X, end.X) + 0.1f);
+            }
+        }
+    }
+
+    [Fact]
     public void CatchesUpAfterASeekWithoutAJump()
     {
         var floor = End(30f, 16f);

@@ -92,6 +92,14 @@ public sealed class CameraRig
     public float ShotPair;
     public const float ShotMinFov = 2.4f;
     /// <summary>
+    /// The tightest field of view a shot asks of this rig, degrees: a box lens on a platform goes long, a camera on a track, an arm or a cable less,
+    /// a hand-carried or flying one hardly at all. The director passes a shot it cannot take from where it stands to another rig.
+    /// </summary>
+    public float ShotTight => Kind switch
+    {
+        RigKind.Rail or RigKind.Jib or RigKind.Wire => 5f, RigKind.Drone => 12f, RigKind.Steadicam => 14f, _ => ShotMinFov,
+    };
+    /// <summary>
     /// Where the shot wants the camera itself (#2501): a track's <see cref="S"/>, a jib's swing and boom, a wire cam's place, so a shot of the singer is
     /// taken from the front; <see cref="ShotMove"/> on while it does.
     /// </summary>
@@ -231,7 +239,7 @@ public sealed class CameraRig
         {
             // a shot on the singer or a guest, no lens tighter than the shot's own limit
             at = ShotAt;
-            fov = Lens(ShotView * style.View, at, ShotMinFov);
+            fov = Lens(ShotView * style.View, at, ShotTight);
         }
         else if (style.View != 1f) fov = Mathf.Clamp(Mathf.RadToDeg(2f * MathF.Atan(MathF.Tan(Mathf.DegToRad(fov) / 2f) * style.View)), FovTight, FovWide);
         // off the subject by so much of the view's height, across and up the frame
