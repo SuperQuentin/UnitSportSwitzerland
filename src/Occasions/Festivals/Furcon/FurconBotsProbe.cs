@@ -206,13 +206,6 @@ public partial class FurconBotsProbe : ChatProbe
         // they face the stage, not the way they walked in (playtest of 18 Dec 2026): each within 40 degrees, its own turn of up to 14 included
         Expect(await Until(() => OffStage(svc) is { Count: >= 8 } off && off.All(a => a <= 40f), 10),
             $"every dancer faces the stage ({string.Join(" ", OffStage(svc).Select(a => a.ToString("F0", CultureInfo.InvariantCulture)))} degrees off)");
-        // the party ends and the contest's item begins, the song with it: whoever danced stops, though its errand had minutes to go (22 Dec 2026, note 6)
-        await Hour(svc, new DateOnly(2027, 10, 30), 4, 15.5, "the contest again");
-        Expect(await Until(() => svc.SongId < 0, 10), "the party over, the song stops");
-        await Seconds(3);
-        Expect(Dancing(svc) == 0 || DancingToNothing(svc) == 0, $"and so do the dancers ({DancingToNothing(svc)} still at it)");
-        Expect(svc.BotsDoing(BotErrandKind.Dance) == 0, $"none keeps a dance errand ({svc.BotsDoing(BotErrandKind.Dance)})");
-
         // ---- a song from the DJ: walked to, asked, played for, graded like a visitor's; the next bot waits its turn (#2342 note 5) ---
         if (Audio.Cd.CdLibrary.Instance is { } lib)
             for (int i = 0; i < 3; i++) lib.ListForCheck(new Audio.Cd.CdInfo(9000001 + i, $"Song {i}", 150, 124, 0.2f, Audio.Cd.MusicStyle.Pop, 0.5f));
@@ -222,6 +215,13 @@ public partial class FurconBotsProbe : ChatProbe
         Expect(await Until(() => svc.SongsTaken + svc.SongsRefused > answered, 150), $"a bot asks the DJ for a song and plays for it ({svc.SongsTaken} taken, {svc.SongsRefused} not; {asking[0].Status})");
         long second = svc.BotIds.First(id => dir.Get(id)?.Brain == asking[1]);
         Expect(svc.ServeSongAsk(second, 9000003) is { } no && svc.AuditionOf(second) == null, "the next bot is told no");
+
+        // the party ends and the contest's item begins, the song with it: whoever danced stops, though its errand had minutes to go (22 Dec 2026, note 6)
+        await Hour(svc, new DateOnly(2027, 10, 30), 4, 15.5, "the contest again");
+        Expect(await Until(() => svc.SongId < 0, 10), "the party over, the song stops");
+        await Seconds(3);
+        Expect(Dancing(svc) == 0 || DancingToNothing(svc) == 0, $"and so do the dancers ({DancingToNothing(svc)} still at it)");
+        Expect(svc.BotsDoing(BotErrandKind.Dance) == 0, $"none keeps a dance errand ({svc.BotsDoing(BotErrandKind.Dance)})");
 
         // ---- a meal: bots sit in the dining hall and eat -------------------------------------------------------
         await Hour(svc, new DateOnly(2027, 10, 28), 2, 19.0, "dinner");
