@@ -41,8 +41,8 @@ public sealed class GeoCover
     private readonly GeoBuildings.AreaIndex _paved;
     private readonly IReadOnlyList<Paving> _airfields;
 
-    /// <summary>A paved shape of an airfield: its outer ring then its holes, lat/lon.</summary>
-    public sealed record Paving(List<(double Lat, double Lon)[]> Rings, CoverClass Class);
+    /// <summary>A paved shape of an airfield: its outer ring then its holes, lat/lon. <paramref name="Gap"/>: a gap paved by rule, not over water.</summary>
+    public sealed record Paving(List<(double Lat, double Lon)[]> Rings, CoverClass Class, bool Gap = false);
 
     public GeoCover(GeoClassRaster? olc, OsmAreas.Data osm, IEnumerable<string> ohnWater, IEnumerable<string> ohnCourses, GeoDem? dtm, Stats stats,
         IReadOnlyList<Paving>? airfields = null)
@@ -62,7 +62,7 @@ public sealed class GeoCover
     public static List<Paving> Airfield(AirportSite site) =>
         AirfieldPaving.Of(site).Select(s => new Paving(
             s.Rings.Select(r => r.Select(p => { var g = site.ToGeo(p); return (g.Lat, g.Lon); }).ToArray()).ToList(),
-            s.Surface == SiteSurface.Gravel ? CoverClass.Gravel : CoverClass.PavedArea)).ToList();
+            s.Surface == SiteSurface.Gravel ? CoverClass.Gravel : CoverClass.PavedArea, s.Gap)).ToList();
 
     /// <summary>Ontario Land Cover v1.0's codes (its legend, <c>olc-v1-legend.json</c>) onto the cover classes; impervious ground is decided by the caller.</summary>
     public static CoverClass OlcClass(int code) => code switch
@@ -191,7 +191,7 @@ public sealed class GeoCover
         foreach (var a in _airfields)
         {
             if (!Touches(a.Rings[0])) continue;
-            space.StampPlane(a.Rings.Select(OnPlane).ToList(), a.Class, overWater: true);
+            space.StampPlane(a.Rings.Select(OnPlane).ToList(), a.Class, overWater: !a.Gap);
             stats.Stamped++;
         }
     }
