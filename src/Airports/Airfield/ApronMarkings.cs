@@ -11,7 +11,7 @@ public static class ApronMarkings
     /// <summary>The largest aircraft of a code letter: length, and how far its nose goes past the nose wheel.</summary>
     public static (double Length, double Nose) Aircraft(AircraftCode code) => code switch
     {
-        AircraftCode.A => (12, 1.5), AircraftCode.B => (25, 2.5), AircraftCode.C => (40, 5), AircraftCode.D => (55, 6), AircraftCode.E => (70, 6), _ => (75, 5),
+        AircraftCode.A => (12, 1.5), AircraftCode.B => (25, 2.5), AircraftCode.C => (40, 5), AircraftCode.D => (55, 6), AircraftCode.F => (75, 5), _ => (70, 6),
     };
 
     public static void Add(AirfieldPlan plan, AirfieldGround ground)
