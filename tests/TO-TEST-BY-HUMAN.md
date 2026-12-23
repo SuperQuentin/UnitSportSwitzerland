@@ -2240,7 +2240,7 @@ Petit-Lancy, `--at 2497509,1117037`: 300 m, 50 m and 25 m.
 
 ## NPC language model download (PR [#2378](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2378), [#2377](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2377))
 
-Offered since [#2345](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2345) on a desktop with a llama-server (a release's `bin/llama`, or `--npc-llama-server`): Settings > Data > NPC language model. The model is Gemma 4 E4B.
+Hidden for now ([#2649](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2649)): start with `--npc-model-row` to test it, on a desktop with a llama-server (a release's `bin/llama`, or `--npc-llama-server`): Settings > Data > NPC language model. The model is Gemma 4 E4B.
 
 - [ ] Download the real 5.0 GB model from Hugging Face (never done in the game, only its address, size and hash were checked); cancel at 30 %, start again, quit the game at 50 %, start again → the bar restarts after a cancel, resumes after the quit; at the end "Checking", then "Use it" is on and the file is in `user://models/npc`
 - [ ] With a full disk or a cut network → the row says why, "Try again" resumes

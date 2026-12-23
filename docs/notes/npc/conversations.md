@@ -77,7 +77,7 @@ conversation: the turn number, the memory, the choice. Online only the server de
 - The panel shows "Hmm." until the first line is there, writes the line word by word (18 words/s; the answers open when it is all there), and a
   turn the model has not made in 6 s is the written one (measured, below).
 - The prefix is shared: see `TalkPrompt`.
-- `NpcModelHost.Offered` is on. `WarmedModel` (both the server's and a `local` player's model) warms the model up at start: hidden requests of 4
+- `NpcModelHost.Offered` is off until the conversations are better (#2649). `WarmedModel` (both the server's and a `local` player's model) warms the model up at start: hidden requests of 4
   and 40 words, then four at once, since a first start loads for tens of seconds and stalls at each new number of parallel requests
   (`npc/llama-build`). **Until that is done the model counts as not there**, so the written line is shown at once instead of after the patience;
   the same with no model, offline without one, and on a server without one. A change of the model setting drops the greetings the old one prepared.

@@ -48,7 +48,6 @@ public partial class NpcTalkCheck : ChatProbe
         var post = GiverHost.Current.All.First(g => g.Kind == GiverKind.Postmaster);
         var farmer = GiverHost.Current.All.First(g => g.Kind == GiverKind.Farmer);
         var senn = GiverHost.Current.All.First(g => g.Kind == GiverKind.Senn);
-        Expect(NpcModelHost.Offered, "the model is offered in the settings");
         Expect(NpcModelHost.Current.Available, "the fake model is there");
 
         // the dialogue and its Chat choice
