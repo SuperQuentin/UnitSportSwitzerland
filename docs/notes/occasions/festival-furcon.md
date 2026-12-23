@@ -427,3 +427,30 @@ Server-run guests (`FurconBrain`, an `IBotBrain` on the bot framework, `bots/bot
 ## Playtest starts on the real tiles (#2342)
 
 The `furcon-real-*` scenarios start on the station square (`FurconPlaces.SquareOf`, about 2658854 / 1176029), facing the hotel (the hostel one: the hostel), never at `StationOf`: that point is inside the cable car station's shell. Checked headless on `X:` tiles (`--playtest --playtest-smoke --playtest-only furcon-real`, with a temporary raycast probe): all seven on the ground (within 1 cm of the terrain, a floor under the feet), open sky above, no wall within 6 m. The check-only festival (`--festival test`) puts the site elsewhere, so the real scenarios launch without it.
+
+## The dance party, playtest of 18 Dec 2026 (session `20261218_001527`, scenario `furcon-real-ballroom-party`)
+
+- **Lights** (note 1, "the light projector doesn't move really"): the four heads leant 0.25-0.75 rad *back* over the deck and their 5 m cones ended in the air, so their
+  ends crept round under the light bar and nothing on the floor moved. Now `PartyRules.Tilt` leans them 0.45-1.05 rad out over the floor before the stage, `Pan`
+  swings a radian either way and back every four beats (1.8 s), each cone is long enough to reach the floor at the steepest lean (the floor hides the rest), and each
+  head carries a `SpotLight3D` (no shadow, its colour the beam's) that lays a moving pool of colour on the floor and the dancers. Nodes turned, nothing rebuilt.
+  `PartyRules.FloorSpot` is where a beam lands (`FurconStageTests`: every spot lands before the stage and crosses 4+ m in a sweep); `--furconstage` reads
+  `FurconStage.BeamOnFloor` (every spot past the stage's front, each moves over a metre in 0.6 s). Picture: `--furconstage --furconphoto --pscene party --ptwice`.
+- **Music** (note 2, "the sound is too far on the scene"): the speaker stood at the puppet booth's place at the back of the deck with a boombox's falloff (full within 3 m,
+  a quarter at 12 m). It now plays from over the DJ booth (`FurconStage.MusicFrom`; the stage's front edge in a plan without a booth) at full volume within half the
+  room's diagonal (`MusicFull`, 12.5 m in the real ballroom), heard to twice that plus 20 m; walls still muffle it outside (`Hearing`). `Music(point)` offers the dance
+  anywhere in the ballroom, whatever the distance to the speaker.
+- **Dance floor** (note 3, "could be bigger and occupy all the place"): was 9 x 4.6 m in the real 22.5 x 11.1 m ballroom. `ConBallroom` now places the DJ booth and
+  speakers first, beside the stage (its own wall, else the walls next to it, as near its end as they fit), then the floor as the biggest rectangle in the room less a
+  1.2 m ring along the walls (`DanceRing`: the benches and a way past them), 0.6 m off every piece and off the doors' clearances; it may cover the stage's apron (paint on the
+  floor: the contest's dancer has it all the same). Real hotel: 16.6 x 8.7 m, 76 % of the floor off the stage and its apron. The apron had been 4 m wide for a stage
+  on the back wall (`fx != 0` with `sin(pi)` = 1e-16): now by the turns. `ConRules` 6. `--furconinside` fails under 50 % or with the booth past the floor's middle.
+- **Dancers' facing** (note 4, "people look in weird directions when dancing"): a dancing bot never set `FaceYaw`, so it kept the way it had walked in. `FurconBrain.Dance`
+  faces the stage's middle (the floor's in a plan without a stage) with a seeded turn of up to 14 degrees (`FurconBotRules.DanceTurn`); the body turns by
+  `SquareToView`, its `Rotation` replicates. `--furconbots`: every dancer within 40 degrees; `tools/furconbotsnetcheck.sh`: the remote copies of the bots standing before
+  the stage face it on the client. The player's own dancer keeps the facing they give it (third person: where they last walked).
+- **Exit signs** (note 7, "you should put exit signs to indicate the closed exit", read as the nearest exit): `ConExitSigns` hangs the green running man
+  (`FurnitureType.ExitSign`, the cinema's piece, already in the model viewer) over every street door inside and, in each public room of the ground floor (lobby, corridors,
+  ballroom, dining, bar, den, lounge, conference), over the doorway that is the fewest rooms from a street door: following them leads out. Placed last, on the wall over
+  the doorway, they take no floor. No door of the plan is shut: a street door the plan does not open is left out of the building (see "Street doors"), so there is no
+  shut exit to mark; upper floors have none (nothing of the programme is there). `--furconinside` fails on a street door or a public room without one.

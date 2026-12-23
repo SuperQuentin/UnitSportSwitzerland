@@ -248,14 +248,18 @@ internal sealed class XrHands
 
     /// <summary>
     /// A hand reaching out in front closes on what E would act on there (#437): a seat, a ladder, a
-    /// crate, a cupboard, a car's door, a building's. Never the dance, which is not a thing.
+    /// crate, a cupboard, a car's door, a building's. Never the dance, which is not a thing. Of several, the one the
+    /// hand points at (<see cref="Items.InteractAim.Hand"/>, #2342), and only one the hand can see.
     /// </summary>
     private bool ReachingOut(FootPlayer player, Vector3 at)
     {
         if (Core.MouseCapture.Mode != Input.MouseModeEnum.Captured) return false;
         var to = at - _head.Origin;
         if (to.Length() < ReachOut || (-_head.Basis.Z).Dot(to.Normalized()) < 0.5f) return false;
-        return player.TryInteract(byHand: true);
+        // what the hand reaches for (#2342 note 6): aimed from the head through the hand, seen from the hand
+        Items.InteractAim.Hand = (at, to.Normalized());
+        try { return player.TryInteract(byHand: true); }
+        finally { Items.InteractAim.Hand = null; }
     }
 
     /// <summary>A fingertip this near a radio's key presses it; this far away it can press again, m.</summary>

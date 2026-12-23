@@ -15,6 +15,17 @@ At an airport of the round world (London's YXU once its leaves are published, or
 - [ ] Headset, at night: the points of light are the same size in both eyes and do not swim when the head turns; signs are read at about 60 m
 - [ ] The windsock turns and lifts with the wind the gliders feel; walk into a floodlight mast → solid
 
+## What E reaches: walls and aim; a saved radio (branch `feat/2342-aim`, [#2342](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2342) playtest notes 5, 6, 8)
+
+At the furcon (`--festival test --date 2027-10-28`), in the hotel, in a window:
+- [ ] Walk the corridor behind the bar and the con desk, first and third person → no "[E] Order" or "Register" prompt through the wall; in the bar room it is back
+- [ ] Stand at the hotel's way out beside a chair, look at the chair → "Sit down", E sits; look at the door → "[E] Open the door"; look at neither → the door, as before
+- [ ] The same with a pad (the right stick aims) → the same choices; the switch between chair and door does not flicker when standing still
+- [ ] In a shop, a bar or a lobby with several things in reach (counter, seat, cupboard) → the outlined thing is the one looked at; a thing just outside the middle of the screen (about a third of the way to the edge) is still taken
+- [ ] In a doorway (an arch, an open door) → a counter or a desk in the next room is reachable through it; with the door shut, it is not
+- [ ] In VR, reach out towards the chair beside the door and grip → you sit; towards the door → it opens; reach towards a counter behind a wall → nothing
+- [ ] Turn a radio on, keep it in the hand or on the back, quit, start again (offline, then on a server) → it is silent and stays silent; one tap plays its CD from the start
+
 ## The phone's hologram map (PR [#2553](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2553), [#1827](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/1827))
 
 On real tiles, Cartoon, in a window (`--goto Grindelwald`):
@@ -2240,6 +2251,16 @@ Real hotel at Reuti on `X:/UnitSportSwitzerland/terrain_chunks` with `--frame fl
 - [ ] Sign up with a friend: after about 40 s the order is fixed, each gets 45 s with a spotlight and music (the rat beat; silent without that CD), the HUD names the dancer and the time; E cheers once per turn; the results card shows places and the top three get a rosette and Batzen.
 - [ ] Puppet show: the curtain opens, Murmel and Zottel move and speak (babble plus the subtitle at the bottom), and the stamp comes at the end. Check the puppets are not mirrored and the booth is not cut by the ceiling.
 - [ ] Parties (Thursday 21:00, Saturday 21:00): the beams sweep in colour, the ball turns, the room's music lets you dance with the ordinary dance key; the fireworks after 02:00 on Sunday launch near the hotel.
+
+## Furcon dance party, after the playtest of 18 Dec 2026 (#2342, branch `feat/2342-party`)
+
+The scenario `furcon-real-ballroom-party` (`tools/playtest.sh`, real tiles on `X:`, `--furconbotcount 30`), in the ballroom; Cartoon first, then PS1 and Realistic:
+- [ ] The four beams lean out over the dance floor and sweep it, each with a coloured pool of light that crosses the floor and the dancers in about two seconds; it reads as moving from anywhere in the room, and the dimmed room is still light enough to see faces
+- [ ] The beams end on the floor, not in the air, and never shine through a wall or the ceiling; the frame time with the four spots on is no worse than before (F3)
+- [ ] The music comes from the DJ booth beside the stage, about as loud on the whole floor and at the benches by the far wall; through the ballroom's door into the corridor it is muffled, and a few rooms away it is faint
+- [ ] The dance floor fills most of the room: a way along the walls to the benches, the door and the stage stays clear, nothing stands on the floor, and nothing z-fights with it
+- [ ] The dancing bots face the stage (a little each their own way), on a server too (a client sees the same); none faces a wall
+- [ ] Green exit signs hang over the street doors and over the way out of the ballroom, the corridors and the other public rooms: following them from the ballroom leads out of the hotel; in the hostel too; none hangs over a door that leads deeper in
 
 ## Furcon dealers' den and meets (#2342, phase 5)
 

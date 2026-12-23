@@ -15,7 +15,7 @@ namespace UnitSport.Occasions.Festivals.Furcon;
 /// <see cref="FurconInteriors.Override"/> says where the peer stands and the stage's node hangs in a holder placed so the player is at that plan point),
 /// on a warped shared clock (<see cref="FurconService.SharedNow"/>): the dance contest (sign-up, the server's order, cheers once a turn, bots at half and
 /// never placed, the style score from the dancer's dance state, the prizes and the rosette), the puppet show (timeline poses, curtain, voices, the stamp once
-/// a day), the party rig and music, and the end party's fireworks hour. <c>--furconphoto</c> with it takes a picture instead (<c>--pscene show|contest</c>).
+/// a day), the party rig and music, and the end party's fireworks hour. <c>--furconphoto</c> with it takes a picture instead (<c>--pscene show|contest|party</c>, <c>--ptwice</c> a second 0.6 s later).
 /// </summary>
 public partial class FurconStageProbe : ChatProbe
 {
@@ -245,8 +245,42 @@ public partial class FurconStageProbe : ChatProbe
         svc.Tick();
         Expect(svc.State.Now.Any(i => i.Activity == FurconActivity.Party), "22:00 on day 2: the dance party");
         Expect(await Until(() => stage.LightsOn, 5), "the light rig comes on");
+        // the beams sweep the floor before the stage, and visibly (playtest of 18 Dec 2026, note 1): every head's spot lands out over the floor, past the
+        // stage's front edge, and moves more than a metre within a third of the pan's sweep (0.6 s; read at its start, middle and end)
+        var front = _geo.Depth / 2;
+        var spots = new List<List<Vector3?>>();
+        for (int k = 0; k < 3; k++)
+        {
+            if (k > 0) Warp(0.3);
+            await Seconds(0.1);
+            spots.Add(Enumerable.Range(0, 4).Select(stage.BeamOnFloor).ToList());
+        }
+        float Out(Vector3 w) { var l = stage.ToLocal(w); return new Vector2(l.X - _geo.X, l.Z - _geo.Z).Rotated(_geo.Turns * Mathf.Pi / 2).Y; }
+        var all = spots.SelectMany(x => x).ToList();
+        Expect(all.All(p => p is { } w && Out(w) > front + 0.5f),
+            $"every beam lands on the floor before the stage ({string.Join(" ", all.Select(p => p is { } w ? Out(w).ToString("F1", CultureInfo.InvariantCulture) : "none"))} m out, the front at {front:F1})");
+        var moved = Enumerable.Range(0, 4).Select(h =>
+        {
+            var at = spots.Select(x => x[h] ?? Vector3.Zero).ToList();
+            return Math.Max(at[0].DistanceTo(at[1]), Math.Max(at[0].DistanceTo(at[2]), at[1].DistanceTo(at[2])));
+        }).ToList();
+        Expect(moved.All(m => m > 1f), $"the beams' spots sweep the floor ({string.Join(" ", moved.Select(m => m.ToString("F1", CultureInfo.InvariantCulture)))} m in 0.6 s)");
         bool rat = CdLibrary.Instance is { RatBeatId: >= 0 } lib && lib.Find(lib.RatBeatId) != null;
-        if (rat) Expect(await Until(() => stage.MusicOn, 5), "and the music plays");
+        if (rat)
+        {
+            Expect(await Until(() => stage.MusicOn, 5), "and the music plays");
+            // from the DJ booth beside the stage (its place on the stage node: the speaker itself is top level and moves to where it is heard from), at full volume over the whole room, and danceable in its far corner (note 2)
+            var sp = stage.Speaker!;
+            var booth = _hotel.Furniture.FirstOrDefault(p => p.Floor == _floor && p.Type == FurnitureType.DjBooth && _hotel.Floors[_floor].Rooms[_roomIdx].Holds(p.X, p.Z));
+            var room = _hotel.Floors[_floor].Rooms[_roomIdx];
+            Expect(booth != null && new Vector2(sp.SourceOffset.X - booth.X, sp.SourceOffset.Z - booth.Z).Length() < 0.1f, FormattableString.Invariant($"the music comes from the DJ booth (speaker at {sp.SourceOffset.X:F1}, {sp.SourceOffset.Z:F1} in the plan, booth {(booth == null ? "none" : $"at {booth.X:F1}, {booth.Z:F1}")})"));
+            float half = new Vector2(room.X1 - room.X0, room.Z1 - room.Z0).Length() / 2;
+            Expect(sp.UnitSize >= half - 0.01f && sp.MaxDistance > 2 * half, FormattableString.Invariant($"it fills the room: full volume within {sp.UnitSize:F1} m (half the room's diagonal {half:F1}), heard to {sp.MaxDistance:F0} m"));
+            var corner = stage.ToGlobal(new Vector3(room.X0 + 0.6f, _hotel.FloorY(_floor) + 0.9f, room.Z0 + 0.6f));
+            var far = stage.ToGlobal(new Vector3(room.X1 - 0.6f, _hotel.FloorY(_floor) + 0.9f, room.Z1 - 0.6f));
+            var farther = corner.DistanceTo(sp.GlobalPosition) > far.DistanceTo(sp.GlobalPosition) ? corner : far;
+            Expect(stage.Music(farther, 1f) != null, FormattableString.Invariant($"the room's far corner ({farther.DistanceTo(sp.GlobalPosition):F1} m from the speaker) dances to it"));
+        }
         else GD.Print($"{Log} (no rat beat CD in this world: the speaker is not checked)");
         svc.Hour = () => 12;
         svc.Tick();
@@ -303,6 +337,21 @@ public partial class FurconStageProbe : ChatProbe
             me.LookYaw = Mathf.Atan2(-d.X, -d.Z);
             me.LookPitch = Mathf.Atan2(d.Y, new Vector2(d.X, d.Z).Length());
         }
+        else if (scene == "party")
+        {
+            // a party night from the dance floor's far side, looking at the stage: the beams and their spots on the floor (two shots 0.6 s apart with --ptwice)
+            om.OverrideDate(new DateOnly(2027, 10, 28));
+            await Until(() => svc.Running?.Day == 2, 15);
+            svc.Hour = () => 22;
+            svc.Tick();
+            var eye = _geo.ToPlan(0, _geo.Depth / 2 + (float)CmdDouble("--pdist", 9));
+            StandAt(eye);
+            me.Visible = false;
+            var d = new Vector3(_geo.X - eye.X, _geo.Height + 1.0f - 1.7f, _geo.Z - eye.Z);
+            me.LookYaw = Mathf.Atan2(-d.X, -d.Z);
+            me.LookPitch = Mathf.Atan2(d.Y, new Vector2(d.X, d.Z).Length()) - 0.12f;
+            _fake = 5000 + CmdDouble("--pt", 0);
+        }
         else
         {
             om.OverrideDate(new DateOnly(2027, 10, 30));
@@ -328,6 +377,12 @@ public partial class FurconStageProbe : ChatProbe
             if (layer != FurconStageHud.Instance || !CmdArgs.Has("--pstagehud")) layer.Visible = false;
         await Seconds(0.2);
         GD.Print($"{Log} shot {Shot(CmdArgs.Value("--pname") ?? scene)}");
+        if (CmdArgs.Has("--ptwice"))
+        {
+            Warp(0.6);
+            await Seconds(0.2);
+            GD.Print($"{Log} shot {Shot((CmdArgs.Value("--pname") ?? scene) + "_b")}");
+        }
     }
 
 }

@@ -125,6 +125,13 @@ public partial class FurconShotsProbe : Node3D
             var d = new Vector3(MathF.Sin(hatch.Turns * Mathf.Pi / 2), 0, MathF.Cos(hatch.Turns * Mathf.Pi / 2));
             await Shot(n + "hatch", At(hatch.X, 1.6f, hatch.Z, hatch.Floor) + d * 3f, At(hatch.X, 1.2f, hatch.Z, hatch.Floor));
         }
+        // the exit signs (playtest of 18 Dec 2026, note 7): the ballroom's way out and the street door, from 4 m before each
+        foreach (var t in new[] { RoomType.Ballroom, RoomType.Lobby })
+            if (l.Furniture.FirstOrDefault(p => p.Type == FurnitureType.ExitSign && l.Floors[p.Floor].Rooms.Any(r => r.Type == t && r.Holds(p.X, p.Z))) is { } sign)
+            {
+                var d = new Vector3(MathF.Sin(sign.Turns * Mathf.Pi / 2), 0, MathF.Cos(sign.Turns * Mathf.Pi / 2));
+                await Shot($"{n}exit_{t.ToString().ToLowerInvariant()}", At(sign.X, 1.6f, sign.Z, sign.Floor) + d * 4f, At(sign.X, 1.6f, sign.Z, sign.Floor));
+            }
         if (ConPlaces.Of(l).Cast<ConSpot?>().FirstOrDefault(s => s!.Value.Place == FurconPlace.Stall(0)) is { } stall)
         {
             var front = ConPlaces.FrontOf(l, stall);

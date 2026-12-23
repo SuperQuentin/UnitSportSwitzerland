@@ -16,6 +16,8 @@ the stencil silhouette of #401), and the prompt and the border come from one cal
   nothing. Where E takes something before them, `InteractOutline.Outranks` turns them off
   (`ItemController.StepThrow`): a ski lift station or a BR crate before both, a bus button, a crane, a farm
   stand, a reward thing, a place's marker before the vehicle. Change `TryInteract`'s order → change this one.
+  Indoors and the outdoor festival group are one list each for both (`Inside`, `Outside`): sight and aim pick
+  from it (`items/interact-aim`, #2342).
 - **`InteractOutline.Point(Outline)`**, one target, rebuilt on change only (record struct equality):
   - `Outline.Of(node)`: `Highlight.Set` on its meshes. Door leaves (`InteriorNode.Leaf`/`Shutter`,
     `InnerLeaf`; outside a facade pair's `DoorLink.Leaf`), BR crate body, chests and seal props, farm stands

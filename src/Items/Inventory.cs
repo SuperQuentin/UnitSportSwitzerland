@@ -1056,9 +1056,17 @@ public sealed class Inventory
 
     private static ItemStack? Parse(SavedSlot s) =>
         Enum.TryParse<ItemId>(s.Item, out var id) && ItemDefs.Get(id) is { } def && s.Count > 0
-            ? new ItemStack(id, id == ItemId.Francs ? s.Count : Math.Min(s.Count, def.MaxStack),
-                string.IsNullOrEmpty(s.Data) ? null : s.Data)
+            ? new ItemStack(id, id == ItemId.Francs ? s.Count : Math.Min(s.Count, def.MaxStack), Loaded(s.Data))
             : null;
+
+    /// <summary>
+    /// A stack's data as it comes back from a save. A radio saved playing comes back switched off, its CD kept (#2342
+    /// playtest note 8): its start is a time on the last session's server clock, which a new session begins near 0 again,
+    /// so it would have read as a start still to come and played by itself once the new clock caught up with it, minutes
+    /// later, with nobody near it having turned it on. A radio only plays when someone turns it on.
+    /// </summary>
+    internal static string? Loaded(string? data) =>
+        string.IsNullOrEmpty(data) ? null : RadioPlay.Decode(data) is { } play ? RadioPlay.Off(play) : data;
 
     /// <summary>Set when loading gave a gun its number: <see cref="Load"/> saves at once, so the number is not lost with the session.</summary>
     internal bool Sealed { get; private set; }

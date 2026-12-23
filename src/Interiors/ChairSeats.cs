@@ -124,16 +124,24 @@ public static class ChairSeats
         foreach (var (node, hip, facing, _) in Placed) yield return (node.ToGlobal(hip), node.GlobalBasis * facing);
     }
 
-    /// <summary>The seat nearest <paramref name="me"/>'s feet within <see cref="Reach"/>, as a seat to sit on; null when there is none.</summary>
+    /// <summary>
+    /// The seat nearest <paramref name="me"/>'s feet within <see cref="Reach"/>, as a seat to sit on; null when there is none. Only one in
+    /// sight (#2342 note 5): a chair behind a wall is not in reach (<see cref="Items.InteractAim"/>).
+    /// </summary>
     public static FootPlayer.SitSpot? At(FootPlayer me)
     {
         var feet = me.GlobalPosition;
         FootPlayer.SitSpot? best = null;
         float bestD = Reach * Reach;
-        void Consider(Vector3 hip, Vector3 facing, float height)
+        InteriorLayout? layout = null;
+        InteriorNode? inside = null;
+        void Consider(Vector3 hip, Vector3 facing, float height, FurniturePlan? piece = null)
         {
             float dist = new Vector2(hip.X - feet.X, hip.Z - feet.Z).LengthSquared();
             if (dist > bestD || Mathf.Abs(hip.Y - height - feet.Y) > 0.6f) return;
+            // in sight: the piece's own box indoors, the seat itself outdoors (a terrace chair round a corner)
+            if (piece != null && layout != null && inside != null ? !Items.InteractAim.SeesPiece(me, layout, inside, piece)
+                : !Items.InteractAim.Sees(me, hip + Vector3.Up * 0.25f, 0.45f)) return;
             // a stool faces where the player looks; anything else the way its back sends you
             var f = facing.LengthSquared() > 1e-4f ? facing : -me.GlobalBasis.Z;
             float yaw = Mathf.Atan2(-f.X, -f.Z);
@@ -144,12 +152,13 @@ public static class ChairSeats
         if (me.Indoors)
         {
             if (InteriorManager.Instance is not { Current: { } l, CurrentNode: { } node }) return null;
+            (layout, inside) = (l, node);
             foreach (var p in l.Furniture)
             {
                 var basis = new Basis(Vector3.Up, p.Turns * Mathf.Pi / 2);
                 var at = new Vector3(p.X, l.FloorY(p.Floor) + p.Lift, p.Z);
                 foreach (var s in Of(p))
-                    Consider(node.ToGlobal(at + basis * new Vector3(s.X, s.Y, s.Z)), node.GlobalBasis * (basis * new Vector3(s.Fx, 0, s.Fz)), s.Y);
+                    Consider(node.ToGlobal(at + basis * new Vector3(s.X, s.Y, s.Z)), node.GlobalBasis * (basis * new Vector3(s.Fx, 0, s.Fz)), s.Y, p);
             }
             return best;
         }

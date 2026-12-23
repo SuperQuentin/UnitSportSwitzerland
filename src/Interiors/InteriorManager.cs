@@ -1040,10 +1040,16 @@ public partial class InteriorManager : Node3D, Core.IOriginContainer, Core.IOrig
     private DoorIndex.Entry? OutsideEntry(FootPlayer player)
     {
         if (DoorIndex.FacedEntrance(player.GlobalPosition, -player.Camera.GlobalBasis.Z, DoorReach, OpenReachOutside) is not { } e) return null;
+        var outward = new Vector3(e.Outward.X, 0, e.Outward.Z).Normalized();
+        var doorway = e.World + Vector3.Up * Math.Min(1.2f, e.Height / 2);
+        // in sight (#2342 note 5): from in front of the facade, never round the building's corner
+        if (!Items.InteractAim.Sees(player, doorway + outward * 0.25f, 0.1f)) return null;
         if (player.SitInReach() is { } seat)
         {
+            // the seat when it is looked at before the door (#2342 note 6); looking at neither, the nearer, as before
             var at = player.GlobalPosition;
-            if (new Vector2(seat.Hip.X - at.X, seat.Hip.Z - at.Z).Length() < new Vector2(e.World.X - at.X, e.World.Z - at.Z).Length()) return null;
+            bool nearer = new Vector2(seat.Hip.X - at.X, seat.Hip.Z - at.Z).Length() < new Vector2(e.World.X - at.X, e.World.Z - at.Z).Length();
+            if (Items.InteractAim.Prefers(player, seat.Hip, 0.3f, doorway, e.Width / 2, nearer)) return null;
         }
         return e;
     }
@@ -1080,8 +1086,15 @@ public partial class InteriorManager : Node3D, Core.IOriginContainer, Core.IOrig
             float depth = into < 0 ? -into : Math.Max(0, into - deeper);
             return Mathf.Sqrt(along * along + depth * depth);
         }
+        // in sight (#2342 note 5): the doorway seen from the eyes, a hand's breadth into the room, never a way out
+        // behind the wall of the room next to it (an open leaf collides with nothing)
+        bool InSight(EntrancePlan e)
+        {
+            var inward = new Vector2(e.InX, e.InZ).Normalized();
+            return Items.InteractAim.Sees(player, node.ToGlobal(new Vector3(e.X + inward.X * 0.25f, plan.EntranceY(e) + 1.2f, e.Z + inward.Y * 0.25f)), 0.1f);
+        }
         return _current.AllEntrances()
-            .Where(e => OnItsFloor(e) && Distance(e) <= ExitReach)
+            .Where(e => OnItsFloor(e) && Distance(e) <= ExitReach && InSight(e))
             .MinBy(Distance);
     }
 

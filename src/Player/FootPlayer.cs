@@ -3127,23 +3127,11 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         {
             if (_ride == null && !_mantling && _deadTimer <= 0 && TryVehicleAt()) return true;
             var interiors = Interiors.InteriorManager.Instance;
-            // an elevator's call button or cabin, a flat's front door (#557)
-            if (_ride == null && interiors?.TryInside(this) == true) return true;
-            if (Interiors.ChurchRadios.TryOpen(this)) return true;
-            if (Interiors.CinemaBooths.TryUse(this)) return true;   // the booth's lights and screen (#1238)
-            if (Interiors.BowlingLanes.TryUse(this)) return true;   // shoes, a ball, the approach (#1323)
-            if (Occasions.Festivals.Furcon.FurconInside.TryUse(this)) return true;   // the convention's bar (#2342)
-            if (Occasions.Festivals.Furcon.FurconStage.TryUse(this)) return true;   // the contest's sign-up and cheer (#2342)
-            if (Occasions.Festivals.Furcon.FurconDen.TryUse(this)) return true;   // the dealers' stalls and player tables (#2342)
-            if (Interiors.Pinball.PinballTables.TryUse(this)) return true;   // step up to a pinball machine (#1325)
-            if (Interiors.Games.TableGames.TryUse(this)) return true;   // a pool table, a dartboard, a game (#1324, #1326)
-            if (Interiors.Games.ArcadeCounters.TryUse(this)) return true;   // the change machine, the prize counter (#1326)
-            if (Occasions.Birthdays.BirthdayService.TryInteract(this)) return true;   // a slice of a birthday cake (#1423)
-            // a bank or shop counter or a PAUSA machine before a chair beside it
-            if (interiors?.AtExit(this) != true && Loot.LootService.Instance?.TryService(this) == true) return true;
-            // a chair or a cinema seat (#1279), but at the way out E is the door, as for a cupboard
-            if (interiors?.AtExit(this) != true && TrySit()) return true;
-            if (interiors?.AtExit(this) != true && Loot.LootService.Instance?.TrySearch(this) == true) return true;
+            // what the prompt names (#2342 note 6): the thing looked at, else in order an elevator's call button or cabin, a
+            // flat's front door (#557), the church radio, a cinema's booth (#1238), bowling (#1323), the convention's bar, stage and
+            // stalls (#2342), pinball (#1325), a table game, the arcade (#1324, #1326), a birthday cake (#1423); away from the way
+            // out a bank or shop counter or a PAUSA machine before a chair beside it, a seat (#1279), a cupboard
+            if (interiors?.TryIndoors(this) == true) return true;
             // the chess type beat in here: E dances to it, as outdoors (#370)
             if (!byHand && interiors?.AtExit(this) != true && (DanceId != 0 || RatBeatHere(heard: true)))
             {
@@ -3178,50 +3166,11 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         // an empty colony's terminal: its log's next page (#1944)
         if (World.Moon.ColonyTerminals.TryUse(this)) return true;
 
-        // a slice of a birthday cake at hand (#1423)
-        if (Occasions.Birthdays.BirthdayService.TryInteract(this)) return true;
-        // a farm stand at hand, or a specialty buyer's weighbridge with its goods in the pack (#494)
-        if (Farming.FarmSales.TryInteract(this)) return true;
-        // a set-up telescope at hand (#1440): look through it
-        if (Items.Telescopes.TryInteract(this)) return true;
         // Versteckis (#1268): an objective's hold; a prop opens no door and drives nothing
         if (Adventure.Versteckis.VersteckisManager.TryInteract(this)) return true;
-        // a chest, a seal's stack or cowbell, a guide's burrow, a trial's post, an offering box (#1227)
-        if (Adventure.Rewards.RewardWorld.TryInteract(this)) return true;
-        // a summit cross, a telescope or a stamp post at hand (#1224): look out, or stamp
-        if (Adventure.Places.PoiMarkers.TryInteract(this)) return true;
-        // the stone of a festival's Steinstossen at hand (#1269): lift it
-        if (Occasions.Festivals.SteinGame.TryInteract(this)) return true;
-        // a free lane of a shooting range at hand (#2407): take it
-        if (ShootingRange.RangeSession.TryInteract(this)) return true;
-        // an errand giver at hand (#1267): talk to them
-        if (Adventure.Errands.ErrandGivers.TryInteract(this)) return true;
-        // a lost hiker at hand (#1339): talk to them, and they follow
-        if (Adventure.Errands.WorldEvents.TryInteract(this)) return true;
-        // the Älplerfest's flag ground (#1269): swing the flag
-        if (Occasions.Festivals.Fahnen.FahnenGame.TryInteract(this)) return true;
-        // the Désalpe's herd, alp sign or fair ring (#1269 part 7): dress a cow, start the drive, vote
-        if (Occasions.Festivals.Desalpe.DesalpeGame.TryInteract(this)) return true;
-        // the Christmas market's stalls and the Samichlaus (#1348): a taste, a ware, his bag
-        if (Occasions.Festivals.Christmas.ChristmasGame.TryInteract(this)) return true;
-        // Montreux Jazz (#1394): E at the stage-front rail marks the listener
-        if (Occasions.Festivals.MontreuxJazz.JazzGame.TryInteract(this)) return true;
-        // the Zibelemärit's stalls (#1373): a taste, a ware
-        if (Occasions.Festivals.Zibelemaerit.ZibeleGame.TryInteract(this)) return true;
-        // the Escalade's Marmite, soup pot and start line (#1351)
-        if (Occasions.Festivals.Escalade.EscaladeGame.TryInteract(this)) return true;
-        // the Fasnacht's Larven stall, Basel's Morgestraich lantern and the Guggenmusik stage (#1357)
-        if (Occasions.Festivals.Fasnacht.FasnachtGame.TryInteract(this)) return true;
-        // the Sechseläuten's pyre and Weibel (#1358)
-        if (Occasions.Festivals.Sechselaeuten.SechseGame.TryInteract(this)) return true;
-        // the furry convention's group walk: E at the lead's flag joins (#2342)
-        if (Occasions.Festivals.Furcon.FurconWalkLead.TryInteract(this)) return true;
-        // the Chalandamarz's Treichel stand and the ring on the march beat (#1356)
-        if (Occasions.Festivals.Chalanda.ChalandaGame.TryInteract(this)) return true;
-        // the 1 August's lampion stand, fireworks stand and walk post (#1355)
-        if (Occasions.Festivals.August1.August1Game.TryInteract(this)) return true;
-        // the festival ground's alphorn row (#1269): a seat in the song
-        if (Occasions.Festivals.Horn.HornGround.TryInteract(this)) return true;
+        // a birthday cake, a farm stand or a buyer, a set-up telescope, a reward's chest, a summit cross, an errand, a festival's
+        // ground or stall, the Steinstossen's stone, a range's lane (Interiors.InteriorManager.Outside): the one looked at, else in order
+        if (Interiors.InteriorManager.TryOutdoors(this)) return true;
         // a loaded tipping trailer or combine tank at hand: a sack of it (#494)
         if (TryFarmTank()) return true;
         // the door (or the machine) you are at, worked precisely (#261): no more "whatever is in 3.5 m"

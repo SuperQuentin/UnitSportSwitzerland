@@ -174,7 +174,8 @@ public partial class Handshake : Node
     /// the dealers' den and meet board: TellDen, TellDenResult, AskDenRpc, TellMeets, AskMeetRpc (NPC stalls, player tables, the meet board), the items 534-538, the furcon progress section;
     /// the hotel's and hostel's street doors (1.8 x 2.3 m, only those the plan opens), computed on both sides; three places more in the meet board's list (an index travels);
     /// AskRegisterRpc (the con desk).
-    public const int Protocol = 119;
+    /// 120 (#2342): ConRules 7: the hotel's ballroom is furnished anew (dance floor, DJ booth, loudspeakers) on both sides: a server with the old plan has other solids and seats.
+    public const int Protocol = 120;
 
     /// <summary>How long either side waits for the other's half of the check.</summary>
     public const double WaitSeconds = 10;
