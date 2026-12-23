@@ -73,7 +73,7 @@ public class StoryPhasingTests
         var step1 = Attempt(StoryTestChain.Arrival, 1);
         Assert.Equal(["story-test-1/heli"], Missions(step1));
         Assert.Equal(CastIdle.Circle, step1.Single(a => a.Key == "story-test-1/heli").Idle);
-        Assert.Equal(["story-test-1/heli"], Missions(Attempt(StoryTestChain.Arrival, 2)));
+        Assert.Equal(["story-test-1/heli", "story-test-1/edith-b"], Missions(Attempt(StoryTestChain.Arrival, 2)));   // Edith again, in the cutscene (#2622)
         Assert.Contains("story-test-2/tin", Missions(Attempt(StoryTestChain.Lost, 1)));
         Assert.DoesNotContain("story-test-2/tin", Missions(Attempt(StoryTestChain.Lost, 2)));
         Assert.Contains("story-test-2/corinne", Missions(Attempt(StoryTestChain.Lost, 3)));

@@ -319,9 +319,9 @@ public sealed class CutTiming
         {
             if (at > t) break;
             if (a.Who != who) continue;
+            Along(at);   // where the walk before it has come: one that ended leaves the heading to this order
             if (a.To is { } go)
             {
-                Along(at);
                 if (a.Speed <= 0) { (right, back) = go; to = null; }
                 else { to = go; since = at; pace = a.Speed; toward = null; }
             }

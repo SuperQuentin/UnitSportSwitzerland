@@ -62,7 +62,7 @@ The story's step kinds (all `Plan = "story"`):
 ## Hooks for the next steps of #2393
 
 - **Dialogue (step 3, #2564, built: `story-dialogue`)** plays `StoryHooks.Talk` and `StoryHooks.Choice`: scenes with their own choices and
-  flags, checked by the server beat by beat. `cue.Host` says whether this player leads; `cue.With` names the others. `cue.Live` is false once
+  flags, checked by the server beat by beat. `cue.Host` says whether this player leads; `cue.Tries` is the attempt's try (a restart at a checkpoint is a new one). `cue.Live` is false once
   the story has left the step (stop playing it), `cue.Retry()` has it cued again.
 - **Cutscenes (step 4, #2622, built: `story-cutscenes`)** play `StoryHooks.Cutscene` on every client in the attempt: `AskCutReady(cue)`
   when loaded, the start with `CutGoes`, `cue.Done()` at its end or skip. A client that never said it was ready is not counted as done.
