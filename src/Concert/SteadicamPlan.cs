@@ -187,7 +187,9 @@ public sealed class SteadicamWalker
     /// <summary>Which side of somebody's way they are stepping out to, -1 or 1; 0: nobody is coming.</summary>
     private int _side;
     /// <summary>How long ahead they see somebody coming, s, and how fast that somebody must go to count, m/s.</summary>
-    private const float Ahead = 2f, Moving = 0.3f;
+    private const float Ahead = 3f, Moving = 0.3f;
+    /// <summary>Beyond the distance they need to stop in, what the camera trails them by, s: both count as walk still to come when crossing somebody's way.</summary>
+    private const float Lag = 0.3f;
     /// <summary>The pace a corner of the way round is taken at, m/s.</summary>
     private const float Corner = 0.5f;
     /// <summary>How far is still to walk to the mark, m, along the way round.</summary>
@@ -236,7 +238,9 @@ public sealed class SteadicamWalker
             if (when < -0.2f || when >= soonest) continue;
             var across = new Vector2(-on.Y, on.X);
             float off = Vector2.Dot(rel, across), miss = MathF.Abs(off);
-            if (miss > SteadicamPlan.Clear + (_side != 0 ? 0.35f : 0.05f)) continue;
+            // clear of their way now, but their own walk takes them into it: seen too, and waited out on the side they are on
+            float soon = off + Vector2.Dot(Velocity, across) * (Velocity.Length() / (2f * SteadicamPlan.Accel) + Lag);
+            if (soon * off > 0f && MathF.Min(miss, MathF.Abs(soon)) > SteadicamPlan.Clear + (_side != 0 ? 0.35f : 0.05f)) continue;
             int s = _side != 0 && (miss < 0.5f || MathF.Sign(off) == _side) ? _side : off < 0f ? -1 : 1;
             // dead ahead, or with the deck's edge that way: the other side
             var to = At + across * (s * MathF.Max(0f, SteadicamPlan.Clear + 0.2f - s * off));

@@ -74,7 +74,7 @@ public class SteadicamPlanTests
                     if (!gone) continue;
                     walker.Step(mark, left, deck, keep, 1f / 60f);
                     var v = (walker.At - last) * 60f;
-                    Assert.True(v.Length() <= SteadicamPlan.Hurry * 1.05f, $"{v.Length()} m/s");
+                    Assert.True(v.Length() <= RigMotion.Limits(RigKind.Steadicam).Move.Speed, $"{v.Length()} m/s");
                     foreach (var k in keep)
                         Assert.True(Vector2.Distance(k.At, walker.At) >= k.Radius - 0.02f, $"seed {seed}: {Vector2.Distance(k.At, walker.At)} from a keep-out of {k.Radius}");
                     Assert.True(walker.At.X >= deck.X0 + SteadicamPlan.Edge - 0.01f && walker.At.X <= deck.X1 - SteadicamPlan.Edge + 0.01f
@@ -171,7 +171,7 @@ public class SteadicamPlanTests
             foreach (var p in who)
                 Assert.True(Body(seen, p.At) >= 0.45f, $"{Body(seen, p.At):F3} m between the operator and somebody at {t:F2} s, camera {Vector2.Distance(seen, p.At):F3}, walker {Vector2.Distance(walker.At, p.At):F3}");
             var v = (seen - last) / Dt;
-            Assert.True(v.Length() <= SteadicamPlan.Hurry * 1.05f, $"{v.Length():F2} m/s at {t:F2} s");
+            Assert.True(v.Length() <= RigMotion.Limits(RigKind.Steadicam).Move.Speed, $"{v.Length():F2} m/s at {t:F2} s");
             if (t > 0f) Assert.True((v - pace).Length() / Dt <= RigMotion.Limits(RigKind.Steadicam).Move.Accel * 1.1f, $"a jerk of {(v - pace).Length() / Dt:F1} m/s2 at {t:F2} s");
             // side to side: how often the way across turns round
             int s = v.X > 0.3f ? 1 : v.X < -0.3f ? -1 : 0;
@@ -208,6 +208,19 @@ public class SteadicamPlanTests
             Assert.True(Vector2.Distance(end, mark) < 0.3f, $"not back: {end}");
             Assert.True(turns <= 1, $"{turns} turns back, {off}");
         }
+    }
+
+    [Fact]
+    public void TheyDoNotCutAcrossOneWalkingPast()
+    {
+        // somebody walks along z = -6; the operator's way to their mark crosses that line, meeting them sooner or later (#2597, concert 5)
+        foreach (float speed in new[] { 0.6f, 1f, 1.4f })
+            for (float from = 0.5f; from <= 6f; from += 0.25f)
+            {
+                var mark = new Vector2(-1f, -10f);
+                var (end, _) = Walk(At(new(0f, -2f)), mark, t => new[] { new Person(new(from - speed * t, -6f), new(-speed, 0f)) }, 16f);
+                Assert.True(Vector2.Distance(end, mark) < 0.3f, $"stopped at {end}, {from} at {speed}");
+            }
     }
 
     [Fact]
