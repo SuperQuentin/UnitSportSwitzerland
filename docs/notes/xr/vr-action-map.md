@@ -116,6 +116,7 @@ in VR, **new** planned VR-native way. The work is tracked in #440 (prompts #435,
 | haul a roped partner (#1266) | hold E 2 s at the rope | hold Y | ok: the pad route (hold Y); **gap**: pulling the rope hand over hand |
 | talk to an errand giver (#1267) | E / Y within 3 m of the figure (a prompt "Talk to ...") | ok: Y, or reach out and grip toward the giver (`TryInteract(byHand)`) | keep |
 | errand dialogue: choose, next card, leave (#1267) | 1-3, Enter, Left / Right, Esc / D-pad, A, LB / RB, B | ok: laser + trigger on the panel, the pad's route | keep |
+| errand dialogue: Chat, answer, back to the errands (#2345) | C or 3 opens Chat; 1-3 answer; 0, Esc or Backspace back | ok: A on the focused answer, B back (then B leaves), the D-pad between them | ok: laser + trigger on the same panel's buttons | keep |
 | hand a delivery over at a giver (#1267) | E / Y, then "Hand over" in the dialogue (the Journal's button still works) | ok: Y, or the laser on the choice; **closes the gap** of "hand over a delivery" for givers | keep |
 | talk to a lost hiker (#1339) | E / Y within 3 m of the hiker (a prompt "Talk to the lost hiker"), then they follow | ok: Y, or reach out and grip (`TryInteract(byHand)`) | keep |
 | dig out an avalanche burial, beat out a forest fire (#1339) | hold G / X within 3 m of the spot or the burning cell (the prompt "Hold to dig out the person" / "beat out the flames"; `gather` is the one hold) | ok: hold X | **grip and pull** the snow, like gather |

@@ -9,11 +9,12 @@ namespace UnitSport.Airports.Terminal;
 /// <c>--terminalcheck [outline.txt | random:SEED]</c> (#2579, <c>--world flat</c>): a terminal built in place on flat
 /// ground, its sections following the walker, and a body of a person's size walked through its collision along the plan's
 /// own way: from the street to a gate, and from a gate back to the street. <c>--terminalshots DIR</c> takes pictures
-/// instead: outside, the halls, security, a gate, the reclaim. Prints a RESULT line.
+/// instead: outside, the halls, security, a gate, the reclaim. <c>--terminalperf</c> (windowed) measures the same places, with
+/// and without the terminal, a flight along the way to the last gate, and memory. Prints a RESULT line.
 /// </summary>
 public partial class TerminalWalkCheck : Node3D
 {
-    public static bool Requested => CmdArgs.Has("--terminalcheck") || CmdArgs.Has("--terminalshots");
+    public static bool Requested => CmdArgs.Has("--terminalcheck") || CmdArgs.Has("--terminalshots") || CmdArgs.Has("--terminalperf");
 
     private const float Speed = 6;
     private TerminalPlan _plan = null!;
@@ -41,10 +42,12 @@ public partial class TerminalWalkCheck : Node3D
         long planned = clock.ElapsedMilliseconds;
         var (shape, shell) = TerminalBuilding.Prepare(plan);
         GD.Print($"[terminal] {plan.Key}: planned in {planned} ms, shell in {clock.ElapsedMilliseconds - planned} ms, {shape.Tiles.Count} sections, {shell.Outside.Vertices.Length / 3} triangles outside");
+        if (CmdArgs.Has("--terminalperf")) _before = Memory();
         _building = TerminalBuilding.Create(shape, shell);
         _building.Position = new Vector3(0, 0.03f, 0);
         AddChild(_building);
         if (CmdArgs.Value("--terminalshots", notFlag: true) is { } dir) { Shots(dir); return; }
+        if (CmdArgs.Has("--terminalperf")) { Shots(""); Measure(); return; }
         _walker = new CharacterBody3D { Name = "Walker", FloorSnapLength = 0.35f, FloorMaxAngle = Mathf.DegToRad(50) };
         _walker.AddChild(new CollisionShape3D { Shape = new CapsuleShape3D { Radius = 0.3f, Height = 1.75f }, Position = new Vector3(0, 0.9f, 0) });
         AddChild(_walker);
@@ -85,7 +88,7 @@ public partial class TerminalWalkCheck : Node3D
 
     public override void _PhysicsProcess(double delta)
     {
-        if (_dir != "" || _walker == null) return;
+        if (_walker == null) return;
         if (_on == null)
         {
             if (!_ways.TryDequeue(out var next)) { if (!Ride(delta)) Done(); return; }
@@ -169,7 +172,7 @@ public partial class TerminalWalkCheck : Node3D
     private void Shots(string dir)
     {
         _dir = dir;
-        Directory.CreateDirectory(dir);
+        if (dir != "") Directory.CreateDirectory(dir);
         _camera = new Camera3D { Fov = 70, Far = 4000, Current = true };
         AddChild(_camera);
         void Look(string name, int level, Vector2 from, Vector2 to, float eye = 1.7f, float aim = 1.7f) => _shots.Add((name, At(level, from, eye), At(level, to, aim)));
@@ -217,6 +220,97 @@ public partial class TerminalWalkCheck : Node3D
             }
             return true;
         }
+    }
+
+    // ---- what it costs -------------------------------------------------------------------------------------------------------
+
+    private (double Native, double Video, double Managed) _before;
+
+    private static (double Native, double Video, double Managed) Memory() =>
+        (OS.GetStaticMemoryUsage() / 1e6, Performance.GetMonitor(Performance.Monitor.RenderVideoMemUsed) / 1e6, GC.GetTotalMemory(true) / 1e6);
+
+    /// <summary>The graphics pipelines made so far, whatever for.</summary>
+    private static double Pipelines() => Performance.GetMonitor(Performance.Monitor.PipelineCompilationsCanvas) + Performance.GetMonitor(Performance.Monitor.PipelineCompilationsMesh)
+        + Performance.GetMonitor(Performance.Monitor.PipelineCompilationsSurface) + Performance.GetMonitor(Performance.Monitor.PipelineCompilationsDraw) + Performance.GetMonitor(Performance.Monitor.PipelineCompilationsSpecialization);
+
+    private async Task Frames(int n) { for (int i = 0; i < n; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); }
+
+    private async void Measure()
+    {
+        AddChild(new StallWatch());   // says what a frame over a second waited for
+        if (CmdArgs.Value("--terminalperf", notFlag: true) == "run") _shots.RemoveRange(1, _shots.Count - 1);
+        DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled);
+        Engine.MaxFps = 0;
+        var view = GetViewport().GetViewportRid();
+        RenderingServer.ViewportSetMeasureRenderTime(view, true);
+        async Task<(double Frame, double Gpu, double Draws)> Sample(int n)
+        {
+            await Frames(20);
+            var ms = new List<double>();
+            double gpu = 0, draws = 0;
+            var clock = Stopwatch.StartNew();
+            for (int i = 0; i < n; i++)
+            {
+                clock.Restart();
+                await Frames(1);
+                ms.Add(clock.Elapsed.TotalMilliseconds);
+                gpu += RenderingServer.ViewportGetMeasuredRenderTimeGpu(view) / n;
+                draws += Performance.GetMonitor(Performance.Monitor.RenderTotalDrawCallsInFrame) / n;
+            }
+            ms.Sort();
+            return (ms[n / 2], gpu, draws);
+        }
+        foreach (var (name, from, to) in _shots)
+        {
+            _camera!.LookAtFromPosition(from, to);
+            for (int i = 0; i < 2000 && !_building.Ready(_building.ToLocal(from), 160); i++) await Frames(1);
+            var with = await Sample(150);
+            _building.Visible = false;
+            var without = await Sample(80);
+            _building.Visible = true;
+            GD.Print(string.Create(CultureInfo.InvariantCulture, $"[terminal] {name,-14} frame {with.Frame:F2} ms ({without.Frame:F2} without it), GPU {with.Gpu:F2} ({without.Gpu:F2}), {with.Draws:F0} draws ({without.Draws:F0})"));
+        }
+        // along the way to the last gate at a run: sections come and go
+        var plan = _plan;
+        var entrance = plan.Doors.First(d => d.Kind == DoorKind.Entrance || d.Ref == "link");
+        // twice at least: what only the first run has is paid once (a pipeline made, a section never yet seen)
+        for (int pass = 1; pass <= (CmdArgs.Int("--terminalpasses") ?? 2); pass++)
+        if (AirportTerminals.TripToGate(plan, entrance.At, plan.Gates.Count - 1) is { } trip)
+        {
+            var ms = new List<double>();
+            // what the slowest frames had to do: pieces of sections, or a collection of garbage
+            var slow = new List<(double Ms, int Frame, int Pieces, int Collections, double Made)>();
+            _building.WorstPiece = 0;
+            var clock = Stopwatch.StartNew();
+            for (int i = 1; i < trip.In.Count; i++)
+            {
+                var (a, b) = (_building.ToGlobal(trip.In[i - 1]) + Vector3.Up * 1.7f, _building.ToGlobal(trip.In[i]) + Vector3.Up * 1.7f);
+                float length = a.DistanceTo(b);
+                for (float s = 0; s < length;)
+                {
+                    var (pieces, collections, made) = (_building.Pieces, GC.CollectionCount(0), Pipelines());
+                    var (cpu, paused) = (StallWatch.ThreadCpuUs(), GC.GetTotalPauseDuration());
+                    clock.Restart();
+                    _camera!.GlobalPosition = a.Lerp(b, s / length);
+                    var ahead = (b - a) with { Y = 0 };
+                    if (ahead.Length() > 0.1f) _camera.LookAt(_camera.GlobalPosition + ahead);
+                    await Frames(1);
+                    double t = clock.Elapsed.TotalMilliseconds;
+                    ms.Add(t);
+                    // a long frame's own line: whether the main thread worked or waited, and how much of it was the building's
+                    if (t > 250) GD.Print(string.Create(CultureInfo.InvariantCulture, $"[terminal] a frame of {t:F0} ms at {ms.Count} of run {pass}: the building's step {_building.StepMs:F1} ms, {_building.Pieces - pieces} pieces; the main thread on the CPU {(StallWatch.ThreadCpuUs() - cpu) / 1000.0:F0} ms, stopped for garbage {(GC.GetTotalPauseDuration() - paused).TotalMilliseconds:F0} ms"));
+                    if (t > 8) slow.Add((t, ms.Count, _building.Pieces - pieces, GC.CollectionCount(0) - collections, Pipelines() - made));
+                    s += (float)Math.Min(t / 1000, 0.1) * 6;
+                }
+            }
+            ms.Sort();
+            GD.Print(string.Create(CultureInfo.InvariantCulture, $"[terminal] run {pass} to gate {trip.Gate}: {ms.Count} frames, median {ms[ms.Count / 2]:F2} ms, 99 % under {ms[ms.Count * 99 / 100]:F1} ms, worst {ms[^1]:F1} ms; the longest piece of a section {_building.WorstPiece:F1} ms"));
+            GD.Print(string.Create(CultureInfo.InvariantCulture, $"[terminal] {slow.Count} frames over 8 ms, {slow.Count(s => s.Pieces > 0)} of them with a piece of a section, {slow.Count(s => s.Collections > 0)} with a garbage collection; the slowest: {string.Join(", ", slow.OrderByDescending(s => s.Ms).Take(8).Select(s => FormattableString.Invariant($"{s.Ms:F0} ms (frame {s.Frame}, {s.Pieces} pieces, {s.Collections} collections, {s.Made:F0} pipelines)")))}"));
+        }
+        var after = Memory();
+        GD.Print(string.Create(CultureInfo.InvariantCulture, $"[terminal] memory for {plan.Outline.Area:F0} m2: native +{after.Native - _before.Native:F0} MB, video +{after.Video - _before.Video:F0} MB, managed +{after.Managed - _before.Managed:F0} MB"));
+        GD.Print("[terminal] RESULT: ok");
+        GetTree().Quit();
     }
 
     public override void _Process(double delta)

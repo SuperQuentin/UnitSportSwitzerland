@@ -12,7 +12,7 @@ Plan: `docs/plans/smart-npcs.md` step 2. Code: `src/Npc/` (plain C#, tier 0: `Np
 
 ## The same on every peer
 
-A giver's sheet (`NpcSheet.ForGiver`) depends on its id, the POI catalogue, the calendar and the area data, which every peer has alike; its surname, title, greeting and trade are those `GiverNames` already shows. **The cover is not**: it needs the tile, so it is never passed for a giver. `ErrandDialog.Sheet` holds it while the dialogue is open; the lines shown are still `ErrandLines` (#2345 puts the model's there).
+A giver's sheet (`NpcSheet.ForGiver`) depends on its id, the POI catalogue, the calendar and the area data, which every peer has alike; its surname, title, greeting and trade are those `GiverNames` already shows. **The cover is not**: it needs the tile, so it is never passed for a giver. `ErrandDialog.Sheet` holds it while the dialogue is open; the errand lines are still `ErrandLines`; the Chat choice (#2345, `npc/conversations`) is where the sheet speaks: its person line and day line open every prompt, and its tags pick the written small talk.
 
 ## Groups
 

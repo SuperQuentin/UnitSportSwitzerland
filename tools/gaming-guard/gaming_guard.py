@@ -304,6 +304,26 @@ def worktree_of(path):
     return norm(path)
 
 
+def is_build(name, cmd):
+    """A .NET build, or a part of one: MSBuild and its nodes, the C# compiler, the compiler server."""
+    if name not in ("dotnet.exe", "msbuild.exe"):
+        return name == "vbcscompiler.exe"
+    parts = {re.split(r"[\\/]", a)[-1].lower() for a in cmd[1:]}
+    return (name == "msbuild.exe" or not parts.isdisjoint(("csc.dll", "msbuild.dll", "vbcscompiler.dll"))
+            or cmd[1:2] != [] and cmd[1].lower() in ("build", "publish", "msbuild", "pack", "restore"))
+
+
+def session_of(proc):
+    """The Claude session a process was started by, as "PID:start" of the nearest claude.exe above it; "" for none."""
+    try:
+        for p in proc.parents():
+            if p.name().lower() in ("claude.exe", "claude"):
+                return f"{p.pid}:{int(p.create_time())}"
+    except (psutil.Error, OSError):
+        pass
+    return ""
+
+
 # --- the service ---------------------------------------------------------------------------------------------------
 
 class Seen:
@@ -315,6 +335,8 @@ class Seen:
         self.front_s = 0.0
         self.suspended = False
         self.nice = None
+        self.session = ""
+        self.build = False
 
 
 class Guard:
@@ -346,7 +368,7 @@ class Guard:
         if ONLY and not ours or s.game:
             return
         if name == "vbcscompiler.exe":
-            s.kind = "cache"
+            s.kind, s.build = "cache", True
             return
         if not (godot or ours or name in TOOLS) or s.p.pid == self.me:
             return
@@ -370,6 +392,7 @@ class Guard:
             return   # this service, and the editor's MCP server
         elif ours or norm(cwd).startswith(self.roots) or any(r in text for r in self.roots):
             s.kind = "tool"
+        s.build = s.kind in ("tool", "cache") and is_build(name, cmd)
 
     def scan(self, dt):
         pids = set(psutil.pids())
@@ -381,11 +404,21 @@ class Guard:
                 try:
                     s = self.seen[pid] = Seen(psutil.Process(pid))
                     self.classify(s)
+                    if s.kind in ("godot", "tool"):
+                        s.session = session_of(s.p)   # now: the shell in between may be gone later
+                    if s.build:
+                        self.behind(s)
                 except (psutil.Error, OSError):
                     self.seen.setdefault(pid, None)
         front = self.seen.get(foreground_pid())
         if front:
             front.front_s += dt
+
+    def behind(self, s):
+        """Game or not, a build runs behind the person's own programs, level with the Godot runs. What it starts inherits it."""
+        if not self.dry and read_override() != "off" and s.p.nice() in (
+                psutil.NORMAL_PRIORITY_CLASS, psutil.ABOVE_NORMAL_PRIORITY_CLASS, psutil.HIGH_PRIORITY_CLASS):
+            s.p.nice(psutil.BELOW_NORMAL_PRIORITY_CLASS)
 
     def forget(self, pid):
         s = self.seen.pop(pid)
@@ -474,6 +507,7 @@ class Guard:
             return
         with open(os.path.join(HOME, "killed"), "a", encoding="utf-8", newline="\n") as f:
             f.write(f"{int(time.time())}|{p.root.replace(chr(92), '/')}|{why}\n")
+        self.note_stop(p, why)
         for pid in reversed(members):
             s = self.seen.get(pid)
             try:
@@ -483,6 +517,16 @@ class Guard:
                     s.p.kill()
             except (psutil.Error, OSError) as e:
                 log(f"  {pid}: {e}")
+
+    def note_stop(self, p, why):
+        """For claude_hook.py: whose run it was. The last 200, oldest first."""
+        try:
+            with open(os.path.join(HOME, "stops"), encoding="utf-8") as f:
+                old = f.readlines()[-199:]
+        except OSError:
+            old = []
+        write("stops", "".join(old) + json.dumps({"t": time.time(), "session": self.seen[p.pid].session, "name": p.name,
+                                                  "root": p.root.replace("\\", "/"), "why": why}) + "\n")
 
     def pause(self, p, free):
         s = self.seen[p.pid]

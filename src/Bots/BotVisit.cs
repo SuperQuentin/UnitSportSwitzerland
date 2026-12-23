@@ -173,6 +173,13 @@ public sealed class BotVisit
     /// <summary>The door it went in by, once it has one.</summary>
     public string? Door => _door;
 
+    /// <summary>
+    /// Whether an airport's terminal has come to stand where its door was (#2579): the data's building there is gone, its
+    /// door will never open, and the visit is over.
+    /// </summary>
+    public bool DoorGone(Bot bot) => _door != null && !bot.Body.Indoors
+        && Airports.Terminal.AirportTerminals.For(bot.Body.Origin)?.At(_doorAt, 5f) != null;
+
     /// <summary>What it is doing, for logs.</summary>
     public string State => _phase.ToString();
 
