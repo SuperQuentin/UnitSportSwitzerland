@@ -160,6 +160,7 @@ public partial class StoryCheck : ChatProbe
         invites.Accept(invites.Newest!.Id);
         Expect(await Until(() => panel.Overhears && panel.Line.StartsWith("Somebody left a tin"), 3) && !panel.Speech.Placed && !UiFocus.TextEntryActive && invites.IncomingCount == 0,
             $"answered: her line, from nowhere near, the body free ({panel.Line})");
+        if (Windowed) await Seconds(1.5);
         if (Windowed) GD.Print($"{Log} shot {Shot("call_line")}");
         Expect(await Until(() => !panel.IsOpen, 12), "and it closes by itself");
 
