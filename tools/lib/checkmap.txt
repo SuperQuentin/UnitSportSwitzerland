@@ -887,6 +887,12 @@ src/Bots/BotTerminalVisit net    tools/terminalnetcheck.sh
 tools/terminalnetcheck    net    tools/terminalnetcheck.sh
 src/Airports/Building/    quick  --terminalnet solo --world fixture --chunks fixture:airport --systems airports,physics,interiors --traffic 0
 src/World/AirportSites    quick  --terminalnet solo --world fixture --chunks fixture:airport --systems airports,physics,interiors --traffic 0
+# jet bridges (#424): walked from the cabin to the lounge and back to a seat, and carried as they leave; online with a second player watching
+src/Airports/Bridges/     net    tools/jetbridgecheck.sh
+src/Airports/Building/JetBridge net tools/jetbridgecheck.sh
+src/Airports/Traffic/AirTraffic.Bridges net tools/jetbridgecheck.sh
+src/Player/FootPlayer.Carried net tools/jetbridgecheck.sh
+tools/jetbridgecheck      net    tools/jetbridgecheck.sh
 # from the car park to the check-in hall (#2633): the marked way walked offline; online with two players and a bot
 src/Airports/Landside/    quick  --landside solo --world fixture --chunks fixture:airport --systems airports,physics,interiors --traffic 0
 src/Airports/Landside/    net    tools/landsidenetcheck.sh

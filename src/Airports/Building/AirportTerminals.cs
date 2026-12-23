@@ -290,7 +290,7 @@ public partial class AirportTerminals : Node3D, IOriginContainer, IOriginShiftAw
         Walks.GetValue(plan, p => new Lazy<TerminalWalk>(() => new TerminalWalk(p, lifts: false))).Value.From(fromLevel, from).Path(toLevel, to);
 
     /// <summary>A way from the street to a gate and one from there to the street, points of the building's frame.</summary>
-    public sealed record GateTrip(string Gate, List<Vector3> In, List<Vector3> Out);
+    public sealed record GateTrip(string Gate, int Door, List<Vector3> In, List<Vector3> Out);
 
     /// <summary>
     /// In by the entrance nearest to a point of the plan, to one of the gates (<paramref name="pick"/> of them, round and round),
@@ -312,7 +312,7 @@ public partial class AirportTerminals : Node3D, IOriginContainer, IOriginShiftAw
             {
                 var back = Way(plan, door.Level, Inside(door), x.Level, Inside(x));
                 if (back.Count < 2) continue;
-                return new GateTrip(gate.Ref, [At3(plan, e.Level, e.At + e.Out * 2), .. Points(there)], [.. Points(back), At3(plan, x.Level, x.At + x.Out * 2)]);
+                return new GateTrip(gate.Ref, gate.Door, [At3(plan, e.Level, e.At + e.Out * 2), .. Points(there)], [.. Points(back), At3(plan, x.Level, x.At + x.Out * 2)]);
             }
         }
         return null;

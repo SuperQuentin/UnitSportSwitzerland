@@ -24,4 +24,13 @@ public static class BridgeWay
         l.Add(cab * new Vector3(0, 0, BridgeSize.Front));
         return l;
     }
+
+    /// <summary>From just inside the gate's door through the bridge to the middle of the cabin, 1.9 m past the sill.</summary>
+    public static List<Vector3> Aboard(BridgePlan p, in BridgePose at)
+    {
+        var l = Points(p, at);
+        l.Insert(0, BridgeParts.At(p.DoorAt - p.DoorOut * 1.1f, p.DoorY));
+        l.Add(BridgeParts.Cab(p, at) * new Vector3(0, 0, BridgeSize.Front + BridgeSize.Flap + 1.9f));
+        return l;
+    }
 }

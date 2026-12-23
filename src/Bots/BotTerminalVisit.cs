@@ -1,6 +1,7 @@
 using System;
 using System.Threading.Tasks;
 using Godot;
+using UnitSport.Airports.Bridges;
 using UnitSport.Airports.Landside;
 using UnitSport.Airports.Terminal;
 
@@ -11,6 +12,7 @@ namespace UnitSport.Bots;
 /// entrance nearest to it, through security to a gate, a pause there, and out to the street again. One in a car park or at a stop goes to the door by the marked way (#2633). The way inside is the plan's own
 /// (the grid <c>TerminalWalk</c> walks every terminal with), not a surface baked from its collision: a terminal has hectares.
 /// The server stands the same terminal round its bots (<see cref="AirportTerminals"/>), and its escalators carry them.
+/// Where the gate's jet bridge is at an aircraft that stays a while, it goes through it into the cabin and back (#424).
 /// </summary>
 public sealed class BotTerminalVisit(Random rng)
 {
@@ -19,7 +21,7 @@ public sealed class BotTerminalVisit(Random rng)
     /// <summary>How far off a marked way one is followed from.</summary>
     private const float WayRadius = 25f;
 
-    private enum Phase { Plan, Walk, ToDoor, In, Linger, Back, Done }
+    private enum Phase { Plan, Walk, ToDoor, In, Linger, Aboard, Seat, Ashore, Back, Done }
 
     private Phase _phase;
     private double _since = double.NaN;
@@ -105,13 +107,62 @@ public sealed class BotTerminalVisit(Random rng)
             }
             case Phase.Linger:
                 if (now - _since < _linger) return false;
+                if (_bridge == null && BridgeHere(building) is { } bridge && bridge.StaysOpen(BridgeStay))
+                {
+                    _bridge = bridge;
+                    _route = new TerminalRoute(BridgeWay.Aboard(bridge.Plan, bridge.Pose));
+                    GD.Print($"[bots] {body.Name} goes aboard by the jet bridge at stand {bridge.Plan.Stand}");
+                    Go(Phase.Aboard, now);
+                    return false;
+                }
                 _route = new TerminalRoute(_trip!.Result!.Out);
                 Go(Phase.Back, now);
+                return false;
+            case Phase.Aboard:
+            case Phase.Ashore:
+                if (!IsInstanceValid(_bridge) || _bridge!.Moving && !_bridge.Holds(body)) return GiveUp(bot, "the jet bridge has gone");
+                // (one that is called back with it inside carries it: it stands)
+                if (_bridge.Moving) { _since = now; return false; }
+                if (!_bridge.IsSolid) return now - _since > 60 && GiveUp(bot, "the jet bridge is not there");
+                bot.Intent.Wish = _route!.Wish(building, body.GlobalPosition, now, step: 0.5f);
+                if (_route.Stuck) return GiveUp(bot, $"stuck in the jet bridge at point {_route.Leg} of {_route.Points.Count}, {building.ToLocal(body.GlobalPosition).Snapped(0.1f)}");
+                if (!_route.Done) return false;
+                if (_phase == Phase.Aboard)
+                {
+                    GD.Print($"[bots] {body.Name} is in the cabin at stand {_bridge.Plan.Stand} (deck '{body.DeckOn}')");
+                    Go(Phase.Seat, now);
+                    return false;
+                }
+                GD.Print($"[bots] {body.Name} is back at gate {_trip!.Result!.Gate} from the aircraft");
+                _route = new TerminalRoute(_trip.Result.Out);
+                Go(Phase.Back, now);
+                return false;
+            case Phase.Seat:
+                // a look round, and out again while the bridge is there
+                if (now - _since < 6) return false;
+                if (!IsInstanceValid(_bridge) || !_bridge!.StaysOpen(20)) return GiveUp(bot, "it stays aboard: the bridge leaves");
+                var ashore = BridgeWay.Aboard(_bridge.Plan, _bridge.Pose);
+                ashore.Reverse();
+                _route = new TerminalRoute(ashore);
+                Go(Phase.Ashore, now);
                 return false;
             default:
                 return true;
         }
     }
+
+    /// <summary>How long a bridge must stay for a bot to go through it and back, seconds.</summary>
+    private const double BridgeStay = 120;
+    private JetBridge? _bridge;
+
+    private JetBridge? BridgeHere(TerminalBuilding building)
+    {
+        foreach (var b in building.Bridges.All)
+            if (b.Plan.Door == _trip!.Result!.Door) return b;
+        return null;
+    }
+
+    private static bool IsInstanceValid(JetBridge? b) => GodotObject.IsInstanceValid(b);
 
     private double _linger;
 

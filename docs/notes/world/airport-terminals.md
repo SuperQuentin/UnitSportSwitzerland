@@ -5,7 +5,7 @@
 
 Plan: `docs/plans/airports.md`, phase 2. `src/Airports/Terminal/` turns a terminal's outline into a whole terminal,
 the same on every machine, engine-free and tested in tier 0 (`TerminalPlanTests`). `src/Airports/Building/` builds it in
-place and stands it in the world. Left to later phases: people (7), what boards and signs say (6), jet bridges (8),
+place and stands it in the world. Left to later phases: people (7), what boards and signs say (6), jet bridges (8, `airport-jet-bridges`),
 tickets and who may pass (9).
 
 ## The plan

@@ -42,6 +42,7 @@ except the `AirTraffic*` files. Nothing in it knows an airport by name.
 - **Cost** (Dec 2026, 1-3 aircraft): main thread 0.12-0.21 ms a physics frame, the worker about 0.1 ms for 4 s of an airport, a restart
   (25 min replayed) 45-350 ms on the worker; drawing 0.1-0.4 ms a frame; 0.1 KiB/s to each client.
 - `--airtraffic 0|1`; off with `--traffic 0` unless asked for.
+- **A stand with a jet bridge** (`airport-jet-bridges`): the controller orders it, no stairs come to the front door, and the way out waits until it is away.
 
 ## Checks
 

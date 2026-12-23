@@ -3,14 +3,14 @@
 # server and two clients: A comes in aboard an aircraft, walks through the bridge to the lounge, back in to a seat, then stands in
 # bridges as they leave their aircraft; B sees it from the apron; tools/jetbridgecheck.py compares where each has every bridge.
 # No terrain data needed at the test airport. Output in test_output/jetbridge_*.log.
-#   GODOT=<exe> [PORT=] [TIME=13.2] [SOLO=1] [SHOTS=<dir>] [WHERE="--frame earth --leaves <dir> --at <lat>,<lon>"] tools/jetbridgecheck.sh
+#   GODOT=<exe> [PORT=] [TIME=19.05: there an arrival is due at a bridge at 19:16] [SOLO=1] [SHOTS=<dir>] [WHERE="--frame earth --leaves <dir> --at <lat>,<lon>"] tools/jetbridgecheck.sh
 # SHOTS writes pictures (SOLO only: that game then has a window).
 . "$(dirname "$0")/lib/twoclient.sh" jetbridge
 PORT=${PORT:-7897}
 WORLD=(--world fixture --chunks fixture:airport)
 # shellcheck disable=SC2206
 [ -n "${WHERE:-}" ] && WORLD=($WHERE)
-WORLD+=(--systems "${SYSTEMS:-airports,physics,network,interiors,sky,ui}" --traffic 0 --airtraffic 1 --date 2027-07-15 --time "${TIME:-13.2}")
+WORLD+=(--systems "${SYSTEMS:-airports,physics,network,interiors,sky,ui}" --traffic 0 --airtraffic 1 --date 2027-07-15 --time "${TIME:-19.05}")
 if [ -n "${SOLO:-}" ]; then
   HOW=(--headless --fixed-fps 60); PICS=()
   [ -n "${SHOTS:-}" ] && { HOW=(--fixed-fps 60 --resolution 1600x900); PICS=(--style cartoon --jetbridgeshots "$SHOTS"); }
@@ -20,7 +20,7 @@ if [ -n "${SOLO:-}" ]; then
   echo "[jetbridgecheck] RESULT: FAILED (see $OUT/jetbridge_solo.log)"; exit 1
 fi
 S=${SECONDS_IN:-2400}
-tc_server $((S + 200)) 200 "$OUT/jetbridge_server.log" --server --port $PORT "${WORLD[@]}" --serverstats
+tc_server $((S + 200)) 200 "$OUT/jetbridge_server.log" --server --port $PORT "${WORLD[@]}" --serverstats --admin-password test
 tc_client "$S" "$OUT/jetbridge_A.log" --connect 127.0.0.1:$PORT --name BridgeA "${WORLD[@]}" --jetbridge a &
 tc_client "$S" "$OUT/jetbridge_B.log" --connect 127.0.0.1:$PORT --name BridgeB "${WORLD[@]}" --jetbridge b &
 wait %1 %2 2>/dev/null || wait

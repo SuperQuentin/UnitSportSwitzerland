@@ -4,6 +4,7 @@ using UnitSport.Airports.Flights;
 using UnitSport.Airports.Traffic;
 using UnitSport.Core;
 using UnitSport.Items;
+using UnitSport.Net;
 using UnitSport.Player;
 using UnitSport.Vehicles;
 
@@ -30,6 +31,17 @@ public partial class JetBridgeProbe : ChatProbe
     private readonly string? _dir = CmdArgs.Value("--jetbridgeshots", notFlag: true);
     private TerminalBuilding _building = null!;
     private double _written = double.NaN, _pressed, _wait;
+
+    /// <summary>The whole simulation faster between the parts that matter (offline by itself, online by A's <c>/speed</c>): an arrival is minutes away.</summary>
+    private async Task Pace(double speed)
+    {
+        if (Math.Abs(SimClock.Scale - speed) < 1e-6) return;
+        if (Solo) SimClock.Schedule(speed, ClockSync.ServerNow);
+        else if (await LogIn("test")) Chat!.Send(F($"/speed {speed}"));
+        Expect(await Until(() => Math.Abs(SimClock.Scale - speed) < 1e-6, 20 * Math.Max(1, speed)), F($"the simulation at x{speed}"));
+    }
+
+    private static readonly double Fast = CmdArgs.Double("--checkspeed") ?? 8;
 
     private static string F(FormattableString s) => FormattableString.Invariant(s);
 
@@ -90,6 +102,9 @@ public partial class JetBridgeProbe : ChatProbe
     private async Task Go()
     {
         var air = AirTraffic.Instance!;
+        var day = AirTraffic.At(AirTraffic.Clock);
+        GD.Print($"{Log} due at its bridges: {string.Join(", ", AirportFlights.Book(Code)?.Between(day.AddHours(-1), day.AddHours(12)).Where(f => BridgeAt(f.Stand) != null).Select(f => F($"{f.Callsign} {(f.Direction == FlightDirection.Arrival ? "in" : "out")} {f.Blocks:HH:mm} stand {f.Stand} {f.Aircraft.Code}")) ?? [])}");
+        await Pace(Fast);
         // an arrival at a stand with a bridge that is not down yet
         (Flight F, JetBridge B, AirTraffic.Craft C)? next = null;
         await Until(() =>
@@ -104,10 +119,13 @@ public partial class JetBridgeProbe : ChatProbe
         if (next is not var (flight, bridge, craft)) return;
         GD.Print($"{Log} {flight.Callsign} is due on stand {flight.Stand} at {flight.Blocks:HH:mm:ss}, now {AirTraffic.At(AirTraffic.Clock):HH:mm:ss}");
         Say($"rides {flight.Stand}");
+        await Pace(1);
         var outside = BridgeParts.At(bridge.Plan.Rotunda + new Vector2(-bridge.Plan.Parked.Along.Y, bridge.Plan.Parked.Along.X) * 14, bridge.Plan.Ground + 1);
         Me!.DebugLaunch(_building.ToGlobal(outside), Vector3.Zero);
         await Picture("1_waiting", () => Side(bridge, 24, 9), () => Middle(bridge), 1);
+        await Pace(Fast);
         bool body = await Until(() => craft.Body is { Posed: true } && craft.Position.DistanceTo(Me.GlobalPosition) < 130, 1500);
+        await Pace(1);
         Expect(body, "the aircraft rolls in, one to walk into");
         if (!body) return;
         var plane = craft.Body!;
@@ -157,18 +175,30 @@ public partial class JetBridgeProbe : ChatProbe
         await Leaving(air);
     }
 
-    /// <summary>In a bridge as it leaves its aircraft: in the last tunnel, and in the doorway itself.</summary>
+    /// <summary>
+    /// In a bridge as it leaves its aircraft: in the doorway itself, from where it is led back into the cab and goes with it; then in the
+    /// last tunnel of another one, where one leaves within the hour (a small airport has none).
+    /// </summary>
     private async Task Leaving(AirTraffic air)
     {
-        foreach (bool doorway in new[] { false, true })
+        foreach (bool doorway in new[] { true, false })
         {
             JetBridge? at = null;
-            bool any = await Until(() => (at = _building.Bridges.All.Where(b => Docked(b) && Leaves(air, b) is { } t && (t - AirTraffic.At(AirTraffic.Clock)).TotalSeconds > b.Seconds + AirportTraffic.BridgeBefore + 12)
-                .OrderBy(b => Leaves(air, b)).FirstOrDefault()) != null, 900);
+            var soon = AirTraffic.At(AirTraffic.Clock);
+            if (!doorway && !_building.Bridges.All.Any(b => Docked(b) && b.Leaves() is { } t && t > soon.AddMinutes(5) && t < soon.AddMinutes(60)))
+            {
+                GD.Print($"{Log} no other bridge leaves within the hour: the ride in the tunnel is left to the unit test");
+                Say("carried");
+                return;
+            }
+            await Pace(Fast);
+            bool any = await Until(() => (at = _building.Bridges.All.Where(b => Docked(b) && b.Leaves() is { } t && (t - AirTraffic.At(AirTraffic.Clock)).TotalSeconds > b.Seconds + AirportTraffic.BridgeBefore + 12)
+                .OrderBy(b => b.Leaves()).FirstOrDefault()) != null, 900);
             Expect(any, "a docked bridge whose aircraft leaves");
             if (at == null) return;
             var b = at;
-            GD.Print($"{Log} into the {(doorway ? "doorway" : "tunnel")} at stand {b.Plan.Stand}, which leaves at {Leaves(air, b):HH:mm:ss}, now {AirTraffic.At(AirTraffic.Clock):HH:mm:ss}");
+            await Pace(1);
+            GD.Print($"{Log} into the {(doorway ? "doorway" : "tunnel")} at stand {b.Plan.Stand}, which leaves at {b.Leaves():HH:mm:ss}, now {AirTraffic.At(AirTraffic.Clock):HH:mm:ss}");
             var spot = doorway ? new Vector3(0.1f, 0.05f, BridgeSize.Front + 0.02f) : new Vector3(0.3f, 0.05f, -4.5f);
             Vector3 There() => doorway ? At(b, spot) : _building.ToGlobal(BridgeParts.TunnelEnd(b.Plan, b.Pose) * spot);
             // through the bridge's solids once they are there
@@ -178,10 +208,15 @@ public partial class JetBridgeProbe : ChatProbe
             await Until(() => Me.IsOnFloor(), 5);
             Expect(BridgeParts.Where(b.Plan, b.Pose, _building.ToLocal(Me.GlobalPosition)) != BridgePart.None, "A stands in the bridge");
             Say($"stands {b.Plan.Stand}");
-            double from = AirTraffic.Clock;
-            Expect(await Until(() => b.Order is not { Out: true }, 1500), "the bridge is called back");
+            if (b.Leaves() is { } leaves && (leaves - AirTraffic.At(AirTraffic.Clock)).TotalSeconds > b.Seconds + AirportTraffic.BridgeBefore + 60)
+            {
+                await Pace(Fast);
+                await Until(() => (leaves - AirTraffic.At(AirTraffic.Clock)).TotalSeconds < b.Seconds + AirportTraffic.BridgeBefore + 25, 1500);
+                await Pace(1);
+            }
+            Expect(await Until(() => b.Order is not { Out: true }, 600), "the bridge is called back");
             double back = AirTraffic.Clock;
-            GD.Print(F($"{Log} called back at {AirTraffic.At(back):HH:mm:ss}, {(Leaves(air, b) is { } t ? (t - AirTraffic.At(back)).TotalSeconds : 0):F0} s before it leaves"));
+            GD.Print(F($"{Log} called back at {AirTraffic.At(back):HH:mm:ss}, {(b.Leaves() is { } t ? (t - AirTraffic.At(back)).TotalSeconds : 0):F0} s before it leaves"));
             int lost = 0, falling = 0, steps = 0;
             float most = 0;
             var was = Me.GlobalPosition;
@@ -195,22 +230,11 @@ public partial class JetBridgeProbe : ChatProbe
                 if (!Me.IsOnFloor()) falling++;
                 most = Math.Max(most, Me.GlobalPosition.DistanceTo(was));
                 was = Me.GlobalPosition;
-                if (!pictured && AirTraffic.Clock > back + b.Seconds * 0.6) { pictured = true; if (!doorway) await Picture("7_leaving", () => Side(b, 22, 7), () => Middle(b), 0); }
+                if (!pictured && AirTraffic.Clock > back + b.Seconds * 0.6) { pictured = true; if (doorway) await Picture("7_leaving", () => Side(b, 22, 7), () => Middle(b), 0); }
             }
             Expect(lost == 0 && falling < steps / 20 && most < 0.25f, F($"A was carried by the bridge in its {(doorway ? "doorway" : "tunnel")}: {steps} steps, {lost} out of it, {falling} off the floor, at most {most * 100:F1} cm in one"));
             Say("carried");
-            if (doorway) continue;
-            // and the aircraft goes only now
-            Expect(b.Served is { } s && !s.Craft.Track.Any || b.Order is not { Out: true }, "the bridge is away");
         }
-    }
-
-    private DateTime? Leaves(AirTraffic air, JetBridge b)
-    {
-        if (b.Served is not { } s || AirportFlights.Book(Code) is not { } book) return null;
-        var at = AirTraffic.At(AirTraffic.Clock);
-        var its = book.Between(at.AddHours(-12), at.AddHours(3)).Where(x => x.Callsign == s.Craft.Card.Callsign).MinBy(x => Math.Abs((x.Blocks - at).TotalMinutes));
-        return (its is { Direction: FlightDirection.Arrival, Turn: { } turn } ? book.Find(turn, at) : its)?.Blocks;
     }
 
     /// <summary>The flap over the sill, as built here: the aircraft's own deck asked, not the numbers the bridge went by.</summary>

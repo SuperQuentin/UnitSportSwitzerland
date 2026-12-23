@@ -60,7 +60,7 @@ public partial class JetBridge : Node3D
     private static readonly Dictionary<string, InteriorMeshBuilder.BridgeMesh> Meshes = [];
     private static readonly Dictionary<string, (ArrayMesh? Outside, ArrayMesh? Inside, ArrayMesh? Glass)> Shared = [];
 
-    private static InteriorMeshBuilder.BridgeMesh Built_(string key, Func<InteriorMeshBuilder.BridgeMesh> make) => Meshes.TryGetValue(key, out var m) ? m : Meshes[key] = make();
+    private static InteriorMeshBuilder.BridgeMesh MeshOf(string key, Func<InteriorMeshBuilder.BridgeMesh> make) => Meshes.TryGetValue(key, out var m) ? m : Meshes[key] = make();
 
     private void Make(BridgePlan plan, InteriorMeshBuilder.BridgeMesh? link, Material? look, bool solidOnly)
     {
@@ -87,7 +87,7 @@ public partial class JetBridge : Node3D
             (ArrayMesh? Outside, ArrayMesh? Inside, ArrayMesh? Glass) m = default;
             if (key == null || !Shared.TryGetValue(key, out m))
             {
-                var data = key == null ? make() : Built_(key, make);
+                var data = key == null ? make() : MeshOf(key, make);
                 static ArrayMesh? Of(InteriorMeshBuilder.MeshData d, Material with) => d.Vertices.Length > 0 ? InteriorNode.BuildMesh(d, with) : null;
                 m = (Of(data.Outside, Avatar.HumanMeshBuilder.Material()), Of(data.Inside, look!), Of(data.Glass, InteriorMeshBuilder.TerminalGlass()));
                 if (key != null) Shared[key] = m;
@@ -191,6 +191,29 @@ public partial class JetBridge : Node3D
         if (_beacon != null) _beacon.Visible = Moving && now % 1.0 < 0.5;
         Doors(dt, riders);
     }
+
+    /// <summary>
+    /// Docked, and for <paramref name="seconds"/> more as far as this peer can tell: by the flight its aircraft leaves as. On the server
+    /// the same book says it.
+    /// </summary>
+    public bool StaysOpen(double seconds)
+    {
+        double now = AirTraffic.Clock;
+        if (Order is not { } o || !o.Docked(now, Seconds)) return false;
+        return Leaves() is not { } at || (at - AirTraffic.At(now)).TotalSeconds > seconds + AirportTraffic.BridgeBefore + Seconds;
+    }
+
+    /// <summary>When the aircraft it is at leaves, by the airport's book; null when the book does not know it.</summary>
+    public DateTime? Leaves()
+    {
+        if (_served is not { } s || Flights.AirportFlights.Book(_airport) is not { } book) return null;
+        var now = AirTraffic.At(AirTraffic.Clock);
+        var its = book.Between(now.AddHours(-12), now.AddHours(3)).Where(x => x.Callsign == s.Craft.Card.Callsign).MinBy(x => Math.Abs((x.Blocks - now).TotalMinutes));
+        return (its is { Direction: Flights.FlightDirection.Arrival, Turn: { } turn } ? book.Find(turn, now) : its)?.Blocks;
+    }
+
+    /// <summary>Whether a body stands in it.</summary>
+    public bool Holds(FootPlayer p) => BridgeParts.Where(_plan, _pose, GlobalTransform.AffineInverse() * p.GlobalPosition) != BridgePart.None;
 
     /// <summary>Where it is at another moment, for the checks.</summary>
     public BridgePose At(double now) => BridgeMotion.At(_plan, _dock, Order, now);
