@@ -44,6 +44,10 @@ public partial class TerminalNetProbe : ChatProbe
         Expect(stands, $"{place.Key} stands");
         if (!stands) { await Finish(0); return; }
         await Until(() => Me is { } me && me.IsOnFloor(), 20);
+        // flights by the rules for this airport with no schedule: each client's own, the same, for its people (#2609)
+        if (_role is "A" or "B" && Flights.AirportFlights.Book(place.Site.Code) == null)
+            Flights.AirportFlights.SetSite(new Flights.AirportInfo(place.Site.Code, place.Site.Iata, place.Site.Name, place.Site.Name, "CH", place.Site.Origin.Lat, place.Site.Origin.Lon),
+                "Europe/Zurich", People.TerminalPeopleCheck.FacilitiesOf(building!.Shape.Plan));
         // the right way round: every door to a contact stand is where the airport's network has it
         float worst = 0;
         foreach (var g in building!.Shape.Plan.Gates.Where(g => g.Contact))
@@ -61,6 +65,8 @@ public partial class TerminalNetProbe : ChatProbe
             if (_role == "LOOK") await Look(building!);
             else if (_role == "B") await Watch(place, building!, trip); else await Walk(building!, trip);
         }
+        if (_role is "A" or "B")
+            Expect(await Until(() => People.AirportPeople.Instance?.Standing.GetValueOrDefault(place.Key)?.Crowd is { People.Length: > 0 }, 60), "the terminal has its passengers and staff");
         await Finish(3);
     }
 

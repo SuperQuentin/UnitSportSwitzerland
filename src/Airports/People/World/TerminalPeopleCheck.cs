@@ -77,7 +77,7 @@ public partial class TerminalPeopleCheck : Node3D
     }
 
     /// <summary>What an airport of this one terminal has, for a check's flights.</summary>
-    private static AirportFacilities FacilitiesOf(TerminalPlan plan) => new(
+    internal static AirportFacilities FacilitiesOf(TerminalPlan plan) => new(
         [.. plan.Gates.Select(g => new StandSpot(g.Stand, g.Seats > 200 ? StandSize.E : StandSize.C, g.Contact, plan.Key, [g.Ref]))],
         [.. plan.Gates.Select(g => new GateSpot(g.Ref, plan.Key, null, !g.Contact))],
         Math.Max(8, plan.Of(AnchorKind.Desk).Count() + plan.Of(AnchorKind.BagDrop).Count()), Math.Max(1, plan.Of(AnchorKind.Belt).Count()), 3000);

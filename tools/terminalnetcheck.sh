@@ -21,7 +21,8 @@ plans() { for f in server A B; do grep -aoh "plan [0-9a-f]\{16\}" "$OUT/terminal
 if [ "$(plans | wc -l)" = 3 ] && [ "$(plans | cut -d' ' -f3 | sort -u | wc -l)" = 1 ]; then echo "[terminalnetcheck] ok   the same plan on the server and both clients"
 else echo "[terminalnetcheck] FAIL the plans differ or are missing:"; plans; echo "[terminalnetcheck] RESULT: FAILED"; exit 1; fi
 # its passengers and staff are worked out by each client alone too (#2609): the hours both have must be the same people
-crowds() { grep -aoh "\[airport people\] .* crowd [0-9a-f]\{16\}" "$OUT/terminalnet_$1.log" | sort -u; }
+# (the last said for each part: the flights may have changed since the first)
+crowds() { grep -aoh "\[airport people\] .* crowd [0-9a-f]\{16\}" "$OUT/terminalnet_$1.log" | awk -F: '{ last[$1] = $0 } END { for (k in last) print last[k] }' | sort; }
 both=$(comm -12 <(crowds A | sed 's/:.*//' | sort -u) <(crowds B | sed 's/:.*//' | sort -u))
 if [ -n "$both" ] && [ "$(crowds A | grep -F "$both")" = "$(crowds B | grep -F "$both")" ]; then echo "[terminalnetcheck] ok   the same people on both clients: $(crowds A | grep -F "$both" | head -1 | cut -c18-)"
 else echo "[terminalnetcheck] FAIL the people differ or are missing:"; crowds A; crowds B; echo "[terminalnetcheck] RESULT: FAILED"; exit 1; fi
