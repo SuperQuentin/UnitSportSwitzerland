@@ -309,7 +309,7 @@ public partial class PassengerService : Node
         if (!Multiplayer.IsServer()) return;
         long sender = Multiplayer.GetRemoteSenderId();
         if (!_byHost.TryGetValue(sender, out var ride) || ride.PendingTo != to) return;
-        var state = VehicleState.FromDict(data);
+        var state = Running(data);
         if (VehicleManager.Instance?.GiveUp(sender, state) == false)
         {
             // it is out of it already, and nobody gets it: everyone aboard is put off
@@ -333,8 +333,14 @@ public partial class PassengerService : Node
     {
         if (!Multiplayer.IsServer()) return;
         long sender = Multiplayer.GetRemoteSenderId();
-        LeaveVehicle(sender, VehicleState.FromDict(data));
+        LeaveVehicle(sender, Running(data));
     }
+
+    /// <summary>
+    /// A vehicle somebody goes on in, off the wire: never a wreck, whatever it says. Anybody may leave a wreck
+    /// (<see cref="VehicleManager.MayPark"/>), so one called that would get past the gate and be driven by a passenger.
+    /// </summary>
+    private static VehicleState Running(Godot.Collections.Dictionary data) => VehicleState.FromDict(data) with { Wrecked = false };
 
     /// <summary>
     /// Server: <paramref name="host"/> is out of its vehicle (got out, or gone). With riders aboard

@@ -60,7 +60,7 @@ public partial class EconomyProbe : ChatProbe
 
         // #2677: nor by saying it got out of one with passengers aboard, the other way a vehicle enters the world
         _refused = null;
-        PassengerService.Instance!.HostLeaving(bike);
+        PassengerService.Instance!.HostLeaving(bike with { Wrecked = true });   // nor by calling it a wreck, which anybody may leave
         Expect(await Until(() => _refused != null, 5), $"server refused the bike it never drove: \"{_refused}\"");
         await Seconds(1);
         Expect(Count(vehicles) == count, "and no vehicle appeared that way either");
