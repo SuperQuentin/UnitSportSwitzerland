@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using UnitSport.Airports.Flights;
+using UnitSport.Airports.Terminal;
 using UnitSport.Terrain.Format;
 
 namespace UnitSport.Airports.Info;
@@ -34,17 +35,28 @@ public sealed class InfoSheet
 }
 
 /// <summary>
-/// What a terminal has of an airport's desks and belts. The schedule counts them for the whole airport, by rule where nothing
-/// is known: beyond what stands here they are counted round again, on every board and in every announcement alike.
+/// What a terminal has of an airport's desks, belts and gates. The schedule counts desks and belts for the whole airport, by
+/// rule where nothing is known: beyond what stands here they are counted round again, on every board and in every
+/// announcement alike. A gate goes by its aircraft's stand, so a board and the door under it always have the same name.
 /// </summary>
-public readonly record struct InfoPlace(int Desks, int Belts)
+public sealed record InfoPlace(int Desks, int Belts, IReadOnlyDictionary<string, string> GateOfStand)
 {
-    public int Belt(Flight f) => f.Belt <= 0 || Belts <= 0 ? 0 : (f.Belt - 1) % Belts + 1;
+    public static InfoPlace Of(TerminalPlan plan)
+    {
+        int Last(string what) => plan.Anchors.Where(a => a.Kind == AnchorKind.Board && a.Ref?.StartsWith(what, StringComparison.Ordinal) == true)
+            .Select(a => int.TryParse(a.Ref!.Split(' ', '-')[^1], NumberStyles.None, CultureInfo.InvariantCulture, out int n) ? n : 0).DefaultIfEmpty(0).Max();
+        return new InfoPlace(Last("desks"), Last("belt"), plan.Gates.GroupBy(g => g.Stand, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First().Ref, StringComparer.Ordinal));
+    }
+
+    public string? Gate(Flight f) => f.Stand is { } s && GateOfStand.TryGetValue(s, out string? gate) ? gate : f.Gate;
+
+    public int Belt(Flight f) => f.Belt <= 0 || Belts <= 0 ? f.Belt : (f.Belt - 1) % Belts + 1;
+
     /// <summary>Whether a flight is taken at one of a row of desks.</summary>
     public bool Takes(Flight f, int first, int last)
     {
-        for (int k = 0; k < f.Desks; k++)
-            if ((f.FirstDesk - 1 + k) % Math.Max(1, Desks) + 1 is var d && d >= first && d <= last) return f.FirstDesk > 0;
+        for (int k = 0; k < f.Desks && f.FirstDesk > 0; k++)
+            if ((f.FirstDesk - 1 + k) % Math.Max(1, Desks) + 1 is var d && d >= first && d <= last) return true;
         return false;
     }
 }
@@ -71,7 +83,7 @@ public static class InfoBoards
         sheet.Rows.Add([Head(InfoWord.Time), Head(arrive ? InfoWord.From : InfoWord.To), Head(InfoWord.Airline), Head(InfoWord.Flight), Head(arrive ? InfoWord.Belt : InfoWord.Gate), Head(InfoWord.Remarks)]);
         foreach (var f in flights.Skip(page * Flights).Take(Flights))
         {
-            string place = arrive ? site.Belt(f) is > 0 and var b ? Number(b) : "" : now >= f.At(FlightEventKind.GateShown) ? f.Gate ?? "" : "";
+            string place = arrive ? site.Belt(f) is > 0 and var b ? Number(b) : "" : now >= f.At(FlightEventKind.GateShown) ? site.Gate(f) ?? "" : "";
             sheet.Rows.Add([Time(f), new(f.Other.City), new(f.Airline.Name), new(f.Number), new(place), Remark(f, now, mode, lang)]);
         }
         if (sheet.Rows.Count == 2) sheet.Rows.Add([new(""), new(InfoWords.Of(InfoWord.NoFlights, lang), InfoTone.Dim)]);
@@ -91,12 +103,12 @@ public static class InfoBoards
     }
 
     /// <summary>At a gate: the flight that leaves next from it, once the gate is given out.</summary>
-    public static InfoSheet Gate(FlightPlanBook book, string gate, DateTime now, FlightClockMode mode, StreetLanguage[] lang)
+    public static InfoSheet Gate(FlightPlanBook book, InfoPlace site, string gate, DateTime now, FlightClockMode mode, StreetLanguage[] lang)
     {
         var sheet = new InfoSheet { Lines = 4, Columns = [new(0.7f), new(0.3f, true)] };
         Flight? next = null;
         foreach (var f in Open(book, FlightEventKind.GateShown, FlightEventKind.OffBlocks, now))
-            if (f.Gate == gate && (next == null || f.Blocks < next.Blocks)) next = f;
+            if (site.Gate(f) == gate && (next == null || f.Blocks < next.Blocks)) next = f;
         sheet.Rows.Add([new($"{InfoWords.Of(InfoWord.Gate, lang[0])} {gate}", InfoTone.Head), next == null ? new("") : Time(next)]);
         if (next == null) return sheet;
         sheet.Rows.Add([new(next.Other.City)]);

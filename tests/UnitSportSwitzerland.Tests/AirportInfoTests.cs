@@ -82,7 +82,7 @@ public class AirportInfoTests
 
     // ── boards and speakers ──
 
-    private static readonly InfoPlace Site = new(20, 5);
+    private static readonly InfoPlace Site = new(20, 5, new Dictionary<string, string>());
     private static readonly DateTime Noon = new(2027, 7, 15, 10, 0, 0, DateTimeKind.Utc);
 
     private static FlightPlanBook Book(string code)
@@ -122,7 +122,7 @@ public class AirportInfoTests
         {
             foreach (var way in new[] { FlightDirection.Departure, FlightDirection.Arrival })
                 foreach (var r in InfoBoards.Table(book, Site, way, t, FlightClockMode.Real, lang).Rows.Skip(2)) said.Add(r[^1].Text.Split(" · ")[0]);
-            gate |= InfoBoards.Gate(book, g, t, FlightClockMode.Real, lang).Rows.Count == 4;
+            gate |= InfoBoards.Gate(book, Site, g, t, FlightClockMode.Real, lang).Rows.Count == 4;
             for (int k = 1; k <= Site.Belts; k++) belt |= InfoBoards.Belt(book, Site, k, t, lang).Rows.Count > 1;
             desk |= InfoBoards.Desks(book, Site, 1, 5, t, lang).Rows[1][0].Tone != InfoTone.Dim;
         }

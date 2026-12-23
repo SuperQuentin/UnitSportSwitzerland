@@ -53,8 +53,8 @@ public sealed class Announcer(StreetLanguage[] languages, InfoPlace site)
         foreach (var e in book.EventsBetween(from, to))
             switch (e.Kind)
             {
-                case FlightEventKind.Boarding when e.Flight.Gate != null: calls.Add((e.At, InfoCall.Boarding, InfoArea.Airside, e.Flight)); break;
-                case FlightEventKind.FinalCall when e.Flight.Gate != null: calls.Add((e.At, InfoCall.FinalCall, InfoArea.Airside, e.Flight)); break;
+                case FlightEventKind.Boarding when site.Gate(e.Flight) != null: calls.Add((e.At, InfoCall.Boarding, InfoArea.Airside, e.Flight)); break;
+                case FlightEventKind.FinalCall when site.Gate(e.Flight) != null: calls.Add((e.At, InfoCall.FinalCall, InfoArea.Airside, e.Flight)); break;
                 case FlightEventKind.FirstBag when site.Belt(e.Flight) > 0: calls.Add((e.At, InfoCall.Belt, InfoArea.Reclaim, e.Flight)); break;
             }
         foreach (var f in book.Between(from.AddHours(-1), to.AddHours(4)))
@@ -67,7 +67,7 @@ public sealed class Announcer(StreetLanguage[] languages, InfoPlace site)
                 calls.Add((at, f.Cancelled ? InfoCall.Cancelled : mode == FlightClockMode.Game ? InfoCall.DelayMinutes : InfoCall.Delay, area, f));
         }
         foreach (var (at, f) in _moved)
-            if (at >= from && at < to && f.Gate != null) { calls.Add((at, InfoCall.GateChange, InfoArea.Airside, f)); calls.Add((at, InfoCall.GateChange, InfoArea.Landside, f)); }
+            if (at >= from && at < to && site.Gate(f) != null) { calls.Add((at, InfoCall.GateChange, InfoArea.Airside, f)); calls.Add((at, InfoCall.GateChange, InfoArea.Landside, f)); }
 
         foreach (var area in calls.GroupBy(c => c.Area))
         {
@@ -77,10 +77,10 @@ public sealed class Announcer(StreetLanguage[] languages, InfoPlace site)
                 var begin = c.At > free ? c.At : free;
                 if ((begin - c.At).TotalSeconds > Stale && c.Call != InfoCall.FinalCall) continue;
                 var lines = languages.Select(l => InfoWords.Call(c.Call, l, c.F.Airline.Name, c.F.Number, c.F.Other.City,
-                    c.Call == InfoCall.Belt ? site.Belt(c.F).ToString(CultureInfo.InvariantCulture) : c.F.Gate ?? "",
+                    c.Call == InfoCall.Belt ? site.Belt(c.F).ToString(CultureInfo.InvariantCulture) : site.Gate(c.F) ?? "",
                     c.Call == InfoCall.DelayMinutes ? c.F.Delay.ToString(CultureInfo.InvariantCulture) : c.F.LocalScheduled.Add(c.F.Blocks - c.F.Scheduled).ToString("HH:mm", CultureInfo.InvariantCulture))).ToArray();
                 double takes = Chime + lines.Sum(Spoken) + Breath * (lines.Length - 1);
-                _said.Add(new Announcement($"{c.F.Id} {c.Call} {c.F.Gate}", c.Call, c.Area, c.At, begin, takes, lines));
+                _said.Add(new Announcement($"{c.F.Id} {c.Call} {site.Gate(c.F)}", c.Call, c.Area, c.At, begin, takes, lines));
                 free = begin.AddSeconds(takes + After);
             }
         }
@@ -118,7 +118,7 @@ public sealed class Announcer(StreetLanguage[] languages, InfoPlace site)
         _watched = now;
         foreach (var f in book.Between(now.AddMinutes(-5), now.AddMinutes(90)))
         {
-            if (f.Arrives || f.Cargo || f.Gate is not { } gate || now < f.At(FlightEventKind.GateShown) || now >= f.At(FlightEventKind.GateClosed)) continue;
+            if (f.Arrives || f.Cargo || site.Gate(f) is not { } gate || now < f.At(FlightEventKind.GateShown) || now >= f.At(FlightEventKind.GateClosed)) continue;
             if (_gates.TryGetValue(f.Id, out var was) && was.Gate != gate) { _moved.Add((now, f)); _looked = DateTime.MinValue; }
             _gates[f.Id] = (gate, now);
         }
