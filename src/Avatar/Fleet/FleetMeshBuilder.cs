@@ -523,7 +523,7 @@ public sealed partial class FleetMeshBuilder
     {
         Vector3 a = _k.Stab(sg, ElevatorFrom, ElevatorF, 0), b = _k.Stab(sg, ElevatorTo, ElevatorF, 0);
         Vector3[] Ring(float x) => [_k.Stab(sg, x, ElevatorF, 1), _k.Stab(sg, x, 1f, 1), _k.Stab(sg, x, 1f, -1), _k.Stab(sg, x, ElevatorF, -1)];
-        return Hinged(name, sg, a, b, [Ring(ElevatorFrom), Ring(ElevatorTo)], [Surface, Edge, WingUnder, Edge]);
+        return Hinged(name, sg, a, b, [Ring(ElevatorFrom + 0.02f), Ring(ElevatorTo - 0.02f)], [Surface, Edge, WingUnder, Edge]);
     }
 
     // ---- what moves on the wing ---------------------------------------------------------------------------
