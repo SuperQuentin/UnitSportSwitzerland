@@ -101,7 +101,7 @@ public static class BridgeRule
             // for the usual aircraft of the stand, and if it can be had for all the others that may stand there: those a
             // player can walk into first
             var fits = AircraftTypes.All.Where(t => (int)t.Size <= (int)own.Stand.Size).ToList();
-            BridgeSill[] walked = [.. fits.Where(t => t.Walkable).Select(Sill)], all = [.. walked, .. fits.Where(t => !t.Walkable && t.Size == own.Stand.Size).Select(Sill)];
+            BridgeSill[] walked = [.. fits.Where(t => t.Walkable).Select(Sill)], all = [.. walked, .. fits.Where(t => !t.Walkable && (int)t.Size == (int)own.Stand.Size).Select(Sill)];
             var best = Best(plan, g, own, all, near, taken, ref reason) ?? Best(plan, g, own, walked, near, taken, ref reason) ?? Best(plan, g, own, [], near, taken, ref reason);
             BridgeSill Sill(AircraftType t) => SillOn(place, plan, own.Stand, AirFrame.For(t));
             if (best is not { } b) { why?.Invoke($"gate {gate.Ref} stand {gate.Stand}: {reason}"); continue; }
