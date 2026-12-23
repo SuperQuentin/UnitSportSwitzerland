@@ -48,6 +48,15 @@ public sealed partial class CutsceneScreen : CanvasLayer
     public string HintText => _hint.Text;
     /// <summary>The card on the picture now, or empty.</summary>
     public string CardText => _place.Visible ? _placeText.Text : _title.Visible ? _titleText.Text : "";
+    /// <summary>Where the card is, as a share of the screen: its middle, and whether all of it is on the screen.</summary>
+    public (Vector2 Middle, bool Whole) CardPlace
+    {
+        get
+        {
+            var r = (_title.Visible ? _title : _place).GetRect();
+            return (r.GetCenter() / _root.Size, new Rect2(Vector2.Zero, _root.Size).Encloses(r));
+        }
+    }
     /// <summary>The HUD layers off the screen now.</summary>
     public int HudAway => _away.Count;
     /// <summary>The VR picture, or null on a flat screen.</summary>
@@ -81,7 +90,7 @@ public sealed partial class CutsceneScreen : CanvasLayer
         _place.OffsetLeft = 48;
         _place.OffsetTop = 28;
         (_title, _titleText, _titleSub) = CardOf(UiTheme.FontTitle, HorizontalAlignment.Center);
-        _title.SetAnchorsPreset(Control.LayoutPreset.Center);
+        _title.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.Center);   // the anchors alone would keep it where it is, in the corner
         _title.GrowHorizontal = Control.GrowDirection.Both;
         _title.GrowVertical = Control.GrowDirection.Both;
 

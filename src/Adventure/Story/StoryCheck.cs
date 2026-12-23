@@ -176,6 +176,7 @@ public partial class StoryCheck : ChatProbe
         Expect(await StoryTalkDriver.ToQuestion(this) && panel.Line == "Keep the tin?", $"after the match it is asked again ({panel.Line})");
         Expect(panel.PickRow(1), "forget it");
         Expect(await Until(() => film.Now == StoryCutscenePlayer.Phase.Playing && film.Screen.CardText == "The end", 15), $"the credits play, their title on the picture ({film.Scene}, {film.Screen.CardText})");
+        Expect(film.Screen.CardPlace is var (middle, whole) && whole && middle.DistanceTo(new Vector2(0.5f, 0.5f)) < 0.02f, $"in the middle of it ({film.Screen.CardPlace})");
         var (_, e3, n3, _) = StoryTestChain.C3(e0, n0);
         Expect(film.Stage.HorizontalDistanceTo(GlobalPos.FromLv95(e3, n3, film.Stage.Alt)) < 1,
             "at Corinne's place on this step, which came after the choice: not where she stood, nor at the player");
@@ -316,10 +317,7 @@ public partial class StoryCheck : ChatProbe
         float health = me.Health;
         me.TakeDamage(60);
         Expect(me.Health == health, $"and unhurt meanwhile ({me.Health})");
-        var speed = me.Velocity;
-        Vehicles.Explosion.Spawn(me.GetParent(), where + new Vector3(2, 0, 0));
-        Expect(me.Health == health && me.Velocity == speed && !me.Stunned, $"an explosion beside it neither hurts nor throws it ({me.Health}, {me.Velocity})");
-        Expect(film.Screen.CardText == "The meadow", $"the place card ({film.Screen.CardText})");
+        Expect(film.Screen.CardText == "The meadow" && film.Screen.CardPlace is { Whole: true, Middle: { X: < 0.3f, Y: < 0.3f } }, $"the place card, top left ({film.Screen.CardText}, {film.Screen.CardPlace})");
         var you = film.On(StoryCutscene.You);
         Expect(you?.GetNodeOrNull<Avatar.SkinnedFigure>("Figure") != null && film.On("edith") != null && film.On("friend1") == null, "a figure of the player and Edith on the stage, no friend when alone");
         var from = you?.GlobalPosition ?? default;
@@ -354,6 +352,10 @@ public partial class StoryCheck : ChatProbe
 
         me.Visible = true;    // the cabin arrives in the middle of it
         Expect(await Until(() => !me.Visible, 2), "a body shown meanwhile is hidden again, and on show afterwards");
+
+        var speed = me.Velocity;
+        Vehicles.Explosion.Spawn(me.GetParent(), where + new Vector3(2, 0, 0));
+        Expect(me.Health == health && me.Velocity == speed && !me.Stunned, $"an explosion beside it neither hurts nor throws it ({me.Health}, {me.Velocity})");
 
         // a match begins
         Svc.InMatch = _ => true;

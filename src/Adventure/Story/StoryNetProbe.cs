@@ -249,7 +249,8 @@ public partial class StoryNetProbe : ChatProbe
         await GoTo(StoryTestChain.B(_e0, _n0), 0, 10);
         Say("at-b");
         var runner = Me!;
-        runner.Rotation = new Vector3(0, runner.Origin!.Frame.WorldYaw(runner.GlobalPosition, Mathf.Pi), 0);
+        var south = runner.Origin!.Frame.WorldOfEnu(runner.Global, Vector3.Back);
+        runner.LookYaw = Mathf.Atan2(-south.X, -south.Z);
         Input.ActionPress(PlayerInput.MoveForward);
         Expect(await Until(() => Film.Active, 15), "at B his cutscene comes");
         Expect(runner.Velocity.Length() > 1, $"in the middle of a run ({runner.Velocity.Length():F1} m/s)");
