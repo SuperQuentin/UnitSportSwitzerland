@@ -550,8 +550,8 @@ public static partial class HumanMeshBuilder
     /// </para>
     /// </summary>
     public static GaitMounts MountsFor(float speed, float phase,
-        ItemArmPose arm = ItemArmPose.None, float armBlend = 0f, DanceParams? dance = null, VrArms? vr = null, HandHold? hold = null, float breath = 0f) =>
-        MountsForRig(ApplyVr(ApplyHold(ApplyArms(GaitWithDance(speed, phase, dance), arm, armBlend, breath), hold), vr));
+        ItemArmPose arm = ItemArmPose.None, float armBlend = 0f, DanceParams? dance = null, VrArms? vr = null, HandHold? hold = null, InstrumentPlay? instrument = null, float breath = 0f) =>
+        MountsForRig(ApplyVr(ApplyInstrument(ApplyHold(ApplyArms(GaitWithDance(speed, phase, dance), arm, armBlend, breath), hold), instrument), vr));
 
     /// <summary>
     /// Mounts for a fixed (non-gait) pose — a cyclist, who does not run, still needs a head to

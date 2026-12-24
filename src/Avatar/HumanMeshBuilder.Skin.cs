@@ -246,14 +246,14 @@ public static partial class HumanMeshBuilder
         f.SetFloor(SkirtFloor(r));
     }
 
-    /// <summary><see cref="BuildStride"/>'s figure as bones: the gait, a dance, an item's arms, VR hands, a pointing finger.</summary>
+    /// <summary><see cref="BuildStride"/>'s figure as bones: the gait, a dance, an item's arms, VR hands, a pointing finger, an instrument's arms.</summary>
     public static void PoseStride(SkinnedFigure f, float speed, float phase, ItemArmPose arm = ItemArmPose.None, float armBlend = 0f,
-        DanceParams? dance = null, VrArms? vr = null, Pointing? point = null, Vector3 wind = default, HandHold? hold = null, float breath = 0f)
+        DanceParams? dance = null, VrArms? vr = null, Pointing? point = null, Vector3 wind = default, HandHold? hold = null, InstrumentPlay? instrument = null, float breath = 0f)
     {
         // a skirt with no measured wind still feels the stride's own (#251)
         if (wind == Vector3.Zero && speed > 0.05f && f.Skin is { Flutters: true }) wind = new Vector3(0, 0, -speed);
-        // a held hand (#1266) over the item's arms; VR hands over both
-        var rig = ApplyPoint(ApplyVr(ApplyHold(ApplyArms(GaitWithDance(speed, phase, dance), arm, armBlend, breath), hold), vr), point);
+        // a held hand (#1266) over the item's arms; VR hands over both; an instrument's arms over the item's
+        var rig = ApplyPoint(ApplyVr(ApplyInstrument(ApplyHold(ApplyArms(GaitWithDance(speed, phase, dance), arm, armBlend, breath), hold), instrument), vr), point);
         if (f.Skin is { } carrier && carrier.Look.Bag.Kind != StreetBag.None) rig = ApplyCarry(rig, carrier.Body);
         PoseRig(f, rig, wind, speed, phase);
     }

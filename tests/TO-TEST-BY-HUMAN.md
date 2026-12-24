@@ -101,6 +101,15 @@ At a concert with a CD that has a vocal analysis:
 - [ ] A sad (minor, slow) verse then a loud chorus → faces go from sad brows and shut eyes on long notes to a grin; the lead singer's lips still follow the voice.
 - [ ] The artists on stage dance the song's own style (a rock song at an electronic night) and calm down in quiet parts.
 
+## Concerts: the rock band plays its instruments ([#2560](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2560))
+
+At a rock concert (`--concert 14 --time 22` on the fixture world), close to the stage:
+- [ ] The guitarist's fretting hand is closed round the guitar's neck (no gap, no fingers through it) and the other hand strums over the body near the bridge; the guitar rests against the body, its face towards the audience.
+- [ ] The bassist holds the bass the same way, and both sway on the beat without the instrument leaving the hand.
+- [ ] The drummer sits on the throne (not on air), and the sticks strike the snare and the hi-hat on the beat, lifting between hits; no stick goes through a drum or a cymbal.
+- [ ] Watch from the front, both sides and behind, near and far: no instrument floats beside a hand, no arm bends backwards, nothing clips through a body.
+- [ ] A camera filming the lead widens to show a second artist who walks into the frame, and eases back when they leave.
+
 ## First person: the face mirror (PR [#2497](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2497), [#2495](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2495))
 
 In a window, first person, a Faces page of the emote wheel (hold B):
