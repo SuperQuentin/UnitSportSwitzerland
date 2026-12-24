@@ -47,7 +47,7 @@ date > "$dir/OPEN"
 idle_pid=$!
 guard_run $((MINUTES * 60)) "$dir/lab.log" "$GODOT" --rendering-method "$METHOD" --resolution "${SIZE:-1600x900}" --audio-driver Dummy --path . -- \
   --chunks "$CHUNKS" --leaves "$LEAVES" --frame earth --at "$AT" --origin "$AT" --nohud --style "$STYLE" \
-  --date 2027-07-15 --time 11 --occasion none --weather clear --rings "${RINGS:-3}" $PLAYER --title "realistic look lab" \
+  --date 2027-07-15 --time 11 --sun real --occasion none --weather clear --rings "${RINGS:-3}" $PLAYER --title "realistic look lab" \
   ${ARGS:-} --shot-queue "$q" < /dev/null
 rc=$?
 echo "[lab] ended ($rc)"

@@ -3,15 +3,17 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dfbcg6ot1ludg"
-path="res://.godot/imported/boards_nr.jpg-1f49e9a28492be83c51eadc6b501e09e.ctex"
+path.bptc="res://.godot/imported/boards_nr.jpg-1f49e9a28492be83c51eadc6b501e09e.bptc.ctex"
+path.astc="res://.godot/imported/boards_nr.jpg-1f49e9a28492be83c51eadc6b501e09e.astc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/realistic/materials/boards_nr.jpg"
-dest_files=["res://.godot/imported/boards_nr.jpg-1f49e9a28492be83c51eadc6b501e09e.ctex"]
+dest_files=["res://.godot/imported/boards_nr.jpg-1f49e9a28492be83c51eadc6b501e09e.bptc.ctex", "res://.godot/imported/boards_nr.jpg-1f49e9a28492be83c51eadc6b501e09e.astc.ctex"]
 
 [params]
 

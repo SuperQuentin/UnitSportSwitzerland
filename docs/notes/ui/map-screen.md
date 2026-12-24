@@ -25,6 +25,12 @@
   are ignored while `XrSession.Active`, because the trigger also presses the shoulders; the footer
   hint says the VR way. There is no VR keyboard: the popular places are the search. The table-top
   relief map is still #535.
+- **It builds what the game opens** (#2680): the Earth leaves alone (`Layers.Cube | CubeOnly`), whatever the saved state says;
+  under `--frame flat` the LV95 tiles alone (`LayerSets.For`). "Ready" everywhere on the screen (marker line, legend, map
+  tint, "Already ready") is `LocalState.Ready`: the leaves on disk, or the LV95 tiles in the flat world. LV95 tiles from an
+  older version therefore read as not ready in the default world, which does not draw them. A selection that is all ready
+  says so and Download is disabled. The state file is read again when a download ends and before one starts: the job
+  writes which tiles it finished there.
 - **The work is `tools/MapCore`**, shared with the terminal wizard (`tools/MapSetup`): `CountryData`
   (embedded `switzerland.bin`, read once per run by `MapScreen.SharedCountry`), `Selection`,
   `LocalState`, and `Planner`, whose estimates the panel shows and `DownloadJob` runs. The game builds
@@ -42,6 +48,9 @@
 - **The relief is free**: `src/Terrain/swiss_relief.gz` is already embedded for the generated
   terrain, so the map costs no new data. `ProceduralWorld.Relief` is `internal` (not `private`) for
   exactly this; do not copy the lattice out of it.
+- **A real download**: `--mapcheck --mapdownload 2499,1116,2500,1116 --data DIR --chunks DIR` builds that rectangle through the
+  screen in the game's process and wants it ready (by hand). Two tiles of Geneva took
+  31 min on a busy PC with a Debug build (22 of them the road network), under 1 GB of memory, 7 MB of leaves.
 - **Check**: `--mapcheck` (`Ui/MapCheck`, `--systems ui`, in `checkmap.txt`) drives search (the marker
   on the result, named), the default Move tool, Small around the marker, rectangle, brush, erase, zoom,
   clear, the landing role (Advanced folded, confirm) and the server start point role, and asserts the

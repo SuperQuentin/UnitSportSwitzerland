@@ -28,6 +28,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\tools\TerrainFormat\TerrainFormat.csproj" />
     <ProjectReference Include="..\..\tools\RoadGen\RoadGen.csproj" />
+    <Compile Include="..\..\src\Styles\RockRegions.Kinds.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\CantonFlags.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Npc\News\NewsFact.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Npc\News\FactChecker.cs" Link="Game\%(Filename)%(Extension)" />
@@ -168,7 +169,20 @@
     <Compile Include="..\..\src\Concert\VocalMap.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Concert\StageGuest.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Concert\LeadGaze.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Concert\StageBlocking.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Concert\StageFeet.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Concert\ShowBlocking.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Concert\StageCatchUp.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Concert\ShotPicker.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Concert\CameraMotion.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Concert\CameraSight.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Concert\PairFraming.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Concert\ShotGrammar.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Concert\SteadicamPlan.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Concert\StageZones.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Concert\CameraRigs.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Concert\StagePlan.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Concert\ScreenFx.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Items\RadioLoudness.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Items\RadioFocus.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Concert\ConcertAcoustics.cs" Link="Game\%(Filename)%(Extension)" />

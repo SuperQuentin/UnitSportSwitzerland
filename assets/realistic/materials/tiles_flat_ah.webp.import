@@ -3,15 +3,17 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bhtno4myjs5pk"
-path="res://.godot/imported/tiles_flat_ah.webp-4e94695cb3a04b710fcbf37f39c4589e.ctex"
+path.bptc="res://.godot/imported/tiles_flat_ah.webp-4e94695cb3a04b710fcbf37f39c4589e.bptc.ctex"
+path.astc="res://.godot/imported/tiles_flat_ah.webp-4e94695cb3a04b710fcbf37f39c4589e.astc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/realistic/materials/tiles_flat_ah.webp"
-dest_files=["res://.godot/imported/tiles_flat_ah.webp-4e94695cb3a04b710fcbf37f39c4589e.ctex"]
+dest_files=["res://.godot/imported/tiles_flat_ah.webp-4e94695cb3a04b710fcbf37f39c4589e.bptc.ctex", "res://.godot/imported/tiles_flat_ah.webp-4e94695cb3a04b710fcbf37f39c4589e.astc.ctex"]
 
 [params]
 

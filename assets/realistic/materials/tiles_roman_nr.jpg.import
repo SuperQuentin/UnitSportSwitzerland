@@ -3,15 +3,17 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://d2vsc8ss4u3fa"
-path="res://.godot/imported/tiles_roman_nr.jpg-be9b072c214d51ec23352f8b89dd0d79.ctex"
+path.bptc="res://.godot/imported/tiles_roman_nr.jpg-be9b072c214d51ec23352f8b89dd0d79.bptc.ctex"
+path.astc="res://.godot/imported/tiles_roman_nr.jpg-be9b072c214d51ec23352f8b89dd0d79.astc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/realistic/materials/tiles_roman_nr.jpg"
-dest_files=["res://.godot/imported/tiles_roman_nr.jpg-be9b072c214d51ec23352f8b89dd0d79.ctex"]
+dest_files=["res://.godot/imported/tiles_roman_nr.jpg-be9b072c214d51ec23352f8b89dd0d79.bptc.ctex", "res://.godot/imported/tiles_roman_nr.jpg-be9b072c214d51ec23352f8b89dd0d79.astc.ctex"]
 
 [params]
 

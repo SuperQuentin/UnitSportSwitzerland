@@ -3,15 +3,17 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://db76dou6oyox0"
-path="res://.godot/imported/needles_ah.webp-f1fe5e2b182b2a358ba6c0fca36eddae.ctex"
+path.bptc="res://.godot/imported/needles_ah.webp-f1fe5e2b182b2a358ba6c0fca36eddae.bptc.ctex"
+path.astc="res://.godot/imported/needles_ah.webp-f1fe5e2b182b2a358ba6c0fca36eddae.astc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/realistic/materials/needles_ah.webp"
-dest_files=["res://.godot/imported/needles_ah.webp-f1fe5e2b182b2a358ba6c0fca36eddae.ctex"]
+dest_files=["res://.godot/imported/needles_ah.webp-f1fe5e2b182b2a358ba6c0fca36eddae.bptc.ctex", "res://.godot/imported/needles_ah.webp-f1fe5e2b182b2a358ba6c0fca36eddae.astc.ctex"]
 
 [params]
 
