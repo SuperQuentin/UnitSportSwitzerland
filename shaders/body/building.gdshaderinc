@@ -1576,13 +1576,20 @@ void fragment() {
             && (reg < 4 || reg >= 7 && !barn_part); // a granary, barn or rustico has none (#2283), nor a farmhouse's barn (#2529)
 
         // shutters on some houses, not on blocks of flats or a church: one paint a house
+#ifdef STYLE_REAL
+        float house = fract(rs_seed * 29.0);   // one house, one paint, however long
+#else
         float house = hash(floor(pattern_xz(world_pos) / 24.0) + 0.37);
+#endif
         bool shuttered = reg == 8 ? false   // a Bernese window band has none
             : reg == 15 || reg == 16 ? house < 0.3   // an Engadin window seldom has any
             : reg == 1 || reg == 2 || reg == 3 && house < 0.7 || (reg == 7 || reg == 10) && house < 0.85 || (reg == 9 || reg == 11) && house < 0.5
             || house < 0.55 && storey_h < 3.6 && storey_count < 5.5;
         vec3 paint = house < 0.2 ? vec3(0.17, 0.34, 0.21) : house < 0.32 ? vec3(0.46, 0.12, 0.10)
                    : house < 0.44 ? vec3(0.36, 0.24, 0.14) : vec3(0.36, 0.43, 0.47);
+#ifdef STYLE_REAL
+        paint = real_shutter_paint(fract(rs_seed * 71.0));
+#endif
         float leaf_w = (hi.x - lo.x) * 0.5;
         float slats = fine_detail(0.075, px);
 
@@ -1693,7 +1700,7 @@ void fragment() {
 #ifdef STYLE_REAL
                 // the leaf stands 4 cm off the wall: dark along its edges, its slats turned to the sky, its paint chalked
                 col *= mix(1.0, mix(0.55, 1.0, smoothstep(0.0, 0.035, min(min(lx, leaf_w - lx), min(q.y - lo.y, hi.y - q.y)))), legible * fine_detail(0.03, px));
-                col = mix(col, pow(col, vec3(1.45)), legible) * mix(0.85, 1.1, real_noise(vec2(u * 9.0, q.y * 1.3)));
+                col = col * mix(0.8, 1.15, real_noise(vec2(u * 9.0, q.y * 1.3)));
                 if (lx > 0.05 && lx < leaf_w - 0.05 && q.y > lo.y + 0.05 && q.y < hi.y - 0.05)
                     n = normalize(n + vec3(0.0, 0.7, 0.0) * slats * legible);
                 rs_paint = 0.5;

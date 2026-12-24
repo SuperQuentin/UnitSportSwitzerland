@@ -49,6 +49,8 @@ public enum MaterialRole
     /// shaded like <see cref="StyleKit.Figure"/>'s plain ones.
     /// </summary>
     Figure,
+    /// <summary>The panes of a shop's or a venue's glazed front (<c>Interiors/VenueFront</c>).</summary>
+    ShopGlass,
 }
 
 /// <summary>
@@ -190,6 +192,7 @@ public static partial class StyleKit
             [MaterialRole.Prop] = "res://shaders/cartoon_prop.gdshader",
             [MaterialRole.Path] = "res://shaders/cartoon_path.gdshader",
             [MaterialRole.Figure] = "res://shaders/cartoon_avatar.gdshader",
+            [MaterialRole.ShopGlass] = "res://shaders/shop_glass.gdshader",   // PS1's too
         },
         // prop, path and snowfall are Cartoon's
         [VisualStyle.RealisticLow] = new()
@@ -202,6 +205,7 @@ public static partial class StyleKit
             [MaterialRole.TreeFar] = "res://shaders/real_treefar.gdshader",
             [MaterialRole.Water] = "res://shaders/real_water.gdshader",
             [MaterialRole.Figure] = "res://shaders/real_avatar.gdshader",
+            [MaterialRole.ShopGlass] = "res://shaders/real_shop_glass.gdshader",
         },
         [VisualStyle.RealisticHigh] = new(),
     };

@@ -49,7 +49,7 @@ vec3 real_render(vec3 col, vec2 p, bool old, inout RealSurf s) {
 
 // Molasse ashlar, 37 cm courses; a third of the picture's hue, each building's stone being its own colour.
 vec3 real_ashlar(vec3 col, vec2 p, inout RealSurf s) {
-    vec3 c = real_lay(ashlar_ah, ashlar_nr, p, 3.0, col, 0.8, 1.0, s);
+    vec3 c = mix(col, real_lay(ashlar_ah, ashlar_nr, p, 3.0, col, 0.7, 0.8, s), 0.75);
     return c * mix(0.86, 1.08, real_noise((p + s.shift) / vec2(4.3, 2.2)));
 }
 
@@ -63,6 +63,7 @@ vec3 real_rubble(vec3 col, vec2 p, inout RealSurf s) {
 
 // squared logs, 19 cm: weathered to silver where the rain reaches, darker under cover
 vec3 real_logs(vec3 col, vec2 p, inout RealSurf s) {
+    col = mix(vec3(dot(col, vec3(0.2126, 0.7152, 0.0722))), col, 0.72) * 0.80;   // baked fresher than larch stays
     vec3 c = real_lay(logs_ah, logs_nr, p, 2.7, col, 0.8, 1.0, s);
     return c * mix(0.80, 1.14, real_noise((p + s.shift) / vec2(5.0, 0.8)));
 }
@@ -74,6 +75,7 @@ vec3 real_boards(vec3 col, vec2 p, inout RealSurf s) {
 
 // Canadian modular brick, 20 x 6.7 cm: 20 courses and 5 bricks a picture
 vec3 real_brick(vec3 col, vec2 p, inout RealSurf s) {
+    col = mix(vec3(dot(col, vec3(0.2126, 0.7152, 0.0722))), col, 0.70) * 0.82;   // fired clay, not paint
     // each band of 20 courses moved along by its own whole bricks, or the same dark one comes back every 1.34 m
     vec2 at = s.shift;
     s.shift = vec2(floor(real_hash(vec2(floor(p.y / 1.34), at.x)) * 6.0) * 0.2233, 0.0);
@@ -98,7 +100,7 @@ vec3 real_concrete(vec3 col, vec2 p, inout RealSurf s) {
 vec3 real_roof(vec3 col, vec2 q, float kind, inout RealSurf s) {
     bool clay = col.r > 1.35 * col.b;
     // the baked clay is a painter's orange; laid tiles are browner and darker
-    if (clay) col = mix(vec3(dot(col, vec3(0.2126, 0.7152, 0.0722))), col, 0.78) * 0.72;
+    if (clay) col = mix(vec3(dot(col, vec3(0.2126, 0.7152, 0.0722))), col, 0.66) * 0.80;
     vec2 at = s.shift;
     s.shift = vec2(at.x, 0.0);   // courses start at the eave
     vec3 c;
@@ -158,7 +160,14 @@ vec3 real_weather(vec3 col, vec2 p, float top, float old, vec2 shift) {
 // wall some 0.65. Pale ones brought down, dark ones kept.
 vec3 real_albedo(vec3 col) {
     float l = dot(col, vec3(0.2126, 0.7152, 0.0722));
-    return col * mix(1.0, 0.74, smoothstep(0.2, 0.85, l));
+    return col * mix(1.0, 0.83, smoothstep(0.35, 0.9, l));
+}
+
+// A house's shutter paint, k its number: the towns' dark greens and slate greys, some brown, a little ox-blood, some
+// pale and chalked.
+vec3 real_shutter_paint(float k) {
+    return k < 0.34 ? vec3(0.030, 0.068, 0.048) : k < 0.62 ? vec3(0.085, 0.100, 0.105) : k < 0.76 ? vec3(0.27, 0.29, 0.23)
+        : k < 0.90 ? vec3(0.070, 0.042, 0.026) : vec3(0.115, 0.024, 0.020);
 }
 
 // How much of a pixel is still the bare wall, once windows, trim and shutters are drawn: paint keeps the wall's hue or
