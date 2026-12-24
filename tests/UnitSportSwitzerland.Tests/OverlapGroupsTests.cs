@@ -74,6 +74,20 @@ public sealed class OverlapGroupsTests
     }
 
     [Fact]
+    public void Lights_beside_a_larger_unlit_crossing_whose_core_fails_merge_with_it()
+    {
+        // London (42.929625,-81.279454, #2655): the lights' 3-arm node is where the west road meets a corner's slip lane; the
+        // 4-arm crossing of the 18 m divided road 13 m east is unlit (its stop-line signals stand beyond reach) and fails. One
+        // junction: they merge
+        var lights = Junction(1, lights: true, fails: false, 0);
+        var crossing = Junction(2, lights: false, fails: true, 0);
+        crossing.Arms.Add(Arm(3, internalArm: false));
+        Street(lights, 0, crossing, 0);
+        Assert.True(!lights.CoreFails && crossing.CoreFails && crossing.Arms.Count > lights.Arms.Count);
+        Assert.Equal(2, Assert.Single(JunctionPlan.OverlapGroups([lights, crossing])).Count);
+    }
+
+    [Fact]
     public void Neighbours_alike_in_lights_held_apart_keep_their_group()
     {
         // two unlit junctions held apart, both passing, one of them joined to a third: one group of three, as before #2625
