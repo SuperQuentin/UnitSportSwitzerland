@@ -8,7 +8,7 @@ while they were off by default is given the default once (`WalkersPeople` marker
 In the test world walkers come only from its sidewalk generators, whatever the setting (#1134, `traffic-generators`).
 Files: `World/LaneGraph.Walkers.cs` (the graph), `World/Traffic.Walkers.cs` (the rules), `World/TrafficProbe.Walkers.cs` (the check),
 `World/Traffic.WalkerFigures.cs` (the people, LOD, spawns by place), `World/WalkerPlaces.cs` (busy by place and hour),
-`Avatar/StreetPeople.cs` (looks, skins, far frames, bags).
+`Avatar/StreetPeople.cs` (looks, skins, far frames, who carries which bag), `Avatar/HumanMeshBuilder.Bags.cs` (the bags).
 
 ## People (#2253, street life S2)
 
@@ -17,7 +17,16 @@ Files: `World/LaneGraph.Walkers.cs` (the graph), `World/Traffic.Walkers.cs` (the
   skirts; sneakers, boots; beanie, felt hat; glasses, shades) recoloured in street colours by `HumanPalette.TopTint/BottomTint/
   HatTint` (read by the clothing's `Cols.Of` only while `HumanMeshBuilder.Skin` builds that look; a player's clothes have none).
   Heights by node scale (0.9-1.08; children 0.55-0.7): the rig is everyone's, so a child's legs are posed at `speed / scale`
-  (no-slip). Bags (`StreetBag`: backpack, shoulder bag, shopping bag) are rigid meshes on the person's node, in the model viewer.
+  (no-slip).
+- **Bags** (#2693, `StreetBag`): daypack, roll-top, hiking pack (rare), school satchel (children), crossbody, messenger,
+  shoulder tote, handbag, paper and cloth shopping bags, belt bag. Just over half the adults and most children carry one,
+  drawn from a hash of its own (`BagOf` gives a kind's colours). A bag is **part of the look** (`FigureLook.Bag`), built into
+  the skin like a garment: worn ones laid on the figure's own trunk (`Torso.Surface`: every build), their body on one trunk
+  bone, straps on the trunk's; carried ones in the right fist (`HandGrip.Case`) on a bone of their own that hangs upright,
+  the carrying arm out past the thigh and swinging less (`ApplyCarry`, in `PoseStride`). So the far frames have them too.
+  Whoever borrows a street look (airport travellers, café and bar guests, the luggage model) takes them off (`StreetPeople.Unbagged`). Check: `--skincheck bags` (behind the back, in the grip,
+  upright, above ground, outside the trunk, on every build). Models: "Street bags, worn" and "Street bags, builds".
+  Author space faces +Z with +X the figure's **left** (the mesh is turned half a turn): authored facing -Z, packs were on the chest.
 - **Groups**: a walker is one person or two (`DressWalker`, from its habit): pairs 10 % in a village to 25 % in a centre, a
   grown-up with a child 7 %; side by side 0.6 m apart (a child 0.45) on a walkway 1.8 m wide or a crossing, else one behind.
   The two never share a look (#2331, `WalkerPairs`): the partner's is any other, and a look standing in for one not built
@@ -25,7 +34,7 @@ Files: `World/LaneGraph.Walkers.cs` (the graph), `World/Traffic.Walkers.cs` (the
 - **Drawn** (`DrawWalkers`, after the step): within 40 m a `SkinnedFigure` posed by its bones (`PoseStride`, every tick within
   15 m, 12 Hz further; standing posed once); the near range shrinks while more than 28 figures are in it. Past it a flipbook of
   baked frames (`StreetPeople.Frame`: 4 stride frames and one standing, baked once per look from a posed figure) on a plain
-  mesh, no skinning, no shadow, the mesh swapped only on a new frame. Nothing past 180 m, bags past 70 m.
+  mesh, no skinning, no shadow, the mesh swapped only on a new frame. Nothing past 180 m.
 - **Built once**: each look's skin and frames are kept by `StreetPeople` (the shared skin cache empties at 128, this one never),
   at most one new skin or bake a frame (`PickLook` takes a built look meanwhile).
 - **How many, where** (`WalkerPlaces`, built with the walk graph on the worker): each 100 m cell with a walkway takes the mean
