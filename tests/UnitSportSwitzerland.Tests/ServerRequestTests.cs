@@ -10,7 +10,7 @@ namespace UnitSport.Tests;
 public class ServerRequestTests
 {
     private const long A = 11, B = 12;
-    private const RideKind Car = RideKind.Coupe86, Truck = (RideKind)96;
+    private const RideKind Car = (RideKind)8, Truck = (RideKind)96;
 
     [Fact]
     public void A_vehicle_taken_is_put_back_once()
