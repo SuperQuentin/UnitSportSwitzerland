@@ -159,6 +159,7 @@
     <Compile Include="..\..\src\Concert\ShotPicker.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Concert\CameraMotion.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Concert\CameraSight.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Concert\PairFraming.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Concert\ShotGrammar.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Concert\SteadicamPlan.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Concert\StageZones.cs" Link="Game\%(Filename)%(Extension)" />

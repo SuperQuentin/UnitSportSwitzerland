@@ -496,6 +496,36 @@ public partial class ConcertCamProbe
                         GD.Print(FormattableString.Invariant($"[concertcam] {operators[i].Name} {apart:F2} m from {name} at beat {Beat:F1}"));
                 }
         }
+        // who a shot of the lead has widened for (#2597), by how much deeper or nearer than the lead they stand along the lens's axis
+        var gaps = new int[5];
+        int leadFrames = 0, widened = 0, easing = 0, offDepth = 0, forOperator = 0, starts = 0, restarts = 0;
+        float worstGap = 0f;
+        string worstGapWhat = "";
+        var cutShot = default(Shot);
+        bool taken = false, takenInCut = false;
+        void Pairs()
+        {
+            var shot = cams.OnAirShot;
+            var r = cams.Rigs[cams.OnAir];
+            if (shot != cutShot) (cutShot, taken, takenInCut) = (shot, false, false);
+            if (!shot.OnLead || r.Operator != 0) return;
+            leadFrames++;
+            bool now = r.PairTaken != null;
+            if (now && !taken) { starts++; if (takenInCut) restarts++; takenInCut = true; }
+            taken = now;
+            if (r.ShotPair > 0f) widened++;
+            if (r.PairTaken is not { } who) { if (r.ShotPair > 0f) easing++; return; }
+            float gap = MathF.Abs(r.PairGap);
+            gaps[gap <= 0.5f ? 0 : gap <= 1.5f ? 1 : gap <= 2f ? 2 : gap <= 3f ? 3 : 4]++;
+            // the limits of somebody already taken in: 2 m and a third of the lead's depth
+            if (gap > 2.001f || gap > 0.3301f * r.PairLeadDepth)
+            {
+                offDepth++;
+                if (gap > worstGap) (worstGap, worstGapWhat) = (gap, FormattableString.Invariant($"beat {Beat:F1}, {r.Name} {shot.Kind}, lead {r.PairLeadDepth:F1} m deep, them {r.PairGap:+0.0;-0.0} m"));
+            }
+            foreach (var (_, at) in operators)
+                if (new Vector2(at.X - who.X, at.Z - who.Z).Length() < 0.2f) { forOperator++; break; }
+        }
         async Task Watch(double until)
         {
             while (Beat < until)
@@ -527,6 +557,7 @@ public partial class ConcertCamProbe
                     Track($"operator {op + 1}", l, r);
                 }
                 StandIn();
+                Pairs();
                 if (cams.Performers is not { } p) continue;
                 for (int i = 0; i < p.Count; i++)
                 {
@@ -571,6 +602,8 @@ public partial class ConcertCamProbe
         Check(spells == 0, $"no face or bust is without its head for over 0.5 s: {spells} spells, {total:F1} s in all, the longest {worst:F2} s ({worstWhat})");
         Check(floating == 0, $"everybody's carrying ankle stays between -{LeastFeet:F2} and {MostFeet:F2} m of the deck: {lowest:F2}..{highest:F2}, {floating} artist frames out");
         cams.StandIn = null;
+        GD.Print(FormattableString.Invariant($"[concertcam] widening: {leadFrames} frames of shots on the lead, {widened} widened ({easing} easing out); taken in by depth gap 0-0.5: {gaps[0]}, 0.5-1.5: {gaps[1]}, 1.5-2: {gaps[2]}, 2-3: {gaps[3]}, over 3 m: {gaps[4]}; {starts} starts, {restarts} of them again within a cut"));
+        Check(offDepth == 0 && forOperator == 0, $"no frame is widened for somebody off the lead's depth or for an operator: {offDepth} off depth, {forOperator} for an operator, the worst {worstGap:F1} m ({worstGapWhat})");
         Check(pairs > 0 && standFrames > 0 && close == 0,
             $"no operator comes within {Apart:F2} m of anybody: {close} of {pairs} pairs of frames nearer, the nearest {nearest:F2} m ({nearestWhat}); of the stand-in player {standNear:F2} m");
         if (dump != null) System.IO.File.WriteAllText(CmdArgs.Value("--zonedump")!, dump.ToString());

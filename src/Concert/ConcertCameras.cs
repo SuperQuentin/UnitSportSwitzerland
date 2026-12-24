@@ -295,6 +295,16 @@ public partial class ConcertCameras : Node3D
     /// <summary>A guest on the stage and how much the show has picked them out, 0..1 (#2501, <see cref="ConcertGuest"/>); where they stand, stadium frame, their feet.</summary>
     public Vector3? GuestAt { get; set; }
     public float GuestAttention { get; set; }
+    /// <summary>The guest's peer: somebody who works one of the cameras never widens a shot (#2597).</summary>
+    public long GuestPeer { get; set; }
+
+    private bool GuestWorksACamera()
+    {
+        if (GuestPeer != 0)
+            foreach (var r in _rigs)
+                if (r.Operator == GuestPeer) return true;
+        return false;
+    }
 
     /// <summary>The shot on air, and whether the singer leads it (the lead is singing through this cut).</summary>
     public Shot OnAirShot { get; private set; }
@@ -709,63 +719,61 @@ public partial class ConcertCameras : Node3D
 
     private const float ShotRigsBust = 1.25f;
 
-    /// <summary>How near the lead (flat, m) another person must stand for a shot on the lead to take them in.</summary>
-    private const float PairRange = 5f;
+    /// <summary>Who might share a shot of the lead: the other artists and the guest, refilled a frame.</summary>
+    private PairOther[] _others = Array.Empty<PairOther>();
 
     /// <summary>
-    /// A shot on the lead films whoever else is in its frame: another artist on the deck or a player (the
-    /// guest) standing near the lead and inside the lens's view. The framing eases to the middle of the two
-    /// of them and widens to hold both (<see cref="CameraRig.ShotPair"/> how much), and back to the lead
-    /// alone when they step out. The test is against the shot's own framing, so widening never pulls in
-    /// somebody the shot would not have shown; the framing math is the two-shot's (<see cref="Subject"/>).
+    /// A shot on the lead films whoever else is in its frame at about the lead's depth (<see cref="PairFraming"/>): another artist on the deck
+    /// or the guest. The framing eases to the middle of the two and widens to hold both (<see cref="CameraRig.ShotPair"/> how much), and back
+    /// to the lead alone when they step out. The test is against the shot's own framing, so widening never pulls in somebody the shot would
+    /// not have shown.
     /// </summary>
     private void Pair(CameraRig r, float dt, bool snap)
     {
         var lead = _shotLead;
-        Vector3? near = null;
-        float nearD = PairRange;
-        void Take(Vector3 who)
-        {
-            float d = Flat(lead, who);
-            // the one already taken in is kept unless somebody else is clearly nearer
-            if (r.ShotPair > 0f && Flat(r.PairAt, who) < 1f) d -= 1f;
-            if (d < nearD) { nearD = d; near = who; }
-        }
         var marks = Marks();
-        for (int k = 1; k < marks.Count; k++) Take(marks[k]);
-        if (GuestAt is { } g) Take(g);
-        bool inFrame = false;
-        if (near is { } c)
+        if (_others.Length < marks.Count + 1) _others = new PairOther[marks.Count + 1];
+        var up = new Vector3(0, 1.3f, 0);
+        int n = 0;
+        for (int k = 1; k < marks.Count; k++) _others[n++] = new PairOther((marks[k] + up).ToNumerics(), k);
+        if (GuestAt is { } g) _others[n++] = new PairOther((g + up).ToNumerics(), -1, GuestWorksACamera());
+        // the shot's own frame: aimed at ShotAt, the lens its ShotView gives at that distance
+        var cam = r.Position;
+        float dist = MathF.Max(1f, cam.DistanceTo(r.ShotAt));
+        float fov = Mathf.Clamp(Mathf.RadToDeg(2f * MathF.Atan(r.ShotView / 2f / dist)), r.ShotTight, r.FovWide);
+        var view = new PairView(cam.ToNumerics(), r.ShotAt.ToNumerics(), lead.ToNumerics(), MathF.Tan(Mathf.DegToRad(fov) / 2f));
+        int taken = PairFraming.Choose(view, _others.AsSpan(0, n), ref r.PairState, dt, snap);
+        Vector3? near = null;
+        r.PairTaken = null;
+        if (taken >= 0)
         {
-            // the shot's own frame: aimed at ShotAt, the lens its ShotView gives at that distance
-            var cam = r.Position;
-            var aim = r.ShotAt - cam;
-            float dist = MathF.Max(1f, aim.Length());
-            if (aim.LengthSquared() > 1e-4f)
-            {
-                var dir = aim / dist;
-                var look = Basis.LookingAt(dir, MathF.Abs(dir.Y) > 0.99f ? Vector3.Forward : Vector3.Up);
-                float fov = Mathf.Clamp(Mathf.RadToDeg(2f * MathF.Atan(r.ShotView / 2f / dist)), r.ShotTight, r.FovWide);
-                float tanV = MathF.Tan(Mathf.DegToRad(fov) / 2f), tanH = tanV * 16f / 9f;
-                var local = look.Inverse() * (c + new Vector3(0, 1.3f, 0) - cam);
-                if (local.Z < -0.1f)
-                {
-                    float nx = local.X / -local.Z / tanH, ny = local.Y / -local.Z / tanV;
-                    inFrame = MathF.Abs(nx) <= 1f && MathF.Abs(ny) <= 1.15f;
-                }
-            }
+            var chest = _others[taken].Chest;
+            near = new Vector3(chest.X, chest.Y - up.Y, chest.Z);
+            r.PairTaken = near;
+            r.PairLeadDepth = PairFraming.DepthOf(view.Cam, view.Aim, view.Lead);
+            r.PairGap = PairFraming.DepthOf(view.Cam, view.Aim, chest) - r.PairLeadDepth;
         }
-        float want = inFrame ? 1f : 0f;
+        float want = near != null ? 1f : 0f;
         r.ShotPair = snap ? want : Math.Clamp(r.ShotPair + (want > r.ShotPair ? dt * 2.5f : -dt * 1.5f), 0f, 1f);
         if (near is { } found) r.PairAt = snap || r.ShotPair <= 0.05f ? found : r.PairAt.Lerp(found, 1f - MathF.Exp(-dt * 3f));
         if (r.ShotPair <= 0f) return;
         var comp = r.PairAt;
-        float sep = Flat(lead, comp);
+        float sep = PairFraming.Across(view.Cam, view.Aim, view.Lead, (comp + up).ToNumerics());
         float wide = Math.Clamp((sep + 2.6f) / 1.78f, r.ShotView, 7f);
-        var mid = (lead + comp + new Vector3(0, 1.3f, 0)) * 0.5f + new Vector3(0, 0.1f, 0);
+        var mid = (lead + comp + up) * 0.5f + new Vector3(0, 0.1f, 0);
         float e = r.ShotPair * r.ShotPair * (3f - 2f * r.ShotPair);
         r.ShotAt = r.ShotAt.Lerp(mid, e);
         r.ShotView = Mathf.Lerp(r.ShotView, wide, e);
+    }
+
+    /// <summary>Whether a two-shot's guest is level with the lead as this camera sees them (#2597); if not it films the lead alone.</summary>
+    private bool TwoLevel(CameraRig r, Vector3 guest)
+    {
+        var chest = guest + new Vector3(0, 1.3f, 0);
+        var cam = r.Position.ToNumerics();
+        var mid = ((_shotLead + chest) * 0.5f).ToNumerics();
+        return r.TwoLevel = !GuestWorksACamera()
+            && PairFraming.Level(PairFraming.DepthOf(cam, mid, _shotLead.ToNumerics()), PairFraming.DepthOf(cam, mid, chest.ToNumerics()), r.TwoLevel);
     }
 
     private readonly List<Vector3> _marks = new();
@@ -802,19 +810,25 @@ public partial class ConcertCameras : Node3D
         if (shot.Kind == ShotKind.Default)
         {
             r.ShotBlend = r.ShotPair = 0f;
+            r.PairState = default;
+            r.TwoLevel = false;
             r.ShotMove = false;
             return;
         }
-        r.ShotAt = Subject(still ? shot with { Side = 0f } : shot, still ? 0f : progress, out float view);
+        // a two-shot only of two at about the same depth from this camera; else a single of the lead
+        bool single = shot.Kind == ShotKind.TwoShot && GuestAt is { } two && !TwoLevel(r, two);
+        if (shot.Kind != ShotKind.TwoShot) r.TwoLevel = false;
+        var filmed = single ? shot with { Kind = ShotKind.Bust } : shot;
+        r.ShotAt = Subject(still ? filmed with { Side = 0f } : filmed, still ? 0f : progress, out float view);
         r.ShotView = view;
         r.ShotBlend = 1f;
         // a slow arc across the front: a sweep of up to 20 degrees (12 for a face) over the cut, the way it starts by the shot's side
-        float sweep = Mathf.DegToRad(shot.Kind == ShotKind.Face ? 12f : 20f);
-        bool pair = shot.Kind is ShotKind.Guest or ShotKind.TwoShot && GuestAt != null;
+        float sweep = Mathf.DegToRad(filmed.Kind == ShotKind.Face ? 12f : 20f);
+        bool pair = filmed.Kind is ShotKind.Guest or ShotKind.TwoShot && GuestAt != null;
         Place(r, pair ? GuestAt!.Value + new Vector3(0, 1.3f, 0) : _shotLead, still ? 0f : sweep * shot.Side * (1f - 2f * progress), onLead: !pair);
         // somebody else in the frame with the lead: the shot widens to film the two of them
         if (shot.OnLead) Pair(r, dt, snap);
-        else r.ShotPair = 0f;
+        else (r.ShotPair, r.PairState) = (0f, default);
     }
 
     /// <summary>
@@ -884,7 +898,7 @@ public partial class ConcertCameras : Node3D
         for (int i = 0; i < n; i++)
         {
             var r = _rigs[i];
-            if (r.Operator != 0 || r.Kind == RigKind.Head) { r.ShotBlend = 0f; r.ShotPair = 0f; r.Style = TechniqueMove.None; continue; }
+            if (r.Operator != 0 || r.Kind == RigKind.Head) { r.ShotBlend = 0f; r.ShotPair = 0f; r.PairState = default; r.Style = TechniqueMove.None; continue; }
             if (i == OnAir) Frame(r, now, how, progress, 0f, dt, snap);
             else if (i == next.Cam) Frame(r, next, howNext, 0f, (1f - progress) * _cutSeconds, dt, snap);
             else if (i == after.Cam) Frame(r, after, howAfter, 0f, (2f - progress) * _cutSeconds, dt, snap);
