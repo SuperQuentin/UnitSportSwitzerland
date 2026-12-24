@@ -6,7 +6,6 @@ namespace UnitSport.Styles;
 public static partial class StyleKit
 {
     private const string RealTex = "res://assets/realistic/textures/";
-    private const string RealSets = "res://assets/realistic/materials/";
     private const string RealTrees = "res://assets/realistic/trees/";
 
     /// <summary>The CC0 sets the realistic shaders sample, by role (assets/ASSETS.md).</summary>
@@ -19,8 +18,6 @@ public static partial class StyleKit
             ("tex_gravel", RealTex + "Gravel023_1K-JPG_Color.jpg"), ("nrm_gravel", RealTex + "Gravel023_1K-JPG_NormalGL.jpg"),
             ("tex_rock", RealTex + "Rock058_1K-JPG_Color.jpg"), ("tex_snow", RealTex + "Snow006_1K-JPG_Color.jpg"),
         ],
-        MaterialRole.Road => Sets("asphalt asphalt_dark concrete setts_arc slabs gravel dirt rubble"),
-        MaterialRole.Building => Sets("render render_old ashlar stone_pale rubble logs boards brick siding tiles_flat tiles_roman slates shingles bitumen gravel concrete"),
         MaterialRole.Interior => [("tex_plaster", RealTex + "Plaster001_1K-JPG_Color.jpg")],
         MaterialRole.TreeFar =>
         [
@@ -29,12 +26,6 @@ public static partial class StyleKit
         ],
         _ => [],
     };
-
-    /// <summary>The packed sets named (tools/realistic/materials.txt), as the uniforms <c>name_ah</c> and <c>name_nr</c>.</summary>
-    private static (string Uniform, string File)[] Sets(string names) => SetRows.GetOrAdd(names, static n =>
-        [.. n.Split(' ').SelectMany(s => new[] { (s + "_ah", RealSets + s + "_ah.webp"), (s + "_nr", RealSets + s + "_nr.jpg") })]);
-
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (string, string)[]> SetRows = new();
 
     /// <summary>
     /// A material for one surface of a catalogue tree (<see cref="ModelCatalog"/>): its bark, or
