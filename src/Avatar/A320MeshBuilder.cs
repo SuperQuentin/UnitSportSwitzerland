@@ -59,8 +59,9 @@ public static partial class A320MeshBuilder
     /// door ahead of the doorway and the arm points aft (+Z), so a positive turn swings it to +X: right doors are positive, left doors
     /// negative. The leaf turns back by as much: it moves out and forward without turning and ends along the
     /// skin ahead of the doorway, as the real one does, clear of stairs and of a jet bridge's cab (#424, <c>AirlinerRig.SlideDoor</c>).
+    /// The rear ones end further out: the body is wider ahead of them, and a leaf as close as the front ones touched it.
     /// </summary>
-    public static float DoorOpenAngle(int i) => (i % 2 == 0 ? -1f : 1f) * 2.85f;
+    public static float DoorOpenAngle(int i) => (i % 2 == 0 ? -1f : 1f) * (i < 2 ? 2.85f : 2.7f);
 
     /// <summary>The whole aircraft, node space, ready to add to a scene.</summary>
     public static Node3D Build(Color tailPaint)
