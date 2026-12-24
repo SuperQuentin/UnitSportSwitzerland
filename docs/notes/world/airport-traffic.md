@@ -58,6 +58,9 @@ except the `AirTraffic*` files. Nothing in it knows an airport by name.
   (stand clear of its taxi lines: aircraft stop for you). It fails on an open door without its stairs.
 - `--airtrafficshots [dir]`, windowed: pictures of each thing an aircraft does, with its pitch and its place on the runway in the log. The
   player goes to the touchdown zone for a landing: the ground is drawn finely only around the player.
+- A clock more than 60 s ahead of the controller (a jump, a machine that stood still) has the traffic laid out anew, every
+  aircraft replaced. With a player aboard one, up to 15 min are worked through instead (`AirTraffic.StartsAnew`), and only the
+  last 10 s are sent and said. `OWN=1 SHOTS=<dir> tools/airradiocheck.sh` ends with such a jump.
 - `tools/airtrafficcheck.sh`: a server and two clients, where each has every aircraft, A finds the next one
   to leave in the book, boards it and is carried off.
 - `--airtrafficshots <dir> --airlinesatgates`: three airlines side by side at their gates, at an airport large enough.

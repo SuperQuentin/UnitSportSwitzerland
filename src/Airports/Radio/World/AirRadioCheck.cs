@@ -179,7 +179,7 @@ public partial class AirRadioCheck : Node
                 Go(3, $"listening in the tower");
                 break;
             case 3:
-                if (Shots) Speed(radio.On == null && !Soon(air, f) ? 8 : 1);
+                if (Shots) Speed(radio.On == null && !Soon(air, f) ? 3 : 1);
                 if (Shots && radio.On is { } c && f.Craft.TryGetValue(c.Number, out var craft) && craft.Position != default)
                 {
                     // the words with who they are about, once each
@@ -308,7 +308,7 @@ public partial class AirRadioCheck : Node
                 if (!me.Aboard) { Finish(false, $"fell off the aircraft"); return; }
                 if (Shots)
                 {
-                    Speed(radio.On == null && !Soon(air, f) ? 8 : 1);
+                    Speed(radio.On == null && !Soon(air, f) ? 3 : 1);
                     if (radio.On is { } c && c.Number == _ride!.Card.Number)
                     {
                         if (me.DeckFrame is { } frame) { me.TurnView(Mathf.Wrap(Mathf.Atan2(frame.Basis.Z.X, frame.Basis.Z.Z) - me.GlobalRotation.Y, -Mathf.Pi, Mathf.Pi)); me.LookPitch = -0.12f; }
@@ -328,7 +328,19 @@ public partial class AirRadioCheck : Node
                     To(0, $"off, at the tower's door");
                     return;
                 }
-                Finish(all && (!Shots || _pictures >= 6), $"{_calls} exchanges came, {radio.Played} heard, {_left.Count + 1} aircraft's: {string.Join(' ', _mine)}{(Shots ? $"; {_pictures} pictures in {_dir}" : "")}");
+                if (Shots && all)
+                {
+                    // as after a machine that stood still: the aircraft must not be taken from under its passenger
+                    SimClock.Set(SimClock.SimAt(ClockSync.ServerNow) + 90, ClockSync.ServerNow, SimClock.Scale);
+                    To(4, $"the clock goes 90 s ahead at once");
+                    return;
+                }
+                Finish(all, $"{_calls} exchanges came, {radio.Played} heard, {_left.Count + 1} aircraft's: {string.Join(' ', _mine)}");
+                break;
+            case 4:
+                if (since < 6) return;
+                bool kept = f.Craft.ContainsValue(_ride!) && me.Aboard;
+                Finish(kept && _pictures >= 6, $"{(kept ? "still aboard" : "not aboard any more")} after the clock's jump; heard of it: {string.Join(' ', _mine)}; {_pictures} pictures in {_dir}");
                 break;
         }
     }
