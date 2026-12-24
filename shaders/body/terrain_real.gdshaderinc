@@ -43,10 +43,10 @@ const int G_COUNT = 19;
 // Pattern points repeat every 9.6 km and two neighbouring leaves may differ by a whole period (Terrain/Earth/LeafPattern):
 // every size here, and every noise's cell, goes a whole number of times into 9600 m, or a seam would show there.
 // metres a repeat; how much of the material's own colour shows near the eye; how strong its normal is
-const float G_SIZE[19] = { 2.4, 2.5, 9.6, 2.4, 2.4, 3.2, 2.5, 3.2, 2.4, 2.4, 4.0, 7.5, 7.5, 7.5, 9.6, 64.0, 2.5, 3.0, 3.0 };
+const float G_SIZE[19] = { 2.4, 2.5, 9.6, 1.6, 2.4, 3.2, 2.5, 3.2, 2.4, 2.4, 4.0, 7.5, 7.5, 7.5, 9.6, 64.0, 2.5, 3.0, 3.0 };
 const float G_OWN[19] = { 0.55, 0.5, 0.45, 0.8, 0.7, 0.75, 0.65, 0.4, 0.45, 0.6, 0.15, 0.4, 0.3, 0.3, 0.3, 0.2, 0.7, 0.35, 0.45 };
 // the material's own colour, brought to the light the others are taken in
-const float G_GAIN[19] = { 0.95, 0.9, 0.8, 1.0, 0.5, 1.0, 1.0, 0.95, 0.75, 0.9, 1.0, 2.0, 1.0, 1.0, 1.0, 1.0, 0.9, 1.0, 1.0 };
+const float G_GAIN[19] = { 0.95, 0.9, 0.8, 0.6, 0.42, 1.0, 1.0, 0.95, 0.75, 0.9, 1.0, 2.0, 1.0, 1.0, 1.0, 1.0, 0.9, 1.0, 1.0 };
 const float G_BUMP[19] = { 0.8, 0.8, 0.9, 0.9, 0.9, 1.1, 0.8, 1.2, 0.8, 0.9, 0.35, 0.6, 1.2, 1.2, 1.2, 1.0, 0.9, 0.5, 0.6 };
 
 float rg_line(float x, float seed) {
@@ -142,8 +142,17 @@ void real_ground(inout vec3 col, inout vec3 n, vec3 pos, vec2 p, float dist, int
     float rb = s.r - s.b, gr = s.g - s.r, luma = dot(s, vec3(0.333));
     float n1 = rg_noise(p, 5.0, 3.0), n2 = rg_noise(p, 32.0, 4.0), n3 = rg_noise(p, 160.0, 5.0);
     // where the permanent snow begins the palette fades to white: patches of snow there, not pale grass
-    float snow = smoothstep(-0.05, 0.05, luma + (n1 - 0.5) * 0.10 + (n2 - 0.5) * 0.18 - 0.735) * (1.0 - smoothstep(0.12, 0.2, rb));
+    // the edge follows the ground's own metres, not the mesh's cells: strong noise, but only on colours on their way to white
+    float n0 = rg_noise(p, 1.5, 15.0);
+    float torn = (n0 - 0.5) * 0.09 + (n1 - 0.5) * 0.22 + (rg_noise(p, 12.0, 16.0) - 0.5) * 0.16;
+    float snow = smoothstep(-0.03, 0.03, luma + torn * smoothstep(0.56, 0.68, luma) * (1.0 - smoothstep(0.74, 0.81, luma)) - 0.755) * (1.0 - smoothstep(0.12, 0.2, rb));
+    // old snow and ice end dirty, thin and wet: no white line round them. The mapped edge is where the colour changes by a
+    // tenth and more a metre; inside a snowfield only the jitter does, far less
+    float edge_here = smoothstep(0.03, 0.09, length(vec2(dFdx(luma), dFdy(luma))) / max(pixel, 1e-3)) * (1.0 - smoothstep(0.8, 2.0, pixel));
+    float dirty = snow * max(1.0 - smoothstep(0.75, 0.82, luma), edge_here * (1.0 - smoothstep(0.86, 0.90, luma)));
     float ice = snow * (1.0 - smoothstep(-0.07, -0.055, rb)) * smoothstep(0.85, 0.885, luma + (n2 - 0.5) * 0.02);
+    // the ice goes on to its very edge
+    ice = max(ice, snow * edge_here * (1.0 - smoothstep(-0.05, -0.03, rb)));
     float rest = 1.0 - snow;
     float bed = rest * (1.0 - smoothstep(-0.12, -0.05, rb));
     rest -= bed;
@@ -155,7 +164,16 @@ void real_ground(inout vec3 col, inout vec3 n, vec3 pos, vec2 p, float dist, int
     rest -= stone;
     float vine = pattern == 2 ? rest : 0.0;
     rest -= vine;
-    float forest = rest * smoothstep(0.07, 0.10, gr) * (1.0 - smoothstep(0.27, 0.33, luma));
+    // between plants and snow the colours pass through a pale green nothing has: what the ice left there is grit and stones
+    // (every plant is redder than it is blue, or as dark as a wood; the jitter moves luma by 0.03 a vertex, so no limit
+    // may lie that close to a cover's own colour, or single cells show)
+    float bared = rest * smoothstep(0.01, 0.03, gr) * max(smoothstep(0.49, 0.56, luma) * (1.0 - smoothstep(0.13, 0.2, rb)),
+                  smoothstep(0.27, 0.40, luma + (n1 - 0.5) * 0.06) * (1.0 - smoothstep(0.0, 0.03, rb)));
+    rest -= bared;
+    stone += bared;
+    // the wood's edge wanders by some metres, grass under its last trees
+    float shade = luma + (n1 - 0.5) * 0.03 + (n0 - 0.5) * 0.02;
+    float forest = rest * smoothstep(0.05, 0.10, gr) * (1.0 - smoothstep(0.285, 0.33, shade));
     rest -= forest;
     float turf = rest * (1.0 - smoothstep(0.0, 0.11, gr + (n2 - 0.5) * 0.05));
     float grass = rest - turf;
@@ -168,7 +186,7 @@ void real_ground(inout vec3 col, inout vec3 n, vec3 pos, vec2 p, float dist, int
     w[G_MEADOW] = grass * mix(1.0, 0.25, worn);
     w[G_PASTURE] = grass * mix(0.25, 1.0, worn) + turf * 0.35;
     w[G_ALPINE] = turf;
-    float conifer = smoothstep(0.35, 0.6, n3 * 0.6 + n2 * 0.4 + clamp((pos.y - 800.0) / 900.0, -0.3, 0.5));
+    float conifer = smoothstep(0.35, 0.6, n3 * 0.6 + n2 * 0.4 + clamp((pos.y - 650.0) / 500.0, -0.3, 0.6));
     // under larch and in clearings grass comes through, more with the height
     float open = smoothstep(0.45, 0.7, n1 * 0.4 + n2 * 0.6 + clamp((pos.y - 1300.0) / 4000.0, 0.0, 0.15));
     w[G_NEEDLES] = forest * conifer * (1.0 - open * 0.7);
@@ -179,12 +197,12 @@ void real_ground(inout vec3 col, inout vec3 n, vec3 pos, vec2 p, float dist, int
     if (vine > 0.0) {
         float row = abs(fract(p.x / vine_row_spacing) - 0.5) * 2.0;
         float legible = 1.0 - smoothstep(0.3, 1.2, pixel);
-        float strip = mix(0.45, smoothstep(0.35, 0.65, row + (n1 - 0.5) * 0.3), legible);
+        float strip = mix(0.22, smoothstep(0.35, 0.65, row + (n1 - 0.5) * 0.3), legible);
         w[G_SOIL] = vine * strip;
         w[G_PASTURE] += vine * (1.0 - strip);
     }
     w[G_DIRT] = dry;
-    w[G_SCREE] = stone;
+    w[G_SCREE] = stone;   // the bared ground too
     w[G_ROCKFAR] = stone * smoothstep(0.45, 0.7, n2) * 0.9;
     w[G_GRAVEL] = yard;
     w[G_PEBBLES] = bed;
@@ -206,7 +224,11 @@ void real_ground(inout vec3 col, inout vec3 n, vec3 pos, vec2 p, float dist, int
 
     // the cover's own colour, as a photo shows it (common/real_land)
     vec3 cover = col * mix(1.0, 0.45, smoothstep(0.5, 0.75, luma) * (1.0 - snow) * (1.0 - paved) * (1.0 - stone - yard) * (1.0 - dry));
-    cover = rg_land_colour(cover, grass + turf + forest + vine, grass + turf, forest, n1, n2, n3);
+    cover = mix(cover, vec3(0.20, 0.185, 0.155), bared);
+    cover = rg_land_colour(cover, grass + turf + forest + vine, grass + turf, forest, rg_parcel(p, n.y, pos.y) * grass, n1, n2, n3);
+    // from afar a vineyard is its leaves, the soil only between them
+    cover = mix(cover, vec3(0.085, 0.115, 0.024) * (1.0 + rg_parcel(p, 1.0, 0.0).x * 0.14 + (n2 - 0.5) * 0.3 + (n3 - 0.5) * 0.3), vine * smoothstep(0.3, 1.2, pixel) * 0.8);
+    cover = mix(cover, vec3(0.24, 0.23, 0.215), dirty * 0.85);
     cover *= 1.0 + (n1 - 0.5) * 0.14 * (1.0 - snow);
 
     float near = 1.0 - smoothstep(25.0, 220.0, dist);
@@ -216,7 +238,9 @@ void real_ground(inout vec3 col, inout vec3 n, vec3 pos, vec2 p, float dist, int
         vec4 bh; vec3 br;
         rg_layer(b, p, px, py, cover, near, bh, br);
         // the taller of the two shows first; far off, where heights are averaged, a plain mix
-        float t = clamp((share - 0.5) * 3.0 + (bh.a - ah.a) * 2.2 + 0.5, 0.0, 1.0);
+        // plants give way to each other over metres, hard ground at an edge
+        float hard = max(max(stone, yard), max(paved, snow));
+        float t = clamp((share - 0.5) * mix(1.8, 3.0, hard) + (bh.a - ah.a) * mix(1.1, 2.2, hard) + 0.5, 0.0, 1.0);
         t = mix(share, t * smoothstep(0.02, 0.12, share), near);
         ah = mix(ah, bh, t);
         nr = mix(nr, br, t);
@@ -240,6 +264,7 @@ void real_ground(inout vec3 col, inout vec3 n, vec3 pos, vec2 p, float dist, int
         body = mix(body, vec3(0.10, 0.27, 0.36), crack * 0.85);
         g = mix(g, body * clamp(rg_lum(g) / max(rg_lum(cover), 0.05), 0.5, 1.5) , ice * 0.85);
         rough = mix(rough, 0.45, ice * 0.6);
+        g = mix(g, vec3(0.20, 0.19, 0.175) * clamp(rg_lum(g) / 0.45, 0.6, 1.4), dirty * 0.8);
     }
 
     // steep ground is rock whatever the map says, the edge broken by the ground's own unevenness; snow holds a little steeper
