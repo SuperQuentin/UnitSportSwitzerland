@@ -140,7 +140,7 @@ public static class ShotGrammar
         ShotKind.Face or ShotKind.Bust => On.Tight, ShotKind.Full => On.Full, ShotKind.Guest or ShotKind.TwoShot => On.Two, _ => On.Stage,
     };
 
-    private static bool Tender(SongFeel feel) => feel is SongFeel.Tender or SongFeel.Dreamy or SongFeel.Melancholic;
+    private static bool Tender(SongFeel feel) => feel is SongFeel.Tender or SongFeel.Dreamy or SongFeel.Melancholic or SongFeel.Calm;
 
     private static Mood MoodOf(ShowSection section, SongFeel feel)
     {

@@ -102,7 +102,7 @@ public static class ScreenFx
 
     /// <summary>A show that gets the gentle effects only, whatever the player's setting.</summary>
     private static bool Soft(in ScreenFxInput s) => s.SoftGenre || s.Section == ShowSection.Calm
-        || s.Feel is SongFeel.Tender or SongFeel.Dreamy or SongFeel.Melancholic;
+        || s.Feel is SongFeel.Tender or SongFeel.Dreamy or SongFeel.Melancholic or SongFeel.Calm;
 
     /// <summary>The big moment running now, if any: a drop (not in a gentle show) comes before a chorus or a peak coming in.</summary>
     private static bool Moment(in ScreenFxInput s, bool gentle, out ScreenFxMoment moment)

@@ -120,6 +120,7 @@ public class ScreenFxTests
     [InlineData(SongFeel.Tender)]
     [InlineData(SongFeel.Dreamy)]
     [InlineData(SongFeel.Melancholic)]
+    [InlineData(SongFeel.Calm)]
     public void TenderSongsGetOnlyGentleOnes(SongFeel feel)
     {
         var show = Play(3, feel);

@@ -27,11 +27,11 @@ public class ShotGrammarTests
     private static readonly SongFeel[] Feels = Enum.GetValues<SongFeel>();
     private static readonly ShotKind[] Kinds = Enum.GetValues<ShotKind>();
 
-    private static IEnumerable<(Technique T, RigTraits Rig, ShotKind Shot, ShowSection Section, SongFeel Feel, int Cut, uint Seed)> Picks(int cuts = 400)
+    private static IEnumerable<(Technique T, RigTraits Rig, ShotKind Shot, ShowSection Section, SongFeel Feel, int Cut, uint Seed)> Picks(int cuts = 400, IEnumerable<SongFeel>? feels = null)
     {
         var rng = new Random(5);
         foreach (var section in Sections)
-            foreach (var feel in Feels)
+            foreach (var feel in feels ?? Feels)
                 for (uint seed = 1; seed <= 3; seed++)
                     for (int cut = 0; cut < cuts; cut++)
                     {
@@ -80,12 +80,13 @@ public class ShotGrammarTests
     [Fact]
     public void TheSameOnEveryPeer()
     {
-        // fixed picks, one in 1499 of them: every peer and every build must take these
+        // fixed picks, one in 1499 of them, over the first seven moods (a mood added later moves the samples, not the picks):
+        // every peer and every build must take these
         Assert.Equal(new[]
         {
             Technique.Tilt, Technique.Handheld, Technique.Pedestal, Technique.Pull,
             Technique.ZoomIn, Technique.Pan, Technique.CentralFraming, Technique.ZoomOut,
-        }, Picks(100).Select(p => p.T).Where((_, i) => i % 1499 == 750).ToArray());
+        }, Picks(100, Feels.Where(f => f <= SongFeel.Dreamy)).Select(p => p.T).Where((_, i) => i % 1499 == 750).ToArray());
     }
 
     [Fact]
@@ -95,7 +96,7 @@ public class ShotGrammarTests
             if (ShotGrammar.IsWild(p.T))
             {
                 Assert.True(p.Section is ShowSection.Peak or ShowSection.Chorus, $"{p.T} in {p.Section}");
-                Assert.False(p.Feel is SongFeel.Tender or SongFeel.Dreamy or SongFeel.Melancholic, $"{p.T} in a {p.Feel} song");
+                Assert.False(p.Feel is SongFeel.Tender or SongFeel.Dreamy or SongFeel.Melancholic or SongFeel.Calm, $"{p.T} in a {p.Feel} song");
                 if (p.Section == ShowSection.Chorus) Assert.True(p.Feel is SongFeel.Euphoric or SongFeel.Intense);
             }
         int wild = 0;
