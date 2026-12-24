@@ -108,7 +108,7 @@ def conifer(rng, spec):
     for a in (rng.uniform(0, 3), rng.uniform(0, 3) + 1.6):
         s = np.array([math.sin(a), 0, math.cos(a)]); h = spec["leader"]; w = h * .20
         c0, c1 = axis(1 - h), UP * 1.0
-        leaf.add([c0 - s * w, c0 + s * w, c1 - s * w, c1 + s * w], [norm(UP * .6 + s * k) for k in (-1, 1, -1, 1)],
+        leaf.add([c0 - s * w, c0 + s * w, c1 - s * w * .15, c1 + s * w * .15], [norm(UP * .6 + s * k) for k in (-1, 1, -1, 1)],
                  [(.10, .30), (.40, .30), (.10, 0), (.40, 0)], [(0, 1, 2), (1, 3, 2)], [c0] * 4)
     return bark, leaf, (y0 + .35 * (1 - y0)), .55
 
@@ -288,9 +288,9 @@ def larch(rng, v):
 
 def arolla(rng, v):
     # dense and blunt, a column of upswept brushes
-    R = (.150, .165)[v]
-    return conifer(rng, dict(trunk=.0170, boughs=(180, 170)[v], whorls=(20, 18)[v], reach=lambda f: R * min(1, (f + .12) / .30) ** .6 * (1 - f ** 2.2) ** .75 + .02 * (1 - f), vary=(.70, 1.15),
-        full=.135, bare=.2, lift=lambda f: -.05 + .95 * f, sag=lambda f: .12, tip=1.1, wide=1.25, fold=.25, curtain=1.0, drop=1, cross=True,
+    R = (.205, .180)[v]
+    return conifer(rng, dict(trunk=.0170, boughs=(265, 245)[v], whorls=(20, 18)[v], reach=lambda f: R * min(1, (f + .12) / .30) ** .6 * (1 - f ** 1.4) ** .9 + .02 * (1 - f), vary=(.50, 1.15),
+        full=.115, bare=.2, lift=lambda f: -.05 + .95 * f, sag=lambda f: .12, tip=1.1, wide=.92, fold=.30, curtain=.75, drop=1, cross=True,
         leader=.10, lean=1.5, **{"from": (.08, .12)[v]}))
 
 
@@ -347,7 +347,7 @@ def constants():
 
 
 # light through the leaves, variation between trees, bark tint
-LOOK = dict(spruce=(.45, .55, (.80, .72, .66)), larch=(1.15, .60, (1.05, .82, .68)), arolla=(.40, .45, (.85, .80, .76)), beech=(1.0, .50, (1.25, 1.28, 1.25)),
+LOOK = dict(spruce=(.55, .55, (.85, 1.02, 1.12)), larch=(1.50, .55, (1.00, 1.10, 1.15)), arolla=(.45, .45, (.95, 1.10, 1.20)), beech=(1.0, .50, (1.25, 1.28, 1.25)),
             maple=(.95, .60, (1.05, 1.0, .92)), lime=(1.05, .45, (.85, .82, .78)), fruit=(.95, .70, (.80, .74, .68)), shrub=(.95, .80, (.90, .85, .78)))
 
 # name: (builder, girth Pack gives the kind it stands for, share of a card that is leaf, how far the normals turn to the open sky)

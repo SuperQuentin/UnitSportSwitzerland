@@ -22,13 +22,16 @@ void vertex() {
 	vec2 span = vec2(wide, 0.5 * cos(e) + wide * sin(e)) * TREE_MARGIN;
 	vec3 p = VERTEX * vec3(SPECIES_GIRTH[species], 1.0, SPECIES_GIRTH[species]) - vec3(0.0, 0.5, 0.0);
 	n = NORMAL; tw = TANGENT; bw = BINORMAL;
-	POSITION = vec4(cell.xy + cell.zw * vec2(dot(p, right), dot(p, up)) / span, 0.5 + dot(p, toward) * 0.4, 1.0);
+	vec2 at = cell.xy + cell.zw * vec2(dot(p, right), dot(p, up)) / span;
+	POSITION = vec4(at.x, -at.y, 0.5 + dot(p, toward) * 0.4, 1.0);
 }
 vec3 undo(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c)); }
 void fragment() {
 	vec4 pic = texture(albedo_tex, UV); vec3 shape = texture(normal_tex, UV).rgb;
-	if (leaves && pic.a < 0.5) { discard; }
-	vec3 m = normalize(n); float sky = UV2.x;
+	// the same share of a card as body/tree_real.gdshaderinc keeps where its needles are finer than a pixel
+	float h = fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715))));
+	if (leaves && pic.a < 0.12 + 0.66 * h) { discard; }
+	vec3 m = normalize(n); float sky = UV2.x * (leaves ? 1.0 : 0.4);   // a trunk stands in its crown's shadow
 	if (leaves) {
 		sky *= mix(0.55, 1.0, shape.b);
 		vec2 relief = shape.xy * 2.0 - 1.0;

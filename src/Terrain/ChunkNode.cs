@@ -879,11 +879,14 @@ public partial class ChunkNode : Node3D
 
     public static TreeBuffers BuildTreeBuffers(IReadOnlyList<TreeInstance> trees)
     {
-        // Kind: 0 conifer, 1 shrub, 2 fruit tree, 3 surveyed solitary broadleaf, 4-9 street trees (#2289, StreetTreeLayout.Kind*)
-        var (cone, coneCount) = Pack(trees, t => t.Kind is 0 or 1);
-        var (crown, crownCount) = Pack(trees, t => t.Kind >= 2);
+        // Kind: 0 conifer, 1 shrub, 2 fruit tree, 3 surveyed solitary broadleaf, 4-10 street trees (#2289, StreetTreeLayout.Kind*)
+        var (cone, coneCount) = Pack(trees, t => IsSpire(t.Kind));
+        var (crown, crownCount) = Pack(trees, t => !IsSpire(t.Kind));
         return new TreeBuffers(cone, coneCount, crown, crownCount);
     }
+
+    /// <summary>A kind drawn with the conifers' mesh: conifers, shrubs, a street's conifer.</summary>
+    private static bool IsSpire(byte kind) => kind is 0 or 1 or StreetTreeLayout.KindStreetConifer;
 
     private const int FloatsPerInstance = 16;
 
@@ -944,7 +947,9 @@ public partial class ChunkNode : Node3D
             buffer[o + 0] = radius; buffer[o + 1] = 0; buffer[o + 2] = 0; buffer[o + 3] = t.X;
             buffer[o + 4] = 0; buffer[o + 5] = t.Height; buffer[o + 6] = 0; buffer[o + 7] = t.Y;
             buffer[o + 8] = 0; buffer[o + 9] = 0; buffer[o + 10] = radius; buffer[o + 11] = t.Z;
-            buffer[o + 12] = tint.R; buffer[o + 13] = tint.G; buffer[o + 14] = tint.B; buffer[o + 15] = tint.A;
+            buffer[o + 12] = tint.R; buffer[o + 13] = tint.G; buffer[o + 14] = tint.B;
+            // no style reads an alpha here but the realistic ones, for which it is the tree's species, shape and turn (#2734)
+            buffer[o + 15] = TreeKinds.Code(t);
             i++;
         }
         return (buffer, count);

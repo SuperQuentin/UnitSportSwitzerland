@@ -242,7 +242,7 @@ def spruce():
             cv.stamp(twigs[r.integers(0, 5)], x, y, a + r.uniform(-.4, .4), r.uniform(.17, .23), (young, young, young * .92),
                      squash=r.uniform(.55, .9), flip=r.random() < .5)
     cells.append(cv)
-    save("spruce", cells, 2, (.036, .056, .021), 1.0)
+    save("spruce", cells, 2, (.035, .051, .023), 1.0)
 
 
 def tufts(rng, colour, n_sprites=10, size=220, needles=44):
@@ -295,7 +295,7 @@ def larch():
                 x, y, a = along(limb, (k + .7) / n); s = r.uniform(.75, 1.2)
                 cv.stamp(tuft[r.integers(0, len(tuft))], x + r.normal(0, 3), y + r.normal(0, 3), a, .27 * r.uniform(.8, 1.2), (s * 1.05, s, s * .9), shadow=.22)
         cells.append(cv)
-    save("larch", cells, 2, (.072, .108, .028), 1.0, .5)
+    save("larch", cells, 2, (.070, .098, .034), 1.0, .5)
 
 
 def arolla():
@@ -313,14 +313,14 @@ def arolla():
         for limb in limbs: cv.wood(limb, 9, 5, BARK)
         cv.wood(spine, 20, 7, BARK)
         for limb in limbs + [spine[len(spine) // 3:]]:
-            n = max(3, int(math.dist(limb[0], limb[-1]) / 36))
+            n = max(3, int(math.dist(limb[0], limb[-1]) / 50))
             for k in range(n):
                 u = (k + .8) / n; x, y, a = along(limb, u)
-                for j in range(3):
-                    s = r.uniform(.75, 1.25) * (.7 + .5 * u)
-                    cv.stamp(twig[r.integers(0, 2)], x, y, a + r.uniform(-.75, .75), r.uniform(.28, .36), (s * .8, s, s * 1.0), flip=r.random() < .5)
+                for j in range(2):
+                    s = r.uniform(.70, 1.30) * (.7 + .5 * u)
+                    cv.stamp(twig[r.integers(0, 2)], x, y, a + r.uniform(-.75, .75), r.uniform(.25, .34), (s * .8, s, s * 1.0), flip=r.random() < .5)
         cells.append(cv)
-    save("arolla", cells, 2, (.034, .052, .027), .8)
+    save("arolla", cells, 2, (.036, .050, .027), .9)
 
 
 # --- broadleaves: four sprays of leaves ------------------------------------------------------------------------------
@@ -329,7 +329,7 @@ def grid(kind, xs, ys):
     return [cut(kind, (xs[i], ys[j], xs[i + 1], ys[j + 1])) for j in range(len(ys) - 1) for i in range(len(xs) - 1)]
 
 
-def broadleaf(name, leaves, target, size, droop, count, seed, spread=.95, contrast=.85):
+def broadleaf(name, leaves, target, size, droop, count, seed, spread=1.05, contrast=1.05):
     W = 1024; cells = []
     for cell in range(4):
         cv = Canvas(W, W, seed + cell); r = cv.rng
@@ -356,16 +356,16 @@ def broadleaf(name, leaves, target, size, droop, count, seed, spread=.95, contra
 
 
 def beech():
-    broadleaf("beech", grid("024", (70, 760, 1430, 2040), (0, 675, 1365, 2040)), (.050, .092, .020), 118, .25, 24, 31)
+    broadleaf("beech", grid("024", (70, 760, 1430, 2040), (0, 675, 1365, 2040)), (.048, .082, .020), 72, .25, 15, 31)
 
 
 def lime():
-    broadleaf("lime", grid("004", (190, 770, 1330, 1900), (60, 1010, 2030)), (.062, .105, .022), 112, .35, 25, 41)
+    broadleaf("lime", grid("004", (190, 770, 1330, 1900), (60, 1010, 2030)), (.054, .088, .021), 80, .35, 18, 41)
 
 
 def maple():
     broadleaf("maple", [cut("010", b) for b in ((115, 70, 965, 960), (1160, 70, 1870, 960), (130, 1000, 920, 2030), (1180, 1000, 1870, 2030))],
-              (.056, .092, .019), 140, .4, 33, 51)
+              (.050, .078, .019), 104, .4, 25, 51)
 
 
 def shrub():

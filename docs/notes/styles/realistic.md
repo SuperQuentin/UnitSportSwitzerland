@@ -7,7 +7,7 @@ Phase 3 of `docs/plans/visual-styles.md` (#250). Textures and models on the **Mo
 no GI or screen-space effects. Realistic+ (phase 4) borrows all of it.
 
 - **Shaders:** `real_*` wrappers (`STYLE_LIT` + `STYLE_REAL`) over the role bodies, lit by
-  Godot's own PBR light (no custom `light()`): terrain, road, building, water, tree, tree-far.
+  Godot's own PBR light (no custom `light()` but the trees'): terrain, road, building, water, tree, tree-far.
   Prop, path and snowfall borrow Cartoon's. `real_interior` is unshaded, with plaster
   and procedural floorboards (`terrain/interior-light`).
 - **Textures tint the vertex colours, never replace them** (`style_tinted`): the texture brings
@@ -21,18 +21,27 @@ no GI or screen-space effects. Realistic+ (phase 4) borrows all of it.
   markings keep their own colour. **Buildings:** plaster in facade space (metres along, storeys
   times their height), roof tiles in plan; the window grid tracks `glass`, glossy. **Water:**
   dark and glossy, the ripple normal.
-- **Trees:** `ModelCatalog` ("tree:conifer", "tree:broadleaf") gives the EZ-Tree meshes,
-  unit size, two surfaces (bark with a normal map, alpha-cut leaf cards with backlight), each a
-  Tree-role material from `StyleKit.TreeSurface`. Drawn by `NearTrees` to 80 m (the style's own
-  `TreeNear`; ~3k triangles a tree). Far: billboards sampling **impostors** baked offline
-  (`--bake-impostors`): a side view on the vertical plane through the trunk facing the camera,
-  a top view on the horizontal plane at mid crown, picked by the camera's elevation.
-  The instance colours vary each tree around its kind's mean green (`tint_ref`,
-  `tint_ref_conifer`): one reference for both darkened every conifer by a quarter.
+- **Trees** (#2734): eight species, two shapes each (`ModelCatalog.TreeId`, `tree:spruce_1`), grown by `tools/trees/trees.py`
+  at 1.6-4.7k triangles: whorls of sagging boughs for the conifers, space colonisation in a drawn outline for the broadleaves.
+  Their leaf and needle cards are composed by `cards.py` from real CC0 twigs and leaves, a whole spray to a card.
+  Drawn by `NearTrees` to 80 m (one MultiMesh a tree), beyond by the tile's billboards. `shaders/body/tree_real.gdshaderinc`.
+  - **Which species:** `TreeKinds` (Godot-free), from the kind, the altitude and the place alone; a look, so nothing on the
+    network or in a tile knows it. A tile calls every forest tree a conifer: below ~1000 m two thirds of them are drawn as beech,
+    maple and lime. It travels as the **instance colour's alpha**, `species * 2 + shape + turn`; no other style reads that alpha.
+    A new species goes in the same order in `TreeKinds`, `trees.py` (`SPECIES`, `LOOK`) and `bake.gd`.
+  - **Proportions are the model's**, not Pack's radius (it goes by kind); the shader rescales x and z, both near and far.
+  - **Light:** `light()` of its own: normals bent to the crown and toward its open sky, light wrapped round and passing through
+    the leaves, ambient by how much sky the spot sees (traced when the tree is grown, UV2.x). `SPECULAR` stays near 0: with bent
+    normals the sky's reflection painted every shaded bough slate blue.
+  - **Alpha:** a fixed cut makes needles solid paddles near and bald crowns far; it is drawn per spot of the tree instead
+    (hashed alpha testing), from the mipmap's own share. The cards' colour is spread under their edges by `cards.py`.
+  - **Impostors:** `impostors.webp` (colour, alpha) and `impostors_n.webp` (normal, sky), 8 turns by 3 heights of the eye a tree,
+    pictured from the meshes by `tools/trees/bake.sh` and lit by the same `light()`. No `discard` before the last texture read:
+    a neighbour's derivatives are lost and it reads the last mipmap (dotted squares round every tree).
 - **Finish** (`Finish.Realistic`): a procedural sky that lights the scene (sky ambient and
   reflections), ACES at 0.8, light aerial haze, glow; the sun from Cartoon's look, brighter.
   At night the palette's own navy sky does the darkening: scaling the sky's energy down too gave
   a black screen. Figures: one PBR material (roughness 0.55) for paint, cloth and skin alike,
   until the builders give each its own surface.
 - **Not yet:** car and avatar models (no realistic CC0 source; the avatar `Skeleton3D` adapter
-  is its own issue), a species set beyond one conifer and one broadleaf.
+  is its own issue).
