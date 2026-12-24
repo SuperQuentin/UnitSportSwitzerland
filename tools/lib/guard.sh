@@ -15,10 +15,14 @@
 #   guard_shared_compiler              true or false: whether a build may use the shared compiler server
 #                                      While a person plays a video game (#2611) guard_lock and guard_run first
 #                                      wait for the gaming guard's room (docs/notes/general/gaming-guard.md)
-#   guard_build cmd...                 run cmd (a function too, such as guard_run) when this machine's one build slot is ours
-#                                      and BUILD_NEED_MB (6144) are free: compilers of several sessions take turns
-#                                      (#2611). Its own lock and queue, apart from the heavy-run slots; from a command
-#                                      line: tools/build.sh. 75 when its turn or the RAM never came, else cmd's code
+#   guard_build cmd...                 run cmd (a function too, such as guard_run) in its turn among this machine's builds
+#                                      (#2611). Two lanes (#2700): the game's, one at a time with BUILD_NEED_MB (6144)
+#                                      free; and small ones, a dotnet command on a project under tests/ or tools/, two at
+#                                      a time with BUILD_SMALL_NEED_MB (3072) free. BUILD_LANE=game|small says it instead.
+#                                      Locks and queues of their own, apart from the heavy-run slots; from a command line:
+#                                      tools/build.sh. 75 when its turn or the RAM never came, else cmd's code.
+#                                      Build BEFORE guard_lock: a build under a heavy slot keeps it from everyone (it
+#                                      goes to the front of its lane for that reason, and says so)
 #   guard_status                       who holds the lock, since when, last heartbeat, then the queue in order
 #                                      (also `bash tools/lib/guard.sh status`)
 # Queue (#2280): a waiter drops a ticket, $GUARD_QUEUE_DIR/<20-digit ns time>-<pid> (its info; its mtime is the
@@ -57,6 +61,49 @@
 # and swapped pages too; Linux: resident) and kills it over GUARD_MAX_MB (10240). On macOS free pages hide a
 # leak: compression and swap kept them above the floor while a leaking client reached 128 GB (#837).
 # Works in Git Bash on Windows, on Linux and on macOS (vm_stat). Never kills by name: only the PIDs it started.
+
+# One guard.sh for every worktree (#2700). The rules hold only when everyone runs the same ones, and a fix reached a
+# session only when its branch merged main (14 versions on Dec 23 2026). So a checkout whose guard.sh is a version main
+# once had, sources origin/main's instead: kept in <git common dir>/unitsport-guard/<blob>.sh, new with the next fetch.
+# Its own file is used when the branch changed it, when it is main's already, without git or origin/main, or with
+# GUARD_OWN=1 (the self-tests). A run keeps its copy: its children get it in GUARD_COPY. Hence: never take a function or
+# a variable away from guard.sh that a script of an older checkout uses.
+_guard_copy_into() {
+  _guard_copy=
+  [ "${GUARD_OWN:-0}" = 1 ] && return 0
+  local dir=${BASH_SOURCE[0]%/*} key store= main= own= known= tmp
+  [ "$dir" = "${BASH_SOURCE[0]}" ] && dir=.
+  case $dir in /* | [A-Za-z]:*) key=$dir ;; *) key=$PWD/$dir ;; esac
+  if [ -n "${GUARD_COPY:-}" ] && [ "${GUARD_COPY%%|*}" = "$key" ] && [ -s "${GUARD_COPY#*|}" ]; then _guard_copy=${GUARD_COPY#*|}; return 0; fi
+  { read -r store; read -r main; } < <(git -C "$dir" rev-parse --path-format=absolute --git-common-dir origin/main:tools/lib/guard.sh 2>/dev/null) || true   # (a caller's set -e)
+  case $main in '' | *[!0-9a-f]*) return 0 ;; esac
+  read -r own < <(git -C "$dir" hash-object guard.sh 2>/dev/null) || true
+  [ -n "$own" ] && [ "$own" != "$main" ] || return 0
+  store=$store/unitsport-guard tmp=$main.$$.tmp
+  if [ ! -s "$store/$main.sh" ] || [ ! -s "$store/$main.known" ]; then   # each written whole, then named
+    mkdir -p "$store" 2>/dev/null || return 0
+    git -C "$dir" log --format= --raw --no-abbrev origin/main -- ':(top)tools/lib/guard.sh' 2>/dev/null | cut -d' ' -f4 > "$store/k.$tmp" &&
+      mv -f "$store/k.$tmp" "$store/$main.known"
+    git -C "$dir" cat-file blob "$main" > "$store/s.$tmp" 2>/dev/null && mv -f "$store/s.$tmp" "$store/$main.sh"
+    rm -f "$store/k.$tmp" "$store/s.$tmp"
+  fi
+  [ -s "$store/$main.sh" ] && [ -s "$store/$main.known" ] || return 0
+  read -r -d '' known < "$store/$main.known" || true
+  [[ $known == *"$own"* ]] || return 0
+  _guard_copy=$store/$main.sh
+  export GUARD_COPY="$key|$_guard_copy"
+  return 0
+}
+if [ "${_guard_is_copy:-0}" != 1 ]; then
+  _guard_copy_into
+  if [ -n "$_guard_copy" ]; then
+    [ "${BASH_SOURCE[0]}" = "$0" ] && GUARD_OWN=1 exec bash "$_guard_copy" "$@"
+    _guard_is_copy=1
+    . "$_guard_copy"
+    unset _guard_is_copy
+    return 0
+  fi
+fi
 
 GUARD_LOCK_DIR=${GUARD_LOCK_DIR:-${TMPDIR:-${TEMP:-/tmp}}/unitsport-heavy.lock}
 # Slots (#1008): the heavy lock is GUARD_SLOTS directories, $GUARD_LOCK_DIR (slot 0) then $GUARD_LOCK_DIR.1,
@@ -371,6 +418,7 @@ _guard_ticket_new() {
   local ns me=${BASHPID:-$(exec sh -c 'echo $PPID')}
   ns=$(date +%s%N 2>/dev/null)
   case $ns in ''|*[!0-9]*) ns=$(date +%s)000000000 ;; esac   # macOS's date has no %N
+  [ "${_guard_front:-0}" = 1 ] && ns=$(( ns / 10 ))   # ahead of every ordinary ticket, in order among themselves (#2700)
   if [ -n "${GUARD_KEEP_PLACE:-}" ]; then
     local old; old=$(ls "$GUARD_QUEUE_DIR" 2>/dev/null | grep -E "^[0-9]{20}-$GUARD_KEEP_PLACE\$" | head -1)
     if [ -n "$old" ]; then ns=$(( 10#${old%-*} )); rm -f "$GUARD_QUEUE_DIR/$old"; echo "[guard] queue: at the place of PID $GUARD_KEEP_PLACE" >&2
@@ -944,16 +992,56 @@ guard_run() {
 # 2026). The build slot is the heavy lock's code on a lock of its own with one slot: queue, heartbeat and stale rules
 # are the same. RAM is waited for with the slot kept. cmd runs with the caller's own guard variables, so a guard_run
 # in it still knows the caller's heavy slot. Never take a heavy slot inside cmd: a check holding one may wait here.
-_guard_build_env() {
-  GUARD_LOCK_DIR=${BUILD_LOCK_DIR:-${TMPDIR:-${TEMP:-/tmp}}/unitsport-build.lock}
-  _guard_lock_base=$GUARD_LOCK_DIR GUARD_QUEUE_DIR=${GUARD_LOCK_DIR%.lock}.queue GUARD_SLOTS=1 GUARD_SLOT=0 GUARD_SMALL=0
+# Two lanes since #2700: 7 of 10 waiting builds were the unit tests or a tool, which never compile the game, behind
+# builds of the game that held the one slot for 20 min. Code from before knows the game's lane only, and goes there.
+_guard_build_env() { # game|small
+  local base=${BUILD_LOCK_DIR:-${TMPDIR:-${TEMP:-/tmp}}/unitsport-build.lock}
+  GUARD_SLOTS=1
+  [ "${1:-game}" = small ] && base=${base%.lock}-small.lock GUARD_SLOTS=${BUILD_SMALL_SLOTS:-2}
+  GUARD_LOCK_DIR=$base _guard_lock_base=$base GUARD_QUEUE_DIR=${base%.lock}.queue GUARD_SLOT=0 GUARD_SMALL=0
+}
+# the lane of a build command into _guard_lane. Small only when it is sure: a dotnet command that names a project under
+# tests/ or tools/ and nothing of the game's; not the wasm one (a toolchain of its own). In the game's lane as well
+# under 24 GB of RAM and while a person plays, where two compilers side by side are too many
+_guard_build_lane_into() {
+  local a dotnet=0 skip=0 small=0
+  _guard_lane=game
+  case ${BUILD_LANE:-} in
+    game) return 0 ;;
+    small) small=1 ;;
+    *) for a; do
+         a=${a//\\//}
+         if [ $dotnet = 0 ]; then case ${a##*/} in dotnet | dotnet.exe) dotnet=1 ;; esac; continue; fi
+         [ $skip = 1 ] && { skip=0; continue; }
+         case $a in
+           -o | --output | -c | --configuration | -f | --framework | -r | --runtime | -v | --verbosity | -l | --logger | --filter | --artifacts-path | -bl) skip=1 ;;
+           -*) ;;
+           *UnitSportSwitzerland.csproj | *.sln | *Wasm*) return 0 ;;
+           tests/* | */tests/* | tools/* | */tools/*) small=1 ;;
+         esac
+       done ;;
+  esac
+  [ $small = 1 ] && [ "$(_guard_total_gb)" -ge "${BUILD_SMALL_MIN_GB:-24}" ] || return 0
+  guard_game_into; [ -z "$GUARD_GAME" ] && _guard_lane=small
+  return 0
 }
 guard_build() (
   # a compiler on its own takes its turn whoever plays, but starts only when the gaming guard is not short of RAM
   _guard_game_wait tool || exit 75
+  _guard_build_lane_into "$@"
+  other=game; [ "$_guard_lane" = game ] && other=small
+  # a build inside one of the other lane goes on under it: waiting for a turn here, it could wait on itself
+  ( _guard_build_env "$other"; _guard_held_above ) && { ( trap - EXIT INT TERM; "$@" ); exit $?; }
+  # its caller holds a heavy slot, which stands idle until this build is done (47 min on Dec 23 2026): next in line
+  _guard_front=0
+  if [ -n "${GUARD_LOCK_HELD:-}" ] || [ "$_guard_have_lock" = 1 ] || ( _guard_held_above ); then
+    _guard_front=1
+    echo "[guard] this build runs under a heavy-run slot, idle meanwhile: it goes to the front of the build queue. Build before guard_lock instead (tools/build.sh)" >&2
+  fi
   slot=${GUARD_SLOT:-0} held=${GUARD_LOCK_HELD:-} have=$_guard_have_lock slots=$GUARD_SLOTS dir=$GUARD_LOCK_DIR
   base=$_guard_lock_base queue=$GUARD_QUEUE_DIR game=$GUARD_GAME_DIR small=${GUARD_SMALL:-0} need=${BUILD_NEED_MB:-6144} waited=0
-  _guard_build_env
+  [ "$_guard_lane" = small ] && need=${BUILD_SMALL_NEED_MB:-3072}
+  _guard_build_env "$_guard_lane"
   GUARD_GAME_DIR=/nonexistent _guard_have_lock=0 GUARD_WHAT=${BUILD_WHAT:-$PWD: $*}
   trap guard_unlock EXIT
   trap 'exit 143' INT TERM
@@ -963,7 +1051,7 @@ guard_build() (
     _guard_free_into
     [ "$GUARD_FREE" -ge "$need" ] && break
     if [ "$waited" -ge "${BUILD_RAM_WAIT:-3600}" ]; then
-      echo "[guard] build not started: only ${GUARD_FREE} MB free after ${waited}s, it needs ${need} MB (BUILD_NEED_MB)" >&2
+      echo "[guard] build not started: only ${GUARD_FREE} MB free after ${waited}s, it needs ${need} MB ($_guard_lane lane)" >&2
       exit 75
     fi
     [ $(( waited % 300 )) -eq 0 ] && echo "[guard] our turn to build: ${GUARD_FREE} MB free, waiting for ${need} MB" >&2
@@ -972,8 +1060,10 @@ guard_build() (
   (
     trap - EXIT INT TERM
     GUARD_SLOT=$slot GUARD_SLOTS=$slots GUARD_LOCK_DIR=$dir _guard_lock_base=$base GUARD_QUEUE_DIR=$queue GUARD_SMALL=$small
-    GUARD_GAME_DIR=$game _guard_have_lock=$have
+    GUARD_GAME_DIR=$game _guard_have_lock=$have _guard_front=0
     if [ -n "$held" ]; then export GUARD_LOCK_HELD=$held; else unset GUARD_LOCK_HELD; fi
+    # a small build leaves no compiler server or MSBuild node behind (they stay for minutes), unless the caller asks
+    [ "$_guard_lane" = small ] && export UseSharedCompilation=${UseSharedCompilation:-false} MSBUILDDISABLENODEREUSE=${MSBUILDDISABLENODEREUSE:-1}
     "$@"
   )
 )
@@ -1052,7 +1142,7 @@ guard_frame_check() {
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
   case ${1:-status} in
     status) guard_status ;;
-    builds) _guard_build_env; guard_status ;;
+    builds) for _guard_lane in game small; do echo "[guard] == the $_guard_lane builds"; _guard_build_env "$_guard_lane"; guard_status; done ;;
     *) echo "usage: bash tools/lib/guard.sh status|builds" >&2; exit 2 ;;
   esac
 fi

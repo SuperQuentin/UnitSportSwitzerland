@@ -8,6 +8,7 @@
 cd "$(dirname "$0")/../.." || exit 1
 tmp="${TMPDIR:-${TEMP:-/tmp}}/unitsport-guard-queue.$$"
 mkdir -p "$tmp"
+export GUARD_OWN=1   # this checkout's guard.sh, not origin/main's (#2700)
 export GUARD_LOCK_DIR="$tmp/heavy.lock" GUARD_QUEUE_DIR="$tmp/heavy.queue" GUARD_BEAT=1 GUARD_STALE=20 GUARD_SLOTS=1 GUARD_TICKET_STALE=40
 # GUARD_STALE 20, not less: waiters poll every 2 s, and on a busy Git Bash one poll (a kill -0 and a stat a
 # ticket) can take seconds; at 4 a live waiter was judged stale and re-queued at the back (#2369)

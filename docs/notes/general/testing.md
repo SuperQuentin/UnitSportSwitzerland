@@ -193,13 +193,27 @@ row uses `--car 4` (BNR32, grip). `narrow` puts the AE86 out against the trunks 
   its own jobs). Before, scripts calling `guard_run` without `guard_lock` (earthcheck, shot queues, probes)
   ran beside locked checks; with ~10 sessions on 16 GB a two-client check died at the RAM floor 14 times.
   A Godot started by hand, outside `guard_run`, still takes no slot: wrap it in `guard_lock`.
-- **Builds take turns (#2611, Dec 23 2026)**: `tools/build.sh [dotnet build arguments]` (default the game's csproj;
-  `-- cmd...` for another command that compiles, `status` for who builds and who waits) runs one build at a time on
-  the machine, whichever session or worktree starts it, and only with `BUILD_NEED_MB` (6144) free; 75 when that never
-  came. **Use it instead of a bare `dotnet build`, in the background.** A rule "wait for 6 GB free, then build" does
-  not hold: sessions waiting together all see the same free memory, and a compiler grows to 4-5 GB only later (eight
-  at once left 0.6 GB). For `dotnet test`, build the test project first, then `dotnet test --no-build`, as `tools/test.sh`
-  does by itself (`guard_build` in `guard.sh`, for scripts). `tools/lib/build_selftest.sh` checks it (~1 min).
+- **Builds take turns (#2611, #2700, Dec 23 2026)**: `tools/build.sh [dotnet build arguments]` (default the game's csproj;
+  `-- cmd...` for another command that compiles, `status` for who builds and who waits), whichever session or worktree
+  starts it, in one of two lanes; 75 when its turn or the RAM never came. **Use it instead of a bare `dotnet build`, in
+  the background.** The game: one at a time, with `BUILD_NEED_MB` (6144) free. **Small builds**, a `dotnet` command that
+  names a project under `tests/` or `tools/` (none compiles the game): two at a time beside it, with
+  `BUILD_SMALL_NEED_MB` (3072) free, without a compiler server left behind. Not sure means the game's lane;
+  `BUILD_LANE=small|game` says it. One lane only while a person plays or under 24 GB of RAM. A rule "wait for 6 GB free,
+  then build" does not hold: sessions waiting together all see the same free memory, and a compiler grows to 4-5 GB only
+  later (eight at once left 0.6 GB). For `dotnet test`, build the test project first, then `dotnet test --no-build`, as
+  `tools/test.sh` does by itself (`guard_build` in `guard.sh`, for scripts). Checked by `tools/lib/build_selftest.sh` and
+  `tools/lib/build_lanes_test.sh` (~1 min each).
+- **Build before you take a slot (#2700)**: a script of its own that calls `guard_lock`, then `tools/test.sh` or a build,
+  holds a heavy slot while it waits in the build queue (47 min on Dec 23 2026, with 16 runs behind it). Run
+  `tools/build.sh` first, then `guard_lock`: the build inside finds nothing to do. A build under a slot goes to the front
+  of its lane, so the slot stands idle for one build at most, and says so.
+- **One guard.sh for every worktree (#2700)**: a checkout whose `tools/lib/guard.sh` is a version main once had runs
+  origin/main's instead (as of the last `git fetch` in any worktree; kept in `.git/unitsport-guard/`), so a queue fix
+  reaches a session without merging main. A branch that changed the file runs its own; `GUARD_OWN=1` forces that (the
+  self-tests set it). So older scripts run with the newest guard.sh: never remove or rename a function or variable they
+  use. A worktree from before Dec 24 2026 gets this once it merges main; a run already waiting keeps what it loaded.
+  `tools/lib/guard_copy_test.sh`.
 - **Small-job slot (#2611, Dec 23 2026)**: `GUARD_SMALL=1 bash my-script.sh` declares the script's hold a small job
   (one import, one light check; not `tools/test.sh`, which ignores it). It may use one more slot, number 4 (ports +4000),
   so it does not wait behind 60-80 min runs; it still takes a normal slot when its turn comes first. The declaration is

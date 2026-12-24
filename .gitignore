@@ -79,6 +79,9 @@ obj/
 /test_output/*
 !/test_output/.gdignore
 
+# The coordinating sessions' decision logs, in the main checkout (docs/notes/general/worktrees.md, #2700)
+/decisions/
+
 
 # =============================================================================
 # Local scratch
