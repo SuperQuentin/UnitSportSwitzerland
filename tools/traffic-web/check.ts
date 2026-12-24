@@ -4,7 +4,7 @@
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
-import { approachBars } from "./src/plan.ts";
+import { approachBars, buildLayers } from "./src/plan.ts";
 import { stateAt } from "./src/signals.ts";
 import type { Region } from "./src/region.ts";
 
@@ -43,6 +43,19 @@ for (const l of (region.laneGraph ?? region.carGraph)?.lanes ?? []) {
 }
 console.log(`[check] light bars: ${bars} car lanes, ${off} bars off their lane`);
 if (bars === 0 && (region.laneGraph ?? region.carGraph) && region.signals.length > 0) { console.log("  no lane to hold a bar against"); bad++; }
+// #2759: the islands (a roundabout's centre, splitter islands) are filled after the asphalt, or it hides them
+class Path { at: string[] = []; moveTo(x: number, y: number) { this.at.push(`${x},${y}`); } lineTo() { } closePath() { } }
+(globalThis as any).Path2D = Path;
+const layers = buildLayers(region);
+const holds = (i: number, p: number[], t: number[]) => (layers[i].path as unknown as Path).at.includes(`${p[t[0] * 2]},${-p[t[0] * 2 + 1]}`);
+const asphalt = layers.reduce((last, l, i) => l.fill === "#5d6168" ? i : last, -1);
+let islands = 0, hidden = 0;
+for (const a of region.plan.areas) if (a.type === "island" || a.type === "splitterIsland") {
+  islands++;
+  if (!layers.some((l, i) => l.fill && i > asphalt && holds(i, a.points, a.triangles))) hidden++;
+}
+console.log(`[check] islands: ${islands}, ${hidden} hidden under the asphalt`);
+bad += hidden;
 const sha = createHash("sha256").update(bytes).digest("hex");
 console.log(`[check] ${join(dir, "region.json")}: ${bytes.length} bytes, sha256 ${sha}`);
 if (other) {
