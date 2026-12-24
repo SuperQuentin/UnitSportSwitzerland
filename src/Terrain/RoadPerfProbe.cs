@@ -33,7 +33,7 @@ public partial class RoadPerfProbe : Node
     private void Run()
     {
         var rows = new List<double[]>();
-        var csv = new StringBuilder("tile,segments,blend_ms,mesh_ms,mesh_tris,paint_ms,paint_tris,faces_ms,collision_tris,shape_ms\n");
+        var csv = new StringBuilder("tile,segments,blend_ms,mesh_ms,normals_ms,mesh_tris,paint_ms,paint_tris,faces_ms,collision_tris,shape_ms\n");
         foreach (var path in Directory.GetFiles(_dir, "roads_*.road").OrderBy(p => p, StringComparer.Ordinal))
         {
             RoadTile tile;
@@ -42,7 +42,7 @@ public partial class RoadPerfProbe : Node
             string chunk = Path.Combine(_dir, ChunkFormat.ChunkFileName(tile.Id));
             if (File.Exists(chunk)) using (var s = File.OpenRead(chunk)) grid = ChunkCodec.Decode(s);
 
-            double blend = 0, mesh = 0, paint = 0, faces = 0, shape = 0;
+            double blend = 0, mesh = 0, normals = 0, paint = 0, faces = 0, shape = 0;
             int meshTris = 0, paintTris = 0, collTris = 0;
             for (int pass = 0; pass < 3; pass++)
             {
@@ -52,6 +52,11 @@ public partial class RoadPerfProbe : Node
                 clock.Restart();
                 var m = RoadMeshBuilder.Build(tile, grid);
                 double me = clock.Elapsed.TotalMilliseconds;
+                clock.Restart();
+                // the ground normals again on their own: their share of the road mesh (#2674)
+                if (m is not null && grid is not null)
+                    RoadMeshBuilder.GroundNormals(m.Vertices, m.Indices, (x, z) => { var (e, n) = tile.Id.Global(x, z); return grid.SampleHeight(e, n); });
+                double no = clock.Elapsed.TotalMilliseconds;
                 clock.Restart();
                 var pm = RoadPaintBuilder.Build(tile);
                 double pa = clock.Elapsed.TotalMilliseconds;
@@ -67,18 +72,18 @@ public partial class RoadPerfProbe : Node
                 }
                 double shp = clock.Elapsed.TotalMilliseconds;
                 if (pass == 0) continue;
-                blend += b / 2; mesh += me / 2; paint += pa / 2; faces += fa / 2; shape += shp / 2;
+                blend += b / 2; mesh += me / 2; normals += no / 2; paint += pa / 2; faces += fa / 2; shape += shp / 2;
                 meshTris = (m?.Indices.Length ?? 0) / 3;
                 paintTris = (pm?.Indices.Length ?? 0) / 3;
                 collTris = f.Length / 3;
             }
-            rows.Add([blend, mesh, meshTris, paint, paintTris, faces, collTris, shape]);
+            rows.Add([blend, mesh, normals, meshTris, paint, paintTris, faces, collTris, shape]);
             csv.Append(string.Create(CultureInfo.InvariantCulture,
-                $"{tile.Id.E}_{tile.Id.N},{tile.Segments.Count},{blend:F2},{mesh:F2},{meshTris},{paint:F2},{paintTris},{faces:F2},{collTris},{shape:F2}\n"));
+                $"{tile.Id.E}_{tile.Id.N},{tile.Segments.Count},{blend:F2},{mesh:F2},{normals:F2},{meshTris},{paint:F2},{paintTris},{faces:F2},{collTris},{shape:F2}\n"));
         }
         Directory.CreateDirectory("test_output");
         File.WriteAllText($"test_output/roadperf_{_label}.csv", csv.ToString());
-        string[] names = ["blend ms", "road mesh ms", "road mesh tris", "paint ms", "paint tris", "collision faces ms", "collision tris", "shape ms"];
+        string[] names = ["blend ms", "road mesh ms", "of it normals ms", "road mesh tris", "paint ms", "paint tris", "collision faces ms", "collision tris", "shape ms"];
         GD.Print($"[roadperf] {_label}: {rows.Count} tiles from {_dir}");
         for (int k = 0; k < names.Length; k++)
         {
