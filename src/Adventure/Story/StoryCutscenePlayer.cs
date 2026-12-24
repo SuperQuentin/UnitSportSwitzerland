@@ -203,7 +203,7 @@ public sealed partial class StoryCutscenePlayer : Node3D, IOriginContainer, IOri
     /// Nothing else has the player's hands, and they are on foot: a menu, the chat, a talk's panel, a knock-out, a ride (also
     /// someone else's) are waited for.
     /// </summary>
-    private bool Free()
+    private bool IsFree()
     {
         if (UiFocus.TextEntryActive || GameShell.Instance?.Top != null) return false;
         if (_world.Me() is not { } me || !IsInstanceValid(me)) return true;
@@ -236,7 +236,7 @@ public sealed partial class StoryCutscenePlayer : Node3D, IOriginContainer, IOri
         }
         if (_phase == Phase.Waiting)
         {
-            if (!Free()) return;
+            if (!IsFree()) return;
             Take();
             Enter(Phase.Loading);
         }

@@ -137,7 +137,7 @@ public static class CubeWaterStage
         var clock = Stopwatch.StartNew();
         var heights = new RegionHeights(region);
         var leaves = heights.Leaves.ToHashSet();
-        var surfaceStore = new LeafStore(Path.Combine(temp, "water_surface"), heights.FrameLevel);
+        var surfaceStore = new LeafStore(LeafStore.SurfaceDir(temp), heights.FrameLevel);
         BathySource? bathy = bathyDir != null ? new BathySource(bathyDir) : null;
         Console.WriteLine(bathy != null ? $"swissBATHY3D: {bathy.TileCount} survey km ({string.Join(", ", bathy.Lakes)})" : "No --bathy: every bed is synthetic");
         var par = new ParallelOptions { MaxDegreeOfParallelism = jobs, CancellationToken = ct };
@@ -710,6 +710,9 @@ public static class CubeWaterStage
 /// <summary>A temporary <c>.cubl</c> region of one kind of section a stage keeps per leaf (the water stage's surfaces).</summary>
 public sealed class LeafStore(string dir, int frameLevel)
 {
+    /// <summary>Where the water stage keeps the leaves' ground as it was before the beds.</summary>
+    public static string SurfaceDir(string temp) => Path.Combine(temp, "water_surface");
+
     private readonly object _lock = new();
 
     private string PathOf(CubeKey frame) => Path.Combine(dir, CubeBundle.LeafFileName(frame));
@@ -721,6 +724,20 @@ public sealed class LeafStore(string dir, int frameLevel)
         string path = PathOf(leaf.AncestorAt(frameLevel));
         lock (_lock)
             return File.Exists(path) && CubeBundle.ReadLeaf(path, leaf) is { } l ? l.Find(LeafKind.Heights) : null;
+    }
+
+    /// <summary>
+    /// Forgets leaves whose heights were just built again (#2680): the next stage keeps their new surface. A second region
+    /// beside the first gives the leaves they share ground they did not have, which the old surface would lose again.
+    /// </summary>
+    public void Drop(CubeKey frame, IReadOnlySet<CubeKey> leaves)
+    {
+        lock (_lock)
+        {
+            string path = PathOf(frame);
+            if (File.Exists(path))
+                CubeBundle.UpdateLeaves(path, frame, new Dictionary<CubeKey, List<LeafSection>>(), [LeafKind.Heights], leaves);
+        }
     }
 
     /// <summary>Adds leaves' sections to a frame's bundle, keeping the ones already there.</summary>

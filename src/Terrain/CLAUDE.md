@@ -101,7 +101,7 @@ touches its topic; search with `grep -ril <word> docs/notes/terrain`.
 - `fixtures-on-earth` — G2 C7 (#1649): `CoursePlace` (a course on the LV95 grid or the tangent plane), `FixtureChunkSource` laid where the leaves are under `--frame earth`, slopes on fixture leaves, the fleet on the world's ground, probes and `Surfaces` on `IWorldGround`
 - `cachingchunksource` — `CachingChunkSource`: decorates the source chain with a byte-budgeted LRU of decoded tiles, so ground that is left...
 - `road-markings` (tools note) — v3 road paint: `RoadPaintBuilder` draws the `.road` PANT layer as a second road surface (style 6, depth bias, dither fade)
-- `download-job` — Background region downloads (#515): `DownloadJob` runs MapCore's Planner steps on a worker, survives worlds deliberately, polled progress; new tiles arrive on the next world load
+- `download-job` — Background region downloads (#515): `DownloadJob` runs MapCore's Planner steps on a worker, survives worlds deliberately, polled progress; new leaves arrive on the next world load, no restart; a world open meanwhile, stopping (#2680)
 - `data-location` — Data location: `--chunks` > `UNITSPORT_CHUNKS` > `terrain_location.json` (MapSetup's drive picker) > `terrain_chunks/`; game and server alike
 - `perf-lod-trees` — Ring strides by screen-space error, trees thinned by ring (`VisibleInstanceCount`), shared unit tree meshes, free every replaced mesh
 - `detail-presets` — What Very low, Low, Medium and High each draw (far buildings as boxes, paint range, shadows, lean shaders), cells near only, renderer-keyed draw order (#1216)

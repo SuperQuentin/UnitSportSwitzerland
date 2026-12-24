@@ -63,7 +63,13 @@ public partial class MapScreen : Screen
         return TileId.FromLv95(e, n);
     }
 
-    private bool OffersStory => _role == Role.Landing && StoryRules.ParseOn(CmdArgs.Value("--story")) && _local.Built.Contains(TileOf(StoryAt));
+    private bool OffersStory => _role == Role.Landing && StoryRules.ParseOn(CmdArgs.Value("--story")) && _local.Ready.Contains(TileOf(StoryAt));
+
+    /// <summary>Where the marker starts for the story's sake: someone new, on a map with its first place; else null.</summary>
+    internal (double E, double N)? StoryStart => OffersStory && SomeoneNew ? StoryAt : null;
+
+    /// <summary>The first of the popular places offered (checks).</summary>
+    internal string FirstSuggestion { get; private set; } = "";
 
     private static bool SomeoneNew => GameSettings.Current is { TutorialDone: false, LastLanding: null };
 
@@ -79,6 +85,9 @@ public partial class MapScreen : Screen
     private Paths _paths = null!;
     private Stats _stats = null!;
     private SetupState _state = null!;
+
+    /// <summary>A download was running when last looked at: its end is when the disk is read again.</summary>
+    private bool _jobSeenRunning;
 
     private MapCanvas _map = null!;
     private LineEdit _search = null!;
@@ -172,12 +181,21 @@ public partial class MapScreen : Screen
 
         _paths = Paths.ForGame(TerrainPaths.FindDataDir(), TerrainPaths.FindChunkDir());
         _selection = new Selection(_country);
-        _local = LocalState.Scan(_paths);
         _stats = Stats.Load(_paths);
-        _state = SetupState.Load(_paths);
-        _layers = _state.Layers;
+        Rescan();
+        _layers = _state.Layers.For(Flat);
 
         Build();
+    }
+
+    /// <summary>The <c>--frame flat</c> rollback reads LV95 tiles; the world the game opens otherwise, the Earth leaves (#2680).</summary>
+    private static bool Flat => Core.GameSettings.Current.Frame == Core.WorldFrame.Flat;
+
+    /// <summary>What is on this computer, and what the builds left to finish: both as the disk has them now.</summary>
+    private void Rescan()
+    {
+        _state = SetupState.Load(_paths);
+        _local = LocalState.Scan(_paths, Flat);
     }
 
     private void ShowBroken(string message)
@@ -227,7 +245,7 @@ public partial class MapScreen : Screen
         };
         _map.SelectionChanged += RefreshSummary;
         _map.LandingMoved += (_, _) => RefreshMarker();
-        var start = OffersStory && SomeoneNew ? StoryAt : StartMarker ?? (_local.Built.Count > 0 ? Middle(Centre(_local.Built))
+        var start = StoryStart ?? StartMarker ?? (_local.Ready.Count > 0 ? Middle(Centre(_local.Ready))
             : (SpawnPoint.DefaultLv95E, SpawnPoint.DefaultLv95N));
         _map.SetLanding(start.E, start.N);
         _map.FocusOn(start.E, start.N, 8);
@@ -359,6 +377,7 @@ public partial class MapScreen : Screen
         popular.AddThemeConstantOverride("v_separation", 6);
         var towns = Popular.Select(name => _country.Search(name, 1).FirstOrDefault()).OfType<Town>().ToList();
         if (OffersStory) towns.Insert(SomeoneNew ? 0 : towns.Count, StoryTown);
+        FirstSuggestion = towns.FirstOrDefault()?.Name ?? "";
         foreach (var town in towns)
         {
             var chip = UiKit.Button(town.Name);
@@ -424,7 +443,7 @@ public partial class MapScreen : Screen
         int near = 0;
         for (int dx = -4; dx <= 4; dx++)
             for (int dz = -4; dz <= 4; dz++)
-                if (_local.Built.Contains(tile.Neighbour(dx, dz))) near++;
+                if (_local.Ready.Contains(tile.Neighbour(dx, dz))) near++;
         bool covered = _country.Covered(tile);
 
         var row = UiKit.HBox(8);
@@ -566,7 +585,7 @@ public partial class MapScreen : Screen
 
         _jobRow.Visible = true;
         _jobLine.Text = progress.Error != null ? $"Download stopped: {progress.Error}"
-            : progress.Finished ? $"Downloaded {progress.Tiles:N0} km². It is in the world from the next time one loads."
+            : progress.Finished ? $"Downloaded {progress.Tiles:N0} km². It is there the next time you open a world, no restart needed."
             : progress.Running ? $"Downloading: {progress.StepTitle}  ({progress.StepIndex + 1}/{progress.StepCount})"
             : "Download stopped.";
         _jobLine.AddThemeColorOverride("font_color",
@@ -576,11 +595,18 @@ public partial class MapScreen : Screen
         _jobDetail.Text = progress.Running ? progress.Latest + (Picking ? "  ·  You can start now: it carries on." : "") : "";
         _jobStop.Visible = progress.Running;
 
-        if (!progress.Running && _map.Working.Count > 0)
+        if (progress.Running)
         {
+            // a screen opened while a job runs tints its tiles too
+            if (!_jobSeenRunning) foreach (var t in Terrain.DownloadJob.Current!.Tiles) _map.Working.Add(t);
+            _jobSeenRunning = true;
+        }
+        else if (_jobSeenRunning)
+        {
+            _jobSeenRunning = false;
             // the job is over: stop tinting its tiles and pick up whatever it actually wrote
             _map.Working.Clear();
-            _local = LocalState.Scan(_paths);
+            Rescan();
             _map.Rescan(_local);
             RefreshSummary();
             RefreshMarker();
@@ -610,15 +636,22 @@ public partial class MapScreen : Screen
         foreach (var child in _summary.GetChildren()) child.QueueFree();
 
         int selected = _selection.Count;
-        int already = _selection.Tiles.Count(t => _local.Built.Contains(t));
+        int already = _selection.Tiles.Count(t => _local.Ready.Contains(t));
         Row("Selected", selected == 0 ? "nothing yet" : $"{selected:N0} km²");
         if (selected > 0 && already > 0) Row("Already ready", $"{already:N0} km²");
-        Row("On this computer", $"{_local.Built.Count:N0} km² ready");
+        Row("On this computer", $"{_local.Ready.Count:N0} km² ready");
 
         if (!Picking) _primary.Disabled = selected == 0;
         if (selected == 0) return;
 
         var (download, disk, seconds) = Estimate(_selection);
+        if (seconds <= 0)
+        {
+            // every step is skipped: say so instead of a job that ends at once
+            Row("To do", "nothing, it is all ready");
+            if (!Picking) _primary.Disabled = true;
+            return;
+        }
         Row("To download", Bytes(download));
         Row("Disk space", Bytes(disk));
         Row("Time, roughly", Duration(seconds));
@@ -678,6 +711,12 @@ public partial class MapScreen : Screen
         GoTo(town);
         return true;
     }
+
+    /// <summary>The tiles whose ground the world would show, as the screen reads the disk now.</summary>
+    public int ReadyCount => _local.Ready.Count;
+
+    /// <summary>Starts the download of the selection, as the footer's button does.</summary>
+    public void Download() => StartDownload();
 
     public void SelectRect(TileId a, TileId b)
     {
@@ -746,11 +785,14 @@ public partial class MapScreen : Screen
         }
 
         // Saved as well as started: the terminal wizard's --resume picks up exactly this selection.
+        // read again first: a download that ran since this screen opened wrote down which tiles it finished
+        Rescan();
         _state.Tiles = _selection.Tiles.OrderBy(t => t.E).ThenBy(t => t.N).Select(SetupState.Key).ToList();
         _state.Layers = _layers;
         _state.Save(_paths);
 
         Terrain.DownloadJob.Start(_paths, _country, _local, _selection, _layers, _stats, _state);
+        _jobSeenRunning = true;
         foreach (var t in _selection.Tiles) _map.Working.Add(t);
         RefreshSummary();
     }
