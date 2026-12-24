@@ -193,6 +193,17 @@ row uses `--car 4` (BNR32, grip). `narrow` puts the AE86 out against the trunks 
   its own jobs). Before, scripts calling `guard_run` without `guard_lock` (earthcheck, shot queues, probes)
   ran beside locked checks; with ~10 sessions on 16 GB a two-client check died at the RAM floor 14 times.
   A Godot started by hand, outside `guard_run`, still takes no slot: wrap it in `guard_lock`.
+- **Builds take turns (#2611, Dec 23 2026)**: `tools/build.sh [dotnet build arguments]` (default the game's csproj;
+  `-- cmd...` for another command that compiles, `status` for who builds and who waits) runs one build at a time on
+  the machine, whichever session or worktree starts it, and only with `BUILD_NEED_MB` (6144) free; 75 when that never
+  came. **Use it instead of a bare `dotnet build`, in the background.** A rule "wait for 6 GB free, then build" does
+  not hold: sessions waiting together all see the same free memory, and a compiler grows to 4-5 GB only later (eight
+  at once left 0.6 GB). For `dotnet test`, build the test project first, then `dotnet test --no-build`, as `tools/test.sh`
+  does by itself (`guard_build` in `guard.sh`, for scripts). `tools/lib/build_selftest.sh` checks it (~1 min).
+- **A poll must be cheap (Dec 23 2026)**: each waiter judged every ticket, three processes apiece, every 2 s; with 12
+  waiting that was ~40 process starts a second, each scanned by Defender. The CPU stood at 100 % and builds, at low
+  priority, crawled (a 6 s restore took 78 s). A waiter now stops at the first live tickets ahead of it and polls every
+  2 s only when next, else up to `GUARD_QUEUE_NAP` (10) s. In `test.sh` a compile may take `TEST_BUILD_TIMEOUT` (2400) s.
 - **Fair queue (#2280, Dec 13 2026)**: `guard_lock` and the auto lock wait in a first-come, first-served queue.
   A waiter drops a ticket in `$TEMP/unitsport-heavy.queue/<ns time>-<pid>` and takes a free slot only when fewer
   live tickets are older than its own than there are free slots, so a loop that releases and retakes at once gets

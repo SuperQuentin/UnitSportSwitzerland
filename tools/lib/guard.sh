@@ -13,6 +13,10 @@
 #   guard_shared_compiler              true or false: whether a build may use the shared compiler server
 #                                      While a person plays a video game (#2611) guard_lock and guard_run first
 #                                      wait for the gaming guard's room (docs/notes/general/gaming-guard.md)
+#   guard_build cmd...                 run cmd (a function too, such as guard_run) when this machine's one build slot is ours
+#                                      and BUILD_NEED_MB (6144) are free: compilers of several sessions take turns
+#                                      (#2611). Its own lock and queue, apart from the heavy-run slots; from a command
+#                                      line: tools/build.sh. 75 when its turn or the RAM never came, else cmd's code
 #   guard_status                       who holds the lock, since when, last heartbeat, then the queue in order
 #                                      (also `bash tools/lib/guard.sh status`)
 # Queue (#2280): a waiter drops a ticket, $GUARD_QUEUE_DIR/<20-digit ns time>-<pid> (its info; its mtime is the
@@ -321,23 +325,33 @@ _guard_ticket_stale() {
   [ "$m" -gt 0 ] && [ $(( $2 - m )) -gt "$GUARD_TICKET_STALE" ] && echo "no poll for $(( $2 - m ))s, over ${GUARD_TICKET_STALE}s"
 }
 
+# It stops at the first GUARD_SLOTS live tickets ahead: they are enough to say no. Judging every ticket cost three
+# processes each, so 12 waiters started 40 a second between them, and the machine's builds got no CPU (Dec 23 2026).
+# _guard_nap is the time to the next poll: 2 s for who is next, up to GUARD_QUEUE_NAP (10) further back.
 _guard_my_turn() {
-  local why f name pid now ahead=0 free=0 s keep=$GUARD_LOCK_DIR mine=${_guard_ticket##*/}
+  local why f name pid now ahead=0 place=0 free=0 s keep=$GUARD_LOCK_DIR mine=${_guard_ticket##*/}
+  _guard_nap=2
   [ -f "$_guard_ticket" ] && touch "$_guard_ticket" 2>/dev/null || { _guard_ticket_new "$1" "$2"; mine=${_guard_ticket##*/}; }
   now=$(date +%s)
   for f in "$GUARD_QUEUE_DIR"/*; do
     [ -f "$f" ] || continue
     name=${f##*/}
-    [ "$name" = "$mine" ] && continue
+    [[ $name < $mine ]] || break   # the glob is in ticket order: only those behind us are left
+    place=$(( place + 1 ))
+    [ "$ahead" -ge "$GUARD_SLOTS" ] && continue
     pid=${name##*-}
     why=$(_guard_ticket_stale "$f" "$now")
     if [ -n "$why" ]; then
       echo "[guard] queue: removing the ticket of PID $pid ($why)" >&2
       rm -f "$f"; continue
     fi
-    [[ $name < $mine ]] && ahead=$(( ahead + 1 ))
+    ahead=$(( ahead + 1 ))
   done
-  [ "$ahead" -ge "$GUARD_SLOTS" ] && return 1
+  if [ "$ahead" -ge "$GUARD_SLOTS" ]; then
+    _guard_nap=$(( 2 * (place - GUARD_SLOTS + 2) ))
+    [ "$_guard_nap" -gt "${GUARD_QUEUE_NAP:-10}" ] && _guard_nap=${GUARD_QUEUE_NAP:-10}
+    return 1
+  fi
   for (( s = 0; s < GUARD_SLOTS; s++ )); do
     GUARD_LOCK_DIR=$(_guard_slot_dir "$s")
     { [ ! -d "$GUARD_LOCK_DIR" ] || [ -n "$(_guard_stale_reason)" ]; } && free=$(( free + 1 ))
@@ -449,7 +463,7 @@ _guard_game_stopped() {
 }
 
 guard_lock() {
-  local max=${1:-3600} hold=${2:-3600} waited=0 s what=${GUARD_WHAT:-$0 $*}
+  local max=${1:-3600} hold=${2:-3600} waited=0 told=0 s what=${GUARD_WHAT:-$0 $*}
   if _guard_held_above; then
     export GUARD_SLOT GUARD_LOCK_HELD=${GUARD_LOCK_HELD:-nested}
     echo "[guard] heavy-run slot $GUARD_SLOT is held by PID $(_guard_lock_pid), a parent of this one: running under it" >&2
@@ -471,8 +485,8 @@ guard_lock() {
       _guard_ticket_drop
       return 1
     fi
-    [ $(( waited % 120 )) -eq 0 ] && guard_status >&2
-    sleep 2; waited=$(( waited + 2 ))
+    [ "$waited" -ge "$told" ] && { guard_status >&2; told=$(( waited + 600 )); }
+    sleep "$_guard_nap"; waited=$(( waited + _guard_nap ))
   done
   _guard_ticket_drop
   GUARD_SLOT=$s
@@ -720,6 +734,45 @@ guard_run() {
   return "$code"
 }
 
+# One compiler at a time (#2611). Sessions that each waited for 6 GB free saw the same free memory within minutes and
+# started together; a compiler of the game only reaches 4-5 GB after a while, so eight of them left 0.6 GB (Dec 23
+# 2026). The build slot is the heavy lock's code on a lock of its own with one slot: queue, heartbeat and stale rules
+# are the same. RAM is waited for with the slot kept. cmd runs with the caller's own guard variables, so a guard_run
+# in it still knows the caller's heavy slot. Never take a heavy slot inside cmd: a check holding one may wait here.
+_guard_build_env() {
+  GUARD_LOCK_DIR=${BUILD_LOCK_DIR:-${TMPDIR:-${TEMP:-/tmp}}/unitsport-build.lock}
+  _guard_lock_base=$GUARD_LOCK_DIR GUARD_QUEUE_DIR=${GUARD_LOCK_DIR%.lock}.queue GUARD_SLOTS=1 GUARD_SLOT=0
+}
+guard_build() (
+  # a compiler on its own takes its turn whoever plays, but starts only when the gaming guard is not short of RAM
+  _guard_game_wait tool || exit 75
+  slot=${GUARD_SLOT:-0} held=${GUARD_LOCK_HELD:-} have=$_guard_have_lock slots=$GUARD_SLOTS dir=$GUARD_LOCK_DIR
+  base=$_guard_lock_base queue=$GUARD_QUEUE_DIR game=$GUARD_GAME_DIR need=${BUILD_NEED_MB:-6144} waited=0
+  _guard_build_env
+  GUARD_GAME_DIR=/nonexistent _guard_have_lock=0 GUARD_WHAT=${BUILD_WHAT:-$PWD: $*}
+  trap guard_unlock EXIT
+  trap 'exit 143' INT TERM
+  guard_lock "${BUILD_WAIT:-7200}" 7200 || exit 75
+  cap=$(guard_ram_cap_mb); [ "$cap" -gt 0 ] && [ "$need" -gt "$cap" ] && need=$cap
+  while [ "$_guard_have_lock" = 1 ]; do   # a build inside a build has the turn already
+    _guard_free_into
+    [ "$GUARD_FREE" -ge "$need" ] && break
+    if [ "$waited" -ge "${BUILD_RAM_WAIT:-3600}" ]; then
+      echo "[guard] build not started: only ${GUARD_FREE} MB free after ${waited}s, it needs ${need} MB (BUILD_NEED_MB)" >&2
+      exit 75
+    fi
+    [ $(( waited % 300 )) -eq 0 ] && echo "[guard] our turn to build: ${GUARD_FREE} MB free, waiting for ${need} MB" >&2
+    sleep "$GUARD_POLL"; waited=$(( waited + GUARD_POLL ))
+  done
+  (
+    trap - EXIT INT TERM
+    GUARD_SLOT=$slot GUARD_SLOTS=$slots GUARD_LOCK_DIR=$dir _guard_lock_base=$base GUARD_QUEUE_DIR=$queue
+    GUARD_GAME_DIR=$game _guard_have_lock=$have
+    if [ -n "$held" ]; then export GUARD_LOCK_HELD=$held; else unset GUARD_LOCK_HELD; fi
+    "$@"
+  )
+)
+
 # GUARD_PEAK_FILE (#1702): every guard_run appends the peak its Godot printed as it quit ("[mem] peak N MB",
 # GameSettings.PrintTestPeakMemory), one line in MB. tools/test.sh sets it per check, so a two-client script's
 # server and clients add up there: their sum, an upper bound of the check's peak, admits its next run.
@@ -794,6 +847,7 @@ guard_frame_check() {
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
   case ${1:-status} in
     status) guard_status ;;
-    *) echo "usage: bash tools/lib/guard.sh status" >&2; exit 2 ;;
+    builds) _guard_build_env; guard_status ;;
+    *) echo "usage: bash tools/lib/guard.sh status|builds" >&2; exit 2 ;;
   esac
 fi
