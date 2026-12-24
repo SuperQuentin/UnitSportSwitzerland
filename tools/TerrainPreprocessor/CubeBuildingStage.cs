@@ -142,6 +142,7 @@ public static class CubeBuildingStage
         Console.WriteLine($"cube buildings: {wanted.Count} leaves in {driver.Frames.Count} frames, margin {margin} m; setup {sw.Elapsed.TotalSeconds:F1} s");
 
         var franceStats = new FranceBuildings.Stats();
+        long blocks = 0;
         long geoBuilt = 0, swiss = 0, french = 0, triangles = 0, bytes = 0, leaves = 0;
         var byKind = new SortedDictionary<BuildingKind, int>();
         foreach (var plan in driver.Frames)
@@ -168,6 +169,9 @@ public static class CubeBuildingStage
                     });
                 frameFrench += list.Count;
             }
+
+            // blocks the GWR files under a minor record read as buildings (#2385, #2672), the game's rule, written into the records
+            if (gwr != null && extractor != null) blocks += ReadBlocks(byLeaf, space, gwr);
 
             var sections = new ConcurrentDictionary<CubeKey, List<LeafSection>>();
             Parallel.ForEach(byLeaf.Where(kv => kv.Value.Count > 0), new ParallelOptions { MaxDegreeOfParallelism = jobs, CancellationToken = ct }, kv =>
@@ -210,7 +214,35 @@ public static class CubeBuildingStage
             Console.WriteLine($"  geo years: {geoStats.YearsTagged:N0} from start_date, {geoStats.YearsEstimated:N0} houses from their lot pattern; "
                 + string.Join(", ", geoStats.ByEra.OrderBy(kv => kv.Key).Select(kv => $"{kv.Key} {kv.Value:N0}"))); Console.WriteLine($"  geo: {franceStats.Reversed:N0} rings turned round in their tile's frame (ran clockwise there)"); }
         Console.WriteLine("  by kind: " + string.Join(", ", byKind.Select(kv => $"{kv.Key}={kv.Value}")));
+        if (gwr != null && extractor != null) Console.WriteLine($"  town blocks and blocks of houses under a minor record read as buildings: {blocks}");
         return 0;
+    }
+
+    /// <summary>
+    /// The game's town-block rule (<see cref="TownBlockRule.ApplyOnLeaf"/>, #2672) on each leaf of the frame: the register's
+    /// entrances in reach (every entrance of the frame's box in the leaf's anchor frame, so a door the next leaf owns still
+    /// counts), the kinds read written into the records. The game's own pass over the leaf then keeps them.
+    /// </summary>
+    private static int ReadBlocks(Dictionary<CubeKey, List<Building>> byLeaf, FrameFeatureSpace space, string gwr)
+    {
+        if (!byLeaf.Values.Any(TownBlockRule.Candidates)) return 0;
+        var (minE, minN, maxE, maxN) = space.SourceBox(Lv95Source.Instance);
+        var placed = AddressStage.Read(gwr, minE, minN, maxE, maxN)
+            .Where(r => !TownBlockRule.Secondary(r.Number))
+            .Select(r => (r.Egid, r.Year, r.Class, P: space.FromSource(Lv95Source.Instance, r.E, r.N, 0))).ToList();
+        int count = 0;
+        foreach (var (leaf, list) in byLeaf)
+        {
+            if (!TownBlockRule.Candidates(list)) continue;
+            var doors = new List<Entrance>();
+            foreach (var (egid, year, cls, p) in placed)
+            {
+                var (x, _, z) = space.ToLocal(leaf, p.X, p.Y, 0);
+                if (Math.Abs(x) <= 700 && Math.Abs(z) <= 700) doors.Add(new Entrance(egid, 0, "", x, z, year, cls));
+            }
+            count += TownBlockRule.ApplyOnLeaf(list, doors);
+        }
+        return count;
     }
 
     /// <summary>How far past the box OSM is read (degrees), so an area reaching out of it is still whole.</summary>

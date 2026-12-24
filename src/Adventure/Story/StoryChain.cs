@@ -25,6 +25,8 @@ public sealed class StoryChain : IQuestSource
     public string Title { get; }
     public IReadOnlyList<QuestDef> Missions => _missions;
     public StoryEnding[] Endings { get; init; } = [];
+    /// <summary>The Journal's line once every mission is done ("The story continues in a later version."); empty: none.</summary>
+    public string DoneLine { get; init; } = "";
 
     public StoryChain(string id, string title, params QuestDef[] missions)
     {
@@ -71,6 +73,25 @@ public sealed class StoryChain : IQuestSource
 
     /// <summary>Every mission is done, or the chain has no next (finished, or at an ending).</summary>
     public bool Finished(QuestsProgress p) => Next(p) == null;
+
+    /// <summary>
+    /// The Journal's line for this chain (#2662), the call that points on while the next mission waits (a missed one stays
+    /// readable), and whether "Start the story anyway" stands beside it. Null: a chain with nothing written.
+    /// </summary>
+    public (string Line, string Call, bool Resumes)? Journal(QuestsProgress p)
+    {
+        if (_missions.Length == 0) return null;
+        foreach (var m in _missions)
+            if (p.Active.ContainsKey(m.Id)) return ($"{Title}: {m.Title}", "", false);
+        if (Next(p) is { Story: { } s } next)
+        {
+            string call = s.Call is { } c && !p.Flags.ContainsKey(StoryEnding.AgainFlag(next.Id)) && _missions.Any(m => p.Done.ContainsKey(m.Id))
+                ? $"{StoryRules.CastName(c.Cast, f => p.Flags.GetValueOrDefault(f))} called: \"{c.Line}\"" : "";
+            return ("Next: " + s.NextLine(next.Title), call, false);
+        }
+        if (Ended(p) is { } e) return (e.Line.Length > 0 ? e.Line : e.Title, "", e.Resume != null);
+        return DoneLine.Length > 0 ? (DoneLine, "", false) : null;
+    }
 
     // ---- builders ----------------------------------------------------------------------------------
 

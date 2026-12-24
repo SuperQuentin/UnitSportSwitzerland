@@ -9,6 +9,22 @@
   `switzerland.bin` lives in `tools/MapCore/` and is an **embedded resource** of that assembly, so the
   game reads it with no data path or export filter involved; `CountryData.LoadPreferringFile` still
   prefers a loose copy, which is what `--bake` writes.
+- **The Earth leaves are the default build** (#2680, `Layers.Cube | CubeOnly`), for the wizard, `--layers` and the game: only
+  `--frame flat` reads the LV95 tiles. `--layers ...,lv95` builds both, `lv95-only` the old tiles alone (`cube` and
+  `cube-only` still parse, and mean the default). `--pick-tiles` keeps showing and writing LV95 tiles.
+  - **Old `mapsetup.json`** (no `Version`): same selection and layers, now for the leaves (`SetupState.Load`).
+  - **Ready** (`LeafCoverage`): every leaf under a tile is on disk and no run stopped over it (`LeavesStarted`). `LeavesDone`
+    holds the layers a run put in: asking for one more builds the tile again. Leaves from elsewhere (a copied region) have no
+    entry and count as whole.
+  - **What a run rewrites** (`CubeWork`): the stages take one LV95 box, the tiles to build plus 450 m, so those that choose a
+    leaf by its centre choose the ones the heights stage chose by touch. Finished tiles that share a leaf get their sources
+    again (heights, building sheets), downloaded if gone. A tile in the box with only its heights on disk is marked unfinished.
+  - **The time estimate** of the road network follows how built-up the tiles are (`Planner.NetworkSeconds`,
+    `CountryData.BuiltDensity`: megabytes of building sheet per km²): a km² of Geneva takes over twenty times one of the Alps. It
+    is rough, and low on a busy machine. The building sheets and the nationwide POI scan cost minutes for any selection.
+  - `--cube` drops the kept water surface (`water_surface`) of the leaves it rebuilds, else the water stage would carve
+    their old ground back. The places of a region built before are merged into the new `places.json`: the GWR on disk may
+    cover the new canton alone.
 - **Downloads are C#, not Python, since #515**: `MapCore/SwissDownload` talks to the swisstopo STAC
   API itself for **swissALTI3D tiles, swissTLM3D and GWR** (`AltiAsync`, `TlmAsync`, `GwrAsync`),
   with `swiss_data.py`'s own parallel jobs, byte-range fetches for big files, `.part` resume and
