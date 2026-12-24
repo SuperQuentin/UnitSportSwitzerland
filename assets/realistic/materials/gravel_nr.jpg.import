@@ -3,15 +3,17 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://3n8464ywdr6e"
-path="res://.godot/imported/gravel_nr.jpg-e4bf4a9fbf2da3478e45ac555c8a44b0.ctex"
+path.bptc="res://.godot/imported/gravel_nr.jpg-e4bf4a9fbf2da3478e45ac555c8a44b0.bptc.ctex"
+path.astc="res://.godot/imported/gravel_nr.jpg-e4bf4a9fbf2da3478e45ac555c8a44b0.astc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/realistic/materials/gravel_nr.jpg"
-dest_files=["res://.godot/imported/gravel_nr.jpg-e4bf4a9fbf2da3478e45ac555c8a44b0.ctex"]
+dest_files=["res://.godot/imported/gravel_nr.jpg-e4bf4a9fbf2da3478e45ac555c8a44b0.bptc.ctex", "res://.godot/imported/gravel_nr.jpg-e4bf4a9fbf2da3478e45ac555c8a44b0.astc.ctex"]
 
 [params]
 

@@ -3,15 +3,17 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://u4wxq4c4raxn"
-path="res://.godot/imported/slates_nr.jpg-10523bd801c6fe01b6e0f9c5e9f9b7b8.ctex"
+path.bptc="res://.godot/imported/slates_nr.jpg-10523bd801c6fe01b6e0f9c5e9f9b7b8.bptc.ctex"
+path.astc="res://.godot/imported/slates_nr.jpg-10523bd801c6fe01b6e0f9c5e9f9b7b8.astc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/realistic/materials/slates_nr.jpg"
-dest_files=["res://.godot/imported/slates_nr.jpg-10523bd801c6fe01b6e0f9c5e9f9b7b8.ctex"]
+dest_files=["res://.godot/imported/slates_nr.jpg-10523bd801c6fe01b6e0f9c5e9f9b7b8.bptc.ctex", "res://.godot/imported/slates_nr.jpg-10523bd801c6fe01b6e0f9c5e9f9b7b8.astc.ctex"]
 
 [params]
 

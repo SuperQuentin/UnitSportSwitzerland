@@ -12,7 +12,9 @@ Fixed street-level spots, shot after every street-life phase so that one look ca
   walkers off and the detail down, so it is overridden; `PLAYER=...` replaces it.
 
 It runs through the guard in turns of 6 spots (`GUARD_NEED_MB`, default 5000), **one launch per turn** that travels from
-spot to spot (the queue's `at E,N` lines, #2716, `core/commands`); `PER_SPOT=1` starts the game at each spot instead:
+spot to spot (the queue's `at E,N` lines, #2716, `core/commands`); `PER_SPOT=1` starts the game at each spot instead
+(same pictures: at most 0.07 % of the pixels differ, over three spots up to 90 km apart; 14 s more a spot on an idle machine,
+minutes when starting is slow). All 17 spots take 9 min; `SETTLE=4` (7.5 min) is enough without walkers and traffic:
 - an exit of 75 (no RAM) requeues the turn's spots; a launch that ends early keeps the spots it finished, and the one it
   stopped at goes again after a first 137 (the RAM floor);
 - spots with a night shot already are skipped, so rerunning into the same folder completes it;

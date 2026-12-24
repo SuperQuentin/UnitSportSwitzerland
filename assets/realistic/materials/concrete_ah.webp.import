@@ -3,15 +3,17 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bd3i7tej14pqd"
-path="res://.godot/imported/concrete_ah.webp-1a972d35a58361d3d06e7d43250862b8.ctex"
+path.bptc="res://.godot/imported/concrete_ah.webp-1a972d35a58361d3d06e7d43250862b8.bptc.ctex"
+path.astc="res://.godot/imported/concrete_ah.webp-1a972d35a58361d3d06e7d43250862b8.astc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/realistic/materials/concrete_ah.webp"
-dest_files=["res://.godot/imported/concrete_ah.webp-1a972d35a58361d3d06e7d43250862b8.ctex"]
+dest_files=["res://.godot/imported/concrete_ah.webp-1a972d35a58361d3d06e7d43250862b8.bptc.ctex", "res://.godot/imported/concrete_ah.webp-1a972d35a58361d3d06e7d43250862b8.astc.ctex"]
 
 [params]
 

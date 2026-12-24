@@ -3,15 +3,17 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://b8oo8b8bvlp0v"
-path="res://.godot/imported/brick_ah.webp-e8cf7b5f3de27fc3b85bbfba50a42a07.ctex"
+path.bptc="res://.godot/imported/brick_ah.webp-e8cf7b5f3de27fc3b85bbfba50a42a07.bptc.ctex"
+path.astc="res://.godot/imported/brick_ah.webp-e8cf7b5f3de27fc3b85bbfba50a42a07.astc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/realistic/materials/brick_ah.webp"
-dest_files=["res://.godot/imported/brick_ah.webp-e8cf7b5f3de27fc3b85bbfba50a42a07.ctex"]
+dest_files=["res://.godot/imported/brick_ah.webp-e8cf7b5f3de27fc3b85bbfba50a42a07.bptc.ctex", "res://.godot/imported/brick_ah.webp-e8cf7b5f3de27fc3b85bbfba50a42a07.astc.ctex"]
 
 [params]
 

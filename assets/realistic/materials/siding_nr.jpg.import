@@ -3,15 +3,17 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cgra22x5s3os"
-path="res://.godot/imported/siding_nr.jpg-19ccb3cdf714b3587379331ddbdd879c.ctex"
+path.bptc="res://.godot/imported/siding_nr.jpg-19ccb3cdf714b3587379331ddbdd879c.bptc.ctex"
+path.astc="res://.godot/imported/siding_nr.jpg-19ccb3cdf714b3587379331ddbdd879c.astc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/realistic/materials/siding_nr.jpg"
-dest_files=["res://.godot/imported/siding_nr.jpg-19ccb3cdf714b3587379331ddbdd879c.ctex"]
+dest_files=["res://.godot/imported/siding_nr.jpg-19ccb3cdf714b3587379331ddbdd879c.bptc.ctex", "res://.godot/imported/siding_nr.jpg-19ccb3cdf714b3587379331ddbdd879c.astc.ctex"]
 
 [params]
 
