@@ -93,6 +93,33 @@ public static partial class HumanMeshBuilder
             TorsoLean: 0f);
     }
 
+    /// <summary>The head travels this much of the body's bounce: a singer's neck takes some of it.</summary>
+    private const float HeadBounce = 0.75f;
+
+    /// <summary>
+    /// The whole body let down <paramref name="dip"/> m over its feet, the knees bending to it (#2597): ankles and toes stay,
+    /// bones keep their length. Nothing off the ground or down on a knee.
+    /// </summary>
+    private static Rig Bounced(in Rig rig, float dip)
+    {
+        dip *= Mathf.Clamp(1f - (Mathf.Min(rig.AnkleL.Y, rig.AnkleR.Y) - AnkleHeight - 0.02f) / 0.05f, 0f, 1f)
+            * Mathf.Clamp((Mathf.Min(rig.KneeL.Y, rig.KneeR.Y) - 0.2f) / 0.15f, 0f, 1f);
+        if (dip <= 0f) return rig;
+        var down = new Vector3(0f, -dip, 0f);
+        static Vector3 Knee(Vector3 hip, Vector3 knee, Vector3 ankle, Vector3 toe, Vector3 down) =>
+            Limb.Solve(hip + down, ankle, (knee - hip).Length(), (ankle - knee).Length(),
+                knee - (hip + ankle) * 0.5f + new Vector3(toe.X - ankle.X, 0f, toe.Z - ankle.Z).Normalized() * 0.02f);
+        return rig with
+        {
+            HeadTop = rig.HeadTop + down * HeadBounce, HeadBase = rig.HeadBase + down * HeadBounce, Neck = rig.Neck + down,
+            Chest = rig.Chest + down, Waist = rig.Waist + down, Hip = rig.Hip + down,
+            ShoulderL = rig.ShoulderL + down, ElbowL = rig.ElbowL + down, WristL = rig.WristL + down,
+            ShoulderR = rig.ShoulderR + down, ElbowR = rig.ElbowR + down, WristR = rig.WristR + down,
+            HipL = rig.HipL + down, KneeL = Knee(rig.HipL, rig.KneeL, rig.AnkleL, rig.ToeL, down),
+            HipR = rig.HipR + down, KneeR = Knee(rig.HipR, rig.KneeR, rig.AnkleR, rig.ToeR, down),
+        };
+    }
+
     private static float HipOver(Vector3 ankle, float x)
     {
         float dx = ankle.X - x, r = LegReach * 0.995f;

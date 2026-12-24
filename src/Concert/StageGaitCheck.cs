@@ -61,6 +61,18 @@ public static class StageGaitCheck
                 };
                 ok &= Measure($"{c.Name} at {bpm:F0} bpm", walk, bpm);
             }
+        // the same walks with the bounce at its full height (#2597): the feet and bones held to the same limits
+        foreach (float bpm in new[] { 128f, 150f, 174f, 190f })
+            foreach (var c in cases)
+            {
+                double stepBeats = StageSong.StepBeatsOf(bpm);
+                var walk = new Walk
+                {
+                    Dx = c.Dx, Dz = c.Dz, Yaw = c.Yaw, TurnTo = c.Turn, StepBeats = stepBeats, Rate = (float)(bpm / 60.0 / stepBeats),
+                    StepLength = c.Step,
+                };
+                ok &= Measure($"{c.Name} at {bpm:F0} bpm bouncing", walk, bpm, StageBounce.MaxHeight);
+            }
         Cost();
         GD.Print(ok ? "[stagegait] RESULT: ok" : "[stagegait] RESULT: FAILED");
         return ok ? 0 : 1;
@@ -89,17 +101,22 @@ public static class StageGaitCheck
         figure.Free();
     }
 
-    private static bool Measure(string name, Walk walk, float bpm)
+    private static bool Measure(string name, Walk walk, float bpm, float bounce = 0f)
     {
         float drift = 0f, stretch = 0f, apart = 9f;
         // per foot (0 rig L, 1 rig R) and sole point (0 heel, 1 ball): where it touched down, or null while off the ground
         var held = new Vector2?[2, 2];
+        float dipped = 0f;
         double dt = bpm / 60.0 / 240.0, end = (walk.Steps + 3) * walk.StepBeats;
         for (double beat = -2 * walk.StepBeats; beat < end; beat += dt)
         {
             var body = walk.At(beat);
             var step = HumanMeshBuilder.StageStep.From(StageFeet.At(walk, beat, walk.StepBeats), body);
-            var legs = HumanMeshBuilder.StageLegs(step);
+            // no move (weight 0), only the bounce
+            DanceParams? dance = bounce > 0f
+                ? new DanceParams(Audio.Cd.MusicStyle.Pop, 0, 0f, 0f, 0, 0f, Bounce: bounce * StageBounce.Dip(beat)) : null;
+            var legs = HumanMeshBuilder.StageLegs(step, dance);
+            if (bounce > 0f) dipped = Math.Max(dipped, HumanMeshBuilder.StageLegs(step).HipL.Y - legs.HipL.Y);
             float sin = MathF.Sin(body.Yaw), cos = MathF.Cos(body.Yaw);
             // author space back to the stage: rig -X is the figure's right
             Vector2 World(Vector3 p) => new(body.X - p.X * cos + p.Z * sin, body.Z + p.X * sin + p.Z * cos);
@@ -120,9 +137,9 @@ public static class StageGaitCheck
             // across the body, the figure's right foot (rig L, -X) stays right of the left one
             apart = Math.Min(apart, legs.AnkleR.X - legs.AnkleL.X);
         }
-        bool ok = drift < 0.03f && stretch < 0.012f && apart > 0.05f;
+        bool ok = drift < 0.03f && stretch < 0.012f && apart > 0.05f && (bounce <= 0f || dipped > bounce * 0.9f);
         GD.Print(string.Create(CultureInfo.InvariantCulture,
-            $"[stagegait] {(ok ? "ok  " : "FAIL")} {name}: slip {drift * 100f:F1} cm, bone stretch {stretch * 100f:F1} cm, feet apart {apart * 100f:F0} cm"));
+            $"[stagegait] {(ok ? "ok  " : "FAIL")} {name}: slip {drift * 100f:F1} cm, bone stretch {stretch * 100f:F1} cm, feet apart {apart * 100f:F0} cm, hips down {dipped * 100f:F1} cm"));
         return ok;
     }
 }

@@ -98,7 +98,7 @@ public partial class ConcertPerformers
         var at = new double[drops.Length];
         for (int i = 0; i < drops.Length; i++) at[i] = Math.Round((drops[i] - first) / per);
         var song = new StageSong(cd.Bpm, kinds, sung, at, _plan.Event.Genre == Genre.Ballad, cd.Style == MusicStyle.HipHop,
-            SeedOf(Singer) ^ (uint)cd.Id * 2654435761u);
+            SeedOf(Singer) ^ (uint)cd.Id * 2654435761u, cd.Hard ? HardDance.Tempo(cd) : cd.Bpm);
         return _songs[key] = new ShowBlocking(_floor!, song);
     }
 
@@ -176,6 +176,18 @@ public partial class ConcertPerformers
         };
         _lift = now == source ? height : Mathf.MoveToward(_lift, height, dt * 1.5f);
         _air = air;
+        // the bounce off the shared plan; held to a body's speed, so a seek or a new song never snaps it
+        float dip = 0f;
+        if (Singing && dancing && !air)
+        {
+            if (source is ShowBlocking song) dip = song.BounceAt(beat) * song.DipAt(beat);
+            else if (source is DeskBlocking desk)
+            {
+                var plan = desk.PlanAt(beat, out double local);
+                dip = plan.BounceAt(local) * plan.DipAt(local);
+            }
+        }
+        _dip = Mathf.MoveToward(_dip, dip, dt * 0.6f);
         var lead = _people[Singer].Node;
         lead.Position = _plan.StagePoint(_shown.X, _plan.Event.DeckHeight + _lift, _shown.Z);
         var face = _plan.StagePoint(Mathf.Sin(_shown.Yaw), 0f, Mathf.Cos(_shown.Yaw)) - _plan.StagePoint(0f, 0f, 0f);
@@ -185,7 +197,7 @@ public partial class ConcertPerformers
     }
 
     private double _beat;
-    private float _bpm;
+    private float _bpm, _dip;
     private bool _air;
 
     /// <summary>The lead's legs at this beat: the planted feet, stepping as long as there is walking just before or after.</summary>
@@ -258,7 +270,7 @@ public partial class ConcertPerformers
             prev = before == StageMove.Dance ? _songMove : HumanMeshBuilder.StageMoveIndex(before);
             blend = Math.Max(0f, _shown.MoveBeats);
         }
-        return dance with { Mic = 1f, MicLow = _micLow, MicAt = _micAim, PrevMove = prev, MoveBlend = blend };
+        return dance with { Bounce = _dip, Mic = 1f, MicLow = _micLow, MicAt = _micAim, PrevMove = prev, MoveBlend = blend };
     }
 
     /// <summary>The microphone node in the lead's fist, placed from the hand's grip frame at this pose.</summary>

@@ -131,9 +131,52 @@ public sealed record StageFloor(float Width, float Depth, bool Round, float Catw
     }
 }
 
-/// <summary>A song as the blocking reads it: its bars (4 beats each, beat 0 the first downbeat), their sections and how much each is sung.</summary>
-public sealed record StageSong(float Bpm, ShowSection[] Bars, float[] Sung, double[] Drops, bool Ballad, bool HipHop, uint Seed)
+/// <summary>
+/// The lead's bounce on the beat (#2597): knees give and the body dips on every beat of a fast song, low on the beat and rising
+/// between. A pure function of the tempo and the plan, so every peer draws the same one.
+/// </summary>
+public static class StageBounce
 {
+    /// <summary>No bounce at this tempo and below, all of it from <see cref="FullBpm"/>.</summary>
+    public const float NoneBpm = 100f, FullBpm = 155f;
+    /// <summary>The most the body travels, top to bottom, m.</summary>
+    public const float MaxHeight = 0.05f;
+    /// <summary>The most it accelerates, m/s^2 (a jog in place): very fast songs get a lower bounce, not a harder one.</summary>
+    public const float MaxAccel = 7f;
+
+    /// <summary>Top to bottom of the bounce at <paramref name="bpm"/> with the music pushing, m.</summary>
+    public static float Height(float bpm)
+    {
+        if (bpm <= NoneBpm) return 0f;
+        float x = Math.Min(1f, (bpm - NoneBpm) / (FullBpm - NoneBpm));
+        float w = MathF.Tau * bpm / 60f;
+        // a sinusoid of this height accelerates height / 2 * w^2 at its ends
+        return Math.Min(x * x * (3f - 2f * x) * MaxHeight, 2f * MaxAccel / (w * w));
+    }
+
+    /// <summary>How far down the body is, 0..1, at <paramref name="beat"/>: all the way on the beat, up half way to the next.</summary>
+    public static float Dip(double beat) => 0.5f + 0.5f * MathF.Cos(MathF.Tau * (float)(beat - Math.Floor(beat)));
+
+    /// <summary>How hard the music pushes, 0..1: the chorus and the drop all of it, a verse some, a break or an intro hardly any.</summary>
+    public static float Push(ShowSection section, bool ballad) =>
+        (section switch { ShowSection.Calm => 0.15f, ShowSection.Groove => 0.4f, _ => 1f }) * (ballad ? 0.2f : 1f);
+
+    /// <summary>What is left of it in a move: none off the ground, down on a knee or the heels, or bowing.</summary>
+    public static float Allows(StageMove move) => move switch
+    {
+        StageMove.JumpOnDrop or StageMove.StarJump or StageMove.SpinJump or StageMove.Pogo or StageMove.KneeSlide
+            or StageMove.KneelBallad or StageMove.CrouchToCrowd or StageMove.Bow => 0f,
+        StageMove.LeanToCrowd => 0.5f,
+        _ => 1f,
+    };
+}
+
+/// <summary>A song as the blocking reads it: its bars (4 beats each, beat 0 the first downbeat), their sections and how much each is sung.</summary>
+public sealed record StageSong(float Bpm, ShowSection[] Bars, float[] Sung, double[] Drops, bool Ballad, bool HipHop, uint Seed, float Felt = 0f)
+{
+    /// <summary>The tempo a listener hears: twice <see cref="Bpm"/> where the grid took every other kick.</summary>
+    public float FeltBpm => Felt > 0f ? Felt : Bpm;
+
     /// <summary>Beats to a step: a step on every beat, every other beat when fast, two a beat when slow, so 1.3 to 2.65 steps a second.</summary>
     public static double StepBeatsOf(float bpm) => bpm / 60f > 2.65f ? 2.0 : bpm / 60f < 1.3f ? 0.5 : 1.0;
 }
@@ -217,6 +260,33 @@ public sealed class ShowBlocking : IStageBlocking
         double stride = beat / StepBeats * 0.5;
         return new StageState(x, z, vx, vz, yaw, (float)(stride - Math.Floor(stride)), _rate, move, since, lens);
     }
+
+    /// <summary>
+    /// The bounce at <paramref name="beat"/>, m (top to bottom is the tempo's <see cref="StageBounce.Height"/>): the section eased
+    /// across two beats at its edges, the move over its first beat, less while playing to a lens so the face stays framed.
+    /// </summary>
+    public float BounceAt(double beat)
+    {
+        float height = StageBounce.Height(_song.FeltBpm);
+        if (height <= 0f || _song.Bars.Length == 0) return 0f;
+        int edge = (int)Math.Floor((beat + 1.0) / 4.0);
+        float push = PushOf(edge - 1) + (PushOf(edge) - PushOf(edge - 1)) * Smooth((float)((beat - edge * 4.0 + 1.0) / 2.0));
+        var now = At(beat);
+        float move = StageBounce.Allows(now.Move);
+        if (now.MoveBeats < 1f)
+        {
+            float was = StageBounce.Allows(At(beat - now.MoveBeats - 0.05).Move);
+            move = was + (move - was) * Smooth(now.MoveBeats);
+        }
+        // nothing left for the bow and what follows it
+        float ending = 1f - Smooth((float)(beat - (Beats - 9.0)));
+        return height * push * move * ending * (1f - 0.7f * now.ToCamera);
+    }
+
+    private float PushOf(int bar) => StageBounce.Push(_song.Bars[Math.Clamp(bar, 0, _song.Bars.Length - 1)], _song.Ballad);
+
+    /// <summary>The bounce's own phase at <paramref name="beat"/> of the grid, 0..1 the way down.</summary>
+    public float DipAt(double beat) => StageBounce.Dip(beat * _song.FeltBpm / _song.Bpm);
 
     /// <summary>The body's height against the main deck, m: down on the catwalk, an arc through the jump off and back up.</summary>
     public float HeightAt(double beat, out bool air)
@@ -527,6 +597,8 @@ public sealed class ShowBlocking : IStageBlocking
                         break;
                     case ShowSection.Peak:
                         pool.AddRange(new[] { StageMove.Pogo, StageMove.StarJump, StageMove.SpinJump, StageMove.OverheadClap, StageMove.KneeSlide, StageMove.SpinTurn });
+                        // a fast song's drop bounces more often
+                        if (_song.FeltBpm >= 140f && !_song.Ballad) pool.AddRange(new[] { StageMove.Pogo, StageMove.Pogo });
                         break;
                     default:
                         pool.AddRange(new[] { StageMove.StepTouch, StageMove.Grapevine, StageMove.HeadNodGroove, StageMove.Dance, StageMove.LookToBand });
@@ -538,7 +610,7 @@ public sealed class ShowBlocking : IStageBlocking
                 if (front && kind != ShowSection.Calm && !sung) pool.Add(StageMove.MicToCrowd);
             }
             // never the same twice running when there is a choice
-            if (pool.Count > 1) pool.Remove(last);
+            if (pool.Count > 1) pool.RemoveAll(m => m == last);
             var move = pool[rng.Next(pool.Count)];
             last = move;
             _cues.Add(new Cue(t, t1, move));

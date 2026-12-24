@@ -215,10 +215,15 @@ public enum Headwear
 /// whatever the move does with it, up at the mouth; <paramref name="MicLow"/> (0..1) lowers it a little to the
 /// chest between sung phrases, and the free hand gestures. 0 leaves the move's own arms.
 /// </para>
+///
+/// <para>
+/// The bounce on the beat (#2597): <paramref name="Bounce"/> is how far down the body is now, m, the feet where they
+/// are and the knees giving. It applies at any <paramref name="Weight"/>.
+/// </para>
 /// </summary>
 public readonly record struct DanceParams(Audio.Cd.MusicStyle Style, int Move, float BeatPhase, float BarPhase, int Bar, float Weight,
     int PrevMove = -1, float MoveBlend = 1f, float Level = 0.8f, float Kick = 0f, int Section = 1, float Bpm = 0f,
-    float Rise = 0f, float Hold = 0f, float Mic = 0f, float MicLow = 0f, Vector3 MicAt = default);
+    float Rise = 0f, float Hold = 0f, float Mic = 0f, float MicLow = 0f, Vector3 MicAt = default, float Bounce = 0f);
 
 /// <summary>
 /// A low-poly human, built from tubes and boxes at roughly 1.78 m.
@@ -1842,6 +1847,8 @@ public static partial class HumanMeshBuilder
         var rig = step is { } s ? StageGaitRig(s) : GaitRig(speed, phase);
         if (dance is { } d && d.Weight > 0.001f)
             rig = ApplyDance(rig, d, step?.Moving ?? Mathf.Clamp(Mathf.Max(0f, speed) / 0.6f, 0f, 1f));
+        // a singer's bounce on the beat (#2597), under whatever the walk and the move do
+        if (dance is { Bounce: > 0f } b) rig = Bounced(rig, b.Bounce);
         return rig;
     }
 

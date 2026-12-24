@@ -243,4 +243,68 @@ public class StageBlockingTests
             }
         }
     }
+
+    [Fact]
+    public void TheBounceGrowsWithTheTempoAndStaysHumanWhenVeryFast()
+    {
+        Assert.Equal(0f, StageBounce.Height(60f));
+        Assert.Equal(0f, StageBounce.Height(100f));
+        float last = 0f, top = 0f;
+        bool falling = false;
+        for (float bpm = 100f; bpm <= 220f; bpm += 0.5f)
+        {
+            float h = StageBounce.Height(bpm), w = MathF.Tau * bpm / 60f;
+            Assert.InRange(h, 0f, StageBounce.MaxHeight);
+            Assert.True(h / 2f * w * w <= StageBounce.MaxAccel + 0.01f, $"{h / 2f * w * w:F1} m/s^2 at {bpm}");
+            Assert.True(MathF.Abs(h - last) < 0.001f, $"a step at {bpm}: {last} to {h}");
+            if (h < last - 1e-6f) falling = true;
+            else if (h > last + 1e-6f) Assert.False(falling, $"up again at {bpm}");
+            top = MathF.Max(top, h);
+            last = h;
+        }
+        Assert.Equal(StageBounce.MaxHeight, top, 3);
+        Assert.InRange(StageBounce.Height(150f), 0.045f, 0.05f);
+        Assert.InRange(StageBounce.Height(174f), 0.04f, 0.05f);
+        Assert.InRange(StageBounce.Height(190f), 0.03f, 0.04f);
+    }
+
+    [Fact]
+    public void TheBounceIsLowOnTheBeatAndSmallInAVerse()
+    {
+        Assert.Equal(1f, StageBounce.Dip(12.0), 4);
+        Assert.Equal(0f, StageBounce.Dip(12.5), 4);
+        Assert.Equal(1f, StageBounce.Dip(-3.0), 4);
+        Assert.True(StageBounce.Push(ShowSection.Calm, false) < StageBounce.Push(ShowSection.Groove, false));
+        Assert.True(StageBounce.Push(ShowSection.Groove, false) < StageBounce.Push(ShowSection.Chorus, false));
+        Assert.True(StageBounce.Push(ShowSection.Chorus, true) < StageBounce.Push(ShowSection.Groove, false));
+
+        var floor = End(26f, 16f);
+        double Mean(ShowSection kind, float bpm, float felt = 0f)
+        {
+            var kinds = Enumerable.Repeat(kind, 64).ToArray();
+            var plan = new ShowBlocking(floor, new StageSong(bpm, kinds, new float[64], Array.Empty<double>(), false, false, 9u, felt));
+            return Enumerable.Range(0, 1000).Average(i => plan.BounceAt(i * 0.25));
+        }
+        Assert.True(Mean(ShowSection.Groove, 160f) < 0.6 * Mean(ShowSection.Chorus, 160f));
+        Assert.Equal(0.0, Mean(ShowSection.Chorus, 90f));
+        // a grid at half the heard tempo bounces for the heard one, on every kick
+        Assert.True(Mean(ShowSection.Chorus, 85f, 170f) > 0.02);
+        var half = new ShowBlocking(floor, new StageSong(85f, new[] { ShowSection.Chorus }, new float[1], Array.Empty<double>(), false, false, 1u, 170f));
+        Assert.Equal(1f, half.DipAt(0.5), 4);
+    }
+
+    [Fact]
+    public void TheBounceEasesAcrossSectionsAndMoves()
+    {
+        foreach (var (_, plan, bpm) in Plans())
+        {
+            float last = plan.BounceAt(0.0);
+            for (double beat = 0.0; beat < plan.Beats; beat += 0.05)
+            {
+                float h = plan.BounceAt(beat);
+                Assert.True(MathF.Abs(h - last) < 0.006f, $"{last:F3} to {h:F3} at {beat:F2}, {bpm} bpm");
+                last = h;
+            }
+        }
+    }
 }
