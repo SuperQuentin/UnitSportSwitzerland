@@ -42,7 +42,11 @@ no GI or screen-space effects. Realistic+ (phase 4) borrows all of it.
   - **Sky in the light map** is less blue and a little stronger than the sky drawn (`lights`): it stands in for light thrown back by walls and ground.
   - **Clouds** follow `/weather`: none, fair-weather cumulus and cirrus, to a full deck that takes the sun away (`SkyModel.SunShare`).
     `real_sky_low` (Realistic−, or Clouds on Low) marches 6 steps in one pass, `real_sky` 22 at half size.
-  - **The sun's disc** is the sky's, behind its clouds (`SunDisc` keeps only the shafts). Below -0.8° the light is the moon's as before.
+  - **The sun's disc and its glare** are the sky's, behind its clouds (`SunDisc` keeps only the shafts). Below -0.8° the light is the moon's as before.
+  - **Night:** the afterglow ends with the sun about 12° down. The floor under it comes from `DayNight.Midnight`, never the hour's own palette:
+    the sunset palette's pink, raised to a night floor, turned the whole dusk near-white. Sky and ground must fall together.
+  - **Closed deck** (`StyleKit.SkyClosed`: cover over 0.8, camera under 2.5 km): stars, moon and planets are not drawn.
   - **Haze:** depth fog in the colour 20 km of level air add; a third of it the sky's own behind the ridge. `CameraGlobal` thins it by altitude.
+    Strength: `HazePerMetre`, 0.000022 on the ground.
 - **Not yet:** car and avatar models (no realistic CC0 source; the avatar `Skeleton3D` adapter
   is its own issue), a species set beyond one conifer and one broadleaf.
