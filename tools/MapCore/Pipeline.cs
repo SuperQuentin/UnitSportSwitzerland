@@ -167,6 +167,26 @@ public static partial class Planner
     private static string NationwideBuildingsZip(Paths p) => Path.Combine(p.BuildingsDir, "swissbuildings3d_3_0_2026_2056_5728.gdb.zip");
 
     /// <summary>
+    /// The network stage's time in one frame, a rough one. Junction planning is nearly all of it, and a town has far more to plan
+    /// than its area says (<see cref="CountryData.BuiltDensity"/>, held at 4: nothing denser was measured). Measured: the
+    /// server region's 825 tiles in 86 min on a free machine (#1508), Geneva's 25 in 59-79 min and 2 of its tiles in 22 min
+    /// (#2680) on busy ones; the rate lies between the two. The leaves round the selection are planned too, which counts for
+    /// a small one.
+    /// </summary>
+    public static double NetworkSeconds(CountryData country, IEnumerable<TileId> tiles)
+    {
+        int count = 0;
+        double seconds = 0;
+        foreach (var t in tiles)
+        {
+            double built = Math.Min(country.BuiltDensity(t), 4);
+            seconds += 3 + 9 * built * built;
+            count++;
+        }
+        return count == 0 ? 0 : 30 + seconds * (1 + 1.5 / Math.Sqrt(count));
+    }
+
+    /// <summary>
     /// The cube region's steps (#1507, G2 B3 row 8): every cube stage over the selection's LV95 box, in their order, each a
     /// <c>TerrainPreprocessor</c> switch (docs/notes/tools/cube-region-files.md), from the sources and the region's own leaves:
     /// nothing of the LV95 build is read (#1711, G2 D1), so with <see cref="Layers.CubeOnly"/> it is not built at all. The
@@ -244,7 +264,7 @@ public static partial class Planner
         var gc = GC.GetGCMemoryInfo();
         long free = gc.TotalAvailableMemoryBytes - gc.MemoryLoadBytes;
         int frames = (int)Math.Clamp((free - (6L << 30)) / (5L << 30), 1, 4);
-        Add("Cube buildings", "swissBUILDINGS3D with the GWR on the leaves", 20 + tiles * 0.2, !wantBuildings ? "buildings layer off" : null,
+        Add("Cube buildings", "swissBUILDINGS3D with the GWR on the leaves", 120 + tiles * 0.2, !wantBuildings ? "buildings layer off" : null,
             () => ["--cube-buildings", "--cube-out", region, .. buildingSources(), "--cube-box", Box()]);
         // the network's source files over the region's own extent (#1711): the OSM overlay and nodes (OSM layer), the tram stops
         bool osm = c.Layers.HasFlag(Layers.Osm) && c.Layers.HasFlag(Layers.Roads);
@@ -273,7 +293,7 @@ public static partial class Planner
                 if (placesBefore == null || ReadPlaces(region) is not { } now || now.Merge(placesBefore) == 0) return;
                 File.WriteAllText(Path.Combine(region, PlaceIndex.FileName), now.ToJson());
             });
-        Add("Cube road network", $"RoadGen's network stage on the work frames, {frames} at a time", 30 + tiles * 15.0 / frames, null,
+        Add("Cube road network", $"RoadGen's network stage on the work frames, {frames} at a time", NetworkSeconds(c.Country, work.Tiles) / frames, null,
             () => ["--cube-network", "--cube-out", region, "--cube-box", Box(), "--frames-parallel", frames.ToString(System.Globalization.CultureInfo.InvariantCulture)],
             needsTlm: true);
         Add("Cube land cover", "the cover classes at every leaf vertex", 10 + tiles * 0.03, null,
@@ -293,7 +313,7 @@ public static partial class Planner
             });
         Add("Cube ski slopes", "the slopes at every leaf vertex (OSM, ODbL)", 20 + tiles * 0.01, !wantPistes ? "pistes layer off" : null,
             () => p.OsmPbf is { } pbf ? ["--cube-pistes", "--cube-out", region, "--osm-pbf", pbf, "--cube-box", Box()] : null);
-        Add("Cube region files", "POIs, landings, airports, lifts from the sources on the leaves, in latitude, longitude and ellipsoidal height", 20 + regionTiles * 0.05, null,
+        Add("Cube region files", "POIs, landings, airports, lifts from the sources on the leaves, in latitude, longitude and ellipsoidal height", 240 + regionTiles * 0.05, null,
             () =>
             {
                 var a = new List<string> { "--cube-region-files", "--cube-out", region };

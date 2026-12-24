@@ -89,6 +89,18 @@ public sealed class PlannerTests : IDisposable
     }
 
     [Fact]
+    public void ATownIsEstimatedSlowerThanTheAlps()
+    {
+        TileId[] geneva = [new(2499, 1117), new(2500, 1117)], alps = [new(2645, 1142), new(2646, 1142)];
+        Assert.InRange(Country.BuiltDensity(geneva[0]), 2, 5);
+        Assert.InRange(Country.BuiltDensity(alps[0]), 0, 0.2);
+        // two tiles of Geneva took 22 minutes on a busy machine, all of it but seconds in the junctions
+        Assert.InRange(Planner.NetworkSeconds(Country, geneva), 300, 1500);
+        Assert.InRange(Planner.NetworkSeconds(Country, alps), 30, 60);
+        Assert.Equal(0, Planner.NetworkSeconds(Country, []));
+    }
+
+    [Fact]
     public void AStateSavedBeforeTheEarthWorldBuildsLeavesOnResume()
     {
         Directory.CreateDirectory(_paths.Temp);
