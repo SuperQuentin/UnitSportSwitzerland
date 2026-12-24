@@ -40,6 +40,9 @@ public enum WindowMode
     Fullscreen = 2,
 }
 
+/// <summary>How much of a costly effect is drawn (#2731).</summary>
+public enum EffectLevel { Off, Low, High }
+
 /// <summary>How the main view smooths its 3D edges (#768): none, FXAA, or MSAA with 2, 4 or 8 samples.</summary>
 public enum AntiAliasing
 {
@@ -119,6 +122,19 @@ public sealed class GameSettings
 
     /// <summary>Light shafts from the sun past ridges, trees and buildings (#1479, World/SunDisc): a screen pass, off by default on phones and standalone headsets.</summary>
     public bool SunRays { get; set; } = !Platform.IsMobile;
+
+    /// <summary>Realistic+'s costly light (#2731), each on its own; the other styles have none of them (<c>Styles/StyleKit.Realistic</c>).</summary>
+    public EffectLevel RealShadows { get; set; } = EffectLevel.High;
+    /// <summary>Contact shadows (SSAO), and on High light bounced between near surfaces (SSIL).</summary>
+    public EffectLevel RealAmbient { get; set; } = EffectLevel.High;
+    /// <summary>Light bounced through the whole scene (SDFGI): off, at half size, in full.</summary>
+    public EffectLevel RealBounce { get; set; } = EffectLevel.Off;
+    /// <summary>Clouds: off, thin steps, full steps.</summary>
+    public EffectLevel RealClouds { get; set; } = EffectLevel.High;
+    /// <summary>Reflections of what is on screen, in water and glass (SSR).</summary>
+    public bool RealReflections { get; set; } = true;
+    /// <summary>Light caught in the near air (volumetric fog).</summary>
+    public bool RealAirLight { get; set; } = true;
 
     /// <summary>
     /// The menus' look (#1135, <see cref="Ui.Skins.MenuSkin"/>): "auto" (the day skin by day, the night skin by night)

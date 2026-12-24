@@ -274,6 +274,10 @@ world_real_axes={
 "type": "vec4",
 "value": Vector4(1, 0, 0, 1)
 }
+world_sky_sun={
+"type": "vec3",
+"value": Vector3(0, 1, 0)
+}
 world_true_sun={
 "type": "vec3",
 "value": Vector3(0, 1, 0)
