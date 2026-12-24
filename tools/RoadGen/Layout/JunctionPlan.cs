@@ -182,9 +182,10 @@ public sealed class JunctionPlan
         // (#2625) a merged core is lit where any member is, its signal at the members' middle: lights whose own core is laid well
         // stay their own junction, on their node, and do not take in the street beside them. An unlit neighbour whose core fails
         // falls back alone (#2655), unless it has more arms than the lights: then it is the crossing itself, unlit because its
-        // stop-line signals stand beyond reach of its centre, and the lights' node is a lesser one of the same junction London's lights at Talbot St and York St were merged with three driveways up Talbot into one
-        // 8-arm core, the signal on the north mouth (both cores passed); the lights on Dundas St at 42.982546,-81.244080 with a T
-        // 26 m west into a 6-arm core, the signal 13 m off its node and the west crosswalk 9 m out (the T's core failed)
+        // stop-line signals stand beyond reach of its centre, and the lights' node is a lesser one of the same junction.
+        // London's lights at Talbot St and York St were merged with three driveways up Talbot into one 8-arm core, the signal on
+        // the north mouth (both cores passed); the lights on Dundas St at 42.982546,-81.244080 with a T 26 m west into a 6-arm
+        // core, the signal 13 m off its node and the west crosswalk 9 m out (the T's core failed)
         foreach (var p in plans.Where(p => p.CoresOverlap))
             foreach (var a in p.Arms.Where(a => a.Internal && p.Core!.ArmsAtReach.Contains(a.Arm)))
                 if (a.FarArm is { } f && planOf.TryGetValue(f, out var q) && q != p)
