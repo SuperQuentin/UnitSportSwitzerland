@@ -20,7 +20,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.dont_write_bytecode = True
 from claude_hook import launch  # noqa: E402
-from gaming_guard import DEFAULTS, Policy, Proc, is_build, split_cap  # noqa: E402
+from gaming_guard import DEFAULTS, Policy, Proc, is_batch, is_build, split_cap  # noqa: E402
 
 fails = 0
 BASH = next((b for b in (r"C:\Program Files\Git\bin\bash.exe", shutil.which("bash")) if b and os.path.exists(b)), "bash")
@@ -88,6 +88,12 @@ def builds():
     for name, cmd in (("dotnet.exe", ["dotnet", "test"]), ("dotnet.exe", ["dotnet", "RoadGen.dll", "build"]), ("dotnet.exe", ["dotnet"]),
                       ("python.exe", ["python", "csc.dll"]), ("dotnet.exe", [])):
         check(f"no build: {name} {' '.join(cmd[1:])}", not is_build(name, cmd))
+    for name, cmd, kind, batch in (("roadgen.exe", ["RoadGen.exe", "--rewrite"], "tool", True), ("python.exe", ["python", "a.py"], "tool", True),
+                                   ("godot.exe", ["godot", "--headless", "--import"], "godot", True),
+                                   ("godot.exe", ["godot", "--headless", "--", "--server"], "godot", False), ("godot.exe", ["godot"], "godot", False),
+                                   ("godot.exe", ["godot", "-e"], "editor", False), ("testhost.exe", ["testhost.exe"], "tool", False),
+                                   ("dotnet.exe", ["dotnet", "test"], "tool", False), ("firefox.exe", ["firefox"], None, False)):
+        check(f"batch work {batch}: {' '.join(cmd)}", is_batch(name, cmd, kind) == batch)
 
 
 def hook_reads():
@@ -232,9 +238,9 @@ def live():
         build = box.start(box.dotnet, 20, "wt1", extra=("csc.dll",))
         check("no game: a build goes behind the person's programs", until(lambda: build.nice() == psutil.BELOW_NORMAL_PRIORITY_CLASS), build.nice())
         time.sleep(3)
-        check("no game: other tools keep their priority", tool.nice() == psutil.Process().nice(), tool.nice())
+        check("no game: a map tool is level with the build", until(lambda: tool.nice() == psutil.BELOW_NORMAL_PRIORITY_CLASS), tool.nice())
+        check("no game: a Godot keeps its priority", a.nice() == psutil.Process().nice(), a.nice())
         check("no game: everything runs", a.is_running() and b.is_running() and tool.is_running())
-        normal = a.nice()
         check("hook: no game, nothing refused", not box.hook("wt2", "$GODOT --path ."))
 
         game = box.start(box.game_exe, 200, extra=())
@@ -291,7 +297,7 @@ def live():
         with open(os.path.join(box.home, "stops"), "w", encoding="utf-8") as f:
             f.write(json.dumps({"t": time.time(), "session": "1:1", "name": "g", "root": os.path.join(box.dir, "wt1"), "why": "w"}))
         check("hook: another session's stopped run is not told", not box.after("wt1", "s3"))
-        check("game over: its priority is back", tool.nice() == normal, tool.nice())
+        check("game over: the tool is back behind, no further", tool.nice() == psutil.BELOW_NORMAL_PRIORITY_CLASS, tool.nice())
         check("game over: the build is back behind, no further", build.nice() == psutil.BELOW_NORMAL_PRIORITY_CLASS, build.nice())
         c = box.start(box.godot, 50, "wt2")
         time.sleep(2)

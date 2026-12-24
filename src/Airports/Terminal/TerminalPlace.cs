@@ -32,6 +32,9 @@ public sealed class TerminalPlace
         return new Transform3D(new Basis(new Vector3(x.X, 0, x.Y), Vector3.Up, new Vector3(z.X, 0, z.Y)), new Vector3(o.X, 0, o.Y));
     }
 
+    /// <summary>How its ground meets its walls once it is planned: what <see cref="TerminalGround"/> lays round it.</summary>
+    public (TerminalApron Apron, Turn Frame)? Laid { get; set; }
+
     /// <summary>A point of the airport's plan in the terminal's.</summary>
     public Vector2 In(SitePoint p) => In(Frame, Site, p);
 
@@ -68,7 +71,9 @@ public sealed class TerminalPlace
         foreach (var t in known)
         {
             var middle = Middle(t.Outline.Outer);
-            var geo = site.ToGeo(middle, t.Base);
+            var kerb = kerbs[t.Id].OrderBy(k => k.Layer).ThenByDescending(k => k.Line.Count).FirstOrDefault();
+            var levels = TerminalLevelling.Of(site, t, kerb, mains.Contains(t));
+            var geo = site.ToGeo(middle, levels.Floor);
             var frame = new EnuFrame(new Geodetic(geo.Lat, geo.Lon, geo.H));
             Vector2 P(SitePoint p) => In(frame, site, p);
             var outline = t.Outline.Outer.Select(P).ToList();
@@ -87,13 +92,15 @@ public sealed class TerminalPlace
                     : bridge.Line.Count > 1 ? bridge.Root : s.At + SitePoint.Dir(s.Heading - 90) * BridgeSide;
                 served.Add(new TerminalStand(s.Id, P(door), Seats(s.Size), contact, gate is { Ref.Length: > 0 } ? gate.Ref : s.Ref.Length > 0 ? s.Ref : null));
             }
-            var kerb = kerbs[t.Id].OrderBy(k => k.Layer).ThenByDescending(k => k.Line.Count).FirstOrDefault();
             var station = site.Landside.Stops.Where(s => s.Kind is LandsideStopKind.Station or LandsideStopKind.StationEntrance)
                 .OrderBy(s => s.At.DistanceTo(middle)).FirstOrDefault(s => s.At.DistanceTo(middle) < 400);
             var input = new TerminalInput
             {
                 Key = $"{site.Code}-{t.Id}", Role = main ? TerminalRole.Main : TerminalRole.Satellite, Outline = outline, Holes = holes,
-                BaseY = 0, RoofY = (float)Math.Clamp(t.Height, 5, 45), Levels = t.IsInferred(nameof(SiteTerminal.Levels)) ? null : t.Levels,
+                BaseY = 0, RoofY = levels.Roof, Uphill = levels.Uphill, Storey = levels.Storey,
+                Rim = t.Round.Zip(SiteLevels.Points(t.Outline.Outer)).Select(r => new TerminalRim(P(r.Second.Wall), (float)Math.Round(r.First - levels.Floor, 2))).ToList(),
+                Beside = known.Where(o => o != t && Near(o.Outline.Outer, t.Outline.Outer)).Select(o => new Region(o.Outline.Outer.Select(P).ToList())).ToList(),
+                 Levels = t.IsInferred(nameof(SiteTerminal.Levels)) ? null : t.Levels,
                 Stands = served, Kerb = kerb == null ? null : P(Along(kerb.Line)), Station = station == null ? null : P(station.At),
                 Country = Country(site.Code), Pois = t.Pois.Select(p => Poi(p, P(p.At))).OfType<TerminalPoi>().ToList(),
             };
@@ -127,6 +134,13 @@ public sealed class TerminalPlace
             _ => p.Tag.StartsWith("shop=", StringComparison.Ordinal) ? ZoneKind.Shop : null,
         };
         return kind is { } k ? new TerminalPoi(k, at, p.Name.Length > 0 ? p.Name : null, p.Levels.Count > 0 ? (float)p.Levels[0] : null) : null;
+    }
+
+    /// <summary>Whether two rings' boxes are a few metres apart at most.</summary>
+    private static bool Near(List<SitePoint> a, List<SitePoint> b)
+    {
+        const double by = TerminalApron.Flat + TerminalApron.Flange;
+        return a.Min(p => p.X) < b.Max(p => p.X) + by && b.Min(p => p.X) < a.Max(p => p.X) + by && a.Min(p => p.Y) < b.Max(p => p.Y) + by && b.Min(p => p.Y) < a.Max(p => p.Y) + by;
     }
 
     /// <summary>The middle of a ring's box: the plan's origin only has to be near.</summary>

@@ -208,7 +208,7 @@ public partial class AirportTerminals : Node3D, IOriginContainer, IOriginShiftAw
             if (stands) Leave(p.Key);
             if (plan.Result is not { } made) { TerminalGround.Remove(p.Key); continue; }
             // the data's own building goes as this one comes
-            TerminalGround.Add(p);
+            TerminalGround.Add(p, made.Shape.Plan);
             if (_laid.Add(p)) _changed?.Invoke(TerminalGround.Leaves(p, LeafFrames.LeafLevel));
             var building = TerminalBuilding.Create(made.Shape, made.Shell, _solidOnly);
             building.Name = p.Key;
