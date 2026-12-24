@@ -17,6 +17,7 @@ instance uniform vec4 cell_pattern = vec4(0.0);
 varying vec3 tint;
 varying float along;
 varying float petal;
+varying float merged;               // 0 by the feet .. 1 where a blade is thinner than a pixel and must be the ground it stands on
 varying vec3 at_world;
 
 void vertex() {
@@ -24,8 +25,9 @@ void vertex() {
     float own = INSTANCE_CUSTOM.y;
     float dist = distance(root, CAMERA_POSITION_WORLD);
     // each tuft goes at its own distance: the layer thins out instead of ending on a ring
-    float gone = 1.0 - smoothstep(0.0, 0.22, 1.0 - dist / reach - own * 0.45);
+    float gone = 1.0 - smoothstep(0.0, 0.22, 1.0 - dist / reach - own * 0.7);
     along = UV.x;
+    merged = smoothstep(6.0, min(28.0, reach * 0.6), dist);
     petal = min(UV2.x, 1.0);
     vec3 p = VERTEX;
     p *= 1.0 - gone;   // to nothing: a tuft only flattened leaves its blades lying there
@@ -43,7 +45,7 @@ void vertex() {
 
     vec3 up = normalize(MODEL_MATRIX[1].xyz);
     vec3 side = normalize(mat3(MODEL_MATRIX) * NORMAL);
-    NORMAL = normalize((VIEW_MATRIX * vec4(normalize(mix(up, side, 0.35 + petal * 0.2)), 0.0)).xyz);
+    NORMAL = normalize((VIEW_MATRIX * vec4(normalize(mix(up, side, (0.22 + petal * 0.3) * (1.0 - merged))), 0.0)).xyz);
 
     float c = cos(cell_pattern.z), s = sin(cell_pattern.z);
     vec2 l = INSTANCE_CUSTOM.zw;
@@ -52,14 +54,16 @@ void vertex() {
     tint = rg_land_colour(COLOR.rgb, 1.0, 1.0, 0.0, rg_parcel(pat, normalize(MODEL_MATRIX[1].xyz).y, root.y), n1, n2, n3);
     // a blade in five is last year's straw, and no two are of one green
     float straw = step(0.84, fract(UV.y * 7.31 + own));
+    vec3 land = tint;
     tint = mix(tint, vec3(dot(tint, vec3(0.5, 0.6, 0.1))) * vec3(1.5, 1.25, 0.65), straw * 0.7 * (1.0 - petal));
+    tint *= mix(0.8, 1.2, fract(UV.y * 13.7 + own * 3.0));
+    tint = mix(tint, land, merged);
     if (petal > 0.5) {
         // kinds keep to their own patches: ox-eye daisies, buttercups, clover, harebells
         float kind = rg_noise(pat, 24.0, 21.0) * 0.75 + own * 0.25;
         tint = kind < 0.36 ? vec3(0.78, 0.78, 0.72) : kind < 0.56 ? vec3(0.80, 0.52, 0.02) : kind < 0.72 ? vec3(0.45, 0.13, 0.28) : vec3(0.20, 0.17, 0.52);
         if (UV2.x > 1.5) tint = kind < 0.36 ? vec3(0.75, 0.42, 0.02) : tint * 0.6;
     }
-    tint *= mix(0.8, 1.2, fract(UV.y * 13.7 + own * 3.0));
 }
 
 void fragment() {
@@ -71,10 +75,10 @@ void fragment() {
         NORMAL = -NORMAL;
     }
     // dark between the roots, where light does not reach, pale at the tips
-    ALBEDO = tint * mix(mix(0.7, 1.4, along), 1.0, petal);
+    ALBEDO = tint * mix(mix(0.8, 1.35, along), 1.0, max(petal, merged));
     ROUGHNESS = 0.75;
     SPECULAR = 0.25;
-    AO = mix(0.6, 1.0, along);
+    AO = mix(mix(0.7, 1.0, along), 1.0, merged);
     AO_LIGHT_AFFECT = 0.3;
-    BACKLIGHT = tint * vec3(0.55, 0.6, 0.25) * along;
+    BACKLIGHT = tint * vec3(0.55, 0.6, 0.25) * along * (1.0 - merged);
 }

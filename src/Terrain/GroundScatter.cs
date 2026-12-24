@@ -73,8 +73,8 @@ public partial class GroundScatter : Node3D
         _origin = origin;
         _density = density;
         _reach = reach;
-        _grass = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/real_grass.gdshader") };
-        _stone = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/real_stone.gdshader") };
+        _grass = StyleKit.Own("res://shaders/real_grass.gdshader");
+        _stone = StyleKit.Own("res://shaders/real_stone.gdshader");
         _grass.SetShaderParameter(ReachParam, reach);
         _stone.SetShaderParameter(ReachParam, reach);
         RealGround.Apply(_stone, half: !StyleKit.EffectsOn);
@@ -245,7 +245,10 @@ public partial class GroundScatter : Node3D
     private Vector4 Pattern(Vector3 world)
     {
         if (!_ground.PatternsOnFaces || _origin.Frame.Axes is not { } axes)
-            return new Vector4((float)(world.X + _origin.E % OriginShifter.PatternPeriodM), (float)(world.Z - _origin.N % OriginShifter.PatternPeriodM), 0, 0);
+        {
+            var offset = OriginShifter.PatternOffset(_origin);
+            return new Vector4(world.X + offset.X, world.Z + offset.Y, 0, 0);
+        }
         var normal = PatternSpace.NormalOf(_origin.ToEcef(world));
         int face = PatternSpace.PairAt(normal).A;
         var (x, z) = PatternSpace.OnFace(face, normal);
