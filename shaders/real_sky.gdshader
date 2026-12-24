@@ -7,7 +7,7 @@ render_mode use_half_res_pass;
 #include "res://shaders/real_sky.gdshaderinc"
 
 void sky() {
-	float dither = fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715))));
+	float dither = fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715)))) * 0.6 + 0.2;
 	if (AT_HALF_RES_PASS) {
 		vec4 cl = clouds(EYEDIR, normalize(world_sky_sun), dither);
 		COLOR = cl.rgb;
