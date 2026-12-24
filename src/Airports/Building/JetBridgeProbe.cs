@@ -7,6 +7,7 @@ using UnitSport.Items;
 using UnitSport.Net;
 using UnitSport.Player;
 using UnitSport.Vehicles;
+using AircraftDress = UnitSport.Airports.Fleet.AircraftDress;
 
 namespace UnitSport.Airports.Terminal;
 
@@ -58,13 +59,15 @@ public partial class JetBridgeProbe : ChatProbe
         bool known = await Until(() => AirportTerminals.Known.Count > 0 && AirTraffic.Instance is { Fields.Count: > 0 }, 120);
         Expect(known, "there is an airport with flights and a terminal");
         if (!known) { await Finish(0); return; }
-        // the terminal nearest to here that has bridges
+        // the terminal nearest to here that has bridges, and at one of them an aircraft to walk into soon
         foreach (var place in AirportTerminals.Known.OrderBy(p => Me!.Origin!.ToWorld(GlobalPos.FromEcef(p.Frame.Origin)).DistanceTo(Me.GlobalPosition)).ToList())
         {
             TerminalBuilding? there = null;
             Me!.DebugLaunch(Me.Origin!.ToWorld(GlobalPos.FromEcef(place.Frame.ToEcef(0, 3, place.Outline.Min.Y - 12))), Vector3.Zero);
             if (!await Until(() => AirportTerminals.Instance?.Standing.TryGetValue(place.Key, out there) == true, 200)) continue;
             if (there!.Shape.Bridges.Count == 0) { GD.Print($"{Log} {place.Key} has no bridge"); continue; }
+            await Until(() => AirportFlights.Book(there.Shape.Bridges[0].Place.Site.Code) != null, 60);
+            if (!Walked(there)) { GD.Print($"{Log} {place.Key}: no aircraft to walk into is due at its {there.Shape.Bridges.Count} bridges"); continue; }
             _building = there;
             break;
         }
@@ -96,6 +99,12 @@ public partial class JetBridgeProbe : ChatProbe
     // ---- A ---------------------------------------------------------------------------------------------------------------------
 
     private string Code => _building.Shape.Bridges[0].Place.Site.Code;
+    private static bool Walked(TerminalBuilding there)
+    {
+        var at = AirTraffic.At(AirTraffic.Clock);
+        return AirportFlights.Book(there.Shape.Bridges[0].Place.Site.Code)?.Between(at.AddMinutes(-2), at.AddMinutes(45)).Any(f => f is { Direction: FlightDirection.Arrival, Cancelled: false }
+            && there.Shape.Bridges.Any(b => b.Bridge.Stand == f.Stand) && AircraftDress.Of(f).Type.Walkable) == true;
+    }
     private JetBridge? BridgeAt(string? stand) => _building.Bridges.All.FirstOrDefault(b => b.Plan.Stand == stand);
     private static bool Docked(JetBridge b) => b.Order is { } o && o.Docked(AirTraffic.Clock, b.Seconds);
 
