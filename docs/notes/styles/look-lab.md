@@ -15,7 +15,7 @@ A launch of the real world costs minutes and a turn in the machine's queue; a li
 - **`tools/realistic/lab.sh <dir>`** opens the game (Realistic+ on Forward+, earth, 15 July) on `<dir>/queue.txt` as one heavy run, and
   closes it after 45 minutes or 12 without a new line. Queue it hours ahead: it takes its turn like any run.
 - **`tools/realistic/ask.py <dir> "line"...`** queues lines and waits for the pictures; `--views tools/realistic/views.txt --tag x
-  --sheet out.jpg` shoots every view beside its photo.
+  --sheet out.jpg` shoots every view beside its photo; `--from <checkout>` first resets the look and loads that worktree's shaders. The table's photos are not in the repo: its links are.
 - **`tools/realistic/import.sh`**: new textures or models imported in the small-job slot, minutes instead of hours.
 - **New material sets:** a row in `tools/realistic/materials.txt`, `fetch_materials.py <raw dir> assets/realistic/materials --only <name>`,
   `import.sh`, then `import_settings.py` (BC7, mipmaps) and `import.sh` again; a row in `assets/ASSETS.md`.
