@@ -522,6 +522,15 @@ public class NpcTalkTests
     }
 
     [Fact]
+    public void AGoodbyeOfTheModelNeverGetsAQuestionThatAnswersAnotherLine()
+    {
+        var own = Written.Closers.Where(x => x.If.Any(p => p.Contains("trait~", StringComparison.Ordinal))).Select(x => x.Question).ToHashSet();
+        Assert.NotEmpty(own);
+        for (ulong seed = 1; seed <= 300; seed++)
+            Assert.DoesNotContain(Written.Close(Ctx(seed), new TalkMemory(), null, 0, seed, "", tail: true).Question, own);
+    }
+
+    [Fact]
     public void TheSmallTalkSpeaksToThePersonNotToEverybody()
     {
         // a hut warden in snow is talked to about the hut or the snow; a tourist's first line is about visiting, never a local's life

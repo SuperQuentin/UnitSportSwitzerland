@@ -161,12 +161,12 @@ public sealed class TalkWritten
         return new TalkTurn(line, "What are you up to today?", ["Just walking around.", "Looking for something to do.", "Nothing much, really."]) { Beat = "fallback", Topic = "fallback" };
     }
 
-    /// <summary>The NPC takes its leave.</summary>
-    public TalkTurn Close(TalkContext c, TalkMemory m, TalkTurn? prev, int choice, ulong salt, string? reaction = null)
+    /// <summary>The NPC takes its leave. <paramref name="tail"/>: a model writes the line, so not a closer whose question answers its own line (the trait ones).</summary>
+    public TalkTurn Close(TalkContext c, TalkMemory m, TalkTurn? prev, int choice, ulong salt, string? reaction = null, bool tail = false)
     {
         reaction ??= prev == null ? "" : Reaction(prev, choice, salt);
         var tags = c.Tags;
-        var fit = Closers.Where(x => x.If.Length > 0 && Matches(x.If, tags)).ToList();
+        var fit = Closers.Where(x => x.If.Length > 0 && Matches(x.If, tags) && !(tail && x.If.Any(p => p.Contains("trait~", StringComparison.Ordinal)))).ToList();
         if (fit.Count == 0) fit = Closers.Where(x => x.If.Length == 0).ToList();
         if (fit.Count == 0) return new TalkTurn(reaction + " It was good to talk. Take care.", "Shall we leave it there?", ["Yes, take care.", "I enjoyed it.", "Good, I have to go."]) { Ends = true };
         var pick = fit[(int)(ErrandHash.Mix(salt ^ 0x51ED270B) % (ulong)fit.Count)];

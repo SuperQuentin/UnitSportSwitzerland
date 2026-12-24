@@ -282,7 +282,7 @@ public sealed class TalkEngine : IDisposable
         {
             if (steps.Count > 0) before = NewsReaction(steps[^1]) ?? "";
             if (turnNo >= TalkLimits.MaxTurns - 1 && steps.Count > 0)
-                tail = _h.Written.Close(ctx, memory, steps[^1].Turn, (int)steps[^1].Attitude, salt, "") with { Line = "" };
+                tail = _h.Written.Close(ctx, memory, steps[^1].Turn, (int)steps[^1].Attitude, salt, "", tail: true) with { Line = "" };
             else if (turnNo == NewsTurn && s.News != null) tail = TalkNews.Lead(ctx, s.News, salt);
             else if (turnNo > 0 || memory.Exchanges.Count == 0) subject = TalkPrompt.SubjectOf(ctx, turnNo);
             var request = TalkPrompt.Build(ctx, memory, steps, s.Lead != 0 ? _h.NameOf(s.Lead) : "", aside: tail?.Beat == "news-lead");

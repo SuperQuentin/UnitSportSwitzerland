@@ -49,8 +49,7 @@ public static class TalkValidator
             string why;
             if (lineOnly)
             {
-                if (!root.TryGetProperty("line", out var only) || only.ValueKind != JsonValueKind.String) return Bad("no line");
-                return Clean(only.GetString(), TalkLimits.LineChars, TalkLimits.LineWords, out why) is { } text
+                return Clean(l.GetString(), TalkLimits.LineChars, TalkLimits.LineWords, out why) is { } text
                     ? new TalkParse(new TalkTurn(text, "", []), "") : Bad("line: " + why);
             }
             if (!root.TryGetProperty("question", out var q) || q.ValueKind != JsonValueKind.String) return Bad("no question");
