@@ -49,6 +49,32 @@ public class AircraftTrackTests
     }
 
     [Fact]
+    public void One_at_rest_is_so_until_something_new_is_said()
+    {
+        var t = new AircraftTrack();
+        Assert.False(t.Rests(0));
+        t.Add(S(0, 0, 10));
+        Assert.False(t.Rests(1));
+        t = new AircraftTrack();
+        t.Add(S(10, 5, 0));
+        Assert.False(t.Rests(9));
+        Assert.True(t.Rests(10));
+        int said = t.Changes;
+        // the same again is nothing new, its lamps or its moving off are
+        t.Add(S(13, 5, 0));
+        Assert.True(t.Rests(14));
+        Assert.Equal(said, t.Changes);
+        t.Add(S(16, 5, 0, TrafficLook.Beacon));
+        Assert.False(t.Rests(14));
+        Assert.NotEqual(said, t.Changes);
+        Assert.True(t.At(17) is { X: 5, Look: TrafficLook.Beacon } && t.Rests(17));
+        said = t.Changes;
+        t.Add(S(30, 6, 1, TrafficLook.Beacon));
+        Assert.False(t.Rests(18));
+        Assert.NotEqual(said, t.Changes);
+    }
+
+    [Fact]
     public void Samples_that_come_late_or_twice_are_put_in_order()
     {
         var t = new AircraftTrack();

@@ -111,6 +111,7 @@ public partial class AirTrafficBusy : Node
         await Along(me, heart, stands);
         if (Air != null && !CmdArgs.Has("--nostopbar")) await Bar(me);
         if (Avatar.Fleet.FleetModels.Held() is { Count: > 0 } held) Log($"models made ahead: {held.Count} of type and airline, {held.Mb:0.0} MB");
+        if (Air is { } own) Log($"a collection fell into its work {own.Collected.Times} times, {own.Collected.Ms:0} ms in all, the longest {own.Collected.Longest:0.0} ms: not counted as its own; it allocated {own.Allocated / 1024.0 / Math.Max(1, _frames):0.0} kB a frame itself, the main thread {GC.GetAllocatedBytesForCurrentThread() / 1024.0 / Math.Max(1, _frames):0} kB");
         Log($"over {MostOnce:0} ms by the wall with less work of its own: {_waited} of {_frames} frames; half a millisecond of nothing in each frame was: {_idleOver} of {_idles}, the longest {_idleWorst:0.0} ms");
         if (Air is { } air && _field is { } f) Log($"worker: {air.StepMs(f).Step:0.00} ms a step of {0.5 * Math.Max(1, SimClock.Scale):0.0} s, worst {air.StepMs(f).Worst:0.0} ms; {f.Craft.Count} aircraft");
         return _over == 0 && !(_apron > Most);
@@ -318,7 +319,7 @@ public partial class AirTrafficBusy : Node
         Air!.ProcessMode = mode;
         foreach (var c in _field!.Craft.Values)
         {
-            if (!on && c.Drawn is { } d) d.Seen = false;
+            if (!on && c.Drawn is { } d) (d.Seen, c.RestsOn) = (false, -1);
             if (c.Body is { } b && IsInstanceValid(b)) (b.Visible, b.ProcessMode) = (on, mode);
         }
         foreach (var n in VehicleManager.Instance!.GetChildren())

@@ -12,7 +12,7 @@ namespace UnitSport.Avatar.Fleet;
 /// </summary>
 public static class FleetModels
 {
-    private static readonly Dictionary<(string Type, string Scheme), Task<Node3D>> Next = new();
+    private static readonly Dictionary<(string Type, string Scheme), Task<AirlinerRig>> Next = new();
     private static readonly Dictionary<(string Type, string Scheme), Task> Fars = new();
     private static readonly ConcurrentDictionary<string, (Aabb Lower, Aabb Upper)> Hulls = new(StringComparer.Ordinal);
 
@@ -29,7 +29,7 @@ public static class FleetModels
     }
 
     /// <summary>One made ahead, the caller's own; null when there is none now.</summary>
-    public static Node3D? Take(AircraftType type, AirlineScheme scheme)
+    public static AirlinerRig? Take(AircraftType type, AirlineScheme scheme)
     {
         if (!Next.TryGetValue((type.Code, scheme.Code), out var next) || !next.IsCompletedSuccessfully) return null;
         Next[(type.Code, scheme.Code)] = TerminalBuilding.Aside(() => Make(type, scheme));
@@ -50,14 +50,19 @@ public static class FleetModels
         return false;
     }
 
-    private static Node3D Make(AircraftType type, AirlineScheme scheme)
+    private static AirlinerRig Make(AircraftType type, AirlineScheme scheme)
     {
         using var gate = Core.RenderGate.Hold();
-        if (Hulls.ContainsKey(type.Code)) return FleetMeshBuilder.Build(type, scheme);
-        using var kept = MeshBounds.Keep();
-        var model = FleetMeshBuilder.Build(type, scheme);
-        Hulls[type.Code] = MeshBounds.Split(model, Player.Hurtbox.Cut);
-        return model;
+        if (!Hulls.ContainsKey(type.Code))
+        {
+            // a type's first is measured, and posed once: what is only slow the first time is over before one is seen
+            using var kept = MeshBounds.Keep();
+            var first = AirlinerRig.ForFleet(type, scheme);
+            Hulls[type.Code] = MeshBounds.Split(first, Player.Hurtbox.Cut);
+            first.Show(new AirlinerLook { Gear = 1f, Doors = 1, Spool = 0.2f, Lights = AirlinerLights.Nav }, 0f);
+            first.Free();
+        }
+        return AirlinerRig.ForFleet(type, scheme);
     }
 
     /// <summary>No aircraft of these colours is left: its meshes go with the last node that shows them.</summary>

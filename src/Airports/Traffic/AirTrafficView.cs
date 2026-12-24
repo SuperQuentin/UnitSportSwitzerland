@@ -43,6 +43,9 @@ public partial class AirTraffic
     private readonly List<Craft> _near = [];
     private double _pickIn;
     private bool _madeOne;
+    /// <summary>One at rest is looked at anew every so many frames only: whether the camera has come near or gone (#2645). Most of an airport's are.</summary>
+    private const int RestFrames = 8;
+    private int _frame;
     private double _time;
 
     public override void _Process(double delta)
@@ -53,6 +56,7 @@ public partial class AirTraffic
         var eye = camera.GlobalPosition;
         _time += delta;
         _madeOne = false;
+        _frame++;
         foreach (var f in _fields)
             foreach (var c in f.Craft.Values) Draw(f, c, now, eye, origin, (float)delta);
         Took("drawing them", t0);
@@ -93,6 +97,15 @@ public partial class AirTraffic
         if (body)
         {
             if (c.Drawn is { } d0) (d0.Seen, d0.Distance) = (false, c.Position.DistanceTo(eye));
+            c.RestsOn = -1;
+            return;
+        }
+        var here = (_ground.Version, origin.Epoch);
+        if (c.RestsOn == c.Track.Changes && c.RestsAt == here && c.Drawn is { } still && (_frame + c.Card.Number) % RestFrames != 0)
+        {
+            if (!still.Seen) return;
+            if (still.Rig is { } parked) parked.Show(c.RestRig, dt);
+            else if ((c.RestLook & Lit) != 0) Lamps(still, c.RestLook, still.Distance, c.Card.Number);
             return;
         }
         var s = c.Track.At(now);
@@ -116,6 +129,8 @@ public partial class AirTraffic
         }
         d.Distance = distance;
         d.Seen = true;
+        c.RestsOn = -1;
+        if (c.StoodAt == here && c.Track.Rests(now)) (c.RestsOn, c.RestsAt, c.RestLook, c.RestRig) = (c.Track.Changes, here, s.Look, LookOf(s, c.Dress.Type));
         var there = new Transform3D(attitude, at);
         if (d.At != there) d.Root.GlobalTransform = d.At = there;
         if (d.Rig is { } rig)
@@ -127,6 +142,8 @@ public partial class AirTraffic
         if (d.Gear.Visible != gear) d.Gear.Visible = gear;
         Lamps(d, s.Look, distance, c.Card.Number);
     }
+
+    private const TrafficLook Lit = TrafficLook.Nav | TrafficLook.Beacon | TrafficLook.Strobe | TrafficLook.Landing;
 
     private static AirlinerLook LookOf(in AircraftSample s, AircraftType type) => LookOf(s, type.OwnStairs ? OwnDoor(s.Look) : Doors(s.Look));
 

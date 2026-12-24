@@ -111,6 +111,11 @@ public partial class AirTraffic : Node
         internal AircraftSample Stood;
         internal (int Ground, int Origin) StoodAt = (-1, -1);
         internal (Vector3 Position, Basis Attitude) Standing;
+        // drawn at rest: nothing of it changes while its track says nothing new and the world stays put
+        internal int RestsOn = -1;
+        internal (int Ground, int Origin) RestsAt;
+        internal TrafficLook RestLook;
+        internal Avatar.AirlinerLook RestRig;
         /// <summary>Where it was drawn last on this peer, for the checks.</summary>
         public Vector3 Position { get; internal set; }
     }
@@ -299,9 +304,19 @@ public partial class AirTraffic : Node
     /// <summary>The main thread's own work in it, ms, where a check gives its clock (<see cref="CpuNow"/>): without what the machine gave to others.</summary>
     internal double WorkedMs { get; private set; }
     internal static Func<double>? CpuNow { get; set; }
+    /// <summary>
+    /// The same for the pieces a collection of the whole game's garbage fell into: some of that is done by whoever is at work, and is no
+    /// measure of this feature. Kept apart, not left out: the work and the longest piece, ms. And what it allocated itself, bytes.
+    /// </summary>
+    internal (double Ms, int Times, double Longest) Collected { get; set; }
+    internal long Allocated { get; private set; }
     private double _cpu0;
+    private long _bytes0;
+    private (int, TimeSpan) _gc0;
+    private static (int, TimeSpan) Collections => (GC.CollectionCount(0), GC.GetTotalPauseDuration());
     private long Begin()
     {
+        if (CpuNow != null) (_gc0, _bytes0) = (Collections, GC.GetAllocatedBytesForCurrentThread());
         _cpu0 = CpuNow?.Invoke() ?? 0;
         return System.Diagnostics.Stopwatch.GetTimestamp();
     }
@@ -310,7 +325,13 @@ public partial class AirTraffic : Node
     {
         double took = System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
         SpentMs += took;
-        if (CpuNow is { } cpu) WorkedMs += cpu() - _cpu0;
+        if (CpuNow is { } cpu)
+        {
+            double worked = cpu() - _cpu0;
+            Allocated += GC.GetAllocatedBytesForCurrentThread() - _bytes0;
+            if (_gc0 == Collections) WorkedMs += worked;
+            else Collected = (Collected.Ms + worked, Collected.Times + 1, Math.Max(Collected.Longest, worked));
+        }
         ms += (took - ms) * 0.02;
     }
     private void Took(string what, long t0)

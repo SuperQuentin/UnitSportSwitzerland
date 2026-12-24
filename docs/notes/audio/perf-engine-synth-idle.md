@@ -9,6 +9,8 @@
   `PushBuffer(new ReadOnlySpan<Vector2>(_push, 0, frames))`: never `new Vector2[frames]` per
   frame (the available count changes every frame, so a resize-on-change array is reallocated
   nearly every frame).
+- `Aside = true` (#2645): the samples are made on a worker and pushed the frame after, for engines nobody at the controls listens to
+  (air traffic's). While `_working` the model is the worker's alone: only `Set`'s targets may be written then. The player's own vehicle stays on the main thread.
 
 ## Why
 Every parked `VehicleBody` and the player's own idle synths (`PlayerFeel`'s rotor and plane
