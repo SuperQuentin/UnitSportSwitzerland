@@ -10,6 +10,7 @@
 #                                      first served (#2280): see "Queue" below. A slot a parent process
 #                                      holds counts as held: the call returns at once and owns nothing
 #   guard_unlock                       release it (put it in your EXIT trap)
+#   guard_shared_compiler              true or false: whether a build may use the shared compiler server
 #                                      While a person plays a video game (#2611) guard_lock and guard_run first
 #                                      wait for the gaming guard's room (docs/notes/general/gaming-guard.md)
 #   guard_status                       who holds the lock, since when, last heartbeat, then the queue in order
@@ -378,6 +379,31 @@ guard_game_into() {
   done 2>/dev/null < "$GUARD_GAME_DIR/state"
   [ -n "$GUARD_GAME" ] && [ $(( $(date +%s) - ${beat:-0} )) -gt 60 ] && GUARD_GAME=
   return 0
+}
+# Whether a build may use the shared compiler server (VBCSCompiler): prints true or false, also in GUARD_SHARED, the
+# reason in GUARD_SHARED_WHY. The caller's UseSharedCompilation wins; never while a game runs; else only with
+# GUARD_SHARED_COMPILER_MB free (10240: the server's 6 GB, a check and the floor), or 3072 when a server already runs:
+# any `dotnet build` by hand starts one, and its memory is then taken already.
+_guard_compiler_runs() {
+  if _guard_windows; then
+    [ -n "$(powershell -NoProfile -c "(Get-CimInstance Win32_Process -Filter \"Name='dotnet.exe' or Name='VBCSCompiler.exe'\" | Where-Object CommandLine -like '*VBCSCompiler*').ProcessId" 2>/dev/null | tr -dc '0-9')" ]
+  else pgrep -f VBCSCompiler > /dev/null 2>&1; fi
+}
+guard_shared_compiler() {
+  local need=${GUARD_SHARED_COMPILER_MB:-10240} server=
+  GUARD_SHARED=false
+  guard_game_into
+  if [ -n "${UseSharedCompilation:-}" ]; then
+    GUARD_SHARED=$UseSharedCompilation GUARD_SHARED_WHY="UseSharedCompilation is set"
+  elif [ -n "$GUARD_GAME" ]; then
+    GUARD_SHARED_WHY="a game is running"
+  else
+    _guard_free_into
+    if [ "$GUARD_FREE" -lt "$need" ] && _guard_compiler_runs; then need=3072 server=", its server already runs"; fi
+    [ "$GUARD_FREE" -ge "$need" ] && GUARD_SHARED=true
+    GUARD_SHARED_WHY="$GUARD_FREE MB free, $need needed$server"
+  fi
+  echo "$GUARD_SHARED"
 }
 # this checkout as the service names it: c:/users/.../unitsportswitzerland-123
 _guard_checkout_into() {

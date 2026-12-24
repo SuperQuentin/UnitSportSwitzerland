@@ -42,9 +42,6 @@ case $TIER in
   *) echo "usage: tools/test.sh unit|quick|net|full [area] | coords | lock | stop" >&2; exit 2 ;;
 esac
 cd "$(dirname "$0")/.."
-# no shared compiler server: VBCSCompiler stays resident for minutes after a build (5 GB seen, Dec 13 2026) and
-# pushes the machine's other runs under the guard's RAM floor; MSBuild reads this env var as the property
-export UseSharedCompilation=${UseSharedCompilation:-false}
 _slots_given=${GUARD_SLOTS:-}
 . tools/lib/guard.sh
 [ "$TIER" = lock ] && { guard_status; exit 0; }
@@ -115,6 +112,11 @@ case ${TEST_FRAME:-} in
   *) echo "[test] TEST_FRAME=$TEST_FRAME: earth or flat" >&2; exit 2 ;;
 esac
 [ -n "${TEST_FRAME:-}" ] && export TEST_FRAME && echo "[test] every Godot row in frame $TEST_FRAME"
+# the shared compiler server halves a rebuild (81 s to 41 s for one file) but stays resident for minutes (6 GB),
+# so only with RAM to spare or when one already runs (guard.sh); MSBuild reads this env var as the property
+guard_shared_compiler > /dev/null
+export UseSharedCompilation=$GUARD_SHARED
+echo "[test] shared C# compiler $GUARD_SHARED: $GUARD_SHARED_WHY"
 mkdir -p "$OUT"
 export TEST_RUN="$$.$RANDOM$RANDOM"   # every process of this run inherits it: what `stop` sweeps for
 printf '%s\n%s\n' $$ "$TEST_RUN" > "$PIDFILE"

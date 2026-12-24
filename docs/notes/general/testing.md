@@ -183,6 +183,9 @@ row uses `--car 4` (BNR32, grip). `narrow` puts the AE86 out against the trunks 
 
 - Sourced by the runner, usable by any script: `guard_wait_ram <GB>`, `guard_lock`/`guard_unlock`,
   `guard_run <timeout_s> <log> cmd...`. Windows (Git Bash) and Linux.
+- **Shared C# compiler (#2682)**: `test.sh` turns it on when `guard_shared_compiler` finds 10 GB free (3 GB when the
+  server, 6 GB, already runs from a build by hand) and no game
+  (`UseSharedCompilation` or `GUARD_SHARED_COMPILER_MB` override). Waiting for a run: `agent-waits`, never a sleep.
 - **While a person plays a video game** `guard_lock` and `guard_run` wait for the gaming guard's room (`gaming-guard`, #2611).
 - **Auto lock (Dec 12 2026)**: a `guard_run` whose command names a Godot binary takes a heavy-run slot for
   its script (owner `$$`, shared by that script's sibling runs, freed when the script exits) unless one is
