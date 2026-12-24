@@ -43,7 +43,7 @@ Everything is placed from data, never at random.
   planned twice. But a junction near the edge has arms that start in the neighbour. Without them it looked like a street's
   end and got a wrong "no entry", or no plate. The neighbour's town streets a junction reaches into are therefore read
   too, for the junctions only: signs still stand only at this tile's own junctions, and not at a mouth that a junction of the
-  neighbour signs already. The outer end of a short piece cut at the edge is no arm (`FarEnd`). The rules that thin out signs near
+  neighbour signs already. The outer end of a short piece is no arm (`FarEnd`, `Junction.Outer`): it only lets the houses it faces count as a second street for name plates. The rules that thin out signs near
   each other (20 m, 25 m) work within one leaf, as they do within one flat tile.
 - **Zone signs** need the roads' zones (#2523). Tiles and leaves built before it have none, in either world.
 - Nothing here collides, so the server plans nothing.

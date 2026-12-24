@@ -163,8 +163,12 @@ public static class StreetSignPlan
     /// </summary>
     public sealed record BeyondStreet(RoadSegment Segment, bool StartSigned = false, bool EndSigned = false);
 
-    /// <summary>A ground-level junction of town streets: its middle, its radius and its arms.</summary>
-    public sealed record Junction(Vector3 Centre, float Radius, List<Arm> Arms);
+    /// <summary>
+    /// A ground-level junction of town streets: its middle, its radius and its arms. <paramref name="Outer"/> are the far ends
+    /// of the short pieces within its reach (<see cref="FarEnd"/>): no arms, they look back across the junction, but the
+    /// houses they face, as at the head of a T, tell that a second street meets there (<see cref="Names"/>).
+    /// </summary>
+    public sealed record Junction(Vector3 Centre, float Radius, List<Arm> Arms, List<Arm> Outer);
 
     /// <summary>How far past a junction's radius an arm's mouth may be.</summary>
     public const float MouthReach = 2.5f;
@@ -195,6 +199,7 @@ public static class StreetSignPlan
             if (j.Layer != 0 || j.VertexCount == 0) continue;
             var (c, r) = Disc(j);
             var arms = new List<Arm>();
+            var outer = new List<Arm>();
             for (int si = 0; si < segments.Count; si++)
             {
                 var s = segments[si];
@@ -204,7 +209,6 @@ public static class StreetSignPlan
                 for (int end = 0; end < 2; end++)
                 {
                     bool start = end == 0;
-                    if (end == far) continue;
                     var p = Point(s, start ? 0 : n - 1);
                     if (Flat(p).DistanceTo(Flat(c)) > r + MouthReach) continue;
                     // a street cut at the edge just past the junction: its rest is no arm of its own
@@ -213,11 +217,11 @@ public static class StreetSignPlan
                     var dir = Flat(ahead) - Flat(p);
                     if (dir.LengthSquared() < 0.01f) continue;
                     bool elsewhere = si >= own && (start ? beyond![si - own].StartSigned : beyond![si - own].EndSigned);
-                    arms.Add(new Arm(p, dir.Normalized(), s, start, s.Width / 2, elsewhere));
+                    (end == far ? outer : arms).Add(new Arm(p, dir.Normalized(), s, start, s.Width / 2, elsewhere));
                 }
             }
             if (arms.Count >= 1 && keep(arms))
-                result.Add(new Junction(c, r, arms));
+                result.Add(new Junction(c, r, arms, outer));
         }
         return result;
     }
@@ -291,12 +295,16 @@ public static class StreetSignPlan
         var plates = new List<WallPlate>();
         if (addresses == null || addresses.Entrances.Length == 0) return plates;
         var walls = new WallCache(buildings, grids);
-        foreach (var j in Junctions(roads, beyond))
+        foreach (var j in Junctions(roads, _ => true, beyond))
         {
+            int ends = j.Arms.Count + j.Outer.Count;
+            if (ends < 2 || ends < 3 && !j.Arms.Any(a => a.Segment.Attributes.OneWay != 0)) continue;
             var named = new List<(Arm Arm, string Name)>();
             foreach (var arm in j.Arms)
                 if (NameOf(j, arm, addresses) is { } n) named.Add((arm, n));
-            if (named.Select(x => x.Name).Distinct().Count() < 2) continue;
+            if (named.Count == 0) continue;
+            // the houses across count toward two streets meeting; they get no plate, as they are as often on the street behind
+            if (named.Select(x => x.Name).Concat(j.Outer.Select(a => NameOf(j, a, addresses)).OfType<string>()).Distinct().Count() < 2) continue;
             float y = j.Centre.Y + NameUp;
             foreach (var g in named.GroupBy(x => x.Name))
             {
