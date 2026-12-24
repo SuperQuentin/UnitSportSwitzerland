@@ -19,6 +19,9 @@
   - **What a run rewrites** (`CubeWork`): the stages take one LV95 box, the tiles to build plus 450 m, so those that choose a
     leaf by its centre choose the ones the heights stage chose by touch. Finished tiles that share a leaf get their sources
     again (heights, building sheets), downloaded if gone. A tile in the box with only its heights on disk is marked unfinished.
+  - **The time estimate** of the road network follows how built-up the tiles are (`Planner.NetworkSeconds`,
+    `CountryData.BuiltDensity`: megabytes of building sheet per km²): a km² of Geneva takes over twenty times one of the Alps. It
+    is rough, and low on a busy machine. The building sheets and the nationwide POI scan cost minutes for any selection.
   - `--cube` drops the kept water surface (`water_surface`) of the leaves it rebuilds, else the water stage would carve
     their old ground back. The places of a region built before are merged into the new `places.json`: the GWR on disk may
     cover the new canton alone.

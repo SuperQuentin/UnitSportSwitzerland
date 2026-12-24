@@ -49,7 +49,8 @@
   terrain, so the map costs no new data. `ProceduralWorld.Relief` is `internal` (not `private`) for
   exactly this; do not copy the lattice out of it.
 - **A real download**: `--mapcheck --mapdownload 2499,1116,2500,1116 --data DIR --chunks DIR` builds that rectangle through the
-  screen in the game's process and wants it ready (by hand, minutes).
+  screen in the game's process and wants it ready (by hand). Two tiles of Geneva took
+  31 min on a busy PC with a Debug build (22 of them the road network), under 1 GB of memory, 7 MB of leaves.
 - **Check**: `--mapcheck` (`Ui/MapCheck`, `--systems ui`, in `checkmap.txt`) drives search (the marker
   on the result, named), the default Move tool, Small around the marker, rectangle, brush, erase, zoom,
   clear, the landing role (Advanced folded, confirm) and the server start point role, and asserts the
