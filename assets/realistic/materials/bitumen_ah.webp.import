@@ -3,15 +3,17 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bda6npqbbqkme"
-path="res://.godot/imported/bitumen_ah.webp-743312155f94a01fa961cd36d502c332.ctex"
+path.bptc="res://.godot/imported/bitumen_ah.webp-743312155f94a01fa961cd36d502c332.bptc.ctex"
+path.astc="res://.godot/imported/bitumen_ah.webp-743312155f94a01fa961cd36d502c332.astc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/realistic/materials/bitumen_ah.webp"
-dest_files=["res://.godot/imported/bitumen_ah.webp-743312155f94a01fa961cd36d502c332.ctex"]
+dest_files=["res://.godot/imported/bitumen_ah.webp-743312155f94a01fa961cd36d502c332.bptc.ctex", "res://.godot/imported/bitumen_ah.webp-743312155f94a01fa961cd36d502c332.astc.ctex"]
 
 [params]
 

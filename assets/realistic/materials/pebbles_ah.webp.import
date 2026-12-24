@@ -3,15 +3,17 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cmuka5lrtsugr"
-path="res://.godot/imported/pebbles_ah.webp-548ccc96e2ef1b5d23fe6a790f617333.ctex"
+path.bptc="res://.godot/imported/pebbles_ah.webp-548ccc96e2ef1b5d23fe6a790f617333.bptc.ctex"
+path.astc="res://.godot/imported/pebbles_ah.webp-548ccc96e2ef1b5d23fe6a790f617333.astc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/realistic/materials/pebbles_ah.webp"
-dest_files=["res://.godot/imported/pebbles_ah.webp-548ccc96e2ef1b5d23fe6a790f617333.ctex"]
+dest_files=["res://.godot/imported/pebbles_ah.webp-548ccc96e2ef1b5d23fe6a790f617333.bptc.ctex", "res://.godot/imported/pebbles_ah.webp-548ccc96e2ef1b5d23fe6a790f617333.astc.ctex"]
 
 [params]
 

@@ -3,15 +3,17 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bgimg83kysbpp"
-path="res://.godot/imported/litter_ah.webp-b2804737b4d372b4c5b238938123b12f.ctex"
+path.bptc="res://.godot/imported/litter_ah.webp-b2804737b4d372b4c5b238938123b12f.bptc.ctex"
+path.astc="res://.godot/imported/litter_ah.webp-b2804737b4d372b4c5b238938123b12f.astc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/realistic/materials/litter_ah.webp"
-dest_files=["res://.godot/imported/litter_ah.webp-b2804737b4d372b4c5b238938123b12f.ctex"]
+dest_files=["res://.godot/imported/litter_ah.webp-b2804737b4d372b4c5b238938123b12f.bptc.ctex", "res://.godot/imported/litter_ah.webp-b2804737b4d372b4c5b238938123b12f.astc.ctex"]
 
 [params]
 

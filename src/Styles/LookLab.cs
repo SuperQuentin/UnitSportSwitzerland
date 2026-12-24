@@ -15,11 +15,39 @@ namespace UnitSport.Styles;
 /// </summary>
 public static class LookLab
 {
-    public const string Usage = "Usage: /look [reset | env.<property> v | sky.<property> v | sun.<property> v | <role>.<uniform> v | global.<uniform> v] (v: 1.2, 0.1,0.2,0.3, true, or a picture's path)";
+    public const string Usage = "Usage: /look [reset | day.sun real|fixed | day.date 2027-07-15 | env.<property> v | sky.<property> v | sun.<property> v | <role>.<uniform> v | global.<uniform> v] (v: 1.2, 0.1,0.2,0.3, true, or a picture's path)";
 
     private static readonly Dictionary<(string Group, string Name), string> Set = new();
     private static readonly Dictionary<string, Shader> Reloaded = new();
     private static bool _failed;
+
+    /// <summary>What each number was before a line set it: <c>/look reset</c> puts it back, so one lane's trial never shows in the next one's.</summary>
+    private static readonly Dictionary<(GodotObject On, string Name), Variant> Before = new();
+
+    private static void Put(GodotObject on, string name, Variant value)
+    {
+        if (on is ShaderMaterial m)
+        {
+            Before.TryAdd((on, name), m.GetShaderParameter(name));
+            m.SetShaderParameter(name, value);
+        }
+        else
+        {
+            Before.TryAdd((on, name), on.Get(name));
+            on.Set(name, value);
+        }
+    }
+
+    private static void PutBack()
+    {
+        foreach (var ((on, name), value) in Before)
+        {
+            if (!GodotObject.IsInstanceValid(on)) continue;
+            if (on is ShaderMaterial m) m.SetShaderParameter(name, value);
+            else on.Set(name, value);
+        }
+        Before.Clear();
+    }
 
     /// <summary>The shader read from disk in place of <paramref name="path"/>'s, if it was reloaded.</summary>
     internal static Shader? Override(string path) => Reloaded.GetValueOrDefault(path);
@@ -68,20 +96,39 @@ public static class LookLab
         if (p[1] == "reset")
         {
             Set.Clear();
+            PutBack();
+            _failed = false;
             Reloaded.Clear();
             StyleKit.Reconfigure();
-            return "Look as built (light numbers: after the next /style change).";
+            return "Look as built.";
         }
         int dot = p[1].IndexOf('.');
         if (p.Length != 3 || dot <= 0) return Usage;
         string group = p[1][..dot].ToLowerInvariant(), name = p[1][(dot + 1)..];
-        if (group is not ("env" or "sky" or "sun" or "global") && !System.Enum.TryParse<MaterialRole>(group, true, out _)) return Usage;
+        // the engine knows its own properties in snake case only; the C# name is what one reads in the code
+        if (group is "env" or "sun") name = name.ToSnakeCase();
+        if (group is not ("env" or "sky" or "sun" or "global" or "day") && !System.Enum.TryParse<MaterialRole>(group, true, out _)) return Usage;
+        if (group == "day") return Day(name, p[2].Trim());
         Set[(group, name)] = p[2].Trim();
         _failed = false;
         GD.Print($"[look] {p[1]} {p[2]}");
         if (group == "global") RenderingServer.GlobalShaderParameterSet(name, Parse(p[2], Variant.Type.Float));
         else if (group is not ("env" or "sky" or "sun")) StyleKit.Reconfigure();
         return $"{p[1]} = {p[2]}";
+    }
+
+    /// <summary>
+    /// The day the sun is read on, kept by a reset: a <c>--shot-queue</c> run stands under the fixed sun (62° due south at
+    /// noon) unless it says so, and a photo's hour then means nothing.
+    /// </summary>
+    private static string Day(string name, string value)
+    {
+        if (name == "sun" && value is ("real" or "fixed")) World.SunPath.Model = value == "real" ? World.SunModel.Real : World.SunModel.Fixed;
+        else if (name == "date" && System.DateOnly.TryParseExact(value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date))
+            World.SunPath.Today = () => date;
+        else return Usage;
+        GD.Print($"[look] day.{name} {value}");
+        return $"day.{name} = {value}";
     }
 
     /// <summary>The numbers set for a material of <paramref name="role"/>, last, over the style's own.</summary>
@@ -92,7 +139,7 @@ public static class LookLab
             if (!group.Equals(role.ToString(), System.StringComparison.OrdinalIgnoreCase)) continue;
             foreach (var u in m.Shader.GetShaderUniformList())
                 if (u.AsGodotDictionary() is var d && d["name"].AsString() == name)
-                    m.SetShaderParameter(name, Parse(value, d["type"].As<Variant.Type>()));
+                    Put(m, name, Parse(value, d["type"].As<Variant.Type>()));
         }
     }
 
@@ -104,7 +151,7 @@ public static class LookLab
         {
             GodotObject? on = group switch { "env" => env, "sky" => env.Sky?.SkyMaterial, "sun" => sun, _ => null };
             if (on == null) continue;
-            if (on is ShaderMaterial sky) { sky.SetShaderParameter(name, Parse(value, Variant.Type.Float)); continue; }
+            if (on is ShaderMaterial sky) { Put(sky, name, Parse(value, Variant.Type.Float)); continue; }
             var was = on.Get(name);
             if (was.VariantType == Variant.Type.Nil)
             {
@@ -112,7 +159,7 @@ public static class LookLab
                 _failed = true;
                 return;
             }
-            on.Set(name, Parse(value, was.VariantType));
+            Put(on, name, Parse(value, was.VariantType));
         }
     }
 

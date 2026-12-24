@@ -3,15 +3,17 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cneapvsc6a1d3"
-path="res://.godot/imported/ashlar_ah.webp-6f1fbbeb076dffa878ae3428092ce1d2.ctex"
+path.bptc="res://.godot/imported/ashlar_ah.webp-6f1fbbeb076dffa878ae3428092ce1d2.bptc.ctex"
+path.astc="res://.godot/imported/ashlar_ah.webp-6f1fbbeb076dffa878ae3428092ce1d2.astc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/realistic/materials/ashlar_ah.webp"
-dest_files=["res://.godot/imported/ashlar_ah.webp-6f1fbbeb076dffa878ae3428092ce1d2.ctex"]
+dest_files=["res://.godot/imported/ashlar_ah.webp-6f1fbbeb076dffa878ae3428092ce1d2.bptc.ctex", "res://.godot/imported/ashlar_ah.webp-6f1fbbeb076dffa878ae3428092ce1d2.astc.ctex"]
 
 [params]
 

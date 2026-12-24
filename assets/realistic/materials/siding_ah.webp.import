@@ -3,15 +3,17 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://b08u5mq6b3l3u"
-path="res://.godot/imported/siding_ah.webp-cafe891fce98688bf674ef5e49fd5005.ctex"
+path.bptc="res://.godot/imported/siding_ah.webp-cafe891fce98688bf674ef5e49fd5005.bptc.ctex"
+path.astc="res://.godot/imported/siding_ah.webp-cafe891fce98688bf674ef5e49fd5005.astc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/realistic/materials/siding_ah.webp"
-dest_files=["res://.godot/imported/siding_ah.webp-cafe891fce98688bf674ef5e49fd5005.ctex"]
+dest_files=["res://.godot/imported/siding_ah.webp-cafe891fce98688bf674ef5e49fd5005.bptc.ctex", "res://.godot/imported/siding_ah.webp-cafe891fce98688bf674ef5e49fd5005.astc.ctex"]
 
 [params]
 

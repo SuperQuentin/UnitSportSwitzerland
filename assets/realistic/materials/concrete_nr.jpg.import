@@ -3,15 +3,17 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cpsy5eo402la3"
-path="res://.godot/imported/concrete_nr.jpg-4e9635cd65815ed44019f94e21538bd9.ctex"
+path.bptc="res://.godot/imported/concrete_nr.jpg-4e9635cd65815ed44019f94e21538bd9.bptc.ctex"
+path.astc="res://.godot/imported/concrete_nr.jpg-4e9635cd65815ed44019f94e21538bd9.astc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/realistic/materials/concrete_nr.jpg"
-dest_files=["res://.godot/imported/concrete_nr.jpg-4e9635cd65815ed44019f94e21538bd9.ctex"]
+dest_files=["res://.godot/imported/concrete_nr.jpg-4e9635cd65815ed44019f94e21538bd9.bptc.ctex", "res://.godot/imported/concrete_nr.jpg-4e9635cd65815ed44019f94e21538bd9.astc.ctex"]
 
 [params]
 

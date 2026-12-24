@@ -3,15 +3,17 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://badsljm25vwo0"
-path="res://.godot/imported/metal_ah.webp-6458cc7b8b2c48cedb146b5524ae414e.ctex"
+path.bptc="res://.godot/imported/metal_ah.webp-6458cc7b8b2c48cedb146b5524ae414e.bptc.ctex"
+path.astc="res://.godot/imported/metal_ah.webp-6458cc7b8b2c48cedb146b5524ae414e.astc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/realistic/materials/metal_ah.webp"
-dest_files=["res://.godot/imported/metal_ah.webp-6458cc7b8b2c48cedb146b5524ae414e.ctex"]
+dest_files=["res://.godot/imported/metal_ah.webp-6458cc7b8b2c48cedb146b5524ae414e.bptc.ctex", "res://.godot/imported/metal_ah.webp-6458cc7b8b2c48cedb146b5524ae414e.astc.ctex"]
 
 [params]
 

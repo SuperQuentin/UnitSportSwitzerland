@@ -2,15 +2,52 @@
 
   python tools/realistic/ask.py <dir> [--ref photo.jpg] [--sheet out.jpg] [--timeout 300] "line" "line" ...
   python tools/realistic/ask.py <dir> --views views.txt --tag before [--only a,b]   every view of the table
+  --from <checkout> first resets the look and reloads that worktree's shaders (always, when lanes share a lab)
 
 A picture's line is a --shot-queue line; {tag} in it is replaced. Prints each picture as it lands."""
-import argparse, os, time
+import argparse, re, time
 from pathlib import Path
 
 
 def picture(line):
     f = line.split(",")
     return Path(f[6].strip()) if len(f) >= 7 and f[6].strip().lower().endswith((".png", ".jpg")) else None
+
+
+def unmangle(line):
+    """Git Bash turns an argument that starts with / into a path under its own folder: a chat line back as it was typed."""
+    return re.sub(r"^[A-Za-z]:[/\\\\].*?[/\\\\]Git[/\\\\](?=[a-z]+( |$))", "/", re.sub(
+        r"\b([A-Za-z]);[A-Za-z]:[/\\][^;]*?[/\\]Git[/\\](\S*)", lambda m: f"{m[1]}:/" + m[2].replace("\\", "/"), line))
+
+
+def lv95(place):
+    """An "E,N" as it is; a "lat,lon" in the LV95 notation an "at" line reads (SwissGeodesy.FromWgs84, which holds world-wide)."""
+    import math as m
+    u, v = map(float, place.split(","))
+    if abs(u) > 90:
+        return place
+    lat, lon = m.radians(u), m.radians(v)
+    a, f = 6378137.0, 1 / 298.257223563                        # WGS84, 500 m up, to ECEF
+    e2 = f * (2 - f); nu = a / m.sqrt(1 - e2 * m.sin(lat) ** 2)
+    x = (nu + 500) * m.cos(lat) * m.cos(lon) - 674.374          # less the datum shift to CH1903+
+    y = (nu + 500) * m.cos(lat) * m.sin(lon) - 15.056
+    z = (nu * (1 - e2) + 500) * m.sin(lat) - 405.346
+    a, e2 = 6377397.155, 0.006674372230614                      # Bessel 1841
+    e, r, lon, lat = m.sqrt(e2), m.hypot(x, y), m.atan2(y, x), m.atan2(z, m.hypot(x, y))
+    for _ in range(8):
+        nu = a / m.sqrt(1 - e2 * m.sin(lat) ** 2)
+        lat = m.atan2(z + e2 * nu * m.sin(lat), r)
+    p0, l0 = m.radians(46 + 57 / 60 + 8.66 / 3600), m.radians(7 + 26 / 60 + 22.5 / 3600)
+    R = a * m.sqrt(1 - e2) / (1 - e2 * m.sin(p0) ** 2)
+    al = m.sqrt(1 + e2 / (1 - e2) * m.cos(p0) ** 4)
+    b0 = m.asin(m.sin(p0) / al)
+    iso = lambda t: m.log(m.tan(m.pi / 4 + t / 2))
+    q = lambda t: al * iso(t) - al * e / 2 * m.log((1 + e * m.sin(t)) / (1 - e * m.sin(t)))
+    b = 2 * (m.atan(m.exp(q(lat) + iso(b0) - q(p0))) - m.pi / 4)
+    l = al * (lon - l0)
+    lb = m.atan2(m.sin(l), m.sin(b0) * m.tan(b) + m.cos(b0) * m.cos(l))
+    bb = m.asin(m.cos(b0) * m.sin(b) - m.sin(b0) * m.cos(b) * m.cos(l))
+    return f"{2600000 + R * lb:.2f},{1200000 + R / 2 * m.log((1 + m.sin(bb)) / (1 - m.sin(bb))):.2f}"
 
 
 def views(table, tag, only, out):
@@ -23,7 +60,7 @@ def views(table, tag, only, out):
         hour = float(f[7])
         shot = f"{out}/{tag}/{f[0]}.png"
         # the shot queue's yaw is counter-clockwise from north
-        lines += [f"at {f[1]}", f"/time set {int(hour):02d}:{int(hour % 1 * 60):02d}", f"fov {f[5]}",
+        lines += [f"at {lv95(f[1])}", f"/time set {int(hour):02d}:{int(hour % 1 * 60):02d}", f"fov {f[5]}",
                   f"0,g{f[2]},0,{f[4]},{-float(f[3]):g},6,{shot}"]
         refs[shot] = Path(table).parent / f"{f[0]}.jpg"
     return lines, refs
@@ -33,14 +70,17 @@ def main():
     a = argparse.ArgumentParser()
     a.add_argument("dir"); a.add_argument("lines", nargs="*")
     a.add_argument("--views"); a.add_argument("--tag", default="look"); a.add_argument("--only", default="")
+    a.add_argument("--from", dest="checkout", help="first reset the look and reload the shaders of this checkout")
     a.add_argument("--ref"); a.add_argument("--sheet"); a.add_argument("--timeout", type=float, default=300)
     a.add_argument("--now", action="store_true", help="queue and return")
     a = a.parse_args()
     d = Path(a.dir)
-    lines, refs = [l.replace("{tag}", a.tag) for l in a.lines], {}
+    lines, refs = [unmangle(l).replace("{tag}", a.tag) for l in a.lines], {}
     if a.views:
         more, refs = views(a.views, a.tag, set(filter(None, a.only.split(","))), d.as_posix())
         lines += more
+    if a.checkout:
+        lines = ["/look reset", f"/style reload {Path(a.checkout).as_posix()}"] + lines
     wanted = [p for p in map(picture, lines) if p]
     for p in wanted:
         p.parent.mkdir(parents=True, exist_ok=True)
@@ -79,4 +119,5 @@ def main():
     raise SystemExit(1 if left else 0)
 
 
-main()
+if __name__ == "__main__":
+    main()

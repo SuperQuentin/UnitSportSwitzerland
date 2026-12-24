@@ -58,16 +58,17 @@ public sealed class LeadGaze
 
     /// <summary>
     /// One frame. <paramref name="bearing"/> from the lead's rest facing to the guest; <paramref name="attention"/> 0..1
-    /// (<see cref="StageGuest.Attention"/>); <paramref name="t"/> the shared clock; <paramref name="seed"/> the lead's own number.
+    /// (<see cref="StageGuest.Attention"/>); <paramref name="t"/> the shared clock; <paramref name="seed"/> the lead's own number;
+    /// <paramref name="glances"/> off to hold the look without glancing back to the crowd.
     /// </summary>
-    public void Step(float dt, float bearing, float attention, double t, uint seed)
+    public void Step(float dt, float bearing, float attention, double t, uint seed, bool glances = true)
     {
         dt = float.IsFinite(dt) ? Math.Clamp(dt, 0f, 0.25f) : 0f;
         if (!float.IsFinite(bearing)) bearing = 0f;
         float a = Math.Clamp(attention, 0f, 1f);
         // each part of the turn arrives at its own level of attention: the eyes first, the body last
         float eyeAmt = Stage(a, 0.04f, 0.3f), headAmt = Stage(a, 0.2f, 0.65f), bodyAmt = Stage(a, 0.45f, 0.95f);
-        float want = Staring(t, seed) ? Math.Clamp(bearing, -3.1f, 3.1f) : 0f;
+        float want = !glances || Staring(t, seed) ? Math.Clamp(bearing, -3.1f, 3.1f) : 0f;
         float sign = want < 0f ? -1f : 1f;
         float excess = Math.Max(0f, MathF.Abs(want) - HeadEasy) * sign;
         float bodyT = Math.Clamp(bodyAmt * (0.5f * want + 0.5f * excess), -BodyMax, BodyMax);

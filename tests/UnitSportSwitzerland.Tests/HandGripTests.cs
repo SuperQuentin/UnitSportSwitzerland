@@ -9,7 +9,12 @@ public class HandGripTests
 {
     private const float Tolerance = 0.003f;   // 3 mm
     private static readonly HandGrip G = HandGrip.Sword;
-    public static IEnumerable<object[]> Grips => new[] { new object[] { GripId.Sword }, new object[] { GripId.Microphone }, new object[] { GripId.LapBar }, new object[] { GripId.Case }, new object[] { GripId.Cart } };
+    public static IEnumerable<object[]> Grips => new[]
+    {
+        new object[] { GripId.Sword }, new object[] { GripId.Microphone },
+        new object[] { GripId.Guitar }, new object[] { GripId.Stick },
+        new object[] { GripId.LapBar }, new object[] { GripId.Case }, new object[] { GripId.Cart },
+    };
 
     private static Vector3[] Ring(HandGrip g, int finger)
     {
@@ -190,7 +195,45 @@ public class HandGripTests
         Assert.False(HandGrip.Closes(GripId.Microphone, false));
         Assert.True(HandGrip.Closes(GripId.Case, true) && !HandGrip.Closes(GripId.Case, false));
         Assert.True(HandGrip.Closes(GripId.Cart, true) && HandGrip.Closes(GripId.Cart, false));
+        // the guitar's fist is the fretting hand's: the figure's left, the rig's right (left = false)
+        Assert.True(HandGrip.Closes(GripId.Guitar, false));
+        Assert.False(HandGrip.Closes(GripId.Guitar, true));
+        // a drumstick in each hand
+        Assert.True(HandGrip.Closes(GripId.Stick, true) && HandGrip.Closes(GripId.Stick, false));
         Assert.False(HandGrip.Closes(GripId.None, true) || HandGrip.Closes(GripId.None, false));
+    }
+
+    [Fact]
+    public void The_guitars_neck_grip_is_declared_where_the_neck_is_authored()
+    {
+        var g = HandGrip.Guitar;
+        Assert.Equal(GripKind.WrapThumbAlong, g.Kind);   // the thumb along the back of the neck, opposite the fingers over the fretboard
+        Assert.Equal(0.019f, g.HandleRadius);           // the neck tube's radius where the fingers sit (JazzInstruments)
+        Assert.Equal(70f, g.DiagonalDeg);               // the neck nearer the forearm's line than the microphone's
+        Assert.Equal(0f, g.AtHandle);                   // the mesh's origin at the fingers' middle on the neck
+        Assert.Equal(HandGrip.Guitar, HandGrip.Of(GripId.Guitar));
+        // the thumb lies along the handle on the fingers' open side, as the microphone's does
+        var th = new Vector3[3];
+        g.ThumbPoints(th);
+        Assert.Equal(g.HandleRadius + HandGrip.ThumbRadius, g.DistanceToAxis(th[1]), 4);
+        Assert.Equal(g.HandleRadius + HandGrip.ThumbRadius, g.DistanceToAxis(th[2]), 4);
+    }
+
+    [Fact]
+    public void The_drumsticks_grip_is_a_hammer_wrap_on_a_thin_stick()
+    {
+        var g = HandGrip.Stick;
+        Assert.Equal(GripKind.Wrap, g.Kind);
+        Assert.Equal(0.0075f, g.HandleRadius);          // the stick tube's radius (JazzInstruments)
+        Assert.Equal(50f, g.DiagonalDeg);
+        Assert.Equal(0f, g.AtHandle);
+        Assert.Equal(HandGrip.Stick, HandGrip.Of(GripId.Stick));
+        // the thumb closes over the index and middle fingers, as the sword's does
+        var th = new Vector3[3];
+        g.ThumbPoints(th);
+        float over = g.RingRadius + HandGrip.FingerThick * 0.5f + HandGrip.ThumbRadius;
+        Assert.Equal(over, g.DistanceToAxis(th[1]), 4);
+        Assert.Equal(over, g.DistanceToAxis(th[2]), 4);
     }
 
     [Fact]

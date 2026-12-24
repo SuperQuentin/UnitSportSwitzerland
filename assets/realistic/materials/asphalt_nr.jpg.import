@@ -3,15 +3,17 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://csvvygrum3kg8"
-path="res://.godot/imported/asphalt_nr.jpg-7891c94300892198f551764523d43e3e.ctex"
+path.bptc="res://.godot/imported/asphalt_nr.jpg-7891c94300892198f551764523d43e3e.bptc.ctex"
+path.astc="res://.godot/imported/asphalt_nr.jpg-7891c94300892198f551764523d43e3e.astc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/realistic/materials/asphalt_nr.jpg"
-dest_files=["res://.godot/imported/asphalt_nr.jpg-7891c94300892198f551764523d43e3e.ctex"]
+dest_files=["res://.godot/imported/asphalt_nr.jpg-7891c94300892198f551764523d43e3e.bptc.ctex", "res://.godot/imported/asphalt_nr.jpg-7891c94300892198f551764523d43e3e.astc.ctex"]
 
 [params]
 
