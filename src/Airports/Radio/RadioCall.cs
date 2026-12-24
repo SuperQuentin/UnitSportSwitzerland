@@ -15,8 +15,9 @@ public enum RadioKind : byte
 {
     Clearance, StartPush, HoldStand, Taxi, GiveWay, GoOn, Blocked, HoldShort, Cross, LineUp, TakeOff, Departure, Identified,
     Arrival, Land, GoAround, Divert, Vacate, TaxiIn, OnStand, NewStand, RunwayChange,
-    /// <summary>To a player who flies: start-up, the way to the runway, wait (before the runway, on the approach), a clearance taken back, the way to the apron.</summary>
-    OwnStart, OwnTaxi, OwnHold, OwnContinue, OwnCancel, OwnPark,
+    /// <summary>To a player who flies: start-up, the way to the runway, wait (before the runway, on the approach), a clearance taken back, the way to the apron,
+    /// to the holding point before the runway can be theirs, to the airport before a landing can.</summary>
+    OwnStart, OwnTaxi, OwnHold, OwnContinue, OwnCancel, OwnPark, OwnFirst, OwnJoin,
 }
 
 /// <summary>
@@ -55,7 +56,7 @@ public sealed record RadioCall(RadioChannel Channel, RadioKind Kind, double Star
         {
             using var r = new BinaryReader(new MemoryStream(data));
             byte head = r.ReadByte(), kind = r.ReadByte();
-            if ((head & 0x7f) > (byte)RadioChannel.Approach || kind > (byte)RadioKind.OwnPark) return null;
+            if ((head & 0x7f) > (byte)RadioChannel.Approach || kind > (byte)RadioKind.OwnJoin) return null;
             double start = r.ReadDouble();
             float rate = r.ReadSingle();
             if (!double.IsFinite(start) || !(rate > 0) || !float.IsFinite(rate)) return null;

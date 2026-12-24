@@ -241,7 +241,8 @@ public partial class AirfieldLook : Node3D, IOriginContainer, IOriginShiftAware
         foreach (var a in its._known) if (a.Standing is { Complete: true } s) yield return (a.Site, s);
     }
 
-    /// <summary>The airfield standing for a code, for the checks.</summary>
+    /// <summary>The site, and the airfield standing, for a code: for the checks.</summary>
+    public AirportSite? SiteOf(string code) => _known.FirstOrDefault(k => k.Site.Code == code)?.Site;
     public AirfieldStanding? For(string code) => _known.FirstOrDefault(k => k.Site.Code == code)?.Standing;
 
     /// <summary>

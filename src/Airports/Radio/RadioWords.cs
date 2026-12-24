@@ -175,6 +175,16 @@ public static class RadioWords
                 break;
             case RadioKind.OwnCancel: C($"{a}, clearance cancelled, {c.Via}."); P($"Clearance cancelled, {a}."); break;
             case RadioKind.OwnPark: C($"{a}, taxi to the apron."); P($"Taxi to the apron, {a}."); break;
+            case RadioKind.OwnFirst:
+                Ask($"{me}, {a}, request take-off.");
+                C($"{a}, taxi to {hold}, {rwy}, and report ready there.");
+                P($"{Capital(hold)}, {rwy}, wilco, {a}.");
+                break;
+            case RadioKind.OwnJoin:
+                Ask($"{me}, {a}, request landing.");
+                C($"{a}, fly towards the airport for {rwy}, and report inbound.");
+                P($"Towards the airport for {rwy}, wilco, {a}.");
+                break;
         }
         return [.. l];
     }

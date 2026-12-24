@@ -66,6 +66,8 @@ public partial class AirRadio
     /// <summary>The exchange heard now, and the words on the screen: for the checks.</summary>
     public RadioCall? On => _now?.Call;
     public string Caption => _caption?.Said ?? "";
+    /// <summary>Whether the words run under the key hints (a check's).</summary>
+    public bool CaptionCovered => _caption.Covered;
     public bool Sounding => _headset is { Playing: true };
     /// <summary>The loudest sample of what plays, 0 to 1 (a check's: it goes through all of it).</summary>
     public float Loudest => _headset.Stream is AudioStreamWav { Data: var d } ? Enumerable.Range(0, d.Length / 2).Max(i => Math.Abs((int)BitConverter.ToInt16(d, i * 2))) / 32768f : 0;
@@ -219,7 +221,7 @@ public partial class AirRadio
     private VisitorAsk What(FootPlayer me) => Over(me) > 15 ? VisitorAsk.Land : _lastOwn switch
     {
         RadioKind.OwnStart => VisitorAsk.Taxi,
-        RadioKind.OwnTaxi or RadioKind.OwnHold or RadioKind.OwnCancel or RadioKind.TakeOff => VisitorAsk.TakeOff,
+        RadioKind.OwnTaxi or RadioKind.OwnFirst or RadioKind.OwnHold or RadioKind.OwnCancel or RadioKind.TakeOff => VisitorAsk.TakeOff,
         _ => VisitorAsk.Start,
     };
 

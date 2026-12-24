@@ -25,6 +25,8 @@ public sealed partial class AirportTraffic
     private const double UseIt = 150, LandIt = 420;
     /// <summary>Waiting longer than this, new arrivals leave them room, s.</summary>
     private const double Patient = 90;
+    /// <summary>Within this of the threshold one is in the circuit, m.</summary>
+    private const double Circuit = 4000;
 
     private sealed class Asked
     {
@@ -32,6 +34,8 @@ public sealed partial class AirportTraffic
         public Visitor Now;
         public VisitorAsk? Wants;
         public DateTime Since, Seen;
+        /// <summary>Where they were when they asked: whether they come towards the airport shows from there.</summary>
+        public SitePoint From;
         public bool Told, Lifted, Down;
         public int Runway = -1;
         public RunwayEnd? End;
@@ -64,7 +68,7 @@ public sealed partial class AirportTraffic
             case VisitorAsk.Taxi: Tell(a, TrafficEventKind.OwnTaxi, Leaving.End, other: HoldNear(Leaving.Runway, Leaving.End)); break;
             default:
                 if (a.Holds != null || a.Wants == what) break;
-                (a.Wants, a.Since, a.Told) = (what, Now, false);
+                (a.Wants, a.Since, a.Told, a.From) = (what, Now, false, new(who.X, who.Y));
                 break;
         }
     }
@@ -105,9 +109,35 @@ public sealed partial class AirportTraffic
         (a.Holds, a.Since) = (null, Now);
     }
 
+    /// <summary>Within this of a holding point one stands at it, m; and of the edge of a runway that has none.</summary>
+    private const double AtHold = 45, AtEdge = 75;
+
+    /// <summary>On a runway, or at one of its holding points (on one without any: beside it).</summary>
+    private bool AtRunway(int runway, SitePoint at)
+    {
+        var r = Map.Runways[runway];
+        var (along, side) = AirfieldMap.On(r.A, r.B, at);
+        bool holds = false;
+        foreach (var n in Map.Site.Taxi.Nodes)
+        {
+            if (n.Kind != TaxiNodeKind.Hold || n.Runway != r.Id) continue;
+            if (n.At.DistanceTo(at) < AtHold) return true;
+            holds = true;
+        }
+        double beside = holds ? 10 : AtEdge;
+        return Math.Abs(side) < r.Width / 2 + beside && along > -beside && along < r.Length + beside;
+    }
+
     private void MayLeave(Asked a)
     {
         var (runway, end) = Leaving;
+        if (!AtRunway(runway, new(a.Now.X, a.Now.Y)))
+        {
+            // the runway is not held for one who has yet to come to it: they ask again there
+            a.Wants = null;
+            Tell(a, TrafficEventKind.OwnFirst, end, other: HoldNear(runway, end));
+            return;
+        }
         string why = !NobodyOn(runway, null, crossing: false) ? "traffic on the runway"
             : NextLanding(runway, end) < 90 ? "traffic on the approach"
             : (Now - _lastOff[runway]).TotalSeconds < 50 ? "traffic departing"
@@ -121,6 +151,15 @@ public sealed partial class AirportTraffic
     private void MayLand(Asked a)
     {
         var (runway, end) = Landing;
+        // a couple of seconds show where they fly: in the circuit any way will do, from farther off it has to be towards the airport
+        double flown = (Now - a.Since).TotalSeconds, far = new SitePoint(a.Now.X, a.Now.Y).DistanceTo(end.Threshold);
+        if (flown < 2) return;
+        if (!a.Told && (a.Now.H < 3 || far > Circuit && a.From.DistanceTo(end.Threshold) - far < Math.Max(a.Now.Speed, 10) * flown * 0.3))
+        {
+            a.Wants = null;
+            Tell(a, TrafficEventKind.OwnJoin, end);
+            return;
+        }
         double eta = Eta(a, end);
         int before = 0;
         bool close = false;

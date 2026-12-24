@@ -31,6 +31,7 @@ At `/speed 8` a call takes the same real time, so eight times as much of the fli
   cockpit's wall; an airport's own aircraft has a shut flight deck: before its door, ahead of the first row), and the cab of the control tower.
 - **Tuning**: by itself, or by hand (U, `AirRadioPanel`). The tower's set listens to all, and joins a call only at its beginning. An
   aircraft's goes where its controller sends it (`RadioCall.Next`).
+- The subtitle keeps clear of the key hints (`PromptBar.Left`): centred while it fits, else narrower and to the left.
 - Sound on the `Player` bus: a headset is not behind the cabin's glass.
 
 ## The tower
@@ -43,7 +44,9 @@ A cab on a mapped tower stands **on** its top, not round it: 3.6 m higher than b
 
 O asks for what comes next (start-up, taxi, take-off, landing); the panel has all four. `AirRadio.Serve` checks that they are at the controls
 within 30 km, `AirportTraffic.Ask` (`AirportTraffic.Visitors.cs`) answers. With a clearance they hold the runway like a flight: nobody
-lands, lines up or crosses until they have left it. A wait over 90 s makes new arrivals leave room; a take-off not begun in 150 s or
+lands, lines up or crosses until they have left it. **The answer follows where they are**: the runway is given on it or within 45 m of one of its
+holding points, elsewhere the tower sends them to the holding point first (`OwnFirst`) and they ask again there; a landing is given in the
+circuit (4 km) or flying towards the airport, else they are told to come first (`OwnJoin`). A wait over 90 s makes new arrivals leave room; a take-off not begun in 150 s or
 a landing not made in 420 s is cancelled. **Asking is never required**: who does not ask flies as before, an obstacle to the others.
 Their call sign is a registration by hash with the country's prefix.
 

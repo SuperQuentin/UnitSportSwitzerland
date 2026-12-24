@@ -13,7 +13,12 @@ public partial class RadioCaption : CanvasLayer
     private const double TunedSeconds = 4, StandSeconds = 0.6;
     private static readonly Color PilotColour = new(0.68f, 0.86f, 1f);
 
+    /// <summary>As wide as this where there is room, never narrower than that beside the key hints: it goes to the left first.</summary>
+    private const float Wide = 680, Narrow = 440, Gap = 22;
+
+    private VBoxContainer _box = null!;
     private Label _where = null!, _words = null!;
+    private (float Left, float Screen) _fits;
     private double _until = -1;
 
     /// <summary>The words now, empty for none.</summary>
@@ -23,7 +28,7 @@ public partial class RadioCaption : CanvasLayer
     {
         Name = "RadioCaption";
         Layer = 5;
-        var box = UiKit.VBox(2);
+        var box = _box = UiKit.VBox(2);
         box.Theme = UiTheme.Get();
         box.MouseFilter = Control.MouseFilterEnum.Ignore;
         box.SetAnchorsPreset(Control.LayoutPreset.CenterBottom);
@@ -81,14 +86,36 @@ public partial class RadioCaption : CanvasLayer
     private void Show(bool words)
     {
         _words.Visible = words;
-        // clear of the key prompts at the right; never wider than the screen (a phone upright, a small window)
-        float wide = Math.Min(680, GetViewport().GetVisibleRect().Size.X - 48);
-        _words.CustomMinimumSize = _where.CustomMinimumSize = new Vector2(wide, 0);
+        Fit();
         Visible = Adventure.Story.StoryDialogue.Covers == 0;
     }
 
     public override void _Process(double delta)
     {
         if (_until >= 0 && RealClock.Now > _until) Clear();
+        if (Visible) Fit();
     }
+
+    /// <summary>
+    /// Clear of the key hints at the right, however long they are now: in the middle of the screen while it is wide enough there, else in the
+    /// middle of what is left of them. Never wider than the screen (a phone upright, a small window).
+    /// </summary>
+    private void Fit()
+    {
+        float screen = GetViewport().GetVisibleRect().Size.X, hints = PromptBar.Left;
+        if (_fits == (hints, screen)) return;
+        _fits = (hints, screen);
+        float right = Math.Min(screen - 24, hints - Gap), middle = screen / 2, wide = Math.Min(Wide, 2 * (right - middle));
+        if (wide < Narrow)
+        {
+            wide = Math.Min(Wide, right - 24);
+            middle = right - wide / 2;
+        }
+        _words.CustomMinimumSize = _where.CustomMinimumSize = new Vector2(wide, 0);
+        _box.OffsetLeft = _box.OffsetRight = middle - screen / 2;
+        _box.ResetSize();
+    }
+
+    /// <summary>Whether the words run under the key hints, or off the screen (a check's).</summary>
+    public bool Covered => Visible && (_box.GlobalPosition.X < 0 || _box.GlobalPosition.X + _box.Size.X > Math.Min(PromptBar.Left, GetViewport().GetVisibleRect().Size.X));
 }

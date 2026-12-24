@@ -353,6 +353,39 @@ public class AirportRadioTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void Who_asks_from_the_apron_is_sent_to_the_holding_point_first()
+    {
+        var (t, _, _) = Open("LSXX", At(10));
+        var hold = t.Map.Site.Taxi.Nodes.First(n => n.Kind == TaxiNodeKind.Hold);
+        List<TrafficEvent> Asks(Visitor me, VisitorAsk what, DateTime at)
+        {
+            t.Visitors([me]);
+            t.Ask(me, what);
+            var said = new List<TrafficEvent>();
+            for (var now = at; now < at.AddSeconds(4); now = now.AddSeconds(0.5))
+            {
+                me = me with { X = me.X + me.Speed / 2 };
+                t.Visitors([me]);
+                t.Step(now, Nothing);
+                said.AddRange(t.Drain().Where(e => e.Aircraft == me.Number));
+            }
+            return said;
+        }
+        // beside the terminal, on the apron
+        var one = Assert.Single(Asks(new(AirportTraffic.FirstVisitor, "HB-KLA", 340, -40, 0, 0), VisitorAsk.TakeOff, At(10)));
+        Assert.Equal(TrafficEventKind.OwnFirst, one.Kind);
+        Assert.NotEmpty(one.Other);
+        // at a holding point, a wing's length off
+        var there = Asks(new(AirportTraffic.FirstVisitor, "HB-KLA", hold.At.X + 30, hold.At.Y, 0, 0), VisitorAsk.TakeOff, At(10).AddSeconds(10));
+        Assert.Contains(Assert.Single(there).Kind, new[] { TrafficEventKind.ClearedForTakeOff, TrafficEventKind.OwnHold });
+        // to land: flying away eastwards far to the east, then towards the airport from the west
+        double y = t.Landing.End.At.Y;
+        Assert.Equal(TrafficEventKind.OwnJoin, Assert.Single(Asks(new(AirportTraffic.FirstVisitor + 1, "HB-KLB", 15000, y, 500, 60), VisitorAsk.Land, At(10).AddSeconds(20))).Kind);
+        Assert.Contains(Assert.Single(Asks(new(AirportTraffic.FirstVisitor + 2, "HB-KLC", -9000, y, 500, 60), VisitorAsk.Land, At(10).AddSeconds(30))).Kind,
+            new[] { TrafficEventKind.ClearedToLand, TrafficEventKind.OwnContinue });
+    }
+
+    [Fact]
     public void One_who_does_not_leave_loses_the_runway()
     {
         var (t, _, _) = Open("LSXX", At(10));

@@ -4,13 +4,13 @@
 # hears a departure from that aircraft's cockpit. Every peer writes each exchange as it comes and as it is heard; tools/airradiocheck.py
 # compares them. The server runs the minutes when nothing is said four times as fast. No terrain data needed. Output in test_output/airradio_*.log.
 #   GODOT=<exe> [PORT=] [TIME=13.2] tools/airradiocheck.sh
-#   SHOTS=<dir> tools/airradiocheck.sh   one windowed game alone, with pictures of the words on the screen (OWN=1: without the tower)
+#   SHOTS=<dir> tools/airradiocheck.sh   one windowed game alone, with pictures of the words on the screen (OWN=1: without the tower; RES=1280x720, SCALE=1.5: a smaller window, larger writing)
 TC_HOLD=${TC_HOLD:-2700}
 . "$(dirname "$0")/lib/twoclient.sh" airradio
 PORT=${PORT:-7896}
 WORLD=(--world fixture --chunks fixture:airport --frame earth --systems airports,network,physics,sky,ui --occasion off --date 2027-07-15 --time "${TIME:-13.2}")
 if [ -n "${SHOTS:-}" ]; then
-  tc_godot 2400 "$OUT/airradio_shots.log" --resolution 1600x900 --path . -- "${WORLD[@]}" --view first --render-scale 1 --aa Fxaa --airradiocheck shots --airradiodir "$SHOTS" ${OWN:+--airradioown}
+  tc_godot 2400 "$OUT/airradio_shots.log" --resolution "${RES:-1600x900}" --path . -- "${WORLD[@]}" --view first --render-scale 1 --aa Fxaa --airradiocheck shots --airradiodir "$SHOTS" ${OWN:+--airradioown} ${SCALE:+--airradioscale "$SCALE"}
   grep -ah "\[airradiocheck" "$OUT/airradio_shots.log" | grep -v "\] call " | tail -60
   tc_ok 1 "$OUT/airradio_shots.log"; exit
 fi

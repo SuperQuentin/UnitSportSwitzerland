@@ -31,9 +31,10 @@ public enum TrafficEventKind : byte
     Clearance,
     /// <summary>
     /// To a player who flies (#2642, <c>AirportTraffic.Ask</c>): may start; may taxi; wait before the runway, or go on with the approach
-    /// (what for: <see cref="TrafficEvent.Via"/>); a clearance is taken back; where to taxi after landing.
+    /// (what for: <see cref="TrafficEvent.Via"/>); a clearance is taken back; where to taxi after landing; asked for the runway away from
+    /// it: to the holding point first; asked to land while flying elsewhere: come towards the airport first.
     /// </summary>
-    OwnStart, OwnTaxi, OwnHold, OwnContinue, OwnCancel, OwnPark,
+    OwnStart, OwnTaxi, OwnHold, OwnContinue, OwnCancel, OwnPark, OwnFirst, OwnJoin,
 }
 
 /// <param name="Aircraft">Its number at this airport (<see cref="TrafficAircraft.Number"/>); 0 for the airport's own.</param>

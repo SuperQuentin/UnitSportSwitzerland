@@ -7,6 +7,7 @@ using UnitSport.Avatar.Fleet;
 using UnitSport.Core;
 using UnitSport.Net;
 using UnitSport.Player;
+using UnitSport.Terrain.Format.Airports;
 using UnitSport.Vehicles;
 
 namespace UnitSport.Airports.Radio;
@@ -79,6 +80,7 @@ public partial class AirRadioCheck : Node
                 Log($"call {c.Start:F2} {code} {c.Channel} {c.Kind} {c.Number} takes {RadioWords.Times(c, RadioWords.Lines(c, radio.Station(air.Fields.First(f => f.Code == code))))[^1] * c.Rate:F2} at {AirTraffic.Clock:F2} rate {c.Rate:F0} {c.Callsign}");
             };
             if (_role == "server") air.Said += (_, e) => Log($"event {(e.At - DateTime.UnixEpoch).TotalSeconds:F2} {e.Kind} {e.Aircraft} after {(AirTraffic.Clock - (e.At - DateTime.UnixEpoch).TotalSeconds) / SimClock.Scale:F2}");
+            if (CmdArgs.Double("--airradioscale", 1) is var larger && larger > 1) GetTree().Root.ContentScaleFactor = (float)larger;
             _dir = ProjectSettings.GlobalizePath(CmdArgs.Value("--airradiodir", notFlag: true) ?? "res://test_output/airradio");
         }
         if (_role == "server") { Pace(air); return; }
@@ -112,6 +114,9 @@ public partial class AirRadioCheck : Node
     {
         if (_heard is { } was && !_sounded && radio.On != was) { _sounded = true; Log($"silent {was.Start:F2} {was.Channel} {was.Kind} {was.Number}"); }
         if (radio.On is not { } c || radio.Caption.Length == 0) return;
+        // (the first frames of new words are not laid out yet)
+        if (!radio.CaptionCovered) _covered = 0;
+        else if (++_covered > 20) { Finish(false, $"the words run under the key hints: \"{radio.Caption}\""); return; }
         if (c == _heard)
         {
             if (_sounded || !radio.Sounding) return;
@@ -125,6 +130,8 @@ public partial class AirRadioCheck : Node
         if (c.Number == Mine) _mine.Add(c.Kind);
         Log($"read {c.Start:F2} {c.Channel} {c.Kind} {c.Number} late {(AirTraffic.Clock - c.Start) / c.Rate:F2} \"{radio.Caption}\"");
     }
+
+    private int _covered;
 
     private int Mine => _local() is { } me ? AirRadio.NumberOf(me.Name) : 0;
 
@@ -240,12 +247,21 @@ public partial class AirRadioCheck : Node
         {
             if (Shots && !_taken.Contains("own-takeoff")) { if (radio.On != null) { Take("own-takeoff", after: 1.6); return; } }
             if (radio.On != null) return;
+            if (!_mine.Contains(RadioKind.OwnFirst)) { Finish(false, $"cleared for take-off away from the runway"); return; }
             if (Shots) { _mine.Clear(); Go(8, $"to a cockpit of the airport's"); return; }
             Finish(true, $"{_calls} exchanges came, {radio.Played} heard, its own: {string.Join(' ', _mine)}");
             return;
         }
         if (Shots && radio.On is { } on && on.Number == Mine) Take($"own-{on.Kind}".ToLowerInvariant(), after: 1.6);
         if (_wait < _nextTry || radio.On != null) return;
+        if (_mine.Contains(RadioKind.OwnFirst) && !_moved)
+        {
+            // the tower has sent it to the holding point: there it is (a check's way), out of the way of the flights
+            if (!ToHold(radio.Code)) { Finish(false, $"no holding point at {radio.Code}"); return; }
+            _moved = true;
+            _nextTry = _wait + 5;
+            return;
+        }
         if (_mine.Contains(RadioKind.OwnTaxi) && Shots && !_panelSeen)
         {
             if (!_taken.Contains("own-panel")) { radio.OpenPanel(); Take("own-panel", after: 1); return; }
@@ -261,6 +277,26 @@ public partial class AirRadioCheck : Node
         Key(PlayerInput.AirRadioAsk);
         Log($"asks for {want}");
         _nextTry = _wait + 12;
+    }
+
+    private bool _moved;
+
+    private bool ToHold(string code)
+    {
+        if (AirfieldLook.Instance?.SiteOf(code) is not { } site || AirTraffic.Instance is not { } air || air.Fields.FirstOrDefault(f => f.Code == code) is not { } field) return false;
+        foreach (var n in site.Taxi.Nodes)
+        {
+            if (n.Kind != TaxiNodeKind.Hold || site.Runways.FirstOrDefault(r => r.Id == n.Runway) is not { } r) continue;
+            var (along, side) = AirfieldMap.On(r.A, r.B, n.At);
+            double ux = (r.B.At.X - r.A.At.X) / r.Length, uy = (r.B.At.Y - r.A.At.Y) / r.Length;
+            // for the pictures on the point itself; else beside it, where no flight taxies
+            double off = Shots ? 0 : along < r.Length / 2 ? -38 : 38;
+            if (air.OnField(field, n.At.X + ux * off, n.At.Y + uy * off) is not { } at || air.OnField(field, r.A.At.X + ux * along, r.A.At.Y + uy * along) is not { } runway) return false;
+            _local()!.PlaceAt(at + Vector3.Up * 0.5f, Mathf.Atan2(at.X - runway.X, at.Z - runway.Z));
+            Log($"at holding point {n.Ref}, {Math.Abs(side):F0} m from the middle of the runway");
+            return true;
+        }
+        return false;
     }
 
     private static void Key(string action) => XR.XrPad.Tap(action);

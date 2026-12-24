@@ -21,6 +21,9 @@ public partial class PromptBar : CanvasLayer
     /// <summary>What applies right now: an action name and what it does. Resolved every refresh.</summary>
     public Func<IEnumerable<(string Action, string Text)>>? Source { get; set; }
 
+    /// <summary>Where the column begins, in canvas units from the left; infinite while there is none. What is written low on the screen keeps clear of it.</summary>
+    public static float Left { get; private set; } = float.PositiveInfinity;
+
     private VBoxContainer _lines = null!;
     private double _timer;
 
@@ -45,11 +48,16 @@ public partial class PromptBar : CanvasLayer
         PlayerInput.DeviceChanged += Rebuild;
     }
 
-    public override void _ExitTree() => PlayerInput.DeviceChanged -= Rebuild;
+    public override void _ExitTree()
+    {
+        PlayerInput.DeviceChanged -= Rebuild;
+        Left = float.PositiveInfinity;
+    }
 
     public override void _Process(double delta)
     {
         _lines.Visible = !Phone.PhoneController.HidesHud;
+        Left = Visible && _lines.Visible && _shown.Count > 0 ? _lines.GlobalPosition.X : float.PositiveInfinity;
         _timer -= delta;
         if (_timer > 0) return;
         _timer = 0.2;
