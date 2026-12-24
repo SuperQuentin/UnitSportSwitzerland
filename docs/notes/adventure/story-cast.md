@@ -12,7 +12,7 @@ Who the story's people and props are, where they stand, and who sees them. Build
 | `StoryPhasing.cs` | `PhasedActor`, `Fill` (what a phase shows), `PhaseHost` (whose phase a player sees), `Same`, `Follow` (the escort's walk) | no (unit tested) |
 | `StoryService.Phasing.cs` | the server's per-player sets, the walkers, the RPCs; the client's copy (`Shown`, `ShownCast`, `ActorsChanged`) | yes |
 | `StoryActors.cs` | the client's figures and props (World/StoryActors): placing, turning, the walk, the circle; `NodeOf`, `FigureOf` | yes |
-| `StoryCastLooks.cs`, `StoryJackdaws.cs` | the looks (fixed `FigureLook`s), the rigid parts (bench, police cap), the props' models, the viewer's "Story cast" | yes |
+| `StoryCastLooks.cs`, `StoryChoughs.cs` | the looks (fixed `FigureLook`s), the rigid parts (bench, police cap), the props' models, the viewer's "Story cast" | yes |
 
 ## Phasing
 
@@ -48,7 +48,7 @@ Who the story's people and props are, where they stand, and who sees them. Build
 
 | Id | Name | Age | Home | Idle | Between missions |
 |---|---|---|---|---|---|
-| `anna` | Anna Imboden | 92 | Ernen | sits on her bench, five jackdaws | the Beiz Aletschblick's terrace, Bettmeralp, 13-18 h until P3 is done; her house in Ernen 7-21 h |
+| `anna` | Anna Imboden | 92 | Ernen | sits on her bench, five alpine choughs | the Beiz Aletschblick's terrace, Bettmeralp, 13-18 h until P3 is done; her house in Ernen 7-21 h |
 | `edith` | Edith Zumthurm | 55 | Bettmeralp | stands | the Beiz's door 7-23 h |
 | `sepp` | Sepp Kalbermatten | 64 | Bettmeralp | stands | the guides' bench, Bettmeralp, 6-20 h |
 | `corinne` | Corinne Bregy (Kantonspolizei Wallis) | 38 | Brig | stands | the Brig post 7-18 h |
@@ -69,8 +69,8 @@ Who the story's people and props are, where they stand, and who sees them. Build
   the garment catalogue with their own colours (`TopTint`, `BottomTint`, `HatTint`), and a face from `FaceGenome.ForSeed(fixed
   seed)` tuned per person (`HumanPalette.Genome`, new: a palette's own face over the preset; `BodyLook.Genome` from it). Height is
   the node's scale (Anna 0.93). The police cap and Anna's bench are rigid meshes (authored +Z, as every avatar mesh); the cap rides
-  the head bone (`StoryHeadRider`: copies `SkinnedFigure.HeadPose` when the figure is posed, so a talk's head gestures carry it); the jackdaws are
-  the birds system's Western Jackdaw meshes, each a node that pecks and hops on the clock (wings hidden unless hopping, as
+  the head bone (`StoryHeadRider`: copies `SkinnedFigure.HeadPose` when the figure is posed, so a talk's head gestures carry it); the choughs are
+  the birds system's Alpine Chough meshes, each a node that pecks and hops on the clock (wings hidden unless hopping, as
   `BirdLife` hides a perched bird's), drawn for her viewer only, not in the shared bird simulation.
 - Skins are built once per look and kept (`StoryCastLooks.SkinOf`), never evicted: no figure rebuilds its mesh.
 
