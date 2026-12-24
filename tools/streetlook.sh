@@ -23,7 +23,7 @@
 #            earth checks; LEAVES=auto: the game's own search, next to CHUNKS)
 #   PER_SPOT 1: one launch per spot (<spot>.log), to compare with a launch that travels
 #   ARGS     more game arguments
-# Heavy: 9 min for the 17 spots on an idle machine (Dec 24 2026; 12.5 min at SETTLE=15). Runs in turns of the machine-wide guard (tools/lib/guard.sh), 6 spots a
+# Heavy: 9 min for 17 spots on an idle machine (Dec 24 2026; 12.5 min at SETTLE=15). Runs in turns of the machine-wide guard (tools/lib/guard.sh), 6 spots a
 # turn, each launch waiting for GUARD_NEED_MB (5000 by default here) free; a launch the guard turned away (75) is taken
 # again in a new turn. A launch that ended early keeps the spots it finished: the one it stopped at gets one more go if the
 # guard killed it at the RAM floor (137), the ones behind it go to the next turn. A fresh, quiet user:// in <out_dir>/userdata.
@@ -66,6 +66,8 @@ GODOT=${GODOT:-godot}
 SPOTS="
 ge-oldtown        city      2500531,1117231  -27   0   Geneva Vieille-Ville, Promenade de la Treille / Bourg-de-Four
 ge-paquis         city      2500461,1118724  156   1   Geneva Paquis, a block street
+ge-servette       city      2499452,1118551   63   0   Geneva Servette, a main street of shops
+ge-eauxvives      city      2501264,1117823  -51   0   Geneva Eaux-Vives, a main street of shops
 la-flon           city      2537799,1152496   71   1   Lausanne centre, Flon
 la-resid          city      2537092,1151834 -126   0   Lausanne, a residential street west of the station
 la-oldtown        city      2537581,1152946  151   0   Lausanne old town, a lane below the cathedral
