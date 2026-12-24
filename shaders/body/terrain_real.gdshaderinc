@@ -3,6 +3,8 @@
 // (assets/realistic/materials, Styles/RealGround) give the colour, height, normal and roughness up close.
 // Two texture arrays, so any number of materials costs two samplers (the Mobile renderer's limit).
 
+#include "res://shaders/common/real_land.gdshaderinc"
+
 uniform sampler2DArray ground_ah : source_color, filter_linear_mipmap_anisotropic, repeat_enable; // colour, height
 uniform sampler2DArray ground_nr : filter_linear_mipmap_anisotropic, repeat_enable;               // normal x, y, roughness
 uniform float ground_scale = 1.0;        // over every material's own size
@@ -43,22 +45,6 @@ const float G_OWN[19] = { 0.55, 0.5, 0.45, 0.8, 0.7, 0.75, 0.65, 0.4, 0.45, 0.6,
 // the material's own colour, brought to the light the others are taken in
 const float G_GAIN[19] = { 0.95, 0.9, 0.8, 1.0, 0.5, 1.0, 1.0, 0.95, 0.75, 0.9, 1.0, 2.0, 1.0, 1.0, 1.0, 1.0, 0.9, 1.0, 1.0 };
 const float G_BUMP[19] = { 0.8, 0.8, 0.9, 0.9, 0.9, 1.1, 0.8, 1.2, 0.8, 0.9, 0.35, 0.6, 1.2, 1.2, 1.2, 1.0, 0.9, 0.5, 0.6 };
-
-float rg_hash(vec2 p) {
-    vec3 q = fract(vec3(p.xyx) * 0.1031);
-    q += dot(q, q.yzx + 33.33);
-    return fract((q.x + q.y) * q.z);
-}
-
-// Value noise 0..1 on cells of `cell` metres (a divisor of 9600).
-float rg_noise(vec2 p, float cell, float seed) {
-    p /= cell;
-    float n = floor(9600.0 / cell + 0.5);
-    vec2 i = floor(p), f = p - i;
-    f = f * f * (3.0 - 2.0 * f);
-    vec4 k = mod(vec4(i, i + 1.0), n) + seed;
-    return mix(mix(rg_hash(k.xy), rg_hash(k.zy), f.x), mix(rg_hash(k.xw), rg_hash(k.zw), f.x), f.y);
-}
 
 float rg_line(float x, float seed) {
     float i = floor(x), f = fract(x);
@@ -202,14 +188,9 @@ void real_ground(inout vec3 col, inout vec3 n, vec3 pos, vec2 p, float dist, int
     }
     float share = clamp((wb - max(wc, 0.0)) / max(wa + wb - 2.0 * max(wc, 0.0), 1e-4), 0.0, 0.5);
 
-    // the cover's own colour, from a game's palette to a photo's: a meadow is olive and darker than the palette's green
+    // the cover's own colour, as a photo shows it (common/real_land)
     vec3 cover = col * mix(1.0, 0.45, smoothstep(0.5, 0.75, luma) * (1.0 - snow) * (1.0 - paved) * (1.0 - stone - yard) * (1.0 - dry));
-    float leaf = (grass + turf + forest + vine) * max(cover.g - max(cover.r, cover.b), 0.0);
-    cover += vec3(0.62, -0.10, -0.10) * leaf * (1.0 - forest * 0.8);
-    cover.b *= 1.0 - 0.25 * (grass + turf);
-    // it varies as land does: drier and lusher by the tens and the hundreds of metres
-    float lush = n2 * 0.45 + n3 * 0.55 - 0.5;
-    cover *= mix(vec3(1.0), vec3(1.0 - lush * 0.55, 1.0 - lush * 0.22, 1.0 - lush * 0.35), grass + turf);
+    cover = rg_land_colour(cover, grass + turf + forest + vine, grass + turf, forest, n1, n2, n3);
     cover *= 1.0 + (n1 - 0.5) * 0.14 * (1.0 - snow);
 
     float near = 1.0 - smoothstep(25.0, 220.0, dist);

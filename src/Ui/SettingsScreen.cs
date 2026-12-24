@@ -88,6 +88,10 @@ public partial class SettingsScreen : Screen
                 UiKit.ToggleRow(rows, "VSync", s.VSync, on => GameSettings.Current.VSync = on);
             UiKit.ToggleRow(rows, "Distance fog", s.Fog, on => GameSettings.Current.Fog = on, "Off by default: the far horizon is the point");
             UiKit.ToggleRow(rows, "Sun rays", s.SunRays, on => GameSettings.Current.SunRays = on, "Light shafts when the sun is low behind ridges, trees and buildings");
+            UiKit.SliderRow(rows, "Grass thickness", 0, 1, 0.1, s.GrassDensity, v => GameSettings.Current.GrassDensity = v,
+                v => v <= 0 ? "off" : $"{v * 100:F0} %", "Realistic styles: grass blades, flowers and stones near you");
+            UiKit.SliderRow(rows, "Grass distance", GameSettings.MinGrassReachM, GameSettings.MaxGrassReachM, 5, s.GrassReachM,
+                v => GameSettings.Current.GrassReachM = (int)v, v => $"{v:F0} m");
             UiKit.ToggleRow(rows, "Speed lines", s.SpeedLines, on => GameSettings.Current.SpeedLines = on, "Streaks at the screen edge at speed");
             SkinRows(rows);
             // VR is a relaunch with OpenXR (#63); a standalone headset is always in it (#1112)

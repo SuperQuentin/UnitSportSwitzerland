@@ -5,6 +5,9 @@ namespace UnitSport.Styles;
 /// <summary>The realistic styles' textures, by role (docs/notes/styles/realistic.md).</summary>
 public static partial class StyleKit
 {
+    /// <summary>Whether the applied style is one of the two realistic ones.</summary>
+    public static bool Realistic => Applied is VisualStyle.RealisticLow or VisualStyle.RealisticHigh;
+
     private const string RealTex = "res://assets/realistic/textures/";
     private const string RealTrees = "res://assets/realistic/trees/";
 
