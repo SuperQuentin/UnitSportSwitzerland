@@ -37,6 +37,10 @@ public partial class ClientWorld
             Home = () => _onFoot && LocalPlayer is { } me ? me.Camera : _spectator,
             Toast = Toast,
         }));
+        // the call after a mission (#2662) rings on the invites' card, which offline has no other use
+        if (GetNodeOrNull(Net.InviteService.NodeName) == null) AddChild(Net.InviteService.CreateClient());
+        AddChild(new StoryPhone { Toast = Toast });
+        AddChild(new StoryRopeLine(() => LocalPlayer, StoryBody) { Name = "StoryRope" });
         if (StoryCheck.Requested) AddChild(new StoryCheck(items, () => LocalPlayer, () => _earth != null ? EarthIdle : _chunks!.Settled, () => _earth != null ? EarthStatus : ""));
         if (StoryNetProbe.Role != null) AddChild(new StoryNetProbe(items));
     }

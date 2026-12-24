@@ -17,16 +17,15 @@ namespace UnitSport.Terrain;
 /// the floor lift and before anything keeps the building, so every system reads one kind. The settlement map is the one of the
 /// tile as stored (it is computed first and kept with the tile), so the rule cannot feed back into it.
 /// </para>
-/// A low one stays what it is: a real garage row, shed or workshop in a courtyard. Outside towns nothing changes: a barn in
-/// a village, a works in an industrial zone. <c>--no-townblocks</c> turns it off (the "before" of #2385's shots).
+/// A low one stays what it is: a real garage row, shed or workshop in a courtyard. Outside towns a solid is read only when it
+/// holds other buildings' entrances (#2672, a block of houses under a minor record): a barn in a village, a works in an
+/// industrial zone stay blank. The rule itself is <see cref="TownBlockRule"/>, which the leaf build runs too.
+/// <c>--no-townblocks</c> turns it off (the "before" of #2385's shots).
 /// </summary>
 public static class TownBlocks
 {
-    /// <summary>
-    /// The least wall a re-read solid has, m (its <see cref="Building.MaxY"/> over <see cref="Building.MinY"/>, the base
-    /// 0.8 m under the ground included): two storeys and a roof. Lutry's and Nyon's garage rows stand at 6 m and keep theirs.
-    /// </summary>
-    public const float MinWallM = 7f;
+    /// <summary>The least wall a re-read solid has, m: <see cref="TownBlockRule.MinWallM"/>.</summary>
+    public const float MinWallM = TownBlockRule.MinWallM;
 
     /// <summary><c>--no-townblocks</c>; read on first use (the unit tests have no Godot arguments, and set it).</summary>
 #if GODOT
@@ -36,65 +35,29 @@ public static class TownBlocks
 #endif
     private static bool? _off;
 
-    /// <summary>Re-reads the tile's town blocks as <see cref="BuildingKind.Other"/> and its village barns filed as garages as <see cref="BuildingKind.Agricultural"/> (#2531); returns how many.</summary>
-    public static int Apply(BuildingTile tile)
-    {
-        if (Off) return 0;
-        SettlementMap? map = null;
-        int count = 0;
-        for (int i = 0; i < tile.Buildings.Count; i++)
-        {
-            var b = tile.Buildings[i];
-            if (!Minor(b.Kind) || b.MaxY - b.MinY < Math.Min(MinWallM, RemiseWallM)) continue;
-            map ??= SettlementMap.For(tile, tile.Id);
-            var (x, z, _) = SettlementMap.Footprint(b);
-            var place = map.At(x, z);
-            var kind = Reads(b.Kind, b.MaxY - b.MinY, place) ? BuildingKind.Other
-                : ReadsBarn(b.Kind, b.MaxY - b.MinY, place, b.YearBuilt) ? BuildingKind.Agricultural
-                : b.Kind;
-            if (kind == b.Kind) continue;
-            tile.Buildings[i] = new Building
-            {
-                Kind = kind, Egid = b.Egid, YearBuilt = b.YearBuilt, Floors = b.Floors,
-                MinY = b.MinY, MaxY = b.MaxY, Triangles = b.Triangles, FloorLift = b.FloorLift,
-            };
-            count++;
-        }
-        return count;
-    }
-
     /// <summary>
-    /// The least wall a village's "garage" has to be read as a barn (#2531, S27), m, base included: a garage, even a double
-    /// one under a pitched roof, stands under 5.5 m with its base (0.8 m under the ground); Gy's barns filed as 1242 stand at
-    /// 6.5 to 10 m. One built before <see cref="RemiseBefore"/> is an old remise from <see cref="RemiseWallM"/> (Coinsins' of
-    /// 1850 at 6.0 m): nobody built a car garage then.
+    /// Reads the tile's town blocks, and its blocks of houses under a minor record (#2672) when its register entrances are
+    /// given, as <see cref="BuildingKind.Other"/>, and its village barns filed as garages as <see cref="BuildingKind.Agricultural"/>
+    /// (#2531); returns how many (<see cref="TownBlockRule.Apply"/>).
     /// </summary>
-    public const float BarnWallM = 5.5f, RemiseWallM = 4f;
+    public static int Apply(BuildingTile tile, AddressTile? addresses = null) =>
+        Off ? 0 : TownBlockRule.Apply(tile, addresses?.Entrances, barns: !RegionalLooks.LowlandOff);
 
-    /// <summary>A "garage" built before this year is a remise, a cart shed or a small barn (#2531).</summary>
-    public const int RemiseBefore = 1920;
+    /// <summary>Whether <see cref="Apply"/> could read anything in the tile again, so its entrances are worth loading.</summary>
+    public static bool WantsEntrances(BuildingTile tile) => !Off && TownBlockRule.Candidates(tile);
 
-    /// <summary>
-    /// Whether a solid filed as a garage, standing outside a town, is read as a barn (#2531, S27). In villages the GWR record
-    /// matched to a whole barn or farm wing is often a garage inside it (GKLAS 1242, 36-51 m², in a 10 m solid of 700 m² at
-    /// Gy), or an old remise filed as one (Coinsins', 1730 and 1850): it wore the garage's red band, roller door and shop.
-    /// Read as <see cref="BuildingKind.Agricultural"/>, it gets a barn's look (<see cref="RegionalLooks.LowlandBarn"/>), its
-    /// pair of barn doors, and no garage shop. A town's is <see cref="Reads"/>' block; a low one stays a garage.
-    /// </summary>
+    /// <summary>Whether a solid filed as a garage, standing outside a town, is read as a barn (<see cref="TownBlockRule.ReadsBarn"/>).</summary>
     public static bool ReadsBarn(BuildingKind kind, float wallM, SettlementClass place, int year = 0) =>
-        !RegionalLooks.LowlandOff && kind == BuildingKind.Garage && !Town(place) && place != SettlementClass.Suburb
-        && (wallM >= BarnWallM || year is > 0 and < RemiseBefore && wallM >= RemiseWallM);
+        !RegionalLooks.LowlandOff && TownBlockRule.ReadsBarn(kind, wallM, place, year);
 
     /// <summary>Whether a solid of this recorded kind and wall height, standing in this place, is read as a town block.</summary>
-    public static bool Reads(BuildingKind kind, float wallM, SettlementClass place) => Minor(kind) && wallM >= MinWallM && Town(place);
+    public static bool Reads(BuildingKind kind, float wallM, SettlementClass place) => TownBlockRule.Reads(kind, wallM, place);
 
     /// <summary>The kinds that blank a wall: no storeys, or a garage's stripe.</summary>
-    public static bool Minor(BuildingKind kind) =>
-        kind is BuildingKind.Annex or BuildingKind.Garage or BuildingKind.Industrial or BuildingKind.Agricultural;
+    public static bool Minor(BuildingKind kind) => TownBlockRule.Minor(kind);
 
     /// <summary>The places whose street walls always have windows and doors.</summary>
-    public static bool Town(SettlementClass place) =>
-        place is SettlementClass.CityResidential or SettlementClass.CityCentre or SettlementClass.OldTown;
+    public static bool Town(SettlementClass place) => TownBlockRule.Town(place);
     /// <summary>The years a town block's dress changes at (<see cref="FacadeDress"/>, #2459).</summary>
     public const int HistoricBefore = 1920, InterwarBefore = 1960;
 

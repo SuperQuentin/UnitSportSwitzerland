@@ -67,7 +67,7 @@ public static class AddressStage
         return new AddressTile { Id = id, Streets = streets, Entrances = rows };
     }
 
-    private static List<Row> Read(string gwrPath, double minE, double minN, double maxE, double maxN)
+    internal static List<Row> Read(string gwrPath, double minE, double minN, double maxE, double maxN)
     {
         using var conn = GeoPackageReader.Open(gwrPath);
         using var cmd = conn.CreateCommand();

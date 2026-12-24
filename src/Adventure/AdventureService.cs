@@ -490,7 +490,7 @@ public partial class AdventureService : Node
             Note(peer, c);
             if (c.What != QuestChangeKind.Completed || Quests.Resolve(c.QuestId) is not { } def) continue;
             GD.Print($"[adventure] {Short(p.Key)} completes {c.QuestId}");
-            foreach (var r in def.Rewards) Grant(peer, r, "quest:" + c.QuestId);
+            foreach (var r in Story.StoryRules.RewardsOf(def, p.Get(QuestsProgress.Section))) Grant(peer, r, "quest:" + c.QuestId);
             Events.Raise(new QuestCompleted(peer, p.Key, c.QuestId));
         }
     }
@@ -706,14 +706,14 @@ public partial class AdventureService : Node
         if (target == null && q.Tracked is { } id && q.Active.TryGetValue(id, out var state) && Quests.Current(id, state) is { Target: { } t } step
             && Quests.Resolve(id) is { } tracked && !Quests.Paused(tracked) && Quests.Locate(t) is (var te, var tn, var tr))
         {
-            target = (step.Line, te, tn, tr);
+            target = (step.LineFor(Adventure.Story.StoryService.Knows), te, tn, tr);
             story = Quests.Resolve(id)?.Story != null;
         }
         // helping a party member on their story mission: its step's target (#2445)
         if (target == null && q.Joined is { } joined && Quests.Resolve(joined.Mission) is { } jd && joined.Step < jd.Steps.Length
             && jd.Steps[joined.Step] is { Target: { } jt } js && Quests.Locate(jt) is (var je, var jn, var jr))
         {
-            target = (js.Line, je, jn, jr);
+            target = (js.LineFor(Adventure.Story.StoryService.Knows), je, jn, jr);
             story = true;
         }
         if (target == null && Story.StoryService.Instance?.Next is { } next)
