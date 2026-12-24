@@ -284,7 +284,7 @@ public sealed class TalkEngine : IDisposable
             if (turnNo >= TalkLimits.MaxTurns - 1 && steps.Count > 0)
                 tail = _h.Written.Close(ctx, memory, steps[^1].Turn, (int)steps[^1].Attitude, salt, "") with { Line = "" };
             else if (turnNo == NewsTurn && s.News != null) tail = TalkNews.Lead(ctx, s.News, salt);
-            else if (turnNo > 0 || memory.Exchanges.Count == 0) subject = TalkPrompt.SubjectOf(ctx, turnNo, steps);
+            else if (turnNo > 0 || memory.Exchanges.Count == 0) subject = TalkPrompt.SubjectOf(ctx, turnNo);
             var request = TalkPrompt.Build(ctx, memory, steps, s.Lead != 0 ? _h.NameOf(s.Lead) : "", aside: tail?.Beat == "news-lead");
             facts = TalkPrompt.Facts(request, memory, steps);
             if (s.Lead != 0 && _h.HasModel(s.Lead) && _h.AskPeer != null && !_h.IsMuted(s.Lead)) sources.Add(new Source(request, s.Lead, TalkBy.PlayerModel));
@@ -356,7 +356,8 @@ public sealed class TalkEngine : IDisposable
                         if (!reason.StartsWith("refused", StringComparison.Ordinal)) reason = none;
                         break;   // nothing came: the next source
                     }
-                    var parse = TalkValidator.Parse(text);
+                    // with a hand-written tail only the line was asked for, and only the line is read
+                    var parse = plan.Tail == null ? TalkValidator.Parse(text) : TalkValidator.ParseLine(text);
                     string? problem = parse.Ok ? TalkQuality.Problem(parse.Turn!, plan.Asked, plan.Said, plan.Offered) : parse.Why;
                     problem ??= TalkNumbers.Problem(parse.Turn!, plan.Facts);
                     TalkTurn? turn = problem == null ? Compose(parse.Turn!, plan) : null;

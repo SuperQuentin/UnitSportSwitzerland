@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Linq;
 using UnitSport.Adventure.Errands;
 using UnitSport.Npc.News;
 

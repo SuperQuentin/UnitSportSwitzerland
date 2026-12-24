@@ -170,6 +170,7 @@ public class NpcTalkTests
         Assert.EndsWith("Still on your mind: " + fact, Last(1));
         Assert.EndsWith("Still on your mind: " + fact, Last(2));
         Assert.Contains("First answer that in a few words. Then move on to: ", Last(3));
+        Assert.Contains("then add something new that you have not said yet.", Last(1));
         Assert.DoesNotContain(fact, Last(3));
         Assert.Contains("Still on your mind: ", Last(4));
         Assert.Contains("say goodbye", Last(TalkLimits.MaxTurns - 1));
@@ -190,15 +191,62 @@ public class NpcTalkTests
         Assert.DoesNotContain("14:05", all);
         Assert.DoesNotContain("A2", all);                                   // a place with a figure in it is left out
         Assert.DoesNotContain("Is it serious?", all);
+        Assert.DoesNotContain("What is it about?", request.Messages[^1].Text);
         Assert.Contains("there is talk", all.Replace("There is talk", "there is talk").Replace("somebody mentioned", "there is talk"));
-        Assert.Contains("\"No. What is it about?\" You told what you know, and that is over: say nothing more about it.", request.Messages[^1].Text);
-        Assert.Contains("Go back to: ", request.Messages[^1].Text);
+        // the reaction answered the visitor: the answer is not quoted, and the NPC goes on to its second subject
+        Assert.StartsWith("The two of you spoke for a moment about that, and it is over: say nothing about it and do not answer it. Go on with something new, not said before, about: ", request.Messages[^1].Text);
+        string second = TalkPrompt.Build(c, new TalkMemory(), Enumerable.Repeat(steps[0], 3).ToList()).Messages[^1].Text;
+        Assert.EndsWith("about: " + second[(second.IndexOf("Then move on to: ", StringComparison.Ordinal) + "Then move on to: ".Length)..], request.Messages[^1].Text);
+        Assert.Contains("Still on your mind: ", TalkPrompt.Build(c, new TalkMemory(), [steps[0], steps[1], new(lead, "Yes, a little.", Attitude.Warm), steps[0]]).Messages[^1].Text);   // and turn 4 stays on it
         // user and assistant still take turns
         for (int i = 0; i < request.Messages.Count; i++) Assert.Equal(i % 2 == 0 ? "user" : "assistant", request.Messages[i].Role);
         var declined = TalkPrompt.Build(c, new TalkMemory(), [steps[0], steps[1], new(lead, "I would rather not hear it.", Attitude.Curt)]).Messages[^1].Text;
-        Assert.Contains("You have answered that already: say nothing more about it. Go back to: ", declined);
+        Assert.Equal(request.Messages[^1].Text, declined);
         var aside = TalkPrompt.Build(c, new TalkMemory(), [steps[0], steps[1]], aside: true).Messages[^1].Text;
-        Assert.Equal("The visitor says: \"Why?\" Answer that in one short sentence.", aside);
+        Assert.Equal("The visitor asks: \"Why?\" Answer the question in one short sentence. Reply with {\"line\": ...} only.", aside);
+    }
+
+    [Fact]
+    public void TheGoodbyeAndTheRemarkAskForTheLineAlone()
+    {
+        var c = Ctx(11);
+        var step = new TalkStep(new TalkTurn("I carry soup.", "Do you like soup?", ["Yes.", "Why?", "No."]), "Yes.", Attitude.Warm);
+        NpcRequest Turn(int answered, bool aside = false) => TalkPrompt.Build(c, new TalkMemory(), Enumerable.Repeat(step, answered).ToList(), aside: aside);
+        Assert.Equal(TalkPrompt.Schema, Turn(1).Schema);
+        Assert.Equal(TalkPrompt.LineSchema, Turn(2, aside: true).Schema);
+        var bye = Turn(TalkLimits.MaxTurns - 1);
+        Assert.Equal(TalkPrompt.LineSchema, bye.Schema);
+        Assert.Contains("then say goodbye in a few plain English words, with no time of day.", bye.Messages[^1].Text);
+        Assert.EndsWith("Reply with {\"line\": ...} only.", bye.Messages[^1].Text);
+        Assert.Equal(Turn(1).System, bye.System);
+    }
+
+    [Theory]
+    [InlineData("{\"line\":\"Take care.\"}", "")]
+    [InlineData("{\"line\":\"Take care.\",\"question\":\"\"}", "")]
+    [InlineData("{}", "no line")]
+    [InlineData("[]", "not an object")]
+    [InlineData("{\"line\":\"see www.evil.example\"}", "line: a link")]
+    [InlineData("{\"line\":\"[b]bye[/b]\"}", "line: character")]
+    [InlineData("nonsense", "not JSON")]
+    public void ALineAloneIsHeldToTheSameRules(string json, string why)
+    {
+        var p = TalkValidator.ParseLine(json);
+        Assert.Equal(why.Length == 0, p.Ok);
+        Assert.StartsWith(why, p.Why);
+        Assert.False(TalkValidator.ParseLine("{\"line\":\"" + new string('a', TalkLimits.LineChars + 1) + "\"}").Ok);
+        Assert.False(TalkValidator.ParseLine(new string(' ', TalkLimits.ReplyChars + 1)).Ok);
+    }
+
+    [Fact]
+    public async Task ALineAloneIsOneRequest()
+    {
+        var inner = new FakeModel { Reply = (_, _) => "{\"line\":\"Take *good* care. Will you be back?\"}" };
+        using var model = new TwoStepNpcModel(inner);
+        var step = new TalkStep(new TalkTurn("I bake.", "Bread?", ["Yes.", "Why?", "No."]), "Yes.", Attitude.Warm);
+        var reply = await model.Ask(TalkPrompt.Build(Ctx(3), new TalkMemory(), [step, step], aside: true));
+        Assert.Equal("Take good care. Will you be back?", TalkValidator.ParseLine(reply.Text).Turn!.Line);   // too short a statement to drop the question: the engine refuses it
+        Assert.Single(inner.Requests);
     }
 
     [Fact]
@@ -1145,7 +1193,7 @@ public class NpcTalkTests
         Assert.Contains("y the way", remark.Turn.Line.Replace("Oh, and", "By the way"));
         Assert.Equal("Did you hear about it?", remark.Turn.Question);
         Assert.Equal(1, remark.Turn.MoreAt);
-        lock (server.Requests) Assert.Contains(server.Requests, r => r.Messages[^1].Text.EndsWith("Answer that in one short sentence."));
+        lock (server.Requests) Assert.Contains(server.Requests, r => r.Messages[^1].Text.EndsWith("in one short sentence. Reply with {\"line\": ...} only.") && r.Schema == TalkPrompt.LineSchema);
     }
 
     [Fact]
@@ -1235,7 +1283,7 @@ public class NpcTalkTests
         var closer = Assert.Single(Written.Closers, x => x.Question == last.Question);
         Assert.Equal(closer.Options, last.Options);
         Assert.DoesNotContain(closer.Line, last.Line);
-        lock (server.Requests) Assert.Contains(server.Requests, r => r.Messages[^1].Text.EndsWith("say goodbye in one or two short sentences."));
+        lock (server.Requests) Assert.Contains(server.Requests, r => r.Messages[^1].Text.Contains("say goodbye") && r.Schema == TalkPrompt.LineSchema);
     }
 
     [Fact]
@@ -1315,7 +1363,7 @@ public class NpcTalkTests
             var c = Ctx(seed, Kinds[(int)(seed % (ulong)Kinds.Length)], seed % 4 == 0 ? "snow" : null);
             foreach (int turn in new[] { 0, 3 })
             {
-                var prev = new TalkTurn("Model line.", "Model question?", ["a.", "b.", "c."]) { By = TalkBy.ServerModel, Subject = TalkPrompt.SubjectOf(c, turn, []) };
+                var prev = new TalkTurn("Model line.", "Model question?", ["a.", "b.", "c."]) { By = TalkBy.ServerModel, Subject = TalkPrompt.SubjectOf(c, turn) };
                 var next = Written.Next(c, new TalkMemory(), prev, (int)Attitude.Curious, seed);
                 Assert.DoesNotContain("Fair question", next.Line);
                 if (TalkWritten.About(Written.Beats.First(b => b.Id == next.Beat), c, prev.Subject)) stayed++;

@@ -41,6 +41,18 @@ public static class TalkPrompt
         additionalProperties = false,
     });
 
+    /// <summary>The schema of a turn whose question and answers are written by hand: the line alone, in one request.</summary>
+    public static readonly string LineSchema = JsonSerializer.Serialize(new
+    {
+        type = "object",
+        properties = new { line = new { type = "string", maxLength = TalkLimits.LineChars } },
+        required = new[] { "line" },
+        additionalProperties = false,
+    });
+
+    // said in the message, not the system text: the model server keeps what it read of that
+    private const string LineOnly = " Reply with {\"line\": ...} only.";
+
     private static readonly string OptionsSchema = JsonSerializer.Serialize(new
     {
         type = "object",
@@ -94,7 +106,7 @@ public static class TalkPrompt
         {
             NpcMessage.User("Example, with somebody else. You are Fritz Gasser, a ski lift operator in Val Sura. " + Opening("You want to repaint the waiting room of the lift station this week.")),
             NpcMessage.Assistant(Json(ExampleLine1, ExampleQuestion1)),
-            NpcMessage.User(Follow("What colour is it now?", "You like to talk about the village choir.", same: false)),
+            NpcMessage.User(Follow("What colour is it now?", "You like to talk about the village choir.", same: false, asked: true)),
             NpcMessage.Assistant(Json(ExampleLine2, ExampleQuestion2)),
             NpcMessage.User($"Now it is your turn, you are {c.Sheet.Name}. " + (answered.Count == 0 && memory.Exchanges.Count > 0 ? Return(memory.Exchanges[^1], visitor) : Opening(TopicOf(c, 0).Fact))),
         };
@@ -108,17 +120,20 @@ public static class TalkPrompt
             int turn = i + (told ? 2 : 1);
             string mood = turn == answered.Count ? memory.Mood : "";
             string feel = mood.Length > 0 ? $" You feel {mood}." : "";
-            string says = $"The visitor says: \"{step.Chose}\"";
-            string fact = TopicOf(c, Index(turn, answered)).Fact;
+            bool asked = step.Attitude == Attitude.Curious;
+            string heard = Heard(step.Chose, asked), answer = asked ? "Answer the question" : "Answer that";
+            string fact = TopicOf(c, turn / 3).Fact;
             bool remark = turn == answered.Count ? aside : answered[turn].Turn.Beat == "news-lead";
             messages.Add(NpcMessage.User(
-                turn >= TalkLimits.MaxTurns - 1 ? $"{says}{feel} Answer that, then say goodbye in one or two short sentences."
-                : remark ? $"{says}{feel} Answer that in one short sentence."
-                : told ? $"{says} You told what you know, and that is over: say nothing more about it.{feel} Go back to: {fact}"
-                : step.Turn.Beat == "news-lead" ? $"{says} You have answered that already: say nothing more about it.{feel} Go back to: {fact}"
-                : Follow(step.Chose, fact, Index(turn, answered) == Index(turn - 1, answered), mood)));
+                turn >= TalkLimits.MaxTurns - 1 ? $"{heard}{feel} {answer}, then say goodbye in a few plain English words, with no time of day.{LineOnly}"
+                : remark ? $"{heard}{feel} {answer} in one short sentence.{LineOnly}"
+                // after the news the hand-written reaction has answered: the answer is not quoted, or the model answers it again
+                : told || step.Turn.Beat == "news-lead" ? $"The two of you spoke for a moment about that, and it is over: say nothing about it and do not answer it.{feel} Go on with something new, not said before, about: {fact}"
+                : Follow(step.Chose, fact, turn / 3 == (turn - 1) / 3, asked, mood)));
         }
-        return Sampled(new NpcRequest(System(c), messages) { Schema = Schema, MaxTokens = 220, Timeout = TimeSpan.FromSeconds(14) });
+        // the goodbye and the news remark take their question and answers from hand-written turns
+        bool lineOnly = answered.Count > 0 && (aside || answered.Count >= TalkLimits.MaxTurns - 1);
+        return Sampled(new NpcRequest(System(c), messages) { Schema = lineOnly ? LineSchema : Schema, MaxTokens = lineOnly ? 150 : 220, Timeout = TimeSpan.FromSeconds(14) });
     }
 
     /// <summary>The second request of a turn: three answers to what the first one wrote.</summary>
@@ -143,12 +158,8 @@ public static class TalkPrompt
     /// <summary>Gemma 4's sampling, from its model card.</summary>
     private static NpcRequest Sampled(NpcRequest r) => r with { Temperature = 1.0, TopP = 0.95, TopK = 64, MinP = 0, PresencePenalty = 0 };
 
-    /// <summary>The kind of thing turn <paramref name="turn"/> is about (<see cref="TalkTurn.Subject"/>).</summary>
-    public static string SubjectOf(TalkContext c, int turn, IReadOnlyList<TalkStep> answered) => TopicOf(c, Index(turn, answered)).Subject;
-
-    // a subject is held for three turns; the turn after the news goes back to the one from before it
-    private static int Index(int turn, IReadOnlyList<TalkStep> answered) =>
-        turn >= 1 && turn - 1 < answered.Count && answered[turn - 1].Turn.Beat is "news-lead" or "news-full" ? 0 : turn / 3;
+    /// <summary>The kind of thing turn <paramref name="turn"/> is about (<see cref="TalkTurn.Subject"/>): a subject is held for three turns.</summary>
+    public static string SubjectOf(TalkContext c, int turn) => TopicOf(c, turn / 3).Subject;
 
     /// <summary>One thing of the sheet, from a start that depends on the NPC.</summary>
     private static (string Fact, string Subject) TopicOf(TalkContext c, int index)
@@ -184,12 +195,14 @@ public static class TalkPrompt
             + $"Open your line with a statement, not a question, that names {who} and what the two of you talked about. Then add something new about it.";
     }
 
-    private static string Follow(string answer, string fact, bool same, string mood = "")
+    private static string Heard(string answer, bool asked) => asked ? $"The visitor asks: \"{answer}\"" : $"The visitor says: \"{answer}\"";
+
+    private static string Follow(string answer, string fact, bool same, bool asked, string mood = "")
     {
         string feel = mood.Length > 0 ? $" You feel {mood}." : "";
         return same
-            ? $"The visitor says: \"{answer}\" Answer that, and add something of your own.{feel} Still on your mind: {fact}"
-            : $"The visitor says: \"{answer}\" First answer that in a few words.{feel} Then move on to: {fact}";
+            ? $"{Heard(answer, asked)} {(asked ? "Answer the question" : "Answer that")}, then add something new that you have not said yet.{feel} Still on your mind: {fact}"
+            : $"{Heard(answer, asked)} First answer {(asked ? "the question" : "that")} in a few words.{feel} Then move on to: {fact}";
     }
 
     private static string Says(string line, string question) => $"The villager says: \"{line}\" and asks: \"{question}\"";
