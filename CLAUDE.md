@@ -13,7 +13,8 @@ note. Read a note only when the task needs it; find one with `grep -ril <word> d
 Areas: tools, terrain, net, player, vehicles, avatar, audio, gpx, movie, world, combat, br, bots, birds, items, crafting, build, loot, trailer, concert,
 occasions, adventure, core, ui, xr, styles, farming, npc, general. New knowledge goes in a new or existing note plus one index line — never in this file.
 
-`docs/notes/general/`: `subagents` (model choice, fan-out limits), `never-lookat-data-driven`,
+`docs/notes/general/`: `subagents` (model choice, fan-out limits), `agent-waits` (never a fixed sleep for a run: `tools/wait-for.sh`, the hook that refuses it),
+`never-lookat-data-driven`,
 `invariant-culture-floats` (French locale), `gdignore-data-dirs`, `godot-ai-mcp-tips`,
 `headless-exit-139` (read the RESULT line), `godot-exe`, `graphify` (optional),
 `worktrees` (main checkout stays on `main`), `local-release` (`tools/release.sh` builds and uploads a release, run by hand),
@@ -97,6 +98,9 @@ occasions, adventure, core, ui, xr, styles, farming, npc, general. New knowledge
   `--sounds,check` (`docs/notes/audio/sound-player.md`).
 - **Simple tasks** (docs/notes tweaks, one-line fixes) skip the workflow: commit straight on `main`
   in the main checkout and push. No issue, branch, worktree or PR.
+- **Never wait a fixed time for a run** (`sleep 180`, a loop on the clock): run it in the foreground (timeout up to
+  600000 ms), or in the background and go on, or wait for its end with `bash tools/wait-for.sh <log>`
+  (`docs/notes/general/agent-waits.md`).
 - Check and probe output goes in `test_output/` (gitignored), never the repo root.
 - **In conversation, issues and PRs are always links**, e.g.
   [#346](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/346), never a bare `#346`
