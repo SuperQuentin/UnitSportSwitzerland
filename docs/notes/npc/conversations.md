@@ -13,12 +13,18 @@ Code: `src/Npc/Talk/` is plain C# (tier 0, `NpcTalkTests`); `src/Npc/Online/NpcT
 |---|---|---|
 | 0 | greets (or recalls the last talk) | the sheet's `Greeting` in front; a written beat |
 | 1 | answers the player | a written reply and beat |
-| 2 | with news: answers in one sentence, no subject of its own | the news remark follows, with its question and answers; else as turn 1 |
-| 3 | after the remark: the checked line by code if asked for, else goes back to the subject | the reaction of `TalkNews` in front |
-| 4 | goes on; after the checked line it goes back to the subject | the same reaction in front |
-| 5 | answers and says goodbye | question and answers from the written closer, which is also the fallback |
+| 2 | with news: answers in one sentence, line only | the news remark follows, with its question and answers; else as turn 1 |
+| 3 | after the remark: the checked line by code if asked for, else goes on to the second subject | the reaction of `TalkNews` in front |
+| 4 | goes on; after the checked line it goes on to the second subject | the same reaction in front |
+| 5 | answers and says goodbye in a few plain words, no time of day, line only | question and answers from the written closer, which is also the fallback |
 
-A subject is held for three turns (0-2, 3-4); at a change the model is asked to answer first, then move on.
+A subject is held for three turns (0-2, 3-4); at a change the model is asked to answer first, then move on; while it stays, to add something it
+has not said. A curious answer is put as a question to answer ("The visitor asks: ..."). After the news the visitor's answer is not quoted: the
+written reaction has answered it. A word-overlap check against repeats was tried on a real run and left out: paraphrases share as few words as
+good lines do.
+
+**Line only** (turns 2 with news and 5): the request's schema is `TalkPrompt.LineSchema`, the message says so, there is no second request, and
+`TalkValidator.ParseLine` holds the line to the same rules.
 
 **Parts around a model's line** (`TalkEngine.Compose`, after the model's text passed every check): a prefix (greeting or news reaction), a
 suffix (the news remark) and the question, answers and flags of a hand-written turn. The whole stays inside `TalkLimits`: only the leading
