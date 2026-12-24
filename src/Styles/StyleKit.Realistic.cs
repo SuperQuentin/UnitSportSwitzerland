@@ -23,6 +23,8 @@ public static partial class StyleKit
         PAltitude = "altitude", PCover = "cover", PCloudAmbient = "cloud_ambient", PGrade = "grade", PNightTop = "night_top",
         PNightLow = "night_low", PNoise = "cloud_noise", PEnergy = "energy";
 
+    private const float DayContrast = 1.14f, DaySaturation = 1.05f;
+
     private static ShaderMaterial? _realSky;
 
     /// <summary>What the sky was last worked out for, and what came of it.</summary>
@@ -64,8 +66,8 @@ public static partial class StyleKit
         env.TonemapWhite = 8f;   // at 1 (the default) anything as bright as a sunlit wall was clipped
         // a camera's own curve: the photos' darks are deeper than the tonemapper's
         env.AdjustmentEnabled = true;
-        env.AdjustmentContrast = 1.14f;
-        env.AdjustmentSaturation = 1.05f;
+        env.AdjustmentContrast = DayContrast;
+        env.AdjustmentSaturation = DaySaturation;
         env.AmbientLightSource = Godot.Environment.AmbientSource.Sky;
         env.AmbientLightSkyContribution = 1f;
         env.ReflectedLightSource = Godot.Environment.ReflectionSource.Sky;
@@ -201,7 +203,8 @@ public static partial class StyleKit
         // a deck's own brightness is metered with the ground's light: half the picture
         _adapt = SkyModel.Adapt(SkyModel.Metered(direct * SkyModel.SunShare(cover), sun.Y, _ambient)
             + 0.15f * SkyModel.Luminance(direct) * (1f - SkyModel.SunShare(cover)));
-        _hazeColour = Haze(sun, km, haze) * SunPower * _adapt;
+        // under a deck the far air is the deck's grey
+        _hazeColour = (Haze(sun, km, haze) * SunPower).Lerp(_ambient * 0.8f, Mathf.SmoothStep(0.55f, 0.95f, cover)) * _adapt;
         if (_realSky is { } m)
         {
             m.SetShaderParameter(PExposure, _adapt);
@@ -261,6 +264,9 @@ public static partial class StyleKit
         env.AmbientLightSource = earth ? Godot.Environment.AmbientSource.Sky : Godot.Environment.AmbientSource.Color;
         env.AmbientLightColor = sky;
         env.AmbientLightEnergy = 1f;
+        // by night the eye sees less colour, and the day's curve would crush what little there is to black
+        env.AdjustmentContrast = Mathf.Lerp(DayContrast, 1f, night);
+        env.AdjustmentSaturation = Mathf.Lerp(DaySaturation, 0.8f, night);
         var haze = (_hazeColour * new Vector3(_skyFor.Grade.R, _skyFor.Grade.G, _skyFor.Grade.B) + dark) * (earth ? 1f : 0f);
         (env.FogLightColor, env.FogLightEnergy) = Split(haze);
     }
