@@ -238,6 +238,7 @@ public static partial class StyleKit
     private static void DriveRealistic(Godot.Environment env, DirectionalLight3D? sun, Vector3 shade, Color tint, Color sky, float night, bool moved)
     {
         bool earth = _skyFor.Earth;
+        var grade = new Vector3(_skyFor.Grade.R, _skyFor.Grade.G, _skyFor.Grade.B);
         float up = Mathf.RadToDeg(Mathf.Asin(Mathf.Clamp(_skySun.Y, -1f, 1f)));
         if (sun != null)
         {
@@ -248,14 +249,15 @@ public static partial class StyleKit
             if (!earth) light = Linear(tint) * Mathf.Lerp(SunPower, 0.3f, night);
             else if (day > 0f)
                 light = SkyModel.Through(_skyFor.Altitude, _skySun.Y, FairHaze + CoverHaze * _skyFor.Cover) * SkyModel.White
-                    * (SunPower * SkyModel.SunShare(_skyFor.Cover) * _adapt * day) * new Vector3(_skyFor.Grade.R, _skyFor.Grade.G, _skyFor.Grade.B);
-            else light = Linear(tint) * (4f * Mathf.SmoothStep(-2f, -8f, up) * Mathf.Lerp(1f, 0.3f, _skyFor.Cover));
+                    * (SunPower * SkyModel.SunShare(_skyFor.Cover) * _adapt * day) * grade;
+            else light = Linear(World.DayNight.Midnight.Tint) * grade * (4f * Mathf.SmoothStep(-2f, -8f, up) * Mathf.Lerp(1f, 0.3f, _skyFor.Cover));
             sun.Basis = Basis.LookingAt(-toward, Mathf.Abs(toward.Y) > 0.999f ? Vector3.Forward : Vector3.Up);
             (sun.LightColor, sun.LightEnergy) = Split(light);
         }
         if (!moved) return;
-        // the palette's night sky, faint under the scattered light (which is all but gone then)
-        var dark = Linear(sky) * night;
+        // the palette's midnight sky, faint under the scattered light (which is all but gone then). Never the hour's own
+        // sky: at sunset that is a bright pink, which drowned the real one
+        var dark = Linear(World.DayNight.Midnight.Sky) * night;
         if (_realSky is { } m)
         {
             m.SetShaderParameter(PNightTop, dark * 9f);
@@ -267,7 +269,7 @@ public static partial class StyleKit
         // by night the eye sees less colour, and the day's curve would crush what little there is to black
         env.AdjustmentContrast = Mathf.Lerp(DayContrast, 1f, night);
         env.AdjustmentSaturation = Mathf.Lerp(DaySaturation, 0.92f, night);
-        var haze = (_hazeColour * new Vector3(_skyFor.Grade.R, _skyFor.Grade.G, _skyFor.Grade.B) + dark) * (earth ? 1f : 0f);
+        var haze = (_hazeColour + dark) * grade * (earth ? 1f : 0f);
         (env.FogLightColor, env.FogLightEnergy) = Split(haze);
     }
 
