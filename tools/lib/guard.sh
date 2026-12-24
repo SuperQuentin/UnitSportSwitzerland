@@ -301,14 +301,49 @@ guard_wait_ram() {
   done
 }
 
-_guard_lock_pid() { cat "$GUARD_LOCK_DIR/pid" 2>/dev/null; }
-_guard_field() { sed -n "s/^$1=//p" "$GUARD_LOCK_DIR/info" 2>/dev/null; }
+# the lock's owner into _guard_pid, empty when there is none; read, not cat: a program costs ~0.1 s on a busy Windows
+_guard_pid=
+_guard_lock_pid_into() { _guard_pid=; { read -r _guard_pid < "$GUARD_LOCK_DIR/pid"; } 2>/dev/null; return 0; }
+_guard_lock_pid() { _guard_lock_pid_into; [ -n "$_guard_pid" ] && echo "$_guard_pid"; }
+# the fields of a lock's info file or of a ticket ($1) into _guard_f_queued, _started, _max_hold, _what, _small
+_guard_fields_into() {
+  local line
+  _guard_f_queued= _guard_f_started= _guard_f_max_hold= _guard_f_what= _guard_f_small=
+  while IFS= read -r line || [ -n "$line" ]; do
+    case $line in
+      queued=*) _guard_f_queued=${line#*=} ;;
+      started=*) _guard_f_started=${line#*=} ;;
+      max_hold=*) _guard_f_max_hold=${line#*=} ;;
+      what=*) _guard_f_what=${line#*=} ;;
+      small=*) _guard_f_small=${line#*=} ;;
+    esac
+  done 2>/dev/null < "$1"
+  return 0
+}
+_guard_field() { [ -f "$GUARD_LOCK_DIR/info" ] || return 0; _guard_fields_into "$GUARD_LOCK_DIR/info"; local n=_guard_f_$1; echo "${!n}"; }
 # GNU, then BSD (macOS). Only a plain number counts: on GNU, `stat -f` is "file system status" and prints a
 # summary block, which broke the callers' arithmetic when `stat -c` failed on a file that had just been removed.
 _guard_mtime() {
   local t
   t=$(stat -c %Y "$1" 2>/dev/null) || t=$(stat -f %m "$1" 2>/dev/null) || t=
   case "$t" in ''|*[!0-9]*) echo 0 ;; *) echo "$t" ;; esac
+}
+
+# the mtimes of many files with one stat: _guard_mtimes_into <file>..., then _guard_mtime_of_into <file> puts one into
+# _guard_m, 0 for a file not read
+_guard_mtimes=
+_guard_mtimes_into() {
+  _guard_mtimes=
+  [ $# -gt 0 ] || return 0
+  _guard_mtimes=$(stat -c '%Y %n' "$@" 2>/dev/null)
+  [ -n "$_guard_mtimes" ] || _guard_mtimes=$(stat -f '%m %N' "$@" 2>/dev/null)
+  _guard_mtimes=$'\n'$_guard_mtimes$'\n'
+}
+_guard_mtime_of_into() {
+  _guard_m=${_guard_mtimes%%" $1"$'\n'*}
+  [ "$_guard_m" = "$_guard_mtimes" ] && _guard_m=0
+  _guard_m=${_guard_m##*$'\n'}
+  case $_guard_m in ''|*[!0-9]*) _guard_m=0 ;; esac
 }
 
 # (`ram` inside the slot: what #2305's first version left there; a holder on the code from before it could not
@@ -321,7 +356,8 @@ _guard_drop_lock() {
 # why the current lock is stale, or nothing if it is live
 _guard_stale_reason() {
   local pid now beat started hold
-  pid=$(_guard_lock_pid); now=$(date +%s)
+  _guard_lock_pid_into; pid=$_guard_pid
+  _guard_now_into; now=$_guard_now
   if [ -z "$pid" ]; then
     # the pid file is written right after mkdir; 60 s, not less: a hand-written lock loop or a busy
     # machine can be slow to write it, and taking a live lock over runs two heavy jobs at once
@@ -335,26 +371,31 @@ _guard_stale_reason() {
   if [ "$beat" -gt 0 ] && [ -e "$GUARD_LOCK_DIR/beat" ] && [ $(( now - beat )) -gt "$GUARD_STALE" ]; then
     echo "no heartbeat for $(( now - beat ))s (owner PID $pid reused or hung)"; return
   fi
-  started=$(_guard_field started); hold=$(_guard_field max_hold)
+  _guard_fields_into "$GUARD_LOCK_DIR/info"; started=$_guard_f_started; hold=$_guard_f_max_hold
   if [ -n "$started" ] && [ -n "$hold" ] && [ $(( now - started )) -gt $(( hold + 120 )) ]; then
     echo "held $(( now - started ))s, over its max of ${hold}s"; return
   fi
 }
 
+# One stat for every file of the listing and nothing else started (Dec 24 2026): it took nine processes a ticket, so with
+# 35 runs queued each new waiter started ~300 and was a minute at it, and the machine ~100 a second in all.
 guard_status() {
   local keep=$GUARD_LOCK_DIR s now held=0 why
-  now=$(date +%s)
+  _guard_now_into; now=$_guard_now
+  _guard_mtimes_into "$_guard_lock_base"/beat "$_guard_lock_base".[0-9]*/beat "$GUARD_QUEUE_DIR"/*
   for (( s = 0; s < GUARD_SLOTS; s++ )); do
-    GUARD_LOCK_DIR=$(_guard_slot_dir "$s")
+    _guard_slot_dir_into "$s"
     [ -d "$GUARD_LOCK_DIR" ] || continue
     held=$(( held + 1 ))
-    echo "[guard] slot $s/$GUARD_SLOTS held by PID $(_guard_lock_pid) ($(_guard_field what)) for $(( now - $(_guard_field started 2>/dev/null || echo "$now") ))s," \
-      "heartbeat $(( now - $(_guard_mtime "$GUARD_LOCK_DIR/beat") ))s ago"
+    _guard_lock_pid_into; _guard_fields_into "$GUARD_LOCK_DIR/info"; _guard_mtime_of_into "$GUARD_LOCK_DIR/beat"
+    echo "[guard] slot $s/$GUARD_SLOTS held by PID $_guard_pid ($_guard_f_what) for $(( now - ${_guard_f_started:-$now} ))s," \
+      "heartbeat $(( now - _guard_m ))s ago"
     why=$(_guard_stale_reason); [ -n "$why" ] && echo "[guard] STALE: $why"
   done
   GUARD_LOCK_DIR=$_guard_lock_base.small
   if [ -d "$GUARD_LOCK_DIR" ]; then
-    echo "[guard] small-job slot held by PID $(_guard_lock_pid) ($(_guard_field what)) for $(( now - $(_guard_field started 2>/dev/null || echo "$now") ))s"
+    _guard_lock_pid_into; _guard_fields_into "$GUARD_LOCK_DIR/info"
+    echo "[guard] small-job slot held by PID $_guard_pid ($_guard_f_what) for $(( now - ${_guard_f_started:-$now} ))s"
     why=$(_guard_stale_reason); [ -n "$why" ] && echo "[guard] STALE: $why"
   fi
   GUARD_LOCK_DIR=$keep
@@ -363,16 +404,22 @@ guard_status() {
   return 0
 }
 
-# the queue in ticket order, oldest first; a dead or stale ticket is shown as such (the next waiter removes it)
+# the queue in ticket order, oldest first; a dead or stale ticket is shown as such (the next waiter removes it).
+# The tickets' mtimes are those guard_status read; the rule is _guard_ticket_stale's
 _guard_queue_status() {
-  local now=$1 f name pid n=0 queued what note
+  local now=$1 f name pid n=0 note
   for f in "$GUARD_QUEUE_DIR"/*; do
     [ -f "$f" ] || continue
     n=$(( n + 1 )); name=${f##*/}; pid=${name##*-}
-    queued=$(sed -n 's/^queued=//p' "$f" 2>/dev/null); what=$(sed -n 's/^what=//p' "$f" 2>/dev/null)
-    note=; grep -q '^small=1' "$f" 2>/dev/null && what="$what, small"
-    note=$(_guard_ticket_stale "$f" "$now"); [ -n "$note" ] && note=" (STALE: $note)"
-    echo "[guard] queue $n: PID $pid ($what), waiting $(( now - ${queued:-$now} ))s$note"
+    _guard_fields_into "$f"
+    note=; [ "$_guard_f_small" = 1 ] && _guard_f_what="$_guard_f_what, small"
+    if ! kill -0 "$pid" 2>/dev/null; then note=" (STALE: its PID is gone)"
+    else
+      _guard_mtime_of_into "$f"
+      [ "$_guard_m" -gt 0 ] && [ $(( now - _guard_m )) -gt "$GUARD_TICKET_STALE" ] &&
+        note=" (STALE: no poll for $(( now - _guard_m ))s, over ${GUARD_TICKET_STALE}s)"
+    fi
+    echo "[guard] queue $n: PID $pid ($_guard_f_what), waiting $(( now - ${_guard_f_queued:-$now} ))s$note"
   done
   [ "$n" = 0 ] && echo "[guard] queue empty"
   return 0
@@ -401,8 +448,8 @@ _guard_held_above() {
   done
   for (( s = 0; s <= GUARD_SLOTS; s++ )); do
     [ "$s" = "$GUARD_SLOTS" ] && { [ "$s" -le 4 ] || break; s=$GUARD_SMALL_SLOT; }
-    GUARD_LOCK_DIR=$(_guard_slot_dir "$s")
-    pid=$(_guard_lock_pid)
+    _guard_slot_dir_into "$s"
+    _guard_lock_pid_into; pid=$_guard_pid
     if [ -n "$pid" ] && [[ $chain == *" $pid "* ]] && [ -z "$(_guard_stale_reason)" ]; then GUARD_SLOT=$s; return 0; fi
   done
   GUARD_LOCK_DIR=$keep
