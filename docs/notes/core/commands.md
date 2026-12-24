@@ -42,6 +42,11 @@
   Each PNG is written as `<out>.part` and renamed, so poll for the final name. Use it whenever
   more than one picture is needed: every launch steals focus on macOS (`macos-launch-steals-focus`;
   Windows: `windows-launch-focus`).
+  **Places far apart go in one launch too**: a line `at E,N` (LV95, #2716) puts the lines after it at that place, their
+  x, y, z counted from it as in a game started there (`--at E,N --origin E,N`), flat and earth. Starting the game takes about
+  two minutes on the busy machine, a further picture 15-20 s, so never one launch per place or per picture:
+  `at 2499851,1115696`, `0,g1.7,0,-3,-83,15,E:/.../carouge.png`, `at 2542174,1150446`, `0,g1.7,0,-3,-34,15,E:/.../lutry.png`, `quit`.
+  A `/time set` holds until the next one, so set the hour again at each place.
   A queued shot's y may be `g1.7` (that high above the ground, once it has streamed in; from `g2000` up, the last ground found
   where none is streamed, as under an earth camera in Space, #1630), and each
   shot logs `frame=` ms, averaged over its last second of settling. A `fov 6.87` line sets the

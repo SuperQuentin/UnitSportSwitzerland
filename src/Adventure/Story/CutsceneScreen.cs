@@ -20,7 +20,8 @@ public sealed partial class CutsceneScreen : CanvasLayer
 
     private Control _root = null!, _bars = null!, _corner = null!;
     private ColorRect _black = null!, _back = null!, _top = null!, _bottom = null!;
-    private TextureRect _picture = null!;
+    private TextureRect _picture = null!, _print = null!;
+    private ColorRect _printBack = null!;
     private SubViewport? _view;
     private VBoxContainer _place = null!, _title = null!;
     private Label _placeText = null!, _placeSub = null!, _titleText = null!, _titleSub = null!, _hint = null!;
@@ -57,6 +58,9 @@ public sealed partial class CutsceneScreen : CanvasLayer
             return (r.GetCenter() / _root.Size, new Rect2(Vector2.Zero, _root.Size).Encloses(r));
         }
     }
+    /// <summary>The old photo that is the picture now, or empty.</summary>
+    public string PrintShown => _printBack.Visible ? _printId : "";
+    private string _printId = "";
     /// <summary>The HUD layers off the screen now.</summary>
     public int HudAway => _away.Count;
     /// <summary>The VR picture, or null on a flat screen.</summary>
@@ -75,6 +79,17 @@ public sealed partial class CutsceneScreen : CanvasLayer
         };
         _picture.SetAnchorsPreset(Control.LayoutPreset.FullRect);
         _root.AddChild(_picture);
+        _printBack = Rect(_root);
+        _print = new TextureRect
+        {
+            MouseFilter = Control.MouseFilterEnum.Ignore, ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+            StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
+        };
+        _print.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+        _print.AnchorTop = BarShare + 0.02f;
+        _print.AnchorBottom = 1 - BarShare - 0.02f;
+        _printBack.AddChild(_print);
+        _printBack.Visible = false;
         _black = Rect(_root);
         _bars = new Control { MouseFilter = Control.MouseFilterEnum.Ignore };
         _bars.SetAnchorsPreset(Control.LayoutPreset.FullRect);
@@ -205,6 +220,7 @@ public sealed partial class CutsceneScreen : CanvasLayer
         _panelLayer = 0;
         _picture.Visible = false;
         _picture.Texture = null;
+        _printBack.Visible = false;
         _view?.QueueFree();
         _view = null;
         _bars.Visible = _back.Visible = _place.Visible = _title.Visible = _corner.Visible = false;
@@ -286,9 +302,12 @@ public sealed partial class CutsceneScreen : CanvasLayer
 
     // ---- each frame of the film ----------------------------------------------------------------------------------------
 
-    /// <summary>A new shot: its card.</summary>
+    /// <summary>A new shot: its card, and the print that takes the picture's place.</summary>
     public void Card(CutShot shot)
     {
+        var print = shot.Picture is { } id ? Rewards.OldPhotos.Resolve(id) : null;
+        _printBack.Visible = print != null;
+        if (print != null) (_printId, _print.Texture) = (print.Id, Phone.OldPhotoPictures.Of(print));
         _place.Visible = _title.Visible = false;
         if (shot.Card is not { Length: > 0 } card) return;
         var (box, text, sub) = shot.CardTitle ? (_title, _titleText, _titleSub) : (_place, _placeText, _placeSub);

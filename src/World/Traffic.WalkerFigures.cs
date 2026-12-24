@@ -21,8 +21,8 @@ public partial class Traffic
     /// <summary>Within this (m) a skinned figure is posed every tick; past it at <see cref="MidPoseHz"/>.</summary>
     private const float SmoothRange = 15f;
     private const float MidPoseHz = 12f;
-    /// <summary>People are drawn to this (m); bags to <see cref="BagRange"/>.</summary>
-    private const float PeopleDrawn = 180f, BagRange = 70f;
+    /// <summary>People are drawn to this (m).</summary>
+    private const float PeopleDrawn = 180f;
 
     /// <summary>The near range now (m): <see cref="SkinnedRange"/>, less while more than <see cref="SkinnedMost"/> are within it.</summary>
     private float _skinnedRange = SkinnedRange;
@@ -31,13 +31,12 @@ public partial class Traffic
     /// <summary>The frame a new look's skin or frames were last built in: at most one a frame (a crowd filling never stalls a frame).</summary>
     private static ulong _builtFrame = ulong.MaxValue;
 
-    /// <summary>One person of a walker: its node (scaled to its height, set beside its partner), its skinned figure, its far mesh, its bag.</summary>
+    /// <summary>One person of a walker: its node (scaled to its height, set beside its partner), its skinned figure, its far mesh (a bag is in both).</summary>
     private sealed class Person
     {
         public readonly Node3D Root = new() { Name = "Person" };
         public readonly SkinnedFigure Figure;
         public readonly MeshInstance3D Far;
-        public readonly MeshInstance3D Bag;
         public StreetPerson Look;
         public float Phase;
         /// <summary>The far frame shown, -1 none; whether the skinned figure is shown; when it was last posed (the traffic's clock).</summary>
@@ -46,14 +45,12 @@ public partial class Traffic
         public double PosedAt = double.NegativeInfinity;
         public bool StoodPosed;
 
-        public Person(Material figure, Material plain)
+        public Person(Material figure)
         {
             Figure = new SkinnedFigure { Name = "Figure", MaterialOverride = figure, Visible = false };
             Far = new MeshInstance3D { Name = "Far", MaterialOverride = figure, Visible = false, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
-            Bag = new MeshInstance3D { Name = "Bag", MaterialOverride = plain, Visible = false, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
             Root.AddChild(Figure);
             Root.AddChild(Far);
-            Root.AddChild(Bag);
         }
     }
 
@@ -79,7 +76,7 @@ public partial class Traffic
         var g = new WalkerGroup();
         for (int i = 0; i < g.People.Length; i++)
         {
-            g.People[i] = new Person(_peopleMaterial, HumanMeshBuilder.Material());
+            g.People[i] = new Person(_peopleMaterial);
             g.People[i].Root.Visible = false;
             body.AddChild(g.People[i].Root);
         }
@@ -151,10 +148,9 @@ public partial class Traffic
         p.Look = look;
         p.Root.Scale = Vector3.One * look.Scale;
         p.Figure.Show(StreetPeople.Skin(look));
-        p.Bag.Mesh = StreetPeople.Bag(look.Bag, look.BagColour);
         p.Frame = -1;
         p.Skinned = false;
-        p.Figure.Visible = p.Far.Visible = p.Bag.Visible = false;
+        p.Figure.Visible = p.Far.Visible = false;
         p.PosedAt = double.NegativeInfinity;
         p.StoodPosed = false;
         p.Phase = (float)_rng.NextDouble();
@@ -271,8 +267,6 @@ public partial class Traffic
         bool shown = d < PeopleDrawn;
         if (p.Root.Visible != shown) p.Root.Visible = shown;
         if (!shown) return false;
-        bool bag = look.Bag != StreetBag.None && d < BagRange;
-        if (p.Bag.Visible != bag) p.Bag.Visible = bag;
         // near (with a margin either way, so one at the edge does not flicker), or far with no frames baked yet
         bool near = d < (p.Skinned ? _skinnedRange + 3f : _skinnedRange);
         if (!near && !StreetPeople.HasFrames(look))
