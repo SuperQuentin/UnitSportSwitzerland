@@ -105,6 +105,8 @@ public static class LookLab
         int dot = p[1].IndexOf('.');
         if (p.Length != 3 || dot <= 0) return Usage;
         string group = p[1][..dot].ToLowerInvariant(), name = p[1][(dot + 1)..];
+        // the engine knows its own properties in snake case only; the C# name is what one reads in the code
+        if (group is "env" or "sun") name = name.ToSnakeCase();
         if (group is not ("env" or "sky" or "sun" or "global" or "day") && !System.Enum.TryParse<MaterialRole>(group, true, out _)) return Usage;
         if (group == "day") return Day(name, p[2].Trim());
         Set[(group, name)] = p[2].Trim();
