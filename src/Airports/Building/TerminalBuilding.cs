@@ -29,6 +29,8 @@ public partial class TerminalBuilding : Node3D
         public bool IsSolid => Solid != null && ToSolidify.Count == 0;
         public Task<(InteriorMeshBuilder.TerminalMesh Mesh, float[] Lights)>? Job;
         public (InteriorMeshBuilder.TerminalMesh Mesh, float[] Lights) Data;
+        /// <summary>Its work threw: it stays as it is from outside, a blind window.</summary>
+        public bool Failed;
         public Node3D? Node;
         public Node3D? Solid;
         public ShaderMaterial? Lit;
@@ -82,6 +84,15 @@ public partial class TerminalBuilding : Node3D
         node.SetNotifyTransform(true);
         return node;
     }
+
+    private static readonly Lazy<Terrain.BuildScheduler> Threads = new(() => new Terrain.BuildScheduler(2));
+
+    /// <summary>
+    /// A terminal's work off the main thread, on threads of its own below normal priority as the ground's builds are (#1381):
+    /// the shared pool's, at normal priority, take the main thread's time on a busy machine.
+    /// </summary>
+    public static Task<T> Aside<T>(Func<T> work) => Core.Platform.IsMobile ? Task.Run(work)
+        : Task.Factory.StartNew(work, CancellationToken.None, TaskCreationOptions.DenyChildAttach, Threads.Value);
 
     /// <summary>The plan made ready and its outside meshed: a second or so, for a worker thread.</summary>
     public static (TerminalShape Shape, InteriorMeshBuilder.TerminalShellMesh Shell) Prepare(TerminalPlan plan)
@@ -155,10 +166,12 @@ public partial class TerminalBuilding : Node3D
             if (s.Job is { IsCompleted: true } job)
             {
                 s.Job = null;
-                if (job.IsFaulted) GD.PushError($"[terminal] section {t} failed: {job.Exception!.InnerException}");
+                // said once, not asked for again: the same plan fails the same way
+                if (job.IsFaulted) { s.Failed = true; GD.PushError($"[terminal] section {t} failed: {job.Exception!.InnerException}"); }
                 else if (d < drop) s.Data = job.Result;
             }
             if (s.Job != null) { working++; continue; }
+            if (s.Failed) continue;
             if (s.Data.Mesh == null)
             {
                 if (d < reach && d < nearest) (nearest, want) = (d, t);
@@ -188,10 +201,11 @@ public partial class TerminalBuilding : Node3D
         if (want is { } w && working < 2)
         {
             var shape = _shape;
-            _sections[w].Job = Task.Run(() => (InteriorMeshBuilder.TerminalSection(shape, w), TerminalLights.Table(shape, w)));
+            _sections[w].Job = Aside(() => (InteriorMeshBuilder.TerminalSection(shape, w), TerminalLights.Table(shape, w)));
             working++;
         }
         (Working, Drawn) = (working, drawn);
+        StepMs = _clock.Elapsed.TotalMilliseconds;
     }
 
     private Vector3 _lastEye;
@@ -199,6 +213,8 @@ public partial class TerminalBuilding : Node3D
     private bool _worked;
     /// <summary>The longest one piece took, ms: for the measurements.</summary>
     public double WorstPiece { get; set; }
+    /// <summary>What this node's last step took of the main thread, ms: for the measurements.</summary>
+    public double StepMs { get; private set; }
     /// <summary>Pieces made so far.</summary>
     public int Pieces { get; private set; }
 

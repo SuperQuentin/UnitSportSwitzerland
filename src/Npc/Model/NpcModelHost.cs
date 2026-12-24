@@ -11,8 +11,7 @@ namespace UnitSport.Npc.Model;
 public static class NpcModelHost
 {
     /// <summary>
-    /// Whether the settings offer the language model download (#2377). Off until something talks through the model: #2345 turns it on, so
-    /// nobody is offered a 2 GB download for nothing. <c>--npc-model-row</c> shows the row anyway, for checks and screenshots.
+    /// Whether the settings offer the language model download (#2377). Off until the conversations are better (#2649). <c>--npc-model-row</c> shows the row anyway, for checks and screenshots.
     /// </summary>
     public const bool Offered = false;
 
@@ -37,19 +36,28 @@ public static class NpcModelHost
 
     private static INpcModel Make(GameSettings s, bool dedicated)
     {
+        // the checks' model that is not one (#2345)
+        if (CmdArgs.Has("--npc-fake-model"))
+        {
+            FakeNpcModel.Hostile = CmdArgs.Value("--npc-fake-model", notFlag: true) == "hostile";
+            return new FakeNpcModel();
+        }
         if (!NpcModelChoice.TryParse(s.NpcModel, out var choice))
             GD.PushWarning($"[npc] npcModel '{s.NpcModel}' is not off, server, local or an http(s) URL: server is used");
         return choice.Mode switch
         {
             NpcModelMode.Off => new NoNpcModel("off"),
-            NpcModelMode.Url => new HttpNpcModel(choice.Url!, s.NpcModelName),
+            NpcModelMode.Url => Talking(new HttpNpcModel(choice.Url!, s.NpcModelName)),
             // the program: the setting, else the copy shipped beside the game (bin/llama)
-            NpcModelMode.Local => LocalNpcModel.Create(Program(s), NpcModelFile.Current.Resolve(s.NpcModelFile, ModelDir),
-                static (line, warning) => { if (warning) GD.PushWarning(line); else GD.Print(line); }, Adapter()),
+            NpcModelMode.Local => Talking(LocalNpcModel.Create(Program(s), NpcModelFile.Current.Resolve(s.NpcModelFile, ModelDir),
+                static (line, warning) => { if (warning) GD.PushWarning(line); else GD.Print(line); }, Adapter())),
             // a client never talks to the server's model itself: the game server asks it and sends the lines (#2345)
-            _ => dedicated ? new HttpNpcModel(NpcModelChoice.BesideServer, s.NpcModelName) : new NoNpcModel("the game server's"),
+            _ => dedicated ? Talking(new HttpNpcModel(NpcModelChoice.BesideServer, s.NpcModelName)) : new NoNpcModel("the game server's"),
         };
     }
+
+    /// <summary>A real model writes a conversation turn in two requests, here where it runs (#2345).</summary>
+    private static INpcModel Talking(INpcModel model) => model is NoNpcModel ? model : new Talk.TwoStepNpcModel(model);
 
     /// <summary>Where the downloaded model lives: <c>user://models/npc</c>.</summary>
     public static string ModelDir => ProjectSettings.GlobalizePath("user://models/npc");

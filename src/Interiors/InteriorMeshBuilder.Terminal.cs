@@ -82,8 +82,9 @@ public static partial class InteriorMeshBuilder
         }
         foreach (var w in shape.WallsOf(tile)) HallWall(s, glass, shape, w);
         foreach (var z in shape.RoomsOf(tile)) TerminalRoom(s, plan, z, y0);
+        // (the signs hang from Airports.Info, #2608, as wide as their words)
         foreach (var a in plan.Anchors)
-            if (a.Level == tile.Level && TerminalTile.Of(tile.Level, a.At) == tile) TerminalFitting(s, glass, steps, a, y0, plan.Zones[a.Zone].Clear);
+            if ((a.Kind != AnchorKind.Sign || a.Ref == "barrier") && a.Level == tile.Level && TerminalTile.Of(tile.Level, a.At) == tile) TerminalFitting(s, glass, steps, a, y0, plan.Zones[a.Zone].Clear);
         foreach (var l in plan.Links)
         {
             if (l.LowerLevel == tile.Level && TerminalTile.Of(tile.Level, l.Frame.Out(new Vector2(0, l.Run / 2))) == tile) Link(s, glass, moving, steps, y0, plan.Levels[l.UpperLevel].Clear, l);
@@ -329,14 +330,16 @@ public static partial class InteriorMeshBuilder
     {
         float w = l.Width, run = l.Run, rise = l.Rise, flat = TerminalNorms.EscalatorFlat;
         Vector3 P(float x, float y, float z) => V3(l.Frame.Out(new Vector2(x, z)), y0 + y);
-        void Box(float x0, float ya, float z0, float x1, float yb, float z1, Color c, bool solid)
+        // (drawn `into` higher than it is solid: up into what lies on it, whose underside its top would share)
+        void Box(float x0, float ya, float z0, float x1, float yb, float z1, Color c, bool solid, float into = 0)
         {
             var basis = new Basis(P(1, 0, 0) - P(0, 0, 0), Vector3.Up, P(0, 0, 1) - P(0, 0, 0));
             var o = P(0, 0, 0);
             var t = new Scratch();
-            t.Box(new Vector3(x0, ya, z0), new Vector3(x1, yb, z1), c, solid);
+            t.Box(new Vector3(x0, ya, z0), new Vector3(x1, yb + into, z1), c, false);
             foreach (var v in t.V) s.V.Add(o + basis * v);
             s.C.AddRange(t.C);
+            if (solid) t.Box(new Vector3(x0, ya, z0), new Vector3(x1, yb, z1), c, true);
             foreach (var v in t.Col) s.Col.Add(o + basis * v);
         }
         if (l.Kind == TermLink.Lift) { LiftShaft(); return; }
@@ -363,7 +366,7 @@ public static partial class InteriorMeshBuilder
             }
             if (!stairs)
                 foreach (int side in new[] { -1, 1 })
-                    t0.Quad(P(side * half, yb + 0.008f, za), P(side * (half - 0.06f), yb + 0.008f, za), P(side * (half - 0.06f), yb + 0.008f, zb), P(side * half, yb + 0.008f, zb), TermYellow, false);
+                    t0.Quad(P(side * half, yb + 0.012f, za), P(side * (half - 0.06f), yb + 0.012f, za), P(side * (half - 0.06f), yb + 0.012f, zb), P(side * half, yb + 0.012f, zb), TermYellow, false);
         }
         if (!stairs)
         {
@@ -375,7 +378,7 @@ public static partial class InteriorMeshBuilder
         // the landings; a moving stair's upper one reaches over the step that goes under it
         float head = run - flat - (stairs ? 0 : going * (level ? 2 : 1)), foot = level ? flat + going : flat;
         if (!stairs && !level) s.Quad(P(-half, rise - riser, head), P(half, rise - riser, head), P(half, rise + 0.03f, head), P(-half, rise + 0.03f, head), TermStep * 0.7f, false);
-        foreach (var (a, b, y) in new[] { (0f, foot, level ? 0.035f : 0.012f), (head, run, rise + (stairs ? 0.012f : 0.035f)) }) s.Quad(P(-half, y, a), P(half, y, a), P(half, y, b), P(-half, y, b), stairs ? StairStone : TermMetal, false);
+        foreach (var (a, b, y) in new[] { (0f, foot, level ? 0.045f : 0.022f), (head, run, rise + (stairs ? 0.022f : level ? 0.045f : 0.035f)) }) s.Quad(P(-half, y, a), P(half, y, a), P(half, y, b), P(-half, y, b), stairs ? StairStone : TermMetal, false);
         var stand = new List<Vector3>();
         (float Z, float Y)[] path = level ? [(-0.05f, 0), (run + 0.05f, 0)] : [(-0.05f, 0), (flat, 0.0f), (run - flat, rise), (run + 0.05f, rise)];
         for (int i = 0; i + 1 < path.Length; i++)
@@ -423,13 +426,13 @@ public static partial class InteriorMeshBuilder
         {
             // a glass shaft with steel corners; its cabin and the doors toward z = 0 on both floors move (TerminalLift)
             float top = rise + Math.Min(2.9f, headroom);
-            foreach (var (x, z) in new[] { (-w / 2, 0f), (w / 2 - 0.12f, 0f), (-w / 2, run - 0.12f), (w / 2 - 0.12f, run - 0.12f) }) Box(x, 0, z, x + 0.12f, top, z + 0.12f, TermFrame, true);
+            foreach (var (x, z) in new[] { (-w / 2, 0f), (w / 2 - 0.12f, 0f), (-w / 2, run - 0.12f), (w / 2 - 0.12f, run - 0.12f) }) Box(x, 0, z, x + 0.12f, top, z + 0.12f, TermFrame, true, 0.02f);
             foreach (float y in new[] { 0f, rise })
             {
                 foreach (int side in new[] { -1, 1 })
                 {
                     float xa = side * LiftDoor, xb = side * (w / 2 - 0.12f);
-                    Box(Math.Min(xa, xb), y, 0.02f, Math.Max(xa, xb), y + 2.15f, 0.06f, TermMetal, true);
+                    Box(Math.Min(xa, xb), y, 0.02f, Math.Max(xa, xb), y + 2.15f, 0.06f, TermMetal, true, 0.02f);
                 }
                 Box(-w / 2, y + 2.15f, 0, w / 2, y + 2.4f, 0.12f, TermFrame, true);
             }
@@ -452,22 +455,31 @@ public static partial class InteriorMeshBuilder
     {
         var (s, glass, leaf) = (new Scratch(), new Scratch(), new Scratch());
         float x = w / 2 - 0.16f, z0 = 0.16f, z1 = run - 0.16f, h = 2.3f;
-        s.Box(new Vector3(-x, -0.12f, z0), new Vector3(x, 0.012f, z1), TermStep * 1.4f, true);
+        s.Collider(new Vector3(-x, -0.12f, z0), new Vector3(x, 0.012f, z1));
+        s.Box(new Vector3(-x, -0.12f, z0), new Vector3(x, 0.02f, z1), TermStep * 1.4f, false);
         s.Box(new Vector3(-x, h, z0), new Vector3(x, h + 0.08f, z1), TermMetal, true);
         s.Quad(new(-x + 0.3f, h - 0.01f, z0 + 0.3f), new(x - 0.3f, h - 0.01f, z0 + 0.3f), new(x - 0.3f, h - 0.01f, z1 - 0.3f), new(-x + 0.3f, h - 0.01f, z1 - 0.3f), LampGlow, false);
         foreach (var (a, b) in new[] { (new Vector3(-x, 0, z0), new Vector3(-x, 0, z1)), (new Vector3(x, 0, z0), new Vector3(x, 0, z1)), (new Vector3(-x, 0, z1), new Vector3(x, 0, z1)) })
         {
-            glass.Quad(a, b, b + Vector3.Up * h, a + Vector3.Up * h, PaneTint, false);
+            glass.Quad(a + Vector3.Up * 0.02f, b + Vector3.Up * 0.02f, b + Vector3.Up * h, a + Vector3.Up * h, PaneTint, false);
             s.Col.AddRange([a, b, b + Vector3.Up * h, a, b + Vector3.Up * h, a + Vector3.Up * h]);
-            Rod(s, a + Vector3.Up * 0.95f, b + Vector3.Up * 0.95f, 0.025f, TermMetal);
-            Rod(s, a + Vector3.Up * 0.05f, b + Vector3.Up * 0.05f, 0.05f, TermFrame);
+            // (they end inside the front panels, not in their faces)
+            var from = a.Z < z1 ? a + Vector3.Back * 0.02f : a;
+            Rod(s, from + Vector3.Up * 0.95f, b + Vector3.Up * 0.95f, 0.025f, TermMetal);
+            Rod(s, from + Vector3.Up * 0.05f, b + Vector3.Up * 0.05f, 0.05f, TermFrame);
         }
         foreach (int side in new[] { -1, 1 })
         {
             float a = side * LiftDoor, b = side * x;
-            s.Box(new Vector3(Math.Min(a, b), 0, z0), new Vector3(Math.Max(a, b), h, z0 + 0.04f), TermMetal, true);
+            var (lo, hi) = (new Vector3(Math.Min(a, b), 0, z0), new Vector3(Math.Max(a, b), h, z0 + 0.04f));
+            s.Collider(lo, hi);
+            // (drawn just past the side panes' planes, and up into the roof)
+            var past = new Vector3(side * 0.012f, 0, 0);
+            s.Laid(new Vector3(lo.X, 0.02f, z0) + (side < 0 ? past : default), new Vector3(hi.X, h + 0.02f, hi.Z) + (side > 0 ? past : default), TermMetal);
         }
-        leaf.Box(new Vector3(0.005f, 0, -0.02f), new Vector3(LiftDoor, 2.15f, 0.02f), TermMetal * 1.12f, true);
+        // solid 4 cm thick, drawn 2, and up into the lintel: a landing's slide into the panels beside it, whose faces theirs would share
+        leaf.Collider(new Vector3(0.005f, 0, -0.02f), new Vector3(LiftDoor, 2.15f, 0.02f));
+        leaf.Box(new Vector3(0.005f, 0, -0.01f), new Vector3(LiftDoor, 2.17f, 0.01f), TermMetal * 1.12f, false);
         static MeshData Data(Scratch t) => new(t.V.ToArray(), t.C.ToArray(), t.Col.ToArray());
         return (Data(s), Data(glass), Data(leaf));
     }

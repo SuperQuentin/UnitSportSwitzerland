@@ -48,8 +48,13 @@ public partial class AirportFlights : Node
 
     public static FlightClockMode Mode => Instance?._clock.Mode ?? FlightClockMode.Real;
 
-    /// <summary>An airport's flights by its ICAO or IATA code; null when it has no schedule or there is no world.</summary>
-    public static FlightPlanBook? Book(string code) => Instance is { } i && i._library.FindAirport(code) is { } a ? i._library.Book(a.Icao, i._clock) : null;
+    /// <summary>An airport's flights by its ICAO or IATA code; null when it has no schedule, there is no world,
+    /// or this is a server's client that has not had its clock yet: what it would show till then is not what the others see.</summary>
+    public static FlightPlanBook? Book(string code) => Instance is { } i && (i.Owner || i._told) && i._library.FindAirport(code) is { } a ? i._library.Book(a.Icao, i._clock) : null;
+
+    /// <summary>For another thread: makes an airport's book there, and is asked for again when <see cref="Version"/> changes.</summary>
+    public static Func<FlightPlanBook>? Maker(string icao) => Instance is { } i ? i._library.Maker(icao, i._clock) : null;
+    public static int Version => Instance?._library.Version ?? 0;
 
     public static IEnumerable<AirportInfo> Airports => Instance?._library.Airports ?? [];
 

@@ -1,5 +1,6 @@
 using Godot;
 using UnitSport.Audio.Cd;
+using UnitSport.Audio.Cd.Lyrics;
 
 namespace UnitSport.Concert;
 
@@ -27,6 +28,12 @@ public partial class ConcertBeatDebug : CanvasLayer
     {
         new(0.2f, 0.35f, 0.7f), new(0.2f, 0.6f, 0.35f), new(0.85f, 0.35f, 0.2f), new(0.9f, 0.75f, 0.2f),
     };
+
+    // the lyric axes (#2552), in LyricConfig.AxisNames order: the + pole on the right, the - pole on the left
+    private static readonly string[] PlusNames = { "joy", "love", "excited", "surprise" };
+    private static readonly string[] MinusNames = { "sad", "angry", "calm", "bored" };
+    private readonly float[] _axes = new float[4];
+    private bool _lyrics;
 
     private static readonly float[] LegendX = { 0f, 43f, 96f, 131f };
     private readonly float[][] _lanes = new float[Lanes][];
@@ -134,6 +141,11 @@ public partial class ConcertBeatDebug : CanvasLayer
             _lastText = now;
             UpdateText(rig);
         }
+        // what the words lean to now (#2552), at the time heard, as the crowd's emoji read it
+        var song = rig?.CrowdSong?.Song ?? rig?.Music.Song;
+        _lyrics = song?.Lyrics != null;
+        if (_lyrics) LyricMoodRuntime.Sample(song!, rig!.CrowdSong?.Time ?? rig.HeardSongTime(), _axes);
+        else Array.Clear(_axes);
         _canvas.QueueRedraw();
     }
 
@@ -186,7 +198,7 @@ public partial class ConcertBeatDebug : CanvasLayer
         for (int i = 0; i < 5; i++) _canvas.DrawString(font, new Vector2(x0, 22 + i * 18), _text[i], HorizontalAlignment.Left, -1, fs, i == 0 ? Colors.White : new Color(0.85f, 0.85f, 0.85f));
 
         // the lanes: 8 s scrolling right to left, the newest on the right
-        float top = 114f, laneH = 40f, gap = 4f, graphW = w - 70f;
+        float top = 114f, laneH = 34f, gap = 3f, graphW = w - 70f;
         int n = _count;
         for (int l = 0; l < Lanes; l++)
         {
@@ -248,6 +260,24 @@ public partial class ConcertBeatDebug : CanvasLayer
             _canvas.DrawRect(new Rect2(sx + Math.Clamp(t, 0, song.Duration) * scale - 1, ty - 6, 2, th + 14), Colors.White);
             _canvas.DrawString(font, new Vector2(sx, ty + th + 36), "calm  groove  peak  chorus   yellow: build   red: drop   orange/blue: melody up/down   white: long note", HorizontalAlignment.Left, -1, 12, new Color(0.75f, 0.75f, 0.75f));
             for (int c = 0; c < 4; c++) _canvas.DrawRect(new Rect2(sx + LegendX[c], ty + th + 40, 6, 6), SectionColors[c]);
+        }
+
+        // the lyric axes (#2552): -1..1 from the middle, both poles named
+        float by = ty + th + 54f, half = (graphW - 140f) / 2f, mid = x0 + 60 + 70f + half;
+        _canvas.DrawString(font, new Vector2(x0, by + 12), "words", HorizontalAlignment.Left, -1, fs, Colors.White);
+        if (!_lyrics)
+        {
+            _canvas.DrawString(font, new Vector2(x0 + 60, by + 12), "no lyrics", HorizontalAlignment.Left, -1, fs, new Color(0.75f, 0.75f, 0.75f));
+            return;
+        }
+        for (int a = 0; a < _axes.Length; a++)
+        {
+            float y = by + a * 16f, v = _axes[a];
+            _canvas.DrawString(font, new Vector2(x0 + 60, y + 12), MinusNames[a], HorizontalAlignment.Right, 62f, 12, new Color(0.75f, 0.75f, 0.75f));
+            _canvas.DrawRect(new Rect2(mid - half, y + 2, half * 2, 12), new Color(0, 0, 0, 0.35f));
+            _canvas.DrawRect(new Rect2(mid + Math.Min(0f, v) * half, y + 2, Math.Abs(v) * half, 12), SectionColors[a]);
+            _canvas.DrawLine(new Vector2(mid, y), new Vector2(mid, y + 16), new Color(1, 1, 1, 0.55f), 1f);
+            _canvas.DrawString(font, new Vector2(mid + half + 6, y + 12), PlusNames[a], HorizontalAlignment.Left, -1, 12, new Color(0.75f, 0.75f, 0.75f));
         }
     }
 }

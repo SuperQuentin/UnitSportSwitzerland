@@ -67,6 +67,10 @@ tools/publish-region.sh OUT LEAF_ROOT london [--dry-run]
   Network's server cuts pages short without saying so (435 of 1,282 streams came), so the script asks by id and counts.
 - **Compare the leaf lists before publishing** (`tiles` in both `cube_manifest.json`): leaves are chosen by probes every 50 m from
   the clip's own corner, so a leaf that only touches the box's edge can drop out when the clip changes (F4/L14/2778_1961 did, #2580).
+- **Never restart a finished store from profiles to water** (#2656): the water stage carves the beds into the ground it
+  finds, so on a store whose water already ran (a published copy) it carves them twice: levels ~2 m lower, and the
+  check's mesh against the DEM fails (1.2 m). Rebuild from heights in an empty folder, or start at paving or later. The
+  script refuses such a FROM when `cube_manifest.json` already lists `(WaterBed)`.
 - `publish-region.sh`: checks first and changes nothing on a failure (the manifest, the bundles, a plain lower-case name,
   no bundle already in the leaf folder or another region), copies into `regions/NAME.incoming`, compares every file's
   SHA-256, then swaps, keeping the replaced copy as `NAME.pre-<stamp>`. The game reads it at its next start; an earth

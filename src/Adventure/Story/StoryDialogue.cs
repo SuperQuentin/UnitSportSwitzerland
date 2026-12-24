@@ -461,7 +461,10 @@ public sealed partial class StoryDialogue : CanvasLayer
 
     private string Worded(string text) => text.Contains(StoryScene.PlayerName) ? text.Replace(StoryScene.PlayerName, HostName) : text;
 
-    private Node3D? HostBody() => OtherHost is { } host ? _body(host.Peer) : _me();
+    /// <summary>A cutscene's own figure of the player (#2622): the voice of a caption's "you" comes from it, not from the body hidden meanwhile.</summary>
+    public Func<Node3D?>? StageYou { get; set; }
+
+    private Node3D? HostBody() => _mode == Mode.Captions && StageYou?.Invoke() is { } figure ? figure : OtherHost is { } host ? _body(host.Peer) : _me();
 
     // ---- each frame -------------------------------------------------------------------------------------------------
 

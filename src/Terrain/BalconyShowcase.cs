@@ -82,7 +82,8 @@ public static class BalconyShowcase
             {
                 new()
                 {
-                    Kind = kind, YearBuilt = year, Floors = 0, MinY = ground, MaxY = ground + ridge,
+                    // a cadastre record's EGID: TownBlocks reads only those (#2672)
+                    Kind = kind, Egid = 1, YearBuilt = year, Floors = 0, MinY = ground, MaxY = ground + ridge,
                     Triangles = Solid(0f, ground, w, d, eave, ridge, alongZ),
                 },
             },

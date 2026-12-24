@@ -8,11 +8,11 @@ namespace UnitSport.Audio.Cd;
 /// </summary>
 public static class CdCommand
 {
-    public enum Op { Report, Stale, All, One }
+    public enum Op { Report, Stale, All, One, LyricsStale, LyricsAll, LyricsOne }
 
-    public const string Usage = "/cd [analysis | reanalyse [stale | all | <id>]]";
+    public const string Usage = "/cd [analysis | reanalyse [stale | all | <id>] | lyrics [stale | all | <id>]]";
 
-    /// <summary>Nothing or "analysis" reports; "reanalyse" alone means the stale ones.</summary>
+    /// <summary>Nothing or "analysis" reports; "reanalyse" or "lyrics" (#2552) alone means the stale ones.</summary>
     public static bool TryParse(string text, out Op op, out int id, out string error)
     {
         op = Op.Report;
@@ -20,20 +20,25 @@ public static class CdCommand
         error = string.Empty;
         string[] p = text.Trim().ToLowerInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries);
         if (p.Length == 0 || p is ["analysis" or "versions" or "status"]) return true;
-        if (p[0] is "reanalyse" or "reanalyze" or "analyse" or "analyze")
+        bool lyrics = p[0] == "lyrics";
+        if (lyrics || p[0] is "reanalyse" or "reanalyze" or "analyse" or "analyze")
         {
             switch (p.Length == 1 ? "stale" : p[1])
             {
-                case "stale" when p.Length <= 2: op = Op.Stale; return true;
-                case "all" when p.Length == 2: op = Op.All; return true;
+                case "stale" when p.Length <= 2: op = lyrics ? Op.LyricsStale : Op.Stale; return true;
+                case "all" when p.Length == 2: op = lyrics ? Op.LyricsAll : Op.All; return true;
                 case var s when p.Length == 2 && int.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out id):
-                    op = Op.One;
+                    op = lyrics ? Op.LyricsOne : Op.One;
                     return true;
             }
         }
         error = $"'{text.Trim()}' is not a /cd command. Usage: {Usage}";
         return false;
     }
+
+    /// <summary>"Lyrics: 3 of 12, 2 waiting, 1 running."</summary>
+    public static string DescribeLyrics(int scored, int total, int waiting, bool running) =>
+        string.Create(CultureInfo.InvariantCulture, $"Lyrics: {scored} of {total}, {waiting} waiting, {(running ? 1 : 0)} running.");
 
     /// <summary>"12 CDs: v3 x9 (vocal model x7, centre fallback x2), v2 x3; 1 analysing, 2 queued."</summary>
     public static string Describe(IEnumerable<(int Version, string Vocal)> cds, int current, bool busy, int queued)

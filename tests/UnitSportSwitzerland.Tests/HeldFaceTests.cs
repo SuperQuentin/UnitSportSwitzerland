@@ -23,7 +23,7 @@ public class HeldFaceTests
     public void Last_is_the_last_expression()
     {
         Assert.Equal(HeldFaces.Last, Enum.GetValues<FaceExpression>().Max());
-        Assert.Equal(43, (int)HeldFaces.Last);
+        Assert.Equal(44, (int)HeldFaces.Last);
     }
 
     [Theory]
@@ -31,7 +31,8 @@ public class HeldFaceTests
     [InlineData(19, FaceExpression.Smug)]
     [InlineData(40, FaceExpression.Proud)]
     [InlineData(43, FaceExpression.Snarl)]
-    [InlineData(44, FaceExpression.Neutral)]
+    [InlineData(44, FaceExpression.Calm)]
+    [InlineData(45, FaceExpression.Neutral)]
     [InlineData(-3, FaceExpression.Neutral)]
     [InlineData(255, FaceExpression.Neutral)]
     public void A_replicated_number_out_of_range_draws_no_face(int sent, FaceExpression drawn) =>

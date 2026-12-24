@@ -1,0 +1,125 @@
+using Godot;
+using UnitSport.Airports.Terminal;
+using UnitSport.Core;
+using UnitSport.Terrain;
+using UnitSport.Terrain.Format;
+using UnitSport.Terrain.Format.Airports;
+using UnitSport.World.Rules;
+
+namespace UnitSport.Airports.Landside;
+
+/// <summary>
+/// The road signs that lead to the airports (#2633): planned once per airport as the camera comes within <see cref="PlanM"/>, on a
+/// worker, from the leaves' roads (<see cref="AccessRoutes"/>), each stood while the camera is near it. Clients only.
+/// </summary>
+public partial class AirportRoadSigns : Node3D, IOriginContainer
+{
+    private const float PlanM = 9000, Near = 700, Drop = 850;
+    /// <summary>How far round the kerb the roads are read: the second only when no motorway came within the first, metres.</summary>
+    private const double Reach = 3000, Further = 5500;
+
+    private sealed record Standing(AirportSite Site, RouteSign Sign, GlobalPos At, GlobalPos Ahead)
+    {
+        public Node3D? Node;
+        public int Version;
+        public float Y;
+    }
+
+    private readonly IWorldGround _ground;
+    private readonly WorldOrigin _origin;
+    private readonly Func<CubeKey, RoadTile?> _roadsOf;
+    private readonly Dictionary<AirportSite, Task<List<Standing>>> _sites = [];
+    private double _wait;
+
+    public AirportRoadSigns(IWorldGround ground, WorldOrigin origin, Func<CubeKey, RoadTile?> roadsOf)
+    {
+        Name = "RoadSigns";
+        (_ground, _origin, _roadsOf) = (ground, origin, roadsOf);
+    }
+
+    public AirportRoadSigns() : this(null!, null!, null!) { }
+
+    /// <summary>The signs of an airport and where they stand in this world: for pictures. Null while they are planned.</summary>
+    public List<(RouteSign Sign, Vector3 At, Vector3 Ahead)>? Of(AirportSite site) => _sites.TryGetValue(site, out var job) && job.IsCompletedSuccessfully
+        ? job.Result.ConvertAll(s => (s.Sign, _origin.ToWorld(s.At), (_origin.ToWorld(s.Ahead) - _origin.ToWorld(s.At)).Normalized())) : null;
+
+    public override void _Process(double delta)
+    {
+        if ((_wait -= delta) > 0 || GetViewport()?.GetCamera3D() is not { } camera) return;
+        _wait = 0.5;
+        var eye = camera.GlobalPosition;
+        foreach (var place in AirportTerminals.Known)
+            if (!_sites.ContainsKey(place.Site) && _origin.ToWorld(GlobalPos.FromEcef(place.Frame.Origin)).DistanceTo(eye) < PlanM)
+                _sites[place.Site] = PlanAsync(place.Site, _roadsOf);
+        foreach (var (site, job) in _sites)
+        {
+            bool known = false;
+            foreach (var p in AirportTerminals.Known) known |= p.Site == site;
+            if (!known && job.IsCompleted)
+            {
+                foreach (var s in job.Result) s.Node?.QueueFree();
+                _sites.Remove(site);
+                continue;
+            }
+            if (!job.IsCompletedSuccessfully) continue;
+            foreach (var s in job.Result)
+            {
+                var at = _origin.ToWorld(s.At);
+                float far = new Vector2(at.X - eye.X, at.Z - eye.Z).Length();
+                if (s.Node != null && far > Drop) { s.Node.QueueFree(); s.Node = null; }
+                if (far > Near || s.Node != null && s.Version == _ground.Version || !_ground.TryGetHeight(at, out float y)) continue;
+                s.Version = _ground.Version;
+                if (s.Node != null) { if (MathF.Abs(s.Y - y) > 0.02f) s.Node.GlobalPosition += Vector3.Up * (y - s.Y); s.Y = y; continue; }
+                s.Y = y;
+                s.Node = Made(s, at with { Y = y });
+                // one a frame
+                _wait = 0;
+                return;
+            }
+        }
+    }
+
+    private Node3D Made(Standing s, Vector3 at)
+    {
+        var look = LandsideLook.Of(PlaceRules.At(s.At), PlaceRules.LanguageAt(s.At));
+        var node = LandsideMesh.RoadSign(s.Sign, look.Word(s.Site, s.Sign), look);
+        var body = new StaticBody3D { Name = "Solid", CollisionLayer = UnitSport.World.TreeColliders.Layer, CollisionMask = 0 };
+        body.AddChild(new CollisionShape3D { Shape = new CylinderShape3D { Radius = 0.08f, Height = 3 }, Position = Vector3.Up * 1.5f });
+        node.AddChild(body);
+        AddChild(node);
+        // its face to who comes
+        var ahead = _origin.ToWorld(s.Ahead) - _origin.ToWorld(s.At);
+        node.GlobalTransform = new Transform3D(new Basis(Vector3.Up, MathF.Atan2(-ahead.X, -ahead.Z)), at);
+        return node;
+    }
+
+    /// <summary>As <see cref="LandsideStore"/>: read on the shared pool, planned on a thread of the terminals' own.</summary>
+    private static async Task<List<Standing>> PlanAsync(AirportSite site, Func<CubeKey, RoadTile?> roadsOf)
+    {
+        try
+        {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            // the longest kerb, one on the ground before one above it
+            if (site.Landside.Kerbs.Where(k => k.Line.Count > 1).OrderBy(k => Math.Abs(k.Layer)).ThenByDescending(k => SiteGeometry.Length(k.Line)).FirstOrDefault() is not { } kerb) return [];
+            var middle = AccessWalks.Along(kerb.Line, SiteGeometry.Length(kerb.Line) / 2).At;
+            var read = new HashSet<CubeKey>();
+            var (roads, junctions, posts) = await Task.Run(() => LandsideReader.ReadRoads(site, middle, Reach, roadsOf, read)).ConfigureAwait(false);
+            long came = clock.ElapsedMilliseconds;
+            var routes = await TerminalBuilding.Aside(() => new AccessRoutes(roads, junctions, kerb, posts)).ConfigureAwait(false);
+            if (!routes.Signs.Any(s => s.Motorway))
+            {
+                var (r, j, p) = await Task.Run(() => LandsideReader.Follow(site, middle, Further, roadsOf, read, roads)).ConfigureAwait(false);
+                if (r.Any(x => x.Class is RoadClass.Motorway or RoadClass.Expressway))
+                    routes = await TerminalBuilding.Aside(() => new AccessRoutes([.. roads, .. r], [.. junctions, .. j], kerb, [.. posts, .. p])).ConfigureAwait(false);
+            }
+            var lost = Enumerable.Range(0, routes.Routes.Count).Where(i => routes.DriveBySigns(i) > 0).ToList();
+            GD.Print($"[roadsigns] {site.Code}: {routes.Signs.Count} signs on {routes.Routes.Count} ways in from {read.Count} leaves ({roads.Count} roads), {routes.Signs.Count(s => s.Motorway)} on motorways, "
+                + $"{lost.Count} ways lost by the signs alone, {clock.ElapsedMilliseconds} ms, the first {came} of them reading");
+            foreach (string note in routes.Notes) GD.Print($"[roadsigns] {site.Code}: {note}");
+            foreach (int i in lost) GD.Print($"[roadsigns] {site.Code}: lost from {routes.Routes[i][0]}, {SiteGeometry.Length(routes.Routes[i]):F0} m");
+            GlobalPos At(SitePoint p) { var g = site.ToGeo(p, site.Origin.H); return GlobalPos.FromEcef(g.ToEcef()); }
+            return routes.Signs.ConvertAll(s => new Standing(site, s, At(s.At), At(s.At + SitePoint.Dir(s.Drives) * 10)));
+        }
+        catch (Exception e) { GD.PushError($"[roadsigns] {site.Code}: {e}"); return []; }
+    }
+}

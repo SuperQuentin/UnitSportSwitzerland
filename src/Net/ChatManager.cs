@@ -1010,6 +1010,9 @@ public partial class ChatManager : Node
         Rpc(MethodName.Said, peer, text);
     }
 
+    /// <summary>Server: whether <paramref name="peer"/> is muted now (an NPC conversation takes no text from a muted player's model, #2345).</summary>
+    public bool IsMutedNow(long peer) => Muted(peer, out _);
+
     /// <summary>Server: whether <paramref name="peer"/> is muted now, and for how much longer.</summary>
     private bool Muted(long peer, out double seconds)
     {
@@ -1121,9 +1124,13 @@ public partial class ChatManager : Node
 
     private bool IsBodiless(long peerId) => _registry?.Find(peerId) is { Bodiless: true };
 
+    /// <summary>Server: a line went to everyone.</summary>
+    public static event Action<string>? Told;
+
     /// <summary>Sends a line to everyone. Server only.</summary>
     public void Broadcast(string line, ChatKind kind)
     {
+        Told?.Invoke(line);
         GD.Print($"[chat] {line}");
         Remember(line);
         _capture?.Add(line);   // what everyone was told answers a website command too (#1211)

@@ -127,10 +127,10 @@ an airport has neither. Inferred: scheduled times (rounded to 5 min from repeate
 
 ### Wave 2: it moves
 
-**4. Air traffic.** Server-run aircraft on rails, not physics: approach, landing, roll-out, taxi on the graph, on blocks, pushback, taxi, line-up, take-off, climb. One
+**4. Air traffic** (#2606, PR 2618, in review: `docs/notes/world/airport-traffic.md`). Server-run aircraft on rails, not physics: approach, landing, roll-out, taxi on the graph, on blocks, pushback, taxi, line-up, take-off, climb. One
 runway controller per airport: runway in use from the wind, separation, occupancy, crossings, give way on taxiways, stop for a player in the way. Cheap copies far away, a walkable `VehicleBody` when a player is near or aboard. `PilotMove` learns attitude, gear and flaps.
 
-**5. The airfield's look.** Markings (thresholds, designators, aiming points, holding positions, stand lead-ins, red apron lines), lights (edge, threshold, approach, PAPI, taxiway), taxiway signs, windsock, tower, all by the ICAO Annex 14 rules from `AirportSite`.
+**5. The airfield's look** (#2607, built: `docs/notes/world/airfield-look.md`; Geneva and Zurich by rule only, until they have ground on the round world). Markings (thresholds, designators, aiming points, holding positions, stand lead-ins, red apron lines), lights (edge, threshold, approach, PAPI, taxiway), taxiway signs, windsock, tower, all by the ICAO Annex 14 rules from `AirportSite`.
 
 **6. Boards, signs, announcements.** Departure and arrival boards, gate and belt screens, wayfinding signs computed from the walk graph (what is ahead, the walking minutes), PA with chime, babble and captions. Colours and languages from the rules profile.
 
@@ -146,7 +146,8 @@ runway controller per airport: runway in use from the wind, separation, occupanc
 
 **11. ATC.** Calls written by templates from the controller's real decisions (phase 4), heard as radio babble with subtitles on the tuned frequency, in every cockpit and in the walkable tower. A player who flies may ask for start, taxi, take-off and landing, and is given a slot.
 
-**12. Aircraft and airlines.** Airline colours by code, plain name; more types by what the schedules really fly (a turboprop and a regional jet for YXU, A220, A321, 737, a widebody).
+**12. Aircraft and airlines** (#2637, PR 2638: `docs/notes/world/airport-fleet.md`). Airline colours by code, plain name; more types by what the schedules really fly (a turboprop and a regional jet for YXU, A220, A321, 737, a widebody).
+#2637: 18 types from one builder, colours for the airlines the recorded weeks see (`docs/notes/world/airport-fleet.md`).
 
 **13. Getting there.** The airport symbol and name on motorway and town signs, terminal kerb and drop-off, car parks and the walk from them, taxi rank, bus stops, the station and its way into the terminal. Trains into Geneva airport's tunnel.
 
