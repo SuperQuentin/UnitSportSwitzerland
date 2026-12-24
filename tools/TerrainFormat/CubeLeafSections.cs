@@ -309,7 +309,8 @@ public static class LeafFields
 /// </summary>
 public static class LeafAddresses
 {
-    public const ushort Version = 1;
+    /// <summary>The address layout's own version (<see cref="AddressFormat.Version"/>), so a section is read by the version that wrote it.</summary>
+    public const ushort Version = AddressFormat.Version;
 
     /// <summary>How far past the leaf entrances are kept: a street sign reads 60 m along a street and 28 m aside (<c>StreetSignPlan</c>).</summary>
     public const double MarginM = 100;
@@ -324,7 +325,7 @@ public static class LeafAddresses
     {
         LeafPack.CheckKind(s, LeafKind.Addresses, Version);
         using var r = new BinaryReader(LeafPack.Unpack(s.Payload), System.Text.Encoding.UTF8);
-        return AddressFormat.ReadBody(r, default);
+        return AddressFormat.ReadBody(r, default, s.Version);
     }
 }
 

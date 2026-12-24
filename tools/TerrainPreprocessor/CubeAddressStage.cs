@@ -58,12 +58,12 @@ public static class CubeAddressStage
             {
                 var t = plan.Transform(key);
                 var (x0, y0, x1, y1) = CubeFrames.PlaneBox(t, m);
-                var here = new List<(uint, string, string, float, float)>();
+                var here = new List<(uint, string, string, float, float, ushort, ushort)>();
                 foreach (var (row, (x, y)) in rows)
                 {
                     if (x < x0 || x > x1 || y < y0 || y > y1) continue;
                     var (lx, _, lz) = t.PlaneToLocal(x, y, ground.Sample(x, y) ?? 0);
-                    here.Add((row.Egid, row.Number, row.Street, (float)lx, (float)lz));
+                    here.Add((row.Egid, row.Number, row.Street, (float)lx, (float)lz, row.Year, row.Class));
                 }
                 sections[key] = here.Count == 0 ? [] : [LeafAddresses.Encode(AddressStage.Build(default, here))];
                 copies += here.Count;

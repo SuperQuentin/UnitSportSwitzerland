@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using UnitSport.Terrain;
 using UnitSport.Terrain.Format;
 using UnitSport.Terrain.Leaves;
@@ -64,6 +65,35 @@ public class AddressesOnLeafTests
         Assert.Equal(section.Streets, tile.Streets);
         Assert.Equal(section.Entrances.Select(e => e with { X = e.X + 500, Z = e.Z + 500 }), tile.Entrances);
         Assert.Equal(-118.4f, section.Entrances[0].X);   // the leaf's content is shared: never changed in place
+    }
+
+    [Fact]
+    public void Building_years_and_classes_reach_the_leaf_from_the_files_and_from_the_section()
+    {
+        double e = 2_507_835, n = 1_128_637;
+        var on = On(SourceOnLeaf.LeafOf(Lv95Source.Instance, e, n));
+        var file = Tile(TileId.FromLv95(e, n), ["Rue Centrale"], (77, 0, "12a", e, n));
+        file.Entrances[0] = file.Entrances[0] with { Year = 1987, Class = 1110 };
+        var got = Assert.Single(AddressesOnLeaf.Of(on, [file])!.Entrances);
+        Assert.Equal(((ushort)1987, (ushort)1110), (got.Year, got.Class));
+
+        var sample = CubeLeafSamples.Addresses();
+        var own = AddressesOnLeaf.OfSection(on.Leaf, LeafAddresses.Decode(LeafAddresses.Encode(sample)));
+        Assert.Equal(sample.Entrances.Select(x => (x.Year, x.Class)), own.Entrances.Select(x => (x.Year, x.Class)));
+    }
+
+    [Fact]
+    public void A_section_in_the_first_address_layout_reads_with_year_and_class_unknown()
+    {
+        var body = new MemoryStream();
+        using (var w = new BinaryWriter(new BrotliStream(body, CompressionLevel.Fastest)))
+        {
+            w.Write(1); w.Write("Rue Centrale");
+            w.Write(2);
+            foreach (uint egid in new[] { 5u, 6u }) { w.Write(egid); w.Write((ushort)0); w.Write("12a"); w.Write(1.5f); w.Write(-2.5f); }
+        }
+        var old = new LeafSection(LeafKind.Addresses, 1, 0, body.ToArray());
+        Assert.Equal([new Entrance(5, 0, "12a", 1.5f, -2.5f), new Entrance(6, 0, "12a", 1.5f, -2.5f)], LeafAddresses.Decode(old).Entrances);
     }
 
     [Fact]

@@ -13,7 +13,7 @@ public static class CubeLeafSamples
     public static AddressTile Addresses() => new()
     {
         Streets = ["Chemin des Prés", "Rue Centrale"],
-        Entrances = [new Entrance(1011589, 1, "9", -118.4f, 349.6f), new Entrance(1011592, 0, "3bis", 276.7f, -376.6f)],
+        Entrances = [new Entrance(1011589, 1, "9", -118.4f, 349.6f, 1987, 1110), new Entrance(1011592, 0, "3bis", 276.7f, -376.6f, EntranceYear.Of(null, 8011), 1230)],
     };
 
     public static RoadTile Road()

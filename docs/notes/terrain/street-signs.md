@@ -35,7 +35,9 @@ Everything is placed from data, never at random.
   else the region's `addr_E_N.adr` files under the leaf, moved into its frame. Leaves built before the section need no rebuild.
 - **The section** (`LeafKind.Addresses` 13, `LeafAddresses`): written by `--cube-addresses --cube-out REGION --gwr <data.sqlite>
   [--cube-box ...]` (`CubeAddressStage`), a step of MapSetup's cube layer and of `cube-nas-chain.sh`. Optional: an older
-  reader skips it. It is what a region with no LV95 files needs.
+  reader skips it. It is what a region with no LV95 files needs. It has the files' body, year and class included, and
+  **its version is `AddressFormat.Version`**: a new address layout is a new section version by itself. A game that does not
+  know that version skips the section and uses the LV95 files, if the region has them.
 - Both keep the entrances up to 100 m past the leaf: a street that leaves the leaf is named by the houses along it.
 - **Edges** (`Leaves/RoadsBeyond`, both worlds): a junction and a building each belong to one leaf or tile, so no sign is
   planned twice. But a junction near the edge has arms that start in the neighbour. Without them it looked like a street's
