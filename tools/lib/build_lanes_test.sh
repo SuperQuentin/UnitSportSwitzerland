@@ -5,7 +5,7 @@
 cd "$(dirname "$0")/../.." || exit 1
 T=$(mktemp -d) || exit 1
 export GUARD_OWN=1   # this checkout's guard.sh, not origin/main's (#2700)
-export GUARD_SLOTS=1 GUARD_BEAT=1 GUARD_STALE=20 GUARD_POLL=1 BUILD_NEED_MB=1 BUILD_SMALL_MIN_GB=0 BUILD_SMALL_NEED_MB=1
+export GUARD_SLOTS=1 GUARD_BEAT=1 GUARD_STALE=20 GUARD_POLL=1 BUILD_NEED_MB=1 BUILD_SMALL_MIN_GB=0 BUILD_SMALL_MB=1 BUILD_SMALL_FLOOR_MB=1
 export GAMING_GUARD_DIR=/nonexistent
 unset GUARD_LOCK_HELD GUARD_SLOT GUARD_QUEUE_DIR BUILD_LANE UseSharedCompilation MSBUILDDISABLENODEREUSE
 check() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; echo "$1" >> "$T/fails"; fi; }
@@ -20,6 +20,13 @@ got="$(lane dotnet build UnitSportSwitzerland.csproj) $(lane guard_run 9 test_ou
 check "the game, the wasm build and what is not sure are not ($got)" '[ "$got" = "game game game game game game game" ]'
 got="$(BUILD_LANE=small lane x) $(BUILD_LANE=game lane dotnet build tests/A) $(BUILD_SMALL_MIN_GB=9999 lane dotnet build tests/A)"
 check "BUILD_LANE says it, and little RAM means one lane ($got)" '[ "$got" = "small game game" ]' ) &
+
+( part ram
+# RAM: each small build in a slot counts, so two that start together do not count on the same free memory
+( BUILD_LANE=small bash tools/build.sh -- sleep 60 ) 2>/dev/null & first=$!; until [ -s "$D/build-small.lock/info" ]; do sleep 0.2; done
+try() { ( export BUILD_LANE=small BUILD_SMALL_MB=1000 BUILD_SMALL_FLOOR_MB=500 BUILD_RAM_WAIT=2; eval "_guard_free_into() { GUARD_FREE=$1; }"; guard_ram_cap_mb() { echo 0; }; guard_build true 2>/dev/null; echo $? ); }
+a=$(try 2400); b=$(try 2600); _guard_kill_tree $first
+check "a second small build counts the first one's RAM too (2400 MB free: $a, 2600: $b)" '[ "$a $b" = "75 0" ]' ) 2>/dev/null &
 
 ( part two
 # 2. two small builds beside one of the game, never three small ones; what they leave behind

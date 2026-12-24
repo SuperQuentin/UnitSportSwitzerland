@@ -18,7 +18,7 @@
 #   guard_build cmd...                 run cmd (a function too, such as guard_run) in its turn among this machine's builds
 #                                      (#2611). Two lanes (#2700): the game's, one at a time with BUILD_NEED_MB (6144)
 #                                      free; and small ones, a dotnet command on a project under tests/ or tools/, two at
-#                                      a time with BUILD_SMALL_NEED_MB (3072) free. BUILD_LANE=game|small says it instead.
+#                                      a time with BUILD_SMALL_MB (2300) for each of them and 2.5 GB free. BUILD_LANE=game|small says it instead.
 #                                      Locks and queues of their own, apart from the heavy-run slots; from a command line:
 #                                      tools/build.sh. 75 when its turn or the RAM never came, else cmd's code.
 #                                      Build BEFORE guard_lock: a build under a heavy slot keeps it from everyone (it
@@ -1025,6 +1025,15 @@ _guard_build_lane_into() {
   guard_game_into; [ -z "$GUARD_GAME" ] && _guard_lane=small
   return 0
 }
+# the free RAM a small build starts with, into need: the unit tests' build peaks at 2.2 GB (Dec 23 2026), so that much
+# for every small build in a slot, ours too (one just started has not grown yet), and 2.5 GB left for the others
+_guard_small_builds_need_into() {
+  local s n=0 keep=$GUARD_LOCK_DIR
+  for (( s = 0; s < GUARD_SLOTS; s++ )); do _guard_slot_dir_into "$s"; _guard_slot_held && n=$(( n + 1 )); done
+  GUARD_LOCK_DIR=$keep
+  [ "$n" -gt 0 ] || n=1
+  need=$(( n * ${BUILD_SMALL_MB:-2300} + ${BUILD_SMALL_FLOOR_MB:-2500} ))
+}
 guard_build() (
   # a compiler on its own takes its turn whoever plays, but starts only when the gaming guard is not short of RAM
   _guard_game_wait tool || exit 75
@@ -1040,7 +1049,6 @@ guard_build() (
   fi
   slot=${GUARD_SLOT:-0} held=${GUARD_LOCK_HELD:-} have=$_guard_have_lock slots=$GUARD_SLOTS dir=$GUARD_LOCK_DIR
   base=$_guard_lock_base queue=$GUARD_QUEUE_DIR game=$GUARD_GAME_DIR small=${GUARD_SMALL:-0} need=${BUILD_NEED_MB:-6144} waited=0
-  [ "$_guard_lane" = small ] && need=${BUILD_SMALL_NEED_MB:-3072}
   _guard_build_env "$_guard_lane"
   GUARD_GAME_DIR=/nonexistent _guard_have_lock=0 GUARD_WHAT=${BUILD_WHAT:-$PWD: $*}
   trap guard_unlock EXIT
@@ -1048,6 +1056,7 @@ guard_build() (
   guard_lock "${BUILD_WAIT:-7200}" 7200 || exit 75
   cap=$(guard_ram_cap_mb); [ "$cap" -gt 0 ] && [ "$need" -gt "$cap" ] && need=$cap
   while [ "$_guard_have_lock" = 1 ]; do   # a build inside a build has the turn already
+    if [ "$_guard_lane" = small ]; then _guard_small_builds_need_into; [ "$cap" -gt 0 ] && [ "$need" -gt "$cap" ] && need=$cap; fi
     _guard_free_into
     [ "$GUARD_FREE" -ge "$need" ] && break
     if [ "$waited" -ge "${BUILD_RAM_WAIT:-3600}" ]; then
