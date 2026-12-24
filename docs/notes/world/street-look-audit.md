@@ -20,6 +20,7 @@ The spot table, with LV95 positions and yaws, is at the top of the script.
 
 It shows the earth world, the game's default, since #2676; `FRAME=flat` gives the flat LV95 tiles of every audit before it
 (never pair an earth shot with a flat one: the ground, the light and the far view differ). `LEAVES=` names other cube leaves.
+A spot outside the leaves' LV95 range fails and its pictures are deleted (#2709): it would show the generated fill, not the place.
 
 Tiles: `D:/UnitSportSwitzerland/terrain_chunks` (`CHUNKS=`). Those tiles predate S4's parking bays, so there are no
 parked cars until the tiles are rebuilt.
