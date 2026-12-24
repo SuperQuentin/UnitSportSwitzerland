@@ -54,15 +54,17 @@ public partial class StoryService
     // ---- server: the presents ------------------------------------------------------------------------------------------
 
     /// <summary>What the step gives to keep (#2659): once ever for a player, whatever becomes of the attempt.</summary>
-    private void WatchPresents(Attempt a, StoryMission story, QuestsProgress q)
+    /// <remarks>A helper gets them with the mission, when it counts for them too.</remarks>
+    private void GivePresents(long peer, QuestDef def, QuestsProgress q, int step)
     {
-        foreach (var gift in story.Presents)
+        foreach (var gift in def.Story!.Presents)
         {
-            string given = $"{a.Mission}.given.{gift.Item}";
-            if (a.State.Step < gift.FromStep || q.Flags.ContainsKey(given)) continue;
+            string given = $"{def.Id}.given.{gift.Item}";
+            if (step < gift.FromStep || q.Flags.ContainsKey(given)) continue;
             q.Flags[given] = "1";
-            _adventure.Progress(a.Host)?.Touch(QuestsProgress.Section);
-            _adventure.Grant(a.Host, new Item(gift.Item), "story:" + a.Mission);
+            _adventure.Progress(peer)?.Touch(QuestsProgress.Section);
+            _adventure.Grant(peer, new Item(gift.Item), "story:" + def.Id);
+            if (gift.Says.Length > 0) Tell(peer, gift.Says);
         }
     }
 

@@ -17,6 +17,8 @@ public sealed record StoryMission(string Chain, string Place, TargetRef StartAt)
     /// <summary>The plan a story mission needs: <see cref="QuestEngine.Playable"/> refuses every one while the server's <c>--story off</c>.</summary>
     public const string Plan = "story";
 
+    /// <summary>The town or region a player would look for on a map that lacks it; <see cref="Place"/> when empty.</summary>
+    public string Around { get; init; } = "";
     /// <summary>The start waits for these local hours (Swiss time; the shared clock, never changed by the story). Null: any hour.</summary>
     public HourWindow? Window { get; init; }
     /// <summary>The area the attempt stays in: leaving it ends the attempt, and the start marker comes back. Null: no limit.</summary>
@@ -106,7 +108,11 @@ public sealed record StoryLoad(Items.ItemId Item, int FromStep, int ToStep, int 
 }
 
 /// <summary>A thing the mission gives its host for good once step <see cref="FromStep"/> is on (#2659).</summary>
-public sealed record StoryPresent(Items.ItemId Item, int FromStep);
+public sealed record StoryPresent(Items.ItemId Item, int FromStep)
+{
+    /// <summary>The line that tells the player who gave it ("Sepp gave you ..."); empty: none.</summary>
+    public string Says { get; init; } = "";
+}
 
 /// <summary>
 /// The host is on a cast member's rope while on steps <see cref="FromStep"/>..<see cref="ToStep"/> (#2662): drawn between them. The

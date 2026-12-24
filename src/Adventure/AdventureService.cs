@@ -704,24 +704,32 @@ public partial class AdventureService : Node
     /// </summary>
     public bool TrackedIsStory { get; private set; }
 
+    /// <summary>The place of a step as it is tracked; a talk's is where that person stands. Null: none, or not marked yet.</summary>
+    private (string, double, double, float)? TargetOf(QuestDef def, int step, int tries)
+    {
+        if (step >= def.Steps.Length || (def.Story == null ? def.Steps[step].Target : Story.StoryPhasing.PlaceOf(def, step)) is not { } at
+            || Quests.Locate(at) is not (var e, var n, var r) || Story.StoryService.Instance?.Unmarked(def, step, tries) == true) return null;
+        // to someone: near enough to talk is there
+        if (def.Steps[step] is Story.TalkStep) r = Math.Max(r, Story.StoryService.TalkCueM);
+        return (def.Steps[step].LineFor(Story.StoryService.Knows), e, n, r);
+    }
+
     /// <summary>Client: works the tracked target out again (a story's next point moved, #2445).</summary>
     internal void UpdateTracked()
     {
         var q = Mine.Get(QuestsProgress.Section);
         (string, double, double, float)? target = _place;
         bool story = false;
-        if (target == null && q.Tracked is { } id && q.Active.TryGetValue(id, out var state) && Quests.Current(id, state) is { Target: { } t } step
-            && Quests.Resolve(id) is { } tracked && !Quests.Paused(tracked) && Quests.Locate(t) is (var te, var tn, var tr))
+        if (target == null && q.Tracked is { } id && q.Active.TryGetValue(id, out var state) && Quests.Resolve(id) is { } tracked && !Quests.Paused(tracked))
         {
-            target = (step.LineFor(Adventure.Story.StoryService.Knows), te, tn, tr);
-            story = Quests.Resolve(id)?.Story != null;
+            target = TargetOf(tracked, state.Step, state.Tries);
+            story = target != null && tracked.Story != null;
         }
         // helping a party member on their story mission: its step's target (#2445)
-        if (target == null && q.Joined is { } joined && Quests.Resolve(joined.Mission) is { } jd && joined.Step < jd.Steps.Length
-            && jd.Steps[joined.Step] is { Target: { } jt } js && Quests.Locate(jt) is (var je, var jn, var jr))
+        if (target == null && q.Joined is { } joined && Quests.Resolve(joined.Mission) is { } jd)
         {
-            target = (js.LineFor(Adventure.Story.StoryService.Knows), je, jn, jr);
-            story = true;
+            target = TargetOf(jd, joined.Step, joined.Tries);
+            story = target != null;
         }
         if (target == null && Story.StoryService.Instance?.Next is { } next)
         {

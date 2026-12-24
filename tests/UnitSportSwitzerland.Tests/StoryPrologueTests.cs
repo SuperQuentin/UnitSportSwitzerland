@@ -80,6 +80,89 @@ public class StoryPrologueTests
                 Assert.Empty(m.Story!.Actors.Where(a => a.On(i)).GroupBy(a => a.Cast).Where(g => g.Count() > 1));
     }
 
+    private static double Apart(TargetRef a, TargetRef b)
+    {
+        var (_, e, n, _) = Assert.IsType<AreaTarget>(a);
+        var (_, f, m, _) = Assert.IsType<AreaTarget>(b);
+        return Math.Sqrt((e - f) * (e - f) + (n - m) * (n - m));
+    }
+
+    /// <summary>
+    /// A quit, a match or a failure on any step: the mission opens again at its last checkpoint with nobody walked yet, and the player
+    /// is where that step was. Whoever the steps from there need must be with them, or stand where they were sent anyway.
+    /// </summary>
+    [Fact]
+    public void Come_back_on_any_step_and_whoever_it_needs_is_there()
+    {
+        foreach (var m in Chain.Missions)
+            for (int left = 0; left < m.Steps.Length; left++)
+            {
+                int at = left;
+                while (at > 0 && !m.Steps[at].Checkpoint) at--;
+                // where the player was: the last place they were sent to
+                TargetRef was = m.Story!.StartAt;
+                for (int i = 0; i < left; i++) if (StoryPhasing.PlaceOf(m, i) is { } to) was = to;
+                for (int step = at; step <= left; step++)
+                {
+                    string? who = m.Steps[step] switch { TalkStep t => t.Cast, EscortNpcStep e => e.Cast, _ => null };
+                    if (who == null) continue;
+                    var actor = m.Story.Actors.Single(a => a.Cast == who && a.On(step));
+                    // walks with the host (put beside them from wherever it starts), or the marker leads to it
+                    bool walks = StoryPhasing.WalksFrom(m, step, who) != null;
+                    Assert.True(walks || Equals(StoryPhasing.PlaceOf(m, step), actor.At), $"{m.Id}, back on step {step} from {left}: {who} is nowhere to be found");
+                    if (step == left && !walks && step > 0) Assert.True(Apart(was, actor.At) < 1500, $"{m.Id} step {step}: {who} is {Apart(was, actor.At):F0} m away");
+                }
+            }
+        var p2 = Chain.Resolve(StoryCast.P2)!;
+        for (int i = 4; i <= 9; i++) Assert.NotNull(StoryPhasing.WalksFrom(p2, i, "sepp"));   // on the ice he is never left behind
+        Assert.Equal(StoryPrologue.LastRock, StoryPhasing.WalksFrom(p2, 6, "sepp"));
+        Assert.Equal(StoryPrologue.View, StoryPhasing.WalksFrom(p2, 3, "sepp"));
+        Assert.Null(StoryPhasing.WalksFrom(p2, 10, "sepp"));
+        Assert.Null(StoryPhasing.WalksFrom(p2, 0, "sepp"));
+    }
+
+    [Fact]
+    public void Every_step_somebody_must_go_to_has_a_place()
+    {
+        foreach (var m in Chain.Missions)
+            for (int i = 0; i < m.Steps.Length; i++)
+                if (m.Steps[i] is not (CutsceneStep or ChoiceStep)) Assert.True(StoryPhasing.PlaceOf(m, i) is AreaTarget, $"{m.Id} step {i} ({m.Steps[i]}) has no place");
+        var p1 = Chain.Resolve(StoryCast.P1)!;
+        Assert.Equal(StoryCast.BeizDoor, StoryPhasing.PlaceOf(p1, 2));
+        Assert.Equal(StoryCast.BeizTerrace, StoryPhasing.PlaceOf(p1, 3));
+        var p2 = Chain.Resolve(StoryCast.P2)!;
+        Assert.Equal(StoryPrologue.LastRock, StoryPhasing.PlaceOf(p2, 5));   // he walked there with the player
+        Assert.Equal(StoryPrologue.Stake, StoryPhasing.PlaceOf(p2, 7));
+        // the glint is there to be found first, and his question comes before the marker
+        Assert.Equal(10, p2.Steps[8].UnmarkedSeconds);
+        Assert.True(p2.Story!.Banter[^1] is { FromStep: 8 } asks && Math.Max(asks.After, StoryBanter.QuietSeconds) < p2.Steps[8].UnmarkedSeconds);
+    }
+
+    [Fact]
+    public void The_Journal_lists_the_way_the_player_took()
+    {
+        foreach (string tin in new[] { "keep", "forget" })
+        {
+            var engine = Engine();
+            var p = new QuestsProgress();
+            Play(engine, p, StoryCast.P1);
+            Play(engine, p, StoryCast.P2);
+            var played = Play(engine, p, StoryCast.P3, tin).Where(s => s is not CutsceneStep).ToList();
+            var listed = Chain.Resolve(StoryCast.P3)!.Steps.Where(s => StoryRules.Listed(s, p, null)).ToList();
+            Assert.Equal(played, listed);
+        }
+    }
+
+    [Fact]
+    public void A_check_of_something_else_has_no_story()
+    {
+        Assert.True(StoryRules.ChecksElse(["--adventurecheck", "--systems", "ui"]));
+        Assert.True(StoryRules.ChecksElse(["--driveprobe"]));
+        Assert.False(StoryRules.ChecksElse(["--prologuecheck", "keep"]));
+        Assert.False(StoryRules.ChecksElse(["--storycheck"]));
+        Assert.False(StoryRules.ChecksElse(["--connect", "check", "--time", "10"]));
+    }
+
     [Fact]
     public void Kept_the_tin_leads_to_the_bench_and_then_nowhere()
     {
@@ -129,7 +212,10 @@ public class StoryPrologueTests
         // the old woman is nobody yet, and no line can hold a player's name
         var said = StoryPrologue.Scenes.SelectMany(s => s.Beats.SelectMany(b => b.Options.Select(o => o.Text).Append(b.Text)))
             .Concat(StoryPrologue.Cutscenes.SelectMany(c => c.Shots.SelectMany(s => s.Lines.Select(l => l.Text).Append(s.Card ?? "").Append(s.CardSub ?? ""))))
-            .Concat(Chain.Missions.SelectMany(m => m.Story!.Banter.Select(b => b.Text).Append(m.Story.Call?.Line ?? "").Append(m.Blurb).Append(m.Title).Concat(m.Steps.Select(s => s.Text))));
+            .Concat(Chain.Missions.SelectMany(m => m.Story!.Banter.Select(b => b.Text).Append(m.Story.Call?.Line ?? "").Append(m.Blurb).Append(m.Title)))
+            // and what the game makes of them for somebody who has not been told: the tracker, the toasts, the talk's name
+            .Concat(Chain.Missions.SelectMany(m => m.Steps.Select(s => s.LineFor(_ => null)).Concat(m.Story!.Presents.Select(g => g.Says)).Append(m.Story.NextLine(m.Title))))
+            .Concat(Chain.Missions.SelectMany(m => m.Story!.Actors.Select(a => StoryRules.CastName(a.Cast))));
         Assert.All(said, t =>
         {
             Assert.DoesNotContain("Anna", t);

@@ -12,7 +12,7 @@ The main story (`docs/plans/main-story.md`) runs on the quest engine: a story mi
 | `StoryChain.cs` | the chain: `IQuestSource`, missions in order, `Next`, `Ended`, `Finished`, `Endings`; the builder `StoryChain.M(...)` | no |
 | `StorySteps.cs` | the step kinds `TalkStep`, `CutsceneStep`, `ChoiceStep`, `RideStep`, `EscortNpcStep` and their events `Talked`, `CutsceneDone`, `Chose`, `Rode` | no |
 | `StoryRules.cs` | the co-op credit table, joins and stays, the area's grace, time limits, actors per step, ride kinds, `--story` | no |
-| `StoryCatalog.cs` | `StoryCatalog.Main` (empty until step 6 writes the prologue) and `StoryTestChain` (the checks' four placeholder missions) | no |
+| `StoryCatalog.cs` | `StoryCatalog.Main` (the prologue, `StoryPrologue*.cs`: `prologue`) and `StoryTestChain` (the checks' four placeholder missions) | no |
 | `StoryService.cs` | World/Story: the server's 2 Hz watch, attempts, co-op, RPCs, the server API | yes |
 | `StoryService.Client.cs` | the next points, the client's cues (`StoryHooks`), the stubs | yes |
 | `StoryRides.cs` | what a body rides, as `category/Name` | yes |
@@ -37,7 +37,11 @@ The main story (`docs/plans/main-story.md`) runs on the quest engine: a story mi
   `UiTheme.Story`, glacier blue), a second compass marker otherwise, a diamond on the map, and the tracker's line
   "Next: <title> · <place>" (`StoryMission.NextLine`). An hour window (`HourWindow(21)`, `HourWindow(21, 3)`, wraps over
   midnight) adds "from 21:00" to the line and the marker; walking in before it opens tells the player once and waits.
-- The start is the mission's `StartAt` with its radius plus `StoryRules.SlackM`.
+- The start is the mission's `StartAt` with its radius plus `StoryRules.SlackM`, on foot and within `StoryRules.StartOverM` (6 m) of the
+  ground: whoever comes by train or car, or flies over, starts it when they are out.
+- **A map without the place** (`StoryService.OnMap`, the server's and the client's own tiles): no next point, no start and no call there,
+  and the Journal says "This part of the story takes place around ..., which this map does not have." (`StoryMission.Around`).
+- **Checks**: a run with another `--...check` or `--...probe` has no main story (`StoryRules.ChecksElse`), so its marker stands in nobody's way.
 
 ## Steps
 
@@ -45,6 +49,7 @@ Every step (`QuestDef.Step`) may now carry:
 - `Checkpoint = true`: a failure restarts here (`QuestState.Checkpoint`; the first step is one). `QuestEngine.Restart`.
 - `When = new FlagCond(...)`: a step whose condition fails is skipped (branches inside a mission). The flag is read from
   the attempt's choices first, then the saved flags (`QuestEngine.Flag`).
+- `UnmarkedSeconds`: its place is marked only after so long (P2's glint: the player may see it first).
 - `LimitSeconds`: the step fails (back to the checkpoint) when it runs longer (`QuestState.StepAt`).
 
 The story's step kinds (all `Plan = "story"`):
@@ -59,6 +64,10 @@ The story's step kinds (all `Plan = "story"`):
 
 `kind` is a category (`car`, `bus`, `truck`, `tractor`, `train`, `tram`, `cablecar`, `boat`, `plane`, `heli`, `moto`,
 `bike`, `aboard`) or a ride's name (`Golf`, `A320`): `StoryRules.RideMatches`.
+
+The place marked for a step is its target; for a `TalkStep` without one, where that person stands, or, for one who walks with the
+host, the last place they were sent to (`StoryPhasing.PlaceOf`), for the host and a helper alike. The Journal lists neither films nor
+the steps of a branch not taken (`StoryRules.Listed`).
 
 ## Hooks for the next steps of #2393
 

@@ -211,6 +211,8 @@ public static class StoryCastLooks
         "stake" => Stake(),
         "bench" => EmptyBench(),
         "board" => Board(),
+        "cabin" => Cabin(),
+        "pigeon" => new StoryPigeon { Name = "Pigeon" },
         _ => new Node3D { Name = "Prop" },
     };
 
@@ -240,6 +242,16 @@ public static class StoryCastLooks
         var whole = Player.RollingStock.Consists[2];
         var root = TrainMeshBuilder.Straight(whole with { Name = "Regional", Slots = [whole.Slots[0], whole.Slots[^1]] });
         root.Name = "Train";
+        return root;
+    }
+
+    /// <summary>A cable car's cabin as the lifts draw it (<c>RopewayLayer</c>), its grip at the origin.</summary>
+    private static Node3D Cabin()
+    {
+        var material = Styles.StyleKit.Material(Styles.MaterialRole.Prop);
+        material.SetShaderParameter("flicker", 0f);
+        var root = new Node3D { Name = "Cabin" };
+        root.AddChild(new MeshInstance3D { Mesh = World.Ropeways.RopewayMeshBuilder.Mesh(World.Ropeways.RopewayMeshBuilder.Part.Cabin), MaterialOverride = material, Scale = World.Ropeways.RopewayLayer.CableCarScale });
         return root;
     }
 

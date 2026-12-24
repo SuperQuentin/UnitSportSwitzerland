@@ -387,7 +387,7 @@ Way down:
 8. **A phone call that rings**, on the ringing the invites already have; its lines spoken; missed, it stays readable. Today it is a toast.
 9. **An ending that reopens its mission** (P3) without paying twice, and a line and a button in the Journal.
 10. **The "now" picture at night:** the kept picture is rendered in daylight, as the snow is already left out, or it is black and the scene is lost. The world does not change.
-11. **The cable car's data** for the region (`ropeways.json`): today its lines run as unnamed gondolas.
+11. **The cable car's data** (`ropeways.json`): it comes with the ski slopes, which a map need not have, so the story's four lifts are known to the game itself (`KnownLifts`). Without that they ran as unnamed gondolas.
 
 # Decided in the edit (Dec 23)
 

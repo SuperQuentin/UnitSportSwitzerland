@@ -50,6 +50,10 @@ public partial class StoryService : Node
     /// on foot (<see cref="StoryRules.RideMatches"/>). Set by the world.
     /// </summary>
     public Func<long, string?>? RideOf { get; set; }
+    /// <summary>Server: how far a peer's body is over the ground there, m (under it: negative); null while that is not known. Set by the world.</summary>
+    public Func<long, float?>? OverGround { get; set; }
+    /// <summary>Whether a place (LV95 notation) is on this map's own data. Null: every place is.</summary>
+    public Func<double, double, bool>? OnMap { get; set; }
     /// <summary>Server: the party members of a peer (itself included), or null when in none.</summary>
     public Func<long, IReadOnlyList<long>?>? PartyOf { get; set; }
     /// <summary>
@@ -132,7 +136,8 @@ public partial class StoryService : Node
     public override void _Ready()
     {
         // a check's chain stands alone: the prologue's start would be the next point before its own
-        if (!TestChain && StoryCheck.RealPhoto == null) _adventure.Quests.AddSource(Main);
+        // and a check of something else plays with no story: its marker and lines would stand where that check looks
+        if (!TestChain && StoryCheck.RealPhoto == null && !StoryRules.ChecksElse(CmdArgs.All)) _adventure.Quests.AddSource(Main);
         if (StoryCheck.RealPhoto is { } real) _adventure.Quests.AddSource(StoryTestChain.Real(real));
         else if (TestChain)
         {
@@ -413,10 +418,12 @@ public partial class StoryService : Node
     private void WatchStart(long peer, PlayerProgress p, QuestsProgress q)
     {
         if (_adventure.PositionOf?.Invoke(peer) is not { } at) return;
+        // on foot, on the ground there: whoever comes by train or car, or flies over, starts it once they are out
+        if (RideOf?.Invoke(peer) != null || OverGround?.Invoke(peer) is { } over && Math.Abs(over) > StoryRules.StartOverM) return;
         bool atAny = false;
         foreach (var chain in _adventure.Quests.Chains)
         {
-            if (chain.Next(q) is not { Story: { } story } next || !_adventure.Quests.Playable(next)) continue;
+            if (chain.Next(q) is not { Story: { } story } next || !_adventure.Quests.Playable(next) || !Here(next)) continue;
             if (!Within(at, story.StartAt, StoryRules.SlackM)) continue;
             atAny = true;
             if (story.Window is { } w && !w.Open(Hour(at)))
@@ -490,7 +497,7 @@ public partial class StoryService : Node
         WatchCutscene(a);
         if (!Current(a)) return;
         SyncMembers(a);
-        WatchPresents(a, story, q);
+        GivePresents(a.Host, def, q, a.State.Step);
         WatchBanter(a, def, story, q, hostAt, now);
     }
 
@@ -649,6 +656,7 @@ public partial class StoryService : Node
                     mp.Touch(QuestsProgress.Section);
                     _adventure.Note(m, new QuestChange(def.Id, QuestChangeKind.Completed, def.Steps.Length - 1, 0));
                     foreach (var r in StoryRules.RewardsOf(def, mq)) _adventure.Grant(m, r, "quest:" + def.Id);
+                    GivePresents(m, def, mq, def.Steps.Length);
                     _adventure.Events.Raise(new QuestCompleted(m, mp.Key, def.Id));
                     break;
                 case CoopCredit.Helped:
@@ -694,6 +702,7 @@ public partial class StoryService : Node
         if (!QuestEngine.Count(q, def, ask.Set, Now)) return "Already counted.";
         p.Touch(QuestsProgress.Section);
         foreach (var r in StoryRules.CountedRewards(def)) _adventure.Grant(peer, r, "story-count:" + def.Id);
+        GivePresents(peer, def, q, def.Steps.Length);
         _adventure.Events.Raise(new QuestCompleted(peer, p.Key, def.Id));
         GD.Print($"[story] {Short(p.Key)} counts {def.Id}");
         return $"\"{def.Title}\" counts for you too.";
@@ -703,7 +712,7 @@ public partial class StoryService : Node
     private void Call(long peer, QuestDef done)
     {
         if (_adventure.Progress(peer) is not { } p || _adventure.Quests.ChainOf(done) is not { } chain) return;
-        if (chain.Next(p.Get(QuestsProgress.Section)) is not { Story.Call: { } call }) return;
+        if (chain.Next(p.Get(QuestsProgress.Section)) is not { Story.Call: { } call } next || !Here(next)) return;
         if (Connected(peer)) RpcId(peer, MethodName.Called, call.Cast, call.Line);
         else if (!_networked) Called(call.Cast, call.Line);
     }
@@ -725,6 +734,14 @@ public partial class StoryService : Node
         }
         if (touched) p.Touch(QuestsProgress.Section);
         if (Connected(peer)) RpcId(peer, MethodName.TellOn, On);
+    }
+
+    /// <summary>Checks: this player quits here and comes back: nothing the server kept of the attempt is left, only the saved progress.</summary>
+    internal void ComeBack(long peer)
+    {
+        if (_byHost.TryGetValue(peer, out var a)) Close(a);
+        _walkers.Clear();
+        OnLoaded(peer);
     }
 
     // ---- RPCs: client -> server --------------------------------------------------------------------------
@@ -797,6 +814,10 @@ public partial class StoryService : Node
         if (_adventure.Quests.Locate(target) is not (var e, var n, var r)) return false;
         return at.HorizontalDistanceTo(GlobalPos.FromLv95(e, n, at.Alt)) <= r + slack;
     }
+
+    /// <summary>A mission's start is on this map: a smaller map has only a part of the story, and says so in the Journal.</summary>
+    private bool Here(QuestDef mission) => OnMap == null || TestChain
+        || mission.Story is { } s && _adventure.Quests.Locate(s.StartAt) is (var e, var n, _) && OnMap(e, n);
 
     private bool Near(long peer, TargetRef target) => _adventure.PositionOf?.Invoke(peer) is { } at && Within(at, target, StoryRules.SlackM);
 

@@ -189,6 +189,7 @@ public sealed partial class StoryCutscenePlayer : Node3D, IOriginContainer, IOri
         }
         _cue = cue;
         _scene = scene;
+        _toldToGetOut = false;
         Enter(Phase.Waiting);
     }
 
@@ -198,8 +199,22 @@ public sealed partial class StoryCutscenePlayer : Node3D, IOriginContainer, IOri
         _since = RealClock.Now;
     }
 
-    /// <summary>Nothing else has the player's hands: a menu, the chat, a talk's panel, a knock-out are waited for.</summary>
-    private bool Free() => !UiFocus.TextEntryActive && GameShell.Instance?.Top == null && !Out(_world.Me());
+    /// <summary>
+    /// Nothing else has the player's hands, and they are on foot: a menu, the chat, a talk's panel, a knock-out, a ride (also
+    /// someone else's) are waited for.
+    /// </summary>
+    private bool Free()
+    {
+        if (UiFocus.TextEntryActive || GameShell.Instance?.Top != null) return false;
+        if (_world.Me() is not { } me || !IsInstanceValid(me)) return true;
+        if (Out(me)) return false;
+        if (StoryRides.Of(me, _world.Body) == null) return true;
+        if (!_toldToGetOut) _world.Toast?.Invoke("Get off to go on with the story.");
+        _toldToGetOut = true;
+        return false;
+    }
+
+    private bool _toldToGetOut;
 
     private static bool Out(FootPlayer? me) => me != null && IsInstanceValid(me) && (me.KnockedOut || me.Downed);
 
@@ -612,7 +627,8 @@ public sealed partial class StoryCutscenePlayer : Node3D, IOriginContainer, IOri
             if (f.Node == null || !IsInstanceValid(f.Node) || _scene!.Timing.At(f.Who, t) is not { } s) continue;
             if (TriedAt.Count > 0 && TriedAt.TryGetValue(f.Who, out var tried)) s = tried;
             var p = _at + _right * s.Right - _ahead * s.Back;
-            if (_world.Ground(p) is { } y) p.Y = y;
+            if (s.Up is { } up) p.Y = _at.Y + up;
+            else if (_world.Ground(p) is { } y) p.Y = y;
             float yaw = frame.WorldYaw(_at, -Mathf.DegToRad(_heading + s.Heading));
             f.Yaw = cut || float.IsNaN(f.Yaw) ? yaw : Mathf.LerpAngle(f.Yaw, yaw, 1f - Mathf.Exp(-9f * dt));
             f.Node.GlobalPosition = p;

@@ -1,5 +1,6 @@
 using System.Linq;
 using Godot;
+using UnitSport.Adventure;
 using UnitSport.Adventure.Story;
 using UnitSport.Cinema;
 using Xunit;
@@ -14,6 +15,18 @@ public class StoryCutsceneTests
 
     private static StoryCutscene S(CutShot[] shots, params CutMark[] marks) =>
         new("t", CutStage.Of("edith"), shots) { Marks = marks };
+
+    [Fact]
+    public void Something_in_the_air_comes_down_along_its_way()
+    {
+        var film = new StoryCutscene("x", CutStage.Place(new AreaTarget("x", 0, 0, 1)),
+            [new CutShot { Seconds = 4, Keys = [new Key(0, Pt.Set(0, 0, 0), Pt.Set(0, 0, -1), 30)], Acts = [CutAct.Walk(0, "cabin", 0, 0, 10) with { Up = 5 }] }])
+            { Marks = [new CutMark("cabin", 0, -20) { Up = 25 }, new CutMark("you", 1, 0)] };
+        Assert.Equal(25, film.Timing.At("cabin", 0)!.Value.Up);
+        Assert.Equal(15, film.Timing.At("cabin", 1)!.Value.Up!.Value, 3);
+        Assert.Equal(5, film.Timing.At("cabin", 3)!.Value.Up);
+        Assert.Null(film.Timing.At("you", 1)!.Value.Up);
+    }
 
     [Fact]
     public void Every_written_cutscene_is_sound_and_every_step_has_one()

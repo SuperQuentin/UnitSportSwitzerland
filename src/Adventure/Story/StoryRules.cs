@@ -129,6 +129,25 @@ public static class StoryRules
             if (a.On(step)) yield return a;
     }
 
+    /// <summary>A mission starts for a player at most this far over or under the ground, m: a platform or a terrace, not a flight.</summary>
+    public const float StartOverM = 6;
+
+    /// <summary>
+    /// The steps the Journal lists of a quest the player runs or has done: not the ones of a branch they did not take, nor a film,
+    /// which nobody does.
+    /// </summary>
+    public static bool Listed(Step step, QuestsProgress p, QuestState? state) =>
+        step is not CutsceneStep && (step.When is not { } when || when.Holds(QuestEngine.Flag(p, state, when.Flag)));
+
+    /// <summary>The run is a check or probe of something else than the story (<c>--navcheck</c>, <c>--driveprobe</c>).</summary>
+    public static bool ChecksElse(string[] args)
+    {
+        foreach (string a in args)
+            if (a.StartsWith("--", StringComparison.Ordinal) && a is not ("--storycheck" or "--prologuecheck" or "--rephotocheck")
+                && (a.EndsWith("check", StringComparison.Ordinal) || a.EndsWith("probe", StringComparison.Ordinal))) return true;
+        return false;
+    }
+
     // ---- the server's switch ---------------------------------------------------------------------------
 
     /// <summary><c>--story on|off</c>: on by default everywhere, public servers included (owner's decision, Dec 15 2026).</summary>

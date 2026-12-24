@@ -36,6 +36,40 @@ public static class StoryPhasing
         return null;
     }
 
+    /// <summary>
+    /// Where the actor of a cast member walks with the host from on a step: its place on the escort itself; once the escort is behind
+    /// it (its later steps are beside the host), where that led. Null: it stands at its place. An attempt opened again after a quit, a
+    /// match or a restart has no walker any more: from here a new one starts.
+    /// </summary>
+    public static AreaTarget? WalksFrom(QuestDef mission, int step, string cast)
+    {
+        foreach (var a in mission.Story?.Actors ?? [])
+        {
+            if (a.Cast != cast || !a.On(step)) continue;
+            if (step < mission.Steps.Length && mission.Steps[step] is EscortNpcStep now && now.Cast == cast) return a.At as AreaTarget;
+            for (int i = Math.Min(step, mission.Steps.Length) - 1; i >= Math.Max(0, a.FromStep); i--)
+                if (mission.Steps[i] is EscortNpcStep led && led.Cast == cast) return led.At;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Where a step sends the player: its own target; for a talk without one, where that cast member is: its place, or, for one who
+    /// walks with the host, the last place they were sent to together.
+    /// </summary>
+    public static TargetRef? PlaceOf(QuestDef mission, int step)
+    {
+        if (step < 0 || step >= mission.Steps.Length) return null;
+        if (mission.Steps[step].Target is { } own) return own;
+        if (mission.Steps[step] is not TalkStep talk) return null;
+        if (WalksFrom(mission, step, talk.Cast) != null)
+            for (int i = step - 1; i >= 0; i--)
+                if (mission.Steps[i].Target is { } last) return last;
+        foreach (var a in mission.Story?.Actors ?? [])
+            if (a.Cast == talk.Cast && a.On(step)) return a.At;
+        return null;
+    }
+
     /// <summary>The key of a mission's actor or a home place, made once and kept (the watch runs at 2 Hz for every player).</summary>
     public static string KeyOf(string mission, string id)
     {

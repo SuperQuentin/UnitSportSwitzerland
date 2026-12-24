@@ -12,9 +12,9 @@ public static partial class StoryPrologue
     /// <summary>The middle of the train at the platform, on the track, and the way it leaves (down the valley, to Brig).</summary>
     private static readonly AreaTarget Track = new("Betten Talstation, the train", 2649116.4, 1135741.0, 1);
     private const float TrackHeading = 247.3f;
-    /// <summary>The glacier in the photo's middle, and Konkordiaplatz, where it is made.</summary>
     /// <summary>From the edge (<see cref="View"/>): the bend of the ice, on both sides of the two who look at it.</summary>
     private static readonly Pt ViewDown = Pt.Set(300, -480, -2990);
+    /// <summary>The glacier in the photo's middle, and Konkordiaplatz, where it is made.</summary>
     private static readonly Spot Aletsch = new(2648549, 1143455, 60), Konkordia = new(2647500, 1150300, 150);
 
     public static readonly StoryCutscene[] Cutscenes =
@@ -25,6 +25,7 @@ public static partial class StoryPrologue
             new CutShot
             {
                 Seconds = 6, FadeIn = 1, Card = "Betten Talstation", CardSub = "826 m",
+                Acts = [CutAct.Hide(0, "cabin")],
                 Keys = [new Key(0, Pt.Set(9, 1.1f, 1.2f), Pt.Set(-6, 1.7f, 2.6f), 30), new Key(6, Pt.Set(8, 1.2f, 1), Pt.Set(-6, 1.8f, 2.4f), 30)],
             },
             new CutShot
@@ -44,10 +45,12 @@ public static partial class StoryPrologue
             new CutShot
             {
                 Seconds = 4, FadeOut = 1,
-                Keys = [new Key(0, Pt.Set(6, 1.7f, -1), Pt.Set(-24, 26, -44), 45), new Key(4, Pt.Set(6, 1.7f, -1), Pt.Set(-22, 9, -28), 45)],
+                Keys = [new Key(0, Pt.Set(6, 1.7f, -1), Pt.Set(-24, 25, -46), 45), new Key(4, Pt.Set(6, 1.7f, -1), Pt.Set(-19, 11, -29), 45)],
+                // down the surveyed cable (840.7 m at its foot, a metre up for every two along), 40 m out to 18
+                Acts = [CutAct.Show(0, "cabin"), CutAct.Walk(0, "cabin", -17.6f, -27.9f, 5.4f) with { Up = 18.2f }],
             },
         ])
-        { Marks = [new CutMark("train", -22, 4.3f, -90), new CutMark(Me, 0, 0.4f, -20), new CutMark("friend1", 1.6f, 0.2f, -10)] },
+        { Marks = [new CutMark("train", -22, 4.3f, -90), new CutMark("cabin", -24.8f, -48.7f, -19) { Up = 29.2f }, new CutMark(Me, 0, 0.4f, -20), new CutMark("friend1", 1.6f, 0.2f, -10)] },
 
         new("p1-terrace", CutStage.Of("anna"),
         [
@@ -159,13 +162,14 @@ public static partial class StoryPrologue
             {
                 Seconds = 5, FadeIn = 0.6, Card = "Brig", CardSub = "Two hours later",
                 Keys = [new Key(0, Pt.Set(3.4f, 1.5f, -7.5f), Pt.Set(0.8f, 1.4f, 0), 32)],
-                Acts = [CutAct.Hide(0, "filmlab")],
+                Acts = [CutAct.Hide(0, "filmlab"), CutAct.Hide(0, "pigeon")],
             },
             new CutShot
             {
                 Seconds = 4,
-                Keys = [new Key(0, Pt.Set(-2.4f, 1.1f, -4.4f), Pt.Set(1, 1.2f, 0), 35)],
+                Keys = [new Key(0, Pt.Set(-1.9f, 0.6f, -3.8f), Pt.Set(0.8f, 0.85f, 0), 35)],
                 Lines = [new CutLine("filmlab", "Ha!") { At = 2 }],
+                Acts = [CutAct.Show(0, "pigeon"), CutAct.Walk(0, "pigeon", 1.7f, -0.9f, 0.6f)],
             },
             new CutShot
             {
@@ -173,7 +177,7 @@ public static partial class StoryPrologue
                 Keys = [new Key(0, Pt.On(Me, 0.5f, 1.6f, 0.9f), Pt.On("filmlab", 0, 1.35f), 40)],
                 Shake = 0.2f,
                 Lines = [new CutLine("filmlab", "Number one.") { At = 3.6 }],
-                Acts = [CutAct.Show(0, "filmlab"), CutAct.Face(0, Me, "filmlab"), CutAct.Face(0, "filmlab", Me), CutAct.Pose(0, "filmlab", CutPose.Read), CutAct.Pose(3.4, "filmlab", CutPose.Show)],
+                Acts = [CutAct.Hide(0, "pigeon"), CutAct.Show(0, "filmlab"), CutAct.Face(0, Me, "filmlab"), CutAct.Face(0, "filmlab", Me), CutAct.Pose(0, "filmlab", CutPose.Read), CutAct.Pose(3.4, "filmlab", CutPose.Show)],
             },
             new CutShot { Seconds = 8, FadeIn = 0.5, Picture = "bettmerhorn-1957", Keys = [new Key(0, Pt.Set(2, 1.5f, -3), Pt.Set(0, 1.3f, 0), 40)] },
             new CutShot
@@ -190,7 +194,7 @@ public static partial class StoryPrologue
                 Acts = [CutAct.Pose(0, "filmlab", CutPose.Read)],
             },
         ])
-        { Marks = [new CutMark("filmlab", 0, 0), new CutMark(Me, 1.5f, -0.9f, -20), new CutMark("friend1", 2.8f, -0.5f, -40)] },
+        { Marks = [new CutMark("pigeon", -0.8f, -1, 90), new CutMark("filmlab", 0, 0), new CutMark(Me, 1.5f, -0.9f, -20), new CutMark("friend1", 2.8f, -0.5f, -40)] },
 
         new("p3-heli", CutStage.Of("sepp"),
         [

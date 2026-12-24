@@ -56,6 +56,8 @@ public sealed record CastMember(string Id, string Name, CastKind Kind, string Ro
 
     public string VoiceId => Voice.Length > 0 ? Voice : Id;
     public bool IsProp => Kind == CastKind.Prop;
+    /// <summary>Seen only where a cutscene shows it, never standing at its place.</summary>
+    public bool FilmOnly { get; init; }
 }
 
 /// <summary>
@@ -161,6 +163,10 @@ public static class StoryCast
             { Look = "a wooden bench, five choughs before it" },
         new("board", "The Beiz's board", CastKind.Prop, "Edith's chalkboard before the door: whose house it is, and what there is to eat", "Bettmeralp", CastIdle.Still)
             { Look = "a wooden folding board, chalk: Beiz Aletschblick, barley soup" },
+        new("cabin", "The cable car's cabin", CastKind.Prop, "the cabin that comes down as the newcomer looks up", "Betten Talstation", CastIdle.Still)
+            { Look = "the cable car's red cabin, hanging from its grip", FilmOnly = true },
+        new("pigeon", "The pigeon", CastKind.Prop, "walks past the film lab, in no hurry", "Brig", CastIdle.Still)
+            { Look = "a grey town pigeon, its head going with its steps", FilmOnly = true },
     };
 
     private static readonly Dictionary<string, CastMember> ById = Index();

@@ -113,6 +113,46 @@ public partial class StoryService
         Cue();
     }
 
+    /// <summary>
+    /// The Journal's line for a chain (<see cref="StoryChain.Journal"/>), or, when its next mission starts off this map, that.
+    /// </summary>
+    public (string Line, string Call, bool Resumes)? Journal(StoryChain chain, QuestsProgress q)
+    {
+        if (_adventure.Quests.RunningStory(q) == null && chain.Next(q) is { Story: { } s } next && !Here(next))
+            return ($"This part of the story takes place around {(s.Around.Length > 0 ? s.Around : s.Place)}, which this map does not have.", "", false);
+        return chain.Journal(q);
+    }
+
+    /// <summary>Whether every next mission is on the map, when last looked: a server's tiles are known some time after the story.</summary>
+    private int _here = -1;
+
+    private void WatchMap()
+    {
+        var q = _adventure.Mine.Get(QuestsProgress.Section);
+        int here = 0, bit = 1;
+        foreach (var chain in _adventure.Quests.Chains)
+        {
+            if (chain.Next(q) is { } next && Here(next)) here |= bit;
+            bit <<= 1;
+        }
+        if (here == _here) return;
+        _here = here;
+        RefreshNext();
+    }
+
+    private (string Mission, int Step, int Tries) _unmarked;
+    private double _unmarkedUntil;
+
+    /// <summary>
+    /// Client: this step's place is not marked yet (<see cref="Step.UnmarkedSeconds"/>, counted from its first look here).
+    /// </summary>
+    internal bool Unmarked(QuestDef def, int step, int tries)
+    {
+        if (def.Steps[step].UnmarkedSeconds <= 0) return false;
+        if (_unmarked != (def.Id, step, tries)) (_unmarked, _unmarkedUntil) = ((def.Id, step, tries), GameClock.Now + def.Steps[step].UnmarkedSeconds);
+        return GameClock.Now < _unmarkedUntil;
+    }
+
     private void RefreshNext()
     {
         if (_adventure == null) return;
@@ -123,7 +163,7 @@ public partial class StoryService
         if (On && _adventure.Quests.RunningStory(q) == null && q.Joined == null)
             foreach (var chain in _adventure.Quests.Chains)
             {
-                if (chain.Next(q) is not { Story: { } s } next || !_adventure.Quests.Playable(next)
+                if (chain.Next(q) is not { Story: { } s } next || !_adventure.Quests.Playable(next) || !Here(next)
                     || _adventure.Quests.Locate(s.StartAt) is not (var e, var n, var r)) continue;
                 string label = s.Window is { } w ? $"{next.Title} · {w.Describe()}" : next.Title;
                 _points.Add(new StoryPoint(chain, next, "Next: " + s.NextLine(next.Title), label, e, n, r, s.Window));
@@ -233,6 +273,12 @@ public partial class StoryService
             _cued = default;
             _cueAgain = 0;
         }
+        if (_unmarkedUntil > 0 && now >= _unmarkedUntil)
+        {
+            _unmarkedUntil = 0;
+            _adventure.UpdateTracked();
+        }
+        WatchMap();
         RefreshWanted();
         WatchLoads();
         Cue();

@@ -29,8 +29,14 @@ Sepp is four minutes and his lines sit close together.
 
 - **She has no name.** "The old woman" everywhere until a later chapter sets `StoryCast.AnnaKnown`; `StoryPrologueTests` reads every line for it.
 - No line holds the player's name, gender or past. No hour, no time limit, the shared clock never touched: it plays in snow and at night.
-- Boots are a present (`StoryMission.Presents`): given once ever to a player, to keep (the flag `story-p2.given.MountainBoots`). The stakes are lent.
+- Boots are a present (`StoryMission.Presents`): given once ever to a player, to keep (the flag `story-p2.given.MountainBoots`), with a line that says
+  who from; a helper P2 counts for gets them with it. The stakes are lent.
 - Both ends are ends: no marker, no call after them. Handed in, "Start the story anyway" opens P3 again at Corinne's second talk, unpaid.
+- Quit on the ice and come back: the mission opens at the rope, Sepp beside the player (`StoryPhasing.WalksFrom`; `--prologuecheck` does it once).
+- On a map without Betten or Brig there is no marker and no call; the Journal says where the story goes on.
+- The cable car and the gondola keep their names on a map without `ropeways.json` (`World/Ropeways/KnownLifts`).
+- A film's stage and everyone at rest follow the ground as finer tiles arrive (`StoryCutscenePlayer.Lay`, `StoryActors.Settle`): both
+  checks look that nobody stands over it.
 - **The start map** offers Betten Talstation while the story is on and that map is built: first, with the marker on it, for someone new (`MapScreen.OffersStory`).
 
 ## Checks

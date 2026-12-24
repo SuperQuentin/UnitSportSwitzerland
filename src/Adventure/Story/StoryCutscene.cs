@@ -44,7 +44,11 @@ public sealed record CutStage
 }
 
 /// <summary>Where someone stands when the cutscene begins: metres right and back on the stage, facing <paramref name="Heading"/> degrees from the stage's ahead (90: its right).</summary>
-public sealed record CutMark(string Who, float Right, float Back, float Heading = 0);
+public sealed record CutMark(string Who, float Right, float Back, float Heading = 0)
+{
+    /// <summary>Metres over the stage's own ground, in the air (a cabin on its cable); null: on the ground there.</summary>
+    public float? Up { get; init; }
+}
 
 /// <summary>
 /// Something a figure does, <paramref name="T"/> seconds into its shot: made with <see cref="Put"/>, <see cref="Walk"/>,
@@ -54,6 +58,8 @@ public sealed record CutMark(string Who, float Right, float Back, float Heading 
 public sealed record CutAct(double T, string Who)
 {
     public (float Right, float Back)? To { get; private init; }
+    /// <summary>The height it has there (<see cref="CutMark.Up"/>); null: as before.</summary>
+    public float? Up { get; init; }
     /// <summary>Metres a second to <see cref="To"/>; 0: there at once.</summary>
     public float Speed { get; private init; }
     public float? Heading { get; private init; }
@@ -211,7 +217,11 @@ public sealed record StoryCutscene(string Id, CutStage Stage, CutShot[] Shots)
 }
 
 /// <summary>Where a figure is and what it does at a moment of the cutscene, on the stage (right, back; the heading from its ahead, degrees).</summary>
-public readonly record struct CutState(float Right, float Back, float Heading, float Speed, float Walked, CutPose Pose, bool Seen);
+public readonly record struct CutState(float Right, float Back, float Heading, float Speed, float Walked, CutPose Pose, bool Seen)
+{
+    /// <summary>Metres over the stage's ground; null: on the ground under it.</summary>
+    public float? Up { get; init; }
+}
 
 /// <summary>
 /// A cutscene laid out in time: the shots end to end, the lines by how long they take to say and read, the acts on the
@@ -326,6 +336,7 @@ public sealed class CutTiming
         foreach (var m in _scene.Marks) if (m.Who == who) mark = m;
         if (mark == null) return null;
         float right = mark.Right, back = mark.Back, heading = mark.Heading, speed = 0, walked = 0;
+        float? up = mark.Up, upTo = mark.Up;
         (float Right, float Back)? to = null;
         double since = 0;
         float pace = 0;
@@ -339,7 +350,8 @@ public sealed class CutTiming
             Along(at);   // where the walk before it has come: one that ended leaves the heading to this order
             if (a.To is { } go)
             {
-                if (a.Speed <= 0) { (right, back) = go; to = null; }
+                upTo = a.Up ?? up;
+                if (a.Speed <= 0) { (right, back) = go; up = upTo; to = null; }
                 else { to = go; since = at; pace = a.Speed; toward = null; }
             }
             if (a.Heading is { } h) { heading = h; toward = null; }
@@ -353,7 +365,7 @@ public sealed class CutTiming
             float dr = they.Right - right, db = they.Back - back;
             if (dr * dr + db * db > 0.01f) heading = Mathf.RadToDeg(Mathf.Atan2(dr, -db));
         }
-        return new CutState(right, back, heading, speed, walked, pose, seen);
+        return new CutState(right, back, heading, speed, walked, pose, seen) { Up = up };
 
         // moves the figure along the walk it is on, as far as it has come at a moment
         void Along(double now)
@@ -366,12 +378,14 @@ public sealed class CutTiming
             if (gone >= far)
             {
                 (right, back) = end;
+                up = upTo;
                 walked += far;
                 to = null;
                 return;
             }
             right += dr * gone / far;
             back += db * gone / far;
+            if (up is { } u && upTo is { } v) up = u + (v - u) * gone / far;
             walked += gone;
             speed = pace;
             since = now;

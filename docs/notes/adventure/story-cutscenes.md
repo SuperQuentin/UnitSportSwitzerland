@@ -55,20 +55,21 @@ new("p2-tin", CutStage.Of("sepp"),
 - `StoryCutsceneTests` runs `Problems` over every written cutscene and mission: unknown people, keys out of order, a line cut off by its shot, a
   walk without a mark, a step with no cutscene written.
 
+- `CutMark.Up` / `CutAct.Walk(...) with { Up = ... }`: metres over the stage's ground, for what hangs or flies (the cabin of `p1-arrival`); without it a figure stands on the ground under it. A prop with `CastMember.FilmOnly` is drawn by cutscenes only.
 - `CutAct.Startle(t, who)`: the choughs at someone's feet go up at once (Anna's, the empty bench's); needs no mark.
 - `EndsAt` / `EndsHeading`: seen or skipped, the players are put down there (#2659), under black until the ground is in (12 s at most).
 - A `CutsceneStep` right after another one on the same branch: the picture stays black between them (3 s at most).
 
 ## How a showing goes
 
-1. The cue comes (`StoryHooks.Cutscene`). The player waits for a free moment: no menu, no chat, on their feet.
+1. The cue comes (`StoryHooks.Cutscene`). The player waits for a free moment: no menu, no chat, on foot (`StoryRides.Of` is null: in no vehicle, train or cabin, their own or another's; a toast says to get off).
 2. **Loading**: to black, the HUD goes, the body is held; an anchor at the stage streams the ground in, the cast is made
    (`StoryActors.NodeOf`, `Grounded`). The actors of a step come up to half a second after it (the server's 2 Hz pass), so after a talk or
-   a choice it waits for **this step's** actor (`StoryPhasing.KeyOn`), not the one of the step before. When it is there, **or after 8 s**, the client says `RequestCutReady`.
+   a choice it waits for **this step's** actor (`StoryPhasing.KeyOn`), not the one of the step before. When it is there, **or after 15 s** (`LoadSeconds`), the client says `RequestCutReady`.
 3. **The server starts it** (`CutGo`: when, on `ClockSync.SimNow`, and the players, host first) once everyone in the attempt is ready, or
    12 s after the first one is. Who gets ready later joins where the others are; with under 2 s left it is over for them.
 4. **The end**: seen or skipped, `cue.Done()`. The mission goes on when all who were there at the start and still are have said so, and
-   **at the latest 6 s after its length** (`CutStart.GraceSeconds`): a frozen client, a disconnect or a late joiner holds nobody.
+   **at the latest 12 s after its length** (`CutStart.GraceSeconds`): a frozen client, a disconnect or a late joiner holds nobody.
    A "done" from a try that has failed since is ignored: only a peer that got ready for this try counts.
 5. No start from the server within 20 s, an id this build does not know: done at once. **A mission can never hang on a cutscene.**
 

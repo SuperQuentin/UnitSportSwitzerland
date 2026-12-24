@@ -29,12 +29,15 @@ Who the story's people and props are, where they stand, and who sees them. Build
   to that peer only when it changed (`TellActors`, reliable: keys, casts, ECEF positions on the ground line, true-north headings,
   idle and follow flags). A stranger never receives another player's actors: nothing to draw, nothing to collide with. The story
   off sends every set empty. Bots get none (#837). `TellActors`, `TellActorAt` and `TellActorStop` came with protocol 107.
+- **Nobody vanishes while looked at**: a person whose steps are over stays drawn while the player is within 40 m and has them in view
+  (`StoryActors.Lingers`), unless the story has them elsewhere near by or a cutscene plays. Seen only: no talk or rule reads them.
 - **No collision on any peer** (as the errand givers): there is no body. A stranger walks through the spot where someone else's
   Anna sits because for him nothing is there.
 - **Server-side positions for logic** (`CastAt(peer, cast, missionOnly)`): a mission actor's place, or for the escort the walker's.
   - **Escort**: on an `EscortNpcStep(cast, area)` the mission's actor of that cast follows the host (`Follows`); the server walks it
-    (`StoryPhasing.Follow`: keeps 2.5 m behind, walks 1.5 m/s within 8 m, runs 4.5 m/s beyond, is put beside the host past 40 m: a
-    ride or a trip), and keeps walking with the host for the rest of its step range. `EscortWith` (set by the service) counts the
+    (`StoryPhasing.Follow`: keeps 2.5 m behind, walks 1.5 m/s within 8 m, runs 6.2 m/s beyond, is put beside the host past 40 m: a
+    ride or a trip), and keeps walking with the host for the rest of its step range. The walker lives in memory only: an attempt opened
+    again (a quit, a match, a restart) starts a new one from where the escort led (`StoryPhasing.WalksFrom`). `EscortWith` (set by the service) counts the
     escort when the walker is inside the area (its radius plus 5 m). A mission with no actor of that cast is taken to follow, as
     in step 1. The moves go to the attempt's players at each pass that moved it (`TellActorAt`, unreliable ordered; the stop,
     speed 0, `TellActorStop` reliable); the client eases over the 0.5 s between them and poses the stride by its bones at 15 Hz.
@@ -59,6 +62,12 @@ Who the story's people and props are, where they stand, and who sees them. Build
 | `filmlab` | Bruno Eyer (the film lab, Brig) | 67 | Brig | stands | his shop 8-18 h |
 | `ruppen-heli` | the RUPPEN helicopter (prop) | | Sion | circles 220 m round, 160 m up, 70 s a turn, on the server's clock | mission only |
 | `tin` | the aluminium tin (prop) | | the glacier | lies still | mission only |
+| `train` | the red train (prop) | | Betten Talstation | stands | mission only |
+| `stake` | the old measuring stake (prop) | | the glacier | stands | mission only |
+| `bench` | the empty bench with the choughs (prop) | | Bettmeralp | stands | mission only |
+| `board` | Edith's chalkboard (prop) | | Bettmeralp | stands | mission only |
+| `cabin` | the cable car's cabin (prop) | | Betten Talstation | a film's only | never |
+| `pigeon` | a pigeon (prop, `StoryPigeon`) | | Brig | a film's only | never |
 
 - Ages not in the plan (Edith, Corinne, Mirjam, Lina, the film lab's man) were chosen to fit the story; the film lab's man's name is
   made up (every person is fictional, plan 8). `Voice` is the babble voice (`StoryVoices`, `story-dialogue`; the id unless set). `P1`-`P3` are the ids step 6

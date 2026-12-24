@@ -320,7 +320,6 @@ public static class Garments
         new(ItemId.StammgastHat, "Stammgast felt hat", WearSlot.Head, 44, GarmentShape.FeltHat, GarmentStyle.Together, new("6a2a2a"), new("1c1a1a"), new("f4f2ea")),
         // the hire shoes a bowling centre's counter lends (#1323): two-tone, red and cream with a blue heel; last,
         // as every new row: a row's place picks its wearer in the model viewer (and the z-fight baseline)
-        new(ItemId.MountainBoots, "Mountain boots", WearSlot.Feet, 8, GarmentShape.CombatBoots, GarmentStyle.Alpine, new("6a4428"), new("c8a878"), new("2a2018")),
         new(ItemId.BowlingShoes, "Bowling shoes", WearSlot.Feet, 7, GarmentShape.Sneakers, GarmentStyle.Basic, new("b8202a"), new("efe6d2"), new("2a3c8c")),
 
         // ---- #2555: a late-70s punk stage look (docs/notes/avatar/clothing.md). Double hoops: the brass of the big hoop and of the
@@ -329,6 +328,9 @@ public static class Garments
         new(ItemId.DoubleHoops, "Double hoops", WearSlot.Ears, 6, GarmentShape.DoubleHoops, GarmentStyle.Gothic, new("d9a93a"), new("d9a93a"), new("d9a93a")),
         new(ItemId.RoseSweatshirt, "Rose sweatshirt", WearSlot.Top, 28, GarmentShape.Sweatshirt, GarmentStyle.Gothic, new("0a0a0b"), new("c0102a"), new("5c0c18")),
         new(ItemId.PvcTrousers, "PVC trousers", WearSlot.Bottom, 14, GarmentShape.Pants, GarmentStyle.Gothic, new("0e0e12"), Silver, new("0e0e12"), Finish.Pvc),
+
+        // the prologue's present (#2659)
+        new(ItemId.MountainBoots, "Mountain boots", WearSlot.Feet, 8, GarmentShape.CombatBoots, GarmentStyle.Alpine, new("6a4428"), new("c8a878"), new("2a2018")),
     };
 
     private static readonly Dictionary<ItemId, Garment> ById = All.ToDictionary(g => g.Item);

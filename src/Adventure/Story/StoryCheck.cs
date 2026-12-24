@@ -101,7 +101,7 @@ public partial class StoryCheck : ChatProbe
         };
 
         Expect(Story.On, "the story is on by default");
-        Expect(Story.Main.Missions.Count == 0, "the main story has no missions yet (step 6)");
+        Expect(Svc.Quests.Chains.All(c => c != Story.Main), "the main story stays out of the checks' own chain");
         Expect(await Until(() => Story.Next?.Mission.Id == StoryTestChain.Arrival, 5), $"the next point is Arrival ({Story.Next?.Line})");
         Expect(Story.Next?.Line == "Next: Arrival · the spawn", $"its line ({Story.Next?.Line})");
         Expect(await Until(() => Svc.TrackedIsStory && Svc.TrackedTarget?.Label == Story.Next?.Line, 5), $"it is the tracked target, the story's ({Svc.TrackedTarget})");

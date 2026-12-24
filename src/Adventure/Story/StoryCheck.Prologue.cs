@@ -120,6 +120,8 @@ public partial class StoryCheck
             GD.Print($"{Log} ---- {mission.Id} {mission.Title}");
             await Until(() => Story.Next != null, 5);
             var start = (AreaTarget)mission.Story!.StartAt;
+            // the arrival plays as soon as the place is reached: held at its first picture while the ground comes in
+            if (Windowed && !Permissions.Online && mission.Steps[0] is CutsceneStep) StoryCutscenePlayer.Instance!.HeldAt = 0.05;
             await Go(start);
             if (!await Until(() => Q.Active.ContainsKey(mission.Id), 15)) { Fail($"{mission.Id} does not start at {start.Name}"); return; }
             double from = RealClock.Now;
@@ -128,6 +130,14 @@ public partial class StoryCheck
                 int at = state.Step;
                 var step = mission.Steps[at];
                 GD.Print(FormattableString.Invariant($"{Log} {mission.Id} step {at}: {step.Line} ({RealClock.Now - from:F0} s in)"));
+                if (mission.Id == StoryCast.P2 && at == 6 && !_cameBack && !Permissions.Online)
+                {
+                    await ComeBack();
+                    continue;
+                }
+                // whoever plays is told where to go, also to a person; the glint a little later
+                if (step is not (CutsceneStep or ChoiceStep))
+                    Expect(await Until(() => Svc.TrackedIsStory && Svc.TrackedTarget != null, 15), $"{mission.Id} step {at} is marked ({Svc.TrackedTarget})");
                 await PlayStep(mission, step, tin, quick);
                 if (!await Until(() => !Q.Active.TryGetValue(mission.Id, out var now) || now.Step != at, 20))
                 {
@@ -137,6 +147,18 @@ public partial class StoryCheck
             }
             Expect(Q.Done.ContainsKey(mission.Id), $"{mission.Id} is done after {(RealClock.Now - from) / 60:F1} min");
         }
+    }
+
+    private bool _cameBack;
+
+    /// <summary>Quits on the ice and comes back: the mission goes on at the rope, and Sepp is there although nobody walked him down this time.</summary>
+    private async Task ComeBack()
+    {
+        _cameBack = true;
+        Story.ComeBack(Local);
+        Expect(await Until(() => Q.Active.TryGetValue(StoryCast.P2, out var s) && s.Step == 5, 10), "back after a quit on the ice: at the rope again");
+        double Far() => Story.ShownMissionCast("sepp") is { } sepp && Me is { } me ? me.Global.HorizontalDistanceTo(sepp.At.WithAlt(me.Global.Alt)) : double.NaN;
+        Expect(await Until(() => Far() < 10, 10), $"and Sepp is beside the player ({Far():F0} m)");
     }
 
     private async Task PlayStep(QuestDef mission, Step step, string tin, bool quick)
@@ -191,6 +213,7 @@ public partial class StoryCheck
         var film = StoryCutscenePlayer.Instance!;
         var scene = StoryCutscenes.Get(id)!;
         if (!await Until(() => film.Scene == id && film.Now == StoryCutscenePlayer.Phase.Playing && film.At > 0, 60)) { Fail($"{id} does not play ({film.Scene}, {film.Now})"); return; }
+        film.HeldAt = null;
         for (int i = 0; i < scene.Shots.Length; i++)
         {
             double at = scene.Timing.StartOf(i) + scene.Timing.LengthOf(i) * 0.55;

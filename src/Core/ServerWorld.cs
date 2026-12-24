@@ -1055,7 +1055,7 @@ public partial class ServerWorld : Node3D, IOriginContainer
         : _chunks != null && _chunks.AvailableTiles.Contains(Terrain.Format.TileId.FromLv95(e, n));
 
     /// <summary>A real leaf, or a fixture course's own (the course is the region, as its tile is on the flat world: #1683).</summary>
-    private static bool InRegion(Terrain.Leaves.EarthLeaves leaves, Terrain.Format.CubeKey key) =>
+    internal static bool InRegion(Terrain.Leaves.EarthLeaves leaves, Terrain.Format.CubeKey key) =>
         leaves.IsReal(key) || (leaves.IsFixture && leaves.Has(key));
 
     /// <summary>The merged place index served in place of the chunk folder's file (#2236); null when the file is the whole index.</summary>

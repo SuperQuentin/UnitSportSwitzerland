@@ -57,6 +57,8 @@
     - `aerialway:occupancy` gives the seats (a chair as wide as them);
     - the name goes in the prompts (`RopewayService.Called`).
     - Western Valais: 552 aerialways, 216 with a duration.
+    - A map without the file (it comes with the slopes, `--layers pistes`): the main story's four lifts at Betten and
+      Bettmeralp are built in (`KnownLifts`, #2659), and are added when the map's own file lacks them.
   - **Cable cars**: `RopewayMotion.Carrier` gives two cabins on their own tracks (the second one
     `Side` m to the left), mirrored: one goes up while the other comes down, with a `Dwell` of 25 s at
     each station. `Next` and `UntilDeparture` count to a cabin leaving the bottom.

@@ -20,6 +20,8 @@ public static partial class StoryPrologue
     // ---- places ----------------------------------------------------------------------------------------------------------
     /// <summary>The railway platform at Betten Talstation, beside the cable car.</summary>
     public static readonly AreaTarget Platform = new("Betten Talstation", 2649135, 1135753.5, 14);
+    /// <summary>The foot of the cable to Bettmeralp.</summary>
+    private static readonly AreaTarget CableFoot = new("Betten Talstation, the cable car", 2649120, 1135760, 1);
     /// <summary>The cable car's top station; its radius takes in whoever walks, flies or jumps to the village's edge.</summary>
     public static readonly AreaTarget CableTop = new("Bettmeralp, by the cable car", 2647636, 1137408, 70);
     /// <summary>The paved ground in front of the Bettmergrat station, on the glacier's side.</summary>
@@ -58,9 +60,11 @@ public static partial class StoryPrologue
             [new Cash(40), new Title("Newcomer")],
             s => s with
             {
+                Around = "Bettmeralp",
                 Actors =
                 [
                     new StoryActor("train", "train", Platform, StoryActor.WaitingAtStart, 0),
+                    new StoryActor("cabin", "cabin", CableFoot, 0, 0),
                     new StoryActor("edith", "edith", StoryCast.BeizDoor, 1, 4) { Heading = 160 },
                     new StoryActor("anna", "anna", StoryCast.BeizTerrace, 1, 4) { Heading = 150 },
                     new StoryActor("board", "board", StoryCast.BeizBoard, 1, 4) { Heading = 175 },
@@ -84,13 +88,15 @@ public static partial class StoryPrologue
                 new TalkStep("sepp", "p2.rope") { Checkpoint = true },
                 new ReachStep(Stake),
                 new TalkStep("sepp", "p2.stakes"),
-                new ReachStep(Glint),
+                // first the player sees it shine, or not; then it is marked
+                new ReachStep(Glint) { Text = "Something is shining in the channel", UnmarkedSeconds = 10 },
                 new CutsceneStep("p2-tin") { Checkpoint = true },
                 new TalkStep("sepp", "p2.after"),
             ],
             [new Cash(60), new Unlock("travel", QuestCatalog.Places.BettmerhornTop)],
             s => s with
             {
+                Around = "Bettmeralp",
                 Area = ErrandArea,
                 Call = new StoryCall("sepp", "Kalbermatten. The guide. Edith says you can carry. Guides' bench, by the lift. Bring gloves."),
                 Actors =
@@ -103,7 +109,7 @@ public static partial class StoryPrologue
                     new StoryActor("stake", "stake", Stake, 4, 10),
                     new StoryActor("tin", "tin", Glint, 6, 9),
                 ],
-                Presents = [new StoryPresent(ItemId.MountainBoots, 1)],
+                Presents = [new StoryPresent(ItemId.MountainBoots, 1) { Says = "Sepp gave you mountain boots, from Edith. They are in your pack." }],
                 Loads = [new StoryLoad(ItemId.StakeBundle, 1, 7)],
                 Ropes = [new StoryRope("sepp", 6, 9)],
                 Banter =
@@ -145,12 +151,14 @@ public static partial class StoryPrologue
             [new Cash(80)],
             s => s with
             {
+                Around = "Brig and Bettmeralp",
                 Call = new StoryCall("edith", "It's Edith. Sepp came in, sat down, looked at his soup and went home, and he has never left soup, not once. What did you two find up there? No. Don't tell me on the telephone."),
                 Actors =
                 [
                     new StoryActor("corinne", "corinne", StoryCast.BrigPolice, StoryActor.WaitingAtStart, 7) { Heading = 0 },
                     new StoryActor("bruno", "filmlab", StoryCast.BrigFilmLab, 6, 8) { Heading = 90 },
                     new StoryActor("bench", "bench", StoryCast.BeizTerrace, 4, 4) { Heading = 150 },
+                    new StoryActor("pigeon", "pigeon", StoryCast.BrigFilmLab, 8, 8),
                     // there once the photo is taken, not before: the player is alone for it
                     new StoryActor("sepp", "sepp", Summit, 10, 11) { Heading = 335 },
                     new StoryActor("heli", "ruppen-heli", BelowSummit, 10, 11),

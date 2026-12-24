@@ -36,6 +36,8 @@ public partial class StoryActors : Node3D
         public double MovedAt;
         public float Speed, Phase;
         public bool Posed;
+        /// <summary>The story has moved on without it here, but the player still looks at it (<see cref="Lingers"/>).</summary>
+        public bool Gone;
     }
 
     private readonly Func<FootPlayer?> _me;
@@ -79,7 +81,7 @@ public partial class StoryActors : Node3D
     private void OnChanged() => _dirty = true;
 
     /// <summary>The figures and props drawn now (checks): the shown actors' keys.</summary>
-    public IEnumerable<string> Drawn => _entries.Keys;
+    public IEnumerable<string> Drawn => _entries.Where(e => !e.Value.Gone).Select(e => e.Key);
 
     /// <summary>
     /// The node of a cast member or prop this player sees (its root: turn it, hide it, put a camera on it), made now if it was
@@ -90,7 +92,7 @@ public partial class StoryActors : Node3D
     public Node3D? NodeOf(string cast)
     {
         _pinned.Add(cast);
-        foreach (var e in _entries.Values) if (e.Actor.Cast == cast) return e.Holder;
+        foreach (var e in _entries.Values) if (!e.Gone && e.Actor.Cast == cast) return e.Holder;
         if (_story?.ShownCast(cast) is not { } a || _origin() is not { } origin) return null;
         return Add(a, origin).Holder;
     }
@@ -107,7 +109,7 @@ public partial class StoryActors : Node3D
     public Node3D? Take(string cast)
     {
         _taken.Add(cast);
-        foreach (var e in _entries.Values) if (e.Actor.Cast == cast) return e.Holder;
+        foreach (var e in _entries.Values) if (!e.Gone && e.Actor.Cast == cast) return e.Holder;
         if (_story?.ShownCast(cast) is not { } a || _origin() is not { } origin) return null;
         return Add(a, origin).Holder;
     }
@@ -115,7 +117,7 @@ public partial class StoryActors : Node3D
     /// <summary>The node of a cast member as it is drawn now, neither made nor kept: a camera follows it while it is there.</summary>
     public Node3D? Undirected(string cast)
     {
-        foreach (var e in _entries.Values) if (e.Actor.Cast == cast && e.Grounded) return e.Holder;
+        foreach (var e in _entries.Values) if (!e.Gone && e.Actor.Cast == cast && e.Grounded) return e.Holder;
         return null;
     }
 
@@ -125,7 +127,7 @@ public partial class StoryActors : Node3D
         if (!_taken.Remove(cast)) return;
         foreach (var e in _entries.Values)
         {
-            if (e.Actor.Cast != cast) continue;
+            if (e.Gone || e.Actor.Cast != cast) continue;
             if (e.Figure != null)
             {
                 if (e.Idle == CastIdle.Sit) StoryCastLooks.PoseSeated(e.Figure, cast);
@@ -142,7 +144,7 @@ public partial class StoryActors : Node3D
     /// <summary>Whether a cast member's node stands on the ground (its tile is loaded); until then a far pinned one is hidden.</summary>
     public bool Grounded(string cast)
     {
-        foreach (var e in _entries.Values) if (e.Actor.Cast == cast) return e.Grounded;
+        foreach (var e in _entries.Values) if (!e.Gone && e.Actor.Cast == cast) return e.Grounded;
         return false;
     }
 
@@ -184,7 +186,8 @@ public partial class StoryActors : Node3D
         // gone from the set, too far (unless a cutscene or talk pinned it), or another idle (built again below)
         _drop.Clear();
         foreach (var (key, e) in _entries)
-            if (!_story.Shown.TryGetValue(key, out var a) || a != e.Actor || e.Looks != a.Looks
+            if (e.Gone = !_story.Shown.ContainsKey(key) && Lingers(e, me)) continue;
+            else if (!_story.Shown.TryGetValue(key, out var a) || a != e.Actor || e.Looks != a.Looks
                 || (!Kept(a.Cast) && a.At.HorizontalDistanceSquaredTo(at) > FreeM * FreeM)) _drop.Add(key);
         foreach (var key in _drop)
         {
@@ -199,10 +202,23 @@ public partial class StoryActors : Node3D
         foreach (var e in _entries.Values)
         {
             // waiting for its ground, or the same key at a new place (a home place by the hour); a follower eases instead
-            if (_taken.Contains(e.Actor.Cast)) continue;
+            if (e.Gone || _taken.Contains(e.Actor.Cast)) continue;
             if (!e.Grounded || (e.Moves != e.Actor.Moves && !Follows(e))) Place(e, origin);
             else if (e.Moves == e.Actor.Moves) Settle(e, origin);
         }
+    }
+
+    /// <summary>
+    /// Nobody vanishes under the player's eyes: a person at rest whose steps are over stays while the player is near and has them in
+    /// view, unless the story has them somewhere else near by, or a cutscene plays. Seen only: no talk, no rule reads them.
+    /// </summary>
+    private bool Lingers(Entry e, FootPlayer me)
+    {
+        const float NearM = 40;
+        if (e.Figure == null || !e.Grounded || Follows(e) || Kept(e.Actor.Cast) || StoryCutscenePlayer.Instance is { Active: true }) return false;
+        if (me.Global.HorizontalDistanceSquaredTo(e.Actor.At) > NearM * NearM) return false;
+        if (_story!.ShownCast(e.Actor.Cast) is { } now && now.At.HorizontalDistanceSquaredTo(me.Global) < ShowM * ShowM) return false;
+        return GetViewport().GetCamera3D() is { } eye && eye.IsPositionInFrustum(e.Holder.GlobalPosition + Vector3.Up);
     }
 
     private void Clear()
@@ -242,7 +258,7 @@ public partial class StoryActors : Node3D
         var a = e.Actor;
         var p = Spot(a, origin, out e.Grounded);
         // no ground yet (a far pinned one): hidden rather than drawn at the ellipsoid
-        e.Holder.Visible = e.Grounded;
+        e.Holder.Visible = e.Grounded && StoryCast.Get(a.Cast) is not { FilmOnly: true };
         e.From = e.To = p;
         e.Moves = a.Moves;
         e.MovedAt = GameClock.Now;
