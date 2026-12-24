@@ -92,6 +92,74 @@ public class TownBlocksTests
         Assert.Equal(0, TownBlocks.Apply(generated));
         Assert.Equal(BuildingKind.Garage, generated.Buildings[0].Kind);
     }
+    /// <summary>A box solid, x0..x1 by z0..z1 in plan, from 400 m up <paramref name="height"/>: its roof and floor triangles.</summary>
+    private static Building Box(BuildingKind kind, uint egid, float x0, float z0, float x1, float z1, float height) => new()
+    {
+        Kind = kind, Egid = egid, Floors = 0, MinY = 400f, MaxY = 400f + height,
+        Triangles =
+        [
+            x0, 400f + height, z0, x1, 400f + height, z0, x0, 400f + height, z1,
+            x1, 400f + height, z0, x1, 400f + height, z1, x0, 400f + height, z1,
+        ],
+    };
+
+    [Fact]
+    public void A_block_of_houses_under_a_minor_record_is_read_as_a_building_outside_towns()
+    {
+        // #2672: Coppet's Grand-Rue, twelve houses' doors on one 26 m solid the GWR files as an annex, in a village
+        TownBlocks.Off = false;
+        Assert.True(TownBlockRule.ReadsHouses(BuildingKind.Annex, 26.5f, 12));
+        Assert.True(TownBlockRule.ReadsHouses(BuildingKind.Agricultural, 12f, 2));
+        // one door (a farmhouse's in its barn's solid), a low row, a building with storeys: as they are
+        Assert.False(TownBlockRule.ReadsHouses(BuildingKind.Annex, 26.5f, 1));
+        Assert.False(TownBlockRule.ReadsHouses(BuildingKind.Garage, 6f, 4));
+        Assert.False(TownBlockRule.ReadsHouses(BuildingKind.House, 12f, 4));
+
+        var row = Box(BuildingKind.Annex, 280016782, 100, 100, 180, 120, 14f);
+        var barn = Box(BuildingKind.Agricultural, 190000001, 300, 300, 330, 320, 12f);
+        var tile = new BuildingTile { Id = new TileId(2504, 1130), Buildings = [row, barn] };
+        var doors = new AddressTile
+        {
+            Streets = ["Grand-Rue"],
+            Entrances =
+            [
+                new(808001, 0, "2", 110f, 100.6f),   // on the facade line, inside the solid
+                new(808002, 0, "4", 130f, 99.2f),    // 0.8 m out in front: still this solid's
+                new(808002, 0, "4a", 131f, 99.2f),   // the same house's second door counts once
+                new(280016782, 0, "6", 150f, 100.5f),// the record's own door is not another building's
+                new(190000002, 0, "1", 315f, 296f),  // 4 m off the barn: a neighbour's, not the barn's
+            ],
+        };
+        Assert.Equal([2, 0], TownBlockRule.OtherEntrances(tile, doors.Entrances));
+        Assert.Equal(1, TownBlocks.Apply(tile, doors));
+        Assert.Equal(BuildingKind.Other, tile.Buildings[0].Kind);
+        Assert.Equal(BuildingKind.Agricultural, tile.Buildings[1].Kind);
+        // everything but the kind kept, and a second pass changes nothing (the leaves carry the kind, the game reads them again)
+        Assert.Equal(row.Egid, tile.Buildings[0].Egid);
+        Assert.Same(row.Triangles, tile.Buildings[0].Triangles);
+        Assert.Equal(0, TownBlocks.Apply(tile, doors));
+        // without entrances (an earth stand-in today) no block of houses is found
+        var bare = new BuildingTile { Id = tile.Id, Buildings = [row, barn] };
+        Assert.Equal(0, TownBlocks.Apply(bare));
+    }
+
+    [Fact]
+    public void The_leaf_build_reads_blocks_in_the_stand_ins_frame_and_writes_only_buildings()
+    {
+        // a leaf's anchor frame is centred: the solid at -40..40 m, its doors in the same frame
+        var leaf = new List<Building>
+        {
+            Box(BuildingKind.Garage, 280000001, -40, -10, 40, 10, 15f),
+            Box(BuildingKind.Garage, 280000002, 200, 200, 212, 208, 8f),   // a lone 8 m "garage": a barn, which the game reads
+        };
+        var doors = new List<Entrance> { new(1, 0, "", -20f, -9f), new(2, 0, "", 20f, -9f) };
+        Assert.Equal(1, TownBlockRule.ApplyOnLeaf(leaf, doors));
+        Assert.Equal(BuildingKind.Other, leaf[0].Kind);
+        Assert.Equal(BuildingKind.Garage, leaf[1].Kind);
+        Assert.Equal(-40f, leaf[0].Triangles[0]);   // the record keeps its own frame
+        Assert.Equal(0, TownBlockRule.ApplyOnLeaf(leaf, doors));
+    }
+
     [Fact]
     public void A_town_blocks_dress_follows_its_era()
     {

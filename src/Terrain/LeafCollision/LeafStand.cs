@@ -86,8 +86,9 @@ public sealed class LeafStand
         var nearest = new int[WaterTile.Size * WaterTile.Size];
         var roads = leaf.Roads is { Segments.Count: > 0 } r ? LeafStandIn.Roads(r, id) : null;
         var buildings = leaf.Buildings is { Buildings.Count: > 0 } b ? LeafStandIn.Buildings(b, id) : null;
-        // town blocks filed as sheds, garages or works read as buildings (#2385), as a tile's are where it loads (#2672):
-        // before the sites, the doors and the facades read the kinds
+        // town blocks filed as sheds, garages or works read as buildings (#2385), as a tile's are where it loads (#2672): before
+        // the sites, the doors and the facades read the kinds, on every peer alike. A leaf carries no addresses, so its blocks
+        // of houses come read from the leaf build; a record it read is a building, which this pass keeps
         if (buildings != null) TownBlocks.Apply(buildings);
         var planned = buildings != null && SitePlans.HasSite(buildings) ? SitePlans.For(buildings, roads) : new List<ConstructionSite>();
         // the roads blended first, then the sites graded over it: a site's area keeps off the carriageway, and a road's blend
