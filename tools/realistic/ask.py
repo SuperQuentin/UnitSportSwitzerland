@@ -1,0 +1,82 @@
+"""Queues lines in a running look lab (lab.sh) and waits for their pictures, then puts them beside a reference photo.
+
+  python tools/realistic/ask.py <dir> [--ref photo.jpg] [--sheet out.jpg] [--timeout 300] "line" "line" ...
+  python tools/realistic/ask.py <dir> --views views.txt --tag before [--only a,b]   every view of the table
+
+A picture's line is a --shot-queue line; {tag} in it is replaced. Prints each picture as it lands."""
+import argparse, os, time
+from pathlib import Path
+
+
+def picture(line):
+    f = line.split(",")
+    return Path(f[6].strip()) if len(f) >= 7 and f[6].strip().lower().endswith((".png", ".jpg")) else None
+
+
+def views(table, tag, only, out):
+    """name | E,N | eye height | heading clockwise | pitch | fov | date | hour | page | author | judge"""
+    lines, refs = [], {}
+    for row in Path(table).read_text(encoding="utf-8").splitlines():
+        f = [x.strip() for x in row.split("|")]
+        if len(f) < 8 or f[0].startswith("#") or (only and f[0] not in only):
+            continue
+        hour = float(f[7])
+        shot = f"{out}/{tag}/{f[0]}.png"
+        # the shot queue's yaw is counter-clockwise from north
+        lines += [f"at {f[1]}", f"/time set {int(hour):02d}:{int(hour % 1 * 60):02d}", f"fov {f[5]}",
+                  f"0,g{f[2]},0,{f[4]},{-float(f[3]):g},6,{shot}"]
+        refs[shot] = Path(table).parent / f"{f[0]}.jpg"
+    return lines, refs
+
+
+def main():
+    a = argparse.ArgumentParser()
+    a.add_argument("dir"); a.add_argument("lines", nargs="*")
+    a.add_argument("--views"); a.add_argument("--tag", default="look"); a.add_argument("--only", default="")
+    a.add_argument("--ref"); a.add_argument("--sheet"); a.add_argument("--timeout", type=float, default=300)
+    a.add_argument("--now", action="store_true", help="queue and return")
+    a = a.parse_args()
+    d = Path(a.dir)
+    lines, refs = [l.replace("{tag}", a.tag) for l in a.lines], {}
+    if a.views:
+        more, refs = views(a.views, a.tag, set(filter(None, a.only.split(","))), d.as_posix())
+        lines += more
+    wanted = [p for p in map(picture, lines) if p]
+    for p in wanted:
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.unlink(missing_ok=True)
+    if not (d / "OPEN").exists():
+        print("the lab is not open yet: the lines wait in its queue")
+    with open(d / "queue.txt", "a", encoding="utf-8", newline="\n") as q:
+        q.write("".join(l + "\n" for l in lines))
+    if a.now:
+        return
+    left, end = set(wanted), time.time() + a.timeout
+    while left and time.time() < end:
+        for p in sorted(left):
+            if p.exists():
+                print("ok", p); left.discard(p)
+        time.sleep(0.3)
+    for p in left:
+        print("MISSING", p)
+    if a.sheet:
+        from PIL import Image
+        pairs = [(Path(a.ref) if a.ref else refs.get(p.as_posix()), p) for p in wanted if p.exists()]
+        h, rows = 420, []
+        for ref, p in pairs:
+            ims = [Image.open(x).convert("RGB") for x in (ref, p) if x and Path(x).exists()]
+            ims = [i.resize((round(i.width * h / i.height), h)) for i in ims]
+            row = Image.new("RGB", (sum(i.width for i in ims) + 6 * (len(ims) - 1), h))
+            x = 0
+            for i in ims:
+                row.paste(i, (x, 0)); x += i.width + 6
+            rows.append(row)
+        if rows:
+            s = Image.new("RGB", (max(r.width for r in rows), (h + 6) * len(rows)))
+            for i, r in enumerate(rows):
+                s.paste(r, (0, i * (h + 6)))
+            s.save(a.sheet, quality=88); print("sheet", a.sheet)
+    raise SystemExit(1 if left else 0)
+
+
+main()
