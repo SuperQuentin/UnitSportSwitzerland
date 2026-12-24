@@ -16,6 +16,11 @@ namespace UnitSport.Ui;
 /// What is: that the screen builds against the embedded country map with no data folder, that the
 /// selection tools do what their buttons say, and that the page leaves cleanly.
 /// </para>
+/// <para>
+/// <c>--mapdownload E0,N0,E1,N1</c> (km, with <c>--data</c> and <c>--chunks</c> on scratch folders) downloads and builds that
+/// rectangle for real instead, in the game's own process (#2680), and wants its tiles ready at the end. By hand only: minutes,
+/// and gigabytes on a machine without the sources.
+/// </para>
 /// </summary>
 public partial class MapCheck : Node
 {
@@ -36,7 +41,22 @@ public partial class MapCheck : Node
     private MapScreen? Map => _shell.Top as MapScreen;
     private Selection? Picked => Map?.Picked;
 
-    private (Action Act, Func<bool> Ok, double Timeout, string Name)[] Steps => new (Action, Func<bool>, double, string)[]
+    private readonly int[]? _download = CmdArgs.Value("--mapdownload")?.Split(',')
+        .Select(v => int.Parse(v, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+
+    private (Action Act, Func<bool> Ok, double Timeout, string Name)[] Steps => _download is { Length: 4 } d ? DownloadSteps(d) : ScreenSteps;
+
+    private (Action, Func<bool>, double, string)[] DownloadSteps(int[] d) =>
+    [
+        (() => { }, () => _shell.Top is TitleScreen, 5, "title at boot"),
+        (() => _shell.Push(MapScreen.Create()), () => Map != null && Picked != null, 20, "the map opens"),
+        (() => Map!.SelectRect(new TileId(d[0], d[1]), new TileId(d[2], d[3])), () => Picked!.Count > 0, 2, "the rectangle is selected"),
+        (() => Map!.Download(), () => Terrain.DownloadJob.CurrentProgress is { Running: false }, 5400, "the download ends"),
+        (() => { }, () => Terrain.DownloadJob.CurrentProgress is { Finished: true, Error: null }, 1, "and it finished"),
+        (() => { }, () => Map!.ReadyCount >= Picked!.Count, 5, "the screen calls every tile of it ready"),
+    ];
+
+    private (Action Act, Func<bool> Ok, double Timeout, string Name)[] ScreenSteps => new (Action, Func<bool>, double, string)[]
     {
         (() => { }, () => _shell.Top is TitleScreen, 5, "title at boot"),
         (() => _shell.Push(MapScreen.Create()), () => Map != null && Picked != null, 5,

@@ -1447,6 +1447,8 @@
 37.5	Traffic / Bus, Yellow
 37.5	Traffic / Bus, signs: 8 Grand-Saconnex, Palexpo
 37.5	Traffic / Bus, signs: 8 Veyrier, douane
+4306.4	Traffic / Street bags, builds
+3445.1	Traffic / Street bags, worn
 1694.5	Traffic / Street children
 5992.5	Traffic / Street people
 4321	Traffic / Street people, more
@@ -1623,3 +1625,9 @@
 439.8	World / Coaster - Front car with riders
 70.9	World / Coaster - Front car
 70.9	World / Coaster - Last car
+# #2560: the band's instruments and the people playing them
+98.9	Concert / Bassist playing
+2.8	Concert / Drummer playing
+14.9	Concert / Electric bass
+21.5	Concert / Electric guitar
+69.9	Concert / Guitarist playing

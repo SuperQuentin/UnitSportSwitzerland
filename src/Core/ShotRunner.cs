@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using Godot;
+using UnitSport.Terrain.Format;
 
 namespace UnitSport.Core;
 
@@ -37,6 +38,7 @@ namespace UnitSport.Core;
 /// frustum of that angle (<see cref="CameraLens"/>, the telescope's, #1440).
 /// "puppet a320 E,N,alt,heading,speed[,climb]" (#1430) sends a machine across the shots after it, in a straight
 /// line (<see cref="SpawnPuppet"/>: <c>Movie/FilmPuppet</c>, the street-to-Earth film's airliner and saucer).
+/// "at E,N" puts the lines after it at that LV95 place, as a game started there (#2716).
 /// "shift dE,dN" moves the floating origin by that many metres with the camera still (#185), then
 /// logs the CPU and GPU time of the frames after it against the frames before: what a shift costs
 /// the renderer (SDFGI relights, <c>docs/notes/core/floating-origin.md</c>). Shots before and
@@ -52,7 +54,7 @@ public partial class ShotRunner : Node
 {
     private readonly record struct Shot(Vector3 Position, float PitchDeg, float YawDeg, double SettleSeconds, string OutPath,
         float? AboveGround = null, string? Command = null, float? Inside = null, Vector2? ShiftBy = null, string? Door = null,
-        bool Local = false, float? Fov = null, string? Puppet = null);
+        bool Local = false, float? Fov = null, string? Puppet = null, (double E, double N)? Place = null);
 
     /// <summary>How far from an "i" shot's point its door may be, m.</summary>
     private const float InsideDoorReach = 50f;
@@ -135,7 +137,7 @@ public partial class ShotRunner : Node
         init { _origin = value; _start = value?.Frame; }
     }
     private readonly WorldOrigin? _origin;
-    private readonly OriginFrame? _start;
+    private OriginFrame? _start; // the frame the lines are in: the game's first one, then each "at" line's (#2716)
     private readonly bool _hideHud = HideHudRequested();
     private List<CanvasLayer>? _hudLayers;
     private Shot? _shot;
@@ -477,6 +479,11 @@ public partial class ShotRunner : Node
             ShiftOrigin(by);
             return false;
         }
+        if (next is { Place: { } place })
+        {
+            MoveTo(place.E, place.N);
+            return false;
+        }
         if (next is { Puppet: { } puppet })
         {
             SpawnPuppet?.Invoke(puppet);
@@ -524,6 +531,7 @@ public partial class ShotRunner : Node
             else if (line.StartsWith("fov ") && float.TryParse(line[4..], NumberStyles.Float, CultureInfo.InvariantCulture, out float fov))
                 _pending.Enqueue(new Shot(default, 0, 0, 0, "", Fov: fov));
             else if (line.StartsWith("puppet ")) _pending.Enqueue(new Shot(default, 0, 0, 0, "", Puppet: line[7..]));
+            else if (TryParsePlace(line, out var place)) _pending.Enqueue(new Shot(default, 0, 0, 0, "", Place: place));
             else if (TryParseShift(line, out var by))
             {
                 _pending.Enqueue(new Shot(default, 0, 0, 0, "", ShiftBy: by));
@@ -538,6 +546,47 @@ public partial class ShotRunner : Node
         }
         _consumedLines = lines.Length;
     }
+
+    /// <summary>"at E,N", LV95 metres (#2716).</summary>
+    private static bool TryParsePlace(string line, out (double E, double N) place)
+    {
+        place = default;
+        if (!line.StartsWith("at ")) return false;
+        var p = line[3..].Split(',');
+        var inv = CultureInfo.InvariantCulture;
+        if (p.Length != 2
+            || !double.TryParse(p[0], NumberStyles.Float, inv, out double e)
+            || !double.TryParse(p[1], NumberStyles.Float, inv, out double n))
+            return false;
+        place = (e, n);
+        return true;
+    }
+
+    /// <summary>
+    /// An "at" line (#2716): the lines after it are placed as in a game started there (<c>--at E,N --origin E,N</c>), so one
+    /// launch takes pictures of places far apart. The origin goes first, to the very frame such a start has
+    /// (<see cref="ClientWorld"/>: the flat origin, or under the earth world the east-up-south there), and the camera with it
+    /// in the same frame, or the shifter would follow the camera back.
+    /// </summary>
+    private void MoveTo(double e, double n)
+    {
+        if (_plan != null) LeaveInterior();
+        if (_origin == null || OriginShifter.Instance is not { } shifter)
+        {
+            GD.PrintErr(string.Create(CultureInfo.InvariantCulture, $"[shot-queue] FAILED at {e},{n}: no origin to move"));
+            _failed = true;
+            return;
+        }
+        // false when the flat origin is there already: nothing to move
+        shifter.ShiftTo(e, n, exact: true, axes: shifter.Earth ? FrameAxes.Enu(SwissGeodesy.ToEcef(e, n, 0)) : null);
+        _start = _origin.Frame;
+        _lastGround = null;
+        _camera.Position = new Vector3(0, PlaceHeight, 0);
+        GD.Print(string.Create(CultureInfo.InvariantCulture, $"[shot-queue] at {e},{n}"));
+    }
+
+    /// <summary>The camera's height over an "at" line's place until its first shot, m: a "g" line's while its ground streams in.</summary>
+    private const float PlaceHeight = 2000f;
 
     /// <summary>"shift dE,dN", metres.</summary>
     private static bool TryParseShift(string line, out Vector2 by)
@@ -632,7 +681,7 @@ public partial class ShotRunner : Node
             return false;
         // above the ground: start high, so nothing is clipped while the ground streams in
         bool aboveGround = p[1].StartsWith('g'), inside = p[1].StartsWith('i'), local = p[1].StartsWith('l');
-        shot = new Shot(new Vector3(x, aboveGround || inside ? 2000f : y, z), pitch, yaw, seconds, p[6].Trim(),
+        shot = new Shot(new Vector3(x, aboveGround || inside ? PlaceHeight : y, z), pitch, yaw, seconds, p[6].Trim(),
             aboveGround ? y : null, Inside: inside ? y : null, Door: p.Length == 8 ? p[7].Trim() : null, Local: local);
         return true;
     }
