@@ -170,8 +170,10 @@ _guard_slot_held() {
   { read -r pid < "$GUARD_LOCK_DIR/pid"; } 2>/dev/null
   _guard_now_into
   [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && _guard_seen_live "$GUARD_LOCK_DIR:$pid" && return 0
-  [ -z "$(_guard_stale_reason)" ] || return 1
-  [ -n "$pid" ] && _guard_see "$GUARD_LOCK_DIR:$pid" $(( GUARD_STALE / 4 ))
+  _guard_stale_into
+  [ -z "$_guard_stale" ] || return 1
+  # a heartbeat of B cannot be stale before B + GUARD_STALE: no need to look at its age until then
+  [ -n "$pid" ] && _guard_see "$GUARD_LOCK_DIR:$pid" $(( _guard_beat_at > 0 ? _guard_beat_at + GUARD_STALE - _guard_now : GUARD_STALE / 4 ))
   return 0
 }
 
@@ -180,8 +182,8 @@ _guard_ticket_why_into() {
   local name=${1##*/}
   _guard_why=
   kill -0 "${name##*-}" 2>/dev/null && _guard_seen_live "$name" && return 0
-  _guard_why=$(_guard_ticket_stale "$1" "$_guard_now")
-  [ -n "$_guard_why" ] || _guard_see "$name" $(( GUARD_TICKET_STALE / 5 ))
+  _guard_ticket_stale_into "$1" "$_guard_now"
+  [ -n "$_guard_why" ] || _guard_see "$name" $(( _guard_m > 0 ? _guard_m + GUARD_TICKET_STALE - _guard_now : GUARD_TICKET_STALE / 5 ))
 }
 # the waiters' tickets (#2280): $TEMP/unitsport-heavy.queue beside $TEMP/unitsport-heavy.lock
 GUARD_QUEUE_DIR=${GUARD_QUEUE_DIR:-${_guard_lock_base%.lock}.queue}
@@ -353,28 +355,34 @@ _guard_drop_lock() {
   rmdir "$GUARD_LOCK_DIR" 2>/dev/null
 }
 
-# why the current lock is stale, or nothing if it is live
-_guard_stale_reason() {
+# why the current lock is stale into _guard_stale, empty if it is live, and its heartbeat's time into _guard_beat_at
+# (0: not read). One stat; the listing calls it in a $(...), as it replaces the files' mtimes read before
+_guard_stale_reason() { _guard_stale_into; [ -z "$_guard_stale" ] || echo "$_guard_stale"; }
+_guard_stale_into() {
   local pid now beat started hold
+  _guard_stale= _guard_beat_at=0
   _guard_lock_pid_into; pid=$_guard_pid
   _guard_now_into; now=$_guard_now
   if [ -z "$pid" ]; then
     # the pid file is written right after mkdir; 60 s, not less: a hand-written lock loop or a busy
     # machine can be slow to write it, and taking a live lock over runs two heavy jobs at once
-    [ $(( now - $(_guard_mtime "$GUARD_LOCK_DIR") )) -ge 60 ] && echo "no owner recorded for 60 s"
-    return
+    _guard_mtimes_into "$GUARD_LOCK_DIR"; _guard_mtime_of_into "$GUARD_LOCK_DIR"
+    [ $(( now - _guard_m )) -ge 60 ] && _guard_stale="no owner recorded for 60 s"
+    return 0
   fi
-  if ! kill -0 "$pid" 2>/dev/null; then echo "owner PID $pid is gone"; return; fi
-  beat=$(_guard_mtime "$GUARD_LOCK_DIR/beat")
+  if ! kill -0 "$pid" 2>/dev/null; then _guard_stale="owner PID $pid is gone"; return 0; fi
+  _guard_mtimes_into "$GUARD_LOCK_DIR/beat"; _guard_mtime_of_into "$GUARD_LOCK_DIR/beat"; beat=$_guard_m
   # an old-style lock without a heartbeat file is judged on the PID alone; an mtime of 0 is one not read (the
   # beat made between the stat and the -e by a new holder): unknown, never "no heartbeat" (#2369)
   if [ "$beat" -gt 0 ] && [ -e "$GUARD_LOCK_DIR/beat" ] && [ $(( now - beat )) -gt "$GUARD_STALE" ]; then
-    echo "no heartbeat for $(( now - beat ))s (owner PID $pid reused or hung)"; return
+    _guard_stale="no heartbeat for $(( now - beat ))s (owner PID $pid reused or hung)"; return 0
   fi
+  _guard_beat_at=$beat
   _guard_fields_into "$GUARD_LOCK_DIR/info"; started=$_guard_f_started; hold=$_guard_f_max_hold
   if [ -n "$started" ] && [ -n "$hold" ] && [ $(( now - started )) -gt $(( hold + 120 )) ]; then
-    echo "held $(( now - started ))s, over its max of ${hold}s"; return
+    _guard_stale="held $(( now - started ))s, over its max of ${hold}s"
   fi
+  return 0
 }
 
 # One stat for every file of the listing and nothing else started (Dec 24 2026): it took nine processes a ticket, so with
@@ -484,16 +492,22 @@ _guard_ticket_drop() { [ -n "$_guard_ticket" ] && rm -f "$_guard_ticket"; _guard
 # $1 what, $2 max_hold (for a re-made ticket)
 # why a queue ticket ($1, at time $2) is stale, or nothing: its PID gone, or alive with no poll for over
 # GUARD_TICKET_STALE s. An mtime of 0 is one not read (stat failed to fork under load): unknown, kept (#2390)
-_guard_ticket_stale() {
-  local name=${1##*/} m
-  kill -0 "${name##*-}" 2>/dev/null || { echo "its PID is gone"; return; }
-  m=$(_guard_mtime "$1")
-  [ "$m" -gt 0 ] && [ $(( $2 - m )) -gt "$GUARD_TICKET_STALE" ] && echo "no poll for $(( $2 - m ))s, over ${GUARD_TICKET_STALE}s"
+# (into _guard_why, and the ticket's mtime into _guard_m)
+_guard_ticket_stale() { _guard_ticket_stale_into "$@"; [ -z "$_guard_why" ] || echo "$_guard_why"; }
+_guard_ticket_stale_into() {
+  local name=${1##*/}
+  _guard_why= _guard_m=0
+  kill -0 "${name##*-}" 2>/dev/null || { _guard_why="its PID is gone"; return 0; }
+  _guard_mtimes_into "$1"; _guard_mtime_of_into "$1"
+  [ "$_guard_m" -gt 0 ] && [ $(( $2 - _guard_m )) -gt "$GUARD_TICKET_STALE" ] && _guard_why="no poll for $(( $2 - _guard_m ))s, over ${GUARD_TICKET_STALE}s"
+  return 0
 }
 
 # It stops at the first GUARD_SLOTS live tickets ahead: they are enough to say no. Judging every ticket cost three
 # processes each, so 12 waiters started 40 a second between them, and the machine's builds got no CPU (Dec 23 2026).
-# _guard_nap is the time to the next poll: 2 s for who is next, up to GUARD_QUEUE_NAP (10) further back.
+# _guard_nap is the time to the next poll: for who is next 2 s, and 5 s after 20 polls (the runs ahead last minutes);
+# up to GUARD_QUEUE_NAP (30) further back.
+_guard_next_polls=0
 _guard_my_turn() {
   local f name ahead=0 place=0 free=0 s keep=$GUARD_LOCK_DIR mine=${_guard_ticket##*/}
   _guard_nap=2
@@ -515,9 +529,11 @@ _guard_my_turn() {
   done
   if [ "$ahead" -ge "$GUARD_SLOTS" ]; then
     _guard_nap=$(( 2 * (place - GUARD_SLOTS + 2) ))
-    [ "$_guard_nap" -gt "${GUARD_QUEUE_NAP:-10}" ] && _guard_nap=${GUARD_QUEUE_NAP:-10}
+    [ "$_guard_nap" -gt "${GUARD_QUEUE_NAP:-30}" ] && _guard_nap=${GUARD_QUEUE_NAP:-30}
     return 1
   fi
+  _guard_next_polls=$(( _guard_next_polls + 1 ))
+  [ "$_guard_next_polls" -gt 20 ] && _guard_nap=5
   for (( s = 0; s < GUARD_SLOTS; s++ )); do
     _guard_slot_dir_into "$s"
     _guard_slot_held || free=$(( free + 1 ))
@@ -570,8 +586,9 @@ _guard_small_turn() {
 _guard_try_slots() {
   local small=0
   if _guard_small_ok; then
-    small=1
+    small=10
     if _guard_small_turn; then
+      small=4
       s=$GUARD_SMALL_SLOT; _guard_slot_dir_into "$s"
       _guard_take_slot && return 0
       GUARD_LOCK_DIR=$_guard_lock_base
@@ -583,7 +600,8 @@ _guard_try_slots() {
       _guard_take_slot && return 0
     done
   fi
-  [ "$small" = 1 ] && [ "$_guard_nap" -gt 4 ] && _guard_nap=4
+  # the first small job looks at its slot more often than its place among all would have it
+  [ "$small" -gt 0 ] && [ "$_guard_nap" -gt "$small" ] && _guard_nap=$small
   GUARD_LOCK_DIR=$_guard_lock_base
   return 1
 }
@@ -785,8 +803,9 @@ small=%s
   # file and kills the Godots the owner still runs, which would otherwise go on outside any slot (#2280)
   local owner=$_guard_my_pid
   ( while kill -0 "$owner" 2>/dev/null && [ -d "$GUARD_LOCK_DIR" ]; do
-      if [ "$(_guard_lock_pid)" != "$owner" ]; then _guard_kill_godots "$owner" "lost the slot (held past its max)"; break; fi
-      touch "$GUARD_LOCK_DIR/beat" 2>/dev/null; sleep "$GUARD_BEAT"
+      _guard_lock_pid_into
+      if [ "$_guard_pid" != "$owner" ]; then _guard_kill_godots "$owner" "lost the slot (held past its max)"; break; fi
+      { echo > "$GUARD_LOCK_DIR/beat"; } 2>/dev/null; sleep "$GUARD_BEAT"   # written, not touched: no process
     done ) &
   _guard_beat_pid=$!
   _guard_have_lock=1
@@ -907,7 +926,7 @@ _guard_auto_lock() {
       printf 'started=%s\nmax_hold=%s\nwhat=%s\nsmall=%s\n' "$(date +%s)" "$hold" "$what" "${GUARD_SMALL:-0}" > "$GUARD_LOCK_DIR/info"
       touch "$GUARD_LOCK_DIR/beat"
       owner_beat=$GUARD_LOCK_DIR
-      ( while kill -0 "$owner" 2>/dev/null && [ -d "$owner_beat" ]; do touch "$owner_beat/beat" 2>/dev/null; sleep "$GUARD_BEAT"; done ) > /dev/null 2>&1 &
+      ( while kill -0 "$owner" 2>/dev/null && [ -d "$owner_beat" ]; do { echo > "$owner_beat/beat"; } 2>/dev/null; sleep "$GUARD_BEAT"; done ) > /dev/null 2>&1 &
       _guard_small_start "$owner"
       GUARD_SLOT=$s
       export GUARD_SLOT GUARD_LOCK_HELD=auto
@@ -987,30 +1006,31 @@ guard_run() {
   pid=$!
   why="${TMPDIR:-${TEMP:-/tmp}}/guard_run.$$.$pid"
   rm -f "$why"
-  # the watchdog ticks once a second beside the run and writes its exit code before it kills it; the run's end
+  # the watchdog ticks every GUARD_MEM_EVERY s, and at the timeout, beside the run and writes its exit code before it kills it; the run's end
   # is seen at once by the wait below, not on a poll (#992)
   (
-    elapsed=0
+    elapsed=0 next_max=$GUARD_MAX_EVERY
     while kill -0 "$pid" 2>/dev/null; do
       if [ "$elapsed" -ge "$timeout_s" ]; then
         echo "[guard] timeout after ${timeout_s}s, killing PID $pid and its children" >> "$log"
         echo 124 > "$why"; _guard_kill_tree "$pid"; exit 0
       fi
-      if [ $(( elapsed % GUARD_MEM_EVERY )) -eq 0 ]; then
-        _guard_free_into; free=$GUARD_FREE
-        if [ "$free" -lt "$floor" ]; then
-          echo "[guard] only ${free} MB free (floor ${floor} MB): killing PID $pid and its children" | tee -a "$log" >&2
-          echo 137 > "$why"; _guard_kill_tree "$pid"; exit 0
-        fi
+      _guard_free_into; free=$GUARD_FREE
+      if [ "$free" -lt "$floor" ]; then
+        echo "[guard] only ${free} MB free (floor ${floor} MB): killing PID $pid and its children" | tee -a "$log" >&2
+        echo 137 > "$why"; _guard_kill_tree "$pid"; exit 0
       fi
-      if [ "$elapsed" -gt 0 ] && [ $(( elapsed % GUARD_MAX_EVERY )) -eq 0 ]; then
+      if [ "$elapsed" -ge "$next_max" ]; then
+        next_max=$(( elapsed + GUARD_MAX_EVERY ))
         used=$(_guard_mem_mb "$pid")
         if [ "${used:-0}" -gt "$GUARD_MAX_MB" ]; then
           echo "[guard] PID $pid uses ${used} MB (cap GUARD_MAX_MB ${GUARD_MAX_MB} MB): killing it and its children" | tee -a "$log" >&2
           echo 137 > "$why"; _guard_kill_tree "$pid"; exit 0
         fi
       fi
-      sleep 1; elapsed=$(( elapsed + 1 ))
+      tick=$GUARD_MEM_EVERY
+      [ $(( elapsed + tick )) -gt "$timeout_s" ] && [ "$timeout_s" -gt "$elapsed" ] && tick=$(( timeout_s - elapsed ))
+      sleep "$tick"; elapsed=$(( elapsed + tick ))
     done
   ) &
   wd=$!

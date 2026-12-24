@@ -71,7 +71,7 @@ printf 'pid=%s\nqueued=0\nwhat=slow\n' "$alive" > "$slow"; age "$slow" 25
 check "a live ticket idle 25 s (GUARD_STALE 20, GUARD_TICKET_STALE 40) kept and ahead of ours (rc $rc)" \
   '[ "$rc" = 1 ] && [ -f "$slow" ]'
 age "$slow" 600
-out=$( _guard_mtime() { echo 0; }; _guard_ticket_new probe 60; _guard_my_turn probe 60; rm -f "$_guard_ticket" ) 2>&1
+out=$( stat() { return 1; }; _guard_ticket_new probe 60; _guard_my_turn probe 60; rm -f "$_guard_ticket" ) 2>&1
 check "a ticket whose mtime reads 0 is not removed (${out:-no message})" '[ -f "$slow" ] && [ -z "$out" ]'
 rm -f "$slow"
 
