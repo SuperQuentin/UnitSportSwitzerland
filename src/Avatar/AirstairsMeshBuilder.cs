@@ -484,7 +484,7 @@ public partial class AirstairsStairs : Node3D
 
     public static AirstairsStairs Create(float height)
     {
-        var material = HumanMeshBuilder.FigureMaterial();
+        var material = HumanMeshBuilder.VehicleMaterial();
         var node = new AirstairsStairs { Name = "Stairs" };
         MeshInstance3D Part(string name, ArrayMesh? mesh)
         {

@@ -1706,6 +1706,17 @@ public static partial class HumanMeshBuilder
     public static ShaderMaterial FigureMaterial() =>
         _figureMaterial ??= Styles.StyleKit.Material(Styles.MaterialRole.Figure);
 
+    /// <summary>
+    /// The bodies of vehicles, their parts and machines (never who sits in them: that is <see cref="FigureMaterial"/>). The
+    /// figures' shader in PS1 and Cartoon; lacquer, metal, rubber and panes told apart in the realistic styles (#2733).
+    /// <paramref name="plain"/>: what wore <see cref="Material"/> before, and looks the same there in PS1 and Cartoon.
+    /// </summary>
+    public static ShaderMaterial VehicleMaterial(bool plain = false) => plain
+        ? _vehiclePlain ??= Styles.StyleKit.Material(Styles.MaterialRole.VehiclePlain)
+        : _vehicleMaterial ??= Styles.StyleKit.Material(Styles.MaterialRole.Vehicle);
+
+    private static ShaderMaterial? _vehicleMaterial, _vehiclePlain;
+
     // =====================================================================================
     // Dance layer. The spec (conventions, every move's joint formulas, moving variants) is
     // docs/notes/avatar/dance-moves.md; this is its implementation, written so a frame costs

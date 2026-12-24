@@ -166,7 +166,7 @@ public partial class RollerFront : Node3D
 
     public static RollerFront Create()
     {
-        var material = HumanMeshBuilder.FigureMaterial();
+        var material = HumanMeshBuilder.VehicleMaterial();
         MeshInstance3D Mesh(string name, ArrayMesh mesh) => new() { Name = name, Mesh = mesh, MaterialOverride = material };
         var node = new RollerFront { Name = "Front" };
         node.AddChild(Mesh("Frame", CompactRollerMeshBuilder.FrontFrameMesh()));

@@ -111,9 +111,9 @@ void fragment() {
     float rs_metal = 0.0;
     float rs_worn = 1.0;
     if (s == 6) {
-        vec3 under = real_lay(asphalt_ah, asphalt_nr, rs_p, 2.3, vec3(0.12, 0.117, 0.11), 0.3, 0.5, rs);
+        vec3 under = real_lay(asphalt_ah, asphalt_nr, rs_p, 2.3, vec3(0.13, 0.12, 0.105), 0.3, 0.5, rs);
         rs_worn = real_paint(rs_p, surf.y, rs.ao);
-        col = mix(under, col * 0.72, rs_worn);
+        col = mix(under, col * (col.b < col.r * 0.5 ? vec3(0.72, 0.60, 0.95) : vec3(0.76, 0.75, 0.72)), rs_worn);
         rs.rough = mix(0.85, 0.55, rs_worn);
     } else if (s < 7 || s == 10 || s == 11) {
         col = real_street(s, col, rs_p, surf, rs_width, rs_up_face, rs);

@@ -59,7 +59,7 @@ public partial class TrafficView : Node3D, Core.IOriginShiftAware
 
     public override void _Ready()
     {
-        _body = HumanMeshBuilder.Material();
+        _body = HumanMeshBuilder.VehicleMaterial(plain: true);
         _lamps = TrafficMeshBuilder.LampMaterial();
     }
 

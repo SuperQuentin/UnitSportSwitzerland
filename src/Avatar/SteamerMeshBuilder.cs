@@ -898,7 +898,7 @@ public partial class SteamerRig : Node3D
     {
         var parts = SteamerMeshBuilder.Parts();
         var rig = new SteamerRig { Name = "Steamer" };
-        var body = HumanMeshBuilder.FigureMaterial();
+        var body = HumanMeshBuilder.VehicleMaterial();
         var hull = new MeshInstance3D { Name = "Hull", Mesh = parts.Hull };
         rig.AddChild(hull);
         MeshScratch.Paint(hull, body, CarRig.GlassMaterial());
@@ -927,7 +927,7 @@ public partial class SteamerRig : Node3D
         if (helmsman != null)
         {
             // the hands go round with the wheel: its bones (#1202)
-            rig._helmsman = new SkinnedFigure { Name = "Driver", MaterialOverride = body };
+            rig._helmsman = new SkinnedFigure { Name = "Driver", MaterialOverride = HumanMeshBuilder.FigureMaterial() };
             rig._helmsman.Show(new FigureLook(helmsman));
             HumanMeshBuilder.PoseDriver(rig._helmsman, SteamerMeshBuilder.HelmSeat, 0f, 0f, 0f);
             rig.AddChild(rig._helmsman);

@@ -358,7 +358,7 @@ public partial class BoatRig : Node3D
     public static BoatRig Create(BoatSpec spec, int kind, HumanPalette? driver, int hueIndex)
     {
         var rig = new BoatRig { Name = spec.Name, _spec = spec };
-        var body = HumanMeshBuilder.FigureMaterial();
+        var body = HumanMeshBuilder.VehicleMaterial();
         float hue = (hueIndex * 0.37f + 0.55f) % 1f;
         bool jet = spec.Drive == BoatDrive.Jet;
         var hull = new MeshInstance3D
@@ -379,11 +379,11 @@ public partial class BoatRig : Node3D
         }
         if (driver != null)
         {
-            if (jet) rig._driver = new MeshInstance3D { Name = "Driver", Mesh = BoatMeshBuilder.JetskiRider(driver), MaterialOverride = body };
+            if (jet) rig._driver = new MeshInstance3D { Name = "Driver", Mesh = BoatMeshBuilder.JetskiRider(driver), MaterialOverride = HumanMeshBuilder.FigureMaterial() };
             else
             {
                 // the hands go round with the rim: its bones, never a mesh per turn (#1202)
-                rig._driver = rig._helm = new SkinnedFigure { Name = "Driver", MaterialOverride = body };
+                rig._driver = rig._helm = new SkinnedFigure { Name = "Driver", MaterialOverride = HumanMeshBuilder.FigureMaterial() };
                 rig._helm.Show(new FigureLook(driver));
                 HumanMeshBuilder.PoseDriver(rig._helm, BoatMeshBuilder.RunaboutSeat, 0f, BoatMeshBuilder.RunaboutThrottle, 0f);
             }

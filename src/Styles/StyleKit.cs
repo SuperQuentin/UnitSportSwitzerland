@@ -49,6 +49,12 @@ public enum MaterialRole
     /// shaded like <see cref="StyleKit.Figure"/>'s plain ones.
     /// </summary>
     Figure,
+    /// <summary>The panes of a shop's or a venue's glazed front (<c>Interiors/VenueFront</c>).</summary>
+    ShopGlass,
+    /// <summary>Vehicles' bodies (<c>Avatar/HumanMeshBuilder.VehicleMaterial</c>): the figures' shaders until a style has its own.</summary>
+    Vehicle,
+    /// <summary>The vehicles that wear the plain material in PS1 and Cartoon (traffic, trains, helicopters): <c>VehicleMaterial(plain: true)</c>.</summary>
+    VehiclePlain,
 }
 
 /// <summary>
@@ -173,6 +179,8 @@ public static partial class StyleKit
             [MaterialRole.Interior] = "res://shaders/ps1_interior.gdshader",
             [MaterialRole.Path] = "res://shaders/ps1_path.gdshader",
             [MaterialRole.Figure] = "res://shaders/avatar.gdshader",
+            [MaterialRole.Vehicle] = "res://shaders/avatar.gdshader",
+            [MaterialRole.VehiclePlain] = "res://shaders/ps1_vehicle_plain.gdshader",
         },
         // interiors are unshaded in every style (rooms float in the dark under the terrain, out of
         // the sun) but lit by the hour and finished like the style (#388); the snow is unshaded
@@ -190,8 +198,11 @@ public static partial class StyleKit
             [MaterialRole.Prop] = "res://shaders/cartoon_prop.gdshader",
             [MaterialRole.Path] = "res://shaders/cartoon_path.gdshader",
             [MaterialRole.Figure] = "res://shaders/cartoon_avatar.gdshader",
+            [MaterialRole.Vehicle] = "res://shaders/cartoon_avatar.gdshader",
+            [MaterialRole.VehiclePlain] = "res://shaders/cartoon_vehicle_plain.gdshader",
+            [MaterialRole.ShopGlass] = "res://shaders/shop_glass.gdshader",   // PS1's too
         },
-        // prop, path and snowfall are Cartoon's
+        // path and snowfall are Cartoon's
         [VisualStyle.RealisticLow] = new()
         {
             [MaterialRole.Interior] = "res://shaders/real_interior.gdshader",
@@ -202,6 +213,10 @@ public static partial class StyleKit
             [MaterialRole.TreeFar] = "res://shaders/real_treefar.gdshader",
             [MaterialRole.Water] = "res://shaders/real_water.gdshader",
             [MaterialRole.Figure] = "res://shaders/real_avatar.gdshader",
+            [MaterialRole.Vehicle] = "res://shaders/real_vehicle.gdshader",
+            [MaterialRole.VehiclePlain] = "res://shaders/real_vehicle.gdshader",
+            [MaterialRole.Prop] = "res://shaders/real_prop.gdshader",
+            [MaterialRole.ShopGlass] = "res://shaders/real_shop_glass.gdshader",
         },
         [VisualStyle.RealisticHigh] = new(),
     };
@@ -303,6 +318,10 @@ public static partial class StyleKit
                 if (weak.TryGetTarget(out var m))
                     Shade(m, plain);
         }
+        lock (Panes)
+            foreach (var weak in Panes)
+                if (weak.TryGetTarget(out var m))
+                    Mirror(m);
         return true;
     }
 
@@ -353,6 +372,26 @@ public static partial class StyleKit
         Shade(m, plain);
         return m;
     }
+
+    /// <summary>
+    /// A vehicle's see-through glass: as built in every style, with what the pane mirrors added over it in the realistic
+    /// ones (#2733). Kept and restyled live like a figure. Any thread.
+    /// </summary>
+    public static StandardMaterial3D Glass(StandardMaterial3D m)
+    {
+        lock (Panes)
+        {
+            Panes.RemoveAll(p => !p.TryGetTarget(out _));
+            Panes.Add(new System.WeakReference<StandardMaterial3D>(m));
+        }
+        Mirror(m);
+        return m;
+    }
+
+    private static readonly List<System.WeakReference<StandardMaterial3D>> Panes = new();
+    private static readonly System.Lazy<ShaderMaterial> Sheen = new(() => new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/real_glass_sheen.gdshader") });
+
+    private static void Mirror(StandardMaterial3D m) => m.NextPass = StyleFinish == Finish.Realistic ? Sheen.Value : null;
 
     private static void Shade(StandardMaterial3D m, PlainFigure plain)
     {
@@ -442,6 +481,8 @@ public static partial class StyleKit
                     m.SetShaderParameter(name, GD.Load<Texture2D>(file));
         // the ground's materials, in two arrays; the light version at half size
         if (from == VisualStyle.RealisticLow && role == MaterialRole.Terrain) RealGround.Apply(m, half: !EffectsOn);
+        // the streets' and buildings' materials, in two arrays; the light version at half size
+        if (from == VisualStyle.RealisticLow && role is (MaterialRole.Road or MaterialRole.Building)) RealTowns.Apply(m, half: !EffectsOn);
 #if DEBUG
         LookLab.Apply(m, role);
 #endif

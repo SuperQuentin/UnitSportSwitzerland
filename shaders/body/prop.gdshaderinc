@@ -68,7 +68,13 @@ void fragment() {
     col = style_grade(occasion_mist(col, world_pos, length(VERTEX)));
     ALBEDO = col;
     NORMAL = style_view_normal(VIEW_MATRIX, n);
+#ifdef STYLE_REAL
+    // painted wood and metal, straw and rind; a lamp's glass (the glow mask) is smooth
+    ROUGHNESS = mix(0.72, 0.15, mask);
+    SPECULAR = 0.4;
+#else
     ROUGHNESS = 1.0;
+#endif
     EMISSION = col * door_light(world_pos, n) + COLOR.rgb * glow;
 #else
     col *= world_tint + door_light(world_pos, n);
