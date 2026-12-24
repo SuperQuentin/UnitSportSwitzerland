@@ -56,8 +56,8 @@ album. A story step (`RephotoStep`), judged by the server. Builds on `photo-spot
   and a flip (Enter / A). The album photo carries `old:<id>` (`PhotoMeta.Spot`), and its "Then and now" opens the pair again.
 - **Nothing covers it**: the mission card, the target marker and the toasts are off while it is up (`PhoneController.PictureUp`); a toast
   that came meanwhile shows, with its sound, once the player leaves the picture.
-- **In winter** the occasion snow (Christmas) would hide where the ice ends, so a matched shot is drawn without it
-  (`PhotoCapture.Render(snowless)`): one frame off the screen, on this client alone; the world stays white. The light, the grey sky and
+- **In winter** the occasion snow (Christmas) would hide where the ice ends, so a matched shot is drawn without it, and by day when the sun is down (#2662)
+  (`PhotoCapture.Render(unveiled)`): one frame off the screen, on this client alone; the world stays white. The light, the grey sky and
   the falling flakes stay in the picture. Seen on 2026-12-23: the glacier's edge and its bend still read, paler than in July.
 
 ## The judge

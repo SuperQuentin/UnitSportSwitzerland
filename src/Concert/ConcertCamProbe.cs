@@ -20,7 +20,7 @@ namespace UnitSport.Concert;
 /// </summary>
 public partial class ConcertCamProbe : Node
 {
-    public static bool Requested => CmdArgs.Has("--concertcamcheck");
+    public static bool Requested => CmdArgs.Has("--concertcamcheck") || CmdArgs.Has("--concertcamshots");
 
     private readonly Func<FootPlayer?> _local;
     private readonly Func<ChatManager?> _chat;
@@ -75,6 +75,7 @@ public partial class ConcertCamProbe : Node
         await Wait(3.0);
         Shot("crew_kit.png");
         var cams = rig.Cameras;
+        if (CmdArgs.Has("--concertcamshots")) { await Pictures(rig); return; }
         string tag = $"{rig.Event.Stadium.Name.Split(' ', ',')[^1]}_{rig.Event.Seed}_{rig.Event.Layout}";
         GD.Print($"[concertcam] seed {rig.Event.Seed}: {rig.Event.Layout} at {rig.Event.Stadium.Name}, deck {rig.Event.DeckHeight:F2} m");
         await KitShots(cams, tag);
@@ -83,6 +84,7 @@ public partial class ConcertCamProbe : Node
         Sight(rig, 2);
         await Pov(cams);
         await Views(cams, tag);
+        Continuity(cams);
 
         _chat()?.Send("/concert camera take 2");
         await Wait(0.8);
@@ -172,15 +174,18 @@ public partial class ConcertCamProbe : Node
                 $"{r.Name}: a rail runs end to end under the lens ({End(e0):F2}, {End(e1):F2} m from the track's ends)");
             var dolly = cams.GetNode<Node3D>($"Cam{i + 1}Dolly");
             var along = ((r.B - r.A) with { Y = 0 }).Normalized();
-            float s0 = r.S;
+            // how far it got from where it was at any look, not at the last one alone: at an end of its track it turns back,
+            // and two looks either side of the turn read the same place (#2597)
+            float s0 = r.S, ran = 0f;
             for (int k = 0; k < 2; k++)
             {
                 var t = dolly.Transform;
                 Check(t.Origin.DistanceTo(r.Position) < 0.15f && t.Basis.Y.Dot(Vector3.Up) > 0.999f && MathF.Abs(t.Basis.Z.Dot(along)) > 0.999f,
                     $"{r.Name}: the dolly under the lens at {r.S:F2}, upright, along its rails ({t.Origin.DistanceTo(r.Position):F2} m)");
                 await Wait(1.5);
+                ran = MathF.Max(ran, MathF.Abs(r.S - s0));
             }
-            Check(MathF.Abs(r.S - s0) > 0.005f, $"{r.Name}: it ran along on its own ({s0:F3} -> {r.S:F3})");
+            Check(ran > 0.005f, $"{r.Name}: it ran along on its own ({s0:F3} -> {r.S:F3})");
         }
         var w = cams.Rigs[3];
         var anchors = cams.Anchors();
@@ -290,6 +295,91 @@ public partial class ConcertCamProbe : Node
         }
         _chat()?.Send("/concert camera leave");
         await Wait(0.8);
+    }
+
+    /// <summary>
+    /// No camera ever teleports (#2597): 240 cuts held on air one after the other, the same camera again and again, cameras taken by another
+    /// player, moved and let go, stepped at 60 frames a second; every rig's travel speed, acceleration, pan rate and zoom rate stay within its
+    /// limits on every frame. <c>--concertcamold</c> drives the cameras as before (the state is the goal): the check must then fail.
+    /// </summary>
+    private void Continuity(ConcertCameras cams)
+    {
+        const float dt = 1f / 60f;
+        var rng = new Random(2597);
+        float R(float a) => (float)(rng.NextDouble() * 2 - 1) * a;
+        int n = cams.Rigs.Count;
+        var at = new Vector3[n];
+        var vel = new Vector3[n];
+        var look = new Vector3[n];   // yaw, pitch, ln fov
+        var relayed = new int[n];    // frames for which a relayed operator's quicker limits still apply
+        var worst = new float[4];
+        var where = new string[4] { "-", "-", "-", "-" };
+        RigMotion.Unlimited = CmdArgs.Has("--concertcamold");
+        cams.ForcedSnaps = false;
+        double t = ClockSync.ServerNow % 86400.0;
+        cams.Forced = new Shot(0, ShotKind.Default, 0f);
+        void Read(int i, out Vector3 p, out Vector3 l)
+        {
+            var r = cams.Rigs[i];
+            p = r.Position;
+            l = new Vector3(r.Yaw, r.Pitch, MathF.Log(r.Fov));
+        }
+        cams.Step(t += dt);
+        for (int i = 0; i < n; i++) Read(i, out at[i], out look[i]);
+        int cam = 0, taken = -1, frame = 0, cuts = 0, repeats = 0, takes = 0;
+        var kinds = new[] { ShotKind.Default, ShotKind.Face, ShotKind.Bust, ShotKind.Full };
+        for (int cut = 0; cut < 240; cut++, cuts++)
+        {
+            if (cut % 3 == 2) repeats++;
+            else cam = rng.Next(n);
+            cams.Forced = new Shot(cam, kinds[rng.Next(kinds.Length)], rng.Next(2) == 0 ? -1f : 1f);
+            // any technique, also ones the director would not give this camera: the limits hold whatever is asked
+            cams.ForcedTechnique = (Technique)rng.Next(Enum.GetValues<Technique>().Length);
+            if (cut % 8 == 3) { taken = rng.Next(n); cams.SetOperator(taken, 99); takes++; }
+            float[]? hands = null;
+            if (taken >= 0)
+            {
+                var r = cams.Rigs[taken];
+                hands = r.Pack();
+                hands[0] = Math.Clamp(hands[0] + R(0.6f), r.Kind == RigKind.Jib ? -1f : 0f, 1f);
+                hands[1] = Math.Clamp(hands[1] + R(0.5f), 0f, 1f);
+                hands[2] += R(8f); hands[4] += R(8f);
+                hands[5] += R(2f); hands[6] = R(0.8f); hands[7] = Math.Clamp(hands[7] + R(25f), 5f, 70f);
+            }
+            int frames = rng.Next(20, 140);
+            for (int f = 0; f < frames; f++, frame++)
+            {
+                if (hands != null && f == 0) cams.SetState(taken, hands);
+                cams.Step(t += dt);
+                for (int i = 0; i < n; i++)
+                {
+                    var r = cams.Rigs[i];
+                    if (r.Kind == RigKind.Head) continue;
+                    if (i == taken) relayed[i] = 240;
+                    var lim = relayed[i] > 0 ? RigMotion.Relayed(r.Kind) : RigMotion.Limits(r.Kind, r.Style.Whip, r.Style.Crash);
+                    if (relayed[i] > 0) relayed[i]--;
+                    Read(i, out var p, out var l);
+                    var v = (p - at[i]) / dt;
+                    float pan = new Vector2(Mathf.AngleDifference(look[i].X, l.X), l.Y - look[i].Y).Length() / dt;
+                    float[] ratios = { v.Length() / lim.Move.Speed, (v - vel[i]).Length() / dt / lim.Move.Accel, pan / lim.Pan.Speed, MathF.Abs(l.Z - look[i].Z) / dt / lim.Zoom.Speed };
+                    for (int k = 0; k < 4; k++)
+                        if (ratios[k] > worst[k] && frame > 0) { worst[k] = ratios[k]; where[k] = $"{r.Name}, cut {cut} frame {f}, {v} m/s after {vel[i]}{(relayed[i] > 0 ? ", let go" : "")}"; }
+                    (at[i], vel[i], look[i]) = (p, v, l);
+                }
+            }
+            if (taken >= 0 && cut % 8 == 6) { cams.SetOperator(taken, 0); taken = -1; }
+        }
+        if (taken >= 0) cams.SetOperator(taken, 0);
+        cams.Forced = null;
+        cams.ForcedTechnique = Technique.LockedOn;
+        cams.ForcedSnaps = true;
+        RigMotion.Unlimited = false;
+        GD.Print($"[concertcam] continuity: {cuts} cuts ({repeats} on the same camera again, {takes} taken and let go), {frame} frames at 60 a second");
+        // an arc (a jib's, a wire cam round its column) adds the turn's own acceleration to the camera's
+        string[] what = { "travel speed", "acceleration", "pan rate", "zoom rate" };
+        float[] allowed = { 1.1f, 2f, 1.05f, 1.05f };
+        for (int k = 0; k < 4; k++)
+            Check(worst[k] <= allowed[k], $"{what[k]} never over {allowed[k]:F2} of the camera's limit on any frame: worst {worst[k]:F2} ({where[k]})");
     }
 
     private void Finish(string? error)

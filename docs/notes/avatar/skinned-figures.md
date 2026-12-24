@@ -43,6 +43,9 @@
   does. Only a look with a skirt carries those bones (`FigureSkin.BoneCount`). The hem's ripple
   is in the figure shader (`skirt_flutter`, CUSTOM1: offset and index), and so is the floor the
   skirt never drops under (`skirt_floor`); the CPU sets both on change.
+- **Bags** (#2693, `FigureLook.Bag`, `HumanMeshBuilder.Bags.cs`): a worn bag's body on one trunk ring (one piece, part
+  `PartBag`), its straps weighed like the shirt; a carried one has one more bone after the tail and paws (`BagFrame`: at the
+  fist's grip, upright, swung a little with the arm), its handle bar on the hand and its cords blended to the bag.
 
 ## Why
 The figure was rebuilt and re-uploaded for every pose (`perf-pose-mesh-cache`): ~0.8 ms and

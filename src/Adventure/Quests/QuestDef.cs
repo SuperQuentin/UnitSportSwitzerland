@@ -70,6 +70,10 @@ public abstract record Step
     public abstract string Describe();
     public string Line => Text.Length > 0 ? Text : Describe();
 
+    /// <summary>The line as a player reads it: someone whose name their story has not told yet goes without it (#2662).</summary>
+    public string LineFor(Func<string, string?>? flag) => Text.Length > 0 ? Text : Describe(flag);
+    protected virtual string Describe(Func<string, string?>? flag) => Describe();
+
     protected static bool Is(string? filter, string value) => filter == null || string.Equals(filter, value, StringComparison.OrdinalIgnoreCase);
 }
 

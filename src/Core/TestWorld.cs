@@ -101,10 +101,11 @@ public partial class TestWorld : Node3D
             : Airports.People.TerminalPeopleCheck.Requested ? new Airports.People.TerminalPeopleCheck()
             : Airports.Info.AirportInfoCheck.Requested ? new Airports.Info.AirportInfoCheck()
             : Concert.ConcertWalkCheck.Requested ? new Concert.ConcertWalkCheck()
+            : Concert.ScreenFxProbe.Requested ? new Concert.ScreenFxProbe()
             : null;
         if (probe == null)
         {
-            GD.PushError("[testworld] no probe here runs on --world flat (--hitboxcheck, --synccheck, --moviecheck, --ride, --flycheck, --beamcheck, --orbitcheck, --shuttlecheck, --forkliftcheck, --palletcheck, --shellwalkcheck, --cranecheck, --collidecheck, --collidesandbox, --ownbodycheck, --figurelampcheck, --concertwalkcheck, --creativecheck, --terminalcheck, --airportinfo)");
+            GD.PushError("[testworld] no probe here runs on --world flat (--hitboxcheck, --synccheck, --moviecheck, --ride, --flycheck, --beamcheck, --orbitcheck, --shuttlecheck, --forkliftcheck, --palletcheck, --shellwalkcheck, --cranecheck, --collidecheck, --collidesandbox, --ownbodycheck, --figurelampcheck, --concertwalkcheck, --screenfxcheck, --creativecheck, --terminalcheck, --airportinfo)");
             GetTree().Quit(2);
             return;
         }
