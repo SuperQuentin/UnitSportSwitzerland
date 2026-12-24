@@ -18,10 +18,10 @@ public static class GrassShapes
     private static readonly ArrayMesh?[] Near = new ArrayMesh?[Variants], Far = new ArrayMesh?[Variants], Blooms = new ArrayMesh?[Variants];
 
     /// <summary>A tuft for the ground by the feet: thin blades of three pieces, curved.</summary>
-    public static ArrayMesh Tuft(int i) => Near[i] ??= Blades(i, 26, 3, 0.0075f);
+    public static ArrayMesh Tuft(int i) => Near[i] ??= Blades(i, 56, 3, 0.0034f);
 
     /// <summary>A tuft for further off: fewer, wider blades of one piece.</summary>
-    public static ArrayMesh FarTuft(int i) => Far[i] ??= Blades(i + 10, 11, 1, 0.019f);
+    public static ArrayMesh FarTuft(int i) => Far[i] ??= Blades(i + 10, 18, 1, 0.010f);
 
     /// <summary>A few flowers on their stems.</summary>
     public static ArrayMesh Flowers(int i) => Blooms[i] ??= Bloom(i);
@@ -43,6 +43,9 @@ public static class GrassShapes
         Mesh = mesh,
         MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.33f, 0.42f, 0.16f), CullMode = BaseMaterial3D.CullModeEnum.Disabled },
     };
+
+    // an instance is stretched to its height upwards only, so how far a blade hangs over is for a usual one, metres
+    private const float OverM = 0.3f;
 
     private sealed class Builder
     {
@@ -66,14 +69,14 @@ public static class GrassShapes
             for (int k = 0; k < pieces; k++)
             {
                 float t = k / (float)pieces;
-                var at = root + Vector3.Up * height * t * (1 - lean * 0.3f * t) + over * height * lean * t * t;
+                var at = root + Vector3.Up * height * t * (1 - lean * 0.3f * t) + over * OverM * height * lean * t * t;
                 float w = width * (1 - t * 0.55f);
                 int c = Add(at - across * w, (face - across * 0.5f).Normalized(), t * height, chance, 0);
                 int d = Add(at + across * w, (face + across * 0.5f).Normalized(), t * height, chance, 0);
                 if (k > 0) I.AddRange([a, b, d, a, d, c]);
                 (a, b) = (c, d);
             }
-            var tip = root + Vector3.Up * height * (1 - lean * 0.3f) + over * height * lean;
+            var tip = root + Vector3.Up * height * (1 - lean * 0.3f) + over * OverM * height * lean;
             I.AddRange([a, b, Add(tip, face, height, chance, 0)]);
             return tip;
         }

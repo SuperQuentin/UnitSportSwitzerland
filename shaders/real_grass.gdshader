@@ -28,8 +28,7 @@ void vertex() {
     along = UV.x;
     petal = min(UV2.x, 1.0);
     vec3 p = VERTEX;
-    p.y *= 1.0 - gone;
-    p.xz *= 1.0 - gone * 0.6;
+    p *= 1.0 - gone;   // to nothing: a tuft only flattened leaves its blades lying there
     vec3 w = (MODEL_MATRIX * vec4(p, 1.0)).xyz;
     // gusts travelling over the field, a flutter of each blade on them
     vec2 q = root.xz;
@@ -50,7 +49,7 @@ void vertex() {
     vec2 l = INSTANCE_CUSTOM.zw;
     vec2 pat = cell_pattern.xy + vec2(l.x * c + l.y * s, -l.x * s + l.y * c);
     float n1 = rg_noise(pat, 5.0, 3.0), n2 = rg_noise(pat, 32.0, 4.0), n3 = rg_noise(pat, 160.0, 5.0);
-    tint = rg_land_colour(COLOR.rgb, 1.0, 1.0, 0.0, n1, n2, n3);
+    tint = rg_land_colour(COLOR.rgb, 1.0, 1.0, 0.0, rg_parcel(pat, normalize(MODEL_MATRIX[1].xyz).y, root.y), n1, n2, n3);
     // a blade in five is last year's straw, and no two are of one green
     float straw = step(0.84, fract(UV.y * 7.31 + own));
     tint = mix(tint, vec3(dot(tint, vec3(0.5, 0.6, 0.1))) * vec3(1.5, 1.25, 0.65), straw * 0.7 * (1.0 - petal));
@@ -67,11 +66,15 @@ void fragment() {
     if (portal_clipped(at_world, CAMERA_POSITION_WORLD)) {
         discard;
     }
+    // a blade is lit from the sky on both its sides: the engine turns a back face's normal to the ground, which drew it black
+    if (!FRONT_FACING) {
+        NORMAL = -NORMAL;
+    }
     // dark between the roots, where light does not reach, pale at the tips
-    ALBEDO = tint * mix(mix(0.45, 1.35, along), 1.0, petal);
+    ALBEDO = tint * mix(mix(0.7, 1.4, along), 1.0, petal);
     ROUGHNESS = 0.75;
     SPECULAR = 0.25;
-    AO = mix(0.45, 1.0, along);
+    AO = mix(0.6, 1.0, along);
     AO_LIGHT_AFFECT = 0.3;
     BACKLIGHT = tint * vec3(0.55, 0.6, 0.25) * along;
 }
