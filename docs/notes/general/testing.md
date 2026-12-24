@@ -183,6 +183,9 @@ row uses `--car 4` (BNR32, grip). `narrow` puts the AE86 out against the trunks 
 
 - Sourced by the runner, usable by any script: `guard_wait_ram <GB>`, `guard_lock`/`guard_unlock`,
   `guard_run <timeout_s> <log> cmd...`. Windows (Git Bash) and Linux.
+- **Shared C# compiler (#2682)**: `test.sh` turns it on when `guard_shared_compiler` finds 10 GB free (3 GB when the
+  server, 6 GB, already runs from a build by hand) and no game
+  (`UseSharedCompilation` or `GUARD_SHARED_COMPILER_MB` override). Waiting for a run: `agent-waits`, never a sleep.
 - **While a person plays a video game** `guard_lock` and `guard_run` wait for the gaming guard's room (`gaming-guard`, #2611).
 - **Auto lock (Dec 12 2026)**: a `guard_run` whose command names a Godot binary takes a heavy-run slot for
   its script (owner `$$`, shared by that script's sibling runs, freed when the script exits) unless one is
@@ -190,6 +193,29 @@ row uses `--car 4` (BNR32, grip). `narrow` puts the AE86 out against the trunks 
   its own jobs). Before, scripts calling `guard_run` without `guard_lock` (earthcheck, shot queues, probes)
   ran beside locked checks; with ~10 sessions on 16 GB a two-client check died at the RAM floor 14 times.
   A Godot started by hand, outside `guard_run`, still takes no slot: wrap it in `guard_lock`.
+- **Builds take turns (#2611, Dec 23 2026)**: `tools/build.sh [dotnet build arguments]` (default the game's csproj;
+  `-- cmd...` for another command that compiles, `status` for who builds and who waits) runs one build at a time on
+  the machine, whichever session or worktree starts it, and only with `BUILD_NEED_MB` (6144) free; 75 when that never
+  came. **Use it instead of a bare `dotnet build`, in the background.** A rule "wait for 6 GB free, then build" does
+  not hold: sessions waiting together all see the same free memory, and a compiler grows to 4-5 GB only later (eight
+  at once left 0.6 GB). For `dotnet test`, build the test project first, then `dotnet test --no-build`, as `tools/test.sh`
+  does by itself (`guard_build` in `guard.sh`, for scripts). `tools/lib/build_selftest.sh` checks it (~1 min).
+- **Small-job slot (#2611, Dec 23 2026)**: `GUARD_SMALL=1 bash my-script.sh` declares the script's hold a small job
+  (one import, one light check; not `tools/test.sh`, which ignores it). It may use one more slot, number 4 (ports +4000),
+  so it does not wait behind 60-80 min runs; it still takes a normal slot when its turn comes first. The declaration is
+  enforced in either slot: **3 GB for all its processes together and 10 min from its first run**, else its programs are
+  killed and `guard_run` returns 137 or 124, the reason in its log. 414 of the 431 checks in `unitsport-check-peaks.tsv`
+  fit, each alone; a two-client script counts as its sum. It starts with 5.5 GB free and is stopped under 2.5 GB free
+  (others 1.5), so it gives way before a long run does. No extra slot while a person plays, or under 24 GB of RAM.
+  `touch $TEMP/unitsport-heavy.lock.nosmall` turns the slot off for the machine. guard.sh from before does not know
+  it. A third slot for everyone failed twice (runs grew to 6-7 GB after launch). `tools/lib/guard_small_test.sh`.
+- **A poll must be cheap (Dec 23 2026)**: each waiter judged every ticket, three processes apiece, every 2 s; with 12
+  waiting that was ~40 process starts a second, each scanned by Defender. The CPU stood at 100 % and builds, at low
+  priority, crawled (a 6 s restore took 78 s). A waiter now stops at the first live tickets ahead of it and polls every
+  2 s only when next, else up to `GUARD_QUEUE_NAP` (10) s. A poll starts one process, its `sleep` (5-8 ms instead of
+  0.8-2.3 s under load): keep `$(...)`, `date`, `cat` and `stat` out of it (`_guard_slot_held`, `_guard_seen_live`). A waiter keeps the guard.sh it started with: to load a
+  newer one, `git fetch && git checkout origin/main -- tools/lib/guard.sh`, start the run again with
+  `GUARD_KEEP_PLACE=<PID of its ticket>` (its place in the queue stays), then stop the old one. In `test.sh` a compile may take `TEST_BUILD_TIMEOUT` (2400) s.
 - **Fair queue (#2280, Dec 13 2026)**: `guard_lock` and the auto lock wait in a first-come, first-served queue.
   A waiter drops a ticket in `$TEMP/unitsport-heavy.queue/<ns time>-<pid>` and takes a free slot only when fewer
   live tickets are older than its own than there are free slots, so a loop that releases and retakes at once gets
