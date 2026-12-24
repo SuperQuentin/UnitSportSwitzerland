@@ -48,6 +48,8 @@
 - **The relief is free**: `src/Terrain/swiss_relief.gz` is already embedded for the generated
   terrain, so the map costs no new data. `ProceduralWorld.Relief` is `internal` (not `private`) for
   exactly this; do not copy the lattice out of it.
+- **A real download**: `--mapcheck --mapdownload 2499,1116,2500,1116 --data DIR --chunks DIR` builds that rectangle through the
+  screen in the game's process and wants it ready (by hand, minutes).
 - **Check**: `--mapcheck` (`Ui/MapCheck`, `--systems ui`, in `checkmap.txt`) drives search (the marker
   on the result, named), the default Move tool, Small around the marker, rectangle, brush, erase, zoom,
   clear, the landing role (Advanced folded, confirm) and the server start point role, and asserts the

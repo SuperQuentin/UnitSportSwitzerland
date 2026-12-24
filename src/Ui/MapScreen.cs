@@ -565,7 +565,12 @@ public partial class MapScreen : Screen
         _jobDetail.Text = progress.Running ? progress.Latest + (Picking ? "  ·  You can start now: it carries on." : "") : "";
         _jobStop.Visible = progress.Running;
 
-        if (progress.Running) _jobSeenRunning = true;
+        if (progress.Running)
+        {
+            // a screen opened while a job runs tints its tiles too
+            if (!_jobSeenRunning) foreach (var t in Terrain.DownloadJob.Current!.Tiles) _map.Working.Add(t);
+            _jobSeenRunning = true;
+        }
         else if (_jobSeenRunning)
         {
             _jobSeenRunning = false;
@@ -676,6 +681,12 @@ public partial class MapScreen : Screen
         GoTo(town);
         return true;
     }
+
+    /// <summary>The tiles whose ground the world would show, as the screen reads the disk now.</summary>
+    public int ReadyCount => _local.Ready.Count;
+
+    /// <summary>Starts the download of the selection, as the footer's button does.</summary>
+    public void Download() => StartDownload();
 
     public void SelectRect(TileId a, TileId b)
     {
