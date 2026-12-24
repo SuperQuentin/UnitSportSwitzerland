@@ -22,6 +22,7 @@ no GI or screen-space effects. Realistic+ (phase 4) borrows all of it.
   and roughness. What a set shows at an eighth of its size is divided out, or its stains come back every few metres. A
   `RealSurf` goes through a body's functions as `inout` (`SURF_ARG`/`SURF`, empty in the other styles) and tilts the normal once at
   the end; derivatives are taken before any branch, so the samples are `textureGrad`.
+  All sets are two texture arrays (`RealTowns`, 1K in Realistic−): a new one is a layer there **and** a `T_*` constant, same order.
   - **Walls and roofs** (`body/building_real`): the kind is the one the body already picks (old town, chalet, barn, Ontario brick or
     siding, tile or slate), the piece of the picture comes from the building's own colour, never the 24 m cell (it changes along a
     facade). `real_bare` tells wall from what is painted over it by comparing with `rs.wall`: a new wall function must set it, or its

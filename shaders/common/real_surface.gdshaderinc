@@ -1,9 +1,36 @@
 // The realistic styles' packed material sets (tools/realistic/materials.txt), as every STYLE_REAL body samples them:
+// Packed as
 //   <set>_ah  sRGB colour, height in alpha       <set>_nr  normal x, normal y (OpenGL), roughness
 // A set is laid in metres on a surface's own frame (along, up): the body fills a RealSurf once per pixel, the material
 // functions write what they found into it, and the body tilts the normal at the end (docs/notes/styles/realistic.md).
 #ifndef COMMON_REAL_SURFACE
 #define COMMON_REAL_SURFACE
+
+// Every set of the towns in two arrays, a layer a set (Styles/RealTowns.Layers, the same order): a street and a house cost
+// two samplers each, not two a material, which a phone's GPU may not have.
+uniform sampler2DArray town_ah : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2DArray town_nr : filter_linear_mipmap_anisotropic, repeat_enable;
+const float T_ASPHALT = 0.0;
+const float T_ASPHALT_DARK = 1.0;
+const float T_CONCRETE = 2.0;
+const float T_SETTS_ARC = 3.0;
+const float T_SLABS = 4.0;
+const float T_GRAVEL = 5.0;
+const float T_DIRT = 6.0;
+const float T_RUBBLE = 7.0;
+const float T_RENDER = 8.0;
+const float T_RENDER_OLD = 9.0;
+const float T_ASHLAR = 10.0;
+const float T_STONE_PALE = 11.0;
+const float T_LOGS = 12.0;
+const float T_BOARDS = 13.0;
+const float T_BRICK = 14.0;
+const float T_SIDING = 15.0;
+const float T_TILES_FLAT = 16.0;
+const float T_TILES_ROMAN = 17.0;
+const float T_SLATES = 18.0;
+const float T_SHINGLES = 19.0;
+const float T_BITUMEN = 20.0;
 
 struct RealSurf {
     vec2 dx;      // how (along, up), metres, moves a pixel to the right and
@@ -21,14 +48,14 @@ RealSurf real_surf(vec2 p, vec2 shift) {
 
 // Lays a set at p (metres along and up), `size` metres a picture. The baked colour gives the hue and the picture its
 // grain (its mean is its last mip); `chroma` is how much of the picture's own change of hue comes through.
-vec3 real_lay(sampler2D ah, sampler2D nr, vec2 p, float size, vec3 col, float chroma, float relief, inout RealSurf s) {
+vec3 real_lay(float layer, vec2 p, float size, vec3 col, float chroma, float relief, inout RealSurf s) {
     vec2 k = vec2(1.0, -1.0) / size;   // up the surface is up the picture
     vec2 uv = (p + s.shift) * k;
-    vec4 a = textureGrad(ah, uv, s.dx * k, s.dy * k);
-    vec3 b = textureGrad(nr, uv, s.dx * k, s.dy * k).xyz;
-    vec3 mean = max(textureLod(ah, vec2(0.5), 12.0).rgb, vec3(0.01));
+    vec4 a = textureGrad(town_ah, vec3(uv, layer), s.dx * k, s.dy * k);
+    vec3 b = textureGrad(town_nr, vec3(uv, layer), s.dx * k, s.dy * k).xyz;
+    vec3 mean = max(textureLod(town_ah, vec3(0.5, 0.5, layer), 12.0).rgb, vec3(0.01));
     // most of what a picture shows at an eighth of its size is a stain that would come back every `size` metres: divided out
-    vec3 broad = textureLod(ah, uv, max(log2(float(textureSize(ah, 0).x)) - 3.5, 0.0)).rgb;
+    vec3 broad = textureLod(town_ah, vec3(uv, layer), max(log2(float(textureSize(town_ah, 0).x)) - 3.5, 0.0)).rgb;
     vec3 g = a.rgb / mix(mean, max(broad, mean * 0.35), 0.75);
     g = mix(vec3(dot(g, vec3(0.2126, 0.7152, 0.0722))), g, chroma);
     g = clamp(g, vec3(0.22), vec3(2.0));

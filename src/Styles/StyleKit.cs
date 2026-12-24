@@ -444,6 +444,8 @@ public static partial class StyleKit
             foreach (var (name, file) in RealTextures(role))
                 if (ResourceLoader.Exists(file))
                     m.SetShaderParameter(name, GD.Load<Texture2D>(file));
+        // the streets' and buildings' materials, in two arrays; the light version at half size
+        if (from == VisualStyle.RealisticLow && role is (MaterialRole.Road or MaterialRole.Building)) RealTowns.Apply(m, half: !EffectsOn);
 #if DEBUG
         LookLab.Apply(m, role);
 #endif
