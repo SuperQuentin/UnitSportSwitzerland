@@ -54,8 +54,8 @@ lane() { _guard_build_is_small "$@" && echo small || echo game; }
 p() { mkdir -p "$D/$1"; printf '<Project Sdk="Microsoft.NET.Sdk">\n%s\n</Project>\n' "$2" > "$D/$1/x.csproj"; }
 got="$(lane dotnet build tools/RoadGen -c Release) $(lane dotnet publish tools/MapSetup/MapSetup.csproj -r win-x64)"
 check "tools that do not compile the game are small ($got)" '[ "$got" = "small small" ]'
-got="$(lane dotnet build) $(lane dotnet build UnitSportSwitzerland.csproj) $(lane dotnet build tests/UnitSportSwitzerland.Tests -v q) $(lane dotnet build UnitSportSwitzerland.sln) $(lane dotnet test tools/RideLink) $(lane bash x)"
-check "the game, its tests, a solution, another command are not" '[ "$got" = "game game game game game game" ]'
+got="$(lane dotnet build) $(lane dotnet build UnitSportSwitzerland.csproj) $(lane dotnet build tests/UnitSportSwitzerland.Tests -v q) $(lane dotnet build UnitSportSwitzerland.sln) $(lane dotnet test tools/RideLink) $(lane bash x) $(lane dotnet publish tools/RoadGenWasm)"
+check "the game, its tests, a solution, another command, ahead-of-time compiling are not" '[ "$got" = "game game game game game game game" ]'
 R=$PWD; W=$(cygpath -m "$R" 2>/dev/null || echo "$R")
 p ok "<ItemGroup><ProjectReference Include=\"$W/tools/RoadGen/RoadGen.csproj\" /><Compile Include=\"$W/src/Terrain/Biomes/*.cs\" /></ItemGroup>"
 p ref "<ItemGroup><ProjectReference

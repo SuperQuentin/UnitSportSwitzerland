@@ -997,7 +997,7 @@ _guard_build_is_small() {
     done
     text=$(tr '\n' ' ' < "$f" | sed 's/<!--[^>]*-->//g; s/</\n</g')
     # an ahead-of-time compiler takes GBs whatever the size of the source
-    printf '%s\n' "$text" | grep -qiE '^<(Import |[a-z]*AOT[a-z]*>true)' && return 1
+    printf '%s\n' "$text" | grep -qiE '^<(Import |[a-z]*AOT[a-z]*( [^>]*)?>true)' && return 1
     printf '%s\n' "$text" | grep -iE '^<Compile ' | grep -qiE 'src[\\/]+\*\*|\.\.[\\/]+\*\*|\$\(' && return 1
     while IFS= read -r ref; do
       [ -n "$ref" ] || continue
