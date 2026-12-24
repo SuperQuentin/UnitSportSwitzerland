@@ -42,9 +42,6 @@ case $TIER in
   *) echo "usage: tools/test.sh unit|quick|net|full [area] | coords | lock | stop" >&2; exit 2 ;;
 esac
 cd "$(dirname "$0")/.."
-# no shared compiler server: VBCSCompiler stays resident for minutes after a build (5 GB seen, Dec 13 2026) and
-# pushes the machine's other runs under the guard's RAM floor; MSBuild reads this env var as the property
-export UseSharedCompilation=${UseSharedCompilation:-false}
 _slots_given=${GUARD_SLOTS:-}
 . tools/lib/guard.sh
 [ "$TIER" = lock ] && { guard_status; exit 0; }
@@ -105,6 +102,7 @@ if [ -z "${GODOT:-}" ] && _guard_windows; then
 fi
 GODOT=${GODOT:-godot}
 export GODOT
+BUILD_TIMEOUT=${TEST_BUILD_TIMEOUT:-2400}   # a compile on a full CPU passed 600 s (#2611)
 TIMEOUT=${TEST_TIMEOUT:-600}
 # one physics tick (project default 60 Hz) per frame, no real-time sync; net/full stay real time
 FAST=--fixed-fps\ 60
@@ -115,6 +113,11 @@ case ${TEST_FRAME:-} in
   *) echo "[test] TEST_FRAME=$TEST_FRAME: earth or flat" >&2; exit 2 ;;
 esac
 [ -n "${TEST_FRAME:-}" ] && export TEST_FRAME && echo "[test] every Godot row in frame $TEST_FRAME"
+# the shared compiler server halves a rebuild (81 s to 41 s for one file) but stays resident for minutes (6 GB),
+# so only with RAM to spare or when one already runs (guard.sh); MSBuild reads this env var as the property
+guard_shared_compiler > /dev/null
+export UseSharedCompilation=$GUARD_SHARED
+echo "[test] shared C# compiler $GUARD_SHARED: $GUARD_SHARED_WHY"
 mkdir -p "$OUT"
 export TEST_RUN="$$.$RANDOM$RANDOM"   # every process of this run inherits it: what `stop` sweeps for
 printf '%s\n%s\n' $$ "$TEST_RUN" > "$PIDFILE"
@@ -322,10 +325,12 @@ resumed() { ROWS+=("$(row "$1" PASS 0 "" "(passed earlier, TEST_RESUME)")"); ech
 # results.tsv as each lands. With Godot checks to run it goes beside them, started once the game is built (#1702):
 # 4-5 min of dotnet test no longer come before the first check. TEST_UNIT_BESIDE=0 keeps it first.
 unit_one() { # name log args...: one dotnet test run
-  local name=$1 log=$2 t0=$SECONDS v; shift 2
+  local name=$1 log=$2 t0=$SECONDS v code; shift 2
   if passed_before "$name"; then printf 'resumed\t%s\n' "$name" >> "$OUT/.unit.rows"; return; fi
-  guard_run "$TIMEOUT" "$log" dotnet test "$@"
-  v=$(verdict $? "$log")
+  # the compile takes its turn among the machine's builds (guard_build, #2611), the tests run outside it
+  guard_build guard_run "$BUILD_TIMEOUT" "$log" dotnet build "$1" -v q -nologo; code=$?
+  [ $code = 0 ] && { guard_run "$TIMEOUT" "$log" dotnet test --no-build "$@"; code=$?; }
+  v=$(verdict $code "$log")
   result_line "$name" "$v" $((SECONDS - t0)) "$log"
   printf '%s\t%s\t%s\t%s\n' "$name" "$v" $((SECONDS - t0)) "$log" >> "$OUT/.unit.rows"
   echo "[test] $name: $v ($((SECONDS - t0))s) $(grep -aE "^(Passed|Failed)!" "$log" | tail -1)"
@@ -688,7 +693,7 @@ if [ ${#CHECKS[@]} -gt 0 ]; then
     [ "${TEST_UNIT_BESIDE:-1}" != 0 ] && { unit_stage; unit_rows; }
   else
     t0=$SECONDS
-    guard_run "$TIMEOUT" "$OUT/build.log" dotnet build UnitSportSwitzerland.csproj
+    guard_build guard_run "$BUILD_TIMEOUT" "$OUT/build.log" dotnet build UnitSportSwitzerland.csproj   # in turn (#2611)
     code=$?
     # a fresh worktree has no imported assets yet (dotnet build makes .godot/mono first, so test the import cache): import once, headless
     if [ $code = 0 ] && [ ! -d .godot/imported ]; then

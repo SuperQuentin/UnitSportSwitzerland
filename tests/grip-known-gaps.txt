@@ -70,6 +70,24 @@ Kirsch | contact, penetration | pen 2.4 | contact 15.9
 Smoke canister | penetration | pen 16.1 | contact 2.1
 Traffic tool | penetration | pen 18.0 | contact 0.0
 Christmas bauble | penetration | pen 17.8 | contact -3.6
+Fass 90 (black) | penetration | pen 13.0 | contact 4.7
+Fass 90 (blue) | penetration | pen 13.0 | contact 4.7
+Fass 90 (bright green) | penetration | pen 13.0 | contact 4.7
+Fass 90 (coyote) | penetration | pen 13.0 | contact 4.7
+Fass 90 (desert) | penetration | pen 13.0 | contact 4.7
+Fass 90 (olive green) | penetration | pen 13.0 | contact 4.7
+Fass 90 (orange) | penetration | pen 13.0 | contact 4.7
+Fass 90 (pink) | penetration | pen 13.0 | contact 4.7
+Fass 90 (polar white) | penetration | pen 13.0 | contact 4.7
+Fass 90 precision (black) | penetration | pen 13.0 | contact 4.7
+Fass 90 precision (blue) | penetration | pen 13.0 | contact 4.7
+Fass 90 precision (bright green) | penetration | pen 13.0 | contact 4.7
+Fass 90 precision (coyote) | penetration | pen 13.0 | contact 4.7
+Fass 90 precision (desert) | penetration | pen 13.0 | contact 4.7
+Fass 90 precision (olive green) | penetration | pen 13.0 | contact 4.7
+Fass 90 precision (orange) | penetration | pen 13.0 | contact 4.7
+Fass 90 precision (pink) | penetration | pen 13.0 | contact 4.7
+Fass 90 precision (polar white) | penetration | pen 13.0 | contact 4.7
 Zwiebelzopf | penetration | pen 12.2 | contact 4.7
 Binoculars | penetration | pen 15.9 | contact -7.1
 Smart binoculars | penetration | pen 15.9 | contact -7.1
@@ -97,16 +115,14 @@ Disco-ball top | contact, penetration | pen 2.5 | contact 11.8
 Hi-vis vest | contact, penetration | pen 2.5 | contact 11.8
 Rope ladder | contact, penetration | pen 2.5 | contact 11.8
 White marcel | contact, penetration | pen 2.5 | contact 11.8
+Double hoops | contact | pen 0.0 | contact 14.1
 Industrial bar and nose ring | contact | pen 0.0 | contact 14.1
 Silver hoops | contact | pen 0.0 | contact 14.1
-Double hoops | contact | pen 0.0 | contact 14.1
 Silver studs | contact | pen 0.0 | contact 14.1
 Spike piercings | contact | pen 0.0 | contact 14.1
 Star studs | contact | pen 0.0 | contact 14.1
 Jazz pass | contact, penetration | pen 6.9 | contact 6.9
 Black band tee | contact, penetration | pen 2.8 | contact 10.8
-PVC trousers | contact, penetration | pen 2.8 | contact 10.5
-Rose sweatshirt | contact, penetration | pen 2.8 | contact 10.6
 Edelweiss shirt | contact, penetration | pen 2.8 | contact 10.8
 Glitch tee | contact, penetration | pen 2.8 | contact 10.8
 Green polo | contact, penetration | pen 2.8 | contact 10.8
@@ -145,6 +161,7 @@ Galaxy hoodie | contact, penetration | pen 2.8 | contact 10.6
 Gruyère | contact, penetration | pen 2.8 | contact 10.6
 Pastel hoodie | contact, penetration | pen 2.8 | contact 10.6
 Postal-doll jacket | contact, penetration | pen 2.8 | contact 10.6
+Rose sweatshirt | contact, penetration | pen 2.8 | contact 10.6
 Saucisson vaudois | contact, penetration | pen 2.8 | contact 10.6
 Striped long-sleeve | contact, penetration | pen 2.8 | contact 10.6
 9 mm rounds | contact, penetration | pen 2.8 | contact 10.6
@@ -180,6 +197,7 @@ Bergführer breeches | contact, penetration | pen 2.8 | contact 10.5
 Black cargo pants | contact, penetration | pen 2.8 | contact 10.5
 Field workbench | contact, penetration | pen 2.8 | contact 10.5
 Jeans | contact, penetration | pen 2.8 | contact 10.5
+PVC trousers | contact, penetration | pen 2.8 | contact 10.5
 Schwingerhosen | contact, penetration | pen 2.8 | contact 10.5
 Plush Bernese | contact, penetration | pen 2.8 | contact 10.5
 Ferry crate | contact, penetration | pen 2.8 | contact 10.5
@@ -328,13 +346,12 @@ Lace headband | contact | pen 0.0 | contact 10.6
 Pink cat ears | contact | pen 0.0 | contact 10.6
 Sennenkäppi | contact | pen 0.0 | contact 10.6
 Zipfelmütze | contact | pen 0.0 | contact 10.6
-7.5 mm rounds | contact | pen 0.0 | contact 10.5
 Black shades | contact | pen 0.0 | contact 10.5
 Gothic round shades | contact | pen 0.0 | contact 10.5
 Heart shades | contact | pen 0.0 | contact 10.5
+Rifle rounds | contact | pen 0.0 | contact 10.5
 Round glasses | contact | pen 0.0 | contact 10.5
 Star glasses | contact | pen 0.0 | contact 10.5
 Black shorts | contact | pen 0.0 | contact 10.5
 Grey jogging shorts | contact | pen 0.0 | contact 10.5
 Treasure detector | penetration | pen 9.5 | contact -0.8
-Assault rifle | penetration | pen 9.1 | contact -0.4
