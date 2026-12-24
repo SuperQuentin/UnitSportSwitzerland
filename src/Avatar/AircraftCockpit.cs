@@ -213,7 +213,7 @@ public partial class AircraftCockpit : Node3D
 
     private void Furnish()
     {
-        var body = HumanMeshBuilder.FigureMaterial();
+        var body = HumanMeshBuilder.VehicleMaterial();
         var glass = CarRig.GlassMaterial();
         var fit = new MeshScratch();
         // bezels behind the screens and gauges

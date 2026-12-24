@@ -26,6 +26,29 @@
 varying vec3 v_pos;
 varying flat int v_fx;
 varying flat int v_fur;
+#ifdef STYLE_REAL
+#include "res://shaders/common/real_figure.gdshaderinc"
+varying flat int v_kind;   // 0 cloth, 1 skin, 2 hair, 3 leather and rubber (soles, straps, black shoes)
+varying flat int v_flat;
+
+// Appearance.SkinTones and HairColours (the black and the grey are cloth's too, and left out)
+const vec3 FIGURE_SKIN[12] = {
+    vec3(0.9131, 0.7084, 0.5711), vec3(0.8469, 0.5711, 0.3916), vec3(0.7913, 0.5089, 0.3419), vec3(0.6038, 0.3185, 0.1620),
+    vec3(0.5089, 0.2961, 0.1329), vec3(0.2961, 0.1329, 0.0630), vec3(0.1470, 0.0630, 0.0296), vec3(0.0742, 0.0331, 0.0176),
+    vec3(0.2747, 0.6376, 0.1441), vec3(0.5029, 0.4910, 0.4452), vec3(0.4179, 0.2747, 0.7454), vec3(0.1070, 0.5776, 0.5029)
+};
+const vec3 FIGURE_HAIR[10] = {
+    vec3(0.0423, 0.0176, 0.0080), vec3(0.1470, 0.0578, 0.0212), vec3(0.2542, 0.0423, 0.0116), vec3(0.5776, 0.0130, 0.0070),
+    vec3(0.6867, 0.1714, 0.0232), vec3(0.6867, 0.4793, 0.1170), vec3(0.8070, 0.7605, 0.6240), vec3(0.0331, 0.4793, 0.5029),
+    vec3(0.0137, 0.1590, 0.5210), vec3(0.8070, 0.1441, 0.3916)
+};
+
+int figure_kind(vec3 c) {
+    for (int i = 0; i < 12; i++) if (real_is(c, FIGURE_SKIN[i])) return 1;
+    for (int i = 0; i < 10; i++) if (real_is(c, FIGURE_HAIR[i])) return 2;
+    return max(c.r, max(c.g, c.b)) < 0.012 ? 3 : 0;
+}
+#endif
 
 // A fursuit's paint (#2178, FursuitPaint): 8 x 4 RGBA floats. Row 0: each layer's colour (sRGB) and whether it is there;
 // row 1: its region, pattern, size (0-15) and offset (0-7); row 2: x 1 when it covers both sides, 0 the figure's left only;
@@ -49,6 +72,10 @@ void vertex() {
     v_pos = CUSTOM0.w > 0.5 ? CUSTOM0.xyz : VERTEX;
     v_fx = int(round((1.0 - COLOR.a) * 255.0));
     v_face = UV2;
+#ifdef STYLE_REAL
+    v_kind = figure_kind(COLOR.rgb);
+    v_flat = real_flat(NORMAL) ? 1 : 0;
+#endif
     v_fur = CUSTOM0.w > 1.5 ? int(round(CUSTOM0.w)) - 2 : -1;
     if (CUSTOM1.w > 0.5 && skirt_flutter.x > 0.0) {
         // two waves of different speed round the hem, so it never pulses as one (MeshScratch.Skirt)
@@ -352,8 +379,30 @@ void fragment() {
     RIM = 0.35;
     RIM_TINT = 0.6;
 #elif defined(STYLE_REAL)
-    // and Realistic's: one GGX surface for paint, cloth and skin alike
-    ROUGHNESS = 0.55;
+    // Realistic's (#2733): cloth, skin, hair and leather by their colours, each facet lit by its own normal
+    vec3 real_n = real_facet(VERTEX, NORMAL, v_flat == 1);
+    NORMAL = real_n;
+    if (v_kind == 1) {
+        ROUGHNESS = 0.48;
+        SPECULAR = 0.4;
+        // light gets a little way through and comes out red
+        BACKLIGHT = base * vec3(0.16, 0.05, 0.03);
+    } else if (v_kind == 2) {
+        ROUGHNESS = 0.42;
+        SPECULAR = 0.45;
+    } else if (v_kind == 3) {
+        ROUGHNESS = 0.6;
+        SPECULAR = 0.4;
+    } else {
+        // the threads: seen from a few metres, gone before they could flicker; a pale fuzz where the cloth turns away
+        vec3 q = v_pos * 420.0;
+        float seen = clamp(1.5 - length(fwidth(q)) * 1.2, 0.0, 1.0);
+        ALBEDO = base * (1.0 + seen * 0.22 * (sin(around(v_pos) * 2600.0) * sin(q.y * 6.2) * 0.5));
+        ROUGHNESS = 0.93;
+        SPECULAR = 0.2;
+        RIM = 0.18;
+        RIM_TINT = 0.8;
+    }
 #else
     ROUGHNESS = 1.0;
 #endif

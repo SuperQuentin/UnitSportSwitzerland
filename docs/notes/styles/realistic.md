@@ -8,7 +8,7 @@ no GI or screen-space effects. Realistic+ (phase 4) borrows all of it.
 
 - **Shaders:** `real_*` wrappers (`STYLE_LIT` + `STYLE_REAL`) over the role bodies, lit by
   Godot's own PBR light (no custom `light()`): terrain, road, building, water, tree, tree-far.
-  Prop, path and snowfall borrow Cartoon's. `real_interior` is unshaded, with plaster
+  Path and snowfall borrow Cartoon's. `real_interior` is unshaded, with plaster
   and procedural floorboards (`terrain/interior-light`).
 - **Textures tint the vertex colours, never replace them** (`style_tinted`): the texture brings
   the grain, the baked cover colour keeps the land readable and every style's palette the same.
@@ -43,7 +43,14 @@ no GI or screen-space effects. Realistic+ (phase 4) borrows all of it.
 - **Finish** (`Finish.Realistic`): a procedural sky that lights the scene (sky ambient and
   reflections), ACES at 0.8, light aerial haze, glow; the sun from Cartoon's look, brighter.
   At night the palette's own navy sky does the darkening: scaling the sky's energy down too gave
-  a black screen. Figures: one PBR material (roughness 0.55) for paint, cloth and skin alike,
-  until the builders give each its own surface.
-- **Not yet:** car and avatar models (no realistic CC0 source; the avatar `Skeleton3D` adapter
+  a black screen.
+- **Figures and vehicles** (#2733): the meshes carry a colour a vertex and mostly no normals (`MeshScratch.NoNormal`), so the
+  shaders light each facet by its own normal and know the material by its colour (`common/real_figure`): `real_avatar` tells skin, hair
+  and leather from cloth by `Appearance`'s tables; `real_vehicle` tells chrome, metal, rubber, panes and seat cloth from lacquer (clear
+  coat) by the builders' constants. **A new skin tone, hair colour or vehicle metal goes in those tables too**, or it is cloth or
+  lacquer. Vehicles wear `HumanMeshBuilder.VehicleMaterial()`, people `FigureMaterial()`, never one for both;
+  `VehicleMaterial(plain: true)` is for what wore the plain `Material()`, whose PS1 and Cartoon pixels it keeps.
+  See-through glass (`StyleKit.Glass`) gets an additive next pass that mirrors the sky. What still wears `Material()` or
+  `StyleKit.Solid` (items, birds, trams' bodies) is one PBR surface of roughness 0.55.
+- **Not yet:** higher-detail car and avatar models (no realistic CC0 source; the avatar `Skeleton3D` adapter
   is its own issue), a species set beyond one conifer and one broadleaf.

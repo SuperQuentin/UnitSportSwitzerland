@@ -226,7 +226,7 @@ public partial class TelehandlerBoom : Node3D
 
     public static TelehandlerBoom Create()
     {
-        var material = HumanMeshBuilder.FigureMaterial();
+        var material = HumanMeshBuilder.VehicleMaterial();
         MeshInstance3D Mesh(string name, ArrayMesh mesh) => new() { Name = name, Mesh = mesh, MaterialOverride = material };
         var node = new TelehandlerBoom { Name = "Boom" };
         node._boom = new Node3D { Name = "Outer", Position = CarMeshBuilder.Turned(TelehandlerLayout.BoomPivot) };
