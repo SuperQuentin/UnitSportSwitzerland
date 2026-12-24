@@ -1,5 +1,6 @@
 using Godot;
 using UnitSport.Airports.Terminal;
+using TermApron = UnitSport.Airports.Terminal.TerminalApron;
 using TermLink = UnitSport.Airports.Terminal.LinkKind;
 
 namespace UnitSport.Interiors;
@@ -38,7 +39,7 @@ public static partial class InteriorMeshBuilder
     public static ShaderMaterial TerminalGlass() => _terminalGlass ??= new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/terminal_glass.gdshader") };
 
     private static readonly Color PaneTint = C(0.62f, 0.78f, 0.86f), BlindTint = C(0.20f, 0.30f, 0.37f);
-    private static readonly Color ShellPanel = C(0.56f, 0.59f, 0.61f), ShellBand = C(0.38f, 0.42f, 0.46f), ShellRoof = C(0.50f, 0.51f, 0.52f);
+    private static readonly Color ShellPanel = C(0.56f, 0.59f, 0.61f), ShellBand = C(0.38f, 0.42f, 0.46f), ShellRoof = C(0.50f, 0.51f, 0.52f), ShellSlab = C(0.42f, 0.43f, 0.43f);
 
     private static Color TermFloor(TerminalZone z) => z.Kind switch
     {
@@ -499,6 +500,12 @@ public static partial class InteriorMeshBuilder
         }
     }
 
+    /// <summary>The slab and the wall's foot at the ground outside (#2653). In the apron's own grey: where the ground comes up through it is not a line.</summary>
+    private static void Apron(Scratch s, TermApron apron)
+    {
+        foreach (var (a, b, c, d, foot) in apron.Faces()) s.Quad(a, b, c, d, foot ? ShellBand : ShellSlab, true);
+    }
+
     // ---- the outside -------------------------------------------------------------------------------------------------------
 
     /// <summary>The whole building from outside: panels and glass openings as the sections have them, the roof, a canopy over each street door.</summary>
@@ -529,6 +536,7 @@ public static partial class InteriorMeshBuilder
                     if (c.Kind == WallCutKind.Door && plan.Doors[c.Door].Kind == DoorKind.Entrance) Canopy(w, c, hi);
                 }
             }
+        Apron(s, new TermApron(plan));
         var t = plan.Outline.Triangles();
         for (int i = 0; i + 2 < t.Count; i += 3) s.Tri(V3(t[i], plan.Height), V3(t[i + 1], plan.Height), V3(t[i + 2], plan.Height), ShellRoof, true);
         return new TerminalShellMesh(new MeshData(s.V.ToArray(), s.C.ToArray(), s.Col.ToArray()),

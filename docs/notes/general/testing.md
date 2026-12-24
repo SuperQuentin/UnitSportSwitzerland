@@ -230,7 +230,8 @@ row uses `--car 4` (BNR32, grip). `narrow` puts the AE86 out against the trunks 
 - **A poll must be cheap (Dec 23 2026)**: each waiter judged every ticket, three processes apiece, every 2 s; with 12
   waiting that was ~40 process starts a second, each scanned by Defender. The CPU stood at 100 % and builds, at low
   priority, crawled (a 6 s restore took 78 s). A waiter now stops at the first live tickets ahead of it and polls every
-  2 s only when next, else up to `GUARD_QUEUE_NAP` (10) s. A poll starts one process, its `sleep` (5-8 ms instead of
+  2 s only when next (5 s after 20 polls), else up to `GUARD_QUEUE_NAP` (30) s, and reads a heartbeat's or a ticket's age only
+  once it could be stale, with one `stat` (Dec 24 2026). A poll starts one process, its `sleep` (5-8 ms instead of
   0.8-2.3 s under load): keep `$(...)`, `date`, `cat` and `stat` out of it (`_guard_slot_held`, `_guard_seen_live`). A waiter keeps the guard.sh it started with: to load a
   newer one, `git fetch && git checkout origin/main -- tools/lib/guard.sh`, start the run again with
   `GUARD_KEEP_PLACE=<PID of its ticket>` (its place in the queue stays), then stop the old one. In `test.sh` a compile may take `TEST_BUILD_TIMEOUT` (2400) s.
