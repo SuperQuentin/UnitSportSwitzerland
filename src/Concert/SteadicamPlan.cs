@@ -171,12 +171,17 @@ public static class SteadicamPlan
 /// </summary>
 public struct OperatorStance
 {
-    /// <summary>How near anybody's middle theirs comes, and the furthest round they step (rad).</summary>
-    public const float Room = 0.6f, Most = 2f;
+    /// <summary>
+    /// How near anybody's middle theirs comes (an artist's feet are up to 0.1 m off the place they are posed at: 0.6 m between the feet), and the
+    /// furthest round they step (rad).
+    /// </summary>
+    public const float Room = 0.7f, Most = 2.2f;
     /// <summary>How fast they step round, rad/s and rad/s2: at most 1.7 m/s over the deck, beside the camera's own way.</summary>
     public static readonly MotionLimit Pace = new(3f, 14f);
     /// <summary>How far ahead they see somebody coming, s, looked at in this many moments.</summary>
-    private const float Ahead = 0.3f;
+    private const float Ahead = 0.2f;
+    /// <summary>How much nearer the other way out must be to turn round for it, rad.</summary>
+    private const float Sure = 0.3f;
     private const int Moments = 3, MostArcs = 32;
 
     private static readonly float Reach = MathF.Sqrt(CameraSight.OperatorBack * CameraSight.OperatorBack + CameraSight.OperatorAside * CameraSight.OperatorAside);
@@ -185,6 +190,8 @@ public struct OperatorStance
     private Vector2 _lens;
     private float _yaw;
     private bool _placed;
+    /// <summary>Which way round they are getting out of somebody's way, -1 or 1, kept until they are out of it; 0: nobody is in it.</summary>
+    private int _way;
 
     /// <summary>How far round from straight behind the lens they stand, rad: added to the camera's yaw it is the way they face.</summary>
     public readonly float Slide => _slide.Value.X;
@@ -225,7 +232,7 @@ public struct OperatorStance
                 float t = Ahead * i / (Moments - 1);
                 Arc(p.At - lens + (p.Velocity - pace) * t, Room, yaw + turn * t, arcs, ref n);
             }
-        var goal = new Vector3(Goal(Slide, arcs[..n]), 0f, 0f);
+        var goal = new Vector3(Goal(Slide, ref _way, arcs[..n]), 0f, 0f);
         // put somewhere (a first frame, a jump of the clock): already round there
         if (!moved) _slide.Reset(goal);
         else _slide.Follow(goal, Pace, dt);
@@ -245,12 +252,18 @@ public struct OperatorStance
     /// Where to stand, from <paramref name="now"/>: out of the arcs by the nearer end, then as near straight behind (0) as there is a way without
     /// crossing one. So nobody is stepped through, and the side taken is kept for as long as the other is past somebody.
     /// </summary>
-    private static float Goal(float now, ReadOnlySpan<Vector2> arcs)
+    private static float Goal(float now, ref int side, ReadOnlySpan<Vector2> arcs)
     {
-        float up = Out(now, 1f, arcs), down = Out(now, -1f, arcs);
-        float at = up <= Most && (up - now <= now - down || down < -Most) ? up : MathF.Max(down, -Most);
-        // both ends too far round: the nearer
-        if (up > Most && down < -Most) at = up - now <= now - down ? Most : -Most;
+        float up = Out(now, 1f, arcs) - now, down = now - Out(now, -1f, arcs);
+        if (up <= 0f || down <= 0f) side = 0;
+        else
+        {
+            bool canUp = now + up <= Most, canDown = now - down >= -Most;
+            // kept once taken, unless that way has closed: two ends as near as each other would have them dither between, in the way
+            if (canUp != canDown) side = canUp ? 1 : -1;
+            else if (side == 0 || (side > 0 ? up - down : down - up) > Sure) side = up <= down ? 1 : -1;
+        }
+        float at = side == 0 ? now : Math.Clamp(side > 0 ? now + up : now - down, -Most, Most);
         float way = at > 0f ? -1f : 1f, back = MathF.Abs(at);
         foreach (var a in arcs) back = MathF.Min(back, MathF.Max(0f, Round(at, way, a.X) - a.Y));
         return at + way * back;

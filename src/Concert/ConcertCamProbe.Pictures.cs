@@ -386,6 +386,8 @@ public partial class ConcertCamProbe
         SeekBeat(from);
         await Wait(3.0);
         int samples = 0, black = 0;
+        // --headless draws nothing: all but the brightness is still checked (with --fixed-fps 60, always at 60 steps a second)
+        bool drawn = DisplayServer.GetName() != "headless";
         var own = new SortedSet<int>();
         // every frame: how long a face or a bust stays without its head, and how high anybody's feet are over the deck
         double last = Net.ClockSync.ServerNow, lost = 0, worst = 0, total = 0;
@@ -545,13 +547,17 @@ public partial class ConcertCamProbe
         for (double next = Math.Ceiling(Beat); next < to; next++)
         {
             await Watch(next);
-            await Drawn();
-            var img = cams.ProgramTexture.GetImage();
-            img.Resize(64, 36, Image.Interpolation.Bilinear);
-            float luma = 0f;
-            for (int y = 0; y < 36; y++)
-                for (int x = 0; x < 64; x++) luma += img.GetPixel(x, y).Luminance;
-            luma /= 64 * 36;
+            float luma = 1f;
+            if (drawn)
+            {
+                await Drawn();
+                var img = cams.ProgramTexture.GetImage();
+                img.Resize(64, 36, Image.Interpolation.Bilinear);
+                luma = 0f;
+                for (int y = 0; y < 36; y++)
+                    for (int x = 0; x < 64; x++) luma += img.GetPixel(x, y).Luminance;
+                luma /= 64 * 36;
+            }
             for (int i = 0; i < cams.Rigs.Count; i++)
                 if (cams.SeesOwnKit(i) && own.Add(i + 1))
                     GD.Print($"[concertcam] camera {i + 1} sees itself at beat {Beat:F1}: on air {cams.OnAir == i}, fov {cams.Rigs[i].Fov:F1}, at {cams.Rigs[i].Position}, s {cams.Rigs[i].S:F2} boom {cams.Rigs[i].Boom:F2}, yaw {cams.Rigs[i].Yaw:F2} pitch {cams.Rigs[i].Pitch:F2}, lead at {cams.LeadAt}");
@@ -571,7 +577,8 @@ public partial class ConcertCamProbe
         Check(zones.Length > 0 && checkedFeet > 0 && operatorFrames > 0 && inside == 0,
             $"no artist's or operator's foot enters one of the {zones.Length} safe zones: {inside} of {checkedFeet} ankle frames in, nearest {deepestWhat}");
         Check(operatorFrames > 0 && over == 0, $"no operator's foot is past an edge of the deck: {over} ankle frames out, the furthest {furthest:F2} m ({furthestWhat})");
-        Check(samples > 0 && black == 0, $"the program is nearly black in {black} of {samples} samples outside Blackout");
+        if (!drawn) GD.Print("[concertcam] headless: whether the program is nearly black is not checked");
+        else Check(samples > 0 && black == 0, $"the program is nearly black in {black} of {samples} samples outside Blackout");
         Check(own.Count == 0, $"no camera sees its own body ({string.Join(", ", own)})");
     }
 
