@@ -166,9 +166,15 @@ public abstract partial class ChatProbe : Node
         return found?[(found.IndexOf(key, StringComparison.Ordinal) + key.Length)..];
     }
 
+    /// <summary>
+    /// <c>--patience N</c>: every wait may last N times as long, for a PC so busy that a peer stands still for half a minute
+    /// (#2662). What is waited for, and what is checked, stays the same; without it nothing changes.
+    /// </summary>
+    private static readonly double Patience = Math.Clamp(CmdArgs.Double("--patience") ?? 1, 1, 10);
+
     protected async Task<bool> Until(Func<bool> condition, double seconds)
     {
-        double end = GameClock.Now + seconds;
+        double end = GameClock.Now + seconds * Patience;
         while (!condition())
         {
             if (GameClock.Now > end) return false;
@@ -185,7 +191,7 @@ public abstract partial class ChatProbe : Node
     /// </summary>
     protected async Task<bool> UntilHeld(Func<bool> condition, double hold, double seconds)
     {
-        double end = GameClock.Now + seconds, since = -1;
+        double end = GameClock.Now + seconds * Patience, since = -1;
         while (true)
         {
             if (!condition()) since = -1;

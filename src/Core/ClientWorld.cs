@@ -2537,7 +2537,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
             AddChild(new Items.EconomyProbe(_chat, _items.Inventory));
 
         // World/Invites and World/Parties on both sides (#840): what others ask of this player
-        AddChild(InviteService.CreateClient());
+        if (GetNodeOrNull(InviteService.NodeName) == null) AddChild(InviteService.CreateClient());   // offline the story's phone made it (#2662)
         AddChild(Parties.CreateClient());
 
         // World/Race on both sides; the client side puts this player on the grid and times the run
