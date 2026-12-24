@@ -249,7 +249,7 @@ public static partial class StyleKit
             else if (day > 0f)
                 light = SkyModel.Through(_skyFor.Altitude, _skySun.Y, FairHaze + CoverHaze * _skyFor.Cover) * SkyModel.White
                     * (SunPower * SkyModel.SunShare(_skyFor.Cover) * _adapt * day) * new Vector3(_skyFor.Grade.R, _skyFor.Grade.G, _skyFor.Grade.B);
-            else light = Linear(tint) * (2f * Mathf.SmoothStep(-2f, -8f, up) * Mathf.Lerp(1f, 0.3f, _skyFor.Cover));
+            else light = Linear(tint) * (4f * Mathf.SmoothStep(-2f, -8f, up) * Mathf.Lerp(1f, 0.3f, _skyFor.Cover));
             sun.Basis = Basis.LookingAt(-toward, Mathf.Abs(toward.Y) > 0.999f ? Vector3.Forward : Vector3.Up);
             (sun.LightColor, sun.LightEnergy) = Split(light);
         }
@@ -258,8 +258,8 @@ public static partial class StyleKit
         var dark = Linear(sky) * night;
         if (_realSky is { } m)
         {
-            m.SetShaderParameter(PNightTop, dark * 4f);
-            m.SetShaderParameter(PNightLow, dark * 7f);
+            m.SetShaderParameter(PNightTop, dark * 9f);
+            m.SetShaderParameter(PNightLow, dark * 14f);
         }
         env.AmbientLightSource = earth ? Godot.Environment.AmbientSource.Sky : Godot.Environment.AmbientSource.Color;
         env.AmbientLightColor = sky;

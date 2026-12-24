@@ -35,7 +35,7 @@ no GI or screen-space effects. Realistic+ (phase 4) borrows all of it.
   - `DayNight` calls `StyleKit.TrackSky` each frame (true sun, altitude, `SnowService`'s cloud, an occasion's re-colouring). The sums are done again
     only when the sun has moved 0.1-0.3°; that also redoes the sky's light map (incremental). The sky itself reads the globals
     `world_sky_sun` and `water_time`, so sun and clouds move every frame without redoing the light map.
-  - **Exposure:** the tonemapper's is constant (ACES 0.75, white 8); `SkyModel.Adapt` scales sun and sky together by the hour, so lamps and
+  - **Exposure:** the tonemapper's is constant (ACES 0.7, white 8, contrast 1.14 by day and 1 at night); `SkyModel.Adapt` scales sun and sky together by the hour, so lamps and
     lit windows keep their energies and gain on the dusk by themselves. ACES over AgX: AgX greyed the sky's blue well under the photos'.
   - **Balance** measured on the reference photos: sun about 6 times the sky, zenith near sRGB (78,130,205), a sunlit white wall near 205.
     It expects **real albedos** (meadow 0.10,0.145,0.035 linear; white render 0.7; asphalt 0.1): ground too pale is an albedo to darken.
