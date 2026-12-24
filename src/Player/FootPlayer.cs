@@ -2625,7 +2625,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
                 PoseHang or PoseClimb => Avatar.HumanMeshBuilder.MountsForPose(CarriedFigure(), arm, blend),
                 PoseSit => Avatar.HumanMeshBuilder.MountsForPose(Avatar.HumanPose.Standing, arm, blend),
                 PoseProne => Avatar.HumanMeshBuilder.MountsForProne(),
-                _ => Avatar.HumanMeshBuilder.MountsFor(Anim.X, _stridePhase, arm, blend, dance, vr, hold, breath),
+                _ => Avatar.HumanMeshBuilder.MountsFor(Anim.X, _stridePhase, arm, blend, dance, vr, hold, breath: breath),
             };
         }
         // the dedicated server draws nothing (#842): a bot it runs walks without its figure being posed;
@@ -2647,7 +2647,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
                 // seated on a stand (#885): the figure round its hip, which BodyPose lifts
                 case PoseSit: Avatar.SeatedFigure.Pose(_walker, new Avatar.SeatAnchor(0, new Vector3(0, Anim.X, 0), Anim.Y, 0f)); break;
                 case PoseProne: Avatar.HumanMeshBuilder.PoseProne(_walker); break;   // a range's mat (#2407)
-                default: Avatar.HumanMeshBuilder.PoseStride(_walker, Anim.X, _stridePhase, arm, blend, dance, vr, point, wind, hold, breath); break;
+                default: Avatar.HumanMeshBuilder.PoseStride(_walker, Anim.X, _stridePhase, arm, blend, dance, vr, point, wind, hold, breath: breath); break;
             }
         }
         var mounts = _poseMounts;

@@ -360,6 +360,7 @@ public static class ConcertCheck
                 $"a lights-only rig on another stage keeps its {walls} screens and its effects ({other.Patch.Fixtures.Count} fixtures)");
         }
         CheckWristbands(Expect);
+        CheckScreens(Expect);
 
         GD.Print(failures == 0 ? "[concertcheck] RESULT: ok" : $"[concertcheck] RESULT: FAILED ({failures})");
         return failures == 0 ? 0 : 1;
@@ -437,6 +438,83 @@ public static class ConcertCheck
                 expect(On(FixtureKind.IrHead) + On(FixtureKind.IrFlood) + On(FixtureKind.Wristbands) == 0f, $"set {seed}: a fast song's calm verse leaves the bands dark");
             }
         }
+    }
+
+    /// <summary>Which screens the desk gives the camera (#2597): a lone centre wall in some big moments, every screen under a held effect.</summary>
+    private static void CheckScreens(Action<bool, FormattableString> expect)
+    {
+        var events = Enumerable.Range(1, 300).Select(n => ConcertPlanner.Plan(StadiumCatalog.Geneva, n)).Where(x => x.Genre is not (Genre.Jazz or Genre.Ballad)).ToArray();
+        static (LightDesk Desk, Func<int> OnCamera, int Screens, DmxPatch Patch) Rig(ConcertEvent e)
+        {
+            var pl = new StagePlan(e);
+            var screens = pl.Patch.Fixtures.Where(f => f.Group == RigGroup.Screens).ToArray();
+            GD.Print($"[concertcheck] screens of {e.Screens}: {string.Join(", ", screens.Select(f => FormattableString.Invariant($"{f.ScreenSize.X:F1}x{f.ScreenSize.Y:F1}")))}");
+            // lit and on the camera clip, as the rig reads it
+            return (new LightDesk(pl), () => screens.Count(f => pl.Patch.Get(f, f.Type.Offset(Attr.Clip)) / 32 == LightDesk.CameraClip && pl.Patch.Get01(f, Attr.Dimmer) > 0.05f), screens.Length, pl.Patch);
+        }
+        static MusicMoment At(ShowSection s, int startBar) => new(s, startBar * 4f + 0.2f, 0.5f, 0.8f, 0, false, 0f, SectionStartBar: startBar);
+
+        var (desk, camera, _, patch) = Rig(events.First(x => x.Screens == ScreenSet.Center));
+        int Film(ShowSection s, int startBar)
+        {
+            desk.Music = At(s, startBar);
+            desk.Write(100);
+            return camera();
+        }
+        int choruses = 0, grooves = 0;
+        for (int k = 1; k <= 40; k++)
+        {
+            choruses += Film(ShowSection.Chorus, k * 4);
+            grooves += Film(ShowSection.Groove, k * 4);
+        }
+        expect(choruses is > 8 and < 32 && grooves == 0, $"a lone centre wall films about half of the choruses' openings ({choruses} of 40), no groove ({grooves})");
+        // no snare pop while the wall films (the pop would hold its effect off to the end of the bar), the usual ones otherwise
+        var strobes = patch.Fixtures.Where(f => f.Group == RigGroup.Strobes).ToArray();
+        int popsFilmed = 0, popsElse = 0, bare = 0;
+        for (int k = 1; k <= 40; k++)
+        {
+            desk.Music = At(ShowSection.Chorus, k * 4) with { Snare = 0.9f, HasBands = true };
+            desk.Write(100);
+            bool popped = strobes.Any(f => patch.Get01(f, Attr.Dimmer) > 0.5f);
+            if (camera() > 0) popsFilmed += popped ? 1 : 0;
+            else { bare++; popsElse += popped ? 1 : 0; }
+        }
+        expect(strobes.Length == 0 || popsFilmed == 0 && popsElse == bare, $"no snare pop while it films ({popsFilmed}), the others pop ({popsElse} of {bare}, {strobes.Length} strobes)");
+        desk.ScreenHeld = true;
+        int held = Film(ShowSection.Groove, 4);
+        desk.HeldSection = ShowSection.Blackout;
+        int black = Film(ShowSection.Groove, 4);
+        desk.HeldSection = null;
+        desk.ScreenHeld = false;
+        expect(held == 1 && black == 0 && Film(ShowSection.Groove, 4) == 0, $"a held effect puts it on camera ({held}), not between songs ({black}); released, its graphics again");
+
+        // a stage whose centre wall is a wide one (a low roof's narrow wall counts as a side screen)
+        var mixed = events.First(x => x.Screens == ScreenSet.CenterAndSides && new StagePlan(x).Patch.Fixtures.Any(f => f.Group == RigGroup.Screens && f.ScreenSize.X >= 15f));
+        int wide = new StagePlan(mixed).Patch.Fixtures.Count(f => f.Group == RigGroup.Screens && f.ScreenSize.X >= 15f);
+        var (both, onSides, n, mixedPatch) = Rig(mixed);
+        var patches = mixedPatch.Fixtures;
+        desk = both;
+        camera = onSides;
+        // side screens film every big moment: no snare pop in its bars, the usual ones outside them
+        bool Pops(ShowSection s, int startBar, int bar)
+        {
+            desk.Music = At(s, startBar) with { Beat = (startBar + bar) * 4f + 0.2f, SectionBar = bar, Snare = 0.9f, HasBands = true };
+            desk.Write(100);
+            return patches.Where(f => f.Group == RigGroup.Strobes).Any(f => mixedPatch.Get01(f, Attr.Dimmer) > 0.5f);
+        }
+        int opening = 0, later = 0, plain = 0;
+        for (int k = 1; k <= 20; k++)
+        {
+            opening += Pops(ShowSection.Chorus, k * 8, 0) ? 1 : 0;
+            later += Pops(ShowSection.Chorus, k * 8, 6) ? 1 : 0;
+            plain += Pops(ShowSection.Groove, k * 8, 0) ? 1 : 0;
+        }
+        expect(opening == 0 && later == 20 && plain == 20, $"with side screens: no snare pop as a chorus comes in ({opening} of 20), pops later in it ({later}) and in a groove ({plain})");
+        int chorus = Enumerable.Range(1, 8).Max(k => Film(ShowSection.Chorus, k * 4)), groove = Film(ShowSection.Groove, 4), calm = Film(ShowSection.Calm, 4);
+        desk.ScreenHeld = true;
+        int all = Film(ShowSection.Groove, 4);
+        expect(chorus == n - wide && groove == n - wide && calm == n && all == n,
+            $"with side screens: they film groove and chorus ({groove}, {chorus}), every screen a calm verse ({calm} of {n}) and a held effect ({all})");
     }
 
     private static string Fmt(Dictionary<ShowSection, float> d) =>

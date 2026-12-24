@@ -11,6 +11,8 @@
 - **A new worktree has no Godot import cache** (`.godot/`): every launch re-imports, and a short run starts before the
   fonts and textures exist (Dec 14 2026: a refshots stage took 7 of 34 views in 40 min, with Saira and the moon texture
   missing). Run `<godot> --headless --import --path .` once before the first run, or copy the main checkout's `.godot/`.
+  A full import takes 1.5-4 min on the busy machine and fits the small-job slot: `GUARD_SMALL=1`, not a place in the long
+  queue. Copying the cache first saves only ~15 s of it (#2722, four of each: most is Godot starting and scanning).
 - Never `git checkout` / `git switch` in the main checkout. If you find it off `main`, say so
   instead of leaving it there.
 - When the branch is merged: `git worktree remove ../UnitSportSwitzerland-<issue#>`.
