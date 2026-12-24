@@ -118,6 +118,7 @@ public static class ShopFrontSurvey
         var args = OS.GetCmdlineUserArgs();
         string arg = args.First(a => a.StartsWith("--shopfrontsurvey", StringComparison.Ordinal));
         string outPath = arg.Contains(',') ? arg[(arg.IndexOf(',') + 1)..] : "test_output/shopfrontsurvey.txt";
+        if (CmdArgs.Has("--reasons")) return ShopFrontReasons.Run(outPath);   // #2715: why a planned unit shows no front
         var src = new LocalChunkSource(CmdArgs.Value("--chunks") ?? "terrain_chunks");
         var names = (CmdArgs.Value("--tiles") ?? string.Join(',', Default)).Split(',', StringSplitOptions.RemoveEmptyEntries);
         var sb = new StringBuilder();
