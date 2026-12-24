@@ -7,6 +7,27 @@ Something to retest over and over belongs in the playtest suite instead (`tools/
 
 Format: `- [ ] what to do → what should happen` under the feature's heading, with its PR.
 
+## Concerts: camera work, Steadicams, the singer's footwork, screen effects ([#2597](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2597))
+
+At a pop or rock concert with a CD that has a vocal analysis (`--concert 5 --time 22` on the real tiles):
+- [ ] At the desk's Show tab, pick a screen effect with the mouse, then with a pad (D-pad to the picker, A), then in VR with the laser; `/concert cue fx <name>` too → every stage screen shows it for everyone (a lone centre wall too), "auto" hands it back to the show
+- [ ] "Concert screen effects" Off / Gentle / Full in the settings → Off leaves the camera picture clean, Gentle never flashes or distorts a face
+- [ ] `/concert camera take 6` (a Steadicam), walk it round the singer with keys, then a pad, then in VR → it moves like a carried camera and the black-clad operator walks behind it; leave it mid-walk → the operator carries on from there with no jump
+- [ ] Watch the singer through a whole song from the crowd → the walk reads as a person's (no sliding, no hurrying, no stop-start), stage moves come at sensible moments and the microphone stays at the mouth while the voice is heard
+- [ ] Watch the program feed (`/concert camera view`) for a few minutes → no cut is jarring, the lead turning to a Steadicam's lens reads as playing to the camera
+- [ ] Walk onto the deck of a running show (`--concert 5`), stand in a Steadicam operator's way, then walk straight at one, then crowd one against a corner with two or three players → the operator steps aside early and walks round, never through anybody, no twitching left and right; squeezed, they stand and another camera takes the shot
+- [ ] The same online, with the player on one client and watched from another → the operator keeps off the player on both (their places may differ a little between peers)
+- [ ] Watch the flames, gerbs and jets at the deck's front from the crowd (`--concert 18`, and the thrust `--concert 16`) → the show's people play from behind them, the catwalk's mouth is open, nothing looks empty or odd
+- [ ] Watch the singer on a fast CD (150 bpm up, a hardstyle too) and on a slow one → a bounce on every beat, more in choruses and drops, little in verses and breaks, none in a ballad; it reads as a person moving to the music, the face stays framed in close shots, no jerk at a section change, a seek or a new song
+- [ ] Watch close shots of the singer while a musician plays upstage, a Steadicam operator stands at the side, then two artists stand level (`--concert 5 --time 22`) → the picture widens only for the two level ones, without the zoom pumping; join as guest, take a camera (`/concert camera take 2`) and sing → never widened for you
+
+## Bags on the sidewalk people (issue [#2693](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2693))
+
+In a city on real tiles, Cartoon (walkers on):
+- [ ] Walk among the people → packs sit on backs with their straps over the shoulders, side bags on the hip under their strap, handbags and shopping bags held by the handles in the right hand; nothing floats, sinks in or sits on a chest
+- [ ] Follow somebody for a while → a carried bag swings a little with the step and does not cut into the leg or a skirt; a child's school satchel reads as large but not absurd
+- [ ] Step back past 40 m and in again → the bag does not pop, move or change at the near/far switch
+
 ## Downloading a region in the game (PR [#2688](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2688), [#2680](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2680))
 
 On a copy without that region (`--chunks` and `--data` on an empty folder):
@@ -93,6 +114,15 @@ At a concert with a CD that has a vocal analysis:
 - [ ] Dance to a song whose tempo is under 70 or over 150 bpm → nobody runs a slow sway at double speed or a fast pump at half; moves do not repeat twice in a row.
 - [ ] A sad (minor, slow) verse then a loud chorus → faces go from sad brows and shut eyes on long notes to a grin; the lead singer's lips still follow the voice.
 - [ ] The artists on stage dance the song's own style (a rock song at an electronic night) and calm down in quiet parts.
+
+## Concerts: the rock band plays its instruments ([#2560](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2560))
+
+At a rock concert (`--concert 14 --time 22` on the fixture world), close to the stage:
+- [ ] The guitarist's fretting hand is closed round the guitar's neck (no gap, no fingers through it) and the other hand strums over the body near the bridge; the guitar rests against the body, its face towards the audience.
+- [ ] The bassist holds the bass the same way, and both sway on the beat without the instrument leaving the hand.
+- [ ] The drummer sits on the throne (not on air), and the sticks strike the snare and the hi-hat on the beat, lifting between hits; no stick goes through a drum or a cymbal.
+- [ ] Watch from the front, both sides and behind, near and far: no instrument floats beside a hand, no arm bends backwards, nothing clips through a body.
+- [ ] A camera filming the lead widens to show a second artist who walks into the frame, and eases back when they leave.
 
 ## First person: the face mirror (PR [#2497](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2497), [#2495](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2495))
 

@@ -79,6 +79,8 @@ public partial class ConcertCrew : Node3D
         uint seed = (uint)_plan.Event.Seed * 2654435761u;
         foreach (var post in Posts(_plan, rigs))
         {
+            // a Steadicam's operator walks the deck with it: a figure of their own (SteadicamOperator, with the cameras)
+            if (post.Rig >= 0 && rigs[post.Rig].Kind == RigKind.Steadicam) continue;
             seed = seed * 1664525u + 1013904223u;
             var b = Build(post.Role, seed, material);
             b.Post = post;
