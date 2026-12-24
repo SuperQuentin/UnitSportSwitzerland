@@ -330,6 +330,7 @@
     <Compile Include="..\..\src\Playtest\TopView\TopViewGround.cs" Link="Game\Playtest\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Loot\ShopTables.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Interiors\DoorBudget.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Interiors\FacadeRuns.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Interiors\GarageRule.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Interiors\HallCarRule.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Interiors\RampProfile.cs" Link="Game\%(Filename)%(Extension)" />

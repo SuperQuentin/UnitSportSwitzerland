@@ -1233,12 +1233,20 @@ public static class BuildingFootprint
 
     /// <summary>
     /// #2715's four rules, all on in the game; <c>--shopfrontsurvey --reasons</c> turns them off to count what each one gives.
-    /// <see cref="WholeRuns"/>: a unit's street wall is looked for on the facades' whole runs (<see cref="FacadeRuns"/>).
+    /// <see cref="WholeRuns"/>: a unit's street wall is looked for on the facades' whole runs (<see cref="FacadeRuns.Of"/>).
     /// <see cref="GlassSlides"/>: a unit's door slides to where its front has glass, not to the first place it can stand.
     /// <see cref="SideFronts"/>: a unit's door on its other street wall has glass round it. <see cref="VenueShares"/>: a dining
     /// venue leaves the rest of its building to the shops.
     /// </summary>
-    internal static bool WholeRuns = true, GlassSlides = true, SideFronts = true, VenueShares = true;
+    internal static bool WholeRuns = !PlainUnits, GlassSlides = !PlainUnits, SideFronts = !PlainUnits, VenueShares = !PlainUnits;
+
+    /// <summary><c>--plain-units</c>: the four off, the before half of a before/after shot from one build (as <c>--no-streetshops</c>).</summary>
+    private static bool PlainUnits =>
+#if GODOT
+        Core.CmdArgs.Has("--plain-units");
+#else
+        false;
+#endif
 
     /// <summary>The widest front round a unit's side door, m (#2715): the door and two bays each side, a corner shop's second window.</summary>
     public const float SideFrontMax = UnitDoorWidth + 4 * VenueFront.Bay;
@@ -1250,60 +1258,6 @@ public static class BuildingFootprint
     internal static System.Collections.Concurrent.ConcurrentDictionary<string, string>? PlainWhy, UnplacedWhy;
 
     internal static string PlainKey(string building, DoorSpot d) => FormattableString.Invariant($"{building}|{d.Position.X:F2},{d.Position.Z:F2}");
-
-    /// <summary>How far off a facade's line a piece of wall may lie and still be that facade, m (#2715): a door on it is on the wall
-    /// (<see cref="DoorOnWall"/>'s 0.12 m), a recess or a bay (0.3 m) is another.</summary>
-    private const float FacadeFlat = 0.1f;
-
-    /// <summary>
-    /// A building's facades as whole runs (#2715), for its shop units. The door ranking bins wall triangles by angle and by offset
-    /// from the tile's corner and keeps each bin's longest run: hundreds of metres out, a hundredth of a degree moves a wall to the next
-    /// bin, so one facade came apart into pieces too short for a shop, and a facade's second stretch on the same line was lost. Here
-    /// the longest cut leads, every cut within <see cref="FacadeFlat"/> of its line joins it, and each continuous stretch is a run.
-    /// </summary>
-    private static List<Cand> FacadeRuns(List<(Vector2 A, Vector2 B, Vector2 Normal)> segments, Func<Vector2, bool> covered)
-    {
-        var order = segments.OrderByDescending(s => s.A.DistanceSquaredTo(s.B)).ToList();
-        var used = new bool[order.Count];
-        var runs = new List<Cand>();
-        var on = new List<(float Lo, float Hi, int I)>();
-        for (int i = 0; i < order.Count; i++)
-        {
-            if (used[i]) continue;
-            var (a, b, n0) = order[i];
-            float len = a.DistanceTo(b);
-            if (len < 0.3f) break;   // sorted: only slivers are left, no line to lead with
-            // the cut's own line, not the triangle's normal: it is what the door stands on
-            var n = new Vector2(-(b.Y - a.Y), b.X - a.X) / len;
-            if (n.Dot(n0) < 0) n = -n;
-            float offset = n.Dot((a + b) / 2);
-            var t = new Vector2(-n.Y, n.X);
-            on.Clear();
-            for (int j = i; j < order.Count; j++)
-            {
-                if (used[j]) continue;
-                var (c, d, m) = order[j];
-                if (Math.Abs(n.Dot(c) - offset) > FacadeFlat || Math.Abs(n.Dot(d) - offset) > FacadeFlat || n.Dot(m) < 0.95f) continue;
-                float u0 = t.Dot(c), u1 = t.Dot(d);
-                on.Add((Math.Min(u0, u1), Math.Max(u0, u1), j));
-            }
-            on.Sort((x, y) => x.Lo != y.Lo ? x.Lo.CompareTo(y.Lo) : x.I.CompareTo(y.I));
-            // the stretch the leading cut is in; the line's other stretches lead their own turn
-            float seed = t.Dot((a + b) / 2);
-            for (int k = 0; k < on.Count;)
-            {
-                int first = k;
-                float lo = on[k].Lo, hi = on[k].Hi;
-                for (k++; k < on.Count && on[k].Lo <= hi + 0.05f; k++) hi = Math.Max(hi, on[k].Hi);
-                if (seed < lo || seed > hi) continue;
-                for (int q = first; q < k; q++) used[on[q].I] = true;
-                if (hi - lo >= 0.9f && !covered(n * offset + t * ((lo + hi) / 2))) runs.Add(new Cand(0f, n, offset, lo, hi, default));
-                break;
-            }
-            used[i] = true;
-        }
-        return runs;
-    }
 
     /// <summary>
     /// The doors a building's shop units and dining venues get of their own (#1292), beyond its door budget, each
@@ -1425,7 +1379,9 @@ public static class BuildingFootprint
 
         if (shops)
         {
-            var walls = WholeRuns ? FacadeRuns(segments, covered) : ranked;
+            var walls = WholeRuns
+                ? FacadeRuns.Of(segments).Where(r => !covered(r.Middle)).Select(r => new Cand(0f, r.Normal, r.Offset, r.S0, r.S1, default)).ToList()
+                : ranked;
             var sides = new List<(int Side, int Front)>();   // a unit's glazed side doors and its front door (#2715)
             var mainOut = new Vector2(fp.Door.Outward.X, fp.Door.Outward.Z);
             long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
