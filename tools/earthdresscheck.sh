@@ -46,10 +46,10 @@ for s in $STOPS; do
     riddes)  stop riddes  2581500,1113300 herds ;;
     # #1769: a works' apron pallets by the road at Les Acacias, and the yard forklift by the Rhône west of Pont des Bergues
     yard)    stop yard    2501046,1117167 pallets@client,fleet ;;
-    # #2676: the leaves' own dressing, solid on both sides: Cheserex's core, the Lavaux terraces at Epesses
+    # #2676: the leaves' own dressing, solid on both sides: Cheserex's core, the Lavaux terraces on the Corniche
     village)  stop village  2502840,1140197 village ;;
-    vineyard) stop vineyard 2546992,1149095 vineyards ;;
-    # the same place for its parked cars alone: DRESSARGS="--novillage --novineyards --no-groundbyclass" shows it undressed
+    vineyard) stop vineyard 2546522,1149226 vineyards ;;
+    # Epesses for its parked cars alone: one floats ~2 m, dressed or not (DRESSARGS="--novillage --novineyards --no-groundbyclass")
     epesses)  stop epesses 2546992,1149095 fleet ;;
     rhone)   stop rhone   2500306,1118000 fleet ;;
   esac
