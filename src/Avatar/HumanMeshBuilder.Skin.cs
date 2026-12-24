@@ -57,6 +57,7 @@ public static partial class HumanMeshBuilder
     private const int BoneTrunk = 1;
     private const int BoneArmL = BoneTrunk + TrunkStations, BoneArmR = BoneArmL + 4;   // upper, elbow, lower, hand
     private const int BoneLegL = BoneArmR + 4, BoneLegR = BoneLegL + 4;                // upper, knee, lower, foot
+    internal const int BoneFootL = BoneLegL + 3, BoneFootR = BoneLegR + 3;
     internal const int BoneHead = BoneLegR + 4, BoneNeck = BoneHead + 1, BoneCollar = BoneNeck + 1, BoneSkirt = BoneCollar + 1;
 
     /// <summary>
@@ -248,12 +249,13 @@ public static partial class HumanMeshBuilder
 
     /// <summary><see cref="BuildStride"/>'s figure as bones: the gait, a dance, an item's arms, VR hands, a pointing finger, an instrument's arms.</summary>
     public static void PoseStride(SkinnedFigure f, float speed, float phase, ItemArmPose arm = ItemArmPose.None, float armBlend = 0f,
-        DanceParams? dance = null, VrArms? vr = null, Pointing? point = null, Vector3 wind = default, HandHold? hold = null, InstrumentPlay? instrument = null, float breath = 0f)
+        DanceParams? dance = null, VrArms? vr = null, Pointing? point = null, Vector3 wind = default, HandHold? hold = null, InstrumentPlay? instrument = null,
+        StageStep? step = null, float breath = 0f)
     {
         // a skirt with no measured wind still feels the stride's own (#251)
         if (wind == Vector3.Zero && speed > 0.05f && f.Skin is { Flutters: true }) wind = new Vector3(0, 0, -speed);
         // a held hand (#1266) over the item's arms; VR hands over both; an instrument's arms over the item's
-        var rig = ApplyPoint(ApplyVr(ApplyInstrument(ApplyHold(ApplyArms(GaitWithDance(speed, phase, dance), arm, armBlend, breath), hold), instrument), vr), point);
+        var rig = ApplyPoint(ApplyVr(ApplyInstrument(ApplyHold(ApplyArms(GaitWithDance(speed, phase, dance, step), arm, armBlend, breath), hold), instrument), vr), point);
         if (f.Skin is { } carrier && carrier.Look.Bag.Kind != StreetBag.None) rig = ApplyCarry(rig, carrier.Body);
         PoseRig(f, rig, wind, speed, phase);
     }

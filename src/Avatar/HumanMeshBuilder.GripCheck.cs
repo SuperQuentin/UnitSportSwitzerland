@@ -772,6 +772,16 @@ public static partial class HumanMeshBuilder
                     var d = new DanceParams(style, index, phase, phase, (int)(phase * 8f), 1f, Mic: 1f, MicLow: low, MicAt: micAt);
                     poses.Add(($"{move} at {phase:F2}, low {low:F1}", GaitWithDance(0f, 0f, d), low));
                 }
+        // the performer's stage moves (#2597), through their two bars, the microphone laid over each
+        foreach (var stage in Enum.GetValues<Concert.StageMove>())
+        {
+            if (stage == Concert.StageMove.Dance) continue;
+            foreach (float beats in new[] { 0.3f, 1.6f, 2.5f, 3.4f, 5.2f, 7.1f })
+            {
+                var d = new DanceParams(Audio.Cd.MusicStyle.Pop, StageMoveIndex(stage), beats % 1f, beats / 4f % 1f, (int)(beats / 4f), 1f, Mic: 1f, MicLow: 1f, MicAt: micAt);
+                poses.Add(($"stage {stage} at beat {beats:F1}", GaitWithDance(0f, 0f, d), 1f));
+            }
+        }
         // a jump on the beat: the running pose in the air with the arm laid over it
         foreach (float low in new[] { 0f, 1f })
             poses.Add(($"in the air, low {low:F1}", ApplyMic(RigFor(HumanPose.Running), 1f, low, micAt), low));
