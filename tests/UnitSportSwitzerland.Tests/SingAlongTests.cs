@@ -332,6 +332,28 @@ public class SingAlongTests
         }
     }
 
+    [Fact]
+    public void A_close_shot_is_taken_only_from_a_rig_that_will_see_the_face_through_the_cut()
+    {
+        var rigs = FrontRigs();
+        rigs.Off = new float[rigs.Count * 3];
+        // by the lead's plan, the dolly (1) will be behind them and the jib (4) off to their side
+        foreach (var (rig, off) in new[] { (1, 3f), (4, 1.4f) })
+            for (int k = 0; k < 3; k++) rigs.Off[rig * 3 + k] = off;
+        int close = 0;
+        for (int c = 0; c < 2000; c++)
+        {
+            var shot = ShotPicker.Pick(c, 77u, ShowSection.Groove, true, SongFeel.Neutral, 0f, rigs);
+            if (!shot.OnLead) continue;
+            close++;
+            Assert.True(shot.Cam is not (1 or 4), $"{shot.Kind} from camera {shot.Cam}");
+        }
+        Assert.True(close > 1000);
+        // nobody sees them: no close shot of the back of their head
+        Array.Fill(rigs.Off, 3f);
+        for (int c = 0; c < 400; c++) Assert.False(ShotPicker.Pick(c, 77u, ShowSection.Groove, true, SongFeel.Neutral, 0f, rigs).OnLead);
+    }
+
     [Theory]
     [InlineData(0.9f)]
     [InlineData(-0.9f)]

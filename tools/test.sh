@@ -43,6 +43,9 @@ case $TIER in
 esac
 cd "$(dirname "$0")/.."
 _slots_given=${GUARD_SLOTS:-}
+# a tier is no small job: it runs several checks side by side, for longer (guard.sh, "Small jobs")
+[ "${GUARD_SMALL:-0}" = 1 ] && echo "[test] GUARD_SMALL is for one light check or import, not for test.sh: ignored" >&2
+export GUARD_SMALL=0
 . tools/lib/guard.sh
 [ "$TIER" = lock ] && { guard_status; exit 0; }
 # Net/full slots (#1702): the runner admits each job by its measured peak (need_mb below), so it takes one slot per
@@ -341,6 +344,8 @@ unit_stage() {
   # for builds once per run in ~30 s since RoadGen is optimized in Debug too (#1716)
   local slow=(--filter "Speed!=Slow"); [ "$TIER" = full ] && slow=()
   unit_one "unit (dotnet test)" "$OUT/unit.log" tests/UnitSportSwitzerland.Tests ${slow[@]+"${slow[@]}"}
+  # the region setup's plan (#2680): what the map screen and MapSetup build
+  unit_one "unit MapCore (dotnet test)" "$OUT/mapcore.log" tests/MapCore.Tests
   # RideLink (#901, tools/RideLink): the trainer library's own tests (parsers, the FTMS handshake, the router)
   unit_one "unit RideLink (dotnet test)" "$OUT/ridelink.log" tools/RideLink/tests/RideLink.Tests
 }

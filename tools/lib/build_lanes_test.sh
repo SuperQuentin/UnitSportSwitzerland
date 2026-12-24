@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+# Self-test of the build lanes (#2700: guard_build in guard.sh, tools/build.sh; no compiler, ~1 min): which command is a
+# small build, how many run at a time, and that a build under a heavy slot goes first. The parts run side by side.
+# Usage: bash tools/lib/build_lanes_test.sh   -> prints RESULT: ok / RESULT: FAILED
+cd "$(dirname "$0")/../.." || exit 1
+T=$(mktemp -d) || exit 1
+export GUARD_OWN=1   # this checkout's guard.sh, not origin/main's (#2700)
+export GUARD_SLOTS=1 GUARD_BEAT=1 GUARD_STALE=20 GUARD_POLL=1 BUILD_NEED_MB=1 BUILD_SMALL_MIN_GB=0 BUILD_SMALL_MB=1 BUILD_SMALL_FLOOR_MB=1
+export GAMING_GUARD_DIR=/nonexistent
+unset GUARD_LOCK_HELD GUARD_SLOT GUARD_QUEUE_DIR BUILD_LANE UseSharedCompilation MSBUILDDISABLENODEREUSE
+check() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; echo "$1" >> "$T/fails"; fi; }
+part() { D=$T/$1; mkdir -p "$D"; export D BUILD_LOCK_DIR=$D/build.lock GUARD_LOCK_DIR=$D/heavy.lock; . tools/lib/guard.sh; }
+
+( part which
+# 1. the lanes (#2700): which command is a small build
+lane() { _guard_build_lane_into "$@"; echo "$_guard_lane"; }
+got="$(lane dotnet build tests/UnitSportSwitzerland.Tests -v q) $(lane guard_run 9 test_output/tests/unit.log dotnet build tests/UnitSportSwitzerland.Tests/UnitSportSwitzerland.Tests.csproj) $(lane dotnet publish "$(cygpath -w tools/RoadGen/RoadGen.csproj 2>/dev/null || echo tools/RoadGen/RoadGen.csproj)" -c Release)"
+check "tests and tools are small ($got)" '[ "$got" = "small small small" ]'
+got="$(lane dotnet build UnitSportSwitzerland.csproj) $(lane guard_run 9 test_output/tests/build.log dotnet build UnitSportSwitzerland.csproj) $(lane dotnet build -v q) $(lane dotnet build -o tools/x) $(lane dotnet build tools/RoadGen tools/MapCore) $(lane dotnet build UnitSportSwitzerland.sln) $(lane dotnet publish tools/RoadGenWasm) $(lane tools/some.sh)"
+check "the game, the wasm build and what is not sure are not ($got)" '[ "$got" = "game game game game game game game game" ]'
+got="$(BUILD_LANE=small lane x) $(BUILD_LANE=game lane dotnet build tools/RoadGen) $(BUILD_SMALL_MIN_GB=9999 lane dotnet build tools/RoadGen)"
+check "BUILD_LANE says it, and little RAM means one lane ($got)" '[ "$got" = "small game game" ]'
+# a project of one's own: what it takes in decides, not where it lies
+p() { mkdir -p "$D/$1"; printf '<Project Sdk="Microsoft.NET.Sdk">\n%s\n</Project>\n' "$2" > "$D/$1/x.csproj"; }
+R=$PWD; W=$(cygpath -m "$R" 2>/dev/null || echo "$R")
+p ok "<ItemGroup><ProjectReference Include=\"$W/tools/RoadGen/RoadGen.csproj\" /><Compile Include=\"$W/src/Terrain/Biomes/*.cs\" /></ItemGroup>"
+p ref "<ItemGroup><ProjectReference
+  Include=\"$W/UnitSportSwitzerland.csproj\" /></ItemGroup>"
+p far '<ItemGroup><ProjectReference Include="..\ref\x.csproj" /></ItemGroup>'
+p glob "<ItemGroup><Compile Include=\"$W\\src\\**\\*.cs\" /></ItemGroup>"
+p prop '<ItemGroup><ProjectReference Include="$(Game)" /></ItemGroup>'
+p imp '<Import Project="..\other.props" />'
+p gone '<ItemGroup><ProjectReference Include="..\none\x.csproj" /></ItemGroup>'
+p root ''; touch "$D/root/project.godot"; p root/src/probe ''; p root/tools/probe ''
+got=; for d in ok ref far glob prop imp gone root root/src/probe root/tools/probe; do got="$got$d:$(lane dotnet build "$D/$d") "; done
+check "a probe is small, one that takes in the game in any way is not ($got)" \
+  '[ "$got" = "ok:small ref:game far:game glob:game prop:game imp:game gone:game root:game root/src/probe:game root/tools/probe:small " ]'
+got=$(cd "$D/ok" && lane dotnet build -v q); check "from its own folder too ($got)" '[ "$got" = small ]' ) &
+
+( part ram
+# RAM: each small build in a slot counts, so two that start together do not count on the same free memory
+( BUILD_LANE=small bash tools/build.sh -- sleep 60 ) 2>/dev/null & first=$!; until [ -s "$D/build-small.lock/info" ]; do sleep 0.2; done
+try() { ( export BUILD_LANE=small BUILD_SMALL_MB=1000 BUILD_SMALL_FLOOR_MB=500 BUILD_RAM_WAIT=2; eval "_guard_free_into() { GUARD_FREE=$1; }"; guard_ram_cap_mb() { echo 0; }; guard_build true 2>/dev/null; echo $? ); }
+a=$(try 2400); b=$(try 2600); _guard_kill_tree $first
+check "a second small build counts the first one's RAM too (2400 MB free: $a, 2600: $b)" '[ "$a $b" = "75 0" ]' ) 2>/dev/null &
+
+( part two
+# 2. two small builds beside one of the game, never three small ones; what they leave behind
+: > "$D/seq"; two='mkdir "$D/a" 2>/dev/null || mkdir "$D/b" 2>/dev/null || echo three >> "$D/overlap"; echo "$UseSharedCompilation$MSBUILDDISABLENODEREUSE" > "$D/env"; sleep 3; rmdir "$D/a" 2>/dev/null || rmdir "$D/b"; echo done >> "$D/seq"'
+bash tools/build.sh -- sleep 60 2>/dev/null & game=$!; until [ -s "$BUILD_LOCK_DIR/info" ]; do sleep 0.2; done
+small=(); for i in 1 2 3; do BUILD_LANE=small bash tools/build.sh -- bash -c "$two" 2>/dev/null & small+=($!); done; wait "${small[@]}"
+check "small builds run beside the game's, two at a time" '[ "$(wc -l < "$D/seq")" -eq 3 ] && [ ! -e "$D/overlap" ] && kill -0 $game'
+check "no compiler server or node left by them ($(cat "$D/env"))" '[ "$(cat "$D/env")" = false1 ]'
+_guard_kill_tree $game ) 2>/dev/null &
+
+( part front
+# 3. under a heavy slot: ahead of who waited first, and it says so. Then a build of one lane inside the other's
+: > "$D/order"; bash tools/build.sh -- sleep 60 2>/dev/null & game=$!; until [ -s "$BUILD_LOCK_DIR/info" ]; do sleep 0.2; done
+( bash tools/build.sh -- bash -c 'echo waited >> "$D/order"' ) 2>/dev/null & until [ -n "$(ls "$D/build.queue" 2>/dev/null)" ]; do sleep 0.2; done
+( guard_lock 5 60; bash tools/build.sh -- bash -c 'echo slot >> "$D/order"'; guard_unlock ) 2> "$D/err" & until [ "$(ls "$D/build.queue" | wc -l)" -ge 2 ]; do sleep 0.2; done
+_guard_kill_tree $game; for _ in $(seq 40); do [ "$(wc -l < "$D/order" 2>/dev/null || echo 0)" -ge 2 ] && break; sleep 1; done
+check "a build under a heavy slot is next in line ($(tr '\n' ' ' < "$D/order"))" '[ "$(tr "\n" " " < "$D/order")" = "slot waited " ] && grep -q "front of the build queue" "$D/err"'
+wait; t0=$SECONDS; BUILD_LANE=small bash tools/build.sh -- env BUILD_LANE=game bash tools/build.sh -- true 2>/dev/null; rc=$?
+check "a build inside one of the other lane does not wait ($(( SECONDS - t0 ))s)" '[ $rc = 0 ] && [ $(( SECONDS - t0 )) -le 20 ]' ) 2>/dev/null &
+wait
+
+if [ -e "$T/fails" ]; then echo "RESULT: FAILED ($(wc -l < "$T/fails"))"; else echo "RESULT: ok"; fi
+rm -rf "$T"

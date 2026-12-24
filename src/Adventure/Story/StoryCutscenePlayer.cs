@@ -220,6 +220,7 @@ public sealed partial class StoryCutscenePlayer : Node3D, IOriginContainer, IOri
     private void Take()
     {
         UiFocus.Set(this, true);
+        StoryDialogue.Instance?.EndCaptions();   // a line said on the way (#2662) ends here
         _screen.Open(framed: XR.XrSession.Active);
         _released = false;
         _held = 0;

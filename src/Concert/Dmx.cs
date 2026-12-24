@@ -54,6 +54,26 @@ public sealed record FixtureType(string Name, FixtureKind Kind, Attr[] Channels,
         _ => 1,
     };
 
+    /// <summary>
+    /// The motors' way (degrees) to a beam <paramref name="tilt"/> off the yoke's axis and turned <paramref name="pan"/> round it, from <paramref name="was"/>:
+    /// a yoke reaches it two ways (half a turn round and tipped the other way is the same beam) and more with whole turns, and the nearest one
+    /// within its range is taken, so what is followed through the back of the yoke is not lost to a whole turn round.
+    /// </summary>
+    public (float Pan, float Tilt) Turn(float pan, float tilt, (float Pan, float Tilt) was)
+    {
+        tilt = Math.Min(tilt, TiltRange / 2f);
+        var a = (Pan: Within(pan, was.Pan), Tilt: tilt);
+        var b = (Pan: Within(pan + 180f, was.Pan), Tilt: -tilt);
+        return Off(a) <= Off(b) ? a : b;
+
+        float Off((float Pan, float Tilt) to) => MathF.Abs(to.Pan - was.Pan) + MathF.Abs(to.Tilt - was.Tilt);
+        float Within(float p, float near)
+        {
+            p += 360f * MathF.Round((near - p) / 360f);
+            return MathF.Abs(p) > PanRange / 2f ? p - 360f * MathF.Sign(p) : p;
+        }
+    }
+
     /// <summary>The offset of an attribute in the layout, or -1 (the first, for <see cref="Attr.Cell"/>).</summary>
     public int Offset(Attr a) => Array.IndexOf(Channels, a);
 
