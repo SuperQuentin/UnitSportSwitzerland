@@ -69,13 +69,21 @@ public partial class StoryCheck
             case "who":
                 var me = Me!;
                 var eye = GetViewport().GetCamera3D()!;
-                GD.Print($"{Log} me {me.Global} yaw {Mathf.RadToDeg(-me.LookYaw):F0}, body turned {Mathf.RadToDeg(-me.GlobalRotation.Y):F0}; camera {eye.Name} {eye.GlobalPosition - me.GlobalPosition} looking {-eye.GlobalBasis.Z}; film {film.Scene} {film.Now} {film.At:F1}");
+                GD.Print($"{Log} me {me.Global} yaw {Mathf.RadToDeg(-me.LookYaw):F0}, body turned {Mathf.RadToDeg(-me.GlobalRotation.Y):F0}; camera {eye.Name} {eye.GlobalPosition - me.GlobalPosition} looking {-eye.GlobalBasis.Z}; film {film.Scene} {film.Now} {film.At:F1}, its stage {film.StageOver:F2} over the ground");
                 foreach (var cast in StoryCast.All)
                     if ((film.On(cast.Id) ?? StoryActors.Instance?.Undirected(cast.Id)) is { } node)
-                        GD.Print($"{Log} {cast.Id} {node.GlobalPosition - me.GlobalPosition} from me, {node.GlobalPosition - eye.GlobalPosition} from the camera, seen {node.IsVisibleInTree()}");
+                        GD.Print($"{Log} {cast.Id} {node.GlobalPosition - me.GlobalPosition} from me, {node.GlobalPosition - eye.GlobalPosition} from the camera, seen {node.IsVisibleInTree()}, {Under(node.GlobalPosition)}");
                 break;
             default: throw new FormatException("no such order");
         }
+    }
+
+    /// <summary>How far a point is over the ground the story asks, and over what a ray down from two metres above it meets.</summary>
+    private string Under(Vector3 p)
+    {
+        var hit = GetViewport().World3D.DirectSpaceState.IntersectRay(PhysicsRayQueryParameters3D.Create(p + Vector3.Up * 2, p + Vector3.Down * 20));
+        string solid = hit.Count == 0 ? "nothing solid" : $"{p.Y - hit["position"].AsVector3().Y:F2} over {(hit["collider"].AsGodotObject() as Node)?.Name}";
+        return $"{(StoryActors.Instance?.Ground(p) is { } y ? p.Y - y : float.NaN):F2} over the ground, {solid}";
     }
 
     /// <summary>A mission's step, as if everything before it had been played.</summary>

@@ -111,6 +111,7 @@ public partial class StoryCheck : ChatProbe
         Expect(await Until(() => Has("story-test-1/edith"), 5), $"Edith waits at the start for this player ({Keys})");
         Expect(await Until(() => StoryActors.Instance?.Drawn.Contains("story-test-1/edith") == true && StoryActors.Instance.FigureOf("edith") != null, 5),
             "her figure is drawn, a skinned figure the steps to come can reach");
+        await Settles("edith");
         Expect(!Has("story-test-1/heli"), "the helicopter of Arrival's later steps is not there yet");
         if (Windowed)
         {
@@ -263,6 +264,7 @@ public partial class StoryCheck : ChatProbe
         Expect(await Until(() => Has("story-test-3/sepp") && Story.PhasedFor(Local).Any(a => a.Cast == "sepp" && a.Follows), 5), "Sepp follows the host");
         GlobalPos? sepp = null;   // his place while the talk is on (the attempt over, there is no walker to ask)
         Expect(await Until(() => { if (Story.CastAt(Local, "sepp", missionOnly: true) is { } s) sepp = s; return panel.Leads; }, 15), "Sepp talks at D");
+        await Settles("sepp");
         panel.Skip();
         Expect(panel.Leads, "one press on Skip skips nothing");
         Input.ActionPress(PlayerInput.Jump);
@@ -484,6 +486,24 @@ public partial class StoryCheck : ChatProbe
 
     private static bool Has(string key) => Story.PhasedFor(Local).Any(a => a.Key == key) && Story.Shown.ContainsKey(key);
     private static string Keys => string.Join(", ", Story.Shown.Keys);
+
+    /// <summary>
+    /// Somebody at rest stands on the ground of the moment (#2659): placed before its tile is there, then on a coarse one three
+    /// metres too high, then on the real one. On a steep slope they used to stay in the air.
+    /// </summary>
+    private async Task Settles(string cast)
+    {
+        var actors = StoryActors.Instance!;
+        var real = actors.Ground;
+        float Over() => actors.Undirected(cast) is { } n && real(n.GlobalPosition) is { } y ? n.GlobalPosition.Y - y : float.NaN;
+        actors.Ground = _ => null;
+        actors.Again();
+        Expect(await Until(() => actors.Drawn.Any(k => k.EndsWith("/" + cast, StringComparison.Ordinal)), 5) && actors.Undirected(cast) == null, $"{cast} without ground is not shown");
+        actors.Ground = p => real(p) + 3;
+        Expect(await Until(() => Mathf.Abs(Over() - 3) < 0.1f, 5), $"{cast} stands on the coarse ground ({Over():F2} m)");
+        actors.Ground = real;
+        Expect(await Until(() => Mathf.Abs(Over()) < 0.1f, 5), $"{cast} comes down to the real ground ({Over():F2} m)");
+    }
 
     /// <summary>Puts the body at an area's centre (and <paramref name="east"/> metres east), on the flat ground, and lets the physics settle.</summary>
     private async Task GoTo(AreaTarget at, double east = 0)

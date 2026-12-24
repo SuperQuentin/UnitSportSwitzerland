@@ -40,7 +40,6 @@ public partial class StoryActors : Node3D
 
     private readonly Func<FootPlayer?> _me;
     private readonly Func<WorldOrigin?> _origin;
-    private readonly Func<Vector3, float?> _ground;
     private readonly Dictionary<string, Entry> _entries = new(StringComparer.Ordinal);
     private readonly List<string> _drop = new();
     private readonly HashSet<string> _pinned = new(StringComparer.Ordinal);
@@ -53,7 +52,7 @@ public partial class StoryActors : Node3D
     {
         _me = me;
         _origin = origin;
-        _ground = ground;
+        Ground = ground;
         Name = "StoryActors";
     }
 
@@ -65,6 +64,16 @@ public partial class StoryActors : Node3D
     {
         if (Instance == this) Instance = null;
         if (_story != null && IsInstanceValid(_story)) _story.ActorsChanged -= OnChanged;
+    }
+
+    /// <summary>The ground's height under a world point, null while its tile is not there. Checks put a coarse one in its place.</summary>
+    internal Func<Vector3, float?> Ground { get; set; }
+
+    /// <summary>Checks: every figure built and placed again, as when the player arrives.</summary>
+    internal void Again()
+    {
+        Clear();
+        _dirty = true;
     }
 
     private void OnChanged() => _dirty = true;
@@ -224,7 +233,7 @@ public partial class StoryActors : Node3D
     {
         var w = origin.Frame.ToWorld(a.At);
         grounded = false;
-        if (_ground(w) is { } y) { w.Y = y; grounded = true; }
+        if (Ground(w) is { } y) { w.Y = y; grounded = true; }
         return w - GlobalPosition;
     }
 

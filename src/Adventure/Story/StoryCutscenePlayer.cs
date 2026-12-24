@@ -133,6 +133,8 @@ public sealed partial class StoryCutscenePlayer : Node3D, IOriginContainer, IOri
     public Camera3D? Camera => _camera;
     /// <summary>The middle of the stage.</summary>
     public GlobalPos Stage => _stage;
+    /// <summary>How far the stage is over the ground of the moment under it (checks): 0, or NaN while there is none.</summary>
+    internal float StageOver => _world.Ground(_at) is { } y ? _at.Y - y : float.NaN;
     public CutsceneScreen Screen => _screen;
     /// <summary>The players in it, the host first.</summary>
     public IReadOnlyList<long> Players => _players;
@@ -474,10 +476,12 @@ public sealed partial class StoryCutscenePlayer : Node3D, IOriginContainer, IOri
         if (_world.Origin() is not { } origin) return;
         var frame = origin.Frame;
         var w = frame.ToWorld(_stage);
-        if (!_level && _world.Ground(w) is { } y)
+        // every time, not once: the ground sharpens as finer tiles arrive, and the actors on it follow (StoryActors.Settle), so a
+        // stage kept at its first height left the camera a metre under them
+        if (_world.Ground(w) is { } y)
         {
             w.Y = y;
-            _stage = _stage.WithAlt(frame.AltitudeOf(w));
+            if (!_level || Mathf.Abs(frame.AltitudeOf(w) - _stage.Alt) > 0.005) _stage = _stage.WithAlt(frame.AltitudeOf(w));
             _level = true;
         }
         _at = w;

@@ -203,6 +203,7 @@ public partial class StoryCheck
             }
             Picture($"{id}_{i + 1}");
             film.HeldAt = null;
+            Expect(Mathf.Abs(film.StageOver) < 0.1f, $"{id}: shot {i + 1} is on the ground ({film.StageOver:F2} m)");
             if (scene.Marks.Length > 0) Standing(id, scene, film);
             if (quick) break;
         }
@@ -247,6 +248,8 @@ public partial class StoryCheck
         if (!await Until(() => StoryActors.Instance?.Undirected(cast) != null, 20)) { Fail($"{cast} is not drawn"); return; }
         var node = StoryActors.Instance!.Undirected(cast)!;
         Clear(node.GlobalPosition, $"{mission.Id}/{scene}: {cast}");
+        float Over() => StoryActors.Instance.Ground(node.GlobalPosition) is { } y ? node.GlobalPosition.Y - y : float.NaN;
+        Expect(await Until(() => Mathf.Abs(Over()) < 0.1f, 5), $"{mission.Id}/{scene}: {cast} stands on the ground ({Over():F2} m)");
         var to = node.GlobalPosition - Me!.GlobalPosition;
         Me.LookYaw = Mathf.Atan2(-to.X, -to.Z);
     }
