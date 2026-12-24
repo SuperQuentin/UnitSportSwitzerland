@@ -350,6 +350,10 @@ void real_ground(inout vec3 col, inout vec3 n, vec3 pos, vec2 p, float dist, int
     // a normal turned away from a low sun's side by the relief must still face up from the ground
     n = ground_n;
     col = g * ground_gain;
-    rough = clamp(rough, 0.35, 1.0);
-    spec = mix(mix(0.22, 0.4, max(rock, paved)), 0.5, snow);
+    // Only ice, snow, paving and rock shine. The pictures' own roughness is not to be trusted for that (the pasture's is
+    // 0.26): under a low sun a meadow threw its light back like a wet road
+    float bare = 1.0 - rock;
+    rough = clamp(rough, mix(mix(mix(0.92, 0.72, paved * bare), 0.62, snow * bare), 0.38, ice * bare), 1.0);
+    spec = mix(mix(mix(0.04, 0.3, paved), 0.35, snow), 0.5, ice);
+    spec = mix(spec, 0.2, rock);
 }

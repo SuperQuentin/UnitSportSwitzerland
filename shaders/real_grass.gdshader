@@ -76,8 +76,8 @@ void fragment() {
     }
     // dark between the roots, where light does not reach, pale at the tips
     ALBEDO = tint * mix(mix(0.8, 1.35, along), 1.0, max(petal, merged));
-    ROUGHNESS = 0.75;
-    SPECULAR = 0.25;
+    ROUGHNESS = 0.92;
+    SPECULAR = 0.05;   // as the ground's: a low sun drew a wet streak over the meadow
     AO = mix(mix(0.7, 1.0, along), 1.0, merged);
     AO_LIGHT_AFFECT = 0.3;
     BACKLIGHT = tint * vec3(0.55, 0.6, 0.25) * along * (1.0 - merged);
