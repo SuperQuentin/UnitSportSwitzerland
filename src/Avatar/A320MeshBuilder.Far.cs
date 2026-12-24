@@ -26,13 +26,18 @@ public static partial class A320MeshBuilder
             for (int k = 0; k < rows; k++) (r[k], r[rows + k]) = (Po(stations[i], H[k], 1), Po(stations[i], H[rows - k], -1));
         }
         m.Loft(rings, colours, White);
-        // the windscreen: a dark patch over the nose
+        // the windscreen: a dark patch over the nose, bent where the hull's stations and rows bend, so that it stays off the skin
         foreach (int sg in new[] { 1, -1 })
-            m.Loft(new[]
+        {
+            Vector3 Off(float z, float h, float off)
             {
-                new[] { Po(15.3f, 0.42f, sg) * 1.004f, Po(15.3f, 0.72f, sg) * 1.004f, Po(15.3f, 0.6f, sg) * 0.99f },
-                new[] { Po(17.1f, 0.35f, sg) * 1.006f, Po(17.1f, 0.8f, sg) * 1.006f, Po(17.1f, 0.6f, sg) * 0.99f },
-            }, Rep(Dark, 3), Dark);
+                var (a, _, b) = Section(z);
+                var n = new Vector3(sg * Mathf.Sqrt(Mathf.Max(0f, 1f - h * h)) / a, h / b, 0f);
+                return Po(z, h, sg) + n.Normalized() * off;
+            }
+            Vector3[] Glass(float z, float low, float high) => new[] { Off(z, low, 0.03f), Off(z, H[8], 0.03f), Off(z, high, 0.03f), Off(z, 0.55f, -0.1f) };
+            m.Loft(new[] { Glass(15.3f, 0.42f, 0.72f), Glass(16.2f, 0.385f, 0.74f), Glass(17.1f, 0.35f, H[9]) }, Rep(Dark, 4), Dark);
+        }
 
         var edges = new[] { WingTop, WingTop, WingTop, WingTop, Edge, WingUnder, WingUnder, WingUnder, WingUnder };
         var stab = new[] { WingTop, WingTop, Edge, WingUnder, WingUnder };
