@@ -170,7 +170,7 @@ public static partial class HumanMeshBuilder
                     var grip = hand * new Vector3(HandGrip.Case.Centre.X, HandGrip.Case.Centre.Y, HandGrip.Case.Centre.Z);
                     Vector3 body = default, bar = default;
                     int nBody = 0, nBar = 0, loose = 0;
-                    float low = float.MaxValue, inside = 0f;
+                    float low = float.MaxValue, bottom = float.MaxValue, inside = 0f;
                     for (int v = from; v < rest.Length; v++)
                     {
                         // in the rig's space (the mesh faces -Z, the rig +Z)
@@ -182,6 +182,7 @@ public static partial class HumanMeshBuilder
                         if (bi[v * 4] == 0) loose++;
                         bool one = bw[v * 4] > 0.999f;
                         if (one && bi[v * 4] == (carried ? skin.Body.BagAt : BoneTrunk + skin.Body.BagStation)) { body += p; nBody++; }
+                        if (carried && one && bi[v * 4] == skin.Body.BagAt) bottom = Mathf.Min(bottom, p.Y);
                         if (carried && one && bi[v * 4] == BoneArmL + 3) { bar += p; nBar++; }
                         inside = Mathf.Max(inside, InTrunk(torso, p));
                     }
@@ -192,7 +193,7 @@ public static partial class HumanMeshBuilder
                     else if (loose > 0) bad = $"{loose} vertices on no bone: left behind by the stride";
                     else if (IsPack(kind) && body.Z > torso.At(3f).Z - 0.08f) bad = $"the pack's middle {body.Z - torso.At(3f).Z:F3} m ahead of the chest, not behind it";
                     else if (carried && (nBar == 0 || bar.DistanceTo(grip) > 0.005f)) bad = $"the handle {bar.DistanceTo(grip) * 1000f:F0} mm from the fist's grip";
-                    else if (carried && body.Y > grip.Y - 0.12f) bad = "the bag does not hang below the hand";
+                    else if (carried && bottom > grip.Y - 0.25f) bad = "the bag does not hang below the hand";
                     else if (carried && frames[skin.Body.BagAt].Basis.Y.AngleTo(Vector3.Up) > Mathf.DegToRad(15f)) bad = "the bag is not upright";
                     else if (low < 0f) bad = $"{-low:F3} m under the ground";
                     else if (inside > 0.006f) bad = $"{inside * 1000f:F0} mm inside the trunk";

@@ -141,9 +141,9 @@ public static partial class HumanMeshBuilder
         if (bag.Kind == StreetBag.HikingPack)
         {
             // the hip belt and its buckle
-            t.Band(s, 1.72f, 1.88f, dark, 0.014f);
+            t.Band(s, 1.72f, 1.88f, dark, 0.025f);
             using var belt = OnTrunk(s, fit, body, 1.8f);
-            s.Box(t.Front(1.8f, 0.022f), new Vector3(0.06f, 0.038f, 0.016f), Shade(col, 0.35f));
+            s.Box(t.Front(1.8f, 0.033f), new Vector3(0.06f, 0.038f, 0.016f), Shade(col, 0.35f));
         }
 
         using var rigid = OnTrunk(s, fit, body, sMid);
@@ -152,7 +152,7 @@ public static partial class HumanMeshBuilder
             case StreetBag.Daypack:
                 Soft(s, f, new Vector3(0f, 0f, d * 0.5f), new Vector3(w, h, d), col, 0.82f, 0.055f);
                 Part(s, f, new Vector3(0f, -h * 0.20f, d + 0.006f), new Vector3(w * 0.64f, h * 0.38f, 0.026f), accent);
-                Part(s, f, new Vector3(0f, -h * 0.02f, d + 0.020f), new Vector3(w * 0.5f, 0.012f, 0.006f), Shade(col, 0.35f));   // the zip
+                Part(s, f, new Vector3(0f, -h * 0.07f, d + 0.025f), new Vector3(w * 0.5f, 0.012f, 0.020f), Shade(col, 0.35f));   // the zip
                 Arch(s, f, new Vector3(0f, h * 0.5f - 0.01f, d * 0.4f), 0.045f, 0.04f, dark);
                 break;
             case StreetBag.RollTop:
@@ -161,11 +161,11 @@ public static partial class HumanMeshBuilder
                 Rod(s, f * new Vector3(-w * 0.53f, h * 0.5f - 0.025f, d * 0.5f), f * new Vector3(w * 0.53f, h * 0.5f - 0.025f, d * 0.5f), 0.036f, 0.036f, accent, 7);
                 Part(s, f, new Vector3(0f, h * 0.22f, d + 0.006f), new Vector3(0.036f, h * 0.45f, 0.012f), dark);
                 Part(s, f, new Vector3(0f, h * 0.02f, d + 0.016f), new Vector3(0.052f, 0.04f, 0.014f), new Color("c8ccd0"));
-                Part(s, f, new Vector3(0f, -h * 0.27f, d + 0.004f), new Vector3(w * 0.6f, 0.01f, 0.006f), dark);
+                Part(s, f, new Vector3(0f, -h * 0.27f, d + 0.004f), new Vector3(w * 0.6f, 0.01f, 0.018f), dark);
                 break;
             case StreetBag.HikingPack:
                 Soft(s, f, new Vector3(0f, -0.02f, d * 0.5f), new Vector3(w, h - 0.06f, d), col, 0.85f, 0.05f);
-                Soft(s, f, new Vector3(0f, h * 0.5f - 0.04f, d * 0.55f), new Vector3(w * 0.96f, 0.10f, d * 1.08f), accent, 0.75f, 0.035f);   // the lid
+                Soft(s, f, new Vector3(0f, h * 0.5f - 0.04f, d * 0.55f), new Vector3(w * 0.96f, 0.10f, d * 0.92f), accent, 0.75f, 0.035f);   // the lid
                 Soft(s, f, new Vector3(0f, -h * 0.17f, d + 0.015f), new Vector3(w * 0.68f, h * 0.34f, 0.06f), accent, 0.9f, 0.02f);
                 foreach (float x in stackalloc[] { -0.07f, 0.07f })
                     Part(s, f, new Vector3(x, h * 0.19f, d + 0.006f), new Vector3(0.022f, h * 0.32f, 0.012f), dark);
@@ -174,18 +174,16 @@ public static partial class HumanMeshBuilder
                 var matColour = new Color(bag.Extra == 0 ? "3f6a78" : "5c6650");
                 Rod(s, f * (mat + Vector3.Left * 0.19f), f * (mat + Vector3.Right * 0.19f), 0.058f, 0.058f, matColour, 7);
                 foreach (float x in stackalloc[] { -0.10f, 0.10f })
-                    Rod(s, f * (mat + Vector3.Right * (x - 0.012f)), f * (mat + Vector3.Right * (x + 0.012f)), 0.064f, 0.064f, dark, 7);
+                    Rod(s, f * (mat + Vector3.Right * (x - 0.012f)), f * (mat + Vector3.Right * (x + 0.012f)), 0.072f, 0.072f, dark, 7);
                 break;
             default:   // the school satchel: boxy and stiff, its flap over the front, two buckles, the reflective strip
                 Soft(s, f, new Vector3(0f, 0f, d * 0.5f), new Vector3(w, h, d), col, 1f, 0.018f);
-                Soft(s, f, new Vector3(0f, h * 0.17f, d + 0.012f), new Vector3(w * 1.02f, h * 0.70f, 0.03f), accent, 1f, 0.01f);
-                Part(s, f, new Vector3(0f, h * 0.52f, d * 0.55f), new Vector3(w * 1.02f, 0.02f, d * 0.95f), accent);
-                Part(s, f, new Vector3(0f, -h * 0.08f, d + 0.030f), new Vector3(w * 0.9f, 0.032f, 0.008f), new Color("e8ecd0"));
+                // the flap, over the top and down the front: one piece, inset from the sides
+                float back = d * 0.22f, front = d + 0.027f, hem = -h * 0.18f, crown = h * 0.5f + 0.016f;
+                Soft(s, f, new Vector3(0f, (hem + crown) * 0.5f, (back + front) * 0.5f), new Vector3(w * 0.9f, crown - hem, front - back), accent, 1f, 0.01f);
+                Part(s, f, new Vector3(0f, -h * 0.05f, d + 0.034f), new Vector3(w * 0.76f, 0.032f, 0.022f), new Color("e8ecd0"));
                 foreach (float x in stackalloc[] { -0.085f, 0.085f })
-                {
-                    Part(s, f, new Vector3(x, -h * 0.24f, d + 0.028f), new Vector3(0.036f, 0.07f, 0.012f), dark);
-                    Part(s, f, new Vector3(x, -h * 0.29f, d + 0.038f), new Vector3(0.05f, 0.035f, 0.012f), new Color("d8dce0"));
-                }
+                    Part(s, f, new Vector3(x, hem - 0.008f, d + 0.030f), new Vector3(0.048f, 0.05f, 0.03f), new Color("d8dce0"));
                 Arch(s, f, new Vector3(0f, h * 0.53f, d * 0.3f), 0.045f, 0.035f, dark);
                 break;
         }
@@ -206,12 +204,12 @@ public static partial class HumanMeshBuilder
         if (bag.Kind == StreetBag.BeltBag)
         {
             const float at = 1.82f;
-            t.Band(s, at - 0.07f, at + 0.07f, dark, 0.014f);
+            t.Band(s, at - 0.07f, at + 0.07f, dark, 0.025f);
             using var on = OnTrunk(s, fit, body, at);
             var front = t.Surface(at, Mathf.Pi * 0.56f, 0.018f);
             var f = new Transform3D(new Basis(Vector3.Up, -0.15f), front);
             Soft(s, f, new Vector3(0f, -0.01f, 0.033f), new Vector3(0.21f, 0.115f, 0.068f), col, 0.8f, 0.028f);
-            Part(s, f, new Vector3(0f, 0.012f, 0.068f), new Vector3(0.15f, 0.012f, 0.008f), accent);
+            Part(s, f, new Vector3(0f, 0.012f, 0.070f), new Vector3(0.15f, 0.012f, 0.018f), accent);
             return;
         }
 
@@ -234,7 +232,7 @@ public static partial class HumanMeshBuilder
             Strap(s, p, n, 0.022f, dark);
             using var on = OnTrunk(s, fit, body, 2.1f);
             Soft(s, f, Vector3.Zero, new Vector3(w, h, d), col, 0.86f, 0.028f);
-            Part(s, f, new Vector3(0f, h * 0.36f, d * 0.5f + 0.002f), new Vector3(w * 0.84f, 0.026f, 0.006f), accent);
+            Part(s, f, new Vector3(0f, h * 0.36f, d * 0.5f + 0.004f), new Vector3(w * 0.84f, 0.026f, 0.016f), accent);
             Part(s, f, new Vector3(0f, h * 0.20f, d * 0.5f + 0.006f), new Vector3(0.03f, 0.03f, 0.01f), metal);
             return;
         }
@@ -289,7 +287,7 @@ public static partial class HumanMeshBuilder
         else
         {
             Soft(s, frame, new Vector3(0f, bh * 0.22f, bd * 0.5f + 0.006f), new Vector3(bw * 0.98f, bh * 0.56f, 0.018f), accent, 1f, 0.006f);
-            Part(s, frame, new Vector3(0f, -bh * 0.02f, bd * 0.5f + 0.018f), new Vector3(0.03f, 0.022f, 0.01f), metal);
+            Part(s, frame, new Vector3(0f, -bh * 0.02f, bd * 0.5f + 0.019f), new Vector3(0.03f, 0.022f, 0.016f), metal);
         }
     }
 
@@ -328,27 +326,32 @@ public static partial class HumanMeshBuilder
         {
             case StreetBag.Handbag:
                 Soft(s, f, new Vector3(0f, yMid, 0f), new Vector3(w, h, d), col, 0.72f, 0.03f);
-                Part(s, f, new Vector3(0f, yTop - 0.004f, 0f), new Vector3(w * 0.70f, 0.012f, d * 0.55f), accent);
+                Part(s, f, new Vector3(0f, yTop + 0.002f, 0f), new Vector3(w * 0.70f, 0.020f, d * 0.55f), accent);
                 foreach (float side in stackalloc[] { -1f, 1f })
                 {
-                    Part(s, f, new Vector3(0f, yTop - h * 0.24f, side * (d * 0.45f)), new Vector3(w * 0.74f, h * 0.36f, 0.012f), accent);   // the flap
-                    Part(s, f, new Vector3(0f, yTop - h * 0.42f, side * (d * 0.45f + 0.009f)), new Vector3(0.034f, 0.028f, 0.008f), new Color("d8b858"));   // the clasp
+                    Part(s, f, new Vector3(0f, yTop - h * 0.24f, side * (d * 0.5f + 0.002f)), new Vector3(w * 0.74f, h * 0.36f, 0.016f), accent);   // the flap
+                    Part(s, f, new Vector3(0f, yTop - h * 0.42f, side * (d * 0.5f + 0.014f)), new Vector3(0.034f, 0.028f, 0.016f), new Color("d8b858"));   // the clasp
                 }
                 break;
             case StreetBag.PaperBag:
                 Soft(s, f, new Vector3(0f, yMid, 0f), new Vector3(w, h, d), col, 1.02f, 0.006f);
-                Part(s, f, new Vector3(0f, yTop + 0.001f, 0f), new Vector3(w * 0.92f, 0.006f, d * 0.86f), Shade(col, 0.5f));   // the open mouth
-                Part(s, f, new Vector3(0f, yTop - 0.022f, 0f), new Vector3(w + 0.006f, 0.022f, d + 0.006f), Shade(col, 0.88f));   // the folded rim
+                Part(s, f, new Vector3(0f, yTop + 0.002f, 0f), new Vector3(w * 0.88f, 0.020f, d * 0.74f), Shade(col, 0.5f));   // the open mouth
                 if (bag.Extra == 1)
                 {
                     // a baguette leaning out at the front
                     var a = f * new Vector3(0.03f, yTop - 0.12f, 0.01f);
                     var b = f * new Vector3(0.14f, yTop + 0.17f, 0.012f);
                     var crust = new Color("c8883c");
-                    Rod(s, a, b, 0.028f, 0.028f, crust);
-                    Rod(s, b, b + (b - a).Normalized() * 0.035f, 0.028f, 0.008f, crust);
+                    // end to end, so the scores never lie over the crust
+                    float from = 0f;
                     foreach (float u in stackalloc[] { 0.62f, 0.78f, 0.94f })
-                        Rod(s, a.Lerp(b, u), a.Lerp(b, u + 0.04f), 0.030f, 0.030f, new Color("e8bc74"));
+                    {
+                        Rod(s, a.Lerp(b, from), a.Lerp(b, u), 0.028f, 0.028f, crust);
+                        from = u + 0.04f;
+                        Rod(s, a.Lerp(b, u), a.Lerp(b, from), 0.030f, 0.030f, new Color("e8bc74"));
+                    }
+                    Rod(s, a.Lerp(b, from), b, 0.028f, 0.028f, crust);
+                    Rod(s, b, b + (b - a).Normalized() * 0.035f, 0.028f, 0.008f, crust);
                 }
                 else if (bag.Extra == 2)
                 {
@@ -363,7 +366,7 @@ public static partial class HumanMeshBuilder
             default:   // the cotton tote, a block of colour on both faces
                 Soft(s, f, new Vector3(0f, yMid, 0f), new Vector3(w, h, d), col, 0.9f, 0.02f);
                 foreach (float side in stackalloc[] { -1f, 1f })
-                    Part(s, f, new Vector3(0f, yMid - h * 0.04f, side * (d * 0.5f + 0.002f)), new Vector3(bag.Extra == 0 ? w * 0.9f : w * 0.48f, bag.Extra == 0 ? 0.05f : h * 0.34f, 0.006f), accent);
+                    Part(s, f, new Vector3(0f, yMid - h * 0.04f, side * (d * 0.5f + 0.004f)), new Vector3(bag.Extra == 0 ? w * 0.9f : w * 0.48f, bag.Extra == 0 ? 0.05f : h * 0.34f, 0.016f), accent);
                 break;
         }
     }
