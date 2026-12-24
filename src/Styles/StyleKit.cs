@@ -458,11 +458,11 @@ public static partial class StyleKit
     }
 
     /// <summary><c>/style reload [folder]</c>: the live materials' shaders, read again from disk (<see cref="LookLab"/>).</summary>
-    internal static string ReloadShaders(string? root)
+    internal static string ReloadShaders(string? root, string? only)
     {
         var paths = new List<string>();
         foreach (var role in System.Enum.GetValues<MaterialRole>()) paths.Add(Resolve(Applied, role).Path);
-        string said = LookLab.Reload(paths, root);
+        string said = LookLab.Reload(paths, root, only);
         Reconfigure();
         return said;
     }
