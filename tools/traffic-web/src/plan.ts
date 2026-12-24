@@ -2,7 +2,7 @@
 // (region.ts) turned once into canvas paths (bands, caps, areas, kerbs, paint), and the lit lanes and junction paths coloured
 // by their signal group's aspect (signals.ts). Plan metres; the canvas transform flips north up (paths are built with -y).
 
-import type { Pts, Region } from "./region.ts";
+import type { Approach, Pts, Region } from "./region.ts";
 import { aspectColour, stateAt } from "./signals.ts";
 
 export interface Layer { fill?: string; stroke?: string; width?: number; dash?: number[]; path: Path2D }
@@ -73,6 +73,23 @@ export function buildLayers(r: Region): Layer[] {
   return layers;
 }
 
+/**
+ * #2756: where each lane of an approach lies before its stop line: from the line 8 to 25 m back, in plan metres. The heading points
+ * out of the junction, so an arriving driver's right is to the left of it; `stop` is the middle of the car lanes (the outermost two),
+ * not of the bike lanes beside them. check.ts holds them against the lanes the cars drive.
+ */
+export function approachBars(a: Approach): { from: [number, number]; to: [number, number] }[] {
+  const bx = Math.cos(a.heading), by = Math.sin(a.heading);   // back from the line, out along the arm
+  const rx = -by, ry = bx;                                    // the arriving driver's right
+  const cars = a.lanes.filter(l => l.kind === "car"), centre = (cars.length ? cars : a.lanes).map(l => l.offset);
+  const mid = (Math.min(...centre) + Math.max(...centre)) / 2;
+  return a.lanes.map(l => {
+    const o = l.offset - mid, len = Math.max(8, Math.min(25, l.fullFrom || 25));
+    const x = a.stop[0] + rx * o, y = a.stop[1] + ry * o;
+    return { from: [x, y], to: [x + bx * len, y + by * len] };
+  });
+}
+
 /** The lit pieces: junction paths, approach lanes 25 m back from their stop lines, the walkers' crossings, each on its group. */
 export function buildLit(r: Region): Lit[] {
   const lit: Lit[] = [];
@@ -88,18 +105,14 @@ export function buildLit(r: Region): Lit[] {
   }
   for (const a of r.approaches) {
     if (a.signal < 0 || a.lanes.length === 0) continue;
-    const back = { x: Math.cos(a.heading), y: Math.sin(a.heading) };      // out of the junction, along the arm
-    const right = { x: back.y, y: -back.x };                              // the arriving driver's right
-    const mean = a.lanes.reduce((s, l) => s + l.offset, 0) / a.lanes.length;
-    for (const lane of a.lanes) {
+    const bars = approachBars(a);
+    a.lanes.forEach((lane, i) => {
       const g = lane.groups.through ?? lane.groups.left ?? lane.groups.right ?? -1;
-      if (g < 0) continue;
-      const o = lane.offset - mean, len = Math.max(8, Math.min(25, lane.fullFrom || 25));
-      const x0 = a.stop[0] + right.x * o, y0 = a.stop[1] + right.y * o;
-      const p = add(a.signal, g, lane.kind === "car" ? 1.6 : 0.8);
-      p.moveTo(x0, -y0);
-      p.lineTo(x0 + back.x * len, -(y0 + back.y * len));
-    }
+      if (g < 0) return;
+      const { from, to } = bars[i], p = add(a.signal, g, lane.kind === "car" ? 1.6 : 0.8);
+      p.moveTo(from[0], -from[1]);
+      p.lineTo(to[0], -to[1]);
+    });
   }
   r.signals.forEach((s, k) => s.conflictLines.forEach(l => {
     if (l.mover === "walker" && l.group >= 0) poly(add(k, l.group, 0.5, [0.6, 0.6]), l.points);
