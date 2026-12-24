@@ -116,7 +116,7 @@ public partial class MapCheck : Node
                 landing => _landed = landing)),
             () => Map?.Canvas.Landing != null, 5, "the landing map opens with a marker"),
         // someone new on a map with the story's first place (#2659) starts there; everyone else where it was asked for, Riddes
-        (() => GD.Print($"[mapcheck] the story's start {(Map!.StoryStart is { } s ? $"{s.E:F0}/{s.N:F0}" : "is not on this map")}, first suggestion {Map.FirstSuggestion}"),
+        (() => GD.Print($"[mapcheck] the story's start {(Map!.StoryStart is { } s ? $"at {s}" : "is not on this map")}, first suggestion {Map.FirstSuggestion}"),
             () => Math.Abs(Map!.Canvas.Landing!.Value.E - (Map.StoryStart?.E ?? SpawnPoint.DefaultLv95E)) < 1, 1,
             "the marker is on the story's start, or where it was asked for"),
         (LandingPicture, () => Map!.StoryStart == null ? Map.FirstSuggestion == "Riddes" : Map.FirstSuggestion.StartsWith("Betten Talstation", StringComparison.Ordinal), 1,
