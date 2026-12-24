@@ -242,7 +242,9 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
 
     /// <summary>The braking a driver counts on to stop for a body in its lane (m/s²): its look ahead covers that stopping distance.</summary>
     private const float BodyBrake = 6f;
-    private const float CarNear = 70f, CarSpawnMin = 180f, CarSpawnMax = 750f, CarDespawn = 950f;
+    // #2717: cars live to just past the drawn range, not to 950 m (60 % of that disc held cars nobody saw)
+    private const float CarNear = TrafficRings.CarNear, CarSpawnMin = TrafficRings.CarSpawnMin, CarSpawnMax = TrafficRings.CarSpawnMax,
+        CarDespawn = TrafficRings.CarLive;
     private const float TrainSpawnMin = 700f, TrainSpawnMax = 2500f, TrainDespawn = 3200f;
     /// <summary>
     /// A car is drawn to here (#221): past it, 4 m of car is a few pixels, and cars live out to
@@ -633,13 +635,14 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
 
         var s = GameSettings.Current;
         float night = DayNight.Instance?.Night ?? 0f;
-        int wantCars = RulesOnly ? 0 : CarBudget?.Invoke() ?? Mathf.RoundToInt(s.TrafficCars * Mathf.Lerp(1f, 0.45f, night));
+        RefreshPieces();   // #2717: where the cars spawn, and how much road the view has
+        int wantCars = RulesOnly ? 0 : CarBudget?.Invoke() ?? Mathf.RoundToInt(s.TrafficCars * Mathf.Lerp(1f, 0.45f, night) * PlaceFactor);
         int wantTrains = RulesOnly ? 0 : TrainTarget ?? (s.Trains ? 3 : 0);
 
         if (_refill)
         {
             _refill = false;
-            for (int i = 0; i < wantCars && _cars.Count < wantCars; i++) SpawnCar(SpawnFocus(focus), CarNear, Obstacles?.Invoke());
+            for (int i = 0; i < wantCars && _cars.Count < wantCars; i++) SpawnCarOnPiece(focus, true, Obstacles?.Invoke());
         }
         _spawnTimer -= dt;
         if (_spawnTimer <= 0)
@@ -647,7 +650,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
             _spawnTimer = 0.25;
             // first fill anywhere out of arm's reach; after that only out of sight range
             bool filling = _cars.Count < wantCars / 2;
-            if (!GeneratorsOnly && _cars.Count < wantCars) SpawnCar(SpawnFocus(focus), filling ? CarNear : CarSpawnMin, Obstacles?.Invoke());
+            if (!GeneratorsOnly && _cars.Count < wantCars) SpawnCarOnPiece(focus, filling, Obstacles?.Invoke());
             if (_trains.Count < wantTrains) SpawnTrain(SpawnFocus(focus));
         }
 
@@ -803,6 +806,22 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
     private void SpawnCar(Vector3 focus, float minDist, IEnumerable<(Vector3 Pos, Vector3 Vel)>? obstacles, float maxDist = CarSpawnMax)
     {
         if (_roads!.RandomSpot(_rng, focus, minDist, maxDist, CarWeight) is not var (edge, arc)) return;
+        PlaceCar(edge, arc, obstacles);
+    }
+
+    /// <summary>
+    /// A car on a piece of road drawn by its weighted length within the drawn range (#2717: a lane picked at random, then a spot,
+    /// put most cars out where nobody saw them and as many on a 20 m stub as on a 500 m avenue); the old draw round one focus
+    /// while no piece is cut yet.
+    /// </summary>
+    private void SpawnCarOnPiece(Vector3 focus, bool filling, IEnumerable<(Vector3 Pos, Vector3 Vel)>? obstacles)
+    {
+        if (PieceSpot(filling) is var (edge, arc)) PlaceCar(edge, arc, obstacles);
+        else SpawnCar(SpawnFocus(focus), filling ? CarNear : CarSpawnMin, obstacles);
+    }
+
+    private void PlaceCar(LaneEdge edge, float arc, IEnumerable<(Vector3 Pos, Vector3 Vel)>? obstacles)
+    {
         // never out of thin air beside a player: a car filled in 5 m in front of a racer is a crash. 60 m
         // and the 4 s a fast one covers: at 150 km/h 60 m is 1.4 s, less than a racer needs to see it and stop (#159)
         var (spot, _) = edge.Sample(arc);

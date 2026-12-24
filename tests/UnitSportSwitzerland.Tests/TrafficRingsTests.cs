@@ -58,8 +58,8 @@ public class TrafficRingsTests
     public void A_vehicle_is_culled_only_past_every_focus()
     {
         var foci = new[] { Vector2.Zero, new Vector2(2000, 0) };
-        Assert.False(TrafficRings.Outside(new Vector2(700, 0), foci, R));
-        Assert.False(TrafficRings.Outside(new Vector2(1400, 0), foci, R));
+        Assert.False(TrafficRings.Outside(new Vector2(R - 50, 0), foci, R));
+        Assert.False(TrafficRings.Outside(new Vector2(2000 - R + 50, 0), foci, R));
         Assert.True(TrafficRings.Outside(new Vector2(1000, 0), foci, R));
         Assert.True(TrafficRings.Outside(new Vector2(0, 900), foci, R));
     }
@@ -75,5 +75,26 @@ public class TrafficRingsTests
         Assert.InRange(picks[1], 4600, 5400);
         Assert.Equal(0, picks[3]);
         Assert.Equal(-1, TrafficRings.PickFocus(rng, [0f, 0f]));
+    }
+
+    [Fact]
+    public void The_cars_follow_the_road_in_reach_within_their_bounds()
+    {
+        // a disc of the reference road keeps the setting; twice it, twice the cars; a city is capped, a mountain road floored
+        Assert.Equal(1f, TrafficRings.PlaceShare(TrafficRings.PlaceRefKm, 1f), 3);
+        Assert.Equal(2f, TrafficRings.PlaceShare(2 * TrafficRings.PlaceRefKm, 1f), 3);
+        Assert.Equal(TrafficRings.PlaceMax, TrafficRings.PlaceShare(100f, 1f));
+        Assert.Equal(TrafficRings.PlaceMin, TrafficRings.PlaceShare(0.5f, 1f));
+        // two players far apart: two discs of road keep twice the setting, which Wanted already counts
+        Assert.Equal(1f, TrafficRings.PlaceShare(2 * TrafficRings.PlaceRefKm, 2f), 3);
+        Assert.Equal(1f, TrafficRings.PlaceShare(5f, 0f));
+    }
+
+    [Fact]
+    public void Cars_live_just_past_the_drawn_range()
+    {
+        Assert.True(TrafficRings.CarNear < TrafficRings.CarSpawnMin && TrafficRings.CarSpawnMin < TrafficRings.CarSpawnMax);
+        Assert.InRange(TrafficRings.CarLive, 600f + 1f, 750f);
+        Assert.True(TrafficRings.CarSpawnMax < TrafficRings.CarLive);
     }
 }

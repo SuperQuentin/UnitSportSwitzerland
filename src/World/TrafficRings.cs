@@ -15,16 +15,33 @@ namespace UnitSport.World;
 /// crowd at one spot does not pile cars on it.</item>
 /// <item><b>Culls</b>: past the live radius of every focus (<see cref="Outside"/>).</item>
 /// </list>
-/// The ranges trim the client's: the cars 600-950 m out are never drawn, so the server spawns cars just past the drawn range
-/// and keeps them to <see cref="CarLive"/> (the plan's section 4, item 3: the drawn density with ~40 % fewer cars).
+/// The car ranges are the client's and the server's alike (#2717): cars are drawn to 600 m, so they live to just past it
+/// (<see cref="CarLive"/>), not to 950 m, where 60 % of the disc held cars nobody saw.
 /// </summary>
 public static class TrafficRings
 {
-    /// <summary>Cars: spawned out of sight between these (m from a focus), kept to <see cref="CarLive"/>.</summary>
-    public const float CarSpawnMin = 620f, CarSpawnMax = 700f, CarLive = 750f;
+    /// <summary>Cars: spawned between these (m from every focus), kept to <see cref="CarLive"/> (#2717: drawn to 600 m).</summary>
+    public const float CarSpawnMin = 180f, CarSpawnMax = 640f, CarLive = 680f;
 
-    /// <summary>A car spawns within arm's reach only while a region fills (as a client's first fill).</summary>
+    /// <summary>A car spawns within arm's reach only while the roads fill (a first fill).</summary>
     public const float CarNear = 70f;
+
+    /// <summary>
+    /// Weighted road (km, each car lane's length times <c>Traffic.CarWeight</c>) a disc that keeps <c>GameSettings.TrafficCars</c>
+    /// cars as set (#2717). A disc of a Geneva street (Servette, Carouge) holds several times it and takes more cars, a mountain
+    /// road a fraction and takes fewer, within <see cref="PlaceMin"/>-<see cref="PlaceMax"/>.
+    /// </summary>
+    public const float PlaceRefKm = 8f;
+
+    /// <summary>The fewest and most cars a disc takes, as a share of the setting (#2717).</summary>
+    public const float PlaceMin = 0.5f, PlaceMax = 3.5f;
+
+    /// <summary>The share of the setting a disc of <paramref name="roadKm"/> weighted road carries, for <paramref name="discs"/> discs.</summary>
+    public static float PlaceShare(float roadKm, float discs)
+    {
+        if (discs <= 0f) return 1f;
+        return Math.Clamp(roadKm / (PlaceRefKm * discs), PlaceMin, PlaceMax);
+    }
 
     /// <summary>Riders, walkers, trams, trains: each kind's drawn range plus a margin (the client's despawn ranges trimmed).</summary>
     public const float RiderLive = 450f, WalkerLive = 280f, TramLive = 1300f, TrainLive = 3200f;

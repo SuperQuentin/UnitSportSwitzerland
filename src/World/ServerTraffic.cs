@@ -179,7 +179,8 @@ public partial class ServerTraffic : Node
         {
             var h = hosts[i];
             var flat = System.Runtime.InteropServices.CollectionsMarshal.AsSpan(h.Flat);
-            h.WantCars = TrafficRings.Wanted(s.TrafficCars, flat, TrafficRings.CarLive);
+            // #2717: as many as the region's roads round its players carry (its sim measures them)
+            h.WantCars = Mathf.RoundToInt(TrafficRings.Wanted(s.TrafficCars, flat, TrafficRings.CarLive) * (h.Sim?.PlaceFactor ?? 1f));
             h.WantRiders = TrafficRings.Wanted(s.TrafficRiders, flat, TrafficRings.RiderLive);
             h.WantTrains = TrafficRings.Wanted(s.Trains ? 3 : 0, flat, TrafficRings.TrainLive);
             want[i] = h.WantCars;
