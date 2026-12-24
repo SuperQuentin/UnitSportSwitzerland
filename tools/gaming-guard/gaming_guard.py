@@ -304,19 +304,11 @@ def worktree_of(path):
     return norm(path)
 
 
-def is_build(name, cmd):
-    """A .NET build, or a part of one: MSBuild and its nodes, the C# compiler, the compiler server."""
-    if name not in ("dotnet.exe", "msbuild.exe"):
-        return name == "vbcscompiler.exe"
-    parts = {re.split(r"[\\/]", a)[-1].lower() for a in cmd[1:]}
-    return (name == "msbuild.exe" or not parts.isdisjoint(("csc.dll", "msbuild.dll", "vbcscompiler.dll"))
-            or cmd[1:2] != [] and cmd[1].lower() in ("build", "publish", "msbuild", "pack", "restore"))
-
-
 def is_batch(name, cmd, kind):
-    """Project work nobody plays or times, so it runs level with the builds: a map tool (RoadGen, TerrainPreprocessor), a
-    script, a Godot import. At normal priority one RoadGen's 16 threads left the builds nothing (a build took 22 min, Dec 24
-    2026). Not a test host (its tests time things), nor any other Godot: a person may play it, or play on that server."""
+    """Project work nobody plays, times or queues for, so it runs behind the rest, level with the test Godots: a map tool
+    (RoadGen, TerrainPreprocessor), a script, a Godot import. Never a build: three at most run at once (tools/build.sh) and
+    two dozen may wait for the one that compiles the game. Put behind too, it got no CPU on a full machine: 30 min for one
+    compile, 23 waiting (Dec 24 2026, #2751). Nor a test host (its tests time things), nor any other Godot: a person may play it."""
     if kind == "godot":
         return "--import" in cmd
     return kind == "tool" and name not in ("testhost.exe", "dotnet.exe")
@@ -345,7 +337,7 @@ class Seen:
         self.suspended = False
         self.nice = None
         self.session = ""
-        self.build = False   # or batch work: behind the person's programs
+        self.batch = False   # runs behind the person's programs and the builds
 
 
 class Guard:
@@ -377,7 +369,7 @@ class Guard:
         if ONLY and not ours or s.game:
             return
         if name == "vbcscompiler.exe":
-            s.kind, s.build = "cache", True
+            s.kind = "cache"
             return
         if not (godot or ours or name in TOOLS) or s.p.pid == self.me:
             return
@@ -401,7 +393,7 @@ class Guard:
             return   # this service, and the editor's MCP server
         elif ours or norm(cwd).startswith(self.roots) or any(r in text for r in self.roots):
             s.kind = "tool"
-        s.build = s.kind in ("tool", "cache") and is_build(name, cmd) or is_batch(name, cmd, s.kind)
+        s.batch = is_batch(name, cmd, s.kind)
 
     def scan(self, dt):
         pids = set(psutil.pids())
@@ -415,7 +407,7 @@ class Guard:
                     self.classify(s)
                     if s.kind in ("godot", "tool"):
                         s.session = session_of(s.p)   # now: the shell in between may be gone later
-                    if s.build:
+                    if s.batch:
                         self.behind(s)
                 except (psutil.Error, OSError):
                     self.seen.setdefault(pid, None)
@@ -424,7 +416,7 @@ class Guard:
             front.front_s += dt
 
     def behind(self, s):
-        """Game or not, a build or batch work runs behind the person's own programs, level with the Godot runs. What it starts inherits it."""
+        """Game or not, batch work runs behind the person's own programs and the builds, level with the Godot runs. What it starts inherits it."""
         if not self.dry and read_override() != "off" and s.p.nice() in (
                 psutil.NORMAL_PRIORITY_CLASS, psutil.ABOVE_NORMAL_PRIORITY_CLASS, psutil.HIGH_PRIORITY_CLASS):
             s.p.nice(psutil.BELOW_NORMAL_PRIORITY_CLASS)
