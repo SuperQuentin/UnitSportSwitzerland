@@ -18,7 +18,7 @@ namespace UnitSport.Phone;
 /// </summary>
 public partial class PhoneScreens : Node
 {
-    public enum Page { Home, Map, Contacts, Camera, Activities, Photos, Photo, Travel, Training }
+    public enum Page { Home, Map, Contacts, Camera, Activities, Photos, Photo, Travel, Training, Pair }
 
     /// <summary>One quick action on the cover: its label and, when it is a call, who and what.</summary>
     public readonly record struct Quick(string Label, string? Detail = null, Color? Tint = null);
@@ -90,7 +90,7 @@ public partial class PhoneScreens : Node
     private readonly List<(Label Label, string Accept, string Back)> _hints = new();
     /// <summary>Extra key lines of a page (the photo pager's), named for the device in hand.</summary>
     private readonly List<(Label Label, Func<string> Text)> _keyLines = new();
-    private bool _vr, _touch;
+    private bool _vr, _touch, _shoulder;
     private float _touchUnits = TouchUnitsDefault;
     private Vector2 _fitWindow;
     // inner
@@ -186,7 +186,7 @@ public partial class PhoneScreens : Node
         var size = new Vector2I(Mathf.RoundToInt(h * PhoneModel.InnerW / PhoneModel.InnerH), h);
         // laid out for a screen 800 units high, drawn at the pixels it covers; in VR for 640, so every
         // target is a quarter bigger at arm's length (#920)
-        float k = h / (_vr ? VrUnits : _touch ? _touchUnits : 800f);
+        float k = h / (_vr ? VrUnits : _touch ? _touchUnits : _shoulder ? ShoulderUnits : 800f);
         if (Inner.Size == size && Mathf.IsEqualApprox(_innerRoot.Scale.Y, k)) return;
         Inner.Size = size;
         _innerRoot.Scale = new Vector2(k, k);
@@ -195,6 +195,8 @@ public partial class PhoneScreens : Node
     }
 
     private const float VrUnits = 640f;
+    /// <summary>Read over the shoulder (#1825) the screen is a third of the picture, so it is laid out for 560 units high: every label 1.4 times bigger on the glass.</summary>
+    private const float ShoulderUnits = 560f;
     /// <summary>Touch lays the inner screen out for this many units high at most; the real number follows the phone's height (8.2 units a millimetre).</summary>
     private const float TouchUnitsDefault = 560f, TouchUnitsPerMm = 8.2f;
     /// <summary>The smallest a touch target is on the glass: 7 mm, 9 mm for the primary ones (<see cref="TouchLayout.MinTargetMm"/>).</summary>
@@ -232,20 +234,31 @@ public partial class PhoneScreens : Node
         Relayout();
     }
 
+    /// <summary>
+    /// The over-the-shoulder layout (#1825): the touch layout's sizes (three-column Home, bigger labels and rows) for a phone seen from behind and
+    /// above, about a third of the picture wide; the hints keep the keyboard's and the pad's words.
+    /// </summary>
+    public void SetShoulder(bool on)
+    {
+        if (on == _shoulder) return;
+        _shoulder = on;
+        Relayout();
+    }
+
     /// <summary>Whether the touch layout is on, for the checks.</summary>
     internal bool Touch => _touch;
 
     private void Relayout()
     {
-        bool compact = _vr || _touch;
+        bool compact = _vr || _touch || _shoulder;
         _homeGrid.Columns = compact ? 3 : 6;
         foreach (var tile in _homeTiles)
         {
-            tile.CustomMinimumSize = _vr ? new Vector2(196, 196) : compact ? new Vector2(180, 120) : new Vector2(152, 152);
+            tile.CustomMinimumSize = _vr ? new Vector2(196, 196) : compact ? new Vector2(180, _shoulder ? 150 : 120) : new Vector2(152, 152);
             tile.AddThemeFontSizeOverride("font_size", compact ? 30 : 24);
         }
-        _homeClock.AddThemeFontSizeOverride("font_size", _vr ? 72 : _touch ? 48 : 120);
-        _grid.Columns = _vr || _touch ? 4 : 6;
+        _homeClock.AddThemeFontSizeOverride("font_size", _vr || _shoulder ? 72 : _touch ? 48 : 120);
+        _grid.Columns = _vr || _touch || _shoulder ? 4 : 6;
         foreach (var (label, accept, back) in _hints) label.Text = HintText(accept, back);
         foreach (var (label, text) in _keyLines) label.Text = text();
         if (_touch) GrowTargets(_innerRoot);
@@ -461,6 +474,7 @@ public partial class PhoneScreens : Node
         _training = Page_(BuildTraining());
         _photos = Page_(BuildPhotos());
         _photo = Page_(BuildPhoto());
+        _pair = Page_(BuildPair());
         (_innerRing, _innerRingBox) = Ring(40f);
         _innerRoot.AddChild(_innerRing);
         _travel = Page_(BuildTravel());
@@ -520,8 +534,27 @@ public partial class PhoneScreens : Node
 
     private Control BuildMap()
     {
-        var col = UiKit.VBox(12);
-        col.AddChild(Title("Map"));
+        var page = UiKit.VBox(12);
+        page.AddChild(Title("Map"));
+        // with the big map over the view (#1826) the glass says so, and what is picked there
+        _mapRemote = UiKit.VBox(14);
+        _mapRemote.SizeFlagsVertical = Control.SizeFlags.ExpandFill;
+        _mapRemote.Visible = false;
+        _mapRemote.AddChild(UiKit.Spacer(expand: true));
+        var big = _mapBig = Big("The map is over your view.", 34);
+        big.HorizontalAlignment = HorizontalAlignment.Center;
+        _mapRemote.AddChild(big);
+        _mapNote = Big("", 26, InkDim);
+        _mapNote.HorizontalAlignment = HorizontalAlignment.Center;
+        _mapNote.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        _mapRemote.AddChild(_mapNote);
+        _mapRemote.AddChild(UiKit.Spacer(expand: true));
+        var remoteHint = Hint("travel", "back");
+        _mapRemote.AddChild(remoteHint);
+        page.AddChild(_mapRemote);
+        var col = _mapList = UiKit.VBox(12);
+        col.SizeFlagsVertical = Control.SizeFlags.ExpandFill;
+        page.AddChild(col);
         _query = new LineEdit { PlaceholderText = "Search (press /)", CustomMinimumSize = new Vector2(0, 64) };
         _query.AddThemeFontSizeOverride("font_size", 30);
         _query.TextChanged += _ => FillResults();
@@ -537,6 +570,19 @@ public partial class PhoneScreens : Node
             chips.AddChild(chip);
         }
         col.AddChild(chips);
+        // the hologram over the phone (#1827): on and off here in VR (where it is the default) and on touch; the place it
+        // picks is travelled to from this row, as the list's rows are
+        var holo = UiKit.HBox(10);
+        _holoToggle = Small("Hologram", new Color(0.10f, 0.42f, 0.52f), () => HologramToggled?.Invoke());
+        _holoToggle.CustomMinimumSize = new Vector2(220, 54);
+        _holoToggle.TooltipText = "The relief map over the phone";
+        holo.AddChild(_holoToggle);
+        _holoTravel = Small("", new Color(0.86f, 0.62f, 0.10f), () => HoloTravelPressed?.Invoke());
+        _holoTravel.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        _holoTravel.ClipText = true;
+        _holoTravel.Visible = false;
+        holo.AddChild(_holoTravel);
+        col.AddChild(holo);
         _mapHint = Big("", 22, InkDim);
         col.AddChild(_mapHint);
         var scroll = new ScrollContainer { SizeFlagsVertical = Control.SizeFlags.ExpandFill, HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
@@ -545,8 +591,64 @@ public partial class PhoneScreens : Node
         scroll.AddChild(_results);
         col.AddChild(scroll);
         col.AddChild(Hint("travel there", "back"));
-        return col;
+        return page;
     }
+
+    private VBoxContainer _mapRemote = null!, _mapList = null!;
+    private Button _holoToggle = null!, _holoTravel = null!;
+    private Label _mapBig = null!;
+    private bool _holoOn;
+
+    /// <summary>The hologram button on the glass was pressed (#1827).</summary>
+    public event Action? HologramToggled;
+    /// <summary>The glass's Travel row for the hologram's pick was pressed.</summary>
+    public event Action? HoloTravelPressed;
+
+    /// <summary>The hologram is up over the phone: the glass's button says so, and the remote note names it.</summary>
+    public bool HoloOn
+    {
+        get => _holoOn;
+        set
+        {
+            if (_holoOn == value) return;
+            _holoOn = value;
+            _holoToggle.Text = value ? "● Hologram" : "Hologram";
+            SetText(_mapBig, value ? "The map is over your phone." : "The map is over your view.");
+            if (!value) SetHoloPick(null);
+        }
+    }
+
+    /// <summary>What the hologram picked, as a Travel row on the glass (null: none).</summary>
+    public void SetHoloPick(string? title)
+    {
+        _holoTravel.Visible = title != null;
+        if (title != null) _holoTravel.Text = "Travel to " + title;
+    }
+
+    /// <summary>The glass's hologram Travel row is shown (checks).</summary>
+    internal bool HoloTravelShown => _holoTravel.Visible;
+    private Label _mapNote = null!;
+    private bool _mapOnView;
+
+    /// <summary>
+    /// The big map is over the view (#1826): the Map page on the glass is a note, not the list. Off in VR and on touch,
+    /// where the glass keeps the list.
+    /// </summary>
+    public bool MapOnView
+    {
+        get => _mapOnView;
+        set
+        {
+            if (_mapOnView == value) return;
+            _mapOnView = value;
+            _mapRemote.Visible = value;
+            _mapList.Visible = !value;
+            if (Shown == Page.Map && !value) FillResults();
+        }
+    }
+
+    /// <summary>What the map over the view has picked, said on the glass; set only when it changes.</summary>
+    public void SetMapNote(string text) => SetText(_mapNote, text);
 
     /// <summary>The Map's place rows, for the checks.</summary>
     internal bool HasPlaces => _places() is { All.Count: > 0 };   // an index with no places.json lists nothing to pick
@@ -555,6 +657,9 @@ public partial class PhoneScreens : Node
 
     /// <summary>Puts the keys in the Map's search box ("/").</summary>
     public void FocusSearch() => _query.GrabFocus();
+
+    /// <summary>What the Map's search box holds, for the checks.</summary>
+    internal string SearchText => _query.Text;
 
     /// <summary>Where the player stands (LV95), for "Near you"; set by the controller.</summary>
     public Func<GlobalPos?>? Here;
@@ -573,7 +678,7 @@ public partial class PhoneScreens : Node
     private static GlobalPos EarthOf(Place p) => GlobalPos.FromLv95(p.E, p.N, 0);
 
     /// <summary>Recents kept between sessions: the places' coordinates, matched back to the index within a metre.</summary>
-    private static void LoadRecents(PlaceSearchUi places)
+    private static void LoadRecents(IReadOnlyList<Place> all)
     {
         if (_recentsLoaded) return;
         _recentsLoaded = true;
@@ -590,7 +695,7 @@ public partial class PhoneScreens : Node
                 // a flat pair (LV95, the flat file and its conversion) or an earth triple (ECEF)
                 GlobalPos? at = a.Count == 2 ? GlobalPos.FromLv95((double)a[0], (double)a[1], 0)
                     : a.Count == 3 ? GlobalPos.FromWire((double)a[0], (double)a[1], (double)a[2]) : null;
-                Place? place = at is { } g ? places.All.FirstOrDefault(p => EarthOf(p).DistanceTo(g) < 1) : null;
+                Place? place = at is { } g ? all.FirstOrDefault(p => EarthOf(p).DistanceTo(g) < 1) : null;
                 if (place != null && !Recents.Contains(place)) Recents.Add(place);
             }
             f.Close();
@@ -628,10 +733,62 @@ public partial class PhoneScreens : Node
     private PlaceKind? _mapKind;
     private readonly List<(Button Chip, PlaceKind? Kind, string Name)> _chips = new();
 
+    /// <summary>One row of the Map's place list: a heading, or a place with its distance from the player (#1826).</summary>
+    internal readonly record struct MapRow(string? Heading, Place? Place = null, string Distance = "");
+
     /// <summary>
-    /// The Map's list is rows you can reach without typing (#1253): Recent, Near you with the distance,
-    /// then the biggest places; a category chip narrows them and the search box is optional.
+    /// The Map's rows you can reach without typing (#1253): Recent, Near you with the distance, then the biggest
+    /// places; a category chip narrows them. A query lists the matches instead. Shared by the list on the phone's glass
+    /// (VR, touch) and the search drawer over the big map (#1826).
     /// </summary>
+    internal static void BuildRows(PlaceIndex places, string q, PlaceKind? kind, GlobalPos? here, List<MapRow> into)
+    {
+        into.Clear();
+        LoadRecents(places.Places);
+        bool Fits(Place p) => kind == null || p.Kind == kind;
+        string Dist(Place p) => here is { } h ? $"   ·  {Distance(h, p)}" : "";
+        q = q.Trim();
+        if (q.Length > 0)
+        {
+            var found = places.Search(q, 30).Where(Fits).Take(10).ToList();
+            if (found.Count == 0) into.Add(new MapRow("Nothing by that name"));
+            foreach (var place in found) into.Add(new MapRow(null, place, Dist(place)));
+            return;
+        }
+        var recent = Recents.Where(Fits).Take(RecentsShown).ToList();
+        if (recent.Count > 0)
+        {
+            into.Add(new MapRow("Recent"));
+            foreach (var place in recent) into.Add(new MapRow(null, place, Dist(place)));
+        }
+        if (here is { } me)
+        {
+            var near = places.Places.Where(Fits).Where(p => !recent.Contains(p))
+                .Select(p => (Place: p, D: me.HorizontalDistanceTo(GlobalOf(p, me.Alt))))
+                .Where(x => x.D > 500).OrderBy(x => x.D).Take(NearShown).ToList();
+            if (near.Count > 0)
+            {
+                into.Add(new MapRow("Near you"));
+                foreach (var (place, _) in near) into.Add(new MapRow(null, place, Dist(place)));
+            }
+        }
+        var big = places.Places.Where(Fits).OrderByDescending(p => p.Rank).Take(TownsShown + RecentsShown + NearShown)
+            .Where(p => !recent.Contains(p)).Take(TownsShown).ToList();
+        into.Add(new MapRow(kind switch { PlaceKind.Summit => "Summits", PlaceKind.Pass => "Passes", PlaceKind.Town => "Towns", _ => "Popular places" }));
+        foreach (var place in big) into.Add(new MapRow(null, place, Dist(place)));
+    }
+
+    /// <summary>A place travelled to from the phone: first among the recents, kept for the next session.</summary>
+    internal static void NoteTravel(Place place)
+    {
+        Recents.Remove(place);
+        Recents.Insert(0, place);
+        SaveRecents();
+    }
+
+    private readonly List<MapRow> _rows = new();
+
+    /// <summary>The list on the phone's glass (VR, touch, or while the big map is not up).</summary>
     private void FillResults()
     {
         foreach (var child in _results.GetChildren())
@@ -639,58 +796,27 @@ public partial class PhoneScreens : Node
             _results.RemoveChild(child);
             child.QueueFree();
         }
-        var places = _places();
+        var places = _places()?.Index;
         if (places == null)
         {
             SetText(_mapHint, "No map here.");
             return;
         }
-        LoadRecents(places);
+        LoadRecents(places.Places);
         foreach (var (chip, kind, name) in _chips) chip.Text = _mapKind == kind ? $"● {name}" : name;
-        string q = _query.Text.Trim();
         SetText(_mapHint, !Permissions.CanTeleport ? "This server does not allow travelling: ask a player in Contacts to bring you." : "");
-        bool Fits(Place p) => _mapKind == null || p.Kind == _mapKind;
-        var here = Here?.Invoke();
-        string Dist(Place p) => here is { } h ? $"   ·  {Distance(h, p)}" : "";
-
-        if (q.Length > 0)
+        BuildRows(places, _query.Text, _mapKind, Here?.Invoke(), _rows);
+        foreach (var row in _rows)
         {
-            var found = places.Search(q, 30).Where(Fits).Take(10).ToList();
-            if (found.Count == 0) AddHeading("Nothing by that name");
-            foreach (var place in found) AddPlace(place, Dist(place));
-            return;
-        }
-        var recent = Recents.Where(Fits).Take(RecentsShown).ToList();
-        if (recent.Count > 0)
-        {
-            AddHeading("Recent");
-            foreach (var place in recent) AddPlace(place, Dist(place));
-        }
-        if (here is { } me)
-        {
-            var near = places.All.Where(Fits).Where(p => !recent.Contains(p))
-                .Select(p => (Place: p, D: me.HorizontalDistanceTo(GlobalPos.FromLv95(p.E, p.N, me.Alt))))
-                .Where(x => x.D > 500).OrderBy(x => x.D).Take(NearShown).ToList();
-            if (near.Count > 0)
+            if (row.Place is not { } place)
             {
-                AddHeading("Near you");
-                foreach (var (place, _) in near) AddPlace(place, Dist(place));
+                _results.AddChild(Big(row.Heading ?? "", 22, InkDim));
+                continue;
             }
-        }
-        var big = places.All.Where(Fits).OrderByDescending(p => p.Rank).Take(TownsShown + RecentsShown + NearShown)
-            .Where(p => !recent.Contains(p)).Take(TownsShown).ToList();
-        AddHeading(_mapKind switch { PlaceKind.Summit => "Summits", PlaceKind.Pass => "Passes", PlaceKind.Town => "Towns", _ => "Popular places" });
-        foreach (var place in big) AddPlace(place, Dist(place));
-
-        void AddHeading(string text) => _results.AddChild(Big(text, 22, InkDim));
-        void AddPlace(Place place, string distance)
-        {
-            var b = Row(PlaceSearchUi.Describe(place) + distance);
+            var b = Row(PlaceSearchUi.Describe(place) + row.Distance);
             b.Pressed += () =>
             {
-                Recents.Remove(place);
-                Recents.Insert(0, place);
-                SaveRecents();
+                NoteTravel(place);
                 TravelPicked?.Invoke(place);
             };
             b.Disabled = !Permissions.CanTeleport;
@@ -699,11 +825,29 @@ public partial class PhoneScreens : Node
     }
 
     /// <summary>"850 m" or "12 km" from the player to a place.</summary>
-    internal static string Distance(GlobalPos from, Place to)
+    internal static string Distance(GlobalPos from, Place to) => Metres(from.HorizontalDistanceTo(GlobalOf(to, from.Alt)));
+
+    /// <summary>Where a place is, on the Earth.</summary>
+    internal static GlobalPos GlobalOf(Place place, double alt = 0)
     {
-        double d = from.HorizontalDistanceTo(GlobalPos.FromLv95(to.E, to.N, from.Alt));
-        return d < 1000 ? $"{Math.Round(d / 10) * 10:0} m" : d < 10000 ? $"{d / 1000:0.0} km" : $"{d / 1000:0} km";
+        var (e, n) = place.Lv95;
+        return GlobalPos.FromLv95(e, n, alt);
     }
+
+    /// <summary>A distance as the Map says it: "850 m", "4.2 km", "12 km".</summary>
+    internal static string Metres(double d) =>
+        d < 1000 ? $"{Math.Round(d / 10) * 10:0} m" : d < 10000 ? $"{d / 1000:0.0} km" : $"{d / 1000:0} km";
+
+    /// <summary>A row of the place list: the place as the search describes it, then the distance.</summary>
+    internal static string RowText(Place place, string distance) => PlaceSearchUi.Describe(place) + distance;
+
+    /// <summary>What a place is, for its card: "Summit · 3042 m", "Town, VS · 1200 buildings".</summary>
+    internal static string DetailOf(Place place) => place.Kind switch
+    {
+        PlaceKind.Summit => $"Summit · {place.Elevation} m",
+        PlaceKind.Pass => $"Pass · {place.Elevation} m",
+        _ => string.IsNullOrEmpty(place.Canton) ? $"Town · {place.Buildings} buildings" : $"Town, {place.Canton} · {place.Buildings} buildings",
+    };
 
     // ---------------------------------------------------------------- contacts (#1253)
 
@@ -1314,6 +1458,9 @@ public partial class PhoneScreens : Node
         row.Alignment = BoxContainer.AlignmentMode.Center;
         _photoLock = Small("Set as lock screen", new Color(0.20f, 0.42f, 0.80f), () => { if (_photoShown != null) WallpaperPicked?.Invoke(_photoShown, true); });
         _photoHome = Small("Set as home screen", new Color(0.18f, 0.55f, 0.36f), () => { if (_photoShown != null) WallpaperPicked?.Invoke(_photoShown, false); });
+        _photoPair = Small("Then and now", new Color(0.42f, 0.33f, 0.22f), () => { if (_photoShown != null) ShowPair(_photoShown, reveal: false); });
+        _photoPair.Visible = false;
+        row.AddChild(_photoPair);
         row.AddChild(_photoLock);
         row.AddChild(_photoHome);
         foreach (var b in row.GetChildren().OfType<Button>()) b.CustomMinimumSize = new Vector2(260, 54);
@@ -1323,6 +1470,9 @@ public partial class PhoneScreens : Node
         {
             _photoLock.FocusNeighborBottom = _photoLock.GetPathTo(_photoHome);
             _photoHome.FocusNeighborTop = _photoHome.GetPathTo(_photoLock);
+            _photoLock.FocusNeighborTop = _photoLock.GetPathTo(_photoPair);
+            _photoPair.FocusNeighborBottom = _photoPair.GetPathTo(_photoLock);
+            _photoPair.FocusNeighborLeft = _photoPair.FocusNeighborRight = _photoPair.GetPathTo(_photoPair);
             _photoLock.FocusNeighborLeft = _photoLock.GetPathTo(_photoLock);
             _photoHome.FocusNeighborRight = _photoHome.GetPathTo(_photoHome);
         }).CallDeferred();
@@ -1343,6 +1493,7 @@ public partial class PhoneScreens : Node
     {
         _photoShown = id;
         _photoView.Texture = PhoneWallpaper.FullOf(id);
+        OfferPair(id);
         int at = _photoIds.IndexOf(id);
         SetText(_photoCaption, Items.PhotoStore.ShortCaption(id) + (at >= 0 ? $"   {at + 1} / {_photoIds.Count}" : ""));
         if (_photoPrev != null)
@@ -1377,10 +1528,12 @@ public partial class PhoneScreens : Node
         };
         finder.SetAnchorsPreset(Control.LayoutPreset.FullRect);
         page.AddChild(finder);
+        BuildGhost(page);
 
         var back = BackChevron();
         back.Position = new Vector2(40, 64);
         page.AddChild(back);
+        BuildCompare(page);
 
         var side = new VBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
         side.AddThemeConstantOverride("separation", 26);
@@ -1531,6 +1684,7 @@ public partial class PhoneScreens : Node
         _activities.Visible = page == Page.Activities;
         _photos.Visible = page == Page.Photos;
         _photo.Visible = page == Page.Photo;
+        _pair.Visible = page == Page.Pair;
         _travel.Visible = page == Page.Travel;
         _training.Visible = page == Page.Training;
         switch (page)
@@ -1540,6 +1694,7 @@ public partial class PhoneScreens : Node
                 break;
             case Page.Map:
                 _query.Clear();
+                if (_mapOnView) break;   // the map over the view has the keys (#1826)
                 FillResults();
                 // the rows have the keys; the search box is optional ("/" or a click)
                 Callable.From(() => FocusFirst(_results)).CallDeferred();
@@ -1558,6 +1713,9 @@ public partial class PhoneScreens : Node
                 break;
             case Page.Photo:
                 Callable.From(() => FocusFirst(_photo)).CallDeferred();
+                break;
+            case Page.Pair:
+                Inner.GuiReleaseFocus();   // the arrows are the line's
                 break;
             case Page.Training:
                 _trShown = "";
@@ -1586,6 +1744,7 @@ public partial class PhoneScreens : Node
             _homeDate.Text = date;
         }
         FollowInvites();
+        if (Shown == Page.Pair) TickPair(dt);
         if (Shown == Page.Activities) RefreshActivities(force: false);
         if (Shown == Page.Training) RefreshTraining(force: false);
         if (Shown == Page.Travel) SetText(_travelDots, ((int)(RealClock.Now * 3) % 3) switch { 0 => "●  ○  ○", 1 => "○  ●  ○", _ => "○  ○  ●" });

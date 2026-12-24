@@ -66,6 +66,23 @@ public readonly record struct DataLanes(SignalMoves[] Left, SignalMoves[] Own, S
     }
 
     /// <summary>
+    /// OSM's lanes with the unmarked ones (<see cref="SignalMoves.None"/>: empty or <c>none</c>, or marked only for moves not
+    /// <paramref name="allowed"/>) given their moves. Under Switzerland's rule every allowed move. Under
+    /// <paramref name="leaveTurns"/> (Ontario, #2183) the turns no marked lane makes: a lane marked for a turn is that turn's,
+    /// so the unmarked lanes beside it go straight on; a turn no marked lane makes stays theirs, and where nothing is left (a
+    /// T's stem with its one turn marked and no straight on) they keep every allowed move.
+    /// </summary>
+    public static SignalMoves[] Unmarked(SignalMoves[] marked, SignalMoves allowed, bool leaveTurns)
+    {
+        var served = SignalMoves.None;
+        foreach (var m in marked) served |= m & allowed;
+        var turns = SignalMoves.Left | SignalMoves.Right;
+        var rest = leaveTurns ? allowed & ~(served & turns) : allowed;
+        if (rest == SignalMoves.None) rest = allowed;
+        return marked.Select(m => (m & allowed) == SignalMoves.None ? rest : m & allowed).ToArray();
+    }
+
+    /// <summary>
     /// The own lanes with no pocket (#2246, a one-way or divided carriageway at Ontario's lights): what OSM lists past the
     /// carriageway's own folds its moves onto the outer lanes (the left pockets' onto the first, the right ones' onto the last).
     /// </summary>
@@ -163,7 +180,7 @@ public static class MouthPlanner
         var strips = normal.Strips;
         var outSide = new List<Strip>();
         var inCars = new List<Strip>();
-        Strip? bikeIn = null, busIn = null;
+        Strip? bikeIn = null, busIn = null, turnLane = null;
         var rightBands = new List<Strip>();
         var leftBands = new List<Strip>();
         // an arriving lane as wide as the street's own, between a full lane and LaneMax where lanes are added
@@ -191,6 +208,8 @@ public static class MouthPlanner
             else if (s.IsBusLane && firstCar >= 0 && k < firstCar) outSide.Add(s with { Moves = BusMoves(allowedHere) });
             else if (s.IsBusLane) busIn = s with { Moves = BusMoves(allowedHere) };
             else if (s.IsCarLane) inCars.Add(s);
+            // a two-way left-turn lane (#2516): it becomes the arriving left pocket (below)
+            else if (s.Kind == StripKind.TurnLane) turnLane = s;
             else if (s.Kind == StripKind.Parking)
             {
                 if (k < firstCar) parkLeft += s.Width;
@@ -222,8 +241,12 @@ public static class MouthPlanner
         var arriving = new List<Strip>();
         // the centre side's pocket (left), then the own lanes, then the kerb side's (right): one rule, the side from the table
         var pocket = Lanes(PocketRules.Left);
+        // a two-way left-turn lane (#2516, OTM Book 11 Fig. 34: a designated left lane before the junction) is the arriving left pocket
+        // wherever a left turn may be made, as wide as it (TransitionPlanner turns the one into the other)
+        bool turnLanePocket = turnLane is not null && pocket.Length == 0 && (allowedHere & PocketRules.Left.Move) != 0;
+        if (turnLanePocket) pocket = [PocketRules.Left.Move];
         for (int k = 0; k < pocket.Length; k++)
-            arriving.Add(new Strip(StripKind.CarLane, laneIn, StripWay.In, pocket[k] & allowed, LeftPocketId + k));
+            arriving.Add(new Strip(StripKind.CarLane, k == 0 && turnLane is { } tl ? tl.Width : laneIn, StripWay.In, pocket[k] & allowed, LeftPocketId + k));
         if (pocket.Length > 0 && w.LeftTurnBikeLane)
             arriving.Add(new Strip(StripKind.BikeLane, LeftBikeLane, StripWay.In, SignalMoves.Left, LeftBikeId));
         // the through riders first (the user, Oct 13 2026): where they have neither a painted lane nor a path on this side and
@@ -239,6 +262,9 @@ public static class MouthPlanner
         for (int k = 0; k < inCars.Count; k++)
         {
             var moves = w.OwnMoves is { } o && k < o.Length ? o[k] & allowed : rest;
+            // beside the pocket a two-way left-turn lane became (#2516), the lanes shared out without OSM's data (#711, made before
+            // that pocket was known) leave the left turn to it: the lane beside goes straight on; OSM's own turn:lanes stay as tagged
+            if (turnLanePocket && !w.FromData) moves &= ~PocketRules.Left.Move;
             if (moves == SignalMoves.None) moves = rest;
             // where nothing is added the street's own lanes run on as they are
             arriving.Add(new Strip(StripKind.CarLane, adds ? laneIn : inCars[k].Width, StripWay.In, moves, inCars[k].Id));

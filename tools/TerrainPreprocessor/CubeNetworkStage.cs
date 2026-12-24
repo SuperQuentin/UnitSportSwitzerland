@@ -112,7 +112,7 @@ public static class CubeNetworkStage
         var controls = new ControlPlanner.Stats();   // #2231: the junction control decided, over every frame
         var look = new TileRewriter.StreetLookStats();   // #2242: the street look placed, over every frame
         var cycles = new int[9];                     // #2246: shared-arrow cycles, over every frame; #2438: STOP HERE ON RED at, and without room
-        var bikes = new double[7];                   // #2439: bike lane and path sides (km), lines left to OSM's tags, median streets, raised medians
+        var bikes = new double[11];                  // #2439: bike lane and path sides (km), lines left to OSM's tags, median streets, raised medians; #2516: two-way left-turn lanes
         Parallel.ForEach(driver.Frames, new ParallelOptions { MaxDegreeOfParallelism = framesParallel }, plan =>
         {
             var fs = Stopwatch.StartNew();
@@ -124,6 +124,8 @@ public static class CubeNetworkStage
                 var b = stats.Network.Bikes;
                 bikes[0] += b.LaneSideKm; bikes[1] += b.TrackSideKm.Sum(); bikes[2] += b.UntaggedKm; bikes[3] += stats.Network.Explicit.Pieces;
                 bikes[4] += stats.Network.Explicit.Km; bikes[5] += stats.Network.Explicit.Medians; bikes[6] += stats.Network.Explicit.MedianKm;
+                var x = stats.Network.Explicit;
+                bikes[7] += x.TurnLanePieces; bikes[8] += x.TurnLaneKm; bikes[9] += x.TurnLaneShort; bikes[10] += x.TurnLanePairs;
             }
             var lw = stats.Network.LayoutWrite;
             lock (cycles)
@@ -167,6 +169,11 @@ public static class CubeNetworkStage
         Console.WriteLine(string.Create(System.Globalization.CultureInfo.InvariantCulture,
             $"    bikes (#120, #2439): lane sides {bikes[0]:F1} km, path sides {bikes[1]:F1} km; candidate lines left to OSM's tags {bikes[2]:F1} km; "
             + $"explicit cross sections (#2113, merged dual carriageways) {bikes[3]:N0} pieces, {bikes[4]:F1} km, raised medians {bikes[5]:N0} ({bikes[6]:F1} km)"));
+        if (bikes[7] > 0)
+            Console.WriteLine(string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                $"    two-way left-turn lanes (#2516): {bikes[7]:N0} pieces, {bikes[8]:F2} km, {bikes[9]:N0} under {TileRewriter.TurnLaneArrowMinLength:F0} m with no arrow pair, {bikes[10]:N0} arrow pairs"));
+        if (!TileRewriter.UnmarkedLeftTurns.IsEmpty)
+            Console.WriteLine($"    unmarked lanes (#2183): {TileRewriter.UnmarkedLeftTurns.Count:N0} approaches where OSM's unmarked lanes leave a marked lane's turn to it");
         return 0;
     }
 

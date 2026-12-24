@@ -777,6 +777,21 @@ public sealed class MeshScratch
             }
     }
 
+    /// <summary>A flat convex polygon on the body surface, seen from the side <paramref name="outward"/> points to: lettering laid on a skin (#2637).</summary>
+    public void Face(ReadOnlySpan<Vector3> corners, Vector3 outward, Color colour)
+    {
+        if (corners.Length < 3) return;
+        int start = _vertices.Count;
+        var linear = colour.SrgbToLinear();
+        foreach (var c in corners) Add(c, linear);
+        for (int i = 1; i < corners.Length - 1; i++)
+        {
+            // clockwise from outside is Godot's front
+            bool turned = (corners[i] - corners[0]).Cross(corners[i + 1] - corners[0]).Dot(outward) > 0f;
+            _indices.Add(start); _indices.Add(start + (turned ? i + 1 : i)); _indices.Add(start + (turned ? i : i + 1));
+        }
+    }
+
     /// <summary>
     /// A flat convex polygon, <paramref name="corners"/> in order round its edge, seen from both
     /// sides: a window. It goes in the mesh's second surface (<see cref="GlassSurface"/>), for a

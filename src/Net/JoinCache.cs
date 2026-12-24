@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using UnitSport.Terrain.Format;
+using UnitSport.Terrain.Format.Airports;
 
 namespace UnitSport.Net;
 
@@ -17,7 +18,7 @@ public static class JoinCache
     public static readonly string[] RegionFiles =
     [
         PlaceIndex.FileName, LandingIndex.FileName, RopewayInfoIndex.FileName, PoiFile.FileName,
-        "atlas_facts.json", HorizonFormat.FileName,
+        "atlas_facts.json", HorizonFormat.FileName, AirportSitePack.FileName,
     ];
 
     /// <summary>
@@ -114,7 +115,7 @@ public sealed class AssetDigest
         return hash;
     }
 
-    private sealed record Built(string Stamp, byte[]? Manifest, byte[]? Landings, byte[]? Places, AssetDigest? Digest);
+    private sealed record Built(string Stamp, byte[]? Manifest, byte[]? Landings, byte[]? Places, byte[]? Airports, AssetDigest? Digest);
 
     private static volatile Built? _last;
     private static int _builds;
@@ -139,30 +140,34 @@ public sealed class AssetDigest
     /// (by identity: the server sets each once) are unchanged. Every join asks; the digest of a nationwide
     /// index is not hashed again for each. Thread-safe: two first requests may both build, the last wins.
     /// </summary>
-    public static AssetDigest? BuildCached(string directory, byte[]? manifestOverride, byte[]? landingsOverride, byte[]? placesOverride = null)
+    public static AssetDigest? BuildCached(string directory, byte[]? manifestOverride, byte[]? landingsOverride, byte[]? placesOverride = null,
+        byte[]? airports = null)
     {
         string stamp = StampOf(directory);
         if (_last is { } c && c.Stamp == stamp && ReferenceEquals(c.Manifest, manifestOverride) && ReferenceEquals(c.Landings, landingsOverride)
-            && ReferenceEquals(c.Places, placesOverride))
+            && ReferenceEquals(c.Places, placesOverride) && ReferenceEquals(c.Airports, airports))
             return c.Digest;
-        var digest = Build(directory, manifestOverride, landingsOverride, placesOverride);
-        _last = new Built(stamp, manifestOverride, landingsOverride, placesOverride, digest);
+        var digest = Build(directory, manifestOverride, landingsOverride, placesOverride, airports);
+        _last = new Built(stamp, manifestOverride, landingsOverride, placesOverride, airports, digest);
         Interlocked.Increment(ref _builds);
         return digest;
     }
 
     /// <summary>
     /// The digest of what a server serves from <paramref name="directory"/>; an override replaces the
-    /// manifest, landings or places file (what <c>ChunkStreamer</c> sends instead of it). Null without a manifest.
+    /// manifest, landings or places file (what <c>ChunkStreamer</c> sends instead of it), and <paramref name="airports"/> is served from
+    /// memory alone. Null without a manifest.
     /// </summary>
-    public static AssetDigest? Build(string directory, byte[]? manifestOverride, byte[]? landingsOverride, byte[]? placesOverride = null)
+    public static AssetDigest? Build(string directory, byte[]? manifestOverride, byte[]? landingsOverride, byte[]? placesOverride = null,
+        byte[]? airports = null)
     {
         string? manifest = manifestOverride != null ? JoinCache.Sha256Hex(manifestOverride) : HashOf(Path.Combine(directory, "manifest.json"));
         if (manifest == null) return null;
         var digest = new AssetDigest { Manifest = manifest };
         foreach (string name in JoinCache.RegionFiles)
         {
-            string? hash = name == LandingIndex.FileName && landingsOverride != null ? JoinCache.Sha256Hex(landingsOverride)
+            string? hash = name == AirportSitePack.FileName ? airports == null ? null : JoinCache.Sha256Hex(airports)
+                : name == LandingIndex.FileName && landingsOverride != null ? JoinCache.Sha256Hex(landingsOverride)
                 : name == PlaceIndex.FileName && placesOverride != null ? JoinCache.Sha256Hex(placesOverride)
                 : HashOf(Path.Combine(directory, name));
             if (hash != null) digest.Files[name] = hash;

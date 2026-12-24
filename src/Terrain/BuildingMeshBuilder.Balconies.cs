@@ -37,9 +37,9 @@ public static partial class BuildingMeshBuilder
         bool pitched = StyleRoofPitched(b);
         string canton = CantonOf(tile);
         uint seed = OntarioSeed(b, index);
-        var look = canton.Length > 0 ? RegionalLooks.Pick(canton, b.MinY, RegionalLooks.PlaceOf(tile, b), b, pitched, seed, out var place, EngadinHouses.At(tile.Id))
+        var look = canton.Length > 0 ? RegionalLooks.Pick(canton, b.MinY, RegionalLooks.PlaceOf(tile, b), b, pitched, seed, out var place, EngadinHouses.At(tile.Id), tile, index)
             : (place = RegionalLook.None);
-        return (look, Balconies.StyleOf(b, RegionalLooks.BalconyLook(place, look, b, pitched), pitched, seed, Storeys(b).Count));
+        return (look, Balconies.StyleOf(b, RegionalLooks.BalconyLook(place, look, b, pitched), pitched, seed, Storeys(b).Count, look));
     }
 
     /// <summary>The planner on a tile's building, its runs and storeys computed here (the showcase, checks).</summary>
@@ -83,7 +83,7 @@ public static partial class BuildingMeshBuilder
                 case BalconyKind.French:
                 {
                     // a stone ledge under the window's sill and a wrought-iron rail across the window
-                    float sill = 0.32f * bc.Storey;
+                    float sill = style.Frame.Position.Y * bc.Storey;
                     // (seen from the street: no ledge ends, the rail's front only, no returns: 6 triangles)
                     Block(sink, P, a0 - 0.08f, a1 + 0.08f, sill - 0.14f, sill - 0.02f, 0f, 0.28f, Concrete, false, ends: false);
                     Panel(sink, P, a0, a1, sill - 0.02f, sill + 0.55f, 0.24f, style.Railing, style.Rail, twoSided: false);
@@ -92,7 +92,7 @@ public static partial class BuildingMeshBuilder
                 }
                 case BalconyKind.Sill:
                 {
-                    float sill = 0.32f * bc.Storey;
+                    float sill = style.Frame.Position.Y * bc.Storey;
                     FlowerBox(sink, P, a0 + 0.02f, a1 - 0.02f, sill - 0.02f, 0.02f, 0.22f, style.Bloom, style.Rail);
                     break;
                 }

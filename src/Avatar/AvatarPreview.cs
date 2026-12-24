@@ -720,7 +720,7 @@ public partial class AvatarPreview : Node3D
     /// jersey; <c>crowd</c>: ten seeded figures, as NPCs and players who never chose get them; <c>looks</c>: six styled looks; <c>faces</c>: every
     /// face close up, four to a row; <c>expressions</c> / <c>expressions2</c>: the #657 <see cref="Face.FaceExpression"/>s, on a big-eyed and a small-eyed face;
     /// <c>expressions3</c>-<c>6</c>: all of them in enum order, half a page each, big-eyed (3, 4) then small-eyed (5, 6) (#2168);
-/// <c>lidded</c>: lidded moods on narrow almond eyes (#2168's eye fix); <c>stage</c>: the makeup preset and the stage expressions (#2556);
+/// <c>lidded</c>: lidded moods on narrow almond eyes (#2168's eye fix); <c>calm</c>: the Calm face beside its neighbours (#2552); <c>stage</c>: the makeup preset and the stage expressions (#2556);
     /// <c>seeded</c>: sixteen faces made up from seeds (<see cref="FaceGenome.ForSeed"/>); <c>lipsync</c>: the mouth through a sung line (#1153); <c>heads</c>: the looks' heads and hair; <c>walk</c>: the builds mid-stride. Long lens, turned
     /// three-quarters (or by --view degrees).
     /// </summary>
@@ -876,6 +876,15 @@ public partial class AvatarPreview : Node3D
                 foreach (var e in new[] { Face.FaceExpression.Neutral, Face.FaceExpression.Scream, Face.FaceExpression.Belt, Face.FaceExpression.Snarl })
                     Add(e.ToString() + " (smoky)", violet, Face.FaceExpressions.Of(e));
                 Grid(4);
+                break;
+            }
+            case "calm":
+            {
+                // #2552: the Calm face close beside those it must not be taken for, big-eyed then small-eyed
+                foreach (var look in new[] { looks[3].Look with { Face = 0, HairStyle = HairStyle.None }, guys[1].Look with { Face = 6, HairStyle = HairStyle.None } })
+                    foreach (var e in new[] { Face.FaceExpression.Calm, Face.FaceExpression.Neutral, Face.FaceExpression.Happy, Face.FaceExpression.Sleepy, Face.FaceExpression.Smug })
+                        Add(e.ToString(), look, Face.FaceExpressions.Of(e));
+                Grid(5);
                 break;
             }
             case "lidded":

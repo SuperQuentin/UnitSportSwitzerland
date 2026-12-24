@@ -78,6 +78,15 @@ public enum StreetLook : byte
     Ontario,
 }
 
+/// <summary>What an airport's hanging signs look like (#2608).</summary>
+public enum AirportSignLook : byte
+{
+    /// <summary>Dark panels, white words, yellow arrows: the game's Swiss airports.</summary>
+    DarkPanel,
+    /// <summary>Yellow panels, black words and arrows: the game's Ontario airports.</summary>
+    YellowPanel,
+}
+
 /// <summary>Which house builders and styles a place's buildings come from.</summary>
 public enum HouseCatalogue : byte
 {
@@ -158,6 +167,12 @@ public readonly record struct LaneWidths(double SlowM, double FastM, int FastFro
 /// user's London playtest: Ontario is not bike-friendly by default). False also adds no riders' lane at a lit mouth and no
 /// bike box or advanced stop line (#2505: the junction layout's "at the lights" rule).
 /// </param>
+/// <param name="AirportSigns">The look of an airport's way signs (#2608); their words follow <paramref name="Speech"/>.</param>
+/// <param name="UnmarkedLanesLeaveTurns">
+/// Where OSM's <c>turn:lanes</c> mark a lane for a turn, an unmarked lane (empty or <c>none</c>) does not also make that turn,
+/// unless no marked lane serves it (#2183, London trailer shot 8: Adelaide St N's <c>left|||right</c> turned right from three
+/// lanes, Kipps Ln's <c>left|none</c> at a T left from both). False: an unmarked lane makes every allowed move, as before.
+/// </param>
 public sealed record RulesProfile(
     RulesProfileId Id,
     string Name,
@@ -176,7 +191,9 @@ public sealed record RulesProfile(
     SignalTiming Timing,
     StreetLook Street,
     SpeechRule Speech,
-    bool BikesByRule)
+    bool BikesByRule,
+    AirportSignLook AirportSigns,
+    bool UnmarkedLanesLeaveTurns = false)
 {
     // ------------------------------------------------------------------ the table: one row per profile
 
@@ -202,7 +219,8 @@ public sealed record RulesProfile(
         Timing: SignalTiming.Swiss,
         Street: StreetLook.Swiss,
         Speech: SpeechRule.SwissRegions,
-        BikesByRule: true);
+        BikesByRule: true,
+        AirportSigns: AirportSignLook.DarkPanel);
 
     /// <summary>
     /// Ontario (#2183): the Highway Traffic Act's rules, MUTCDC and the Ontario Traffic Manual's devices,
@@ -241,7 +259,10 @@ public sealed record RulesProfile(
         // street writing in English (French-language services are signs of government offices, not shop fronts)
         Speech: SpeechRule.Everywhere(StreetLanguage.English),
         // the user's London playtest (2026-12-16): no bike lane or path unless OSM tags one
-        BikesByRule: false);
+        BikesByRule: false,
+        AirportSigns: AirportSignLook.YellowPanel,
+        // OSM's unmarked lanes go straight on beside the marked turn lanes (#2183; a lane marked for a turn is the turn's)
+        UnmarkedLanesLeaveTurns: true);
 
     /// <summary>Every profile, indexed by its <see cref="Id"/>.</summary>
     public static IReadOnlyList<RulesProfile> All { get; } = [Switzerland, Ontario];

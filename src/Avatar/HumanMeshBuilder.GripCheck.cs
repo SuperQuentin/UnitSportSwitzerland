@@ -502,7 +502,7 @@ public static partial class HumanMeshBuilder
         int mislabelled = 0;
         foreach (var (name, look, full) in looks)
         {
-            if (only != null && !name.Contains(only, StringComparison.OrdinalIgnoreCase)) continue;
+            if (!Wanted(name)) continue;
             var g = GripSkinOf(name, look);
             mislabelled += g.Mislabelled;
             var group = new GripGroup { Name = $"microphone, {name}" };
@@ -525,7 +525,7 @@ public static partial class HumanMeshBuilder
         // at full size there (hidden by the hip from the front), then up to the mouth; never through the body, never a jump
         foreach (var (name, look, _) in looks.Where(x => x.Name is "cartoon standard" or "ps1 standard" or "paws Kemono fox" or "paws Horse" or "pink paw gloves"))
         {
-            if (only != null && !name.Contains(only, StringComparison.OrdinalIgnoreCase)) continue;
+            if (!Wanted(name)) continue;
             var g = GripSkinOf(name, look);
             var at = g.Head.MicAt == MicAtMouth ? Vector3.Zero : g.Head.MicAt;
             var group = new GripGroup { Name = $"microphone taken out and put away, {name}" };
@@ -583,9 +583,11 @@ public static partial class HumanMeshBuilder
         }
 
         // ---- the sword, over every move
+        bool Wanted(string name) => only == null || name.Contains(only, StringComparison.OrdinalIgnoreCase);
         var sword = new GripGroup { Name = "sword, cartoon" };
-        groups.Add(sword);
+        if (Wanted(sword.Name))
         {
+            groups.Add(sword);
             var g = GripSkinOf("sword", new FigureLook(palette, Grip: GripId.Sword));
             mislabelled += g.Mislabelled;
             var mesh = ItemDefs.HandMesh(ItemId.Sword)!;
@@ -602,11 +604,66 @@ public static partial class HumanMeshBuilder
                 }
         }
 
+        // ---- a coaster's lap bar (#2585): each fist on its own handle, every build of hand
+        foreach (bool smooth in new[] { true, false })
+        {
+            var group = new GripGroup { Name = $"coaster lap bar, {(smooth ? "cartoon" : "ps1")}" };
+            if (!Wanted(group.Name)) continue;
+            groups.Add(group);
+            var g = GripSkinOf($"lap bar {smooth}", new FigureLook(palette, Grip: GripId.LapBar) { Smooth = smooth });
+            mislabelled += g.Mislabelled;
+            var rig = LapBarRig();
+            var posed = PoseGripSkin(g, rig);
+            for (int hand = 0; hand < 2; hand++)
+            {
+                var r = MeasureHand(g, posed, hand, ObjectAt(LapBarHandleMesh(), LapBarHandles()[hand]));
+                group.Add(r, Broken(r), hand == 0 ? "left handle" : "right handle");
+            }
+        }
+
+        // ---- luggage (#2609): a case beside the walker, a trolley ahead of them, over the stride and standing
+        foreach (var kind in new[] { GripId.Case, GripId.Cart })
+            foreach (bool smooth in new[] { true, false })
+                // (the hands are the same on every build: the slim, the broad and the odd one out for the body's clearance)
+                foreach (var build in smooth ? new[] { BodyBuild.Slim, BodyBuild.Broad, BodyBuild.Alien } : new[] { BodyBuild.Slim })
+                {
+                    string name = $"{(kind == GripId.Case ? "case" : "trolley")}, {(smooth ? "cartoon" : "ps1")} {build}";
+                    if (!Wanted(name)) continue;
+                    var g = GripSkinOf(name, new FigureLook(palette.With(new Appearance(build, 1, 0, 2, HairStyle.Short, 2)), Grip: kind) { Smooth = smooth });
+                    mislabelled += g.Mislabelled;
+                    var luggage = new GripGroup { Name = name };
+                    groups.Add(luggage);
+                    var mesh = LuggageModel.Mesh(kind == GripId.Case ? LuggageKind.Case : LuggageKind.Cart);
+                    foreach (var (speed, phase) in new[] { (0f, 0f), (1.1f, 0.05f), (1.35f, 0.3f), (1.35f, 0.8f), (1.7f, 0.6f) })
+                    {
+                        var rig = LuggageRig(speed, phase, kind == GripId.Cart, out var at);
+                        // (the working part: the case itself, the trolley below its uprights)
+                        var obj = ObjectAt(mesh, at, c => c.Y < 0.72f);
+                        var posed = PoseGripSkin(g, rig);
+                        var body = BodyGrid(g, posed);
+                        var near = new Aabb(posed[0], Vector3.Zero);
+                        foreach (var p in posed) near = near.Expand(p);
+                        near = near.Grow(0.05f);
+                        float clear = 0.05f;
+                        // (most of a trolley is far from anybody: only what is within reach of the figure is measured)
+                        foreach (var v in obj.V) if (near.HasPoint(v)) clear = Mathf.Min(clear, SignedClear(body, g.Orient, v));
+                        for (int t = 0; t < g.ForearmTris.Length; t += 4) clear = Mathf.Min(clear, SignedClear(body, g.Orient, posed[g.Tri[g.ForearmTris[t]]]));
+                        for (int hand = 0; hand < (kind == GripId.Cart ? 2 : 1); hand++)
+                        {
+                            var r = MeasureHand(g, posed, hand, obj);
+                            var bad = Broken(r);
+                            luggage.BodyClear = Mathf.Min(luggage.BodyClear, clear);
+                            if (clear < GripBodyClear) bad.Add("through the body");
+                            luggage.Add(r, bad, $"{speed:F2} m/s at {phase:F2}, hand {hand}");
+                        }
+                    }
+                }
+
         // ---- the guitar, on the fretting hand (the rig's right), over the beat (#2560). The body rests against the
         // player's trunk by rule 8 (over 2 kg: two hands, or against the body), so no object-vs-trunk check here.
         foreach (var (name, smooth) in new[] { ("cartoon", true), ("ps1", false) })
         {
-            if (only != null && !$"guitar {name}".Contains(only, StringComparison.OrdinalIgnoreCase)) continue;
+            if (!Wanted($"guitar {name}")) continue;
             var g = GripSkinOf($"guitar {name}", new FigureLook(palette, Grip: GripId.Guitar) { Smooth = smooth });
             mislabelled += g.Mislabelled;
             var group = new GripGroup { Name = $"guitar, {name}" };
@@ -625,7 +682,7 @@ public static partial class HumanMeshBuilder
         // ---- the drumstick, on both hands, over the beat (#2560)
         foreach (var (name, smooth) in new[] { ("cartoon", true), ("ps1", false) })
         {
-            if (only != null && !$"drumstick {name}".Contains(only, StringComparison.OrdinalIgnoreCase)) continue;
+            if (!Wanted($"drumstick {name}")) continue;
             var g = GripSkinOf($"drumstick {name}", new FigureLook(palette, Grip: GripId.Stick) { Smooth = smooth });
             mislabelled += g.Mislabelled;
             var group = new GripGroup { Name = $"drumstick, {name}" };

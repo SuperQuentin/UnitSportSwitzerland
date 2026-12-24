@@ -57,6 +57,8 @@ public sealed class HostedServer
         if (!teleport) args.Add("--no-teleport");
         // the adventure's travel network (#1226): a host who chose it (Settings > Gameplay > Travel) serves it too
         else if (Core.GameSettings.Current.AdventureTravelNetwork) { args.Add("--adventure-travel"); args.Add("network"); }
+        // the flights' clock (#2581): the host's choice, a server reads no settings file
+        if (Core.GameSettings.Current.FlightClock == Airports.Flights.FlightClockMode.Game) args.AddRange(new[] { "--flightclock", "game" });
         // the same terrain this client reads; a copy without any gets the generated world
         string chunks = TerrainPaths.FindChunkDir();
         args.AddRange(new[] { "--chunks", chunks });

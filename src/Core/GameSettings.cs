@@ -358,6 +358,10 @@ public sealed class GameSettings
     public float DayLengthMinutes { get; set; } = 24f;
     public float StartHour { get; set; } = 10f;
 
+    /// <summary>Which clock the airports' flights follow (#2581): the real one, or the sky's hour. A server's holds for its players.</summary>
+    [JsonConverter(typeof(JsonStringEnumConverter))]
+    public Airports.Flights.FlightClockMode FlightClock { get; set; } = Airports.Flights.FlightClockMode.Real;
+
     /// <summary>Cars around the player in daytime (about half at night); 0 turns traffic off.</summary>
     public int TrafficCars { get; set; } = 35;
     public bool Trains { get; set; } = true;
@@ -512,7 +516,7 @@ public sealed class GameSettings
     /// </summary>
     public string NpcModel { get; set; } = "server";
     /// <summary>The model's name in the requests: llama.cpp ignores it, Ollama and vLLM pick by it.</summary>
-    public string NpcModelName { get; set; } = "raon-1-nano";
+    public string NpcModelName { get; set; } = "gemma-4-e4b-it";
     /// <summary><c>local</c>: the player's own llama-server program. Empty = the copy shipped in <c>bin/llama</c>, if any (#2377).</summary>
     public string NpcLlamaServer { get; set; } = "";
     /// <summary><c>local</c>: the model it loads, a .gguf file.</summary>
@@ -726,8 +730,7 @@ public sealed class GameSettings
             return;
         }
         // a phone's first launch starts from its own defaults (#63); a saved file keeps what it says
-        var loaded = new GameSettings();
-        if (Platform.IsMobile && !Godot.FileAccess.FileExists(File)) loaded.UsePhoneDefaults();
+        var loaded = Godot.FileAccess.FileExists(File) ? new GameSettings() : FirstRunDefaults();
         // a fresh install: the welcome (#1131) runs before the title
         if (!Godot.FileAccess.FileExists(File)) loaded.FirstRunDone = false;
         try
@@ -753,6 +756,7 @@ public sealed class GameSettings
                 if (!text.Contains("\"walkersPeople\"", StringComparison.OrdinalIgnoreCase) && loaded.TrafficWalkers == 0)
                     loaded.TrafficWalkers = Platform.IsStandaloneVr ? StandaloneWalkers : Platform.IsMobile ? MobileWalkers : DefaultWalkers;
                 if (Platform.IsStandaloneVr) loaded.MigrateStandalone();
+                else if (Platform.IsMobile) loaded.MigratePhone();
             }
             else if (OldRadioVolume() is float old) loaded.MusicVolume = old;
         }
@@ -885,8 +889,9 @@ public sealed class GameSettings
     {
         RenderDistanceRings = 8;
         HorizonKm = 25;
-        Detail = DetailPreset.Low;
-        RenderScale = 0.6f;
+        Detail = DetailPreset.VeryLow;     // measured on a Mi 8 (#2171): Low's 12 M triangles held it at 8 fps
+        RenderScale = PhoneRenderScale;
+        PhoneDefaults = LatestPhoneDefaults;
         TrafficCars = 10;
         TrafficRiders = 8;
         TrafficWalkers = MobileWalkers;
@@ -895,6 +900,26 @@ public sealed class GameSettings
         MaxConcurrentBuilds = 0; // auto, which ChunkManager caps on a phone
         CacheGb = 0.5f;
         if (Platform.IsStandaloneVr) UseStandaloneVrDefaults();
+    }
+
+    /// <summary>
+    /// Which of a phone's defaults a saved file has had (#2171): a file saved before a default changed is given the
+    /// new value once, for that setting alone and only while it still holds the old default, and keeps every other
+    /// choice. 1: Very low detail (was Low) and a 0.5 render scale (was 0.6).
+    /// </summary>
+    public int PhoneDefaults { get; set; }
+    private const int LatestPhoneDefaults = 1;
+    private const float PhoneRenderScale = 0.5f;
+
+    /// <summary>Brings a phone's saved settings up to <see cref="LatestPhoneDefaults"/>, written to the file at once.</summary>
+    private void MigratePhone()
+    {
+        if (PhoneDefaults >= LatestPhoneDefaults) return;
+        if (Detail == DetailPreset.Low) { Detail = DetailPreset.VeryLow; SaveOnly(nameof(Detail), JsonSerializer.SerializeToNode(Detail, JsonOptions)!); }
+        if (Math.Abs(RenderScale - 0.6f) < 0.001f) { RenderScale = PhoneRenderScale; SaveOnly(nameof(RenderScale), RenderScale); }
+        PhoneDefaults = LatestPhoneDefaults;
+        SaveOnly(nameof(PhoneDefaults), PhoneDefaults);
+        GD.Print($"[settings] phone defaults brought to {LatestPhoneDefaults}: detail {Detail}, render scale {RenderScale}");
     }
 
     /// <summary>
@@ -962,6 +987,14 @@ public sealed class GameSettings
         return cfg.Load("user://radio.cfg") == Error.Ok ? Math.Clamp(cfg.GetValue("radio", "volume", 0.7f).AsSingle(), 0f, 1f) : null;
     }
 
+    /// <summary>What a device without a settings file starts from: the phone's own defaults on a phone (#63).</summary>
+    private static GameSettings FirstRunDefaults()
+    {
+        var s = new GameSettings();
+        if (Platform.IsMobile) s.UsePhoneDefaults();
+        return s;
+    }
+
     /// <summary>
     /// Writes one setting into the file without the rest of this run's values (a command-line
     /// <c>--view</c> or <c>--traffic</c> must not become the saved choice): the radio panel's
@@ -974,7 +1007,9 @@ public sealed class GameSettings
             var root = Godot.FileAccess.FileExists(File)
                 ? System.Text.Json.Nodes.JsonNode.Parse(Godot.FileAccess.GetFileAsString(File)) as System.Text.Json.Nodes.JsonObject
                 : null;
-            root ??= System.Text.Json.Nodes.JsonNode.Parse(JsonSerializer.Serialize(new GameSettings(), JsonOptions)) as System.Text.Json.Nodes.JsonObject;
+            // no file yet: seed it with this device's first-run values, or a phone's first SaveOnly
+            // (the welcome, the tutorial) would write the desktop defaults over its own (#2171)
+            root ??= System.Text.Json.Nodes.JsonNode.Parse(JsonSerializer.Serialize(FirstRunDefaults(), JsonOptions)) as System.Text.Json.Nodes.JsonObject;
             if (root == null) return;
             string name = JsonOptions.PropertyNamingPolicy?.ConvertName(key) ?? key;
             foreach (var existing in root.Select(kv => kv.Key).Where(k => string.Equals(k, name, StringComparison.OrdinalIgnoreCase)).ToList())
@@ -1087,7 +1122,8 @@ public sealed class GameSettings
                 // #880: this run's figure, an alien preset by name (zorp, zib…) or packed bits, for a screenshot; not saved
                 case "--appearance" when Avatar.Aliens.Named(v) is { } alien: AppearanceBits = alien.Looks.Pack(); break;
                 case "--appearance" when int.TryParse(v, out int bits): AppearanceBits = bits; break;
-                // #2178: this run's fursuit, a preset by name (fox, wolf, "toonie dragon") or a share code; not saved
+                // #2178: this run's fursuit, a preset by name (fox, wolf, "toonie dragon") or a share code, or none; not saved
+                case "--fursuit" when v is "none" or "off": FursuitCode = ""; break;
                 case "--fursuit" when Avatar.Fursuits.Named(v) is { } suit: FursuitCode = suit.Encode(); break;
                 case "--commit" when double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out double c):
                     CommitBudgetMs = c; break;
@@ -1133,6 +1169,8 @@ public sealed class GameSettings
                 // a fixed time of day, for screenshots: --time 21.5 is half past nine at night
                 case "--time" when float.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out float hour):
                     StartHour = hour; DayLengthMinutes = 0; break;
+                case "--flightclock":
+                    FlightClock = v.Equals("game", StringComparison.OrdinalIgnoreCase) ? Airports.Flights.FlightClockMode.Game : Airports.Flights.FlightClockMode.Real; break;
                 // --traffic 0 is no traffic: the riders (#1056, 30 by default) too, unless --bikes asks for some;
                 // a cyclist on the lake fixture's slipway kept --boattrailercheck's pickup out of the water
                 case "--traffic" when int.TryParse(v, out int cars):

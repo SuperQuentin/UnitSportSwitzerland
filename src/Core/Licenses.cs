@@ -33,13 +33,24 @@ public static class Licenses
             "Source: Federal Roads Office FEDRO, cantons, SwitzerlandMobility Foundation"),
         new("OpenStreetMap",
             "Always, in lists the game carries: restaurants, bars, cinemas and other venues, shops, castles, street trees, farm buyers, "
-            + "and the names and cross-checks of shooting ranges. "
+            + "the names and cross-checks of shooting ranges, and the plan of the Blue Fire coaster. "
             + "Optional: one-way streets, lanes, widths, sidewalks and cycleways on roads, when a region is built with the OSM layer; "
             + "ski slopes, when it is built with the pistes layer. "
             + "These lists, and road and slope tiles built with it, are derived databases under the ODbL and are provided on request",
             "Open Database License (ODbL) 1.0",
             "https://www.openstreetmap.org/copyright",
             "© OpenStreetMap contributors"),
+        new("adsb.lol",
+            "The airports' flights: a recorded week for London (Ontario), Geneva and Zurich, and live schedules from the flight service (#2581). "
+            + "Times are inferred from aircraft positions. These schedules are derived databases, under the ODbL too, and are provided on request",
+            "Open Database License (ODbL) 1.0",
+            "https://www.adsb.lol/docs/open-data/historical/",
+            "Contains information from adsb.lol and its feeders, made available under the Open Database License (ODbL)"),
+        new("Virtual Radar Server standing data",
+            "Names of airlines and airports, and the routes of callsigns, for the airports' flights (#2581)",
+            "CC0 1.0",
+            "https://github.com/vradarserver/standing-data",
+            "Virtual Radar Server standing data"),
         new("IGN BD TOPO® (France)",
             "Roads and buildings across the French border",
             "Licence Ouverte / Open Licence 2.0 (Etalab)",
@@ -127,11 +138,11 @@ public static class Licenses
             "MIT",
             "https://github.com/krafton-ai/llama.cpp/blob/raon-1-nano/LICENSE",
             "The ggml authors"),
-        new("Raon-1 nano",
-            "The NPC language model's weights (not in the repository or the download; a player may fetch them from KRAFTON on Hugging Face in the settings, once the NPC dialogue is on)",
+        new("Gemma 4 E4B",
+            "The NPC language model's weights (not in the repository or the download; a player may fetch them in the settings: Unsloth's GGUF conversion on Hugging Face)",
             "Apache License 2.0",
-            "https://huggingface.co/KRAFTON/Raon-1-nano-gguf",
-            "KRAFTON"),
+            "https://ai.google.dev/gemma/docs/gemma_4_license",
+            "Google DeepMind"),
         new("NASA Blue Marble Next Generation (topography and bathymetry, 2004)",
             "The globe's ground colour (assets/bodies/earth), and the statistics the earth fill guesses its biomes from outside Switzerland (src/Terrain/Biomes/photo_stats.bin.gz)",
             "Public domain (NASA); credit requested",

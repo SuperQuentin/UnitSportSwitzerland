@@ -105,3 +105,78 @@ Runners-up:
 - building sites in village cores (scaffolding in a Grandvaux lane, a crane over Trub);
 - the day-sky dots, still at Isérables (#2396);
 - walkers walking into the camera at spots on a pavement.
+
+## Round 4, Dec 22 2026 (main be5efc928): S25-S29 judged
+
+The round-3 spots were reshot by day on main (21 spots). Dusk was skipped: round 3's dusk finding was only the shot tool's fixed sun. Out of `E:/UnitSportSwitzerland/streetlook/r4-be5efc928` (`-de` for Guarda and Trub, `-vines` for the Corniche).
+
+Light settings were used because RAM was tight: `PLAYER="--walkers 60 --traffic 20 --detail high --render-scale 1 --aa fxaa"`, `RINGS=2`, `GUARD_NEED_MB=3000`. Guarda and Trub were rebuilt on E: from the sources already on D: (`MapSetup --no-download` plus the `--buildings-gdb` pass). D: had not been rebuilt, so zone signs and parking bays are missing there; that is not a gap.
+
+Verdicts:
+- **S25 farmhouses (#2529): partly closed.** Coinsins, Gy and Trub have farmhouses with barn ends. Two problems remain:
+  - Hermance's terraced lane turned into windowless barn boards, a regression (S30).
+  - The Valais valley cores are unchanged (S33).
+- **S26 vines (#2530): closed.** The Corniche shows vine rows on posts and dry-stone terrace walls down to the lake.
+- **S27 lowland barns (#2531): closed.** Gy's GARAGE box and banded sheds, Jussy's banded garage and Coinsins' remise are boarded barns on stone, with barn doors.
+- **S28 slopes (#2532): partly closed.** The tractor and the grey pads are gone. Epesses' door still stands off its wall on the slope, with no path to it (folded into S31).
+- **S29 Engadin (#2533): closed.** Guarda shows white Engadin houses with sgraffito bands, deep windows, a woodpile and a setted lane.
+
+Top gaps:
+1. #2569 (S30): the farmhouse dress blanks terraced village houses (Hermance).
+2. #2570 (S31): village houses rise from raw grass; doors have no path or steps.
+3. #2571 (S32): the villages are empty by day.
+4. #2572 (S33): the Valais valley cores are still plain render.
+5. #2573 (S34): town ground floors have no door or shop (Carouge).
+
+Spots moved after round 4 (S31's worker, #2570): the Epesses and Saillon cameras stood inside a house (buildings #66 and #192), whose culled walls showed its own door from behind as a free-standing frame. That is what rounds 3 and 4 logged as "a door off its wall" (S28). Epesses is now at 2546992,1149088 and Saillon at 2580411,1113466. To check a spot: `--groundcheck --ground-tiles E,N --ground-at E,N` flags a point inside a solid and prints the nearest clear one.
+
+Not filed: asphalt village cores (Hermance, Saillon) are covered by #2282, street ground from OSM surface tags, which is still open.
+
+## Every street picture is taken on earth (from Dec 23 2026)
+
+The game's default frame is `--frame earth`: the cube leaves, with `--leaves D:/UnitSportSwitzerland/test_b3/b4/terrain_chunks_cube` (B4, Geneva to Riddes) and `--chunks D:/UnitSportSwitzerland/terrain_chunks`. Rounds 1 to 5 were shot with `--frame flat --globe off`, which is a world players don't get. On earth, some phases are not built yet (village dressing S23/S31, village ground S17, vineyards S26, being ported). A gap counts only once an earth picture shows it.
+
+Don't switch frames by appending `ARGS="--frame earth"` to a flat launch:
+- `--frame` is last-wins (`GameSettings.ApplyCommandLine`), so that part works.
+- `--globe off` is read first-wins (`CmdArgs.Value` takes the first occurrence), so a later flag cannot undo it.
+Launch earth without `--globe off`.
+
+## Round 5, Dec 23 2026 (main ef2ca9010): S30-S34 judged, 10 new spots
+
+**Flat frame. Its verdicts and gaps are provisional until the earth reshoot in `r5-earth-ef2ca9010` confirms them.**
+
+
+The round 4 spots were reshot by day on main after S30-S34 and #2575 (11 spots). Ten new spots were added that nobody had tuned for. The output is in `E:/UnitSportSwitzerland/streetlook/r5-ef2ca9010`: `cmp/` has r4/r5 pairs, and `gap-s35..s39-*.png` are the evidence sheets. The settings are the same as round 4: `--walkers 60 --traffic 20 --detail high --render-scale 1 --aa fxaa`, `RINGS=2`. D: was not rebuilt, so zone signs, steadier bays and OSM paving (#2282) are missing there; that is not a gap.
+
+New spots, two of each kind. They are at eye height, on the street, all checked to be out of any house:
+- **City:** Geneva, Rue de la Servette 2499452,1118551 yaw 63; Rue des Eaux-Vives 2501264,1117823 yaw -51.
+- **Suburb or estate:** Le Lignon 2496267,1117554 yaw -47; Renens, Chemin de Sur la Croix 2535335,1154767 yaw -139.
+- **Small town:** Coppet, Grand-Rue 2504080,1130191 yaw -35; Cully, Rue Davel 2545664,1148818 yaw 124.
+- **Lowland village:** Anières, Rue Centrale 2506443,1125670 yaw 79; Genolier 2504820,1143870 yaw -60.
+- **Mountain village:** Basse-Nendaz 2587717,1114199 yaw 115; Saint-Cergue 2501676,1144672 yaw -51.
+
+How they were picked: a street index built from the D: address files, `addr_E_N.adr` (street → median entrance E/N and count). For each place, the densest 100 m entrance cell and its main street. The camera goes on the nearest at-grade centreline's edge on the entrance side, looks along the road, and is kept only if it is clear of every building outline (`BuildingOutline.Compute`). The scripts are on E: (`scratch/s4/r5/addr_index.py`, `spot/Program.cs`).
+
+Verdicts:
+- **S30 Hermance (#2569): closed.** The lane has windows, shutters and render again.
+- **S31 doors and paths (#2570, #2575): partly closed.** At Nyon a door now sits on the paving, and at Riddes the door has its step. Chamoson's and La Tzoumaz's houses still rise from grass or humps. S31's moved Epesses and Saillon cameras now face a wall from 1 to 5 m and show nothing of the street, so they are reshot from La Place and Rue du Bourg.
+- **S32 people in villages (#2571): closed.** Walkers or riders at Gy, Chamoson, Riddes, La Tzoumaz, Anières, Coppet and Cully. The Hermance and Coinsins frames are still empty; Hermance's lane is #2620.
+- **S33 Valais cores (#2572): closed.** Saillon has stone masonry with red shutters, and Riddes and Chamoson have ashlar and quoins.
+- **S34 town ground floors (#2573): pending.** The Carouge shot stalled (its tile never loaded, 1 fps on a busy machine) and is reshot. Nyon has a door on the ground floor now.
+- **Regression:** glowing dots in the 11:00 sky (S35).
+
+New spots, does it feel real, and the first thing that breaks it:
+- **Servette:** a city, almost. The junction asphalt is a patchwork of greys (S38), and the square beside it is lumpy (S37).
+- **Eaux-Vives:** yes, a real city street: trolley wires, balconies, people. The first break is minor: the ground floors are plain.
+- **Le Lignon:** no. A window grid on a white cliff over a bare lawn (S39).
+- **Renens:** yes, a suburb, with fences and gardens. The first break is the grey wedges along the embankment (S37).
+- **Coppet:** no. One whole side of the Grand-Rue is a sheer blank wall (S36).
+- **Cully:** yes, a small town, with setts and a jeweller's. The first break is the paving swelling over a hump, with a bare wedge beside it (S37).
+- **Anières:** yes, a village, if plain.
+- **Genolier:** yes, a village edge; the embankment cuts are a little raw.
+- **Basse-Nendaz:** yes, a mountain village, with chalets, a stone wall and a slope.
+- **Saint-Cergue:** yes, a Jura village edge, with fences and spruce.
+
+Top gaps: S35 #2671, S36 #2672, S37 #2673, S38 #2674, S39 #2675.
+
+Not filed: pedestrian areas mapped as polygons could not be judged, because D: has no OSM surface layer yet. Look at them again after the D: rebuild.

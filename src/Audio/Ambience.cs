@@ -33,7 +33,10 @@ public partial class Ambience : Node, IOriginShiftAware
     private readonly Random _rng = new(20260929);
 
     /// <summary>Overall level 0..1 (the sound-effects setting). 0 silences everything.</summary>
-    public float Volume { get; set; } = 1f;
+    public float Volume { get => _volume * (1 - 0.85f * _inside); set => _volume = value; }
+    private float _volume = 1f;
+    /// <summary>0 outdoors to 1 under an airport terminal's roof (#2579): birds, brooks and wind are what comes through the glass.</summary>
+    private float _inside;
 
     /// <summary>
     /// The world origin. <see cref="ChunkManager"/> keeps its own private, so if the integrator
@@ -183,18 +186,9 @@ public partial class Ambience : Node, IOriginShiftAware
     {
         _placesTask = Task.Run(() =>
         {
-            foreach (string dir in new[] { TerrainPaths.FindChunkDir(), TerrainPaths.FindCacheDir() })
-            {
-                string path = System.IO.Path.Combine(dir, PlaceIndex.FileName);
-                if (!System.IO.File.Exists(path)) continue;
-                try
-                {
-                    var idx = PlaceIndex.FromJson(System.IO.File.ReadAllText(path));
-                    if (idx.Places.Count > 0) return idx;
-                }
-                catch { /* an unreadable index is just no church bells */ }
-            }
-            return null;
+            // an unreadable index is just no church bells
+            var own = PlaceIndex.Gather(TerrainPaths.FindChunkDir(), TerrainPaths.FindRegionDirs(), out _);
+            return own is { Places.Count: > 0 } ? own : PlaceIndex.Gather(TerrainPaths.FindCacheDir(), [], out _);
         });
     }
 
@@ -229,7 +223,9 @@ public partial class Ambience : Node, IOriginShiftAware
             _envTimer = SampleInterval;
             SampleEnvironment(pos);
             UpdateWater(pos);
+            _sheltered = Airports.Terminal.AirportTerminals.Inside(pos);
         }
+        _inside = Mathf.MoveToward(_inside, _sheltered ? 1f : 0f, (float)delta * 1.5f);
 
         RunCows(pos);
         RunBirds(pos);
@@ -247,6 +243,8 @@ public partial class Ambience : Node, IOriginShiftAware
         PumpBrook(delta, pos);
         _air.Step(delta, pos, _wooded, _altitude, Volume);
     }
+
+    private bool _sheltered;
 
     private WorldOrigin? ResolveOrigin()
     {

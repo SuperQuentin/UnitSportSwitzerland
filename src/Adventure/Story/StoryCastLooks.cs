@@ -11,7 +11,7 @@ namespace UnitSport.Adventure.Story;
 /// The story cast's looks and models (#2483, docs/notes/adventure/story-cast.md): each person a <see cref="FigureLook"/> fixed in
 /// code (a build, hair, skin, clothes from the garment catalogue with their own colours, and a face made from a fixed seed then
 /// tuned), so every peer draws the same Anna; how tall each stands; the rigid parts a look adds (the police cap, Anna's bench
-/// and her jackdaws); the props' models (the RUPPEN helicopter, the tin). Built once per look and kept: nothing here is rebuilt
+/// and her choughs); the props' models (the RUPPEN helicopter, the tin). Built once per look and kept: nothing here is rebuilt
 /// while it moves (a figure is posed by its bones, a rotor or a bird is a node turned).
 /// </summary>
 public static class StoryCastLooks
@@ -136,12 +136,21 @@ public static class StoryCastLooks
         if (idle == CastIdle.Sit)
         {
             root.AddChild(Bench());
-            SeatedFigure.Pose(figure, Seat);
-            figure.Position = new Vector3(0, Seat.Hip.Y * look.Scale + BenchSeatY - Seat.Hip.Y, 0);
+            PoseSeated(figure, cast);
         }
         root.AddChild(figure);
-        if (cast == "anna") root.AddChild(new StoryJackdaws { Name = "Jackdaws" });
+        if (cast == "anna") root.AddChild(new StoryChoughs { Name = "Choughs" });
         return root;
+    }
+
+    /// <summary>A cast member's figure sitting on its bench (or a chair as high): its bones, and its place over the ground.</summary>
+    public static void PoseSeated(SkinnedFigure figure, string cast) => PoseSeated(figure, LookOf(cast).Scale);
+
+    /// <summary>The same for any figure of a height (a player's is 1).</summary>
+    public static void PoseSeated(SkinnedFigure figure, float scale)
+    {
+        SeatedFigure.Pose(figure, Seat);
+        figure.Position = new Vector3(0, Seat.Hip.Y * scale + BenchSeatY - Seat.Hip.Y, 0);
     }
 
     // a bench's seat, and the hip over it

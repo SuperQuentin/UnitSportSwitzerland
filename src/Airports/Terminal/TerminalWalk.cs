@@ -1,0 +1,235 @@
+using Godot;
+
+namespace UnitSport.Airports.Terminal;
+
+/// <summary>
+/// Where people can walk in a plan, in half-metre cells a level: through doors only, one-way doors one way only, round
+/// what is solid, up and down the links the way they run. For routes and walking minutes (signs, crowds) and for the plan's
+/// own check.
+/// </summary>
+public sealed partial class TerminalWalk
+{
+    public const float Cell = 0.5f;
+    /// <summary>Half as wide as who walks here, metres: the players' body, and a hair.</summary>
+    public const float Body = 0.34f;
+    private readonly TerminalPlan _plan;
+    private readonly int _w, _d, _n;
+    private readonly Vector2 _o;
+    private readonly short[] _zone;      // the hall or room a cell is in, -1 outside
+    private readonly bool[] _solid;
+    private readonly bool[] _soft;
+    private readonly bool[] _scrape;    // so near a thing that a body there touches it: walked only when nothing else joins two places
+    private readonly bool[] _tight;     // beside a wall or something solid: walked only when there is no other way
+    private readonly Dictionary<(int, int), List<TerminalDoor>> _doors = [];
+    private readonly Dictionary<int, List<(int To, float Cost)>> _jump = [];
+
+    /// <param name="lifts">Whether the lifts are ridden; their shafts stand there either way.</param>
+    /// <param name="soft">Things a way may be cut through, dear, to find what has to go.</param>
+    /// <param name="rides">Whether the moving walkways are ridden: signs lead beside them.</param>
+    public TerminalWalk(TerminalPlan plan, bool lifts = true, Func<TerminalAnchor, bool>? soft = null, bool rides = true)
+    {
+        _plan = plan;
+        _o = plan.Outline.Min - new Vector2(1, 1);
+        var size = plan.Outline.Max - _o + new Vector2(1, 1);
+        (_w, _d) = ((int)MathF.Ceiling(size.X / Cell), (int)MathF.Ceiling(size.Y / Cell));
+        _n = _w * _d;
+        _zone = new short[_n * plan.Levels.Count];
+        _solid = new bool[_zone.Length];
+        _soft = new bool[_zone.Length];
+        Array.Fill(_zone, (short)-1);
+        foreach (var z in plan.Zones.Where(z => z.IsHall))
+            foreach (var p in z.Pieces) Paint(z.Level, p.Min, p.Max, p.Contains, z.Id);
+        foreach (var z in plan.Zones.Where(z => !z.IsHall && !z.Patch))
+            Paint(z.Level, z.Frame, z.Room!.Value, k => _zone[k] = (short)z.Id);
+        foreach (var a in plan.Anchors)
+            foreach (var r in TerminalFootprint.Walked(a, Cell)) Paint(a.Level, a.Frame, r, k => { if (soft?.Invoke(a) ?? false) _soft[k] = true; else _solid[k] = true; });
+        _scrape = new bool[_zone.Length];
+        foreach (var a in plan.Anchors)
+            foreach (var r in TerminalFootprint.Solids(a)) Paint(a.Level, a.Frame, new Rect(r.X0 - Body, r.Z0 - Body, r.X1 + Body, r.Z1 + Body), k => _scrape[k] = true);
+        foreach (var d in plan.Doors)
+        {
+            if (d.To < 0) continue;
+            foreach (var key in new[] { (d.From, d.To), (d.To, d.From) })
+            {
+                if (!_doors.TryGetValue(key, out var l)) _doors[key] = l = [];
+                l.Add(d);
+            }
+        }
+        foreach (var l in plan.Links)
+        {
+            var body = new Rect(-l.Width / 2, 0, l.Width / 2, l.Run);
+            Paint(l.LowerLevel, l.Frame, body, k => _solid[k] = true);
+            if (l.Hole) Paint(l.UpperLevel, l.Frame, body, k => _solid[k] = true);
+        }
+        foreach (var l in plan.Links)
+        {
+            if (l.Kind == LinkKind.Lift && !lifts || l.Kind == LinkKind.Travelator && !rides) continue;
+            int a = Near(l.LowerLevel, l.Lower), b = Near(l.UpperLevel, l.Upper);
+            if (a < 0 || b < 0) continue;
+            float cost = l.Kind switch { LinkKind.Lift => 20, LinkKind.Travelator => l.Run * 0.7f, _ => l.Run + l.Rise };
+            if (l.CarriesUp) Jump(a, b, cost);
+            if (l.CarriesDown) Jump(b, a, cost);
+        }
+        // half a metre between two things is no way for anybody
+        bool Shut(int k) => _zone[k] < 0 || _solid[k];
+        var slits = new List<int>();
+        for (int k = 0; k < _zone.Length; k++)
+            if (!Shut(k) && k % _n % _w is > 0 and var i && i < _w - 1 && k % _n / _w is > 0 and var j && j < _d - 1 && (Shut(k - 1) && Shut(k + 1) || Shut(k - _w) && Shut(k + _w))) slits.Add(k);
+        foreach (int k in slits) _solid[k] = true;
+        _tight = new bool[_zone.Length];
+        for (int k = 0; k < _zone.Length; k++)
+        {
+            if (_zone[k] < 0 || _solid[k]) continue;
+            int i = k % _n % _w, j = k % _n / _w;
+            for (int b = -1; b <= 1 && !_tight[k]; b++)
+                for (int a = -1; a <= 1 && !_tight[k]; a++)
+                {
+                    if (a == 0 && b == 0) continue;
+                    if (i + a < 0 || j + b < 0 || i + a >= _w || j + b >= _d) { _tight[k] = true; continue; }
+                    int q = k + b * _w + a;
+                    _tight[k] = _zone[q] < 0 || _solid[q] || _zone[q] != _zone[k] && !Passes(k, q, staff: true, beside: true);
+                }
+        }
+    }
+
+    private void Jump(int a, int b, float cost)
+    {
+        if (!_jump.TryGetValue(a, out var l)) _jump[a] = l = [];
+        l.Add((b, cost));
+    }
+
+    private void Paint(int level, Vector2 min, Vector2 max, Func<Vector2, bool> holds, int zone)
+    {
+        int i0 = Math.Max(0, (int)((min.X - _o.X) / Cell)), i1 = Math.Min(_w - 1, (int)((max.X - _o.X) / Cell));
+        int j0 = Math.Max(0, (int)((min.Y - _o.Y) / Cell)), j1 = Math.Min(_d - 1, (int)((max.Y - _o.Y) / Cell));
+        for (int j = j0; j <= j1; j++)
+            for (int i = i0; i <= i1; i++)
+                if (holds(Middle(j * _w + i))) _zone[level * _n + j * _w + i] = (short)zone;
+    }
+
+    private void Paint(int level, Turn f, Rect r, Action<int> put)
+    {
+        Span<Vector2> c = [f.Out(new(r.X0, r.Z0)), f.Out(new(r.X1, r.Z0)), f.Out(new(r.X1, r.Z1)), f.Out(new(r.X0, r.Z1))];
+        Vector2 min = c[0], max = c[0];
+        foreach (var p in c) { min = min.Min(p); max = max.Max(p); }
+        int i0 = Math.Max(0, (int)((min.X - _o.X) / Cell)), i1 = Math.Min(_w - 1, (int)((max.X - _o.X) / Cell));
+        int j0 = Math.Max(0, (int)((min.Y - _o.Y) / Cell)), j1 = Math.Min(_d - 1, (int)((max.Y - _o.Y) / Cell));
+        for (int j = j0; j <= j1; j++)
+            for (int i = i0; i <= i1; i++)
+                if (r.Holds(f.In(Middle(j * _w + i)))) put(level * _n + j * _w + i);
+    }
+
+    private Vector2 Middle(int k)
+    {
+        k %= _n;
+        return _o + new Vector2((k % _w + 0.5f) * Cell, (k / _w + 0.5f) * Cell);
+    }
+
+    /// <summary>The free cell nearest a point, within 1.5 m; -1 when there is none.</summary>
+    private int Near(int level, Vector2 p)
+    {
+        int pi = (int)((p.X - _o.X) / Cell), pj = (int)((p.Y - _o.Y) / Cell), best = -1;
+        float bestD = float.MaxValue;
+        for (int j = Math.Max(0, pj - 3); j <= Math.Min(_d - 1, pj + 3); j++)
+            for (int i = Math.Max(0, pi - 3); i <= Math.Min(_w - 1, pi + 3); i++)
+            {
+                int k = level * _n + j * _w + i;
+                if (_zone[k] < 0 || _solid[k]) continue;
+                float d = Middle(k).DistanceTo(p);
+                if (d < bestD) { bestD = d; best = k; }
+            }
+        return best;
+    }
+
+    /// <summary>The way walked from one place: metres to every cell reached, and back along it.</summary>
+    public sealed class Field
+    {
+        internal TerminalWalk Walk = null!;
+        internal float[] Dist = [];
+        internal int[] Prev = [];
+
+        /// <summary>Metres walked to a point, infinite when it is not reached.</summary>
+        public float To(int level, Vector2 p)
+        {
+            int k = Walk.Near(level, p);
+            return k < 0 ? float.PositiveInfinity : Dist[k];
+        }
+
+        public bool Reaches(int zone)
+        {
+            for (int k = 0; k < Dist.Length; k++)
+                if (Walk._zone[k] == zone && float.IsFinite(Dist[k])) return true;
+            return false;
+        }
+
+        /// <summary>The way there, a point where it turns or changes floor.</summary>
+        public List<(int Level, Vector2 At)> Path(int level, Vector2 p)
+        {
+            var o = new List<(int, Vector2)>();
+            int k = Walk.Near(level, p);
+            if (k < 0 || !float.IsFinite(Dist[k])) return o;
+            for (; k >= 0; k = Prev[k])
+            {
+                var at = (k / Walk._n, Walk.Middle(k));
+                // straight on: the middle point goes
+                if (o.Count >= 2 && o[^1].Item1 == at.Item1 && o[^2].Item1 == at.Item1 && Math.Abs((o[^1].Item2 - o[^2].Item2).Cross(at.Item2 - o[^1].Item2)) < 1e-4f) o[^1] = at;
+                else o.Add(at);
+            }
+            o.Reverse();
+            return o;
+        }
+    }
+
+    /// <summary>Everything reached from a point. Staff doors are shut unless <paramref name="staff"/>; <paramref name="shut"/> zones are walls.</summary>
+    public Field From(int level, Vector2 p, bool staff = false, Func<TerminalZone, bool>? shut = null)
+    {
+        var dist = new float[_zone.Length];
+        var price = new float[_zone.Length];    // the metres, dearer along walls: a body is wider than a line
+        var prev = new int[_zone.Length];
+        Array.Fill(dist, float.PositiveInfinity);
+        Array.Fill(price, float.PositiveInfinity);
+        Array.Fill(prev, -1);
+        var closed = _plan.Zones.Select(z => shut?.Invoke(z) ?? false).ToArray();
+        var queue = new PriorityQueue<int, float>();
+        int s = Near(level, p);
+        if (s >= 0) { dist[s] = price[s] = 0; queue.Enqueue(s, 0); }
+        while (queue.TryDequeue(out int k, out float at))
+        {
+            if (at > price[k]) continue;
+            int i = k % _n % _w, j = k % _n / _w;
+            for (int m = 0; m < 4; m++)
+            {
+                int a = i + (m == 0 ? 1 : m == 1 ? -1 : 0), b = j + (m == 2 ? 1 : m == 3 ? -1 : 0);
+                if (a < 0 || b < 0 || a >= _w || b >= _d) continue;
+                Go(k / _n * _n + b * _w + a, Cell);
+            }
+            if (_jump.TryGetValue(k, out var jumps)) foreach (var (to, c) in jumps) Go(to, c);
+
+            void Go(int to, float metres)
+            {
+                float cost = metres + (_soft[to] ? 15 : _scrape[to] ? 12 * Cell : _tight[to] ? 2 * Cell : 0);
+                if (_solid[to] || _zone[to] < 0 || closed[_zone[to]] || price[to] <= at + cost) return;
+                if (to / _n == k / _n && _zone[to] != _zone[k] && !Passes(k, to, staff)) return;
+                price[to] = at + cost;
+                dist[to] = dist[k] + metres;
+                prev[to] = k;
+                queue.Enqueue(to, at + cost);
+            }
+        }
+        return new Field { Walk = this, Dist = dist, Prev = prev };
+    }
+
+    private bool Passes(int k, int to, bool staff, bool beside = false)
+    {
+        if (!_doors.TryGetValue((_zone[k], _zone[to]), out var doors)) return false;
+        // beside: whether the cell over there is itself in the doorway, so a way through it keeps off the jambs
+        var mid = beside ? Middle(to) : (Middle(k) + Middle(to)) / 2;
+        foreach (var d in doors)
+        {
+            if (d.OneWay && !beside && d.From != _zone[k] || d.Kind == DoorKind.Staff && !staff) continue;
+            var r = mid - d.At;
+            if (Math.Abs(r.Dot(d.Out)) <= (beside ? 0.9f : 0.6f) && Math.Abs(r.Dot(new Vector2(-d.Out.Y, d.Out.X))) <= d.Width / 2 + 0.1f) return true;
+        }
+        return false;
+    }
+}

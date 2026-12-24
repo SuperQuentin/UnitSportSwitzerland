@@ -97,12 +97,15 @@ public partial class TestWorld : Node3D
             : OwnBodyCheck.Requested ? new OwnBodyCheck()
             : Avatar.FigureLampCheck.Requested ? new Avatar.FigureLampCheck()
             : CreativeCheck.Requested ? new CreativeCheck()
+            : Airports.Terminal.TerminalWalkCheck.Requested ? new Airports.Terminal.TerminalWalkCheck()
+            : Airports.People.TerminalPeopleCheck.Requested ? new Airports.People.TerminalPeopleCheck()
+            : Airports.Info.AirportInfoCheck.Requested ? new Airports.Info.AirportInfoCheck()
             : Concert.ConcertWalkCheck.Requested ? new Concert.ConcertWalkCheck()
             : Concert.ScreenFxProbe.Requested ? new Concert.ScreenFxProbe()
             : null;
         if (probe == null)
         {
-            GD.PushError("[testworld] no probe here runs on --world flat (--hitboxcheck, --synccheck, --moviecheck, --ride, --flycheck, --beamcheck, --orbitcheck, --shuttlecheck, --forkliftcheck, --palletcheck, --shellwalkcheck, --cranecheck, --collidecheck, --collidesandbox, --ownbodycheck, --figurelampcheck, --concertwalkcheck, --screenfxcheck, --creativecheck)");
+            GD.PushError("[testworld] no probe here runs on --world flat (--hitboxcheck, --synccheck, --moviecheck, --ride, --flycheck, --beamcheck, --orbitcheck, --shuttlecheck, --forkliftcheck, --palletcheck, --shellwalkcheck, --cranecheck, --collidecheck, --collidesandbox, --ownbodycheck, --figurelampcheck, --concertwalkcheck, --screenfxcheck, --creativecheck, --terminalcheck, --airportinfo)");
             GetTree().Quit(2);
             return;
         }

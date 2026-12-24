@@ -299,6 +299,8 @@ public partial class SettingsScreen : Screen
             // online the server's world clock decides (#452); a server hosted from here starts from these
             rows.AddChild(UiKit.Text("Solo, and a server you host. On someone else's server, its clock decides.",
                 UiTheme.FontTiny, UiTheme.TextDim, wrap: true));
+            UiKit.OptionRow(rows, "Airport flights", ["Real time", "Game time"], (int)s.FlightClock,
+                i => GameSettings.Current.FlightClock = (Airports.Flights.FlightClockMode)i, "Flights of this moment in the real world, or of the game's time of day");
             UiKit.SliderRow(rows, "Traffic", 0, 150, 5, s.TrafficCars,
                 v => GameSettings.Current.TrafficCars = (int)v, v => v <= 0 ? "off" : $"{v:F0} cars");
             UiKit.ToggleRow(rows, "Trains", s.Trains, on => GameSettings.Current.Trains = on);
@@ -639,7 +641,7 @@ public partial class SettingsScreen : Screen
             Shell.Back();               // reopened, so the sizes are the new ones
             Shell.Push(Create());
         }, $"{Mb(cached)} on this device · {Mb(Net.ChunkStreamer.SessionBytes)} streamed this session");
-        NpcModelRow.AddTo(rows);   // hidden until the dialogue talks through the model (#2345, NpcModelHost.Offered)
+        NpcModelRow.AddTo(rows);   // hidden until the conversations are better (#2649, NpcModelHost.Offered)
     }
 
     private static string Mb(long bytes) => $"{bytes / (1024.0 * 1024):0} MB";

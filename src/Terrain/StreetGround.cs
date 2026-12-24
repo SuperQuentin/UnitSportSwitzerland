@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using UnitSport.Terrain.Format;
 
 namespace UnitSport.Terrain;
@@ -8,6 +9,11 @@ namespace UnitSport.Terrain;
 /// and pedestrian ways, asphalt elsewhere. Decided per tile when its road mesh is built, from the tile's road records
 /// alone (nothing per frame).
 ///
+/// <para>
+/// <b>OSM first</b> (#2282): where the road record carries OSM's <c>surface</c> (<see cref="RoadAttributes.Paving"/>) it decides
+/// the carriageway, setts, paving or asphalt even in an old town; a pedestrian zone with no surface is paved. The rules
+/// below are the stand-in for what OSM leaves unsaid (and for every tile built before #2282).
+/// </para>
 /// <para>
 /// <b>Old town is S1's</b> (#2252, #2296): the tile's <see cref="SettlementMap"/>, its old-town cells with their holes filled
 /// (<see cref="OldTownCells"/>). With no map (a fixture, the model viewer, a tile with no buildings) nothing is old town.
@@ -28,6 +34,9 @@ public static class StreetGround
     /// </summary>
     public const int FillLeast = 5;
 
+    /// <summary>Draws without OSM's surface (#2282): the stand-in rules alone, as before; `--no-osm-surface` for before/after shots.</summary>
+    public static bool OsmOff { get; set; } = Environment.GetCommandLineArgs().Contains("--no-osm-surface");
+
     public enum Ground : byte { Asphalt, Setts, Paving }
 
     /// <summary>
@@ -44,10 +53,14 @@ public static class StreetGround
         _ => asphalt,
     };
 
-    /// <summary>A junction's cap: as its streets' (a square's paving; setts at a narrow street's junction in an old town).</summary>
-    public static Ground Of(RoadJunction j, bool[] oldTown)
+    /// <summary>
+    /// A junction's cap: as its streets'. OSM's ground of an arm of the junction's own class (<see cref="ArmGround"/>,
+    /// the dominant arm's, as its tint) first; else a square's paving, setts at a narrow street's junction in an old town.
+    /// </summary>
+    public static Ground Of(RoadJunction j, bool[] oldTown, Ground? arm = null)
     {
         if (j.Layer != 0 || j.VertexCount < 3) return Ground.Asphalt;
+        if (arm is { } known) return known;
         if (j.Class == RoadClass.Square) return Ground.Paving;
         if (j.Class is not (RoadClass.Minor or RoadClass.Lane)) return Ground.Asphalt;
         float x = 0f, z = 0f;
@@ -56,10 +69,14 @@ public static class StreetGround
         return c >= 0 && oldTown[c] ? Ground.Setts : Ground.Asphalt;
     }
 
-    /// <summary>A sidewalk's top in an old town is paving stones, as the setts beside it; elsewhere asphalt.</summary>
+    /// <summary>
+    /// A sidewalk's top in an old town is paving stones, as the setts beside it, and beside a street OSM paves with setts or
+    /// stones (#2282); elsewhere asphalt.
+    /// </summary>
     public static bool PavedSidewalk(RoadSegment s, bool[] oldTown)
     {
         if (s.PointCount < 2) return false;
+        if (Osm(s) is Ground.Setts or Ground.Paving) return true;
         int m = s.PointCount / 2;
         int c = CellOf(s.Points[m * 3], s.Points[m * 3 + 2]);
         return c >= 0 && oldTown[c];
@@ -107,16 +124,65 @@ public static class StreetGround
     }
 
     /// <summary>
-    /// A carriageway's ground: a square's always paving stones; in an old town (<paramref name="oldTown"/>, from
-    /// <see cref="OldTownCells"/>) a narrow street's setts; else asphalt.
+    /// A carriageway's ground as OSM gives it (#2282), null where it says nothing: its <c>surface</c>
+    /// (<see cref="RoadAttributes.Paving"/>). Only for a street,
+    /// lane, way or square at grade: a motorway, a ramp, a bridge's deck or a tunnel keep their own.
+    /// </summary>
+    public static Ground? Osm(RoadSegment s)
+    {
+        if (OsmOff) return null;
+        if (s.Class is not (RoadClass.Major or RoadClass.Road or RoadClass.Minor or RoadClass.Lane or RoadClass.Track
+                or RoadClass.Path or RoadClass.Link or RoadClass.Square)
+            || (s.Flags & (RoadFlags.Bridge | RoadFlags.Tunnel)) != 0) return null;
+        return s.Attributes.Paving switch
+        {
+            RoadPaving.Setts => Ground.Setts,
+            RoadPaving.Paving => Ground.Paving,
+            RoadPaving.Asphalt => Ground.Asphalt,
+            _ => null,
+        };
+    }
+
+    /// <summary>
+    /// The OSM ground of a junction's arm (#2282): of the segments at grade with an end within 1 m of the cap's outline box, the
+    /// first of the junction's own class OSM paves (<see cref="Osm"/>). Null when none says (an older tile: all of them).
+    /// </summary>
+    public static Ground? ArmGround(RoadJunction j, System.Collections.Generic.IReadOnlyList<RoadSegment> segments)
+    {
+        if (j.Layer != 0 || j.VertexCount < 3) return null;
+        float x0 = float.MaxValue, z0 = float.MaxValue, x1 = float.MinValue, z1 = float.MinValue;
+        for (int i = 0; i < j.VertexCount; i++)
+        {
+            float x = j.Vertices[i * 3], z = j.Vertices[i * 3 + 2];
+            x0 = MathF.Min(x0, x); x1 = MathF.Max(x1, x); z0 = MathF.Min(z0, z); z1 = MathF.Max(z1, z);
+        }
+        x0 -= 1f; z0 -= 1f; x1 += 1f; z1 += 1f;
+        bool Near(RoadSegment s, int p) => s.Points[p * 3] is var x && x >= x0 && x <= x1 && s.Points[p * 3 + 2] is var z && z >= z0 && z <= z1;
+        foreach (var s in segments)
+        {
+            if (s.Class != j.Class || s.PointCount < 2 || Osm(s) is not { } g) continue;
+            if (Near(s, 0) || Near(s, s.PointCount - 1)) return g;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// A carriageway's ground: OSM's where it says (<see cref="Osm"/>); a square's always paving stones; in an old town (<paramref name="oldTown"/>, from
+    /// <see cref="OldTownCells"/>) a narrow street's setts; a pedestrian zone's paving stones (#2282); else asphalt.
     /// </summary>
     public static Ground Of(RoadSegment s, bool[] oldTown)
     {
+        if (Osm(s) is { } osm) return osm;
         if (s.Class == RoadClass.Square && (s.Flags & (RoadFlags.Bridge | RoadFlags.Tunnel)) == 0) return Ground.Paving;
-        if (!Narrow(s) || s.PointCount < 2) return Ground.Asphalt;
+        if (!Narrow(s) || s.PointCount < 2) return Pedestrian(s) ? Ground.Paving : Ground.Asphalt;
         // the segment's middle point decides it: one segment, one ground
         int m = s.PointCount / 2;
         int c = CellOf(s.Points[m * 3], s.Points[m * 3 + 2]);
-        return c >= 0 && oldTown[c] ? Ground.Setts : Ground.Asphalt;
+        if (c >= 0 && oldTown[c]) return Ground.Setts;
+        return Pedestrian(s) ? Ground.Paving : Ground.Asphalt;
     }
+
+    /// <summary>A pedestrian zone's street (#2282, OSM <c>highway=pedestrian</c>, <see cref="RoadZone.Pedestrian"/>) at grade.</summary>
+    private static bool Pedestrian(RoadSegment s) =>
+        !OsmOff && s.Attributes.Zone == RoadZone.Pedestrian && (s.Flags & (RoadFlags.Bridge | RoadFlags.Tunnel)) == 0;
 }

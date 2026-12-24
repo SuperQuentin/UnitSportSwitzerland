@@ -82,8 +82,15 @@ public sealed partial class CachingChunkSource : IChunkSource
         GetAsync(AssetSlot.Buildings, id, async () =>
             {
                 var tile = await _inner.LoadBuildingsAsync(id, ct).ConfigureAwait(false);
-                // a town block the cadastre files as a shed, garage or works is read as one (#2385), before the lift reads its storeys
-                if (tile != null) ReadTownBlocks(id, tile);
+                // a town block the cadastre files as a shed, garage or works is read as one (#2385), and a block of houses under
+                // such a record wherever it stands, by the other buildings' entrances on it (#2672), before the lift reads its storeys
+                if (tile != null)
+                {
+                    bool entrances = false;
+                    WantsEntrances(tile, ref entrances);
+                    var addresses = entrances ? await _inner.LoadAddressesAsync(id, ct).ConfigureAwait(false) : null;
+                    ReadTownBlocks(id, tile, addresses);
+                }
                 bool lift = false;
                 LiftsFloors(ref lift);
                 if (tile == null || !lift) return tile;
@@ -99,7 +106,8 @@ public sealed partial class CachingChunkSource : IChunkSource
 
     // In CachingChunkSource.FloorLift.cs, which the unit tests leave out (FloorLift needs the mesh builders): without it
     // the tests' cache loads buildings as stored.
-    partial void ReadTownBlocks(TileId id, BuildingTile tile);
+    partial void ReadTownBlocks(TileId id, BuildingTile tile, AddressTile? addresses);
+    partial void WantsEntrances(BuildingTile tile, ref bool want);
     static partial void LiftsFloors(ref bool on);
     partial void KnownLifts(TileId id, BuildingTile tile, ref bool known);
     partial void LiftFloors(TileId id, BuildingTile tile, ChunkGrid? grid, RoadTile? roads);
@@ -154,6 +162,7 @@ public sealed partial class CachingChunkSource : IChunkSource
 
     /// <summary>Not cached: read once at boot and when a server sends its own.</summary>
     public Task<AirportIndex?> LoadAirportsAsync(CancellationToken ct = default) => _inner.LoadAirportsAsync(ct);
+    public Task<IReadOnlyList<Format.Airports.AirportSite>> LoadAirportSitesAsync(CancellationToken ct = default) => _inner.LoadAirportSitesAsync(ct);
 
     public Task<LandingIndex?> LoadLandingsAsync(CancellationToken ct = default) => _inner.LoadLandingsAsync(ct);
 

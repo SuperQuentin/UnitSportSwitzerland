@@ -188,10 +188,13 @@ Then it runs every step below in order:
 1. download (via `tools/swiss_data.py`)
 2. unpack TLM and GWR
 3. route keys from the ASTRA FileGDBs
-4. terrain build
-5. feature extraction for the selected tiles only
-6. RoadGen junctions
-7. place index
+4. the Earth leaves, one stage after another: heights, roads, buildings, junctions, land cover,
+   water, trees, fields
+5. the region's files (places, airports, ropeways) beside them
+
+The result is `terrain_chunks_cube/`, the world the game opens by default. The LV95 tiles of
+`--frame flat` are built only when asked for: `--layers all,lv95` for both, `lv95-only` for
+those alone.
 
 Each step is skipped when its output already exists, so running it again after adding a
 valley only does the new part. Logs are written to `terrain_chunks_temp/mapsetup_logs/`.
@@ -203,6 +206,7 @@ Without the map:
 dotnet run --project tools/MapSetup -- --town Zermatt --radius 4 --layers terrain,roads --yes
 dotnet run --project tools/MapSetup -- --canton GE --plan-only      # estimate only
 dotnet run --project tools/MapSetup -- --bbox 2580,1110,2585,1115 --layers all
+dotnet run --project tools/MapSetup -- --town Zermatt --layers all,lv95   # the LV95 tiles as well
 ```
 
 The map, tile sizes, cantons and place names come from the committed
@@ -210,7 +214,7 @@ The map, tile sizes, cantons and place names come from the committed
 `--bake` rebuilds that file from swisstopo. It is slow (about 40k HEAD requests) and only
 needed when swisstopo publishes new surveys.
 
-The sections below are the same pipeline by hand.
+The sections below are the LV95 pipeline by hand, for `--frame flat`.
 
 ### 1. Work out which tiles you need
 
@@ -353,10 +357,11 @@ OpenStreetMap (ODbL, below): an optional overlay, and lists embedded in the game
 | **Veloland / Mountainbikeland** | cycle route networks                                                                                   | STAC `ch.astra.veloland`, `ch.astra.mountainbikeland`       |
 | **swissALTIRegio**              | 10 m terrain incl. border areas, averaged to 500 m for the generated terrain (`tools/swiss_relief.py`) | STAC `ch.swisstopo.swissaltiregio` (one overview read)      |
 | **OpenStreetMap** (optional)    | one-way, lanes, width, sidewalks, cycleways, turn lanes on roads (`--layers osm`); airport stands, aprons, runways (`--airports`); ski slopes (`--layers pistes`) | Geofabrik `switzerland-YYMMDD.osm.pbf`                      |
+| **adsb.lol**                    | a recorded week of real flights at London (Ontario), Geneva and Zurich, embedded; live schedules (`tools/FlightService`) | `github.com/adsblol/globe_history_2026` (ODbL), names from `vradarserver/standing-data` (CC0) |
 
 The OpenStreetMap data is © OpenStreetMap contributors, available under the
 [Open Database License](https://www.openstreetmap.org/copyright) (ODbL). The lists embedded in the game (venues, shops, castles,
-street trees, farm buyers, shooting ranges) hold OSM data and are under the ODbL in every build. Road tiles built with it
+street trees, farm buyers, shooting ranges, the Blue Fire coaster's plan) hold OSM data and are under the ODbL in every build. Road tiles built with it
 and slope tiles (`pistes_E_N.pst`) are a derived database: if they are ever distributed, they must be offered under the ODbL too
 (`docs/notes/tools/osm-odbl-licence.md`). The in-game **Settings > About** tab lists every source.
 
@@ -584,8 +589,9 @@ changing the formats, the shaders, or anything that has to line up with the terr
     (swissALTI3D, swissALTIRegio, swissTLM3D, swissBUILDINGS3D).
   - Building register: **Source: Federal Statistical Office (FSO), GWR**.
   - Cycle routes: **Source: ASTRA / SwitzerlandMobility**.
-  - Venues, shops, castles, street trees, farm buyers, shooting range names, and the optional road and slope overlay:
+  - Venues, shops, castles, street trees, farm buyers, shooting range names, the Blue Fire coaster's plan, and the optional road and slope overlay:
     **© OpenStreetMap contributors**, under the ODbL 1.0.
+  - Airport flights: **Contains information from adsb.lol**, made available under the ODbL 1.0; the schedules made from it are under the ODbL too.
   - Optional French border data: **Source: IGN, BD TOPO®**, under Licence Ouverte 2.0.
 - No image, audio, font or model assets are bundled; everything is generated in code.
 

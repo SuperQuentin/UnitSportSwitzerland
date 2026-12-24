@@ -20,12 +20,34 @@ mountains' looks (`regional-facades`, S3 and S11) were the only regional ones.
     16 m along its ridge, 1.25 times its width, 150 m², ridge under 22 m (`FarmTallest`: an Emmental roof stands 18 m over
     two storeys). `Extent` measures along the footprint's longer side: a long wall drawn in pieces can leave a gable's edge
     the longest single edge (most of Grens' and Trub's farmhouses measured across before).
+    **One roof, apart from a terrace** (#2569, S30): at most 10 roof planes (`RoofPlanes`, `FarmPlanes`), at most 2
+    neighbours sharing a side (`SharedSides`, `FarmSides`, per tile; `Pick` takes the tile and index), 8 m wide, a pitched
+    roof. Hermance's lane of 4-storey terraced houses took the farmhouse dress and lost its windows: the joined solids are
+    long and big, and GWR records their storeys as 2 or 3. Its rows have 14-27 planes and 3-4 neighbours; Gy's, Grens' and
+    Coinsins' farmhouses 2-10 and 0-2. Survey within 250 m, farmhouses before and after: Hermance 13 to 4, Gy 11 to 10,
+    Coinsins 6 to 4, Grens 5 to 4, Jussy 6 to 4. A survey like it belongs in every change of these rules (the PR of #2569
+    has the probe's shape: each building's look, planes, neighbours, per village).
   - The rest: not `Big`, up to 3 storeys, under 16 m, at most 30 m long (`OldLongest`: longer is a row or a block).
-  - `ValaisStone`: any such house on the Valais floor.
+  - `ValaisStone`: any such house on the Valais floor. **S33 (#2572), its own rule (`Valais`)**: the valley's dense cores
+    read as a town's (Saillon CityCentre, Riddes CityResidential), so `Region` gives the valley to every class but an old
+    town, and `Valais` takes a house from before 1919 in a town-classed core (1950 in a village), up to 4 storeys, under
+    18 m (`ValaisTallest`), and rows up to 64 m (`ValaisLongest`: swissBUILDINGS3D joins a core's houses in one solid).
+    Dressed stone quoins up the corners (the run's length in place). A small old house (not flats, up to 3 storeys,
+    under 13 m, 20 m long) in three (`TimberShare`, by seed) is `ValaisTimber` (11): larch storeys over the stone ground
+    storey. The valley's barns and granaries (`ValaisFarm`, before 1980) take the side valleys' `Barn` and `Granary`
+    looks in `Pick`, a town-classed core too. Survey within 250 m, main and S33: Saillon 12 to 42 Valais looks (and 13
+    barns and granaries), Chamoson 49 to 59 (12), Riddes 70 to 112 (19); Hermance, Gy, Coinsins unchanged.
+    A core swissBUILDINGS3D joined into one solid (Saillon: 160 x 90 m, Commercial, no year) is still a row of houses:
+    with no year, up to 4 storeys and 20 or more roof planes (`JoinedCorePlanes`) it is `ValaisStone` whatever its kind.
+    A dressed look wins over S21's town dress (`RegionalLooks.Dressed`): both ride the wall dress channel, and the town
+    dress took it first, so Saillon and Riddes stayed plain.
   - `OldVillage`: before 1919 (`OldBefore`) or of no year, anywhere else.
   - Newer houses keep the town facade; barns (`Agricultural`) are S27's (#2531).
 - **The farmhouse's split** (`Split`): dwelling at the end nearer the building's front door (or, with none, the end
   facing south), 40 % of the length, 7-14 m. Per wall triangle `Frame` writes where the barn is along that run in facade u.
+  The barn's door needs 4.95 m of barn on its wall run (`DoorRoom`; an Engadin gate 3.85): without it `Frame` puts the
+  split on a half metre and the shader draws no door, so a door never runs past a wall's corner (Gy, #2569). A Vaud or
+  Bernese door's head stays within 0.4 m over the first floor (`lowland_door_h`).
 - **To the shader**: these looks ride in the wall dress channel (CUSTOM0.w, as S21's town dress), not the alpha. The
   alpha holds seven looks (bytes 248-254) and S3/S11 used six. The value is minus (dress × 1000 + place), dress =
   `RegionalLooks.DressBase` (100) + the look. A look with no barn carries the wall run's length in facade u (an old
@@ -44,10 +66,17 @@ mountains' looks (`regional-facades`, S3 and S11) were the only regional ones.
   - Valais stone house: rubble under a lime wash worn through in a few soft patches, most low on the wall (about a
     fifth shows stone; half did at first and read as a damaged block), small windows a little off the grid, half of them
     shuttered, a stone-slab roof before 1960.
+    The wash is warm and never bright white, and varies by house (`seed / 3 % 5`): off-white, sand, pale grey, ochre,
+    and one in five bare rubble with only a few patches of old wash (`bool bare` in the shader: luminance under 0.27,
+    pinned by a test; aging never flips one into the other). Valais timber: the same over the ground storey, larch above.
   - Old village house: lime render over a 0.55 m stone plinth, dressed stone quoins up its corners (long and short by
     course), smaller windows set deeper (thick walls: the recess is ×1.6), shutters on most, no string courses. Eave 0.6 m.
     Without the plinth and quoins it was hard to tell from the town facade in a street shot.
   - No balconies or flower boxes on a farmhouse (they would hang on the barn's boards).
+  - French rails and flower boxes sit on the wall look's own windows: `Balconies.WindowFrame(look)` is the shader's
+    window frame per look (town, regional default, Engadin) and `StyleOf` places spans and sills from it (they used the
+    town grid on every look and hung off the smaller regional windows). Looks whose windows wander off the grid
+    (Valais, Barn, Granary, Rustico) get none. `BalconiesTests` pins both the anchors and the shader's frame lines.
 - **Off**: `--no-lowland` (`VillageHouses.Off`) for before/after shots.
 - **Checks**: model viewer `Terrain / Village house` (`VillageHouseShowcase`: Gy, Trub with a half-hipped roof, Riddes,
   an old house beside a 1975 one); `VillageHousesTests`.

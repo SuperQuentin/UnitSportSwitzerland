@@ -111,7 +111,7 @@ public static class CubeRegionFiles
                 rc = PoiStage.Run(tlm, region, tiles, new PoiStage.Options(boundaries, pbf, gwr, Out(PoiFile.FileName), cards, jobs, leaves, leaves.Geo));
                 if (rc == 0) rc = LandingStage.Run(tiles, leaves, (e, n) => leaves.RoadsAround(e, n, LandingPlanner.RoadEndReach), tlm, Out(LandingIndex.FileName));
                 if (rc == 0 && pbf != null)
-                    rc = AirportStage.Run(tiles, leaves, leaves.Geo, leaves.Buildings.Lv95Tile, tlm, pbf, Out(AirportIndex.FileName), jobs);
+                    rc = AirportStage.Run(tiles, leaves, leaves.Geo, leaves.Buildings.Lv95Tile, tlm, pbf, Out(AirportIndex.FileName), jobs, new SiteGround.Leaves(leaves.Heights), temp);
             }
             if (rc == 0 && pbf != null)
             {

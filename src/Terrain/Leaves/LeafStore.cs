@@ -29,6 +29,10 @@ public sealed class LeafStore : ILeafSource
 
     private readonly Dictionary<CubeKey, (string Path, long Offset, int Length)> _index;
     private readonly Dictionary<string, uint> _stamps;
+
+    /// <summary>Each bundle as it was indexed, and those written again since (<see cref="Moved"/>).</summary>
+    private readonly Dictionary<string, (long Length, DateTime Written)> _versions = new();
+    private readonly ConcurrentDictionary<string, ((long Length, DateTime Written) Version, Dictionary<CubeKey, (long Offset, int Length)> Rows)> _moved = new();
     private readonly ConcurrentDictionary<CubeKey, Lazy<CubeLeafContent?>> _cache = new();
     private readonly ConcurrentQueue<CubeKey> _order = new();
 
@@ -73,15 +77,19 @@ public sealed class LeafStore : ILeafSource
     {
         var index = new Dictionary<CubeKey, (string, long, int)>();
         var stamps = new Dictionary<string, uint>();
+        var versions = new Dictionary<string, (long, DateTime)>();
         foreach (var region in Directory.Exists(dir) ? RegionFolders.Dirs(dir) : [])
             foreach (var path in Directory.EnumerateFiles(region, "*.cubl"))
             {
                 using var fs = File.OpenRead(path);
                 var rows = CubeBundle.ReadIndex(fs, CubeBundle.LeafMagic);
                 foreach (var (key, at) in rows) index[key] = (path, at.Offset, at.Length);
+                versions[path] = VersionOf(fs);
                 stamps[path] = LeafIndex.StampOf(fs.Length, rows.Select(r => (r.Key, r.Value.Offset, r.Value.Length)));
             }
-        return new LeafStore(dir, index, stamps, kept);
+        var store = new LeafStore(dir, index, stamps, kept);
+        foreach (var (path, version) in versions) store._versions[path] = version;
+        return store;
     }
 
     /// <summary>
@@ -215,16 +223,45 @@ public sealed class LeafStore : ILeafSource
         return roads;
     }
 
+    /// <summary>These leaves decoded and dressed (<see cref="Dress"/>) again on the next read: what they lose to the game's own buildings changed.</summary>
+    public void Forget(IEnumerable<CubeKey> keys)
+    {
+        foreach (var k in keys) _cache.TryRemove(k, out _);
+    }
+
     /// <summary>A leaf's entry as the bundle holds it (what a server sends); null where this copy's disk has none.</summary>
     public byte[]? LocalEntry(CubeKey key)
     {
         if (!_index.TryGetValue(key, out var at)) return null;
-        using var fs = File.OpenRead(at.Path);
+        using var fs = new FileStream(at.Path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        if (Moved(at.Path, fs) is { } rows)
+        {
+            if (!rows.TryGetValue(key, out var now)) return null;
+            (at.Offset, at.Length) = now;
+        }
         fs.Position = at.Offset;
         var bytes = new byte[at.Length];
         fs.ReadExactly(bytes);
         return bytes;
     }
+
+    /// <summary>
+    /// Where a bundle's leaves are now, when a download wrote it again while this world is open (#2680: every leaf after the
+    /// first new one moves); null while it is the file that was indexed. Read from the open handle, so the places and the bytes
+    /// are of one file. Which leaves the region holds stays as it was opened: new ones come with the next world.
+    /// </summary>
+    private Dictionary<CubeKey, (long Offset, int Length)>? Moved(string path, FileStream fs)
+    {
+        var version = VersionOf(fs);
+        if (!_versions.TryGetValue(path, out var opened) || opened == version) return null;
+        if (_moved.TryGetValue(path, out var known) && known.Version == version) return known.Rows;
+        fs.Position = 0;
+        var rows = CubeBundle.ReadIndex(fs, CubeBundle.LeafMagic);
+        _moved[path] = (version, rows);
+        return rows;
+    }
+
+    private static (long Length, DateTime Written) VersionOf(FileStream fs) => (fs.Length, File.GetLastWriteTimeUtc(fs.SafeFileHandle));
 
     /// <summary>An entry with every section but <paramref name="kind"/> dropped (what a server sends for one section, #1655).</summary>
     public static byte[] OneSection(byte[] entry, LeafKind kind)

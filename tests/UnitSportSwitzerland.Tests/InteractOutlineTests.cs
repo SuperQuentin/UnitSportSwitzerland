@@ -53,6 +53,8 @@ public class InteractOutlineTests
         ["src/Interiors/InteriorManager.cs:Untagged"] = (1, "not a prompt: cuts E's key tag off the floating line, for the phone's button (#1353)"),
         ["src/Interiors/Pinball/PinballPlay.cs:UpdateHint"] = (2, "standing at a pinball machine: Start is the machine's own button, the machine is the whole view (#1325)"),
         ["src/Items/TelescopeView.cs:Hint"] = (1, "looking through a telescope: stepping back, the telescope is the whole view (#1440)"),
+        ["src/Adventure/Story/StoryDialogue.cs:Hints"] = (1, "the story's talk panel: going on to the next line, no thing (#2564)"),
+        ["src/Adventure/Story/CutsceneScreen.cs:Hint"] = (1, "a story cutscene: held to skip it, the picture is the whole view (#2622)"),
     };
 
     private static string Root()

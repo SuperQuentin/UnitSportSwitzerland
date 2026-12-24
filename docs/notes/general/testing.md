@@ -51,7 +51,8 @@ Run the cheapest tier that can catch the bug. Heavy tiers only when the change n
   `user://`'s `unitsport/test_window`) `GameSettings` never reads or writes `settings.json`; it starts from
   `GameSettings.TestProfile()` (code defaults, versioned with the repo; 6 rings, horizon off, detail Low,
   render scale 0.5, no AA, 256 px concert screens, no mirrors, 640x360), the same on every machine, and
-  the process runs below normal priority. A check that needs more says so on its command line (`--rings`,
+  the process runs below normal priority (a player's windowed game runs above it, Godot sets that: a stall of a
+  test run on a full PC may be no player's, `world/airport-terminals`). A check that needs more says so on its command line (`--rings`,
   `--horizon`, `--detail`, `--render-scale`, `--aa`, `--mirrors`), never by changing the profile.
   The calendar is pinned too: a test run is on `Calendar.TestDate` (Wed 2026-06-17, outside every
   occasion, #1501), so a season never breaks a check (Christmas snow under the tyres, Nov 2026). A check
@@ -147,6 +148,8 @@ row uses `--car 4` (BNR32, grip). `narrow` puts the AE86 out against the trunks 
   too (DEBUG asserts kept). Unoptimized, the signal test region took 175 s to build against 29 s, and the stage
   319 s against ~90 s (4,655 tests, 16 threads). A fixture several classes read is built once per run through a
   static `Lazy` (`TestRegionBuilds`), never an `IClassFixture` per class: seven classes built that region seven times.
+  Each region is ~150 MB in the temp folder; a killed run leaves its own behind, so a run first deletes those over 3 h old
+  (`TestRegionBuilds.DeleteLeftovers`, #2593). A new region prefix goes in its `RegionFolder` pattern.
   Profile with `dotnet test ... --logger "trx;LogFileName=x.trx"`: each test's start and end show what waits on what.
 
 ## Path-to-check map: `tools/lib/checkmap.txt`
@@ -180,12 +183,56 @@ row uses `--car 4` (BNR32, grip). `narrow` puts the AE86 out against the trunks 
 
 - Sourced by the runner, usable by any script: `guard_wait_ram <GB>`, `guard_lock`/`guard_unlock`,
   `guard_run <timeout_s> <log> cmd...`. Windows (Git Bash) and Linux.
+- **Shared C# compiler (#2682)**: `test.sh` turns it on when `guard_shared_compiler` finds 10 GB free (3 GB when the
+  server, 6 GB, already runs from a build by hand) and no game
+  (`UseSharedCompilation` or `GUARD_SHARED_COMPILER_MB` override). Waiting for a run: `agent-waits`, never a sleep.
+- **While a person plays a video game** `guard_lock` and `guard_run` wait for the gaming guard's room (`gaming-guard`, #2611).
 - **Auto lock (Dec 12 2026)**: a `guard_run` whose command names a Godot binary takes a heavy-run slot for
   its script (owner `$$`, shared by that script's sibling runs, freed when the script exits) unless one is
   held already (`guard_lock`, `GUARD_LOCK_HELD`) or `GUARD_AUTO_LOCK=0` (`tools/test.sh` sets it: it admits
   its own jobs). Before, scripts calling `guard_run` without `guard_lock` (earthcheck, shot queues, probes)
   ran beside locked checks; with ~10 sessions on 16 GB a two-client check died at the RAM floor 14 times.
   A Godot started by hand, outside `guard_run`, still takes no slot: wrap it in `guard_lock`.
+- **Builds take turns (#2611, #2700, Dec 23 2026)**: `tools/build.sh [dotnet build arguments]` (default the game's csproj;
+  `-- cmd...` for another command that compiles, `status` for who builds and who waits), whichever session or worktree
+  starts it, in one of two lanes; 75 when its turn or the RAM never came. **Use it instead of a bare `dotnet build`, in
+  the background.** The game: one at a time, with `BUILD_NEED_MB` (6144) free. **Small builds**, a `dotnet` command on
+  a project that does not compile the game (a tool, the unit tests, a probe in any folder): two at a time beside it,
+  without a compiler server left behind, with 2.5 GB free on top of `BUILD_SMALL_MB` (2300; the unit tests' build peaks at
+  2.2 GB) for each small build in a slot. `_guard_build_is_small` reads the project and all it references: the game's
+  project, a glob over its whole `src`, a project in the repo root or `src/`, a solution, an `<Import>`, AOT, or a path
+  it cannot read for sure mean the game's lane (so give a probe a folder and a .csproj of its own, with plain paths);
+  `BUILD_LANE=small|game` says it. One lane only while a person plays or under 24 GB of RAM. A rule "wait for 6 GB free,
+  then build" does not hold: sessions waiting together all see the same free memory, and a compiler grows to 4-5 GB only
+  later (eight at once left 0.6 GB). For `dotnet test`, build the test project first, then `dotnet test --no-build`, as
+  `tools/test.sh` does by itself (`guard_build` in `guard.sh`, for scripts). Checked by `tools/lib/build_selftest.sh` and
+  `tools/lib/build_lanes_test.sh` (~1 min each).
+- **Build before you take a slot (#2700)**: a script of its own that calls `guard_lock`, then `tools/test.sh` or a build,
+  holds a heavy slot while it waits in the build queue (47 min on Dec 23 2026, with 16 runs behind it). Run
+  `tools/build.sh` first, then `guard_lock`: the build inside finds nothing to do. A build under a slot goes to the front
+  of its lane, so the slot stands idle for one build at most, and says so.
+- **One guard.sh for every worktree (#2700)**: a checkout whose `tools/lib/guard.sh` is a version main once had runs
+  origin/main's instead (as of the last `git fetch` in any worktree; kept in `.git/unitsport-guard/`), so a queue fix
+  reaches a session without merging main. A branch that changed the file runs its own; `GUARD_OWN=1` forces that (the
+  self-tests set it). So older scripts run with the newest guard.sh: never remove or rename a function or variable they
+  use. A worktree from before Dec 24 2026 gets this once it merges main; a run already waiting keeps what it loaded.
+  `tools/lib/guard_copy_test.sh`.
+- **Small-job slot (#2611, Dec 23 2026)**: `GUARD_SMALL=1 bash my-script.sh` declares the script's hold a small job
+  (one import, one light check; not `tools/test.sh`, which ignores it). It may use one more slot, number 4 (ports +4000),
+  so it does not wait behind 60-80 min runs; it still takes a normal slot when its turn comes first. The declaration is
+  enforced in either slot: **3 GB for all its processes together and 10 min from its first run**, else its programs are
+  killed and `guard_run` returns 137 or 124, the reason in its log. 414 of the 431 checks in `unitsport-check-peaks.tsv`
+  fit, each alone; a two-client script counts as its sum. It starts with 5.5 GB free and is stopped under 2.5 GB free
+  (others 1.5), so it gives way before a long run does. No extra slot while a person plays, or under 24 GB of RAM.
+  `touch $TEMP/unitsport-heavy.lock.nosmall` turns the slot off for the machine. guard.sh from before does not know
+  it. A third slot for everyone failed twice (runs grew to 6-7 GB after launch). `tools/lib/guard_small_test.sh`.
+- **A poll must be cheap (Dec 23 2026)**: each waiter judged every ticket, three processes apiece, every 2 s; with 12
+  waiting that was ~40 process starts a second, each scanned by Defender. The CPU stood at 100 % and builds, at low
+  priority, crawled (a 6 s restore took 78 s). A waiter now stops at the first live tickets ahead of it and polls every
+  2 s only when next, else up to `GUARD_QUEUE_NAP` (10) s. A poll starts one process, its `sleep` (5-8 ms instead of
+  0.8-2.3 s under load): keep `$(...)`, `date`, `cat` and `stat` out of it (`_guard_slot_held`, `_guard_seen_live`). A waiter keeps the guard.sh it started with: to load a
+  newer one, `git fetch && git checkout origin/main -- tools/lib/guard.sh`, start the run again with
+  `GUARD_KEEP_PLACE=<PID of its ticket>` (its place in the queue stays), then stop the old one. In `test.sh` a compile may take `TEST_BUILD_TIMEOUT` (2400) s.
 - **Fair queue (#2280, Dec 13 2026)**: `guard_lock` and the auto lock wait in a first-come, first-served queue.
   A waiter drops a ticket in `$TEMP/unitsport-heavy.queue/<ns time>-<pid>` and takes a free slot only when fewer
   live tickets are older than its own than there are free slots, so a loop that releases and retakes at once gets
