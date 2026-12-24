@@ -10,7 +10,9 @@ global uniform float water_time;         // seconds, for the clouds' drift: a ma
 uniform float sun_power = 2.4;           // sunlight above the air, in DirectionalLight energy
 uniform vec3 sun_white = vec3(1.0, 1.02, 1.08);
 uniform float exposure = 1.0;            // the eye's, by the hour (SkyModel.Adapt); the sun's light carries it too
-uniform float haze = 2.0;                // aerosols: 1 an alpine day, 3 a summer valley, 8 murky
+uniform float haze = 1.2;                // aerosols: 1 an alpine day, 3 a murky valley
+uniform float vivid = 1.35;              // the sky as a camera draws it, its blue a little deeper than the light it gives
+uniform vec2 lights = vec2(0.6, 1.1);    // what lights the scene: its share of that colour, its strength (walls and ground throw light back)
 uniform float altitude = 0.5;            // the camera's, km
 uniform float energy = 1.0;              // dimmed as the camera leaves the air (World/Globe/Atmosphere)
 uniform vec3 grade = vec3(1.0);          // an occasion's re-colouring
@@ -25,9 +27,13 @@ uniform vec2 wind = vec2(0.008, 0.003);  // km/s
 
 const float RG = 6371.0;
 const float AIR_TOP = 70.0;
+// what one scattering and a guess at the rest leave out of a real clear day (the sky a sixth of the sun, by the photos)
+const float AIR_GAIN = 1.5;
 const float HR = 8.0, HM = 1.2;
 const vec3 BETA_R = vec3(0.005802, 0.013558, 0.0331);
 const float BETA_M = 0.003996;
+// what the high air still sends down after sunset, its blue last
+const vec3 AFTERGLOW = vec3(0.0008, 0.0018, 0.0045);
 const vec3 BETA_O = vec3(0.000650, 0.001881, 0.000085);
 
 // the air along a ray to space from a height with exponential density, in vertical columns (Chapman's function, Schueler's fit)
@@ -81,7 +87,8 @@ vec3 air_light(vec3 dir, vec3 sun, float tmax, out vec3 through) {
 		vec3 step_t = exp(-ext * dt);
 		vec3 lit = sun_through(h, mu);
 		// scattered again and again: as from everywhere, a soft share of the light there and just over it
-		vec3 again = 0.0318 * (0.55 * lit + 0.25 * sun_through(h + 6.0, max(mu, -0.05) * 0.8 + 0.12) * smoothstep(-0.12, 0.12, mu));
+		vec3 again = 0.159 * (0.55 * lit + 0.25 * sun_through(h + 6.0, max(mu, -0.05) * 0.8 + 0.12) * smoothstep(-0.12, 0.12, mu)
+			+ AFTERGLOW * smoothstep(-0.30, -0.02, mu));
 		vec3 s = lit * (sr * pr + sm * pm) + again * (sr + sm);
 		sum += exp(-depth) * s * (1.0 - step_t) / max(ext, vec3(1e-7));
 		depth += ext * dt;
@@ -92,7 +99,7 @@ vec3 air_light(vec3 dir, vec3 sun, float tmax, out vec3 through) {
 		vec3 lit = sun_through(0.0, sun.y) * max(sun.y, 0.0);
 		col += through * ground * (lit + cloud_ambient / max(sun_power, 1e-3));
 	}
-	return col * sun_power * sun_white;
+	return col * sun_power * sun_white * AIR_GAIN;
 }
 
 // --- clouds: cumulus in a round layer over the camera, the day's cover deciding how much of the sky they hold ---
@@ -104,7 +111,7 @@ float cloud_density(vec3 p, float f, float lod) {
 	// where they stand, tens of km wide patches of more and less
 	float map = textureLod(cloud_noise, vec3(q.x / 46.0, 0.37, q.z / 46.0), 0.0).r * 0.55
 		+ textureLod(cloud_noise, vec3(q.x / 13.0, 0.71, q.z / 13.0), 0.0).r * 0.45;
-	float want = mix(-0.02, 0.62, sqrt(cover)) + 0.5 * smoothstep(0.6, 1.0, cover);
+	float want = mix(0.05, 0.68, sqrt(cover)) + 0.5 * smoothstep(0.6, 1.0, cover);
 	float here = clamp(map - (1.0 - want), 0.0, 1.0) * 3.2;
 	if (here <= 0.0) return 0.0;
 	// flat at the foot, domed on top, higher where there is more of it
@@ -132,7 +139,8 @@ vec4 clouds(vec3 dir, vec3 sun, float dither) {
 	float dt = (t1 - t0) / float(CLOUD_STEPS);
 	float lod = clamp(log2(t0 / 14.0), 0.0, 3.0);
 	float mu = (r0 * sun.y + t0 * dot(dir, sun)) / (RG + base);
-	vec3 light = sun_through(base + 0.5, mu) * sun_power * sun_white;
+	// a full deck is lit from above only: what reaches its foot is a fifth
+	vec3 light = sun_through(base + 0.5, mu) * sun_power * sun_white * mix(1.0, 0.2, smoothstep(0.55, 0.95, cover));
 	float c = dot(dir, sun);
 	float phase = mix(hg(c, 0.75), hg(c, -0.15), 0.6) * 12.566371;
 	float left = 1.0;
@@ -198,5 +206,7 @@ vec3 real_sky(vec3 dir, vec4 cl, bool with_disc) {
 	vec3 high = sun_through(9.0, sun.y) * sun_power * sun_white * (0.16 + 0.5 * hg(dot(dir, sun), 0.7)) + cloud_ambient * 0.5;
 	col = mix(col, high, thin * clamp(through.g, 0.0, 1.0));
 	col = col * (1.0 - cl.a) + cl.rgb;
+	float l = dot(col, vec3(0.2126, 0.7152, 0.0722));
+	col = with_disc ? max(mix(vec3(l), col, vivid), vec3(0.0)) : mix(vec3(l), col, lights.x) * lights.y;
 	return col * exposure * grade * energy;
 }
