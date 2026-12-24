@@ -15,12 +15,18 @@
   stops drawing a covered window. On Windows a covered window keeps drawing.
 - **`display/window/size/no_focus` alone opens in front** (#2747): the window never takes the focus, but
   Windows then no longer keeps it behind the active one (`SW_SHOWNA`, no foreground check): it opened right
-  above the window in use. Not topmost once shown (measured on 4.7.2, though `_get_window_style` asks for
-  `WS_EX_TOPMOST`). So `Core/BackgroundWindow.SendBehind`, first thing in `Main._EnterTree`, sends every
-  `no_focus` window to the bottom of the stack: all the test launchers set it (`test_window.cfg`).
-  It is in front for about 0.15 s, until the game's code runs. It then stays behind: a resize, a move, a title,
-  a style flag or fullscreen from Godot does not raise it, and it draws at full speed while covered.
-  An off-screen start is no way out: Godot clamps the first position to the screen.
+  above the window in use, a full-screen video game included. Not topmost once shown (measured on 4.7.2,
+  though `_get_window_style` asks for `WS_EX_TOPMOST`).
+- **So a test window starts minimized and is shown at the bottom of the stack**: `test_window.cfg` sets
+  `window/size/mode.window_behind=1` on Windows, and `Core/BackgroundWindow.ShowBehind`, first thing in
+  `Main._EnterTree`, shows it there. Moving it from the game's code alone left it in front until that code
+  ran: 0.15 s on a quiet machine, 4 to 10 s on a busy one (its thread answers nothing while Godot starts, so
+  another process cannot move it either). Once behind it stays: a resize, a move, a title, a style flag or
+  fullscreen from Godot does not raise it, and it draws at full speed while covered.
+- **A minimized window draws nothing**, so the line is under the `window_behind` feature that `project.godot`
+  declares (`_custom_features`): a branch without the code ignores it instead of hanging at its first picture.
+  The editor drops `_custom_features` when it saves the project settings: `TestWindowFeatureTests` holds it.
+- An off-screen start is no way out: Godot clamps the first position to the screen.
 - **Editor play takes focus**: stopping a game embedded in the editor's Game tab calls
   `SetForegroundWindow` on the editor (`remove_embedded_process`). That is the user's own editor,
   which has foreground rights. So `project_run` / stop through the godot-ai MCP brings the editor

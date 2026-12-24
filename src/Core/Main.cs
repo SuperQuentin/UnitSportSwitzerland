@@ -50,7 +50,7 @@ public partial class Main : Node
 	public override void _EnterTree()
 	{
 		// a test's window: behind whatever a person has open (#2747)
-		BackgroundWindow.SendBehind();
+		BackgroundWindow.ShowBehind();
 		// a headless run: the main thread holds the dummy renderer's mesh store, the workers queue for it (#2274)
 		if (RenderGate.Start()) CallDeferred(Node.MethodName.AddChild, new RenderGateWindow { Name = "RenderGateWindow" });
 	}
