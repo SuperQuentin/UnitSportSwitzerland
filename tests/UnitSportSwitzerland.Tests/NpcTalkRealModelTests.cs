@@ -70,17 +70,21 @@ public class NpcTalkRealModelTests(ITestOutputHelper output)
     {
         private readonly object _gate = new();
         private readonly Stopwatch _clock = Stopwatch.StartNew();
+        /// <summary>Every request's body, from the moment it is asked: what the leak check reads.</summary>
+        public readonly List<string> Bodies = [];
         public bool Available => inner.Available;
 
         public async Task<NpcReply> Ask(NpcRequest request, Action<string>? onText = null, CancellationToken cancel = default)
         {
             long t0 = _clock.ElapsedMilliseconds;
             long first = -1;
+            string body = HttpNpcModel.Body(request, "npc");
+            lock (_gate) Bodies.Add(body);
             var reply = await inner.Ask(request, s => { if (first < 0) first = _clock.ElapsedMilliseconds - t0; onText?.Invoke(s); }, cancel);
             var row = new
             {
                 at = t0, ms = _clock.ElapsedMilliseconds - t0, firstTokenMs = first, state = reply.State.ToString(), error = reply.Error,
-                lastMessage = request.Messages[^1].Text, temperature = request.Temperature, body = HttpNpcModel.Body(request, "npc"), messages = request.Messages.Count, reply = reply.Text,
+                lastMessage = request.Messages[^1].Text, temperature = request.Temperature, body, messages = request.Messages.Count, reply = reply.Text,
                 maxTokens = request.MaxTokens,
             };
             lock (_gate) File.AppendAllText(path, JsonSerializer.Serialize(row) + "\n");
@@ -101,7 +105,7 @@ public class NpcTalkRealModelTests(ITestOutputHelper output)
             var sw = Stopwatch.StartNew();
             long first = -1;
             var reply = await inner.Ask(request, s => { if (first < 0) first = sw.ElapsedMilliseconds; onText?.Invoke(s); }, cancel);
-            if (request.Schema == TalkPrompt.Schema) lock (Rows) Rows.Add((sw.ElapsedMilliseconds, first, reply.State.ToString()));
+            if (request.Schema == TalkPrompt.Schema || request.Schema == TalkPrompt.LineSchema) lock (Rows) Rows.Add((sw.ElapsedMilliseconds, first, reply.State.ToString()));
             return reply;
         }
 
@@ -149,7 +153,8 @@ public class NpcTalkRealModelTests(ITestOutputHelper output)
         int gpuBefore = GpuUsedMiB();
         using var local = LocalNpcModel.Create(program, file, (l, w) => output.WriteLine((w ? "WARN " : "") + l), new GpuAdapter("NVIDIA GeForce RTX 2080 Ti", AdapterKind.Discrete));
         Assert.True(local is LocalNpcModel, "the local model could not be made");
-        var metered = new Metered(new TwoStepNpcModel(new Recording(local, rawPath)));
+        var recording = new Recording(local, rawPath);
+        var metered = new Metered(new TwoStepNpcModel(recording));
         var sw = Stopwatch.StartNew();
         using var model = new WarmedModel(metered, warm: true);
         await model.Ready.WaitAsync(TimeSpan.FromMinutes(8));
@@ -185,7 +190,7 @@ public class NpcTalkRealModelTests(ITestOutputHelper output)
             ])]);
             var ctx = new TalkContext { NpcId = giver.Id, Sheet = sheet, Canton = c.Canton, Kind = GiverCatalogue.Tag(c.Kind), Moment = moment, Weather = c.Weather };
             string visitor = "Lea";
-            int before = File.Exists(rawPath) ? File.ReadAllLines(rawPath).Length : 0;
+            int before = recording.Bodies.Count;   // the case before has ended: nothing asks now
             using var engine = new TalkEngine(new TalkHost
             {
                 News = () => book,
@@ -272,13 +277,8 @@ public class NpcTalkRealModelTests(ITestOutputHelper output)
                 }
             }
             // the checked line and its figure are for the player alone: no request of this case, later visit included, may hold them
-            if (item != null && File.Exists(rawPath))
-                foreach (string row in File.ReadAllLines(rawPath).Skip(before))
-                {
-                    using var doc = JsonDocument.Parse(row);
-                    string body = doc.RootElement.GetProperty("body").GetString()!;
-                    if (body.Contains(item.Figure, StringComparison.Ordinal) || body.Contains(item.Line, StringComparison.Ordinal)) { leaks.Add($"case {c.N}"); break; }
-                }
+            if (item != null && recording.Bodies.Skip(before).Any(x => x.Contains(item.Figure, StringComparison.Ordinal) || x.Contains(item.Line, StringComparison.Ordinal)))
+                leaks.Add($"case {c.N}");
             if (leaks.Count > 0) text.AppendLine("  LEAK: " + string.Join(", ", leaks));
             text.AppendLine();
             json.Add(new { c.N, c.Canton, kind = c.Kind.ToString(), sheet = sheet.ForPrompt(), turns = rows, secondVisit = second });
