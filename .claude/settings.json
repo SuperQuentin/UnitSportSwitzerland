@@ -1,0 +1,16 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ -f \"$CLAUDE_PROJECT_DIR/tools/claude-hooks/no_blind_wait.py\" ] || exit 0; python \"$CLAUDE_PROJECT_DIR/tools/claude-hooks/no_blind_wait.py\" || exit 0",
+            "timeout": 15
+          }
+        ]
+      }
+    ]
+  }
+}
