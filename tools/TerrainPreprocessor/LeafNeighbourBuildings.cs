@@ -27,20 +27,19 @@ public static class LeafNeighbourBuildings
             {
                 var t = b.Triangles;
                 var m = new float[t.Length];
-                float y0 = float.MaxValue, y1 = float.MinValue;
+                float dy = 0f;
                 for (int i = 0; i + 2 < t.Length; i += 3)
                 {
                     var (x, y, z) = to.ToLocal(from.ToEcef(t[i], t[i + 1], t[i + 2]));
                     (m[i], m[i + 1], m[i + 2]) = ((float)x, (float)y, (float)z);
-                    y0 = Math.Min(y0, m[i + 1]);
-                    y1 = Math.Max(y1, m[i + 1]);
+                    if (i == 0) dy = m[1] - t[1];
                 }
-                // the base and top as the moved mesh has them: the leaves' up directions differ by a hair, so a
-                // neighbour's heights are its own anchor's (the callers read the plan, Covers, not the heights)
+                // the plan triangles are flat, so the base and top move by the frames' height difference at the building
+                // (the leaves' up directions differ by a hair: approximate, and the callers read the plan, Covers)
                 list.Add(new Building
                 {
                     Kind = b.Kind, Egid = b.Egid, YearBuilt = b.YearBuilt, Floors = b.Floors,
-                    MinY = t.Length == 0 ? b.MinY : y0, MaxY = t.Length == 0 ? b.MaxY : y1, Triangles = m,
+                    MinY = b.MinY + dy, MaxY = b.MaxY + dy, Triangles = m,
                 });
             }
         }
