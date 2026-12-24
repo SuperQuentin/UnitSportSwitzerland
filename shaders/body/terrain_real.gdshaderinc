@@ -9,9 +9,9 @@ uniform float ground_scale = 1.0;        // over every material's own size
 uniform float ground_own_colour = 1.0;   // over how much of a material's own colour shows, near
 uniform float ground_relief = 1.0;       // over every material's normal strength
 uniform float ground_gain = 1.0;         // the ground's albedo
-uniform vec3 rock_limestone : source_color = vec3(0.60, 0.585, 0.55);
-uniform vec3 rock_gneiss : source_color = vec3(0.43, 0.42, 0.395);
-uniform float rock_region = 0.35;        // 0 limestone, 1 gneiss
+uniform vec3 rock_limestone : source_color = vec3(0.56, 0.54, 0.50);
+uniform vec3 rock_gneiss : source_color = vec3(0.45, 0.42, 0.375);
+uniform float rock_region = 0.7;         // 0 limestone, 1 gneiss
 
 // the arrays' layers: the order of Styles/RealGround.Layers
 const int G_MEADOW = 0;
@@ -35,9 +35,13 @@ const int G_ASPHALT = 17;
 const int G_SLABS = 18;
 const int G_COUNT = 19;
 
+// Pattern points repeat every 9.6 km and two neighbouring leaves may differ by a whole period (Terrain/Earth/LeafPattern):
+// every size here, and every noise's cell, goes a whole number of times into 9600 m, or a seam would show there.
 // metres a repeat; how much of the material's own colour shows near the eye; how strong its normal is
-const float G_SIZE[19] = { 2.2, 2.6, 9.0, 2.4, 2.4, 3.2, 2.6, 3.4, 2.2, 2.4, 4.0, 7.0, 7.0, 7.0, 9.0, 55.0, 2.6, 3.0, 3.0 };
+const float G_SIZE[19] = { 2.4, 2.5, 9.6, 2.4, 2.4, 3.2, 2.5, 3.2, 2.4, 2.4, 4.0, 7.5, 7.5, 7.5, 9.6, 64.0, 2.5, 3.0, 3.0 };
 const float G_OWN[19] = { 0.55, 0.5, 0.45, 0.8, 0.7, 0.75, 0.65, 0.4, 0.45, 0.6, 0.15, 0.4, 0.3, 0.3, 0.3, 0.2, 0.7, 0.35, 0.45 };
+// the material's own colour, brought to the light the others are taken in
+const float G_GAIN[19] = { 0.95, 0.9, 0.8, 1.0, 0.5, 1.0, 1.0, 0.95, 0.75, 0.9, 1.0, 2.0, 1.0, 1.0, 1.0, 1.0, 0.9, 1.0, 1.0 };
 const float G_BUMP[19] = { 0.8, 0.8, 0.9, 0.9, 0.9, 1.1, 0.8, 1.2, 0.8, 0.9, 0.35, 0.6, 1.2, 1.2, 1.2, 1.0, 0.9, 0.5, 0.6 };
 
 float rg_hash(vec2 p) {
@@ -46,11 +50,14 @@ float rg_hash(vec2 p) {
     return fract((q.x + q.y) * q.z);
 }
 
-float rg_noise(vec2 p) {
-    vec2 i = floor(p), f = fract(p);
+// Value noise 0..1 on cells of `cell` metres (a divisor of 9600).
+float rg_noise(vec2 p, float cell, float seed) {
+    p /= cell;
+    float n = floor(9600.0 / cell + 0.5);
+    vec2 i = floor(p), f = p - i;
     f = f * f * (3.0 - 2.0 * f);
-    return mix(mix(rg_hash(i), rg_hash(i + vec2(1.0, 0.0)), f.x),
-               mix(rg_hash(i + vec2(0.0, 1.0)), rg_hash(i + vec2(1.0, 1.0)), f.x), f.y);
+    vec4 k = mod(vec4(i, i + 1.0), n) + seed;
+    return mix(mix(rg_hash(k.xy), rg_hash(k.zy), f.x), mix(rg_hash(k.xw), rg_hash(k.zw), f.x), f.y);
 }
 
 float rg_line(float x, float seed) {
@@ -64,21 +71,28 @@ vec3 rg_srgb(vec3 c) {
     return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c));
 }
 
+float rg_lum(vec3 c) {
+    return dot(c, vec3(0.2126, 0.7152, 0.0722));
+}
+
 vec3 rg_mean(int layer) {
     return max(textureLod(ground_ah, vec3(0.5, 0.5, float(layer)), 12.0).rgb, vec3(0.015));
 }
 
-// One material at uv, its repeats hidden: patches a few repeats wide each take the picture from another place, blended
+// One material at `at` (metres, `size` a repeat), its repeats hidden: patches a few repeats wide each take the picture from another place, blended
 // where they meet by the pictures' heights. An offset, not a turn, so the normals stay right.
-void rg_tap(int layer, vec2 uv, vec2 dx, vec2 dy, out vec4 ah, out vec3 nr) {
-    float k = rg_noise(uv * 0.41 + float(layer) * 7.7) * 7.0;
+void rg_tap(int layer, vec2 at, float size, vec2 dx, vec2 dy, out vec4 ah, out vec3 nr) {
+    vec2 uv = at / size;
+    dx /= size;
+    dy /= size;
+    float k = rg_noise(at, size * 2.5, float(layer) * 7.0) * 7.0;
     float i = floor(k), f = fract(k);
     float l = float(layer);
     vec2 a = uv + sin(vec2(3.1, 7.3) * i), b = uv + sin(vec2(3.1, 7.3) * (i + 1.0));
     if (f < 0.3 || f > 0.7) {
-        vec3 at = vec3(f < 0.3 ? a : b, l);
-        ah = textureGrad(ground_ah, at, dx, dy);
-        nr = textureGrad(ground_nr, at, dx, dy).rgb;
+        vec3 one = vec3(f < 0.3 ? a : b, l);
+        ah = textureGrad(ground_ah, one, dx, dy);
+        nr = textureGrad(ground_nr, one, dx, dy).rgb;
     } else {
         vec4 ca = textureGrad(ground_ah, vec3(a, l), dx, dy), cb = textureGrad(ground_ah, vec3(b, l), dx, dy);
         float w = smoothstep(0.3, 0.7, f);
@@ -91,21 +105,24 @@ void rg_tap(int layer, vec2 uv, vec2 dx, vec2 dy, out vec4 ah, out vec3 nr) {
 // A material on the ground seen from above: colour (its own and the cover's, by distance), height, normal x and z, roughness.
 void rg_layer(int layer, vec2 p, vec2 px, vec2 py, vec3 cover, float near, out vec4 ah, out vec3 nr) {
     float size = G_SIZE[layer] * ground_scale;
-    rg_tap(layer, p / size, px / size, py / size, ah, nr);
+    rg_tap(layer, p, size, px, py, ah, nr);
     vec3 mean = rg_mean(layer);
-    vec3 grain = ah.rgb / mean;
-    // from a little way off, the same picture nine times the size keeps patches in it where the near one has gone flat
-    float big = size * 9.3;
-    vec3 patches = textureGrad(ground_ah, vec3(p / big, float(layer)), px / big, py / big).rgb / mean;
-    grain *= mix(vec3(1.0), patches, mix(0.75, 0.3, near));
+    bool laid = layer >= G_ASPHALT;
+    // from a little way off, the same picture ten times the size keeps patches in it where the near one has gone flat
+    float big = size * 10.0;
+    float patches = laid ? 1.0 : rg_lum(textureGrad(ground_ah, vec3(p / big, float(layer)), px / big, py / big).rgb) / rg_lum(mean);
+    patches = mix(1.0, patches, mix(0.7, 0.3, near));
     float own = clamp(G_OWN[layer] * ground_own_colour, 0.0, 1.0) * mix(0.45, 1.0, near);
-    ah.rgb = grain * mix(cover, mean, own);
+    // the cover's hue takes the picture's light and dark only: its colours over another hue came out violet
+    float grain = rg_lum(ah.rgb) / rg_lum(mean);
+    if (layer == G_SNOW) grain = mix(1.0, grain, 0.35);
+    ah.rgb = mix(cover * grain, ah.rgb * G_GAIN[layer], own) * patches;
     nr.xy = (nr.xy * 2.0 - 1.0) * G_BUMP[layer] * ground_relief;
 }
 
 // Rock beds: how light the bed at this height is (0..1), its beds dipping and thinning along the wall. `fine` fades the thin ones.
 float rg_beds(float y, vec2 p, float fine) {
-    float h = y + (rg_noise(p / 700.0) - 0.5) * 150.0 + (rg_noise(p / 41.0) - 0.5) * 7.0;
+    float h = y + (rg_noise(p, 640.0, 1.0) - 0.5) * 150.0 + (rg_noise(p, 40.0, 2.0) - 0.5) * 7.0;
     float b = rg_line(h / 46.0, 3.0) * 0.4 + rg_line(h / 13.0, 5.0) * 0.35;
     return b + mix(0.125, rg_line(h / 2.7, 9.0) * 0.25, fine);
 }
@@ -121,8 +138,9 @@ void real_ground(inout vec3 col, inout vec3 n, vec3 pos, vec2 p, float dist, int
     // what the cover's colour says: the palette's jitter is the same in all three channels, so the differences are clean
     vec3 s = rg_srgb(col);
     float rb = s.r - s.b, gr = s.g - s.r, luma = dot(s, vec3(0.333));
-    float n1 = rg_noise(p / 5.3), n2 = rg_noise(p / 31.0 + 40.0), n3 = rg_noise(p / 173.0 + 90.0);
-    float snow = smoothstep(0.75, 0.83, luma);
+    float n1 = rg_noise(p, 5.0, 3.0), n2 = rg_noise(p, 32.0, 4.0), n3 = rg_noise(p, 160.0, 5.0);
+    // where the permanent snow begins the palette fades to white: patches of snow there, not pale grass
+    float snow = smoothstep(-0.05, 0.05, luma + (n1 - 0.5) * 0.10 + (n2 - 0.5) * 0.18 - 0.735) * (1.0 - smoothstep(0.12, 0.2, rb));
     float ice = snow * (1.0 - smoothstep(-0.07, -0.055, rb)) * smoothstep(0.85, 0.885, luma + (n2 - 0.5) * 0.02);
     float rest = 1.0 - snow;
     float bed = rest * (1.0 - smoothstep(-0.12, -0.05, rb));
@@ -149,8 +167,11 @@ void real_ground(inout vec3 col, inout vec3 n, vec3 pos, vec2 p, float dist, int
     w[G_PASTURE] = grass * mix(0.25, 1.0, worn) + turf * 0.35;
     w[G_ALPINE] = turf;
     float conifer = smoothstep(0.35, 0.6, n3 * 0.6 + n2 * 0.4 + clamp((pos.y - 800.0) / 900.0, -0.3, 0.5));
-    w[G_NEEDLES] = forest * conifer;
-    w[G_LITTER] = forest * (1.0 - conifer);
+    // under larch and in clearings grass comes through, more with the height
+    float open = smoothstep(0.45, 0.7, n1 * 0.4 + n2 * 0.6 + clamp((pos.y - 1300.0) / 4000.0, 0.0, 0.15));
+    w[G_NEEDLES] = forest * conifer * (1.0 - open * 0.7);
+    w[G_LITTER] = forest * (1.0 - conifer) * (1.0 - open * 0.5);
+    w[G_PASTURE] += forest * open * 0.9;
     w[G_MOSS] = forest * smoothstep(0.62, 0.8, n1);
     // a vineyard: bare soil under the vines, grass sown between every other row
     if (vine > 0.0) {
@@ -182,9 +203,10 @@ void real_ground(inout vec3 col, inout vec3 n, vec3 pos, vec2 p, float dist, int
     float share = clamp((wb - max(wc, 0.0)) / max(wa + wb - 2.0 * max(wc, 0.0), 1e-4), 0.0, 0.5);
 
     // the cover's own colour, from a game's palette to a photo's: a meadow is olive and darker than the palette's green
-    vec3 cover = col;
+    vec3 cover = col * mix(1.0, 0.45, smoothstep(0.5, 0.75, luma) * (1.0 - snow) * (1.0 - paved) * (1.0 - stone - yard) * (1.0 - dry));
     float leaf = (grass + turf + forest + vine) * max(cover.g - max(cover.r, cover.b), 0.0);
-    cover += vec3(0.30, -0.22, -0.02) * leaf;
+    cover += vec3(0.62, -0.10, -0.10) * leaf * (1.0 - forest * 0.8);
+    cover.b *= 1.0 - 0.25 * (grass + turf);
     // it varies as land does: drier and lusher by the tens and the hundreds of metres
     float lush = n2 * 0.45 + n3 * 0.55 - 0.5;
     cover *= mix(vec3(1.0), vec3(1.0 - lush * 0.55, 1.0 - lush * 0.22, 1.0 - lush * 0.35), grass + turf);
@@ -211,12 +233,12 @@ void real_ground(inout vec3 col, inout vec3 n, vec3 pos, vec2 p, float dist, int
 
     // glacier ice: crevasses across the flow, so along the contours, blue in their depth, grit between them
     if (ice > 0.01) {
-        float bend = (rg_noise(p / 60.0) - 0.5) * 9.0 + (rg_noise(p / 13.0) - 0.5) * 2.0;
+        float bend = (rg_noise(p, 60.0, 6.0) - 0.5) * 9.0 + (rg_noise(p, 12.0, 7.0) - 0.5) * 2.0;
         float crack = 1.0 - smoothstep(0.03, 0.16, abs(fract((pos.y + bend) / mix(2.5, 7.0, smoothstep(0.98, 0.85, n.y))) - 0.5));
         crack *= smoothstep(0.985, 0.93, n.y) * smoothstep(0.35, 0.6, n2) * (1.0 - smoothstep(1.0, 6.0, pixel));
         vec3 body = mix(vec3(0.62, 0.70, 0.74), vec3(0.42, 0.42, 0.40), smoothstep(0.5, 0.85, n1 * 0.5 + n3 * 0.5));
         body = mix(body, vec3(0.10, 0.27, 0.36), crack * 0.85);
-        g = mix(g, body * (g / max(cover, vec3(0.05))) , ice * 0.85);
+        g = mix(g, body * clamp(rg_lum(g) / max(rg_lum(cover), 0.05), 0.5, 1.5) , ice * 0.85);
         rough = mix(rough, 0.45, ice * 0.6);
     }
 
@@ -244,17 +266,20 @@ void real_ground(inout vec3 col, inout vec3 n, vec3 pos, vec2 p, float dist, int
             vec2 uy = axis == 0 ? vec2(py.y, -dyy) : axis == 1 ? py : vec2(py.x, -dyy);
             vec3 t = vec3(0.0), tilt3 = vec3(0.0);
             vec4 c; vec3 r;
-            float far_size = 62.0, wide = 410.0;
+            float far_size = 64.0, wide = 400.0;
             vec3 far_mean = rg_mean(G_ROCKFAR);
-            float fg = dot(textureGrad(ground_ah, vec3(uv / far_size, float(G_ROCKFAR)), ux / far_size, uy / far_size).rgb / far_mean, vec3(0.333));
-            float wg = dot(textureGrad(ground_ah, vec3(uv / wide + 0.3, float(G_ROCKFACE)), ux / wide, uy / wide).rgb / rg_mean(G_ROCKFACE), vec3(0.333));
-            vec2 fr = textureGrad(ground_nr, vec3(uv / far_size, float(G_ROCKFAR)), ux / far_size, uy / far_size).xy * 2.0 - 1.0;
-            t = vec3(mix(1.0, fg, 0.7) * mix(1.0, wg, 0.6));
-            vec2 slope = fr * 0.9;
+            // leaned by patches, so the repeats never line up in rows across a mountain
+            vec2 lean = vec2(rg_noise(uv, 150.0, 8.0) - 0.5, rg_noise(uv, 192.0, 9.0) - 0.5) * 70.0;
+            vec4 fc; vec3 fn;
+            rg_tap(G_ROCKFAR, uv + lean, far_size, ux, uy, fc, fn);
+            float fg = rg_lum(fc.rgb) / rg_lum(far_mean);
+            float wg = rg_lum(textureGrad(ground_ah, vec3((uv + lean * 3.0) / wide + 0.3, float(G_ROCKFACE)), ux / wide, uy / wide).rgb) / rg_lum(rg_mean(G_ROCKFACE));
+            t = vec3(mix(1.0, fg, 0.6) * mix(1.0, wg, 0.5));
+            vec2 slope = (fn.xy * 2.0 - 1.0) * 0.9;
             if (close > 0.0) {
                 float size = G_SIZE[face];
-                rg_tap(face, uv / size, ux / size, uy / size, c, r);
-                t *= mix(vec3(1.0), c.rgb / rg_mean(face), close);
+                rg_tap(face, uv, size, ux, uy, c, r);
+                t *= mix(1.0, rg_lum(c.rgb) / rg_lum(rg_mean(face)), close * 0.85);
                 slope += (r.xy * 2.0 - 1.0) * G_BUMP[face] * close;
                 height += c.a * bw[axis];
             }
@@ -272,11 +297,11 @@ void real_ground(inout vec3 col, inout vec3 n, vec3 pos, vec2 p, float dist, int
         float layered = mix(1.0, 0.45, region) * (1.0 - smoothstep(12.0, 60.0, pixel));
         bump.y += (beds - up) * 2.2 * layered;
         vec3 stone_col = mix(rock_limestone, rock_gneiss, region);
-        stone_col *= 1.0 + (beds - 0.5) * 0.75 * layered;
+        stone_col *= 1.0 + (beds - 0.5) * 0.6 * layered;
         // water stains run down a wall, lichen and iron warm it by patches
-        float stain = rg_noise(vec2(dot(p, vec2(0.71, 0.70)) / 3.1, pos.y / 47.0)) * rg_noise(vec2(dot(p, vec2(-0.6, 0.8)) / 9.0, pos.y / 90.0));
+        float stain = rg_noise(vec2(p.x + p.y, pos.y * 0.07), 3.2, 10.0) * rg_noise(vec2(p.x - p.y, pos.y * 0.1), 9.6, 11.0);
         stone_col *= 1.0 - 0.35 * smoothstep(0.3, 0.65, stain) * (1.0 - bw.y);
-        stone_col *= mix(vec3(1.0), vec3(1.10, 0.98, 0.82), smoothstep(0.5, 0.8, n2 * 0.5 + n3 * 0.5));
+        stone_col *= mix(vec3(1.0), vec3(1.16, 0.92, 0.68), smoothstep(0.5, 0.8, n2 * 0.4 + n3 * 0.6) * mix(0.35, 0.8, region));
         vec3 wall = stone_col * grain;
         // the ledges: grass and moss under the tree line's height, snow over the snow's
         float ledge = smoothstep(0.42, 0.62, n.y + bump.y * 0.10 + (n1 - 0.5) * 0.35 + (beds - 0.5) * 0.35);
