@@ -83,6 +83,9 @@ tickets and who may pass (9).
   doors one walks out of, blended over 14 m. Its points are 1.2 m apart, so within 1.75 m of a wall it must stay under the
   floor inside: where the apron is higher, a **slab** 3.5 m wide (part of the shell's mesh and solid) carries the height to the wall.
 - Two terminals wall to wall (`Beside`): neither lays ground or slab in the other, and what is under a floor stays under it.
+- **No door opens into a neighbour** (`Shut`): bus, staff and street doors skip walls with a `Beside` building right in front.
+  Three of Zurich's bus doors did, one with a 1.4 m step. `NobodyStepsDownAtADoor` measures the sill and every step 6 m out of
+  each ground door, on the same slab faces the game draws (`TerminalApron.Faces`).
 - `TerminalLevelTests` runs it over Geneva, Zurich and London with their real ground (`fixtures/airports/airport_ground_*.json.gz`;
   Zurich's from swissALTI3D 2 m). `--terminalcheck tests/.../gva-t1-slope.txt` walks Geneva's.
 

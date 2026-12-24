@@ -9,7 +9,7 @@ namespace UnitSport.Tests;
 /// <summary>
 /// A terminal's floors meet its kerb and its apron (#2653), over real networks with their ground: Geneva on its slope, Zurich, London.
 /// </summary>
-public class TerminalLevelTests
+public class TerminalLevelTests(Xunit.Abstractions.ITestOutputHelper output)
 {
     /// <summary>What the ground before a door may still take up, metres.</summary>
     private const double Step = 1.2;
@@ -121,6 +121,75 @@ public class TerminalLevelTests
         }
         static bool Over(TerminalApron.Strip s, (float A, float B) r, Vector2 at) =>
             UnitSport.Interiors.RoomShapes.Contains([s.A, s.B, s.B + s.OutB * r.B, s.A + s.OutA * r.A], at);
+    }
+
+    /// <summary>What a foot goes up or down at once, metres: a kerb's height.</summary>
+    private const float Kerb = 0.2f;
+
+    /// <summary>
+    /// Out of every door on the ground, 6 m straight out over what the game stands there: the slab, and the ground between
+    /// points as far apart as its own, wherever these happen to lie. The ground's own height is the one at the nearest wall.
+    /// </summary>
+    [Theory]
+    [InlineData("LSGG")]
+    [InlineData("LSZH")]
+    [InlineData("CYXU")]
+    public void NobodyStepsDownAtADoor(string icao)
+    {
+        const float cell = 0.85f;
+        int doors = 0, bridges = 0;
+        var (sill, step) = ((At: "", By: 0f), (At: "", By: 0f));
+        foreach (var p in TerminalPlace.Of(Site(icao)))
+        {
+            if (Plan(p) is not { } plan) continue;
+            var apron = new TerminalApron(plan);
+            var slab = apron.Faces().Where(f => !f.Foot).ToList();
+            foreach (var d in plan.Doors.Where(d => d.To == TerminalDoor.Outside && d.Kind != DoorKind.Opening && plan.Outline.EdgeDistance(d.At) <= 0.3f))
+            {
+                float y = plan.Levels[d.Level].Y, own = plan.Rim.Count == 0 ? 0 : plan.Rim.MinBy(r => r.At.DistanceTo(d.At)).Y;
+                if (d.Kind == DoorKind.Gate && Math.Abs(own - y) > 2.5f) { bridges++; continue; }
+                doors++;
+                Assert.False(plan.Beside.Any(b => b.Contains(d.At + d.Out) || b.Contains(d.At + d.Out * 2.4f)), $"{p.Terminal.Name}: {d.Kind} {d.Ref} opens into the building beside it");
+                var side = new Vector2(-d.Out.Y, d.Out.X);
+                var near = slab.Where(f => new Vector2(f.A.X, f.A.Z).DistanceTo(d.At) < 12).ToList();
+                foreach (var shift in new[] { new Vector2(0, 0), new Vector2(0.4f, 0.1f), new Vector2(0.2f, 0.6f) })
+                    foreach (float u in new[] { -0.4f, 0, 0.4f })
+                    {
+                        float last = y;
+                        for (float o = 0.05f; o <= 6; o += 0.1f)
+                        {
+                            var at = d.At + side * (u * d.Width) + d.Out * o;
+                            if (plan.Outline.Contains(at)) break;
+                            float h = Math.Max(Laid(at), near.Select(f => On(f, at)).DefaultIfEmpty(float.MinValue).Max());
+                            string name = $"{p.Terminal.Name} {d.Kind} {d.Ref}";
+                            if (o < 1 && Math.Abs(h - y) > sill.By) sill = (name, Math.Abs(h - y));
+                            if (Math.Abs(h - last) > step.By) step = ($"{name} {o:F2} m out", Math.Abs(h - last));
+                            last = h;
+                        }
+
+                        float Laid(Vector2 at)
+                        {
+                            var g = (at - shift) / cell;
+                            var (x, z) = (MathF.Floor(g.X), MathF.Floor(g.Y));
+                            float Point(float i, float j) { var q = new Vector2(x + i, z + j) * cell + shift; return apron.Ground(q, own) ?? own; }
+                            return Mathf.Lerp(Mathf.Lerp(Point(0, 0), Point(1, 0), g.X - x), Mathf.Lerp(Point(0, 1), Point(1, 1), g.X - x), g.Y - z);
+                        }
+                    }
+            }
+        }
+        string said = $"{icao}: {doors} doors on the ground, {bridges} gates of a bridge; the sill at most {sill.By:F2} m off the ground ({sill.At}), a step of at most {step.By:F2} m ({step.At})";
+        output.WriteLine(said);
+        Assert.True(doors > 0 && sill.By <= Kerb && step.By <= Kerb, said);
+
+        // the height of a face over a place, by its two triangles
+        static float On((Vector3 A, Vector3 B, Vector3 C, Vector3 D, bool) f, Vector2 at) => Math.Max(Tri(f.A, f.B, f.C, at), Tri(f.A, f.C, f.D, at));
+        static float Tri(Vector3 a, Vector3 b, Vector3 c, Vector2 at)
+        {
+            float det = (b.Z - c.Z) * (a.X - c.X) + (c.X - b.X) * (a.Z - c.Z);
+            if (Math.Abs(det) < 1e-6f) return float.MinValue;
+            float u = ((b.Z - c.Z) * (at.X - c.X) + (c.X - b.X) * (at.Y - c.Z)) / det, v = ((c.Z - a.Z) * (at.X - c.X) + (a.X - c.X) * (at.Y - c.Z)) / det;
+            return u < -0.001f || v < -0.001f || u + v > 1.001f ? float.MinValue : u * a.Y + v * b.Y + (1 - u - v) * c.Y;
+        }
     }
 
     [Fact]

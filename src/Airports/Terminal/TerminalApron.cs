@@ -13,11 +13,15 @@ namespace UnitSport.Airports.Terminal;
 public sealed class TerminalApron
 {
     /// <summary>Level this far from a wall or a door, then led back to the ground's own height until <see cref="Blend"/>; the slab's flange beyond.</summary>
-    public const float Flat = 3.5f, Blend = 14, Flange = 1.2f;
+    public const float Flat = 3.5f, Blend = 14, Flange = 0.5f;
+    /// <summary>The flange goes down this far: steep, so that it meets the ground, which is no smoother than its points, in a straight line; not too steep to walk.</summary>
+    public const float Dip = 0.3f;
     /// <summary>The ground is under the floor this far from the wall: more than its points are apart (1.2 m, on the diagonal).</summary>
     public const float Low = 1.75f;
     /// <summary>The ground lies this far under what it is laid for.</summary>
     public const float Under = 0.05f;
+    /// <summary>And this much further where a slab lies over it, away from the slab's edge.</summary>
+    private const float Deeper = 0.15f;
     /// <summary>A step the ground takes up by itself.</summary>
     private const float Level = 0.5f;
     /// <summary>A gate this far over or under the ground outside is a bridge's.</summary>
@@ -97,7 +101,8 @@ public sealed class TerminalApron
         if (Built(p)) return null;
         float near = _plan.Outline.EdgeDistance(p), w = 1 - Mathf.SmoothStep(Flat, Blend, near);
         if (w <= 0) return null;
-        return Mathf.Lerp(own, HeightAt(p) - Under, w);
+        float y = HeightAt(p);
+        return Mathf.Lerp(own, y - Under - (y > 0.02f && near < Flat - 0.5f ? Deeper : 0), w);
     }
 
     /// <summary>Whether the ground has to be under this floor at a point: inside, and so near the wall that what it does there shows inside.</summary>
@@ -123,6 +128,36 @@ public sealed class TerminalApron
                 if (from + o * d is var p && (Built(p) || _plan.Outline.Contains(p))) return d - 0.1f;
             return Flat + Flange;
         }
+    }
+
+    /// <summary>
+    /// What stands outside at the walls: the slab that carries the ground's height to the wall where the floor is below it, and
+    /// the wall's foot where the ground is lower. Four corners each, over the ground floor: x, up, z.
+    /// </summary>
+    public IEnumerable<(Vector3 A, Vector3 B, Vector3 C, Vector3 D, bool Foot)> Faces()
+    {
+        foreach (var strip in Strips())
+        {
+            var (a, b, oa, ob) = strip;
+            var (ra, rb) = Reach(strip);
+            if (Math.Max(ra, rb) <= 0) continue;
+            float ya = HeightAt(a + oa * 0.05f), yb = HeightAt(b + ob * 0.05f);
+            if (Math.Min(ya, yb) < -0.02f && a != b)
+                yield return (At(a, Math.Min(ya, 0) - 0.4f), At(b, Math.Min(yb, 0) - 0.4f), At(b, 0), At(a, 0), true);
+            if (Math.Max(ya, yb) < 0.02f) continue;
+            // out in steps: the middle is not on the line between the ends beside a door
+            float from = 0;
+            foreach (float to in new[] { Flat / 2, Flat, Flat + Flange })
+            {
+                if (from >= Math.Max(ra, rb)) break;
+                yield return (Out(a, oa, Math.Min(from, ra)), Out(b, ob, Math.Min(from, rb)), Edge(b, ob, Math.Min(to, rb)), Edge(a, oa, Math.Min(to, ra)), false);
+                from = to;
+            }
+        }
+        static Vector3 At(Vector2 p, float y) => new(p.X, y, p.Y);
+        Vector3 Out(Vector2 at, Vector2 o, float d) => At(at + o * d, HeightAt(at + o * Math.Max(0.05f, d)));
+        // (its outer edge dips into the ground, one that ends at a wall does not)
+        Vector3 Edge(Vector2 at, Vector2 o, float d) { var p = Out(at, o, d); return d < Flat + Flange ? p : p with { Y = p.Y - Dip }; }
     }
 
     /// <summary>The walls all round in stretches of 2 m, with the way out at each end: two stretches meet in one line at a corner.</summary>

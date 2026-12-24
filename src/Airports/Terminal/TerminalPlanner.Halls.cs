@@ -332,7 +332,7 @@ public static partial class TerminalPlanner
                         if (d.Kind == DoorKind.Staff && (met.Contains(d.From) != met.Contains(d.To))) { met.Add(d.From); met.Add(d.To); more = true; }
                 }
                 if (met.Any(i => i < 0 || _zones[i].Access != Access.Staff)) continue;
-                var wall = Facade(z.Id).Where(f => f.A.DistanceTo(f.B) >= 2.4f).OrderBy(f => OffGround((f.A + f.B) / 2, _levels[z.Level].Y) > DoorStep).ThenByDescending(f => f.Out.Y > -0.7f).ThenByDescending(f => f.A.DistanceTo(f.B)).FirstOrDefault();
+                var wall = Facade(z.Id).Where(f => f.A.DistanceTo(f.B) >= 2.4f).OrderBy(f => Shut((f.A + f.B) / 2, f.Out)).ThenBy(f => OffGround((f.A + f.B) / 2, _levels[z.Level].Y) > DoorStep).ThenByDescending(f => f.Out.Y > -0.7f).ThenByDescending(f => f.A.DistanceTo(f.B)).FirstOrDefault();
                 if (wall.Out == default) continue;
                 _doors.Add(new TerminalDoor(DoorKind.Staff, z.Level, z.Id, TerminalDoor.Outside, (wall.A + wall.B) / 2, wall.Out, 1.2f, 2.2f));
                 KeepFree(z.Id, (wall.A + wall.B) / 2, -wall.Out, 1.2f);
@@ -363,6 +363,21 @@ public static partial class TerminalPlanner
             if (_in.Rim.Count == 0) return 0;
             var p = _frame.Out(_mirror ? Flip(wall) : wall);
             return Math.Abs(_in.Rim.MinBy(r => r.At.DistanceSquaredTo(p)).Y - y);
+        }
+
+        /// <summary>Whether another building stands right before a place on the wall: a door there opens into it.</summary>
+        private bool Shut(Vector2 wall, Vector2 way)
+        {
+            if (_in.Beside.Count == 0) return false;
+            var side = new Vector2(-way.Y, way.X) * 0.8f;
+            foreach (float off in new[] { 0.3f, 1.2f, 2.4f })
+                for (int k = -1; k <= 1; k++)
+                {
+                    var q = wall + way * off + side * k;
+                    var p = _frame.Out(_mirror ? Flip(q) : q);
+                    foreach (var o in _in.Beside) if (o.Contains(p)) return true;
+                }
+            return false;
         }
 
         /// <summary>A step the ground before a door takes up by itself, metres.</summary>
@@ -399,15 +414,16 @@ public static partial class TerminalPlanner
                         {
                             if (u < m - 0.01f || u > len - m + 0.01f) continue;
                             var p = f.A + d * u;
-                            float step = OffGround(p, floor), cost = p.DistanceTo(want) + (N.EntranceWidth - wide) * 5 + (step > DoorStep ? 1000 * step : 0);
-                            level |= step <= DoorStep;
+                            bool shut = Shut(p, f.Out);
+                            float step = OffGround(p, floor), cost = p.DistanceTo(want) + (N.EntranceWidth - wide) * 5 + (step > DoorStep ? 1000 * step : 0) + (shut ? 1e5f : 0);
+                            level |= step <= DoorStep && !shut;
                             if (cost < best) (best, w, at, o) = (cost, wide, p, f.Out);
                         }
                         if (level) break;
                     }
                 }
                 if (put.Any(p => p.DistanceTo(at) < 9)) continue;
-                if (put.Count > 0 && OffGround(at, floor) > DoorStep) continue;
+                if (put.Count > 0 && (OffGround(at, floor) > DoorStep || Shut(at, o))) continue;
                 put.Add(at);
                 _doors.Add(new TerminalDoor(DoorKind.Entrance, _zones[zone].Level, zone, TerminalDoor.Outside, at, o, w, 2.6f, false, $"{_doors.Count(q => q.Kind == DoorKind.Entrance) + 1}"));
                 KeepFree(zone, at, -o, w, 5);

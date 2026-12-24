@@ -500,31 +500,10 @@ public static partial class InteriorMeshBuilder
         }
     }
 
-    /// <summary>The slab that carries the ground's height to the wall where the floor is below it, and the wall's foot where the ground is lower (#2653). In the apron's own grey: where the ground comes up through it is not a line.</summary>
+    /// <summary>The slab and the wall's foot at the ground outside (#2653). In the apron's own grey: where the ground comes up through it is not a line.</summary>
     private static void Apron(Scratch s, TermApron apron)
     {
-        foreach (var strip in apron.Strips())
-        {
-            var (a, b, oa, ob) = strip;
-            var (ra, rb) = apron.Reach(strip);
-            if (Math.Max(ra, rb) <= 0) continue;
-            float ya = apron.HeightAt(a + oa * 0.05f), yb = apron.HeightAt(b + ob * 0.05f);
-            if (Math.Min(ya, yb) < -0.02f && a != b)
-                s.Quad(V3(a, Math.Min(ya, 0) - 0.4f), V3(b, Math.Min(yb, 0) - 0.4f), V3(b, 0), V3(a, 0), ShellBand, true);
-            if (Math.Max(ya, yb) < 0.02f) continue;
-            // out in two: the middle is not on the line between the ends beside a door
-            const float end = TermApron.Flat + TermApron.Flange;
-            float from = 0;
-            foreach (float to in new[] { TermApron.Flat / 2, TermApron.Flat, end })
-            {
-                if (from >= Math.Max(ra, rb)) break;
-                s.Quad(P(a, oa, Math.Min(from, ra)), P(b, ob, Math.Min(from, rb)), Edge(b, ob, Math.Min(to, rb)), Edge(a, oa, Math.Min(to, ra)), ShellSlab, true);
-                from = to;
-            }
-            // (its outer edge dips into the ground, one that ends at a wall does not)
-            Vector3 Edge(Vector2 at, Vector2 o, float d) { var p = P(at, o, d); return d < end ? p : p with { Y = p.Y - TermApron.Under - 0.12f }; }
-        }
-        Vector3 P(Vector2 at, Vector2 o, float d) => V3(at + o * d, apron.HeightAt(at + o * Math.Max(0.05f, d)));
+        foreach (var (a, b, c, d, foot) in apron.Faces()) s.Quad(a, b, c, d, foot ? ShellBand : ShellSlab, true);
     }
 
     // ---- the outside -------------------------------------------------------------------------------------------------------
