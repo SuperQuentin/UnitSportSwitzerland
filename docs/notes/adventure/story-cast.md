@@ -29,6 +29,7 @@ Who the story's people and props are, where they stand, and who sees them. Build
   to that peer only when it changed (`TellActors`, reliable: keys, casts, ECEF positions on the ground line, true-north headings,
   idle and follow flags). A stranger never receives another player's actors: nothing to draw, nothing to collide with. The story
   off sends every set empty. Bots get none (#837). `TellActors`, `TellActorAt` and `TellActorStop` came with protocol 107.
+- **Places are set through the parent's transform** (`ToLocal`): an origin shift turns it by about 0.02°, which 2.4 km away is a metre of height.
 - **Nobody vanishes while looked at**: a person whose steps are over stays drawn while the player is within 40 m and has them in view
   (`StoryActors.Lingers`), unless the story has them elsewhere near by or a cutscene plays. Seen only: no talk or rule reads them.
 - **No collision on any peer** (as the errand givers): there is no body. A stranger walks through the spot where someone else's
