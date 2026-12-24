@@ -209,6 +209,12 @@ row uses `--car 4` (BNR32, grip). `narrow` puts the AE86 out against the trunks 
   (others 1.5), so it gives way before a long run does. No extra slot while a person plays, or under 24 GB of RAM.
   `touch $TEMP/unitsport-heavy.lock.nosmall` turns the slot off for the machine. guard.sh from before does not know
   it. A third slot for everyone failed twice (runs grew to 6-7 GB after launch). `tools/lib/guard_small_test.sh`.
+- **Small builds' lane (#2611, Dec 23 2026)**: `tools/build.sh <project>` gives a `dotnet build` or `publish` of a tool
+  that does not compile the game a lane of its own (one at a time, 3 GB free to start): a probe waited an hour behind the
+  game's compilers to fail in seconds. Nothing to declare: `_guard_build_is_small` reads the project and all it
+  references. The game's project, its tests, a glob over its whole `src`, a project in the repo root or `src/`, a
+  solution, an `<Import>`, AOT or a path it cannot read for sure: the game's lane. So give a probe its own folder and
+  plain `<Compile Include>` paths, and name its .csproj. `tools/lib/build_selftest.sh`.
 - **A poll must be cheap (Dec 23 2026)**: each waiter judged every ticket, three processes apiece, every 2 s; with 12
   waiting that was ~40 process starts a second, each scanned by Defender. The CPU stood at 100 % and builds, at low
   priority, crawled (a 6 s restore took 78 s). A waiter now stops at the first live tickets ahead of it and polls every

@@ -49,5 +49,33 @@ check "the command keeps the caller's heavy slot ($seen)" '[ "$seen" = "$D/heavy
 check "and so does the caller" '[ "$(_guard_lock_pid)" = "$mine" ] && [ -d "$D/heavy.lock" ]'
 guard_unlock 2>/dev/null
 
+# 7. the tools' lane: found from the project, never claimed
+lane() { _guard_build_is_small "$@" && echo small || echo game; }
+p() { mkdir -p "$D/$1"; printf '<Project Sdk="Microsoft.NET.Sdk">\n%s\n</Project>\n' "$2" > "$D/$1/x.csproj"; }
+got="$(lane dotnet build tools/RoadGen -c Release) $(lane dotnet publish tools/MapSetup/MapSetup.csproj -r win-x64)"
+check "tools that do not compile the game are small ($got)" '[ "$got" = "small small" ]'
+got="$(lane dotnet build) $(lane dotnet build UnitSportSwitzerland.csproj) $(lane dotnet build tests/UnitSportSwitzerland.Tests -v q) $(lane dotnet build UnitSportSwitzerland.sln) $(lane dotnet test tools/RideLink) $(lane bash x)"
+check "the game, its tests, a solution, another command are not" '[ "$got" = "game game game game game game" ]'
+R=$PWD; W=$(cygpath -m "$R" 2>/dev/null || echo "$R")
+p ok "<ItemGroup><ProjectReference Include=\"$W/tools/RoadGen/RoadGen.csproj\" /><Compile Include=\"$W/src/Terrain/Biomes/*.cs\" /></ItemGroup>"
+p ref "<ItemGroup><ProjectReference
+  Include=\"$W/UnitSportSwitzerland.csproj\" /></ItemGroup>"
+p far '<ItemGroup><ProjectReference Include="..\ref\x.csproj" /></ItemGroup>'
+p glob "<ItemGroup><Compile Include=\"$W\\src\\**\\*.cs\" /></ItemGroup>"
+p prop '<ItemGroup><ProjectReference Include="$(Game)" /></ItemGroup>'
+p imp '<Import Project="..\other.props" />'
+p gone '<ItemGroup><ProjectReference Include="..\none\x.csproj" /></ItemGroup>'
+p root ''; touch "$D/root/project.godot"; p root/src/probe ''; p root/tools/probe ''
+got=; for d in ok ref far glob prop imp gone root root/src/probe root/tools/probe; do got="$got$d:$(lane dotnet build "$D/$d") "; done
+check "a probe is small, one that takes in the game in any way is not ($got)" \
+  '[ "$got" = "ok:small ref:game far:game glob:game prop:game imp:game gone:game root:game root/src/probe:game root/tools/probe:small " ]'
+got=$(cd "$D/ok" && lane dotnet build -v q); check "from its own folder too ($got)" '[ "$got" = small ]'
+# beside a build of the game, but one tool at a time; a stand-in for dotnet says when it runs
+mkdir -p "$D/bin"; printf '#!/usr/bin/env bash\nmkdir "%s/two" 2>/dev/null || echo overlap >> "%s/overlap2"; sleep 1; rmdir "%s/two"; echo x >> "%s/tools"\n' "$D" "$D" "$D" "$D" > "$D/bin/dotnet"; chmod +x "$D/bin/dotnet"
+bash tools/build.sh -- sleep 60 2>/dev/null & game=$!; until [ -s "$BUILD_LOCK_DIR/info" ]; do sleep 0.2; done
+for i in 1 2 3; do PATH="$D/bin:$PATH" BUILD_SMALL_NEED_MB=1 BUILD_WAIT=40 bash tools/build.sh tools/RoadGen 2>/dev/null & t[i]=$!; done; wait "${t[@]}"
+check "three tools ran beside a build of the game, one at a time" '[ "$(wc -l < "$D/tools")" = 3 ] && [ ! -e "$D/overlap2" ] && kill -0 "$game"'
+_guard_kill_tree "$game" 2>/dev/null; wait 2>/dev/null
+
 rm -rf "$D"
 [ "$fails" -eq 0 ] && echo "RESULT: ok" || echo "RESULT: FAILED ($fails)"

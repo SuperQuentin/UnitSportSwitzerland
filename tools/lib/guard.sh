@@ -944,16 +944,84 @@ guard_run() {
 # 2026). The build slot is the heavy lock's code on a lock of its own with one slot: queue, heartbeat and stale rules
 # are the same. RAM is waited for with the slot kept. cmd runs with the caller's own guard variables, so a guard_run
 # in it still knows the caller's heavy slot. Never take a heavy slot inside cmd: a check holding one may wait here.
+# Two lanes, picked here from the project itself, never asked for: a tool that does not compile the game (a probe, a
+# survey, TerrainPreprocessor) waited an hour behind compilers of the game to fail in seconds. $1 small: that lane.
 _guard_build_env() {
   GUARD_LOCK_DIR=${BUILD_LOCK_DIR:-${TMPDIR:-${TEMP:-/tmp}}/unitsport-build.lock}
+  [ "${1:-}" = small ] && GUARD_LOCK_DIR=${GUARD_LOCK_DIR%.lock}-small.lock
   _guard_lock_base=$GUARD_LOCK_DIR GUARD_QUEUE_DIR=${GUARD_LOCK_DIR%.lock}.queue GUARD_SLOTS=1 GUARD_SLOT=0 GUARD_SMALL=0
 }
+# the project a `dotnet build|publish ...` compiles into _guard_project; false when that is not plain (a solution, two
+# projects, another command): the game's lane then
+_guard_build_project_into() {
+  _guard_project=
+  [ "${1##*/}" = dotnet ] || [ "${1##*/}" = dotnet.exe ] || return 1
+  case ${2:-} in build|publish) ;; *) return 1 ;; esac
+  shift 2
+  local a skip=0 at=
+  for a; do
+    if [ "$skip" = 1 ]; then skip=0; continue; fi
+    case $a in
+      -c|--configuration|-o|--output|-f|--framework|-r|--runtime|-v|--verbosity|--version-suffix|-a|--arch|--os|--artifacts-path) skip=1 ;;
+      @*|-p|--property|-getProperty*) return 1 ;;
+      -*|/[a-z]*:*) ;;
+      *) [ -z "$at" ] || return 1; at=$a ;;
+    esac
+  done
+  at=${at:-.}
+  if [ -d "$at" ]; then
+    set -- "$at"/*.csproj "$at"/*.sln "$at"/*.slnx
+    for a; do [ -e "$a" ] && { [ -z "$_guard_project" ] || return 1; _guard_project=$a; }; done
+  else _guard_project=$at; fi
+  [[ $_guard_project == *.csproj ]] && [ -f "$_guard_project" ]
+}
+
+# nothing the command compiles is the game: not its project, its tests or its whole src, in the project or in any it
+# references. What cannot be read for sure (a property in a path, an import, a wildcard) counts as the game
+_guard_build_is_small() {
+  _guard_build_project_into "$@" || return 1
+  local todo=("$_guard_project") seen=' ' f dir up text ref n=0
+  while [ "${#todo[@]}" -gt "$n" ]; do
+    f=${todo[n]}; n=$(( n + 1 )); [ "$n" -le 40 ] || return 1
+    dir=$(cd "$(dirname "$f")" 2>/dev/null && pwd) || return 1
+    f=$dir/${f##*/}
+    [[ $seen == *" $f|"* ]] && continue
+    seen="$seen $f|"
+    [ -f "$f" ] || return 1
+    case ${f##*/} in [Uu]nit[Ss]port[Ss]witzerland*) return 1 ;; esac
+    # a project compiles every .cs under its own folder: the game's root, its src or a part of it is the game
+    up=$dir; while [ -n "$up" ]; do
+      [ -e "$up/project.godot" ] && case ${dir#"$up"}/ in /|/src/*) return 1 ;; esac
+      [[ $up == */* ]] || break
+      up=${up%/*}
+    done
+    text=$(tr '\n' ' ' < "$f" | sed 's/<!--[^>]*-->//g; s/</\n</g')
+    # an ahead-of-time compiler takes GBs whatever the size of the source
+    printf '%s\n' "$text" | grep -qiE '^<(Import |[a-z]*AOT[a-z]*>true)' && return 1
+    printf '%s\n' "$text" | grep -iE '^<Compile ' | grep -qiE 'src[\\/]+\*\*|\.\.[\\/]+\*\*|\$\(' && return 1
+    while IFS= read -r ref; do
+      [ -n "$ref" ] || continue
+      ref=${ref//\\//}
+      case $ref in *'$('*|*'*'*|*';'*) return 1 ;; esac
+      [[ $ref == /* || $ref == ?:* ]] || ref=$dir/$ref
+      todo+=("$ref")
+    done < <(printf '%s\n' "$text" | sed -nE "s/^<ProjectReference [^>]*Include *= *[\"']([^\"']*)[\"'].*/\1/Ip")
+    # one we could not read the path of
+    [ "$(printf '%s\n' "$text" | grep -ciE '^<ProjectReference ')" = "$(printf '%s\n' "$text" | grep -ciE "^<ProjectReference [^>]*Include *= *[\"'][^\"']+[\"']")" ] || return 1
+  done
+  return 0
+}
+
 guard_build() (
   # a compiler on its own takes its turn whoever plays, but starts only when the gaming guard is not short of RAM
   _guard_game_wait tool || exit 75
   slot=${GUARD_SLOT:-0} held=${GUARD_LOCK_HELD:-} have=$_guard_have_lock slots=$GUARD_SLOTS dir=$GUARD_LOCK_DIR
-  base=$_guard_lock_base queue=$GUARD_QUEUE_DIR game=$GUARD_GAME_DIR small=${GUARD_SMALL:-0} need=${BUILD_NEED_MB:-6144} waited=0
-  _guard_build_env
+  base=$_guard_lock_base queue=$GUARD_QUEUE_DIR game=$GUARD_GAME_DIR small=${GUARD_SMALL:-0} need=${BUILD_NEED_MB:-6144} waited=0 lane=
+  if _guard_build_is_small "$@"; then
+    lane=small need=${BUILD_SMALL_NEED_MB:-3072}
+    echo "[guard] a tool that does not compile the game: the small builds' lane" >&2
+  fi
+  _guard_build_env $lane
   GUARD_GAME_DIR=/nonexistent _guard_have_lock=0 GUARD_WHAT=${BUILD_WHAT:-$PWD: $*}
   trap guard_unlock EXIT
   trap 'exit 143' INT TERM
@@ -1052,7 +1120,7 @@ guard_frame_check() {
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
   case ${1:-status} in
     status) guard_status ;;
-    builds) _guard_build_env; guard_status ;;
+    builds) _guard_build_env; guard_status; echo "[guard] tools that do not compile the game:"; _guard_build_env small; guard_status ;;
     *) echo "usage: bash tools/lib/guard.sh status|builds" >&2; exit 2 ;;
   esac
 fi
