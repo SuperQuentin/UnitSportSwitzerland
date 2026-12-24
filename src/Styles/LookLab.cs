@@ -54,14 +54,17 @@ public static class LookLab
 
     /// <summary>
     /// Reads every shader the live materials use again from <paramref name="root"/> (a checkout's folder; null: this
-    /// one's), its includes written into it, so an edit in another worktree can be seen too. The count, or what failed.
+    /// one's), its includes written into it, so an edit in another worktree can be seen too. With <paramref name="only"/>
+    /// (names, comma between) just the shaders whose file name holds one: a lane's own, beside the others as built. The
+    /// count, or what failed.
     /// </summary>
-    internal static string Reload(IEnumerable<string> paths, string? root)
+    internal static string Reload(IEnumerable<string> paths, string? root, string? only)
     {
         root ??= ProjectSettings.GlobalizePath("res://");
         int n = 0;
         foreach (string path in new HashSet<string>(paths))
         {
+            if (only != null && !System.Array.Exists(only.Split(','), o => Path.GetFileName(path).Contains(o, System.StringComparison.OrdinalIgnoreCase))) continue;
             string file = Path.Combine(root, path["res://".Length..]);
             if (!File.Exists(file)) return $"No {file}.";
             try { Reloaded[path] = new Shader { ResourceName = path, Code = Inline(file, root, 0) }; }
