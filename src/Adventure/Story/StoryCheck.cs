@@ -503,6 +503,14 @@ public partial class StoryCheck : ChatProbe
         Expect(await Until(() => Mathf.Abs(Over() - 3) < 0.1f, 5), $"{cast} stands on the coarse ground ({Over():F2} m)");
         actors.Ground = real;
         Expect(await Until(() => Mathf.Abs(Over()) < 0.1f, 5), $"{cast} comes down to the real ground ({Over():F2} m)");
+        // as after an origin shift: their parent far away and turned by a hundredth of a degree
+        var was = actors.GlobalTransform;
+        actors.GlobalTransform = new Transform3D(new Basis(Vector3.Forward, 0.0004f), was.Origin + new Vector3(2400, 0, 0));
+        actors.Again();
+        Expect(await Until(() => Mathf.Abs(Over()) < 0.1f, 5), $"{cast} stands on the ground after an origin shift ({Over():F2} m)");
+        actors.GlobalTransform = was;
+        actors.Again();
+        Expect(await Until(() => Mathf.Abs(Over()) < 0.1f, 5), $"{cast} is back as before ({Over():F2} m)");
     }
 
     /// <summary>Puts the body at an area's centre (and <paramref name="east"/> metres east), on the flat ground, and lets the physics settle.</summary>

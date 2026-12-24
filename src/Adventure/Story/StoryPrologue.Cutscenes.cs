@@ -113,15 +113,15 @@ public static partial class StoryPrologue
             new CutShot
             {
                 Seconds = 5, FadeIn = 0.5,
-                Keys = [new Key(0, Pt.Set(0.4f, 2.2f, 3.6f), Pt.Set(0, 0.05f, 0), 40), new Key(5, Pt.Set(0.3f, 1.15f, 1.6f), Pt.Set(0, 0.05f, 0), 40)],
+                Keys = [new Key(0, Pt.Set(0.4f, 2.2f, 3.6f), Pt.Set(0, 0.05f, 0), 28), new Key(5, Pt.Set(0.3f, 1.15f, 1.6f), Pt.Set(0, 0.05f, 0), 30)],
             },
             new CutShot
             {
                 Seconds = 5.5,
-                Keys = [new Key(0, Pt.Set(0.7f, 1.2f, -3.6f), Pt.Set(-0.15f, 1.35f, 1.5f), 46)],
+                Keys = [new Key(0, Pt.Set(0.7f, 1.2f, -3.6f), Pt.Set(-0.25f, 1.7f, 1.5f), 56)],
                 Shake = 0.2f,
                 Lines = [new CutLine("sepp", "Leave it. It'll be somebody's lunch. They throw everything in.") { At = 0.4 }],
-                Acts = [CutAct.Put(0, "sepp", -0.7f, 4.4f, 180), CutAct.Put(0, Me, 0.1f, 0.75f, 0), CutAct.Pose(0.3, Me, CutPose.Reach)],
+                Acts = [CutAct.Put(0, "sepp", -0.9f, 3.6f, 180), CutAct.Put(0, Me, 0.1f, 0.75f, 0), CutAct.Pose(0.3, Me, CutPose.Reach)],
             },
             new CutShot
             {
@@ -219,7 +219,7 @@ public static partial class StoryPrologue
             new CutShot
             {
                 Seconds = 7, FadeOut = 0.6,
-                Keys = [new Key(0, Pt.Set(1.6f, 1.7f, -2.2f), Pt.On("sepp", 0, 1.3f), 38)],
+                Keys = [new Key(0, Pt.Set(2.4f, 1.9f, -4.4f), Pt.On("sepp", 0, 1.3f), 46)],
                 Smooth = 0.3f,
                 Lines = [new CutLine("sepp", "Careful on the way down.") { At = 3.6 }],
                 Acts = [CutAct.Walk(0.3, "sepp", -0.8f, 3.4f, 1.2f)],
