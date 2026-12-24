@@ -10,7 +10,7 @@ using Xunit;
 namespace UnitSportSwitzerland.Tests.Traffic;
 
 /// <summary>
-/// The jet bridges' rule and motion (#424) on the test world's airport and the real networks of London (Ontario), Geneva and Zurich:
+/// The jet bridges' rule and motion (#424) on the test world's airport and the real networks of London (Ontario), Geneva and Zurich, with their ground:
 /// where one can stand, that it reaches the door at a walkable slope, and that its floors are one floor wherever it is.
 /// </summary>
 public class BridgeTests(Xunit.Abstractions.ITestOutputHelper output)
@@ -26,11 +26,8 @@ public class BridgeTests(Xunit.Abstractions.ITestOutputHelper output)
     private static AirportSite Read(string code)
     {
         if (code == "LSXX") return FixtureAirport.Site(CoursePlace.Flat(2600000, 1200000));
-        using var gz = new GZipStream(File.OpenRead(Path.Combine(AppContext.BaseDirectory, "fixtures", "airports", $"airport_site_{code}.json.gz")), CompressionMode.Decompress);
+        using var gz = new GZipStream(File.OpenRead(Path.Combine(AppContext.BaseDirectory, "fixtures", "airports", $"airport_ground_{code}.json.gz")), CompressionMode.Decompress);
         var site = AirportSite.FromJson(new StreamReader(gz).ReadToEnd());
-        // the fixtures of Geneva and Zurich were made without terrain: on the level
-        foreach (var t in site.Terminals) if (!double.IsFinite(t.Base)) t.Base = 0;
-        foreach (var s in site.Stands) if (!double.IsFinite(s.Ground)) s.Ground = 0;
         return site;
     }
 
@@ -50,6 +47,33 @@ public class BridgeTests(Xunit.Abstractions.ITestOutputHelper output)
             Assert.Contains(site.JetBridges, j => j.Stand == b.Stand.Id);
             Assert.InRange(BridgeMotion.Seconds(b.Bridge), 20, 100);
             Assert.InRange(MathF.Abs(b.Bridge.Rise), 0, 6);
+        }
+    }
+
+    /// <summary>
+    /// The gates with a bridge in the network, with one or without (then why): the floor each starts from follows the apron (#2653), and a
+    /// link never goes down into the ground.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Airports))]
+    public void Each_starts_over_its_apron(string code, int _)
+    {
+        var site = Read(code);
+        foreach (var place in TerminalPlace.Of(site))
+        {
+            if (TerminalPlanner.Plan(place.Input, out string _) is not { } plan) continue;
+            var none = new List<string>();
+            var made = BridgeRule.Of(place, plan, none.Add);
+            if (made.Count + none.Count == 0) continue;
+            output.WriteLine($"{place.Key} {place.Terminal.Name}: levels {string.Join(" ", plan.Levels.Select(l => $"{l.Y:F1}"))}, uphill {plan.Uphill}, {made.Count} with, {none.Count} without");
+            foreach (var p in made)
+                output.WriteLine($"  gate {plan.Gates[p.Gate].Ref} stand {p.Stand}: ground {p.Ground:F1} door {p.DoorY:F1} rotunda {p.RotundaY:F1} usual {p.Usual.At.Y:F1}, run {p.Run:F1} turn {p.Turn} level {p.Level}");
+            foreach (string s in none) output.WriteLine($"  none: {s}");
+            foreach (var p in made)
+            {
+                Assert.True(p.DoorY > p.Ground - 1.5f, $"{code} {p.Stand}: its door at {p.DoorY:F1}, the apron at {p.Ground:F1}");
+                Assert.True(p.RotundaY > p.Ground + 1, $"{code} {p.Stand}: its rotunda at {p.RotundaY:F1}, the apron at {p.Ground:F1}");
+            }
         }
     }
 
