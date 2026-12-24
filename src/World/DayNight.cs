@@ -597,6 +597,9 @@ public partial class DayNight : Node
     /// <summary>The palette's clear midday (the sun 60° up): what the globe's day side is lit by from space (#1845).</summary>
     public static (Color Tint, Color Sky) Midday => Palette(60f);
 
+    /// <summary>The palette at the dead of night: the realistic sky's floor and its moonlight (#2731).</summary>
+    public static (Color Tint, Color Sky) Midnight => Palette(-90f);
+
     private static (Color Tint, Color Sky) Palette(float elevation)
     {
         var keys = PaletteKeys;
