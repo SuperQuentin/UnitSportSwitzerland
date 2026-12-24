@@ -462,8 +462,10 @@ public static partial class StyleKit
     {
         var paths = new List<string>();
         foreach (var role in System.Enum.GetValues<MaterialRole>()) paths.Add(Resolve(Applied, role).Path);
+        if (StyleFinish == Finish.Realistic) paths.AddRange(["res://shaders/real_sky.gdshader", "res://shaders/real_sky_low.gdshader"]);
         string said = LookLab.Reload(paths, root);
         Reconfigure();
+        if (_realSky != null) _realSky.Shader = SkyShader();
         return said;
     }
 #endif
@@ -522,7 +524,7 @@ public static partial class StyleKit
         Flat,
         /// <summary>A gradient sky, filmic tonemap, cool blue shade, strong aerial haze; toon figures.</summary>
         Cartoon,
-        /// <summary>A procedural sky lighting the scene, ACES tonemap, light haze, glow; PBR figures.</summary>
+        /// <summary>A sky that scatters the sun's light and lights the scene (#2731), haze, glow; PBR figures.</summary>
         Realistic,
     }
 

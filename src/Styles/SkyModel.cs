@@ -1,0 +1,104 @@
+using Godot;
+
+namespace UnitSport.Styles;
+
+/// <summary>
+/// The realistic styles' air on the CPU (#2731): the same sums as <c>shaders/real_sky.gdshaderinc</c> (keep them alike), for
+/// what is not a pixel of the sky: the sun's colour through the air, the sky's mean light, the haze's colour, and the eye's
+/// exposure. Kilometres; colours linear, per unit of sunlight above the air.
+/// </summary>
+public static class SkyModel
+{
+    private const float Rg = 6371f, AirTop = 70f, HeightR = 8f, HeightM = 1.2f, BetaM = 0.003996f;
+    private static readonly Vector3 BetaR = new(0.005802f, 0.013558f, 0.0331f);
+    private static readonly Vector3 BetaO = new(0.000650f, 0.001881f, 0.000085f);
+
+    /// <summary>The sunlight's balance above the air: a camera set for daylight sees a sunlit white wall as white.</summary>
+    public static readonly Vector3 White = new(1.0f, 1.02f, 1.08f);
+
+    /// <summary>The air along a ray to space, in vertical columns (Chapman's function, Schüler's fit).</summary>
+    private static float Chapman(float x, float mu)
+    {
+        float c = Mathf.Sqrt(1.5707963f * x);
+        if (mu >= 0f) return c / ((c - 1f) * mu + 1f);
+        float x0 = Mathf.Sqrt(Mathf.Max(1f - mu * mu, 0f)) * x;
+        return 2f * Mathf.Sqrt(1.5707963f * x0) * Mathf.Exp(Mathf.Min(x - x0, 60f)) - c / ((c - 1f) * -mu + 1f);
+    }
+
+    private static Vector3 Exp(Vector3 v) => new(Mathf.Exp(v.X), Mathf.Exp(v.Y), Mathf.Exp(v.Z));
+
+    /// <summary>What is left of sunlight at <paramref name="h"/> km with the sun at <paramref name="mu"/> (its cosine from the zenith).</summary>
+    public static Vector3 Through(float h, float mu, float haze)
+    {
+        h = Mathf.Max(h, 0f);
+        float r = HeightR * Mathf.Exp(-h / HeightR) * Chapman((Rg + h) / HeightR, mu);
+        float m = HeightM * Mathf.Exp(-h / HeightM) * Chapman((Rg + h) / HeightM, mu);
+        const float q = Rg / (Rg + 25f);
+        float o = 15f / Mathf.Sqrt(Mathf.Max(1f - q * q * (1f - mu * mu), 0.01f));
+        var d = BetaR * r + Vector3.One * (BetaM / 0.9f * haze * m) + BetaO * o;
+        return Exp(-d.Min(Vector3.One * 80f));
+    }
+
+    private static float Phase(float c, float g) =>
+        (1f - g * g) / (12.566371f * Mathf.Pow(Mathf.Max(1f + g * g - 2f * g * c, 1e-4f), 1.5f));
+
+    /// <summary>The clear sky's light in a direction above the horizon.</summary>
+    public static Vector3 Air(Vector3 dir, Vector3 sun, float altitudeKm, float haze, int steps = 10)
+    {
+        float r0 = Rg + Mathf.Max(altitudeKm, 0.02f);
+        float b = r0 * dir.Y;
+        float len = -b + Mathf.Sqrt(Mathf.Max(b * b + (Rg + AirTop - r0) * (Rg + AirTop + r0), 0f));
+        float c = dir.Dot(sun);
+        float pr = 0.0596831f * (1f + c * c);
+        float pm = Mathf.Lerp(Phase(c, 0.76f), Phase(c, 0.2f), 0.35f);
+        Vector3 depth = Vector3.Zero, sum = Vector3.Zero;
+        float before = 0f;
+        for (int i = 0; i < steps; i++)
+        {
+            float f = (i + 1f) / steps, to = len * f * f, dt = to - before, t = before + dt * 0.5f;
+            before = to;
+            float r = Mathf.Sqrt(r0 * r0 + 2f * r0 * dir.Y * t + t * t), h = Mathf.Max(r - Rg, 0f);
+            float mu = (r0 * sun.Y + t * c) / r;
+            var sr = BetaR * Mathf.Exp(-h / HeightR);
+            float sm = BetaM * Mathf.Exp(-h / HeightM) * haze;
+            var ext = sr + Vector3.One * (sm / 0.9f) + BetaO * Mathf.Max(0f, 1f - Mathf.Abs(h - 25f) / 15f);
+            var lit = Through(h, mu, haze);
+            var again = 0.0318f * (0.55f * lit
+                + 0.25f * Mathf.SmoothStep(-0.12f, 0.12f, mu) * Through(h + 6f, Mathf.Max(mu, -0.05f) * 0.8f + 0.12f, haze));
+            var s = lit * (sr * pr + Vector3.One * (sm * pm)) + again * (sr + Vector3.One * sm);
+            sum += Exp(-depth) * s * (Vector3.One - Exp(-ext * dt)) / ext.Max(Vector3.One * 1e-7f);
+            depth += ext * dt;
+        }
+        return sum * Mathf.Pi * White;
+    }
+
+    /// <summary>The clear sky's mean light on level ground (what an ambient of one colour would be).</summary>
+    public static Vector3 Ambient(Vector3 sun, float altitudeKm, float haze)
+    {
+        var sum = Vector3.Zero;
+        for (int ring = 0; ring < 3; ring++)
+        {
+            float s = Mathf.Sqrt((ring + 0.5f) / 3f), up = Mathf.Sqrt(1f - s * s);
+            for (int k = 0; k < 6; k++)
+            {
+                float a = Mathf.Tau * (k + 0.5f * (ring % 2)) / 6f;
+                sum += Air(new Vector3(s * Mathf.Cos(a), up, s * Mathf.Sin(a)), sun, altitudeKm, haze, 8);
+            }
+        }
+        return sum / 18f;
+    }
+
+    public static float Luminance(Vector3 v) => v.Dot(new Vector3(0.2126f, 0.7152f, 0.0722f));
+
+    /// <summary>The light on level ground at which the exposure is 1: a clear day with the sun high.</summary>
+    public const float FullLight = 2.0f;
+
+    /// <summary>
+    /// The eye's and the camera's exposure for a light on level ground: four fifths of the fall is made up for, so a grey day
+    /// is darker than a clear one and dusk darker still, but both can be seen.
+    /// </summary>
+    public static float Adapt(float light) => Mathf.Clamp(Mathf.Pow(FullLight / Mathf.Max(light, 1e-5f), 0.8f), 0.6f, 400f);
+
+    /// <summary>The share of the direct sun a day's cloud lets through: all of it between fair-weather clouds, almost none under a full deck.</summary>
+    public static float SunShare(float cover) => 1f - 0.97f * Mathf.SmoothStep(0.55f, 0.95f, cover);
+}
