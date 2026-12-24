@@ -20,4 +20,5 @@ rm -f "$raw"/raw_*.png
 guard_run 300 "$raw/bake.log" "${GODOT:-godot}" --rendering-method forward_plus --audio-driver Dummy --path tools/trees/bake -s bake.gd -- "$(cygpath -m "$PWD" 2>/dev/null || pwd)" "$(cygpath -m "$raw" 2>/dev/null || echo "$raw")" "$@"
 grep -E "ERROR|SHADER|RESULT|bake\]" "$raw/bake.log"
 grep -q "RESULT PASS" "$raw/bake.log" || exit 1
+guard_unlock; trap - EXIT   # packing is some minutes of Python on a busy machine: the slot is only for Godot, and its time runs out
 APPDATA=$real_appdata python tools/trees/bake/pack.py "$raw"
