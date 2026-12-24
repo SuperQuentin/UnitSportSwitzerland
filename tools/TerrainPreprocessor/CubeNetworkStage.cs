@@ -172,6 +172,8 @@ public static class CubeNetworkStage
         if (bikes[7] > 0)
             Console.WriteLine(string.Create(System.Globalization.CultureInfo.InvariantCulture,
                 $"    two-way left-turn lanes (#2516): {bikes[7]:N0} pieces, {bikes[8]:F2} km, {bikes[9]:N0} under {TileRewriter.TurnLaneArrowMinLength:F0} m with no arrow pair, {bikes[10]:N0} arrow pairs"));
+        if (!TileRewriter.UnmarkedLeftTurns.IsEmpty)
+            Console.WriteLine($"    unmarked lanes (#2183): {TileRewriter.UnmarkedLeftTurns.Count:N0} approaches where OSM's unmarked lanes leave a marked lane's turn to it");
         return 0;
     }
 

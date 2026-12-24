@@ -53,7 +53,7 @@ var state = SetupState.Load(paths);
 var stats = Stats.Load(paths);
 // --fresh: behave as on a clone with no data yet (for previews and screenshots)
 var local = Flag("--fresh") ? new LocalState()
-    : AnsiConsole.Status().Start("Looking at what is already on this machine...", _ => LocalState.Scan(paths));
+    : AnsiConsole.Status().Start("Looking at what is already on this machine...", _ => Scan(paths));
 var selection = new Selection(country);
 Directory.CreateDirectory(paths.Temp);
 
@@ -307,9 +307,9 @@ IReadOnlyList<(string, string)> MapSummary(Selection sel)
 {
     int n = sel.Count;
     if (n == 0) return [("Tiles", "none yet"), ("", ""), ("R, Space, B, F or C", "to select")];
-    int built = sel.Tiles.Count(local.Built.Contains);
-    int have = sel.Tiles.Count(t => local.Downloaded.Contains(t) && !local.Built.Contains(t));
-    var fetch = sel.Tiles.Where(t => !local.Downloaded.Contains(t) && !local.Built.Contains(t)).ToList();
+    int built = sel.Tiles.Count(local.Ready.Contains);
+    int have = sel.Tiles.Count(t => local.Downloaded.Contains(t) && !local.Ready.Contains(t));
+    var fetch = sel.Tiles.Where(t => !local.Downloaded.Contains(t) && !local.Ready.Contains(t)).ToList();
     long bytes = fetch.Sum(country.SizeBytes);
     int toBuild = n - built;
     double seconds = bytes / stats.EffectiveDownload
@@ -321,7 +321,7 @@ IReadOnlyList<(string, string)> MapSummary(Selection sel)
         ("Already built", $"{built:N0}"),
         ("Downloaded, not built", $"{have:N0}"),
         ("To download", Bytes(bytes)),
-        ("Built size (≈)", Bytes(toBuild * 2_200_000L)),
+        ("Built size (≈)", Bytes(toBuild * Planner.BuiltBytes(state.Layers))),
         ("Free disk", Bytes(FreeBytes(paths.Data))),
         ("Time, terrain + roads", "≈ " + Duration(seconds)),
         ("Cantons", cantons.Count > 6 ? $"{cantons.Count}" : string.Join(" ", cantons)),
@@ -442,7 +442,7 @@ void SwitchTo(Paths next)
     var old = (Paths: paths, Local: local);
     paths = next;
     paths.SaveLocation();
-    local = AnsiConsole.Status().Start("Looking at the new location...", _ => LocalState.Scan(paths));
+    local = AnsiConsole.Status().Start("Looking at the new location...", _ => Scan(paths));
     var moved = SetupState.Load(paths);
     moved.Tiles = selection.Tiles.Select(SetupState.Key).ToList();
     moved.Layers = layers;
@@ -451,9 +451,9 @@ void SwitchTo(Paths next)
     stats.Save(paths); // download and core rates belong to the machine, not the folder
     AnsiConsole.MarkupLine($"Saved the location: {Markup.Escape(Where(paths))}");
 
-    if (!Paths.SamePath(old.Paths.Chunks, paths.Chunks) && old.Local.Built.Count > 0 && local.Built.Count == 0)
-        AnsiConsole.MarkupLine($"[yellow]The {old.Local.Built.Count:N0} tiles built in {Markup.Escape(old.Paths.Chunks)} stay there.[/] "
-                               + $"Move that folder to {Markup.Escape(paths.Chunks)} (and its _temp next to it) to keep them, or they are built again.");
+    if (!Paths.SamePath(old.Paths.Chunks, paths.Chunks) && old.Local.Ready.Count > 0 && local.Ready.Count == 0)
+        AnsiConsole.MarkupLine($"[yellow]The {old.Local.Ready.Count:N0} tiles built in {Markup.Escape(old.Paths.Chunks)} stay there.[/] "
+                               + $"Move that folder to {Markup.Escape(paths.Chunks)} (and the _cube and _temp folders next to it) to keep them, or they are built again.");
     if (!Paths.SamePath(old.Paths.Data, paths.Data) && old.Local.Downloaded.Count > 0 && local.Downloaded.Count == 0)
         AnsiConsole.MarkupLine($"[yellow]The downloads in {Markup.Escape(old.Paths.Data)} stay there.[/] "
                                + $"Move what is inside to {Markup.Escape(paths.Data)} to keep them, or they are downloaded again.");
@@ -480,8 +480,13 @@ static List<DriveInfo> Drives()
     return list;
 }
 
+// "ready" is the build being asked for: the LV95 tiles for --pick-tiles and lv95-only, else the Earth leaves the game reads
+LocalState Scan(Paths where) => LocalState.Scan(where, flat: Arg("--pick-tiles") != null
+    || !(Arg("--layers") is { } text ? ParseLayers(text) : state.Layers).BuildsLeaves());
+
 Layers AskLayers(Layers current)
 {
+    const Layers Lv95 = Layers.None; // not a layer of its own: the leaves without CubeOnly
     var choices = new List<(Layers Layer, string Label)>
     {
         (Layers.Roads, $"Roads, rail, rivers, land cover, trees  [grey](swissTLM3D, {Bytes(country.Extras.GetValueOrDefault("swisstlm3d", 4_800_000_000))} once)[/]"),
@@ -491,29 +496,32 @@ Layers AskLayers(Layers current)
         (Layers.Places, "Place index for the in-game search  [grey](needs the GWR register)[/]"),
         (Layers.Fields, "Real farm fields  [grey](LWB land use per canton, geodienste.ch, ~1.1 GB once; OSM fills the gated cantons if downloaded)[/]"),
         (Layers.Pistes, "Ski slopes  [grey](OpenStreetMap, ~550 MB once; ODbL)[/]"),
-        (Layers.Cube, "Cube region  [grey](the same map as cube-sphere leaves in Earth positions, G2; beside the LV95 build)[/]"),
         (Layers.Osm, "OpenStreetMap road attributes: one-way, lanes, sidewalks  [grey](Geofabrik, ~550 MB once; ODbL, needs roads)[/]"),
+        (Lv95, "LV95 tiles too  [grey](only the --frame flat rollback reads them; the Earth leaves are always built)[/]"),
     };
     var prompt = new MultiSelectionPrompt<string>()
         .Title("Terrain is always included. [bold]What else?[/] [grey](space toggles, enter confirms)[/]")
         .NotRequired()
-        .PageSize(10);
+        .PageSize(12);
     foreach (var (layer, label) in choices)
     {
         prompt.AddChoice(label);
-        if (current.HasFlag(layer)) prompt.Select(label);
+        if (layer == Lv95 ? current.BuildsLv95() : current.HasFlag(layer)) prompt.Select(label);
     }
     var picked = AnsiConsole.Prompt(prompt);
-    var result = Layers.Terrain;
+    var result = Layers.Terrain | LayerSets.Earth;
     foreach (var (layer, label) in choices)
-        if (picked.Contains(label)) result |= layer;
+        if (layer != Lv95 && picked.Contains(label)) result |= layer;
+    if (picked.Any(l => choices.First(c => c.Label == l).Layer == Lv95)) result &= ~Layers.CubeOnly;
     if (result.HasFlag(Layers.Places)) result |= Layers.Cadastre;
     return result;
 }
 
 static Layers ParseLayers(string text)
 {
+    // the Earth leaves, which the game reads (#2680); lv95 adds the tiles of --frame flat, lv95-only builds just those
     var result = Layers.Terrain;
+    var build = LayerSets.Earth;
     foreach (var part in text.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         result |= part.ToLowerInvariant() switch
         {
@@ -527,13 +535,19 @@ static Layers ParseLayers(string text)
             // never part of "all": tiles built with it fall under the ODbL (docs/notes/tools/osm-odbl-licence.md)
             "osm" => Layers.Osm | Layers.Roads,
             "pistes" => Layers.Pistes,
-            "cube" => Layers.Cube,
-            // the cube region alone, no LV95 build (#1711)
-            "cube-only" => Layers.Cube | Layers.CubeOnly,
+            "cube" or "cube-only" => Build(LayerSets.Earth),
+            "lv95" => Build(Layers.Cube),
+            "lv95-only" => Build(Layers.None),
             "all" => Layers.Roads | Layers.Buildings | Layers.Cadastre | Layers.Routes | Layers.Places | Layers.Fields,
-            _ => throw new ArgumentException($"unknown layer '{part}' (terrain, roads, buildings, cadastre, routes, places, fields, osm, pistes, cube, cube-only, all)"),
+            _ => throw new ArgumentException($"unknown layer '{part}' (terrain, roads, buildings, cadastre, routes, places, fields, osm, pistes, lv95, lv95-only, all)"),
         };
-    return result;
+    return result | build;
+
+    Layers Build(Layers which)
+    {
+        build = which;
+        return Layers.None;
+    }
 }
 
 static int Run(string exe, params string[] arguments)
@@ -639,8 +653,10 @@ static void PrintHelp()
           --tiles-file FILE            one "E-N" per line
           --resume                     the last selection and layers
         Layers:
-          --layers terrain,roads,buildings,cadastre,routes,places,fields,osm,pistes,cube|all
-                                       (osm, pistes and cube are optional and never implied by all)
+          --layers terrain,roads,buildings,cadastre,routes,places,fields,osm,pistes|all
+                                       (osm and pistes are optional and never implied by all)
+                                       The Earth leaves are built, which the game reads. Add lv95 for the
+                                       LV95 tiles of --frame flat as well, or lv95-only for those alone
         Folders:
           --data DIR                   source data instead of ressources/data (dataset subfolders inside)
           --chunks DIR                 built tiles instead of terrain_chunks (state goes to DIR_temp)
