@@ -54,8 +54,7 @@ uniform float far_lift_rate = 0.001;
 uniform float far_lift_max = 2.0;
 
 #ifdef STYLE_REAL
-uniform sampler2D tex_asphalt : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D tex_gravel : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+#include "res://shaders/body/road_real.gdshaderinc"
 #endif
 
 varying vec2 surf;   // along, lateral
@@ -96,11 +95,32 @@ void fragment() {
         col = vec3(0.006, 0.006, 0.007);   // RAL 9017, linear: the plate's back
     }
 #ifdef STYLE_REAL
-    // the carriageway asphalt, the ballast gravel; paint (style 6) and the markings drawn below
-    // keep their own colour
-    if (s != 6 && s < 7) {
-        vec2 ruv = pattern_xz(world_pos) / 3.0;
-        col = s == 4 ? style_tinted(tex_gravel, ruv, col, 0.3) : style_tinted(tex_asphalt, ruv, col, 0.25);
+    // the material by kind; props and a tube's surfaces (7, 8, 9) keep their own colour, paint (6) is worn over the
+    // asphalt's grain
+    vec3 rs_n = facet_normal(VERTEX, INV_VIEW_MATRIX);
+    rs_n = dot(rs_n, CAMERA_POSITION_WORLD - world_pos) < 0.0 ? -rs_n : rs_n;
+    bool rs_up_face = abs(rs_n.y) > 0.5;
+    vec2 rs_plan = pattern_xz(world_pos);
+    vec2 rs_p = rs_up_face ? vec2(rs_plan.x, -rs_plan.y) : vec2(rs_plan.x + rs_plan.y, world_pos.y);
+    RealSurf rs = real_surf(rs_p, vec2(0.0));
+    float rs_rate = real_per_metre(rs.dx, rs.dy, vec2(dFdx(surf.y), dFdy(surf.y)));
+    float rs_width = rs_rate > 0.02 ? 2.0 / rs_rate : 0.0;
+    vec2 rs_x = pattern_turn(vec2(1.0, 0.0)), rs_z = pattern_turn(vec2(0.0, -1.0));
+    vec3 rs_along = rs_up_face ? normalize((MODEL_MATRIX * vec4(rs_x.x, 0.0, rs_x.y, 0.0)).xyz) : normalize(vec3(-rs_n.z, 0.0, rs_n.x) + 1e-5);
+    vec3 rs_up = rs_up_face ? normalize((MODEL_MATRIX * vec4(rs_z.x, 0.0, rs_z.y, 0.0)).xyz) : vec3(0.0, 1.0, 0.0);
+    float rs_metal = 0.0;
+    float rs_worn = 1.0;
+    if (s == 6) {
+        vec3 under = real_lay(asphalt_ah, asphalt_nr, rs_p, 2.3, vec3(0.12, 0.117, 0.11), 0.3, 0.5, rs);
+        rs_worn = real_paint(rs_p, surf.y, rs.ao);
+        col = mix(under, col * 0.72, rs_worn);
+        rs.rough = mix(0.85, 0.55, rs_worn);
+    } else if (s < 7 || s == 10 || s == 11) {
+        col = real_street(s, col, rs_p, surf, rs_width, rs_up_face, rs);
+        if (s > 0 && s < 4) rs_worn = real_paint(rs_p, 0.0, rs.ao);
+    } else if (s == 12 || s == 13) {
+        rs.rough = 0.45;
+        rs_metal = 0.7;
     }
 #endif
     float along = surf.x;
@@ -136,8 +156,10 @@ void fragment() {
         float joint = (1.0 - smoothstep(jw, jw + fw.x, min(f.x, 1.0 - f.x)) * smoothstep(jw, jw + fw.y, min(f.y, 1.0 - f.y)));
         float shade = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453);
         vec3 stone = (s == 10 ? paving_color : sett_color) * (0.9 + 0.2 * shade);
+#ifndef STYLE_REAL
         col = mix(col, stone, 0.85);
         col = mix(col, joint_color, joint * seen * 0.7);
+#endif
     } else if (s == 12 || s == 13) {
         // a cover (a round lid, a rim, a raised grid) or a grate (a frame round slots across the gutter); gone when small
         float px = 2.0 / max(max(fwidth(surf.x), fwidth(surf.y)), 1e-4);
@@ -177,7 +199,11 @@ void fragment() {
         }
 
         if (paint) {
+#ifdef STYLE_REAL
+            col = mix(col, marking_color * 0.72, legible * rs_worn);
+#else
             col = mix(col, marking_color, legible);
+#endif
         }
     }
 
@@ -207,10 +233,16 @@ void fragment() {
 #endif
     col = style_grade(col);
     ALBEDO = col;
-    NORMAL = style_view_normal(VIEW_MATRIX, n);
 #ifdef STYLE_REAL
-    ROUGHNESS = min(rough, s == 6 ? 0.6 : 0.85);
+    // snow lies over the grain (rough leaves 1 under a slope's)
+    if (rs.rough > 0.0 && rough > 0.99) n = real_tilt(n, rs_along, rs_up, rs.tilt);
+    NORMAL = style_view_normal(VIEW_MATRIX, n);
+    AO = rs.rough > 0.0 ? rs.ao : 1.0;
+    AO_LIGHT_AFFECT = 0.35;
+    METALLIC = rs_metal;
+    ROUGHNESS = min(rough, rs.rough > 0.0 ? rs.rough : 0.6);
 #else
+    NORMAL = style_view_normal(VIEW_MATRIX, n);
     ROUGHNESS = rough;
 #endif
 #ifndef LITE_NO_EMISSION
