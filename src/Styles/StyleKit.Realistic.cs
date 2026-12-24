@@ -266,7 +266,7 @@ public static partial class StyleKit
         env.AmbientLightEnergy = 1f;
         // by night the eye sees less colour, and the day's curve would crush what little there is to black
         env.AdjustmentContrast = Mathf.Lerp(DayContrast, 1f, night);
-        env.AdjustmentSaturation = Mathf.Lerp(DaySaturation, 0.8f, night);
+        env.AdjustmentSaturation = Mathf.Lerp(DaySaturation, 0.92f, night);
         var haze = (_hazeColour * new Vector3(_skyFor.Grade.R, _skyFor.Grade.G, _skyFor.Grade.B) + dark) * (earth ? 1f : 0f);
         (env.FogLightColor, env.FogLightEnergy) = Split(haze);
     }
