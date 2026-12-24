@@ -231,7 +231,7 @@ public partial class MapCanvas : Control
     /// </summary>
     private Texture2D? StatusTexture()
     {
-        int localStamp = _local.Downloaded.Count * 397 + _local.Built.Count * 31 + Working.Count;
+        int localStamp = _local.Downloaded.Count * 397 + _local.Ready.Count * 31 + Working.Count;
         if (_statusTexture != null && _statusVersion == _selection.Version && _statusLocalStamp == localStamp)
             return _statusTexture;
 
@@ -243,7 +243,7 @@ public partial class MapCanvas : Control
                 var colour = !_country.Covered(tile) ? Outside
                     : Working.Contains(tile) ? BusyTint
                     : _selection.Contains(tile) ? Selected
-                    : _local.Built.Contains(tile) ? Built
+                    : _local.Ready.Contains(tile) ? Built
                     : _local.Downloaded.Contains(tile) ? Downloaded
                     : new Color(0, 0, 0, 0);
                 int k = (y * CountryData.Width + x) * 4;

@@ -103,7 +103,9 @@ public sealed class DownloadJob
                 Stats = stats, State = state,
             };
 
-            var steps = Planner.Build(context).Where(s => s.Skip == null && s.Run != null).ToList();
+            var plan = Planner.Build(context);
+            foreach (var s in plan.Where(s => s.Skip != null)) GD.Print($"[download] not needed or not possible here: {s.Title} ({s.Skip})");
+            var steps = plan.Where(s => s.Skip == null && s.Run != null).ToList();
             Directory.CreateDirectory(paths.LogsDir);
 
             for (int i = 0; i < steps.Count && !_cts.IsCancellationRequested; i++)
@@ -133,8 +135,10 @@ public sealed class DownloadJob
             GD.PushWarning($"[download] {e.GetType().Name}: {e.Message}");
         }
 
-        Publish(p => p with { Running = false, Finished = error == null, Error = error, StepPercent = 100 });
-        GD.Print(error == null ? $"[download] finished: {Tiles.Count} tiles" : $"[download] stopped: {error}");
+        // a job the player stopped did not finish: its tiles are not ready, and the screen must not say they are
+        bool cancelled = _cts.IsCancellationRequested;
+        Publish(p => p with { Running = false, Finished = error == null && !cancelled, Error = cancelled ? null : error, StepPercent = 100 });
+        GD.Print(cancelled ? "[download] stopped by the player" : error == null ? $"[download] finished: {Tiles.Count} tiles" : $"[download] stopped: {error}");
     }
 
     private void Publish(Func<Progress, Progress> change)
