@@ -10,6 +10,12 @@ public static class CubeLeafSamples
 {
     public static readonly TileId Id = new(2579, 1109);
 
+    public static AddressTile Addresses() => new()
+    {
+        Streets = ["Chemin des Prés", "Rue Centrale"],
+        Entrances = [new Entrance(1011589, 1, "9", -118.4f, 349.6f), new Entrance(1011592, 0, "3bis", 276.7f, -376.6f)],
+    };
+
     public static RoadTile Road()
     {
         var main = new RoadSegment { Class = RoadClass.Road, Surface = RoadSurface.Paved, Width = 6, Points = [0, 400, 0, 80, 400, 0, 160.5f, 401.25f, -3.5f] };

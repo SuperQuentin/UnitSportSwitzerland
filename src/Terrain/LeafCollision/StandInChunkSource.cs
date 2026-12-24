@@ -52,10 +52,11 @@ public sealed class StandInChunkSource(IChunkSource inner, Func<CubeKey, LeafSta
     public Task<AirportIndex?> LoadAirportsAsync(CancellationToken ct = default) => Inner.LoadAirportsAsync(ct);
     public Task<IReadOnlyList<Format.Airports.AirportSite>> LoadAirportSitesAsync(CancellationToken ct = default) => Inner.LoadAirportSitesAsync(ct);
 
-    /// <summary>A leaf's addresses (#2707), from the region's LV95 files beneath (<see cref="AddressesOnLeaf"/>); a real tile's from beneath.</summary>
+    /// <summary>A leaf's addresses (#2707, <see cref="AddressesOnLeaf"/>): its own section's, else the region's LV95 files' beneath; a real tile's from beneath.</summary>
     public async Task<AddressTile?> LoadAddressesAsync(TileId id, CancellationToken ct = default)
     {
         if (!LeafStandIn.TryLeaf(id, out var leaf)) return await Inner.LoadAddressesAsync(id, ct);
+        if ((await Task.Run(() => leaves(leaf), ct))?.Addresses is { } own) return AddressesOnLeaf.OfSection(leaf, own);
         var on = await Task.Run(() => new SourceOnLeaf(LeafFrames.Swiss, leaf, Lv95Source.Instance), ct);
         var tiles = new List<AddressTile>();
         foreach (var t in AddressesOnLeaf.Tiles(on))

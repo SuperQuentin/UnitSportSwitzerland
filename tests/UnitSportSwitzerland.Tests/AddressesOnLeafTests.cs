@@ -1,6 +1,7 @@
 using UnitSport.Terrain;
 using UnitSport.Terrain.Format;
 using UnitSport.Terrain.Leaves;
+using UnitSport.Tests;
 using Xunit;
 
 namespace UnitSportSwitzerland.Tests;
@@ -51,6 +52,18 @@ public class AddressesOnLeafTests
         var leaf = AddressesOnLeaf.Of(on, [a, b])!;
         Assert.Equal(["Rue Ancienne"], leaf.Streets);
         Assert.Equal([1u, 2u, 3u], leaf.Entrances.Select(x => x.Egid));
+    }
+
+    [Fact]
+    public void A_leafs_own_section_is_only_shifted_into_the_stand_in_tile()
+    {
+        var key = SourceOnLeaf.LeafOf(Lv95Source.Instance, 2_500_000, 1_116_000);
+        var section = LeafAddresses.Decode(LeafAddresses.Encode(CubeLeafSamples.Addresses()));
+        var tile = AddressesOnLeaf.OfSection(key, section);
+        Assert.Equal(LeafStandIn.Id(key), tile.Id);
+        Assert.Equal(section.Streets, tile.Streets);
+        Assert.Equal(section.Entrances.Select(e => e with { X = e.X + 500, Z = e.Z + 500 }), tile.Entrances);
+        Assert.Equal(-118.4f, section.Entrances[0].X);   // the leaf's content is shared: never changed in place
     }
 
     [Fact]

@@ -32,6 +32,8 @@ public enum LeafKind : ushort
     RoadKeys = 11,
     /// <summary>Raw (a temporary <c>.cubl</c>): the car park rings the network stage lays out (<see cref="LeafParking"/>).</summary>
     Parking = 12,
+    /// <summary>The building entrances' addresses on the leaf and round it (#2707, <see cref="LeafAddresses"/>); optional: a leaf without it takes the region's <c>addr_E_N.adr</c> files.</summary>
+    Addresses = 13,
 }
 
 /// <summary>What a kind is for (#1507).</summary>

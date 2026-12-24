@@ -303,6 +303,32 @@ public static class LeafFields
 }
 
 /// <summary>
+/// Addresses (#2707): the building entrances of <see cref="AddressFormat"/> (street names once each, then EGID, street, number,
+/// point), Brotli, the points (x, z) in the anchor frame. A leaf holds every entrance on it and up to <see cref="MarginM"/> past
+/// it: a street that leaves the leaf is named by the houses along it. The tile's name is none (<c>default</c>).
+/// </summary>
+public static class LeafAddresses
+{
+    public const ushort Version = 1;
+
+    /// <summary>How far past the leaf entrances are kept: a street sign reads 60 m along a street and 28 m aside (<c>StreetSignPlan</c>).</summary>
+    public const double MarginM = 100;
+
+    public static LeafSection Encode(AddressTile addresses) => new(LeafKind.Addresses, Version, 0, LeafPack.Pack(s =>
+    {
+        using var w = new BinaryWriter(s, System.Text.Encoding.UTF8, leaveOpen: true);
+        AddressFormat.WriteBody(w, addresses);
+    }));
+
+    public static AddressTile Decode(LeafSection s)
+    {
+        LeafPack.CheckKind(s, LeafKind.Addresses, Version);
+        using var r = new BinaryReader(LeafPack.Unpack(s.Payload), System.Text.Encoding.UTF8);
+        return AddressFormat.ReadBody(r, default);
+    }
+}
+
+/// <summary>
 /// A leaf's aerial photo: an encoded image over the leaf's (u, v) square, rows from the south-west
 /// like the heights (image row 0 is the leaf's south edge, so a viewer shows it upside down, as
 /// <see cref="CubeAlbedo"/>), pixel (px, py) covering u in [U0 + px·s, U0 + (px+1)·s] with s the
@@ -373,6 +399,8 @@ public sealed class CubeLeafContent
     public PisteTile? Pistes { get; set; }
     public List<FieldPolygon>? Fields { get; set; }
     public CubePhoto? Photo { get; set; }
+    /// <summary>The entrances on the leaf and round it, in the anchor frame (#2707); null in a leaf built before them.</summary>
+    public AddressTile? Addresses { get; set; }
 
     /// <summary>Sections <see cref="Decode"/> left out: unknown kinds, or codec versions newer than this build reads.</summary>
     public List<LeafKind> Skipped { get; } = new();
@@ -392,6 +420,7 @@ public sealed class CubeLeafContent
         LeafKind.Pistes => LeafPistes.Version,
         LeafKind.Fields => LeafFields.Version,
         LeafKind.Photo => LeafPhoto.Version,
+        LeafKind.Addresses => LeafAddresses.Version,
         _ => null,
     };
 
@@ -419,6 +448,7 @@ public sealed class CubeLeafContent
                 case LeafKind.Pistes: c.Pistes = LeafPistes.Decode(s); break;
                 case LeafKind.Fields: c.Fields = LeafFields.Decode(s); break;
                 case LeafKind.Photo: c.Photo = LeafPhoto.Decode(s); break;
+                case LeafKind.Addresses: c.Addresses = LeafAddresses.Decode(s); break;
             }
         }
         // the leaf's profile on what is read from it (#2216): the traffic and the builders see it there
@@ -449,6 +479,7 @@ public sealed class CubeLeafContent
         if (Pistes is { } pistes) list.Add(LeafPistes.Encode(pistes, Bits));
         if (Fields is { } fields) list.Add(LeafFields.Encode(fields));
         if (Photo is { } photo) list.Add(LeafPhoto.Encode(photo));
+        if (Addresses is { } addresses) list.Add(LeafAddresses.Encode(addresses));
         return list;
     }
 

@@ -3,19 +3,26 @@ using UnitSport.Terrain.Format;
 namespace UnitSport.Terrain.Leaves;
 
 /// <summary>
-/// A leaf's addresses from the region's LV95 address files (#2707, <c>addr_E_N.adr</c>, <see cref="AddressFormat"/>), in the
-/// frame of its stand-in tile (<see cref="LeafStandIn"/>): the leaves carry no addresses of their own, and need no rebuild
-/// for these. Entrances are matched to buildings by EGID, which a leaf's buildings carry; those up to <see cref="MarginM"/>
+/// A leaf's addresses in the frame of its stand-in tile (#2707, <see cref="LeafStandIn"/>): its own section's
+/// (<see cref="LeafAddresses"/>), or, for a leaf built before that section, the region's LV95 address files'
+/// (<c>addr_E_N.adr</c>, <see cref="AddressFormat"/>), so no leaf needs a rebuild for them. Entrances are matched to buildings by EGID, which a leaf's buildings carry; those up to <see cref="MarginM"/>
 /// past the leaf are kept too, since a street that leaves the leaf is named by the houses along it and a building stands
 /// whole in the leaf its middle is in. Pure, any thread.
 /// </summary>
 public static class AddressesOnLeaf
 {
-    /// <summary>How far past the leaf entrances are read: a street sign reads 60 m along a street and 28 m aside (<c>StreetSignPlan</c>).</summary>
-    public const double MarginM = 100;
+    /// <summary>How far past the leaf entrances are read, as the leaf's own section holds them.</summary>
+    public const double MarginM = LeafAddresses.MarginM;
 
     // no register entrance lies outside this box: another country's leaf asks for no file
     private const double MinE = 2_480_000, MaxE = 2_840_000, MinN = 1_070_000, MaxN = 1_300_000;
+
+    /// <summary>A leaf's own addresses (anchor frame) as its stand-in tile's (a copy).</summary>
+    public static AddressTile OfSection(CubeKey leaf, AddressTile section) => new()
+    {
+        Id = LeafStandIn.Id(leaf), Streets = section.Streets,
+        Entrances = section.Entrances.Select(e => e with { X = e.X + (float)LeafStandIn.Offset, Z = e.Z + (float)LeafStandIn.Offset }).ToArray(),
+    };
 
     /// <summary>The LV95 tiles whose files hold a leaf's entrances (its box and the margin), west to east, south to north; none off Switzerland.</summary>
     public static List<TileId> Tiles(SourceOnLeaf on)
