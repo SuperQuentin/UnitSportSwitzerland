@@ -28,7 +28,8 @@ Run the cheapest tier that can catch the bug. Heavy tiers only when the change n
   none (...)` at exit from a process that built no world. `TEST_FRAME=earth tools/test.sh full` is G2 D's dry run;
   the earth net bar alone is `TEST_FRAME=earth TEST_ONLY=net tools/test.sh full`. The unit tier has no frame.
 - **A row longer than `TEST_TIMEOUT`** (600 s) starts with `@timeout=<s>` (the long drive and flight, `core/earth-bar-probes`).
-- **A test window never takes focus or the mouse and never makes a sound (#1378)**: a person works at
+- **A test window never takes focus or the mouse and never makes a sound (#1378), and opens behind
+  the other windows (#2747, `core/windows-launch-focus`)**: a person works at
   the machine while a tier runs. Every windowed Godot a check starts runs in a fresh `user://` of its own
   (`guard_test_userdata <dir>`, or `twoclient.sh`'s `tc_userdata`) holding `test_window.cfg`, which
   `project.godot`'s `application/config/project_settings_override` reads before the window exists:

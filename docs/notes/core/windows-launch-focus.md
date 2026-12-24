@@ -13,9 +13,14 @@
 - **Never `--always-on-top`**: the window then sits above everything until it quits. Only
   `tools/style-shots.sh` uses it, and only on macOS (`macos-launch-steals-focus`): there, Godot
   stops drawing a covered window. On Windows a covered window keeps drawing.
-- **Never `display/window/size/no_focus`** (project setting or `override.cfg`) as a way out: on
-  Windows Godot gives a no-focus window `WS_EX_TOPMOST` too
-  (`display_server_windows.cpp`, `_get_window_style`), so it stays on top.
+- **`display/window/size/no_focus` alone opens in front** (#2747): the window never takes the focus, but
+  Windows then no longer keeps it behind the active one (`SW_SHOWNA`, no foreground check): it opened right
+  above the window in use. Not topmost once shown (measured on 4.7.2, though `_get_window_style` asks for
+  `WS_EX_TOPMOST`). So `Core/BackgroundWindow.SendBehind`, first thing in `Main._EnterTree`, sends every
+  `no_focus` window to the bottom of the stack: all the test launchers set it (`test_window.cfg`).
+  It is in front for about 0.15 s, until the game's code runs. It then stays behind: a resize, a move, a title,
+  a style flag or fullscreen from Godot does not raise it, and it draws at full speed while covered.
+  An off-screen start is no way out: Godot clamps the first position to the screen.
 - **Editor play takes focus**: stopping a game embedded in the editor's Game tab calls
   `SetForegroundWindow` on the editor (`remove_embedded_process`). That is the user's own editor,
   which has foreground rights. So `project_run` / stop through the godot-ai MCP brings the editor
