@@ -199,7 +199,8 @@ public partial class ConcertStageProbe : Node
                     var chest = figure.GlobalTransform * new Vector3(0f, 1.25f, 0f);
                     float miss = (chest - key.GlobalPosition).Cross(-key.GlobalBasis.Z.Normalized()).Length();
                     worstBeam = MathF.Max(worstBeam, miss);
-                    if (miss > KeyMiss) offBeam++;
+                    if (miss > KeyMiss && offBeam++ < 10)
+                        Log($"  key off by {F(miss)} m at song {F((float)SongT(), 2)} s (beat {F(_rig.Desk.Beat, 2)}, {_rig.Desk.Section}), {F((float)GetProcessDeltaTime() * 1000f, 0)} ms frame, lead at {figure.Position}, lamp at {key.GlobalPosition}, energy {F(key.LightEnergy)}");
                 }
             }
             var shot = cams.OnAirShot;
