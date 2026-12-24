@@ -252,6 +252,10 @@ else if (ArgValue("--design-dump") is { } dumpPath)
 {
     return UnitSport.Tools.RoadGen.Design.DesignCommands.Dump(dumpPath, Console.WriteLine);
 }
+else if (ArgValue("--design-progress") is { } progressFile)
+{
+    return UnitSport.Tools.RoadGen.Design.DesignCommands.Progress(progressFile, Console.WriteLine);
+}
 else if (ArgValue("--design") is { } designFile)
 {
     return UnitSport.Tools.RoadGen.Design.DesignCommands.Build(designFile,

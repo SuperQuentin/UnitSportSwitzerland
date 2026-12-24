@@ -320,6 +320,7 @@ public static partial class TileRewriter
         foreach (var block in blocks)
         {
             loop.BeginBlock(blockIndex);
+            BuildProgress.Block(blockIndex, blocks.Count);
             blockIndex++;
             foreach (var tile in session.Block(block, loop.Wanted))
             {
@@ -657,6 +658,7 @@ public static partial class TileRewriter
                 var paintStation = new Dictionary<int, (double Station, bool Start, bool End)>();   // a street's paint laid again past a transition (#818)
                 var capOf = new Dictionary<int, (TileId Home, RoadJunction Cap)>();   // ... and its junction's cap replaced by the core
                 // what a sidewalk stops at (#119): every ground-level line of the block and its halo
+                BuildProgress.Enter(BuildProgress.Stage.Streets);
                 var obstacles = new StreetPlanner.Obstacles();
                 for (int k = 0; k < plans.Count; k++)
                 {
@@ -965,6 +967,7 @@ public static partial class TileRewriter
                     }
                     return default;
                 }
+                BuildProgress.Enter(BuildProgress.Stage.Plan);
                 var layouts = options.NewJunctions
                     ? PlanAndMerge(priority, result, layoutSegmentOf, layoutOutput, block, wanted, nearJunctions, rings, grids, buildings, StreetSideOf, overlay, restrictions, crossingNodes, netStats.Merge, StreetSideAlong)
                     : null;
@@ -1059,6 +1062,7 @@ public static partial class TileRewriter
                 CollectStreetLines(result.Network, segmentOf, finalPieces, overlay, inputs.Streets, streetLines);   // #2242
 
                 // the junction planner's junctions written (#818 phase 3): cores, trims, transitions and their paint
+                BuildProgress.Enter(BuildProgress.Stage.Junctions);
                 if (layouts is not null && writtenNodes.Count > 0)
                     WriteLayouts(layouts, writtenNodes, result, layoutSegmentOf, finalPieces, layoutOutput, capOf, caps, writtenCaps, paint, layoutStation,
                         transitionsOf, islands, signs, signalRecords, approachRecords, cantons, netStats.Signals, netStats.LayoutWrite, coreCorners, pathEnds, bikeBridges, pathsOf, t => block.Contains(t) && wanted.Contains(t), buildings,
@@ -1205,6 +1209,7 @@ public static partial class TileRewriter
             if (grids is not null)
             {
                 var owners = new List<int>();
+                BuildProgress.Enter(BuildProgress.Stage.Corners);
                 walls = EmbankmentPlanner.Plan(BlockFrame.Lines, allSegments, (e, n) => SampleGround(grids, e, n), embankments, owners);
                 walls.AddRange(RailingPlanner.Plan(BlockFrame.Lines, allSegments, walls, owners, (e, n) => SampleGround(grids, e, n), railings, rampAreas, rampWidening, allTransitions));
             }
@@ -1258,6 +1263,7 @@ public static partial class TileRewriter
                     MotorwaySigns = motorwaySigns.GetValueOrDefault(key) ?? [],   // #2196
                 };
             }
+            BuildProgress.Enter(BuildProgress.Stage.Tiles);
             var finished = TileCut.Cut(sources, frame, Writes, netStats.Cut);
             foreach (var t in finished.Values) KerbBaysLast(t);   // #2258: the lots' bays first, so their slot ordinals never move
             foreach (var t in finished.Values) ResolveSwitchLegs(t);   // #2063 phase 4: each leg's segment in its tile
