@@ -1232,7 +1232,7 @@ public static class BuildingFootprint
     internal static bool SideDoors = true;
 
     /// <summary>
-    /// #2715's four rules, all on in the game; <c>--shopfrontsurvey --reasons</c> turns them off to count what each one gives.
+    /// #2715's rules, all on in the game; <c>--shopfrontsurvey --reasons</c> turns them off to count what each one gives.
     /// <see cref="WholeRuns"/>: a unit's street wall is looked for on the facades' whole runs (<see cref="FacadeRuns.Of"/>).
     /// <see cref="GlassSlides"/>: a unit's door slides to where its front has glass, not to the first place it can stand.
     /// <see cref="SideFronts"/>: a unit's door on its other street wall has glass round it. <see cref="VenueShares"/>: a dining
@@ -1240,7 +1240,13 @@ public static class BuildingFootprint
     /// </summary>
     internal static bool WholeRuns = !PlainUnits, GlassSlides = !PlainUnits, SideFronts = !PlainUnits, VenueShares = !PlainUnits;
 
-    /// <summary><c>--plain-units</c>: the four off, the before half of a before/after shot from one build (as <c>--no-streetshops</c>).</summary>
+    /// <summary>Also #2715's: a front only where the plan opens a doorway behind it, and offices under a city's tall blocks (<see cref="StreetShops.IsOffice"/>).</summary>
+    internal static bool DoorwayCheck = !PlainUnits, OfficeUnits = !PlainUnits;
+
+    /// <summary><see cref="PlainWhy"/>'s mark on a shop's second front, for the counts.</summary>
+    internal const string SecondFront = "a shop's second front";
+
+    /// <summary><c>--plain-units</c>: all of them off, the before half of a before/after shot from one build (as <c>--no-streetshops</c>).</summary>
     private static bool PlainUnits =>
 #if GODOT
         Core.CmdArgs.Has("--plain-units");
@@ -1416,19 +1422,22 @@ public static class BuildingFootprint
             // a through unit's back door (#2573): its index in extra, and the index of the unit's first door it shows the shop of
             var twins = new List<(int Back, int Front)>();
             // a unit's front door and its street runs, for its side doors (#2573)
-            var sideWork = new List<(int Front, List<(Cand C, float S, float Lo, float Hi, float Rank)> Options)>();
-            var backWork = new List<(int Front, List<(Cand C, float S, float Lo, float Hi, float Rank)> Options)>();
+            var sideWork = new List<(int Front, List<(Cand C, float S, float Lo, float Hi, float Rank, int Side)> Options)>();
+            var backWork = new List<(int Front, List<(Cand C, float S, float Lo, float Hi, float Rank, int Side)> Options)>();
             Interlocked.Add(ref StreetUnitsTicks, System.Diagnostics.Stopwatch.GetTimestamp() - t0);
             foreach (var u in units)
             {
                 // its street wall: a side with no roof outside it and a wall run along it, the main door's way first, then the longest
-                var options = new List<(Cand C, float S, float Lo, float Hi, float Rank)>();
+                var options = new List<(Cand C, float S, float Lo, float Hi, float Rank, int Side)>();
                 bool sawShort = false, sawRoof = false, sawNoStreet = false;   // --reasons (#2715)
                 foreach (var (fx, fz) in new[] { (0f, -1f), (1f, 0f), (0f, 1f), (-1f, 0f) })
                 {
                     bool alongX = fz != 0;
                     float mx = fx == 0 ? (u.X0 + u.X1) / 2 : fx > 0 ? u.X1 : u.X0;
                     float mz = fz == 0 ? (u.Z0 + u.Z1) / 2 : fz > 0 ? u.Z1 : u.Z0;
+                    // which side it is, -1 for one inside the plan: a doorway is cut only in a wall on the plan's edge (#2715)
+                    int edge = fz < 0 ? (u.Z0 <= -fp.Depth / 2 + 0.05f ? 0 : -1) : fx > 0 ? (u.X1 >= fp.Width / 2 - 0.05f ? 1 : -1)
+                        : fz > 0 ? (u.Z1 >= fp.Depth / 2 - 0.05f ? 2 : -1) : u.X0 <= -fp.Width / 2 + 0.05f ? 3 : -1;
                     var p = fp.Center + fp.AxisU * mx + fp.AxisV * mz;
                     var dir = fp.AxisU * fx + fp.AxisV * fz;
                     var half = (alongX ? fp.AxisU : fp.AxisV) * ((alongX ? u.X1 - u.X0 : u.Z1 - u.Z0) / 2);
@@ -1467,11 +1476,11 @@ public static class BuildingFootprint
                         if ((recess > UnitRecess || c.Normal.Dot(dir) < 0.95f || recess < -UnitAhead)
                             && streetAhead(c.Normal * c.Offset + t * ((lo + hi) / 2), c.Normal) > StreetShops.FacingM)
                         { sawNoStreet = true; if (StreetShops.Why != null) tally[0]++; continue; }
-                        options.Add((c, t.Dot(p), lo, hi, dir.Dot(mainOut) * 100f + (hi - lo) - Math.Max(0f, recess)));
+                        options.Add((c, t.Dot(p), lo, hi, dir.Dot(mainOut) * 100f + (hi - lo) - Math.Max(0f, recess), edge));
                     }
                 }
                 bool done = false;
-                foreach (var (c, s, lo, hi, _) in options.OrderByDescending(o => o.Rank))
+                foreach (var (c, s, lo, hi, _, _) in options.OrderByDescending(o => GlassSlides && o.Side >= 0).ThenByDescending(o => o.Rank))
                 {
                     float min = lo + UnitDoorWidth / 2 + 0.3f, max = hi - UnitDoorWidth / 2 - 0.3f;
                     float mid = Mathf.Clamp(s, min, max);
@@ -1586,7 +1595,7 @@ public static class BuildingFootprint
                 if (extra[first].Venue != 0) continue;
                 var o0 = new Vector2(extra[first].Outward.X, extra[first].Outward.Z);
                 bool twin = false;
-                foreach (var (c, s, lo, hi, _) in options.Where(o => o.C.Normal.Dot(o0) <= -0.9f).OrderByDescending(o => o.Hi - o.Lo))
+                foreach (var (c, s, lo, hi, _, _) in options.Where(o => o.C.Normal.Dot(o0) <= -0.9f).OrderByDescending(o => o.Hi - o.Lo))
                 {
                     var t = new Vector2(-c.Normal.Y, c.Normal.X);
                     if (streetAhead(c.Normal * c.Offset + t * ((lo + hi) / 2), c.Normal) > StreetShops.FacingM) continue;
@@ -1607,7 +1616,8 @@ public static class BuildingFootprint
             foreach (var (fi, options) in sideWork)
             {
                 if (extra[fi].Venue != 0) continue;
-                foreach (var (c, s, lo, hi, _) in options.OrderByDescending(o => o.Hi - o.Lo))
+                int glazedSides = 0;   // the unit's sides with a second window (#2715): one a side, however the facade bends
+                foreach (var (c, s, lo, hi, _, side) in options.OrderByDescending(o => o.Hi - o.Lo))
                 {
                     var t = new Vector2(-c.Normal.Y, c.Normal.X);
                     if (hi - lo < UnitDoorWidth + 0.8f || streetAhead(c.Normal * c.Offset + t * ((lo + hi) / 2), c.Normal) > StreetShops.FacingM) continue;
@@ -1617,7 +1627,6 @@ public static class BuildingFootprint
                                    .Select(q => t.Dot(new Vector2(q.Position.X, q.Position.Z))).ToList();
                     int n = Math.Max(1, (int)MathF.Ceiling((hi - lo) / SideDoorEvery));
                     float step = (hi - lo) / n;
-                    int k0 = -1;   // this wall's glazed side door
                     for (int k = 0; k < n; k++)
                     {
                         float want = lo + step * (k + 0.5f);
@@ -1629,19 +1638,38 @@ public static class BuildingFootprint
                         {
                             float at = mid + (j % 2 == 1 ? 1 : -1) * ((j + 1) / 2) * UnitSlideStep;
                             if (at < min - 1e-3f || at > max + 1e-3f) continue;
-                            // glass round the unit's first door on each wall (#2715), the shop's second window; the wall's others
+                            // glass round the unit's first door on each side (#2715), the shop's second window; the side's others
                             // stay plain: a real side street has one shop window and a back door, not a row of the same shop
-                            bool glass = SideFronts && k0 < 0;
+                            bool glass = SideFronts && side >= 0 && (glazedSides & 1 << side) == 0;
                             if (At(c, at, glass ? 2 * Math.Min(at - lo, hi - at) - 0.4f : 0f) is not { } d) continue;
                             d = glass ? ClearOfFronts(d) : d with { Span = 0f, FrontTop = 0f };
                             Add(d);
-                            if (d.Span > 0) { sides.Add((extra.Count - 1, fi)); k0 = k; }
-                            else if (PlainWhy != null) PlainWhy[PlainKey(fp.Key.ToString(), d)] = SideFronts && k0 < 0 ? $"side door: {plain ?? "too little wall for glass"}" : "side door, plain by rule";
+                            if (d.Span > 0)
+                            {
+                                sides.Add((extra.Count - 1, fi));
+                                glazedSides |= 1 << side;
+                                if (PlainWhy != null) PlainWhy[PlainKey(fp.Key.ToString(), d)] = SecondFront;
+                            }
+                            else if (PlainWhy != null) PlainWhy[PlainKey(fp.Key.ToString(), d)] = glass ? $"side door: {plain ?? "too little wall for glass"}" : "side door, plain by rule";
                             on.Add(at);
                             break;
                         }
                     }
                 }
+            }
+            // a front has a shop behind it (#2715): one whose door the plan gives no doorway into a sales floor loses its glass
+            if (DoorwayCheck && extra.Any(d => d.Span > 0 && d.Venue == 0))
+            {
+                long t1 = System.Diagnostics.Stopwatch.GetTimestamp();
+                var open = InteriorGenerator.UnitDoorways(fp with { Extra = fp.Extra.Concat(extra).ToList() }, b, flats, dining.Count > 0);
+                for (int i = 0; i < extra.Count; i++)
+                    if (extra[i].Span > 0 && extra[i].Venue == 0 && !open.Contains(extra[i].Slot))
+                    {
+                        extra[i] = extra[i] with { Span = 0f, FrontTop = 0f };
+                        if (PlainWhy != null) PlainWhy[PlainKey(fp.Key.ToString(), extra[i])] = "no doorway behind it";
+                    }
+                sides.RemoveAll(w => extra[w.Side].Span <= 0);
+                Interlocked.Add(ref StreetUnitsTicks, System.Diagnostics.Stopwatch.GetTimestamp() - t1);
             }
             // what each glazed unit no venue took sells (#2261): the mapped shops first, the place's mix for the rest
             var free = Enumerable.Range(0, extra.Count).Where(i => extra[i].Venue == 0 && extra[i].Span > 0 && !twins.Any(w => w.Back == i)
@@ -1649,7 +1677,7 @@ public static class BuildingFootprint
             if (free.Count > 0)
             {
                 var kinds = StreetShops.Assign(tile, index, free.Select(i => new Vector2(extra[i].Position.X, extra[i].Position.Z)).ToList(),
-                    free.Select(i => $"{fp.Key}|{extra[i].Slot}").ToList());
+                    free.Select(i => $"{fp.Key}|{extra[i].Slot}").ToList(), OfficeUnits ? storeys : 0);
                 for (int k = 0; k < free.Count; k++) extra[free[k]] = extra[free[k]] with { Front = kinds[k] };
             }
             // a unit's side fronts show its one shop: its front door's, or where that has no glass its first side front's (#2715)

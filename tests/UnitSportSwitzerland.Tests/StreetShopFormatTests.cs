@@ -57,6 +57,7 @@ public class StreetShopFormatTests
         Assert.Equal(11, (int)ShopFrontKind.Post);
         Assert.Equal(25, (int)ShopFrontKind.Vacant);
         Assert.Equal(29, (int)ShopFrontKind.VillageShop);
+        Assert.Equal(30, (int)ShopFrontKind.Office);
     }
 }
 
@@ -96,6 +97,18 @@ public class StreetShopsRulesTests
         Assert.Equal(StreetLanguage.French, SpeechRule.Regions(-4_000_000, 4_000_000));
         Assert.Equal(StreetLanguage.English, RulesProfile.Ontario.Speech.At(-4_000_000, 4_000_000));
         foreach (var p in RulesProfile.All) Assert.NotNull(p.Speech);
+    }
+
+    /// <summary>#2715: about a third of the unmapped units under a city's tall blocks are offices; low houses, old towns and villages have none.</summary>
+    [Fact]
+    public void OfficesAreUnderACitysTallBlocksOnly()
+    {
+        int Of(SettlementClass place, int storeys) =>
+            Enumerable.Range(0, 2000).Count(i => UnitSport.Interiors.StreetShops.IsOffice(place, storeys, $"key{i}"));
+        Assert.InRange(Of(SettlementClass.CityCentre, 7) / 2000f, 0.30f, 0.40f);
+        Assert.Equal(0, Of(SettlementClass.CityCentre, 4));
+        Assert.Equal(0, Of(SettlementClass.CityCentre, 0));
+        foreach (var place in new[] { SettlementClass.OldTown, SettlementClass.Village, SettlementClass.MountainVillage }) Assert.Equal(0, Of(place, 7));
     }
 
     [Fact]

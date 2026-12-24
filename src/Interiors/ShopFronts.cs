@@ -248,12 +248,12 @@ public static class ShopDress
     public const float OldTownSignShare = 0.65f, CentreSignShare = 0.35f, CentreBoxShare = 0.7f;
 
     /// <summary>
-    /// A shop front's projecting sign (#2278): old towns and city centres only, not a vacant unit, nor a pharmacy (its cross is its
+    /// A shop front's projecting sign (#2278): old towns and city centres only, not a vacant unit or an office, nor a pharmacy (its cross is its
     /// sign), and only under its building's top.
     /// </summary>
     public static Projecting SignOf(DoorSpot d, string seed)
     {
-        if (!Terrain.Village.VillageBuilder.Overhead || d.Front is ShopFrontKind.None or ShopFrontKind.Vacant or ShopFrontKind.Pharmacy || d.Level > 0)
+        if (!Terrain.Village.VillageBuilder.Overhead || d.Front is ShopFrontKind.None or ShopFrontKind.Vacant or ShopFrontKind.Office or ShopFrontKind.Pharmacy || d.Level > 0)
             return Projecting.None;
         if (d.BuildingTop > 0 && d.BuildingTop - d.Position.Y < d.FrontTop + VenueFront.FasciaH + SignOver + 0.6f) return Projecting.None;
         float u = (float)Fnv.Unit(seed + "|projecting");

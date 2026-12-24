@@ -58,6 +58,8 @@ public enum ShopFrontKind : byte
     Interior = 28,
     /// <summary>A village's grocery, the Dorfladen (a grocery in a village or a mountain village: never in the list).</summary>
     VillageShop = 29,
+    /// <summary>An office or a practice on a city block's ground floor (#2715; drawn, never in the list).</summary>
+    Office = 30,
 }
 
 /// <summary>

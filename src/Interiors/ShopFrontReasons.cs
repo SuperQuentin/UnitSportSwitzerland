@@ -19,20 +19,21 @@ internal static class ShopFrontReasons
     /// <summary>The city tiles #2715 counts: Servette, west of it, Eaux-Vives, the old town's edge, Carouge, Pâquis.</summary>
     private const string CityTiles = "2499_1118,2498_1118,2501_1117,2500_1117,2499_1115,2500_1118";
 
-    private static readonly (string Name, bool Runs, bool Slides, bool Sides, bool Venues)[] Passes =
+    private static readonly (string Name, bool Runs, bool Slides, bool Sides, bool Venues, bool Checked)[] Passes =
     [
-        ("before", false, false, false, false), ("whole runs", true, false, false, false), ("glass slides", false, true, false, false),
-        ("side fronts", false, false, true, false), ("venue shares", false, false, false, true), ("all", true, true, true, true),
+        ("before", false, false, false, false, false), ("whole runs", true, false, false, false, false), ("glass slides", false, true, false, false, false),
+        ("side fronts", false, false, true, false, false), ("venue shares", false, false, false, true, false), ("all unchecked", true, true, true, true, false),
+        ("all", true, true, true, true, true),
     ];
 
     private sealed class Tally
     {
-        public int Units, UnitDoors, Fronts, MainFronts, Mapped, Shown, Locked, WrongRoom, Opened;
+        public int Units, UnitDoors, Fronts, Second, Offices, Invented, MainFronts, Mapped, Shown, Locked, WrongRoom, Opened;
         public double FrontM, GlassM, Ms;
         public readonly Dictionary<string, int> Plain = new(), PlainNoStreet = new(), Unplaced = new(), Unshown = new();
         public void Add(Tally o)
         {
-            Units += o.Units; UnitDoors += o.UnitDoors; Fronts += o.Fronts; MainFronts += o.MainFronts;
+            Units += o.Units; UnitDoors += o.UnitDoors; Fronts += o.Fronts; Second += o.Second; Offices += o.Offices; Invented += o.Invented; MainFronts += o.MainFronts;
             Mapped += o.Mapped; Shown += o.Shown; Locked += o.Locked; WrongRoom += o.WrongRoom; Opened += o.Opened;
             FrontM += o.FrontM; GlassM += o.GlassM; Ms += o.Ms;
             foreach (var (a, b) in new[] { (Plain, o.Plain), (PlainNoStreet, o.PlainNoStreet), (Unplaced, o.Unplaced), (Unshown, o.Unshown) })
@@ -41,7 +42,7 @@ internal static class ShopFrontReasons
         public void Print(StringBuilder sb, string name)
         {
             static string By(Dictionary<string, int> d) => string.Join("; ", d.OrderByDescending(k => k.Value).ThenBy(k => k.Key).Select(k => $"{k.Key} {k.Value}"));
-            sb.AppendLine($"  {name}: unit doors {UnitDoors}, unit fronts {Fronts}, main-door fronts {MainFronts}; mapped shops {Mapped}, shown {Shown}; " +
+            sb.AppendLine($"  {name}: unit doors {UnitDoors}, unit fronts {Fronts} (second windows {Second}, offices {Offices}, shops the map does not name {Invented}), main-door fronts {MainFronts}; mapped shops {Mapped}, shown {Shown}; " +
                           $"glass {GlassM:F0} of {FrontM:F0} m of town street front ({(FrontM > 0 ? 100 * GlassM / FrontM : 0):F1} %); doors {Ms:F0} ms");
             sb.AppendLine($"    plain on a street {Plain.Values.Sum()}: {By(Plain)}");
             sb.AppendLine($"    plain off the street {PlainNoStreet.Values.Sum()}: {By(PlainNoStreet)}");
@@ -76,6 +77,7 @@ internal static class ShopFrontReasons
         GD.Print($"[reasons] tiles read in {clock.Elapsed.TotalSeconds:F0} s");
         // the buildings the rules can touch: units, a venue or a mapped shop. Found once, on the rules before
         (BuildingFootprint.WholeRuns, BuildingFootprint.GlassSlides, BuildingFootprint.SideFronts, BuildingFootprint.VenueShares) = (false, false, false, false);
+        BuildingFootprint.DoorwayCheck = BuildingFootprint.OfficeUnits = false;
         BuildingFootprint.UnplacedWhy = new();
         BuildingFootprint.StreetFronts = new();
         var touched = tiles.Select(at => (List<int>)[]).ToArray();
@@ -95,9 +97,10 @@ internal static class ShopFrontReasons
         GD.Print($"[reasons] {touched.Sum(t => t.Count)} of {tiles.Sum(t => t.Tile.Buildings.Count)} buildings to count, {clock.Elapsed.TotalSeconds:F0} s");
         foreach (var pass in Passes)
         {
-            if (withRooms && pass.Name is not ("before" or "all")) continue;
+            if (withRooms && pass.Name is not ("before" or "all unchecked" or "all")) continue;
             (BuildingFootprint.WholeRuns, BuildingFootprint.GlassSlides, BuildingFootprint.SideFronts, BuildingFootprint.VenueShares) =
                 (pass.Runs, pass.Slides, pass.Sides, pass.Venues);
+            (BuildingFootprint.DoorwayCheck, BuildingFootprint.OfficeUnits) = (pass.Checked, pass.Checked);
             BuildingFootprint.PlainWhy = new();
             BuildingFootprint.UnplacedWhy = new();
             var tallies = new Tally[tiles.Length];
@@ -113,6 +116,7 @@ internal static class ShopFrontReasons
             GD.Print($"[reasons] {pass.Name}: {clock.Elapsed.TotalSeconds:F0} s");
         }
         (BuildingFootprint.WholeRuns, BuildingFootprint.GlassSlides, BuildingFootprint.SideFronts, BuildingFootprint.VenueShares) = (true, true, true, true);
+        BuildingFootprint.DoorwayCheck = BuildingFootprint.OfficeUnits = true;
         BuildingFootprint.PlainWhy = BuildingFootprint.UnplacedWhy = null;
         sb.Insert(0, $"{tiles.Length} tiles\n");
         for (int i = 0; i < tiles.Length; i++) sb.AppendLine($"{ids[i].E}_{ids[i].N}:").Append(perTile[i]);
@@ -146,7 +150,13 @@ internal static class ShopFrontReasons
         foreach (var d in doors)
         {
             if (d.Width <= 0) continue;
-            if (ShopDress.Has(d)) { if (d.Unit) t.Fronts++; else t.MainFronts++; }
+            if (ShopDress.Has(d)) 
+            {
+                if (d.Unit) t.Fronts++; else t.MainFronts++;
+                if (d.Unit && BuildingFootprint.PlainWhy!.GetValueOrDefault(BuildingFootprint.PlainKey($"{stem}_{d.Index}", d)) == BuildingFootprint.SecondFront) t.Second++;
+                else if (d.Front == ShopFrontKind.Office) t.Offices++;
+                else if (d.Front != ShopFrontKind.Vacant) t.Invented++;
+            }
             if (!d.Unit) continue;
             t.UnitDoors++;
             if (d.Span > 0 || d.Venue > 0) continue;
@@ -186,6 +196,7 @@ internal static class ShopFrontReasons
         }
         t.GlassM = doors.Where(d => VenueFront.Has(d) && street(d.Position, d.Outward) <= StreetShops.FacingM
             && StreetShops.PlaceAt(tile, d.Position.X, d.Position.Z) is SettlementClass.OldTown or SettlementClass.CityCentre).Sum(d => d.Span);
+        t.Invented -= t.Shown;
         if (!rooms) return t;
         Parallel.ForEach(doors.Where(d => d.Unit && ShopDress.Has(d)).GroupBy(d => d.Index), g =>
         {

@@ -300,12 +300,28 @@ public static class StreetShops
         return mix[^1].Kind;
     }
 
+    /// <summary>The unmapped units of a city block of <see cref="OfficeStoreys"/> or more that are offices or practices (#2715).</summary>
+    public const float OfficeShare = 0.35f;
+
+    /// <summary>The storeys from which a block has offices below: Geneva's 19th century blocks, not Carouge's houses of three and four.</summary>
+    public const int OfficeStoreys = 5;
+
+    /// <summary>
+    /// Whether an unmapped unit is an office (#2715): a city's real ground floors mix shops, entrances and offices, and the map names
+    /// a shop or a venue in about half of them. The share keeps the shops nobody mapped about as many as before the units' plain doors
+    /// got their fronts. An old town's units stay shops.
+    /// </summary>
+    public static bool IsOffice(SettlementClass place, int storeys, string seed) =>
+        place is SettlementClass.CityCentre or SettlementClass.CityResidential
+        && storeys >= OfficeStoreys && Fnv.Unit(seed + "|office") < OfficeShare;
+
     /// <summary>
     /// What each of a building's shop doors shows, in the order given: the mapped shops first, each to the free door nearest
     /// its point, then a draw from the place's mix for the rest. A village's units never repeat a kind the building already
-    /// shows when another is left to draw (one bakery, one post).
+    /// shows when another is left to draw (one bakery, one post). Under a city block of <paramref name="storeys"/> some of the
+    /// rest are offices (<see cref="IsOffice"/>; 0: none).
     /// </summary>
-    public static ShopFrontKind[] Assign(BuildingTile tile, int index, IReadOnlyList<Vector2> doors, IReadOnlyList<string> seeds)
+    public static ShopFrontKind[] Assign(BuildingTile tile, int index, IReadOnlyList<Vector2> doors, IReadOnlyList<string> seeds, int storeys = 0)
     {
         var kinds = new ShopFrontKind[doors.Count];
         if (Off) return kinds;
@@ -324,6 +340,7 @@ public static class StreetShops
         {
             if (kinds[i] != ShopFrontKind.None) continue;
             var place = PlaceAt(tile, doors[i].X, doors[i].Y);
+            if (IsOffice(place, storeys, seeds[i])) { kinds[i] = ShopFrontKind.Office; continue; }
             var k = Draw(place, seeds[i]);
             for (int tries = 1; tries < 4 && k != ShopFrontKind.Vacant && kinds.Contains(k); tries++) k = Draw(place, seeds[i] + "|" + tries);
             kinds[i] = k;
@@ -375,6 +392,7 @@ public static class StreetShops
             ShopFrontKind.Vacant => ["Zu vermieten", "À louer", "Affittasi", "For Lease"],
             ShopFrontKind.SportRental => ["Sport Verleih", "Location Sport", "Noleggio Sport", "Sport Rentals"],
             ShopFrontKind.Beauty => ["Kosmetik", "Beauté", "Estetica", "Beauty"],
+            ShopFrontKind.Office => ["Büro", "Bureaux", "Uffici", "Offices"],
             ShopFrontKind.Interior => ["Wohnen", "Déco", "Arredamento", "Home Decor"],
             _ => ["", "", "", ""],
         };
@@ -426,6 +444,7 @@ public static class StreetShops
         ShopFrontKind.Toys => (new(0.96f, 0.80f, 0.20f), new(0.70f, 0.10f, 0.12f)),
         ShopFrontKind.Vacant => (new(0.84f, 0.82f, 0.78f), new(0.70f, 0.10f, 0.10f)),
         ShopFrontKind.Beauty => (new(0.86f, 0.70f, 0.74f), new(0.30f, 0.10f, 0.18f)),
+        ShopFrontKind.Office => (new(0.46f, 0.49f, 0.52f), new(0.96f, 0.97f, 0.98f)),
         ShopFrontKind.Interior => (new(0.40f, 0.38f, 0.34f), new(0.96f, 0.94f, 0.90f)),
         _ => (new(0.20f, 0.20f, 0.22f), new(0.96f, 0.96f, 0.96f)),
     };

@@ -312,7 +312,26 @@ public static partial class InteriorGenerator
     /// as far as the flats, as <see cref="PlansGarageRamp"/> runs it, so the units and their doors agree: a unit's door
     /// (<see cref="DoorSpot.Unit"/>) changes nothing in the plan but the doorway it opens. Empty when the block plans no shops.
     /// </summary>
-    internal static List<RectPlan> StreetUnits(Footprint fp, Building b, BuildingType flats, bool dining)
+    internal static List<RectPlan> StreetUnits(Footprint fp, Building b, BuildingType flats, bool dining) =>
+        ShopFloor(fp, b, flats, dining) is { } l
+            ? l.GroundFloor.Rooms.Where(r => r.Type == RoomType.Shop).Select(r => new RectPlan(r.X0, r.Z0, r.X1, r.Z1)).ToList() : [];
+
+    /// <summary>
+    /// The slots of a block's unit doors (#2715) that open into a sales floor in <see cref="StreetUnits"/>' plan, the doors now in
+    /// <paramref name="fp"/>: a front goes only round a door with a shop behind it.
+    /// </summary>
+    internal static HashSet<int> UnitDoorways(Footprint fp, Building b, BuildingType flats, bool dining)
+    {
+        var open = new HashSet<int>();
+        if (ShopFloor(fp, b, flats, dining) is not { } l) return open;
+        foreach (var d in fp.Extra)
+            if (d.Unit && l.EntranceOf(new DoorKey(fp.Key, d.Slot).ToString()) is { } e
+                && EntryRoom(l.GroundFloor.Rooms, e) is int room && l.GroundFloor.Rooms[room].Type == RoomType.Shop) open.Add(d.Slot);
+        return open;
+    }
+
+    /// <summary>A block of flats planned as far as its ground floor's shops (#1292); null when the planner has no block for it.</summary>
+    private static InteriorLayout? ShopFloor(Footprint fp, Building b, BuildingType flats, bool dining)
     {
         var (h, n) = Storeys(b);
         var layout = new InteriorLayout
@@ -327,10 +346,9 @@ public static partial class InteriorGenerator
         GroundOnly = true;
         try
         {
-            if (!TryApartments(layout, fp, b, b.Kind, n, flats, rng)) return [];
+            return TryApartments(layout, fp, b, b.Kind, n, flats, rng) ? layout : null;
         }
         finally { DiningShops = GroundOnly = false; }
-        return layout.GroundFloor.Rooms.Where(r => r.Type == RoomType.Shop).Select(r => new RectPlan(r.X0, r.Z0, r.X1, r.Z1)).ToList();
     }
 
     // ---- several ways in (#498) -------------------------------------------------------------
