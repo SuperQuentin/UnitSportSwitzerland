@@ -13,7 +13,8 @@
 # sheet of every view, with Python and Pillow). Env:
 #   CHUNKS   the real terrain (D:/UnitSportSwitzerland/terrain_chunks)
 #   GODOT    the Godot executable (as tools/test.sh)
-#   SETTLE   least settle per view, s (15; each view also waits for its tiles, src/Core/ShotRunner.cs)
+#   SETTLE   least settle per view, s (8; each view also waits for its tiles, src/Core/ShotRunner.cs). 15, 8 and 4
+#            gave the same 40 pictures with no walkers and no traffic: 4 is enough for an empty street (#2716)
 #   SIZE     the window (1600x900)
 #   PLAYER   the player's settings on top of the test profile (--walkers 120 --traffic 35 --detail high ...)
 #   FRAME    the world: earth (the default, the game's own: the region's cube leaves) or flat (the LV95 tiles, for a rollback
@@ -22,7 +23,7 @@
 #            earth checks; LEAVES=auto: the game's own search, next to CHUNKS)
 #   PER_SPOT 1: one launch per spot (<spot>.log), to compare with a launch that travels
 #   ARGS     more game arguments
-# Heavy: about 2 min to start, then about a minute a spot, 17 spots. Runs in turns of the machine-wide guard (tools/lib/guard.sh), 6 spots a
+# Heavy: 9 min for the 17 spots on an idle machine (Dec 24 2026; 12.5 min at SETTLE=15). Runs in turns of the machine-wide guard (tools/lib/guard.sh), 6 spots a
 # turn, each launch waiting for GUARD_NEED_MB (5000 by default here) free; a launch the guard turned away (75) is taken
 # again in a new turn. A launch that ended early keeps the spots it finished: the one it stopped at gets one more go if the
 # guard killed it at the RAM floor (137), the ones behind it go to the next turn. A fresh, quiet user:// in <out_dir>/userdata.
@@ -32,7 +33,7 @@ cd "$(dirname "$0")/.."
 out=${1:?usage: tools/streetlook.sh <out_dir> [spot ...]}
 shift
 CHUNKS=${CHUNKS:-D:/UnitSportSwitzerland/terrain_chunks}
-SETTLE=${SETTLE:-15}
+SETTLE=${SETTLE:-8}
 # what a player has by default, not the guard's test profile (GameSettings.TestProfile: no walkers, low detail,
 # half render scale): the audit judges what a player sees
 PLAYER=${PLAYER:---walkers 120 --traffic 35 --detail high --render-scale 1 --aa fxaa}

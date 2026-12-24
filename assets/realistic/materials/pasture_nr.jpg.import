@@ -3,15 +3,17 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cpfp1ck8wkttg"
-path="res://.godot/imported/pasture_nr.jpg-569b45d60df1b14b95edba86b8ee5bd8.ctex"
+path.bptc="res://.godot/imported/pasture_nr.jpg-569b45d60df1b14b95edba86b8ee5bd8.bptc.ctex"
+path.astc="res://.godot/imported/pasture_nr.jpg-569b45d60df1b14b95edba86b8ee5bd8.astc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/realistic/materials/pasture_nr.jpg"
-dest_files=["res://.godot/imported/pasture_nr.jpg-569b45d60df1b14b95edba86b8ee5bd8.ctex"]
+dest_files=["res://.godot/imported/pasture_nr.jpg-569b45d60df1b14b95edba86b8ee5bd8.bptc.ctex", "res://.godot/imported/pasture_nr.jpg-569b45d60df1b14b95edba86b8ee5bd8.astc.ctex"]
 
 [params]
 

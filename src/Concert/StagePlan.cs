@@ -54,6 +54,26 @@ public sealed class StagePlan
     public readonly List<StageBox> Boxes = new();
     public readonly List<StageRamp> Ramps = new();
     public readonly DmxPatch Patch = new();
+    private SafeZone[]? _safe;
+
+    /// <summary>Where nobody of the show sets foot (#2597, <see cref="StageZones"/>): round everything of the patch that stands on the deck or the catwalk, stage frame.</summary>
+    public SafeZone[] SafeZones
+    {
+        get
+        {
+            if (_safe != null) return _safe;
+            var zones = new List<SafeZone>();
+            foreach (var f in Patch.Fixtures)
+            {
+                var d = new Vector2(f.Position.X, f.Position.Z) - _origin;
+                var home = new Vector2(f.Home.X, f.Home.Z);
+                if (StageZones.Of(f.Id, f.Type.Kind, d.Dot(_right), f.Position.Y - Event.DeckHeight, d.Dot(_forward),
+                        home.Dot(_right), f.Home.Y, home.Dot(_forward)) is { } zone) zones.Add(zone);
+            }
+            return _safe = zones.ToArray();
+        }
+    }
+
     /// <summary>Where the PA hangs, stadium frame: where the music comes from.</summary>
     public readonly List<Vector3> PaHangs = new();
 
@@ -233,6 +253,7 @@ public sealed class StagePlan
             else Patch.Add(f.Type, f.Group, f.Position, f.Home, f.Up);
         }
         Imported = rig.Source;
+        _safe = null;
         ObjectFootprints = Mvr.MvrCollision.Footprints(Mvr.MvrCollision.Plan(rig));
     }
 
@@ -583,6 +604,8 @@ public sealed class StagePlan
             for (int i = 0; i < n; i++)
             {
                 float x = n == 1 ? 0 : -span / 2 + span * i / (n - 1);
+                // on the deck, a catwalk's mouth is left open for the singer (#2597)
+                if (catwalk > 0 && StageZones.RadiusOf(t.Kind) > 0f && StageZones.Near(y - h)) x = StageZones.Aside(x, span / 2);
                 Patch.Add(t, g, At(x, y, z), home, up);
             }
         }
@@ -610,6 +633,7 @@ public sealed class StagePlan
         for (int i = 0; i < e.Airbursts; i++)
         {
             float x = (i - (e.Airbursts - 1) / 2f) * 14f;
+            if (catwalk > 0) x = StageZones.Aside(x, (e.Airbursts - 1) * 7f);
             // home: the burst's point, as a direction and distance from the launcher
             var from = At(x, h, -0.5f);
             Patch.Add(FixtureType.Airburst, RigGroup.Airbursts, from, At(x * 1.5f, 24f, 20f + catwalk * 0.5f) - from, Vector3.Up);

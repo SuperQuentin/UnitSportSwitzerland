@@ -3,15 +3,17 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://b63cjlcyftb25"
-path="res://.godot/imported/timber_ah.webp-f6fd52147b4c3f03eb083334cd438656.ctex"
+path.bptc="res://.godot/imported/timber_ah.webp-f6fd52147b4c3f03eb083334cd438656.bptc.ctex"
+path.astc="res://.godot/imported/timber_ah.webp-f6fd52147b4c3f03eb083334cd438656.astc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/realistic/materials/timber_ah.webp"
-dest_files=["res://.godot/imported/timber_ah.webp-f6fd52147b4c3f03eb083334cd438656.ctex"]
+dest_files=["res://.godot/imported/timber_ah.webp-f6fd52147b4c3f03eb083334cd438656.bptc.ctex", "res://.godot/imported/timber_ah.webp-f6fd52147b4c3f03eb083334cd438656.astc.ctex"]
 
 [params]
 

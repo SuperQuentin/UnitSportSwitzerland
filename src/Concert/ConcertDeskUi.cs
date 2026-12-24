@@ -397,6 +397,18 @@ public partial class ConcertDeskUi : CanvasLayer
         }
         Btn(cues, "Follow song", "Let the song drive the sections again.", "/concert cue release", () => Run("/concert cue release"));
 
+        // the video mixer's effect on the screens' camera picture (#2597)
+        Section(col, "Screen effect");
+        var screens = Flow(col);
+        var pick = new OptionButton { Name = "screen_fx", FocusMode = Control.FocusModeEnum.All, CustomMinimumSize = new Vector2(240, 36), FitToLongestItem = false };
+        pick.AddItem("Auto (the music picks)");
+        pick.AddItem("Off (clean picture)");
+        for (int i = 1; i < ScreenFx.Count; i++) pick.AddItem(((ScreenEffect)i).ToString());
+        screens.AddChild(pick);
+        // the items' order is the pick's numbering: auto, off, then each effect
+        Btn(screens, "Show on screens", "Put the picked effect on the stadium screens' camera picture for everyone; Auto gives it back to the music.", "/concert cue fx <name|auto|off>",
+            () => Run($"/concert cue fx {(pick.Selected switch { 0 => "auto", 1 => "off", int i => ((ScreenEffect)(i - 1)).ToString().ToLowerInvariant() })}"));
+
         Section(col, "Tools");
         var tools = Flow(col);
         Btn(tools, "Beat debug", "A window with the beat, the kick and the sections, to check the show's timing.", "/concert debug", () => Run("/concert debug"));
@@ -737,7 +749,7 @@ public partial class ConcertDeskUi : CanvasLayer
             c.Operate.TooltipText = blocked ? $"Player {op} operates it" : "";
             c.Cut.Disabled = !has;
         }
-        string line = cams == null ? "" : $"On air: {air + 1} {CameraRig.Names[Math.Clamp(air, 0, CameraRig.Names.Length - 1)]} ({(cams.Manual ? "held" : "auto")})";
+        string line = cams == null ? "" : $"On air: {air + 1} {CameraRig.Names[Math.Clamp(air, 0, CameraRig.Names.Length - 1)]} ({(cams.Manual ? "held" : "auto")}) · {cams.OnAirTechnique}";
         if (_camStatus.Text != line) _camStatus.Text = line;
     }
 

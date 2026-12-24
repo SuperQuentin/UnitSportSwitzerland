@@ -3,15 +3,17 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dlu2c7imj6fx"
-path="res://.godot/imported/moss_nr.jpg-827fe37aec4c3515903be501d995ca32.ctex"
+path.bptc="res://.godot/imported/moss_nr.jpg-827fe37aec4c3515903be501d995ca32.bptc.ctex"
+path.astc="res://.godot/imported/moss_nr.jpg-827fe37aec4c3515903be501d995ca32.astc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/realistic/materials/moss_nr.jpg"
-dest_files=["res://.godot/imported/moss_nr.jpg-827fe37aec4c3515903be501d995ca32.ctex"]
+dest_files=["res://.godot/imported/moss_nr.jpg-827fe37aec4c3515903be501d995ca32.bptc.ctex", "res://.godot/imported/moss_nr.jpg-827fe37aec4c3515903be501d995ca32.astc.ctex"]
 
 [params]
 

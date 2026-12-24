@@ -3,15 +3,17 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://b1mfaivfe6idm"
-path="res://.godot/imported/asphalt_dark_nr.jpg-f6e3c87d223f9444fa468a4ccc6e51e7.ctex"
+path.bptc="res://.godot/imported/asphalt_dark_nr.jpg-f6e3c87d223f9444fa468a4ccc6e51e7.bptc.ctex"
+path.astc="res://.godot/imported/asphalt_dark_nr.jpg-f6e3c87d223f9444fa468a4ccc6e51e7.astc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/realistic/materials/asphalt_dark_nr.jpg"
-dest_files=["res://.godot/imported/asphalt_dark_nr.jpg-f6e3c87d223f9444fa468a4ccc6e51e7.ctex"]
+dest_files=["res://.godot/imported/asphalt_dark_nr.jpg-f6e3c87d223f9444fa468a4ccc6e51e7.bptc.ctex", "res://.godot/imported/asphalt_dark_nr.jpg-f6e3c87d223f9444fa468a4ccc6e51e7.astc.ctex"]
 
 [params]
 
