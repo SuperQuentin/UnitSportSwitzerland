@@ -13,6 +13,7 @@ under it, a curtain of hanging twigs (cell 1). Broadleaves: boughs grown toward 
 What the shader needs beside position and texture coordinates:
   normal  bent to the crown: outward from its bough and from the crown, and toward where the sky is open
   uv2.x   how much of the sky the spot sees past the rest of the crown (1 all of it), traced here
+  uv2.y   a number of its spray's own, 0..1: one spray is a little darker than the next
 """
 import json, math, os, struct, sys
 import numpy as np
@@ -25,11 +26,11 @@ def norm(v): return v / max(np.linalg.norm(v), 1e-9)
 
 
 class Part:
-    def __init__(self): self.p, self.n, self.t, self.i, self.o = [], [], [], [], []
-    def add(self, p, n, t, tris, owner=None):
+    def __init__(self): self.p, self.n, self.t, self.i, self.k, self.cards = [], [], [], [], [], 0
+    def add(self, p, n, t, tris):
         b = len(self.p); self.p += list(p); self.n += list(n); self.t += list(t)
         self.i += [[a + b, c + b, d + b] for a, c, d in tris]
-        self.o += list(owner if owner is not None else [np.zeros(3)] * len(p))
+        self.k += [self.cards] * len(p); self.cards += 1
 
 
 def tube(part, pts, radii, sides, vlen, u_turns=1.0):
@@ -78,21 +79,21 @@ def conifer(rng, spec):
             s = r / (rows - 1); ang = lift - sag * math.sin(min(s, .75) / .75 * math.pi / 2) + tip * max(0, s - .55)
             spine.append(spine[-1] + (out * math.cos(ang) + UP * math.sin(ang)) * L / (rows - 1))
         half = .25 * scale * spec["wide"] ; fold = spec["fold"]
-        P, N, T, F, O = [], [], [], [], []
+        P, N, T, F = [], [], [], []
         for r, c in enumerate(spine):
             s = r / (rows - 1); v = q * (1 - s)
             roll = across
             for k in (-1, 0, 1):
                 p = c + roll * half * k * math.cos(fold) - UP * half * abs(k) * math.sin(fold)
-                P.append(p); T.append((.25 + .25 * k, v)); O.append(c)
+                P.append(p); T.append((.25 + .25 * k, v))
                 N.append(norm(out * (.55 + .5 * s) + UP * .55 + roll * k * .55))
         for r in range(rows - 1):
             for k in (0, 1):
                 a = r * 3 + k; b = a + 3; F += [(a, a + 1, b), (a + 1, b + 1, b)]
-        leaf.add(P, N, T, F, O)
+        leaf.add(P, N, T, F)
         if rng.random() < spec["curtain"] and L > .018:
             # hangs (spruce, larch) or stands (arolla) along the bough; a slight sideways set so two never lie in one plane
-            P, N, T, F, O = [], [], [], [], []; rs = [0, rows // 2, rows - 1] if rows > 3 else [0, 1, 2]
+            P, N, T, F = [], [], [], []; rs = [0, rows // 2, rows - 1] if rows > 3 else [0, 1, 2]
             swing = norm(-UP + across * rng.uniform(-.45, .45) + out * .12); drop = .5 * scale * spec["drop"]
             if spec["cross"]: swing = norm(UP + across * rng.uniform(-.3, .3))
             for r in rs:
@@ -100,16 +101,16 @@ def conifer(rng, spec):
                 for k in (0, 1):
                     if spec["cross"]: p = spine[r] + swing * half * 1.0 * (2 * k - 1); u = .5 + .5 * k
                     else: p = spine[r] + swing * drop * (k - .06); u = .5 + .5 * k
-                    P.append(p); T.append((u, v)); O.append(spine[r])
+                    P.append(p); T.append((u, v))
                     N.append(norm(out * (.6 + .5 * s) + UP * (.25 if k else .5) + across * rng.uniform(-.3, .3)))
             for r in range(2): a = r * 2; F += [(a, a + 1, a + 2), (a + 1, a + 3, a + 2)]
-            leaf.add(P, N, T, F, O)
+            leaf.add(P, N, T, F)
     # the leader: two crossed cards at the very top
     for a in (rng.uniform(0, 3), rng.uniform(0, 3) + 1.6):
         s = np.array([math.sin(a), 0, math.cos(a)]); h = spec["leader"]; w = h * .20
         c0, c1 = axis(1 - h), UP * 1.0
         leaf.add([c0 - s * w, c0 + s * w, c1 - s * w * .15, c1 + s * w * .15], [norm(UP * .6 + s * k) for k in (-1, 1, -1, 1)],
-                 [(.10, .30), (.40, .30), (.10, 0), (.40, 0)], [(0, 1, 2), (1, 3, 2)], [c0] * 4)
+                 [(.10, .30), (.40, .30), (.10, 0), (.40, 0)], [(0, 1, 2), (1, 3, 2)])
     return bark, leaf, (y0 + .35 * (1 - y0)), .55
 
 
@@ -122,10 +123,16 @@ def cone(R, power, belly=0.0):
 def broadleaf(rng, spec):
     """space colonisation: the crown's outline is filled with points, the boughs grow toward the nearest until they reach them"""
     inside = spec["outline"]; step = spec.get("step", .030)
-    pts = []
+    reach = spec.get("half", .55); some = lambda: np.array([rng.uniform(-reach, reach), rng.uniform(spec.get("low", .05), 1), rng.uniform(-reach, reach)])
+    # the crown is made of the lobes its boughs carry, with air between them where the sky shows
+    lobes = []; tries = 0
+    while len(lobes) < spec["lobes"] and tries < 60000:
+        p = some(); r = inside(p); tries += 1
+        if .30 < r < .92 and all(np.linalg.norm(p - q) > spec["apart"] for q in lobes): lobes.append(p)
+    lobes = np.array(lobes); pts = []
     while len(pts) < spec["points"]:
-        p = np.array([rng.uniform(-.55, .55), rng.uniform(.05, 1), rng.uniform(-.55, .55)]); r = inside(p)
-        if r < 1 and rng.random() < .25 + .75 * r ** 2: pts.append(p)
+        p = some(); r = inside(p)
+        if r < 1.04 and np.linalg.norm(lobes - p, axis=1).min() < spec["apart"] * rng.uniform(.45, .80) and rng.random() < .25 + .75 * r ** 2: pts.append(p)
     pts = np.array(pts)
     nodes = [np.zeros(3)]; parent = [-1]; stems = spec.get("stems", 1)
     lean = np.array([rng.normal(0, .02), 0, rng.normal(0, .02)])
@@ -136,7 +143,7 @@ def broadleaf(rng, spec):
         for s in range(stems):
             a = 2 * math.pi * (s + rng.uniform(-.2, .2)) / stems; prev = 0
             for k in range(4):
-                parent.append(prev); nodes.append(nodes[prev] + norm(UP * 1.2 + np.array([math.sin(a), 0, math.cos(a)])) * step); prev = len(nodes) - 1
+                parent.append(prev); nodes.append(nodes[prev] + norm(UP * spec.get("steep", 1.2) + np.array([math.sin(a), 0, math.cos(a)])) * step); prev = len(nodes) - 1
     reach, kill = spec.get("sight", .30), spec.get("kill", .055)
     near = np.zeros(len(pts), int); dist = np.full(len(pts), 9.); seen = 0
     for it in range(120):
@@ -194,7 +201,7 @@ def broadleaf(rng, spec):
         lobe = norm(N[i] + d * s * .5 - centres[bough[i]])
         M = []
         for p in P: M.append(norm(norm(p - mid) * .75 + lobe * .55 + UP * .25 + face * .15))
-        leaf.add(P, M, [(u, v + .5), (u + .5, v + .5), (u, v), (u + .5, v)], [(0, 1, 2), (1, 3, 2)], [N[i]] * 4)
+        leaf.add(P, M, [(u, v + .5), (u + .5, v + .5), (u, v), (u + .5, v)], [(0, 1, 2), (1, 3, 2)])
     return bark, leaf, spec["middle"], 1.0
 
 
@@ -239,12 +246,14 @@ def sky(bark, leaf, cover):
 def write(name, bark, leaf, girth, cover, bend):
     top = max(max(p[1] for p in part.p) for part in (bark, leaf))   # the crown's top is the tree's height
     for part in (bark, leaf): part.p = [np.asarray(p) / top for p in part.p]
-    lo, lb, bo = sky(bark, leaf, cover); LN = np.array(leaf.n) + lb * bend
+    lo, lb, bo = sky(bark, leaf, cover)
+    shades = np.random.default_rng(7).random(max(leaf.cards, bark.cards))
+    LN = np.array(leaf.n) + lb * bend
     LN /= np.linalg.norm(LN, axis=1)[:, None]
     lo = np.clip(lo / np.percentile(lo, 97), 0, 1); prims = []
     for part, n, ao, label in ((bark, np.array(bark.n), np.clip(bo * 1.1, 0, 1), "bark"), (leaf, LN, lo, "leaves")):
         p = np.array(part.p, np.float32); p[:, 0] /= girth; p[:, 2] /= girth
-        prims.append((label, p, n.astype(np.float32), np.array(part.t, np.float32), np.stack([ao, np.zeros_like(ao)], 1).astype(np.float32),
+        prims.append((label, p, n.astype(np.float32), np.array(part.t, np.float32), np.stack([ao, shades[part.k]], 1).astype(np.float32),
                       np.array(part.i, np.uint32).reshape(-1)))
     allp = np.concatenate([q[1] for q in prims]); r = float(np.hypot(allp[:, 0], allp[:, 2]).max())
     open(f"{OUT}/{name}.glb", "wb").write(glb(name, prims))
@@ -296,32 +305,32 @@ def arolla(rng, v):
 
 def beech(rng, v):
     # a forest tree: a tall crown on a clear stem, leaves in level layers
-    return broadleaf(rng, dict(outline=egg((.215, .245)[v], (.24, .18)[v], 1.0, .55, .16, rng), points=(620, 660)[v], fork=(.32, .26)[v], rise=.35, trunk=.0145,
-        thin=.0026, bear=5, cards=(1350, 1450)[v], leaf=.074, middle=.58, up=.10, flat=1.1, droop=.10, kill=.050))
+    return broadleaf(rng, dict(outline=egg((.215, .245)[v], (.24, .18)[v], 1.0, .55, .16, rng), points=(760, 800)[v], fork=(.32, .26)[v], rise=.35, trunk=.0145,
+        thin=.0026, bear=5, cards=(2050, 2150)[v], leaf=.058, lobes=34, apart=.135, middle=.58, up=.10, flat=1.1, droop=.10, kill=.045))
 
 
 def maple(rng, v):
     # wide and lobed: sycamore, and the planes of the quays
-    return broadleaf(rng, dict(outline=egg((.330, .350)[v], (.20, .24)[v], 1.0, .50, .22, rng), points=(760, 780)[v], fork=(.24, .28)[v], rise=.18, trunk=.0200,
-        thin=.0028, bear=5, cards=(1750, 1800)[v], leaf=.090, middle=.56, up=.05, flat=.7, droop=.16, kill=.055))
+    return broadleaf(rng, dict(outline=egg((.330, .350)[v], (.20, .24)[v], 1.0, .50, .22, rng), points=(900, 920)[v], fork=(.24, .28)[v], rise=.18, trunk=.0200,
+        thin=.0028, bear=5, cards=(2350, 2400)[v], leaf=.072, lobes=34, apart=.170, middle=.56, up=.05, flat=.7, droop=.16, kill=.050))
 
 
 def lime(rng, v):
     # the avenue's round, dense, even crown on a clean stem
-    return broadleaf(rng, dict(outline=egg((.265, .285)[v], (.19, .21)[v], 1.0, .46, .07, rng), points=(700, 700)[v], fork=(.25, .25)[v], rise=.25, trunk=.0165,
-        thin=.0028, bear=5, cards=(1700, 1750)[v], leaf=.078, middle=.54, up=.05, flat=.6, droop=.14, kill=.052))
+    return broadleaf(rng, dict(outline=egg((.265, .285)[v], (.19, .21)[v], 1.0, .46, .07, rng), points=(860, 860)[v], fork=(.25, .25)[v], rise=.25, trunk=.0165,
+        thin=.0028, bear=5, cards=(2300, 2350)[v], leaf=.062, lobes=44, apart=.130, middle=.54, up=.05, flat=.6, droop=.14, kill=.046))
 
 
 def fruit(rng, v):
     # an orchard's standard tree: short stem, low, open and round
     return broadleaf(rng, dict(outline=egg((.300, .280)[v], (.22, .24)[v], 1.0, .52, .20, rng), points=(420, 440)[v], fork=(.24, .27)[v], rise=.05, trunk=.0260,
-        thin=.0045, bear=4, cards=(1050, 1100)[v], leaf=.110, middle=.56, up=0, flat=.5, droop=.12, kill=.075, step=.036))
+        thin=.0045, bear=4, cards=(1500, 1550)[v], leaf=.088, lobes=24, apart=.170, middle=.56, up=0, flat=.5, droop=.12, kill=.065, step=.036))
 
 
 def shrub(rng, v):
-    # many stems from the ground: alder scrub, hazel, a hedge's bush
-    return broadleaf(rng, dict(outline=egg((.30, .27)[v], .02, 1.0, .50, .20, rng), points=(300, 320)[v], fork=0, stems=(6, 5)[v], rise=.25, trunk=.022,
-        thin=.0060, bear=4, cards=(720, 740)[v], leaf=.15, middle=.42, up=.15, flat=.4, droop=.10, kill=.09, step=.05))
+    # wider than tall, many stems, leaves down to the grass: alder scrub, hazel, a hedge's bush
+    return broadleaf(rng, dict(outline=egg((.66, .58)[v], -.55, 1.0, .46, .22, rng), points=(520, 480)[v], fork=0, stems=(9, 8)[v], rise=.10, trunk=.022,
+        thin=.0060, bear=4, cards=(1250, 1200)[v], leaf=.135, lobes=30, apart=.24, half=.78, low=.02, middle=.22, up=.15, flat=.4, droop=.10, steep=.6, kill=.08, step=.05))
 
 
 def constants():

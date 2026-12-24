@@ -39,7 +39,7 @@ void fragment() {
 	}
 	vec3 v = vec3(dot(m, right), dot(m, up), dot(m, toward));
 	if (v.z < 0.05) { v = normalize(vec3(v.xy, 0.05)); }
-	ALBEDO = shapes ? undo(vec3(v.xy * 0.5 + 0.5, sky)) : pic.rgb * (leaves ? vec3(1.0) : SPECIES_BARK[species]);
+	ALBEDO = shapes ? undo(vec3(v.xy * 0.5 + 0.5, sky)) : pic.rgb * (leaves ? vec3(mix(0.74, 1.26, UV2.y)) : SPECIES_BARK[species]);
 }
 """
 

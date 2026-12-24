@@ -18,15 +18,18 @@ uniform sampler2D impostor_colour : source_color, filter_linear_mipmap, repeat_d
 uniform sampler2D impostor_shape : filter_linear_mipmap, repeat_disable;          // normal x, y in the picture; blue: sky
 
 uniform float leaf_through = 1.0;    // light through the leaves
+uniform float leaf_scatter = 0.13;   // the sun's light that wanders through a crown to its shaded side
+uniform float leaf_glow = 0.30;      // the share of it that gets past the leaves in front
 uniform float leaf_gain = 1.0;       // the leaves' own colour
 uniform float leaf_pale = 0.16;      // the pictures of single leaves are greener than a crown in a photo
 uniform float leaf_vary = 1.0;       // how much one tree differs from the next
-uniform float sky_floor = 0.45;      // what still reaches the innermost leaves
+uniform float sky_floor = 0.60;      // what still reaches the innermost leaves
 uniform float far_shade = 0.80;      // how much of the sun the impostors' inner leaves lose: a 3D tree's shadow map does it
 
 varying flat vec3 tree_tint;
 varying flat float tree_turn;
 varying float sky_seen;
+varying float spray_tone;     // one spray of leaves is not the next
 
 // One tree is not the next: brighter or darker, yellower or bluer, by its turn (stable wherever it is drawn).
 vec3 tree_varied(float code, int kind) {
@@ -67,7 +70,7 @@ float leaf_cut(vec3 p, float level) {
     float wide = max(length(dFdx(p)), length(dFdy(p)));
     float fine = exp2(floor(log2(1.0 / max(wide, 1e-6))));
     float h = hash3(floor(p * fine));
-    return mix(0.45, 0.12 + 0.66 * h, smoothstep(0.5, 2.5, level));
+    return mix(0.40, 0.10 + 0.72 * h, smoothstep(0.0, 1.8, level));
 }
 
 #ifdef TREE_BILLBOARD
@@ -101,9 +104,9 @@ void vertex() {
     float az = atan(eye.x, eye.z) / TAU * float(TREE_AZIMUTHS);
     float el = asin(clamp(eye.y / max(length(eye), 1e-4), -1.0, 1.0));
     // mostly one picture; two only while the eye crosses from one's share to the next's
-    bb_frame = vec4(mod(floor(az), float(TREE_AZIMUTHS)), mod(floor(az) + 1.0, float(TREE_AZIMUTHS)), smoothstep(0.42, 0.58, fract(az)),
-        el < TIER[1] ? 0.999 * smoothstep(0.35, 0.65, (el - TIER[0]) / (TIER[1] - TIER[0]))
-                     : 1.0 + 0.999 * smoothstep(0.35, 0.65, (el - TIER[1]) / (TIER[2] - TIER[1])));
+    bb_frame = vec4(mod(floor(az), float(TREE_AZIMUTHS)), mod(floor(az) + 1.0, float(TREE_AZIMUTHS)), smoothstep(0.45, 0.55, fract(az)),
+        el < TIER[1] ? 0.999 * smoothstep(0.45, 0.55, (el - TIER[0]) / (TIER[1] - TIER[0]))
+                     : 1.0 + 0.999 * smoothstep(0.45, 0.55, (el - TIER[1]) / (TIER[2] - TIER[1])));
     vec3 centre = origin + vec3(0.0, h * 0.5, 0.0);
     vec3 fwd = normalize(centre - CAMERA_POSITION_WORLD);
     vec3 right = cross(fwd, vec3(0.0, 1.0, 0.0));
@@ -120,6 +123,7 @@ void vertex() {
     NORMAL = -fwd;
     world_pos = wp;
     sky_seen = 1.0;
+    spray_tone = 1.0;
 #else
     lod_keep = 1.0;
     // the unit mesh scaled by the instance: its normals are already those of the real proportions,
@@ -140,6 +144,7 @@ void vertex() {
     }
     tree_tint = leaves ? tree_varied(code, species) : SPECIES_BARK[species];
     sky_seen = UV2.x;
+    spray_tone = mix(0.74, 1.26, UV2.y);
     world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
     // near music (#734): the crown sways, the trunk's foot stays put, as in the other styles
     vec3 base = MODEL_MATRIX[3].xyz;
@@ -161,9 +166,11 @@ void vertex() {
 varying vec3 lit_through;
 varying float lit_leaf;
 varying float lit_sun;
+varying vec3 lit_scatter;
 
 void fragment() {
-    float threshold = bayer4(FRAGCOORD.xy);
+    // interleaved gradient noise (Jimenez 2014): bayer4's grid of dots showed over a whole forest seen from above
+    float threshold = fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715))));
 #ifdef TREE_BILLBOARD
     int kind = bb_tree / 2;
     // which picture: a second and third threshold, so neighbouring pixels do not all switch together
@@ -226,6 +233,7 @@ void fragment() {
             discard;
         }
         leaf = 1.0;
+        col *= spray_tone;
         sky *= mix(0.55, 1.0, shape.b);
         // the twigs' own relief on the crown's shape
         vec2 relief = (shape.xy * 2.0 - 1.0) * (FRONT_FACING ? 1.0 : -1.0);
@@ -267,6 +275,7 @@ void fragment() {
     lit_sun = sun;
     // through a leaf the light comes out yellower and more saturated
     lit_through = vec3(1.55, 1.60, 0.75) * SPECIES_THROUGH[kind] * leaf_through * leaf * mix(0.35, 1.0, sky);
+    lit_scatter = mix(vec3(0.55, 0.52, 0.42), vec3(1.15, 1.25, 0.70) * mix(0.45, 1.0, sky), leaf);
     EMISSION = col * door_light(wpos, n);
 }
 
@@ -281,8 +290,16 @@ void light() {
     float wrap = 0.30 * lit_leaf;
     float front = max((ndl + wrap) / ((1.0 + wrap) * (1.0 + wrap)), 0.0);
     // and shines through where the eye looks toward the lamp
-    float glow = lit_leaf * (0.30 * max(0.5 - 0.5 * ndl, 0.0) + 0.75 * pow(max(dot(VIEW, -LIGHT), 0.0), 5.0));
-    DIFFUSE_LIGHT += (vec3(front) + lit_through * glow) * shade * LIGHT_COLOR / PI;
+    float glow = lit_leaf * (0.45 * max(0.5 - 0.5 * ndl, 0.0) + 0.75 * pow(max(dot(VIEW, -LIGHT), 0.0), 5.0));
+    // a shadow map calls every leaf behind another dark, though each lets part of the light on: some of it comes straight
+    // through, and what is scattered from leaf to leaf (and up from the ground) lights the shaded side, its trunk too
+    float passed = shade;
+    vec3 scattered = vec3(0.0);
+    if (LIGHT_IS_DIRECTIONAL) {
+        passed = mix(shade, 1.0, leaf_glow * lit_leaf);
+        scattered = lit_scatter * leaf_scatter;
+    }
+    DIFFUSE_LIGHT += (vec3(front) * shade + lit_through * glow * passed + scattered) * LIGHT_COLOR / PI;
     // needles and leaves are waxed: a soft, broad sheen
     vec3 h = normalize(LIGHT + VIEW);
     float gloss = mix(8.0, 26.0, lit_leaf);

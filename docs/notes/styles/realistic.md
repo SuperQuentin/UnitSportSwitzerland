@@ -22,16 +22,19 @@ no GI or screen-space effects. Realistic+ (phase 4) borrows all of it.
   times their height), roof tiles in plan; the window grid tracks `glass`, glossy. **Water:**
   dark and glossy, the ripple normal.
 - **Trees** (#2734): eight species, two shapes each (`ModelCatalog.TreeId`, `tree:spruce_1`), grown by `tools/trees/trees.py`
-  at 1.6-4.7k triangles: whorls of sagging boughs for the conifers, space colonisation in a drawn outline for the broadleaves.
+  at 2.9-5.8k triangles: whorls of sagging boughs for the conifers; space colonisation for the broadleaves, toward lobes scattered
+  in a drawn outline, so that the sky shows between them.
   Their leaf and needle cards are composed by `cards.py` from real CC0 twigs and leaves, a whole spray to a card.
-  Drawn by `NearTrees` to 80 m (one MultiMesh a tree), beyond by the tile's billboards. `shaders/body/tree_real.gdshaderinc`.
+  Drawn by `NearTrees` to 95 m (one MultiMesh a tree, a 16 m handover), beyond by the tile's billboards. `shaders/body/tree_real.gdshaderinc`.
   - **Which species:** `TreeKinds` (Godot-free), from the kind, the altitude and the place alone; a look, so nothing on the
     network or in a tile knows it. A tile calls every forest tree a conifer: below ~1000 m two thirds of them are drawn as beech,
     maple and lime. It travels as the **instance colour's alpha**, `species * 2 + shape + turn`; no other style reads that alpha.
     A new species goes in the same order in `TreeKinds`, `trees.py` (`SPECIES`, `LOOK`) and `bake.gd`.
   - **Proportions are the model's**, not Pack's radius (it goes by kind); the shader rescales x and z, both near and far.
   - **Light:** `light()` of its own: normals bent to the crown and toward its open sky, light wrapped round and passing through
-    the leaves, ambient by how much sky the spot sees (traced when the tree is grown, UV2.x). `SPECULAR` stays near 0: with bent
+    the leaves, ambient by how much sky the spot sees (traced when the tree is grown, UV2.x);
+    UV2.y is a number per spray, for its tone. Part of the sun passes the shadow map (`leaf_glow`) or wanders to the shaded side
+    (`leaf_scatter`): a crown seen against the light glows, and with neither it was black. `SPECULAR` stays near 0: with bent
     normals the sky's reflection painted every shaded bough slate blue.
   - **Alpha:** a fixed cut makes needles solid paddles near and bald crowns far; it is drawn per spot of the tree instead
     (hashed alpha testing), from the mipmap's own share. The cards' colour is spread under their edges by `cards.py`.
