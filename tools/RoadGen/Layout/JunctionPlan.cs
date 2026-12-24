@@ -166,7 +166,8 @@ public sealed class JunctionPlan
     /// <summary>
     /// The junctions whose cores overlap, in groups to merge (phase 5c): each joined to the one past an inner street where a mouth
     /// was held at half of it (the far junction too, whether or not its own mouth was held there), but for a lit and an unlit
-    /// junction only where either core fails a check (#2625), and the pairs in
+    /// junction only where the lit one's core fails a check, or the unlit one's fails and it has more arms (#2625, #2655), and the
+    /// pairs in
     /// <paramref name="also"/> (a car road joining an arm short of its mouth, #854).
     /// </summary>
     public static List<List<JunctionPlan>> OverlapGroups(IReadOnlyList<JunctionPlan> plans, IEnumerable<(JunctionPlan, JunctionPlan)>? also = null)
@@ -178,18 +179,27 @@ public sealed class JunctionPlan
             (links.TryGetValue(x, out var lx) ? lx : links[x] = []).Add(y);
             (links.TryGetValue(y, out var ly) ? ly : links[y] = []).Add(x);
         }
-        // (#2625) a merged core is lit where any member is, its signal at the members' middle: a lit junction and an unlit one held
-        // apart where both cores pass stay two, so the lights keep their node and do not take in the street beside them (London's
-        // lights at Talbot St and York St, merged with three driveways up Talbot into one 8-arm core, the signal on the north mouth)
+        // (#2625) a merged core is lit where any member is, its signal at the members' middle: lights whose own core is laid well
+        // stay their own junction, on their node, and do not take in the street beside them. An unlit neighbour whose core fails
+        // falls back alone (#2655), unless it has more arms than the lights: then it is the crossing itself, unlit because its
+        // stop-line signals stand beyond reach of its centre, and the lights' node is a lesser one of the same junction.
+        // London's lights at Talbot St and York St were merged with three driveways up Talbot into one 8-arm core, the signal on
+        // the north mouth (both cores passed); the lights on Dundas St at 42.982546,-81.244080 with a T 26 m west into a 6-arm
+        // core, the signal 13 m off its node and the west crosswalk 9 m out (the T's core failed)
         foreach (var p in plans.Where(p => p.CoresOverlap))
             foreach (var a in p.Arms.Where(a => a.Internal && p.Core!.ArmsAtReach.Contains(a.Arm)))
                 if (a.FarArm is { } f && planOf.TryGetValue(f, out var q) && q != p)
                 {
-                    if (p.Lights == q.Lights || p.CoreFails || q.CoreFails) Join(p, q);
+                    if (p.Lights == q.Lights || LitWith(p.Lights ? p : q, p.Lights ? q : p)) Join(p, q);
                 }
                 else Join(p, p);
         foreach (var (x, y) in also ?? []) Join(x, y);
         var groups = new List<List<JunctionPlan>>();
+
+        // a lit and an unlit junction held apart are one where the lights' own core fails, or where the unlit one's fails and it
+        // is the larger (London at 42.929625,-81.279454: the lights on a 3-arm node where the west road meets a corner's slip
+        // lane, the 4-arm crossing of the 18 m divided road 13 m east unlit)
+        static bool LitWith(JunctionPlan lit, JunctionPlan unlit) => lit.CoreFails || unlit.CoreFails && unlit.Arms.Count > lit.Arms.Count;
         var seen = new HashSet<JunctionPlan>();
         foreach (var start in links.Keys)
         {

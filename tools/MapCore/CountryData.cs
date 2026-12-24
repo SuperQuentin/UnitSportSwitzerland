@@ -217,5 +217,28 @@ public sealed class CountryData
         return d;
     }
 
+    private float[]? _built;
+
+    /// <summary>How built-up a tile is: the megabytes of swissBUILDINGS3D per km² of its sheet, the densest where it touches
+    /// several (0 in the high Alps, 0.3 on average, 1 a large village, 3 Geneva).</summary>
+    public double BuiltDensity(TileId t)
+    {
+        if (_built == null)
+        {
+            var built = new float[Width * Height];
+            foreach (var s in Sheets)
+            {
+                double km2 = (s.MaxE - s.MinE) * (s.MaxN - s.MinN) / 1e6;
+                if (km2 <= 0) continue;
+                float mb = (float)(s.Size / 1e6 / km2);
+                for (int e = (int)(s.MinE / 1000); e <= (int)(s.MaxE / 1000); e++)
+                for (int n = (int)(s.MinN / 1000); n <= (int)(s.MaxN / 1000); n++)
+                    if (InGrid(e, n) && s.Touches(new TileId(e, n)) && built[Index(e, n)] < mb) built[Index(e, n)] = mb;
+            }
+            _built = built;
+        }
+        return InGrid(t.E, t.N) ? _built[Index(t.E, t.N)] : 0;
+    }
+
     public void Recount() => TileCount = _sizeKb.Count(v => v != 0);
 }
