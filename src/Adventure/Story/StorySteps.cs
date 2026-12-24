@@ -38,7 +38,8 @@ public sealed record TalkStep(string Cast, string Scene = "") : Step
     public override TargetRef? Target => At;
     public override string? Plan => StoryMission.Plan;
     public override bool Matches(AdventureEvent e) => e is Talked t && t.Cast == Cast && t.Scene == Scene;
-    public override string Describe() => $"Talk to {StoryRules.CastName(Cast)}";
+    public override string Describe() => Describe(null);
+    protected override string Describe(Func<string, string?>? flag) => $"Talk to {StoryRules.CastName(Cast, flag)}";
 }
 
 /// <summary>
@@ -103,7 +104,8 @@ public sealed record EscortNpcStep(string Cast, AreaTarget At) : Step
     public override TargetRef? Target => At;
     public override string? Plan => StoryMission.Plan;
     public override bool Matches(AdventureEvent e) => e is Escorted s && s.EntityId == Entity && s.TargetId == At.Id;
-    public override string Describe() => $"Bring {StoryRules.CastName(Cast)} to {At.Name}";
+    public override string Describe() => Describe(null);
+    protected override string Describe(Func<string, string?>? flag) => $"Bring {StoryRules.CastName(Cast, flag)} to {At.Name}";
 }
 
 /// <summary>
