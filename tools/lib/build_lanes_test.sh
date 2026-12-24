@@ -14,12 +14,28 @@ part() { D=$T/$1; mkdir -p "$D"; export D BUILD_LOCK_DIR=$D/build.lock GUARD_LOC
 ( part which
 # 1. the lanes (#2700): which command is a small build
 lane() { _guard_build_lane_into "$@"; echo "$_guard_lane"; }
-got="$(lane dotnet build tests/UnitSportSwitzerland.Tests -v q) $(lane guard_run 9 test_output/tests/unit.log dotnet build tests/A/A.csproj) $(lane dotnet publish 'E:\wt\X\tools\RoadGen\RoadGen.csproj' -c Release)"
+got="$(lane dotnet build tests/UnitSportSwitzerland.Tests -v q) $(lane guard_run 9 test_output/tests/unit.log dotnet build tests/UnitSportSwitzerland.Tests/UnitSportSwitzerland.Tests.csproj) $(lane dotnet publish "$(cygpath -w tools/RoadGen/RoadGen.csproj 2>/dev/null || echo tools/RoadGen/RoadGen.csproj)" -c Release)"
 check "tests and tools are small ($got)" '[ "$got" = "small small small" ]'
-got="$(lane dotnet build UnitSportSwitzerland.csproj) $(lane guard_run 9 test_output/tests/build.log dotnet build UnitSportSwitzerland.csproj) $(lane dotnet build -v q) $(lane dotnet build -o tools/x) $(lane dotnet build tests/A /e/x/tests/UnitSportSwitzerland.csproj) $(lane dotnet publish tools/RoadGenWasm) $(lane tools/some.sh)"
-check "the game, the wasm build and what is not sure are not ($got)" '[ "$got" = "game game game game game game game" ]'
-got="$(BUILD_LANE=small lane x) $(BUILD_LANE=game lane dotnet build tests/A) $(BUILD_SMALL_MIN_GB=9999 lane dotnet build tests/A)"
-check "BUILD_LANE says it, and little RAM means one lane ($got)" '[ "$got" = "small game game" ]' ) &
+got="$(lane dotnet build UnitSportSwitzerland.csproj) $(lane guard_run 9 test_output/tests/build.log dotnet build UnitSportSwitzerland.csproj) $(lane dotnet build -v q) $(lane dotnet build -o tools/x) $(lane dotnet build tools/RoadGen tools/MapCore) $(lane dotnet build UnitSportSwitzerland.sln) $(lane dotnet publish tools/RoadGenWasm) $(lane tools/some.sh)"
+check "the game, the wasm build and what is not sure are not ($got)" '[ "$got" = "game game game game game game game game" ]'
+got="$(BUILD_LANE=small lane x) $(BUILD_LANE=game lane dotnet build tools/RoadGen) $(BUILD_SMALL_MIN_GB=9999 lane dotnet build tools/RoadGen)"
+check "BUILD_LANE says it, and little RAM means one lane ($got)" '[ "$got" = "small game game" ]'
+# a project of one's own: what it takes in decides, not where it lies
+p() { mkdir -p "$D/$1"; printf '<Project Sdk="Microsoft.NET.Sdk">\n%s\n</Project>\n' "$2" > "$D/$1/x.csproj"; }
+R=$PWD; W=$(cygpath -m "$R" 2>/dev/null || echo "$R")
+p ok "<ItemGroup><ProjectReference Include=\"$W/tools/RoadGen/RoadGen.csproj\" /><Compile Include=\"$W/src/Terrain/Biomes/*.cs\" /></ItemGroup>"
+p ref "<ItemGroup><ProjectReference
+  Include=\"$W/UnitSportSwitzerland.csproj\" /></ItemGroup>"
+p far '<ItemGroup><ProjectReference Include="..\ref\x.csproj" /></ItemGroup>'
+p glob "<ItemGroup><Compile Include=\"$W\\src\\**\\*.cs\" /></ItemGroup>"
+p prop '<ItemGroup><ProjectReference Include="$(Game)" /></ItemGroup>'
+p imp '<Import Project="..\other.props" />'
+p gone '<ItemGroup><ProjectReference Include="..\none\x.csproj" /></ItemGroup>'
+p root ''; touch "$D/root/project.godot"; p root/src/probe ''; p root/tools/probe ''
+got=; for d in ok ref far glob prop imp gone root root/src/probe root/tools/probe; do got="$got$d:$(lane dotnet build "$D/$d") "; done
+check "a probe is small, one that takes in the game in any way is not ($got)" \
+  '[ "$got" = "ok:small ref:game far:game glob:game prop:game imp:game gone:game root:game root/src/probe:game root/tools/probe:small " ]'
+got=$(cd "$D/ok" && lane dotnet build -v q); check "from its own folder too ($got)" '[ "$got" = small ]' ) &
 
 ( part ram
 # RAM: each small build in a slot counts, so two that start together do not count on the same free memory
