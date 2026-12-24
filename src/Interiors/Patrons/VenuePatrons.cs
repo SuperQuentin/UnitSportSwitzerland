@@ -541,7 +541,7 @@ public partial class VenuePatrons : Node3D
             AddChild(f);
         }
         f.Visible = true;
-        if (_street) f.Show(StreetPeople.Skin(StreetPeople.Adult(p.Look)));
+        if (_street) f.Show(StreetPeople.Skin(StreetPeople.Unbagged(StreetPeople.Adult(p.Look))));
         else f.Show(new FigureLook(HumanPalette.ForRider(p.Look)));
         p.Figure = f;
         p.PosedAt = -1;
@@ -588,7 +588,7 @@ public partial class VenuePatrons : Node3D
         if (StillMeshes.TryGetValue((pose, look), out var mesh)) return mesh;
         var f = new SkinnedFigure();
         AddChild(f);
-        if (look >= StreetLooks) f.Show(StreetPeople.Skin(StreetPeople.Adult((look - StreetLooks) * 5 + 1)));
+        if (look >= StreetLooks) f.Show(StreetPeople.Skin(StreetPeople.Unbagged(StreetPeople.Adult((look - StreetLooks) * 5 + 1))));
         else f.Show(new FigureLook(HumanPalette.ForRider(look * 131 + 7)));
         var spot = new PatronSpot(0, 0, 1, new Vector3(0, pose == PatronPose.Stool ? PatronSpots.StoolHip : 0.45f, 0), 0, 0,
             pose, pose == PatronPose.Stand ? PatronActivity.Queue : PatronActivity.Watch, PatronVenue.Cinema, 0, -1);

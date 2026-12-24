@@ -266,6 +266,7 @@ public static class ItemDefs
         Cargo(ItemId.MailSack, "Mail sack", "PostBus mail, for a village stop. Hand it over there; the errand takes it back if it expires.", "#c8a050", "MS"),
         Cargo(ItemId.FerryCrate, "Ferry crate", "A crate for another landing on the lake. Hand it over there.", "#8a6a40", "FC"),
         Cargo(ItemId.SupplyPack, "Supply pack", "Provisions for a mountain hut. Hand it over there.", "#6a8a48", "SP"),
+        Cargo(ItemId.StakeBundle, "Measuring stakes", "A bundle of stakes for the glacier people. They drill them into the ice and come back to see how much is left standing in the air.", "#c8a878", "ST"),
         Cargo(ItemId.Postcard, "Postcard", "A blank postcard, stamped. Nothing to do with it but keep it.", "#e8e0c8", "PO"),
         Eat(ItemId.RacletteCheese, "Raclette cheese", 5, "#f0d878", "RK", 30, ItemCategory.Food, 14),
         Eat(ItemId.BaslerLaeckerli, "Basler Läckerli", 10, "#b8783c", "LK", 18, ItemCategory.Food, 10),

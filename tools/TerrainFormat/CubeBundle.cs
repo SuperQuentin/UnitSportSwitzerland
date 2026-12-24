@@ -62,7 +62,7 @@ public static class CubeBundle
             }
             foreach (var (_, bytes) in tiles) w.Write(bytes);
         }
-        File.Move(tmp, path, overwrite: true);
+        SafeReplace.Move(tmp, path);
     }
 
     /// <summary>A bundle's index: each tile's byte range in the file.</summary>

@@ -96,6 +96,8 @@ public sealed record CutShot : ICameraMove
     public string? Card { get; init; }
     public string? CardSub { get; init; }
     public bool CardTitle { get; init; }
+    /// <summary>An old photo's id: its print is the whole picture of this shot (#2662), black round it.</summary>
+    public string? Picture { get; init; }
     /// <summary>Seconds from black at its start, to black at its end.</summary>
     public double FadeIn { get; init; }
     public double FadeOut { get; init; }
@@ -180,6 +182,7 @@ public sealed record StoryCutscene(string Id, CutStage Stage, CutShot[] Shots)
                     if (!Marked(to) || !Marked(a.Who)) Bad($"{at}: {a.Who} turns to {to}: both need a mark");
                 }
             }
+            if (s.Picture is { } photo && Rewards.OldPhotos.Resolve(photo) == null) Bad($"{at}: no old photo '{photo}'");
             if (s.FadeIn + s.FadeOut > length) Bad($"{at} is all fade");
         }
         for (int i = 1; i < Timing.Lines.Length; i++)

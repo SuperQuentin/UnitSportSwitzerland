@@ -30,7 +30,8 @@ public static class StoryCatalog
 /// Corinne stands at C for the whole mission, the tin lies there until the choice.</item>
 /// <item><b>Night walk</b> at T3 from 21:00, only when the tin was kept: bring Sepp to D (a checkpoint; he waits at T3 and the
 /// server walks him after the host), talk to him there, take the old photo <see cref="Photo"/> again (#2639), walk back to T3.
-/// The ending "forgotten" holds when the tin was forgotten, and "Start the story anyway" sets it kept. Sepp calls after
+/// On the way he talks (#2662), the host carries his pack and is on his rope.
+/// The ending "forgotten" holds when the tin was forgotten, and "Start the story anyway" sets it kept and opens Lost and found again. Sepp calls after
 /// Lost and found.</item>
 /// <item><b>Drive</b> at D, on the same branch as Night walk: take a car (the ride step; the quick check rides, the net check
 /// stops before it).</item>
@@ -56,6 +57,8 @@ public static class StoryTestChain
     /// <summary>Where she stands for the credits, 40 m on: a place that comes with the cutscene's step.</summary>
     public static AreaTarget C3(double e, double n) => new("story C, the credits", e - 60, n + 95, 1);
     public static AreaTarget T3(double e, double n) => new("story start 3", e, n - 40, 6);
+    /// <summary>On Sepp's way from T3 to D, where he has something to say.</summary>
+    public static AreaTarget Halfway(double e, double n) => new("story halfway", e + 10, n - 50, 5);
     public static AreaTarget D(double e, double n) => new("story D", e + 20, n - 60, 8);
 
     /// <summary>
@@ -141,6 +144,7 @@ public static class StoryTestChain
                 Seconds = 3, FadeIn = 0.6, FadeOut = 0.6, Card = "The end", CardSub = "of the test", CardTitle = true,
                 Keys = [new Key(0, Pt.Set(12, 8, 16), Pt.Set(0, 2, 0), 28), new Key(3, Pt.Set(14, 11, 20), Pt.Set(0, 3, 0), 28)],
             },
+            new CutShot { Seconds = 1.5, FadeIn = 0.2, FadeOut = 0.4, Picture = "bettmerhorn-1957", Keys = [new Key(0, Pt.Set(12, 8, 16), Pt.Set(0, 2, 0), 28)] },
         ]),
     ];
 
@@ -173,7 +177,11 @@ public static class StoryTestChain
         StoryChain.M(Lost, "Lost and found", "A tin at C. Keep it, or forget it.", Id, "the meadow", T2(e, n),
             [
                 new ReachStep(C(e, n)) { Checkpoint = true },
-                new ChoiceStep(Flag, ["keep", "forget"]) { Prompt = "Keep the tin?", Labels = ["Keep it", "Hand it in and forget it"] },
+                new ChoiceStep(Flag, ["keep", "forget"])
+                {
+                    Prompt = "Keep the tin?", Labels = ["Keep it", "Hand it in and forget it"],
+                    When = new FlagCond(StoryEnding.AgainFlag(Lost), Not: "1"),   // opened again, it is kept already
+                },
                 new TalkStep("corinne", "fundbuero") { When = new FlagCond(Flag, Is: "keep") },
                 new CutsceneStep("test-credits") { When = new FlagCond(Flag, Is: "forget") },
             ],
@@ -196,12 +204,23 @@ public static class StoryTestChain
                 Window = new HourWindow(21), When = [new FlagCond(Flag, Not: "forget")],
                 Call = new StoryCall("sepp", "Come by tonight, after nine."),
                 Actors = [new StoryActor("sepp", "sepp", T3(e, n), StoryActor.WaitingAtStart, 1)],
+                Loads = [new StoryLoad(ItemId.StakeBundle, 0, 1)],
+                Ropes = [new StoryRope("sepp", 0, 1)],
+                Banter =
+                [
+                    new BanterLine("sepp", "Take the pack. And the rope.") { ToStep = 0, After = 0 },
+                    new BanterLine("", "This is said to passengers only.") { ToStep = 0, Ride = "cablecar" },
+                    new BanterLine("sepp", "That was the halfway stone.") { ToStep = 0, After = 0, At = Halfway(e, n) },
+                    new BanterLine("sepp", "Never said: the talk at D comes first.") { FromStep = 1, ToStep = 1, After = 600 },
+                ],
             }),
         StoryChain.M(Drive, "Drive", "Take a car from D.", Id, "D", D(e, n),
             [new RideStep("car")],
             [new Cash(10)],
             s => s with { When = [new FlagCond(Flag, Not: "forget")] }))
     {
-        Endings = [new StoryEnding("forgotten", "Forgotten", new FlagCond(Flag, Is: "forget"), (Flag, "keep"))],
+        Endings = [new StoryEnding("forgotten", "Forgotten", new FlagCond(Flag, Is: "forget"), (Flag, "keep"))
+            { Line = "The test is over. You handed it in.", Reopens = Lost }],
+        DoneLine = "The test continues in a later version.",
     };
 }

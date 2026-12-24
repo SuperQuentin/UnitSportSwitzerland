@@ -119,12 +119,13 @@ public static class LaneDrops
             if (drop) stats.Drops += n - on;
             else stats.Gains += n - on;
         }
+        var ranges = new List<LineRanges>();   // each transition's, by its place in the result
         var replaced = new Dictionary<RoadSegment, RoadSegment>(ReferenceEqualityComparer.Instance);
         foreach (var (w, list) in events)
         {
-            var t = Transition(w, list);
-            if (t is null) continue;
+            if (Transition(w, list) is not var (t, lineRanges)) continue;
             result.Add(t);
+            ranges.Add(lineRanges);
             replaced[w] = t.Segment;
             stats.Pieces++;
         }
@@ -148,7 +149,7 @@ public static class LaneDrops
                     };
                 }
         }
-        foreach (var t in result) lines.AddRange(Lines(t, fw));
+        for (int i = 0; i < result.Count; i++) lines.AddRange(Lines(result[i], ranges[i], fw));
         return result;
     }
 
@@ -172,8 +173,14 @@ public static class LaneDrops
         public IEnumerable<double> Breaks() => Drop ? [D - T, D - E] : [T - D, E - D];
     }
 
-    /// <summary>The wider piece <paramref name="w"/>'s transition carrying the changes <paramref name="events"/> it sees.</summary>
-    private static RoadTransition? Transition(RoadSegment w, List<Event> events)
+    /// <summary>
+    /// Where a transition's lane lines run: <see cref="Ranges"/>[j] is the line left of lane j, in metres of travel along the wider
+    /// piece (<see cref="Length"/> long; the transition's own copy is <see cref="Own"/>); <see cref="N"/> its lanes.
+    /// </summary>
+    private readonly record struct LineRanges(int N, (double From, double To)[] Ranges, double Length, double Own);
+
+    /// <summary>The wider piece <paramref name="w"/>'s transition carrying the changes <paramref name="events"/> it sees, and its lane lines' ranges.</summary>
+    private static (RoadTransition Transition, LineRanges Lines)? Transition(RoadSegment w, List<Event> events)
     {
         double length = RampPlanner.Widening.PlanLength(w);
         if (length < 1) return null;
@@ -236,17 +243,12 @@ public static class LaneDrops
                 }
             ranges[j] = (from, to);
         }
-        _lineRanges[tr] = (n, ranges, length, own);
-        return tr;
+        return (tr, new LineRanges(n, ranges, length, own));
     }
 
-    private static readonly Dictionary<RoadTransition, (int N, (double From, double To)[] Ranges, double Length, double Own)> _lineRanges =
-        new(ReferenceEqualityComparer.Instance);
-
     /// <summary>The transition's Randlinien and lane lines (<see cref="PaintEmitter.CrossSectionLines"/>'s, along its lanes).</summary>
-    private static IEnumerable<RoadPaint> Lines(RoadTransition t, FreewayMarkings? fw)
+    private static IEnumerable<RoadPaint> Lines(RoadTransition t, LineRanges r, FreewayMarkings? fw)
     {
-        if (!_lineRanges.Remove(t, out var r)) yield break;
         var w = t.Segment;
         bool forward = w.Attributes.OneWay > 0;
         float edge = fw?.Line ?? PaintEmitter.HighSpeedEdge(w.Class), line = fw?.Line ?? PaintEmitter.LineWidth;

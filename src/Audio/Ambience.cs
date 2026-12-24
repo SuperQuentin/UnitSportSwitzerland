@@ -186,18 +186,9 @@ public partial class Ambience : Node, IOriginShiftAware
     {
         _placesTask = Task.Run(() =>
         {
-            foreach (string dir in new[] { TerrainPaths.FindChunkDir(), TerrainPaths.FindCacheDir() })
-            {
-                string path = System.IO.Path.Combine(dir, PlaceIndex.FileName);
-                if (!System.IO.File.Exists(path)) continue;
-                try
-                {
-                    var idx = PlaceIndex.FromJson(System.IO.File.ReadAllText(path));
-                    if (idx.Places.Count > 0) return idx;
-                }
-                catch { /* an unreadable index is just no church bells */ }
-            }
-            return null;
+            // an unreadable index is just no church bells
+            var own = PlaceIndex.Gather(TerrainPaths.FindChunkDir(), TerrainPaths.FindRegionDirs(), out _);
+            return own is { Places.Count: > 0 } ? own : PlaceIndex.Gather(TerrainPaths.FindCacheDir(), [], out _);
         });
     }
 
