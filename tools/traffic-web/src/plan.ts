@@ -2,7 +2,7 @@
 // (region.ts) turned once into canvas paths (bands, caps, areas, kerbs, paint), and the lit lanes and junction paths coloured
 // by their signal group's aspect (signals.ts). Plan metres; the canvas transform flips north up (paths are built with -y).
 
-import type { Approach, Pts, Region } from "./region.ts";
+import type { Approach, Area, Pts, Region } from "./region.ts";
 import { aspectColour, stateAt } from "./signals.ts";
 
 export interface Layer { fill?: string; stroke?: string; width?: number; dash?: number[]; path: Path2D }
@@ -33,6 +33,27 @@ const areaColour: Record<string, string> = {
   grass: "#a8c48e", kerb: "#bdb9b0", parkingPad: "#5d6168", parkingIsland: "#a8c48e",
 };
 
+const ISLANDS = new Set(["island", "splitterIsland", "parkingIsland"]);
+
+/** An island's top as the game's IslandBuilder has it: grass, but a mini-roundabout's flush white disc (1) and a paved traffic island (2). */
+function islandColour(a: Area): string {
+  if (a.type !== "island") return areaColour[a.type];
+  return a.variant === 1 ? "#ebebe6" : a.variant === 2 ? areaColour.island : areaColour.grass;
+}
+
+/** An area's outline: the edges of only one of its triangles, [x0, y0, x1, y1] each (by place: the triangles do not all share corners). */
+export function outline(a: Area): [number, number, number, number][] {
+  const edges = new Map<string, [number, number, number, number] | null>();
+  const at = (i: number) => `${a.points[i * 2]},${a.points[i * 2 + 1]}`;
+  for (let i = 0; i + 2 < a.triangles.length; i += 3) for (let k = 0; k < 3; k++) {
+    const p = a.triangles[i + k], q = a.triangles[i + (k + 1) % 3], u = at(p), v = at(q);
+    if (u === v) continue;
+    const key = u < v ? `${u} ${v}` : `${v} ${u}`;
+    edges.set(key, edges.has(key) ? null : [a.points[p * 2], a.points[p * 2 + 1], a.points[q * 2], a.points[q * 2 + 1]]);
+  }
+  return [...edges.values()].filter(e => e !== null);
+}
+
 function rgba(hex: string) {
   const v = parseInt(hex, 16);
   return `rgba(${(v >>> 24) & 255},${(v >>> 16) & 255},${(v >>> 8) & 255},${((v & 255) / 255).toFixed(3)})`;
@@ -47,8 +68,19 @@ export function buildLayers(r: Region): Layer[] {
   for (const kind of order)
     for (const b of r.plan.bands) if (b.kind === kind) poly(fillOf(bandColour[kind] ?? "#5d6168"), b.polygon);   // filled: no closePath (tris)
   for (const c of r.caps) tris(fillOf("#5d6168"), c.points, c.triangles);
-  for (const a of r.plan.areas) tris(fillOf(areaColour[a.type] ?? "#cfccc4"), a.points, a.triangles);
+  const islands = r.plan.areas.filter(a => ISLANDS.has(a.type));
+  for (const a of r.plan.areas) if (!ISLANDS.has(a.type)) tris(fillOf(areaColour[a.type] ?? "#cfccc4"), a.points, a.triangles);
   for (const [fill, path] of byColour) layers.push({ fill, path });
+  // #2759: the islands stand on the asphalt: after it (they share the sidewalks' grey, which is filled before it), each behind its kerb
+  const tops = new Map<string, Path2D>(), rims = new Path2D();
+  for (const a of islands) {
+    const top = islandColour(a);
+    let p = tops.get(top); if (!p) tops.set(top, p = new Path2D());
+    tris(p, a.points, a.triangles);
+    if (a.variant !== 1 || a.type !== "island") for (const e of outline(a)) { rims.moveTo(e[0], -e[1]); rims.lineTo(e[2], -e[3]); }
+  }
+  for (const [fill, path] of tops) layers.push({ fill, path });
+  layers.push({ stroke: areaColour.kerb, width: 0.3, path: rims });
   const rail = new Path2D();
   for (const s of r.segments) if (s.class === "railway") poly(rail, s.points);
   layers.push({ stroke: "#6b4f3a", width: 1.5, path: rail });
