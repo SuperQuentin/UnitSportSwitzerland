@@ -88,7 +88,7 @@ vec3 air_light(vec3 dir, vec3 sun, float tmax, out vec3 through) {
 		vec3 lit = sun_through(h, mu);
 		// scattered again and again: as from everywhere, a soft share of the light there and just over it
 		vec3 again = 0.159 * (0.55 * lit + 0.25 * sun_through(h + 6.0, max(mu, -0.05) * 0.8 + 0.12) * smoothstep(-0.12, 0.12, mu)
-			+ AFTERGLOW * smoothstep(-0.30, -0.02, mu));
+			+ AFTERGLOW * smoothstep(-0.21, -0.02, mu));
 		vec3 s = lit * (sr * pr + sm * pm) + again * (sr + sm);
 		sum += exp(-depth) * s * (1.0 - step_t) / max(ext, vec3(1e-7));
 		depth += ext * dt;
@@ -186,12 +186,14 @@ float cirrus(vec3 dir) {
 }
 
 vec3 sun_disc(vec3 dir, vec3 sun, vec3 through) {
-	// the true disc, 0.27 degrees, its edge darker; the glare round it is the haze's own and the glow's
+	// the true disc, 0.27 degrees, its edge darker, in the glare a lens and an eye put round it: without that a white dot
 	float a = acos(clamp(dot(dir, sun), -1.0, 1.0));
+	vec3 light = through * sun_power * sun_white;
+	vec3 glare = light * (1.6 * exp(-a / 0.012) + 0.35 * exp(-a / 0.05) + 0.06 * exp(-a / 0.2));
 	float r = a / 0.00465;
-	if (r > 1.6) return vec3(0.0);
+	if (r > 1.6) return glare;
 	float limb = 1.0 - 0.5 * (1.0 - sqrt(max(1.0 - min(r, 1.0) * min(r, 1.0), 0.0)));
-	return through * sun_power * sun_white * 60.0 * limb * (1.0 - smoothstep(0.9, 1.15, r));
+	return glare + light * 60.0 * limb * (1.0 - smoothstep(0.9, 1.15, r));
 }
 
 vec3 real_sky(vec3 dir, vec4 cl, bool with_disc) {

@@ -17,7 +17,7 @@ public static partial class StyleKit
     private const float FairHaze = 1.2f, CoverHaze = 2f;
 
     /// <summary>The fog's strength per metre on the ground of the haze above. Set once: <c>CameraGlobal</c> thins it by altitude.</summary>
-    private const float HazePerMetre = 0.0000165f;
+    private const float HazePerMetre = 0.000022f;
 
     private static readonly StringName WorldSkySun = "world_sky_sun", PSunPower = "sun_power", PExposure = "exposure", PHaze = "haze",
         PAltitude = "altitude", PCover = "cover", PCloudAmbient = "cloud_ambient", PGrade = "grade", PNightTop = "night_top",
@@ -38,6 +38,9 @@ public static partial class StyleKit
 
     /// <summary>The share of the direct sun the day's cloud lets through; 1 in the styles whose sky has no clouds.</summary>
     public static float SunShare => StyleFinish == Finish.Realistic ? SkyModel.SunShare(_skyFor.Cover) : 1f;
+
+    /// <summary>Under a closed deck the realistic sky hides the stars, the planets and the moon. The other styles have no clouds.</summary>
+    public static bool SkyClosed => StyleFinish == Finish.Realistic && _skyFor is { Earth: true, Cover: > 0.8f, Altitude: < 2.5f };
 
     private static Vector3 Linear(Color c) { var l = c.SrgbToLinear(); return new Vector3(l.R, l.G, l.B); }
 
@@ -250,7 +253,7 @@ public static partial class StyleKit
             else if (day > 0f)
                 light = SkyModel.Through(_skyFor.Altitude, _skySun.Y, FairHaze + CoverHaze * _skyFor.Cover) * SkyModel.White
                     * (SunPower * SkyModel.SunShare(_skyFor.Cover) * _adapt * day) * grade;
-            else light = Linear(World.DayNight.Midnight.Tint) * grade * (4f * Mathf.SmoothStep(-2f, -8f, up) * Mathf.Lerp(1f, 0.3f, _skyFor.Cover));
+            else light = Linear(World.DayNight.Midnight.Tint) * grade * (5f * Mathf.SmoothStep(-2f, -8f, up) * Mathf.Lerp(1f, 0.3f, _skyFor.Cover));
             sun.Basis = Basis.LookingAt(-toward, Mathf.Abs(toward.Y) > 0.999f ? Vector3.Forward : Vector3.Up);
             (sun.LightColor, sun.LightEnergy) = Split(light);
         }

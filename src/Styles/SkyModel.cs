@@ -73,7 +73,7 @@ public static class SkyModel
             var lit = Through(h, mu, haze);
             var again = 0.159f * (0.55f * lit
                 + 0.25f * Mathf.SmoothStep(-0.12f, 0.12f, mu) * Through(h + 6f, Mathf.Max(mu, -0.05f) * 0.8f + 0.12f, haze)
-                + Afterglow * Mathf.SmoothStep(-0.30f, -0.02f, mu));
+                + Afterglow * Mathf.SmoothStep(-0.21f, -0.02f, mu));
             var s = lit * (sr * pr + Vector3.One * (sm * pm)) + again * (sr + Vector3.One * sm);
             sum += Exp(-depth) * s * (Vector3.One - Exp(-ext * dt)) / ext.Max(Vector3.One * 1e-7f);
             depth += ext * dt;
@@ -113,7 +113,7 @@ public static class SkyModel
     /// The eye's and the camera's exposure for a metered light: most of the fall is made up for, so a grey day
     /// is darker than a clear one and dusk darker still, but both can be seen.
     /// </summary>
-    public static float Adapt(float light) => Mathf.Clamp(Mathf.Pow(FullLight / Mathf.Max(light, 1e-5f), 0.62f), 0.6f, 32f);
+    public static float Adapt(float light) => Mathf.Clamp(Mathf.Pow(FullLight / Mathf.Max(light, 1e-5f), 0.56f), 0.6f, 32f);
 
     /// <summary>The light under a day's cloud: the clear sky's, turning to a deck's even grey.</summary>
     public static Vector3 Clouded(Vector3 ambient, Vector3 sunlight, float sunUp, float cover)
