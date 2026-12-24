@@ -248,6 +248,9 @@ public enum ItemId
     /// <summary>The main story's (#2659): the glacier people's measuring stakes, lent for the way, and the boots Edith gives (Avatar.Garments).</summary>
     StakeBundle = 445, MountainBoots = 446,
 
+    /// <summary>The main story's (#2662): the glacier people's measuring stakes, lent for the way.</summary>
+    StakeBundle = 445,
+
     // ---- Versteckis (#1268, docs/notes/adventure/versteckis.md); 460-479 are this plan's (adventure-phase3) ----
     /// <summary>The round kit (<see cref="ItemUse.Round"/>), lent for a game only: the seeker's tag ("Gfunde!") and sniff ("Schnüffle").</summary>
     VsTag = 460, VsSniff = 461,
