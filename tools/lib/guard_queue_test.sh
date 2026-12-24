@@ -101,4 +101,14 @@ hold=$(GUARD_AUTO_HOLD=10800 bash -c '. tools/lib/guard.sh; guard_run 10 "'"$tmp
 check "auto lock's max_hold capped at 2700 (got $hold)" '[ "$hold" = 2700 ]'
 until [ ! -d "$GUARD_LOCK_DIR" ] || [ -n "$(_guard_stale_reason)" ]; do sleep 0.2; done
 
+# 6. GUARD_KEEP_PLACE: a run started again takes its old ticket's place, and only that one; without a ticket, the back
+sleep 60 & first=$!; sleep 60 & old=$!; sleep 60 & last=$!; pids+=($first $old $last)
+for t in "10-$first" "20-$old" "30-$last"; do printf 'queued=0\nwhat=x\n' > "$GUARD_QUEUE_DIR/$(printf '%020d' "${t%-*}")-${t#*-}"; done
+( GUARD_KEEP_PLACE=$old; _guard_ticket_new again 60 ) 2>/dev/null
+places=$(ls "$GUARD_QUEUE_DIR" | sed 's/^0*//; s/-.*//' | tr '\n' ' ')
+check "a restarted run keeps its place ($places)" '[ "$places" = "10 20 30 " ] && [ ! -e "$GUARD_QUEUE_DIR/$(printf "%020d" 20)-$old" ]'
+( GUARD_KEEP_PLACE=999999; _guard_ticket_new gone 60 ) 2>/dev/null
+places=$(ls "$GUARD_QUEUE_DIR" | sed 's/^0*//; s/-.*//' | head -3 | tr '\n' ' ')
+check "a place that is gone: at the back" '[ "$places" = "10 20 30 " ] && [ "$(queued)" = 4 ]'
+
 [ "$fails" -eq 0 ] && echo "RESULT: ok" || echo "RESULT: FAILED ($fails)"

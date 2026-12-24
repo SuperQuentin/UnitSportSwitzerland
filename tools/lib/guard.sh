@@ -301,11 +301,20 @@ _guard_held_above() {
 }
 
 # a new ticket for this waiter, at the back of the queue: _guard_ticket. $1 what, $2 max_hold
+# GUARD_KEEP_PLACE=<pid>: at the place of that PID's ticket instead, for a run stopped and started again to load a
+# newer guard.sh. Ends that ticket; only for one's own run, and only while the ticket is still there (stop the old
+# run after the new one queues, or start the new one before a waiter clears the dead ticket)
 _guard_ticket=
 _guard_ticket_new() {
   local ns me=${BASHPID:-$(exec sh -c 'echo $PPID')}
   ns=$(date +%s%N 2>/dev/null)
   case $ns in ''|*[!0-9]*) ns=$(date +%s)000000000 ;; esac   # macOS's date has no %N
+  if [ -n "${GUARD_KEEP_PLACE:-}" ]; then
+    local old; old=$(ls "$GUARD_QUEUE_DIR" 2>/dev/null | grep -E "^[0-9]{20}-$GUARD_KEEP_PLACE\$" | head -1)
+    if [ -n "$old" ]; then ns=$(( 10#${old%-*} )); rm -f "$GUARD_QUEUE_DIR/$old"; echo "[guard] queue: at the place of PID $GUARD_KEEP_PLACE" >&2
+    else echo "[guard] queue: PID $GUARD_KEEP_PLACE has no ticket, starting at the back" >&2; fi
+    unset GUARD_KEEP_PLACE
+  fi
   mkdir -p "$GUARD_QUEUE_DIR" 2>/dev/null
   _guard_ticket=$GUARD_QUEUE_DIR/$(printf '%020d' "$ns")-$me
   printf 'pid=%s\nqueued=%s\nmax_hold=%s\nwhat=%s\n' "$me" "$(date +%s)" "$2" "$1" > "$_guard_ticket"
