@@ -105,6 +105,7 @@ if [ -z "${GODOT:-}" ] && _guard_windows; then
 fi
 GODOT=${GODOT:-godot}
 export GODOT
+BUILD_TIMEOUT=${TEST_BUILD_TIMEOUT:-2400}   # a compile on a full CPU passed 600 s (#2611)
 TIMEOUT=${TEST_TIMEOUT:-600}
 # one physics tick (project default 60 Hz) per frame, no real-time sync; net/full stay real time
 FAST=--fixed-fps\ 60
@@ -325,7 +326,7 @@ unit_one() { # name log args...: one dotnet test run
   local name=$1 log=$2 t0=$SECONDS v code; shift 2
   if passed_before "$name"; then printf 'resumed\t%s\n' "$name" >> "$OUT/.unit.rows"; return; fi
   # the compile takes its turn among the machine's builds (guard_build, #2611), the tests run outside it
-  guard_build guard_run "$TIMEOUT" "$log" dotnet build "$1" -v q -nologo; code=$?
+  guard_build guard_run "$BUILD_TIMEOUT" "$log" dotnet build "$1" -v q -nologo; code=$?
   [ $code = 0 ] && { guard_run "$TIMEOUT" "$log" dotnet test --no-build "$@"; code=$?; }
   v=$(verdict $code "$log")
   result_line "$name" "$v" $((SECONDS - t0)) "$log"
@@ -688,7 +689,7 @@ if [ ${#CHECKS[@]} -gt 0 ]; then
     [ "${TEST_UNIT_BESIDE:-1}" != 0 ] && { unit_stage; unit_rows; }
   else
     t0=$SECONDS
-    guard_build guard_run "$TIMEOUT" "$OUT/build.log" dotnet build UnitSportSwitzerland.csproj   # in turn (#2611)
+    guard_build guard_run "$BUILD_TIMEOUT" "$OUT/build.log" dotnet build UnitSportSwitzerland.csproj   # in turn (#2611)
     code=$?
     # a fresh worktree has no imported assets yet (dotnet build makes .godot/mono first, so test the import cache): import once, headless
     if [ $code = 0 ] && [ ! -d .godot/imported ]; then

@@ -324,23 +324,33 @@ _guard_ticket_stale() {
   [ "$m" -gt 0 ] && [ $(( $2 - m )) -gt "$GUARD_TICKET_STALE" ] && echo "no poll for $(( $2 - m ))s, over ${GUARD_TICKET_STALE}s"
 }
 
+# It stops at the first GUARD_SLOTS live tickets ahead: they are enough to say no. Judging every ticket cost three
+# processes each, so 12 waiters started 40 a second between them, and the machine's builds got no CPU (Dec 23 2026).
+# _guard_nap is the time to the next poll: 2 s for who is next, up to GUARD_QUEUE_NAP (10) further back.
 _guard_my_turn() {
-  local why f name pid now ahead=0 free=0 s keep=$GUARD_LOCK_DIR mine=${_guard_ticket##*/}
+  local why f name pid now ahead=0 place=0 free=0 s keep=$GUARD_LOCK_DIR mine=${_guard_ticket##*/}
+  _guard_nap=2
   [ -f "$_guard_ticket" ] && touch "$_guard_ticket" 2>/dev/null || { _guard_ticket_new "$1" "$2"; mine=${_guard_ticket##*/}; }
   now=$(date +%s)
   for f in "$GUARD_QUEUE_DIR"/*; do
     [ -f "$f" ] || continue
     name=${f##*/}
-    [ "$name" = "$mine" ] && continue
+    [[ $name < $mine ]] || break   # the glob is in ticket order: only those behind us are left
+    place=$(( place + 1 ))
+    [ "$ahead" -ge "$GUARD_SLOTS" ] && continue
     pid=${name##*-}
     why=$(_guard_ticket_stale "$f" "$now")
     if [ -n "$why" ]; then
       echo "[guard] queue: removing the ticket of PID $pid ($why)" >&2
       rm -f "$f"; continue
     fi
-    [[ $name < $mine ]] && ahead=$(( ahead + 1 ))
+    ahead=$(( ahead + 1 ))
   done
-  [ "$ahead" -ge "$GUARD_SLOTS" ] && return 1
+  if [ "$ahead" -ge "$GUARD_SLOTS" ]; then
+    _guard_nap=$(( 2 * (place - GUARD_SLOTS + 2) ))
+    [ "$_guard_nap" -gt "${GUARD_QUEUE_NAP:-10}" ] && _guard_nap=${GUARD_QUEUE_NAP:-10}
+    return 1
+  fi
   for (( s = 0; s < GUARD_SLOTS; s++ )); do
     GUARD_LOCK_DIR=$(_guard_slot_dir "$s")
     { [ ! -d "$GUARD_LOCK_DIR" ] || [ -n "$(_guard_stale_reason)" ]; } && free=$(( free + 1 ))
@@ -427,7 +437,7 @@ _guard_game_stopped() {
 }
 
 guard_lock() {
-  local max=${1:-3600} hold=${2:-3600} waited=0 s what=${GUARD_WHAT:-$0 $*}
+  local max=${1:-3600} hold=${2:-3600} waited=0 told=0 s what=${GUARD_WHAT:-$0 $*}
   if _guard_held_above; then
     export GUARD_SLOT GUARD_LOCK_HELD=${GUARD_LOCK_HELD:-nested}
     echo "[guard] heavy-run slot $GUARD_SLOT is held by PID $(_guard_lock_pid), a parent of this one: running under it" >&2
@@ -449,8 +459,8 @@ guard_lock() {
       _guard_ticket_drop
       return 1
     fi
-    [ $(( waited % 120 )) -eq 0 ] && guard_status >&2
-    sleep 2; waited=$(( waited + 2 ))
+    [ "$waited" -ge "$told" ] && { guard_status >&2; told=$(( waited + 600 )); }
+    sleep "$_guard_nap"; waited=$(( waited + _guard_nap ))
   done
   _guard_ticket_drop
   GUARD_SLOT=$s
