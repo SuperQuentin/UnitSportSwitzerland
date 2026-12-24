@@ -30,6 +30,8 @@ public sealed class ConcertGuest
     /// <summary>Someone is picked out: the stage is following them.</summary>
     public bool Active => _guest.Id != 0 && _guest.Raw > 0f;
     public long Id => _guest.Id;
+    /// <summary>The peer whose own body the guest is; 0 nobody, or a scripted or a server-run one.</summary>
+    public long Peer => Active && GodotObject.InstanceFromId((ulong)_guest.Id) is FootPlayer { Npc: false } p ? p.GetMultiplayerAuthority() : 0;
     /// <summary>Where they stand, in the rig's frame, their feet, eased; null when nobody is picked out.</summary>
     public Vector3? At => Active ? _at : null;
 

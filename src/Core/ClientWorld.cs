@@ -135,6 +135,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         (() => Has("--meshcheck"), Avatar.MeshScratch.Check),
         (() => Has("--skincheck"), Avatar.HumanMeshBuilder.SkinCheck),
         (() => Has("--gripcheck"), Avatar.HumanMeshBuilder.GripCheck),
+        (() => Has("--stagegaitcheck"), Concert.StageGaitCheck.Run),
         (() => Avatar.ZFightCheck.Requested, () => Avatar.ZFightCheck.Run(this)),
         (() => Has("--outfitcheck"), Avatar.OutfitCheck.Run),
         (() => Has("--emotecheck"), Avatar.EmoteCheck.Run),
@@ -1339,6 +1340,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         if (Concert.ConcertEmojiProbe.Requested) AddChild(new Concert.ConcertEmojiProbe(() => LocalPlayer));
         if (Concert.ConcertDanceProbe.Requested) AddChild(new Concert.ConcertDanceProbe(() => LocalPlayer));
         if (Concert.ConcertStageProbe.Requested) AddChild(new Concert.ConcertStageProbe(() => LocalPlayer));
+        if (Concert.ScreenFxShots.Requested) AddChild(new Concert.ScreenFxShots());
         if (Concert.ConcertCamProbe.Requested) AddChild(new Concert.ConcertCamProbe(() => LocalPlayer, () => GetNodeOrNull<ChatManager>(ChatManager.NodeName)));
         if (Phone.PhoneProbe.Requested) AddChild(new Phone.PhoneProbe(() => LocalPlayer));
         if (Trainer.TrainingProbe.Requested && _chunks != null && _worldOrigin != null) AddChild(new Trainer.TrainingProbe(() => LocalPlayer, _chunks, _worldOrigin));

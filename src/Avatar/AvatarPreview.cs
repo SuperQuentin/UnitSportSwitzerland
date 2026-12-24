@@ -323,6 +323,12 @@ public partial class AvatarPreview : Node3D
             return;
         }
 
+        if (CmdArgs.Value("--stagesheet") is { } stage)
+        {
+            StageSheet(stage);
+            return;
+        }
+
         // "--dancesheet <style>[,first,count]": a contact sheet of a style's moves (#728), a row per
         // move and eight moments across its two bars, to judge and compare them in one picture
         if (CmdArgs.Value("--dancesheet") is { } sheet)

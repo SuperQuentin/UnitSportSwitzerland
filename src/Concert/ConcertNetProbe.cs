@@ -16,7 +16,7 @@ namespace UnitSport.Concert;
 /// to port 9000.</item>
 /// <item>B must hear the set announced (seed 7, A its operator), receive the relayed universes with
 /// the bytes A's controller sent, and get the blackout cue.</item>
-/// <item>A sets the crowd's emoji level (#2552); B and C, a client that joins after, hold it.</item>
+/// <item>A holds a screen effect (#2597) and sets the crowd's emoji level (#2552); B and C, a client that joins after, hold both.</item>
 /// <item>Then A pulls a rig over MVR-xchange (#960, loopback) from a station of its own and commits
 /// ours back; B must get the pulled rig.</item>
 /// </list>
@@ -41,7 +41,7 @@ public partial class ConcertNetProbe : ChatProbe
         {
             case "A": await RunA(); break;
             case "B": await RunB(); break;
-            default: await RunLate(); break;
+            default: await RunC(); break;
         }
         await Finish(2.0);
     }
@@ -81,11 +81,15 @@ public partial class ConcertNetProbe : ChatProbe
         udp.Send(blackout, blackout.Length, "127.0.0.1", Osc.DefaultPort);
         if (!await Heard("B", "got", 30)) Fail("B never got the show");
 
+        // the screens' video effect (#2597), cued by name
+        Chat?.Send("/concert cue fx kaleidoscope");
+        if (!await Heard("B", "fx ok", 30)) Fail("B never got the screen effect");
+
         // the desk's level of the emoji over the crowd (#2552): B hears it now, C joins after and must hold it
         Chat?.Send("/concert cue emoji 0.25");
         Expect(await Until(() => Svc?.EmojiOf(0) is 0.25f, 10), $"the emoji level is set ({Svc?.EmojiOf(0)})");
         if (!await Heard("B", "emoji ok", 30)) Fail("B never got the emoji level");
-        if (!await Heard("C", "late ok", 90)) Fail("C, who joined late, never got the emoji level");
+        if (!await Heard("C", "late ok", 90)) Fail("C, who joined late, never got the held effect and the emoji level");
 
         // an MVR rig on the set (#941): set 13's patch through the file format, sent as the operator
         var mvr = Mvr.MvrFile.Write(Mvr.RigData.FromPatch(new StagePlan(ConcertPlanner.Plan(Terrain.Stadiums.StadiumCatalog.Geneva, 13)).Patch, "net"), "net");
@@ -119,6 +123,7 @@ public partial class ConcertNetProbe : ChatProbe
             if (!await Heard("B", "own ok", 30)) Fail("B never got the set's own rig back");
         }
         await Xchange();
+        Expect(Svc?.ScreenPickOf(0) == ScreenFx.PickOf(ScreenEffect.Kaleidoscope), "the screens' effect is still held after the rigs");
         Chat?.Send("/concert release");
         Expect(await Until(() => Svc?.SeedFor(0) == null, 10), "released: tonight's show is back");
     }
@@ -169,10 +174,11 @@ public partial class ConcertNetProbe : ChatProbe
         finally { desk.Stop(); }
     }
 
-    /// <summary>C (#2552): joins while the set is hosted and its emoji level already set.</summary>
-    private async Task RunLate()
+    /// <summary>The late joiner: the set, its held screen effect (#2597) and its emoji level (#2552) were there before it came.</summary>
+    private async Task RunC()
     {
-        Expect(await Until(() => Svc?.SeedFor(0) == Seed, 20), $"a late joiner gets the set (seed {Svc?.SeedFor(0)})");
+        Expect(await Until(() => Svc?.SeedFor(0) == Seed, 30), $"a late joiner gets the hosted set (seed {Svc?.SeedFor(0)})");
+        Expect(await Until(() => Svc?.ScreenPickOf(0) == ScreenFx.PickOf(ScreenEffect.Kaleidoscope), 30), $"and its held screen effect (pick {Svc?.ScreenPickOf(0)})");
         Expect(await Until(() => Svc?.EmojiOf(0) is 0.25f, 10), $"with the emoji level ({Svc?.EmojiOf(0)})");
         Say("late ok");
     }
@@ -187,6 +193,8 @@ public partial class ConcertNetProbe : ChatProbe
         Expect(last is { Length: 512 } && last[1] == 0xAB && last[511] == 0xCD, "with the bytes A's controller sent");
         Expect(await Until(() => Svc?.CuesOf(0) is { Blackout: true }, 20), "the OSC blackout reaches this peer as a cue");
         Say("got");
+        Expect(await Until(() => Svc?.ScreenPickOf(0) == ScreenFx.PickOf(ScreenEffect.Kaleidoscope), 30), $"the screens' effect reaches this peer (pick {Svc?.ScreenPickOf(0)})");
+        Say("fx ok");
         Expect(await Until(() => Svc?.EmojiOf(0) is 0.25f, 20), $"the operator's emoji level reaches this peer ({Svc?.EmojiOf(0)})");
         Say("emoji ok");
 
