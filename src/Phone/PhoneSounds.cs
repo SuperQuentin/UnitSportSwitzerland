@@ -9,7 +9,7 @@ namespace UnitSport.Phone;
 /// </summary>
 public static class PhoneSounds
 {
-    private static AudioStreamWav? _draw, _hinge, _tap, _buzz, _shutter;
+    private static AudioStreamWav? _draw, _hinge, _tap, _buzz, _shutter, _match;
 
     /// <summary>Out of the pocket: a short cloth rustle.</summary>
     public static AudioStreamWav Draw => _draw ??= Dsp.OneShot(0.28f, 8891, (rng, n) =>
@@ -67,6 +67,20 @@ public static class PhoneSounds
                 float t = i / (float)Dsp.Rate - at;
                 lp += ((float)rng.NextDouble() * 2f - 1f - lp) * 0.5f;
                 s[i] += (lp * 0.6f + Mathf.Sin(Mathf.Tau * 2600f * t) * 0.4f) * Mathf.Exp(-t * 120f) * 0.45f;
+            }
+        return s;
+    });
+
+    /// <summary>An old photo lies on the view (#2639): two soft bell notes, a fifth apart, the second left to ring.</summary>
+    public static AudioStreamWav Match => _match ??= Dsp.OneShot(1.1f, 2639, (_, n) =>
+    {
+        var s = new float[n];
+        foreach (var (at, hz) in new[] { (0f, 659.3f), (0.13f, 987.8f) })
+            for (int i = (int)(at * Dsp.Rate); i < n; i++)
+            {
+                float t = i / (float)Dsp.Rate - at;
+                s[i] += (Mathf.Sin(Mathf.Tau * hz * t) + 0.35f * Mathf.Sin(Mathf.Tau * hz * 2.76f * t) * Mathf.Exp(-t * 9f))
+                    * Mathf.Min(1f, t * 400f) * Mathf.Exp(-t * 4.2f) * 0.22f;
             }
         return s;
     });

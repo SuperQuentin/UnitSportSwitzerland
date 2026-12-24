@@ -471,6 +471,41 @@ public partial class DayNight : Node
     private bool _mistTopKnown;
     private float _mistSampleIn;
 
+    /// <summary>The hour a picture of the ground as it is takes when the sun is down (#2662).</summary>
+    private const double PictureHour = 11;
+
+    /// <summary>A picture of the ground as it is would show this world's snow or its dark.</summary>
+    public static bool Veiled => OccasionSnow > 0f || Instance is { Night: > 0.02f };
+
+    /// <summary>
+    /// One frame drawn off the screen of the ground as it is (#2639): no occasion's snow, and by day while the sun is down
+    /// (#2662). Then the snow and the hour are back, before the screen draws again: nothing in the world saw them go.
+    /// </summary>
+    public static void DrawUnveiled()
+    {
+        var sky = Instance is { Night: > 0.02f } d ? d : null;
+        double hour = sky?.Hour ?? 0;
+        try
+        {
+            sky?.Stand(PictureHour);
+            RenderingServer.GlobalShaderParameterSet(GSnow, 0f);
+            RenderingServer.ForceDraw(swapBuffers: false);
+        }
+        finally
+        {
+            if (sky != null) sky.Stand(hour);   // its snow with it
+            else RenderingServer.GlobalShaderParameterSet(GSnow, OccasionSnow);
+        }
+    }
+
+    /// <summary>The whole light of an hour at once, the sun's node with it (a moved node reaches the renderer only at the frame's end).</summary>
+    private void Stand(double hour)
+    {
+        Hour = hour;
+        Apply(0);
+        Sun?.ForceUpdateTransform();
+    }
+
     /// <summary>
     /// Snow, lights and valley mist. All zero with no occasion running, which the shader include
     /// treats as "change nothing".

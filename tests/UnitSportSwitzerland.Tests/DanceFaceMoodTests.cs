@@ -13,6 +13,20 @@ public class DanceFaceMoodTests
             new SongMood(valence, energy, feel), hold, phrase), seed);
 
     [Fact]
+    public void A_calm_song_shows_a_serene_face_that_still_blinks()
+    {
+        for (int phrase = 0; phrase < 8; phrase++)
+        {
+            var f = With(SongFeel.Calm, 0.1f, 0.4f, phrase: phrase, seed: 1u);
+            Assert.Equal(FaceEyes.Normal, f.Special);
+            Assert.InRange(f.OpenL, 0.45f, 0.75f);
+            Assert.True(f.Smile > 0.25f && f.Jaw < 0.1f, $"{f.Smile} {f.Jaw}");
+        }
+        for (byte energy = 0; energy <= 2; energy++)
+            Assert.Equal(UnitSport.Avatar.DancePick.FeelWeight((int)SongFeel.Dreamy, energy), UnitSport.Avatar.DancePick.FeelWeight((int)SongFeel.Calm, energy));
+    }
+
+    [Fact]
     public void A_neutral_mood_changes_nothing()
     {
         var plain = DanceFace.Target(new DanceHearing(0, 1, 0.7f, 0.3f, 0f, 0f, 1, 2, 0), 5u);

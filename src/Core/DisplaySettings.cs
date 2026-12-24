@@ -43,9 +43,13 @@ public partial class DisplaySettings : Node
         return scale / canvasToWindow;
     }
 
-    private void ApplyScale() =>
+    private void ApplyScale()
+    {
         // In VR the window is the monitor view: its render scale still applies
         GetViewport().Scaling3DScale = EffectiveScale(GameSettings.Current.RenderScale, GetWindow().Size);
+        // how many pixels a mesh LOD's error may cover before the finer one draws (#2176; Godot's own is 1)
+        if (CmdArgs.Float("--meshlod") is { } px) GetViewport().MeshLodThreshold = px;
+    }
 
     /// <summary>What a style change touches: the 3D scale and the anti-aliasing.</summary>
     private void ApplyView()

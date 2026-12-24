@@ -48,7 +48,8 @@ public partial class VehicleBody : CharacterBody3D, Net.IInterestEntity, Core.IO
     public Quaternion NetTilt
     {
         get => _tiltEnu.At(Origin.Frame, Position).ToEnu(Tilt);
-        set => Tilt = _tiltEnu.At(Origin.Frame, Position).FromEnu(value);
+        // (an aircraft on rails poses itself on every peer, VehicleBody.Rail.cs)
+        set { if (_place is not { Held: true }) Tilt = _tiltEnu.At(Origin.Frame, Position).FromEnu(value); }
     }
     private Core.EnuNear _tiltEnu;
     /// <summary>Rotor / prop spool as the authority simulates it; a remote copy used to guess it from <see cref="EngineOn"/>.</summary>
@@ -196,6 +197,7 @@ public partial class VehicleBody : CharacterBody3D, Net.IInterestEntity, Core.IO
             Owner = state.Owner,
         };
         if (v.Ride is IBed { HasBed: true } bed) v.BedLoad = bed.BedLoad;
+        if (v.Ride is Airliner own) own.Scheme = RailScheme(state.Name);
         if (state.Owner > 0) v.SetMultiplayerAuthority((int)state.Owner);
         return v;
     }
@@ -348,7 +350,7 @@ public partial class VehicleBody : CharacterBody3D, Net.IInterestEntity, Core.IO
         }
 
         if (!IsMultiplayerAuthority()) SetPhysicsProcess(false);
-        else if (!_asleep) SetAnchored(true);
+        else if (!_asleep && !OnRails) SetAnchored(true);
 
         // a train stands on the ground from its first drawn frame, not one frame later from _Process,
         // where it showed level at its origin first (#560)
@@ -448,7 +450,7 @@ public partial class VehicleBody : CharacterBody3D, Net.IInterestEntity, Core.IO
     /// <summary>Opens or shuts one door. The authority's call: others ask <see cref="VehicleManager.ToggleDoor"/>.</summary>
     public void ToggleDoor(byte bit)
     {
-        if (Wrecked || Ride is not (Car or Truck { IsBus: true } or Truck { CarDoors: true } or Steamer or Airliner)) return;
+        if (Wrecked || OnRails || Ride is not (Car or Truck { IsBus: true } or Truck { CarDoors: true } or Steamer or Airliner)) return;
         DoorsOpen ^= (byte)(bit & 15);
         _shutDriverIn = 0f;   // a door someone chose to leave open stays open
     }
@@ -480,6 +482,8 @@ public partial class VehicleBody : CharacterBody3D, Net.IInterestEntity, Core.IO
         if (Ride is Train) return;
         // airstairs in the way of an aircraft taxiing off are shoved clear, asleep or not (#417)
         if (Ride is Airstairs) PushAirstairs(dt);
+        // an airport's aircraft (#2606, VehicleBody.Rail.cs): moved by air traffic alone
+        if (OnRails) return;
         // in a UFO's tractor beam (#861, VehicleBody.Beam.cs): the beam moves it
         if (BeamHolding(dt)) return;
         // a transit vehicle's pilot on the server (#2105, VehicleBody.Transit.cs): the pilot moves it
@@ -928,7 +932,7 @@ public partial class VehicleBody : CharacterBody3D, Net.IInterestEntity, Core.IO
     /// <summary>Blows it up: the flag every peer watches. Only the authority calls this.</summary>
     public void Explode()
     {
-        if (Wrecked) return;
+        if (Wrecked || OnRails) return;
         Wrecked = true;
         Health = 0f;
         EngineOn = false;

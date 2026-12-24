@@ -13,6 +13,7 @@ public class HandGripTests
     {
         new object[] { GripId.Sword }, new object[] { GripId.Microphone },
         new object[] { GripId.Guitar }, new object[] { GripId.Stick },
+        new object[] { GripId.LapBar }, new object[] { GripId.Case }, new object[] { GripId.Cart },
     };
 
     private static Vector3[] Ring(HandGrip g, int finger)
@@ -77,6 +78,20 @@ public class HandGripTests
         Assert.True(Math.Abs(Vector3.Dot(th[1] - th[2], G.Axis) - (HandGrip.Offset(0) - HandGrip.Offset(1))) < Tolerance);
         for (float t = 0f; t <= 1f; t += 0.05f)
             Assert.True(G.DistanceToAxis(Vector3.Lerp(th[0], th[1], t)) > G.HandleRadius + HandGrip.ThumbRadius - 0.001f);
+    }
+
+    [Theory, InlineData(GripId.Sword), InlineData(GripId.Case), InlineData(GripId.Cart)]
+    public void The_closing_thumb_never_passes_through_the_handle(GripId id)
+    {
+        var g = HandGrip.Of(id);
+        var th = new Vector3[3];
+        g.ThumbPoints(th);
+        for (int part = 0; part < 2; part++)
+            for (float t = 0f; t <= 1f; t += 0.02f)
+            {
+                float off = g.DistanceToAxis(Vector3.Lerp(th[part], th[part + 1], t)) - g.HandleRadius - HandGrip.ThumbRadius;
+                Assert.True(off > 0f, $"{off * 1000f:F1} mm at {t:F2} of part {part}");
+            }
     }
 
     [Theory, MemberData(nameof(Grips))]
@@ -175,8 +190,11 @@ public class HandGripTests
     public void Only_the_grips_own_hands_close()
     {
         Assert.True(HandGrip.Closes(GripId.Sword, true) && HandGrip.Closes(GripId.Sword, false));
+        Assert.True(HandGrip.Closes(GripId.LapBar, true) && HandGrip.Closes(GripId.LapBar, false));
         Assert.True(HandGrip.Closes(GripId.Microphone, true));
         Assert.False(HandGrip.Closes(GripId.Microphone, false));
+        Assert.True(HandGrip.Closes(GripId.Case, true) && !HandGrip.Closes(GripId.Case, false));
+        Assert.True(HandGrip.Closes(GripId.Cart, true) && HandGrip.Closes(GripId.Cart, false));
         // the guitar's fist is the fretting hand's: the figure's left, the rig's right (left = false)
         Assert.True(HandGrip.Closes(GripId.Guitar, false));
         Assert.False(HandGrip.Closes(GripId.Guitar, true));

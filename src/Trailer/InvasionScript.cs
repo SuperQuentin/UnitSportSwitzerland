@@ -2,10 +2,12 @@ using System.Collections.Generic;
 using System.Linq;
 using Godot;
 using UnitSport.Avatar;
+using UnitSport.Cinema;
 using UnitSport.Items;
 using UnitSport.Player;
 using UnitSport.Ui.Bubbles;
 using static UnitSport.Trailer.TrailerScript;
+using Key = UnitSport.Cinema.Key;
 
 namespace UnitSport.Trailer;
 

@@ -1,0 +1,165 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using UnitSport.Airports.Flights;
+using UnitSport.Terrain.Format.Airports;
+
+namespace UnitSport.Airports.Traffic;
+
+// Plain C# (linked into the unit tests).
+
+/// <summary>
+/// An airport's network as the flights need it (#2606): the stands an aircraft can really reach and leave without touching one
+/// parked beside it, their gates, the longest runway. Every peer works it out from the same <see cref="AirportSite"/> and gets the
+/// same, so nobody is told a stand or a gate. A stand is named by its id there and on the boards.
+/// </summary>
+public sealed class SiteFacilities
+{
+    /// <summary>
+    /// Kept between a rolling aircraft and a parked one, m. The rules ask for more; but stands are mapped with the aircraft that really
+    /// use them, often smaller than the largest of their letter, which is what is drawn.
+    /// </summary>
+    private const double Clearance = 0.5;
+
+    public required AirportInfo Airport { get; init; }
+    /// <summary>The IANA zone its timetable is in.</summary>
+    public required string Zone { get; init; }
+    public required AirportFacilities Facilities { get; init; }
+    /// <summary>The stands flights are given.</summary>
+    public required IReadOnlySet<string> Usable { get; init; }
+    public required AirfieldMap Map { get; init; }
+
+    /// <param name="known">The airport as the schedules name it; null when they do not have it.</param>
+    /// <param name="kept">Stands kept for something else (a parked aircraft of the scenery): no flight gets them.</param>
+    /// <returns>Null when no aircraft can use it: no runway long enough, or no stand with a way to it.</returns>
+    public static SiteFacilities? Of(AirportSite site, AirportInfo? known, IReadOnlySet<string>? kept = null)
+    {
+        var map = new AirfieldMap(site);
+        if (map.Runways.Count == 0) return null;
+        var stands = Reachable(map, kept);
+        if (stands.Count == 0) return null;
+        var gates = site.Gates.GroupBy(g => g.Id, StringComparer.Ordinal).Select(g => g.First()).ToList();
+        var refs = gates.GroupBy(g => g.Ref, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
+        string Name(SiteGate g) => g.Ref.Length > 0 && refs[g.Ref] == 1 ? g.Ref : g.Id;
+        var spots = stands.Select(o => new StandSpot(o.Stand.Id, (StandSize)o.Size, o.Stand.Kind == StandKind.Contact, o.Stand.Terminal ?? "",
+            [.. gates.Where(g => g.Stand == o.Stand.Id).Select(Name)], o.Stand.Use == ApronUse.Cargo)).ToArray();
+        int passenger = spots.Count(s => !s.Cargo);
+        var (country, zone) = Where(site.Code);
+        return new SiteFacilities
+        {
+            Airport = known ?? new AirportInfo(site.Code, site.Iata, site.Name, site.Name, country, site.Origin.Lat, site.Origin.Lon),
+            Zone = zone,
+            // counters and belts are not in the site: by the stands, as many as their flights fill
+            Facilities = new AirportFacilities(spots, [.. gates.Select(g => new GateSpot(Name(g), g.Terminal, null, g.Stand == null))],
+                (int)Math.Ceiling(4 + passenger * 1.8), Math.Max(1, (int)Math.Ceiling(passenger / 7.0)), (int)map.Runways.Max(r => r.Length)),
+            Usable = stands.Select(s => s.Stand.Id).ToHashSet(StringComparer.Ordinal),
+            Map = map,
+        };
+    }
+
+    /// <summary>A country and its zone by the first letters of an ICAO code: the areas the game has rules for.</summary>
+    private static (string Country, string Zone) Where(string code) => code.Length == 4 && code[0] == 'C' ? ("CA", "America/Toronto") : ("CH", "Europe/Zurich");
+
+    /// <summary>
+    /// The stands with a way in and out, none of which stands in the way to another, each with the largest aircraft it is used for. Where
+    /// they are in each other's way, the one in the way of most takes a letter smaller (then the remote one, then the larger), and goes
+    /// when it has none left. (Stands are mapped with their markings' letter, also where two of the largest never stand side by side.)
+    /// </summary>
+    private static List<(SiteStand Stand, AircraftCode Size)> Reachable(AirfieldMap map, IReadOnlySet<string>? kept)
+    {
+        var planner = new RailPlanner(map);
+        var all = map.Site.Stands.Where(s => s.Node >= 0 && s.Use != ApronUse.Maintenance && s.Size >= AircraftCode.B)
+            .GroupBy(s => s.Id, StringComparer.Ordinal).Select(g => g.First()).ToList();
+        var size = all.Select(s => s.Size).ToArray();
+        var parked = all.Select((s, i) => Parked(s, size[i])).ToArray();
+        // what comes to a stand would touch another there: [who, whom]; two that are never used together
+        var blocks = new bool[all.Count, all.Count];
+        var never = new bool[all.Count, all.Count];
+        var good = new bool[all.Count];
+        var ways = new List<(Rail Rail, double From)>[all.Count];
+        for (int i = 0; i < all.Count; i++)
+        {
+            good[i] = Ways(i);
+            for (int k = 0; k < all.Count; k++)
+                if (k != i && all[i].Excludes?.Contains(all[k].Id) == true) never[i, k] = never[k, i] = true;
+        }
+        for (int i = 0; i < all.Count; i++)
+        {
+            for (int k = 0; k < all.Count; k++) if (k != i) blocks[i, k] = Blocks(i, k);
+            if (kept?.Contains(all[i].Id) != true) continue;
+            // something stands there for good
+            good[i] = false;
+        }
+        if (kept != null)
+            for (int i = 0; i < all.Count; i++)
+                if (kept.Contains(all[i].Id))
+                    for (int k = 0; k < all.Count; k++) if (k != i && (blocks[k, i] || never[k, i])) good[k] = false;
+        while (true)
+        {
+            int worst = -1, most = 0;
+            for (int i = 0; i < all.Count; i++)
+            {
+                if (!good[i]) continue;
+                int n = 0;
+                for (int k = 0; k < all.Count; k++) if (k != i && good[k]) n += (blocks[k, i] || never[k, i] ? 2 : 0) + (blocks[i, k] || never[i, k] ? 1 : 0);
+                if (n == 0) continue;
+                n = n * 100 + (all[i].Kind == StandKind.Remote ? 10 : 0) + (int)size[i];
+                if (n > most) (most, worst) = (n, i);
+            }
+            if (worst < 0) break;
+            bool alone = Enumerable.Range(0, all.Count).Any(k => good[k] && never[worst, k]);
+            if (alone || size[worst] <= AircraftCode.B) { good[worst] = false; continue; }
+            size[worst]--;
+            parked[worst] = Parked(all[worst], size[worst]);
+            if (!Ways(worst)) { good[worst] = false; continue; }
+            // a smaller one touches nothing the larger did not
+            for (int k = 0; k < all.Count; k++)
+            {
+                if (k == worst || !good[k]) continue;
+                blocks[worst, k] = blocks[worst, k] && Blocks(worst, k);
+                blocks[k, worst] = blocks[k, worst] && Blocks(k, worst);
+            }
+        }
+        return [.. all.Select((s, i) => (s, size[i])).Where((_, i) => good[i])];
+
+        // its ways in and out, from the first runway end that has both
+        bool Ways(int i)
+        {
+            var frame = AirFrame.For(size[i]);
+            ways[i] = [];
+            foreach (var (r, end) in map.Runways.SelectMany((w, k) => new[] { (k, w.A), (k, w.B) }))
+            {
+                var arrive = planner.Arrivals(frame, r, end, all[i]);
+                if (arrive.Count == 0 || planner.Departure(frame, all[i], r, end) is not { } leave) continue;
+                foreach (var way in arrive) ways[i].Add((way, way.Vacated));
+                ways[i].Add((leave, 0));
+                return true;
+            }
+            return false;
+        }
+
+        bool Blocks(int who, int whom)
+        {
+            if (parked[who].Touches(parked[whom])) return true;
+            var there = parked[whom];
+            foreach (var (rail, from) in ways[who])
+                for (double s = from; s < rail.GroundTo;)
+                {
+                    var p = rail.At(s);
+                    var f = new Footprint(rail.Frame, p.X, p.Y, p.Heading, Clearance);
+                    if (f.Touches(there)) return true;
+                    // as far on as it is from it at least
+                    double gap = Math.Sqrt((p.X - there.X) * (p.X - there.X) + (p.Y - there.Y) * (p.Y - there.Y)) - f.Radius - there.Radius;
+                    s += Math.Max(2, gap);
+                }
+            return false;
+        }
+    }
+
+    private static Footprint Parked(SiteStand s, AircraftCode size)
+    {
+        var f = AirFrame.For(size);
+        double h = RailBuilder.Rad(s.Heading);
+        return new Footprint(f, s.At.X - Math.Sin(h) * f.Wheelbase, s.At.Y - Math.Cos(h) * f.Wheelbase, h);
+    }
+}

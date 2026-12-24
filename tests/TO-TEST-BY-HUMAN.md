@@ -7,6 +7,57 @@ Something to retest over and over belongs in the playtest suite instead (`tools/
 
 Format: `- [ ] what to do → what should happen` under the feature's heading, with its PR.
 
+## Bags on the sidewalk people (issue [#2693](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2693))
+
+In a city on real tiles, Cartoon (walkers on):
+- [ ] Walk among the people → packs sit on backs with their straps over the shoulders, side bags on the hip under their strap, handbags and shopping bags held by the handles in the right hand; nothing floats, sinks in or sits on a chest
+- [ ] Follow somebody for a while → a carried bag swings a little with the step and does not cut into the leg or a skirt; a child's school satchel reads as large but not absurd
+- [ ] Step back past 40 m and in again → the bag does not pop, move or change at the near/far switch
+
+## Downloading a region in the game (PR [#2688](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2688), [#2680](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2680))
+
+On a copy without that region (`--chunks` and `--data` on an empty folder):
+- [ ] Title › map, Small around a village, Download → the bar runs through "Cube heights" to "Cube region files", then the marker says real terrain is ready; start a world there without closing the game → the real village
+- [ ] Start a download beside a region you are standing in and keep playing → the world around you stays whole, no holes or wrong ground
+- [ ] Stop a download half way, open the map again → its tiles are not called ready; Download again → it finishes them
+
+## The airfield's paint, lights and signs (PR [#2617](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2617), [#2607](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2607))
+
+At an airport of the round world (London's YXU once its leaves are published, or `--world fixture --chunks fixture:airport --frame earth`):
+- [ ] Fly a 3 degree approach by day and at night (`/time set 23:00`) → two red and two white on the PAPI; low: more red; high: more white; the change from red to white is a short pink, not a flicker
+- [ ] Taxi out behind the yellow lines to the runway → the signs name the taxiway you are on and the runway ahead, the holding lines come before the runway, their red lights in the ground read as a bar
+- [ ] Headset, at night: the points of light are the same size in both eyes and do not swim when the head turns; signs are read at about 60 m
+- [ ] The windsock turns and lifts with the wind the gliders feel; walk into a floodlight mast → solid
+
+## The phone's hologram map (PR [#2553](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2553), [#1827](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/1827))
+
+On real tiles, Cartoon, in a window (`--goto Grindelwald`):
+- [ ] Phone › Map, press H (or the bar's 3D) → the phone lies flat, the camera tips over your shoulder onto the relief in about 0.3 s, no slow dolly; H again → the flat map
+- [ ] Real mouse: drag across the relief → it turns, a window's width is about 1.5 turns, the feel is neither twitchy nor sluggish; the wheel zooms about the point under the pointer, a notch is half a step; a click picks the nearest place or a spot, its card follows it; Travel → the curtain, then you are there
+- [ ] Walk with WASD while it is up → the body walks, the hologram stays over the phone without shaking
+- [ ] A real pad: right stick x turns, y zooms (and does not turn the view), D-pad moves, A picks then travels, X centres on you, Y back to the flat map, B back
+- [ ] Zoom in to the two closest steps at Grindelwald (about 11 and 4 km across) → ridges, gullies and the valley floor show, the contour lines spread up the walls, no smooth bowl; the first step in may take half a second to sharpen (the tiles are read). Heights stay ×3 at every zoom (the owner's choice)
+- [ ] PS1 and Realistic (`--style ps1`, `--style realistic`) → still reads as a relief; a fursuit (`--fursuit fox`, also bear, dog, bunny) → the relief stands a little ahead of the phone, about the size it is without a suit, the head at most at the picture's edge
+- [ ] Headset: the Map app on the phone in the left hand → the hologram stands 20 cm over it; grip it with the right hand and go round → it turns with the hand; grip and move the hands apart → it zooms; touch the relief with the right index → a place is picked, the glass says "Travel to …", its tap travels; the glass's Hologram button turns it off
+- [ ] Headset: the wrist ring's *3D map* and the wrist menu's *3D map over your phone* → the phone opens on the Map with the hologram
+- [ ] Touch (an Android phone): the glass's Hologram button; one finger turns, two pinch, a tap picks, the card's Travel goes
+## Touch UI ([#2173](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2173))
+
+On a real phone, landscape (the PR was only checked on desktop `--mobile`).
+- [ ] Title, Settings (every tab), Multiplayer, Solo, Character → every button, tab, dropdown row and toggle is hit with a thumb on the first try; text reads at arm's length.
+- [ ] Slider (volume) → drag with a thumb; the grabber is easy to grab and the page still scrolls by dragging the rest of the row.
+- [ ] A phone with a notch / punch-hole → no menu content under it or the gesture bar (safe area).
+- [ ] Multiplayer list → server name and ping are readable, star / edit / remove are separate targets.
+- [ ] Settings and Multiplayer are not cramped: note any page that needs too much scrolling or any text still too small (#2173).
+
+## Blue Fire coaster (PR [#2586](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2586), [#2585](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2585))
+
+Fun world, west of the avenue:
+- [ ] A whole lap in first person, then third (V) → it feels like the real ride: the launch's push, smooth transitions, no jerk or stutter; the third-person camera never goes through track or supports in a way that bothers
+- [ ] On a pad: board and get out with interact, look round with the stick, the rumble at the launch and in the bottoms of the drops
+- [ ] In VR: a grip boards, the head sits at the rider's eye, a whole lap is bearable (loop, corkscrews, roll); say if a level-horizon option is wanted
+- [ ] The sounds: wheel roar rising with speed, the launch's whine, the brakes; heard from the platform and from the seat
+
 ## Saved looks in the Character menu (PR [#2551](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2551), [#2550](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2550))
 
 Character menu (P on foot, or Start › Character), Look tab, scroll to "Saved looks":
@@ -24,6 +75,23 @@ In a window, Cartoon then PS1, `/give` any Fass 90 (or search "Fass 90" in the c
 - [ ] Third person, walking, aiming and lying at a lane → both hands on the grip and the handguard, nothing through the body
 - [ ] Aim a precision Fass 90 or the hunting rifle (mouse, pad, touch), at 16:9 and ultrawide and in a narrow window → one round scope picture, the crosshair on the spot the shot lands, readable on sky and on forest; binoculars still show two circles; in a headset nothing new appears
 - [ ] On a pad and in a headset → grabbing and holding it feels the same size as the other guns; the pink, orange and white ones read well outdoors
+
+## Lyric mood in the faces and moves ([#2552](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2552), phase F)
+
+At a concert (and dancing by a radio) playing a real sung CD that has lyrics, Cartoon then PS1:
+- [ ] Watch the singer and the dancers through a verse and a chorus -> faces suit what is sung (soft on love, sad, effort on anger, serene on calm words), and do not flip back and forth
+- [ ] The moves and camera cuts on a section of calm or love words -> gentler than on a loud one
+- [ ] Pick "Calm" on the wheel's "Faces: happy" page (pad and VR too) -> it blinks, reads as serene, not asleep, not smug; another player sees it
+
+## Concerts: emoji over the crowd for the words sung ([#2552](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2552), phase D)
+
+At a concert playing a CD that has lyrics (`/cd analysis` counts them), Cartoon then PS1:
+- [ ] Stand on the floor, then in a stand → faces, hearts, stars or "!" rise from heads when the words are happy, sad, loving, angry and so on (never zzz: bored is off); they read at a glance, the stage stays visible, and nothing shows between songs or on a CD without lyrics
+- [ ] The light desk (E at the console) → Lights → "Lyric emoji" down to 0 and back with mouse, pad and VR → the crowd and the screens stop and start again for everyone
+- [ ] In a headset → the emoji face you in both eyes, none stuck to your face
+- [ ] A real burned CD with lyrics → emoji rise on the side screens and the centre wall with the words, from the far stand too; the screens' own content and the singer's face on the camera clip stay readable
+- [ ] In a headset, near and far from a screen → the screen emoji sit on the wall in both eyes, no flicker
+- [ ] A set with an imported MVR video wall playing a video → the emoji rise over the video, none behind it or outside it
 
 ## Concerts: dancing in time with what is heard, moods ([#2501](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2501), part A)
 
@@ -55,6 +123,25 @@ In a window, first person, a Faces page of the emote wheel (hold B):
 - [ ] On a big-eared or big-headed fursuit and with a hat → the head fits, nothing cut off (the effects hide inside a big suit head: known, `avatar/head-fx`)
 - [ ] In VR → nothing appears and the face effects do not show over your own head
 
+## Conversations with errand givers (PR [#2506](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2506), [#2345](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2345))
+
+In a window, Cartoon, `--world fixture --pois fixture --givers fixture` (offline or a server with the same flags), then on a real region:
+- [ ] Talk to a giver, pick Chat (3 or C) → "Hmm." only for a moment, the line written out word by word, a question about the same thing, three answers that read as a friendly, a curious and a blunt person; 1-3 answer, 0 / Esc / B go back to the errands
+- [ ] On a pad: D-pad moves between the answers, A picks, B goes back to the errands and then leaves; the hints read A and B, not keys
+- [ ] In VR: laser and trigger on the same panel's buttons; the text is readable at arm's length
+- [ ] On a phone: touch the answers; the panel does not hide the thumbsticks
+- [ ] Walk up to a giver and wait 3 s, then talk → the first line is there at once (a model, not the written line)
+- [ ] Two players at one giver: the second sees the same line; both answer at once → one is told "Somebody else answered first."
+- [ ] A second player, minutes later, at a giver somebody chatted to → its first line is another one and the model has been told what was said before
+- [ ] With the model set to `local` and downloaded: the first talk after the game start is not stalled, and no error shows while the model loads
+- [ ] Read a few talks with Gemma (the prompt and model changed after the owner's comparison) → in character, about one thing, no made-up figures, the answers sound like the visitor
+- [ ] Talk in the first seconds after the start with `local` → a written line at once, not "Hmm." for 6 s; a minute later the model writes
+- [ ] On a graphics card with 6 GB or 8 GB, the game in Realistic at full screen → the model loads beside the game, no stutter; on a card with less than 4.5 GB free → written lines and no error
+- [ ] An hour of play with many talks → the computer's memory use by `llama-server` stays near 5 GB
+- [ ] A giver of a news-following kind in a canton with news ([#2689](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2689)): on its third turn it answers you, then brings the news up in one short remark with no figures; the full line only when you ask; afterwards it goes on with something else
+- [ ] A whole talk of six turns with a model, in the game: every answer you pick gets a reply, and the goodbye answers your last one
+- [ ] Another player near the giver (not in the chat) sees its line over its head, and not with the player on the chat's ignore list
+
 ## Relief driver errands, trains (PR [#2449](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2449), [#2394](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2394))
 
 In a window on a server with the train lines (or offline with `--transit-dir` T1's lines), Lausanne (`--at 2537950,1152050 --date 2027-07-15 --time 12 --occasion none`):
@@ -81,7 +168,16 @@ In a window, Cartoon, `--date 2027-07-15 --occasion none`, the test chain (`--wo
 - [ ] Arrival's second step → the red RUPPEN helicopter circles over B high up, rotor turning, the name readable on the boom with binoculars
 - [ ] Night walk at 21:30 → Sepp walks after you from the start, runs when you are far, stays beside you; no foot sliding that looks wrong
 - [ ] Two players, not in a party, the second standing at B while the first plays Arrival → the second sees no helicopter; in a party and joined to Lost and found → both see Corinne and the tin at C
-- [ ] Bettmeralp with the region built (step 6 builds it on E:), 15:00 (`--time 15`) → Anna on her bench on the Beiz's terrace with jackdaws pecking at her feet; the bench and Anna on the ground, not floating or sunk; Edith at the door
+- [ ] Bettmeralp with the region built (step 6 builds it on E:), 15:00 (`--time 15`) → Anna on her bench on the Beiz's terrace with choughs pecking at her feet; the bench and Anna on the ground, not floating or sunk; Edith at the door
+
+## Story systems (PR [#2663](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2663), [#2662](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2662))
+
+The test chain (`--world fixture --chunks fixture:flat --story-test`):
+- [ ] Finish Arrival with sound on → the phone rings with the invites' chime, F2 answers, Edith's voice comes from nowhere in particular
+- [ ] The same call on a gamepad (Start menu › Invites) and in VR (wrist menu › Invites) → answers and declines; the caption is readable in VR
+- [ ] The same call on a phone (touch) → the card can be tapped
+- [ ] Night walk with Sepp, walking and running → his rope hangs from your harness to his and does not cut through either body; his lines do not get in the way of walking
+- [ ] After "Hand it in", Journal › Quests → "Start the story anyway" with the pad and in VR
 
 ## Vehicle paths debug drawing (PR [#2447](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2447), [#2436](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2436))
 
@@ -1542,7 +1638,7 @@ A windowed offline game on real terrain with the adventure on. `--worldevent cow
 
 ## Teleport on foot lands outside buildings ([#1342](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/1342))
 
-- [ ] On foot, click a house in a dense town on the adventure map (and the XR hand map, `/goto` onto a footprint) → you land on the nearest open ground beside it, never inside; the travel curtain lifts only once you stand there.
+- [ ] On foot, click a house in a dense town on the adventure map (and the phone's hologram, `/goto` onto a footprint) → you land on the nearest open ground beside it, never inside; the travel curtain lifts only once you stand there.
 - [ ] Teleport into a forest → you end up in the nearest clearing (up to 150 m); is that acceptable?
 
 ## City main-thread hot spots ([#1345](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/1345))
@@ -1817,6 +1913,46 @@ Offline, in a window, `--frame earth` in Geneva (Cartoon), `--date 2027-07-15`.
 - [ ] Offline (`--frame earth`, Geneva): set up a telescope, quit, start again, E at it → the view opens and stays.
 - [ ] At the longest end (500,000 mm), follow the moon from the menu → its surface holds still; on the drive (Use) it may tremble by a pixel.
 
+## The phone: folded first, walking everywhere ([#1825](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/1825))
+
+In a window on a real map, Cartoon, first and third person.
+
+- [ ] Third person, open the phone (Y twice): the unfold and the camera over the right shoulder are the old ones (about half a second), the phone seen from above and behind, its labels readable; walk with WASD and the picture stays steady and the phone stays in view; fold (Esc) and the normal camera and the corner phone come back. The idle chat hint and the key list are gone while it is open; the finger is only a fingertip over the page.
+- [ ] Open, hold the right button and look around: the shoulder camera turns with the mouse; the cursor works the phone's tiles again on release. Walk into a wall or a tree behind you: the camera does not go through it.
+- [ ] First person, open: the phone is still the small one in the lower right, no shoulder view.
+- [ ] Walk with the cursor on a real mouse: open the phone on the Map, WASD to walk, move the cursor over a row, click it; hold the right button and turn the view → the cursor hides while held and comes back at the same place on release; does the hold-to-look feel right (no jump of the view on press or release)?
+- [ ] On a real gamepad with the phone out (folded, then open): left stick walks, right stick looks, D-pad picks, A presses → A never jumps; hold B puts the phone away; the emote wheel does not open from D-pad ↑.
+- [ ] Press Y three times → folded (about 0.15 s), open on the app you used last, put away; a digit on the cover opens its app; Y typed in the Map search types. Does it feel quick, not abrupt? In a car, Y is still the cruise control.
+- [ ] Folded, the mouse looks freely with no cursor and the wheel zooms the camera; open, a cursor appears; Esc back to the cover and the mouse looks again.
+- [ ] Open on any app and sprint from standstill (Shift) → the phone goes away; nothing stops the walk.
+- [ ] Look at the phone folded and open while walking, in both views, at 1920x1080 → the screen is in the lower right, about 43 % of the width open, readable and clickable, the world and horizon visible, the body and the pointing hand not in front of it.
+- [ ] A Map pick still hides the jump behind a black curtain, however you walk meanwhile.
+- [ ] In a headset: the phone still opens by the free hand, the fingertip works the glass, the body walks (nothing changed).
+- [ ] On a phone or tablet (touch): the PHONE pill takes it out folded, a tap opens it, the apps are square on and the stick does not walk meanwhile (unchanged).
+## The shared motion helper, on the pause menu ([#1831](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/1831))
+
+In a window (`--menu`, or Esc in a world), Cartoon.
+
+- [ ] Open and close the pause menu with Esc, a few times fast → it springs in (a slight overshoot, about 0.18 s) and shrinks out quicker (0.10 s); keys and the pointer work at once, Esc twice in a row never leaves it half-faded.
+- [ ] Click Resume, Settings, Controls → each button squashes a little and springs back; the page it opens is not delayed.
+- [ ] Settings › Gameplay › Reduce motion on, then open and close the pause menu → a plain fade, no scale and no squash.
+- [ ] In a headset, open the pause menu → a plain fade, no scale.
+
+## The Map app is a real map ([#1826](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/1826))
+
+In a window on a real map, Cartoon, first and third person.
+
+- [ ] Third person, open the phone on Home (camera over the shoulder), then open the Map: the camera eases back to the normal one under the map and the small phone appears at the lower right; Esc to Home and it eases back over the shoulder.
+- [ ] Open the phone on the Map (Y twice from the pocket): a large see-through map springs in over about three quarters of the view, the world visible behind it, the phone peeking at the lower right. Drag with the real mouse: it follows the hand without lag; the wheel zooms about the cursor.
+- [ ] Walk (WASD) with the map up: the background fades to about 20 % over a fraction of a second, the labels, borders and arrow stay crisp; stop and it comes back. Judge it over snow, a bright sky and night.
+- [ ] `/` (or the bar's Search): the drawer opens, type a town, Enter: the map glides to it and the card shows Travel; Enter again travels behind the black curtain. Esc closes the drawer, then the card, then the app.
+- [ ] On a real gamepad: D-pad pans, LB / RB zoom, X opens the drawer, D-pad down to a row, A picks it, A again travels; the left stick keeps walking.
+- [ ] Hold the right mouse button over the map: the view turns, the cursor returns where it was; click a marker right after.
+- [ ] Adventure on: fog over unexplored land, found places as discs; off: every town, summit and pass, no fog.
+- [ ] In a headset: the Map app still lists places on the glass (no map over the view); touch (`--mobile`): the same list.
+- [ ] In a fox suit (`--fursuit fox`), open the phone on Home (the reflection in the eyes), then the Map: the big see-through map comes up with the camera eased back, and Esc to Home returns to the eyes.
+
+
 ## Walking and floating aboard the shuttle ([#1493](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/1493))
 
 Offline, in a window (Cartoon), `--frame earth` at Geneva or `--world fixture`, `--date 2027-07-15`; the shuttle from the ride menu.
@@ -1965,6 +2101,27 @@ In a window with sound, `--seat train:0` (FLIRT) or `train:1` (InterCity) beside
 - [ ] A second client beside the line as the first drives by sounding the horn → it hears the horn, the motors and the brakes from the passing train, as loud as a train should be from the platform.
 - [ ] VR, V into the cab → the horn lever on the desk right of you: grip and push down, the horn sounds while held.
 
+## Phone frame rate: Very low detail, 0.5 scale ([#2171](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2171))
+
+On an Android phone with the release APK of this PR (measured only on a Mi 8, debug side package, offline generated world).
+
+- [ ] Fresh install, play solo → Settings shows Detail "Very low", render scale 0.5; about twice the frame rate of the previous release at the same place.
+- [ ] Update over an older install that kept the old defaults → Detail "Very low" and 0.5 after the first launch; any other setting you changed is untouched; one you set to something else than Low or 0.6 is kept.
+- [ ] Look on the phone screen at 0.5 with FXAA → text and the HUD sharp (2D is not scaled), the 3D soft but readable; touch controls respond as before.
+- [ ] Join a server from the phone → same frame rate (only offline was measured).
+
+## Phone: fewer ground triangles ([#2176](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2176))
+
+On the Mi 8 (or any phone) with a release APK of this PR, in the real Swiss region (the measurements ran on the generated fill, a plain with little relief).
+
+- [ ] Walk or drive on real mountain slopes, valley floors and a village on the phone → the ground near you is as sharp as before; farther out it softens smoothly, with no visible popping steps while you move and no thin gaps along the leaf borders (about every 600 m) or at tunnel portals and building pits.
+- [ ] Climb a steep hillside and look across the valley → ridges keep their silhouette; no flat-shaded facets on cliffs a few hundred metres out.
+- [ ] Same spot as on the previous release → clearly higher frame rate (about 22 fps against 15 at Very low, 0.5 scale on a Mi 8, generated fill).
+- [ ] Morning or evening sun in real mountains on the phone → the ground no longer shadows itself (new phone default); trees, buildings and props still shadow the ground, and slopes still read as slopes. Too flat? `--groundshadow on` is the old look.
+- [ ] Play 10 minutes without a break → the frame rate holds instead of dropping after about 4 minutes.
+- [ ] Take a photo with the camera item (any device) → the white flash still shows and fades.
+- [ ] Optional: `--groundshadow off` (phones only matter if the frame rate is still short) → ground no longer shadows itself; trees and buildings still shadow the ground.
+
 ## Timetabled CGN steamers (PR [#2108](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2108), [#379](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/379))
 
 In a window on the D: region with the N4 line (`--frame flat --steamer-lines <transit_boats.json>`, or a `transit_lines.json` holding it), on foot at Bellevue's landing (`--at 2501141,1123417 --time 10`), then a second client joining.
@@ -2078,6 +2235,23 @@ The London leaves rebuilt with #2242 (`--cube-roads --cube-osm ...`, then `--cub
 - [ ] Start the game once that is up, then look in `user://news` → the index and the cantons' packs are there; start again offline → no error, same packs
 - [ ] With a free `NEWS_OTD_KEY` → the log says "siri ok" with some facts; compare three lines with the real disruptions
 
+## Phone and eyes: a real reflection, blinks, breathing hands, the trip's black (PR [#2419](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2419), [#2400](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2400))
+
+In a fursuit with big round or pie eyes (fox, dog, bear, bunny), by day, desktop:
+- [ ] Open the phone on Home, third and first person → the phone, both forearms and the landscape in the shoulder-side eye, the phone upright and ~15 % of the eye, no sleeve over a tile; the screen reads the right way round
+- [ ] Look at the hands, sleeves and the phone's rim in the eye → as crisp as the screen's text, no purple edge; the landscape behind is softly blurred, no rings at the rim
+- [ ] Open it in a place with mountains in front (Lavaux, Rigi viewpoints) → sky, mountains and ground still told apart in the blur round the upper rim; colours like the direct view
+- [ ] Watch the eye for 30 s → it blinks, the lid covers the reflection; a click during a blink still works; the hands rise and sink a few millimetres, calmer with the cursor on the screen; nothing moves with Reduce motion on
+- [ ] Walk and turn with the phone open → the hands glide; does the landscape in the eye step (it is filmed at 15 Hz)?
+- [ ] Travel from the phone in a suit, third person → the lens goes slowly on into the eye, the pupil closes over the picture, black; at the new place it comes out of the eye with the new landscape in it, sharp (no phone, no blur), round the head and back behind you, no phone in hand; does it feel smooth, is any part too fast?
+- [ ] The same without a suit, from Home (camera over the shoulder) and from the Map → the lens first swings round to the face, then into the eye; out as above
+- [ ] First person without a suit → your lids close to black and open on the new place; in a suit it goes into the eye and the lids open at the end
+- [ ] With dark glasses, a Fasnacht mask → it stops just before the face and goes black
+- [ ] Travel standing close to a wall, in a narrow street, on a steep slope, and to such places → the swing does not go through anything
+- [ ] Esc at any moment before the black, on the pad B → the lens goes back the way it came; after the black nothing happens
+- [ ] Settings, Reduce motion → plain fades
+- [ ] On a touch phone → the Cancel button is there about a second, then the lens leaves from the square view; how does that look?
+- [ ] A bulky coat: look at how the arms sit in it in the reflection
 ## Shooting ranges: targets, butts, aprons ([#2407](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2407), stage 2)
 
 - [ ] Walk to the 300 m / 50 m / 25 m facility at LV95 2559500,1186000 in Cartoon and PS1: a row of numbered target frames with a timber butt behind them stands at each range, and on the far side a pad with mats (300 m, 50 m) or tables (25 m), a canopy, numbers hung under it and a red flag
@@ -2099,9 +2273,9 @@ Petit-Lancy, `--at 2497509,1117037`: 300 m, 50 m and 25 m.
 
 ## NPC language model download (PR [#2378](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2378), [#2377](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2377))
 
-Not offered to players until [#2345](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2345): run with `--npc-model-row` and a llama-server (`--npc-llama-server`) to see Settings > Data > NPC language model.
+Hidden for now ([#2649](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2649)): start with `--npc-model-row` to test it, on a desktop with a llama-server (a release's `bin/llama`, or `--npc-llama-server`): Settings > Data > NPC language model. The model is Gemma 4 E4B.
 
-- [ ] Download the real 2.1 GB model from Hugging Face; cancel at 30 %, start again, quit the game at 50 %, start again → the bar restarts after a cancel, resumes after the quit; at the end "Checking", then "Use it" is on and the file is in `user://models/npc`
+- [ ] Download the real 5.0 GB model from Hugging Face (never done in the game, only its address, size and hash were checked); cancel at 30 %, start again, quit the game at 50 %, start again → the bar restarts after a cancel, resumes after the quit; at the end "Checking", then "Use it" is on and the file is in `user://models/npc`
 - [ ] With a full disk or a cut network → the row says why, "Try again" resumes
 - [ ] Delete → frees the file, the toggle goes back to the server's lines
 - [ ] Reach every button of the row with a gamepad (D-pad, A, B for the popups) and on the VR panel with the pad or the laser → focus never lost after a state change
@@ -2228,3 +2402,121 @@ At a concert, a song that is mostly sung, in Cartoon and in PS1:
 - [ ] Walk onto the deck during a sung part and hold the Sing emote → over a few seconds a follow spot finds you, some (not all) cameras frame you alone or with the lead; step off or stop singing and it lets go gradually, no flicker when you do a special move.
 - [ ] The lead singer turns to you: eyes first, then the head, then the body, with now and then a look back at the crowd; no twisted neck. Check it from the other side of the deck and from a second player's window: the same shots, same turn.
 - [ ] Two players singing on the deck at once → the spot and cameras do not jump between them every second.
+
+## Story dialogue and babble voices (PR [#2565](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2565), [#2564](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2564))
+
+In a window, Cartoon, `--date 2027-07-15 --occasion none`, the test chain (`--world fixture --chunks fixture:flat --story-test`):
+- [ ] By ear: the sound player (`--sounds`), "Story voices" → each person sounds like their age and character, none is annoying over ten lines, no clicks; two people are told apart with the eyes shut
+- [ ] Walk to Edith → the voice comes from her, the jaw moves with it, the pace of the letters is comfortable to read
+- [ ] Pad: Y and A go on, the D-pad moves between the answers, A answers, B twice skips; the first answer is never picked by a press meant for the line
+- [ ] VR: the panel is readable and not in the speaker's face; closing a hand goes on, the laser answers; no accidental skipping while gesturing
+- [ ] A touch screen (phone upright and lying): the panel fits, tap goes on, answers are easy to hit, the on-screen sticks do not lie over it
+- [ ] Two players in a party: the friend reads the same lines and "Lea decides", keeps walking freely, sees the answer; the panel is not in the way while driving
+
+## Street ground from OSM surface (PR [#2576](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2576), [#2282](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2282))
+
+Needs road tiles rewritten with the v10 overlay. D: has none yet; Saillon and Hermance are on E:
+(`--chunks E:/UnitSportSwitzerland/scratch/s4/2282/chunks`). In a window, Cartoon, `--date 2027-07-15 --occasion none`:
+- [ ] Walk Saillon's bourg (`--at 2580430,1113400`) → its lanes are setts from end to end, junctions included, with no asphalt cap between two sett lanes
+- [ ] Hermance's pedestrian streets (`--at 2507795,1128660`) → paving stones; the asphalt streets around them stay asphalt
+- [ ] Compare with `--no-osm-surface` at the same spots → only the ground differs
+
+## London's two-way left-turn lanes (PR [#2520](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2520), [#2516](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2516))
+
+In a window, Cartoon, `--date 2027-07-15 --time 13`, the test region's Ontario zone (World: Traffic lights region, `--at 2913500,1327400`) and London after a rebuild (Oxford St W at 42.983151,-81.294945):
+- [ ] Walk or drive along the stroad → a flat centre lane with a solid yellow line on the through lanes' side and a broken yellow one on its own side, each edge; pairs of left arrows pointing opposite ways
+- [ ] Drive toward the lights in it → it becomes the left-turn pocket with no hatched lead-in and no jog in the kerbs; a left arrow in the pocket
+- [ ] Watch traffic at ON-J34 with `--traffic 150` → cars turning left wait in the pocket and turn; nobody drives through along the centre lane mid-block
+
+## Airport passengers and staff (PR [#2627](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2627), [#2609](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2609))
+
+In Geneva's or Zurich's terminal, in the morning by the sun; checked in still pictures and headless only.
+- [ ] Walk through a check-in queue, security and a lounge → people step round you, nobody pops in or out near you, figures do not visibly change as you come within 15 m
+- [ ] Follow one passenger from the door to the gate → the walk is smooth, the case stays in the hand, turns and stops look natural
+- [ ] Watch a belt after a landing → bags come round, people step up, take theirs and leave with it
+- [ ] In VR, stand next to somebody walking with a case or a trolley → the hands hold the handle, the size is right
+
+## Airport terminals (PR [#2591](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2591), [#2579](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2579))
+
+A two-storey terminal (Geneva), by day; checked headless with a walked capsule and in still pictures only.
+- [ ] Step on an escalator and stand still, up and down, then walk on it → carried smoothly, no jolt at either comb, the camera does not shake
+- [ ] A travelator, standing and running, and stepping off its side end → no slide, no push once off it
+- [ ] Ride the lift between floors, alone and with a second player → doors, cabin and body move together; nobody falls through or is left behind
+- [ ] In VR: the same three → comfortable, the floor under the feet stays under them
+- [ ] Look out at the apron and in from the apron through the glass, at noon and at night → aircraft clear from inside, the halls lit from outside, no flicker
+
+## Every door reaches its street (#2570, PR #2575)
+
+- [ ] Saillon or Chamoson on foot: walk up and down a door's stone steps → smooth, no snag on a tread, no floating above the path; then drive a car over a forecourt and a path → no bump
+- [ ] In multiplayer, a second player walks up the same door steps → same height on both screens (the steps collide on the server too)
+
+## Getting to an airport (PR [#2634](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2634), [#2633](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2633))
+
+With an airport's network in the region (London YXU, Geneva), Cartoon, by day:
+- [ ] Drive from the nearest large road without the map, following only the airport signs → you end at the terminal's kerb; each sign reads in time at the road's speed
+- [ ] Drive into a signposted car park, park, walk by the yellow (Ontario: white) lines and the fingerposts → you reach the check-in hall; from the hall's street door the fingers lead back to the same car park
+- [ ] Walk into a fingerpost and a kerb post → you stop; the car is stopped by a road sign's post
+- [ ] In the headset, stand 5 m from a fingerpost → its words read
+
+## Air traffic at the airports (PR [#2618](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2618), [#2606](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2606))
+
+In the test world (`--world fixture --chunks fixture:airport --date 2027-07-15 --time 14`) or at YXU, `/speed 4` to wait less.
+- [ ] Stand by the runway for a landing and a take-off, sound on → the engines come from the aircraft, swell as it passes and fade; no click when it changes from the far model to the near one, no jump in the picture
+- [ ] Walk up the stairs into an aircraft on its stand and stay for the pushback and the take-off → you ride along without shaking or sliding, the doors shut, the stairs leave; it flies on until you get out (the parachute works)
+- [ ] The same in a headset → no sickness from the taxi turns, hands stay on the seat
+- [ ] Stand in front of a taxiing aircraft → it brakes, waits, and goes on when you leave; touching it hurts nobody
+- [ ] At dusk → beacon, strobes, landing and taxi lights come on and go off as the aircraft starts, takes off and parks
+
+## Airport boards, signs and announcements (PR [#2616](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2616), [#2608](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2608))
+
+Checked headless, by a walker that reads only the signs, and in still pictures.
+- [ ] Geneva or London, from the street, pick a flight on the departures board and walk to its gate by the signs alone → you never have to guess; the minutes feel right
+- [ ] From that gate, follow Exit to the street → the same
+- [ ] Wait in the gate hall for an announcement → chime and babble from the ceiling, loud enough but not over a talk or music; the caption is readable and gone when the voice stops
+- [ ] Walk from the check-in hall through security during an announcement → it changes to the other hall's without a click
+- [ ] In VR: boards, signs and the caption → readable at the distance you would stop at, no shimmer
+
+## Doors along town ground floors (PR [#2582](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2582), [#2573](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2573))
+
+On foot in Carouge (`--at 2499851,1115696`), Geneva's old town, Lausanne Flon and Nyon's Grand-Rue, summer daytime:
+- [ ] Walk a street of blocks → a shop door or front at least every 15 m or so on both sides; no door that stands in the air, on a step, or half in a neighbour's wall
+- [ ] Open a few of the new doors: a shop's side door on a side street, a back door of a shop running through to the back street → each opens into that shop's sales floor (the same shop as its front), none into a flat, a stairwell or a wall
+- [ ] A shop on a low storey (2.7-2.9 m, Carouge) → its glass front with the fascia under the first floor's windows, nothing overlapping them
+- [ ] A restaurant or café in a block → only its own front door; its WCs and kitchen still reachable inside
+
+## The airports' aircraft (PR [#2638](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2638), [#2637](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2637))
+
+At Geneva, Zurich and London (Ontario), daytime, standing at the stands of an airport with flights:
+- [ ] Walk up the stairs into an airline's A320, an Embraer 175 and a 737-800, down the aisle, sit, stand, out by the rear door → no step or gap at the sills, nothing to get caught on, the flight deck's door stays shut
+- [ ] Look at an aircraft while walking away from it to about 500 m and back → the change to its simple model is hard to see (same outline, same colours; the name goes)
+- [ ] Stand by the runway and at the gates, sound on, for a turboprop (Dash 8, Saab) and a jet → each has its own engine sound; the turboprop's own steps fold down on its stand
+- [ ] Do the airlines you know look right at a glance (colours of the tail, the fuselage, the engines), and is no name misspelt?
+
+## Story cutscenes (PR [#2623](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2623), [#2622](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2622))
+
+In a window, Cartoon, `--date 2027-07-15 --time 13 --occasion none`, the test chain (`--world fixture --chunks fixture:flat --story-test`): play Arrival to B (the talk with Edith, then the marker).
+- [ ] The cutscene → the fades, the cuts and the voices feel right; nothing of the HUD is seen; at its end the view is the player's again without a jump
+- [ ] Hold E, then hold Y on a pad, then Esc twice, B twice → each skips; nothing is mounted, talked to or jumped after it
+- [ ] Arrive at B driving fast, on a horse, falling → the body stands (drives, falls) on from where it was, unhurt
+- [ ] On a phone: the Skip button twice → it skips
+- [ ] In VR: the cutscene is a framed picture in front, the world stays where it was and the head is free; its subtitles are readable; hold the left Y → it skips
+- [ ] Two players in one party → it starts together; one skips, the other sees it through, then the mission goes on for both
+
+## Rephotography (PR [#2640](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2640), [#2639](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2639))
+
+In a window, Cartoon, `--date 2027-07-15 --time 13 --occasion none`, the test chain (`--world fixture --chunks fixture:flat --story-test`), Night walk to its last step, then the phone's camera app:
+- [ ] Find the stand by the ghost alone, mouse and keyboard → warmer and clearer reads as "closer" without being told; the marks and the arrow say which way to turn and zoom
+- [ ] The same on a pad → lining up with the stick is easy enough, LT holds the old photo up, the rumble and the chime come with the golden frame
+- [ ] Shoot → then and now plays; D-pad moves the line, A flips, B goes back; later the photo's "Then and now" in the album opens it again
+- [ ] With the mouse: press on the then/now picture and drag right, then left → the line follows and the page stays open (no check covers mouse or touch)
+- [ ] On a phone: the "Old photo" button; a finger dragged right, then left on the picture moves the line and the page stays open
+- [ ] In VR: the ghost sits on the phone's glass and lines up while aiming the phone by hand; the "Old photo" button by fingertip; the reveal is readable at arm's length
+- [ ] The Bettmerhorn's old photo and the view of today → the lost ice hits you
+
+## Blocks of houses outside towns (PR [#2692](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2692), [#2672](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2672))
+
+Flat (`--frame flat --globe off --chunks D:/UnitSportSwitzerland/terrain_chunks --at 2504080,1130191`), Cartoon, `--date 2027-07-15 --time 11 --occasion none`:
+- [ ] Walk Coppet's Grand-Rue → both sides have windows and doors; a door of the long block opens onto a hall or flats, not into a solid wall
+- [ ] A second client on a server → the same doors and storeys on the block, the same door opens for both
+- [ ] On earth, once the leaves are rebuilt with #2672 (`--frame earth --leaves <rebuilt>`) → the same as flat
+- [ ] Gy, Hermance or a farm hamlet → barns and sheds along the road stay plain board or stone, without house windows

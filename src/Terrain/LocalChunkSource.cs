@@ -8,7 +8,24 @@ public sealed class LocalChunkSource : IChunkSource
 {
     private readonly string _dir;
 
-    public LocalChunkSource(string dir) => _dir = dir;
+    /// <summary>
+    /// The Earth leaves' folder beside <see cref="_dir"/> (#2680), for the region-wide files alone (places to find, landings,
+    /// airports, lifts): a downloaded region has them there and nothing in the chunk folder. Null for any folder but the
+    /// game's own, and in the flat world.
+    /// </summary>
+    private readonly string? _leafDir;
+
+    public LocalChunkSource(string dir)
+    {
+        _dir = dir;
+        if (string.IsNullOrEmpty(dir) || Core.GameSettings.Current.Frame != Core.WorldFrame.Earth) return;
+        string leaves = Core.TerrainPaths.FindLeafDir();
+        if (Map.Paths.SamePath(dir, Core.TerrainPaths.FindChunkDir()) && !Map.Paths.SamePath(dir, leaves)) _leafDir = leaves;
+    }
+
+    /// <summary>A region-wide file from the chunk folder and from the leaf folder, as one.</summary>
+    private async Task<T?> Both<T>(Func<string, Task<T?>> read, Func<T?, T?, T?> merge) where T : class =>
+        merge(await read(_dir).ConfigureAwait(false), _leafDir == null ? null : await read(_leafDir).ConfigureAwait(false));
 
     /// <summary>
     /// Reads manifest.json, or returns an empty manifest when there is none.
@@ -133,11 +150,14 @@ public sealed class LocalChunkSource : IChunkSource
         }, ct);
     }
 
-    public Task<LandingIndex?> LoadLandingsAsync(CancellationToken ct = default) => ReadLandingsAsync(_dir, ct);
+    public Task<LandingIndex?> LoadLandingsAsync(CancellationToken ct = default) =>
+        Both(d => ReadLandingsAsync(d, ct), RegionMerge.Landings);
 
-    public Task<RopewayInfoIndex?> LoadRopewayInfoAsync(CancellationToken ct = default) => ReadRopewayInfoAsync(_dir, ct);
+    public Task<RopewayInfoIndex?> LoadRopewayInfoAsync(CancellationToken ct = default) =>
+        Both(d => ReadRopewayInfoAsync(d, ct), RegionMerge.Ropeways);
 
-    public Task<byte[]?> LoadPoisAsync(CancellationToken ct = default) => ReadPoisAsync(_dir, ct);
+    public Task<byte[]?> LoadPoisAsync(CancellationToken ct = default) =>
+        Both(d => ReadPoisAsync(d, ct), RegionMerge.Pois);
 
     /// <summary><c>pois.bin</c> (#1224) in a directory, raw, or null.</summary>
     public static Task<byte[]?> ReadPoisAsync(string dir, CancellationToken ct = default) => Task.Run(() =>
@@ -159,10 +179,17 @@ public sealed class LocalChunkSource : IChunkSource
         }
     }, ct);
 
+    /// <summary>The airports' networks (#2580), <c>airport_site_*.json</c>.</summary>
+    public Task<IReadOnlyList<Format.Airports.AirportSite>> LoadAirportSitesAsync(CancellationToken ct = default) =>
+        Task.Run(() => (IReadOnlyList<Format.Airports.AirportSite>)World.AirportSites.Read(_dir), ct);
+
     /// <summary><c>airports.json</c> (#422), or null; a file that does not parse is logged and skipped.</summary>
-    public Task<AirportIndex?> LoadAirportsAsync(CancellationToken ct = default) => Task.Run(() =>
+    public Task<AirportIndex?> LoadAirportsAsync(CancellationToken ct = default) =>
+        Both(d => ReadAirportsAsync(d, ct), RegionMerge.Airports);
+
+    private static Task<AirportIndex?> ReadAirportsAsync(string dir, CancellationToken ct) => Task.Run(() =>
     {
-        string path = Path.Combine(_dir, AirportIndex.FileName);
+        string path = Path.Combine(dir, AirportIndex.FileName);
         if (!File.Exists(path)) return (AirportIndex?)null;
         try { return AirportIndex.FromJson(File.ReadAllText(path)); }
         catch (Exception e)

@@ -8,6 +8,7 @@
 cd "$(dirname "$0")/../.." || exit 1
 tmp="${TMPDIR:-${TEMP:-/tmp}}/unitsport-guard-queue.$$"
 mkdir -p "$tmp"
+export GUARD_OWN=1   # this checkout's guard.sh, not origin/main's (#2700)
 export GUARD_LOCK_DIR="$tmp/heavy.lock" GUARD_QUEUE_DIR="$tmp/heavy.queue" GUARD_BEAT=1 GUARD_STALE=20 GUARD_SLOTS=1 GUARD_TICKET_STALE=40
 # GUARD_STALE 20, not less: waiters poll every 2 s, and on a busy Git Bash one poll (a kill -0 and a stat a
 # ticket) can take seconds; at 4 a live waiter was judged stale and re-queued at the back (#2369)
@@ -15,6 +16,7 @@ export GUARD_LOCK_DIR="$tmp/heavy.lock" GUARD_QUEUE_DIR="$tmp/heavy.queue" GUARD
 export GUARD_AUTO_LOCK=1
 # the wait for RAM before a slot's first run is guard_killtree_test.sh's: off here
 export GUARD_NEED_MB=0
+export GAMING_GUARD_DIR=/nonexistent   # not the installed gaming guard: a game running now must not hold these tests
 . tools/lib/guard.sh
 fails=0
 check() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; fails=$((fails + 1)); fi; }
@@ -99,5 +101,15 @@ hold=$(GUARD_AUTO_HOLD=10800 bash -c '. tools/lib/guard.sh; guard_run 10 "'"$tmp
   sed -n "s/^max_hold=//p" "$GUARD_LOCK_DIR/info"; wait' 2>/dev/null)
 check "auto lock's max_hold capped at 2700 (got $hold)" '[ "$hold" = 2700 ]'
 until [ ! -d "$GUARD_LOCK_DIR" ] || [ -n "$(_guard_stale_reason)" ]; do sleep 0.2; done
+
+# 6. GUARD_KEEP_PLACE: a run started again takes its old ticket's place, and only that one; without a ticket, the back
+sleep 60 & first=$!; sleep 60 & old=$!; sleep 60 & last=$!; pids+=($first $old $last)
+for t in "10-$first" "20-$old" "30-$last"; do printf 'queued=0\nwhat=x\n' > "$GUARD_QUEUE_DIR/$(printf '%020d' "${t%-*}")-${t#*-}"; done
+( GUARD_KEEP_PLACE=$old; _guard_ticket_new again 60 ) 2>/dev/null
+places=$(ls "$GUARD_QUEUE_DIR" | sed 's/^0*//; s/-.*//' | tr '\n' ' ')
+check "a restarted run keeps its place ($places)" '[ "$places" = "10 20 30 " ] && [ ! -e "$GUARD_QUEUE_DIR/$(printf "%020d" 20)-$old" ]'
+( GUARD_KEEP_PLACE=999999; _guard_ticket_new gone 60 ) 2>/dev/null
+places=$(ls "$GUARD_QUEUE_DIR" | sed 's/^0*//; s/-.*//' | head -3 | tr '\n' ' ')
+check "a place that is gone: at the back" '[ "$places" = "10 20 30 " ] && [ "$(queued)" = 4 ]'
 
 [ "$fails" -eq 0 ] && echo "RESULT: ok" || echo "RESULT: FAILED ($fails)"

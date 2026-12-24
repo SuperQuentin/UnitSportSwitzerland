@@ -29,6 +29,12 @@
   approach's shoulders stood at the crown, a wall across the exit seen from inside. (3) An at-grade end running on into a tunnel is
   carried on (`CarriedOn`, within 25 degrees): no round disc, whose cut slopes scooped a bowl out of the hill round the portal.
   `TunnelMouthBlendTests` holds (2) and (3).
+- **A mouth's hole is a straight band (#2563)**: a mouth on a whole metre puts the band's two ends (half a quad out, 1.5 m in) exactly
+  on quad centres, and the test region's tubes lean 3 mm per metre off north there (the S-curve's last chord): half of the first row
+  was dropped on one side of the axis and half of the last on the other, and at the south mouth a wall of ground stood across half the
+  tube. `RoadTunnels.InMouth` reaches `MouthTie` (3 cm) further at both ends, and `TunnelCarver` now calls it, so the design build and
+  the real build punch by one rule. Real mouths lie anywhere on the lattice, so few sit on the tie; their `.holes` change at the next
+  rebuild. A line further off the lattice still has a stepped band: that is the lattice. `TunnelMouthHoleTests`.
 - **Double-track rail bores (#2515)**: a railway line flagged `DoubleTrack` (one line for both tracks: a TLM axis with no partner,
   `railways`) gets a bore as wide as its two tracks need, `RoadFormat.TunnelWidth(class, flags)` = the class's 6.5 m + 2 x the track
   offset (10.9 m standard gauge); before, a 6.5 m bore put the trains' outer sides in its walls. Used by the runtime bore

@@ -445,7 +445,6 @@
 96.1	Clothes / Devil horns
 549	Clothes / Disco platforms
 96.1	Clothes / Disco-ball top
-115.4	Clothes / Double hoops
 287.5	Clothes / Edelweiss shirt
 172.5	Clothes / Erstbesteigung cap
 115.4	Clothes / Fahrlehrer gloves
@@ -472,7 +471,6 @@
 287.5	Clothes / Navy polo
 405.8	Clothes / Neon headset
 549	Clothes / Olive army T-shirt
-99.1	Clothes / PVC trousers
 40.7	Clothes / Pastel heart tee
 223.3	Clothes / Pastel hoodie
 19.1	Clothes / Pink cat ears
@@ -489,7 +487,6 @@
 96.1	Clothes / Rainbow cat ears
 168.3	Clothes / Rainbow stockings
 115.4	Clothes / Red tartan skirt
-549	Clothes / Rose sweatshirt
 2965.5	Clothes / Ruffled black mini
 522.8	Clothes / Seilschaft scarf
 267.7	Clothes / Sennenkäppi
@@ -514,19 +511,17 @@
 533.3	Clothes / Witch robe
 170.3	Clothes / Zimmermann hat
 199.6	Clothes / Zipfelmütze
+549	Clothes / Rose sweatshirt
+115.4	Clothes / Double hoops
+99.1	Clothes / PVC trousers
 64	Combat / Training dummy
-98.9	Concert / Bassist playing
-2.8	Concert / Drummer playing
-14.9	Concert / Electric bass
-21.5	Concert / Electric guitar
-69.9	Concert / Guitarist playing
 418	Concert / Stage - Center: Remy Rossi (Pop, screens CenterAndSides)
 313.2	Concert / Stage - EndNorth: Silent Echoes (HipHop, screens None)
 281.6	Concert / Stage - EndSouth: Paper Foxes (Pop, screens Center)
 2.8	Concert / Stage - SideEast: Kai Duval (Pop, screens Sides)
 5.6	Concert / Stage - SideWest: The Electric Glaciers (Ballad, screens Sides)
 321.1	Concert / Stage - Thrust: Lunar Comets (Ballad, screens CenterAndSides)
-245	Concert / Stage - jazz: Victor Baumann Trio (Jazz)
+249.3	Concert / Stage - jazz: Victor Baumann Trio (Jazz)
 7.8	Crafting / Ashes
 96.1	Emotes / Air drums
 391.5	Emotes / Air guitar
@@ -557,8 +552,6 @@
 96.1	Emotes / Twerk
 2.8	Emotes / Wave
 381.4	Emotes / YMCA
-382.9	Faces / Head fx - Angry dancing Robot
-96.1	Faces / Head fx - Sleepy dancing Floss
 61	Festivals / Böögg embers
 219.3	Festivals / Désalpe - Dressed cow: straw hat
 52.6	Festivals / Désalpe - Dressed cow: wreath
@@ -581,13 +574,13 @@
 115.4	Figures / Hair - Bun
 566.8	Figures / Hair - Mohawk
 115.4	Figures / Hair - Ponytail
-5.9	Figures / Hair - PunkBeehive
 501.7	Figures / Hair - Quiff
 55.8	Figures / Hair - Shaggy
 362.3	Figures / Hair - Short
 2.8	Figures / Hair - SideSwept
 115.4	Figures / Hair - Spiky
 115.4	Figures / Hair - Twintails
+5.9	Figures / Hair - PunkBeehive
 3.9	Figures / Hat - BalloonHat
 322.1	Figures / Hat - BirthdayCrown
 2.8	Figures / Hat - CakeHat
@@ -597,11 +590,10 @@
 2.8	Figures / Hat - ReindeerAntlers
 37.7	Figures / Hat - SantaHat
 11	Figures / Hat - SpaceHelmet
-40.5	Figures / Hat - WitchHat
+69	Figures / Hat - WitchHat
 2.8	Figures / Helmet
 2.8	Figures / Holding - Hold
 382.9	Figures / Holding - PhoneOpen
-419.5	Figures / Holding - PhoneOpenDown
 96.1	Figures / Holding - PhoneRaised
 403.1	Figures / Holding - PhoneSelfie
 2.8	Figures / Holding - Plant
@@ -665,29 +657,14 @@
 115.4	Furniture / ConcessionStand
 400	Furniture / Conveyor
 18000	Furniture / Counter
-10.5	Furniture / Curtains
 5000	Furniture / Dais
 1595.9	Furniture / DartBoard
-10.5	Furniture / Decor - Curtains forest
-10.5	Furniture / Decor - Curtains plum
-10.5	Furniture / Decor - Curtains sand
-10.5	Furniture / Decor - Curtains sea
-10.5	Furniture / Decor - Curtains slate
-10.5	Furniture / Decor - Curtains terracotta
-25	Furniture / Decor - Plant 0
-16	Furniture / Decor - Plant 1
-11.5	Furniture / Decor - Vase forest
-11.5	Furniture / Decor - Vase plum
-11.5	Furniture / Decor - Vase sand
-11.5	Furniture / Decor - Vase sea
-11.5	Furniture / Decor - Vase slate
-11.5	Furniture / Decor - Vase terracotta
 100	Furniture / Desk
 17280	Furniture / DeskCounter
 57	Furniture / DjBooth
 3185.2	Furniture / DrumKit
 20	Furniture / Dryer
-2025.1	Furniture / FrontPew
+1909.6	Furniture / FrontPew
 360	Furniture / GuitarStand
 3421.7	Furniture / GunLocker
 1916.7	Furniture / HangarBench
@@ -705,7 +682,6 @@
 1175.6	Furniture / Pew
 9788.6	Furniture / Pillar
 900	Furniture / Plant
-25	Furniture / PlantBig
 5142.5	Furniture / Rack
 4397.2	Furniture / Safe
 441	Furniture / SafetySign
@@ -725,35 +701,28 @@
 4000	Furniture / ToyBox
 4207.8	Furniture / TruckProp
 768	Furniture / Tv
-11.5	Furniture / Vase
 4397.2	Furniture / VaultSafe
 1514.3	Furniture / VendingMachine
 20	Furniture / WashingMachine
 144	Furniture / WaterTank
 100	Furniture / Workbench
-1.3	Fursuits / Cream and grey
-2.1	Fursuits / Dressed - Cargo pants and combat boots
-2.2	Fursuits / Dressed - Running
-3.2	Fursuits / Dressed - Skinned, aiming
-13	Fursuits / Dressed - Witch hat
-5.4	Fursuits / Ears - Hooked
-7.4	Fursuits / Paws - Hooves
-2.2	Fursuits / Pose - Astride, motorbike
-2.2	Fursuits / Pose - Cyclist
-1.1	Fursuits / Pose - Driver, kart
-2.2	Fursuits / Pose - Seated, chair, lift or airliner
-7.4	Fursuits / Preset - Alpine ibex
-12.9	Fursuits / Preset - Chamois
-8.7	Fursuits / Preset - Horse
-1.3	Fursuits / Preset - Tiger
-1.3	Fursuits / Preset - Wolf
-1.3	Fursuits / SemiReal, Digitigrade
-1.3	Fursuits / SemiReal, Plantigrade
-1.3	Fursuits / Sheet - Head types, Digitigrade
-1.3	Fursuits / Sheet - Head types, Plantigrade
-18	Fursuits / Small head, big paws, deep pads
-1.5	Fursuits / Tufts - Crest
-4.1	Fursuits / Tufts - Mullet
+25	Furniture / Decor - Plant 0
+16	Furniture / Decor - Plant 1
+11.5	Furniture / Decor - Vase sea
+11.5	Furniture / Decor - Vase terracotta
+11.5	Furniture / Decor - Vase forest
+11.5	Furniture / Decor - Vase plum
+11.5	Furniture / Decor - Vase sand
+11.5	Furniture / Decor - Vase slate
+10.5	Furniture / Curtains
+11.5	Furniture / Vase
+25	Furniture / PlantBig
+10.5	Furniture / Decor - Curtains forest
+10.5	Furniture / Decor - Curtains plum
+10.5	Furniture / Decor - Curtains sand
+10.5	Furniture / Decor - Curtains sea
+10.5	Furniture / Decor - Curtains slate
+10.5	Furniture / Decor - Curtains terracotta
 6095.4	Interiors / Arcade
 6643.1	Interiors / Bowling centre - Bowl bar
 12989.1	Interiors / Bowling centre - Two levels
@@ -951,7 +920,6 @@
 3.9	Items / Potato
 9.8	Items / PrizeTicket
 2.9	Items / Pumpkin
-3.7	Items / PvcTrousers
 3.1	Items / Raclette
 5.9	Items / RacletteCheese
 160.5	Items / Radio
@@ -971,7 +939,6 @@
 2.3	Items / Roesti
 6.2	Items / Rope
 14	Items / RopeLadder
-3	Items / RoseSweatshirt
 2.3	Items / RoundGoby
 6.6	Items / Rubber
 2.3	Items / Rudd
@@ -981,10 +948,6 @@
 3.7	Items / Schwingerhosen
 5.9	Items / SeedPotato
 3	Items / SeilschaftScarf
-159.1	Items / Selfie stick - extended
-321.4	Items / Selfie stick - extended with a phone
-402.3	Items / Selfie stick - half out
-579.6	Items / Selfie stick - retracted
 3.1	Items / Sennenkaeppi
 6.4	Items / Shotgun
 3	Items / SilverAntennae
@@ -1025,7 +988,7 @@
 3.4	Items / WhiteSneakers
 3	Items / WhiteTee
 2.3	Items / Whitefish
-19.5	Items / WitchHat
+330.7	Items / WitchHat
 5.3	Items / WitchRobe
 5.6	Items / WoodPlanks
 2.5	Items / Zander
@@ -1309,17 +1272,6 @@
 23.9	Schwingen / Throw - Hüfter
 403.1	Schwingen / Throw - Wyberhaken
 382.9	Schwingen / Throw - Übersprung
-2447.3	Story cast / Anna Imboden (92)
-2682.3	Story cast / Anna Imboden standing
-2463.5	Story cast / Bruno Eyer (67)
-513.5	Story cast / Corinne Bregy (38)
-223.3	Story cast / Dr. Mirjam Lenz (41)
-186.6	Story cast / Edith Zumthurm (55)
-649.6	Story cast / Hans-Ulrich Gisler (78)
-169.6	Story cast / Lina Imboden (33)
-725.3	Story cast / Remo Ruppen (35)
-420.3	Story cast / Sepp Kalbermatten (64)
-11.3	Story cast / The aluminium tin
 186.8	Sword poses / Charged set0 f0
 154.8	Sword poses / Charged set0 f1
 154.8	Sword poses / Charged set0 f2
@@ -1422,9 +1374,9 @@
 138.6	Terrain / Bridge - Ramp bridge, curved
 295728	Terrain / Building site - a site office with its gallery, one stack (#827)
 591455.4	Terrain / Building site - a site office with its gallery, two stacks (#827)
-157140.8	Terrain / Building site - foundations, a block of four floors
-153956.6	Terrain / Building site - foundations, a house
-152478.6	Terrain / Building site - shell, a block of four floors
+157232	Terrain / Building site - foundations, a block of four floors
+153967.7	Terrain / Building site - foundations, a house
+152500	Terrain / Building site - shell, a block of four floors
 709075.2	Terrain / Building site - topped out, a house
 1957418	Terrain / Building site - topped out, a six-floor block
 91640	Terrain / Garage door - Sidewalk
@@ -1471,14 +1423,14 @@
 26966.2	Terrain / Traffic light - Gantry, lane signs
 29391.3	Terrain / Traffic light - Gantry, three signs
 6688.5	Terrain / Traffic light - Geneva
-17619.5	Terrain / Traffic light - Ontario heads, 2: green ball + green arrow
-17619.5	Terrain / Traffic light - Ontario heads, 3: red ball + amber arrow
-17619.5	Terrain / Traffic light - Ontario heads, 4: green ball, arrow off
-17619.5	Terrain / Traffic light - Ontario heads, 5: red ball + green arrow
-41383	Terrain / Traffic light - Ontario heads, BRT: own left head, transit pair
-340	Terrain / Traffic light - Ontario, corner pole
-17619.5	Terrain / Traffic light - Ontario, mast arm
-15097.3	Terrain / Traffic light - Ontario, permissive left
+17617.3	Terrain / Traffic light - Ontario heads, 2: green ball + green arrow
+17617.3	Terrain / Traffic light - Ontario heads, 3: red ball + amber arrow
+17617.3	Terrain / Traffic light - Ontario heads, 4: green ball, arrow off
+17617.3	Terrain / Traffic light - Ontario heads, 5: red ball + green arrow
+41380.7	Terrain / Traffic light - Ontario heads, BRT: own left head, transit pair
+337.7	Terrain / Traffic light - Ontario, corner pole
+17617.2	Terrain / Traffic light - Ontario, mast arm
+15095	Terrain / Traffic light - Ontario, permissive left
 6926	Terrain / Traffic light - Permissive left, arrow
 2218.2	Terrain / Traffic light - Permissive left, ball
 29391.3	Terrain / Traffic light - Span wire
@@ -1495,6 +1447,8 @@
 37.5	Traffic / Bus, Yellow
 37.5	Traffic / Bus, signs: 8 Grand-Saconnex, Palexpo
 37.5	Traffic / Bus, signs: 8 Veyrier, douane
+4306.4	Traffic / Street bags, builds
+3445.1	Traffic / Street bags, worn
 1694.5	Traffic / Street children
 5992.5	Traffic / Street people
 4321	Traffic / Street people, more
@@ -1558,10 +1512,8 @@
 28.3	Unlisted / FarmStandVisual.StandMesh
 160.5	Unlisted / RadioBody.Mesh
 61	Unlisted / SechselaeutenModels.BuildRemains
-12.4	Unlisted / SelfieStick.GripMesh
 4.3	Unlisted / SteamerMeshBuilder.LeverMesh
 408.9	Unlisted / SteamerMeshBuilder.WheelMesh
-11.3	Unlisted / StoryCastLooks.BuildTin
 3.3	Unlisted / TrainMeshBuilder.LeverMesh
 298011.6	Vehicles / Transit - Bus12
 298011.6	Vehicles / Transit - Bus12, doors open, poles up
@@ -1600,8 +1552,6 @@
 576	World / Stop furniture - ShelterWood
 95.1	World / Stop furniture - Town stop
 576	World / Stop furniture - Village stop
-729	World / Street lights - CobraDavit
-390.1	World / Street lights - CobraSteel
 534.8	World / Street lights - MountainWood
 1920	World / Street trees - Broadleaf in a soil pit
 1920	World / Street trees - Chestnut in a soil pit
@@ -1613,3 +1563,71 @@
 1920	World / Street trees - Soil pit alone
 6127.4	World / Travel signs - PostAuto sign locked
 6127.4	World / Travel signs - PostAuto sign unlocked
+# #2168: the head-fx showcase holds a dancing figure; these are its body's own fights, as the Emotes lines above
+382.9	Faces / Head fx - Angry dancing Robot
+96.1	Faces / Head fx - Sleepy dancing Floss
+1.3	Fursuits / Cream and grey
+2.2	Fursuits / Dressed - Running
+3.2	Fursuits / Dressed - Skinned, aiming
+69.9	Fursuits / Dressed - T-shirt, jeans and sneakers
+13	Fursuits / Dressed - Witch hat
+7.4	Fursuits / Paws - Hooves
+8.7	Fursuits / Preset - Horse
+1.3	Fursuits / Preset - Tiger
+1.3	Fursuits / Preset - Wolf
+1.3	Fursuits / SemiReal, Digitigrade
+1.3	Fursuits / SemiReal, Plantigrade
+1.3	Fursuits / Sheet - Head types, Digitigrade
+1.3	Fursuits / Sheet - Head types, Plantigrade
+18	Fursuits / Small head, big paws, deep pads
+1.5	Fursuits / Tufts - Crest
+4.1	Fursuits / Tufts - Mullet
+7.4	Fursuits / Preset - Alpine ibex
+12.9	Fursuits / Preset - Chamois
+2.2	Fursuits / Pose - Astride, motorbike
+2.2	Fursuits / Pose - Cyclist
+2.2	Fursuits / Pose - Seated, chair, lift or airliner
+2.1	Fursuits / Dressed - Cargo pants and combat boots
+1.1	Fursuits / Pose - Driver, kart
+
+321.4	Items / Selfie stick - extended with a phone
+579.6	Items / Selfie stick - retracted
+159.1	Items / Selfie stick - extended
+402.3	Items / Selfie stick - half out
+3	Items / RoseSweatshirt
+3.7	Items / PvcTrousers
+12.4	Unlisted / SelfieStick.GripMesh
+# #2178 models merged after #2310's update: the figure's own head under the phone pose, a hooked ear's own layers; for #2178 to check
+419.5	Figures / Holding - PhoneOpenDown
+5.4	Fursuits / Ears - Hooked
+# #2548 models merged without a line. The story cast are shared skinned figures: their own face bands and hair caps (5-7 mm, accepted kinds),
+# and the clothes' accepted layers (Striped long-sleeve 2633, Jeans 518, Quiff hair 502 above), nothing of their own: not reworked here.
+# Anna's also hold her five choughs (the birds' own Alpine Chough mesh, accepted at 56 above; the counts below are from its jackdaws); her bench is clean now.
+2447.3	Story cast / Anna Imboden (92)
+2682.3	Story cast / Anna Imboden standing
+2463.5	Story cast / Bruno Eyer (67)
+513.5	Story cast / Corinne Bregy (38)
+223.3	Story cast / Dr. Mirjam Lenz (41)
+186.6	Story cast / Edith Zumthurm (55)
+649.6	Story cast / Hans-Ulrich Gisler (78)
+169.6	Story cast / Lina Imboden (33)
+725.3	Story cast / Remo Ruppen (35)
+420.3	Story cast / Sepp Kalbermatten (64)
+# The tin's dented corner: a 3 cm box 3 mm proud of the tin's own faces, 11 cm² in all on a hand-long tin
+11.3	Story cast / The aluminium tin
+11.3	Unlisted / StoryCastLooks.BuildTin
+# The Ontario poles under the cobra heads: their own bottoms (pole and collar or base) share the ground plane, buried 0.3 m in the world; the same
+# faces as the accepted Ontario furniture - LightSingle and WoodPoleLight lines
+390.1	World / Street lights - CobraSteel
+729	World / Street lights - CobraDavit
+# the coaster (#2585): supports entering the spine, heads against the headrests, trim ends
+746.4	World / Coaster - Blue Fire
+439.8	World / Coaster - Front car with riders
+70.9	World / Coaster - Front car
+70.9	World / Coaster - Last car
+# #2560: the band's instruments and the people playing them
+98.9	Concert / Bassist playing
+2.8	Concert / Drummer playing
+14.9	Concert / Electric bass
+21.5	Concert / Electric guitar
+69.9	Concert / Guitarist playing

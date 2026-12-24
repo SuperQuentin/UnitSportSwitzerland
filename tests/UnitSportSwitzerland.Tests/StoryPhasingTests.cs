@@ -73,10 +73,21 @@ public class StoryPhasingTests
         var step1 = Attempt(StoryTestChain.Arrival, 1);
         Assert.Equal(["story-test-1/heli"], Missions(step1));
         Assert.Equal(CastIdle.Circle, step1.Single(a => a.Key == "story-test-1/heli").Idle);
-        Assert.Equal(["story-test-1/heli"], Missions(Attempt(StoryTestChain.Arrival, 2)));
+        Assert.Equal(["story-test-1/heli", "story-test-1/edith-b"], Missions(Attempt(StoryTestChain.Arrival, 2)));   // Edith again, in the cutscene (#2622)
         Assert.Contains("story-test-2/tin", Missions(Attempt(StoryTestChain.Lost, 1)));
         Assert.DoesNotContain("story-test-2/tin", Missions(Attempt(StoryTestChain.Lost, 2)));
-        Assert.Contains("story-test-2/corinne", Missions(Attempt(StoryTestChain.Lost, 3)));
+        Assert.Equal(["story-test-2/corinne-b"], Missions(Attempt(StoryTestChain.Lost, 3)));
+    }
+
+    [Fact]
+    public void A_cast_member_has_the_actor_of_the_step()
+    {
+        var chain = StoryTestChain.Make(0, 0);
+        var arrival = chain.Missions.Single(m => m.Id == StoryTestChain.Arrival);
+        Assert.Equal("story-test-1/edith", StoryPhasing.KeyOn(arrival, 0, "edith"));
+        Assert.Null(StoryPhasing.KeyOn(arrival, 1, "edith"));
+        Assert.Equal("story-test-1/edith-b", StoryPhasing.KeyOn(arrival, 2, "edith"));
+        Assert.Null(StoryPhasing.KeyOn(arrival, 2, "corinne"));
     }
 
     [Fact]

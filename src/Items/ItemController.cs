@@ -1081,6 +1081,11 @@ public partial class ItemController : Node
     /// <summary>Whether the world can take <paramref name="stack"/> now (its manager exists); toasts when not.</summary>
     private bool CanRelease(ItemStack stack)
     {
+        if (Adventure.Story.StoryRules.IsLent(stack.Id))
+        {
+            _ui.Toast("That is not yours to leave here.");
+            return false;
+        }
         if (stack.Id == ItemId.Radio ? RadioManager.Instance != null : DroppedItems.Instance != null) return true;
         _ui.Toast("Nowhere to put it.");
         return false;

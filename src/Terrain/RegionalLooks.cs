@@ -21,7 +21,8 @@ public enum RegionalLook : byte
     None = 0, Chalet = 1, DarkChalet = 2, TicinoStone = 3, Granary = 4, Barn = 5, Rustico = 6,
     VaudFarm = 7, BerneseFarm = 8, ValaisStone = 9, OldVillage = 10,
     // #2533 (S29): the Engadin house, and the Engadin house with its barn under the same roof (EngadinHouses)
-    // 11-14 left free (S25 kept them for S27, which needed none)
+    // #2572 (S33): a Valais valley house's timber storeys over its stone ground storey; 12-14 left free
+    ValaisTimber = 11,
     Engadin = 15, EngadinFarm = 16,
 }
 
@@ -79,7 +80,7 @@ public static class RegionalLooks
     /// the balconies ask.
     /// </summary>
     public static RegionalLook Pick(string canton, float altitude, SettlementClass place, Building b, bool pitched, uint seed, out RegionalLook village,
-        bool engadin = false)
+        bool engadin = false, BuildingTile? tile = null, int index = -1)
     {
         village = canton.Length == 0 ? RegionalLook.None : MountainVillage(canton, altitude, place);
         // the Engadin (#2533): its masonry houses, never a log chalet; a farm building on its own keeps S11's barn
@@ -94,8 +95,15 @@ public static class RegionalLooks
         if (village != RegionalLook.None) return Of(village, b, pitched, seed);
         var region = VillageHouses.Region(canton, altitude, place);
         if (region == LowlandRegion.None || !pitched) return RegionalLook.None;
+        // a Valais valley village's barns and granaries (#2572): its raccards and granges, larch over a stone storey as up
+        // the side valleys, in a dense core too (Saillon's, classed a town's)
+        if (region == LowlandRegion.ValaisValley && VillageHouses.ValaisFarm(b))
+            return PlanArea(b) <= GranaryArea ? RegionalLook.Granary : RegionalLook.Barn;
         var (_, length, width) = VillageHouses.Extent(b);
-        return VillageHouses.Of(region, b, pitched, length, width, place == SettlementClass.CityResidential);
+        // a farmhouse stands apart from a terrace (#2569): the tile's neighbours, where the caller has them
+        int sides = tile != null ? VillageHouses.SharedSides(tile, index) : 0;
+        return VillageHouses.Of(region, b, pitched, length, width, place == SettlementClass.CityResidential, sides,
+            place is SettlementClass.CityResidential or SettlementClass.CityCentre, seed);
     }
 
     /// <summary>The first dress code of a look carried in the wall dress channel (CUSTOM0.w, as S21's town dress, #2459).</summary>
@@ -230,7 +238,13 @@ public static class RegionalLooks
     /// <summary>Whether a look's roof is laid in stone slabs (Ticino's piode, old Valais chalets').</summary>
     public static bool StoneRoof(RegionalLook look, ushort year) =>
         look is RegionalLook.TicinoStone or RegionalLook.Rustico
-        || look is RegionalLook.DarkChalet or RegionalLook.Granary or RegionalLook.Barn or RegionalLook.ValaisStone && (year == 0 || year < 1960);
+        || look is RegionalLook.DarkChalet or RegionalLook.Granary or RegionalLook.Barn or RegionalLook.ValaisStone or RegionalLook.ValaisTimber && (year == 0 || year < 1960);
+
+    /// <summary>
+    /// A Valais valley wall colour whose luminance (linear) is under this is bare rubble, over it a lime wash: the shader's
+    /// <c>lowland_wall</c> reads the one from the other (#2572).
+    /// </summary>
+    public const float ValaisWashFrom = 0.27f;
 
     /// <summary>The wall alpha that carries a look to the shader (1 for none).</summary>
     public static float Alpha(RegionalLook look) => look == RegionalLook.None || Dressed(look) ? 1f : (255 - (int)look) / 255f;
@@ -263,11 +277,15 @@ public static class RegionalLooks
             _ => new Color(0.89f, 0.85f, 0.75f),
         },
         RegionalLook.BerneseFarm => (seed & 1) == 0 ? new Color(0.56f, 0.38f, 0.22f) : new Color(0.49f, 0.33f, 0.19f),
-        RegionalLook.ValaisStone => (seed % 3) switch
+        // a Valais valley house's lime wash, house by house (#2572): off-white, sand, pale grey, warm; or none left, its
+        // rubble bare (the shader tells that one by its darkness: ValaisWashFrom). Not the timber pick's seed % 3.
+        RegionalLook.ValaisStone or RegionalLook.ValaisTimber => (seed / 3 % 5) switch
         {
-            0 => new Color(0.62f, 0.58f, 0.52f),
-            1 => new Color(0.57f, 0.54f, 0.50f),
-            _ => new Color(0.65f, 0.59f, 0.50f),
+            0 => new Color(0.80f, 0.77f, 0.71f),
+            1 => new Color(0.78f, 0.72f, 0.61f),
+            2 => new Color(0.74f, 0.74f, 0.72f),
+            3 => new Color(0.81f, 0.74f, 0.63f),
+            _ => new Color(0.50f, 0.46f, 0.41f),
         },
         RegionalLook.OldVillage => (seed % 4) switch
         {
@@ -296,7 +314,7 @@ public static class RegionalLooks
             // old hand-made tiles, weathered: a farmhouse's and an old village house's; a Valais house's newer roof
             RegionalLook.VaudFarm or RegionalLook.OldVillage => new Color(0.53f, 0.31f, 0.23f),
             RegionalLook.BerneseFarm => new Color(0.46f, 0.28f, 0.21f),
-            RegionalLook.ValaisStone => new Color(0.42f, 0.34f, 0.30f),
+            RegionalLook.ValaisStone or RegionalLook.ValaisTimber => new Color(0.42f, 0.34f, 0.30f),
             // an Engadin roof: grey slate and sheet over the old larch shingles
             RegionalLook.Engadin or RegionalLook.EngadinFarm => new Color(0.40f, 0.40f, 0.40f),
             _ => new Color(0.38f, 0.31f, 0.27f),
@@ -318,6 +336,8 @@ public static class RegionalLooks
         RegionalLook.VaudFarm => new RoofOverhangs.Reach(1.2f, 0.6f),
         RegionalLook.BerneseFarm => new RoofOverhangs.Reach(1.5f, 1.2f),
         RegionalLook.ValaisStone => new RoofOverhangs.Reach(0.4f, 0.3f),
+        // S33: timber storeys under a roof reaching farther, to keep the rain off the logs
+        RegionalLook.ValaisTimber => new RoofOverhangs.Reach(0.8f, 0.7f),
         // S29: an Engadin roof sits low and close over its thick walls
         RegionalLook.Engadin or RegionalLook.EngadinFarm => new RoofOverhangs.Reach(0.5f, 0.35f),
         RegionalLook.OldVillage => new RoofOverhangs.Reach(0.6f, 0.4f),

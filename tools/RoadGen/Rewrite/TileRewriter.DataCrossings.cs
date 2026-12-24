@@ -17,7 +17,10 @@ using UnitSport.Tools.RoadGen.Network;
 /// </summary>
 public static partial class TileRewriter
 {
-    /// <summary>A crossing node this close to a junction (along the arm's line) belongs to that arm.</summary>
+    /// <summary>
+    /// A crossing node this close to a junction's mouth (along the arm's line) belongs to that arm. From the mouth, not the node (#2567):
+    /// where two merged dual carriageways cross, the node is the middle of their median (#2492), well inside the junction.
+    /// </summary>
     private const double CrossingReach = 30.0;
     /// <summary>A crossing whose node lies within this of the mouth is drawn at the kerb ends; further out, where the node is.</summary>
     private const double CrossingAtKerb = 6.0;
@@ -26,6 +29,28 @@ public static partial class TileRewriter
     internal sealed class CrossingNodes
     {
         private readonly Dictionary<(string Uuid, int Part), List<OsmNodesReader.Entry>> _byLine = new();
+
+        /// <summary>A junction's end of a link, as a crossing's owner sees it (#2567): where its mouth is, whether it has lights.</summary>
+        private readonly record struct LinkEndAt(double Mouth, bool Lights);
+
+        /// <summary>Each block network's link ends (<see cref="Ends"/>): one region's crossings serve every block, built side by side.</summary>
+        private readonly System.Runtime.CompilerServices.ConditionalWeakTable<RoadNetwork, Dictionary<(int Link, LinkEnd End), LinkEndAt>> _ends = new();
+
+        /// <summary>
+        /// The junctions of a block's network (#2567), for <see cref="OnArm"/> to weigh a crossing between two of them: each link end's
+        /// mouth (its arm's trim; none where the trim hit the builder's ceiling, two roads at a shallow angle left merged, no kerb
+        /// line there) and whether that junction has lights.
+        /// </summary>
+        public void Ends(RoadNetwork net, IEnumerable<(Junction Junction, bool Lights)> junctions)
+        {
+            var map = new Dictionary<(int Link, LinkEnd End), LinkEndAt>();
+            foreach (var (j, lights) in junctions)
+                foreach (var a in j.Arms)
+                    map[(a.LinkId, PriorityPlanner.EndAt(net, j, a))] = new LinkEndAt(Mouth(a), lights);
+            _ends.AddOrUpdate(net, map);
+        }
+
+        private static double Mouth(JunctionArm a) => a.TrimWasClamped ? 0 : a.Trim;
         public int Count { get; private set; }
         /// <summary>The pedestrian crossovers (#2231, <c>crossing_ref=pxo*</c>): their rows and types, wherever they lie on a line.</summary>
         public readonly List<(OsmNodesReader.Entry Row, byte Variant)> Pxos = new();
@@ -55,23 +80,46 @@ public static partial class TileRewriter
 
         /// <summary>
         /// The nearest marked crossing on arm <paramref name="arm"/> of a junction: its distance from the mouth along the arm
-        /// (negative inside it), null where none lies within <see cref="CrossingReach"/> of the junction on that arm.
+        /// (negative inside it), null where none lies within <see cref="CrossingReach"/> of the mouth on that arm.
         /// <paramref name="unmarked"/>: an unmarked one counts too (whether OSM maps any crossing there, #711).
         /// </summary>
         public double? OnArm(Junction j, int arm, RoadNetwork net, bool unmarked = false)
         {
             var a = j.Arms[arm];
-            if (net.Links[a.LinkId].Tag is not Source { Key: { } key } source || source.Plan.Length < 2
+            var link = net.Links[a.LinkId];
+            if (link.Tag is not Source { Key: { } key } source || source.Plan.Length < 2
                 || !_byLine.TryGetValue((key.Uuid, key.Part), out var list)) return null;
-            bool atEnd = PriorityPlanner.EndAt(net, j, a) == LinkEnd.End;
+            var nearEnd = PriorityPlanner.EndAt(net, j, a);
+            bool atEnd = nearEnd == LinkEnd.End;
             double m = key.FromM + source.AlongOf(atEnd ? source.Plan[^1] : source.Plan[0]);
             double length = source.AlongOf(source.Plan[^1]) - source.AlongOf(source.Plan[0]);
+            // where each end's junction stops the road, read the same from both ends so that their tests mirror each other; a
+            // network nobody described (Ends) falls back on the link's trims, no lights known
+            var ends = _ends.TryGetValue(net, out var map) ? map : null;
+            var farEnd = atEnd ? LinkEnd.Start : LinkEnd.End;
+            var near = ends?.GetValueOrDefault((a.LinkId, nearEnd)) ?? new LinkEndAt(Mouth(a), false);
+            var far = ends is null ? new LinkEndAt(atEnd ? link.TrimStart : link.TrimEnd, false) : ends.GetValueOrDefault((a.LinkId, farEnd));
+            double Out(OsmNodesReader.Entry e) => atEnd ? m - e.Along : e.Along - m;   // out from the junction node along the arm
+            // the crossing a lit end draws: its first marked one; one further out stays with the plain rule, or nobody would draw it
+            // (#2567: Geneva, a signalled crossing beside an unlit square went to the lights, whose arm had its own at the mouth)
+            double litFirst = double.MaxValue;
+            if (near.Lights != far.Lights)
+                foreach (var e in list)
+                    if (Marked(e) && (near.Lights ? Out(e) : length - Out(e)) is var o && o >= -1) litFirst = Math.Min(litFirst, o);
+            bool inside = near.Lights != far.Lights && LinkLength(link) < InternalLinkM;
             double? best = null;
             foreach (var e in list)
             {
-                double d = atEnd ? m - e.Along : e.Along - m;   // out from the junction node along the arm
-                // a node belongs to the nearer end of its link: on a short one, not to both junctions
-                if (d < -1 || d > CrossingReach || d > length - d || !unmarked && !Marked(e)) continue;
+                double d = Out(e);
+                // from either mouth (#2567); a node belongs to the nearer one: on a short link, to one junction, never both
+                double here = d - near.Mouth, there = length - d - far.Mouth;
+                bool mine = here <= there;
+                // a crossing belongs to the lights where one end has them, reaches it and draws it first (#2567), if it is signalled
+                // (London's lit arms lost theirs to an unlit neighbour a metre nearer) or on a street inside the lights, where only the
+                // lights draw (#348; Geneva, a zebra at the far end of a 17 m street went to the unlit end, which may not draw it)
+                if (near.Lights != far.Lights && (near.Lights ? here : there) <= CrossingReach && (near.Lights ? d : length - d) <= litFirst + 0.01
+                    && (e.Value == "traffic_signals" || inside && Marked(e))) mine = near.Lights;
+                if (d < -1 || here > CrossingReach || !mine || !unmarked && !Marked(e)) continue;
                 if (best is null || d < best) best = d;
             }
             return best - a.Trim;

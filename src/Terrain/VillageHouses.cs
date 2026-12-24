@@ -59,6 +59,10 @@ public static class VillageHouses
     public static LowlandRegion Region(string canton, float altitude, SettlementClass place)
     {
         if (Off || canton.Length == 0) return LowlandRegion.None;
+        // a Valais valley village's core is dense and its stone houses stand three and four storeys: the settlement map
+        // reads Saillon's and Riddes' as a town's (#2572); Of keeps a town's newer houses out
+        if (canton.Equals("VS", StringComparison.OrdinalIgnoreCase) && altitude < RegionalLooks.ChaletFrom && place != SettlementClass.OldTown)
+            return LowlandRegion.ValaisValley;
         if (place is SettlementClass.CityCentre or SettlementClass.OldTown)
             return LowlandRegion.None;
         return canton.ToUpperInvariant() switch
@@ -75,21 +79,71 @@ public static class VillageHouses
     /// A building's look in its lowland region: a farmhouse, a Valais stone house, an old village house, or none (newer,
     /// bigger, flat-roofed, or not a dwelling: barns are S27's). <paramref name="length"/> and <paramref name="width"/> are its
     /// footprint along and across its longest wall (<see cref="Extent"/>). <paramref name="farmOnly"/> (a town's quarter of flats):
-    /// a farmhouse or nothing, since an old house there is a town's.
+    /// a farmhouse or nothing, since an old house there is a town's. <paramref name="sides"/>: how many neighbours share a side
+    /// with it (<see cref="SharedSides"/>).
     /// </summary>
-    public static RegionalLook Of(LowlandRegion region, Building b, bool pitched, float length, float width, bool farmOnly = false)
+    public static RegionalLook Of(LowlandRegion region, Building b, bool pitched, float length, float width, bool farmOnly = false,
+        int sides = 0, bool town = false, uint seed = 0)
     {
         if (region == LowlandRegion.None || !pitched) return RegionalLook.None;
+        if (region == LowlandRegion.ValaisValley) return Valais(b, length, town, seed);
         if (b.Kind is not (BuildingKind.House or BuildingKind.Apartment or BuildingKind.Other)) return RegionalLook.None;
         if (b.YearBuilt != 0 && b.YearBuilt >= FarmBefore) return RegionalLook.None;
         // a farmhouse's roof makes it tall: its storeys count, not its ridge
-        if (region is LowlandRegion.Romand or LowlandRegion.Bernese && IsFarmhouse(b, length, width, region == LowlandRegion.Bernese)
+        if (region is LowlandRegion.Romand or LowlandRegion.Bernese && IsFarmhouse(b, length, width, region == LowlandRegion.Bernese, sides)
             && b.MaxY - b.MinY < FarmTallest)
             return region == LowlandRegion.Romand ? RegionalLook.VaudFarm : RegionalLook.BerneseFarm;
         if (farmOnly || RegionalLooks.Big(b) || b.Floors > 3 || b.MaxY - b.MinY >= 16f || length > OldLongest) return RegionalLook.None;
-        if (region == LowlandRegion.ValaisValley) return RegionalLook.ValaisStone;
         return b.YearBuilt == 0 || b.YearBuilt < OldBefore ? RegionalLook.OldVillage : RegionalLook.None;
     }
+
+    /// <summary>A Valais valley house may stand this high over its ground (four storeys of stone under a gable), metres.</summary>
+    public const float ValaisTallest = 18f;
+
+    /// <summary>
+    /// A Valais valley row may run this long: the cores' houses are built wall to wall, and swissBUILDINGS3D joins a row
+    /// in one solid (Riddes' Rue du Village, 60 m), which wears the stone whole. Metres.
+    /// </summary>
+    public const float ValaisLongest = 64f;
+
+    /// <summary>
+    /// A Valais valley house's look (#2572, S33): <see cref="RegionalLook.ValaisStone"/>, rubble under a worn lime wash with
+    /// stone quoins, for an old house of up to four storeys, a row of them too; a small old house in three
+    /// (<see cref="TimberShare"/>, by its seed) is <see cref="RegionalLook.ValaisTimber"/>, larch storeys on a stone one.
+    /// In a core the settlement map reads as a town's (<paramref name="town"/>), only a house from before
+    /// <see cref="OldBefore"/> or of no year: Sion's and Martigny's newer flats keep the town facade.
+    /// </summary>
+    public static RegionalLook Valais(Building b, float length, bool town, uint seed)
+    {
+        if (b.Kind is not (BuildingKind.House or BuildingKind.Apartment or BuildingKind.Other or BuildingKind.Commercial))
+            return RegionalLook.None;
+        if (b.YearBuilt != 0 && b.YearBuilt >= (town ? OldBefore : FarmBefore)) return RegionalLook.None;
+        // a whole core joined in one solid (Saillon's walls, 160 x 90 m, 60 roof planes, filed by one of its shops): its
+        // height is the hill's, not a house's, and every wall run of it wears the stone
+        if (b.YearBuilt == 0 && b.Floors <= 4 && RoofPlanes(b) >= JoinedCorePlanes) return RegionalLook.ValaisStone;
+        if (b.Kind == BuildingKind.Commercial) return RegionalLook.None;
+        float h = b.MaxY - b.MinY;
+        if (b.Floors > 4 || h >= ValaisTallest || length > ValaisLongest) return RegionalLook.None;
+        bool small = b.Kind != BuildingKind.Apartment && b.Floors <= 3 && h < 13f && length <= 20f;
+        return small && seed % TimberShare == 1 ? RegionalLook.ValaisTimber : RegionalLook.ValaisStone;
+    }
+
+    /// <summary>
+    /// A solid with this many roof planes and no year is a core of old houses joined in one (each its own roof): Saillon's
+    /// has 60, Riddes' Rue du Village row 22; a block of flats has a handful.
+    /// </summary>
+    public const int JoinedCorePlanes = 20;
+
+    /// <summary>One small old Valais valley house in this many is <see cref="RegionalLook.ValaisTimber"/>.</summary>
+    public const uint TimberShare = 3;
+
+    /// <summary>
+    /// A Valais valley farm building that wears a raccard's or a grange's look (#2572): a barn, granary or annex from
+    /// before 1980 (or of no year), 2.5-14 m high, as <see cref="RegionalLooks.Of(RegionalLook, Building, bool, uint)"/> takes
+    /// them up the side valleys.
+    /// </summary>
+    public static bool ValaisFarm(Building b) =>
+        RegionalLooks.Farm(b) && (b.YearBuilt == 0 || b.YearBuilt < 1980) && b.MaxY - b.MinY is >= 2.5f and < 14f;
 
     /// <summary>
     /// An Emmental farmhouse can be as deep as it is long (house, stable and threshing floor side by side under one hip:
@@ -99,12 +153,105 @@ public static class VillageHouses
     public const float DeepFarmArea = 500f;
 
     /// <summary>
-    /// A farmhouse's size and shape: big in plan, long (or, <paramref name="deep"/>, a Bernese one, very big in plan), of up
-    /// to three storeys (or none counted).
+    /// A farmhouse stands under one roof: at most this many roof planes (<see cref="RoofPlanes"/>). Gy's, Grens' and
+    /// Coinsins' farmhouses have 2-10; a solid of terraced village houses joined in a row has one roof a house, 14-27 in
+    /// Hermance's lane (#2569).
     /// </summary>
-    public static bool IsFarmhouse(Building b, float length, float width, bool deep = false) =>
+    public const int FarmPlanes = 10;
+
+    /// <summary>A farmhouse is at least this wide (a long narrow solid is a wall, a shed's lean-to), metres.</summary>
+    public const float FarmWidth = 8f;
+
+    /// <summary>
+    /// A farmhouse shares a side with at most this many neighbours (an annex, a shed, the next farm in a village street):
+    /// Hermance's terraced houses share three or four (#2569).
+    /// </summary>
+    public const int FarmSides = 2;
+
+    /// <summary>
+    /// A farmhouse's size and shape: big in plan, long (or, <paramref name="deep"/>, a Bernese one, very big in plan), of up
+    /// to three storeys (or none counted), 8 m wide or more, under one pitched roof and not in a terrace (<paramref name="sides"/>, its neighbours
+    /// sharing a side). GWR's storeys cannot tell a terrace: Hermance's 4-storey houses are recorded with 2 or 3.
+    /// </summary>
+    public static bool IsFarmhouse(Building b, float length, float width, bool deep = false, int sides = 0) =>
         b.Floors <= 3 && length >= FarmLength && length * width >= FarmArea
-        && (length >= 1.25f * width || deep && length * width >= DeepFarmArea);
+        && (length >= 1.25f * width || deep && length * width >= DeepFarmArea)
+        && width >= FarmWidth && sides <= FarmSides && RoofPlanes(b) is >= 1 and <= FarmPlanes;
+
+    /// <summary>
+    /// How many roof planes a building has: its sloping faces gathered by direction (within 10°) and height (0.6 m), those of
+    /// 10 m² or more. A gable roof has 2, a hip 4, a farmhouse with a lean-to or two dormers a few more.
+    /// </summary>
+    public static int RoofPlanes(Building b)
+    {
+        var t = b.Triangles;
+        Span<(float X, float Y, float Z, float D, float A)> planes = stackalloc (float, float, float, float, float)[64];
+        int n = 0, big = 0;
+        for (int i = 0; i + 8 < t.Length; i += 9)
+        {
+            float ux = t[i + 3] - t[i], uy = t[i + 4] - t[i + 1], uz = t[i + 5] - t[i + 2];
+            float vx = t[i + 6] - t[i], vy = t[i + 7] - t[i + 1], vz = t[i + 8] - t[i + 2];
+            float nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+            float l = MathF.Sqrt(nx * nx + ny * ny + nz * nz);
+            if (l < 1e-6f || MathF.Abs(ny) < 0.2f * l || MathF.Abs(ny) > 0.98f * l) continue;   // sloping faces only
+            if (ny < 0f) { nx = -nx; ny = -ny; nz = -nz; }
+            nx /= l; ny /= l; nz /= l;
+            float d = nx * t[i] + ny * t[i + 1] + nz * t[i + 2];
+            int k = 0;
+            while (k < n && !(planes[k].X * nx + planes[k].Y * ny + planes[k].Z * nz > 0.985f && MathF.Abs(planes[k].D - d) < 0.6f)) k++;
+            if (k == n)
+            {
+                if (n == planes.Length) return planes.Length;   // a roof of this many planes is no farmhouse's anyway
+                planes[n++] = (nx, ny, nz, d, 0f);
+            }
+            float before = planes[k].A;
+            planes[k].A += l / 2f;
+            if (before < 10f && planes[k].A >= 10f) big++;
+        }
+        return big;
+    }
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<BuildingTile, int[]> SidesCache = new();
+
+    /// <summary>
+    /// How many of a tile's other buildings share a side with building <paramref name="index"/>: their footprints' boxes, grown
+    /// by 0.3 m, overlap along 3 m or more (a corner's touch does not count). Computed once per tile.
+    /// </summary>
+    public static int SharedSides(BuildingTile tile, int index) =>
+        (uint)index < (uint)tile.Buildings.Count ? SidesCache.GetValue(tile, Sides)[index] : 0;
+
+    private static int[] Sides(BuildingTile tile)
+    {
+        int count = tile.Buildings.Count;
+        var box = new (float X0, float X1, float Z0, float Z1)[count];
+        for (int i = 0; i < count; i++)
+        {
+            var t = tile.Buildings[i].Triangles;
+            float x0 = float.MaxValue, x1 = float.MinValue, z0 = float.MaxValue, z1 = float.MinValue;
+            for (int j = 0; j + 2 < t.Length; j += 3)
+            {
+                x0 = MathF.Min(x0, t[j]); x1 = MathF.Max(x1, t[j]); z0 = MathF.Min(z0, t[j + 2]); z1 = MathF.Max(z1, t[j + 2]);
+            }
+            box[i] = (x0, x1, z0, z1);
+        }
+        // sweep along x: only boxes whose x spans meet are compared
+        var order = new int[count];
+        for (int i = 0; i < count; i++) order[i] = i;
+        Array.Sort(order, (a, c) => box[a].X0.CompareTo(box[c].X0));
+        var sides = new int[count];
+        for (int a = 0; a < count; a++)
+        {
+            var p = box[order[a]];
+            for (int c = a + 1; c < count; c++)
+            {
+                var q = box[order[c]];
+                if (q.X0 > p.X1 + 0.6f) break;
+                float ox = MathF.Min(p.X1, q.X1) - MathF.Max(p.X0, q.X0) + 0.6f, oz = MathF.Min(p.Z1, q.Z1) - MathF.Max(p.Z0, q.Z0) + 0.6f;
+                if (ox > 0f && oz > 0f && MathF.Max(ox, oz) >= 3f) { sides[order[a]]++; sides[order[c]]++; }
+            }
+        }
+        return sides;
+    }
 
     /// <summary>Whether a look is S25's farmhouse: a dwelling at one end of the roof, the barn at the other.</summary>
     public static bool Farmhouse(RegionalLook look) => look is RegionalLook.VaudFarm or RegionalLook.BerneseFarm or RegionalLook.EngadinFarm;
@@ -220,13 +367,29 @@ public static class VillageHouses
                 // a long wall: where its line crosses the split, from a point on it (the triangle's middle)
                 float cross = centroid.X * tangent.X + centroid.Z * tangent.Z + (s.At - c) / along;
                 float u = Math.Clamp((cross - start) * (scale > 0f ? scale : 1f), 0.01f, 498f);
-                place = along * s.BarnSide > 0f ? u : 500f + u;
+                // the barn's door needs room on this wall: a split on a whole metre has one, on a half metre none
+                // (the shader's lowland_door_h), so the door never runs past the wall's corner (Gy, #2569)
+                bool barnPast = along * s.BarnSide > 0f;
+                float run = length * (scale > 0f ? scale : 1f);
+                float room = barnPast ? (run > 0f ? run - u : float.MaxValue) : u;
+                u = room >= DoorRoom(look) ? MathF.Max(MathF.Round(u), 1f) : MathF.Floor(u) + 0.5f;
+                place = barnPast ? u : 500f + u;
             }
             else
                 place = (c - s.At) * s.BarnSide > 0f ? 999f : 499f;
         }
         return -(Dress(look) * 1000f + place);
     }
+
+    /// <summary>
+    /// The barn wall a farmhouse's door needs past the split, metres: the door's middle (2.9 m in, an Engadin gate's 2.0 m),
+    /// half its width (1.8, 1.5) and its surround (0.25, 0.35), as <c>lowland_door_h</c> draws it.
+    /// </summary>
+    public static float DoorRoom(RegionalLook look) => look == RegionalLook.EngadinFarm ? 2.0f + 1.5f + 0.35f : 2.9f + 1.8f + 0.25f;
+
+    /// <summary>Whether the shader draws a door on a wall whose barn place is <paramref name="place"/> (a split on a whole metre).</summary>
+    public static bool Door(float place) =>
+        place > 0f && place < 998.5f && !(place > 498.5f && place < 499.5f) && MathF.Abs(place - MathF.Floor(place) - 0.5f) >= 0.25f;
 
     /// <summary>Whether the shader draws a barn at facade <paramref name="u"/> of a wall whose barn place is <paramref name="place"/>.</summary>
     public static bool Barn(float place, float u) =>

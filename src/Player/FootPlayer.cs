@@ -677,6 +677,18 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     /// <summary>The figure the body on screen was built from (a probe checks the owner's own body follows the Character menu).</summary>
     public int DrawnAppearance => _visualAppearance;
 
+    /// <summary>This player's look as a figure of its own (a story cutscene's, #2622): the clothes, the hat, the suit it wears now.</summary>
+    public Avatar.FigureLook StageLook
+    {
+        get
+        {
+            int rider = RiderIndex();
+            if (AppearanceBits != 0) Avatar.Appearance.Register(rider, AppearanceBits);
+            if (FursuitKey.Length != 0) Avatar.FursuitRegistry.Register(rider, FursuitKey);
+            return new(FigurePalette(rider), Hat: Hat);
+        }
+    }
+
     /// <summary>The figure's colours with what it wears: the jersey of whoever owns it, the clothes it has on.</summary>
     private Avatar.HumanPalette FigurePalette(int rider) => Avatar.HumanPalette.ForRider(rider) with { Outfit = new(OutfitBits) };
 
@@ -844,7 +856,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     /// The replicated properties sent only when they change (ride, seat, items, clothes, …). The movie
     /// recorder (#638) keeps the same set as events: <c>--moviecheck</c> fails if the two drift apart.
     /// </summary>
-    public static readonly string[] OnChangeProperties = { ".:RideKindId", ".:CarSetupId", ".:TuningBits", ".:DoorsOpen", ".:TrailerCode", ".:RidingWith", ".:SeatIndex", ".:DeckOn", ".:DeckSection", ".:HeldItemId", ".:ItemAction", ".:PoseKind", ".:HeadwearId", ".:OutfitBits", ".:AppearanceBits", ".:FursuitCode", ".:DeviceKind", ".:DanceId", ".:FightPose", ".:AuraPose", ".:SchwingPose", ".:HeldRadio", ".:BackItemId", ".:CarRadio", ".:CarCd", ".:Down", ".:RadioVolume", ".:PhoneState", ".:LiftLine", ".:LiftCarrier", ".:TrackLegs", ".:HeldFace" };
+    public static readonly string[] OnChangeProperties = { ".:RideKindId", ".:CarSetupId", ".:TuningBits", ".:DoorsOpen", ".:TrailerCode", ".:RidingWith", ".:SeatIndex", ".:DeckOn", ".:DeckSection", ".:HeldItemId", ".:ItemAction", ".:PoseKind", ".:HeadwearId", ".:OutfitBits", ".:AppearanceBits", ".:FursuitCode", ".:DeviceKind", ".:DanceId", ".:FightPose", ".:AuraPose", ".:SchwingPose", ".:HeldRadio", ".:BackItemId", ".:CarRadio", ".:CarCd", ".:Down", ".:RadioVolume", ".:PhoneState", ".:LiftLine", ".:LiftCarrier", ".:CoasterSeat", ".:TrackLegs", ".:HeldFace" };
 
     // --- figure animation ---
     private Avatar.SkinnedFigure? _walker;
@@ -1426,6 +1438,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     /// </summary>
     public void PlaceAt(Vector3 at, float yaw)
     {
+        LeaveCoaster();
         RequestReplacement();
         GlobalPosition = at;
         Rotation = new Vector3(0, yaw, 0);
@@ -1457,6 +1470,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         if (_ride is Bicycle && FtpRider) Trainer.FtpWatch.RideEnded();
         Terrain?.RemoveAnchor(this);
         Interiors.InteriorNode.BeamBodies.Remove(this);
+        FreeCoasterFigure();
         InTree.Remove(this);
         Explosion.Blast -= OnBlast;
         if (!NetProxy && !Puppet && !Net.NetLink.Dropped(this) && !IsMultiplayerAuthority())
@@ -1501,6 +1515,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         // a ski lift's rider (#915): placed on its carrier from the clock on every peer
         replication.AddProperty(".:LiftLine");
         replication.AddProperty(".:LiftCarrier");
+        // a coaster's rider (#2585): in its seat from the clock on every peer
+        replication.AddProperty(".:CoasterSeat");
         // a train's legs (#71): resolved on every peer to put its cars on the same track
         replication.AddProperty(".:TrackLegs");
         replication.AddProperty(".:HeldItemId");
@@ -1935,6 +1951,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
                 - Engine.GetPhysicsInterpolationFraction() / Engine.PhysicsTicksPerSecond / Math.Max(Engine.TimeScale, 1e-3);
             float dt = (float)delta;
             UpdateLiftSeat();
+            UpdateCoasterSeat();
+            if (_flightLeg != 0 && PhoneFlightLeg == 0) EndPhoneFlight();   // before the views below that never reach the phone's camera (#2400)
             // an NPC or a bot reads no keys (#837): a server has no look actions at all
             if (!Npc) ApplyStickLook(dt);
             TickHeldFace();   // #2168: a picked face's time, mounted or not
@@ -1973,6 +1991,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
             using (Bots.BodyProfiler.Time(Bots.BodyProfiler.Slot.Publish, Bot)) PublishFootPose(dt);
             if (InCrevasse) PublishCrevassePose();   // #1372: down a hidden crevasse
             StepThrowView(dt);
+            // in a coaster's seat (#2585): the view from it
+            if (CoasterView(dt)) return;
             // a fist fight (#495): its own side-on view
             if (FightView(dt)) return;
             // an aura battle (#907): the phone-filmed view over the waiting battler's shoulder
@@ -2017,7 +2037,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
 
         // someone in another building (or out while we are in) is not here: hidden, and their
         // last replicated position must not stand in a doorway as an invisible wall
-        bool here = !Stowed && Interiors.InteriorManager.Instance?.SameSpaceAsLocal(GetMultiplayerAuthority()) != false;
+        bool here = !Stowed && !OffStage && Interiors.InteriorManager.Instance?.SameSpaceAsLocal(GetMultiplayerAuthority()) != false;
         if (Visible != here)
         {
             Visible = here;
@@ -2034,7 +2054,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         if (_body.Disabled != off) _body.Disabled = off;
 
         // off a deck, the spot it last stood on one is forgotten: the next is taken as it comes
-        if (DeckOn == "") _deckShownValid = false;
+        if (DeckOn == "") (_deckShownValid, _deckHeld, _deckPosOff) = (false, 0f, DeckPos);
         if (RidingWith != 0 && Host is { } host)
         {
             // where its host's copy is, exactly: not its own interpolated stream, which would shake in the seat
@@ -2065,11 +2085,25 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
             Rotation = new Vector3(0, yaw, 0);
         }
         PlaceRemoteOnLift();
+        PlaceRemoteOnCoaster();
         RefreshVisual();
         AnimateRemote((float)delta);
         UpdateSeated();
         UpdateLiftSeat();
+        UpdateCoasterSeat();
         StepPhone((float)delta);
+    }
+
+    /// <summary>
+    /// The owner's body is held still, its node not processed (a story cutscene, #2622): each frame, what the others are sent. Fresh
+    /// states of a body that stands, where the last one before would have it run on the spot, and silence make it no longer solid.
+    /// </summary>
+    public void PublishStill()
+    {
+        NetVel = Vector3.Zero;
+        // the stride, the strokes and the climb take their pace from Anim.X; elsewhere it is something else (a seat's drop, an engine)
+        if (_ride == null && PoseKind is PoseStride or PoseSwim or PoseWallClimb) Anim = Anim with { X = 0f };
+        NetTime = Time.GetTicksUsec() / 1e6;
     }
 
     /// <summary>
@@ -2274,7 +2308,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         }
         if (want != _itemArmCur && _itemArmBlend > 0.02f) target = 0f;   // leave the old pose first
         else if (want != _itemArmCur) _itemArmCur = want;
-        _itemArmBlend = Mathf.MoveToward(_itemArmBlend, target, dt / 0.18f);
+        // the phone comes and goes quickly (#1825): a pocket to the hands in a tenth of a second
+        _itemArmBlend = Mathf.MoveToward(_itemArmBlend, target, dt / (0.18f));
         if (_itemArmBlend <= 0f && want == Avatar.ItemArmPose.None) _itemArmCur = Avatar.ItemArmPose.None;
     }
 
@@ -2563,7 +2598,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         float phase = pose is PoseFall or PoseFly ? _flailClock : _stridePhase;
         // a hand held by a friend's (#1266, ArmHold): keyed to 2 cm, the item hand stays the item's
         var hold = pose == PoseStride && dance == null && vr == null ? HoldPose(armed) : null;
-        var key = new FootPoseKey(_walker, pose, Mathf.Round(Anim.X * 100f), phase, arm, blend, dance, Hat, _walkPalette, smooth, vr, point, wind, hold, HeldGrip);
+        float breath = pose == PoseStride && dance == null ? PhoneBreath(dt) : 0f;
+        var key = new FootPoseKey(_walker, pose, Mathf.Round(Anim.X * 100f), phase, arm, blend, dance, Hat, _walkPalette, smooth, vr, point, wind, hold, HeldGrip, breath);
         // the hand is placed from fresh mounts every time the pose changes, even while a throttled
         // mesh waits: what carries or aims an item stays exact (cheap: joint math, no mesh)
         if (key != _mountsKey)
@@ -2578,7 +2614,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
                 PoseHang or PoseClimb => Avatar.HumanMeshBuilder.MountsForPose(CarriedFigure(), arm, blend),
                 PoseSit => Avatar.HumanMeshBuilder.MountsForPose(Avatar.HumanPose.Standing, arm, blend),
                 PoseProne => Avatar.HumanMeshBuilder.MountsForProne(),
-                _ => Avatar.HumanMeshBuilder.MountsFor(Anim.X, _stridePhase, arm, blend, dance, vr, hold),
+                _ => Avatar.HumanMeshBuilder.MountsFor(Anim.X, _stridePhase, arm, blend, dance, vr, hold, breath: breath),
             };
         }
         // the dedicated server draws nothing (#842): a bot it runs walks without its figure being posed;
@@ -2600,7 +2636,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
                 // seated on a stand (#885): the figure round its hip, which BodyPose lifts
                 case PoseSit: Avatar.SeatedFigure.Pose(_walker, new Avatar.SeatAnchor(0, new Vector3(0, Anim.X, 0), Anim.Y, 0f)); break;
                 case PoseProne: Avatar.HumanMeshBuilder.PoseProne(_walker); break;   // a range's mat (#2407)
-                default: Avatar.HumanMeshBuilder.PoseStride(_walker, Anim.X, _stridePhase, arm, blend, dance, vr, point, wind, hold); break;
+                default: Avatar.HumanMeshBuilder.PoseStride(_walker, Anim.X, _stridePhase, arm, blend, dance, vr, point, wind, hold, breath: breath); break;
             }
         }
         var mounts = _poseMounts;
@@ -2630,7 +2666,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     private readonly record struct FootPoseKey(MeshInstance3D Walker, int Kind, float Speed, float Phase,
         Avatar.ItemArmPose Arm, float Blend, Avatar.DanceParams? Dance, Avatar.Headwear Hat, Avatar.HumanPalette Palette,
         bool Smooth, Avatar.HumanMeshBuilder.VrArms? Vr = null, Avatar.HumanMeshBuilder.Pointing? Point = null, Vector3 Wind = default,
-        Avatar.HumanMeshBuilder.HandHold? Hold = null, Avatar.GripId Grip = Avatar.GripId.None);
+        Avatar.HumanMeshBuilder.HandHold? Hold = null, Avatar.GripId Grip = Avatar.GripId.None, float Breath = 0f);
 
     private FootPoseKey _poseKey, _mountsKey;
     private Avatar.HumanMeshBuilder.GaitMounts _poseMounts;
@@ -2677,8 +2713,11 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     /// </summary>
     private void StepThrowView(float dt)
     {
-        // the phone (#889) lends third person too: its camera is laid over this one (PhoneCamera); not in VR (#920)
-        float want = ScopeView ? 0f : GunAim ? 1f : Mathf.Max(Mathf.Clamp(ThrowAim, 0f, 1f), PhoneLook > 0f && !XR.XrSession.Active ? 1f : 0f);
+        // the phone (#889) lends third person too when its camera moves (the camera app, the travel curtain, touch: PhoneCamera); not in VR (#920).
+        // Folded or open on desktop and pad (#1825) the gameplay camera is left exactly as it is: the phone is a viewmodel
+        StepPhoneShoulder(dt);
+        StepPhoneHolo(dt);
+        float want = ScopeView ? 0f : GunAim ? 1f : Mathf.Max(Mathf.Clamp(ThrowAim, 0f, 1f), PhoneMovesLens || PhoneWantsShoulder || PhoneHoloOn || _holoT > 0f ? 1f : 0f);
         // a prop (#1268) is seen from behind, from the ordinary third-person camera, on a desktop; VR stays first person (comfort)
         bool prop = !XR.XrSession.Active && PropWalk?.Invoke(this) != null;
         float side = Core.GameSettings.Current.LeftShoulder ? -1f : 1f;
@@ -2960,6 +2999,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         if (InDuel) return true;
         // a ski lift (#912): board at its bottom station, on foot or on skis; let go of a drag lift
         if (TryLift()) return true;
+        // a coaster's platform (#2585): take a seat, or get out again
+        if (TryCoaster()) return true;
         // on a crane's ladder nothing; at its controls, let go of them (#618)
         if (_craneAt != CraneSeat.None) return TryCrane() || true;
         // a walkable vehicle's passenger stands up into the aisle; any other gets out
@@ -3548,8 +3589,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     public void TakeDamage(float amount, long attacker, DamageCause cause)
     {
         if (amount <= 0 || _deadTimer > 0) return;
-        // creative mode (#1002): nothing hurts
-        if (_creative) return;
+        // creative mode (#1002): nothing hurts; nor in a story cutscene (#2622)
+        if (_creative || Spared) return;
         if (Downed)
         {
             HurtDowned(amount, attacker, cause);
@@ -3597,6 +3638,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     /// </summary>
     public void Respawn(Vector3 at)
     {
+        LeaveCoaster();
         Eliminated = false;
         _deadTimer = 0;
         _stunTimer = 0;
@@ -3617,6 +3659,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     /// </summary>
     public void ShotHit(float damage, long attacker = 0)
     {
+        if (Spared) return;
         if (_ride is { IsVehicle: true })
         {
             VehicleHealth -= damage;
@@ -3633,6 +3676,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     /// </summary>
     public void BirdStrike(float damage, bool engineOut)
     {
+        if (Spared) return;
         Shaken?.Invoke(Mathf.Clamp(damage / 40f, 0.15f, 1f));
         bool stop = engineOut && _ride is { HasEngine: true } && EngineOn;
         ShotHit(damage);
@@ -3783,6 +3827,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     /// <summary>Every explosion anywhere: this player decides what it cost them.</summary>
     private void OnBlast(Vector3 at)
     {
+        if (Spared) return;   // an event: it reaches a body held still, too (#2622)
         float d = GlobalPosition.DistanceTo(at);
         if (d < Explosion.ShockRadius) Shaken?.Invoke(1f - d / Explosion.ShockRadius);
         if (d >= Explosion.DamageRadius) return;
@@ -4345,6 +4390,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         // second, and a held key starts the next one — so holding Ctrl became a permanent
         // 7 m/s crouch-run. A slide is one move; you re-press to take another.
         bool spaceDown = (keys ? PlayerInput.Held(PlayerInput.Jump) : acts.Jump) && propWalk == null;
+        // the pad's A is the phone's while it is out (#1825): no jump (the keyboard's Space still jumps)
+        if (keys && PhoneState is PhoneFoldedState or PhoneOpenState && PlayerInput.LastDevice == InputDevice.Gamepad) spaceDown = false;
         bool jumpPressed = spaceDown && !_jumpHeld;
         _jumpHeld = spaceDown;
         // downed (#475): a crawl, nothing more
@@ -5929,6 +5976,9 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
             _camera.Position = new Vector3(bobSide, eye + bobUp + _landingDip, 0);
             _camera.Rotation = new Vector3(_pitch + _punch, 0, roll + lean);
         }
+
+        // the open phone's and a trip's lens is set each frame from the saved field of view (#2400): no easing on top of it
+        if (_flightLeg != 0 || !float.IsNaN(_phoneNear)) return;
 
         // slight FOV widening while running reads as effort without inducing sickness;
         // a slide pushes it further, because the speed is the whole reward

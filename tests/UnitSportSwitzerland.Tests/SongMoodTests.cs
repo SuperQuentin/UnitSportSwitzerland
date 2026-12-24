@@ -1,4 +1,6 @@
+using System;
 using UnitSport.Audio.Cd;
+using UnitSport.Audio.Cd.Lyrics;
 using Xunit;
 
 namespace UnitSportSwitzerland.Tests;
@@ -79,5 +81,114 @@ public class SongMoodTests
         var mid = SongMoodMath.Lerp(a, b, 0.5f);
         Assert.Equal(0.1f, mid.Valence, 1e-4f);
         Assert.Equal(0.55f, mid.Energy, 1e-4f);
+    }
+
+    // ---- the words (#2552): axes joy_sadness, love_anger, excitement_calm, surprise_boredom
+
+    private static SongMood Words(SongMood music, float joy = 0f, float love = 0f, float excite = 0f, float surprise = 0f) =>
+        SongMoodMath.WithWords(music, stackalloc[] { joy, love, excite, surprise });
+
+    private static readonly SongMood Middling = new(0.15f, 0.55f, SongFeel.Neutral);
+
+    [Fact]
+    public void Silent_words_leave_the_music_exactly_as_it_was_and_surprise_changes_nothing()
+    {
+        // a feel FeelOf would not give these numbers: it comes back untouched all the same
+        var music = new SongMood(0.123456f, 0.71f, SongFeel.Dreamy);
+        Assert.Equal(music, Words(music));
+        Assert.Equal(music, Words(music, surprise: 1f));
+        Assert.Equal(music, Words(music, surprise: -1f));
+    }
+
+    [Fact]
+    public void Each_pole_leans_the_mood_its_way()
+    {
+        SongMood joy = Words(Middling, joy: 1f), sad = Words(Middling, joy: -1f), love = Words(Middling, love: 1f);
+        SongMood anger = Words(Middling, love: -1f), excited = Words(Middling, excite: 1f), calm = Words(Middling, excite: -1f);
+        Assert.True(joy.Valence > 0.7f && love.Valence > 0.7f);
+        Assert.True(sad.Valence < -0.5f && anger.Valence < -0.5f);
+        Assert.True(anger.Energy > Middling.Energy && excited.Energy > Middling.Energy);
+        Assert.True(sad.Energy < Middling.Energy && calm.Energy < Middling.Energy);
+        Assert.Equal(SongFeel.Joyful, joy.Feel);
+        Assert.Equal(SongFeel.Tender, love.Feel);
+        Assert.Equal(SongFeel.Intense, anger.Feel);
+        Assert.Equal(SongFeel.Melancholic, sad.Feel);
+        Assert.Equal(SongFeel.Calm, calm.Feel);
+        Assert.Equal(Middling.Valence, calm.Valence);
+        // loud music: love and sadness are not soft then
+        var loud = new SongMood(0.15f, 0.8f, SongFeel.Euphoric);
+        Assert.NotEqual(SongFeel.Tender, Words(loud, love: 1f).Feel);
+        Assert.NotEqual(SongFeel.Melancholic, Words(loud, joy: -1f).Feel);
+    }
+
+    [Fact]
+    public void Excitement_alone_does_not_turn_a_middling_part_euphoric()
+    {
+        var m = Words(Middling, excite: 1f);
+        Assert.NotEqual(SongFeel.Euphoric, m.Feel);
+        Assert.InRange(m.Energy - Middling.Energy, 0.01f, SongMoodMath.WordEnergy);
+    }
+
+    [Fact]
+    public void Words_stay_in_range_and_music_alone_never_says_calm()
+    {
+        foreach (float a in new[] { -1f, 1f })
+            foreach (float b in new[] { -1f, 1f })
+                foreach (var music in new[] { new SongMood(1f, 1f, SongFeel.Euphoric), new SongMood(-1f, 0f, SongFeel.Dreamy) })
+                {
+                    var m = Words(music, a, b, a);
+                    Assert.InRange(m.Valence, -1f, 1f);
+                    Assert.InRange(m.Energy, 0f, 1f);
+                    Assert.True(Math.Abs(m.Energy - music.Energy) <= SongMoodMath.WordEnergy + 1e-5f);
+                }
+        for (float v = -1f; v <= 1f; v += 0.05f)
+            for (float e = 0f; e <= 1f; e += 0.05f)
+                Assert.NotEqual(SongFeel.Calm, SongMoodMath.FeelOf(v, e));
+    }
+
+    [Fact]
+    public void Section_feels_take_the_words_that_arrive_on_the_same_analysis_and_are_never_saved()
+    {
+        object analysis = new(), other = new();
+        var music = new[] { Middling, Middling };
+        float[] starts = { 0f, 20f };
+        var words = new LyricTimeline { Events = new[] { new LyricEvent(2f, 18f, 2, false, 255) } };
+        string json = words.ToJson();
+        var feels = SongMoodMath.SectionFeels(words, analysis, music, starts, 40f);
+        Assert.Equal(new[] { SongFeel.Calm, SongFeel.Neutral }, feels);
+        Assert.Same(feels, SongMoodMath.SectionFeels(words, analysis, music, starts, 40f));
+        Assert.NotSame(feels, SongMoodMath.SectionFeels(words, other, music, starts, 40f));
+        Assert.Equal(json, words.ToJson());
+        // covering a fifth of its section, the same words name nothing
+        var brief = new LyricTimeline { Events = new[] { new LyricEvent(2f, 6f, 2, false, 255) } };
+        Assert.Equal(SongFeel.Neutral, SongMoodMath.SectionFeels(brief, analysis, music, starts, 40f)[0]);
+    }
+
+    [Fact]
+    public void A_word_feel_is_held_at_least_a_slot_however_busy_the_words_are()
+    {
+        var random = new Random(7);
+        var events = new LyricEvent[120];
+        for (int i = 0; i < events.Length; i++)
+        {
+            float t0 = i * 0.9f;
+            events[i] = new LyricEvent(t0, t0 + 1.5f + (float)random.NextDouble(), (byte)random.Next(4), random.Next(2) == 0, (byte)random.Next(90, 256));
+        }
+        Span<float> axes = stackalloc float[4];
+        var last = (SongFeel?)null;
+        double since = 0, shortest = double.MaxValue;
+        int switches = 0;
+        for (int i = 0; i < 2000; i++)
+        {
+            float t = i * 0.05f + 0.025f, t0 = MathF.Floor(t / SongMoodMath.FeelSlot) * SongMoodMath.FeelSlot;
+            SongMoodMath.SlotWords(events, t0, t0 + SongMoodMath.FeelSlot, axes);
+            var feel = SongMoodMath.WithWords(Middling, axes).Feel;
+            if (feel == last) continue;
+            if (last != null && switches++ > 0) shortest = Math.Min(shortest, t - since);
+            since = t;
+            last = feel;
+        }
+        Assert.True(switches > 5);
+        Assert.InRange(shortest, SongMoodMath.FeelSlot - 0.06, double.MaxValue);
     }
 }

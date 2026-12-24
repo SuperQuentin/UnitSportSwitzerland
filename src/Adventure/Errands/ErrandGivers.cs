@@ -57,6 +57,9 @@ public partial class ErrandGivers : Node3D
 
     public ErrandGivers() : this(() => null, () => null, _ => null) { }
 
+    /// <summary>A shown giver's figure holder (#2345: the bubble over its head); null while it is not built.</summary>
+    public Node3D? HolderOf(string giverId) => _shown.TryGetValue(giverId, out var e) ? e.Holder : null;
+
     public override void _EnterTree() => Instance = this;
 
     public override void _Ready()

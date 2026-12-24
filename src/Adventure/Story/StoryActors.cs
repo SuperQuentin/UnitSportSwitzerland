@@ -89,6 +89,47 @@ public partial class StoryActors : Node3D
     /// <summary>Unpins a cast member <see cref="NodeOf"/> pinned: drawn by distance again (freed past <see cref="FreeM"/>).</summary>
     public void Release(string cast) => _pinned.Remove(cast);
 
+    private readonly HashSet<string> _taken = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// As <see cref="NodeOf"/>, for a cutscene that moves it (#2622): the node stays where its director puts it (its place, its
+    /// turn, its pose, whether it shows) until <see cref="GiveBack"/>. Null when this player's story does not show it.
+    /// </summary>
+    public Node3D? Take(string cast)
+    {
+        _taken.Add(cast);
+        foreach (var e in _entries.Values) if (e.Actor.Cast == cast) return e.Holder;
+        if (_story?.ShownCast(cast) is not { } a || _origin() is not { } origin) return null;
+        return Add(a, origin).Holder;
+    }
+
+    /// <summary>The node of a cast member as it is drawn now, neither made nor kept: a camera follows it while it is there.</summary>
+    public Node3D? Undirected(string cast)
+    {
+        foreach (var e in _entries.Values) if (e.Actor.Cast == cast && e.Grounded) return e.Holder;
+        return null;
+    }
+
+    /// <summary>The cutscene is over for a cast member: back at its place in the story, posed as it was, drawn by distance again.</summary>
+    public void GiveBack(string cast)
+    {
+        if (!_taken.Remove(cast)) return;
+        foreach (var e in _entries.Values)
+        {
+            if (e.Actor.Cast != cast) continue;
+            if (e.Figure != null)
+            {
+                if (e.Idle == CastIdle.Sit) StoryCastLooks.PoseSeated(e.Figure, cast);
+                else HumanMeshBuilder.PosePosed(e.Figure, HumanPose.Standing);
+            }
+            e.Posed = false;
+            if (_origin() is { } origin) Place(e, origin);
+        }
+    }
+
+    /// <summary>Kept however far the player is: a talk's or a cutscene's.</summary>
+    private bool Kept(string cast) => _pinned.Contains(cast) || _taken.Contains(cast);
+
     /// <summary>Whether a cast member's node stands on the ground (its tile is loaded); until then a far pinned one is hidden.</summary>
     public bool Grounded(string cast)
     {
@@ -135,7 +176,7 @@ public partial class StoryActors : Node3D
         _drop.Clear();
         foreach (var (key, e) in _entries)
             if (!_story.Shown.TryGetValue(key, out var a) || a != e.Actor || e.Looks != a.Looks
-                || (!_pinned.Contains(a.Cast) && a.At.HorizontalDistanceSquaredTo(at) > FreeM * FreeM)) _drop.Add(key);
+                || (!Kept(a.Cast) && a.At.HorizontalDistanceSquaredTo(at) > FreeM * FreeM)) _drop.Add(key);
         foreach (var key in _drop)
         {
             _entries[key].Holder.QueueFree();
@@ -144,11 +185,12 @@ public partial class StoryActors : Node3D
         foreach (var a in _story.Shown.Values)
         {
             if (_entries.ContainsKey(a.Key)) continue;
-            if (_pinned.Contains(a.Cast) || a.At.HorizontalDistanceSquaredTo(at) <= ShowM * ShowM) Add(a, origin);
+            if (Kept(a.Cast) || a.At.HorizontalDistanceSquaredTo(at) <= ShowM * ShowM) Add(a, origin);
         }
         foreach (var e in _entries.Values)
         {
             // waiting for its ground, or the same key at a new place (a home place by the hour); a follower eases instead
+            if (_taken.Contains(e.Actor.Cast)) continue;
             if (!e.Grounded || (e.Moves != e.Actor.Moves && !Follows(e))) Place(e, origin);
         }
     }
@@ -207,6 +249,7 @@ public partial class StoryActors : Node3D
         foreach (var e in _entries.Values)
         {
             var a = e.Actor;
+            if (_taken.Count > 0 && _taken.Contains(a.Cast)) continue;
             switch (e.Idle)
             {
                 case CastIdle.Circle:
@@ -279,7 +322,7 @@ public partial class StoryActors : Node3D
         var p = me.GlobalPosition;
         foreach (var e in _entries.Values)
         {
-            if (e.Idle != CastIdle.Stand || e.Figure == null || e.Speed > 0) continue;
+            if (e.Idle != CastIdle.Stand || e.Figure == null || e.Speed > 0 || _taken.Count > 0 && _taken.Contains(e.Actor.Cast)) continue;
             var d = p - e.Holder.GlobalPosition;
             if (d.X * d.X + d.Z * d.Z > TurnM * TurnM) continue;
             e.Yaw = Mathf.LerpAngle(e.Yaw, Mathf.Atan2(-d.X, -d.Z), 0.35f);

@@ -611,6 +611,8 @@ public static partial class TileRewriter
                 // roads cross in a dense core (#348)
                 var priority = PlanPriority(result, j => Lights(j, result.Network, field, signalSites,
                     block.Contains(Plane.TileAt(j.Centre.X, j.Centre.Y)) ? netStats.Signals : null), netStats.Signals);
+                // the crossings weigh the junctions either end of a link (#2567)
+                crossingNodes?.Ends(result.Network, priority.Plans.Select(p => (p.Junction, p.Plan.Kind == PriorityPlanner.Kind.Signal)));
                 // stops, first to arrive and turns on red under each junction's rules profile (#2231)
                 var controls = PlanControl(priority, result, stopSites, restrictions, block, netStats.Priority);
                 var bikeLayouts = BikePlanner.StrokeLayouts(result.Network, BikeStrokeKey);   // one path layout per street (#120)

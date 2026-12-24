@@ -12,7 +12,7 @@ Who the story's people and props are, where they stand, and who sees them. Build
 | `StoryPhasing.cs` | `PhasedActor`, `Fill` (what a phase shows), `PhaseHost` (whose phase a player sees), `Same`, `Follow` (the escort's walk) | no (unit tested) |
 | `StoryService.Phasing.cs` | the server's per-player sets, the walkers, the RPCs; the client's copy (`Shown`, `ShownCast`, `ActorsChanged`) | yes |
 | `StoryActors.cs` | the client's figures and props (World/StoryActors): placing, turning, the walk, the circle; `NodeOf`, `FigureOf` | yes |
-| `StoryCastLooks.cs`, `StoryJackdaws.cs` | the looks (fixed `FigureLook`s), the rigid parts (bench, police cap), the props' models, the viewer's "Story cast" | yes |
+| `StoryCastLooks.cs`, `StoryChoughs.cs` | the looks (fixed `FigureLook`s), the rigid parts (bench, police cap), the props' models, the viewer's "Story cast" | yes |
 
 ## Phasing
 
@@ -48,7 +48,7 @@ Who the story's people and props are, where they stand, and who sees them. Build
 
 | Id | Name | Age | Home | Idle | Between missions |
 |---|---|---|---|---|---|
-| `anna` | Anna Imboden | 92 | Ernen | sits on her bench, five jackdaws | the Beiz Aletschblick's terrace, Bettmeralp, 13-18 h until P3 is done; her house in Ernen 7-21 h |
+| `anna` | Anna Imboden | 92 | Ernen | sits on her bench, five alpine choughs | the Beiz Aletschblick's terrace, Bettmeralp, 13-18 h until P3 is done; her house in Ernen 7-21 h |
 | `edith` | Edith Zumthurm | 55 | Bettmeralp | stands | the Beiz's door 7-23 h |
 | `sepp` | Sepp Kalbermatten | 64 | Bettmeralp | stands | the guides' bench, Bettmeralp, 6-20 h |
 | `corinne` | Corinne Bregy (Kantonspolizei Wallis) | 38 | Brig | stands | the Brig post 7-18 h |
@@ -61,7 +61,7 @@ Who the story's people and props are, where they stand, and who sees them. Build
 | `tin` | the aluminium tin (prop) | | the glacier | lies still | mission only |
 
 - Ages not in the plan (Edith, Corinne, Mirjam, Lina, the film lab's man) were chosen to fit the story; the film lab's man's name is
-  made up (every person is fictional, plan 8). `Voice` is the slot step 3 fills (the id until then). `P1`-`P3` are the ids step 6
+  made up (every person is fictional, plan 8). `Voice` is the babble voice (`StoryVoices`, `story-dialogue`; the id unless set). `P1`-`P3` are the ids step 6
   must give the prologue's missions (`story-p1`..`story-p3`): a place keyed to a mission not yet written never holds "after".
 - The places are from the map (WGS84 → LV95), **not checked in game**: Bettmeralp, Ernen and Brig are not built on this PC. Step 6
   checks them with the region built (on E:) and moves a row by its `AreaTarget`.
@@ -69,8 +69,8 @@ Who the story's people and props are, where they stand, and who sees them. Build
   the garment catalogue with their own colours (`TopTint`, `BottomTint`, `HatTint`), and a face from `FaceGenome.ForSeed(fixed
   seed)` tuned per person (`HumanPalette.Genome`, new: a palette's own face over the preset; `BodyLook.Genome` from it). Height is
   the node's scale (Anna 0.93). The police cap and Anna's bench are rigid meshes (authored +Z, as every avatar mesh); the cap rides
-  the head bone (`StoryHeadRider`: copies `SkinnedFigure.HeadPose` when the figure is posed, so a talk's head gestures carry it); the jackdaws are
-  the birds system's Western Jackdaw meshes, each a node that pecks and hops on the clock (wings hidden unless hopping, as
+  the head bone (`StoryHeadRider`: copies `SkinnedFigure.HeadPose` when the figure is posed, so a talk's head gestures carry it); the choughs are
+  the birds system's Alpine Chough meshes, each a node that pecks and hops on the clock (wings hidden unless hopping, as
   `BirdLife` hides a perched bird's), drawn for her viewer only, not in the shared bird simulation.
 - Skins are built once per look and kept (`StoryCastLooks.SkinOf`), never evicted: no figure rebuilds its mesh.
 
@@ -78,9 +78,10 @@ Who the story's people and props are, where they stand, and who sees them. Build
 
 - **A talk (step 3)** targets a cast member by id: `TalkStep("anna", scene)`. On the client, `StoryActors.Instance.FigureOf("anna")`
   is her `SkinnedFigure` (face uniforms through `FaceAnimator`, a pose by its bones), `NodeOf` her root (turn her to the player);
-  `StoryService.Instance.ShownCast("anna")` the data (place, idle). `CastMember.VoiceId` is the babble voice's slot. Story lines
+  `StoryService.Instance.ShownCast("anna")` the data (place, idle). `CastMember.VoiceId` is the babble voice's key (`StoryVoices`); the dialogue is `story-dialogue`. Story lines
   name people with `StoryCast.Get(id).Name`; `StoryRules.CastName` is the first-name form step 1 used.
-- **A cutscene (step 4)** gets the cast's nodes with `StoryActors.Instance.NodeOf(cast)` for every cast member the mission's actors
+- **A cutscene (step 4, built: `story-cutscenes`)** takes the nodes it moves with `StoryActors.Instance.Take(cast)` and hands them back with
+  `GiveBack(cast)`: the drawer leaves them alone meanwhile. Before that it gets the cast's nodes with `StoryActors.Instance.NodeOf(cast)` for every cast member the mission's actors
   put on that step: made on demand even past 400 m and **pinned** (never freed for distance) until `StoryActors.Instance.Release(cast)`;
   call it when the cutscene ends. A pinned node still goes when the player's set drops the actor, so a cutscene that needs someone
   declares an actor for the cutscene's step. A far node is hidden until its tile's ground is loaded: wait for

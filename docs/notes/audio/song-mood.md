@@ -1,8 +1,9 @@
 # Song mood: how a section feels, read from the analysis a CD already carries (#2501)
 
 - **What**: `SongMood(Valence -1 sad..+1 happy, Energy 0..1, SongFeel)`, `SongFeel` = Neutral, Joyful, Euphoric, Tender,
-  Melancholic, Intense, Dreamy (append only). Musical mood only: there are no lyrics to read. Read with
-  `SongMoodReader.At(cd, songT)` (`Audio/Cd/SongMoodReader.cs`); the maths is pure, `SongMoodMath` in `SongMood.cs`
+  Melancholic, Intense, Dreamy, Calm (append only). The music's mood, leant by the words where the CD has a lyric timeline
+  (`lyric-mood`, phase F; only words say Calm). Read with `SongMoodReader.At(cd, songT)` (`MusicAt`: the music alone)
+  (`Audio/Cd/SongMoodReader.cs`); the maths is pure, `SongMoodMath` in `SongMood.cs`
   (tier 0, `SongMoodTests`).
 - **From the existing analysis, no version bump, no re-analysis**: per section of `CdAnalysis` (a CD with no sections is
   one section): mean loudness and bass (`env`, `bands`), brightness (centroid), the tempo (`HardDance.Tempo` on a hard
@@ -24,7 +25,7 @@
 - **Uses**: `DanceFace.Mood` (faces of dancers, `FootPlayer.DanceFaceNow`, and the concert's lead artist, `ConcertPerformers.Sing`):
   tender = soft half-open eyes and a small smile, melancholic = sad (raised, frowned) brows and the eyes closing on a long
   note, euphoric = a wide grin (sparkle or content arcs on the kick), joyful = bright smile, intense = squint, furrowed
-  brows, effort on the jaw, dreamy = a drifting half-lidded gaze. Three looks per feel, picked by the dancer's seed and the
+  brows, effort on the jaw, dreamy = a drifting half-lidded gaze, calm = the Calm face (lids lowered, small closed smile). Three looks per feel, picked by the dancer's seed and the
   phrase (two bars), so it never stays on one. It is applied **before** the lip sync, which owns jaw and lip width
   (`DanceFaceMoodTests`). `DancePick` weights the moves by feel (`DancePick.FeelWeight`: the happy ones the big moves, the soft ones
   the gentle ones); the artists' body energy (`DanceParams.Level`, 3 steps so the pose cache holds) comes from it too.

@@ -28,4 +28,6 @@
   keeps your working tree (your old base plus your change) and records it on the new main: everything merged in between
   is silently undone. Squash onto your own base (`git reset --soft $(git merge-base HEAD origin/main)`), or merge or
   rebase onto main; and before merging, `git diff origin/main...HEAD --stat` must list only the files you meant.
-
+- **Decision logs of coordinating sessions** go in `decisions/<topic>.md` of the main checkout (gitignored), never in
+  `test_output/`: there that folder is a junction to another drive, outside a session's working folder, and a write to it
+  waited for the owner's approval, twice over 10 hours (#2700).

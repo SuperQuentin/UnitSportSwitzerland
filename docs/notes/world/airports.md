@@ -64,6 +64,71 @@ no AI traffic.
 - **Licence**: `airports.json` holds positions derived from OpenStreetMap, so it is ODbL like the
   `.road` overlay (`tools/osm-odbl-licence`). It stays on the server and is never streamed.
 
+## The airport's network: `AirportSite` (#2580, living airports phase 1)
+
+`tools/TerrainFormat/Airports/` (namespace `UnitSport.Terrain.Format.Airports`): one file per airport,
+`airport_site_<ICAO>.json` in its region's folder. The terminal generator, the flights and the traffic all read it.
+
+- **Records** (`SiteRecords.cs`): runways with two `RunwayEnd`s, `TaxiGraph` (nodes by index, edges with `Via`
+  points), **all** stands (the few parked aircraft of #422 stay in `airports.json`), gates, jet bridges, aprons,
+  terminals with their indoor POIs, buildings (tower, fire station, hangars), landside (kerbs, car parks, stops).
+- **Provenance**: every record is `Mapped` or `Inferred`; a mapped record whose field a rule filled in names it in
+  `InferredFields` (ask `IsInferred(nameof(SiteRunway.Width))`).
+- **Positions**: metres east and true north of `Origin` (a `GeoPoint`), on the plane touching the Earth there.
+  `ToGeo`/`FromGeo` go to the Earth and back, so no grid (LV95, UTM) is in the file. Headings are from true north.
+  Heights are metres above `Origin.H` (ellipsoidal), NaN when the ground was unknown.
+- **Version**: `CurrentVersion` is raised only when an old reader would misread the file; a later version is refused.
+- `AirportSiteTests`: the round trip with every record, the refusal, plan points to the Earth and back at YXU, GVA and Sydney.
+
+### Making it: `AirportSiteBuilder.Build(site, features, survey)`
+
+- **Input**: `AirportFeature`s, OSM elements in site metres with their tags, plus an optional `SiteSurvey` (ground heights,
+  roof heights, paved areas). Pure and order-independent: the same elements give the same bytes. OSM alone is enough;
+  swissTLM3D's paved areas only bound the inferred stands where there are any.
+- **Rules**, used only where nothing is mapped (`AirportSiteBuilderTests`, one test a rule):
+  - `RunwayRules`: pieces joined into one runway (a displaced threshold is a piece of its own), designators from the `ref`, else
+    from the magnetic heading (`MagneticField`, IGRF-13 to degree 4, within about 2°) with L/C/R for parallels; width, code number and approach
+    from the length; holding distance by ICAO Annex 14 (`HoldDistance`).
+  - `TaxiNetBuilder`: crossings without a shared point joined, gaps and islands linked, every stand led in, holding points put
+    at the distance on an exit that has none. `TaxiRoutes.ToRunway(stand, runway)` is the way through it.
+  - `StandRules`: size from the room to the neighbours, contact or remote from the wall's distance (60 m), stands side by side
+    along a terminal that has none, gates to the stand of their number (120 m, never through another terminal: `InSight`), then
+    the nearest; gate numbers in walking order from the kerb; bridges at big terminals. Positions painted over one another name
+    each other in `Excludes` (14, 14L, 14R): only one of them may be occupied.
+  - `LandsideRules`: terminals, their kerb, car parks, stops; tower, fire station, hangars; storeys from the height.
+- **Commands** (the PBF is read once, ~2 min, and cached in the temp folder; then seconds):
+
+  ```
+  TerrainPreprocessor --airport-sites --cube-out REGION --osm-pbf PBF [--cube-temp DIR] [--sites-out DIR]   leaves, anywhere
+  TerrainPreprocessor --airport-sites --osm-pbf PBF --box S,W,N,E --sites-out DIR                          the map alone, no heights
+  ```
+
+  `--airports` (LV95 tiles) and the cube region files write the sites too, beside `airports.json`. An airport is written when its
+  longest runway's middle is on built ground; "A RUNWAY LEAVES THE BUILT GROUND" and "STANDS CUT OFF" are warnings to read.
+- **In the game**: `AirportSites.LoadAsync(chunkSource)`: the source's own, then every region folder's. **Streamed** (#2580): the
+  server packs all it has (`AirportSitePack`, `AssetKind.AirportSites`, no protocol bump: an older peer says "missing") and a client pulls
+  them on join, cached, in the digest. They come first, before the client's own of the same code. They can come late: a reader that
+  loads once also subscribes to `AirportSites.Came` (any thread), as the terminals do. Left at `Forget`, with the server. A client whose own disk has an
+  airport the server lacks still keeps it. Check: `tools/airportsitesnetcheck.sh` (`LEAVES=` a real region).
+- **Seen**: F9 "Airport network", `--debugview airport`, `/debug airport` (`World/AirportDebug`): blue mapped, orange inferred, red
+  holding bars (broken when inferred), within 6 km of the camera.
+
+### Runways against the published figures (OSM extracts of Dec 2026; Wikipedia lengths, SkyVector widths and thresholds)
+
+| Runway | Site | Published | Difference |
+|---|---|---|---|
+| YXU 15/33 | 2713 × 45 m (width inferred) | 2682 × 61 m (8800 × 200 ft) | +31 m long, **16 m too narrow** |
+| YXU 09/27 | 1919 × 45 m (width inferred) | 1920 × 61 m (6300 × 200 ft) | −1 m, **16 m too narrow** |
+| GVA 04/22 | 3927 × 50 m, 04 displaced 344 m | 3900 × 50 m, displaced 330 m | +27 m, +14 m |
+| ZRH 16/34 | 3700 × 60 m, 34 displaced 456 m | 3700 × 60 m, displaced 470 m | 0, −14 m |
+| ZRH 14/32 | 3300 × 60 m, 14 displaced 149 m | 3300 × 60 m, displaced 150 m | 0 |
+| ZRH 10/28 | 2500 × 60 m | 2500 × 60 m | 0 |
+
+- **Pavement** outside swissTLM3D: `--cube-cover`'s geo form paves the network (`AirfieldPaving`, `tools/geo-cover`): runways at the site's width,
+  taxiways and lead-ins along their lines, aprons. No fillets, shoulders or markings yet (the plan's phase 5).
+- Every designator is as published. YXU's widths are not in OSM; 45 m is ICAO's usual width for the length. An open runway table
+  (OurAirports) would give them: not one of the sources agreed on yet.
+
 ## Runtime
 
 - `World/AirportStands` (`Systems.Airports`, created in `ClientWorld`/`ServerWorld` beside
@@ -104,12 +169,15 @@ no AI traffic.
     runway usable;
   - stands off the pavement or too close are skipped, and small airports get no airliners;
   - runway grade and bumps, natural ref order, the file round trip.
-- The fixture course `airport` (`Terrain/Fixture/FixtureAirport`): flat, runway 09/27 of 2.7 km,
-  a taxiway, six terminal stands 50 m apart (A320s facing south), two cargo stands, and a landside
-  road.
+- `AirportSiteBuilderTests` (the rules), `FixtureAirportSiteTests`: **every stand reaches every runway through the graph**.
+- The fixture course `airport` (`Terrain/Fixture/FixtureAirport`): flat, runway 09/27 of 2.7 km, taxiways, six terminal
+  stands 50 m apart (A320s facing south), remote stands 11 and 12, two cargo stands, a terminal, a tower, a fire station, a
+  car park and a kerb loop, mapped as OSM would (`Features()`) and read by the same builder. Its gates are left unmapped on
+  purpose, so the rules have work.
 - `--airportcheck --chunks fixture:airport --traffic 0` (quick, about 1 min, offline):
   - the eight aircraft and 12 docked stairs, L1 and L2 open;
   - one A320 taken, and not refilled while the player stands near;
+  - the network drawn by the debug view;
   - the player sent 1.5 km away: refilled, its stairs docked again, two in all (not doubled).
 - `tools/airportnetcheck.sh` (net): the same as a client of a dedicated server
   (`--standrespawn 4`). The client's copies dock their stairs to the server-placed A320s.

@@ -17,6 +17,8 @@ The main story (`docs/plans/main-story.md`) runs on the quest engine: a story mi
 | `StoryService.Client.cs` | the next points, the client's cues (`StoryHooks`), the stubs | yes |
 | `StoryRides.cs` | what a body rides, as `category/Name` | yes |
 | `StoryMarkers.cs` | the map overlay (next points, the running mission's area) | yes |
+| `StoryScene.cs`, `StoryDialogue.cs`, `StorySpeech.cs`, `Babble.cs`, `StoryService.Dialogue.cs` | the dialogue: `story-dialogue` | see there |
+| `StoryBanter.cs`, `StoryService.Banter.cs`, `StoryPhone.cs`, `StoryRopeLine.cs` | lines on the way, a load, a rope, the ringing call: `story-banter` | see there |
 | `StoryCheck.cs`, `StoryNetProbe.cs` | `--storycheck`, `--storynet` | yes |
 
 `src/Core/ServerWorld.Story.cs` and `ClientWorld.Story.cs` wire the hooks (names, parties, the hour, rides).
@@ -26,7 +28,7 @@ The main story (`docs/plans/main-story.md`) runs on the quest engine: a story mi
 - A chain's missions play in their order. `chain.Next(progress)` is the first mission not done whose `StoryMission.When`
   flag conditions hold: a branch not taken is skipped, never offered. When no mission is left and an `Endings` entry's
   condition holds, `chain.Ended(progress)` is that ending ("the walk-away ending"); its `Resume` flag is what
-  `StoryService.Resume(peer, chainId)` writes ("Start the story anyway", the Journal button is the plan's piece 8).
+  `StoryService.Resume(peer, chainId)` writes ("Start the story anyway", the Journal's button; it can open a mission again: `story-banter`).
 - Story missions start only by walking into the next point: `QuestStart.Story`, never in the Journal's list,
   `QuestEngine.Start(..., given: true)` only from the service. One story mission at a time across every chain, not counted
   in `MaxActive`. `Plan = "story"`: with `--story off` (`StoryRules.ParseOn`; on by default everywhere, public servers
@@ -50,7 +52,7 @@ The story's step kinds (all `Plan = "story"`):
 | Step | Completes on | Who |
 |---|---|---|
 | `TalkStep(cast, scene) { At }` | `Talked`: the client's `StoryHooks.Talk` cue calls `cue.Done()` | the host, standing at `At` (the server checks) |
-| `CutsceneStep(id)` | `CutsceneDone`: `StoryHooks.Cutscene` cue, `cue.Done()` | every player in the attempt (the server waits for all) |
+| `CutsceneStep(id)` | `CutsceneDone`: `StoryHooks.Cutscene` cue, `cue.Done()` | every player in the attempt (the server starts it for all and waits for all, never past its length: `story-cutscenes`) |
 | `ChoiceStep(flag, options) { Default, Prompt }` | `Chose`: `StoryHooks.Choice` cue, `cue.Done(option)` | the host; it writes the flag (the attempt's, saved on completion) |
 | `RideStep(kind) { At }` | `Rode`: the server sees a participant ride `kind` (into `At`) | anyone in the attempt |
 | `EscortNpcStep(cast, area)` | Errands' `Escorted` with entity `cast:<id>` | anyone; the cast follows through the `EscortWith` hook |
@@ -60,20 +62,19 @@ The story's step kinds (all `Plan = "story"`):
 
 ## Hooks for the next steps of #2393
 
-- **Dialogue (step 3)** sets `StoryHooks.Talk = cue => ...` (client): play the scene `((TalkStep)cue.Step).Scene` with the
-  cast, then `cue.Done()`. A choice in a conversation is a `ChoiceStep` after it (`StoryHooks.Choice`, `cue.Done(option)`).
-  `cue.Host` says whether this player leads; `cue.With` names the others.
-- **Cutscenes (step 4)** set `StoryHooks.Cutscene`: play `((CutsceneStep)cue.Step).Cutscene` on every client in the attempt,
-  `cue.Done()` at its end or skip.
+- **Dialogue (step 3, #2564, built: `story-dialogue`)** plays `StoryHooks.Talk` and `StoryHooks.Choice`: scenes with their own choices and
+  flags, checked by the server beat by beat. `cue.Host` says whether this player leads; `cue.Tries` is the attempt's try (a restart at a checkpoint is a new one). `cue.Live` is false once
+  the story has left the step (stop playing it), `cue.Retry()` has it cued again.
+- **Cutscenes (step 4, #2622, built: `story-cutscenes`)** play `StoryHooks.Cutscene` on every client in the attempt: `AskCutReady(cue)`
+  when loaded, the start with `CutGoes`, `cue.Done()` at its end or skip. A client that never said it was ready is not counted as done.
 - Until a hook is set, a stub completes the cue after a moment (Talk and Cutscene at once, Choice with `Picked`), so a
   mission plays end to end. `StoryHooks.Reset()` puts the stubs back.
 - **Phasing and the cast (step 2, #2483, built: `story-cast`)** read the server's `StoryService.PhaseOf(peer)` (mission, step, host, the attempt's
   players) and `ActorsFor(peer)`: the mission's `StoryActor`s on that step (`FromStep`/`ToStep`;
   `StoryActor.WaitingAtStart` = before the start, at the next point). The escort's cast follows through
   `StoryService.EscortWith(peer, cast, area)`: the server walks the cast member after the host and counts it inside the area (`story-cast`).
-- **The phone (piece 7)**: `StoryHooks.Call` gets the `StoryCall` (cast, line) after a mission when the next one has one;
-  today it toasts.
-- **Rephotography (step 5)** is a new step kind in its own file, like the ones above (an event, `Matches`, `Plan = "story"`).
+- **The phone (piece 7, #2662, built: `story-banter`)**: `StoryHooks.Call` gets the `StoryCall` (cast, line) after a mission when the next one has one; it rings.
+- **Rephotography (step 5, built: `rephotography`)**: `RephotoStep(photo)`, its event `Rephotographed`.
 
 ## Flags
 
@@ -122,5 +123,5 @@ Story missions are not for bots: nothing starts one for a negative peer id, and 
   chain, failure and checkpoint, the area exit, both branches, the ending and resume, the window, escort and ride, the save
   file. Windowed it saves `test_output/story_next_point.png` and `story_map.png`.
 - `tools/storynetcheck.sh` (net): server and two clients in a party; the credit table's three rows, the opt-in invite, a
-  cutscene waiting for both, the window with `/time set`.
+  cutscene started together and waited for, the window with `/time set`.
 - `--story-test` adds the test chain to a server or offline game to try it by hand (four missions round the spawn).

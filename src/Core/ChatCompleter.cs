@@ -92,6 +92,7 @@ public sealed class ChatCompleter
         ("orbit", true, true, "<km>", "Travel", "your UFO onto a circular orbit, 100 km up and more"),
         ("goto", true, true, "<body> <lat> <lon> [km]", "Travel", "the fly camera to a place on any body: moon, mars, io... (offline)"),
         ("time", false, true, "[query] | set <hh:mm | noon | night ...> | add <hours> | speed <minutes>", "World", "the time of day"),
+        ("flights", false, true, "[airport] [arrivals | departures]", "World", "an airport's flights now"),
         ("speed", false, true, "[<0.05 .. 8> | normal]", "World", "how fast the simulation runs"),
         ("movespeed", true, true, "[<factor> | normal] [player]", "Admin", "how fast you (or a player, a bot) move: any factor, 1 = normal"),
         ("weather", false, true, "[snow <cm> | fall <cm> | temp <°C> | clear | cloudy | reroll | hold | auto]", "World", "the weather and snow"),
@@ -121,7 +122,7 @@ public sealed class ChatCompleter
         ("accept", false, false, "[player | kind | #id]", "Activities", "accept an invite"),
         ("decline", false, false, "[player | kind | #id]", "Activities", "turn an invite down"),
         ("concert", false, true, "join | host [seed] | release | status | song [list | next | prev | <n | title> | stop | play | auto] | cue <go | section | fx ...> | input artnet|sacn|osc|all [on|off] | patch | debug | export | import <file> | rigs | videos | xchange | view | camera | desk", "Concerts & media", "go to a hosted show, host one, run it"),
-        ("cd", false, true, "[analysis | reanalyse [stale | all | <id>]]", "Concerts & media", "the CDs' music analysis"),
+        ("cd", false, true, "[analysis | reanalyse [stale | all | <id>] | lyrics [stale | all | <id>]]", "Concerts & media", "the CDs' music and lyrics analysis"),
         ("clip", false, true, "start <name> [seconds] [delay] | stop", "Concerts & media", "record a clip"),
         ("clear", false, true, "[player]", "Items & money", "empty an inventory (cash kept)"),
         ("transfer", false, false, "me <player> | <from> <to>", "Items & money", "hand every item and the cash over"),
@@ -454,6 +455,15 @@ public sealed class ChatCompleter
 
             case "clip":
                 options = argIndex == 0 ? ClipRecorder.Words : [];
+                break;
+
+            case "flights":
+                options = argIndex switch
+                {
+                    0 => Airports.Flights.AirportFlights.Airports.Select(a => a.Iata).Concat(Airports.Flights.FlightsText.Ways),
+                    1 => Airports.Flights.FlightsText.Ways,
+                    _ => [],
+                };
                 break;
 
             case "seastate":

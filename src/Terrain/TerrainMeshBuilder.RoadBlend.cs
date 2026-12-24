@@ -42,6 +42,9 @@ public static partial class TerrainMeshBuilder
     /// <summary>The walked height of blend cell <paramref name="k"/> over <paramref name="ground"/>: the collision floor's (clearance 0).</summary>
     internal static float WalkHeight(float ground, RoadBlend blend, int k) => BlendedHeight(ground, blend, k, 0.0);
 
+    /// <summary>The height of blend cell <paramref name="k"/> over <paramref name="ground"/> at a clearance: the drawn mesh's at <see cref="VisualBlendClearance"/>.</summary>
+    internal static float ClearedHeight(float ground, RoadBlend blend, int k, double clearance) => BlendedHeight(ground, blend, k, clearance);
+
     /// <summary>Applies a blend to a full-resolution height map in place.</summary>
     public static void ApplyRoadBlend(float[] map, RoadBlend blend, double clearance)
     {
@@ -330,13 +333,14 @@ public static partial class TerrainMeshBuilder
             double ax = X(i), az = Z(i), bx = X(i + 1), bz = Z(i + 1);
             double len = Math.Sqrt((bx - ax) * (bx - ax) + (bz - az) * (bz - az));
             if (len < 1e-6) return;
-            // a transition's piece as wide as the wider of its two ends
-            double left = _leftAt is null ? _left : Math.Max(_leftAt[i], _leftAt[i + 1]);
-            double right = _rightAt is null ? _right : Math.Max(_rightAt[i], _rightAt[i + 1]);
+            // a transition's piece runs from its one end's width to its other's: as wide as the wider all along, its slopes stood
+            // up to a taper's width aside of the next piece's, a step across the bank steep enough to be drawn as rock (#2563)
+            double left = _leftAt?[i] ?? _left, right = _rightAt?[i] ?? _right;
+            double leftEnd = _leftAt?[i + 1] ?? _left, rightEnd = _rightAt?[i + 1] ?? _right;
             // past each end by what the bend there needs: the outside of a turn of θ opens a gap
             // of θ·radius at the slope's reach, which the two pieces close half each
             Strip(s, ax, az, Y(i), Y(i + 1), (bx - ax) / len, (bz - az) / len, len, -Overlap(i), len + Overlap(i + 1),
-                startEnd: i == 0 && _startOpen, endEnd: i + 1 == _count - 1 && _endOpen, left, right);
+                startEnd: i == 0 && _startOpen, endEnd: i + 1 == _count - 1 && _endOpen, left, right, leftEnd, rightEnd);
         }
 
         /// <summary>Every cell within the radius of vertex i, at that vertex's height: a strip of no length.</summary>
@@ -348,7 +352,7 @@ public static partial class TerrainMeshBuilder
             if (fl < 1e-6) return;
             double left = _leftAt?[i] ?? _left, right = _rightAt?[i] ?? _right;
             double rad = (Math.Max(left, right) + _reach) / ChunkFormat.SpacingM;
-            Strip(s, X(i), Z(i), Y(i), Y(i), fx / fl, fz / fl, 0, -rad, rad, startEnd: i == 0, endEnd: i == _count - 1, left, right);
+            Strip(s, X(i), Z(i), Y(i), Y(i), fx / fl, fz / fl, 0, -rad, rad, startEnd: i == 0, endEnd: i == _count - 1, left, right, left, right);
         }
 
         /// <summary>
@@ -357,11 +361,13 @@ public static partial class TerrainMeshBuilder
         /// slope (tightest bound wins). One loop with the cell logic inline: it runs a few hundred
         /// thousand times a tile, and a Debug build does not inline a call. <paramref name="startEnd"/>
         /// / <paramref name="endEnd"/>: the strip's start / end is the line's own end (not a bend
-        /// between two pieces, whose outside wedge only these overhangs cover).
+        /// between two pieces, whose outside wedge only these overhangs cover). The section's edges run straight from
+        /// <paramref name="left"/> and <paramref name="right"/> at the start to <paramref name="leftEnd"/> and <paramref name="rightEnd"/>.
         /// </summary>
         [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]
         private void Strip(Scratch s, double ax, double az, double ay, double by, double ux, double uz,
-            double len, double a0, double a1, bool startEnd, bool endEnd, double left, double right)
+            double len, double a0, double a1, bool startEnd, bool endEnd, double left, double right,
+            double leftEnd, double rightEnd)
         {
             float[] lo = s.Lo, hi = s.Hi, coreDist = s.CoreDist, edgeDist = s.EdgeDist;
             byte[] seen = s.Seen;
@@ -372,7 +378,8 @@ public static partial class TerrainMeshBuilder
             double fill = RoadEmbankment.FillSlope, cut = RoadEmbankment.CutSlope, forecourt = _forecourt;
             // right of the drawing direction, X east and Z south
             double rx = -uz, rz = ux;
-            double rad = (Math.Max(left, right) + reach) / spacing;
+            double rad = (Math.Max(Math.Max(left, right), Math.Max(leftEnd, rightEnd)) + reach) / spacing;
+            double leftGrow = leftEnd - left, rightGrow = rightEnd - right;
 
             // corners of the strip, for the row range
             double minZ = double.MaxValue, maxZ = double.MinValue;
@@ -403,9 +410,11 @@ public static partial class TerrainMeshBuilder
                     if (d2 > rad2) continue;   // the round ends
                     double dist = (over > 0 ? Math.Sqrt(d2) : Math.Abs(perp)) * spacing;
                     bool pastEnd = (along < 0 && startEnd) || (along > len && endEnd);
-                    double fromEdge = dist - (pastEnd ? Math.Min(endEdge, perp >= 0 ? right : left) : perp >= 0 ? right : left);
+                    double t = len <= 0 || along <= 0 ? 0 : along >= len ? 1 : along / len;
+                    double edge = perp >= 0 ? right + rightGrow * t : left + leftGrow * t;
+                    double fromEdge = dist - (pastEnd ? Math.Min(endEdge, edge) : edge);
                     if (fromEdge > reach) continue;
-                    double y = len <= 0 || along <= 0 ? ay : along >= len ? by : ay + (by - ay) * (along / len);
+                    double y = ay + (by - ay) * t;
                     int idx = row + c;
                     // a kerbed sidewalk's side, alongside the piece: its slopes start just under the
                     // sidewalk's top (the lattice cell across its outer edge interpolates toward the
