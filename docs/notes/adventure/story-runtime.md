@@ -38,7 +38,7 @@ The main story (`docs/plans/main-story.md`) runs on the quest engine: a story mi
   "Next: <title> · <place>" (`StoryMission.NextLine`). An hour window (`HourWindow(21)`, `HourWindow(21, 3)`, wraps over
   midnight) adds "from 21:00" to the line and the marker; walking in before it opens tells the player once and waits.
 - The start is the mission's `StartAt` with its radius plus `StoryRules.SlackM`, on foot and within `StoryRules.StartOverM` (6 m) of the
-  ground: whoever comes by train or car, or flies over, starts it when they are out.
+  ground: whoever comes by train or car is told once a visit to get off, and starts it when they are out; who flies over is told nothing.
 - **A map without the place** (`StoryService.OnMap`, the server's and the client's own tiles): no next point, no start and no call there,
   and the Journal says "This part of the story takes place around ..., which this map does not have." (`StoryMission.Around`).
 - **Checks**: a run with another `--...check` or `--...probe` has no main story (`StoryRules.ChecksElse`), so its marker stands in nobody's way.

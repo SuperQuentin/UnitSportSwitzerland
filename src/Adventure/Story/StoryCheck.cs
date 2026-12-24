@@ -134,8 +134,19 @@ public partial class StoryCheck : ChatProbe
         // 1. Arrival: walk in, the talk, a failure, the checkpoint, the cutscene
         long balance = Bank.Instance?.Balance ?? -1;
         var t1 = StoryTestChain.T1(e0, n0);
+        // on a ride: nothing starts, and the player is told why, once; out of it, it starts
+        var rides = Story.RideOf;
+        Story.RideOf = _ => "bike/Test";
+        int hints = 0;
+        void Count(string line) { if (line == StoryRules.GetOffLine(Svc.Quests.Resolve(StoryTestChain.Arrival)!.Title)) hints++; }
+        Story.Toast += Count;
         await GoTo(t1);
-        Expect(await Until(() => Q.Active.ContainsKey(StoryTestChain.Arrival), 5), "walking into the start starts Arrival");
+        Expect(await Until(() => hints > 0, 5), $"riding onto the start: told to get off ({Story.LastTold})");
+        await Seconds(1.5);
+        Expect(hints == 1 && !Q.Active.ContainsKey(StoryTestChain.Arrival), $"once ({hints}), and nothing started");
+        Story.Toast -= Count;
+        Story.RideOf = rides;
+        Expect(await Until(() => Q.Active.ContainsKey(StoryTestChain.Arrival), 5), "on foot in the start starts Arrival");
         Expect(await Until(() => toasts?.Last.StartsWith("Mission started") == true, 5), $"a toast says so ({toasts?.Last})");
         Expect(await Until(() => held != null, 5), "the talk hook gets its cue");
         if (held != null) await TalkToEdith(panel, held, play!, () => talks);

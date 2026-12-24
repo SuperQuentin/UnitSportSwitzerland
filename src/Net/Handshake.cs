@@ -168,8 +168,9 @@ public partial class Handshake : Node
     /// 116 (#2552): World/ConcertService State's mix is a Vector3 (voice, music, the crowd's emoji level), and CueKind.Emoji.
     /// 117 (#2639): World/Story's old photos (RequestRephoto; TellRephoto): a shot of the story's old photo to the server, and its verdict.
     /// 118 (#2637): World/AirTraffic's cards say the type and the airline's colours, no longer a size; bodies of RideKind 207-209, veh_air_*_<airline>.
-    /// 119 (#2662): World/Story's Bantered (a line said on the way, to everyone in the attempt) and Lent (what the host carries for a step).
-    public const int Protocol = 119;
+    /// 119 (#2662): World/Story's Bantered (a line said on the way, to everyone in the attempt).
+    /// 120 (#2659): the prologue. Its missions, steps, actors and the boots' item go by id and index, which a 119 build would misread.
+    public const int Protocol = 120;
 
     /// <summary>How long either side waits for the other's half of the check.</summary>
     public const double WaitSeconds = 10;

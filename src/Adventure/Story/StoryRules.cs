@@ -139,6 +139,9 @@ public static class StoryRules
     public static bool Listed(Step step, QuestsProgress p, QuestState? state) =>
         step is not CutsceneStep && (step.When is not { } when || when.Holds(QuestEngine.Flag(p, state, when.Flag)));
 
+    /// <summary>What a rider is told on a mission's start: it begins on foot.</summary>
+    public static string GetOffLine(string title) => $"Get off to start {title}.";
+
     /// <summary>The run is a check or probe of something else than the story (<c>--navcheck</c>, <c>--driveprobe</c>).</summary>
     public static bool ChecksElse(string[] args)
     {

@@ -97,6 +97,8 @@ public partial class StoryService : Node
     private readonly Dictionary<long, (long Peer, string Mission, Dictionary<string, string>? Set)> _asked = new();
     /// <summary>A peer was told its next start waits for its hour (once per stay at the start).</summary>
     private readonly HashSet<long> _toldWaiting = new();
+    /// <summary>Told on this visit to a start that it begins on foot.</summary>
+    private readonly HashSet<long> _toldRide = new();
     private readonly List<long> _peers = new();
     private readonly List<long> _gone = new();
     /// <summary>An attempt's players for one pass of the watch (reused): what they do may close the attempt mid-pass.</summary>
@@ -418,8 +420,8 @@ public partial class StoryService : Node
     private void WatchStart(long peer, PlayerProgress p, QuestsProgress q)
     {
         if (_adventure.PositionOf?.Invoke(peer) is not { } at) return;
-        // on foot, on the ground there: whoever comes by train or car, or flies over, starts it once they are out
-        if (RideOf?.Invoke(peer) != null || OverGround?.Invoke(peer) is { } over && Math.Abs(over) > StoryRules.StartOverM) return;
+        // on the ground there: whoever flies over starts nothing and is told nothing
+        if (OverGround?.Invoke(peer) is { } over && Math.Abs(over) > StoryRules.StartOverM) return;
         bool atAny = false;
         foreach (var chain in _adventure.Quests.Chains)
         {
@@ -431,10 +433,18 @@ public partial class StoryService : Node
                 if (_toldWaiting.Add(peer)) Tell(peer, $"{next.Title} starts {w.Describe()}. Come back then.");
                 return;
             }
+            // and on foot: whoever comes by train or car starts it once they are out, and is told so once a visit
+            if (RideOf?.Invoke(peer) != null)
+            {
+                if (_toldRide.Add(peer)) Tell(peer, StoryRules.GetOffLine(next.Title));
+                return;
+            }
             Begin(peer, next.Id);
             return;
         }
-        if (!atAny) _toldWaiting.Remove(peer);
+        if (atAny) return;
+        _toldWaiting.Remove(peer);
+        _toldRide.Remove(peer);
     }
 
     private void WatchAttempt(Attempt a, PlayerProgress hp, QuestsProgress q, double now)
@@ -525,6 +535,7 @@ public partial class StoryService : Node
             a.Members.Add(m);
             _hostOf[m] = a.Host;
             _toldWaiting.Remove(m);
+            _toldRide.Remove(m);
             mq.Joined = Mirror(a);
             mp.Touch(QuestsProgress.Section);
             CatchUp(m, a);
@@ -583,6 +594,7 @@ public partial class StoryService : Node
         var a = new Attempt { Host = host, Mission = mission, State = state, Id = state.Started * 1000 + host % 1000 };
         _byHost[host] = a;
         _toldWaiting.Remove(host);
+        _toldRide.Remove(host);
         return a;
     }
 

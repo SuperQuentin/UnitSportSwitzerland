@@ -48,4 +48,5 @@ Sepp is four minutes and his lines sit close together.
 - **To stage a scene**: `--prologue-scout <file>` keeps the game open and does each line added to the file (`StoryCheck.Scout.cs`): any step of
   any mission, a cutscene held at a second, another camera, a figure moved, a picture. One launch instead of a build for each try.
 - `CHUNKS=<dir> tools/prologuenetcheck.sh`: the same online, with a helper who joins every mission and sees every cutscene.
+  The helper has no map of his own and gets the server's tiles, as players do (`TOM_CHUNKS=<dir>`: he reads that one).
 - To judge it by playing: `tools/playtest.sh story` (five scenarios, on a copy of your settings).
