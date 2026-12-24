@@ -461,6 +461,11 @@ public sealed class LightDesk
 
     /// <summary>Where <see cref="AimAt"/> last turned each head (degrees), and when.</summary>
     private readonly Dictionary<int, (float Pan, float Tilt, double At)> _aimed = new();
+    /// <summary>
+    /// How long a head's last aim counts, s: longer than a game that freezes for a moment, or the lit key would take the other way to aim at the
+    /// singer and swing half a turn (#2597: a 0.6 s freeze did it).
+    /// </summary>
+    private const double AimHeld = 3.0;
 
     /// <summary>
     /// A head turned onto a point of the stadium frame, on from where it was last aimed. Not from its DMX: the section's look has written its own
@@ -476,8 +481,8 @@ public sealed class LightDesk
         // the inverse of ConcertRig.Direction
         float tilt = Mathf.RadToDeg(MathF.Acos(Math.Clamp(d.Dot(up), -1f, 1f)));
         float pan = Mathf.RadToDeg(MathF.Atan2(d.Dot(right), d.Dot(fwd)));
-        // let go for a moment, or the clock set elsewhere: from the middle again
-        bool on = _aimed.TryGetValue(f.Id, out var was) && Math.Abs(_now - was.At) < 0.5;
+        // let go for a while, or the clock set elsewhere: from the middle again
+        bool on = _aimed.TryGetValue(f.Id, out var was) && Math.Abs(_now - was.At) < AimHeld;
         (pan, tilt) = f.Type.Turn(pan, tilt, on ? (was.Pan, was.Tilt) : (0f, 0f));
         _aimed[f.Id] = (pan, tilt, _now);
         Aim(f, pan, tilt);
