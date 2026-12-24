@@ -200,10 +200,20 @@ row uses `--car 4` (BNR32, grip). `narrow` puts the AE86 out against the trunks 
   not hold: sessions waiting together all see the same free memory, and a compiler grows to 4-5 GB only later (eight
   at once left 0.6 GB). For `dotnet test`, build the test project first, then `dotnet test --no-build`, as `tools/test.sh`
   does by itself (`guard_build` in `guard.sh`, for scripts). `tools/lib/build_selftest.sh` checks it (~1 min).
+- **Small-job slot (#2611, Dec 23 2026)**: `GUARD_SMALL=1 bash my-script.sh` declares the script's hold a small job
+  (one import, one light check; not `tools/test.sh`, which ignores it). It may use one more slot, number 4 (ports +4000),
+  so it does not wait behind 60-80 min runs; it still takes a normal slot when its turn comes first. The declaration is
+  enforced in either slot: **3 GB for all its processes together and 10 min from its first run**, else its programs are
+  killed and `guard_run` returns 137 or 124, the reason in its log. 414 of the 431 checks in `unitsport-check-peaks.tsv`
+  fit, each alone; a two-client script counts as its sum. It starts with 5.5 GB free and is stopped under 2.5 GB free
+  (others 1.5), so it gives way before a long run does. No extra slot while a person plays, or under 24 GB of RAM.
+  `touch $TEMP/unitsport-heavy.lock.nosmall` turns the slot off for the machine. guard.sh from before does not know
+  it. A third slot for everyone failed twice (runs grew to 6-7 GB after launch). `tools/lib/guard_small_test.sh`.
 - **A poll must be cheap (Dec 23 2026)**: each waiter judged every ticket, three processes apiece, every 2 s; with 12
   waiting that was ~40 process starts a second, each scanned by Defender. The CPU stood at 100 % and builds, at low
   priority, crawled (a 6 s restore took 78 s). A waiter now stops at the first live tickets ahead of it and polls every
-  2 s only when next, else up to `GUARD_QUEUE_NAP` (10) s. A waiter keeps the guard.sh it started with: to load a
+  2 s only when next, else up to `GUARD_QUEUE_NAP` (10) s. A poll starts one process, its `sleep` (5-8 ms instead of
+  0.8-2.3 s under load): keep `$(...)`, `date`, `cat` and `stat` out of it (`_guard_slot_held`, `_guard_seen_live`). A waiter keeps the guard.sh it started with: to load a
   newer one, `git fetch && git checkout origin/main -- tools/lib/guard.sh`, start the run again with
   `GUARD_KEEP_PLACE=<PID of its ticket>` (its place in the queue stays), then stop the old one. In `test.sh` a compile may take `TEST_BUILD_TIMEOUT` (2400) s.
 - **Fair queue (#2280, Dec 13 2026)**: `guard_lock` and the auto lock wait in a first-come, first-served queue.
