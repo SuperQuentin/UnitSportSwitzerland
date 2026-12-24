@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # Self-test of the build slot (guard_build, tools/build.sh; no compiler, ~1 min): commands of several shells never
 # overlap, exit codes come through, a dead holder is taken over, RAM is waited for, a heavy slot stays the caller's.
+# The lanes: build_lanes_test.sh.
 # Usage: bash tools/lib/build_selftest.sh   -> prints RESULT: ok / RESULT: FAILED
 cd "$(dirname "$0")/../.." || exit 1
 D=$(mktemp -d) || exit 1
+export GUARD_OWN=1   # this checkout's guard.sh, not origin/main's (#2700)
 export BUILD_LOCK_DIR=$D/build.lock GUARD_LOCK_DIR=$D/heavy.lock GUARD_SLOTS=1 GUARD_BEAT=1 GUARD_STALE=6 GUARD_POLL=1 BUILD_NEED_MB=1
 export GAMING_GUARD_DIR=/nonexistent
 unset GUARD_LOCK_HELD GUARD_SLOT
@@ -35,10 +37,10 @@ out=$( _guard_free_into() { GUARD_FREE=100; }; BUILD_NEED_MB=6144 BUILD_RAM_WAIT
 check "short of RAM: not started (rc $rc)" '[ $rc = 75 ] && [ ! -e "$D/started" ] && [[ $out == *"not started"* ]]'
 
 # 5. a turn that never comes
-bash tools/build.sh -- sleep 7 2>/dev/null & sleep 3
+bash tools/build.sh -- sleep 60 2>/dev/null & holder=$!; until [ -s "$BUILD_LOCK_DIR/info" ]; do sleep 0.2; done
 BUILD_WAIT=2 guard_build true 2>/dev/null; rc=$?
 check "the turn never came: 75 (rc $rc)" '[ $rc = 75 ]'
-wait
+_guard_kill_tree "$holder" 2>/dev/null; wait 2>/dev/null
 
 # 6. a build in a build goes on; the caller's heavy slot is kept, and the command sees it, not the build's
 t0=$SECONDS; bash tools/build.sh -- bash tools/build.sh -- true 2>/dev/null; rc=$?

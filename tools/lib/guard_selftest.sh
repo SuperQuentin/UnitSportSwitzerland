@@ -3,6 +3,7 @@
 # stopped, or which is held past its max is taken over at once; a live lock is waited for.
 # Usage: bash tools/lib/guard_selftest.sh   -> prints RESULT: ok / RESULT: FAILED
 cd "$(dirname "$0")/../.." || exit 1
+export GUARD_OWN=1   # this checkout's guard.sh, not origin/main's (#2700)
 export GUARD_LOCK_DIR="${TMPDIR:-${TEMP:-/tmp}}/unitsport-guard-selftest.$$.lock" GUARD_BEAT=1 GUARD_STALE=4 GUARD_SLOTS=1
 # the wait for RAM before a slot's first run is guard_killtree_test.sh's: off here
 export GUARD_NEED_MB=0

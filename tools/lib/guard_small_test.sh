@@ -5,6 +5,7 @@
 cd "$(dirname "$0")/../.." || exit 1
 T=$(mktemp -d) || exit 1
 wanted=" $* "; want() { [ "$wanted" = "  " ] || [[ $wanted == *" $1 "* ]]; }
+export GUARD_OWN=1   # this checkout's guard.sh, not origin/main's (#2700)
 export GUARD_SLOTS=1 GUARD_BEAT=1 GUARD_STALE=20 GUARD_POLL=1 GUARD_NEED_MB=0 GUARD_NEED_WAIT=4 GUARD_SMALL_MIN_GB=0 GUARD_SMALL_FLOOR_MB=1 GUARD_MIN_FREE_MB=1 GUARD_SMALL_EVERY=1
 export GAMING_GUARD_DIR=/nonexistent
 unset GUARD_LOCK_HELD GUARD_SLOT GUARD_SMALL GUARD_QUEUE_DIR
